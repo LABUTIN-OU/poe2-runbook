@@ -1,0 +1,89 @@
+/* Раздел «Уникальные предметы»: поверх site.css, boss.css и emotions.css — те же цвета, шрифты, поле поиска, кнопки,
+   строки таблиц и строки «подпись слева, суть справа». Своё здесь — схема Сферы удачи и таблица «откуда · предмет ·
+   что даёт» с белым предметом слева. Правится тут (work/site/src/uniques); сборка кладёт файл в assets/.
+   Картинки — assets/uniq/. Классы — с приставкой uq-. */
+
+/* ---------- схема: стоит над полем поиска и остаётся на месте, когда что-то ищут ---------- */
+.uq-flow{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px 0;margin:0;padding:0;list-style:none}
+.uq-cell{display:flex;flex-direction:column;align-items:flex-start;gap:5px;font-size:14px;font-weight:600;line-height:1.2}
+.uq-si,.uq-gone{flex:none;width:40px;height:40px}
+.uq-si{object-fit:contain}
+.uq-gone{box-sizing:border-box;border:1px dashed rgba(255,255,255,.34);border-radius:8px}
+.uq-sign{width:44px;padding-top:9px;color:var(--faint);font-size:15px;text-align:center}
+.uq-sign.uq-word{width:auto;padding:11px 16px 0;color:var(--muted);font-size:14px}
+.uq-pair{display:flex;align-items:flex-start}
+/* два предзнаменования: картинка · название · что меняет; текст во всех строках начинается с одной вертикали */
+.uq-omens{margin:22px 0 0;padding:0;list-style:none}
+.uq-omen{display:grid;grid-template-columns:40px minmax(0,17em) minmax(0,1fr);align-items:center;gap:0 12px;font-size:15px;
+  line-height:1.35}
+.uq-omen + .uq-omen{margin-top:10px}
+.uq-oi{width:40px;height:40px}
+.uq-on .map-en{display:block;margin:1px 0 0;white-space:normal}
+
+/* кнопки вида предмета — под полем поиска: они прячут строки во всех трёх таблицах; девять видов — в одну строку */
+.emo-find .level-switch{margin-top:14px}
+.uq-kinds{gap:8px}
+.uq-kinds .ls-btn{padding:6px 11px}
+.searching #orb,.searching #drop,.searching #boss{padding-top:26px}
+
+/* ---------- таблицы: откуда · предмет · что даёт; колонки во всех трёх таблицах одной ширины ---------- */
+.uq-sec .map-table{margin-top:12px}
+.uq-table{table-layout:fixed}
+.uq-table td{padding-top:12px;padding-bottom:12px;vertical-align:top;border-bottom:0}
+.uq-table tbody{border-bottom:1px solid var(--line)}
+.uq-table .c-from{width:27%}
+.uq-table .c-item{width:27%}
+.uq-table td.c-gives{font-size:15px}
+/* белый предмет и то, чем он станет: слева картинка в рамке одного размера (картинки стоят столбцами), справа название */
+.uq-b,.uq-u{display:flex;align-items:flex-start;gap:12px}
+.uq-bi,.uq-ui{flex:none;width:56px;height:56px;object-fit:contain}
+.uq-bi.none,.uq-ui.none,.uq-si.none,.uq-oi.none{display:block}
+.uq-bn,.uq-un{min-width:0;padding-top:1px}
+.uq-table .map-en{display:block;margin:1px 0 0;font-size:13px;white-space:normal}
+.uq-note,.uq-own{display:block;color:var(--muted);font-size:13px;line-height:1.3}
+.uq-note{margin-top:5px}
+.uq-own{margin-top:3px}
+.uq-note + .uq-note{margin-top:3px}
+.uq-need{display:block;margin-top:5px;font-size:13px;line-height:1.3}
+/* несколько уникальных одного белого предмета — друг под другом, между ними слово «или» */
+.uq-table .uq-or td{padding-top:0;padding-bottom:0;color:var(--muted);font-size:13px}
+/* предмет, который белым не падает: его картинка притушена, причина — словами под названием */
+.uq-off .uq-bi{opacity:.38}
+.uq-gap{color:var(--muted)}
+/* источник — босс или механика; у кого на сайте есть страница — ссылка на неё */
+.uq-src{display:block;min-width:0}
+.uq-link{color:inherit;text-decoration:underline;text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px}
+.uq-link:hover{color:var(--accent);text-decoration-color:currentColor}
+/* предметы одного источника — отдельные строки под одной чертой каждая */
+.uq-table.by-src tbody tr + tr td:not(.c-from){border-top:1px solid var(--line)}
+.uq-table tbody{scroll-margin-top:70px}
+
+/* таблица в окне уже 940 px: строка — блок: белый предмет, под ним то, чем он станет, и что это даёт */
+@media (max-width:940px){
+  .uq-table,.uq-table tbody,.uq-table tr,.uq-table td{display:block}
+  .uq-table thead{display:none}
+  .uq-table tbody{padding:14px 0}
+  .uq-table tbody[hidden],.uq-table tr[hidden]{display:none}
+  .uq-table tr{padding:0;border-bottom:0}
+  .uq-table td{width:auto!important;padding:0!important;border:0!important}
+  .uq-table td.c-item{margin-top:14px}
+  .uq-table td.c-gives{margin-top:8px}
+  .uq-table .uq-or td{margin-top:12px}
+  .uq-table .uq-or + tr td.c-item{margin-top:8px}
+  .uq-table.by-src tbody tr + tr td.c-item{margin-top:16px}
+  /* кнопок девять: в узком окне они идут в несколько строк */
+  .uq-kinds{gap:6px}
+}
+@media (max-width:640px){
+  .uq-flow{gap:12px 0}
+  .uq-cell{font-size:13px}
+  .uq-sign{width:26px}
+  .uq-sign.uq-word{padding:11px 9px 0;font-size:13px}
+  .uq-omens{margin-top:18px}
+  .uq-omen{grid-template-columns:40px minmax(0,1fr);gap:2px 12px;font-size:14.5px}
+  .uq-omen .uq-oi{grid-row:1 / span 2;align-self:start}
+  .uq-ov{grid-column:2}
+  .uq-table td.c-gives{font-size:14.5px}
+  .uq-table tbody{scroll-margin-top:102px}
+  .uq-kinds .ls-btn{padding:5px 9px;font-size:13px}
+}

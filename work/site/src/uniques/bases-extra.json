@@ -1,0 +1,414 @@
+{
+ "about": "Базы вне каталога игры, на которых стоят уникальные предметы: выжимка из catalog/sources/<версия>/base_items.json (в открытый репозиторий сырая таблица не идёт). Пишет data.py; руками не править.",
+ "version": "0.5.5.10",
+ "bases": {
+  "AbyssAugment": [
+   "Metadata/Items/TowerAugment/AbyssAugment",
+   {
+    "name": "Abyss Tablet",
+    "item_class": "TowerAugmentation",
+    "drop_level": 65,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletAbyss.dds",
+     "id": "TowerAugmentAbyss"
+    }
+   }
+  ],
+  "BreachAugment": [
+   "Metadata/Items/TowerAugment/BreachAugment",
+   {
+    "name": "Breach Tablet",
+    "item_class": "TowerAugmentation",
+    "drop_level": 65,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBreach.dds",
+     "id": "TowerAugmentBreach_"
+    }
+   }
+  ],
+  "DeliriumAugment": [
+   "Metadata/Items/TowerAugment/DeliriumAugment",
+   {
+    "name": "Delirium Tablet",
+    "item_class": "TowerAugmentation",
+    "drop_level": 65,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletDelirium.dds",
+     "id": "TowerAugmentDelirium"
+    }
+   }
+  ],
+  "FourCharm1": [
+   "Metadata/Items/Flasks/FourCharm1",
+   {
+    "name": "Thawing Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 12,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/ThawingCharm.dds",
+     "id": "FourCharm1"
+    }
+   }
+  ],
+  "FourCharm10": [
+   "Metadata/Items/Flasks/FourCharm10",
+   {
+    "name": "Topaz Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 5,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/TopazCharm.dds",
+     "id": "FourCharm10"
+    }
+   }
+  ],
+  "FourCharm11": [
+   "Metadata/Items/Flasks/FourCharm11",
+   {
+    "name": "Amethyst Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 40,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/AmethystCharm.dds",
+     "id": "FourCharm11__"
+    }
+   }
+  ],
+  "FourCharm12": [
+   "Metadata/Items/Flasks/FourCharm12",
+   {
+    "name": "Golden Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 50,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/GoldenCharm.dds",
+     "id": "FourCharm12"
+    }
+   }
+  ],
+  "FourCharm2": [
+   "Metadata/Items/Flasks/FourCharm2",
+   {
+    "name": "Staunching Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 18,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/StaunchingCharm.dds",
+     "id": "FourCharm2__"
+    }
+   }
+  ],
+  "FourCharm3": [
+   "Metadata/Items/Flasks/FourCharm3",
+   {
+    "name": "Antidote Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 24,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/AntidoteCharm.dds",
+     "id": "FourCharm3_"
+    }
+   }
+  ],
+  "FourCharm4": [
+   "Metadata/Items/Flasks/FourCharm4",
+   {
+    "name": "Dousing Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 32,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/DousingCharm.dds",
+     "id": "FourCharm4_"
+    }
+   }
+  ],
+  "FourCharm5": [
+   "Metadata/Items/Flasks/FourCharm5",
+   {
+    "name": "Grounding Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 32,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/GroundingCharm.dds",
+     "id": "FourCharm5"
+    }
+   }
+  ],
+  "FourCharm6": [
+   "Metadata/Items/Flasks/FourCharm6",
+   {
+    "name": "Stone Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 8,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/StoneCharm.dds",
+     "id": "FourCharm6"
+    }
+   }
+  ],
+  "FourCharm7": [
+   "Metadata/Items/Flasks/FourCharm7",
+   {
+    "name": "Silver Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 10,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/SilverCharm.dds",
+     "id": "FourCharm7"
+    }
+   }
+  ],
+  "FourCharm8": [
+   "Metadata/Items/Flasks/FourCharm8",
+   {
+    "name": "Ruby Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 5,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/RubyCharm.dds",
+     "id": "FourCharm8"
+    }
+   }
+  ],
+  "FourCharm9": [
+   "Metadata/Items/Flasks/FourCharm9",
+   {
+    "name": "Sapphire Charm",
+    "item_class": "UtilityFlask",
+    "drop_level": 5,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Charms/Basetypes/SapphireCharm.dds",
+     "id": "FourCharm9"
+    }
+   }
+  ],
+  "FourFlaskLife7": [
+   "Metadata/Items/Flasks/FourFlaskLife7",
+   {
+    "name": "Gargantuan Life Flask",
+    "item_class": "LifeFlask",
+    "drop_level": 40,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskLife07.dds",
+     "id": "FourFlaskLife7_"
+    }
+   }
+  ],
+  "FourFlaskLife9": [
+   "Metadata/Items/Flasks/FourFlaskLife9",
+   {
+    "name": "Ultimate Life Flask",
+    "item_class": "LifeFlask",
+    "drop_level": 60,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskLife09.dds",
+     "id": "FourFlaskLife9"
+    }
+   }
+  ],
+  "FourFlaskMana7": [
+   "Metadata/Items/Flasks/FourFlaskMana7",
+   {
+    "name": "Gargantuan Mana Flask",
+    "item_class": "ManaFlask",
+    "drop_level": 40,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana07.dds",
+     "id": "FourFlaskMana7_"
+    }
+   }
+  ],
+  "FourFlaskMana8": [
+   "Metadata/Items/Flasks/FourFlaskMana8",
+   {
+    "name": "Transcendent Mana Flask",
+    "item_class": "ManaFlask",
+    "drop_level": 50,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana08.dds",
+     "id": "FourFlaskMana8_"
+    }
+   }
+  ],
+  "FourFlaskMana9": [
+   "Metadata/Items/Flasks/FourFlaskMana9",
+   {
+    "name": "Ultimate Mana Flask",
+    "item_class": "ManaFlask",
+    "drop_level": 60,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana09.dds",
+     "id": "FourFlaskMana9"
+    }
+   }
+  ],
+  "GenericAugment": [
+   "Metadata/Items/TowerAugment/GenericAugment",
+   {
+    "name": "Irradiated Tablet",
+    "item_class": "TowerAugmentation",
+    "drop_level": 65,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletGeneric.dds",
+     "id": "TowerAugmentGeneric_"
+    }
+   }
+  ],
+  "JewelDex": [
+   "Metadata/Items/Jewels/JewelDex",
+   {
+    "name": "Emerald",
+    "item_class": "Jewel",
+    "drop_level": 20,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Jewels/EmeraldJewel.dds",
+     "id": "JewelDex"
+    }
+   }
+  ],
+  "JewelDiamond": [
+   "Metadata/Items/Jewels/JewelDiamond",
+   {
+    "name": "Diamond",
+    "item_class": "Jewel",
+    "drop_level": 20,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Jewels/DiamondJewel.dds",
+     "id": "JewelDiamond"
+    }
+   }
+  ],
+  "JewelInt": [
+   "Metadata/Items/Jewels/JewelInt",
+   {
+    "name": "Sapphire",
+    "item_class": "Jewel",
+    "drop_level": 20,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Jewels/SapphireJewel.dds",
+     "id": "JewelInt"
+    }
+   }
+  ],
+  "JewelRadiusDiamond": [
+   "Metadata/Items/Jewels/JewelRadiusDiamond",
+   {
+    "name": "Time-Lost Diamond",
+    "item_class": "Jewel",
+    "drop_level": 20,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Jewels/TimelostDiamondJewel.dds",
+     "id": "JewelRadiusDiamond"
+    }
+   }
+  ],
+  "JewelStr": [
+   "Metadata/Items/Jewels/JewelStr",
+   {
+    "name": "Ruby",
+    "item_class": "Jewel",
+    "drop_level": 20,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Jewels/RubyJewel.dds",
+     "id": "JewelStr"
+    }
+   }
+  ],
+  "JewelTimeless": [
+   "Metadata/Items/Jewels/JewelTimeless",
+   {
+    "name": "Timeless Jewel",
+    "item_class": "Jewel",
+    "drop_level": 20,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Jewels/Timeless.dds",
+     "id": "JewelTimeless"
+    }
+   }
+  ],
+  "MapBossAugment": [
+   "Metadata/Items/TowerAugment/MapBossAugment",
+   {
+    "name": "Overseer Tablet",
+    "item_class": "TowerAugmentation",
+    "drop_level": 65,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBoss.dds",
+     "id": "TowerAugmentMapBoss__"
+    }
+   }
+  ],
+  "RitualAugment": [
+   "Metadata/Items/TowerAugment/RitualAugment",
+   {
+    "name": "Ritual Tablet",
+    "item_class": "TowerAugmentation",
+    "drop_level": 65,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletRitual.dds",
+     "id": "TowerAugmentRitual"
+    }
+   }
+  ],
+  "SanctumRelic1x3": [
+   "Metadata/Items/Relics/SanctumRelic1x3",
+   {
+    "name": "Amphora Relic",
+    "item_class": "Relic",
+    "drop_level": 1,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Relics/RelicBase1x3.dds",
+     "id": "SanctumRelic1x3"
+    }
+   }
+  ],
+  "SanctumRelic1x4": [
+   "Metadata/Items/Relics/SanctumRelic1x4",
+   {
+    "name": "Vase Relic",
+    "item_class": "Relic",
+    "drop_level": 65,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Relics/RelicBase1x4.dds",
+     "id": "SanctumRelic1x4"
+    }
+   }
+  ],
+  "SanctumRelic2x1": [
+   "Metadata/Items/Relics/SanctumRelic2x1",
+   {
+    "name": "Seal Relic",
+    "item_class": "Relic",
+    "drop_level": 1,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Relics/RelicBase2x1.dds",
+     "id": "SanctumRelic2x1"
+    }
+   }
+  ],
+  "SanctumRelic3x1": [
+   "Metadata/Items/Relics/SanctumRelic3x1",
+   {
+    "name": "Tapestry Relic",
+    "item_class": "Relic",
+    "drop_level": 1,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Relics/RelicBase3x1.dds",
+     "id": "SanctumRelic3x1"
+    }
+   }
+  ],
+  "SanctumRelic4x1": [
+   "Metadata/Items/Relics/SanctumRelic4x1",
+   {
+    "name": "Incense Relic",
+    "item_class": "Relic",
+    "drop_level": 65,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Relics/RelicBase4x1.dds",
+     "id": "SanctumRelic4x1"
+    }
+   }
+  ]
+ }
+}

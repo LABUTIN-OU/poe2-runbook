@@ -49,10 +49,11 @@ A space before a dash is made non-breaking in every page, so that no line begins
 Every page must come out without a mark left, without inline styles or scripts (the pages' Content-Security-Policy
 forbids them), and every local link and anchor in it must lead somewhere: the build stops otherwise.
 
-TWO SECTIONS are built with the pages, each by its own module, in every language of the site: «Боссы»
-(work/site/tools/bosses/pages.py) and «Жидкие эмоции» (work/site/tools/emotions/pages.py). A section gives its pages
-(body with marks, title, description, the files of assets/ it needs) and those files themselves — text or, for the
-pictures of «Жидкие эмоции» (assets/emo/), bytes. Both stand in the header of every page."""
+THREE SECTIONS are built with the pages, each by its own module, in every language of the site: «Боссы»
+(work/site/tools/bosses/pages.py), «Жидкие эмоции» (work/site/tools/emotions/pages.py) and «Уникальные предметы»
+(work/site/tools/uniques/pages.py). A section gives its pages (body with marks, title, description, the files of
+assets/ it needs) and those files themselves — text or, for the pictures of «Жидкие эмоции» (assets/emo/) and
+«Уникальные предметы» (assets/uniq/), bytes. All three stand in the header of every page."""
 import html as htmllib
 import json
 import posixpath
@@ -68,6 +69,10 @@ import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location('emotions_pages', Path(__file__).resolve().parent / 'emotions' / 'pages.py')
 emotions_pages = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(emotions_pages)
+# the section «Уникальные предметы»: work/site/tools/uniques/pages.py (loaded by its path as well)
+_spec = importlib.util.spec_from_file_location('uniques_pages', Path(__file__).resolve().parent / 'uniques' / 'pages.py')
+uniques_pages = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(uniques_pages)
 
 project = Path(sys.argv[1]).resolve()
 ARGS = sys.argv[2:]
@@ -431,9 +436,11 @@ def shell(lang, langs, here, page_id, alt, w, pictures, og):
                                                                  ' '.join(o['code'] for o in langs if o is not lang))
              if code == GENERAL and len(langs) > 1 else ''),
          'ggg_lang': ' lang="en"' if lang['tag'] != 'en' else '',
-         # «Боссы» and «Эмоции» in the header of every page; on a section's own pages it is marked as the current place
+         # «Боссы», «Эмоции» and «Уникальные» in the header of every page; on a section's own pages it is marked as the
+         # current place
          'bosses': rel(here, lang['dir'] + 'bosses/'), 'bosses_here': '',
-         'emotions': rel(here, lang['dir'] + 'emotions/'), 'emotions_here': '', 'extra_head': ''}
+         'emotions': rel(here, lang['dir'] + 'emotions/'), 'emotions_here': '',
+         'uniques': rel(here, lang['dir'] + 'uniques/'), 'uniques_here': '', 'extra_head': ''}
     for q in PAGES:
         v[q['id']] = rel(here, lang['dir'] + q['dir'])
     v['brand_href'] = '#top' if page_id == 'overview' else v['overview']
@@ -508,6 +515,18 @@ def build(langs, donor):
                 '\n<link rel="stylesheet" href="%sassets/%s">' % (v['root'], a) if a.endswith('.css') else
                 '\n<script src="%sassets/%s" defer></script>' % (v['root'], a) for a in sp['assets'])
             body = fill(sp['body'], v, 'emotions: %s' % sp['here'])
+            v['body'] = body.replace(' — ', '&nbsp;— ').replace(' – ', '&nbsp;– ')
+            page_html = fill(layout, v, 'layout.html')
+            out[sp['here'] + 'index.html'] = page_html.replace('href="./#', 'href="#').replace('\r\n', '\n')
+        # the section «Уникальные предметы» (work/site/tools/uniques/pages.py): one page of three tables
+        for sp in uniques.pages(lang):
+            v = shell(lang, langs, sp['here'], sp['page'], sp['alt'], w, pictures, og)
+            v.update(title=esc(sp['title']), og_title=esc(sp['og_title']), description=esc(sp['description']),
+                     og_description=esc(sp['description']), og_alt=esc(main[3]), uniques_here=' here')
+            v['extra_head'] = ''.join(
+                '\n<link rel="stylesheet" href="%sassets/%s">' % (v['root'], a) if a.endswith('.css') else
+                '\n<script src="%sassets/%s" defer></script>' % (v['root'], a) for a in sp['assets'])
+            body = fill(sp['body'], v, 'uniques: %s' % sp['here'])
             v['body'] = body.replace(' — ', '&nbsp;— ').replace(' – ', '&nbsp;– ')
             page_html = fill(layout, v, 'layout.html')
             out[sp['here'] + 'index.html'] = page_html.replace('href="./#', 'href="#').replace('\r\n', '\n')
@@ -606,9 +625,21 @@ for _lang in langs:
 if emotions.no_icon:
     notes.append('the section «Жидкие эмоции»: %d node icon(s) are not in src/emotions/pics yet — their rows stand without a '
                  'picture (work/site/tools/emotions/fetch.py)' % len(emotions.no_icon))
+# the section «Уникальные предметы»: the same rule again
+uniques = uniques_pages.Section(project, everyone, GENERAL, bosses_pages.sort_key, bosses_pages.plural)
+for _lang in langs:
+    _miss = uniques.lacks(_lang['code'])
+    if _miss and trial:
+        notes.append('%s: the section «Уникальные предметы» borrows from %s — %s' % (_lang['code'], GENERAL, '; '.join(_miss)))
+    elif _miss:
+        stop('the section «Уникальные предметы» in %s (%s) lacks: %s — nothing written' % (_lang['name'], _lang['code'], '; '.join(_miss)))
+if uniques.no_pic:
+    notes.append('the section «Уникальные предметы»: %d picture(s) are not in src/uniques/pics — their rows stand without a '
+                 'picture (work/site/tools/uniques/fetch.py: pics, then shrink)' % len(uniques.no_pic))
 pages = build(langs, general if trial else None)
 pages.update(section.assets(langs))
 pages.update(emotions.assets(langs))       # its pictures are bytes: assets/emo/*.webp
+pages.update(uniques.assets(langs))        # and its pictures: assets/uniq/*.webp
 pages['sitemap.xml'] = sitemap(pages)
 styles = (CSS_HEAD + (SAMPLE / 'mock.css').read_text(encoding='utf-8').rstrip('\n') + '\n'
           + (SRC / 'extra.css').read_text(encoding='utf-8')).replace('\r\n', '\n')
@@ -631,20 +662,25 @@ for path, page in pages.items():
         if not check:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(raw(page))
-PICS_DIR = 'assets/emo/'                  # the pictures of «Жидкие эмоции» are told in one line
+PICS_DIRS = ('assets/emo/', 'assets/uniq/')   # the pictures of «Жидкие эмоции» and «Уникальные предметы»: a line for each folder
 for path, page in sorted(pages.items()):
-    if not path.startswith(PICS_DIR):
+    if not path.startswith(PICS_DIRS):
         print('%-26s %6d bytes%s' % (path, len(raw(page)), '  <- differs' if path in changed and check else
                                      ('  written' if path in changed else '')))
-_pics = [p for p in pages if p.startswith(PICS_DIR)]
-_pics_changed = [p for p in _pics if p in changed]
-print('%-26s %6d bytes%s' % ('%s (%d pictures)' % (PICS_DIR, len(_pics)), sum(len(raw(pages[p])) for p in _pics),
-                             ('  <- %d differ' if check else '  %d written') % len(_pics_changed) if _pics_changed else ''))
+for PICS_DIR in PICS_DIRS:
+    _pics = [p for p in pages if p.startswith(PICS_DIR)]
+    _pics_changed = [p for p in _pics if p in changed]
+    print('%-26s %6d bytes%s' % ('%s (%d pictures)' % (PICS_DIR, len(_pics)), sum(len(raw(pages[p])) for p in _pics),
+                                 ('  <- %d differ' if check else '  %d written') % len(_pics_changed) if _pics_changed else ''))
 print('languages: %s' % ', '.join('%s /%s' % (x['code'], x['dir']) for x in langs))
 print('section «Жидкие эмоции» (game data %s): %d recipes on the tree, %d off the tree, %d emotions, node icons %d of %d' % (
     emotions.version, len(emotions.plain), len(emotions.hidden), len(emotions.emotions),
     len({n['icon'] for n in emotions.data['nodes'] if n['icon'] in emotions.pics}),
     len({n['icon'] for n in emotions.data['nodes'] if n['icon']})))
+print('section «Уникальные предметы» (game data %s): %d items — %d by the orb from %d white items, %d only ready-made, %d from %d '
+      'sources; without lines %d' % (uniques.version, len(uniques.uniques), sum(len(r) for _, r in uniques.orb), len(uniques.orb),
+                                     len(uniques.drop), sum(len(r) for _, r in uniques.boss), len(uniques.boss),
+                                     sum(1 for u in uniques.uniques if u['lines'][GENERAL] is None)))
 print('section «Боссы» (game data %s): %d bosses, %d with a page, %d attacks with a number, clips 0 of %d' % (
     section.version, len(section.bosses), section_count[0], section_count[1], section_count[2]))
 _pieces = [b.get('pieces') or {} for b in section.bosses.values()]

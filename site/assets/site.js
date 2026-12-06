@@ -26,6 +26,9 @@
   var fill = function (template, values) {
     return (template || '').replace(/\{(\w+)\}/g, function (m, k) { return k in values ? values[k] : m; });
   };
+  // ни одна строка не начинается с тире: в предложении из файла пробел перед тире не разрывается (в тексте самих
+  // страниц то же делает сборка)
+  var prose = function (s) { return s.replace(/ ([\u2014\u2013]) /g, '\u00a0$1 '); };
   var day = function (s) {                                       // 'ГГГГ-ММ-ДД' -> дата словами на языке страницы; не дата — ''
     var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(typeof s === 'string' ? s : '');
     if (!m) return '';
@@ -194,7 +197,7 @@
       put('game', p.game, 'game-row');
       put('version', p.version, 'version-row');
       put('date', p.date);
-      put('summary', p.summary);
+      put('summary', prose(p.summary));
       if (p.author && p.url) {                                   // автор со своей страницей — ссылкой; чужой адрес не «рекомендуется»
         var a = document.createElement('a');
         a.href = p.url; a.rel = 'noopener noreferrer nofollow'; a.textContent = p.author;
@@ -261,7 +264,7 @@
       $('dl-file').textContent = r.file;
       all('[data-file]', function (el) { el.textContent = r.file; });
     }
-    if (r.notes) { $('dl-notes-text').textContent = r.notes; show($('dl-notes'), true); }
+    if (r.notes) { $('dl-notes-text').textContent = prose(r.notes); show($('dl-notes'), true); }
     show($('dl-wait'), false); show($('dl-soon'), false); show($('dl-ready'), true);
   }
   function soon() {

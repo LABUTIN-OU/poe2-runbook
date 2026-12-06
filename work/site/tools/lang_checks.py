@@ -56,15 +56,18 @@ if trial.exists():
 built = subprocess.run([sys.executable, '-X', 'utf8', str(HERE / 'build_site.py'), str(project), '--trial', str(trial)],
                        capture_output=True, text=True, encoding='utf-8')
 pages = sorted(str(p.relative_to(trial)).replace('\\', '/') for p in trial.rglob('index.html'))
-# четыре страницы сайта, раздел «Боссы» (список, страница каждого босса со страницей, «Ролики», «Карты») и две
-# страницы раздела «Жидкие эмоции» (рецепты амулета, самоцветы) — у каждого языка поровну
+# четыре страницы сайта, раздел «Боссы» (список, страница каждого босса со страницей, «Ролики», «Карты»), две
+# страницы раздела «Жидкие эмоции» (рецепты амулета, самоцветы) и страница раздела «Уникальные предметы» — у каждого
+# языка поровну
 section = [x for x in pages if '/bosses/' in '/' + x]
 emotions = [x for x in pages if '/emotions/' in '/' + x]
+uniques = [x for x in pages if '/uniques/' in '/' + x]
 per_lang = len(section) // len(langs) if langs else 0
-check('the trial build: four pages, the same %d pages of the section «Боссы» and the two pages of «Жидкие эмоции» for each '
-      'of the program’s %d languages (%s)' % (per_lang, len(langs), ' '.join(x['code'] for x in langs)),
+check('the trial build: four pages, the same %d pages of the section «Боссы», the two pages of «Жидкие эмоции» and the page '
+      'of «Уникальные предметы» for each of the program’s %d languages (%s)'
+      % (per_lang, len(langs), ' '.join(x['code'] for x in langs)),
       built.returncode == 0 and per_lang > 2 and len(section) == per_lang * len(langs) and len(emotions) == 2 * len(langs)
-      and len(pages) == (4 + per_lang + 2) * len(langs),
+      and len(uniques) == len(langs) and len(pages) == (4 + per_lang + 2 + 1) * len(langs),
       (built.stdout + built.stderr)[-600:])
 example = json.loads((site / 'update' / 'latest.example.json').read_text(encoding='utf-8'))
 (trial / 'update').mkdir(exist_ok=True)
@@ -164,15 +167,16 @@ try:
                               "label: document.querySelector('.bar summary').innerText.trim()}})()")
                     if width == 390:
                         en.shot(shots / ('%s-390.png' % code))
-                    # на телефоне шапка в две строки: имя, язык и кнопка; под ними — разделы («Боссы», «Эмоции»)
+                    # на телефоне шапка в две строки: имя, язык и кнопка; под ними — разделы («Боссы», «Эмоции»,
+                    # «Уникальные»)
                     links = m['links']
                     check('%s main page at %d: no sideways scroll; name, language (%s) and button stand in one row with air between them; '
-                          'the two section links stand in a row of their own under the name; the opened list is inside the window'
+                          'the three section links stand in a row of their own under the name; the opened list is inside the window'
                           % (code, width, 'its code: the name does not fit' if m['tight'] else 'by its name'),
                           m['sw'] <= m['cw'] and m['lang'][0] - m['brand'][1] >= 12
                           and m['button'][0] - m['lang'][1] >= 12 and m['button'][1] <= m['cw']
-                          and len(links) == 2 and all(x[2] >= m['brand'][2] for x in links) and links[0][2] == links[1][2]
-                          and links[0][0] >= 0 and links[1][0] - links[0][1] >= 12 and links[1][1] <= m['cw']
+                          and len(links) == 3 and all(x[2] >= m['brand'][2] for x in links) and len({x[2] for x in links}) == 1
+                          and links[0][0] >= 0 and all(b[0] - a[1] >= 12 for a, b in zip(links, links[1:])) and links[-1][1] <= m['cw']
                           and m['menu'][0] >= 0 and m['menu'][1] <= m['cw'] and m['menu'][2] <= m['h'], m)
                     en.js("document.querySelector('.bar summary').click()")
                 en.size(1280, 800, scale=1, dark=True)

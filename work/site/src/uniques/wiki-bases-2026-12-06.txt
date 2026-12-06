@@ -1,0 +1,40 @@
+# poe2wiki, таблица Cargo «items», rarity_id="normal": белые предметы, на которых стоят уникальные и которых нет в
+# каталоге игры (обереги, флаконы, самоцветы, плитки, реликвии). Прочитано 2026-12-06 в браузере приложения.
+# Падает ли белой база оружия, брони и украшений — в каталоге (catalog/data/<версия>/bases.json, поле drop).
+# base id (хвост)|drop enabled|is drop restricted|drop level|name|drop text
+AbyssAugment|1|1|65|Abyss Tablet|Drop from Abyss monsters in Abyss encounters.
+BreachAugment|1|1|65|Breach Tablet|Drop from Breach monsters in Breach encounters.
+DeliriumAugment|1|1|65|Delirium Tablet|Drops from Delirium monsters in maps.
+ExpeditionAugment|1|0|65|Expedition Tablet|Drop from Expedition monsters in Expedition encounters.
+GenericAugment|1|1|65|Irradiated Tablet|Drops in maps after allocating Eons of Contamination (Area Level 70+ required).
+MapBossAugment|1|1|65|Overseer Tablet|Drops from map bosses after allocating Eons of Domination (Area Level 70+ required).
+RitualAugment|1|1|65|Ritual Tablet|Drops from Wildwood monsters spawned near Ritual in maps.
+FourCharm1|1|0|12|Thawing Charm|
+FourCharm2|1|0|18|Staunching Charm|
+FourCharm3|1|0|24|Antidote Charm|
+FourCharm4|1|0|32|Dousing Charm|
+FourCharm5|1|0|32|Grounding Charm|
+FourCharm6|1|0|8|Stone Charm|
+FourCharm7|1|0|10|Silver Charm|
+FourCharm8|1|0|5|Ruby Charm|
+FourCharm9|1|0|5|Sapphire Charm|
+FourCharm10|1|0|5|Topaz Charm|
+FourCharm11|1|0|40|Amethyst Charm|
+FourCharm12|1|0|50|Golden Charm|
+FourFlaskLife7|1|0|40|Gargantuan Life Flask|
+FourFlaskLife9|1|0|60|Ultimate Life Flask|
+FourFlaskMana7|1|0|40|Gargantuan Mana Flask|
+FourFlaskMana8|1|0|50|Transcendent Mana Flask|
+FourFlaskMana9|1|0|60|Ultimate Mana Flask|
+JewelDex|1|0|20|Emerald|
+JewelInt|1|0|20|Sapphire|
+JewelStr|1|0|20|Ruby|
+JewelDiamond|1|1|20|Diamond|Can be created by reforging a Ruby, Emerald and Sapphire in the Reforging Bench.
+JewelRadiusDiamond|1|1|20|Time-Lost Diamond|Can be created by reforging a Time-Lost Ruby, Time-Lost Emerald and Time-Lost Sapphire in the Reforging Bench.
+JewelTimeless|0|1|20|Timeless Jewel|
+SanctumRelic1x3|1|1|1|Amphora Relic|Can be found in the Trial of the Sekhemas from monsters or purchased for Sacred Water.
+SanctumRelic1x4|1|1|65|Vase Relic|Can be found in the Trial of the Sekhemas from monsters or purchased for Sacred Water.
+SanctumRelic2x1|1|1|1|Seal Relic|Can be found in the Trial of the Sekhemas from monsters or purchased for Sacred Water.
+SanctumRelic2x2|1|1|78|Coffer Relic|Can be found in the Trial of the Sekhemas from monsters or purchased for Sacred Water.
+SanctumRelic3x1|1|1|1|Tapestry Relic|Can be found in the Trial of the Sekhemas from monsters or purchased for Sacred Water.
+SanctumRelic4x1|1|1|65|Incense Relic|Can be found in the Trial of the Sekhemas from monsters or purchased for Sacred Water.

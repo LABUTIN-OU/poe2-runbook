@@ -1,0 +1,492 @@
+# poe2wiki, таблица Cargo «items», rarity_id="unique" — ВСЕ уникальные предметы; прочитано 2026-12-06 в браузере
+# приложения (скриптам вики не отвечает; запрос — в work/site/README.md, раздел «Уникальные предметы»).
+# Одинаковые строки вариантов одного предмета записаны один раз.
+# name|base id (хвост) или ?класс:база|drop level|is drop restricted|drop enabled|release|removal|is in game|drop text
+Ab Aeterno|FourBootsStrDexInt1||1|1|0.1.0||1|Drops from The Arbiter of Ash.
+Abyssus|FourHelmetStr10||1|1|1.0.0||1|
+Adonia's Ego|FourWand4|65|0|1|0.2.1||1|
+Aerisvane's Wings|FourGlovesStrDex5||0|1|||1|
+Against the Darkness|JewelRadiusDiamond||1|1|0.1.0||1|Drops from Zarokh, the Eternal when completing a run using The Desperate Alliance.
+Agnar|?Two Hand Sword:Vampiric Longsword||1|1|1.0.0||1|
+Ako's Answer|FourQuarterstaff8||1|1|1.0.0||1|
+Alkem Eira|FourShieldStrInt1||0|1|||1|
+Alpha's Howl|FourHelmetDex11||0|1|||1|
+Amor Mandragora|Talisman1||0|1|||1|
+Andvarius|FourRing10||0|1|0.1.0||1|
+Apep's Supremacy|FourFocus7||0|1|||1|
+Apron of Emiran|FourBodyDexInt1||0|1|||1|
+Arakaali's Gift|FourCharm3||0|1|||1|
+Arvil's Wheel|FourShieldStrDex1||0|1|||1|
+Ashrend|FourBodyDex3||0|1|||1|
+Asphyxia's Wrath|FourQuiver1||0|1|||1|
+Assailum|FourHelmetStrDex6||1|1|0.1.0||1|Drops in the Simulacrum.
+Astramentis|FourAmulet8||0|1|0.1.0||1|
+Atsak's Sight|FourHelmetDexInt4||0|1|||1|
+Atziri's Acuity|FourGlovesStr5||0|1|||1|
+Atziri's Contempt|FourSpear6Endgame||1|1|0.4.0||1|Can drop from Atziri's Vault in Atziri's Temple after defeating Atziri, the Red Queen.
+Atziri's Disdain|FourHelmetInt6||0|1|||1|
+Atziri's Rule|FourStaffUnique3||1|1|0.4.0||1|Can drop from Atziri's Vault in Atziri's Temple after defeating Atziri, the Red Queen.
+Atziri's Splendour|FourBodyStrDexInt2||1|1|0.4.0||1|Can drop from Atziri's Vault in Atziri's Temple after defeating Atziri, the Red Queen.
+Atziri's Step|FourBootsDex2Endgame||1|1|0.4.0||1|Drops from Atziri, the Red Queen.
+Aurseize|FourGlovesStrDex2||0|1|||1|
+Beacon of Azis|FourAmulet9||0|1|0.1.0||1|
+Beetlebite|FourBootsDexInt5||1|1|0.1.0||1|Drops from The King in the Mists at the Crux of Nothingness.
+Beira's Anguish|FourCharm4||0|1|||1|
+Belly of the Beast|FourBodyStrDex5||0|1|||1|
+Benevolence|FourOneHandSword12||1|1|1.0.0||1|
+Berek's Grip|FourRing13c||0|1|0.5.0||1|
+Berek's Pass|FourRing13a||0|1|0.5.0||1|
+Berek's Respite|FourRing13b||0|1|0.5.0||1|
+Beyond Reach|FourQuiver11||1|1|0.1.0||1|Drops from Xesht, We That Are One.
+Bijouborne|FourBelt8||0|1|0.2.0||1|
+Birth of Fury|FourBootsStr5||0|1|||1|
+Birthright Buckle|FourBelt3||0|1|0.1.0||1|
+Bitterbloom|FourBodyInt2||0|1|||1|
+Black Sun Crest|FourHelmetStr3||0|1|||1|
+Blackbraid|FourBodyStr2||0|1|||1|
+Blackflame|FourRing6||0|1|0.1.0||1|
+Blackgleam|FourQuiver2||0|1|||1|
+Blackheart|FourRing1||0|1|0.1.0||1|
+Blessed Bonds|FourGlovesDexInt2||1|0|0.1.0|0.3.0|1|Drops from Zarokh, the Eternal when completing a run using The Remembered Tales.
+Blistering Bond|FourRing3||0|1|0.1.0||1|
+Blood of the Warrior|FourFlaskLife7||0|1|||1|
+Blood Price|FourHelmetStr8||0|1|||1|
+Bloodbarrier|FourShieldDex4||0|1|||1|
+Blueflame Bracers|FourGlovesStrInt3||0|1|||1|
+Bluetongue|FourOneHandSword1||1|1|0.1.0e||1|Obtainable from Trial of Chaos as a reward due to a bug.
+Bones of Ullr|FourBootsInt3||0|1|||1|
+Brain Rattler|FourTwoHandMace4||0|1|||1|
+Bramblejack|FourBodyStr1||0|1|||1|
+Breath of the Mountains|FourCharm9||0|1|||1|
+Briarpatch|FourBootsDex2||0|1|||1|
+Briskwrap|FourBodyDex5||0|1|||1|
+Bristleboar|FourBodyDex1||0|1|||1|
+Bronzebeard|FourHelmetStrInt2||0|1|||1|
+Brutus' Lead Sprinkler|FourOneHandMace9||0|1|||1|
+Brynhand's Mark|FourOneHandMace1||0|1|||1|
+Bursting Decay|FourRing11||1|1|0.2.0||1|Drops from The Pale Angel at a Corrupted Nexus.
+Bushwhack|FourBootsDex5||0|1|||1|
+Byrnabas|FourBelt3||0|1|0.1.0||1|
+Cadiro's Gambit|FourQuiver8||0|1|||1|
+Calgyra's Arc|FourShieldDex11||0|1|||1|
+Call of the Brotherhood|FourRing5||0|1|0.1.0||1|
+Candlemaker|FourGlovesInt2||0|1|||1|
+Carnage Heart|FourAmulet3||0|1|0.1.0||1|
+Carrion Call|FourFocus4||0|1|||1|
+Cat O' Nine Tails|FourBelt10||0|1|0.5.0||1|
+Chainsting|FourSpear3||0|1|||1|
+Chernobog's Pillar|FourShieldStr13||0|1|||1|
+Chober Chaber|FourTwoHandMace7||0|1|||1|
+Choir of the Storm|FourAmulet4||1|1|0.1.0||1|Drops from Xesht, We That Are One.
+Clear Skies|DeliriumAugment||0|1|||1|
+Cloak of Defiance|FourBodyInt13||0|1|||1|
+Cloak of Flame|FourBodyInt5||0|1|||1|
+Coat of Red|FourBodyStrDex1||0|1|||1|
+Collapsing Horizon|FourQuarterstaff13||1|1|0.1.0||1|Drops in the Simulacrum.
+Constricting Command|FourHelmetDex6||0|1|||1|
+Controlled Metamorphosis|JewelDiamond||1|1|0.1.0||1|Drops from Xesht, We That Are One.
+Cornathaum|FourHelmetStrInt5||0|1|||1|
+Corona of the Red Sun|FourHelmetStr6||0|1|||1|
+Corpsewade|FourBootsStr2||0|1|||1|
+Cospri's Will|FourBodyDexInt13||0|1|||1|
+Couture of Crimson|FourBodyStrInt9||0|1|||1|
+Coward's Legacy|FourBelt7||0|1|0.1.0||1|
+Cracklecreep|FourRing3||0|1|0.1.0||1|
+Crest of Ardura|FourShieldStrInt4||0|1|||1|
+Crown of Eyes|FourHelmetInt7||0|1|||1|
+Crown of the Pale King|FourHelmetStrInt3||0|1|||1|
+Crown of the Victor|FourHelmetStrInt1||0|1|||1|
+Crown of Thorns|FourHelmetInt1||0|1|||1|
+Cruel Hegemony|MapBossAugment||0|1|||1|
+Cursecarver|FourWand7|33|0|1|0.2.0||1|
+Daevata's Wind|FourSpear5||0|1|||1|
+Darkness Enthroned|FourBelt11||1|1|0.3.0||1|Drops from Vessel of Kulemak.
+Darkray Vectors|FourBootsStrDex2||0|1|||1|
+Death Articulated|FourGlovesStrDex6||1|1|0.2.0||1|Drops from The Skittermind at a Corrupted Nexus.
+Death Rush|FourRing7||0|1|0.1.0||1|
+Death's Harp|FourBow6||0|1|||1|
+Deathblow|FourGlovesStrDex3||0|1|||1|
+Deathrattle|FourFocus1||0|1|||1|
+Decree of Acuity|FourHelmetStrDexUnique1||1|1|0.5.0||1|Drops from The Arbiter of Divinity.
+Decree of Flight|FourBootsStrIntUnique1||1|1|0.5.0||1|Drops from The Arbiter of Divinity.
+Decree of Loyalty|FourBodyStrIntUnique2||1|1|0.5.0||1|Drops from The Arbiter of Divinity.
+Defiance of Destiny|FourAmulet4||0|1|0.1.0||1|
+Deidbell|FourHelmetStr5||0|1|||1|
+Demigod's Virtue|FourHelmetDemigod||1|1|0.1.1e||1|Can only be obtained as an exclusive race reward for top placements in certain events.
+Demon Stitcher|FourGlovesInt5||0|1|||1|
+Dionadair|FourShieldStr1||0|1|||1|
+Doedre's Damning|FourRing2||0|1|0.1.0||1|
+Doedre's Tenure|FourGlovesInt3||0|1|||1|
+Doomfletch|FourBow5||0|1|||1|
+Doomgate|FourShieldStr3||0|1|||1|
+Doryani's Prototype|FourBodyStrDex6||0|1|||1|
+Double Vision|FourCrossbow5||0|1|||1|
+Dreadfist|FourGlovesStr4||0|1|||1|
+Dream Fragments|FourRing4||0|1|0.1.0||1|
+Drillneck|FourQuiver9||1|1|0.4.0||1|Can drop from Atziri's Vault in Atziri's Temple after defeating Atziri, the Red Queen.
+Duality|FourQuarterstaffUnique1||1|1|0.5.0||1|Obtained by Runeforging a Warding Starlit Ore.
+Dunkelhalt|FourShieldDex1||0|1|||1|
+Dusk Vigil|FourStaff1||0|1|||1|
+Dustbloom|FourBodyDex6||0|1|||1|
+Earthbound|FourStaff3|2|0|1|0.1.0||1|
+Edyrn's Tusks|FourBodyStr3||0|1|||1|
+Effigy of Cruelty|FourFocus3||0|1|||1|
+Elevore|FourHelmetDex5||0|1|||1|
+Elysium|FourOneHandSword6||1|1|1.0.0||1|
+Empire's Grasp|FourGlovesStr7||0|1|||1|
+Enezun's Charge|FourWand5|16|0|1|0.1.0||1|
+Enfolding Dawn|FourBodyStrInt1||0|1|||1|
+Erian's Cobble|FourHelmetStrDex2||0|1|||1|
+Eshtera's Path|FourRingBase||1|1|0.1.0||1|Drops from Zarokh, the Eternal when completing a run using The Burden of Leadership.
+Essentia Sanguis|FourGlovesDexInt5||0|1|||1|
+Eventide Petals|FourAmuletUnique1||1|1|0.5.0||1|Obtained by Runeforging a Veridical Starlit Ore.
+Evergrasping Ring|FourRing8||0|1|0.2.0||1|
+Eye of Chayula|FourAmulet10||0|1|0.1.0||1|
+Eyes of the Runefather|FourShieldStrDexUnique1||1|1|0.5.0||1|Obtained by Runeforging a Revered Starlit Ore.
+Ezomyte Peak|FourHelmetStr2||0|1|||1|
+Facebreaker|FourGlovesStr1||0|1|||1|
+Fairgraves' Curse|FourBow9||0|1|||1|
+Feathered Fortress|FourShieldStrDex4||0|1|||1|
+Fireflower|FourAmulet9||0|1|0.1.0||1|
+Fixation of Yix|FourAmulet8||0|1|0.1.0||1|
+Flesh Crucible|JewelDiamond||1|1|0.4.0||1|Can drop from Atziri's Vault in Atziri's Temple after defeating Atziri, the Red Queen.
+Font of Power|FourSceptre4|16|0|1|0.1.0||1|
+For Utopia|FourCharm6||0|1|||1|
+Forbidden Gaze|FourHelmetInt4||1|0|0.1.0|0.3.0|1|
+Forgotten By Time|ExpeditionAugment||1|0|0.2.0|0.5.0|0|
+Forgotten Warden|FourBodyDexIntUnique1||1|1|0.5.0||1|Drops from The Bodach.
+Forsaken Bangle|FourCharm11||0|1|||1|
+Foxshade|FourBodyDex2||0|1|||1|
+Freedom of Faith|RitualAugment||0|1|||1|
+From Nothing|JewelDiamond||1|1|0.1.0||1|Drops from The King in the Mists at the Crux of Nothingness.
+Frostbreath|FourOneHandMace3||0|1|||1|
+Fury of the King|Talisman3Endgame||0|1|||1|
+Gamblesprint|FourBootsDex3||0|1|||1|
+Geofri's Sanctuary|FourBodyStrInt11||0|1|||1|
+Ghostmarch|FourBootsDexInt2||0|1|||1|
+Ghostwrithe|FourBodyInt1||0|1|||1|
+Gifts from Above|FourRing9||0|1|0.2.0||1|
+Glimpse of Chaos|FourHelmetDexInt5||1|1|0.1.0||1|Drops from The Trialmaster.
+Gloamgown|FourBodyInt9||0|1|||1|
+Gloomform|FourBodyDexInt2||0|1|||1|
+Glowswarm|FourRing2||0|1|0.1.0||1|
+Goldrim|FourHelmetDex2||0|1|||1|
+Goregirdle|FourBelt5||0|1|0.2.0||1|
+Grand Spectrum|JewelDex||1|1|0.1.0||1|Obtained from a "Gold Spectrum Cache" chest in the Trial of the Sekhemas.
+Grand Spectrum|JewelInt||1|1|0.1.0||1|Obtained from a "Gold Spectrum Cache" chest in the Trial of the Sekhemas.
+Grand Spectrum|JewelStr||1|1|0.1.0||1|Obtained from a "Gold Spectrum Cache" chest in the Trial of the Sekhemas.
+Gravebind|FourGlovesStrInt1||0|1|||1|
+Greed's Embrace|FourBodyStr8||0|1|||1|
+Greymake|FourHelmetStrDex1||0|1|||1|
+Grip of Kulemak|FourRing12||1|1|0.3.0||1|Drops from Vessel of Kulemak.
+Grip of Winter|FourGlovesDex2||0|1|||1|
+Guiding Palm|FourSceptre6a||1|0|0.1.0||1|
+Guiding Palm|FourSceptre6b||1|0|0.1.0||1|
+Guiding Palm|FourSceptre6c||1|0|0.1.0||1|
+Guiding Palm of the Eye|FourSceptre6b|65|0|1|0.2.1||1|
+Guiding Palm of the Heart|FourSceptre6a|65|0|1|0.2.1||1|
+Guiding Palm of the Mind|FourSceptre6c|65|0|1|0.2.1||1|
+Hand of Weeping Black|FourSceptre1||1|1|1.0.0||1|
+Hand of Wisdom and Action|FourGlovesDexInt3||1|1|0.1.0||1|Drops from Xesht, We That Are One.
+Hateforge|FourGlovesStr5||1|1|0.1.0||1|Drops from The Trialmaster.
+Headhunter|FourBelt9||0|1|0.1.0||1|
+Heart of the Well|JewelDiamond||1|1|0.3.0||1|Drops from Lichborn exiles in Abyss encounters.
+Heartbound Loop|FourRing8||0|1|0.1.0||1|
+Heatshiver|FourHelmetDex9||0|1|||1|
+Heroic Tragedy|JewelTimeless||1|1|0.1.0||1|Drops from Olroth, Origin of the Fall.
+Hinekora's Sight|FourAmulet8|24|0|1|0.3.0||1|
+Hoghunt|FourTwoHandMace1||0|1|||1|
+Horns of Bynden|FourHelmetStr1||0|1|||1|
+Horror's Flight|FourGlovesDex8||1|1|0.5.0||1|Drops from The Raven Trickster.
+Hrimnor's Hymn|FourTwoHandMace2||0|1|||1|
+Hyrri's Ire|FourBodyDex15||0|1|||1|
+Hyrri's Ire|FourBodyDex15||0|1|0.2.0||1|
+Hysseg's Claw|Talisman4||0|1|||1|
+Icefang Orbit|FourRing1||0|1|0.2.0||1|
+Icetomb|FourBodyStrInt3||0|1|||1|
+Idle Hands|FourGlovesDex4||0|1|||1|
+Idol of Uldurn|FourAmulet1||0|1|0.1.0||1|
+Igniferis|FourAmulet1||0|1|0.1.0||1|
+Immaculate Adherence|FourAmulet9||1|1|0.5.0||1|Drops from The Arbiter of Divinity.
+Indigon|FourHelmetInt11||0|1|||1|
+Indigon|FourHelmetInt11||0|1|0.2.0||1|
+Infernoclasp|FourBelt5||1|0|0.1.0|0.3.0|1|
+Ingenuity|FourBelt10||1|1|0.1.0||1|Drops from The King in the Mists at the Crux of Nothingness.
+Innsmouth|FourHelmetDex1||0|1|||1|
+Ironbound|FourBow3||0|1|||1|
+Irongrasp|FourBodyStrDex3||0|1|||1|
+Ironride|FourHelmetStrDex3||0|1|||1|
+Jarngreipr|FourGlovesStrDex1||0|1|||1|
+Kalandra's Touch|FourRingBase||0|1|0.1.0||1|
+Kaltenhalt|FourShieldDex5||0|1|||1|
+Kaom's Heart|FourBodyStr14|68|0|1|0.1.0||1|
+Kaom's Roots|FourBootsStr7||1|1|1.0.0||1|
+Keelhaul|FourBelt2||0|1|0.1.0||1|
+Keeper of the Arc|FourHelmetStrInt6||1|1|0.1.0||1|Drops from Olroth, Origin of the Fall.
+Killjoy|FourGlovesDexInt2||0|1|||1|
+Kingsguard|FourBodyStr7||0|1|||1|
+Kitoko's Current|FourGlovesInt4||0|1|||1|
+Lavianga's Spirits|FourFlaskMana7||0|1|||1|
+Leer Cast|FourHelmetDexInt3||0|1|||1|
+Legionstride|FourBootsStr1||0|1|||1|
+Leopold's Applause|FourGlovesInt7||0|1|||1|
+Levinstone|FourRing5||0|1|0.1.0||1|
+Lifesprig|FourWand3|2|0|1|0.1.0||1|
+Lightning Coil|FourBodyStrDex8||0|1|||1|
+Ligurium Talisman|FourAmulet5||0|1|0.1.0||1|
+Liminal Coil|FourWandUnique1||1|1|0.5.0||1|Drops from The Bodach.
+Lioneye's Glare|FourBow13||0|1|||1|
+Lochtonial Caress|FourGlovesStr3||0|1|||1|
+Loreweave|FourBodyStrIntUnique1||1|1|0.5.0||1|Obtained by turning in 60 unique rings to Dannig after giving him the Journey to the East.
+Luminous Pace|FourBootsInt1||0|1|||1|
+Lycosidae|FourShieldStr6||0|1|||1|
+Mageblood|FourBelt10||0|1|0.5.0||1|
+Mahuxotl's Machination|FourShieldStrInt6||1|1|0.1.0||1|Drops from The Trialmaster.
+Maligaro's Virtuosity|FourGlovesDex6||0|1|||1|
+Marohi Erqi|FourTwoHandMace10||0|1|||1|
+Mask of the Sanguimancer|FourHelmetDexInt2||0|1|||1|
+Mask of the Stitched Demon|FourHelmetInt5||0|1|||1|
+Mastered Domain|GenericAugment||0|1|||1|
+Matsya|FourQuarterstaff5||0|1|||1|
+Megalomaniac|JewelDiamond||1|1|0.1.0||1|Drops in the Simulacrum.
+Meginord's Girdle|FourBelt1||0|1|0.1.0||1|
+Melting Maelstrom|FourFlaskMana9||1|1|0.1.0||1|Drops in the Simulacrum.
+Merit of Service|FourShieldStrDex2||1|0|0.1.0|0.3.0|1|
+Midnight Braid|FourBelt1||0|1|0.1.0||1|
+Mind of the Council|FourHelmetDexInt8||0|1|||1|
+Ming's Heart|FourRing6||0|1|0.1.0||1|
+Mist Whisper|FourCrossbow1||0|1|||1|
+Mjölner|FourOneHandMace13||0|1|||1|
+Mjölner|FourOneHandMace13||0|1|0.2.0||1|
+Molten Tenet|FourBelt5||1|1|1.0.0||1|
+Morior Invictus|FourBodyStrDexInt1||1|1|0.1.0||1|Drops from The Arbiter of Ash.
+Murkshaft|FourQuiver6|39|0|1|0.2.1||1|
+Myris Uxor|FourHelmetDex10||0|1|||1|
+Nascent Hope|FourCharm1||0|1|||1|
+Nazir's Judgement|FourQuarterstaff6||0|1|||1|
+Nebuloch|FourOneHandMace12||0|1|||1|
+Necromantle|FourBodyInt4||0|1|||1|
+Ngamahu's Chosen|FourCharm8||0|1|||1|
+Nightfall|FourShieldStrUnique1||1|1|0.5.0||1|Drops from It That Was Tul and It That Was Esh.
+Nightscale|FourGlovesInt6||0|1|||1|
+Nocturne|FourShieldDex2||0|1|||1|
+Northpaw|FourGlovesDex1||0|1|||1|
+Oaksworn|FourShieldStrInt2||0|1|||1|
+Obern's Bastion|FourBootsStrDex3||0|1|||1|
+Olroth's Resolve|FourFlaskLife9||1|1|0.1.0||1|Drops from Olroth, Origin of the Fall.
+Olrovasara|FourOneHandMace13||1|1|0.1.0||1|Drops from Olroth, Origin of the Fall.
+Opportunity|FourFlaskLife9||1|1|0.5.0||1|Drops from The Arbiter of Divinity.
+Original Sin|FourRing6||0|1|0.1.0||1|
+Oro's Sacrifice|?Two Hand Sword:Twilight Longsword||1|0|1.0.0||0|
+Painter's Servant|FourGlovesInt1||0|1|||1|
+Palm of the Dreamer|FourSceptreUnique1|65|1|1|0.2.1||1|Rarely obtained by corrupting Guiding Palm of the Heart, Guiding Palm of the Eye, or Guiding Palm of the Mind.
+Pariah's Embrace|FourBodyStrDex4||0|1|||1|
+Perandus Seal|FourRing10||0|1|0.1.0||1|
+Perfidy|FourBodyStrDex7||1|1|0.1.0||1|Drops in the Simulacrum.
+Periphery|FourBowUnique1||1|1|0.5.0||1|Drops from The Bodach.
+Pillar of the Caged God|FourQuarterstaff2||0|1|||1|
+Plaguefinger|FourGlovesDexInt1||0|1|||1|
+Polcirkeln|FourRing4||0|1|0.1.0||1|
+Powertread|FourBootsDexInt3||0|1|||1|
+Pragmatism|FourBodyStrDex5||1|1|0.1.0||1|Drops from The King in the Mists at the Crux of Nothingness.
+Prayers for Rain|FourBodyInt6||0|1|||1|
+Prism Guardian|FourShieldStrInt2Endgame||0|1|||1|
+Prism of Belief|JewelDiamond||1|1|0.1.0||1|Drops from The Arbiter of Ash.
+Prized Pain|FourRing1||0|1|0.2.0||1|
+Quatl's Molt|FourBodyDex8||0|1|||1|
+Quecholli|FourTwoHandMace8||0|1|||1|
+Queen of the Forest|FourBodyDex10||0|1|||1|
+Quill Rain|FourBow2||0|1|||1|
+Radiant Grief|FourHelmetDex3||0|1|||1|
+Ralakesh's Impatience|FourBootsStrInt3||1|0|||0|
+Rampart Raptor|FourCrossbow2||0|1|||1|
+Rathpith Globe|FourFocus8Endgame||0|1|||1|
+Rearguard|FourQuiver5||0|1|||1|
+Redbeak|FourOneHandSword1||1|1|0.1.0d||1|Obtainable from Trial of Chaos as a reward due to a bug.
+Redblade Banner|FourShieldStr7||0|1|||1|
+Redemption|FourCrossbow14Endgame||0|1|||1|
+Redflare Conduit|FourBodyDexInt5||0|1|||1|
+Revered Resin|FourAmulet3||0|1|0.1.0||1|
+Reverie|FourBodyStrInt4||0|1|||1|
+Riptide|FourSpear10||1|1|1.0.0||1|
+Rise of the Phoenix|FourShieldStrInt6||0|1|||1|
+Rite of Passage|FourCharm12||1|1|0.2.0||1|Drops from monsters possessed by an Azmeri spirit. The types of spirit(s) possessing the monster do not affect the variant of this item dropped.
+Rondel de Ezo|FourShieldDex3||0|1|||1|
+Rondel of Fragility|FourAmulet6||0|1|0.1.0||1|
+Runeseeker's Call|FourWandUnique2||1|1|0.5.0||1|Obtained from Farrow after giving him the Infused Mana Rune.
+Ryslatha's Coil|FourBelt6||0|1|0.1.0||1|
+Sacred Flame|FourSceptre6a||1|1|0.1.0||1|Drops from The Arbiter of Ash.
+Sacrosanctum|FourBodyStrInt12||0|1|||1|
+Sadist's Mercy|FourOneHandMace3Endgame||1|1|0.5.0||1|Drops from The Raven Trickster.
+Saffell's Frame|FourShieldStrInt3||0|1|||1|
+Safrin's Resolve|FourRingBase||1|1|0.1.0||1|Drops from Zarokh, the Eternal when completing a run using The Burden of Leadership.
+Saitha's Spear|FourSpear7||0|1|||1|
+Sands of Silk|FourBodyDex4||0|1|||1|
+Sandstorm Visage|FourHelmetInt4||1|1|0.1.0||1|Drops from Zarokh, the Eternal when completing a Trial of the Sekhemas run using The Changing Seasons.
+Sanguine Diviner|FourWand2|2|0|1|0.1.0||1|
+Sanguis Heroum|FourCharm2||0|1|||1|
+Scold's Bridle|FourHelmetInt8||0|1|||1|
+Sculpted Suffering|FourOneHandMace5||0|1|||1|
+Season of the Hunt|MapBossAugment||0|1|||1|
+Seed of Cataclysm|FourRing2||0|1|0.1.0||1|
+Seeing Stars|FourOneHandMace6Cruel||0|1|||1|
+Serle's Grit|FourOneHandMace14||1|1|0.5.0||1|Obtained by Runeforging a Starlit Ore.
+Serpent's Egg|FourAmulet10||0|1|0.1.0||1|
+Serpent's Lesson|FourFocus5||0|1|||1|
+Shackles of the Wretched|FourGlovesStrInt2||0|1|||1|
+Shankgonne|FourBootsStrDex4||0|1|||1|
+Shavronne's Satchel|FourBelt11||0|1|0.1.0||1|
+Shyaba|FourTwoHandMace6||0|1|||1|
+Sierran Inheritance|FourBodyDexInt3||0|1|||1|
+Silks of Veneration|FourBodyInt14||0|1|||1|
+Silverthorne|FourShieldDex6||0|1|||1|
+Sine Aequo|FourGlovesStrDexInt1||1|1|0.1.0||1|Drops from The Arbiter of Ash.
+Sire of Shards|FourStaff6|25|0|1|0.2.0||1|
+Skin of the Loyal|FourBodyStrDexIntBase||1|1|0.1.0||1|Drops from Xesht, We That Are One.
+Skysliver|FourSpear4||0|1|||1|
+Slivertongue|FourBow8||0|1|||1|
+Snakebite|FourGlovesDex5||0|1|||1|
+Snakepit|FourRing8||0|1|0.1.0||1|
+Solar Lance|FourSpear6||1|0|0.1.0e||0|
+Solus Ipse|FourHelmetStrDexInt1||1|1|0.1.0||1|Drops from The Arbiter of Ash.
+Soul Mantle|FourBodyStrInt6||0|1|||1|
+Soul Tether|FourBelt4||0|1|0.1.0||1|
+Spire of Ire|FourSpear13||0|1|||1|
+Spiteful Floret|Talisman2||0|1|||1|
+Splinter of Lorrata|FourSpear1||0|1|||1|
+Splinterheart|FourBow4||0|1|||1|
+Split Personality|JewelStr||1|1|0.5.0||1|Drops from The Raven Trickster.
+Starkonja's Head|FourHelmetDex8||0|1|||1|
+Stone of Lazhwar|FourAmulet5||0|1|0.2.0||1|
+Strugglescream|FourAmulet8||1|1|0.1.0||1|Drops in the Simulacrum.
+Sunsplinter|FourShieldDex12||0|1|||1|
+Surefooted Sigil|FourAmulet4||0|1|0.1.0||1|
+Surge of the Tide|Talisman10||0|1|||1|
+Svalinn|FourShieldStr9||1|1|0.1.0||1|Drops from Olroth, Origin of the Fall.
+Sylvan's Effigy|FourSceptre2||1|1|0.5.0||1|Drops from The Bodach.
+Tabula Rasa|FourBodyStrDexIntBase||0|1|||1|
+Tabula Rasa|FourBodyStrDexIntBase||0|1|0.2.0||1|
+Tangletongue|FourSpear6||0|1|||1|
+Taryn's Shiver|FourStaff2||0|1|||1|
+Temporalis|FourBodyInt5||1|1|0.1.0||1|Drops from Zarokh, the Temporal when completing a Level 80+ Trial of the Sekhemas run using The Last Flame.
+Tetzlapokal's Desire|FourBodyInt7||0|1|||1|
+The Adorned|JewelDiamond||1|1|0.1.0||1|Drops from The Trialmaster.
+The Anvil|FourAmulet7||0|1|0.1.0||1|
+The Auspex|FourBodyDex13||1|1|0.5.0||1|Drops from The Raven Trickster.
+The Barrow Dweller|FourBodyStrDex2||0|1|||1|
+The Black Cat|FourCharm5||0|1|||1|
+The Black Doubt|FourBodyInt3||0|1|||1|
+The Black Insignia|FourHelmetDex7||0|1|||1|
+The Blood Thorn|FourQuarterstaff1||0|1|||1|
+The Brass Dome|FourBodyStr12||0|1|||1|
+The Bringer of Rain|FourHelmetStrDex7||0|1|||1|
+The Burden of Leadership|SanctumRelic3x1||1|1|0.1.0||1|Drops from Zarokh, the Temporal.
+The Burden of Shadows|FourStaff6||1|1|0.1.0||1|Drops from The King in the Mists at the Crux of Nothingness.
+The Burrower|FourRing5||0|1|0.1.0||1|
+The Changing Seasons|SanctumRelic2x1||1|1|0.1.0||1|Drops from Zarokh, the Temporal.
+The Coming Calamity|FourBodyStrDex11||0|1|||1|
+The Covenant|FourBodyInt8||0|1|||1|
+The Dancing Dervish|FourOneHandSword4||1|1|0.1.0e||1|Obtainable from Trial of Chaos as a reward due to a bug.
+The Dancing Mirage|FourBodyDexInt4||0|1|||1|
+The Dark Defiler|FourSceptre1||0|1|||1|
+The Deepest Tower|FourHelmetStrInt6||1|0|0.2.0|0.3.0|1|
+The Desperate Alliance|SanctumRelic1x4||1|1|0.1.0||1|Drops from Zarokh, the Temporal.
+The Devouring Diadem|FourHelmetInt2||0|1|||1|
+The Empty Roar|FourTwoHandMace5||0|1|||1|
+The Eternal Spark|FourFocus6||0|1|||1|
+The Everlasting Gaze|FourAmulet2||0|1|0.1.0||1|
+The Fall of the Axe|FourCharm7||0|1|||1|
+The Fallen Formation|FourBodyStrDex9||1|0|0.2.0||1|
+The Flesh Poppet|Talisman8||0|1|||1|
+The Gnashing Sash|FourBelt3||1|1|0.2.0||1|Drops from The Eater of Flesh at a Corrupted Nexus.
+The Grand Project|GenericAugment||0|1|||1|
+The Hammer of Faith|FourTwoHandMace13||0|1|||1|
+The Hollow Mask|FourHelmetDexInt1||0|1|||1|
+The Infinite Pursuit|FourBootsStr3||0|1|||1|
+The Knight-errant|FourBootsStrDex1||0|1|||1|
+The Last Flame|SanctumRelic4x1||1|1|0.1.0||1|Drops from Zarokh, the Temporal.
+The Last Lament|FourCrossbow8Endgame|77|0|1|0.2.1||1|
+The Lethal Draw|FourQuiver3||0|1|||1|
+The Leviathan|FourBodyStr10||1|1|1.0.0||1|
+The Master's Reach|?Gloves:Tethering Bands||1|1|0.5.4||1|Drops from Vessel of Kulemak at full power.
+The Mutable Star|FourBodyStrInt7||0|1|||1|
+The Ordained|FourSpear8Endgame||1|1|0.5.0||1|Drops from The Arbiter of Divinity.
+The Pandemonius|FourAmulet5||1|1|0.1.0||1|Drops from Xesht, We That Are One.
+The Peacemaker's Draught|SanctumRelic1x3||1|1|0.1.0||1|Drops from Zarokh, the Eternal.
+The Prisoner's Manacles|FourGlovesStrInt4||0|1|||1|
+The Rat Cage|FourBodyDex7||0|1|||1|
+The Raven's Flock|FourStaffUnique4||1|1|0.5.0||1|Drops from The Raven Trickster.
+The Remembered Tales|SanctumRelic2x2||1|0|0.1.0|0.3.0|1|Drops from Zarokh, the Temporal.
+The Road Warrior|FourBodyStr4||1|0|0.1.0|0.5.0|1|
+The Searing Touch|FourStaff5||0|1|||1|
+The Sentry|FourQuarterstaff3||0|1|||1|
+The Smiling Knight|FourHelmetStrDex4||0|1|||1|
+The Sunken Vessel|FourBodyStrDex7||0|1|||1|
+The Surrender|FourShieldStr8Endgame||0|1|||1|
+The Taming|FourRing9||1|1|0.5.0||1|Obtained by sacrificing Berek's Pass, Berek's Grip, and Berek's Respite to an altar in a hidden cave in the Azmerian Ranges map.
+The Three Dragons|FourHelmetDexInt6||0|1|||1|
+The Unborn Lich|FourStaff14||1|1|0.3.0||1|Drops from Vessel of Kulemak.
+The Unleashed|FourBodyStrInt11||1|1|0.5.0||1|Obtained by Runeforging a Revered Starlit Ore.
+The Vertex|FourHelmetDexInt5||0|1|||1|
+The Vile Knight|FourHelmetStrDex5||0|1|||1|
+The Wailing Wall|FourShieldStr5||1|0|0.1.0|0.3.0|1|
+The Wanderer|FourBodyDex1||1|1|1.0.0||1|
+The Watcher in the Dark|?Staff:Rotwood Oar||1|1|1.0.0||1|
+The Wayfarer|FourBodyDex1||0|1|1.0.0||1|
+The Whispering Ice|FourStaffUnique1|74|0|1|0.2.1||1|
+The Wicked Quill|FourWand1|1|0|1|0.2.0||1|
+Thief's Torment|FourRing7||0|1|0.1.0||1|
+Threaded Light|FourFocus2||0|1|||1|
+Thrillsteel|FourHelmetStr4||0|1|||1|
+Thunderfist|FourGlovesDexInt6||0|1|||1|
+Thunderstep|FourBootsDex4||1|0|0.1.0||1|
+Tidebreaker|FourTwoHandMace9||0|1|||1|
+Titanrot Cataphract|FourBodyStr5||0|1|||1|
+Trampletoe|FourBootsStr4||0|1|||1|
+Treefingers|FourGlovesStr2||0|1|||1|
+Trenchtimbre|FourOneHandMace4||0|1|||1|
+Trephina|FourTwoHandMace3||0|1|||1|
+Twisted Empyrean|FourTwoHandMaceUnique1||1|1|0.5.0||1|Drops from The Aberration.
+Tyranny's Grip|FourSpear2||0|1|||1|
+Uhtred's Chalice|FourFlaskMana8||1|1|0.5.0||1|Drops from Uhtred, the Stardrinker.
+Umbilicus Immortalis|FourBelt2||0|1|0.3.0||1|
+Undying Hate|JewelTimeless||1|1|0.3.0||1|Drops from Vessel of Kulemak.
+Unforeseen Consequences|AbyssAugment||0|1|||1|
+Ungil's Harmony|FourAmulet2|1|0|1|0.1.0||1|
+Valako's Roar|FourCharm10||0|1|||1|
+Valako's Vice|FourGlovesStrDex4||0|1|||1|
+Veil of the Night|FourHelmetStrInt4||0|1|||1|
+Veilpiercer|FourRing6||1|1|0.5.0||1|Drops from The Raven Trickster.
+Venopuncture|FourRing1||0|1|0.2.0||1|
+Ventor's Gamble|FourRing10||0|1|0.1.0||1|
+Vestige of Darkness|FourHelmetStrIntUnique1||1|1|0.5.0||1|Drops from The Bodach.
+Vigilant View|FourRing7||0|1|0.2.0||1|
+Vis Mortis|FourBodyInt12||0|1|||1|
+Visage of Ayah|FourHelmetInt3||0|1|||1|
+Visions of Paradise|GenericAugment||0|1|||1|
+Voices|JewelInt||1|1|0.5.0||1|Drops in the Simulacrum.
+Voll's Protector|FourBodyStrInt5Cruel||0|1|||1|
+Voltaxic Rift|FourBow7Endgame||0|1|||1|
+Waistgate|FourBelt9||0|1|0.2.0||1|
+Wake of Destruction|FourBootsStrInt2||0|1|||1|
+Wandering Reliquary|FourBodyStr6||0|1|||1|
+Wanderlust|FourBootsInt2||0|1|||1|
+Waveshaper|FourBodyStrInt8||0|1|||1|
+Whisper of the Brotherhood|FourRing4||0|1|0.1.0||1|
+Widow's Reign|FourBodyStrDex7||0|1|||1|
+Widowhail|FourBow1||0|1|||1|
+Window to Paradise|FourShieldStr4||0|1|||1|
+Windripper|FourBow11||1|1|1.0.0||1|
+Windscream|FourBootsInt5||0|1|||1|
+Wings of Caelyn|FourHelmetStr1||0|1|||1|
+Winter's Bite|FourDagger1||1|1|0.1.0e||1|Obtainable from Trial of Chaos as a reward due to a bug.
+Wondertrap|FourBootsInt4||0|1|||1|
+Wraeclast Besieged|BreachAugment||0|1|||1|
+Wulfsbane|FourShieldStr2||0|1|||1|
+Wylund's Stake|FourOneHandMace2||1|0|0.1.0|0.3.0|1|
+Xoph's Blood|FourAmulet3||1|1|0.1.0||1|Drops from Xesht, We That Are One.
+Yoke of Suffering|FourAmulet7||0|1|0.2.0||1|
+Yriel's Fostering|FourBodyDex11||0|1|||1|
+Zaida's Longevity|FourRingBase||1|1|0.1.0||1|Drops from Zarokh, the Eternal when completing a run using The Burden of Leadership.
+Zerphi's Genesis|FourBelt9||1|1|0.1.0||1|Drops from The Trialmaster.
+Zerphi's Serape|FourBodyDexInt6||0|1|||1|
