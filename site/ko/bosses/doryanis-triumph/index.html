@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ko" data-locale="ko-KR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>도리아니의 승리 — 보스 — PoE2 Runbook</title>
+<meta name="description" content="도리아니의 승리, 돌의 성채, 동쪽 수수께끼 석실: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ko/bosses/doryanis-triumph/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/doryanis-triumph/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/doryanis-triumph/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/doryanis-triumph/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/doryanis-triumph/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/doryanis-triumph/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/doryanis-triumph/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/doryanis-triumph/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/doryanis-triumph/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/doryanis-triumph/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/doryanis-triumph/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="도리아니의 승리: 패턴과 피해량">
+<meta property="og:description" content="도리아니의 승리, 돌의 성채, 동쪽 수수께끼 석실: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta property="og:url" content="https://poe2.labutin.gg/ko/bosses/doryanis-triumph/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ko.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="‘사냥터’ 지역 목록: 스킬 2개, 보상이 2포인트인 보스, 거점 2개. 이 지역에 쓴 시간은 7:00 중 1:26.">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="섹션, 언어 및 다운로드">
+      <a class="nav-link here" href="../">보스</a>
+      <a class="nav-link" href="../../emotions/">감정</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">한국어</span><span class="lc">KO</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/doryanis-triumph/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/doryanis-triumph/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/doryanis-triumph/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/doryanis-triumph/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/doryanis-triumph/" lang="fr" hreflang="fr" data-lang="fr">Français</a><a href="../../../ja/bosses/doryanis-triumph/" lang="ja" hreflang="ja" data-lang="ja">日本語</a><span class="here" lang="ko" aria-current="true">한국어</span><a href="../../../pt/bosses/doryanis-triumph/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/doryanis-triumph/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>다운로드</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">보스</a> · <a href="../maps/">지도</a></p>
+<h1>도리아니의 승리</h1>
+<p class="boss-en" lang="en">Doryani&#x27;s Triumph</p>
+<p class="boss-meta">지도: <a href="../maps/#stone-citadel">돌의 성채</a>, <a href="../maps/#eastern-enigma-chamber">동쪽 수수께끼 석실</a> · 게임 0.5.5</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">환경</dt><dd class="v">파리둔 도시, 바알 도시</dd></div></dl>
+</div>
+<div class="boss-shot">
+<p class="clip-none">아직 전투 장면이 없습니다</p>
+<a class="clip-send" href="../clips/?boss=doryanis-triumph">직접 보내는 방법</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">저항</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-fire">화염</span></dt><dd class="v">피해가 45% 덜 들어감</dd></div><div class="row"><dt class="k"><span class="t-lightning">번개</span></dt><dd class="v">피해가 45% 덜 들어감</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">패턴</h2><p class="clip-count">영상: 16개 중 0개</p></div>
+<div class="level-switch" id="level-switch" role="group" aria-label="전투 레벨" hidden><span class="ls-label">레벨</span><button type="button" class="ls-btn tier" aria-pressed="false"><b>T1</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T2</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T3</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T4</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T5</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T6</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T7</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T8</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T9</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T10</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T11</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T12</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T13</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T14</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T15</b></button><button type="button" class="ls-btn tier on" aria-pressed="true"><b>T16</b></button></div>
+<p class="atk-cond" data-v="최대 피해량 · T1 · 방어도 없음 · 저항 75%|최대 피해량 · T2 · 방어도 없음 · 저항 75%|최대 피해량 · T3 · 방어도 없음 · 저항 75%|최대 피해량 · T4 · 방어도 없음 · 저항 75%|최대 피해량 · T5 · 방어도 없음 · 저항 75%|최대 피해량 · T6 · 방어도 없음 · 저항 75%|최대 피해량 · T7 · 방어도 없음 · 저항 75%|최대 피해량 · T8 · 방어도 없음 · 저항 75%|최대 피해량 · T9 · 방어도 없음 · 저항 75%|최대 피해량 · T10 · 방어도 없음 · 저항 75%|최대 피해량 · T11 · 방어도 없음 · 저항 75%|최대 피해량 · T12 · 방어도 없음 · 저항 75%|최대 피해량 · T13 · 방어도 없음 · 저항 75%|최대 피해량 · T14 · 방어도 없음 · 저항 75%|최대 피해량 · T15 · 방어도 없음 · 저항 75%|최대 피해량 · T16 · 방어도 없음 · 저항 75%">최대 피해량 · T16 · 방어도 없음 · 저항 75%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">패턴</th><th scope="col" class="c-type">피해 유형</th><th scope="col" class="c-num">최대 피해량</th><th scope="col" class="c-av">대처법</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-crab-ice-laser-snap">얼음 광선 꺾기</a></td><td class="c-type"><span class="t-lightning">번개</span></td><td class="c-num"><b class="num" data-v="1,767|1,822|1,879|1,937|1,997|2,058|2,120|2,184|2,250|2,317|2,386|2,457|2,529|2,603|2,679|2,757">2,757</b><span class="unit"> 명중당</span></td><td class="c-av">광선 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-explode">폭발</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="4,816|4,969|5,126|5,287|5,452|5,622|5,795|5,973|6,156|6,343|6,535|6,732|6,934|7,141|7,353|7,570">7,570</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-body-slam">몸통 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="3,211|3,313|3,418|3,525|3,635|3,748|3,864|3,982|4,104|4,229|4,357|4,488|4,622|4,760|4,902|5,047">5,047</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-slam-cold">냉기 강타</a></td><td class="c-type"><span class="t-cold">냉기</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,606|1,674|1,846|2,026|2,215|2,414|2,623|2,842|3,071|3,311|3,562|3,825|4,100|4,388|4,688|5,002">5,002</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-slam-fire">화염 강타</a></td><td class="c-type"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,606|1,674|1,846|2,026|2,215|2,414|2,623|2,842|3,071|3,311|3,562|3,825|4,100|4,388|4,688|5,002">5,002</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-leg-proj">던진 다리 충돌</a></td><td class="c-type"><span class="t-lightning">번개</span></td><td class="c-num"><b class="num" data-v="1,914|1,974|2,036|2,098|2,163|2,229|2,297|2,366|2,437|2,510|2,585|2,661|2,740|2,820|2,902|2,987">2,987</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-brazier-slam">화로 강타</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="1,649|1,701|1,754|1,808|1,863|1,920|1,979|2,038|2,100|2,163|2,227|2,293|2,360|2,430|2,501|2,573">2,573</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-sweep">휩쓸기</a></td><td class="c-type"><span class="t-cold">냉기</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,174|1,215|1,277|1,342|1,409|1,479|1,552|1,627|1,705|1,787|1,871|1,959|2,050|2,144|2,242|2,343">2,343</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-at-animation-speed">기본 공격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,147|1,183|1,221|1,259|1,298|1,338|1,380|1,422|1,466|1,510|1,556|1,603|1,651|1,700|1,751|1,802">1,802</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-leg-toss">다리 투척</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,147|1,183|1,221|1,259|1,298|1,338|1,380|1,422|1,466|1,510|1,556|1,603|1,651|1,700|1,751|1,802">1,802</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-combo-slam">연속 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,147|1,183|1,221|1,259|1,298|1,338|1,380|1,422|1,466|1,510|1,556|1,603|1,651|1,700|1,751|1,802">1,802</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-claw-slam">집게발 강타</a></td><td class="c-type"><span class="t-cold">냉기</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="619|645|705|768|834|904|976|1,052|1,132|1,216|1,303|1,394|1,490|1,590|1,694|1,802">1,802</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-lightning-cage">번개 창살</a></td><td class="c-type"><span class="t-lightning">번개</span></td><td class="c-num"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-frost-laser">얼음 광선</a></td><td class="c-type"><span class="t-cold">냉기</span></td><td class="c-num"><b class="num" data-v="118|122|125|129|133|137|141|146|150|154|159|164|169|174|179|184">184</b><span class="unit"> 명중당</span></td><td class="c-av">구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-crab-disco-lazer">디스코 광선</a></td><td class="c-type"><span class="t-lightning">번개</span></td><td class="c-num"><b class="num" data-v="147|152|157|161|166|171|177|182|187|193|199|205|211|217|223|230">230</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-crab-ice-laser-snap">
+<h3 class="atk-name">얼음 광선 꺾기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-ice-laser-snap">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-lightning">번개</span></dd></div><div class="row"><dt class="k">명중당</dt><dd class="v"><b class="num" data-v="1,767|1,822|1,879|1,937|1,997|2,058|2,120|2,184|2,250|2,317|2,386|2,457|2,529|2,603|2,679|2,757">2,757</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">광선 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 광선을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-explode">
+<h3 class="atk-name">폭발</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-explode">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="4,816|4,969|5,126|5,287|5,452|5,622|5,795|5,973|6,156|6,343|6,535|6,732|6,934|7,141|7,353|7,570">7,570</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="3,440|3,550|3,662|3,776|3,894|4,015|4,139|4,267|4,397|4,531|4,668|4,808|4,953|5,100|5,252|5,407">5,407</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">40초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-body-slam">
+<h3 class="atk-name">몸통 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-body-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="3,211|3,313|3,418|3,525|3,635|3,748|3,864|3,982|4,104|4,229|4,357|4,488|4,622|4,760|4,902|5,047">5,047</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="2,294|2,366|2,441|2,518|2,596|2,677|2,760|2,844|2,931|3,020|3,112|3,206|3,302|3,400|3,501|3,605">3,605</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">35초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-slam-cold">
+<h3 class="atk-name">냉기 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-slam-cold">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-cold">냉기</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="1,606|1,674|1,846|2,026|2,215|2,414|2,623|2,842|3,071|3,311|3,562|3,825|4,100|4,388|4,688|5,002">5,002</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="1,071|1,116|1,231|1,351|1,477|1,609|1,749|1,894|2,047|2,207|2,375|2,550|2,733|2,925|3,125|3,334">3,334</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-slam-fire">
+<h3 class="atk-name">화염 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-slam-fire">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="1,606|1,674|1,846|2,026|2,215|2,414|2,623|2,842|3,071|3,311|3,562|3,825|4,100|4,388|4,688|5,002">5,002</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="1,071|1,116|1,231|1,351|1,477|1,609|1,749|1,894|2,047|2,207|2,375|2,550|2,733|2,925|3,125|3,334">3,334</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-leg-proj">
+<h3 class="atk-name">던진 다리 충돌</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-leg-proj">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-lightning">번개</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,914|1,974|2,036|2,098|2,163|2,229|2,297|2,366|2,437|2,510|2,585|2,661|2,740|2,820|2,902|2,987">2,987</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="2,489|2,567|2,646|2,728|2,812|2,898|2,986|3,076|3,168|3,263|3,360|3,460|3,562|3,666|3,773|3,883">3,883</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-brazier-slam">
+<h3 class="atk-name">화로 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-brazier-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="1,649|1,701|1,754|1,808|1,863|1,920|1,979|2,038|2,100|2,163|2,227|2,293|2,360|2,430|2,501|2,573">2,573</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="1,178|1,215|1,253|1,291|1,331|1,372|1,413|1,456|1,500|1,545|1,591|1,638|1,686|1,735|1,786|1,838">1,838</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">15초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-sweep">
+<h3 class="atk-name">휩쓸기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-sweep">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-cold">냉기</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,174|1,215|1,277|1,342|1,409|1,479|1,552|1,627|1,705|1,787|1,871|1,959|2,050|2,144|2,242|2,343">2,343</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,527|1,580|1,660|1,744|1,832|1,923|2,017|2,115|2,217|2,323|2,432|2,546|2,664|2,787|2,914|3,046">3,046</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">15초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-at-animation-speed">
+<h3 class="atk-name">기본 공격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=melee-at-animation-speed">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,147|1,183|1,221|1,259|1,298|1,338|1,380|1,422|1,466|1,510|1,556|1,603|1,651|1,700|1,751|1,802">1,802</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,491|1,538|1,587|1,636|1,688|1,740|1,794|1,849|1,905|1,963|2,023|2,084|2,146|2,210|2,276|2,343">2,343</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-leg-toss">
+<h3 class="atk-name">다리 투척</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-leg-toss">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,147|1,183|1,221|1,259|1,298|1,338|1,380|1,422|1,466|1,510|1,556|1,603|1,651|1,700|1,751|1,802">1,802</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,491|1,538|1,587|1,636|1,688|1,740|1,794|1,849|1,905|1,963|2,023|2,084|2,146|2,210|2,276|2,343">2,343</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">27.5초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-combo-slam">
+<h3 class="atk-name">연속 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-combo-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,147|1,183|1,221|1,259|1,298|1,338|1,380|1,422|1,466|1,510|1,556|1,603|1,651|1,700|1,751|1,802">1,802</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,491|1,538|1,587|1,636|1,688|1,740|1,794|1,849|1,905|1,963|2,023|2,084|2,146|2,210|2,276|2,343">2,343</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">32.5초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-claw-slam">
+<h3 class="atk-name">집게발 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-claw-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-cold">냉기</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="619|645|705|768|834|904|976|1,052|1,132|1,216|1,303|1,394|1,490|1,590|1,694|1,802">1,802</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="805|838|916|998|1,084|1,175|1,269|1,368|1,472|1,581|1,694|1,813|1,937|2,066|2,202|2,343">2,343</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">20초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-lightning-cage">
+<h3 class="atk-name">번개 창살</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-lightning-cage">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-lightning">번개</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,149|1,185|1,221|1,259|1,298|1,337|1,378|1,420|1,462|1,506|1,551|1,597|1,644|1,692|1,741|1,792">1,792</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">45초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-frost-laser">
+<h3 class="atk-name">얼음 광선</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-frost-laser">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-cold">냉기</span></dd></div><div class="row"><dt class="k">명중당</dt><dd class="v"><b class="num" data-v="118|122|125|129|133|137|141|146|150|154|159|164|169|174|179|184">184</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">구르기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피 및 막기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">40초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-crab-disco-lazer">
+<h3 class="atk-name">디스코 광선</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-disco-lazer">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-lightning">번개</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="147|152|157|161|166|171|177|182|187|193|199|205|211|217|223|230">230</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="191|197|204|210|216|223|230|237|244|251|258|266|274|282|290|299">299</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">35초에 최대 1회</dd></div></dl></div>
+</article>
+</div>
+</section>
+
+<section class="blk" id="others" aria-labelledby="others-h">
+<h2 id="others-h">기타 패턴</h2>
+<div id="other-list">
+<article class="atk" id="atk-crab-flamethrower">
+<h3 class="atk-name">화염 방사</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=doryanis-triumph&amp;atk=crab-flamethrower">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-lightning">번개</span> 및 <span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">구르기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피 및 막기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">35초에 최대 1회</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="페이지">
+      <a href="../../install/">설치</a>
+      <a href="../../safety/">프로그램이 읽는 것</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">소스 코드</a>
+      <a href="../../about/#licence">라이선스</a>
+      <a href="../../about/#contact" data-contact-row hidden>문의</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

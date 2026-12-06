@@ -100,7 +100,13 @@
   var fitBar = function () {
     var brand = bar.querySelector('.brand'), nav = bar.querySelector('.bar-nav');
     bar.classList.remove('tight');
-    if (brand && nav && nav.getBoundingClientRect().left - brand.getBoundingClientRect().right < 16) bar.classList.add('tight');
+    // в узком окне разделы уходят второй строкой, и у самого блока .bar-nav коробки нет (display:contents) — тогда
+    // меряется расстояние от имени программы до языка
+    var first = nav && nav.getBoundingClientRect().width ? nav : bar.querySelector('.langs');
+    if (!brand || !first) return;
+    var a = brand.getBoundingClientRect(), b = first.getBoundingClientRect();
+    // тесно — когда язык подошёл к имени вплотную или уже перенёсся под него
+    if (b.left - a.right < 16 || b.top >= a.bottom) bar.classList.add('tight');
   };
   if (bar) { fitBar(); window.addEventListener('resize', fitBar); }
   // список языков в шапке закрывается нажатием мимо него и клавишей Esc (открывается и без скрипта: это <details>)

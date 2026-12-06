@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko" data-locale="ko-KR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>초대형 수호자 바스트웰드 — 보스 — PoE2 Runbook</title>
+<meta name="description" content="초대형 수호자 바스트웰드, 대장간: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ko/bosses/vastweld/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/vastweld/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/vastweld/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/vastweld/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/vastweld/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/vastweld/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/vastweld/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/vastweld/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/vastweld/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/vastweld/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/vastweld/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="초대형 수호자 바스트웰드: 패턴과 피해량">
+<meta property="og:description" content="초대형 수호자 바스트웰드, 대장간: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta property="og:url" content="https://poe2.labutin.gg/ko/bosses/vastweld/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ko.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="‘사냥터’ 지역 목록: 스킬 2개, 보상이 2포인트인 보스, 거점 2개. 이 지역에 쓴 시간은 7:00 중 1:26.">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="섹션, 언어 및 다운로드">
+      <a class="nav-link here" href="../">보스</a>
+      <a class="nav-link" href="../../emotions/">감정</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">한국어</span><span class="lc">KO</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/vastweld/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/vastweld/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/vastweld/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/vastweld/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/vastweld/" lang="fr" hreflang="fr" data-lang="fr">Français</a><a href="../../../ja/bosses/vastweld/" lang="ja" hreflang="ja" data-lang="ja">日本語</a><span class="here" lang="ko" aria-current="true">한국어</span><a href="../../../pt/bosses/vastweld/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/vastweld/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>다운로드</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">보스</a> · <a href="../maps/">지도</a></p>
+<h1>초대형 수호자 바스트웰드</h1>
+<p class="boss-en" lang="en">Vastweld, the Colossal Guardian</p>
+<p class="boss-meta">지도: <a href="../maps/#forge">대장간</a> · 게임 0.5.5</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">환경</dt><dd class="v">산, 사막</dd></div></dl>
+</div>
+<div class="boss-shot">
+<p class="clip-none">아직 전투 장면이 없습니다</p>
+<a class="clip-send" href="../clips/?boss=vastweld">직접 보내는 방법</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">저항</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-fire">화염</span></dt><dd class="v">피해가 90% 덜 들어감</dd></div><div class="row"><dt class="k"><span class="t-cold">냉기</span></dt><dd class="v">피해가 30% 더 들어감</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">패턴</h2><p class="clip-count">영상: 21개 중 0개</p></div>
+<div class="level-switch" id="level-switch" role="group" aria-label="전투 레벨" hidden><span class="ls-label">레벨</span><button type="button" class="ls-btn tier" aria-pressed="false"><b>T1</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T2</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T3</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T4</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T5</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T6</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T7</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T8</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T9</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T10</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T11</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T12</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T13</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T14</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T15</b></button><button type="button" class="ls-btn tier on" aria-pressed="true"><b>T16</b></button></div>
+<p class="atk-cond" data-v="최대 피해량 · T1 · 방어도 없음 · 저항 75%|최대 피해량 · T2 · 방어도 없음 · 저항 75%|최대 피해량 · T3 · 방어도 없음 · 저항 75%|최대 피해량 · T4 · 방어도 없음 · 저항 75%|최대 피해량 · T5 · 방어도 없음 · 저항 75%|최대 피해량 · T6 · 방어도 없음 · 저항 75%|최대 피해량 · T7 · 방어도 없음 · 저항 75%|최대 피해량 · T8 · 방어도 없음 · 저항 75%|최대 피해량 · T9 · 방어도 없음 · 저항 75%|최대 피해량 · T10 · 방어도 없음 · 저항 75%|최대 피해량 · T11 · 방어도 없음 · 저항 75%|최대 피해량 · T12 · 방어도 없음 · 저항 75%|최대 피해량 · T13 · 방어도 없음 · 저항 75%|최대 피해량 · T14 · 방어도 없음 · 저항 75%|최대 피해량 · T15 · 방어도 없음 · 저항 75%|최대 피해량 · T16 · 방어도 없음 · 저항 75%">최대 피해량 · T16 · 방어도 없음 · 저항 75%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">패턴</th><th scope="col" class="c-type">피해 유형</th><th scope="col" class="c-num">최대 피해량</th><th scope="col" class="c-av">대처법</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-multi-stab">연속 찌르기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,795|1,852|1,910|1,970|2,032|2,095|2,159|2,226|2,294|2,364|2,435|2,508|2,584|2,661|2,740|2,821">2,821</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-stab">찌르기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,795|1,852|1,910|1,970|2,032|2,095|2,159|2,226|2,294|2,364|2,435|2,508|2,584|2,661|2,740|2,821">2,821</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-arm-slam">팔 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,755|1,810|1,868|1,926|1,986|2,048|2,111|2,176|2,243|2,311|2,381|2,453|2,526|2,602|2,679|2,758">2,758</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-arm-sweep-stab">휩쓸어 찌르기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,595|1,646|1,698|1,751|1,806|1,862|1,920|1,978|2,039|2,101|2,164|2,230|2,297|2,365|2,435|2,507">2,507</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-hammer-slam">망치 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,595|1,646|1,698|1,751|1,806|1,862|1,920|1,978|2,039|2,101|2,164|2,230|2,297|2,365|2,435|2,507">2,507</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-chisel-slam">끌 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,595|1,646|1,698|1,751|1,806|1,862|1,920|1,978|2,039|2,101|2,164|2,230|2,297|2,365|2,435|2,507">2,507</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-fissure-fire">균열의 불길</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="571|586|602|618|634|650|667|684|701|719|736|755|773|792|811|831">831</b><span class="unit"> 초당</span></td><td class="c-av">영역 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-slap">따귀</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,436|1,481|1,528|1,576|1,625|1,676|1,728|1,781|1,835|1,891|1,948|2,007|2,067|2,129|2,192|2,257">2,257</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-sword">검 타격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="997|1,029|1,061|1,094|1,129|1,164|1,200|1,236|1,274|1,313|1,353|1,394|1,435|1,478|1,522|1,567">1,567</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-arm-sweep-slam">팔 휩쓸기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-hammer-fist">주먹 내려치기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-fissue-slam">균열 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-sweep-to-idle">휩쓸기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-sweep-to-slam">휩쓸기 후 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-rock-fall">낙석</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-laser">광선</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="128|132|135|139|143|147|151|155|159|163|167|172|176|181|185|190">190</b><span class="unit"> 명중당</span></td><td class="c-av">광선 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-rock-spray">돌 세례</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="638|658|679|700|722|745|768|791|816|840|866|892|919|946|974|1,003">1,003</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-rock-throw">돌 투척</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="638|658|679|700|722|745|768|791|816|840|866|892|919|946|974|1,003">1,003</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-flame-walk">화염 걸음</a></td><td class="c-type"><span class="t-lightning">번개</span> 및 <span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="481|494|508|522|536|550|565|580|596|611|627|644|660|677|695|712">712</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-mega-blast">거대 폭발</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="278|285|293|301|310|318|327|335|344|353|363|372|382|391|401|411">411</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-fissure-damage">균열</a></td><td class="c-type"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="46|48|52|56|60|65|70|75|81|86|92|98|104|111|118|125">125</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-multi-stab">
+<h3 class="atk-name">연속 찌르기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=multi-stab">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,795|1,852|1,910|1,970|2,032|2,095|2,159|2,226|2,294|2,364|2,435|2,508|2,584|2,661|2,740|2,821">2,821</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="2,333|2,407|2,483|2,561|2,641|2,723|2,807|2,893|2,982|3,073|3,166|3,261|3,359|3,459|3,562|3,667">3,667</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">3초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-stab">
+<h3 class="atk-name">찌르기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=stab">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,795|1,852|1,910|1,970|2,032|2,095|2,159|2,226|2,294|2,364|2,435|2,508|2,584|2,661|2,740|2,821">2,821</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="2,333|2,407|2,483|2,561|2,641|2,723|2,807|2,893|2,982|3,073|3,166|3,261|3,359|3,459|3,562|3,667">3,667</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-arm-slam">
+<h3 class="atk-name">팔 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=arm-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,755|1,810|1,868|1,926|1,986|2,048|2,111|2,176|2,243|2,311|2,381|2,453|2,526|2,602|2,679|2,758">2,758</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="2,281|2,354|2,428|2,504|2,582|2,663|2,745|2,829|2,916|3,004|3,095|3,189|3,284|3,382|3,482|3,586">3,586</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">8초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-arm-sweep-stab">
+<h3 class="atk-name">휩쓸어 찌르기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=arm-sweep-stab">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,595|1,646|1,698|1,751|1,806|1,862|1,920|1,978|2,039|2,101|2,164|2,230|2,297|2,365|2,435|2,507">2,507</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="2,074|2,140|2,207|2,277|2,348|2,420|2,495|2,572|2,651|2,731|2,814|2,899|2,986|3,075|3,166|3,260">3,260</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-hammer-slam">
+<h3 class="atk-name">망치 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=hammer-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,595|1,646|1,698|1,751|1,806|1,862|1,920|1,978|2,039|2,101|2,164|2,230|2,297|2,365|2,435|2,507">2,507</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="2,074|2,140|2,207|2,277|2,348|2,420|2,495|2,572|2,651|2,731|2,814|2,899|2,986|3,075|3,166|3,260">3,260</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-chisel-slam">
+<h3 class="atk-name">끌 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=chisel-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,595|1,646|1,698|1,751|1,806|1,862|1,920|1,978|2,039|2,101|2,164|2,230|2,297|2,365|2,435|2,507">2,507</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="2,074|2,140|2,207|2,277|2,348|2,420|2,495|2,572|2,651|2,731|2,814|2,899|2,986|3,075|3,166|3,260">3,260</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">9초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fissure-fire">
+<h3 class="atk-name">균열의 불길</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=fissure-fire">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">초당</dt><dd class="v"><b class="num" data-v="571|586|602|618|634|650|667|684|701|719|736|755|773|792|811|831">831</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">영역 밖으로 벗어나기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-slap">
+<h3 class="atk-name">따귀</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=slap">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,436|1,481|1,528|1,576|1,625|1,676|1,728|1,781|1,835|1,891|1,948|2,007|2,067|2,129|2,192|2,257">2,257</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,866|1,926|1,987|2,049|2,113|2,178|2,246|2,315|2,386|2,458|2,533|2,609|2,687|2,767|2,849|2,934">2,934</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-sword">
+<h3 class="atk-name">검 타격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=sword">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="997|1,029|1,061|1,094|1,129|1,164|1,200|1,236|1,274|1,313|1,353|1,394|1,435|1,478|1,522|1,567">1,567</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,296|1,337|1,380|1,423|1,467|1,513|1,560|1,607|1,657|1,707|1,759|1,812|1,866|1,922|1,979|2,037">2,037</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-arm-sweep-slam">
+<h3 class="atk-name">팔 휩쓸기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=arm-sweep-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,037|1,070|1,104|1,138|1,174|1,210|1,248|1,286|1,325|1,366|1,407|1,449|1,493|1,537|1,583|1,630">1,630</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">15초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-hammer-fist">
+<h3 class="atk-name">주먹 내려치기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=hammer-fist">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,037|1,070|1,104|1,138|1,174|1,210|1,248|1,286|1,325|1,366|1,407|1,449|1,493|1,537|1,583|1,630">1,630</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fissue-slam">
+<h3 class="atk-name">균열 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=fissue-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,037|1,070|1,104|1,138|1,174|1,210|1,248|1,286|1,325|1,366|1,407|1,449|1,493|1,537|1,583|1,630">1,630</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">12.5초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-sweep-to-idle">
+<h3 class="atk-name">휩쓸기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=sweep-to-idle">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,037|1,070|1,104|1,138|1,174|1,210|1,248|1,286|1,325|1,366|1,407|1,449|1,493|1,537|1,583|1,630">1,630</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-sweep-to-slam">
+<h3 class="atk-name">휩쓸기 후 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=sweep-to-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,037|1,070|1,104|1,138|1,174|1,210|1,248|1,286|1,325|1,366|1,407|1,449|1,493|1,537|1,583|1,630">1,630</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-rock-fall">
+<h3 class="atk-name">낙석</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=rock-fall">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="798|823|849|876|903|931|960|989|1,020|1,050|1,082|1,115|1,148|1,182|1,218|1,254">1,254</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,037|1,070|1,104|1,138|1,174|1,210|1,248|1,286|1,325|1,366|1,407|1,449|1,493|1,537|1,583|1,630">1,630</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-laser">
+<h3 class="atk-name">광선</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=laser">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중당</dt><dd class="v"><b class="num" data-v="128|132|135|139|143|147|151|155|159|163|167|172|176|181|185|190">190</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">광선 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 광선을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">30초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-rock-spray">
+<h3 class="atk-name">돌 세례</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=rock-spray">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="638|658|679|700|722|745|768|791|816|840|866|892|919|946|974|1,003">1,003</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="830|856|883|911|939|968|998|1,029|1,060|1,093|1,126|1,159|1,194|1,230|1,266|1,304">1,304</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-rock-throw">
+<h3 class="atk-name">돌 투척</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=rock-throw">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="638|658|679|700|722|745|768|791|816|840|866|892|919|946|974|1,003">1,003</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="830|856|883|911|939|968|998|1,029|1,060|1,093|1,126|1,159|1,194|1,230|1,266|1,304">1,304</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">10초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-flame-walk">
+<h3 class="atk-name">화염 걸음</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=flame-walk">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-lightning">번개</span> 및 <span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="481|494|508|522|536|550|565|580|596|611|627|644|660|677|695|712">712</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="625|642|660|678|697|716|735|755|775|795|816|837|858|881|903|926">926</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-mega-blast">
+<h3 class="atk-name">거대 폭발</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=mega-blast">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="278|285|293|301|310|318|327|335|344|353|363|372|382|391|401|411">411</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="361|371|381|392|403|413|425|436|447|459|471|484|496|509|522|535">535</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">30초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fissure-damage">
+<h3 class="atk-name">균열</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=vastweld&amp;atk=fissure-damage">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="46|48|52|56|60|65|70|75|81|86|92|98|104|111|118|125">125</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="60|62|67|73|79|85|91|98|105|112|120|128|136|144|154|163">163</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="페이지">
+      <a href="../../install/">설치</a>
+      <a href="../../safety/">프로그램이 읽는 것</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">소스 코드</a>
+      <a href="../../about/#licence">라이선스</a>
+      <a href="../../about/#contact" data-contact-row hidden>문의</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

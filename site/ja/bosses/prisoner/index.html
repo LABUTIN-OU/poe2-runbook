@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ja" data-locale="ja-JP">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>囚人 - ボス - PoE2 Runbook</title>
+<meta name="description" content="囚人（監禁独房）：すべての攻撃、最大ダメージ、ダメージタイプ、有効な対策。ゲーム 0.5.5。">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ja/bosses/prisoner/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/prisoner/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/prisoner/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/prisoner/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/prisoner/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/prisoner/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/prisoner/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/prisoner/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/prisoner/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/prisoner/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/prisoner/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="囚人：攻撃とダメージ">
+<meta property="og:description" content="囚人（監禁独房）：すべての攻撃、最大ダメージ、ダメージタイプ、有効な対策。ゲーム 0.5.5。">
+<meta property="og:url" content="https://poe2.labutin.gg/ja/bosses/prisoner/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ja.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="エリア「狩場」のリスト：スキル2つ、報酬2ポイントのボス、ウェイポイント2つ。このエリアに使った時間は 7:00 のうち 1:26。">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="セクション、言語、ダウンロード">
+      <a class="nav-link here" href="../">ボス</a>
+      <a class="nav-link" href="../../emotions/">感情</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">日本語</span><span class="lc">JA</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/prisoner/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/prisoner/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/prisoner/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/prisoner/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/prisoner/" lang="fr" hreflang="fr" data-lang="fr">Français</a><span class="here" lang="ja" aria-current="true">日本語</span><a href="../../../ko/bosses/prisoner/" lang="ko" hreflang="ko" data-lang="ko">한국어</a><a href="../../../pt/bosses/prisoner/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/prisoner/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>ダウンロード</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">ボス</a> · アクト4</p>
+<h1>囚人</h1>
+<p class="boss-en" lang="en">The Prisoner</p>
+<p class="boss-meta">監禁独房 · エリアレベル47 · ゲーム 0.5.5</p>
+</div>
+<div class="boss-shot">
+<p class="clip-none">画像はまだありません</p>
+<a class="clip-send" href="../clips/?boss=prisoner">自分のものを送るには</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">耐性</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-cold">冷気</span></dt><dd class="v">与えるダメージが90%低下</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">攻撃</h2><p class="clip-count">動画：0/17</p></div>
+<p class="atk-cond">最大ダメージ · アーマーなし · 耐性0%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">攻撃</th><th scope="col" class="c-type">ダメージタイプ</th><th scope="col" class="c-num">最大ダメージ</th><th scope="col" class="c-av">有効な対策</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-giga-cleave">巨大な薙ぎ払い</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">1,353</b><span class="unit"> 毎秒</span></td><td class="c-av">範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-triple-stab">三連突き</a></td><td class="c-type"><span class="t-cold">冷気</span></td><td class="c-num"><b class="num">2,238</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-spear-groundslam">槍の叩きつけ</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">1,184</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-double-fist-slam">両拳の一撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">967</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-ice-punch">氷の拳</a></td><td class="c-type"><span class="t-cold">冷気</span>と<span class="t-physical">物理</span></td><td class="c-num"><b class="num">947</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-ice-crystal-explode">氷晶の爆発</a></td><td class="c-type"><span class="t-cold">冷気</span></td><td class="c-num"><b class="num">852</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-blood-tendrils">血の触手</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">752</b></td><td class="c-av">ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-blood-tendril">血の触手の一撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">752</b></td><td class="c-av">ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-spear-rend-toss">引き裂く槍投げ</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">725</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-unarmed-leap">素手での跳躍</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">672</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-spear-leap">槍での跳躍</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">672</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-spear-toss">槍投げ</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">584</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-slam">叩きつけ</a></td><td class="c-type"><span class="t-cold">冷気</span>と<span class="t-physical">物理</span></td><td class="c-num"><b class="num">577</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-ice-ground-pound">氷の叩きつけ</a></td><td class="c-type"><span class="t-cold">冷気</span>と<span class="t-physical">物理</span></td><td class="c-num"><b class="num">470</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-at-animation-speed">通常攻撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">403</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-range">至近距離の一撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">403</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-giga-cleave">
+<h3 class="atk-name">巨大な薙ぎ払い</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=giga-cleave">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">毎秒</dt><dd class="v"><b class="num">1,353</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">範囲外へ移動</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">20秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-triple-stab">
+<h3 class="atk-name">三連突き</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=triple-stab">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-cold">冷気</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">2,238</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">2,909</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-spear-groundslam">
+<h3 class="atk-name">槍の叩きつけ</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=spear-groundslam">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">中心</dt><dd class="v"><b class="num">1,184</b></dd></div><div class="row"><dt class="k">端</dt><dd class="v"><b class="num">987</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">28秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-double-fist-slam">
+<h3 class="atk-name">両拳の一撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=double-fist-slam">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">中心</dt><dd class="v"><b class="num">967</b></dd></div><div class="row"><dt class="k">端</dt><dd class="v"><b class="num">806</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">7秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-ice-punch">
+<h3 class="atk-name">氷の拳</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=ice-punch">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-cold">冷気</span>と<span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">中心</dt><dd class="v"><b class="num">947</b></dd></div><div class="row"><dt class="k">端</dt><dd class="v"><b class="num">824</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">12秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-ice-crystal-explode">
+<h3 class="atk-name">氷晶の爆発</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=ice-crystal-explode">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-cold">冷気</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">852</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">1,107</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-blood-tendrils">
+<h3 class="atk-name">血の触手</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=blood-tendrils">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">752</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">977</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">ドッジロール</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力とブロック</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">25秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-blood-tendril">
+<h3 class="atk-name">血の触手の一撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=blood-tendril">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">752</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">977</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">ドッジロール</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力とブロック</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-spear-rend-toss">
+<h3 class="atk-name">引き裂く槍投げ</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=spear-rend-toss">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">725</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">943</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">11秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-unarmed-leap">
+<h3 class="atk-name">素手での跳躍</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=unarmed-leap">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">中心</dt><dd class="v"><b class="num">672</b></dd></div><div class="row"><dt class="k">端</dt><dd class="v"><b class="num">584</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">8秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-spear-leap">
+<h3 class="atk-name">槍での跳躍</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=spear-leap">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">中心</dt><dd class="v"><b class="num">672</b></dd></div><div class="row"><dt class="k">端</dt><dd class="v"><b class="num">584</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">8秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-spear-toss">
+<h3 class="atk-name">槍投げ</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=spear-toss">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">584</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">759</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-slam">
+<h3 class="atk-name">叩きつけ</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=slam">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-cold">冷気</span>と<span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">577</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">750</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-ice-ground-pound">
+<h3 class="atk-name">氷の叩きつけ</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=ice-ground-pound">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-cold">冷気</span>と<span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">中心</dt><dd class="v"><b class="num">470</b></dd></div><div class="row"><dt class="k">端</dt><dd class="v"><b class="num">408</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">25秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-at-animation-speed">
+<h3 class="atk-name">通常攻撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=melee-at-animation-speed">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">403</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">524</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-range">
+<h3 class="atk-name">至近距離の一撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=range">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">403</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">524</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+</div>
+</section>
+
+<section class="blk" id="others" aria-labelledby="others-h">
+<h2 id="others-h">その他の技</h2>
+<div id="other-list">
+<article class="atk" id="atk-door-water-push">
+<h3 class="atk-name">扉からの水の奔流</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=prisoner&amp;atk=door-water-push">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v">ゲームデータに見つかりません</dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="ページ">
+      <a href="../../install/">インストール</a>
+      <a href="../../safety/">プログラムが読み取るもの</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">ソースコード</a>
+      <a href="../../about/#licence">ライセンス</a>
+      <a href="../../about/#contact" data-contact-row hidden>お問い合わせ</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

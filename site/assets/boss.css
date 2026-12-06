@@ -1,0 +1,283 @@
+/* Раздел «Боссы»: поверх site.css — те же цвета, шрифты и ширина. Подписи приглушены, значения — основным цветом.
+   Этот файл собирается в assets/boss.css (work/site/tools/build_site.py); правится в work/site/src/bosses/boss.css. */
+:root{--panel:#0f1115;--frame:#0c0e12;--bar-h:53px}
+/* в окне уже 600 px шапка сайта в две строки (разделы под именем программы — extra.css): липкая строка условий
+   встаёт под её настоящую высоту */
+@media (max-width:600px){:root{--bar-h:85px}}
+
+/* ---------- шапка страницы босса: имя слева, небольшой кадр справа ---------- */
+.page.boss{padding-top:28px}
+.boss .eyebrow{margin-bottom:12px}
+.boss .eyebrow a{color:inherit}
+.boss-head{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px 36px;align-items:start}
+.boss-id{min-width:0}
+.boss-en{margin:8px 0 0!important;color:var(--muted);font-size:19px}
+.boss-head .lead{margin:12px 0 0;font-size:19px}
+.boss-meta{margin:12px 0 0!important;color:var(--muted);font-size:15px}
+
+/* кадр босса и рамки роликов: пустая говорит, что кадра / ролика нет, и зовёт прислать свой (до версии 1.1) */
+.boss-shot,.atk-clip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px;
+  background:radial-gradient(closest-side,rgba(127,178,255,.07),transparent 80%),var(--frame);box-shadow:0 0 0 1px rgba(255,255,255,.08);
+  text-align:center}
+.boss-shot{aspect-ratio:16/9;margin-top:4px}
+.page .clip-none{margin:0;max-width:none;color:var(--muted);font-size:15px}
+.clip-send{font-size:15px;font-weight:600}
+
+/* сопротивления — сразу под шапкой */
+.boss-res{margin-top:24px}
+.page .boss-res h2{color:var(--muted);font-size:15px;font-weight:600;letter-spacing:0}
+.res-list{margin:6px 0 0;padding:0}
+.res-list .row{display:flex;flex-wrap:wrap;gap:0 14px;font-size:17px}
+.res-list dt,.res-list dd{margin:0}
+.res-list dt{font-weight:600}
+
+/* ---------- удары: заголовок, переключатель уровня, строка условий, таблица ---------- */
+.blk.atk-sec{padding-top:34px}
+.sec-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
+.page .clip-count{margin:0;color:var(--muted);font-size:15px}
+
+.level-switch{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0 0}
+.level-switch[hidden]{display:none}
+.ls-label{margin-right:4px;color:var(--muted);font-size:15px}
+.ls-btn{padding:7px 16px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:none;color:var(--muted);
+  font:inherit;font-size:15px;cursor:pointer}
+.ls-btn b{color:var(--ink);font-weight:600}
+.ls-btn:hover{border-color:rgba(255,255,255,.35);color:var(--ink)}
+.ls-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ls-btn.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.ls-btn.on b{color:var(--on-accent)}
+/* тиры карт (16 кнопок) — плотнее: на широком экране все в одну строку */
+.level-switch:has(.tier){gap:8px}
+.ls-btn.tier{padding:7px 11px}
+
+/* условия чисел: рядом с числами и на экране, пока листают удары (липнет под шапкой сайта) */
+.page .atk-cond{position:sticky;top:var(--bar-h);z-index:5;max-width:none;margin:12px 0 0;padding:9px 0;color:var(--ink);font-size:15px;
+  font-weight:600;line-height:1.35;background:rgba(8,9,11,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+
+.atk-table{width:100%;margin:2px 0 0;border-collapse:collapse;font-size:16px;line-height:1.35}
+.atk-table th{padding:8px 14px 7px 0;color:var(--muted);font-size:14px;font-weight:400;text-align:left;
+  border-bottom:1px solid var(--line)}
+.atk-table td{padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:baseline}
+.atk-table th:last-child,.atk-table td:last-child{padding-right:0}
+.atk-table .c-name{width:30%}
+.atk-table .c-type{width:19%}
+.atk-table .c-num{width:23%}
+.atk-table tbody tr{cursor:pointer}
+.atk-table tbody tr:hover td{background:rgba(255,255,255,.035)}
+.atk-table .c-name a{color:var(--ink);font-weight:600}
+.atk-table tbody tr:hover .c-name a{color:var(--accent)}
+.num{font-weight:650;font-variant-numeric:tabular-nums}
+.atk-table .num{display:inline-block;min-width:3.6em;text-align:right}
+.atk-table .unit{color:var(--muted);font-size:14px}
+.atk-table td.c-av{color:var(--ink)}
+/* пара боссов: удары каждого — под его именем */
+.atk-table tr.who{cursor:default}
+.atk-table tr.who th{padding:18px 0 6px;color:var(--ink);font-size:15px;font-weight:600}
+.atk-table tbody tr.who:hover td{background:none}
+.atk-who{display:block;margin-bottom:4px;color:var(--muted);font-size:14px;font-weight:400;letter-spacing:0}
+
+/* типы урона — цвета подсказок игры (те же в PoB); холод и хаос чуть светлее, чтобы читались на тёмном */
+.t-physical{color:#c8c8c8}
+.t-fire{color:#d0802c}
+.t-cold{color:#5b8bd9}
+.t-lightning{color:#c9c552}
+.t-chaos{color:#dc3fa3}
+
+/* ---------- карточки ударов: рамка слева, имя и сведения справа ---------- */
+#atk-list{margin-top:34px;border-bottom:1px solid var(--line)}
+.atk{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto 1fr;
+  grid-template-areas:"clip name" "clip body";gap:10px 30px;padding:30px 0;border-top:1px solid var(--line)}
+.page .atk{scroll-margin-top:106px}
+.atk-name{grid-area:name;font-size:24px;letter-spacing:-.015em}
+.clip-wrap{grid-area:clip;min-width:0}
+.atk-body{grid-area:body;min-width:0}
+.page .atk-lead{margin:0;color:var(--muted)}
+.atk-clip{aspect-ratio:16/9}
+.atk .facts{margin-top:8px}
+.atk .facts .row{grid-template-columns:minmax(0,3fr) minmax(0,8fr);padding:10px 0;font-size:16px}
+.atk .facts .k{color:var(--muted);font-weight:400}
+.atk .facts .v{color:var(--ink)}
+.atk .facts .v .t-physical,.atk .facts .v .t-fire,.atk .facts .v .t-cold,.atk .facts .v .t-lightning,.atk .facts .v .t-chaos{font-weight:600}
+#other-list{margin-top:18px;border-bottom:1px solid var(--line)}
+
+/* ---------- четыре боя подряд (Сосуд Кулемака) ---------- */
+.stages{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:22px 0 0;padding:0;list-style:none}
+.stages .fight{padding:7px 16px;border-radius:999px;background:var(--panel);box-shadow:0 0 0 1px rgba(255,255,255,.12);font-weight:600}
+.stages .pick{color:var(--muted);font-size:15px}
+.stages .pick::before{content:"→ "}
+.stages .pick::after{content:" →"}
+
+/* ---------- страница «Боссы»: поиск, разделы, строки ---------- */
+.boss-search{display:block;width:100%;max-width:520px;margin:20px 0 0;padding:12px 16px;border:1px solid rgba(255,255,255,.14);
+  border-radius:12px;background:var(--panel);color:var(--ink);font:inherit;font-size:17px}
+.boss-search[hidden]{display:none}
+.boss-search:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+.boss-search::placeholder{color:var(--muted)}
+.boss-toc{margin-top:16px}
+.boss-sec{padding-top:44px}
+.boss-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;margin-top:10px}
+.boss-list[hidden],.boss-toc[hidden],#sections[hidden]{display:none}
+.boss-row{display:grid;grid-template-columns:88px minmax(0,1fr);gap:14px;align-items:center;padding:6px 0;
+  border-bottom:1px solid var(--line);color:var(--ink);line-height:1.27}
+a.boss-row:hover{text-decoration:none}
+a.boss-row:hover .boss-name{color:var(--accent)}
+a.boss-row:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.boss-thumb{aspect-ratio:16/9;border-radius:6px;background:var(--frame);box-shadow:0 0 0 1px rgba(255,255,255,.09)}
+.boss-txt{min-width:0}
+.boss-name,.boss-place{display:block}
+.boss-name{font-size:16px;font-weight:600}
+.boss-sub{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px}
+.boss-en-s,.boss-place,.boss-nopage{color:var(--muted);font-size:13px}
+.boss-nopage{margin-left:auto;white-space:nowrap}
+.boss-row.nopage .boss-name{color:var(--muted);font-weight:500}
+.boss-row.nopage .boss-thumb{opacity:.5}
+.boss-sec h2 + .boss-list{margin-top:10px}
+.page .found{margin:22px 0 0}
+
+/* ---------- страница «Ролики» ---------- */
+.clips .boss-head{display:block}
+.page.clips h1{font-size:clamp(30px,4vw,40px)}
+.clip-steps{margin-top:26px}
+.clip-steps .row{grid-template-columns:minmax(0,3fr) minmax(0,8fr)!important;padding-right:0!important}
+.clip-steps .k{color:var(--muted);font-weight:400!important}
+.clip-steps .v{color:var(--ink)!important}
+.page .clip-act{margin-top:28px}
+.page .clip-addr{margin-top:14px;font-size:17px}
+.clip-addr b{font-weight:600;user-select:all}
+.clip-act [hidden],.clip-addr[hidden]{display:none}
+
+/* ---------- узкий экран ---------- */
+@media (max-width:860px){
+  .page.boss{padding-top:28px}
+  .boss-head{grid-template-columns:minmax(0,1fr) 240px;gap:14px 24px}
+  .atk{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"name" "clip" "body";gap:12px;padding:26px 0}
+  .boss-list{column-gap:24px}
+}
+@media (max-width:640px){
+  .page.boss{padding-top:18px}
+  .boss .eyebrow{margin-bottom:8px}
+  .boss-head{grid-template-columns:minmax(0,1fr);gap:12px}
+  /* кадр босса — под строкой места, невысокий */
+  .boss-shot{aspect-ratio:auto;flex-direction:row;justify-content:space-between;gap:12px;height:48px;margin-top:0;padding:0 16px}
+  .boss-res{margin-top:14px}
+  .res-list{margin-top:2px}
+  .blk.atk-sec{padding-top:28px}
+  .level-switch{margin-top:10px}
+  .page .atk-cond{margin-top:10px;padding:7px 0;font-size:14px}
+
+  /* таблица на телефоне: строка в две линии — имя и число; тип и «Спасает» */
+  .atk-table,.atk-table thead,.atk-table tbody{display:block}
+  .atk-table tr{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .atk-table th,.atk-table td{display:block;width:auto!important;padding:0!important;border:0}
+  .atk-table .c-name{order:1;flex:1 1 0;min-width:0}
+  /* число — у правого края, в столбик во всех строках; единица («за два удара») приглушённо перед ним */
+  .atk-table .c-num{order:2;flex:0 0 auto;display:flex;justify-content:flex-end;align-items:baseline;gap:6px;margin-left:auto;
+    text-align:right}
+  .atk-table .c-num .unit{order:1}
+  .atk-table .c-num .num{order:3}
+  .atk-table tr::after{content:"";order:3;flex-basis:100%;height:0}
+  .atk-table .c-type{order:4;flex:0 1 auto;margin-top:1px;font-size:14px}
+  .atk-table .c-av{order:5;flex:1 1 auto;margin-top:1px;text-align:right;font-size:14px}
+  .atk-table thead tr{padding:6px 0}
+  .atk-table th{font-size:13px;line-height:1.3}
+  .atk-table .num{min-width:0}
+  .atk-table tbody tr:hover td{background:none}
+  .atk-table tr.who{padding:16px 0 4px}
+  .atk-table tr.who th{padding:0!important}
+
+  /* карточка: имя, потом рамка; пустая рамка — низкая полоса с тем же текстом и ссылкой */
+  .atk-name{font-size:21px}
+  .atk-clip.empty{aspect-ratio:auto;flex-direction:row;justify-content:space-between;gap:12px;height:48px;padding:0 14px}
+  .page .atk{scroll-margin-top:120px}
+  /* сведения: подпись и значение в одну строку, длинный текст — под подписью */
+  .atk .facts .row{grid-template-columns:minmax(0,7.6em) minmax(0,1fr);gap:2px 14px;padding:9px 0;font-size:15px}
+  .atk .facts .row.long{grid-template-columns:minmax(0,1fr)}
+
+  .boss-list{grid-template-columns:minmax(0,1fr)}
+  .boss-sec{padding-top:30px}
+  .boss-row{grid-template-columns:60px minmax(0,1fr);gap:10px;padding:5px 0;line-height:1.24}
+  .boss-name{font-size:15px}
+  .boss-en-s,.boss-place,.boss-nopage{font-size:12.5px}
+  .boss-sub{column-gap:8px}
+
+  .clip-steps .row{grid-template-columns:minmax(0,1fr)!important}
+}
+@media (max-width:520px){
+  /* уровень: подпись строкой выше, кнопки — в ряд, перенос без прокрутки вбок */
+  .ls-label{flex-basis:100%}
+  .ls-btn{padding:7px 12px;font-size:14px}
+  /* тиры карт (16 кнопок) — плотнее: два ряда, а не три, и таблица остаётся на первом экране */
+  .level-switch:has(.tier){gap:6px}
+  .ls-btn.tier{min-width:0;padding:5px 7px;font-size:13px}
+}
+
+/* ---------- страница «Карты»: биомы — ссылки (у каждого свой адрес), таблица карт ---------- */
+.biome-switch{margin-top:16px}
+a.ls-btn{display:inline-block;line-height:1.2;text-decoration:none}
+a.ls-btn:hover{text-decoration:none}
+.biome-switch .ls-btn{padding:6px 13px}
+.map-sec{padding-top:18px}
+.map-sec[hidden]{display:none}
+.page .map-sec h2{margin-top:26px;font-size:22px}
+.map-table{width:100%;margin:0;border-collapse:collapse;font-size:16px;line-height:1.35}
+.map-table th{padding:8px 14px 7px 0;color:var(--muted);font-size:14px;font-weight:400;text-align:left;border-bottom:1px solid var(--line)}
+.map-table td{padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:baseline}
+.map-table th:last-child,.map-table td:last-child{padding-right:0}
+.map-table .c-map{width:31%}
+.map-table .c-boss{width:39%}
+.map-table tr[hidden]{display:none}
+.map-name{font-weight:600}
+.map-en,.map-tag{display:block;margin-top:1px;color:var(--muted);font-size:13px}
+.map-boss{display:block}
+a.map-boss{color:var(--ink);text-decoration:underline;text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px}
+a.map-boss:hover{color:var(--accent);text-decoration-color:currentColor}
+.map-boss.off{color:var(--muted)}
+.map-note{display:block;color:var(--muted);font-size:14px}
+.map-table .c-bio{color:var(--muted);font-size:15px}
+/* строка, куда привела ссылка со страницы босса */
+.map-table tbody tr:target td{background:rgba(127,178,255,.14)}
+.page .map-table tr{scroll-margin-top:70px}
+/* список боссов: на месте раздела «Карты» — ссылка на его страницу */
+.page .maps-moved{margin-top:12px;font-size:17px}
+
+/* страница босса карт: карты — ссылки, под ними биомы — в форме строк «Спасает / Не работает» */
+.boss-meta a{color:inherit;text-decoration:underline;text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px}
+.boss-meta a:hover{color:var(--accent);text-decoration-color:currentColor}
+.facts.boss-bio{margin:14px 0 0}
+.boss-bio .row{grid-template-columns:minmax(0,8.6em) minmax(0,1fr);gap:2px 18px;padding:8px 0;font-size:16px}
+.boss-bio .k{color:var(--muted);font-weight:400}
+.boss-bio .v{color:var(--ink)}
+
+@media (max-width:860px){
+  .boss-bio .row{grid-template-columns:minmax(0,8.6em) minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .boss-bio{margin-top:12px}
+  .boss-bio .row{grid-template-columns:minmax(0,7.6em) minmax(0,1fr);gap:2px 14px;padding:7px 0;font-size:15px}
+  .biome-switch{margin-top:12px}
+  /* таблица карт на телефоне: строка — карта (английское название рядом), под ней босс(ы), под ними биомы */
+  .map-table,.map-table tbody,.map-table tr,.map-table td{display:block}
+  .map-table thead{display:none}
+  .map-table tr{padding:9px 0;border-bottom:1px solid var(--line)}
+  .map-table tr[hidden]{display:none}
+  .map-table td{width:auto!important;padding:0!important;border:0}
+  /* английское название и метка — каждое целиком: переносится на следующую строку, но не рвётся посередине */
+  .map-en,.map-tag{display:inline-block;margin:0 0 0 8px;font-size:12.5px;white-space:nowrap}
+  .map-table .c-boss{margin-top:3px;font-size:15px}
+  .map-table .c-bio{margin-top:3px;font-size:13.5px}
+  .map-note{font-size:13.5px}
+}
+@media (max-width:520px){
+  /* биомы на телефоне: подпись в одной строке с кнопками, кнопки плотнее — три строки, а не пять */
+  .biome-switch{gap:6px}
+  .biome-switch .ls-label{flex-basis:auto;margin-right:2px}
+  .biome-switch .ls-btn{padding:4px 9px;font-size:13px}
+}
+
+/* шапка сайта в окне уже 600 px выше на 32 px (две строки): якорь карточки удара отступает на её высоту и на липкую
+   строку условий */
+@media (max-width:600px){
+  .page .atk{scroll-margin-top:152px}
+  .page .map-table tr{scroll-margin-top:102px}      /* строки «Карт» и рецептов «Жидких эмоций» */
+}

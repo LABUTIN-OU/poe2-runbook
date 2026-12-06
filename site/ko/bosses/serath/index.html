@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko" data-locale="ko-KR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>비늘 덮힌 자 세라스 — 보스 — PoE2 Runbook</title>
+<meta name="description" content="비늘 덮힌 자 세라스, 오발라의 교차로, 화려한 석실: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ko/bosses/serath/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/serath/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/serath/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/serath/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/serath/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/serath/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/serath/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/serath/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/serath/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/serath/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/serath/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="비늘 덮힌 자 세라스: 패턴과 피해량">
+<meta property="og:description" content="비늘 덮힌 자 세라스, 오발라의 교차로, 화려한 석실: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta property="og:url" content="https://poe2.labutin.gg/ko/bosses/serath/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ko.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="‘사냥터’ 지역 목록: 스킬 2개, 보상이 2포인트인 보스, 거점 2개. 이 지역에 쓴 시간은 7:00 중 1:26.">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="섹션, 언어 및 다운로드">
+      <a class="nav-link here" href="../">보스</a>
+      <a class="nav-link" href="../../emotions/">감정</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">한국어</span><span class="lc">KO</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/serath/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/serath/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/serath/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/serath/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/serath/" lang="fr" hreflang="fr" data-lang="fr">Français</a><a href="../../../ja/bosses/serath/" lang="ja" hreflang="ja" data-lang="ja">日本語</a><span class="here" lang="ko" aria-current="true">한국어</span><a href="../../../pt/bosses/serath/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/serath/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>다운로드</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">보스</a> · <a href="../maps/">지도</a></p>
+<h1>비늘 덮힌 자 세라스</h1>
+<p class="boss-en" lang="en">Serath, the Scaled One</p>
+<p class="boss-meta">지도: <a href="../maps/#orbalas-crossing">오발라의 교차로</a>, <a href="../maps/#ornate-chambers">화려한 석실</a> · 게임 0.5.5</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">환경</dt><dd class="v">산, 사막</dd></div></dl>
+</div>
+<div class="boss-shot">
+<p class="clip-none">아직 전투 장면이 없습니다</p>
+<a class="clip-send" href="../clips/?boss=serath">직접 보내는 방법</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">저항</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-lightning">번개</span></dt><dd class="v">피해가 45% 덜 들어감</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">패턴</h2><p class="clip-count">영상: 11개 중 0개</p></div>
+<div class="level-switch" id="level-switch" role="group" aria-label="전투 레벨" hidden><span class="ls-label">레벨</span><button type="button" class="ls-btn tier" aria-pressed="false"><b>T1</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T2</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T3</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T4</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T5</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T6</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T7</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T8</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T9</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T10</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T11</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T12</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T13</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T14</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T15</b></button><button type="button" class="ls-btn tier on" aria-pressed="true"><b>T16</b></button></div>
+<p class="atk-cond" data-v="최대 피해량 · T1 · 방어도 없음 · 저항 75%|최대 피해량 · T2 · 방어도 없음 · 저항 75%|최대 피해량 · T3 · 방어도 없음 · 저항 75%|최대 피해량 · T4 · 방어도 없음 · 저항 75%|최대 피해량 · T5 · 방어도 없음 · 저항 75%|최대 피해량 · T6 · 방어도 없음 · 저항 75%|최대 피해량 · T7 · 방어도 없음 · 저항 75%|최대 피해량 · T8 · 방어도 없음 · 저항 75%|최대 피해량 · T9 · 방어도 없음 · 저항 75%|최대 피해량 · T10 · 방어도 없음 · 저항 75%|최대 피해량 · T11 · 방어도 없음 · 저항 75%|최대 피해량 · T12 · 방어도 없음 · 저항 75%|최대 피해량 · T13 · 방어도 없음 · 저항 75%|최대 피해량 · T14 · 방어도 없음 · 저항 75%|최대 피해량 · T15 · 방어도 없음 · 저항 75%|최대 피해량 · T16 · 방어도 없음 · 저항 75%">최대 피해량 · T16 · 방어도 없음 · 저항 75%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">패턴</th><th scope="col" class="c-type">피해 유형</th><th scope="col" class="c-num">최대 피해량</th><th scope="col" class="c-av">대처법</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-minion-beam">소환수 광선</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="721|744|768|792|816|842|868|894|922|950|978|1,008|1,038|1,069|1,101|1,134">1,134</b><span class="unit"> 명중당</span></td><td class="c-av">광선 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-titan-drop">타이탄 낙하</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="2,073|2,139|2,207|2,276|2,347|2,420|2,495|2,571|2,650|2,731|2,813|2,898|2,985|3,074|3,165|3,259">3,259</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-slam">지면 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,298|1,339|1,382|1,425|1,470|1,515|1,562|1,610|1,659|1,710|1,761|1,814|1,869|1,924|1,982|2,040">2,040</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-wave">파도</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,289|1,329|1,371|1,413|1,456|1,501|1,547|1,593|1,641|1,690|1,741|1,792|1,845|1,899|1,954|2,011">2,011</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-mortar">곡사 일제 사격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,037|1,070|1,103|1,137|1,172|1,208|1,244|1,282|1,320|1,360|1,400|1,442|1,484|1,528|1,573|1,618">1,618</b></td><td class="c-av">구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-cannon-wall">포탄 벽 충돌</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="938|967|998|1,029|1,061|1,094|1,128|1,163|1,198|1,235|1,272|1,310|1,350|1,390|1,431|1,474">1,474</b></td><td class="c-av">구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-cannon-floor">포탄 지면 충돌</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="938|967|998|1,029|1,061|1,094|1,128|1,163|1,198|1,235|1,272|1,310|1,350|1,390|1,431|1,474">1,474</b></td><td class="c-av">구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-storm-rail-gun">폭풍 레일건</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="902|930|960|990|1,020|1,052|1,085|1,118|1,152|1,187|1,223|1,260|1,298|1,336|1,376|1,417">1,417</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-storm-flame-geyser">모래 폭풍 화염 간헐천</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="300|310|319|329|339|349|360|371|382|394|405|417|430|442|455|468">468</b><span class="unit"> 초당</span></td><td class="c-av">영역 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-at-animation-speed">기본 공격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="721|744|768|792|816|842|868|894|922|950|978|1,008|1,038|1,069|1,101|1,134">1,134</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-orb-damage">모래 보주</a></td><td class="c-type"><span class="t-lightning">번개</span></td><td class="c-num"><b class="num" data-v="111|115|118|122|126|129|133|137|141|146|150|154|159|164|168|173">173</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-minion-beam">
+<h3 class="atk-name">소환수 광선</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=minion-beam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중당</dt><dd class="v"><b class="num" data-v="721|744|768|792|816|842|868|894|922|950|978|1,008|1,038|1,069|1,101|1,134">1,134</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">광선 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 광선을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">20초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-titan-drop">
+<h3 class="atk-name">타이탄 낙하</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=titan-drop">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="2,073|2,139|2,207|2,276|2,347|2,420|2,495|2,571|2,650|2,731|2,813|2,898|2,985|3,074|3,165|3,259">3,259</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="1,659|1,711|1,766|1,821|1,878|1,936|1,996|2,057|2,120|2,184|2,251|2,318|2,388|2,459|2,532|2,607">2,607</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">16초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-slam">
+<h3 class="atk-name">지면 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="1,298|1,339|1,382|1,425|1,470|1,515|1,562|1,610|1,659|1,710|1,761|1,814|1,869|1,924|1,982|2,040">2,040</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="1,082|1,116|1,151|1,188|1,225|1,263|1,302|1,342|1,383|1,425|1,468|1,512|1,557|1,604|1,651|1,700">1,700</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">16초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-wave">
+<h3 class="atk-name">파도</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=wave">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,289|1,329|1,371|1,413|1,456|1,501|1,547|1,593|1,641|1,690|1,741|1,792|1,845|1,899|1,954|2,011">2,011</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,676|1,728|1,782|1,837|1,893|1,951|2,011|2,071|2,134|2,197|2,263|2,330|2,398|2,469|2,541|2,615">2,615</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">12.8초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-mortar">
+<h3 class="atk-name">곡사 일제 사격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=mortar">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,037|1,070|1,103|1,137|1,172|1,208|1,244|1,282|1,320|1,360|1,400|1,442|1,484|1,528|1,573|1,618">1,618</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,348|1,391|1,434|1,478|1,523|1,570|1,618|1,667|1,717|1,768|1,821|1,875|1,930|1,986|2,044|2,104">2,104</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">구르기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피 및 막기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">0.1초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-cannon-wall">
+<h3 class="atk-name">포탄 벽 충돌</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=cannon-wall">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="938|967|998|1,029|1,061|1,094|1,128|1,163|1,198|1,235|1,272|1,310|1,350|1,390|1,431|1,474">1,474</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,219|1,257|1,297|1,338|1,380|1,422|1,467|1,512|1,558|1,605|1,654|1,704|1,755|1,807|1,861|1,916">1,916</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">구르기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피 및 막기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-cannon-floor">
+<h3 class="atk-name">포탄 지면 충돌</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=cannon-floor">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="938|967|998|1,029|1,061|1,094|1,128|1,163|1,198|1,235|1,272|1,310|1,350|1,390|1,431|1,474">1,474</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,219|1,257|1,297|1,338|1,380|1,422|1,467|1,512|1,558|1,605|1,654|1,704|1,755|1,807|1,861|1,916">1,916</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">구르기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피 및 막기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-storm-rail-gun">
+<h3 class="atk-name">폭풍 레일건</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=storm-rail-gun">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="902|930|960|990|1,020|1,052|1,085|1,118|1,152|1,187|1,223|1,260|1,298|1,336|1,376|1,417">1,417</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,172|1,209|1,247|1,286|1,327|1,368|1,410|1,453|1,498|1,543|1,590|1,638|1,687|1,737|1,789|1,842">1,842</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">7초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-storm-flame-geyser">
+<h3 class="atk-name">모래 폭풍 화염 간헐천</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=storm-flame-geyser">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">초당</dt><dd class="v"><b class="num" data-v="300|310|319|329|339|349|360|371|382|394|405|417|430|442|455|468">468</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">영역 밖으로 벗어나기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-at-animation-speed">
+<h3 class="atk-name">기본 공격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=melee-at-animation-speed">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="721|744|768|792|816|842|868|894|922|950|978|1,008|1,038|1,069|1,101|1,134">1,134</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="938|967|998|1,029|1,061|1,094|1,128|1,163|1,198|1,235|1,272|1,310|1,350|1,390|1,431|1,474">1,474</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-orb-damage">
+<h3 class="atk-name">모래 보주</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=serath&amp;atk=orb-damage">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-lightning">번개</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="111|115|118|122|126|129|133|137|141|146|150|154|159|164|168|173">173</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="144|149|154|158|163|168|173|179|184|189|195|201|207|213|219|225">225</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="페이지">
+      <a href="../../install/">설치</a>
+      <a href="../../safety/">프로그램이 읽는 것</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">소스 코드</a>
+      <a href="../../about/#licence">라이선스</a>
+      <a href="../../about/#contact" data-contact-row hidden>문의</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

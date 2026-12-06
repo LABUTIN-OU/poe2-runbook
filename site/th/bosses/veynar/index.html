@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="th" data-locale="th-TH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>เวย์นาร์ น้ำแข็งหายนะ — บอส — PoE2 Runbook</title>
+<meta name="description" content="เวย์นาร์ น้ำแข็งหายนะ, Bastille: ท่าโจมตีทั้งหมด ความเสียหายสูงสุด ชนิดความเสียหาย และทางรอด สำหรับเกมเวอร์ชัน 0.5.5">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/th/bosses/veynar/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/veynar/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/veynar/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/veynar/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/veynar/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/veynar/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/veynar/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/veynar/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/veynar/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/veynar/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/veynar/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="เวย์นาร์ น้ำแข็งหายนะ: ท่าโจมตีและความเสียหาย">
+<meta property="og:description" content="เวย์นาร์ น้ำแข็งหายนะ, Bastille: ท่าโจมตีทั้งหมด ความเสียหายสูงสุด ชนิดความเสียหาย และทางรอด สำหรับเกมเวอร์ชัน 0.5.5">
+<meta property="og:url" content="https://poe2.labutin.gg/th/bosses/veynar/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-th.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="รายการของด่าน “แดนนักล่า”: 2 สกิล บอสที่ให้รางวัล 2 แต้ม และเวย์พอยน์ 2 จุด ใช้เวลาในด่านไป 1:26 จาก 7:00">
+<meta property="og:locale" content="th_TH">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="หมวดต่างๆ ภาษา และการดาวน์โหลด">
+      <a class="nav-link here" href="../">บอส</a>
+      <a class="nav-link" href="../../emotions/">กระสายอารมณ์</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">ไทย</span><span class="lc">TH</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/veynar/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/veynar/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/veynar/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/veynar/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/veynar/" lang="fr" hreflang="fr" data-lang="fr">Français</a><a href="../../../ja/bosses/veynar/" lang="ja" hreflang="ja" data-lang="ja">日本語</a><a href="../../../ko/bosses/veynar/" lang="ko" hreflang="ko" data-lang="ko">한국어</a><a href="../../../pt/bosses/veynar/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><span class="here" lang="th" aria-current="true">ไทย</span></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>ดาวน์โหลด</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">บอส</a> · <a href="../maps/">แผนที่</a></p>
+<h1>เวย์นาร์ น้ำแข็งหายนะ</h1>
+<p class="boss-en" lang="en">Veynar, the Frostbane</p>
+<p class="boss-meta">แผนที่: <a href="../maps/#bastille">Bastille</a> · เกม 0.5.5</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">สภาพแวดล้อม</dt><dd class="v">หญ้า, ป่า, เกาะ, ฐานที่มั่นบรีช</dd></div></dl>
+</div>
+<div class="boss-shot">
+<p class="clip-none">ยังไม่มีภาพ</p>
+<a class="clip-send" href="../clips/?boss=veynar">วิธีส่งของคุณเอง</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">ค่าต้านทาน</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-fire">ไฟ</span></dt><dd class="v">ตีมันเบาลง 45%</dd></div><div class="row"><dt class="k"><span class="t-cold">น้ำแข็ง</span></dt><dd class="v">ตีมันเบาลง 90%</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">ท่าโจมตี</h2><p class="clip-count">คลิป: 0 จาก 9</p></div>
+<div class="level-switch" id="level-switch" role="group" aria-label="เลเวลของการต่อสู้" hidden><span class="ls-label">เลเวล</span><button type="button" class="ls-btn tier" aria-pressed="false"><b>T1</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T2</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T3</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T4</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T5</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T6</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T7</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T8</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T9</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T10</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T11</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T12</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T13</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T14</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T15</b></button><button type="button" class="ls-btn tier on" aria-pressed="true"><b>T16</b></button></div>
+<p class="atk-cond" data-v="ความเสียหายสูงสุด · T1 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T2 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T3 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T4 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T5 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T6 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T7 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T8 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T9 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T10 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T11 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T12 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T13 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T14 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T15 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%|ความเสียหายสูงสุด · T16 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%">ความเสียหายสูงสุด · T16 · ไม่มีค่าเกราะ · ค่าต้านทาน 75%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">ท่าโจมตี</th><th scope="col" class="c-type">ชนิดความเสียหาย</th><th scope="col" class="c-num">ความเสียหายสูงสุด</th><th scope="col" class="c-av">ทางรอด</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-melee-at-animation-speed-cold">โจมตีธรรมดาด้วยน้ำแข็ง</a></td><td class="c-type"><span class="t-cold">น้ำแข็ง</span> และ <span class="t-physical">กายภาพ</span></td><td class="c-num"><b class="num" data-v="548|568|602|638|675|714|754|796|840|886|934|983|1,035|1,088|1,144|1,202">1,202</b></td><td class="c-av">หลบหลีก, บล็อค, กลิ้งหลบ</td></tr>
+<tr><td class="c-name"><a href="#atk-cyclone">ไซโคลน</a></td><td class="c-type"><span class="t-fire">ไฟ</span> และ <span class="t-physical">กายภาพ</span></td><td class="c-num"><b class="num" data-v="359|375|417|462|508|558|609|664|721|780|843|908|977|1,048|1,123|1,202">1,202</b></td><td class="c-av">หลบหลีก, บล็อค, กลิ้งหลบ</td></tr>
+<tr><td class="c-name"><a href="#atk-summon-spikes-outer">หนามชั้นนอก</a></td><td class="c-type"><span class="t-cold">น้ำแข็ง</span> และ <span class="t-physical">กายภาพ</span></td><td class="c-num"><b class="num" data-v="556|575|601|629|658|688|719|751|785|819|855|892|930|970|1,011|1,054">1,054</b></td><td class="c-av">ออกจากพื้นที่โจมตี</td></tr>
+<tr><td class="c-name"><a href="#atk-summon-spikes-inner">หนามชั้นใน</a></td><td class="c-type"><span class="t-cold">น้ำแข็ง</span> และ <span class="t-physical">กายภาพ</span></td><td class="c-num"><b class="num" data-v="556|575|601|629|658|688|719|751|785|819|855|892|930|970|1,011|1,054">1,054</b></td><td class="c-av">ออกจากพื้นที่โจมตี</td></tr>
+<tr><td class="c-name"><a href="#atk-summon-spikes-middle">หนามชั้นกลาง</a></td><td class="c-type"><span class="t-cold">น้ำแข็ง</span> และ <span class="t-physical">กายภาพ</span></td><td class="c-num"><b class="num" data-v="556|575|601|629|658|688|719|751|785|819|855|892|930|970|1,011|1,054">1,054</b></td><td class="c-av">ออกจากพื้นที่โจมตี</td></tr>
+<tr><td class="c-name"><a href="#atk-cascade-slam">ทุบพื้นเรียงหลั่น</a></td><td class="c-type"><span class="t-physical">กายภาพ</span></td><td class="c-num"><b class="num" data-v="535|552|570|588|606|625|644|664|684|705|726|748|770|793|817|841">841</b></td><td class="c-av">ออกจากพื้นที่โจมตีไว้ก่อน</td></tr>
+<tr><td class="c-name"><a href="#atk-icicle-crash">แท่งน้ำแข็งถล่ม</a></td><td class="c-type"><span class="t-physical">กายภาพ</span></td><td class="c-num"><b class="num" data-v="535|552|570|588|606|625|644|664|684|705|726|748|770|793|817|841">841</b></td><td class="c-av">ออกจากพื้นที่โจมตี</td></tr>
+<tr><td class="c-name"><a href="#atk-brittle-bell">ระฆังเปราะ</a></td><td class="c-type"><span class="t-cold">น้ำแข็ง</span></td><td class="c-num"><b class="num" data-v="16|16|16|16|17|17|17|17|17|18|18|18|18|18|18|19">19</b></td><td class="c-av">ออกจากพื้นที่โจมตี</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-melee-at-animation-speed-cold">
+<h3 class="atk-name">โจมตีธรรมดาด้วยน้ำแข็ง</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">ยังไม่มีคลิป</p><a class="clip-send" href="../clips/?boss=veynar&amp;atk=melee-at-animation-speed-cold">วิธีส่งของคุณเอง</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ความเสียหาย</dt><dd class="v"><span class="t-cold">น้ำแข็ง</span> และ <span class="t-physical">กายภาพ</span></dd></div><div class="row"><dt class="k">ปะทะ</dt><dd class="v"><b class="num" data-v="548|568|602|638|675|714|754|796|840|886|934|983|1,035|1,088|1,144|1,202">1,202</b></dd></div><div class="row"><dt class="k">คริติคอล</dt><dd class="v"><b class="num" data-v="713|738|783|829|878|928|981|1,035|1,092|1,152|1,214|1,278|1,345|1,414|1,487|1,562">1,562</b></dd></div><div class="row"><dt class="k">ทางรอด</dt><dd class="v">หลบหลีก, บล็อค, กลิ้งหลบ</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-cyclone">
+<h3 class="atk-name">ไซโคลน</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">ยังไม่มีคลิป</p><a class="clip-send" href="../clips/?boss=veynar&amp;atk=cyclone">วิธีส่งของคุณเอง</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ความเสียหาย</dt><dd class="v"><span class="t-fire">ไฟ</span> และ <span class="t-physical">กายภาพ</span></dd></div><div class="row"><dt class="k">ปะทะ</dt><dd class="v"><b class="num" data-v="359|375|417|462|508|558|609|664|721|780|843|908|977|1,048|1,123|1,202">1,202</b></dd></div><div class="row"><dt class="k">คริติคอล</dt><dd class="v"><b class="num" data-v="466|487|542|600|661|725|792|863|937|1,014|1,096|1,181|1,270|1,363|1,460|1,562">1,562</b></dd></div><div class="row"><dt class="k">ทางรอด</dt><dd class="v">หลบหลีก, บล็อค, กลิ้งหลบ</dd></div><div class="row"><dt class="k">บ่อยแค่ไหน</dt><dd class="v">ไม่เกิน 1 ครั้งใน 8 วินาที</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-summon-spikes-outer">
+<h3 class="atk-name">หนามชั้นนอก</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">ยังไม่มีคลิป</p><a class="clip-send" href="../clips/?boss=veynar&amp;atk=summon-spikes-outer">วิธีส่งของคุณเอง</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ความเสียหาย</dt><dd class="v"><span class="t-cold">น้ำแข็ง</span> และ <span class="t-physical">กายภาพ</span></dd></div><div class="row"><dt class="k">ปะทะ</dt><dd class="v"><b class="num" data-v="556|575|601|629|658|688|719|751|785|819|855|892|930|970|1,011|1,054">1,054</b></dd></div><div class="row"><dt class="k">คริติคอล</dt><dd class="v"><b class="num" data-v="723|747|782|818|856|895|935|977|1,020|1,065|1,112|1,160|1,210|1,261|1,315|1,370">1,370</b></dd></div><div class="row"><dt class="k">ทางรอด</dt><dd class="v">ออกจากพื้นที่โจมตี</dd></div><div class="row"><dt class="k">ใช้ไม่ได้</dt><dd class="v">หลบหลีก, บล็อค, กลิ้งหลบทะลุท่าโจมตี</dd></div><div class="row"><dt class="k">บ่อยแค่ไหน</dt><dd class="v">ไม่เกิน 1 ครั้งใน 10 วินาที</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-summon-spikes-inner">
+<h3 class="atk-name">หนามชั้นใน</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">ยังไม่มีคลิป</p><a class="clip-send" href="../clips/?boss=veynar&amp;atk=summon-spikes-inner">วิธีส่งของคุณเอง</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ความเสียหาย</dt><dd class="v"><span class="t-cold">น้ำแข็ง</span> และ <span class="t-physical">กายภาพ</span></dd></div><div class="row"><dt class="k">ปะทะ</dt><dd class="v"><b class="num" data-v="556|575|601|629|658|688|719|751|785|819|855|892|930|970|1,011|1,054">1,054</b></dd></div><div class="row"><dt class="k">คริติคอล</dt><dd class="v"><b class="num" data-v="723|747|782|818|856|895|935|977|1,020|1,065|1,112|1,160|1,210|1,261|1,315|1,370">1,370</b></dd></div><div class="row"><dt class="k">ทางรอด</dt><dd class="v">ออกจากพื้นที่โจมตี</dd></div><div class="row"><dt class="k">ใช้ไม่ได้</dt><dd class="v">หลบหลีก, บล็อค, กลิ้งหลบทะลุท่าโจมตี</dd></div><div class="row"><dt class="k">บ่อยแค่ไหน</dt><dd class="v">ไม่เกิน 1 ครั้งใน 10 วินาที</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-summon-spikes-middle">
+<h3 class="atk-name">หนามชั้นกลาง</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">ยังไม่มีคลิป</p><a class="clip-send" href="../clips/?boss=veynar&amp;atk=summon-spikes-middle">วิธีส่งของคุณเอง</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ความเสียหาย</dt><dd class="v"><span class="t-cold">น้ำแข็ง</span> และ <span class="t-physical">กายภาพ</span></dd></div><div class="row"><dt class="k">ปะทะ</dt><dd class="v"><b class="num" data-v="556|575|601|629|658|688|719|751|785|819|855|892|930|970|1,011|1,054">1,054</b></dd></div><div class="row"><dt class="k">คริติคอล</dt><dd class="v"><b class="num" data-v="723|747|782|818|856|895|935|977|1,020|1,065|1,112|1,160|1,210|1,261|1,315|1,370">1,370</b></dd></div><div class="row"><dt class="k">ทางรอด</dt><dd class="v">ออกจากพื้นที่โจมตี</dd></div><div class="row"><dt class="k">ใช้ไม่ได้</dt><dd class="v">หลบหลีก, บล็อค, กลิ้งหลบทะลุท่าโจมตี</dd></div><div class="row"><dt class="k">บ่อยแค่ไหน</dt><dd class="v">ไม่เกิน 1 ครั้งใน 10 วินาที</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-cascade-slam">
+<h3 class="atk-name">ทุบพื้นเรียงหลั่น</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">ยังไม่มีคลิป</p><a class="clip-send" href="../clips/?boss=veynar&amp;atk=cascade-slam">วิธีส่งของคุณเอง</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ความเสียหาย</dt><dd class="v"><span class="t-physical">กายภาพ</span></dd></div><div class="row"><dt class="k">ปะทะ</dt><dd class="v"><b class="num" data-v="535|552|570|588|606|625|644|664|684|705|726|748|770|793|817|841">841</b></dd></div><div class="row"><dt class="k">คริติคอล</dt><dd class="v"><b class="num" data-v="696|718|740|764|788|812|837|863|889|916|944|972|1,002|1,031|1,062|1,093">1,093</b></dd></div><div class="row"><dt class="k">ทางรอด</dt><dd class="v">ออกจากพื้นที่โจมตีไว้ก่อน</dd></div><div class="row"><dt class="k">ใช้ไม่ได้</dt><dd class="v">หลบหลีก, บล็อค, กลิ้งหลบทะลุท่าโจมตี</dd></div><div class="row"><dt class="k">บ่อยแค่ไหน</dt><dd class="v">ไม่เกิน 1 ครั้งใน 8 วินาที</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-icicle-crash">
+<h3 class="atk-name">แท่งน้ำแข็งถล่ม</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">ยังไม่มีคลิป</p><a class="clip-send" href="../clips/?boss=veynar&amp;atk=icicle-crash">วิธีส่งของคุณเอง</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ความเสียหาย</dt><dd class="v"><span class="t-physical">กายภาพ</span></dd></div><div class="row"><dt class="k">ปะทะ</dt><dd class="v"><b class="num" data-v="535|552|570|588|606|625|644|664|684|705|726|748|770|793|817|841">841</b></dd></div><div class="row"><dt class="k">คริติคอล</dt><dd class="v"><b class="num" data-v="696|718|740|764|788|812|837|863|889|916|944|972|1,002|1,031|1,062|1,093">1,093</b></dd></div><div class="row"><dt class="k">ทางรอด</dt><dd class="v">ออกจากพื้นที่โจมตี</dd></div><div class="row"><dt class="k">ใช้ไม่ได้</dt><dd class="v">หลบหลีก, บล็อค, กลิ้งหลบทะลุท่าโจมตี</dd></div><div class="row"><dt class="k">บ่อยแค่ไหน</dt><dd class="v">ไม่เกิน 1 ครั้งใน 20 วินาที</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-brittle-bell">
+<h3 class="atk-name">ระฆังเปราะ</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">ยังไม่มีคลิป</p><a class="clip-send" href="../clips/?boss=veynar&amp;atk=brittle-bell">วิธีส่งของคุณเอง</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ความเสียหาย</dt><dd class="v"><span class="t-cold">น้ำแข็ง</span></dd></div><div class="row"><dt class="k">ปะทะ</dt><dd class="v"><b class="num" data-v="16|16|16|16|17|17|17|17|17|18|18|18|18|18|18|19">19</b></dd></div><div class="row"><dt class="k">คริติคอล</dt><dd class="v"><b class="num" data-v="21|21|21|21|22|22|22|22|23|23|23|23|24|24|24|24">24</b></dd></div><div class="row"><dt class="k">ทางรอด</dt><dd class="v">ออกจากพื้นที่โจมตี</dd></div><div class="row"><dt class="k">ใช้ไม่ได้</dt><dd class="v">หลบหลีก, บล็อค, กลิ้งหลบทะลุท่าโจมตี</dd></div><div class="row"><dt class="k">บ่อยแค่ไหน</dt><dd class="v">ไม่เกิน 1 ครั้งใน 8 วินาที</dd></div></dl></div>
+</article>
+</div>
+</section>
+
+<section class="blk" id="others" aria-labelledby="others-h">
+<h2 id="others-h">ท่าอื่นๆ</h2>
+<div id="other-list">
+<article class="atk" id="atk-ice-spike-explode">
+<h3 class="atk-name">ระเบิดหนามน้ำแข็ง</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">ยังไม่มีคลิป</p><a class="clip-send" href="../clips/?boss=veynar&amp;atk=ice-spike-explode">วิธีส่งของคุณเอง</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ความเสียหาย</dt><dd class="v">ไม่พบในข้อมูลเกม</dd></div><div class="row"><dt class="k">ทางรอด</dt><dd class="v">ออกจากพื้นที่โจมตี</dd></div><div class="row"><dt class="k">ใช้ไม่ได้</dt><dd class="v">หลบหลีก, บล็อค, กลิ้งหลบทะลุท่าโจมตี</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="หน้าของเว็บไซต์">
+      <a href="../../install/">การติดตั้ง</a>
+      <a href="../../safety/">โปรแกรมอ่านอะไรบ้าง</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">ซอร์สโค้ด</a>
+      <a href="../../about/#licence">สัญญาอนุญาต</a>
+      <a href="../../about/#contact" data-contact-row hidden>ติดต่อ</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

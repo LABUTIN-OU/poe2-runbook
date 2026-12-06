@@ -1,16 +1,16 @@
 {
  "format": "poe2-runbook-update",
  "v": 1,
- "version": "0.5.5.23",
+ "version": "0.5.5.131",
  "game": "0.5.5",
- "published": "2026-11-26",
+ "published": "2026-12-06",
  "installer": {
-  "url": "https://github.com/LABUTIN-OU/poe2-runbook/releases/download/v0.5.5.23/PoE2Runbook-Setup-0.5.5.23.exe",
-  "size": 41332816,
-  "sha256": "7eec147d72cb0088ba0622d721f27ae4dca43c7f8452cd040a560ddaffe10c50"
+  "url": "https://github.com/LABUTIN-OU/poe2-runbook/releases/download/v0.5.5.131/PoE2Runbook-Setup-0.5.5.131.exe",
+  "size": 44764140,
+  "sha256": "f2f8dadc0fa176b6eefafe6a9dcd9bd148172be2728571bc5d5ef5c839e82623"
  },
  "notes": {
-  "ru": "Первая публичная сборка.",
-  "en": "The first public build."
+  "ru": "Новое: «Крафт» — чем улучшить каждый предмет и с каким шансом, какую базу искать и где. Бой с боссом — какие удары убьют героя и сколько продлится бой; на картах — где безопаснее. Дерево Восхождения в плане. План HC SSF · DoV обновлён.",
+  "en": "New: Craft — what to improve each item with and the chance, which base to look for and where. Boss fights — which hits kill your hero and how long the fight lasts; on maps, where it is safer. The Ascendancy tree in a plan. The HC SSF · DoV plan is updated."
  }
 }

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ko" data-locale="ko-KR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>거상 잘마라트 — 보스 — PoE2 Runbook</title>
+<meta name="description" content="거상 잘마라트, 거신 석굴: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ko/bosses/zalmarath/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/zalmarath/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/zalmarath/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/zalmarath/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/zalmarath/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/zalmarath/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/zalmarath/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/zalmarath/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/zalmarath/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/zalmarath/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/zalmarath/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="거상 잘마라트: 패턴과 피해량">
+<meta property="og:description" content="거상 잘마라트, 거신 석굴: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta property="og:url" content="https://poe2.labutin.gg/ko/bosses/zalmarath/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ko.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="‘사냥터’ 지역 목록: 스킬 2개, 보상이 2포인트인 보스, 거점 2개. 이 지역에 쓴 시간은 7:00 중 1:26.">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="섹션, 언어 및 다운로드">
+      <a class="nav-link here" href="../">보스</a>
+      <a class="nav-link" href="../../emotions/">감정</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">한국어</span><span class="lc">KO</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/zalmarath/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/zalmarath/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/zalmarath/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/zalmarath/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/zalmarath/" lang="fr" hreflang="fr" data-lang="fr">Français</a><a href="../../../ja/bosses/zalmarath/" lang="ja" hreflang="ja" data-lang="ja">日本語</a><span class="here" lang="ko" aria-current="true">한국어</span><a href="../../../pt/bosses/zalmarath/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/zalmarath/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>다운로드</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">보스</a> · 2장</p>
+<h1>거상 잘마라트</h1>
+<p class="boss-en" lang="en">Zalmarath, the Colossus</p>
+<p class="boss-meta">거신 석굴 · 지역 레벨 22 · 게임 0.5.5</p>
+</div>
+<div class="boss-shot">
+<p class="clip-none">아직 전투 장면이 없습니다</p>
+<a class="clip-send" href="../clips/?boss=zalmarath">직접 보내는 방법</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">저항</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-fire">화염</span></dt><dd class="v">피해가 90% 덜 들어감</dd></div><div class="row"><dt class="k"><span class="t-cold">냉기</span></dt><dd class="v">피해가 30% 더 들어감</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">패턴</h2><p class="clip-count">영상: 21개 중 0개</p></div>
+<p class="atk-cond">최대 피해량 · 방어도 없음 · 저항 0%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">패턴</th><th scope="col" class="c-type">피해 유형</th><th scope="col" class="c-num">최대 피해량</th><th scope="col" class="c-av">대처법</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-fissure-fire">균열의 불길</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num">494</b><span class="unit"> 초당</span></td><td class="c-av">영역 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-laser">광선</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num">105</b><span class="unit"> 명중당</span></td><td class="c-av">광선 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-flame-walk">화염 걸음</a></td><td class="c-type"><span class="t-lightning">번개</span> 및 <span class="t-fire">화염</span></td><td class="c-num"><b class="num">395</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-multi-stab">연속 찌르기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">349</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-stab">찌르기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">349</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-arm-slam">팔 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">341</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-arm-sweep-stab">휩쓸어 찌르기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">310</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-hammer-slam">망치 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">310</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-chisel-slam">끌 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">310</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-slap">따귀</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">279</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-mega-blast">거대 폭발</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num">228</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-sword">검 타격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">194</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-arm-sweep-slam">팔 휩쓸기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">155</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-hammer-fist">주먹 내려치기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">155</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-fissue-slam">균열 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">155</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-sweep-to-idle">휩쓸기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">155</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-sweep-to-slam">휩쓸기 후 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">155</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-rock-fall">낙석</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">155</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-rock-spray">돌 세례</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">124</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-rock-throw">돌 투척</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">124</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-fissure-damage">균열</a></td><td class="c-type"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num">17</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-fissure-fire">
+<h3 class="atk-name">균열의 불길</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=fissure-fire">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">초당</dt><dd class="v"><b class="num">494</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">영역 밖으로 벗어나기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-laser">
+<h3 class="atk-name">광선</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=laser">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중당</dt><dd class="v"><b class="num">105</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">광선 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 광선을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">30초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-flame-walk">
+<h3 class="atk-name">화염 걸음</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=flame-walk">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-lightning">번개</span> 및 <span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">395</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">513</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-multi-stab">
+<h3 class="atk-name">연속 찌르기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=multi-stab">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">349</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">454</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">3초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-stab">
+<h3 class="atk-name">찌르기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=stab">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">349</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">454</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-arm-slam">
+<h3 class="atk-name">팔 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=arm-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">341</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">444</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">8초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-arm-sweep-stab">
+<h3 class="atk-name">휩쓸어 찌르기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=arm-sweep-stab">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">310</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">403</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-hammer-slam">
+<h3 class="atk-name">망치 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=hammer-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">310</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">403</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-chisel-slam">
+<h3 class="atk-name">끌 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=chisel-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">310</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">403</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">9초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-slap">
+<h3 class="atk-name">따귀</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=slap">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">279</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">363</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-mega-blast">
+<h3 class="atk-name">거대 폭발</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=mega-blast">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">228</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">296</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">30초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-sword">
+<h3 class="atk-name">검 타격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=sword">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">194</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">252</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-arm-sweep-slam">
+<h3 class="atk-name">팔 휩쓸기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=arm-sweep-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">155</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">202</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">15초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-hammer-fist">
+<h3 class="atk-name">주먹 내려치기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=hammer-fist">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">155</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">202</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fissue-slam">
+<h3 class="atk-name">균열 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=fissue-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">155</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">202</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">12.5초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-sweep-to-idle">
+<h3 class="atk-name">휩쓸기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=sweep-to-idle">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">155</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">202</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-sweep-to-slam">
+<h3 class="atk-name">휩쓸기 후 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=sweep-to-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">155</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">202</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-rock-fall">
+<h3 class="atk-name">낙석</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=rock-fall">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">155</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">202</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-rock-spray">
+<h3 class="atk-name">돌 세례</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=rock-spray">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">124</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">161</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-rock-throw">
+<h3 class="atk-name">돌 투척</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=rock-throw">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">124</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">161</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">10초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fissure-damage">
+<h3 class="atk-name">균열</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=zalmarath&amp;atk=fissure-damage">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">17</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">22</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="페이지">
+      <a href="../../install/">설치</a>
+      <a href="../../safety/">프로그램이 읽는 것</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">소스 코드</a>
+      <a href="../../about/#licence">라이선스</a>
+      <a href="../../about/#contact" data-contact-row hidden>문의</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

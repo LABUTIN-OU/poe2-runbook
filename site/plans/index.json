@@ -1,11 +1,11 @@
 {
  "format": "poe2-runbook-plans",
  "v": 1,
- "updated": "2026-11-26",
+ "updated": "2026-12-06",
  "plans": [
   {
    "uid": "e4f607962592",
-   "version": 1,
+   "version": 2,
    "title": {
     "ru": "HC SSF · DoV",
     "en": "HC SSF · DoV"
@@ -29,14 +29,14 @@
     "en": "Sorceress, Disciple of Varashta, for HC SSF: from the first zone to T15–16 maps — route, skills, passive tree and items by stage."
    },
    "changed": {
-    "ru": "Первая версия в каталоге.",
-    "en": "First version in the catalogue."
+    "ru": "Новое время шагов, дерево Восхождения, списки статов этапов и слотов для «Крафта»; обновлены цели умений, камней и предметов. Нужна программа 0.5.5.131 или новее.",
+    "en": "New step times, the Ascendancy tree, stage and slot stat lists for Craft; updated goals for skills, gems and items. Needs program 0.5.5.131 or newer."
    },
-   "published": "2026-11-26",
+   "published": "2026-12-06",
    "file": {
-    "url": "https://poe2.labutin.gg/plans/e4f607962592/1.plan",
-    "size": 102915,
-    "sha256": "186914fe0e5f06ceee32ffd775480e3488638b57afaff9d6fa2f246dd1d6ec3e"
+    "url": "https://poe2.labutin.gg/plans/e4f607962592/2.plan",
+    "size": 101682,
+    "sha256": "e374cb7bafe8866c61eae2cb24aa4302940e941ce41a46e570e63793bd131012"
    }
   }
  ]

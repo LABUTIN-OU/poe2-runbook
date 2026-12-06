@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko" data-locale="ko-KR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>선도자 분리자 — 보스 — PoE2 Runbook</title>
+<meta name="description" content="선도자 분리자, 서쪽 관문: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ko/bosses/precursor-separator/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/precursor-separator/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/precursor-separator/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/precursor-separator/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/precursor-separator/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/precursor-separator/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/precursor-separator/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/precursor-separator/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/precursor-separator/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/precursor-separator/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/precursor-separator/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="선도자 분리자: 패턴과 피해량">
+<meta property="og:description" content="선도자 분리자, 서쪽 관문: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta property="og:url" content="https://poe2.labutin.gg/ko/bosses/precursor-separator/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ko.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="‘사냥터’ 지역 목록: 스킬 2개, 보상이 2포인트인 보스, 거점 2개. 이 지역에 쓴 시간은 7:00 중 1:26.">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="섹션, 언어 및 다운로드">
+      <a class="nav-link here" href="../">보스</a>
+      <a class="nav-link" href="../../emotions/">감정</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">한국어</span><span class="lc">KO</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/precursor-separator/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/precursor-separator/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/precursor-separator/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/precursor-separator/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/precursor-separator/" lang="fr" hreflang="fr" data-lang="fr">Français</a><a href="../../../ja/bosses/precursor-separator/" lang="ja" hreflang="ja" data-lang="ja">日本語</a><span class="here" lang="ko" aria-current="true">한국어</span><a href="../../../pt/bosses/precursor-separator/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/precursor-separator/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>다운로드</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">보스</a> · <a href="../maps/">지도</a></p>
+<h1>선도자 분리자</h1>
+<p class="boss-en" lang="en">Precursor Separator</p>
+<p class="boss-meta">지도: <a href="../maps/#western-gateway">서쪽 관문</a> · 게임 0.5.5</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">환경</dt><dd class="v">없음</dd></div></dl>
+</div>
+<div class="boss-shot">
+<p class="clip-none">아직 전투 장면이 없습니다</p>
+<a class="clip-send" href="../clips/?boss=precursor-separator">직접 보내는 방법</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">저항</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-fire">화염</span></dt><dd class="v">피해가 90% 덜 들어감</dd></div><div class="row"><dt class="k"><span class="t-cold">냉기</span></dt><dd class="v">피해가 15% 더 들어감</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">패턴</h2><p class="clip-count">영상: 9개 중 0개</p></div>
+<div class="level-switch" id="level-switch" role="group" aria-label="전투 레벨" hidden><span class="ls-label">레벨</span><button type="button" class="ls-btn tier" aria-pressed="false"><b>T1</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T2</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T3</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T4</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T5</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T6</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T7</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T8</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T9</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T10</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T11</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T12</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T13</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T14</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T15</b></button><button type="button" class="ls-btn tier on" aria-pressed="true"><b>T16</b></button></div>
+<p class="atk-cond" data-v="최대 피해량 · T1 · 방어도 없음 · 저항 75%|최대 피해량 · T2 · 방어도 없음 · 저항 75%|최대 피해량 · T3 · 방어도 없음 · 저항 75%|최대 피해량 · T4 · 방어도 없음 · 저항 75%|최대 피해량 · T5 · 방어도 없음 · 저항 75%|최대 피해량 · T6 · 방어도 없음 · 저항 75%|최대 피해량 · T7 · 방어도 없음 · 저항 75%|최대 피해량 · T8 · 방어도 없음 · 저항 75%|최대 피해량 · T9 · 방어도 없음 · 저항 75%|최대 피해량 · T10 · 방어도 없음 · 저항 75%|최대 피해량 · T11 · 방어도 없음 · 저항 75%|최대 피해량 · T12 · 방어도 없음 · 저항 75%|최대 피해량 · T13 · 방어도 없음 · 저항 75%|최대 피해량 · T14 · 방어도 없음 · 저항 75%|최대 피해량 · T15 · 방어도 없음 · 저항 75%|최대 피해량 · T16 · 방어도 없음 · 저항 75%">최대 피해량 · T16 · 방어도 없음 · 저항 75%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">패턴</th><th scope="col" class="c-type">피해 유형</th><th scope="col" class="c-num">최대 피해량</th><th scope="col" class="c-av">대처법</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-cyclone-explosion">사이클론 폭발</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="1,676|1,728|1,782|1,837|1,893|1,951|2,010|2,071|2,133|2,197|2,262|2,329|2,398|2,468|2,540|2,614">2,614</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-fire-combo">화염 연속 공격</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-fire-proj">화염 투사체</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-burning-ground">불타는 지대</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="273|281|290|299|308|318|327|337|347|358|368|379|390|402|413|425">425</b><span class="unit"> 초당</span></td><td class="c-av">영역 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-fire-melee-explosion">화염 타격 폭발</a></td><td class="c-type"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="332|347|391|436|485|535|589|645|704|765|830|898|968|1,043|1,120|1,202">1,202</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-at-animation-speed-fire">화염 기본 공격</a></td><td class="c-type"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="457|473|502|532|563|595|629|664|700|738|778|819|862|907|953|1,001">1,001</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-fire-cyclone">화염 사이클론</a></td><td class="c-type"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="457|473|502|532|563|595|629|664|700|738|778|819|862|907|953|1,001">1,001</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-cyclone-proj">사이클론 투사체</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="442|456|470|484|499|514|530|546|562|579|596|614|632|651|670|689">689</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-fire-melee-flame-wave">타격 화염 파동</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="399|412|424|438|451|465|479|493|508|523|539|555|571|588|605|623">623</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-cyclone-explosion">
+<h3 class="atk-name">사이클론 폭발</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=cyclone-explosion">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="1,676|1,728|1,782|1,837|1,893|1,951|2,010|2,071|2,133|2,197|2,262|2,329|2,398|2,468|2,540|2,614">2,614</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="1,047|1,080|1,113|1,148|1,183|1,219|1,256|1,294|1,333|1,373|1,414|1,456|1,499|1,543|1,588|1,634">1,634</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fire-combo">
+<h3 class="atk-name">화염 연속 공격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=fire-combo">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,149|1,185|1,221|1,259|1,298|1,337|1,378|1,420|1,462|1,506|1,551|1,597|1,644|1,692|1,741|1,792">1,792</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">10초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fire-proj">
+<h3 class="atk-name">화염 투사체</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=fire-proj">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,149|1,185|1,221|1,259|1,298|1,337|1,378|1,420|1,462|1,506|1,551|1,597|1,644|1,692|1,741|1,792">1,792</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">20초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-burning-ground">
+<h3 class="atk-name">불타는 지대</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=burning-ground">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">초당</dt><dd class="v"><b class="num" data-v="273|281|290|299|308|318|327|337|347|358|368|379|390|402|413|425">425</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">영역 밖으로 벗어나기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fire-melee-explosion">
+<h3 class="atk-name">화염 타격 폭발</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=fire-melee-explosion">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="332|347|391|436|485|535|589|645|704|765|830|898|968|1,043|1,120|1,202">1,202</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="276|289|325|364|404|446|491|537|586|638|692|748|807|869|934|1,001">1,001</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-at-animation-speed-fire">
+<h3 class="atk-name">화염 기본 공격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=melee-at-animation-speed-fire">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="457|473|502|532|563|595|629|664|700|738|778|819|862|907|953|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="594|615|652|691|731|773|817|863|910|960|1,011|1,065|1,121|1,179|1,239|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fire-cyclone">
+<h3 class="atk-name">화염 사이클론</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=fire-cyclone">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="457|473|502|532|563|595|629|664|700|738|778|819|862|907|953|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="594|615|652|691|731|773|817|863|910|960|1,011|1,065|1,121|1,179|1,239|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">35초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-cyclone-proj">
+<h3 class="atk-name">사이클론 투사체</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=cyclone-proj">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="442|456|470|484|499|514|530|546|562|579|596|614|632|651|670|689">689</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="574|592|611|630|649|669|689|710|731|753|775|798|822|846|871|896">896</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fire-melee-flame-wave">
+<h3 class="atk-name">타격 화염 파동</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=fire-melee-flame-wave">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="399|412|424|438|451|465|479|493|508|523|539|555|571|588|605|623">623</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="519|535|552|569|586|604|623|641|661|681|701|722|743|765|787|810">810</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="페이지">
+      <a href="../../install/">설치</a>
+      <a href="../../safety/">프로그램이 읽는 것</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">소스 코드</a>
+      <a href="../../about/#licence">라이선스</a>
+      <a href="../../about/#contact" data-contact-row hidden>문의</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

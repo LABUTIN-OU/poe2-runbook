@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ko" data-locale="ko-KR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>공포의 기술자 룻자 — 보스 — PoE2 Runbook</title>
+<meta name="description" content="공포의 기술자 룻자, 모둔 광산: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ko/bosses/rudja/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/rudja/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/rudja/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/rudja/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/rudja/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/rudja/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/rudja/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/rudja/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/rudja/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/rudja/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/rudja/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="공포의 기술자 룻자: 패턴과 피해량">
+<meta property="og:description" content="공포의 기술자 룻자, 모둔 광산: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta property="og:url" content="https://poe2.labutin.gg/ko/bosses/rudja/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ko.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="‘사냥터’ 지역 목록: 스킬 2개, 보상이 2포인트인 보스, 거점 2개. 이 지역에 쓴 시간은 7:00 중 1:26.">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="섹션, 언어 및 다운로드">
+      <a class="nav-link here" href="../">보스</a>
+      <a class="nav-link" href="../../emotions/">감정</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">한국어</span><span class="lc">KO</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/rudja/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/rudja/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/rudja/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/rudja/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/rudja/" lang="fr" hreflang="fr" data-lang="fr">Français</a><a href="../../../ja/bosses/rudja/" lang="ja" hreflang="ja" data-lang="ja">日本語</a><span class="here" lang="ko" aria-current="true">한국어</span><a href="../../../pt/bosses/rudja/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/rudja/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>다운로드</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">보스</a> · 2장</p>
+<h1>공포의 기술자 룻자</h1>
+<p class="boss-en" lang="en">Rudja, the Dread Engineer</p>
+<p class="boss-meta">모둔 광산 · 지역 레벨 18 · 게임 0.5.5</p>
+</div>
+<div class="boss-shot">
+<p class="clip-none">아직 전투 장면이 없습니다</p>
+<a class="clip-send" href="../clips/?boss=rudja">직접 보내는 방법</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">저항</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-fire">화염</span></dt><dd class="v">피해가 90% 덜 들어감</dd></div><div class="row"><dt class="k"><span class="t-cold">냉기</span></dt><dd class="v">피해가 30% 더 들어감</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">패턴</h2><p class="clip-count">영상: 10개 중 0개</p></div>
+<p class="atk-cond">최대 피해량 · 방어도 없음 · 저항 0%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">패턴</th><th scope="col" class="c-type">피해 유형</th><th scope="col" class="c-num">최대 피해량</th><th scope="col" class="c-av">대처법</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-suicide-explode">자폭</a></td><td class="c-type"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num">1,056</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-grenade-explode">유탄 폭발</a></td><td class="c-type"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num">598</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-ignite-oil-ground-rudja">기름 점화</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num">365</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-flashbang">섬광 유탄</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">334</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-poison-gas">독가스</a></td><td class="c-type"><span class="t-chaos">카오스</span></td><td class="c-num"><b class="num">108</b><span class="unit"> 초당</span></td><td class="c-av">영역 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-at-animation-speed">기본 공격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">110</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-enrage-attack">분노의 타격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">110</b></td><td class="c-av">구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-enraged-attacks">분노의 연속 공격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num">110</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-flamethrower">화염 방사</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num">110</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-inner-flamethrower">근접 화염 방사</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num">110</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-suicide-explode">
+<h3 class="atk-name">자폭</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=rudja&amp;atk=suicide-explode">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">1,056</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">1,372</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-grenade-explode">
+<h3 class="atk-name">유탄 폭발</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=rudja&amp;atk=grenade-explode">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">598</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">778</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-ignite-oil-ground-rudja">
+<h3 class="atk-name">기름 점화</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=rudja&amp;atk=ignite-oil-ground-rudja">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">365</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">474</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-flashbang">
+<h3 class="atk-name">섬광 유탄</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=rudja&amp;atk=flashbang">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">334</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">435</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">3초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-poison-gas">
+<h3 class="atk-name">독가스</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=rudja&amp;atk=poison-gas">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-chaos">카오스</span></dd></div><div class="row"><dt class="k">초당</dt><dd class="v"><b class="num">108</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">영역 밖으로 벗어나기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-at-animation-speed">
+<h3 class="atk-name">기본 공격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=rudja&amp;atk=melee-at-animation-speed">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">110</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">144</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-enrage-attack">
+<h3 class="atk-name">분노의 타격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=rudja&amp;atk=enrage-attack">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">110</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">144</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">구르기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피 및 막기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-enraged-attacks">
+<h3 class="atk-name">분노의 연속 공격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=rudja&amp;atk=enraged-attacks">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">110</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">144</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-flamethrower">
+<h3 class="atk-name">화염 방사</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=rudja&amp;atk=flamethrower">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">110</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">142</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">12.5초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-inner-flamethrower">
+<h3 class="atk-name">근접 화염 방사</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=rudja&amp;atk=inner-flamethrower">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num">110</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num">142</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="페이지">
+      <a href="../../install/">설치</a>
+      <a href="../../safety/">프로그램이 읽는 것</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">소스 코드</a>
+      <a href="../../about/#licence">라이선스</a>
+      <a href="../../about/#contact" data-contact-row hidden>문의</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

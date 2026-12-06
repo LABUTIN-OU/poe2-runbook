@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja" data-locale="ja-JP">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>先人の分離機 - ボス - PoE2 Runbook</title>
+<meta name="description" content="先人の分離機（西のゲートウェイ）：すべての攻撃、最大ダメージ、ダメージタイプ、有効な対策。ゲーム 0.5.5。">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ja/bosses/precursor-separator/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/precursor-separator/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/precursor-separator/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/precursor-separator/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/precursor-separator/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/precursor-separator/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/precursor-separator/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/precursor-separator/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/precursor-separator/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/precursor-separator/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/precursor-separator/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="先人の分離機：攻撃とダメージ">
+<meta property="og:description" content="先人の分離機（西のゲートウェイ）：すべての攻撃、最大ダメージ、ダメージタイプ、有効な対策。ゲーム 0.5.5。">
+<meta property="og:url" content="https://poe2.labutin.gg/ja/bosses/precursor-separator/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ja.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="エリア「狩場」のリスト：スキル2つ、報酬2ポイントのボス、ウェイポイント2つ。このエリアに使った時間は 7:00 のうち 1:26。">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="セクション、言語、ダウンロード">
+      <a class="nav-link here" href="../">ボス</a>
+      <a class="nav-link" href="../../emotions/">感情</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">日本語</span><span class="lc">JA</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/precursor-separator/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/precursor-separator/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/precursor-separator/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/precursor-separator/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/precursor-separator/" lang="fr" hreflang="fr" data-lang="fr">Français</a><span class="here" lang="ja" aria-current="true">日本語</span><a href="../../../ko/bosses/precursor-separator/" lang="ko" hreflang="ko" data-lang="ko">한국어</a><a href="../../../pt/bosses/precursor-separator/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/precursor-separator/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>ダウンロード</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">ボス</a> · <a href="../maps/">マップ</a></p>
+<h1>先人の分離機</h1>
+<p class="boss-en" lang="en">Precursor Separator</p>
+<p class="boss-meta">マップ：<a href="../maps/#western-gateway">西のゲートウェイ</a> · ゲーム 0.5.5</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">バイオーム</dt><dd class="v">なし</dd></div></dl>
+</div>
+<div class="boss-shot">
+<p class="clip-none">画像はまだありません</p>
+<a class="clip-send" href="../clips/?boss=precursor-separator">自分のものを送るには</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">耐性</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-fire">火</span></dt><dd class="v">与えるダメージが90%低下</dd></div><div class="row"><dt class="k"><span class="t-cold">冷気</span></dt><dd class="v">与えるダメージが15%上昇</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">攻撃</h2><p class="clip-count">動画：0/9</p></div>
+<div class="level-switch" id="level-switch" role="group" aria-label="戦闘のレベル" hidden><span class="ls-label">レベル</span><button type="button" class="ls-btn tier" aria-pressed="false"><b>T1</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T2</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T3</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T4</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T5</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T6</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T7</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T8</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T9</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T10</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T11</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T12</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T13</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T14</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T15</b></button><button type="button" class="ls-btn tier on" aria-pressed="true"><b>T16</b></button></div>
+<p class="atk-cond" data-v="最大ダメージ · T1 · アーマーなし · 耐性75%|最大ダメージ · T2 · アーマーなし · 耐性75%|最大ダメージ · T3 · アーマーなし · 耐性75%|最大ダメージ · T4 · アーマーなし · 耐性75%|最大ダメージ · T5 · アーマーなし · 耐性75%|最大ダメージ · T6 · アーマーなし · 耐性75%|最大ダメージ · T7 · アーマーなし · 耐性75%|最大ダメージ · T8 · アーマーなし · 耐性75%|最大ダメージ · T9 · アーマーなし · 耐性75%|最大ダメージ · T10 · アーマーなし · 耐性75%|最大ダメージ · T11 · アーマーなし · 耐性75%|最大ダメージ · T12 · アーマーなし · 耐性75%|最大ダメージ · T13 · アーマーなし · 耐性75%|最大ダメージ · T14 · アーマーなし · 耐性75%|最大ダメージ · T15 · アーマーなし · 耐性75%|最大ダメージ · T16 · アーマーなし · 耐性75%">最大ダメージ · T16 · アーマーなし · 耐性75%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">攻撃</th><th scope="col" class="c-type">ダメージタイプ</th><th scope="col" class="c-num">最大ダメージ</th><th scope="col" class="c-av">有効な対策</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-cyclone-explosion">サイクロンの爆発</a></td><td class="c-type"><span class="t-fire">火</span></td><td class="c-num"><b class="num" data-v="1,676|1,728|1,782|1,837|1,893|1,951|2,010|2,071|2,133|2,197|2,262|2,329|2,398|2,468|2,540|2,614">2,614</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-fire-combo">火の連撃</a></td><td class="c-type"><span class="t-fire">火</span></td><td class="c-num"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-fire-proj">炎の投射物</a></td><td class="c-type"><span class="t-fire">火</span></td><td class="c-num"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-burning-ground">燃える地面</a></td><td class="c-type"><span class="t-fire">火</span></td><td class="c-num"><b class="num" data-v="273|281|290|299|308|318|327|337|347|358|368|379|390|402|413|425">425</b><span class="unit"> 毎秒</span></td><td class="c-av">範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-fire-melee-explosion">炎の一撃の爆発</a></td><td class="c-type"><span class="t-fire">火</span>と<span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="332|347|391|436|485|535|589|645|704|765|830|898|968|1,043|1,120|1,202">1,202</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-at-animation-speed-fire">火の通常攻撃</a></td><td class="c-type"><span class="t-fire">火</span>と<span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="457|473|502|532|563|595|629|664|700|738|778|819|862|907|953|1,001">1,001</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-fire-cyclone">炎のサイクロン</a></td><td class="c-type"><span class="t-fire">火</span>と<span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="457|473|502|532|563|595|629|664|700|738|778|819|862|907|953|1,001">1,001</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-cyclone-proj">サイクロンの投射物</a></td><td class="c-type"><span class="t-fire">火</span></td><td class="c-num"><b class="num" data-v="442|456|470|484|499|514|530|546|562|579|596|614|632|651|670|689">689</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-fire-melee-flame-wave">一撃からの炎の波</a></td><td class="c-type"><span class="t-fire">火</span></td><td class="c-num"><b class="num" data-v="399|412|424|438|451|465|479|493|508|523|539|555|571|588|605|623">623</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-cyclone-explosion">
+<h3 class="atk-name">サイクロンの爆発</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=cyclone-explosion">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-fire">火</span></dd></div><div class="row"><dt class="k">中心</dt><dd class="v"><b class="num" data-v="1,676|1,728|1,782|1,837|1,893|1,951|2,010|2,071|2,133|2,197|2,262|2,329|2,398|2,468|2,540|2,614">2,614</b></dd></div><div class="row"><dt class="k">端</dt><dd class="v"><b class="num" data-v="1,047|1,080|1,113|1,148|1,183|1,219|1,256|1,294|1,333|1,373|1,414|1,456|1,499|1,543|1,588|1,634">1,634</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fire-combo">
+<h3 class="atk-name">火の連撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=fire-combo">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-fire">火</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,149|1,185|1,221|1,259|1,298|1,337|1,378|1,420|1,462|1,506|1,551|1,597|1,644|1,692|1,741|1,792">1,792</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">10秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fire-proj">
+<h3 class="atk-name">炎の投射物</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=fire-proj">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-fire">火</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,149|1,185|1,221|1,259|1,298|1,337|1,378|1,420|1,462|1,506|1,551|1,597|1,644|1,692|1,741|1,792">1,792</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">20秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-burning-ground">
+<h3 class="atk-name">燃える地面</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=burning-ground">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-fire">火</span></dd></div><div class="row"><dt class="k">毎秒</dt><dd class="v"><b class="num" data-v="273|281|290|299|308|318|327|337|347|358|368|379|390|402|413|425">425</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">範囲外へ移動</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fire-melee-explosion">
+<h3 class="atk-name">炎の一撃の爆発</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=fire-melee-explosion">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-fire">火</span>と<span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">中心</dt><dd class="v"><b class="num" data-v="332|347|391|436|485|535|589|645|704|765|830|898|968|1,043|1,120|1,202">1,202</b></dd></div><div class="row"><dt class="k">端</dt><dd class="v"><b class="num" data-v="276|289|325|364|404|446|491|537|586|638|692|748|807|869|934|1,001">1,001</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-at-animation-speed-fire">
+<h3 class="atk-name">火の通常攻撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=melee-at-animation-speed-fire">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-fire">火</span>と<span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="457|473|502|532|563|595|629|664|700|738|778|819|862|907|953|1,001">1,001</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="594|615|652|691|731|773|817|863|910|960|1,011|1,065|1,121|1,179|1,239|1,302">1,302</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fire-cyclone">
+<h3 class="atk-name">炎のサイクロン</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=fire-cyclone">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-fire">火</span>と<span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="457|473|502|532|563|595|629|664|700|738|778|819|862|907|953|1,001">1,001</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="594|615|652|691|731|773|817|863|910|960|1,011|1,065|1,121|1,179|1,239|1,302">1,302</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">35秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-cyclone-proj">
+<h3 class="atk-name">サイクロンの投射物</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=cyclone-proj">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-fire">火</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="442|456|470|484|499|514|530|546|562|579|596|614|632|651|670|689">689</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="574|592|611|630|649|669|689|710|731|753|775|798|822|846|871|896">896</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-fire-melee-flame-wave">
+<h3 class="atk-name">一撃からの炎の波</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=precursor-separator&amp;atk=fire-melee-flame-wave">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-fire">火</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="399|412|424|438|451|465|479|493|508|523|539|555|571|588|605|623">623</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="519|535|552|569|586|604|623|641|661|681|701|722|743|765|787|810">810</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="ページ">
+      <a href="../../install/">インストール</a>
+      <a href="../../safety/">プログラムが読み取るもの</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">ソースコード</a>
+      <a href="../../about/#licence">ライセンス</a>
+      <a href="../../about/#contact" data-contact-row hidden>お問い合わせ</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

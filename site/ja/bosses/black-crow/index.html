@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ja" data-locale="ja-JP">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>ブラッククロウ - ボス - PoE2 Runbook</title>
+<meta name="description" content="ブラッククロウ（花咲く野原、横断）：すべての攻撃、最大ダメージ、ダメージタイプ、有効な対策。ゲーム 0.5.5。">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ja/bosses/black-crow/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/black-crow/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/black-crow/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/black-crow/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/black-crow/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/black-crow/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/black-crow/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/black-crow/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/black-crow/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/black-crow/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/black-crow/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="ブラッククロウ：攻撃とダメージ">
+<meta property="og:description" content="ブラッククロウ（花咲く野原、横断）：すべての攻撃、最大ダメージ、ダメージタイプ、有効な対策。ゲーム 0.5.5。">
+<meta property="og:url" content="https://poe2.labutin.gg/ja/bosses/black-crow/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ja.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="エリア「狩場」のリスト：スキル2つ、報酬2ポイントのボス、ウェイポイント2つ。このエリアに使った時間は 7:00 のうち 1:26。">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="セクション、言語、ダウンロード">
+      <a class="nav-link here" href="../">ボス</a>
+      <a class="nav-link" href="../../emotions/">感情</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">日本語</span><span class="lc">JA</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/black-crow/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/black-crow/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/black-crow/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/black-crow/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/black-crow/" lang="fr" hreflang="fr" data-lang="fr">Français</a><span class="here" lang="ja" aria-current="true">日本語</span><a href="../../../ko/bosses/black-crow/" lang="ko" hreflang="ko" data-lang="ko">한국어</a><a href="../../../pt/bosses/black-crow/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/black-crow/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>ダウンロード</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">ボス</a> · <a href="../maps/">マップ</a></p>
+<h1>ブラッククロウ</h1>
+<p class="boss-en" lang="en">The Black Crow</p>
+<p class="boss-meta">マップ：<a href="../maps/#blooming-field">花咲く野原</a>、<a href="../maps/#slash">横断</a> · ゲーム 0.5.5</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">バイオーム</dt><dd class="v">草原、森、島、ブリーチの砦</dd></div></dl>
+</div>
+<div class="boss-shot">
+<p class="clip-none">画像はまだありません</p>
+<a class="clip-send" href="../clips/?boss=black-crow">自分のものを送るには</a>
+</div>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">攻撃</h2><p class="clip-count">動画：0/13</p></div>
+<div class="level-switch" id="level-switch" role="group" aria-label="戦闘のレベル" hidden><span class="ls-label">レベル</span><button type="button" class="ls-btn tier" aria-pressed="false"><b>T1</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T2</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T3</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T4</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T5</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T6</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T7</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T8</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T9</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T10</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T11</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T12</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T13</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T14</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T15</b></button><button type="button" class="ls-btn tier on" aria-pressed="true"><b>T16</b></button></div>
+<p class="atk-cond" data-v="最大ダメージ · T1 · アーマーなし · 耐性75%|最大ダメージ · T2 · アーマーなし · 耐性75%|最大ダメージ · T3 · アーマーなし · 耐性75%|最大ダメージ · T4 · アーマーなし · 耐性75%|最大ダメージ · T5 · アーマーなし · 耐性75%|最大ダメージ · T6 · アーマーなし · 耐性75%|最大ダメージ · T7 · アーマーなし · 耐性75%|最大ダメージ · T8 · アーマーなし · 耐性75%|最大ダメージ · T9 · アーマーなし · 耐性75%|最大ダメージ · T10 · アーマーなし · 耐性75%|最大ダメージ · T11 · アーマーなし · 耐性75%|最大ダメージ · T12 · アーマーなし · 耐性75%|最大ダメージ · T13 · アーマーなし · 耐性75%|最大ダメージ · T14 · アーマーなし · 耐性75%|最大ダメージ · T15 · アーマーなし · 耐性75%|最大ダメージ · T16 · アーマーなし · 耐性75%">最大ダメージ · T16 · アーマーなし · 耐性75%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">攻撃</th><th scope="col" class="c-type">ダメージタイプ</th><th scope="col" class="c-num">最大ダメージ</th><th scope="col" class="c-av">有効な対策</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-leap-slam">リープスラム</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="2,867|2,958|3,051|3,147|3,245|3,346|3,450|3,556|3,664|3,776|3,890|4,007|4,127|4,250|4,377|4,506">4,506</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-slam">叩きつけ</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="2,007|2,071|2,136|2,203|2,272|2,342|2,415|2,489|2,565|2,643|2,723|2,805|2,889|2,975|3,064|3,154">3,154</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-charge">突進</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="1,338|1,380|1,424|1,469|1,514|1,562|1,610|1,659|1,710|1,762|1,815|1,870|1,926|1,984|2,042|2,103">2,103</b></td><td class="c-av">ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-bell-swipe">鐘の振り払い</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="1,338|1,380|1,424|1,469|1,514|1,562|1,610|1,659|1,710|1,762|1,815|1,870|1,926|1,984|2,042|2,103">2,103</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-bell-combo">鐘の連撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="1,338|1,380|1,424|1,469|1,514|1,562|1,610|1,659|1,710|1,762|1,815|1,870|1,926|1,984|2,042|2,103">2,103</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-swipe">振り払い</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-slash">斬撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-combo">近接連撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-double-slam">二連叩きつけ</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-whirl-e-a-a">鐘の回転</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-ultimate">必殺の一撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></td><td class="c-av">ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-t-c-crowbell">猛突撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="956|986|1,017|1,049|1,082|1,115|1,150|1,185|1,221|1,259|1,297|1,336|1,376|1,417|1,459|1,502">1,502</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-swollen-miller-charge-trample">踏み荒らし突進</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="334|345|356|367|379|390|402|415|428|440|454|468|482|496|511|526">526</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-leap-slam">
+<h3 class="atk-name">リープスラム</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=leap-slam">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="2,867|2,958|3,051|3,147|3,245|3,346|3,450|3,556|3,664|3,776|3,890|4,007|4,127|4,250|4,377|4,506">4,506</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="3,727|3,845|3,967|4,091|4,219|4,350|4,484|4,622|4,763|4,908|5,057|5,209|5,365|5,525|5,690|5,858">5,858</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">5秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-slam">
+<h3 class="atk-name">叩きつけ</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=slam">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="2,007|2,071|2,136|2,203|2,272|2,342|2,415|2,489|2,565|2,643|2,723|2,805|2,889|2,975|3,064|3,154">3,154</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="2,609|2,692|2,777|2,864|2,953|3,045|3,139|3,235|3,334|3,436|3,540|3,646|3,756|3,868|3,983|4,100">4,100</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">7.5秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-charge">
+<h3 class="atk-name">突進</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=charge">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,338|1,380|1,424|1,469|1,514|1,562|1,610|1,659|1,710|1,762|1,815|1,870|1,926|1,984|2,042|2,103">2,103</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,739|1,795|1,851|1,909|1,969|2,030|2,093|2,157|2,223|2,291|2,360|2,431|2,504|2,579|2,655|2,734">2,734</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">ドッジロール</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力とブロック</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">8秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-bell-swipe">
+<h3 class="atk-name">鐘の振り払い</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=melee-bell-swipe">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,338|1,380|1,424|1,469|1,514|1,562|1,610|1,659|1,710|1,762|1,815|1,870|1,926|1,984|2,042|2,103">2,103</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,739|1,795|1,851|1,909|1,969|2,030|2,093|2,157|2,223|2,291|2,360|2,431|2,504|2,579|2,655|2,734">2,734</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-bell-combo">
+<h3 class="atk-name">鐘の連撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=melee-bell-combo">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,338|1,380|1,424|1,469|1,514|1,562|1,610|1,659|1,710|1,762|1,815|1,870|1,926|1,984|2,042|2,103">2,103</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,739|1,795|1,851|1,909|1,969|2,030|2,093|2,157|2,223|2,291|2,360|2,431|2,504|2,579|2,655|2,734">2,734</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-swipe">
+<h3 class="atk-name">振り払い</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=melee-swipe">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,553|1,602|1,653|1,705|1,758|1,812|1,868|1,926|1,985|2,045|2,107|2,170|2,236|2,302|2,371|2,441">2,441</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-slash">
+<h3 class="atk-name">斬撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=melee-slash">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,553|1,602|1,653|1,705|1,758|1,812|1,868|1,926|1,985|2,045|2,107|2,170|2,236|2,302|2,371|2,441">2,441</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-combo">
+<h3 class="atk-name">近接連撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=melee-combo">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,553|1,602|1,653|1,705|1,758|1,812|1,868|1,926|1,985|2,045|2,107|2,170|2,236|2,302|2,371|2,441">2,441</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-double-slam">
+<h3 class="atk-name">二連叩きつけ</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=double-slam">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,553|1,602|1,653|1,705|1,758|1,812|1,868|1,926|1,985|2,045|2,107|2,170|2,236|2,302|2,371|2,441">2,441</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">15秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-whirl-e-a-a">
+<h3 class="atk-name">鐘の回転</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=whirl-e-a-a">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,553|1,602|1,653|1,705|1,758|1,812|1,868|1,926|1,985|2,045|2,107|2,170|2,236|2,302|2,371|2,441">2,441</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">14秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-ultimate">
+<h3 class="atk-name">必殺の一撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=ultimate">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,194|1,232|1,271|1,311|1,352|1,394|1,437|1,482|1,527|1,573|1,621|1,670|1,720|1,771|1,824|1,878">1,878</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,553|1,602|1,653|1,705|1,758|1,812|1,868|1,926|1,985|2,045|2,107|2,170|2,236|2,302|2,371|2,441">2,441</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">ドッジロール</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力とブロック</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-t-c-crowbell">
+<h3 class="atk-name">猛突撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=t-c-crowbell">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="956|986|1,017|1,049|1,082|1,115|1,150|1,185|1,221|1,259|1,297|1,336|1,376|1,417|1,459|1,502">1,502</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,242|1,282|1,322|1,364|1,406|1,450|1,495|1,541|1,588|1,636|1,686|1,736|1,788|1,842|1,897|1,953">1,953</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-swollen-miller-charge-trample">
+<h3 class="atk-name">踏み荒らし突進</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=black-crow&amp;atk=swollen-miller-charge-trample">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="334|345|356|367|379|390|402|415|428|440|454|468|482|496|511|526">526</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="435|449|463|477|492|508|523|539|556|573|590|608|626|645|664|683">683</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="ページ">
+      <a href="../../install/">インストール</a>
+      <a href="../../safety/">プログラムが読み取るもの</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">ソースコード</a>
+      <a href="../../about/#licence">ライセンス</a>
+      <a href="../../about/#contact" data-contact-row hidden>お問い合わせ</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

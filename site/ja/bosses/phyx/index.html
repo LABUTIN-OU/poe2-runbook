@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja" data-locale="ja-JP">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>火花の番人、フィックス - ボス - PoE2 Runbook</title>
+<meta name="description" content="火花の番人、フィックス（父祖の広間）：すべての攻撃、最大ダメージ、ダメージタイプ、有効な対策。ゲーム 0.5.5。">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ja/bosses/phyx/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/phyx/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/phyx/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/phyx/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/phyx/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/phyx/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/phyx/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/phyx/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/phyx/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/phyx/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/phyx/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="火花の番人、フィックス：攻撃とダメージ">
+<meta property="og:description" content="火花の番人、フィックス（父祖の広間）：すべての攻撃、最大ダメージ、ダメージタイプ、有効な対策。ゲーム 0.5.5。">
+<meta property="og:url" content="https://poe2.labutin.gg/ja/bosses/phyx/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ja.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="エリア「狩場」のリスト：スキル2つ、報酬2ポイントのボス、ウェイポイント2つ。このエリアに使った時間は 7:00 のうち 1:26。">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="セクション、言語、ダウンロード">
+      <a class="nav-link here" href="../">ボス</a>
+      <a class="nav-link" href="../../emotions/">感情</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">日本語</span><span class="lc">JA</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/phyx/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/phyx/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/phyx/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/phyx/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/phyx/" lang="fr" hreflang="fr" data-lang="fr">Français</a><span class="here" lang="ja" aria-current="true">日本語</span><a href="../../../ko/bosses/phyx/" lang="ko" hreflang="ko" data-lang="ko">한국어</a><a href="../../../pt/bosses/phyx/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/phyx/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>ダウンロード</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">ボス</a> · <a href="../maps/">マップ</a></p>
+<h1>火花の番人、フィックス</h1>
+<p class="boss-en" lang="en">Phyx, Sentinel of the Spark</p>
+<p class="boss-meta">マップ：<a href="../maps/#patriarch-halls">父祖の広間</a> · ゲーム 0.5.5</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">バイオーム</dt><dd class="v">草原、森、沼、砂漠</dd></div></dl>
+</div>
+<div class="boss-shot">
+<p class="clip-none">画像はまだありません</p>
+<a class="clip-send" href="../clips/?boss=phyx">自分のものを送るには</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">耐性</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-fire">火</span></dt><dd class="v">与えるダメージが45%低下</dd></div><div class="row"><dt class="k"><span class="t-cold">冷気</span></dt><dd class="v">与えるダメージが15%上昇</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">攻撃</h2><p class="clip-count">動画：0/8</p></div>
+<div class="level-switch" id="level-switch" role="group" aria-label="戦闘のレベル" hidden><span class="ls-label">レベル</span><button type="button" class="ls-btn tier" aria-pressed="false"><b>T1</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T2</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T3</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T4</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T5</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T6</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T7</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T8</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T9</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T10</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T11</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T12</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T13</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T14</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T15</b></button><button type="button" class="ls-btn tier on" aria-pressed="true"><b>T16</b></button></div>
+<p class="atk-cond" data-v="最大ダメージ · T1 · アーマーなし · 耐性75%|最大ダメージ · T2 · アーマーなし · 耐性75%|最大ダメージ · T3 · アーマーなし · 耐性75%|最大ダメージ · T4 · アーマーなし · 耐性75%|最大ダメージ · T5 · アーマーなし · 耐性75%|最大ダメージ · T6 · アーマーなし · 耐性75%|最大ダメージ · T7 · アーマーなし · 耐性75%|最大ダメージ · T8 · アーマーなし · 耐性75%|最大ダメージ · T9 · アーマーなし · 耐性75%|最大ダメージ · T10 · アーマーなし · 耐性75%|最大ダメージ · T11 · アーマーなし · 耐性75%|最大ダメージ · T12 · アーマーなし · 耐性75%|最大ダメージ · T13 · アーマーなし · 耐性75%|最大ダメージ · T14 · アーマーなし · 耐性75%|最大ダメージ · T15 · アーマーなし · 耐性75%|最大ダメージ · T16 · アーマーなし · 耐性75%">最大ダメージ · T16 · アーマーなし · 耐性75%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">攻撃</th><th scope="col" class="c-type">ダメージタイプ</th><th scope="col" class="c-num">最大ダメージ</th><th scope="col" class="c-av">有効な対策</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-eye-laser">目からの光線</a></td><td class="c-type"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></td><td class="c-num"><b class="num" data-v="630|655|681|706|733|761|789|819|850|882|914|947|982|1,017|1,054|1,091">1,091</b><span class="unit"> 1ヒット分</span></td><td class="c-av">光線の外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-orbit">周回する球</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="3,351|3,456|3,563|3,673|3,786|3,902|4,020|4,142|4,266|4,394|4,524|4,658|4,796|4,936|5,081|5,228">5,228</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-v-beam">くさび形の光線</a></td><td class="c-type"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></td><td class="c-num"><b class="num" data-v="909|938|966|996|1,027|1,058|1,090|1,124|1,157|1,192|1,227|1,264|1,301|1,339|1,378|1,418">1,418</b><span class="unit"> 毎秒</span></td><td class="c-av">範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-raining-proj">投射物の雨</a></td><td class="c-type"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></td><td class="c-num"><b class="num" data-v="1,780|1,843|1,909|1,974|2,043|2,114|2,186|2,261|2,338|2,418|2,498|2,582|2,669|2,757|2,848|2,941">2,941</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-orb-nova">オーブのノヴァ</a></td><td class="c-type"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></td><td class="c-num"><b class="num" data-v="1,246|1,290|1,336|1,382|1,430|1,480|1,530|1,583|1,637|1,693|1,749|1,808|1,868|1,930|1,994|2,059">2,059</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-enrage-dash">激怒の突進</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num" data-v="1,047|1,080|1,114|1,148|1,183|1,219|1,256|1,294|1,333|1,373|1,414|1,456|1,499|1,543|1,588|1,634">1,634</b></td><td class="c-av">ゲームデータに見つかりません</td></tr>
+<tr><td class="c-name"><a href="#atk-basic-proj">通常の投射物</a></td><td class="c-type"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></td><td class="c-num"><b class="num" data-v="890|922|954|987|1,022|1,057|1,093|1,131|1,169|1,209|1,249|1,291|1,335|1,378|1,424|1,470">1,470</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-burst-projectiles">散らばる投射物</a></td><td class="c-type"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></td><td class="c-num"><b class="num" data-v="178|184|191|197|204|211|219|226|234|242|250|258|267|276|285|294">294</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-eye-laser">
+<h3 class="atk-name">目からの光線</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=phyx&amp;atk=eye-laser">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></dd></div><div class="row"><dt class="k">1ヒット分</dt><dd class="v"><b class="num" data-v="630|655|681|706|733|761|789|819|850|882|914|947|982|1,017|1,054|1,091">1,091</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">光線の外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、光線をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">10秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-orbit">
+<h3 class="atk-name">周回する球</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=phyx&amp;atk=orbit">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="3,351|3,456|3,563|3,673|3,786|3,902|4,020|4,142|4,266|4,394|4,524|4,658|4,796|4,936|5,081|5,228">5,228</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="4,356|4,493|4,632|4,775|4,922|5,072|5,226|5,384|5,546|5,712|5,882|6,056|6,235|6,417|6,605|6,797">6,797</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">15秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-v-beam">
+<h3 class="atk-name">くさび形の光線</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=phyx&amp;atk=v-beam">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></dd></div><div class="row"><dt class="k">毎秒</dt><dd class="v"><b class="num" data-v="909|938|966|996|1,027|1,058|1,090|1,124|1,157|1,192|1,227|1,264|1,301|1,339|1,378|1,418">1,418</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">範囲外へ移動</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">32.5秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-raining-proj">
+<h3 class="atk-name">投射物の雨</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=phyx&amp;atk=raining-proj">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,780|1,843|1,909|1,974|2,043|2,114|2,186|2,261|2,338|2,418|2,498|2,582|2,669|2,757|2,848|2,941">2,941</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="2,314|2,396|2,481|2,567|2,656|2,748|2,842|2,939|3,040|3,143|3,248|3,357|3,470|3,584|3,703|3,823">3,823</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">23秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-orb-nova">
+<h3 class="atk-name">オーブのノヴァ</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=phyx&amp;atk=orb-nova">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,246|1,290|1,336|1,382|1,430|1,480|1,530|1,583|1,637|1,693|1,749|1,808|1,868|1,930|1,994|2,059">2,059</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,620|1,678|1,737|1,797|1,859|1,924|1,989|2,058|2,128|2,200|2,274|2,350|2,429|2,509|2,592|2,676">2,676</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-enrage-dash">
+<h3 class="atk-name">激怒の突進</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=phyx&amp;atk=enrage-dash">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="1,047|1,080|1,114|1,148|1,183|1,219|1,256|1,294|1,333|1,373|1,414|1,456|1,499|1,543|1,588|1,634">1,634</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,361|1,404|1,448|1,492|1,538|1,585|1,633|1,683|1,733|1,785|1,838|1,893|1,948|2,005|2,064|2,124">2,124</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">ゲームデータに見つかりません</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-basic-proj">
+<h3 class="atk-name">通常の投射物</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=phyx&amp;atk=basic-proj">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="890|922|954|987|1,022|1,057|1,093|1,131|1,169|1,209|1,249|1,291|1,335|1,378|1,424|1,470">1,470</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="1,157|1,198|1,241|1,283|1,328|1,374|1,421|1,470|1,520|1,572|1,624|1,679|1,735|1,792|1,851|1,912">1,912</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-burst-projectiles">
+<h3 class="atk-name">散らばる投射物</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=phyx&amp;atk=burst-projectiles">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span>と<span class="t-chaos">混沌</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num" data-v="178|184|191|197|204|211|219|226|234|242|250|258|267|276|285|294">294</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num" data-v="231|240|248|257|266|275|284|294|304|314|325|336|347|358|370|382">382</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">18秒に1回まで</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="ページ">
+      <a href="../../install/">インストール</a>
+      <a href="../../safety/">プログラムが読み取るもの</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">ソースコード</a>
+      <a href="../../about/#licence">ライセンス</a>
+      <a href="../../about/#contact" data-contact-row hidden>お問い合わせ</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

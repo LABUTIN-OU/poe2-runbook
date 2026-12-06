@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ko" data-locale="ko-KR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>잊혀진 포로 피라샤 — 보스 — PoE2 Runbook</title>
+<meta name="description" content="잊혀진 포로 피라샤, 요새, 성역: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ko/bosses/pirasha/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/pirasha/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/pirasha/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/pirasha/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/pirasha/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/pirasha/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/pirasha/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/pirasha/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/pirasha/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/pirasha/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/pirasha/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="잊혀진 포로 피라샤: 패턴과 피해량">
+<meta property="og:description" content="잊혀진 포로 피라샤, 요새, 성역: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta property="og:url" content="https://poe2.labutin.gg/ko/bosses/pirasha/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ko.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="‘사냥터’ 지역 목록: 스킬 2개, 보상이 2포인트인 보스, 거점 2개. 이 지역에 쓴 시간은 7:00 중 1:26.">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="섹션, 언어 및 다운로드">
+      <a class="nav-link here" href="../">보스</a>
+      <a class="nav-link" href="../../emotions/">감정</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">한국어</span><span class="lc">KO</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/pirasha/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/pirasha/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/pirasha/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/pirasha/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/pirasha/" lang="fr" hreflang="fr" data-lang="fr">Français</a><a href="../../../ja/bosses/pirasha/" lang="ja" hreflang="ja" data-lang="ja">日本語</a><span class="here" lang="ko" aria-current="true">한국어</span><a href="../../../pt/bosses/pirasha/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/pirasha/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>다운로드</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">보스</a> · <a href="../maps/">지도</a></p>
+<h1>잊혀진 포로 피라샤</h1>
+<p class="boss-en" lang="en">Pirasha, the Forgotten Prisoner</p>
+<p class="boss-meta">지도: <a href="../maps/#fortress">요새</a>, <a href="../maps/#sanctuary">성역</a> · 게임 0.5.5</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">환경</dt><dd class="v">사막, 섬, 균열 요새</dd></div></dl>
+</div>
+<div class="boss-shot">
+<p class="clip-none">아직 전투 장면이 없습니다</p>
+<a class="clip-send" href="../clips/?boss=pirasha">직접 보내는 방법</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">저항</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-fire">화염</span></dt><dd class="v">피해가 45% 덜 들어감</dd></div><div class="row"><dt class="k"><span class="t-cold">냉기</span></dt><dd class="v">피해가 15% 더 들어감</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">패턴</h2><p class="clip-count">영상: 20개 중 0개</p></div>
+<div class="level-switch" id="level-switch" role="group" aria-label="전투 레벨" hidden><span class="ls-label">레벨</span><button type="button" class="ls-btn tier" aria-pressed="false"><b>T1</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T2</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T3</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T4</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T5</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T6</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T7</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T8</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T9</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T10</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T11</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T12</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T13</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T14</b></button><button type="button" class="ls-btn tier" aria-pressed="false"><b>T15</b></button><button type="button" class="ls-btn tier on" aria-pressed="true"><b>T16</b></button></div>
+<p class="atk-cond" data-v="최대 피해량 · T1 · 방어도 없음 · 저항 75%|최대 피해량 · T2 · 방어도 없음 · 저항 75%|최대 피해량 · T3 · 방어도 없음 · 저항 75%|최대 피해량 · T4 · 방어도 없음 · 저항 75%|최대 피해량 · T5 · 방어도 없음 · 저항 75%|최대 피해량 · T6 · 방어도 없음 · 저항 75%|최대 피해량 · T7 · 방어도 없음 · 저항 75%|최대 피해량 · T8 · 방어도 없음 · 저항 75%|최대 피해량 · T9 · 방어도 없음 · 저항 75%|최대 피해량 · T10 · 방어도 없음 · 저항 75%|최대 피해량 · T11 · 방어도 없음 · 저항 75%|최대 피해량 · T12 · 방어도 없음 · 저항 75%|최대 피해량 · T13 · 방어도 없음 · 저항 75%|최대 피해량 · T14 · 방어도 없음 · 저항 75%|최대 피해량 · T15 · 방어도 없음 · 저항 75%|최대 피해량 · T16 · 방어도 없음 · 저항 75%">최대 피해량 · T16 · 방어도 없음 · 저항 75%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">패턴</th><th scope="col" class="c-type">피해 유형</th><th scope="col" class="c-num">최대 피해량</th><th scope="col" class="c-av">대처법</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-hide-and-seek-slam">매복 강타</a></td><td class="c-type"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="2,078|2,153|2,283|2,418|2,560|2,707|2,860|3,020|3,186|3,360|3,540|3,728|3,923|4,126|4,337|4,556">4,556</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-whirl">칼날 소용돌이</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,784|1,840|1,899|1,958|2,019|2,082|2,146|2,212|2,280|2,349|2,420|2,493|2,568|2,645|2,723|2,804">2,804</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-reverse-knife-firestorm">화염 폭풍</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,309|1,350|1,392|1,435|1,479|1,524|1,570|1,618|1,666|1,716|1,767|1,820|1,873|1,928|1,985|2,042">2,042</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-rune">화염 룬</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-flicker-clone-strike">분신 점멸 타격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="828|854|882|909|938|967|996|1,027|1,058|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-detonate-clone">분신 폭파</a></td><td class="c-type"><span class="t-fire">화염</span></td><td class="c-num"><b class="num" data-v="273|281|290|299|308|318|327|337|347|358|368|379|390|402|413|425">425</b><span class="unit"> 초당</span></td><td class="c-av">영역 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-attack-slash">베기 공격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-teleport-to-clone">분신에게 순간이동</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-at-animation-speed">기본 공격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-clone-knife-throw">분신 칼 투척</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-glaive-projectile">글레이브 투사체</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-flicker-strike-attack">점멸 타격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-dagger-summon-multi-throw">단검 일제 투척</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-combo">연속 공격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-multi-stab">연속 찌르기</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></td><td class="c-av">게임 데이터에서 찾지 못함</td></tr>
+<tr><td class="c-name"><a href="#atk-hovering-knife">떠다니는 칼</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="510|526|542|560|577|595|613|632|651|671|692|712|734|756|778|801">801</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-poison-knife">독 묻은 칼</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="510|526|542|560|577|595|613|632|651|671|692|712|734|756|778|801">801</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+<tr><td class="c-name"><a href="#atk-clone-melee">분신 타격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="446|460|475|490|505|520|537|553|570|587|605|623|642|661|681|701">701</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-hide-and-seek-slam">
+<h3 class="atk-name">매복 강타</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=hide-and-seek-slam">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="2,078|2,153|2,283|2,418|2,560|2,707|2,860|3,020|3,186|3,360|3,540|3,728|3,923|4,126|4,337|4,556">4,556</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="1,599|1,656|1,756|1,860|1,969|2,082|2,200|2,323|2,451|2,584|2,723|2,867|3,017|3,174|3,336|3,505">3,505</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-whirl">
+<h3 class="atk-name">칼날 소용돌이</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=whirl">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,784|1,840|1,899|1,958|2,019|2,082|2,146|2,212|2,280|2,349|2,420|2,493|2,568|2,645|2,723|2,804">2,804</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="2,319|2,393|2,468|2,546|2,625|2,707|2,790|2,876|2,964|3,054|3,147|3,241|3,339|3,438|3,540|3,645">3,645</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">13.5초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-reverse-knife-firestorm">
+<h3 class="atk-name">화염 폭풍</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=reverse-knife-firestorm">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="1,309|1,350|1,392|1,435|1,479|1,524|1,570|1,618|1,666|1,716|1,767|1,820|1,873|1,928|1,985|2,042">2,042</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,702|1,755|1,809|1,865|1,923|1,981|2,042|2,103|2,166|2,231|2,298|2,366|2,435|2,507|2,580|2,655">2,655</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-rune">
+<h3 class="atk-name">화염 룬</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=rune">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="884|911|940|969|998|1,029|1,060|1,092|1,125|1,158|1,193|1,228|1,265|1,302|1,340|1,379">1,379</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,149|1,185|1,221|1,259|1,298|1,337|1,378|1,420|1,462|1,506|1,551|1,597|1,644|1,692|1,741|1,792">1,792</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-flicker-clone-strike">
+<h3 class="atk-name">분신 점멸 타격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=flicker-clone-strike">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="828|854|882|909|938|967|996|1,027|1,058|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="1,077|1,111|1,146|1,182|1,219|1,257|1,295|1,335|1,376|1,418|1,461|1,505|1,550|1,596|1,644|1,692">1,692</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">26초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-detonate-clone">
+<h3 class="atk-name">분신 폭파</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=detonate-clone">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-fire">화염</span></dd></div><div class="row"><dt class="k">초당</dt><dd class="v"><b class="num" data-v="273|281|290|299|308|318|327|337|347|358|368|379|390|402|413|425">425</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">영역 밖으로 벗어나기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-attack-slash">
+<h3 class="atk-name">베기 공격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=attack-slash">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="828|854|882|909|938|967|997|1,027|1,059|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-teleport-to-clone">
+<h3 class="atk-name">분신에게 순간이동</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=teleport-to-clone">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="828|854|882|909|938|967|997|1,027|1,059|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">6.5초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-at-animation-speed">
+<h3 class="atk-name">기본 공격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=melee-at-animation-speed">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="828|854|882|909|938|967|997|1,027|1,059|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-clone-knife-throw">
+<h3 class="atk-name">분신 칼 투척</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=clone-knife-throw">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="828|854|882|909|938|967|997|1,027|1,059|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">10초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-glaive-projectile">
+<h3 class="atk-name">글레이브 투사체</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=glaive-projectile">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="828|854|882|909|938|967|997|1,027|1,059|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">6초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-flicker-strike-attack">
+<h3 class="atk-name">점멸 타격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=flicker-strike-attack">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="828|854|882|909|938|967|997|1,027|1,059|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-dagger-summon-multi-throw">
+<h3 class="atk-name">단검 일제 투척</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=dagger-summon-multi-throw">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="828|854|882|909|938|967|997|1,027|1,059|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">26초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-combo">
+<h3 class="atk-name">연속 공격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=combo">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="828|854|882|909|938|967|997|1,027|1,059|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">26초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-multi-stab">
+<h3 class="atk-name">연속 찌르기</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=multi-stab">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="637|657|678|699|721|744|767|790|814|839|864|890|917|944|973|1,001">1,001</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="828|854|882|909|938|967|997|1,027|1,059|1,091|1,124|1,158|1,192|1,228|1,264|1,302">1,302</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-hovering-knife">
+<h3 class="atk-name">떠다니는 칼</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=hovering-knife">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="510|526|542|560|577|595|613|632|651|671|692|712|734|756|778|801">801</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="663|684|705|727|750|773|797|822|847|873|899|926|954|982|1,012|1,041">1,041</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-poison-knife">
+<h3 class="atk-name">독 묻은 칼</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=poison-knife">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="510|526|542|560|577|595|613|632|651|671|692|712|734|756|778|801">801</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="663|684|705|727|750|773|797|822|847|873|899|926|954|982|1,012|1,041">1,041</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-clone-melee">
+<h3 class="atk-name">분신 타격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=clone-melee">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="446|460|475|490|505|520|537|553|570|587|605|623|642|661|681|701">701</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="580|598|617|636|656|677|698|719|741|763|787|810|835|860|885|911">911</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">회피, 막기, 구르기</dd></div></dl></div>
+</article>
+</div>
+</section>
+
+<section class="blk" id="others" aria-labelledby="others-h">
+<h2 id="others-h">기타 패턴</h2>
+<div id="other-list">
+<article class="atk" id="atk-teleport-strike">
+<h3 class="atk-name">순간이동 후 타격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=teleport-strike">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">10초에 최대 1회</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-minion-finisher">
+<h3 class="atk-name">최후의 일격</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=pirasha&amp;atk=minion-finisher">직접 보내는 방법</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">게임 데이터에서 찾지 못함</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="페이지">
+      <a href="../../install/">설치</a>
+      <a href="../../safety/">프로그램이 읽는 것</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">소스 코드</a>
+      <a href="../../about/#licence">라이선스</a>
+      <a href="../../about/#contact" data-contact-row hidden>문의</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>

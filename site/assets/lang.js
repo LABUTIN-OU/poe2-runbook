@@ -28,7 +28,8 @@
     }
   }
   if (!want || want === 'en') return;
-  // страницу открыли файлом с диска (двойным щелчком): там папка сама свою страницу не открывает
+  // страницу открыли файлом с диска (двойным щелчком): там папка сама свою страницу не открывает;
+  // параметры адреса (поиск боссов ?q=, страница роликов ?boss= &atk=) и якорь переходят на страницу языка
   location.replace((doc.getAttribute('data-root') || '') + want + '/' + (doc.getAttribute('data-page') || '') +
-    (location.protocol === 'file:' ? 'index.html' : '') + location.hash);
+    (location.protocol === 'file:' ? 'index.html' : '') + location.search + location.hash);
 })();

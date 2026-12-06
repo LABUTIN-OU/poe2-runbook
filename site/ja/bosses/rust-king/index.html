@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ja" data-locale="ja-JP">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>錆の王 - ボス - PoE2 Runbook</title>
+<meta name="description" content="錆の王（赤き谷）：すべての攻撃、最大ダメージ、ダメージタイプ、有効な対策。ゲーム 0.5.5。">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://poe2.labutin.gg/ja/bosses/rust-king/">
+<link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/rust-king/">
+<link rel="alternate" hreflang="ru" href="https://poe2.labutin.gg/ru/bosses/rust-king/">
+<link rel="alternate" hreflang="de" href="https://poe2.labutin.gg/de/bosses/rust-king/">
+<link rel="alternate" hreflang="es" href="https://poe2.labutin.gg/es/bosses/rust-king/">
+<link rel="alternate" hreflang="fr" href="https://poe2.labutin.gg/fr/bosses/rust-king/">
+<link rel="alternate" hreflang="ja" href="https://poe2.labutin.gg/ja/bosses/rust-king/">
+<link rel="alternate" hreflang="ko" href="https://poe2.labutin.gg/ko/bosses/rust-king/">
+<link rel="alternate" hreflang="pt-BR" href="https://poe2.labutin.gg/pt/bosses/rust-king/">
+<link rel="alternate" hreflang="th" href="https://poe2.labutin.gg/th/bosses/rust-king/">
+<link rel="alternate" hreflang="x-default" href="https://poe2.labutin.gg/bosses/rust-king/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PoE2 Runbook">
+<meta property="og:title" content="錆の王：攻撃とダメージ">
+<meta property="og:description" content="錆の王（赤き谷）：すべての攻撃、最大ダメージ、ダメージタイプ、有効な対策。ゲーム 0.5.5。">
+<meta property="og:url" content="https://poe2.labutin.gg/ja/bosses/rust-king/">
+<meta property="og:image" content="https://poe2.labutin.gg/assets/og-ja.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="エリア「狩場」のリスト：スキル2つ、報酬2ポイントのボス、ウェイポイント2つ。このエリアに使った時間は 7:00 のうち 1:26。">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../assets/icon.png">
+<link rel="stylesheet" href="../../../assets/site.css">
+<script src="../../../assets/lang.js"></script>
+<script src="../../../assets/config.js" defer></script>
+<script src="../../../assets/site.js" defer></script>
+<link rel="stylesheet" href="../../../assets/boss.css">
+<script src="../../../assets/boss.js" defer></script>
+</head>
+<body class="p-boss">
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="../../"><img src="../../../assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
+    <nav class="bar-nav" aria-label="セクション、言語、ダウンロード">
+      <a class="nav-link here" href="../">ボス</a>
+      <a class="nav-link" href="../../emotions/">感情</a>
+      <details class="langs">
+        <summary class="lang"><span class="ln">日本語</span><span class="lc">JA</span><span aria-hidden="true"> ▾</span></summary>
+        <div class="langs-menu"><a href="../../../bosses/rust-king/?lang=en" lang="en" hreflang="en" data-lang="en">English</a><a href="../../../ru/bosses/rust-king/" lang="ru" hreflang="ru" data-lang="ru">Русский</a><a href="../../../de/bosses/rust-king/" lang="de" hreflang="de" data-lang="de">Deutsch</a><a href="../../../es/bosses/rust-king/" lang="es" hreflang="es" data-lang="es">Español</a><a href="../../../fr/bosses/rust-king/" lang="fr" hreflang="fr" data-lang="fr">Français</a><span class="here" lang="ja" aria-current="true">日本語</span><a href="../../../ko/bosses/rust-king/" lang="ko" hreflang="ko" data-lang="ko">한국어</a><a href="../../../pt/bosses/rust-king/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português (Brasil)</a><a href="../../../th/bosses/rust-king/" lang="th" hreflang="th" data-lang="th">ไทย</a></div>
+      </details>
+      <a class="btn btn-s" href="../../install/#download" data-dl-link>ダウンロード</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap page boss">
+<section class="boss-head">
+<div class="boss-id">
+<p class="eyebrow"><a href="../">ボス</a> · アクト1</p>
+<h1>錆の王</h1>
+<p class="boss-en" lang="en">The Rust King</p>
+<p class="boss-meta">赤き谷 · エリアレベル5 · ゲーム 0.5.5</p>
+</div>
+<div class="boss-shot">
+<p class="clip-none">画像はまだありません</p>
+<a class="clip-send" href="../clips/?boss=rust-king">自分のものを送るには</a>
+</div>
+</section>
+
+<section class="boss-res" id="boss" aria-labelledby="boss-h">
+<h2 id="boss-h">耐性</h2>
+<dl class="res-list"><div class="row"><dt class="k"><span class="t-fire">火</span></dt><dd class="v">与えるダメージが45%低下</dd></div><div class="row"><dt class="k"><span class="t-lightning">雷</span></dt><dd class="v">与えるダメージが15%上昇</dd></div></dl>
+</section>
+
+<section class="blk atk-sec" id="all" aria-labelledby="all-h">
+<div class="sec-head"><h2 id="all-h">攻撃</h2><p class="clip-count">動画：0/9</p></div>
+<p class="atk-cond">最大ダメージ · アーマーなし · 耐性0%</p>
+<table class="atk-table" id="atk-table">
+<thead><tr><th scope="col" class="c-name">攻撃</th><th scope="col" class="c-type">ダメージタイプ</th><th scope="col" class="c-num">最大ダメージ</th><th scope="col" class="c-av">有効な対策</th></tr></thead>
+<tbody>
+<tr><td class="c-name"><a href="#atk-beam">光線</a></td><td class="c-type"><span class="t-lightning">雷</span></td><td class="c-num"><b class="num">98</b><span class="unit"> 1ヒット分</span></td><td class="c-av">光線の外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-lightning-nova">雷のノヴァ</a></td><td class="c-type"><span class="t-lightning">雷</span></td><td class="c-num"><b class="num">221</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-hurricane">暴風</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">197</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-claw-cascade">爪のカスケード</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">87</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-combo">連撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">81</b></td><td class="c-av">事前に攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-sword-rain">剣の雨</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">62</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-claw-swipe">爪の振り払い</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">53</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-weapon-slash">武器の一撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">53</b></td><td class="c-av">回避力、ブロック、ドッジロール</td></tr>
+<tr><td class="c-name"><a href="#atk-melee-combo">近接連撃</a></td><td class="c-type"><span class="t-physical">物理</span></td><td class="c-num"><b class="num">53</b></td><td class="c-av">攻撃範囲外へ移動</td></tr>
+</tbody>
+</table>
+<div id="atk-list">
+<article class="atk" id="atk-beam">
+<h3 class="atk-name">光線</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=rust-king&amp;atk=beam">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-lightning">雷</span></dd></div><div class="row"><dt class="k">1ヒット分</dt><dd class="v"><b class="num">98</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">光線の外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、光線をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-lightning-nova">
+<h3 class="atk-name">雷のノヴァ</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=rust-king&amp;atk=lightning-nova">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-lightning">雷</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">221</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">288</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-hurricane">
+<h3 class="atk-name">暴風</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=rust-king&amp;atk=hurricane">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">197</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">256</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">15秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-claw-cascade">
+<h3 class="atk-name">爪のカスケード</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=rust-king&amp;atk=claw-cascade">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">87</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">113</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">10秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-combo">
+<h3 class="atk-name">連撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=rust-king&amp;atk=combo">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">81</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">105</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">事前に攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-sword-rain">
+<h3 class="atk-name">剣の雨</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=rust-king&amp;atk=sword-rain">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">62</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">81</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">7秒に1回まで</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-claw-swipe">
+<h3 class="atk-name">爪の振り払い</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=rust-king&amp;atk=melee-claw-swipe">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">53</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">69</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-weapon-slash">
+<h3 class="atk-name">武器の一撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=rust-king&amp;atk=melee-weapon-slash">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">53</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">69</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">回避力、ブロック、ドッジロール</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-melee-combo">
+<h3 class="atk-name">近接連撃</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">動画はまだありません</p><a class="clip-send" href="../clips/?boss=rust-king&amp;atk=melee-combo">自分のものを送るには</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">ダメージ</dt><dd class="v"><span class="t-physical">物理</span></dd></div><div class="row"><dt class="k">ヒット</dt><dd class="v"><b class="num">53</b></dd></div><div class="row"><dt class="k">クリティカル</dt><dd class="v"><b class="num">69</b></dd></div><div class="row"><dt class="k">有効な対策</dt><dd class="v">攻撃範囲外へ移動</dd></div><div class="row"><dt class="k">無効な対策</dt><dd class="v">回避力、ブロック、攻撃をすり抜けるドッジロール</dd></div><div class="row"><dt class="k">使用頻度</dt><dd class="v">20秒に1回まで</dd></div></dl></div>
+</article>
+</div>
+</section>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>© 2026 Sergei Labutin</p>
+    <nav aria-label="ページ">
+      <a href="../../install/">インストール</a>
+      <a href="../../safety/">プログラムが読み取るもの</a>
+      <a href="../../about/#licence" data-repo rel="noopener noreferrer">ソースコード</a>
+      <a href="../../about/#licence">ライセンス</a>
+      <a href="../../about/#contact" data-contact-row hidden>お問い合わせ</a>
+    </nav>
+    <p class="ggg" lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </div>
+</footer>
+
+</body>
+</html>
