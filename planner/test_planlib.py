@@ -155,11 +155,43 @@ class LibraryFilesTest(Lib):
                          ('dovuid', 'dov.plan.json', ['Навыки']))
         self.assertEqual(planlib.same(other, data)['id'], pid)
 
+    def test_file_version_follows_the_form_of_stages(self):
+        """Этапы нового вида (список статов группами, свои списки слотов) — файл плана версии 2: программа до 0.5.5.37
+        на нём скажет «обновите программу», а не замечание о полях. Прежний вид — версия 1, её читают все. Принимаются
+        обе; 3 — «новее программы»."""
+        folder = self.plan('dov', 'HC SSF · DoV')
+        old = planlib.bundle(self.plans, 'dov')
+        self.assertEqual(old['version'], 1)
+        stage = {'id': 'start', 'name': 'Старт', 'stats': ['life']}
+        cases = ((stage, 1), (dict(stage, stats={'order': [], 'sum': ['life'], 'tie': []}), 2),
+                 (dict(stage, slotStats={'weapon': {'order': [], 'sum': [], 'tie': []}}), 2))
+        for st, version in cases:
+            (folder / 'build.json').write_text(text(dict(build('HC SSF · DoV'), stages=[st])), encoding='utf-8')
+            data = json.loads(json.dumps(planlib.bundle(self.plans, 'dov'), ensure_ascii=False))
+            self.assertEqual(data['version'], version, st)
+            planlib.parse_bundle(data)          # принимается
+        with self.assertRaises(ValueError) as e:
+            planlib.parse_bundle(dict(data, version=planlib.NEWEST + 1))
+        self.assertEqual(str(e.exception), 'файл плана новее программы: обновите программу')
+        self.assertEqual(planlib.file_version('{ не json'), 1)
+
+    def test_file_version_3_when_a_skill_names_its_spirit(self):
+        """Умение называет, сколько духа занимает (spiritCost) или сколько приспешников призывает (minions), — файл плана
+        версии 3 (их читает программа с 0.5.5.39); прежняя программа на нём скажет «обновите программу». Читаются 1–3."""
+        folder = self.plan('dov', 'HC SSF · DoV')
+        skill = {'id': 'skill-kelari', 'kind': 'skill', 'title': 'Келари (Kelari)'}
+        for extra, version in (({}, 1), ({'spiritCost': 0}, 3), ({'minions': 2}, 3)):
+            (folder / 'build.json').write_text(text(dict(build('HC SSF · DoV'), goals=[dict(skill, **extra)])), encoding='utf-8')
+            data = json.loads(json.dumps(planlib.bundle(self.plans, 'dov'), ensure_ascii=False))
+            self.assertEqual(data['version'], version, extra)
+            planlib.parse_bundle(data)          # принимается
+        self.assertEqual(planlib.NEWEST, 3)
+
     def test_what_is_not_a_plan_file_is_refused(self):
         self.plan('dov', 'HC SSF · DoV')
         good = planlib.bundle(self.plans, 'dov')
         for bad, why in (({'format': 'x'}, 'это не файл плана'),
-                         (dict(good, version=2), 'файл плана новее программы: обновите программу'),
+                         (dict(good, version=planlib.NEWEST + 1), 'файл плана новее программы: обновите программу'),
                          (dict(good, build=''), 'в файле плана нет части «билд»'),
                          (dict(good, route='[1]'), 'часть «маршрут» файла плана записана не так')):
             with self.assertRaises(ValueError) as e:

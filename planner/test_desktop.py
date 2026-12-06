@@ -87,5 +87,47 @@ class LogTest(unittest.TestCase):
             log.file.close()
 
 
+
+class PortTest(unittest.TestCase):
+    """К5 (сборка 122): самопроверка сборки берёт порт вне портов установленной программы (PORTS: 4727…4736), обычный
+    запуск — первый свободный из них. Обычный запуск проверяется заглушкой сокета: порты программы тест не занимает."""
+
+    def test_the_selftest_takes_a_port_outside_the_program_ports(self):
+        for _ in range(5):
+            port = desktop.free_port(selftest=True)
+            self.assertGreater(port, 0)
+            self.assertNotIn(port, desktop.PORTS)
+
+    def test_a_normal_start_takes_the_first_free_program_port(self):
+        tried = []
+
+        class Sock:
+            def __init__(self, *a):
+                self.port = None
+
+            def bind(self, addr):
+                tried.append(addr[1])
+                if addr[1] == desktop.PORTS[0]:
+                    raise OSError('busy')       # первый порт занят (установленная программа)
+                self.port = addr[1]
+
+            def getsockname(self):
+                return ('127.0.0.1', self.port)
+
+            def close(self):
+                pass
+        real = desktop.socket.socket
+        desktop.socket.socket = Sock
+        try:
+            self.assertEqual(desktop.free_port(), desktop.PORTS[1])
+            tried_normal = list(tried)
+            del tried[:]
+            desktop.free_port(selftest=True)
+        finally:
+            desktop.socket.socket = real
+        self.assertEqual(tried_normal, [desktop.PORTS[0], desktop.PORTS[1]])
+        self.assertTrue(tried and all(p == 0 for p in tried))     # самопроверка просит у системы любой порт
+
+
 if __name__ == '__main__':
     unittest.main()

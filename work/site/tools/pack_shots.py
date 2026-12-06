@@ -14,16 +14,24 @@ build takes them from there).
   answer   the answer to a copied item                      1120 px wide   «Надеть или выбросить»
   tiles    the three time tiles of the «Игра» page          2080 px wide   «В темпе автора»
   time     «Разбор»                                         1752 x 984     «Каждая минута на счету»
-  plan     «Редактор», the route tab                        1040 x 584     «Знаете, как лучше?»"""
+  plan     «Редактор», the route tab                        1040 x 584     «Знаете, как лучше?»
+  craft    «Крафт», the block «Улучшение надетого»          1752 px wide   «Улучшить или заменить»
+  boss     the fight of the step's boss, its hits opened    1752 px wide   «Рисковать или нет»
+
+    python -X utf8 pack_shots.py <raw dir> <out dir> --only craft,boss <language code> …      only these pictures"""
 import sys
 from pathlib import Path
 
 from PIL import Image
 
 raw, out = Path(sys.argv[1]), Path(sys.argv[2])
+LANGS = sys.argv[3:]
+ONLY = None                          # only these pictures; None — all of them
+if LANGS[:1] == ['--only']:
+    ONLY, LANGS = set(LANGS[1].split(',')), LANGS[2:]
 REVIEW, PLAN = (1752, 984), (1040, 584)
 BG = (17, 19, 22)                    # the program's page background, --bg:#111316
-WIDE = {'list': 1664, 'window': 2080, 'late': 1984, 'answer': 1120, 'tiles': 2080}
+WIDE = {'list': 1664, 'window': 2080, 'late': 1984, 'answer': 1120, 'tiles': 2080, 'craft': 1752, 'boss': 1752}
 TILES_RATIO = 212 / 1772             # the strip of time tiles: height to width, as in the sample
 
 
@@ -67,8 +75,10 @@ def save(im, name):
 
 
 out.mkdir(parents=True, exist_ok=True)
-for lang in sys.argv[3:]:
+for lang in LANGS:
     for name, wide in WIDE.items():
+        if ONLY is not None and name not in ONLY:
+            continue
         im = load(name, lang)
         if abs(im.width - wide) > 2:
             raise SystemExit('%s-%s is %d px wide, %d wanted' % (name, lang, im.width, wide))
@@ -79,5 +89,7 @@ for lang in sys.argv[3:]:
                 top = (im.height - tall) // 2
                 im = im.crop((0, top, im.width, top + tall))
         save(im, '%s-%s.webp' % (name, lang))
-    save(centred(load('time', lang), REVIEW), 'time-%s.webp' % lang)
-    save(fade_bottom(exact(load('plan', lang), PLAN)), 'plan-%s.webp' % lang)
+    if ONLY is None or 'time' in ONLY:
+        save(centred(load('time', lang), REVIEW), 'time-%s.webp' % lang)
+    if ONLY is None or 'plan' in ONLY:
+        save(fade_bottom(exact(load('plan', lang), PLAN)), 'plan-%s.webp' % lang)

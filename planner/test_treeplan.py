@@ -34,8 +34,8 @@ TREE = {'attr': 'инт', 'phases': [
         {'id': 'a', 'name': 'Урон чарами'}, {'id': 'b', 'name': 'Характеристика', 'kind': 'attribute'}]},
     {'id': 'maps', 'name': 'Карты', 'nodes': []}]}
 # Этапы билда: они говорят, какая версия дерева с какого шага действует.
-STAGES = [{'id': 'start', 'name': 'Старт', 'tree': 'start'},
-          {'id': 'late', 'from': 'clearfell', 'name': 'Поздно', 'tree': 'maps'}]
+STAGES = [{'id': 'start', 'name': 'Старт', 'tree': 'start', 'attrs': [], 'stats': {'order': [], 'sum': [], 'tie': []}},
+          {'id': 'late', 'from': 'clearfell', 'name': 'Поздно', 'tree': 'maps', 'attrs': [], 'stats': {'order': [], 'sum': [], 'tie': []}}]
 
 
 def build_text(tree, eol='\n', stages=None):

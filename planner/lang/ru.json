@@ -4,5 +4,6 @@
  "plural": "slavic",
  "quotes": "«»",
  "locale": "ru-RU",
+ "case": "lower",
  "texts": {}
 }

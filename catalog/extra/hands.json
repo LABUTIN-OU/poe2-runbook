@@ -1,0 +1,565 @@
+{
+ "version": 1,
+ "game": {
+  "weapon-to-off-empty-main": {
+   "does": "to-main",
+   "src": [
+    "wiki-weapon",
+    "author-2026-12-01"
+   ]
+  },
+  "main-emptied-with-weapon-off": {
+   "does": "to-main",
+   "src": [
+    "wiki-offhand"
+   ]
+  },
+  "same-class-to-off": {
+   "does": "refuse",
+   "src": [
+    "author-2026-12-01"
+   ],
+   "assume": "отказ или замена — не проверено: «нельзя надеть никак»"
+  },
+  "two-hand-to-main-with-off": {
+   "does": "?",
+   "assume": "не проверено: двуручное в основную при предмете во второй руке"
+  },
+  "off-with-two-hand-main": {
+   "does": "?",
+   "assume": "не проверено: предмет во вторую руку при двуручном в основной"
+  },
+  "disabled-main-with-sceptre-off": {
+   "does": "disables-off",
+   "src": [
+    "wiki-sceptre"
+   ]
+  }
+ },
+ "note": "Правила рук: какой класс предметов в какую руку встаёт и с чем в паре. Чего нет в таблицах игры — здесь, у каждого правила src. Что игра знает сама: одноручное / двуручное (метки баз onehand / twohand), что держат только во второй руке (метки shield / focus / quiver), боевое оружие (метка weapon), вид оружия для пары (метки mace / axe / sword / dagger / claw), колчан — только с луком (ClientStrings ItemDescriptionQuiver), исключения — свойства игры на узлах дерева и предметах. Класс предмета, который держат в руках, без записи здесь — проверка каталога его называет.",
+ "sources": {
+  "wiki-weapon": {
+   "page": "https://www.poe2wiki.net/wiki/Weapon",
+   "read": "2026-12-01",
+   "what": "раздел Weapon sets («Weapons can only be equipped directly into the off-hand slot while dual wielding»); таблица Summary, столбцы H и Off-hand (a — Lord of the Wilds, b — Instruments of Power)"
+  },
+  "wiki-offhand": {
+   "page": "https://www.poe2wiki.net/wiki/Off-hand",
+   "read": "2026-12-01",
+   "what": "что держат только во второй руке; скипетр — с любым другим одноручным, кроме скипетра; исключения двуручных; история 0.3.0: оружие второй руки игра перекладывает в основную, когда основную освободили"
+  },
+  "wiki-sceptre": {
+   "page": "https://www.poe2wiki.net/wiki/Sceptre",
+   "read": "2026-12-01",
+   "what": "подсказка игры и Mechanics: в любую руку, два — нельзя; в основной — во второй только щит или фокус; во второй — в основной любое другое одноручное (талисман — с Lord of the Wilds); 0.3.0 — выключенная основная рука выключает скипетр второй"
+  },
+  "wiki-dual": {
+   "page": "https://www.poe2wiki.net/wiki/Dual_wielding",
+   "read": "2026-12-01",
+   "what": "пара — два боевых оружия одного класса: булавы, мечи, топоры, кинжалы; заклинательское, копья, кистени — не парой; двуручные топоры, булавы, мечи с Giant's Blood / The Bringer of Rain — парой и с одноручными своего вида"
+  },
+  "wiki-spear": {
+   "page": "https://www.poe2wiki.net/wiki/Spear",
+   "read": "2026-12-01",
+   "what": "подсказка: копья не парой; Mechanics: со щитом, баклером, фокусом или скипетром"
+  },
+  "wiki-flail": {
+   "page": "https://www.poe2wiki.net/wiki/Flail",
+   "read": "2026-12-01",
+   "what": "подсказка: кистени не парой; Mechanics: со щитом или баклером (про фокус и скипетр молчит — их дают Weapon и Off-hand)"
+  },
+  "wiki-claw": {
+   "page": "https://www.poe2wiki.net/wiki/Claw",
+   "read": "2026-12-01",
+   "what": "подсказка: коготь — парой только с когтем, с другими предметами второй руки — нет; когтей в игре не бывало (вырезаны)"
+  },
+  "wiki-wand": {
+   "page": "https://www.poe2wiki.net/wiki/Wand",
+   "read": "2026-12-01",
+   "what": "подсказка: жезлы не парой"
+  },
+  "wiki-dagger": {
+   "page": "https://www.poe2wiki.net/wiki/Dagger",
+   "read": "2026-12-01",
+   "what": "кинжалы — парой"
+  },
+  "wiki-mace": {
+   "page": "https://www.poe2wiki.net/wiki/Mace",
+   "read": "2026-12-01",
+   "what": "одноручные и двуручные; булавы — парой"
+  },
+  "wiki-axe": {
+   "page": "https://www.poe2wiki.net/wiki/Axe",
+   "read": "2026-12-01",
+   "what": "одноручные и двуручные"
+  },
+  "wiki-sword": {
+   "page": "https://www.poe2wiki.net/wiki/Sword",
+   "read": "2026-12-01",
+   "what": "одноручные и двуручные; мечи — парой"
+  },
+  "wiki-bow": {
+   "page": "https://www.poe2wiki.net/wiki/Bow",
+   "read": "2026-12-01",
+   "what": "подсказка: двуручное; с луком — колчан во второй руке"
+  },
+  "wiki-quiver": {
+   "page": "https://www.poe2wiki.net/wiki/Quiver",
+   "read": "2026-12-01",
+   "what": "подсказка: только во второй руке, только с луком"
+  },
+  "wiki-focus": {
+   "page": "https://www.poe2wiki.net/wiki/Focus",
+   "read": "2026-12-01",
+   "what": "подсказка: во второй руке; Instruments of Power — фокус с посохом"
+  },
+  "wiki-shield": {
+   "page": "https://www.poe2wiki.net/wiki/Shield",
+   "read": "2026-12-01",
+   "what": "подсказка: во второй руке; баклер — вид щита"
+  },
+  "wiki-buckler": {
+   "page": "https://www.poe2wiki.net/wiki/Buckler",
+   "read": "2026-12-01",
+   "what": "баклер — вид щита, вторая рука"
+  },
+  "wiki-two-handed": {
+   "page": "https://www.poe2wiki.net/wiki/Two-handed",
+   "read": "2026-12-01",
+   "what": "двуручное занимает обе руки; некоторые — с особой второй рукой"
+  },
+  "wiki-staff": {
+   "page": "https://www.poe2wiki.net/wiki/Staff",
+   "read": "2026-12-01",
+   "what": "подсказка: посох двуручный"
+  },
+  "wiki-quarterstaff": {
+   "page": "https://www.poe2wiki.net/wiki/Quarterstaff",
+   "read": "2026-12-01",
+   "what": "боевой посох двуручный"
+  },
+  "wiki-talisman": {
+   "page": "https://www.poe2wiki.net/wiki/Talisman",
+   "read": "2026-12-01",
+   "what": "подсказка: двуручное; Lord of the Wilds — скипетр с талисманом"
+  },
+  "wiki-crossbow": {
+   "page": "https://www.poe2wiki.net/wiki/Crossbow",
+   "read": "2026-12-01",
+   "what": "подсказка: двуручное"
+  },
+  "wiki-trap": {
+   "page": "https://www.poe2wiki.net/wiki/Trap",
+   "read": "2026-12-01",
+   "what": "подсказка: ловушки двуручные"
+  },
+  "wiki-giants-blood": {
+   "page": "https://www.poe2wiki.net/wiki/Giant%27s_Blood",
+   "read": "2026-12-01",
+   "what": "двуручный топор, булава, меч — в одну руку: парой или с предметом второй руки; одноручными не считаются; тот же модификатор на уникальном Treefingers"
+  },
+  "wiki-bringer-of-rain": {
+   "page": "https://www.poe2wiki.net/wiki/The_Bringer_of_Rain",
+   "read": "2026-12-01",
+   "what": "шлем: то же, что Giant's Blood"
+  },
+  "wiki-lord-of-the-wilds": {
+   "page": "https://www.poe2wiki.net/wiki/Lord_of_the_Wilds",
+   "read": "2026-12-01",
+   "what": "не уникальный скипетр во второй руке при талисмане"
+  },
+  "wiki-instruments-of-power": {
+   "page": "https://www.poe2wiki.net/wiki/Instruments_of_Power",
+   "read": "2026-12-01",
+   "what": "Восхождение Disciple of Varashta: фокус с посохом, бонусы фокуса вдвое меньше"
+  },
+  "game-tags": {
+   "file": "catalog/data/<версия>/bases.json",
+   "what": "метки баз: onehand, twohand, weapon, shield, focus, quiver, mace, axe, sword, dagger, claw"
+  },
+  "game-quiver": {
+   "table": "ClientStrings",
+   "id": "ItemDescriptionQuiver",
+   "what": "«Можно использовать только с луком в руках.»"
+  },
+  "game-stats": {
+   "file": "dat/passive_skill_stat_descriptions.csd, dat/stat_descriptions.csd",
+   "what": "keystone_giants_blood, can_wield_2h_axe_sword_mace_in_one_hand, keystone_lord_of_the_wilds, can_equip_staff_with_focus"
+  },
+  "game-tree": {
+   "file": "treedata/ggg/data.json",
+   "what": "узлы passive_keystone_giants_blood, passive_keystone_lord_of_the_wilds, AscendancySorceress3Notable5_"
+  },
+  "game-mods": {
+   "file": "catalog/sources/<версия>/mods.json",
+   "what": "UniqueGiantsBlood1 (keystone_giants_blood), UniqueUseTwoHandedWeaponOneHand1 (can_wield_2h_axe_sword_mace_in_one_hand)"
+  },
+  "author-2026-12-01": {
+   "who": "автор, заметка из прохождения",
+   "read": "2026-12-01",
+   "what": "«два скипетра нельзя надеть никак»; «скипетр может идти во вторую руку только когда уже надето оружие в основной руке… при вставлении игра вставляет его в основную руку»; «сейчас с жезлом можно взять скипетр»"
+  }
+ },
+ "classes": {
+  "Sceptre": {
+   "hands": [
+    "main",
+    "off"
+   ],
+   "with": [
+    "Shield",
+    "Buckler",
+    "Focus"
+   ],
+   "src": [
+    "wiki-sceptre",
+    "wiki-offhand",
+    "author-2026-12-01"
+   ]
+  },
+  "Wand": {
+   "hands": [
+    "main"
+   ],
+   "with": [
+    "Shield",
+    "Buckler",
+    "Focus",
+    "Sceptre"
+   ],
+   "src": [
+    "wiki-weapon",
+    "wiki-wand",
+    "author-2026-12-01"
+   ]
+  },
+  "Staff": {
+   "hands": [
+    "main"
+   ],
+   "with": [],
+   "src": [
+    "wiki-weapon",
+    "wiki-staff"
+   ]
+  },
+  "Spear": {
+   "hands": [
+    "main"
+   ],
+   "with": [
+    "Shield",
+    "Buckler",
+    "Focus",
+    "Sceptre"
+   ],
+   "src": [
+    "wiki-spear",
+    "wiki-weapon"
+   ]
+  },
+  "Flail": {
+   "hands": [
+    "main"
+   ],
+   "with": [
+    "Shield",
+    "Buckler",
+    "Focus",
+    "Sceptre"
+   ],
+   "src": [
+    "wiki-weapon",
+    "wiki-offhand",
+    "wiki-flail"
+   ]
+  },
+  "One Hand Mace": {
+   "hands": [
+    "main",
+    "off"
+   ],
+   "pair": "mace",
+   "with": [
+    "Shield",
+    "Buckler",
+    "Focus",
+    "Sceptre"
+   ],
+   "src": [
+    "wiki-weapon",
+    "wiki-dual",
+    "wiki-mace"
+   ]
+  },
+  "One Hand Axe": {
+   "hands": [
+    "main",
+    "off"
+   ],
+   "pair": "axe",
+   "with": [
+    "Shield",
+    "Buckler",
+    "Focus",
+    "Sceptre"
+   ],
+   "src": [
+    "wiki-weapon",
+    "wiki-dual",
+    "wiki-axe"
+   ]
+  },
+  "One Hand Sword": {
+   "hands": [
+    "main",
+    "off"
+   ],
+   "pair": "sword",
+   "with": [
+    "Shield",
+    "Buckler",
+    "Focus",
+    "Sceptre"
+   ],
+   "src": [
+    "wiki-weapon",
+    "wiki-dual",
+    "wiki-sword"
+   ]
+  },
+  "Dagger": {
+   "hands": [
+    "main",
+    "off"
+   ],
+   "pair": "dagger",
+   "with": [
+    "Shield",
+    "Buckler",
+    "Focus",
+    "Sceptre"
+   ],
+   "src": [
+    "wiki-weapon",
+    "wiki-dual",
+    "wiki-dagger"
+   ]
+  },
+  "Claw": {
+   "hands": [
+    "main",
+    "off"
+   ],
+   "pair": "claw",
+   "with": [],
+   "src": [
+    "wiki-claw"
+   ]
+  },
+  "Bow": {
+   "hands": [
+    "main"
+   ],
+   "with": [
+    "Quiver"
+   ],
+   "src": [
+    "wiki-weapon",
+    "wiki-bow",
+    "game-quiver"
+   ]
+  },
+  "Crossbow": {
+   "hands": [
+    "main"
+   ],
+   "with": [],
+   "src": [
+    "wiki-weapon",
+    "wiki-crossbow"
+   ]
+  },
+  "Warstaff": {
+   "hands": [
+    "main"
+   ],
+   "with": [],
+   "src": [
+    "wiki-weapon",
+    "wiki-quarterstaff"
+   ]
+  },
+  "Talisman": {
+   "hands": [
+    "main"
+   ],
+   "with": [],
+   "src": [
+    "wiki-weapon",
+    "wiki-talisman"
+   ]
+  },
+  "TrapTool": {
+   "hands": [
+    "main"
+   ],
+   "with": [],
+   "src": [
+    "wiki-weapon",
+    "wiki-trap"
+   ]
+  },
+  "Two Hand Axe": {
+   "hands": [
+    "main"
+   ],
+   "with": [],
+   "src": [
+    "wiki-two-handed",
+    "wiki-axe"
+   ]
+  },
+  "Two Hand Mace": {
+   "hands": [
+    "main"
+   ],
+   "with": [],
+   "src": [
+    "wiki-two-handed",
+    "wiki-mace"
+   ]
+  },
+  "Two Hand Sword": {
+   "hands": [
+    "main"
+   ],
+   "with": [],
+   "src": [
+    "wiki-two-handed",
+    "wiki-sword"
+   ]
+  },
+  "FishingRod": {
+   "hands": [
+    "main"
+   ],
+   "with": [],
+   "assume": "страницы нет; метка twohand — как прочее двуручное",
+   "src": [
+    "game-tags"
+   ]
+  },
+  "Shield": {
+   "hands": [
+    "off"
+   ],
+   "src": [
+    "wiki-shield",
+    "wiki-offhand"
+   ]
+  },
+  "Buckler": {
+   "hands": [
+    "off"
+   ],
+   "src": [
+    "wiki-buckler",
+    "wiki-offhand"
+   ]
+  },
+  "Focus": {
+   "hands": [
+    "off"
+   ],
+   "src": [
+    "wiki-focus",
+    "wiki-offhand"
+   ]
+  },
+  "Quiver": {
+   "hands": [
+    "off"
+   ],
+   "src": [
+    "wiki-quiver",
+    "game-quiver"
+   ]
+  }
+ },
+ "empty": {
+  "with": [
+   "Shield",
+   "Buckler",
+   "Focus"
+  ],
+  "assume": "щит, баклер, фокус при пустой основной — да (вики молчит); колчан — нет (только с луком)",
+  "src": [
+   "game-quiver",
+   "wiki-quiver"
+  ]
+ },
+ "exceptions": [
+  {
+   "id": "giants-blood",
+   "stats": [
+    "keystone_giants_blood",
+    "can_wield_2h_axe_sword_mace_in_one_hand"
+   ],
+   "classes": {
+    "Two Hand Axe": "axe",
+    "Two Hand Mace": "mace",
+    "Two Hand Sword": "sword"
+   },
+   "as": {
+    "hands": [
+     "main",
+     "off"
+    ],
+    "with": [
+     "Shield",
+     "Buckler",
+     "Focus"
+    ]
+   },
+   "assume": "скипетр во второй руке при двуручном в одной руке — нет: двуручное одноручным не считается (Giant's Blood, Mechanics)",
+   "src": [
+    "wiki-giants-blood",
+    "wiki-bringer-of-rain",
+    "wiki-dual",
+    "game-stats",
+    "game-tree",
+    "game-mods"
+   ]
+  },
+  {
+   "id": "lord-of-the-wilds",
+   "stats": [
+    "keystone_lord_of_the_wilds"
+   ],
+   "main": "Talisman",
+   "off": "Sceptre",
+   "notRarity": "Unique",
+   "src": [
+    "wiki-lord-of-the-wilds",
+    "wiki-weapon",
+    "game-stats",
+    "game-tree"
+   ]
+  },
+  {
+   "id": "instruments-of-power",
+   "stats": [
+    "can_equip_staff_with_focus"
+   ],
+   "main": "Staff",
+   "off": "Focus",
+   "src": [
+    "wiki-instruments-of-power",
+    "wiki-weapon",
+    "game-stats",
+    "game-tree"
+   ]
+  }
+ ]
+}

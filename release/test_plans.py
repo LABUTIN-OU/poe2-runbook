@@ -22,6 +22,8 @@ import plans  # noqa: E402
 import publish  # noqa: E402
 
 plancat, planlib, signed = plans.plancat, plans.planlib, plans.signed
+# версия игры по умолчанию у одобряемого плана — версия данных игры программы (plans.py add без --game)
+GAME = plans.appversion.stem((HERE.parent / 'catalog' / 'data' / 'current.txt').read_text(encoding='utf-8').strip())
 try:
     publish.openssl()
     HAVE = sys.platform == 'win32'
@@ -45,14 +47,16 @@ def part(data):
     return '{\n' + ',\n'.join(rows) + '\n}\n'
 
 
-def plan_data(uid='witch01', title='Ведьма', note=None, step_name='Клирфелл'):
+def plan_data(uid='witch01', title='Ведьма', note=None, step_name='Клирфелл', stages=None, file_version=1):
     build = {'version': 2, 'title': title, 'routeId': 'campaign', 'hero': {'class': 'Witch', 'ascendancy': 'Infernalist'},
              'slots': [], 'goals': [{'id': 'bomb', 'kind': 'skill', 'group': 'Навыки', 'title': 'Бомба', 'need': 'clearfell'}]}
     if note is not None:
         build['goals'][0]['note'] = note
+    if stages is not None:
+        build['stages'] = stages
     route = json.loads(json.dumps(ROUTE))
     route['steps'][1]['name'] = step_name
-    return {'format': planlib.FORMAT, 'version': 1, 'uid': uid, 'title': title, 'groups': [],
+    return {'format': planlib.FORMAT, 'version': file_version, 'uid': uid, 'title': title, 'groups': [],
             'route': part(route), 'build': part(build)}
 
 
@@ -96,7 +100,8 @@ class PlansToolTest(unittest.TestCase):
         self.assertIn('Ведьма (Witch) · Инферналист (Infernalist)', out)
         got = self.program_reads()['plans']
         self.assertEqual([(x['uid'], x['version'], x['author'], x['cls'], x['asc'], x['game']) for x in got],
-                         [('witch01', 1, {'name': 'Автор плана', 'url': 'https://example.org/me'}, 'Witch', 'Infernalist', '0.5.5')])
+                         [('witch01', 1, {'name': 'Автор плана', 'url': 'https://example.org/me'}, 'Witch', 'Infernalist',
+                           GAME)])
         self.assertEqual((got[0]['changed'], got[0]['langs'], got[0]['tags'], got[0]['published']),
                          ({'ru': 'Первая версия.', 'en': 'The first version.'}, ['ru'], ['hc'], '2026-11-26'))
         body = (self.site / 'witch01' / '1.plan').read_bytes()
@@ -135,6 +140,38 @@ class PlansToolTest(unittest.TestCase):
         self.assertTrue((self.site / 'witch01' / '2.plan').is_file())
         e3, _ = self.add(self.file(step_name='Снова'), changed={'ru': 'Снова', 'en': 'Again'})
         self.assertEqual(e3['version'], 3)
+
+    def test_file_version_is_the_programs(self):
+        """Версия файла плана в каталоге — та, что пишет программа (planlib.file_version), а не единица: этапы нового вида
+        (статы группами, свои списки слотов) — 2. Прежняя программа на файле версии 2 говорит «обновите программу»; на
+        том же плане с версией 1 она дала бы замечание о полях. Файл каталога — те же байты, что файл для обмена у
+        плана, поставленного из него: по ним программа узнаёт «у вас эта версия»."""
+        old_stage = {'id': 'start', 'name': 'Старт', 'stats': ['life']}
+        new_stage = dict(old_stage, stats={'order': [], 'sum': ['life'], 'tie': []})
+        own_lists = dict(old_stage, slotStats={'weapon': {'order': [], 'sum': ['life'], 'tie': []}})
+        cases = (('old01', [old_stage], 1, 1), ('new01', [new_stage], 2, 2), ('slot01', [own_lists], 2, 2),
+                 # файл собран программой до 0.5.5.38: этапы нового вида, а версия файла ещё 1 — в каталог идёт 2
+                 ('early01', [new_stage], 1, 2))
+        for uid, stages, in_file, want in cases:
+            path = self.file(uid + '.plan.json', uid=uid, title='План ' + uid, stages=stages, file_version=in_file)
+            entry, _out = self.add(path)
+            body = (self.site / uid / '1.plan').read_bytes()
+            self.assertEqual(json.loads(body.decode('utf-8'))['version'], want, uid)
+            got = next(x for x in self.program_reads()['plans'] if x['uid'] == uid)
+            data = plancat.read_plan(body, got)
+            planlib.parse_bundle(data)                              # программа его принимает
+            library = Path(self.tmp.name) / ('library-' + uid)
+            pid = planlib.add(library, data, uid + '.plan', extra={'catalog': {'version': 1, 'author': {'name': 'Автор плана'}}})
+            self.assertEqual(planlib.bundle_bytes(planlib.bundle(library, pid)), body, uid)
+            self.assertEqual(planlib.bundle_sha(library, pid), entry['file']['sha256'], uid)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(plans.verify(self.site, self.planner), 0)
+        # файл новее программы каталог не берёт: это сказала бы и программа
+        newer = self.files / 'newer.plan.json'
+        newer.write_text(json.dumps(plan_data(uid='newer01', file_version=planlib.NEWEST + 1), ensure_ascii=False), encoding='utf-8')
+        with self.assertRaises(publish.Stop) as cm:
+            self.add(newer)
+        self.assertIn('файл плана новее программы', str(cm.exception))
 
     def test_markup_and_foreign_links_are_refused(self):
         for kw in ({'note': '<b>жирно</b>'}, {'note': 'смотри javascript:alert(1)'}, {'title': '<img src=x onerror=alert(1)>'},

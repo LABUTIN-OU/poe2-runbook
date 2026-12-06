@@ -247,6 +247,30 @@ class ParseTest(unittest.TestCase):
         self.assertTrue(itemcopy.same_item(dict(item, at=1), dict(old, at=2)))
         self.assertFalse(itemcopy.same_item(item, dict(old, ilvl=56)))
 
+    def test_item_improved_by_orbs_is_the_same_item(self):
+        """improved: тот же предмет, улучшенный сферами. Синий — по базе каталога и прежним свойствам (все на месте —
+        усиление, царская сфера, сущность только добавляют); редкий и уникальный — по имени; белый и другой уровень
+        предмета — нет."""
+        mod = lambda *ls: {'kind': 'explicit', 'lines': list(ls)}                      # noqa: E731
+        magic = {'rarity': 'magic', 'name': 'Гремящий скипетр деспота', 'base': 'Гремящий скипетр деспота',
+                 'base_en': 'Rattling Sceptre', 'ilvl': 36, 'mods': [mod('+2 к уровню всех камней умений приспешников')]}
+        more = dict(magic, name='Вельможеский Гремящий скипетр деспота', base='Вельможеский Гремящий скипетр деспота',
+                    mods=[mod('25% увеличение духа'), mod('+2 к уровню всех камней умений приспешников')])
+        rare = dict(more, rarity='rare', name='Громадная звезда', base='Гремящий скипетр',
+                    mods=more['mods'] + [mod('+20% к сопротивлению холоду')])
+        self.assertTrue(itemcopy.improved(magic, more))                 # усиление
+        self.assertTrue(itemcopy.improved(magic, rare))                 # царская сфера и возвышение
+        self.assertTrue(itemcopy.improved(rare, dict(rare, mods=rare['mods'][1:])))   # редкий с тем же именем — хаос
+        self.assertTrue(itemcopy.improved(dict(rare, rarity='unique'), dict(rare, rarity='unique', mods=[])))
+        self.assertFalse(itemcopy.improved(rare, dict(rare, name='Другая звезда')))
+        self.assertFalse(itemcopy.improved(magic, dict(more, mods=more['mods'][:1])))  # прежнего свойства нет
+        self.assertFalse(itemcopy.improved(magic, dict(more, ilvl=37)))
+        self.assertFalse(itemcopy.improved(magic, dict(more, base_en='Shrine Sceptre')))
+        self.assertFalse(itemcopy.improved(dict(magic, base_en=None), dict(more, base_en=None)))   # без каталога не узнать
+        self.assertFalse(itemcopy.improved(dict(magic, rarity='normal', mods=[]), more))           # белый
+        self.assertFalse(itemcopy.improved(more, magic))                # свойство пропало — другой предмет
+        self.assertFalse(itemcopy.improved(magic, dict(more, identified=False)))
+
     def test_crafted_and_desecrated_affixes_of_the_russian_client(self):
         """Настоящие копии: пометка стоит словом в начале заголовка аффикса — «Ремесленное Суффикс …», «Очернённое
         Префикс …» (у очернённого нет и списка меток после тире); в конце строки свойства пометки нет."""
@@ -269,6 +293,23 @@ class ParseTest(unittest.TestCase):
         # свойство с одним числом идёт в копии без диапазона
         self.assertEqual((sceptre['mods'][3]['lines'], sceptre['mods'][3]['values'], sceptre['mods'][3]['ranges']),
                          (['+2 к уровню всех камней умений приспешников'], [[2.0]], [[]]))
+
+    def test_veiled_line_with_the_builtin_labels(self):
+        """Задание 27: без каталога (встроенные подписи ru и en — те же строки игры) нераскрытое очернённое свойство тоже
+        узнаётся: заголовок без ступени, строка без чисел «Очернённый префикс» / «Desecrated Suffix»."""
+        ru = itemcopy.parse('Класс предмета: Шлемы\nРедкость: Редкий\nЗвериный гребень\nЧародейская тиара\n--------\n'
+                            'Уровень предмета: 70\n--------\n{ Префикс "Перламутровая" (Уровень: 5) — Мана }\n'
+                            '+86(80-89) к максимуму маны\n{ Префикс "Завуалированный" }\nОчернённый префикс\n')
+        self.assertEqual([itemcopy.veiled(m, ru['lang']) for m in ru['mods']], [None, 'prefix'])
+        self.assertEqual((ru['mods'][1]['name'], ru['mods'][1]['tier'], ru['mods'][1]['values']), ('Завуалированный', None, [[]]))
+        en = itemcopy.parse('Item Class: Rings\nRarity: Rare\nGale Whorl\nIron Ring\n--------\nItem Level: 40\n--------\n'
+                            '{ Suffix Modifier "Veiled" }\nDesecrated Suffix\n')
+        self.assertEqual([itemcopy.veiled(m, en['lang']) for m in en['mods']], ['suffix'])
+        # строка с числом и строка другого языка клиента — не она
+        mod = {'kind': 'explicit', 'gen': 'prefix', 'lines': ['Очернённый префикс'], 'values': [[]]}
+        self.assertIsNone(itemcopy.veiled(dict(mod, values=[[5.0]]), 'ru'))
+        self.assertIsNone(itemcopy.veiled(mod, 'en'))
+        self.assertEqual(itemcopy.veiled(mod), 'prefix')
 
     def test_shape_of_a_line(self):
         for line, shape, values in (
@@ -538,6 +579,31 @@ class ClientLanguageTest(unittest.TestCase):
                           '{ %s }' % c['uniqueMod'], line('flask_charges_gained_+%', '100'),
                           '{ %s }' % c['uniqueMod'], line('flask_charges_used_+%', '50'),
                           '--------', 'Kaom', 'Meginord'])
+
+    # имя нераскрытого аффикса в заголовке копии — строка игры UnifiedCraftingCategoryVeiled («Завуалированный»); его
+    # узнавание на имени не держится (условие ведущей к заданию 27): здесь оно — для правдивой копии
+    VEILED = {'ru': 'Завуалированный', 'en': 'Veiled', 'de': 'Verhüllt', 'es': 'Encriptado', 'fr': 'Crypté', 'ja': 'ヴェール',
+              'ko': '장막', 'pt': 'Oculto', 'th': 'ผนึก', 'zh-Hant': '隱匿'}
+
+    def test_veiled_line_in_every_language(self):
+        """Задание 27: нераскрытое очернённое свойство на любом из десяти языков клиента. Кость брошена, свойство не
+        раскрыто: заголовок аффикса без ступени, строка без чисел — «Очернённый префикс» / «Очернённый суффикс» (строки
+        игры ItemDisplayVeiledPrefix / ItemDisplayVeiledSuffix, каталог: copy). Строка узнаётся строками языка клиента;
+        место её стороны помощник крафта читает очернённым (вторая кость не ляжет), обычная строка — нет. Место раскрытия и его кнопку каталог
+        знает на каждом языке (ui: UnveilingUITitle, UnveilingWindowUnveilButton)."""
+        import craftplan
+        for lang, name in self.VEILED.items():
+            pack, c = self.cat['lang'][lang], self.cat['lang'][lang]['copy']
+            self.assertTrue(c.get('veiledPrefix') and c.get('veiledSuffix'), lang)
+            self.assertTrue((pack.get('ui') or {}).get('well') and (pack.get('ui') or {}).get('reveal'), lang)
+            for gen, label in (('prefix', c['veiledPrefix']), ('suffix', c['veiledSuffix'])):
+                text = self.copy_in(lang, [('prefix', 2, 'base_maximum_life', 25)]) + '\n{ %s }\n%s' % (
+                    c[gen].replace('{0}', name), label)
+                item = itemcopy.identify(self.cat, itemcopy.parse(text))
+                self.assertEqual((item['lang'], [itemcopy.veiled(m, lang) for m in item['mods']]), (lang, [None, gen]), gen)
+                thing = craftplan.copied_item(self.cat, item)
+                self.assertEqual([(m['side'], m['how']) for m in thing['mods']],
+                                 [('P', None), ('P' if gen == 'prefix' else 'S', 'desecrated')], (lang, gen))
 
     def test_unique_item_in_every_language(self):
         """Уникальный предмет на любом языке клиента: его свойства — свойства уникального (не аффиксы и не «прочее»),

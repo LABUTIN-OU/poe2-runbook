@@ -64,7 +64,7 @@ PLAIN_AMULET = AMULET.replace('--------\nАктивирует {node} (enchant)\n
 class DataTest(unittest.TestCase):
     """Откуда программа знает узлы зачарования: карта дерева и слой языка каталога."""
 
-    def test_tree_map_lists_anoints_and_leaves_the_unplaced_ones_off(self):
+    def test_tree_map_lists_anoints_and_marks_the_unplaced_ones_hidden(self):
         data = {'nodes': {
             '1': {'id': 'start', 'x': 0, 'y': 0, 'classStartIndex': 0},
             '2': {'id': 'small', 'x': 10, 'y': 0},
@@ -75,13 +75,25 @@ class DataTest(unittest.TestCase):
                   'recipe': ['PotentLiquidContempt', 'ConcentratedLiquidSuffering', 'ConcentratedLiquidIsolation']}},
             'edges': [{'from': 1, 'to': 2}, {'from': 2, 'to': 3}], 'classes': []}
         geo = treegeo.build(data)
-        self.assertEqual([n[0] for n in geo['nodes']], ['start', 'small', 'notable'])
+        # узел только для зачарования — на карте, на своём месте, скрытый: связей у него нет
+        self.assertEqual([n[0] for n in geo['nodes']], ['start', 'small', 'notable', 'DeliriumAnoint_Dominion'])
+        self.assertEqual(geo['hidden'], ['DeliriumAnoint_Dominion'])
+        self.assertEqual(len(geo['edges']), 2)
         an = geo['anoint']
         recipe = lambda nid: [an['emotions'][i] for i in an['nodes'][nid][1]]
         self.assertEqual(an['nodes']['notable'][0], 3)
         self.assertEqual(recipe('notable'), ['LiquidEnvy', 'LiquidParanoia', 'DilutedLiquidGuilt'])
         self.assertEqual(len(an['nodes']['notable']), 2)                      # на дереве: название — в nodes
         self.assertEqual(an['nodes']['DeliriumAnoint_Dominion'][2], 'Dominion')  # места нет: название здесь
+
+    def test_recipe_icons_follow_the_recipe_order(self):
+        geo = {'anoint': {'emotions': ['DilutedLiquidGuilt', 'LiquidEnvy', 'LiquidParanoia'],
+                          'nodes': {'n': [7, [1, 2, 0]], 'bad': [8, [1, 9]]}}}
+        cat = {'craft': {'icons': {'Liquid Envy': {'icon': 'cur-distilledenvy'},
+                                   'Diluted Liquid Guilt': {'icon': 'cur-diluteddistilledguilt'}}}}
+        self.assertEqual(anoint.recipe_icons(cat, geo, 'n'), ['cur-distilledenvy', None, 'cur-diluteddistilledguilt'])
+        self.assertEqual(anoint.recipe_icons(cat, geo, 'bad'), ['cur-distilledenvy', None])
+        self.assertEqual(anoint.recipe_icons(cat, geo, 'none'), [])
 
     def test_language_layer_knows_the_line_and_the_names(self):
         build = catalog_build()
@@ -106,10 +118,11 @@ class DataTest(unittest.TestCase):
         self.assertEqual(anoint.recipe(cat, geo, 'minion_offence15', 'ru'),
                          ['Жидкая зависть', 'Жидкая паранойя', 'Разбавленная жидкая вина'])
         self.assertEqual(anoint.name_of(cat, geo, 'minion_offence15', 'en', '?'), 'Splintering Force')
-        # узел без места на дереве узнаётся так же; на карте его нет
+        # узел без места на дереве узнаётся так же; на карте он есть — скрытый, на своём месте
         dom = anoint.on_item(cat, geo, itemcopy.parse(AMULET.format(node='Господство')))
         self.assertEqual(dom, [{'name': 'Господство', 'ids': ['DeliriumAnoint_Dominion']}])
-        self.assertNotIn('DeliriumAnoint_Dominion', geo['kind'])
+        self.assertIn('DeliriumAnoint_Dominion', geo['hidden'])
+        self.assertFalse(geo['near'].get('DeliriumAnoint_Dominion'))
         # одно русское название у двух узлов: без плана узел не выбрать
         two = anoint.on_item(cat, geo, itemcopy.parse(AMULET.format(node='Несломимый')))
         self.assertEqual(len(two[0]['ids']), 2)
@@ -287,6 +300,19 @@ class AppTest(AppBase):
         self.assertNotIn('anoint', cp)
         self.assertEqual(cp['rows'][0]['anoint'][0]['name'], 'Разбивающая сила')
 
+    def test_the_window_names_the_anointment_that_goes(self):
+        """Задание 35, Д: найденный амулет без зачарования против надетого с ним — строка «уйдёт: Активирует …» в «не в
+        счёт» окна помечена: anoint — имя узла и рецепт на языке страницы (строка игры — как была)."""
+        app = self.start(self.path_to('minion_offence15')[:-3])
+        self.wear(app, 'Разбивающая сила')
+        self.assertTrue(app.take_copy(PLAIN_AMULET))
+        gone = [o for o in app.view()['copy']['rows'][0]['answer']['offs'] if o['kind'] == 'gone']
+        self.assertEqual([(o['line'], o.get('anoint')) for o in gone],
+                         [('Активирует Разбивающая сила', {'name': 'Разбивающая сила',
+                                                          'recipe': ['Жидкая зависть', 'Жидкая паранойя', 'Разбавленная жидкая вина']})])
+        en = [o['anoint']['name'] for o in app.view('en')['copy']['rows'][0]['answer']['offs'] if o.get('anoint')]
+        self.assertEqual(en, ['Splintering Force'])
+
     def test_node_at_the_end_of_the_plan_branch(self):
         path = self.path_to('minion_offence15')
         app = self.start(path)
@@ -300,12 +326,13 @@ class AppTest(AppBase):
         self.assertEqual((before['total'], t['total'], t['taken']), (len(path), len(path) - 2, 1))
         self.assertNotIn('minion_offence15', [n['id'] for n in t['next']])
 
-    def test_node_without_a_place_on_the_tree(self):
+    def test_hidden_node_from_the_amulet_is_on_the_map(self):
+        # узел только для зачарования: очками дерева его не взять, но на карте он есть — скрытый, на своём месте
         app = self.start(self.path_to('minion_offence15')[:-3])
         self.wear(app, 'Господство')
         t = app.view()['tree']
-        self.assertEqual(t['anoint'], [{'id': None, 'name': 'Господство', 'slot': 'Амулет', 'amulet': True,
-                                        'state': 'out', 'node': 'DeliriumAnoint_Dominion'}])
+        self.assertEqual(t['anoint'], [{'id': 'DeliriumAnoint_Dominion', 'name': 'Господство', 'slot': 'Амулет',
+                                        'amulet': True, 'state': 'out', 'node': 'DeliriumAnoint_Dominion'}])
 
 
 class ItemsCheckTest(unittest.TestCase):
@@ -397,10 +424,11 @@ class PlanItemsTest(AppBase):
         saved = json.loads((self.root / 'build.json').read_text(encoding='utf-8'))
         self.assertEqual(saved['tree']['phases'][0]['items'], [{'id': 'minion_offence15', 'name': 'Разбивающая сила', 'slot': 'amulet'}])
         self.assertEqual(app.build_view()['treePlan']['tree']['versions'][0]['items'], [{'id': 'minion_offence15', 'slot': 'amulet'}])
-        # на амулете узла ещё нет: «на амулет» и чем зачаровать
+        # на амулете узла ещё нет: «на амулет», рецепт и значки его эмоций по порядку
         t = app.view()['tree']
         self.assertEqual(t['anoint'], [{'id': 'minion_offence15', 'name': 'Разбивающая сила', 'slot': 'Амулет', 'amulet': True,
-                                        'state': 'todo', 'recipe': ['Жидкая зависть', 'Жидкая паранойя', 'Разбавленная жидкая вина']}])
+                                        'state': 'todo', 'recipe': ['Жидкая зависть', 'Жидкая паранойя', 'Разбавленная жидкая вина'],
+                                        'icons': ['cur-distilledenvy', 'cur-distilledparanoia', 'cur-diluteddistilledguilt']}])
         # надел амулет с этим узлом: «по плану»; очередь и счёт дерева прежние — в пути версии узла нет
         before = (t['taken'], t['total'], [n['id'] for n in t['next']])
         self.wear(app, 'Разбивающая сила')
@@ -516,6 +544,8 @@ class StandInRunTest(AppBase):
         self.assertEqual((t['now'], t['phase'], t['target']['id']), ('start', 'Старт', 'dom'))
         self.assertEqual([(r['name'], r['state'], r.get('then')) for r in t['anoint']],
                          [('Господство', 'todo', 'Старт с Господством')])
+        self.assertEqual((t['target']['refund'], t['target']['take']), ([], []))
+        self.assertEqual((t['anoint'][0]['thenOut'], t['anoint'][0]['thenIn']), ([], []))
         self.wear(app, 'Господство')
         t = app.view()['tree']
         self.assertEqual((t['now'], 'target' in t), ('dom', False))

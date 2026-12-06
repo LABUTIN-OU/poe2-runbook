@@ -1,0 +1,944 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Данные новой версии игры одной командой — с проверками на выходе и понятным отказом.
+
+Вышла новая версия игры (день выхода 1.0 и любой большой патч):
+
+    python -I -X utf8 catalog/refresh.py --fetch --expect 1.0.0 --tree-fetch
+        1. Спрашивает у выгрузки только version.txt: там всё ещё прежняя версия (или не та, что ждём, --expect) —
+           стоп с кодом 4 «данные ещё не вышли»: повторить позже. Иначе качает исходные файлы каталога в
+           catalog/sources/<версия>/ (catalog/build.py fetch: откуда, размер, SHA-256 — в SOURCE.txt).
+        2. Проверяет формат каждого источника: те поля, которые читает сборщик каталога, и разумное число записей.
+           Поле пропало или таблица стала другой — отказ с кодом 3: какой файл, какого поля нет.
+        3. Таблиц игры на языках клиента (dat/, их кладёт catalog/dat_fetch.py) или выжимки poe2db (poe2db/) в новой
+           папке нет — отказ с кодом 3 и двумя путями: выгрузить их (dat_fetch.py) или взять от прежней версии
+           (--carry dat,poe2db — временно; что из-за этого будет по-английски, сказано в отчёте).
+        4. Собирает каталог в ЧЕРНОВИК (по умолчанию work/gameday/stage/ — рабочая папка, в репозиторий не идёт), а не
+           в catalog/data: python catalog/build.py.
+           Сборка упала — отказ с кодом 3 и концом её вывода.
+        5. Проверяет, что вышло: зон, баз, аффиксов, камней, уникальных, языков, текстов лога, названий — не меньше
+           половины прежнего; нет — отказ с кодом 3 («часть почти пуста»).
+        6. Дерево умений (--tree-fetch — файл GGG из poe2-skilltree-export; --tree ФАЙЛ — уже скачанный) и атлас (из
+           новых источников) — тоже в черновик: planner/treegeo.py и planner/atlasgeo.py.
+        7. Сравнивает черновик с тем, что стоит сейчас: зоны (по актам: новые, убранные, переименованные, другой
+           уровень), боссы зон, базы, камни, уникальные, семейства аффиксов, узлы дерева и атласа, классы и
+           восхождения. В конце — замечания сборщика о ручных таблицах (правила «Крафта», таблица статов): что они
+           называют, а в данных игры этого нет; чего не было в прежнем каталоге — с пометкой «НОВОЕ».
+           Руками, на каждую версию игры: признак «падает обычным предметом» (catalog/extra/drops.json; в файлах игры
+           его нет) — перечитать таблицу Cargo «items» вики (поля metadata_id, drop_enabled, is_drop_restricted;
+           rarity_id="normal"), положить файл заново с новыми date и game и пересобрать каталог.
+           Перед ними — строка о части «боссы» (удары боссов для блока программы): собрана ли и по расчёту какой
+           версии; была в прежнем каталоге, а в новом нет — «НОВОЕ».
+           Отчёт — в консоль и в <черновик>/report.json (--report — другое место).
+
+    python -I -X utf8 catalog/refresh.py --install [--stage ПАПКА]
+        Ставит проверенный черновик: catalog/data/<версия> и current.txt, дерево и атлас в planner/static (тем же
+        planner/treegeo.py / atlasgeo.py — уже по поставленному каталогу), файл GGG — в treedata/ggg (с SOURCE.txt),
+        и в planner/appversion.py — GAME = версия игры, BUILD = 1, если версия игры сменилась. Прежняя версия каталога
+        остаётся на диске (назад — current.txt). Программу перед этим закрыть: она читает каталог при запуске.
+
+    python -I -X utf8 catalog/refresh.py --early 1.0.0.1 --tree-fetch
+        Ранний каталог — до выгрузки repoe-fork: таблицы игры этой версии патча уже выгружены с сервера обновлений GGG
+        (catalog/dat_fetch.py -> catalog/sources/1.0.0.1/dat). Папка источников 1.0.0.1-early: зоны (world_areas.json —
+        из таблицы игры WorldAreas, catalog/dat_world.py), названия на языках, тексты лога — новой версии; базы, аффиксы,
+        камни, уникальные, руны, атлас, выжимка poe2db — копия прежней полной версии (в отчёте — «РАННИЙ КАТАЛОГ»).
+        Дальше — шаги 2–7 и --install, как обычно; версия каталога — 1.0.0.1-early. Полные данные потом — обычный --fetch:
+        прежней для его защиты «номер новый, таблицы старые» считается полная версия, от которой взят ранний каталог.
+
+Без сети (данные уже в catalog/sources): python -I -X utf8 catalog/refresh.py [--sources ПАПКА] — шаги 2–7.
+Коды выхода: 0 — готово; 2 — неверный вызов; 3 — отказ (формат, сборка, пустые данные); 4 — новых данных ещё нет.
+Для проверок: --root (папка проекта), --stage, --old-catalog, --old-static.
+"""
+import argparse
+import gzip
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent            # catalog/
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / 'planner'))
+import build  # noqa: E402 — источники и их адреса — те же, что у сборщика каталога
+import dat_world  # noqa: E402 — зоны из таблиц игры для раннего каталога
+import gamedata  # noqa: E402
+
+TREE_URL = 'https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/main/data.json'
+STAGE = Path('work') / 'gameday' / 'stage'      # черновик по умолчанию — внутри папки проекта, в рабочей папке
+OK, USAGE, REFUSED, NOT_YET = 0, 2, 3, 4
+
+# Что сборщик каталога читает из каждого источника (catalog/build.py): тип файла, сколько записей не меньше и какие поля
+# должны быть хотя бы у половины записей. Поле пропало — значит, выгрузка поменяла формат, и сборщик собрал бы пустую
+# или неверную часть молча.
+SHAPES = {
+    'world_areas.json': ('dict', 100, ('act', 'area_level', 'bosses', 'connections', 'has_waypoint', 'is_town', 'name',
+                                       'parent_town')),
+    'base_items.json': ('dict', 1000, ('domain', 'item_class', 'release_state', 'name', 'tags', 'drop_level',
+                                       'requirements', 'properties', 'visual_identity', 'implicits')),
+    'mods.json': ('dict', 1000, ('domain', 'generation_type', 'type', 'stats', 'spawn_weights', 'required_level', 'name')),
+    'stat_descriptions.json': ('list', 1000, ('ids', 'English')),
+    'skill_gems.json': ('dict', 200, ('base_item', 'gem_type', 'color', 'crafting_level', 'requirement_weights', 'tags')),
+    'skills.json': ('dict', 500, ('per_level', 'static', 'stats')),
+    'augments.json': ('dict', 50, ('categories', 'type_id')),
+    'item_classes.json': ('dict', 30, ('name',)),
+    'uniques.json': ('dict', 100, ('name', 'item_class', 'visual_identity')),
+}
+NDJSON = {'items.ndjson': (500, ('name', 'refName', 'namespace')), 'stats.ndjson': (500, ('ref', 'matchers'))}
+ATLAS_KEYS = ('passives', 'groups', 'orbit_radii', 'roots')
+# Таблицы игры (dat/): какого вида значения в столбцах. Программа выгрузки (pathofexile-dat) читает столбцы по схеме и
+# ширину строки со схемой не сверяет: схема отстала от патча — столбцы читаются со сдвигом, без ошибки. Сдвиг видно по
+# виду значений: где были строки, становятся числа или мусор.
+DAT_TYPES = {'Id': str, 'Name': str, 'Text': str, 'ShortName': str, 'Message': str, 'Act': int, 'AreaLevel': int,
+             'IsTown': bool, 'ItemClass': int, 'PassiveSkillGraphId': int, 'Quest': int, 'Order': int, 'NPCs': list,
+             'FlagsPresent': list, 'FlagsMissing': list, 'HasWaypoint': bool, 'Connections': list,
+             'Bosses_MonsterVarietiesKeys': list}
+# и опорные значения: то, что в таблице есть всегда
+DAT_ANCHORS = {
+    'WorldAreas': ('Id', lambda v: 'G1_1' in v, 'нет зоны G1_1'),
+    'BaseItemTypes': ('Id', lambda v: sum(1 for x in v if str(x).startswith('Metadata/')) * 10 >= len(v) * 9,
+                      'id не вида Metadata/…'),
+    'Characters': ('Id', lambda v: all(str(x).startswith('Metadata/Characters/') for x in v), 'id не вида Metadata/Characters/…'),
+    'NPCs': ('Id', lambda v: sum(1 for x in v if str(x).startswith('Metadata/')) * 10 >= len(v) * 9, 'id не вида Metadata/…'),
+    'ClientStrings': ('Id', lambda v: 'GameName' in v, 'нет строки GameName'),
+}
+TREE_KEYS = ('nodes', 'classes', 'groups')
+# части каталога, которые сверяются по числу записей с прежним каталогом
+PARTS = ('areas', 'bases', 'mods', 'gems', 'uniques', 'implicits', 'augments')
+# что пропадёт, если взять таблицы прежней версии (--carry dat): новые вещи и зоны останутся без названий на языках
+CARRY_COST = {
+    'dat': 'таблицы игры на языках клиента — от прежней версии: у новых зон, баз, узлов и боссов не будет названий на '
+           'языках клиента (на страницах — по-английски), реплик боссов новых актов нет (отмечать вручную); строки лога '
+           'об уровне, награде и гибели — прежние (меняются редко)',
+    'poe2db': 'веса свойств для помощника крафта — от прежней версии (новых свойств в них нет)',
+}
+
+
+class Refused(Exception):
+    """Отказ: данные не те, что ждёт сборщик. code — код выхода."""
+
+    def __init__(self, text, code=REFUSED):
+        super().__init__(text)
+        self.code = code
+
+
+def say(text=''):
+    print(text, flush=True)
+
+
+# --- источники ----------------------------------------------------------------------------------------------------
+
+def remote_version():
+    """Версия данных игры в выгрузке (version.txt) — без загрузки остального."""
+    return build.download(build.SOURCES['version.txt']).decode('utf-8').strip()
+
+
+def stem(version):
+    m = re.match(r'\s*(\d+)\.(\d+)\.(\d+)', version or '')
+    if not m:
+        return None
+    major, minor, patch = (int(x) for x in m.groups())
+    return '%d.%d.%d' % (0 if major == 4 else major, minor, patch)
+
+
+def installed_version(data_root):
+    try:
+        return (Path(data_root) / 'current.txt').read_text(encoding='utf-8').strip() or None
+    except OSError:
+        return None
+
+
+def check_ready(remote, installed, expect=None, same=False):
+    """Новые данные вышли? Отказ с кодом 4, если в выгрузке прежняя версия или не та версия игры, которую ждём.
+    same — для репетиции: та же версия, что стоит, — не отказ."""
+    if not re.fullmatch(r'[0-9A-Za-z._-]{1,40}', remote or ''):
+        raise Refused('выгрузка назвала странную версию: %r' % (remote or '')[:60])
+    if expect and stem(remote) != stem(expect):
+        raise Refused('в выгрузке данные версии %s, а ждём %s: выгрузку ещё не обновили — повторить позже'
+                      % (remote, expect), NOT_YET)
+    if installed and remote == installed and not same:
+        raise Refused('в выгрузке та же версия, что уже стоит (%s): новых данных ещё нет — повторить позже' % remote,
+                      NOT_YET)
+
+
+def _records(data, kind):
+    if kind == 'dict':
+        return [r for r in data.values() if isinstance(r, dict)] if isinstance(data, dict) else None
+    return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else None
+
+
+def check_shape(name, data, kind, least, keys):
+    """Замечания к одному источнику: [текст]. Пусто — формат тот, что ждёт сборщик."""
+    recs = _records(data, kind)
+    if recs is None:
+        return ['%s: ждали %s, а там %s' % (name, 'словарь записей' if kind == 'dict' else 'список записей',
+                                            type(data).__name__)]
+    out = []
+    if len(recs) < least:
+        out.append('%s: записей %d — меньше %d' % (name, len(recs), least))
+    for key in keys:
+        have = sum(1 for r in recs if key in r)
+        if recs and have * 2 < len(recs):
+            out.append('%s: нет поля «%s» (оно есть у %d из %d записей)' % (name, key, have, len(recs)))
+    return out
+
+
+def check_ndjson(name, text, least, keys):
+    rows = []
+    for k, line in enumerate(text.splitlines()):
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            return ['%s: строка %d — не JSON' % (name, k + 1)]
+    return check_shape(name, rows, 'list', least, keys)
+
+
+def check_dat(folder):
+    """Таблицы игры (dat/): каждая — {table, rows, columns} с нужными столбцами (catalog/extra/dat-export.json)."""
+    spec = json.loads((HERE / 'extra' / 'dat-export.json').read_text(encoding='utf-8'))
+    out = []
+    for t in spec['tables']:
+        path = folder / 'dat' / ('%s.json.gz' % t['name'])
+        if not path.is_file():
+            # optionalTable — таблица, которой в выгрузках прежних версий нет (названия умений): её отсутствие — не замечание
+            if not t.get('optionalTable'):
+                out.append('dat/%s.json.gz: нет файла' % t['name'])
+            continue
+        try:
+            doc = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
+        except (OSError, ValueError, EOFError) as e:
+            out.append('dat/%s.json.gz: не читается (%s)' % (t['name'], e))
+            continue
+        cols = doc.get('columns') if isinstance(doc, dict) else None
+        if not isinstance(cols, dict) or not doc.get('rows'):
+            out.append('dat/%s.json.gz: нет строк или столбцов' % t['name'])
+            continue
+        # optional — столбцы, которых в таблицах, выгруженных раньше, нет (связи зон): их отсутствие — не замечание
+        lost = [c for c in t['columns'] if c not in cols and c not in (t.get('optional') or ())]
+        if lost:
+            out.append('dat/%s.json.gz: нет столбцов %s' % (t['name'], ', '.join(lost)))
+            continue
+        for col in t['columns']:
+            if col not in cols:
+                continue
+            vals = cols[col]['en'] if isinstance(cols[col], dict) else cols[col]
+            kind = DAT_TYPES.get(col)
+            if kind is None or not isinstance(vals, list) or not vals:
+                continue
+            good = sum(1 for v in vals if isinstance(v, kind) and (kind is not int or not isinstance(v, bool)))
+            if good * 20 < len(vals) * 19:
+                out.append('dat/%s.json.gz: столбец %s — значения не того вида (%d из %d): схема программы выгрузки '
+                           'отстала от патча — столбцы прочитаны со сдвигом' % (t['name'], col, good, len(vals)))
+        anchor = DAT_ANCHORS.get(t['name'])
+        if anchor and anchor[0] in cols:
+            vals = cols[anchor[0]]['en'] if isinstance(cols[anchor[0]], dict) else cols[anchor[0]]
+            if not anchor[1](vals):
+                out.append('dat/%s.json.gz: %s — таблица прочитана не так' % (t['name'], anchor[2]))
+    for name in spec.get('files') or []:
+        if not (folder / 'dat' / (Path(name).name + '.gz')).is_file():
+            out.append('dat/%s.gz: нет файла' % Path(name).name)
+    return out
+
+
+def check_sources(folder, langs=('ru', 'en')):
+    """Все замечания к папке источников одной версии: [текст]. Пусто — сборщик получит то, что ждёт."""
+    folder = Path(folder)
+    out = []
+    try:
+        version = (folder / 'version.txt').read_text(encoding='utf-8').strip()
+        if not re.fullmatch(r'[0-9A-Za-z._-]{1,40}', version):
+            out.append('version.txt: странная версия %r' % version[:60])
+    except OSError:
+        out.append('version.txt: нет файла')
+    for name, (kind, least, keys) in SHAPES.items():
+        path = folder / name
+        if not path.is_file():
+            out.append('%s: нет файла' % name)
+            continue
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except ValueError as e:
+            out.append('%s: не JSON (%s)' % (name, e))
+            continue
+        out += check_shape(name, data, kind, least, keys)
+    for lang in langs:
+        for part, (least, keys) in NDJSON.items():
+            name = '%s-%s' % (lang, part)
+            path = folder / name
+            if not path.is_file():
+                out.append('%s: нет файла' % name)
+            else:
+                out += check_ndjson(name, path.read_text(encoding='utf-8'), least, keys)
+    path = folder / 'Atlas.min.json'
+    if not path.is_file():
+        out.append('Atlas.min.json: нет файла')
+    else:
+        try:
+            atlas = json.loads(path.read_text(encoding='utf-8'))
+            lost = [k for k in ATLAS_KEYS if not isinstance(atlas, dict) or k not in atlas]
+            if lost:
+                out.append('Atlas.min.json: нет разделов %s' % ', '.join(lost))
+        except ValueError as e:
+            out.append('Atlas.min.json: не JSON (%s)' % e)
+    return out
+
+
+def check_tree(data):
+    """Замечания к файлу дерева GGG (poe2-skilltree-export data.json)."""
+    if not isinstance(data, dict):
+        return ['дерево: ждали словарь, а там %s' % type(data).__name__]
+    out = ['дерево: нет раздела «%s»' % k for k in TREE_KEYS if k not in data]
+    nodes = data.get('nodes')
+    if isinstance(nodes, dict):
+        recs = [n for n in nodes.values() if isinstance(n, dict)]
+        if len(recs) < 1000:
+            out.append('дерево: узлов %d — меньше 1000' % len(recs))
+        for key in ('id', 'name', 'x', 'y', 'out', 'in'):
+            have = sum(1 for n in recs if key in n)
+            if recs and have * 2 < len(recs):
+                out.append('дерево: у узлов нет поля «%s» (есть у %d из %d)' % (key, have, len(recs)))
+    elif 'nodes' in data:
+        out.append('дерево: узлы — не словарь')
+    return out
+
+
+# Таблицы, по которым видно, пересобрала ли выгрузка данные: version.txt она меняет раньше (после выхода 0.4.0 и 0.5.0 —
+# через 2 часа), чем сами таблицы (через 8–24 часа).
+FRESH_FILES = ('world_areas.json', 'base_items.json', 'mods.json')
+
+
+def stale_guard(folder, sources_root, old_version, same=False):
+    """Версия игры в version.txt новая, а таблицы — байт в байт прежней версии: выгрузку ещё не пересобрали. Отказ
+    с кодом 4. Для поправки внутри версии (тот же номер игры) таблицы и правда бывают те же — тогда не отказ."""
+    if same or not old_version:
+        return
+    old = Path(sources_root) / old_version
+    try:
+        new_version = (Path(folder) / 'version.txt').read_text(encoding='utf-8').strip()
+    except OSError:
+        return
+    if not old.is_dir() or old.resolve() == Path(folder).resolve() or stem(new_version) == stem(old_version):
+        return
+    digest = lambda f: hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else None  # noqa: E731
+    same_files = [n for n in FRESH_FILES if digest(Path(folder) / n) and digest(Path(folder) / n) == digest(old / n)]
+    if len(same_files) == len(FRESH_FILES):
+        raise Refused('version.txt выгрузки уже %s, а таблицы (%s) — те же, что у %s: выгрузку ещё не пересобрали '
+                      '(version.txt она меняет раньше таблиц) — повторить позже' % (
+                          new_version, ', '.join(FRESH_FILES), old_version), NOT_YET)
+
+
+def probe_fresh(old_folder, same=False):
+    """До полной загрузки: файл зон выгрузки (2 МБ) тот же, что у прежней версии, — таблицы ещё не пересобраны: отказ с
+    кодом 4, и ничего больше не качается (current.txt источников не трогается)."""
+    if same or old_folder is None or not (Path(old_folder) / 'world_areas.json').is_file():
+        return
+    body = build.download(build.SOURCES['world_areas.json'])
+    if hashlib.sha256(body).hexdigest() == hashlib.sha256((Path(old_folder) / 'world_areas.json').read_bytes()).hexdigest():
+        raise Refused('version.txt выгрузки новый, а файл зон тот же, что у %s: таблицы ещё не пересобраны — повторить '
+                      'позже (ничего не скачано)' % Path(old_folder).name, NOT_YET)
+
+
+def carry(old, new, what):
+    """Берёт часть источников (dat — таблицы игры на языках, poe2db — выжимка poe2db) от прежней версии: копия
+    папки и строка в SOURCE.txt нового. Возвращает, что взято."""
+    done = []
+    for part in what:
+        src, dst = Path(old) / part, Path(new) / part
+        if dst.is_dir() or not src.is_dir():
+            continue
+        shutil.copytree(src, dst)
+        done.append(part)
+    if done:
+        with open(Path(new) / 'SOURCE.txt', 'a', encoding='utf-8') as f:
+            f.write('\nВзято от прежней версии %s (catalog/refresh.py --carry, %s), временно до своей выгрузки: %s\n'
+                    % (Path(old).name, time.strftime('%Y-%m-%d %H:%M'), ', '.join(p + '/' for p in done)))
+    return done
+
+
+# --- ранний каталог (до выгрузки repoe-fork) ------------------------------------------------------------------------
+
+EARLY = '-early'            # метка версии раннего каталога: 1.0.0.1-early
+EARLY_SKIP = ('SOURCE.txt', 'version.txt', 'world_areas.json', 'early.json')
+EARLY_OLD = 'базы, аффиксы, камни, уникальные, руны, атлас, веса крафта'
+
+
+def early_base(sources_root, version):
+    """Ранний каталог (у папки источников есть early.json): от какой полной версии взяты базы, аффиксы, камни. Иначе None."""
+    if not version:
+        return None
+    try:
+        base = json.loads((Path(sources_root) / version / 'early.json').read_text(encoding='utf-8')).get('base')
+    except (OSError, ValueError, AttributeError):
+        return None
+    return base if isinstance(base, str) and base else None
+
+
+def make_early(sources_root, patch, base):
+    """Папка источников раннего каталога <patch>-early: таблицы игры (dat/) — новой версии (catalog/dat_fetch.py положил их
+    в <patch>/dat), world_areas.json — из её таблицы зон (catalog/dat_world.py), остальное — копия полной версии base.
+    current.txt источников называет её (как после --fetch). -> папка. Таблиц нет или они без связей зон — отказ."""
+    root = Path(sources_root)
+    dat = root / patch / 'dat'
+    if not (dat / 'WorldAreas.json.gz').is_file():
+        raise Refused('таблиц игры %s нет (%s): сначала catalog/dat_fetch.py' % (patch, dat))
+    if not base or not (root / base).is_dir() or (root / base).resolve() == (root / patch).resolve():
+        raise Refused('нет полной прежней версии источников, от которой брать %s (%s)' % (EARLY_OLD, base or '—'))
+    early = root / (patch + EARLY)
+    if early.exists():
+        shutil.rmtree(early)
+    early.mkdir(parents=True)
+    for f in sorted((root / base).iterdir()):
+        if f.is_file() and f.name not in EARLY_SKIP:
+            shutil.copyfile(f, early / f.name)
+        elif f.is_dir() and f.name != 'dat':
+            shutil.copytree(f, early / f.name)
+    shutil.copytree(dat, early / 'dat')
+    try:
+        world = dat_world.world_from_dat(early)
+    except dat_world.WorldError as e:
+        shutil.rmtree(early)
+        raise Refused('ранний каталог: %s' % e)
+    found = dat_world.check_world(world)
+    if found:
+        shutil.rmtree(early)
+        raise Refused('ранний каталог: таблица зон %s прочитана не так:\n  %s' % (patch, '\n  '.join(found)))
+    body = json.dumps(world, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    (early / 'world_areas.json').write_bytes(body)
+    (early / 'version.txt').write_text(patch + EARLY, encoding='utf-8')
+    (early / 'early.json').write_text(json.dumps({'patch': patch, 'base': base, 'made': time.strftime('%Y-%m-%d %H:%M')},
+                                                 ensure_ascii=False) + '\n', encoding='utf-8')
+    old_note = (root / base / 'SOURCE.txt').read_text(encoding='utf-8') if (root / base / 'SOURCE.txt').is_file() else ''
+    (early / 'SOURCE.txt').write_text(
+        'РАННИЙ КАТАЛОГ %s%s (catalog/refresh.py --early, %s) — до выгрузки repoe-fork этой версии:\n'
+        '  dat/ — таблицы игры %s с сервера обновлений GGG (catalog/dat_fetch.py; запись — dat/SOURCE.txt);\n'
+        '  world_areas.json — из dat/WorldAreas и dat/MonsterVarieties (catalog/dat_world.py): зон %d, %d байт, SHA-256 %s;\n'
+        '  остальное (%s) — копия источников %s, ниже — их запись.\n\n%s' % (
+            patch, EARLY, time.strftime('%Y-%m-%d %H:%M'), patch, len(world), len(body), hashlib.sha256(body).hexdigest(),
+            EARLY_OLD, base, old_note), encoding='utf-8')
+    (root / 'current.txt').write_text(patch + EARLY + '\n', encoding='utf-8')
+    return early
+
+
+# --- что получилось -----------------------------------------------------------------------------------------------
+
+def counts(cat):
+    """Сколько чего в каталоге: {часть: число}."""
+    out = {p: len((cat or {}).get(p) or {}) for p in PARTS}
+    out['languages'] = len((cat or {}).get('lang') or {})
+    out['logs'] = len((cat or {}).get('logs') or [])
+    out['names'] = len((cat or {}).get('namePacks') or [])
+    out['craft'] = len(((cat or {}).get('craft') or {}).get('pages') or {})
+    return out
+
+
+def check_built(new, old):
+    """Каталог собрался не пустым: каждая часть — не меньше половины прежней. [текст замечания]."""
+    a, b = counts(old), counts(new)
+    out = []
+    for part, was in a.items():
+        if was and b.get(part, 0) * 2 < was:
+            out.append('часть «%s» почти пуста: было %d, стало %d' % (part, was, b.get(part, 0)))
+    return out
+
+
+def builder_notes(cat):
+    """Замечания сборщика каталога (catalog/build.py) о ручных таблицах: что они называют, а в данных игры этого нет.
+    Правила «Крафта» (catalog/extra/craft.json -> craft.notes: средство или сущность, которых нет в таблице предметов;
+    свойства без данных) и таблица статов (catalog/extra/stats.json -> stats.missing). Сборку они не останавливают, а
+    в её выводе (build.log черновика) их не видно — поэтому идут в отчёт. [текст]."""
+    out = ['крафт: %s' % n for n in ((cat or {}).get('craft') or {}).get('notes') or []]
+    missing = ((cat or {}).get('stats') or {}).get('missing') or []
+    if missing:
+        out.append('статы: в таблице статов свойства, которых нет в данных игры: %s' % '; '.join(missing))
+    return out
+
+
+def boss_report(build_out, old, new):
+    """Часть «боссы» каталога в отчёте: строка сборщика («боссы: …», её печатает catalog/build.py — boss_part) и была ли
+    часть в прежнем каталоге, есть ли в новом (файл bosses.json.gz в папке версии). Удары считает раздел «Боссы» сайта
+    (work/site/tools/bosses/calc.py) из таблиц игры этой версии. Нет расчёта — части нет: сборка каталога не падает, а
+    блок боссов в программе пропадает молча — поэтому это стоит в отчёте. {line, was, now}."""
+    line = next((ln.strip() for ln in (build_out or '').splitlines() if ln.startswith('боссы:')), None)
+    has = lambda cat: bool((cat or {}).get('dir')) and (Path(cat['dir']) / 'bosses.json.gz').is_file()   # noqa: E731
+    return {'line': line, 'was': has(old), 'now': has(new)}
+
+
+def damage_report(build_out, old, new):
+    """Часть «урон» каталога в отчёте — как часть «боссы»: строка сборщика («урон: …», её печатает catalog/build.py —
+    damage_part) и была ли часть в прежнем каталоге, есть ли в новом (damage.json.gz в папке версии). Числа урона героя
+    (время боя на странице) собирает catalog/build_damage.py из таблиц игры выгрузки бестиария
+    work/bestiary/gamedata/<версия>. Нет таблиц — части нет: сборка каталога не падает, время боя пропадает молча —
+    поэтому это стоит в отчёте. {line, was, now}."""
+    line = next((ln.strip() for ln in (build_out or '').splitlines() if ln.startswith('урон:')), None)
+    has = lambda cat: bool((cat or {}).get('dir')) and (Path(cat['dir']) / 'damage.json.gz').is_file()   # noqa: E731
+    return {'line': line, 'was': has(old), 'now': has(new)}
+
+
+def tree_nodes(data):
+    """Узлы дерева GGG: {id: название} (без «мастерств»-украшений) и классы {класс: [восхождения]}."""
+    nodes = {}
+    for n in ((data or {}).get('nodes') or {}).values():
+        if isinstance(n, dict) and n.get('id') and not n.get('isMastery'):
+            nodes[n['id']] = n.get('name') or ''
+    classes = {}
+    for c in (data or {}).get('classes') or []:
+        if isinstance(c, dict) and c.get('name'):
+            classes[c['name']] = sorted(a.get('id') or a.get('name') for a in c.get('ascendancies') or []
+                                        if isinstance(a, dict))
+    return nodes, classes
+
+
+def geo_nodes(path):
+    """Узлы файла геометрии страницы (planner/static/tree.json, atlas.json): {id: название}; классы {класс: [вознес.]}."""
+    try:
+        geo = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None, {}
+    nodes = {n[0]: n[4] if len(n) > 4 else '' for n in geo.get('nodes') or [] if isinstance(n, list) and n}
+    classes = {c['id']: sorted(a.get('id') for a in c.get('ascendancies') or [])
+               for c in geo.get('classes') or [] if isinstance(c, dict) and c.get('id')}
+    return nodes, classes
+
+
+def atlas_nodes(data):
+    return {p['id']: p.get('name') or '' for p in ((data or {}).get('passives') or {}).values()
+            if isinstance(p, dict) and p.get('id') and not p.get('is_icon_only')}
+
+
+def diff_names(old, new):
+    """Два словаря {ключ: название} -> {added: [(ключ, название)], removed: [...], renamed: [(ключ, было, стало)]}."""
+    old, new = old or {}, new or {}
+    return {'added': sorted((k, new[k]) for k in set(new) - set(old)),
+            'removed': sorted((k, old[k]) for k in set(old) - set(new)),
+            'renamed': sorted((k, old[k], new[k]) for k in set(old) & set(new) if old[k] != new[k])}
+
+
+def compare(old, new, old_tree=None, new_tree=None, old_atlas=None, new_atlas=None):
+    """Что изменилось в данных игры: словарь разделов для отчёта."""
+    oa, na = (old or {}).get('areas') or {}, (new or {}).get('areas') or {}
+    zones = diff_names({c: a.get('name') for c, a in oa.items()}, {c: a.get('name') for c, a in na.items()})
+    zones['level'] = sorted((c, oa[c].get('level'), na[c].get('level')) for c in set(oa) & set(na)
+                            if oa[c].get('level') != na[c].get('level'))
+    zones['added'] = [(c, n, na[c].get('act'), na[c].get('level')) for c, n in zones['added']]
+    zones['removed'] = [(c, n, oa[c].get('act'), oa[c].get('level')) for c, n in zones['removed']]
+    bosses = {'added': [], 'removed': []}
+    for code in sorted(set(oa) | set(na)):
+        was = set((oa.get(code) or {}).get('bosses') or [])
+        now = set((na.get(code) or {}).get('bosses') or [])
+        bosses['added'] += [(code, b) for b in sorted(now - was)]
+        bosses['removed'] += [(code, b) for b in sorted(was - now)]
+    name_of = lambda part, cat: {k: (v or {}).get('name') for k, v in ((cat or {}).get(part) or {}).items()}  # noqa: E731
+    out = {'version': [(old or {}).get('version'), (new or {}).get('version')],
+           'counts': [counts(old), counts(new)], 'zones': zones, 'bosses': bosses,
+           'bases': diff_names(name_of('bases', old), name_of('bases', new)),
+           'gems': diff_names(name_of('gems', old), name_of('gems', new)),
+           'uniques': diff_names({k: k for k in (old or {}).get('uniques') or {}},
+                                 {k: k for k in (new or {}).get('uniques') or {}}),
+           'mods': diff_names({k: k for k in (old or {}).get('mods') or {}}, {k: k for k in (new or {}).get('mods') or {}})}
+    was = set(builder_notes(old))
+    out['notes'] = [(n, n not in was) for n in builder_notes(new)]      # (текст, не было в прежнем каталоге)
+    if new_tree is not None:
+        (on, oc), (nn, nc) = old_tree or ({}, {}), new_tree
+        out['tree'] = diff_names(on, nn)
+        out['classes'] = {'added': sorted(set(nc) - set(oc)), 'removed': sorted(set(oc) - set(nc)),
+                          'new': {c: nc[c] for c in sorted(set(nc) - set(oc))},
+                          'ascendancies': sorted((c, sorted(set(nc[c]) - set(oc[c])), sorted(set(oc[c]) - set(nc[c])))
+                                                 for c in nc if c in oc and set(nc[c]) != set(oc[c]))}
+    if new_atlas is not None:
+        out['atlas'] = diff_names(old_atlas or {}, new_atlas)
+    return out
+
+
+def _few(rows, n=12, fmt=str):
+    rows = list(rows)
+    text = ', '.join(fmt(r) for r in rows[:n])
+    return text + (' … и ещё %d' % (len(rows) - n) if len(rows) > n else '')
+
+
+def report_text(rep):
+    """Отчёт сравнения словами."""
+    lines = []
+    old_v, new_v = rep['version']
+    if rep.get('early'):
+        lines.append('РАННИЙ КАТАЛОГ (до выгрузки repoe-fork): зоны, названия на языках, тексты лога — из таблиц игры %s; '
+                     '%s — от %s: их строки ниже — не изменения игры' % (rep['early']['patch'], EARLY_OLD,
+                                                                         rep['early']['base']))
+    lines.append('Данные игры: %s -> %s (версия игры %s -> %s)' % (old_v, new_v, stem(old_v), stem(new_v)))
+    a, b = rep['counts']
+    lines.append('Части: ' + '; '.join('%s %d -> %d' % (k, a.get(k, 0), b.get(k, 0)) for k in b))
+    z = rep['zones']
+    acts = {}
+    for c, n, act, lvl in z['added']:
+        acts.setdefault(act, []).append('%s «%s» (%s)' % (c, n, lvl))
+    lines.append('Зоны: новых %d, убрано %d, переименовано %d, другой уровень у %d' % (
+        len(z['added']), len(z['removed']), len(z['renamed']), len(z['level'])))
+    for act in sorted(acts, key=lambda x: (x is None, x if isinstance(x, int) else 0)):
+        lines.append('  новые, акт %s: %s' % (act, _few(acts[act], 30)))
+    if z['removed']:
+        lines.append('  убраны: %s' % _few(z['removed'], 30, lambda r: '%s «%s»' % (r[0], r[1])))
+    if z['renamed']:
+        lines.append('  переименованы: %s' % _few(z['renamed'], 20, lambda r: '%s «%s» -> «%s»' % r))
+    if z['level']:
+        lines.append('  другой уровень: %s' % _few(z['level'], 20, lambda r: '%s %s -> %s' % r))
+    bo = rep['bosses']
+    lines.append('Боссы зон: новых %d, убрано %d' % (len(bo['added']), len(bo['removed'])))
+    if bo['added']:
+        lines.append('  новые: %s' % _few(bo['added'], 30, lambda r: '%s %s' % r))
+    if bo['removed']:
+        lines.append('  убраны: %s' % _few(bo['removed'], 30, lambda r: '%s %s' % r))
+    for key, title in (('bases', 'Базы'), ('gems', 'Камни'), ('uniques', 'Уникальные'), ('mods', 'Семейства аффиксов')):
+        d = rep[key]
+        lines.append('%s: новых %d, убрано %d, переименовано %d' % (title, len(d['added']), len(d['removed']),
+                                                                   len(d['renamed'])))
+        if key in ('gems', 'uniques', 'bases') and d['removed']:
+            lines.append('  убраны: %s' % _few(d['removed'], 15, lambda r: r[1] or r[0]))
+    if 'tree' in rep:
+        t = rep['tree']
+        lines.append('Дерево умений: узлов новых %d, убрано %d, переименовано %d' % (
+            len(t['added']), len(t['removed']), len(t['renamed'])))
+        c = rep['classes']
+        if c['added'] or c['removed'] or c['ascendancies']:
+            lines.append('  классы: новые %s; убраны %s; восхождения: %s' % (
+                ', '.join('%s (%s)' % (k, ', '.join(c['new'].get(k) or [])) for k in c['added']) or '—',
+                ', '.join(c['removed']) or '—',
+                '; '.join('%s +%s −%s' % (k, ','.join(p) or '—', ','.join(m) or '—') for k, p, m in c['ascendancies'])
+                or 'без перемен'))
+    else:
+        lines.append('Дерево умений: не обновлялось (нет --tree / --tree-fetch)')
+    if 'atlas' in rep:
+        t = rep['atlas']
+        lines.append('Атлас: узлов новых %d, убрано %d, переименовано %d' % (
+            len(t['added']), len(t['removed']), len(t['renamed'])))
+    boss = rep.get('bossPart') or {}
+    if boss.get('line') or boss.get('was') or boss.get('now'):
+        said = (boss.get('line') or '')[len('боссы:'):].strip()
+        lines.append('Боссы в программе: %s' % (said or ('часть есть' if boss.get('now') else 'сборщик о части ничего не сказал')))
+        if boss.get('was') and not boss.get('now'):
+            lines.append('  НОВОЕ — в прежнем каталоге часть о боссах была, в новом её нет: блок боссов в программе пропадёт; '
+                         'расчёт — work/site/tools/bosses/calc.py из таблиц игры новой версии, затем собрать каталог заново')
+    dmg = rep.get('damagePart') or {}
+    if dmg.get('line') or dmg.get('was') or dmg.get('now'):
+        said = (dmg.get('line') or '')[len('урон:'):].strip()
+        lines.append('Урон героя в программе: %s' % (said or ('часть есть' if dmg.get('now') else
+                                                            'сборщик о части ничего не сказал')))
+        if dmg.get('was') and not dmg.get('now'):
+            lines.append('  НОВОЕ — в прежнем каталоге часть об уроне героя была, в новом её нет: времени боя на странице не '
+                         'будет; таблицы — work/site/tools/bosses/fetch.py этой версии, затем собрать каталог заново')
+    notes = rep.get('notes') or []
+    if notes:
+        lines.append('Ручные таблицы (правила «Крафта», статы) — замечаний сборщика: %d, новых %d' % (
+            len(notes), sum(1 for _, fresh in notes if fresh)))
+        lines += ['  %s%s' % ('НОВОЕ — ' if fresh else '', n) for n, fresh in notes]
+    else:
+        lines.append('Ручные таблицы (правила «Крафта», статы): замечаний сборщика нет')
+    return '\n'.join(lines)
+
+
+# --- шаги ---------------------------------------------------------------------------------------------------------
+
+def clear_stage(stage, folder):
+    """Черновик — заново, кроме прежних карт деревьев (old-static: их кладёт --install перед первой установкой новой
+    версии игры). В день выхода каталог собирают не раз (данные → расчёт ударов боссов → ещё раз): сравнение дерева и
+    атласа (catalog/check_game.py --old-static) должно идти с картами прежней игры, а не с картами первой установки.
+    Прежние карты другой версии игры (old-static/for.txt) — уходят."""
+    stage = Path(stage)
+    if not stage.exists():
+        return
+    try:
+        building = stem((Path(folder) / 'version.txt').read_text(encoding='utf-8').strip())
+    except OSError:
+        building = None
+    keep = stage / 'old-static'
+    try:
+        mine = (keep / 'for.txt').read_text(encoding='utf-8').strip()
+    except OSError:
+        mine = None
+    for p in list(stage.iterdir()):
+        if p.name == 'old-static' and building and mine == building:
+            continue
+        shutil.rmtree(p) if p.is_dir() else p.unlink()
+
+
+def run_tool(args, what):
+    """Запуск сборщика или генератора: [python, -I, -X utf8, …]. Упал — отказ с концом вывода."""
+    t = time.time()
+    done = subprocess.run([sys.executable, '-I', '-X', 'utf8'] + [str(a) for a in args], capture_output=True,
+                          text=True, encoding='utf-8', errors='replace')
+    if done.returncode != 0:
+        tail = '\n'.join((done.stdout + done.stderr).strip().splitlines()[-12:])
+        raise Refused('%s упал (код %d) — вероятно, формат данных изменился:\n%s' % (what, done.returncode, tail))
+    return done.stdout, time.time() - t
+
+
+def set_game_version(appversion_path, game):
+    """planner/appversion.py: GAME = версия игры, BUILD = 1 (правило номеров: новая версия игры — сборки с 1).
+    Возвращает (было, стало) или None, если версия та же."""
+    path = Path(appversion_path)
+    text = path.read_bytes().decode('utf-8')
+    m = re.search(r"^GAME = '([0-9.]+)'", text, re.M)
+    if not m or not re.search(r'^BUILD = \d+', text, re.M):
+        raise Refused('%s: не найдены строки GAME = … и BUILD = …' % path)
+    if m.group(1) == game:
+        return None
+    text = re.sub(r"^GAME = '[0-9.]+'", "GAME = '%s'" % game, text, count=1, flags=re.M)
+    text = re.sub(r'^BUILD = \d+', 'BUILD = 1', text, count=1, flags=re.M)
+    path.write_bytes(text.encode('utf-8'))
+    return m.group(1), game
+
+
+def stage_tree(src, stage_static):
+    """Файл дерева GGG -> копия в черновике: data.json и SOURCE-запись. Возвращает (данные, путь копии)."""
+    data = json.loads(Path(src).read_text(encoding='utf-8'))
+    found = check_tree(data)
+    if found:
+        raise Refused('Файл дерева не того формата:\n  ' + '\n  '.join(found))
+    stage_static.mkdir(parents=True, exist_ok=True)
+    dst = stage_static / 'ggg-data.json'
+    if Path(src).resolve() != dst.resolve():
+        shutil.copyfile(src, dst)
+    return data, dst
+
+
+def tree_source_note(path, url):
+    body = Path(path).read_bytes()
+    data = json.loads(body.decode('utf-8'))
+    return ('Path of Exile 2 passive skill tree data, published by Grinding Gear Games.\n'
+            'Source: %s\nRepository: https://github.com/grindinggear/poe2-skilltree-export\nFetched: %s\n'
+            'Size: %d bytes\nSHA-256: %s\nTree: %s, nodes: %d, edges: %d\n'
+            % (url, time.strftime('%Y-%m-%d %H:%M'), len(body), hashlib.sha256(body).hexdigest(), data.get('tree'),
+               len(data.get('nodes') or {}), len(data.get('edges') or [])))
+
+
+def prepare(args, root, timing):
+    """Шаги 1–7: черновик и отчёт. Возвращает отчёт (словарь)."""
+    sources_root = Path(args.sources) if args.sources else root / 'catalog' / 'sources'
+    data_root = Path(args.old_catalog) if args.old_catalog else root / 'catalog' / 'data'
+    static = Path(args.old_static) if args.old_static else root / 'planner' / 'static'
+    stage = Path(args.stage) if args.stage else root / STAGE
+    old_version = installed_version(data_root)
+    # стоит ранний каталог: «прежняя версия» для защит «таблицы ещё не пересобраны» — полная, от которой он взят
+    full_version = early_base(sources_root, old_version) or old_version
+    early = getattr(args, 'early', None)
+    t = time.time()
+    if early:
+        if args.expect and stem(early) != stem(args.expect):
+            raise Refused('таблицы игры версии %s, а ждём %s' % (early, args.expect), NOT_YET)
+        folder = make_early(sources_root, early, full_version)
+        timing['early'] = time.time() - t
+        say('== РАННИЙ КАТАЛОГ: зоны, названия и тексты лога — из таблиц игры %s; %s — от %s' % (
+            early, EARLY_OLD, full_version))
+    elif args.fetch:
+        remote = remote_version()
+        check_ready(remote, old_version, args.expect, getattr(args, 'allow_same', False))
+        if stem(remote) != stem(full_version):
+            probe_fresh(sources_root / full_version if full_version else None, getattr(args, 'allow_same', False))
+        say('== выгрузка: версия %s — качаю исходные файлы в %s' % (remote, sources_root / remote))
+        folder = build.fetch(sources_root, args.lang)
+        timing['fetch'] = time.time() - t
+    else:
+        folder = build.current(sources_root)
+        version = (folder / 'version.txt').read_text(encoding='utf-8').strip() if (folder / 'version.txt').is_file() else ''
+        if args.expect and stem(version) != stem(args.expect):
+            raise Refused('в источниках данные версии %s, а ждём %s' % (version or '?', args.expect), NOT_YET)
+    say('== источники: %s' % folder)
+    if not early:
+        stale_guard(folder, sources_root, full_version, getattr(args, 'allow_same', False))
+    # таблицы игры на языках и выжимка poe2db: нет — от прежней версии, только если так сказано
+    old_sources = sources_root / old_version if old_version and (sources_root / old_version).is_dir() else None
+    want = [p for p in ('dat', 'poe2db') if not (folder / p).is_dir()]
+    asked = [p for p in (args.carry or '').split(',') if p]
+    if want and old_sources is not None and old_sources.resolve() != folder.resolve():
+        taken = carry(old_sources, folder, [p for p in want if p in asked])
+        for p in taken:
+            say('== ВЗЯТО ОТ ПРЕЖНЕЙ ВЕРСИИ %s: %s/ — %s' % (old_sources.name, p, CARRY_COST[p]))
+        want = [p for p in want if p not in taken]
+    if want:
+        raise Refused('в источниках %s нет %s. Либо выгрузить их (dat — catalog/dat_fetch.py --dest <папка>/dat), '
+                      'либо взять от прежней версии: --carry %s (%s)' % (
+                          folder, ', '.join(p + '/' for p in want), ','.join(want),
+                          '; '.join(CARRY_COST[p] for p in want)))
+    t = time.time()
+    found = check_sources(folder, args.lang) + check_dat(folder)
+    timing['check'] = time.time() - t
+    if found:
+        raise Refused('Формат исходных данных изменился — сборщик каталога их не поймёт (%s):\n  %s'
+                      % (folder, '\n  '.join(found)))
+    say('== формат источников: как ждёт сборщик')
+    clear_stage(stage, folder)
+    (stage / 'data').mkdir(parents=True)
+    out, timing['build'] = run_tool([HERE / 'build.py', '--sources', folder, '--out', stage / 'data', '--lang']
+                                    + list(args.lang), 'сборщик каталога (catalog/build.py)')
+    (stage / 'build.log').write_text(out, encoding='utf-8')
+    new = gamedata.load(stage / 'data')
+    old = gamedata.load(data_root)
+    if new is None:
+        raise Refused('каталог в черновике не читается программой (gamedata.load): %s' % (stage / 'data'))
+    found = check_built(new, old)
+    if found:
+        raise Refused('Каталог собрался, но неполным:\n  ' + '\n  '.join(found))
+    say('== каталог %s собран за %.0f с: %s' % (new['version'], timing['build'], stage / 'data' / new['version']))
+    # дерево умений и атлас — в черновик, для сравнения и для проверки плана (catalog/check_game.py)
+    old_tree = geo_nodes(static / 'tree.json')
+    new_tree = None
+    static_stage = stage / 'static'
+    static_stage.mkdir(parents=True, exist_ok=True)
+    tree_src = None
+    if args.tree_fetch:
+        t = time.time()
+        body = build.download(TREE_URL)
+        (static_stage / 'ggg-data.json').write_bytes(body)
+        tree_src = static_stage / 'ggg-data.json'
+        timing['tree_fetch'] = time.time() - t
+        (static_stage / 'ggg-SOURCE.txt').write_text(tree_source_note(tree_src, TREE_URL), encoding='utf-8')
+    elif args.tree:
+        tree_src = Path(args.tree)
+    if tree_src is not None:
+        data, tree_src = stage_tree(tree_src, static_stage)
+        if not (static_stage / 'ggg-SOURCE.txt').is_file():
+            (static_stage / 'ggg-SOURCE.txt').write_text(tree_source_note(tree_src, str(args.tree)), encoding='utf-8')
+        _, timing['tree'] = run_tool([root / 'planner' / 'treegeo.py', tree_src, static_stage / 'tree.json',
+                                      static_stage / 'treestats.json', sources_root], 'planner/treegeo.py')
+        new_tree = geo_nodes(static_stage / 'tree.json')
+        if not new_tree[0]:
+            raise Refused('дерево в черновике пустое: %s' % (static_stage / 'tree.json'))
+    _, timing['atlas'] = run_tool([root / 'planner' / 'atlasgeo.py', folder / 'Atlas.min.json',
+                                   static_stage / 'atlas.json', static_stage / 'atlasstats.json',
+                                   HERE / 'extra' / 'atlas-ru.json'], 'planner/atlasgeo.py')
+    old_atlas = geo_nodes(static / 'atlas.json')[0]
+    new_atlas = geo_nodes(static_stage / 'atlas.json')[0]
+    rep = compare(old, new, old_tree, new_tree, old_atlas, new_atlas)
+    rep['bossPart'] = boss_report(out, old, new)       # не «bosses»: под этим именем — боссы зон (compare)
+    rep['damagePart'] = damage_report(out, old, new)
+    rep['stage'] = str(stage)
+    rep['sources'] = str(folder)
+    rep['carried'] = sorted(p for p in ('dat', 'poe2db') if p in asked and (folder / p).is_dir()
+                            and old_sources is not None and old_sources.resolve() != folder.resolve())
+    if early:
+        rep['early'] = {'patch': early, 'base': full_version}
+    rep['tree_file'] = str(tree_src) if tree_src else None
+    rep['timing'] = timing
+    return rep
+
+
+def install(args, root, timing):
+    """Ставит черновик: каталог, дерево и атлас страницы, файл GGG, номер версии программы."""
+    stage = Path(args.stage) if args.stage else root / STAGE
+    try:
+        rep = json.loads((stage / 'report.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        raise Refused('черновика нет (%s): сначала refresh.py без --install' % stage)
+    version = (stage / 'data' / 'current.txt').read_text(encoding='utf-8').strip()
+    data_root = root / 'catalog' / 'data'
+    was = installed_version(data_root)
+    dst = data_root / version
+    if dst.exists():
+        if not args.force:
+            raise Refused('%s уже есть — заменить: --force' % dst)
+        shutil.rmtree(dst)
+    t = time.time()
+    shutil.copytree(stage / 'data' / version, dst)
+    (data_root / 'current.txt').write_text(version + '\n', encoding='utf-8')
+    say('== каталог поставлен: %s (current.txt -> %s)' % (dst, version))
+    static = root / 'planner' / 'static'
+    # прежние карты деревьев — в черновик: после установки с ними сравнивает catalog/check_game.py (--old-static)
+    old_static = stage / 'old-static'
+    old_static.mkdir(parents=True, exist_ok=True)
+    for name in ('tree.json', 'atlas.json'):
+        if (static / name).is_file() and not (old_static / name).is_file():
+            shutil.copyfile(static / name, old_static / name)
+    if not (old_static / 'for.txt').is_file():
+        # для какой версии игры это «прежние» карты: повторная сборка той же версии их не тронет (clear_stage)
+        (old_static / 'for.txt').write_text(stem(version) or '', encoding='utf-8')
+    sources_root = Path(rep['sources']).parent
+    tree_src = stage / 'static' / 'ggg-data.json'
+    if tree_src.is_file():
+        ggg = root / 'treedata' / 'ggg'
+        ggg.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tree_src, ggg / 'data.json')
+        note = stage / 'static' / 'ggg-SOURCE.txt'
+        if note.is_file():
+            shutil.copyfile(note, ggg / 'SOURCE.txt')
+        run_tool([root / 'planner' / 'treegeo.py', ggg / 'data.json', static / 'tree.json', static / 'treestats.json',
+                  sources_root], 'planner/treegeo.py')
+        say('== дерево умений: treedata/ggg/data.json, planner/static/tree.json, treestats*.json и treevalues.json')
+    run_tool([root / 'planner' / 'atlasgeo.py', Path(rep['sources']) / 'Atlas.min.json', static / 'atlas.json',
+              static / 'atlasstats.json', HERE / 'extra' / 'atlas-ru.json'], 'planner/atlasgeo.py')
+    say('== атлас: planner/static/atlas.json и atlasstats*.json')
+    game = stem(version)
+    changed = set_game_version(root / 'planner' / 'appversion.py', game)
+    if changed:
+        say('== planner/appversion.py: GAME %s -> %s, BUILD = 1 (программа будет %s.1)' % (changed[0], changed[1], game))
+    if version.endswith(EARLY):
+        say('== это РАННИЙ каталог: %s — от %s; полные данные — потом обычным --fetch' % (
+            EARLY_OLD, (rep.get('early') or {}).get('base') or '?'))
+    elif was and was.endswith(EARLY) and stem(was) == game:
+        say('== каталог был ранним (%s): если сборка с ним уже ушла к игрокам, эта — новый номер: BUILD + 1 в '
+            'planner/appversion.py' % was)
+    timing['install'] = time.time() - t
+    say('Дальше: справочник и план — catalog/check_game.py --old-catalog catalog/data/%s --old-static %s; картинки — '
+        'catalog/fetch_icons.py --dry; тесты; сборка.' % (rep['version'][0], old_static))
+    return {'installed': version, 'game': game, 'timing': timing}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='Данные новой версии игры одной командой (с проверками)')
+    ap.add_argument('--fetch', action='store_true', help='скачать исходные файлы новой версии')
+    ap.add_argument('--early', metavar='ВЕРСИЯ', help='ранний каталог: таблицы игры этой версии патча (catalog/dat_fetch.py) '
+                                                     '+ прежняя полная версия выгрузки')
+    ap.add_argument('--expect', help='какую версию игры ждём (1.0.0): в выгрузке другая — стоп с кодом 4')
+    ap.add_argument('--sources', help='папка источников (по умолчанию catalog/sources)')
+    ap.add_argument('--stage', help='папка черновика (по умолчанию work/gameday/stage)')
+    ap.add_argument('--carry', help='взять от прежней версии, чего нет в новой: dat, poe2db (через запятую)')
+    ap.add_argument('--tree', help='файл дерева GGG (data.json), уже скачанный')
+    ap.add_argument('--tree-fetch', action='store_true', help='скачать файл дерева GGG (poe2-skilltree-export)')
+    ap.add_argument('--allow-same', action='store_true', help='для репетиции: качать и ту же версию, что стоит')
+    ap.add_argument('--install', action='store_true', help='поставить проверенный черновик')
+    ap.add_argument('--force', action='store_true', help='с --install: заменить уже стоящую папку этой версии')
+    ap.add_argument('--report', help='куда записать отчёт JSON (по умолчанию <черновик>/report.json)')
+    ap.add_argument('--lang', nargs='*', default=['ru', 'en'])
+    ap.add_argument('--root', help='папка проекта (для проверок)')
+    ap.add_argument('--old-catalog', help='с чем сравнивать (по умолчанию catalog/data)')
+    ap.add_argument('--old-static', help='где прежние tree.json и atlas.json (по умолчанию planner/static)')
+    args = ap.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except (AttributeError, ValueError):
+            pass
+    if args.early and (args.fetch or args.install):
+        say('--early — отдельный путь: без --fetch и --install (поставить — потом, --install)')
+        return USAGE
+    root = Path(args.root).resolve() if args.root else HERE.parent
+    timing = {}
+    try:
+        if args.install:
+            res = install(args, root, timing)
+            say(json.dumps(res, ensure_ascii=False))
+            return OK
+        rep = prepare(args, root, timing)
+    except Refused as e:
+        say('ОТКАЗ: %s' % e)
+        return e.code
+    except OSError as e:
+        say('ОТКАЗ: не прочитан или не скачан файл: %s' % e)
+        return REFUSED
+    text = report_text(rep)
+    say(text)
+    path = Path(args.report) if args.report else Path(rep['stage']) / 'report.json'
+    path.write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding='utf-8')
+    (Path(rep['stage']) / 'report.txt').write_text(text + '\n', encoding='utf-8')
+    say('== отчёт: %s; время, с: %s' % (path, ', '.join('%s %.0f' % kv for kv in timing.items())))
+    say('Поставить: python -I -X utf8 catalog/refresh.py --install%s' % (
+        ' --stage %s' % rep['stage'] if args.stage else ''))
+    return OK
+
+
+if __name__ == '__main__':
+    sys.exit(main())

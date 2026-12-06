@@ -52,6 +52,13 @@ VersionInfoProductName=PoE2 Runbook
 VersionInfoCompany=Sergei Labutin
 VersionInfoCopyright=© 2026 Sergei Labutin
 VersionInfoDescription=PoE2 Runbook Setup
+; подпись — только при build.py --sign: он передаёт /DSign и программу подписи «runbook» (/Srunbook=…, это
+; packaging\signing.py с настройкой вне проекта), ею Inno Setup подписывает установщик и деинсталлятор (unins000.exe).
+; Без /DSign установщик собирается как раньше — без подписи.
+#ifdef Sign
+SignTool=runbook
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"

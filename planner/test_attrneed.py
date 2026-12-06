@@ -18,6 +18,7 @@ import attrneed  # noqa: E402
 import buildcheck  # noqa: E402
 import core  # noqa: E402
 import test_buildplan as tb  # noqa: E402
+import treeplan  # noqa: E402
 
 # Маршрут из пяти шагов (третий — город), билд из двух этапов: силовая база, потом энергощит.
 RAW = {
@@ -174,6 +175,20 @@ class NeedTest(unittest.TestCase):
         # умение, которое даёт вещь, и умение без камня (вознесение) молчат; камень, которого данные не знают, назван
         self.assertEqual(unknown, [{'goal': 'skill-odd', 'tab': 'gems', 'what': 'Чудной (Weird)'}])
 
+    def test_a_replaced_base_requires_nothing_more(self):
+        # в слоте одна вещь: «Латы 9» к «Берегу», «Мантия 9» к «Пустыне» в том же периоде доспеха — сила для лат нужна до
+        # шага перед «Пустыней», дальше — интеллект для мантии; «любой» доспех к «Берегу» латы сменили на том же шаге
+        def change(raw):
+            raw['goals'] += [{'id': 'plate', 'slot': 'body', 'title': 'Латы 9 (Plate 9)', 'need': 'a'},
+                             {'id': 'robe', 'slot': 'body', 'title': 'Мантия 9 (Robe 9)', 'need': 'c'}]
+        cat, plan = state(change)
+        rows = [(r['goal'], r['at'], r['until'], r['need']) for r in attrneed.sources(cat, plan)[0] if r['tab'] == 'items']
+        self.assertEqual(rows, [('bow', 0, 1, {'str': 5, 'dex': 11}), ('plate', 0, 2, {'str': 10}), ('robe', 3, 4, {'int': 10})])
+        import limits
+        prep = limits.Prep(cat, plan, LINES, {})
+        self.assertEqual([p['what'] for p in prep.require(2, [])['str']['parts'] if p['by'] == 'item'], ['Латы 9 (Plate 9)'])
+        self.assertEqual([p['what'] for p in prep.require(3, [])['str']['parts'] if p['by'] == 'item'], [])
+
     def test_attributes_planned_on_gear(self):
         import herostats
         idx = {s['id']: i for i, s in enumerate(self.plan['steps'])}
@@ -267,7 +282,8 @@ class CheckTest(unittest.TestCase):
             raw['goals'] = [g for g in raw['goals'] if g['id'] != 'bow-dex']
         cat, plan = state(more)
         found, _ = attrneed.check(cat, plan, LINES, GEO)
-        self.assertEqual({f['goal'] for f in found}, {'bow', 'bow2'})
+        # два лука одного периода к одному шагу: в слоте один — требует тот, что первый сменил
+        self.assertEqual({f['goal'] for f in found}, {'bow2'})
         self.assertEqual(found[0]['text'], 'Ловкость: нужно 11, есть 9 — не хватает 2')
         self.assertEqual(found[0]['detail'], 'класс 7 + дерево «Раннее» 2 + предметы по плану 0 '
                                              '(целей по атрибуту на предметах без срока или со сроком позже шага: 1 — не в счёт)')
@@ -316,8 +332,8 @@ class GuideTest(unittest.TestCase):
         found = buildcheck.run(cat, plan, LINES, GEO, ['Цель «x» записана дважды'])
         self.assertEqual([(f['kind'], f['level'], f.get('tab'), f['text']) for f in found], [
             ('plan', 'bad', None, 'Цель «x» записана дважды'),
-            ('hero', 'note', 'build', 'Класс героя не назван — стартовые атрибуты взяты по узлу старта, от которого растёт дерево'),
-            ('tree', 'note', 'tree', 'Дерево «Позднее»: узел «Ключ» в счёте атрибутов не учтён'),
+            ('hero', 'bad', 'build', 'Класс героя не назван — стартовые атрибуты взяты по узлу старта, от которого растёт дерево'),
+            ('tree', 'note', 'tree:tree:late', 'Дерево «Позднее»: узел «Ключ» в счёте атрибутов не учтён'),
             ('data', 'note', 'gems', 'Нет данных о требованиях камней: «Чудной (Weird)» — их атрибуты не проверены')])
 
     def test_hero_and_tree_are_checked_against_game_data(self):
@@ -350,6 +366,17 @@ class GuideTest(unittest.TestCase):
         # маршрут без карт — атласа нет нигде, даже у последнего этапа
         bare = dict(atl, steps=plan['steps'][:-1], stages=[plan['stages'][0], dict(plan['stages'][1], atlas='a1')])
         self.assertIn((late[0], late[1] % (plan['stages'][1].get('name') or plan['stages'][1]['id'])), tree(bare))
+        # узел атласа с выбором без варианта в версии, которую назвал этап, — несделанный выбор; у черновика — не судим
+        ageo = {'kind': {'c1': treeplan.CHOICE, 'c2': treeplan.CHOICE, 'p1': 2}}
+        chosen = dict(maps, atlas={'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'p1'}, {'id': 'c1', 'opt': 2}, {'id': 'c2'}]}]})
+        blank = lambda p, g: [(f['level'], f['tab'], f['text']) for f in buildcheck.tree_findings(p, LINES, GEO, g)   # noqa: E731
+                              if 'с выбором' in f['text']]
+        self.assertEqual(blank(chosen, ageo), [('bad', 'tree:atlas:a1', 'Атлас «Атлас»: узлов с выбором без выбранного варианта — 1')])
+        self.assertEqual(blank(dict(chosen, stages=plan['stages']), ageo), [])
+        self.assertEqual(blank(chosen, None), [])          # данных атласа нет — не судим
+        # в общем списке — с данными атласа
+        self.assertIn('Атлас «Атлас»: узлов с выбором без выбранного варианта — 1',
+                      [f['text'] for f in buildcheck.run({}, chosen, LINES, GEO, atlas=ageo)])
 
     def test_shortage_says_where(self):
         def more(raw):
@@ -357,6 +384,30 @@ class GuideTest(unittest.TestCase):
         cat, plan = state(more)
         f = [x for x in buildcheck.run(cat, plan, LINES, GEO) if x['kind'] == 'attr'][0]
         self.assertEqual((f['level'], f['goal'], f['tab'], f['where']), ('bad', 'gem6-bomb', 'gems', 'не позже «Пустыня»'))
+
+    def test_support_gem_the_game_does_not_know(self):
+        """Камень поддержки с названием не из данных игры (недописанный запрос поиска, умение в гнезде поддержки) —
+        замечание у самого камня, надо править. Узнаётся камень по английскому имени в скобках, русская часть может быть
+        записана иначе; камень без названия и умение с названием не из игры — не замечания."""
+        cat = {'gems': {'a': {'name': 'Reaver', 'type': 'active', 'level': 9},
+                        's': {'name': 'Muster', 'type': 'support', 'level': 3},
+                        'c': {'name': 'Concentrated Area', 'type': 'support', 'level': 1}}}
+        goals = [{'id': 'sk', 'kind': 'skill', 'title': 'Призрак: Подвижник (Spectre: Zealot)'},
+                 {'id': 'ok', 'kind': 'support', 'for': 'sk', 'title': 'Сборище (Muster)'},
+                 {'id': 'other-letters', 'kind': 'support', 'for': 'sk', 'title': 'Cборище (Muster)'},
+                 {'id': 'query', 'kind': 'support', 'for': 'sk', 'title': 'Средо'},
+                 {'id': 'skill-name', 'kind': 'support', 'for': 'sk', 'title': 'Разоритель (Reaver)'},
+                 {'id': 'new', 'kind': 'support', 'for': 'sk', 'title': ''},
+                 {'id': 'alone', 'kind': 'support', 'title': 'мой камень'}]
+        plan = {'steps': [{'id': 'a', 'zone': 'Z1', 'name': 'Начало'}], 'goals': goals}
+        text = 'Камня поддержки с таким названием в данных игры нет'
+        self.assertEqual([(f['goal'], f['kind'], f['level'], f['tab'], f['what'], f['text']) for f in buildcheck.name_findings(cat, plan)],
+                         [('query', 'data', 'bad', 'gems', 'Средо → Призрак: Подвижник (Spectre: Zealot)', text),
+                          ('skill-name', 'data', 'bad', 'gems', 'Разоритель (Reaver) → Призрак: Подвижник (Spectre: Zealot)', text),
+                          ('alone', 'data', 'bad', 'gems', 'мой камень', text)])
+        # то же — в общем списке проверки; без данных игры о камнях проверять нечем — замечаний нет
+        self.assertEqual([f['goal'] for f in buildcheck.run(cat, plan, {}, None) if f['kind'] == 'data'], ['query', 'skill-name', 'alone'])
+        self.assertEqual(buildcheck.name_findings({}, plan), [])
 
     def test_step_earlier_than_the_game_gives_it(self):
         """Шаг цели раньше, чем игра вообще может это дать: неогранённый камень нужного уровня или база ещё не падают.
@@ -425,7 +476,7 @@ class GuideTest(unittest.TestCase):
         # третье — на шаге после зоны 62: нет замечаний
         ok = [dict(asc, id='a1', need='trial'), dict(asc, id='a2', need='chaos'), dict(asc, id='a3', need='late'),
               dict(asc, id='a4', need='maps')]
-        self.assertEqual(got(ok), [('a3', 'note', 'Восхождение берут на Испытании Сехем или Испытании Хаоса — в зонах '
+        self.assertEqual(got(ok), [('a3', 'bad', 'Восхождение берут на Испытании Сехем или Испытании Хаоса — в зонах '
                                                   'этого шага испытания нет')])
         # пятое — лишнее; без второго шаг «После Хаоса» сам не наступит
         five = ok + [dict(asc, id='a5', need='maps')]
@@ -468,7 +519,9 @@ class GuideTest(unittest.TestCase):
                 found = buildcheck.run(cat, plan, lines, geo)
                 ids = {g['id'] for g in plan['goals']}
                 for f in found:
-                    self.assertTrue(f['text'] and f['kind'] in ('route', 'hero', 'tree', 'attr', 'game', 'luck', 'data') and f['level'] in ('bad', 'note'), f)
+                    # choice — несделанный выбор: у умения, которое занимает дух, не названо, сколько (задание 2)
+                    self.assertTrue(f['text'] and f['kind'] in ('route', 'hero', 'tree', 'attr', 'game', 'data', 'choice', 'hands')
+                                    and f['level'] in ('bad', 'note'), f)
                     self.assertTrue(f.get('goal') is None or f['goal'] in ids, f)
                 # у героя по плану на каждом шаге есть класс: назван билдом или найден по дереву
                 # у нового плана может не быть ни класса, ни дерева — тогда и знать его неоткуда
@@ -518,7 +571,10 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(sorted(view['treeAttrs']), sorted(ph['id'] for ph in self.app.plan['tree']['phases']))
         for per in view['treeAttrs'].values():
             self.assertEqual(sorted(per['total']), ['dex', 'int', 'str'])
-        self.assertEqual(self.app.check_page({}), {'findings': view['findings'], 'rare': view['rare'], 'treeAttrs': view['treeAttrs']})
+        # и пределы статов по этапам и цена духа умений (limits.py, задание 2)
+        self.assertEqual(self.app.check_page({}), {'findings': view['findings'], 'rare': view['rare'], 'treeAttrs': view['treeAttrs'],
+                                                   'stageView': view['stageView'], 'stageLimits': view['stageLimits'],
+                                                   'skillSpirit': view['skillSpirit']})
         # правка страницы, ещё не записанная: назван класс — замечания о герое нет; файл не тронут
         before = self.build.read_bytes()
         found = self.app.check_build({'hero': {'class': 'Sorceress'}})
@@ -541,6 +597,60 @@ class ServerTest(unittest.TestCase):
         after = self.app.check_page({'slots': cut})['rare']
         self.assertNotEqual(after, view['rare'])
         self.assertEqual(self.build.read_bytes(), before)
+
+
+class OddLineLanguageTest(unittest.TestCase):
+    """«Не учтённые строки» дерева на языке страницы (их задача 2026-12-03): узел — по id (i18n.NodeName), а не как его
+    записал план; строка узла — строкой игры языка страницы (treestats.<язык>.json, i18n.NodeLine), по-русски тоже,
+    а не строкой GGG по-английски. Данные — настоящие: «Тяжёлая броня» (armour33) — узел дерева героя со строкой о
+    требованиях силы, которую расчёт атрибутов не понимает."""
+    NID = 'armour33'
+
+    @classmethod
+    def setUpClass(cls):
+        import gamedata
+        static = Path(HERE) / 'static'
+        cls.cat = gamedata.load(Path(HERE).parent / 'catalog' / 'data')
+        cls.lines = json.loads((static / 'treestats.json').read_text(encoding='utf-8'))
+        if not cls.cat or not (static / 'treestats.ru.json').is_file() or cls.NID not in cls.lines:
+            raise unittest.SkipTest('каталог данных игры или строки узлов не собраны')
+        cls.geo = treeplan.load_geo(static / 'tree.json')
+        cls.local = {lang: json.loads((static / ('treestats.%s.json' % lang)).read_text(encoding='utf-8'))[cls.NID][0]
+                     for lang in ('ru', 'de', 'ja')}
+        cls.packs = {lang: gamedata.names_pack(cls.cat, lang) for lang in ('ru', 'de', 'ja')}
+
+    def page(self, data, lang):
+        import gamedata
+        import i18n
+        return i18n.render(data, lang, i18n.Names(lang, self.cat, None, gamedata.names_pack(self.cat, lang)), plain=True)
+
+    def test_odd_node_and_line_follow_the_page_language(self):
+        import i18n
+        nodes = [{'id': self.NID, 'name': 'как записал план'}]
+        name, line = attrneed.tree_gives(nodes, self.lines, None, self.cat, self.geo)['odd'][0]
+        # в расчёте: узел — по-русски из таблиц игры (не как записал план), строка — русская строка игры; оба помнят id
+        self.assertEqual((name, name.nid, name.en), (self.packs['ru']['nodes'][self.NID], self.NID, 'Heavy Armour'))
+        self.assertEqual((line, line.en), (self.local['ru'], self.lines[self.NID][0]))
+        for lang in ('de', 'ja'):
+            self.assertEqual(self.page([name, line], lang), [self.packs[lang]['nodes'][self.NID], self.local[lang]], lang)
+        self.assertEqual(self.page([name, line], 'en'), ['Heavy Armour', self.lines[self.NID][0]])
+        # проверка билда: «Дерево «…»: узел «…» в счёте атрибутов не учтён», строка — в detail
+        plan = {'tree': {'phases': [{'id': 'v', 'name': 'Версия', 'nodes': nodes}]}, 'hero': {},
+                'stages': [{'id': 's', 'name': 'Этап', 'tree': 'v'}]}
+        found = [f for f in buildcheck.tree_findings(plan, self.lines, self.geo, None, self.cat) if f.get('detail')]
+        self.assertEqual(len(found), 1)
+        self.assertIn('узел «%s»' % self.packs['ru']['nodes'][self.NID], found[0]['text'])
+        de = i18n.render(found, 'de', i18n.Names('de', self.cat, None, self.packs['de']))[0]      # ответ редактору
+        self.assertIn(self.packs['de']['nodes'][self.NID], de['text'])
+        self.assertEqual(de['detail'], self.local['de'])
+        # вкладка «Дерево»: та же строка в подсказке «не учтено строк»
+        odd = attrneed.versions_attrs(plan, self.lines, self.geo, self.cat)['v']['odd']
+        self.assertEqual(self.page(odd, 'de'), [[self.packs['de']['nodes'][self.NID], self.local['de']]])
+        # проверка надевания (wearcheck): «узел дерева не учтён: …» — строкой игры, по-русски тоже
+        import wearcheck
+        notes = wearcheck.tree_state(self.lines, self.geo, [{'type': 'passive', 'op': 'take', 'id': self.NID}])['notes']
+        self.assertIn('узел дерева не учтён: %s' % self.local['ru'], notes)
+        self.assertIn(self.local['de'], ' '.join(self.page(notes, 'de')))
 
 
 if __name__ == '__main__':

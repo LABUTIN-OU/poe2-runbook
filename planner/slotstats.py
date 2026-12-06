@@ -94,7 +94,8 @@ def carriers(cat, specs, ilvl=None):
         tags = sorted({t for ts in sets for t in ts})
         mine = [b for b in cat['bases'].values() if b['class'] == cls and (want is None or want in b['tags'])]
         for sid, stat in table.items():
-            found = {'affix': [], 'implicit': [], 'rune': [], 'base': [], 'prop': []}
+            found = {'affix': [], 'implicit': [], 'rune': [], 'base': [], 'prop': [], 'inc': []}
+            pct = set(stat.get('inc') or ())
             if stat.get('base'):
                 # свойство самой базы, которого на вещи не написано: штраф скорости доспеха и щита
                 found['base'] = sorted({b[stat['base']] for b in mine if b.get(stat['base'])})
@@ -104,6 +105,15 @@ def carriers(cat, specs, ilvl=None):
                                        if (b.get('props') or {}).get(stat['prop']))
             for fam in cat['mods'].values():
                 own = _own(stat, fam['stats'])
+                if not own and fam.get('lines') and pct & set(fam['stats']):
+                    # «увеличение» стата героя (inc: «% увеличение максимума ЭЩ» на амулете) — своим списком: мера
+                    # процента для сравнения; в источники стата (редкость) не идёт
+                    tiers = max((gamedata.tiers(fam, ts) for ts in sets), key=len)
+                    if tiers:
+                        j = next(k for k, gid in enumerate(fam['stats']) if gid in pct)
+                        found['inc'].append({'gen': fam['gen'], 'type': fam['type'],
+                                             'steps': [[m['level'] or 0] + list(m['vals'][j]) for m in tiers]})
+                    continue
                 if not own or not fam.get('lines'):
                     continue
                 tiers = max((gamedata.tiers(fam, ts) for ts in sets), key=len)
@@ -141,6 +151,7 @@ def carriers(cat, specs, ilvl=None):
                     # у слота несколько описаний базы (в период носят предметы разных классов): стат бывает
                     # на слоте, если бывает хоть на одном из них, — источники складываются
                     have['affix'] += found['affix']
+                    have['inc'] = have.get('inc', []) + found['inc']
                     have['implicit'] += found['implicit']
                     have['rune'] += [r for r in found['rune'] if not any(x['id'] == r['id'] and x['val'] == r['val'] for x in have['rune'])]
                     have['base'] = sorted(set(have['base']) | set(found['base']))

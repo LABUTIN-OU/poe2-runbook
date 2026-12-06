@@ -1,0 +1,348 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Руки: встанет ли предмет в эту руку при том, что в другой, — правило игры для любого класса предметов.
+
+Правила — часть каталога hands.json (catalog/build.py собирает её из catalog/extra/hands.json и меток баз). У класса:
+  hands — в какие руки он встаёт: main — основная, off — вторая (во вторую — только когда основная это разрешает);
+  with  — какие классы во второй руке при нём, когда он в основной;
+  pair  — вид оружия для пары: два предмета одного вида носят по одному в каждой руке (одноручная и двуручная булава —
+          один вид);
+  two   — двуручный (из меток баз): при нём вторая рука пуста, кроме with.
+empty.with — что во второй руке при пустой основной. Исключения — свойства игры на узлах дерева, Восхождении и
+предметах («Кровь гиганта», «Царь дикой природы», «Орудия власти»): действуют, когда узел взят или предмет надет.
+
+Имён классов в коде нет — всё в таблице. Класс в руках без правила (новый класс игры) — ответ «unknown» с просьбой
+проверить в игре, а не молчаливое «можно»; проверка каталога такой класс называет.
+
+fit — одна функция для всех мест программы (окно сравнения, «Надеть», память надетого, крафт, проверка «надеть»):
+  ok      — встанет, другая рука остаётся как есть;
+  swap    — встанет в основную, если вторая рука освободится: что уйдёт — gone (вторую руку ради оружия снимают, оружие
+            ради второй руки — нет: такой предмет во вторую руку — no);
+  no      — не встанет: code — почему (words — словами);
+  unknown — правила для класса нет.
+Тот же предмет, что сейчас в другой руке (скипетр из второй руки в оружие), своё место освобождает.
+"""
+import re
+
+from i18n import tr
+
+MAIN, OFF = 'main', 'off'
+HAND_TAGS = ('onehand', 'twohand', 'shield', 'focus', 'quiver')     # метки баз: предмет держат в руках
+ONLY = 3        # класс второй руки, который встаёт не больше чем при стольких классах основной, назван списком их
+
+
+def table(cat):
+    """Правила рук из каталога ({} — их нет: каталог старше)."""
+    return (cat or {}).get('hands') or {}
+
+
+def cls_of(x):
+    """Класс предмета (запись памяти, копия) или сам класс строкой; None — не узнать."""
+    if isinstance(x, str):
+        return x
+    return (x or {}).get('cls_id') if isinstance(x, dict) else None
+
+
+def _tags(x):
+    return set((x or {}).get('tags') or ()) if isinstance(x, dict) else set()
+
+
+def same_item(a, b):
+    """Один и тот же предмет (itemcopy.same_item): у класса строкой — никогда."""
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return False
+    import itemcopy
+    return itemcopy.same_item(a, b)
+
+
+class Rules:
+    """Правила рук героя: таблица каталога, роли слотов (which) и действующие исключения (active)."""
+
+    def __init__(self, cat, roles=None, active=(), names=None):
+        t = table(cat)
+        self.cat = cat or {}
+        self.classes = t.get('classes') or {}
+        self.on = bool(self.classes)
+        self.empty = (t.get('empty') or {}).get('with') or []
+        self.exceptions = t.get('exceptions') or []
+        self.game = t.get('game') or {}
+        self.roles = dict(roles or {})
+        self.active = set(active or ())
+        # название исключения для слов «нужен узел «…»»: {id исключения: название}
+        self.names = dict(names or {})
+
+    # --- класс с исключениями ---------------------------------------------------------------------------------------
+
+    def rec(self, x):
+        """Правило класса предмета с действующими исключениями: dict или None — правила нет. У предмета без класса, но с
+        меткой двуручного (запись старого вида) — «двуручное, вторая рука пуста»."""
+        cls = cls_of(x)
+        r = self.classes.get(cls) if cls else None
+        if r is None:
+            if 'twohand' in _tags(x):
+                return {'hands': [MAIN], 'with': [], 'two': True}
+            return None
+        r = dict(r)
+        for e in self.exceptions:
+            if e.get('id') in self.active and cls in (e.get('classes') or {}):
+                r.update(e.get('as') or {})
+                r['pair'] = e['classes'][cls]
+                r['one'] = e['id']          # двуручное держат одной рукой
+        return r
+
+    def held(self, x):
+        """Предмет держат в руках: у класса есть правило или метка руки у базы."""
+        return self.rec(x) is not None or bool(_tags(x) & set(HAND_TAGS))
+
+    def _with(self, rm, main, off):
+        """Можно ли off во второй руке при main в основной по with и исключениям: (да, код отказа исключения или None)."""
+        oc = cls_of(off)
+        if oc in (rm.get('with') or ()):
+            return True, None
+        for e in self.exceptions:
+            if e.get('main') == cls_of(main) and e.get('off') == oc:
+                if e.get('id') not in self.active:
+                    return False, ('need', e.get('id'))
+                bad = (e.get('notRarity') or '').lower()
+                if bad and isinstance(off, dict) and (off.get('rarity') or '').lower() == bad:
+                    return False, ('unique', e.get('id'))
+                return True, None
+        return False, None
+
+    def partners(self, off):
+        """Классы основной руки, при которых класс off встаёт во вторую (with и действующие исключения)."""
+        oc = cls_of(off)
+        out = [c for c in self.classes if oc in (self.rec(c).get('with') or ())]
+        out += [e['main'] for e in self.exceptions
+                if e.get('off') == oc and e.get('main') and e.get('id') in self.active and e['main'] not in out]
+        return out
+
+    def pair(self, main, off):
+        """Можно ли держать main в основной руке и off во второй (предметы или классы; None — рука пуста):
+        (да / нет, код, о чём). Коды отказа: two — основная двуручная; same — два предмета одного класса, которые
+        парой не носят; off-no — класс во вторую руку не встаёт; main-no — в основную; kind — оружие разного вида;
+        to-main — оружие во вторую руку при пустой основной (игра наденет его в основную); need — нужно исключение
+        (о чём — его id); unique — исключение не для уникальных; only — класс второй руки встаёт лишь при немногих
+        классах основной (о чём — их список); with — просто не пара; unknown — правила нет."""
+        if main is None and off is None:
+            return True, None, None
+        rm = self.rec(main) if main is not None else None
+        ro = self.rec(off) if off is not None else None
+        if (main is not None and rm is None) or (off is not None and ro is None):
+            return False, 'unknown', cls_of(main if main is not None and rm is None else off)
+        if off is None:
+            return (True, None, None) if MAIN in rm.get('hands', ()) else (False, 'main-no', cls_of(main))
+        if OFF not in ro.get('hands', ()):
+            return False, 'off-no', cls_of(off)
+        if main is None:
+            if cls_of(off) in self.empty:
+                return True, None, None
+            if MAIN in ro.get('hands', ()):
+                return False, 'to-main', cls_of(off)
+            return self._only(off)
+        if MAIN not in rm.get('hands', ()):
+            return False, 'main-no', cls_of(main)
+        if rm.get('pair') and rm.get('pair') == ro.get('pair'):
+            return True, None, None
+        ok, why = self._with(rm, main, off)
+        if ok:
+            return True, None, None
+        if why:
+            return False, why[0], why[1]
+        # при двуручном в основной — «оружие двуручное»; но то, что встаёт лишь при двуручном (колчан — только с луком),
+        # называет своих: «оружие двуручное» о нём было бы неправдой
+        if rm.get('two') and not rm.get('one') and not any((self.rec(p) or {}).get('two') for p in self.partners(off)):
+            return False, 'two', cls_of(main)
+        if cls_of(main) == cls_of(off):
+            return False, 'same', cls_of(main)
+        if ro.get('pair') and MAIN in ro.get('hands', ()):
+            return False, 'kind', None
+        return self._only(off)
+
+    def _only(self, off):
+        """Отказ по классу второй руки: встаёт лишь при немногих классах основной — 'only' со списком, иначе 'with'."""
+        only = self.partners(off)
+        return (False, 'only', only) if 0 < len(only) <= ONLY else (False, 'with', None)
+
+    def fit(self, hand, item, worn):
+        """Встанет ли item в руку hand (MAIN / OFF), когда в руках worn = {MAIN: предмет или None, OFF: …}:
+        {'state': ok | swap | no | unknown, 'code', 'about', 'gone' — предмет, который уйдёт (у swap), 'other' —
+        предмет другой руки, 'hand', 'otherHand'}. None — правил рук нет."""
+        if not self.on or hand not in (MAIN, OFF):
+            return None
+        other = OFF if hand == MAIN else MAIN
+        o = (worn or {}).get(other)
+        moved = o is not None and same_item(o, item)
+        if moved:
+            o = None            # тот же предмет из другой руки: его место освобождается
+        main, off = (item, o) if hand == MAIN else (o, item)
+        ok, code, about = self.pair(main, off)
+        out = {'hand': hand, 'otherHand': other, 'other': o}
+        if ok:
+            return dict(out, state='ok')
+        if code == 'unknown':
+            return dict(out, state='unknown', code=code, about=about)
+        if hand == MAIN and o is not None and self.pair(item, None)[0]:
+            return dict(out, state='swap', gone=o)
+        if moved and code == 'to-main':
+            code = 'there'      # это тот предмет, что в основной: во вторую его не переложить — основная опустеет
+        return dict(out, state='no', code=code, about=about)
+
+    def takes(self, hand, cls, worn):
+        """Класс cls встанет в руку hand при том, что надето, и другая рука останется (крафт ищет только такое)."""
+        f = self.fit(hand, cls, worn)
+        return f is None or f['state'] in ('ok', 'unknown')
+
+    def valid(self, main, off):
+        """Пара, какая в игре бывает (правила нет — не судим)."""
+        ok, code, _ = self.pair(main, off)
+        return ok or code == 'unknown'
+
+
+# --- роли слотов и исключения героя -----------------------------------------------------------------------------------
+
+def which(cat, slots):
+    """Какой слот плана — основная рука и какой — вторая: {'main': id, 'off': id} (чего не узнать — того нет). Слот рук —
+    тот, все классы которого держат в руках. Основная — слот с классом, который встаёт только в основную (жезл, самострел),
+    вторая — с классом только во вторую (щит, фокус); оба слота с классами «в любую руку» (скипетры, парное оружие) —
+    первый по плану основная. Слотов рук больше двух — роли у первых двух."""
+    import slotwear
+    t = table(cat)
+    classes = t.get('classes') or {}
+    if not classes:
+        return {}
+    held = set(t.get('held') or ()) | set(classes)
+    hand = [(s['id'], slotwear.classes_of(s)) for s in slots or () if isinstance(s, dict) and s.get('id')]
+    hand = [(sid, cl) for sid, cl in hand if cl and all(c in held for c in cl)]
+
+    def only(cl, h):
+        return any((classes.get(c) or {}).get('hands') == [h] for c in cl)
+    main = next((sid for sid, cl in hand if only(cl, MAIN)), None) or next((sid for sid, cl in hand if not only(cl, OFF)), None)
+    off = (next((sid for sid, cl in hand if sid != main and only(cl, OFF)), None)
+           or next((sid for sid, cl in hand if sid != main), None))
+    out = {}
+    if main:
+        out[MAIN] = main
+        if off:
+            out[OFF] = off
+    return out
+
+
+def exception_nodes(cat, tree_lines):
+    """Узлы дерева и Восхождения, которые дают исключения: {id исключения: [узлы]} — по первой строке описания свойства
+    (каталог: lines) среди строк узлов (treestats.json, по-английски)."""
+    want = {}
+    for e in table(cat).get('exceptions') or ():
+        for ln in e.get('lines') or ():
+            want.setdefault(_plain(ln), set()).add(e['id'])
+    out = {}
+    if not want:
+        return out
+    for nid, lines in (tree_lines or {}).items():
+        for ln in lines or ():
+            for eid in want.get(_plain(ln), ()):
+                out.setdefault(eid, []).append(nid)
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def _plain(text):
+    return ' '.join(str(text or '').split()).lower()
+
+
+def active(cat, nodes=(), items=(), tree_lines=None):
+    """Исключения, которые у героя действуют: {id}. nodes — взятые узлы дерева и Восхождения (лог); items — надетые
+    предметы: строки их свойств узнаются по слою языка клиента (itemstats.line_index) — свойство исключения на
+    предмете («Кровь гиганта» на «Treefingers», «Вы можете брать двуручные топоры, булавы и мечи в одну руку» на шлеме)."""
+    exs = table(cat).get('exceptions') or ()
+    if not exs:
+        return set()
+    on = set()
+    taken = set(nodes or ())
+    for eid, ids in exception_nodes(cat, tree_lines).items():
+        if taken & set(ids):
+            on.add(eid)
+    by_stat = {s: e['id'] for e in exs for s in e.get('stats') or ()}
+    if items:
+        import itemstats
+        for it in items:
+            if not isinstance(it, dict) or not it.get('lang'):
+                continue
+            idx = itemstats.line_index(cat, it['lang'])
+            for m in it.get('mods') or ():
+                for sh in m.get('shapes') or ():
+                    for key, _ in idx.get(itemstats.norm(sh)) or ():
+                        on.update(by_stat[s] for s in key.split() if s in by_stat)
+    return on
+
+
+# --- слова ------------------------------------------------------------------------------------------------------------
+
+def item_name(cat, x):
+    """Как назвать предмет в строке: уникальный — именем, остальной — базой (у класса строкой — словом клиента)."""
+    if isinstance(x, str):
+        return class_word(cat, x)
+    x = x or {}
+    if (x.get('rarity') or '').lower() == 'unique' and x.get('name'):
+        return x['name']
+    # у волшебного предмета строка базы — его полное имя («Принуждающий Скипетр стоика деспота»): база — из данных игры
+    local = ((((cat or {}).get('lang') or {}).get('ru') or {}).get('bases') or {}).get(x.get('base_en'))
+    return local or x.get('base') or x.get('name') or class_word(cat, x.get('cls_id'))
+
+
+def class_word(cat, cls):
+    """Класс словом клиента («Скипетры»): страница на другом языке покажет его словом своего клиента (i18n.Names)."""
+    import herostats
+    return herostats.class_word(cat, cls) if cls else '?'
+
+
+RE_SPACE = re.compile(r'\s+')
+
+
+def words(rules, fit, item, slot_names=None):
+    """Ответ fit словами: {'why' — коротко, для кнопки руки (3–4 слова); 'line' — строка под шапкой окна сравнения}.
+    slot_names — {MAIN: название слота основной руки, OFF: второй}. None — сказать нечего (ok)."""
+    if not fit or fit['state'] == 'ok':
+        return None
+    cat = rules.cat
+    names = slot_names or {}
+    other = fit.get('other')
+    if fit['state'] == 'swap':
+        w = tr('уйдёт: %s') % item_name(cat, fit.get('gone'))
+        return {'why': w, 'line': w}
+    code, about = fit.get('code'), fit.get('about')
+    if code == 'two':
+        why = tr('оружие двуручное')
+    elif code == 'same':
+        why = tr('%s парой не носят') % class_word(cat, about)
+    elif code == 'off-no':
+        why = tr('%s во вторую руку не надеть') % class_word(cat, about)
+    elif code == 'main-no':
+        why = tr('%s в основную руку не надеть') % class_word(cat, about)
+    elif code == 'to-main':
+        why = tr('«%s» пусто — игра наденет туда') % (names.get(MAIN) or '?')
+    elif code == 'there':
+        why = tr('уже надет: «%s»') % (names.get(fit.get('otherHand')) or '?')
+    elif code == 'kind':
+        why = tr('парой носят только оружие одного вида')
+    elif code == 'need':
+        why = tr('нужен узел «%s»') % (rules.names.get(about) or about)
+    elif code == 'unique':
+        why = tr('%s — только не уникальные') % class_word(cat, cls_of(item))
+    elif code == 'unknown':
+        why = tr('правила рук для «%s» нет — проверьте в игре') % class_word(cat, about)
+        return {'why': why, 'line': why}
+    elif code == 'only':
+        import i18n
+        off = item if fit.get('hand') == OFF else other
+        why = tr('%s наденутся только с: %s') % (class_word(cat, cls_of(off)),
+                                                 i18n.join(', ', [class_word(cat, c) for c in about or ()]))
+    else:
+        main, off = (item, other) if fit.get('hand') == MAIN else (other, item)
+        why = tr('%s и %s вместе не носят') % (class_word(cat, cls_of(main)), class_word(cat, cls_of(off)))
+    line = why
+    if other is not None and code not in ('to-main', 'there'):
+        # что в другой руке: «Скипетры парой не носят · «Оружие»: Скипетр стоика» — каждая часть переводится сама
+        line = why + ' · «' + (names.get(fit.get('otherHand')) or '?') + '»: ' + item_name(cat, other)
+    return {'why': why, 'line': line}

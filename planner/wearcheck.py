@@ -22,7 +22,8 @@
 Сверка с игрой. Всё, что на герое надето, и камни умений отмеченного уровня работают — значит, атрибута
 у героя не меньше, чем они требуют. Если по счёту выходит меньше, счёт неверен (в узлах взято не то, что
 в плане): об этом сказано отдельно, а в ответах по этому атрибуту число заменяется на «не меньше того,
-что требует надетое».
+что требует надетое». Пока у героя есть свободные очки дерева, сверки нет: после возврата узлов (перекачка)
+атрибута и правда меньше, а камень или вещь в игре просто не работают, пока очки не расставлены, — счёт верен.
 
 Ответы:
 
@@ -40,6 +41,7 @@
 import attrneed
 import buildplan
 import core
+import i18n
 import itemstats
 import treegeo
 from i18n import tr
@@ -112,13 +114,16 @@ def tree_state(lines, geo, events, version=None, default=None, picks=None, cls=N
             'unset': unset, 'notes': notes}
 
 
-def bounds(tree, gear, proof, blind=()):
+def bounds(tree, gear, proof, blind=(), free=0):
     """Атрибуты героя по счёту и сверка с тем, что уже работает. tree — tree_state, gear — {место: {атрибут:
     число}} с запомненных надетых вещей, proof — {атрибут: (число, что этого требует)}: столько у героя
-    наверняка есть; blind — названия слотов, где вещь надета, а программа её не видела.
-    Возвращает {'attrs': {атрибут: {inc, value, lo_flat, hi_flat, lo, hi}}, 'conflict': {атрибут: (число,
-    что его требует)}, 'notes'}: value — атрибут по счёту; lo и hi — с чем считать ответ: обычно это то же
-    число, а когда счёт меньше доказанного — «не меньше доказанного» без верхней границы (hi None)."""
+    наверняка есть; blind — названия слотов, где вещь надета, а программа её не видела; free — свободные очки
+    дерева: пока они есть, proof ничего не доказывает (узлы вернули, а расставить ещё не успели — отмеченное
+    просто не работает), и счёт остаётся как есть.
+    Возвращает {'attrs': {атрибут: {inc, flat, value, lo_flat, hi_flat, lo, hi}}, 'conflict': {атрибут: (число,
+    что его требует)}, 'notes'}: flat — сумма числом (класс, дерево, вещи), value — атрибут по счёту; lo и hi — с чем
+    считать ответ: обычно это то же число, а когда счёт меньше доказанного — «не меньше доказанного» без верхней
+    границы (hi None)."""
     notes = list(tree['notes'])
     if tree['unset']:
         notes.append(tr('узлов «Характеристика» вне плана без названного атрибута: %d — не посчитаны') % len(tree['unset']))
@@ -130,12 +135,13 @@ def bounds(tree, gear, proof, blind=()):
         flat = tree['base'][a] + tree['flat'][a] + sum((s or {}).get(a, 0) for s in gear.values())
         value = _total(flat, inc)
         need, by = (proof or {}).get(a) or (0, None)
-        if value < need:
+        if value < need and not free:
             conflict[a] = (need, by)
             lo, hi = _flat_for(need, inc), None
         else:
             lo = hi = flat
-        out[a] = {'inc': inc, 'value': value, 'lo_flat': lo, 'hi_flat': hi, 'lo': _total(lo, inc), 'hi': None if hi is None else _total(hi, inc)}
+        out[a] = {'inc': inc, 'flat': flat, 'value': value, 'lo_flat': lo, 'hi_flat': hi, 'lo': _total(lo, inc),
+                  'hi': None if hi is None else _total(hi, inc)}
     return {'attrs': out, 'conflict': conflict, 'notes': notes}
 
 
@@ -162,6 +168,20 @@ def gem_proofs(cat, plan, view, ease=0):
         if need:
             out.append((tr('%s · камень %d ур.') % (have.get('title'), level),
                         {a: -(-n * (100 - min(ease, 100)) // 100) for a, n in need.items()}))
+    return out
+
+
+def support_needs(cat, view):
+    """Сколько атрибута нужно вставленным у героя камням поддержки: [(что, {атрибут: число})] — один камень на каждые 5
+    очков атрибута, по всем умениям вместе (правило игры; «снижение требований» его не трогает). Это требование, а не
+    доказательство: лишний камень игра отключает молча, умение работает, — отмеченный камень не значит, что атрибута
+    хватает."""
+    rules = (cat or {}).get('rules') or {}
+    out = []
+    for a, n in sorted(attrneed.view_sockets(cat, view).items()):
+        need = attrneed.support_need(rules, n)
+        if need:
+            out.append((tr('камни поддержки этого атрибута: %d') % n, {a: need}))
     return out
 
 
@@ -244,9 +264,11 @@ def hero_state(cat, plan, view, events, worn, places, lines, geo, version=None, 
         for a, n in req.items():
             if n > proof.get(a, (0, None))[0]:
                 proof[a] = (n, name)
-    return {'mine': mine, 'gems': gems, 'tree': tree, 'proof': proof,
-            'b': bounds(tree, {m[0]: m[3] for m in mine}, proof, blind),
-            'names': {a['id']: a['name'] for a in buildplan.attributes(cat, lang)},
+    free = ((view or {}).get('tree') or {}).get('free') or 0
+    sups = support_needs(cat, view)
+    return {'mine': mine, 'gems': gems, 'sups': sups, 'free': free, 'tree': tree, 'proof': proof,
+            'b': bounds(tree, {m[0]: m[3] for m in mine}, proof, blind, free),
+            'names': {a['id']: a['name'] for a in buildplan.attributes(cat, lang)}, 'lang': lang,
             'level': ((view or {}).get('hero') or {}).get('level'), 'picks': dict(picks or {})}
 
 
@@ -256,28 +278,44 @@ def hero_view(state):
     nodes — сколько узлов «Характеристика» посчитано за атрибутом}; unset — взятые узлы «Характеристика»
     без атрибута; picks — что игрок назвал сам; notes — что не учтено."""
     b, tree = state['b'], state['tree']
+    sup = {a: n for _, req in state.get('sups') or () for a, n in req.items()}
     attrs = []
     for a in ATTRS:
         need, by = state['proof'].get(a) or (0, None)
+        # вставленным камням поддержки нужно больше, чем у героя по счёту: лишний камень не работает (или счёт неверен);
+        # пока очки дерева расставляют заново, счёт не в счёт
         attrs.append({'id': a, 'name': state['names'].get(a) or a, 'value': b['attrs'][a]['value'], 'need': need, 'by': by,
-                      'low': a in b['conflict'], 'nodes': tree['nodes'][a]})
+                      'low': a in b['conflict'], 'nodes': tree['nodes'][a], 'supNeed': sup.get(a, 0),
+                      'supShort': bool(sup.get(a) and b['attrs'][a]['value'] < sup[a] and not state.get('free'))})
     return {'attrs': attrs, 'unset': list(tree['unset']), 'picks': state['picks'], 'notes': b['notes']}
 
 
-def describe(cat, state, key, item, told=False):
+def describe(cat, state, key, item, told=False, gone=(), hand=None):
     """Ответ по вещи из буфера для слота, чья память надетого — место key. state — hero_state; told —
     клиент пишет в тексте вещи, что ею пользоваться нельзя (такую строку уже видели). None — вещь не
     опознана или нет таблицы статов. В ответе, кроме state и lines, — hero ({атрибут: {lo, hi}}: с чем
-    считался ответ) и notes (что не учтено)."""
+    считался ответ) и notes (что не учтено). gone — места памяти, чьи вещи уходят вместе с заменённой (вторая
+    рука, когда в основную встаёт двуручное): их атрибуты теряются, их требования больше не в счёт. hand — правило
+    рук (hands.fit со словами hands.words): в эту руку предмет не встанет (no) — это и есть ответ, «НЕ НАДЕТЬ»."""
+    if hand and hand.get('state') == 'no':
+        return {'state': 'no', 'lines': [hand['line']], 'hero': None, 'notes': [], 'hand': True}
     new = itemstats.passport(cat, item)
     if new is None:
         return None
     mine, b = state['mine'], state['b']
-    out = judge(b, new['req'], {a: new['stats'].get(a, 0) for a in ATTRS},
-                next((m[3] for m in mine if m[0] == key), {}),
-                [(m[1], m[2]) for m in mine if m[0] != key] + state['gems'],
-                state['level'], bool(item.get('unusable')), {a: n.lower() for a, n in state['names'].items()}, told)
+    # имя атрибута внутри строки — со строчной по правилу языка страницы (i18n.low: по-немецки «Stärke» — как есть)
+    lang = state.get('lang') or i18n.SOURCE
+    words = {a: i18n.low(n, lang) for a, n in state['names'].items()}
+    gone = set(gone or ())
+    old = dict(next((m[3] for m in mine if m[0] == key), {}))
+    for m in mine:
+        if m[0] in gone and m[0] != key:
+            for a, n in m[3].items():
+                old[a] = old.get(a, 0) + n
+    out = judge(b, new['req'], {a: new['stats'].get(a, 0) for a in ATTRS}, old,
+                [(m[1], m[2]) for m in mine if m[0] != key and m[0] not in gone] + state['gems'] + list(state.get('sups') or ()),
+                state['level'], bool(item.get('unusable')), words, told)
     out['hero'] = {a: {'lo': x['lo'], 'hi': x['hi']} for a, x in b['attrs'].items()}
     out['notes'] = b['notes'] + [tr('%s по счёту %d, а «%s» требует %d — в узлах взято не то, что в плане') % (
-        (state['names'].get(a) or a).lower(), b['attrs'][a]['value'], by, need) for a, (need, by) in b['conflict'].items()]
+        words.get(a) or i18n.low(a, lang), b['attrs'][a]['value'], by, need) for a, (need, by) in b['conflict'].items()]
     return out

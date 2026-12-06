@@ -104,6 +104,11 @@ class BoundsTest(unittest.TestCase):
         self.assertEqual(b['conflict'], {'str': (40, 'Сапоги')})
         self.assertEqual({a: (x['value'], x['lo'], x['hi']) for a, x in b['attrs'].items()},
                          {'str': (34, 40, None), 'dex': (7, 7, 7), 'int': (20, 20, 20)})
+        # перекачка: узлы вернули, очки ещё не расставлены — надетое и камни в игре просто не работают, счёт верен
+        b = wearcheck.bounds(tree(), gear, {'str': (40, 'Сапоги'), 'int': (20, 'Камень')}, free=67)
+        self.assertEqual(b['conflict'], {})
+        self.assertEqual({a: (x['value'], x['lo'], x['hi']) for a, x in b['attrs'].items()},
+                         {'str': (34, 34, 34), 'dex': (7, 7, 7), 'int': (20, 20, 20)})
         # что не посчитано, сказано словами
         b = wearcheck.bounds(tree(unset=['g3', 'g4'], notes=['самоцвет в гнезде дерева не учтён']), gear, {}, blind=['Кольцо 1', 'Пояс'])
         self.assertEqual(b['notes'], ['самоцвет в гнезде дерева не учтён',

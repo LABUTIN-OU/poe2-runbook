@@ -1,0 +1,395 @@
+{
+ "about": "Ручной слой раздела «Боссы» (читает work/site/tools/bosses/calc.py, сам расчёт его не меняет). landmarks — записи справочника программы (knowledge/landmarks.json), с кем там дерутся: ids — монстры (событие карты мира названо монстром, с которым там бьются; источники — poe2wiki, страницы зон, раздел «Points of interest», и poe2db), drop — босса нет, merge — тот же босс второй раз (второе место его строки). monsters — по id монстра в игре: как куски умений собраны в удары (pieces — id умений), имя удара (name — ключ таблицы слов раздела), части (parts), число попаданий (hits), «за удар серии» (per), «≈ раз в N с» у луча (rate), удар у края (edge), что спасает (avoid), факт под именем (note — ключ таблицы слов), что слышно (hear — ключ таблицы слов); boss — условие чисел (cond), факт под именем босса (lead), «по ней» (her) и блок боёв подряд (stages). her — монстры, о которых по-русски говорят «она» («по ней на 45% слабее»): по имени клиента.",
+ "landmarks": {
+  "boss-dryadic-ritual": {
+   "event": true,
+   "ids": [
+    "Metadata/Monsters/RootedGuys/RootedGuy04/RaisedBranchMonsterLandmark"
+   ]
+  },
+  "boss-crop-circle": {
+   "event": true,
+   "ids": [
+    "Metadata/Monsters/RabidFeralDogMonster/RabidDogLargeFarmlands"
+   ]
+  },
+  "boss-forward-command-tents": {
+   "event": true,
+   "ids": [
+    "Metadata/Monsters/Mutewind/MutewindWomanSpearCorrodedEliteRareName"
+   ]
+  },
+  "boss-orok-campfire": {
+   "event": true,
+   "ids": [
+    "Metadata/Monsters/VaalSavage/CannibalTribeShamanLandmarkNamed",
+    "Metadata/Monsters/VaalSavage/CannibalTribeGiantLandmarkNamed"
+   ]
+  },
+  "boss-narags-hut": {
+   "event": true,
+   "ids": [
+    "Metadata/Monsters/VaalSavage/VaalSavageShamanLandmarkNamed"
+   ]
+  },
+  "boss-toxic-bloom": {
+   "event": true,
+   "ids": [
+    "Metadata/Monsters/MushroomFungus/MushroomFungusPurple"
+   ]
+  },
+  "boss-beast-pen": {
+   "event": true,
+   "ids": [
+    "Metadata/Monsters/Goblins/Beast/GoblinTamedBeastEnslaved"
+   ]
+  },
+  "boss-magma-twins": {
+   "event": true,
+   "ids": [
+    "Metadata/Monsters/SaltGolem/SaltGolemVolcanicMiniboss",
+    "Metadata/Monsters/SaltGolem/SaltGolemSulphiteMiniboss"
+   ]
+  },
+  "boss-dread-crab": {
+   "event": true,
+   "ids": [
+    "Metadata/Monsters/PlagueSwarm/LargeParasiticCrab"
+   ]
+  },
+  "boss-guarded-sarcophagus": {
+   "drop": "саркофаг будит отряд терракотовых воинов — босса нет"
+  },
+  "boss-watchful-twins": {
+   "drop": "два редких стервятника со случайными именами — босса нет"
+  },
+  "boss-hooded-ones-request": {
+   "merge": "boss-rotten-druid"
+  },
+  "boss-king-mists": {
+   "ids": [
+    "Metadata/Monsters/VoodooKing/VoodooKingBoss2",
+    "Metadata/Monsters/VoodooKing/VoodooKingBoss3"
+   ],
+   "forms": true
+  },
+  "boss-ninth-treasure": {
+   "ids": [
+    "Metadata/Monsters/EtchedBeetles/LargeEtchedBeetleBoss"
+   ]
+  },
+  "boss-omniphobia": {
+   "ids": [
+    "Metadata/Monsters/LeagueAffliction/JourneyEndAfflictionDemonBoss"
+   ]
+  },
+  "boss-tavakai": {
+   "ids": [
+    "Metadata/Monsters/KaruiChieftain/KaruiCaptainBoss",
+    "Metadata/Monsters/KaruiChieftain/KaruiCaptainBoss_2",
+    "Metadata/Monsters/KaruiChieftain/KaruiCaptainBoss_3"
+   ],
+   "forms": true
+  },
+  "boss-areagne": {
+   "ids": [
+    "Metadata/Monsters/BansheeRemake/WitchHutBanshee"
+   ]
+  },
+  "boss-bloodbilge": {
+   "ids": [
+    "Metadata/Monsters/TumourMonsters/Statue07/QimarMonstrosity"
+   ]
+  }
+ },
+ "monsters": {
+  "Metadata/Monsters/WifeMonster/WifeMonster": {
+   "boss": {
+    "her": true,
+    "maps": "Metadata/Monsters/WifeMonster/WifeMonsterMap_"
+   },
+   "attacks": [
+    {
+     "key": "blast",
+     "name": "asinia.blast",
+     "pieces": [
+      "EASWifeMonsterDelayedBlast",
+      "GSWifeMonsterDelayedBlast",
+      "GSWifeMonsterDelayedBlastLarge"
+     ],
+     "parts": [
+      {
+       "label": "small",
+       "pieces": [
+        "GSWifeMonsterDelayedBlast"
+       ]
+      },
+      {
+       "label": "large",
+       "pieces": [
+        "GSWifeMonsterDelayedBlastLarge"
+       ]
+      }
+     ],
+     "note": "asinia.blast.note"
+    },
+    {
+     "key": "storm",
+     "name": "asinia.storm",
+     "pieces": [
+      "EASWifeMonsterBoneWallStorm",
+      "GTWifeMonsterBoneWallStorm",
+      "GSWifeMonsterBoneStorm"
+     ]
+    },
+    {
+     "key": "cone",
+     "name": "asinia.cone",
+     "pieces": [
+      "GSWifeMonsterBoneCone"
+     ],
+     "note": "asinia.cone.note"
+    },
+    {
+     "key": "mortar",
+     "name": "asinia.mortar",
+     "pieces": [
+      "MMSWifeMonsterSpiritMortar"
+     ],
+     "avoid": "area",
+     "note": "asinia.mortar.note"
+    },
+    {
+     "key": "flame",
+     "name": "asinia.flame",
+     "pieces": [
+      "CGEWifeGhostflameBurning"
+     ],
+     "avoid": "ground",
+     "note": "asinia.flame.note"
+    },
+    {
+     "key": "combo",
+     "name": "asinia.combo",
+     "pieces": [
+      "WifeMonsterComboAttack"
+     ],
+     "per": "combo",
+     "avoid": "strike",
+     "hear": "asinia.combo.hear",
+     "note": "asinia.combo.note"
+    },
+    {
+     "key": "swap",
+     "name": "asinia.swap",
+     "pieces": [
+      "EASWifeMonsterBodySwap"
+     ],
+     "avoid": "strike",
+     "hear": "asinia.swap.hear"
+    },
+    {
+     "key": "basic",
+     "name": "asinia.basic",
+     "pieces": [
+      "MeleeAtAnimationSpeedUnique"
+     ],
+     "avoid": "strike"
+    },
+    {
+     "key": "slow",
+     "name": "asinia.slow",
+     "pieces": [
+      "GSWifeBossSlow"
+     ],
+     "note": "asinia.slow.note"
+    }
+   ],
+   "others": [
+    {
+     "key": "walls",
+     "name": "asinia.walls",
+     "pieces": [
+      "SSMWifeMonsterBoneWall",
+      "GTWifeMonsterBoneWall"
+     ],
+     "note": "asinia.walls.note"
+    },
+    {
+     "key": "unstable",
+     "name": "asinia.unstable",
+     "pieces": [
+      "GTWifeMonsterUnstableProj",
+      "EASWifeUnstableProjectiles"
+     ]
+    },
+    {
+     "key": "purge",
+     "name": "asinia.purge",
+     "pieces": [
+      "GSHusbandPurge"
+     ]
+    },
+    {
+     "key": "summon",
+     "name": "asinia.summon",
+     "pieces": [
+      "EASWifeSummon90"
+     ],
+     "note": "asinia.summon.note"
+    }
+   ]
+  },
+  "Metadata/Monsters/LeagueAbyss/LichBoss/KulemakBoss": {
+   "boss": {
+    "cond": "fight1of4",
+    "lead": "kulemak.lead",
+    "stages": "kulemak.stages",
+    "eyebrow": "kulemak.eyebrow"
+   },
+   "attacks": [
+    {
+     "key": "green",
+     "name": "kulemak.green",
+     "pieces": [
+      "GSKulemakBossCleaveGreen"
+     ]
+    },
+    {
+     "key": "mine",
+     "name": "kulemak.mine",
+     "pieces": [
+      "SOKulemakBossProximityMine",
+      "GTKulemakBossProximityMine",
+      "GSKulemakBossProximityMine"
+     ]
+    },
+    {
+     "key": "ground",
+     "name": "kulemak.ground",
+     "pieces": [
+      "CGEKulemakBossVolatileGround"
+     ]
+    },
+    {
+     "key": "beam",
+     "name": "kulemak.beam",
+     "pieces": [
+      "GTKulemakBossMegaBeam",
+      "GSKulemakBossMegaBeam",
+      "GSKulemakBossMegaBeamSides",
+      "GTKulemakBossMegaBeamAugment"
+     ],
+     "how": "beam",
+     "rate": 0.6,
+     "hear": "kulemak.beam.hear",
+     "note": "kulemak.beam.note"
+    },
+    {
+     "key": "tele",
+     "name": "kulemak.tele",
+     "pieces": [
+      "GAKulemakBossTeleportSlam",
+      "GAKulemakBossTeleportSlamTriggered"
+     ],
+     "edge": [
+      "GAKulemakBossTeleportSlam"
+     ]
+    },
+    {
+     "key": "cleave2",
+     "name": "kulemak.cleave2",
+     "pieces": [
+      "EAAKulemakBossDoubleCleaveAugment"
+     ],
+     "hits": 2
+    },
+    {
+     "key": "cold",
+     "name": "kulemak.cold",
+     "pieces": [
+      "GSKulemakBossCleave"
+     ]
+    },
+    {
+     "key": "laser",
+     "name": "kulemak.laser",
+     "pieces": [
+      "GSKulemakBossTotemLaser"
+     ]
+    },
+    {
+     "key": "slam2",
+     "name": "kulemak.slam2",
+     "pieces": [
+      "EAAKulemakBossDoubleSlam"
+     ],
+     "hits": 2
+    },
+    {
+     "key": "cleave",
+     "name": "kulemak.cleave",
+     "pieces": [
+      "EAAKulemakBossDoubleCleave"
+     ],
+     "hits": 2
+    },
+    {
+     "key": "basic",
+     "name": "kulemak.basic",
+     "pieces": [
+      "MeleeAtAnimationSpeedBoss"
+     ]
+    }
+   ],
+   "others": [
+    {
+     "key": "dark",
+     "name": "kulemak.dark",
+     "pieces": [
+      "EASKulemakBossDarkness"
+     ]
+    },
+    {
+     "key": "charge",
+     "name": "kulemak.charge",
+     "pieces": [
+      "EASKulemakBossHeadCharge"
+     ]
+    }
+   ]
+  },
+  "Metadata/Monsters/WifeMonster/WifeMonsterMap_": {
+   "same_as": "Metadata/Monsters/WifeMonster/WifeMonster"
+  }
+ },
+ "her": [
+  "Metadata/Monsters/Balbala/BalbalaMAP",
+  "Metadata/Monsters/Bird2/MutantBird2Map",
+  "Metadata/Monsters/GreatWhiteOne/GreatWhiteOne",
+  "Metadata/Monsters/Hags/UrchinHagBoss",
+  "Metadata/Monsters/Hags/UrchinHagBossHagBattleMap",
+  "Metadata/Monsters/Hags/UrchinHagBossHagBattleMap2",
+  "Metadata/Monsters/Hags/UrchinHagBossMap",
+  "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitch",
+  "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitchHagBattleMap",
+  "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitchHagBattleMap2",
+  "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitchMap",
+  "Metadata/Monsters/LeagueIncursionNew/Doctor/MechaQueenOfFilfthTierMAP_",
+  "Metadata/Monsters/MarakethSanctumTrial/Boss/Shakari/ShakariDuoMAP_",
+  "Metadata/Monsters/MarakethSanctumTrial/Boss/Shakari/ShakariMap_",
+  "Metadata/Monsters/PrecursorReactorGuardians/GeneticsScientists/GeneticsScientistFemale",
+  "Metadata/Monsters/ReaperBoss/EzomyteReaperBoss",
+  "Metadata/Monsters/SerpentClanMonster/SerpentClanCasterBoss",
+  "Metadata/Monsters/SerpentClanMonster/SerpentClanCasterBossMap",
+  "Metadata/Monsters/SirenMonster/SirenBoss",
+  "Metadata/Monsters/SirenMonster/SirenBossMAP_",
+  "Metadata/Monsters/VaalMonsters/Living/BloodPriests/VaalBloodPriestessBossMAP_",
+  "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatziAzmeri",
+  "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatziAzmeriMap_",
+  "Metadata/Monsters/VaalSavage/VaalSavageShamanLandmarkNamed",
+  "Metadata/Monsters/WifeMonster/VampireQueenBossMAP_",
+  "Metadata/Monsters/WifeMonster/WifeMonster",
+  "Metadata/Monsters/WifeMonster/WifeMonsterMap_"
+ ]
+}

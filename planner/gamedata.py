@@ -12,9 +12,11 @@
 import json
 import re
 from pathlib import Path
+import ladders
 from i18n import tr
 
 PARTS = ('areas', 'bases', 'mods')
+RE_TOWN = re.compile(r'town|hideout', re.I)     # город и убежище — по коду зоны, как в core.is_town
 # метки рода доспеха: у «чистой» базы такая одна
 ARMOUR_KINDS = {'str_armour', 'dex_armour', 'int_armour', 'str_dex_armour', 'str_int_armour', 'dex_int_armour',
                 'str_dex_int_armour'}
@@ -32,7 +34,7 @@ def load(root):
         for part in PARTS:
             cat[part] = json.loads((folder / (part + '.json')).read_text(encoding='utf-8'))
         # камни, правила и путевые камни добавлены в каталог позже остального: в папке постарше этих файлов нет
-        for part in ('gems', 'rules', 'waystones', 'implicits', 'augments', 'stats', 'craft', 'emotions', 'uniques'):
+        for part in ('gems', 'rules', 'waystones', 'implicits', 'augments', 'stats', 'craft', 'emotions', 'uniques', 'hands'):
             try:
                 cat[part] = json.loads((folder / (part + '.json')).read_text(encoding='utf-8'))
             except OSError:
@@ -107,6 +109,77 @@ def own_level(cat):
     towns = [a.get('level') or 0 for a in areas.values() if a.get('town')]
     base = max(towns) if towns else 0
     return frozenset(code for code, a in areas.items() if not a.get('town') and (a.get('level') or 0) > base)
+
+
+def side_areas(cat):
+    """Коды зон, которые игра ставит внутрь другой боевой зоны: у них нет места на карте мира — ни соседних зон, ни
+    своего города (в данных игры пусто и то и другое). В них входят из боевой зоны (провал Бездны, маяк ваал) и
+    возвращаются в ту же её копию: Глубины бездны, Руины ваал и Храм Атзири; на картах — и арены боссов Бездны. Их уровень
+    — уровень зоны входа и на единицу больше. Города и убежища не в счёт; служебные зоны без уровня (экран героев, карта
+    мира) — тоже."""
+    areas = (cat or {}).get('areas') or {}
+    return frozenset(code for code, a in areas.items()
+                     if isinstance(a, dict) and not a.get('town') and not a.get('parent') and not a.get('links')
+                     and (a.get('level') or 0) > 0 and not RE_TOWN.search(code))
+
+
+# Зоны кампании с одним названием — разные зоны игры, у каждой свой код: состояния одного места по сюжету (ворота
+# закрыты и открыты, мирная деревня и она же в огне). Какая из них какая, говорит справочник area-variants.json рядом
+# с landmarks.json; здесь — слово о каждом виде: его пишут в скобках за названием зоны — «Ворота Халани (мирная)».
+VARIANTS = {'peace': tr('мирная##зона'), 'fight': tr('боевая##зона'), 'unused': tr('не встречается##зона')}
+
+
+def area_variants(path):
+    """Справочник зон с одним названием: {код зоны: слова о ней (VARIANTS)}. Файла нет, он битый или вид зоны не из
+    VARIANTS — такой зоны в ответе нет: она показывается одним названием, как прежде."""
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    areas = data.get('areas') if isinstance(data, dict) else None
+    return {code: VARIANTS[kind] for code, kind in (areas if isinstance(areas, dict) else {}).items()
+            if isinstance(code, str) and isinstance(kind, str) and kind in VARIANTS}
+
+
+def no_return(path):
+    """Справочник зон без возврата (knowledge/no-return.json): коды зон, куда, выйдя из них, вернуться нельзя — режим
+    «Крафт» не называет их местом ловли (задание 17, правило Г). Запись без источника не в счёт; файла нет или он битый —
+    пусто: места считаются, как прежде."""
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return frozenset()
+    areas = data.get('areas') if isinstance(data, dict) else None
+    return frozenset(code for code, rec in (areas if isinstance(areas, dict) else {}).items()
+                     if isinstance(code, str) and isinstance(rec, dict) and rec.get('source'))
+
+
+def special_zones(cat):
+    """Коды зон, которые герой проходит не как обычные: уровень у них задаёт сама зона или то, через что в неё вошли, а
+    не путь героя по кампании и тирам карт. Что сейчас падает и куда герой может войти (режим «Крафт», мера аффиксов
+    сравнения) по ним не считают. Признак — данные игры о зоне, не число заходов:
+      * город — в нём не падает ничего (у городов интерлюдий уровень 64 — выше окрестных зон);
+      * арена со своим постоянным уровнем (own_level): «Увядшая ива» всегда 79-го уровня, цитадели, боссы Бездны;
+      * зона внутри другой боевой зоны (side_areas): Глубины бездны, Руины ваал, Храм Атзири — уровень зоны входа и
+        на единицу больше;
+      * комната испытания — зона кампании без перехода в соседнюю зону и без путевой точки (Испытание Сехем): уровень
+        у неё по ключу испытания. Карта атласа без переходов — не комната: её уровень в данных — базовый уровень
+        городов карт, а настоящий задаёт путевой камень.
+    Зоны, которой в данных нет, признак не отсекает: данных нет — нет и признака."""
+    areas = (cat or {}).get('areas') or {}
+    towns = [a.get('level') or 0 for a in areas.values() if isinstance(a, dict) and a.get('town')]
+    base = max(towns) if towns else 0
+    rooms = {code for code, a in areas.items() if isinstance(a, dict) and not a.get('town')
+             and 0 < (a.get('level') or 0) < base and not a.get('links') and not a.get('waypoint')}
+    return frozenset({code for code, a in areas.items() if isinstance(a, dict) and a.get('town')}
+                     | own_level(cat) | side_areas(cat) | rooms)
+
+
+def drop_level(events, special=()):
+    """Уровень предметов, что сейчас падают: самая высокая обычная зона в логе героя (special — коды особых зон,
+    special_zones). None — обычных зон с уровнем нет."""
+    return max([e.get('level') or 0 for e in events or ()
+                if e.get('type') == 'zone' and e.get('code') not in special] or [0]) or None
 
 
 def zone_levels(cat):
@@ -314,6 +387,51 @@ def is_percent(cat, key):
     return False
 
 
+def plus_stats(cat):
+    """Статы, число которых игра пишет со знаком «+»: «+2 к уровню всех камней умений приспешников», «+30% к сопротивлению
+    огню». Знак — из формата строк аффиксов игры (fmt семейства: «+#», «+#%»): со знаком стат, у которого так пишутся все
+    строки с его свойствами. Стат-свойство самой вещи (prop: энергощит, броня, дух) знака не получает: цель меряет число
+    вещи («Энергетический щит: 350»), а не строку аффикса. Свой стат билда (with_stats) — по своим строкам."""
+    table = ((cat or {}).get('stats') or {}).get('stats') or {}
+    fmts = {}           # свойство игры -> как игра пишет строки, где оно есть
+    for fam in ((cat or {}).get('mods') or {}).values():
+        for key, fmt in zip(fam.get('lines') or (), fam.get('fmt') or ()):
+            for sid in str(key).split():
+                fmts.setdefault(sid, set()).add(str(fmt))
+    out = set()
+    for sid, st in table.items():
+        if not isinstance(st, dict) or st.get('prop'):
+            continue
+        got = set()
+        for prop in st.get('ids') or ():
+            got |= fmts.get(prop, set())
+        if got and all(f.startswith('+') for f in got):
+            out.add(sid)
+    return out
+
+
+def num_text(x):
+    """Число, как его пишет страница «Билд» (String(n) в JS): 2 — «2», 2.0 — «2», 1.5 — «1.5»."""
+    return str(int(x)) if float(x).is_integer() else repr(float(x))
+
+
+def stat_title(cat, g, plus=None):
+    """Значение цели по стату («от +1», «от 200», «от 75%») — в виде, в каком игра пишет число стата. Редактор пишет его в
+    план сам («от» + число цели + «%» у процентного стата) и ведёт за числом, пока автор не написал иначе; у стата со
+    знаком (plus_stats) это значение показывается со знаком: «от 1» — «от +1». Написанное иначе — как записано. plus —
+    plus_stats(cat), если он уже посчитан."""
+    title = g.get('title') if isinstance(g, dict) else None
+    low = g.get('min') if isinstance(g, dict) else None
+    if not isinstance(title, str) or not isinstance(low, (int, float)) or isinstance(low, bool):
+        return title
+    if g.get('stat') not in (plus_stats(cat) if plus is None else plus):
+        return title
+    st = (((cat or {}).get('stats') or {}).get('stats') or {}).get(g['stat']) or {}
+    unit = '%' if st.get('unit') == '%' else ''
+    num = num_text(low)
+    return 'от +%s%s' % (num, unit) if title == 'от %s%s' % (num, unit) else title
+
+
 def stat_defs(cat, raw):
     """Проверяет свои статы билда (раздел statDefs). Запись — {id, name, lines, short?}: id — латинские
     буквы, цифры и подчёркивание (не как у готового стата); name — название; lines — ключи строк свойств
@@ -398,9 +516,139 @@ def slot_classes(slot):
     return out or [c for c in (slot or {}).get('classes') or [] if isinstance(c, str)]
 
 
+GROUP_SEP = ' · '         # класс и род базы в названии группы: «Шлемы · Энергощит (Helmet · Energy Shield)»
+
+
+def group_bases(cat, cls, kind=None):
+    """Базы группы: все базы класса cls (и рода kind, если он назван), которые знает клиент игры (есть в слое языка
+    каталога: без названия в клиенте — заготовка, её не найти), без наград (demigods); варианты, которые делают из
+    базы (runeforged), — только если других нет."""
+    packs = [pk.get('bases') or {} for pk in ((cat or {}).get('lang') or {}).values() if isinstance(pk, dict)]
+    pool = [b for b in ((cat or {}).get('bases') or {}).values()
+            if b.get('class') == cls and b.get('name') and 'demigods' not in (b.get('tags') or ())
+            and (kind is None or kind in (b.get('tags') or ())) and any(b['name'] in p for p in packs)]
+    return [b for b in pool if 'runeforged' not in (b.get('tags') or ())] or pool
+
+
+def base_groups(cat):
+    """Группы баз, которые даёт сама игра, — что цель-предмет может назвать вместо одной базы: любая база класса
+    («Скипетры (Sceptre)») и, у класса с базами разных родов (доспехи), любая база класса этого рода («Шлемы ·
+    Энергощит (Helmet · Energy Shield)»). Название — словами игры, парой «Русское (English)», как у баз: класс —
+    словом клиента из строки «Класс предмета» и классом игры по-английски (так класс назван и в карточке слота
+    редактора: «Скипетры (Sceptre)»), род — как базы защиты этапа (buildplan.kinds). Ни одна группа не заводится
+    руками: новый класс или род в данных игры — новая группа. {'rows': {класс: [{name, spec — описание базы
+    («Sceptre», «Helmet int_armour»), n — сколько баз}]}, 'spec': {английская часть названия: описание базы}}."""
+    if not cat:
+        return {'rows': {}, 'spec': {}}
+    if cat.get('_groups') is not None:
+        return cat['_groups']
+    import buildplan        # здесь: роды баз и их названия — у страницы «Билд», а она сама стоит на этом модуле
+    packs = cat.get('lang') or {}
+    ru = packs.get('ru') or {}
+    words = {}
+    for word, cid in (ru.get('classes') or {}).items():
+        words.setdefault(cid, word)
+    for cid, word in (ru.get('classNames') or {}).items():
+        words.setdefault(cid, word)
+    kinds = {lang: {k['id']: k['label'] for k in buildplan.kinds(cat, lang)} for lang in ('ru', 'en')}
+    rows, spec = {}, {}
+    names = {b.get('name') for b in (cat.get('bases') or {}).values()}
+    for cls in sorted({b.get('class') for b in (cat.get('bases') or {}).values() if b.get('class')}):
+        en, word = cls, words.get(cls)
+        # класс, который назван так же, как база, группой не назвать: название читалось бы как эта база
+        everyone = group_bases(cat, cls) if word and en not in names else []
+        if not everyone:
+            continue
+        out = [{'name': '%s (%s)' % (word, en), 'spec': cls, 'n': len({b['name'] for b in everyone})}]
+        present = [k for k in kinds['ru'] if k in kinds['en'] and any(k in (b.get('tags') or ()) for b in everyone)]
+        for k in present if len(present) > 1 else ():
+            mine = group_bases(cat, cls, k)
+            out.append({'name': '%s%s%s (%s%s%s)' % (word, GROUP_SEP, kinds['ru'][k], en, GROUP_SEP, kinds['en'][k]),
+                        'spec': '%s %s' % (cls, k), 'n': len({b['name'] for b in mine})})
+        rows[cls] = out
+        for r in out:
+            spec[title_names(r['name'])[1]] = r['spec']
+    cat['_groups'] = {'rows': rows, 'spec': spec}
+    return cat['_groups']
+
+
+def base_title(cat, en):
+    """Название базы словами игры, как его пишет план: «Гремящий скипетр (Rattling Sceptre)»; нет русского — английское."""
+    ru = ((((cat or {}).get('lang') or {}).get('ru') or {}).get('bases') or {}).get(en)
+    return '%s (%s)' % (ru, en) if ru and ru != en else en
+
+
+def base_level(idx, en):
+    """С какого уровня зоны база падает (младшая из записей с таким названием)."""
+    return min([b.get('level') or 1 for b in (idx.get('bases') or {}).get(en) or ()] or [1])
+
+
+def skill_title(cat, en):
+    """Название умения словами игры, как его пишет план: «Приспешник скелет-воин (Skeletal Warrior)»."""
+    ru = ((((cat or {}).get('lang') or {}).get('ru') or {}).get('gems') or {}).get(en)
+    return '%s (%s)' % (ru, en) if ru and ru != en else en
+
+
+def item_grants(cat, item):
+    """Умения, которые даёт предмет: [{skill — английское имя камня, title — «Русское (English)», level — уровень от
+    предмета или None}]. Из строки «Дарует умение: Приспешник скелет-воин 9 уровня» в тексте предмета (на языке
+    клиента: подпись «Grants Skill» и названия камней — из данных игры этого языка), а строки нет — из базы (что она
+    даёт сама, без уровня). Пусто — предмет умений не даёт или каталога нет."""
+    if not cat or not isinstance(item, dict):
+        return []
+    lang = item.get('lang') or 'ru'
+    pack = names_pack(cat, lang) or {}
+    label = (pack.get('names') or {}).get('Grants Skill') if lang != 'en' else 'Grants Skill'
+    local = ((cat.get('lang') or {}).get(lang) or {}).get('gems') or {}
+    idx = fact_index(cat)
+    names = {}
+    for en in idx['gems']:
+        loc = local.get(en) if lang != 'en' else en
+        for n in {loc, en} - {None, ''}:
+            names.setdefault(n.lower(), en)
+    out, seen = [], set()
+    for p in item.get('plain') or ():
+        text = (p.get('text') if isinstance(p, dict) else None) or ''
+        if not label or not text.startswith(label):
+            continue
+        rest = text[len(label):].lstrip(' :：')
+        low = rest.lower()
+        hit = max((n for n in names if n and n in low), key=len, default=None)
+        if hit is None:
+            continue
+        en = names[hit]
+        k = low.find(hit)
+        num = re.search(r'\d+', low[:k] + ' ' + low[k + len(hit):])
+        if en not in seen:
+            seen.add(en)
+            out.append({'skill': en, 'title': skill_title(cat, en), 'level': int(num.group()) if num else None})
+    if not out and item.get('base_en'):
+        tails = {}
+        for en, g in idx['gems'].items():
+            for t in g.get('keys') or ():
+                tails.setdefault(t, en)
+        for b in idx['bases'].get(item['base_en']) or ():
+            for t in b.get('grants') or ():
+                en = tails.get(t)
+                if en and en not in seen:
+                    seen.add(en)
+                    out.append({'skill': en, 'title': skill_title(cat, en), 'level': None})
+    return out
+
+
+def group_spec(cat, title):
+    """Описание базы группы, которую называет цель-предмет (base_groups): «Скипетры (Sceptre)» -> «Sceptre»,
+    «Шлемы · Энергощит (Helmet · Energy Shield)» -> «Helmet int_armour»; не группа игры — None."""
+    en = title_names(title)[1]
+    return base_groups(cat)['spec'].get(en) if en and cat else None
+
+
 def named_bases(cat, title, classes=None):
     """Базы из данных игры, которые называет цель-предмет: (точно ли, записи баз).
       Точно — английская часть названия и есть название базы («Гремящий скипетр (Rattling Sceptre)»): её записи.
+      Группа игры — название группы (base_groups: «Скипетры (Sceptre)», «Шлемы · Энергощит (…)»): все базы
+        класса (и рода), какие знает клиент (group_bases); скопированный предмет узнаётся по классу и роду
+        (slotwear.fits — по полю spec, которое ставит with_facts).
       Не точно — название входит в названия нескольких баз («Ростовой щит» — в «Баррикадный ростовой щит»): план
         называет так любую из них, и так же по названию узнаётся скопированный предмет (slotwear.fits). Записи —
         те из них, что падают сами: вариант с меткой runeforged делают из базы, а не находят; есть только такие —
@@ -417,8 +665,12 @@ def named_bases(cat, title, classes=None):
         pool = [b for b in (cat.get('bases') or {}).values()
                 if b.get('name') and 'demigods' not in (b.get('tags') or ()) and (not classes or b.get('class') in classes)]
         exact = [b for b in pool if en and b['name'] == en]
+        group = None if exact else group_spec(cat, title)
         if exact:
             cache[key] = (True, exact)
+        elif group:
+            cls, kind = spec_parts(group)
+            cache[key] = (False, [b for b in group_bases(cat, cls, kind) if not classes or b.get('class') in classes])
         elif len(local) < 3:
             cache[key] = (False, [])
         else:
@@ -511,7 +763,7 @@ def _step_reach(cat, steps):
 def fact_index(cat):
     """Справка игры о вещах, которые план называет по имени, — по английскому имени:
     gems — камень умения -> {level: с какого уровня камня умение делают (0 — камня не делают: умение предмета
-           или восхождения), keys: ключи камней с таким именем};
+           или восхождения), keys: ключи камней с таким именем, spirit и reserve — как камень занимает дух};
     bases — база предмета -> записи каталога (class, level — с какого уровня зоны падает, grants — ключи умений,
            которые база даёт сама)."""
     idx = cat.get('_facts')
@@ -525,6 +777,8 @@ def fact_index(cat):
             rec['keys'].add(key.rsplit('/', 1)[-1])
             if g.get('spirit'):
                 rec['spirit'] = list(g['spirit'])
+            if g.get('reserve'):
+                rec['reserve'] = g['reserve']       # как умение камня занимает дух (limits.py)
             if g.get('ascendancy'):
                 rec['ascendancy'] = True
         # «Kelari, the Tainted Sands» план зовёт коротко — «Келари (Kelari)»: имя до запятой ведёт к тому же
@@ -555,12 +809,17 @@ def with_facts(cat, raw):
         щит») — той из баз, что падает к шагу цели (base_at);
       - предмет, названный как база из данных игры: twins — английские названия баз, одинаковых с ней по данным
         (twins): копию такой базы план узнаёт как названную (itemcopy, slotwear);
+      - умение, которое база даёт сама: grantBases — английские названия таких баз (надет предмет одной из них —
+        умение у героя есть: core.is_given);
+      - предмет, названный группой игры (base_groups: «Скипетры (Sceptre)»): spec — описание её базы («Sceptre»,
+        «Helmet int_armour»): копию любой базы этого класса и рода план узнаёт как названную (slotwear.fits);
       - таблица gemLevels (уровень героя для уровня камня) — правило gemHero каталога, если в плане её нет;
       - умение, чей камень резервирует дух: spirit — резерв по уровням камня, [на 1-м, на 2-м, …] (у умения
         предмета и восхождения — нет);
       - камень поддержки с 3-го гнезда своего умения: socket — {n: номер гнезда, hero: с какого уровня героя оно
         открыто (умение восхождения) или orb: какая сфера златокузнеца его делает (камень умения)}. Номер гнезда —
-        по порядку камней поддержки умения в плане; замена (та же часть part) стоит в том же гнезде.
+        по порядку маршрута: гнёзда — по первому сроку своих камней (ladders.order); замена (та же часть part) стоит
+        в том же гнезде.
     Чего игра не знает (название не из данных), остаётся как записано в плане. Исходный план не меняется."""
     if not cat or not isinstance(raw, dict) or not isinstance(raw.get('goals'), list):
         return raw
@@ -583,6 +842,13 @@ def with_facts(cat, raw):
                 g['twins'] = same
             else:
                 g.pop('twins', None)
+            group = group_spec(cat, g.get('title')) if named and not exact else None
+            if group:
+                g['spec'] = group
+            else:
+                g.pop('spec', None)
+        else:
+            g.pop('spec', None)
         recs = idx['bases'].get(english(g.get('title'))) or []
         recs = [b for b in recs if b.get('class') in classes] or recs
         if not recs:
@@ -602,6 +868,24 @@ def with_facts(cat, raw):
             continue
         if gem['level'] >= 1:
             g['gemFrom'] = gem['level']
+        # базы, которые дают умение сами: пока надет предмет такой базы, умение у героя есть (core.is_given) — как бы ни
+        # была названа цель его слота (группа «Скипетры (Sceptre)», «любой»)
+        givers = sorted(n for n, recs in idx['bases'].items() if any(gem['keys'] & set(b.get('grants') or ()) for b in recs))
+        if givers:
+            g['grantBases'] = givers
+            # те же базы словами игры — для страницы: «даёт: Гремящий скипетр (Rattling Sceptre)»
+            g['grantTitles'] = [base_title(cat, n) for n in sorted(givers, key=lambda n: (base_level(idx, n), n))]
+        else:
+            g.pop('grantBases', None)
+            g.pop('grantTitles', None)
+        # Умение, камня которого в игре нет (уровень камня 0, не восхождение), а дают его базы предметов, есть у героя
+        # только пока надет такой предмет; уровень у него — от предмета. Отметок рукой у него не бывает (core), а
+        # стартового уровня камня — тоже: что записал автор, программа не берёт.
+        if gem['level'] < 1 and not gem.get('ascendancy') and givers:
+            g['fromItem'] = True
+            g.pop('gemFrom', None)
+        else:
+            g.pop('fromItem', None)
         giver = next((it for it, recs in items if any(gem['keys'] & set(b.get('grants') or ()) for b in recs)), None)
         if giver is not None and giver.get('id'):
             g['grantedBy'] = giver['id']
@@ -613,7 +897,8 @@ def with_facts(cat, raw):
     rule = (cat.get('rules') or {}).get('gemSockets') or {}
     names = ((cat.get('lang') or {}).get('ru') or {}).get('bases') or {}
     order = {}        # умение -> части его камней поддержки по порядку: номер гнезда — место части в списке
-    for g in goals:
+    # гнёзда — по порядку маршрута (первый срок камней гнезда), как их показывают редактор и «Игра», а не записи в файле
+    for g in ladders.order(goals, raw.get('steps')):
         if not isinstance(g, dict) or g.get('kind') != 'support' or g.get('for') not in skills:
             continue
         parts = order.setdefault(g['for'], [])
@@ -662,7 +947,8 @@ def with_stats(cat, raw):
         for pack in lang.values():
             pack['statNames'][d['id']] = [d['name'], d.get('short') or d['name']]
     # то, что посчитано по таблице статов, в новом каталоге считается заново; остальное общее
-    out = {k: v for k, v in cat.items() if k not in ('_stat_index', '_carriers', '_kinds', '_own_units', '_kind_stats')}
+    out = {k: v for k, v in cat.items()
+           if k not in ('_stat_index', '_layer_index', '_carriers', '_kinds', '_own_units', '_kind_stats')}
     out['stats'] = dict(cat['stats'], stats=table, order=order)
     out['lang'] = lang
     return out, problems

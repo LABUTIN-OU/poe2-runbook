@@ -1,5 +1,5 @@
 {
-  "note": "Таблицы игры, которые catalog/dat_pack.py кладёт в источники каталога: имя таблицы и нужные столбцы. Это же — список tables для config.json программы pathofexile-dat. files — файлы игры, которые кладутся как есть (описания свойств: из них игра пишет строки наград в лог).",
+  "note": "Таблицы игры, которые catalog/dat_pack.py кладёт в источники каталога: имя таблицы и нужные столбцы. Это же — список tables для config.json программы pathofexile-dat. files — файлы игры, которые кладутся как есть (описания свойств: из них игра пишет строки наград в лог). optional — столбцы, которых нет в таблицах, выгруженных раньше (связи зон добавлены 26.11.2026 для catalog/dat_world.py): проверка refresh.check_dat их не требует, ранний каталог (refresh.py --early) — требует. optionalTable — таблица, которой в выгрузках прежних версий нет (ActiveSkills — названия умений на языках клиента для приказов приспешников, добавлена 04.12.2026): её отсутствие — не замечание.",
   "tables": [
     {
       "name": "NPCTextAudio",
@@ -31,7 +31,17 @@
         "Name",
         "Act",
         "IsTown",
-        "AreaLevel"
+        "AreaLevel",
+        "HasWaypoint",
+        "Connections",
+        "ParentTown",
+        "Bosses_MonsterVarietiesKeys"
+      ],
+      "optional": [
+        "HasWaypoint",
+        "Connections",
+        "ParentTown",
+        "Bosses_MonsterVarietiesKeys"
       ]
     },
     {
@@ -103,6 +113,14 @@
         "Name",
         "PassiveSkillGraphId"
       ]
+    },
+    {
+      "name": "ActiveSkills",
+      "columns": [
+        "Id",
+        "DisplayedName"
+      ],
+      "optionalTable": true
     }
   ],
   "files": [

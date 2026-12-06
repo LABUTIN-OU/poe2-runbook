@@ -1,0 +1,3408 @@
+{
+"events": [
+{
+"id": "spells18",
+"n": null,
+"op": "take",
+"ts": 1796155529.0,
+"type": "passive"
+},
+{
+"id": "spells15",
+"n": null,
+"op": "take",
+"ts": 1796155846.0,
+"type": "passive"
+},
+{
+"id": "spell_criticals2__",
+"n": null,
+"op": "take",
+"ts": 1796156301.0,
+"type": "passive"
+},
+{
+"id": "spell_criticals1",
+"n": null,
+"op": "take",
+"ts": 1796156733.0,
+"type": "passive"
+},
+{
+"id": "witch_sorceress_notable1",
+"n": null,
+"op": "take",
+"ts": 1796157114.0,
+"type": "passive"
+},
+{
+"id": "cast_speed10",
+"n": null,
+"op": "take",
+"ts": 1796157672.0,
+"type": "passive"
+},
+{
+"id": "cast_speed36_",
+"n": null,
+"op": "take",
+"ts": 1796158173.0,
+"type": "passive"
+},
+{
+"id": "spell_criticals10",
+"n": null,
+"op": "take",
+"ts": 1796158359.0,
+"type": "passive"
+},
+{
+"id": "spell_criticals9",
+"n": null,
+"op": "take",
+"ts": 1796158743.0,
+"type": "passive"
+},
+{
+"id": "spell_criticals4",
+"n": null,
+"op": "take",
+"ts": 1796158744.0,
+"type": "passive"
+},
+{
+"id": "intelligence16",
+"n": null,
+"op": "take",
+"ts": 1796158866.0,
+"type": "passive"
+},
+{
+"id": "spells1",
+"n": null,
+"op": "take",
+"ts": 1796158866.0,
+"type": "passive"
+},
+{
+"id": "spells3",
+"n": null,
+"op": "take",
+"ts": 1796158967.0,
+"type": "passive"
+},
+{
+"id": "spells12",
+"n": null,
+"op": "take",
+"ts": 1796159458.0,
+"type": "passive"
+}
+],
+"heroLevel": 12,
+"plan": {
+"ascGrants": {
+"AscendancySorceress3Notable10_": {
+"node": "Раскол Навиры",
+"parent": "AscendancySorceress3Notable7",
+"skill": "Navira's Fracturing",
+"title": "Раскол Навиры (Navira's Fracturing)"
+},
+"AscendancySorceress3Notable11": {
+"node": "Колодец Навиры",
+"parent": "AscendancySorceress3Notable7",
+"skill": "Navira's Well",
+"title": "Колодец Навиры (Navira's Well)"
+},
+"AscendancySorceress3Notable12_": {
+"node": "Оазис Навиры",
+"parent": "AscendancySorceress3Notable7",
+"skill": "Navira's Oasis",
+"title": "Оазис Навиры (Navira's Oasis)"
+},
+"AscendancySorceress3Notable13": {
+"node": "Обман Келари",
+"parent": "AscendancySorceress3Notable8",
+"skill": "Kelari's Deception",
+"title": "Обман Келари (Kelari's Deception)"
+},
+"AscendancySorceress3Notable14": {
+"node": "Суд Келари",
+"parent": "AscendancySorceress3Notable8",
+"skill": "Kelari's Judgment",
+"title": "Суд Келари (Kelari's Judgment)"
+},
+"AscendancySorceress3Notable15": {
+"node": "Злословие Келари",
+"parent": "AscendancySorceress3Notable8",
+"skill": "Kelari's Malediction",
+"title": "Злословие Келари (Kelari's Malediction)"
+},
+"AscendancySorceress3Notable16": {
+"node": "Ловушка Ружана",
+"parent": "AscendancySorceress3Notable9",
+"skill": "Ruzhan's Trap",
+"title": "Ловушка Ружана (Ruzhan's Trap)"
+},
+"AscendancySorceress3Notable17": {
+"node": "Расплата Ружана",
+"parent": "AscendancySorceress3Notable9",
+"skill": "Ruzhan's Reckoning",
+"title": "Расплата Ружана (Ruzhan's Reckoning)"
+},
+"AscendancySorceress3Notable18": {
+"node": "Ярость Ружана",
+"parent": "AscendancySorceress3Notable9",
+"skill": "Ruzhan's Fury",
+"title": "Ярость Ружана (Ruzhan's Fury)"
+},
+"AscendancySorceress3Notable7": {
+"node": "Бария Навиры",
+"skill": "Navira, the Last Mirage",
+"title": "Навира, Последний мираж (Navira, the Last Mirage)"
+},
+"AscendancySorceress3Notable8": {
+"node": "Бария Келари",
+"skill": "Kelari, the Tainted Sands",
+"title": "Келари, Порочные пески (Kelari, the Tainted Sands)"
+},
+"AscendancySorceress3Notable9": {
+"node": "Бария Ружана",
+"skill": "Ruzhan, the Blazing Sword",
+"title": "Ружан, Пылающий меч (Ruzhan, the Blazing Sword)"
+}
+},
+"goals": [
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-spark",
+"kind": "skill",
+"need": "riverbank",
+"part": null,
+"title": "Искра (Spark)"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem1-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "1"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem2-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "2"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem3-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "3"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem4-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "4"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem5-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "5"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem6-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "6"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem7-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "7"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem8-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "8"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem9-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "9"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem10-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "10"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-spark",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-spark",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-frost-bomb",
+"kind": "skill",
+"need": "clearfell-encampment",
+"part": null,
+"title": "Морозная бомба (Frost Bomb)"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem1-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "1"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem2-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "2"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem3-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "3"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem4-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "4"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem5-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "5"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem6-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "6"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem7-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "7"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem8-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "8"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem9-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "9"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem10-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "10"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-frost-bomb",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-frost-bomb",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-contagion",
+"kind": "skill",
+"need": "clearfell",
+"part": null,
+"title": "Инфекция (Contagion)"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem1-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "1"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem2-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "2"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem3-contagion",
+"kind": "gem",
+"need": "village",
+"part": "level",
+"title": "3"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem4-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "4"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem5-contagion",
+"kind": "gem",
+"need": "vastiri",
+"part": "level",
+"title": "5"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem6-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "6"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem7-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "7"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem8-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "8"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem9-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "9"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem10-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "10"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-contagion",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-contagion",
+"fromItem": null,
+"fromNode": null,
+"id": "support-unleash-contagion",
+"kind": "support",
+"need": "tomb",
+"part": null,
+"title": "Высвобождение (Unleash)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-essence-drain",
+"kind": "skill",
+"need": "mausoleum",
+"part": null,
+"title": "Похищение сущности (Essence Drain)"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem3-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "3"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem4-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "4"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem5-essence-drain",
+"kind": "gem",
+"need": "freythorn",
+"part": "level",
+"title": "5"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem6-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "6"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem7-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "7"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem8-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "8"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem9-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "9"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem10-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "10"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-essence-drain",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-essence-drain",
+"fromItem": null,
+"fromNode": null,
+"id": "support-swift-affliction-i-essence-drain",
+"kind": "support",
+"need": "mausoleum",
+"part": null,
+"title": "Стремительный недуг I (Swift Affliction I)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": "AscendancySorceress3Notable8",
+"id": "skill-kelari",
+"kind": "skill",
+"need": "after-ascension",
+"part": null,
+"title": "Келари (Kelari)"
+},
+{
+"for": "skill-kelari",
+"fromItem": null,
+"fromNode": null,
+"id": "support-bidding-kelari",
+"kind": "support",
+"need": "after-ascension",
+"part": "bidding",
+"title": "Приказание I (Bidding I)"
+},
+{
+"for": "skill-kelari",
+"fromItem": null,
+"fromNode": null,
+"id": "support-bidding-2-kelari",
+"kind": "support",
+"need": "whakapanu",
+"part": "bidding",
+"title": "Приказание II (Bidding II)"
+},
+{
+"for": "skill-kelari",
+"fromItem": null,
+"fromNode": null,
+"id": "support-magnified-area-kelari",
+"kind": "support",
+"need": "after-ascension",
+"part": "area",
+"title": "Средоточие (Concentrated Area)"
+},
+{
+"for": "skill-kelari",
+"fromItem": null,
+"fromNode": null,
+"id": "support-muster-kelari",
+"kind": "support",
+"need": "after-chaos",
+"part": null,
+"title": "Сборище (Muster)"
+},
+{
+"for": "skill-kelari",
+"fromItem": null,
+"fromNode": null,
+"id": "support-heft-kelari",
+"kind": "support",
+"need": "maps-65",
+"part": null,
+"title": "Тяжесть (Heft)"
+},
+{
+"for": null,
+"fromItem": true,
+"fromNode": null,
+"id": "skill-skeletal-warrior",
+"kind": "skill",
+"need": "utzaal",
+"part": null,
+"title": "Приспешник скелет-воин (Skeletal Warrior)"
+},
+{
+"for": "skill-skeletal-warrior",
+"fromItem": null,
+"fromNode": null,
+"id": "support-last-gasp-skeletal-warrior",
+"kind": "support",
+"need": "deshar",
+"part": null,
+"title": "Последний вздох (Last Gasp)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-skeletal-sniper",
+"kind": "skill",
+"need": "tomb",
+"part": null,
+"title": "Скелет-снайпер (Skeletal Sniper)"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem1-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "1"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem2-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "2"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem3-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "3"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem4-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "4"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem5-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "5"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem6-skeletal-sniper",
+"kind": "gem",
+"need": "after-ascension",
+"part": "level",
+"title": "6"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem7-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "7"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem8-skeletal-sniper",
+"kind": "gem",
+"need": "dreadnought",
+"part": "level",
+"title": "8"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem9-skeletal-sniper",
+"kind": "gem",
+"need": "wetlands",
+"part": "level",
+"title": "9"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem10-skeletal-sniper",
+"kind": "gem",
+"need": "apex",
+"part": "level",
+"title": "10"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-skeletal-sniper",
+"kind": "gem",
+"need": "maps-65",
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-skeletal-sniper",
+"kind": "gem",
+"need": "maps-70",
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-skeletal-sniper",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "support-last-gasp-skeletal-sniper",
+"kind": "support",
+"need": "freythorn",
+"part": null,
+"title": "Последний вздох (Last Gasp)"
+},
+{
+"for": "skill-skeletal-sniper",
+"fromItem": null,
+"fromNode": null,
+"id": "support-minion-mastery-skeletal-sniper",
+"kind": "support",
+"need": "maps-70",
+"part": null,
+"title": "Мастерство приспешников (Minion Mastery)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-skeletal-arsonist",
+"kind": "skill",
+"need": "hunting",
+"part": null,
+"title": "Скелет-поджигатель (Skeletal Arsonist)"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem3-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "3"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem4-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "4"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem5-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "5"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem6-skeletal-arsonist",
+"kind": "gem",
+"need": "after-ascension",
+"part": "level",
+"title": "6"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem7-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "7"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem8-skeletal-arsonist",
+"kind": "gem",
+"need": "dreadnought",
+"part": "level",
+"title": "8"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem9-skeletal-arsonist",
+"kind": "gem",
+"need": "wetlands",
+"part": "level",
+"title": "9"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem10-skeletal-arsonist",
+"kind": "gem",
+"need": "apex",
+"part": "level",
+"title": "10"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-skeletal-arsonist",
+"kind": "gem",
+"need": "maps-65",
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-skeletal-arsonist",
+"kind": "gem",
+"need": "maps-70",
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-skeletal-arsonist",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "support-last-gasp-skeletal-arsonist",
+"kind": "support",
+"need": "deshar",
+"part": null,
+"title": "Последний вздох (Last Gasp)"
+},
+{
+"for": "skill-skeletal-arsonist",
+"fromItem": null,
+"fromNode": null,
+"id": "support-minion-mastery-skeletal-arsonist",
+"kind": "support",
+"need": "maps-70",
+"part": null,
+"title": "Мастерство приспешников (Minion Mastery)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-skeletal-frost-mage",
+"kind": "skill",
+"need": "gates",
+"part": null,
+"title": "Скелет-маг льда (Skeletal Frost Mage)"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem5-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "5"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem6-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "6"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem7-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "7"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem8-skeletal-frost-mage",
+"kind": "gem",
+"need": "marsh",
+"part": "level",
+"title": "8"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem9-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "9"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem10-skeletal-frost-mage",
+"kind": "gem",
+"need": "apex",
+"part": "level",
+"title": "10"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-skeletal-frost-mage",
+"kind": "gem",
+"need": "maps-65",
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-skeletal-frost-mage",
+"kind": "gem",
+"need": "maps-70",
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-skeletal-frost-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "support-last-gasp-skeletal-frost-mage",
+"kind": "support",
+"need": "deshar",
+"part": null,
+"title": "Последний вздох (Last Gasp)"
+},
+{
+"for": "skill-skeletal-frost-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "support-minion-mastery-skeletal-frost-mage",
+"kind": "support",
+"need": "maps-70",
+"part": null,
+"title": "Мастерство приспешников (Minion Mastery)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-skeletal-reaver",
+"kind": "skill",
+"need": "drowned",
+"part": null,
+"title": "Скелет-разоритель (Skeletal Reaver)"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem9-skeletal-reaver",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "9"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem10-skeletal-reaver",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "10"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-skeletal-reaver",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-skeletal-reaver",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-skeletal-reaver",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-skeletal-reaver",
+"kind": "gem",
+"need": "maps-65",
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-skeletal-reaver",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-skeletal-reaver",
+"kind": "gem",
+"need": "maps-70",
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-skeletal-reaver",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-skeletal-reaver",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-skeletal-reaver",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-skeletal-reaver",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "support-last-gasp-skeletal-reaver",
+"kind": "support",
+"need": "maps-65",
+"part": null,
+"title": "Последний вздох (Last Gasp)"
+},
+{
+"for": "skill-skeletal-reaver",
+"fromItem": null,
+"fromNode": null,
+"id": "support-minion-mastery-skeletal-reaver",
+"kind": "support",
+"need": "maps-70",
+"part": null,
+"title": "Мастерство приспешников (Minion Mastery)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-skeletal-storm-mage",
+"kind": "skill",
+"need": "chambers",
+"part": null,
+"title": "Скелет-маг молний (Skeletal Storm Mage)"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-skeletal-storm-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-skeletal-storm-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-skeletal-storm-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-skeletal-storm-mage",
+"kind": "gem",
+"need": "maps-65",
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-skeletal-storm-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-skeletal-storm-mage",
+"kind": "gem",
+"need": "maps-70",
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-skeletal-storm-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-skeletal-storm-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-skeletal-storm-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-skeletal-storm-mage",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "support-last-gasp-skeletal-storm-mage",
+"kind": "support",
+"need": "maps-65",
+"part": null,
+"title": "Последний вздох (Last Gasp)"
+},
+{
+"for": "skill-skeletal-storm-mage",
+"fromItem": null,
+"fromNode": null,
+"id": "support-minion-mastery-skeletal-storm-mage",
+"kind": "support",
+"need": "maps-70",
+"part": null,
+"title": "Мастерство приспешников (Minion Mastery)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-skeletal-brute",
+"kind": "skill",
+"need": "maps-70",
+"part": null,
+"title": "Скелет-громила (Skeletal Brute)"
+},
+{
+"for": "skill-skeletal-brute",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-skeletal-brute",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-skeletal-brute",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-skeletal-brute",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-skeletal-brute",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-skeletal-brute",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-skeletal-brute",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-skeletal-brute",
+"kind": "gem",
+"need": "maps-70",
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-skeletal-brute",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-skeletal-brute",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-skeletal-brute",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-skeletal-brute",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-skeletal-brute",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-skeletal-brute",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-skeletal-brute",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-skeletal-brute",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-skeletal-brute",
+"fromItem": null,
+"fromNode": null,
+"id": "support-last-gasp-skeletal-brute",
+"kind": "support",
+"need": "maps-70",
+"part": null,
+"title": "Последний вздох (Last Gasp)"
+},
+{
+"for": "skill-skeletal-brute",
+"fromItem": null,
+"fromNode": null,
+"id": "support-minion-mastery-skeletal-brute",
+"kind": "support",
+"need": "maps-70",
+"part": null,
+"title": "Мастерство приспешников (Minion Mastery)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-skeletal-cleric",
+"kind": "skill",
+"need": "maps-65",
+"part": null,
+"title": "Скелет-клерик (Skeletal Cleric)"
+},
+{
+"for": "skill-skeletal-cleric",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-skeletal-cleric",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-skeletal-cleric",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-skeletal-cleric",
+"kind": "gem",
+"need": "maps-65",
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-skeletal-cleric",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-skeletal-cleric",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-skeletal-cleric",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-skeletal-cleric",
+"kind": "gem",
+"need": "maps-70",
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-skeletal-cleric",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-skeletal-cleric",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-skeletal-cleric",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-skeletal-cleric",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-skeletal-cleric",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-skeletal-cleric",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-skeletal-cleric",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-skeletal-cleric",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-skeletal-cleric",
+"fromItem": null,
+"fromNode": null,
+"id": "support-last-gasp-skeletal-cleric",
+"kind": "support",
+"need": "maps-65",
+"part": null,
+"title": "Последний вздох (Last Gasp)"
+},
+{
+"for": "skill-skeletal-cleric",
+"fromItem": null,
+"fromNode": null,
+"id": "support-minion-mastery-skeletal-cleric",
+"kind": "support",
+"need": "maps-70",
+"part": null,
+"title": "Мастерство приспешников (Minion Mastery)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-spectre-powered-zealot",
+"kind": "skill",
+"need": "ravine",
+"part": null,
+"title": "Призрак: Заряженный подвижник (Spectre: Powered Zealot)"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem7-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "7"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem8-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "8"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem9-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "9"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem10-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "10"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-spectre-powered-zealot",
+"kind": "gem",
+"need": "ravine",
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-spectre-powered-zealot",
+"kind": "gem",
+"need": "maps-65",
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-spectre-powered-zealot",
+"kind": "gem",
+"need": "maps-70",
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-spectre-powered-zealot",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "support-feeding-frenzy-2-spectre",
+"kind": "support",
+"need": "maps",
+"part": null,
+"title": "Голодное остервенение II (Feeding Frenzy II)"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "support-muster-spectre",
+"kind": "support",
+"need": "maps",
+"part": null,
+"title": "Сборище (Muster)"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "support-wildshards-spectre",
+"kind": "support",
+"need": "maps",
+"part": null,
+"title": "Шальные осколки II (Wildshards II)"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "support-pierce-3-spectre",
+"kind": "support",
+"need": "maps-70",
+"part": null,
+"title": "Пронзание III (Pierce III)"
+},
+{
+"for": "skill-spectre-powered-zealot",
+"fromItem": null,
+"fromNode": null,
+"id": "support-projectile-acceleration-2-spectre",
+"kind": "support",
+"need": null,
+"part": null,
+"title": "Ускорение снарядов II (Projectile Acceleration II)"
+},
+{
+"for": null,
+"fromItem": null,
+"fromNode": null,
+"id": "skill-convalescence",
+"kind": "skill",
+"need": "freythorn",
+"part": null,
+"title": "Оздоровление (Convalescence)"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem4-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "4"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem5-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "5"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem6-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "6"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem7-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "7"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem8-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "8"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem9-convalescence",
+"kind": "gem",
+"need": "chaos",
+"part": "level",
+"title": "9"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem10-convalescence",
+"kind": "gem",
+"need": "azak",
+"part": "level",
+"title": "10"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem11-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "11"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem12-convalescence",
+"kind": "gem",
+"need": "halls",
+"part": "level",
+"title": "12"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem13-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "13"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem14-convalescence",
+"kind": "gem",
+"need": "maps-65",
+"part": "level",
+"title": "14"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem15-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "15"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem16-convalescence",
+"kind": "gem",
+"need": "maps-70",
+"part": "level",
+"title": "16"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem17-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "17"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem18-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "18"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem19-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "19"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "gem20-convalescence",
+"kind": "gem",
+"need": null,
+"part": "level",
+"title": "20"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "support-second-wind-i-convalescence",
+"kind": "support",
+"need": "marsh",
+"part": "second-wind",
+"title": "Второе дыхание I (Second Wind I)"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "support-second-wind-ii-convalescence",
+"kind": "support",
+"need": "maps",
+"part": "second-wind",
+"title": "Второе дыхание II (Second Wind II)"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "support-prolonged-duration-ii-convalescence-2",
+"kind": "support",
+"need": "sanctum",
+"part": "prolonged-duration",
+"title": "Продление II (Prolonged Duration II)"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "support-cooldown-recovery-ii-convalescence-2",
+"kind": "support",
+"need": "maps",
+"part": "cooldown-recovery",
+"title": "Ускорение перезарядки II (Cooldown Recovery II)"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "support-rapid-casting-ii-convalescence",
+"kind": "support",
+"need": "maps-70",
+"part": null,
+"title": "Быстрое сотворение II (Rapid Casting II)"
+},
+{
+"for": "skill-convalescence",
+"fromItem": null,
+"fromNode": null,
+"id": "support-clarity-ii-convalescence",
+"kind": "support",
+"need": "maps-75",
+"part": null,
+"title": "Ясность ума II (Clarity II)"
+}
+],
+"steps": [
+{
+"id": "riverbank",
+"level": null
+},
+{
+"id": "clearfell-encampment",
+"level": null
+},
+{
+"id": "clearfell",
+"level": null
+},
+{
+"id": "grelwood-1",
+"level": null
+},
+{
+"id": "redvale",
+"level": null
+},
+{
+"id": "grelwood-2",
+"level": null
+},
+{
+"id": "tangle",
+"level": null
+},
+{
+"id": "cemetery",
+"level": null
+},
+{
+"id": "mausoleum",
+"level": null
+},
+{
+"id": "tomb",
+"level": null
+},
+{
+"id": "cemetery-of-the-eternals",
+"level": null
+},
+{
+"id": "hunting",
+"level": null
+},
+{
+"id": "farmlands",
+"level": null
+},
+{
+"id": "village",
+"level": null
+},
+{
+"id": "ramparts",
+"level": null
+},
+{
+"id": "freythorn",
+"level": null
+},
+{
+"id": "manor",
+"level": null
+},
+{
+"id": "vastiri",
+"level": null
+},
+{
+"id": "quarry",
+"level": null
+},
+{
+"id": "mine",
+"level": null
+},
+{
+"id": "passage",
+"level": null
+},
+{
+"id": "gates",
+"level": null
+},
+{
+"id": "ascension",
+"level": null
+},
+{
+"id": "after-ascension",
+"level": null
+},
+{
+"id": "badlands",
+"level": null
+},
+{
+"id": "bonepits",
+"level": null
+},
+{
+"id": "keth",
+"level": null
+},
+{
+"id": "lostcity",
+"level": null
+},
+{
+"id": "shrines",
+"level": null
+},
+{
+"id": "titans",
+"level": null
+},
+{
+"id": "grotto",
+"level": null
+},
+{
+"id": "deshar",
+"level": null
+},
+{
+"id": "mourning",
+"level": null
+},
+{
+"id": "spires",
+"level": null
+},
+{
+"id": "dreadnought",
+"level": null
+},
+{
+"id": "marsh",
+"level": null
+},
+{
+"id": "jungle",
+"level": null
+},
+{
+"id": "crypts",
+"level": null
+},
+{
+"id": "barrens",
+"level": null
+},
+{
+"id": "wetlands",
+"level": null
+},
+{
+"id": "machinarium",
+"level": null
+},
+{
+"id": "sanctum",
+"level": null
+},
+{
+"id": "chaos",
+"level": null
+},
+{
+"id": "after-chaos",
+"level": null
+},
+{
+"id": "waterways",
+"level": null
+},
+{
+"id": "azak",
+"level": null
+},
+{
+"id": "drowned",
+"level": null
+},
+{
+"id": "apex",
+"level": null
+},
+{
+"id": "kopec",
+"level": null
+},
+{
+"id": "utzaal",
+"level": null
+},
+{
+"id": "aggorat",
+"level": null
+},
+{
+"id": "chambers",
+"level": null
+},
+{
+"id": "whakapanu",
+"level": null
+},
+{
+"id": "caverns",
+"level": null
+},
+{
+"id": "ngakanu-fin",
+"level": null
+},
+{
+"id": "eye",
+"level": null
+},
+{
+"id": "halls",
+"level": null
+},
+{
+"id": "trial-ancestors",
+"level": null
+},
+{
+"id": "prison",
+"level": null
+},
+{
+"id": "solitary",
+"level": null
+},
+{
+"id": "shrike",
+"level": null
+},
+{
+"id": "kin",
+"level": null
+},
+{
+"id": "warrens",
+"level": null
+},
+{
+"id": "kedge",
+"level": null
+},
+{
+"id": "journey",
+"level": null
+},
+{
+"id": "arastas",
+"level": null
+},
+{
+"id": "excavation",
+"level": null
+},
+{
+"id": "ngakanu",
+"level": null
+},
+{
+"id": "heart",
+"level": null
+},
+{
+"id": "ashen",
+"level": null
+},
+{
+"id": "kriar-village",
+"level": null
+},
+{
+"id": "tarn",
+"level": null
+},
+{
+"id": "howling",
+"level": null
+},
+{
+"id": "peaks",
+"level": null
+},
+{
+"id": "ravine",
+"level": null
+},
+{
+"id": "vault",
+"level": null
+},
+{
+"id": "crossing",
+"level": null
+},
+{
+"id": "pools",
+"level": null
+},
+{
+"id": "sanctuary",
+"level": null
+},
+{
+"id": "galai",
+"level": null
+},
+{
+"id": "qimah",
+"level": null
+},
+{
+"id": "reservoir",
+"level": null
+},
+{
+"id": "scorched",
+"level": null
+},
+{
+"id": "serle",
+"level": null
+},
+{
+"id": "blackwood",
+"level": null
+},
+{
+"id": "holten",
+"level": null
+},
+{
+"id": "wolvenhold",
+"level": null
+},
+{
+"id": "estate",
+"level": null
+},
+{
+"id": "maps",
+"level": null
+},
+{
+"id": "maps-65",
+"level": 65
+},
+{
+"id": "ascension-3",
+"level": null
+},
+{
+"id": "after-ascension-3",
+"level": null
+},
+{
+"id": "maps-70",
+"level": 70
+},
+{
+"id": "maps-75",
+"level": 75
+},
+{
+"id": "maps-79",
+"level": 79
+}
+]
+},
+"view": {
+"hero": {
+"level": 12
+},
+"holders": [
+{
+"base": {
+"have": {
+"fromItem": false,
+"fromNode": false,
+"id": "skill-frost-bomb",
+"itemLevel": null,
+"title": "Морозная бомба (Frost Bomb)"
+}
+},
+"parts": [
+{
+"have": {
+"part": "level",
+"title": "1"
+}
+}
+]
+},
+{
+"base": {
+"have": {
+"fromItem": false,
+"fromNode": false,
+"id": "skill-contagion",
+"itemLevel": null,
+"title": "Инфекция (Contagion)"
+}
+},
+"parts": [
+{
+"have": {
+"part": "level",
+"title": "3"
+}
+},
+{
+"have": {
+"part": null,
+"title": "Высвобождение (Unleash)"
+}
+}
+]
+},
+{
+"base": {
+"have": {
+"fromItem": false,
+"fromNode": false,
+"id": "skill-essence-drain",
+"itemLevel": null,
+"title": "Похищение сущности (Essence Drain)"
+}
+},
+"parts": [
+{
+"have": {
+"part": "level",
+"title": "3"
+}
+},
+{
+"have": {
+"part": null,
+"title": "Стремительный недуг I (Swift Affliction I)"
+}
+}
+]
+},
+{
+"base": {
+"have": {
+"fromItem": false,
+"fromNode": false,
+"id": "skill-skeletal-sniper",
+"itemLevel": null,
+"title": "Скелет-снайпер (Skeletal Sniper)"
+}
+},
+"parts": [
+{
+"have": {
+"part": "level",
+"title": "1"
+}
+}
+]
+},
+{
+"base": {
+"have": {
+"fromItem": false,
+"fromNode": false,
+"id": "skill-skeletal-arsonist",
+"itemLevel": null,
+"title": "Скелет-поджигатель (Skeletal Arsonist)"
+}
+},
+"parts": [
+{
+"have": {
+"part": "level",
+"title": "3"
+}
+}
+]
+}
+],
+"itemSkills": [],
+"pos": 14,
+"tree": {
+"anoint": [],
+"free": 1,
+"next": [
+{
+"id": "spells33",
+"name": "Могучее заклинание"
+},
+{
+"id": "intelligence17",
+"name": "Характеристика"
+},
+{
+"id": "intelligence84",
+"name": "Характеристика"
+},
+{
+"id": "intelligence85",
+"name": "Характеристика"
+},
+{
+"id": "chaos1",
+"name": "Урон хаосом и длительность"
+},
+{
+"id": "chaos2",
+"name": "Урон хаосом и длительность"
+},
+{
+"id": "chaos12",
+"name": "Урон хаосом и длительность"
+},
+{
+"id": "chaos37",
+"name": "Неизбывный ужас"
+}
+]
+}
+},
+"worn": {
+"boots/": {
+"at": 1796158032.3354437,
+"item": {
+"advanced": true,
+"at": 1796158030.8956585,
+"base": "Потёртые ботинки",
+"base_en": "Frayed Shoes",
+"cls": "Сапоги",
+"cls_id": "Boots",
+"corrupted": false,
+"identified": true,
+"ilvl": 10,
+"lang": "ru",
+"loose": 3,
+"mods": [
+{
+"fam": "IncreasedLife|prefix|base_maximum_life",
+"gen": "prefix",
+"kind": "explicit",
+"lines": [
+"+21(20-29) к максимуму здоровья"
+],
+"name": "Здоровая",
+"ranges": [
+[
+[
+20.0,
+29.0
+]
+]
+],
+"shapes": [
+"+# к максимуму здоровья"
+],
+"tags": [
+"Здоровье"
+],
+"tier": 8,
+"values": [
+[
+21.0
+]
+]
+},
+{
+"fam": "LocalEvasionAndEnergyShield|prefix|local_evasion_and_energy_shield_+%",
+"gen": "prefix",
+"kind": "explicit",
+"lines": [
+"22(15-26)% увеличение уклонения и энергетического щита"
+],
+"name": "Дымчатая",
+"ranges": [
+[
+[
+15.0,
+26.0
+]
+]
+],
+"shapes": [
+"#% увеличение уклонения и энергетического щита"
+],
+"tags": [
+"Уклонение",
+"Энергетический щит"
+],
+"tier": 7,
+"values": [
+[
+22.0
+]
+]
+},
+{
+"fam": "MovementVelocity|prefix|base_movement_velocity_+%",
+"gen": "prefix",
+"kind": "explicit",
+"lines": [
+"10% повышение скорости передвижения"
+],
+"name": "Быстрая",
+"ranges": [
+[]
+],
+"shapes": [
+"#% повышение скорости передвижения"
+],
+"tags": [
+"Скорость"
+],
+"tier": 6,
+"values": [
+[
+10.0
+]
+]
+},
+{
+"fam": "LightningResistance|suffix|base_lightning_damage_resistance_%",
+"gen": "suffix",
+"kind": "explicit",
+"lines": [
+"+7(6-10)% к сопротивлению молнии"
+],
+"name": "облака",
+"ranges": [
+[
+[
+6.0,
+10.0
+]
+]
+],
+"shapes": [
+"+#% к сопротивлению молнии"
+],
+"tags": [
+"Стихийный",
+"Молния",
+"Сопротивление"
+],
+"tier": 8,
+"values": [
+[
+7.0
+]
+]
+},
+{
+"fam": "FireResistance|suffix|base_fire_damage_resistance_%",
+"gen": "suffix",
+"kind": "explicit",
+"lines": [
+"+6(6-10)% к сопротивлению огню"
+],
+"name": "углей",
+"ranges": [
+[
+[
+6.0,
+10.0
+]
+]
+],
+"shapes": [
+"+#% к сопротивлению огню"
+],
+"tags": [
+"Стихийный",
+"Огонь",
+"Сопротивление"
+],
+"tier": 8,
+"values": [
+[
+6.0
+]
+]
+}
+],
+"name": "Чудовищная колея",
+"own": {},
+"plain": [
+{
+"mark": "augmented",
+"sec": 0,
+"shape": "Уклонение: #",
+"text": "Уклонение: 18",
+"values": [
+18.0
+]
+},
+{
+"mark": "augmented",
+"sec": 0,
+"shape": "Энергетический щит: #",
+"text": "Энергетический щит: 12",
+"values": [
+12.0
+]
+},
+{
+"mark": null,
+"sec": 1,
+"shape": "Требуется: Уровень #",
+"text": "Требуется: Уровень 5",
+"values": [
+5.0
+]
+}
+],
+"rarity": "rare",
+"tags": [
+"dex_int_armour",
+"ezomyte_basetype",
+"boots",
+"armour",
+"default"
+]
+}
+}
+}
+}

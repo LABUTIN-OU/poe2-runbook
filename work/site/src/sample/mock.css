@@ -75,6 +75,9 @@ h2{font-size:54px;line-height:1.07;letter-spacing:-.025em}
 .shot-review img{width:100%;border-radius:16px;box-shadow:0 0 0 1px rgba(255,255,255,.1),0 40px 110px rgba(0,0,0,.7)}
 .tags{margin:18px auto 0;max-width:760px;color:var(--faint);font-size:16px;line-height:1.5}
 .feat .eyebrow{margin-bottom:16px}
+/* строка-ссылка под мыслью блока: куда пойти за подробностями */
+.more{margin:18px 0 0;font-size:17px}
+.more a{text-decoration:underline;text-underline-offset:4px}
 .split-rev .split-in{grid-template-columns:minmax(0,6fr) minmax(0,5fr)}
 .split-pic.plain::before{display:none}
 .split-pic.plain img{border-radius:16px;box-shadow:0 0 0 1px rgba(255,255,255,.1),0 30px 90px rgba(0,0,0,.7)}

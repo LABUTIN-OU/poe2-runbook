@@ -271,7 +271,7 @@ BUILD = '''{
     {"id": "weapon", "name": "Оружие", "classes": ["Sceptre"]}
   ],
   "stages": [
-    {"id": "start", "name": "Кампания", "stats": ["life"]}
+    {"id": "start", "name": "Кампания", "attrs": [], "stats": {"order": [], "sum": ["life"], "tie": []}}
   ],
   "goals": [
     {"id": "sceptre", "slot": "weapon", "title": "Гремящий скипетр (Rattling Sceptre)", "need": "clearfell"}
@@ -376,20 +376,21 @@ class FilterServerTest(unittest.TestCase):
         import test_treeplan
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        (root / 'Client.txt').write_text(test_treeplan.LOG, encoding='utf-8')
+        self.log = root / 'Client.txt'
+        self.log.write_text(test_treeplan.LOG, encoding='utf-8')
         (root / 'plan.json').write_text(json.dumps({'version': 2, 'route': 'route.json', 'build': 'build.json'}), encoding='utf-8')
         self.route, self.build = root / 'route.json', root / 'build.json'
         # с шага «Карты» включают фильтр с сайта; название шаг записал из игры автора
         text = ROUTE.replace('      "name": "Карты 1–5"\n', '      "name": "Карты 1–5",\n      "filter": "abc12345",\n      "filterName": "Строгий"\n')
         self.route.write_bytes(text.replace('\n', '\r\n').encode('utf-8'))
         self.build.write_bytes(BUILD.replace('\n', '\r\n').encode('utf-8'))
-        # папка фильтров игры: два фильтра из аккаунта и чужой файл без шапки
+        # папка фильтров игры: два фильтра из аккаунта и чужой файл без шапки; списка фильтров аккаунта в логе пока нет
         self.games = root / 'OnlineFilters'
         self.games.mkdir()
         (self.games / 'abc12345').write_text(filter_file('Strict Campaign'), encoding='utf-8')
         (self.games / 'xyz78901').write_text(filter_file('Maps ES'), encoding='utf-8')
         (self.games / 'junk').write_text('Show\n', encoding='utf-8')
-        # архив версий: удалённый из аккаунта фильтр знают по его копии
+        # архив версий: фильтр, которого в папке игры нет, знают по его копии
         self.archive = root / 'archive'
         self.archive.mkdir()
         (self.archive / 'gone1234_20261101-000000_abcdef12.filter').write_text(filter_file('Old One'), encoding='utf-8')
@@ -403,19 +404,35 @@ class FilterServerTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def account(self, t, *ids):
+        """Игрок открыл выбор фильтра в настройках игры: игра пишет в лог список фильтров аккаунта, программа его
+        дочитывает (второй проход — лог затих: список целиком) и перечитывает план."""
+        head = '2026/11/11 %s 1 a [INFO Client 1] [Item Filter] ' % t
+        lines = [head + 'Downloading online list', head + 'Online list returned status: 200']
+        lines += [head + 'List contained online filter %s with hash: aa (local hash is: aa)' % fid for fid in ids]
+        with open(self.log, 'a', encoding='utf-8') as f:
+            f.write('\n'.join(lines) + '\n')
+        with self.app.cond:
+            self.app.poll_log()
+            self.app.poll_log()
+            self.app.load_plan()
+
     def test_filter_names_come_from_the_game(self):
-        """Название фильтра — из шапки файла, которую пишет игра; удалённый из аккаунта — по копии в архиве; фильтра
-        шага нет в игре — по названию, которое записал шаг."""
+        """Название фильтра — из шапки файла, которую пишет игра, а файла нет — с копии в архиве. Какие фильтры есть
+        в игре, говорит список фильтров аккаунта в логе: файла фильтра в папке игры нет — это ещё не «нет в игре»
+        (игра хранит там не все фильтры аккаунта). Нет фильтра шага в списке — нет в игре: название — записанное шагом,
+        и замечание к плану словами."""
         import server
         self.assertEqual(server.filter_header(self.games / 'abc12345')['name'], 'Strict Campaign')
         self.assertEqual(server.filter_header(self.games / 'junk'), {})
         self.assertEqual(server.filter_header(self.games / 'nope'), {})
-        # файл без шапки — тоже фильтр игры (id — имя файла), только без названия
+        # списка в логе ещё нет: файл в папке — фильтр игры (файл без шапки — без названия), фильтр только из архива —
+        # не известно, есть ли он в игре
         self.assertEqual(self.app.filter_names(), {'xyz78901': {'name': 'Maps ES', 'inGame': True},
                                                    'abc12345': {'name': 'Strict Campaign', 'inGame': True},
                                                    'junk': {'name': '', 'inGame': True},
-                                                   'gone1234': {'name': 'Old One', 'inGame': False}})
-        # в игре — по названию, без названия — после, потом прежние
+                                                   'gone1234': {'name': 'Old One', 'inGame': None}})
+        # в игре — по названию, без названия — после, потом прочие
         self.assertEqual(list(self.app.filter_names()), ['xyz78901', 'abc12345', 'junk', 'gone1234'])
         # фильтр в игре называет игра, а не шаг
         self.assertEqual(self.app.plan['filters']['abc12345'], {'name': 'Strict Campaign', 'inGame': True})
@@ -426,14 +443,37 @@ class FilterServerTest(unittest.TestCase):
         with self.app.cond:
             self.assertTrue(self.app.load_plan())
         self.assertEqual(self.app.plan['filters']['abc12345']['name'], 'Strict Campaign 2')
-        # фильтра шага в игре нет (игрок плана не подписан): название — записанное шагом, и замечание к плану словами
+        # игра убрала файл фильтра шага из своей папки (выбран другой), а списка в логе нет: что фильтра нет в игре, не
+        # известно — и не говорится
         (self.games / 'abc12345').unlink()
         with self.app.cond:
             self.app.load_plan()
+        self.assertEqual(self.app.plan['filters']['abc12345'], {'name': 'Строгий', 'inGame': None})
+        self.assertEqual(self.app.plan_problems, [])
+        # игрок открыл выбор фильтра в настройках: фильтр шага в списке аккаунта — он в игре, хоть файла и нет
+        self.account('21:00:00', 'xyz78901', 'abc12345', 'list5678')
+        self.assertEqual(self.app.filter_names(), {'xyz78901': {'name': 'Maps ES', 'inGame': True},
+                                                   'abc12345': {'name': '', 'inGame': True},
+                                                   'junk': {'name': '', 'inGame': True},
+                                                   'list5678': {'name': '', 'inGame': True},
+                                                   'gone1234': {'name': 'Old One', 'inGame': False}})
+        self.assertEqual(list(self.app.filter_names()), ['xyz78901', 'abc12345', 'junk', 'list5678', 'gone1234'])
+        self.assertEqual(self.app.plan['filters']['abc12345'], {'name': 'Строгий', 'inGame': True})
+        self.assertEqual(self.app.plan_problems, [])
+        v = self.app.view()
+        self.assertEqual([c['filter']['missing'] for c in v['cards'] if c['id'] == 'maps'], [False])
+        # фильтра шага нет в новом списке (игрок плана не подписан): нет в игре
+        self.account('21:10:00', 'xyz78901')
         self.assertEqual(self.app.plan['filters']['abc12345'], {'name': 'Строгий', 'inGame': False})
         self.assertEqual(self.app.plan_problems, ['Шаг «Карты 1–5»: фильтра «Строгий» нет в игре'])
         v = self.app.view()
         self.assertEqual([c['filter']['missing'] for c in v['cards'] if c['id'] == 'maps'], [True])
+        # файл, который игра записала после списка (фильтр выбрали позже), — тоже фильтр игры
+        (self.games / 'abc12345').write_text(filter_file('Strict Campaign'), encoding='utf-8')
+        with self.app.cond:
+            self.app.load_plan()
+        self.assertEqual(self.app.plan['filters']['abc12345'], {'name': 'Strict Campaign', 'inGame': True})
+        self.assertEqual(self.app.plan_problems, [])
 
     def test_step_filter_is_picked_and_written(self):
         if not self.app.catalog or not self.app.catalog.get('stats'):
@@ -443,7 +483,7 @@ class FilterServerTest(unittest.TestCase):
         self.assertEqual(d['gameFilters'], [{'id': 'xyz78901', 'name': 'Maps ES', 'inGame': True},
                                             {'id': 'abc12345', 'name': 'Strict Campaign', 'inGame': True},
                                             {'id': 'junk', 'name': '', 'inGame': True},
-                                            {'id': 'gone1234', 'name': 'Old One', 'inGame': False}])
+                                            {'id': 'gone1234', 'name': 'Old One', 'inGame': None}])
         r = d['route']
         clear = next(s for s in r['steps'] if s['id'] == 'clearfell')
         clear['filter'] = 'xyz78901'
@@ -460,13 +500,30 @@ class FilterServerTest(unittest.TestCase):
         self.assertEqual((maps['filter'], maps['filterName']), ('abc12345', 'Strict Campaign'))
         self.assertNotIn('\n', text.replace('\r\n', ''))                       # переводы строк файла сохранены
         self.assertEqual(self.app.plan['filters']['xyz78901']['name'], 'Maps ES')
-        # фильтр, которого в игре нет (удалённый тоже), выбрать нельзя; файл цел
-        saved = self.route.read_bytes()
+        # список фильтров аккаунта из лога: из чего выбирать — фильтры в нём, хоть у игры и нет их файлов; фильтр шага,
+        # которого игра не знает, назван тем, что записал шаг
+        self.account('21:00:00', 'xyz78901', 'abc12345', 'list5678')
+        (self.games / 'abc12345').unlink()
         d = self.app.build_view()
+        self.assertEqual(d['gameFilters'], [{'id': 'xyz78901', 'name': 'Maps ES', 'inGame': True},
+                                            {'id': 'abc12345', 'name': 'Strict Campaign', 'inGame': True},
+                                            {'id': 'junk', 'name': '', 'inGame': True},
+                                            {'id': 'list5678', 'name': '', 'inGame': True},
+                                            {'id': 'gone1234', 'name': 'Old One', 'inGame': False}])
+        # фильтр, которого в игре нет (его нет в списке аккаунта), выбрать нельзя; файл цел
+        saved = self.route.read_bytes()
         r = d['route']
         next(s for s in r['steps'] if s['id'] == 'after')['filter'] = 'gone1234'
         ok, problems = self.app.save_build({'route': {'steps': r['steps'], 'goals': r['goals']}})
         self.assertEqual((ok, problems, self.route.read_bytes() == saved), (False, ['шаг «После вознесения»: фильтра «gone1234» нет в игре'], True))
+        # фильтр из списка аккаунта без файла выбрать можно; названия игра не знает — его нет и у шага
+        d = self.app.build_view()
+        r = d['route']
+        next(s for s in r['steps'] if s['id'] == 'after')['filter'] = 'list5678'
+        ok, problems = self.app.save_build({'route': {'steps': r['steps'], 'goals': r['goals']}})
+        self.assertEqual((ok, problems), (True, []))
+        after = next(s for s in json.loads(self.route.read_bytes().decode('utf-8'))['steps'] if s['id'] == 'after')
+        self.assertEqual((after['filter'], 'filterName' in after), ('list5678', False))
         # страница прежнего вида присылает личное — отказ со словами, что делать
         ok, problems = self.app.save_build({'profile': {'steps': {}}})
         self.assertEqual((ok, problems), (False, ['личное больше не правится: фильтр — поле шага маршрута. Обновите страницу редактора']))

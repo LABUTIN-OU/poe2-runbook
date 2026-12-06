@@ -1,0 +1,3617 @@
+{
+ "game": "0.5.5.10",
+ "source": "карта → биомы: таблицы игры EndgameMapBiomes, EndgameMapLocations, EndgameMaps, WorldAreas (CDN игры, выгружены 2026-12-03 инструментами catalog/dat_fetch.py: pathofexile-dat 16.0.1, схема poe-tool-dev/dat-schema; ширина строк сошлась). Таблицы EndgameMapLocation в этой версии игры нет.; названия биомов: таблицы игры EndgameMapBiomes, EndgameMapContent (сервер файлов игры GGG patch-poe2.poecdn.com/0.5.5.10/Bundles2; pathofexile-dat 16.0.1, схема poe-tool-dev/dat-schema; ширина строк сошлась), 2026-12-03 05:34; названия карт и боссы зон — каталог программы 0.5.5.10; боссы со страницей — расчёт сайта calc-0.5.5.10.json",
+ "unique": {
+  "en": "Unique Map",
+  "ru": "Уникальная карта",
+  "de": "Einzigartige Karte",
+  "es": "Mapa único",
+  "fr": "Carte Unique",
+  "ja": "ユニークマップ",
+  "ko": "고유 지도",
+  "pt": "Mapa Único",
+  "th": "แผนที่ยูนิค"
+ },
+ "biomes": [
+  {
+   "id": "Water",
+   "slug": "water",
+   "main": true,
+   "count": 14,
+   "name": {
+    "en": "Water",
+    "ru": "Вода",
+    "de": "Wasser",
+    "es": "Agua",
+    "fr": "Aquatique",
+    "ja": "水",
+    "ko": "물",
+    "pt": "Água",
+    "th": "สายน้ำ"
+   }
+  },
+  {
+   "id": "Mountain",
+   "slug": "mountain",
+   "main": true,
+   "count": 23,
+   "name": {
+    "en": "Mountain",
+    "ru": "Гора",
+    "de": "Berg",
+    "es": "Montaña",
+    "fr": "Montagne",
+    "ja": "山",
+    "ko": "산",
+    "pt": "Montanha",
+    "th": "ภูเขา"
+   }
+  },
+  {
+   "id": "Grass",
+   "slug": "grass",
+   "main": true,
+   "count": 32,
+   "name": {
+    "en": "Grass",
+    "ru": "Трава",
+    "de": "Gras",
+    "es": "Hierba",
+    "fr": "Prairie",
+    "ja": "草原",
+    "ko": "풀",
+    "pt": "Relva",
+    "th": "หญ้า"
+   }
+  },
+  {
+   "id": "Forest",
+   "slug": "forest",
+   "main": true,
+   "count": 35,
+   "name": {
+    "en": "Forest",
+    "ru": "Лес",
+    "de": "Wald",
+    "es": "Bosque",
+    "fr": "Forêt",
+    "ja": "森",
+    "ko": "숲",
+    "pt": "Floresta",
+    "th": "ป่า"
+   }
+  },
+  {
+   "id": "Swamp",
+   "slug": "swamp",
+   "main": true,
+   "count": 25,
+   "name": {
+    "en": "Swamp",
+    "ru": "Болото",
+    "de": "Sumpf",
+    "es": "Pantano",
+    "fr": "Marécage",
+    "ja": "沼",
+    "ko": "늪",
+    "pt": "Pântano",
+    "th": "หนองน้ำ"
+   }
+  },
+  {
+   "id": "Desert",
+   "slug": "desert",
+   "main": true,
+   "count": 33,
+   "name": {
+    "en": "Desert",
+    "ru": "Пустыня",
+    "de": "Wüste",
+    "es": "Desierto",
+    "fr": "Désert",
+    "ja": "砂漠",
+    "ko": "사막",
+    "pt": "Deserto",
+    "th": "ทะเลทราย"
+   }
+  },
+  {
+   "id": "Ocean",
+   "slug": "ocean",
+   "main": false,
+   "count": 14,
+   "name": {
+    "en": "Ocean",
+    "ru": "Океан",
+    "de": "Ozean",
+    "es": "Océano",
+    "fr": "Océan",
+    "ja": "海",
+    "ko": "해양",
+    "pt": "Oceano",
+    "th": "มหาสมุทร"
+   }
+  },
+  {
+   "id": "Island",
+   "slug": "island",
+   "main": false,
+   "count": 53,
+   "name": {
+    "en": "Island",
+    "ru": "Остров",
+    "de": "Insel",
+    "es": "Isla",
+    "fr": "Île",
+    "ja": "島",
+    "ko": "섬",
+    "pt": "Ilha",
+    "th": "เกาะ"
+   }
+  },
+  {
+   "id": "EzomyteCity",
+   "slug": "ezomyte-city",
+   "main": false,
+   "count": 6,
+   "name": {
+    "en": "Ezomyte City",
+    "ru": "Город эзомитов",
+    "de": "Ezomyten-Stadt",
+    "es": "Ciudad ezomita",
+    "fr": "Cité ézomyte",
+    "ja": "エゾマイトの都市",
+    "ko": "에조미어 도시",
+    "pt": "Cidade Ezomyta",
+    "th": "นครเอโซไมต์"
+   }
+  },
+  {
+   "id": "FaridunCity",
+   "slug": "faridun-city",
+   "main": false,
+   "count": 9,
+   "name": {
+    "en": "Faridun City",
+    "ru": "Город фаридунцев",
+    "de": "Faridun-Faridun",
+    "es": "Ciudad faridun",
+    "fr": "Cité faridun",
+    "ja": "ファリドゥンの都市",
+    "ko": "파리둔 도시",
+    "pt": "Cidade Faridun",
+    "th": "นครฟาริดัน"
+   }
+  },
+  {
+   "id": "VaalCity",
+   "slug": "vaal-city",
+   "main": false,
+   "count": 8,
+   "name": {
+    "en": "Vaal City",
+    "ru": "Город ваал",
+    "de": "Vaal-Stadt",
+    "es": "Ciudad vaal",
+    "fr": "Cité vaal",
+    "ja": "ヴァールの都市",
+    "ko": "바알 도시",
+    "pt": "Cidade Vaal",
+    "th": "นครวาล์"
+   }
+  },
+  {
+   "id": "BreachCity",
+   "slug": "breach-stronghold",
+   "main": false,
+   "count": 40,
+   "name": {
+    "en": "Breach Stronghold",
+    "ru": "Крепость Разлома",
+    "de": "Riss-Festung",
+    "es": "Fortificación de fisura",
+    "fr": "Bastion de Brèche",
+    "ja": "ブリーチの砦",
+    "ko": "균열 요새",
+    "pt": "Fortaleza da Fenda",
+    "th": "ฐานที่มั่นบรีช"
+   }
+  }
+ ],
+ "maps": [
+  {
+   "codes": [
+    "ChayulaLeague_TowerBoss"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Hive Colony",
+    "ru": "Колония улья",
+    "de": "Schwarmkolonie",
+    "es": "Colonia de la colmena",
+    "fr": "Colonie de Ruche",
+    "ja": "ハイヴコロニー",
+    "ko": "벌레집 군락지",
+    "pt": "Colônia da Colmeia",
+    "th": "อาณานิคมรวงรัง"
+   },
+   "biomes": [
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "name": {
+      "en": "It That Was Tul",
+      "ru": "То-что-было-Тул",
+      "de": "Es, das einst Tul war",
+      "es": "Eso que era Tul",
+      "fr": "Chose qui fut Tul",
+      "ja": "トゥルだったもの",
+      "ko": "툴이었던 그것",
+      "pt": "Aquilo que foi Tul",
+      "th": "มันผู้เคยเป็นทุล"
+     }
+    },
+    {
+     "name": {
+      "en": "It That Was Esh",
+      "ru": "То-что-было-Иш",
+      "de": "Es, das einst Esh war",
+      "es": "Eso que era Esh",
+      "fr": "Chose qui fut Esh",
+      "ja": "エッシュだったもの",
+      "ko": "에쉬였던 그것",
+      "pt": "Aquilo que foi Esh",
+      "th": "มันผู้เคยเป็นเอ็ช"
+     }
+    }
+   ],
+   "noboss": null,
+   "slug": "hive-colony"
+  },
+  {
+   "codes": [
+    "MapAlpineRidge"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Alpine Ridge",
+    "ru": "Горный хребет",
+    "de": "Bergkamm",
+    "es": "Cumbre alpina",
+    "fr": "Crête alpine",
+    "ja": "高山の尾根",
+    "ko": "고산지대 산등성이",
+    "pt": "Monte Alpino",
+    "th": "Alpine Ridge"
+   },
+   "biomes": [
+    "Mountain",
+    "EzomyteCity"
+   ],
+   "bosses": [
+    {
+     "slug": "ignatia"
+    },
+    {
+     "slug": "gelida"
+    }
+   ],
+   "noboss": null,
+   "slug": "alpine-ridge"
+  },
+  {
+   "codes": [
+    "MapAridPlains"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Arid Plains",
+    "ru": "Засушливые равнины",
+    "de": "Ausgedörrte Felder",
+    "es": "Planicies áridas",
+    "fr": "Plaines arides",
+    "ja": "乾燥平原",
+    "ko": "메마른 평야",
+    "pt": "Planícies Áridas",
+    "th": "Arid Plains"
+   },
+   "biomes": [
+    "Desert",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "akthi"
+    },
+    {
+     "slug": "anundr"
+    }
+   ],
+   "noboss": null,
+   "slug": "arid-plains"
+  },
+  {
+   "codes": [
+    "MapAugury"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Augury",
+    "ru": "Ауспиции",
+    "de": "Prophezeiung",
+    "es": "Premonición",
+    "fr": "Augure",
+    "ja": "予兆",
+    "ko": "점술",
+    "pt": "Augúrio",
+    "th": "Augury"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Swamp"
+   ],
+   "bosses": [
+    {
+     "slug": "gressor-kul"
+    }
+   ],
+   "noboss": null,
+   "slug": "augury"
+  },
+  {
+   "codes": [
+    "MapAzmerianRanges"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Azmerian Ranges",
+    "ru": "Хребты азмири",
+    "de": "Azmerisches Gebirge",
+    "es": "Cordillera azmeriana",
+    "fr": "Crêtes azmériennes",
+    "ja": "アズメリ山脈",
+    "ko": "아즈메리 산맥",
+    "pt": "Cordilheiras Azmerianas",
+    "th": "Azmerian Ranges"
+   },
+   "biomes": [
+    "Mountain",
+    "Forest"
+   ],
+   "bosses": [
+    {
+     "slug": "morwyn"
+    }
+   ],
+   "noboss": null,
+   "slug": "azmerian-ranges"
+  },
+  {
+   "codes": [
+    "MapBackwash"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Backwash",
+    "ru": "Стоячие воды",
+    "de": "Spülsaum",
+    "es": "Desaguadero",
+    "fr": "Ressac",
+    "ja": "引き波",
+    "ko": "역류",
+    "pt": "Retrofluxo",
+    "th": "Backwash"
+   },
+   "biomes": [
+    "Forest",
+    "Swamp",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "yaota"
+    }
+   ],
+   "noboss": null,
+   "slug": "backwash"
+  },
+  {
+   "codes": [
+    "MapBastille"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Bastille",
+    "ru": "Форт",
+    "de": "Gefängnis",
+    "es": "Bastilla",
+    "fr": "Bastille",
+    "ja": "監獄",
+    "ko": "방어탑",
+    "pt": "Bastilha",
+    "th": "Bastille"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "veynar"
+    }
+   ],
+   "noboss": null,
+   "slug": "bastille"
+  },
+  {
+   "codes": [
+    "MapBazaar"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Bazaar",
+    "ru": "Базар",
+    "de": "Basar",
+    "es": "Bazar",
+    "fr": "Bazar",
+    "ja": "バザー",
+    "ko": "장터",
+    "pt": "Bazar",
+    "th": "Bazaar"
+   },
+   "biomes": [
+    "VaalCity"
+   ],
+   "bosses": [
+    {
+     "slug": "viper-napuatzi-map"
+    }
+   ],
+   "noboss": null,
+   "slug": "bazaar"
+  },
+  {
+   "codes": [
+    "MapBloodwood"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Bloodwood",
+    "ru": "Кроволесье",
+    "de": "Blutwald",
+    "es": "Bosque sangriento",
+    "fr": "Boisanglant",
+    "ja": "ブラッドウッド",
+    "ko": "피숲",
+    "pt": "Bosque Sangrento",
+    "th": "Bloodwood"
+   },
+   "biomes": [
+    "Forest",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "gorian"
+    }
+   ],
+   "noboss": null,
+   "slug": "bloodwood"
+  },
+  {
+   "codes": [
+    "MapBloomingField"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Blooming Field",
+    "ru": "Цветущий луг",
+    "de": "Blumenwiese",
+    "es": "Campo floreciente",
+    "fr": "Champ fleuri",
+    "ja": "花咲く野原",
+    "ko": "꽃피는 들판",
+    "pt": "Campos Floridos",
+    "th": "Blooming Field"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "black-crow"
+    }
+   ],
+   "noboss": null,
+   "slug": "blooming-field"
+  },
+  {
+   "codes": [
+    "MapBluff"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Bluff",
+    "ru": "Утёс",
+    "de": "Klippe",
+    "es": "Peñascos",
+    "fr": "Falaise",
+    "ja": "絶壁",
+    "ko": "절벽",
+    "pt": "Penhasco",
+    "th": "Bluff"
+   },
+   "biomes": [
+    "Grass",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "gressor-kul"
+    }
+   ],
+   "noboss": null,
+   "slug": "bluff"
+  },
+  {
+   "codes": [
+    "MapBurialBog"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Burial Bog",
+    "ru": "Погребальная трясина",
+    "de": "Begräbnismoor",
+    "es": "Ciénaga funeraria",
+    "fr": "Tourbière funéraire",
+    "ja": "埋葬の沼",
+    "ko": "매장용 습지대",
+    "pt": "Pântano Fúnebre",
+    "th": "Burial Bog"
+   },
+   "biomes": [
+    "Swamp",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "grudgelash"
+    }
+   ],
+   "noboss": null,
+   "slug": "burial-bog"
+  },
+  {
+   "codes": [
+    "MapCaldera"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Caldera",
+    "ru": "Кальдера",
+    "de": "Caldera",
+    "es": "Caldera",
+    "fr": "Caldera",
+    "ja": "カルデラ",
+    "ko": "칼데라",
+    "pt": "Caldeira",
+    "th": "Caldera"
+   },
+   "biomes": [
+    "Water",
+    "Ocean",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "ravenous-fang"
+    }
+   ],
+   "noboss": null,
+   "slug": "caldera"
+  },
+  {
+   "codes": [
+    "MapCanyon"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Canyon",
+    "ru": "Каньон",
+    "de": "Wüstenstadt",
+    "es": "Cañón",
+    "fr": "Canyon",
+    "ja": "渓谷",
+    "ko": "협곡",
+    "pt": "Cânion",
+    "th": "Canyon"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "morvak"
+    }
+   ],
+   "noboss": null,
+   "slug": "canyon"
+  },
+  {
+   "codes": [
+    "MapCavernCity"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sacred Reservoir",
+    "ru": "Священный водоём",
+    "de": "Heiliges Reservoir",
+    "es": "Reservorio sagrado",
+    "fr": "Réservoir sacré",
+    "ja": "神聖な貯水池",
+    "ko": "성스러운 저수지",
+    "pt": "Reservatório Sagrado",
+    "th": "Sacred Reservoir"
+   },
+   "biomes": [
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "zahmir"
+    }
+   ],
+   "noboss": null,
+   "slug": "sacred-reservoir"
+  },
+  {
+   "codes": [
+    "MapCenotes"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Cenotes",
+    "ru": "Сеноты",
+    "de": "Cenoten",
+    "es": "Cenotes",
+    "fr": "Cénotes",
+    "ja": "セノーテ",
+    "ko": "세노테",
+    "pt": "Cenotal",
+    "th": "Cenotes"
+   },
+   "biomes": [
+    "Mountain",
+    "Swamp",
+    "Desert",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "bahlak"
+    }
+   ],
+   "noboss": null,
+   "slug": "cenotes"
+  },
+  {
+   "codes": [
+    "MapChannel"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Channel",
+    "ru": "Канал",
+    "de": "Kanal",
+    "es": "Canal",
+    "fr": "Chenal",
+    "ja": "水路",
+    "ko": "물길",
+    "pt": "Canal",
+    "th": "Channel"
+   },
+   "biomes": [
+    "Desert",
+    "FaridunCity"
+   ],
+   "bosses": [
+    {
+     "slug": "hask"
+    }
+   ],
+   "noboss": null,
+   "slug": "channel"
+  },
+  {
+   "codes": [
+    "MapChasm"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Chasm",
+    "ru": "Разлом",
+    "de": "Kluft",
+    "es": "Sima",
+    "fr": "Gouffre",
+    "ja": "谷間",
+    "ko": "절벽길",
+    "pt": "Precipício",
+    "th": "Chasm"
+   },
+   "biomes": [
+    "Water",
+    "Mountain",
+    "Ocean",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "diamora-song-of-death"
+    }
+   ],
+   "noboss": null,
+   "slug": "chasm"
+  },
+  {
+   "codes": [
+    "MapCliffside"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Cliffside",
+    "ru": "Обрыв",
+    "de": "Klippe",
+    "es": "Ladera",
+    "fr": "Escarpement",
+    "ja": "断崖",
+    "ko": "낭떠러지",
+    "pt": "Encosta",
+    "th": "Cliffside"
+   },
+   "biomes": [
+    "Water",
+    "Ocean",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "brakkus"
+    }
+   ],
+   "noboss": null,
+   "slug": "cliffside"
+  },
+  {
+   "codes": [
+    "MapCreek"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Creek",
+    "ru": "Ручей",
+    "de": "Bach",
+    "es": "Arroyo",
+    "fr": "Crique",
+    "ja": "小川",
+    "ko": "개울",
+    "pt": "Riacho",
+    "th": "Creek"
+   },
+   "biomes": [
+    "Forest",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "tierney"
+    }
+   ],
+   "noboss": null,
+   "slug": "creek"
+  },
+  {
+   "codes": [
+    "MapCrimsonShores"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Crimson Shores",
+    "ru": "Багровые берега",
+    "de": "Purpurküste",
+    "es": "Costas carmesís",
+    "fr": "Rivages cramoisis",
+    "ja": "深紅の岸",
+    "ko": "붉은 물가",
+    "pt": "Praias Vermelhas",
+    "th": "Crimson Shores"
+   },
+   "biomes": [
+    "Water",
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "volkhar"
+    }
+   ],
+   "noboss": null,
+   "slug": "crimson-shores"
+  },
+  {
+   "codes": [
+    "MapCrypt"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Crypt",
+    "ru": "Крипта",
+    "de": "Beinhaus",
+    "es": "Cripta",
+    "fr": "Crypte",
+    "ja": "地下納骨堂",
+    "ko": "묘실",
+    "pt": "Cripta",
+    "th": "Crypt"
+   },
+   "biomes": [
+    "Grass",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "meltwax"
+    }
+   ],
+   "noboss": null,
+   "slug": "crypt"
+  },
+  {
+   "codes": [
+    "MapDecay"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Decay",
+    "ru": "Гниль",
+    "de": "Verfall",
+    "es": "Decaimiento",
+    "fr": "Déclin",
+    "ja": "腐敗",
+    "ko": "부패",
+    "pt": "Podridão",
+    "th": "Decay"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Swamp",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "fungus-behemoth"
+    }
+   ],
+   "noboss": null,
+   "slug": "decay"
+  },
+  {
+   "codes": [
+    "MapDeforestation"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Deforestation",
+    "ru": "Безлесье",
+    "de": "Gerodeter Wald",
+    "es": "Deforestación",
+    "fr": "Déforestation",
+    "ja": "伐り尽くされた森",
+    "ko": "벌채지",
+    "pt": "Desmatamento",
+    "th": "Deforestation"
+   },
+   "biomes": [
+    "Forest",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "morwyn"
+    }
+   ],
+   "noboss": null,
+   "slug": "deforestation"
+  },
+  {
+   "codes": [
+    "MapDerelictMansion"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Derelict Mansion",
+    "ru": "Заброшенное поместье",
+    "de": "Verfallenes Herrenhaus",
+    "es": "Mansión ruinosa",
+    "fr": "Manoir délabré",
+    "ja": "廃屋敷",
+    "ko": "방치된 저택",
+    "pt": "Mansão Abandonada",
+    "th": "Derelict Mansion"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Swamp"
+   ],
+   "bosses": [
+    {
+     "slug": "varloch"
+    },
+    {
+     "slug": "avelyne"
+    }
+   ],
+   "noboss": null,
+   "slug": "derelict-mansion"
+  },
+  {
+   "codes": [
+    "MapDeserted"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Deserted",
+    "ru": "Пустошь",
+    "de": "Verlassene Ruinen",
+    "es": "Baldío",
+    "fr": "Contrée déserte",
+    "ja": "荒涼地",
+    "ko": "인적 없는",
+    "pt": "Desértico",
+    "th": "Deserted"
+   },
+   "biomes": [
+    "Desert",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "lord-of-the-pit"
+    }
+   ],
+   "noboss": null,
+   "slug": "deserted"
+  },
+  {
+   "codes": [
+    "MapEpitaph"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Epitaph",
+    "ru": "Надгробия",
+    "de": "Epitaph",
+    "es": "Epitafio",
+    "fr": "Épitaphe",
+    "ja": "碑文",
+    "ko": "비문",
+    "pt": "Epitáfio",
+    "th": "Epitaph"
+   },
+   "biomes": [
+    "Mountain",
+    "Grass",
+    "Forest"
+   ],
+   "bosses": [
+    {
+     "slug": "saphira"
+    }
+   ],
+   "noboss": null,
+   "slug": "epitaph"
+  },
+  {
+   "codes": [
+    "MapExcavation"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Digsite",
+    "ru": "Раскопки",
+    "de": "Ausgrabungsstätte",
+    "es": "Sitio de excavación",
+    "fr": "Site d'excavation",
+    "ja": "発掘現場",
+    "ko": "발굴 현장",
+    "pt": "Escavação",
+    "th": "Digsite"
+   },
+   "biomes": [
+    "Grass",
+    "Desert",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "aurelian"
+    }
+   ],
+   "noboss": null,
+   "slug": "digsite"
+  },
+  {
+   "codes": [
+    "MapFlotsam"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Flotsam",
+    "ru": "Обломки",
+    "de": "Treibgut",
+    "es": "Restos de naufragio",
+    "fr": "Débris flottants",
+    "ja": "漂流物",
+    "ko": "표류물",
+    "pt": "Destroços à Deriva",
+    "th": "Flotsam"
+   },
+   "biomes": [
+    "Water",
+    "Grass",
+    "Forest",
+    "Ocean",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "malgor"
+    }
+   ],
+   "noboss": null,
+   "slug": "flotsam"
+  },
+  {
+   "codes": [
+    "MapForge"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Forge",
+    "ru": "Кузница",
+    "de": "Schmiede",
+    "es": "Forja",
+    "fr": "Forge",
+    "ja": "鍜治炉",
+    "ko": "대장간",
+    "pt": "Forja",
+    "th": "Forge"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "vastweld"
+    }
+   ],
+   "noboss": null,
+   "slug": "forge"
+  },
+  {
+   "codes": [
+    "MapFortress"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Fortress",
+    "ru": "Крепость",
+    "de": "Trutzburg",
+    "es": "Fortaleza",
+    "fr": "Forteresse",
+    "ja": "要塞",
+    "ko": "요새",
+    "pt": "Fortaleza",
+    "th": "Fortress"
+   },
+   "biomes": [
+    "Desert",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "pirasha"
+    }
+   ],
+   "noboss": null,
+   "slug": "fortress"
+  },
+  {
+   "codes": [
+    "MapFrozenFalls"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Frozen Falls",
+    "ru": "Замёрзшие водопады",
+    "de": "Gefrorene Wasserfälle",
+    "es": "Cataratas congeladas",
+    "fr": "Chutes gelées",
+    "ja": "凍った滝",
+    "ko": "얼어붙은 폭포",
+    "pt": "Cataratas Congeladas",
+    "th": "Frozen Falls"
+   },
+   "biomes": [
+    "Mountain",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "thraeven"
+    }
+   ],
+   "noboss": null,
+   "slug": "frozen-falls"
+  },
+  {
+   "codes": [
+    "MapGreenhouse"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Greenhouse",
+    "ru": "Оранжерея",
+    "de": "Gewächshaus",
+    "es": "Invernadero",
+    "fr": "Serre",
+    "ja": "温室",
+    "ko": "온실",
+    "pt": "Estufa",
+    "th": "Greenhouse"
+   },
+   "biomes": [
+    "Forest",
+    "Swamp"
+   ],
+   "bosses": [
+    {
+     "slug": "rootgrasp"
+    }
+   ],
+   "noboss": null,
+   "slug": "greenhouse"
+  },
+  {
+   "codes": [
+    "MapGrimhaven"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Grimhaven",
+    "ru": "Мрачная гавань",
+    "de": "Düsterer Port",
+    "es": "Refugio sombrío",
+    "fr": "Havre sinistre",
+    "ja": "グリムヘブン",
+    "ko": "그림헤이븐",
+    "pt": "Abrigo Macabro",
+    "th": "Grimhaven"
+   },
+   "biomes": [
+    "Grass",
+    "EzomyteCity",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "saphira"
+    }
+   ],
+   "noboss": null,
+   "slug": "grimhaven"
+  },
+  {
+   "codes": [
+    "MapHeadland"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Headland",
+    "ru": "Мыс",
+    "de": "Landzunge",
+    "es": "Cabo",
+    "fr": "Promontoire",
+    "ja": "岬",
+    "ko": "갑",
+    "pt": "Promontório",
+    "th": "Headland"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert",
+    "Island",
+    "FaridunCity",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "hask"
+    }
+   ],
+   "noboss": null,
+   "slug": "headland"
+  },
+  {
+   "codes": [
+    "MapHiddenGrotto"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Hidden Grotto",
+    "ru": "Тайный грот",
+    "de": "Versteckte Grotte",
+    "es": "Gruta oculta",
+    "fr": "Grotte cachée",
+    "ja": "隠れ岩屋",
+    "ko": "숨겨진 석굴",
+    "pt": "Gruta Oculta",
+    "th": "Hidden Grotto"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Swamp",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "zar-wali"
+    }
+   ],
+   "noboss": null,
+   "slug": "hidden-grotto"
+  },
+  {
+   "codes": [
+    "MapHive"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Hive",
+    "ru": "Улей",
+    "de": "Nest",
+    "es": "Colmena",
+    "fr": "Ruche",
+    "ja": "巣穴",
+    "ko": "벌레집",
+    "pt": "Colmeia",
+    "th": "Hive"
+   },
+   "biomes": [
+    "Desert",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "fungus-behemoth"
+    }
+   ],
+   "noboss": null,
+   "slug": "hive"
+  },
+  {
+   "codes": [
+    "MapIceCave"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Ice Cave",
+    "ru": "Ледяная пещера",
+    "de": "Eishöhle",
+    "es": "Cueva de hielo",
+    "fr": "Caverne de glace",
+    "ja": "氷の洞窟",
+    "ko": "얼음 동굴",
+    "pt": "Caverna de Gelo",
+    "th": "Ice Cave"
+   },
+   "biomes": [
+    "Mountain",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "frostborn-fiend"
+    }
+   ],
+   "noboss": null,
+   "slug": "ice-cave"
+  },
+  {
+   "codes": [
+    "MapInferno"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Inferno",
+    "ru": "Пожарище",
+    "de": "Inferno",
+    "es": "Infierno",
+    "fr": "Fournaise",
+    "ja": "業火",
+    "ko": "지옥불",
+    "pt": "Inferno",
+    "th": "Inferno"
+   },
+   "biomes": [
+    "Forest"
+   ],
+   "bosses": [],
+   "noboss": "placeholder",
+   "slug": "inferno"
+  },
+  {
+   "codes": [
+    "MapLoftySummit"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Lofty Summit",
+    "ru": "Вершина",
+    "de": "Hoher Gipfel",
+    "es": "Cima prominente",
+    "fr": "Haut sommet",
+    "ja": "そびえる山頂",
+    "ko": "높은 정상",
+    "pt": "Cume Elevado",
+    "th": "Lofty Summit"
+   },
+   "biomes": [
+    "Mountain",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "oloton"
+    }
+   ],
+   "noboss": null,
+   "slug": "lofty-summit"
+  },
+  {
+   "codes": [
+    "MapLostTowers"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Lost Towers",
+    "ru": "Утраченные башни",
+    "de": "Verlorene Türme",
+    "es": "Torres perdidas",
+    "fr": "Tours perdues",
+    "ja": "失われた塔",
+    "ko": "잃어버린 탑",
+    "pt": "Torres Perdidas",
+    "th": "หอคอยสาบสูญ"
+   },
+   "biomes": [
+    "Forest",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "chetza"
+    }
+   ],
+   "noboss": null,
+   "slug": "lost-towers"
+  },
+  {
+   "codes": [
+    "MapMarrow"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Marrow",
+    "ru": "Свалка костей",
+    "de": "Innerstes",
+    "es": "Médula",
+    "fr": "Entrailles",
+    "ja": "骨髄",
+    "ko": "골수",
+    "pt": "Medula",
+    "th": "Marrow"
+   },
+   "biomes": [
+    "Grass",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "zar-wali"
+    }
+   ],
+   "noboss": null,
+   "slug": "marrow"
+  },
+  {
+   "codes": [
+    "MapMesa"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Mesa",
+    "ru": "Плоскогорье",
+    "de": "Hochebene",
+    "es": "Mesa",
+    "fr": "Mesa",
+    "ja": "台地",
+    "ko": "메사",
+    "pt": "Mesa",
+    "th": "Mesa"
+   },
+   "biomes": [
+    "Desert",
+    "FaridunCity"
+   ],
+   "bosses": [
+    {
+     "slug": "karash"
+    }
+   ],
+   "noboss": null,
+   "slug": "mesa"
+  },
+  {
+   "codes": [
+    "MapMineshaft"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Mineshaft",
+    "ru": "Шахтный колодец",
+    "de": "Minenschacht",
+    "es": "Mina",
+    "fr": "Puits de mine",
+    "ja": "坑道",
+    "ko": "갱도",
+    "pt": "Poço de Mina",
+    "th": "Mineshaft"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert",
+    "Island",
+    "FaridunCity"
+   ],
+   "bosses": [
+    {
+     "slug": "vorrik"
+    }
+   ],
+   "noboss": null,
+   "slug": "mineshaft"
+  },
+  {
+   "codes": [
+    "MapMire"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Mire",
+    "ru": "Трясина",
+    "de": "Morast",
+    "es": "Barrizal",
+    "fr": "Bourbier",
+    "ja": "泥沼",
+    "ko": "진창",
+    "pt": "Lamaçal",
+    "th": "Mire"
+   },
+   "biomes": [
+    "Forest",
+    "Swamp",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "riona"
+    }
+   ],
+   "noboss": null,
+   "slug": "mire"
+  },
+  {
+   "codes": [
+    "MapMonument"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "The Monument",
+    "ru": "Монумент",
+    "de": "Das Monument",
+    "es": "El monumento",
+    "fr": "Le Monument",
+    "ja": "石碑",
+    "ko": "기념물",
+    "pt": "O Monumento",
+    "th": "The Monument"
+   },
+   "biomes": [
+    "Grass",
+    "Swamp",
+    "Island"
+   ],
+   "bosses": [],
+   "noboss": "empty",
+   "slug": "monument"
+  },
+  {
+   "codes": [
+    "MapMortuary"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Mortuary",
+    "ru": "Морг",
+    "de": "Leichenhalle",
+    "es": "Morgue",
+    "fr": "Morgue",
+    "ja": "霊安場",
+    "ko": "시체 안치소",
+    "pt": "Mortuário",
+    "th": "Mortuary"
+   },
+   "biomes": [
+    "Grass",
+    "Swamp"
+   ],
+   "bosses": [
+    {
+     "slug": "micata"
+    }
+   ],
+   "noboss": null,
+   "slug": "mortuary"
+  },
+  {
+   "codes": [
+    "MapMothersoul_Female"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "The Matriarch Halls",
+    "ru": "Залы матриарха",
+    "de": "Die Hallen der Matriarchin",
+    "es": "Los salones de la matriarca",
+    "fr": "Les Halls de la Matriarche",
+    "ja": "母祖の広間",
+    "ko": "가모장의 전당",
+    "pt": "Os Salões Matriarcais",
+    "th": "โถงมาตา"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Swamp",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "phya"
+    }
+   ],
+   "noboss": null,
+   "variants": [
+    "MapMothersoul_Female_Quest"
+   ],
+   "slug": "matriarch-halls"
+  },
+  {
+   "codes": [
+    "MapMothersoul_Male"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "The Patriarch Halls",
+    "ru": "Залы патриарха",
+    "de": "Die Hallen des Patriarchen",
+    "es": "Los salones del patriarca",
+    "fr": "Les Halls du Patriarche",
+    "ja": "父祖の広間",
+    "ko": "가부장의 전당",
+    "pt": "Os Salões Patriarcais",
+    "th": "โถงปิตา"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Swamp",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "phyx"
+    }
+   ],
+   "noboss": null,
+   "variants": [
+    "MapMothersoul_Male_Quest"
+   ],
+   "slug": "patriarch-halls"
+  },
+  {
+   "codes": [
+    "MapNecropolis"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Necropolis",
+    "ru": "Некрополь",
+    "de": "Nekropole",
+    "es": "Necrópolis",
+    "fr": "Nécropole",
+    "ja": "共同墓地",
+    "ko": "매장지",
+    "pt": "Necrópole",
+    "th": "Necropolis"
+   },
+   "biomes": [
+    "Forest",
+    "EzomyteCity",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "tycho"
+    }
+   ],
+   "noboss": null,
+   "slug": "necropolis"
+  },
+  {
+   "codes": [
+    "MapOasis"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Oasis",
+    "ru": "Оазис",
+    "de": "Oase",
+    "es": "Oasis",
+    "fr": "Oasis",
+    "ja": "オアシス",
+    "ko": "오아시스",
+    "pt": "Oásis",
+    "th": "Oasis"
+   },
+   "biomes": [
+    "Desert",
+    "Island",
+    "FaridunCity"
+   ],
+   "bosses": [
+    {
+     "slug": "ishtaroth"
+    }
+   ],
+   "noboss": null,
+   "slug": "oasis"
+  },
+  {
+   "codes": [
+    "MapOrbalasCrossing"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Orbala's Crossing",
+    "ru": "Перевал Орбалы",
+    "de": "Orbalas Querung",
+    "es": "El cruce de Orbala",
+    "fr": "Passage d'Orbala",
+    "ja": "オルバラの渡り路",
+    "ko": "오발라의 교차로",
+    "pt": "Travessia de Orbala",
+    "th": "Orbala's Crossing"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "serath"
+    }
+   ],
+   "noboss": null,
+   "slug": "orbalas-crossing"
+  },
+  {
+   "codes": [
+    "MapOrnateChambers"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Ornate Chambers",
+    "ru": "Витые залы",
+    "de": "Kunstvolle Kammern",
+    "es": "Cámaras ornamentadas",
+    "fr": "Salles ornées",
+    "ja": "豪華な広間",
+    "ko": "화려한 석실",
+    "pt": "Câmaras Ornadas",
+    "th": "Ornate Chambers"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "serath"
+    }
+   ],
+   "noboss": null,
+   "slug": "ornate-chambers"
+  },
+  {
+   "codes": [
+    "MapOutlands"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Outlands",
+    "ru": "Дальние земли",
+    "de": "Vorland",
+    "es": "Las afueras",
+    "fr": "Terres lointaines",
+    "ja": "辺境",
+    "ko": "외곽 지역",
+    "pt": "Terras Distantes",
+    "th": "Outlands"
+   },
+   "biomes": [
+    "FaridunCity"
+   ],
+   "bosses": [],
+   "noboss": "empty",
+   "slug": "outlands"
+  },
+  {
+   "codes": [
+    "MapOvergrown"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Overgrown",
+    "ru": "Заросли",
+    "de": "Überwucherter Wald",
+    "es": "Sobrecrecimiento",
+    "fr": "Brousse",
+    "ja": "鬱蒼地",
+    "ko": "무성한 땅",
+    "pt": "Vegetação Densa",
+    "th": "Overgrown"
+   },
+   "biomes": [
+    "Forest",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "tetzcatl"
+    }
+   ],
+   "noboss": null,
+   "slug": "overgrown"
+  },
+  {
+   "codes": [
+    "MapPenitentiary"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Penitentiary",
+    "ru": "Каторга",
+    "de": "Zuchthaus",
+    "es": "Penitenciaría",
+    "fr": "Pénitencier",
+    "ja": "刑務所",
+    "ko": "교도소",
+    "pt": "Penitenciária",
+    "th": "Penitentiary"
+   },
+   "biomes": [
+    "Grass",
+    "Island",
+    "EzomyteCity",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "incarnation-of-death"
+    }
+   ],
+   "noboss": null,
+   "slug": "penitentiary"
+  },
+  {
+   "codes": [
+    "MapPit"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Pit",
+    "ru": "Яма",
+    "de": "Grube",
+    "es": "Foso",
+    "fr": "Fosse",
+    "ja": "遺跡発掘場",
+    "ko": "구덩이",
+    "pt": "Fosso",
+    "th": "Pit"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert",
+    "Island",
+    "FaridunCity",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "brakkus"
+    }
+   ],
+   "noboss": null,
+   "slug": "pit"
+  },
+  {
+   "codes": [
+    "MapPlantation"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Plantation",
+    "ru": "Плантация",
+    "de": "Plantage",
+    "es": "Plantación",
+    "fr": "Plantation",
+    "ja": "大農園",
+    "ko": "플랜테이션",
+    "pt": "Plantação",
+    "th": "Plantation"
+   },
+   "biomes": [
+    "Grass",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "varloch"
+    }
+   ],
+   "noboss": null,
+   "slug": "plantation"
+  },
+  {
+   "codes": [
+    "MapPort"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Port",
+    "ru": "Порт",
+    "de": "Hafen",
+    "es": "Puerto",
+    "fr": "Port",
+    "ja": "港",
+    "ko": "항만",
+    "pt": "Porto",
+    "th": "Port"
+   },
+   "biomes": [
+    "Water",
+    "Grass",
+    "Ocean",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "malgor"
+    }
+   ],
+   "noboss": null,
+   "slug": "port"
+  },
+  {
+   "codes": [
+    "MapPrecipice"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Precipice",
+    "ru": "Пропасть",
+    "de": "Felshang",
+    "es": "Precipicio",
+    "fr": "Précipice",
+    "ja": "絶壁",
+    "ko": "벼랑",
+    "pt": "Precipício",
+    "th": "Precipice"
+   },
+   "biomes": [
+    "Mountain",
+    "Grass",
+    "Forest",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "morvak"
+    }
+   ],
+   "noboss": null,
+   "slug": "precipice"
+  },
+  {
+   "codes": [
+    "MapPrecursorTowerDesert",
+    "MapPrecursorTowerForest",
+    "MapPrecursorTowerGrass",
+    "MapPrecursorTowerMountain",
+    "MapPrecursorTowerSwamp"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Precursor Tower",
+    "ru": "Башня Предтеч",
+    "de": "Wegbereiter-Turm",
+    "es": "Torre de los precursores",
+    "fr": "Tour des Prédécesseurs",
+    "ja": "先人の塔",
+    "ko": "선도자 탑",
+    "pt": "Torre Precursora",
+    "th": "หอคอยกลุ่มชนก่อนกาล"
+   },
+   "biomes": [
+    "Mountain",
+    "Grass",
+    "Forest",
+    "Swamp",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "precursor-displacer"
+    },
+    {
+     "slug": "precursor-extractor"
+    }
+   ],
+   "noboss": null,
+   "variants": [
+    "MapPrecursorTower"
+   ],
+   "slug": "precursor-tower"
+  },
+  {
+   "codes": [
+    "MapRavine"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Ravine",
+    "ru": "Ущелье",
+    "de": "Schlucht",
+    "es": "Desfiladero",
+    "fr": "Ravin",
+    "ja": "渓谷",
+    "ko": "심곡",
+    "pt": "Ravina",
+    "th": "Ravine"
+   },
+   "biomes": [
+    "Mountain",
+    "Forest",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "tetzcatl"
+    }
+   ],
+   "noboss": null,
+   "slug": "ravine"
+  },
+  {
+   "codes": [
+    "MapRazedFields"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Razed Fields",
+    "ru": "Выжженные поля",
+    "de": "Zerstörte Felder",
+    "es": "Campos arrasados",
+    "fr": "Champs dévastés",
+    "ja": "焦土",
+    "ko": "초토화된 들판",
+    "pt": "Campos Arrasados",
+    "th": "Razed Fields"
+   },
+   "biomes": [
+    "Grass",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "elvara"
+    },
+    {
+     "slug": "rael"
+    }
+   ],
+   "noboss": null,
+   "slug": "razed-fields"
+  },
+  {
+   "codes": [
+    "MapReservoir"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Reservoir",
+    "ru": "Водоём",
+    "de": "Stausee",
+    "es": "Embalse",
+    "fr": "Réservoir",
+    "ja": "貯水池",
+    "ko": "저수지",
+    "pt": "Reservatório",
+    "th": "Reservoir"
+   },
+   "biomes": [
+    "Forest",
+    "Swamp",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "grudgelash"
+    }
+   ],
+   "noboss": null,
+   "slug": "reservoir"
+  },
+  {
+   "codes": [
+    "MapRiverhold"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Riverhold",
+    "ru": "Риверхолд",
+    "de": "Flussfestung",
+    "es": "Fortaleza costera",
+    "fr": "Fort-rivière",
+    "ja": "リバーホールド",
+    "ko": "강요새",
+    "pt": "Forte do Rio",
+    "th": "Riverhold"
+   },
+   "biomes": [
+    "Grass",
+    "Forest"
+   ],
+   "bosses": [
+    {
+     "slug": "thariel"
+    }
+   ],
+   "noboss": null,
+   "slug": "riverhold"
+  },
+  {
+   "codes": [
+    "MapRiverside"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Riverside",
+    "ru": "Приречье",
+    "de": "Flussufer",
+    "es": "Ribera",
+    "fr": "Berge",
+    "ja": "川辺",
+    "ko": "강변",
+    "pt": "Ribeirão",
+    "th": "Riverside"
+   },
+   "biomes": [
+    "Forest",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "zekoa"
+    }
+   ],
+   "noboss": null,
+   "slug": "riverside"
+  },
+  {
+   "codes": [
+    "MapRockpools"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Rockpools",
+    "ru": "Литораль",
+    "de": "Felsentümpel",
+    "es": "Estanques",
+    "fr": "Estran",
+    "ja": "潮だまり",
+    "ko": "바위틈 웅덩이",
+    "pt": "Lagoas Rochosas",
+    "th": "Rockpools"
+   },
+   "biomes": [
+    "Water",
+    "Ocean",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "brughor"
+    }
+   ],
+   "noboss": null,
+   "slug": "rockpools"
+  },
+  {
+   "codes": [
+    "MapRugosa"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Rugosa",
+    "ru": "Кораллы",
+    "de": "Rugosa",
+    "es": "Rugosa",
+    "fr": "Rugosa",
+    "ja": "ルゴサ",
+    "ko": "루고사",
+    "pt": "Rugosa",
+    "th": "Rugosa"
+   },
+   "biomes": [
+    "Water",
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "syvora"
+    }
+   ],
+   "noboss": null,
+   "slug": "rugosa"
+  },
+  {
+   "codes": [
+    "MapRupture"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Rupture",
+    "ru": "Прорыв",
+    "de": "Bruch",
+    "es": "Grieta",
+    "fr": "Rupture",
+    "ja": "断裂",
+    "ko": "파열",
+    "pt": "Colapso",
+    "th": "Rupture"
+   },
+   "biomes": [
+    "Swamp",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "zekoa"
+    }
+   ],
+   "noboss": null,
+   "slug": "rupture"
+  },
+  {
+   "codes": [
+    "MapRustbowl"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Rustbowl",
+    "ru": "Ржавь",
+    "de": "Rosttal",
+    "es": "Ruinas oxidadas",
+    "fr": "Friche",
+    "ja": "錆の窪地",
+    "ko": "녹그릇",
+    "pt": "Ferrabismo",
+    "th": "Rustbowl"
+   },
+   "biomes": [
+    "Desert",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "gozen"
+    }
+   ],
+   "noboss": null,
+   "slug": "rustbowl"
+  },
+  {
+   "codes": [
+    "MapSanctuary"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sanctuary",
+    "ru": "Святыня",
+    "de": "Zufluchtsstätte",
+    "es": "Santuario",
+    "fr": "Sanctuaire",
+    "ja": "聖域",
+    "ko": "성역",
+    "pt": "Santuário",
+    "th": "Sanctuary"
+   },
+   "biomes": [
+    "Desert",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "pirasha"
+    }
+   ],
+   "noboss": null,
+   "slug": "sanctuary"
+  },
+  {
+   "codes": [
+    "MapSandspit"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sandspit",
+    "ru": "Песчаная коса",
+    "de": "Sandbank",
+    "es": "Foso de arena",
+    "fr": "Presqu'île",
+    "ja": "砂の岬",
+    "ko": "모래 구덩이",
+    "pt": "Fosso de Areia",
+    "th": "Sandspit"
+   },
+   "biomes": [
+    "Water",
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "sandstrider"
+    }
+   ],
+   "noboss": null,
+   "slug": "sandspit"
+  },
+  {
+   "codes": [
+    "MapSavanna"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Savannah",
+    "ru": "Саванна",
+    "de": "Savanne",
+    "es": "Sabana",
+    "fr": "Savane",
+    "ja": "サバンナ",
+    "ko": "사바나",
+    "pt": "Savana",
+    "th": "Savannah"
+   },
+   "biomes": [
+    "Grass",
+    "Desert",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "caedron"
+    }
+   ],
+   "noboss": null,
+   "slug": "savannah"
+  },
+  {
+   "codes": [
+    "MapSeepage"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Seepage",
+    "ru": "Альков",
+    "de": "Sickerwasser",
+    "es": "Drenaje",
+    "fr": "Infiltration",
+    "ja": "漏出",
+    "ko": "누수",
+    "pt": "Infiltração",
+    "th": "Seepage"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Swamp"
+   ],
+   "bosses": [
+    {
+     "slug": "fungus-behemoth"
+    }
+   ],
+   "noboss": null,
+   "slug": "seepage"
+  },
+  {
+   "codes": [
+    "MapSevenWaters"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Confluence",
+    "ru": "Стечение вод",
+    "de": "Zusammenfluss",
+    "es": "Confluencia",
+    "fr": "Confluence",
+    "ja": "合流点",
+    "ko": "합류지",
+    "pt": "Confluência",
+    "th": "Confluence"
+   },
+   "biomes": [
+    "Desert",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "manassa"
+    }
+   ],
+   "noboss": null,
+   "slug": "confluence"
+  },
+  {
+   "codes": [
+    "MapSinkhole"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sinkhole",
+    "ru": "Провал",
+    "de": "Erdloch",
+    "es": "Sumidero",
+    "fr": "Doline",
+    "ja": "陥没穴",
+    "ko": "낙수혈",
+    "pt": "Buraco",
+    "th": "Sinkhole"
+   },
+   "biomes": [
+    "Water",
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "yama-the-white-map"
+    }
+   ],
+   "noboss": null,
+   "slug": "sinkhole"
+  },
+  {
+   "codes": [
+    "MapSinterRift"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sinter Rift",
+    "ru": "Туфовый разлом",
+    "de": "Sinter-Spalte",
+    "es": "Grieta sedimentaria",
+    "fr": "Faille de scories",
+    "ja": "焼結の裂け目",
+    "ko": "유황화 균열",
+    "pt": "Fenda de Precipitação",
+    "th": "Sinter Rift"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "brughor"
+    }
+   ],
+   "noboss": null,
+   "slug": "sinter-rift"
+  },
+  {
+   "codes": [
+    "MapSlash"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Slash",
+    "ru": "Протока",
+    "de": "Priel",
+    "es": "Grieta",
+    "fr": "Coupe",
+    "ja": "横断",
+    "ko": "절창",
+    "pt": "Roça",
+    "th": "Slash"
+   },
+   "biomes": [
+    "Forest",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "black-crow"
+    }
+   ],
+   "noboss": null,
+   "slug": "slash"
+  },
+  {
+   "codes": [
+    "MapSlick"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Slick",
+    "ru": "Гладь",
+    "de": "Öl-Lache",
+    "es": "Cámaras oleosas",
+    "fr": "Nappe souterraine",
+    "ja": "水面",
+    "ko": "미끌",
+    "pt": "Viscoso",
+    "th": "Slick"
+   },
+   "biomes": [
+    "Grass",
+    "Desert",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "vorrik"
+    }
+   ],
+   "noboss": null,
+   "slug": "slick"
+  },
+  {
+   "codes": [
+    "MapSnowfall"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Snowfall",
+    "ru": "Снегопад",
+    "de": "Schneefall",
+    "es": "Nevada",
+    "fr": "Chute de neige",
+    "ja": "降雪",
+    "ko": "강설",
+    "pt": "Neve",
+    "th": "Snowfall"
+   },
+   "biomes": [
+    "Mountain",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "thariel"
+    }
+   ],
+   "noboss": null,
+   "slug": "snowfall"
+  },
+  {
+   "codes": [
+    "MapSpiderWoods"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Spider Woods",
+    "ru": "Паучьи леса",
+    "de": "Spinnenwald",
+    "es": "Bosque arácnido",
+    "fr": "Bois aux araignées",
+    "ja": "蜘蛛の森",
+    "ko": "거미 숲",
+    "pt": "Matas das Aranhas",
+    "th": "Spider Woods"
+   },
+   "biomes": [
+    "Forest",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "rootgrasp"
+    }
+   ],
+   "noboss": null,
+   "slug": "spider-woods"
+  },
+  {
+   "codes": [
+    "MapSpring_"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Spring",
+    "ru": "Ручей",
+    "de": "Quelle",
+    "es": "Manantial",
+    "fr": "Source",
+    "ja": "泉",
+    "ko": "샘",
+    "pt": "Primavera",
+    "th": "Spring"
+   },
+   "biomes": [
+    "Desert",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "manassa"
+    }
+   ],
+   "noboss": null,
+   "slug": "spring"
+  },
+  {
+   "codes": [
+    "MapSteamingSprings"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Steaming Springs",
+    "ru": "Горячие источники",
+    "de": "Thermalquellen",
+    "es": "Manantiales vaporosos",
+    "fr": "Sources thermales",
+    "ja": "蒸気泉",
+    "ko": "증기 뿜는 샘",
+    "pt": "Fontes Vaporizantes",
+    "th": "Steaming Springs"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "manassa"
+    }
+   ],
+   "noboss": null,
+   "slug": "steaming-springs"
+  },
+  {
+   "codes": [
+    "MapSteppe"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Steppe",
+    "ru": "Степь",
+    "de": "Steppe",
+    "es": "Estepa",
+    "fr": "Steppe",
+    "ja": "草原",
+    "ko": "아열대 초원",
+    "pt": "Estepe",
+    "th": "Steppe"
+   },
+   "biomes": [
+    "Grass",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "gozen"
+    }
+   ],
+   "noboss": null,
+   "slug": "steppe"
+  },
+  {
+   "codes": [
+    "MapStronghold"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Stronghold",
+    "ru": "Твердыня",
+    "de": "Festung",
+    "es": "Fortificación",
+    "fr": "Place forte",
+    "ja": "拠点",
+    "ko": "요새",
+    "pt": "Fortaleza",
+    "th": "Stronghold"
+   },
+   "biomes": [
+    "Water",
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "shackled-horror"
+    }
+   ],
+   "noboss": null,
+   "slug": "stronghold"
+  },
+  {
+   "codes": [
+    "MapSulphuricCaverns"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sulphuric Caverns",
+    "ru": "Серные пещеры",
+    "de": "Schwefelkavernen",
+    "es": "Cavernas sulfurosas",
+    "fr": "Cavernes sulfureuses",
+    "ja": "硫黄の洞窟",
+    "ko": "유황 동굴",
+    "pt": "Cavernas Sulfúricas",
+    "th": "Sulphuric Caverns"
+   },
+   "biomes": [
+    "Swamp",
+    "Desert",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "lord-of-the-pit"
+    },
+    {
+     "slug": "bone-colossus"
+    }
+   ],
+   "noboss": null,
+   "slug": "sulphuric-caverns"
+  },
+  {
+   "codes": [
+    "MapSump"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sump",
+    "ru": "Водоотлив",
+    "de": "Sickergrube",
+    "es": "Foso séptico",
+    "fr": "Puisard",
+    "ja": "汚水溜め",
+    "ko": "웅덩이",
+    "pt": "Brejo",
+    "th": "Sump"
+   },
+   "biomes": [
+    "Swamp",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "brakka"
+    }
+   ],
+   "noboss": null,
+   "slug": "sump"
+  },
+  {
+   "codes": [
+    "MapSunTemple"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sun Temple",
+    "ru": "Храм солнца",
+    "de": "Sonnentempel",
+    "es": "Templo del sol",
+    "fr": "Temple du Soleil",
+    "ja": "太陽の神殿",
+    "ko": "태양의 사원",
+    "pt": "Templo do Sol",
+    "th": "Sun Temple"
+   },
+   "biomes": [
+    "Swamp",
+    "VaalCity"
+   ],
+   "bosses": [
+    {
+     "slug": "tonqui"
+    }
+   ],
+   "noboss": null,
+   "slug": "sun-temple"
+  },
+  {
+   "codes": [
+    "MapSwampTower"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sinking Spire",
+    "ru": "Тонущий шпиль",
+    "de": "Sinkende Spitze",
+    "es": "Torre pantanosa",
+    "fr": "Cîme engloutie",
+    "ja": "沈む尖塔",
+    "ko": "가라앉는 첨탑",
+    "pt": "Torre Submersa",
+    "th": "ยอดแหลมที่จม"
+   },
+   "biomes": [
+    "Swamp",
+    "VaalCity"
+   ],
+   "bosses": [
+    {
+     "slug": "stormgore-the-guardian"
+    }
+   ],
+   "noboss": null,
+   "slug": "sinking-spire"
+  },
+  {
+   "codes": [
+    "MapSwarm"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Swarm",
+    "ru": "Рой",
+    "de": "Gewimmel",
+    "es": "Enjambre",
+    "fr": "Essaim",
+    "ja": "群れ",
+    "ko": "무리",
+    "pt": "Enxame",
+    "th": "Swarm"
+   },
+   "biomes": [
+    "Grass",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "volkhar"
+    }
+   ],
+   "noboss": null,
+   "slug": "swarm"
+  },
+  {
+   "codes": [
+    "MapTrenches"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Trenches",
+    "ru": "Траншеи",
+    "de": "Gräben",
+    "es": "Trincheras",
+    "fr": "Tranchées",
+    "ja": "塹壕",
+    "ko": "참호",
+    "pt": "Trincheiras",
+    "th": "Trenches"
+   },
+   "biomes": [
+    "Forest",
+    "Swamp",
+    "Island"
+   ],
+   "bosses": [
+    {
+     "slug": "gorian"
+    }
+   ],
+   "noboss": null,
+   "slug": "trenches"
+  },
+  {
+   "codes": [
+    "MapUberBoss_CopperCitadel"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "The Copper Citadel",
+    "ru": "Медная цитадель",
+    "de": "Die Kupferzitadelle",
+    "es": "La ciudadela de cobre",
+    "fr": "La Citadelle de cuivre",
+    "ja": "銅の城塞",
+    "ko": "구리의 성채",
+    "pt": "A Cidadela de Cobre",
+    "th": "ปราการทองแดง"
+   },
+   "biomes": [
+    "FaridunCity"
+   ],
+   "bosses": [
+    {
+     "slug": "jamanra-the-abomination-map"
+    }
+   ],
+   "noboss": null,
+   "variants": [
+    "MapUberBoss_CopperCitadel_Quest"
+   ],
+   "slug": "copper-citadel"
+  },
+  {
+   "codes": [
+    "MapUberBoss_IronCitadel"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "The Iron Citadel",
+    "ru": "Железная цитадель",
+    "de": "Die Eisenzitadelle",
+    "es": "La ciudadela de hierro",
+    "fr": "La Citadelle de fer",
+    "ja": "鉄の城塞",
+    "ko": "철의 성채",
+    "pt": "A Cidadela de Ferro",
+    "th": "ปราการเหล็ก"
+   },
+   "biomes": [
+    "EzomyteCity"
+   ],
+   "bosses": [
+    {
+     "slug": "count-geonor-map"
+    },
+    {
+     "slug": "geonor"
+    }
+   ],
+   "noboss": null,
+   "slug": "iron-citadel"
+  },
+  {
+   "codes": [
+    "MapUberBoss_IronCitadel_Quest"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Western Enigma Chamber",
+    "ru": "Западный зал загадок",
+    "de": "Westliche Rätselkammer",
+    "es": "Cámara de enigmas occidental",
+    "fr": "Chambre des énigmes occidentale",
+    "ja": "西のエニグマの間",
+    "ko": "서쪽 수수께끼 석실",
+    "pt": "Câmara Enigma Ocidental",
+    "th": "ห้องอาถรรพ์ตะวันตก"
+   },
+   "biomes": [
+    "EzomyteCity"
+   ],
+   "bosses": [
+    {
+     "slug": "count-geonor-map"
+    },
+    {
+     "slug": "geonor"
+    }
+   ],
+   "noboss": null,
+   "slug": "western-enigma-chamber"
+  },
+  {
+   "codes": [
+    "MapUberBoss_JadeCitadel"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "The Jade Isles",
+    "ru": "Нефритовые острова",
+    "de": "Die Jadeinseln",
+    "es": "Las islas de jade",
+    "fr": "Les Îles de Jade",
+    "ja": "ヒスイの島",
+    "ko": "비취 군도",
+    "pt": "As Ilhas Jade",
+    "th": "หมู่เกาะหยก"
+   },
+   "biomes": [
+    "Water",
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "manoki"
+    },
+    {
+     "slug": "manoki-the-fevered"
+    },
+    {
+     "slug": "manoki-the-defiled"
+    }
+   ],
+   "noboss": null,
+   "slug": "jade-isles"
+  },
+  {
+   "codes": [
+    "MapUberBoss_StoneCitadel"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "The Stone Citadel",
+    "ru": "Каменная цитадель",
+    "de": "Die Steinzitadelle",
+    "es": "La ciudadela de piedra",
+    "fr": "La Citadelle de pierre",
+    "ja": "石の城塞",
+    "ko": "돌의 성채",
+    "pt": "A Cidadela de Pedra",
+    "th": "ปราการศิลา"
+   },
+   "biomes": [
+    "VaalCity"
+   ],
+   "bosses": [
+    {
+     "slug": "doryani-royal-thaumaturge"
+    },
+    {
+     "slug": "doryanis-triumph"
+    }
+   ],
+   "noboss": null,
+   "slug": "stone-citadel"
+  },
+  {
+   "codes": [
+    "MapUberBoss_StoneCitadel_Quest"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Eastern Enigma Chamber",
+    "ru": "Восточный зал загадок",
+    "de": "Östliche Rätselkammer",
+    "es": "Cámara de enigmas oriental",
+    "fr": "Chambre des énigmes orientale",
+    "ja": "東のエニグマの間",
+    "ko": "동쪽 수수께끼 석실",
+    "pt": "Câmara Enigma Oriental",
+    "th": "ห้องอาถรรพ์ตะวันออก"
+   },
+   "biomes": [
+    "FaridunCity"
+   ],
+   "bosses": [
+    {
+     "slug": "doryani-royal-thaumaturge"
+    },
+    {
+     "slug": "doryanis-triumph"
+    }
+   ],
+   "noboss": null,
+   "slug": "eastern-enigma-chamber"
+  },
+  {
+   "codes": [
+    "MapUniqueCastaway"
+   ],
+   "kind": "unique",
+   "name": {
+    "en": "Castaway",
+    "ru": "Изгой",
+    "de": "Schiffbruch",
+    "es": "Naufragio",
+    "fr": "Naufrage",
+    "ja": "難破",
+    "ko": "조난자",
+    "pt": "Náufrago",
+    "th": "ซากเรืออับปาง"
+   },
+   "biomes": [
+    "Water",
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "torrek-of-the-drowned-fleet"
+    }
+   ],
+   "noboss": null,
+   "slug": "castaway"
+  },
+  {
+   "codes": [
+    "MapUniqueInitialTower"
+   ],
+   "kind": "unique",
+   "name": {
+    "en": "Precursor Tower",
+    "ru": "Башня Предтеч",
+    "de": "Wegbereiter-Turm",
+    "es": "Torre precursora",
+    "fr": "Tour des Prédécesseurs",
+    "ja": "先人の塔",
+    "ko": "선도자 탑",
+    "pt": "Torre Precursora",
+    "th": "หอคอยกลุ่มชนก่อนกาล"
+   },
+   "biomes": [],
+   "bosses": [
+    {
+     "slug": "karash"
+    }
+   ],
+   "noboss": null,
+   "slug": "precursor-tower-2"
+  },
+  {
+   "codes": [
+    "MapUniqueMegalith"
+   ],
+   "kind": "unique",
+   "name": {
+    "en": "The Ezomyte Megaliths",
+    "ru": "Мегалиты эзомитов",
+    "de": "Die Megalithen der Ezomyten",
+    "es": "Los megalitos ezomitas",
+    "fr": "Les Mégalithes ézomytes",
+    "ja": "エゾマイトのメガリス",
+    "ko": "에조미어 거석",
+    "pt": "Os Megalitos Ezomytas",
+    "th": "มหาศิลาเอโซไมต์"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Island"
+   ],
+   "bosses": [],
+   "noboss": "promised",
+   "slug": "ezomyte-megaliths"
+  },
+  {
+   "codes": [
+    "MapUniqueReactor_01"
+   ],
+   "kind": "unique",
+   "name": {
+    "en": "Western Gateway",
+    "ru": "Западные ворота",
+    "de": "Westliche Pforte",
+    "es": "Entrada occidental",
+    "fr": "Portail occidental",
+    "ja": "西のゲートウェイ",
+    "ko": "서쪽 관문",
+    "pt": "Portal Ocidental",
+    "th": "ทางผ่านตะวันตก"
+   },
+   "biomes": [],
+   "bosses": [
+    {
+     "slug": "precursor-separator"
+    }
+   ],
+   "noboss": null,
+   "slug": "western-gateway"
+  },
+  {
+   "codes": [
+    "MapUniqueReactor_03"
+   ],
+   "kind": "unique",
+   "name": {
+    "en": "Eastern Gateway",
+    "ru": "Восточные ворота",
+    "de": "Östliche Pforte",
+    "es": "Entrada oriental",
+    "fr": "Portail oriental",
+    "ja": "東のゲートウェイ",
+    "ko": "동쪽 관문",
+    "pt": "Portal Oriental",
+    "th": "ทางผ่านตะวันออก"
+   },
+   "biomes": [],
+   "bosses": [
+    {
+     "slug": "precursor-refiner"
+    }
+   ],
+   "noboss": null,
+   "slug": "eastern-gateway"
+  },
+  {
+   "codes": [
+    "MapUniqueSelenite"
+   ],
+   "kind": "unique",
+   "name": {
+    "en": "The Silent Cave",
+    "ru": "Безмолвная пещера",
+    "de": "Die schweigende Höhle",
+    "es": "La cueva silenciosa",
+    "fr": "La Caverne silencieuse",
+    "ja": "静かな洞窟",
+    "ko": "고요한 동굴",
+    "pt": "A Caverna Silenciosa",
+    "th": "ถ้ำสงัด"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert",
+    "Island"
+   ],
+   "bosses": [],
+   "noboss": "promised",
+   "slug": "silent-cave"
+  },
+  {
+   "codes": [
+    "MapVaalCity"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Vaal City",
+    "ru": "Город ваал",
+    "de": "Stadt der Vaal",
+    "es": "Ciudad vaal",
+    "fr": "Cité vaal",
+    "ja": "ヴァールの都市",
+    "ko": "바알 도시",
+    "pt": "Cidade Vaal",
+    "th": "Vaal City"
+   },
+   "biomes": [
+    "Swamp",
+    "VaalCity"
+   ],
+   "bosses": [
+    {
+     "slug": "viper-napuatzi-map"
+    }
+   ],
+   "noboss": null,
+   "slug": "vaal-city"
+  },
+  {
+   "codes": [
+    "MapVaalFactory"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "The Assembly",
+    "ru": "Сборочный цех",
+    "de": "Fertigungsanlage",
+    "es": "La asamblea",
+    "fr": "L'Assemblée",
+    "ja": "工場",
+    "ko": "조립 시설",
+    "pt": "O Conclave",
+    "th": "The Assembly"
+   },
+   "biomes": [
+    "Grass",
+    "VaalCity",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "tetzcatl"
+    }
+   ],
+   "noboss": null,
+   "slug": "assembly"
+  },
+  {
+   "codes": [
+    "MapVaalFoundry"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Molten Vault",
+    "ru": "Расплавленные залы",
+    "de": "Geschmolzenes Gewölbe",
+    "es": "Cámara fundida",
+    "fr": "Chambre forte magmatique",
+    "ja": "鍛冶場",
+    "ko": "녹아내린 금고실",
+    "pt": "Cofre Derretido",
+    "th": "Molten Vault"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert",
+    "VaalCity"
+   ],
+   "bosses": [
+    {
+     "slug": "gulzal"
+    }
+   ],
+   "noboss": null,
+   "slug": "molten-vault"
+  },
+  {
+   "codes": [
+    "MapVaalVault"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sealed Vault",
+    "ru": "Скрытое убежище",
+    "de": "Versiegeltes Gewölbe",
+    "es": "Cámara sellada",
+    "fr": "Refuge scellé",
+    "ja": "封印された地下室",
+    "ko": "봉인된 금고실",
+    "pt": "Cofre Selado",
+    "th": "Sealed Vault"
+   },
+   "biomes": [
+    "Mountain"
+   ],
+   "bosses": [
+    {
+     "slug": "ytzara"
+    },
+    {
+     "slug": "maztli"
+    }
+   ],
+   "noboss": null,
+   "slug": "sealed-vault"
+  },
+  {
+   "codes": [
+    "MapVaalVillage"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Vaal Village",
+    "ru": "Поселение ваал",
+    "de": "Dorf der Vaal",
+    "es": "Aldea vaal",
+    "fr": "Village vaal",
+    "ja": "ヴァールの村",
+    "ko": "바알 마을",
+    "pt": "Aldeia Vaal",
+    "th": "Vaal Village"
+   },
+   "biomes": [
+    "Swamp",
+    "VaalCity"
+   ],
+   "bosses": [],
+   "noboss": "placeholder",
+   "slug": "vaal-village"
+  },
+  {
+   "codes": [
+    "MapWaywardIsle"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Wayward Isle",
+    "ru": "Непокорный остров",
+    "de": "Unberechenbare Insel",
+    "es": "Isla incontrolable",
+    "fr": "Île imprévisible",
+    "ja": "気まぐれな島",
+    "ko": "다스리기 힘든 섬",
+    "pt": "Ilha Desgarrada",
+    "th": "Wayward Isle"
+   },
+   "biomes": [
+    "Water",
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "lord-of-the-pit"
+    }
+   ],
+   "noboss": null,
+   "slug": "wayward-isle"
+  },
+  {
+   "codes": [
+    "MapWetlands"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Wetlands",
+    "ru": "Топи",
+    "de": "Sumpfgebiet",
+    "es": "Humedales",
+    "fr": "Paluns",
+    "ja": "湿地帯",
+    "ko": "습지대",
+    "pt": "Pantanal",
+    "th": "Wetlands"
+   },
+   "biomes": [
+    "Swamp",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "caedron"
+    }
+   ],
+   "noboss": null,
+   "slug": "wetlands"
+  },
+  {
+   "codes": [
+    "MapWillow"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Willow",
+    "ru": "Ивняк",
+    "de": "Laubwald",
+    "es": "Saucedal",
+    "fr": "Bosquet",
+    "ja": "柳",
+    "ko": "버드나무",
+    "pt": "Salgueiro",
+    "th": "Willow"
+   },
+   "biomes": [
+    "Forest",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "connal"
+    }
+   ],
+   "noboss": null,
+   "slug": "willow"
+  },
+  {
+   "codes": [
+    "MapWoodland"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Woodland",
+    "ru": "Редколесье",
+    "de": "Waldland",
+    "es": "Bosque",
+    "fr": "Forêt claire",
+    "ja": "森林地帯",
+    "ko": "밀림",
+    "pt": "Bosque",
+    "th": "Woodland"
+   },
+   "biomes": [
+    "Forest",
+    "Island",
+    "BreachCity"
+   ],
+   "bosses": [
+    {
+     "slug": "murtagh"
+    },
+    {
+     "slug": "colm"
+    }
+   ],
+   "noboss": null,
+   "slug": "woodland"
+  },
+  {
+   "codes": [
+    "MapArroyo"
+   ],
+   "kind": "offatlas",
+   "name": {
+    "en": "Arroyo",
+    "ru": "Арройо",
+    "de": "Arroyo",
+    "es": "Arroyo",
+    "fr": "Arroyo",
+    "ja": "アロヨ",
+    "ko": "마른 하천",
+    "pt": "Arroio",
+    "th": "Arroyo"
+   },
+   "biomes": [],
+   "bosses": [
+    {
+     "slug": "akthi"
+    },
+    {
+     "slug": "anundr"
+    }
+   ],
+   "noboss": null,
+   "slug": "arroyo"
+  },
+  {
+   "codes": [
+    "MapGeode"
+   ],
+   "kind": "offatlas",
+   "name": {
+    "en": "Geode",
+    "ru": "Жеода",
+    "de": "Geode",
+    "es": "Geoda",
+    "fr": "Géode",
+    "ja": "ジオード",
+    "ko": "정동석",
+    "pt": "Geodo",
+    "th": "Geode"
+   },
+   "biomes": [],
+   "bosses": [
+    {
+     "slug": "rattlecage-the-earthbreaker"
+    }
+   ],
+   "noboss": null,
+   "slug": "geode"
+  },
+  {
+   "codes": [
+    "MapTerrace"
+   ],
+   "kind": "offatlas",
+   "name": {
+    "en": "Terrace",
+    "ru": "Терраса",
+    "de": "Terrasse",
+    "es": "Terraza",
+    "fr": "Terrasse",
+    "ja": "テラス",
+    "ko": "테라스",
+    "pt": "Esplanada",
+    "th": "Terrace"
+   },
+   "biomes": [],
+   "bosses": [
+    {
+     "slug": "benedictus-first-herald-of-utopia"
+    }
+   ],
+   "noboss": null,
+   "slug": "terrace"
+  }
+ ],
+ "left": {
+  "not a map with a boss of its own": [
+   "Abyss_Pinnacle",
+   "ChayulaLeague",
+   "ChayulaLeague_Tower",
+   "Delirium_Act1Town",
+   "Delirium_Act1Town_Quest",
+   "EndgameDoodad_BeastGroundZero",
+   "EndgameDoodad_MeteorCrater",
+   "ExpeditionLogBook_Atoll",
+   "ExpeditionLogBook_Basin",
+   "ExpeditionLogBook_Digsite",
+   "ExpeditionLogBook_Gully",
+   "ExpeditionLogBook_Heath",
+   "ExpeditionLogBook_Peninsula",
+   "ExpeditionLogBook_Prairie",
+   "ExpeditionLogBook_Reef",
+   "ExpeditionLogBook_Tropical",
+   "ExpeditionLogBook_Tundra",
+   "ExpeditionLogBook_Wastes",
+   "ExpeditionSubArea_MedvedBoss",
+   "ExpeditionSubArea_OlrothBoss",
+   "ExpeditionSubArea_UhtredBoss",
+   "ExpeditionSubArea_VoranaBoss",
+   "G_Endgame_Town",
+   "IncursionHubEndgame",
+   "MapHideoutCanal_Claimable",
+   "MapHideoutFarmlands_Claimable",
+   "MapHideoutFelled_Claimable",
+   "MapHideoutLimestone_Claimable",
+   "MapHideoutPrison_Claimable",
+   "MapHideoutShrine_Claimable",
+   "Map_HildaCampsite",
+   "PlayerAtlasHideout"
+  ],
+  "pinnacle arena (list of bosses, «Верховные боссы»)": [
+   "MapUberBoss_Delirium",
+   "MapUberBoss_Divinity",
+   "MapUberBoss_FallenStar",
+   "MapUberBoss_Monolith",
+   "MapUberBoss_Ritual"
+  ],
+  "unique map without a boss": [
+   "MapUniqueLake",
+   "MapUniqueMerchant01_Chimeral",
+   "MapUniqueMerchant01_Oasis",
+   "MapUniqueMerchant01_Sandswept",
+   "MapUniqueMerchant02_Crimson",
+   "MapUniqueMerchant02_Farmland",
+   "MapUniqueMerchant03_Beach",
+   "MapUniqueMerchant03_Raft",
+   "MapUniqueMerchant03_Tropical",
+   "MapUniqueReactor_02",
+   "MapUniqueUntaintedParadise",
+   "MapUniqueVault",
+   "MapUniqueWildwood"
+  ]
+ }
+}

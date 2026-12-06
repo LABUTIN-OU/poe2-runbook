@@ -22,9 +22,11 @@ GGG, — от класса зависят стартовые атрибуты) �
   * база защиты — род баз из данных игры (какие вообще бывают), как и всё, что из рода следует:
     статы защиты (herostats);
   * атрибуты, которые билд берёт с вещей;
-  * статы билда по порядку важности.
+  * список статов — одна последовательность в трёх группах (решают по порядку, складываются, если остальное
+    равно) — и свои списки слотов на этом этапе.
 
-Этап называет только то, что меняет: остальное действует как на прежнем.
+Этап — с чистого листа: называет всё сам, ничего не наследует и не копирует. Чего он не назвал, того на нём нет —
+это замечание «Проверки билда» (buildcheck), а не значение с прежнего этапа.
 
 Цели (раздел goals) — то, что меняется по одному, у каждой свои шаги. Цель живёт при своём носителе:
 
@@ -52,6 +54,7 @@ import shutil
 import time
 from pathlib import Path
 
+import ascendancy
 import buildstage
 import core
 import gamedata
@@ -68,13 +71,13 @@ MIN_BASES = 10       # род баз, у которого в игре меньш
 KEEP_BACKUPS = 20    # сколько прежних версий файла хранить
 SECTIONS = ('title', 'hero', 'statDefs', 'slots', 'stages', 'goals')    # разделы файла билда, которые правит страница
 PAYLOAD = SECTIONS       # страница присылает их под теми же именами
-TREES = ('tree', 'atlas')    # деревья билда: их версии страница присылает теми же ключами (см. server.tree_section)
+TREES = ('tree', 'atlas', 'ascendancy')    # деревья билда: их версии страница присылает теми же ключами (см. server.tree_section)
 MAX_TITLE = 80       # длина названия билда
 MAX_SLOTS = 40       # слотов в одном билде
 SLOT_ORDER = ('id', 'name', 'wear', 'classes', 'gear')     # поля слота в привычном порядке
 MAX_WEAR = 20        # периодов у одного слота
 WEAR_ORDER = ('from', 'classes', 'kind', 'until')          # поля периода в привычном порядке
-STAGE_KEYS = ('id', 'from', 'name') + buildstage.PARAMS     # поля этапа, которые знает страница
+STAGE_KEYS = ('id', 'from', 'name') + buildstage.PARAMS + ('slotStats',)     # поля этапа, которые знает страница
 
 # --- цели: что страница правит и как -------------------------------------------------------------------
 RE_GOAL_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
@@ -82,7 +85,9 @@ MAX_GOALS = 600
 GOAL_TEXT = {'title': 200, 'note': 4000, 'label': 80, 'gear': 60, 'group': 40, 'part': 40}   # строки и их длина
 GOAL_STEPS = ('need', 'from', 'use', 'until')      # шаги маршрута
 GOAL_FLAGS = ('any', 'soft', 'key')      # пометки: в записи либо true, либо поля нет
-GOAL_INTS = {'gemFrom': (1, 40), 'opens': (1, 100), 'hero': (1, 100)}
+GOAL_INTS = {'gemFrom': (1, 40), 'opens': (1, 100), 'hero': (1, 100),
+             'spiritCost': (0, 1000),     # сколько духа занимает умение, когда в данных игры числа нет (limits.py)
+             'minions': (1, 20)}          # сколько приспешников призывает умение, где каждый занимает свою цену
 GOAL_KINDS = ('skill', 'support', 'gem', 'resource')   # виды целей билда; боссы и награды — цели маршрута
 GOAL_REFS = ('for', 'grantedBy')                   # ссылки на другую цель
 
@@ -253,7 +258,7 @@ def versions(cat, plan, tree_lines, lang='ru'):
     names = _names(cat, lang)
     rules = herostats.void_rules(cat)
     out = {}
-    for key in ('tree', 'atlas'):
+    for key in TREES:
         out[key] = []
         for ph in (plan.get(key) or {}).get('phases') or []:
             rec = {'id': ph['id'], 'name': ph.get('name') or ph['id'], 'nodes': len(ph.get('nodes') or [])}
@@ -264,16 +269,22 @@ def versions(cat, plan, tree_lines, lang='ru'):
     return out
 
 
+# Записи игры не для игроков — заготовки и пробные умения разработчиков: «[DNT] …», «[DNT-UNUSED] …» (пометка DNT —
+# «не переводить»: и на языке игрока у них то же английское имя), «Playtest …». В выдачу камней они не идут.
+RE_SERVICE_GEM = re.compile(r'\[|Playtest ')
+
+
 def gem_choices(cat, lang='ru'):
     """Камни из данных игры — названия для умений и поддержек: {'skills': [...], 'supports': [...]},
     запись — {name: «Русское (English)», level: уровень камня из данных}. У умения это стартовый уровень
     камня (ниже такое умение не сделать), у поддержки — ранг камня поддержки. Только камни, у которых
-    в данных есть название на языке игрока: остальные (умения восхождения) называют рукой."""
+    в данных есть название на языке игрока: остальные (умения восхождения) называют рукой. Служебные записи
+    игры (RE_SERVICE_GEM) пропускаются."""
     names = (((cat or {}).get('lang') or {}).get(lang) or {}).get('gems') or {}
     found = {'skills': {}, 'supports': {}}
     for g in ((cat or {}).get('gems') or {}).values():
         own = names.get(g.get('name'))
-        if not own:
+        if not own or RE_SERVICE_GEM.match(g['name']):
             continue
         part = found['supports' if g.get('type') == 'support' else 'skills']
         title, lv = '%s (%s)' % (own, g['name']), g.get('level') or 0
@@ -398,11 +409,15 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
         'slots': [dict(s) for s in slots],
         'classes': item_classes(cat, lang),
         'classBases': class_bases(cat),
+        # группы баз из данных игры: любая база класса и любая база класса одного рода — {класс: [{name, spec, n}]}
+        'classGroups': gamedata.base_groups(cat)['rows'],
         'gems': gem_choices(cat),
         # справка игры об умениях: с какого уровня камня умение делают и какие базы дают его сами
         'gemFacts': gem_facts(cat),
         # единица стата — в подпись цели по стату («от 75%»)
         'units': {sid: st['unit'] for sid, st in table.items() if st.get('unit')},
+        # статы, число которых игра пишет со знаком «+» («от +1» — уровень умений приспешников): gamedata.plus_stats
+        'plus': sorted(gamedata.plus_stats(cat)),
         # сколько уровней у камня — по таблице плана, а нет её — по правилу каталога (данные игры)
         'gemLevels': len(build.get('gemLevels') or ((cat or {}).get('rules') or {}).get('gemHero') or []),
         'groups': list(plan.get('groupOrder') or []),
@@ -421,21 +436,29 @@ def describe(cat, plan, tree_lines, lang='ru', build=None, route=None, geo=None,
     table = ((cat or {}).get('stats') or {}).get('stats') or {}
     order = ((cat or {}).get('stats') or {}).get('order') or list(table)
     names = _names(cat, lang)
-    steps, act = [], None
-    # end — шаг на картах (с первого такого шага у героя есть атлас): атлас называет только этап, начатый на картах
+    steps = []
+    # act — раздел маршрута, в котором шаг стоит (core.step_acts: шаг-возврат в зону пройденного акта раздела не
+    # открывает); end — шаг на картах (с первого такого шага у героя есть атлас): атлас называет только этап,
+    # начатый на картах
+    acts = core.step_acts(plan.get('steps'))
     end_at = core.endgame_from(plan.get('steps'))
     for k, s in enumerate(plan.get('steps') or []):
-        act = core.act_of(s['zone']) if s.get('zone') else (act or core.act_of(None))
-        steps.append({'id': s['id'], 'name': s.get('name') or s['id'], 'act': act, 'end': end_at is not None and k >= end_at})
+        steps.append({'id': s['id'], 'name': s.get('name') or s['id'], 'act': acts[k], 'end': end_at is not None and k >= end_at})
     stages = []
+    clean = buildstage.clean(plan.get('stages'))
     for n, st in enumerate(plan.get('stages') or []):
         rec = {'id': st['id'], 'name': st.get('name') or st['id'], 'from': (st.get('from') or None) if n else None}
         for k in buildstage.PARAMS:
             rec[k] = st.get(k)
         if rec['attrs'] is not None:
             rec['attrs'] = list(rec['attrs'])
-        if rec['stats'] is not None:
-            rec['stats'] = [s['id'] for s in rec['stats']]
+        if clean:
+            # список статов — группами (id); свои списки слотов — так же
+            rec['stats'] = {g: [x['id'] for x in lst] for g, lst in buildstage.groups(st.get('stats')).items()}
+            rec['slotStats'] = {slot: {g: [x['id'] for x in lst] for g, lst in buildstage.groups(own).items()}
+                                for slot, own in (st.get('slotStats') or {}).items()}
+        elif rec['stats'] is not None:
+            rec['stats'] = [buildstage.entry(s)['id'] for s in rec['stats']]
         stages.append(rec)
     return {
         'title': plan.get('title') or '',
@@ -443,10 +466,13 @@ def describe(cat, plan, tree_lines, lang='ru', build=None, route=None, geo=None,
         'kinds': kinds(cat, lang),
         'attrs': attributes(cat, lang),
         # статы для выбора; у каждого — из чего он складывается (parts): страница показывает это подсказкой
-        'catalog': [dict({'id': sid, 'name': (names.get(sid) or (sid, sid))[0], 'parts': stat_parts(cat, sid, lang)},
+        'catalog': [dict({'id': sid, 'name': (names.get(sid) or (sid, sid))[0], 'short': (names.get(sid) or (sid, sid))[1],
+                          'parts': stat_parts(cat, sid, lang)},
                          **({'own': True} if table[sid].get('own') else {}))
                     for sid in order if sid in table],
         'trees': versions(cat, plan, tree_lines, lang),
+        # восхождение: очков за одно восхождение (правило игры) — по ним редактор говорит, какие узлы на каком
+        'ascPoints': ascendancy.points_each(cat),
         'stages': stages,
         **(describe_goals(cat, plan, build, route, lang) if isinstance(build, dict) else {}),
         **(describe_whole(cat, build, geo, lang) if isinstance(build, dict) else {}),
@@ -479,7 +505,10 @@ def check(payload, plan, cat, build=None, route=None, verify=None, geo=None):
         return {}, [tr('нечего записывать: нет ни одного раздела билда')]
     out, problems = {}, []
     if 'stages' in payload:
-        out.update(check_stages(payload['stages'], plan, cat, problems))
+        # свои списки статов — у слотов билда, какими они станут после этой же правки
+        slots = payload['slots'] if isinstance(payload.get('slots'), list) else plan.get('slots') or []
+        out.update(check_stages(payload['stages'], plan, cat, problems,
+                                [s.get('id') for s in slots if isinstance(s, dict)]))
     whole = [k for k in ('title', 'hero', 'statDefs') if k in payload]
     if whole and not isinstance(build, dict):
         problems.append(tr('название, герой и свои статы правятся только у плана из частей (маршрут, билд, личное)'))
@@ -519,7 +548,7 @@ def base_of(cat):
     if not any(s.get('own') for s in table.values()):
         return cat
     keep = {sid: s for sid, s in table.items() if not s.get('own')}
-    out = {k: v for k, v in cat.items() if k not in ('_stat_index', '_carriers', '_kinds', '_affix_lines')}
+    out = {k: v for k, v in cat.items() if k not in ('_stat_index', '_layer_index', '_carriers', '_kinds', '_affix_lines')}
     out['stats'] = dict(cat['stats'], stats=keep, order=[s for s in cat['stats'].get('order') or [] if s in keep])
     return out
 
@@ -835,17 +864,49 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
     return out
 
 
-def check_stages(raw, plan, cat, problems):
+def check_stages(raw, plan, cat, problems, slot_ids=None):
     """Проверяет присланный раздел этапов. Возвращает {'stages': записи для файла} — или пусто, если
     есть замечания (они дописываются в problems). У прежнего этапа (с тем же id) сохраняются поля,
-    которых страница не правит; у его стата — прочие поля записи (cap)."""
+    которых страница не правит; у его стата — прочие поля записи (cap). Этап — с чистого листа (buildstage):
+    записано ровно то, что прислано; список статов — группами {order, sum, tie}, свои списки слотов (slotStats) —
+    только у слотов slot_ids (None — у слотов плана)."""
     found = []
-    rows = _stages(raw, plan, cat, found)
+    if slot_ids is None:
+        slot_ids = [s['id'] for s in plan.get('slots') or []]
+    rows = _stages(raw, plan, cat, found, slot_ids)
     problems.extend(found)
     return {} if found else {'stages': rows}
 
 
-def _stages(raw, plan, cat, problems):
+def _stat_groups(raw, was, name, where, table, problems):
+    """Список статов этапа или свой список слота — для файла: {order, sum, tie}, запись — id стата (у прежней записи
+    с прочими полями, cap, они остаются: was — {стат: запись}). Стат — из таблицы статов, один раз на весь список."""
+    if not isinstance(raw, dict) or any(g not in buildstage.GROUPS for g in raw) or any(
+            not isinstance(raw.get(g, []), list) for g in buildstage.GROUPS):
+        problems.append(tr('этап «%s»: список статов прислан не так — обновите страницу') % name)
+        return None
+    if sum(len(raw.get(g) or []) for g in buildstage.GROUPS) > MAX_STATS:
+        problems.append(tr('этап «%s»: статы — список не длиннее %d') % (name, MAX_STATS))
+        return None
+    out, seen = {}, set()
+    for g in buildstage.GROUPS:
+        out[g] = []
+        for x in raw.get(g) or []:
+            x = x.get('id') if isinstance(x, dict) else x
+            if x not in table:
+                problems.append(tr('этап «%s»: стата «%s» нет в данных игры') % (name, x))
+            elif x in seen:
+                problems.append(tr('этап «%s»: стат «%s» записан дважды') % (name, x) if not where
+                                else tr('этап «%s», свой список слота «%s»: стат «%s» записан дважды') % (name, where, x))
+            else:
+                seen.add(x)
+                # запись стата — просто id; у прежней записи с прочими полями (cap) они остаются
+                extra = {k: v for k, v in (was.get(x) or {}).items() if k != 'id'}
+                out[g].append(dict({'id': x}, **extra) if extra else x)
+    return out
+
+
+def _stages(raw, plan, cat, problems, slot_ids):
     if not isinstance(raw, list):
         problems.append(tr('этапы: нужен список'))
         return []
@@ -860,7 +921,7 @@ def _stages(raw, plan, cat, problems):
     known = {k['id'] for k in kinds(cat)}
     attrs_all = herostats.attributes(cat)
     order = {s['id']: i for i, s in enumerate(plan.get('steps') or [])}
-    have = {key: {ph['id'] for ph in (plan.get(key) or {}).get('phases') or []} for key in ('tree', 'atlas')}
+    have = {key: {ph['id'] for ph in (plan.get(key) or {}).get('phases') or []} for key in TREES}
     rows, ids, starts = [], set(), set()
     for st in raw:
         if not (isinstance(st, dict) and isinstance(st.get('id'), str) and RE_ID.fullmatch(st['id'])):
@@ -888,7 +949,7 @@ def _stages(raw, plan, cat, problems):
         if start is not None:
             rec['from'] = start
         rec['name'] = name
-        for key, what in (('tree', tr('дерева')), ('atlas', tr('атласа'))):
+        for key, what in (('tree', tr('дерева')), ('atlas', tr('атласа')), ('ascendancy', tr('восхождения'))):
             if st.get(key) is not None:
                 if st[key] not in have[key]:
                     problems.append(tr('этап «%s»: версии %s «%s» в билде нет') % (name, what, st[key]))
@@ -905,24 +966,29 @@ def _stages(raw, plan, cat, problems):
             else:
                 # в порядке каталога; пустой список — «никаких», это тоже выбор этапа
                 rec['attrs'] = [a for a in attrs_all if a in st['attrs']]
-        if st.get('stats') is not None:
-            was = {s['id']: s for s in (old.get(sid) or {}).get('stats') or []}
-            stats, seen = [], set()
-            if not isinstance(st['stats'], list) or len(st['stats']) > MAX_STATS:
-                problems.append(tr('этап «%s»: статы — список не длиннее %d') % (name, MAX_STATS))
-            else:
-                for x in st['stats']:
-                    x = x.get('id') if isinstance(x, dict) else x
-                    if x not in table:
-                        problems.append(tr('этап «%s»: стата «%s» нет в данных игры') % (name, x))
-                    elif x in seen:
-                        problems.append(tr('этап «%s»: стат «%s» записан дважды') % (name, x))
-                    else:
-                        seen.add(x)
-                        # запись стата — просто id; у прежней записи с прочими полями (cap) они остаются
-                        extra = {k: v for k, v in (was.get(x) or {}).items() if k != 'id'}
-                        stats.append(dict({'id': x}, **extra) if extra else x)
-                rec['stats'] = stats
+        # атрибуты — всегда списком: пустой — никаких (выбор этапа)
+        rec.setdefault('attrs', [])
+        # список статов — всегда, группами; пустой — на этапе предметы не сравниваются (замечание проверки билда)
+        was = {x['id']: x for x in buildstage.flat((old.get(sid) or {}).get('stats'))}
+        stats = _stat_groups(st.get('stats') if st.get('stats') is not None else {}, was, name, '', table, problems)
+        if stats is not None:
+            rec['stats'] = stats
+        own = st.get('slotStats') if st.get('slotStats') is not None else {}
+        if not isinstance(own, dict):
+            problems.append(tr('этап «%s»: свои списки слотов присланы не так — обновите страницу') % name)
+        else:
+            mine = {}
+            for slot, lst in own.items():
+                if slot not in slot_ids:
+                    problems.append(tr('этап «%s»: свой список статов — у слота, которого в билде нет') % name)
+                    continue
+                was_own = {x['id']: x for x in buildstage.flat(((old.get(sid) or {}).get('slotStats') or {}).get(slot))}
+                got = _stat_groups(lst, was_own, name, slot, table, problems)
+                if got is not None:
+                    mine[slot] = got
+            if mine:
+                # в порядке слотов билда
+                rec['slotStats'] = {s: mine[s] for s in slot_ids if s in mine}
         rec.update({k: v for k, v in (old.get(sid) or {}).items() if k not in STAGE_KEYS})
         rows.append(rec)
     if not problems and None not in starts:

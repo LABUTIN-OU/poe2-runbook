@@ -150,6 +150,28 @@ class PassportTest(unittest.TestCase):
         self.assertEqual((p['props'], p['req'], p['sockets'], p['runes']), ({'armour': 358}, {'level': 36, 'str': 54}, 2, 1))
         self.assertEqual((p['affixes'], p['other']), ({'prefix': 3, 'suffix': 2}, 0))
 
+    def test_runes_are_counted_one_by_one(self):
+        """Вставки считаются по одной, а не строками: одинаковые руны игра пишет одной строкой с суммой. «+36% к
+        сопротивлению холоду» при двух гнёздах — две Большие руны ледника по 18% (одна руна столько не даёт): свободного
+        гнезда нет (случай автора 2026-11-29: «32% повышение брони…» — две руны железа, программа насчитала одну и
+        предложила руну «в свободное гнездо»). Одна руна — одна вставка; 32% холода — Руна и Большая руна (14 + 18);
+        строку, которую данные игры не объясняют, считают одной вставкой."""
+        item = lambda text: itemcopy.identify(CAT, itemcopy.parse(text))       # noqa: E731
+        parts = itemstats.rune_parts(CAT, item(BODY))
+        self.assertEqual([(p['name'], p['vals'], p['sure'], p['exact'], p['kin']) for p in parts],
+                         [('Greater Glacial Rune', (18,), True, True, 'Glacial Rune')] * 2)
+        self.assertEqual(passport(BODY)['sockets'] - len(parts), 0)
+        one = itemstats.rune_parts(CAT, item(BODY.replace('+36% к', '+14% к')))
+        self.assertEqual([(p['name'], p['vals'], p['mod'], p['line']) for p in one], [('Glacial Rune', (14,), 0, 0)])
+        two = itemstats.rune_parts(CAT, item(BODY.replace('+36% к', '+28% к')))
+        self.assertEqual([p['name'] for p in two], ['Glacial Rune', 'Glacial Rune'])
+        mixed = itemstats.rune_parts(CAT, item(BODY.replace('+36% к', '+32% к')))
+        self.assertEqual(sorted(p['name'] for p in mixed), ['Glacial Rune', 'Greater Glacial Rune'])
+        odd = itemstats.rune_parts(CAT, item(BODY.replace('+36% к сопротивлению холоду (rune)', '16% повышение брони (rune)')))
+        self.assertEqual([(p['name'], p['sure']) for p in odd], [(None, False)])
+        self.assertEqual(itemstats.rune_parts(CAT, item(BODY.replace('+36% к сопротивлению холоду (rune)\n--------\n', ''))), [])
+        self.assertEqual(itemstats.rune_parts(CAT, None), [])
+
     def test_bare_item_is_the_item_without_what_is_socketed(self):
         """Вещь без вставок в гнёздах: строки рун из паспорта уходят, собственные свойства остаются.
         Руна, которая меняет саму вещь, сидит внутри числа из свойств — её вклад снимается счётом:
@@ -229,6 +251,17 @@ class PassportTest(unittest.TestCase):
                   'Уровень предмета: 60\n--------\n{ Префикс "Королевский" (Уровень: 4) — Дух }\n47(45-50)% увеличение духа\n' \
                   '{ Суффикс "деспота" (Уровень: 3) — Приспешник, Камень }\n+2 к уровню всех камней умений приспешников\n'
         self.assertEqual(passport(sceptre)['stats'], {'minion_level': 2, 'spirit': 100})
+
+    def test_lines_no_stat_reads_are_listed(self):
+        """Задание 23: строки, которые ни в один стат не идут, паспорт называет поимённо (otherLines: текст копии) — окно
+        сравнения пишет их «не в счёт» текстом игры."""
+        text = BODY + '{ Суффикс "удачи" (Уровень: 1) }\n10(8-11)% повышение редкости найденных предметов\n'
+        item = itemcopy.identify(CAT, itemcopy.parse(text))
+        p = itemstats.passport(CAT, item)
+        self.assertEqual([x['text'] for x in p['otherLines']], ['10(8-11)% повышение редкости найденных предметов'])
+        self.assertEqual(p['other'], len(p['otherLines']))
+        self.assertEqual(itemstats.view(CAT, item)['otherLines'], p['otherLines'])
+        self.assertEqual(itemstats.passport(CAT, itemcopy.identify(CAT, itemcopy.parse(BODY)))['otherLines'], [])
 
     def test_view_for_the_page(self):
         v = itemstats.view(CAT, itemcopy.identify(CAT, itemcopy.parse(BODY)))

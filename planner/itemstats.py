@@ -59,11 +59,36 @@ def stat_index(cat):
     return cache
 
 
-def _pick(cands, allowed, by_id, have):
+LAYERS = ('inc', 'more', 'capUp')      # слои стата героя в таблице статов (heromodel.py), кроме from
+
+
+def layer_index(cat):
+    """Свойство игры -> [(стат героя, слой, класс предмета или стат или None)]: слои модели героя — inc («увеличение»
+    стата героя), more, capUp (прибавка к порогу), from (увеличение защиты одного надетого предмета: класс — какого) и
+    convert (доля стата, которую игра превращает в другой: третье — в какой стат)."""
+    cache = cat.get('_layer_index')
+    if cache is None:
+        cache = {}
+        for sid, s in ((cat.get('stats') or {}).get('stats') or {}).items():
+            for layer in LAYERS:
+                for i in s.get(layer) or []:
+                    cache.setdefault(i, []).append((sid, layer, None))
+            for cls, ids in (s.get('from') or {}).items():
+                for i in ids:
+                    cache.setdefault(i, []).append((sid, 'from', cls))
+            for to, ids in (s.get('convert') or {}).items():
+                for i in ids:
+                    cache.setdefault(i, []).append((sid, 'convert', to))
+        cat['_layer_index'] = cache
+    return cache
+
+
+def _pick(cands, allowed, by_id, have, layers=None):
     """Ключ строки из нескольких с одним текстом («+# к броне» — броня самой вещи или героя).
     У опознанного аффикса — ключ его семейства. Иначе: если вещь сама несёт это свойство числом
     (have — статы, у которых на вещи есть своё свойство: «Броня: 358»), строка меняет её; потом —
-    свойство, которое складывается в стат героя; потом любое."""
+    свойство, которое идёт в стат героя (числом или слоем модели героя: «#% increased Armour» на амулете —
+    броня героя); потом любое."""
     if allowed:
         for key, sign in cands:
             if key in allowed:
@@ -74,6 +99,8 @@ def _pick(cands, allowed, by_id, have):
         for i in key.split():
             for sid, kind in by_id.get(i, ()):
                 best = max(best, 3 if kind == 'local' and sid in have else 2 if kind == 'ids' else 1)
+            if (layers or {}).get(i):
+                best = max(best, 2)
         return best
     return max(cands, key=lambda c: rank(c[0]))
 
@@ -115,18 +142,22 @@ def passport(cat, item):
     stats — стат героя -> сумма с вещи; parts — из чего она сложилась (стат -> [{v, src, text}], src —
     prefix / suffix / implicit / rune / enchant / unique / property / base); props — свойства вещи числом, req —
     требования, sockets — гнёзд всего, runes — из них занято, affixes — сколько префиксов и суффиксов
-    на вещи, other — строки, которые ни в один стат не идут (их число).
+    на вещи, other — строки, которые ни в один стат не идут (их число), otherLines — они же: [{shape, text, values, src}]
+    (окно сравнения называет их «не в счёт» текстом игры, задание 23).
     """
     table = ((cat or {}).get('stats') or {}).get('stats')
     if not table or not item:
         return None
     lang = item.get('lang')
     pack = (cat.get('lang') or {}).get(lang) or {}
-    idx, by_id = line_index(cat, lang), stat_index(cat)
-    parts, other = {}, 0
+    idx, by_id, layers = line_index(cat, lang), stat_index(cat), layer_index(cat)
+    parts, other, other_lines = {}, 0, []
     affixes = {'prefix': 0, 'suffix': 0}
     runes = 0
     local = {}       # стат -> строки, которые меняют саму вещь: проценты и числа, отдельно — от вставок
+    # Строки слоёв модели героя (heromodel.py): «#% увеличение максимума ЭЩ» на амулете — не число, а процент ко всему
+    # ЭЩ героя; «… с надетого щита» — процент к защите щита. [{stat, layer, cls, v, src, text}]
+    layered = []
 
     def put(sid, value, src, text):
         parts.setdefault(sid, []).append({'v': _number(value), 'src': src, 'text': text})
@@ -139,11 +170,16 @@ def passport(cat, item):
         cands = idx.get(norm(shape))
         if not cands:
             return False
-        key, sign = _pick(cands, allowed, by_id, have)
+        key, sign = _pick(cands, allowed, by_id, have, layers)
         if RE_MINUS.match(shape):
             sign = -sign
         hit = False
         for n, stat_id in enumerate(key.split()):
+            for sid, layer, cls in layers.get(stat_id, ()):
+                hit = True
+                if n < len(values):
+                    layered.append({'stat': sid, 'layer': layer, 'cls': cls, 'v': _number(sign * values[n]), 'src': src,
+                                    'text': text})
             for sid, field in by_id.get(stat_id, ()):
                 hit = True
                 if n >= len(values):
@@ -173,6 +209,7 @@ def passport(cat, item):
         for shape, text, values in zip(m['shapes'], m['lines'], m['values']):
             if not line(shape, text, values, src, allowed):
                 other += 1
+                other_lines.append({'shape': shape, 'text': text, 'values': list(values), 'src': src})
     # Простая копия (Ctrl+C): строки аффиксов идут без заголовков и уже сложены игрой — паспорту
     # нужна как раз сумма. Строки блока свойств («Броня: 358») разобраны выше, прочие строки
     # (подсказки, описания) ни с каким свойством не совпадут.
@@ -188,7 +225,7 @@ def passport(cat, item):
             put(sid, own[s['base']], 'base', None)
     stats = {sid: _number(sum(p['v'] for p in ps)) for sid, ps in parts.items()}
     return {'stats': stats, 'parts': parts, 'props': props, 'req': req, 'sockets': sockets, 'runes': runes,
-            'affixes': affixes, 'other': other, 'local': local}
+            'affixes': affixes, 'other': other, 'otherLines': other_lines, 'local': local, 'layered': layered}
 
 
 def bare(p):
@@ -217,7 +254,8 @@ def bare(p):
             keep.append(part)
         if keep:
             parts[sid] = keep
-    return dict(p, parts=parts, stats={sid: _number(sum(x['v'] for x in ps)) for sid, ps in parts.items()})
+    return dict(p, parts=parts, stats={sid: _number(sum(x['v'] for x in ps)) for sid, ps in parts.items()},
+                layered=[x for x in p.get('layered') or () if x['src'] != 'rune'])
 
 
 def inserts(p):
@@ -231,6 +269,81 @@ def inserts(p):
         if d:
             out[sid] = _number(d)
     return out
+
+
+def _splits(total, cands, limit):
+    """Наборы вставок, которыми набирается число строки: [набор] — набор из 1…limit вставок cands [(числа, название,
+    сколько строк у вставки)], суммы чисел набора равны total. Знак строка клиента пишет словами — сравнение по модулю."""
+    from itertools import combinations_with_replacement
+    out = []
+    for n in range(1, max(1, limit) + 1):
+        for combo in combinations_with_replacement(sorted(set(cands)), n):
+            if all(abs(sum(abs(c[0][k]) for c in combo) - abs(total[k])) < 1e-6 for k in range(len(total))):
+                out.append(combo)
+    return out
+
+
+def rune_parts(cat, item):
+    """Вставки в гнёздах предмета, по одной: [{mod — номер свойства в mods, line — номер его строки, vals — числа этой
+    вставки, name — её английское название в данных игры (None — строку данные игры не объясняют), sure — число
+    вставок за строкой одно, exact — и сами вставки одни (34% — это 14 + 20 или 16 + 18: число вставок точное, какие
+    они — нет), kin — обычная руна того же рода (самое короткое название из годных строке): ею называют вставку,
+    когда точной не знают}].
+
+    Одинаковые вставки игра пишет ОДНОЙ строкой с суммой («32% повышение брони, уклонения и энергетического щита» —
+    две руны железа по 16%), а строка «Гнезда: S S» не говорит, какие из них заняты. Сколько вставок стоит за строкой,
+    видно только по данным игры: сколькими вставками, годными этому предмету, набирается её число. Наборов бывает
+    несколько (12 — Большая руна или две Малых по 6): берётся тот, где вставок больше, — свободным гнездо называют,
+    только когда оно свободно наверняка; из равных по числу — набор из одинаковых. Строку, которую данные игры не
+    объясняют, считают одной вставкой. Больше, чем гнёзд у предмета, вставок не бывает."""
+    import gamedata
+    if not cat or not item:
+        return []
+    sockets = (passport(cat, item) or {}).get('sockets') or 0
+    cls, tags = item.get('cls_id'), tuple(item.get('tags') or ())
+    cache = cat.setdefault('_augment_lines', {})
+    if (cls, tags) not in cache:
+        by_line = {}
+        for a in (cat.get('augments') or {}).values():
+            for category, body in (a.get('on') or {}).items():
+                stats, vals, lines = body.get('stats') or [], body.get('vals'), body.get('lines') or []
+                if not a.get('name') or not vals or len(vals) != len(stats) or not gamedata.augment_fits(category, cls, tags):
+                    continue
+                pos = 0
+                for key in lines:
+                    n = len(key.split())
+                    by_line.setdefault(key, []).append((tuple(vals[pos:pos + n]), a['name'], len(lines)))
+                    pos += n
+        cache[(cls, tags)] = by_line
+    by_line = cache[(cls, tags)]
+    idx = line_index(cat, item.get('lang'))
+    out = []
+    for i, m in enumerate(item.get('mods') or ()):
+        if m.get('kind') != 'rune':
+            continue
+        for j, (shape, values) in enumerate(zip(m.get('shapes') or (), m.get('values') or ())):
+            keys = [k for k, _sign in idx.get(norm(shape)) or ()]
+            cands = [c for k in keys for c in by_line.get(k, ()) if len(c[0]) == len(values)]
+            found = _splits(tuple(values), cands, max(sockets, 1)) if values else []
+            if not found:
+                out.append({'mod': i, 'line': j, 'vals': tuple(values), 'name': None, 'sure': False, 'exact': False,
+                            'kin': None, 'whole': 1})
+                continue
+            sizes = {len(f) for f in found}
+            best = max(found, key=lambda f: (len(f), len(set(f)) == 1))
+            exact = len(sizes) == 1 and len([f for f in found if len(f) == len(best)]) == 1
+            kin = min((c[1] for c in cands), key=lambda name: (len(name), name))
+            out += [{'mod': i, 'line': j, 'vals': v, 'name': name, 'sure': len(sizes) == 1, 'exact': exact, 'kin': kin,
+                     'whole': whole} for v, name, whole in best]
+    # вставка из нескольких строк (идол с двумя свойствами) — одна вставка, а не по одной на строку
+    seen, parts = {}, []
+    for p in out:
+        if p['whole'] > 1 and p['name']:
+            seen[p['name']] = seen.get(p['name'], 0) + 1
+            if (seen[p['name']] - 1) % p['whole']:
+                continue
+        parts.append(p)
+    return parts[:sockets] if sockets else parts
 
 
 def view(cat, item, lang='ru'):
@@ -249,5 +362,15 @@ def view(cat, item, lang='ru'):
             full, short = names.get(sid) or (sid, sid)
             rows.append({'id': sid, 'name': full, 'short': short, 'value': p['stats'][sid],
                          'unit': table[sid].get('unit') or '', 'parts': p['parts'][sid]})
+    # проценты к стату героя (heromodel.py) — своей строкой: «ЭЩ 12%» у амулета с «12% увеличение максимума ЭЩ»
+    pct = {}
+    for x in p.get('layered') or ():
+        if x['layer'] == 'inc' and x['stat'] in table:
+            pct.setdefault(x['stat'], []).append({'v': x['v'], 'src': x['src'], 'text': x['text']})
+    for sid in order:
+        if sid in pct and sum(x['v'] for x in pct[sid]):
+            full, short = names.get(sid) or (sid, sid)
+            rows.append({'id': sid, 'name': full, 'short': short, 'value': _number(sum(x['v'] for x in pct[sid])),
+                         'unit': '%', 'layer': 'inc', 'parts': pct[sid]})
     return {'rows': rows, 'req': p['req'], 'sockets': p['sockets'], 'runes': p['runes'],
-            'affixes': p['affixes'], 'other': p['other']}
+            'affixes': p['affixes'], 'other': p['other'], 'otherLines': p['otherLines']}

@@ -183,11 +183,13 @@ def read(cat, item):
         if fam is None:
             rows.append({'fam': None, 'text': text, 'value': value})
         elif fam in by_fam:
-            # вторая строка того же аффикса (шанс крита и бонус крита): число берём с первой строки семейства
+            # вторая строка того же аффикса (шанс крита и бонус крита): число строки — по её номеру (lines), число
+            # свойства — с первой строки семейства
+            by_fam[fam]['lines'][no] = value
             if no == 0:
                 by_fam[fam].update(text=text, value=value)
         else:
-            by_fam[fam] = {'fam': fam, 'text': text, 'value': value, 'first': no == 0}
+            by_fam[fam] = {'fam': fam, 'text': text, 'value': value, 'lines': {no: value}}
             rows.append(by_fam[fam])
 
     # копия с заголовками (Ctrl+Alt+C): каждый аффикс — свой блок строк
@@ -209,12 +211,93 @@ def read(cat, item):
         if p['sec'] in mod_secs or p.get('mark') in MOD_MARKS:
             fam, no = idx.get(norm(p['shape'])) or (None, 0)
             add(fam, no, p['text'], p['values'])
-    for r in rows:
-        r.pop('first', None)
     blind = not item.get('identified', True)
     dark = not blind and not rows and item.get('rarity') in ('magic', 'rare')
     return {'tier': tier, 'area': t['area'], 'band': t['band'], 'name': item.get('name'),
             'lang': item.get('lang'), 'mods': rows, 'blind': blind, 'dark': dark}
+
+
+# Свойства, которые меняют размер удара босса, и что каждое значит в счёте ударов (bossdanger.stone_parts): урон монстров,
+# доп. урон огнём / холодом / молнией / хаосом, бонус крита (вторая строка свойства «криты»: шанс крита не считается —
+# блок боссов и так считает каждый удар критом), пробивание, минус к максимуму сопротивлений, пробой брони. Их очки —
+# по числам героя (judge, more): десятые доли прибавки урона по герою от ударов боссов карт тира. Остальные — по таблице.
+HIT = {'MapMonsterDamageIncrease': 'dmg', 'MapMonsterDamageAsFire': 'fire', 'MapMonsterDamageAsCold': 'cold',
+       'MapMonsterDamageAsLightning': 'lightning', 'MapMonsterDamageAsChaos': 'chaos', 'MapMonsterCritIncrease': 'critm',
+       'MapMonstersElementalPenetration': 'pen', 'MapPlayerMaximumResists': 'maxres', 'MapMonsterArmourBreak': 'abreak'}
+EXTRA = ('fire', 'cold', 'lightning', 'chaos')
+# число свойства в счёте ударов: с какой строки семейства оно (у «критов» — бонус крита, вторая строка)
+HIT_LINE = {'critm': 1}
+# Горящая земля: урон огнём по участкам за 10 секунд (число свойства, а не строки на камне)
+BURNING = 'MapSpreadBurningGround'
+
+
+def _band_top(cat, stone, fam, line):
+    """Наибольшее число строки line свойства fam в полосе значений тира камня (данные игры); нет — None. Число на камне
+    не прочитано — берётся оно: неизвестное не считается безопасным."""
+    bands = ((((cat or {}).get('waystones') or {}).get('mods') or {}).get(fam) or {}).get('bands') or {}
+    rows = bands.get(stone.get('band')) or bands.get('any') or []
+    return max(abs(x) for x in rows[line]) if len(rows) > line and rows[line] else None
+
+
+def hidden_number(cat, stone, fam):
+    """Число свойства, которого его строка в клиенте не показывает (горящая земля: «В области есть участки подожженной
+    земли» — урон за 10 секунд скрыт), — число полосы тира камня (данные игры); у остальных — None: их число на камне."""
+    f = (((cat or {}).get('waystones') or {}).get('mods') or {}).get(fam) or {}
+    stats = (((cat or {}).get('lang') or {}).get(stone.get('lang')) or {}).get('stats') or {}
+    shapes = stats.get((f.get('lines') or [None])[0]) or []
+    if not shapes or any('#' in sh for sh in shapes):
+        return None
+    return _band_top(cat, stone, fam, 0)
+
+
+def hit_mods(cat, stone):
+    """Свойства камня, которые меняют размер удара: (вместе — st для bossdanger.stone_parts или None, {семейство: st
+    одного свойства}). Число строки на камне не прочитано — наибольшее в полосе тира (_band_top)."""
+    one = {}
+    for m in stone.get('mods') or []:
+        key = HIT.get(m.get('fam'))
+        if key is None or m['fam'] in one:
+            continue
+        line = HIT_LINE.get(key, 0)
+        x = (m.get('lines') or {}).get(line) if line else m.get('value')
+        if x is None:
+            x = _band_top(cat, stone, m['fam'], line)
+        if key == 'abreak':
+            one[m['fam']] = {'abreak': True}
+        elif x is None:
+            continue
+        elif key in EXTRA:
+            one[m['fam']] = {'extra': {key: abs(x)}}
+        else:
+            one[m['fam']] = {key: abs(x)}
+    full = {}
+    for st in one.values():
+        for k, x in st.items():
+            if k == 'extra':
+                full.setdefault('extra', {}).update(x)
+            elif k == 'abreak':
+                full[k] = True
+            else:
+                full[k] = full.get(k, 0) + x
+    return full or None, one
+
+
+def burning(stone, hero, cat=None):
+    """Горящая земля камня по герою: урон огнём в секунду (число свойства — за 10 секунд; сопротивление огню героя, его
+    предел — ниже на «максимум сопротивлений» камня) и за сколько секунд он снимет здоровье и энергощит. None — свойства
+    нет или героя нет."""
+    m = next((x for x in stone.get('mods') or [] if x.get('fam') == BURNING), None)
+    if m is None or not hero:
+        return None
+    per10 = m.get('value')
+    if per10 is None:
+        per10 = hidden_number(cat, stone, BURNING) or _band_top(cat, stone, BURNING, 0)
+    if not per10:
+        return None
+    drop = (hit_mods(cat, stone)[0] or {}).get('maxres') or 0
+    r = min(hero['res']['fire'], hero['cap']['fire'] - drop)
+    dps = abs(per10) / 10.0 * (1 - r / 100.0)
+    return {'dps': dps, 'sec': hero['pool'] / dps if dps > 0 else None}
 
 
 def _num(x):
@@ -271,7 +354,32 @@ def gem_needs(cat, levels):
             for n in levels or []}
 
 
-def judge(cat, know, stone, hero_level=None, traits=(), lang=None):
+def _half_up(x):
+    """Целое по обычному округлению: половина — вверх (5% — уже очко)."""
+    return int(x + 0.5) if x >= 0 else -int(-x + 0.5)
+
+
+def hit_note(pct, st, hero):
+    """Что свойство, меняющее удар, делает этому герою (правая ячейка строки): {'k': 'more', 'pct'} — урон по вам +N%;
+    'less' — меньше 1%; не действует: 'res' — все сопротивления героя ниже предела не меньше чем на число камня
+    («максимум сопротивлений»), 'res0' — сопротивления стихиям не выше 0% (пробивание ниже нуля не опускает),
+    'armour' — брони нет (пробой брони), 'none' — удары боссов тира этого не получают. st — свойство в счёте ударов
+    (hit_mods), hero — числа героя (bossdanger.hero_of)."""
+    if pct >= 0.5:
+        return {'k': 'more', 'pct': _half_up(pct)}
+    if pct >= 0.05:
+        return {'k': 'less'}
+    st, hero = st or {}, hero or {}
+    if st.get('maxres') and hero.get('res') and all(hero['res'][e] <= hero['cap'][e] - st['maxres'] for e in hero['res']):
+        return {'k': 'res'}
+    if st.get('pen') and hero.get('res') and all(hero['res'][e] <= 0 for e in ('fire', 'cold', 'lightning')):
+        return {'k': 'res0'}
+    if st.get('abreak') and hero.get('res') and not hero.get('armour'):
+        return {'k': 'armour'}
+    return {'k': 'none'}
+
+
+def judge(cat, know, stone, hero_level=None, traits=(), lang=None, more=None, hero=None):
     """Ответ по камню для страницы.
 
     verdict — ступень опасности: easy (легко), fair (сносно), hard (тяжело), deadly (смертельно) — по
@@ -281,18 +389,24 @@ def judge(cat, know, stone, hero_level=None, traits=(), lang=None):
     label и val — короткая подпись и число, off — свойство не действует на героя (название его черты),
     why — почему. traits — черты героя (hero_traits). over — на сколько уровень зоны карты выше уровня
     героя (0 — не выше). xp — что тир значит для опыта (xp_note), gems — уровни камней умений в зоне.
-    """
+
+    more — {семейство: на сколько процентов в среднем больше урона по герою от ударов боссов карт тира с одним этим
+    свойством} (bossdanger.stone_tier): у свойств, меняющих удар (HIT), очки — десятые доли этой прибавки (очко ≈ +10%
+    урона — так задумана шкала), note — что свойство делает герою (hit_note); остальные — очки таблицы. by — 'hero'
+    (more есть) или 'table'. hero — числа героя (bossdanger.hero_of): у горящей земли note {'k': 'burn', 'sec'} — за
+    сколько секунд она снимет здоровье и энергощит (очки — по таблице)."""
     packs = (cat or {}).get('lang') or {}
     labels = ((packs.get(lang) or {}).get('wayMods') or (packs.get(stone.get('lang')) or {}).get('wayMods')
               or (packs.get('ru') or {}).get('wayMods') or {})
     kmods = (know or {}).get('mods') or {}
     names = (know or {}).get('traits') or {}
+    singles = hit_mods(cat, stone)[1] if more is not None else {}
     rows = []
     for m in stone['mods']:
         k = kmods.get(m['fam']) if m['fam'] else None
         label, tpl = labels.get(m['fam']) or (m['text'], '')
         row = {'fam': m['fam'], 'label': label, 'text': m['text'],
-               'val': tpl.replace('#', _num(m['value'])) if tpl and m['value'] is not None else ''}
+               'val': tpl.replace('#', _num(m['value'])) if tpl and m['value'] is not None else '', 'note': None}
         if not k:
             row.update(pts=0, cls='unknown', off=None,
                        why=tr('свойство не опознано: прочитать самому') if not m['fam'] else tr('свойству не заданы очки опасности'))
@@ -301,7 +415,18 @@ def judge(cat, know, stone, hero_level=None, traits=(), lang=None):
             name = names[k['off']]['name']
             row.update(pts=0, cls='p0', off=name, why=tr('не действует: у героя %s') % name)
         else:
-            pts = points_of(k['points'], m['value'])
+            if more is not None and m['fam'] in more:
+                # по числам героя: десятые доли прибавки урона от ударов боссов карт тира
+                pct = more[m['fam']]
+                pts, row['note'] = max(0, _half_up(pct / 10.0)), hit_note(pct, singles.get(m['fam']), hero)
+            else:
+                # число, которого строка не показывает (горящая земля), — число полосы тира, а не наибольшие очки
+                value = m['value'] if m['value'] is not None else hidden_number(cat, stone, m['fam'])
+                pts = points_of(k['points'], value)
+                if m['fam'] == BURNING and hero is not None:
+                    fire = burning(stone, hero, cat)
+                    if fire and fire['sec']:
+                        row['note'] = {'k': 'burn', 'sec': _half_up(fire['sec'])}
             row.update(pts=pts, cls='p0' if pts <= 0 else 'p1' if pts <= 2 else 'p2' if pts <= 4 else 'p3',
                        off=None, why=k['why'])
         rows.append(row)
@@ -315,11 +440,13 @@ def judge(cat, know, stone, hero_level=None, traits=(), lang=None):
         verdict, note = 'unknown', tr('свойства не прочитаны')
     elif verdict != 'deadly' and any(r['cls'] == 'unknown' for r in rows):
         verdict = 'unknown'
-    # опасные сверху, неопознанные — выше всех; внутри равных — как на камне (сортировка устойчива)
-    rows.sort(key=lambda r: -(99 if r['cls'] == 'unknown' else r['pts']))
+    # опасные сверху, неопознанные — выше всех; внутри равных — как на камне (сортировка устойчива), а по числам героя
+    # то, что не действует, — ниже
+    idle = lambda r: more is not None and (bool(r['off']) or (r['note'] or {}).get('k') in ('res', 'res0', 'armour', 'none'))  # noqa: E731
+    rows.sort(key=lambda r: (-(99 if r['cls'] == 'unknown' else r['pts']), idle(r)))
     over = max(0, stone['area'] - hero_level) if hero_level else 0
     gems = gem_levels(cat, stone['area'])
     return {'at': stone.get('at'), 'name': stone.get('name'), 'tier': stone['tier'], 'area': stone['area'],
             'hero': hero_level or None, 'over': over, 'verdict': verdict, 'score': score, 'rows': rows,
             'note': note, 'xp': xp_note(cat, stone['area'], hero_level), 'gems': gems,
-            'gemNeed': gem_needs(cat, gems)}
+            'gemNeed': gem_needs(cat, gems), 'by': 'hero' if more is not None else 'table'}

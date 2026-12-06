@@ -151,6 +151,18 @@ def emotion_drops(cat, geo):
     return [by.get(e) or 1 for e in ((geo or {}).get('anoint') or {}).get('emotions') or []]
 
 
+def recipe_icons(cat, geo, nid):
+    """Значки эмоций рецепта узла по порядку — имена файлов картинок (cur-…, каталог: craft.icons по английскому
+    названию предмета; id эмоции — то же название без пробелов); картинки нет — None; узла нет — []."""
+    row = (((geo or {}).get('anoint') or {}).get('nodes') or {}).get(nid)
+    if not isinstance(row, list) or len(row) < 2:
+        return []
+    icons = {en.replace(' ', ''): (v or {}).get('icon')
+             for en, v in ((((cat or {}).get('craft') or {}).get('icons')) or {}).items()}
+    ids = ((geo or {}).get('anoint') or {}).get('emotions') or []
+    return [icons.get(ids[i]) if isinstance(i, int) and 0 <= i < len(ids) else None for i in row[1]]
+
+
 def available_from(cat, geo, nid):
     """С какого уровня зоны падают все три эмоции рецепта узла (самая поздняя из них); узла нет — None."""
     row = (((geo or {}).get('anoint') or {}).get('nodes') or {}).get(nid)
@@ -257,9 +269,11 @@ def view(found, tree, skip, cat, geo, lang, slot_names=None, amulets=()):
             continue
         row = {'id': nid if nid in kinds else None, 'name': name_of(cat, geo, nid, lang, x.get('name') or nid),
                'slot': (slot_names or {}).get(x.get('slot')) or x.get('slot'), 'amulet': x.get('slot') in amulets,
-               'state': 'todo', 'recipe': recipe(cat, geo, nid, lang)}
+               'state': 'todo', 'recipe': recipe(cat, geo, nid, lang), 'icons': recipe_icons(cat, geo, nid)}
         if then.get(nid):
             row['then'] = then[nid]
+            # что поменяется в дереве, когда узел будет на предмете: снять взятые, взять другие (id узлов)
+            row['thenOut'], row['thenIn'] = target.get('refund') or [], target.get('take') or []
         lv = available_from(cat, geo, nid)
         if lv and lv > 1:
             row['from'] = lv        # раньше этого уровня зоны эмоций рецепта не найти — зачаровать нечем

@@ -12,11 +12,19 @@ detail?, tab?, goal?, step?, what?, where?}:
            route — шаг маршрута, который не наступит сам (зона повторяется в соседних шагах);
            hero — класс и вознесение; tree — дерево; attr — не хватает атрибута камню или вещи (attrneed);
            game — шаг цели раньше, чем игра вообще может это дать (камень нужного уровня, база ещё не падают;
-           ступень восхождения), и восхождение сверх четырёх или не на испытании;
-           luck — срок цели по стату на удачу: её порог берётся только случайным броском, и в среднем до него
-           больше craftplan.LUCK белых баз (craftplan.odds);
-           data — в данных игры нет того, что нужно для проверки;
-  level  — bad: надо править; note — к сведению;
+           порог стата на предмете, которого к сроку не бывает — stat_findings; ступень восхождения), и
+           восхождение сверх четырёх или не на испытании. Как часто что-то выпадает к сроку, проверка не судит:
+           норму выпадения игра не открывает и меняет без обновления — срок на совести автора (2026-12-02);
+           data — в данных игры нет того, что нужно для проверки, и камень поддержки, чьего названия игра не знает
+           (name_findings);
+           choice — несделанный выбор: этап чего-то не назвал, награде не выбран вариант, у умения, которое занимает
+           дух, не названо, сколько (spirit_findings);
+           hands — что в двух руках вместе не надеть: периоды рук, у которых пары нет вовсе, и цели, которых план к
+           шагу ждёт в обеих руках (hand_findings); классы периода носят по очереди — их пары не судим;
+           asc — восхождение (ascendancy_findings): версия больше очков игры, умение узла раньше, чем план его берёт;
+  level  — bad: надо править — всё, что в плане исправит автор, и неточность плана («может дать»); note — к
+           сведению: чего не знает программа (уровень зоны, где герои не были, данные камня, текст узла) и черновики —
+           в число замечаний не входит;
   tab    — вкладка страницы, где это правят (класс и вознесение — «Билд», узлы дерева — «Дерево», какая
            версия на каком этапе — «Этапы»); goal — цель, о которой речь (страница покажет замечание и прямо у неё); what — что
            это за цель; where — к концу какого шага или с какого этапа; step — шаг, о котором речь (у замечаний маршрута
@@ -25,13 +33,19 @@ detail?, tab?, goal?, step?, what?, where?}:
 Чего здесь нет: забега. Проверяется план — то, что автор написал, а не то, что надето на герое сейчас
 (это дело страницы маршрута: wearcheck).
 """
+import ascendancy
 import attrneed
 import buildstage
 import core
 import craftplan
 import gamedata
+import hands
 import herostats
 import i18n
+import ladders
+import limits
+import slotwear
+import treeplan
 from i18n import tr
 
 MAX_SHOWN = 6       # сколько названий перечислять в одном замечании
@@ -62,7 +76,7 @@ def hero_findings(plan, geo, names=None):
     own = lambda x: (names or {}).get(x) or x   # noqa: E731
     out = []
     if not cls:
-        out.append({'kind': 'hero', 'level': 'note', 'tab': 'build',
+        out.append({'kind': 'hero', 'level': 'bad', 'tab': 'build',
                     'text': tr('Класс героя не назван — стартовые атрибуты взяты по узлу старта, от которого растёт дерево')})
     elif classes and cls not in classes:
         out.append({'kind': 'hero', 'level': 'bad', 'tab': 'build', 'text': tr('Класса героя «%s» нет в данных дерева') % cls})
@@ -74,10 +88,13 @@ def hero_findings(plan, geo, names=None):
     return out
 
 
-def tree_findings(plan, tree_lines, geo):
+def tree_findings(plan, tree_lines, geo, atlas=None, cat=None):
     """Дерево героя: растёт ли каждая версия, названная этапом, от старта класса билда; узлы
-    «Характеристика» без назначенного атрибута; узлы, которые расчёт атрибутов не понимает; версии,
-    которые не назвал ни один этап; этап без дерева."""
+    «Характеристика» без назначенного атрибута; узлы, которые расчёт атрибутов не понимает (название узла и его строка —
+    на языке страницы: attrneed.tree_gives; cat — каталог, по нему узел назван по-русски); версии,
+    которые не назвал ни один этап; этап без дерева. Атлас (atlas — его данные, treeplan.load_geo): узлы с выбором
+    без выбранного варианта в версии, которую назвал этап, — несделанный выбор. tab замечания о версии —
+    «tree:<tree или atlas>:<id версии>»: страница откроет вкладку «Дерево» на этой версии."""
     classes = (geo or {}).get('classes') or {}
     cls = (plan.get('hero') or {}).get('class')
     want = (classes.get(cls) or {}).get('start')
@@ -94,7 +111,8 @@ def tree_findings(plan, tree_lines, geo):
     default = (plan.get('tree') or {}).get('attr')
     out = []
     stages = plan.get('stages') or []
-    if stages and phases and not stages[0].get('tree'):
+    # этап нового вида — с чистого листа: без версии дерева он сам — несделанный выбор (stage_findings)
+    if stages and phases and not stages[0].get('tree') and not buildstage.clean(stages):
         out.append({'kind': 'tree', 'level': 'bad', 'tab': 'stages',
                     'text': tr('Этап «%s» не назвал версию дерева — до первого этапа с деревом атрибуты считаются без него')
                             % (stages[0].get('name') or stages[0]['id'])})
@@ -107,21 +125,31 @@ def tree_findings(plan, tree_lines, geo):
         nodes = ph.get('nodes') or []
         start = attrneed.class_start(nodes, geo)
         if want and nodes and start != want:
-            out.append({'kind': 'tree', 'level': 'bad', 'tab': 'tree',
+            out.append({'kind': 'tree', 'level': 'bad', 'tab': 'tree:tree:' + ph['id'],
                         'text': tr('Дерево «%s» растёт не от старта класса героя') % name if start
                                 else tr('Дерево «%s»: не найден узел у старта класса — растёт ли оно от старта, не видно') % name})
-        gives = attrneed.tree_gives(nodes, tree_lines, default)
+        gives = attrneed.tree_gives(nodes, tree_lines, default, cat, geo)
         if gives['free']:
-            out.append({'kind': 'tree', 'level': 'bad', 'tab': 'tree',
+            out.append({'kind': 'tree', 'level': 'bad', 'tab': 'tree:tree:' + ph['id'],
                         'text': tr('Дерево «%s»: узлов «Характеристика» без назначенного атрибута — %d; в счёт атрибутов они не идут')
                                 % (name, gives['free'])})
         for node, line in gives['odd']:
-            out.append({'kind': 'tree', 'level': 'note', 'tab': 'tree',
+            out.append({'kind': 'tree', 'level': 'note', 'tab': 'tree:tree:' + ph['id'],
                         'text': tr('Дерево «%s»: узел «%s» в счёте атрибутов не учтён') % (name, node), 'detail': line})
+    used_atlas = buildstage.users(plan, 'atlas')
+    kinds = (atlas or {}).get('kind') or {}
     for ph in (plan.get('atlas') or {}).get('phases') or []:
-        if ph['id'] not in buildstage.users(plan, 'atlas'):
+        name = ph.get('name') or ph['id']
+        if ph['id'] not in used_atlas:
             out.append({'kind': 'tree', 'level': 'note', 'tab': 'stages',
-                        'text': tr('Версию атласа «%s» не назвал ни один этап — она нигде не действует') % (ph.get('name') or ph['id'])})
+                        'text': tr('Версию атласа «%s» не назвал ни один этап — она нигде не действует') % name})
+            continue
+        # узел с выбором без варианта: что брать, план не говорит (на вкладке «Дерево» — «узлов без выбранного варианта»)
+        blank = sum(1 for n in ph.get('nodes') or () if isinstance(n, dict) and kinds.get(n.get('id')) == treeplan.CHOICE
+                    and not n.get('opt'))
+        if blank:
+            out.append({'kind': 'tree', 'level': 'bad', 'tab': 'tree:atlas:' + ph['id'],
+                        'text': tr('Атлас «%s»: узлов с выбором без выбранного варианта — %d') % (name, blank)})
     # Атлас есть только на картах (факт игры): версию атласа называет этап, который начинается на картах.
     steps = plan.get('steps') or []
     end_at = core.endgame_from(steps)
@@ -132,6 +160,38 @@ def tree_findings(plan, tree_lines, geo):
             out.append({'kind': 'tree', 'level': 'bad', 'tab': 'stages',
                         'text': tr('Этап «%s» начинается до карт, а атлас есть только на картах — версию атласа называет этап, '
                                    'который начинается на картах') % (st.get('name') or st['id'])})
+    return out
+
+
+def stage_findings(plan):
+    """Этапы нового вида — с чистого листа (buildstage): чего этап не назвал, того на нём нет, и за автора этого никто
+    не выбирает — это несделанный выбор: версия дерева (если у билда версии есть), версия атласа у этапа на картах (если
+    версии есть), защита, пустой список статов. У прежнего вида (с наследованием) таких замечаний нет."""
+    stages = plan.get('stages') or []
+    if not stages or not buildstage.clean(stages):
+        return []
+    steps = plan.get('steps') or []
+    end_at = core.endgame_from(steps)
+    at = {s.get('id'): k for k, s in enumerate(steps) if isinstance(s, dict)}
+    trees = bool((plan.get('tree') or {}).get('phases'))
+    atlases = bool((plan.get('atlas') or {}).get('phases'))
+    out = []
+    for n, st in enumerate(stages):
+        name = st.get('name') or st['id']
+        start = at.get(st.get('from')) if n else 0
+        miss = []
+        if trees and not st.get('tree'):
+            miss.append(tr('версия дерева'))
+        if atlases and not st.get('atlas') and start is not None and end_at is not None and start >= end_at:
+            miss.append(tr('версия атласа'))
+        if not st.get('kind'):
+            miss.append(tr('защита'))
+        if miss:
+            out.append({'kind': 'choice', 'level': 'bad', 'tab': 'stages',
+                        'text': tr('Этап «%s»: не выбрано — %s') % (name, i18n.join(', ', miss))})
+        if not buildstage.ids(st.get('stats')):
+            out.append({'kind': 'choice', 'level': 'bad', 'tab': 'stages',
+                        'text': tr('Этап «%s»: список статов пуст — предметы на этом этапе не сравниваются') % name})
     return out
 
 
@@ -267,7 +327,7 @@ def ascension_findings(cat, plan, zones=None):
     испытаний): маршрут к шагу восхождения должен до такого уровня дойти (step_reach) — бария и ультиматум падают с
     уровнем зоны; ступень, на которую игра даёт гарантированную барию (early записи: Элзара — третья), можно и раньше,
     если её запись в плане до шага восхождения. Берут восхождение на испытании (зоны записи) или на картах (шаг по уровню
-    зоны) — где-то ещё к сведению.
+    зоны) — где-то ещё надо править (уровень зон только по данным игры — к сведению: настоящий бывает выше).
     Шаг, который наступает по событию «N-е восхождение», стоит после N-го восхождения плана — иначе сам не наступит."""
     steps = [s for s in plan.get('steps') or [] if isinstance(s, dict) and s.get('id')]
     at = {s['id']: k for k, s in enumerate(steps)}
@@ -302,7 +362,7 @@ def ascension_findings(cat, plan, zones=None):
         s = steps[i]
         trials = set(g.get('zones') or ())
         if trials and not core.is_int(s.get('level')) and not trials & set([s.get('zone')] + list(s.get('also') or [])):
-            out.append(dict(base, level='note', text=tr('Восхождение берут на Испытании Сехем или Испытании Хаоса — в зонах '
+            out.append(dict(base, level='bad', text=tr('Восхождение берут на Испытании Сехем или Испытании Хаоса — в зонах '
                                                         'этого шага испытания нет')))
     for i, s in enumerate(steps):
         if s.get('event') in core.STEP_EVENTS:
@@ -315,16 +375,21 @@ def ascension_findings(cat, plan, zones=None):
     return out
 
 
-def luck_findings(cat, plan, lang='ru'):
-    """Сроки на удачу: цель по стату со сроком, чей порог на предмете слота берётся только случайным броском
-    (craftplan.odds: ловля на белой базе в лучшем окне уровня), а в среднем до него больше craftplan.LUCK белых баз.
-    Срок программа не меняет и менять не предлагает — это решение автора; замечание называет цену числами. Стоит
-    у цели (goal) и в общей проверке. Порог про сумму на предмете («дух от 120»), порог, который наверняка даёт
-    сущность, и цель без срока — не сюда."""
+def stat_findings(cat, plan, lang='ru', zones=None):
+    """Цели по стату, чей порог к сроку в игре ещё не бывает (craftplan.too_early): такой ступени свойства на
+    предметах, что к концу шага-срока уже падают, нет, и сущность, что даёт его наверняка, ещё не падает — замечание
+    «Раньше, чем бывает в игре» (kind game) с шагом, откуда он бывает. Что к сроку бывает, хоть случайным броском, —
+    не замечание: как часто оно выпадает, программа не знает (норма выпадения закрыта и меняется без обновления
+    игры), и игра у каждого автора своя — срок на его совести (решение автора программы 2026-12-02). Уровни зон к шагу
+    — step_reach + core.DROP_ABOVE, как у game_findings (zones — уровни зон, какими их видели забеги); зона, где
+    герои не были, — по данным игры: такое замечание к сведению. Срок программа не меняет. Стоит у цели (goal) и в
+    общей проверке. Порог про сумму на предмете («дух от 120») и цель без срока — не сюда."""
     if not (cat or {}).get('craft'):
         return []
     steps = plan.get('steps') or []
     idx = {s['id']: i for i, s in enumerate(steps)}
+    reach = step_reach(cat, steps, zones)
+    name = lambda k: steps[k].get('name') or steps[k]['id']   # noqa: E731
     names = herostats._names(cat, lang)
     ats, out = {}, []
     for g in plan.get('goals') or []:
@@ -332,24 +397,344 @@ def luck_findings(cat, plan, lang='ru'):
                 or isinstance(g.get('min'), bool) or not isinstance(g.get('min'), (int, float))):
             continue
         pos = idx[g['need']]
+        top = reach[pos][0]
+        if not core.is_int(top):
+            continue
         if pos not in ats:
             ats[pos] = herostats.at_step(cat, plan, pos)
-        res = craftplan.odds(cat, ats[pos], g)
-        if not res or res['bases'] <= craftplan.LUCK:
+        res = craftplan.too_early(cat, ats[pos], g, top + core.DROP_ABOVE)
+        if not res:
             continue
-        text, detail = craftplan.luck_text(cat, res, lang)
-        label = g.get('label') or (names.get(g['stat']) or [g['stat']])[0].lower()
-        out.append({'kind': 'luck', 'level': 'bad', 'tab': 'items', 'goal': g['id'],
-                    'what': i18n.join(' ', [x for x in (label, g.get('title')) if x]),
-                    'where': _step_words(g, steps[pos].get('name') or steps[pos]['id']),
-                    'text': text, 'detail': detail})
+        # шаг, к концу которого то, что его даёт, уже могло выпасть (как game_findings)
+        k = next((j for j in range(pos + 1, len(steps)) if core.is_int(reach[j][0])
+                  and reach[j][0] + core.DROP_ABOVE >= res['early']), None)
+        aim = craftplan.threshold_text(cat, res['stat'], res['min'], lang)
+        label = g.get('label') or i18n.low((names.get(g['stat']) or [g['stat']])[0], lang)
+        found = {'kind': 'game', 'level': 'bad', 'tab': 'items', 'goal': g['id'],
+                 'what': i18n.join(' ', [x for x in (label, g.get('title')) if x]), 'where': _step_words(g, name(pos)),
+                 'text': tr('Так рано не получить: %s падает только с шага «%s»') % (aim, name(k)) if k is not None
+                 else tr('Не получить: %s не падает ни на одном шаге маршрута') % aim}
+        if not reach[pos][1]:
+            # уровень зон к этому шагу — только по данным игры (младший): настоящий может быть выше — к сведению
+            found.update(level='note', detail=tr('уровень зон — по данным игры: герои здесь ещё не были, настоящий бывает выше'))
+        out.append(found)
     return out
 
 
-def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None):
-    """Все замечания к плану списком — в порядке: план, выбор, герой, дерево, атрибуты, игра, сроки на удачу, данные. problems — то,
+def spirit_findings(cat, plan):
+    """Умения, которые по данным игры занимают дух, а сколько — не знают ни данные игры (умение узла восхождения героя
+    дух не занимает — limits.Prep.game; призрак —
+    его цену задаёт связанный монстр), ни автор (поле «Дух» умения пусто): пока так, предел духа на шагах, где такое
+    умение в ходу, не известен — дух на предметах считается без предела (limits.py). Замечание — у самого умения."""
+    out = []
+    by_id = {g['id']: g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')}
+    for gid, rec in limits.skills(cat, plan).items():
+        if rec.get('need') and gid in by_id:
+            out.append({'kind': 'choice', 'level': 'bad', 'tab': 'gems', 'goal': gid, 'what': by_id[gid].get('title') or gid,
+                        'text': tr('Сколько духа занимает умение — не указано: в данных игры этого нет'),
+                        'detail': tr('пока не указано, предел духа там, где умение в ходу, не известен — дух на предметах считается без предела')})
+    return out
+
+
+def item_skill_findings(cat, plan):
+    """Умение, которое даёт только предмет (fromItem — gamedata.with_facts), есть у героя, пока надет предмет, который
+    его даёт. По плану в слоте на шаге надето то, что называет последняя ступень периода со сроком не позже шага
+    (группа, общее название или база). Предмет даёт умение наверняка, когда его дают все базы названия; может дать —
+    когда только часть (группа «Скипетры», «любой»). От срока умения до его шага «Снять» (нет — до конца плана) план
+    должен давать его наверняка: первый шаг, где не так, — «надо править», и когда предмет умение только может дать
+    (план неточен). Править — автору: перенести срок умения или назвать предмет, который его даёт."""
+    steps = [s for s in plan.get('steps') or [] if isinstance(s, dict) and s.get('id')]
+    goals = [g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')]
+    skills = [g for g in goals if g.get('kind') == 'skill' and g.get('fromItem') and g.get('grantBases')]
+    if not steps or not skills or not cat:
+        return []
+    idx = slotwear.step_index(steps)
+    name = lambda k: steps[k].get('name') or steps[k]['id']      # noqa: E731
+    last = len(steps) - 1
+    slots = [s for s in plan.get('slots') or [] if isinstance(s, dict) and s.get('id')]
+    # что по плану надето в слоте на каждом шаге: [(слот, ступень)] — ступени по периодам, в порядке плана
+    worn = [[] for _ in steps]
+    for s in slots:
+        for p in slotwear.periods(s, goals, idx):
+            lo = idx[p['from']] if p['from'] else 0
+            hi = idx[p['ends']] if p['ends'] else last
+            rungs = [g for g in goals if g.get('slot') == s['id'] and not g.get('part') and (g.get('use') or None) == p['from']]
+            for k in range(lo, hi + 1):
+                due = [g for g in rungs if g.get('need') in idx and idx[g['need']] <= k]
+                if due:
+                    worn[k].append((s, p, due[-1]))
+
+    def gives(sk, slot, period, g):
+        """Даёт ли предмет ступени g умение sk: 2 — наверняка, 1 — может, 0 — нет."""
+        mine = set(sk['grantBases'])
+        if g.get('any'):
+            classes = period.get('classes') or []
+            return 1 if any(b.get('class') in classes and b.get('name') in mine for b in (cat.get('bases') or {}).values()) else 0
+        exact, recs = gamedata.named_bases(cat, g.get('title'), gamedata.slot_classes(slot))
+        names = {b['name'] for b in recs}
+        if not names:
+            return 0
+        return 2 if names <= mine else 1 if names & mine else 0
+    out = []
+    for sk in skills:
+        need = idx.get(sk.get('need'))
+        if need is None:
+            continue
+        end = idx.get(sk.get('until'), last)
+        state = []
+        for k in range(len(steps)):
+            best = max([(gives(sk, s, p, g), s, g) for s, p, g in worn[k]], key=lambda x: x[0], default=(0, None, None))
+            state.append(best)
+        bad_k = next((k for k in range(need, end + 1) if state[k][0] < 2), None)
+        if bad_k is None:
+            continue
+        who = [t.split(' (')[0] for t in sk.get('grantTitles') or ()]
+        givers = i18n.join(', ', who[:2]) + (tr(' и ещё %d') % (len(who) - 2) if len(who) > 2 else '')
+        sure = next((k for k in range(bad_k, end + 1) if state[k][0] == 2), None)
+        level, slot, g = state[bad_k]
+        if not any(st for st, _, _ in state):
+            text = tr('Умение даёт только предмет — в плане нет ни одного такого предмета')
+        elif bad_k == need:
+            text = (tr('Умение даёт только предмет — к шагу «%s» по плану такого предмета нет; он есть с «%s»') % (name(need), name(sure))
+                    if sure is not None else tr('Умение даёт только предмет — к шагу «%s» по плану такого предмета нет') % name(need))
+        else:
+            text = tr('Умение даёт только предмет — с шага «%s» по плану такого предмета уже нет') % name(bad_k)
+        detail = (tr('«%s»: «%s» — даёт, если это: %s') % (slot.get('name') or slot['id'], g.get('title') or g['id'], givers)
+                  if level == 1 else tr('даёт: %s') % givers)
+        out.append({'kind': 'item', 'level': 'bad', 'tab': 'gems', 'goal': sk['id'],
+                    'what': str(sk.get('title') or sk['id']), 'where': _step_words(sk, name(need)), 'text': text,
+                    'detail': detail})
+    return out
+
+
+def ascendancy_findings(cat, plan):
+    """Восхождение (ascendancy.py). Версия — порядок, в каком узлы берут: первые два — на первом восхождении плана,
+    следующие два — на втором; поэтому узлов в ней не больше, чем очков восхождения в игре всего (ascPoints × 4).
+    Этап, у которого есть шаг после шага первого восхождения плана, версию восхождения называет (у билда версии есть,
+    этапы нового вида — с чистого листа): не назвал — несделанный выбор. Этап, который кончается самим шагом восхождения,
+    не называет: узлы берут в конце этого шага, их называет следующий этап. Умение, которое даёт узел (fromNode — ascendancy.mark), от
+    своего шага «Надеть» до «Снять» план должен давать: узел взят к концу шага (ascendancy.taken_at). Версии есть, а
+    восхождение героя не названо — тоже замечание."""
+    phases = [ph for ph in (plan.get('ascendancy') or {}).get('phases') or [] if isinstance(ph, dict) and ph.get('id')]
+    skills = [g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('kind') == 'skill' and g.get('fromNode')]
+    if not phases and not skills:
+        return []
+    steps = [s for s in plan.get('steps') or [] if isinstance(s, dict) and s.get('id')]
+    idx = {s['id']: i for i, s in enumerate(steps)}
+    name = lambda k: steps[k].get('name') or steps[k]['id']   # noqa: E731
+    each = plan.get('ascPoints') or ascendancy.points_each(cat)
+    asc = ascendancy.ascensions(plan)
+    out = []
+    if phases and not (plan.get('hero') or {}).get('ascendancy'):
+        out.append({'kind': 'asc', 'level': 'bad', 'tab': 'build',
+                    'text': tr('Версии восхождения есть, а восхождение героя не названо')})
+    top = each * core.ASCENSIONS
+    for ph in phases:
+        cnt = len([n for n in ph.get('nodes') or [] if isinstance(n, dict)])
+        if cnt > top:
+            out.append({'kind': 'asc', 'level': 'bad', 'tab': 'tree:ascendancy:' + ph['id'],
+                        'text': tr('Восхождение «%s»: узлов %d, а очков восхождения в игре всего %d — по %d за каждое из %d')
+                                % (ph.get('name') or ph['id'], cnt, top, each, core.ASCENSIONS)})
+    stages = plan.get('stages') or []
+    if phases and asc and stages and buildstage.clean(stages):
+        by = buildstage.per_step(plan)
+        for n, st in enumerate(stages):
+            span = [i for i, m in enumerate(by) if m == n]
+            if span and not st.get('ascendancy') and span[-1] > asc[0]:
+                out.append({'kind': 'choice', 'level': 'bad', 'tab': 'stages',
+                            'text': tr('Этап «%s» не назвал версию восхождения — узлы восхождения на нём не взяты')
+                                    % (st.get('name') or st['id'])})
+    for g in skills:
+        if g.get('partOf'):
+            # команда джинна и любая часть умения: в игре у неё с умением один набор камней поддержки — своей цели нет
+            out.append({'kind': 'asc', 'level': 'bad', 'tab': 'gems', 'goal': g['id'], 'what': str(g.get('title') or g['id']),
+                        'text': tr('Это часть умения «%s»: камни поддержки у них общие — отдельной целью её не ставят')
+                                % g['partOf']})
+            continue
+        need = idx.get(g.get('need'))
+        if need is None:
+            continue
+        end = idx.get(g.get('until'), len(steps) - 1)
+        has = lambda p: g['fromNode'] in ascendancy.taken_at(plan, p, each, asc)   # noqa: E731
+        bad = next((p for p in range(need, end + 1) if not has(p)), None)
+        if bad is None:
+            continue
+        sure = next((p for p in range(bad, len(steps)) if has(p)), None)
+        node = g.get('grantNode') or g['fromNode']
+        if bad == need:
+            text = (tr('Умение даёт узел восхождения «%s» — к шагу «%s» по плану его ещё нет; он есть с «%s»') % (node, name(need), name(sure))
+                    if sure is not None else tr('Умение даёт узел восхождения «%s» — по плану этот узел не берут') % node)
+        else:
+            text = tr('Умение даёт узел восхождения «%s» — с шага «%s» по плану его уже нет') % (node, name(bad))
+        out.append({'kind': 'asc', 'level': 'bad', 'tab': 'gems', 'goal': g['id'], 'what': str(g.get('title') or g['id']),
+                    'where': _step_words(g, name(need)), 'text': text})
+    return out
+
+
+def name_findings(cat, plan):
+    """Камни поддержки, которых игра не знает: название не из данных игры — недописанный запрос поиска («Средо»),
+    набрано рукой с ошибкой, в гнезде поддержки названо умение. Такой камень программа не узнаёт: ни уровня
+    неогранённого камня (game_findings), ни духа (limits), ни рисунка. Узнаётся камень по английскому имени в скобках
+    («Русское (English)» — gamedata.english). Камень без названия (строку только что добавили) — не замечание.
+    Умение с названием не из игры — тоже: умения восхождения и призраков называют рукой, о них — строка «Из игры»."""
+    known = {g.get('name') for g in ((cat or {}).get('gems') or {}).values() if isinstance(g, dict) and g.get('type') == 'support'}
+    if not known:
+        return []
+    goals = {g['id']: g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')}
+    out = []
+    for g in goals.values():
+        title = g.get('title') if isinstance(g.get('title'), str) else ''
+        if g.get('kind') != 'support' or not title.strip() or gamedata.english(title) in known:
+            continue
+        sk = goals.get(g.get('for')) if g.get('for') else None
+        what = i18n.join(' → ', [title, sk.get('title') or sk['id']]) if sk is not None else title
+        out.append({'kind': 'data', 'level': 'bad', 'tab': 'gems', 'goal': g['id'], 'what': what,
+                    'text': tr('Камня поддержки с таким названием в данных игры нет')})
+    return out
+
+
+def _goal_classes(cat, g, classes):
+    """Классы, которые цель-предмет слота допускает: «любое» — классы её периода; названная база, семейство баз или
+    группа игры («Скипетры (Sceptre)») — классы этих баз среди классов периода (gamedata.named_bases); название, какого
+    игра не знает, — классы периода: о нём не судим."""
+    if g.get('any'):
+        return list(classes)
+    out = []
+    for b in gamedata.named_bases(cat, g.get('title'), classes)[1]:
+        if b.get('class') and b['class'] not in out:
+            out.append(b['class'])
+    return out or list(classes)
+
+
+def hand_findings(cat, plan, tree_lines=None):
+    """Руки в плане — только то, чего в игре не надеть (проверка судит лишь невозможное; их решение 2026-12-02):
+      - периоды основной и второй руки идут в одно время, а ни один класс второй руки не встаёт ни при одном классе
+        основной — в эти шаги вторая рука не наденется вовсе: «Оружие [Самострелы] и Вторая рука [Щиты] вместе не
+        надеть»;
+      - к шагу план ждёт в обеих руках предметы, которые вместе не надеть. Чего рука ждёт к шагу — цель-предмет её
+        периода, чей срок наступил последним, или любая из следующих за ней по порядку замен (ladders.order):
+        следующую можно надеть и раньше её срока — она сменит прежнюю. Замечание стоит у обеих целей.
+    Классы периода — то, что в нём носят ПО ОЧЕРЕДИ, а не всё сразу: скипетр в основной руке, пока не пришёл жезл, а с
+    жезлом — во второй; пара жезл + скипетр бывает — замечания нет (их вопрос 2026-12-02: «если этот же скипетр и
+    ляжет в правую руку после нахождения жезла?»). Почему не надеть — словами правил рук (detail: «оружие двуручное»,
+    «Скипетры парой не носят»). Исключения («Кровь гиганта», «Орудия власти») — из версий дерева и Восхождения этапов
+    на этих шагах."""
+    roles = plan.get('hands') or {}
+    if not hands.table(cat).get('classes') or not roles.get(hands.MAIN) or not roles.get(hands.OFF):
+        return []
+    steps = plan.get('steps') or []
+    if not steps:
+        return []
+    idx = slotwear.step_index(steps)
+    goals = [g for g in plan.get('goals') or [] if isinstance(g, dict)]
+    slot = {s['id']: s for s in plan.get('slots') or [] if isinstance(s, dict) and s.get('id')}
+    main, off = roles[hands.MAIN], roles[hands.OFF]
+    if main not in slot or off not in slot:
+        return []
+    nodes_of = hands.exception_nodes(cat, tree_lines)
+    name = {s['id']: s.get('name') or s['id'] for s in steps if isinstance(s, dict) and s.get('id')}
+    order = sorted(idx, key=idx.get)
+    word = lambda c: herostats.class_word(cat, c)        # noqa: E731
+    sname = lambda sid: slot[sid].get('name') or sid    # noqa: E731
+    hand_names = {hands.MAIN: sname(main), hands.OFF: sname(off)}
+    ladder = ladders.order(goals, steps)
+    made = {}
+
+    def rules(lo, hi):
+        # правила рук с исключениями, которые дают узлы версий дерева и Восхождения этапов на шагах lo…hi
+        taken = set()
+        for pos in range(lo, hi + 1):
+            for key in ('tree', 'ascendancy'):
+                ph = buildstage.version(plan, key, pos) or {}
+                taken.update(n.get('id') for n in ph.get('nodes') or () if isinstance(n, dict))
+        on = frozenset(eid for eid, ids in nodes_of.items() if taken & set(ids))
+        if on not in made:
+            made[on] = hands.Rules(cat, roles, set(on))
+        return made[on]
+
+    def span(p):
+        return (idx[p['from']] if p['from'] else 0), (idx[p['ends']] if p['ends'] else len(order) - 1)
+
+    def where(lo, hi):
+        first, last = name.get(order[lo], order[lo]), name.get(order[hi], order[hi])
+        return tr('шаг «%s»') % first if lo == hi else tr('шаги «%s» — «%s»') % (first, last)
+
+    def fits(rl, mains, offs):
+        # бывает ли в игре хоть одна пара этих классов
+        return any(rl.valid(cm, co) for cm in mains for co in offs)
+
+    def why(rl, mains, offs):
+        # почему пары нет — словами правил рук, без повторов
+        out = []
+        for cm in mains:
+            for co in offs:
+                w = hands.words(rl, rl.fit(hands.OFF, co, {hands.MAIN: cm}), co, hand_names)
+                if w and w['why'] not in out:
+                    out.append(w['why'])
+        return i18n.join(', ', out)
+
+    def text(mains, offs):
+        return tr('%s [%s] и %s [%s] вместе не надеть') % (
+            sname(main), i18n.join(', ', [word(c) for c in mains]), sname(off), i18n.join(', ', [word(c) for c in offs]))
+
+    def rungs(sid, p):
+        # предметы периода p слота sid по порядку замен: [(номер шага срока или None, цель, её классы)]
+        return [(idx.get(g.get('need')), g, _goal_classes(cat, g, p['classes'])) for g in ladder
+                if g.get('slot') == sid and not g.get('part') and (g.get('use') if g.get('use') in idx else None) == p['from']]
+
+    def wanted(rs, pos):
+        # чего рука ждёт к шагу pos: (цель, чей срок наступил последним, классы её и следующих за ней) или None
+        due = [k for k, r in enumerate(rs) if r[0] is not None and r[0] <= pos]
+        if not due:
+            return None
+        cl = []
+        for r in rs[due[-1]:]:
+            cl += [c for c in r[2] if c not in cl]
+        return rs[due[-1]][1], cl
+
+    def what(sid, g):
+        # цель — с названием слота: «любое» само не скажет, о какой руке речь, а «Скипетры (Sceptre)» бывают в обеих
+        return i18n.join(': ', [sname(sid), str(g.get('title') or g['id'])])
+
+    out = []
+    for a in slotwear.periods(slot[main], goals, idx):
+        for b in slotwear.periods(slot[off], goals, idx):
+            (sa, ea), (sb, eb) = span(a), span(b)
+            lo, hi = max(sa, sb), min(ea, eb)
+            if lo > hi or not a['classes'] or not b['classes']:
+                continue
+            rl = rules(lo, hi)
+            if not fits(rl, a['classes'], b['classes']):
+                out.append({'kind': 'hands', 'level': 'bad', 'tab': 'items', 'where': where(lo, hi),
+                            'text': text(a['classes'], b['classes']), 'detail': why(rl, a['classes'], b['classes'])})
+                continue
+            ra, rb = rungs(main, a), rungs(off, b)
+            runs = []       # подряд идущие шаги, к которым план ждёт одну и ту же пару целей, а её не надеть
+            for pos in range(lo, hi + 1):
+                wa, wb = wanted(ra, pos), wanted(rb, pos)
+                if not wa or not wb:
+                    continue
+                rp = rules(pos, pos)
+                if fits(rp, wa[1], wb[1]):
+                    continue
+                key = (wa[0]['id'], wb[0]['id'])
+                if runs and runs[-1]['key'] == key and runs[-1]['hi'] == pos - 1:
+                    runs[-1]['hi'] = pos
+                else:
+                    runs.append({'key': key, 'lo': pos, 'hi': pos, 'goals': (wa[0], wb[0]), 'classes': (wa[1], wb[1]), 'rules': rp})
+            for r in runs:
+                (ga, gb), (ca, cb) = r['goals'], r['classes']
+                base = {'kind': 'hands', 'level': 'bad', 'tab': 'items', 'where': where(r['lo'], r['hi']),
+                        'text': text(ca, cb), 'detail': why(r['rules'], ca, cb)}
+                out.append(dict(base, goal=ga['id'], what=what(main, ga)))
+                out.append(dict(base, goal=gb['id'], what=what(off, gb)))
+    return out
+
+
+def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=None):
+    """Все замечания к плану списком — в порядке: план, выбор, герой, дерево, атрибуты, игра, данные. problems — то,
     что сказала сборка плана (core.norm_plan и остальные): строки. zones — уровни зон, какими их видели забеги
-    (step_reach): код зоны -> уровень."""
+    (step_reach): код зоны -> уровень. atlas — данные атласа (treeplan.load_geo): по ним видно узлы с выбором."""
     names = (((cat or {}).get('lang') or {}).get(lang) or {}).get('heroClasses') or {}
     out = [{'kind': 'plan', 'level': 'bad', 'text': p} for p in problems]
     # награда с выбором, у которой автор ещё не назвал вариант: выбор за него никто не делает — это несделанное
@@ -359,18 +744,24 @@ def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None):
             out.append({'kind': 'choice', 'level': 'bad', 'tab': 'route', 'goal': g['id'],
                         'what': str(g.get('title') or g['id']).rsplit(': ', 1)[0], 'text': tr('У награды с выбором не назван вариант'),
                         'where': tr('шаг «%s»') % steps.get(g.get('need'), g.get('need'))})
+    out += stage_findings(plan)
+    out += spirit_findings(cat, plan)
     out += route_findings(plan)
     out += hero_findings(plan, geo, names)
-    out += tree_findings(plan, tree_lines, geo)
+    out += tree_findings(plan, tree_lines, geo, atlas, cat)
     short, unknown = attrneed.check(cat, plan, tree_lines, geo, lang)
     by_id = {g['id']: g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')}
     for f in short:
         f['level'] = 'bad'
         f['where'] = (tr('с этапа «%s»') % f['later']) if f.get('later') else _step_words(by_id.get(f['goal']), f['stepName'])
     out += short
+    out += hand_findings(cat, plan, tree_lines)
+    out += item_skill_findings(cat, plan)
+    out += ascendancy_findings(cat, plan)
     out += game_findings(cat, plan, zones)
     out += ascension_findings(cat, plan, zones)
-    out += luck_findings(cat, plan, lang)
+    out += stat_findings(cat, plan, lang, zones)
+    out += name_findings(cat, plan)
     if unknown:
         out.append({'kind': 'data', 'level': 'note', 'tab': 'gems',
                     'text': tr('Нет данных о требованиях камней: %s — их атрибуты не проверены') % _list(u['what'] for u in unknown)})

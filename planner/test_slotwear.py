@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import core  # noqa: E402
 import gamedata  # noqa: E402
+import hands  # noqa: E402
 import herostats  # noqa: E402
 import itemcopy  # noqa: E402
 import slotstats  # noqa: E402
@@ -208,35 +209,46 @@ class PlanTest(unittest.TestCase):
 
 
 class HandsTest(unittest.TestCase):
-    """Двуручное оружие закрывает вторую руку — правило игры: какой слот какая рука, программа выводит из данных
-    игры о классах слотов, а что надето — из памяти надетого."""
+    """Правило рук (hands.py): какой слот какая рука — по правилам рук каталога о классах слотов, а что надето — из
+    памяти надетого. Двуручное оружие закрывает вторую руку (колчан при луке — нет)."""
     CAT = {'bases': {
         'bow': {'class': 'Bow', 'tags': ['bow', 'twohand', 'weapon']}, 'staff': {'class': 'Staff', 'tags': ['staff', 'twohand']},
         'wand': {'class': 'Wand', 'tags': ['wand', 'onehand']}, 'sceptre': {'class': 'Sceptre', 'tags': ['sceptre', 'onehand']},
         'shield': {'class': 'Shield', 'tags': ['shield', 'armour']}, 'focus': {'class': 'Focus', 'tags': ['focus', 'armour']},
-        'quiver': {'class': 'Quiver', 'tags': ['quiver']}, 'helmet': {'class': 'Helmet', 'tags': ['helmet', 'armour']}}}
+        'quiver': {'class': 'Quiver', 'tags': ['quiver']}, 'helmet': {'class': 'Helmet', 'tags': ['helmet', 'armour']}},
+        # правила рук — как их собирает catalog/build.py (build_hands) из catalog/extra/hands.json
+        'hands': {'classes': {
+            'Bow': {'hands': ['main'], 'with': ['Quiver'], 'two': True}, 'Staff': {'hands': ['main'], 'with': [], 'two': True},
+            'Wand': {'hands': ['main'], 'with': ['Shield', 'Focus', 'Sceptre'], 'two': False},
+            'Sceptre': {'hands': ['main', 'off'], 'with': ['Shield', 'Focus'], 'two': False},
+            'Shield': {'hands': ['off']}, 'Focus': {'hands': ['off']}, 'Quiver': {'hands': ['off']}},
+            'empty': {'with': ['Shield', 'Focus']}, 'exceptions': [],
+            'held': ['Bow', 'Focus', 'Quiver', 'Sceptre', 'Shield', 'Staff', 'Wand']}}
     SLOTS = [{'id': 'weapon', 'name': 'Оружие', 'wear': [{'classes': ['Wand', 'Staff', 'Sceptre']}, {'from': 'after', 'classes': ['Sceptre']}]},
              {'id': 'offhand', 'name': 'Вторая рука', 'wear': [{'classes': ['Sceptre']}, {'from': 'after', 'classes': ['Shield']}]},
              {'id': 'helmet', 'name': 'Шлем', 'wear': [{'classes': ['Helmet']}]}]
 
     def test_which_slot_is_which_hand(self):
-        self.assertEqual(slotwear.hands(self.SLOTS, self.CAT), {'main': 'weapon', 'off': 'offhand', 'quiver': ['Quiver']})
-        self.assertEqual(slotwear.hands(self.SLOTS, None), {})
-        # двуручного в плане нет — закрывать нечем; слот старого вида читается так же
+        self.assertEqual(hands.which(self.CAT, self.SLOTS), {'main': 'weapon', 'off': 'offhand'})
+        self.assertEqual(hands.which(None, self.SLOTS), {})
+        # двуручного в плане нет — роли рук те же (жезл встаёт только в основную, скипетр — в любую); слот старого вида
+        # читается так же
         one = [dict(self.SLOTS[0], wear=[{'classes': ['Wand']}])] + self.SLOTS[1:]
-        self.assertEqual(slotwear.hands(one, self.CAT), {})
+        self.assertEqual(hands.which(self.CAT, one), {'main': 'weapon', 'off': 'offhand'})
         old = [{'id': 'weapon', 'classes': ['Staff']}, {'id': 'offhand', 'classes': ['Focus']}]
-        self.assertEqual(slotwear.hands(old, self.CAT)['off'], 'offhand')
+        self.assertEqual(hands.which(self.CAT, old)['off'], 'offhand')
 
-    def test_shut(self):
-        pair = slotwear.hands(self.SLOTS, self.CAT)
-        self.assertTrue(slotwear.shut(pair, {'tags': ['staff', 'twohand']}, ['Sceptre']))
-        self.assertFalse(slotwear.shut(pair, {'tags': ['wand', 'onehand']}, ['Sceptre']))
-        self.assertFalse(slotwear.shut(pair, None, ['Sceptre']))
-        self.assertFalse(slotwear.shut({}, {'tags': ['twohand']}))
+    def test_two_handed_closes_the_off_hand(self):
+        rules = hands.Rules(self.CAT, hands.which(self.CAT, self.SLOTS))
+        off = lambda main, cls: rules.fit('off', cls, {'main': main})['state']      # noqa: E731
+        self.assertEqual(off({'cls_id': 'Staff', 'tags': ['staff', 'twohand']}, 'Sceptre'), 'no')
+        self.assertEqual(off({'cls_id': 'Wand', 'tags': ['wand', 'onehand']}, 'Sceptre'), 'ok')
+        self.assertEqual(off(None, 'Shield'), 'ok')
+        # запись памяти без класса, но с меткой двуручного — тоже закрывает
+        self.assertEqual(off({'tags': ['staff', 'twohand']}, 'Sceptre'), 'no')
         # колчан при луке держат вместе с луком
-        self.assertTrue(slotwear.shut(pair, {'tags': ['bow', 'twohand']}, ['Shield']))
-        self.assertFalse(slotwear.shut(pair, {'tags': ['bow', 'twohand']}, ['Quiver']))
+        self.assertEqual(off({'cls_id': 'Bow', 'tags': ['bow', 'twohand']}, 'Shield'), 'no')
+        self.assertEqual(off({'cls_id': 'Bow', 'tags': ['bow', 'twohand']}, 'Quiver'), 'ok')
 
     def test_goals_of_the_shut_hand_do_not_burn(self):
         goals = [{'id': 'w', 'slot': 'weapon', 'title': 'любое', 'any': True, 'need': 'start'},
@@ -250,7 +262,7 @@ class HandsTest(unittest.TestCase):
             run.events = [{'type': 'zone', 'ts': 100 + 600 * i, 'code': code, 'level': i + 1, 'name': code, 'seed': 1}
                           for i, code in enumerate(zones)]
             run.worn = worn
-            v = core.derive(plan, run, 100 + 600 * len(zones))
+            v = core.derive(plan, run, 100 + 600 * len(zones), hand_rules=hands.Rules(self.CAT, plan['hands']))
             row = next(r for r in v['holders'] if r.get('slot') == 'offhand')
             lad = row['base']
             return (row['state'], (lad['next'] or {}).get('urgency'), (lad['later'] or {}).get('since'), 'o' in [g['id'] for g in v['overdue']])
@@ -322,7 +334,9 @@ class WornTest(unittest.TestCase):
         return run
 
     def state(self, worn, zones=BEFORE, gear=None, status=None, plan=None):
-        return core.derive(plan or self.plan, self.made_run(worn, zones, gear, status), 100 + 600 * len(zones))
+        plan = plan or self.plan
+        return core.derive(plan, self.made_run(worn, zones, gear, status), 100 + 600 * len(zones),
+                           hand_rules=hands.Rules(HandsTest.CAT, plan['hands']))
 
     @staticmethod
     def goal(v, gid):
@@ -402,9 +416,22 @@ class WornTest(unittest.TestCase):
         self.assertFalse(itemcopy.same_item(self.SCEPTRE, self.STOIC))
         # щит до вознесения: в плане его носят после, но надеть его можно и сейчас — строка второй руки
         self.assertEqual(rows(v, self.SHIELD), [('offhand', None)])
-        # посох двуручный и вторая рука закрыта, но надеть щит можно: это значит, что посох сняли (сервер забудет его)
+        # посох двуручный: вторая рука закрыта, строка щита остаётся на месте, но правило рук говорит «нельзя» (оружие ради
+        # второй руки не снимают; их решение 2026-12-01)
         v = self.state({'weapon/': self.STAFF})
         self.assertEqual((v['shut'], rows(v, self.SHIELD)), ('offhand', [('offhand', None)]))
+        rules = hands.Rules(HandsTest.CAT, self.plan['hands'])
+        fit = lambda slot: rules.fit({'weapon': 'main', 'offhand': 'off'}[slot], self.SHIELD, {'main': self.STAFF})   # noqa: E731
+        row = itemcopy.compare(self.plan, v, self.SHIELD, fit)
+        self.assertEqual((row['rows'][0]['hand']['state'], row['pick']), ('no', 'slot:offhand:'))
+        # скипетр при жезле: обе руки годны; скипетр при скипетре в оружии — вторая рука «нет» и по умолчанию не выбрана
+        v = self.state({'weapon/': self.STOIC})
+        fit = lambda slot: rules.fit({'weapon': 'main', 'offhand': 'off'}[slot], self.SCEPTRE, {'main': self.STOIC})  # noqa: E731
+        got = itemcopy.compare(self.plan, v, self.SCEPTRE, fit)
+        self.assertEqual(([r['hand']['state'] for r in got['rows']], got['pick']), (['ok', 'no'], 'slot:weapon:'))
+        # пару, какой в игре не бывает (два скипетра), память не держит: более поздняя запись не в счёт
+        v = self.state({'weapon/': self.STOIC, 'offhand/': self.SCEPTRE})
+        self.assertEqual(v['wornAt'], {'weapon': 'weapon/'})
 
 
 if __name__ == '__main__':

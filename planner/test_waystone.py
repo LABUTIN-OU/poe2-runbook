@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gamedata  # noqa: E402
 import itemcopy  # noqa: E402
+import pinned  # noqa: E402
 import waystone  # noqa: E402
 
 # Маленький каталог того же вида, что собирает catalog/build.py
@@ -307,6 +308,120 @@ class KnowledgeTest(unittest.TestCase):
             for key in f['lines']:
                 for shape in cat['lang']['ru']['stats'][key]:
                     self.assertEqual(idx[waystone.norm(shape)][0], fam)
+
+
+# Камень макета окна по числам героя (work/bestiary/waystone-mock/tools/stone.txt): простая копия русского клиента
+MOCK_STONE = '''Класс предмета: Путевые камни
+Редкость: Редкий
+Тайный гамбит
+Путевой камень (Ур. 2)
+--------
+Уровень предмета: 66
+--------
+Монстры наносят 8% от их урона в виде дополнительного урона хаосом
+Монстры имеют 100% повышение шанса критического удара
++13% к бонусу критического урона монстров
+Урон монстров пробивает 7% сопротивлений стихиям
+-4% максимум сопротивлений игроков
+На 12% больше здоровья монстров
+Скорость восстановления здоровья и энергетического щита игроков на 24% меньше
+--------
+Можно использовать в Машине картоходца, чтобы войти на карту. Путевые камни одноразовые.
+'''
+# герой макета (числа модели «Крафта», tools/hero.json) — в виде bossdanger.hero_of
+HERO = {'life': 956, 'es': 854, 'pool': 1810, 'armour': 627,
+        'res': {'fire': 26, 'cold': 28, 'lightning': 45, 'chaos': 0}, 'cap': dict.fromkeys(('fire', 'cold', 'lightning', 'chaos'), 75)}
+# прибавка урона по герою от одного свойства — bossdanger.stone_tier на этом герое, T2 (planner.test_bossdanger)
+MORE = {'MapMonsterDamageAsChaos': 17.23, 'MapMonsterCritIncrease': 9.69, 'MapMonstersElementalPenetration': 2.98,
+        'MapPlayerMaximumResists': 0.0}
+
+
+class HeroTest(unittest.TestCase):
+    """Окно камня по числам героя (задание work/bestiary/TASK-waystone-2026-12-03.md): свойства, что меняют удар, — очками
+    по прибавке урона, остальные — по таблице; настоящие каталог и база знаний."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(HERE).parent
+        # числа окна камня — героя автора на данных 0.5.5.10: каталог этой версии по её папке (pinned)
+        cls.cat = pinned.catalog(root)
+        if not cls.cat or not cls.cat.get('waystones'):
+            raise unittest.SkipTest('нет каталога 0.5.5.10 с путевыми камнями (catalog/data/0.5.5.10)')
+        cls.know = waystone.load_knowledge(root / 'knowledge' / 'waystones.json', cls.cat)[0]
+        cls.stone = waystone.read(cls.cat, itemcopy.parse(MOCK_STONE))
+
+    def test_lines_and_hit_mods(self):
+        """У «критов» две строки: число свойства — шанс (первая), в счёт ударов идёт бонус крита (вторая); минус к
+        максимуму — числом без знака; живучесть и восстановление в счёт ударов не идут."""
+        crit = next(m for m in self.stone['mods'] if m['fam'] == 'MapMonsterCritIncrease')
+        self.assertEqual((crit['value'], crit['lines']), (100.0, {0: 100.0, 1: 13.0}))
+        full, one = waystone.hit_mods(self.cat, self.stone)
+        self.assertEqual(full, {'extra': {'chaos': 8.0}, 'critm': 13.0, 'pen': 7.0, 'maxres': 4.0})
+        self.assertEqual(one, {'MapMonsterDamageAsChaos': {'extra': {'chaos': 8.0}}, 'MapMonsterCritIncrease': {'critm': 13.0},
+                               'MapMonstersElementalPenetration': {'pen': 7.0}, 'MapPlayerMaximumResists': {'maxres': 4.0}})
+        # числа на камне нет (вторая строка не прочитана) — наибольшее в полосе тира: у T2 бонус крита до 15%
+        text = MOCK_STONE.replace('+13% к бонусу критического урона монстров\n', '')
+        self.assertEqual(waystone.hit_mods(self.cat, waystone.read(self.cat, itemcopy.parse(text)))[0]['critm'], 15)
+        # камня без таких свойств нет в счёте ударов
+        plain = MOCK_STONE.split('Монстры наносят')[0] + 'На 12% больше здоровья монстров\n--------\n'
+        self.assertEqual(waystone.hit_mods(self.cat, waystone.read(self.cat, itemcopy.parse(plain))), (None, {}))
+
+    def test_points_by_the_hero(self):
+        """Случай макета: по таблице СМЕРТЕЛЬНО 12 — по числам героя ТЯЖЕЛО 5: хаос +17% — 2 очка, крит +10% — 1,
+        пробивание +3% — 0, максимум сопротивлений не действует (сопротивления ниже предела) — 0, восстановление — 2 по
+        таблице; не действующее — ниже остальных с теми же очками."""
+        table = waystone.judge(self.cat, self.know, self.stone, 64, (), 'ru')
+        self.assertEqual((table['verdict'], table['score'], table['by']), ('deadly', 12, 'table'))
+        v = waystone.judge(self.cat, self.know, self.stone, 64, (), 'ru', MORE, HERO)
+        self.assertEqual((v['verdict'], v['score'], v['by']), ('hard', 5, 'hero'))
+        self.assertEqual([(r['fam'], r['pts'], r['note']) for r in v['rows']], [
+            ('MapMonsterDamageAsChaos', 2, {'k': 'more', 'pct': 17}),
+            ('MapPlayerRecoveryRate', 2, None),
+            ('MapMonsterCritIncrease', 1, {'k': 'more', 'pct': 10}),
+            ('MapMonstersElementalPenetration', 0, {'k': 'more', 'pct': 3}),
+            ('MapMonsterLifeIncrease', 0, None),
+            ('MapPlayerMaximumResists', 0, {'k': 'res'})])
+        # очко — с половины десятой доли: +15% — уже два очка, +14,9% — ещё одно
+        chaos = lambda x: next(r['pts'] for r in waystone.judge(self.cat, self.know, self.stone, 64, (), 'ru',      # noqa: E731
+                                                                dict(MORE, MapMonsterDamageAsChaos=x), HERO)['rows']
+                               if r['fam'] == 'MapMonsterDamageAsChaos')
+        self.assertEqual([chaos(x) for x in (4.9, 5.0, 14.9, 15.0)], [0, 1, 1, 2])
+
+    def test_what_a_property_does(self):
+        """Правая ячейка: прибавка в процентах; меньше половины процента — «почти не растёт»; ноль — почему: все
+        сопротивления ниже предела на число камня, брони нет, иначе — удары боссов этого не получают."""
+        self.assertEqual(waystone.hit_note(0.49, {'pen': 7}, HERO), {'k': 'less'})
+        self.assertEqual(waystone.hit_note(0.0, {'maxres': 4}, HERO), {'k': 'res'})
+        near = dict(HERO, res=dict(HERO['res'], lightning=73))
+        self.assertEqual(waystone.hit_note(0.0, {'maxres': 4}, near), {'k': 'none'})
+        self.assertEqual(waystone.hit_note(0.0, {'abreak': True}, dict(HERO, armour=0)), {'k': 'armour'})
+        self.assertEqual(waystone.hit_note(0.0, {'abreak': True}, HERO), {'k': 'none'})
+        # пробивание не опускает сопротивление ниже 0%: у героя без сопротивлений стихиям оно не действует
+        bare = dict(HERO, res={'fire': 0, 'cold': -10, 'lightning': 0, 'chaos': 0})
+        self.assertEqual(waystone.hit_note(0.0, {'pen': 7}, bare), {'k': 'res0'})
+
+    def test_hero_traits_still_switch_off(self):
+        """«Иммунитет к хаосу»: доп. хаос не действует (черта героя), очки — 0, как и по таблице."""
+        v = waystone.judge(self.cat, self.know, self.stone, 64, {'ci'}, 'ru', dict(MORE, MapMonsterDamageAsChaos=0.0), HERO)
+        chaos = next(r for r in v['rows'] if r['fam'] == 'MapMonsterDamageAsChaos')
+        self.assertEqual((chaos['pts'], chaos['off'], chaos['note']), (0, 'Иммунитет к хаосу (Chaos Inoculation)', None))
+        self.assertEqual(v['score'], 3)
+
+    def test_burning_ground(self):
+        """Горящая земля: очки — по таблице; справа — за сколько секунд она снимет здоровье и энергощит героя (огонь за
+        10 секунд из полосы тира, сопротивление огню, предел ниже на «максимум сопротивлений» камня)."""
+        text = MOCK_STONE.replace('На 12% больше здоровья монстров', 'В области есть участки подожженной земли')
+        s = waystone.read(self.cat, itemcopy.parse(text))
+        fire = waystone.burning(s, HERO, self.cat)
+        self.assertAlmostEqual(fire['dps'], 2000 / 10.0 * (1 - 0.26))
+        v = waystone.judge(self.cat, self.know, s, 64, (), 'ru', MORE, HERO)
+        row = next(r for r in v['rows'] if r['fam'] == 'MapSpreadBurningGround')
+        self.assertEqual((row['pts'], row['note']), (1, {'k': 'burn', 'sec': round(1810 / 148)}))
+        # и по таблице: числа строка не показывает — число полосы тира (T2 — 2000 за 10 с, 1 очко; T10 — 4000, 2 очка),
+        # а не наибольшие очки таблицы
+        burn = lambda text: next(r['pts'] for r in waystone.judge(self.cat, self.know, waystone.read(        # noqa: E731
+            self.cat, itemcopy.parse(text)), 64)['rows'] if r['fam'] == 'MapSpreadBurningGround')
+        self.assertEqual([burn(text), burn(text.replace('(Ур. 2)', '(Ур. 10)'))], [1, 2])
 
 
 if __name__ == '__main__':

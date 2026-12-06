@@ -11,7 +11,9 @@
   * камни умений и камни поддержки — плитки умений: у камня так же art и icon (skill-… / sup-…; у рангов одного
     камня поддержки картинка общая);
   * уникальные предметы — у каждого свой рисунок, не рисунок базы (uniq-…): карточка скопированного предмета и
-    плитка слота, где он надет.
+    плитка слота, где он надет;
+  * ресурсы крафта — сферы, сущности, руны и другие вставки, предзнаменования, кости (cur-…): значок перед названием
+    там, где режим «Крафт» называет ресурс к трате (каталог: craft.json, icons).
 Картинки отдаёт CDN сайта poe2db: https://cdn.poe2db.tw/image/<art>.webp (рисунки умений лежат там под путём
 строчными буквами). Скачивается только то, чего в папке ещё нет, готовый файл не перезаписывается; файл
 принимается, только если это действительно WebP разумного размера. Запрос несёт общее имя клиента и ничего
@@ -19,9 +21,13 @@
 
 Скачивать — только с согласия владельца проекта: на все классы снаряжения он дал его 2026-11-15, на все камни
 умений и поддержки — 2026-11-18 («один раз выкачать все что нужно и обновлять по мере выхода новых версий игры»),
-на все уникальные предметы — 2026-11-23.
+на все уникальные предметы — 2026-11-23, на ресурсы крафта (сферы, сущности, вставки, предзнаменования, кости) —
+2026-11-29 (на вопрос «Скачать значки ресурсов крафта с cdn.poe2db.tw, откуда уже взяты рисунки баз и камней?» —
+«да, скачать»).
 
-Запуск: python -I catalog/fetch_icons.py [--kinds bases,gems,uniques] [--classes "Ring,Boots"] [--dry]
+Запуск: python -I catalog/fetch_icons.py [--kinds bases,gems,uniques,currency] [--classes "Ring,Boots"] [--dry]
+--dry ничего не качает: сколько картинок не хватает, оценка объёма (по среднему размеру картинок, что уже лежат в
+папке) и откуда их взять — адрес CDN и первые адреса списка.
 После патча игры: сначала пересобрать каталог (catalog/build.py), затем этот скрипт — он докачает новое.
 """
 import argparse
@@ -36,8 +42,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CDN = 'https://cdn.poe2db.tw/image/'
 MAX_BYTES = 400_000
-KINDS = ('bases', 'gems', 'uniques')
-KIND_WORDS = {'bases': 'снаряжение', 'gems': 'камни', 'uniques': 'уникальные'}
+KINDS = ('bases', 'gems', 'uniques', 'currency')
+KIND_WORDS = {'bases': 'снаряжение', 'gems': 'камни', 'uniques': 'уникальные', 'currency': 'ресурсы крафта'}
+PREFIX = {'bases': 'art-', 'gems': ('skill-', 'sup-'), 'uniques': 'uniq-', 'currency': 'cur-'}
 
 
 def wanted(bases, classes=None):
@@ -66,6 +73,25 @@ def wanted_uniques(uniques, classes=None):
         if u.get('icon') and u.get('art') and (not classes or u.get('class') in classes):
             out.setdefault(u['icon'], u['art'])
     return out
+
+
+def wanted_currency(craft):
+    """То же по ресурсам крафта (craft.json: icons — английское название -> {art, icon}). Одна картинка у нескольких
+    названий (сорта одной сферы) — одна."""
+    out = {}
+    for rec in ((craft or {}).get('icons') or {}).values():
+        if rec.get('icon') and rec.get('art'):
+            out.setdefault(rec['icon'], rec['art'])
+    return out
+
+
+def mean_size(folder, kinds):
+    """Средний размер картинки в папке: сначала картинки этих видов, нет их — все. None — папка пуста."""
+    prefixes = tuple(p for k in kinds for p in ((PREFIX[k],) if isinstance(PREFIX[k], str) else PREFIX[k]))
+    files = [f for f in Path(folder).glob('*.webp') if f.name.startswith(prefixes)] if Path(folder).is_dir() else []
+    if not files and Path(folder).is_dir():
+        files = list(Path(folder).glob('*.webp'))
+    return sum(f.stat().st_size for f in files) / len(files) if files else None
 
 
 def addresses(art, lower=False):
@@ -104,7 +130,8 @@ def main():
     ap.add_argument('--catalog', default=str(HERE / 'data'))
     ap.add_argument('--out', default=str(HERE.parent / 'planner' / 'static' / 'icons'))
     ap.add_argument('--kinds', default=','.join(KINDS),
-                    help='что скачивать: bases (снаряжение), gems (камни), uniques (уникальные); через запятую')
+                    help='что скачивать: bases (снаряжение), gems (камни), uniques (уникальные), currency (ресурсы '
+                         'крафта); через запятую')
     ap.add_argument('--classes', help='только эти классы вещей, через запятую (как в каталоге: Ring, Boots)')
     ap.add_argument('--dry', action='store_true', help='ничего не скачивать, только сказать, чего не хватает')
     args = ap.parse_args()
@@ -128,12 +155,22 @@ def main():
         elif kind == 'uniques':
             # часть каталога появилась позже остальных: в папке постарше её нет
             need = wanted_uniques(load('uniques.json') if (root / version / 'uniques.json').is_file() else {}, classes)
+        elif kind == 'currency':
+            need = wanted_currency(load('craft.json') if (root / version / 'craft.json').is_file() else {})
         else:
             need = wanted_gems(load('gems.json'))
         missing = {name: art for name, art in sorted(need.items()) if not (out / (name + '.webp')).is_file()}
         print('%s — картинок по каталогу: %d, уже есть: %d, не хватает: %d' % (
             KIND_WORDS[kind], len(need), len(need) - len(missing), len(missing)))
         todo += [(name, art, kind == 'gems') for name, art in missing.items()]
+    if args.dry and todo:
+        mean = mean_size(out, kinds)
+        if mean:
+            print('оценка объёма: ≈%.1f МБ (%d × ≈%.0f КБ — средний размер картинок, что уже лежат в папке)'
+                  % (len(todo) * mean / 1e6, len(todo), mean / 1e3))
+        print('откуда: %s<рисунок>.webp — например:' % CDN)
+        for name, art, lower in todo[:3]:
+            print('  %s -> %s.webp' % (addresses(art, lower)[0], name))
     if args.dry or not todo:
         return 0
     out.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,416 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Copyright © 2026 Sergei Labutin -->
+<!-- Additional terms under GPL-3.0 section 7: see NOTICE.md -->
+<!-- Список выбора по названию — одна часть на все страницы программы («Игра», «Редактор»). Страница зовёт её строкой-меткой
+     с именем этого файла в начале своего head; сервер (server.page_body) ставит файл на место метки, и его style и script
+     получают метку ответа (nonce), как свои. Правка здесь — правка во всех полях выбора всех страниц сразу. -->
+<style>
+/* Поле выбора и список под ним (PICK ниже). Список лежит поверх страницы и ничего не сдвигает; он не шире своего ряда
+   (а ряд — в колонке программы) и не уходит ни под шапку, ни под нижнюю полосу: если под полем места мало, а над ним
+   больше — открывается над полем. Строка списка — название и мелко то, что программа о нём знает; выделенная
+   клавишами — фоном плитки, под курсором мыши — чуть светлее фона. */
+.pk{position:relative;flex:1 1 320px;min-width:240px}
+.pk > input{width:100%}
+/* список во всю ширину ряда, а не поля: ряд страницы — position:relative */
+.pk.pk-wide{position:static}
+.pk-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:6;max-height:360px;max-width:var(--col,900px);
+  overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--accent);border-radius:8px;background:var(--bg);
+  box-shadow:0 10px 28px rgba(0,0,0,.55);scrollbar-width:thin;scrollbar-color:var(--line) transparent;text-align:left}
+.pk-list.pk-up{top:auto;bottom:calc(100% + 4px);box-shadow:0 -10px 28px rgba(0,0,0,.55)}
+.pk-list .pk-g{padding:7px 10px 3px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.pk-list .pk-note{padding:8px 10px;color:var(--muted);font-size:13px}
+button.pk-row{display:block;width:100%;margin:0;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;
+  background:none;padding:6px 10px;font:inherit;font-size:14px;color:var(--text);cursor:pointer}
+button.pk-row:hover{filter:none;background:rgba(255,255,255,.035)}
+button.pk-row.pk-on{background:var(--tile)}
+.pk-row .pk-n{font-weight:600}
+.pk-row .pk-t{margin-left:8px;font-size:12px;font-weight:400;color:var(--muted)}
+.pk-row .pk-t.pk-now{color:var(--ok)}
+.pk-row .pk-d{display:block;margin-top:1px;font-size:12px;color:var(--muted);white-space:normal}
+.pk-list .pk-dead{border-top:1px solid var(--line);padding:6px 10px;font-size:14px;color:var(--muted)}
+.pk-dead .pk-t{margin-left:8px;font-size:12px}
+/* поле с крестиком (PICK.field … clear): справа внутри поля — крестик «Очистить», пока поле не пусто */
+.pk-box{position:relative;display:block}
+.pk-box > input{width:100%;padding-right:30px}
+button.pk-x{position:absolute;top:50%;right:5px;transform:translateY(-50%);width:22px;height:22px;margin:0;padding:0;border:0;
+  border-radius:50%;background:none;color:var(--muted);font:inherit;font-size:17px;line-height:22px;text-align:center;cursor:pointer}
+button.pk-x:hover{filter:none;color:var(--text);background:var(--tile)}
+button.pk-x[hidden]{display:none}
+</style>
+<script>
+'use strict';
+// Список выбора по названию (PICK). Игрок не обязан помнить название точно: фокус в поле открывает список ВСЕХ вариантов,
+// ввод его сужает (каждое набранное слово — где-нибудь в названии на языке страницы, в английском названии или в том, что
+// о варианте сказано; регистр, «ё» и знаки над буквами не важны), список листают колесом и клавишами ↑ ↓ (PageUp /
+// PageDown — страницей); Enter или нажатие мышью — выбрать; Esc — один шаг: список закрыт, поле отпущено. Что в списке и
+// что делает выбор, говорит вид поля; всё остальное — здесь, одним кодом для всех полей всех страниц.
+//   PICK.field(вид, ref, {value, hint, label, tip, input, cls, wide, data, clear}) — разметка поля; ref — чьё оно (шаг,
+//     цель…); value — что в поле, пока не набирают (выбранное; не поместилось в поле, а своей подсказки tip у поля нет, —
+//     подсказка поля при наведении мыши — значение целиком); wide — список во всю ширину ряда страницы; clear — подпись
+//     крестика «очистить» справа в поле: виден, пока поле не пусто; нажатие — поле пусто, вид поля забывает выбранное
+//     (clear(el, st)), фокус прежний: поле было в работе — курсор в нём, список весь; не было — список не открывается.
+//   PICK.kind(вид, {items(st) → записи, row(it) → разметка строки (нет — PICK.line), pick(it, st, el), tip(it), rowCls,
+//     fresh — новый фокус: запрос пуст (весь список), текст поля выделен (набор его заменит); query(st, el) — новый
+//     фокус: запрос — что вернёт (у поля карты — название выбранной: список по нему, а не весь), текст поля выделен;
+//     free — набранное само значение: строка не выделена, пока не выбрали стрелками, Enter оставляет набранное
+//     (enter(el, st)); many — после выбора поле остаётся в работе с пустым запросом; selected(it, st) — уже выбранный
+//     вариант: при новом фокусе выделен и виден посреди списка; names(ref) — всё, что может встать в поле (названия
+//     вариантов): поле не уже самого длинного из них, ширина одна на список (не прыгает от выбора к выбору), не уже заданной
+//     страницей и не шире своего ряда; clear(el, st), focus(st, el), typed(el, st), leave(el, st),
+//     esc(el, st) — Esc: вид сам отпускает поле (нет — поле просто отпущено, вид вернёт выбранное в leave)}).
+//     st — открытое поле: {kind, ref, q — набранное, typed — набирали ли, hi — выделенная строка, top — прокрутка}.
+//   Записи списка по порядку: {row: вариант} — строка выбора; {group: 'заголовок'}; {dead: 'название', tag: 'почему'} —
+//     строка без выбора; {note: 'текст'} — строка словами («ничего не нашлось», «и ещё 12 — уточните запрос»).
+//   Страница перерисовывается: k = PICK.keep() до перерисовки, PICK.back(k) — после: поле встаёт на место с набранным,
+//     выделением и прокруткой списка, список остаётся открытым.
+const PICK = (() => {
+  const kinds = new Map();
+  let cur = null;          // открытое поле (st)
+  let rows = [];           // варианты открытого списка — по номерам строк
+  let hold = false;        // страница перерисовывается: уход курсора из удалённого поля — не уход
+  let mute = false;        // курсор возвращается в поле после перерисовки: список нарисует back
+  const MAXH = 360;        // наибольшая высота списка
+  const MINH = 200;        // под полем места меньше — список над полем, если там места больше
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const keyOf = el => (el && el.dataset && el.dataset.pick !== undefined ? el.dataset.pick : null);
+  const kindOf = key => key.slice(0, key.indexOf(':'));
+  const specOf = el => { const key = keyOf(el); return key === null ? null : kinds.get(kindOf(key)) || null; };
+  const curKey = () => (cur ? cur.kind + ':' + cur.ref : null);
+  const find = key => (key === null ? null : [...document.querySelectorAll('input[data-pick]')].find(el => el.dataset.pick === key) || null);
+  const boxOf = el => (el && el.closest ? el.closest('.pk') : null);
+  const listOf = el => { const b = boxOf(el); return b ? b.querySelector('.pk-list') : null; };
+  // крестик «очистить» виден, пока в поле что-то стоит
+  const xsync = el => { const b = boxOf(el), x = b && b.querySelector('.pk-x'); if (x) x.hidden = !el.value; };
+  // слова запроса без регистра, «ё» и знаков над буквами (é, ñ, й): «ёлка» найдёт «Елку», «foret» — «Forêt»
+  const fold = s => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const words = q => fold(q).split(/\s+/).filter(Boolean);
+  // все слова нашлись в текстах варианта (название, английское название, что о нём сказано)
+  const hit = (ws, ...texts) => {
+    if (!ws.length) return true;
+    const t = fold(texts.flat().filter(x => x != null && x !== '').join(' '));
+    return ws.every(w => t.includes(w));
+  };
+  // строка варианта обычного вида: название, пометки после него, мелко второй строкой — что о нём известно
+  const line = it => `<span class="pk-n">${esc(it.name)}</span>` +
+    (it.tags || []).filter(Boolean).map(t => `<span class="pk-t${t.cls ? ' ' + esc(t.cls) : ''}">${esc(t.text)}</span>`).join('') +
+    (it.sub ? `<span class="pk-d">${esc(it.sub)}</span>` : '');
+
+  function field(kind, ref, o) {
+    o = o || {};
+    const key = kind + ':' + ref, open = cur !== null && curKey() === key;
+    const value = open && cur.typed ? cur.q : (o.value || '');
+    const data = Object.entries(o.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
+    const input = `<input${o.input ? ` class="${esc(o.input)}"` : ''} data-pick="${esc(key)}"${data} value="${esc(value)}"` +
+      (o.hint ? ` placeholder="${esc(o.hint)}"` : '') + (o.label ? ` aria-label="${esc(o.label)}"` : '') +
+      (o.tip ? ` title="${esc(o.tip)}"` : ' data-pkfull') +
+      ' role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" spellcheck="false">';
+    // крестик — кнопка без места в обходе Tab: с клавиатуры поле очищают Delete (текст при входе выделен)
+    const x = o.clear ? `<button type="button" class="pk-x" data-pkclear tabindex="-1" title="${esc(o.clear)}" aria-label="${esc(o.clear)}"` +
+      `${value ? '' : ' hidden'}>×</button>` : '';
+    return `<div class="pk${o.wide ? ' pk-wide' : ''}${o.cls ? ' ' + esc(o.cls) : ''}">` +
+      (o.clear ? `<span class="pk-box">${input}${x}</span>` : input) + '<div class="pk-list" role="listbox" hidden></div></div>';
+  }
+  function close(el) {
+    const list = listOf(el);
+    if (list) { list.hidden = true; list.innerHTML = ''; list.classList.remove('pk-up'); list.style.maxHeight = ''; list.removeAttribute('id'); }
+    if (el && el.setAttribute) { el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); }
+  }
+  // строка, выделенная клавишами, — и для экранного чтеца (W3C APG, combobox: aria-activedescendant, aria-selected)
+  function aria(el, list) {
+    for (const b of list.querySelectorAll('.pk-row[aria-selected]')) b.removeAttribute('aria-selected');
+    const b = cur && list.querySelector(`[data-pkrow="${cur.hi}"]`);
+    if (b) { b.setAttribute('aria-selected', 'true'); el.setAttribute('aria-activedescendant', b.id); } else el.removeAttribute('aria-activedescendant');
+  }
+  // Где список: под полем; места под ним меньше MINH, а над ним больше — над полем. Высота — сколько есть места до шапки
+  // (#hbar) или до нижней полосы (.bar, закреплённой внизу), не больше MAXH. Поле внутри того, что само обрезает своё
+  // (окно поверх страницы с прокруткой — окно путевого камня), — и не за его края: там список был бы обрезан.
+  function place(el, list) {
+    list.classList.remove('pk-up');
+    list.style.maxHeight = '';
+    const at = (list.offsetParent || boxOf(el)).getBoundingClientRect();
+    const head = document.getElementById('hbar');
+    let top = head ? Math.max(0, head.getBoundingClientRect().bottom) : 0;
+    const bar = document.querySelector('.bar');
+    let bottom = bar && getComputedStyle(bar).position === 'fixed' ? bar.getBoundingClientRect().top : window.innerHeight;
+    for (let p = list.offsetParent; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+      if (getComputedStyle(p).overflowY === 'visible') continue;
+      const r = p.getBoundingClientRect();
+      top = Math.max(top, r.top);
+      bottom = Math.min(bottom, r.bottom);
+      break;
+    }
+    const below = bottom - at.bottom - 12, above = at.top - top - 12;
+    const want = Math.min(MAXH, list.scrollHeight + 2);
+    const up = below < Math.min(want, MINH) && above > below;
+    if (up) list.classList.add('pk-up');
+    list.style.maxHeight = Math.max(120, Math.min(MAXH, up ? above : below)) + 'px';
+  }
+  // выделенная строка — в видимой части списка (саму страницу не двигаем); mid — посреди списка
+  function reveal(list, mid) {
+    const b = list.querySelector('.pk-row.pk-on');
+    if (!b) return;
+    if (mid) list.scrollTop = b.offsetTop - Math.max(0, (list.clientHeight - b.offsetHeight) / 2);
+    else if (b.offsetTop < list.scrollTop) list.scrollTop = b.offsetTop;
+    else if (b.offsetTop + b.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = b.offsetTop + b.offsetHeight - list.clientHeight;
+    cur.top = list.scrollTop;
+  }
+  // Список открытого поля — заново из записей вида поля; прокрутка — какой была (перерисовка страницы её не сбивает)
+  function paint() {
+    for (const list of document.querySelectorAll('.pk-list')) if (!list.hidden) close(list.parentElement.querySelector('input[data-pick]'));
+    rows = [];
+    if (!cur) return;
+    const el = find(curKey()), spec = kinds.get(cur.kind), list = listOf(el);
+    if (!el || !spec || !list) return;
+    let html = '';
+    for (const x of spec.items(cur) || []) {
+      if (x.row !== undefined) {
+        const n = rows.length, tip = spec.tip ? spec.tip(x.row) : '';
+        rows.push(x.row);
+        html += `<button type="button" class="pk-row${spec.rowCls ? ' ' + spec.rowCls : ''}" id="pk-opt-${n}" data-pkrow="${n}" tabindex="-1" role="option"` +
+          (tip ? ` title="${esc(tip)}"` : '') + `>${spec.row ? spec.row(x.row) : line(x.row)}</button>`;
+      } else if (x.group) html += `<div class="pk-g">${esc(x.group)}</div>`;
+      else if (x.dead !== undefined) html += `<div class="pk-dead">${esc(x.dead)}${x.tag ? `<span class="pk-t">${esc(x.tag)}</span>` : ''}</div>`;
+      else if (x.note) html += `<div class="pk-note">${esc(x.note)}</div>`;
+    }
+    // новый фокус: уже выбранный вариант — выделен и посреди списка
+    let mid = false;
+    if (cur.seek) {
+      cur.seek = false;
+      const n = spec.selected ? rows.findIndex(it => spec.selected(it, cur)) : -1;
+      if (n >= 0) { cur.hi = n; mid = true; }
+    }
+    cur.hi = Math.max(spec.free ? -1 : 0, Math.min(cur.hi, rows.length - 1));
+    list.innerHTML = html;
+    if (!html) return close(el);
+    list.hidden = false;
+    list.id = 'pk-open';
+    el.setAttribute('aria-expanded', 'true');
+    el.setAttribute('aria-controls', 'pk-open');
+    const on = list.querySelector(`[data-pkrow="${cur.hi}"]`);
+    if (on) on.classList.add('pk-on');
+    aria(el, list);
+    place(el, list);
+    list.scrollTop = cur.top || 0;
+    if (mid || cur.reveal) { cur.reveal = false; reveal(list, mid); }
+  }
+  // выделение сдвинулось клавишами: список не перерисовывается — меняется только выделенная строка
+  function mark() {
+    const el = find(curKey()), list = listOf(el);
+    if (!list) return;
+    for (const b of list.querySelectorAll('.pk-row.pk-on')) b.classList.remove('pk-on');
+    const b = list.querySelector(`[data-pkrow="${cur.hi}"]`);
+    if (b) { b.classList.add('pk-on'); reveal(list); }
+    aria(el, list);
+  }
+  // строка выбрана (Enter, нажатие): вид поля делает своё; поле или остаётся в работе (many), или отпускается
+  function commit(n, el) {
+    const spec = kinds.get(cur.kind), st = cur, it = rows[n];
+    if (!spec || it === undefined) return;
+    if (spec.many) {
+      Object.assign(cur, {q: '', typed: true, hi: spec.free ? -1 : 0, top: 0});
+      el.value = '';
+      spec.pick(it, st, el);
+      xsync(el);
+      paint();
+      return;
+    }
+    cur = null;
+    rows = [];
+    close(el);
+    spec.pick(it, st, el);
+    xsync(el);
+    if (el.isConnected && document.activeElement === el) el.blur();
+  }
+  // Крестик «очистить» (слова автора 2026-12-03: «крестик который должен просто удалить автофокусит ввод… хотят вернуть
+  // дефолтное состояние»): поле пусто, вид поля забывает выбранное (clear) — и всё. Фокус прежний: поле в работе — курсор
+  // остаётся, список весь; поле не в работе — фокус не ставится, список не открывается.
+  function clear(el) {
+    const spec = specOf(el), key = keyOf(el);
+    if (!spec) return;
+    el.value = '';
+    xsync(el);
+    if (document.activeElement !== el) {
+      if (cur && key === curKey()) { cur = null; rows = []; }
+      close(el);
+      if (spec.clear) spec.clear(el, {kind: kindOf(key), ref: key.slice(key.indexOf(':') + 1), q: '', typed: true, hi: 0, top: 0});
+      return;
+    }
+    if (!cur || key !== curKey())
+      cur = {kind: kindOf(key), ref: key.slice(key.indexOf(':') + 1), q: '', typed: true, hi: 0, top: 0, reveal: false, seek: false};
+    Object.assign(cur, {q: '', typed: true, hi: spec.free ? -1 : 0, top: 0, seek: false});
+    if (spec.clear) spec.clear(el, cur);
+    paint();
+  }
+  function keep() {
+    const el = document.activeElement;
+    if (!cur || keyOf(el) !== curKey()) return null;
+    const list = listOf(el);
+    if (list && !list.hidden) cur.top = list.scrollTop;
+    hold = true;
+    Promise.resolve().then(() => { hold = false; });      // перерисовка не дошла до back — поле не остаётся «в перерисовке»
+    return {key: curKey(), a: el.selectionStart, b: el.selectionEnd, dir: el.selectionDirection};
+  }
+  function back(k) {
+    hold = false;
+    if (!k || !cur || k.key !== curKey()) return;
+    const el = find(k.key);
+    if (!el) { cur = null; rows = []; return; }
+    if (document.activeElement !== el) { mute = true; el.focus({preventScroll: true}); mute = false; }
+    try { el.setSelectionRange(k.a, k.b, k.dir || 'none'); } catch (err) { /* поле без выделения */ }
+    xsync(el);
+    paint();
+  }
+
+  // Ширина поля по самому длинному названию списка (вид с names; слова автора 2026-12-03: «как сейчас обрезанное поле это
+  // смотрится не очень»): текст меряется шрифтом самого поля (canvas), к нему — поля и рамка поля (и место крестика).
+  // Ряд — flex: поле получает flex-basis не меньше заданного страницей; сжаться в узком ряду ему не мешает ничего, поэтому
+  // шире своего ряда оно не станет. Ширина одна на список: тот же шрифт и те же названия — та же ширина.
+  let meter = null;
+  const fitMem = new Map();        // шрифт и названия -> ширина самого длинного (px)
+  function fit(el) {
+    const spec = specOf(el), box = boxOf(el), row = box && box.parentElement;
+    if (!spec || !spec.names || !row || !/flex/.test(getComputedStyle(row).display)) return;
+    const key = keyOf(el), names = spec.names(key.slice(key.indexOf(':') + 1)) || [];
+    if (!names.length) return;
+    const cs = getComputedStyle(el), font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const sig = JSON.stringify([font, names]);
+    let w = fitMem.get(sig);
+    if (w === undefined) {
+      if (!meter) meter = document.createElement('canvas').getContext('2d');
+      meter.font = font;
+      w = 0;
+      for (const s of names) w = Math.max(w, meter.measureText(String(s)).width);
+      if (fitMem.size > 50) fitMem.clear();
+      fitMem.set(sig, w);
+    }
+    const px = v => parseFloat(v) || 0;
+    const need = Math.ceil(w + px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth)) + 2;
+    if (box.dataset.pkbase === undefined) { box.style.flexBasis = ''; box.dataset.pkbase = px(getComputedStyle(box).flexBasis); }
+    const basis = Math.max(+box.dataset.pkbase, need) + 'px';
+    if (box.style.flexBasis !== basis) box.style.flexBasis = basis;
+  }
+  // поля, что появились на странице (перерисовка, окно поверх неё), подгоняются сразу — до того, как их увидят
+  new MutationObserver(recs => {
+    for (const r of recs) for (const n of r.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.matches('input[data-pick]')) fit(n);
+      else for (const el of n.querySelectorAll('input[data-pick]')) fit(el);
+    }
+  }).observe(document.documentElement, {childList: true, subtree: true});
+
+  document.addEventListener('focusin', e => {
+    const el = e.target, spec = specOf(el);
+    if (!spec) return;
+    if (keyOf(el) !== curKey()) {
+      const key = keyOf(el);
+      // новый фокус: fresh — весь список; query — список по тому, что скажет вид (название выбранного); иначе — по тому,
+      // что в поле. У fresh и query текст поля выделен — набор его заменит; в поле, пока не набирают, — выбранное
+      cur = {kind: kindOf(key), ref: key.slice(key.indexOf(':') + 1), q: '', typed: false, hi: spec.free ? -1 : 0, top: 0,
+        reveal: false, seek: true};
+      if (spec.query) cur.q = String(spec.query(cur, el) || '');
+      else if (!spec.fresh) Object.assign(cur, {q: el.value, typed: true});
+      if (spec.fresh || spec.query) el.select();
+      if (spec.focus) spec.focus(cur, el);
+    }
+    if (!mute) paint();
+  });
+  document.addEventListener('input', e => {
+    const el = e.target, spec = specOf(el);
+    if (!spec) return;
+    xsync(el);
+    if (!cur || keyOf(el) !== curKey()) return;
+    Object.assign(cur, {q: el.value, typed: true, hi: spec.free ? -1 : 0, top: 0});
+    if (spec.typed) spec.typed(el, cur);
+    paint();
+  });
+  document.addEventListener('keydown', e => {
+    const el = e.target, spec = specOf(el), k = e.key;
+    // набор через IME (японский, корейский…): Enter, стрелки и Esc — его, а не списка
+    if (!spec || !cur || keyOf(el) !== curKey() || e.isComposing || e.keyCode === 229) return;
+    if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'PageDown' || k === 'PageUp') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const list = listOf(el), first = list && list.querySelector('.pk-row');
+      if (list && list.hidden) { cur.reveal = true; paint(); return; }     // список закрылся — открыть, ничего не сдвигая
+      if (!rows.length) return;
+      const page = k === 'PageDown' || k === 'PageUp' ? Math.max(1, Math.floor((list ? list.clientHeight : 0) / (first ? first.offsetHeight || 30 : 30)) - 1) : 1;
+      const dir = k === 'ArrowDown' || k === 'PageDown' ? 1 : -1;
+      cur.hi = Math.max(0, Math.min(rows.length - 1, (cur.hi < 0 ? (dir > 0 ? -1 : 0) : cur.hi) + dir * page));
+      mark();
+    } else if (k === 'Enter') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const list = listOf(el);
+      if (spec.free && cur.hi < 0) { if (spec.enter) spec.enter(el, cur); else el.blur(); }
+      else if (rows.length && list && !list.hidden) commit(cur.hi, el);
+    } else if (k === 'Escape') {
+      // Esc — один шаг: список закрыт и поле отпущено, в поле снова выбранное. Это нажатие поле забирает себе: окно поверх
+      // страницы им не закроется (следующий Esc, уже без поля, — странице)
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (spec.esc) spec.esc(el, cur); else el.blur();
+    }
+  });
+  document.addEventListener('focusout', e => {
+    const el = e.target, spec = specOf(el);
+    if (!spec || hold) return;
+    if (cur && keyOf(el) === curKey()) {
+      const st = cur;
+      cur = null;
+      rows = [];
+      close(el);
+      if (spec.leave) spec.leave(el, st);
+      xsync(el);
+      return;
+    }
+    close(el);
+  });
+  // Значение не поместилось в поле, а своей подсказки у поля нет (tip) — подсказка поля = значение целиком; поместилось —
+  // подсказки нет (слово ведущей 2026-12-03 о названиях целей редактора «Русское (English)»: поле шире не делать).
+  // Ставится, когда на поле навели мышь — подсказку только так и видят, и ширина поля к этому времени уже настоящая
+  document.addEventListener('mouseover', e => {
+    const el = e.target;
+    if (!el || !el.dataset || el.dataset.pkfull === undefined || keyOf(el) === null) return;
+    const full = el.value && el.scrollWidth > el.clientWidth ? el.value : '';
+    if (full) { if (el.title !== full) el.title = full; } else if (el.hasAttribute('title')) el.removeAttribute('title');
+  });
+  // нажатие в списке и на крестике не двигает курсор (поле в работе — остаётся в нём, не в работе — не ставится в него);
+  // строка выбирается нажатием, крестик очищает поле; нажатие в поле с закрытым списком открывает его снова
+  document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.pk-list, .pk-x')) e.preventDefault(); });
+  document.addEventListener('click', e => {
+    const x = e.target.closest ? e.target.closest('[data-pkclear]') : null;
+    if (x) {
+      const el = boxOf(x) && boxOf(x).querySelector('input[data-pick]');
+      if (el) clear(el);
+      return;
+    }
+    if (cur && keyOf(e.target) !== null && keyOf(e.target) === curKey()) {
+      const list = listOf(e.target);
+      if (list && list.hidden) paint();
+      return;
+    }
+    const b = e.target.closest ? e.target.closest('.pk-list [data-pkrow]') : null;
+    if (!b || !cur) return;
+    const el = find(curKey());
+    if (!el || b.closest('.pk') !== el.closest('.pk')) return;
+    commit(+b.dataset.pkrow, el);
+  });
+  // прокрутка списка помнится (перерисовка страницы её не сбивает); страницу прокрутили или окно стало другим — список
+  // заново на своём месте
+  document.addEventListener('scroll', e => {
+    const list = e.target;
+    if (cur && list && list.classList && list.classList.contains('pk-list') && !list.hidden) cur.top = list.scrollTop;
+  }, true);
+  let frame = 0;
+  const replace = () => {
+    frame = 0;
+    const el = cur && find(curKey()), list = listOf(el);
+    if (list && !list.hidden) { const top = list.scrollTop; place(el, list); list.scrollTop = top; }
+  };
+  window.addEventListener('resize', () => { if (!frame) frame = requestAnimationFrame(replace); });
+  window.addEventListener('scroll', () => { if (!frame) frame = requestAnimationFrame(replace); }, {passive: true});
+
+  return {kind: (name, spec) => { kinds.set(name, spec); }, field, paint, keep, back, words, hit, fold, line, esc,
+    get cur() { return cur; }};
+})();
+</script>

@@ -207,7 +207,8 @@ def check_plan(bundle, root):
     try:
         if app.plan_error:
             return None, [], app.plan_error, ''
-        found = buildcheck.run(app.catalog, app.plan, app.tree_lines(), app.tree_geo('tree'), app.plan_problems, 'ru')
+        found = buildcheck.run(app.catalog, app.plan, app.tree_lines(), app.tree_geo('tree'), app.plan_problems, 'ru',
+                               atlas=app.tree_geo('atlas'))
         lines = []
         for f in found:
             where = ' · '.join(str(x) for x in (f.get('what'), f.get('where')) if x)
@@ -259,8 +260,12 @@ def read_plan_file(path):
     title = build.get('title').strip() if isinstance(build.get('title'), str) else ''
     if not title:
         raise Stop('у плана нет названия')
-    bundle = {'format': planlib.FORMAT, 'version': 1, 'uid': meta['uid'], 'title': title, 'groups': meta['groups'],
-              'route': route_text, 'build': build_text}
+    # Версию файла плана ставит программа по виду этапов (planlib.file_version): этапы нового вида — 2, и прежняя
+    # программа на таком файле говорит «обновите программу», а не замечание о полях. Что бы ни стояло в присланном
+    # файле, в каталог идёт та же версия, что пишет «Скачать файл плана»: у плана, поставленного из каталога, файл для
+    # обмена — те же байты, что файл каталога (planlib.bundle_sha — по ним программа узнаёт «у вас эта версия»).
+    bundle = {'format': planlib.FORMAT, 'version': planlib.file_version(build_text), 'uid': meta['uid'], 'title': title,
+              'groups': meta['groups'], 'route': route_text, 'build': build_text}
     return bundle, json.loads(route_text), build
 
 

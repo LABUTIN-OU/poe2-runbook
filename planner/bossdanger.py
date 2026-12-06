@@ -1,0 +1,699 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Насколько босс опасен герою: уровень (слова окна путевого камня), удары трёх видов — «убьёт», «может убить», «не
+убьёт» — долей от здоровья и энергощита героя, защита босса (его сопротивления); на шаге карт — сколько боссов тира
+какого вида. У боя одна задача — показать сложность и риск (слова автора после сборки 102): ступени «как защититься»
+здесь нет — улучшаться герой идёт в «Крафт».
+
+Числа ударов — только из каталога (catalog/data/<версия>/bosses.json.gz: сохранённый расчёт раздела «Боссы» сайта,
+сборщик catalog/build_bosses.py; верх и низ разброса); числа героя — модель «Крафта» (craftdesk.Desk.totals). Правила —
+задание work/bestiary/TASK-boss-kinds-2026-12-03.md (макет work/bestiary/boss-notes-mock, принят автором):
+
+  число удара      — урон по герою; броня режет физический удар A / (A + 12 × D), не больше 90%; сопротивление — не
+                     выше предела; у урона во времени ни крита, ни брони. Хаос снимает энергощит вдвое (вики игры,
+                     «Energy shield»): удар снимает O + C + min(C, щит / 2) — хаос C ложится на щит первым (порядок типов
+                     в ударе неизвестен), остальное O — как есть; урон во времени и луч — щит уходит со скоростью O + 2C,
+                     здоровье — O + C. Иммунитет к хаосу: урон хаосом 0, здоровье 1;
+  три меры удара   — hi: сильнейшее попадание с критом (+30%; у серии критует каждое попадание) — число строки; top:
+                     сильнейшее без крита; lo: слабейшее без крита (низ разброса). Свойства камня — на все три (прибавка к
+                     бонусу крита — только на hi);
+  вид удара        — «убьёт» (one): пропуск равен смерти — lo снимает всё; луч — слабейшими попаданиями за ONE_HITS;
+                     урон во времени — слабейший за ONE_SECONDS с; серия и комбинация — одним слабейшим попаданием.
+                     «Может убить» (may): hi снимает всё — «от N%» (N — lo), если и top снимает, иначе «только критом»;
+                     луч — сильнейшими за BEAM_HITS попаданий («убьют a–b попаданий»); урон во времени — сильнейший за
+                     DOT_SECONDS с («убьёт за a–b с»); серия — вся серия сильнейшими. «Не убьёт» (safe) — остальное;
+  уровень          — СМЕРТЕЛЬНО: есть удар «убьёт»; ТЯЖЕЛО: есть «может убить»; СНОСНО: самый сильный (число строки) от
+                     половины здоровья и энергощита; ЛЕГКО — меньше. Тир: СМЕРТЕЛЬНО — боссов с «убьёт» половина и
+                     больше; ТЯЖЕЛО — есть босс с «убьёт» или «может убить»; дальше — по уровням боссов;
+  строки           — «убьёт», «может убить», «не убьёт», внутри — по убыванию процента; у строки — чем бьёт (типы урона,
+                     больший вклад первым.
+
+Низа разброса в файле нет (каталог формата 1) — вид удара не выдумывается: боя без счёта нет, блок говорит «данных об
+ударах нет». Слов страницы здесь нет: модуль отдаёт числа, имена (на языке страницы, из каталога) и что сделать; слова —
+у страницы «Игра» (index.html, T())."""
+import gzip
+import json
+import math
+from pathlib import Path
+
+ELEMS = ('fire', 'cold', 'lightning', 'chaos')
+TYPES = ('physical',) + ELEMS        # типы урона по порядку сайта (колонка «Тип урона»)
+LEVELS = ('easy', 'fair', 'hard', 'deadly')
+KINDS = ('one', 'may', 'safe')       # вид удара: убьёт, может убить, не убьёт
+ONE_HITS = 3            # луч «убьёт» — слабейшими попаданиями за столько (слова автора 2026-12-03: «я бы сказал что за 3»)
+ONE_SECONDS = 1         # урон во времени «убьёт» — слабейший за столько секунд («ваншотом 1 секунду»)
+BEAM_HITS = 6           # луч «может убить» — сильнейшими попаданиями за столько
+DOT_SECONDS = 3         # урон во времени «может убить» — сильнейший за столько секунд
+
+_FILES = {}
+
+
+def load(cat):
+    """Удары боссов из каталога (bosses.json.gz в папке версии каталога) или None — файла нет. Читается один раз."""
+    if not cat or not cat.get('dir'):
+        return None
+    path = Path(cat['dir']) / 'bosses.json.gz'
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        return None
+    key = str(path)
+    got = _FILES.get(key)
+    if got is None or got[0] != stamp:
+        try:
+            got = _FILES[key] = (stamp, Data(json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))))
+        except (OSError, ValueError, EOFError, KeyError, TypeError):
+            got = _FILES[key] = (stamp, None)
+    return got[1]
+
+
+class Data:
+    """Файл ударов: боссы по слагу, по ключу расчёта (id записи справочника) и по id монстра игры."""
+
+    def __init__(self, body):
+        self.game = body['game']
+        # формат 2: у числа удара и низ разброса — вид удара по герою; формат 1 (старый каталог) — вида не выдумываем
+        self.kinds = (body.get('version') or 1) >= 2
+        self.crit = 1 + (body.get('crit') or 0) / 100.0
+        self.langs = list(body['langs'])
+        self.ands = list(body.get('and') or [])
+        self.units = body.get('units') or {}
+        self.names = body['names']
+        self.bosses = body['bosses']
+        self.by_key = {b['key']: s for s, b in self.bosses.items()}
+        self.by_monster = {}
+        for s, b in self.bosses.items():
+            for m in b.get('ids') or ():
+                self.by_monster.setdefault(m, []).append(s)
+        self.maps = [s for s, b in self.bosses.items() if b['section'] == 'maps']
+        # биомы карт (таблицы игры EndgameMapBiomes / EndgameMapLocations): [{id, name по языкам}], код зоны -> [id]
+        self.biomes = body.get('biomes') or []
+        # название значка узла атласа «мощный босс карты» по языкам (EndgameMapContent.Name) или None
+        self.powerful = body.get('powerful')
+        self.map_biomes = body.get('mapBiomes') or {}
+        # порядок биомов в строке карты — как на странице «Карты» сайта: сначала земля (вода, гора, трава, лес, болото,
+        # пустыня, океан, остров), потом города (id …City: эзомитов, фаридунцев, ваал, крепость Разлома, Ориат) — внутри
+        # каждой части по таблице игры
+        self.biome_rank = {b['id']: (b['id'].endswith('City'), i) for i, b in enumerate(self.biomes)}
+        self.memo = {}          # удары босса на уровне, готовые к счёту (threats); пары одного боя (joined)
+
+    def lang(self, code):
+        """Номер языка в списках имён: язык страницы, нет его — английский."""
+        return self.langs.index(code) if code in self.langs else self.langs.index('en') if 'en' in self.langs else 0
+
+    def unit(self, key, li):
+        """Единица числа удара словами сайта на языке li («в секунду»); '' — одиночный удар."""
+        return (self.units.get(key) or [''] * (li + 1))[li] if key else ''
+
+    def joined_name(self, slugs, li):
+        """Имя боя: один босс — его имя, пара одной карты — имена через «и» языка."""
+        names = list(dict.fromkeys(self.bosses[s]['name'][li] for s in slugs))
+        return (self.ands[li] if li < len(self.ands) else ' & ').join(names)
+
+    def zone_bosses(self, zone, monsters):
+        """Боссы зоны: monsters — id монстров зоны из каталога (areas.json, bosses). Монстр, который есть у нескольких
+        записей расчёта (босс акта и он же на карте), — запись, у которой эта зона среди мест; иначе — та, что накрывает
+        больше монстров зоны (пара). Запись, чьих монстров целиком накрывает другая запись зоны, — не отдельно."""
+        out = []
+        ms = [m for m in monsters or () if m in self.by_monster]
+        for m in ms:
+            cands = self.by_monster[m]
+            here = [s for s in cands if any(p['zone'] == zone for p in self.bosses[s]['places'])]
+            pick = here or sorted(cands, key=lambda s: (-len(set(self.bosses[s]['ids']) & set(ms)),
+                                                        self.bosses[s]['section'] == 'maps', s))[:1]
+            for s in pick:
+                if s not in out:
+                    out.append(s)
+        return [s for s in out if not any(o != s and set(self.bosses[s]['ids']) < set(self.bosses[o]['ids']) for o in out)]
+
+
+# --- герой -------------------------------------------------------------------------------------------------------
+
+def hero_of(tot, caps, ci=False):
+    """Числа героя для счёта: {life, es, pool, armour, res, cap, ci} из итогов «Крафта» (Desk.totals); None — модели нет.
+    ci — взят узел «Иммунитет к хаосу» (Chaos Inoculation, waystone.hero_traits): здоровье 1 — модель героя этот узел не
+    знает, — урон хаосом 0."""
+    if not tot or tot.get('life') is None:
+        return None
+    life, es = tot.get('life') or 0, tot.get('es') or 0
+    if ci:
+        life = 1
+    if life + es <= 0:
+        return None
+    return {'life': life, 'es': es, 'pool': life + es, 'armour': tot.get('armour') or 0,
+            'res': {e: tot.get('res_' + e) or 0 for e in ELEMS},
+            'cap': {e: (caps or {}).get('res_' + e, 75) for e in ELEMS}, 'ci': bool(ci)}
+
+
+
+
+def hero_key(hero):
+    """Признак чисел героя для памяти посчитанного: те же числа — те же ответы."""
+    if hero is None:
+        return None
+    return (hero['life'], hero['es'], hero['armour'], tuple(hero['res'][e] for e in ELEMS),
+            tuple(hero['cap'][e] for e in ELEMS), bool(hero.get('ci')))
+
+
+# --- удары -------------------------------------------------------------------------------------------------------
+
+def parts(types, hero, k=1.0, how='hit', st=None):
+    """Урон по герою от одного попадания (types — [(тип, число разброса)]); k — крит: (не хаосом, хаосом) — хаос снимает
+    энергощит вдвое. У героя с иммунитетом к хаосу урон хаосом — 0. st — свойства путевого камня (stone_parts)."""
+    if st:
+        return stone_parts(types, hero, k, how, st)
+    other = chaos = 0.0
+    res, cap, a = hero['res'], hero['cap'], hero['armour']
+    for t, hi in types:
+        d = hi * k
+        if t == 'physical':
+            if a and how != 'dot':
+                d *= 1 - min(0.9, a / (a + 12.0 * d))
+        else:
+            d *= 1 - min(res[t], cap[t]) / 100.0
+        if t == 'chaos':
+            chaos += 0.0 if hero.get('ci') else d
+        else:
+            other += d
+    return other, chaos
+
+
+def stone_parts(types, hero, k, how, st):
+    """parts со свойствами путевого камня. st (waystone.hit_mods): dmg — урон монстров +X% (весь урон); extra — {тип: X}:
+    X% всего урона удара сверх, этим типом; pen — пробивание сопротивлений стихиям; maxres — предел сопротивлений героя
+    ниже на X (и хаоса: в клиенте «maximum Player Resistances»); abreak — пробой брони: худший случай — брони нет. Прибавка
+    к бонусу крита (critm) — в k (split). Правила игры (вики, «Damage conversion», «Penetration»): прибавку «в виде
+    дополнительного урона» и пробивание получают только попадания, не урон во времени; пробивание не опускает
+    сопротивление ниже 0%. Без свойств, меняющих удар, — то же число, что parts без камня."""
+    hit = how != 'dot'
+    base = dict(types)
+    extra = st.get('extra') or {}
+    if hit and extra:
+        total = sum(base.values())
+        for e in sorted(extra):
+            base[e] = base.get(e, 0) + total * extra[e] / 100.0
+    inc = 1 + (st.get('dmg') or 0) / 100.0
+    res, cap = hero['res'], hero['cap']
+    a = 0 if st.get('abreak') else hero['armour']
+    drop, pen = st.get('maxres') or 0, (st.get('pen') or 0) if hit else 0
+    other = chaos = 0.0
+    for t, hi in base.items():
+        d = hi * inc * k
+        if t == 'physical':
+            if a and hit:
+                d *= 1 - min(0.9, a / (a + 12.0 * d))
+        else:
+            r = min(res[t], cap[t] - drop)
+            if pen and t != 'chaos' and r > 0:
+                r = max(0, r - pen)
+            d *= 1 - r / 100.0
+        if t == 'chaos':
+            chaos += 0.0 if hero.get('ci') else d
+        else:
+            other += d
+    return other, chaos
+
+
+def taken(types, hero, k=1.0, how='hit'):
+    """Урон по герою от одного попадания (types — [(тип, верх разброса)]); k — крит. Число сайта — без героя: щит здесь
+    не при чём."""
+    other, chaos = parts(types, hero, k, how)
+    return other + chaos
+
+
+def through(how, other, chaos, hero):
+    """Сколько удар снимает со здоровья и энергощита героя (хаос снимает щит вдвое). Удар (серия) — O + C + min(C, щит / 2):
+    хаос ложится на щит первым (порядок типов внутри удара неизвестен — худший случай). Урон во времени (в секунду) и луч
+    (за попадание) — запас, делённый на время до смерти: щит уходит со скоростью O + 2C, здоровье — O + C. Без хаоса или
+    без щита — просто O + C."""
+    es, both = hero['es'], other + chaos
+    if not chaos or es <= 0:
+        return both
+    if how in ('dot', 'beam'):
+        return hero['pool'] / (es / (other + 2 * chaos) + hero['life'] / both)
+    return both + min(chaos, es / 2.0)
+
+
+def threats(data, boss, level):
+    """Удары босса на уровне боя, готовые к счёту: [(how, сколько попаданий, per, [(тип, верх разброса)], удар)] — раз на
+    босса и уровень (память в data). Низ разброса — low."""
+    key = (id(boss), level)
+    got = data.memo.get(key)
+    if got is None or got[0] is not boss:
+        out = []
+        lv = str(level)
+        for a in boss['attacks']:
+            e = a['lv'].get(lv)
+            if e:
+                out.append((e[0], a.get('hits') or 1, a.get('per'), sorted(e[1].items()), a))
+        got = data.memo[key] = (boss, out)
+    return got[1]
+
+
+def low(a, level):
+    """Низ разброса удара a на уровне: [(тип, низ)]; в файле его нет (каталог формата 1) — None."""
+    e = a['lv'].get(str(level))
+    return sorted(e[2].items()) if e and len(e) > 2 else None
+
+
+def crit_of(data, st=None):
+    """Множитель крита монстра: прибавка расчёта (+30%) и бонус крита камня (critm)."""
+    return data.crit + st['critm'] / 100.0 if st and st.get('critm') else data.crit
+
+
+def split(data, how, n, types, hero, st=None):
+    """Наибольший урон по герою (не хаосом, хаосом): урон во времени — в секунду, без крита; луч — за попадание; удар —
+    вся серия. st — свойства путевого камня (stone_parts): прибавка к бонусу крита — к множителю крита."""
+    if how == 'dot':
+        return parts(types, hero, 1.0, how, st)
+    other, chaos = parts(types, hero, crit_of(data, st), how, st)
+    if how == 'beam':
+        return other, chaos
+    return other * n, chaos * n
+
+
+def value(data, how, n, types, hero, st=None):
+    """Сколько удар снимает со здоровья и энергощита героя (through): урон во времени — в секунду, луч — за попадание,
+    удар — вся серия. Без щита — наибольший урон по герою, как у сайта. st — свойства путевого камня."""
+    other, chaos = split(data, how, n, types, hero, st)
+    return through(how, other, chaos, hero)
+
+
+def unit_of(how, n, per):
+    """Ключ единицы числа удара (слова — Data.unit): урон во времени — в секунду, луч — за попадание, серия — n ударов,
+    комбинация — за серию, одиночный удар — ''."""
+    if how == 'dot':
+        return 'u_sec'
+    if how == 'beam':
+        return 'u_hit'
+    return ('u_hits_%d' % n) if n > 1 else 'u_combo' if per else ''
+
+
+def _through(how, types, hero, k, st, times=1.0):
+    other, chaos = parts(types, hero, k, how, st)
+    return through(how, other * times, chaos * times, hero)
+
+
+def kind(data, how, n, per, types, lows, hero, st=None):
+    """Вид удара по герою (правила — в начале модуля): {cls — one | may | safe, why — почему «может убить»: roll («от
+    N%»), crit («только критом»), hits (луч: «убьют a–b попаданий»), sec (урон во времени: «убьёт за a–b с»), '' — нет;
+    a, b — попаданий или секунд (у луча «убьёт» за 2–3 — a), hi — число строки (сильнейшее с критом: урон во времени —
+    в секунду, луч — за попадание, удар — вся серия), o, c — оно же не хаосом и хаосом, lo — слабейшее (у «от N%» — N)}.
+    Серия (n ударов) и комбинация (per — два удара): «убьёт» — одно слабейшее попадание; «может убить» — вся серия
+    сильнейшими с критом."""
+    pool = hero['pool']
+    kc = crit_of(data, st)
+    out = {'cls': 'safe', 'why': '', 'a': None, 'b': None}
+    if how == 'dot':
+        o, c = parts(types, hero, 1.0, how, st)
+        hi = through(how, o, c, hero)
+        lo = _through(how, lows, hero, 1.0, st)
+        fast, slow = (pool / hi if hi > 0 else math.inf), (pool / lo if lo > 0 else math.inf)
+        if slow <= ONE_SECONDS:
+            out['cls'] = 'one'
+        elif fast <= DOT_SECONDS:
+            out.update(cls='may', why='sec', a=fast, b=slow)
+    elif how == 'beam':
+        o, c = parts(types, hero, kc, how, st)
+        hi = through(how, o, c, hero)
+        top, lo = _through(how, types, hero, 1.0, st), _through(how, lows, hero, 1.0, st)
+        fast = int(pool // hi) + 1 if hi > 0 else math.inf
+        slow = int(pool // lo) + 1 if lo > 0 else math.inf
+        if slow <= ONE_HITS:
+            out.update(cls='one', a=slow if slow > 1 else None)
+        elif hi >= pool:
+            out.update(cls='may', why='roll' if top >= pool else 'crit')
+        elif fast <= BEAM_HITS:
+            out.update(cls='may', why='hits', a=fast, b=slow)
+    else:
+        # серия — числа одного попадания, n раз; комбинация — числа всех её ударов, одно попадание — половина
+        one = 0.5 if per and n == 1 else 1.0
+        o, c = parts(types, hero, kc, how, st)
+        o, c = o * n, c * n
+        hi = through(how, o, c, hero)
+        top, lo = _through(how, types, hero, 1.0, st, n), _through(how, lows, hero, 1.0, st, n)
+        if _through(how, lows, hero, 1.0, st, one) >= pool:
+            out['cls'] = 'one'
+        elif hi >= pool:
+            out.update(cls='may', why='roll' if top >= pool else 'crit')
+    out.update(hi=hi, o=o, c=c, lo=lo)
+    return out
+
+
+def rows_of(data, boss, level, hero, st=None):
+    """Удары босса против героя на уровне боя: [{key, n — номер имени, how, unit, value — число строки по герою, pct —
+    доля от здоровья и энергощита, cls, why, a, b, lo — слабейшее в процентах, o, c, hits, types — для type_split}]:
+    «убьёт», «может убить», «не убьёт», внутри — по убыванию процента. st — свойства путевого камня (stone_parts). Низа
+    разброса в файле нет — [] (вид удара не выдумываем)."""
+    pool, rows = hero['pool'], []
+    for how, n, per, types, a in threats(data, boss, level):
+        lows = low(a, level)
+        if lows is None:
+            return []
+        k = kind(data, how, n, per, types, lows, hero, st)
+        rows.append({'key': a['key'], 'n': a['n'], 'how': how, 'unit': unit_of(how, n, per), 'value': k['hi'],
+                     'pct': k['hi'] / pool * 100, 'lo': k['lo'] / pool * 100, 'cls': k['cls'], 'why': k['why'],
+                     'a': k['a'], 'b': k['b'], 'o': k['o'], 'c': k['c'], 'hits': n, 'types': types})
+    rows.sort(key=lambda r: (KINDS.index(r['cls']), -r['pct']))
+    return rows
+
+
+def type_split(data, how, n, types, hero, st=None):
+    """Урон удара по герою по типам: {тип: число} — split по одному типу (прибавка камня «в виде дополнительного урона» —
+    своим типом, как в stone_parts: только попадания). Сумма — то же, что split, без правила «хаос снимает энергощит
+    вдвое» (оно не про тип). Тип, что герою ничего не снимает (хаос при иммунитете), — 0."""
+    base, one = dict(types), st
+    if st and st.get('extra'):
+        one = dict(st, extra={})
+        if how != 'dot':
+            total = sum(base.values())
+            for e in sorted(st['extra']):
+                base[e] = base.get(e, 0) + total * st['extra'][e] / 100.0
+    return {t: sum(split(data, how, n, [(t, hi)], hero, one)) for t, hi in base.items()}
+
+
+def types_of(data, r, hero, st=None):
+    """Чем бьёт удар строки r (rows_of): типы урона, что что-то снимают герою, больший вклад первым (type_split); поровну —
+    по порядку сайта."""
+    got = type_split(data, r['how'], r['hits'], r['types'], hero, st)
+    return sorted((t for t, x in got.items() if x > 0), key=lambda t: (-got[t], TYPES.index(t)))
+
+
+def tally(rows):
+    """Сколько ударов какого вида: {one, may, safe}."""
+    out = {k: 0 for k in KINDS}
+    for r in rows:
+        out[r['cls']] += 1
+    return out
+
+
+def level_of(rows):
+    """Слово уровня боя: СМЕРТЕЛЬНО — есть удар «убьёт»; ТЯЖЕЛО — есть «может убить»; СНОСНО — самый сильный (число
+    строки) от половины здоровья и энергощита; ЛЕГКО — меньше. Ударов нет — None."""
+    if not rows:
+        return None
+    c = tally(rows)
+    return 'deadly' if c['one'] else 'hard' if c['may'] else 'fair' if max(r['pct'] for r in rows) >= 50 else 'easy'
+
+
+def counts_of(data, boss, level, hero, st=None):
+    """Сколько ударов босса какого вида (то же, что tally строк rows_of, без самих строк)."""
+    out = {k: 0 for k in KINDS}
+    for how, n, per, types, a in threats(data, boss, level):
+        lows = low(a, level)
+        if lows is not None:
+            out[kind(data, how, n, per, types, lows, hero, st)['cls']] += 1
+    return out
+
+
+
+
+# --- уровень боя -------------------------------------------------------------------------------------------------
+
+def pick_level(cands, level):
+    """Уровень расчёта для уровня боя: он сам, если посчитан; иначе ближайший посчитанный выше (сторона худшего);
+    выше всех — наибольший; неизвестен — наибольший."""
+    cands = sorted(cands)
+    if level is None:
+        return cands[-1]
+    if level in cands:
+        return level
+    return next((c for c in cands if c >= level), cands[-1])
+
+
+def fight_level(boss, zone, seen, interludes=None):
+    """Уровень боя. zone — код зоны шага босса (его место среди мест босса; нет — первое место); seen — {код зоны:
+    уровень по логу этого забега}. Зона уже была — её уровень из лога. Не была: пара Дрейвен — Азиния — худший (вторая
+    из пары на 1 выше); интерлюдия — её прибавка по логу, если в её зонах герой уже был, иначе +4 за каждую другую уже
+    начатую (interludes — {'P1': прибавка по логу, …}); прочее — уровень расчёта."""
+    place = next((p for p in boss['places'] if p['zone'] == zone), None) if zone else None
+    if place is None and boss['places']:
+        place = boss['places'][0]
+    cands = (place or {}).get('levels') or boss['levels']
+    code = (place or {}).get('zone')
+    if code in seen:
+        return pick_level(cands, seen[code])
+    if boss['kind'] == 'interlude' and code and len(cands) > 1:
+        mine = code.split('_')[0]
+        if mine in (interludes or {}):
+            return pick_level(cands, min(cands) + interludes[mine])
+        others = len([p for p in (interludes or {}) if p != mine])
+        return sorted(cands)[min(others, len(cands) - 1)]
+    if boss['kind'] in ('pair', 'tier'):
+        return max(cands)
+    return min(cands)
+
+
+def interlude_shift(levels, base):
+    """Прибавка уровня каждой начатой интерлюдии: {'P1': 4, …} по уровню её зоны в логе (levels — {код: уровень})
+    против уровня каталога (base — {код: уровень})."""
+    out = {}
+    for code, lv in levels.items():
+        if code[:1] == 'P' and '_' in code and base.get(code):
+            out.setdefault(code.split('_')[0], lv - base[code])
+    return out
+
+
+# --- блок босса --------------------------------------------------------------------------------------------------
+
+def joined(data, slugs):
+    """Удары нескольких записей одного боя (пара боссов одной карты) — как у одного босса: счёт и строки общие."""
+    if len(slugs) == 1:
+        return data.bosses[slugs[0]]
+    key = ('joined', tuple(slugs))
+    if key not in data.memo:
+        data.memo[key] = {'attacks': [a for s in slugs for a in data.bosses[s]['attacks']]}
+    return data.memo[key]
+
+
+def resist_of(data, slugs, li):
+    """Защита босса: сопротивления каждого босса боя [{name, res — {стихия: %} (пусто — сопротивлений нет)}] — только у
+    тех, чьи сопротивления известны (в файле нет ключа: у монстров боя они разные — строки нет)."""
+    return [{'name': data.bosses[s]['name'][li], 'res': dict(data.bosses[s]['resist'])}
+            for s in dict.fromkeys(slugs) if isinstance(data.bosses[s].get('resist'), dict)]
+
+
+def shown(pct):
+    """Доля в процентах для страницы — до десятой; меньше 100 не становится 100 (99,96 → 99,9): число не спорит с видом
+    удара (правка ведущей после пробы: «Число меньше 100 не печатается как 100»)."""
+    r = round(pct, 1)
+    return 99.9 if pct < 100 <= r else r
+
+
+def row_out(data, r, hero, li, st=None):
+    """Строка удара для страницы: {name, unit, pct, cls, why, a, b, lo, types — чем бьёт, больший вклад первым}. Числа
+    урона «по вам» странице не нужно (слова автора после 102): только доля запаса."""
+    return {'name': data.names[r['n']][li], 'unit': r['unit'], 'pct': shown(r['pct']), 'cls': r['cls'], 'why': r['why'], 'a': r['a'], 'b': r['b'], 'lo': shown(r['lo']),
+            'types': types_of(data, r, hero, st)}
+
+
+def block(data, slugs, level, hero, li):
+    """Удары одного босса (или пары одной карты: slugs — несколько записей, удары вместе) на уровне боя против героя:
+    {lv, c — сколько ударов какого вида, m, top — самый сильный в процентах, rows — строки (row_out), resist — защита
+    босса (resist_of), chaos — урон хаосом есть, а у героя щит}. Ударов на этом уровне нет или нет низа разброса
+    (каталог формата 1) — None."""
+    boss = joined(data, slugs)
+    rows = rows_of(data, boss, level, hero)
+    if not rows:
+        return None
+    return {'lv': level_of(rows), 'c': tally(rows), 'm': len(rows), 'top': max(r['pct'] for r in rows),
+            'rows': [row_out(data, r, hero, li) for r in rows],
+            'resist': resist_of(data, slugs, li),
+            # условие «хаос снимает энергощит вдвое» (подсказка слова уровня) — там, где правило что-то меняет: урон
+            # хаосом есть, щит есть
+            'chaos': hero['es'] > 0 and any(r['c'] > 0 for r in rows)}
+
+
+# --- боссы карт тира ---------------------------------------------------------------------------------------------
+
+def stage(data, hero, zone_level, st=None):
+    """Боссы карт на уровне зоны: [(слаг, уровень, сколько ударов какого вида, всего, строки)] и сколько боссов какого
+    вида (worst). st — свойства путевого камня (stone_parts)."""
+    out = []
+    for s in data.maps:
+        rows = rows_of(data, data.bosses[s], zone_level, hero, st)
+        if rows:
+            out.append((s, level_of(rows), tally(rows), len(rows), rows))
+    return out, worst([x[2] for x in out])
+
+
+def worst(counts):
+    """Боссы по худшему удару: {one — есть «убьёт», may — только «может убить», safe — ни того, ни другого}."""
+    out = {k: 0 for k in KINDS}
+    for c in counts:
+        out['one' if c['one'] else 'may' if c['may'] else 'safe'] += 1
+    return out
+
+
+def stage_counts(data, hero, zone_level, st=None):
+    """Сколько боссов карт на уровне зоны какого вида по худшему удару (worst; то же, что stage, без строк). Низа
+    разброса в файле нет — None."""
+    if not data.kinds:
+        return None
+    return worst([counts_of(data, data.bosses[s], zone_level, hero, st) for s in data.maps
+                  if threats(data, data.bosses[s], zone_level)])
+
+
+def stage_level(c, any_fair):
+    """Слово уровня тира: СМЕРТЕЛЬНО — боссов с ударом «убьёт» половина и больше; ТЯЖЕЛО — есть босс с «убьёт» или
+    «может убить»; СНОСНО — есть босс уровня СНОСНО; иначе ЛЕГКО."""
+    total = sum(c.values())
+    return ('deadly' if c['one'] and c['one'] * 2 >= total else 'hard' if c['one'] or c['may']
+            else 'fair' if any_fair else 'easy')
+
+
+def map_rows(data, bosses, li):
+    """Карты тира для поиска «Карта или босс»: строка — карта, не название (правка ведущего 5). Карта — зоны с одним
+    названием на языке страницы и одним набором боссов: варианты одной карты (обычная и квестовая «Медная цитадель»,
+    «Башня Предтеч» разных биомов) — одна строка, удары каждого босса по разу; пара боссов одной зоны — одна строка,
+    удары обоих. Разные карты с одним названием («Ручей» — Creek и Spring; «Башня Предтеч» — обычная и первая башня
+    атласа) — разные строки, у каждой biomes — биомы её зон названиями игры (окно узла атласа пишет «Биом: …»): по ним
+    игрок отличит одну от другой; у неодноимённых biomes нет, у карты без биома — пустой список. На странице не на
+    английском у строки ещё mapEn и bossEn — английские названия карты и босса: поле «Карта или босс» ищет и по ним.
+    bosses — stage(): строки ударов уже посчитаны. [{map, biomes?, boss, mapEn?, bossEn?, keys — слаги боссов, lv, c —
+    сколько ударов какого вида, m, top}], по названию."""
+    rows_at = {}
+    en = data.lang('en')
+    at, name_at, en_at = {}, {}, {}  # зона -> её боссы (по порядку stage), её название на языке страницы и по-английски
+    for s, _lvl, _c, _m, rows in bosses:
+        rows_at[s] = rows
+        for p in data.bosses[s]['places']:
+            got = at.setdefault(p['zone'], [])
+            if s not in got:
+                got.append(s)
+            name_at.setdefault(p['zone'], p['name'][li])
+            en_at.setdefault(p['zone'], p['name'][en])
+    maps = {}                        # (название, набор боссов) -> (боссы по порядку, зоны)
+    for z, slugs in at.items():
+        maps.setdefault((name_at[z], frozenset(slugs)), (slugs, []))[1].append(z)
+    same = {}
+    for name, _set in maps:
+        same[name] = same.get(name, 0) + 1
+    sep = data.ands[li] if li < len(data.ands) else ' & '
+    out = []
+    for (name, _set), (slugs, zones) in maps.items():
+        rows = [r for s in slugs for r in rows_at[s]]
+        rec = {'map': name, 'boss': sep.join(dict.fromkeys(data.bosses[s]['name'][li] for s in slugs)),
+               'keys': list(slugs), 'lv': level_of(rows), 'c': tally(rows), 'm': len(rows),
+               'top': shown(max(r['pct'] for r in rows))}
+        if li != en:
+            rec['mapEn'] = ' '.join(dict.fromkeys(en_at[z] for z in zones))
+            rec['bossEn'] = (data.ands[en] if en < len(data.ands) else ' & ').join(
+                dict.fromkeys(data.bosses[s]['name'][en] for s in slugs))
+        if same[name] > 1:
+            rec['biomes'] = biome_names(data, zones, li)
+        out.append(rec)
+    # одноимённые — рядом: сначала с биомами (по их названиям), карта без биома — последней
+    out.sort(key=lambda r: (_name_key(r['map']), not r.get('biomes'), [_name_key(x) for x in r.get('biomes') or ()]))
+    return out
+
+
+def biome_names(data, zones, li):
+    """Биомы зон карты названиями игры на языке li, по порядку страницы «Карты» сайта (Data.biome_rank)."""
+    ids = {i for z in zones for i in data.map_biomes.get(z, ())}
+    got = sorted((b for b in data.biomes if b['id'] in ids), key=lambda b: data.biome_rank[b['id']])
+    return [b['name'][li] for b in got]
+
+
+def _name_key(x):
+    return x.lower().replace('ё', 'е')
+
+
+def biome_rows(data, bosses, li):
+    """Где безопаснее (макет 2, biome_rows): строка на биом — сколько у него карт с боссом, на каких из них ни один удар
+    босса не «убьёт» и не «может убить» (пара боссов одной карты — по ударам обоих), какая доля ударов боссов биома
+    «убьёт» или «может убить». Биомы с одним и тем же набором карт (вода и океан) — одной строкой. Первым — биом, где
+    доля таких карт выше; поровну — где опасных ударов меньше. bosses — stage(): строки ударов уже посчитаны. [{name,
+    maps, safe — названия карт, share}]."""
+    if not data.biomes:
+        return []
+    by_zone = {}
+    for s, _lvl, _c, _m, rows in bosses:
+        for p in data.bosses[s]['places']:
+            by_zone.setdefault(p['zone'], [p['name'][li], []])[1].extend(rows)
+    groups = {}
+    for bio in data.biomes:
+        zones = frozenset(z for z in by_zone if bio['id'] in data.map_biomes.get(z, ()))
+        if zones:
+            groups.setdefault(zones, []).append(bio['name'][li])
+    sep = data.ands[li] if li < len(data.ands) else ' & '
+    out = []
+    for zones, names in groups.items():
+        bad = sum(1 for z in zones for r in by_zone[z][1] if r['cls'] != 'safe')
+        total = sum(len(by_zone[z][1]) for z in zones)
+        # разные карты на языке страницы бывают названы одинаково («Ручей» — Creek и Spring): игрок видит на атласе только
+        # название, поэтому название — в списке, лишь когда босс не опасен ни на одной карте биома с этим названием
+        ok = {}
+        for z in zones:
+            name = by_zone[z][0]
+            ok[name] = ok.get(name, True) and all(r['cls'] == 'safe' for r in by_zone[z][1])
+        safe = sorted((n for n, good in ok.items() if good), key=_name_key)
+        out.append({'name': sep.join(names), 'maps': len(zones), 'safe': safe, 'share': bad / total if total else 0.0})
+    out.sort(key=lambda x: (-len(x['safe']) / x['maps'], x['share']))
+    return out
+
+
+def tier_block(data, hero, zone_level, li):
+    """«Боссы карт T<N>»: уровень и сколько боссов какого вида по худшему удару (c: «с одного удара убьют N из M боссов ·
+    могут убить ещё K»); где безопаснее — по биомам (карты, где ни один удар босса не «убьёт» и не «может убить»; у пары
+    одной карты — по ударам обоих); сколько боссов какого уровня; карты по названию для поиска (у каждой — бой её боссов
+    на этом уровне считает сервер отдельным запросом). Как защититься от боссов тира, здесь нет: совет «чем добрать» —
+    дело «Крафта» (слова автора 2026-12-03). Боссов карт на уровне нет (или нет низа разброса в файле) — None."""
+    bosses, c = stage(data, hero, zone_level)
+    total = len(bosses)
+    if not total:
+        return None
+    groups = [{'lv': key, 'n': sum(1 for x in bosses if x[1] == key)} for key in ('deadly', 'hard', 'fair', 'easy')
+              if any(x[1] == key for x in bosses)]
+    return {'lv': stage_level(c, any(x[1] == 'fair' for x in bosses)), 'c': c, 'm': total, 'groups': groups,
+            'maps': map_rows(data, bosses, li), 'biomes': biome_rows(data, bosses, li),
+            'chaos': hero['es'] > 0 and any(r['c'] > 0 for x in bosses for r in x[4])}
+
+
+# --- путевой камень: боссы карт его тира с его свойствами ---------------------------------------------------------
+
+def _values(data, hero, zone_level, st):
+    """Меры всех ударов боссов карт на уровне зоны (value) по порядку: босс за боссом, удар за ударом."""
+    return [value(data, how, n, types, hero, st) for s in data.maps
+            for how, n, _per, types, _a in threats(data, data.bosses[s], zone_level)]
+
+
+def more(before, after):
+    """На сколько процентов в среднем больше урона по герою: среднее отношения мер одних и тех же ударов (с камнем / без)
+    минус 1; ударов, что что-то снимают, нет — 0."""
+    got = [b / a for a, b in zip(before, after) if a > 0]
+    return (sum(got) / len(got) - 1) * 100 if got else 0.0
+
+
+def stone_tier(data, hero, zone_level, li, st, singles):
+    """«Боссы карт T<N> с этим камнем» в окне путевого камня: тот же счёт, что у tier_block, со свойствами камня st
+    (stone_parts), и рядом — то же без камня.
+
+    {lv, c, m — уровень и сколько боссов какого вида с камнем; c0 — без камня; maps — карты для поиска (map_rows с
+    камнем), у каждой c0 — сколько её ударов какого вида без камня, resist — защита её боссов (resist_of); hits — {слаг:
+    строки ударов босса с камнем (row_out) и pct0 — число строки без камня}; more — {ключ: на сколько процентов в среднем больше урона по герою от ударов боссов
+    тира с одним этим свойством} (singles — {ключ: st одного свойства}); chaos — есть урон хаосом и щит}. Боссов карт на
+    уровне зоны нет (или нет низа разброса в файле) — None."""
+    full, c1 = stage(data, hero, zone_level, st)
+    total = len(full)
+    if not total:
+        return None
+    base, c0 = stage(data, hero, zone_level) if st else (full, c1)
+    counts0 = {s: c for s, _lvl, c, _m, _rows in base}
+    rows0 = {s: rows for s, _lvl, _c, _m, rows in base}
+    maps = [dict(m, c0={k: sum(counts0.get(s, {}).get(k, 0) for s in m['keys']) for k in KINDS},
+                 resist=resist_of(data, m['keys'], li)) for m in map_rows(data, full, li)]
+    pool, hits = hero['pool'], {}
+    for s, _lvl, _c, _m, rows in full:
+        before = {r['key']: r['value'] for r in rows0.get(s, ())}
+        hits[s] = [dict(row_out(data, r, hero, li, st), pct0=shown(before.get(r['key'], r['value']) / pool * 100))
+                   for r in rows]
+    before = _values(data, hero, zone_level, None)
+    # «Где безопаснее» и «Боссов: …» в карточке камня не нужны (слова автора 2026-12-03: «там интересует конкретный
+    # босс… в игре нужно быстро принимать решения») — они в блоке боссов «Игры» (tier_block)
+    return {'lv': stage_level(c1, any(x[1] == 'fair' for x in full)), 'c': c1, 'm': total, 'c0': c0,
+            'maps': maps, 'hits': hits, 'more': {key: more(before, _values(data, hero, zone_level, one))
+                                                 for key, one in (singles or {}).items()},
+            'chaos': hero['es'] > 0 and any(r['c'] > 0 for x in full for r in x[4])}

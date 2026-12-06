@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="{{root}}assets/site.css">
 <script src="{{root}}assets/lang.js"></script>
 <script src="{{root}}assets/config.js" defer></script>
-<script src="{{root}}assets/site.js" defer></script>
+<script src="{{root}}assets/site.js" defer></script>{{extra_head}}
 </head>
 <body class="p-{{page}}">
 
@@ -34,6 +34,8 @@
   <div class="wrap bar-in">
     <a class="brand" href="{{brand_href}}"><img src="{{root}}assets/icon.png" width="28" height="28" alt="">PoE2 Runbook</a>
     <nav class="bar-nav" aria-label="{{w nav}}">
+      <a class="nav-link{{bosses_here}}" href="{{bosses}}">{{w bosses}}</a>
+      <a class="nav-link{{emotions_here}}" href="{{emotions}}">{{w emotions}}</a>
       <details class="langs">
         <summary class="lang"><span class="ln">{{lang_name}}</span><span class="lc">{{lang_code}}</span><span aria-hidden="true"> ▾</span></summary>
         <div class="langs-menu">{{lang_menu}}</div>

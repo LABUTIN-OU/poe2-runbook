@@ -1,0 +1,179 @@
+/* Раздел «Жидкие эмоции»: поверх site.css и boss.css — те же цвета, шрифты, строки таблиц и кнопки.
+   Своё здесь — лестница эмоций, строка рецепта с иконкой узла, список самоцветов. Правится тут (work/site/src/emotions);
+   сборка кладёт файл в assets/. Картинки — assets/emo/. */
+.emo-page .boss-en{margin-top:6px!important}
+.emo-page .blk{padding-top:46px}
+
+/* ---------- лестница: группы по тому, где эмоции падают; в группе — по порядку обмена.
+   Стоит над полем поиска и остаётся на месте, когда что-то ищут: найденный рецепт сверяют с ней ---------- */
+.emo-scheme{margin-top:28px}
+.ladder{display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px 0;margin:0;padding:0;list-style:none}
+.ladder.potent{margin-top:24px}
+.lgrp{display:flex;flex-direction:column;gap:10px;min-width:0}
+.lsrc{padding-top:6px;border-top:1px solid rgba(255,255,255,.26);color:var(--muted);font-size:13px;line-height:1.3;white-space:nowrap}
+.lrow{display:flex;flex-wrap:wrap;gap:10px 0;margin:0;padding:0;list-style:none}
+.lemo{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:46px;font-size:14px;font-weight:600;
+  line-height:1.2}
+.lemo img{width:40px;height:40px}
+/* стрелка обмена — перед каждой эмоцией лестницы, кроме первой */
+.ladder:not(.potent) .lemo{padding-left:28px}
+.ladder:not(.potent) .lemo::before{content:"→";position:absolute;left:7px;top:9px;color:var(--faint);font-size:15px;font-weight:400}
+.ladder:not(.potent) .lgrp:first-child .lemo:first-child{padding-left:0}
+.ladder:not(.potent) .lgrp:first-child .lemo:first-child::before{content:none}
+.ladder:not(.potent) .lgrp + .lgrp .lsrc{margin-left:28px}
+.ladder.potent .lemo + .lemo{margin-left:24px}
+.page .ladder-rule{margin:12px 0 0;max-width:none;color:var(--muted);font-size:15px}
+
+/* поле поиска — под схемой; под ним число найденного */
+.emo-find{margin-top:30px}
+.emo-find .boss-search{margin-top:0}
+.emo-find .found{margin:12px 0 0}
+
+/* что к чему — строки «подпись слева, суть справа», как на странице босса */
+.facts.emo-facts{margin-top:26px}
+.emo-facts .row{grid-template-columns:minmax(0,12.5em) minmax(0,1fr);gap:2px 18px;padding:9px 0;font-size:16px}
+.emo-facts .k{color:var(--muted);font-weight:400}
+.emo-facts .v{color:var(--ink)}
+.emo-facts a{color:inherit;text-decoration:underline;text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px}
+.emo-facts a:hover{color:var(--accent);text-decoration-color:currentColor}
+.emo-head .facts.emo-facts{margin-top:22px}
+
+/* ---------- рецепты амулета: узел с его иконкой, что даёт, три эмоции по порядку ---------- */
+.tier-switch{margin-top:14px}
+.rec-sec .map-table{margin-top:12px}
+.rec-table td{padding-top:12px;padding-bottom:12px;vertical-align:top}
+.rec-table .c-node{width:28%}
+.rec-table .c-rec{width:calc(var(--rw,92px)*3 + 36px)}
+.rec-table td.c-gives{font-size:15px}
+/* узел — слева его иконка с дерева игры (круглая, как там), справа название; у узла без иконки место остаётся пустым */
+.nd{display:flex;align-items:flex-start;gap:12px}
+.ni{flex:none;width:40px;height:40px;border-radius:50%}
+.nn{min-width:0;padding-top:1px}
+.nn .map-en{display:block;margin:1px 0 0;white-space:normal}
+/* каждое свойство узла — свой пункт: между пунктами просвет заметно больше, чем между строками одного пункта */
+.st{display:block}
+.st + .st{margin-top:9px}
+/* рецепт — три ячейки одной ширины, как в лестнице: картинка, под ней слово; стрелка — между ячейками.
+   Ширина ячейки — по самому длинному слову эмоции на языке страницы (класс rw-… у страницы), поэтому картинки
+   стоят столбцами */
+.rw-100{--rw:100px}
+.rw-108{--rw:108px}
+.rw-116{--rw:116px}
+.rw-124{--rw:124px}
+.rec{display:flex;align-items:flex-start}
+.re{position:relative;flex:none;width:var(--rw,92px);padding-top:45px;background:no-repeat 50% 0/40px 40px;font-size:14px;
+  font-weight:600;line-height:1.2;text-align:center;white-space:nowrap}
+.re + .re{margin-left:18px}
+.re + .re::before{content:"→";position:absolute;left:-16px;top:10px;color:var(--faint);font-size:15px;font-weight:400}
+/* под эмоцией, которая падает не на любых картах, — с каких */
+.re i{display:block;margin-top:2px;color:var(--muted);font-size:12.5px;font-style:normal;font-weight:400}
+.rec-sec .found{margin:16px 0 0}
+/* картинка эмоции — фоном ячейки рецепта: 13 файлов на 2 600 ячеек */
+.e-ire{background-image:url(emo/ire.webp)}
+.e-guilt{background-image:url(emo/guilt.webp)}
+.e-greed{background-image:url(emo/greed.webp)}
+.e-paranoia{background-image:url(emo/paranoia.webp)}
+.e-envy{background-image:url(emo/envy.webp)}
+.e-disgust{background-image:url(emo/disgust.webp)}
+.e-despair{background-image:url(emo/despair.webp)}
+.e-fear{background-image:url(emo/fear.webp)}
+.e-suffering{background-image:url(emo/suffering.webp)}
+.e-isolation{background-image:url(emo/isolation.webp)}
+.e-melancholy{background-image:url(emo/melancholy.webp)}
+.e-ferocity{background-image:url(emo/ferocity.webp)}
+.e-contempt{background-image:url(emo/contempt.webp)}
+
+/* пока в поле поиска что-то есть — под схемой только найденные рецепты: строки правил и оглавление прячутся */
+.searching #facts,.searching #toc{display:none}
+.searching #hidden,.searching #recipes{padding-top:26px}
+
+/* ---------- самоцветы: строка — эмоция; справа — что она ставит на самоцвет каждого вида ---------- */
+.jewel-switch{margin-top:18px}
+.jw-list{margin:12px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.jw-row{display:grid;grid-template-columns:minmax(0,36%) minmax(0,1fr);align-items:center;gap:0 20px;padding:14px 0;
+  border-bottom:1px solid var(--line)}
+.je{display:flex;align-items:center;gap:14px;min-width:0;font-size:16px;line-height:1.35}
+.je img{flex:none;width:56px;height:56px}
+.jn{min-width:0}
+.jn .map-en{display:block;margin:1px 0 0;white-space:normal}
+.jls{margin:0;padding:0;list-style:none;font-size:15px;line-height:20px}
+/* строка свойства: самоцвет · префикс или суффикс · текст игры; текст во всех строках начинается с одной вертикали */
+.jl{display:grid;grid-template-columns:62px var(--pw,62px) minmax(0,1fr);align-items:baseline}
+.jl + .jl{margin-top:9px}
+.jl[hidden]{display:none}
+.jg{align-self:start;display:flex;align-items:center;height:20px}
+.ji{flex:none;width:24px;height:24px}
+.jword,.pos{color:var(--muted);font-size:13px}
+.pos{padding-right:8px}
+.jlead{color:var(--muted)}
+/* свойство для любого самоцвета: при «Все» — все четыре самоцвета внахлёст, при выбранном виде — он один */
+.ja + .ja{margin-left:-13px}
+.emo-page[data-j] .ja{display:none;margin-left:0}
+.emo-page[data-j="ruby"] .ja-ruby,.emo-page[data-j="sapphire"] .ja-sapphire,.emo-page[data-j="emerald"] .ja-emerald,
+.emo-page[data-j="diamond"] .ja-diamond{display:block}
+/* слово «префикс» / «суффикс» длиннее на части языков */
+:lang(ja) .jl,:lang(th) .jl{--pw:96px}
+:lang(de) .jl,:lang(es) .jl,:lang(fr) .jl,:lang(pt) .jl{--pw:66px}
+
+/* лестница целиком в строку не входит: первая группа — во всю ширину, три поздние эмоции — одной строкой под ней */
+@media (max-width:960px){
+  .ladder:not(.potent) .lgrp:first-child{flex-basis:100%}
+}
+/* таблица рецептов в окне уже 940 px («Даёт» стало бы уже 320 px): строка — узел, под ним что даёт и рецепт —
+   как у .map-table на телефоне. На языках с длинными словами эмоций (ячейка рецепта шире) — уже с 1040 px */
+@media (max-width:940px){
+  .rec-table,.rec-table tbody,.rec-table tr,.rec-table td{display:block}
+  .rec-table thead{display:none}
+  .rec-table tr{padding:12px 0;border-bottom:1px solid var(--line)}
+  .rec-table tr[hidden]{display:none}
+  .rec-table td{width:auto!important;padding:0!important;border:0}
+  .rec-table td.c-gives{margin-top:8px}
+  .rec-table .c-rec{margin-top:12px}
+}
+@media (max-width:1040px){
+  :is(.rw-108,.rw-116,.rw-124) :is(.rec-table,.rec-table tbody,.rec-table tr,.rec-table td){display:block}
+  :is(.rw-108,.rw-116,.rw-124) .rec-table thead{display:none}
+  :is(.rw-108,.rw-116,.rw-124) .rec-table tr{padding:12px 0;border-bottom:1px solid var(--line)}
+  :is(.rw-108,.rw-116,.rw-124) .rec-table tr[hidden]{display:none}
+  :is(.rw-108,.rw-116,.rw-124) .rec-table td{width:auto!important;padding:0!important;border:0}
+  :is(.rw-108,.rw-116,.rw-124) .rec-table td.c-gives{margin-top:8px}
+  :is(.rw-108,.rw-116,.rw-124) .rec-table .c-rec{margin-top:12px}
+}
+@media (max-width:760px){
+  .jw-row{grid-template-columns:minmax(0,1fr);gap:10px 0;padding:12px 0}
+}
+@media (max-width:640px){
+  .emo-scheme{margin-top:20px}
+  .ladder{gap:14px 0}
+  .ladder.potent{margin-top:16px}
+  .lsrc{white-space:normal}
+  .lemo{min-width:40px;font-size:13px}
+  .lemo img{width:32px;height:32px}
+  .ladder:not(.potent) .lemo{padding-left:22px}
+  .ladder:not(.potent) .lemo::before{left:5px;top:6px}
+  .ladder:not(.potent) .lgrp + .lgrp .lsrc{margin-left:22px}
+  .ladder.potent .lemo + .lemo{margin-left:18px}
+  .page .ladder-rule{font-size:14px}
+  .emo-find{margin-top:22px}
+  .facts.emo-facts{margin-top:18px}
+  .emo-facts .row{grid-template-columns:minmax(0,1fr);padding:8px 0;font-size:15px}
+  .emo-page .blk{padding-top:34px}
+  .rec-table td.c-gives{font-size:14.5px}
+  .jls{font-size:14.5px}
+  .jl{grid-template-columns:52px var(--pw,60px) minmax(0,1fr)}
+  .ji{width:22px;height:22px}
+  .ja + .ja{margin-left:-14px}
+  .emo-page[data-j] .ja{margin-left:0}
+  /* пять кнопок вида самоцвета — в одну строку и на телефоне */
+  .jewel-switch{gap:6px}
+  .jewel-switch .ls-btn{padding:6px 10px;font-size:13.5px}
+}
+/* рецепт на узком телефоне: три ячейки делят ширину страницы, картинки те же; длинные слова — чуть мельче */
+@media (max-width:400px){
+  .re{width:min(var(--rw,92px),calc((100vw - 76px)/3));font-size:13.5px}
+  .re + .re{margin-left:14px}
+  .re + .re::before{left:-14px}
+  .rw-108 .re,.rw-116 .re,.rw-124 .re{font-size:12.5px}
+  .jewel-switch{gap:5px}
+  .jewel-switch .ls-btn{padding:5px 8px;font-size:13px}
+}

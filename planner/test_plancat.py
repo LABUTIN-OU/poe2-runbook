@@ -24,10 +24,13 @@ import planlib  # noqa: E402
 import signed  # noqa: E402
 import update  # noqa: E402
 from test_planlib import CHAR_SCREEN, Lib, ROUTE, area, build, ln, text  # noqa: E402
+import appversion  # noqa: E402
 from test_update import OPENSSL, Key  # noqa: E402
 
 HAVE = sys.platform == 'win32' and bool(OPENSSL)
 BASE = 'https://poe2.labutin.gg/plans/'
+# версия игры программы — по её каталогу данных: план каталога для этой версии игры — «свой», не «для другой версии»
+GAME = appversion.stem((HERE.parent / 'catalog' / 'data' / 'current.txt').read_text(encoding='utf-8').strip()) or '0.5.5'
 
 
 def sha(data):
@@ -55,7 +58,7 @@ class Site:
 def entry(uid, version, data, **over):
     """Запись каталога о файле плана data (байты), как её пишет инструмент одобрения."""
     e = {'uid': uid, 'version': version, 'title': {'ru': 'План %s' % uid, 'en': 'Plan %s' % uid},
-         'author': {'name': 'Автор плана', 'url': 'https://example.org/author'}, 'game': '0.5.5', 'class': 'Sorceress',
+         'author': {'name': 'Автор плана', 'url': 'https://example.org/author'}, 'game': GAME, 'class': 'Sorceress',
          'ascendancy': 'Disciple of Varashta', 'tags': ['hc', 'ssf'], 'langs': ['ru'],
          'summary': {'ru': 'О плане', 'en': 'About the plan'}, 'changed': {'ru': 'Что нового %d' % version, 'en': 'New %d' % version},
          'published': '2026-11-%02d' % (20 + version),
@@ -132,7 +135,7 @@ class IndexTest(unittest.TestCase):
         self.assertEqual([(e['uid'], e['version']) for e in got['plans']], [('aaa111', 3)])     # повтор метки — первая
         e = got['plans'][0]
         self.assertEqual((e['cls'], e['asc'], e['game'], e['tags'], e['published']),
-                         ('Sorceress', 'Disciple of Varashta', '0.5.5', ['hc', 'ssf'], '2026-11-23'))
+                         ('Sorceress', 'Disciple of Varashta', GAME, ['hc', 'ssf'], '2026-11-23'))
         self.assertNotIn('extra', e)
 
     def test_hostile_texts_stay_text_and_links_only_http(self):
@@ -301,7 +304,7 @@ class ProgramTest(Lib):
         row = self.rows(app)['witch01']
         self.assertEqual((row['state'], row['have'], row['plan'], row['title'], row['author']['name']),
                          ('new', None, None, 'План witch01', 'Автор плана'))
-        self.assertEqual((row['cls'], row['asc'], row['game'], row['other']), ('Чародейка', 'Ученица Варашты', '0.5.5', False))
+        self.assertEqual((row['cls'], row['asc'], row['game'], row['other']), ('Чародейка', 'Ученица Варашты', GAME, False))
         self.assertEqual(self.rows(app, 'de')['witch01']['cls'], 'Zauberin')    # названия из данных игры на языке страницы
         # «Поставить»: план в библиотеке — полученный (только для просмотра), с версией и автором из каталога
         res = app.plancat_get('witch01')

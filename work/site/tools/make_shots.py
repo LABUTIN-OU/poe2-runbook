@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """Raw pictures of the program for its site — from a trial copy with a fictional hero, never from the player's own data.
 
-    python -X utf8 make_shots.py <program folder with planner/> <project> <work dir> <out dir> <language code> [port]
+    python -X utf8 make_shots.py <program folder with planner/> <project> <work dir> <out dir> <language code> [port] [names]
 
 One run for one language (any language of the program): fresh trial data in that language of the game client
 (prep_trial.py) -> the program's server on a free port (every data path inside the work dir; --offline: no request
 leaves the computer) -> an ordinary state of the hero (dress_trial.py) -> pictures in a hidden Chrome. The program
 shows its pages in the client's language by itself. Each picture is taken twice as dense as it is shown at its largest
 on the site, so nothing is resampled afterwards (pack_shots.py only places two of them on a canvas). The server is
-this script's own child and is stopped at the end.
+this script's own child and is stopped at the end. «names» — only these pictures, by their names with commas
+(craft,boss); without it — all of them.
 
 What is taken (names get the language at the end; «shown» is the largest width on the page, set by the sample):
   window  the «Игра» page in the program's window, down to the step card      shown 1040 -> 2080 px   «Вы просто играете»
@@ -18,6 +19,8 @@ What is taken (names get the language at the end; «shown» is the largest width
   answer  the answer to a copied item                                         shown  560 -> 1120 px   «Надеть или выбросить»
   list    the step list that stands over the game, opened                     shown  832 -> 1664 px   the first screen
   late    the same list with one goal late, its first rows close up           shown  992 -> 1984 px   «Красная строка не уйдёт»
+  craft   «Крафт»: the block «Улучшение надетого» — every worn item's step    shown  876 -> 1752 px   «Улучшить или заменить»
+  boss    the fight of the step's boss on the «Игра» page, its hits opened    shown  876 -> 1752 px   «Рисковать или нет»
 The list is taken at the moment the step's time reads LIST_TIME: the page's description of that picture names it.
 Beside every picture <name>-<code>.txt holds all the text inside its frame — words_check.py reads it."""
 import json
@@ -35,6 +38,7 @@ from cdp import Chrome  # noqa: E402
 program, project, work, out = (Path(a).resolve() for a in sys.argv[1:5])
 lang = sys.argv[5]
 port = int(sys.argv[6]) if len(sys.argv) > 6 else 4751
+ONLY = set(sys.argv[7].split(',')) if len(sys.argv) > 7 else None      # only these pictures; None — all of them
 HERO = 'Проба' if lang == 'ru' else 'Trial'
 # the editor's tab with the route, by the program's own name for it in this language
 TAB = 'Маршрут' if lang == 'ru' else json.loads((program / 'planner' / 'lang' / ('%s.json' % lang)).read_text(encoding='utf-8'))['texts']['Маршрут']
@@ -43,6 +47,7 @@ TILES, TILES_RATIO = 2080, 212 / 1772                    # the strip of time til
 REVIEW, REVIEW_SCALE = (1752, 984), 1.71 * 1752 / 1000   # the «Разбор» picture's canvas and the density its piece is taken at
 PLAN = (1040, 584)                                       # the editor picture, pixels
 LIST, CLOSE, ANSWER = 1664, 1984, 1120                   # pixels wide; the windows themselves are 540 and 480 points
+CRAFT, BOSS = 1752, 1752                                 # pixels wide: a block of the «Крафт» page, a fight of the «Игра» page
 CLOSE_RATIO = 138 / 810                                  # the close-up: this much of the list's height to its width, as in the sample
 LATE = 'skill-essence-drain'                             # the goal left undone: its row is red in the list
 LIST_TIME = '1:26'                                       # the step's time on the list picture
@@ -75,6 +80,10 @@ def mark(goal, status):
                                  headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read().decode('utf-8')).get('ok')
+
+
+def want(*names):
+    return ONLY is None or any(n in ONLY for n in names)
 
 
 def trial_hero():
@@ -160,10 +169,12 @@ try:
         return wide
 
     # --- the «Игра» page in the program's window ---------------------------------------------------------------------
-    wide = fit('/', 940, WINDOW, "document.querySelector('.status') && document.querySelector('.zname') && document.querySelector('#s-route')")
-    calm()
-    take('window', {'x': 0, 'y': 0, 'width': wide, 'height': round(wide * WINDOW_RATIO)},
-         "document.querySelector('.top').innerText.replace(/\\s+/g,' ') + ' | ' + document.querySelector('.srow').innerText.replace(/\\s+/g,' ')")
+    if want('window', 'tiles'):
+        wide = fit('/', 940, WINDOW, "document.querySelector('.status') && document.querySelector('.zname') && document.querySelector('#s-route')")
+        calm()
+    if want('window'):
+        take('window', {'x': 0, 'y': 0, 'width': wide, 'height': round(wide * WINDOW_RATIO)},
+             "document.querySelector('.top').innerText.replace(/\\s+/g,' ') + ' | ' + document.querySelector('.srow').innerText.replace(/\\s+/g,' ')")
 
     # --- its three time tiles: stage, act, the current zone ------------------------------------------------------------
     def tiles_box(pad=8):
@@ -181,45 +192,49 @@ try:
             box['height'] = tall
         return box
 
-    box = tiles_box()
-    if not box or box.pop('n') != 3:
-        raise SystemExit('the «Игра» page shows no three time tiles: %r' % box)
-    tab.size(940, 900, scale=TILES / box['width'], dark=True)
-    time.sleep(1.0)
-    box = tiles_box()
-    box.pop('n')
-    take('tiles', box, "[...document.querySelectorAll('.tt')].map(e => e.innerText.replace(/\\s+/g,' ')).join(' | ')")
+    if want('tiles'):
+        box = tiles_box()
+        if not box or box.pop('n') != 3:
+            raise SystemExit('the «Игра» page shows no three time tiles: %r' % box)
+        tab.size(940, 900, scale=TILES / box['width'], dark=True)
+        time.sleep(1.0)
+        box = tiles_box()
+        box.pop('n')
+        take('tiles', box, "[...document.querySelectorAll('.tt')].map(e => e.innerText.replace(/\\s+/g,' ')).join(' | ')")
 
     # --- «Разбор»: the table's left part — steps, bars with the target mark, time in the zone ----------------------------
-    page('/review', 940, 900, REVIEW_SCALE, "document.querySelector('#rv-tb tbody tr')")
-    box = tab.js("(function(){var t=document.querySelector('#rv-tb').getBoundingClientRect(),"
-                 "c=document.querySelectorAll('#rv-tb thead th'),r=document.querySelectorAll('#rv-tb tbody tr');"
-                 "return {x:t.left+scrollX, y:document.querySelector('#rv-tb tbody').getBoundingClientRect().top+scrollY-32, right:c[2].getBoundingClientRect().right+scrollX,"
-                 "bottom:r[Math.min(7, r.length-1)].getBoundingClientRect().bottom+scrollY,"
-                 "heads:[...c].map(e => e.innerText.trim())}})()")
-    print('    review columns:', box['heads'])
-    take('time', {'x': box['x'] - 4, 'y': box['y'], 'width': box['right'] - box['x'] + 8, 'height': box['bottom'] - box['y']},
-         "[...document.querySelectorAll('#rv-tb tbody tr')].slice(0, 8).map(r => r.innerText.replace(/\\s+/g,' ').trim()).join(' | ')")
+    if want('time'):
+        page('/review', 940, 900, REVIEW_SCALE, "document.querySelector('#rv-tb tbody tr')")
+        box = tab.js("(function(){var t=document.querySelector('#rv-tb').getBoundingClientRect(),"
+                     "c=document.querySelectorAll('#rv-tb thead th'),r=document.querySelectorAll('#rv-tb tbody tr');"
+                     "return {x:t.left+scrollX, y:document.querySelector('#rv-tb tbody').getBoundingClientRect().top+scrollY-32, right:c[2].getBoundingClientRect().right+scrollX,"
+                     "bottom:r[Math.min(7, r.length-1)].getBoundingClientRect().bottom+scrollY,"
+                     "heads:[...c].map(e => e.innerText.trim())}})()")
+        print('    review columns:', box['heads'])
+        take('time', {'x': box['x'] - 4, 'y': box['y'], 'width': box['right'] - box['x'] + 8, 'height': box['bottom'] - box['y']},
+             "[...document.querySelectorAll('#rv-tb tbody tr')].slice(0, 8).map(r => r.innerText.replace(/\\s+/g,' ').trim()).join(' | ')")
 
     # --- «Редактор», the route tab ---------------------------------------------------------------------------------------
-    wide = fit('/admin', 620, PLAN[0], "document.querySelector('nav.tabs button')")
-    if not tab.js("(function(){var b=[...document.querySelectorAll('nav.tabs button')].find(e => e.textContent.trim() === %s);"
-                  "if(b) b.click(); return !!b})()" % json.dumps(TAB)):
-        raise SystemExit('the editor has no tab %r' % TAB)
-    time.sleep(1.2)
-    tabs = tab.js("document.querySelector('nav.tabs').getBoundingClientRect().top")
-    take('plan', {'x': 0, 'y': tabs, 'width': wide, 'height': wide * PLAN[1] / PLAN[0]},
-         "document.querySelector('nav.tabs').innerText.replace(/\\s+/g,' ') + ' | ' + "
-         "document.querySelector('#app').innerText.replace(/\\s+/g,' ').slice(0, 160)")
+    if want('plan'):
+        wide = fit('/admin', 620, PLAN[0], "document.querySelector('nav.tabs button')")
+        if not tab.js("(function(){var b=[...document.querySelectorAll('nav.tabs button')].find(e => e.textContent.trim() === %s);"
+                      "if(b) b.click(); return !!b})()" % json.dumps(TAB)):
+            raise SystemExit('the editor has no tab %r' % TAB)
+        time.sleep(1.2)
+        tabs = tab.js("document.querySelector('nav.tabs').getBoundingClientRect().top")
+        take('plan', {'x': 0, 'y': tabs, 'width': wide, 'height': wide * PLAN[1] / PLAN[0]},
+             "document.querySelector('nav.tabs').innerText.replace(/\\s+/g,' ') + ' | ' + "
+             "document.querySelector('#app').innerText.replace(/\\s+/g,' ').slice(0, 160)")
 
     # --- the answer to a copied item, as its window over the game shows it -------------------------------------------------
-    page('/?ov=answer&arm=0', 480, 700, ANSWER / 480, "document.querySelector('#cmp')")
-    run('dress_trial.py', port, lang, trial, 'copy')
-    tab.wait("document.querySelector('#cmp').getBoundingClientRect().height > 150", 20)
-    time.sleep(1.0)
-    take('answer', tab.rect('#cmp'), "document.querySelector('#cmp').innerText.replace(/\\s+/g,' ')")
-    run('dress_trial.py', port, lang, trial, 'drop')
-    time.sleep(0.6)
+    if want('answer'):
+        page('/?ov=answer&arm=0', 480, 700, ANSWER / 480, "document.querySelector('#cmp')")
+        run('dress_trial.py', port, lang, trial, 'copy')
+        tab.wait("document.querySelector('#cmp').getBoundingClientRect().height > 150", 20)
+        time.sleep(1.0)
+        take('answer', tab.rect('#cmp'), "document.querySelector('#cmp').innerText.replace(/\\s+/g,' ')")
+        run('dress_trial.py', port, lang, trial, 'drop')
+        time.sleep(0.6)
 
     # --- the step list that stands over the game: opened, as with Alt held ------------------------------------------------
     def step_list(name, pixels):
@@ -242,12 +257,45 @@ try:
             raise SystemExit('the list never read %s — it reads: %r' % (LIST_TIME, tab.js("document.querySelector('#app').innerText.replace(/\\s+/g,' ')")))
         take(name, box, "document.querySelector('#app').innerText.replace(/\\s+/g,' ')", checked=True)
 
-    step_list('list', LIST)
-    # one goal is left undone: its row is red and stays in the list
-    print('    leave undone:', LATE, mark(LATE, 0))
-    time.sleep(1.0)
-    step_list('late', CLOSE)
-    print('    mark back   :', mark(LATE, 2))
+    if want('list'):
+        step_list('list', LIST)
+    if want('late'):
+        # one goal is left undone: its row is red and stays in the list
+        print('    leave undone:', LATE, mark(LATE, 0))
+        time.sleep(1.0)
+        step_list('late', CLOSE)
+        print('    mark back   :', mark(LATE, 2))
+
+    # --- «Крафт»: the block «Улучшение надетого» — what to do with every worn item and the chance of the step --------------
+    def dense(selector_js, pixels, pad=0):
+        """The density at which the box a script returns is exactly «pixels» wide; the box at that density."""
+        box = tab.js(selector_js)
+        if not box:
+            raise SystemExit('nothing to take: %s' % selector_js[:80])
+        tab.size(940, 900, scale=pixels / (box['width'] + 2 * pad), dark=True)
+        time.sleep(1.0)
+        box = tab.js(selector_js)
+        return {'x': box['x'] - pad, 'y': box['y'] - pad, 'width': box['width'] + 2 * pad, 'height': box['height'] + 2 * pad}
+
+    if want('craft'):
+        page('/craft', 940, 900, 2, "document.querySelector('#cr-up .cr-row')")
+        time.sleep(2.0)
+        UP = ("(function(){var r=document.querySelector('#cr-up').getBoundingClientRect();"
+              "return {x:r.left+scrollX, y:r.top+scrollY, width:r.width, height:r.height}})()")
+        take('craft', dense(UP, CRAFT), "document.querySelector('#cr-up').innerText.replace(/\\s+/g,' ')")
+
+    # --- the fight of the step's boss on the «Игра» page: the boss, the level word, the hits against this hero --------------
+    if want('boss'):
+        page('/', 940, 900, 2, "document.querySelector('.status') && document.querySelector('details.bz > summary')")
+        calm()
+        tab.js("document.querySelector('details.bz > summary').click()")
+        tab.wait("document.querySelector('details.bz .bz-row')", 20)
+        time.sleep(1.5)
+        # from the heading above the boss's tile down to the end of the opened fight
+        FIGHT = ("(function(){var d=document.querySelector('details.bz'), c=d.previousElementSibling, h=c && c.previousElementSibling;"
+                 "if(!c||!h||h.tagName!=='H3') return null; var a=h.getBoundingClientRect(), b=d.getBoundingClientRect();"
+                 "return {x:b.left+scrollX, y:a.top+scrollY, width:b.width, height:b.bottom-a.top}})()")
+        take('boss', dense(FIGHT, BOSS, pad=10), "document.querySelector('details.bz').innerText.replace(/\\s+/g,' ')")
 finally:
     if chrome is not None:
         chrome.stop()

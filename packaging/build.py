@@ -6,6 +6,7 @@
 
 Запуск (из папки проекта):
     packaging\\.venv\\Scripts\\python.exe packaging\\build.py [--root <папка исходников>] [--no-installer]
+                                                             [--sign [<файл настройки подписи>]]
 
 Что получается:
     packaging\\dist\\PoE2Runbook\\       — папка программы (PoE2Runbook.exe + _internal); рядом с exe — LICENSE, NOTICE.md
@@ -24,6 +25,11 @@ THIRD-PARTY.md (название, версия, лицензия, полный �
 Проверка перед установщиком: собранная программа открывает окно (скрыто) на пробном логе в пустой папке данных,
 и страница должна показать строку состояния, а окну «О программе» — есть что показать (тексты лицензий рядом с exe,
 список компонентов). Настоящие лог, настройки и фильтры игры при этом не читаются.
+Подпись (Authenticode) — только с ключом --sign; без него сборка та же, что всегда, без подписи. Чем подписывать —
+файл настройки вне проекта (по умолчанию %USERPROFILE%\\.poe2runbook\\signing.json; что в нём — signing.py).
+С подписью: PoE2Runbook.exe и чужие исполняемые файлы папки программы без подписи подписываются до самопроверки
+(проверяется уже подписанная программа), установщик и деинсталлятор подписывает Inno Setup этой же командой; каждая
+подпись проверяется (цела, имя владельца — из настройки, есть отметка времени), не вышло — сборка стоит.
 
 Нужно один раз: python -m venv packaging\\.venv && packaging\\.venv\\Scripts\\python -m pip install pyinstaller pywebview;
 Inno Setup 6 (jrsoftware.org).
@@ -137,11 +143,33 @@ def selftest(app):
 
 
 def main():
+    # подпись (необязательно, --sign) — packaging/signing.py; ищется здесь, а не при загрузке файла: тесты читают
+    # build.py как модуль (catalog_check), и папка packaging у них не в sys.path
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import signing
     ap = argparse.ArgumentParser()
     ap.add_argument('--root', default=str(PROJECT), help='папка исходников (planner, catalog, knowledge, plans)')
     ap.add_argument('--no-installer', action='store_true')
+    ap.add_argument('--sign', nargs='?', const=str(signing.DEFAULT), metavar='SETTINGS',
+                    help='подписать программу, установщик и деинсталлятор; настройка подписи — файл вне проекта '
+                         '(по умолчанию %s, что в нём — packaging/signing.py)' % signing.DEFAULT)
     args = ap.parse_args()
     root = Path(args.root).resolve()
+    # подпись: настройка читается и проверяется до PyInstaller — ошибка в ней не ждёт конца долгой сборки
+    sign = None
+    if args.sign:
+        try:
+            sign = signing.load(args.sign)
+        except signing.SignError as e:
+            sys.exit('signing: %s' % e)
+        print('== signing: on (%s), publisher "%s", time stamps %s' % (sign['path'], sign['publisher'], sign['timestamp']),
+              flush=True)
+        if sign['test']:
+            print('== WARNING: TEST certificate — Windows does not trust it; never publish this build', flush=True)
+    elif signing.DEFAULT.is_file():
+        print('== NOTE: signing is set up (%s), but this build is NOT signed: add --sign for a release build'
+              % signing.DEFAULT, flush=True)
     ver = version(root)
     t = ', '.join((ver.split('.') + ['0', '0', '0', '0'])[:4])
     (HERE / 'build').mkdir(exist_ok=True)
@@ -178,6 +206,16 @@ def main():
         shutil.copyfile(root / name, app / name)
     subprocess.run([sys.executable, str(HERE / 'notices.py'), '--app', str(app), '--root', str(root), '--program', ver]
                    + (['--inno', str(iscc)] if iscc else []), check=True)
+    if sign:
+        # до самопроверки: она запускает уже подписанную программу
+        print('== signing the program', flush=True)
+        try:
+            signed, odd = signing.sign_app(sign, app, 'PoE2Runbook.exe')
+        except signing.SignError as e:
+            sys.exit('signing: %s' % e)
+        print('== signed and checked: %s' % ', '.join(str(f.relative_to(app.resolve())) for f in signed), flush=True)
+        for line in odd:
+            print('== NOTE: signed by its maker, but Windows does not accept it: %s' % line, flush=True)
     size = sum(f.stat().st_size for f in app.rglob('*') if f.is_file())
     print('== app folder: %s (%.1f MB)' % (app, size / 1e6), flush=True)
     print('== selftest', flush=True)
@@ -186,9 +224,29 @@ def main():
         return
     out = PROJECT / 'dist'
     print('== Inno Setup', flush=True)
-    subprocess.run([str(iscc), '/Q', '/DAppVersion=' + ver, '/DSourceDir=' + str(app), '/DOutDir=' + str(out),
-                    str(HERE / 'PoE2Runbook.iss')], check=True)
+    cmd, inno_env = [str(iscc), '/Q', '/DAppVersion=' + ver, '/DSourceDir=' + str(app), '/DOutDir=' + str(out)], None
+    if sign:
+        # Inno Setup подписывает установщик и деинсталлятор программой подписи «runbook» (это signing.py с той же
+        # настройкой); что он подписал, signing.py пишет в запись — по ней видно, что деинсталлятор подписан
+        trail = HERE / 'build' / 'signed.jsonl'
+        trail.unlink(missing_ok=True)
+        cmd += ['/DSign=1', signing.inno_tool(sign['path'])]
+        inno_env = dict(os.environ, **{signing.RECORD: str(trail)})
+    done = subprocess.run(cmd + [str(HERE / 'PoE2Runbook.iss')], env=inno_env)
+    if done.returncode != 0:
+        if sign:
+            for problem in sorted({r['problem'] for r in signing.record(trail) if r.get('problem')}):
+                print('== signing: %s' % problem, flush=True)
+        sys.exit('Inno Setup failed: exit code %d' % done.returncode)
     setup = out / ('PoE2Runbook-Setup-%s.exe' % ver)
+    if sign:
+        try:
+            info, uninstaller = signing.installer(sign, setup, trail)
+        except signing.SignError as e:
+            sys.exit('signing: %s' % e)
+        print('== signed and checked: %s, uninstaller (%s); publisher "%s", time stamp: yes'
+              % (setup.name, ', '.join('%s, %s bytes' % (Path(r['file']).name, r['size']) for r in uninstaller),
+                 info['name']), flush=True)
     print('== installer: %s (%.1f MB)' % (setup, setup.stat().st_size / 1e6))
 
 

@@ -47,7 +47,12 @@ Marks in fragments and in the shell:
   {{program_langs}}                          the program's languages by their own names, in its order
 A space before a dash is made non-breaking in every page, so that no line begins with a dash.
 Every page must come out without a mark left, without inline styles or scripts (the pages' Content-Security-Policy
-forbids them), and every local link and anchor in it must lead somewhere: the build stops otherwise."""
+forbids them), and every local link and anchor in it must lead somewhere: the build stops otherwise.
+
+TWO SECTIONS are built with the pages, each by its own module, in every language of the site: «Боссы»
+(work/site/tools/bosses/pages.py) and «Жидкие эмоции» (work/site/tools/emotions/pages.py). A section gives its pages
+(body with marks, title, description, the files of assets/ it needs) and those files themselves — text or, for the
+pictures of «Жидкие эмоции» (assets/emo/), bytes. Both stand in the header of every page."""
 import html as htmllib
 import json
 import posixpath
@@ -55,6 +60,14 @@ import re
 import shutil
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'bosses'))
+import pages as bosses_pages  # noqa: E402  the section «Боссы»: work/site/tools/bosses/pages.py
+# the section «Жидкие эмоции»: work/site/tools/emotions/pages.py (a file of the same name: it is loaded by its path)
+import importlib.util  # noqa: E402
+_spec = importlib.util.spec_from_file_location('emotions_pages', Path(__file__).resolve().parent / 'emotions' / 'pages.py')
+emotions_pages = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(emotions_pages)
 
 project = Path(sys.argv[1]).resolve()
 ARGS = sys.argv[2:]
@@ -72,11 +85,13 @@ SOURCE = 'ru'                                         # the language the sample 
 TAGS = {'pt': 'pt-BR'}                                # the program's Portuguese is the Brazilian one: its name and number format say so
 # the sample's picture -> the site's shot of the same thing (make_shots.py takes them, pack_shots.py packs them)
 PICS = {'shot-list-ru.webp': 'list', 'window-ru.png': 'window', 'late-ru.png': 'late', 'shot-answer-ru.webp': 'answer',
+        'craft-ru.webp': 'craft', 'boss-ru.webp': 'boss',
         'tiles-ru.png': 'tiles', 'f-time-ru.webp': 'time', 'f-plan-ru.webp': 'plan'}
-PICTURES = ('list', 'window', 'late', 'answer', 'tiles', 'time', 'plan')
+PICTURES = ('list', 'window', 'late', 'answer', 'craft', 'boss', 'tiles', 'time', 'plan')
 # a «#» link of the sample (by its text) -> where it leads on the site: (the link's attributes, what stands after it)
 LINKS = {'Как добавить план в каталог': ('href="{{about}}#catalogue"', ''),
          'Как установить': ('href="{{install}}"', ''),
+         'Все боссы и их удары': ('href="{{bosses}}"', ''),            # the section «Боссы» in the page's language
          'Как сверить файл перед запуском': ('href="{{install}}#verify"', ''),
          # The address is a setting (assets/config.js): site.js puts it into the link and shows it; the words stay.
          # Beside it — a link to the repository's issues, shown only when that address is set too (the repository is open).
@@ -389,12 +404,55 @@ def esc(text):
     return htmllib.escape(text, quote=True)
 
 
+def shell(lang, langs, here, page_id, alt, w, pictures, og):
+    """What every page of a language has in common (the header, the head's addresses): the values for layout.html.
+    «alt» — the page's address after the language's folder: the same page in other languages is there."""
+    code = lang['code']
+    v = {'lang': lang['tag'], 'code': code, 'language': lang, 'locale': lang['locale'], 'page': page_id,
+         'root': '../' * here.count('/'), 'w': w, 'pictures': pictures, 'canonical': ORIGIN + here,
+         'og_image': ORIGIN + 'assets/og-%s.png' % og, 'og_locale': lang['locale'].replace('-', '_'),
+         'og_alternates': '\n'.join('<meta property="og:locale:alternate" content="%s">' % o['locale'].replace('-', '_')
+                                    for o in langs if o is not lang),
+         'hreflangs': '\n'.join(['<link rel="alternate" hreflang="%s" href="%s">' % (o['tag'], ORIGIN + o['dir'] + alt)
+                                 for o in langs] +
+                                ['<link rel="alternate" hreflang="x-default" href="%s">' % (ORIGIN + alt)]),
+         # the header: the current language by its name (the region in brackets is kept for the list), the list — all
+         # of them in the program's order; a link to the general address carries «?lang=en»: English asked for by name
+         'lang_name': esc(re.sub(r'\s*\(.*\)$', '', lang['name'])),
+         'lang_code': code.upper(),                    # stands in for the name where the header is too narrow for it (site.js)
+         'lang_menu': ''.join(
+             '<span class="here" lang="%s" aria-current="true">%s</span>' % (o['tag'], esc(o['name'])) if o is lang else
+             '<a href="%s%s" lang="%s" hreflang="%s" data-lang="%s">%s</a>'
+             % (rel(here, o['dir'] + alt), '?lang=en' if o['code'] == GENERAL else '', o['tag'], o['tag'], o['code'], esc(o['name']))
+             for o in langs),
+         # the page of the general address tells lang.js where its twins are: a first visit goes to the browser's language
+         'html_attrs': ' data-locale="%s"' % lang['locale'] + (
+             ' data-root="%s" data-page="%s" data-langs="%s"' % ('../' * here.count('/'), alt,
+                                                                 ' '.join(o['code'] for o in langs if o is not lang))
+             if code == GENERAL and len(langs) > 1 else ''),
+         'ggg_lang': ' lang="en"' if lang['tag'] != 'en' else '',
+         # «Боссы» and «Эмоции» in the header of every page; on a section's own pages it is marked as the current place
+         'bosses': rel(here, lang['dir'] + 'bosses/'), 'bosses_here': '',
+         'emotions': rel(here, lang['dir'] + 'emotions/'), 'emotions_here': '', 'extra_head': ''}
+    for q in PAGES:
+        v[q['id']] = rel(here, lang['dir'] + q['dir'])
+    v['brand_href'] = '#top' if page_id == 'overview' else v['overview']
+    # the program's languages by their own names — the list of the install page
+    v['program_langs'] = ', '.join('<span lang="%s">%s</span>' % (o['tag'], esc(o['name'])) for o in everyone)
+    v['dl_href'] = ('' if page_id == 'install' else v['install']) + '#download'
+    v['plans_offer'] = w.get('plans_offer', '').replace(
+        '{link}', '<a data-contact href="%s#contact" rel="noopener noreferrer"></a>' % v['about'])
+    return v
+
+
 def build(langs, donor):
     """Pages of the given languages. «donor» (a trial build only): the language whose texts stand in for missing ones."""
     out = {}
     for lang in langs:
         code = lang['code']
         w = words(lang) or words(donor)
+        if donor and words(donor):
+            w = dict(words(donor), **w)        # a trial build: a shell word the language lacks yet is the general one's
         text = lang if conf['words'].get(code) else donor                    # whose fragments and titles this language shows
         pictures = code if all(asset('%s-%s.webp' % (n, code)) for n in PICTURES) else (donor or lang)['code']
         og = code if asset('og-%s.png' % code) else (donor or lang)['code']
@@ -405,37 +463,7 @@ def build(langs, donor):
             notes.append(main[4])
         for page in PAGES:
             here = lang['dir'] + page['dir']
-            v = {'lang': lang['tag'], 'code': code, 'language': lang, 'locale': lang['locale'], 'page': page['id'],
-                 'root': '../' * here.count('/'), 'w': w, 'pictures': pictures, 'canonical': ORIGIN + here,
-                 'og_image': ORIGIN + 'assets/og-%s.png' % og, 'og_locale': lang['locale'].replace('-', '_'),
-                 'og_alternates': '\n'.join('<meta property="og:locale:alternate" content="%s">' % o['locale'].replace('-', '_')
-                                            for o in langs if o is not lang),
-                 'hreflangs': '\n'.join(['<link rel="alternate" hreflang="%s" href="%s">' % (o['tag'], ORIGIN + o['dir'] + page['dir'])
-                                         for o in langs] +
-                                        ['<link rel="alternate" hreflang="x-default" href="%s">' % (ORIGIN + page['dir'])]),
-                 # the header: the current language by its name (the region in brackets is kept for the list), the list — all
-                 # of them in the program's order; a link to the general address carries «?lang=en»: English asked for by name
-                 'lang_name': esc(re.sub(r'\s*\(.*\)$', '', lang['name'])),
-                 'lang_code': code.upper(),                    # stands in for the name where the header is too narrow for it (site.js)
-                 'lang_menu': ''.join(
-                     '<span class="here" lang="%s" aria-current="true">%s</span>' % (o['tag'], esc(o['name'])) if o is lang else
-                     '<a href="%s%s" lang="%s" hreflang="%s" data-lang="%s">%s</a>'
-                     % (rel(here, o['dir'] + page['dir']), '?lang=en' if o['code'] == GENERAL else '', o['tag'], o['tag'], o['code'], esc(o['name']))
-                     for o in langs),
-                 # the page of the general address tells lang.js where its twins are: a first visit goes to the browser's language
-                 'html_attrs': ' data-locale="%s"' % lang['locale'] + (
-                     ' data-root="%s" data-page="%s" data-langs="%s"' % ('../' * here.count('/'), page['dir'],
-                                                                         ' '.join(o['code'] for o in langs if o is not lang))
-                     if code == GENERAL and len(langs) > 1 else ''),
-                 'ggg_lang': ' lang="en"' if lang['tag'] != 'en' else ''}
-            for q in PAGES:
-                v[q['id']] = rel(here, lang['dir'] + q['dir'])
-            v['brand_href'] = '#top' if page['id'] == 'overview' else v['overview']
-            # the program's languages by their own names — the list of the install page
-            v['program_langs'] = ', '.join('<span lang="%s">%s</span>' % (o['tag'], esc(o['name'])) for o in everyone)
-            v['dl_href'] = ('' if page['id'] == 'install' else v['install']) + '#download'
-            v['plans_offer'] = w.get('plans_offer', '').replace(
-                '{link}', '<a data-contact href="%s#contact" rel="noopener noreferrer"></a>' % v['about'])
+            v = shell(lang, langs, here, page['id'], page['dir'], w, pictures, og)
             if page['id'] == 'overview':
                 body, title, description = main[:3]
                 og_title, name = title, 'the main page (%s)' % text['code']
@@ -455,14 +483,51 @@ def build(langs, donor):
             page_html = fill(layout, v, 'layout.html')
             # a link to a place on this very page is just «#place»: nothing is loaded again
             out[here + 'index.html'] = page_html.replace('href="./#', 'href="#').replace('\r\n', '\n')
+        # the section «Боссы» (work/site/tools/bosses/pages.py): the list, a page per boss, the clips page
+        for sp in section.pages(lang):
+            v = shell(lang, langs, sp['here'], sp['page'], sp['alt'], w, pictures, og)
+            v.update(title=esc(sp['title']), og_title=esc(sp['og_title']), description=esc(sp['description']),
+                     og_description=esc(sp['description']), og_alt=esc(main[3]), bosses_here=' here')
+            v['extra_head'] = ''.join(
+                '\n<link rel="stylesheet" href="%sassets/%s">' % (v['root'], a) if a.endswith('.css') else
+                '\n<script src="%sassets/%s" defer></script>' % (v['root'], a) for a in sp['assets'])
+            body = fill(sp['body'], v, 'bosses: %s' % sp['here'])
+            v['body'] = body.replace(' — ', '&nbsp;— ').replace(' – ', '&nbsp;– ')
+            page_html = fill(layout, v, 'layout.html')
+            out[sp['here'] + 'index.html'] = page_html.replace('href="./#', 'href="#').replace('\r\n', '\n')
+            if 'count' in sp and lang['code'] == GENERAL:
+                section_count[0] += 1
+                section_count[1] += sp['count'][0]
+                section_count[2] += sp['count'][0] + sp['count'][1]
+        # the section «Жидкие эмоции» (work/site/tools/emotions/pages.py): the amulet recipes and the jewels page
+        for sp in emotions.pages(lang):
+            v = shell(lang, langs, sp['here'], sp['page'], sp['alt'], w, pictures, og)
+            v.update(title=esc(sp['title']), og_title=esc(sp['og_title']), description=esc(sp['description']),
+                     og_description=esc(sp['description']), og_alt=esc(main[3]), emotions_here=' here')
+            v['extra_head'] = ''.join(
+                '\n<link rel="stylesheet" href="%sassets/%s">' % (v['root'], a) if a.endswith('.css') else
+                '\n<script src="%sassets/%s" defer></script>' % (v['root'], a) for a in sp['assets'])
+            body = fill(sp['body'], v, 'emotions: %s' % sp['here'])
+            v['body'] = body.replace(' — ', '&nbsp;— ').replace(' – ', '&nbsp;– ')
+            page_html = fill(layout, v, 'layout.html')
+            out[sp['here'] + 'index.html'] = page_html.replace('href="./#', 'href="#').replace('\r\n', '\n')
     return out
+
+
+def sitemap(pages):
+    """sitemap.xml of the whole site: every page of every language (404.html is not a page)."""
+    urls = sorted(ORIGIN + path[:-len('index.html')] for path in pages if path.endswith('index.html'))
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            + ''.join('<url><loc>%s</loc></url>\n' % u for u in urls) + '</urlset>\n')
 
 
 def lint(pages, langs):
     """What the pages' own rules forbid, and links that lead nowhere."""
     bad = []
-    ids = {path: set(re.findall(r'\sid="([^"]+)"', page)) for path, page in pages.items()}
+    ids = {path: set(re.findall(r'\sid="([^"]+)"', page)) for path, page in pages.items() if path.endswith('.html')}
     for path, page in pages.items():
+        if not path.endswith('.html'):
+            continue                 # the section's scripts and styles, sitemap.xml: files, not pages
         if '{{' in page or '}}' in page:
             bad.append('%s: a mark is left' % path)
         if re.search(r'<[^>]+\sstyle=', page) or re.search(r'<style\b', page):
@@ -520,7 +585,31 @@ else:
     langs = [x for x in everyone if not lacks(x)]
     notes += ['%s (%s) is not on the site yet — it lacks: %s' % (x['code'], x['name'], said(lacks(x)))
               for x in everyone if lacks(x)]
+# the section «Боссы» goes out in every language of the site at once: a language that lacks one of its words or attack
+# names stops the build (a trial build borrows them from English and says so)
+section = bosses_pages.Section(project, everyone, GENERAL)
+section_count = [0, 0, 0]
+for _lang in langs:
+    _miss = section.lacks(_lang['code'])
+    if _miss and trial:
+        notes.append('%s: the section «Боссы» borrows from %s — %s' % (_lang['code'], GENERAL, '; '.join(_miss)))
+    elif _miss:
+        stop('the section «Боссы» in %s (%s) lacks: %s — nothing written' % (_lang['name'], _lang['code'], '; '.join(_miss)))
+# the section «Жидкие эмоции»: the same rule — a language that lacks a word of it stops the build
+emotions = emotions_pages.Section(project, everyone, GENERAL, bosses_pages.sort_key, bosses_pages.plural)
+for _lang in langs:
+    _miss = emotions.lacks(_lang['code'])
+    if _miss and trial:
+        notes.append('%s: the section «Жидкие эмоции» borrows from %s — %s' % (_lang['code'], GENERAL, '; '.join(_miss)))
+    elif _miss:
+        stop('the section «Жидкие эмоции» in %s (%s) lacks: %s — nothing written' % (_lang['name'], _lang['code'], '; '.join(_miss)))
+if emotions.no_icon:
+    notes.append('the section «Жидкие эмоции»: %d node icon(s) are not in src/emotions/pics yet — their rows stand without a '
+                 'picture (work/site/tools/emotions/fetch.py)' % len(emotions.no_icon))
 pages = build(langs, general if trial else None)
+pages.update(section.assets(langs))
+pages.update(emotions.assets(langs))       # its pictures are bytes: assets/emo/*.webp
+pages['sitemap.xml'] = sitemap(pages)
 styles = (CSS_HEAD + (SAMPLE / 'mock.css').read_text(encoding='utf-8').rstrip('\n') + '\n'
           + (SRC / 'extra.css').read_text(encoding='utf-8')).replace('\r\n', '\n')
 problems = lint(pages, langs)
@@ -531,17 +620,37 @@ changed = []
 pages = dict(pages)
 pages['assets/site.css'] = styles
 pages['404.html'] = lost_page(langs)
+def raw(page):
+    return page if isinstance(page, bytes) else page.encode('utf-8')
+
+
 for path, page in pages.items():
     file = OUT / path
-    if not file.is_file() or file.read_bytes() != page.encode('utf-8'):
+    if not file.is_file() or file.read_bytes() != raw(page):
         changed.append(path)
         if not check:
             file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_bytes(page.encode('utf-8'))
+            file.write_bytes(raw(page))
+PICS_DIR = 'assets/emo/'                  # the pictures of «Жидкие эмоции» are told in one line
 for path, page in sorted(pages.items()):
-    print('%-26s %6d bytes%s' % (path, len(page.encode('utf-8')), '  <- differs' if path in changed and check else
-                                 ('  written' if path in changed else '')))
+    if not path.startswith(PICS_DIR):
+        print('%-26s %6d bytes%s' % (path, len(raw(page)), '  <- differs' if path in changed and check else
+                                     ('  written' if path in changed else '')))
+_pics = [p for p in pages if p.startswith(PICS_DIR)]
+_pics_changed = [p for p in _pics if p in changed]
+print('%-26s %6d bytes%s' % ('%s (%d pictures)' % (PICS_DIR, len(_pics)), sum(len(raw(pages[p])) for p in _pics),
+                             ('  <- %d differ' if check else '  %d written') % len(_pics_changed) if _pics_changed else ''))
 print('languages: %s' % ', '.join('%s /%s' % (x['code'], x['dir']) for x in langs))
+print('section «Жидкие эмоции» (game data %s): %d recipes on the tree, %d off the tree, %d emotions, node icons %d of %d' % (
+    emotions.version, len(emotions.plain), len(emotions.hidden), len(emotions.emotions),
+    len({n['icon'] for n in emotions.data['nodes'] if n['icon'] in emotions.pics}),
+    len({n['icon'] for n in emotions.data['nodes'] if n['icon']})))
+print('section «Боссы» (game data %s): %d bosses, %d with a page, %d attacks with a number, clips 0 of %d' % (
+    section.version, len(section.bosses), section_count[0], section_count[1], section_count[2]))
+_pieces = [b.get('pieces') or {} for b in section.bosses.values()]
+print('  pieces of the bosses\' skills: %d on the pages, %d without a sign of damage, %d with a sign of damage on no page' % (
+    sum(p.get('placed', 0) for p in _pieces), sum(p.get('silent', 0) for p in _pieces),
+    sum(len(p.get('unplaced') or []) for p in _pieces)))
 for note in notes:
     print('  ' + note)
 if check and changed:

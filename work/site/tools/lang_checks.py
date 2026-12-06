@@ -56,8 +56,16 @@ if trial.exists():
 built = subprocess.run([sys.executable, '-X', 'utf8', str(HERE / 'build_site.py'), str(project), '--trial', str(trial)],
                        capture_output=True, text=True, encoding='utf-8')
 pages = sorted(str(p.relative_to(trial)).replace('\\', '/') for p in trial.rglob('index.html'))
-check('the trial build: four pages for each of the program’s %d languages (%s)' % (len(langs), ' '.join(x['code'] for x in langs)),
-      built.returncode == 0 and len(pages) == 4 * len(langs), (built.stdout + built.stderr)[-600:])
+# четыре страницы сайта, раздел «Боссы» (список, страница каждого босса со страницей, «Ролики», «Карты») и две
+# страницы раздела «Жидкие эмоции» (рецепты амулета, самоцветы) — у каждого языка поровну
+section = [x for x in pages if '/bosses/' in '/' + x]
+emotions = [x for x in pages if '/emotions/' in '/' + x]
+per_lang = len(section) // len(langs) if langs else 0
+check('the trial build: four pages, the same %d pages of the section «Боссы» and the two pages of «Жидкие эмоции» for each '
+      'of the program’s %d languages (%s)' % (per_lang, len(langs), ' '.join(x['code'] for x in langs)),
+      built.returncode == 0 and per_lang > 2 and len(section) == per_lang * len(langs) and len(emotions) == 2 * len(langs)
+      and len(pages) == (4 + per_lang + 2) * len(langs),
+      (built.stdout + built.stderr)[-600:])
 example = json.loads((site / 'update' / 'latest.example.json').read_text(encoding='utf-8'))
 (trial / 'update').mkdir(exist_ok=True)
 (trial / 'update' / 'latest.json').write_text(json.dumps(dict(example, version='0.5.5.22', published='2026-11-26')), encoding='utf-8')
@@ -138,7 +146,7 @@ try:
                       g['rel'].startswith(DATES[code] + ' · '), g['rel'])
                 pics = en.js(PICS)
                 check('%s main page: %d pictures of the program, all in this language and twice as dense as shown' % (code, len(pics)),
-                      len(pics) == 7 and all(p['src'].endswith('-%s.webp' % code) and p['w'] >= 2 * p['shown'] - 2 for p in pics), pics)
+                      len(pics) == 9 and all(p['src'].endswith('-%s.webp' % code) and p['w'] >= 2 * p['shown'] - 2 for p in pics), pics)
                 en.js("document.querySelector('.bar summary').click()")
                 time.sleep(0.3)
                 en.shot(shots / ('%s-1280.png' % code))
@@ -151,13 +159,20 @@ try:
                     time.sleep(0.3)
                     m = en.js("(function(){var r=function(s){var b=document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.bottom)]};"
                               "return {sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, brand: r('.brand'), lang: r('.bar summary'),"
+                              "links: [].map.call(document.querySelectorAll('.bar .nav-link'), function(a){var b=a.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.top)]}),"
                               "button: r('.bar .btn'), menu: r('.langs-menu'), h: innerHeight, tight: document.querySelector('.bar').classList.contains('tight'),"
                               "label: document.querySelector('.bar summary').innerText.trim()}})()")
                     if width == 390:
                         en.shot(shots / ('%s-390.png' % code))
-                    check('%s main page at %d: no sideways scroll; name, language (%s) and button stand in one row with air between them; the opened list is inside the window'
+                    # на телефоне шапка в две строки: имя, язык и кнопка; под ними — разделы («Боссы», «Эмоции»)
+                    links = m['links']
+                    check('%s main page at %d: no sideways scroll; name, language (%s) and button stand in one row with air between them; '
+                          'the two section links stand in a row of their own under the name; the opened list is inside the window'
                           % (code, width, 'its code: the name does not fit' if m['tight'] else 'by its name'),
-                          m['sw'] <= m['cw'] and m['lang'][0] - m['brand'][1] >= 12 and m['button'][0] - m['lang'][1] >= 12 and m['button'][1] <= m['cw']
+                          m['sw'] <= m['cw'] and m['lang'][0] - m['brand'][1] >= 12
+                          and m['button'][0] - m['lang'][1] >= 12 and m['button'][1] <= m['cw']
+                          and len(links) == 2 and all(x[2] >= m['brand'][2] for x in links) and links[0][2] == links[1][2]
+                          and links[0][0] >= 0 and links[1][0] - links[0][1] >= 12 and links[1][1] <= m['cw']
                           and m['menu'][0] >= 0 and m['menu'][1] <= m['cw'] and m['menu'][2] <= m['h'], m)
                     en.js("document.querySelector('.bar summary').click()")
                 en.size(1280, 800, scale=1, dark=True)

@@ -30,9 +30,11 @@ import langscan  # noqa: E402
 from i18n import tr  # noqa: E402
 
 PAGES = ('index.html', 'admin.html')
+# общие части страниц (их ставит в страницу сервер, server.page_body): тексты в их коде — такие же тексты страниц
+CODE = PAGES + ('pick.html',)
 # модули без текстов программы: сам слой языка и его проверка; проверочные инструменты (враждебные планы, язык страниц —
 # их данные и отчёт; в программу они не входят)
-SKIP = ('i18n.py', 'langscan.py', 'hostile.py', 'hostile_pages.py', 'lang_pages.py')
+SKIP = ('i18n.py', 'langscan.py', 'hostile.py', 'hostile_pages.py', 'lang_pages.py', 'edit_pages.py')
 
 
 def modules():
@@ -51,7 +53,7 @@ def code_keys():
         for lit in langscan.py_literals(read(path)):
             if lit['call'] and not lit['doc']:
                 keys.setdefault(lit['text'], path.name)
-    for name in PAGES:
+    for name in CODE:
         html = read(HERE / 'static' / name)
         a, b = langscan.script_span(html)
         for key in langscan.js_keys(html, a, b):
@@ -113,7 +115,7 @@ class KeysTest(unittest.TestCase):
             left = [(lit['line'], lit['text']) for lit in langscan.py_literals(read(path))
                     if not lit['doc'] and not lit['call'] and lit['text'] not in allowed]
             self.assertEqual(left, [], '%s: текст не обёрнут tr() и не назван в raw.json' % path.name)
-        for name in PAGES:
+        for name in CODE:
             html = read(HERE / 'static' / name)
             a, b = langscan.script_span(html)
             allowed = set(raw.get(name) or ())
@@ -135,7 +137,7 @@ class KeysTest(unittest.TestCase):
 
     def test_static_markup_is_translated_at_start(self):
         """Текст в неизменной разметке страницы помечен data-t: его переводит запуск страницы."""
-        for name in PAGES:
+        for name in CODE:
             html = read(HERE / 'static' / name)
             for m in langscan.markup_texts(html):
                 tag = html[html.rfind('<', 0, m['start']):m['start']]
@@ -257,6 +259,60 @@ class TextTest(unittest.TestCase):
         out = i18n.render({'filter': {'name': i18n.Raw('Карты'), 'other': 'Карты'}}, 'en', names, plain=True)
         self.assertEqual(out, {'filter': {'name': 'Карты', 'other': 'Maps'}})
         self.assertIs(type(out['filter']['name']), str)
+
+    def test_node_name_goes_out_by_its_id(self):
+        """Название узла дерева, сложенное на языке кода (NodeName), выходит на страницу по id узла: на её языке — из таблиц
+        игры этого языка, нет там — английским; по-русски — как сложено. Под любым ключом (и под «node», который для id),
+        в тексте программы, в ответе редактору; в расчёте это обычная русская строка, копия и pickle помнят id."""
+        import copy
+        import pickle
+        node = i18n.NodeName('Бария Келари', 'AscKelari', 'Barya of Kelari')
+        self.assertEqual(node, 'Бария Келари')
+        self.assertEqual({node: 1}['Бария Келари'], 1)
+        de = i18n.Names('de', pack={'nodes': {'AscKelari': 'Barya von Kelari'}})
+        data = {'nodeName': node, 'node': node, 'fact': tr('даёт узел восхождения «%s»') % node}
+        self.assertEqual(i18n.render(data, 'de', de, plain=True),
+                         {'nodeName': 'Barya von Kelari', 'node': 'Barya von Kelari', 'fact': 'gewährt vom Aszendenzknoten „Barya von Kelari“'})
+        self.assertEqual(i18n.render(data, 'de', de)['node'], 'Barya von Kelari')                   # ответ редактору тоже
+        self.assertEqual(i18n.render(data, 'en', i18n.Names('en'), plain=True)['fact'], 'given by the ascendancy node “Barya of Kelari”')
+        self.assertEqual(i18n.to(node, 'th', i18n.Names('th', pack={'nodes': {}})), 'Barya of Kelari')   # своего нет — английское
+        self.assertEqual(i18n.to(node, 'en'), 'Barya of Kelari')                       # язык без названий — английское
+        self.assertIs(i18n.render(data, 'ru'), data)                                   # по-русски — как сложено
+        for twin in (copy.deepcopy(node), pickle.loads(pickle.dumps(node))):
+            self.assertEqual((twin, twin.nid, twin.en), ('Бария Келари', 'AscKelari', 'Barya of Kelari'))
+
+    def test_node_line_goes_out_in_the_page_language(self):
+        """Строка узла (что он даёт), которую расчёт узнал по-английски (NodeLine): в расчёте и по-русски — строка игры языка
+        кода, на странице — строка игры её языка (treestats.<язык>.json) на том же месте; нет файла, строки или строк у узла
+        не столько же, сколько по-английски (английская разбита надвое) — английская. Копия и pickle помнят, чья она."""
+        import copy
+        import pickle
+        import shutil
+        import tempfile
+        keep, d = i18n.STATIC_DIR, Path(tempfile.mkdtemp())
+        put = lambda name, data: (d / name).write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')   # noqa: E731
+        put('treestats.json', {'n': ['A line', 'B line'], 'm': ['M one', 'M two']})
+        put('treestats.ru.json', {'n': ['Строка А', 'Строка Б'], 'm': ['М целиком']})
+        put('treestats.de.json', {'n': ['Zeile A', 'Zeile B'], 'm': ['M ganz']})
+        i18n.STATIC_DIR = d
+        i18n._node_lines.clear()
+        try:
+            b = i18n.NodeLine('B line', 'n', 1, 2)
+            self.assertEqual((b, b.en), ('Строка Б', 'B line'))
+            note = tr('узел дерева не учтён: %s') % b
+            self.assertEqual(i18n.render({'detail': b, 'note': note}, 'de', i18n.Names('de'), plain=True)['detail'], 'Zeile B')
+            self.assertIn('Zeile B', i18n.to(note, 'de', i18n.Names('de')))
+            self.assertEqual(i18n.to(b, 'en'), 'B line')
+            self.assertEqual(i18n.to(b, 'fr', i18n.Names('fr')), 'B line')                 # файла языка нет — английская
+            self.assertIs(i18n.render({'detail': b}, 'ru')['detail'], b)
+            m = i18n.NodeLine('M two', 'm', 1, 2)
+            self.assertEqual((m, i18n.to(m, 'de')), ('M two', 'M two'))                    # строк не столько же — английская
+            for twin in (copy.deepcopy(b), pickle.loads(pickle.dumps(b))):
+                self.assertEqual((twin, twin.nid, twin.at, twin.count, twin.en), ('Строка Б', 'n', 1, 2, 'B line'))
+        finally:
+            i18n.STATIC_DIR = keep
+            i18n._node_lines.clear()
+            shutil.rmtree(d, ignore_errors=True)
 
     def test_render_for_the_editor_keeps_plan_records(self):
         """Редактору плана тексты программы отдаются на его языке, а записи плана — как в файлах."""
@@ -403,6 +459,108 @@ class NamesTest(unittest.TestCase):
         # текст программы, вставленный в обычную строку, узнаётся по своему шаблону
         self.assertEqual(out['history'][0]['text'], 'Clearfell · zone 2')
         self.assertEqual(view['step']['name'], 'Клирфелл')          # сами данные расчёта не тронуты
+
+
+class CaseTest(unittest.TestCase):
+    """Название внутри строки со строчной буквы — одним правилом языка (поле case его файла): у программы (i18n.low) и у
+    страниц (lowName). Было: по-английски «energy Shield», «level of Minion Skills» (строчной становилась только первая
+    буква названия из игры), по-немецки «energieschild», «nebenhand» (существительное — со строчной)."""
+
+    def test_every_language_names_its_rule(self):
+        """Файл каждого языка называет своё правило: по-немецки существительное пишут с прописной, в японском, корейском и
+        тайском заглавных букв нет — keep; остальные пишут название внутри строки строчными — lower. Странице правило
+        приходит вместе со словарём (page)."""
+        rules = {x['code']: i18n.table(x['code']).get('case') for x in i18n.languages()}
+        self.assertEqual(rules, {'en': 'lower', 'ru': 'lower', 'fr': 'lower', 'es': 'lower', 'pt': 'lower',
+                                 'de': 'keep', 'ja': 'keep', 'ko': 'keep', 'th': 'keep'})
+        for code, rule in rules.items():
+            self.assertEqual((i18n.case_rule(code), i18n.page(code)['case']), (rule, rule), code)
+
+    def test_low(self):
+        """lower — строчными целиком; сокращение, слово с цифрой и одна заглавная буква внутри (номер) — как есть; keep —
+        как есть."""
+        for text, lang, want in (
+                ('Energy Shield', 'en', 'energy shield'), ('Level of Minion Skills', 'en', 'level of minion skills'),
+                ('Ring 1', 'en', 'ring 1'), ('ES', 'en', 'ES'), ('T13 Map', 'en', 'T13 map'), ('Sceptre II', 'en', 'sceptre II'),
+                ('Sceptre I', 'en', 'sceptre I'), ('A unique item', 'en', 'a unique item'),
+                ('Nível das Habilidades de Lacaios', 'pt', 'nível das habilidades de lacaios'),
+                ("Bouclier d'énergie", 'fr', "bouclier d'énergie"), ('Энергетический щит', 'ru', 'энергетический щит'),
+                ('Energieschild', 'de', 'Energieschild'), ('Stufe der Kreaturen-Fertigkeiten', 'de', 'Stufe der Kreaturen-Fertigkeiten'),
+                ('Strength', 'th', 'Strength'), ('ES', 'ja', 'ES'), ('', 'en', ''), (None, 'en', None)):
+            self.assertEqual(i18n.low(text, lang), want, (text, lang))
+
+    def test_word_found_by_its_capital(self):
+        """Слово со строчной, найденное по прописной («вторая рука» по слову плана «Вторая рука», «энергетический щит» по
+        названию стата из каталога, «кольцо 1» по образцу «Кольцо 1»), — по правилу языка страницы; с прописной по слову
+        со строчной («Любой») — с прописной на любом языке."""
+        cat = {'lang': {'ru': {'statNames': {'es': ['Энергетический щит', 'Энергощит']}},
+                        'en': {'statNames': {'es': ['Energy Shield', 'Energy Shield']}},
+                        'de': {'statNames': {'es': ['Energieschild', 'Energieschild']}},
+                        'pt': {'statNames': {'es': ['Escudo de Energia', 'Esc. de Energia']}},
+                        'ja': {'statNames': {'es': ['エナジーシールド', 'ES']}}}, 'areas': {}}
+        for lang, want in (('en', ['off hand', 'energy shield', 'ring 1', 'Any']),
+                           ('de', ['Nebenhand', 'Energieschild', 'Ring 1', 'Beliebig']),
+                           ('pt', ['mão secundária', 'escudo de energia', 'anel 1', 'Qualquer']),
+                           ('ja', ['オフハンド', 'エナジーシールド', '指輪1', '任意'])):
+            n = i18n.Names(lang, cat)
+            self.assertEqual([n.of(x) for x in ('вторая рука', 'энергетический щит', 'кольцо 1', 'Любой')], want, lang)
+        # подпись цели по стату («энергетический щит: от 200») и слот во фразе («сейчас: вторая рука»)
+        de, en = i18n.Names('de', cat), i18n.Names('en', cat)
+        self.assertEqual((de.of('энергетический щит: от 200'), en.of('энергетический щит: от 200')),
+                         ('Energieschild: ab 200', 'energy shield: from 200'))
+        self.assertEqual(i18n.to(tr('слот «%s»') % 'вторая рука', 'de', de), i18n.to(tr('слот «%s»') % 'Вторая рука', 'de', de))
+
+    def test_plan_words_keep_the_case_of_the_source(self):
+        """Слово плана, записанное по-русски строчными («энергощит шлема», «уровень умений приспешников», «плавник»), на языке,
+        где название внутри строки пишут строчными, — тоже строчными: «helmet energy shield», а не «helmet Energy Shield»
+        (так переводчик списал название из игры). Слово с именем собственным («Болото Азак») — как переведено; строка
+        свойства игры с числом («5% increased Experience gain») — текстом игры."""
+        for x in i18n.languages():
+            code = x['code']
+            if code == i18n.SOURCE or i18n.case_rule(code) != 'lower':
+                continue
+            for key, text in i18n.table(code)['plan'].items():
+                if key == key.lower() and not re.search(r'\d', key):
+                    self.assertEqual(i18n.low(text, code), text, '%s: %r -> %r' % (code, key, text))
+
+    def test_craft_takes_the_same_rule(self):
+        """«Крафт» пишет имя стата внутри фразы тем же правилом (craftplan.Game.low)."""
+        import craftplan
+        for lang, text, want in (('en', 'Level of Minion Skills', 'level of minion skills'), ('de', 'Energieschild', 'Energieschild'),
+                                 ('th', 'Strength', 'Strength'), ('ru', 'Уровень умений приспешников', 'уровень умений приспешников')):
+            self.assertEqual(craftplan.Game({}, lang).low(text), want, lang)
+
+    def test_attribute_words_are_the_games(self):
+        """Атрибут коротко (кнопки «+5 сила», «У героя: сила 25 · ловк 30 · инт 40») и полностью («атрибуты без предметов:
+        сила 25 · ловкость 30 · интеллект 40») — разные ключи: по-русски короткое «сила» — то же слово, что полное, а игра на
+        других языках пишет короче («Str», «For», «Fue»). Было: по-английски «str 25 · Dexterity 30 · Intelligence 40», по-
+        французски кнопка «+5 Force» рядом с «+5 Dex». Короткое слово — короткое слово игры (таблица строк игры:
+        SupportGemCountShort*, слой языка каталога words), полное — название стата из каталога (statNames)."""
+        admin = read(HERE / 'static' / 'admin.html')
+        keys = {name: set(re.findall(r"T\('([^']+)'\)", re.search(r'const %s = \{[^\n]*\};' % name, admin).group()))
+                for name in ('ATTR_WORD', 'ATTR_FULL')}
+        self.assertEqual(keys['ATTR_WORD'] & keys['ATTR_FULL'], set())
+        cur = HERE.parent / 'catalog' / 'data' / 'current.txt'
+        if not cur.is_file():
+            self.skipTest('нет каталога данных игры')
+        ver = cur.read_text(encoding='utf-8').strip()
+        for x in i18n.languages():
+            path = HERE.parent / 'catalog' / 'data' / ver / ('lang-%s.json' % x['code'])
+            if x['code'] == i18n.SOURCE or not path.is_file():
+                continue
+            cat, texts = json.loads(path.read_text(encoding='utf-8')), i18n.table(x['code'])['texts']
+            for aid, short, full in (('str', 'сила', 'сила##полное'), ('dex', 'ловк', 'ловкость'), ('int', 'инт', 'интеллект')):
+                self.assertEqual(texts[short].casefold(), cat['words'][aid][-1].casefold(), (x['code'], short))
+                self.assertEqual(texts[full].casefold(), cat['statNames'][aid][0].casefold(), (x['code'], full))
+
+    def test_pages_take_the_rule_from_the_language(self):
+        """Страницы пишут название со строчной одним правилом — lowName по правилу из словаря языка (I18N.case), как
+        программа; своего правила под язык («I18N.lang === 'de'») у них нет."""
+        for name in PAGES:
+            html = read(HERE / 'static' / name)
+            self.assertIn('const lowName = s =>', html, name)
+            self.assertIn("I18N.case === 'keep'", html, name)
+            self.assertNotIn("I18N.lang === 'de'", html, name)
 
 
 if __name__ == '__main__':

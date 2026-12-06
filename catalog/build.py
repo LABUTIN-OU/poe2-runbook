@@ -24,7 +24,8 @@
   waystones — путевые камни: тир -> уровень зоны и сила аффиксов; аффиксы камней по семействам, с тем,
             чем игра платит за каждый;
   craft   — крафт: веса свойств по классам предметов (их в файлах игры нет — выжимка страниц poe2db,
-            которую в папку источников кладут отдельно и с разрешения пользователя) и правила валюты;
+            которую в папку источников кладут отдельно и с разрешения пользователя), правила валюты и icons —
+            рисунки того, что крафт советует потратить (сферы, сущности, руны, предзнаменования, кости);
   lang    — слой языка: название базы и текст свойства с # вместо чисел, названия зон (areas);
   log     — что игра пишет в лог, по языкам клиента (log-<язык>.json.gz): реплики по кодам строк, имена NPC,
             системные строки (уровень героя, смерть, награда, очки умений) и тексты свойств (stat: коды свойств ->
@@ -54,7 +55,7 @@ from pathlib import Path
 
 # вопросы к готовому каталогу (бывает ли аффикс на базе, его ступени) — те же, что у плеера
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'planner'))
-from gamedata import fits, tiers  # noqa: E402,F401
+from gamedata import AUGMENT_ON, augment_fits, fits, tiers  # noqa: E402,F401
 
 REPOE ='https://raw.githubusercontent.com/repoe-fork/poe2/master/'
 REPOE_SITE = 'https://repoe-fork.github.io/poe2/'     # та же выгрузка, как она выложена сайтом
@@ -218,7 +219,7 @@ def art_names(items):
     return out
 
 
-def build_bases(items):
+def build_bases(items, drops=None):
     """Базы снаряжения. id — путь базы в данных игры без общего начала.
 
     Кроме названия, класса, меток и требований: props — свойства базы числом (броня, уклонение,
@@ -227,6 +228,9 @@ def build_bases(items):
     art — рисунок базы (путь в данных игры) и icon — имя файла её картинки (см. catalog/fetch_icons.py),
     grants — ключи камней умений, которые база даёт сама.
     Этих полей нет у базы, у которой нет самих свойств.
+    drops — правило «падает ли база обычным предметом» (catalog/extra/drops.json: flags по пути базы, src, date): есть —
+    у каждой базы поле drop: n — падает, r — только особым путём, d — не падает, «-» — записи нет (вики базу не знает:
+    не выпущена). Помощник ищет только базы с n (planner/craftdesk.py, Desk.searchable).
     """
     out = {}
     icons = art_names(items)
@@ -260,7 +264,10 @@ def build_bases(items):
         art = ((b.get('visual_identity') or {}).get('dds_file') or '').rsplit('.', 1)[0]
         if art:
             base['art'], base['icon'] = art, icons[art]
-        out[path.replace('Metadata/Items/', '', 1)] = base
+        key = path.replace('Metadata/Items/', '', 1)
+        if drops:
+            base['drop'] = ((drops.get('flags') or {}).get(key)) or '-'
+        out[key] = base
     return out
 
 
@@ -403,7 +410,9 @@ def build_stats(table, texts):
     которые меняют саму вещь (броня доспеха, дух скипетра): на вещи они уже учтены в её свойстве prop
     («Броня: 358»), поэтому в сумму идёт prop, а не они; cap — предел, выше которого стат бесполезен.
     Свойство, которого в данных игры нет (переименовано патчем), из стата убирается и попадает
-    в список missing — сборка о нём сообщает.
+    в список missing — сборка о нём сообщает. Слои модели героя (inc, more, from, capUp) и раздел hero
+    (герой без снаряжения) переходят как есть: их свойства — и из описаний дерева умений, которых в таблице
+    текстов предметов нет; сверяет их planner/test_heromodel.py по описаниям игры.
     """
     known = set(stat_index(texts))
     stats, missing = {}, []
@@ -414,7 +423,10 @@ def build_stats(table, texts):
             missing += ['%s: %s' % (sid, i) for i in s.get(field) or [] if i not in known]
             clean[field] = good
         stats[sid] = clean
-    return {'stats': stats, 'order': [s for s in table.get('order') or [] if s in stats], 'missing': missing}
+    out = {'stats': stats, 'order': [s for s in table.get('order') or [] if s in stats], 'missing': missing}
+    if table.get('hero'):
+        out['hero'] = table['hero']
+    return out
 
 
 ATTRS = (('str', 'strength'), ('dex', 'dexterity'), ('int', 'intelligence'))
@@ -455,6 +467,37 @@ def gem_spirit(names, skills):
     return None
 
 
+def gem_reserve(names, skills):
+    """Что игра знает о том, как камень занимает дух, — кроме самого числа (его даёт gem_spirit): умение камня, которое
+    занимает дух, — первое из его умений с меткой игры HasReservation (skills — skills.json). Ответ — {types — метки
+    этого умения (по ним действует «эффективность резерва» дерева: Minion, Herald, Companion, Meta, Persistent и Buff),
+    free — сколько первых приспешников не занимают духа (first_X_minions_have_0_base_spirit_reservation: два бесплатных
+    скелета-воина скипетра), count — сколько приспешников умение призывает, пока игрок не выбрал в меню умения другое
+    (skill_desired_amount_override, skill_desired_initial_amount: у джинна — один, у скелетов-воинов скипетра — два),
+    unknown — умение дух занимает, а числа в данных нет (джинны восхождения)}. Дух не занимает — None."""
+    for name in names or ():
+        rec = (skills or {}).get(name) or {}
+        types = ((rec.get('active_skill') or {}).get('types')) or []
+        if 'HasReservation' not in types:
+            continue
+        stats = {}
+        for ss in rec.get('stat_sets') or []:
+            for x in ((ss.get('static') or {}).get('stats')) or []:
+                v = x.get('value') if isinstance(x, dict) else None
+                if x.get('id') and isinstance(v, int) and not isinstance(v, bool):
+                    stats.setdefault(x['id'], v)
+        out = {'types': list(types)}
+        if stats.get('first_X_minions_have_0_base_spirit_reservation'):
+            out['free'] = stats['first_X_minions_have_0_base_spirit_reservation']
+        count = stats.get('skill_desired_amount_override') or stats.get('skill_desired_initial_amount')
+        if count:
+            out['count'] = count
+        if gem_spirit([name], skills) is None:
+            out['unknown'] = True
+        return out
+    return None
+
+
 def build_gems(gems, items=None, skills=None):
     """Камни умений и поддержки. id — последнее слово пути камня в данных игры (SkillGemSkeletalSniper).
 
@@ -465,7 +508,11 @@ def build_gems(gems, items=None, skills=None):
     (камни поддержки происхождения) — рисунок самого камня-предмета из items (base_items.json). Картинки нет
     у камня без всякого рисунка в данных игры и у служебных записей («[DNT] …», «Removed Skill», «Coming Soon»).
     spirit — резерв духа по уровням камня (gem_spirit, из skills — skills.json); ascendancy — камень восхождения:
-    его не огранить, умение даёт восхождение, гнёзда поддержки у него открываются с уровнем героя.
+    его не огранить, умение даёт восхождение, гнёзда поддержки у него открываются с уровнем героя. reserve — что ещё
+    игра знает о том, как умение камня занимает дух (gem_reserve: метки умения, бесплатные приспешники, сколько их по
+    умолчанию; unknown — числа в данных нет). У камня-заготовки («Spectre: {0}»: камень призрака, связанный с монстром)
+    число в данных — заготовки, а дух занимает монстр, какого связали (poe2wiki, Bind Spectre: «a spirit reservation
+    that varies depending on the power of the monster»), — у него reserve.unknown, spirit остаётся как в данных.
     """
     out = {}
     for path, g in gems.items():
@@ -483,6 +530,11 @@ def build_gems(gems, items=None, skills=None):
         spirit = gem_spirit(g.get('grants_skills'), skills)
         if spirit:
             out[key]['spirit'] = spirit
+        reserve = gem_reserve(g.get('grants_skills'), skills) if g.get('gem_type') != 'support' else None
+        if reserve:
+            if '{0}' in base['display_name']:
+                reserve['unknown'] = True
+            out[key]['reserve'] = reserve
         if key.startswith('SkillGemAscendancy'):
             out[key]['ascendancy'] = True
         service = base['display_name'].startswith('[') or base['display_name'] in SERVICE_GEMS
@@ -749,6 +801,80 @@ def build_class_names(classes, bases):
             if cid in mine and isinstance(rec, dict) and isinstance(rec.get('name'), str) and rec['name'].strip()}
 
 
+HAND_TAGS = ('onehand', 'twohand', 'shield', 'focus', 'quiver')       # метки баз: предмет держат в руках
+HAND_CSD = ('passive_skill_stat_descriptions.csd.gz', 'stat_descriptions.csd.gz')
+
+
+def hand_lines(folder, stats):
+    """Первая строка описания свойства по-английски, без разметки: {код свойства: строка} — сначала описание узла
+    дерева (passive_skill_stat_descriptions), потом общее. По ней узнаётся узел дерева, который даёт исключение рук
+    («You can equip a Focus while wielding a Staff»)."""
+    import gzip
+    out = {}
+    for name in HAND_CSD:
+        path = Path(folder) / 'dat' / name if folder else None
+        if not path or not path.is_file():
+            continue
+        text = gzip.decompress(path.read_bytes()).decode('utf-16')
+        for sid in stats:
+            if sid in out:
+                continue
+            m = re.search(r'description\r?\n\t1 ' + re.escape(sid) + r'\r?\n\t\d+\r?\n\t\t[^"\r\n]*"([^"\r\n]*)"', text)
+            if m:
+                out[sid] = ' '.join(RE_CSD_MARK.sub(r'\1', m.group(1).split('\\n')[0]).split())
+    return out
+
+
+def build_hands(rules, bases, mods=None, folder=None):
+    """Правила рук (catalog/extra/hands.json) вместе с тем, что игра знает сама (planner/hands.py их читает).
+    У класса — его запись из правил и two: двуручный (метка twohand у всех баз класса). held — классы, которые держат в
+    руках (у всех баз класса метка руки: onehand, twohand, shield, focus, quiver); missing — такие классы без правила
+    (новый класс игры: проверка каталога его называет); у исключения — mods (моды игры с его свойствами) и lines (первая
+    строка описания его свойств по-английски: по ней узнаётся узел дерева, который его даёт); notes — что в правилах
+    не сошлось с данными игры. Правил нет — {}."""
+    if not rules or not rules.get('classes'):
+        return {}
+    by = {}
+    for b in (bases or {}).values():
+        if isinstance(b, dict) and b.get('class'):
+            by.setdefault(b['class'], []).append(set(b.get('tags') or ()))
+    held = sorted(c for c, sets in by.items() if all(s & set(HAND_TAGS) for s in sets))
+    known = rules['classes']
+    notes, classes = [], {}
+    for cls, r in known.items():
+        rec = dict(r)
+        sets = by.get(cls)
+        if not sets:
+            notes.append('класса «%s» нет в данных игры' % cls)
+        else:
+            rec['two'] = all('twohand' in s for s in sets)
+            if r.get('pair') and not all(r['pair'] in s for s in sets):
+                notes.append('у класса «%s» не у всех баз метка вида «%s»' % (cls, r['pair']))
+        for c in r.get('with') or ():
+            if c not in known:
+                notes.append('у класса «%s» во второй руке класс без правила «%s»' % (cls, c))
+        if not r.get('src'):
+            notes.append('у правила класса «%s» нет src' % cls)
+        classes[cls] = rec
+    stats = {s for e in rules.get('exceptions') or () for s in e.get('stats') or ()}
+    lines = hand_lines(folder, stats)
+    exceptions = []
+    for e in rules.get('exceptions') or ():
+        rec = dict(e)
+        mine = set(e.get('stats') or ())
+        rec['mods'] = sorted(k for k, m in (mods or {}).items()
+                             if isinstance(m, dict) and mine & {s.get('id') for s in m.get('stats') or ()})
+        rec['lines'] = sorted({lines[s] for s in mine if lines.get(s)})
+        for c in list(e.get('classes') or ()) + [e.get('main'), e.get('off')]:
+            if c and c not in known:
+                notes.append('исключение «%s»: класса «%s» нет в правилах' % (e.get('id'), c))
+        if not rec['lines']:
+            notes.append('исключение «%s»: описания свойств нет в данных игры' % e.get('id'))
+        exceptions.append(rec)
+    return dict(rules, classes=classes, exceptions=exceptions, held=held,
+                missing=[c for c in held if c not in known], notes=sorted(set(notes)))
+
+
 CRAFT_DIR = 'poe2db'      # выжимка страниц классов poe2db в папке источников
 CRAFT_PARTS = ('normal', 'essence', 'perfect_essence', 'desecrated')
 RE_HASH = re.compile(r'[0-9a-f]{32,}')
@@ -851,7 +977,178 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=()):
                 check(v)
     for key in ('grades', 'bones', 'omens', 'items'):
         check(rules.get(key))
+    check(list(rules.get('dropFloor') or {}))
+    check(list(rules.get('dropCeiling') or {}))
     return {'pages': out, 'rules': rules, 'notes': sorted(set(notes)), 'matched': moved}
+
+
+def craft_icons(craft, augments, items, extra=()):
+    """Рисунки того, что режим «Крафт» советует потратить: сферы, кости и предзнаменования (правила крафта), сущности
+    (страницы весов) и вставки — руны, ядра душ и прочие (augments), — и того, что назовёт другая часть программы (extra:
+    жидкие эмоции — рецепт узла с амулета на «Игре»). Английское название -> {art — рисунок (путь в данных
+    игры без расширения), icon — имя файла картинки: «cur-» и последнее слово пути строчными (Art/2DItems/Currency/
+    CurrencyAddModToMagic -> cur-currencyaddmodtomagic); одно последнее слово у разных рисунков — вместе с папкой}. Сорта
+    одной сферы (обычная, Большая, Совершенная) в данных игры с одним рисунком — одна картинка. Предзнаменования владык
+    (rules.liegeOmens.names) — тоже: кость с ними называет их к трате, как и craft_drops (задание 42). Названия, которого в
+    таблице предметов игры нет, здесь нет. Качает картинки catalog/fetch_icons.py (вид currency)."""
+    names = set()
+
+    def walk(x):
+        if isinstance(x, str):
+            names.add(x)
+        elif isinstance(x, dict):
+            for k, v in x.items():
+                if k != 'classes':
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    rules = (craft or {}).get('rules') or {}
+    for key in ('grades', 'bones', 'omens', 'items'):
+        walk(rules.get(key))
+    walk((rules.get('liegeOmens') or {}).get('names'))
+    for page in ((craft or {}).get('pages') or {}).values():
+        for part in ('essence', 'perfect_essence'):
+            names.update(r['essence'] for r in page.get(part) or () if r.get('essence'))
+    names.update(a['name'] for a in (augments or {}).values() if a.get('name'))
+    names.update(x for x in extra if isinstance(x, str))
+    art_of = {}
+    for b in items.values():
+        if isinstance(b, dict) and b.get('name') in names and b.get('release_state') != 'unreleased':
+            art = ((b.get('visual_identity') or {}).get('dds_file') or '').rsplit('.', 1)[0]
+            if art:
+                art_of.setdefault(b['name'], art)
+    slug = lambda s: RE_SLUG.sub('-', s.lower()).strip('-')      # noqa: E731
+    short = {}
+    for art in sorted(set(art_of.values())):
+        short.setdefault(slug(art.rsplit('/', 1)[-1]), []).append(art)
+    icon = {}
+    for word, same in short.items():
+        for art in same:
+            icon[art] = 'cur-' + (word if len(same) == 1 else slug('-'.join(art.split('/')[-2:])))
+    return {name: {'art': art, 'icon': icon[art]} for name, art in sorted(art_of.items())}
+
+
+def craft_drops(craft, augments, items):
+    """С какого уровня зоны падает то, что режим «Крафт» называет к трате: английское название -> уровень. Названия —
+    те же, что у рисунков (craft_icons: сферы, кости, предзнаменования правил, сущности страниц весов, вставки), и
+    предзнаменования владык; уровень — drop_level таблицы игры, не ниже ручного пола правил (dropFloor: где таблица пишет
+    1, а игра ограничивает иначе — предзнаменования Бездны падают с 65-го). Названия, которого в таблице нет, здесь нет."""
+    rules = (craft or {}).get('rules') or {}
+    floor = {k: v for k, v in (rules.get('dropFloor') or {}).items() if isinstance(v, int)}
+    names = set(floor) | set(((rules.get('liegeOmens') or {}).get('names')) or ())
+
+    def walk(x):
+        if isinstance(x, str):
+            names.add(x)
+        elif isinstance(x, dict):
+            for k, v in x.items():
+                if k != 'classes':
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    for key in ('grades', 'bones', 'omens', 'items'):
+        walk(rules.get(key))
+    for page in ((craft or {}).get('pages') or {}).values():
+        for part in ('essence', 'perfect_essence'):
+            names.update(r['essence'] for r in page.get(part) or () if r.get('essence'))
+    names.update(a['name'] for a in (augments or {}).values() if a.get('name'))
+    out = {}
+    for b in items.values():
+        if isinstance(b, dict) and b.get('name') in names and b.get('release_state') != 'unreleased':
+            lv = b.get('drop_level') if isinstance(b.get('drop_level'), int) else 1
+            out[b['name']] = max(min(out.get(b['name'], lv), lv), floor.get(b['name'], 1))
+    return dict(sorted(out.items()))
+
+
+def craft_sockets(craft, bases, hands):
+    """Гнёзда под вставку, которые добавляет Сфера астромантии (Artificer's Orb): у каждого класса баз каталога — сколько
+    гнёзд бывает с ней (предел); 0 — сфера к классу не применяется. Правило ручное, с источником (catalog/extra/craft.json:
+    items.socket — сфера, sockets — правило): on — на что сфера действует (категории вставок, как у gamedata.augment_fits;
+    класс подходит, если подходит каждая его база), limit — предел класса (class), двуручного (twoHand: правила рук
+    каталога, hands.classes.two) и прочего (other), not — классы, на которые сфера не действует, хоть категория их и
+    называет. ({orb, max: {класс: предел}}, notes); правила нет — ({}, [])."""
+    rules = (craft or {}).get('rules') or {}
+    rule, orb = rules.get('sockets'), (rules.get('items') or {}).get('socket')
+    if not isinstance(rule, dict) or not isinstance(orb, str):
+        return {}, []
+    on = [c for c in rule.get('on') or () if isinstance(c, str)]
+    limit = rule.get('limit') if isinstance(rule.get('limit'), dict) else {}
+    by_class = limit.get('class') if isinstance(limit.get('class'), dict) else {}
+    never = {c for c in rule.get('not') or () if isinstance(c, str)}
+    two = {c for c, r in ((hands or {}).get('classes') or {}).items() if isinstance(r, dict) and r.get('two')}
+    tags = {}
+    for b in (bases or {}).values():
+        if isinstance(b, dict) and b.get('class'):
+            tags.setdefault(b['class'], []).append(tuple(b.get('tags') or ()))
+    notes = []
+
+    def say(msg):
+        if msg not in notes:
+            notes.append(msg)
+
+    def number(x, where):
+        if isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 6:
+            return x
+        say('в правиле гнёзд предел «%s» — не число 0–6' % where)
+        return 0
+    out = {}
+    for cls in sorted(tags):
+        fit = {any(augment_fits(c, cls, t) for c in on) for t in tags[cls]}
+        if len(fit) > 1:
+            say('у класса «%s» сфера подходит не всем базам — класс не взят' % cls)
+        if fit != {True} or cls in never:
+            out[cls] = 0
+        elif cls in by_class:
+            out[cls] = number(by_class[cls], cls)
+        elif cls in two:
+            out[cls] = number(limit.get('twoHand'), 'twoHand')
+        else:
+            out[cls] = number(limit.get('other'), 'other')
+    for cls in sorted(set(by_class) | never):
+        if cls not in tags:
+            say('в правиле гнёзд класс «%s», которого нет среди баз каталога' % cls)
+    for c in on:
+        if c not in AUGMENT_ON and c not in tags:
+            say('в правиле гнёзд категория «%s», которой нет ни у вставок, ни среди классов' % c)
+    return {'orb': orb, 'max': out}, notes
+
+
+def craft_zone(craft, augments):
+    """Вставки, что падают в зонах обычным предметом по уровню зоны (задание 46): английские имена из ручного правила
+    sockets.zone (catalog/extra/craft.json; источник — poe2wiki, таблица Cargo «items», сверено со страницами вики и
+    poe2db, — src.socketZone). Имя, которого нет среди вставок каталога, в список не входит — заметкой. Режим «Крафт»
+    советует вставку в гнездо, только если она здесь есть (с какого уровня падает — craft.drops, выше какого не падает —
+    правило dropCeiling). (список по алфавиту, заметки); правила нет — (None, []): ключа в craft.json нет."""
+    rule = ((craft or {}).get('rules') or {}).get('sockets')
+    names = rule.get('zone') if isinstance(rule, dict) else None
+    if not isinstance(names, list):
+        return None, []
+    known = {a.get('name') for a in (augments or {}).values() if a.get('name')}
+    zone, notes = set(), []
+    for n in names:
+        if isinstance(n, str) and n in known:
+            zone.add(n)
+        else:
+            notes.append('в правиле вставок из зон (sockets.zone) имя «%s», которого нет среди вставок каталога' % n)
+    return sorted(zone), notes
+
+
+def craft_limits(augments, items, names):
+    """Сколько одинаковых вставок можно носить («Limited to: N»; задание 46): английское имя -> N у вставок names (список
+    sockets.zone), у которых предел есть, — из поля limit таблицы вставок игры (augments: «1», «1 [Ancient|Ancient
+    Augment]» — общий предел рода). Источник и сверка с poe2wiki (Rune: столбец «Item Limit») и poe2db — src.socketLimit
+    правила. Режим «Крафт» вставку с пределом не советует (сколько таких уже стоит у героя, правило пока не считает).
+    Вставки без предела здесь нет."""
+    wanted = set(names or ())
+    out = {}
+    for path, a in (augments or {}).items():
+        m = re.match(r'\s*(\d+)', a.get('limit') or '') if isinstance(a.get('limit'), str) else None
+        name = (items.get(path) or {}).get('name')
+        if m and name in wanted:
+            out[name] = int(m.group(1))
+    return dict(sorted(out.items()))
 
 
 # Системные строки лога из таблицы игры BackendErrors: по ним разбирается лог клиента на любом языке.
@@ -977,7 +1274,9 @@ COPY_STRINGS = {
     'prefix': 'ModDescriptionLinePrefix', 'suffix': 'ModDescriptionLineSuffix', 'implicit': 'ModDescriptionLineImplicit',
     'enchant': 'ModDescriptionLineEnchantmentImplicit', 'corruptionEnchant': 'ModDescriptionLineCorruptedImplicit',
     'uniqueMod': 'ModDescriptionLineUnique', 'crafted': 'ModDescriptionLineCrafted', 'fractured': 'ModDescriptionLineFractured',
-    'desecrated': 'ModDescriptionLineDesecrated', 'tier': 'ModDescriptionLineTier', 'rank': 'ModDescriptionLineRank'}
+    'desecrated': 'ModDescriptionLineDesecrated', 'tier': 'ModDescriptionLineTier', 'rank': 'ModDescriptionLineRank',
+    # нераскрытое очернённое свойство (кость брошена, свойство не раскрыто): строка без чисел вместо строки свойства
+    'veiledPrefix': 'ItemDisplayVeiledPrefix', 'veiledSuffix': 'ItemDisplayVeiledSuffix'}
 RARITY_STRINGS = {'normal': 'ItemDisplayStringNormal', 'magic': 'ItemDisplayStringMagic', 'rare': 'ItemDisplayStringRare',
                   'unique': 'ItemDisplayStringUnique', 'gem': 'ItemDisplayStringGem', 'currency': 'ItemDisplayStringCurrency'}
 # Свойства предмета в копии («Броня: 358») и слова требований («Требуется: Уровень 36, 54 Сила»)
@@ -987,6 +1286,9 @@ PROP_STRINGS = {'ItemDisplayArmourArmour': 'armour', 'ItemDisplayArmourEvasionRa
 WORD_STRINGS = {'sockets': 'ItemDisplayStringSockets', 'requires': 'ItemRequirementsLabel', 'level': 'Level',
                 'str': 'SupportGemCountShortStrength', 'dex': 'SupportGemCountShortDexterity',
                 'int': 'SupportGemCountShortIntelligence'}
+# Слова интерфейса игры, которыми помощник крафта называет место и кнопку игры: раскрытие очернённого свойства — окно
+# «Колодец душ» и его кнопка «Раскрыть» (поле слоя -> код строки ClientStrings)
+UI_STRINGS = {'well': 'UnveilingUITitle', 'reveal': 'UnveilingWindowUnveilButton'}
 RE_UI_TAG = re.compile(r'<[^<>]*>')
 
 
@@ -1063,7 +1365,8 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes):
     по ключу каталога (описания свойств игры); classes — класс предмета словом клиента -> класс игры (ItemClasses);
     heroClasses — класс и вознесение героя: имя из данных дерева -> слово клиента (Characters, Ascendancy);
     anoint — строка «Активирует {0}» и названия узлов (PassiveSkills) для тех узлов, что зачаровываются;
-    props, words, copy — подписи копии предмета (ClientStrings). Так копия предмета читается на любом языке клиента."""
+    props, words, copy — подписи копии предмета (ClientStrings). Так копия предмета читается на любом языке клиента.
+    ui — слова интерфейса игры (ClientStrings), которыми помощник крафта называет место и кнопку игры."""
     tabs = {n: read_dat(folder, n) for n in ('ClientStrings', 'BaseItemTypes', 'ItemClasses', 'Characters', 'Ascendancy',
                                              'PassiveSkills')}
     if not all(tabs.values()):
@@ -1119,9 +1422,10 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes):
             w = ui_text(ui.get(sid)).rstrip(':： .').strip()
             if w:
                 words[k] = w if k in ('sockets', 'requires') else [w]
+        ui_words = {k: ui_text(ui.get(sid)) for k, sid in UI_STRINGS.items() if ui_text(ui.get(sid))}
         out[lang] = {'bases': bases, 'gems': gems, 'stats': stats, 'less': less, 'classes': classes,
                      'heroClasses': hero, 'anoint': anoint, 'props': props, 'words': words,
-                     'copy': {k: v for k, v in copy.items() if v}}
+                     'copy': {k: v for k, v in copy.items() if v}, 'ui': ui_words}
     return out
 
 
@@ -1223,8 +1527,13 @@ def build(folder=None, langs=('ru', 'en')):
     stat_table = json.loads(table.read_text(encoding='utf-8')) if table.is_file() else {}
     craft = here / 'craft.json'
     craft_rules = json.loads(craft.read_text(encoding='utf-8')) if craft.is_file() else {}
+    hands = here / 'hands.json'
+    hand_rules = json.loads(hands.read_text(encoding='utf-8')) if hands.is_file() else {}
+    # падает ли база обычным предметом — правило с источником (poe2wiki, Cargo «items»): что помощник ищет
+    drop_file = here / 'drops.json'
+    drops = json.loads(drop_file.read_text(encoding='utf-8')) if drop_file.is_file() else {}
     cat = {'version': read_source('version.txt', SOURCES['version.txt'], folder).strip(),
-           'areas': build_areas(world), 'bases': build_bases(items), 'mods': build_mods(mods, texts, formats),
+           'areas': build_areas(world), 'bases': build_bases(items, drops), 'mods': build_mods(mods, texts, formats),
            'gems': build_gems(gems, items, skills), 'rules': build_rules(items, extra),
            'waystones': build_waystones(items, mods, texts, formats),
            'implicits': build_implicits(items, mods, texts), 'augments': build_augments(augments, items, texts),
@@ -1233,6 +1542,27 @@ def build(folder=None, langs=('ru', 'en')):
     digest = read_digest(folder)
     item_names = {b.get('name') for b in items.values() if isinstance(b, dict) and b.get('name')}
     cat['craft'] = build_craft(digest, mods, texts, formats, craft_rules, item_names) if digest else {}
+    if cat['craft']:
+        # рисунки ресурсов, которые режим «Крафт» называет к трате (значок перед названием)
+        cat['craft']['icons'] = craft_icons(cat['craft'], cat['augments'], items, cat.get('emotions') or {})
+        # с какого уровня зоны падает каждое средство: режим «Крафт» не называет то, что герою ещё не падает
+        cat['craft']['drops'] = craft_drops(cat['craft'], cat['augments'], items)
+    # Правила рук: какой класс в какую руку встаёт и с чем он в паре (catalog/extra/hands.json + метки баз)
+    cat['hands'] = build_hands(hand_rules, cat['bases'], mods, folder)
+    # гнёзда, что добавляет Сфера астромантии: предел по классам — из ручного правила, меток баз и правил рук
+    if cat['craft']:
+        part, notes = craft_sockets(cat['craft'], cat['bases'], cat['hands'])
+        if part:
+            cat['craft']['sockets'] = part
+        # вставки, что падают в зонах по уровню зоны (задание 46): что режиму «Крафт» можно советовать в гнездо
+        zone, zone_notes = craft_zone(cat['craft'], cat['augments'])
+        if zone is not None:
+            cat['craft'].setdefault('sockets', {})['zone'] = zone
+        # сколько одинаковых вставок списка можно носить («Limited to: N») — из таблицы вставок игры
+        limits = craft_limits(augments, items, zone) if zone else {}
+        if limits:
+            cat['craft'].setdefault('sockets', {})['limit'] = limits
+        cat['craft']['notes'] = sorted(set(cat['craft']['notes']) | set(notes) | set(zone_notes))
     # Тексты лога на всех языках клиента и названия зон — из таблиц игры (catalog/dat_pack.py); без них частей нет.
     cat['log'] = build_log_text(folder)
     # тексты свойств — по ним строка награды в логе находит коды свойств на языке клиента
@@ -1306,6 +1636,30 @@ def optional_source(name, url, folder=None):
     return read_source(name, url)
 
 
+def boss_part(out, version, sources=None):
+    """Часть «боссы» каталога: удары боссов (catalog/build_bosses.py — из сохранённого расчёта раздела «Боссы» сайта
+    work/site/src/bosses/calc-<версия>.json) в папку версии out. Расчёт — этой версии; у раннего каталога (early.json
+    в папке источников sources) — версии патча, а нет его — полной версии, от которой взято остальное. Расчёта нет —
+    части нет, сборка идёт дальше; строка для вывода говорит, что вышло."""
+    here = Path(__file__).resolve().parent
+    if str(here) not in sys.path:
+        sys.path.insert(0, str(here))
+    import build_bosses
+    return build_bosses.build_into(here.parent, version, out, sources)
+
+
+
+def damage_part(out, version, sources=None):
+    """Часть «урон» каталога: числа умений, приспешников и боссов для счёта урона героя (catalog/build_damage.py — из
+    таблиц игры выгрузки бестиария work/bestiary/gamedata/<версия>) в папку версии out — после части «боссы» (она
+    нужна сборщику урона). Таблиц нет — части нет, сборка идёт дальше; строка для вывода говорит, что вышло."""
+    here = Path(__file__).resolve().parent
+    if str(here) not in sys.path:
+        sys.path.insert(0, str(here))
+    import build_damage
+    return build_damage.build_into(here.parent, version, out, sources)
+
+
 def main():
     ap = argparse.ArgumentParser(description='Каталог данных игры')
     ap.add_argument('--fetch', action='store_true', help='скачать исходные файлы в папку --sources')
@@ -1339,6 +1693,10 @@ def main():
         len(cat['waystones']['tiers']), len(cat['waystones']['mods'])))
     print('собственных свойств баз: %d | вставок в гнёзда: %d | статов героя: %d' % (
         len(cat['implicits']), len(cat['augments']), len(cat['stats']['stats'])))
+    flags = [b.get('drop') for b in cat['bases'].values() if b.get('name') and 'drop' in b]
+    if flags:
+        print('базы обычным предметом: падают %d, особым путём %d, не падают %d, вики не знает %d' % tuple(
+            flags.count(x) for x in ('n', 'r', 'd', '-')))
     if cat['stats']['missing']:
         print('В ТАБЛИЦЕ СТАТОВ свойства, которых нет в данных игры: %s' % '; '.join(cat['stats']['missing']))
     if cat['craft']:
@@ -1382,6 +1740,8 @@ def main():
             dump('uniques.json', cat['uniques'])
         if cat['craft']:
             dump('craft.json', cat['craft'])
+        if cat.get('hands'):
+            dump('hands.json', cat['hands'])
         for lang, pack in cat['lang'].items():
             dump('lang-%s.json' % lang, pack)
         import gzip
@@ -1396,6 +1756,11 @@ def main():
             # реплики всех NPC игры — большой файл: сжат; плеер читает только язык клиента и языки страниц
             (out / ('log-%s.json.gz' % lang)).write_bytes(gzip.compress(
                 json.dumps(pack, ensure_ascii=False, separators=(',', ':')).encode('utf-8'), mtime=0))
+        # удары боссов — этой же сборкой: каждый файл каталога выходит из catalog/build.py (catalog/refresh.py и его
+        # проверки собирают каталог только им)
+        print(boss_part(out, cat['version'], folder))
+        # числа урона героя — той же сборкой, после ударов боссов (сборщику урона нужен их файл)
+        print(damage_part(out, cat['version'], folder))
         print('записано в %s' % out)
     return 0
 

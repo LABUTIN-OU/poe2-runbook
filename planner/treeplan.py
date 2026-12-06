@@ -85,12 +85,32 @@ def load_geo(path):
     return {'kind': {n[0]: n[3] for n in geo['nodes']}, 'name': {n[0]: ru.get(n[4]) or n[4] for n in geo['nodes']},
             'en': {n[0]: n[4] for n in geo['nodes']},      # как узел назван в данных игры
             'near': near, 'forest': bool(geo.get('trees')),
+            # лес (атлас, восхождения): деревья и в каком из них узел; восхождение — какое умение даёт узел
+            'trees': geo.get('trees') or [], 'treeOf': {n[0]: n[5] for n in geo['nodes'] if len(n) > 5},
+            'grants': geo.get('grants') or {}, 'parents': geo.get('parents') or {},
             # с какими атрибутами начинает класс узла старта: {id узла: [сила, ловкость, интеллект]} (дерево героя)
             'starts': geo.get('starts') or {},
             # классы героя: {имя: {base: [сила, ловкость, интеллект], start: id узла старта, ascendancies: [{id, name}]}}
             'classes': {c['id']: c for c in geo.get('classes') or [] if isinstance(c, dict) and c.get('id')},
             # узлы, которые берут зачарованием амулета, и их рецепты (дерево героя; см. treegeo.anoints)
-            'anoint': geo.get('anoint') or {}}
+            'anoint': geo.get('anoint') or {},
+            'hidden': set(geo.get('hidden') or ())}            # скрытые узлы: очками дерева их не взять
+
+
+def one_tree(geo, name):
+    """Данные леса восхождений (ascendancy.json), в которых оставлено одно дерево — восхождения name (английское
+    название из данных GGG: Disciple of Varashta): узлы чужих восхождений план брать не может. None — такого
+    восхождения в данных нет (или name пустое)."""
+    trees = (geo or {}).get('trees') or []
+    k = next((i for i, t in enumerate(trees) if name and t.get('name') == name), None)
+    if k is None:
+        return None
+    mine = {nid for nid, t in geo['treeOf'].items() if t == k}
+    return dict(geo, kind={nid: v for nid, v in geo['kind'].items() if nid in mine},
+                near={nid: v & mine for nid, v in geo['near'].items() if nid in mine},
+                trees=[trees[k]], treeOf={nid: 0 for nid in mine},
+                grants={nid: s for nid, s in (geo.get('grants') or {}).items() if nid in mine},
+                parents={nid: p for nid, p in (geo.get('parents') or {}).items() if nid in mine}, root=trees[k].get('id'))
 
 
 def check(versions, tree, geo):
@@ -389,7 +409,9 @@ def splice(text, tree, key='tree'):
             new[-1] += ','
         out = eol.join(lines[:s] + new + lines[e + 1:])
     else:
-        after_tree = [i for i, ln in enumerate(lines) if ln == '  "tree": {']
+        # новый раздел — за последним из прежних деревьев (атлас — за деревом героя, восхождение — за атласом)
+        prev = [k for k in ('tree', 'atlas', 'ascendancy') if k != key and k in before]
+        after_tree = [i for i, ln in enumerate(lines) if prev and ln == '  %s: {' % _dumps(prev[-1])]
         e = _section_end(lines, after_tree[0]) if len(after_tree) == 1 else None
         if e is None:
             # в конец файла: перед закрывающей скобкой, прежний последний раздел получает запятую

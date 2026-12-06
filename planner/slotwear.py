@@ -28,6 +28,7 @@
 
 
 import re
+import gamedata
 from i18n import tr
 
 
@@ -167,41 +168,7 @@ def specs(cat, period):
     return out
 
 
-OFF_HAND = ('shield', 'focus', 'quiver')      # метки баз, которые держат только во второй руке
-
-
-def hands(slots, cat):
-    """Какой слот — основная рука и какой — вторая, по данным игры о классах, которые в них носят:
-    {'main': id, 'off': id, 'quiver': [классы колчанов]}. Основная — слот, где бывает двуручное оружие (у всех баз
-    класса метка twohand); вторая — другой слот, где носят то, что держат только во второй руке (щит, баклер,
-    фокус, колчан). Пусто — данных игры нет или слоты так не различить (двуручного в плане нет вовсе)."""
-    two, off, quiver = set(), set(), set()
-    by = {}
-    for b in ((cat or {}).get('bases') or {}).values():
-        if b.get('class'):
-            by.setdefault(b['class'], []).append(set(b.get('tags') or ()))
-    for cls, sets in by.items():
-        if all('twohand' in t for t in sets):
-            two.add(cls)
-        if all(t & set(OFF_HAND) for t in sets):
-            off.add(cls)
-        if all('quiver' in t for t in sets):
-            quiver.add(cls)
-    main = [s['id'] for s in slots or [] if set(classes_of(s)) & two]
-    other = [s['id'] for s in slots or [] if s['id'] not in main and set(classes_of(s)) & off]
-    if len(main) != 1 or len(other) != 1:
-        return {}
-    return {'main': main[0], 'off': other[0], 'quiver': sorted(quiver)}
-
-
-def shut(pair, item, off_classes=()):
-    """Закрыта ли вторая рука: в основной запомнен надетым двуручный предмет (метка twohand). pair — hands();
-    item — предмет основной руки из памяти надетого; off_classes — что сейчас носят во второй руке: колчан при
-    луке держат вместе с луком, такую руку лук не закрывает."""
-    tags = set((item or {}).get('tags') or ())
-    if not pair or 'twohand' not in tags:
-        return False
-    return not ('bow' in tags and set(off_classes or ()) & set(pair.get('quiver') or ()))
+# Какой слот — какая рука и что с чем держат в руках, — правило игры для всех классов: hands.py.
 
 
 def _names(title):
@@ -213,10 +180,14 @@ def _names(title):
 
 
 def fits(goal, item):
-    """Отвечает ли предмет цели-предмету: «любому» — любой, названному — тот, чья база так называется или одинакова
-    с названной по данным игры (twins цели — gamedata.with_facts)."""
+    """Отвечает ли предмет цели-предмету: «любому» — любой; группе игры («Скипетры (Sceptre)»: spec цели —
+    gamedata.with_facts) — предмет этого класса и рода по данным игры, на любом языке клиента; названному — тот,
+    чья база так называется или одинакова с названной по данным игры (twins цели — gamedata.with_facts)."""
     if goal.get('any'):
         return True
+    if goal.get('spec'):
+        cls, kind = gamedata.spec_parts(goal['spec'])
+        return bool(cls and item.get('cls_id') == cls and (not kind or kind in (item.get('tags') or ())))
     ru, en = _names(goal.get('title'))
     return bool((ru and ru in (item.get('base') or '').lower()) or (en and en == item.get('base_en'))
                 or (item.get('base_en') and item['base_en'] in (goal.get('twins') or ())))

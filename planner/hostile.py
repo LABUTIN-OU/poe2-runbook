@@ -246,8 +246,17 @@ def enrich(route, build):
         st.setdefault('kind', 'int_armour')
         st.setdefault('attrs', ['int'])
         st.setdefault('stats', [])
-        if not any(isinstance(x, dict) for x in st['stats']):
-            st['stats'].append({'id': 'res_cold', 'cap': 75})
+        # список статов этапа: прежнего вида — один список, нового — три группы (buildstage.GROUPS). Запись с порогом
+        # {id, cap} нужна в любом: в новом виде она встаёт в группу «sum» (на место своего id, если он там уже назван)
+        groups = st['stats'] if isinstance(st['stats'], dict) else None
+        rows = [x for g in ('order', 'sum', 'tie') for x in (groups.get(g) or [])] if groups is not None else st['stats']
+        if not any(isinstance(x, dict) for x in rows):
+            if groups is None:
+                st['stats'].append({'id': 'res_cold', 'cap': 75})
+            else:
+                for g in ('order', 'tie'):
+                    groups[g] = [x for x in (groups.get(g) or []) if x != 'res_cold']
+                groups['sum'] = [x for x in (groups.get('sum') or []) if x != 'res_cold'] + [{'id': 'res_cold', 'cap': 75}]
     else:
         stages.extend(b0['stages'])
     build.setdefault('gemLevels', [1, 3, 5])
@@ -409,7 +418,7 @@ def refused(route, build, groups):
         out.append((what, 'route', data))
     # файл плана целиком: не тот формат, версия, части, название, группы
     good = bundle(route, build, groups)
-    outer = [('format', {'format': 'x'}), ('format', {'format': None}), ('version', {'version': 2}),
+    outer = [('format', {'format': 'x'}), ('format', {'format': None}), ('version', {'version': planlib.NEWEST + 1}),
              ('version', {'version': '1'}), ('version', {'version': True}), ('version', {'version': None}),
              ('route', {'route': None}), ('route', {'route': 5}), ('route', {'route': 'x' * (planlib.MAX_TEXT + 1)}),
              ('build', {'build': []}), ('title', {'title': 5}), ('title', {'title': 'x\u202ey'}),

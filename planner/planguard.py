@@ -271,9 +271,12 @@ WEAR = record({'from': step_ref, 'until': step_ref, 'classes': items(text(60), 4
 SLOT = record({'id': pattern(SHORT_ID), 'name': text(60), 'wear': items(WEAR, 20), 'classes': items(text(60), 40),
                'gear': text(60), 'doneOn': one_of('find', 'equip')}, need=('id',))
 STAGE_STAT = either(pattern(STAT), record({'id': pattern(STAT), 'cap': number(0, 1e6)}, need=('id',)))
+# список статов этапа нового вида — три группы (buildstage.GROUPS); прежнего вида — один список по важности
+STAT_GROUPS = record({'order': items(STAGE_STAT, 60), 'sum': items(STAGE_STAT, 60), 'tie': items(STAGE_STAT, 60)})
 STAGE = record({'id': pattern(SHORT_ID), 'from': step_ref, 'name': text(60), 'tree': pattern(SHORT_ID),
-                'atlas': pattern(SHORT_ID), 'kind': pattern(WORD), 'attrs': items(pattern(WORD), 6),
-                'stats': items(STAGE_STAT, 60)}, need=('id',))
+                'atlas': pattern(SHORT_ID), 'ascendancy': pattern(SHORT_ID), 'kind': pattern(WORD), 'attrs': items(pattern(WORD), 6),
+                'stats': either(items(STAGE_STAT, 60), STAT_GROUPS),
+                'slotStats': mapping(pattern(SHORT_ID), STAT_GROUPS, 40)}, need=('id',))
 NODE_REC = record({'id': pattern(NODE), 'name': text(120), 'kind': pattern(WORD), 'attr': text(20),
                    'opt': integer(1, 50)}, need=('id',))
 NODE_ITEM = record({'id': pattern(NODE), 'name': text(120), 'slot': pattern(SHORT_ID)}, need=('id',))
@@ -285,7 +288,8 @@ PROBE = mapping(pattern(r'[A-Za-z]{1,40}'), either(text(100), integer(0, 1000)),
 BUILD_GOAL = record({
     'id': pattern(STEP_ID), 'title': text(200), 'note': text(4000, lines=True), 'label': text(80), 'gear': text(60),
     'group': text(40), 'part': text(40), 'need': step_ref, 'from': step_ref, 'use': step_ref, 'until': step_ref,
-    'any': flag, 'soft': flag, 'key': flag, 'gemFrom': integer(1, 40), 'opens': integer(1, 100),
+    'any': flag, 'soft': flag, 'key': flag, 'gemFrom': integer(1, 40), 'opens': integer(1, 100), 'spiritCost': integer(0, 1000),
+    'minions': integer(1, 20),
     'hero': integer(1, 100), 'min': number(0, 1e6), 'stat': pattern(STAT), 'slot': pattern(SHORT_ID),
     'kind': pattern(WORD), 'rarity': one_of('Normal', 'Magic', 'Rare'), 'icon': pattern(ICON), 'for': goal_ref,
     'grantedBy': goal_ref, 'probe': PROBE, 'heard': HEARD, 'node': pattern(NODE), 'doneOn': one_of('find', 'equip'),
@@ -294,7 +298,7 @@ BUILD = record({
     'version': integer(1, 99), 'title': text(80), 'routeId': pattern(ROUTE_ID), 'hero': HERO,
     'statDefs': items(STAT_DEF, 60, unique='id'), 'slots': items(SLOT, 40, unique='id'),
     'stages': items(STAGE, 40, unique='id'), 'goals': items(BUILD_GOAL, 600, unique='id'),
-    'tree': TREE, 'atlas': TREE, 'gemLevels': items(integer(1, 100), 40),
+    'tree': TREE, 'atlas': TREE, 'ascendancy': TREE, 'gemLevels': items(integer(1, 100), 40),
 })
 GROUPS = items(text(40), 40, unique='')
 

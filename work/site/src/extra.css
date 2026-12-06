@@ -29,6 +29,10 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border:1px solid rgba(255,
 .langs summary{padding:0;font-size:14px;font-weight:400;line-height:inherit;color:var(--muted);white-space:nowrap}
 .langs summary:hover,.langs[open] summary{color:var(--ink)}
 .langs summary::after{content:none}
+/* разделы («Боссы», «Эмоции») в шапке каждой страницы — рядом с языком; на страницах раздела — как текущее место */
+.nav-link{color:var(--muted);font-size:14px;white-space:nowrap}
+.nav-link:hover{color:var(--ink);text-decoration:none}
+.nav-link.here{color:var(--ink)}
 /* в узком окне название языка может не поместиться рядом с именем программы и кнопкой: тогда вместо него код языка
    (site.js меряет шапку и ставит ей .tight) */
 .lang .lc{display:none}
@@ -133,5 +137,30 @@ blockquote p,.page blockquote p{margin:0}
 @media (max-width:380px){
   .bar-nav{gap:12px}
   .btn-s{padding:7px 12px}
+}
+/* в шапке три вещи справа («Боссы», язык, кнопка): на телефоне имя программы чуть мельче, чтобы между ним и «Боссы»
+   остался зазор на каждом языке */
+@media (max-width:420px){
+  .bar-in{gap:12px}
+  .brand{gap:8px;font-size:15px}
+  .brand img{width:24px;height:24px}
+  .bar-nav{gap:12px}
+  .btn-s{padding:7px 10px}
+}
+@media (max-width:380px){
+  .brand{gap:7px;font-size:14px}
+  .brand img{width:22px;height:22px}
+  .btn-s{padding:7px 8px}
+}
+/* разделов в шапке два («Боссы», «Эмоции»): в узком окне рядом с именем программы, языком и кнопкой они не помещаются
+   и уходят второй строкой под имя — на всех страницах. Шапка становится выше: якоря страницы отступают на её высоту */
+@media (max-width:600px){
+  .bar-in{flex-wrap:wrap;justify-content:flex-start;height:auto;padding-top:10px;padding-bottom:9px;gap:7px 16px}
+  .bar-nav{display:contents}
+  .langs{order:1;margin-left:auto}
+  .bar-in .btn{order:1}
+  .bar-in::after{content:"";order:2;flex-basis:100%;height:0}
+  .nav-link{order:3}
+  .page [id]{scroll-margin-top:100px}      /* строки таблиц разделов — в boss.css: он идёт после этого файла */
 }
 @media print{.bar{position:static}}

@@ -12,9 +12,13 @@
 Что требуется (данные игры):
 
   камень умения — по уровню камня (правила каталога gemAttr: требование по доле атрибута у камня). Уровень —
-                  стартовый у самого умения (gemFrom) и названный у ступени «уровень N к шагу». У камней
-                  поддержки требований нет; умение, которое даёт вещь, требует столько же, сколько вещь;
-  вещь          — требование названной базы.
+                  стартовый у самого умения (gemFrom) и названный у ступени «уровень N к шагу». Умение, которое
+                  даёт вещь, требует столько же, сколько вещь;
+  камень        — своих требований нет, но вставленными герой держит один камень поддержки на каждые 5 очков
+  поддержки       его атрибута, по всем умениям вместе («Вместимость камней поддержки»). В гнезде умения один
+                  камень: камень, который в гнезде сменили («Второе дыхание I» → «II»), вынут — и место
+                  освободил;
+  вещь          — требование названной базы. В слоте одна вещь: сменённая вещь периода больше ничего не требует.
 
 Что есть у героя на шаге — по плану, не по забегу:
 
@@ -35,8 +39,10 @@ import math
 import re
 
 import buildplan
+import ascendancy
 import buildstage
 import core
+import gamedata
 import herostats
 import treeplan
 from i18n import tr
@@ -68,18 +74,32 @@ def english(title):
 
 # --- что даёт дерево ---------------------------------------------------------------------------------
 
-def tree_gives(nodes, lines, default=None):
+def node_name(cat, geo, nid, stored=None):
+    """Название узла дерева, которое помнит id (i18n.NodeName): в расчёте и по-русски — таблицы игры языка кода
+    (names-ru), на странице на другом языке — по id на её языке, английское — из данных дерева (geo: treeplan.load_geo);
+    чего там нет — как записано в плане (stored), а нет и его — id."""
+    pack = gamedata.names_pack(cat, i18n.SOURCE) if cat else None
+    ru = ((pack or {}).get('nodes') or {}).get(nid)
+    en = ((geo or {}).get('en') or {}).get(nid)
+    en = core.clean_markup(en) if en else (stored or nid)
+    return i18n.NodeName(ru or stored or en, nid, en)
+
+
+def tree_gives(nodes, lines, default=None, cat=None, geo=None):
     """Что даёт версия дерева. nodes — её узлы ([{id, name?, attr?}]), lines — строки узлов из данных GGG
     ({id: [строка]}), default — атрибут по умолчанию для узлов «Характеристика». Возвращает:
       flat — {атрибут: сколько прибавлено числом};
       inc  — {атрибут: на сколько процентов повышен};
       ease — на сколько процентов снижены требования вещей и камней;
       free — сколько узлов «Характеристика» без выбранного атрибута (ничего не дали);
-      odd  — [(узел, строка)]: строки об атрибутах и требованиях, которых расчёт не понимает."""
+      odd  — [(узел, строка)]: строки об атрибутах и требованиях, которых расчёт не понимает. Узел — его название по id
+             (node_name; cat и geo — откуда взять русское и английское), строка — i18n.NodeLine: на странице и то, и
+             другое — на её языке, а не так, как записал план, и не строкой GGG по-английски."""
     flat, inc = {a: 0 for a in ATTRS}, {a: 0 for a in ATTRS}
     ease, free, odd = 0, 0, []
     for n in nodes or []:
-        for ln in (lines or {}).get(n.get('id')) or []:
+        own = (lines or {}).get(n.get('id')) or []
+        for at, ln in enumerate(own):
             m = RE_ANY.fullmatch(ln)
             if m:
                 a = attr_id(n.get('attr')) or attr_id(default)
@@ -109,7 +129,7 @@ def tree_gives(nodes, lines, default=None):
                 ease += int(m.group(1))
                 continue
             if RE_ODD.search(ln):
-                odd.append((n.get('name') or n.get('id'), ln))
+                odd.append((node_name(cat, geo, n.get('id'), n.get('name')), i18n.NodeLine(ln, n.get('id'), at, len(own))))
     return {'flat': flat, 'inc': inc, 'ease': ease, 'free': free, 'odd': odd}
 
 
@@ -169,6 +189,104 @@ def gem_need(rules, weights, level):
     return out
 
 
+def support_attr(cat, title):
+    """Атрибут камня поддержки по названию цели («Русское (English)»): 'str' / 'dex' / 'int' — к нему камень относится в
+    данных игры (requirement_weights); за него он занимает место во «Вместимости камней поддержки» героя. None — камня в
+    данных нет или он ни к какому атрибуту не относится (калгууранский: у него свой лимит по уровню героя)."""
+    name = english(title)
+    for g in ((cat or {}).get('gems') or {}).values():
+        if g.get('type') == 'support' and g.get('name') == name:
+            req = {a: s for a, s in (g.get('req') or {}).items() if a in ATTRS and s}
+            return max(req, key=req.get) if req else None
+    return None
+
+
+def support_need(rules, count):
+    """Сколько атрибута нужно, чтобы держать вставленными count камней поддержки этого атрибута: правило игры — один
+    камень на каждые supportEach очков (rules, по всем умениям героя вместе). 0 — нечего держать или правила нет."""
+    each = (rules or {}).get('supportEach')
+    return each * count if isinstance(each, int) and not isinstance(each, bool) and count > 0 else 0
+
+
+def item_skill_level(rules, ilvl):
+    """Уровень умения, которое даёт предмет такого уровня (rules.itemSkillLevel — младший уровень предмета для уровня
+    умения N): старший из тех, чей младший уровень не выше. None — таблицы нет или уровень не известен."""
+    table = (rules or {}).get('itemSkillLevel') or []
+    if not table or not isinstance(ilvl, int) or isinstance(ilvl, bool):
+        return None
+    got = [n for n, lo in enumerate(table, 1) if isinstance(lo, int) and lo <= ilvl]
+    return got[-1] if got else None
+
+
+def supports_in_use(cat, plan, idx=None):
+    """Камни поддержки плана и шаги, на которых они вставлены: [(цель, атрибут, первый, последний)] — у каждого то, что
+    вставлено и пока в ходу его умение (оба срока: «вставить» и «Снять» камня, «Надеть» и «Снять» умения). В гнезде умения
+    один камень: камни одного гнезда (part, как в ladders: «Второе дыхание I» → «Второе дыхание II») сменяют друг друга —
+    прежний вынимают на шаге, где вставляют следующий (_turns), и место во вместимости он освобождает. Камни без атрибута
+    (калгууранские) и камни без своего умения в плане — не в счёт; камень без атрибута прежний камень из гнезда тоже
+    вынимает."""
+    steps = plan.get('steps') or []
+    idx = idx if idx is not None else {s['id']: i for i, s in enumerate(steps)}
+    by_id = {g['id']: g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')}
+    sockets = {}
+    for g in by_id.values():
+        if g.get('kind') == 'support' and g.get('for') in by_id:
+            sockets.setdefault((g['for'], g.get('part') or '#' + g['id']), []).append(g)
+    turns = {}
+    for chain in sockets.values():
+        turns.update(_turns(chain, idx))
+    out = []
+    for g in by_id.values():
+        if g['id'] not in turns:
+            continue
+        a = support_attr(cat, g.get('title'))
+        if a is None:
+            continue
+        first, last = turns[g['id']]
+        sf, sl = _span(by_id[g['for']], idx)
+        lo, hi = max(first, sf), min(last, sl)
+        if lo <= hi:
+            out.append((g, a, lo, hi))
+    return out
+
+
+def view_sockets(cat, view):
+    """Камни поддержки, которые у героя вставлены (вид страницы «Игра»): {атрибут: сколько} — отмеченные вставленными
+    камни поддержки умений, которые у героя есть, и камни, которые игрок вставил в умение от предмета не из плана
+    (itemSkills). Камни без атрибута не в счёт."""
+    out = {}
+    for r in (view or {}).get('holders') or []:
+        if r.get('slot') or not (r.get('base') or {}).get('have'):
+            continue
+        for p in r.get('parts') or []:
+            h = p.get('have') or {}
+            if h.get('part') == 'level' or not h.get('title'):
+                continue
+            a = support_attr(cat, h['title'])
+            if a:
+                out[a] = out.get(a, 0) + 1
+    for x in (view or {}).get('itemSkills') or []:
+        for s in x.get('supports') or ():
+            a = support_attr(cat, s)
+            if a:
+                out[a] = out.get(a, 0) + 1
+    return out
+
+
+def view_granted(view):
+    """Умения, которые дают надетые предметы, с уровнем от предмета (вид страницы «Игра»): [(название, уровень)] —
+    умения плана, которые даёт только предмет (fromItem), и умения надетых предметов не из плана (itemSkills)."""
+    out = []
+    for r in (view or {}).get('holders') or []:
+        h = (r.get('base') or {}).get('have') or {}
+        if not r.get('slot') and h.get('fromItem') and isinstance(h.get('itemLevel'), int):
+            out.append((h.get('title'), h['itemLevel']))
+    for x in (view or {}).get('itemSkills') or []:
+        if isinstance(x.get('level'), int):
+            out.append((x.get('title'), x['level']))
+    return out
+
+
 def base_need(cat, title, classes):
     """Требования названной базы вещи: {атрибут: число} (у нескольких баз с одним названием — наибольшее).
     None — базы с таким названием среди классов слота в данных игры нет."""
@@ -191,11 +309,27 @@ def _span(g, idx):
     return first, last
 
 
+def _turns(chain, idx):
+    """Ступени одной лесенки замен — камни одного гнезда умения («Второе дыхание I» → «Второе дыхание II») или вещи
+    одного периода слота: {id цели: (первый, последний)} — шаги, на которых ступень в ходу. В гнезде один камень, в слоте
+    одна вещь: ступень в ходу со своего шага (_span) до своего «Снять» или до шага перед тем, с которого в ходу следующая,
+    — что раньше. Ступени — по шагу начала, при одном шаге — в порядке замен (chain уже в нём: ladders.order); ступень,
+    которую на том же шаге сменила следующая, не в ходу вовсе (последний шаг раньше первого)."""
+    spans = sorted(((_span(g, idx), n, g) for n, g in enumerate(chain)), key=lambda x: (x[0][0], x[1]))
+    out = {}
+    for k, ((first, last), _, g) in enumerate(spans):
+        if k + 1 < len(spans):
+            last = min(last, spans[k + 1][0][0] - 1)
+        out[g['id']] = (first, last)
+    return out
+
+
 def sources(cat, plan):
     """Что в плане требует атрибутов: (строки, чего не знаем). Строка — {goal — id цели, tab — вкладка
     страницы «Билд» (gems / items), what — что это, at и until — номера шагов, на которых требование
-    действует, need — {атрибут: число}}. «Не знаем» — [{goal, tab, what}]: камни умений с уровнем,
-    которых в данных игры нет."""
+    действует, need — {атрибут: число}, flat — «снижение требований» дерева его не уменьшает, atStep — у
+    вместимости камней поддержки: {номер шага: {need, what}} там, где требование не то, что на шаге at (часть
+    камней к нему вынули)}. «Не знаем» — [{goal, tab, what}]: камни умений с уровнем, которых в данных игры нет."""
     steps = plan.get('steps') or []
     idx = {s['id']: i for i, s in enumerate(steps)}
     rules = (cat or {}).get('rules') or {}
@@ -206,16 +340,60 @@ def sources(cat, plan):
     if not steps:
         return rows, unknown
 
-    def put(g, tab, what, need):
-        at, until = _span(g, idx)
+    def put(g, tab, what, need, span=None):
+        at, until = span or _span(g, idx)
         if need and at <= until:
             rows.append({'goal': g['id'], 'tab': tab, 'what': what, 'at': at, 'until': until, 'need': need})
 
+    # В слоте одна вещь: вещи периода слота сменяют друг друга в порядке замен (ladders) — требование прежней базы
+    # действует до шага перед тем, с которого в ходу следующая вещь периода (_turns; «любая» — тоже вещь: прежнюю сменяет)
+    chains = {}
+    for g in goals:
+        if g.get('slot') in slots and not g.get('part') and g.get('kind') is None:
+            chains.setdefault((g['slot'], g.get('use') if g.get('use') in idx else None), []).append(g)
+    worn = {}
+    for chain in chains.values():
+        worn.update(_turns(chain, idx))
+
+    # Вместимость камней поддержки: один камень на каждые supportEach очков его атрибута — по всем умениям героя вместе
+    # (правило игры). Требование — у камня, который на шаге занимает k-е место своего атрибута: k × supportEach, где k —
+    # сколько камней этого атрибута на шаге вставлено, из тех, что вставлены не позже него. Вынутый камень (сменили в
+    # гнезде, «Снять» камня или его умения) своё место освобождает: тем, кто остался, на следующих этапах нужно меньше
+    # (atStep — шаги, где k не то, что на шаге «вставить»). «Снижение требований» дерева вместимость не трогает: это не
+    # требование камня, а запас атрибута (flat).
+    used = supports_in_use(cat, plan, idx)
+    for g, a, lo, hi in used:
+        sk = by_id[g['for']]
+        place = {p: sum(1 for _, b, x, y in used if b == a and x <= lo and x <= p <= y) for p in range(lo, hi + 1)}
+
+        def said(k, g=g, sk=sk, a=a):
+            return {'need': {a: support_need(rules, k)},
+                    'what': tr('%s → %s · камней поддержки этого атрибута в ходу: %d') % (
+                        g.get('title') or g['id'], sk.get('title') or sk['id'], k)}
+        if support_need(rules, place[lo]):
+            rows.append(dict(said(place[lo]), goal=g['id'], tab='gems', at=lo, until=hi, flat=True,
+                             atStep={p: said(k) for p, k in place.items() if k != place[lo]}))
+    # Умение, которое даёт только предмет (fromItem — gamedata.with_facts): у него свои требования по его уровню, а уровень —
+    # от уровня предмета; по плану предмет того уровня, какие зоны герой видел к шагу. Не хватает — в игре уровень умения
+    # сам опустится; «снижение требований» дерева к нему не применяется (неизвестно — берём большее: flat).
+    reach = gamedata._step_reach(cat, steps) if cat else {}
+    for g in goals:
+        if g.get('kind') != 'skill' or not g.get('fromItem'):
+            continue
+        w = gem_weights(cat, g.get('title'))
+        first, _ = _span(g, idx)
+        ilvl = reach.get(steps[first]['id']) if 0 <= first < len(steps) else None
+        lv = item_skill_level(rules, ilvl)
+        need = gem_need(rules, w, lv) if w and lv else None
+        last = _span(g, idx)[1]
+        if need and first <= last:
+            rows.append({'goal': g['id'], 'tab': 'gems', 'at': first, 'until': last, 'need': need, 'flat': True,
+                         'what': tr('%s · %d ур. от предмета %d уровня') % (g.get('title') or g['id'], lv, ilvl)})
     for g in goals:
         if g.get('kind') != 'skill':
             continue
         # умение, которое даёт вещь (скипетр — приспешника), камнем не вставляют: требует вещь, а не оно
-        if (by_id.get(g.get('grantedBy')) or {}).get('slot'):
+        if (by_id.get(g.get('grantedBy')) or {}).get('slot') or g.get('fromItem'):
             continue
         title = g.get('title') or g['id']
         w = gem_weights(cat, title)
@@ -245,7 +423,7 @@ def sources(cat, plan):
         elif g.get('slot') in slots and not g.get('part') and not g.get('any') and g.get('kind') is None:
             need = base_need(cat, g.get('title'), slots[g['slot']].get('classes'))
             if need:
-                put(g, 'items', g.get('title') or g['id'], need)
+                put(g, 'items', g.get('title') or g['id'], need, worn.get(g['id']))
     return rows, unknown
 
 
@@ -292,20 +470,21 @@ def with_items(version):
     return [{'id': x['id']} for x in (version or {}).get('items') or [] if isinstance(x, dict) and x.get('id')]
 
 
-def versions_attrs(plan, tree_lines, geo):
+def versions_attrs(plan, tree_lines, geo, cat=None):
     """Атрибуты героя с каждой версией дерева героя, БЕЗ вещей — для вкладки «Дерево» страницы «Билд»:
     {id версии: {base — атрибуты класса, classFrom — откуда они (class_base: 'hero', 'tree' или None —
     класс узнать не из чего), tree — что дерево прибавляет числом (узлы «Характеристика» по выбранному
     атрибуту, «+N к силе», «+N ко всем атрибутам»), inc — проценты повышения, ease — процент снижения
     требований, total — итог (тот же счёт, что у hero_at, только без вещей), free — сколько узлов
-    «Характеристика» без атрибута, odd — [[узел, строка]]: чего расчёт не понял}}. Версия считается
-    целиком — какой она станет, когда все её узлы взяты."""
+    «Характеристика» без атрибута, odd — [[узел, строка]]: чего расчёт не понял (tree_gives: на языке страницы;
+    cat — каталог, по нему узел назван по-русски)}}. Версия считается целиком — какой она станет, когда все её
+    узлы взяты."""
     tree = plan.get('tree') or {}
     out = {}
     for ph in tree.get('phases') or []:
         nodes = ph.get('nodes') or []
         # узлы, которые версия берёт с амулета (items), дают то же, что взятые очком
-        gives = tree_gives(nodes + with_items(ph), tree_lines, tree.get('attr'))
+        gives = tree_gives(nodes + with_items(ph), tree_lines, tree.get('attr'), cat, geo)
         base, src = class_base(plan, geo, nodes)
         out[ph['id']] = {'base': base, 'classFrom': src, 'tree': gives['flat'], 'inc': gives['inc'], 'ease': gives['ease'],
                          'total': totals(base, gives['flat'], gives['inc']), 'free': gives['free'],
@@ -324,7 +503,9 @@ def hero_at(plan, tree_lines, geo, pos, lines=None, idx=None):
     st = buildstage.at(plan, pos)
     ph = buildstage.version(plan, 'tree', pos) or {}
     nodes = ph.get('nodes') or []
-    gives = tree_gives(nodes + with_items(ph), tree_lines, (plan.get('tree') or {}).get('attr'))
+    # и узлы восхождения, которые план к этому шагу берёт (по 2 за каждое восхождение плана — ascendancy.taken_at)
+    asc = [{'id': nid} for nid in ascendancy.taken_at(plan, pos, plan.get('ascPoints') or ascendancy.POINTS)]
+    gives = tree_gives(nodes + with_items(ph) + asc, tree_lines, (plan.get('tree') or {}).get('attr'), geo=geo)
     base, src = class_base(plan, geo, nodes)
     gear, late = gear_plan(plan, idx, lines, pos)
     total = totals(base, gives['flat'], gives['inc'], gear)
@@ -363,7 +544,10 @@ def check(cat, plan, tree_lines, geo, lang='ru'):
                 continue
             for k, pos in enumerate(points):
                 h = hero(pos)
-                need = int(math.ceil(r['need'][a] * (100 - min(h['ease'], 100)) / 100.0))
+                # на этом шаге требование бывает другим: камень поддержки, который вынули раньше, место освободил (atStep)
+                here = (r.get('atStep') or {}).get(pos) or r
+                ease = 0 if r.get('flat') else h['ease']
+                need = int(math.ceil(here['need'][a] * (100 - min(ease, 100)) / 100.0))
                 have = h['total'][a]
                 if have >= need:
                     continue
@@ -376,9 +560,9 @@ def check(cat, plan, tree_lines, geo, lang='ru'):
                     detail += tr(' (целей по атрибуту на предметах без срока или со сроком позже шага: %d — не в счёт)') % h['gearLate'][a]
                 if h['inc'][a]:
                     detail += tr(' · повышение %d%%') % h['inc'][a]
-                if h['ease']:
-                    detail += tr(' · требования снижены на %d%% (было %d)') % (h['ease'], r['need'][a])
-                out.append({'kind': 'attr', 'goal': r['goal'], 'tab': r['tab'], 'what': r['what'],
+                if ease:
+                    detail += tr(' · требования снижены на %d%% (было %d)') % (ease, here['need'][a])
+                out.append({'kind': 'attr', 'goal': r['goal'], 'tab': r['tab'], 'what': here['what'],
                             'step': steps[pos]['id'], 'stepName': steps[pos].get('name') or steps[pos]['id'],
                             'later': h['stage'] if k else None, 'attr': a, 'attrName': name,
                             'need': need, 'have': have, 'short': need - have,

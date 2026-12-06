@@ -12,7 +12,9 @@ frame (text and field values). Each piece is checked here:
     name of its own in that language's client.
 Not counted: the English name in brackets right after the local one («Колокольщик (The Crowbell)» — the program pairs
 them on purpose, so that a guide in English can be found); a word the program's own translation into that language uses
-(the editor's tab «Build»); the code of the page's language on the program's language button.
+(the editor's tab «Build»); the code of the page's language on the program's language button; a name of the game that
+the client of this language itself leaves in English — its name there is the same («Withered Wand» in the Thai client)
+or the client's data have no name of their own for it (the Thai «Artificer's Orb»: other languages' data know the name).
 Names come from the catalogue of game data (catalog/data/<version>: areas, lang-<code>.json, names-<code>.json.gz).
 Exit code 1 when something is found."""
 import gzip
@@ -23,7 +25,7 @@ from pathlib import Path
 
 project, raw = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
 codes = sys.argv[3:] or ['en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th']
-PICTURES = ('list', 'window', 'late', 'answer', 'tiles', 'time', 'plan')
+PICTURES = ('list', 'window', 'late', 'answer', 'craft', 'boss', 'tiles', 'time', 'plan')
 # Latin words that are names people gave or keys, not words of a language: the program's name, the plan's title,
 # the trial hero, keys, Windows, version tags, units
 ALLOW = {'poe2', 'runbook', 'hc', 'ssf', 'dov', 'trial', 'f2', 'f3', 'f7', 'alt', 'ctrl', 'windows', 'path', 'of', 'exile',
@@ -59,6 +61,13 @@ def grams(text, n=6):
             yield ' '.join(words[i:j])
 
 
+ALL_CODES = ('ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th')
+KNOWN = set()                # every English name of the game some client's data know
+for _code in ALL_CODES:
+    try:
+        KNOWN |= set(pairs(_code))
+    except OSError:
+        pass
 found = 0
 def program_words(code):
     """Every word the program's own translation into this language uses (its texts and the plan layer)."""
@@ -74,6 +83,8 @@ for code in codes:
     own = program_words(code)
     english = {en: lo for en, lo in local.items() if en != lo and len(en) >= 4 and LATIN.fullmatch(en.split()[0] or '')}
     native = {lo.casefold() for lo in local.values()}
+    # names of the game this client leaves in English: the same name in its data, or no name of its own there at all
+    kept = {en.casefold() for en in KNOWN if local.get(en, en) == en} if code != 'en' else set()
     rows = []
     for name in PICTURES:
         path = raw / ('%s-%s.txt' % (name, code))
@@ -86,14 +97,16 @@ for code in codes:
             bad = []
             if code != 'ru':
                 bad += ['cyrillic: ' + w for w in CYR.findall(piece)]
+            inside = [g.casefold() for g in set(grams(piece)) if g.casefold() in kept or g.casefold() in native]
             if code in ('ru', 'ja', 'ko', 'th'):
                 for w in LATIN.findall(piece):
                     if w.casefold() not in ALLOW and w.casefold() not in native and w.casefold() not in own and not any(
-                            w.casefold() in g.casefold().split() and g.casefold() in native for g in grams(piece)):
+                            w.casefold() in g.split() for g in inside):
                         bad.append('latin: ' + w)
             if code != 'en':
                 bad += ['english name: %s (here: %s)' % (g, english[g]) for g in set(grams(piece))
-                        if g in english and g.casefold() not in own]
+                        if g in english and g.casefold() not in own
+                        and not any(g.casefold() != big and g.casefold() in big.split() for big in inside)]
             if bad:
                 rows.append((name, whole, sorted(set(bad))))
     words = sorted({b for _, _, bs in rows for b in bs})

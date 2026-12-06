@@ -8,6 +8,7 @@ import copy
 import os
 import sys
 import unittest
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -118,6 +119,61 @@ class CompareTest(Base):
         st = self.cmp('boots', boots('+35% к сопротивлению холоду', '+50 к максимуму здоровья'))
         self.assertEqual(([ln['id'] for ln in st['lines']], st['same']), (['life'], ['res_cold']))
 
+    def test_a_mixed_exchange_is_better_only_with_enough_gain(self):
+        """Задание 24, часть В: одно число рядом с TIE (herostats.MIXED = 1,35 — число автора). Смешанный обмен, который
+        решает сумма «складываются» (холод −0,43, здоровье +1,0: выигрыш к потере 2,33), — «лучше» при 1,35 и при 2,3; при
+        2,4 — «так же» (обычное равенство), счёт тот же; выигрыш меньше 1,35 потери — «так же», «хуже» — как было."""
+        self.wear('boots', boots('+35% к сопротивлению холоду'))
+        new = boots('+20% к сопротивлению холоду', '+99 к максимуму здоровья')
+        self.assertEqual(herostats.MIXED, 1.35)
+        self.assertEqual(self.cmp('boots', new)['verdict'], 'better')
+        # здоровье +55: выигрыш 0,56 против потери 0,43 (счёт 0,13 — не меньше TIE) — меньше 1,35 потери: «так же»
+        near = self.cmp('boots', boots('+20% к сопротивлению холоду', '+55 к максимуму здоровья'))
+        gain = sum(ln['d'] for ln in near['lines'] if ln['d'] > 0)
+        loss = -sum(ln['d'] for ln in near['lines'] if ln['d'] < 0)
+        self.assertTrue(loss < gain < 1.35 * loss and near['score'] >= herostats.TIE, (gain, loss, near['score']))
+        self.assertEqual(near['verdict'], 'same')
+        # обратный обмен (надеты здоровье и холод 20, новая — холод 35): счёт −0,13 — «хуже», как было
+        self.wear('boots', boots('+20% к сопротивлению холоду', '+55 к максимуму здоровья'))
+        self.assertEqual(self.cmp('boots', boots('+35% к сопротивлению холоду'))['verdict'], 'worse')
+        self.wear('boots', boots('+35% к сопротивлению холоду'))
+        saved = herostats.MIXED
+        try:
+            herostats.MIXED = 2.3
+            self.assertEqual(self.cmp('boots', new)['verdict'], 'better')
+            herostats.MIXED = 2.4
+            st = self.cmp('boots', new)
+            self.assertEqual((st['verdict'], st['score']), ('same', 0.57))
+        finally:
+            herostats.MIXED = saved
+
+    def test_a_mixed_exchange_equal_by_the_rule_is_settled_by_the_planned_base(self):
+        """Задание 24, часть В: смешанный обмен, что MIXED (1,35) объявил равенством, решает база по плану при ЛЮБОМ счёте
+        (граница NEAR — «почти равны» по счёту, а узкий обмен правило уже объявило равенством). Надет силовой шлем с холодом
+        35%, новый — на энергощит, как ждёт план, со здоровьем: 122 — счёт 0,23 (меньше NEAR), решает база — «лучше»; 126 и
+        130 — счёт 0,27 и 0,31 при выигрыше меньше 1,35 потери — равенство, его решает база — «лучше» (без поправки было «так
+        же»: слабее — «лучше», сильнее — «так же»); 134 — «лучше» по счёту. По возрастанию здоровья ответ не ухудшается."""
+        self.cat['bases']['Armours/Helmets/Great'] = {'name': 'Rusted Greathelm', 'class': 'Helmet', 'level': 1, 'req': {},
+                                                      'tags': ['str_armour', 'helmet', 'armour', 'default'], 'props': {'armour': 60}}
+        self.cat['lang']['ru']['bases']['Rusted Greathelm'] = 'Ржавый шлем'
+        iron = lambda *lines: text('Шлемы', 'Ржавый шлем', *lines, props=['Броня: 60'])                    # noqa: E731
+        hat = lambda *lines: text('Шлемы', 'Шапка мудреца', *lines, props=['Энергетический щит: 40'])       # noqa: E731
+        self.wear('helmet', iron('+35% к сопротивлению холоду'))
+        got = {}
+        for life in range(90, 162, 4):
+            st = self.cmp('helmet', hat('+%d к максимуму здоровья' % life))
+            got[life] = (st['verdict'], st['score'], (st.get('by') or {}).get('id'))
+        self.assertEqual([got[x] for x in (122, 126, 130, 134)],
+                         [('better', 0.23, 'kind'), ('better', 0.27, 'kind'), ('better', 0.31, 'kind'), ('better', 0.35, 'life')])
+        rank = {'worse': 0, 'same': 1, 'better': 2}
+        ranks = [rank[got[x][0]] for x in sorted(got)]
+        self.assertEqual(ranks, sorted(ranks))
+        # обратно (надет шлем по плану, новый — силовой): «хуже» по базе и у равенства по правилу, «лучше» — по счёту
+        self.worn.clear()
+        self.wear('helmet', hat('+35% к сопротивлению холоду'))
+        back = [self.cmp('helmet', iron('+%d к максимуму здоровья' % x))['verdict'] for x in (122, 126, 134)]
+        self.assertEqual(back, ['worse', 'worse', 'better'])
+
     def test_over_the_cap_counts_for_nothing(self):
         """Сопротивление сверх порога ничего не стоит: считается только то, что доводит героя до 75."""
         self.wear('boots', boots('+35% к сопротивлению холоду'))
@@ -181,8 +237,10 @@ class CompareTest(Base):
         self.assertEqual([(ln['id'], ln['d']) for ln in st['lines']], [('es', -0.2)])
 
     def test_nearly_equal_items_are_settled_by_the_base_the_plan_wants(self):
-        """Слот ждёт базу определённого рода (шлем на энергощит). Когда вещи по статам почти равны — ни один
-        редкий стат не решил, счёт меньше четверти лучшего аффикса, — лучше та, чья база ближе к плану."""
+        """Слот ждёт базу определённого рода (шлем на энергощит). Строка «База по плану» в счёт не идёт (слово автора 01.12:
+        «только при равном»): решает, только когда вещи почти равны (счёт меньше NEAR), направлением близости рода к
+        плановому. Пока не решила — тихая (minor: без цвета, в ▲▼ шапки не считается; поправка 6 ведущей), решила —
+        цвет стороны, обводка, счёт. Редкий стат решает раньше неё, заметная разница статов — тоже."""
         self.cat['bases']['Armours/Helmets/Great'] = {'name': 'Rusted Greathelm', 'class': 'Helmet', 'level': 1, 'req': {},
                                                       'tags': ['str_armour', 'helmet', 'armour', 'default'], 'props': {'armour': 60}}
         self.cat['lang']['ru']['bases']['Rusted Greathelm'] = 'Ржавый шлем'
@@ -192,26 +250,30 @@ class CompareTest(Base):
                          ['str_armour', 'int_armour', 'str_armour'])
         fit = lambda want, t: herostats.base_fit(self.cat, want, self.item(t)['tags'])                      # noqa: E731
         self.assertEqual([fit('int_armour', hat()), fit('int_armour', iron()), fit('str_armour', iron())], [1.0, 0.0, 1.0])
-        # надет силовой шлем, новый — на энергощит, как ждёт план; холод почти тот же (20 и 19)
+        kind = lambda st: next(ln for ln in st['lines'] if ln['id'] == 'kind')                              # noqa: E731
+        # надет силовой шлем, новый — на энергощит, как ждёт план; холод почти тот же (20 и 19): решает база
         self.wear('helmet', iron('+20% к сопротивлению холоду'))
         st = self.cmp('helmet', hat('+19% к сопротивлению холоду'))
-        kind = st['lines'][0]
-        self.assertEqual((st['verdict'], kind['id'], kind['cls'], kind['want'], kind['now'], kind['new'], kind['delta'], kind['decides']),
-                         ('better', 'kind', 'kind', 'int_armour', 'str_armour', 'int_armour', 1, True))
-        self.assertEqual((st['up'], st['down'], round(st['score'], 2)), (1, 0, -0.03))
-        # статы заметно хуже — база по плану не спасает: её строка есть, но тихая
+        k = kind(st)
+        self.assertEqual((st['verdict'], k['cls'], k['want'], k['now'], k['new'], k['delta'], k['d'], k['near'], k['decides'],
+                          k['minor']), ('better', 'kind', 'int_armour', 'str_armour', 'int_armour', 1, 0, [0.0, 1.0], True, False))
+        self.assertEqual((st['up'], st['down'], round(st['score'], 2), st['by']['id']), (1, 0, -0.03, 'kind'))
+        # холод заметно хуже (6 против 20): база по плану не перевешивает — «ХУЖЕ», решает холод; строка «База» видна, но
+        # тихая: в ▲▼ шапки только холод
         st = self.cmp('helmet', hat('+6% к сопротивлению холоду'))
-        self.assertEqual((st['verdict'], st['lines'][0]['id'], st['lines'][0]['decides'], st['lines'][0]['minor'], st['up']),
-                         ('worse', 'kind', False, True, 0))
+        self.assertEqual((st['verdict'], round(st['score'], 2), st['by']['id'], kind(st)['decides'], kind(st)['minor'],
+                          st['up'], st['down']), ('worse', -0.4, 'res_cold', False, True, 0, 1))
         # редкий стат решает раньше базы: уровень умений приспешников на шлеме
         st = self.cmp('helmet', hat('+19% к сопротивлению холоду', '+1 к уровню всех камней умений приспешников'))
-        self.assertEqual((st['verdict'], [(ln['id'], bool(ln.get('decides'))) for ln in st['lines'][:2]]),
-                         ('better', [('kind', False), ('minion_level', True)]))
-        # наоборот: надета вещь по плану, новая — не того рода и не лучше: менять незачем
+        self.assertEqual((st['verdict'], st['by']['id'], kind(st)['decides']), ('better', 'minion_level', False))
+        # наоборот: надета вещь по плану, новая — не того рода и почти та же: «ХУЖЕ», решает база (дальше от плановой);
+        # новая заметно лучше статами — «ЛУЧШЕ», хотя база дальше
         self.worn.clear()
         self.wear('helmet', hat('+19% к сопротивлению холоду'))
         st = self.cmp('helmet', iron('+20% к сопротивлению холоду'))
-        self.assertEqual((st['verdict'], st['lines'][0]['delta'], st['lines'][0]['decides']), ('worse', -1, True))
+        self.assertEqual((st['verdict'], kind(st)['delta'], kind(st)['near'], st['by']['id']), ('worse', -1, [1.0, 0.0], 'kind'))
+        st = self.cmp('helmet', iron('+30% к сопротивлению холоду'))
+        self.assertEqual((st['verdict'], kind(st)['delta'], kind(st)['decides'], st['by']['id']), ('better', -1, False, 'res_cold'))
         # базы одного рода — строки нет; у слота без рода в описании (сапоги этого плана) — тоже
         st = self.cmp('helmet', hat('+20% к сопротивлению холоду'))
         self.assertEqual((st['verdict'], [ln['id'] for ln in st['lines']]), ('same', ['res_cold']))
@@ -655,6 +717,69 @@ class SlotItemTest(Base):
         # ниже порога нужно всё — подписи нет
         self.assertEqual((cold({})['cls'], cold({})['hero']), ('need', 70))
         self.assertNotIn('without', cold({}))
+
+
+class EffectTest(unittest.TestCase):
+    """Задание 15: броня — тем, что она делает на уровне героя; строка «База» — близостью рода к плановому; шапка окна —
+    что решило."""
+    HIT = {'effect': {'hit': [9.16] * 20 + [39.27] + [41.31] * 9 + [62.59], 'times': 10, 'cap': 90}}
+
+    def test_armour_reduction_is_the_wiki_formula_at_the_heros_level(self):
+        """Снижение = броня / (броня + 10 × удар монстра уровня героя), не выше 90%: у автора на 21-м (удар 39,27) 231 →
+        283 — 37,0% → 41,9%, «+52 дают 5%»; тот же прирост у героя на 10 уровней старше (удар 62,59) — меньше пунктов."""
+        dr = herostats.hit_reduction
+        self.assertEqual((round(dr(self.HIT, 231, 21), 1), round(dr(self.HIT, 283, 21), 1)), (37.0, 41.9))
+        now = dr(self.HIT, 283, 21) - dr(self.HIT, 231, 21)
+        later = dr(self.HIT, 283, 31) - dr(self.HIT, 231, 31)
+        self.assertEqual(round(now, 1), 4.8)
+        self.assertLess(later, now)
+        self.assertEqual(dr(self.HIT, 10 ** 7, 21), 90.0)
+        self.assertIsNone(dr(self.HIT, 231, None))
+        self.assertIsNone(dr({}, 231, 21))
+
+    def test_armour_numbers_are_the_character_window_numbers(self):
+        """Четыре замера автора 01.12 (окно персонажа, «Ожидаемое уменьшение получаемого физического урона»): удар —
+        монстра уровня героя (таблица каталога), окно округляет процент вверх. 25-й: броня 231 → 33%, 146 → 24%; 26-й:
+        231 → 32%, 258 → 34%. Обычное округление дало бы 23 у второго замера."""
+        import gamedata
+        import test_craftplan
+        cat = gamedata.load(Path(herostats.__file__).resolve().parent.parent / 'catalog' / 'data')
+        if not cat or cat.get('version') != test_craftplan.VERSION:
+            self.skipTest('нет каталога версии %s' % test_craftplan.VERSION)
+        st = cat['stats']['stats']['armour']
+        shown = [herostats.shown_reduction(herostats.hit_reduction(st, a, lvl)) for lvl, a in ((25, 231), (25, 146), (26, 231), (26, 258))]
+        self.assertEqual(shown, [33, 24, 32, 34])
+        self.assertEqual(round(herostats.hit_reduction(st, 146, 25)), 23)
+        self.assertIsNone(herostats.shown_reduction(None))
+
+    def test_closeness_of_the_base_kind_comes_from_its_composition(self):
+        """Близость = (нужных видов на базе / нужных по плану) × (нужных на базе / всех на базе) — числа автора сами: план
+        AR/ES — AR/ES 1, чистая броня или энергощит 0,5, AR/EV и EV/ES 0,25, чистое уклонение 0, тройная 0,67."""
+        props = {'str_armour': {'armour': 1}, 'dex_armour': {'evasion': 1}, 'int_armour': {'energy_shield': 1},
+                 'str_dex_armour': {'armour': 1, 'evasion': 1}, 'str_int_armour': {'armour': 1, 'energy_shield': 1},
+                 'dex_int_armour': {'evasion': 1, 'energy_shield': 1},
+                 'str_dex_int_armour': {'armour': 1, 'evasion': 1, 'energy_shield': 1}}
+        cat = {'bases': {k: {'name': k, 'tags': [k], 'props': v} for k, v in props.items()},
+               'stats': {'stats': {'armour': {'prop': 'armour'}, 'evasion': {'prop': 'evasion'}, 'es': {'prop': 'energy_shield'}},
+                         'order': ['armour', 'evasion', 'es']}}
+        near = lambda tag: round(herostats.base_near(cat, 'str_int_armour', [tag]), 2)       # noqa: E731
+        self.assertEqual([near(k) for k in ('str_int_armour', 'str_armour', 'int_armour', 'str_dex_armour', 'dex_int_armour',
+                                            'dex_armour', 'str_dex_int_armour')], [1.0, 0.5, 0.5, 0.25, 0.25, 0.0, 0.67])
+
+    def test_what_decided_the_verdict(self):
+        """Решила строка верхней группы — она; решила сумма — строка с наибольшим вкладом на стороне ответа (строка «База»
+        с весом — тоже); ответа нет — ничего."""
+        names = {'res_lightning': ('Сопротивление молнии', 'Молния'), 'armour': ('Броня', 'Броня')}
+        lines = [{'id': 'kind', 'short': 'База', 'cls': 'kind', 'd': -0.25}, {'id': 'res_lightning', 'cls': 'need', 'group': 'sum', 'd': -0.6},
+                 {'id': 'life', 'short': 'Здоровье', 'cls': 'grow', 'group': 'sum', 'd': 0.41},
+                 {'id': 'armour', 'cls': 'grow', 'group': 'sum', 'd': 0.32}]
+        by = herostats.decided_by('worse', lines, None, None, {}, names)
+        self.assertEqual((by['id'], by['short'], by['own']), ('res_lightning', 'Молния', False))
+        self.assertEqual(herostats.decided_by('better', lines, None, None, {}, names)['id'], 'life')
+        order = [{'id': 'spirit', 'short': 'Дух', 'cls': 'scarce', 'group': 'order', 'd': -1.0, 'decides': True}] + lines
+        self.assertEqual(herostats.decided_by('worse', order, None, None, {}, names)['id'], 'spirit')
+        self.assertIsNone(herostats.decided_by('same', lines, None, None, {}, names))
+        self.assertTrue(herostats.decided_by('worse', lines, None, None, {'res_lightning': {'own': True}}, names)['own'])
 
 
 if __name__ == '__main__':

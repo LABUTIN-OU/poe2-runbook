@@ -191,6 +191,10 @@ ACTIONS = r'''
     await header();
     await click('[data-rvo], [data-open], [data-peek]', 40);
     await hover();
+  } else if (kind === 'craft') {
+    await header();
+    await click('[data-crs]', 30);
+    await hover();
   } else if (kind === 'admin') {
     await header();
     await click('[data-more], [data-rmore], [data-smore], [data-stopen], [data-treeopen], [data-tver], [data-tkind], [data-tmap]', 80, 30);
@@ -450,7 +454,7 @@ def post(port, path, body):
 
 # --- виды ----------------------------------------------------------------------------------------------------
 TABS = ('build', 'tree', 'route', 'stages', 'items', 'gems', 'other')
-VIEWS = ([('play', '/', 'play'), ('review', '/review', 'review')]
+VIEWS = ([('play', '/', 'play'), ('craft', '/craft', 'craft'), ('review', '/review', 'review')]
          + [('admin#' + t, '/admin#' + t, 'admin') for t in TABS]
          + [('ov=list', '/?ov=list', 'list'), ('ov=answer', '/?ov=answer', 'answer'), ('ov=tree', '/?ov=tree', 'tree')])
 READY = r'''(() => { const a = document.querySelector('#app'); const b = document.body;
@@ -466,7 +470,7 @@ def visit(dt, port, name, url, kind, item=None, out=None):
     dt.events.clear()
     dt.call('Page.navigate', url='http://127.0.0.1:%d%s' % (port, url))
     ok = False
-    ready = READY if kind in ('play', 'review', 'admin') else "document.readyState === 'complete' && !!document.querySelector('#app')"
+    ready = READY if kind in ('play', 'review', 'craft', 'admin') else "document.readyState === 'complete' && !!document.querySelector('#app')"
     for _ in range(80):
         dt.pump(0.25)
         try:

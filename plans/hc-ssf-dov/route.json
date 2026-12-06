@@ -6,7 +6,7 @@
       "id": "riverbank",
       "zone": "G1_1",
       "name": "Берег реки",
-      "target": "2:00",
+      "target": "2:30",
       "filter": "none"
     },
     {
@@ -55,7 +55,7 @@
       "id": "tangle",
       "zone": "G1_6",
       "name": "Мрачные заросли",
-      "target": "12:00",
+      "target": "6:00",
       "touch": [
         {
           "zone": "G1_7"
@@ -83,13 +83,13 @@
         "G1_7"
       ],
       "name": "Мавзолей претора",
-      "target": "10:00"
+      "target": "9:00"
     },
     {
       "id": "tomb",
       "zone": "G1_9",
       "name": "Супружеская гробница",
-      "target": "6:30"
+      "target": "7:00"
     },
     {
       "id": "cemetery-of-the-eternals",
@@ -101,7 +101,7 @@
       "id": "hunting",
       "zone": "G1_11",
       "name": "Охотничьи угодья",
-      "target": "7:00",
+      "target": "4:00",
       "touch": [
         {
           "zone": "G1_13_1"
@@ -115,7 +115,7 @@
       "id": "farmlands",
       "zone": "G1_13_1",
       "name": "Фермерские земли Огама",
-      "target": "5:00",
+      "target": "4:00",
       "touch": [
         {
           "zone": "G1_13_2"
@@ -126,7 +126,7 @@
       "id": "village",
       "zone": "G1_13_2",
       "name": "Деревня Огам",
-      "target": "6:00"
+      "target": "7:30"
     },
     {
       "id": "ramparts",
@@ -143,17 +143,20 @@
       "id": "freythorn",
       "zone": "G1_12",
       "name": "Фрейторн",
-      "target": "10:00"
+      "target": "11:00"
     },
     {
       "id": "manor",
       "zone": "G1_15",
       "name": "Замок Огам",
-      "target": "30:00"
+      "target": "20:00"
     },
     {
       "id": "vastiri",
       "zone": "G2_1",
+      "also": [
+        "G2_3a"
+      ],
       "name": "Окраины Вастири",
       "target": "8:00"
     },
@@ -178,7 +181,7 @@
       "id": "passage",
       "zone": "G2_2",
       "name": "Тропа Изменницы",
-      "target": "10:00",
+      "target": "11:00",
       "touch": [
         {
           "zone": "G2_3"
@@ -204,7 +207,7 @@
       "id": "after-ascension",
       "event": "ascend",
       "name": "После восхождения",
-      "target": "10:00",
+      "target": "8:00",
       "filter": "NPr0MBsV",
       "filterName": "Sergei DoV Company"
     },
@@ -212,7 +215,7 @@
       "id": "badlands",
       "zone": "G2_5_1",
       "name": "Бесплодные земли мастодонтов",
-      "target": "7:00",
+      "target": "6:00",
       "touch": [
         {
           "zone": "Abyss_Intro"
@@ -232,7 +235,7 @@
       "id": "keth",
       "zone": "G2_4_1",
       "name": "Кет",
-      "target": "6:00",
+      "target": "6:30",
       "touch": [
         {
           "zone": "G2_4_2"
@@ -260,7 +263,7 @@
       "id": "titans",
       "zone": "G2_6",
       "name": "Долина Титанов",
-      "target": "6:00",
+      "target": "5:30",
       "touch": [
         {
           "zone": "G2_7"
@@ -271,13 +274,13 @@
       "id": "grotto",
       "zone": "G2_7",
       "name": "Грот Титанов",
-      "target": "6:00"
+      "target": "7:00"
     },
     {
       "id": "deshar",
       "zone": "G2_8",
       "name": "Дешар",
-      "target": "9:00",
+      "target": "5:00",
       "touch": [
         {
           "zone": "G2_9_1"
@@ -299,19 +302,19 @@
       "id": "spires",
       "zone": "G2_9_2",
       "name": "Шпили Дешара",
-      "target": "7:00"
+      "target": "7:30"
     },
     {
       "id": "dreadnought",
       "zone": "G2_12",
       "name": "Дредноут",
-      "target": "15:00"
+      "target": "12:00"
     },
     {
       "id": "marsh",
       "zone": "G3_1",
       "name": "Занесённое песком болото",
-      "target": "15:00",
+      "target": "8:00",
       "touch": [
         {
           "zone": "G3_town"
@@ -322,7 +325,7 @@
       "id": "jungle",
       "zone": "G3_3",
       "name": "Развалины в джунглях",
-      "target": "15:00",
+      "target": "12:00",
       "touch": [
         {
           "zone": "G3_4"
@@ -367,7 +370,7 @@
       "id": "machinarium",
       "zone": "G3_6_1",
       "name": "Машинариум Джиквани",
-      "target": "9:00",
+      "target": "8:00",
       "touch": [
         {
           "zone": "G3_6_2"
@@ -378,7 +381,7 @@
       "id": "sanctum",
       "zone": "G3_6_2",
       "name": "Святилище Джиквани",
-      "target": "20:00"
+      "target": "12:00"
     },
     {
       "id": "chaos",
@@ -387,19 +390,19 @@
         "G3_10"
       ],
       "name": "Испытание Хаоса",
-      "target": "10:00"
+      "target": "9:00"
     },
     {
       "id": "after-chaos",
       "event": "ascend2",
       "name": "После испытания Хаоса",
-      "target": "5:00"
+      "target": "2:30"
     },
     {
       "id": "waterways",
       "zone": "G3_2_2",
       "name": "Водотоки Матлан",
-      "target": "10:00",
+      "target": "7:30",
       "touch": [
         {
           "zone": "G3_7"
@@ -410,13 +413,13 @@
       "id": "azak",
       "zone": "G3_7",
       "name": "Болото Азак",
-      "target": "7:00"
+      "target": "8:00"
     },
     {
       "id": "drowned",
       "zone": "G3_8",
       "name": "Затопленный город",
-      "target": "3:00",
+      "target": "2:30",
       "touch": [
         {
           "zone": "G3_11"
@@ -427,19 +430,19 @@
       "id": "apex",
       "zone": "G3_11",
       "name": "Вершина мерзости",
-      "target": "8:00"
+      "target": "6:00"
     },
     {
       "id": "kopec",
       "zone": "G3_12",
       "name": "Храм Копека",
-      "target": "8:00"
+      "target": "7:00"
     },
     {
       "id": "utzaal",
       "zone": "G3_14",
       "name": "Утцааль",
-      "target": "12:00",
+      "target": "9:00",
       "touch": [
         {
           "zone": "G3_16"
@@ -450,7 +453,7 @@
       "id": "aggorat",
       "zone": "G3_16",
       "name": "Аггорат",
-      "target": "6:00",
+      "target": "5:30",
       "touch": [
         {
           "zone": "G3_17"
@@ -461,13 +464,13 @@
       "id": "chambers",
       "zone": "G3_17",
       "name": "Чёрные залы",
-      "target": "10:00"
+      "target": "12:00"
     },
     {
       "id": "whakapanu",
       "zone": "G4_3_1",
       "name": "Остров Вакапану",
-      "target": "10:00",
+      "target": "9:00",
       "touch": [
         {
           "zone": "G4_3_2"
@@ -478,19 +481,19 @@
       "id": "caverns",
       "zone": "G4_3_2",
       "name": "Поющие пещеры",
-      "target": "10:00"
+      "target": "6:00"
     },
     {
       "id": "ngakanu-fin",
       "zone": "G4_11_1a",
       "name": "Нгакану: плавник",
-      "target": "2:00"
+      "target": "1:30"
     },
     {
       "id": "eye",
       "zone": "G4_4_1",
       "name": "Глаз Хинекоры",
-      "target": "10:00",
+      "target": "7:00",
       "touch": [
         {
           "zone": "G4_4_2"
@@ -501,7 +504,7 @@
       "id": "halls",
       "zone": "G4_4_2",
       "name": "Залы мёртвых",
-      "target": "7:30",
+      "target": "8:30",
       "touch": [
         {
           "zone": "G4_4_3"
@@ -512,13 +515,13 @@
       "id": "trial-ancestors",
       "zone": "G4_4_3",
       "name": "Испытание предков",
-      "target": "1:00"
+      "target": "1:10"
     },
     {
       "id": "prison",
       "zone": "G4_5_1",
       "name": "Заброшенная тюрьма",
-      "target": "15:00",
+      "target": "12:30",
       "touch": [
         {
           "zone": "G4_5_2"
@@ -529,19 +532,19 @@
       "id": "solitary",
       "zone": "G4_5_2",
       "name": "Одиночные камеры",
-      "target": "10:00"
+      "target": "8:30"
     },
     {
       "id": "shrike",
       "zone": "G4_7",
       "name": "Остров сорокопутов",
-      "target": "9:00"
+      "target": "6:30"
     },
     {
       "id": "kin",
       "zone": "G4_1_1",
       "name": "Остров Рода",
-      "target": "5:30",
+      "target": "3:00",
       "touch": [
         {
           "zone": "G4_1_2"
@@ -552,7 +555,7 @@
       "id": "warrens",
       "zone": "G4_1_2",
       "name": "Вулканические лабиринты",
-      "target": "10:00"
+      "target": "8:00"
     },
     {
       "id": "kedge",
@@ -569,7 +572,7 @@
       "id": "journey",
       "zone": "G4_2_2",
       "name": "Конец странствия",
-      "target": "10:00"
+      "target": "9:00"
     },
     {
       "id": "arastas",
@@ -578,7 +581,7 @@
         "G4_8a"
       ],
       "name": "Арастас",
-      "target": "9:00",
+      "target": "5:30",
       "touch": [
         {
           "zone": "G4_10"
@@ -589,7 +592,7 @@
       "id": "excavation",
       "zone": "G4_10",
       "name": "Раскопки",
-      "target": "15:00"
+      "target": "10:00"
     },
     {
       "id": "ngakanu",
@@ -606,13 +609,13 @@
       "id": "heart",
       "zone": "G4_11_2",
       "name": "Сердце племени",
-      "target": "20:00"
+      "target": "12:00"
     },
     {
       "id": "ashen",
       "zone": "P3_1",
       "name": "Пепельный лес",
-      "target": "5:00",
+      "target": "4:30",
       "touch": [
         {
           "zone": "P3_2"
@@ -623,7 +626,7 @@
       "id": "kriar-village",
       "zone": "P3_2",
       "name": "Деревня Криар",
-      "target": "13:00",
+      "target": "9:00",
       "touch": [
         {
           "zone": "P3_3"
@@ -634,7 +637,7 @@
       "id": "tarn",
       "zone": "P3_3",
       "name": "Ледниковое озеро",
-      "target": "13:00",
+      "target": "9:00",
       "touch": [
         {
           "zone": "P3_4"
@@ -648,13 +651,13 @@
       "id": "howling",
       "zone": "P3_4",
       "name": "Воющие пещеры",
-      "target": "6:00"
+      "target": "6:30"
     },
     {
       "id": "peaks",
       "zone": "P3_5",
       "name": "Пики Криар",
-      "target": "10:00",
+      "target": "7:30",
       "touch": [
         {
           "zone": "P3_6"
@@ -665,7 +668,7 @@
       "id": "ravine",
       "zone": "P3_6",
       "name": "Высеченное ущелье",
-      "target": "10:00",
+      "target": "8:00",
       "touch": [
         {
           "zone": "P3_7"
@@ -682,7 +685,7 @@
       "id": "crossing",
       "zone": "P2_1",
       "name": "Кхарийский перевал",
-      "target": "12:00",
+      "target": "10:00",
       "touch": [
         {
           "zone": "P2_2"
@@ -696,7 +699,7 @@
       "id": "pools",
       "zone": "P2_2",
       "name": "Воды Хаталя",
-      "target": "15:00",
+      "target": "5:00",
       "touch": [
         {
           "zone": "P2_3"
@@ -707,30 +710,13 @@
       "id": "sanctuary",
       "zone": "P2_3",
       "name": "Храм Селхари",
-      "target": "8:00"
-    },
-    {
-      "id": "ascension-3",
-      "zone": "G2_13",
-      "also": [
-        "Sanctum_1_Foyer_1",
-        "Sanctum_2_Foyer_3",
-        "Sanctum_3_Foyer_3"
-      ],
-      "name": "Испытание Сехем · третье восхождение",
-      "target": "28:00"
-    },
-    {
-      "id": "after-ascension-3",
-      "event": "ascend3",
-      "name": "После третьего восхождения",
-      "target": "2:00"
+      "target": "9:00"
     },
     {
       "id": "galai",
       "zone": "P2_5",
       "name": "Ворота Галаи",
-      "target": "10:00",
+      "target": "5:00",
       "touch": [
         {
           "zone": "P2_6"
@@ -741,7 +727,7 @@
       "id": "qimah",
       "zone": "P2_6",
       "name": "Кима",
-      "target": "10:00",
+      "target": "6:00",
       "touch": [
         {
           "zone": "P2_7"
@@ -758,7 +744,7 @@
       "id": "scorched",
       "zone": "P1_1",
       "name": "Выжженные фермерские земли",
-      "target": "10:00",
+      "target": "3:00",
       "touch": [
         {
           "zone": "P1_2"
@@ -769,24 +755,16 @@
       "id": "serle",
       "zone": "P1_2",
       "name": "Камни Серли",
-      "target": "10:00"
-    },
-    {
-      "id": "scorched-farmlands",
-      "zone": "P1_1",
-      "name": "Выжженные фермерские земли",
-      "target": "2:00",
-      "touch": [
-        {
-          "zone": "P1_3"
-        }
-      ]
+      "target": "7:00"
     },
     {
       "id": "blackwood",
       "zone": "P1_3",
+      "also": [
+        "P1_1"
+      ],
       "name": "Чернолесье",
-      "target": "10:00",
+      "target": "4:00",
       "touch": [
         {
           "zone": "P1_4"
@@ -797,7 +775,7 @@
       "id": "holten",
       "zone": "P1_4",
       "name": "Холтен",
-      "target": "10:00",
+      "target": "4:30",
       "touch": [
         {
           "zone": "P1_5"
@@ -811,25 +789,42 @@
       "id": "wolvenhold",
       "zone": "P1_5",
       "name": "Вольфенхолд",
-      "target": "10:00"
+      "target": "8:00"
     },
     {
       "id": "estate",
       "zone": "P1_6",
       "name": "Поместье Холтен",
-      "target": "10:00"
+      "target": "8:00"
     },
     {
       "id": "maps",
       "zone": "G_Endgame_Town",
       "name": "Выход на карты",
       "filter": "1mn1EVT1",
-      "filterName": "Sergei Filter 03"
+      "filterName": "Sergei DoV Maps"
     },
     {
       "id": "maps-65",
       "level": 65,
       "name": "Карты 1–5"
+    },
+    {
+      "id": "ascension-3",
+      "zone": "G2_13",
+      "also": [
+        "Sanctum_1_Foyer_1",
+        "Sanctum_2_Foyer_3",
+        "Sanctum_3_Foyer_3"
+      ],
+      "name": "Испытание Сехем · третье восхождение",
+      "target": "60:00"
+    },
+    {
+      "id": "after-ascension-3",
+      "event": "ascend3",
+      "name": "После третьего восхождения",
+      "target": "2:00"
     },
     {
       "id": "maps-70",
@@ -844,7 +839,7 @@
     {
       "id": "maps-79",
       "level": 79,
-      "name": "Карты 15–16"
+      "name": "Карты 15+"
     }
   ],
   "goals": [
@@ -858,9 +853,9 @@
     {"id": "hero-60", "group": "Уровень", "title": "60 уровень героя", "reach": 60, "need": "maps"},
     {"id": "boss-miller", "need": "riverbank"},
     {"id": "boss-beira", "need": "clearfell"},
+    {"id": "cache-mysterious-campsite", "need": "clearfell"},
     {"id": "boss-rust-king", "need": "redvale"},
     {"id": "quest-tree-of-souls", "need": "grelwood-2"},
-    {"id": "boss-rotten-druid", "need": "tangle"},
     {"id": "cache-ancient-ruin", "need": "cemetery"},
     {"id": "boss-draven", "need": "mausoleum"},
     {"id": "boss-asinia", "need": "tomb"},
@@ -879,7 +874,6 @@
     {"id": "boss-jamanra", "need": "gates"},
     {"id": "boss-rattlecage", "need": "ascension"},
     {"id": "ascendancy-ascension", "ref": "ascendancy", "need": "ascension"},
-    {"id": "abyss-badlands", "ref": "mech-abyss", "need": "badlands"},
     {"id": "boss-ekbab", "need": "bonepits"},
     {"id": "relic-sun", "need": "bonepits"},
     {"id": "boss-kabala", "need": "keth"},
@@ -889,11 +883,9 @@
     {"id": "cache-elemental-offering", "need": "shrines"},
     {"id": "boss-zalmarath", "need": "grotto"},
     {"id": "charms-medallion", "need": "titans", "opt": 1},
-    {"id": "abyss-titans", "ref": "mech-abyss", "need": "titans"},
     {"id": "points-final-letter", "need": "deshar"},
     {"id": "res-garukhan", "need": "spires"},
     {"id": "venom-draught", "need": "crypts", "opt": 1},
-    {"id": "abyss-crypts", "ref": "mech-abyss", "need": "crypts"},
     {"id": "boss-tor-gul", "need": "spires"},
     {"id": "boss-rootdredge", "need": "marsh"},
     {"id": "boss-silverfist", "need": "jungle"},
@@ -927,13 +919,11 @@
     {"id": "boss-torvian", "need": "arastas"},
     {"id": "boss-benedictus", "need": "excavation"},
     {"id": "boss-mad-butcher", "need": "ngakanu"},
-    {"id": "abyss-ngakanu", "ref": "mech-abyss", "need": "ngakanu"},
     {"id": "boss-tavakai", "need": "heart"},
     {"id": "boss-jamanra-abomination", "need": "dreadnought"},
     {"id": "cache-grave-findings", "need": "waterways"},
     {"id": "quest-canal-lever", "need": "waterways"},
     {"id": "boss-lythara", "need": "kriar-village"},
-    {"id": "abyss-kriar-village", "ref": "mech-abyss", "need": "kriar-village"},
     {"id": "boss-rakkar", "need": "tarn"},
     {"id": "boss-yeti", "need": "howling"},
     {"id": "gift-madox", "need": "peaks"},
@@ -949,11 +939,11 @@
     {"id": "boss-azmadi", "need": "reservoir"},
     {"id": "boss-isolde-heldra", "need": "scorched"},
     {"id": "boss-siora", "need": "serle"},
+    {"id": "camp-ferryman", "need": "holten"},
     {"id": "boss-oswin", "need": "wolvenhold"},
     {"id": "boss-wulfric-elswyth", "need": "estate"},
     {"id": "points-siege", "need": "estate"},
-    {"id": "delirium-maps-75", "ref": "mech-delirium", "need": "maps-75"},
     {"id": "ascendancy-maps-75", "ref": "ascendancy", "need": "maps-75"},
-    {"id": "hero-100", "group": "Уровень", "title": "100 уровень героя", "reach": 100, "need": "maps-79"}
+    {"id": "delirium-maps-79", "ref": "mech-delirium", "need": "maps-79"}
   ]
 }

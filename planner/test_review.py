@@ -20,6 +20,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import core  # noqa: E402
+import gamedata  # noqa: E402
+import i18n  # noqa: E402
 import review  # noqa: E402
 import server  # noqa: E402
 
@@ -192,6 +194,28 @@ class SplitTest(unittest.TestCase):
         run = run_of([zone(0, 'G1_1'), zone(100, 'G2_1'), zone(200, 'G1_2'), zone(300, 'G2_2'), leave(400)])
         res = split(plan_of(steps), run)
         self.assertEqual([str(r['act']) for r in res['steps']], ['Акт 1', 'Акт 2', 'Акт 2', 'Акт 2'])
+        # тот же счёт, что у «Игры» и редактора (core.step_acts): испытание в зоне второго акта, поставленное среди
+        # этапов карт, и этапы карт за ним — в группе «Карты»
+        steps = [{'id': 'a', 'zone': 'G2_13'}, {'id': 'm', 'zone': 'G_Endgame_Town'}, {'id': 'l', 'level': 65},
+                 {'id': 't', 'zone': 'G2_13'}, {'id': 'n', 'level': 70}]
+        run = run_of([zone(0, 'G2_13'), zone(100, 'G_Endgame_Town'), zone(200, 'MapCrypt', level=66), zone(300, 'G2_13', seed='2'),
+                      zone(400, 'MapMire', level=70), leave(500)])
+        res = split(plan_of(steps), run)
+        self.assertEqual([(r['id'], str(r['act'])) for r in res['steps']],
+                         [('a', 'Акт 2'), ('m', 'Карты'), ('l', 'Карты'), ('t', 'Карты'), ('n', 'Карты')])
+
+    def test_map_after_a_step_between_stages_is_the_stage_time(self):
+        """Этап карт длится и через шаг, поставленный между этапами: карта младшего тира после попытки испытания — время
+        этапа карт (его зона), а не «вне маршрута» и не время шага испытания."""
+        steps = [{'id': 'a', 'zone': 'G2_13'}, {'id': 'm', 'zone': 'G_Endgame_Town'}, {'id': 'l', 'level': 65},
+                 {'id': 't', 'zone': 'G2_13'}, {'id': 'n', 'level': 70}]
+        run = run_of([zone(0, 'G2_13'), zone(100, 'G_Endgame_Town'), zone(200, 'MapCrypt', level=66), zone(300, 'G2_13', seed='2'),
+                      zone(400, 'G_Endgame_Town'), zone(450, 'MapMire', level=67), zone(650, 'MapSteppe', level=70), leave(750)])
+        res = split(plan_of(steps), run)
+        r = rows(res)
+        self.assertEqual((r['l']['zone'], r['l']['off'], r['t']['zone'], r['t']['town'], r['t']['off'], r['n']['zone']),
+                         (300, 0, 100, 50, 0, 100))
+        self.assertEqual((res['total']['off'], res['clean']), (0, 750))
 
     def test_page_form(self):
         """Странице разбор уходит короткими ключами; вид записи ленты — номером (слова о нём говорит страница)."""
@@ -274,6 +298,156 @@ class AgainTest(unittest.TestCase):
                       zone(440, 'G1_2', 'Клирфелл', seed='B'), leave(900)])
         self.assertEqual(core.restarts(run.events, run.hold, run.started, T0 + 900),
                          {'G1_1': {'name': 'G1_1', 'again': 0, 'lost': 0}, 'G1_2': {'name': 'Клирфелл', 'again': 1, 'lost': 300}})
+
+
+# Кампания, испытание из раздела «Карты» до первой карты, выход на карты, карта, возврат во второй акт, ещё карта
+PARTS_PLAN = [{'id': 'a', 'zone': 'G1_1', 'name': 'А', 'target': '5:00'},
+              {'id': 'b', 'zone': 'G2_1', 'name': 'Б', 'target': '5:00'},
+              {'id': 'm', 'zone': 'G_Endgame_Town', 'name': 'Выход на карты'},
+              {'id': 'l', 'level': 65, 'name': 'Карты 1–5'},
+              {'id': 'tr', 'zone': 'G2_13', 'name': 'Испытание', 'target': '10:00'}]
+PARTS_RUN = [zone(0, 'G1_1'), zone(300, 'G2_1'), zone(600, 'G2_13', seed='T'), zone(900, 'G_Endgame_Town', 'Убежище'),
+             zone(1000, 'MapA', 'Карта', 66), zone(1300, 'G2_1', seed='X'), zone(1500, 'MapB', 'Карта 2', 67), leave(1700)]
+
+
+def split_part(plan, run, part):
+    end = review.end_of(run)[0]
+    return review.split(plan, run, core.derive(plan, run, end)['posLog'], None, part)
+
+
+class PartTest(unittest.TestCase):
+    """Части игры героя: кампания — до первого выхода на карты, карты — с него (их слова 2026-12-02: «разделённые
+    первым выходом на карты персонажа, чтобы возврат в акты не считался как часть прохождения кампании»)."""
+
+    def test_the_first_map_splits_the_game(self):
+        """Кампания — всё до первого захода в зону после кампании; карты — всё с него, и возврат в акт тоже. Части в
+        сумме — вся игра; у каждой части её время — то, что сложат её строки."""
+        plan, run = plan_of(PARTS_PLAN), run_of(PARTS_RUN)
+        self.assertEqual(review.maps_at(run.events, T0 + 1700), T0 + 900)
+        whole, camp, maps = (split_part(plan, run, p) for p in ('all', 'camp', 'maps'))
+        for res in (whole, camp, maps):
+            self.assertEqual((res['parts'], res['mapsAt']), ({'all': 1700, 'camp': 900, 'maps': 800}, 900))
+            self.assertEqual(res['total']['all'], res['parts'][res['part']])
+        self.assertEqual([(r['id'], r['all']) for r in camp['steps']], [('a', 300), ('b', 300), ('tr', 300)])
+        self.assertEqual([(r['id'], r['all']) for r in maps['steps']], [('b', 200), ('m', 100), ('l', 500)])
+        self.assertEqual(rows(whole)['b']['all'], 500)
+        # шаг, которым герой занят сейчас, — в строке о герое при любой части
+        self.assertEqual({res['busy'] for res in (whole, camp, maps)}, {'Карты 1–5'})
+
+    def test_campaign_ends_by_reaching_the_maps(self):
+        """Кампания героя, вышедшего на карты, кончилась выходом на карты: её шаги пройдены. Шаг, на котором время
+        героя кончилось, — в части карт."""
+        plan, run = plan_of(PARTS_PLAN), run_of(PARTS_RUN)
+        self.assertEqual([r['cut'] for r in split_part(plan, run, 'camp')['steps']], [None, None, None])
+        self.assertEqual({r['id']: r['cut'] for r in split_part(plan, run, 'maps')['steps']}, {'b': None, 'm': None, 'l': 500})
+
+    def test_maps_step_done_before_the_maps_is_campaign(self):
+        """Шаг раздела «Карты», сделанный до первой карты (испытание восхождения), — часть кампании: время героя до
+        выхода на карты. Раздел у него прежний — где его поставил автор."""
+        plan, run = plan_of(PARTS_PLAN), run_of(PARTS_RUN)
+        r = rows(split_part(plan, run, 'camp'))['tr']
+        self.assertEqual((r['all'], str(r['act']), r['target']), (300, 'Карты', 600))
+        self.assertNotIn('tr', rows(split_part(plan, run, 'maps')))
+
+    def test_return_to_an_act_has_no_target_on_the_maps(self):
+        """Возврат в шаг кампании после выхода на карты — в части карт, без цели: цель шага — его прохождение в
+        кампании. В кампании и во всей игре цель у шага прежняя."""
+        plan, run = plan_of(PARTS_PLAN), run_of(PARTS_RUN)
+        self.assertIsNone(rows(split_part(plan, run, 'maps'))['b']['target'])
+        self.assertEqual((rows(split_part(plan, run, 'camp'))['b']['target'], rows(split_part(plan, run, 'all'))['b']['target']), (300, 300))
+
+    def test_campaign_sections_with_their_time(self):
+        """Разделы маршрута до карт — по порядку, со временем кампании в каждом; раздел узнаётся по первому шагу. Раздел,
+        куда герой не дошёл, тоже в списке — с нулём."""
+        plan = plan_of(PARTS_PLAN[:2] + [{'id': 'c', 'zone': 'G3_1', 'name': 'В'}] + PARTS_PLAN[2:])
+        res = split_part(plan, run_of(PARTS_RUN), 'all')
+        self.assertEqual([(a['k'], str(a['n']), a['s']) for a in res['acts']],
+                         [('a', 'Акт 1', 300), ('b', 'Акт 2', 300), ('c', 'Акт 3', 0)])
+
+    def test_hero_without_maps(self):
+        """Не выходил на карты — вся игра и есть кампания, в части карт строк нет."""
+        plan, run = plan_of(PARTS_PLAN), run_of(PARTS_RUN[:3] + [leave(900)])
+        camp, maps = split_part(plan, run, 'camp'), split_part(plan, run, 'maps')
+        self.assertEqual((camp['parts'], camp['mapsAt'], maps['steps']), ({'all': 900, 'camp': 900, 'maps': 0}, None, []))
+        self.assertEqual(rows(camp)['tr']['cut'], 300)        # шаг, на котором время кончилось, не пройден
+
+    def test_death_is_on_the_maps(self):
+        """Гибель на карте — метка в части карт; в кампании её нет."""
+        events = PARTS_RUN[:-1] + [{'type': 'death', 'ts': T0 + 1650, 'name': None}]
+        plan, run = plan_of(PARTS_PLAN), run_of(events)
+        kinds_of = lambda res: [p['kind'] for r in res['steps'] for p in r['parts']]      # noqa: E731
+        self.assertIn('death', kinds_of(split_part(plan, run, 'maps')))
+        self.assertNotIn('death', kinds_of(split_part(plan, run, 'camp')))
+        self.assertEqual(split_part(plan, run, 'maps')['parts'], {'all': 1650, 'camp': 900, 'maps': 750})
+
+    def test_unknown_part_is_the_whole_game(self):
+        plan, run = plan_of(PARTS_PLAN), run_of(PARTS_RUN)
+        res = split_part(plan, run, 'нет такой')
+        self.assertEqual((res['part'], res['total']['all']), ('all', 1700))
+        data = review.page(res)
+        json.dumps(data)
+        self.assertEqual((data['part'], data['mapsAt'], data['busy'], data['parts']['camp']), ('all', 900, 'Карты 1–5', 900))
+        self.assertEqual([(a['k'], a['s']) for a in data['acts']], [('a', 300), ('b', 300)])
+
+
+class VariantTest(unittest.TestCase):
+    """Зоны с одним названием — разные зоны игры, у каждой свой код (ворота Халани закрыты и открыты, мирная деревня
+    Нгакану и она же в огне): «Разбор» пишет вид такой зоны в скобках, в самом её названии."""
+    VARIANTS = {'G2_3': i18n.tr('боевая##зона'), 'G2_3a': i18n.tr('мирная##зона'), 'G4_11_1a': i18n.tr('мирная##зона'),
+                'G4_11_1b': i18n.tr('боевая##зона')}
+
+    def test_zone_of_the_same_name_is_told_apart(self):
+        """Закрытые ворота на шаге «Вастири» (вне маршрута) и ворота с боссом на своём шаге — одно название, разный вид."""
+        steps = [{'id': 'v', 'zone': 'G2_1', 'name': 'Вастири'}, {'id': 'g', 'zone': 'G2_3', 'name': 'Ворота'}]
+        run = run_of([zone(0, 'G2_1', 'Окраины Вастири'), zone(300, 'G2_3a', 'Ворота Халани'), zone(320, 'G2_1', 'Окраины Вастири'),
+                      zone(400, 'G2_3', 'Ворота Халани'), leave(900)])
+        res = split(plan_of(steps), run)
+        self.assertEqual([(p['kind'], p['code']) for p in rows(res)['v']['parts']], [('zone', 'G2_1'), ('off', 'G2_3a'), ('zone', 'G2_1')])
+        data = review.page(res, self.VARIANTS)
+        names = [[n for _, _, n, *_ in s['p'] if n] for s in data['steps']]
+        self.assertEqual(names, [['Окраины Вастири', 'Ворота Халани (мирная)', 'Окраины Вастири'], ['Ворота Халани (боевая)']])
+        self.assertEqual(i18n.render(names[0][1], 'en', None), 'Ворота Халани (peaceful)')
+        # без справочника — названия как есть
+        self.assertEqual(review.page(res)['steps'][1]['p'][0][2], 'Ворота Халани')
+
+    def test_two_zones_of_one_name_in_a_row_are_two_visits(self):
+        """Мирная и боевая Нгакану подряд на одном шаге — два захода, а не один длинный."""
+        steps = [{'id': 'n', 'zone': 'G4_11_1a', 'also': ['G4_11_1b'], 'name': 'Нгакану'}]
+        run = run_of([zone(0, 'G4_11_1a', 'Нгакану'), zone(100, 'G4_11_1b', 'Нгакану'), leave(300)])
+        res = split(plan_of(steps), run)
+        self.assertEqual([(p['code'], p['dur']) for p in rows(res)['n']['parts'] if p['kind'] == 'zone'],
+                         [('G4_11_1a', 100), ('G4_11_1b', 200)])
+        self.assertEqual([n for _, _, n, *_ in review.page(res, self.VARIANTS)['steps'][0]['p'] if n],
+                         ['Нгакану (мирная)', 'Нгакану (боевая)'])
+
+    def test_zone_inside_a_map_keeps_its_own_name(self):
+        """Глубины Бездны внутри боевой Нгакану: время — шагу Нгакану, но пометка Нгакану к названию Глубин не пристаёт."""
+        steps = [{'id': 'n', 'zone': 'G4_11_1b', 'name': 'Нгакану'}]
+        depth = dict(zone(100, 'Abyss_Depths1', 'Глубины Бездны'), host='G4_11_1b', hostSeed='1')
+        run = run_of([zone(0, 'G4_11_1b', 'Нгакану'), depth, zone(200, 'G4_11_1b', 'Нгакану'), leave(300)])
+        res = split(plan_of(steps), run)
+        self.assertEqual([(p['code'], p['kind']) for p in rows(res)['n']['parts'] if p['kind'] != 'leave'],
+                         [('G4_11_1b', 'zone'), ('Abyss_Depths1', 'zone'), ('G4_11_1b', 'zone')])
+        self.assertEqual([n for _, _, n, *_ in review.page(res, self.VARIANTS)['steps'][0]['p'] if n],
+                         ['Нгакану (боевая)', 'Глубины Бездны', 'Нгакану (боевая)'])
+
+    def test_reference_file(self):
+        """Справочник: вид из VARIANTS, чужой вид, не строка и битый файл — не в счёт."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'area-variants.json'
+            path.write_text(json.dumps({'areas': {'G2_3a': 'peace', 'G2_3s': 'unused', 'X': 'grey', 'Y': 3}}), encoding='utf-8')
+            got = gamedata.area_variants(path)
+            self.assertEqual({k: str(v) for k, v in got.items()}, {'G2_3a': 'мирная', 'G2_3s': 'не встречается'})
+            path.write_text('{битый', encoding='utf-8')
+            self.assertEqual(gamedata.area_variants(path), {})
+            self.assertEqual(gamedata.area_variants(Path(tmp) / 'нет.json'), {})
+
+    def test_reference_of_the_program(self):
+        """Справочник программы (knowledge/area-variants.json): все зоны сюжета с одним названием в данных игры — с видом."""
+        got = gamedata.area_variants(Path(__file__).resolve().parent.parent / 'knowledge' / 'area-variants.json')
+        self.assertEqual({k: str(v) for k, v in got.items() if k.startswith('G2_3')},
+                         {'G2_3': 'боевая', 'G2_3a': 'мирная', 'G2_3s': 'не встречается'})
+        self.assertEqual((str(got['G4_11_1a']), str(got['G4_11_1b'])), ('мирная', 'боевая'))
 
 
 class PageTimeTest(unittest.TestCase):
@@ -503,6 +677,22 @@ class AppTest(unittest.TestCase):
         step = v['hero']['steps'][1]
         self.assertEqual((v['pick'], step['id'], step['q'], step['qz']), ('20261111-220000', 'clearfell', 1, 300))
 
+    def test_several_heroes_to_compare(self):
+        """С кем сравнивать — несколько героев сразу (?base=a,b): каждый разобран по плану героя; сам герой, повторы и
+        неизвестные — не в счёт, не больше REVIEW_BASES; base — первый из них, как при одном герое."""
+        third = (area('22:00:00', 1, 'G1_1', 'Берег реки') + ln('22:01:00', ': Третий (Чародейка) достигает 2 уровня')
+                 + area('22:03:00', 2, 'G1_2', 'Клирфелл') + ln('22:10:00', CHAR_SCREEN))
+        self.log.write_text(LOG + third, encoding='utf-8')
+        app, me = self.start(), '20261111-220000'
+        v = app.review_view(hero=me, base='%s, %s,%s,%s,нет такого' % (FIRST, SECOND, FIRST, me))
+        self.assertEqual(([b['id'] for b in v['bases']], v['base']['id']), ([FIRST, SECOND], FIRST))
+        self.assertEqual([b['clean'] for b in v['bases']], [1200, 540])
+        self.assertEqual([b['id'] for b in app.review_view(hero=me, base=[SECOND, FIRST])['bases']], [SECOND, FIRST])
+        alone = app.review_view(hero=me)
+        self.assertEqual((alone['bases'], alone['base']), ([], None))
+        app.REVIEW_BASES = 1
+        self.assertEqual([b['id'] for b in app.review_view(hero=me, base='%s,%s' % (FIRST, SECOND))['bases']], [FIRST])
+
     def test_plan_without_steps_is_not_an_error(self):
         self.plan.write_text(json.dumps(dict(PLAN, steps=[]), ensure_ascii=False), encoding='utf-8')
         v = self.start().review_view()
@@ -529,6 +719,15 @@ class AppTest(unittest.TestCase):
             self.assertEqual(json.loads(get('/api/review?last=%s&since=0' % FIRST))['pick'], SECOND)
             self.assertEqual(json.loads(get('/api/review?last=%s&since=99999999999' % FIRST))['pick'], FIRST)
             self.assertEqual(json.loads(get('/api/review?last=%s&since=abc' % FIRST))['pick'], SECOND)
+            # часть игры: кампания, карты; непонятная — вся игра
+            camp = json.loads(get('/api/review?hero=%s&part=camp' % FIRST))
+            self.assertEqual((camp['part'], camp['hero']['part'], camp['hero']['parts']['camp']), ('camp', 'camp', 1200))
+            maps = json.loads(get('/api/review?hero=%s&part=maps' % FIRST))
+            self.assertEqual((maps['part'], maps['hero']['steps'], maps['hero']['busy']), ('maps', [], 'Клирфелл'))
+            self.assertEqual(json.loads(get('/api/review?hero=%s&part=xyz' % FIRST))['part'], 'all')
+            # несколько героев для сравнения: через запятую, сам герой не в счёт
+            many = json.loads(get('/api/review?hero=%s&base=%s,%s' % (SECOND, FIRST, SECOND)))
+            self.assertEqual(([b['id'] for b in many['bases']], many['base']['id']), ([FIRST], FIRST))
         finally:
             httpd.shutdown()
             httpd.server_close()

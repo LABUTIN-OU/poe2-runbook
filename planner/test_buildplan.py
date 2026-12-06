@@ -92,9 +92,9 @@ class ChoiceTest(unittest.TestCase):
         self.assertEqual([s['end'] for s in d['steps']], [False, False, True])
         # этап отдаётся тем, что назвал сам: не названное — None (действует как на прежнем); статы — их id
         self.assertEqual(d['stages'], [
-            {'id': 'armour', 'name': 'Кампания', 'from': None, 'tree': 'early', 'atlas': None, 'kind': 'str_armour',
+            {'id': 'armour', 'name': 'Кампания', 'from': None, 'tree': 'early', 'atlas': None, 'ascendancy': None, 'kind': 'str_armour',
              'attrs': ['str'], 'stats': ['minion_level', 'res_cold', 'life']},
-            {'id': 'es', 'name': 'Карты', 'from': 'maps', 'tree': 'late', 'atlas': None, 'kind': 'int_armour',
+            {'id': 'es', 'name': 'Карты', 'from': 'maps', 'tree': 'late', 'atlas': None, 'ascendancy': None, 'kind': 'int_armour',
              'attrs': [], 'stats': None}])
         self.assertEqual([a['id'] for a in d['attrs']], ['str', 'int'])
         self.assertIn(('life', 'Здоровье'), [(c['id'], c['name']) for c in d['catalog']])
@@ -110,7 +110,7 @@ class ChoiceTest(unittest.TestCase):
             'tree': [{'id': 'early', 'name': 'Кампания', 'nodes': 1, 'voids': []},
                      {'id': 'late', 'name': 'Карты', 'nodes': 1, 'voids': [
                          {'id': 'life', 'name': 'Здоровье', 'node': 'Иммунитет к хаосу', 'line': 'Maximum Life is 1'}]}],
-            'atlas': [{'id': 'a1', 'name': 'Атлас', 'nodes': 0}]})
+            'atlas': [{'id': 'a1', 'name': 'Атлас', 'nodes': 0}], 'ascendancy': []})
 
 
 class CheckTest(unittest.TestCase):
@@ -118,23 +118,29 @@ class CheckTest(unittest.TestCase):
         self.cat = catalogue()
 
     def test_stages_are_checked_and_keep_their_other_fields(self):
+        empty = {'order': [], 'sum': [], 'tie': []}
         good = {'stages': [
             {'id': 'es', 'from': 'mid', 'name': ' Щит ', 'tree': 'late', 'atlas': 'a1', 'kind': 'str_int_armour', 'attrs': ['int', 'str'],
-             'stats': None},
-            {'id': 'armour', 'name': 'Кампания', 'from': None, 'tree': None, 'atlas': None, 'kind': None, 'attrs': None,
-             'stats': ['life', 'res_cold', 'speed']},
-            {'id': 's3', 'from': 'maps', 'name': 'Карты', 'tree': None, 'atlas': None, 'kind': None, 'attrs': [], 'stats': []}]}
-        out, problems = buildplan.check(good, PLAN, self.cat)
+             'stats': {'order': ['minion_level'], 'sum': [], 'tie': []},
+             'slotStats': {'ring': empty, 'body': {'order': ['es'], 'sum': ['res_cold'], 'tie': ['life']}}},
+            {'id': 'armour', 'name': 'Кампания', 'from': None, 'tree': None, 'atlas': None, 'kind': None, 'attrs': [],
+             'stats': {'order': [], 'sum': ['life', 'res_cold', 'speed'], 'tie': []}},
+            {'id': 's3', 'from': 'maps', 'name': 'Карты', 'tree': None, 'atlas': None, 'kind': None, 'attrs': [], 'stats': empty}]}
+        plan = dict(PLAN, slots=[{'id': 'body', 'name': 'Доспех'}, {'id': 'ring', 'name': 'Кольцо'}])
+        out, problems = buildplan.check(good, plan, self.cat)
         self.assertEqual(problems, [])
         self.assertEqual(out, {'stages': [
-            # этапы — по порядку шагов; у прежнего этапа осталось его прочее поле; то, что страница
-            # не назвала (дерево, база, атрибуты), из прежней записи не возвращается; порядок статов —
-            # как прислан (это важность), прочие поля прежней записи стата (cap) остались
-            {'id': 'armour', 'name': 'Кампания', 'stats': ['life', {'id': 'res_cold', 'cap': 80}, 'speed'], 'note': 'своё поле'},
-            # атрибуты — в порядке игры
-            {'id': 'es', 'from': 'mid', 'name': 'Щит', 'tree': 'late', 'atlas': 'a1', 'kind': 'str_int_armour', 'attrs': ['str', 'int']},
+            # этапы — по порядку шагов; у прежнего этапа осталось его прочее поле; этап — с чистого листа: то, что
+            # страница не назвала (дерево, база), из прежней записи не возвращается; порядок статов — как прислан (это
+            # важность), прочие поля прежней записи стата (cap) остались
+            {'id': 'armour', 'name': 'Кампания', 'attrs': [],
+             'stats': {'order': [], 'sum': ['life', {'id': 'res_cold', 'cap': 80}, 'speed'], 'tie': []}, 'note': 'своё поле'},
+            # атрибуты — в порядке игры; свои списки слотов — в порядке слотов билда, пустой — «ничего не ищем»
+            {'id': 'es', 'from': 'mid', 'name': 'Щит', 'tree': 'late', 'atlas': 'a1', 'kind': 'str_int_armour', 'attrs': ['str', 'int'],
+             'stats': {'order': ['minion_level'], 'sum': [], 'tie': []},
+             'slotStats': {'body': {'order': ['es'], 'sum': ['res_cold'], 'tie': ['life']}, 'ring': empty}},
             # пустые списки — тоже выбор этапа: «никаких атрибутов», «ни одного стата»
-            {'id': 's3', 'from': 'maps', 'name': 'Карты', 'attrs': [], 'stats': []}]})
+            {'id': 's3', 'from': 'maps', 'name': 'Карты', 'attrs': [], 'stats': empty}]})
 
     def test_what_is_refused(self):
         bad = lambda payload: buildplan.check(payload, PLAN, self.cat)       # noqa: E731
@@ -149,9 +155,17 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(one(attrs=['life']), ['этап «Этап»: атрибуты — только те, что есть в игре'])
         self.assertEqual(one(tree='nope', atlas='late'),
                          ['этап «Этап»: версии дерева «nope» в билде нет', 'этап «Этап»: версии атласа «late» в билде нет'])
-        self.assertEqual(one(stats=['nope', 'life', 'life']),
+        # стат — один раз на весь список, через все группы; свой список слота — у слота, который в билде есть
+        self.assertEqual(one(stats={'order': ['nope', 'life'], 'sum': ['life'], 'tie': []}),
                          ['этап «Этап»: стата «nope» нет в данных игры', 'этап «Этап»: стат «life» записан дважды'])
-        self.assertEqual(one(stats='life'), ['этап «Этап»: статы — список не длиннее 60'])
+        self.assertEqual(one(stats={'order': ['life'] * 61}), ['этап «Этап»: статы — список не длиннее 60'])
+        # страница прежнего вида (список без групп) — отказ: этапы теперь с чистого листа, их правит новая страница
+        self.assertEqual(one(stats=['life']), ['этап «Этап»: список статов прислан не так — обновите страницу'])
+        self.assertEqual(one(slotStats={'body': {'order': [], 'sum': [], 'tie': []}}),
+                         ['этап «Этап»: свой список статов — у слота, которого в билде нет'])
+        withslot = buildplan.check({'stages': [stage(slotStats={'body': {'order': ['life'], 'sum': [], 'tie': ['life']}})]},
+                                   dict(PLAN, slots=[{'id': 'body'}]), self.cat)[1]
+        self.assertEqual(withslot, ['этап «Этап», свой список слота «body»: стат «life» записан дважды'])
         self.assertEqual(bad({'stages': [stage(), stage(id='b', **{'from': 'nowhere'})]})[1], ['этап «Этап»: шага «nowhere» в маршруте нет'])
         self.assertEqual(bad({'stages': [stage(), stage(id='b')]})[1],
                          ['с самого начала действует только один этап — остальным нужен шаг начала'])
@@ -250,34 +264,51 @@ class ServerTest(unittest.TestCase):
     def test_admin_reads_and_writes_the_build(self):
         if not self.app.catalog or not self.app.catalog.get('stats'):
             self.skipTest('каталог данных игры не собран')
+        # этапы прежнего вида программа перевела при загрузке — и в файле, один раз, с резервной копией: этап назвал всё
+        # сам, список статов — группами. Слот у билда один, и всё, что он несёт, программа считала редким (его несут
+        # не больше трёх слотов): сопротивление и здоровье встали в «решают по порядку» в своём порядке
+        moved = json.loads(self.build.read_bytes().decode('utf-8'))
+        self.assertEqual(moved['stages'], [{'id': 'start', 'name': 'Кампания', 'tree': 'early', 'attrs': [],
+                                            'stats': {'order': ['res_cold', 'life'], 'sum': [], 'tie': []}}])
+        self.assertEqual({k: v for k, v in moved.items() if k != 'stages'}, {k: v for k, v in json.loads(BUILD).items() if k != 'stages'})
+        kept = list((Path(self.tmp.name) / 'backup').glob('build.before-stages-*.json'))
+        self.assertEqual((len(kept), kept[0].read_bytes()), (1, BUILD.replace('\n', '\r\n').encode('utf-8')))
         d = self.app.build_view()
         self.assertEqual((d['stages'], [s['id'] for s in d['steps']], d['problems']),
-                         ([{'id': 'start', 'name': 'Кампания', 'from': None, 'tree': 'early', 'atlas': None, 'kind': None,
-                            'attrs': None, 'stats': ['res_cold', 'life']}], ['riverbank', 'clearfell', 'maps'], []))
+                         ([{'id': 'start', 'name': 'Кампания', 'from': None, 'tree': 'early', 'atlas': None, 'ascendancy': None, 'kind': None,
+                            'attrs': [], 'stats': {'order': ['res_cold', 'life'], 'sum': [], 'tie': []}, 'slotStats': {}}],
+                          ['riverbank', 'clearfell', 'maps'], []))
         # шесть баз защиты из данных игры — те же, что кнопки фильтра
         self.assertEqual([k['id'] for k in d['kinds']],
                          ['str_armour', 'dex_armour', 'int_armour', 'str_dex_armour', 'str_int_armour', 'dex_int_armour'])
         self.assertEqual(d['trees']['tree'][1]['voids'][0]['id'], 'life')
         before = self.build.read_bytes()
+        maps = {'order': [], 'sum': ['res_cold', 'life'], 'tie': []}
         ok, problems = self.app.save_build({'stages': [
-            {'id': 'es', 'from': 'maps', 'name': 'Карты', 'tree': 'late', 'kind': 'int_armour', 'attrs': []},
-            {'id': 'start', 'name': 'Кампания', 'tree': 'early', 'kind': 'str_armour', 'attrs': ['str'], 'stats': ['life', 'res_cold']}]})
+            {'id': 'es', 'from': 'maps', 'name': 'Карты', 'tree': 'late', 'kind': 'int_armour', 'attrs': [], 'stats': maps},
+            {'id': 'start', 'name': 'Кампания', 'tree': 'early', 'kind': 'str_armour', 'attrs': ['str'],
+             'stats': {'order': [], 'sum': ['life', 'res_cold'], 'tie': []}}]})
         self.assertEqual((ok, problems), (True, []))
         text = self.build.read_bytes().decode('utf-8')
         data = json.loads(text)
         self.assertEqual((data['stages'], data['tree'], list(data)), ([
-            {'id': 'start', 'name': 'Кампания', 'tree': 'early', 'kind': 'str_armour', 'attrs': ['str'], 'stats': ['life', 'res_cold']},
-            {'id': 'es', 'from': 'maps', 'name': 'Карты', 'tree': 'late', 'kind': 'int_armour', 'attrs': []}],
+            {'id': 'start', 'name': 'Кампания', 'tree': 'early', 'kind': 'str_armour', 'attrs': ['str'],
+             'stats': {'order': [], 'sum': ['life', 'res_cold'], 'tie': []}},
+            {'id': 'es', 'from': 'maps', 'name': 'Карты', 'tree': 'late', 'kind': 'int_armour', 'attrs': [], 'stats': maps}],
             json.loads(BUILD)['tree'], ['version', 'title', 'slots', 'stages', 'tree', 'goals']))
         self.assertNotIn('\n', text.replace('\r\n', ''))                       # переводы строк файла сохранены
         self.assertEqual(len(list((Path(self.tmp.name) / 'backup').glob('build.build-*.json'))), 1)
         # план перечитан: этапы действуют, страница их видит
         self.assertEqual(([s['id'] for s in self.app.plan['stages']], self.app.build_view()['stages'][1]['from'], self.app.plan_problems),
                          (['start', 'es'], 'maps', []))
-        # билд на шаге: до карт — броня и сила с первого этапа, на картах — энергощит, а здоровье дерево обнулило
+        # билд на шаге: до карт — броня и сила с первого этапа, на картах — энергощит, а здоровье узел дерева этапа
+        # отменит: пока узел не взят, оно — в «если остальное равно» (программа стат только понижает), взят — не в счёт
         import herostats
-        ids = lambda pos: [s['id'] for s in herostats.at_step(self.app.catalog, self.app.plan, pos, self.app.tree_lines())['stats']]  # noqa: E731
-        self.assertEqual((ids(0), ids(2)), (['life', 'res_cold', 'armour', 'str'], ['res_cold', 'es']))
+        at = lambda pos, taken=None: herostats.at_step(self.app.catalog, self.app.plan, pos, self.app.tree_lines(), taken)  # noqa: E731
+        ids = lambda pos, taken=None: [s['id'] for s in at(pos, taken)['stats']]  # noqa: E731
+        self.assertEqual((ids(0), ids(2)), (['life', 'res_cold', 'armour', 'str'], ['res_cold', 'es', 'life']))
+        self.assertEqual(([x['id'] for x in herostats.slot_list(at(2), 'body')['tie']], list(at(2)['lowered'])), (['life'], ['life']))
+        self.assertEqual(ids(2, ['ci']), ['res_cold', 'es'])
         # отказ ничего не пишет
         saved = self.build.read_bytes()
         ok, problems = self.app.save_build({'stages': [{'id': 'x', 'name': 'Этап', 'kind': 'nope'}]})
@@ -296,7 +327,7 @@ GOALS_BUILD = '''{
     {"id": "body", "name": "Доспех", "classes": ["Body Armour"], "gear": "Body Armour"}
   ],
   "stages": [
-    {"id": "start", "name": "Кампания", "stats": ["res_cold", "life"]}
+    {"id": "start", "name": "Кампания", "attrs": [], "stats": {"order": [], "sum": ["res_cold", "life"], "tie": []}}
   ],
   "gemLevels": [0, 3, 6, 10, 14],
   "goals": [
@@ -337,10 +368,15 @@ class GoalChoiceTest(unittest.TestCase):
         cat['gems'] = {'A': {'name': 'Frost Bomb', 'type': 'active', 'level': 1}, 'A2': {'name': 'Frost Bomb', 'type': 'active', 'level': 0},
                        'B': {'name': 'Magnified Area I', 'type': 'support', 'level': 1},
                        'C': {'name': 'Kelari, the Tainted Sands', 'type': 'active', 'level': 0},
-                       'D': {'name': 'Skeletal Cleric', 'type': 'spirit', 'level': 13}}
+                       'D': {'name': 'Skeletal Cleric', 'type': 'spirit', 'level': 13},
+                       'E': {'name': '[DNT-UNUSED] Axe Chop', 'type': 'active', 'level': 1},
+                       'F': {'name': 'Playtest Slam', 'type': 'active', 'level': 1},
+                       'G': {'name': '[DNT] From the Grave', 'type': 'support', 'level': 1}}
         cat['lang']['ru']['gems'] = {'Frost Bomb': 'Морозная бомба', 'Magnified Area I': 'Увеличенная область I',
-                                     'Skeletal Cleric': 'Скелет-клерик'}
-        # камень без названия на языке игрока (умение восхождения) в выбор не идёт: его называют рукой
+                                     'Skeletal Cleric': 'Скелет-клерик', '[DNT-UNUSED] Axe Chop': '[DNT-UNUSED] Axe Chop',
+                                     'Playtest Slam': 'Playtest Slam', '[DNT] From the Grave': '[DNT] From the Grave'}
+        # камень без названия на языке игрока (умение восхождения) в выбор не идёт: его называют рукой; служебные
+        # записи игры («[DNT…] …», «Playtest …») — тоже
         self.assertEqual(buildplan.gem_choices(cat), {
             'skills': [{'name': 'Морозная бомба (Frost Bomb)', 'level': 1}, {'name': 'Скелет-клерик (Skeletal Cleric)', 'level': 13}],
             'supports': [{'name': 'Увеличенная область I (Magnified Area I)', 'level': 1}]})

@@ -36,6 +36,10 @@ GGG пишет строки только по-английски, перевод
 (<язык>-stats.ndjson против en-stats.ndjson, есть для ru). Строка, которой нет нигде, остаётся английской.
 Страницы «Игра» и «Редактор» берут файл своего языка (подсказки узлов, «куда вложить очки»).
 
+Третий файл — planner/static/treevalues.json: что даёт каждый узел числами игры ({id: [[код свойства, значение]]}) —
+английская строка узнаётся по тем же описаниям свойств, значение — то, что игра хранит в свойстве («15% reduced» —
+−15). По нему модель героя (heromodel.py) складывает дерево и Восхождение со снаряжением.
+
 Когда выйдет новая версия игры, GGG выложит новые данные: заменить data.json и запустить заново.
 
 Запуск: python planner/treegeo.py [data.json] [tree.json] [treestats.json] [папка источников каталога]
@@ -85,17 +89,21 @@ def build(data):
     """Данные GGG -> компактная геометрия: {'nodes': [...], 'edges': [...]}."""
     raw = data['nodes']
     linked = {str(e.get(k)) for e in data.get('edges') or [] for k in ('from', 'to')}
-    keep = {}
+    keep, only = {}, {}
     for key, n in raw.items():
         if not isinstance(n, dict) or not n.get('id') or 'x' not in n or 'y' not in n:
             continue
         if n.get('ascendancyId') or n.get('isMastery'):
             continue
-        # Узел только для зачарования (у него есть рецепт, а связей нет — «Господство»): места на дереве у него
-        # нет, хотя координаты в данных стоят. На карту он не идёт — только в список зачарования (anoint).
+        # Узел только для зачарования (у него есть рецепт, а связей нет — «Господство»): очками дерева его не взять,
+        # путь к нему не ведёт. В игре он виден на своём месте, когда амулет его даёт, — на карту он идёт скрытым
+        # (hidden); в списке зачарования (anoint) он по-прежнему «без места на дереве».
         if n.get('recipe') and str(key) not in linked and not n.get('in') and not n.get('out'):
+            only[str(key)] = n
             continue
         keep[str(key)] = n
+    placed = dict(keep)
+    keep.update(only)
     order = sorted(keep, key=lambda k: (keep[k]['y'], keep[k]['x'], k))
     index = {k: i for i, k in enumerate(order)}
     # название — без разметки ссылок: у гнезда самоцвета GGG пишет «[Jewel] Socket»
@@ -124,8 +132,92 @@ def build(data):
                 for i in idx if isinstance(i, int) and 0 <= i < len(classes)}
         if len(base) == 1 and all(isinstance(x, int) for x in next(iter(base))):
             starts[keep[k]['id']] = list(next(iter(base)))
-    return {'tree': data.get('tree'), 'nodes': nodes, 'edges': edges, 'starts': starts,
-            'classes': hero_classes(data, [keep[k] for k in order]), 'anoint': anoints(raw, keep)}
+    # Скрытые узлы (hidden): в игре их не видно, пока их не откроют, — узлы только для зачарования амулета и то, что
+    # GGG помечает isBlighted (узлы Делириума, «зловещие» гнёзда самоцветов). Связей у них нет.
+    hidden = sorted(keep[k]['id'] for k in order if k in only or keep[k].get('isBlighted'))
+    return {'tree': data.get('tree'), 'nodes': nodes, 'edges': edges, 'starts': starts, 'hidden': hidden,
+            'classes': hero_classes(data, [keep[k] for k in order]), 'anoint': anoints(raw, placed)}
+
+
+def ascendancies(data):
+    """Деревья восхождений для страницы и проверки — того же вида, что atlas.json: лес, у каждого восхождения своё
+    маленькое дерево и свои очки (2 за каждое из четырёх восхождений). Файл — planner/static/ascendancy.json:
+
+        trees:  [{id, key, name, c}]    id — узел старта восхождения (как в логе игры), key — id восхождения
+                                        в данных GGG (Sorceress3), name — английское название (Disciple of Varashta),
+                                        c — центр круга восхождения [x, y]: старт плюс смещение восхождения
+                                        (offsetX / offsetY в classes выгрузки; у всех — 1332 от старта к центру
+                                        круга). Игра ставит эту точку в центр дерева героя и рисует восхождение в
+                                        масштабе самого дерева; poe2db рисует вокруг неё картинку восхождения
+                                        3000×3000 — сверено для всех 22 восхождений 2026-12-02. Нет смещения — нет c
+        nodes:  [id, x, y, вид, название, дерево]
+                                        вид: 0 малый, 2 значимый, 5 старт; название английское; дерево — номер в trees
+        edges:  [a, b] или [a, b, cx, cy] — как у tree.json
+        grants: {id узла: английское название умения, которое узел даёт} (grantedSkill выгрузки GGG)
+        parents: {id узла: id узла} — узел с умением, который висит на узле с умением ближе к старту, — часть его
+                 умения (у «Ученицы Варашты» команды джинна: в игре у них с джинном один набор камней поддержки)
+
+    Узел выбора и его варианты (isMultipleChoice / isMultipleChoiceOption) — обычные значимые узлы: вариант
+    примыкает к узлу выбора. Узлов без id (заглушки выгрузки) нет; восхождение без узлов (Abyssal Lich) — тоже."""
+    raw = data['nodes']
+    asc = {a['id']: a for c in data.get('classes') or [] for a in c.get('ascendancies') or []
+           if isinstance(a, dict) and a.get('id')}
+    names = {k: a.get('name') for k, a in asc.items()}
+    keep = {str(k): n for k, n in raw.items()
+            if isinstance(n, dict) and n.get('ascendancyId') and n.get('id') and 'x' in n and 'y' in n}
+    roots = sorted((k for k, n in keep.items() if n.get('isAscendancyStart')), key=lambda k: keep[k]['ascendancyId'])
+    trees = [{'id': keep[k]['id'], 'key': keep[k]['ascendancyId'],
+              'name': names.get(keep[k]['ascendancyId']) or clean(keep[k].get('name'))} for k in roots]
+    # центр круга восхождения — старт плюс смещение восхождения: эту точку игра ставит в центр дерева героя
+    for t, k in zip(trees, roots):
+        ox, oy = (asc.get(t['key']) or {}).get('offsetX'), (asc.get(t['key']) or {}).get('offsetY')
+        if isinstance(ox, (int, float)) and isinstance(oy, (int, float)):
+            t['c'] = [int(round(keep[k]['x'] + ox)), int(round(keep[k]['y'] + oy))]
+    tree_of = {t['key']: i for i, t in enumerate(trees)}
+    order = sorted((k for k in keep if keep[k]['ascendancyId'] in tree_of),
+                   key=lambda k: (tree_of[keep[k]['ascendancyId']], keep[k]['y'], keep[k]['x'], k))
+    index = {k: i for i, k in enumerate(order)}
+    kind = lambda n: START if n.get('isAscendancyStart') else NOTABLE if n.get('isNotable') else SMALL   # noqa: E731
+    nodes = [[keep[k]['id'], int(round(keep[k]['x'])), int(round(keep[k]['y'])), kind(keep[k]), clean(keep[k].get('name')),
+              tree_of[keep[k]['ascendancyId']]] for k in order]
+    edges, seen = [], set()
+    for e in data.get('edges') or []:
+        a, b = index.get(str(e.get('from'))), index.get(str(e.get('to')))
+        if a is None or b is None or a == b or (min(a, b), max(a, b)) in seen:
+            continue
+        seen.add((min(a, b), max(a, b)))
+        if isinstance(e.get('orbitX'), (int, float)) and isinstance(e.get('orbitY'), (int, float)):
+            edges.append([a, b, int(round(e['orbitX'])), int(round(e['orbitY']))])
+        else:
+            edges.append([a, b])
+    grants = {}
+    for k in order:
+        g = keep[k].get('grantedSkill')
+        skill = plain((g.get('typeLine') or g.get('baseType')) if isinstance(g, dict) else '').strip()
+        if skill:
+            grants[keep[k]['id']] = skill
+    # часть умения: узел с умением, сосед которого — узел с умением ближе к старту своего восхождения
+    near = {}
+    for e in edges:
+        near.setdefault(e[0], set()).add(e[1])
+        near.setdefault(e[1], set()).add(e[0])
+    depth = {}
+    for i, n in enumerate(nodes):
+        if n[3] == START:
+            depth[i], queue = 0, [i]
+            while queue:
+                cur = queue.pop(0)
+                for nb in sorted(near.get(cur, ())):
+                    if nb not in depth:
+                        depth[nb] = depth[cur] + 1
+                        queue.append(nb)
+    parents = {}
+    for i, n in enumerate(nodes):
+        if n[0] in grants and i in depth:
+            up = [j for j in sorted(near.get(i, ())) if nodes[j][0] in grants and depth.get(j, depth[i]) < depth[i]]
+            if up:
+                parents[n[0]] = nodes[up[0]][0]
+    return {'trees': trees, 'nodes': nodes, 'edges': edges, 'grants': grants, 'parents': parents}
 
 
 def anoints(raw, keep):
@@ -482,6 +574,89 @@ def desc_translator(descs, lang, granted=None, names=None, source='en'):
     return tr
 
 
+def stat_reader(descs, source='en'):
+    """Свойство узла (текст GGG без разметки, может быть в две строки) -> [(код свойства игры, значение)] по описаниям
+    свойств игры: вариант описания узнаётся по скелету, как в desc_translator; значение — число на экране с обратным
+    обработчиком описания (negate — со знаком минус, divide_by_one_hundred — ×100 …), то есть то самое число, которое
+    игра хранит в свойстве. Свойство, числа которого на экране нет, берёт число из условия варианта («1» у флага).
+    None — свойство не узнано."""
+    index = {}
+    for d in descs:
+        for k, (_, tmpl, _) in enumerate(d['lang'].get(source) or ()):
+            marks, skel = _slots(tmpl)
+            index.setdefault(skel, []).append((d, k, marks))
+
+    def read(item):
+        text = ' '.join(item.split())
+        skel = ' '.join(RE_NUM.sub('#', text).split()).lower()
+        nums = RE_NUM.findall(text)
+        # Одна строка бывает у свойства предмета (local_…: «#% increased Armour» меняет сам доспех) и у свойства героя —
+        # у узла дерева свойство всегда героя: такие описания пробуются первыми
+        cands = sorted(index.get(skel, ()), key=lambda c: any(i.startswith('local_') for i in c[0]['ids']))
+        for d, k, marks in cands:
+            if len(marks) != len(nums):
+                continue
+            shown, ok = {}, True
+            for (idx, _), num in zip(marks, nums):
+                if idx is not None:
+                    ok = ok and shown.setdefault(idx, num) == num
+            if not ok:
+                continue
+            conds, _, handlers = d['lang'][source][k]
+            out = []
+            for i, sid in enumerate(d['ids']):
+                if i in shown:
+                    v = float(shown[i])
+                    for name, n in handlers:
+                        base = re.sub(r'_\d?dp(_if_required)?$', '', name)
+                        if n == i + 1 and base in UNDO:
+                            v *= UNDO[base]
+                else:
+                    try:
+                        v = float(conds[i]) if i < len(conds) and conds[i] not in ('#', '') and '|' not in conds[i] \
+                            and not conds[i].startswith('!') else None
+                    except ValueError:
+                        v = None
+                if v is not None:
+                    out.append((sid, int(v) if v == int(v) else round(v, 4)))
+            # вариант описания подходит, только когда значения проходят его условия (у «increased» и «reduced» — свои)
+            got = dict(out)
+            if all(_cond_ok(c, got.get(d['ids'][i])) for i, c in enumerate(conds) if i < len(d['ids'])):
+                return out
+        return None
+    return read
+
+
+def node_values(raw, read):
+    """Что даёт каждый узел числами игры: ({id: [[код свойства, значение]]}, {id: [свойства, которых описания не
+    знают]}). Свойство читается целиком, а нет — по строкам (как page_stats)."""
+    out, odd = {}, {}
+    for nid, items in raw.items():
+        got = []
+        for item in items:
+            whole = read(item)
+            if whole is not None:
+                got += [list(x) for x in whole]
+                continue
+            for part in (x.strip() for x in item.split('\n') if x.strip()):
+                one = read(part)
+                if one is None:
+                    odd.setdefault(nid, []).append(part)
+                else:
+                    got += [list(x) for x in one]
+        if got:
+            out[nid] = got
+    return out, odd
+
+
+def write_values(raw, descs, target):
+    """Числа статов узлов (node_values) — в файл target; ответ: (target, свойства, которых описания не знают)."""
+    vals, odd = node_values(raw, stat_reader(descs))
+    with open(target, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(vals, f, ensure_ascii=False, separators=(',', ':'))
+    return target, odd
+
+
 def page_stats(raw, tr_desc, tr_line=None):
     """Строки узлов на языке: {id: [строки]} по свойствам raw (raw_stats). Свойство переводится целиком (описанием
     игры), а нет — по строкам: описанием, потом таблицей tr_line; чего нет нигде, остаётся английским. Второе
@@ -549,6 +724,13 @@ def main(argv):
     geo = build(data)
     with open(dst, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(geo, f, ensure_ascii=False, separators=(',', ':'))
+    # восхождения — рядом, своим файлом: у каждого своё маленькое дерево и свои очки
+    asc = ascendancies(data)
+    asc_file = dst.with_name('ascendancy.json')
+    with open(asc_file, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(asc, f, ensure_ascii=False, separators=(',', ':'))
+    print('восхождения: %d, узлов %d, связей %d, умений с узлов %d, записано: %s, %d байт'
+          % (len(asc['trees']), len(asc['nodes']), len(asc['edges']), len(asc['grants']), asc_file, asc_file.stat().st_size))
     what = stats(data)
     with open(dst_stats, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(what, f, ensure_ascii=False, separators=(',', ':'))
@@ -573,6 +755,10 @@ def main(argv):
             json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
         print('строки статов, %s: переведено %d из %d, записано: %s, %d байт'
               % (code, done, total, target, target.stat().st_size))
+    if descs:
+        target, odd = write_values(raw, ui + descs, dst_stats.with_name('treevalues.json'))
+        print('числа статов: не узнано свойств %d, записано: %s, %d байт'
+              % (sum(len(v) for v in odd.values()), target, target.stat().st_size))
     kinds = [0] * 6
     for n in geo['nodes']:
         kinds[n[3]] += 1

@@ -36,7 +36,7 @@ MEASURE = """(async function () {
   const what = 'header a, header summary, main h1, main h2, main h3, main p, main img, main summary, main b.pn, footer p, footer a';
   const items = [...document.querySelectorAll(what)].filter(seen).map(e => {
     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
-    return {tag: e.tagName.toLowerCase(), x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height, size: s.fontSize, weight: s.fontWeight,
+    return {head: !!e.closest('header'), boss: e.classList.contains('nav-link'), tag: e.tagName.toLowerCase(), x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height, size: s.fontSize, weight: s.fontWeight,
       color: s.color, family: s.fontFamily.split(',')[0], text: e.tagName === 'IMG' ? '' : flat(e.innerText),
       alt: e.tagName === 'IMG' ? flat(e.getAttribute('alt') || '') : ''};
   });
@@ -77,6 +77,12 @@ try:
             got[name]['screens'] = n
             tab.call('Page.close')
         m, s = got['mock'], got['site']
+        # названные отличия от образца: ссылка «Боссы» в шапке (раздел сайта; в образце главной её нет), и на телефоне
+        # (до 420 px) шапка плотнее, чтобы рядом с ней уместились язык и кнопка — её части там не сравниваются
+        s['items'] = [i for i in s['items'] if not i.get('boss')]
+        if width <= 420:
+            m['items'] = [i for i in m['items'] if not i.get('head')]
+            s['items'] = [i for i in s['items'] if not i.get('head')]
         diffs = []
         if abs(m['height'] - s['height']) > 2:
             diffs.append('page height: sample %d, site %d' % (m['height'], s['height']))

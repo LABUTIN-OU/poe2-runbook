@@ -240,13 +240,30 @@ class PagePolicyTest(unittest.TestCase):
     """Страницы уходят с политикой: скрипт и стиль — только с меткой этого ответа; метка каждый раз новая."""
 
     def test_pages_have_one_script_and_one_style(self):
-        for name in ('index.html', 'admin.html'):
+        for name in ('index.html', 'admin.html', 'pick.html'):
             body = (HERE / 'static' / name).read_bytes()
             self.assertEqual(len(server.RE_PAGE_TAG.findall(body)), 2, name)
             self.assertEqual(len(re.findall(rb'<script\b', body)), 1, name)
             self.assertEqual(len(re.findall(rb'<style\b', body)), 1, name)
             inline = re.findall(rb'<[a-z]+[^>]*\son[a-z]+\s*=[^>]{0,40}', body)
             self.assertEqual(inline, [], name)      # встроенных обработчиков (onerror=…) нет
+
+    def test_shared_part_goes_into_both_pages(self):
+        """Список выбора по названию (pick.html) — один файл на обе страницы: каждая зовёт его одной строкой-меткой, сервер
+        ставит на её место файл целиком; в отданной странице — две пары тегов, и метку получают все четыре."""
+        part = (HERE / 'static' / 'pick.html').read_bytes()
+        self.assertFalse(server.RE_PAGE_PART.search(part))                 # часть не зовёт частей
+        for name in ('index.html', 'admin.html'):
+            src = (HERE / 'static' / name).read_bytes()
+            self.assertEqual(len(server.RE_PAGE_PART.findall(src)), 1, name)
+            body = server.page_body(name)
+            self.assertIn(part.rstrip(b'\r\n'), body)
+            self.assertNotIn(b'<!--#pick.html-->', body)
+            self.assertLess(body.index(b'const PICK'), body.rindex(b'<script>'))      # часть — раньше кода страницы
+            labelled = server.with_nonce(body, 'n0nce')
+            self.assertEqual(labelled.count(b'<script nonce="n0nce">'), 2, name)
+            self.assertEqual(labelled.count(b'<style nonce="n0nce">'), 2, name)
+            self.assertEqual(len(re.findall(rb'<script\b', labelled)), 2, name)
 
     def test_policy_and_nonce(self):
         a, b = server.page_nonce(), server.page_nonce()
@@ -290,6 +307,9 @@ class PagePolicyTest(unittest.TestCase):
                     nonce = re.search(r"script-src 'nonce-([^']+)'", policy).group(1)
                     self.assertIn(('<script nonce="%s">' % nonce).encode(), body)
                     self.assertIn(('<style nonce="%s">' % nonce).encode(), body)
+                    # теги без метки не уходят: у каждого <script> и <style> страницы и её общих частей — метка ответа
+                    self.assertEqual(re.findall(rb'<(?:script|style)(?![^>]*nonce="%s")[^>]*>' % re.escape(nonce.encode()), body), [])
+                    self.assertIn(b'const PICK', body)
                     seen.add(nonce)
                 self.assertEqual(len(seen), 4)
                 for where, raw in (('mark', b'{"goal": NaN}'), ('build', b'{"a": ' + b'[' * 5000 + b']' * 5000 + b'}'),

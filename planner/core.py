@@ -13,7 +13,10 @@ import re
 from datetime import datetime
 
 import buildstage
+import gamedata
+import hands
 import i18n
+import ladders
 import logtext
 import slotwear
 from i18n import tr
@@ -26,6 +29,17 @@ RE_SRC = re.compile(r'\[SCENE\] Set Source \[(.*)\]\s*$')
 # в журнале забега и на этой странице: по нему игрок узнаёт свой забег в списке.
 RE_FILTER = re.compile(r'\[Item Filter\] Finished reloading (?:online )?filter (.+?)\. Result: (true|false)', re.I)
 RE_HASH = re.compile(r'Hash: ([0-9a-fA-F]+)')
+# Фильтры аккаунта — то, из чего игрок выбирает фильтр в настройках игры: свои и те, на которые он подписан. Их список
+# игра скачивает, когда открывают выбор фильтра, и пишет в лог целиком: «Downloading online list», ответ сервера, затем
+# по строке на фильтр. Папка фильтров игры (OnlineFilters) — только хранилище скачанного: файлы фильтров, которые сейчас
+# не выбраны, игра оттуда убирает, поэтому «файла нет» ещё не значит «фильтра нет в игре» — это говорит только список.
+# Строки списка — системные: сразу после «[INFO Client N]» идёт раздел игры; у реплики в чате на этом месте имя
+# говорящего, так что подделать список из чата нельзя.
+RE_FLIST_LINE = r'^\S+ \S+ \d+ \w+ \[\w+ Client \d+\] \[Item Filter\] '
+RE_FLIST_START = re.compile(RE_FLIST_LINE + r'Downloading online list')
+RE_FLIST_STATUS = re.compile(RE_FLIST_LINE + r'Online list returned status: (\d+)')
+RE_FLIST_ITEM = re.compile(RE_FLIST_LINE + r'List contained online filter (\S+) with hash')
+RE_FLIST_INFO = re.compile(RE_FLIST_LINE + r'Online list ')
 # Взятый или снятый узел дерева восхождения. Каждое испытание даёт два очка, поэтому первый взятый
 # узел забега — первое вознесение, третий одновременно взятый — второе, пятый — третье.
 RE_ASCEND = re.compile(r'Successfully (allocated|unallocated) passive skill id: (Ascendancy\w+)')
@@ -58,6 +72,13 @@ RE_CLOSING = re.compile(r'\] Closing game gracefully\s*$')
 # «type-…» — силуэт типа вещи («любой самострел»). Только такие буквы: имя уходит в адрес картинки.
 # картинка цели-вещи: своя (item-…), силуэт типа (type-…) или рисунок базы из данных игры (art-…)
 RE_ICON_NAME = re.compile(r'(?:item|type|art)-[a-z0-9-]+')
+RE_ENGLISH = re.compile(r'^[^()]*\(([^()]*)\)\s*$')
+
+
+def english_name(title):
+    """Английское имя из названия вида «Русское (English)» (так план называет вещи игры); другое название — как есть."""
+    m = RE_ENGLISH.match(title or '') if isinstance(title, str) else None
+    return (m.group(1) if m else (title if isinstance(title, str) else '')).strip()
 # Редкость предмета слота, какой его подбирают, — словами игры, как их пишут фильтры предметов
 ITEM_RARITIES = ('Normal', 'Magic', 'Rare')
 
@@ -101,6 +122,16 @@ def endgame_from(steps):
     return None
 
 
+def map_stage(steps, i):
+    """Этап карт, который действует на шаге номер i: сам шаг, если он по уровню зоны, иначе ближайший такой шаг позади.
+    None — этапа нет (кампания; карты без этапов). Этап карт длится, пока не откроется следующий, — и через шаги,
+    которые автор поставил между этапами (третье восхождение после «Карты 1–5», возврат к Колодцу душ): карта, на
+    которую герой вышел с такого шага, — карта этого этапа, а не уход с маршрута."""
+    if i is None or not steps:
+        return None
+    return next((k for k in range(min(i, len(steps) - 1), -1, -1) if is_int(steps[k].get('level'))), None)
+
+
 def act_of(code):
     """Название акта по коду зоны: G2_10_1 -> «Акт 2», P1_3 -> «Интерлюдия 1», G_Endgame_Town -> «Карты»."""
     if is_endgame(code):
@@ -109,6 +140,51 @@ def act_of(code):
     if not m:
         return tr('Прочее')
     return (tr('Акт %s') if m.group(1) == 'G' else tr('Интерлюдия %s')) % m.group(2)
+
+
+# Порядок разделов в сюжете игры: акты — по своим номерам, за ними интерлюдии, за ними карты. Интерлюдии проходят в
+# любом порядке, поэтому порядок у них один на всех. Сверяется с номерами актов в данных игры в день новой версии
+# (catalog/check_game.py, missing_core).
+RANK_INTERLUDE, RANK_MAPS = 100, 200
+
+
+def act_rank(code):
+    """Место зоны в сюжете — число, по которому разделы идут друг за другом: G2_10_1 -> 2, P1_3 -> 100 (любая
+    интерлюдия), G_Endgame_Town и карты -> 200. None — у зоны места в сюжете нет: комната испытания
+    (Sanctum_1_Foyer_1), узел механики, убежище."""
+    if is_endgame(code):
+        return RANK_MAPS
+    m = re.match(r'^([GP])(\d+)_', code or '')
+    if not m:
+        return None
+    return int(m.group(2)) if m.group(1) == 'G' else RANK_INTERLUDE
+
+
+def step_acts(steps):
+    """Раздел маршрута у каждого шага: названия по порядку шагов — «Акт 2», «Интерлюдия 1», «Карты».
+
+    Раздел открывает только шаг ВПЕРЁД по сюжету: первый шаг в зоне акта, до которого маршрут ещё не доходил. Сюжет
+    идёт в одну сторону (act_rank), а вернуться в пройденную зону герой может откуда угодно — поэтому шаг-возврат
+    раздела не открывает и стоит там, где его поставил автор: испытание восхождения, взятое позже своего акта или
+    с карт; босс, которого пропустили и за которым вернулись из следующего акта; Колодец душ с карт. Так же — шаг в
+    зоне акта, которого в маршруте не было вовсе, но сюжет уже ушёл дальше (план только для карт), шаг в зоне без
+    места в сюжете и шаг без своей зоны (по событию): все они — в разделе шага перед ними. Раздел открывается один
+    раз: вернулись из второй интерлюдии в первую — это возврат, а не первая интерлюдия заново. Шаг по уровню зоны —
+    этап карт (endgame_from): он на картах сам. До первого раздела — «Прочее».
+
+    По разделам шаги стоят в редакторе и в разборе времени, складывается цель времени акта, сворачиваются цели на
+    странице; раздел текущего шага говорит странице, на картах ли герой."""
+    out, name, at, opened = [], None, None, set()
+    for s in steps or []:
+        zone = s.get('zone') if isinstance(s, dict) else None
+        rank, title = act_rank(zone), act_of(zone)
+        if rank is None and isinstance(s, dict) and is_int(s.get('level')):
+            rank, title = RANK_MAPS, tr('Карты')
+        if rank is not None and str(title) not in opened and (at is None or rank >= at):
+            at, name = rank, title
+            opened.add(str(title))
+        out.append(name if name is not None else act_of(None))
+    return out
 
 
 def clean_markup(text):
@@ -138,6 +214,12 @@ class LogParser:
         self.ascensions = 0      # сколько вознесений забега уже отмечено
         self.prev_ts = None      # время предыдущей строки лога
         self.in_game = False     # герой сейчас в игре (а не на экране персонажей и не при закрытой игре)
+        # Фильтры аккаунта по последнему списку, который игра скачала: коды в порядке игры; None — списка в логе ещё
+        # не было. Список приходит строками подряд и считается полным на первой строке после него (или когда лог
+        # затих: settle).
+        self.account_filters = None
+        self._flist = None       # список, который сейчас приходит; None — не приходит
+        self._flist_ok = None    # сервер его отдал (ответ 200); None — ответа ещё нет
 
     def _leave(self, ts):
         """Герой вышел из игры: с этого времени и до следующей зоны время забега не идёт."""
@@ -159,9 +241,41 @@ class LogParser:
         ts = line_ts(line)
         if ts is None:
             return []
-        out = self._events(line, ts)
+        out = [] if self._filter_list(line) else self._events(line, ts)
         self.prev_ts = ts
         return out
+
+    def _filter_list(self, line):
+        """Строки списка фильтров аккаунта (RE_FLIST_LINE). True — строка из списка: событий забега в ней нет. Пока
+        сервер не ответил, игра может написать и другие строки (загрузку фильтра); строки самого списка идут подряд
+        сразу за ответом."""
+        if RE_FLIST_START.match(line):
+            self.settle()
+            self._flist, self._flist_ok = [], None
+            return True
+        if self._flist is None:
+            return False
+        m = RE_FLIST_STATUS.match(line)
+        if m:
+            self._flist_ok = m.group(1) == '200'
+            return True
+        m = RE_FLIST_ITEM.match(line)
+        if m:
+            self._flist.append(m.group(1))
+            return True
+        if RE_FLIST_INFO.match(line):
+            return True
+        self.settle()
+        return False
+
+    def settle(self):
+        """Список фильтров аккаунта, на который сервер уже ответил, пришёл целиком: он становится account_filters.
+        Ответа ещё нет — список ждёт его дальше; сервер списка не отдал — остаётся прежний."""
+        if self._flist is None or self._flist_ok is None:
+            return
+        if self._flist_ok:
+            self.account_filters = tuple(self._flist)
+        self._flist = None
 
     def _events(self, line, ts):
         if LOG_OPENING in line:
@@ -301,6 +415,8 @@ class Run:
         # Умения (и камни поддержки со своим шагом «Снять»), которые игрок снял сам — кнопка «Снять» на странице: цель ->
         # когда. Игра снятие камня в лог не пишет; без отметки снятое уходит со страницы в конце шага «Снять».
         self.off = {}
+        # Клики дерева героя этого забега для поправки лога по правилу игры (TreeMend): ведёт сервер, пока читает лог.
+        self.mend = None
 
 
 def merged_length(spans, lo, hi):
@@ -370,6 +486,149 @@ def hero_clock(events, hold, started, end):
     return events, active, held_since
 
 
+class TreeMend:
+    """Клики дерева героя одного забега и поправка лога по правилу игры.
+
+    Игра пишет в лог не возврат узла, а клик, которым узел помечают к возврату: «Successfully unallocated» —
+    у одного узла сразу, у ветки — пачкой строк в один миг (клик метит узел и всё, что на нём держится); снятая
+    пометка — снова строкой «allocated». Кнопку «Применить» и отмену (закрытое дерево) лог не пишет вовсе. Поэтому
+    узел, чей возврат так и не применили, по логу «снят», а в игре стоит — и программа считает лишнее свободное
+    очко и предлагает взять узел, который уже взят.
+
+    Правило игры это выдаёт: узел берут только рядом со взятым. Лог показал взятым узел, рядом с которым нет ни
+    взятого узла, ни старта класса, — значит, путь к нему идёт через узлы, «снятые» только в логе. Такой путь
+    (кратчайший; при равных — через снятые позже) возвращается взятым — событиями take с пометкой mend прямо перед
+    самим кликом, и с ним вся пачка, в которой сняли узел пути: пачка — один клик, а отмена возвращает его целиком.
+    Нет пути через снятые узлы (дерево героя началось до лога, самоцвет, который берёт узлы без связи) — ничего не
+    меняется. Узлы восхождения и атласа — свои деревья, здесь их нет. В забеге сменился герой (строка уровня с другим
+    именем) или герой погиб — дальше клики не поправляются: чьё в них дерево, лог не говорит."""
+
+    def __init__(self, near, starts):
+        self.near = near or {}           # соседи узлов дерева героя (treeplan.load_geo)
+        self.starts = set(starts or ())  # узлы старта классов: на них держится дерево
+        self.taken = set()
+        self.dropped = {}                # узел -> (номер снятия, пачка): «снят» по логу и с тех пор не взят
+        self.seq = self.burst = 0
+        self.last = None                 # прошлый клик дерева героя: (op, ts)
+        self.who = None                  # герой забега — имя из первой строки уровня
+        self.blind = False
+
+    def feed(self, ev):
+        """События, которые идут в забег вместо ev: ev как есть или перед ним возвращённые узлы (take, mend: True)."""
+        t = ev.get('type')
+        if t in ('level', 'death'):
+            name = ev.get('name')
+            if t == 'death' or (self.who and name and name != self.who):
+                self.blind = True
+            self.who = self.who or name
+            return [ev]
+        nid = str(ev.get('id') or '')
+        if t != 'passive' or nid.startswith((ATLAS_NODE, ASCENDANCY_NODE)):
+            return [ev]
+        ts = ev.get('ts')
+        if ev.get('op') == 'take':
+            back = [] if self.blind or nid in self.taken else self.path(nid)
+            out = []
+            for b in back:
+                self.taken.add(b)
+                name = self.dropped.pop(b)[2]
+                out.append({'type': 'passive', 'ts': ts, 'op': 'take', 'id': b, 'name': name, 'mend': True})
+            self.taken.add(nid)
+            self.dropped.pop(nid, None)
+            self.last = ('take', ts)
+            return out + [ev]
+        if self.last != ('drop', ts):
+            self.burst += 1
+        self.seq += 1
+        self.taken.discard(nid)
+        self.dropped[nid] = (self.seq, self.burst, ev.get('name') or nid)
+        self.last = ('drop', ts)
+        return [ev]
+
+    def path(self, nid):
+        """Узлы, «снятые» только в логе, без которых узел nid взять было нельзя: [] — узел и так держится (рядом
+        взятый узел или старт) или пути через снятые узлы нет. Иначе — узлы кратчайшего пути от взятого к nid и все
+        узлы их пачек, по порядку снятия."""
+        near = self.near.get(nid)
+        if not near or any(x in self.taken or x in self.starts for x in near):
+            return []
+        held = self.taken | self.starts
+        prev, layer, end = {}, [x for x in near if x in self.dropped], None
+        for x in layer:
+            prev[x] = None
+        while layer and end is None:
+            # из этого слоя — узлы, что держатся сами; при равной длине — снятые позже
+            ends = [x for x in layer if self.near.get(x, set()) & held]
+            if ends:
+                end = max(ends, key=lambda x: self.dropped[x][0])
+                break
+            nxt = []
+            for x in layer:
+                for y in self.near.get(x, ()):
+                    if y in self.dropped and y not in prev:
+                        prev[y] = x
+                        nxt.append(y)
+            layer = nxt
+        if end is None:
+            return []
+        way, x = [], end
+        while x is not None:
+            way.append(x)
+            x = prev[x]
+        bursts = {self.dropped[x][1] for x in way}
+        # сам узел nid берёт его собственный клик
+        back = (set(way) | {x for x, d in self.dropped.items() if d[1] in bursts}) - {nid}
+        # по порядку, в каком узлы можно взять: каждый — рядом с уже взятым (при выборе — снятый позже)
+        order, have = [], set(held)
+        while back:
+            can = [x for x in back if self.near.get(x, set()) & have]
+            x = max(can or back, key=lambda y: self.dropped[y][0])
+            order.append(x)
+            have.add(x)
+            back.discard(x)
+        return order
+
+
+def with_host(ev, events, side):
+    """Заход в зону, которую игра ставит внутрь другой (side — их коды, gamedata.side_areas: Глубины бездны, Руины ваал
+    и Храм Атзири): событие зоны получает host и hostSeed — боевую зону, откуда герой туда вошёл, и её копию. Это
+    последняя боевая зона героя до неё (events — его события по порядку): город по дороге (портал туда и обратно) и
+    выход из игры не в счёт; из Руин ваал в Храм Атзири — зона входа та же, что у Руин. Зона не такая или боевой зоны
+    до неё не было — событие как есть."""
+    if ev.get('type') != 'zone' or ev.get('code') not in side:
+        return ev
+    for e in reversed(events):
+        if e.get('type') != 'zone' or not e.get('code') or is_town(e['code']):
+            continue
+        if e.get('host'):
+            return dict(ev, host=e['host'], hostSeed=e.get('hostSeed'))
+        if e['code'] not in side:
+            return dict(ev, host=e['code'], hostSeed=e.get('seed'))
+    return ev
+
+
+def placed(events, known=()):
+    """События, как их видит маршрут: заход в зону внутри другой (у события есть host — with_host) — это заход в зону
+    входа: код и копия — её, своё название и уровень остаются, side — свой код. Глубины бездны — продолжение карты, а не
+    уход с неё: время идёт шагу этой карты, шаг не меняется, окно поверх игры не пропадает. Зону, которую план назвал
+    сам (known — коды зон маршрута), это не трогает: шаг «Глубины бездны» наступает, как любой другой."""
+    out = []
+    for e in events:
+        if e.get('type') == 'zone' and e.get('host') and e['code'] not in known:
+            e = dict(e, code=e['host'], seed=e.get('hostSeed'), side=e['code'])
+        out.append(e)
+    return out
+
+
+def route_zones(steps):
+    """Коды зон маршрута: зоны шагов, «ещё зоны» и зоны точек перехода."""
+    out = set()
+    for s in steps or ():
+        out.update(z for z in [s.get('zone')] + list(s.get('also') or []) if z)
+        out.update(t['zone'] for t in s.get('touch') or () if isinstance(t, dict) and t.get('zone'))
+    return out
+
+
 def zone_visits(events, end):
     """Заходы героя по порядку: (с, по, событие зоны) — до следующей зоны, выхода из игры или момента end; выход из
     игры — (время, время, None). Второе в ответе — номер захода, который ещё идёт (герой в зоне и сейчас), или None."""
@@ -420,8 +679,9 @@ def map_copies(visits):
 def restarts(events, hold, started, end):
     """Карты, которые герой начинал заново (map_copies), — по зонам, без плана: это факт игры, а не маршрута.
     Ответ: {код зоны: {'name', 'again' — сколько раз зону начинали заново, 'lost' — чистое время в брошенных копиях}} —
-    все боевые зоны кампании, где герой был; зона, которую он заново не начинал, — с нулями."""
-    events, active, _ = hero_clock(events, hold, started, end)
+    все боевые зоны кампании, где герой был; зона, которую он заново не начинал, — с нулями. Глубины бездны и другие
+    зоны внутри карты — часть своей карты (placed): вышел из игры в Глубинах — прервана попытка карты."""
+    events, active, _ = hero_clock(placed(events), hold, started, end)
     visits, _ = zone_visits(events, end)
     _, dropped = map_copies(visits)
     out = {}
@@ -449,7 +709,8 @@ def step_spans(plan, events, hold, started, pos_log, end):
     сам нажал «Шаг пройден»; обычный переход на следующую карту): кончится он коротким — станет «заглянул». Время делится
     по месту (kind):
       zone — зоны шага (его зона и «ещё зоны»);    peek — короткий заход на другую карту;
-      town — город и убежище;                       off  — зоны, которых в маршруте нет (Бездна и т. п.).
+      town — город и убежище;                       off  — зоны, которых в маршруте нет.
+    Зона внутри карты (Глубины бездны, Руины ваал — placed) — часть карты, откуда в неё вошли: её время — время той карты.
     Так город после карты остаётся у шага этой карты, даже если по дороге герой заглянул на следующую за точкой перехода.
     Шаг без своей зоны («После восхождения») и шаг-город — работа в городе: пока такой шаг текущий на странице, герой
     занят им, и город идёт ему как zone. Время вне игры и на паузе не идёт никому. Сумма по кускам — чистое время героя.
@@ -469,7 +730,7 @@ def step_spans(plan, events, hold, started, pos_log, end):
     """
     steps = plan['steps']
     dwell = plan.get('touchSeconds') or TOUCH_SECONDS
-    events, active, held_since = hero_clock(events, hold, started, end)
+    events, active, held_since = hero_clock(placed(events, route_zones(steps)), hold, started, end)
 
     def clean(a, b):
         return max(0, active(b) - active(a))
@@ -577,9 +838,12 @@ def step_spans(plan, events, hold, started, pos_log, end):
                 else:
                     owner, kind = cand, 'zone'    # пришёл работать: задержался или пошёл отсюда дальше по маршруту
                     doing = cand
-            elif p is not None and stage(p):
-                owner, kind = p, 'zone'           # этап карт: любая карта
-                doing = p
+            elif map_stage(steps, p) is not None:
+                # этап карт: любая карта — шага страницы, если он по уровню зоны, иначе этапа, который действует
+                # (ближайший шаг по уровню позади: страница стоит на шаге, поставленном между этапами, — третьем
+                # восхождении после «Карты 1–5», — а герой снова на карте)
+                owner, kind = map_stage(steps, p), 'zone'
+                doing = owner
             elif stay < dwell and here in touch.get(code, ()):
                 owner, kind = here, 'peek'        # точка перехода этого шага в зоне, которой у маршрута нет
             else:
@@ -587,7 +851,8 @@ def step_spans(plan, events, hold, started, pos_log, end):
             d = clean(x, y)
             if d < 1 and y - x < 1 and k != going:
                 continue               # зона мелькнула в логе (вход и сразу следующая): в счёт не идёт
-            piece = {'a': x, 'b': y, 'step': owner, 'kind': kind, 'name': z.get('name') or code, 'dur': d}
+            piece = {'a': x, 'b': y, 'step': owner, 'kind': kind, 'name': z.get('name') or code, 'code': z.get('side') or code,
+                     'dur': d}
             copy = (code, z.get('seed'))
             if copy in dropped:
                 piece['drop'] = dropped[copy]
@@ -772,9 +1037,11 @@ def norm_stages(raw, plan, catalog, problems):
 
     Этап — шаг, с которого билд меняет направление (from; у первого шага нет), его название и то, что
     на нём меняется целиком (см. buildstage.py): tree и atlas — id версии дерева, kind — род баз защиты
-    из данных игры, attrs — атрибуты, stats — статы билда по важности (id стата из таблицы каталога;
-    cap — свой порог вместо порога каталога). Чего этап не назвал, действует как на прежнем. Параметр,
-    записанный с ошибкой, отбрасывается (с замечанием), сам этап остаётся. plan — уже с шагами и деревьями.
+    из данных игры, attrs — атрибуты, stats — список статов этапа в трёх группах {order, sum, tie} (запись —
+    id стата из таблицы каталога; cap — свой порог вместо порога каталога), slotStats — свои списки слотов
+    {слот: {order, sum, tie}}. Этап нового вида — с чистого листа: чего он не назвал, того на нём нет; прежнего
+    вида (stats — список по важности) — чего не назвал, действует как на прежнем (buildstage.effective). Параметр,
+    записанный с ошибкой, отбрасывается (с замечанием), сам этап остаётся. plan — уже с шагами, деревьями и слотами.
     """
     for key, what in (('stats', tr('статы')), ('defence', tr('база защиты'))):
         if raw.get(key) is not None:
@@ -818,23 +1085,59 @@ def norm_stages(raw, plan, catalog, problems):
                 isinstance(a, str) and (stat_table is None or a in stat_table) for a in attrs)):
             problems.append(tr('Этап «%s»: attrs — список атрибутов из данных игры (str, dex, int)') % sid)
             del rec['attrs']
-        if rec.get('stats') is not None:
-            stats = []
-            for s in rec['stats'] if isinstance(rec['stats'], list) else [None]:
+        def stat_list(raw_list, seen, where):
+            # записи списка статов: id из таблицы статов, без повторов во всём списке (seen — уже записанные)
+            out = []
+            for s in raw_list if isinstance(raw_list, list) else [None]:
                 s = {'id': s} if isinstance(s, str) else s
                 if not (isinstance(s, dict) and isinstance(s.get('id'), str) and s['id'].strip()):
                     problems.append(tr('Этап «%s»: stats — список статов (id из таблицы статов данных игры)') % sid)
                 elif stat_table is not None and s['id'] not in stat_table:
                     problems.append(tr('Этап «%s»: стата «%s» нет в таблице статов данных игры') % (sid, s['id']))
-                elif any(x['id'] == s['id'] for x in stats):
-                    problems.append(tr('Этап «%s»: стат «%s» записан дважды') % (sid, s['id']))
+                elif s['id'] in seen:
+                    problems.append(tr('Этап «%s»: стат «%s» записан дважды') % (sid, s['id']) if not where else
+                                    tr('Этап «%s», свой список слота «%s»: стат «%s» записан дважды') % (sid, where, s['id']))
                 else:
-                    stats.append(s)
-            rec['stats'] = stats
+                    seen.add(s['id'])
+                    out.append(s)
+            return out
+
+        def stat_groups(raw_groups, where=''):
+            # список нового вида: три группы, у каждой — список записей; стат — в одной группе одного списка
+            seen = set()
+            return {g: stat_list(raw_groups.get(g) or [], seen, where) for g in buildstage.GROUPS}
+        if isinstance(rec.get('stats'), dict):
+            rec['stats'] = stat_groups(rec['stats'])
+        elif rec.get('stats') is not None:
+            rec['stats'] = stat_list(rec['stats'], set(), '')
+        if rec.get('slotStats') is not None:
+            own, slot_ids = {}, {s['id'] for s in plan.get('slots') or []}
+            for slot, lst in (rec['slotStats'] if isinstance(rec['slotStats'], dict) else {None: None}).items():
+                if slot not in slot_ids or not isinstance(lst, dict):
+                    problems.append(tr('Этап «%s»: свой список статов — у слота, которого в билде нет') % sid if slot not in slot_ids
+                                    else tr('Этап «%s»: свой список слота «%s» записан не так') % (sid, slot))
+                    continue
+                own[slot] = stat_groups(lst, slot)
+            rec['slotStats'] = own
         ids.add(sid)
         out.append(rec)
     # по порядку шагов: первый (без шага) остаётся первым
     return out[:1] + sorted(out[1:], key=lambda st: step_at[st['from']])
+
+
+def stat_names(catalog, stats):
+    """Имена статов целей так, как их пишут внутри строки «имя: от +1»: {стат: имя}. Имя — из слоя языка каталога, на
+    котором пишет код (i18n.SOURCE; язык страницы его переводит сам, i18n.Names), со строчной буквы — кроме имени, которое
+    начинается сокращением («ES щита»). Стата, которого каталог не называет, здесь нет."""
+    names = (((catalog or {}).get('lang') or {}).get(i18n.SOURCE) or {}).get('statNames') or {}
+    out = {}
+    for sid in stats:
+        pair = names.get(sid) if isinstance(sid, str) else None
+        name = pair[0] if isinstance(pair, list) and pair and isinstance(pair[0], str) else None
+        if name and name.strip():
+            name = name.strip()
+            out[sid] = name if len(name) > 1 and name[1].isupper() else name[0].lower() + name[1:]
+    return out
 
 
 def norm_plan(raw, catalog=None):
@@ -885,8 +1188,8 @@ def norm_plan(raw, catalog=None):
             problems.append(tr('Слот «%s»: classes — список классов предметов, как их пишет игра') % owner['id'])
         # периоды слота: с какого шага какие классы предметов в нём носят; цель слота стоит в одном из них
         problems += slotwear.problems(owner, plan['goals'], slotwear.step_index(plan['steps']))
-    # какой слот — основная рука и какой вторая (по данным игры): двуручное оружие вторую руку закрывает
-    plan['hands'] = slotwear.hands(plan['slots'], catalog)
+    # какой слот — основная рука и какой вторая (правила рук каталога: что встаёт только в основную, что — только во вторую)
+    plan['hands'] = hands.which(catalog, plan['slots'])
     stat_table = ((catalog or {}).get('stats') or {}).get('stats')
     # Цель по стату: «к этому шагу на вещи слота стата не меньше min» (скипетр с уровнем умений
     # приспешников к вознесению). Она живёт частью своего слота (part) и отмечается сама — по вещи,
@@ -900,6 +1203,14 @@ def norm_plan(raw, catalog=None):
             problems.append(tr('Цель «%s»: min — число, меньше которого стата быть не должно') % g['id'])
         elif stat_table is not None and g['stat'] not in stat_table:
             problems.append(tr('Цель «%s»: стата «%s» нет в таблице статов данных игры') % (g['id'], g['stat']))
+    # Как цель по стату названа на странице. Часть — подписью автора, а нет её — именем стата, как в игре (слой языка
+    # каталога; свой стат билда — как его назвал автор): так обещает строка «Подпись» редактора («пусто — как в игре») и
+    # так называет цель «Проверка». Значение — в виде игры («от +1»), пока автор не написал его иначе (gamedata.stat_title).
+    plan['statNames'] = stat_names(catalog, {g.get('stat') for g in plan['goals']})
+    if catalog:
+        plus = gamedata.plus_stats(catalog)
+        shown = [(g, gamedata.stat_title(catalog, g, plus) if g.get('stat') in plus else g.get('title')) for g in plan['goals']]
+        plan['goals'] = [dict(g, title=t) if t != g.get('title') else g for g, t in shown]
     # Дерево пассивных умений: версии — дерево целиком, каким оно должно быть на своём отрезке забега.
     # У версии название и полный порядок узлов от старта класса: id узла — как в логе игры и в данных
     # дерева GGG, name — как в игре, kind — notable / attribute / socket / keystone (у обычного малого
@@ -934,6 +1245,17 @@ def norm_plan(raw, catalog=None):
     # деревьев несколько (основное и по механикам), у каждого свои очки; порядок версии — общий для всех.
     atlas = raw.get('atlas') if isinstance(raw.get('atlas'), dict) else {}
     plan['atlas'] = {'phases': tree_phases(atlas, tr('Атлас'))}
+    # Восхождение — ещё одно маленькое дерево со своими очками (по 2 за каждое из четырёх восхождений), раздел
+    # ascendancy: версии с порядком узлов; какое восхождение у героя, назвал билд (hero.ascendancy), сменить его план
+    # не может. Порядок версии — порядок, в каком узлы берут: первые два — на первом восхождении, и так далее.
+    asc = raw.get('ascendancy') if isinstance(raw.get('ascendancy'), dict) else {}
+    plan['ascendancy'] = {'phases': tree_phases(asc, tr('Восхождение'))}
+    # справка игры о дереве восхождения героя (ascendancy.mark): какие узлы дают умения и сколько очков за восхождение
+    plan['ascGrants'] = raw.get('ascGrants') if isinstance(raw.get('ascGrants'), dict) else {}
+    plan['ascPoints'] = raw['ascPoints'] if is_int(raw.get('ascPoints')) and raw['ascPoints'] > 0 else 2
+    # Цели, что сменяют друг друга у одного носителя (предметы и статы периода слота, камни поддержки гнезда), — по
+    # порядку маршрута, а не записи в файле (ladders.order): по нему ниже строятся лесенки «Игры»
+    plan['goals'] = ladders.order(plan['goals'], plan['steps'])
     plan['goals'] = skill_steps(plan['goals'], {s['id'] for s in plan['steps']})
     plan['goals'] = gem_ladders(plan['goals'], plan['gemLevels'], problems)
     # Восхождение (запись справочника вида ascension) автор ставит на шаги, где берёт очки Восхождения, — Испытание Сехем
@@ -954,9 +1276,9 @@ def norm_plan(raw, catalog=None):
         if s['id'] in step_ids:
             problems.append(tr('Шаг «%s» записан дважды') % s['id'])
         step_ids.add(s['id'])
-        # фильтры плана — фильтры игры (программа берёт их из папки фильтров игры); inGame: False — фильтра в игре
-        # нет: на этой машине на него ещё не подписаны или его удалили из аккаунта. Папки фильтров игры не видно —
-        # не известно и это
+        # фильтры плана — фильтры игры (их список игра пишет в лог, файлы кладёт в свою папку фильтров); inGame: False —
+        # фильтра в игре нет: его нет в последнем списке фильтров аккаунта (на него не подписаны или его удалили из
+        # аккаунта). Списка в логе ещё не было — не известно и это (inGame None)
         frec = (plan['filters'].get(s['filter']) or {}) if s.get('filter') else {}
         if s.get('filter') and s['filter'] != NO_FILTER and frec.get('inGame') is False:
             problems.append(tr('Шаг «%s»: фильтра «%s» нет в игре') % (s.get('name') or s['id'], frec.get('name') or s['filter']))
@@ -975,6 +1297,11 @@ def norm_plan(raw, catalog=None):
         if s.get('stretch') is not None:
             problems.append(tr('Шаг «%s»: поле stretch больше не читается — отрезок задаёт этап билда (stages)') % s['id'])
     plan['stages'] = norm_stages(raw, plan, catalog, problems)
+    if plan['stages'] and not buildstage.clean(plan['stages']) and any(
+            isinstance(st.get('stats'), dict) or st.get('slotStats') is not None for st in plan['stages']):
+        # раздел наполовину нового вида: этапы читаются с наследованием, как прежние, а списки группами — как есть
+        problems.append(tr('Этапы билда: у одних список статов группами, у других — прежним списком или его нет; '
+                           'у каждого этапа нужен свой список'))
     for g in plan['goals']:
         if g['id'] in goal_ids:
             problems.append(tr('Цель «%s» записана дважды') % g['id'])
@@ -1132,6 +1459,167 @@ def atlas_fold(own, league=None):
     return {'taken': taken, 'src': src, 'gaps': gaps}
 
 
+def atlas_lives(runs):
+    """Клики по атласу — по героям, которые их сделали (из них atlas_fold складывает атлас).
+
+    Лог не пишет, каким героем играют, но называет героя в строках об уровне и о гибели, а сменить героя можно только
+    через экран выбора персонажа (событие leave). Поэтому клик принадлежит герою, которого называют строки той же
+    игровой сессии, — а не забегу, куда программа положила событие: что играют другим героем, программе говорят не
+    всегда, и тогда его события попадают в забег прежнего.
+
+    Одно имя — не всегда один герой: погибшего в «Хардкоре» удаляют, и новый персонаж может взять то же имя. Поэтому
+    счёт идёт по жизням: строка об уровне не выше прежнего уровня этого имени или строка после его гибели — уже новый
+    персонаж. Клики после гибели героя не в счёт: погибший в «Хардкоре» уходит в обычную лигу, и дальше его клики —
+    по её атласу (в списке забегов гибель тоже окончательна).
+
+    runs — [(id забега, события)] в порядке забегов. Возвращает (lives, run_life):
+      lives — {id жизни: {'name': имя, 'clicks': [клики атласа по времени — событие passive и 'run': id жизни, 'in':
+        забег, куда событие положено], 'died': время гибели или None}}; id жизни — id забега, где её герой впервые
+        назван (у нового персонажа это его же забег);
+      run_life — {id забега: id жизни героя забега}; герой забега — названный первой строкой об уровне, как в списке
+        забегов."""
+    seq = []
+    for k, (rid, events) in enumerate(runs):
+        for i, e in enumerate(events):
+            t = e.get('type')
+            if t in ('level', 'death', 'leave') or (t == 'passive' and str(e.get('id', '')).startswith(ATLAS_NODE)):
+                seq.append((e.get('ts') or 0, k, i, rid, e))
+    seq.sort(key=lambda x: x[:3])
+    named = {}       # забег -> [(время, имя)]: кого называют его строки — для сессии, где герой не назван ни разу
+    for ts, _k, _i, rid, e in seq:
+        if e['type'] in ('level', 'death') and e.get('name'):
+            named.setdefault(rid, []).append((ts, e['name']))
+    lives, cur, run_life, level = {}, {}, {}, {}
+
+    def life_of(name, rid, lvl=None):
+        """Жизнь героя с этим именем сейчас; строка об уровне (lvl) может начать новую."""
+        lid = cur.get(name)
+        if lid is None or (lvl is not None and (lives[lid]['died'] is not None or lvl <= level[lid])):
+            lid, n = rid, 1
+            while lid in lives:
+                n += 1
+                lid = '%s~%d' % (rid, n)
+            lives[lid] = {'name': name, 'clicks': [], 'died': None}
+            level[lid] = 0
+            cur[name] = lid
+        if lvl is not None:
+            level[lid] = lvl
+        return lid
+
+    def add(lid, e, rid):
+        if lid is not None and lives[lid]['died'] is None:
+            c = dict(e)
+            c['run'], c['in'] = lid, rid
+            lives[lid]['clicks'].append(c)
+
+    def session(part):
+        pending, who = [], None
+        for ts, _k, _i, rid, e in part:
+            t = e['type']
+            if t == 'passive':
+                if who is None:
+                    pending.append((e, rid))
+                else:
+                    add(who, e, rid)
+                continue
+            if not e.get('name'):
+                if t == 'death' and who is not None and lives[who]['died'] is None:
+                    lives[who]['died'] = ts         # гибель без имени — того, кем играют
+                continue
+            if t == 'level':
+                who = life_of(e['name'], rid, e.get('level'))
+                run_life.setdefault(rid, who)
+            else:
+                who = life_of(e['name'], rid)
+            for c, r in pending:                  # клики до первой строки с именем — того же героя: в сессии он один
+                add(who, c, r)
+            pending = []
+            if t == 'death' and lives[who]['died'] is None:
+                lives[who]['died'] = ts
+        if pending:
+            # в сессии герой не назван: это тот, кого забег называл последним до неё, иначе — первым после
+            ts0, rid0 = part[0][0], part[0][3]
+            names = named.get(rid0) or []
+            before = [n for t2, n in names if t2 <= ts0]
+            name = before[-1] if before else (names[0][1] if names else None)
+            for c, r in pending:
+                add(cur.get(name), c, r)
+
+    part, prev = [], None
+    for x in seq:
+        if part and (x[4]['type'] == 'leave' or x[3] != prev):
+            session(part)
+            part = []
+        if x[4]['type'] != 'leave':
+            part.append(x)
+        prev = x[3]
+    if part:
+        session(part)
+    return lives, run_life
+
+
+def atlas_gaps(own, base, geo, marks=()):
+    """Сколько своих кликов own взято не рядом со взятым, если до них в атласе было взятое кликами base и отметками
+    игрока marks (atlas_fold; geo — near, roots, names)."""
+    f = atlas_fold(own, dict(geo or {}, clicks=list(base), marks=list(marks)))
+    return sum(1 for g in f['gaps'] if g['run'] is None)
+
+
+def atlas_groups(lives, words, geo, marks=None, skip=None):
+    """Какие герои играли в одном атласе — по слову игрока и по правилу игры: узел атласа берут только рядом со
+    взятым или с корнем дерева.
+
+    Герой, о котором игрок ничего не сказал, продолжает чужой атлас, если его клики сами по себе не сходятся (есть
+    клик не рядом со взятым), а поверх кликов ровно одного из атласов, начатых до него, сходятся без единого разрыва:
+    такие клики могли быть только в том атласе. Сошлось с несколькими или ни с одним — лог не решает, решает слово
+    игрока. Слово игрока важнее лога.
+
+    lives — из atlas_lives; words — {id жизни: id жизни, чей атлас она продолжает, или '' — атлас новый}; marks —
+    {id жизни: узлы, которые игрок отметил взятыми до лога}; skip — жизнь, чьё слово и чьи клики при решении не
+    считаются: так видно, из каких атласов выбирает она сама.
+    Возвращает {'of': {id жизни: id атласа — жизнь, которая кликнула в нём первой}, 'how': {id жизни: 'word' — по
+    слову игрока, 'log' — по логу}}."""
+    marks = marks or {}
+    order = sorted((x for x in lives if lives[x]['clicks']), key=lambda x: lives[x]['clicks'][0]['ts'])
+    rank = {x: i for i, x in enumerate(order)}
+    parent = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        a, b = find(a), find(b)
+        if a != b:
+            if rank.get(a, len(rank)) < rank.get(b, len(rank)):
+                a, b = b, a
+            parent[a] = b
+
+    how, done = {}, []
+    for x in order + [x for x in words if x not in rank]:
+        w = None if x == skip else words.get(x)
+        if w is not None:
+            if w:
+                union(x, w)
+            how[x] = 'word'
+        elif x != skip and x in rank and atlas_gaps(lives[x]['clicks'], [], geo, marks.get(x, ())):
+            fits = []
+            for root in {find(d) for d in done} - {find(x)}:
+                base = [c for m in order if find(m) == root for c in lives[m]['clicks']]
+                mk = [n for m in marks if find(m) == root for n in marks[m]] + list(marks.get(x, ()))
+                if not atlas_gaps(lives[x]['clicks'], base, geo, mk):
+                    fits.append(root)
+            if len(fits) == 1:
+                union(x, fits[0])
+                how[x] = 'log'
+        if x in rank:
+            done.append(x)
+    return {'of': {x: find(x) for x in set(lives) | set(parent) | set(words)}, 'how': how}
+
+
 NO_FILTER = 'none'   # в плане: на этом шаге фильтр должен быть выключен
 # Фильтр с сайта игры называется коротким кодом (у фильтров Path of Exile 2 — восемь букв и цифр); у такого есть
 # своя страница на сайте: на ней игрок подписывается на фильтр (Follow), и игра сама его скачивает. Публичный
@@ -1189,7 +1677,7 @@ def respec_plan(plan, step_idx):
 
 
 def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=None, zone_levels=None,
-           atlas_league=None, given=None):
+           atlas_league=None, given=None, hand_rules=None):
     """Собирает всё, что показывает страница, из плана, событий и отметок.
 
     ground — необязательный словарь «цель -> show/hide/unsure»: покажет ли текущий
@@ -1202,6 +1690,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     боссов. Этап карт они не открывают — его открывает только карта, чей уровень задал путевой камень.
     atlas_league — что было в атласе до героя и данные атласа для проверки (см. atlas_fold); без него атлас —
     только клики самого героя.
+    hand_rules — правила рук героя (hands.Rules: таблица каталога и его исключения); без них руки друг друга не знают.
     """
     ground = ground if callable(ground) else (ground or {})
     steps, goals, slots, filters = plan['steps'], plan['goals'], plan['slots'], plan['filters']
@@ -1210,12 +1699,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     goal_order = {g['id']: i for i, g in enumerate(goals)}
     slot_name = {s['id']: s.get('name') or s['id'] for s in slots}
     slot_by_id = {s['id']: s for s in slots}
-    # Акт каждого шага — по коду зоны. Шаг по событию своей зоны не имеет и стоит в акте предыдущего.
-    # По акту шаги идут в полном маршруте, а цели на странице сворачиваются в списки:
-    # «Награды · Акт 2 · 5 из 6».
-    acts = []
-    for s in steps:
-        acts.append(act_of(s['zone']) if s.get('zone') else (acts[-1] if acts else act_of(None)))
+    # Раздел маршрута каждого шага (step_acts): его открывает только шаг вперёд по сюжету — шаг-возврат в зону
+    # пройденного акта (испытание с карт) стоит там, где его поставил автор. По разделу шаги идут в полном маршруте,
+    # а цели на странице сворачиваются в списки: «Награды · Акт 2 · 5 из 6».
+    acts = step_acts(steps)
 
     def found_is_done(g):
         """Запас на потом (скипетр до вознесения): цель закрыта находкой, надевать не нужно.
@@ -1249,7 +1736,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # --- проход по времени: где мы на маршруте -----------------------------
     # Шаги идут строго по порядку плана. Вход в зону ищет ближайший шаг впереди
     # с этой зоной, поэтому одна зона может встречаться в маршруте дважды.
-    timeline = sorted(list(run.events) + [dict(m, type='move') for m in run.moves]
+    # Зона внутри карты (Глубины бездны) — это карта, откуда в неё вошли (placed): шаг тот же, позади ничего не осталось.
+    timeline = sorted(placed(run.events, route_zones(steps)) + [dict(m, type='move') for m in run.moves]
                       + [dict(h, type='hold') for h in run.hold], key=lambda e: e['ts'])
     pos = None           # номер текущего шага плана
     seen_steps = set()   # шаги, которые уже были текущими
@@ -1298,6 +1786,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     recheck = None
     tree_taken = {}      # дерево: взятые сейчас узлы (id -> имя), в порядке взятия; без узлов восхождения
     atlas_taken = {}     # дерево атласа: взятые сейчас узлы (id -> имя), в порядке взятия
+    asc_taken = {}       # восхождение: взятые сейчас узлы (id -> когда взят), в порядке взятия
+    asc_names = {}       # их названия, как их назвал лог (словами клиента игрока)
     atlas_clicks = []    # его же клики героя по атласу — для атласа лиги (atlas_fold)
     atlas_open = False   # герой уже дошёл до карт: с этого времени у него есть атлас
     tree_points = 0      # дерево: очки из наград («+2 очка»); очки набора оружия не в счёт
@@ -1375,10 +1865,17 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                           if k not in seen_steps and steps[k].get('zone') == e['code']), None)
                 jumped_back = j is not None
             by_level = False
-            if j is None and not town and e['code'] not in known_zones and e['code'] not in own_level:
-                # Этап карт: зона, которой в плане нет, открывает самый дальний шаг впереди, чей уровень
+            if (j is None and not town and is_endgame(e['code']) and e['code'] not in known_zones
+                    and e['code'] not in own_level and not e.get('side')):
+                # Этап карт: карта, которой в плане нет, открывает самый дальний шаг впереди, чей уровень
                 # она уже набрала («Карты 6–10» — с первой зоны 70-го уровня). Назад этапы не идут.
-                # Зона с собственным уровнем не в счёт: заход в «Увядшую иву» (всегда 79) — не карта 15.
+                # Открывает этап ТОЛЬКО карта атласа (is_endgame: код «Map…») — зона, уровень которой игрок выбрал
+                # путевым камнем. Всё остальное на картах получает уровень не от камня и этап не меняет, с какого бы
+                # уровня его ни создала игра: «Руины ваал» (на уровень выше карты, из которой в них вошли: 70 после
+                # карты T5), комнаты Испытания Сехем (уровень ключа испытания и по одному на этаж), журнал экспедиции
+                # (уровень журнала), узлы механик («Монастырь Хранителей» — 65, «Колодец душ» — 22), зона, которой в
+                # данных игры ещё нет. Карта со своим постоянным уровнем тоже не в счёт: заход в «Увядшую иву» (всегда
+                # 79) — не карта T15; и зона внутри карты (Глубины бездны на уровень выше своей карты).
                 ahead = [k for k in range(start, len(steps))
                          if is_int(steps[k].get('level')) and e['level'] >= steps[k]['level']]
                 if ahead:
@@ -1447,8 +1944,14 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                 else:
                     tree_taken.pop(e['id'], None)
                 tree_moves += 1
-            elif e['op'] == 'take':
-                asc_node = e['id']
+            else:
+                # узел восхождения: своё дерево и свои очки; взятый узел даёт своё умение (ascGrants плана)
+                if e['op'] == 'take':
+                    asc_node = e['id']
+                    asc_taken.setdefault(e['id'], e['ts'])
+                    asc_names[e['id']] = e.get('name') or e['id']
+                else:
+                    asc_taken.pop(e['id'], None)
         elif t == 'points':
             if not e.get('weapon'):
                 tree_points += e['n']
@@ -1566,6 +2069,39 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             tree_view['target'] = {'id': target['id'], 'name': target.get('name') or target['id'],
                                    'items': [{'id': x['id'], 'name': x.get('name') or x['id'], 'slot': x.get('slot')}
                                              for x in target['items'] if isinstance(x, dict) and x.get('id')]}
+            # что поменяется в дереве, когда предмет с узлом будет надет: какие взятые узлы действующей версии та
+            # версия не берёт (снять) и какие узлы она берёт сверх действующей (взять) — id узлов (названия на языке
+            # страницы даёт карта)
+            theirs = [n['id'] for n in target.get('nodes') or [] if isinstance(n, dict) and n.get('id')]
+            tree_view['target']['refund'] = [n['id'] for n in order if n['id'] in tree_taken and n['id'] not in set(theirs)]
+            tree_view['target']['take'] = [i for i in theirs if i not in wanted and i not in tree_taken]
+
+    # --- восхождение ---------------------------------------------------------
+    # Своё маленькое дерево и свои очки: по ascPoints (2) за каждое восхождение героя (asc_count — по логу). Что
+    # взято — из лога; что взять — версия этапа текущего шага по порядку: первые два узла — на первом восхождении, и
+    # так далее. Плана восхождения нет — раздела нет.
+    asc_view = None
+    if plan.get('ascendancy', {}).get('phases') or asc_taken:
+        a_ver = buildstage.version(plan, 'ascendancy', pos)
+        a_order = [n for n in (a_ver or {}).get('nodes') or [] if isinstance(n, dict) and n.get('id')]
+        a_each = plan.get('ascPoints') or 2
+        a_grants = plan.get('ascGrants') or {}
+        a_points = a_each * asc_count
+        a_free = max(0, a_points - len(asc_taken))
+        a_rows = [{'id': n['id'], 'name': n.get('name') or n['id'], 'taken': n['id'] in asc_taken,
+                   'ascend': k // a_each + 1, 'skill': (a_grants.get(n['id']) or {}).get('title'),
+                   # часть умения (команда джинна): какого умения
+                   # (ключ не «part»: под ним у целей — код части, его страницам отдают без перевода, i18n.KEEP)
+                   'partOf': (a_grants.get((a_grants.get(n['id']) or {}).get('parent')) or {}).get('title')}
+                  for k, n in enumerate(a_order)]
+        a_ids = {n['id'] for n in a_order}
+        asc_view = {'hero': (plan.get('hero') or {}).get('ascendancy'),     # чьё восхождение: его дерево — в центре карты
+                    'phase': (a_ver.get('name') or a_ver['id']) if a_ver else None, 'points': a_points, 'free': a_free,
+                    'ascensions': asc_count, 'nodes': a_rows, 'have': list(asc_taken),
+                    'next': [r['id'] for r in a_rows if not r['taken']][:a_free],
+                    # взятые узлы, которых в версии нет: снять их — дело игрока (за золото), план о них просто говорит
+                    'extra': [{'id': i, 'name': asc_names.get(i) or (a_grants.get(i) or {}).get('node') or i}
+                              for i in asc_taken if i not in a_ids]}
 
     # --- дерево атласа -------------------------------------------------------
     # Записано в плане так же, как дерево героя: версии с порядком узлов. Отличия: деревьев в атласе
@@ -1576,7 +2112,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # Атлас общий у героев одной лиги: взятое — его клики, клики героев той же лиги и отметки игрока
     # (atlas_fold). Взятое до героя тоже взято: его не зовут брать, и цель-узел (node) им закрыта.
     a_open = atlas_open or bool(atlas_taken)
-    a_fold = atlas_fold(atlas_clicks, atlas_league)
+    # свои клики — клики героя, а не забега (atlas_lives): в забег могли попасть клики другого героя, а клики этого — в
+    # чужой забег; кто сделал клик, знает сервер
+    own_clicks = (atlas_league or {}).get('own')
+    a_fold = atlas_fold(atlas_clicks if own_clicks is None else own_clicks, atlas_league)
     atlas_taken, a_src = a_fold['taken'], a_fold['src']
     a_phase = buildstage.version(plan, 'atlas', pos)
     a_order = a_phase['nodes'] if a_phase else []
@@ -1683,6 +2222,12 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # Этап карт длится, пока не откроется следующий: любая карта — «на шаге», позади он не бывает.
         on_step = cur_field is not None and cur_field['code'] not in known_zones
         beyond = False
+    elif beyond and map_stage(steps, pos) is not None:
+        # Шаг, поставленный между этапами карт (третье восхождение после «Карты 1–5»), этап не кончает: попытка
+        # испытания не удалась или восхождение взято, герой снова на карте младшего тира — это карта этапа, который
+        # действует (map_stage), а не уход с маршрута. Шаг страницы остаётся (на нём герой не стоит: on_step ложно),
+        # его цели не «позади»; время идёт этапу карт (step_spans).
+        beyond = False
 
     # Фильтр проверяется для зоны, где герой сейчас; в городе на шаге без своей боевой зоны — для шага впереди
     # (ground_level). Саму проверку делает сервер: ground — готовый словарь или функция от уровня зоны.
@@ -1699,7 +2244,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         return 'behind' if past(i) else 'current'
 
     # --- цели по времени ------------------------------------------------------
-    # У шага цель записана в плане (target). У акта и у отрезка маршрута цель — сумма целей их шагов.
+    # У шага цель записана в плане (target). У акта и у отрезка маршрута цель — сумма целей их шагов; хоть у одного
+    # шага цели нет — нет её и у акта (отрезка): сумма части шагов — не цель пройти его целиком, а время шага без
+    # цели шло бы в отставание. Этапы карт бессрочны: с испытанием на 28 минут среди них «Карты» краснели бы через
+    # полчаса и до конца игры. Своя цель шага от этого не зависит.
     # Отрезок — этап билда: от одной смены направления до другой («До вознесения», «До карт»).
     targets = [parse_clock(s.get('target')) for s in steps]
     stage_of = buildstage.per_step(plan)      # номер этапа билда на каждом шаге (None — этапов нет)
@@ -1712,12 +2260,13 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         """
         idx = [i for i in range(len(steps)) if member(i)]
         before = [i for i in idx if pos is not None and i < pos]
+        whole = all(targets[i] is not None for i in idx)      # цель есть у каждого шага группы
         return {'spent': int(sum(step_took.get(i, 0) for i in idx)),
                 # из него — не в зонах шагов: в городе и вне маршрута
                 'away': int(sum(away_of(i) for i in idx)),
                 # время сейчас идёт шагу этой группы (страница досчитывает его сама между строками лога)
                 'live': busy is None or member(busy),
-                'target': sum(targets[i] or 0 for i in idx) or None,
+                'target': (sum(targets[i] or 0 for i in idx) or None) if whole else None,
                 'passed': sum(targets[i] or 0 for i in before),
                 'steps': len(idx), 'done': sum(1 for i in idx if past(i)),
                 'state': 'ahead' if pos is None or idx[0] > pos else
@@ -1822,12 +2371,18 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # Что надето на самом деле: в каждом слоте один предмет — тот, что игрок последним отметил «Надеть» (slotwear.settle;
     # запись прежнего вида, место слота по периоду, читается так же). Периоды слота говорят только, что план в нём
     # ждёт: надетое от них не зависит, рюкзака нет. worn_at — {слот: место записи в памяти}, worn_now — {слот: запись}.
-    # Двуручное оружие закрывает вторую руку — правило игры: пока в основной руке запомнен надетым двуручный
-    # предмет (метка twohand у его базы), во вторую надеть нечего. Её цели тогда не ищут и срок их не горит.
+    # Руки — правило игры (hands.py): пока в основной руке запомнено то, с чем ничего из периода второй руки не надеть
+    # (двуручное; скипетр — при скипетрах во второй), её цели не ищут и срок их не горит. Пары, какой в игре не бывает
+    # (два скипетра), память не держит: более позднюю из двух записей игра бы не приняла — она не в счёт.
     # links — план: {цель позднего периода: цель, которую носят перед ним} — одна и та же вещь, названная дважды
     # (скипетр во второй руке, потом в оружии; slotwear).
     worn_mem = getattr(run, 'worn', None) or {}
     worn_at = slotwear.settle(plan, worn_mem, p_now)
+    pair = plan.get('hands') or {}
+    if hand_rules is not None and pair.get('main') in worn_at and pair.get('off') in worn_at:
+        a, b = worn_mem[worn_at[pair['main']]], worn_mem[worn_at[pair['off']]]
+        if not hand_rules.valid(a.get('item'), b.get('item')):
+            worn_at.pop(pair['main'] if (a.get('at') or 0) > (b.get('at') or 0) else pair['off'])
     worn_now = {sid: worn_mem[spot] for sid, spot in worn_at.items()}
     links = slotwear.linked(plan)
     # цели одного и того же предмета, названного в нескольких периодах: {цель: все цели этого предмета}
@@ -1836,9 +2391,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         grp = same.get(a, {a}) | same.get(b, {b})
         for x in grp:
             same[x] = grp
-    shut = None          # слот второй руки, закрытый двуручным оружием
-    pair = plan.get('hands') or {}
-    if pair and pair['main'] in slot_by_id and pair['off'] in slot_by_id:
+    shut, shut_why = None, None      # слот второй руки, куда с надетым в основной ничего из её периода не надеть, и почему
+    if hand_rules is not None and pair.get('main') in slot_by_id and pair.get('off') in slot_by_id:
         def in_use(slot):
             # период слота, который в ходу сейчас
             live = [p for p in slotwear.periods(slot_by_id[slot], goals, step_idx)
@@ -1846,13 +2400,74 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             return live[-1] if live else None
         other = in_use(pair['off'])
         item = (worn_now.get(pair['main']) or {}).get('item')
-        if slotwear.shut(pair, item, other['classes'] if other else ()):
+        fits = [hand_rules.fit(hands.OFF, c, {hands.MAIN: item}) for c in (other or {}).get('classes') or ()] if item else []
+        if fits and all(f and f['state'] == 'no' for f in fits):
             shut = pair['off']
+            shut_why = (tr('пока оружие двуручное') if fits[0].get('code') == 'two'
+                        else tr('пока: %s') % hands.words(hand_rules, fits[0], other['classes'][0])['why'])
+
+    # Умения, которые дают надетые предметы, — то, что у героя есть на деле (itemcopy.identify: строка «Дарует умение»
+    # предмета, а нет её — база): {английское имя: {level — уровень от предмета или None, slot — слот, at — когда
+    # предмет надет, title — «Русское (English)»}}. Вторая рука, закрытая двуручным оружием, не в счёт. Сняли предмет —
+    # умения нет, и камней поддержки в нём больше нет (игра их вынимает): вставить их снова — дело игрока.
+    item_skills = {}
+    for sid, e in worn_now.items():
+        it = e.get('item') if isinstance(e, dict) else None
+        if sid == shut or not isinstance(it, dict):
+            continue
+        for gr in it.get('grants') or ():
+            if not isinstance(gr, dict) or not isinstance(gr.get('skill'), str):
+                continue
+            lv = gr['level'] if is_int(gr.get('level')) else None
+            had = item_skills.get(gr['skill'])
+            if had is None or (lv or 0) > (had['level'] or 0):
+                item_skills[gr['skill']] = {'level': lv, 'slot': sid, 'at': e.get('at') or 0,
+                                            'title': gr.get('title') if isinstance(gr.get('title'), str) else gr['skill']}
+    # когда цель отмечена в последний раз: камень поддержки умения от предмета стоит, только если его вставили, когда
+    # предмет уже был надет
+    mark_ts = {}
+    for m in run.marks:
+        mark_ts[m['goal']] = m.get('ts') or 0
+
+    def item_skill(g):
+        """Умение цели g, которое сейчас даёт надетый предмет: запись item_skills или None. Узнаётся по английскому
+        имени, а у умения, чьи базы известны (grantBases — gamedata.with_facts), ещё и по базе надетого предмета."""
+        if g is None or g.get('kind') != 'skill':
+            return None
+        if g.get('fromNode'):
+            # умение узла восхождения: есть, пока узел взят; уровень — от уровня героя (у нас его нет)
+            at = asc_taken.get(g['fromNode'])
+            return None if at is None else {'level': None, 'slot': None, 'at': at, 'title': g.get('title'),
+                                            'node': g.get('grantNode') or g['fromNode']}
+        hit = item_skills.get(english_name(g.get('title')))
+        if hit is None and g.get('grantBases'):
+            for sid, e in worn_now.items():
+                it = (e or {}).get('item') or {}
+                if sid != shut and it.get('base_en') in g['grantBases']:
+                    return {'level': None, 'slot': sid, 'at': e.get('at') or 0, 'title': g.get('title')}
+        return hit
+
+    def auto_skill(gid):
+        """Умение, которое даёт только предмет (fromItem — gamedata.with_facts), — или None. Оно есть у героя, пока
+        надет такой предмет, его уровень — у предмета; отметок рукой у него и его ступеней уровня нет."""
+        s = goal_by_id.get(gid) if gid else None
+        return s if s is not None and (s.get('fromItem') or s.get('fromNode')) else None
 
     def mark_of(g):
         """Отметка цели игроком. У вещи слота «в рюкзаке» (статус 1, оставшийся от прежних забегов) не в счёт: рюкзака
-        нет — вещь либо надета, либо нет (кроме слота, где «нашёл» и есть цель: doneOn)."""
+        нет — вещь либо надета, либо нет (кроме слота, где «нашёл» и есть цель: doneOn). Умение, которое даёт только
+        предмет, и его уровень рукой не отмечают (их видно по надетому); камень поддержки в нём стоит, только если его
+        вставили, когда предмет уже был надет: сняли предмет — камней в умении больше нет, они снова не вставлены."""
         st = status.get(g['id'], 0)
+        if g.get('fromItem') or g.get('fromNode'):
+            return 0
+        sk = auto_skill(g.get('for'))
+        if sk is not None:
+            if g.get('part') == 'level':
+                return 0
+            have = item_skill(sk)
+            if st == 2 and (have is None or mark_ts.get(g['id'], 0) < have['at']):
+                return 0
         return 0 if st == 1 and g.get('slot') and not found_is_done(g) else st
 
     def worn_fits(g):
@@ -1867,7 +2482,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # Носитель — слот предмета или умение. В слоте лежит база (самострел, скипетр) и живут
     # части — аффиксы; у умения части — камни поддержки и уровень камня. У части есть уровни
     # (тир аффикса, уровень камня): это лесенка целей с общим ключом part.
-    # Лесенка — цели одного носителя, одной линии и одной части по порядку плана. Найденная
+    # Лесенка — цели одного носителя, одной линии и одной части по порядку маршрута (ladders.order). Найденная
     # или надетая более поздняя ступень закрывает ранние, но только в своей лесенке: найденный
     # в запас скипетр не закрывает самострелы, суффикс не закрывает префикс.
     def chain_key(g):
@@ -1883,13 +2498,16 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         if ck:
             chains.setdefault(ck, []).append(g)
 
+    stat_named = plan.get('statNames') or {}
+
     def part_label(g):
-        """Как часть названа на странице: «префикс · дух», «уровень камня», «поддержка»."""
+        """Как часть названа на странице: «префикс · дух», «уровень камня», «поддержка». Своей подписи нет — подпись
+        другой ступени той же части, а нет и её — имя стата, как в игре (statNames плана: norm_plan)."""
         if g.get('label'):
             return g['label']
         ck = chain_key(g)
         named = next((x['label'] for x in chains.get(ck, []) if x.get('label')), None) if ck else None
-        return named or KIND_NAMES.get(g.get('kind'))
+        return named or stat_named.get(g.get('stat')) or KIND_NAMES.get(g.get('kind'))
 
     def base_title(slot, line):
         """Что лежит в слоте на линии line (для подписей к его частям): надетое, иначе найденное, иначе
@@ -1960,7 +2578,12 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             heard_done.add(g['id'])
 
     def is_given(g, depth=0):
-        """Цель пришла вместе с другой (поле grantedBy): умение — с вещью, стартовый уровень камня — с умением."""
+        """Цель пришла вместе с другой (поле grantedBy): умение — с вещью, стартовый уровень камня — с умением. Умение,
+        которое база даёт сама (grantBases — gamedata.with_facts), у героя есть, пока надет предмет такой базы, в любом
+        слоте, кроме закрытой второй руки, — как бы ни была названа цель слота (группа «Скипетры (Sceptre)», «любой»)."""
+        if g.get('grantBases') and any(isinstance(e, dict) and (e.get('item') or {}).get('base_en') in g['grantBases']
+                                       for sid, e in worn_now.items() if sid != shut):
+            return True
         src = goal_by_id.get(g.get('grantedBy'))
         if src is None or depth > 3:
             return False
@@ -2039,6 +2662,15 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             cost = spirit_now(g)
             if cost:
                 parts.append(tr('нужно %d духа') % cost)
+            if g.get('fromItem') and g.get('grantTitles') and item_skill(g) is None:
+                # умения от предмета нет: что его даёт — первые две базы и сколько ещё
+                ts = [t.split(' (')[0] for t in g['grantTitles']]
+                parts.append(tr('даёт предмет: %s') % (i18n.join(', ', ts[:2]) + (tr(' и ещё %d') % (len(ts) - 2) if len(ts) > 2 else '')))
+            elif g.get('fromNode') and item_skill(g) is None:
+                # умения узла восхождения нет: узел не взят
+                parts.append(tr('даёт узел восхождения «%s»') % (g.get('grantNode') or g['fromNode']))
+            elif auto_skill(g.get('for')) is not None and g.get('part') != 'level' and item_skill(auto_skill(g['for'])) is None:
+                parts.append(tr('нет умения — вставить некуда'))
         return i18n.join(' · ', parts) if parts else None
 
     def build_view(g):
@@ -2093,9 +2725,26 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # Умение, которое даёт сама вещь (скелет-воин у Гремящего скипетра): надели вещь — умение
         # есть. Цель заводят, чтобы камни поддержки такого умения жили при нём, как у всех.
         # Так же стартовый уровень камня приходит вместе с умением: «нет уровня» не бывает.
-        given = bool(st != 2 and is_given(g))
-        if given:
-            st = 2
+        # Умение, которое даёт только предмет: есть, пока надет предмет, который его даёт, — отметок рукой у него нет
+        # (mark_of), уровень — от предмета; снят предмет — его нет, и срок плана снова горит. Так же ступень уровня
+        # такого умения: сделана, когда уровень от предмета не ниже.
+        own = item_skill(g) if g.get('fromItem') or g.get('fromNode') else None
+        owner_skill = auto_skill(g.get('for'))
+        item_rung = owner_skill is not None and g.get('part') == 'level' and str(g.get('title')).isdigit()
+        if g.get('fromItem') or g.get('fromNode'):
+            given = own is not None
+            st = 2 if given else 0
+        elif item_rung:
+            got = item_skill(owner_skill)
+            given = bool(got and is_int(got['level']) and got['level'] >= int(g['title']))
+            st = 2 if given else 0
+        else:
+            given = bool(st != 2 and is_given(g))
+            if given:
+                st = 2
+        # камень поддержки умения от предмета: умения сейчас нет — вставить его некуда (no_skill); стоял, а предмет сняли
+        # или надели заново — он просто не вставлен, как любой камень, которого нет (откуда его взять — дело игрока)
+        no_skill = bool(owner_skill is not None and not item_rung and item_skill(owner_skill) is None)
         # Как цель должна отмечаться и как отметилась на деле — у босса это его свойства в списке боссов:
         # по реплике в логе, по строке награды, вместе с другой целью, при переходе на следующий шаг
         # (только обязательный босс) или рукой. Ждали реплику или награду, а закрылось иначе —
@@ -2181,8 +2830,9 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                 # и не снимает — цель со сроком горит, даже когда уровня не хватает.
                 urg, since = 'early', tr('с %d уровня') % g['hero']
         if shut is not None and g.get('slot') == shut and phase == 'now' and urg in ('seek', 'due', 'overdue'):
-            # вторая рука закрыта двуручным оружием: цель не ищут, срок её не горит
-            urg, since, trigger = 'early', tr('пока оружие двуручное'), False
+            # во вторую руку с тем, что в основной, ничего из её периода не надеть (двуручное, второй скипетр): цель не
+            # ищут, срок её не горит
+            urg, since, trigger = 'early', shut_why, False
         if urg == 'overdue' and g.get('soft'):
             urg = 'due'
         # На сколько шагов цель опаздывает: срок был на шаге late_from, а забег уже дальше. Два шага —
@@ -2246,7 +2896,16 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             # auto — цель умеет отмечаться сама по логу; locked — отметку уже поставил лог или сам
             # маршрут, нажатием её не снять. Награду, которой в логе ещё нет, можно отметить и рукой.
             'auto': bool(reach or asc or respec is not None or reward or g.get('heard') or g.get('stat') or g.get('node')),
-            'locked': bool(reach or asc or respec is not None or logged or walked or given or on_item is not None or by_worn),
+            'locked': bool(reach or asc or respec is not None or logged or walked or given or on_item is not None or by_worn
+                           or g.get('fromItem') or g.get('fromNode') or item_rung or no_skill),
+            # умение, которое даёт только предмет: уровень от надетого предмета, в каком слоте он и какие базы его дают
+            'fromItem': bool(g.get('fromItem')), 'itemLevel': own['level'] if own else None,
+            'itemSlot': slot_name.get(own['slot'], own['slot']) if own else None,
+            'givers': list(g.get('grantTitles') or [])[:8] if g.get('fromItem') else None,
+            # умение, которое даёт узел восхождения: есть, пока узел взят; какой это узел
+            'fromNode': bool(g.get('fromNode')), 'nodeName': g.get('grantNode') if g.get('fromNode') else None,
+            # камень поддержки умения от предмета: умения нет — вставить некуда
+            'noSkill': no_skill,
             # цель по стату: какой стат и сколько его нужно на вещи слота
             'stat': g.get('stat'), 'min': g.get('min') if g.get('stat') else None,
             'boss': boss, 'must': bool(boss and g.get('must')), 'place': place,
@@ -2261,6 +2920,40 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         }
 
     live = ('seek', 'due', 'overdue')
+
+    def item_skill_rows():
+        planned = {english_name(g.get('title')) for g in goals if g.get('kind') == 'skill'}
+        socks = [x for x in getattr(run, 'sockets', None) or () if isinstance(x, dict)]
+        order = {s['id']: k for k, s in enumerate(slots)}
+        out = []
+        for en, s in sorted(item_skills.items(), key=lambda kv: (order.get(kv[1]['slot'], 99), kv[0])):
+            if en in planned:
+                continue
+            sups, seen = [], set()
+            for x in socks:
+                if x.get('skill') == en and (x.get('ts') or 0) >= s['at'] and isinstance(x.get('support'), str) \
+                        and english_name(x['support']) not in seen:
+                    seen.add(english_name(x['support']))
+                    sups.append(x['support'])
+            out.append({'skill': en, 'title': s['title'], 'level': s['level'], 'slot': s['slot'],
+                        'slotName': slot_name.get(s['slot'], s['slot']), 'supports': sups})
+        # умения взятых узлов восхождения, которых нет в плане: в них тоже вставляют камни поддержки
+        planned_nodes = {g.get('fromNode') for g in goals if g.get('kind') == 'skill' and g.get('fromNode')}
+        for nid, at in asc_taken.items():
+            gr = (plan.get('ascGrants') or {}).get(nid)
+            # часть умения (команда джинна) своей плитки не получает: камни поддержки у неё — у умения головы грозди
+            if not isinstance(gr, dict) or not gr.get('skill') or gr.get('parent') or nid in planned_nodes or gr['skill'] in planned \
+                    or english_name(gr.get('title')) in planned:
+                continue
+            sups, seen = [], set()
+            for x in socks:
+                if x.get('skill') == gr['skill'] and (x.get('ts') or 0) >= at and isinstance(x.get('support'), str) \
+                        and english_name(x['support']) not in seen:
+                    seen.add(english_name(x['support']))
+                    sups.append(x['support'])
+            out.append({'skill': gr['skill'], 'title': gr.get('title') or gr['skill'], 'level': None, 'slot': None,
+                        'slotName': None, 'node': gr.get('node') or nid, 'supports': sups})
+        return out
 
     def ladder(chain):
         """Лесенка целей: что уже есть, что лежит в рюкзаке, что искать сейчас и что будет позже."""
@@ -2542,8 +3235,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         return i18n.Raw((filters.get(fid) or {}).get('name') or fid)
 
     def missing(fid):
-        """Фильтра нет в игре: на этой машине на него ещё не подписаны (или его удалили из аккаунта). Не видно папки
-        фильтров игры — не известно и это."""
+        """Фильтра нет в игре: его нет в последнем списке фильтров аккаунта (на него не подписаны или его удалили из
+        аккаунта). Списка в логе ещё не было — не известно и это."""
         return bool(fid) and fid != NO_FILTER and (filters.get(fid) or {}).get('inGame') is False
 
     def filter_ok(want):
@@ -2642,12 +3335,16 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # Что цели маршрута дали герою помимо вещей (поле gives: награда прибавляет стат — «+10% к сопротивлению
     # холоду»): сумма по сделанным целям. Награду отмечает лог, поэтому считать нужно здесь, по итогу цели,
     # а не по отметкам игрока.
-    gained = {}
+    # gained_hand — то же, но только у целей, которые закрыла не награда из лога (отметка игрока, реплика): модель героя
+    # берёт награды прямо из лога, а эти — сверх них, иначе одна награда посчиталась бы дважды.
+    gained, gained_hand = {}, {}
     for g, gv in zip(goals, all_views):
         if isinstance(g.get('gives'), dict) and gv['status'] == 2:
             for sid, n in g['gives'].items():
                 if isinstance(n, (int, float)) and not isinstance(n, bool):
                     gained[sid] = gained.get(sid, 0) + n
+                    if g['id'] not in reward_done:
+                        gained_hand[sid] = gained_hand.get(sid, 0) + n
     # опаздывает и перекачка дерева, если шаг её этапа позади, а лишнее не снято
     overdue = [v for v in all_views + [gview(g) for g in respec_goals] if v['urgency'] == 'overdue']
     # Пропущено на пройденных картах (босс с наградой, задание карты, награда): к ним можно
@@ -2859,12 +3556,18 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # слота ({слот: место}; slotwear.settle) — по ним программа считает статы героя и сравнивает вещи
         'shut': shut,
         'wornAt': worn_at,
+        # Умения, которые дают надетые предметы, а в плане их нет: их всё равно видно — в них вставляют камни поддержки
+        # (run.sockets — факт забега: какой камень игрок вставил в такое умение и когда; стоят те, что вставлены после
+        # того, как предмет надели). [{skill, title, level, slot, slotName, supports: [название]}]
+        'itemSkills': item_skill_rows(),
         # когда пересчитать состояние без новых строк лога (порог идущего захода), или None
         'recheckAt': recheck,
         # дерево пассивных умений: свободные очки и очередь узлов по плану (None — плана дерева нет)
         'tree': tree_view,
         # дерево атласа: что взято (из лога, по порядку) — плана для него пока нет
         'atlas': atlas_view,
+        # восхождение: очки (по 2 за восхождение), что взято и что взять по плану (None — плана восхождения нет)
+        'ascendancy': asc_view,
         'onStep': on_step,
         'beyond': beyond,
         # акт текущего шага: его список целей на странице раскрыт, остальные свёрнуты
@@ -2882,8 +3585,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         'holders': holders,
         'checks': checks,
         'groups': groups,
-        # что сделанные цели маршрута дали герою помимо вещей: стат -> сумма (см. herostats.rest)
+        # что сделанные цели маршрута дали герою помимо вещей: стат -> сумма (см. herostats.rest); gainedHand — только
+        # у целей, которые закрыла не награда из лога (модель героя берёт награды из лога и эти сверх них)
         'gained': gained,
+        'gainedHand': gained_hand,
         # все боссы плана по порядку маршрута, со свойствами: список «Боссы» на странице
         'bosses': sorted((gview(g) for g in goals if g.get('kind') == 'boss'), key=by_route),
         'overdue': overdue,

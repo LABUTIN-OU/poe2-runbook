@@ -36,6 +36,24 @@ def absent(rel, word):
     return '%s: «%s» — %s' % (rel, word, 'нет' if not n else 'ЕСТЬ, строк: %d ??' % n)
 
 
+def guarded(rel, word, opener, closer='#endif'):
+    """«The word stands only inside a switched-off block»: every line holding the word lies between a line that starts
+    with the opener (`#ifdef Sign`) and the next closer. The reference is the opener's line; no such word at all is
+    as good («нет»); a line holding the word outside such a block is reported like an anchor that was not found."""
+    inside, first, outside = 0, 0, 0
+    for i, ln in enumerate(lines(rel), 1):
+        s = ln.strip()
+        if s.startswith(opener):
+            inside = i
+        elif inside and s.startswith(closer):
+            inside = 0
+        elif word.lower() in ln.lower():
+            first, outside = first or inside, outside + (not inside)
+    if outside:
+        return '%s: «%s» вне «%s» — ЕСТЬ, строк: %d ??' % (rel, word, opener, outside)
+    return '%s:%d' % (rel, first) if first else '%s: «%s» — нет' % (rel, word)
+
+
 def program_modules():
     """The modules that ARE the program: everything desktop.py imports, directly or through others, plus the modules
     the build names itself (hiddenimports of packaging/PoE2Runbook.spec). Tests and developer tools that live beside
@@ -78,6 +96,12 @@ S, C, G, O, D, A, K, I = ('planner/server.py', 'planner/clip.py', 'planner/gamep
                           'planner/desktop.py', 'planner/appsettings.py', 'planner/core.py', 'packaging/PoE2Runbook.iss')
 U, PC, SG = 'planner/update.py', 'planner/plancat.py', 'planner/signed.py'
 P, AD, H, RV = 'planner/static/index.html', 'planner/static/admin.html', 'planner/herostats.py', 'planner/review.py'
+B = 'packaging/build.py'
+CD, CP, BD, HD = 'planner/craftdesk.py', 'planner/craftplan.py', 'planner/bossdanger.py', 'planner/herodamage.py'
+# «Установщик пока не подписан»: подпись Inno Setup (SignTool) есть только под «#ifdef Sign»; ключ /DSign сборка передаёт
+# только когда подпись включена ключом --sign (sign иначе None). Сборка с --sign = подписанный установщик: тогда слова
+# сайта об установщике меняют до выпуска.
+SIGN_OFF = [guarded(I, 'SignTool', '#ifdef Sign'), at(B, 'sign = None'), at(B, 'if args.sign:'), at(B, "cmd += ['/DSign=1'")]
 ROWS = [
     ('## Главная (по образцу от 17:14): первый экран, разделы, авторам, блок выпуска, «Вопросы»', None),
     ('«Сотни часов проб и ошибок за вас уже потратил автор плана»: у плана из каталога есть автор — его имя идёт из подписанного каталога',
@@ -86,8 +110,8 @@ ROWS = [
      [at(K, "KIND_NAMES = {'skill': tr('умение'), 'support': tr('камень поддержки'), 'gem': tr('уровень камня'), 'resource': tr('ресурс'),"),
       at(K, "'boss': tr('босс'), 'quest': tr('задание'), 'mechanic': tr('механика'), 'cache': tr('тайник'),"),
       at(K, "'kind': tr('точка'), 'urgency': 'overdue', 'status': 0, 'place': True, 'auto': True, 'locked': True,")]),
-    ('Картинка первого экрана — список шага, окно программы внизу по центру окна игры (страница «Игра» в режиме ?ov=list)',
-     [at(O, 'def list_box(game, scale, height):'), at(P, 'const OV = (m =>'), at(D, "for part in ('list', 'answer', 'tree'):")]),
+    ('Картинка первого экрана — что делать в текущей зоне: окно программы внизу по центру окна игры (страница «Игра» в режиме ?ov=list)',
+     [at(O, 'def list_box(game, scale, height):'), at(P, 'const OV = (m =>'), at(D, "for part in ('list', 'answer', 'way', 'tree'):")]),
     ('«Вошли в зону — Runbook уже показывает, что в ней делать»: шаг определяется по зоне из лога. ОГОВОРКА: обычный переход на карту '
      'следующего шага меняет шаг сразу; зона, которая на текущем шаге — точка для активации, и вход через несколько шагов меняют шаг '
      'только после порога времени (короткий заход шаг не меняет)',
@@ -112,18 +136,50 @@ ROWS = [
       at(P, "const VERDICT = {better: T('ЛУЧШЕ'), worse: T('ХУЖЕ'), same: T('ТАК ЖЕ')")]),
     ('«По статам, которые выбрал автор плана»: сравнение идёт по статам плана (его этапам)',
      [at(H, 'def compare(cat, plan, slot, key, item, worn, extra'), at(S, 'def _stats_view(')]),
-    ('«У каждого шага и акта — время из плана»: целевое время шага записано в плане, у акта и этапа — сумма',
+    # Блоки «Крафт» и «Боссы» главной (образец от 06.12.2026, сборка 0.5.5.131)
+    ('«Runbook считает за вас: чем улучшить каждый предмет и с каким шансом это выйдет» — «Крафт», блок «Улучшение надетого»: '
+     'у каждого надетого предмета его следующий шаг (чем) и шанс шага — «наверняка» или процент (точный перебор исходов)',
+     [at(P, "id=\"cr-up\"><h3>${h(T('Улучшение надетого'))}</h3>"), at(CD, 'def upgrade_of(self, slot):'),
+      at(CP, 'def chance(mods, pred):'), at(P, "if (v === T('наверняка')) return `<span class=\"v sure\">${h(v)}</span>`;")]),
+    ('«И показывает, какую базу искать на замену и в какой зоне» — «Крафт», блок «Поиск экипировки»: база для слота и одно '
+     'место, где её ловить («ловить: <зона>», шанс — на один найденный предмет)',
+     [at(P, "<h3>${h(T('Поиск экипировки'))}</h3>"), at(P, "(at ? fill(T('ловить: {0}',"),
+      at(CD, 'def slots(self, holders=()):'), at(CD, 'def catch_at(self, page, pred, side, level):')]),
+    ('Картинка ««Улучшение надетого»: у каждого предмета — чем его улучшить и шанс, «наверняка» или в процентах» — тот же блок страницы «Крафт»',
+     [at(P, "id=\"cr-up\"><h3>${h(T('Улучшение надетого'))}</h3>")]),
+    ('«До боя видно, какие удары босса убьют вашего героя, какие могут убить…» — бой босса на странице «Игра»: у каждого удара вид '
+     '«убьёт» / «может убить» / «не убьёт» по запасу героя (здоровье и энергощит; броня и сопротивления учтены, уклонение, блок и '
+     'флаконы — нет), слово уровня боя. Блок стоит на шаге босса и у «Боссов карт» — до входа в бой',
+     [at(BD, 'def kind(data, how, n, per, types, lows, hero, st=None):'), at(BD, 'def fight_level(boss, zone, seen, interludes=None):'),
+      at(S, 'def bz_view(self, lang, level):'),
+      at(P, "const WAY_WORD = {easy: T('ЛЕГКО'), fair: T('СНОСНО'), hard: T('ТЯЖЕЛО'), deadly: T('СМЕРТЕЛЬНО'), unknown: T('ПРОВЕРИТЬ')};")]),
+    ('«…и сколько продлится бой» — время боя лучшей атакой героя («бой N»: без промахов и остановок; фазы и лечение босса не в счёте)',
+     [at(HD, 'def fight_time(attacks, name_of, top=3):'), at(P, "esc(T('бой {0}', bzDur(x.time.best.seconds, x.time.best.from)))")]),
+    ('«На картах — где сейчас безопаснее» — на шаге карт строки «Где безопаснее»: биом и его карты, где босс не убьёт с одного удара',
+     [at(P, "h += `<div class=\"bz-gh\">${T('Где безопаснее')} <span>${T('карты, где босс не убьёт с одного удара')}</span></div>`;")]),
+    ('Ссылка «Все боссы и их удары» ведёт в раздел сайта «Боссы»; кнопка «Открыть на сайте» в бое программы открывает страницу '
+     'этого босса в том же разделе (адрес программа строит сама)',
+     [at(S, 'def open_boss('), at(P, "T('Открыть на сайте')")]),
+    ('Картинка «Бой с боссом: уровень «ТЯЖЕЛО», могут убить 2 из 13 ударов, бой 55 с; у каждого удара — доля здоровья и энергощита героя» — '
+     'раскрытая строка «Удары» боя: процент удара — от запаса героя (100% — его здоровье и энергощит)',
+     [at(P, "T('100% — ваши здоровье и энергощит: {0}'"), at(P, "T('могут убить {0} из {1} ударов', S(0), S(1))")]),
+    ('«У каждого шага и акта — время из плана»: целевое время шага записано в плане, у акта и этапа — сумма '
+     '(когда цель есть у каждого их шага; иначе цели у акта нет)',
      [at(K, "targets = [parse_clock(s.get('target')) for s in steps]"), at(K, 'def group_time(member):'),
-      at(K, "'target': sum(targets[i] or 0 for i in idx) or None,")]),
+      at(K, "'target': (sum(targets[i] or 0 for i in idx) or None) if whole else None,")]),
     ('«Видно, где вы идёте с запасом и где отстаёте» — слова плиток времени «запас» / «отстаю»',
      [at(P, "(T('запас') + ' ')")]),
     ('Картинка «Три плитки времени: до восхождения, акт и текущая зона — прошло, цель и запас» — плитки этапа, акта и шага страницы «Игра»',
      [at(P, "g = kind === 'act' ? t.act : t.stretch;"), at(P, "label = stepName || T('Шаг'); spent = stepSpent; target = t.step.target;")]),
-    ('«После игры «Разбор» показывает, куда ушло время: по шагам, в зоне, в городе и в стороне от маршрута» — столбцы «Разбора»',
-     [at(RV, 'def split(plan, run, pos_log, now=None):'), at(S, 'def review_view('), at(P, "th(T('В зоне'), 'rv-nw', 'z');"),
-      at(P, "th(T('Город'), 'rv-nw', 't');"), at(P, "th(T('Вне маршрута'), '', 'o');")]),
-    ('«Сравните с прошлым героем — и увидите, где стали быстрее»: время в «Разборе» сравнивается с целями плана или с другим героем',
-     [at(P, 'С чем сравнивать — с целями плана или с другим героем'), at(P, "T('Где отстал от {0}', tag(D.base))")]),
+    ('«После игры «Разбор» показывает, куда ушло время: по шагам, в зоне, в городе и в стороне от маршрута» — столбцы «Разбора» '
+     '(столбец «Вне маршрута» виден во вкладке «Где уходил с маршрута»; с 0.5.5.4x время считается по части игры: вся, кампания, карты)',
+     [at(RV, "def split(plan, run, pos_log, now=None, part='all'):"), at(S, 'def review_view('), at(P, "th(T('В зоне'), 'rv-nw', 'z');"),
+      at(P, "th(T('Город'), 'rv-nw', 't');"), at(P, "th(T('Вне маршрута'), 'rv-oc', 'o');"),
+      at(P, "$('rv-tb').classList.toggle('rv-nooff', S.order !== 'off');")]),
+    ('«Сравните с прошлым героем — и увидите, где стали быстрее»: время в «Разборе» сравнивается с целями плана или с другим героем '
+     '(или с медианой нескольких героев — вкладка тогда называется «Где дольше героев»)',
+     [at(P, 'С чем сравнивать — с целями плана или с другим героем'),
+      at(P, "['late', !D || !D.bv ? T('Где отстал от цели') : D.bv.group ? T('Где дольше героев') : T('Где отстал от {0}', tag(D.bv)),")]),
     ('Строка под разделом: «Где отстал от цели · Где дольше в городе · Где уходил с маршрута» — дословно порядки строк «Разбора». '
      'ОГОВОРКА: четвёртый — «Сколько попыток ушло на карту» — пересказ: в программе этот порядок называется «Где больше попыток» '
      '(до 26.11, 18:34 — «Карты заново»; число попыток на шаге и время в прерванных попытках там названы)',
@@ -161,8 +217,9 @@ ROWS = [
      [at(O, 'Режим игры — окно или окно без рамки на весь экран'), at(O, 'В монопольном полноэк')]),
     ('…«проверьте в «Настройках» Runbook, что окна поверх игры включены» — строка «Окна поверх игры» окна «Настройки»',
      [at(P, "rows += line(T('Окна поверх игры')"), at(S, "OVERLAY_CHOICES = {'on': ('overlay', (True, False), True)")]),
-    ('Вопрос об установщике: «Установщик пока не подписан» — в сборке установщика подписи нет (слова «Подробнее» и «Выполнить в любом случае» — '
-     'окна Windows, кодом программы не доказываются)', [absent(I, 'SignTool')]),
+    ('Вопрос об установщике: «Установщик пока не подписан» — подпись в сборке выключена: строка подписи установщика стоит под `#ifdef Sign`, '
+     'а этот ключ сборка передаёт только с `--sign`, без него установщик собирается без подписи (слова «Подробнее» и «Выполнить в любом '
+     'случае» — окна Windows, кодом программы не доказываются)', SIGN_OFF),
     ('Вопрос о запросах: «Написать автору» — адрес берётся из настройки сайта («Это первая версия… принимаются любые запросы» — '
      'обещание автора, не факт кода)', [at('site/assets/config.js', "contact: '")]),
     ('Блок выпуска: «Windows 10 и 11» — установщик для 64-разрядной Windows', [at(I, 'ArchitecturesAllowed=x64compatible')]),
@@ -211,10 +268,11 @@ ROWS = [
     ('Какое окно активно и какой программе оно принадлежит (её папка); память игры не читается',
      [at(C, 'def game_in_front('), at(C, 'def _front_exe_dir('), at(C, 'PROCESS_QUERY_LIMITED_INFORMATION = 0x1000'),
       at(G, 'def game(self):'), at(G, 'handle = self.kernel32.OpenProcess(0x1000')]),
-    ('Где окно игры, где курсор, зажат ли Alt — пока окна поверх игры включены, окно игры есть и герой в игре',
+    ('Где окно игры — пока окна поверх игры включены и окно игры есть (по его высоте — размер окон поверх игры); '
+     'где курсор, зажат ли Alt — ещё и пока герой в игре',
      [at(O, 'def client(self, hwnd):'), at(O, 'def cursor(self):'), at(O, 'def key_down(self, vk):'),
       at(O, 'held = bool(cursor) and win.key_down(self.key)'), at(O, "on = bool(self.app.overlay.get('on')) and bool(game) and win.alive(game)"),
-      at(O, 'return 0.03')]),
+      at(O, 'rect = win.client(game) if on else None'), at(O, 'return 0.03')]),
     ('С экрана ничего не читается', [at(O, 'С экрана программа ничего не читает')]),
 
     ('## Буфер обмена', None),
@@ -230,7 +288,7 @@ ROWS = [
     ('Текст предмета — только в памяти; сравнение уходит со страницы через 60 секунд',
      [at(S, 'COPY_SECONDS = 60'), at(S, 'def take_copy('), at(S, 'def expire_copy(')]),
     ('По «Надеть» предмет записывается в файл героя как надетый',
-     [at(S, "self.run.worn[keep] = {'at': time.time(), 'item': self.copied}"), at(S, "'worn': run.worn,")]),
+     [at(S, "self.run.worn[keep] = {'at': old['at'] if again else time.time(), 'item': self.copied}"), at(S, "'worn': run.worn,")]),
     ('F2: программа запоминает буфер (до 32 МБ), копирует, читает один раз и возвращает прежнее; запомненное не разбирает',
      [at(C, 'class Copier:'), at(C, 'def grab(self):'), at(C, 'def snapshot(self):'), at(C, 'SNAP_BYTES = 32 * 1024 * 1024'),
       at(C, 'def restore(self, snap):')]),
@@ -261,11 +319,28 @@ ROWS = [
     ('«Надеть» и отметки меняют только записи программы', [at(S, 'def wear(self, req):'), at(S, 'def mark(self, goal_id, status):')]),
 
     ('## Окна поверх игры', None),
-    ('Три окна: список шага, ответ на копию, дерево', [at(D, "for part in ('list', 'answer', 'tree'):")]),
-    ('Не активируются и пропускают мышь в игру', [at(O, 'DRESS = WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE'),
-                                                at(O, 'def dress(self, hwnd, size):')]),
-    ('Нажать по ним можно при зажатом Alt и курсоре над окном («стекло»), у ответа — и по кнопкам без Alt',
-     [at(O, 'class Glass:'), at(O, '# MA_NOACTIVATE'), at(O, 'over = next((p for p in (ans, lst)'), at(O, 'def _taps(self, pane):')]),
+    ('Четыре окна: что делать в текущей зоне, сравнение предмета с надетым, карточка путевого камня, подсказка по дереву',
+     [at(D, "for part in ('list', 'answer', 'way', 'tree'):")]),
+    ('Сами не активируются и пропускают мышь в игру', [at(O, 'DRESS = WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE'),
+                                                     at(O, 'def dress(self, hwnd, size):')]),
+    ('Нажать по ним можно при зажатом Alt и курсоре над окном («стекло»); у сравнения — по кнопкам без Alt, у карточки путевого '
+     'камня — по всей карточке без Alt (её страница называет местом нажатий всю себя)',
+     [at(O, 'class Glass:'), at(O, '# MA_NOACTIVATE'), at(O, 'over = next((p for p in (ans, lst)'), at(O, 'def _taps(self, pane):'),
+      at(O, "self.taps = {'answer': Taps(taps), 'way': Taps(card)}"), at(O, 'self._taps(card)'),
+      at(P, 'spots.push([0, 0, Math.round(r.width), Math.round(r.height)]);')]),
+    ('Фокус забирает только карточка путевого камня и только пока в её поле печатают: нажали в поле — окно карточки вперёд, '
+     'фокус в её странице; карта выбрана, Esc или нажатие мимо карточки — клавиатура снова у игры '
+     '(крестик «Очистить» в поле клавиатуру не просит: шёл набор — он идёт дальше, нет — клавиатура остаётся у игры; с 0.5.5.100)',
+     [at(O, 'self._keys(card)'), at(O, 'def _keys(self, pane):'), at(O, 'def focus_page(self, window):'),
+      # нажали в поле (не по крестику «Очистить») — страница просит клавиатуру, программа выводит окно карточки вперёд
+      at(P, "if (pk && pk.contains(el) && !el.closest('.pk-list')) {"), at(P, 'ovAsk = ++ovAsks;'),
+      at(P, 'const typing = ovAsk && document.activeElement === f;'),
+      # поле отпущено (карта выбрана, Esc) — страница снимает просьбу, программа выводит вперёд игру
+      at(P, "if (e.target === ovField()) setTimeout("), at(P, "if (e.key !== 'Escape' || e.isComposing) return;"),
+      at(P, 'if (!ovAsk && (!f || document.activeElement !== f)) return;'), at(O, "elif pane.keys == 'typing':"),
+      at(O, "pane.keys, pane.keys_at, pane.retried, pane.typing = 'back', now, False, False"),
+      # окно карточки ушло назад само (нажали мимо неё) — странице сказано, что клавиатуры у неё нет
+      at(O, 'elif win.foreground() != pane.hwnd:')]),
     ('Им нужна игра в окне или в окне без рамки на весь экран', [at(O, 'Режим игры — окно или окно без рамки на весь экран')]),
     ('Выключаются настройкой', [at(S, 'OVERLAY_CHOICES = {'), at(S, 'def set_overlay_opt(')]),
 
@@ -363,7 +438,7 @@ ROWS = [
 
     ('## Первый запуск, что нужно, обновление, удаление, каталог планов, лицензия', None),
     ('Удаление — запись «PoE2 Runbook» среди приложений Windows', [at(I, 'UninstallDisplayName=PoE2 Runbook')]),
-    ('«Установщик пока не подписан»: в сборке установщика подписи нет', [absent(I, 'SignTool')]),
+    ('«Установщик пока не подписан»: подпись в сборке выключена — включается только ключом `--sign`', SIGN_OFF),
     ('«Нет прав администратора — они не нужны. Установщик ставит программу только для вас»: Windows 64-bit, установка для текущего пользователя',
      [at(I, 'ArchitecturesAllowed=x64compatible'), at(I, 'PrivilegesRequired=lowest')]),
     ('Нет WebView2 — программа говорит об этом и предлагает страницу Microsoft', [at(D, "if sys.platform == 'win32' and not webview2():")]),

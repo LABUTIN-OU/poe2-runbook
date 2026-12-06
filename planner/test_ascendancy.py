@@ -1,0 +1,301 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Восхождение — третье дерево билда (их четвёртая задача, 2026-12-02): данные деревьев восхождений, версия — порядок
+взятия (по 2 узла на каждое восхождение плана), умение узла — ведётся само по логу, проверка плана, «Игра».
+
+Запуск: python -X utf8 -m unittest planner.test_ascendancy"""
+import json
+import math
+import os
+import sys
+import unittest
+from pathlib import Path
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import ascendancy  # noqa: E402
+import buildcheck  # noqa: E402
+import core  # noqa: E402
+import gamedata  # noqa: E402
+import planguard  # noqa: E402
+import treegeo  # noqa: E402
+import treeplan  # noqa: E402
+
+GEO_FILE = Path(HERE) / 'static' / 'ascendancy.json'
+DOV = 'Disciple of Varashta'
+KELARI, DECEPTION, RUZHAN, TRAP = ('AscendancySorceress3Notable8', 'AscendancySorceress3Notable13',
+                                   'AscendancySorceress3Notable9', 'AscendancySorceress3Notable16')
+STEPS = [{'id': 'start', 'zone': 'G1_1', 'name': 'Берег'}, {'id': 'trial', 'zone': 'G1_2', 'name': 'Испытание'},
+         {'id': 'after', 'zone': 'G1_3', 'name': 'После'}, {'id': 'trial2', 'zone': 'G1_4', 'name': 'Второе испытание'},
+         {'id': 'late', 'zone': 'G1_5', 'name': 'Поздно'}]
+STATS = {'order': [], 'sum': [], 'tie': []}
+ASC = {'kind': 'ascension', 'title': 'Восхождение (Ascendancy)'}
+
+
+class AscendancyTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = gamedata.load(Path(HERE).parent / 'catalog' / 'data')
+        if not cls.cat or not cls.cat.get('gems') or not GEO_FILE.is_file():
+            raise unittest.SkipTest('каталог данных игры или planner/static/ascendancy.json не собраны')
+        cls.geo = treeplan.load_geo(GEO_FILE)
+
+    def raw(self, goals=(), nodes=(KELARI, DECEPTION, RUZHAN, TRAP), stages=None, hero=DOV):
+        return {'title': 'проба', 'steps': STEPS, 'hero': {'class': 'Sorceress', 'ascendancy': hero} if hero else {},
+                'stages': stages or [{'id': 'camp', 'name': 'Кампания', 'stats': STATS},
+                                     {'id': 'post', 'from': 'after', 'name': 'После восхождения', 'ascendancy': 'asc', 'stats': STATS}],
+                'ascendancy': {'phases': [{'id': 'asc', 'name': 'Восхождение', 'nodes': [{'id': n} for n in nodes]}]},
+                'goals': [dict(ASC, id='a1', need='trial'), dict(ASC, id='a2', need='trial2')] + list(goals)}
+
+    def plan(self, raw):
+        raw = ascendancy.mark(gamedata.with_facts(self.cat, raw), self.geo, self.cat)
+        plan, problems = core.norm_plan(raw, self.cat)
+        return plan
+
+    # --- данные -------------------------------------------------------------------------------------------------------
+    def test_data_file_holds_each_ascendancy_tree_and_its_skills(self):
+        data = json.loads(GEO_FILE.read_text(encoding='utf-8'))
+        k = next(i for i, t in enumerate(data['trees']) if t['name'] == DOV)
+        nodes = [n for n in data['nodes'] if n[5] == k]
+        self.assertEqual(data['trees'][k]['id'], 'AscendancySorceress3Start')
+        self.assertEqual([n[3] for n in nodes if n[0] == 'AscendancySorceress3Start'], [5])
+        # три джинна и по три команды каждому: двенадцать узлов с умением
+        self.assertEqual(len([nid for nid in data['grants'] if nid.startswith('AscendancySorceress3')]), 12)
+        self.assertEqual(data['grants'][KELARI], 'Kelari, the Tainted Sands')
+
+    def test_builder_makes_a_forest_from_the_ggg_export(self):
+        ggg = {'classes': [{'name': 'Sorceress', 'ascendancies': [{'id': 'Sorceress3', 'name': DOV}]}],
+               'nodes': {'1': {'id': 'S', 'ascendancyId': 'Sorceress3', 'isAscendancyStart': True, 'name': DOV, 'x': 0, 'y': 0},
+                         '2': {'id': 'N', 'ascendancyId': 'Sorceress3', 'isNotable': True, 'name': 'Barya', 'x': 10, 'y': 5,
+                               'grantedSkill': {'typeLine': 'Kelari, the Tainted Sands'}},
+                         '3': {'ascendancyId': 'Sorceress3', 'x': 1, 'y': 1},                      # заглушка без id — не в счёт
+                         '4': {'id': 'T', 'name': 'Tree node', 'x': 5, 'y': 5}},                  # узел дерева героя — не сюда
+               'edges': [{'from': 1, 'to': 2}, {'from': 2, 'to': 4}]}
+        out = treegeo.ascendancies(ggg)
+        self.assertEqual(out['trees'], [{'id': 'S', 'key': 'Sorceress3', 'name': DOV}])
+        self.assertEqual([n[0] for n in out['nodes']], ['S', 'N'])
+        self.assertEqual([n[3] for n in out['nodes']], [5, 2])
+        self.assertEqual(out['edges'], [[0, 1]])
+        self.assertEqual(out['grants'], {'N': 'Kelari, the Tainted Sands'})
+
+    def test_builder_puts_the_circle_centre_at_the_start_plus_the_offset(self):
+        ggg = {'classes': [{'name': 'Sorceress', 'ascendancies': [{'id': 'Sorceress3', 'name': DOV, 'offsetX': -5.82236e-05,
+                                                                     'offsetY': 1332}]}],
+               'nodes': {'1': {'id': 'S', 'ascendancyId': 'Sorceress3', 'isAscendancyStart': True, 'name': DOV,
+                               'x': -2650.28, 'y': -15491.9}},
+               'edges': []}
+        self.assertEqual(treegeo.ascendancies(ggg)['trees'][0]['c'], [-2650, -14160])
+        # нет смещения в данных — нет и центра (страница возьмёт центр рамки дерева)
+        del ggg['classes'][0]['ascendancies'][0]['offsetY']
+        self.assertNotIn('c', treegeo.ascendancies(ggg)['trees'][0])
+
+    def test_each_ascendancy_sits_in_the_centre_circle_as_in_the_game(self):
+        # центр круга восхождения — в центре дерева героя, масштаб тот же: старт восхождения — в 1332 от центра прямо
+        # под стартом своего класса, все узлы — внутри его картинки (радиус 1500)
+        data = json.loads(GEO_FILE.read_text(encoding='utf-8'))
+        tree = json.loads((Path(HERE) / 'static' / 'tree.json').read_text(encoding='utf-8'))
+        at = {n[0]: n for n in tree['nodes']}
+        home = {a['id']: at[c['start']] for c in tree['classes'] for a in c.get('ascendancies') or []}
+        for k, t in enumerate(data['trees']):
+            mine = [n for n in data['nodes'] if n[5] == k]
+            start = next(n for n in mine if n[3] == 5)
+            cx, cy = t['c']
+            sx, sy = start[1] - cx, start[2] - cy
+            self.assertAlmostEqual(math.hypot(sx, sy), 1332, delta=2, msg=t['name'])
+            self.assertTrue(all(math.hypot(n[1] - cx, n[2] - cy) < 1500 for n in mine), t['name'])
+            hx, hy = home[t['key']][1], home[t['key']][2]
+            self.assertLess(abs(math.atan2(sx * hy - sy * hx, sx * hx + sy * hy)), math.radians(2), t['name'])
+        # Ученица Варашты: центр её круга там же, где у картинки восхождения на poe2db (−2650.28, −14159.9)
+        dov = next(t for t in data['trees'] if t['name'] == DOV)
+        self.assertEqual(dov['c'], [-2650, -14160])
+
+    def test_one_tree_keeps_only_the_heroes_ascendancy(self):
+        one = treeplan.one_tree(self.geo, DOV)
+        self.assertEqual(one['root'], 'AscendancySorceress3Start')
+        self.assertTrue(all(n.startswith('AscendancySorceress3') for n in one['kind']))
+        self.assertIsNone(treeplan.one_tree(self.geo, 'Nobody'))
+        # узел чужого восхождения версия взять не может
+        found = []
+        self.assertIsNone(treeplan._nodes('v', [{'id': 'AscendancyWitch3Small9'}], one, found))
+        self.assertTrue(found)
+
+    def test_splice_puts_the_new_section_after_the_atlas(self):
+        text = '{\n  "title": "x",\n  "tree": {\n    "phases": []\n  },\n  "atlas": {\n    "phases": []\n  },\n  "goals": []\n}'
+        out = treeplan.splice(text, {'phases': [{'id': 'asc', 'name': 'В', 'nodes': [{'id': KELARI}]}]}, 'ascendancy')
+        self.assertEqual(list(json.loads(out)), ['title', 'tree', 'atlas', 'ascendancy', 'goals'])
+
+    def test_plan_guard_takes_the_section_and_the_stage_field(self):
+        build = {'version': 1, 'title': 'x', 'stages': [{'id': 'post', 'name': 'После', 'ascendancy': 'asc'}],
+                 'ascendancy': {'phases': [{'id': 'asc', 'name': 'В', 'nodes': [{'id': KELARI, 'name': 'Бария Келари'}]}]}}
+        self.assertEqual(planguard.problems({'steps': []}, build), [])
+
+    # --- справка о дереве восхождения героя ---------------------------------------------------------------------------
+    def test_mark_names_the_node_of_a_skill(self):
+        raw = ascendancy.mark({'hero': {'ascendancy': DOV}, 'goals': [
+            {'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)'},
+            {'id': 'r', 'kind': 'skill', 'title': 'Ружан, Пылающий меч (Ruzhan, the Blazing Sword)'},
+            {'id': 'x', 'kind': 'skill', 'title': 'Искра (Spark)'}]}, self.geo, self.cat)
+        by = {g['id']: g for g in raw['goals']}
+        self.assertEqual((by['k']['fromNode'], by['r']['fromNode']), (KELARI, RUZHAN))
+        self.assertNotIn('fromNode', by['x'])
+        self.assertEqual(raw['ascPoints'], 2)
+        self.assertEqual(len(raw['ascGrants']), 12)
+        self.assertEqual(raw['ascGrants'][KELARI]['skill'], 'Kelari, the Tainted Sands')
+        # восхождение не названо — плана не трогаем
+        same = {'hero': {}, 'goals': [{'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)'}]}
+        self.assertIs(ascendancy.mark(same, self.geo, self.cat), same)
+
+    def test_nodes_come_two_per_ascension_of_the_plan(self):
+        plan = self.plan(self.raw())
+        at = lambda pos: ascendancy.taken_at(plan, pos, 2)   # noqa: E731
+        self.assertEqual([at(p) for p in range(5)], [[], [], [KELARI, DECEPTION], [KELARI, DECEPTION, RUZHAN, TRAP],
+                                                     [KELARI, DECEPTION, RUZHAN, TRAP]])
+        self.assertEqual(ascendancy.first_at(plan, RUZHAN, 0, 2), 3)
+
+    # --- проверка плана -----------------------------------------------------------------------------------------------
+    def test_plan_check(self):
+        goals = [{'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)', 'need': 'after'},
+                 {'id': 'r', 'kind': 'skill', 'title': 'Ружан, Пылающий меч (Ruzhan, the Blazing Sword)', 'need': 'after'}]
+        stages = [{'id': 'camp', 'name': 'Кампания', 'stats': STATS},
+                  {'id': 'post', 'from': 'after', 'name': 'После восхождения', 'ascendancy': 'asc', 'stats': STATS},
+                  {'id': 'maps', 'from': 'late', 'name': 'Карты', 'stats': STATS}]
+        found = buildcheck.ascendancy_findings(self.cat, self.plan(self.raw(goals, stages=stages)))
+        got = [(f['kind'], f.get('goal'), f['text']) for f in found]
+        # Келари — первый узел версии: к «После» он есть; Ружан — третий: только со второго восхождения
+        self.assertIn(('asc', 'r', 'Умение даёт узел восхождения «Бария Ружана» — к шагу «После» по плану его ещё нет; '
+                                   'он есть с «Второе испытание»'), got)
+        # Келари к «После» есть; но этап «Карты» версии не назвал — на нём узла уже нет, и это сказано у умения
+        self.assertEqual([g[2] for g in got if g[1] == 'k'],
+                         ['Умение даёт узел восхождения «Бария Келари» — с шага «Поздно» по плану его уже нет'])
+        # этап «Карты» — после восхождения, версии не назвал; «Кампания» кончается на шаге испытания — ей не нужно
+        self.assertIn(('choice', None, 'Этап «Карты» не назвал версию восхождения — узлы восхождения на нём не взяты'), got)
+        self.assertFalse([g for g in got if '«Кампания»' in g[2]])
+        # узлов больше, чем очков в игре всего
+        many = ['AscendancySorceress3Small%d' % i for i in (1, 2, 4, 5)] + [KELARI, DECEPTION, RUZHAN, TRAP,
+                                                                           'AscendancySorceress3Notable2']
+        texts = [f['text'] for f in buildcheck.ascendancy_findings(self.cat, self.plan(self.raw(nodes=many)))]
+        self.assertIn('Восхождение «Восхождение»: узлов 9, а очков восхождения в игре всего 8 — по 2 за каждое из 4', texts)
+        # и всё это — в общем списке проверки, группой «Восхождение»
+        self.assertIn('asc', {f['kind'] for f in buildcheck.run(self.cat, self.plan(self.raw(goals, stages=stages)), {}, None)})
+
+    def test_a_djinn_of_the_heroes_ascendancy_reserves_no_spirit(self):
+        """В данных игры у джинна только метка HasReservation без числа; на poe2db «Reservation» нет; игрок: «это умение не
+        потребляет дух». Умение узла восхождения героя дух не занимает: поля «Дух» нет, замечания нет, ноль автора
+        строкой в составе предела не идёт. Без восхождения героя план узла не знает — как прежде, цена не известна."""
+        import limits
+        goals = [{'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)', 'need': 'after', 'spiritCost': 0}]
+        plan = self.plan(self.raw(goals))
+        self.assertNotIn('k', limits.skills(self.cat, plan))
+        self.assertEqual(buildcheck.spirit_findings(self.cat, plan), [])
+        self.assertNotIn('k', [x['goal'] for x in limits.Prep(self.cat, plan).at(3)['spirit']['parts']])
+        bare = self.plan(self.raw([dict(goals[0], spiritCost=None)], hero=None))
+        self.assertTrue(limits.skills(self.cat, bare)['k']['need'])
+
+    def test_commands_are_part_of_their_djinn(self):
+        """Команды джинна висят на узле джинна: в игре у них с джинном один набор камней поддержки. Данные: 9 частей у трёх
+        джиннов, у других восхождений частей нет. План: часть умения отдельной целью не ставят. «Игра»: своей плитки нет."""
+        data = json.loads(GEO_FILE.read_text(encoding='utf-8'))
+        self.assertEqual(data['parents'][DECEPTION], KELARI)
+        self.assertEqual(data['parents'][TRAP], RUZHAN)
+        self.assertEqual(len(data['parents']), 9)
+        self.assertEqual({p[:len('AscendancySorceress3')] for p in data['parents']}, {'AscendancySorceress3'})
+        goals = [{'id': 'd', 'kind': 'skill', 'title': 'Обман Келари (Kelari\'s Deception)', 'need': 'after'}]
+        plan = self.plan(self.raw(goals))
+        found = [(f['goal'], f['text']) for f in buildcheck.ascendancy_findings(self.cat, plan)]
+        self.assertEqual(found, [('d', 'Это часть умения «Келари, Порочные пески (Kelari, the Tainted Sands)»: камни поддержки у '
+                                       'них общие — отдельной целью её не ставят')])
+        v = self.view(self.plan(self.raw()), [{'type': 'ascend', 'n': 1, 'ts': 250},
+                                               {'type': 'passive', 'op': 'take', 'id': KELARI, 'ts': 260},
+                                               {'type': 'passive', 'op': 'take', 'id': DECEPTION, 'ts': 270}])
+        self.assertEqual([x['skill'] for x in v['itemSkills'] if x.get('node')], ['Kelari, the Tainted Sands'])
+        self.assertEqual([r['partOf'] for r in v['ascendancy']['nodes']][:2],
+                         [None, 'Келари, Порочные пески (Kelari, the Tainted Sands)'])
+
+    # --- «Игра» -------------------------------------------------------------------------------------------------------
+    def view(self, plan, events=(), marks=()):
+        run = core.Run('r', 100)
+        run.events = [{'type': 'zone', 'ts': 100 + 100 * i, 'code': s['zone'], 'level': i + 1, 'name': s['zone'], 'seed': 1}
+                      for i, s in enumerate(STEPS[:3])] + list(events)
+        run.marks = [{'goal': g, 'status': st, 'ts': ts} for g, st, ts in marks]
+        return core.derive(plan, run, 1000)
+
+    def skill(self, v, gid):
+        for r in v['holders']:
+            for lad in [r.get('base') or {}] + (r.get('parts') or []):
+                for k in ('have', 'next', 'later', 'bag'):
+                    if (lad.get(k) or {}).get('id') == gid:
+                        return k, lad[k]
+        return None, None
+
+    def test_the_skill_follows_the_node_in_the_log(self):
+        plan = self.plan(self.raw([{'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)', 'need': 'after'}]))
+        took = [{'type': 'ascend', 'n': 1, 'ts': 250}, {'type': 'passive', 'op': 'take', 'id': KELARI, 'name': 'Бария Келари', 'ts': 260}]
+        # узла нет — умения нет; рукой его не отметить; что его даёт, сказано
+        where, g = self.skill(self.view(plan, marks=[('k', 2, 150)]), 'k')
+        self.assertNotEqual(where, 'have')
+        self.assertTrue(g['fromNode'] and g['locked'])
+        self.assertIn('даёт узел восхождения «Бария Келари»', g.get('fact') or '')
+        # узел взят — умение есть
+        v = self.view(plan, took)
+        where, g = self.skill(v, 'k')
+        self.assertEqual((where, g['nodeName']), ('have', 'Бария Келари'))
+        # раздел восхождения: два очка, один узел взят — брать «Обман Келари»
+        a = v['ascendancy']
+        self.assertEqual((a['points'], a['free'], a['next'], a['have']), (2, 1, [DECEPTION], [KELARI]))
+        self.assertEqual([r['ascend'] for r in a['nodes']], [1, 1, 2, 2])
+        # узел сняли — умения снова нет
+        where, _ = self.skill(self.view(plan, took + [{'type': 'passive', 'op': 'drop', 'id': KELARI, 'ts': 300}]), 'k')
+        self.assertNotEqual(where, 'have')
+
+    def test_a_skill_of_a_node_outside_the_plan_is_shown(self):
+        plan = self.plan(self.raw())
+        v = self.view(plan, [{'type': 'ascend', 'n': 1, 'ts': 250}, {'type': 'passive', 'op': 'take', 'id': RUZHAN, 'ts': 260}])
+        rows = [x for x in v['itemSkills'] if x.get('node')]
+        self.assertEqual([(x['skill'], x['node']) for x in rows], [('Ruzhan, the Blazing Sword', 'Бария Ружана')])
+
+    # --- язык страницы ------------------------------------------------------------------------------------------------
+    def test_the_node_name_is_in_the_page_language(self):
+        """Язык страницы не русский: название узла восхождения — на нём (таблицы игры языка страницы по id узла, names-<язык>;
+        нет там — английское) в строке цели «даёт узел восхождения «…»», на плашке «от восхождения: …», у умения взятого
+        узла, которого нет в плане, и в проверке билда. В плане и в расчёте — id узла; по-русски всё как было."""
+        import i18n
+        plan = self.plan(self.raw([{'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)', 'need': 'after'},
+                                   {'id': 'r', 'kind': 'skill', 'title': 'Ружан, Пылающий меч (Ruzhan, the Blazing Sword)',
+                                    'need': 'after'}]))
+        k = next(g for g in plan['goals'] if g['id'] == 'k')
+        self.assertEqual((k['fromNode'], k['grantNode'].nid, k['grantNode']), (KELARI, KELARI, 'Бария Келари'))
+        bare = self.view(plan)                                                     # узла нет: строка цели говорит, какой его даёт
+        took = self.view(plan, [{'type': 'ascend', 'n': 1, 'ts': 250},             # узел взят: плашка у умения
+                                {'type': 'passive', 'op': 'take', 'id': KELARI, 'name': 'Бария Келари', 'ts': 260}])
+        other = self.view(self.plan(self.raw()), [{'type': 'ascend', 'n': 1, 'ts': 250},     # умение узла не из плана
+                                                  {'type': 'passive', 'op': 'take', 'id': RUZHAN, 'ts': 260}])
+        found = buildcheck.run(self.cat, plan, {}, None)
+        en = {KELARI: 'Barya of Kelari', RUZHAN: 'Barya of Ruzhan'}
+        langs = [x['code'] for x in i18n.languages() if x['code'] != i18n.SOURCE]
+        self.assertEqual(len(langs), 8)
+        for lang in langs:
+            pack = gamedata.names_pack(self.cat, lang)
+            names = i18n.Names(lang, self.cat, None, pack)
+            want = {nid: ((pack or {}).get('nodes') or {}).get(nid) or e for nid, e in en.items()} if lang != 'en' else en
+            page = lambda data: i18n.render(data, lang, names, plain=True)        # noqa: E731 — «Игра»
+            fact = self.skill(page(bare), 'k')[1]['fact']
+            self.assertIn(want[KELARI], fact, lang)
+            self.assertEqual(self.skill(page(took), 'k')[1]['nodeName'], want[KELARI], lang)
+            self.assertEqual([x['node'] for x in page(other)['itemSkills'] if x.get('node')], [want[RUZHAN]], lang)
+            texts = [f['text'] for f in i18n.render(found, lang, names) if f.get('goal') == 'r']   # ответ редактору
+            self.assertEqual(len(texts), 1, lang)
+            self.assertIn(want[RUZHAN], texts[0], lang)
+            self.assertNotIn('Бария', fact + texts[0], lang)
+        de = i18n.Names('de', self.cat, None, gamedata.names_pack(self.cat, 'de'))
+        self.assertIn('gewährt vom Aszendenzknoten „Barya von Kelari“', self.skill(i18n.render(bare, 'de', de, plain=True), 'k')[1]['fact'])
+        self.assertEqual(self.skill(i18n.render(took, 'de', de, plain=True), 'k')[1]['nodeName'], 'Barya von Kelari')
+        # по-русски — как было: названия из таблиц игры русского клиента
+        self.assertIs(i18n.render(took, i18n.SOURCE), took)
+        self.assertEqual(self.skill(took, 'k')[1]['nodeName'], 'Бария Келари')
+        self.assertIn('даёт узел восхождения «Бария Келари»', self.skill(bare, 'k')[1]['fact'])
+
+
+if __name__ == '__main__':
+    unittest.main()

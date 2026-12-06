@@ -1,0 +1,578 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Опасность боссов для героя (planner/bossdanger.py) на файле ударов каталога (catalog/data/<версия>/bosses.json.gz).
+
+Случаи — те, что в макете 2 (work/bestiary/program-mock/cases.json, правила — шапка его tools/make_mock.py): числа героя
+и ожидаемые числа ударов переписаны сюда, чтобы проверка не зависела от папки макета.
+
+Запуск: python -X utf8 -m unittest planner.test_bossdanger"""
+import gzip
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import bossdanger as bd  # noqa: E402
+import pinned  # noqa: E402
+
+# числа случаев — макета и окна игры на данных 0.5.5.10: каталог этой версии по её папке (pinned), нет её — пропуск
+CAT = pinned.catalog(HERE.parent)
+DATA = bd.load(CAT)
+
+
+def hero(life, es, armour, fire, cold, lightning, chaos):
+    return bd.hero_of({'life': life, 'es': es, 'armour': armour, 'res_fire': fire, 'res_cold': cold,
+                       'res_lightning': lightning, 'res_chaos': chaos},
+                      {'res_fire': 75, 'res_cold': 75, 'res_lightning': 75, 'res_chaos': 75})
+
+
+# герои макета: нынешний на карте «Кораллы» (T1), герой 17 уровня в «Шахте Маудун», герой 82 уровня за секунду до гибели
+H61 = hero(956, 551, 533, 25, 0, 52, 0)
+H17 = hero(377, 42, 86, 21, 8, -10, 0)
+H82 = hero(1313, 3817, 914, 79, 98, 98, 25)
+# он же в «Одеянии истока» (числа Desk.totals со сменой, макет)
+H61_ROBE = hero(939, 1543, 294, 5, 14, 38, 0)
+
+# (слаг, уровень боя, герой): уровень, сколько ударов какого вида, строки (ключ удара, число по герою, процент, вид,
+# почему «может убить», единица) — «убьёт», «может убить», «не убьёт», внутри по убыванию процента. Числа ударов — те же,
+# что в макете 2; вид — по правилам задания work/bestiary/TASK-boss-kinds-2026-12-03.md
+CASES = {
+    'maps': ('syvora', 65, H61, 'deadly', {'one': 2, 'may': 2, 'safe': 3}, [
+        ('water-spout', 10898.2, 723.2, 'one', '', ''), ('geyser', 3927.6, 260.6, 'one', '', ''),
+        ('double-wave-smash', 1930.1, 128.1, 'may', 'crit', ''), ('triple-wave-smash', 1930.1, 128.1, 'may', 'crit', ''),
+        ('water-jet', 1497.8, 99.4, 'safe', '', ''), ('melee-at-animation-speed', 895.2, 59.4, 'safe', '', ''),
+        ('screech', 840.8, 55.8, 'safe', '', '')]),
+    'campaign': ('rudja', 18, H17, 'deadly', {'one': 1, 'may': 2, 'safe': 7}, [
+        ('suicide-explode', 1209.7, 288.7, 'one', '', ''), ('grenade-explode', 651.3, 155.4, 'may', 'roll', ''),
+        ('flashbang', 427.7, 102.1, 'may', 'crit', ''), ('ignite-oil-ground-rudja', 374.6, 89.4, 'safe', '', ''),
+        ('melee-at-animation-speed', 136.8, 32.7, 'safe', '', ''), ('enrage-attack', 136.8, 32.7, 'safe', '', ''),
+        # «Ядовитый газ» — хаос во времени: щит 42 уходит вдвое быстрее (правка 8) — 113,3 в секунду вместо 107,6 макета
+        ('enraged-attacks', 136.8, 32.7, 'safe', '', ''), ('poison-gas', 113.3, 27.0, 'safe', '', 'u_sec'),
+        ('flamethrower', 112.5, 26.8, 'safe', '', ''), ('inner-flamethrower', 112.5, 26.8, 'safe', '', '')]),
+    'pinnacle': ('vessel-of-kulemak', 79, H82, 'deadly', {'one': 1, 'may': 7, 'safe': 5}, [
+        ('green', 16257.5, 316.9, 'one', '', ''), ('cleave2', 8567.6, 167.0, 'may', 'roll', 'u_hits_2'),
+        ('mine', 7061.9, 137.7, 'may', 'roll', ''), ('tele', 5650.3, 110.1, 'may', 'crit', ''),
+        ('slam2', 5232.8, 102.0, 'may', 'crit', 'u_hits_2'), ('cleave', 5232.8, 102.0, 'may', 'crit', 'u_hits_2'),
+        ('ground', 3910.4, 76.2, 'may', 'sec', 'u_sec'), ('beam', 1029.4, 20.1, 'may', 'hits', 'u_hit'),
+        ('cold', 4803.9, 93.6, 'safe', '', ''), ('laser', 3431.4, 66.9, 'safe', '', ''), ('basic', 2616.4, 51.0, 'safe', '', ''),
+        ('teleport-escape', 2616.4, 51.0, 'safe', '', ''), ('melee-slam', 2616.4, 51.0, 'safe', '', '')]),
+    'easy': ('micata', 75, H82, 'easy', {'one': 0, 'may': 0, 'safe': 4}, [
+        ('melee-at-animation-speed', 1276.4, 24.9, 'safe', '', ''), ('cyborg-double-slam', 1276.4, 24.9, 'safe', '', ''),
+        ('cyborg-overhead-slam', 1276.4, 24.9, 'safe', '', ''), ('cyborg-stomp', 1276.4, 24.9, 'safe', '', '')]),
+}
+
+# случай автора (задание, раздел «Приёмка»): числа героя — work/bestiary/boss-notes-mock/tools/hero.json; «Заросли», T1,
+# уровень 65, Тецкатль; камень tools/stone.txt — «7% увеличение урона монстров»
+AUTHOR = hero(1003, 1039, 627, 16, 38, 32, 0)
+# (название, тип, процент, вид, почему, a, b) без камня и с камнем — таблица задания
+TETZ = [('Удар по земле треугольником', 242, 'one', '', None, None), ('Прямоугольные каскады', 201, 'one', '', None, None),
+        ('Концентрированный взрыв', 245, 'may', 'roll', None, None), ('Лучи от стен к шару', 118, 'may', 'crit', None, None),
+        ('Серия ударов', 77, 'may', 'hits', 2, 6), ('Лучи шара', 21, 'may', 'hits', 5, 19), ('Шквал змей', 52, 'safe', '', None, None),
+        ('Обычный удар', 31, 'safe', '', None, None), ('Тяжёлые шаги', 31, 'safe', '', None, None)]
+TETZ_STONE = [259, 216, 262, 126, 82, 22, 56, 34, 34]
+
+
+def shown(pct):
+    """Процент, как его пишет страница: сервер отдаёт десятую, страница — Math.round (половина — вверх)."""
+    return int(round(pct, 1) + 0.5)
+
+
+@unittest.skipIf(DATA is None, 'в каталоге нет файла ударов (catalog/build_bosses.py)')
+class RulesTest(unittest.TestCase):
+    def test_mock_cases(self):
+        """Числа ударов — как в макете 2; вид каждого удара, слово уровня и счёт видов — по правилам задания; порядок —
+        «убьёт», «может убить», «не убьёт», внутри по убыванию процента."""
+        for name, (slug, level, h, lv, c, rows) in CASES.items():
+            got = bd.rows_of(DATA, DATA.bosses[slug], level, h)
+            self.assertEqual([r['key'] for r in got], [r[0] for r in rows], name)
+            for r, (key, value, pct, cls, why, unit) in zip(got, rows):
+                self.assertAlmostEqual(r['value'], value, delta=0.051, msg='%s %s' % (name, key))
+                self.assertAlmostEqual(r['pct'], pct, delta=0.051, msg='%s %s' % (name, key))
+                self.assertEqual((r['cls'], r['why'], r['unit']), (cls, why, unit), '%s %s' % (name, key))
+            self.assertEqual((bd.level_of(got), bd.tally(got)), (lv, c), name)
+
+    def test_author_case(self):
+        """Приёмка задания — случай автора число в число: «Заросли», Тецкатль, T1. Без камня — СМЕРТЕЛЬНО, убьют 2 из 9,
+        могут убить ещё 4; строки — таблица задания (слабейшее у первых двух — 123% и 102%, «от 63%», 2–6 и 5–19
+        попаданий); защита босса — огонь 45, холод 45, молния −15. С камнем «7% урона монстров» — 259 … 34, «от 67%», 2–5 и
+        5–18; счёт тот же."""
+        ru = DATA.lang('ru')
+        b = bd.block(DATA, ['tetzcatl'], 65, AUTHOR, ru)
+        self.assertEqual((b['lv'], b['c'], b['m']), ('deadly', {'one': 2, 'may': 4, 'safe': 3}, 9))
+        self.assertEqual([(r['name'], shown(r['pct']), r['cls'], r['why'], r['a'], r['b']) for r in b['rows']], TETZ)
+        self.assertEqual([shown(r['lo']) for r in b['rows'][:3]], [123, 102, 63])
+        self.assertEqual([r['types'] for r in b['rows'][:4]], [['physical', 'lightning'], ['physical', 'lightning'],
+                                                               ['lightning'], ['lightning']])
+        self.assertEqual([r['unit'] for r in b['rows'][3:6]], ['u_hit', 'u_hit', 'u_hit'])
+        self.assertEqual(b['resist'], [{'name': 'Тецкатль, Пылающий страж', 'res': {'cold': 45, 'fire': 45, 'lightning': -15}}])
+        st = {'dmg': 7}
+        rows = bd.rows_of(DATA, DATA.bosses['tetzcatl'], 65, AUTHOR, st)
+        self.assertEqual([shown(r['pct']) for r in rows], TETZ_STONE)
+        self.assertEqual([(r['cls'], r['why'], r['a'], r['b']) for r in rows], [x[2:] for x in TETZ[:4]] + [
+            ('may', 'hits', 2, 5), ('may', 'hits', 5, 18)] + [x[2:] for x in TETZ[6:]])
+        self.assertEqual(shown(rows[2]['lo']), 67)
+
+    def test_author_case_after_102(self):
+        """Приёмка после сборки 102 (слова автора: «у боя одна задача — показать сложность и риск») — «Погребальная
+        трясина», T1, Грудгелаш, злобный шип, у героя автора 1 027 + 1 086 = 2 113 (броня и сопротивления — его же, tools/
+        hero.json): СНОСНО, не убьёт ни один из 3 ударов, самый сильный — 99% (99,8: страница пишет 99, не 100); защита
+        босса — огонь −15, холод 90. Ни ступени «как защититься», ни числа урона «по вам» бой не отдаёт."""
+        ru = DATA.lang('ru')
+        b = bd.block(DATA, ['grudgelash'], 65, hero(1027, 1086, 627, 16, 38, 32, 0), ru)
+        self.assertEqual((b['lv'], b['c'], b['m']), ('fair', {'one': 0, 'may': 0, 'safe': 3}, 3))
+        # самый сильный — 99,8% запаса: сервер отдаёт 99,8 (меньше 100 — не 100), страница пишет 99 (bzPct)
+        self.assertEqual((round(b['top'], 1), b['rows'][0]['pct']), (99.8, 99.8))
+        self.assertEqual(b['resist'], [{'name': 'Грудгелаш, злобный шип', 'res': {'cold': 90, 'fire': -15}}])
+        self.assertNotIn('lever', b)
+        self.assertFalse(any('value' in r for r in b['rows']))
+        self.assertFalse(hasattr(bd, 'levers') or hasattr(bd, 'POOL_REACH') or hasattr(bd, 'changed'))
+
+    def test_author_tiers(self):
+        """Приёмка задания — тиры: T1 без камня — у 40 боссов есть «убьёт», у 38 только «может убить», 7 — никто: ТЯЖЕЛО;
+        уровни боссов 40 / 38 / 5 / 2; с камнем — 43 / 35 / 7: СМЕРТЕЛЬНО. T6 — уровни 55 / 23 / 7 / 0, T11 — 67 / 16 / 2 /
+        0."""
+        ru = DATA.lang('ru')
+        t = bd.tier_block(DATA, AUTHOR, 65, ru)
+        self.assertEqual((t['lv'], t['c'], t['m']), ('hard', {'one': 40, 'may': 38, 'safe': 7}, 85))
+        self.assertEqual([(g['lv'], g['n']) for g in t['groups']], [('deadly', 40), ('hard', 38), ('fair', 5), ('easy', 2)])
+        s = bd.stone_tier(DATA, AUTHOR, 65, ru, {'dmg': 7}, {})
+        self.assertEqual((s['lv'], s['c'], s['c0']), ('deadly', {'one': 43, 'may': 35, 'safe': 7}, {'one': 40, 'may': 38, 'safe': 7}))
+        for level, groups in ((70, [('deadly', 55), ('hard', 23), ('fair', 7)]), (75, [('deadly', 67), ('hard', 16), ('fair', 2)])):
+            self.assertEqual([(g['lv'], g['n']) for g in bd.tier_block(DATA, AUTHOR, level, ru)['groups']], groups, level)
+        self.assertEqual(bd.stage_counts(DATA, AUTHOR, 65), t['c'])
+        self.assertEqual(bd.stage_counts(DATA, AUTHOR, 65, {'dmg': 7}), s['c'])
+
+    def test_crit_armour_and_resistance_cap(self):
+        """Крит — у каждого удара (+30%), у урона во времени — нет; броня режет только физический удар, не больше 90%;
+        сопротивление выше предела не считается."""
+        types = [('physical', 1000.0)]
+        no = hero(1000, 0, 0, 0, 0, 0, 0)
+        self.assertAlmostEqual(bd.value(DATA, 'hit', 1, types, no), 1300.0)
+        self.assertAlmostEqual(bd.value(DATA, 'dot', 1, types, no), 1000.0)
+        big = hero(1000, 0, 10 ** 9, 0, 0, 0, 0)
+        self.assertAlmostEqual(bd.value(DATA, 'hit', 1, types, big), 130.0)              # броня — не больше 90%
+        self.assertAlmostEqual(bd.value(DATA, 'dot', 1, types, big), 1000.0)             # урон во времени броня не режет
+        over = hero(1000, 0, 0, 0, 98, 0, 0)
+        self.assertAlmostEqual(bd.value(DATA, 'hit', 1, [('cold', 1000.0)], over), 325.0)    # сопротивление — до 75%
+        self.assertAlmostEqual(bd.value(DATA, 'hit', 2, [('cold', 1000.0)], over), 650.0)    # серия — каждое попадание
+
+    def test_kinds_on_plain_numbers(self):
+        """Вид удара на учебных числах (герой 1000 без брони и сопротивлений, крит +30%). Удар: слабейшее ≥ 1000 — «убьёт»;
+        сильнейшее ≥ 1000 — «может убить» «от N%»; только с критом — «только критом». Луч: слабейшими за 3 — «убьёт» (за 2–3
+        — сколько); одно попадание с критом снимает всё — как удар; сильнейшими за 6 — «убьют a–b попаданий». Урон во
+        времени: слабейший за 1 с — «убьёт», сильнейший за 3 с — «убьёт за a–b с». Серия: «убьёт» — одно слабейшее
+        попадание, «может убить» — вся серия с критом; комбинация — одно попадание = половина."""
+        h = hero(1000, 0, 0, 0, 0, 0, 0)
+        k = lambda how, hi, lo, n=1, per=None: bd.kind(DATA, how, n, per, [('cold', hi)], [('cold', lo)], h)  # noqa: E731
+        got = lambda x: (x['cls'], x['why'], x['a'], x['b'])  # noqa: E731
+        self.assertEqual(got(k('hit', 1500, 1000)), ('one', '', None, None))
+        self.assertEqual(got(k('hit', 1500, 999)), ('may', 'roll', None, None))
+        self.assertAlmostEqual(k('hit', 1500, 999)['lo'], 999)
+        self.assertEqual(got(k('hit', 999, 500)), ('may', 'crit', None, None))         # 999 × 1,3 ≥ 1000
+        self.assertEqual(got(k('hit', 769, 500)), ('safe', '', None, None))            # 769 × 1,3 < 1000
+        self.assertEqual(got(k('beam', 400, 334)), ('one', '', 3, None))               # слабейшими за 3
+        self.assertEqual(got(k('beam', 2000, 1500)), ('one', '', None, None))          # и одним слабейшим
+        self.assertEqual(got(k('beam', 1000, 300)), ('may', 'roll', None, None))       # одно попадание снимает всё
+        self.assertEqual(got(k('beam', 800, 300)), ('may', 'crit', None, None))        # только с критом (1040)
+        self.assertEqual(got(k('beam', 700, 300)), ('may', 'hits', 2, 4))             # 910 за попадание — за 2
+        self.assertEqual(got(k('beam', 200, 100)), ('may', 'hits', 4, 11))             # 260 за попадание — за 4; 100 — за 11
+        self.assertEqual(got(k('beam', 100, 50)), ('safe', '', None, None))            # сильнейшими — за 8
+        self.assertEqual(got(k('dot', 2000, 1000)), ('one', '', None, None))
+        x = k('dot', 500, 250)
+        self.assertEqual((x['cls'], x['why'], round(x['a'], 2), round(x['b'], 2)), ('may', 'sec', 2.0, 4.0))
+        self.assertEqual(got(k('dot', 300, 100)), ('safe', '', None, None))            # сильнейший — за 3,3 с
+        self.assertEqual(got(k('hit', 600, 1000, n=2)), ('one', '', None, None))       # одно слабейшее попадание серии
+        self.assertEqual(got(k('hit', 500, 400, n=2)), ('may', 'roll', None, None))    # вся серия без крита — 1000
+        self.assertEqual(got(k('hit', 1500, 1500, per='combo')), ('may', 'roll', None, None))  # одно — 750: не «убьёт»
+        self.assertEqual(got(k('hit', 2000, 2000, per='combo')), ('one', '', None, None))
+
+    def test_level_words(self):
+        """СМЕРТЕЛЬНО — есть удар «убьёт»; ТЯЖЕЛО — есть «может убить»; СНОСНО — самый сильный от половины запаса; ЛЕГКО —
+        меньше. Тир: СМЕРТЕЛЬНО — боссов с «убьёт» половина и больше; ТЯЖЕЛО — есть босс с «убьёт» или «может убить»."""
+        row = lambda cls, pct: {'cls': cls, 'pct': pct}      # noqa: E731
+        self.assertEqual(bd.level_of([row('safe', 49), row('safe', 10)]), 'easy')
+        self.assertEqual(bd.level_of([row('safe', 50), row('safe', 10)]), 'fair')
+        self.assertEqual(bd.level_of([row('may', 120), row('safe', 10), row('safe', 10)]), 'hard')
+        self.assertEqual(bd.level_of([row('one', 120), row('safe', 10), row('safe', 10)]), 'deadly')
+        self.assertIsNone(bd.level_of([]))
+        self.assertEqual(bd.stage_level({'one': 5, 'may': 0, 'safe': 5}, False), 'deadly')
+        self.assertEqual(bd.stage_level({'one': 4, 'may': 0, 'safe': 5}, False), 'hard')
+        self.assertEqual(bd.stage_level({'one': 0, 'may': 1, 'safe': 9}, False), 'hard')
+        self.assertEqual(bd.stage_level({'one': 0, 'may': 0, 'safe': 9}, True), 'fair')
+        self.assertEqual(bd.stage_level({'one': 0, 'may': 0, 'safe': 9}, False), 'easy')
+
+
+    def test_types_of_each_hit(self):
+        """Чем бьёт удар (слова автора 2026-12-03: «тип удара нужно как на сайте "красить цветом стихии"»): типы урона,
+        что что-то снимают герою, больший вклад первым. Сивора — «холод, физический»; при иммунитете к хаосу хаоса нет."""
+        ru = DATA.lang('ru')
+        self.assertEqual(bd.block(DATA, ['syvora'], 65, H61, ru)['rows'][0]['types'], ['cold', 'physical'])
+        lead = hero(956, 854, 630, 26, 28, 45, 0)
+        self.assertIn('chaos', bd.block(DATA, ['thariel'], 65, lead, ru)['rows'][0]['types'])
+        ci = bd.hero_of({'life': 956, 'es': 854, 'armour': 630, 'res_fire': 26, 'res_cold': 28, 'res_lightning': 45,
+                         'res_chaos': 0}, {}, ci=True)
+        self.assertFalse(any('chaos' in r['types'] for r in bd.block(DATA, ['thariel'], 65, ci, ru)['rows']))
+
+    def test_percent_never_argues_with_the_kind(self):
+        """Доля для страницы — до десятой, но меньше 100 не становится 100 (99,96 → 99,9; правка ведущей после пробы):
+        удар «не убьёт» на 99,5–99,9% запаса страница не пишет «100%». На всех боссах карт T1 / T6 у героев тестов:
+        число строки меньше 100 — у «не убьёт» и у ударов, что снимают меньше запаса; «от N%» — меньше 100."""
+        self.assertEqual((bd.shown(99.96), bd.shown(99.94), bd.shown(100.04), bd.shown(37.26)), (99.9, 99.9, 100.0, 37.3))
+        ru = DATA.lang('ru')
+        checked = 0
+        for h in (H61, H64, AUTHOR):
+            for level in (65, 70):
+                for st in (None, {'dmg': 24}):
+                    for s in DATA.maps:
+                        rows = bd.rows_of(DATA, DATA.bosses[s], level, h, st)
+                        for r, out in zip(rows, (bd.row_out(DATA, r, h, ru, st) for r in rows)):
+                            if r['pct'] < 100:
+                                self.assertLess(out['pct'], 100, (s, r['key']))
+                            if r['why'] == 'roll':
+                                self.assertLess(out['lo'], 100, (s, r['key']))
+                            checked += 1
+        self.assertGreater(checked, 5000)
+
+    def test_old_catalogue_invents_no_kinds(self):
+        """Каталог формата 1 (низа разброса нет): вид удара не выдумывается — бой без счёта (страница: «данных об ударах
+        нет»), у тира и камня счёта нет, строки сравнения нет."""
+        body = json.loads(gzip.decompress((Path(CAT['dir']) / 'bosses.json.gz').read_bytes()).decode('utf-8'))
+        body['version'] = 1
+        for b in body['bosses'].values():
+            for a in b['attacks']:
+                a['lv'] = {lv: e[:2] for lv, e in a['lv'].items()}
+        old = bd.Data(body)
+        ru = old.lang('ru')
+        self.assertFalse(old.kinds)
+        self.assertIsNone(bd.block(old, ['tetzcatl'], 65, AUTHOR, ru))
+        self.assertIsNone(bd.tier_block(old, AUTHOR, 65, ru))
+        self.assertIsNone(bd.stone_tier(old, AUTHOR, 65, ru, {'dmg': 7}, {}))
+        self.assertIsNone(bd.stage_counts(old, AUTHOR, 65))
+        self.assertTrue(DATA.kinds)
+
+    def test_boss_defence(self):
+        """Защита босса — его сопротивления из таблиц игры (расчёт сайта): числа как есть; пусто — сопротивлений нет
+        (Тьерни); у пары одной карты — каждому своё; у монстров боя разные (ключа в файле нет) — строки нет."""
+        ru = DATA.lang('ru')
+        self.assertEqual(bd.resist_of(DATA, ['tierney'], ru), [{'name': 'Тьерни Возненавидевший', 'res': {}}])
+        pair = bd.resist_of(DATA, ['precursor-displacer', 'precursor-extractor'], ru)
+        self.assertEqual(len(pair), 2)
+        unknown = [s for s, b in DATA.bosses.items() if 'resist' not in b]
+        self.assertTrue(unknown)
+        self.assertEqual(bd.resist_of(DATA, unknown[:1], ru), [])
+
+    def test_damage_by_type_adds_up(self):
+        """Урон по типам (type_split) в сумме — то же число, что счёт удара (split), у всех боссов на всех уровнях расчёта,
+        у всех героев тестов, без камня и с каждым камнем: типы ничего не прибавляют и не теряют."""
+        for h in (H61, H17, H82, hero(956, 854, 630, 26, 28, 45, 0)):
+            for slug, b in DATA.bosses.items():
+                for level in sorted({L for p in b['places'] for L in p['levels']} | set(b['levels'])):
+                    for how, n, _per, types, _a in bd.threats(DATA, b, level):
+                        for st in [None] + ALL_STONES:
+                            other, chaos = bd.split(DATA, how, n, types, h, st)
+                            got = sum(bd.type_split(DATA, how, n, types, h, st).values())
+                            self.assertAlmostEqual(got, other + chaos, delta=1e-6 * max(1.0, other + chaos))
+
+    def test_map_bosses_of_a_tier(self):
+        """«Боссы карт T1» нынешнего героя макета: у 60 из 85 есть удар «убьёт», у 21 — только «может убить» (вместе — 81,
+        прежнее «с одного удара убьют 81»); в одеянии — 33 и 41 (прежние 74). Как защититься от боссов тира, у тира нет
+        (совет «чем добрать» — дело «Крафта»)."""
+        t = bd.tier_block(DATA, H61, 65, DATA.lang('ru'))
+        self.assertEqual((t['lv'], t['c'], t['m']), ('deadly', {'one': 60, 'may': 21, 'safe': 4}, 85))
+        self.assertEqual(bd.stage_counts(DATA, H61_ROBE, 65), {'one': 33, 'may': 41, 'safe': 11})
+        self.assertFalse({'levers', 'all', 'allShow'} & set(t))
+        self.assertEqual([(g['lv'], g['n']) for g in t['groups']], [('deadly', 60), ('hard', 21), ('fair', 4)])
+        pair = next(r for r in t['maps'] if ' и ' in r['boss'])
+        self.assertEqual(len(pair['keys']), 2)
+        self.assertEqual(pair['m'], sum(len(bd.rows_of(DATA, DATA.bosses[s], 65, H61)) for s in pair['keys']))
+
+    def test_search_rows_are_maps(self):
+        """Поиск «Карта или босс» (правка ведущего 5): строка — карта. Варианты одной карты — одна строка, удары каждого
+        босса по разу («Медная цитадель» — обычная и квестовая; «Залы матриарха»); пара одной зоны — одна строка, удары
+        обоих по разу; разные карты с одним названием — разные строки, у каждой биомы её зон названиями игры по порядку
+        сайта («Ручей» — Creek и Spring; «Башня Предтеч» — обычная и первая башня атласа, у той биома нет)."""
+        if not DATA.biomes:
+            self.skipTest('в файле ударов нет биомов')
+        ru = DATA.lang('ru')
+        bosses, _n = bd.stage(DATA, H61, 65)
+        rows = bd.map_rows(DATA, bosses, ru)
+        hits = {s: len(r) for s, _l, _k, _m, r in bosses}
+        for r in rows:
+            self.assertEqual(r['m'], sum(hits[s] for s in r['keys']), r['map'])        # каждый босс — по разу
+        by = {}
+        for r in rows:
+            by.setdefault(r['map'], []).append(r)
+        copper = by['Медная цитадель']
+        self.assertEqual([x['keys'] for x in copper], [['jamanra-the-abomination-map']])
+        self.assertEqual(copper[0]['m'], hits['jamanra-the-abomination-map'])
+        self.assertNotIn('biomes', copper[0])                                            # не одноимённая — без скобок
+        self.assertEqual([x['keys'] for x in by['Залы матриарха']], [['phya']])
+        creek = {tuple(x['biomes']): x['keys'] for x in by['Ручей']}
+        self.assertEqual(creek, {('Лес', 'Остров', 'Крепость Разлома'): ['tierney'],
+                                 ('Пустыня', 'Крепость Разлома'): ['manassa']})
+        # английские названия карты и босса — поле «Карта или босс» ищет и по ним; на английской странице их нет
+        self.assertEqual(sorted(x['mapEn'] for x in by['Ручей']), ['Creek', 'Spring'])
+        self.assertEqual((copper[0]['mapEn'], copper[0]['bossEn']), ('The Copper Citadel', 'Jamanra, the Abomination'))
+        self.assertTrue(all(x.get('mapEn') and x.get('bossEn') for x in rows))
+        self.assertFalse(any('mapEn' in x or 'bossEn' in x for x in bd.map_rows(DATA, bosses, DATA.lang('en'))))
+        tower = by['Башня Предтеч']
+        self.assertEqual([(x['biomes'], sorted(x['keys'])) for x in tower],
+                         [(['Гора', 'Трава', 'Лес', 'Болото', 'Пустыня'], ['precursor-displacer', 'precursor-extractor']),
+                          ([], ['karash'])])
+        self.assertEqual(tower[0]['m'], hits['precursor-displacer'] + hits['precursor-extractor'])
+        # на каждом языке: строк столько же (карта — одна и та же), одноимённые — только со скобками
+        for code in DATA.langs:
+            got = bd.map_rows(DATA, bosses, DATA.lang(code))
+            self.assertEqual(len(got), len(rows), code)
+            names = [x['map'] for x in got]
+            for x in got:
+                self.assertEqual('biomes' in x, names.count(x['map']) > 1, (code, x['map']))
+
+    def test_where_it_is_safer(self):
+        """«Где безопаснее» нынешнего героя макета на T1 — как на картинке макета (shots/9): биом · карты, где ни один удар
+        босса не «убьёт» и не «может убить», из всех карт биома · их названия · доля таких ударов; первым — где доля таких
+        карт выше; вода и океан (один набор карт) — одной строкой; биомы без таких карт — в конце. Смысл прежний: «убьёт» и
+        «может убить» вместе — прежнее «убьёт», числа те же."""
+        if not DATA.biomes:
+            self.skipTest('в файле ударов нет биомов')
+        ru = DATA.lang('ru')
+        rows = bd.tier_block(DATA, H61, 65, ru)['biomes']
+        got = [(len(b['safe']), b['maps'], b['safe'], round(b['share'] * 100)) for b in rows]
+        # карты — как в макете; доля убивающих ударов — на 1–2 выше: хаос снимает энергощит вдвое (правка 8)
+        self.assertEqual(got[:5], [(3, 33, ['Оранжерея', 'Паучьи леса', 'Форт'], 47), (2, 23, ['Морг', 'Оранжерея'], 44),
+                                   (2, 30, ['Морг', 'Форт'], 54), (2, 39, ['Паучьи леса', 'Форт'], 45),
+                                   (2, 50, ['Паучьи леса', 'Форт'], 43)])
+        self.assertEqual([b['name'] for b in rows[:3]], ['Лес', 'Болото', 'Трава'])       # названия игры (узел атласа)
+        self.assertEqual(sorted(b['maps'] for b in rows[5:]), [6, 7, 8, 14, 22, 32])
+        self.assertTrue(all(not b['safe'] for b in rows[5:]))
+        water = next(b for b in rows if b['name'].startswith('Вода'))
+        self.assertEqual(water['name'].count(' и '), 1)                                    # вода и океан — одной строкой
+        # на картах, названных в строке биома, не убивает ни один удар ни одного босса этой карты
+        bosses, _n = bd.stage(DATA, H61, 65)
+        kills = {p['name'][ru] for s, _l, c, _m, _r in bosses if c['one'] or c['may'] for p in DATA.bosses[s]['places']}
+        self.assertFalse({m for b in rows for m in b['safe']} & kills)
+
+    def test_chaos_removes_energy_shield_twice(self):
+        """Правка 8 (вики игры, «Energy shield»: хаос снимает энергощит вдвое). Случай ведущей — герой 956 + 854, броня
+        630, сопротивления 26 / 28 / 45 / 0, T1: «Рывок» Тариэля — по герою физический 614 и хаос 994; прежде 1 608 = 89%,
+        «не убьёт»; по правилу щит 854 гасит лишь 427 хаоса — снимает 2 035 = 112%, «может убить» (только критом). Тир:
+        «убьёт» или «может убить» — у 78 из 85; «Эвелин» — 5 из 8, «Грессор-Кул» — 4 из 16, «Тариэль» — 1 из 8;
+        «Риверхолд» и «Снегопад» больше не безопасны."""
+        lead = hero(956, 854, 630, 26, 28, 45, 0)
+        dash = next(r for r in bd.rows_of(DATA, DATA.bosses['thariel'], 65, lead) if r['key'] == 'dash')
+        self.assertEqual((round(dash['o']), round(dash['c']), round(dash['value']), round(dash['pct']), dash['cls'], dash['why']),
+                         (614, 994, 2035, 112, 'may', 'crit'))
+        bosses, c = bd.stage(DATA, lead, 65)
+        self.assertEqual((c, len(bosses)), ({'one': 46, 'may': 32, 'safe': 7}, 85))
+        ru = DATA.lang('ru')
+        count = {DATA.bosses[s]['name'][ru]: (c['one'] + c['may'], m) for s, _l, c, m, _r in bosses}
+        self.assertEqual((count['Эвелин, Увядшая роза'], count['Грессор-Кул, Высший'], count['Тариэль, Наваждение теней']),
+                         ((5, 8), (4, 16), (1, 8)))
+        if DATA.biomes:
+            safe = {m for b in bd.tier_block(DATA, lead, 65, ru)['biomes'] for m in b['safe']}
+            self.assertFalse({'Риверхолд', 'Снегопад'} & safe)
+        # правило: удар — O + C + min(C, щит / 2); урон во времени и луч — щит уходит со скоростью O + 2C, здоровье — O + C
+        h = hero(100, 100, 0, 0, 0, 0, 0)
+        self.assertAlmostEqual(bd.through('hit', 50, 40, h), 50 + 40 + 40)
+        self.assertAlmostEqual(bd.through('hit', 50, 120, h), 50 + 120 + 50)
+        self.assertAlmostEqual(bd.through('dot', 0, 100, h), 200 / (100 / 200 + 100 / 100))     # 1,5 с — может убить
+        self.assertAlmostEqual(bd.through('hit', 50, 40, hero(100, 0, 0, 0, 0, 0, 0)), 90)      # без щита — как было
+        # иммунитет к хаосу: здоровье 1 (модель героя узел не знает), урон хаосом 0 — «Рывок» снимает только 614
+        ci = bd.hero_of({'life': 956, 'es': 854, 'armour': 630, 'res_fire': 26, 'res_cold': 28, 'res_lightning': 45,
+                         'res_chaos': 0}, {}, ci=True)
+        self.assertEqual((ci['life'], ci['pool'], ci['ci']), (1, 855, True))
+        dash = next(r for r in bd.rows_of(DATA, DATA.bosses['thariel'], 65, ci) if r['key'] == 'dash')
+        self.assertEqual((round(dash['value']), dash['c']), (614, 0.0))
+
+    def test_chaos_rule_never_counts_fewer(self):
+        """Правило хаоса только добавляет опасности: у всех боссов на всех уровнях расчёта и у всех героев тестов число
+        «по вам» не меньше прежнего (O + C)."""
+        for h in (H61, H17, H82, H61_ROBE, hero(956, 854, 630, 26, 28, 45, 0)):
+            for slug, b in DATA.bosses.items():
+                for level in sorted({L for p in b['places'] for L in p['levels']} | set(b['levels'])):
+                    for how, n, _per, types, _a in bd.threats(DATA, b, level):
+                        other, chaos = bd.split(DATA, how, n, types, h)
+                        v = bd.through(how, other, chaos, h)
+                        self.assertGreaterEqual(v + 1e-9, other + chaos, (slug, level))
+
+
+@unittest.skipIf(DATA is None, 'в каталоге нет файла ударов (catalog/build_bosses.py)')
+class FightTest(unittest.TestCase):
+    def test_fight_level(self):
+        """Уровень боя: зона уже была — её уровень из лога (не посчитан — ближайший выше); пара Дрейвен — Азиния до входа —
+        худший; интерлюдия — её прибавка по логу или +4 за каждую другую начатую; карта — уровень зоны карты."""
+        asinia, lythara, rudja, syvora = (DATA.bosses[s] for s in ('asinia', 'lythara', 'rudja', 'syvora'))
+        self.assertEqual(bd.fight_level(rudja, 'G2_10_2', {}), 18)
+        self.assertEqual(bd.fight_level(asinia, 'G1_9', {}), 9)
+        self.assertEqual(bd.fight_level(asinia, 'G1_9', {'G1_9': 8}), 8)
+        self.assertEqual(bd.fight_level(lythara, 'P3_2', {}, {}), 54)
+        self.assertEqual(bd.fight_level(lythara, 'P3_2', {}, {'P1': 0}), 58)
+        self.assertEqual(bd.fight_level(lythara, 'P3_2', {}, {'P1': 0, 'P2': 4}), 62)
+        self.assertEqual(bd.fight_level(lythara, 'P3_2', {}, {'P3': 4}), 58)
+        self.assertEqual(bd.fight_level(lythara, 'P3_2', {'P3_2': 57}), 58)          # не посчитан — ближайший выше
+        self.assertEqual(bd.fight_level(syvora, 'MapRugosa', {'MapRugosa': 70}), 70)
+        self.assertEqual(bd.interlude_shift({'P1_2': 58, 'G1_1': 1}, {'P1_2': 54, 'G1_1': 1}), {'P1': 4})
+
+    def test_zone_bosses(self):
+        """Зона → босс: id монстров зоны (areas.json) → записи расчёта; монстр нескольких записей — та, у которой эта зона
+        среди мест, иначе пара, что накрывает больше монстров зоны; запись, накрытая парой, — не отдельно."""
+        areas = CAT['areas']
+        self.assertEqual(DATA.zone_bosses('MapRugosa', areas['MapRugosa']['bosses']), ['syvora'])
+        self.assertEqual(sorted(DATA.zone_bosses('MapAridPlains', areas['MapAridPlains']['bosses'])), ['akthi', 'anundr'])
+        self.assertEqual(DATA.zone_bosses('P2_4', areas['P2_4']['bosses']), ['akthi-and-anundr'])
+        # босс события зоны (Возделанный леший в «Охотничьих угодьях») в данных зоны не стоит — босс зоны один
+        self.assertEqual(DATA.zone_bosses('G1_11', areas['G1_11']['bosses']), ['crowbell'])
+        self.assertEqual(DATA.zone_bosses('G1_town', []), [])
+        self.assertEqual(DATA.joined_name(['akthi', 'anundr'], DATA.lang('ru')).count(' и '), 1)
+
+
+# Окно путевого камня (задание work/bestiary/TASK-waystone-2026-12-03.md): герой и камень макета
+# work/bestiary/waystone-mock/tools (hero.json, stone.txt) — числа переписаны сюда
+H64 = hero(956, 854, 627, 26, 28, 45, 0)
+STONE = {'extra': {'chaos': 8}, 'critm': 13, 'pen': 7, 'maxres': 4}
+SINGLES = {'chaos': {'extra': {'chaos': 8}}, 'crit': {'critm': 13}, 'pen': {'pen': 7}, 'maxres': {'maxres': 4}}
+# свойства камня, меняющие удар, — наибольшие числа полосы T16 (данные игры): с ними счёт не меньше, чем без камня
+ALL_STONES = [{'dmg': 24}, {'extra': {'fire': 24}}, {'extra': {'cold': 24}}, {'extra': {'lightning': 24}},
+              {'extra': {'chaos': 24}}, {'critm': 30}, {'pen': 16}, {'maxres': 10}, {'abreak': True},
+              {'dmg': 24, 'extra': {'fire': 24, 'chaos': 24}, 'critm': 30, 'pen': 16, 'maxres': 10, 'abreak': True}]
+
+
+@unittest.skipIf(DATA is None, 'в каталоге нет файла ударов (catalog/build_bosses.py)')
+class StoneTest(unittest.TestCase):
+    def test_mock_case(self):
+        """Камень макета (доп. хаос 8%, бонус крита +13%, пробивание 7%, −4% максимума) на герое макета, T2 (зона 66):
+        боссов с ударом «убьёт» — 57 из 85, только «может убить» — 25 (вместе 82, как прежнее «убьют 82»); без камня — 48
+        и 30, как у блока боссов «Игры»; прибавка урона по герою: хаос +17% (у макета 18%: по правилу игры прибавку «в виде
+        доп. урона» получают только попадания), крит +10%, пробивание +3%, максимум сопротивлений — 0; «Ручей» Тьерни:
+        «Удар по земле» 92% → 118%, «может убить» только критом."""
+        li = DATA.lang('ru')
+        got = bd.stone_tier(DATA, H64, 66, li, STONE, SINGLES)
+        self.assertEqual((got['c'], got['m'], got['c0'], got['lv']),
+                         ({'one': 57, 'may': 25, 'safe': 3}, 85, {'one': 48, 'may': 30, 'safe': 7}, 'deadly'))
+        self.assertEqual(got['c0'], bd.tier_block(DATA, H64, 66, li)['c'])
+        self.assertEqual({k: round(v) for k, v in got['more'].items()}, {'chaos': 17, 'crit': 10, 'pen': 3, 'maxres': 0})
+        self.assertEqual(got['more']['maxres'], 0.0)
+        creek = next(m for m in got['maps'] if m['map'] == 'Ручей' and 'Лес' in m['biomes'])
+        self.assertEqual((creek['c'], creek['m'], creek['c0']), ({'one': 0, 'may': 1, 'safe': 7}, 8, {'one': 0, 'may': 0, 'safe': 8}))
+        top = got['hits'][creek['keys'][0]][0]
+        self.assertEqual((top['name'], round(top['pct']), round(top['pct0']), top['cls'], top['why']),
+                         ('Удар по земле', 118, 92, 'may', 'crit'))
+        self.assertEqual(top['types'], ['physical', 'chaos'])          # «Удар по земле» с доп. хаосом камня
+        self.assertNotIn('lever', creek)                                     # ступени «как защититься» нет
+        self.assertFalse({'biomes', 'groups'} & set(got))                     # «Где безопаснее» — не в карточке камня
+
+    def test_without_stone_is_the_block(self):
+        """Без свойств, меняющих удар, — числа блока боссов, число в число: пустой камень, камень с нулями; «без камня» у
+        каждой карты и каждого удара — счёт блока."""
+        li = DATA.lang('ru')
+        for h in (H61, H17, H82, H64):
+            for level in (65, 70, 80):
+                base, n = bd.stage(DATA, h, level)
+                for st in (None, {}, {'dmg': 0, 'pen': 0, 'maxres': 0, 'critm': 0, 'extra': {}}):
+                    got, m = bd.stage(DATA, h, level, st)
+                    self.assertEqual(m, n)
+                    self.assertEqual([[(r['value'], r['cls'], r['why']) for r in x[4]] for x in got],
+                                     [[(r['value'], r['cls'], r['why']) for r in x[4]] for x in base])
+                tier = bd.stone_tier(DATA, h, level, li, STONE, {})
+                self.assertEqual(tier['c0'], n)
+                rows = {s: rows for s, _lv, _c, _m, rows in base}
+                for mp in tier['maps']:
+                    self.assertEqual(mp['c0'], bd.tally([r for s in mp['keys'] for r in rows[s]]))
+                for s, hits in tier['hits'].items():
+                    self.assertEqual(sorted(round(r['pct0'], 1) for r in hits), sorted(round(r['pct'], 1) for r in rows[s]))
+
+    def test_rules_of_the_game(self):
+        """Правила игры: доп. урон и пробивание — только у попаданий (вики, «Damage conversion», «Penetration»), пробивание
+        — не ниже 0%; минус к максимуму — и хаосу («maximum Player Resistances»); пробой брони — брони нет; бонус крита — к
+        множителю крита попаданий."""
+        h = hero(1000, 0, 2000, 5, -10, 80, 75)
+        hit = [('cold', 100.0), ('fire', 100.0), ('physical', 300.0)]
+        o0, c0 = bd.parts(hit, h, 1.0, 'dot')
+        self.assertEqual(bd.stone_parts(hit, h, 1.0, 'dot', {'extra': {'chaos': 20}, 'pen': 10}), (o0, c0))
+        # попадание: огонь 5% − 10 → 0% (не ниже нуля), холод −10% пробиванием не трогается
+        o1, _c = bd.stone_parts([('fire', 100.0)], h, 1.0, 'hit', {'pen': 10})
+        self.assertAlmostEqual(o1, 100.0)
+        o1, _c = bd.stone_parts([('cold', 100.0)], h, 1.0, 'hit', {'pen': 10})
+        self.assertAlmostEqual(o1, 110.0)
+        # доп. урон: 20% ВСЕГО урона удара сверху хаосом (500 × 0,2 = 100 хаоса при 75% → 25)
+        _o, c1 = bd.stone_parts(hit, h, 1.0, 'hit', {'extra': {'chaos': 20}})
+        self.assertAlmostEqual(c1, 25.0)
+        # максимум ниже на 10: молния 80 → 65, хаос 75 → 65
+        o1, c1 = bd.stone_parts([('lightning', 100.0), ('chaos', 100.0)], h, 1.0, 'hit', {'maxres': 10})
+        self.assertAlmostEqual((o1, c1), (35.0, 35.0))
+        # пробой брони: физический удар как у героя без брони
+        self.assertEqual(bd.stone_parts([('physical', 300.0)], h, 1.0, 'hit', {'abreak': True}),
+                         bd.parts([('physical', 300.0)], dict(h, armour=0), 1.0, 'hit'))
+        # бонус крита — к множителю крита попадания, не урона во времени
+        a = next(x for x in DATA.bosses['syvora']['attacks'] if x['lv'].get('65') and x['lv']['65'][0] == 'hit')
+        how, types = a['lv']['65'][0], sorted(a['lv']['65'][1].items())
+        n = a.get('hits') or 1
+        base = bd.split(DATA, how, n, types, dict(h, armour=0))
+        more = bd.split(DATA, how, n, types, dict(h, armour=0), {'critm': 30})
+        self.assertAlmostEqual(sum(more) / sum(base), (DATA.crit + 0.3) / DATA.crit)
+
+    def test_stone_never_counts_fewer(self):
+        """Каждое свойство, меняющее удар, и все вместе, наибольшими числами T16, — на каждом ударе каждого босса карт
+        на уровнях 65, 72, 80 и на каждом герое: с камнем удар не меньше; боссов с «убьёт» не меньше, с «убьёт» или «может
+        убить» — тоже; прибавка не отрицательна."""
+        errors = []
+        for h in (H61, H17, H82, H64, hero(1, 3000, 0, 75, 75, 75, 75), hero(5000, 0, 20000, -30, -30, -30, -60)):
+            for level in (65, 72, 80):
+                before = bd._values(DATA, h, level, None)
+                for st in ALL_STONES:
+                    after = bd._values(DATA, h, level, st)
+                    errors += [(level, st) for a, b in zip(before, after) if b < a - 1e-9]
+                    a, b = bd.stage_counts(DATA, h, level), bd.stage_counts(DATA, h, level, st)
+                    if b['one'] < a['one'] or b['one'] + b['may'] < a['one'] + a['may']:
+                        errors.append(('count', level, st))
+                    if bd.more(before, after) < 0:
+                        errors.append(('more', level, st))
+        self.assertEqual(errors[:5], [])
+
+
+@unittest.skipIf(DATA is None, 'в каталоге нет файла ударов (catalog/build_bosses.py)')
+class SiteTest(unittest.TestCase):
+    def test_numbers_equal_the_site(self):
+        """Сверка с сайтом по ВСЕМ ударам всех боссов на всех уровнях: число программы при сопротивлениях 0% (карты и
+        верховные — 75%), без брони и без крита равно числу таблицы сайта (work/site/tools/bosses/pages.py: Section.danger
+        — top), серия — всей серией."""
+        root = HERE.parent
+        pages_dir = root / 'work' / 'site' / 'tools' / 'bosses'
+        calc = root / 'work' / 'site' / 'src' / 'bosses' / ('calc-%s.json' % DATA.game)
+        if not calc.is_file() or not (pages_dir / 'pages.py').is_file():
+            self.skipTest('нет расчёта сайта рядом (work/site)')
+        sys.path.insert(0, str(pages_dir))
+        import pages
+        site = json.loads(calc.read_text(encoding='utf-8'))['bosses']
+        sec = pages.Section.__new__(pages.Section)
+        sec.crit = 1 + json.loads(calc.read_text(encoding='utf-8'))['head'].get('critBonus', 30) / 100.0
+        crit, DATA.crit = DATA.crit, 1.0
+        checked = 0
+        try:
+            for slug, b in site.items():
+                mine = DATA.bosses[slug]
+                res = sec.res(b)
+                h = hero(10 ** 9, 0, 0, res, res, res, res)
+                # удары в файле — в том же порядке, что в расчёте (под сомнением в файл не идут: на 0.5.5.10 таких нет)
+                shown = [a for a in b['attacks'] if not any(e.get('rules') or e.get('doubt') for e in a['levels'].values())]
+                self.assertEqual([a['key'] for a in shown], [x['key'] for x in mine['attacks']], slug)
+                for a, m in zip(shown, mine['attacks']):
+                    self.assertEqual(set(m['lv']), set(a['levels']), '%s %s' % (slug, a['key']))
+                    for level, e in a['levels'].items():
+                        want = sec.danger(a, e, res, 'ru')['top']
+                        how, n = m['lv'][level][0], m.get('hits') or 1
+                        got = bd.value(DATA, how, n, sorted(m['lv'][level][1].items()), h)
+                        self.assertAlmostEqual(got, want, delta=max(0.01, abs(want) * 1e-9), msg='%s %s %s' % (slug, a['key'], level))
+                        checked += 1
+        finally:
+            DATA.crit = crit
+        self.assertGreater(checked, 14000)
+
+
+if __name__ == '__main__':
+    unittest.main()

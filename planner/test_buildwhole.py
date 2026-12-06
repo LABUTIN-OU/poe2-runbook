@@ -281,6 +281,25 @@ class GameFactsTest(unittest.TestCase):
         self.assertEqual((facts['Kelari']['sockets'], facts['Kelari']['level'], 'spirit' in facts['Skeletal Reaver']),
                          ({'3': 36, '4': 64, '5': 90}, 0, False))
 
+    def test_socket_numbers_follow_the_route(self):
+        """Номер гнезда — по порядку маршрута (ladders.order): гнездо, камень которого нужен раньше, — первое, как бы
+        камни ни лежали в файле; замена — в своём гнезде."""
+        cat = copy.deepcopy(self.cat)
+        cat['gems']['SkillGemSkeletalReaver'] = {'name': 'Skeletal Reaver', 'type': 'active', 'level': 3}
+        cat['rules']['gemSockets'] = {'orbs': {'3': "Lesser Jeweller's Orb", '4': "Greater Jeweller's Orb"}}
+        steps = [{'id': s} for s in ('a', 'b', 'c', 'd', 'e')]
+        sup = lambda gid, part, need: {'id': gid, 'kind': 'support', 'for': 'skill-reaver', 'part': part, 'title': gid,   # noqa: E731
+                                       'need': need}
+        raw = {'slots': [], 'steps': steps, 'goals': [
+            {'id': 'skill-reaver', 'kind': 'skill', 'title': 'Скелет-разоритель (Skeletal Reaver)', 'need': 'a'},
+            sup('late', 'x', 'e'), sup('mid', 'y', 'c'), sup('early', 'z', 'a'), sup('early-2', 'z', 'd'), sup('next', 'w', 'b')]}
+        got = {g['id']: g for g in gamedata.with_facts(cat, raw)['goals']}
+        # по маршруту: z (a) — 1, w (b) — 2, y (c) — 3, x (e) — 4; замена early-2 — в гнезде 1
+        self.assertEqual([got[x].get('socket') for x in ('early', 'early-2', 'next')], [None] * 3)
+        self.assertEqual((got['mid']['socket']['n'], got['late']['socket']['n']), (3, 4))
+        # порядок целей в плане не меняется: номер гнезда — справка, а не перестановка
+        self.assertEqual([g['id'] for g in gamedata.with_facts(cat, raw)['goals']], [g['id'] for g in raw['goals']])
+
 
 class NamedBaseTest(unittest.TestCase):
     """Что о предмете цели говорит её название: базу из данных игры — точную или любую из семейства; от неё
@@ -503,12 +522,12 @@ class FileTest(unittest.TestCase):
         cat['lang']['ru']['stats'].setdefault('cold', ['#% к сопротивлению холоду'])
         defs = [{'id': 'elem', 'name': 'Стихии', 'lines': ['cold', 'fire']}]
         merged, _ = gamedata.with_stats(cat, defs)
-        stages = [{'id': 'start', 'name': 'Кампания', 'stats': ['res_cold', 'life', 'elem']}]
+        stages = [{'id': 'start', 'name': 'Кампания', 'stats': {'order': [], 'sum': ['res_cold', 'life', 'elem'], 'tie': []}}]
         sec, problems = buildplan.check({'title': ' Новый ', 'hero': {'class': 'Witch', 'ascendancy': 'Lich'}, 'statDefs': defs, 'stages': stages},
                                         plan, merged, build=build, route=tb.GOALS_ROUTE, geo=GEO)
         self.assertEqual(problems, [])
         self.assertEqual((sec['title'], sec['hero'], sec['statDefs']), ('Новый', {'class': 'Witch', 'ascendancy': 'Lich'}, defs))
-        self.assertEqual(sec['stages'][0]['stats'], ['res_cold', 'life', 'elem'])
+        self.assertEqual(sec['stages'][0]['stats'], {'order': [], 'sum': ['res_cold', 'life', 'elem'], 'tie': []})
         # без своего стата в каталоге этап на него сослаться не может
         self.assertEqual(buildplan.check({'stages': stages}, plan, cat, build=build)[1], ['этап «Кампания»: стата «elem» нет в данных игры'])
         bad = buildplan.check({'title': '', 'hero': {'class': 'Nobody'}, 'statDefs': [{'id': 'life', 'name': 'x', 'lines': ['cold']}]},
@@ -562,7 +581,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(prop['text'], '#% увеличение урона хаосом')
         # герой, название, свой стат — и сразу этап и цель, которые на этот стат ссылаются
         defs = [{'id': 'chaos_dmg', 'name': 'Урон хаосом', 'lines': ['chaos_damage_+%']}]
-        stages = [{'id': 'start', 'name': 'Кампания', 'stats': ['res_cold', 'life', 'chaos_dmg']}]
+        stages = [{'id': 'start', 'name': 'Кампания', 'stats': {'order': [], 'sum': ['res_cold', 'life', 'chaos_dmg'], 'tie': []}}]
         goals = d['goals'] + [{'id': 'weapon-chaos-dmg-40', 'use': 'clearfell', 'slot': 'weapon', 'part': 'chaos_dmg', 'stat': 'chaos_dmg',
                                'min': 40, 'title': 'от 40%', 'need': 'maps'}]
         ok, problems = self.app.save_build({'title': 'Хаос', 'hero': {'class': 'Witch', 'ascendancy': 'Lich'}, 'statDefs': defs,
@@ -681,6 +700,39 @@ class TwinBaseTest(unittest.TestCase):
         self.assertTrue(slotwear.same_base(got['sky'], twin) and slotwear.same_base(twin, got['sky']))
         self.assertTrue(slotwear.same_base(got['sky'], {'title': 'Тиара небес (Skycrown Tiara)'}))
         self.assertFalse(slotwear.same_base(got['sky'], got['jade']))
+
+
+class StatFormTest(unittest.TestCase):
+    """Как игра пишет число стата: со знаком «+» — у стата, все строки аффиксов которого игра пишет «+#» («+2 к уровню всех
+    камней умений приспешников»); без знака — число самой вещи (энергощит, дух) и «увеличение на #%». Значение цели по
+    стату показывается так же («от +1»); редактор получает список таких статов (plus), чтобы так же его писать."""
+
+    def setUp(self):
+        self.cat = gamedata.load(Path(HERE).parent / 'catalog' / 'data')
+        if self.cat is None:
+            self.skipTest('нет каталога данных игры')
+
+    def test_sign_comes_from_the_game_lines(self):
+        plus = gamedata.plus_stats(self.cat)
+        self.assertLessEqual({'minion_level', 'life', 'mana', 'str', 'dex', 'int', 'res_fire', 'res_cold', 'res_lightning',
+                              'res_chaos'}, plus)
+        self.assertFalse({'es', 'armour', 'evasion', 'spirit', 'ally_damage', 'ally_crit', 'speed', 'block'} & plus)
+        # свой стат билда — по своим строкам: уровень чар пишется «+#», урон от чар — «#% увеличение»
+        own, problems = gamedata.with_stats(self.cat, [
+            {'id': 'spell_lvl', 'name': 'К уровню всех камней умений чар', 'lines': ['spell_skill_gem_level_+']},
+            {'id': 'spell_dmg', 'name': 'Увеличение урона от чар', 'lines': ['spell_damage_+%']}])
+        self.assertEqual(problems, [])
+        self.assertEqual({'spell_lvl', 'spell_dmg'} & gamedata.plus_stats(own), {'spell_lvl'})
+        self.assertIn('spell_lvl', buildplan.describe_goals(own, {}, {'goals': [], 'slots': []})['plus'])
+
+    def test_goal_value_in_the_game_form(self):
+        """Значение, которое редактор пишет сам («от» + число цели), — в виде игры; написанное автором иначе — как есть."""
+        def title(stat, low, text):
+            return gamedata.stat_title(self.cat, {'stat': stat, 'min': low, 'title': text})
+        self.assertEqual([title('minion_level', 1, 'от 1'), title('minion_level', 3, 'от +3'), title('res_fire', 30, 'от 30%'),
+                          title('es', 200, 'от 200'), title('ally_damage', 75, 'от 75%'), title('minion_level', 1.5, 'от 1.5'),
+                          title('minion_level', 2.0, 'от 2'), title('minion_level', 2, 'от 1'), title('minion_level', 2, 'хотя бы 2')],
+                         ['от +1', 'от +3', 'от +30%', 'от 200', 'от 75%', 'от +1.5', 'от +2', 'от 1', 'хотя бы 2'])
 
 
 if __name__ == '__main__':

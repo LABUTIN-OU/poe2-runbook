@@ -80,7 +80,7 @@ class WinClipboard:
         k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
         k.QueryFullProcessImageNameW.restype = w.BOOL
         k.CloseHandle.argtypes, k.CloseHandle.restype = [w.HANDLE], w.BOOL
-        # своя копия («Сравнить»): запомнить и вернуть буфер, нажать клавиши копии, где курсор
+        # своя копия («Сравнить»): запомнить и вернуть буфер, нажать клавиши копии; где курсор
         u.EnumClipboardFormats.argtypes, u.EnumClipboardFormats.restype = [w.UINT], w.UINT
         u.EmptyClipboard.restype = w.BOOL
         u.SetClipboardData.argtypes, u.SetClipboardData.restype = [w.UINT, w.HANDLE], w.HANDLE
@@ -164,8 +164,8 @@ class WinClipboard:
             self.user32.CloseClipboard()
 
     def cursor(self):
-        """Где сейчас курсор мыши на экране: (x, y) в точках экрана; None — узнать не удалось. По нему окно поверх игры
-        встаёт рядом с предметом, который скопировали."""
+        """Где сейчас курсор мыши на экране: (x, y) в точках экрана; None — узнать не удалось. На его высоте встаёт окно
+        ответа поверх игры — у предмета, который скопировали."""
         p = self._w.POINT()
         return (p.x, p.y) if self.user32.GetCursorPos(ctypes.byref(p)) else None
 

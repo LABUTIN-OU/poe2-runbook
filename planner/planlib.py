@@ -18,10 +18,16 @@ planfiles). Имя папки — id плана: по нему герой при
               из каталога: в файле плана его нет;
   from      — копия: {uid, title} плана, с которого её сделали.
 
-Файл плана для обмена — один JSON: {"format": FORMAT, "version": 1, "uid", "title", "groups",
+Файл плана для обмена — один JSON: {"format": FORMAT, "version": 1 или 2, "uid", "title", "groups",
 "route": текст файла маршрута, "build": текст файла билда}. Тексты идут как есть: у принятого плана файлы
 такие же, как у автора, и правки со страницы ложатся в них так же, как у него. Байты файла (bundle_bytes) у одного
 и того же плана всегда одни: по ним каталог планов узнаёт свою версию в библиотеке (bundle_sha).
+
+Версия файла (file_version) — что нужно программе, чтобы его прочесть: 3 — у умения билда названо, сколько духа оно
+занимает (spiritCost), или сколько приспешников призывает (minions) — их читает программа с 0.5.5.39 (limits.py); 2 — у
+билда этапы нового вида (с 0.5.5.37: список статов группами, свои списки слотов, buildstage); программа до этого на таком
+файле скажет «файл плана новее программы: обновите программу», а не замечание о полях. Иначе 1 — его читают все.
+Принимаются 1–3 (NEWEST).
 """
 import hashlib
 import json
@@ -38,6 +44,8 @@ import planguard
 from i18n import tr
 
 FORMAT = 'poe2-runbook-plan'
+NEWEST = 3      # самая новая версия файла плана, которую программа читает (file_version)
+FIELDS_3 = ('spiritCost', 'minions')    # поля умения, которые читает программа с 0.5.5.39: с ними файл плана — версии 3
 MANIFEST = 'plan.json'
 ROUTE, BUILD = 'route.json', 'build.json'      # части плана, который программа пишет сама (копия, присланный)
 # Шаблон кампании идёт с программой (knowledge/campaign.json, как справочник игры: одна версия на версию игры): маршрут
@@ -287,6 +295,25 @@ def create(root, title, route_text, build_text, groups=None, origin=None):
     return _make(root, free_id(root, title), route_text, build_text, manifest)
 
 
+def file_version(build_text):
+    """Версия файла плана по тексту билда: 3 — у умения названа цена духа или число приспешников (FIELDS_3: их читает
+    программа с 0.5.5.39), 2 — этапы нового вида (у этапа список статов группами или свои списки слотов: их читает
+    программа с 0.5.5.37), иначе 1. Билд не читается — 1 (ответит проверка при приёме)."""
+    try:
+        data = json.loads(build_text)
+        stages = data.get('stages') or []
+        goals = data.get('goals') or []
+    except (ValueError, AttributeError, TypeError):
+        return 1
+    if isinstance(goals, list) and any(isinstance(g, dict) and any(k in g for k in FIELDS_3) for g in goals):
+        return 3
+    if not isinstance(stages, list):
+        return 1
+    new = any(isinstance(st, dict) and (isinstance(st.get('stats'), dict) or st.get('slotStats') is not None)
+              for st in stages)
+    return 2 if new else 1
+
+
 def bundle(root, pid):
     """Файл плана pid для обмена (словарь FORMAT)."""
     path = manifest_path(root, pid)
@@ -296,7 +323,7 @@ def bundle(root, pid):
     route_text, build_text = _parts_text(path, rec['manifest'])
     info = summary(rec)
     m = rec['manifest']
-    return {'format': FORMAT, 'version': 1, 'uid': info['uid'] or '', 'title': info['title'],
+    return {'format': FORMAT, 'version': file_version(build_text), 'uid': info['uid'] or '', 'title': info['title'],
             'groups': m.get('groups') if isinstance(m.get('groups'), list) else [],
             'route': route_text, 'build': build_text}
 
@@ -335,7 +362,7 @@ def parse_bundle(data):
     маршрута и билда — того вида, что пишет сама программа (planguard), иначе план не принимается."""
     if not isinstance(data, dict) or data.get('format') != FORMAT:
         raise ValueError(tr('это не файл плана'))
-    if isinstance(data.get('version'), bool) or not isinstance(data.get('version'), int) or data['version'] > 1:
+    if isinstance(data.get('version'), bool) or not isinstance(data.get('version'), int) or data['version'] > NEWEST:
         raise ValueError(tr('файл плана новее программы: обновите программу'))
     texts, parsed = {}, {}
     for part, word in (('route', tr('маршрут')), ('build', tr('билд'))):

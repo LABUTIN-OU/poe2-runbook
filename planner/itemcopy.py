@@ -33,7 +33,9 @@
 Слова клиента — строки таблицы игры ClientStrings на языке клиента (каталог, слой языка: copy): копия читается
 на любом из десяти языков игры. Встроенные русские и английские — на случай, когда каталога нет.
 """
+import itertools
 import re
+import slotwear
 
 from i18n import tr
 
@@ -50,7 +52,7 @@ BUILTIN = {
            'unscalable': ' — Неизменяемое значение', 'prefix': 'Префикс "{0}"', 'suffix': 'Суффикс "{0}"',
            'implicit': 'Собственное свойство', 'enchant': 'Улучшение', 'crafted': 'Ремесленное {0}',
            'fractured': 'Расколотое {0}', 'desecrated': 'Очернённое {0}', 'tier': '(Уровень: {0})', 'rank': '(Ранг: {0})',
-           'uniqueMod': 'Уникальное свойство'},
+           'uniqueMod': 'Уникальное свойство', 'veiledPrefix': 'Очернённый префикс', 'veiledSuffix': 'Очернённый суффикс'},
     'en': {'class': 'Item Class', 'rarity': 'Rarity', 'ilvl': 'Item Level',
            'rarities': {'Normal': 'normal', 'Magic': 'magic', 'Rare': 'rare', 'Unique': 'unique'},
            'unidentified': 'Unidentified', 'corrupted': 'Corrupted', 'twice': 'Twice Corrupted',
@@ -58,7 +60,7 @@ BUILTIN = {
            'unscalable': ' — Unscalable Value', 'prefix': 'Prefix Modifier "{0}"', 'suffix': 'Suffix Modifier "{0}"',
            'implicit': 'Implicit Modifier', 'enchant': 'Enhancement', 'crafted': 'Crafted {0}',
            'fractured': 'Fractured {0}', 'desecrated': 'Desecrated {0}', 'tier': '(Tier: {0})', 'rank': '(Rank: {0})',
-           'uniqueMod': 'Unique Modifier'},
+           'uniqueMod': 'Unique Modifier', 'veiledPrefix': 'Desecrated Prefix', 'veiledSuffix': 'Desecrated Suffix'},
 }
 # Пометка в конце строки свойства — чем оно дано; у обычного аффикса пометки нет. Во всех клиентах — по-английски.
 MARKS = {'implicit': 'implicit', 'rune': 'rune', 'added rune': 'rune', 'enchant': 'enchant',
@@ -122,6 +124,9 @@ class CopyLang:
         self.unique = [w for w in (_word(labels.get('uniqueMod')),) + stems.get('unique', ()) if w]
         self.how = [(h, w) for h in HOWS for w in (_word(labels.get(h)),) + stems.get(h, ()) if w]
         self.tier, self.rank = _paren(labels.get('tier'), 'tier'), _paren(labels.get('rank'), 'rank')
+        # строка нераскрытого очернённого свойства («Очернённый префикс», «Desecrated Suffix») -> его сторона
+        self.veiled = {w: gen for gen, w in (('prefix', _norm(labels.get('veiledPrefix'))),
+                                             ('suffix', _norm(labels.get('veiledSuffix')))) if w}
 
     def is_corrupted(self, line):
         if line in (self.corrupted, self.twice):
@@ -144,6 +149,19 @@ def use_catalog(cat):
 def copy_lang(first):
     """Язык копии по её первой строке («Item Class: …»); не копия предмета — None."""
     return next((spec for spec in _LANGS if _after(first, spec.cls) is not None), None)
+
+
+def veiled(mod, lang=None):
+    """Нераскрытое очернённое свойство (задание 27): кость брошена, свойство ещё не раскрыто — у аффикса одна строка без
+    чисел, и это строка игры «Очернённый префикс» / «Очернённый суффикс» (таблица строк игры ClientStrings:
+    ItemDisplayVeiledPrefix / ItemDisplayVeiledSuffix; каталог — слой языка, copy) на языке клиента lang (у языка этих
+    строк нет или язык не известен — на любом). Сторона — 'prefix' | 'suffix'; не оно — None. Пока свойство не раскрыто,
+    его нет: у строки нет статов, мера сравнения её не считает; помощник крафта ведёт её к раскрытию."""
+    if not mod or mod.get('kind') != 'explicit' or len(mod.get('lines') or ()) != 1 or any(mod.get('values') or ()):
+        return None
+    text = _norm(' '.join(str(mod['lines'][0]).split()))
+    specs = [spec for spec in _LANGS if spec.lang == lang and spec.veiled] or _LANGS
+    return next((spec.veiled[text] for spec in specs if text in spec.veiled), None)
 
 
 RE_HEAD = re.compile(r'^\{\s*(.*?)\s*\}$')
@@ -347,7 +365,10 @@ def find_base(cat, lang, name):
 def family_of(cat, lang, mod, tags):
     """Семейство аффикса по его строкам на вещи: то же место (префикс / суффикс), столько же строк,
     каждая строка — одно из написаний своей строки семейства, и на базе с такими метками оно бывает
-    (так различаются «к броне» на доспехе и на поясе). None — такого семейства в каталоге нет."""
+    (так различаются «к броне» на доспехе и на поясе). None — такого семейства в каталоге нет.
+
+    Строки игра пишет в своём порядке, не в порядке семейства: у тройного аффикса «Верный» на доспехе — сначала броня
+    и энергощит числом, потом их процент. Поэтому годится любой порядок строк."""
     import gamedata
     texts = ((cat.get('lang') or {}).get(lang) or {}).get('stats') or {}
     shapes = [s.replace('+#', '#') for s in mod['shapes']]
@@ -355,7 +376,7 @@ def family_of(cat, lang, mod, tags):
         lines = fam.get('lines')
         if not lines or len(lines) != len(shapes) or (mod.get('gen') and fam['gen'] != mod['gen']):
             continue
-        for order in (lines, lines[::-1]):
+        for order in itertools.permutations(lines):
             if all(sh in texts.get(k, ()) for sh, k in zip(shapes, order)) and gamedata.tiers(fam, tags):
                 return key
     return None
@@ -384,6 +405,12 @@ def identify(cat, item):
     for m in item.get('mods') or []:
         m['fam'] = (family_of(cat, item['lang'], m, item['tags'])
                     if item['tags'] and m.get('kind') == 'explicit' else None)
+    # умения, которые даёт предмет, и их уровень — из строки «Дарует умение» (core: умение есть, пока предмет надет)
+    grants = gamedata.item_grants(cat, item)
+    if grants:
+        item['grants'] = grants
+    else:
+        item.pop('grants', None)
     return item
 
 
@@ -415,12 +442,41 @@ def same_item(a, b):
     return isinstance(a, dict) and isinstance(b, dict) and text(a) == text(b)
 
 
+def improved(a, b):
+    """b — тот же предмет, что a, только улучшенный сферами (его не снимали: время, когда его надели, остаётся —
+    server.wear). Та же база и тот же уровень предмета, и:
+      * редкий или уникальный — с тем же именем: имя редкого сферы не меняют (возвышение, хаос, руна);
+      * волшебный, ставший волшебным или редким, — все его свойства остались на месте: усиление, царская сфера,
+        сущность их только добавляют, а имя волшебного меняется с каждым свойством (у редкого оно новое). База
+        волшебного — по каталогу (base_en): в его названии стоят и слова свойств.
+    Белый — нет: без свойств его не отличить от другого белого той же базы и уровня (2026-12-02: синий скипетр с
+    «+2», улучшенный царской сферой, программа считала новым — и надетым позже, чем на деле)."""
+    if not (isinstance(a, dict) and isinstance(b, dict)) or a.get('ilvl') != b.get('ilvl'):
+        return False
+    if a.get('rarity') in ('rare', 'unique'):
+        return a.get('rarity') == b.get('rarity') and a.get('name') == b.get('name') and a.get('base') == b.get('base')
+    if a.get('rarity') != 'magic' or b.get('rarity') not in ('magic', 'rare') or not b.get('identified', True) \
+            or not a.get('base_en') or a.get('base_en') != b.get('base_en'):
+        return False
+
+    def lines(x):
+        return [ln for m in x.get('mods') or [] if isinstance(m, dict) and m.get('kind') == 'explicit' for ln in m.get('lines') or ()]
+    old, rest = lines(a), lines(b)
+    if not old:
+        return False
+    for ln in old:
+        if ln not in rest:
+            return False
+        rest.remove(ln)
+    return True
+
+
 def slot_rows(view):
     """Строки слотов из состояния забега: в каждом слоте — то, что в нём носят сейчас (рюкзака нет)."""
     return [r for r in view.get('holders') or [] if r.get('slot')]
 
 
-def compare(plan, view, item):
+def compare(plan, view, item, fit=None):
     """Куда идёт вещь из буфера: по строке на каждый слот-кандидат (у кольца их два). Чистая функция.
 
     В строке — слот, его линия (шаг, с которого в слоте носят то, что сейчас) и что план говорит о базе вещи (base):
@@ -431,6 +487,9 @@ def compare(plan, view, item):
 
     Вещь идёт в слот, если её класс носят в нём в любом из периодов: надеть её можно всегда, даже раньше периода по
     плану (щит во вторую руку до вознесения) — статы героя считаются по тому, что надето на деле. Рюкзака нет.
+
+    fit — правило рук (слот -> ответ hands.Rules.fit или None): у строки руки он в hand. Строка руки, куда предмет с
+    тем, что в другой руке, не встанет (no), остаётся на своём месте, но по умолчанию не выбирается.
     """
     if not item:
         return None
@@ -465,8 +524,11 @@ def compare(plan, view, item):
             base_text = (item.get('base') or '').lower()
 
             def by_name(gid):
-                # ступень называет базу предмета: её именем или базой, одинаковой с ним по данным игры (twins)
+                # ступень называет базу предмета: её именем, базой, одинаковой с ним по данным игры (twins), или
+                # группой игры, в которую база входит («Скипетры (Sceptre)» — по классу и роду: slotwear.fits)
                 g = goal_by_id.get(gid) or {}
+                if g.get('spec') and not g.get('any'):
+                    return slotwear.fits(g, item)
                 ru = _ru_name(g.get('title'))
                 return bool(not g.get('any') and ru and (ru in base_text or (item.get('base_en') or '') in (g.get('twins') or ())))
             named = [i for i, gid in enumerate(chain) if by_name(gid)]
@@ -482,11 +544,11 @@ def compare(plan, view, item):
                     # план называет в этой строке именно базу предмета (а не «любое»)
                     'byName': bool(named)}
         out['rows'].append({'row': r['id'], 'slot': r['slot'], 'slotName': slot_name[r['slot']], 'line': line,
-                            'base': base, 'held': held is not None})
+                            'base': base, 'held': held is not None, 'hand': fit(r['slot']) if fit else None})
     if not out['rows']:
         out['note'] = tr('в плане сейчас нет слота под «%s»') % item.get('cls')
         return out
-    out['pick'] = out['rows'][0]['row']
+    out['pick'] = next((r['row'] for r in out['rows'] if (r['hand'] or {}).get('state') != 'no'), out['rows'][0]['row'])
     return out
 
 

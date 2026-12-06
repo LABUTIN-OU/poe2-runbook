@@ -23,6 +23,9 @@
     «Rasselndes Zepter (Rattling Sceptre)» (Names: пара из плана показывается по своей английской части).
   * Слово, которое в файл плана записала сама программа («любой», «от 120», название слота), — переводится
     по точному совпадению (Names).
+  * Название внутри строки со строчной буквы («энергетический щит: от 200», «сейчас: вторая рука») — со строчной по
+    правилу языка, которое называет его файл (поле case, low): по-английски «energy shield», по-немецки
+    существительное с прописной — «Energieschild».
   * Текст автора плана (заметка, своё название) — показывается как записан.
   * Текст клиента игры (строки лога, текст скопированного предмета) разбирается по языку клиента и к языку
     страницы отношения не имеет: здесь его нет.
@@ -57,6 +60,82 @@ class Raw(str):
     """Строка, которую не переводят: название, которое дал не план и не программа, а человек на сайте игры
     (название фильтра). Совпади оно со словом программы («Карты»), оно всё равно осталось бы как есть."""
     __slots__ = ()
+
+
+class NodeName(str):
+    """Название узла дерева (героя, атласа, Восхождения), которое помнит, какой это узел: nid — id узла, en — его
+    английское название из данных дерева. Расчёт идёт с ним как с обычной строкой — это название на языке кода (таблицы
+    игры этого языка). На страницу на другом языке оно выходит по id: названием из таблиц игры языка страницы
+    (names-<язык>, поле nodes — Names.node), а где у языка своего нет — английским. Так название, которое программа
+    сложила один раз, при чтении плана (ascendancy.mark), не остаётся на странице на языке кода: по самой строке
+    узел не узнать — по-русски у разных узлов бывает одно название."""
+    __slots__ = ('nid', 'en')
+
+    def __new__(cls, value, nid, en=None):
+        self = str.__new__(cls, value)
+        self.nid, self.en = nid, en or str.__str__(self)
+        return self
+
+    def __reduce__(self):
+        return (NodeName, (str.__str__(self), self.nid, self.en))
+
+
+# Что даёт узел дерева героя и Восхождения, строками игры на каждом языке: planner/static/treestats.<язык>.json
+# (английские — treestats.json; собирает planner/treegeo.py) — {id узла: [строки]}.
+STATIC_DIR = Path(__file__).resolve().parent / 'static'
+_node_lines = {}
+
+
+def node_lines(lang):
+    """Строки узлов на языке lang: {id узла: [строки]}; файла нет — {}. Файл перечитывается, когда меняется."""
+    path = STATIC_DIR / ('treestats.json' if lang == 'en' else 'treestats.%s.json' % lang)
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    hit = _node_lines.get(lang)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        return hit[1] if hit else {}
+    _node_lines[lang] = (mtime, data)
+    return data
+
+
+def node_line_in(lang, nid, at, count):
+    """Строка at узла nid на языке lang или None. Строки языка встают на место английских, только когда их столько же:
+    английская строка GGG бывает разбита надвое там, где в переводе одна, — тогда место не сопоставить."""
+    lines = node_lines(lang).get(nid)
+    if isinstance(lines, list) and len(lines) == count and 0 <= at < count and isinstance(lines[at], str) and lines[at]:
+        return lines[at]
+    return None
+
+
+class NodeLine(str):
+    """Строка узла дерева (что он даёт), которая помнит, чья она: nid — id узла, at — её место среди строк узла, count —
+    сколько их у узла по-английски, en — сама английская строка GGG. Расчёт узнаёт строки по-английски, а строка в
+    тексте программы («узел дерева не учтён: …») — на языке кода (treestats.ru.json); на страницу на другом языке она
+    выходит строкой игры этого языка (treestats.<язык>.json), а нет её там — английской."""
+    __slots__ = ('nid', 'at', 'count', 'en')
+
+    def __new__(cls, en, nid, at, count):
+        self = str.__new__(cls, node_line_in(SOURCE, nid, at, count) or en)
+        self.nid, self.at, self.count, self.en = nid, at, count, en
+        return self
+
+    def __reduce__(self):
+        return (_node_line, (str.__str__(self), self.nid, self.at, self.count, self.en))
+
+
+def _node_line(value, nid, at, count, en):
+    """NodeLine из pickle: как была, без нового чтения файла строк."""
+    self = str.__new__(NodeLine, value)
+    self.nid, self.at, self.count, self.en = nid, at, count, en
+    return self
 
 
 class Text(str):
@@ -163,7 +242,7 @@ _tables = {}
 
 
 def table(lang):
-    """Перевод языка lang: {lang, name, plural, quotes, locale, texts, plan, patterns}. Файл перечитывается, когда
+    """Перевод языка lang: {lang, name, plural, quotes, locale, case, texts, plan, patterns}. Файл перечитывается, когда
     меняется (планировщик работает часами, перевод могут поправить на ходу). Нет файла — None."""
     path = LANG_DIR / ('%s.json' % lang)
     try:
@@ -224,12 +303,50 @@ def _words(lang):
     return out
 
 
+# --- название внутри строки: со строчной буквы или как есть ------------------------------------------
+# Правило называет файл языка (поле case), как и правило числа (plural); оно одно на всю программу: сервер (low) и
+# страницы (lowName — правило им отдаёт page).
+#   lower — название внутри строки пишут строчными: «энергетический щит», «energy shield» (игра пишет «Energy Shield»),
+#           «nível das habilidades de lacaios»; сокращение («ES»), слово с цифрой («T13») и одна заглавная буква внутри
+#           названия (номер «I») остаются как есть;
+#   keep  — как есть: по-немецки существительное пишут с прописной («Energieschild», «Nebenhand»); в японском, корейском
+#           и тайском заглавных букв нет, а латинское слово в названии («Strength» у тайского клиента) — как его пишет
+#           клиент игры.
+CASES = ('lower', 'keep')
+_WORD = re.compile(r'\w+')
+
+
+def case_rule(lang):
+    """Правило регистра названия внутри строки на языке lang (поле case файла языка); не названо — lower. Берётся из уже
+    прочитанного файла (его перечитывает table, когда он меняется): название внутри строки в счёте бывает тысячи раз, и
+    смотреть каждый раз на диск, не поменялся ли файл, ему ни к чему."""
+    hit = _tables.get(lang)
+    rule = (hit[1] if hit else table(lang) or {}).get('case')
+    return rule if rule in CASES else 'lower'
+
+
+def _low_word(m):
+    word = m.group()
+    if (len(word) > 1 and word.isupper()) or any('0' <= c <= '9' for c in word) or (len(word) == 1 and m.start()):
+        return word
+    return word.lower()
+
+
+def low(text, lang):
+    """Название со строчной буквы внутри строки на языке lang («уровень умений приспешников: от +1», «сейчас: вторая
+    рука») — по правилу языка (case_rule): «energy shield», а не «energy Shield»; по-немецки «Energieschild» — как есть.
+    Пустое и не строка — как есть."""
+    if not isinstance(text, str) or not text or text.lower() == text or case_rule(lang) == 'keep':
+        return text
+    return _WORD.sub(_low_word, text)
+
+
 def page(lang):
     """Что нужно странице, чтобы говорить на языке lang: его тексты и список языков для переключателя."""
     tab = table(lang) or {}
     return {'lang': lang, 'source': SOURCE, 'default': DEFAULT, 'name': tab.get('name') or lang,
             'plural': tab.get('plural') or 'slavic', 'quotes': tab.get('quotes') or '',
-            'locale': tab.get('locale') or lang,
+            'locale': tab.get('locale') or lang, 'case': case_rule(lang),
             # тексты кода и слова из файлов плана — одним словарём: странице они нужны вместе
             'texts': {} if lang == SOURCE else _words(lang),
             'patterns': [] if lang == SOURCE else tab.get('patterns') or [], 'langs': languages()}
@@ -244,6 +361,12 @@ def to(x, lang, names=None):
         return x
     if isinstance(x, Raw):
         return str.__str__(x)
+    if isinstance(x, NodeName):
+        # название узла — по его id на языке страницы; язык без названий (окно программы) — английское
+        return names.node(x) if names is not None else x.en
+    if isinstance(x, NodeLine):
+        # строка узла — строкой игры языка страницы по id узла и её месту; нет такой — английская
+        return (node_line_in(lang, x.nid, x.at, x.count) if lang != 'en' else None) or x.en
     if not isinstance(x, Text):
         return names.of(x) if names is not None else x
     tab = table(lang) or {}
@@ -302,7 +425,8 @@ def render(obj, lang, names=None, plain=False):
         return obj
 
     def walk(x, key=None):
-        if isinstance(x, Text):
+        if isinstance(x, (Text, NodeName, NodeLine)):
+            # текст программы, название и строка узла по его id — на языке страницы и в ответе редактору, под любым ключом
             return to(x, lang, names)
         if isinstance(x, Raw):
             return str.__str__(x)
@@ -394,12 +518,16 @@ class Names:
         другом языке игры — «Местное (English)», если данные игры знают его на этом языке (иначе английским);
       * русское название из данных игры без пары (класс героя из лога, база надетого предмета, зона) —
         так же без пары: названием на языке страницы из каталога, а нет его — английским;
-      * составная строка («уровень камня: 3 → Инфекция (Contagion)») — по частям.
+      * составная строка («уровень камня: 3 → Инфекция (Contagion)») — по частям;
+      * название узла дерева, которое помнит свой id (NodeName), — по id: node.
     Чего в данных нет, остаётся как записано. cat — каталог данных игры, zones — {код зоны: её название
-    в логе игры}, pack — названия из игры на языке lang по английскому названию (gamedata.names_pack)."""
+    в логе игры}, pack — названия из игры на языке lang по английскому названию и узлы деревьев по id
+    (gamedata.names_pack)."""
 
     def __init__(self, lang, cat=None, zones=None, pack=None, stats=None):
         self.lang = lang
+        # узлы деревьев на этом языке по id (таблицы игры); по-английски — английское название из данных дерева
+        self.nodes = ((pack or {}).get('nodes') or {}) if lang != 'en' else {}
         # Тексты свойств игры (строка награды, вариант награды с выбором): описания свойств из файлов игры — русские
         # шаблоны и шаблоны языка страницы ({коды свойств: [варианты шаблона]}, gamedata.log_pack(…)['stat']).
         self.stat_src, self.stat_dst = stats if stats else ({}, {})
@@ -434,6 +562,18 @@ class Names:
         for cid, word in (own.get('classNames') or {}).items():
             words.setdefault(cid, word)
         cls = (lambda cid: cid) if lang == 'en' else (lambda cid: words.get(cid) or cid)
+        if lang != 'en':
+            # Группа баз («Helmet · Energy Shield»: gamedata.base_groups) называется классом игры («Helmet») и статами
+            # защиты («Energy Shield») — их слова на этом языке
+            eng = packs.get('en') or {}
+            for cid, word in words.items():
+                if isinstance(cid, str) and word and word != cid:
+                    self.local.setdefault(cid, word)
+            for sid, pair in (eng.get('statNames') or {}).items():
+                there = (own.get('statNames') or {}).get(sid)
+                for n, word in enumerate(pair if isinstance(pair, list) else ()):
+                    if there and n < len(there) and isinstance(word, str) and isinstance(there[n], str) and there[n] != word:
+                        self.local.setdefault(word, there[n])
         for word, cid in (src.get('classes') or {}).items():
             self.exact.setdefault(word, cls(cid))
         for cid, word in (src.get('classNames') or {}).items():
@@ -485,6 +625,10 @@ class Names:
         if hit is None and ': ' in en:
             parts = [self.local.get(p) for p in en.split(': ')]
             hit = ': '.join(parts) if all(parts) else None
+        if hit is None and ' · ' in en:
+            # группа баз — класс и род через « · », род — статы защиты через « / »; слово, которого у языка нет
+            # (то же, что по-английски), остаётся английским
+            hit = ' · '.join(' / '.join(self.local.get(w) or w for w in p.split(' / ')) for p in en.split(' · '))
         return hit if hit and hit != en else None
 
     def game(self, en):
@@ -492,6 +636,12 @@ class Names:
         языке — «Местное (English)», если игра называет его иначе, а нет — английское."""
         loc = self._lookup(en)
         return '%s (%s)' % (loc, en) if loc else en
+
+    def node(self, x):
+        """Название узла дерева (NodeName) на языке страницы: таблицы игры этого языка по id узла, а нет там — английское
+        название из данных дерева."""
+        loc = self.nodes.get(x.nid)
+        return loc if isinstance(loc, str) and loc else x.en
 
     def game_names(self, data):
         """Названия из игры, записанные парами «Русское (English)» где-нибудь в data: {English: на языке страницы}
@@ -532,7 +682,8 @@ class Names:
 
     def _word(self, s):
         """Точное совпадение: слово программы или название из данных игры; заодно с другой буквой в начале
-        («оружие» по ключу «Оружие»)."""
+        («оружие» по ключу «Оружие»). Найденное по прописной, а в тексте стоящее со строчной — со строчной по правилу
+        языка (low): «energy shield», по-немецки «Energieschild»."""
         for table_ in (self.texts, self.exact):
             if s in table_:
                 return table_[s]
@@ -541,14 +692,14 @@ class Names:
             for table_ in (self.texts, self.exact):
                 hit = table_.get(other)
                 if hit:
-                    return (hit[0].lower() if s[0].islower() else hit[0].upper()) + hit[1:]
+                    return low(hit, self.lang) if s[0].islower() else hit[0].upper() + hit[1:]
         hit = self.stat(s)
         if hit is None:
             hit = self._shaped(s)
         if hit is None and len(s) > 1 and s[0].islower() and s[0].isalpha():
             # «кольцо 1» — название слота «Кольцо 1» со строчной буквы
             hit = self._shaped(s[0].upper() + s[1:])
-            hit = hit and hit[0].lower() + hit[1:]
+            hit = hit and low(hit, self.lang)
         return hit
 
     def stat(self, s):

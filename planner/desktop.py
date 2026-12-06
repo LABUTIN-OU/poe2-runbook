@@ -16,8 +16,9 @@
     (язык, свёрнутые блоки) окно хранит по адресу, и они не теряются от запуска к запуску;
   * окно — движок Microsoft Edge WebView2 (он есть в Windows 11, в Windows 10 его ставит Центр обновления); нет
     его — так и сказано, с предложением открыть страницу загрузки Microsoft;
-  * поверх окна игры стоят два маленьких окна программы — список шага и ответ на копию предмета (overlay.py): видны,
-    только пока игра активна, фокус у неё не забирают; выключаются кнопкой «поверх игры» на странице «Игра»;
+  * поверх окна игры стоят окна программы — список шага, ответ на копию предмета, карточка путевого камня и окно дерева
+    (overlay.py): видны, пока под ними видно окно игры; фокус у неё не забирают — кроме набора в поле карточки камня;
+    выключаются в «Настройках» («Окна поверх игры»);
   * в заголовке окна — версия программы: «версия игры, под которую она сделана» и номер сборки (appversion.py);
   * о новой версии программа узнаёт сама — с официального адреса, при запуске и раз в 6 часов (update.py; настройка
     «Проверять обновления»); «Обновить» скачивает установщик, сверяет его с подписанным файлом, запускает и закрывает
@@ -111,8 +112,23 @@ def seed_plans(data, src=None):
     return added
 
 
-def free_port():
-    """Первый свободный порт из PORTS; все заняты — любой свободный (настройки страниц тогда начнутся заново)."""
+def free_port(selftest=False):
+    """Первый свободный порт из PORTS; все заняты — любой свободный (настройки страниц тогда начнутся заново). selftest —
+    самопроверка сборки (packaging/build.py → --selftest): любой свободный порт вне PORTS — порты установленной программы
+    она не занимает (К5, сборка 122)."""
+    if selftest:
+        for _ in range(20):
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                s.bind(('127.0.0.1', 0))
+                port = s.getsockname()[1]
+            except OSError:
+                continue
+            finally:
+                s.close()
+            if port not in PORTS:
+                return port
+        return 0
     for port in list(PORTS) + [0]:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
@@ -347,7 +363,7 @@ def main(argv=None):
     added = seed_plans(data)
     if added:
         print('plans added: %s' % ', '.join(added))
-    port = free_port()
+    port = free_port(own.selftest)
     args = ['--port', str(port), '--plans', str(data / 'plans'), '--runs', str(data / 'runs'),
             '--archive', str(data / 'filters'), '--settings', str(data / 'settings.json'),
             '--catalog', str(catalog_dir()), '--knowledge', str(BUNDLE / 'knowledge')] + rest
@@ -362,14 +378,15 @@ def main(argv=None):
     dialog = getattr(getattr(webview, 'FileDialog', None), 'FOLDER', None) or getattr(webview, 'FOLDER_DIALOG', 20)
     result = {'code': 0, 'update': False}
 
-    # Окна поверх игры (overlay.py): список шага, ответ на копию и дерево. Создаются скрытыми вместе с окном программы, за краем
-    # экрана; свои свойства и место получают от overlay.Overlay (start_overlay), страницы — когда готов сервер (boot).
+    # Окна поверх игры (overlay.py): список шага, ответ на копию, карточка путевого камня и дерево. Создаются скрытыми вместе
+    # с окном программы, за краем экрана; свои свойства и место получают от overlay.Overlay (start_overlay), страницы — когда
+    # готов сервер (boot).
     panes, over = {}, []
     if sys.platform == 'win32':
         try:
             import overlay
             bridge = overlay.Bridge()
-            for part in ('list', 'answer', 'tree'):
+            for part in ('list', 'answer', 'way', 'tree'):
                 wide, tall = overlay.SIZE[part]
                 # text_select=True: запрет выделения текста — правило самой страницы (html.ov body); свой <style>,
                 # который pywebview вставил бы для этого, Content-Security-Policy страницы не пускает

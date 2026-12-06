@@ -155,6 +155,46 @@ class BuildTest(unittest.TestCase):
                                                        '5': "Perfect Jeweller's Orb"}})
         self.assertIn('Uncut_Skill_Gem', game['gemSocketsSource'])
 
+    def test_gem_reserve(self):
+        """Как камень занимает дух (reserve): метки умения, бесплатные приспешники и сколько их по умолчанию; умение дух
+        занимает, а числа нет (джинн), — unknown; камень-заготовка призрака — тоже unknown (цену задаёт связанный монстр),
+        его spirit остаётся как в данных. Камень поддержки и умение без резерва — без reserve."""
+        gem = lambda name, skills, kind='active': {'base_item': {'display_name': name, 'release_state': 'released'},  # noqa: E731
+                                                   'gem_type': kind, 'crafting_level': 1, 'grants_skills': skills}
+        stats = lambda **kv: [{'static': {'stats': [{'id': k, 'type': 'constant', 'value': v} for k, v in kv.items()]}}]  # noqa: E731
+        minion = ['Minion', 'HasReservation', 'Persistent', 'MultipleReservation']
+        skills = {
+            'SummonWarriors': {'active_skill': {'types': minion}, 'per_level': {'1': {'reservations': {'spirit': 60}}},
+                               'stat_sets': stats(first_X_minions_have_0_base_spirit_reservation=2, skill_desired_initial_amount=2)},
+            'Djinn': {'active_skill': {'types': ['Minion', 'HasReservation', 'Persistent']},
+                      'stat_sets': stats(skill_desired_amount_override=1)},
+            'Spectre': {'active_skill': {'types': minion}, 'static': {'reservations': {'spirit': 50}}},
+            'Bomb': {'active_skill': {'types': ['Spell', 'Area']}, 'per_level': {'1': {}}},
+            'Clarity': {'static': {'reservations': {'spirit': 10}}},
+        }
+        gems = build.build_gems({
+            'Metadata/Items/Gems/SkillGemSkeletalWarriorWeaponSkill': gem('Skeletal Warrior', ['SummonWarriors']),
+            'Metadata/Items/Gem/SkillGemAscendancySummonSandDjinn': gem('Kelari, the Tainted Sands', ['Djinn']),
+            'Metadata/Items/Gems/SkillGemSummonSpectre': gem('Spectre: {0}', ['Spectre']),
+            'Metadata/Items/Gems/SkillGemFrostBomb': gem('Frost Bomb', ['Bomb']),
+            'Metadata/Items/Gems/SupportGemClarity': gem('Clarity I', ['Clarity'], 'support'),
+        }, skills=skills)
+        self.assertEqual(gems['SkillGemSkeletalWarriorWeaponSkill']['reserve'], {'types': minion, 'free': 2, 'count': 2})
+        self.assertEqual(gems['SkillGemAscendancySummonSandDjinn']['reserve'],
+                         {'types': ['Minion', 'HasReservation', 'Persistent'], 'count': 1, 'unknown': True})
+        self.assertEqual((gems['SkillGemSummonSpectre']['reserve'], gems['SkillGemSummonSpectre']['spirit']),
+                         ({'types': minion, 'unknown': True}, [50]))
+        self.assertNotIn('reserve', gems['SkillGemFrostBomb'])
+        self.assertEqual((gems['SupportGemClarity'].get('reserve'), gems['SupportGemClarity']['spirit']), (None, [10]))
+        # предел статов — в таблице статов (дух — по умениям, атрибуты — по требованиям); правило резерва — с источником
+        extra = Path(build.__file__).resolve().parent / 'extra'
+        table = json.loads((extra / 'stats.json').read_text(encoding='utf-8'))['stats']
+        self.assertEqual({k: v['limit'] for k, v in table.items() if v.get('limit')},
+                         {'spirit': 'reserve', 'str': 'require', 'dex': 'require', 'int': 'require'})
+        game = json.loads((extra / 'game.json').read_text(encoding='utf-8'))
+        self.assertEqual(game['reservation']['efficiency']['reservation_efficiency_+%_of_minion_skills'], ['Minion'])
+        self.assertIn('poe2wiki.net/wiki/Reservation', game['reservationSource'])
+
     def test_gem_pictures(self):
         """У камня — его рисунок из данных игры и имя файла картинки: по ним картинки скачиваются все сразу."""
         gem = lambda name, kind, icon: {'base_item': {'display_name': name, 'release_state': 'released'},       # noqa: E731
@@ -331,6 +371,22 @@ class BuildTest(unittest.TestCase):
             {'string': '#% снижение скорости передвижения', 'negate': True}]}, ensure_ascii=False), texts)
         self.assertEqual(ru['less'], {'speed': ['#% снижение скорости передвижения']})
 
+    def test_a_base_knows_whether_it_drops(self):
+        """Падает ли база обычным предметом (catalog/extra/drops.json — poe2wiki, Cargo «items»): у каждой базы поле drop —
+        n (падает), r (только особым путём), d (не падает); базы без записи — «-» (вики не знает: не выпущена); без
+        правила поля нет. Правило — с источником и датой, признаки — только n, r, d."""
+        prop = {'armour': None, 'energy_shield': None, 'evasion': None, 'block': None, 'movement_speed': None}
+        ring = lambda name: {'name': name, 'item_class': 'Ring', 'domain': 'item', 'release_state': 'released',   # noqa: E731
+                             'tags': ['ring'], 'drop_level': 8, 'implicits': [], 'properties': prop}
+        items = {'Metadata/Items/Rings/R1': ring('Ruby Ring'), 'Metadata/Items/Rings/R2': ring('Two-Stone Ring'),
+                 'Metadata/Items/Rings/R3': ring('Unreleased Ring')}
+        bases = build.build_bases(items, {'flags': {'Rings/R1': 'n', 'Rings/R2': 'd'}})
+        self.assertEqual([bases[k]['drop'] for k in ('Rings/R1', 'Rings/R2', 'Rings/R3')], ['n', 'd', '-'])
+        self.assertNotIn('drop', build.build_bases(items)['Rings/R1'])
+        rule = json.loads((Path(build.__file__).resolve().parent / 'extra' / 'drops.json').read_text(encoding='utf-8'))
+        self.assertTrue(rule['src'] and rule['date'] and rule['note'] and rule['game'])
+        self.assertLessEqual(set(rule['flags'].values()), {'n', 'r', 'd'})
+
     def test_areas_and_bases(self):
         areas = build.build_areas({
             'NULL': {'name': 'NULL'},
@@ -409,6 +465,108 @@ class BuildTest(unittest.TestCase):
             (Path(tmp) / 'poe2db' / 'broken.json').write_text('{', encoding='utf-8')
             (Path(tmp) / 'poe2db' / 'SOURCE.txt').write_text('откуда', encoding='utf-8')
             self.assertEqual(list(build.read_digest(tmp)), ['Sceptres'])
+
+    def test_artificers_orb_and_socket_limits(self):
+        """Сфера астромантии (задание 38): её имя в правилах средств — значит, её уровень выпадения и рисунок приходят
+        обычным путём (craft_drops, craft_icons); таблица «класс → предел» — из ручного правила, меток баз и правил рук:
+        нательный доспех 2, двуручное 2, прочая броня и оружие 1; бижутерия, колчан, ловушки — 0; класс из «not» — 0;
+        кривое правило — заметкой, класс без правила — 0."""
+        items = {'Metadata/Items/Currency/CurrencyAddEquipmentSocket': {
+            'name': "Artificer's Orb", 'drop_level': 5, 'release_state': 'released',
+            'visual_identity': {'dds_file': 'Art/2DItems/Currency/CurrencyAddEquipmentSocket.dds'}}}
+        rules = {'items': {'socket': "Artificer's Orb"},
+                 'sockets': {'on': ['Armour', 'Martial Weapon', 'Wand or Staff', 'Sceptre'],
+                             'limit': {'twoHand': 2, 'class': {'Body Armour': 2}, 'other': 1}, 'not': ['FishingRod']}}
+        craft = build.build_craft({}, {}, {}, rules=rules, names={"Artificer's Orb"})
+        self.assertEqual(craft['notes'], [])
+        self.assertEqual(build.craft_drops(craft, {}, items), {"Artificer's Orb": 5})
+        self.assertEqual(build.craft_icons(craft, {}, items), {"Artificer's Orb": {
+            'art': 'Art/2DItems/Currency/CurrencyAddEquipmentSocket', 'icon': 'cur-currencyaddequipmentsocket'}})
+        kinds = {'Body Armour': ['armour'], 'Helmet': ['armour'], 'Focus': ['armour', 'focus'],
+                 'Buckler': ['armour', 'buckler', 'shield'], 'Bow': ['ranged', 'twohand', 'weapon'],
+                 'Spear': ['onehand', 'weapon'], 'Staff': ['staff', 'twohand'], 'Wand': ['onehand', 'wand'],
+                 'Sceptre': ['onehand', 'sceptre'], 'Talisman': ['twohand', 'weapon'], 'Ring': ['ring'], 'Belt': ['belt'],
+                 'Quiver': ['quiver'], 'TrapTool': ['trap', 'twohand'], 'FishingRod': ['twohand', 'weapon']}
+        bases = {cls: {'class': cls, 'tags': t} for cls, t in kinds.items()}
+        hands = {'classes': {c: {'two': 'twohand' in t} for c, t in kinds.items()
+                             if c not in ('Body Armour', 'Helmet', 'Ring', 'Belt')}}
+        part, notes = build.craft_sockets(craft, bases, hands)
+        self.assertEqual(notes, [])
+        self.assertEqual(part, {'orb': "Artificer's Orb", 'max': {
+            'Belt': 0, 'Body Armour': 2, 'Bow': 2, 'Buckler': 1, 'FishingRod': 0, 'Focus': 1, 'Helmet': 1, 'Quiver': 0,
+            'Ring': 0, 'Sceptre': 1, 'Spear': 1, 'Staff': 2, 'Talisman': 2, 'TrapTool': 0, 'Wand': 1}})
+        # класс, у которого сфера подходит не всем базам, — не взят; кривое правило — заметками
+        bases['x'] = {'class': 'Helmet', 'tags': ['helmet']}
+        bad = dict(rules, sockets={'on': ['Armour', 'Martial Weapon', 'Typo'], 'limit': {'twoHand': 9, 'class': {'Gown': 2}, 'other': 1},
+                                   'not': []})
+        part, notes = build.craft_sockets(dict(craft, rules=bad), bases, hands)
+        self.assertEqual((part['max']['Helmet'], part['max']['Bow'], part['max']['Body Armour']), (0, 0, 1))
+        self.assertEqual(notes, ['в правиле гнёзд предел «twoHand» — не число 0–6',
+                                 'у класса «Helmet» сфера подходит не всем базам — класс не взят',
+                                 'в правиле гнёзд класс «Gown», которого нет среди баз каталога',
+                                 'в правиле гнёзд категория «Typo», которой нет ни у вставок, ни среди классов'])
+        # правила нет — части нет
+        self.assertEqual(build.craft_sockets({'rules': {}}, bases, hands), ({}, []))
+
+    def test_augments_that_drop_in_zones(self):
+        """Вставки, что падают в зонах по уровню (задание 46): список из правила sockets.zone — по алфавиту, только имена
+        вставок каталога; чужое имя — заметкой, в список не входит; правила нет — ключа нет (None)."""
+        augments = {'RuneFire': {'name': 'Desert Rune'}, 'RuneFireLesser': {'name': 'Lesser Desert Rune'},
+                    'RuneSpecial9': {'name': "Farrul's Rune of the Chase"}, 'RuneWard1Normal': {'name': 'Ward Rune'}}
+        craft = {'rules': {'sockets': {'on': ['Armour'], 'zone': ["Farrul's Rune of the Chase", 'Lesser Desert Rune',
+                                                                  'Desert Rune', 'Rune of Nowhere']}}}
+        zone, notes = build.craft_zone(craft, augments)
+        self.assertEqual(zone, ['Desert Rune', "Farrul's Rune of the Chase", 'Lesser Desert Rune'])
+        self.assertEqual(notes, ['в правиле вставок из зон (sockets.zone) имя «Rune of Nowhere», которого нет среди '
+                                 'вставок каталога'])
+        self.assertEqual(build.craft_zone({'rules': {'sockets': {'on': ['Armour']}}}, augments), (None, []))
+        self.assertEqual(build.craft_zone({'rules': {}}, augments), (None, []))
+
+    def test_augment_limits(self):
+        """«Limited to: N» (задание 46): у вставок списка — число из поля limit таблицы вставок, и общий предел рода тоже;
+        вставки без предела, с непонятным полем и вне списка — нет."""
+        augments = {'Metadata/Items/SoulCores/RuneSpecial9': {'limit': '1'},
+                    'Metadata/Items/SoulCores/EmergentVigour': {'limit': '1 [Ancient|Ancient Augment]'},
+                    'Metadata/Items/SoulCores/RuneFire': {'limit': None},
+                    'Metadata/Items/SoulCores/Odd': {'limit': 'many'}}
+        items = {'Metadata/Items/SoulCores/RuneSpecial9': {'name': "Farrul's Rune of the Chase"},
+                 'Metadata/Items/SoulCores/EmergentVigour': {'name': 'Emergent Vigour'},
+                 'Metadata/Items/SoulCores/RuneFire': {'name': 'Desert Rune'},
+                 'Metadata/Items/SoulCores/Odd': {'name': 'Odd Rune'}}
+        every = [x['name'] for x in items.values()]
+        self.assertEqual(build.craft_limits(augments, items, every), {'Emergent Vigour': 1, "Farrul's Rune of the Chase": 1})
+        self.assertEqual(build.craft_limits(augments, items, ["Farrul's Rune of the Chase", 'Desert Rune']),
+                         {"Farrul's Rune of the Chase": 1})
+        self.assertEqual(build.craft_limits(augments, items, []), {})
+        self.assertEqual(build.craft_limits({}, items, every), {})
+
+    def test_liege_omens_have_icons(self):
+        """Предзнаменования владык (задание 42): кость с ними называет их к трате — их рисунок приходит тем же путём, что и
+        уровень выпадения (craft_drops), из имён правила liegeOmens.names; имя, которого в таблице предметов нет, — без
+        рисунка; прочие строки правила (кости, владыки) рисунков не добавляют."""
+        def omen(n, name):
+            return {'name': name, 'drop_level': 1, 'release_state': 'released',
+                    'visual_identity': {'dds_file': 'Art/2DItems/Currency/Omens/OmenOnAbyssGuarenteedLichTypeMod%d.dds' % n}}
+        items = {'Metadata/Items/Currency/OmenOnAbyssGuarenteeLichTypeMod1': omen(1, 'Omen of the Sovereign'),
+                 'Metadata/Items/Currency/OmenOnAbyssGuarenteeLichTypeMod2': omen(2, 'Omen of the Liege'),
+                 'Metadata/Items/Currency/OmenOnAbyssGuarenteeLichTypeMod3': omen(3, 'Omen of the Blackblooded')}
+        rules = {'liegeOmens': {'names': ['Omen of the Sovereign', 'Omen of the Liege', 'Omen of the Blackblooded',
+                                          'Omen of the Nobody'], 'bones': ['jaw', 'collar'],
+                                'lords': {'Omen of the Sovereign': 'ulaman', 'Omen of the Liege': 'amanamu',
+                                          'Omen of the Blackblooded': 'kurgal'}},
+                 'dropFloor': {'Omen of the Sovereign': 65, 'Omen of the Liege': 65, 'Omen of the Blackblooded': 65}}
+        craft = build.build_craft({}, {}, {}, rules=rules, names={x['name'] for x in items.values()})
+        self.assertEqual(build.craft_icons(craft, {}, items), {
+            'Omen of the Blackblooded': {'art': 'Art/2DItems/Currency/Omens/OmenOnAbyssGuarenteedLichTypeMod3',
+                                         'icon': 'cur-omenonabyssguarenteedlichtypemod3'},
+            'Omen of the Liege': {'art': 'Art/2DItems/Currency/Omens/OmenOnAbyssGuarenteedLichTypeMod2',
+                                  'icon': 'cur-omenonabyssguarenteedlichtypemod2'},
+            'Omen of the Sovereign': {'art': 'Art/2DItems/Currency/Omens/OmenOnAbyssGuarenteedLichTypeMod1',
+                                      'icon': 'cur-omenonabyssguarenteedlichtypemod1'}})
+        self.assertEqual(build.craft_drops(craft, {}, items), {
+            'Omen of the Blackblooded': 65, 'Omen of the Liege': 65, 'Omen of the Sovereign': 65})
+        # правила владык нет — их рисунков нет
+        self.assertEqual(build.craft_icons(build.build_craft({}, {}, {}, rules={}, names=set()), {}, items), {})
 
     def test_class_names_from_the_game_table(self):
         """Как игра называет класс предмета — из её таблицы классов; только классы, чьи базы есть в каталоге."""
@@ -491,6 +649,35 @@ class BuildTest(unittest.TestCase):
                           'uniq-byrnabas': 'Art/2DItems/Belts/Uniques/Byrnabas'})
         self.assertEqual(fetch_icons.addresses('Art/2DItems/Armours/Uniques/The Auspex')[0],
                          'https://cdn.poe2db.tw/image/Art/2DItems/Armours/Uniques/The%20Auspex.webp')
+
+
+class HandsTest(unittest.TestCase):
+    """Правила рук: таблица catalog/extra/hands.json вместе с тем, что игра знает сама (метки баз, моды, описания свойств)."""
+
+    def test_hand_rules_against_game_data(self):
+        import gzip
+        bases = {'a': {'class': 'Sceptre', 'tags': ['sceptre', 'onehand']}, 'b': {'class': 'Staff', 'tags': ['staff', 'twohand']},
+                 'c': {'class': 'Blade', 'tags': ['blade', 'onehand']}, 'd': {'class': 'Helmet', 'tags': ['helmet', 'armour']},
+                 'e': {'class': 'Focus', 'tags': ['focus', 'armour']}}
+        rules = {'classes': {'Sceptre': {'hands': ['main', 'off'], 'with': ['Focus'], 'src': ['wiki']},
+                             'Staff': {'hands': ['main'], 'with': [], 'src': ['wiki']},
+                             'Focus': {'hands': ['off'], 'src': ['wiki']},
+                             'Wand': {'hands': ['main'], 'with': ['Orb'], 'src': ['wiki']}},
+                 'exceptions': [{'id': 'iop', 'stats': ['can_equip_staff_with_focus'], 'main': 'Staff', 'off': 'Focus'}]}
+        mods = {'M1': {'stats': [{'id': 'can_equip_staff_with_focus', 'min': 1, 'max': 1}]}, 'M2': {'stats': [{'id': 'other'}]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'dat').mkdir()
+            csd = ('description\r\n\t1 can_equip_staff_with_focus\r\n\t1\r\n\t\t# "You can equip a [Focus] while '
+                   'wielding a [Staff]\\nSecond line"\r\n\tlang "Russian"\r\n\t1\r\n\t\t# "Фокус"\r\n\r\n')
+            (Path(tmp) / 'dat' / 'passive_skill_stat_descriptions.csd.gz').write_bytes(gzip.compress(csd.encode('utf-16')))
+            h = build.build_hands(rules, bases, mods, tmp)
+        # держат в руках — по меткам баз; правила нет у «Blade» — его называет missing (проверка каталога)
+        self.assertEqual((h['held'], h['missing']), (['Blade', 'Focus', 'Sceptre', 'Staff'], ['Blade']))
+        self.assertEqual((h['classes']['Staff']['two'], h['classes']['Sceptre']['two']), (True, False))
+        self.assertEqual(h['notes'], ['класса «Wand» нет в данных игры', 'у класса «Wand» во второй руке класс без правила «Orb»'])
+        ex = h['exceptions'][0]
+        self.assertEqual((ex['mods'], ex['lines']), (['M1'], ['You can equip a Focus while wielding a Staff']))
+        self.assertEqual(build.build_hands({}, bases), {})
 
 
 class GameTablesTest(unittest.TestCase):

@@ -55,7 +55,7 @@ import planlib  # noqa: E402
 HERO = 'Proba'
 RESTART = ('mausoleum', 'keth')      # шаги, где герой прерывает попытку: «Разбор» показывает «Где больше попыток»
 TABS = ('build', 'tree', 'route', 'stages', 'items', 'gems', 'other')
-VIEWS = ([('play', '/', 'play'), ('review', '/review', 'review'), ('ov=list', '/?ov=list', 'list')]
+VIEWS = ([('play', '/', 'play'), ('craft', '/craft', 'craft'), ('review', '/review', 'review'), ('ov=list', '/?ov=list', 'list')]
          + [('admin#' + t, '/admin#' + t, 'admin') for t in TABS])
 TAG = '0.5.5h'
 
@@ -86,6 +86,8 @@ ACTIONS = r'''
     await click('[data-open]', 60);
   } else if (kind === 'review') {
     await click('[data-rvo], [data-open], [data-peek]', 40);
+  } else if (kind === 'craft') {
+    await click('[data-crs]', 30);
   } else if (kind === 'admin') {
     await click('[data-more], [data-rmore], [data-smore], [data-stopen], [data-treeopen], [data-tver], [data-tkind], [data-tmap]', 400, 15);
   } else if (kind === 'list') {
@@ -316,7 +318,7 @@ def visit(dt, port, url, kind):
     dt.events.clear()
     dt.call('Page.navigate', url='http://127.0.0.1:%d%s' % (port, url))
     ok = False
-    ready = hp.READY if kind in ('play', 'review', 'admin') else \
+    ready = hp.READY if kind in ('play', 'review', 'craft', 'admin') else \
         "document.readyState === 'complete' && !!document.querySelector('#app') && (document.body.innerText || '').length > 20"
     for _ in range(80):
         dt.pump(0.25)
