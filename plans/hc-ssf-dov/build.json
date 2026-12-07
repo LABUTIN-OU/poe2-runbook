@@ -17,14 +17,16 @@
   ],
   "stages": [
     {"id": "start", "name": "До восхождения", "tree": "start", "kind": "str_int_armour", "attrs": ["str"], "stats": {"order": ["minion_level", "spirit", "spell_skill_gem_level", "chaos_spell_skill_gem_level", "weapon_elem", "speed", "spell_damage", "chaos_damage"], "sum": ["res_fire", "res_cold", "res_lightning", "res_chaos", "life"], "tie": []}},
-    {"id": "after-ascension", "from": "after-ascension", "name": "После восхождения", "tree": "djinn", "ascendancy": "ascendancy", "kind": "str_int_armour", "attrs": ["str"], "stats": {"order": ["minion_level", "spirit", "speed", "ally_damage", "ally_crit", "block"], "sum": ["res_fire", "res_cold", "res_lightning", "res_chaos", "life"], "tie": []}},
-    {"id": "maps", "from": "maps", "name": "Карты", "tree": "maps-dominion", "atlas": "atlas", "ascendancy": "ascendancy", "kind": "int_armour", "attrs": [], "stats": {"order": ["minion_level", "spirit", "speed", "ally_damage", "ally_crit", "es"], "sum": ["res_fire", "res_cold", "res_lightning", "res_chaos"], "tie": []}, "slotStats": {"body": {"order": ["es"], "sum": ["res_fire", "res_cold", "res_lightning"], "tie": []}}}
+    {"id": "after-ascension", "from": "after-ascension", "name": "После восхождения", "tree": "djinn", "ascendancy": "ascendancy", "kind": "str_int_armour", "attrs": ["str"], "stats": {"order": ["minion_level", "spirit", "speed", "ally_damage", "ally_crit", "block"], "sum": ["res_fire", "res_cold", "res_lightning", "res_chaos", "life"], "tie": []}, "slotStats": {"jewels": {"order": ["es"], "sum": ["minion_critical_strike_chance", "minion_critical_strike_multiplier"], "tie": []}}},
+    {"id": "maps", "from": "maps", "name": "Карты", "tree": "maps-dominion", "atlas": "atlas", "ascendancy": "ascendancy", "kind": "int_armour", "attrs": [], "stats": {"order": ["minion_level", "spirit", "speed", "ally_damage", "ally_crit", "es"], "sum": ["res_fire", "res_cold", "res_lightning", "res_chaos"], "tie": []}, "slotStats": {"body": {"order": ["es"], "sum": ["res_fire", "res_cold", "res_lightning"], "tie": []}, "jewels": {"order": ["es"], "sum": ["minion_critical_strike_chance", "minion_critical_strike_multiplier"], "tie": []}}}
   ],
   "statDefs": [
     {"id": "spell_skill_gem_level", "name": "К уровню всех камней умений чар", "lines": ["spell_skill_gem_level_+"]},
     {"id": "chaos_spell_skill_gem_level", "name": "К уровню всех камней умений чар хаоса", "lines": ["chaos_spell_skill_gem_level_+"]},
     {"id": "spell_damage", "name": "Увеличение урона от чар", "lines": ["spell_damage_+%"]},
-    {"id": "chaos_damage", "name": "Увеличение урона хаосом", "lines": ["chaos_damage_+%"]}
+    {"id": "chaos_damage", "name": "Увеличение урона хаосом", "lines": ["chaos_damage_+%"]},
+    {"id": "minion_critical_strike_chance", "name": "Приспешники имеют повышение шанса критического удара", "lines": ["minion_critical_strike_chance_+%"]},
+    {"id": "minion_critical_strike_multiplier", "name": "Увеличение бонуса к критическому урону приспешников", "lines": ["minion_critical_strike_multiplier_+"]}
   ],
   "tree": {
     "phases": [

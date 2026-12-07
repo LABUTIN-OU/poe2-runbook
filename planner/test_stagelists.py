@@ -16,7 +16,9 @@ sys.path.insert(0, HERE)
 import buildcheck  # noqa: E402
 import buildstage  # noqa: E402
 import core  # noqa: E402
+import gamedata  # noqa: E402
 import herostats  # noqa: E402
+import jewels  # noqa: E402
 import planguard  # noqa: E402
 import test_herostats as th  # noqa: E402
 from test_herostats import STAGED, TREE_LINES, body, boots, text  # noqa: E402
@@ -205,6 +207,24 @@ class SlotListTest(Base):
         self.assertEqual((view['es']['lists']['boots']['tie'], view['es']['lowered']), (['life'], {'life': 'Иммунитет к хаосу'}))
         # план прежнего вида — без списков
         self.assertEqual(herostats.stage_view(self.cat, STAGED, TREE_LINES), {})
+
+    def test_editor_gets_game_properties_of_each_slot(self):
+        """Поле своего списка слота находит и свойства игры (замечание автора № 1, сборка 133): на этапе у слота — строки
+        свойств, которые бывают аффиксом на базах слота (props), из них редактор заводит свой стат. Это строки выбора
+        свойств (gamedata.affix_lines): строки, меняющей саму вещь («#% увеличение духа» скипетра — внутри его числа), нет;
+        скорость передвижения — только у сапог, броня героя — только у пояса. Гнёзд в учебном дереве нет — слота самоцветов
+        и видов (propKinds) нет."""
+        view = herostats.stage_view(self.cat, self.upgraded(), TREE_LINES)
+        props = view['armour']['props']
+        self.assertEqual(props['boots'], ['cold', 'fire', 'life', 'speed'])
+        self.assertEqual(props['body'], ['cold', 'fire', 'life', 'spirit'])
+        self.assertEqual(props['belt'], ['armour', 'cold', 'fire', 'life'])
+        self.assertEqual(props['weapon'], ['minion'])
+        pick = set(gamedata.affix_lines(self.cat))
+        self.assertTrue(all(set(v) <= pick for v in props.values()))
+        self.assertEqual(view['es']['props'], props)
+        self.assertNotIn(jewels.ID, props)
+        self.assertNotIn('propKinds', view['armour'])
 
 
 class GroupsTest(Base):

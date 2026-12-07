@@ -1111,7 +1111,8 @@ def norm_stages(raw, plan, catalog, problems):
         elif rec.get('stats') is not None:
             rec['stats'] = stat_list(rec['stats'], set(), '')
         if rec.get('slotStats') is not None:
-            own, slot_ids = {}, {s['id'] for s in plan.get('slots') or []}
+            # слот самоцветов (jewels.ID) в plan['slots'] не записан — его свой список принимается всегда
+            own, slot_ids = {}, {s['id'] for s in plan.get('slots') or []} | {'jewels'}
             for slot, lst in (rec['slotStats'] if isinstance(rec['slotStats'], dict) else {None: None}).items():
                 if slot not in slot_ids or not isinstance(lst, dict):
                     problems.append(tr('Этап «%s»: свой список статов — у слота, которого в билде нет') % sid if slot not in slot_ids

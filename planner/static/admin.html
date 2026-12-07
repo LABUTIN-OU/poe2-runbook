@@ -364,6 +364,8 @@ button.vtab.on{border-color:var(--accent);background:#1c2a40;color:var(--text);f
 /* Умение, слот и цель «Прочего» — строка, как шаг маршрута: название, что записано, порядок, «⋯». Раскрытое —
    карточка блоками-строками (имя блока слева, содержимое справа); действие над ней — отдельной строкой внизу справа. */
 .rstep.cd > .grow input.t{flex:0 1 310px}
+/* имя слота самоцветов (его не меняют: слот программы) — на месте поля названия у других слотов */
+.rstep.cd > .grow > .rname.jw{flex:0 1 310px;padding:6px 9px}
 .rstep.cd > .grow .tools{width:auto}
 .rstep.cd.og > .grow input.t{flex:0 1 470px}   /* «Прочее»: название длинное, сводка короткая */
 .rstep.cd > .grow .how{white-space:normal;line-height:1.35}   /* сводка длинная — переносится, а не обрезается */
@@ -2034,14 +2036,16 @@ function treeSelect(key, st, i) {
 // note — оговорки одной строкой. У своего стата билда — его свойства, как они сейчас на странице.
 function statInfo(id) {
   const own = (S.statDefs || []).find(d => d.id === id);
-  if (own) return {lines: own.lines.map(k => (propOf(k) || {text: k}).text), note: '', own: true};
+  if (own) return {lines: own.lines.map(k => (propOf(k) || {text: k}).text), layers: [], note: '', own: true};
   const p = (D.catalog.find(c => c.id === id) || {}).parts || {};
   const lines = (p.lines || []).slice().sort((a, b) => a.length - b.length);
   if (p.prop) lines.unshift(T('число самого предмета «') + p.prop + '»');
   const note = [p.half ? T('из двух чисел строки берётся среднее') : '', p.base ? T('считается и скрытый штраф базы (доспех, щит)') : '',
     p.cap ? T('выше {0} не ценится', p.cap) : '', p.penalty ? T('минус штраф за пройденные акты') : '',
     p.void ? T('не в счёт при узле дерева «') + p.void.join('», «') + '»' : ''].filter(Boolean).join(' · ');
-  return {lines, note};
+  // layers — строки, которые стат считает слоем модели героя («увеличение», от фокуса в руках, предел): ими стат тоже
+  // считает вещь — поле добавления стата помечает их «уже в стате», как строки числа
+  return {lines, layers: p.layers || [], note};
 }
 const statWhy = id => { const s = statInfo(id); return s.lines.join(' · ') + (s.note ? ' — ' + s.note : ''); };
 // Поле выбора — общий список выбора по названию (PICK, planner/static/pick.html): kind и i — чьё оно (этапа, своего
@@ -2245,7 +2249,8 @@ function statRow(i, slot, r, n, seq, at) {
     `<button class="sname" data-stopen="${esc(key)}" title="${esc(isOpen ? T('Свернуть') : (T('Из чего складывается:') + ' ') + statWhy(r.id))}">` +
     `<span class="car">${isOpen ? '▾' : '▸'}</span>${esc(statName(r.id))}</button>` +
     limSpan(i, r.id, cap) +
-    (r.slots.length ? `<span class="swhere" title="${esc(T('Стат бывает только на этих слотах — подсказка, решает не она'))}">${esc(r.slots.join(' · '))}</span>` : '') +
+    (slot === JEWELS ? (kindsOf(i, r.id).length ? `<span class="swhere" title="${esc(T('Стат бывает только на этих видах самоцветов'))}">${esc(kindsOf(i, r.id).join(', '))}</span>` : '')
+      : r.slots.length ? `<span class="swhere" title="${esc(T('Стат бывает только на этих слотах — подсказка, решает не она'))}">${esc(r.slots.join(' · '))}</span>` : '') +
     (r.low ? `<span class="why" title="${esc(whyVoid(versionOf('tree', st.tree) || {name: ''}, r.low) + ' ' + T('Пока узел не взят, стат — в «если остальное равно»; взят — не в счёт.'))}">${T('до узла «{0}» — если остальное равно', esc(r.low.node))}</span>` : '') +
     '<span class="fill"></span>' +
     `<button data-up="${ref}"${up ? '' : ' disabled'} title="${T('Важнее')}">↑</button>` +
@@ -2328,7 +2333,7 @@ function slotStatRow(i, s) {
   const box = !isOpen ? '' : own
     ? `<div class="sbox">${GROUPS.some(g => own[g].length) ? '' : `<div class="sempty">${T('пусто — на этом слоте ничего не ищем')}</div>`}` +
       `<div data-strows="${ref}">${listHtml(i, s.id)}</div>` +
-      `<div class="row">${pickField('own', i + '|' + s.id, T('Добавить стат: только то, что бывает на слоте «{0}»…', s.name || s.id))}</div></div>`
+      `<div class="row">${pickField('own', i + '|' + s.id, T('Добавить стат: название или свойство игры — что бывает на слоте «{0}»…', s.name || s.id))}</div></div>`
     : `<div class="sbox common" data-cmpview="${ref}">${view ? cmpGrid(Object.assign({lowered: v.lowered}, view)) : `<div class="sempty">${T('считается…')}</div>`}</div>`;
   return `<div class="sslot"><button class="ssn" data-sso="${esc(key)}" title="${esc(own ? T('Свой список слота: показать или свернуть') : T('Что из общего списка достаётся этому слоту'))}">` +
     `<span class="car">${isOpen ? '▾' : '▸'}</span>${esc(s.name || s.id)}</button>` +
@@ -2379,16 +2384,25 @@ function pickerItems(pk) {
   const out = [];
   // что список этапа уже считает: названное этапом и добавленное выбором защиты и атрибутов — второй раз не предлагается
   let listed = new Set();
+  // свой список слота: статы, которые на этом слоте бывают (на шагах этапа), ниже — свойства игры, которые несут его
+  // предметы (stageView.props; замечание автора № 1): выбранное станет своим статом и встанет в список ЭТОГО слота
+  let slotProps = null, propKinds = null;
   if (pk.kind === 'own') {
-    // свой список слота: только статы, которые на этом слоте бывают (на шагах этапа); свойств игры здесь нет
     const [i, slot] = String(pk.i).split('|'), carry = S.stages[+i] ? carryOf(+i, slot) : null;
     listed = new Set(S.stages[+i] ? statSeq(+i, slot).seq.map(r => r.id) : []);
+    const sv = S.stages[+i] ? svOf(+i) : null;
+    slotProps = new Set((sv && sv.props && sv.props[slot]) || []);
+    propKinds = slot === JEWELS ? (sv && sv.propKinds) || {} : null;
     for (const c of statList()) {
       if (listed.has(c.id) || (carry && !carry.has(c.id))) continue;
-      const info = statInfo(c.id);
-      if (hit(c.name + ' ' + info.lines.join(' '))) out.push({type: 'stat', id: c.id, name: c.name, desc: info.lines.join(' · '), note: info.note, own: !!c.own});
+      const info = statInfo(c.id), kinds = slot === JEWELS ? kindsOf(+i, c.id) : null;
+      // самоцветы: что именно на самоцвете бывает (строка свойства) и на каком виде; набор сужает и слово вида
+      const jv = slot === JEWELS ? sv : null, jl = jv && jv.kindLines ? jv.kindLines[c.id] : null;
+      if (hit(c.name + ' ' + info.lines.join(' ') + (kinds && kinds.length ? ' ' + kinds.join(' ') : ''))) {
+        out.push({type: 'stat', id: c.id, name: c.name, desc: (jl && jl.length ? jl : info.lines).join(' · '),
+          note: jl && jl.length ? '' : info.note, own: !!c.own, kinds});
+      }
     }
-    return out;
   }
   if (pk.kind === 'stage') {
     listed = new Set(S.stages[pk.i] ? statSeq(pk.i, '').seq.map(r => r.id) : []);
@@ -2403,7 +2417,8 @@ function pickerItems(pk) {
   // свойство, которое входит в стат из списка этапа, не выбрать вовсе: оно посчиталось бы дважды
   const inStat = new Map(), inList = new Map();
   for (const c of statList()) {
-    for (const t of statInfo(c.id).lines) {
+    const info = statInfo(c.id);
+    for (const t of info.lines.concat(info.layers)) {
       if (!inStat.has(t)) inStat.set(t, c.name);
       if (listed.has(c.id) && !inList.has(t)) inList.set(t, c.name);
     }
@@ -2413,11 +2428,14 @@ function pickerItems(pk) {
   out.more = 0;
   out.counted = [];      // свойства, которые список этапа уже считает: [{name, stat}] — показаны без выбора
   for (const r of D.props || []) {
+    // свой список слота: только то, что несут предметы слота, — все, без обрезки по числу (список прокручивается)
+    if (slotProps && !slotProps.has(r.key)) continue;
     if (def && (def.lines.includes(r.key) || (def.lines.length && two(def.lines[0]) !== two(r.key)))) continue;
-    if (!hit(r.text)) continue;
+    const kinds = propKinds ? propKinds[r.key] || [] : null;
+    if (!hit(r.text + (kinds && kinds.length ? ' ' + kinds.join(' ') : ''))) continue;
     const text = r.text.replace((' ' + T('· на самом предмете')), '');
     if (inList.has(text)) { out.counted.push({name: r.text, stat: inList.get(text)}); continue; }
-    if (n++ < PROP_ROWS) out.push({type: 'prop', key: r.key, name: r.text, inStat: inStat.get(text) || null});
+    if (slotProps || n++ < PROP_ROWS) out.push({type: 'prop', key: r.key, name: r.text, inStat: inStat.get(text) || null, kinds});
     else out.more++;
   }
   return out;
@@ -2517,17 +2535,19 @@ function pickEntries(pk) {
   }
   // статы: название и мелко — из чего складывается; свойства игры — их текст и, если оно уже в каком-то стате, — в каком
   const stats = out.filter(x => x.row.type === 'stat'), props = out.filter(x => x.row.type === 'prop'), dead = items.counted || [];
-  const what = pk.kind === 'stage' ? T('свойства игры — выбранное станет своим статом') : pk.kind === 'def' ? T('свойства игры — сложится в этот стат') : T('свойства игры — станет своим статом');
+  const what = pk.kind === 'stage' || pk.kind === 'own' ? T('свойства игры — выбранное станет своим статом') : pk.kind === 'def' ? T('свойства игры — сложится в этот стат') : T('свойства игры — станет своим статом');
   return (stats.length ? [{group: T('статы')}].concat(stats) : []).concat(props.length ? [{group: what}].concat(props, more) : [],
-    dead.length ? [{group: T('уже в списке этапа')}].concat(pickDead(dead, x => T('считается в стате «{0}»', x.stat))) : [],
+    dead.length ? [{group: pk.kind === 'own' ? T('уже в списке слота') : T('уже в списке этапа')}].concat(pickDead(dead, x => T('считается в стате «{0}»', x.stat))) : [],
     items.length || dead.length ? [] : [{note: pk.kind === 'stage' && !q ? T('все статы уже в списке — наберите свойство игры')
       : pk.kind === 'own' && !q ? T('все статы, которые бывают на этом слоте, уже в списке') : T('ничего не найдено')}]);
 }
 // Строка списка: название и мелко то, что о варианте известно (PICK.line); у зоны — метки «герой сейчас здесь» и
 // «уже шаг», у своего стата — «свой»; свойство игры — его текст обычным шрифтом и «уже в стате «…»».
 function pickRow(it) {
-  if (it.type === 'prop') return `<span>${esc(it.name)}</span>` + (it.inStat ? `<span class="pk-t">${esc(T('уже в стате «{0}»', it.inStat))}</span>` : '');
-  if (it.type === 'stat') return PICK.line({name: it.name, tags: [it.own ? {text: T('свой')} : null], sub: it.desc + (it.note ? ' — ' + it.note : '')});
+  if (it.type === 'prop') return `<span>${esc(it.name)}</span>` + (it.kinds && it.kinds.length ? `<span class="pk-t">${esc(it.kinds.join(', '))}</span>` : '') +
+    (it.inStat ? `<span class="pk-t">${esc(T('уже в стате «{0}»', it.inStat))}</span>` : '');
+  if (it.type === 'stat') return PICK.line({name: it.name, tags: [it.kinds && it.kinds.length ? {text: it.kinds.join(', ')} : null, it.own ? {text: T('свой')} : null],
+    sub: it.desc + (it.note ? ' — ' + it.note : '')});
   if (it.type === 'zone') return PICK.line({name: it.name, sub: it.sub,
     tags: [it.now ? {text: T('герой сейчас здесь'), cls: 'pk-now'} : null, it.step ? {text: T('уже шаг «{0}»', it.step)} : null]});
   return PICK.line(it);
@@ -2656,7 +2676,7 @@ function stageHtml(st, i) {
     `<div data-strows="${i}">${listHtml(i, '')}</div>` +
     `<div class="row">${pickField('stage', i, T('Добавить стат: название или свойство игры…'))}</div>` +
     `<div class="ssep"><div class="ssub"><b>${T('по слотам')}</b> — ${T('свой список заменяет общий для этого слота на этом этапе')}</div>` +
-    (S.slots || D.slots || []).map(s => slotStatRow(i, s)).join('') + '</div>';
+    (S.slots || D.slots || []).map(s => slotStatRow(i, s)).join('') + (socketsOf(i) ? slotStatRow(i, jewelSlot()) : '') + '</div>';
   return `<div class="stage" data-anchor="stage:${esc(st.id)}"><div class="row"><input class="name" data-name="${i}" value="${esc(st.name)}" maxlength="60">${from}` +
     `<span class="fill"></span><button data-del="${i}"${S.stages.length > 1 ? '' : ' disabled'}>${T('Удалить')}</button></div>` +
     par(T('Дерево'), treeSelect('tree', st, i)) +
@@ -3459,6 +3479,43 @@ function cmpByBody(s) {
 const cmpByRow = s => (SV && S.stages ? cardRow(T('Сравниваем по'),
   T('По какому списку статов сравниваются предметы этого слота на каждом этапе — уже с учётом того, что бывает на слоте. Меняется в карточке этапа.'),
   `<div data-cmpby="${esc(s.id)}">${cmpByBody(s)}</div>`) : '');
+// --- самоцветы (работа «Самоцветы», кусок 2): слот самоцветов автор не заводит — он есть на этапе, где в версии дерева
+// есть гнёзда. Что на самоцветах искать — список этапа для этого слота (свой — «по слотам», как у любого слота); у стата
+// словами — на каком виде самоцвета он бывает (stage_view: kinds); на «Предметах» — карточка «Самоцветы» (только чтение).
+const JEWELS = 'jewels', ZAROKH = 'DeliriumAnoint_ZarokhsGift_', RE_SOCK = /^(voices_)?jewel_slot/;
+// Сколько гнёзд в версии дерева этапа i (узлы-гнёзда и гнездо с предмета — «Дар Зарока»); дерева на странице нет — что
+// сказала программа (stage_view: sockets).
+function socketsOf(i) {
+  const st = S.stages[i], vs = (S.tree || {}).versions;
+  if (!st) return 0;
+  if (!vs) { const v = svOf(i); return (v && v.sockets) || 0; }
+  const ver = vs.find(x => x.id === st.tree);
+  return ver ? ver.nodes.filter(n => RE_SOCK.test(n.id)).length + (ver.items || []).filter(x => x.id === ZAROKH).length : 0;
+}
+const jewelSlot = () => ({id: JEWELS, name: D.jewelName || T('Самоцветы')});
+// на каком виде самоцвета стат бывает — словами клиента («Сапфир»; «Рубин, Сапфир»)
+const kindsOf = (i, id) => { const v = svOf(i); return (v && v.kinds && v.kinds[id]) || []; };
+// Карточка «Самоцветы» на «Предметах» — формы карточки слота: имя (его не меняют — слот программы), «Гнёзда» по этапам
+// из дерева (только чтение) и «Сравниваем по», как у слота. Вводить нечего.
+function jewelCard() {
+  if (!S.stages || !S.stages.some((st, i) => socketsOf(i))) return '';
+  const s = jewelSlot(), isOpen = openSlots.has(JEWELS);
+  const counts = S.stages.map((st, i) => socketsOf(i)).filter(n => n);
+  const nWord = n => n + ' ' + plural(n, 'гнездо', 'гнезда', 'гнёзд');
+  const line = counts.filter((n, k) => !k || n !== counts[k - 1]).map(nWord).join(' → ');
+  const head = `<div class="grow"><span class="rname jw" title="${esc(T('Слот есть, когда в дереве этапа есть гнёзда'))}">${esc(s.name)}</span>` +
+    `<span class="how" title="${esc(line)}">${esc(line)}</span><span class="tools"></span>` +
+    `<button data-smore="${JEWELS}" title="${T('Подробности')}">${isOpen ? '▾' : '⋯'}</button></div>`;
+  if (!isOpen) return `<div class="rstep cd">${head}</div>`;
+  const nests = S.stages.map((st, i) => {
+    const n = socketsOf(i), ver = versionOf('tree', st.tree);
+    return `<div class="rline cbh"><button data-gostage="${esc(st.id)}" title="${esc(T('Открыть этап'))}">${esc(st.name || st.id)}</button>` +
+      `<span class="cbk">${esc(n ? nWord(n) + (ver ? ' · ' + T('дерево «{0}»', ver.name) : '') : T('гнёзд нет'))}</span></div>`;
+  }).join('');
+  return `<div class="rstep cd open">${head}` +
+    cardRow(T('Гнёзда'), T('Гнёзда — узлы дерева: сколько их в версии дерева, которую называет этап. Меняются в редакторе дерева.'),
+      `<div class="cmpby">${nests}</div>`) + cmpByRow(s) + '</div>';
+}
 function slotCard(s, i) {
   const edit = !!S.slots, isOpen = !edit || openSlots.has(s.id), n = (S.slots || []).length, ask = asked === 'slot:' + s.id;
   const line = slotHow(s);
@@ -3523,7 +3580,7 @@ function periodBlock(s, p) {
     (many ? `<div class="cacts"><button data-wrm="${key}" title="${T('Убрать период: сначала уберите или перенесите его предметы и статы')}">${T('Удалить период')} ${esc(perName(p))}</button></div>` : '') +
     '</div>';
 }
-const itemsTab = () => ('<section><h2>' + T('Предметы · слот, предмет в нём, статы на нём') + '</h2>') + (S.slots || D.slots).map(slotCard).join('') +
+const itemsTab = () => ('<section><h2>' + T('Предметы · слот, предмет в нём, статы на нём') + '</h2>') + (S.slots || D.slots).map(slotCard).join('') + jewelCard() +
   (S.slots ? ('<div class="adds"><button class="add" data-add="slot">' + T('Добавить слот') + '</button></div>') : '') + '</section>';
 
 // --- прочее: запасы и другие цели без носителя — тоже строкой; раскрытая — блоками-строками ---

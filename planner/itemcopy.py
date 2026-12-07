@@ -52,7 +52,10 @@ BUILTIN = {
            'unscalable': ' — Неизменяемое значение', 'prefix': 'Префикс "{0}"', 'suffix': 'Суффикс "{0}"',
            'implicit': 'Собственное свойство', 'enchant': 'Улучшение', 'crafted': 'Ремесленное {0}',
            'fractured': 'Расколотое {0}', 'desecrated': 'Очернённое {0}', 'tier': '(Уровень: {0})', 'rank': '(Ранг: {0})',
-           'uniqueMod': 'Уникальное свойство', 'veiledPrefix': 'Очернённый префикс', 'veiledSuffix': 'Очернённый суффикс'},
+           'uniqueMod': 'Уникальное свойство', 'veiledPrefix': 'Очернённый префикс', 'veiledSuffix': 'Очернённый суффикс',
+           'radius': 'Радиус', 'radii': {'Очень маленький': 'verySmall', 'Маленький': 'small', 'Средне-маленький': 'mediumSmall',
+                                         'Средний': 'medium', 'Средне-большой': 'mediumLarge', 'Большой': 'large',
+                                         'Очень большой': 'veryLarge', 'Огромный': 'massive', 'Меняющийся': 'variable'}},
     'en': {'class': 'Item Class', 'rarity': 'Rarity', 'ilvl': 'Item Level',
            'rarities': {'Normal': 'normal', 'Magic': 'magic', 'Rare': 'rare', 'Unique': 'unique'},
            'unidentified': 'Unidentified', 'corrupted': 'Corrupted', 'twice': 'Twice Corrupted',
@@ -60,7 +63,10 @@ BUILTIN = {
            'unscalable': ' — Unscalable Value', 'prefix': 'Prefix Modifier "{0}"', 'suffix': 'Suffix Modifier "{0}"',
            'implicit': 'Implicit Modifier', 'enchant': 'Enhancement', 'crafted': 'Crafted {0}',
            'fractured': 'Fractured {0}', 'desecrated': 'Desecrated {0}', 'tier': '(Tier: {0})', 'rank': '(Rank: {0})',
-           'uniqueMod': 'Unique Modifier', 'veiledPrefix': 'Desecrated Prefix', 'veiledSuffix': 'Desecrated Suffix'},
+           'uniqueMod': 'Unique Modifier', 'veiledPrefix': 'Desecrated Prefix', 'veiledSuffix': 'Desecrated Suffix',
+           'radius': 'Radius', 'radii': {'Very Small': 'verySmall', 'Small': 'small', 'Medium-Small': 'mediumSmall', 'Medium': 'medium',
+                                         'Medium-Large': 'mediumLarge', 'Large': 'large', 'Very Large': 'veryLarge',
+                                         'Massive': 'massive', 'Variable': 'variable'}},
 }
 # Пометка в конце строки свойства — чем оно дано; у обычного аффикса пометки нет. Во всех клиентах — по-английски.
 MARKS = {'implicit': 'implicit', 'rune': 'rune', 'added rune': 'rune', 'enchant': 'enchant',
@@ -127,6 +133,9 @@ class CopyLang:
         # строка нераскрытого очернённого свойства («Очернённый префикс», «Desecrated Suffix») -> его сторона
         self.veiled = {w: gen for gen, w in (('prefix', _norm(labels.get('veiledPrefix'))),
                                              ('suffix', _norm(labels.get('veiledSuffix')))) if w}
+        # радиус утерянного самоцвета: «Радиус: Средний» -> размер (код каталога: small, medium, large, veryLarge …)
+        self.radius = heads(labels.get('radius'))
+        self.radii = {_norm(w): k for w, k in (labels.get('radii') or {}).items() if w}
 
     def is_corrupted(self, line):
         if line in (self.corrupted, self.twice):
@@ -245,6 +254,12 @@ def _mod_head(inner, spec=None):
     return mod
 
 
+def _radius(line, spec):
+    """«Радиус: Средний» (утерянный самоцвет) -> размер радиуса кодом каталога (medium) или None."""
+    rest = _after(line, spec.radius) if spec.radius else None
+    return spec.radii.get(_norm(' '.join(rest.split()))) if rest else None
+
+
 def _add_line(mod, line):
     s = stat_line(line)
     mod['lines'].append(s['text'])
@@ -262,7 +277,8 @@ def parse(text):
     name, tier, tags и строки (lines — как в игре, shapes — с # вместо чисел). advanced — в копии были
     заголовки аффиксов, то есть тиры известны. loose — сколько строк осталось неразобранными; сами эти
     строки — в plain (sec — номер секции, text, shape, values, mark): в простой копии (Ctrl+C) это
-    строки аффиксов без заголовков, их читает разбор путевого камня (waystone.py).
+    строки аффиксов без заголовков, их читает разбор путевого камня (waystone.py). radius — размер радиуса утерянного
+    самоцвета из строки «Радиус: Средний» (small, medium, large, veryLarge …); у прочих предметов поля нет.
     """
     if not is_item(text):
         return None
@@ -329,6 +345,10 @@ def parse(text):
             item['corrupted'] = True
             continue
         for ln in sec:
+            size = _radius(ln, spec)
+            if size:
+                item['radius'] = size     # строка «Радиус: Средний» есть только у утерянного самоцвета: поля у прочих нет
+                continue
             s = stat_line(ln)
             kind = MARKS.get(s['mark'])
             if kind and kind != 'explicit':
@@ -405,6 +425,7 @@ def identify(cat, item):
     for m in item.get('mods') or []:
         m['fam'] = (family_of(cat, item['lang'], m, item['tags'])
                     if item['tags'] and m.get('kind') == 'explicit' else None)
+    game_mods(cat, item)
     # умения, которые даёт предмет, и их уровень — из строки «Дарует умение» (core: умение есть, пока предмет надет)
     grants = gamedata.item_grants(cat, item)
     if grants:
@@ -412,6 +433,57 @@ def identify(cat, item):
     else:
         item.pop('grants', None)
     return item
+
+
+ROW_PARTS = {'crafted': ('crafted',), 'desecrated': ('desecrated',), 'enchant': ('corruption', 'upgraded')}
+
+
+def game_mods(cat, item):
+    """Предмет класса, о котором в каталоге есть часть jewels (самоцветы: jewels.classes), — у каждой строки свойства id
+    свойства игры: mod. Обычное свойство (fam) — ступень семейства на этой базе (у самоцвета она одна; у размера радиуса
+    утерянного две — какая, говорит «Уровень: N»); ремесленное (how crafted), очернённое (desecrated) и зачарование
+    (kind enchant) — строка части jewels с теми же строками и стороной: у ремесленного — той же базы, у очернённого — на
+    метках базы, у зачарования осквернения — по числу (обычное или усиленное сферой Югула). Не нашлось или нашлось два —
+    поля нет. У предметов других классов ничего не меняется."""
+    jw = (cat or {}).get('jewels') or {}
+    if not item or item.get('cls_id') not in (jw.get('classes') or ()):
+        return
+    import gamedata
+    import itemstats
+    idx = itemstats.line_index(cat, item.get('lang'))
+    tags = item.get('tags') or []
+    for m in item.get('mods') or []:
+        m.pop('mod', None)
+        fam = (cat.get('mods') or {}).get(m.get('fam')) if m.get('fam') else None
+        if fam:
+            tiers = gamedata.tiers(fam, tags)
+            pick = tiers if len(tiers) == 1 else [t for t in tiers if m.get('tier') and t.get('tier') == m['tier']]
+            if len(pick) == 1:
+                m['mod'] = pick[0]['id']
+            continue
+        part = 'enchant' if m.get('kind') == 'enchant' else m.get('how') if m.get('kind') == 'explicit' else None
+        keys = [{k for k, _sign in idx.get(itemstats.norm(sh)) or ()} for sh in m.get('shapes') or ()]
+        side = {'prefix': 'P', 'suffix': 'S'}.get(m.get('gen'))
+        found = []
+        for name in ROW_PARTS.get(part, ()):
+            for row in jw.get(name) or ():
+                lines = row.get('lines') or []
+                if not keys or len(lines) != len(keys) or row.get('side') != side:
+                    continue
+                if name == 'crafted' and row.get('base') != item.get('base_en'):
+                    continue
+                if name == 'desecrated' and not gamedata.fits(row, tags):
+                    continue
+                if not any(all(k in ks for k, ks in zip(order, keys)) for order in itertools.permutations(lines)):
+                    continue
+                found.append(row)
+        if len(found) > 1:
+            # одни строки у двух свойств (зачарование и оно же усиленное): решают числа строки
+            vals = [v for vs in m.get('values') or () for v in vs]
+            found = [r for r in found
+                     if len(r.get('st') or ()) == len(vals) and all(lo <= v <= hi for v, (_s, lo, hi) in zip(vals, r['st']))]
+        if len(found) == 1:
+            m['mod'] = found[0]['id']
 
 
 # --- вещь и слот ------------------------------------------------------------------------------------

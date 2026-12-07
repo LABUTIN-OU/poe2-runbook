@@ -291,7 +291,8 @@ def hero_input(cat, gems, view, plan, events, worn, tree_values, anoint=()):
     unknown += [{'what': x['slot'], 'why': 'строку вещи «%s» каталог не знает — не в счёте' % x['text']} for x in lost]
     unknown.append({'what': 'сколько приспешников у призыва', 'why': 'игрок выбирает в окне умений; программа не знает — '
                                                                      'взят 1'})
-    unknown.append({'what': 'качество камней, самоцветы', 'why': 'программа их не знает — не в счёте'})
+    # самоцветы во взятых гнёздах — в надетом (server._worn_counted): их строки в счёте, как у вещей
+    unknown.append({'what': 'качество камней', 'why': 'программа их не знает — не в счёте'})
     return {'skills': skills, 'mods': mods, 'context': {'persistentTypes': persistent_types(gems, skills)},
             'unknown': unknown, 'gear': gear, 'tree': tree, 'nodes': nodes, 'heroLevel': hero_level}
 

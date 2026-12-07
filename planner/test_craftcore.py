@@ -10,6 +10,7 @@
 (нужда, запас, отменяемое планом), кандидаты и лучшая пара, «Нужды» с низшим приоритетом, классы цены из данных игры.
 
 Запуск: python -X utf8 -m unittest planner.test_craftcore"""
+import itertools
 import os
 import random
 import sys
@@ -500,6 +501,120 @@ class RawStepTest(CoreCase):
                 self.assertEqual(core.steps('body', key, it, bar, in_work, raw=True), core.steps('body', key, it, bar, in_work))
         for it in ones[:4]:
             self.assertEqual(core.steps('body', key, it, bar, False, raw=True), core.steps('body', key, it, bar, False))
+
+
+
+def jewel(mods, rarity='Редкий', ilvl=76):
+    """Сапфир, как его пишет русский клиент (образцы автора, work/jewels/samples): строки — mod_text по свойствам игры."""
+    return item_text('Самоцветы', rarity, 'Проба' if rarity == 'Редкий' else 'Сапфир', 'Сапфир' if rarity == 'Редкий' else None,
+                     mods=mods, ilvl=ilvl)
+
+
+class JewelTest(CoreCase):
+    """Кусок 3 работы «Самоцветы»: самоцвет — тем же ядром и той же мерой, отличия — данными класса (страница весов
+    Jewel_Сапфир). Слот «Самоцветы» в плане явный (слот гнёзд строит кусок 2); этап ищет и энергощит."""
+    slots = test_craftdesk.SLOTS + [{'id': 'jewel', 'name': 'Самоцветы', 'classes': ['Jewel'], 'gear': 'Jewel'}]
+    stages = [dict(test_craftdesk.STAGES[0], stats=test_craftdesk.STAGES[0]['stats'] + ['es'])]
+
+    def worn_jewel(self, text):
+        """Самоцвет «вставлен» — в памяти надетого (запомнить его — дело куска 2)."""
+        item = self.item(text)
+        with self.app.cond:
+            self.app.run.worn['jewel/'] = {'at': 100.0, 'item': item}
+            self.app._bump()
+        return item
+
+    def test_places_two_and_two(self):
+        c = self.cat
+        core = self.core()
+        item = self.item(jewel([mod_text(c, 'JewelEnergyShield'), mod_text(c, 'JewelShockEffect'),
+                                mod_text(c, 'JewelStunThresholdfromEnergyShield')]))
+        places = core.places('jewel', 'jewel/', item, None)
+        self.assertEqual([pl['state'] for pl in places['P']], ['line', 'line'])
+        self.assertEqual([pl['state'] for pl in places['S']], ['line', 'free'])
+        blue = self.item(jewel([mod_text(c, 'JewelShockEffect')], rarity='Волшебный'))
+        p = core.parts(blue)
+        self.assertEqual(craftplan.free_of(core.cat, p[1], 'magic', p[2]), {'P': 0, 'S': 1})
+
+    def test_white_catch_names_the_junior_orbs(self):
+        """Ступень у свойства одна — старшие сферы ничего не меняют, и шаг называет младшие (правило «младшая ступень, если
+        результат тот же»), хотя герою падают и Совершенные; шанс — «оценка» (равные веса)."""
+        a = self.core().answer('jewel', 'jewel/', self.item(jewel([], rarity='Обычный', ilvl=79)))
+        s = a['step']
+        self.assertEqual((s['act'], s['tool']), ('catch', ['Orb of Transmutation', 'Orb of Augmentation']))
+        self.assertTrue(s.get('est'))
+        self.assertNotIn('simpler', s)
+
+    def test_cranium_draws_three_jewel_options(self):
+        """Свободный префикс жёлтого: «Сохранившийся череп» (с 65-го уровня зоны; у героя — 72), варианты — очернённые
+        свойства самоцвета (их энергощит — 5–10%); шанс — перебором троек вариантов (не той же формулой). У учебного
+        героя нижний бросок 5% мера считает мелким (junk_low — правило 2 задания 16: шаг уходит Сфере возвышения), поэтому
+        здесь отсев нижним броском выключен: проверяется набор и счёт шанса черепа."""
+        c = self.cat
+        item = self.worn_jewel(jewel([mod_text(c, 'JewelShockEffect'), mod_text(c, 'JewelStunThresholdfromEnergyShield'),
+                                      mod_text(c, 'JewelAilmentThresholdfromEnergyShield')]))
+        core = self.core()
+        with mock.patch.object(craftcore.Core, 'junk_low', lambda *_a, **_k: False):
+            a = core.answer('jewel', 'jewel/', item)
+        bone = next(s for s in a['steps'] if s['act'] == 'bone')
+        self.assertTrue(core.detail(dict(bone), 'jewel', 'jewel/', item).get('est'))
+        self.assertEqual(bone['tool'][0], 'Preserved Cranium')
+        self.assertEqual(bone['side'], 'P')
+        p = core.parts(item)
+        pool = craftplan.pool(p[1], 76, 'P', p[2]['taken'], 0, 'desecrated')
+        aim = {rec['id'] for rec, _g in bone['aim']}
+        self.assertTrue(aim and aim <= {m['id'] for m in pool})
+        hit = total = 0
+        for x in itertools.permutations(range(len(pool)), 3):
+            total += 1
+            hit += any(pool[i]['id'] in aim for i in x)
+        self.assertAlmostEqual(bone['p'], hit / float(total), places=12)
+
+    def test_emotion_replaces_a_mod_of_its_full_side(self):
+        """Жидкая эмоция — только там, где правило известно: сторона её строки занята целиком — уходит одно из свойств
+        стороны поровну; оба префикса — мусор, строка эмоции (энергощит) — нужна: верный шаг. Префикс энергощита уже
+        стоит (группа занята) или на стороне эмоции свободное место — что будет, не известно: шага нет."""
+        c = self.cat
+        junk = [mod_text(c, 'JewelSpellDamage'), mod_text(c, 'JewelCurseArea')]
+        item = self.worn_jewel(jewel(junk + [mod_text(c, 'JewelCastSpeed'), mod_text(c, 'JewelMinionResistances')]))
+        core = self.core()
+        a = core.answer('jewel', 'jewel/', item)
+        emo = [s for s in a['steps'] if s['act'] == 'emotion']
+        self.assertEqual([s['tool'] for s in emo], [['Diluted Liquid Ire']])
+        s = emo[0]
+        self.assertTrue(s['sure'])
+        self.assertEqual((s['p'], s['side'], s['rec']['id']), (1.0, 'P', 'JewelEnergyShield'))
+        self.assertEqual(len(s['remove']), 2)
+        self.assertFalse(s.get('est'))
+        # исход — ремесленная строка нижним числом, свойств столько же
+        new = s['new']
+        self.assertEqual(sum(1 for m in new['mods'] if m.get('kind') == 'explicit'), 4)
+        self.assertEqual([m.get('how') for m in new['mods'] if m.get('how')], ['crafted'])
+        self.assertEqual(a['step']['act'], 'emotion')
+        # энергощит уже на предмете — шага эмоции нет
+        has = self.worn_jewel(jewel([mod_text(c, 'JewelEnergyShield'), mod_text(c, 'JewelCurseArea'),
+                                     mod_text(c, 'JewelCastSpeed'), mod_text(c, 'JewelMinionResistances')]))
+        self.assertFalse([s for s in (self.core().answer('jewel', 'jewel/', has).get('steps') or ()) if s['act'] == 'emotion'])
+        # свободный префикс — что уйдёт, не известно: шага эмоции нет (есть череп и Сфера возвышения)
+        room = self.worn_jewel(jewel([mod_text(c, 'JewelCurseArea'), mod_text(c, 'JewelCastSpeed'),
+                                      mod_text(c, 'JewelMinionResistances')]))
+        steps = self.core().answer('jewel', 'jewel/', room).get('steps') or ()
+        self.assertFalse([s for s in steps if s['act'] == 'emotion'])
+        self.assertTrue([s for s in steps if s['act'] in ('bone', 'exalt')])
+
+    def test_every_step_chance_is_an_estimate(self):
+        """Фаза Б: веса страницы самоцвета — допущение «свойства вида равновероятны»: у каждого шага (кроме эмоции — у неё
+        своя пометка: какая из строк встанет) пометка est, слово шанса — «оценка · N%»."""
+        c = self.cat
+        core = self.core()
+        steps = []
+        for item in (self.item(jewel([], rarity='Обычный', ilvl=79)),
+                     self.item(jewel([mod_text(c, 'JewelShockEffect')], rarity='Волшебный', ilvl=79))):
+            steps += core.steps('jewel', 'jewel/', item, core.bar('jewel', 'jewel/', item)['item'], True)
+        self.assertTrue(steps)
+        self.assertTrue(all(s.get('est') for s in steps if s['act'] != 'emotion'))
+        s = next(s for s in steps if not s.get('sure'))
+        self.assertTrue(str(craftdesk.Desk.luck_of(s, 0.25)).startswith('оценка · '))
 
 
 if __name__ == '__main__':

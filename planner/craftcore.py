@@ -405,20 +405,21 @@ class Core:
         g['new'] = new
         return g
 
-    def pool(self, item, side, min_lvl=0):
+    def pool(self, item, side, min_lvl=0, part='normal'):
         p = self.parts(item)
         if not p:
             return []
         thing, page, st = p
-        return craftplan.pool(page, self.ilvl_of(thing), side, st['taken'], min_lvl)
+        return craftplan.pool(page, self.ilvl_of(thing), side, st['taken'], min_lvl, part)
 
-    def side_lines(self, slot, key, item, side, min_lvl=0):
+    def side_lines(self, slot, key, item, side, min_lvl=0, part='normal'):
         """Строки, которые могут лечь на сторону side предмета (уровень предмета, занятые группы), с исходом gain:
-        [(запись, исход)]; исход 0 — строка ничего не даёт."""
-        sign = (slot, key, sig(item), side, min_lvl)
+        [(запись, исход)]; исход 0 — строка ничего не даёт. part — часть страницы весов (у очернения самоцвета — его
+        очернённые свойства: craftplan.reveal_part)."""
+        sign = (slot, key, sig(item), side, min_lvl) + ((part,) if part != 'normal' else ())
         if sign not in self._side:
             out = []
-            for rec in self.pool(item, side, min_lvl):
+            for rec in self.pool(item, side, min_lvl, part):
                 g = self.line(slot, key, item, rec)
                 out.append((rec, g or {'cls': 0, 'value': (0,), 'amount': 0.0, 'stats': []}))
             self._side[sign] = out
@@ -515,7 +516,9 @@ class Core:
 
     def sure(self, slot, key, item):
         """Предмет после своих верных шагов: белый — Сфера превращения (случайное свойство — место на стороне, куда оно
-        вероятнее ляжет; в числах его нет) и сущность, синий — сущность, жёлтый — как есть. (предмет, [шаги])."""
+        вероятнее ляжет; в числах его нет) и сущность, синий — сущность, жёлтый — как есть; жёлтый самоцвет — после
+        жидкой эмоции, когда она верная (sure_emotion: каждый её исход явно лучше его самого; предмет — худший исход).
+        (предмет, [шаги])."""
         sign = (slot, key, sig(item))
         if sign in self._sure:
             return self._sure[sign]
@@ -528,8 +531,40 @@ class Core:
                 rec, g = got
                 cur = g['new']
                 steps.append({'act': 'essence', 'rec': rec, 'name': rec['essence'], 'gain': g, 'sure': True})
+        elif item and item.get('rarity') == 'rare' and not item.get('corrupted'):
+            got = self.sure_emotion(slot, key, item)
+            if got:
+                cur = got['worst']
+                steps.append(got['step'])
         self._sure[sign] = (cur, steps)
         return self._sure[sign]
+
+    def sure_emotion(self, slot, key, item):
+        """Верная жидкая эмоция жёлтого самоцвета (кусок 3; решение автора 2026-12-07 «Да, под эмоцию»): шаг эмоции, у
+        которой КАЖДЫЙ исход (какое бы свойство её стороны ни ушло, строка эмоции нижним числом) явно лучше самого предмета
+        (clearly). Эмоция на удачу (не все исходы лучше) — не верная: редкое средство на удачу не советуется. Из верных —
+        лучшая (больше худший исход по порядку важности). {step — шаг ядра (_emotion_steps, sure), worst — худший исход,
+        outs — все исходы} или None. Кэш — на состояние."""
+        sign = ('emo', slot, key, sig(item))
+        if sign not in self._goes:
+            self._goes[sign] = self._sure_emotion(slot, key, item)
+        return self._goes[sign]
+
+    def _sure_emotion(self, slot, key, item):
+        p = self.parts(item)
+        if not p or not (p[1] or {}).get('crafted'):
+            return None
+        thing, page, st = p
+        best = None
+        for s in self._emotion_steps(slot, key, item, thing, page, st, item, True):
+            if not s.get('sure'):
+                continue
+            outs = [o[3] for o in self.emotion_outcomes(item, page, st, self.emotions_of(page, st)[s['tool'][0]])]
+            worst = max(outs, key=lambda o: self.order_key(self.gain(slot, key, o, item)))
+            g = self.gain(slot, key, worst, item)
+            if best is None or self.better(g, best[0]):
+                best = (g, {'step': dict(s, base=False), 'worst': worst, 'outs': outs})
+        return best[1] if best else None
 
     def clean(self, item, mid=True):
         """Чистая база того же вида: тот же предмет белым — без явных свойств и вставок (собственные числа предмета
@@ -731,7 +766,10 @@ class Core:
         verdict — asset | neutral | loss, worthy — стоящая ли сторона, index}. None — мест у предмета нет."""
         if not item or item.get('rarity') not in ('normal', 'magic', 'rare') or not item.get('advanced', True):
             return None
-        room = (self.rule.get('slots') or {}).get('rare', 3)
+        p = self.parts(item)
+        # мест на сторону у жёлтого — место класса (craftplan.room: вещи — 3, самоцвет — 2) и строки «+1 допустимых свойств»
+        room = {s: craftplan.room(self.cat, p[1] if p else None, 'rare') + ((p[2].get('more') or {}).get(s, 0) if p else 0)
+                for s in SIDES}
         out = {'P': [], 'S': []}
         worn = self.worn_of(key)
         want = set(self.want_of(slot))
@@ -773,7 +811,7 @@ class Core:
                 place['verdict'] = 'loss' if place['worthy'] and kind != 'need' else 'neutral'
             out[side].append(place)
         for side in SIDES:
-            free = room - len(out[side])
+            free = room[side] - len(out[side])
             for _ in range(max(0, free)):
                 out[side].append({'state': 'free', 'side': side, 'kind': 'free', 'verdict': 'free',
                                   'worthy': self.worthy(slot, key, item, side)})
@@ -786,14 +824,19 @@ class Core:
         строки, с которыми предмет (после своих верных шагов sure_after) станет лучше планки; host — надетое после его
         верного шага: «улучшение против улучшения» и у шага на удачу (задание 29, host_aim; act — bone | exalt).
         [(запись, исход)]."""
+        # строки кости — из части страницы, откуда очернение даёт варианты (craftplan.reveal_part: у вещей — обычный
+        # набор, у самоцвета — его очернённые свойства)
+        p = self.parts(item)
+        part = craftplan.reveal_part(p[1]) if act == 'bone' and p else 'normal'
         if in_work:
             # задание 16, правило 2: и у предмета в работе цель — строка, что на этом предмете нижним числом ступени
             # «На столе» не мусор и не лишнее (польза серединой ступени ещё не значит пользы при любом броске)
-            return [(rec, g) for rec, g in self.side_lines(slot, key, item, side, min_lvl)
+            return [(rec, g) for rec, g in self.side_lines(slot, key, item, side, min_lvl, part)
                     if g['cls'] and not self.junk_low(slot, key, item, rec)]
         # задание 44, Б.4: цель редкого шага находки (host) — строки, с которыми предмет ЯВНО лучше планки
         lines = [(rec, self.line(slot, key, item, rec))
-                 for rec in self.lifting(slot, key, item, side, bar_item, sure_after, min_lvl, clear=host is not None)]
+                 for rec in self.lifting(slot, key, item, side, bar_item, sure_after, min_lvl, clear=host is not None,
+                                         part=part)]
         got = self.keep_aim(slot, key, item, lines)         # поправка 5: только исходы, после которых не «Продать»
         return self.host_aim(slot, key, item, got, host, act) if host is not None else got
 
@@ -804,13 +847,14 @@ class Core:
         кости — он не очернён), иначе — его самого. Так шаг остаётся, только когда предмет — лучшее место для средства, чем
         надетое. [(запись, исход)]"""
         p = self.parts(host)
-        room = (self.rule.get('slots') or {}).get('rare', 3) if host.get('rarity') in ('magic', 'rare') else 0
+        free = (craftplan.free_of(self.cat, p[1], 'rare', p[2]) if p and host.get('rarity') in ('magic', 'rare')
+                else {s: 0 for s in SIDES})
         out = []
         for rec, g in aim:
             bar = host
             if p:
                 st = p[2]
-                if (room - st['used'][rec['side']] > 0 and not (st['taken'] & set(rec.get('fams') or ()))
+                if (free[rec['side']] > 0 and not (st['taken'] & set(rec.get('fams') or ()))
                         and not (act == 'bone' and st['desecrated'])):
                     hosted = craftdesk.with_rec(self.cat, host, rec, None, low=True)
                     bar = hosted if hosted is not None else host
@@ -819,13 +863,13 @@ class Core:
                 out.append((rec, g))
         return out
 
-    def lifting(self, slot, key, item, side, bar_item, after=None, min_lvl=0, first=False, clear=False):
+    def lifting(self, slot, key, item, side, bar_item, after=None, min_lvl=0, first=False, clear=False, part='normal'):
         """Строки стороны side, с которыми предмет (после верной сущности after) станет лучше планки, — то же, что aim у
         базы (строка сама что-то даёт и предмет с ней лучше планки), но у свойства ступень сильнее не хуже слабее
         (больше того же стата): у каждого свойства ищется самая слабая годная ступень — делением пополам. first — есть
         ли хоть одна (старшая ступень свойства годна). clear — «явно лучше» (задание 44: цель редкого шага находки). [запись]."""
         groups = {}
-        for rec in self.pool(item, side, min_lvl):
+        for rec in self.pool(item, side, min_lvl, part):        # part — часть страницы весов (pool)
             if {x[0] for x in rec.get('st') or ()} & self.reach:
                 groups.setdefault((tuple(rec.get('fams') or ()), tuple(x[0] for x in rec.get('st') or ())), []).append(rec)
 
@@ -983,8 +1027,19 @@ class Core:
         return [(t, a) for t, a in zip(grades.get('transmute') or (), grades.get('augment') or ())
                 if self.d.falls(t[0]) and self.d.falls(a[0]) and (ilvl is None or max(t[1], a[1]) <= ilvl)]
 
-    def steps(self, slot, key, item, bar_item, in_work, first=False, host=None, split=False, worn=False, floor=None,
-              raw=False):
+    def steps(self, slot, key, item, bar_item, in_work, *args, **kw):
+        """Шаги предмета (_steps); у страницы с равными весами (самоцветы, page.equal) каждый шаг — с пометкой est: его
+        шанс — оценка (решение автора 2026-12-07, «Да, с пометкой»; слово — craftdesk.estimated)."""
+        out = self._steps(slot, key, item, bar_item, in_work, *args, **kw)
+        p = self.parts(item) if out else None
+        if p and (p[1] or {}).get('equal'):
+            for s in out:
+                if s.get('act') != 'emotion':
+                    s['est'] = True     # у эмоции est свой: какая из нескольких строк встанет (_emotion_steps)
+        return out
+
+    def _steps(self, slot, key, item, bar_item, in_work, first=False, host=None, split=False, worn=False, floor=None,
+               raw=False):
         """Шаги, которые к предмету применимы сейчас, со своей целью и шансом: [{act, stage — cheap | once | dear, side,
         tool, p, aim — [(запись, исход)], top — лучший класс цели, mean — средняя прибавка его строк, sure}]. Стадии —
         по редкости (STAGES), внутри — все годные. Цели шагов на удачу у предмета не в работе и Сферы усиления у синего
@@ -1002,8 +1057,7 @@ class Core:
         thing, page, st = p
         rarity = thing['rarity']
         ilvl = self.ilvl_of(thing)
-        room = (self.rule.get('slots') or {}).get(rarity, 0)
-        free = {s: room - st['used'][s] for s in SIDES}
+        free = craftplan.free_of(self.cat, page, rarity, st)
         out = []
         ess = self.essence(slot, key, item) if rarity in ('normal', 'magic') else None
         after = ess[0] if ess and not in_work else None
@@ -1105,6 +1159,10 @@ class Core:
             if first and out:
                 return out
             out += self._clear_steps(slot, key, item, bar_item, in_work)
+            if first and out:
+                return out
+            # жидкая эмоция — у самоцвета (страница весов: crafted), у вещей частей нет: шагов нет
+            out += self._emotion_steps(slot, key, item, thing, page, st, bar_item, in_work)
         return out
 
     def _raw_magic(self, slot, key, item, ess, bar_item, page, st, free, ilvl):
@@ -1199,8 +1257,7 @@ class Core:
         if not p:
             return []
         thing, page, st = p
-        room = (rule.get('slots') or {}).get('rare', 3)
-        free = {x: room - st['used'][x] for x in SIDES}
+        free = craftplan.free_of(self.cat, page, 'rare', st)
         bones = self._bone_steps(slot, key, rest, thing, page, st, free, bar_item, in_work)
         if not bones:
             return []
@@ -1211,6 +1268,92 @@ class Core:
                  'tool': [light, annul], 'p': best['p'], 'aim': [], 'top': best['top'], 'tier': best.get('tier') or 0,
                  'mean': best['mean'], 'sure': True,
                  'remove': craftplan.RANGE.sub('', ' / '.join(m.get('lines') or ())), 'then': best}]
+
+    def emotions_of(self, page, st):
+        """Жидкие эмоции жёлтого самоцвета (страница весов: crafted — ремесленные строки эмоций на этой базе), что герою
+        падают: {эмоция: [запись]}; у эмоции несколько строк — какая встанет, решает случай (Алмаз: одна из трёх видов,
+        правило jewels.rules.emotions.diamond; «усиление» и «+1» — префикс или суффикс). Ремесленное на предмете уже есть —
+        пусто: что тогда сделает эмоция, не известно (на предмете одно ремесленное — GGG, 0.5.0)."""
+        out = {}
+        if st['crafted']:
+            return out
+        for x in (page or {}).get('crafted') or ():
+            if x.get('emotion') and self.d.falls(x['emotion']):
+                out.setdefault(x['emotion'], []).append(x)
+        return out
+
+    def emotion_outcomes(self, item, page, st, lines):
+        """Исходы эмоции со строками lines (emotions_of) на жёлтом предмете item: [(доля, строка, номер уходящего свойства,
+        предмет после)] — строка эмоции встаёт ВМЕСТО одного свойства («Removes a random modifier and Augments a Rare Basic
+        Jewel with a new guaranteed Crafted modifier»); строки эмоции — поровну. Какое свойство уходит, известно, только
+        когда сторона строки занята целиком: одно из свойств этой стороны, поровну (руководства игроков; jewels.rules,
+        кусок 3 работы «Самоцветы»). None — исход хоть одной строки не известен (на её стороне свободное место; её группа
+        уже занята на предмете) — шага нет. Предмет после — строка эмоции нижним числом, ремесленная, жёлтый."""
+        free = craftplan.free_of(self.cat, page, 'rare', st)
+        out = []
+        for rec in lines:
+            s = rec.get('side')
+            if s not in SIDES or free[s] > 0 or st['taken'] & set(rec.get('fams') or ()):
+                return None
+            gen = 'prefix' if s == 'P' else 'suffix'
+            gone = [i for i, m in enumerate(item.get('mods') or ())
+                    if m.get('kind') == 'explicit' and m.get('gen') == gen]
+            if not gone:
+                return None
+            for i in gone:
+                rest = craftdesk.without(self.cat, item, i)
+                new = craftdesk.with_rec(self.cat, rest, rec, 'crafted', low=True)
+                if new is None:
+                    return None
+                out.append((1.0 / len(lines) / len(gone), rec, i, dict(new, rarity='rare', advanced=True)))
+        return out
+
+    def _emotion_steps(self, slot, key, item, thing, page, st, bar_item, in_work):
+        """Жидкая эмоция на жёлтый самоцвет (кусок 3 работы «Самоцветы»): исходы — emotion_outcomes; удача — исход ЯВНО
+        лучше (clearly: эмоция — редкое средство, правило «достойной базы», задание 44): у предмета в работе — его самого, у
+        находки — планки. Шанс — доля удачных исходов (поровну: какое свойство уходит; у нескольких строк эмоции — ещё и
+        какая встанет: est — оценка); все исходы удачны — шаг верный (sure). Цель шага — строки эмоции с удачными исходами
+        (aim: [(запись, исход gain)]), by — по классам цели, new — лучший удачный исход (путь «дальше»). [шаг]"""
+        if thing.get('rarity') != 'rare' or not (page or {}).get('crafted'):
+            return []
+        ref = item if in_work else bar_item
+        out = []
+        for name, lines in self.emotions_of(page, st).items():
+            if not {x[0] for rec in lines for x in rec.get('st') or ()} & self.reach:
+                continue                    # строки эмоции ни в один стат списка не идут — пользы нет
+            outs = self.emotion_outcomes(item, page, st, lines)
+            if not outs:
+                continue
+            wins, p = [], 0.0
+            for k, rec, i, new in outs:
+                if ref is None or self.clearly(slot, key, new, ref):
+                    g = dict(self.gain(slot, key, new, item))
+                    g['new'] = new
+                    wins.append((k, rec, i, new, g))
+                    p += k
+            if p <= EPS or not wins:
+                continue
+            top = min(self.band(w[4]) for w in wins if w[4]['cls']) if any(w[4]['cls'] for w in wins) else (0, 0)
+            band = [w for w in wins if self.band(w[4]) == top]
+            mean = sum(w[0] * (w[4].get('amount') or 0.0) for w in band) / sum(w[0] for w in band)
+            best = max(band, key=lambda w: (w[4].get('amount') or 0.0, -w[2]))
+            by = {}
+            for k, rec, i, new, g in wins:
+                c = self.band(g)
+                stats, q = by.get(c, (set(), 0.0))
+                by[c] = (stats | set(g['stats']), q + k)
+            sure = p >= 1.0 - EPS
+            if not sure:
+                continue        # эмоция на удачу — не шаг: редкое средство на удачу не советуется (решение автора 2026-12-07)
+            out.append({'act': 'emotion', 'stage': price_of(self.rule, 'emotion'), 'side': best[1]['side'],
+                        'tool': [name], 'p': 1.0 if sure else p, 'aim': [(rec, g) for _k, rec, _i, _n, g in band],
+                        'top': top[0] or None, 'tier': top[1], 'mean': mean, 'sure': sure, 'rec': best[1],
+                        'new': best[3], 'remove': [craftplan.RANGE.sub('', ' / '.join(item['mods'][i].get('lines') or ()))
+                                                   for i in sorted({o[2] for o in outs})],
+                        'est': len(lines) > 1,
+                        'by': [(c[0], self.by_slot(slot, sorted(stats)), q, c[1]) for c, (stats, q) in sorted(by.items())],
+                        'pTop': by[top][1] if top in by else p})
+        return out
 
     def outcome(self, item, rec):
         """Предмет, каким он выйдет из шага на удачу с целью rec: к нынешнему добавлена одна эта строка, каждое её число —
@@ -1252,9 +1395,8 @@ class Core:
             return bool(st) and not any(self.plain_step(s) for s in st)
         # синий без свободного места: шаги у него — только верные (сущность, Сфера царей), их проверка — первой: нет шага
         # — «Продать» при любых словах «слабее» и потерях (ответ тот же, счёт меньше)
-        thing, _page, st = p
-        room = (self.rule.get('slots') or {}).get(thing['rarity'], 0)
-        full = thing['rarity'] == 'magic' and all(room - st['used'][s] <= 0 for s in SIDES)
+        thing, page, st = p
+        full = thing['rarity'] == 'magic' and all(n <= 0 for n in craftplan.free_of(self.cat, page, 'magic', st).values())
         if full and not self.steps(slot, key, x, bar_item, False, first=True):
             # шага нет: «Продать», кроме верного шага к «лучше надетого» на базе не слабее падающей (поправки 2 и 8)
             if not self.sure_up(slot, key, x, x_sure, self.sure(slot, key, x)[1]):
@@ -1357,8 +1499,8 @@ class Core:
         первой такой строки — старшие ступени первыми."""
         rare = dict(item, rarity='rare')
         p = self.parts(rare)
-        room = (self.rule.get('slots') or {}).get('rare', 3)
-        return bool(p) and any(room - p[2]['used'][s] > 0 and self.lifting(slot, key, rare, s, bar_item, first=True) for s in SIDES)
+        free = craftplan.free_of(self.cat, p[1], 'rare', p[2]) if p else {}
+        return bool(p) and any(free[s] > 0 and self.lifting(slot, key, rare, s, bar_item, first=True) for s in SIDES)
 
     def _bone_steps(self, slot, key, item, thing, page, st, free, bar_item, in_work, host=None):
         """Кость (очернение) на сторону со свободным местом, одна на предмет: старшая годная из падающих;
@@ -1567,8 +1709,7 @@ class Core:
         if thing.get('rarity') != 'rare' or st['desecrated'] or not bone:
             return None
         lo = self.rule.get('liegeOmens') or {}
-        room = (self.rule.get('slots') or {}).get('rare', 3)
-        free = {x: room - st['used'][x] for x in SIDES}
+        free = craftplan.free_of(self.cat, page, 'rare', st)
         ilvl = self.ilvl_of(thing)
         sides, need = [], []
         for s in SIDES:
@@ -1684,8 +1825,8 @@ class Core:
         """Сведения шага на удачу: by — [(класс, статы, шанс)] по классам цели; p0 — без предзнаменования стороны;
         simpler — младшая ступень (и когда уже не падает); later — старшая, что ещё не падает (шанс, уровень выпадения);
         шансы — на ту же цель с теми же предзнаменованиями."""
-        if s.get('sure') or not s.get('aim'):
-            return s
+        if s.get('sure') or not s.get('aim') or s.get('act') == 'emotion':
+            return s                # у эмоции by и pTop — у шага (_emotion_steps): исходы — снятие, а не набор весов
         if s.get('lord') or s.get('liege'):
             # кость с предзнаменованием владыки: варианты — строки владыки, шанс один на все строки цели (100% или
             # неизвестен); младшей ступени и «позже» нет — кость одна, Сохранившаяся. Кость на броне ради строки владыки
@@ -1701,8 +1842,11 @@ class Core:
         thing, page, st = p
         ilvl = self.ilvl_of(thing)
         cat = self.cat
-        room = (self.rule.get('slots') or {}).get(thing['rarity'], 0)
-        free = {x: room - st['used'][x] for x in SIDES}
+        if page.get('equal'):
+            # веса страницы — допущение «свойства вида равновероятны» (самоцветы; решение автора 2026-12-07, «Да, с
+            # пометкой»): каждый шанс шага от них зависит — «оценка»
+            s['est'] = True
+        free = craftplan.free_of(cat, page, thing['rarity'], st)
         open_sides = [x for x in SIDES if free[x] > 0]
         side = s.get('side')
         omen = len([t for t in s['tool'] if t]) > 1 and s['act'] in ('bone', 'exalt')
@@ -1783,6 +1927,8 @@ class Core:
             return dict(item, rarity='magic')
         if s['act'] == 'regal':
             return dict(item, rarity='rare')
+        if s['act'] == 'emotion':
+            return s.get('new')             # лучший удачный исход (_emotion_steps): ушло свойство, встала строка эмоции
         best = None
         for rec, g in s.get('aim') or ():
             if g.get('new') is not None and (best is None or self.better(g, best[1])):
@@ -2028,12 +2174,12 @@ class Core:
         if not p:
             return 0.0
         thing, page, st = p
-        room = (self.rule.get('slots') or {}).get('rare', 3)
+        free = craftplan.free_of(self.cat, page, 'rare', st)
         n = 0.0
         worth = {s: self.worthy(slot, key, item, s) for s in SIDES}
         for s in SIDES:
             if worth[s]:
-                n += max(0, room - st['used'][s])
+                n += free[s]
         if white:
             every = craftplan.pool(page, self.ilvl_of(thing))
             total = sum(m['w'] for m in every) or 1.0

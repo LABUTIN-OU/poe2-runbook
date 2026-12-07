@@ -1,0 +1,180 @@
+{
+ "about": "Самоцветы (Jewels): правила, которых нет в файлах игры, — каждое с источником (src). Метки: «рук.» — руководства игроков, в игре не сверено; «оценка» — число из руководства, старше версии игры. Остальное о самоцветах catalog/build.py берёт из данных игры (часть jewels каталога: базы и свойства — в bases и mods). Перечитать на каждую версию игры: catalog/refresh.py называет замечания сборщика к этой таблице в блоке «Ручные таблицы».",
+ "game": "0.5.5",
+ "slots": {
+  "magic": {
+   "prefix": 1,
+   "suffix": 1
+  },
+  "rare": {
+   "prefix": 2,
+   "suffix": 2
+  },
+  "src": "рук.: Maxroll «How to Craft» (обновлён 2026-06-18), U4N — синий самоцвет 1 префикс + 1 суффикс, жёлтый 2 + 2; в игре не сверено"
+ },
+ "quality": {
+  "max": 20,
+  "src": "рук.: Maxroll «How to Craft» (обновлён 2026-06-18) — качество самоцвета катализатором до 20%; в игре не сверено"
+ },
+ "vaal": {
+  "outcomes": [
+   {
+    "does": "nothing",
+    "p": 25
+   },
+   {
+    "does": "reroll",
+    "n": 3,
+    "p": 25
+   },
+   {
+    "does": "enchant",
+    "p": 25
+   },
+   {
+    "does": "add-or-remove",
+    "p": 25
+   }
+  ],
+  "estimate": true,
+  "src": "оценка: U4N — таблица исходов «Сферы ваал» для неуникального самоцвета, старше версии 0.5: без изменений; переброс до трёх свойств; зачарование осквернения; добавляет или убирает свойство (мимо предела 2 + 2) — по 25%"
+ },
+ "tools": {
+  "names": {
+   "corrupt": "Vaal Orb",
+   "omen": "Omen of Corruption",
+   "upgrade": "Yugul's Orb of Sacrifice",
+   "architect": "Architect's Orb",
+   "desecrate": "Preserved Cranium",
+   "prefixOmen": "Omen of Sinistral Necromancy",
+   "suffixOmen": "Omen of Dextral Necromancy"
+  },
+  "src": "текст предмета в таблице игры (base_items.json): «Modifies an item unpredictably and Corrupts it», «your next Vaal Orb will always result in change», «Upgrades a Corruption Enchantment on a Rare Jewel and removes a random Modifier», «Modifies a Corrupted Equipment or Jewel item unpredictably or destroys it», «Desecrates a Rare Jewel», «next Desecration attempt will add only prefix / suffix modifiers»"
+ },
+ "catalysts": {
+  "tags": {
+   "Refined Flesh Catalyst": "life",
+   "Refined Neural Catalyst": "mana",
+   "Refined Carapace Catalyst": "defences",
+   "Refined Uul-Netol's Catalyst": "physical",
+   "Refined Xoph's Catalyst": "fire",
+   "Refined Tul's Catalyst": "cold",
+   "Refined Esh's Catalyst": "lightning",
+   "Refined Chayula's Catalyst": "chaos",
+   "Refined Reaver Catalyst": "attack",
+   "Refined Sibilant Catalyst": "caster",
+   "Refined Skittering Catalyst": "speed",
+   "Refined Adaptive Catalyst": "attribute",
+   "Refined Necrotic Catalyst": "minion"
+  },
+  "src": "текст катализатора в таблице игры (base_items.json: «Adds quality that enhances Minion modifiers on a jewel») и метка свойства (implicit_tags в mods.json): какую метку усиливает катализатор — прочтение его текста; «Armour, Evasion and Energy Shield» — метка defences; в игре не сверено"
+ },
+ "emotions": {
+  "src": "poe2db.tw/us/Liquid_Emotions, вкладка «Liquid Item», прочитано 2026-12-06, игра 0.5.5 (раздел «Эмоции» сайта: work/site/src/emotions/jewels.json — перенесено механически, строки как там); связки «эмоция -> свойство самоцвета» в файлах игры проекта нет. Строка: [эмоция, база, сторона, строка свойства по-английски как на poe2db]; свойство игры за строкой находит catalog/build.py (bind_emotions).",
+  "diamond": {
+   "rule": "one-of-three",
+   "src": "poe2wiki.net, «Liquid emotion»: Алмаз без своей строки получает одно из трёх свойств эмоции (Рубина, Изумруда, Сапфира); в игре не сверено"
+  },
+  "replace": {
+   "src": "текст эмоции в таблице игры: «Removes a random modifier and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier» — заменяет одно свойство, число свойств не растёт; ремесленное на предмете одно — GGG, заметки к 0.5.0: «items can only have 1 crafted modifier at a time»"
+  },
+  "rows": [
+   ["Diluted Liquid Ire", "Ruby", "prefix", "(10—20)% increased Armour"],
+   ["Diluted Liquid Ire", "Sapphire", "prefix", "(10—20)% increased maximum Energy Shield"],
+   ["Diluted Liquid Ire", "Emerald", "prefix", "(10—20)% increased Evasion Rating"],
+   ["Diluted Liquid Guilt", "Ruby", "prefix", "(5—15)% increased Fire Damage"],
+   ["Diluted Liquid Guilt", "Sapphire", "prefix", "(5—15)% increased Cold Damage"],
+   ["Diluted Liquid Guilt", "Emerald", "prefix", "(5—15)% increased Lightning Damage"],
+   ["Diluted Liquid Greed", "Ruby", "prefix", "(5—15)% increased Global Physical Damage"],
+   ["Diluted Liquid Greed", "Sapphire", "prefix", "(7—13)% increased Chaos Damage"],
+   ["Diluted Liquid Greed", "Emerald", "prefix", "(5—15)% increased Elemental Damage"],
+   ["Liquid Paranoia", "Ruby", "prefix", "(5—15)% increased Attack Damage"],
+   ["Liquid Paranoia", "Sapphire", "suffix", "(2—4)% increased Cast Speed"],
+   ["Liquid Paranoia", "Emerald", "suffix", "(2—4)% increased Attack Speed"],
+   ["Liquid Envy", "Ruby", "suffix", "(4—6)% of Skill Mana Costs Converted to Life Costs"],
+   ["Liquid Envy", "Sapphire", "prefix", "(5—15)% increased Spell Damage"],
+   ["Liquid Envy", "Emerald", "suffix", "(3—5)% increased Cooldown Recovery Rate"],
+   ["Liquid Disgust", "Ruby", "suffix", "(5—10)% increased Life Regeneration rate"],
+   ["Liquid Disgust", "Sapphire", "suffix", "Recover (1—2)% of maximum Mana on Kill"],
+   ["Liquid Disgust", "Emerald", "suffix", "Recover (1—2)% of maximum Life on Kill"],
+   ["Liquid Despair", "Ruby", "suffix", "Gain 1 Rage on Melee Hit"],
+   ["Liquid Despair", "Sapphire", "suffix", "(5—15)% increased Critical Hit Chance for Spells"],
+   ["Liquid Despair", "Emerald", "suffix", "(6—16)% increased Critical Hit Chance for Attacks"],
+   ["Concentrated Liquid Fear", "Ruby", "suffix", "(10—20)% increased Warcry Speed"],
+   ["Concentrated Liquid Fear", "Sapphire", "suffix", "(10—20)% increased Critical Spell Damage Bonus"],
+   ["Concentrated Liquid Fear", "Emerald", "suffix", "(10—20)% increased Critical Damage Bonus for Attack Damage"],
+   ["Concentrated Liquid Suffering", "Ruby", "prefix", "+(1—2) to Maximum Rage"],
+   ["Concentrated Liquid Suffering", "Sapphire", "prefix", "(4—6)% increased Area of Effect"],
+   ["Concentrated Liquid Suffering", "Emerald", "suffix", "(1—2)% increased Movement Speed"],
+   ["Concentrated Liquid Isolation", "Ruby", "suffix", "+1% to Maximum Fire Resistance"],
+   ["Concentrated Liquid Isolation", "Sapphire", "suffix", "+1% to Maximum Cold Resistance"],
+   ["Concentrated Liquid Isolation", "Emerald", "suffix", "+1% to Maximum Lightning Resistance"],
+   ["Concentrated Liquid Isolation", "Diamond", "suffix", "+1% to Maximum Chaos Resistance"],
+   ["Potent Liquid Melancholy", "Ruby", "suffix", "Debilitate Enemies on Hit while you have an Emerald and a Sapphire socketed in your tree"],
+   ["Potent Liquid Melancholy", "Sapphire", "suffix", "Inflict Elemental Exposure on Hit while you have a Ruby and an Emerald socketed in your tree"],
+   ["Potent Liquid Melancholy", "Emerald", "suffix", "Blind Enemies on Hit while you have a Ruby and a Sapphire socketed in your tree"],
+   ["Potent Liquid Ferocity", "Ruby", "prefix", "(40—60)% increased Effect of Suffixes"],
+   ["Potent Liquid Ferocity", "Ruby", "suffix", "(40—60)% increased Effect of Prefixes"],
+   ["Potent Liquid Ferocity", "Sapphire", "prefix", "(40—60)% increased Effect of Suffixes"],
+   ["Potent Liquid Ferocity", "Sapphire", "suffix", "(40—60)% increased Effect of Prefixes"],
+   ["Potent Liquid Ferocity", "Emerald", "prefix", "(40—60)% increased Effect of Suffixes"],
+   ["Potent Liquid Ferocity", "Emerald", "suffix", "(40—60)% increased Effect of Prefixes"],
+   ["Potent Liquid Ferocity", "Diamond", "prefix", "(40—60)% increased Effect of Suffixes"],
+   ["Potent Liquid Ferocity", "Diamond", "suffix", "(40—60)% increased Effect of Prefixes"],
+   ["Potent Liquid Contempt", "Ruby", "prefix", "+1 Suffix Modifier allowed"],
+   ["Potent Liquid Contempt", "Ruby", "suffix", "+1 Prefix Modifier allowed"],
+   ["Potent Liquid Contempt", "Sapphire", "prefix", "+1 Suffix Modifier allowed"],
+   ["Potent Liquid Contempt", "Sapphire", "suffix", "+1 Prefix Modifier allowed"],
+   ["Potent Liquid Contempt", "Emerald", "prefix", "+1 Suffix Modifier allowed"],
+   ["Potent Liquid Contempt", "Emerald", "suffix", "+1 Prefix Modifier allowed"],
+   ["Potent Liquid Contempt", "Diamond", "prefix", "+1 Suffix Modifier allowed"],
+   ["Potent Liquid Contempt", "Diamond", "suffix", "+1 Prefix Modifier allowed"],
+   ["Ancient Diluted Liquid Ire", "Time-Lost Ruby", "prefix", "Small Passive Skills in Radius also grant (2—3)% increased Armour"],
+   ["Ancient Diluted Liquid Ire", "Time-Lost Sapphire", "prefix", "Small Passive Skills in Radius also grant (2—3)% increased maximum Energy Shield"],
+   ["Ancient Diluted Liquid Ire", "Time-Lost Emerald", "prefix", "Small Passive Skills in Radius also grant (2—3)% increased Evasion Rating"],
+   ["Ancient Diluted Liquid Guilt", "Time-Lost Ruby", "prefix", "Small Passive Skills in Radius also grant (1—2)% increased Fire Damage"],
+   ["Ancient Diluted Liquid Guilt", "Time-Lost Sapphire", "prefix", "Small Passive Skills in Radius also grant (1—2)% increased Cold Damage"],
+   ["Ancient Diluted Liquid Guilt", "Time-Lost Emerald", "prefix", "Small Passive Skills in Radius also grant (1—2)% increased Lightning Damage"],
+   ["Ancient Diluted Liquid Greed", "Time-Lost Ruby", "prefix", "Small Passive Skills in Radius also grant (1—2)% increased Global Physical Damage"],
+   ["Ancient Diluted Liquid Greed", "Time-Lost Sapphire", "prefix", "Small Passive Skills in Radius also grant (1—2)% increased Chaos Damage"],
+   ["Ancient Diluted Liquid Greed", "Time-Lost Emerald", "prefix", "Small Passive Skills in Radius also grant (1—2)% increased Elemental Damage"],
+   ["Ancient Liquid Paranoia", "Time-Lost Ruby", "prefix", "Small Passive Skills in Radius also grant (1—2)% increased Attack Damage"],
+   ["Ancient Liquid Paranoia", "Time-Lost Sapphire", "suffix", "Notable Passive Skills in Radius also grant (1—2)% increased Cast Speed"],
+   ["Ancient Liquid Paranoia", "Time-Lost Emerald", "suffix", "Notable Passive Skills in Radius also grant (1—2)% increased Attack Speed"],
+   ["Ancient Liquid Envy", "Time-Lost Ruby", "suffix", "Notable Passive Skills in Radius also grant (2—3)% of Skill Mana Costs Converted to Life Costs"],
+   ["Ancient Liquid Envy", "Time-Lost Sapphire", "prefix", "Small Passive Skills in Radius also grant (1—2)% increased Spell Damage"],
+   ["Ancient Liquid Envy", "Time-Lost Emerald", "suffix", "Notable Passive Skills in Radius also grant (1—3)% increased Cooldown Recovery Rate"],
+   ["Ancient Liquid Disgust", "Time-Lost Ruby", "suffix", "Notable Passive Skills in Radius also grant (3—5)% increased Life Regeneration rate"],
+   ["Ancient Liquid Disgust", "Time-Lost Sapphire", "suffix", "Notable Passive Skills in Radius also grant Recover 1% of maximum Mana on Kill"],
+   ["Ancient Liquid Disgust", "Time-Lost Emerald", "suffix", "Notable Passive Skills in Radius also grant Recover 1% of maximum Life on Kill"],
+   ["Ancient Liquid Despair", "Time-Lost Ruby", "suffix", "Notable Passive Skills in Radius also grant Gain 1 Rage on Melee Hit"],
+   ["Ancient Liquid Despair", "Time-Lost Sapphire", "suffix", "Notable Passive Skills in Radius also grant (3—7)% increased Critical Hit Chance for Spells"],
+   ["Ancient Liquid Despair", "Time-Lost Emerald", "suffix", "Notable Passive Skills in Radius also grant (3—7)% increased Critical Hit Chance for Attacks"],
+   ["Ancient Concentrated Liquid Fear", "Time-Lost Ruby", "suffix", "Small Passive Skills in Radius also grant (2—3)% increased Warcry Speed"],
+   ["Ancient Concentrated Liquid Fear", "Time-Lost Sapphire", "suffix", "Notable Passive Skills in Radius also grant (5—10)% increased Critical Spell Damage Bonus"],
+   ["Ancient Concentrated Liquid Fear", "Time-Lost Emerald", "suffix", "Notable Passive Skills in Radius also grant (5—10)% increased Critical Damage Bonus for Attack Damage"],
+   ["Ancient Concentrated Liquid Suffering", "Time-Lost Ruby", "prefix", "Notable Passive Skills in Radius also grant +1 to Maximum Rage"],
+   ["Ancient Concentrated Liquid Suffering", "Time-Lost Sapphire", "prefix", "Notable Passive Skills in Radius also grant (2—3)% increased Area of Effect"],
+   ["Ancient Concentrated Liquid Suffering", "Time-Lost Emerald", "suffix", "Notable Passive Skills in Radius also grant 1% increased Movement Speed"],
+   ["Ancient Concentrated Liquid Isolation", "Time-Lost Ruby", "prefix", "Increases and Reductions to Cold and Lightning Damage in Radius are transformed to apply to Fire Damage"],
+   ["Ancient Concentrated Liquid Isolation", "Time-Lost Sapphire", "prefix", "Increases and Reductions to Fire and Lightning Damage in Radius are transformed to apply to Cold Damage"],
+   ["Ancient Concentrated Liquid Isolation", "Time-Lost Emerald", "prefix", "Increases and Reductions to Cold and Fire Damage in Radius are transformed to apply to Lightning Damage"],
+   ["Ancient Potent Liquid Melancholy", "Time-Lost Ruby", "prefix", "Upgrades Radius to Very Large"],
+   ["Ancient Potent Liquid Melancholy", "Time-Lost Sapphire", "prefix", "Upgrades Radius to Very Large"],
+   ["Ancient Potent Liquid Melancholy", "Time-Lost Emerald", "prefix", "Upgrades Radius to Very Large"],
+   ["Ancient Potent Liquid Melancholy", "Time-Lost Diamond", "prefix", "Upgrades Radius to Very Large"],
+   ["Ancient Potent Liquid Ferocity", "Time-Lost Ruby", "suffix", "Notable Passive Skills in Radius also grant +(5—7)% to Fire Resistance"],
+   ["Ancient Potent Liquid Ferocity", "Time-Lost Sapphire", "suffix", "Notable Passive Skills in Radius also grant +(5—7)% to Cold Resistance"],
+   ["Ancient Potent Liquid Ferocity", "Time-Lost Emerald", "suffix", "Notable Passive Skills in Radius also grant +(5—7)% to Lightning Resistance"],
+   ["Ancient Potent Liquid Ferocity", "Time-Lost Diamond", "suffix", "Notable Passive Skills in Radius also grant +(4—5)% to Chaos Resistance"],
+   ["Ancient Potent Liquid Contempt", "Time-Lost Ruby", "prefix", "+1 Suffix Modifier allowed"],
+   ["Ancient Potent Liquid Contempt", "Time-Lost Ruby", "suffix", "+1 Prefix Modifier allowed"],
+   ["Ancient Potent Liquid Contempt", "Time-Lost Sapphire", "prefix", "+1 Suffix Modifier allowed"],
+   ["Ancient Potent Liquid Contempt", "Time-Lost Sapphire", "suffix", "+1 Prefix Modifier allowed"],
+   ["Ancient Potent Liquid Contempt", "Time-Lost Emerald", "prefix", "+1 Suffix Modifier allowed"],
+   ["Ancient Potent Liquid Contempt", "Time-Lost Emerald", "suffix", "+1 Prefix Modifier allowed"],
+   ["Ancient Potent Liquid Contempt", "Time-Lost Diamond", "prefix", "+1 Suffix Modifier allowed"],
+   ["Ancient Potent Liquid Contempt", "Time-Lost Diamond", "suffix", "+1 Prefix Modifier allowed"]
+  ]
+ }
+}

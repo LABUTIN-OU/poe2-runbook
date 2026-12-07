@@ -19,6 +19,8 @@
     какой в прохождении нет): его коды, которых в игре больше нет, и зоны сюжета с общим названием без вида в нём.
   ПРАВИЛА РУК — класс предмета, который держат в руках (метки баз), без правила рук (catalog/extra/hands.json): новый
     класс игры — программа о нём скажет «правила рук нет — проверьте в игре»; и правила, которые с данными не сошлись.
+  САМОЦВЕТЫ — правила самоцветов (catalog/extra/jewels.json): строка жидкой эмоции, которой не нашлось среди свойств
+    игры, средство или катализатор, которого нет в таблице предметов, правило без источника.
   НОВОЕ — что в игре появилось, а шаблона и справочника ещё нет: зоны кампании без шага шаблона, боссы новых зон без
     записи справочника, новые классы и восхождения (сравнение с прежними данными, --old-catalog / --old-static).
 
@@ -102,6 +104,7 @@ def world(catalog_root, static_dir):
     held = {c for c, sets in by.items() if all(s & {'onehand', 'twohand', 'shield', 'focus', 'quiver'} for s in sets)}
     return {
         'hands': cat.get('hands') or {}, 'held': held,
+        'jewels': cat.get('jewels') or {}, 'jewelBases': sorted(c for c in by if c in JEWEL_CLASSES),
         'version': cat.get('version'), 'cat': cat, 'areas': cat.get('areas') or {},
         'ru': ((cat.get('lang') or {}).get('ru') or {}).get('areas') or {},
         'gems': {g.get('name') for g in (cat.get('gems') or {}).values() if g.get('name')},
@@ -331,6 +334,22 @@ def missing_hands(w):
             + [{'where': where, 'what': 'правило рук', 'value': n} for n in h.get('notes') or ()])
 
 
+JEWEL_CLASSES = ('Jewel',)       # классы самоцветов — как у сборщика каталога (build.JEWEL_CLASSES)
+
+
+def missing_jewels(w):
+    """Правила самоцветов (часть каталога jewels.json из catalog/extra/jewels.json): что в них не сошлось с данными игры —
+    строка жидкой эмоции без свойства игры, средство или катализатор, которого нет в таблице предметов, правило без
+    источника: [{where, what, value}]. Базы самоцветов в данных есть, а части нет — тоже замечание."""
+    if 'jewels' not in w:
+        return []
+    where = 'catalog/extra/jewels.json'
+    if not w['jewels']:
+        return [{'where': where, 'what': 'части самоцветов в каталоге нет', 'value': ', '.join(w.get('jewelBases') or ())}] \
+            if w.get('jewelBases') else []
+    return [{'where': where, 'what': 'правила самоцветов', 'value': n} for n in w['jewels'].get('notes') or ()]
+
+
 def missing_waystones(know, w):
     if not w['waystones'] or not isinstance(know, dict):
         return []
@@ -425,7 +444,7 @@ def check(w, knowledge, plans_root=None, plan_ids=None, old=None):
     variants = read_variants(knowledge)
     missing = {'core': missing_core(w), 'template': missing_route(template, w), 'reference': missing_marks(records, w),
                'waystones': missing_waystones(know, w), 'hands': missing_hands(w), 'variants': missing_variants(variants, w),
-               'plans': {}}
+               'jewels': missing_jewels(w), 'plans': {}}
     if plans_root:
         root = Path(plans_root)
         ids = plan_ids or sorted(p.name for p in root.iterdir() if (p / 'plan.json').is_file())
@@ -440,7 +459,7 @@ def check(w, knowledge, plans_root=None, plan_ids=None, old=None):
 def count_missing(res):
     m = res['missing']
     return (len(m.get('core') or []) + len(m['template']) + len(m['reference']) + len(m['waystones']) + len(m.get('hands') or [])
-            + len(m.get('variants') or [])
+            + len(m.get('variants') or []) + len(m.get('jewels') or [])
             + sum(len(p['route']) + len(p['links']) + len(p['build']) for p in m['plans'].values()))
 
 
@@ -476,6 +495,8 @@ def text(res, limit=40):
         lines.append('  Путевые камни (knowledge/waystones.json): ' + ', '.join(r['value'] for r in m['waystones']))
     for r in m.get('hands') or []:
         lines.append('  ПРАВИЛА РУК (%s): %s — %s' % (r['where'], r['what'], r['value']))
+    for r in m.get('jewels') or []:
+        lines.append('  САМОЦВЕТЫ (%s): %s — %s' % (r['where'], r['what'], r['value']))
     if m.get('variants'):
         lines.append('  Зоны с одним названием (knowledge/area-variants.json): ' + ', '.join(r['value'] for r in m['variants']))
     for pid, p in m['plans'].items():

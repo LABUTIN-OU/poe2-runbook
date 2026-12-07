@@ -23,11 +23,13 @@ planfiles). Имя папки — id плана: по нему герой при
 такие же, как у автора, и правки со страницы ложатся в них так же, как у него. Байты файла (bundle_bytes) у одного
 и того же плана всегда одни: по ним каталог планов узнаёт свою версию в библиотеке (bundle_sha).
 
-Версия файла (file_version) — что нужно программе, чтобы его прочесть: 3 — у умения билда названо, сколько духа оно
+Версия файла (file_version) — что нужно программе, чтобы его прочесть: 4 — у этапа свой список статов для самоцветов
+(slotStats.jewels: слот самоцветов, jewels.py — его читает программа с куска 2 работы «Самоцветы»); 3 — у умения
+билда названо, сколько духа оно
 занимает (spiritCost), или сколько приспешников призывает (minions) — их читает программа с 0.5.5.39 (limits.py); 2 — у
 билда этапы нового вида (с 0.5.5.37: список статов группами, свои списки слотов, buildstage); программа до этого на таком
 файле скажет «файл плана новее программы: обновите программу», а не замечание о полях. Иначе 1 — его читают все.
-Принимаются 1–3 (NEWEST).
+Принимаются 1–4 (NEWEST).
 """
 import hashlib
 import json
@@ -44,7 +46,7 @@ import planguard
 from i18n import tr
 
 FORMAT = 'poe2-runbook-plan'
-NEWEST = 3      # самая новая версия файла плана, которую программа читает (file_version)
+NEWEST = 4      # самая новая версия файла плана, которую программа читает (file_version)
 FIELDS_3 = ('spiritCost', 'minions')    # поля умения, которые читает программа с 0.5.5.39: с ними файл плана — версии 3
 MANIFEST = 'plan.json'
 ROUTE, BUILD = 'route.json', 'build.json'      # части плана, который программа пишет сама (копия, присланный)
@@ -296,7 +298,8 @@ def create(root, title, route_text, build_text, groups=None, origin=None):
 
 
 def file_version(build_text):
-    """Версия файла плана по тексту билда: 3 — у умения названа цена духа или число приспешников (FIELDS_3: их читает
+    """Версия файла плана по тексту билда: 4 — у этапа свой список статов для самоцветов (slotStats.jewels: слота
+    самоцветов старая программа не знает), 3 — у умения названа цена духа или число приспешников (FIELDS_3: их читает
     программа с 0.5.5.39), 2 — этапы нового вида (у этапа список статов группами или свои списки слотов: их читает
     программа с 0.5.5.37), иначе 1. Билд не читается — 1 (ответит проверка при приёме)."""
     try:
@@ -305,10 +308,14 @@ def file_version(build_text):
         goals = data.get('goals') or []
     except (ValueError, AttributeError, TypeError):
         return 1
+    if not isinstance(stages, list):
+        if isinstance(goals, list) and any(isinstance(g, dict) and any(k in g for k in FIELDS_3) for g in goals):
+            return 3
+        return 1
+    if any(isinstance(st, dict) and isinstance(st.get('slotStats'), dict) and 'jewels' in st['slotStats'] for st in stages):
+        return 4
     if isinstance(goals, list) and any(isinstance(g, dict) and any(k in g for k in FIELDS_3) for g in goals):
         return 3
-    if not isinstance(stages, list):
-        return 1
     new = any(isinstance(st, dict) and (isinstance(st.get('stats'), dict) or st.get('slotStats') is not None)
               for st in stages)
     return 2 if new else 1

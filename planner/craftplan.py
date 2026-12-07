@@ -30,9 +30,14 @@ import i18n
 import itemcopy
 from i18n import tr
 
-PARTS = ('normal', 'essence', 'perfect_essence', 'desecrated')
+PARTS = ('normal', 'essence', 'perfect_essence', 'desecrated', 'crafted')
 SIDES = ('P', 'S')
 EPS = 1e-9
+# мест на сторону, если правила их не называют (вещи: редкий — 3, остальные — 0; правила крафта slots)
+ROOM = {'rare': 3}
+# свойства игры строки «+1 допустимых свойств-префиксов / суффиксов» (ремесленная строка жидкой эмоции самоцвета): пока она
+# стоит, на этой стороне мест больше на её число (кусок 3 работы «Самоцветы», правило 1)
+MORE_PLACES = {'local_maximum_prefixes_allowed_+': 'P', 'local_maximum_suffixes_allowed_+': 'S'}
 # диапазон броска в строке копии («8(6.1-9)»): у подписи свойства самого предмета его нет — «Регенерация 8 здоровья в секунду»
 RANGE = re.compile(r'\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)')
 
@@ -74,15 +79,39 @@ def falls(cat, name, drop):
 
 def page_of(cat, base):
     """Страница весов базы: по классу, у доспеха — и по роду («str_int_armour» — «strint»: метка игры пишет
-    род через «_», poe2db — слитно)."""
+    род через «_», poe2db — слитно); страница с bases (самоцветы: набор у каждого вида свой) — только для этих баз."""
     pages = ((cat or {}).get('craft') or {}).get('pages') or {}
     kind = next((t[:-len('_armour')] for t in (base or {}).get('tags') or () if t in gamedata.ARMOUR_KINDS), None)
     kind = kind.replace('_', '') if kind else None
     for page in pages.values():
         if page.get('class') == (base or {}).get('class') and (
-                page.get('attr') is None or str(page['attr']).replace('_', '') == kind):
+                page.get('attr') is None or str(page['attr']).replace('_', '') == kind) and (
+                not page.get('bases') or (base or {}).get('name') in page['bases']):
             return page
     return None
+
+
+def room(cat, page, rarity):
+    """Мест на сторону у предмета редкости rarity: правило класса на странице весов (slots — самоцвет: синий 1 + 1,
+    жёлтый 2 + 2), иначе (вещи; редкость, которой правило класса не называет) — общее правило крафта (rules.slots: 1 + 1,
+    3 + 3)."""
+    own = (page or {}).get('slots') or {}
+    if rarity in own:
+        return own[rarity]
+    return (rules(cat).get('slots') or {}).get(rarity, ROOM.get(rarity, 0))
+
+
+def free_of(cat, page, rarity, st):
+    """Свободных мест на каждой стороне предмета редкости rarity (state st): место класса (room) и строки «+1 допустимых
+    свойств» (st more) минус занятые; свойство сверх предела мест не даёт и не отнимает — 0, не меньше. {P: n, S: n}."""
+    n = room(cat, page, rarity)
+    return {s: max(0, n + ((st or {}).get('more') or {}).get(s, 0) - st['used'][s]) for s in SIDES}
+
+
+def reveal_part(page):
+    """Часть страницы весов, из которой очернение (кость, «Сохранившийся череп») даёт варианты: у вещей — обычные свойства
+    (normal; свойства владык — отдельно, lord), у самоцвета — свои очернённые свойства (страница: reveal)."""
+    return (page or {}).get('reveal') or 'normal'
 
 
 class Game:
@@ -220,25 +249,26 @@ class Game:
 
 # --- шансы -------------------------------------------------------------------------------------------------------
 
-_POOL = {}      # память pool: (страница по тождеству, уровень, сторона, занятые группы, порог) -> (страница, ступени)
+_POOL = {}      # память pool: (страница по тождеству, уровень, сторона, занятые группы, порог, часть) -> (страница, ступени)
 
 
-def pool(page, ilvl, side=None, taken=frozenset(), min_lvl=0):
+def pool(page, ilvl, side=None, taken=frozenset(), min_lvl=0, part='normal'):
     """Ступени, что могут выпасть: не выше уровня предмета, на стороне side, без занятых групп; порог min_lvl
-    убирает ступени ниже, но у каждой строки свойства, целиком ниже порога, остаётся высшая. Ответ — из памяти: те же
-    входы — те же ступени (страница весов каталога не меняется; новый каталог — новые страницы, тождество другое)."""
-    key = (id(page), ilvl, side, frozenset(taken), min_lvl)
+    убирает ступени ниже, но у каждой строки свойства, целиком ниже порога, остаётся высшая. part — часть страницы
+    (normal; у очернения самоцвета — его очернённые свойства, reveal_part). Ответ — из памяти: те же входы — те же
+    ступени (страница весов каталога не меняется; новый каталог — новые страницы, тождество другое)."""
+    key = (id(page), ilvl, side, frozenset(taken), min_lvl) + ((part,) if part != 'normal' else ())
     got = _POOL.get(key)
     if got is None or got[0] is not page:
         if len(_POOL) > 4096:
             _POOL.clear()
-        got = _POOL[key] = (page, _pool(page, ilvl, side, taken, min_lvl))
+        got = _POOL[key] = (page, _pool(page, ilvl, side, taken, min_lvl, part))
     return list(got[1])
 
 
-def _pool(page, ilvl, side, taken, min_lvl):
+def _pool(page, ilvl, side, taken, min_lvl, part='normal'):
     lines = {}
-    for m in page['normal']:
+    for m in page.get(part) or ():
         if m['lvl'] > ilvl or m['w'] <= 0 or (side and m['side'] != side) or taken & set(m['fams']):
             continue
         lines.setdefault((tuple(m['fams']), m['side'], tuple(s[0] for s in m.get('st') or ())), []).append(m)
@@ -316,14 +346,24 @@ def _miss_go(g, alive, left, tot, mis, used):
 def liege_side(page, ilvl, side):
     """Есть ли у класса на стороне side свойства «владык», которые этому уровню предмета уже доступны (страница весов:
     desecrated — сторона, уровень свойства не выше уровня предмета)."""
-    return side in SIDES and any(m.get('side') == side and (m.get('lvl') or 0) <= ilvl for m in page.get('desecrated') or ())
+    return side in SIDES and any(m.get('lord') and m.get('side') == side and (m.get('lvl') or 0) <= ilvl
+                                 for m in page.get('desecrated') or ())
 
 
 def lord_lines(page, ilvl, side, lord, taken=frozenset()):
     """Строки владыки lord (страница весов: desecrated, lord; None — любого), что могут лечь на сторону side: уровень
     свойства не выше уровня предмета, группа свободна. [запись]"""
-    return [m for m in page.get('desecrated') or () if (lord is None or m.get('lord') == lord) and m.get('side') == side
-            and (m.get('lvl') or 0) <= ilvl and not taken & set(m.get('fams') or ())]
+    return [m for m in page.get('desecrated') or () if m.get('lord') and (lord is None or m.get('lord') == lord)
+            and m.get('side') == side and (m.get('lvl') or 0) <= ilvl and not taken & set(m.get('fams') or ())]
+
+
+def desecration_lines(page, ilvl, side, taken=frozenset()):
+    """Строки, которые бывают только очернением (сверх обычного набора): у вещей — строки владык (lord_lines), у
+    самоцвета — его очернённые свойства (reveal_part — не обычный набор). [запись]"""
+    out = lord_lines(page, ilvl, side, None, taken)
+    if reveal_part(page) != 'normal':
+        out += pool(page, ilvl, side, taken, 0, reveal_part(page))
+    return out
 
 
 def reveal_draws(cat, page, ilvl, side):
@@ -340,7 +380,7 @@ def reveal(cat, page, ilvl, side, taken, pred, min_lvl=0, rerolls=0):
     """Очернение на сторону side: хотя бы одно нужное среди обычных вариантов этой стороны (reveal_draws: три, на
     стороне со свойствами владык — два; rerolls — отголоски Бездны: ещё набор)."""
     draws, _liege = reveal_draws(cat, page, ilvl, side)
-    mods = pool(page, ilvl, side, taken, min_lvl)
+    mods = pool(page, ilvl, side, taken, min_lvl, reveal_part(page))
     if not any(pred(m) for m in mods):
         return 0.0          # нужного в наборе нет (группа занята): ровно 0, а не 1 − 0,999…9 = 1e-16
     p = 1.0 - all_miss(mods, pred, draws) ** (rerolls + 1)
@@ -350,7 +390,7 @@ def reveal(cat, page, ilvl, side, taken, pred, min_lvl=0, rerolls=0):
 def side_share(page, ilvl, side, taken, min_lvl, open_sides):
     """Доля стороны side, когда сторону выбирает случай (кость без предзнаменования стороны): вес её набора против
     веса наборов всех свободных сторон open_sides — как у случайного свойства (допущение)."""
-    weights = {s: sum(m['w'] for m in pool(page, ilvl, s, taken, min_lvl)) for s in open_sides}
+    weights = {s: sum(m['w'] for m in pool(page, ilvl, s, taken, min_lvl, reveal_part(page))) for s in open_sides}
     total = sum(weights.values())
     return weights.get(side, 0.0) / total if total > EPS else 0.0
 
@@ -411,8 +451,14 @@ def state(game, item, page):
         # страницы весов пишет иные числа (регенерация здоровья — в минуту, а строка игры — в секунду)
         own = RANGE.sub('', m['text']) if m.get('text') and m['text'] != '?' else None
         mods.append(dict(rec, how=m.get('how'), own=own))
+    # строка «+1 допустимых свойств-префиксов / суффиксов» (ремесленная, самоцвет): мест на той стороне больше на её число
+    more = {s: 0 for s in SIDES}
+    for m in mods:
+        for sid, lo, _hi in m.get('st') or ():
+            if sid in MORE_PLACES and isinstance(lo, (int, float)) and lo > 0:
+                more[MORE_PLACES[sid]] += int(lo)
     return {'mods': mods, 'taken': frozenset(f for m in mods for f in m['fams']),
-            'used': {s: sum(1 for m in mods if m['side'] == s) for s in SIDES},
+            'used': {s: sum(1 for m in mods if m['side'] == s) for s in SIDES}, 'more': more,
             # что Сфера отмены может снять на стороне: расколотое не снимается
             'loose': {s: sum(1 for m in mods if m['side'] == s and m['how'] != 'fractured') for s in SIDES},
             'crafted': any(m['how'] == 'crafted' for m in mods),
@@ -520,7 +566,7 @@ def copied_item(cat, item):
         elif page:
             # свойства сущности и очернённого в семействах каталога нет: ищем его на странице весов по строкам текста
             shapes = sorted(s.replace('+#', '#') for s in m.get('shapes') or ())
-            for part in ('essence', 'perfect_essence', 'desecrated'):
+            for part in ('essence', 'perfect_essence', 'desecrated', 'crafted'):
                 hit = next((r for r in page.get(part) or () if r.get('lines') and (side is None or r['side'] == side)
                             and len(r['lines']) == len(shapes)
                             and all(any(sh in texts.get(k, ()) for k in r['lines']) for sh in shapes)), None)

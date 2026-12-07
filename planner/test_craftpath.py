@@ -951,5 +951,47 @@ class DrawTest(PathCase):
         blue = self.blue(core, white, core.parts(white)[1]['normal'][3]['id'])
         self.assertIs(craftpath.plain_white(core, blue), blue)
 
+
+class JewelPathTest(PathCase):
+    """Кусок 3 работы «Самоцветы»: путь разыгрывает и шаг жидкой эмоции (строка встаёт вместо одного из свойств её
+    стороны — поровну) и знает очернённые свойства самоцвета (потенциал)."""
+    slots = test_craftcore.JewelTest.slots
+    stages = test_craftcore.JewelTest.stages
+    worn_jewel = test_craftcore.JewelTest.worn_jewel
+
+    def test_emotion_is_played_as_a_replacement(self):
+        c = self.cat
+        mt = test_craftcore.mod_text
+        item = self.worn_jewel(test_craftcore.jewel([mt(c, 'JewelSpellDamage'), mt(c, 'JewelCurseArea'),
+                                                     mt(c, 'JewelCastSpeed'), mt(c, 'JewelMinionResistances')]))
+        core = self.core()
+        s = core.answer('jewel', 'jewel/', item)['step']
+        self.assertEqual(s['act'], 'emotion')
+        self.assertEqual(craftpath.step_kind(core, s), 'sure')
+        self.assertEqual(craftpath.step_kind(core, dict(s, sure=False)), 'luck')
+        self.assertEqual(craftpath._slim(core, s)['sure'], True)
+        s0 = craftpath.State(item, (), 'rare', item)
+        gone = Counter()
+        for seed in range(40):
+            got, lucky = craftpath._play(core, 'jewel', 'jewel/', s0, craftpath._slim(core, s), random.Random(seed))
+            self.assertFalse(lucky)
+            mods = explicit(got.item)
+            self.assertEqual(len(mods), 4)
+            crafted = [m for m in mods if m.get('how') == 'crafted']
+            self.assertEqual(len(crafted), 1)
+            self.assertEqual(crafted[0].get('gen'), 'prefix')
+            left = {' / '.join(m['lines']) for m in mods if m.get('gen') == 'prefix' and m.get('how') != 'crafted'}
+            gone[tuple(sorted(left))] += 1
+        self.assertEqual(len(gone), 2)          # уходит то один префикс, то другой
+
+    def test_potential_knows_jewel_desecrated_lines(self):
+        """Потенциал (оценка сверху) самоцвета видит и его очернённые свойства (craftplan.desecration_lines), а не строки
+        владык, которых у самоцветов нет."""
+        page = craftplan.page_of(self.cat, craftplan.base_named(self.cat, 'Sapphire'))
+        lines = craftplan.desecration_lines(page, 76, 'P')
+        self.assertEqual(len(lines), 29)
+        self.assertTrue(all(m['id'].startswith('AbyssModJewel') for m in lines))
+
+
 if __name__ == '__main__':
     unittest.main()

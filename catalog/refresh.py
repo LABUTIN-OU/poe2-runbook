@@ -24,11 +24,14 @@
            новых источников) — тоже в черновик: planner/treegeo.py и planner/atlasgeo.py.
         7. Сравнивает черновик с тем, что стоит сейчас: зоны (по актам: новые, убранные, переименованные, другой
            уровень), боссы зон, базы, камни, уникальные, семейства аффиксов, узлы дерева и атласа, классы и
-           восхождения. В конце — замечания сборщика о ручных таблицах (правила «Крафта», таблица статов): что они
-           называют, а в данных игры этого нет; чего не было в прежнем каталоге — с пометкой «НОВОЕ».
+           восхождения, самоцветы (очернённые, свойства жидких эмоций, зачарования осквернения). В конце — замечания
+           сборщика о ручных таблицах (правила «Крафта», правила самоцветов, таблица статов): что они называют, а в
+           данных игры этого нет; чего не было в прежнем каталоге — с пометкой «НОВОЕ».
            Руками, на каждую версию игры: признак «падает обычным предметом» (catalog/extra/drops.json; в файлах игры
            его нет) — перечитать таблицу Cargo «items» вики (поля metadata_id, drop_enabled, is_drop_restricted;
-           rarity_id="normal"), положить файл заново с новыми date и game и пересобрать каталог.
+           rarity_id="normal"), положить файл заново с новыми date и game и пересобрать каталог. И правила самоцветов
+           (catalog/extra/jewels.json): строки жидких эмоций — перечитать poe2db (Liquid_Emotions, вкладка «Liquid Item»),
+           пределы мест, качество и исходы сферы ваал — по руководствам, с новой датой в src.
            Перед ними — строка о части «боссы» (удары боссов для блока программы): собрана ли и по расчёту какой
            версии; была в прежнем каталоге, а в новом нет — «НОВОЕ».
            Отчёт — в консоль и в <черновик>/report.json (--report — другое место).
@@ -435,7 +438,28 @@ def counts(cat):
     out['logs'] = len((cat or {}).get('logs') or [])
     out['names'] = len((cat or {}).get('namePacks') or [])
     out['craft'] = len(((cat or {}).get('craft') or {}).get('pages') or {})
+    # самоцветы (часть jewels): очернённые, ремесленные свойства эмоций, зачарования осквернения — строк всего
+    jewels = (cat or {}).get('jewels') or {}
+    out['jewels'] = sum(len(jewels.get(k) or ()) for k in JEWEL_ROWS)
     return out
+
+
+JEWEL_ROWS = ('desecrated', 'crafted', 'corruption', 'upgraded')      # строки части jewels каталога (build_jewels)
+
+
+def jewel_diff(old, new):
+    """Самоцветы в отчёте: что поменялось в части jewels — по строкам (очернённые, зачарования — по id свойства;
+    ремесленные свойства эмоций — «эмоция · база» -> свойство игры). {раздел: diff_names}; части нет ни в одном — {}."""
+    if not ((old or {}).get('jewels') or (new or {}).get('jewels')):
+        return {}
+
+    def rows(cat, part):
+        out = {}
+        for r in (((cat or {}).get('jewels') or {}).get(part)) or ():
+            key = '%s · %s · %s' % (r.get('emotion'), r.get('base'), r.get('side')) if part == 'crafted' else r.get('id')
+            out[key] = r.get('id')
+        return out
+    return {part: diff_names(rows(old, part), rows(new, part)) for part in JEWEL_ROWS}
 
 
 def check_built(new, old):
@@ -451,9 +475,13 @@ def check_built(new, old):
 def builder_notes(cat):
     """Замечания сборщика каталога (catalog/build.py) о ручных таблицах: что они называют, а в данных игры этого нет.
     Правила «Крафта» (catalog/extra/craft.json -> craft.notes: средство или сущность, которых нет в таблице предметов;
-    свойства без данных) и таблица статов (catalog/extra/stats.json -> stats.missing). Сборку они не останавливают, а
+    свойства без данных), правила самоцветов (catalog/extra/jewels.json -> jewels.notes) и таблица статов
+    (catalog/extra/stats.json -> stats.missing). Сборку они не останавливают, а
     в её выводе (build.log черновика) их не видно — поэтому идут в отчёт. [текст]."""
     out = ['крафт: %s' % n for n in ((cat or {}).get('craft') or {}).get('notes') or []]
+    # самоцветы (catalog/extra/jewels.json -> jewels.notes): эмоция, строку которой не нашлось среди свойств игры, средство
+    # или катализатор, которого нет в таблице предметов, правило без src
+    out += ['самоцветы: %s' % n for n in ((cat or {}).get('jewels') or {}).get('notes') or []]
     missing = ((cat or {}).get('stats') or {}).get('missing') or []
     if missing:
         out.append('статы: в таблице статов свойства, которых нет в данных игры: %s' % '; '.join(missing))
@@ -541,7 +569,8 @@ def compare(old, new, old_tree=None, new_tree=None, old_atlas=None, new_atlas=No
            'gems': diff_names(name_of('gems', old), name_of('gems', new)),
            'uniques': diff_names({k: k for k in (old or {}).get('uniques') or {}},
                                  {k: k for k in (new or {}).get('uniques') or {}}),
-           'mods': diff_names({k: k for k in (old or {}).get('mods') or {}}, {k: k for k in (new or {}).get('mods') or {}})}
+           'mods': diff_names({k: k for k in (old or {}).get('mods') or {}}, {k: k for k in (new or {}).get('mods') or {}}),
+           'jewels': jewel_diff(old, new)}
     was = set(builder_notes(old))
     out['notes'] = [(n, n not in was) for n in builder_notes(new)]      # (текст, не было в прежнем каталоге)
     if new_tree is not None:
@@ -599,6 +628,18 @@ def report_text(rep):
                                                                    len(d['renamed'])))
         if key in ('gems', 'uniques', 'bases') and d['removed']:
             lines.append('  убраны: %s' % _few(d['removed'], 15, lambda r: r[1] or r[0]))
+    jw = rep.get('jewels') or {}
+    if jw:
+        titles = (('desecrated', 'очернённых'), ('crafted', 'свойств эмоций'), ('corruption', 'зачарований осквернения'),
+                  ('upgraded', 'усиленных зачарований'))
+        lines.append('Самоцветы: ' + '; '.join('%s — новых %d, убрано %d, другое свойство у %d' % (
+            title, len(jw[k]['added']), len(jw[k]['removed']), len(jw[k]['renamed'])) for k, title in titles if k in jw))
+        for k, title in titles:
+            d = jw.get(k) or {}
+            if d.get('removed'):
+                lines.append('  %s убраны: %s' % (title, _few(d['removed'], 15, lambda r: r[0])))
+            if d.get('renamed'):
+                lines.append('  %s — другое свойство игры: %s' % (title, _few(d['renamed'], 15, lambda r: '%s: %s -> %s' % r)))
     if 'tree' in rep:
         t = rep['tree']
         lines.append('Дерево умений: узлов новых %d, убрано %d, переименовано %d' % (
@@ -633,11 +674,11 @@ def report_text(rep):
                          'будет; таблицы — work/site/tools/bosses/fetch.py этой версии, затем собрать каталог заново')
     notes = rep.get('notes') or []
     if notes:
-        lines.append('Ручные таблицы (правила «Крафта», статы) — замечаний сборщика: %d, новых %d' % (
+        lines.append('Ручные таблицы (правила «Крафта», статы, самоцветы) — замечаний сборщика: %d, новых %d' % (
             len(notes), sum(1 for _, fresh in notes if fresh)))
         lines += ['  %s%s' % ('НОВОЕ — ' if fresh else '', n) for n, fresh in notes]
     else:
-        lines.append('Ручные таблицы (правила «Крафта», статы): замечаний сборщика нет')
+        lines.append('Ручные таблицы (правила «Крафта», статы, самоцветы): замечаний сборщика нет')
     return '\n'.join(lines)
 
 

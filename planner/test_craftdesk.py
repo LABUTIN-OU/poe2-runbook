@@ -6471,3 +6471,97 @@ class LiegeDearTest(DeskCase):
         self.assertEqual(words(craftdesk.try_words({'p': plain['p'], 'dear': plain})), '40%')
         self.assertEqual(words(craftdesk.try_words({'p': 1.0, 'dear': {'step': {'act': 'bone'}}})), '99%')
         self.assertEqual(words(craftdesk.try_words({'p': 0.3})), '30%')
+
+
+class JewelWordsTest(unittest.TestCase):
+    """Кусок 3, фаза Б: слова самоцвета — «оценка» у шанса (веса страницы — допущение), Сфера царей — что наверняка и
+    зачем (по шагу за ней), «ни сейчас, ни с эмоцией», причины словами гнезда (Desk.jewel_why — на заглушке Desk: три
+    гнезда, versus задаётся)."""
+
+    def test_estimate_word(self):
+        self.assertEqual(str(craftdesk.estimated('16%', True)), 'оценка · 16%')
+        self.assertEqual(str(craftdesk.estimated('16%', False)), '16%')
+        self.assertEqual(str(craftdesk.estimated(craftdesk.tr('наверняка'), True)), 'наверняка')
+        self.assertIsNone(craftdesk.estimated(None, True))
+        self.assertEqual(str(craftdesk.try_words({'p': 0.3, 'est': True})), 'оценка · 30%')
+        self.assertEqual(str(craftdesk.Desk.luck_of({'est': True, 'atleast': True}, 0.25)), 'оценка · не меньше 25%')
+
+    def test_regal_says_what_is_sure(self):
+        aim = craftdesk.Desk.regal_aim
+        self.assertEqual(str(aim({'act': 'bone'})), 'станет жёлтым — под череп')
+        self.assertEqual(str(aim({'act': 'exalt'})), 'станет жёлтым — под Сферу возвышения')
+        self.assertEqual(str(aim({'act': 'emotion'})), 'станет жёлтым — под эмоцию')
+        self.assertEqual(str(aim(None)), 'станет жёлтым')
+
+    def test_sell_with_an_emotion(self):
+        self.assertEqual(str(craftdesk.Desk.sell_words([{'act': 'emotion'}])), 'не лучше надетого — ни сейчас, ни с эмоцией')
+        self.assertEqual(str(craftdesk.Desk.sell_words([{'act': 'essence'}])), 'не лучше надетого — ни сейчас, ни с сущностью')
+        self.assertEqual(str(craftdesk.Desk.sell_words([])), 'не лучше надетого')
+
+    @staticmethod
+    def sockets(filled, better=()):
+        """Заглушка Desk: слот «Самоцветы» с тремя гнёздами; filled — где самоцвет, better — где копия сейчас лучше."""
+        import types
+        keys = ['jewels/a', 'jewels/b', 'jewels/c']
+        core = types.SimpleNamespace(versus=lambda slot, k, item, w: 'better' if k in better else 'same')
+        return types.SimpleNamespace(slot_places={'jewels': keys}, core=core,
+                                     worn={k: {'item': {'name': k}} for k in keys if k in filled},
+                                     place_n=lambda slot, key: keys.index(key) + 1,
+                                     emotion_inserts=lambda slot, key, item: bool(item.get('after_inserts')))
+
+    def test_one_stat_one_line(self):
+        """Поправка 2 ведущей: стат, что стоит в двух ступенях шага (двойка свойств: энергощит с уроном приспешников решает
+        урон, энергощит с уроном чар — сам), — одной строкой на месте верхней, шанс — ядром над строками цели обеих
+        ступеней (одной ступенью); вторая часть двойки не называется; у стороны ловли (bySide) строки не сливаются."""
+        import types
+        es1, es2, md = {'id': 'a', 'fams': ['ESMD']}, {'id': 'b', 'fams': ['ESSP']}, {'id': 'c', 'fams': ['MDAR']}
+        top, low = {'cls': 1, 'tier': 0, 'stats': ['es', 'minion_damage']}, {'cls': 1, 'tier': 1, 'stats': ['es']}
+        key = lambda r: (tuple(r['fams']), ())        # noqa: E731
+        bands = {(1, 0): ([(es1, top), (md, dict(top, stats=['minion_damage']))], [(['ЭЩ'], ['5%'], {key(es1)}),
+                                                                                 (['урон'], ['4%'], {key(md)})]),
+                 (1, 1): ([(es2, low)], [(['ЭЩ'], ['5%'], {key(es2)})])}
+        seen = []
+
+        def detail(s2, *_a):
+            seen.append(sorted((r['id'], g['cls'], g['tier']) for r, g in s2['aim']))
+            s2['by'] = [(1, [], 0.1 * len(s2['aim']), 0)]
+        stub = types.SimpleNamespace(band_groups=lambda s, cls, tier, side=None: bands[(cls, tier)],
+                                     one_name=craftdesk.Desk.one_name, luck_of=craftdesk.Desk.luck_of,
+                                     with_lords=lambda s, slot, key, item, core, out: out)
+        s = {'act': 'bone', 'aim': [(es1, top), (md, top), (es2, low)], 'p': 0.5,
+             'by': [(1, ['es'], 0.3, 0), (1, ['es'], 0.4, 1)]}
+        out = craftdesk.Desk.stat_lines(stub, s, 'jewels', 'jewels/a', {}, types.SimpleNamespace(detail=detail))
+        self.assertEqual([(str(x['text']), round(x['p'], 3), x['top']) for x in out], [('ЭЩ от 5%', 0.2, True), ('урон от 4%', 0.1, True)])
+        self.assertIn([('a', 1, 0), ('b', 1, 0)], seen)         # обе строки энергощита — одной ступенью, верхней
+
+    def test_reasons_in_socket_words(self):
+        why, tr, item = craftdesk.Desk.jewel_why, craftdesk.tr, {'name': 'копия'}
+        one = self.sockets(['jewels/a'])
+        self.assertEqual(str(why(one, 'jewels', 'jewels/b', tr('сейчас не лучше надетого · с сущностью — лучше'), item)),
+                         'сейчас нет ничего из списка · с эмоцией — в пустое гнездо 2')
+        self.assertEqual(str(why(one, 'jewels', 'jewels/b', tr('не лучше надетого'), item)), 'в нём нет ничего из списка самоцветов')
+        full = self.sockets(['jewels/a', 'jewels/b', 'jewels/c'])
+        self.assertEqual(str(why(full, 'jewels', 'jewels/c',
+                                 tr('сейчас не лучше надетого · синими сферами и сущностью может стать лучше'), item)),
+                         'сейчас не лучше ни одного из вставленных · синими сферами может стать лучше')
+        self.assertEqual(str(why(full, 'jewels', 'jewels/c',
+                                 i18n.join(' · ', [tr('не лучше надетого'), tr('синими сферами лучше не станет')]), item)),
+                         'не лучше ни одного из вставленных · синими сферами лучше не станет')
+        self.assertEqual(str(why(full, 'jewels', 'jewels/c', tr('сейчас не лучше надетого · с сущностью — лучше'), item)),
+                         'сейчас не лучше ни одного из вставленных · с эмоцией — лучше, чем в гнезде 3')
+        self.assertEqual(str(why(full, 'jewels', 'jewels/c',
+                                 tr('сейчас не лучше надетого · Сферой царей и костью может стать лучше'), item)),
+                         'сейчас не лучше ни одного из вставленных · Сферой царей и черепом может стать лучше')
+        self.assertEqual(str(why(full, 'jewels', 'jewels/c', tr('по свойствам как надетое'), item)), 'по свойствам как вставленный')
+        # копия сейчас лучше одного из вставленных — про это место «не лучше вставленного»
+        some = self.sockets(['jewels/a', 'jewels/b', 'jewels/c'], better=['jewels/a'])
+        self.assertEqual(str(why(some, 'jewels', 'jewels/c', tr('не лучше надетого — ни сейчас, ни с эмоцией'), item)),
+                         'не лучше вставленного — ни сейчас, ни с эмоцией')
+        # поправка 3: после эмоции окно скажет «ВСТАВИТЬ» — «ни с эмоцией» неправда, причина без добавки
+        after = dict(item, after_inserts=True)
+        self.assertEqual(str(why(full, 'jewels', 'jewels/c', tr('не лучше надетого — ни сейчас, ни с эмоцией'), after)),
+                         'не лучше ни одного из вставленных')
+        self.assertEqual(str(why(full, 'jewels', 'jewels/c', tr('не лучше надетого — ни сейчас, ни с эмоцией'), item)),
+                         'не лучше ни одного из вставленных — ни сейчас, ни с эмоцией')
+        # слот вещи — слова прежние
+        self.assertEqual(str(why(full, 'body', 'body', tr('не лучше надетого'), item)), 'не лучше надетого')

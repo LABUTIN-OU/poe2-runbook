@@ -27,7 +27,7 @@ CAT = None
 LIMITS = {'Amulet': 0, 'Belt': 0, 'Body Armour': 2, 'Boots': 1, 'Bow': 2, 'Buckler': 1, 'Claw': 1, 'Crossbow': 2, 'Dagger': 1,
           'Flail': 1, 'Focus': 1, 'Gloves': 1, 'Helmet': 1, 'One Hand Axe': 1, 'One Hand Mace': 1, 'One Hand Sword': 1,
           'Quiver': 0, 'Ring': 0, 'Sceptre': 1, 'Shield': 1, 'Spear': 1, 'Staff': 2, 'Talisman': 2, 'TrapTool': 0,
-          'FishingRod': 0,
+          'FishingRod': 0, 'Jewel': 0,
           'Two Hand Axe': 2, 'Two Hand Mace': 2, 'Two Hand Sword': 2, 'Wand': 1, 'Warstaff': 2}
 
 BODY = '''Класс предмета: Нательные доспехи

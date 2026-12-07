@@ -270,7 +270,7 @@ class CompareTest(unittest.TestCase):
         self.assertIn('Зоны: новых 1, убрано 1, переименовано 1, другой уровень у 1', text)
         self.assertIn('новые, акт 5: G5_1 «New Shore» (56)', text)
         self.assertIn('Дерево умений: узлов новых 1, убрано 1, переименовано 1', text)
-        self.assertIn('Ручные таблицы (правила «Крафта», статы): замечаний сборщика нет', text)
+        self.assertIn('Ручные таблицы (правила «Крафта», статы, самоцветы): замечаний сборщика нет', text)
 
     def test_builder_notes_reach_the_report(self):
         # сборщик не падает на средстве, которого нет в игре, а пишет замечание — в отчёте оно есть и помечено новым
@@ -285,7 +285,7 @@ class CompareTest(unittest.TestCase):
         stats = 'статы: в таблице статов свойства, которых нет в данных игры: life: base_maximum_life; mana: base_maximum_mana'
         self.assertEqual(rep['notes'], [('крафт: ' + gone, True), ('крафт: ' + lost, False), (stats, True)])
         text = refresh.report_text(rep)
-        self.assertIn('Ручные таблицы (правила «Крафта», статы) — замечаний сборщика: 3, новых 2', text)
+        self.assertIn('Ручные таблицы (правила «Крафта», статы, самоцветы) — замечаний сборщика: 3, новых 2', text)
         self.assertIn('\n  НОВОЕ — крафт: ' + gone, text)
         self.assertIn('\n  крафт: ' + lost, text)
         self.assertIn('\n  НОВОЕ — ' + stats, text)
@@ -529,6 +529,48 @@ class CheckGameTest(unittest.TestCase):
         real = check_game.world(DATA, None)
         if real and real['hands']:
             self.assertEqual(check_game.missing_hands(real), [])
+
+    def test_jewel_rules(self):
+        """Правила самоцветов (catalog/extra/jewels.json): замечания сборщика — в проверке; базы самоцветов есть, а части
+        нет — тоже; у стоящего каталога замечаний нет."""
+        self.assertEqual(check_game.missing_jewels(world()), [])
+        w = dict(world(), jewels={'notes': ['эмоция «X» на «Ruby»: строки «y» среди свойств игры нет']}, jewelBases=['Jewel'])
+        self.assertEqual([(r['what'], r['value']) for r in check_game.missing_jewels(w)],
+                         [('правила самоцветов', 'эмоция «X» на «Ruby»: строки «y» среди свойств игры нет')])
+        w['jewels'] = {}
+        self.assertEqual([(r['what'], r['value']) for r in check_game.missing_jewels(w)],
+                         [('части самоцветов в каталоге нет', 'Jewel')])
+        self.assertIn('  САМОЦВЕТЫ (catalog/extra/jewels.json): части самоцветов в каталоге нет — Jewel',
+                      check_game.text({'version': 'v', 'old': None, 'reference_game': 'v', 'new': {
+                          'zones': [], 'bosses': [], 'classes': [], 'variants': []},
+                          'missing': {'core': [], 'template': [], 'reference': [], 'waystones': [], 'hands': [],
+                                      'variants': [], 'jewels': check_game.missing_jewels(w), 'plans': {}}}))
+        real = check_game.world(DATA, None)
+        if real and real['jewels']:
+            self.assertEqual(check_game.missing_jewels(real), [])
+
+    def test_jewels_in_the_report(self):
+        """Часть самоцветов в отчёте обновления: что поменялось в строках и замечания сборщика к их ручной таблице."""
+        row = lambda **kw: dict({'id': 'M', 'side': 'P', 'lines': ['x']}, **kw)      # noqa: E731
+        old = {'version': '0.5.5.10', 'jewels': {'desecrated': [row(id='A'), row(id='B')], 'crafted': [
+            row(id='JewelColdDamage', emotion='Diluted Liquid Guilt', base='Sapphire', side='P')],
+            'corruption': [], 'upgraded': [], 'notes': []}}
+        new = {'version': '1.0.0.1', 'jewels': {'desecrated': [row(id='A'), row(id='C')], 'crafted': [
+            row(id='JewelColdDamage2', emotion='Diluted Liquid Guilt', base='Sapphire', side='P')],
+            'corruption': [], 'upgraded': [], 'notes': ['эмоция «X» на «Ruby»: строки «y» среди свойств игры нет']}}
+        rep = refresh.compare(old, new)
+        self.assertEqual(rep['jewels']['desecrated'], {'added': [('C', 'C')], 'removed': [('B', 'B')], 'renamed': []})
+        self.assertEqual(rep['jewels']['crafted']['renamed'],
+                         [('Diluted Liquid Guilt · Sapphire · P', 'JewelColdDamage', 'JewelColdDamage2')])
+        self.assertEqual(rep['counts'][1]['jewels'], 3)
+        text = refresh.report_text(rep)
+        self.assertIn('Самоцветы: очернённых — новых 1, убрано 1, другое свойство у 0; свойств эмоций — новых 0, убрано 0, '
+                      'другое свойство у 1', text)
+        self.assertIn('свойств эмоций — другое свойство игры: Diluted Liquid Guilt · Sapphire · P: JewelColdDamage -> '
+                      'JewelColdDamage2', text)
+        self.assertIn('\n  НОВОЕ — самоцветы: эмоция «X» на «Ruby»: строки «y» среди свойств игры нет', text)
+        # без самоцветов в обоих каталогах строки о них нет
+        self.assertNotIn('Самоцветы:', refresh.report_text(refresh.compare({'version': 'a'}, {'version': 'b'})))
 
     def test_stamp_only_the_game_line(self):
         with tempfile.TemporaryDirectory() as tmp:

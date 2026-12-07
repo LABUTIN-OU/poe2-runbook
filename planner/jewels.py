@@ -1,0 +1,389 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Самоцветы — слот билда (работа «Самоцветы», кусок 2).
+
+Слот самоцветов автор не заводит: он есть, когда в версии дерева этапа есть гнёзда (узлы вида socket; гнездо, которое
+даёт предмет, — «Дар Зарока» в items версии). Что на самоцветах искать — список этапа для этого слота, как у любого
+слота: общий список этапа или свой («Этапы» → «по слотам»: slotStats[ID]). В plan['slots'] его нет: слоты плана — то,
+что носят на герое по одному предмету; у самоцветов мест столько, сколько у героя взято гнёзд.
+
+  Место    — гнездо дерева; постоянный ключ — id узла (одно гнездо живёт через несколько версий дерева), в памяти
+             надетого — 'jewels/<id узла>' (place).
+  Номер    — для человека, ОДИН на весь план: гнёзда плана по первому появлению, если идти по этапам подряд и внутри
+             версии — по её порядку; гнёзда, взятые героем мимо плана, — следом, по порядку взятия (numbers).
+  Факт     — копия предмета и «Вставить»: журнал игры о вставке молчит. В счёт идёт только самоцвет во ВЗЯТОМ гнезде,
+             вставленный после того, как гнездо последний раз сняли (live): снятое гнездо — запись забыта, в журнале
+             страницы об этом строка (gone).
+  Вид      — Рубин, Изумруд, Сапфир (метки strjewel / dexjewel / intjewel: gamedata.JEWEL_KINDS) — не поле автора:
+             программа сама называет, на каком виде стат бывает (carry). Алмаз несёт строки всех трёх видов — в словах
+             вида его нет, иначе он стоял бы в каждой строке.
+
+Здесь — только чистые функции над планом, событиями лога и памятью надетого; сравнение — herostats.compare, ответ окна
+и страницы — server.py."""
+import re
+
+import buildstage
+import gamedata
+import itemstats
+import slotstats
+
+ID = 'jewels'               # слот самоцветов: его свой список на этапе — slotStats[ID]
+CLASS = 'Jewel'             # класс предметов игры
+PLACE = ID + '/'            # место памяти вставленного самоцвета: 'jewels/<id узла-гнезда>'
+ZAROKH = 'DeliriumAnoint_ZarokhsGift_'      # зачарование амулета «Дар Зарока»: даёт гнездо (items версии)
+RE_SOCKET = re.compile(r'^(voices_)?jewel_slot')     # гнёзда дерева игры: обычные и «зловещие»
+SIMPLE = ('strjewel', 'dexjewel', 'intjewel')        # простые виды — слова у стата: Рубин, Изумруд, Сапфир
+
+
+def place(node):
+    """Место памяти вставленного самоцвета в гнезде node."""
+    return PLACE + node
+
+
+def node_of(key):
+    """Узел-гнездо места памяти; не место самоцвета — None."""
+    return key[len(PLACE):] if isinstance(key, str) and key.startswith(PLACE) and len(key) > len(PLACE) else None
+
+
+def is_socket(nid):
+    """Узел дерева — гнездо для самоцвета (по id игры: jewel_slot…, voices_jewel_slot…)."""
+    return isinstance(nid, str) and bool(RE_SOCKET.match(nid))
+
+
+def is_jewel(item):
+    """Предмет — самоцвет (класс игры Jewel; без каталога — слово клиента не сверяется)."""
+    return isinstance(item, dict) and item.get('cls_id') == CLASS
+
+
+def affix_room(cat, rarity):
+    """Сколько свойств вмещает самоцвет этой редкости — префиксы и суффиксы вместе: правило класса каталога
+    (jewels.rules.slots, с источником; жёлтый 2 + 2, синий 1 + 1). Правила нет — None (полоски нет)."""
+    sl = ((((cat or {}).get('jewels') or {}).get('rules') or {}).get('slots') or {}).get(rarity)
+    if not isinstance(sl, dict):
+        return None
+    return (sl.get('prefix') or 0) + (sl.get('suffix') or 0) or None
+
+
+def version_sockets(version):
+    """Гнёзда версии дерева по её порядку: узлы вида socket (или с id гнезда игры), следом — гнездо с предмета (items:
+    «Дар Зарока»)."""
+    out = []
+    for n in (version or {}).get('nodes') or ():
+        nid = n.get('id') if isinstance(n, dict) else n
+        if isinstance(nid, str) and ((isinstance(n, dict) and n.get('kind') == 'socket') or is_socket(nid)) and nid not in out:
+            out.append(nid)
+    for it in (version or {}).get('items') or ():
+        if isinstance(it, dict) and it.get('id') == ZAROKH and ZAROKH not in out:
+            out.append(ZAROKH)
+    return out
+
+
+def stage_versions(plan):
+    """[(этап, его версия дерева или None)] по порядку этапов (версия — та, которую этап называет: buildstage.effective)."""
+    phases = {ph.get('id'): ph for ph in ((plan.get('tree') or {}).get('phases') or []) if isinstance(ph, dict)}
+    stages = [st for st in plan.get('stages') or [] if isinstance(st, dict)]
+    return [(stages[n], phases.get(buildstage.effective(stages, n).get('tree'))) for n in range(len(stages))]
+
+
+def stage_sockets(plan):
+    """{id этапа: гнёзда версии его дерева} — по порядку этапов."""
+    return {st['id']: version_sockets(v) for st, v in stage_versions(plan) if st.get('id')}
+
+
+def plan_sockets(plan):
+    """Гнёзда плана по номерам: первое появление, если идти по этапам подряд, внутри версии — по её порядку."""
+    out = []
+    for _st, v in stage_versions(plan):
+        for nid in version_sockets(v):
+            if nid not in out:
+                out.append(nid)
+    return out
+
+
+def has(plan):
+    """Есть ли у плана слот самоцветов: хотя бы у одного этапа в версии дерева есть гнездо."""
+    return bool(plan_sockets(plan))
+
+
+def numbers(plan, taken=()):
+    """Номер гнезда для человека — один на весь план: {узел: N с 1}. Гнёзда плана (plan_sockets), следом гнёзда, взятые
+    героем мимо плана, — по порядку взятия (taken — id взятых узлов дерева в порядке взятия)."""
+    out = {}
+    for nid in plan_sockets(plan) + [x for x in taken or () if is_socket(x)]:
+        out.setdefault(nid, len(out) + 1)
+    return out
+
+
+def stage_at(plan, pos):
+    """Номер этапа, чей список судит самоцветы на шаге pos: текущий, если в версии его дерева есть гнёзда; иначе ближайший
+    следующий с гнёздами (гнёзд у героя ещё нет — самоцвет судят по списку этапа, где они появятся); нет и такого —
+    текущий. None — этапов нет."""
+    stages = plan.get('stages') or []
+    if not stages:
+        return None
+    n = buildstage.number(plan, pos) or 0
+    vs = stage_versions(plan)
+    for m in range(n, len(vs)):
+        if version_sockets(vs[m][1]):
+            return m
+    return n
+
+
+def first(plan):
+    """Этап, с которого у плана первое гнездо: (шаг начала — id или None, этап) или (None, None) — гнёзд нет."""
+    for st, v in stage_versions(plan):
+        if version_sockets(v):
+            return st.get('from'), st
+    return None, None
+
+
+def spots(plan, taken=()):
+    """Места слота у героя — взятые гнёзда дерева (taken — id взятых узлов по порядку взятия): [{node, n, key}] по номеру.
+    Гнездо «Дара Зарока» сюда не идёт: взято ли оно, лог не говорит (не проверено в игре)."""
+    nums = numbers(plan, taken)
+    got = []
+    for nid in taken or ():
+        if is_socket(nid) and nid not in got:
+            got.append(nid)
+    return sorted(({'node': x, 'n': nums[x], 'key': place(x)} for x in got), key=lambda s: s['n'])
+
+
+def drops(events):
+    """Когда каждое гнездо снимали: {узел: [время, …]} по событиям лога (возврат узла дерева)."""
+    out = {}
+    for e in events or ():
+        if e.get('type') == 'passive' and e.get('op') != 'take' and is_socket(e.get('id')):
+            out.setdefault(e['id'], []).append(e.get('ts') or 0)
+    return out
+
+
+def live(worn, events, places):
+    """Вставленные самоцветы, что идут в счёт героя: {место: запись памяти} — во ВЗЯТОМ гнезде (places — spots) и
+    вставленные позже, чем гнездо последний раз сняли (снятое гнездо — запись о самоцвете забыта)."""
+    gone = drops(events)
+    out = {}
+    for sp in places or ():
+        entry = (worn or {}).get(sp['key'])
+        if isinstance(entry, dict) and entry.get('item') and all((entry.get('at') or 0) >= t for t in gone.get(sp['node'], ())):
+            out[sp['key']] = entry
+    return out
+
+
+def gone(worn, events, nums):
+    """Самоцветы, чьё гнездо сняли после вставки: [{ts — когда сняли, n — номер гнезда, name}] — строки журнала страницы;
+    в счёт они больше не идут (live)."""
+    when = drops(events)
+    out = []
+    for key, entry in (worn or {}).items():
+        nid = node_of(key)
+        if nid is None or not isinstance(entry, dict) or not entry.get('item'):
+            continue
+        after = [t for t in when.get(nid, ()) if t > (entry.get('at') or 0)]
+        if after:
+            it = entry['item']
+            out.append({'ts': min(after), 'n': nums.get(nid), 'node': nid, 'name': it.get('name') or it.get('base') or ''})
+    return sorted(out, key=lambda x: x['ts'])
+
+
+def kind_words(cat, lang='ru'):
+    """Слова простых видов на языке страницы: {метка: «Сапфир»} — название базы этого вида (данные игры)."""
+    words = {}
+    if not cat or not cat.get('bases'):
+        return words
+    names = (((cat.get('lang') or {}).get(lang) or {}).get('bases')) or {}
+    for b in cat['bases'].values():
+        if b.get('class') != CLASS:
+            continue
+        kinds = set(b.get('tags') or ()) & gamedata.JEWEL_KINDS
+        if len(kinds) == 1 and next(iter(kinds)) in SIMPLE:
+            k = next(iter(kinds))
+            words.setdefault(k, names.get(b.get('name')) or b.get('name') or k)
+    return words
+
+
+def slot(cat, lang='ru'):
+    """Слот самоцветов, как его видит сравнение (herostats: specs, carriers): описание базы — по одному на простой вид
+    («Jewel intjewel»); gear — «Jewel» без вида: у самоцветов нет «базы по плану»."""
+    kinds = [k for k in SIMPLE if cat and cat.get('bases') and gamedata.tag_sets(cat, '%s %s' % (CLASS, k))]
+    return {'id': ID, 'name': class_word(cat, lang), 'gear': CLASS, 'specs': ['%s %s' % (CLASS, k) for k in kinds] or [CLASS],
+            'jewel': True}
+
+
+def class_word(cat, lang='ru'):
+    """Как класс самоцветов называет клиент игры («Самоцветы»), иначе таблица классов игры, иначе как в данных (то же
+    правило, что herostats.class_word)."""
+    pack = ((cat or {}).get('lang') or {}).get(lang) or {}
+    return (next((w for w, cid in (pack.get('classes') or {}).items() if cid == CLASS), None)
+            or (pack.get('classNames') or {}).get(CLASS) or CLASS)
+
+
+def carry(cat):
+    """Что самоцветы несут: {стат: [вид…]} — по простым видам; стат — если строка свойства этого вида идёт в стат
+    (carries: аффиксом, «увеличением» или другим слоем модели героя — у самоцветов почти все строки проценты: «19%
+    увеличение максимума ЭЩ», «40% увеличение ЭЩ от фокуса в руках»)."""
+    table = ((cat or {}).get('stats') or {}).get('stats') or {}
+    if not table or not cat.get('bases') or not cat.get('mods'):
+        return {}
+    return memo(cat, 'carry', None, lambda: _carry(cat))
+
+
+def carries(found):
+    """Несёт ли самоцвет стат (запись _found слота или вида): обычным свойством — любой строкой, которой стат его считает
+    (itemstats.stat_feeds): аффиксом (число), строкой слоя «увеличение» (inc: «19% увеличение максимума ЭЩ») или другим
+    слоем модели героя (layer: more, предел — capUp, от предмета в руках — from: «40% увеличение ЭЩ от фокуса в руках»).
+    Одно правило для вида у редактора (carry) и для источника стата у слота самоцветов (herostats.source_slots — порядок
+    «решают по порядку», order_numbers)."""
+    return bool(found and (found.get('affix') or found.get('inc') or found.get('layer')))
+
+
+def _found(cat, specs):
+    """slotstats.carriers по описаниям самоцветов specs — и строки других слоёв модели героя: стат считает строку не
+    числом и не «увеличением», а слоем more, capUp, from, convert (itemstats.stat_feeds) — layer: семейства с такой строкой
+    на базах описания, ступенями, как inc. Запись стата, которого слот иначе не несёт, заводится."""
+    table = slotstats.carriers(cat, specs)
+    stats = ((cat.get('stats') or {}).get('stats') or {})
+    feeds = itemstats.stat_feeds(cat)
+    sets = {spec: gamedata.tag_sets(cat, spec) for _slot, _name, spec in specs}
+    for sid, st in stats.items():
+        extra = set(feeds.get(sid) or ()) - set(st.get('ids') or ()) - set(st.get('inc') or ()) - set(st.get('local') or ())
+        if not extra:
+            continue
+        for slot_id, _name, spec in specs:
+            got = []
+            for fam in (cat.get('mods') or {}).values():
+                if fam.get('rad') or not fam.get('lines') or not extra & set(fam.get('stats') or ()) or not sets[spec]:
+                    continue
+                tiers = max((gamedata.tiers(fam, ts) for ts in sets[spec]), key=len)
+                if tiers:
+                    j = next(k for k, gid in enumerate(fam['stats']) if gid in extra)
+                    got.append({'gen': fam['gen'], 'type': fam['type'],
+                                'steps': [[m['level'] or 0] + list(m['vals'][j]) for m in tiers]})
+            if not got:
+                continue
+            rec = table.setdefault(sid, {}).get(slot_id)
+            if rec is None:
+                rec = table[sid][slot_id] = {'affix': [], 'implicit': [], 'rune': [], 'base': [], 'prop': [], 'inc': [],
+                                             'every': False, 'on': []}
+            rec['layer'] = rec.get('layer', []) + got
+    return table
+
+
+def _carry(cat):
+    specs = [(k, k, '%s %s' % (CLASS, k)) for k in SIMPLE if gamedata.tag_sets(cat, '%s %s' % (CLASS, k))]
+    found = _found(cat, specs)
+    out = {}
+    for sid, by in found.items():
+        for k, f in by.items():
+            if carries(f):
+                out.setdefault(sid, []).append(k)
+    return {sid: [k for k in SIMPLE if k in ks] for sid, ks in out.items()}
+
+
+def where(cat, specs):
+    """Где какой стат бывает на слоте самоцветов (slotstats.carriers только по его описаниям — specs: [(слот, название,
+    описание)]): счёт слота от других слотов не зависит, herostats.carriers приклеивает его к таблице слотов плана."""
+    return memo(cat, 'where', tuple((a, c) for a, _, c in specs), lambda: _where(cat, specs))
+
+
+def _where(cat, specs):
+    """Записи слота самоцветов (_found); стат, который самоцвет несёт только строкой слоя («увеличением» или другим слоем
+    модели героя), — на классе самоцветов (on: как у аффикса — herostats.may_carry), но не «наверняка» (every): в редкость
+    стата у билда слой не идёт, как у вещей (slotstats.carriers)."""
+    table = _found(cat, specs)
+    for by in table.values():
+        f = by.get(ID)
+        if f and (f.get('inc') or f.get('layer')) and not slotstats.is_source(f):
+            f['on'], f['every'] = [CLASS], False
+    return table
+
+
+_MEMO = {}      # счёт по данным игры (memo): общий для каталогов одного набора данных
+
+
+def memo(cat, name, key, make):
+    """Счёт name по данным игры каталога — один на набор данных, а не на объект каталога: каталог со своими статами плана
+    (gamedata.with_stats) собирается заново на каждую проверку плана в редакторе, а данные игры в нём те же. Ключ —
+    объекты данных игры (bases, mods, implicits, augments; запись держит их — id не переиспользуется), версия каталога,
+    таблица статов в том, что считают slotstats.carriers и _found (ids, local, inc, слои more, capUp, from, convert, base,
+    prop: свой стат автора её меняет), и key."""
+    parts = tuple((cat or {}).get(k) for k in ('bases', 'mods', 'implicits', 'augments'))
+    table = (((cat or {}).get('stats') or {}).get('stats') or {})
+    by_cls = lambda d: tuple(sorted((c, tuple(v or ())) for c, v in (d or {}).items()))        # noqa: E731
+    sig = (name, tuple(id(p) for p in parts), (cat or {}).get('version'),
+           tuple((sid, tuple(st.get('ids') or ()), tuple(st.get('local') or ()), tuple(st.get('inc') or ()),
+                  tuple(st.get('more') or ()), tuple(st.get('capUp') or ()), by_cls(st.get('from')), by_cls(st.get('convert')),
+                  st.get('base'), st.get('prop')) for sid, st in sorted(table.items()) if isinstance(st, dict)), key)
+    hit = _MEMO.get(sig)
+    if hit is None:
+        if len(_MEMO) > 24:
+            _MEMO.clear()
+        hit = _MEMO[sig] = (parts, make())
+    return hit[1]
+
+
+def lines(cat, lang='ru'):
+    """Строки свойств самоцветов простых видов, что идут в стат (любая строка, которой стат считает самоцвет —
+    itemstats.stat_feeds), — словами клиента: {стат: [«#% увеличение брони»]} — подсказка в списке «Добавить стат» своего
+    списка самоцветов (что именно на самоцвете бывает, а не весь состав стата)."""
+    table = ((cat or {}).get('stats') or {}).get('stats') or {}
+    words = (((cat or {}).get('lang') or {}).get(lang) or {}).get('stats') or {}
+    if not table or not cat.get('mods'):
+        return {}
+    return memo(cat, 'lines', (lang, id(words)), lambda: _lines(cat, table, words))
+
+
+def _lines(cat, table, words):
+    out = {}
+    feeds = itemstats.stat_feeds(cat)
+    for fam in cat['mods'].values():
+        on = {t for m in fam.get('mods') or () for t, w in m.get('on') or () if w and t in SIMPLE}
+        if not on:
+            continue
+        for sid in table:
+            mine = feeds.get(sid) or ()
+            for line in fam.get('lines') or ():
+                if any(i in mine for i in line.split()):
+                    text = (words.get(line) or [line])[0]
+                    if text not in out.setdefault(sid, []):
+                        out[sid].append(text)
+    return out
+
+
+def at(cat, plan, pos, taken=None, lang='ru'):
+    """Слот самоцветов на шаге pos — для билда на шаге (herostats.at_step): None — у плана гнёзд нет и герой их не брал.
+    {id, name, gear, specs, jewel — слот (slot); spots — места у героя (взятые гнёзда, spots); numbers — номер гнезда
+    {узел: N}; stage — id этапа, чей список судит самоцветы (stage_at); first — шаг, с которого у плана первое гнездо
+    (None — с начала забега или гнёзд у плана нет)}."""
+    order = list(taken or ())
+    if not has(plan) and not any(is_socket(x) for x in order):
+        return None
+    m = stage_at(plan, pos)
+    step, _st = first(plan)
+    out = dict(slot(cat, lang), spots=spots(plan, order), numbers=numbers(plan, order),
+               stage=(plan['stages'][m].get('id') if m is not None else None), first=step)
+    return out
+
+
+def without(at_plan, worn):
+    """(билд на шаге, надетое) без самоцветов — для того, что слота самоцветов не знает: режим «Крафт» до куска 3 (у класса
+    Jewel нет страницы наборов крафта). Билд — без слота самоцветов (hero_keys без мест гнёзд, списка слота нет), надетое —
+    без записей самоцветов: числа героя там — как до слота. Сами билд и надетое не меняются."""
+    at = at_plan
+    lists = (at_plan or {}).get('lists')
+    if (at_plan or {}).get('jewels') or (isinstance(lists, dict) and ID in lists):
+        at = {k: v for k, v in at_plan.items() if k != 'jewels'}
+        if isinstance(lists, dict) and ID in lists:
+            at['lists'] = {k: v for k, v in lists.items() if k != ID}
+    return at, {k: e for k, e in (worn or {}).items() if node_of(k) is None}
+
+
+def with_slot(at_plan):
+    """Билд на шаге со слотом самоцветов среди слотов — для сравнения самоцвета (herostats.compare, slot_item, carriers):
+    так у слота есть описание баз и действующий список. Сам билд на шаге не меняется."""
+    jw = (at_plan or {}).get('jewels')
+    if not jw:
+        return at_plan
+    desc = {k: jw[k] for k in ('id', 'name', 'gear', 'specs', 'jewel') if k in jw}
+    return dict(at_plan, slots=[s for s in at_plan.get('slots') or [] if s.get('id') != ID] + [desc])

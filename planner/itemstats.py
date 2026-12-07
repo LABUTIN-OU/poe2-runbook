@@ -62,6 +62,25 @@ def stat_index(cat):
 LAYERS = ('inc', 'more', 'capUp')      # слои стата героя в таблице статов (heromodel.py), кроме from
 
 
+def stat_feeds(cat):
+    """ОДНО знание «стат считает строку»: стат -> свойства игры, которыми он берёт число с вещи, — числом (ids таблицы
+    статов, свои статы плана тоже) или слоем модели героя (inc, more, capUp, from любого класса, convert — layer_index).
+    Тем же знанием паспорт вещи раскладывает её строки по статам (passport: stat_index, layer_index). Строки, меняющие
+    саму вещь (local), — внутри её числа, не здесь. Считается раз на каталог (gamedata.with_stats собирает заново)."""
+    cache = cat.get('_stat_feeds')
+    if cache is None:
+        cache = {}
+        for i, rows in stat_index(cat).items():
+            for sid, field in rows:
+                if field == 'ids':
+                    cache.setdefault(sid, set()).add(i)
+        for i, rows in layer_index(cat).items():
+            for sid, _layer, _cls in rows:
+                cache.setdefault(sid, set()).add(i)
+        cat['_stat_feeds'] = cache
+    return cache
+
+
 def layer_index(cat):
     """Свойство игры -> [(стат героя, слой, класс предмета или стат или None)]: слои модели героя — inc («увеличение»
     стата героя), more, capUp (прибавка к порогу), from (увеличение защиты одного надетого предмета: класс — какого) и
@@ -109,9 +128,13 @@ def _number(x):
     return int(x) if x == int(x) else x
 
 
-def _props(pack, plain):
+RE_KIND = re.compile(r'^(.*?)\s*[(（]([^()（）]+)[)）]$')      # «Качество (…)»: свойство и его вид в скобках
+
+
+def _props(pack, plain, kinds=None):
     """Блок свойств вещи: числа («Броня: 358»), гнёзда («Гнезда: S S») и требования
-    («Требуется: Уровень 36, 54 Сила»). Слова — из слоя языка каталога."""
+    («Требуется: Уровень 36, 54 Сила»). Слова — из слоя языка каталога. У свойства с видом в скобках («Качество (…): +20%»
+    — качество от катализатора) число — в props, а вид, как его пишет клиент, — в kinds (если дан словарь)."""
     names, words = pack.get('props') or {}, pack.get('words') or {}
     props, req, sockets = {}, {}, 0
     for p in plain or []:
@@ -120,7 +143,12 @@ def _props(pack, plain):
             continue
         name, rest = cut
         name, rest = name.strip(), rest.strip()
-        if name in names and p['values']:
+        m = RE_KIND.match(name) if name not in names else None
+        if m and m.group(1).strip() in names and p['values']:
+            props[names[m.group(1).strip()]] = _number(p['values'][0])
+            if kinds is not None:
+                kinds[names[m.group(1).strip()]] = m.group(2).strip()
+        elif name in names and p['values']:
             props[names[name]] = _number(p['values'][0])
         elif name == words.get('sockets'):
             sockets = len(rest.split())
@@ -134,6 +162,14 @@ def _props(pack, plain):
                     if n and any(word.startswith(w) for w in words.get(field) or ()):
                         req[field] = int(n.group(0))
     return props, req, sockets
+
+
+def carried(cat, item):
+    """Статы, которые вещь несёт хоть одной строкой с плюсом — числом или слоем модели героя (stat_feeds, паспорт):
+    «40% увеличение энергетического щита от фокуса в руках» несёт энергощит, сколько бы он ни дал герою сейчас."""
+    p = passport(cat, item) or {}
+    return ({sid for sid, v in (p.get('stats') or {}).items() if (v or 0) > 0}
+            | {x['stat'] for x in p.get('layered') or () if (x.get('v') or 0) > 0})
 
 
 def passport(cat, item):
@@ -162,7 +198,8 @@ def passport(cat, item):
     def put(sid, value, src, text):
         parts.setdefault(sid, []).append({'v': _number(value), 'src': src, 'text': text})
 
-    props, req, sockets = _props(pack, item.get('plain'))
+    kinds = {}
+    props, req, sockets = _props(pack, item.get('plain'), kinds)
     have = {sid for sid, s in table.items() if s.get('prop') in props}
 
     def line(shape, text, values, src, allowed=None):
@@ -224,8 +261,11 @@ def passport(cat, item):
         if s.get('base') and own.get(s['base']):
             put(sid, own[s['base']], 'base', None)
     stats = {sid: _number(sum(p['v'] for p in ps)) for sid, ps in parts.items()}
-    return {'stats': stats, 'parts': parts, 'props': props, 'req': req, 'sockets': sockets, 'runes': runes,
-            'affixes': affixes, 'other': other, 'otherLines': other_lines, 'local': local, 'layered': layered}
+    out = {'stats': stats, 'parts': parts, 'props': props, 'req': req, 'sockets': sockets, 'runes': runes,
+           'affixes': affixes, 'other': other, 'otherLines': other_lines, 'local': local, 'layered': layered}
+    if kinds:
+        out['kinds'] = kinds        # вид свойства в скобках, как пишет клиент: качество от катализатора — {quality: «…»}
+    return out
 
 
 def bare(p):

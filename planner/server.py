@@ -53,6 +53,7 @@ import heroinput  # noqa: E402
 import herostats  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
+import jewels  # noqa: E402
 import landmarks  # noqa: E402
 import limits  # noqa: E402
 import logtext  # noqa: E402
@@ -1333,7 +1334,9 @@ class App:
         # действующий список каждого слота на каждом этапе (тот же, что у сравнения) и что на слоте бывает: блок
         # «по слотам» этапа и строка «Сравниваем по» карточки слота
         try:
-            view['stageView'] = herostats.stage_view(self.catalog, self.plan, self.tree_lines())
+            view['stageView'] = herostats.stage_view(self.catalog, self.plan, self.tree_lines(), lang)
+            # слот самоцветов: его имя словом клиента («Самоцветы») — строка в «по слотам» и карточка на «Предметах»
+            view['jewelName'] = jewels.class_word(self.catalog, lang)
         except (KeyError, TypeError, ValueError, AttributeError, IndexError) as e:
             i18n.say(tr('Списки статов слотов не посчитаны: %s') % e, flush=True)
         # атрибуты героя с каждой версией дерева, без вещей: их показывает вкладка «Дерево»
@@ -1674,7 +1677,7 @@ class App:
             return dict({'findings': buildcheck.run(self.catalog, self.plan, lines, geo, self.plan_problems, lang, zones=self.zones_seen(),
                                                     atlas=self.tree_geo('atlas')),
                          'rare': herostats.stage_rare(self.catalog, self.plan, lines, lang),
-                         'stageView': herostats.stage_view(self.catalog, self.plan, lines),
+                         'stageView': herostats.stage_view(self.catalog, self.plan, lines, lang),
                          'treeAttrs': attrneed.versions_attrs(self.plan, lines, geo, self.catalog)}, **self.limits_view(self.catalog, self.plan))
         sections = {k: req[k] for k in keys if k in req}
         more = []
@@ -1696,7 +1699,7 @@ class App:
             return dict({'findings': buildcheck.run(cat, plan, lines, geo, more + problems, lang, zones=self.zones_seen(),
                                                     atlas=self.tree_geo('atlas')),
                          'rare': herostats.stage_rare(cat, plan, lines, lang),
-                         'stageView': herostats.stage_view(cat, plan, lines),
+                         'stageView': herostats.stage_view(cat, plan, lines, lang),
                          'treeAttrs': attrneed.versions_attrs(plan, lines, geo, cat)}, **self.limits_view(cat, plan))
         except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
             return {'findings': [{'kind': 'plan', 'level': 'bad', 'text': tr('план с такими правками не собирается: %s') % e}]}
@@ -3073,6 +3076,15 @@ class App:
             self.copy_pick = (self.copied.get('at'), str(req['choose']))
             self._bump(copy=True)
             return True
+        if req.get('forget') is not None and jewels.node_of(str(req['forget'])):
+            # самоцвет: только это гнездо («Вынуть» в карточке гнезда) — журнал игры о вынутом молчит
+            spot = str(req['forget'])
+            if spot not in self.run.worn:
+                return False
+            del self.run.worn[spot]
+            self.save_run()
+            self._bump()
+            return True
         if req.get('forget') is not None:
             # все записи слота: и «слот/», и прежнего вида — «слот/шаг» (slotwear.settle)
             sid = str(req['forget']).split('/', 1)[0]
@@ -3117,6 +3129,19 @@ class App:
             again = isinstance(old.get('at'), (int, float)) and (itemcopy.same_item(prev, self.copied)
                                                                   or itemcopy.improved(prev, self.copied))
             hand = cmp_row.get('hand') or {}
+            if jewels.node_of(keep):
+                # самоцвет: тот же самоцвет, записанный в другом гнезде, переложили сюда — та запись уходит; вещей
+                # слотов «Вставить» не трогает
+                out = [spot for spot, e in self.run.worn.items() if spot != keep and jewels.node_of(spot)
+                       and itemcopy.same_item((e or {}).get('item'), self.copied)]
+                for spot in out:
+                    del self.run.worn[spot]
+                self.run.worn[keep] = {'at': old['at'] if again else time.time(), 'item': self.copied}
+                self.wore = {'run': self.run.id, 'row': row, 'at': time.time(), 'name': self.copied.get('name'), 'jewel': True}
+                self.copied = None
+                self.save_run()
+                self._bump()
+                return True
             out = self.displaced(keep, self.copied, [hand['gone']] if hand.get('gone') else (), self.hand_stays())
             # запись руки, которую память не читает (пары с другой рукой в игре не бывает: core), — та самая «более поздняя
             # запись», которую игра бы не приняла: уходит, а не оживает, когда другую руку сменили
@@ -3367,6 +3392,10 @@ class App:
         # стоит в «если остальное равно»; взят — не в счёт (herostats.stage_lists)
         main_nodes, asc_nodes = wearcheck.taken(self.run.events)
         plan = herostats.at_step(cat, self.plan, pos, lines, taken=main_nodes + asc_nodes)
+        # самоцветы во взятых гнёздах — вещи героя, как надетые (места «jewels/<узел>»: herostats.hero_keys); гнездо
+        # сняли после вставки — запись не в счёт (jewels.live)
+        if plan.get('jewels'):
+            worn.update(jewels.live(self.run.worn, self.run.events, plan['jewels']['spots']))
         extra = herostats.rest(cat, v.get('gained'), self.run.events)
         # уровень вещей, какие сейчас падают: самая высокая обычная зона забега — города, арены со своим уровнем,
         # зоны внутри другой зоны и комнаты испытаний не в счёт (gamedata.special_zones: один заход на арену 79-го
@@ -3424,6 +3453,14 @@ class App:
         except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
             i18n.say(tr('Пределы статов не посчитаны: %s') % e, flush=True)
         plan['limits'], plan['limitsNow'] = lims, lims_now
+        # самоцветы на «Игре»: плитки взятых гнёзд под куклой, номера гнёзд для карты дерева, строки журнала
+        v['jewels'] = self._jewel_view(plan, worn, extra, ilvl, lang, hero, lims, icons)
+        if v['jewels'] is not None:
+            # гнездо сняли после вставки: самоцвет не в счёте, запись забыта — строка журнала (новые сверху, как у core)
+            gone = [{'ts': g['ts'], 'kind': 'mark', 'text': tr('Гнездо %d снято: «%s» больше не в счёте') % (g['n'] or 0, g['name'])}
+                    for g in jewels.gone(self.run.worn, self.run.events, v['jewels']['numbers'])]
+            if gone:
+                v['history'] = sorted(list(v.get('history') or []) + gone, key=lambda x: -(x.get('ts') or 0))[:14]
         for r in itemcopy.slot_rows(v):
             at = plan_of(r)
             r['wornKey'] = herostats.hero_keys(at).get(r['slot'])
@@ -3432,8 +3469,11 @@ class App:
             # не пойдёт; нет своего рисунка уникального — рисунок базы
             if r['item']:
                 r['item']['icon'] = gamedata.item_icon(cat, (worn.get(r['wornKey']) or {}).get('item'), icons)
-        # Режим «Крафт» считает из того же: билд на шаге, надетое, модель героя, что сейчас падает (craftdesk.Desk)
-        self._desk_args[lang] = (cat, self.plan, plan, worn, hero, extra, ilvl, hero_level, zone_levels, pos, lines)
+        # Режим «Крафт» считает из того же: билд на шаге, надетое, модель героя, что сейчас падает (craftdesk.Desk).
+        # Самоцветы (кусок 3): слот самоцветов — среди слотов билда (jewels.with_slot), вставленные во взятых гнёздах — вещи
+        # героя по местам «jewels/<узел>» (у класса Jewel есть страницы наборов крафта; места слота — Desk.spots)
+        desk_at, desk_worn = jewels.with_slot(plan), worn
+        self._desk_args[lang] = (cat, self.plan, desk_at, desk_worn, hero, extra, ilvl, hero_level, zone_levels, pos, lines)
         # рисунки ресурсов и баз — только те, чьи файлы есть; строки слотов — чтобы ответ о надетом предмете говорил
         # то же, что строка его слота в «Слотах»
         if self._grow_mem[0] != (self.state_version, lang):
@@ -3465,6 +3505,8 @@ class App:
         item — копия: у окна — self.copied, у «Верстака» найденного предмета — self.desk (задание 31: тот же ответ той же
         функцией, и после того, как окно ушло); ctx — то, что _stats_view уже посчитал на этом шаге (билд, надетое, герой,
         пределы, атрибуты, картинки); keep_after — предмет после шага у «оставить» (строки боссов окна)."""
+        if cp.get('jewel'):
+            return self._jewel_rows(cp, item, lang, ctx, keep_after, desk)
         cat = self.catalog
         plan, worn, extra, ilvl = ctx['plan'], ctx['worn'], ctx['extra'], ctx['ilvl']
         hero, lims, lims_now, state, icons = ctx['hero'], ctx['lims'], ctx['lims_now'], ctx['state'], ctx['icons']
@@ -3701,57 +3743,66 @@ class App:
                 continue
             # задание 24: слово найденного предмета — одна мера с блоком о крафте (Desk.hold_word): «оставить» (верный путь;
             # у белого — только наверняка), «попробовать N%» (шанс синих сфер), «продать» с причиной
-            h = d.hold_word(row['slot'], key, item)
-            got = h['got']
-            ans['ess'] = any(s.get('act') == 'essence' for s in got['steps'])
-            if h['kind'] == 'sell':
-                # база слабее той, что падает сейчас (поправка К1): слова о базе — для причины окна с двумя слотами; part —
-                # вторая часть причины дешёвого пути (занятая сторона, «синими сферами лучше не станет»)
-                ans['weak'] = d.weak_words(row['slot'], item, got['weak']) if got.get('weak') is not None else None
-                ans.update(kind='sell', why=h['why'], part=h['part'])
-                continue
-            step = d.hold_step(item, h)
-            if h['kind'] == 'try':
-                # строк о герое нет — у предмета ещё нет будущих чисел (макет, лист 1)
-                ans.update(kind='try', why=h['why'], odds=h['p'], oddsText=craftdesk.try_words(h),
-                           step=dict(step, ifText=tr('если выпадет') if step['lines'] else None))
-                if h.get('dear'):
-                    ans['dear'] = True          # задание 29: редкий шаг (кость, Сфера возвышения), не синие сферы
-                if h.get('path'):
-                    ans['path'] = True          # задание 34, шаг 2: «попробовать» полным крафтом
-                continue
-            room = got.get('room')
-            if room and not got['steps']:
-                # задание 26: предмет без шага (жёлтый) по свойствам как надетое после его шага, мест больше — строки о
-                # герое обычные, строка «Свободные места» последней, обведена
-                row['st'] = dict(st, lines=list(st.get('lines') or ()) + [d.room_line(room)])
-                ans.update(kind='keep', why=h['why'], by=h['by'], dec='room')
-                if step['tools']:
-                    ans['step'] = step          # задание 30: синему — шаг Сферой усиления, когда у него есть цель
-                continue
-            white = any(s.get('act') == 'transmute' for s in got['steps'])
-            ans.update(kind='keep', why=h['why'],
-                       step=dict(step, caption=tr('после превращения и сущности') if white else tr('после сущности')))
-            # строки о герое — предмет ПОСЛЕ шага против надетого как есть (лист 4 макета)
-            st2 = herostats.compare(cat, at, row['slot'], key, got['after'], worn, extra, ilvl, lang=lang, base=row.get('base'),
-                                    hero=hero, limits=lims, gone=gone)
-            if st2 is not None:
-                for ln in st2['lines']:
-                    if ln.get('cls') == 'kind':
-                        for k in ('want', 'now', 'new'):
-                            ln[k + 'Name'] = buildplan.kind_short(cat, ln.get(k), lang)
-                if room:
-                    # задание 26: после сущности «так же», решили места — строка «Свободные места» последней, обведена
-                    st2 = dict(st2, lines=list(st2['lines']) + [d.room_line(room)])
-                ans['after'] = {'lines': st2['lines'], 'bz': None}
-                keep_after[row['row']] = got['after']
-                if room:
-                    ans.update(by=h['by'], dec='room')
-                else:
-                    self._decided(ans, st2, lang)
-                # стат, что строкой «после сущности» уже назван, в «не в счёт» не повторяется
-                ids = {ln.get('id') for ln in st2['lines'] if ln.get('id')}
-                ans['offs'] = [o for o in ans['offs'] if o.get('kind') != 'stat' or o['id'] not in ids]
+            self._hold_answer(ans, row, d, key, item, st, at, worn, extra, ilvl, lang, hero, lims, gone, keep_after)
+
+    def _hold_answer(self, ans, row, d, key, item, st, at, worn, extra, ilvl, lang, hero, lims, gone, keep_after):
+        """Слово найденного предмета, что не лучше надетого (задание 24; одна мера с блоком о крафте — Desk.hold_word):
+        «оставить» (верный путь; у белого — только наверняка) со строками о герое ПОСЛЕ шага, «попробовать N%» (шанс
+        синих сфер или редкого шага), «продать» с причиной — в ответ строки ans. Общий у окна вещи (_answer_rows) и окна
+        самоцвета (_jewel_rows, кусок 3): у самоцвета верный шаг жёлтого — жидкая эмоция («после эмоции»)."""
+        cat = self.catalog
+        h = d.hold_word(row['slot'], key, item)
+        got = h['got']
+        ans['ess'] = any(s.get('act') == 'essence' for s in got['steps'])
+        if h['kind'] == 'sell':
+            # база слабее той, что падает сейчас (поправка К1): слова о базе — для причины окна с двумя слотами; part —
+            # вторая часть причины дешёвого пути (занятая сторона, «синими сферами лучше не станет»)
+            ans['weak'] = d.weak_words(row['slot'], item, got['weak']) if got.get('weak') is not None else None
+            ans.update(kind='sell', why=h['why'], part=h['part'])
+            return
+        step = d.hold_step(item, h)
+        if h['kind'] == 'try':
+            # строк о герое нет — у предмета ещё нет будущих чисел (макет, лист 1)
+            ans.update(kind='try', why=h['why'], odds=h['p'], oddsText=craftdesk.try_words(h),
+                       step=dict(step, ifText=tr('если выпадет') if step['lines'] else None))
+            if h.get('dear'):
+                ans['dear'] = True          # задание 29: редкий шаг (кость, Сфера возвышения), не синие сферы
+            if h.get('path'):
+                ans['path'] = True          # задание 34, шаг 2: «попробовать» полным крафтом
+            return
+        room = got.get('room')
+        if room and not got['steps']:
+            # задание 26: предмет без шага (жёлтый) по свойствам как надетое после его шага, мест больше — строки о
+            # герое обычные, строка «Свободные места» последней, обведена
+            row['st'] = dict(st, lines=list(st.get('lines') or ()) + [d.room_line(room)])
+            ans.update(kind='keep', why=h['why'], by=h['by'], dec='room')
+            if step['tools']:
+                ans['step'] = step          # задание 30: синему — шаг Сферой усиления, когда у него есть цель
+            return
+        white = any(s.get('act') == 'transmute' for s in got['steps'])
+        ans.update(kind='keep', why=h['why'],
+                   step=dict(step, caption=tr('после эмоции') if any(s.get('act') == 'emotion' for s in got['steps'])
+                             else tr('после превращения и сущности') if white else tr('после сущности')))
+        # строки о герое — предмет ПОСЛЕ шага против надетого как есть (лист 4 макета)
+        st2 = herostats.compare(cat, at, row['slot'], key, got['after'], worn, extra, ilvl, lang=lang, base=row.get('base'),
+                                hero=hero, limits=lims, gone=gone)
+        if st2 is not None:
+            for ln in st2['lines']:
+                if ln.get('cls') == 'kind':
+                    for k in ('want', 'now', 'new'):
+                        ln[k + 'Name'] = buildplan.kind_short(cat, ln.get(k), lang)
+            if room:
+                # задание 26: после сущности «так же», решили места — строка «Свободные места» последней, обведена
+                st2 = dict(st2, lines=list(st2['lines']) + [d.room_line(room)])
+            ans['after'] = {'lines': st2['lines'], 'bz': None}
+            keep_after[row['row']] = got['after']
+            if room:
+                ans.update(by=h['by'], dec='room')
+            else:
+                self._decided(ans, st2, lang)
+            # стат, что строкой «после сущности» уже назван, в «не в счёт» не повторяется
+            ids = {ln.get('id') for ln in st2['lines'] if ln.get('id')}
+            ans['offs'] = [o for o in ans['offs'] if o.get('kind') != 'stat' or o['id'] not in ids]
 
     @staticmethod
     def _two_colors(lines):
@@ -3831,7 +3882,8 @@ class App:
                     'into': into, 'intoName': by_row[into].get('slotName') if into else None,
                     'intoKind': ('move' if there is not None else 'twin') if into else None,
                     'tool': {'text': step.get('tool'), 'icons': step.get('icons') or []} if step else None,
-                    'lines': lines, 'text': None if lines else c.get('why'), 'textIcons': c.get('whyIcons') or []}
+                    'lines': lines, 'text': None if lines else c.get('why'), 'textIcons': c.get('whyIcons') or [],
+                    **({'jewel': True} if here.get('slot') == jewels.ID else {})}
         ans = [(r, r.get('answer') or {}) for r in rows]
         if chosen is not None and any(r['row'] == chosen for r, _ in ans):
             # П4, вторая половина: слот выбран игроком — окно говорит о выбранной строке, а не о двух слотах
@@ -3893,6 +3945,206 @@ class App:
         else:
             why = known[0][1]['why']
         return {'mode': 'found', 'kind': 'sell', 'row': None, 'why': why}
+
+    # --- самоцветы (работа «Самоцветы», кусок 2): слот без записи в плане, места — взятые героем гнёзда -----------------
+
+    def _jewel_slot(self):
+        """Есть ли у героя слот самоцветов: у плана в версии дерева этапа есть гнёзда или герой взял гнездо сам."""
+        if jewels.has(self.plan):
+            return True
+        main, _asc = wearcheck.taken(self.run.events)
+        return any(jewels.is_socket(x) for x in main)
+
+    def _worn_counted(self):
+        """Память надетого, как она идёт в счёт героя: записи слотов как есть, самоцветы — только те, что в счёте
+        (jewels.live: гнездо взято, самоцвет вставлен после последнего снятия гнезда)."""
+        main, _asc = wearcheck.taken(self.run.events)
+        out = {k: e for k, e in (self.run.worn or {}).items() if jewels.node_of(k) is None}
+        out.update(jewels.live(self.run.worn, self.run.events, jewels.spots(self.plan, main)))
+        return out
+
+    def _jewel_copy(self, item):
+        """Окно на копию самоцвета: строка на каждое взятое героем гнездо — {row: 'jewel:<узел>', slot, slotName — «Гнездо
+        N», jewel: {node, n}}; гнёзд у героя ещё нет — одна строка {row: 'jewel:', jewel: {later: True}}. Ответ строк и
+        слово окна считает _jewel_rows (из _copy_rows)."""
+        out = {'at': item.get('at'), 'name': item.get('name'), 'base': item.get('base'), 'cls': item.get('cls'),
+               'rarity': item.get('rarity'), 'ilvl': item.get('ilvl'), 'rows': [], 'pick': None, 'note': None, 'jewel': True}
+        if 'tags' in item and not item.get('tags'):
+            out['note'] = tr('база «%s» не найдена в данных игры') % item.get('base')
+            return out
+        if not item.get('identified', True):
+            out['note'] = tr('предмет не опознан')
+        main, _asc = wearcheck.taken(self.run.events)
+        for sp in jewels.spots(self.plan, main):
+            out['rows'].append({'row': 'jewel:' + sp['node'], 'slot': jewels.ID, 'slotName': tr('Гнездо %d') % sp['n'],
+                                'line': None, 'base': None, 'held': False, 'hand': None, 'jewel': {'node': sp['node'], 'n': sp['n']}})
+        if not out['rows']:
+            out['rows'].append({'row': 'jewel:', 'slot': jewels.ID, 'slotName': jewels.class_word(self.catalog),
+                                'line': None, 'base': None, 'held': False, 'hand': None, 'jewel': {'later': True}})
+        out['pick'] = out['rows'][0]['row']
+        return out
+
+    def _jewel_rows(self, cp, item, lang, ctx, keep_after=None, desk=None):
+        """Ответ о скопированном самоцвете — та же мера herostats.compare по списку слота самоцветов (действующий список
+        этапа: свой или общий), строка на каждое взятое гнездо. Выбор — место, где самоцвет даёт больше всего: пустое
+        гнездо, иначе самый слабый вставленный. Ответ один (cp.answer): ВСТАВИТЬ (insert) или НЕ ЛУЧШЕ (notbetter);
+        гнёзд у героя ещё нет — ПОЗЖЕ (later), самоцвет судится по списку этапа, где гнёзда появятся, — числами самого
+        самоцвета (чисел героя нет: гнезда нет); это тот самоцвет, что уже вставлен, — ВСТАВЛЕНО (inserted). Причина —
+        правда при любом числе вставленных: «в пустое гнездо N», «лучше всех вставленных», «лучше N из M вставленных»,
+        «не лучше ни одного из вставленных». Кусок 3 (крафт): у строки гнезда — ответ о крафте (Desk.answer, craftLine);
+        самоцвет, что не лучше выбранного места, — слово крафта той же мерой, что у вещей (_hold_answer: ОСТАВИТЬ /
+        ПОПРОБОВАТЬ N% / ПРОДАТЬ; пустое гнездо — мерка «пустое место»); вставленный (тот же самоцвет) — слово окна
+        надетого (_answer_window: УЛУЧШИТЬ / ГОТОВО / НА ЗАМЕНУ / НЕ ВКЛАДЫВАТЬ / ПОКА НЕЧЕМ)."""
+        cat = self.catalog
+        plan, worn, extra, ilvl = ctx['plan'], ctx['worn'], ctx['extra'], ctx['ilvl']
+        hero, lims, icons = ctx['hero'], ctx['lims'], ctx['icons']
+        at = jewels.with_slot(plan)
+        seen = item.get('identified', True)
+        keep_after = keep_after if keep_after is not None else self._keep_after.setdefault(lang, {})
+        desk = (desk or self.desk_for(lang)) if seen else None
+        for row in cp['rows']:
+            later = bool(row['jewel'].get('later'))
+            key = None if later else jewels.place(row['jewel']['node'])
+            st = None
+            if seen:
+                try:
+                    st = herostats.compare(cat, at, jewels.ID, key, item, {} if later else worn, extra, ilvl, lang=lang,
+                                           hero=None if later else hero, limits=None if later else lims)
+                except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+                    i18n.say(tr('Самоцвет не сравнён: %s') % e, flush=True)
+            known = key is not None and key in worn
+            row.update(key=key, keep=st is not None and not later, empty=not known and not later)
+            if st is None:
+                row['verdict'] = 'unknown'
+                continue
+            if later:
+                # числа самого самоцвета: «Энергощит +19%» (герою вставить ещё некуда)
+                for ln in st['lines']:
+                    pct = ln.get('pctNew') or 0
+                    ln['only'] = {'v': pct if pct else ln.get('new') or 0, 'unit': '%' if pct else ln.get('unit') or ''}
+            row['st'] = st
+            row['verdict'] = st['verdict']
+            if later or not known:
+                # пустое гнездо и «гнёзд ещё нет»: лучше пустого — самоцвет, на котором есть стат из списка (как любой
+                # предмет лучше пустого слота); сколько он даст герою сейчас, тут не решает — «увеличение» энергощита у
+                # героя без энергощита стоит ноль, а гнездо пустым от этого лучше не станет. «Есть стат» — любая строка,
+                # которой стат самоцвет считает (itemstats.carried): и «энергощит от фокуса в руках» при щите в руке
+                has = itemstats.carried(cat, item)
+                gain = any(ln['id'] in has or (ln.get('pctNew') or ln.get('new') or 0) > 0
+                           for ln in st['lines'] if ln.get('cls') not in ('base', 'kind'))
+                row['verdict'] = 'better' if gain else 'same'
+            # ответ о крафте у строки гнезда (как у вещей: строка о крафте окна, ответ надетого, «Верстак») — по тому же
+            # вердикту строки, что у окна: у пустого гнезда — после правила пустого гнезда
+            try:
+                row['craftLine'] = desk.answer(jewels.ID, key, item, row['verdict']) if desk is not None and not later else None
+            except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+                row['craftLine'] = None
+                i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
+            row['up'], row['down'] = st['up'], st['down']
+        rows = cp['rows']
+        for row in rows:
+            st = row.get('st')
+            entry = worn.get(row['key']) if row.get('key') else None
+            ans = {'kind': 'unknown', 'word': 'unknown', 'why': None, 'vs': [], 'hole': None, 'step': None, 'after': None,
+                   'offs': [], 'same': [], 'twin': False}
+            row['answer'] = ans
+            if entry and entry.get('item'):
+                ans['vs'] = [{'name': entry['item'].get('name') or entry['item'].get('base'),
+                              'icon': gamedata.item_icon(cat, entry['item'], icons),
+                              'place': tr('гнездо %d##самоцвет') % row['jewel']['n']}]
+            if st is None:
+                continue
+            ans['offs'], ans['same'] = self._offs(item, st, [entry['item']] if entry and entry.get('item') else [], lang)
+            v = row['verdict']
+            if v == 'worn':
+                ans.update(kind='inserted', word='worn', why=tr('Гнездо %d') % row['jewel']['n'])
+            elif row['jewel'].get('later'):
+                ans.update(kind='later' if v == 'better' else 'notbetter', word='empty')
+            else:
+                ans.update(kind='insert' if v == 'better' else 'notbetter', word='empty' if row['empty'] else v)
+                if row['empty'] and v == 'better':
+                    ans['why'] = tr('в пустое гнездо %d') % row['jewel']['n']
+            if v == 'better':
+                self._decided(ans, st, lang)
+        # выбор: тот же самоцвет уже вставлен — его гнездо; гнёзд ещё нет — строка «позже»; есть пустое гнездо — оно
+        # (меньший номер); иначе самый слабый вставленный — где самоцвет даёт больше всего
+        order = {'worn': 0, 'better': 1, 'same': 2, 'worse': 3, 'unknown': 4}
+        filled = [r for r in rows if not r.get('empty') and not r['jewel'].get('later') and r['verdict'] != 'unknown']
+        pick = (next((r for r in rows if r['verdict'] == 'worn'), None)
+                or next((r for r in rows if r['jewel'].get('later')), None)
+                or next((r for r in rows if r.get('empty')), None)
+                or min(rows, key=lambda r: (order.get(r['verdict'], 5), -(r['st']['score'] if r.get('st') else 0))))
+        cp['pick'] = pick['row']
+        # гнездо, выбранное игроком для этой копии (карточка гнезда на «Игре»), важнее
+        chosen = self.copy_pick[1] if self.copy_pick and self.copy_pick[0] == item.get('at') else None
+        if any(r['row'] == chosen for r in rows):
+            cp['pick'] = chosen
+        row = next(r for r in rows if r['row'] == cp['pick'])
+        a = row['answer']
+        kind, why = a['kind'], a.get('why')
+        if kind == 'notbetter' and not row['jewel'].get('later') and row.get('st') is not None and desk is not None:
+            # кусок 3: не лучше выбранного места — слово крафта той же мерой, что у вещей (Desk.hold_word)
+            try:
+                self._hold_answer(a, row, desk, row['key'], item, row['st'], at, worn, extra, ilvl, lang, hero, lims, (),
+                                  keep_after)
+            except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+                i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
+            if a['kind'] in ('keep', 'try', 'sell'):
+                a['why'] = desk.jewel_why(jewels.ID, row['key'], a.get('why'), item)
+                kind, why = a['kind'], a.get('why')
+                cp['answer'] = {'mode': 'found', 'kind': kind, 'why': why, 'row': cp['pick'], 'by': a.get('by')}
+                if kind == 'try':
+                    cp['answer'].update(odds=a.get('odds'), oddsText=a.get('oddsText'))
+                return
+        if kind == 'inserted' and (row.get('craftLine') or {}).get('kind'):
+            # кусок 3: тот же самоцвет, что вставлен, — слово окна надетого по его ответу о крафте
+            cp['answer'] = self._answer_window(cp, row, None, item=item)
+            return
+        if kind == 'later':
+            step = jewels.first(self.plan)[0]
+            name = next((s.get('name') for s in self.plan.get('steps') or [] if s.get('id') == step), None) if step else None
+            why = i18n.join(' · ', [tr('гнёзд ещё нет'), tr('первое по плану — шаг «%s»') % name]) if name else tr('гнёзд ещё нет')
+        elif kind == 'notbetter' and (row.get('empty') or row['jewel'].get('later')):
+            # сравнить не с чем — пустое гнездо или гнёзд нет: самоцвет не несёт ничего из списка
+            why = tr('в нём нет ничего из списка самоцветов')
+        elif kind == 'insert' and not row.get('empty'):
+            better = [r for r in filled if r['verdict'] == 'better']
+            why = (tr('лучше всех вставленных') if len(better) == len(filled)
+                   else tr('лучше %d из %d вставленных') % (len(better), len(filled)))
+        elif kind == 'notbetter':
+            why = tr('не лучше ни одного из вставленных')
+        cp['answer'] = {'mode': 'found', 'kind': kind, 'why': why, 'row': cp['pick'], 'by': a.get('by')}
+
+    def _jewel_view(self, plan, worn, extra, ilvl, lang, hero, lims, icons):
+        """Самоцветы на «Игре»: None — слота нет (у плана гнёзд нет, герой их не брал). {name — «Самоцветы», tiles —
+        [{id — строка окна «jewel:<узел>», n — номер гнезда, node, key, item — плитка вставленного (herostats.slot_item:
+        имя, картинка, строки, полоска свойств) или None — гнездо пусто}] по номеру, taken — взятых гнёзд, filled — с
+        самоцветом, numbers — {узел: N} (подписи «Гнездо N» на карте дерева)}. Гнездо сняли после вставки — строка в
+        журнале страницы (history), самоцвет не в счёте."""
+        jw = plan.get('jewels')
+        if not jw:
+            return None
+        cat = self.catalog
+        at = jewels.with_slot(plan)
+        tiles = []
+        for sp in jw['spots']:
+            item = None
+            if sp['key'] in worn:
+                try:
+                    item = herostats.slot_item(cat, at, jewels.ID, sp['key'], worn, extra, ilvl, lang, hero=hero, limits=lims)
+                except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+                    i18n.say(tr('Самоцвет не посчитан: %s') % e, flush=True)
+                if item:
+                    item['icon'] = gamedata.item_icon(cat, worn[sp['key']]['item'], icons)
+                    # строка «этого стата на самоцвете нет» — только если его вид стат несёт (скорость — на изумруде, не
+                    # на сапфире): вид — то же, что класс у вещи слота (herostats.may_carry)
+                    mine = set(worn[sp['key']]['item'].get('tags') or ()) & set(jewels.SIMPLE)
+                    carry = jewels.carry(cat)
+                    item['lines'] = [ln for ln in item['lines'] if not ln.get('missing') or not mine
+                                     or mine & set(carry.get(ln['id']) or ())]
+            tiles.append({'id': 'jewel:' + sp['node'], 'n': sp['n'], 'node': sp['node'], 'key': sp['key'], 'item': item})
+        return {'name': jw['name'], 'tiles': tiles, 'taken': len(tiles), 'filled': sum(1 for t in tiles if t['item']),
+                'numbers': jw['numbers']}
 
     def _same_kind(self, a, b):
         """Слоты одного вида — те же классы предметов за забег (кольцо 1 и кольцо 2; оружие и вторая рука — нет)."""
@@ -4234,7 +4486,7 @@ class App:
                 gems = self.catalog.get('gems') or {}
                 anoint = [a['node'] for a in (v.get('tree') or {}).get('anoint') or () if a.get('node')]
                 values = self.tree_values()
-                hin = heroinput.hero_input(self.catalog, gems, v, self.plan, run.events, run.worn, values, anoint)
+                hin = heroinput.hero_input(self.catalog, gems, v, self.plan, run.events, self._worn_counted(), values, anoint)
                 hk = '%08x' % (hash(repr(raw)) & 0xffffffff)
                 prep = self._damage_hero(data, hin, hk)
                 later, what, _why = heroinput.ahead_input(self.catalog, gems, v, self.plan, hin, values)
@@ -4638,12 +4890,19 @@ class App:
             self._hand_slot_words(out['slots'], v, args[2])
             out['slots'] = self._craft_lines(desk, out['slots'], lang)      # задание 47: строка «под крафт»
             if self.desk is not None:
-                cand = itemcopy.compare(self.plan, v, self.desk, self.hand_fit(v, self.desk, self.hand_rules())) or {}
+                if jewels.is_jewel(self.desk) and self._jewel_slot():
+                    # самоцвет на «Верстаке» (кусок 3): места — гнёзда героя, расчёт — тот же, что у окна (_jewel_rows)
+                    cand = self._jewel_copy(self.desk)
+                else:
+                    cand = itemcopy.compare(self.plan, v, self.desk, self.hand_fit(v, self.desk, self.hand_rules())) or {}
                 rows = cand.get('rows') or []
                 # задание 31: «Верстак» найденного предмета — строка окна (выбор игрока или cp.pick) и её ответ (row.answer,
                 # той же функцией); надетый — как прежде
                 win, said = self._desk_row(v, cand, lang)
                 pick = [r for r in rows if win is not None and r.get('row') == win.get('row')]
+                if pick and win.get('slot') == jewels.ID and win.get('key'):
+                    # самоцвет (кусок 3): гнездо и вердикт строки окна — вставленный сравнивается со своим гнездом
+                    pick = [dict(pick[0], key=win['key'], verdict=win.get('verdict'))]
                 found = (win or {}).get('answer') if win is not None and win.get('verdict') != 'worn' else None
                 found = self._found_of(found, said)
                 if (found or {}).get('kind') in (None, 'unknown', 'worn'):
@@ -5160,7 +5419,11 @@ class App:
         # Скопированная в игре вещь против своего слота; после «надеть» — что надето (wore: окно коротко говорит «НАДЕТО»).
         # У строки руки — правило рук (hands.py): встанет ли предмет в эту руку при том, что надето в другой.
         took = time.perf_counter()        # задание 36: cp.took — сколько миллисекунд считался ответ (для проб)
-        v['copy'] = itemcopy.compare(self.plan, v, self.copied, self.hand_fit(v, self.copied, rules)) if self.copied else None
+        if self.copied and jewels.is_jewel(self.copied) and self._jewel_slot():
+            # самоцвет: места — взятые героем гнёзда (кусок 2 «Самоцветы»); гнёзд нет — одна строка «позже»
+            v['copy'] = self._jewel_copy(self.copied)
+        else:
+            v['copy'] = itemcopy.compare(self.plan, v, self.copied, self.hand_fit(v, self.copied, rules)) if self.copied else None
         if v['copy'] is not None:
             # паспорт вещи: всё, что на ней есть, суммой по статам героя (аффиксы, гибриды, руны, свойства)
             v['copy']['stats'] = itemstats.view(self.catalog, self.copied, lang)
@@ -5182,7 +5445,7 @@ class App:
         if bosses:
             self._damage_view(v, lang)
         w = self.wore
-        v['wore'] = ({'row': w['row'], 'at': w['at'], 'name': w['name']}
+        v['wore'] = ({'row': w['row'], 'at': w['at'], 'name': w['name'], 'jewel': bool(w.get('jewel'))}
                      if w and w['run'] == self.run.id else None)
         v['clip'] = self.clip
         # Клавиши страницы в игре: какая клавиша («F2») и её состояние — 'idle' / 'on' — слушается (пока игра впереди),

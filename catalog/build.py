@@ -87,6 +87,9 @@ UNIQUE_LANGS = {'de': 'de', 'fr': 'fr', 'es': 'es', 'pt': 'pt', 'ja': 'ja', 'ko'
 # Снаряжение в данных игры — всё из раздела item; служебные заготовки в каталог не идут.
 # (По меткам его не отобрать: у скипетров, жезлов и посохов нет общей метки «оружие».)
 SKIP_CLASSES = {'HiddenItem'}
+# Самоцветы (Jewels) — тоже снаряжение, но их базы и свойства игра держит в разделе misc, а не item. В каталог они идут
+# теми же записями, что вещи: базы — в bases, свойства — семействами в mods (build_mods).
+JEWEL_CLASSES = ('Jewel',)
 
 
 def download(url):
@@ -195,8 +198,10 @@ BASE_PROPS = (('armour', 'armour'), ('evasion', 'evasion'), ('energy_shield', 'e
 
 
 def gear_base(b):
-    """База снаряжения, которая идёт в каталог (из раздела item, выпущена, не служебная заготовка)."""
-    return b.get('domain') == 'item' and b.get('release_state') != 'unreleased' and b.get('item_class') not in SKIP_CLASSES
+    """База снаряжения, которая идёт в каталог (из раздела item, выпущена, не служебная заготовка; самоцвет — из
+    раздела misc)."""
+    return ((b.get('domain') == 'item' or (b.get('domain') == 'misc' and b.get('item_class') in JEWEL_CLASSES))
+            and b.get('release_state') != 'unreleased' and b.get('item_class') not in SKIP_CLASSES)
 
 
 RE_SLUG = re.compile(r'[^a-z0-9]+')
@@ -234,6 +239,11 @@ def build_bases(items, drops=None):
     """
     out = {}
     icons = art_names(items)
+    flags = dict((drops or {}).get('flags') or {})
+    for block in (drops or {}).get('more') or ():
+        # признаки баз, которых в таблице вики нет, — из другого источника (свой src): признак вики не перекрывают
+        for key, flag in ((block or {}).get('flags') or {}).items():
+            flags.setdefault(key, flag)
     for path, b in items.items():
         tags = b.get('tags') or []
         if not gear_base(b):
@@ -266,7 +276,7 @@ def build_bases(items, drops=None):
             base['art'], base['icon'] = art, icons[art]
         key = path.replace('Metadata/Items/', '', 1)
         if drops:
-            base['drop'] = ((drops.get('flags') or {}).get(key)) or '-'
+            base['drop'] = flags.get(key) or '-'
         out[key] = base
     return out
 
@@ -583,16 +593,18 @@ def shape(text):
 RE_FMT = re.compile(r'\+?#%?')
 
 
-def build_stat_texts(table, formats=None):
+def build_stat_texts(table, formats=None, conds=None):
     """Тексты свойств из таблицы игры: «id id2» (свойства одной строки текста) -> её написания
     по-английски. Одна строка может нести два свойства («Adds # to # Fire Damage» — минимум и максимум),
     и один и тот же текст бывает у разных свойств (броня на поясе и броня на доспехе).
     В formats (если дан словарь) кладётся вид первого числа строки: «+#», «#%», «+#%» или «#» — по нему
-    ступень подписывают так же, как она написана на вещи."""
+    ступень подписывают так же, как она написана на вещи. В conds (если дан словарь) — написания с условиями на числа
+    свойств: [(написание, [(от, до) на каждое свойство])] — какое написание игра берёт при каком числе («Upgrades Radius
+    to Medium» при 1, «… to Large» при 2; «increased» при числе от 1, «reduced» — до −1)."""
     out = {}
     for e in table:
         ids = e.get('ids') or []
-        shapes, first = [], None
+        shapes, first, variants = [], None, []
         for v in e.get('English') or []:
             s = v.get('string') or ''
             for i, fmt in enumerate(v.get('format') or []):
@@ -604,10 +616,35 @@ def build_stat_texts(table, formats=None):
             s = shape(s)
             if s and s not in shapes:
                 shapes.append(s)
+            if s:
+                variants.append((s, [((c or {}).get('min'), (c or {}).get('max')) for c in v.get('condition') or []]))
         if ids and shapes:
             out[' '.join(ids)] = shapes
             if formats is not None:
                 formats[' '.join(ids)] = first or '#'
+            if conds is not None:
+                conds[' '.join(ids)] = variants
+    return out
+
+
+def mod_texts(ids, vals, lines, texts, conds=None):
+    """Строки свойства по-английски, как их пишет игра: [[написания строки]] по порядку строк (lines). У строки с
+    несколькими написаниями — те, чьи условия на числа подходят числам свойства (conds — build_stat_texts): у свойства со
+    значением 2 «Upgrades Radius to Large», а не «… to Medium». Условий нет или ни одно не подошло — все написания."""
+    val = dict(zip(ids, vals or ()))
+
+    def ok(cond, nums):
+        for (lo, hi), v in zip(cond, nums):
+            if not isinstance(v, (list, tuple)) or len(v) != 2 or v[0] is None or v[1] is None:
+                continue
+            if (lo is not None and v[0] < lo) or (hi is not None and v[1] > hi):
+                return False
+        return True
+    out = []
+    for key in lines or ():
+        nums = [val.get(s) for s in key.split()]
+        pick = [s for s, cond in (conds or {}).get(key, ()) if ok(cond, nums)]
+        out.append(list(dict.fromkeys(pick)) or list(texts.get(key) or ()))
     return out
 
 
@@ -628,13 +665,15 @@ def text_lines(stats, texts, by_stat):
     return lines
 
 
-def build_mods(mods, texts, formats=None):
+def build_mods(mods, texts, formats=None, jewels=None):
     """Аффиксы вещей по семействам. Семейство — аффиксы одного рода разной силы («здоровье»).
 
     У семейства: gen — префикс или суффикс, stats — свойства, lines — на какие строки текста они ложатся
     (ключи слоя языка), fmt — вид числа каждой строки («+#», «#%»). У ступени: id аффикса в игре, его имя, уровень предмета, с которого он бывает,
     числа свойств (по одной паре «от — до» на свойство) и on — метки баз с весом: аффикс бывает на базе,
     если у первой из этих меток, которая есть у базы, вес больше нуля.
+    jewels — что сборщик знает о самоцветах (jewel_info): их семейства идут следом за семействами вещей
+    (jewel_families), записи вещей от них не меняются.
     """
     by_stat = {}
     for key in texts:
@@ -660,7 +699,493 @@ def build_mods(mods, texts, formats=None):
                             'vals': [[s.get('min'), s.get('max')] for s in m.get('stats') or []], 'on': on})
     for fam in fams.values():
         fam['mods'].sort(key=lambda x: (x['level'], x['vals']))
+    if jewels:
+        fams.update(jewel_families(mods, texts, formats, jewels))
     return fams
+
+
+# --- самоцветы ----------------------------------------------------------------------------------------------------
+# Что бывает на самоцвете, решают метки его базы: Рубин strjewel, Изумруд dexjewel, Сапфир intjewel, Алмаз — все три,
+# утерянные (Time-Lost) — свои (str_radius_jewel …, radius_jewel). Ступень у свойства одна (у размера радиуса утерянного
+# две: средний и большой). Ключ семейства самоцвета — с доменом игры в конце («…|misc»): у вещей и самоцветов бывают
+# семейства одного рода с одними свойствами («ColdDamagePercentage»), а сливаться им незачем — записи вещей остаются как были.
+RADIUS_STAT = 'local_jewel_effect_base_radius'      # собственное свойство утерянного: радиус, в котором он действует
+# Свойства утерянного действуют на узлы дерева в его радиусе: игра пишет их строкой свойства в обёртке — «Малые пассивные
+# умения в радиусе также дают: {0}» или «Значимые …» (строки ClientStrings ниже). Какая обёртка у какого свойства,
+# выгрузка repoe-fork не говорит (в ней — голое свойство героя: cold_damage_+%); её называет таблица свойств торговли
+# (Exiled Exchange 2, en-stats.ndjson): у строки с обёрткой там свой код — вида explicit у обычного свойства, desecrated
+# у очернённого, crafted у ремесленного (TRADE_KIND).
+RADIUS_STRINGS = {'small': 'ModStatJewelAddToSmall', 'notable': 'ModStatJewelAddToNotable'}
+RADIUS_KEY = 'radius_%s:%s'       # ключ строки радиуса: «radius_small:cold_damage_+%» — свойство игры за обёрткой
+RE_RADIUS_KEY = re.compile(r'^radius_(small|notable):(\S+)$')
+TRADE_KIND = {'misc': 'explicit', 'desecrated': 'desecrated', 'crafted': 'crafted'}
+
+
+def radius_key(kind, key):
+    """Ключ строки радиуса по ключу строки свойства: каждое свойство строки — с обёрткой («radius_small:…»). Это не код
+    игры: строка радиуса в герое напрямую не считается (её даёт каждый узел в радиусе), поэтому и ключ у неё свой."""
+    return ' '.join(RADIUS_KEY % (kind, s) for s in key.split())
+
+
+def radius_inner(key):
+    """Ключ строки радиуса -> (обёртка, ключ строки свойства без неё); не строка радиуса — (None, key)."""
+    parts = [RE_RADIUS_KEY.match(s) for s in (key or '').split()]
+    if not parts or not all(parts) or len({p.group(1) for p in parts}) != 1:
+        return None, key
+    return parts[0].group(1), ' '.join(p.group(2) for p in parts)
+
+
+def spawns_on(m, tags):
+    """Бывает ли свойство игры (запись mods.json) хоть на одной из меток tags: вес у метки больше нуля."""
+    return any(w.get('weight') and w.get('tag') in tags for w in m.get('spawn_weights') or ())
+
+
+def jewel_info(items, mods):
+    """Метки самоцветов из данных игры: {tags — метки, по которым свойства бывают на самоцветах (метки баз самоцветов,
+    которых нет у баз прочего снаряжения), radius — из них метки утерянных (база с собственным свойством радиуса,
+    RADIUS_STAT), kinds — обёртка строки у свойств утерянных (radius_kinds; заполняет сборка)}."""
+    gear, plain, radius = set(), set(), set()
+    for b in items.values():
+        if not gear_base(b):
+            continue
+        tags = set(b.get('tags') or ())
+        if b.get('item_class') not in JEWEL_CLASSES:
+            gear |= tags
+            continue
+        own = {s.get('id') for mid in b.get('implicits') or () for s in (mods.get(mid) or {}).get('stats') or ()}
+        (radius if RADIUS_STAT in own else plain).update(tags)
+    return {'tags': (plain | radius) - gear, 'radius': radius - plain - gear, 'kinds': {}}
+
+
+def shown_lines(stats, texts, by_stat, vals=None):
+    """Строки свойства, какие показывает игра: как text_lines, но свойство без текста строку не отменяет, а в неё просто не
+    идёт (у размера радиуса утерянного видна одна строка — «Улучшает радиус до среднего», сам радиус числом скрыт), и
+    свойство с числом 0 (vals — пары «от — до») не показывается: у «+1 допустимых свойств-суффиксов» второе свойство,
+    префиксы, — ноль. None — не видно ни одной строки."""
+    zero = {s for s, v in zip(stats, vals or ()) if isinstance(v, (list, tuple)) and len(v) == 2 and v[0] == 0 and v[1] == 0}
+    shown = [s for s in stats if by_stat.get(s) and s not in zero]
+    return text_lines(shown, texts, by_stat) if shown else None
+
+
+def radius_wraps(folder, lang='en'):
+    """Обёртки строк радиуса (RADIUS_STRINGS) на языке lang из таблицы строк игры: {'small': «Small Passive Skills in
+    Radius also grant {0}», 'notable': …}. Таблицы нет — {}: строк радиуса тогда нет (свойства утерянных — без обёртки)."""
+    tab = read_dat(folder, 'ClientStrings')
+    if not tab:
+        return {}
+    texts = dat_column(tab, 'Text', lang) or dat_column(tab, 'Text', 'en')
+    ui = dict(zip(tab['columns']['Id'], texts or ()))
+    out = {k: ui_text(ui.get(sid)) for k, sid in RADIUS_STRINGS.items()}
+    return {k: v for k, v in out.items() if '{0}' in v}
+
+
+def trade_refs(text):
+    """Таблица свойств торговли Exiled Exchange 2 (stats.ndjson): {вид строки по-английски (shape): {коды торговли — explicit,
+    desecrated, crafted …}}. Нет таблицы — {}."""
+    out = {}
+    for line in (text or '').split('\n'):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row.get('ref'):
+            out.setdefault(shape(row['ref']), set()).update(((row.get('trade') or {}).get('ids')) or {})
+    return out
+
+
+def wrap_kinds(lines, texts, refs, wraps, trade):
+    """Какие обёртки радиуса (RADIUS_STRINGS) знает таблица свойств торговли у этих строк: множество 'small' / 'notable'.
+    Обёртка считается, если строка с ней есть в таблице (refs — trade_refs) с кодом торговли вида trade (explicit,
+    desecrated, crafted)."""
+    found = set()
+    for key in lines or ():
+        for en in texts.get(key) or ():
+            for kind, wrap in (wraps or {}).items():
+                if trade in (refs.get(shape(wrap.replace('{0}', en))) or ()):
+                    found.add(kind)
+    return found
+
+
+def radius_kinds(mods, texts, refs, wraps, radius):
+    """Обёртка строки у свойств утерянных самоцветов: ({id свойства: 'small' | 'notable'}, замечания). Свойство — обычное
+    (раздел misc) или очернённое (desecrated) и бывает на метках утерянных (radius). Свойство со своей строкой (размер
+    радиуса, эффект малых узлов в радиусе) обёртки не имеет — его в ответе нет; две обёртки сразу — замечание."""
+    by_stat = stat_index(texts)
+    out, notes = {}, []
+    for mid, m in mods.items():
+        dom = m.get('domain')
+        if dom not in ('misc', 'desecrated') or m.get('generation_type') not in ('prefix', 'suffix') or not spawns_on(m, radius):
+            continue
+        ids = [s['id'] for s in m.get('stats') or ()]
+        lines = shown_lines(ids, texts, by_stat, [[s.get('min'), s.get('max')] for s in m.get('stats') or ()])
+        found = wrap_kinds(lines, texts, refs, wraps, TRADE_KIND[dom])
+        if len(found) == 1:
+            out[mid] = found.pop()
+        elif found:
+            notes.append('у свойства утерянного %s в таблице торговли обе обёртки радиуса — какая, не известно' % mid)
+    return out, notes
+
+
+def jewel_families(mods, texts, formats, info):
+    """Семейства свойств самоцветов — того же вида, что у вещей (build_mods): обычные свойства раздела misc, которые бывают
+    на метках самоцветов (info.tags). Ключ — род, место, свойства и домен («…|misc»). Строки — те, что показывает игра
+    (shown_lines). У свойства утерянного с обёрткой (info.kinds) свойства и строки — ключами радиуса (radius_key): в стат
+    героя напрямую они не идут (герой получает их с каждого узла в радиусе); rad — обёртка, inner — строки того же
+    свойства без обёртки (что получает каждый узел)."""
+    by_stat = stat_index(texts)
+    fams = {}
+    for mid, m in mods.items():
+        if (m.get('domain') != 'misc' or m.get('generation_type') not in ('prefix', 'suffix') or m.get('is_essence_only')
+                or not spawns_on(m, info['tags'])):
+            continue
+        on = [[w['tag'], w['weight']] for w in m.get('spawn_weights') or []]
+        ids = [s['id'] for s in m.get('stats') or []]
+        vals = [[s.get('min'), s.get('max')] for s in m.get('stats') or []]
+        kind = info['kinds'].get(mid)
+        stats = [RADIUS_KEY % (kind, s) for s in ids] if kind else ids
+        key = '%s|%s|%s|misc' % (m.get('type'), m['generation_type'], ' '.join(stats))
+        if key not in fams:
+            inner = shown_lines(ids, texts, by_stat, vals)
+            lines = [radius_key(kind, k) for k in inner] if kind and inner else inner
+            fams[key] = {'type': m.get('type'), 'gen': m['generation_type'], 'stats': stats, 'lines': lines,
+                         'fmt': [(formats or {}).get(k, '#') for k in lines or []]}
+            if kind:
+                fams[key]['rad'], fams[key]['inner'] = kind, inner
+            fams[key]['mods'] = []
+        fams[key]['mods'].append({'id': mid, 'name': m.get('name'), 'level': m.get('required_level'), 'vals': vals, 'on': on})
+    for fam in fams.values():
+        fam['mods'].sort(key=lambda x: (x['level'], x['vals']))
+    return fams
+
+
+def add_radius_texts(texts, formats, wraps, keys):
+    """Строки радиуса — в таблицу текстов (по-английски: обёртка и строка свойства): по ним слой Exiled Exchange 2 находит
+    их написания на языках клиента, а семейство — вид числа (formats: как у строки без обёртки)."""
+    for key in keys:
+        kind, inner = radius_inner(key)
+        if kind and kind in (wraps or {}) and texts.get(inner) and key not in texts:
+            texts[key] = [shape(wraps[kind].replace('{0}', en)) for en in texts[inner]]
+            if formats is not None:
+                formats[key] = formats.get(inner, '#')
+
+
+RE_ROW_NUM = re.compile(r'\(\s*-?\d+(?:\.\d+)?\s*[—–-]\s*-?\d+(?:\.\d+)?\s*\)|-?\d+(?:\.\d+)?')
+
+
+def row_numbers(line):
+    """Числа строки свойства, как её пишет poe2db: «(10—20)% increased Armour» -> [(10, 20)], «+1% to …» -> [(1, 1)]."""
+    out = []
+    for m in RE_ROW_NUM.finditer(line or ''):
+        nums = [float(x) for x in re.findall(r'-?\d+(?:\.\d+)?', m.group(0))]
+        lo, hi = (nums[0], nums[-1])
+        out.append((int(lo) if lo == int(lo) else lo, int(hi) if hi == int(hi) else hi))
+    return out
+
+
+def row_shape(line):
+    """Строка свойства, как её пишет poe2db, в общем виде каталога: числа и диапазоны — #, пробелы — один."""
+    return ' '.join(shape(RE_ROW_NUM.sub('#', line or '')).split())
+
+
+def jewel_row(m, mid, texts, formats, by_stat, kind=None):
+    """Свойство самоцвета строкой того же вида, что свойство страницы крафта (build_craft): id, side (P / S), lvl, type,
+    name, st [[свойство, от, до]], lines и fmt (строки, что показывает игра); у свойства утерянного с обёрткой (kind) —
+    строки радиуса, rad и inner. У зачарования (не префикс и не суффикс) side нет."""
+    ids = [s['id'] for s in m.get('stats') or []]
+    vals = [[s.get('min'), s.get('max')] for s in m.get('stats') or []]
+    inner = shown_lines(ids, texts, by_stat, vals) or []
+    lines = [radius_key(kind, k) for k in inner] if kind else inner
+    row = {'id': mid}
+    if m.get('generation_type') in ('prefix', 'suffix'):
+        row['side'] = 'P' if m['generation_type'] == 'prefix' else 'S'
+    row.update({'lvl': m.get('required_level'), 'type': m.get('type'), 'name': m.get('name') or None,
+                'st': [[s['id'], s.get('min'), s.get('max')] for s in m.get('stats') or []],
+                'lines': lines, 'fmt': [(formats or {}).get(k, '#') for k in lines]})
+    if kind:
+        row['rad'], row['inner'] = kind, inner
+    return row
+
+
+def bind_emotions(rows, bases, mods, texts, info, refs, wraps, conds=None):
+    """Ремесленные свойства жидких эмоций — к свойствам игры. rows — ручная таблица (catalog/extra/jewels.json, emotions.rows):
+    [эмоция, база (английское название), сторона, строка свойства по-английски, как её пишет poe2db]. Строка ищется среди
+    свойств раздела misc этой стороны: сначала обычный набор базы (свойство бывает на её метках), потом свойства, которые
+    сами не выпадают нигде (CraftedJewel…, превращения урона в радиусе), потом обычные свойства самоцвета другого вида
+    («Жидкое отвращение» даёт Изумруду свойство набора Сапфира): совпали строка (как её пишет игра при числах свойства —
+    mod_texts; числа — #) и числа. У строки утерянного с обёрткой («Notable Passive Skills in Radius also grant …») обёртка
+    должна совпасть с той, что у свойства (radius_kinds), а у свойства, что само не выпадает, — быть в таблице торговли с
+    кодом crafted. ([{emotion, base, side, mod, set — normal | crafted | other, rad?}], замечания); строка без свойства или
+    с двумя — замечание, не молчание."""
+    by_stat = stat_index(texts)
+    base_tags = {b.get('name'): b.get('tags') or [] for b in bases.values()}
+    words = {kind: shape(w.replace('{0}', '')).strip() for kind, w in (wraps or {}).items()}
+    cands = {}
+    for mid, m in mods.items():
+        if m.get('domain') == 'misc' and m.get('generation_type') in ('prefix', 'suffix') and not m.get('is_essence_only'):
+            ids = [s['id'] for s in m.get('stats') or []]
+            vals = [[s.get('min'), s.get('max')] for s in m.get('stats') or []]
+            lines = shown_lines(ids, texts, by_stat, vals)
+            if lines and (spawns_on(m, info['tags']) or not any(w.get('weight') for w in m.get('spawn_weights') or ())):
+                shown = [v for s, v in zip(ids, vals) if any(s in k.split() for k in lines)]
+                said = [[' '.join(x.split()) for x in sh] for sh in mod_texts(ids, vals, lines, texts, conds)]
+                cands[mid] = (m, lines, shown, said)
+    out, notes = [], []
+    for row in rows or ():
+        if not (isinstance(row, list) and len(row) == 4 and all(isinstance(x, str) for x in row)):
+            notes.append('строка таблицы эмоций не по форме: %s' % json.dumps(row, ensure_ascii=False)[:80])
+            continue
+        emotion, base, side, line = row
+        tags = base_tags.get(base)
+        if tags is None:
+            notes.append('в таблице эмоций база «%s», которой нет среди баз каталога' % base)
+            continue
+        kind = next((k for k, w in words.items() if w and ' '.join(line.split()).startswith(w)), None)
+        inner = ' '.join(line.split())[len(words[kind]):].strip() if kind else line
+        want, nums = row_shape(inner), row_numbers(inner)
+        found = {'normal': [], 'crafted': [], 'other': []}
+        for mid, (m, lines, shown, said) in cands.items():
+            if m['generation_type'] != side or len(lines) != 1 or want not in said[0]:
+                continue
+            natural = any(w.get('weight') for w in m.get('spawn_weights') or ())
+            if kind and natural and info['kinds'].get(mid) != kind:
+                continue
+            if kind and not natural and kind not in wrap_kinds(lines, texts, refs, wraps, TRADE_KIND['crafted']):
+                continue
+            if not kind and natural and info['kinds'].get(mid):
+                continue
+            # числа сверяются, только если строка их показывает («Upgrades Radius to Large» — без чисел: её выбрало условие)
+            same = [tuple(v) for v in shown] == [(lo, hi) for lo, hi in nums] if '#' in want else not nums
+            found['normal' if natural and build_fits(m, tags) else 'other' if natural else 'crafted'].append((mid, same))
+        pick = None
+        for part in ('normal', 'crafted', 'other'):
+            exact = [mid for mid, same in found[part] if same] or [mid for mid, _ in found[part]]
+            if len(exact) == 1:
+                pick = (exact[0], part, any(same for mid, same in found[part] if mid == exact[0]))
+                break
+            if exact:
+                notes.append('эмоция «%s» на «%s»: строке «%s» отвечают несколько свойств игры: %s' % (
+                    emotion, base, line, ', '.join(sorted(exact))))
+                break
+        if not pick:
+            if not any(found.values()):
+                notes.append('эмоция «%s» на «%s»: строки «%s» среди свойств игры нет' % (emotion, base, line))
+            continue
+        mid, part, same = pick
+        if not same:
+            notes.append('эмоция «%s» на «%s»: числа строки «%s» не те, что у свойства игры %s' % (
+                emotion, base, line, mid))
+        rec = {'emotion': emotion, 'base': base, 'side': side, 'mod': mid, 'set': part}
+        if kind:
+            rec['rad'] = kind
+        out.append(rec)
+    return out, notes
+
+
+def build_fits(m, tags):
+    """Бывает ли свойство игры (запись mods.json) на базе с такими метками — правило gamedata.fits по весам свойства."""
+    return fits({'on': [[w['tag'], w['weight']] for w in m.get('spawn_weights') or []]}, tags)
+
+
+UPGRADED = 'CorruptionUpgradeJewel'     # усиленное зачарование осквернения (сфера Югула): связки «сфера -> свойство» нет
+
+
+def radius_line_keys(mods, texts, kinds, bound=()):
+    """Ключи строк радиуса, что понадобятся каталогу: у свойств утерянных с обёрткой (kinds) и у ремесленных свойств
+    эмоций с обёрткой (bound — bind_emotions)."""
+    by_stat = stat_index(texts)
+    pairs = list(kinds.items()) + [(r['mod'], r['rad']) for r in bound if r.get('rad')]
+    keys = set()
+    for mid, kind in pairs:
+        m = mods.get(mid) or {}
+        ids = [s['id'] for s in m.get('stats') or []]
+        vals = [[s.get('min'), s.get('max')] for s in m.get('stats') or []]
+        keys.update(radius_key(kind, k) for k in shown_lines(ids, texts, by_stat, vals) or ())
+    return sorted(keys)
+
+
+def build_jewels(hand, items, mods, texts, formats, info, bound, notes=()):
+    """Самоцветы — то, что не помещается в общие части (базы и обычные свойства — в bases и mods):
+      classes — классы предметов, к которым относятся строки части (Jewel);
+      desecrated — очернённые свойства (раздел desecrated, на метках самоцветов): строки jewel_row и on — метки с весом;
+      crafted — ремесленные свойства жидких эмоций (bind_emotions): строки jewel_row и emotion, base, set (normal — из
+        обычного набора базы, crafted — само не выпадает нигде);
+      corruption — зачарования осквернения (раздел misc, вид corrupted); upgraded — они же, усиленные сферой Югула
+        (UPGRADED…: связки «сфера -> свойство» в выгрузке нет, свойство находится по имени), from — какое усилено (тот
+        же род);
+      radius — радиус утерянного: base — собственное свойство базы (RADIUS_STAT), sizes — свойства, что его увеличивают:
+        [{mod, add — на сколько, step — строка «Улучшает радиус до …» (1 средний, 2 большой, 3 очень большой), set}];
+      tools — средства из ручных правил: роль -> {name, drop — уровень зоны, с которого падает (таблица предметов игры)};
+      catalysts — катализатор -> {tag — метка свойства, которую он усиливает (ручное правило), drop, mods — id свойств
+        самоцветов с этой меткой: обычные и очернённые};
+      rules — ручные правила (catalog/extra/jewels.json) как записаны, у каждого src; notes — что не сошлось с данными игры.
+    hand — ручные правила; info — jewel_info с обёртками (kinds); bound — bind_emotions; notes — замечания, найденные раньше."""
+    by_stat = stat_index(texts)
+    notes = list(notes)
+    names = {b.get('name'): b for b in items.values() if isinstance(b, dict) and b.get('name') and b.get('release_state') != 'unreleased'}
+    # classes — классы предметов, к которым относятся строки этой части (по ним копия предмета узнаёт свойство игры)
+    out = {'classes': list(JEWEL_CLASSES), 'desecrated': [], 'crafted': [], 'corruption': [], 'upgraded': []}
+    for mid, m in mods.items():
+        gen, dom = m.get('generation_type'), m.get('domain')
+        if dom == 'desecrated' and gen in ('prefix', 'suffix') and spawns_on(m, info['tags']):
+            row = jewel_row(m, mid, texts, formats, by_stat, info['kinds'].get(mid))
+            row['on'] = [[w['tag'], w['weight']] for w in m.get('spawn_weights') or [] if w.get('weight')]
+            out['desecrated'].append(row)
+        elif dom == 'misc' and gen == 'corrupted':
+            out['corruption'].append(jewel_row(m, mid, texts, formats, by_stat))
+    by_type = {r['type']: r['id'] for r in out['corruption']}
+    for mid, m in mods.items():
+        if mid.startswith(UPGRADED):
+            row = jewel_row(m, mid, texts, formats, by_stat)
+            row['from'] = by_type.get(m.get('type'))
+            if not row['from']:
+                notes.append('у усиленного зачарования %s нет зачарования осквернения того же рода' % mid)
+            out['upgraded'].append(row)
+    for r in bound:
+        row = jewel_row(mods[r['mod']], r['mod'], texts, formats, by_stat, r.get('rad'))
+        out['crafted'].append(dict({'emotion': r['emotion'], 'base': r['base'], 'set': r['set']}, **row))
+        if r['emotion'] not in names:
+            notes.append('эмоции «%s» нет в таблице предметов игры' % r['emotion'])
+    for part in ('desecrated', 'crafted', 'corruption', 'upgraded'):
+        for row in out[part]:
+            if not row.get('lines'):
+                notes.append('у свойства %s нет строки текста в данных игры' % row['id'])
+    # радиус утерянного: собственное свойство базы и свойства, что его увеличивают (одна строка по ступени описания игры)
+    base = sorted({s.get('min') for b in items.values() if gear_base(b) and b.get('item_class') in JEWEL_CLASSES
+                   for mid in b.get('implicits') or () for s in (mods.get(mid) or {}).get('stats') or ()
+                   if s.get('id') == RADIUS_STAT})
+    sizes = []
+    for mid, m in mods.items():
+        st = {s['id']: s for s in m.get('stats') or ()}
+        if m.get('domain') == 'misc' and m.get('generation_type') == 'prefix' and RADIUS_STAT in st:
+            step = next((s.get('min') for sid, s in st.items() if sid != RADIUS_STAT), None)
+            sizes.append({'mod': mid, 'add': st[RADIUS_STAT].get('min'), 'step': step,
+                          'set': 'normal' if spawns_on(m, info['radius']) else 'crafted'})
+    out['radius'] = {'base': base[0] if len(base) == 1 else None, 'sizes': sorted(sizes, key=lambda s: (s['step'] or 0, s['mod']))}
+    if len(base) != 1:
+        notes.append('собственный радиус утерянных в данных игры не один: %s' % base)
+    rules = dict(hand or {})
+    if isinstance(rules.get('emotions'), dict):
+        rules['emotions'] = {k: v for k, v in rules['emotions'].items() if k != 'rows'}      # строки — в crafted
+    tools = {}
+    for role, name in ((rules.get('tools') or {}).get('names') or {}).items():
+        if name in names:
+            tools[role] = {'name': name, 'drop': names[name].get('drop_level') or 1}
+        else:
+            notes.append('в правилах средство «%s», которого нет в таблице предметов игры' % name)
+    out['tools'] = tools
+    tagged = {}
+    for mid, m in mods.items():
+        if m.get('generation_type') in ('prefix', 'suffix') and m.get('domain') in ('misc', 'desecrated') and spawns_on(m, info['tags']):
+            for t in m.get('implicit_tags') or ():
+                tagged.setdefault(t, []).append(mid)
+    cats = {}
+    for name, tag in ((rules.get('catalysts') or {}).get('tags') or {}).items():
+        if name not in names:
+            notes.append('в правилах катализатор «%s», которого нет в таблице предметов игры' % name)
+            continue
+        if not tagged.get(tag):
+            notes.append('метки «%s» (катализатор «%s») нет ни у одного свойства самоцветов' % (tag, name))
+        cats[name] = {'tag': tag, 'drop': names[name].get('drop_level') or 1, 'mods': sorted(tagged.get(tag) or ())}
+    out['catalysts'] = cats
+    for key, rule in rules.items():
+        if isinstance(rule, dict) and not rule.get('src') and key not in ('about',):
+            notes.append('у правила «%s» нет src' % key)
+    out['rules'] = rules
+    out['notes'] = sorted(set(notes))
+    return out
+
+
+def weight_on(on, tags):
+    """Вес свойства на базе с метками tags — как решает игра: первая метка из списка свойства (on — [[метка, вес]]),
+    что есть у базы (то же правило, что planner/gamedata.fits); ни одной — 0."""
+    have = set(tags or ())
+    return next((w for t, w in on or () if t in have), 0)
+
+
+def jewel_pages(bases, mods, catmods, jewels):
+    """Страницы весов самоцветов для режима «Крафт» (кусок 3 работы «Самоцветы») — того же вида, что страницы классов
+    poe2db (build_craft), по одной на простую базу самоцвета (Рубин, Изумруд, Сапфир, Алмаз): ключ «Jewel_<база>»,
+    class Jewel, bases — для какой базы страница (craftplan.page_of).
+      normal — обычные свойства семейств самоцветов («…|misc» части mods), что бывают на метках базы (weight_on); fams —
+        группы свойства в данных игры; w — вес из данных игры. Весов poe2db у самоцветов нет (у всех 1 — отчёт куска 1),
+        в выгрузке игры — 0 и 1: свойства вида равновероятны — допущение, решение автора 2026-12-07 («Да, с пометкой»):
+        страница несёт equal — каждый шанс по её весам — «оценка»;
+      desecrated — очернённые свойства самоцветов (часть jewels.desecrated) на метках базы, равными весами; fams — род
+        свойства (у всех очернённых самоцветов одна группа игры: «одно очернённое на предмет» — правило места, а варианты
+        раскрытия — разные свойства); reveal — 'desecrated': три варианта очернения («Сохранившийся череп») — из этой части,
+        свойств «владык» у самоцветов нет;
+      crafted — ремесленные свойства жидких эмоций на этой базе (jewels.crafted): emotion — эмоция, set; у Алмаза — свои
+        строки эмоции, а у эмоции без своей строки — строки Рубина, Изумруда и Сапфира (правило jewels.rules.emotions.diamond:
+        одна из трёх — случай);
+      essence, perfect_essence — пусто: сущностей у самоцветов нет;
+      slots — мест на сторону по редкости (jewels.rules.slots: синий 1 + 1, жёлтый 2 + 2 — правило класса вместо общего
+        правила крафта slots; редкости, которой правило не называет, здесь нет).
+    Утерянные (свойства в обёртке радиуса — кусок 4) и базы, которых обычным предметом не бывает (признак drop d —
+    вневременной: только уникальные), страниц не получают. ({ключ: страница}, замечания)."""
+    rules = (jewels or {}).get('rules') or {}
+    raw = rules.get('slots') or {}
+    slots, notes = {}, []
+    for rarity in ('magic', 'rare'):
+        sides = raw.get(rarity)
+        if not isinstance(sides, dict):
+            continue                    # редкости правило не называет — у страницы общее правило крафта (slots)
+        if sides.get('prefix') != sides.get('suffix'):
+            notes.append('у самоцвета мест префиксов и суффиксов %s разное число — страница его не держит' % rarity)
+        slots[rarity] = min(sides.get('prefix') or 0, sides.get('suffix') or 0)
+    def radius(b):
+        # утерянный — база с собственным свойством радиуса (как jewel_info)
+        return any(s.get('id') == RADIUS_STAT for mid in b.get('implicits') or () for s in (mods.get(mid) or {}).get('stats') or ())
+    simple = [(key, b) for key, b in bases.items() if b.get('class') in JEWEL_CLASSES and not radius(b) and b.get('drop') != 'd']
+    by_kind = {}
+    for r in (jewels or {}).get('crafted') or ():
+        by_kind.setdefault(r.get('base'), []).append(r)
+    # метки вида: те, по которым свойства самоцветов бывают (вес больше нуля); у простого вида — одна, у Алмаза — все
+    carry = {t for fkey, fam in catmods.items() if fkey.endswith('|misc') for m in fam.get('mods') or ()
+             for t, w in m.get('on') or () if w}
+    kinds = [b['name'] for _k, b in simple if len(set(b.get('tags') or ()) & carry) == 1]
+    out = {}
+    for key, b in simple:
+        tags = b.get('tags') or ()
+        normal = []
+        for fkey, fam in catmods.items():
+            if not fkey.endswith('|misc') or fam.get('rad'):
+                continue
+            for m in fam.get('mods') or ():
+                w = weight_on(m.get('on'), tags)
+                if w <= 0:
+                    continue
+                src = mods.get(m['id']) or {}
+                normal.append({'id': m['id'], 'lvl': m.get('level') or 1, 'side': 'P' if fam['gen'] == 'prefix' else 'S',
+                               'fams': list(src.get('groups') or [fam.get('type')]),
+                               'st': [[s, v[0], v[1]] for s, v in zip(fam['stats'], m.get('vals') or ())],
+                               'lines': list(fam.get('lines') or ()), 'fmt': list(fam.get('fmt') or ()), 'w': w})
+        des = []
+        for r in (jewels or {}).get('desecrated') or ():
+            w = weight_on(r.get('on'), tags)
+            if w <= 0 or r.get('rad') or r.get('side') not in ('P', 'S'):
+                continue
+            des.append({'id': r['id'], 'lvl': r.get('lvl') or 1, 'side': r['side'], 'fams': [r.get('type') or r['id']],
+                        'st': [list(s) for s in r.get('st') or ()], 'lines': list(r.get('lines') or ()),
+                        'fmt': list(r.get('fmt') or ()), 'w': w, 'name': r.get('name')})
+        rows = list(by_kind.get(b['name']) or ())
+        if len(set(tags) & carry) > 1:
+            # Алмаз: эмоция без своей строки — строка одного из трёх видов (правило jewels.rules.emotions.diamond)
+            own = {r['emotion'] for r in rows}
+            rows += [r for k in kinds for r in by_kind.get(k) or () if r['emotion'] not in own]
+        crafted = []
+        for r in rows:
+            if r.get('rad') or r.get('side') not in ('P', 'S'):
+                continue
+            src = mods.get(r['id']) or {}
+            crafted.append({'id': r['id'], 'lvl': r.get('lvl') or 1, 'side': r['side'],
+                            'fams': list(src.get('groups') or [r.get('type') or r['id']]),
+                            'st': [list(s) for s in r.get('st') or ()], 'lines': list(r.get('lines') or ()),
+                            'fmt': list(r.get('fmt') or ()), 'emotion': r['emotion'], 'set': r.get('set'),
+                            'kind': r.get('base')})
+        out['Jewel_%s' % b['name'].replace(' ', '_')] = {
+            'class': b['class'], 'attr': None, 'bases': [b['name']], 'equal': True, 'reveal': 'desecrated',
+            'slots': dict(slots), 'normal': normal, 'essence': [], 'perfect_essence': [], 'desecrated': des,
+            'crafted': crafted}
+    return out, notes
 
 
 RE_WAYSTONE = re.compile(r'^Waystone \(Tier (\d+)\)$')
@@ -1053,6 +1578,7 @@ def craft_drops(craft, augments, items):
     for page in ((craft or {}).get('pages') or {}).values():
         for part in ('essence', 'perfect_essence'):
             names.update(r['essence'] for r in page.get(part) or () if r.get('essence'))
+        names.update(r['emotion'] for r in page.get('crafted') or () if r.get('emotion'))     # эмоции самоцветов
     names.update(a['name'] for a in (augments or {}).values() if a.get('name'))
     out = {}
     for b in items.values():
@@ -1276,7 +1802,13 @@ COPY_STRINGS = {
     'uniqueMod': 'ModDescriptionLineUnique', 'crafted': 'ModDescriptionLineCrafted', 'fractured': 'ModDescriptionLineFractured',
     'desecrated': 'ModDescriptionLineDesecrated', 'tier': 'ModDescriptionLineTier', 'rank': 'ModDescriptionLineRank',
     # нераскрытое очернённое свойство (кость брошена, свойство не раскрыто): строка без чисел вместо строки свойства
-    'veiledPrefix': 'ItemDisplayVeiledPrefix', 'veiledSuffix': 'ItemDisplayVeiledSuffix'}
+    'veiledPrefix': 'ItemDisplayVeiledPrefix', 'veiledSuffix': 'ItemDisplayVeiledSuffix',
+    # радиус утерянного самоцвета: «Радиус: Средний»
+    'radius': 'JewelRadiusLabel'}
+# Слова размера радиуса самоцвета («Радиус: Средний»): код в каталоге -> строка ClientStrings
+RADIUS_SIZES = {'verySmall': 'JewelRadiusVerySmall', 'small': 'JewelRadiusSmall', 'mediumSmall': 'JewelRadiusMediumSmall',
+                'medium': 'JewelRadiusMedium', 'mediumLarge': 'JewelRadiusMediumLarge', 'large': 'JewelRadiusLarge',
+                'veryLarge': 'JewelRadiusVeryLarge', 'massive': 'JewelRadiusMassive', 'variable': 'JewelRadiusVariable'}
 RARITY_STRINGS = {'normal': 'ItemDisplayStringNormal', 'magic': 'ItemDisplayStringMagic', 'rare': 'ItemDisplayStringRare',
                   'unique': 'ItemDisplayStringUnique', 'gem': 'ItemDisplayStringGem', 'currency': 'ItemDisplayStringCurrency'}
 # Свойства предмета в копии («Броня: 358») и слова требований («Требуется: Уровень 36, 54 Сила»)
@@ -1346,7 +1878,7 @@ def item_text_keys(cat):
         elif isinstance(o, list):
             for x in o:
                 walk(x)
-    for part in ('mods', 'implicits', 'augments', 'waystones'):
+    for part in ('mods', 'implicits', 'augments', 'waystones', 'jewels'):
         walk(cat.get(part))
     return keep
 
@@ -1375,6 +1907,7 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes):
     langs = sorted(set(tabs['ClientStrings']['columns']['Text']))
     base_path = {base_key(path): b['name'] for path, b in cat['bases'].items()}
     keep = item_text_keys(cat)
+    by_desc = {' '.join(ids): by for ids, by in descs}       # описание свойства игры по ключу строки
     gem_name = {gid: g.get('name') for gid, g in cat['gems'].items()}
     out = {}
     for lang in langs:
@@ -1402,6 +1935,23 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes):
             neg = [placeholders_to_shape(t) for t in (negated.get(lang) or {}).get(key, [])]
             if neg:
                 less[key] = sorted(set(neg))
+        # строки радиуса утерянного самоцвета (radius_key): обёртка игры на этом языке («Малые пассивные умения в радиусе
+        # также дают: {0}») вокруг написаний строки свойства
+        for key in sorted(k for k in keep if radius_inner(k)[0]):
+            kind, inner = radius_inner(key)
+            wrap = ui_text(ui.get(RADIUS_STRINGS[kind]))
+            if '{0}' not in wrap:
+                continue
+            shapes = []
+            for t in by_desc.get(inner, {}).get(lang, []):
+                sh = placeholders_to_shape(wrap.replace('{0}', t))
+                if sh and sh not in shapes:
+                    shapes.append(sh)
+            if shapes:
+                stats[key] = shapes
+            neg = [placeholders_to_shape(wrap.replace('{0}', t)) for t in (negated.get(lang) or {}).get(inner, [])]
+            if neg:
+                less[key] = sorted(set(neg))
         classes = {plain_name(n): cid for cid, n in zip(tabs['ItemClasses']['columns']['Id'], col('ItemClasses', 'Name', lang))
                    if plain_name(n)}
         hero = {}
@@ -1416,6 +1966,7 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes):
         copy = {k: ui_text(ui.get(sid)) for k, sid in COPY_STRINGS.items() if ui_text(ui.get(sid))}
         copy['unscalable'] = ' ' + copy['unscalable'] if copy.get('unscalable') else None
         copy['rarities'] = {ui_text(ui.get(sid)): k for k, sid in RARITY_STRINGS.items() if ui_text(ui.get(sid))}
+        copy['radii'] = {ui_text(ui.get(sid)): k for k, sid in RADIUS_SIZES.items() if ui_text(ui.get(sid))}
         props = {ui_text(ui.get(sid)): k for sid, k in PROP_STRINGS.items() if ui_text(ui.get(sid))}
         words = {}
         for k, sid in WORD_STRINGS.items():
@@ -1513,9 +2064,9 @@ def build(folder=None, langs=('ru', 'en')):
     world = json.loads(read_source('world_areas.json', SOURCES['world_areas.json'], folder))
     items = json.loads(read_source('base_items.json', SOURCES['base_items.json'], folder))
     mods = json.loads(read_source('mods.json', SOURCES['mods.json'], folder))
-    formats = {}
+    formats, conds = {}, {}
     texts = build_stat_texts(json.loads(read_source('stat_descriptions.json', SOURCES['stat_descriptions.json'], folder)),
-                             formats)
+                             formats, conds)
     gems = json.loads(read_source('skill_gems.json', SOURCES['skill_gems.json'], folder))
     skills = json.loads(read_source('skills.json', SOURCES['skills.json'], folder))
     augments = json.loads(read_source('augments.json', SOURCES['augments.json'], folder))
@@ -1532,16 +2083,35 @@ def build(folder=None, langs=('ru', 'en')):
     # падает ли база обычным предметом — правило с источником (poe2wiki, Cargo «items»): что помощник ищет
     drop_file = here / 'drops.json'
     drops = json.loads(drop_file.read_text(encoding='utf-8')) if drop_file.is_file() else {}
+    bases = build_bases(items, drops)
+    # Самоцветы: метки баз, обёртки строк утерянных (таблица строк игры и таблица торговли Exiled Exchange 2), ручные
+    # правила с источниками (catalog/extra/jewels.json). Строки радиуса идут в таблицу текстов до семейств и слоёв языка.
+    jewel_file = here / 'jewels.json'
+    jewel_hand = json.loads(jewel_file.read_text(encoding='utf-8')) if jewel_file.is_file() else {}
+    info = jewel_info(items, mods)
+    wraps = radius_wraps(folder)
+    refs = trade_refs(optional_source('en-stats.ndjson', EE2 + 'en/stats.ndjson', folder))
+    info['kinds'], jewel_notes = radius_kinds(mods, texts, refs, wraps, info['radius'])
+    bound, more = bind_emotions(((jewel_hand.get('emotions') or {}).get('rows')), bases, mods, texts, info, refs, wraps, conds)
+    add_radius_texts(texts, formats, wraps, radius_line_keys(mods, texts, info['kinds'], bound))
     cat = {'version': read_source('version.txt', SOURCES['version.txt'], folder).strip(),
-           'areas': build_areas(world), 'bases': build_bases(items, drops), 'mods': build_mods(mods, texts, formats),
+           'areas': build_areas(world), 'bases': bases, 'mods': build_mods(mods, texts, formats, info),
            'gems': build_gems(gems, items, skills), 'rules': build_rules(items, extra),
            'waystones': build_waystones(items, mods, texts, formats),
            'implicits': build_implicits(items, mods, texts), 'augments': build_augments(augments, items, texts),
            'stats': build_stats(stat_table, texts), 'emotions': build_emotions(items), 'lang': {}}
+    # самоцветы: очернённые, ремесленные свойства эмоций, зачарования осквернения, радиус, средства и правила (build_jewels);
+    # нет в данных баз самоцветов — части нет
+    cat['jewels'] = build_jewels(jewel_hand, items, mods, texts, formats, info, bound, jewel_notes + more) if info['tags'] else {}
     # Веса свойств — выжимка страниц poe2db в папке источников (этот скрипт её не качает); без неё части нет.
     digest = read_digest(folder)
     item_names = {b.get('name') for b in items.values() if isinstance(b, dict) and b.get('name')}
     cat['craft'] = build_craft(digest, mods, texts, formats, craft_rules, item_names) if digest else {}
+    if cat['craft'] and cat['jewels']:
+        # страницы весов самоцветов (кусок 3): свойства вида — из данных игры, веса равные (оценка), очернённые и эмоции
+        pages, jewel_page_notes = jewel_pages(cat['bases'], mods, cat['mods'], cat['jewels'])
+        cat['craft']['pages'].update(pages)
+        cat['craft']['notes'] = sorted(set(cat['craft']['notes']) | set(jewel_page_notes))
     if cat['craft']:
         # рисунки ресурсов, которые режим «Крафт» называет к трате (значок перед названием)
         cat['craft']['icons'] = craft_icons(cat['craft'], cat['augments'], items, cat.get('emotions') or {})
@@ -1715,6 +2285,18 @@ def main():
             len(pack.get('areas') or {}), len(pack.get('uniques') or {})))
     print('уникальных предметов: %d (с базами %d)' % (
         len(cat.get('uniques') or {}), sum(1 for u in (cat.get('uniques') or {}).values() if u['bases'])))
+    jw = cat.get('jewels') or {}
+    if jw:
+        fams = [f for k, f in cat['mods'].items() if k.endswith('|misc')]
+        print('самоцветы: баз %d, семейств свойств %d (свойств %d, из них утерянных с обёрткой %d), очернённых %d, '
+              'ремесленных свойств эмоций %d, зачарований осквернения %d (+%d усиленных), катализаторов %d' % (
+                  sum(1 for b in cat['bases'].values() if b.get('class') in JEWEL_CLASSES), len(fams),
+                  sum(len(f['mods']) for f in fams), sum(len(f['mods']) for f in fams if f.get('rad')),
+                  len(jw['desecrated']), len(jw['crafted']), len(jw['corruption']), len(jw['upgraded']), len(jw['catalysts'])))
+        for note in jw.get('notes') or ():
+            print('САМОЦВЕТЫ: %s' % note)
+    else:
+        print('самоцветы: баз самоцветов в данных нет — части нет')
     if cat['log']:
         first = next(iter(cat['log'].values()))
         print('тексты лога: %s — реплик %d, системных строк %d, текстов свойств %d' % (
@@ -1738,6 +2320,8 @@ def main():
             dump(part + '.json', cat[part])
         if cat.get('uniques'):
             dump('uniques.json', cat['uniques'])
+        if cat.get('jewels'):
+            dump('jewels.json', cat['jewels'])
         if cat['craft']:
             dump('craft.json', cat['craft'])
         if cat.get('hands'):

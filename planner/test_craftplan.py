@@ -355,5 +355,96 @@ class CatchTest(unittest.TestCase):
         self.assertAlmostEqual(rows[0][5], 0.4, places=12)          # после 40% превращений — Сфера усиления
 
 
+
+class JewelPageTest(unittest.TestCase):
+    """Самоцветы — страницы весов того же вида, что у вещей (кусок 3 работы «Самоцветы»): у каждой простой базы своя
+    страница (bases), места — по классу (slots: 1 + 1, 2 + 2), варианты очернения — из очернённых свойств самоцвета (reveal),
+    владык нет; у вещей всё как было."""
+
+    def setUp(self):
+        self.cat = real()
+        if self.cat is None:
+            self.skipTest('нет каталога версии %s с частью о крафте' % VERSION)
+
+    def base(self, name):
+        return craftplan.base_named(self.cat, name)
+
+    def test_page_by_base_and_items_as_before(self):
+        pages = self.cat['craft']['pages']
+        for name, n in (('Ruby', (29, 21)), ('Emerald', (30, 44)), ('Sapphire', (23, 35)), ('Diamond', (70, 90))):
+            page = craftplan.page_of(self.cat, self.base(name))
+            self.assertEqual(page['bases'], [name])
+            self.assertEqual(tuple(sum(1 for m in page['normal'] if m['side'] == s) for s in 'PS'), n, name)
+            self.assertEqual({m['w'] for m in page['normal']}, {1}, name)            # равные веса — оценка
+            self.assertTrue(page['equal'])
+            self.assertEqual(page['slots'], {'magic': 1, 'rare': 2})
+            self.assertEqual(craftplan.room(self.cat, page, 'normal'), 0)
+            self.assertEqual(craftplan.reveal_part(page), 'desecrated')
+            self.assertEqual(tuple(sum(1 for m in page['desecrated'] if m['side'] == s) for s in 'PS'), (29, 3))
+            self.assertFalse(any(m.get('lord') for m in page['desecrated']))
+        # утерянные (радиус — кусок 4) и вневременной (только уникальные) страниц не получают
+        for name in ('Time-Lost Ruby', 'Time-Lost Diamond', 'Timeless Jewel'):
+            self.assertIsNone(craftplan.page_of(self.cat, self.base(name)), name)
+        # вещи: страница — та же, что по классу и роду (страниц с bases у вещей нет); места — общее правило
+        for page in pages.values():
+            if page['class'] != 'Jewel':
+                self.assertNotIn('bases', page)
+                self.assertEqual(craftplan.room(self.cat, page, 'rare'), 3)
+                self.assertEqual(craftplan.room(self.cat, page, 'magic'), 1)
+                self.assertEqual(craftplan.reveal_part(page), 'normal')
+                self.assertTrue(all(m.get('lord') for m in page['desecrated']))
+        ring = craftplan.page_of(self.cat, self.base('Ruby Ring'))
+        self.assertEqual(ring['class'], 'Ring')
+        self.assertEqual(craftplan.room(self.cat, None, 'rare'), 3)
+
+    def test_one_tier_so_grades_give_the_same_pool(self):
+        """Ступень у свойства самоцвета одна: порог Большой и Совершенной сферы оставляет ту же ступень — набор тот же,
+        и ядро берёт младшую (keep_senior); у вещей порог набор меняет."""
+        page = craftplan.page_of(self.cat, self.base('Sapphire'))
+        ids = lambda lv: {m['id'] for m in craftplan.pool(page, 79, None, frozenset(), lv)}     # noqa: E731
+        self.assertEqual(ids(0), ids(44))
+        self.assertEqual(ids(0), ids(70))
+        helmet = craftplan.page_of(self.cat, next(b for b in self.cat['bases'].values() if b['class'] == 'Helmet'
+                                                  and 'int_armour' in b['tags']))
+        self.assertNotEqual({m['id'] for m in craftplan.pool(helmet, 79, None, frozenset(), 0)},
+                            {m['id'] for m in craftplan.pool(helmet, 79, None, frozenset(), 44)})
+
+    def test_reveal_draws_three_jewel_options_without_lords(self):
+        """Очернение самоцвета: три варианта из его очернённых свойств стороны (равные веса); шанс хоть одного нужного —
+        перебором всех троек по порядку (не той же формулой)."""
+        page = craftplan.page_of(self.cat, self.base('Sapphire'))
+        self.assertEqual(craftplan.reveal_draws(self.cat, page, 79, 'P'), (3, False))
+        pool = craftplan.pool(page, 79, 'P', frozenset(), 0, 'desecrated')
+        self.assertEqual(len(pool), 29)
+        aim = {m['id'] for m in pool if any(s[0] == 'maximum_energy_shield_+%' for s in m['st'])}
+        self.assertTrue(aim)
+        got = craftplan.reveal(self.cat, page, 79, 'P', frozenset(), lambda m: m['id'] in aim)
+        hit = total = 0
+        for a, b, c in __import__('itertools').permutations(range(len(pool)), 3):
+            total += 1
+            hit += any(pool[i]['id'] in aim for i in (a, b, c))
+        self.assertAlmostEqual(got, hit / float(total), places=12)
+        # без предзнаменования сторону выбирает случай: доля — вес набора очернённых стороны
+        share = craftplan.side_share(page, 79, 'P', frozenset(), 0, ['P', 'S'])
+        self.assertAlmostEqual(share, 29 / 32.0, places=12)
+        self.assertEqual(craftplan.lord_lines(page, 79, 'P', None), [])
+        self.assertEqual(len(craftplan.desecration_lines(page, 79, 'P')), 29)
+
+    def test_one_more_place_while_the_crafted_line_stands(self):
+        """Ремесленная «+1 допустимых свойств-суффиксов» (префикс эмоции Potent Liquid Contempt): пока она стоит, у
+        суффиксов три места; уберут — свойство сверх предела остаётся, мест — 0 (не меньше)."""
+        page = craftplan.page_of(self.cat, self.base('Sapphire'))
+        game = craftplan.Game(self.cat)
+        plus = next(r for r in page['crafted'] if r['id'] == 'CraftedJewelAdditionalSuffixAllowed')
+        s1, s2, s3 = [r for r in page['normal'] if r['side'] == 'S'][:3]
+        item = {'mods': [{'id': plus['id'], 'side': 'P', 'how': 'crafted', 'text': '?'},
+                         {'id': s1['id'], 'side': 'S'}, {'id': s2['id'], 'side': 'S'}]}
+        st = craftplan.state(game, item, page)
+        self.assertEqual(st['more'], {'P': 0, 'S': 1})
+        self.assertEqual(craftplan.free_of(self.cat, page, 'rare', st), {'P': 1, 'S': 1})
+        over = {'mods': [{'id': x['id'], 'side': 'S'} for x in (s1, s2, s3)]}
+        self.assertEqual(craftplan.free_of(self.cat, page, 'rare', craftplan.state(game, over, page)), {'P': 2, 'S': 0})
+
+
 if __name__ == '__main__':
     unittest.main()

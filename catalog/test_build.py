@@ -768,5 +768,395 @@ class GameTablesTest(unittest.TestCase):
         self.assertEqual(build.plain_name('Lanzar al\xa0recibir daño'), 'Lanzar al recibir daño')
 
 
+def base(name, cls, tags, domain='item', implicits=(), state='released'):
+    return {'name': name, 'item_class': cls, 'tags': list(tags), 'domain': domain, 'implicits': list(implicits),
+            'release_state': state, 'drop_level': 20, 'requirements': {}, 'properties': {},
+            'visual_identity': {'dds_file': 'Art/2DItems/Jewels/%s.dds' % name.replace(' ', '')}}
+
+
+def jmod(name, stats, on, gen='prefix', kind='Kind', domain='misc', tags=()):
+    return dict(mod(name, 1, stats, on, gen=gen, kind=kind, domain=domain), implicit_tags=list(tags))
+
+
+# Самоцветы на маленьких данных того же вида, что в выгрузке игры: Сапфир (intjewel), Утерянный сапфир (свой радиус),
+# кольцо — снаряжение, сфера — не снаряжение.
+J_ITEMS = {
+    'Metadata/Items/Rings/Ring1': base('Iron Ring', 'Ring', ['ring', 'default']),
+    'Metadata/Items/Jewels/JewelInt': base('Sapphire', 'Jewel', ['jewel', 'intjewel', 'default'], domain='misc'),
+    'Metadata/Items/Jewels/JewelDex': base('Emerald', 'Jewel', ['jewel', 'dexjewel', 'default'], domain='misc'),
+    'Metadata/Items/Jewels/JewelRadiusInt': base('Time-Lost Sapphire', 'Jewel', ['jewel', 'int_radius_jewel', 'radius_jewel',
+                                                                                 'default'], domain='misc',
+                                                 implicits=['JewelRadiusImplicit']),
+    'Metadata/Items/Currency/CurrencyCorrupt': dict(base('Vaal Orb', 'StackableCurrency', ['currency'], domain='misc'),
+                                                    drop_level=35),
+    'Metadata/Items/Currency/JewelCatalyst': dict(base('Refined Tul\'s Catalyst', 'StackableCurrency', ['currency'],
+                                                       domain='misc'), drop_level=50),
+    'Metadata/Items/Currency/Emotion1': base('Diluted Liquid Guilt', 'StackableCurrency', ['currency'], domain='misc'),
+}
+J_TEXTS = {}
+J_FORMATS = {}
+J_CONDS = {}
+J_TEXTS.update(build.build_stat_texts([
+    {'ids': ['cold_damage_+%'], 'English': [
+        {'format': ['#'], 'string': '{0}% increased [Cold] Damage', 'condition': [{'min': 1, 'max': None}]},
+        {'format': ['#'], 'string': '{0}% reduced [Cold] Damage', 'condition': [{'min': None, 'max': -1}]}]},
+    text(['recover_life_on_kill'], (['#'], 'Recover {0}% of maximum Life on Kill')),
+    {'ids': ['local_jewel_display_radius_change'], 'English': [
+        {'format': ['ignore'], 'string': 'Upgrades Radius to Medium', 'condition': [{'min': 1, 'max': 1}]},
+        {'format': ['ignore'], 'string': 'Upgrades Radius to Large', 'condition': [{'min': 2, 'max': 2}]},
+        {'format': ['ignore'], 'string': 'Upgrades Radius to Very Large', 'condition': [{'min': 3, 'max': 3}]}]},
+    text(['local_suffix_effect'], (['#'], '{0}% increased Effect of Suffixes')),
+    text(['local_prefixes_allowed'], (['+#'], '{0} Prefix Modifier allowed')),
+    text(['local_suffixes_allowed'], (['+#'], '{0} Suffix Modifier allowed')),
+    text(['additional_strength'], (['+#'], '{0} to [Strength|Strength]')),
+    text(['spell_damage_+%'], (['#'], '{0}% increased [Spell] Damage')),
+], J_FORMATS, J_CONDS))
+J_MODS = {
+    'RingCold': mod('Chilled', 1, [('cold_damage_+%', 10, 20)], [('ring', 1), ('default', 0)], kind='ColdDamagePercentage'),
+    'JewelCold': jmod('Chilling', [('cold_damage_+%', 5, 15)], [('intjewel', 1), ('default', 0)], kind='ColdDamagePercentage',
+                      tags=['damage', 'cold']),
+    'JewelRadiusCold': jmod('Chilling', [('cold_damage_+%', 1, 2)], [('int_radius_jewel', 1), ('default', 0)],
+                            kind='ColdDamagePercentage', tags=['damage', 'cold']),
+    'JewelLifeOnKill': jmod('of Life', [('recover_life_on_kill', 1, 2)], [('intjewel', 1), ('default', 0)], gen='suffix',
+                            kind='LifeOnKill', tags=['life']),
+    'JewelRadiusMedium': jmod('Greater', [('local_jewel_effect_base_radius', 150, 150), ('local_jewel_display_radius_change', 1, 1)],
+                              [('radius_jewel', 1), ('default', 0)], kind='JewelRadiusLargerRadius'),
+    'JewelRadiusLarge': jmod('Grand', [('local_jewel_effect_base_radius', 300, 300), ('local_jewel_display_radius_change', 2, 2)],
+                             [('radius_jewel', 1), ('default', 0)], kind='JewelRadiusLargerRadius'),
+    'CraftedRadiusVeryLarge': jmod('', [('local_jewel_effect_base_radius', 500, 500), ('local_jewel_display_radius_change', 3, 3)],
+                                   [('default', 0)], kind='JewelRadiusLargerRadius'),
+    'CraftedSuffixEffect': jmod('', [('local_suffix_effect', 40, 60)], [('default', 0)], kind='LocalSuffixEffect'),
+    'CraftedSuffixAllowed': jmod('', [('local_prefixes_allowed', 0, 0), ('local_suffixes_allowed', 1, 1)], [('default', 0)],
+                                 kind='PrefixSuffixAllowed'),
+    'CraftedRadiusCold': jmod('', [('cold_damage_+%', 3, 4)], [('default', 0)], gen='suffix', kind='ColdDamagePercentage'),
+    'AbyssJewelSpell': jmod('Lightless', [('spell_damage_+%', 4, 8)], [('intjewel', 1)], domain='desecrated',
+                            kind='HybridAbyssSpell', tags=['caster', 'damage']),
+    'AbyssRadiusCold': jmod('Lightless', [('cold_damage_+%', 1, 1)], [('int_radius_jewel', 1)], domain='desecrated',
+                            kind='HybridAbyssRadiusCold', tags=['cold']),
+    'CorruptionJewelStrength1': jmod('', [('additional_strength', 4, 6)], [('default', 1)], gen='corrupted', kind='Strength'),
+    'CorruptionUpgradeJewelStrength1': jmod('', [('additional_strength', 14, 16)], [('default', 1)], gen='unique',
+                                            domain='item', kind='Strength'),
+    'JewelRadiusImplicit': jmod('', [('local_jewel_effect_base_radius', 1000, 1000)], [], gen='unique',
+                                kind='JewelEffectBaseRadius'),
+}
+J_WRAPS = {'small': 'Small Passive Skills in Radius also grant {0}', 'notable': 'Notable Passive Skills in Radius also grant {0}'}
+J_REFS = build.trade_refs('\n'.join(json.dumps(x) for x in (
+    {'ref': 'Small Passive Skills in Radius also grant #% increased Cold Damage', 'trade': {'ids': {'explicit': ['e.1']}}},
+    {'ref': 'Notable Passive Skills in Radius also grant #% increased Cold Damage',
+     'trade': {'ids': {'desecrated': ['d.1'], 'crafted': ['c.1']}}})))
+
+
+class JewelTest(unittest.TestCase):
+    """Самоцветы: базы и свойства раздела misc — теми же записями, что вещи; строки утерянных в обёртке радиуса; часть
+    jewels — очернённые, свойства жидких эмоций, зачарования осквернения, радиус, средства."""
+
+    def info(self):
+        info = build.jewel_info(J_ITEMS, J_MODS)
+        info['kinds'], notes = build.radius_kinds(J_MODS, J_TEXTS, J_REFS, J_WRAPS, info['radius'])
+        self.assertEqual(notes, [])
+        return info
+
+    def test_jewel_bases_are_gear(self):
+        bases = build.build_bases(J_ITEMS)
+        # самоцветы — из раздела misc, сфера — нет; утерянный знает своё собственное свойство радиуса
+        self.assertEqual(sorted(b['name'] for b in bases.values()),
+                         ['Emerald', 'Iron Ring', 'Sapphire', 'Time-Lost Sapphire'])
+        self.assertEqual(bases['Jewels/JewelRadiusInt']['implicits'], ['JewelRadiusImplicit'])
+        self.assertEqual(bases['Jewels/JewelInt']['class'], 'Jewel')
+        info = build.jewel_info(J_ITEMS, J_MODS)
+        # метки самоцветов — те, которых нет у прочего снаряжения; утерянного — с собственным свойством радиуса
+        self.assertEqual(info['tags'], {'jewel', 'intjewel', 'dexjewel', 'int_radius_jewel', 'radius_jewel'})
+        self.assertEqual(info['radius'], {'int_radius_jewel', 'radius_jewel'})
+
+    def test_radius_wrapper_from_the_trade_table(self):
+        info = self.info()
+        # обычное свойство утерянного — обёртка с кодом торговли explicit, очернённое — desecrated
+        self.assertEqual(info['kinds'], {'JewelRadiusCold': 'small', 'AbyssRadiusCold': 'notable'})
+        # обе обёртки с одним видом кода — какая, не известно: замечание, а не выбор наугад
+        refs = dict(J_REFS)
+        refs['Notable Passive Skills in Radius also grant #% increased Cold Damage'] = {'explicit'}
+        kinds, notes = build.radius_kinds(J_MODS, J_TEXTS, refs, J_WRAPS, info['radius'])
+        self.assertNotIn('JewelRadiusCold', kinds)
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(build.radius_key('small', 'cold_damage_+%'), 'radius_small:cold_damage_+%')
+        self.assertEqual(build.radius_inner('radius_notable:a b'), (None, 'radius_notable:a b'))
+        self.assertEqual(build.radius_inner('radius_notable:a radius_notable:b'), ('notable', 'a b'))
+        self.assertEqual(build.radius_inner('cold_damage_+%'), (None, 'cold_damage_+%'))
+
+    def test_jewel_families_follow_the_items(self):
+        info = self.info()
+        texts, formats = dict(J_TEXTS), dict(J_FORMATS)
+        build.add_radius_texts(texts, formats, J_WRAPS, build.radius_line_keys(J_MODS, texts, info['kinds']))
+        self.assertEqual(texts['radius_small:cold_damage_+%'],
+                         ['Small Passive Skills in Radius also grant #% increased Cold Damage',
+                          'Small Passive Skills in Radius also grant #% reduced Cold Damage'])
+        self.assertEqual(formats['radius_small:cold_damage_+%'], formats['cold_damage_+%'])
+        fams = build.build_mods(J_MODS, texts, formats, info)
+        # семейства вещей — первыми и такими же, как без самоцветов; самоцветы — следом, с доменом в ключе
+        alone = build.build_mods(J_MODS, J_TEXTS, J_FORMATS)
+        self.assertEqual(list(fams)[:len(alone)], list(alone))
+        self.assertEqual({k: fams[k] for k in alone}, alone)
+        cold = fams['ColdDamagePercentage|prefix|cold_damage_+%|misc']
+        self.assertEqual((cold['lines'], [m['id'] for m in cold['mods']]), (['cold_damage_+%'], ['JewelCold']))
+        sapphire, emerald = ['jewel', 'intjewel', 'default'], ['jewel', 'dexjewel', 'default']
+        # ступень одна; что бывает на самоцвете, решают метки базы — тем же gamedata.tiers, что у вещей
+        self.assertEqual([(t['id'], t['tier']) for t in build.tiers(cold, sapphire)], [('JewelCold', 1)])
+        self.assertEqual(build.tiers(cold, emerald), [])
+        self.assertEqual(build.tiers(fams['ColdDamagePercentage|prefix|cold_damage_+%'], sapphire), [])
+        # строка утерянного — в обёртке радиуса: свои свойства и строки, rad и inner
+        rad = fams['ColdDamagePercentage|prefix|radius_small:cold_damage_+%|misc']
+        self.assertEqual((rad['stats'], rad['lines'], rad['rad'], rad['inner']),
+                         (['radius_small:cold_damage_+%'], ['radius_small:cold_damage_+%'], 'small', ['cold_damage_+%']))
+        # размер радиуса: видна одна строка (сам радиус числом скрыт), ступеней две; что само не выпадает — не здесь
+        size = fams['JewelRadiusLargerRadius|prefix|local_jewel_effect_base_radius local_jewel_display_radius_change|misc']
+        self.assertEqual(size['lines'], ['local_jewel_display_radius_change'])
+        lost = ['jewel', 'int_radius_jewel', 'radius_jewel', 'default']
+        self.assertEqual([(t['id'], t['tier']) for t in build.tiers(size, lost)],
+                         [('JewelRadiusMedium', 2), ('JewelRadiusLarge', 1)])
+        self.assertFalse([k for k, f in fams.items() for m in f['mods'] if m['id'].startswith('Crafted')])
+
+    def test_written_texts_by_numbers(self):
+        # у строки с несколькими написаниями — то, чьё условие подходит числам свойства
+        lines = ['local_jewel_display_radius_change']
+        self.assertEqual(build.mod_texts(['r', 'local_jewel_display_radius_change'], [[300, 300], [2, 2]], lines, J_TEXTS,
+                                         J_CONDS), [['Upgrades Radius to Large']])
+        self.assertEqual(build.mod_texts(['cold_damage_+%'], [[5, 15]], ['cold_damage_+%'], J_TEXTS, J_CONDS),
+                         [['#% increased Cold Damage']])
+        self.assertEqual(build.row_numbers('(10—20)% increased Armour'), [(10, 20)])
+        self.assertEqual(build.row_numbers('+1 Suffix Modifier allowed'), [(1, 1)])
+        self.assertEqual(build.row_shape('+(1—2) to Maximum Rage'), '# to Maximum Rage')
+
+    def test_emotions_bind_to_game_mods(self):
+        info = self.info()
+        texts, formats = dict(J_TEXTS), dict(J_FORMATS)
+        bases = build.build_bases(J_ITEMS)
+        rows = [['Diluted Liquid Guilt', 'Sapphire', 'prefix', '(5—15)% increased Cold Damage'],
+                ['Potent Liquid Ferocity', 'Sapphire', 'prefix', '(40—60)% increased Effect of Suffixes'],
+                ['Potent Liquid Contempt', 'Sapphire', 'prefix', '+1 Suffix Modifier allowed'],
+                ['Liquid Disgust', 'Emerald', 'suffix', 'Recover (1—2)% of maximum Life on Kill'],
+                ['Ancient Potent Liquid Melancholy', 'Time-Lost Sapphire', 'prefix', 'Upgrades Radius to Very Large'],
+                ['Ancient Potent Liquid Ferocity', 'Time-Lost Sapphire', 'suffix',
+                 'Notable Passive Skills in Radius also grant (3—4)% increased Cold Damage'],
+                ['Ancient Diluted Liquid Guilt', 'Time-Lost Sapphire', 'prefix',
+                 'Small Passive Skills in Radius also grant (1—2)% increased Cold Damage'],
+                ['Liquid Envy', 'Sapphire', 'prefix', '(5—15)% increased Spell Damage'],
+                ['Diluted Liquid Guilt', 'Emerald', 'prefix', '(5—16)% increased Cold Damage'],
+                ['Nothing', 'Ruby', 'prefix', 'x']]
+        bound, notes = build.bind_emotions(rows, bases, J_MODS, texts, info, J_REFS, J_WRAPS, J_CONDS)
+        got = {(r['emotion'], r['base']): (r['mod'], r['set'], r.get('rad')) for r in bound}
+        self.assertEqual(got[('Diluted Liquid Guilt', 'Sapphire')], ('JewelCold', 'normal', None))
+        self.assertEqual(got[('Potent Liquid Ferocity', 'Sapphire')], ('CraftedSuffixEffect', 'crafted', None))
+        # «+1 допустимых свойств-суффиксов»: свойство префиксов с нулём не видно — строка одна
+        self.assertEqual(got[('Potent Liquid Contempt', 'Sapphire')], ('CraftedSuffixAllowed', 'crafted', None))
+        # свойство из набора другого вида (жизнь при убийстве бывает только у Сапфира)
+        self.assertEqual(got[('Liquid Disgust', 'Emerald')], ('JewelLifeOnKill', 'other', None))
+        # «Очень большой» — по условию описания: не средний и не большой из обычного набора
+        self.assertEqual(got[('Ancient Potent Liquid Melancholy', 'Time-Lost Sapphire')],
+                         ('CraftedRadiusVeryLarge', 'crafted', None))
+        # обёртка строки: значимые (ремесленное — в таблице торговли с кодом crafted), малые — как у свойства игры
+        self.assertEqual(got[('Ancient Potent Liquid Ferocity', 'Time-Lost Sapphire')], ('CraftedRadiusCold', 'crafted', 'notable'))
+        self.assertEqual(got[('Ancient Diluted Liquid Guilt', 'Time-Lost Sapphire')], ('JewelRadiusCold', 'normal', 'small'))
+        # очернённое свойство — не обычный набор: строки эмоции у него нет; база не из каталога; числа не те
+        self.assertNotIn(('Liquid Envy', 'Sapphire'), got)
+        self.assertEqual(got[('Diluted Liquid Guilt', 'Emerald')], ('JewelCold', 'other', None))
+        self.assertEqual(sorted(notes), sorted([
+            'эмоция «Liquid Envy» на «Sapphire»: строки «(5—15)% increased Spell Damage» среди свойств игры нет',
+            'эмоция «Diluted Liquid Guilt» на «Emerald»: числа строки «(5—16)% increased Cold Damage» не те, что у '
+            'свойства игры JewelCold',
+            'в таблице эмоций база «Ruby», которой нет среди баз каталога']))
+
+    def test_jewel_part(self):
+        info = self.info()
+        texts, formats = dict(J_TEXTS), dict(J_FORMATS)
+        bases = build.build_bases(J_ITEMS)
+        hand = {'about': 'x', 'slots': {'rare': {'prefix': 2, 'suffix': 2}, 'src': 'рук.'},
+                'tools': {'names': {'corrupt': 'Vaal Orb', 'gone': 'No Such Orb'}, 'src': 'текст предмета'},
+                'catalysts': {'tags': {"Refined Tul's Catalyst": 'cold', 'Refined Nothing': 'cold'}, 'src': 'текст'},
+                'quality': {'max': 20},
+                'emotions': {'src': 'poe2db', 'rows': [['Diluted Liquid Guilt', 'Sapphire', 'prefix', '(5—15)% increased Cold Damage']]}}
+        bound, more = build.bind_emotions(hand['emotions']['rows'], bases, J_MODS, texts, info, J_REFS, J_WRAPS, J_CONDS)
+        build.add_radius_texts(texts, formats, J_WRAPS, build.radius_line_keys(J_MODS, texts, info['kinds'], bound))
+        jw = build.build_jewels(hand, J_ITEMS, J_MODS, texts, formats, info, bound, more)
+        self.assertEqual(jw['classes'], ['Jewel'])
+        self.assertEqual([r['id'] for r in jw['desecrated']], ['AbyssJewelSpell', 'AbyssRadiusCold'])
+        spell, cold = jw['desecrated']
+        self.assertEqual((spell['side'], spell['lines'], spell['on']), ('P', ['spell_damage_+%'], [['intjewel', 1]]))
+        self.assertEqual((cold['lines'], cold['rad']), (['radius_notable:cold_damage_+%'], 'notable'))
+        self.assertEqual([(r['emotion'], r['id'], r['set']) for r in jw['crafted']], [('Diluted Liquid Guilt', 'JewelCold', 'normal')])
+        # зачарование осквернения и оно же усиленное: усиленное знает, какое усилено
+        self.assertEqual([(r['id'], r['lines']) for r in jw['corruption']], [('CorruptionJewelStrength1', ['additional_strength'])])
+        self.assertEqual([(r['id'], r['from']) for r in jw['upgraded']], [('CorruptionUpgradeJewelStrength1', 'CorruptionJewelStrength1')])
+        self.assertNotIn('side', jw['corruption'][0])
+        # радиус: собственное свойство базы и что его увеличивает, по ступеням строки «Улучшает радиус до …»
+        self.assertEqual(jw['radius'], {'base': 1000, 'sizes': [
+            {'mod': 'JewelRadiusMedium', 'add': 150, 'step': 1, 'set': 'normal'},
+            {'mod': 'JewelRadiusLarge', 'add': 300, 'step': 2, 'set': 'normal'},
+            {'mod': 'CraftedRadiusVeryLarge', 'add': 500, 'step': 3, 'set': 'crafted'}]})
+        self.assertEqual(jw['tools'], {'corrupt': {'name': 'Vaal Orb', 'drop': 35}})
+        self.assertEqual(jw['catalysts'], {"Refined Tul's Catalyst": {'tag': 'cold', 'drop': 50,
+                                                                       'mods': ['AbyssRadiusCold', 'JewelCold', 'JewelRadiusCold']}})
+        # строки эмоций — в crafted, а не в правилах; ручные правила — как записаны
+        self.assertEqual(jw['rules']['emotions'], {'src': 'poe2db'})
+        self.assertEqual(jw['notes'], ['в правилах катализатор «Refined Nothing», которого нет в таблице предметов игры',
+                                       'в правилах средство «No Such Orb», которого нет в таблице предметов игры',
+                                       'у правила «quality» нет src'])
+
+    def test_jewel_craft_pages(self):
+        """Кусок 3: страница весов на каждую простую базу самоцвета — того же вида, что страницы poe2db: обычные свойства по
+        меткам базы (вес — данных игры: 1, равные — оценка), очернённые (варианты черепа; владык нет), строки эмоций базы;
+        утерянный и база, которой обычным предметом не бывает (drop d), страниц не получают; места — правило класса."""
+        info = self.info()
+        texts, formats = dict(J_TEXTS), dict(J_FORMATS)
+        hand = {'slots': {'magic': {'prefix': 1, 'suffix': 1}, 'rare': {'prefix': 2, 'suffix': 2}, 'src': 'рук.'},
+                'emotions': {'src': 'poe2db', 'rows': [['Diluted Liquid Guilt', 'Sapphire', 'prefix', '(5—15)% increased Cold Damage'],
+                                                       ['Liquid Disgust', 'Sapphire', 'suffix', 'Recover (1—2)% of maximum Life on Kill']]}}
+        bases = build.build_bases(J_ITEMS)
+        bound, more = build.bind_emotions(hand['emotions']['rows'], bases, J_MODS, texts, info, J_REFS, J_WRAPS, J_CONDS)
+        build.add_radius_texts(texts, formats, J_WRAPS, build.radius_line_keys(J_MODS, texts, info['kinds'], bound))
+        fams = build.build_mods(J_MODS, texts, formats, info)
+        jw = build.build_jewels(hand, J_ITEMS, J_MODS, texts, formats, info, bound, more)
+        pages, notes = build.jewel_pages(bases, J_MODS, fams, jw)
+        self.assertEqual(notes, [])
+        self.assertEqual(sorted(pages), ['Jewel_Emerald', 'Jewel_Sapphire'])
+        sap = pages['Jewel_Sapphire']
+        self.assertEqual((sap['class'], sap['bases'], sap['equal'], sap['reveal'], sap['slots']),
+                         ('Jewel', ['Sapphire'], True, 'desecrated', {'magic': 1, 'rare': 2}))
+        self.assertEqual([(m['id'], m['side'], m['w'], m['fams']) for m in sap['normal']],
+                         [('JewelCold', 'P', 1, ['ColdDamagePercentage']), ('JewelLifeOnKill', 'S', 1, ['LifeOnKill'])])
+        self.assertEqual(sap['normal'][0]['st'], [['cold_damage_+%', 5, 15]])
+        # очернённые — только простые (у утерянного — обёртка радиуса), род — своей группой (варианты раскрытия разные)
+        self.assertEqual([(m['id'], m['side'], m['fams'], m['w']) for m in sap['desecrated']],
+                         [('AbyssJewelSpell', 'P', ['HybridAbyssSpell'], 1)])
+        self.assertEqual([(m['emotion'], m['id'], m['side']) for m in sap['crafted']],
+                         [('Diluted Liquid Guilt', 'JewelCold', 'P'), ('Liquid Disgust', 'JewelLifeOnKill', 'S')])
+        self.assertEqual((sap['essence'], sap['perfect_essence']), ([], []))
+        # Изумруд: свойства Сапфира на нём не бывают (вес — первая метка базы, как gamedata.fits)
+        self.assertEqual(pages['Jewel_Emerald']['normal'], [])
+        self.assertEqual(build.weight_on([['dexjewel', 1], ['intjewel', 3], ['default', 0]], ['jewel', 'intjewel', 'default']), 3)
+        self.assertEqual(build.weight_on([['default', 0]], ['jewel']), 0)
+        # база, что обычным предметом не бывает (признак d), — без страницы
+        bases['Jewels/JewelInt']['drop'] = 'd'
+        self.assertEqual(sorted(build.jewel_pages(bases, J_MODS, fams, jw)[0]), ['Jewel_Emerald'])
+
+    def test_drop_flags_of_another_source(self):
+        """Признак «падает обычным предметом» из другого источника (drops.json → more, свой src): база, которой в таблице вики
+        нет, его получает; признак вики он не перекрывает."""
+        drops = {'flags': {'Rings/R1': 'n'}, 'more': [{'src': 'poe2db', 'flags': {'Jewels/JewelInt': 'n', 'Rings/R1': 'd'}}]}
+        bases = build.build_bases(J_ITEMS, drops)
+        self.assertEqual(bases['Jewels/JewelInt']['drop'], 'n')
+        self.assertEqual(bases['Jewels/JewelDex']['drop'], '-')
+        rule = json.loads((Path(build.__file__).resolve().parent / 'extra' / 'drops.json').read_text(encoding='utf-8'))
+        for block in rule['more']:
+            self.assertTrue(block['src'] and block['date'] and block['game'])
+            self.assertLessEqual(set(block['flags'].values()), {'n', 'r', 'd'})
+            self.assertFalse(set(block['flags']) & set(rule['flags']))
+
+    def test_radius_lines_in_client_layer(self):
+        """Строка утерянного на языке клиента — обёртка игры этого языка вокруг написаний строки свойства."""
+        import dat_pack
+        import gzip
+        strings = dat_pack.pack_table('ClientStrings', {
+            'en': [{'Id': 'ModStatJewelAddToSmall', 'Text': '[SmallPassive|Small Passive] Skills in Radius also grant {0}'},
+                   {'Id': 'JewelRadiusLabel', 'Text': 'Radius'}, {'Id': 'JewelRadiusLarge', 'Text': 'Large'}],
+            'ru': [{'Id': 'ModStatJewelAddToSmall', 'Text': '[SmallPassive|Малые пассивные] умения в радиусе также дают: {0}'},
+                   {'Id': 'JewelRadiusLabel', 'Text': 'Радиус'}, {'Id': 'JewelRadiusLarge', 'Text': 'Большой'}]}, ['Id', 'Text'])
+        empty = lambda name, cols: dat_pack.pack_table(name, {'en': [], 'ru': []}, cols)      # noqa: E731
+        tabs = {'ClientStrings': strings, 'BaseItemTypes': empty('BaseItemTypes', ['Id', 'Name']),
+                'ItemClasses': empty('ItemClasses', ['Id', 'Name']), 'Characters': empty('Characters', ['Name']),
+                'Ascendancy': empty('Ascendancy', ['Name']),
+                'PassiveSkills': empty('PassiveSkills', ['Id', 'Name', 'PassiveSkillGraphId'])}
+        csd = ('description\r\n\t1 cold_damage_+%\r\n\t2\r\n\t\t1|# "{0}% increased [Cold] Damage"\r\n'
+               '\t\t#|-1 "{0}% reduced [Cold] Damage" negate 1\r\n'
+               '\tlang "Russian"\r\n\t2\r\n\t\t1|# "{0}% увеличение урона от холода"\r\n'
+               '\t\t#|-1 "{0}% уменьшение урона от холода" negate 1\r\n')
+        negated = {}
+        descs = build.parse_csd(csd, negated)
+        cat = {'bases': {}, 'gems': {}, 'lang': {},
+               'mods': {'k': {'lines': ['radius_small:cold_damage_+%', 'cold_damage_+%']}}}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'dat').mkdir()
+            for name, tab in tabs.items():
+                (Path(d) / 'dat' / (name + '.json.gz')).write_bytes(gzip.compress(json.dumps(tab).encode('utf-8')))
+            layers = build.build_client_layers(d, cat, descs, negated, [])
+            self.assertEqual(build.radius_wraps(d), {'small': 'Small Passive Skills in Radius also grant {0}'})
+        ru = layers['ru']
+        self.assertEqual(ru['stats']['radius_small:cold_damage_+%'],
+                         ['Малые пассивные умения в радиусе также дают: #% увеличение урона от холода',
+                          'Малые пассивные умения в радиусе также дают: #% уменьшение урона от холода'])
+        self.assertEqual(ru['less']['radius_small:cold_damage_+%'],
+                         ['Малые пассивные умения в радиусе также дают: #% уменьшение урона от холода'])
+        # подписи копии: «Радиус: Большой»
+        self.assertEqual((ru['copy']['radius'], ru['copy']['radii']), ('Радиус', {'Большой': 'large'}))
+        self.assertEqual(layers['en']['stats']['radius_small:cold_damage_+%'][0],
+                         'Small Passive Skills in Radius also grant #% increased Cold Damage')
+
+
+REAL = Path(__file__).resolve().parent / 'sources'
+
+
+@unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
+                     'нужны catalog/sources (с dat/)')
+class JewelRealDataTest(unittest.TestCase):
+    """Самоцветы на сохранённых источниках проекта: всё, что сборщик знает о них, и ни одного замечания."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = build.build(build.current(REAL), ('ru', 'en'))
+
+    def test_counts_and_no_notes(self):
+        cat = self.cat
+        jewel_bases = sorted(b['name'] for b in cat['bases'].values() if b['class'] == 'Jewel')
+        self.assertEqual(jewel_bases, ['Diamond', 'Emerald', 'Ruby', 'Sapphire', 'Time-Lost Diamond', 'Time-Lost Emerald',
+                                       'Time-Lost Ruby', 'Time-Lost Sapphire', 'Timeless Jewel'])
+        fams = {k: f for k, f in cat['mods'].items() if k.endswith('|misc')}
+        mods = [m for f in fams.values() for m in f['mods']]
+        # 70 + 90 у простых, 72 + 88 у утерянных (файл фактов, раздел 2); у 156 свойств утерянных — обёртка радиуса
+        side = lambda gen, radius: sum(len(f['mods']) for f in fams.values() if f['gen'] == gen          # noqa: E731
+                                       and any(t.endswith('radius_jewel') for m in f['mods'] for t, w in m['on'] if w) == radius)
+        self.assertEqual((side('prefix', False), side('suffix', False), side('prefix', True), side('suffix', True)),
+                         (70, 90, 72, 88))
+        self.assertEqual(len(mods), 320)
+        self.assertEqual(sum(len(f['mods']) for f in fams.values() if f.get('rad')), 156)
+        jw = cat['jewels']
+        self.assertEqual(jw['notes'], [])
+        self.assertEqual((len(jw['desecrated']), len(jw['crafted']), len(jw['corruption']), len(jw['upgraded'])), (44, 96, 11, 7))
+        self.assertEqual(jw['radius']['base'], 1000)
+        self.assertEqual([s['add'] for s in jw['radius']['sizes']], [150, 300, 500])
+        self.assertEqual({k: v['drop'] for k, v in jw['tools'].items() if k in ('corrupt', 'desecrate')},
+                         {'corrupt': 35, 'desecrate': 65})
+        self.assertEqual({v['drop'] for v in jw['catalysts'].values()}, {50})
+
+    def test_jewel_craft_pages_and_tools(self):
+        """Кусок 3: страницы весов четырёх простых баз (наборы по меткам вида — файл фактов, раздел 2), очернённые 29 + 3,
+        признак выпадения по poe2db, средства самоцветов в таблице уровней выпадения «Крафта»."""
+        cat = self.cat
+        pages = {k: p for k, p in cat['craft']['pages'].items() if p['class'] == 'Jewel'}
+        self.assertEqual(sorted(pages), ['Jewel_Diamond', 'Jewel_Emerald', 'Jewel_Ruby', 'Jewel_Sapphire'])
+        side = lambda p, part: tuple(sum(1 for m in p[part] if m['side'] == s) for s in 'PS')     # noqa: E731
+        self.assertEqual({k: side(p, 'normal') for k, p in pages.items()},
+                         {'Jewel_Ruby': (29, 21), 'Jewel_Emerald': (30, 44), 'Jewel_Sapphire': (23, 35), 'Jewel_Diamond': (70, 90)})
+        self.assertEqual({side(p, 'desecrated') for p in pages.values()}, {(29, 3)})
+        self.assertEqual({k: len(p['crafted']) for k, p in pages.items()},
+                         {'Jewel_Ruby': 15, 'Jewel_Emerald': 15, 'Jewel_Sapphire': 15, 'Jewel_Diamond': 35})
+        drop = {b['name']: b['drop'] for b in cat['bases'].values() if b['class'] == 'Jewel'}
+        self.assertEqual(drop, {'Ruby': 'n', 'Emerald': 'n', 'Sapphire': 'n', 'Diamond': 'r', 'Time-Lost Diamond': 'r',
+                                'Timeless Jewel': 'd', 'Time-Lost Ruby': '-', 'Time-Lost Emerald': '-', 'Time-Lost Sapphire': '-'})
+        drops = cat['craft']['drops']
+        # эмоции — только из Делириума, механики карт: пол 65 у тех, кому таблица игры пишет 1 (dropFloor, источник — src)
+        self.assertEqual((drops['Preserved Cranium'], drops['Diluted Liquid Ire'], drops['Concentrated Liquid Isolation']),
+                         (65, 65, 77))
+        self.assertIn('https://poe2db.tw/us/Liquid_Emotions', cat['craft']['rules']['src']['dropFloor'])
+        self.assertEqual(cat['craft']['rules']['bones']['cranium'], {'classes': ['Jewel'], 'preserved': 'Preserved Cranium'})
+
+    def test_words_of_the_russian_client(self):
+        ru = self.cat['lang']['ru']
+        self.assertEqual([ru['bases'][n] for n in ('Ruby', 'Emerald', 'Sapphire', 'Diamond', 'Time-Lost Ruby')],
+                         ['Рубин', 'Изумруд', 'Сапфир', 'Алмаз', 'Утерянный рубин'])
+        self.assertIn('Малые пассивные умения в радиусе также дают: #% увеличение урона от холода',
+                      ru['stats']['radius_small:cold_damage_+%'])
+        self.assertIn('Приспешники имеют #% к сопротивлению всем стихиям', ru['stats']['minion_elemental_resistance_%'])
+        self.assertEqual(ru['copy']['radius'], 'Радиус')
+
+
 if __name__ == '__main__':
     unittest.main()

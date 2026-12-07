@@ -50,6 +50,7 @@ import gamedata
 import heromodel
 import i18n
 import itemstats
+import jewels
 import limits as limits_mod
 import slotstats
 import slotwear
@@ -270,7 +271,7 @@ def line_at(lines, pos):
     return cur
 
 
-def stage_lists(cat, plan, st, pos, tree_lines=None, taken=None):
+def stage_lists(cat, plan, st, pos, tree_lines=None, taken=None, extra=()):
     """Списки статов этапа st (buildstage.effective) на шаге pos: (lists, stats, lowered).
 
       lists   — действующий список каждого слота билда: {слот: {own, order, sum, tie}} — свой список слота на этапе
@@ -281,7 +282,8 @@ def stage_lists(cat, plan, st, pos, tree_lines=None, taken=None):
     В общий список сами добавлены статы базы защиты этапа и атрибуты, которые он назвал (attrs), — в конец
     «складываются», если автор не поставил их сам. Программа стат только понижает: стат, который отменяет узел
     версии дерева этапа (правило void таблицы статов), стоит в «если остальное равно», пока герой узел не взял
-    (taken — id взятых узлов; None — не известно: не взят); стат, который отменил взятый героем узел, не в счёт."""
+    (taken — id взятых узлов; None — не известно: не взят); стат, который отменил взятый героем узел, не в счёт.
+    extra — слоты не из plan['slots'], которым тоже нужен список (самоцветы: jewels.ID)."""
     common = buildstage.groups(st.get('stats'))
     have = {x['id'] for g in buildstage.GROUPS for x in common[g]}
     if cat and cat.get('bases'):
@@ -304,8 +306,8 @@ def stage_lists(cat, plan, st, pos, tree_lines=None, taken=None):
         out['own'] = own
         return out
     mine = st.get('slotStats') or {}
-    lists = {s['id']: (shape(buildstage.groups(mine[s['id']]), True) if isinstance(mine.get(s['id']), dict)
-                       else shape(common, False)) for s in plan.get('slots') or []}
+    lists = {sid: (shape(buildstage.groups(mine[sid]), True) if isinstance(mine.get(sid), dict)
+                   else shape(common, False)) for sid in [s['id'] for s in plan.get('slots') or []] + list(extra)}
     flat = shape(common, False)
     return lists, [x for g in buildstage.GROUPS for x in flat[g]], lowered
 
@@ -325,8 +327,12 @@ def at_step(cat, plan, pos, tree_lines=None, taken=None):
       floors — пороги автора: цели по стату у слота («дух скипетра от 120») — {место: [{stat, min, goal}]}.
               Порогом служит цель периода, который на этом шаге в ходу: цель будущего периода (use впереди) ещё
               не служит, цель, чей срок годности (until) позади, — уже.
+      jewels — слот самоцветов (jewels.at): места — взятые героем гнёзда, номер гнезда, этап, чей список судит
+              самоцветы; его действующий список — lists[jewels.ID] (того этапа). Нет у плана гнёзд, и герой их не
+              брал — поля нет. В slots его нет: слоты — то, что носят по одному предмету (крафт, кукла).
 
     taken — id узлов дерева, которые герой взял (лог): по ним стат, отменённый узлом, не в счёт; None — не известно.
+    Порядок taken — порядок взятия: по нему номера гнёзд, взятых мимо плана.
     Этапов у билда нет — статов нет. Без каталога данных игры вывести из базы защиты нечего: остаются
     список статов этапа, слоты и места."""
     st = stage(plan, pos)
@@ -378,6 +384,20 @@ def at_step(cat, plan, pos, tree_lines=None, taken=None):
     else:
         out.pop('lists', None)
         out.pop('lowered', None)
+    out.pop('jewels', None)
+    jw = jewels.at(cat, plan, pos, taken)
+    if jw is not None:
+        out['jewels'] = jw
+        m = jewels.stage_at(plan, pos)
+        if clean and m is not None:
+            # список того этапа, чей список судит самоцветы (свой слота или общий): у этапа без гнёзд — ближайшего
+            # следующего с гнёздами; позиция — его начало (версия дерева для понижений — его)
+            here = buildstage.number(plan, pos) or 0
+            idx = {s['id']: i for i, s in enumerate(plan.get('steps') or [])}
+            at_j = pos if m == here else idx.get(plan['stages'][m].get('from'), pos)
+            lj, _, _ = stage_lists(cat, plan, buildstage.effective(plan['stages'], m), at_j, tree_lines, taken,
+                                   extra=(jewels.ID,))
+            out['lists'] = dict(lists, **{jewels.ID: lj[jewels.ID]})
     return out
 
 
@@ -411,9 +431,13 @@ def slot_seq(plan, slot):
 
 def hero_keys(plan):
     """Слот -> место в памяти надетого. plan — билд на шаге (at_step): места он уже назвал; у билда
-    «как есть» вещь каждого слота лежит в месте с пустой линией."""
+    «как есть» вещь каждого слота лежит в месте с пустой линией. Самоцветы во взятых гнёздах — тоже вещи героя:
+    «jewels:<узел>» -> «jewels/<узел>» (at_step: jewels.spots) — их числа идут в итоги героя, как у надетого."""
     keys = plan.get('keys') or {}
-    return {s['id']: keys.get(s['id']) or worn_key(s['id']) for s in plan.get('slots') or []}
+    out = {s['id']: keys.get(s['id']) or worn_key(s['id']) for s in plan.get('slots') or []}
+    for sp in (plan.get('jewels') or {}).get('spots') or ():
+        out['%s:%s' % (jewels.ID, sp['node'])] = sp['key']
+    return out
 
 
 def specs(plan):
@@ -431,29 +455,60 @@ class Where(dict):
 
 def carriers(cat, plan):
     """Где какой стат бывает на слотах героя (slotstats.carriers); считается один раз на набор слотов. Вместе
-    с таблицей — действующие списки слотов плана (Where.lists)."""
+    с таблицей — действующие списки слотов плана (Where.lists). Слот самоцветов (jewels.with_slot) считается отдельно
+    (jewels.where — раз на данные игры) и приклеивается последним: счёт слота от других слотов не зависит."""
     sp = specs(plan)
-    key = tuple((a, c) for a, _, c in sp)
+    main = [x for x in sp if x[0] != jewels.ID]
+    key = tuple((a, c) for a, _, c in main)
     cache = cat.setdefault('_carriers', {})
     if key not in cache:
         if len(cache) > 8:
             cache.clear()
-        cache[key] = slotstats.carriers(cat, sp)
-    out = Where(cache[key])
+        cache[key] = slotstats.carriers(cat, main)
+    table = cache[key]
+    jw = [x for x in sp if x[0] == jewels.ID]
+    if jw:
+        part = jewels.where(cat, jw)
+        table = {sid: dict(by, **part[sid]) if part.get(sid) else by for sid, by in table.items()}
+    out = Where(table)
     out.lists = plan.get('lists') if isinstance(plan.get('lists'), dict) else None
     return out
 
 
+def is_source_at(slot, f):
+    """Несёт ли слот стат сам (slotstats.is_source: аффиксом, свойством базы, её встроенным свойством); слот самоцветов —
+    своим обычным свойством, в том числе строкой слоя («увеличением»): то же знание, каким редактор называет вид
+    (jewels.carries)."""
+    return slotstats.is_source(f) or (slot == jewels.ID and jewels.carries(f))
+
+
+def spec_lines(cat, spec):
+    """Строки свойств игры (ключи gamedata.affix_lines — то, из чего редактор заводит свой стат), которые бывают
+    аффиксом на базах описания слота spec («Gloves int_armour», «Jewel intjewel»): семейство свойств ложится на метки баз
+    (gamedata.tiers) — то же знание, что у статов слота (slotstats.carriers). Раз на данные игры и описание."""
+    memo = cat.setdefault('_spec_lines', {})
+    if spec not in memo:
+        pick = gamedata.affix_lines(cat)
+        sets = gamedata.tag_sets(cat, spec)
+        got = set()
+        for fam in (cat.get('mods') or {}).values():
+            if sets and not fam.get('rad') and any(gamedata.tiers(fam, ts) for ts in sets):
+                got.update(k for k in fam.get('lines') or () if k in pick)
+        memo[spec] = frozenset(got)
+    return memo[spec]
+
+
 def source_slots(table, sid):
-    """Слоты, которые несут стат сами: аффиксом, свойством базы или её встроенным свойством."""
-    return [slot for slot, f in (table.get(sid) or {}).items() if slotstats.is_source(f)]
+    """Слоты, которые несут стат сами: аффиксом, свойством базы или её встроенным свойством; слот самоцветов — и строкой
+    слоя (is_source_at)."""
+    return [slot for slot, f in (table.get(sid) or {}).items() if is_source_at(slot, f)]
 
 
 def sure_slots(table, sid):
     """Слоты, которые несут стат наверняка: он бывает на предмете любого класса, который в слоте носят
     (slotstats.is_sure). Оружие, где принимается любой из четырёх классов, а стат бывает только на скипетре, —
-    не из них."""
-    return [slot for slot, f in (table.get(sid) or {}).items() if slotstats.is_sure(f)]
+    не из них. Слот самоцветов, что несёт стат только строкой слоя, — не наверняка (jewels.where: every)."""
+    return [slot for slot, f in (table.get(sid) or {}).items() if is_source_at(slot, f) and f.get('every', True)]
 
 
 def is_scarce(table, sid):
@@ -490,7 +545,7 @@ def may_carry(table, sid, slot, cls):
     либо класс предмета — из тех, на которых слот его несёт (slotstats.carriers: every, on). Класс не известен —
     считается, что бывает."""
     f = (table.get(sid) or {}).get(slot)
-    return slotstats.is_source(f) and (f.get('every', True) or cls is None or cls in (f.get('on') or ()))
+    return is_source_at(slot, f) and (f.get('every', True) or cls is None or cls in (f.get('on') or ()))
 
 
 def class_word(cat, cls, lang='ru'):
@@ -511,7 +566,9 @@ def stage_rare(cat, plan, tree_lines=None, lang='ru'):
     и стат, редкий хотя бы на части этапа, назван редким на всех таких слотах; порядок слотов — как
     у билда. Слот, который несёт стат не наверняка (в нём носят предметы нескольких классов, а стат бывает не
     на всех), назван с этими классами: «Оружие (скипетры)» — в счёт редкости он не идёт (is_scarce).
-    Этап, на который не приходится ни одного шага, пропущен. Нет каталога или этапов — {}."""
+    Этап, на который не приходится ни одного шага, пропущен. Нет каталога или этапов — {}.
+    На этапе, где в версии дерева есть гнёзда, самоцветы — тоже слот (jewels): назван словом клиента («Самоцветы»),
+    без классов в скобках — класс у них один, а вид самоцвета называет свой список слота."""
     stages = plan.get('stages') or []
     table = ((cat or {}).get('stats') or {}).get('stats')
     if not stages or not table or not cat.get('bases'):
@@ -520,6 +577,7 @@ def stage_rare(cat, plan, tree_lines=None, lang='ru'):
     # шаги, с которых в каком-нибудь слоте носят другую вещь: набор слотов меняется только на них
     turns = {at for lines in slot_lines(plan).values() for at, _, _ in lines if at > 0}
     names = [(s['id'], s.get('name') or s['id']) for s in plan.get('slots') or []]
+    socks = jewels.stage_sockets(plan)
     out = {}
     for n, st in enumerate(stages):
         # у маршрута без шагов действует только первый этап — как до начала забега
@@ -527,23 +585,25 @@ def stage_rare(cat, plan, tree_lines=None, lang='ru'):
         if not mine:
             continue
         found, part = {}, {}       # стат -> слоты; (стат, слот) -> классы, на которых он бывает, если не на всех
+        here = names + ([(jewels.ID, jewels.class_word(cat, lang))] if socks.get(st['id']) else [])
         for pos in mine[:1] + [i for i in mine[1:] if i in turns]:
-            where = carriers(cat, at_step(cat, plan, pos, tree_lines))
+            at = at_step(cat, plan, pos, tree_lines)
+            where = carriers(cat, jewels.with_slot(at) if socks.get(st['id']) else at)
             for sid in table:
                 if is_scarce(where, sid):
                     slots = source_slots(where, sid)
                     found.setdefault(sid, set()).update(slots)
                     for slot in slots:
-                        if not where[sid][slot].get('every', True):
+                        if not where[sid][slot].get('every', True) and slot != jewels.ID:
                             part.setdefault((sid, slot), set()).update(where[sid][slot].get('on') or ())
         said = lambda sid, slot, name: name if (sid, slot) not in part else '%s (%s)' % (     # noqa: E731
             name, ', '.join(sorted(i18n.low(class_word(cat, c, lang), lang) for c in part[(sid, slot)])))
-        out[st['id']] = {sid: list(dict.fromkeys(said(sid, slot, name) for slot, name in names if slot in slots))
+        out[st['id']] = {sid: list(dict.fromkeys(said(sid, slot, name) for slot, name in here if slot in slots))
                          for sid, slots in found.items()}
     return out
 
 
-def stage_view(cat, plan, tree_lines=None):
+def stage_view(cat, plan, tree_lines=None, lang='ru'):
     """Списки статов этапов по слотам — для редактора (блок «по слотам» этапа и строка «Сравниваем по» карточки
     слота): {id этапа: {carry — {слот: [статы, которые бывают на слоте]}, lists — {слот: {own, order, sum, tie}}
     действующий список слота (slot_list) уже только со статами, которые на слоте бывают (id), lowered — {стат: узел}:
@@ -551,7 +611,10 @@ def stage_view(cat, plan, tree_lines=None):
 
     Бывает ли стат на слоте — по всем шагам этапа, где в слотах меняется вещь (классы периодов слота, объединение):
     слот несёт его сам — аффиксом, свойством базы или её встроенным свойством (source_slots). Этап, на который не
-    приходится ни одного шага, пропущен. Нет каталога или этапов, или раздел этапов прежнего вида — {}."""
+    приходится ни одного шага, пропущен. Нет каталога или этапов, или раздел этапов прежнего вида — {}.
+    На этапе, где в версии дерева есть гнёзда, есть и слот самоцветов (jewels.ID): что он несёт — строки свойств
+    простых видов, аффиксом или «увеличением» (jewels.carry); kinds — {стат: [вид словом на языке lang]} — на каком
+    виде стат бывает («Сапфир»); sockets — сколько гнёзд в версии дерева этапа."""
     stages = plan.get('stages') or []
     table = ((cat or {}).get('stats') or {}).get('stats')
     if not stages or not table or not cat.get('bases') or not buildstage.clean(stages):
@@ -559,12 +622,14 @@ def stage_view(cat, plan, tree_lines=None):
     by = buildstage.per_step(plan)
     turns = {at for lines in slot_lines(plan).values() for at, _, _ in lines if at > 0}
     slots = [s['id'] for s in plan.get('slots') or []]
+    socks = jewels.stage_sockets(plan)
     out = {}
     for n, st in enumerate(stages):
         mine = [i for i, m in enumerate(by) if m == n] if by else ([None] if n == 0 else [])
         if not mine:
             continue
         carry, first = {s: set() for s in slots}, None
+        props = {s: set() for s in slots}
         for pos in mine[:1] + [i for i in mine[1:] if i in turns]:
             at = at_step(cat, plan, pos, tree_lines)
             first = first or at
@@ -573,13 +638,35 @@ def stage_view(cat, plan, tree_lines=None):
                 for slot in source_slots(where, sid):
                     if slot in carry:
                         carry[slot].add(sid)
+            # свойства игры, которые несут базы слота (поле своего списка слота: выбранное станет своим статом)
+            for slot, _name, spec in specs(at):
+                if slot in props:
+                    props[slot].update(spec_lines(cat, spec))
         lists = {}
         for slot in slots:
             lst = slot_list(first, slot)
             lists[slot] = dict({g: [x['id'] for x in lst[g] if x['id'] in carry[slot]] for g in buildstage.GROUPS},
                                own=lst['own'])
         out[st['id']] = {'carry': {s: sorted(v) for s, v in carry.items()}, 'lists': lists,
-                         'lowered': {sid: why['node'] for sid, why in (first.get('lowered') or {}).items()}}
+                         'lowered': {sid: why['node'] for sid, why in (first.get('lowered') or {}).items()},
+                         'props': {s: sorted(v) for s, v in props.items() if v}}
+        here = socks.get(st['id'])
+        if here and isinstance((first.get('lists') or {}).get(jewels.ID), dict):
+            jc = jewels.carry(cat)
+            lst = slot_list(first, jewels.ID)
+            out[st['id']]['carry'][jewels.ID] = sorted(jc)
+            out[st['id']]['lists'][jewels.ID] = dict({g: [x['id'] for x in lst[g] if x['id'] in jc] for g in buildstage.GROUPS},
+                                                     own=lst['own'])
+            words = jewels.kind_words(cat, lang)
+            out[st['id']]['kinds'] = {sid: [words.get(k, k) for k in ks] for sid, ks in jc.items()}
+            out[st['id']]['kindLines'] = jewels.lines(cat, lang)
+            # свойства игры простых самоцветов — по виду (обычные свойства: очернённых без обычной пары и ремесленных
+            # строк эмоций в семействах каталога нет); у строки — на каком виде она бывает, словами клиента
+            by_kind = {k: spec_lines(cat, '%s %s' % (jewels.CLASS, k)) for k in jewels.SIMPLE}
+            keys = sorted(set().union(*by_kind.values()))
+            out[st['id']]['props'][jewels.ID] = keys
+            out[st['id']]['propKinds'] = {key: [words.get(k, k) for k in jewels.SIMPLE if key in by_kind[k]] for key in keys}
+            out[st['id']]['sockets'] = len(here)
     return out
 
 
@@ -1000,7 +1087,7 @@ def shortfall(cat, plan, slot, key, item, worn, extra, hero=None, limits=None, l
     gone = [k for k in gone or () if k != key and k in (worn or {})]
     leave = [(itemstats.passport(cat, worn[k]['item']) or EMPTY, worn[k]['item'].get('cls_id')) for k in gone]
     others = [(itemstats.passport(cat, worn[k]['item']) or EMPTY, worn[k]['item'].get('cls_id'))
-              for s, k in keys.items() if k in (worn or {}) and s != slot and k not in gone]
+              for s, k in keys.items() if k in (worn or {}) and s != slot and k != key and k not in gone]
     tot_now = tot_new = None
     if hero is not None:
         tot_now = heromodel.totals(cat, hero, others + ([(old, entry['item'].get('cls_id'))] if entry else []) + leave)
@@ -1039,13 +1126,17 @@ def affix_bar(cat, table, want, where, slot, item, ilvl=None):
     (число на вещи к лучшему, какое сейчас бывает у этого аффикса на такой базе; 0 — аффикс билду не
     нужен), rare — он несёт редкий для слота стат, free — место под аффикс свободно. Сначала редкие,
     потом по силе, потом бесполезные, в конце свободные. None — у вещи не видно аффиксов (простая
-    копия, уникальная вещь)."""
-    room = AFFIXES.get(item.get('rarity'))
+    копия, уникальная вещь). Самоцвет: мест у него меньше (правило класса каталога — jewels.affix_room), а его
+    свойства — почти все «% увеличение» стата: любая строка, которой стат из списка его считает (itemstats.stat_feeds:
+    «увеличение», от фокуса в руках, предел), тоже работает на билд."""
+    jewel = jewels.is_jewel(item)
+    room = jewels.affix_room(cat, item.get('rarity')) if jewel else AFFIXES.get(item.get('rarity'))
     if not item.get('advanced') or room is None:
         return None
     by_game = {}
     for w in want:
-        for gid in (table[w['id']].get('ids') or []) + (table[w['id']].get('local') or []):
+        t = table[w['id']]
+        for gid in (t.get('ids') or []) + (t.get('local') or []) + (sorted(itemstats.stat_feeds(cat).get(w['id']) or ()) if jewel else []):
             by_game.setdefault(gid, w['id'])
     idx = itemstats.line_index(cat, item.get('lang'))
     tags = item.get('tags') or []
@@ -1304,7 +1395,7 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
     if leave:
         worn_stats = passport_sums([old] + [p for p, _ in leave])
     # остальные вещи героя — как есть: их вставки на месте и в порог сопротивлений идут
-    them = [worn[k]['item'] for s, k in keys.items() if k in (worn or {}) and s != slot and k not in gone]
+    them = [worn[k]['item'] for s, k in keys.items() if k in (worn or {}) and s != slot and k != key and k not in gone]
     # крафт (prep с ключом slot): у места на весь счёт постоянны остальное надетое, где какой стат бывает, номера статов,
     # редкость статов и суммы остального надетого — раз на место (остальное надетое сверяется по самим предметам)
     setup = prep.get('slot')

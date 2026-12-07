@@ -3,7 +3,7 @@
  "src": "poe2wiki, таблица Cargo «items» (поля metadata_id, drop_enabled, is_drop_restricted; rarity_id=\"normal\"): 915 записей, после снятия дублей — 904; сняты ведущей сессией крафта через браузер программы",
  "date": "2026-12-03",
  "game": "0.5.5.10",
- "note": "Падает ли база обычным предметом. В файлах игры такого признака нет (проверка ведущей 03.12.2026: BaseItemTypes, метки баз, таблицы, что называют базы) — источник вики. Ключ — путь базы в данных игры без «Metadata/Items/» (как в bases.json). n — падает обычным предметом; r — только особым путём (вики: «Drop restricted»); d — не падает (вики: «Drop disabled»: база только уникальных предметов или не выпущена). Базы, которой здесь нет, вики не знает: она не выпущена — считается, что не падает. catalog/build.py пишет признак базе полем drop (нет записи — «-»); что искать — только базы с n (planner/craftdesk.py, Desk.searchable). На каждую версию игры таблицу перечитывают (порядок дня выхода версии — catalog/refresh.py); game — версия игры, под которую она снята.",
+ "note": "Падает ли база обычным предметом. В файлах игры такого признака нет (проверка ведущей 03.12.2026: BaseItemTypes, метки баз, таблицы, что называют базы) — источник вики. Ключ — путь базы в данных игры без «Metadata/Items/» (как в bases.json). n — падает обычным предметом; r — только особым путём (вики: «Drop restricted»); d — не падает (вики: «Drop disabled»: база только уникальных предметов или не выпущена). Базы, которой здесь нет, вики не знает: она не выпущена — считается, что не падает. catalog/build.py пишет признак базе полем drop (нет записи — «-»); что искать — только базы с n (planner/craftdesk.py, Desk.searchable). На каждую версию игры таблицу перечитывают (порядок дня выхода версии — catalog/refresh.py); game — версия игры, под которую она снята. Блок more — признаки баз, которых в таблице вики нет, из другого источника (свой src и date у каждого блока); при пересъёмке таблицы вики блок more переносят как есть, на новую версию игры перечитывают его источник.",
  "flags": {
   "Amulets/FourAmulet1": "n",
   "Amulets/FourAmulet10": "n",
@@ -909,5 +909,20 @@
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword7": "d",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword8": "r",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword9": "r"
- }
+ },
+ "more": [
+  {
+   "src": "poe2db.tw/us/<база> — страницы девяти баз самоцветов (Ruby, Emerald, Sapphire, Diamond, Time-Lost_Ruby, Time-Lost_Emerald, Time-Lost_Sapphire, Time-Lost_Diamond, Timeless_Jewel), прочитаны 2026-12-07 (кусок 3 работы «Самоцветы»; вики автоматическое чтение не пускает, в таблице Cargo «items» снимка 03.12 самоцветов нет). Рубин, Изумруд, Сапфир: DropLevel 20, метки not_for_sale нет — n. Алмаз: not_for_sale, рецепт верстака «Diamond | 1x Ruby 1x Emerald 1x Sapphire» — r (только особым путём); утерянный Алмаз — так же из трёх утерянных — r. Вневременной: not_for_sale, на странице — только таблица уникальных (Alternate Passive), рецепта нет; в данных игры (uniques.json) эта база — у двух уникальных (Heroic Tragedy, Undying Hate) — d. Утерянные Рубин, Изумруд, Сапфир: not_for_sale, откуда берутся, страница не говорит — признака нет («не известно»).",
+   "date": "2026-12-07",
+   "game": "0.5.5.10",
+   "flags": {
+    "Jewels/JewelStr": "n",
+    "Jewels/JewelDex": "n",
+    "Jewels/JewelInt": "n",
+    "Jewels/JewelDiamond": "r",
+    "Jewels/JewelRadiusDiamond": "r",
+    "Jewels/JewelTimeless": "d"
+   }
+  }
+ ]
 }

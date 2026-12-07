@@ -185,7 +185,31 @@ class LibraryFilesTest(Lib):
             data = json.loads(json.dumps(planlib.bundle(self.plans, 'dov'), ensure_ascii=False))
             self.assertEqual(data['version'], version, extra)
             planlib.parse_bundle(data)          # принимается
-        self.assertEqual(planlib.NEWEST, 3)
+        self.assertGreaterEqual(planlib.NEWEST, 3)
+
+    def test_file_version_4_when_a_stage_lists_jewels(self):
+        """Кусок 2 «Самоцветы»: у этапа свой список статов для самоцветов (slotStats.jewels) — файл плана версии 4: слота
+        самоцветов прежняя программа не знает и на таком файле должна сказать «файл плана новее программы: обновите
+        программу», а не замечание о полях. Свой список другого слота — по-прежнему 2; цена духа — 3. Читаются 1–4."""
+        folder = self.plan('dov', 'HC SSF · DoV')
+        stage = {'id': 'maps', 'name': 'Карты', 'stats': {'order': ['es'], 'sum': [], 'tie': []}}
+        for own, version in (({'body': {'order': ['es'], 'sum': [], 'tie': []}}, 2),
+                             ({'jewels': {'order': ['es'], 'sum': [], 'tie': []}}, 4)):
+            (folder / 'build.json').write_text(text(dict(build('HC SSF · DoV'), stages=[dict(stage, slotStats=own)])),
+                                               encoding='utf-8')
+            data = json.loads(json.dumps(planlib.bundle(self.plans, 'dov'), ensure_ascii=False))
+            self.assertEqual(data['version'], version, own)
+            planlib.parse_bundle(data)          # принимается
+        self.assertEqual(planlib.NEWEST, 4)
+        # прежняя программа (читала 1–3) этот файл не примет — словами «обновите программу»
+        old = planlib.NEWEST
+        try:
+            planlib.NEWEST = 3
+            with self.assertRaises(ValueError) as e:
+                planlib.parse_bundle(data)
+            self.assertEqual(str(e.exception), 'файл плана новее программы: обновите программу')
+        finally:
+            planlib.NEWEST = old
 
     def test_what_is_not_a_plan_file_is_refused(self):
         self.plan('dov', 'HC SSF · DoV')

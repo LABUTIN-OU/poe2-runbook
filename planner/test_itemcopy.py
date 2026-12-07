@@ -654,5 +654,230 @@ class ClientLanguageTest(unittest.TestCase):
         self.assertEqual(req, {'level': 36, 'str': 54})
 
 
+# Самоцветы автора из русского клиента (Ctrl+Alt+C, 2026-12-07): work/jewels/samples/ — по ним сверен вид копии самоцвета.
+JEWEL_HINT = ('Поместите в доступное гнездо для самоцветов на дереве пассивных умений. Чтобы вынуть из гнезда, щёлкните по '
+              'нему правой кнопкой мыши.')
+SAPPHIRES = [
+    '''Класс предмета: Самоцветы
+Редкость: Редкий
+Колючее мерцание
+Сапфир
+--------
+Уровень предмета: 76
+--------
+{ Префикс "Мистический" (Уровень: 1) — Урон, Чародейский }
+15(5-15)% увеличение урона от чар
+{ Префикс "Распространяющий" (Уровень: 1) — Чародейский, Проклятие }
+10(8-12)% увеличение области действия проклятий
+{ Суффикс "зачарования" (Уровень: 1) — Чародейский, Скорость }
+3(2-4)% повышение скорости сотворения чар
+{ Суффикс "акклиматизации" (Уровень: 1) — Стихийный, Огонь, Холод, Молния, Сопротивление, Приспешник }
+Приспешники имеют +9(5-10)% к сопротивлению всем стихиям
+--------
+''' + JEWEL_HINT,
+    '''Класс предмета: Самоцветы
+Редкость: Редкий
+Отвратительная звезда
+Сапфир
+--------
+Уровень предмета: 79
+--------
+{ Префикс "Застывающий" (Уровень: 1) — Урон, Стихийный, Холод }
+6(5-15)% увеличение урона от холода
+{ Префикс "Безмятежный" (Уровень: 1) — Энергетический щит }
+14(10-15)% ускорение начала перезарядки энергетического щита
+{ Суффикс "дикости" (Уровень: 1) — Скорость }
+4(2-4)% повышение скорости умений будучи превращенным
+{ Суффикс "акклиматизации" (Уровень: 1) — Стихийный, Огонь, Холод, Молния, Сопротивление, Приспешник }
+Приспешники имеют +5(5-10)% к сопротивлению всем стихиям
+--------
+''' + JEWEL_HINT,
+    '''Класс предмета: Самоцветы
+Редкость: Редкий
+Проклятый хрусталь
+Сапфир
+--------
+Уровень предмета: 76
+--------
+{ Префикс "Мерцающий" (Уровень: 1) — Энергетический щит }
+19(10-20)% увеличение максимума энергетического щита
+{ Префикс "Вздрагивающий" (Уровень: 1) — Стихийный, Молния, Состояние }
+15(10-15)% увеличение силы накладываемого вами шока
+{ Суффикс "барьеров" (Уровень: 1) }
+Дарует дополнительный порог оглушения в размере 11(5-15)% от максимума энергетического щита
+{ Суффикс "закалки" (Уровень: 1) — Состояние }
+Дарует дополнительный порог состояний в размере 14(5-15)% от максимума энергетического щита
+--------
+''' + JEWEL_HINT,
+    '''Класс предмета: Самоцветы
+Редкость: Редкий
+Племенной узор
+Сапфир
+--------
+Уровень предмета: 22
+--------
+{ Префикс "Хаотический" (Уровень: 1) — Урон, Хаос }
+7(7-13)% увеличение урона хаосом
+{ Префикс "Жертвенный" (Уровень: 1) — Здоровье, Приспешник }
+22(15-25)% увеличение максимума здоровья подношений
+{ Суффикс "ледников" (Уровень: 1) — Стихийный, Холод, Состояние }
+17(10-20)% повышение скорости накопления шкалы заморозки боевыми посохами
+{ Суффикс "паралича" (Уровень: 1) — Стихийный, Молния, Состояние }
+25(15-25)% увеличение длительности шока
+--------
+''' + JEWEL_HINT,
+]
+
+
+def _real_catalogue():
+    import gamedata
+    return gamedata.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'catalog', 'data'))
+
+
+class JewelCopyTest(unittest.TestCase):
+    """Копия самоцвета из русского клиента на настоящем каталоге: класс «Самоцветы» -> база -> вид; у каждой строки —
+    семейство, сторона, ступень и свойство игры (mod); паспорт кладёт строки в статы героя теми же слоями, что узлы
+    дерева."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = _real_catalogue()
+        if not cls.cat or not cls.cat.get('jewels'):
+            raise unittest.SkipTest('в каталоге нет самоцветов')
+        itemcopy.use_catalog(cls.cat)
+
+    @classmethod
+    def tearDownClass(cls):
+        itemcopy.use_catalog(None)
+
+    def copy(self, text):
+        return itemcopy.identify(self.cat, itemcopy.parse(text))
+
+    def test_authors_sapphires(self):
+        want = [
+            [('prefix', 'WeaponSpellDamage', 'JewelSpellDamage'), ('prefix', 'CurseAreaOfEffect', 'JewelCurseArea'),
+             ('suffix', 'IncreasedCastSpeed', 'JewelCastSpeed'), ('suffix', 'MinionElementalResistance', 'JewelMinionResistances')],
+            [('prefix', 'ColdDamagePercentage', 'JewelColdDamage'), ('prefix', 'EnergyShieldDelay', 'JewelEnergyShieldDelay'),
+             ('suffix', 'ShapeshiftSkillSpeedForJewel', 'JewelShapeshiftSpeed'),
+             ('suffix', 'MinionElementalResistance', 'JewelMinionResistances')],
+            [('prefix', 'GlobalEnergyShieldPercent', 'JewelEnergyShield'), ('prefix', 'ShockEffect', 'JewelShockEffect'),
+             ('suffix', 'StunThresholdfromEnergyShield', 'JewelStunThresholdfromEnergyShield'),
+             ('suffix', 'AilmentThresholdfromEnergyShield', 'JewelAilmentThresholdfromEnergyShield')],
+            [('prefix', 'IncreasedChaosDamage', 'JewelChaosDamage'), ('prefix', 'OfferingLife', 'JewelOfferingLife'),
+             ('suffix', 'QuarterstaffFreezeBuildup', 'JewelQuarterstaffFreezeBuildup'), ('suffix', 'ShockDuration', 'JewelShockDuration')]]
+        for text, mods, ilvl in zip(SAPPHIRES, want, (76, 79, 76, 22)):
+            item = self.copy(text)
+            self.assertEqual((item['cls'], item['cls_id'], item['base_en'], item['rarity'], item['ilvl'], item['corrupted']),
+                             ('Самоцветы', 'Jewel', 'Sapphire', 'rare', ilvl, False))
+            # семейство самоцвета — с доменом игры в ключе; ступень одна — «Уровень: 1»
+            self.assertEqual([(m['gen'], m['fam'].split('|')[0], m['mod']) for m in item['mods']], mods)
+            self.assertTrue(all(m['fam'].endswith('|misc') and m['tier'] == 1 and m['kind'] == 'explicit' and 'how' not in m
+                                for m in item['mods']))
+            # подсказка «Поместите в доступное гнездо…» — строкой без свойства, как подсказки прочих предметов
+            self.assertEqual([p['text'] for p in item['plain']], [JEWEL_HINT])
+            self.assertNotIn('radius', item)
+        # заголовок без меток («{ Суффикс "барьеров" (Уровень: 1) }») — свойство как свойство
+        self.assertEqual(self.copy(SAPPHIRES[2])['mods'][2]['tags'], [])
+
+    def test_lines_that_are_not_ordinary(self):
+        """Строки, которые не из обычного набора вида: ремесленная (жидкая эмоция), очернённая, зачарование осквернения;
+        утерянный с радиусом и строками в обёртке. Вид заголовков — как у вещей (копии таких самоцветов у автора ещё нет)."""
+        ru = self.cat['lang']['ru']['stats']
+
+        def line(key, *nums):
+            out = ru[key][0]
+            for n in nums:
+                out = out.replace('#', n, 1)
+            return out
+        text = '\n'.join([
+            'Класс предмета: Самоцветы', 'Редкость: Редкий', 'Имя', 'Сапфир', '--------', 'Уровень предмета: 80', '--------',
+            '{ Ремесленное Префикс "" (Уровень: 1) }', line('local_maximum_suffixes_allowed_+', '+1'),
+            '{ Ремесленное Суффикс "" (Уровень: 1) }', line('recover_%_maximum_life_on_kill', '2(1-2)'),
+            '{ Очернённое Префикс "Беспросветный" (Уровень: 1) — Защита, Урон }',
+            line('physical_damage_reduction_rating_+%', '7(5-10)'), line('spell_damage_+%', '6(4-8)'),
+            '--------', '{ Улучшение от осквернения }', line('additional_strength', '+15'), '--------', 'Осквернено'])
+        item = self.copy(text)
+        got = [(m['kind'], m['gen'], m.get('how'), m.get('fam'), m.get('mod')) for m in item['mods']]
+        self.assertEqual(got, [
+            ('explicit', 'prefix', 'crafted', None, 'CraftedJewelAdditionalSuffixAllowed'),
+            # жизнь при убийстве — из набора Сапфира: семейство есть, свойство — его ступень
+            ('explicit', 'suffix', 'crafted', 'MaximumLifeOnKillPercent|suffix|recover_%_maximum_life_on_kill|misc',
+             'JewelLifeonKill'),
+            ('explicit', 'prefix', 'desecrated', None, 'AbyssModJewelPrefixSpellDamageArmour'),
+            # число решает, обычное зачарование или усиленное сферой Югула
+            ('enchant', None, None, None, 'CorruptionUpgradeJewelStrength1')])
+        self.assertTrue(item['corrupted'])
+        weak = self.copy(text.replace(line('additional_strength', '+15'), line('additional_strength', '+5')))
+        self.assertEqual(weak['mods'][3]['mod'], 'CorruptionJewelStrength1')
+        # у Изумруда жизнь при убийстве — не своего набора: семейства нет, свойство — строка ремесленных свойств эмоций
+        emerald = self.copy(text.replace('\nСапфир\n', '\nИзумруд\n'))
+        self.assertEqual((emerald['base_en'], emerald['mods'][1].get('fam'), emerald['mods'][1].get('mod')),
+                         ('Emerald', None, 'JewelLifeonKill'))
+        lost = '\n'.join([
+            'Класс предмета: Самоцветы', 'Редкость: Редкий', 'Имя', 'Утерянный сапфир', '--------', 'Радиус: Большой',
+            '--------', 'Уровень предмета: 80', '--------',
+            '{ Префикс "Великий" (Уровень: 1) }', ru['local_jewel_display_radius_change'][1],
+            '{ Префикс "Леденящий" (Уровень: 1) — Урон, Стихийный, Холод }', line('radius_small:cold_damage_+%', '2(1-2)')])
+        item = self.copy(lost)
+        self.assertEqual((item['base_en'], item['radius']), ('Time-Lost Sapphire', 'large'))
+        self.assertEqual([(m['fam'].split('|')[2], m['mod']) for m in item['mods']], [
+            ('local_jewel_effect_base_radius local_jewel_display_radius_change', 'JewelRadiusLargeSize'),
+            ('radius_small:cold_damage_+%', 'JewelRadiusColdDamage')])
+        self.assertEqual(self.cat['mods'][item['mods'][1]['fam']]['rad'], 'small')
+
+    def test_passport_layers_like_tree_nodes(self):
+        import heromodel
+        import itemstats
+        item = self.copy(SAPPHIRES[2])
+        p = itemstats.passport(self.cat, item)
+        # «19% увеличение максимума ЭЩ» самоцвета — тот же слой, что у узла дерева с тем же свойством игры
+        node = heromodel.node_parts(self.cat, {'n': [['maximum_energy_shield_+%', 19]]}, ['n'])
+        self.assertEqual([(x['stat'], x['layer'], x['v']) for x in p['layered']], [('es', 'inc', 19)])
+        self.assertEqual(node['es']['inc'], [(19, 'tree')])
+        self.assertEqual(p['affixes'], {'prefix': 2, 'suffix': 2})
+        # зачарование осквернения «+15 к силе» — плоско, как узел «+15 к силе»
+        corrupt = self.copy('\n'.join(['Класс предмета: Самоцветы', 'Редкость: Редкий', 'Имя', 'Сапфир', '--------',
+                                       'Уровень предмета: 80', '--------', '{ Улучшение от осквернения }', '+15 к силе',
+                                       '--------', 'Осквернено']))
+        q = itemstats.passport(self.cat, corrupt)
+        self.assertEqual(q['parts']['str'], [{'v': 15, 'src': 'enchant', 'text': '+15 к силе'}])
+        self.assertEqual(heromodel.node_parts(self.cat, {'n': [['additional_strength', 15]]}, ['n'])['str']['flat'],
+                         [(15, 'tree')])
+        # строка радиуса утерянного в стат героя напрямую не идёт: её даёт каждый узел в радиусе
+        lost = self.copy('\n'.join(['Класс предмета: Самоцветы', 'Редкость: Редкий', 'Имя', 'Утерянный сапфир', '--------',
+                                    'Уровень предмета: 80', '--------', '{ Префикс "Мерцающий" (Уровень: 1) }',
+                                    'Малые пассивные умения в радиусе также дают: 2(2-3)% увеличение максимума '
+                                    'энергетического щита']))
+        r = itemstats.passport(self.cat, lost)
+        self.assertEqual((r['stats'], r['layered'], r['other']), ({}, [], 1))
+
+    def test_quality_and_its_kind(self):
+        import itemstats
+        # вид качества от катализатора — как его пишет клиент (точных слов копии самоцвета пока нет: здесь — по образцу)
+        text = SAPPHIRES[2].replace('--------\nУровень предмета: 76',
+                                    '--------\nКачество (свойства защиты): +20% (augmented)\n--------\nУровень предмета: 76')
+        p = itemstats.passport(self.cat, self.copy(text))
+        self.assertEqual((p['props'], p['kinds']), ({'quality': 20}, {'quality': 'свойства защиты'}))
+        plain = itemstats.passport(self.cat, self.copy(SAPPHIRES[2].replace(
+            '--------\nУровень предмета: 76', '--------\nКачество: +7%\n--------\nУровень предмета: 76')))
+        self.assertEqual(plain['props'], {'quality': 7})
+        self.assertNotIn('kinds', plain)
+
+    def test_own_stats_take_jewel_lines_but_not_radius_lines(self):
+        import gamedata
+        lines = gamedata.affix_lines(self.cat)
+        # строка самоцвета — то же свойство героя, что на вещи; строка утерянного в обёртке радиуса — нет: её даёт узел
+        self.assertEqual(lines['minion_elemental_resistance_%'], ('minion_elemental_resistance_%',))
+        self.assertFalse([k for k in lines if k.startswith('radius_')])
+        self.assertTrue([k for f in self.cat['mods'].values() if f.get('rad') for k in f['lines']])
+
+    def test_other_items_are_read_as_before(self):
+        # доспех: ни свойства игры (mod), ни радиуса — часть самоцветов о нём не знает
+        item = self.copy(REAL)
+        self.assertEqual(item['cls_id'], 'Body Armour')
+        self.assertFalse([m for m in item['mods'] if 'mod' in m])
+        self.assertNotIn('radius', item)
+
+
 if __name__ == '__main__':
     unittest.main()

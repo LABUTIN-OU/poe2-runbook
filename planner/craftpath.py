@@ -248,8 +248,8 @@ class State:
 def _open(core, item, rarity):
     """(parts, свободные стороны) предмета, будь он этой редкости."""
     p = core.parts(dict(item, rarity=rarity))
-    room = (core.rule.get('slots') or {}).get(rarity, 0)
-    return p, [s for s in craftcore.SIDES if room - p[2]['used'][s] > 0]
+    free = craftplan.free_of(core.cat, p[1], rarity, p[2])
+    return p, [s for s in craftcore.SIDES if free[s] > 0]
 
 
 def _grade_lvl(core, act, name):
@@ -298,8 +298,8 @@ def _bone(core, slot, key, s0, s, rng):
     ilvl, lvl = core.ilvl_of(thing), s.get('lvl') or 0
     if side is None:
         # предзнаменования стороны нет: сторону выбирает случай — доля её набора (как у шага ядра)
-        room = (core.rule.get('slots') or {}).get('rare', 3)
-        sides = [x for x in craftcore.SIDES if room - st['used'][x] > 0]
+        free = craftplan.free_of(core.cat, page, 'rare', st)
+        sides = [x for x in craftcore.SIDES if free[x] > 0]
         if not sides:
             return None
         share = [craftplan.side_share(page, ilvl, x, st['taken'], lvl, sides) for x in sides]
@@ -312,7 +312,7 @@ def _bone(core, slot, key, s0, s, rng):
                 break
     draws = craftplan.reveal_draws(core.cat, page, ilvl, side)[0]
     best = None
-    for rec in _options(craftplan.pool(page, ilvl, side, st['taken'], lvl), draws, rng):
+    for rec in _options(craftplan.pool(page, ilvl, side, st['taken'], lvl, craftplan.reveal_part(page)), draws, rng):
         val = roll(rng, rec)
         new = _with(core, item, rec, 'desecrated', val, 'rare')
         if new is None:
@@ -324,6 +324,31 @@ def _bone(core, slot, key, s0, s, rng):
         return None
     rec, _g, val, new = best
     return State(s0.base, s0.added + ((rec, 'desecrated', val),), 'rare', new)
+
+
+def _emotion(core, s0, s, rng):
+    """Жидкая эмоция (Core._emotion_steps): строка — одна из строк эмоции на этой базе поровну (Core.emotions_of), уходит
+    одно из свойств её стороны поровну (Core.emotion_outcomes: сторона занята целиком — иначе исход не известен и шага у
+    ядра нет); число строки — бросок ступени."""
+    p = core.parts(s0.item)
+    if not p:
+        return None
+    lines = core.emotions_of(p[1], p[2]).get((s.get('tool') or [None])[0]) or []
+    if not lines:
+        return None
+    rec = lines[min(int(rng.random() * len(lines)), len(lines) - 1)]
+    gen = 'prefix' if rec.get('side') == 'P' else 'suffix'
+    mods = s0.item.get('mods') or ()
+    side = [i for i, m in enumerate(mods) if m.get('kind') == 'explicit' and m.get('gen') == gen]
+    if not side:
+        return None
+    i = side[min(int(rng.random() * len(side)), len(side) - 1)]
+    n = len(s0.base.get('mods') or ())
+    if i < n:
+        rest = s0.rebuilt(core, craftdesk.without(core.cat, s0.base, i), s0.added)
+    else:
+        rest = s0.rebuilt(core, s0.base, s0.added[:i - n] + s0.added[i - n + 1:])
+    return rest.plus(core, rec, 'crafted', roll(rng, rec), 'rare')
 
 
 def _clear(core, s0):
@@ -342,6 +367,8 @@ def _play(core, slot, key, s0, s, rng):
         return s0.plus(core, s['rec'], 'crafted', roll(rng, s['rec']), 'rare'), False
     if act == 'clear':
         return _clear(core, s0), False
+    if act == 'emotion':
+        return _emotion(core, s0, s, rng), not s.get('sure')
     if act in ('transmute', 'catch'):
         # белый: строка Сферы превращения — из всего набора; у ловли вторую сферу ядро назовёт на синем само
         return _orb(core, s0, None, _grade_lvl(core, 'transmute', s['tool'][0]), rng, 'magic'), True
@@ -370,6 +397,8 @@ def _slim(core, s):
     if s is None:
         return None
     out = {k: s.get(k) for k in ('act', 'side', 'tool', 'lvl', 'reveal', 'index', 'lord', 'unknown', 'certain', 'rec')}
+    if s.get('act') == 'emotion':
+        out['sure'] = s.get('sure')         # эмоция: все исходы удачны — верный шаг, иначе — на удачу (step_kind)
     if s.get('lord'):
         best = None
         for rec, g in s.get('aim') or ():
@@ -554,7 +583,7 @@ def step_kind(core, s):
         return None
     if cheap_step(core, s):
         return 'cheap'
-    if s['act'] == 'exalt' or (s['act'] == 'bone' and not s.get('reveal')):
+    if s['act'] == 'exalt' or (s['act'] == 'bone' and not s.get('reveal')) or (s['act'] == 'emotion' and not s.get('sure')):
         return 'luck'
     return 'sure'
 
@@ -579,17 +608,18 @@ def potential(core, slot, key, item, bar):
         return False
     thing, page, st = p
     ilvl = core.ilvl_of(thing)
-    room = (core.rule.get('slots') or {}).get('rare', 3)
+    # мест на сторону у жёлтого — место класса и строки «+1 допустимых свойств» (craftplan.room, state more)
+    room = {s: craftplan.room(core.cat, page, 'rare') + (st.get('more') or {}).get(s, 0) for s in craftcore.SIDES}
     stay = [m for m in st['mods'] if m.get('how') != 'desecrated']
     taken = frozenset(f for m in stay for f in m.get('fams') or ())
     ess = (core.essences(item, page, st) if thing.get('rarity') in ('normal', 'magic') else [])
     chosen = {}
     for side in craftcore.SIDES:
-        k = room - sum(1 for m in stay if m.get('side') == side)
+        k = room[side] - sum(1 for m in stay if m.get('side') == side)
         if k <= 0:
             continue
         recs = [(m, None) for m in craftplan.pool(page, ilvl, side, taken, 0)]
-        recs += [(m, 'desecrated') for m in craftplan.lord_lines(page, ilvl, side, None, taken)]
+        recs += [(m, 'desecrated') for m in craftplan.desecration_lines(page, ilvl, side, taken)]
         recs += [(m, 'crafted') for m in ess if m.get('side') == side and not taken & set(m.get('fams') or ())]
         best = {}                       # (свойство игры, род) -> (величина, запись, how)
         for m, how in recs:

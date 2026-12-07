@@ -59,6 +59,8 @@ import buildstage
 import core
 import gamedata
 import herostats
+import itemstats
+import jewels
 import slotwear
 import treeplan
 from i18n import tr
@@ -190,8 +192,10 @@ def prop_choices(cat, lang='ru'):
 
 
 def stat_parts(cat, sid, lang='ru'):
-    """Из чего складывается стат — словами игры: {lines, prop, local, cap, half, base, penalty, void}.
+    """Из чего складывается стат — словами игры: {lines, layers, prop, local, cap, half, base, penalty, void}.
       lines   — строки свойств, которые складываются в стат со всех вещей («#% к сопротивлению огню»);
+      layers  — строки, которые стат считает слоем модели героя («#% увеличение максимума ЭЩ», «… от фокуса в руках»,
+                максимум сопротивления — itemstats.stat_feeds): поле добавления стата помечает их «уже в стате»;
       prop    — собственное свойство вещи, которое идёт в стат числом («Броня»), и local — строки, которые
                 уже внутри этого числа («# к броне» на доспехе);
       cap     — предел, выше которого стат бесполезен; half — у строк «от # до #» в стат идёт среднее;
@@ -212,6 +216,9 @@ def stat_parts(cat, sid, lang='ru'):
 
     prop = next((name for name, pid in (pack.get('props') or {}).items() if pid == s.get('prop')), None) if s.get('prop') else None
     out = {'lines': lines(s.get('ids'))}
+    layer = set(itemstats.stat_feeds(cat).get(sid) or ()) - set(s.get('ids') or ()) if cat and cat.get('stats') else set()
+    if layer:
+        out['layers'] = lines(layer)
     if prop:
         out['prop'], out['local'] = prop, lines(s.get('local'))
     for key, field in (('cap', 'cap'), ('void', 'void')):
@@ -365,10 +372,12 @@ def base_choices(cat, slots, lang='ru'):
 
 def class_kinds(cat):
     """Классы предметов, какие бывают у баз в данных игры, и роды баз каждого: {класс: {род}}. Род говорит,
-    что за защита на вещи (str_armour — броня, int_armour — энергощит…); у оружия и бижутерии родов нет."""
+    что за защита на вещи (str_armour — броня, int_armour — энергощит…); у оружия и бижутерии родов нет.
+    Самоцветов здесь нет: их слот программа заводит сама по гнёздам дерева (jewels.py), классом периода слота они не
+    бывают."""
     out = {}
     for b in ((cat or {}).get('bases') or {}).values():
-        if b.get('class') and 'demigods' not in (b.get('tags') or ()):
+        if b.get('class') and b['class'] != jewels.CLASS and 'demigods' not in (b.get('tags') or ()):
             out.setdefault(b['class'], set()).update(gamedata.ARMOUR_KINDS & set(b.get('tags') or ()))
     return out
 
@@ -979,7 +988,8 @@ def _stages(raw, plan, cat, problems, slot_ids):
         else:
             mine = {}
             for slot, lst in own.items():
-                if slot not in slot_ids:
+                # слот самоцветов (jewels.ID) автор не заводит — в slots его нет, свой список у него есть
+                if slot not in slot_ids and slot != jewels.ID:
                     problems.append(tr('этап «%s»: свой список статов — у слота, которого в билде нет') % name)
                     continue
                 was_own = {x['id']: x for x in buildstage.flat(((old.get(sid) or {}).get('slotStats') or {}).get(slot))}
@@ -987,8 +997,8 @@ def _stages(raw, plan, cat, problems, slot_ids):
                 if got is not None:
                     mine[slot] = got
             if mine:
-                # в порядке слотов билда
-                rec['slotStats'] = {s: mine[s] for s in slot_ids if s in mine}
+                # в порядке слотов билда, самоцветы — последними
+                rec['slotStats'] = {s: mine[s] for s in list(slot_ids) + [jewels.ID] if s in mine}
         rec.update({k: v for k, v in (old.get(sid) or {}).items() if k not in STAGE_KEYS})
         rows.append(rec)
     if not problems and None not in starts:

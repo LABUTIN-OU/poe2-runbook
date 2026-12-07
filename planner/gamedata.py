@@ -20,6 +20,10 @@ RE_TOWN = re.compile(r'town|hideout', re.I)     # город и убежище �
 # метки рода доспеха: у «чистой» базы такая одна
 ARMOUR_KINDS = {'str_armour', 'dex_armour', 'int_armour', 'str_dex_armour', 'str_int_armour', 'dex_int_armour',
                 'str_dex_int_armour'}
+# метки вида самоцвета (кусок 2 «Самоцветы»): вид — то же, что род базы у доспеха, только метки другие; у простого вида
+# метка одна (Рубин — strjewel), у Алмаза — все три, у утерянных — свои *_radius_jewel. Свойства самоцвета выпадают по
+# этим меткам (mods.json, домен misc).
+JEWEL_KINDS = {'strjewel', 'dexjewel', 'intjewel', 'str_radius_jewel', 'dex_radius_jewel', 'int_radius_jewel'}
 
 
 def load(root):
@@ -34,7 +38,8 @@ def load(root):
         for part in PARTS:
             cat[part] = json.loads((folder / (part + '.json')).read_text(encoding='utf-8'))
         # камни, правила и путевые камни добавлены в каталог позже остального: в папке постарше этих файлов нет
-        for part in ('gems', 'rules', 'waystones', 'implicits', 'augments', 'stats', 'craft', 'emotions', 'uniques', 'hands'):
+        for part in ('gems', 'rules', 'waystones', 'implicits', 'augments', 'stats', 'craft', 'emotions', 'uniques', 'hands',
+                     'jewels'):
             try:
                 cat[part] = json.loads((folder / (part + '.json')).read_text(encoding='utf-8'))
             except OSError:
@@ -221,9 +226,10 @@ def gear_tags(cat, spec):
 
 
 def spec_parts(spec):
-    """Описание базы из плана -> (класс, род или None): «Helmet int_armour» -> ('Helmet', 'int_armour')."""
+    """Описание базы из плана -> (класс, род или None): «Helmet int_armour» -> ('Helmet', 'int_armour'); вид самоцвета —
+    так же: «Jewel intjewel» -> ('Jewel', 'intjewel')."""
     words = (spec or '').rsplit(' ', 1) if isinstance(spec, str) else []
-    if len(words) == 2 and words[1].islower() and '_' in words[1]:
+    if len(words) == 2 and words[1].islower() and ('_' in words[1] or words[1] in JEWEL_KINDS):
         return words[0], words[1]
     return (spec if isinstance(spec, str) and spec else None), None
 
@@ -231,12 +237,18 @@ def spec_parts(spec):
 def tag_sets(cat, spec):
     """Все наборы меток, какие бывают у баз по описанию из плана. Род назван («Helmet int_armour») —
     набор один; не назван («Gloves») — по набору на каждый род: перчатки бывают на броню, уклонение,
-    энергощит и смешанные, и что из этого наденет герой, план не говорит."""
+    энергощит и смешанные, и что из этого наденет герой, план не говорит. У самоцветов так же — по набору на вид
+    (метки JEWEL_KINDS): «Jewel» — Рубин, Изумруд, Сапфир, Алмаз и утерянные порознь; вид назван («Jewel intjewel») —
+    только базы, чей вид ровно этот (Сапфир, а не Алмаз, у которого метки всех трёх видов)."""
     cls, kind = spec_parts(spec)
     seen = {}
     for b in cat['bases'].values():
-        if b['class'] == cls and (kind is None or kind in b['tags']):
-            seen.setdefault(tuple(sorted(set(b['tags']) & ARMOUR_KINDS)), b['tags'])
+        if b['class'] != cls:
+            continue
+        jewel = set(b['tags']) & JEWEL_KINDS
+        if kind is not None and (jewel != {kind} if kind in JEWEL_KINDS else kind not in b['tags']):
+            continue
+        seen.setdefault(tuple(sorted(set(b['tags']) & (ARMOUR_KINDS | JEWEL_KINDS))), b['tags'])
     return list(seen.values())
 
 
@@ -353,13 +365,18 @@ def affix_lines(cat):
     """Строки свойств, которые бывают на вещах аффиксом: {ключ строки: (свойства игры)}. Ключ — как
     в семействах аффиксов каталога: одно свойство или два через пробел («Добавляет от # до # урона» —
     нижнее и верхнее число). Строки, меняющие саму вещь (их уже ведёт готовый стат: «+# к броне» на
-    доспехе — внутри числа «Броня: 358»), сюда не идут: в сумму героя они складываться не должны."""
+    доспехе — внутри числа «Броня: 358»), сюда не идут: в сумму героя они складываться не должны. Строки утерянного
+    самоцвета в обёртке радиуса (семейство с rad) — тоже: их даёт каждый узел в радиусе."""
     cache = cat.get('_affix_lines')
     if cache is None:
         local = {i for s in ((cat.get('stats') or {}).get('stats') or {}).values() if not s.get('own')
                  for i in s.get('local') or []}
         cache = {}
         for fam in (cat.get('mods') or {}).values():
+            if fam.get('rad'):
+                # строка утерянного самоцвета в обёртке радиуса («Малые пассивные умения в радиусе также дают: …»): её
+                # получает каждый узел в радиусе, а не герой с предмета — в стат она не складывается
+                continue
             for key in fam.get('lines') or []:
                 ids = tuple(key.split())
                 if 1 <= len(ids) <= 2 and not local & set(ids):
@@ -948,7 +965,7 @@ def with_stats(cat, raw):
             pack['statNames'][d['id']] = [d['name'], d.get('short') or d['name']]
     # то, что посчитано по таблице статов, в новом каталоге считается заново; остальное общее
     out = {k: v for k, v in cat.items()
-           if k not in ('_stat_index', '_layer_index', '_carriers', '_kinds', '_own_units', '_kind_stats')}
+           if k not in ('_stat_index', '_layer_index', '_stat_feeds', '_carriers', '_kinds', '_own_units', '_kind_stats')}
     out['stats'] = dict(cat['stats'], stats=table, order=order)
     out['lang'] = lang
     return out, problems
