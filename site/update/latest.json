@@ -1,16 +1,16 @@
 {
  "format": "poe2-runbook-update",
  "v": 1,
- "version": "0.5.5.131",
+ "version": "0.5.5.135",
  "game": "0.5.5",
- "published": "2026-12-06",
+ "published": "2026-12-07",
  "installer": {
-  "url": "https://github.com/LABUTIN-OU/poe2-runbook/releases/download/v0.5.5.131/PoE2Runbook-Setup-0.5.5.131.exe",
-  "size": 44764140,
-  "sha256": "f2f8dadc0fa176b6eefafe6a9dcd9bd148172be2728571bc5d5ef5c839e82623"
+  "url": "https://github.com/LABUTIN-OU/poe2-runbook/releases/download/v0.5.5.135/PoE2Runbook-Setup-0.5.5.135.exe",
+  "size": 44921038,
+  "sha256": "2890389c23aabddffd12ccf4ace1627dcd5e900b2c84edc73ff8e5430619ea58"
  },
  "notes": {
-  "ru": "Новое: «Крафт» — чем улучшить каждый предмет и с каким шансом, какую базу искать и где. Бой с боссом — какие удары убьют героя и сколько продлится бой; на картах — где безопаснее. Дерево Восхождения в плане. План HC SSF · DoV обновлён.",
-  "en": "New: Craft — what to improve each item with and the chance, which base to look for and where. Boss fights — which hits kill your hero and how long the fight lasts; on maps, where it is safer. The Ascendancy tree in a plan. The HC SSF · DoV plan is updated."
+  "ru": "Новое: простые самоцветы — Рубин, Изумруд, Сапфир, Алмаз. Скопируйте самоцвет — программа ответит: вставить, оставить под эмоцию, попробовать или продать; «Вставить» запоминает его в гнезде дерева. В «Крафте» — строки самоцветов: чем улучшить и с каким шансом (шансы — оценка). В редакторе поле своего списка слота находит свойства игры. План HC SSF · DoV обновлён.",
+  "en": "New: plain jewels — Ruby, Emerald, Sapphire, Diamond. Copy a jewel and Runbook answers: insert, keep for an emotion, try, or sell; “Insert” remembers it in a socket of your tree. Craft has jewel rows: what to improve a jewel with and the chance (chances are estimates). In the editor, a slot's own list field finds game properties. The HC SSF · DoV plan is updated."
  }
 }
