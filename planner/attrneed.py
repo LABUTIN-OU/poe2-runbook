@@ -80,7 +80,7 @@ def node_name(cat, geo, nid, stored=None):
     чего там нет — как записано в плане (stored), а нет и его — id."""
     pack = gamedata.names_pack(cat, i18n.SOURCE) if cat else None
     ru = ((pack or {}).get('nodes') or {}).get(nid)
-    en = ((geo or {}).get('en') or {}).get(nid)
+    en = ((geo or {}).get('en') or {}).get(nid) or ((geo or {}).get('faces') or {}).get(nid)
     en = core.clean_markup(en) if en else (stored or nid)
     return i18n.NodeName(ru or stored or en, nid, en)
 
@@ -129,7 +129,10 @@ def tree_gives(nodes, lines, default=None, cat=None, geo=None):
                 ease += int(m.group(1))
                 continue
             if RE_ODD.search(ln):
-                odd.append((node_name(cat, geo, n.get('id'), n.get('name')), i18n.NodeLine(ln, n.get('id'), at, len(own))))
+                # узел, который у класса героя другой (lines — treeplan.Faced): строка и название — его замены
+                nid = (getattr(lines, 'face', None) or {}).get(n.get('id'), n.get('id'))
+                stored = n.get('name') if nid == n.get('id') else None
+                odd.append((node_name(cat, geo, nid, stored), i18n.NodeLine(ln, nid, at, len(own))))
     return {'flat': flat, 'inc': inc, 'ease': ease, 'free': free, 'odd': odd}
 
 

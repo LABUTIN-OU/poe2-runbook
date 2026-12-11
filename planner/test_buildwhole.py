@@ -56,7 +56,10 @@ class StatDefsTest(unittest.TestCase):
         self.assertNotIn('local_armour', lines)
         self.assertNotIn('local_armour_pct', lines)
         rows = buildplan.prop_choices(self.cat)
-        self.assertIn({'key': 'cold', 'text': '#% к сопротивлению холоду'}, rows)
+        # у свойства игры — его id (стат программы); у строки, чей id занят готовым статом («+# к максимуму здоровья» —
+        # «Здоровье»), id нет: она входит в план своим статом
+        self.assertIn({'key': 'cold', 'text': '#% к сопротивлению холоду', 'id': 'cold'}, rows)
+        self.assertIn({'key': 'life', 'text': '# к максимуму здоровья'}, rows)
         self.assertEqual([r['text'] for r in rows], sorted((r['text'] for r in rows), key=lambda t: t.lstrip('#%+ ').lower()))
         # строка без текста в данных игры в выбор не идёт
         self.cat['mods']['Odd|suffix|odd'] = test_itemstats.fam('Odd', 'suffix', ['odd'], [(1, [[1, 2]], ['belt'])])
@@ -588,7 +591,8 @@ class ServerTest(unittest.TestCase):
                                             'stages': stages, 'goals': goals})
         self.assertEqual((ok, problems), (True, []))
         text = self.build.read_bytes().decode('utf-8')
-        self.assertIn('  "title": "Хаос",\r\n  "hero": {"class": "Witch", "ascendancy": "Lich"},\r\n  "slots": [\r\n', text)
+        # слоты — места игры: в файле их нет (файл прежнего вида переписан при этой же записи)
+        self.assertIn('  "title": "Хаос",\r\n  "hero": {"class": "Witch", "ascendancy": "Lich"},\r\n  "slots": [],\r\n', text)
         self.assertIn('    {"id": "chaos_dmg", "name": "Урон хаосом", "lines": ["chaos_damage_+%"]}\r\n', text)
         # план перечитан: герой назван, свой стат — в таблице статов, им считают вещи
         self.assertEqual((self.app.plan['hero'], self.app.plan_problems), ({'class': 'Witch', 'ascendancy': 'Lich'}, []))

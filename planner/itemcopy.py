@@ -498,8 +498,9 @@ def _sign(n):
 
 
 def _classes(owner):
-    """Классы предметов слота (поле classes плана); кривое поле — как пустое."""
-    cl = (owner or {}).get('classes')
+    """Классы предметов слота: у места игры — всё, что игра в него пускает (places: takes; посох вне плана тоже идёт
+    в «Оружие»), у слота, записанного автором, — поле classes плана; кривое поле — как пустое."""
+    cl = (owner or {}).get('takes') if isinstance((owner or {}).get('takes'), list) else (owner or {}).get('classes')
     return [c for c in cl if isinstance(c, str)] if isinstance(cl, list) else []
 
 

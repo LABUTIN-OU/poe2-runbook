@@ -137,6 +137,30 @@ class GeometryTest(unittest.TestCase):
         cut = overlay.way_box(GAME, SCALE, 5000, lst[1])
         self.assertEqual(cut[1] + cut[3], lst[1] - 15)
 
+    def test_xp_counter_stands_right_of_the_list_column(self):
+        """Счётчик опыта — справа от столбца списка, низом вровень с ним, между блоками флаконов и умений игры — на всех
+        экранах игроков. Окно игры уже 16:9 и места до блока умений нет — у правого края окна игры."""
+        lst = overlay.list_box(GAME, SCALE, 100)
+        x, y, w, h = overlay.xp_box(GAME, SCALE, 40)
+        self.assertEqual((x, y + h, w, h), (lst[0] + lst[2] + round(overlay.XP_GAP * SCALE), lst[1] + lst[3],
+                                             round(overlay.XP_W * SCALE), 60))
+        for game, monitor in SCREENS + [(GAME, SCALE)]:
+            s = overlay.page_scale(game, monitor)
+            x, y, w, h = overlay.xp_box(game, s, 40)
+            lx, ly, lw, lh = overlay.list_box(game, s, 100)
+            self.assertGreater(x, lx + lw)
+            self.assertEqual(y + h, ly + lh)
+            self.assertLessEqual(x + w, game[0] + game[2] - round(overlay.HUD_SIDE * game[3]))
+        # окно игры 4:3: до блока умений места нет — справа от столбца, в окне игры; совсем узкое — у его правого края
+        narrow = (0, 0, 1440, 1080)
+        s = overlay.page_scale(narrow, 1.0)
+        x, y, w, h = overlay.xp_box(narrow, s, 40)
+        lx, ly, lw, lh = overlay.list_box(narrow, s, 100)
+        self.assertEqual(x, lx + lw + round(overlay.XP_GAP * s))
+        thin = (0, 0, 640, 1080)                                              # самое узкое окно игры (MIN_GAME)
+        x, y, w, h = overlay.xp_box(thin, s, 40)
+        self.assertEqual(x + w, thin[2] - round(overlay.EDGE * s))
+
     def test_lead_line_goes_from_the_item_to_the_nearest_top_corner(self):
         """Линия к ответу: от точки, где был курсор при копии, в ближайший верхний угол рамки ответа (тайник слева —
         левый, инвентарь справа — правый); окно линии — вокруг неё с запасом на толщину и сглаженный край. Курсор был
@@ -235,6 +259,44 @@ class GeometryTest(unittest.TestCase):
         self.assertEqual([n for n in dir(b) if not n.startswith('_')], ['box'])
 
 
+class WaitPicturesTest(unittest.TestCase):
+    def test_wait_window_is_the_answer_head_with_a_turning_sign(self):
+        """Окно «СЧИТАЮ» — шапка окна ответа в ожидании: плотная карточка цветом фона окна, рамка цветом приглушённого
+        слова, знак загрузки — кадры отличаются только квадратом знака (он вращается); слово — маской, которую рисует
+        Windows. Подсветка нажатой кнопки — прямоугольник цвета выделения, полупрозрачный."""
+        frames = overlay.wait_pixels((720, 87), 1.5, (3, 2, bytes([255, 0, 255, 0, 255, 0])))
+        self.assertEqual((len(frames), {len(f) for f in frames}), (overlay.WAIT_FRAMES, {720 * 87 * 4}))
+        a = overlay.ALPHA
+        pm = lambda c: c * a // 255                                     # noqa: E731
+        self.assertEqual(set(frames[0][3::4]), {a})
+        self.assertEqual(tuple(frames[0][0:4]), (pm(170), pm(160), pm(152), a))          # угол — рамка
+        mid = (40 * 720 + 360) * 4
+        self.assertEqual(tuple(frames[0][mid:mid + 4]), (pm(34), pm(29), pm(26), a))     # середина — фон
+        ring = round(20 * 1.5)
+        left, top = round(2 * 1.5) + round(14 * 1.5), (87 - ring) // 2
+        diff = [i // 4 for i in range(0, len(frames[0]), 4) if frames[0][i:i + 4] != frames[3][i:i + 4]]
+        self.assertTrue(diff)
+        self.assertTrue(all(left <= p % 720 < left + ring and top <= p // 720 < top + ring for p in diff))
+        word = (left + ring + 15, (87 - 2) // 2)                                          # первая точка слова
+        i = (word[1] * 720 + word[0]) * 4
+        self.assertEqual(tuple(frames[0][i:i + 4]), (pm(170), pm(160), pm(152), a))
+        shade = overlay.shade_pixels((4, 3))
+        k = round(255 * overlay.PRESS_SHADE)
+        self.assertEqual(shade[:4], bytes((255 * k // 255, 178 * k // 255, 127 * k // 255, k)))
+        self.assertEqual(len(shade), 48)
+
+    def test_page_tells_its_f2_button_and_wait_word(self):
+        """Ответ говорит кнопку клавиши F2 (точки страницы) и слово «СЧИТАЮ» на своём языке; негодное — как не сказано;
+        у моста по-прежнему одна открытая функция — box."""
+        b = overlay.Bridge()
+        b.box('answer', 300, 1.5, [[1, 2, 3, 4]], None, 0, None, 10.0, [300, 200, 160, 40], '  BERECHNE ')
+        self.assertEqual((b._press('answer'), b._label('answer')), ((300.0, 200.0, 160.0, 40.0), 'BERECHNE'))
+        for junk in ([1, 2, 3], 'x', [True, 1, 2, 3], [-1, 0, 1, 1]):
+            b.box('answer', 300, 1.5, None, None, 0, None, 10.0, junk, 5)
+            self.assertEqual((b._press('answer'), b._label('answer')), (None, None))
+        self.assertEqual([n for n in dir(b) if not n.startswith('_')], ['box'])
+
+
 class FakeWin:
     """Вместо Windows: что впереди, где окно игры и курсор, зажата ли клавиша, что лежит поверх игры — задаёт проверка;
     что сделано с окнами — в calls."""
@@ -253,7 +315,7 @@ class FakeWin:
         return self.fg
 
     def exists(self, hwnd):
-        return hwnd in self.rects or hwnd in (11, 12, 13, 14, 97, 98, 99)
+        return hwnd in self.rects or hwnd in (11, 12, 13, 14, 15, 97, 98, 99)
 
     def alive(self, hwnd):
         return self.exists(hwnd) and hwnd not in self.folded
@@ -340,6 +402,40 @@ class FakeLeader:
             self.calls.append(('hide',))
 
 
+class FakeNative:
+    """Вместо своего окна программы (окно «СЧИТАЮ», подсветка нажатой кнопки): что показано и убрано — в calls; слово
+    «рисует» маской 3×2."""
+
+    def __init__(self, hwnd):
+        self.hwnd, self.shown, self.calls, self.sizes = hwnd, None, [], {}
+
+    def ready(self, key, frames, size):
+        self.sizes[key] = (size, len(frames))
+        return True
+
+    def show(self, key, xy, period=None, top=False):
+        size, n = self.sizes[key]
+        self.shown = tuple(xy) + tuple(size)
+        self.calls.append(('show', self.shown, n))
+        return True
+
+    def play(self, box, frames, period):
+        self.shown = box
+        self.calls.append(('play', box, len(frames), round(period, 3)))
+
+    def put(self, box, bits):
+        self.shown = box
+        self.calls.append(('put', box, len(bits)))
+
+    def hide(self):
+        if self.shown is not None:
+            self.shown = None
+            self.calls.append(('hide',))
+
+    def word_mask(self, text, px):
+        return 3, 2, bytes([255, 0, 255, 0, 255, 0])
+
+
 class FakeWindow:
     """Вместо окна pywebview: окно создано и показано; что позвали у страницы — в js."""
 
@@ -368,10 +464,12 @@ class OverlayTest(unittest.TestCase):
     def make(self, front=True):
         self.win, self.glass, self.app, self.game_front, self.now = FakeWin(), FakeGlass(), App(), [front], [0.0]
         self.taps, self.cardglass, self.leader = FakeGlass(98), FakeGlass(97), FakeLeader()
+        self.waiter, self.presser = FakeNative(95), FakeNative(94)
         self.win.rects[7] = GAME
         self.win.fg = 7 if front else 5
         o = overlay.Overlay(self.app, lambda: self.game_front[0], find_game=lambda: 7, win=self.win, glass=self.glass,
-                            taps=self.taps, card=self.cardglass, clock=lambda: self.now[0], leader=self.leader)
+                            taps=self.taps, card=self.cardglass, clock=lambda: self.now[0], leader=self.leader,
+                            waiter=self.waiter, presser=self.presser)
         self.lst, self.ans, self.tre, self.card = FakeWindow(11), FakeWindow(12), FakeWindow(13), FakeWindow(14)
         o.add('list', self.lst)
         o.add('answer', self.ans)
@@ -467,6 +565,33 @@ class OverlayTest(unittest.TestCase):
         o.api.box('list', 0, 1.5)
         o.step()
         self.assertEqual((self.win.calls[-1], o.panes['list'].box), (('park', 11), None))
+
+    def test_xp_counter_is_its_own_window_and_the_list_stays_in_place(self):
+        """Счётчик опыта — своё окно справа от списка: встаёт, когда его страница сказала высоту, страница прижата к низу
+        (под клавишей растёт вверх); список стоит там же, где без счётчика. Без клавиши счётчик прозрачен, как список, с
+        клавишей — плотный, и его странице сказано, что клавиша зажата (она раскрывает подробности); мышь он не ловит."""
+        o = self.make()
+        o.add('xp', FakeWindow(15))
+        o.api.box('list', 200, 1.5)
+        o.api.box('xp', 40, 1.5)
+        o.step()
+        box = overlay.xp_box(GAME, SCALE, 40)
+        self.assertEqual((o.panes['list'].box, o.panes['xp'].box), (overlay.list_box(GAME, SCALE, 200), box))
+        self.assertIn(('fix', 15, (box[2], round(overlay.XP_TALL * SCALE)), True), self.win.calls)
+        self.assertIn((15, overlay.ALPHA_IDLE), self.win.fades)
+        self.win.keys = {overlay.VK_MENU}
+        self.win.mouse = (box[0] + 5, box[1] + 5)                             # курсор над счётчиком — стекла нет
+        o.step()
+        self.assertEqual((o.panes['xp'].level, self.win.fades[-1], o.armed), (1, (15, overlay.ALPHA), None))
+        self.assertEqual(o.panes['xp'].window.js[-1], ARM % 1)
+        o.api.box('xp', 110, 1.5)                                             # подробности под клавишей — окно выше
+        o.step()
+        taller = o.panes['xp'].box
+        self.assertEqual((taller[1] + taller[3], taller[3]), (box[1] + box[3], 165))
+        # героя ещё нет в зоне — счётчика нет, список на месте
+        o.api.box('xp', 0, 1.5)
+        o.step()
+        self.assertEqual((o.panes['xp'].box, o.panes['list'].box), (None, overlay.list_box(GAME, SCALE, 200)))
 
     def test_list_is_as_clear_as_the_player_chose_and_the_answer_stays_above_it(self):
         """Прозрачность списка без клавиши — настройка игрока (0, 15, 30, 50%; без неё — 30%); с зажатой клавишей список
@@ -779,6 +904,136 @@ class OverlayTest(unittest.TestCase):
         o.api.box('answer', 300, 1.5, None, None, 0, green)
         o.step()
         self.assertEqual(o.panes['answer'].box[1], 700 - 60)
+
+    def test_f2_answers_at_once_with_a_wait_window(self):
+        """F2 без открытого окна ответа (разбор 2026-12-10, их слова: «где видано чтобы между нажатием кнопки и реакцией
+        мы фризим поток?»): окно «СЧИТАЮ» встаёт сразу — до копии и до страницы — там, где встанет ответ (у курсора, по
+        центру окна игры), знак вращается; копия — то же ожидание, не второе окно; пока страница рисует прежнюю копию,
+        ответа не видно; нарисовала новую — «СЧИТАЮ» уходит, ответ встаёт на его место. Под курсором не вещь — «СЧИТАЮ»
+        уходит сразу."""
+        o = self.make()
+        o.api.box('list', 200, 1.5)
+        o.api.box('answer', 0, 1.5, None, None, 0, None, None, None, 'BERECHNE')
+        o.step()
+        gx, gy, gw, gh = GAME
+        list_top = overlay.list_box(GAME, SCALE, 200)[1]
+        self.win.mouse = (gx + 300, 900)
+        self.app.copied = {'at': 10.0}
+        o.press('key')
+        box = overlay.wait_box(GAME, SCALE, (gx + 300, 900), list_top)
+        turn = round(overlay.WAIT_TURN / overlay.WAIT_FRAMES, 3)
+        self.assertEqual(self.waiter.calls, [('play', box, overlay.WAIT_FRAMES, turn)])
+        self.assertEqual((box[0] + box[2] // 2, box[1], box[3]), (gx + gw // 2, 900 - 60, round(overlay.WAIT_H * SCALE)))
+        self.assertIn(((box[2], box[3]), 1.5, 'BERECHNE'), o._frames)       # слово — на языке страницы
+        o.press('new')
+        self.assertEqual(len(self.waiter.calls), 1)
+        # программа приняла копию; страница ещё рисует прежнюю — ответа не видно, «СЧИТАЮ» стоит
+        self.app.copied, self.app.copy_cursor = {'at': 20.0}, (20.0, (gx + 300, 900))
+        o.api.box('answer', 300, 1.5, None, None, 0, None, 10.0)
+        o.step()
+        self.assertEqual((o.panes['answer'].box, self.waiter.shown), (None, box))
+        # страница нарисовала новую копию — «СЧИТАЮ» уходит, ответ — на его месте
+        o.api.box('answer', 90, 1.5, None, None, 0, None, 20.0)
+        o.step()
+        self.assertEqual((self.waiter.calls[-1], o.panes['answer'].box[:3]), (('hide',), box[:3]))
+        # F2 по пустому месту: «СЧИТАЮ» и сразу прочь
+        o.api.box('answer', 0, 1.5)
+        o.step()
+        o.press('key')
+        o.press('none')
+        self.assertEqual([c[0] for c in self.waiter.calls[-2:]], ['play', 'hide'])
+        # копия путевого камня: «СЧИТАЮ» уходит, когда карточка нарисовала новый камень
+        o.press('clip')
+        self.app.way = {'at': 30.0}
+        o.api.box('way', 600, 1.5, [[0, 0, 900, 600]], None, 0, None, 30.0)
+        o.step()
+        self.assertEqual(self.waiter.calls[-1], ('hide',))
+
+    def test_f2_on_an_open_answer_presses_its_button(self):
+        """F2, когда окно ответа открыто: его кнопка с этой клавишей («F2 Надеть») сразу нажата — подсветка поверх неё;
+        та же вещь («Надеть») — подсветка стоит, пока страница окна не сменится («НАДЕТО»); другая вещь — подсветка
+        уходит, встаёт «СЧИТАЮ», прежний ответ не виден. Щелчок по кнопке окна (стекло, без клавиши) подсвечивает её
+        сразу — в потоке стекла, до прохода; страница не сменилась — подсветка уходит через PRESS_MAX."""
+        o = self.make()
+        o.api.box('list', 200, 1.5)
+        gx, gy, gw, gh = GAME
+        self.app.copied, self.app.copy_cursor = {'at': 10.0}, (10.0, (gx + 300, 900))
+        button = [[300, 200, 160, 40]]
+        o.api.box('answer', 300, 1.5, button, None, 0, None, 10.0, button[0], 'СЧИТАЮ')
+        o.step()
+        ans = o.panes['answer'].box
+        o.press('key')
+        want = (ans[0] + 450, ans[1] + 300, 240, 60)
+        self.assertEqual((self.presser.calls[-1][:2], self.waiter.calls), (('show', want), []))
+        o.press('same')
+        o.step()
+        self.assertEqual(self.presser.shown, want)                    # страница не сменилась — кнопка нажата
+        o.api.box('answer', 60, 1.5, None, None, 0, None, 10.0, None, 'СЧИТАЮ')      # «НАДЕТО»
+        o.step()
+        self.assertEqual(self.presser.calls[-1], ('hide',))
+        # снова сравнение; F2 по другой вещи — подсветка уходит, «СЧИТАЮ» встаёт, прежний ответ не виден
+        o.api.box('answer', 300, 1.5, button, None, 0, None, 10.0, button[0], 'СЧИТАЮ')
+        o.step()
+        o.press('key')
+        o.press('new')
+        self.assertEqual((self.presser.calls[-1], self.waiter.calls[-1][0]), (('hide',), 'play'))
+        o.step()
+        self.assertIsNone(o.panes['answer'].box)
+        o.press('none')
+        # щелчок по кнопке на стекле — подсветка сразу: места стекла — с запасом TAP_PAD
+        o.api.box('answer', 300, 1.5, button, None, 0, None, 10.0, button[0], 'СЧИТАЮ')
+        o.step()
+        ans = o.panes['answer'].box
+        o.taps['answer'].click(460, 310)
+        pad = overlay.TAP_PAD
+        self.assertEqual(self.presser.calls[-1][:2],
+                         ('show', (ans[0] + 450 - pad, ans[1] + 300 - pad, 240 + 2 * pad, 60 + 2 * pad)))
+        o.taps['answer'].click(5, 5)                                  # мимо кнопок — подсветка не меняется
+        self.assertEqual(self.presser.calls[-1][0], 'show')
+        # подсветки готовы заранее, в проходе (одним вызовом в миг нажатия): кнопка F2 и места стекла
+        self.assertIn(('one', 240, 60), self.presser.sizes)
+        self.assertIn(('one', 240 + 2 * pad, 60 + 2 * pad), self.presser.sizes)
+        self.now[0] += overlay.PRESS_MAX + 0.1
+        o.step()
+        self.assertEqual(self.presser.calls[-1], ('hide',))
+
+    def test_press_needs_the_windows_and_the_game(self):
+        """Окна поверх игры выключены, окна игры ещё не видели или его не видно — ответа на месте нет."""
+        o = self.make()
+        o.press('key')
+        self.assertEqual(self.waiter.calls, [])
+        o.api.box('list', 200, 1.5)
+        o.step()
+        self.app.overlay['on'] = False
+        o.step()
+        o.press('key')
+        self.assertEqual(self.waiter.calls, [])
+
+    def test_slow_answer_is_noted_in_the_program_log(self):
+        """Окно ответа встало позже SLOW_REPLY после F2 — строка в журнал программы (сколько ждали, когда встало
+        «СЧИТАЮ»); страница так и не нарисовала копию — «СЧИТАЮ» уходит через WAIT_MAX, без строки."""
+        import contextlib
+        import io
+        o = self.make()
+        o.api.box('list', 200, 1.5)
+        o.step()
+        self.app.copied = {'at': 10.0}
+        o.press('key')
+        self.app.copied = {'at': 20.0}
+        self.now[0] += 2.5
+        o.api.box('answer', 90, 1.5, None, None, 0, None, 20.0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            o.step()
+        self.assertIn('reaction: F2 -> answer window 2.5 s after the key (wait sign 0 ms)', out.getvalue())
+        o.api.box('answer', 0, 1.5)
+        o.step()
+        o.press('key')
+        self.now[0] += overlay.WAIT_MAX + 0.1
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            o.step()
+        self.assertEqual((self.waiter.calls[-1], out.getvalue()), (('hide',), ''))
 
     def test_key_shows_the_frame_and_the_cursor_lets_click(self):
         """Клавиша зажата — окна показывают рамку, где бы ни была мышь: видно, что они слушают. Курсор над окном —

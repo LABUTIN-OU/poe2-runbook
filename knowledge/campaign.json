@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "id": "campaign-0.5",
+  "id": "campaign-1.0",
   "steps": [
     {
       "id": "riverbank",
@@ -591,95 +591,199 @@
       "name": "Сердце племени"
     },
     {
-      "id": "ashen",
-      "zone": "P3_1",
-      "name": "Пепельный лес",
+      "id": "oriath-harbour",
+      "zone": "G5_1",
+      "name": "Гавань Ориата"
+    },
+    {
+      "id": "slums-of-theopolis",
+      "zone": "G5_2",
+      "name": "Трущобы Теополиса",
       "touch": [
         {
-          "zone": "P3_2"
+          "zone": "G5_3_1"
         }
       ]
     },
     {
-      "id": "kriar-village",
-      "zone": "P3_2",
-      "name": "Деревня Криар",
+      "id": "the-cisterns",
+      "zone": "G5_3_1",
+      "name": "Водохранилища",
       "touch": [
         {
-          "zone": "P3_3"
+          "zone": "G5_5"
         }
       ]
     },
     {
-      "id": "tarn",
-      "zone": "P3_3",
-      "name": "Ледниковое озеро",
+      "id": "plaza-of-patrons",
+      "zone": "G5_5",
+      "name": "Площадь покровителей",
       "touch": [
         {
-          "zone": "P3_4"
-        },
-        {
-          "zone": "P3_5"
+          "zone": "G5_7"
         }
       ]
     },
     {
-      "id": "howling",
-      "zone": "P3_4",
-      "name": "Воющие пещеры"
+      "id": "the-grand-arena",
+      "zone": "G5_6",
+      "name": "Великая арена"
     },
     {
-      "id": "peaks",
-      "zone": "P3_5",
-      "name": "Пики Криар",
+      "id": "eternal-pantheon",
+      "zone": "G5_7",
+      "name": "Вечный Пантеон",
       "touch": [
         {
-          "zone": "P3_6"
+          "zone": "G5_8_1"
         }
       ]
     },
     {
-      "id": "ravine",
-      "zone": "P3_6",
-      "name": "Высеченное ущелье",
+      "id": "the-hallowed-tombs",
+      "zone": "G5_8_1",
+      "name": "Освящённый погост",
       "touch": [
         {
-          "zone": "P3_7"
+          "zone": "G5_9"
         }
       ]
     },
     {
-      "id": "vault",
-      "zone": "P3_7",
-      "name": "Убежище Куачик"
+      "id": "blighted-crypt",
+      "zone": "G5_8_2",
+      "name": "Заражённая крипта"
     },
     {
-      "id": "crossing",
-      "zone": "P2_1",
-      "name": "Кхарийский перевал",
+      "id": "gardens-of-cecilia",
+      "zone": "G5_9",
+      "name": "Сады Сесилии",
       "touch": [
         {
-          "zone": "P2_2"
-        },
-        {
-          "zone": "P2_5"
+          "zone": "G5_10"
         }
       ]
     },
     {
-      "id": "pools",
-      "zone": "P2_2",
-      "name": "Воды Хаталя",
+      "id": "fallen-estates",
+      "zone": "G5_10",
+      "name": "Павшие усадьбы",
       "touch": [
         {
-          "zone": "P2_3"
+          "zone": "G5_11"
         }
       ]
     },
     {
-      "id": "sanctuary",
-      "zone": "P2_3",
-      "name": "Храм Селхари"
+      "id": "estate-of-the-high-templar",
+      "zone": "G5_11",
+      "name": "Особняк Верховного жреца",
+      "touch": [
+        {
+          "zone": "G5_12"
+        }
+      ]
+    },
+    {
+      "id": "the-undercroft",
+      "zone": "G5_12",
+      "name": "Подполье",
+      "touch": [
+        {
+          "zone": "G5_13"
+        }
+      ]
+    },
+    {
+      "id": "den-of-pleasure",
+      "zone": "G5_4",
+      "name": "Притон удовольствий"
+    },
+    {
+      "id": "cradle-of-the-nine",
+      "zone": "G5_13",
+      "name": "Колыбель Девяти",
+      "touch": [
+        {
+          "zone": "G5_14"
+        }
+      ]
+    },
+    {
+      "id": "the-procession-hall",
+      "zone": "G5_14",
+      "name": "Шественная зала",
+      "touch": [
+        {
+          "zone": "G5_15"
+        }
+      ]
+    },
+    {
+      "id": "noble-terraces",
+      "zone": "G5_15",
+      "name": "Террасы знати",
+      "touch": [
+        {
+          "zone": "G5_16"
+        }
+      ]
+    },
+    {
+      "id": "square-of-the-saviour",
+      "zone": "G5_16",
+      "name": "Сквер Спасителя"
+    },
+    {
+      "id": "corrupted-expanse",
+      "zone": "G6_1",
+      "name": "Осквернённые просторы",
+      "touch": [
+        {
+          "zone": "G6_2"
+        }
+      ]
+    },
+    {
+      "id": "asala-s-dream",
+      "zone": "G6_2",
+      "name": "Сон Асалы"
+    },
+    {
+      "id": "doryani-s-dream",
+      "zone": "G6_3",
+      "name": "Сон Дориани"
+    },
+    {
+      "id": "tavakai-s-dream",
+      "zone": "G6_4",
+      "name": "Сон Тавакаи"
+    },
+    {
+      "id": "oriana-s-dream",
+      "zone": "G6_5",
+      "name": "Сон Орианы",
+      "touch": [
+        {
+          "zone": "G6_6_1"
+        }
+      ]
+    },
+    {
+      "id": "domain-of-the-beast",
+      "zone": "G6_6_1",
+      "name": "Территория Зверя",
+      "touch": [
+        {
+          "zone": "G6_6_2"
+        }
+      ]
+    },
+    {
+      "id": "nexus-of-nightmare",
+      "zone": "G6_6_2",
+      "name": "Средоточие кошмара"
     },
     {
       "id": "ascension-3",
@@ -695,89 +799,6 @@
       "id": "after-ascension-3",
       "event": "ascend3",
       "name": "После третьего восхождения"
-    },
-    {
-      "id": "galai",
-      "zone": "P2_5",
-      "name": "Ворота Галаи",
-      "touch": [
-        {
-          "zone": "P2_6"
-        }
-      ]
-    },
-    {
-      "id": "qimah",
-      "zone": "P2_6",
-      "name": "Кима",
-      "touch": [
-        {
-          "zone": "P2_7"
-        }
-      ]
-    },
-    {
-      "id": "reservoir",
-      "zone": "P2_7",
-      "name": "Водохранилище Кима"
-    },
-    {
-      "id": "scorched",
-      "zone": "P1_1",
-      "name": "Выжженные фермерские земли",
-      "touch": [
-        {
-          "zone": "P1_2"
-        }
-      ]
-    },
-    {
-      "id": "serle",
-      "zone": "P1_2",
-      "name": "Камни Серли"
-    },
-    {
-      "id": "scorched-farmlands",
-      "zone": "P1_1",
-      "name": "Выжженные фермерские земли",
-      "touch": [
-        {
-          "zone": "P1_3"
-        }
-      ]
-    },
-    {
-      "id": "blackwood",
-      "zone": "P1_3",
-      "name": "Чернолесье",
-      "touch": [
-        {
-          "zone": "P1_4"
-        }
-      ]
-    },
-    {
-      "id": "holten",
-      "zone": "P1_4",
-      "name": "Холтен",
-      "touch": [
-        {
-          "zone": "P1_5"
-        },
-        {
-          "zone": "P1_6"
-        }
-      ]
-    },
-    {
-      "id": "wolvenhold",
-      "zone": "P1_5",
-      "name": "Вольфенхолд"
-    },
-    {
-      "id": "estate",
-      "zone": "P1_6",
-      "name": "Поместье Холтен"
     },
     {
       "id": "maps",
@@ -943,55 +964,26 @@
     {"id": "abyss-ngakanu", "ref": "mech-abyss", "need": "ngakanu"},
     {"id": "boss-tavakai", "need": "heart"},
     {"id": "cache-meeting-house", "need": "heart"},
-    {"id": "vaal-beacon-ashen", "ref": "mech-vaal-beacon", "need": "ashen"},
-    {"id": "cache-ancient-monument", "need": "ashen"},
-    {"id": "boss-lythara", "need": "kriar-village"},
-    {"id": "abyss-kriar-village", "ref": "mech-abyss", "need": "kriar-village"},
-    {"id": "ritual-kriar-village", "ref": "mech-ritual", "need": "kriar-village"},
-    {"id": "vaal-beacon-kriar-village", "ref": "mech-vaal-beacon", "need": "kriar-village"},
-    {"id": "quest-roving-wisps", "need": "kriar-village"},
-    {"id": "boss-rakkar", "need": "tarn"},
-    {"id": "ritual-tarn", "ref": "mech-ritual", "need": "tarn"},
-    {"id": "vaal-beacon-tarn", "ref": "mech-vaal-beacon", "need": "tarn"},
-    {"id": "expedition-tarn", "ref": "mech-expedition", "need": "tarn"},
-    {"id": "boss-yeti", "need": "howling"},
-    {"id": "ritual-howling", "ref": "mech-ritual", "need": "howling"},
-    {"id": "vaal-beacon-howling", "ref": "mech-vaal-beacon", "need": "howling"},
-    {"id": "gift-madox", "need": "peaks"},
-    {"id": "vaal-beacon-peaks", "ref": "mech-vaal-beacon", "need": "peaks"},
-    {"id": "boss-stormgore", "need": "ravine"},
-    {"id": "vaal-beacon-ravine", "ref": "mech-vaal-beacon", "need": "ravine"},
-    {"id": "boss-zolin-zelina", "need": "vault"},
-    {"id": "cache-ancient-treasures", "need": "vault"},
-    {"id": "boss-akthi-anundr", "need": "crossing"},
-    {"id": "bonus-molten-shrine", "need": "crossing"},
-    {"id": "ritual-crossing", "ref": "mech-ritual", "need": "crossing"},
-    {"id": "camp-travelling-merchant", "need": "crossing"},
-    {"id": "expedition-pools", "ref": "mech-expedition", "need": "pools"},
-    {"id": "boss-elzarah", "need": "sanctuary"},
-    {"id": "ritual-sanctuary", "ref": "mech-ritual", "need": "sanctuary"},
-    {"id": "two-wishes", "need": "sanctuary"},
+    {"id": "boss-odyg-the-watch-sergeant", "need": "oriath-harbour"},
+    {"id": "boss-ursea-matron-of-the-slumborn", "need": "slums-of-theopolis"},
+    {"id": "boss-the-vermin-lord", "need": "the-cisterns"},
+    {"id": "boss-the-profane-colossus", "need": "plaza-of-patrons"},
+    {"id": "boss-thrax-cyclops-of-trarthus", "need": "the-grand-arena"},
+    {"id": "boss-phanos-last-disciple-of-auria", "need": "eternal-pantheon"},
+    {"id": "boss-caelus-blighted-knight", "need": "the-hallowed-tombs"},
+    {"id": "boss-heart-of-the-blight", "need": "blighted-crypt"},
+    {"id": "boss-siro-the-tortured-beast", "need": "estate-of-the-high-templar"},
+    {"id": "boss-armando-the-showman", "need": "den-of-pleasure"},
+    {"id": "boss-paulius-protector-of-the-nine", "need": "cradle-of-the-nine"},
+    {"id": "boss-nero-pontifex-of-utopia", "need": "the-procession-hall"},
+    {"id": "boss-magnus-gavel-of-the-saviour", "need": "noble-terraces"},
+    {"id": "boss-lumerius-the-saviour", "need": "square-of-the-saviour"},
+    {"id": "boss-asala-the-divine-sekhema", "need": "asala-s-dream"},
+    {"id": "boss-doryani-the-prodigium", "need": "doryani-s-dream"},
+    {"id": "boss-tavakai-the-ngakuramakoi", "need": "tavakai-s-dream"},
+    {"id": "boss-oriana-the-fractured", "need": "oriana-s-dream"},
+    {"id": "boss-the-beast", "need": "nexus-of-nightmare"},
     {"id": "ascendancy-ascension-3", "ref": "ascendancy", "need": "ascension-3"},
-    {"id": "boss-vornas", "need": "galai"},
-    {"id": "abyss-galai", "ref": "mech-abyss", "need": "galai"},
-    {"id": "ritual-galai", "ref": "mech-ritual", "need": "galai"},
-    {"id": "bonus-pillar", "need": "qimah"},
-    {"id": "boss-azmadi", "need": "reservoir"},
-    {"id": "quest-sacred-well", "need": "reservoir"},
-    {"id": "boss-bloodbilge", "need": "reservoir"},
-    {"id": "boss-isolde-heldra", "need": "scorched"},
-    {"id": "ritual-scorched", "ref": "mech-ritual", "need": "scorched"},
-    {"id": "boss-siora", "need": "serle"},
-    {"id": "abyss-serle", "ref": "mech-abyss", "need": "serle"},
-    {"id": "expedition-serle", "ref": "mech-expedition", "need": "serle"},
-    {"id": "cache-dark-omens", "need": "blackwood"},
-    {"id": "boss-sigbert-godwin", "need": "holten"},
-    {"id": "ritual-holten", "ref": "mech-ritual", "need": "holten"},
-    {"id": "camp-ferryman", "need": "holten"},
-    {"id": "boss-oswin", "need": "wolvenhold"},
-    {"id": "ritual-wolvenhold", "ref": "mech-ritual", "need": "wolvenhold"},
-    {"id": "boss-wulfric-elswyth", "need": "estate"},
-    {"id": "points-siege", "need": "estate"},
     {"id": "ascendancy-maps-75", "ref": "ascendancy", "need": "maps-75"}
   ]
 }

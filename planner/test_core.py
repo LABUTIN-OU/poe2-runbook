@@ -151,7 +151,7 @@ TEXT = logtext.LogText({'npc': ['Асала', 'Скрытный', 'Яма', 'Н�
              'stun_threshold_+%': ['{0}% увеличение порога оглушения']}}, 'ru')
 
 
-def build(lines, marks=(), plan=PLAN, moves=(), text=None):
+def build(lines, marks=(), plan=PLAN, moves=(), text=None, zone_levels=None, xp_exp=None):
     plan, problems = core.norm_plan(plan)
     # как в программе: парсер ищет в чате только реплики, которых ждёт план; text — тексты лога языка клиента
     parser = core.LogParser(core.heard_ids(plan), text or TEXT)
@@ -167,7 +167,325 @@ def build(lines, marks=(), plan=PLAN, moves=(), text=None):
         run.marks.append({'ts': last + 5000 + i, 'goal': goal, 'status': status})
     for i, step in enumerate(moves):
         run.moves.append({'ts': last + 9000 + i, 'step': step})
-    return run, core.derive(plan, run, 0), problems
+    return run, core.derive(plan, run, 0, zone_levels=zone_levels, xp_exp=xp_exp), problems
+
+
+# Опыт обычного монстра по уровню 1…100 — таблица игры 0.5.5.10 (DefaultMonsterStats, столбец Experience). Правило
+# мерки проверяется на ней, а не на каталоге: в день новой версии игры числа каталога сменятся, правило — нет.
+EXP_05 = ([17, 18, 20, 24, 31, 43, 57, 75, 96, 120, 150, 181, 219, 261, 308, 358, 416, 482, 549, 623, 704, 796, 881, 968,
+           1058, 1153, 1252, 1407, 1573, 1750, 1941, 2142, 2361, 2587, 2831, 3092, 3360, 3646, 3958, 4259, 4586, 4940,
+           5279, 5652, 6045, 6466, 6909, 7390, 7894, 8439, 9018, 9641, 10300, 10997, 11751, 12546, 13393, 14302, 15267,
+           16300, 17402, 18576, 19825, 21161, 21507, 23667, 26020, 28634, 31491, 34639, 38100, 41931, 46103, 50688,
+           55765, 61373, 67522, 74226, 81664] + [100000] * 20 + [0])
+
+
+def visited(code):
+    return 'Visited-' + code
+
+
+# Таблица зон игры 0.5.5.10 (WorldAreas), как её кладёт каталог: level — младший уровень, raise — флаги «+1» (столбец
+# QuestFlags), enter — флаг входа (FlagOnEntered). В каталоге флаги — номера строк таблицы флагов; здесь — их имена из
+# игры, для чтения. Острова — три из шести, лишняя зона Вакапану (G4_3_9) — для зоны ветки, которой нет ни в логе, ни
+# в плане.
+KETH_UP = [visited('G2_5_2'), visited('G2_7'), 'MastodonBossesKilled', 'TitanQuestBossKilled']
+PITS_UP = [visited('G2_4_2'), visited('G2_4_3'), visited('G2_7'), 'ForsakenSonKilled', 'TitanQuestBossKilled']
+TITANS_UP = [visited('G2_4_2'), visited('G2_4_3'), visited('G2_5_2'), 'MastodonBossesKilled', 'ForsakenSonKilled']
+ZONE_TABLE = {
+    'G1_7': {'level': 7}, 'G1_town': {'level': 15, 'town': True},
+    'G1_8': {'level': 8, 'raise': [visited('G1_9')]}, 'G1_9': {'level': 8, 'raise': [visited('G1_8')]},
+    'G2_4_1': {'level': 21, 'raise': KETH_UP}, 'G2_4_2': {'level': 22, 'raise': KETH_UP},
+    'G2_4_3': {'level': 23, 'raise': KETH_UP},
+    'G2_5_1': {'level': 21, 'raise': PITS_UP}, 'G2_5_2': {'level': 22, 'raise': PITS_UP},
+    'G2_6': {'level': 21, 'raise': TITANS_UP}, 'G2_7': {'level': 22, 'raise': TITANS_UP},
+    'G2_8': {'level': 28}, 'G2_town': {'level': 32, 'town': True},
+    'G4_3_1': {'level': 46, 'raise': ['HallsOfDeadYamaDefeated', 'G4_7ScourgeKilled']},
+    'G4_3_2': {'level': 47, 'raise': ['HallsOfDeadYamaDefeated', 'G4_7ScourgeKilled']},
+    'G4_3_9': {'level': 47, 'raise': ['HallsOfDeadYamaDefeated', 'G4_7ScourgeKilled']},
+    'G4_4_1': {'level': 46, 'raise': ['G4_3_2SirenBossKilled', 'G4_7ScourgeKilled']},
+    'G4_4_2': {'level': 47, 'raise': ['G4_3_2SirenBossKilled', 'G4_7ScourgeKilled']},
+    'G4_7': {'level': 46, 'raise': ['G4_3_2SirenBossKilled', 'HallsOfDeadYamaDefeated']},
+}
+for _code, _area in ZONE_TABLE.items():
+    _area.setdefault('town', False)
+    _area['enter'] = [visited(_code)]
+ZONE_LEVELS = {c: a['level'] for c, a in ZONE_TABLE.items() if not a['town']}
+
+
+class XpTest(unittest.TestCase):
+    """Опыт за одно убийство, 100% — монстр уровня героя: опыт монстра по его уровню (таблица игры) × штраф за разрыв
+    уровней (правило игры: вики PoE2 «Experience», § Level adjustment). Счётчик (их макет 2026-12-10,
+    work/xp-mock/answer.png): «здесь → дальше по плану», лучшая из пройденных зон, цвет цифр и рамки."""
+
+    def test_penalty_rule_of_the_game(self):
+        # запас недокачки: 3 / 4 / 5 / 6 / 7 у героя 1–15 / 16–31 / 32–47 / 48–63 / 64+ (не растёт после 64)
+        self.assertEqual([core.xp_range(n) for n in (1, 15, 16, 31, 32, 47, 48, 63, 64, 80, 100)],
+                         [3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 7])
+        # пример вики: герой 32, монстр 40 — запас до 37, разрыв 3: ((37 / (37 + 3^2.5))^1.3 = 63%
+        self.assertEqual(core.xp_pct(32, 40), 63)
+        # край запаса — без штрафа; уровнем выше — 96%, двумя — 80%; герой выше монстра — штраф с первого уровня
+        self.assertEqual([core.xp_pct(27, z) for z in (27, 31, 32, 33, 26, 25)], [100, 100, 96, 80, 96, 80])
+        # меньше 1% не бывает
+        self.assertEqual(core.xp_pct(90, 40), 1)
+
+    def test_experience_per_kill(self):
+        kill = lambda h, z: core.xp_kill(h, z, EXP_05)   # noqa: E731
+        # их ведьма 2026-12-10, герой 27: вровень — 100%; выше растёт (монстр жирнее), с зоны 33 штраф берёт своё;
+        # зона 41 — 16%: штраф 4% × монстр 41-го в 3,66 раза жирнее 27-го
+        self.assertEqual([kill(27, z) for z in (25, 26, 27, 29, 31, 32, 33, 34, 35, 36, 41)],
+                         [68, 88, 100, 125, 155, 164, 152, 123, 91, 66, 16])
+        # то же числом по определению: опыт монстра 32-го / 27-го × штраф (32 / 33)^1.3
+        self.assertEqual(kill(27, 32), int(2142 / 1252 * (32 / 33) ** 1.3 * 100 + 1e-9))
+        # вершина и начало потери нигде не записаны — следуют из таблицы и запаса: у героя 10 / 20 / 27 / 40 лучше всего
+        # зона на 4 / 5 / 5 / 6 выше, меньше 100% — с 7 / 8 / 8 / 9 выше
+        for hero, top, loss in ((10, 4, 7), (20, 5, 8), (27, 5, 8), (40, 6, 9)):
+            self.assertEqual(max(range(hero, hero + 15), key=lambda z: kill(hero, z)) - hero, top, hero)
+            self.assertEqual(next(z for z in range(hero + 1, 101) if kill(hero, z) < 100) - hero, loss, hero)
+        # без таблицы мерка — только штраф; на 100-м уровне игра опыта не даёт (в таблице 0) — тоже только штраф
+        self.assertEqual([core.xp_kill(27, z) for z in (27, 31, 32, 41)], [core.xp_pct(27, z) for z in (27, 31, 32, 41)])
+        self.assertEqual(kill(100, 90), core.xp_pct(100, 90))
+
+    def view(self, hero, zone, nxt, went=(), name='Здесь', off=False):
+        return core.xp_view(hero, {'level': zone, 'name': name, 'code': 'G0'}, nxt and {'id': 'n', 'level': nxt},
+                            [(n, lv, False) for n, lv in went], EXP_05, off=off)
+
+    def test_counter(self):
+        act2 = [('Путь скорби', 29), ('Шпили Дешара', 30)]
+        none = {'here': None, 'next': None, 'best': None}
+        # их забег, моменты макета. 21:53 «Захоронённые святилища», герой 20: 161% → 141% — падение 12% не горит; лучше
+        # всего здесь — рамка зелёная
+        v = self.view(20, 25, 26, [('Кет', 23)], name='Захоронённые святилища')
+        self.assertEqual((v['here'], v['next']['pct'], v['mark'], v['best']['here'], v['frame']), (161, 141, none, True, 'green'))
+        # 22:41 «Дредноут», герой 24: дальше 60% — красная, рамка жёлтая; «Путь скорби» 155% — на 20% выгоднее: зелёная
+        v = self.view(24, 31, 33, act2, name='Дредноут')
+        self.assertEqual((v['here'], v['next']['pct'], v['mark'], v['frame']),
+                         (114, 60, {'here': None, 'next': 'bad', 'best': 'good'}, 'yellow'))
+        self.assertEqual({k: v['best'][k] for k in ('name', 'pct', 'here')}, {'name': 'Путь скорби', 'pct': 155, 'here': False})
+        # 22:47, герой 25: 146% → 86%; «Шпили Дешара» 158% — лучше, но меньше чем на 20%: без цвета
+        v = self.view(25, 31, 33, act2, name='Дредноут')
+        self.assertEqual((v['next']['pct'], v['mark'], v['best']['name'], v['frame']),
+                         (86, {'here': None, 'next': 'bad', 'best': None}, 'Шпили Дешара', 'yellow'))
+        # герой 26: 161% → 120% — падение 25%: красная; лучше всего здесь, но рамка жёлтая (плохо дальше — важнее)
+        v = self.view(26, 31, 33, act2, name='Дредноут')
+        self.assertEqual((v['next']['pct'], v['mark']['next'], v['best']['here'], v['frame']), (120, 'bad', True, 'yellow'))
+        # герой 27: 155% → 152% — не горит; лучше всего здесь — зелёная
+        self.assertEqual(self.view(27, 31, 33, act2, name='Дредноут')['frame'], 'green')
+        # 00:31 «Вершина мерзости», герой 27: 16% → 13% — обе меньше 100%: красные, рамка красная; из пройденных
+        # «Дредноут» 155%, «Занесённое песком болото» 152% — почти столько же и позже по пути
+        went = act2 + [('Дредноут', 31), ('Занесённое песком болото', 33), ('Развалины в джунглях', 34)]
+        v = self.view(27, 41, 42, went, name='Вершина мерзости')
+        self.assertEqual((v['here'], v['next']['pct'], v['mark'], v['frame']),
+                         (16, 13, {'here': 'bad', 'next': 'bad', 'best': 'good'}, 'red'))
+        self.assertEqual((v['best']['name'], v['best']['pct']), ('Занесённое песком болото', 152))
+        # 00:47 «Развалины в джунглях», герой 28: 149% → 121% (−19%); «Болото» 161% лучше, но срочного нет: без цвета
+        v = self.view(28, 34, 35, went, name='Развалины в джунглях')
+        self.assertEqual((v['mark'], v['best']['name'], v['frame']), (none, 'Занесённое песком болото', None))
+        # 19:56 «Фрейторн», герой 12 — зона ниже героя: 76% красная; дальше «Замок Огам» 170% — зелёная; рамка красная
+        v = self.view(12, 11, 15, [('Замок Огам', 15)], name='Фрейторн')
+        self.assertEqual((v['here'], v['next']['pct'], v['mark'], v['best']['name'], v['frame']),
+                         (76, 170, {'here': 'bad', 'next': 'good', 'best': 'good'}, 'Замок Огам', 'red'))
+        # маршрут ведёт в зону ниже (19:20 «Супружеская гробница» → «Кладбище Вечных»): 273% → 183% — падение не горит,
+        # тормозить незачем; так же — шаг, чей уровень в данных игры ниже настоящего (21:53 «Долина Титанов»: в данных 21)
+        v = self.view(5, 9, 7, [('Кладбище Вечных', 7)], name='Супружеская гробница')
+        self.assertEqual((v['here'], v['next']['pct'], v['mark']['next'], v['frame']), (273, 183, None, 'green'))
+        self.assertEqual(self.view(20, 25, 21, [('Кет', 23)], name='Захоронённые святилища')['frame'], 'green')
+        # зоны нет в плане: «дальше» нет — пометка; лучше всего здесь — зелёная
+        v = self.view(17, 22, 23, [('Бесплодные земли мастодонтов', 21)], name='Бездна', off=True)
+        self.assertEqual((v['here'], v['next'], v['off'], v['best']['here'], v['frame']), (180, None, True, True, 'green'))
+        # карта: лучшая — пройденная карта (на странице — тиром), отмечена map
+        v = core.xp_view(70, {'level': 74, 'name': 'Карта Б', 'code': 'MapAugury'}, None,
+                         [('Карта А', 76, True), ('Клирфелл', 2, False)], EXP_05)
+        self.assertEqual((v['best']['name'], v['best']['map'], v['next'], v['frame']), ('Карта А', True, None, None))
+        # боевой зоны ещё не было
+        self.assertIsNone(core.xp_view(5, None))
+
+    def test_step_ahead(self):
+        steps = [{'id': 'a', 'zone': 'G1_1'}, {'id': 'b', 'zone': 'G1_town'}, {'id': 'c'},
+                 {'id': 'd', 'zone': 'G1_2'}, {'id': 'maps', 'level': 65}]
+        levels = {'G1_1': 1, 'G1_2': 2}
+        # город и шаг по событию уровня не имеют — пропускаются; этап карт — уровень из плана
+        self.assertEqual(core.xp_ahead(steps, 0, levels), {'id': 'd', 'level': 2})
+        self.assertEqual(core.xp_ahead(steps, 3, levels), {'id': 'maps', 'level': 65})
+        self.assertIsNone(core.xp_ahead(steps, 4, levels))
+        self.assertEqual(core.xp_ahead(steps, None, levels), {'id': 'a', 'level': 1})
+        # уровня зоны в данных нет — шаг пропускается
+        self.assertEqual(core.xp_ahead(steps, 0, {}), {'id': 'maps', 'level': 65})
+        # герой вернулся в пройденную зону: впереди у него зона текущего шага
+        self.assertEqual(core.xp_ahead(steps, 3, levels, behind=True), {'id': 'd', 'level': 2})
+
+    def test_zone_level_by_the_game_rule(self):
+        # их вопрос 2026-12-11 в Кет: «160 -> 144… сколько бы я уровней не взял следующий на шаг отстает». «Дальше» брал
+        # младший уровень зоны из данных игры, а игра поднимает его: у зоны список флагов (WorldAreas.QuestFlags), каждый
+        # поставленный — +1. Флаг ставит вход в зону или смерть босса; чей флаг босса — по устройству таблицы: ветка — зоны
+        # с одинаковым списком, флаг стоит в списках всех веток семьи, кроме своей
+        import gamedata
+        rule = gamedata.zone_rule({'areas': ZONE_TABLE})
+        self.assertEqual(rule['owner']['MastodonBossesKilled'], (frozenset({'G2_5_1', 'G2_5_2'}),))
+        self.assertEqual(rule['owner']['G4_3_2SirenBossKilled'], (frozenset({'G4_3_1', 'G4_3_2', 'G4_3_9'}),))
+        self.assertEqual(rule['enter'][visited('G2_5_2')], frozenset({'G2_5_2'}))
+
+        def level(code, done, known=None):
+            known = set(known if known is not None else done) | set(done)
+            return core.zone_level_ahead(code, ZONE_TABLE[code]['level'], rule, frozenset(done), frozenset(known))
+        # акт 1: вторая гробница — +1, как только вошли в первую (хватает захода за путевой точкой)
+        self.assertEqual((level('G1_8', ['G1_7']), level('G1_8', ['G1_7', 'G1_9'])), (8, 9))
+        # акт 2, их забег 2026-12-11: после Костяных ям Кет — 23 (посещены ямы, убиты мастодонты), Затерянный город — 24
+        pits = ['G2_5_1', 'G2_5_2']
+        self.assertEqual((level('G2_4_1', pits), level('G2_4_2', pits)), (23, 24))
+        # в одних Бесплодных землях (ямы в плане есть, но ещё не пройдены): ни флага входа ям, ни их босса
+        self.assertEqual(level('G2_4_1', ['G2_5_1'], known=['G2_5_2']), 21)
+        # Долина Титанов после двух веток — 26 (в данных 21); Бесплодные земли после ветки Кет — 24 (герой 2026-05-29)
+        keth = ['G2_4_1', 'G2_4_2', 'G2_4_3']
+        self.assertEqual((level('G2_6', pits + keth), level('G2_5_1', keth)), (26, 24))
+        # акт 4: вход на остров не в счёт — только пройденный остров (его босс; вторая зона острова — в плане)
+        self.assertEqual((level('G4_4_1', ['G4_3_1'], known=['G4_3_2']), level('G4_4_1', ['G4_3_1', 'G4_3_2'])), (46, 47))
+        # зона ветки, которой у героя нет ни в логе, ни в плане (в игре не встречается), ветку не держит; есть в плане — держит
+        self.assertEqual(level('G4_4_1', ['G4_3_1', 'G4_3_2'], known=['G4_3_9']), 46)
+        self.assertEqual(level('G4_7', ['G4_3_1', 'G4_3_2', 'G4_4_1', 'G4_4_2']), 48)
+        # правила нет (каталог старше) или у зоны нет флагов — младший уровень, как раньше
+        self.assertEqual(core.zone_level_ahead('G2_4_1', 21, {}, frozenset(pits), frozenset(pits)), 21)
+        self.assertEqual(level('G2_8', pits + keth), 28)
+        self.assertEqual(gamedata.zone_rule({'areas': {'G1_2': {'level': 2}}}), {})
+        self.assertEqual(gamedata.zone_rule(None), {})
+
+    def test_zone_rule_on_the_game_data(self):
+        # каталог 0.5.5.10 (флаги — номерами строк таблицы флагов игры): уровни, которые игра давала их героям
+        import gamedata
+        import pinned
+        cat = pinned.catalog(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if cat is None or not any(a.get('raise') for a in cat['areas'].values()):
+            self.skipTest('нужен каталог 0.5.5.10 с флагами зон')
+        rule, levels = gamedata.zone_rule(cat), gamedata.zone_levels(cat)
+        self.assertEqual(len(rule['raise']), 41)
+        route = set()
+        for code in levels:
+            if code[:2] in ('G1', 'G2', 'G4', 'P1', 'P2', 'P3'):
+                route.add(code)
+
+        def level(code, done):
+            return core.zone_level_ahead(code, levels[code], rule, frozenset(done), frozenset(route))
+        pits, keth = ['G2_5_1', 'G2_5_2'], ['G2_4_1', 'G2_4_2', 'G2_4_3']
+        # акт 1: Мавзолей после Гробницы — 9; акт 2: Кет после ям — 23, Долина Титанов после двух веток — 26
+        self.assertEqual((level('G1_8', ['G1_9']), level('G2_4_1', pits), level('G2_6', pits + keth)), (9, 23, 26))
+        # акт 4: Залы мёртвых после острова Вакапану (обе зоны) — 48; интерлюдия Кхари после Криара — +4 (58)
+        whaka = ['G4_3_1', 'G4_3_2']
+        kriar = ['P3_%d' % i for i in range(1, 8)]
+        self.assertEqual((level('G4_4_2', whaka), level('P2_1', kriar)), (48, 58))
+
+    def test_step_ahead_by_the_game_rule(self):
+        import gamedata
+        rule = gamedata.zone_rule({'areas': ZONE_TABLE})
+        steps = [{'id': 'badlands', 'zone': 'G2_5_1'}, {'id': 'pits', 'zone': 'G2_5_2'},
+                 {'id': 'caravan', 'zone': 'G2_town'}, {'id': 'keth', 'zone': 'G2_4_1'}, {'id': 'lost', 'zone': 'G2_4_2'},
+                 {'id': 'shrines', 'zone': 'G2_4_3'}, {'id': 'titans', 'zone': 'G2_6', 'touch': [{'zone': 'G2_7'}]},
+                 {'id': 'grotto', 'zone': 'G2_7'}, {'id': 'deshar', 'zone': 'G2_8'}]
+
+        def ahead(pos, been, kept=None, behind=False):
+            return core.xp_ahead(steps, pos, ZONE_LEVELS, behind, rule, frozenset(been), kept)
+        pits, keth = ['G2_5_1', 'G2_5_2'], ['G2_4_1', 'G2_4_2', 'G2_4_3']
+        # их забег 2026-12-11: в Костяных ямах дальше Кет — 23 (было 21), в Кет дальше Затерянный город — 24 (было 22:
+        # «160% → 144%»)
+        self.assertEqual(ahead(1, pits), {'id': 'keth', 'level': 23})
+        self.assertEqual(ahead(3, pits + ['G2_4_1']), {'id': 'lost', 'level': 24})
+        # в Захоронённых святилищах дальше Долина Титанов — 26: ветка Кет пройдена (её босс — здесь, до ухода)
+        self.assertEqual(ahead(5, pits + keth), {'id': 'titans', 'level': 26})
+        # точка перехода текущего шага (Грот) впереди не в счёт: её берут, когда удобно; в Гроте уже были — в счёт
+        self.assertEqual(ahead(6, pits + keth + ['G2_6']), {'id': 'grotto', 'level': 27})
+        self.assertEqual(ahead(7, pits + keth + ['G2_6', 'G2_7']), {'id': 'deshar', 'level': 28})
+        # зона, которую игра ещё держит, — её уровень: вернётся туда же
+        self.assertEqual(ahead(1, pits, kept={'G2_4_1': 21}), {'id': 'keth', 'level': 21})
+        # без правила — младший уровень из данных, как раньше
+        self.assertEqual(core.xp_ahead(steps, 1, ZONE_LEVELS), {'id': 'keth', 'level': 21})
+
+    def test_the_game_keeps_a_zone_for_a_while(self):
+        # зону, из которой вышли меньше 10 минут назад, игра отдаёт ту же — с уровнем, с каким создала (их лог, 41 зона с
+        # флагами: 94% возвратов до 10 минут — та же зона); дальше — новая по правилу
+        ev = [{'type': 'zone', 'ts': 0, 'code': 'G1_7', 'level': 7}, {'type': 'zone', 'ts': 10, 'code': 'G1_9', 'level': 8},
+              {'type': 'zone', 'ts': 15, 'code': 'G1_7', 'level': 7}, {'type': 'zone', 'ts': 80, 'code': 'G1_8', 'level': 9}]
+        self.assertEqual(core.open_zones(ev, 110), {'G1_9': 8, 'G1_7': 7})       # зона, где герой, — не в счёт
+        self.assertEqual(core.open_zones(ev, 15 + core.KEEP_SECONDS), {'G1_7': 7})
+        self.assertEqual(core.open_zones([], 0), {})
+
+    def test_counter_ahead_on_the_run(self):
+        # их забег 2026-12-11, акт 1: Гробницу взяли за путевой точкой (8), Мавзолей — 9; назад в Гробницу через 9
+        # минут — та же зона, 8; позже — новая, 9
+        import gamedata
+        steps = [dict(s) for s in ROUTE['steps'][:7]] + [
+            {'id': 'mausoleum', 'zone': 'G1_8', 'name': 'Мавзолей претора'},
+            {'id': 'tomb', 'zone': 'G1_9', 'name': 'Супружеская гробница'}]
+        steps[6]['touch'] = [{'zone': 'G1_9', 'name': 'Супружеская гробница'}]
+        plan, _ = core.norm_plan(dict(ROUTE, steps=steps, goals=ROUTE['goals'][:2]))
+        rule = gamedata.zone_rule({'areas': ZONE_TABLE})
+
+        def at(lines, clock, with_rule=True):
+            parser, run = core.LogParser(), core.Run()
+            for line in lines:
+                for ev in parser.feed(line):
+                    if ev['type'] == 'start':
+                        run = core.Run(core.run_id(ev['ts']), ev['ts'])
+                    else:
+                        run.events.append(ev)
+            view = core.derive(plan, run, core.line_ts('%s %s x' % (DAY, clock)), zone_levels=ZONE_LEVELS,
+                               xp_exp=EXP_05, zone_rule=rule if with_rule else None)
+            return view['step']['id'], view['xp']['next']['level']
+
+        base = RUN_LINES + RUN_TAIL + zone('21:39:18', 7, 'G1_7', 'Кладбище Вечных')
+        # на Кладбище точку Гробницы ещё не брали: Мавзолей — 8
+        self.assertEqual(at(base, '21:40:00'), ('cemetery', 8))
+        touched = base + zone('21:40:30', 8, 'G1_9', 'Супружеская гробница') + zone('21:40:35', 7, 'G1_7', 'Кладбище Вечных')
+        self.assertEqual(at(touched, '21:41:00'), ('cemetery', 9))
+        self.assertEqual(at(touched, '21:41:00', with_rule=False), ('cemetery', 8))      # без правила — как раньше
+        inside = touched + zone('21:41:40', 9, 'G1_8', 'Мавзолей претора')
+        self.assertEqual(at(inside, '21:49:00'), ('mausoleum', 8))     # Гробницу игра ещё держит
+        self.assertEqual(at(inside, '21:52:00'), ('mausoleum', 9))     # 10 минут прошло — будет новая
+
+    def test_view_of_the_run(self):
+        # герой 2-го уровня в Клирфелле (зона 2); Грельвуд впереди по данным игры — зона 8: за убийство там 90% — меньше
+        # 100%: красная, рамка жёлтая; лучше всего здесь
+        _, view, _ = build(ACT1, zone_levels={'G1_1': 1, 'G1_2': 2, 'G1_4': 8, 'G1_6': 10}, xp_exp=EXP_05)
+        self.assertEqual(view['step']['id'], 'clearfell')
+        x = view['xp']
+        self.assertEqual((x['here'], x['next'], x['mark']['next'], x['best']['here'], x['frame']),
+                         (100, {'id': 'grelwood', 'level': 8, 'pct': 90}, 'bad', True, 'yellow'))
+        # Грельвуд — зона 5: 172% — рост больше 20%: зелёная; лучше всего здесь — рамка зелёная
+        _, view, _ = build(ACT1, zone_levels={'G1_1': 1, 'G1_2': 2, 'G1_4': 5}, xp_exp=EXP_05)
+        self.assertEqual((view['xp']['mark']['next'], view['xp']['frame']), ('good', 'green'))
+        # таблицы нет (каталог без неё) — только штраф: Грельвуд 8 — 21%
+        _, view, _ = build(ACT1, zone_levels={'G1_1': 1, 'G1_2': 2, 'G1_4': 8})
+        self.assertEqual((view['xp']['next']['pct'], view['xp']['frame']), (21, 'yellow'))
+
+    def test_no_counter_while_the_step_waits(self):
+        # их слова 2026-12-10: «когда временное переключение происходит (40 секунд) фрустрируют проценты… плашка с
+        # процентами должна прятаться и показываться только пока состояние является определенным». Заход ждёт порога
+        # (pending: шаг сменится сам, если герой останется) — счётчика нет; шаг сменился или герой ушёл — он снова есть
+        steps = [dict(s) for s in ROUTE['steps'][:7]] + [
+            {'id': 'mausoleum', 'zone': 'G1_8', 'also': ['G1_7'], 'name': 'Мавзолей претора'}]
+        steps[6]['touch'] = [{'zone': 'G1_8', 'name': 'Мавзолей претора'}]
+        plan, _ = core.norm_plan(dict(ROUTE, steps=steps, goals=ROUTE['goals'][:2]))
+
+        def at(lines, clock):
+            parser, run = core.LogParser(), core.Run()
+            for line in lines:
+                for ev in parser.feed(line):
+                    if ev['type'] == 'start':
+                        run = core.Run(core.run_id(ev['ts']), ev['ts'])
+                    else:
+                        run.events.append(ev)
+            return core.derive(plan, run, core.line_ts('%s %s x' % (DAY, clock)), zone_levels={'G1_8': 8},
+                               xp_exp=EXP_05)
+
+        base = RUN_LINES + RUN_TAIL + zone('21:39:18', 7, 'G1_7', 'Кладбище Вечных')
+        self.assertEqual(at(base, '21:44:00')['xp']['zone'], 7)
+        # вошли в Мавзолей — точка перехода шага, идёт отсчёт: счётчика нет
+        peek = base + zone('21:44:30', 9, 'G1_8', 'Мавзолей претора')
+        view = at(peek, '21:44:40')
+        self.assertEqual((view['step']['id'], view['pending']['id'], view['xp']), ('cemetery', 'mausoleum', None))
+        # пробыли 40 секунд — шаг сменился, счётчик снова есть: здесь Мавзолей
+        view = at(peek, '21:45:10')
+        self.assertEqual((view['step']['id'], view['pending'], view['xp']['zone']), ('mausoleum', None, 9))
+        # ушли раньше — шаг прежний, счётчик снова есть: здесь Кладбище, дальше Мавзолей
+        view = at(peek + zone('21:44:45', 7, 'G1_7', 'Кладбище Вечных'), '21:44:50')
+        self.assertEqual((view['step']['id'], view['pending'], view['xp']['zone'], view['xp']['next']['level']),
+                         ('cemetery', None, 7, 8))
 
 
 def goal(view, gid):
@@ -1134,7 +1452,8 @@ class DeriveTest(unittest.TestCase):
         due = [g for g in view['cards'][3]['goals'] if g['id'].startswith('sc-')]
         self.assertEqual([(g['id'], g['urgency'] == 'done') for g in due],
                          [('sc-any', True), ('sc-spirit', False), ('sc-minion', False)])
-        self.assertEqual(view['history'][0]['text'], 'Скипетр: Скипетр — в рюкзаке')
+        # рюкзака нет: отметку «найдено» журнал так и называет, без места
+        self.assertEqual(view['history'][0]['text'], 'Скипетр: Скипетр — найдено')
         # Найден лучший: промежуточная цель закрыта, искать больше нечего.
         _, view, _ = build(RUN_LINES, [('sc-any', 1), ('sc-minion', 1)], plan=plan)
         slot = view['slots'][3]
@@ -2635,8 +2954,9 @@ class HolderTest(unittest.TestCase):
         # Этапы карт — шаги по уровню зон (у карт нет постоянных кодов): первая карта открывает
         # «Карты 1–5», первая зона 70-го уровня — следующий этап. Этап длится, пока не откроется
         # следующий: другая карта и город между картами его не меняют, карта пониже назад не возвращает.
-        # запас по опыту: герой 2-го уровня — зоны 1–5 без штрафа (3 + 2 // 16); карта 65-го далеко за ним
-        self.assertEqual(view['xp'], {'band': 3, 'lo': 1, 'hi': 5, 'zone': 65, 'out': True})
+        # опыт: герой 2-го уровня на карте 65-го — 1%, красная, рамка красная; карты в плане нет — вместо «дальше» пометка
+        x = view['xp']
+        self.assertEqual((x['here'], x['next'], x['off'], x['mark']['here'], x['frame']), (1, None, True, 'bad', 'red'))
         staged = dict(plan, steps=steps + [{'id': 'maps-65', 'level': 65, 'name': 'Карты 1–5'},
                                              {'id': 'maps-70', 'level': 70, 'name': 'Карты 6–10'}])
         first = hub + zone('21:20:00', 66, 'MapAugury', 'Карта')
@@ -2784,6 +3104,12 @@ class HolderTest(unittest.TestCase):
         self.assertEqual(core.ground_level(steps, None, z('G1_town', 15), None), 1)
         self.assertEqual(core.ground_level(steps[:3], 2, z('G2_town', 32), z('G2_13', 22), {'G2_5_1': 70}), 22)
         import gamedata
+        # уровень зоны впереди — по правилу игры (флаги таблицы зон): из каравана после Костяных ям Кет — 23, а не 21
+        road = [{'id': 'pits', 'zone': 'G2_5_2'}, {'id': 'caravan', 'zone': 'G2_town'}, {'id': 'keth', 'zone': 'G2_4_1'}]
+        rule = gamedata.zone_rule({'areas': ZONE_TABLE})
+        self.assertEqual(core.ground_level(road, 1, z('G2_town', 32), z('G2_5_2', 22), ZONE_LEVELS), 22)
+        self.assertEqual(core.ground_level(road, 1, z('G2_town', 32), z('G2_5_2', 22), ZONE_LEVELS, rule,
+                                           frozenset({'G2_5_1', 'G2_5_2'})), 23)
         cat = {'areas': {'G1_town': {'level': 15, 'town': True}, 'G1_2': {'level': 2, 'town': False},
                          'G_login': {'level': 0, 'town': False}, 'X': {'town': False}}}
         self.assertEqual(gamedata.zone_levels(cat), {'G1_2': 2})

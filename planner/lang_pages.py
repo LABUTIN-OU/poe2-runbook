@@ -55,7 +55,8 @@ import planlib  # noqa: E402
 HERO = 'Proba'
 RESTART = ('mausoleum', 'keth')      # шаги, где герой прерывает попытку: «Разбор» показывает «Где больше попыток»
 TABS = ('build', 'tree', 'route', 'stages', 'items', 'gems', 'other')
-VIEWS = ([('play', '/', 'play'), ('craft', '/craft', 'craft'), ('review', '/review', 'review'), ('ov=list', '/?ov=list', 'list')]
+VIEWS = ([('play', '/', 'play'), ('craft', '/craft', 'craft'), ('review', '/review', 'review'), ('ov=list', '/?ov=list', 'list'),
+          ('ov=xp', '/?ov=xp', 'xp')]
          + [('admin#' + t, '/admin#' + t, 'admin') for t in TABS])
 TAG = '0.5.5h'
 
@@ -90,7 +91,7 @@ ACTIONS = r'''
     await click('[data-crs]', 30);
   } else if (kind === 'admin') {
     await click('[data-more], [data-rmore], [data-smore], [data-stopen], [data-treeopen], [data-tver], [data-tkind], [data-tmap]', 400, 15);
-  } else if (kind === 'list') {
+  } else if (kind === 'list' || kind === 'xp') {
     if (window.ovArm) { window.ovArm(2); await wait(600); }
     await click('[data-open], [data-peek]', 20);
   }
@@ -318,8 +319,10 @@ def visit(dt, port, url, kind):
     dt.events.clear()
     dt.call('Page.navigate', url='http://127.0.0.1:%d%s' % (port, url))
     ok = False
+    # окно поверх игры готово, когда в нём есть текст; у счётчика опыта он бывает коротким: «91% → 100%» и «здесь» —
+    # 15–17 знаков (порог «больше 20» 11.12.2026 дал «страница не готова» на каждом таком шаге)
     ready = hp.READY if kind in ('play', 'review', 'craft', 'admin') else \
-        "document.readyState === 'complete' && !!document.querySelector('#app') && (document.body.innerText || '').length > 20"
+        "document.readyState === 'complete' && !!document.querySelector('#app') && (document.body.innerText || '').trim().length > 5"
     for _ in range(80):
         dt.pump(0.25)
         try:

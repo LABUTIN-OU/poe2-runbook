@@ -87,7 +87,10 @@ def main(argv):
         if 'en' not in by_lang:
             print('%-20s нет в выгрузке — пропущена' % t['name'])
             continue
-        packed = pack_table(t['name'], by_lang, t['columns'])
+        # мягкие столбцы (soft) — только те, что есть в выгрузке: программе выгрузки они подаются, только если их знает
+        # схема (catalog/dat_fetch.py, soft_known); нет — таблица без них, как до 11.12.2026
+        cols = list(t['columns']) + [c for c in t.get('soft') or () if by_lang['en'] and c in by_lang['en'][0]]
+        packed = pack_table(t['name'], by_lang, cols)
         # язык, где все тексты совпали с английскими, — подстановка программы выгрузки, а не перевод
         for col in text_columns(packed):
             for code in list(packed['columns'][col]):
@@ -99,7 +102,7 @@ def main(argv):
         name = 'dat/%s.json.gz' % t['name']
         (dst / name).write_bytes(body)
         notes.append('%s\n    %s, таблица %s (%s), %d строк\n    %d байт, SHA-256 %s' % (
-            name, origin, t['name'], ', '.join(t['columns']), packed['rows'], len(body), hashlib.sha256(body).hexdigest()))
+            name, origin, t['name'], ', '.join(cols), packed['rows'], len(body), hashlib.sha256(body).hexdigest()))
         print('%-20s строк %6d  %7d байт  языки: %s' % (t['name'], packed['rows'], len(body), ', '.join(
             sorted({c for v in packed['columns'].values() if isinstance(v, dict) for c in v}) or ['—'])))
     with (dst / 'SOURCE.txt').open('a', encoding='utf-8') as fh:

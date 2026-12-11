@@ -131,6 +131,7 @@ class BossViewTest(unittest.TestCase):
         z = bz['zone'][0]
         self.assertEqual((z['key'], z['name'], z['level'], z['map']), ('syvora', 'Сивора, Дочь глубин', 65,
                                                                          {'name': 'Кораллы', 'tier': 1}))
+        self.assertIs(z.get('goal'), True)               # на карте эндгейма босс — цель карты
         # виды, чем бьёт, защита босса; ступени «как защититься» нет — улучшаться герой идёт в «Крафт»
         d = z['danger']
         self.assertEqual((d['lv'], d['c']), ('deadly', {'one': 2, 'may': 2, 'safe': 3}))
@@ -159,6 +160,29 @@ class BossViewTest(unittest.TestCase):
             # английские названия — для поиска по-английски; как и остальные имена, без перевода (Raw)
             self.assertEqual(sorted(x['mapEn'] for x in creek), ['Creek', 'Spring'])
             self.assertTrue(all(isinstance(x[k], server.i18n.Raw) for x in t['danger']['maps'] for k in ('mapEn', 'bossEn')))
+
+    def test_campaign_zone_boss_is_no_goal(self):
+        """Босс зоны кампании вне плана — только оценка боя для страницы программы: цели (goal) у него нет, и список
+        поверх игры его не показывает. Слова автора 2026-12-08 о «Сгнившем друиде» в «Мрачных зарослях»: «в оверлее
+        этого не должно быть это читается как цель»."""
+        app = self.start(area('20:00:00', 6, 'G1_6', 'Мрачные заросли'), Desk(WEAK))
+        with app.cond:
+            v = app.view()
+        z = v['bz']['zone']
+        self.assertEqual([x['key'] for x in z], ['rotten-druid'])
+        self.assertNotIn('goal', z[0])
+        self.assertIsNone(z[0].get('map'))
+        self.assertIsNotNone(z[0]['danger'])             # оценка для страницы программы осталась
+
+    def test_pinnacle_arena_boss_is_a_goal(self):
+        """Арена вершинного босса — тоже зона «Map…» атласа: её босс, как и босс карты, — цель (goal), хоть он и не
+        из раздела карт («Босс зоны» на странице)."""
+        app = self.start(area('20:00:00', 74, 'MapUberBoss_Monolith', 'Горящий монолит'), Desk(WEAK))
+        with app.cond:
+            v = app.view()
+        z = v['bz']['zone']
+        self.assertEqual([(x['key'], x.get('goal')) for x in z], [('arbiter-of-ash', True)])
+        self.assertIsNone(z[0].get('map'))
 
     def test_found_map_is_the_map_boss(self):
         """Карта, найденная в поле «Карта или босс» (bz_view, /api/bz), — тот же бой, что «Босс карты», когда герой на ней:

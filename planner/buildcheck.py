@@ -409,9 +409,16 @@ def stat_findings(cat, plan, lang='ru', zones=None):
         k = next((j for j in range(pos + 1, len(steps)) if core.is_int(reach[j][0])
                   and reach[j][0] + core.DROP_ABOVE >= res['early']), None)
         aim = craftplan.threshold_text(cat, res['stat'], res['min'], lang)
-        label = g.get('label') or i18n.low((names.get(g['stat']) or [g['stat']])[0], lang)
+        # имя стата со строчной; свойство игры — строкой игры как есть (gamedata.with_stats)
+        stat = (names.get(g['stat']) or [g['stat']])[0]
+        label = g.get('label') or (stat if gamedata.is_prop(cat, g['stat']) else i18n.low(stat, lang))
+        what = i18n.join(' ', [x for x in (label, g.get('title')) if x])
+        if not g.get('label') and g.get('title') and gamedata.prop_one(cat, g['stat']):
+            # цель по стату без своей подписи на свойстве игры с одним местом числа: значение — на месте числа
+            # («от 10% увеличение урона …», задание 2 stat-props), порог — своим ключом, знак — как у строки (П1, П2)
+            what = i18n.StatValue(stat, gamedata.inline_title(g, g['title']), what, gamedata.prop_plus(cat, g['stat']))
         found = {'kind': 'game', 'level': 'bad', 'tab': 'items', 'goal': g['id'],
-                 'what': i18n.join(' ', [x for x in (label, g.get('title')) if x]), 'where': _step_words(g, name(pos)),
+                 'what': what, 'where': _step_words(g, name(pos)),
                  'text': tr('Так рано не получить: %s падает только с шага «%s»') % (aim, name(k)) if k is not None
                  else tr('Не получить: %s не падает ни на одном шаге маршрута') % aim}
         if not reach[pos][1]:

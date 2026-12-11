@@ -1,0 +1,309 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Выжимка весов «Крафта» из сохранённых страниц классов poe2db: <источники>/poe2db/<Класс>.json и SOURCE.txt — то, что
+читает catalog/build.py (read_digest, build_craft).
+
+    python -I -X utf8 catalog/poe2db_digest.py --pages ПАПКА --sources catalog/sources/<версия> [--out ПАПКА]
+        [--compare ПАПКА] [--classes Wands,Staves,…] [--note «согласие: …»]
+    python -I -X utf8 catalog/poe2db_digest.py --pages ПАПКА --fetch [--yes]        — загрузка страниц
+
+Страница — https://poe2db.tw/us/<Класс>; данные — объект скрипта страницы `new ModsView({...})`:
+  baseitem.cn — класс предмета в данных игры; списки normal, essence, perfect_essence, desecrated (и другие — не берутся);
+  у строки Name, Level, ModGenerationTypeID (1 — префикс P, 2 — суффикс S), ModFamilyList (группы), DropChance (вес —
+  оценка poe2db, в файлах игры его нет), str (текст строки, HTML); у сущностей ещё Code (id свойства игры), reqlvl,
+  Removes, IsAlloy; у очернённых — метка владыки (<владыка>_mod).
+Выжимка (как 19.11): slug, url, class, attr (род доспеха из имени страницы: «int» → Int, «str_int» → StrInt; нет — null),
+  normal [{id, name, lvl, side, w, fams, text}], essence [{essence, slug, id, lvl, side, fams, text, req, removes, alloy}]
+  — сущности и совершенные сущности вместе, desecrated [{id, name, lvl, side, w, fams, text, lord}].
+Id игры у обычных и очернённых свойств страница не даёт (в 12.2026 его нет; 19.11 он был) — он ищется в mods.json той же
+  папки источников по имени, уровню и стороне; при нескольких — по меткам выпадения (spawn_no строки страницы = метки
+  spawn_weights свойства в mods.json), затем по группам, последним — по словам id свойств игры в тексте строки; не
+  нашёлся однозначно — id null, это сказано в выводе.
+--compare — сверка с другой выжимкой как данные: где не сходится, строка и поле (сверка с 0.5.5 покажет, что изменилось
+  в весах новой версии).
+
+Загрузка: без --fetch команда ничего не качает. --fetch без --yes говорит, что откуда и куда скачает; --fetch --yes качает
+по одной странице с паузой, печатает размер каждой и сумму. Запускает тот, в чьём окне автор дал согласие.
+Содержимое poe2db — CC BY-NC-SA 3.0: страницы целиком в проект не кладутся, в выжимку идут только поля свойств.
+Коды выхода: 0 — готово; 1 — сверка нашла расхождения или страница не разобрана; 2 — неверный вызов."""
+import argparse
+import hashlib
+import html
+import json
+import re
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+BASE_URL = 'https://poe2db.tw/us/'
+PARTS = {'normal': ('normal',), 'essence': ('essence', 'perfect_essence'), 'desecrated': ('desecrated',)}
+ATTRS = ('str', 'dex', 'int')
+RE_TAG = re.compile(r'<[^>]+>')
+RE_LORD = re.compile(r'^([a-z]+)_mod$')
+PAUSE = 3.0
+
+
+def model(text):
+    """Объект ModsView страницы (dict); нет его — ValueError."""
+    i = text.find('new ModsView(')
+    if i < 0:
+        raise ValueError('на странице нет new ModsView(')
+    obj, _ = json.JSONDecoder().raw_decode(text, i + len('new ModsView('))
+    if not isinstance(obj, dict) or not isinstance(obj.get('baseitem'), dict):
+        raise ValueError('ModsView без baseitem')
+    return obj
+
+
+def plain(value):
+    """Текст строки страницы без разметки: теги убираются (перенос строки — тоже, как в выжимке 19.11)."""
+    return html.unescape(RE_TAG.sub('', value or '')).strip()
+
+
+def side(row):
+    return {'1': 'P', '2': 'S'}.get(str(row.get('ModGenerationTypeID')))
+
+
+def num(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def attr_of(slug):
+    """Род доспеха из имени страницы: Body_Armours_str_int -> StrInt; нет — None."""
+    parts = slug.split('_')
+    tail = []
+    while parts and parts[-1].lower() in ATTRS:
+        tail.insert(0, parts.pop().lower())
+    return ''.join(p.capitalize() for p in tail) or None
+
+
+def mod_index(mods):
+    """(имя, уровень, сторона) -> [id] среди свойств предметов (как build_craft)."""
+    out = {}
+    for mid, m in (mods or {}).items():
+        if isinstance(m, dict) and m.get('domain') in ('item', 'desecrated') and m.get('generation_type') in ('prefix', 'suffix'):
+            out.setdefault((m.get('name'), m.get('required_level'), m['generation_type'][0].upper()), []).append(mid)
+    return out
+
+
+def words(text):
+    return set(re.findall(r'[a-z]+', (text or '').lower()))
+
+
+def find_id(index, mods, name, lvl, sd, fams, spawn=None, text=None):
+    """Id игры по имени, уровню и стороне; при нескольких — по меткам выпадения (spawn_no строки страницы = метки
+    spawn_weights свойства в mods.json), затем по группам (сначала все те же, потом хоть одна общая), последним — по
+    словам: у какого кандидата доля общих слов id его свойств игры и текста строки (от всех их слов) больше — только явный
+    победитель. (id или None, сколько кандидатов осталось)."""
+    cands = index.get((name, lvl, sd)) or []
+    if len(cands) > 1 and spawn:
+        tags = set(spawn)
+        same = [c for c in cands if {s.get('tag') for s in (mods.get(c) or {}).get('spawn_weights') or []} == tags]
+        cands = same or cands
+    if len(cands) > 1 and fams:
+        exact = [c for c in cands if set((mods.get(c) or {}).get('groups') or ()) == set(fams)]
+        cands = exact if len(exact) == 1 else cands
+    if len(cands) > 1 and fams:
+        near = [c for c in cands if set(fams) & set((mods.get(c) or {}).get('groups') or ())]
+        cands = near or cands
+    if len(cands) > 1 and text:
+        said = words(text)
+        stat = lambda c: words(' '.join(s.get('id') or '' for s in (mods.get(c) or {}).get('stats') or []))  # noqa: E731
+        score = sorted(((len(said & stat(c)) / float(len(said | stat(c)) or 1), c) for c in cands), reverse=True)
+        if score[0][0] > score[1][0]:
+            cands = [score[0][1]]
+    return (cands[0] if len(cands) == 1 else None), len(cands)
+
+
+def digest(slug, text, mods=None):
+    """Выжимка одной страницы: (запись, {normal, essence, desecrated, ids, lost: [(часть, имя, уровень, кандидатов)]})."""
+    obj = model(text)
+    index = mod_index(mods)
+    out = {'slug': slug, 'url': BASE_URL + slug, 'class': obj['baseitem'].get('cn'), 'attr': attr_of(slug)}
+    info = {'ids': 0, 'lost': []}
+    for name in ('normal', 'essence', 'desecrated'):
+        rows = []
+        for part in PARTS[name]:
+            for r in obj.get(part) or []:
+                if not isinstance(r, dict):
+                    continue
+                lvl, sd, fams = num(r.get('Level')), side(r), [f for f in r.get('ModFamilyList') or [] if isinstance(f, str)]
+                if name == 'essence':
+                    link = r.get('Name') or ''
+                    href = re.search(r'href="([^"]+)"', link)
+                    rows.append({'essence': plain(link), 'slug': href.group(1) if href else None, 'id': r.get('Code'),
+                                 'lvl': lvl, 'side': sd, 'fams': fams, 'text': plain(r.get('str')),
+                                 'req': num(r.get('reqlvl')), 'removes': bool(r.get('Removes')),
+                                 'alloy': bool(r.get('IsAlloy'))})
+                    continue
+                label = plain(r.get('Name'))
+                mid, n = find_id(index, mods or {}, label, lvl, sd, fams, r.get('spawn_no'), plain(r.get('str'))) \
+                    if mods else (None, 0)
+                if mid:
+                    info['ids'] += 1
+                else:
+                    info['lost'].append((name, label, lvl, n))
+                row = {'id': mid, 'name': label, 'lvl': lvl, 'side': sd, 'w': num(r.get('DropChance')), 'fams': fams,
+                       'text': plain(r.get('str'))}
+                if name == 'desecrated':
+                    tags = list(r.get('spawn_no') or []) + list(r.get('fossil_no') or [])
+                    lord = next((m.group(1) for m in map(RE_LORD.match, tags) if m and m.group(1) != 'unveiled'), None)
+                    row['lord'] = lord
+                rows.append(row)
+        out[name] = rows
+        info[name] = len(rows)
+    return out, info
+
+
+def dumps(rec):
+    """Файл выжимки — как 19.11: json с переводом строки после каждого элемента, без отступов и без перевода в конце."""
+    return json.dumps(rec, ensure_ascii=False, indent=0)
+
+
+def compare(mine, theirs, slug):
+    """Расхождения двух выжимок одной страницы как данных: [строка]."""
+    out = []
+    for key in ('slug', 'url', 'class', 'attr'):
+        if mine.get(key) != theirs.get(key):
+            out.append('%s: %s — было %r, стало %r' % (slug, key, theirs.get(key), mine.get(key)))
+    for part in ('normal', 'essence', 'desecrated'):
+        a, b = theirs.get(part) or [], mine.get(part) or []
+        if len(a) != len(b):
+            out.append('%s: %s — строк было %d, стало %d' % (slug, part, len(a), len(b)))
+        for n, (x, y) in enumerate(zip(a, b)):
+            for key in sorted(set(x) | set(y)):
+                if x.get(key) != y.get(key):
+                    out.append('%s: %s[%d] «%s» %s — было %r, стало %r' % (
+                        slug, part, n, x.get('name') or x.get('essence'), key, x.get(key), y.get(key)))
+    return out
+
+
+def fetch(classes, pages, yes, pause=PAUSE, say=print, get=None):
+    """Страницы классов poe2db в папку pages: по одной, с паузой. Без yes — только что и откуда. Ответ — байт всего."""
+    get = get or (lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'generic-reader/1.0'}),
+                                                     timeout=120).read())
+    if not yes:
+        say('Скачаю %d страниц poe2db (%s…) в %s — по одной, пауза %g с. Скачать: --fetch --yes' % (
+            len(classes), BASE_URL, pages, pause))
+        for c in classes:
+            say('  %s%s' % (BASE_URL, c))
+        return 0
+    Path(pages).mkdir(parents=True, exist_ok=True)
+    total = 0
+    for n, c in enumerate(classes):
+        if n:
+            time.sleep(pause)
+        body = get(BASE_URL + c)
+        (Path(pages) / ('%s.html' % c)).write_bytes(body)
+        total += len(body)
+        say('  %s — %d байт (всего %d байт, %.1f МБ)' % (c, len(body), total, total / 1e6))
+    say('Скачано страниц: %d, %d байт' % (len(classes), total))
+    return total
+
+
+def version_key(name):
+    return [int(x) for x in re.findall(r'\d+', name)]
+
+
+def known_classes(sources=None, base=ROOT / 'catalog' / 'sources'):
+    """Какие классы качать и разбирать по умолчанию: страницы выжимки папки sources, а нет её — самой новой выжимки
+    среди папок источников (в день выхода у новой версии выжимки ещё нет)."""
+    roots = [Path(sources) / 'poe2db'] if sources else []
+    if Path(base).is_dir():
+        roots += [d / 'poe2db' for d in sorted(Path(base).iterdir(), key=lambda d: version_key(d.name), reverse=True)]
+    for root in roots:
+        names = sorted(p.stem for p in root.glob('*.json')) if root.is_dir() else []
+        if names:
+            return names
+    return []
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except (AttributeError, ValueError):
+            pass
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('--pages', required=True, help='папка страниц <Класс>.html (вне проекта)')
+    ap.add_argument('--sources', help='папка источников версии (catalog/sources/<версия>): её mods.json — id свойств')
+    ap.add_argument('--out', help='куда писать выжимку (по умолчанию <sources>/poe2db)')
+    ap.add_argument('--compare', help='папка другой выжимки — сверка как данных')
+    ap.add_argument('--classes', help='страницы через запятую (по умолчанию — как в прежней выжимке или в --pages)')
+    ap.add_argument('--note', help='строка в SOURCE.txt: чьё согласие и когда')
+    ap.add_argument('--fetch', action='store_true', help='скачать страницы (без --yes — только сказать что)')
+    ap.add_argument('--yes', action='store_true', help='с --fetch: качать')
+    args = ap.parse_args(argv)
+    pages = Path(args.pages)
+    classes = [c for c in (args.classes or '').split(',') if c] or known_classes(args.sources) \
+        or sorted(p.stem for p in pages.glob('*.html'))
+    if args.fetch:
+        fetch(classes, pages, args.yes)
+        return 0
+    if not args.sources:
+        print('нужна --sources (папка источников версии: mods.json — id свойств, туда же ляжет выжимка)')
+        return 2
+    try:
+        mods = json.loads((Path(args.sources) / 'mods.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError) as e:
+        print('mods.json не читается (%s): id свойств останутся пустыми' % e)
+        mods = None
+    out = Path(args.out) if args.out else Path(args.sources) / 'poe2db'
+    out.mkdir(parents=True, exist_ok=True)
+    stamp = None
+    lines, diffs, bad, ids, rows = [], [], 0, 0, 0
+    for c in classes:
+        path = pages / ('%s.html' % c)
+        try:
+            raw = path.read_bytes()
+            rec, info = digest(c, raw.decode('utf-8'), mods)
+        except (OSError, ValueError) as e:
+            print('%s: не разобрана — %s' % (c, e))
+            bad += 1
+            continue
+        stamp = stamp or time.strftime('%Y-%m-%d %H:%M', time.localtime(path.stat().st_mtime))
+        body = dumps(rec).encode('utf-8')
+        (out / ('%s.json' % c)).write_bytes(body)
+        ids += info['ids']
+        rows += info['normal'] + info['desecrated']
+        lines.append('%s.json\n    %s — страница %d байт; выжимка %d байт, SHA-256 %s; обычных %d, сущностей %d, очернённых %d' % (
+            c, rec['url'], len(raw), len(body), hashlib.sha256(body).hexdigest(), info['normal'], info['essence'],
+            info['desecrated']))
+        print('%s: обычных %d, сущностей %d, очернённых %d; id игры %d из %d%s' % (
+            c, info['normal'], info['essence'], info['desecrated'], info['ids'], info['normal'] + info['desecrated'],
+            '' if not info['lost'] else ' — без id: ' + '; '.join('%s «%s» %s (кандидатов %d)' % x for x in info['lost'][:6])
+            + (' …' if len(info['lost']) > 6 else '')))
+        if args.compare:
+            try:
+                theirs = json.loads((Path(args.compare) / ('%s.json' % c)).read_text(encoding='utf-8'))
+            except (OSError, ValueError) as e:
+                diffs.append('%s: в сверяемой выжимке нет (%s)' % (c, e))
+            else:
+                diffs += compare(rec, theirs, c)
+    head = ['Выжимка poe2db.tw для режима «Крафт» (catalog/poe2db_digest.py); страницы от %s.' % (stamp or '?')]
+    if args.note:
+        head.append(args.note)
+    head += ['Содержимое poe2db — CC BY-NC-SA 3.0. Веса (w) — оценка poe2db, в файлах игры их нет.',
+             'Сохранены только поля свойств из скрипта ModsView страницы; сама страница не сохранялась.',
+             'Id игры обычных и очернённых свойств — по mods.json этой папки (имя, уровень, сторона, метки выпадения, группы, слова свойств): %d из %d.'
+             % (ids, rows), '']
+    (out / 'SOURCE.txt').write_text('\n'.join(head + lines) + '\n', encoding='utf-8')
+    print('Записано: %s — страниц %d, не разобрано %d' % (out, len(lines), bad))
+    if args.compare:
+        print('Сверка с %s: расхождений %d' % (args.compare, len(diffs)))
+        for d in diffs[:200]:
+            print('  ' + d)
+        if len(diffs) > 200:
+            print('  … и ещё %d' % (len(diffs) - 200))
+    return 1 if bad or diffs else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

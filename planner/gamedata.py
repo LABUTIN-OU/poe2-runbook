@@ -12,6 +12,7 @@
 import json
 import re
 from pathlib import Path
+import i18n
 import ladders
 from i18n import tr
 
@@ -194,6 +195,38 @@ def zone_levels(cat):
     areas = (cat or {}).get('areas') or {}
     return {code: a['level'] for code, a in areas.items()
             if isinstance(a, dict) and not a.get('town') and isinstance(a.get('level'), int) and a['level'] > 0}
+
+
+def zone_rule(cat):
+    """Как игра поднимает уровень зоны с прохождением — правило из её таблицы зон (WorldAreas): у зоны список флагов
+    (raise, столбец QuestFlags), каждый поставленный флаг — +1 к младшему уровню из данных (zone_levels). Флаг ставит
+    вход в зону (её enter, столбец FlagOnEntered: «Visited-G2_5_2») или смерть босса («MastodonBossesKilled»). Чей флаг
+    босса, таблица не пишет; пишет её устройство: ветка — зоны с одинаковым списком, а флаг босса стоит в списках всех
+    веток своей семьи, кроме своей. Сверено с их логом (2026-12-11): из 457 новых зон с флагами 456 созданы ровно этим
+    уровнем, одна — на 1 ниже (на остров вошли, босса острова ещё не убили).
+
+    {'raise': {код: frozenset(флагов)}, 'enter': {флаг: frozenset(кодов зон, вход в которые его ставит)},
+     'owner': {флаг босса: (frozenset(кодов ветки), …)}}; {} — в каталоге правила нет (каталог старше)."""
+    areas = (cat or {}).get('areas') or {}
+    lists = {code: frozenset(a['raise']) for code, a in areas.items()
+             if isinstance(a, dict) and isinstance(a.get('raise'), list) and a['raise']}
+    if not lists:
+        return {}
+    enter = {}
+    for code, a in areas.items():
+        for f in (a.get('enter') or ()) if isinstance(a, dict) else ():
+            enter.setdefault(f, set()).add(code)
+    branches = {}
+    for code, flags in lists.items():
+        branches.setdefault(flags, set()).add(code)
+    owner = {}
+    for flags in branches:
+        for f in flags:
+            if f in enter or f in owner:
+                continue
+            union = frozenset().union(*(b for b in branches if f in b))
+            owner[f] = tuple(frozenset(branches[b]) for b in branches if b & union and f not in b)
+    return {'raise': lists, 'enter': {f: frozenset(c) for f, c in enter.items()}, 'owner': owner}
 
 
 def fits(mod, tags):
@@ -501,6 +534,278 @@ def stat_defs(cat, raw):
     return out, problems
 
 
+# --- свойства игры — статы программы ------------------------------------------------------------------------------
+# Строка свойства, которая бывает на вещах аффиксом (affix_lines), — сама по себе стат программы, как строка поиска на
+# сайте торговли: план ставит её id прямо в список статов этапа, в свой список слота, в цель по стату и в «даёт герою» —
+# своя запись в statDefs ей не нужна. Свой стат плана — только настоящая связка из нескольких строк. Название свойства —
+# строка игры на языке страницы с местом числа («#% увеличение урона хаосом»): без числа фраза на половине языков
+# ломается. В таблицу статов свойство встаёт, только когда на него ссылается план (with_stats): иначе паспорт вещи,
+# редкость и крафт считали бы сотни лишних статов.
+
+RE_PROP_ID = re.compile(r'[a-z][a-z0-9_]{0,127}')
+STAT_GROUPS = ('order', 'sum', 'tie')   # группы списка статов этапа (buildstage.GROUPS)
+
+
+def local_mark(lang):
+    """Пометка строки, меняющей саму вещь (local_…), на языке lang — та же, что в поле выбора (buildplan.prop_choices)."""
+    return str.__str__(i18n.to(tr(' · на самом предмете'), lang))
+
+
+def prop_key_id(key):
+    """id свойства по ключу строки — само правило: каждая группа знаков не из a-z0-9 — «_», по краям «_» нет, первая не
+    буква — спереди «x_» («chaos_damage_+%» — «chaos_damage»). Так id своего стата из одной строки заводил редактор —
+    старые планы ссылаются на тот же id. Кому id достаётся на деле, решает prop_ids."""
+    s = re.sub(r'[^a-z0-9]+', '_', str(key)).strip('_')
+    return s if re.match(r'[a-z]', s) else 'x_' + s
+
+
+def prop_ids(cat):
+    """Свойства игры, у которых есть id: {id: ключ строки} по всем строкам affix_lines(cat). Первыми — закрепления
+    каталога (stats.json, propIds: {id: ключ строки} — так строка, сменившая ключ в новой версии игры, сохраняет id),
+    дальше — правило prop_key_id. id готового стата строке не достаётся (spirit — стат «Дух»); один id у нескольких
+    строк — у той, чей ключ равен id (accuracy_rating), такой нет — ни у одной (stun_threshold). Строка без id входит
+    в план по-старому — своим статом (statDefs)."""
+    if not cat:
+        return {}
+    cache = cat.get('_prop_ids')
+    if cache is None:
+        lines = affix_lines(cat)
+        stats = cat.get('stats') or {}
+        ready = {sid for sid, s in (stats.get('stats') or {}).items() if not s.get('own')}
+        cache, pinned = {}, set()
+        pins = stats.get('propIds')
+        for pid, key in (pins.items() if isinstance(pins, dict) else ()):
+            if (isinstance(pid, str) and RE_PROP_ID.fullmatch(pid) and isinstance(key, str) and key in lines
+                    and pid not in ready and pid not in cache and key not in pinned):
+                cache[pid] = key
+                pinned.add(key)
+        by = {}
+        for key in lines:
+            if key not in pinned:
+                by.setdefault(prop_key_id(key), []).append(key)
+        for pid, keys in by.items():
+            if pid in ready or pid in cache or not RE_PROP_ID.fullmatch(pid):
+                continue
+            owner = keys[0] if len(keys) == 1 else (pid if pid in keys else None)
+            if owner is not None:
+                cache[pid] = owner
+        cat['_prop_ids'] = cache
+    return cache
+
+
+def prop_id(cat, key):
+    """id свойства игры по ключу строки; у строки id нет (prop_ids) — None."""
+    if not cat:
+        return None
+    back = cat.get('_prop_keys')
+    if back is None:
+        back = cat['_prop_keys'] = {key: pid for pid, key in prop_ids(cat).items()}
+    return back.get(key)
+
+
+def is_prop(cat, sid):
+    """Стат sid таблицы статов каталога — свойство игры (запись с line: with_stats), а не готовый стат и не стат автора."""
+    return bool(((((cat or {}).get('stats') or {}).get('stats') or {}).get(sid) or {}).get('line'))
+
+
+def prop_one(cat, sid):
+    """Свойство игры, чьё название рядом со значением пишется строкой игры со значением на месте числа (задание 2
+    stat-props, i18n.fill): стат таблицы из одной строки игры (запись с line), в русской строке которой одно место числа
+    «#». Готовые статы, свои статы автора, строки с двумя «#» («от # до #») и без «#» — нет."""
+    key = ((((cat or {}).get('stats') or {}).get('stats') or {}).get(sid) or {}).get('line')
+    return bool(key) and line_text(cat, key).count('#') == 1
+
+
+_PLUS_OF = []       # [(каталог, plus_stats каталога)] — последние посчитанные: каталог плана меняется редко
+
+
+def prop_plus(cat, sid):
+    """Знак числа свойства игры в его строке (поправка П2 ведущего к заданию 2): True — игра пишет строку «+#» / «+#%»
+    («+1 к уровню всех камней умений чар хаоса», «+11% к сопротивлению хаосу»), False — без знака («25% увеличение урона
+    от чар», «Дарует 5 здоровья за каждого убитого врага»). Источник — формат семейства, как у plus_stats; посчитано раз
+    на каталог (держатся два последних)."""
+    for held, plus in _PLUS_OF:
+        if held is cat:
+            return sid in plus
+    plus = plus_stats(cat)
+    _PLUS_OF[:] = [(cat, plus)] + _PLUS_OF[:1]
+    return sid in plus
+
+
+def inline_from(num):
+    """Порог внутри строки игры — своим ключом перевода (поправка П1 ведущего к заданию 2): по-русски «от 15%», как
+    снаружи, а на других языках — слово, которое встаёт после служебного слова строки перед «#» и в её начало («aumentado
+    un mínimo de 15%», «aumentada em no mínimo 15%», «have at least 15%»). Второй вид (поправка П5) — для строки, где
+    прямо перед «#» стоит слово из списка языка (boundAfter): «увеличенный на минимум 15% урон», «Ganas un mínimo de 15
+    de vida», «de pas moins de 15%»; какой вид встаёт, решает i18n.fill по самой строке. Порог вне строки игры — «от %s»,
+    как было."""
+    return i18n.Bound(tr('от %s##в строке игры') % num, tr('минимум %s##в строке игры') % num)
+
+
+def inline_up_to(num):
+    """Потолок внутри строки игры — своим ключом перевода (как inline_from): «до 7% увеличение урона хаосом»; второй вид
+    — «Здоровье похищается на максимум 7% быстрее»."""
+    return i18n.Bound(tr('до %s##в строке игры') % num, tr('максимум %s##в строке игры') % num)
+
+
+def inline_title(g, title):
+    """Значение цели по стату g для места числа в строке игры: заголовок, который пишет редактор («от 10%», «от +1»:
+    stat_title — «от» + число цели + «%» у процентного стата, со знаком или без), — порог своим ключом перевода
+    (inline_from); записанное автором иначе — как есть."""
+    low = g.get('min') if isinstance(g, dict) else None
+    if not isinstance(title, str) or isinstance(title, i18n.Text) or not isinstance(low, (int, float)) or isinstance(low, bool):
+        return title
+    num = num_text(low)
+    for sign in ('', '+'):
+        for unit in ('', '%'):
+            shown = 'от %s%s' % (sign + num, unit)
+            if title == shown:
+                return inline_from(sign + num + unit)
+    return title
+
+
+def from_value(name, num):
+    """Порог рядом с названием стата: у свойства игры с одним местом числа (i18n.PropName) — на месте его числа, своими
+    словами перевода (inline_from) и со знаком строки (i18n.with_value); у остальных — «уровень умений приспешников от
+    +3», как было."""
+    return i18n.with_value(name, inline_from(num), tr('%s от %s') % (name, num))
+
+
+def prop_label(cat, key, lang=i18n.SOURCE):
+    """Название свойства игры на языке lang — строка игры как есть, с местом числа (line_text); у строки, меняющей саму
+    вещь (local_…), — с пометкой, как в поле выбора («#% повышение скорости атаки · на самом предмете»)."""
+    text = str.__str__(line_text(cat, key, lang))
+    if str(key).startswith('local_'):
+        text += local_mark(lang)
+    return text
+
+
+def _prop_name(text):
+    """Название, которое редактор давал своему стату из одной строки (propName страницы «Билд»): строка без «+ # %»,
+    пробелы сжаты, первая буква заглавная, не длиннее 60 знаков."""
+    t = re.sub(r'\s+', ' ', re.sub(r'[+#%]', ' ', text)).strip()
+    return (t[:1].upper() + t[1:])[:MAX_STAT_NAME]
+
+
+def prop_names(cat, key):
+    """Все названия, которые редактор мог дать своему стату из этой одной строки: на каждом языке каталога, с пометкой
+    «на самом предмете» и без неё (страница её убирала, но на каком языке её писали, неизвестно)."""
+    out = set()
+    for code, pack in ((cat or {}).get('lang') or {}).items():
+        shapes = ((pack or {}).get('stats') or {}).get(key)
+        if not shapes or not isinstance(shapes[0], str):
+            continue
+        out.add(_prop_name(shapes[0]))
+        if str(key).startswith('local_'):
+            out.add(_prop_name(shapes[0] + local_mark(code)))
+    return out
+
+
+def def_prop(cat, d):
+    """Ключ строки, если запись своего стата плана (statDefs) — на деле свойство игры: одна строка, короткого названия нет,
+    название — то, что давал ей редактор (prop_names) на любом языке каталога, id — тот, что редактор выводит из id строки
+    (prop_derived: он сам, его первые 34 знака, они же с «_N»). Такую запись редактор заводил сам, когда свойство выбирали в
+    список: программа читает её как свойство (название — строка игры), файл плана при этом не меняется. Запись под id
+    строки по правилу (prop_ids) лишняя — свойство и так стат программы под этим id: редактор её не показывает и при записи
+    билда убирает (buildplan.defs_kept). Запись под другим выведенным id (обрезанным до 34 знаков прежним редактором; с
+    «_2», когда id свойства занят связкой автора — задание 3) — имя, под которым план держит свойство: она остаётся в файле,
+    в «Своих статах» её нет. Иначе None — стат автора: несколько строк, своё название, короткое название или свой id
+    (стат, заведённый полем «Добавить свой стат», — «own_…», он стат автора и с одной строкой)."""
+    if not isinstance(d, dict) or not isinstance(d.get('id'), str) or (isinstance(d.get('short'), str) and d['short'].strip()):
+        return None
+    lines = d.get('lines')
+    if not (isinstance(lines, list) and len(lines) == 1 and isinstance(lines[0], str)):
+        return None
+    key = lines[0]
+    if key not in affix_lines(cat) or not prop_derived(cat, key, d['id']):
+        return None
+    name = d['name'].strip() if isinstance(d.get('name'), str) else ''
+    return key if name and name in prop_names(cat, key) else None
+
+
+def prop_derived(cat, key, sid):
+    """Выведен ли id sid редактором из строки key: id строки (prop_id; у закреплённой — закреплённый) или id по правилу
+    ключа (prop_key_id) — сам, его первые 34 знака (так обрезал прежний редактор), они же или он сам с «_N» (id был
+    занят)."""
+    for base in {x for x in (prop_id(cat, key), prop_key_id(key)) if x}:
+        for head in (base, base[:34]):
+            if sid == head or (sid.startswith(head + '_') and sid[len(head) + 1:].isdigit()):
+                return True
+    return False
+
+
+def def_alias(cat, d):
+    """Запись-свойство (def_prop) не под id своей строки: id, под которым план держит свойство, — она нужна файлу. None —
+    не запись-свойство или id по правилу (такая запись лишняя)."""
+    key = def_prop(cat, d)
+    return key if key is not None and prop_id(cat, key) != d['id'] else None
+
+
+def prop_record(cat, key):
+    """Запись таблицы статов для свойства игры — та же, что у своего стата из одной этой строки (ids; scale 0.5 у строки
+    «от # до #»: в стат идёт среднее; unit «%» у процентной; own), и line — ключ строки: «свойство игры, не стат автора»."""
+    ids = affix_lines(cat)[key]
+    rec = {'ids': list(dict.fromkeys(ids)), 'own': True}
+    if len(ids) == 2:
+        rec['scale'] = 0.5
+    if is_percent(cat, key):
+        rec['unit'] = '%'
+    rec['line'] = key
+    return rec
+
+
+def stat_places(raw):
+    """Где план ссылается на статы: [(место, id стата)] по порядку. Места: списки статов этапов («stage:<этап>»; прежний
+    вид — список, новый — группы order / sum / tie; запись — id или {id, cap}) и свои списки слотов этапа
+    («stage:<этап>/<слот>», самоцветы тоже), цели по стату (stat) и «даёт герою» целей (gives) и вариантов награды с
+    выбором (options[].gives) — местом стоит id цели. raw — план, каким его собирает planfiles.compose (цели маршрута —
+    вместе с целями билда), план в рабочем виде (core.norm_plan), файл билда или маршрута, шаблон кампании или разделы,
+    присланные страницей: тогда цели маршрута — в route.goals."""
+    out = []
+
+    def entry(where, x):
+        sid = x.get('id') if isinstance(x, dict) else x
+        if isinstance(sid, str):
+            out.append((where, sid))
+
+    def stat_list(where, lst):
+        if isinstance(lst, dict):
+            for g in STAT_GROUPS:
+                for x in lst.get(g) if isinstance(lst.get(g), list) else ():
+                    entry(where, x)
+        elif isinstance(lst, list):
+            for x in lst:
+                entry(where, x)
+
+    def gives(where, d):
+        for sid in d.get('gives') if isinstance(d.get('gives'), dict) else ():
+            entry(where, sid)
+
+    raw = raw if isinstance(raw, dict) else {}
+    for st in raw.get('stages') if isinstance(raw.get('stages'), list) else ():
+        if isinstance(st, dict):
+            stat_list('stage:%s' % st.get('id'), st.get('stats'))
+            for slot, lst in (st.get('slotStats') if isinstance(st.get('slotStats'), dict) else {}).items():
+                stat_list('stage:%s/%s' % (st.get('id'), slot), lst)
+    route = raw.get('route') if isinstance(raw.get('route'), dict) else {}
+    for goals in (raw.get('goals'), route.get('goals')):
+        for g in goals if isinstance(goals, list) else ():
+            if not isinstance(g, dict):
+                continue
+            where = g.get('id')
+            entry(where, g.get('stat'))
+            gives(where, g)
+            for opt in g.get('options') if isinstance(g.get('options'), list) else ():
+                if isinstance(opt, dict):
+                    gives(where, opt)
+    return out
+
+
+def stat_refs(raw):
+    """На какие статы ссылается план (stat_places): [id] в порядке первого упоминания."""
+    return list(dict.fromkeys(sid for _, sid in stat_places(raw)))
+
+
 _ENGLISH = re.compile(r'^[^()]*\(([^()]*)\)\s*$')
 
 
@@ -524,7 +829,10 @@ def title_names(title):
 
 
 def slot_classes(slot):
-    """Классы предметов, которые слот носит за забег: по его периодам (wear); у слота старого вида — его список."""
+    """Классы предметов, которые слот носит за забег: у места игры — всё, что игра в него пускает (places: takes); у
+    слота, записанного автором, — по его периодам (wear), у слота старого вида — его список."""
+    if isinstance((slot or {}).get('takes'), list):
+        return [c for c in slot['takes'] if isinstance(c, str)]
     out = []
     for per in (slot or {}).get('wear') or []:
         for c in (per.get('classes') if isinstance(per, dict) else None) or []:
@@ -785,17 +1093,27 @@ def fact_index(cat):
            которые база даёт сама)."""
     idx = cat.get('_facts')
     if idx is None:
-        gems, bases = {}, {}
+        gems, bases, ranks = {}, {}, {}
         for key, g in (cat.get('gems') or {}).items():
             if g.get('type') == 'support' or not g.get('name'):
                 continue
             rec = gems.setdefault(g['name'], {'level': 0, 'keys': set()})
             rec['level'] = max(rec['level'], g.get('level') or 0)
             rec['keys'].add(key.rsplit('/', 1)[-1])
-            if g.get('spirit'):
-                rec['spirit'] = list(g['spirit'])
-            if g.get('reserve'):
-                rec['reserve'] = g['reserve']       # как умение камня занимает дух (limits.py)
+            # Как умение занимает дух (spirit и reserve — limits.py), имя берёт из ОДНОЙ записи: у камня и у умения,
+            # которое под тем же именем даёт уникальная вещь («Дарует умение: Истощающее присутствие»), записи разные, и
+            # у вещи числа в данных нет (reserve.unknown) — оно не должно затирать число камня. Раньше — камень, который
+            # огранивают (уровень от 1), потом запись, где число есть; при равных — первая.
+            if g.get('spirit') or g.get('reserve'):
+                rank = (bool(g.get('level')), bool(g.get('spirit')) and not (g.get('reserve') or {}).get('unknown'))
+                if g['name'] not in ranks or rank > ranks[g['name']]:
+                    ranks[g['name']] = rank
+                    rec.pop('spirit', None)
+                    rec.pop('reserve', None)
+                    if g.get('spirit'):
+                        rec['spirit'] = list(g['spirit'])
+                    if g.get('reserve'):
+                        rec['reserve'] = g['reserve']
             if g.get('ascendancy'):
                 rec['ascendancy'] = True
         # «Kelari, the Tainted Sands» план зовёт коротко — «Келари (Kelari)»: имя до запятой ведёт к тому же
@@ -840,6 +1158,9 @@ def with_facts(cat, raw):
     Чего игра не знает (название не из данных), остаётся как записано в плане. Исходный план не меняется."""
     if not cat or not isinstance(raw, dict) or not isinstance(raw.get('goals'), list):
         return raw
+    # слоты — места игры с периодами из целей (places): названия баз ищутся среди всего, что игра пускает в место
+    import places
+    raw = places.apply(cat, raw)
     idx = fact_index(cat)
     goals = [dict(g) if isinstance(g, dict) else g for g in raw['goals']]
     slots = {s.get('id'): s for s in raw.get('slots') or [] if isinstance(s, dict)}
@@ -938,22 +1259,37 @@ def with_facts(cat, raw):
     return out
 
 
-def with_stats(cat, raw):
-    """Каталог, в таблицу статов которого добавлены свои статы билда (raw — раздел statDefs плана), и
-    замечания к ним: (каталог, замечания). Своих статов нет — возвращается тот же каталог. Свой стат
-    в таблице: ids — свойства игры из его строк; scale 0.5 — у строк «от # до #» (в стат идёт среднее);
-    unit «%» — если все его строки процентные; own — пометка «стат билда, а не каталога». Название встаёт
-    в слой каждого языка (statNames). Исходный каталог не меняется."""
+def with_stats(cat, raw, refs=()):
+    """Каталог, в таблицу статов которого добавлены свои статы билда (raw — раздел statDefs плана) и свойства игры, на
+    которые план ссылается (refs — stat_refs плана), и замечания к своим статам: (каталог, замечания). Добавить нечего —
+    возвращается тот же каталог. Свой стат в таблице: ids — свойства игры из его строк; scale 0.5 — у строк «от # до #»
+    (в стат идёт среднее); unit «%» — если все его строки процентные; own — пометка «стат билда, а не каталога». Название
+    встаёт в слой каждого языка (statNames). Свойство игры — та же запись, что у своего стата из этой одной строки, с line
+    (prop_record), названо строкой игры на каждом языке (prop_label). Запись statDefs, которая на деле свойство
+    (def_prop), — тоже свойство. Запись плана главнее: id, который назван в statDefs, — его запись, а не свойство с тем же
+    id. Исходный каталог не меняется."""
     if not cat or not cat.get('stats'):
         return cat, []
     defs, problems = stat_defs(cat, raw)
-    if not defs:
+    table = dict(cat['stats'].get('stats') or {})
+    props = prop_ids(cat)
+    named = {d.get('id') for d in raw if isinstance(d, dict)} if isinstance(raw, list) else set()
+    more = [sid for sid in dict.fromkeys(refs or ()) if isinstance(sid, str) and sid in props and sid not in table
+            and sid not in named]
+    if not defs and not more:
         return cat, problems
     known = affix_lines(cat)
-    table = dict(cat['stats'].get('stats') or {})
     order = list(cat['stats'].get('order') or table)
     lang = {code: dict(pack, statNames=dict(pack.get('statNames') or {})) for code, pack in (cat.get('lang') or {}).items()}
-    for d in defs:
+
+    def prop_in(sid, key):
+        table[sid] = prop_record(cat, key)
+        order.append(sid)
+        for code, pack in lang.items():
+            name = prop_label(cat, key, code)
+            pack['statNames'][sid] = [name, name]
+
+    def own_in(d):
         rec = {'ids': list(dict.fromkeys(i for key in d['lines'] for i in known[key])), 'own': True}
         if all(len(known[key]) == 2 for key in d['lines']):
             rec['scale'] = 0.5
@@ -963,6 +1299,18 @@ def with_stats(cat, raw):
         order.append(d['id'])
         for pack in lang.values():
             pack['statNames'][d['id']] = [d['name'], d.get('short') or d['name']]
+    # Порядок в таблице — по первой ссылке плана (refs: этапы, цели, награды маршрута); то, на что план не ссылается, —
+    # за ним, в порядке statDefs. Так таблица одна и та же до первой записи билда (записи-свойства ещё в statDefs) и после
+    # неё (их нет, план ссылается на те же id): по этому порядку идут строки предмета в окне сравнения (itemstats), ранги
+    # «Крафта» (craftdesk) и строки рун (herostats). У планов, где statDefs заведены выбором в списки, — порядок statDefs.
+    rank = {sid: n for n, sid in enumerate(dict.fromkeys(s for s in refs or () if isinstance(s, str)))}
+    seq = sorted([(d['id'], d) for d in defs] + [(sid, None) for sid in more], key=lambda x: rank.get(x[0], len(rank)))
+    for sid, d in seq:
+        key = props[sid] if d is None else def_prop(cat, d)
+        if key is not None:
+            prop_in(sid, key)
+        else:
+            own_in(d)
     # то, что посчитано по таблице статов, в новом каталоге считается заново; остальное общее
     out = {k: v for k, v in cat.items()
            if k not in ('_stat_index', '_layer_index', '_stat_feeds', '_carriers', '_kinds', '_own_units', '_kind_stats')}

@@ -236,47 +236,37 @@ class ServerTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_slots_are_read_edited_and_written(self):
+    def test_slots_are_game_places(self):
+        """Слоты — места игры (places): страница получает все десять, файл прежнего вида — уже переведённым; слоты, которые
+        прислала страница прежнего вида, программа не берёт; первая запись целей переписывает файл в новый вид."""
         if not self.app.catalog or not self.app.catalog.get('stats'):
             self.skipTest('каталог данных игры не собран')
         d = self.app.build_view()
-        # файл старого вида (classes и gear у слота, gear у цели) страница получает уже с периодами слотов
-        self.assertEqual((d['problems'], d['slots']), ([], [
-            {'id': 'weapon', 'name': 'Оружие', 'wear': [{'from': 'clearfell', 'classes': ['Sceptre']}]},
-            {'id': 'body', 'name': 'Доспех', 'wear': [{'classes': ['Body Armour']}]}]))
+        self.assertEqual(d['problems'], [])
+        self.assertEqual([s['id'] for s in d['slots']], ['weapon', 'offhand', 'helmet', 'body', 'gloves', 'boots', 'belt', 'amulet',
+                                                         'ring1', 'ring2'])
+        weapon = d['slots'][0]
+        self.assertEqual((weapon['name'], weapon['hand'], [p.get('from') for p in weapon['wear']]), ('Оружие', 'main', [None, 'clearfell']))
+        self.assertEqual(weapon['wear'][1]['classes'], ['Sceptre'])           # «Гремящий скипетр» с шага «Клирфелл»
+        self.assertIn('Staff', weapon['takes'])                                # посох игра в оружие пускает
         self.assertNotIn('gear', next(g for g in d['goals'] if g['id'] == 'sceptre'))
         names = {c['id']: c['name'] for c in d['classes']}
         self.assertEqual((names['Sceptre'], names['Boots'], names['Bow']), ('Скипетры', 'Сапоги', 'Луки'))
-        self.assertIn({'name': 'Гремящий скипетр (Rattling Sceptre)', 'gear': 'Sceptre', 'level': 1, 'icon': 'art-sceptre01'}, d['classBases']['Sceptre'])
-        # слот переименован, в его период добавлен второй класс; добавлен новый слот — и сразу с целью в нём
-        slots = d['slots']
-        slots[0]['name'] = 'Основное оружие'
-        slots[0]['wear'][0]['classes'].append('Crossbow')
-        slots.append({'id': 'boots', 'name': 'Сапоги', 'wear': [{'classes': ['Boots'], 'kind': 'str_armour'}]})
+        # страница прежнего вида прислала слоты — не записано ничего
+        saved = self.build.read_bytes()
+        ok, problems = self.app.save_build({'slots': d['slots'], 'goals': d['goals']})
+        self.assertEqual((ok, problems[0].startswith('слоты больше не правятся'), self.build.read_bytes() == saved), (False, True, True))
+        # цель в новом месте — и файл в новом виде: слотов нет, переводы строк те же
         goals = d['goals'] + [{'id': 'boots-any', 'slot': 'boots', 'title': 'Любые сапоги', 'any': True, 'need': 'maps'}]
-        ok, problems = self.app.save_build({'slots': slots, 'goals': goals})
+        ok, problems = self.app.save_build({'goals': goals})
         self.assertEqual((ok, problems), (True, []))
         text = self.build.read_bytes().decode('utf-8')
-        self.assertIn('    {"id": "weapon", "name": "Основное оружие", "wear": [{"from": "clearfell", "classes": ["Sceptre", "Crossbow"]}]},\r\n', text)
-        self.assertIn('    {"id": "boots", "name": "Сапоги", "wear": [{"classes": ["Boots"], "kind": "str_armour"}]}\r\n  ],\r\n', text)
+        self.assertIn('  "slots": [],\r\n', text)
         self.assertNotIn('\n', text.replace('\r\n', ''))
-        # старого вида в файле не осталось: у слотов нет classes и gear, у целей слотов нет gear
         data = json.loads(text)
-        self.assertEqual([s['id'] for s in data['slots'] if 'classes' in s or 'gear' in s] + [g['id'] for g in data['goals'] if 'gear' in g], [])
-        self.assertEqual(([s['id'] for s in self.app.plan['slots']], self.app.plan_problems), (['weapon', 'body', 'boots'], []))
-        self.assertEqual(sorted(x.name.split('-')[0] for x in (Path(self.tmp.name) / 'backup').iterdir()), ['build.build'])
-        # страница маршрута видит новый слот; вещь класса нового слота находит в нём место
-        view = self.app.view()
-        self.assertEqual([s['id'] for s in view['slots']], ['weapon', 'body', 'boots'])
-        # слот с целями не убрать — файл цел; без целей — убирается, порядок слотов меняется
-        saved = self.build.read_bytes()
-        d = self.app.build_view()
-        ok, problems = self.app.save_build({'slots': [s for s in d['slots'] if s['id'] != 'boots']})
-        self.assertEqual((ok, problems, self.build.read_bytes() == saved), (
-            False, ['слот «Сапоги» не убрать: в нём есть цели (1), первая — «Любые сапоги»; сначала уберите их'], True))
-        ok, problems = self.app.save_build({'slots': [d['slots'][2], d['slots'][0]], 'goals': [g for g in d['goals'] if g.get('slot') != 'body']})
-        self.assertEqual((ok, problems), (True, []))
-        self.assertEqual([s['id'] for s in self.app.plan['slots']], ['boots', 'weapon'])
+        self.assertEqual([g['id'] for g in data['goals'] if 'gear' in g], [])
+        self.assertEqual((len(self.app.plan['slots']), self.app.plan_problems), (10, []))
+        self.assertEqual([s['id'] for s in self.app.view()['slots']][:3], ['weapon', 'offhand', 'helmet'])
 
 
 if __name__ == '__main__':

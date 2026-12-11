@@ -14,6 +14,7 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import pinned  # noqa: E402
 import attrneed  # noqa: E402
 import buildcheck  # noqa: E402
 import core  # noqa: E402
@@ -493,6 +494,7 @@ class GuideTest(unittest.TestCase):
                                                                               'title': 'Элзара'}]
         self.assertEqual([x[0] for x in got(late_gift)], ['a3'])
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_real_plan_is_checked(self):
         """Настоящий план проверяется без ошибок: замечания — словари с текстом, цели в них есть в плане."""
         import gamedata
@@ -566,7 +568,8 @@ class ServerTest(unittest.TestCase):
         for per in view['rare'].values():
             for sid, where in per.items():
                 self.assertIn(sid, self.app.catalog['stats']['stats'])
-                self.assertTrue(where and len(where) <= 3 and set(where) <= slots, (sid, where))
+                # слоты — места игры; у места с несколькими классами к названию добавлен класс («Оружие (скипетры)»)
+                self.assertTrue(where and {w.split(' (')[0] for w in where} <= slots, (sid, where))
         # и атрибуты героя с каждой версией дерева (без вещей) — для вкладки «Дерево»
         self.assertEqual(sorted(view['treeAttrs']), sorted(ph['id'] for ph in self.app.plan['tree']['phases']))
         for per in view['treeAttrs'].values():
@@ -592,9 +595,10 @@ class ServerTest(unittest.TestCase):
         # то, из чего план не собрать, не роняет проверку — становится замечанием
         self.assertEqual([f['kind'] for f in self.app.check_build({'goals': 'не список'})], ['plan'])
         self.assertEqual(sorted(self.app.check_page({'goals': 'не список'})), ['findings'])
-        # правка слота меняет ответ: в доспехе теперь носят скипетр — статы доспеха слот больше не несёт
-        cut = [dict(s, wear=[{'classes': ['Sceptre']}]) if s['id'] == 'body' else s for s in view['slots']]
-        after = self.app.check_page({'slots': cut})['rare']
+        # правка предмета меняет ответ: в оружии план хочет жезл — статы скипетра оружие больше не несёт (слоты — места
+        # игры, что в них носят, говорят их предметы)
+        wand = json.loads(tb.GOALS_BUILD)['goals'] + [{'id': 'weapon-wands', 'slot': 'weapon', 'title': 'Жезлы (Wand)'}]
+        after = self.app.check_page({'goals': wand})['rare']
         self.assertNotEqual(after, view['rare'])
         self.assertEqual(self.build.read_bytes(), before)
 

@@ -1,0 +1,261 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Места предметов на герое — из игры, а не из плана.
+
+Окно снаряжения игры: оружие и вторая рука, шлем, нательный доспех, перчатки, сапоги, пояс, амулет и два кольца. Эти
+десять мест одни и те же в любом плане: их не заводят, не называют и не убирают. Что игра пускает в место — тоже её
+правило: в руки — классы из таблицы рук (каталог hands.json: в какую руку класс встаёт), в остальные места — один класс.
+Любой предмет такого класса можно сравнить и надеть, даже если план о нём молчит (посох вне плана).
+
+Чего план хочет в месте и когда — только его цели-предметы: база («Увядший жезл (Withered Wand)»), группа игры
+(«Жезлы (Wand)», «Щиты · Броня / Энергощит (…)») или «любой», каждая со своего шага (use). Из них место получает
+периоды — в том же виде, в каком их раньше записывал автор (slotwear: wear [{from, classes, kind}]), поэтому остальная
+программа (герой, крафт, сравнение, проверка рук) читает их как прежде:
+  - период — цели места с одним use (нет use — с начала забега), по порядку шагов; период «с начала» есть всегда;
+  - классы периода — те, что называют его цели-предметы (база — свой класс, группа — свой); «любой» класса не
+    называет. Не назвала ни одна — классы прошлого периода, а у первого — всё, что игра пускает в место;
+  - род базы — тот, что называют все названные цели периода одинаково (группа с родом, база этого рода); иначе рода
+    нет — как у этапа.
+
+План, где слоты записал сам автор (раздел slots файла билда — прежний вид), сначала переводится (upgrade): id слота —
+в место игры (по id, иначе по классам: руки — по таблице рук, остальное — по классу, два слота одного класса — по
+порядку), за ним идут цели, свои списки статов этапов и узлы с предметов в версиях дерева. То, что период слота говорил
+о классе и роде, а его цели — нет, становится целью-группой без срока с того же шага («Фокусы (Focus)» второй руки
+с «Карт», «Шлемы · Энергощит (…)» шлема). Классы, названные периодом рядом с названными целями (скипетр в оружии до
+жезла), были разрешением, а не желанием: надеть их можно и так — целью они не становятся.
+"""
+import re
+
+import gamedata
+import hands as hands_rules
+import slotwear
+
+IDS = ('weapon', 'offhand', 'helmet', 'body', 'gloves', 'boots', 'belt', 'amulet', 'ring1', 'ring2')
+# Названия мест — словами клиента; на другие языки их переводит слой plan языковых файлов (как названия плана).
+NAMES = {'weapon': 'Оружие', 'offhand': 'Вторая рука', 'helmet': 'Шлем', 'body': 'Нательный доспех',
+         'gloves': 'Перчатки', 'boots': 'Сапоги', 'belt': 'Пояс', 'amulet': 'Амулет', 'ring1': 'Кольцо 1',
+         'ring2': 'Кольцо 2'}
+# Место — один класс игры (окно снаряжения). Руки — по таблице рук каталога: какая рука и какие классы в неё встают.
+ONE = {'helmet': 'Helmet', 'body': 'Body Armour', 'gloves': 'Gloves', 'boots': 'Boots', 'belt': 'Belt',
+       'amulet': 'Amulet', 'ring1': 'Ring', 'ring2': 'Ring'}
+HAND = {'weapon': hands_rules.MAIN, 'offhand': hands_rules.OFF}
+RE_KIND = re.compile(r'^(?:str|dex|int)(?:_(?:dex|int))?_armour$')      # род базы защиты среди меток базы
+
+
+def takes(cat, pid):
+    """Классы предметов, которые игра пускает в место pid (по порядку таблицы рук); без каталога — пусто."""
+    if pid in ONE:
+        return [ONE[pid]]
+    hand = HAND.get(pid)
+    rules = (((cat or {}).get('hands') or {}).get('classes')) or {}
+    return [cls for cls, rule in rules.items() if hand in ((rule or {}).get('hands') or ())]
+
+
+def authored(plan):
+    """Записал ли слоты сам план (прежний вид): в разделе slots есть слот, который не место игры."""
+    return any(isinstance(s, dict) and not s.get('place') for s in (plan or {}).get('slots') or [])
+
+
+def ids_of(build):
+    """Id слотов файла билда: записанных автором (прежний вид) — их, иначе места игры."""
+    if authored(build):
+        return {s['id'] for s in build['slots'] if isinstance(s, dict) and isinstance(s.get('id'), str)}
+    return set(IDS)
+
+
+def _kind(base):
+    kinds = [t for t in (base.get('tags') or ()) if isinstance(t, str) and RE_KIND.match(t)]
+    return kinds[0] if len(kinds) == 1 else None
+
+
+def named(cat, g, take):
+    """Что о классе и роде базы говорит цель-предмет: (классы, род или None); ничего (любой предмет, стат, название не
+    из игры, класс, которого игра в это место не пускает) — None."""
+    if not isinstance(g, dict) or g.get('any') or g.get('part') or g.get('stat'):
+        return None
+    title = g.get('title') if isinstance(g.get('title'), str) else ''
+    spec = gamedata.group_spec(cat, title) if title else None
+    if spec:
+        cls, kind = slotwear.spec_parts(spec)
+        return ([cls], kind) if cls in take else None
+    recs = [b for b in (gamedata.named_bases(cat, title, take)[1] if title else []) if b.get('class') in take]
+    if recs:
+        classes = list(dict.fromkeys(b['class'] for b in recs))
+        kinds = {_kind(b) for b in recs}
+        return classes, (kinds.pop() if len(kinds) == 1 else None)
+    gear = g.get('gear')            # прежнее поле «что за вещь» — у цели, название которой игра не знает
+    if isinstance(gear, str) and gear.strip():
+        cls, kind = slotwear.spec_parts(gear)
+        return ([cls], kind) if cls in take else None
+    return None
+
+
+def _line(g, idx):
+    return g['use'] if g.get('use') in idx else None
+
+
+def derive(cat, goals, steps):
+    """Места игры с периодами, выведенными из целей плана: [{id, name, takes, hand?, place, wear}]."""
+    idx = slotwear.step_index(steps)
+    goals = [g for g in goals or () if isinstance(g, dict)]
+    out = []
+    for pid in IDS:
+        take = takes(cat, pid)
+        mine = [g for g in goals if g.get('slot') == pid]
+        lines = [None]
+        for g in mine:
+            if _line(g, idx) not in lines:
+                lines.append(_line(g, idx))
+        lines.sort(key=lambda ln: idx[ln] if ln else -1)
+        wear, prev = [], (list(take), None)
+        for ln in lines:
+            classes, kinds = [], set()
+            for g in mine:
+                got = named(cat, g, take) if _line(g, idx) == ln else None
+                if got:
+                    classes += [c for c in got[0] if c not in classes]
+                    kinds.add(got[1])
+            if classes:
+                kind = next(iter(kinds)) if len(kinds) == 1 else None
+            else:
+                classes, kind = prev
+            rec = dict({'from': ln} if ln else {}, classes=list(classes))
+            if kind:
+                rec['kind'] = kind
+            wear.append(rec)
+            prev = (list(classes), kind)
+        rec = {'id': pid, 'name': NAMES[pid], 'takes': take, 'place': True, 'wear': wear}
+        if pid in HAND:
+            rec['hand'] = HAND[pid]
+        out.append(rec)
+    return out
+
+
+def apply(cat, raw):
+    """План, слоты которого — места игры с периодами из его целей (derive). План, где слоты записал сам автор (прежний
+    вид), и план без каталога рук идут как есть: такой план программа сначала переводит (upgrade). Повторный вызов
+    выводит места заново — по целям, какие они сейчас."""
+    if not isinstance(raw, dict) or authored(raw) or not (((cat or {}).get('hands') or {}).get('classes')):
+        return raw
+    return dict(raw, slots=derive(cat, raw.get('goals'), raw.get('steps')))
+
+
+# --- перевод прежнего вида ---------------------------------------------------------------------------------------------
+
+def mapping(cat, slots):
+    """Записанные автором слоты -> места игры: {id слота: id места}. Сначала по id (слот уже зовётся как место), потом
+    руки — по таблице рук (hands.which), потом по классу (два слота одного класса — по порядку). Чего не узнать —
+    того в ответе нет (цель такого слота останется с ним — проверка плана скажет, что слота нет)."""
+    out, used = {}, set()
+    rows = [s for s in slots or () if isinstance(s, dict) and isinstance(s.get('id'), str)]
+    for s in rows:
+        if s['id'] in IDS and s['id'] not in used:
+            out[s['id']] = s['id']
+            used.add(s['id'])
+    roles = hands_rules.which(cat, [s for s in rows if s['id'] not in out])
+    for role, sid in roles.items():
+        pid = next((p for p, h in HAND.items() if h == role), None)
+        if pid and pid not in used and sid not in out:
+            out[sid] = pid
+            used.add(pid)
+    for s in rows:
+        if s['id'] in out:
+            continue
+        cl = set(slotwear.classes_of(s))
+        pid = next((p for p in IDS if p in ONE and p not in used and cl and cl <= {ONE[p]}), None)
+        if pid:
+            out[s['id']] = pid
+            used.add(pid)
+    return out
+
+
+def _group(cat, cls, kind):
+    """Группа игры для класса и рода: (название, описание базы) — «Шлемы · Энергощит (Helmet · Energy Shield)»,
+    «Helmet int_armour»; группы такого рода нет — группа класса; нет и её — None."""
+    rows = gamedata.base_groups(cat)['rows'].get(cls) or []
+    pick = next((r for r in rows if kind and r['spec'] == '%s %s' % (cls, kind)), None) or next(
+        (r for r in rows if r['spec'] == cls), None)
+    return (pick['name'], pick['spec']) if pick else None
+
+
+def _slug(text):
+    return re.sub(r'[^a-z0-9]+', '-', (text or '').lower()).strip('-')
+
+
+def wishes(cat, slots, goals, steps, where):
+    """Цели-группы, которые сохраняют то, что период записанного слота говорил о классе и роде, когда его цели-предметы
+    класса не называют: [(место, цель)]. Период, где цель-предмет класс называет, ничего не добавляет."""
+    idx = slotwear.step_index(steps)
+    ids = {g.get('id') for g in goals or () if isinstance(g, dict)}
+    out = []
+    for s in slots or ():
+        pid = where.get(s.get('id')) if isinstance(s, dict) else None
+        if not pid:
+            continue
+        take = takes(cat, pid)
+        for per in slotwear.periods(s, goals or [], idx):
+            items = [g for g in goals or () if isinstance(g, dict) and g.get('slot') == s['id'] and not g.get('part')
+                     and _line(g, idx) == per['from']]
+            if any(named(cat, g, take) for g in items):
+                continue
+            classes = [c for c in per['classes'] if c in take]
+            if not classes or (set(classes) == set(take) and not per.get('kind')):
+                continue
+            for cls in classes:
+                grp = _group(cat, cls, per.get('kind'))
+                if not grp:
+                    continue
+                title, spec = grp
+                base = '%s-%s' % (pid, _slug(spec))
+                gid, n = base, 2
+                while gid in ids:
+                    gid, n = '%s-%d' % (base, n), n + 1
+                ids.add(gid)
+                rec = {'id': gid, 'slot': pid, 'title': title}
+                if per['from']:
+                    rec['use'] = per['from']
+                out.append((pid, rec))
+    return out
+
+
+def _remap_tree(sec, where):
+    if not isinstance(sec, dict):
+        return sec
+    out = dict(sec)
+    for key in ('versions', 'phases'):
+        if isinstance(sec.get(key), list):
+            out[key] = [dict(v, items=[dict(x, slot=where.get(x.get('slot'), x.get('slot'))) if isinstance(x, dict) else x
+                                       for x in v['items']])
+                        if isinstance(v, dict) and isinstance(v.get('items'), list) else v for v in sec[key]]
+    return out
+
+
+def upgrade(cat, build, steps):
+    """Файл билда, где слоты записал автор (прежний вид), — в новом: слотов нет (раздел slots пуст), цели названы местами
+    игры, к ним добавлены цели-группы, которые хранят то, что говорили периоды (wishes); свои списки статов этапов
+    и узлы с предметов в версиях дерева — тоже по местам. Переводить нечего (или нет каталога рук) — тот же build."""
+    if not isinstance(build, dict) or not authored(build) or not (((cat or {}).get('hands') or {}).get('classes')):
+        return build
+    slots = [s for s in build['slots'] if isinstance(s, dict) and s.get('id')]
+    goals = [g for g in build.get('goals') or []]
+    where = mapping(cat, slots)
+    added = wishes(cat, slots, goals, steps, where)
+    out = []
+    for g in goals:
+        if isinstance(g, dict) and g.get('slot') in where:
+            g = dict(g, slot=where[g['slot']])
+        out.append(g)
+    for pid, rec in added:
+        # цель-группа — за последней целью своего места (в файле цели места стоят вместе)
+        at = max((k for k, g in enumerate(out) if isinstance(g, dict) and g.get('slot') == pid), default=len(out) - 1)
+        out.insert(at + 1, rec)
+    new = dict(build, slots=[], goals=out)
+    if isinstance(build.get('stages'), list):
+        new['stages'] = [dict(st, slotStats={where.get(k, k): v for k, v in st['slotStats'].items()})
+                         if isinstance(st, dict) and isinstance(st.get('slotStats'), dict) else st for st in build['stages']]
+    for key in ('tree', 'atlas', 'ascendancy'):
+        if key in build:
+            new[key] = _remap_tree(build[key], where)
+    return new

@@ -23,13 +23,15 @@ planfiles). Имя папки — id плана: по нему герой при
 такие же, как у автора, и правки со страницы ложатся в них так же, как у него. Байты файла (bundle_bytes) у одного
 и того же плана всегда одни: по ним каталог планов узнаёт свою версию в библиотеке (bundle_sha).
 
-Версия файла (file_version) — что нужно программе, чтобы его прочесть: 4 — у этапа свой список статов для самоцветов
+Версия файла (file_version) — что нужно программе, чтобы его прочесть: 7 — билд ссылается на свойство игры прямо, без
+записи своего стата (свойство — стат программы, gamedata.with_stats; программа до этого такого стата не знает); 6 —
+слотов в файле нет, а цели стоят в местах игры (places); 4 — у этапа свой список статов для самоцветов
 (slotStats.jewels: слот самоцветов, jewels.py — его читает программа с куска 2 работы «Самоцветы»); 3 — у умения
 билда названо, сколько духа оно
 занимает (spiritCost), или сколько приспешников призывает (minions) — их читает программа с 0.5.5.39 (limits.py); 2 — у
 билда этапы нового вида (с 0.5.5.37: список статов группами, свои списки слотов, buildstage); программа до этого на таком
 файле скажет «файл плана новее программы: обновите программу», а не замечание о полях. Иначе 1 — его читают все.
-Принимаются 1–4 (NEWEST).
+Принимаются 1–7 (NEWEST).
 """
 import hashlib
 import json
@@ -37,16 +39,18 @@ import os
 import re
 import secrets
 import shutil
+import sys
 import time
 from pathlib import Path
 
 import buildplan
+import gamedata
 import planfiles
 import planguard
 from i18n import tr
 
 FORMAT = 'poe2-runbook-plan'
-NEWEST = 4      # самая новая версия файла плана, которую программа читает (file_version)
+NEWEST = 7      # самая новая версия файла плана, которую программа читает (file_version)
 FIELDS_3 = ('spiritCost', 'minions')    # поля умения, которые читает программа с 0.5.5.39: с ними файл плана — версии 3
 MANIFEST = 'plan.json'
 ROUTE, BUILD = 'route.json', 'build.json'      # части плана, который программа пишет сама (копия, присланный)
@@ -297,17 +301,46 @@ def create(root, title, route_text, build_text, groups=None, origin=None):
     return _make(root, free_id(root, title), route_text, build_text, manifest)
 
 
-def file_version(build_text):
-    """Версия файла плана по тексту билда: 4 — у этапа свой список статов для самоцветов (slotStats.jewels: слота
-    самоцветов старая программа не знает), 3 — у умения названа цена духа или число приспешников (FIELDS_3: их читает
-    программа с 0.5.5.39), 2 — этапы нового вида (у этапа список статов группами или свои списки слотов: их читает
-    программа с 0.5.5.37), иначе 1. Билд не читается — 1 (ответит проверка при приёме)."""
+_READY = []        # готовые статы программы (ready_stats): прочитанные один раз
+
+
+def ready_stats():
+    """id готовых статов программы — таблица статов её каталога (catalog/data/<версия из current.txt>/stats.json): у
+    собранной программы каталог лежит в её папке (sys._MEIPASS), у исходников — в папке проекта. Не прочитан — None."""
+    if not _READY:
+        root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent.parent)) / 'catalog' / 'data'
+        try:
+            version = (root / 'current.txt').read_text(encoding='utf-8').strip()
+            table = json.loads((root / version / 'stats.json').read_text(encoding='utf-8')).get('stats')
+            _READY.append(frozenset(table) if isinstance(table, dict) else None)
+        except (OSError, ValueError, AttributeError):
+            _READY.append(None)
+    return _READY[0]
+
+
+def file_version(build_text, ready=None):
+    """Версия файла плана по тексту билда: 7 — билд ссылается на стат, которого нет ни среди готовых статов программы
+    (ready; не названы — ready_stats), ни в своих статах билда (statDefs): это свойство игры, стат программы с этой
+    сборки (gamedata.with_stats), — прежняя программа такого стата не знает (номер выше 6: программа 0.5.5.139 читает
+    файлы до 6); 6 — слотов в файле нет, а цели стоят в местах игры (places); 4 — у этапа свой список статов для
+    самоцветов (slotStats.jewels: слота самоцветов старая программа не знает), 3 — у умения названа цена духа или число
+    приспешников (FIELDS_3: их читает программа с 0.5.5.39), 2 — этапы нового вида (у этапа список статов группами или
+    свои списки слотов: их читает программа с 0.5.5.37), иначе 1. Билд не читается — 1 (ответит проверка при приёме)."""
     try:
         data = json.loads(build_text)
         stages = data.get('stages') or []
         goals = data.get('goals') or []
     except (ValueError, AttributeError, TypeError):
         return 1
+    ready = ready_stats() if ready is None else ready
+    if ready is not None:
+        own = {d.get('id') for d in data.get('statDefs') or [] if isinstance(d, dict)} if isinstance(data.get('statDefs'), list) else set()
+        if any(sid not in ready and sid not in own for sid in gamedata.stat_refs(data)):
+            return 7
+    # 6 — слотов в файле нет, а цели стоят в местах игры (places): программа до этой версии слотов не выводит
+    if (isinstance(goals, list) and any(isinstance(g, dict) and g.get('slot') for g in goals)
+            and not (isinstance(data.get('slots'), list) and data['slots'])):
+        return 6
     if not isinstance(stages, list):
         if isinstance(goals, list) and any(isinstance(g, dict) and any(k in g for k in FIELDS_3) for g in goals):
             return 3

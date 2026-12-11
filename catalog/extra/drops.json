@@ -30,8 +30,10 @@
   "Armours/BodyArmours/FourBodyDex1": "n",
   "Armours/BodyArmours/FourBodyDex10": "n",
   "Armours/BodyArmours/FourBodyDex10Endgame": "n",
-  "Armours/BodyArmours/FourBodyDex11": "d",
-  "Armours/BodyArmours/FourBodyDex13": "d",
+  "Armours/BodyArmours/FourBodyDex11": "n",
+  "Armours/BodyArmours/FourBodyDex12": "n",
+  "Armours/BodyArmours/FourBodyDex13": "n",
+  "Armours/BodyArmours/FourBodyDex14": "n",
   "Armours/BodyArmours/FourBodyDex15": "d",
   "Armours/BodyArmours/FourBodyDex2": "n",
   "Armours/BodyArmours/FourBodyDex2Cruel": "d",
@@ -42,16 +44,19 @@
   "Armours/BodyArmours/FourBodyDex5": "n",
   "Armours/BodyArmours/FourBodyDex5Cruel": "d",
   "Armours/BodyArmours/FourBodyDex6": "n",
-  "Armours/BodyArmours/FourBodyDex6Cruel": "n",
+  "Armours/BodyArmours/FourBodyDex6Cruel": "d",
   "Armours/BodyArmours/FourBodyDex6Endgame": "n",
   "Armours/BodyArmours/FourBodyDex7": "n",
-  "Armours/BodyArmours/FourBodyDex7Cruel": "n",
+  "Armours/BodyArmours/FourBodyDex7Cruel": "d",
   "Armours/BodyArmours/FourBodyDex8": "n",
-  "Armours/BodyArmours/FourBodyDex8Cruel": "n",
+  "Armours/BodyArmours/FourBodyDex8Cruel": "d",
   "Armours/BodyArmours/FourBodyDex8Endgame": "n",
   "Armours/BodyArmours/FourBodyDex9": "n",
   "Armours/BodyArmours/FourBodyDexInt1": "n",
-  "Armours/BodyArmours/FourBodyDexInt13": "d",
+  "Armours/BodyArmours/FourBodyDexInt10": "n",
+  "Armours/BodyArmours/FourBodyDexInt11": "n",
+  "Armours/BodyArmours/FourBodyDexInt12": "n",
+  "Armours/BodyArmours/FourBodyDexInt13": "n",
   "Armours/BodyArmours/FourBodyDexInt1Cruel": "n",
   "Armours/BodyArmours/FourBodyDexInt2": "n",
   "Armours/BodyArmours/FourBodyDexInt2Cruel": "d",
@@ -59,23 +64,25 @@
   "Armours/BodyArmours/FourBodyDexInt3": "n",
   "Armours/BodyArmours/FourBodyDexInt3Cruel": "d",
   "Armours/BodyArmours/FourBodyDexInt4": "n",
-  "Armours/BodyArmours/FourBodyDexInt4Cruel": "n",
+  "Armours/BodyArmours/FourBodyDexInt4Cruel": "d",
   "Armours/BodyArmours/FourBodyDexInt4Endgame": "n",
   "Armours/BodyArmours/FourBodyDexInt5": "n",
-  "Armours/BodyArmours/FourBodyDexInt5Cruel": "n",
+  "Armours/BodyArmours/FourBodyDexInt5Cruel": "d",
   "Armours/BodyArmours/FourBodyDexInt6": "n",
-  "Armours/BodyArmours/FourBodyDexInt6Cruel": "n",
+  "Armours/BodyArmours/FourBodyDexInt6Cruel": "d",
   "Armours/BodyArmours/FourBodyDexInt6Endgame": "n",
   "Armours/BodyArmours/FourBodyDexInt7": "n",
   "Armours/BodyArmours/FourBodyDexInt8Endgame": "n",
+  "Armours/BodyArmours/FourBodyDexInt9": "n",
   "Armours/BodyArmours/FourBodyDexIntUnique1": "d",
   "Armours/BodyArmours/FourBodyInt1": "n",
   "Armours/BodyArmours/FourBodyInt10": "n",
   "Armours/BodyArmours/FourBodyInt10Endgame": "n",
+  "Armours/BodyArmours/FourBodyInt11": "n",
   "Armours/BodyArmours/FourBodyInt12": "d",
-  "Armours/BodyArmours/FourBodyInt13": "d",
-  "Armours/BodyArmours/FourBodyInt14": "d",
-  "Armours/BodyArmours/FourBodyInt15": "d",
+  "Armours/BodyArmours/FourBodyInt13": "n",
+  "Armours/BodyArmours/FourBodyInt14": "n",
+  "Armours/BodyArmours/FourBodyInt15": "n",
   "Armours/BodyArmours/FourBodyInt2": "n",
   "Armours/BodyArmours/FourBodyInt2Cruel": "d",
   "Armours/BodyArmours/FourBodyInt3": "n",
@@ -85,19 +92,22 @@
   "Armours/BodyArmours/FourBodyInt5": "n",
   "Armours/BodyArmours/FourBodyInt5Cruel": "d",
   "Armours/BodyArmours/FourBodyInt6": "n",
-  "Armours/BodyArmours/FourBodyInt6Cruel": "n",
+  "Armours/BodyArmours/FourBodyInt6Cruel": "d",
   "Armours/BodyArmours/FourBodyInt6Endgame": "n",
   "Armours/BodyArmours/FourBodyInt7": "n",
-  "Armours/BodyArmours/FourBodyInt7Cruel": "n",
+  "Armours/BodyArmours/FourBodyInt7Cruel": "d",
   "Armours/BodyArmours/FourBodyInt8": "n",
-  "Armours/BodyArmours/FourBodyInt8Cruel": "n",
+  "Armours/BodyArmours/FourBodyInt8Cruel": "d",
   "Armours/BodyArmours/FourBodyInt8Endgame": "n",
   "Armours/BodyArmours/FourBodyInt9": "n",
   "Armours/BodyArmours/FourBodyStr1": "n",
   "Armours/BodyArmours/FourBodyStr10": "n",
   "Armours/BodyArmours/FourBodyStr10Endgame": "n",
-  "Armours/BodyArmours/FourBodyStr12": "d",
-  "Armours/BodyArmours/FourBodyStr14": "d",
+  "Armours/BodyArmours/FourBodyStr11": "n",
+  "Armours/BodyArmours/FourBodyStr12": "n",
+  "Armours/BodyArmours/FourBodyStr13": "n",
+  "Armours/BodyArmours/FourBodyStr14": "n",
+  "Armours/BodyArmours/FourBodyStr15": "n",
   "Armours/BodyArmours/FourBodyStr2": "n",
   "Armours/BodyArmours/FourBodyStr2Cruel": "d",
   "Armours/BodyArmours/FourBodyStr3": "n",
@@ -107,16 +117,21 @@
   "Armours/BodyArmours/FourBodyStr5": "n",
   "Armours/BodyArmours/FourBodyStr5Cruel": "d",
   "Armours/BodyArmours/FourBodyStr6": "n",
-  "Armours/BodyArmours/FourBodyStr6Cruel": "n",
+  "Armours/BodyArmours/FourBodyStr6Cruel": "d",
   "Armours/BodyArmours/FourBodyStr6Endgame": "n",
   "Armours/BodyArmours/FourBodyStr7": "n",
-  "Armours/BodyArmours/FourBodyStr7Cruel": "n",
+  "Armours/BodyArmours/FourBodyStr7Cruel": "d",
   "Armours/BodyArmours/FourBodyStr8": "n",
-  "Armours/BodyArmours/FourBodyStr8Cruel": "n",
+  "Armours/BodyArmours/FourBodyStr8Cruel": "d",
   "Armours/BodyArmours/FourBodyStr8Endgame": "n",
   "Armours/BodyArmours/FourBodyStr9": "n",
   "Armours/BodyArmours/FourBodyStrDex1": "n",
-  "Armours/BodyArmours/FourBodyStrDex11": "d",
+  "Armours/BodyArmours/FourBodyStrDex10": "n",
+  "Armours/BodyArmours/FourBodyStrDex11": "n",
+  "Armours/BodyArmours/FourBodyStrDex12a": "n",
+  "Armours/BodyArmours/FourBodyStrDex12b": "n",
+  "Armours/BodyArmours/FourBodyStrDex12c": "n",
+  "Armours/BodyArmours/FourBodyStrDex13": "n",
   "Armours/BodyArmours/FourBodyStrDex1Cruel": "d",
   "Armours/BodyArmours/FourBodyStrDex2": "n",
   "Armours/BodyArmours/FourBodyStrDex2Cruel": "d",
@@ -124,27 +139,29 @@
   "Armours/BodyArmours/FourBodyStrDex3": "n",
   "Armours/BodyArmours/FourBodyStrDex3Cruel": "d",
   "Armours/BodyArmours/FourBodyStrDex4": "n",
-  "Armours/BodyArmours/FourBodyStrDex4Cruel": "n",
-  "Armours/BodyArmours/FourBodyStrDex4aEndgame": "n",
-  "Armours/BodyArmours/FourBodyStrDex4bEndgame": "n",
-  "Armours/BodyArmours/FourBodyStrDex4cEndgame": "n",
+  "Armours/BodyArmours/FourBodyStrDex4Cruel": "d",
+  "Armours/BodyArmours/FourBodyStrDex4aEndgame": "d",
+  "Armours/BodyArmours/FourBodyStrDex4bEndgame": "d",
+  "Armours/BodyArmours/FourBodyStrDex4cEndgame": "d",
   "Armours/BodyArmours/FourBodyStrDex5": "n",
-  "Armours/BodyArmours/FourBodyStrDex5Cruel": "n",
+  "Armours/BodyArmours/FourBodyStrDex5Cruel": "d",
   "Armours/BodyArmours/FourBodyStrDex6": "n",
-  "Armours/BodyArmours/FourBodyStrDex6Cruel": "n",
+  "Armours/BodyArmours/FourBodyStrDex6Cruel": "d",
   "Armours/BodyArmours/FourBodyStrDex6Endgame": "n",
   "Armours/BodyArmours/FourBodyStrDex7": "n",
   "Armours/BodyArmours/FourBodyStrDex8": "n",
   "Armours/BodyArmours/FourBodyStrDex8Endgame": "n",
-  "Armours/BodyArmours/FourBodyStrDex9": "d",
+  "Armours/BodyArmours/FourBodyStrDex9": "n",
   "Armours/BodyArmours/FourBodyStrDexInt1": "d",
   "Armours/BodyArmours/FourBodyStrDexInt2": "r",
   "Armours/BodyArmours/FourBodyStrDexInt3": "r",
   "Armours/BodyArmours/FourBodyStrDexInt3Verisium9": "n",
   "Armours/BodyArmours/FourBodyStrDexIntBase": "d",
   "Armours/BodyArmours/FourBodyStrInt1": "n",
-  "Armours/BodyArmours/FourBodyStrInt11": "d",
-  "Armours/BodyArmours/FourBodyStrInt12": "d",
+  "Armours/BodyArmours/FourBodyStrInt10": "n",
+  "Armours/BodyArmours/FourBodyStrInt11": "n",
+  "Armours/BodyArmours/FourBodyStrInt12": "n",
+  "Armours/BodyArmours/FourBodyStrInt13": "n",
   "Armours/BodyArmours/FourBodyStrInt1Cruel": "d",
   "Armours/BodyArmours/FourBodyStrInt2": "n",
   "Armours/BodyArmours/FourBodyStrInt2Cruel": "d",
@@ -152,17 +169,17 @@
   "Armours/BodyArmours/FourBodyStrInt3": "n",
   "Armours/BodyArmours/FourBodyStrInt3Cruel": "d",
   "Armours/BodyArmours/FourBodyStrInt4": "n",
-  "Armours/BodyArmours/FourBodyStrInt4Cruel": "n",
+  "Armours/BodyArmours/FourBodyStrInt4Cruel": "d",
   "Armours/BodyArmours/FourBodyStrInt4Endgame": "n",
   "Armours/BodyArmours/FourBodyStrInt5": "n",
-  "Armours/BodyArmours/FourBodyStrInt5Cruel": "n",
+  "Armours/BodyArmours/FourBodyStrInt5Cruel": "d",
   "Armours/BodyArmours/FourBodyStrInt6": "n",
-  "Armours/BodyArmours/FourBodyStrInt6Cruel": "n",
+  "Armours/BodyArmours/FourBodyStrInt6Cruel": "d",
   "Armours/BodyArmours/FourBodyStrInt6Endgame": "n",
   "Armours/BodyArmours/FourBodyStrInt7": "n",
   "Armours/BodyArmours/FourBodyStrInt8": "n",
   "Armours/BodyArmours/FourBodyStrInt8Endgame": "n",
-  "Armours/BodyArmours/FourBodyStrInt9": "d",
+  "Armours/BodyArmours/FourBodyStrInt9": "n",
   "Armours/BodyArmours/FourBodyStrIntUnique1": "d",
   "Armours/BodyArmours/FourBodyStrIntUnique2": "d",
   "Armours/Boots/FourBootsDex1": "n",
@@ -172,13 +189,15 @@
   "Armours/Boots/FourBootsDex3": "n",
   "Armours/Boots/FourBootsDex3Cruel": "d",
   "Armours/Boots/FourBootsDex4": "n",
-  "Armours/Boots/FourBootsDex4Cruel": "n",
+  "Armours/Boots/FourBootsDex4Cruel": "d",
   "Armours/Boots/FourBootsDex4Endgame": "n",
   "Armours/Boots/FourBootsDex5": "n",
-  "Armours/Boots/FourBootsDex5Cruel": "n",
+  "Armours/Boots/FourBootsDex5Cruel": "d",
   "Armours/Boots/FourBootsDex5Endgame": "n",
   "Armours/Boots/FourBootsDex6": "n",
   "Armours/Boots/FourBootsDex6Endgame": "n",
+  "Armours/Boots/FourBootsDex7": "n",
+  "Armours/Boots/FourBootsDex8": "n",
   "Armours/Boots/FourBootsDexInt1": "n",
   "Armours/Boots/FourBootsDexInt1Cruel": "d",
   "Armours/Boots/FourBootsDexInt1Endgame": "n",
@@ -186,11 +205,12 @@
   "Armours/Boots/FourBootsDexInt2Cruel": "d",
   "Armours/Boots/FourBootsDexInt2Endgame": "n",
   "Armours/Boots/FourBootsDexInt3": "n",
-  "Armours/Boots/FourBootsDexInt3Cruel": "n",
+  "Armours/Boots/FourBootsDexInt3Cruel": "d",
   "Armours/Boots/FourBootsDexInt3Endgame": "n",
   "Armours/Boots/FourBootsDexInt4": "n",
   "Armours/Boots/FourBootsDexInt4Endgame": "n",
-  "Armours/Boots/FourBootsDexInt5": "d",
+  "Armours/Boots/FourBootsDexInt5": "n",
+  "Armours/Boots/FourBootsDexInt6": "n",
   "Armours/Boots/FourBootsInt1": "n",
   "Armours/Boots/FourBootsInt2": "n",
   "Armours/Boots/FourBootsInt2Cruel": "d",
@@ -198,13 +218,15 @@
   "Armours/Boots/FourBootsInt3": "n",
   "Armours/Boots/FourBootsInt3Cruel": "d",
   "Armours/Boots/FourBootsInt4": "n",
-  "Armours/Boots/FourBootsInt4Cruel": "n",
+  "Armours/Boots/FourBootsInt4Cruel": "d",
   "Armours/Boots/FourBootsInt4Endgame": "n",
   "Armours/Boots/FourBootsInt5": "n",
-  "Armours/Boots/FourBootsInt5Cruel": "n",
+  "Armours/Boots/FourBootsInt5Cruel": "d",
   "Armours/Boots/FourBootsInt5Endgame": "n",
   "Armours/Boots/FourBootsInt6": "n",
   "Armours/Boots/FourBootsInt6Endgame": "n",
+  "Armours/Boots/FourBootsInt7": "n",
+  "Armours/Boots/FourBootsInt8": "n",
   "Armours/Boots/FourBootsStr1": "n",
   "Armours/Boots/FourBootsStr2": "n",
   "Armours/Boots/FourBootsStr2Cruel": "d",
@@ -212,14 +234,15 @@
   "Armours/Boots/FourBootsStr3": "n",
   "Armours/Boots/FourBootsStr3Cruel": "d",
   "Armours/Boots/FourBootsStr4": "n",
-  "Armours/Boots/FourBootsStr4Cruel": "n",
+  "Armours/Boots/FourBootsStr4Cruel": "d",
   "Armours/Boots/FourBootsStr4Endgame": "n",
   "Armours/Boots/FourBootsStr5": "n",
-  "Armours/Boots/FourBootsStr5Cruel": "n",
+  "Armours/Boots/FourBootsStr5Cruel": "d",
   "Armours/Boots/FourBootsStr5Endgame": "n",
   "Armours/Boots/FourBootsStr6": "n",
   "Armours/Boots/FourBootsStr6Endgame": "n",
-  "Armours/Boots/FourBootsStr7": "d",
+  "Armours/Boots/FourBootsStr7": "n",
+  "Armours/Boots/FourBootsStr8": "n",
   "Armours/Boots/FourBootsStrDex1": "n",
   "Armours/Boots/FourBootsStrDex1Cruel": "d",
   "Armours/Boots/FourBootsStrDex1Endgame": "n",
@@ -227,10 +250,12 @@
   "Armours/Boots/FourBootsStrDex2Cruel": "d",
   "Armours/Boots/FourBootsStrDex2Endgame": "n",
   "Armours/Boots/FourBootsStrDex3": "n",
-  "Armours/Boots/FourBootsStrDex3Cruel": "n",
+  "Armours/Boots/FourBootsStrDex3Cruel": "d",
   "Armours/Boots/FourBootsStrDex3Endgame": "n",
   "Armours/Boots/FourBootsStrDex4": "n",
   "Armours/Boots/FourBootsStrDex4Endgame": "n",
+  "Armours/Boots/FourBootsStrDex5": "n",
+  "Armours/Boots/FourBootsStrDex6": "n",
   "Armours/Boots/FourBootsStrDexInt1": "d",
   "Armours/Boots/FourBootsStrInt1": "n",
   "Armours/Boots/FourBootsStrInt1Cruel": "d",
@@ -239,14 +264,19 @@
   "Armours/Boots/FourBootsStrInt2Cruel": "d",
   "Armours/Boots/FourBootsStrInt2Endgame": "n",
   "Armours/Boots/FourBootsStrInt3": "n",
-  "Armours/Boots/FourBootsStrInt3Cruel": "n",
+  "Armours/Boots/FourBootsStrInt3Cruel": "d",
   "Armours/Boots/FourBootsStrInt3Endgame": "n",
   "Armours/Boots/FourBootsStrInt4": "n",
   "Armours/Boots/FourBootsStrInt4Endgame": "n",
+  "Armours/Boots/FourBootsStrInt5": "n",
+  "Armours/Boots/FourBootsStrInt6": "n",
   "Armours/Boots/FourBootsStrIntUnique1": "d",
   "Armours/Focii/FourFocus1": "n",
   "Armours/Focii/FourFocus10": "n",
   "Armours/Focii/FourFocus10Endgame": "n",
+  "Armours/Focii/FourFocus11": "n",
+  "Armours/Focii/FourFocus12": "n",
+  "Armours/Focii/FourFocus13": "n",
   "Armours/Focii/FourFocus2": "n",
   "Armours/Focii/FourFocus2Cruel": "d",
   "Armours/Focii/FourFocus3": "n",
@@ -256,12 +286,12 @@
   "Armours/Focii/FourFocus5": "n",
   "Armours/Focii/FourFocus5Cruel": "d",
   "Armours/Focii/FourFocus6": "n",
-  "Armours/Focii/FourFocus6Cruel": "n",
+  "Armours/Focii/FourFocus6Cruel": "d",
   "Armours/Focii/FourFocus6Endgame": "n",
   "Armours/Focii/FourFocus7": "n",
-  "Armours/Focii/FourFocus7Cruel": "n",
+  "Armours/Focii/FourFocus7Cruel": "d",
   "Armours/Focii/FourFocus8": "n",
-  "Armours/Focii/FourFocus8Cruel": "n",
+  "Armours/Focii/FourFocus8Cruel": "d",
   "Armours/Focii/FourFocus8Endgame": "n",
   "Armours/Focii/FourFocus9": "n",
   "Armours/Gloves/FourGlovesDex1": "n",
@@ -271,13 +301,14 @@
   "Armours/Gloves/FourGlovesDex3": "n",
   "Armours/Gloves/FourGlovesDex3Cruel": "d",
   "Armours/Gloves/FourGlovesDex4": "n",
-  "Armours/Gloves/FourGlovesDex4Cruel": "n",
+  "Armours/Gloves/FourGlovesDex4Cruel": "d",
   "Armours/Gloves/FourGlovesDex4Endgame": "n",
   "Armours/Gloves/FourGlovesDex5": "n",
-  "Armours/Gloves/FourGlovesDex5Cruel": "n",
+  "Armours/Gloves/FourGlovesDex5Cruel": "d",
   "Armours/Gloves/FourGlovesDex5Endgame": "n",
   "Armours/Gloves/FourGlovesDex6": "n",
   "Armours/Gloves/FourGlovesDex6Endgame": "n",
+  "Armours/Gloves/FourGlovesDex7": "n",
   "Armours/Gloves/FourGlovesDex8": "n",
   "Armours/Gloves/FourGlovesDexInt1": "n",
   "Armours/Gloves/FourGlovesDexInt1Cruel": "d",
@@ -286,12 +317,12 @@
   "Armours/Gloves/FourGlovesDexInt2Cruel": "d",
   "Armours/Gloves/FourGlovesDexInt2Endgame": "n",
   "Armours/Gloves/FourGlovesDexInt3": "n",
-  "Armours/Gloves/FourGlovesDexInt3Cruel": "n",
+  "Armours/Gloves/FourGlovesDexInt3Cruel": "d",
   "Armours/Gloves/FourGlovesDexInt3Endgame": "n",
   "Armours/Gloves/FourGlovesDexInt4": "n",
   "Armours/Gloves/FourGlovesDexInt4Endgame": "n",
-  "Armours/Gloves/FourGlovesDexInt5": "d",
-  "Armours/Gloves/FourGlovesDexInt6": "d",
+  "Armours/Gloves/FourGlovesDexInt5": "n",
+  "Armours/Gloves/FourGlovesDexInt6": "n",
   "Armours/Gloves/FourGlovesDexIntAscendancy": "d",
   "Armours/Gloves/FourGlovesInt1": "n",
   "Armours/Gloves/FourGlovesInt2": "n",
@@ -300,14 +331,15 @@
   "Armours/Gloves/FourGlovesInt3": "n",
   "Armours/Gloves/FourGlovesInt3Cruel": "d",
   "Armours/Gloves/FourGlovesInt4": "n",
-  "Armours/Gloves/FourGlovesInt4Cruel": "n",
+  "Armours/Gloves/FourGlovesInt4Cruel": "d",
   "Armours/Gloves/FourGlovesInt4Endgame": "n",
   "Armours/Gloves/FourGlovesInt5": "n",
-  "Armours/Gloves/FourGlovesInt5Cruel": "n",
+  "Armours/Gloves/FourGlovesInt5Cruel": "d",
   "Armours/Gloves/FourGlovesInt5Endgame": "n",
   "Armours/Gloves/FourGlovesInt6": "n",
   "Armours/Gloves/FourGlovesInt6Endgame": "n",
-  "Armours/Gloves/FourGlovesInt7": "d",
+  "Armours/Gloves/FourGlovesInt7": "n",
+  "Armours/Gloves/FourGlovesInt8": "n",
   "Armours/Gloves/FourGlovesStr1": "n",
   "Armours/Gloves/FourGlovesStr2": "n",
   "Armours/Gloves/FourGlovesStr2Cruel": "d",
@@ -315,14 +347,15 @@
   "Armours/Gloves/FourGlovesStr3": "n",
   "Armours/Gloves/FourGlovesStr3Cruel": "d",
   "Armours/Gloves/FourGlovesStr4": "n",
-  "Armours/Gloves/FourGlovesStr4Cruel": "n",
+  "Armours/Gloves/FourGlovesStr4Cruel": "d",
   "Armours/Gloves/FourGlovesStr4Endgame": "n",
   "Armours/Gloves/FourGlovesStr5": "n",
-  "Armours/Gloves/FourGlovesStr5Cruel": "n",
+  "Armours/Gloves/FourGlovesStr5Cruel": "d",
   "Armours/Gloves/FourGlovesStr5Endgame": "n",
   "Armours/Gloves/FourGlovesStr6": "n",
   "Armours/Gloves/FourGlovesStr6Endgame": "n",
-  "Armours/Gloves/FourGlovesStr7": "d",
+  "Armours/Gloves/FourGlovesStr7": "n",
+  "Armours/Gloves/FourGlovesStr8": "n",
   "Armours/Gloves/FourGlovesStrDex1": "n",
   "Armours/Gloves/FourGlovesStrDex1Cruel": "d",
   "Armours/Gloves/FourGlovesStrDex1Endgame": "n",
@@ -330,12 +363,12 @@
   "Armours/Gloves/FourGlovesStrDex2Cruel": "d",
   "Armours/Gloves/FourGlovesStrDex2Endgame": "n",
   "Armours/Gloves/FourGlovesStrDex3": "n",
-  "Armours/Gloves/FourGlovesStrDex3Cruel": "n",
+  "Armours/Gloves/FourGlovesStrDex3Cruel": "d",
   "Armours/Gloves/FourGlovesStrDex3Endgame": "n",
   "Armours/Gloves/FourGlovesStrDex4": "n",
   "Armours/Gloves/FourGlovesStrDex4Endgame": "n",
-  "Armours/Gloves/FourGlovesStrDex5": "d",
-  "Armours/Gloves/FourGlovesStrDex6": "d",
+  "Armours/Gloves/FourGlovesStrDex5": "n",
+  "Armours/Gloves/FourGlovesStrDex6": "n",
   "Armours/Gloves/FourGlovesStrDexInt1": "d",
   "Armours/Gloves/FourGlovesStrDexUnique1": "d",
   "Armours/Gloves/FourGlovesStrInt1": "n",
@@ -345,13 +378,15 @@
   "Armours/Gloves/FourGlovesStrInt2Cruel": "d",
   "Armours/Gloves/FourGlovesStrInt2Endgame": "n",
   "Armours/Gloves/FourGlovesStrInt3": "n",
-  "Armours/Gloves/FourGlovesStrInt3Cruel": "n",
+  "Armours/Gloves/FourGlovesStrInt3Cruel": "d",
   "Armours/Gloves/FourGlovesStrInt3Endgame": "n",
   "Armours/Gloves/FourGlovesStrInt4": "n",
   "Armours/Gloves/FourGlovesStrInt4Endgame": "n",
+  "Armours/Gloves/FourGlovesStrInt5": "n",
+  "Armours/Gloves/FourGlovesStrInt6": "n",
   "Armours/Helmets/FourHelmetDemigod": "d",
   "Armours/Helmets/FourHelmetDex1": "n",
-  "Armours/Helmets/FourHelmetDex10": "d",
+  "Armours/Helmets/FourHelmetDex10": "n",
   "Armours/Helmets/FourHelmetDex11": "d",
   "Armours/Helmets/FourHelmetDex1Cruel": "d",
   "Armours/Helmets/FourHelmetDex2": "n",
@@ -360,16 +395,16 @@
   "Armours/Helmets/FourHelmetDex3": "n",
   "Armours/Helmets/FourHelmetDex3Cruel": "d",
   "Armours/Helmets/FourHelmetDex4": "n",
-  "Armours/Helmets/FourHelmetDex4Cruel": "n",
+  "Armours/Helmets/FourHelmetDex4Cruel": "d",
   "Armours/Helmets/FourHelmetDex4Endgame": "n",
   "Armours/Helmets/FourHelmetDex5": "n",
-  "Armours/Helmets/FourHelmetDex5Cruel": "n",
+  "Armours/Helmets/FourHelmetDex5Cruel": "d",
   "Armours/Helmets/FourHelmetDex5Endgame": "n",
   "Armours/Helmets/FourHelmetDex6": "n",
   "Armours/Helmets/FourHelmetDex7": "n",
   "Armours/Helmets/FourHelmetDex7Endgame": "n",
   "Armours/Helmets/FourHelmetDex8": "n",
-  "Armours/Helmets/FourHelmetDex9": "d",
+  "Armours/Helmets/FourHelmetDex9": "n",
   "Armours/Helmets/FourHelmetDexInt1": "n",
   "Armours/Helmets/FourHelmetDexInt1Cruel": "d",
   "Armours/Helmets/FourHelmetDexInt2": "n",
@@ -378,16 +413,18 @@
   "Armours/Helmets/FourHelmetDexInt3": "n",
   "Armours/Helmets/FourHelmetDexInt3Cruel": "d",
   "Armours/Helmets/FourHelmetDexInt4": "n",
-  "Armours/Helmets/FourHelmetDexInt4Cruel": "n",
+  "Armours/Helmets/FourHelmetDexInt4Cruel": "d",
   "Armours/Helmets/FourHelmetDexInt4Endgame": "n",
   "Armours/Helmets/FourHelmetDexInt5": "n",
-  "Armours/Helmets/FourHelmetDexInt5Cruel": "n",
+  "Armours/Helmets/FourHelmetDexInt5Cruel": "d",
   "Armours/Helmets/FourHelmetDexInt5Endgame": "n",
   "Armours/Helmets/FourHelmetDexInt6": "n",
   "Armours/Helmets/FourHelmetDexInt6Endgame": "n",
-  "Armours/Helmets/FourHelmetDexInt8": "d",
+  "Armours/Helmets/FourHelmetDexInt7": "n",
+  "Armours/Helmets/FourHelmetDexInt8": "n",
   "Armours/Helmets/FourHelmetInt1": "n",
-  "Armours/Helmets/FourHelmetInt11": "d",
+  "Armours/Helmets/FourHelmetInt10": "n",
+  "Armours/Helmets/FourHelmetInt11": "n",
   "Armours/Helmets/FourHelmetInt1Cruel": "d",
   "Armours/Helmets/FourHelmetInt2": "n",
   "Armours/Helmets/FourHelmetInt2Cruel": "d",
@@ -395,17 +432,19 @@
   "Armours/Helmets/FourHelmetInt3": "n",
   "Armours/Helmets/FourHelmetInt3Cruel": "d",
   "Armours/Helmets/FourHelmetInt4": "n",
-  "Armours/Helmets/FourHelmetInt4Cruel": "n",
+  "Armours/Helmets/FourHelmetInt4Cruel": "d",
   "Armours/Helmets/FourHelmetInt4Endgame": "n",
   "Armours/Helmets/FourHelmetInt5": "n",
-  "Armours/Helmets/FourHelmetInt5Cruel": "n",
+  "Armours/Helmets/FourHelmetInt5Cruel": "d",
   "Armours/Helmets/FourHelmetInt5Endgame": "n",
   "Armours/Helmets/FourHelmetInt6": "n",
   "Armours/Helmets/FourHelmetInt7": "n",
   "Armours/Helmets/FourHelmetInt8": "n",
   "Armours/Helmets/FourHelmetInt8Endgame": "n",
+  "Armours/Helmets/FourHelmetInt9": "n",
   "Armours/Helmets/FourHelmetStr1": "n",
-  "Armours/Helmets/FourHelmetStr10": "d",
+  "Armours/Helmets/FourHelmetStr10": "n",
+  "Armours/Helmets/FourHelmetStr11": "n",
   "Armours/Helmets/FourHelmetStr1Cruel": "d",
   "Armours/Helmets/FourHelmetStr2": "n",
   "Armours/Helmets/FourHelmetStr2Cruel": "d",
@@ -413,15 +452,16 @@
   "Armours/Helmets/FourHelmetStr3": "n",
   "Armours/Helmets/FourHelmetStr3Cruel": "d",
   "Armours/Helmets/FourHelmetStr4": "n",
-  "Armours/Helmets/FourHelmetStr4Cruel": "n",
+  "Armours/Helmets/FourHelmetStr4Cruel": "d",
   "Armours/Helmets/FourHelmetStr4Endgame": "n",
   "Armours/Helmets/FourHelmetStr5": "n",
-  "Armours/Helmets/FourHelmetStr5Cruel": "n",
+  "Armours/Helmets/FourHelmetStr5Cruel": "d",
   "Armours/Helmets/FourHelmetStr5Endgame": "n",
   "Armours/Helmets/FourHelmetStr6": "n",
   "Armours/Helmets/FourHelmetStr7": "n",
   "Armours/Helmets/FourHelmetStr7Endgame": "n",
   "Armours/Helmets/FourHelmetStr8": "n",
+  "Armours/Helmets/FourHelmetStr9": "n",
   "Armours/Helmets/FourHelmetStrDex1": "n",
   "Armours/Helmets/FourHelmetStrDex1Cruel": "d",
   "Armours/Helmets/FourHelmetStrDex2": "n",
@@ -430,14 +470,15 @@
   "Armours/Helmets/FourHelmetStrDex3": "n",
   "Armours/Helmets/FourHelmetStrDex3Cruel": "d",
   "Armours/Helmets/FourHelmetStrDex4": "n",
-  "Armours/Helmets/FourHelmetStrDex4Cruel": "n",
+  "Armours/Helmets/FourHelmetStrDex4Cruel": "d",
   "Armours/Helmets/FourHelmetStrDex4Endgame": "n",
   "Armours/Helmets/FourHelmetStrDex5": "n",
-  "Armours/Helmets/FourHelmetStrDex5Cruel": "n",
+  "Armours/Helmets/FourHelmetStrDex5Cruel": "d",
   "Armours/Helmets/FourHelmetStrDex5Endgame": "n",
   "Armours/Helmets/FourHelmetStrDex6": "n",
   "Armours/Helmets/FourHelmetStrDex6Endgame": "n",
-  "Armours/Helmets/FourHelmetStrDex7": "d",
+  "Armours/Helmets/FourHelmetStrDex7": "n",
+  "Armours/Helmets/FourHelmetStrDex8": "n",
   "Armours/Helmets/FourHelmetStrDexInt1": "d",
   "Armours/Helmets/FourHelmetStrDexUnique1": "d",
   "Armours/Helmets/FourHelmetStrInt1": "n",
@@ -448,18 +489,21 @@
   "Armours/Helmets/FourHelmetStrInt3": "n",
   "Armours/Helmets/FourHelmetStrInt3Cruel": "d",
   "Armours/Helmets/FourHelmetStrInt4": "n",
-  "Armours/Helmets/FourHelmetStrInt4Cruel": "n",
+  "Armours/Helmets/FourHelmetStrInt4Cruel": "d",
   "Armours/Helmets/FourHelmetStrInt4Endgame": "n",
   "Armours/Helmets/FourHelmetStrInt5": "n",
-  "Armours/Helmets/FourHelmetStrInt5Cruel": "n",
+  "Armours/Helmets/FourHelmetStrInt5Cruel": "d",
   "Armours/Helmets/FourHelmetStrInt5Endgame": "n",
   "Armours/Helmets/FourHelmetStrInt6": "n",
   "Armours/Helmets/FourHelmetStrInt6Endgame": "n",
+  "Armours/Helmets/FourHelmetStrInt7": "n",
+  "Armours/Helmets/FourHelmetStrInt8": "n",
   "Armours/Helmets/FourHelmetStrIntUnique1": "d",
   "Armours/Shields/FourShieldDex1": "n",
   "Armours/Shields/FourShieldDex10": "n",
-  "Armours/Shields/FourShieldDex11": "d",
-  "Armours/Shields/FourShieldDex12": "d",
+  "Armours/Shields/FourShieldDex11": "n",
+  "Armours/Shields/FourShieldDex12": "n",
+  "Armours/Shields/FourShieldDex13": "n",
   "Armours/Shields/FourShieldDex2": "n",
   "Armours/Shields/FourShieldDex2Cruel": "d",
   "Armours/Shields/FourShieldDex3": "n",
@@ -469,19 +513,21 @@
   "Armours/Shields/FourShieldDex5": "n",
   "Armours/Shields/FourShieldDex5Cruel": "d",
   "Armours/Shields/FourShieldDex6": "n",
-  "Armours/Shields/FourShieldDex6Cruel": "n",
+  "Armours/Shields/FourShieldDex6Cruel": "d",
   "Armours/Shields/FourShieldDex6Endgame": "n",
   "Armours/Shields/FourShieldDex7": "n",
-  "Armours/Shields/FourShieldDex7Cruel": "n",
+  "Armours/Shields/FourShieldDex7Cruel": "d",
   "Armours/Shields/FourShieldDex8": "n",
-  "Armours/Shields/FourShieldDex8Cruel": "n",
+  "Armours/Shields/FourShieldDex8Cruel": "d",
   "Armours/Shields/FourShieldDex8Endgame": "n",
   "Armours/Shields/FourShieldDex9": "n",
   "Armours/Shields/FourShieldDex9Endgame": "n",
   "Armours/Shields/FourShieldStr1": "n",
   "Armours/Shields/FourShieldStr10": "n",
   "Armours/Shields/FourShieldStr10Endgame": "n",
-  "Armours/Shields/FourShieldStr13": "d",
+  "Armours/Shields/FourShieldStr11": "n",
+  "Armours/Shields/FourShieldStr12": "n",
+  "Armours/Shields/FourShieldStr13": "n",
   "Armours/Shields/FourShieldStr2": "n",
   "Armours/Shields/FourShieldStr2Cruel": "d",
   "Armours/Shields/FourShieldStr3": "n",
@@ -491,16 +537,18 @@
   "Armours/Shields/FourShieldStr5": "n",
   "Armours/Shields/FourShieldStr5Cruel": "d",
   "Armours/Shields/FourShieldStr6": "n",
-  "Armours/Shields/FourShieldStr6Cruel": "n",
+  "Armours/Shields/FourShieldStr6Cruel": "d",
   "Armours/Shields/FourShieldStr6Endgame": "n",
   "Armours/Shields/FourShieldStr7": "n",
-  "Armours/Shields/FourShieldStr7Cruel": "n",
+  "Armours/Shields/FourShieldStr7Cruel": "d",
   "Armours/Shields/FourShieldStr8": "n",
-  "Armours/Shields/FourShieldStr8Cruel": "n",
+  "Armours/Shields/FourShieldStr8Cruel": "d",
   "Armours/Shields/FourShieldStr8Endgame": "n",
   "Armours/Shields/FourShieldStr9": "n",
   "Armours/Shields/FourShieldStrDex1": "n",
+  "Armours/Shields/FourShieldStrDex10": "n",
   "Armours/Shields/FourShieldStrDex10Endgame": "n",
+  "Armours/Shields/FourShieldStrDex11": "n",
   "Armours/Shields/FourShieldStrDex1Cruel": "d",
   "Armours/Shields/FourShieldStrDex2": "n",
   "Armours/Shields/FourShieldStrDex2Cruel": "d",
@@ -508,17 +556,20 @@
   "Armours/Shields/FourShieldStrDex3": "n",
   "Armours/Shields/FourShieldStrDex3Cruel": "d",
   "Armours/Shields/FourShieldStrDex4": "n",
-  "Armours/Shields/FourShieldStrDex4Cruel": "n",
+  "Armours/Shields/FourShieldStrDex4Cruel": "d",
   "Armours/Shields/FourShieldStrDex4Endgame": "n",
   "Armours/Shields/FourShieldStrDex5": "n",
-  "Armours/Shields/FourShieldStrDex5Cruel": "n",
+  "Armours/Shields/FourShieldStrDex5Cruel": "d",
   "Armours/Shields/FourShieldStrDex6": "n",
-  "Armours/Shields/FourShieldStrDex6Cruel": "n",
+  "Armours/Shields/FourShieldStrDex6Cruel": "d",
   "Armours/Shields/FourShieldStrDex6Endgame": "n",
   "Armours/Shields/FourShieldStrDex7": "n",
   "Armours/Shields/FourShieldStrDex8": "n",
+  "Armours/Shields/FourShieldStrDex9": "n",
   "Armours/Shields/FourShieldStrDexUnique1": "d",
   "Armours/Shields/FourShieldStrInt1": "n",
+  "Armours/Shields/FourShieldStrInt10": "n",
+  "Armours/Shields/FourShieldStrInt11": "n",
   "Armours/Shields/FourShieldStrInt1Cruel": "d",
   "Armours/Shields/FourShieldStrInt2": "n",
   "Armours/Shields/FourShieldStrInt2Cruel": "d",
@@ -526,16 +577,17 @@
   "Armours/Shields/FourShieldStrInt3": "n",
   "Armours/Shields/FourShieldStrInt3Cruel": "d",
   "Armours/Shields/FourShieldStrInt4": "n",
-  "Armours/Shields/FourShieldStrInt4Cruel": "n",
+  "Armours/Shields/FourShieldStrInt4Cruel": "d",
   "Armours/Shields/FourShieldStrInt4Endgame": "n",
   "Armours/Shields/FourShieldStrInt5": "n",
-  "Armours/Shields/FourShieldStrInt5Cruel": "n",
+  "Armours/Shields/FourShieldStrInt5Cruel": "d",
   "Armours/Shields/FourShieldStrInt6": "n",
-  "Armours/Shields/FourShieldStrInt6Cruel": "n",
+  "Armours/Shields/FourShieldStrInt6Cruel": "d",
   "Armours/Shields/FourShieldStrInt6Endgame": "n",
   "Armours/Shields/FourShieldStrInt7": "n",
   "Armours/Shields/FourShieldStrInt7Endgame": "n",
   "Armours/Shields/FourShieldStrInt8": "n",
+  "Armours/Shields/FourShieldStrInt9": "n",
   "Armours/Shields/FourShieldStrUnique1": "d",
   "Belts/FourBelt1": "n",
   "Belts/FourBelt10": "n",
@@ -604,19 +656,25 @@
   "Weapons/OneHandWeapons/Claws/FourClaw7": "d",
   "Weapons/OneHandWeapons/Claws/FourClaw8": "d",
   "Weapons/OneHandWeapons/Claws/FourClaw9": "d",
-  "Weapons/OneHandWeapons/Daggers/FourDagger1": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger10": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger11": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger12": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger13": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger2": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger3": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger4": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger5": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger6": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger7": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger8": "r",
-  "Weapons/OneHandWeapons/Daggers/FourDagger9": "r",
+  "Weapons/OneHandWeapons/Daggers/FourDagger1": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger10": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger11": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger12": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger13": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger2": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger2Endgame": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger3": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger3Endgame": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger4": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger5": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger5Endgame": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger6": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger6Endgame": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger7": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger7Endgame": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger8": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger8Endgame": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger9": "n",
   "Weapons/OneHandWeapons/Flails/FourFlail1": "r",
   "Weapons/OneHandWeapons/Flails/FourFlail10": "r",
   "Weapons/OneHandWeapons/Flails/FourFlail11": "r",
@@ -646,8 +704,9 @@
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace1": "n",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace10": "n",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace10Endgame": "n",
-  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace12": "d",
-  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace13": "d",
+  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace11": "n",
+  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace12": "n",
+  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace13": "n",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace14": "d",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace2": "n",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace2Cruel": "d",
@@ -660,20 +719,20 @@
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace5Cruel": "d",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace5Endgame": "n",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace6": "n",
-  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace6Cruel": "n",
+  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace6Cruel": "d",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace6Endgame": "n",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace7": "n",
-  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace7Cruel": "n",
+  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace7Cruel": "d",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace7Endgame": "n",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace8": "n",
-  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace8Cruel": "n",
+  "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace8Cruel": "d",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace8Endgame": "n",
   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace9": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear1": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear10": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear10Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear11": "d",
-  "Weapons/OneHandWeapons/OneHandSpears/FourSpear12": "d",
+  "Weapons/OneHandWeapons/OneHandSpears/FourSpear12": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear13": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear2": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear2Cruel": "d",
@@ -687,36 +746,42 @@
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear5Cruel": "d",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear5Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear6": "n",
-  "Weapons/OneHandWeapons/OneHandSpears/FourSpear6Cruel": "n",
+  "Weapons/OneHandWeapons/OneHandSpears/FourSpear6Cruel": "d",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear6Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear7": "n",
-  "Weapons/OneHandWeapons/OneHandSpears/FourSpear7Cruel": "n",
+  "Weapons/OneHandWeapons/OneHandSpears/FourSpear7Cruel": "d",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear7Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear8": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear8Cruel": "d",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear8Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear9": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear9Endgame": "n",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword1": "d",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword10": "d",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword11": "d",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword12": "r",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword13": "r",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword2": "d",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword3": "d",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword4": "d",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword5": "d",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword6": "r",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword7": "r",
-  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword8": "d",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword1": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword10": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword11": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword12": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword13": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword2": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword3": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword3Endgame": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword4": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword4Endgame": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword5": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword5Endgame": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword6": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword7": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword7Endgame": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword8": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword9": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre1": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre10": "n",
+  "Weapons/OneHandWeapons/Sceptres/FourSceptre12": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre2": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre4": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre6a": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre6b": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre6c": "n",
+  "Weapons/OneHandWeapons/Sceptres/FourSceptre8": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptreUnique1": "d",
   "Weapons/OneHandWeapons/Wands/FourWand1": "n",
   "Weapons/OneHandWeapons/Wands/FourWand13": "n",
@@ -727,12 +792,14 @@
   "Weapons/OneHandWeapons/Wands/FourWand6": "n",
   "Weapons/OneHandWeapons/Wands/FourWand7": "d",
   "Weapons/OneHandWeapons/Wands/FourWand8": "d",
+  "Weapons/OneHandWeapons/Wands/FourWand9": "n",
   "Weapons/OneHandWeapons/Wands/FourWandUnique1": "d",
   "Weapons/OneHandWeapons/Wands/FourWandUnique2": "d",
   "Weapons/TwoHandWeapons/Bows/FourBow1": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow10": "n",
-  "Weapons/TwoHandWeapons/Bows/FourBow11": "d",
-  "Weapons/TwoHandWeapons/Bows/FourBow13": "d",
+  "Weapons/TwoHandWeapons/Bows/FourBow11": "n",
+  "Weapons/TwoHandWeapons/Bows/FourBow12": "n",
+  "Weapons/TwoHandWeapons/Bows/FourBow13": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow2": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow2Cruel": "d",
   "Weapons/TwoHandWeapons/Bows/FourBow2Endgame": "n",
@@ -744,13 +811,13 @@
   "Weapons/TwoHandWeapons/Bows/FourBow5Cruel": "d",
   "Weapons/TwoHandWeapons/Bows/FourBow5Endgame": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow6": "n",
-  "Weapons/TwoHandWeapons/Bows/FourBow6Cruel": "n",
+  "Weapons/TwoHandWeapons/Bows/FourBow6Cruel": "d",
   "Weapons/TwoHandWeapons/Bows/FourBow6Endgame": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow7": "n",
-  "Weapons/TwoHandWeapons/Bows/FourBow7Cruel": "n",
+  "Weapons/TwoHandWeapons/Bows/FourBow7Cruel": "d",
   "Weapons/TwoHandWeapons/Bows/FourBow7Endgame": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow8": "n",
-  "Weapons/TwoHandWeapons/Bows/FourBow8Cruel": "n",
+  "Weapons/TwoHandWeapons/Bows/FourBow8Cruel": "d",
   "Weapons/TwoHandWeapons/Bows/FourBow8Endgame": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow9": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow9Endgame": "n",
@@ -758,6 +825,9 @@
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow1": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow10": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow10Endgame": "n",
+  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow11": "n",
+  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow12": "n",
+  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow13": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow14Endgame": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow2": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow2Cruel": "d",
@@ -769,19 +839,21 @@
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow4Cruel": "d",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow4Endgame": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow5": "n",
-  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow5Cruel": "n",
+  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow5Cruel": "d",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow5Endgame": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow6": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow7": "n",
-  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow7Cruel": "n",
+  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow7Cruel": "d",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow7Endgame": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow8": "n",
-  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow8Cruel": "n",
+  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow8Cruel": "d",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow8Endgame": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow9": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff1": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff10": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff10Endgame": "n",
+  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff11": "n",
+  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff12": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff13": "d",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff2": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff2Cruel": "d",
@@ -793,14 +865,14 @@
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff4Cruel": "d",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff4Endgame": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff5": "n",
-  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff5Cruel": "n",
+  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff5Cruel": "d",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff5Endgame": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff6": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff7": "n",
-  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff7Cruel": "n",
+  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff7Cruel": "d",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff7Endgame": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff8": "n",
-  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff8Cruel": "n",
+  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff8Cruel": "d",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff8Endgame": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff9": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff9Endgame": "n",
@@ -812,9 +884,10 @@
   "Weapons/TwoHandWeapons/Staves/FourStaff14": "d",
   "Weapons/TwoHandWeapons/Staves/FourStaff2": "n",
   "Weapons/TwoHandWeapons/Staves/FourStaff3": "n",
-  "Weapons/TwoHandWeapons/Staves/FourStaff4": "d",
+  "Weapons/TwoHandWeapons/Staves/FourStaff4": "n",
   "Weapons/TwoHandWeapons/Staves/FourStaff5": "n",
   "Weapons/TwoHandWeapons/Staves/FourStaff6": "n",
+  "Weapons/TwoHandWeapons/Staves/FourStaff7": "n",
   "Weapons/TwoHandWeapons/Staves/FourStaff8": "n",
   "Weapons/TwoHandWeapons/Staves/FourStaffUnique1": "d",
   "Weapons/TwoHandWeapons/Staves/FourStaffUnique3": "d",
@@ -822,7 +895,7 @@
   "Weapons/TwoHandWeapons/Talismans/Talisman1": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman10": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman10Endgame": "n",
-  "Weapons/TwoHandWeapons/Talismans/Talisman11": "d",
+  "Weapons/TwoHandWeapons/Talismans/Talisman11": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman12": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman13": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman2": "n",
@@ -834,29 +907,29 @@
   "Weapons/TwoHandWeapons/Talismans/Talisman5": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman5Endgame": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman6": "n",
-  "Weapons/TwoHandWeapons/Talismans/Talisman6Cruel": "n",
+  "Weapons/TwoHandWeapons/Talismans/Talisman6Cruel": "d",
   "Weapons/TwoHandWeapons/Talismans/Talisman6Endgame": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman7": "n",
-  "Weapons/TwoHandWeapons/Talismans/Talisman7Cruel": "n",
+  "Weapons/TwoHandWeapons/Talismans/Talisman7Cruel": "d",
   "Weapons/TwoHandWeapons/Talismans/Talisman7Endgame": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman8": "n",
-  "Weapons/TwoHandWeapons/Talismans/Talisman8Cruel": "n",
+  "Weapons/TwoHandWeapons/Talismans/Talisman8Cruel": "d",
   "Weapons/TwoHandWeapons/Talismans/Talisman8Endgame": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman9": "n",
   "Weapons/TwoHandWeapons/Talismans/Talisman9Endgame": "n",
-  "Weapons/TwoHandWeapons/Traps/FourTrap1": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap10": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap11": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap12": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap13": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap2": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap3": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap4": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap5": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap6": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap7": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap8": "d",
-  "Weapons/TwoHandWeapons/Traps/FourTrap9": "d",
+  "Weapons/TwoHandWeapons/Traps/FourTrap1": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap10": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap11": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap12": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap13": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap2": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap3": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap4": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap5": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap6": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap7": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap8": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap9": "n",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe1": "d",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe10": "r",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe11": "r",
@@ -873,9 +946,9 @@
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace1": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace10": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace10Endgame": "n",
-  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace11": "d",
-  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace12": "d",
-  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace13": "d",
+  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace11": "n",
+  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace12": "n",
+  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace13": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace2": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace2Cruel": "d",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace2Endgame": "n",
@@ -887,28 +960,34 @@
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace5Cruel": "d",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace5Endgame": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace6": "n",
-  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace6Cruel": "n",
+  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace6Cruel": "d",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace6Endgame": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace7": "n",
-  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace7Cruel": "n",
+  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace7Cruel": "d",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace7Endgame": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace8": "n",
-  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace8Cruel": "n",
+  "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace8Cruel": "d",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace8Endgame": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace9": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMaceUnique1": "d",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword1": "d",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword1": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword10": "r",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword12": "r",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword13": "d",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword2": "d",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword3": "d",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword4": "d",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword5": "d",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword6": "d",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword7": "d",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword8": "r",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword9": "r"
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword11": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword12": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword13": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword2": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword3": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword3Endgame": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword4": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword4Endgame": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword5": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword5Endgame": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword6": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword6Endgame": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword7": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword7Endgame": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword8": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword9": "n"
  },
  "more": [
   {
@@ -924,5 +1003,1538 @@
     "Jewels/JewelTimeless": "d"
    }
   }
- ]
+ ],
+ "post": {
+  "src": "https://pathofexile2.com/community/post/1420 — пост GGG «Full Release Item Filter Information» от 2026-12-11T00:21:42+00:00; списки сняты 2026-12-11 10:09:34 +0200 (work/after-release/ggg-1.0-item-lists.json)",
+  "date": "2026-12-11",
+  "game": "1.0.0",
+  "note": "Правки признака на день выхода 1.0, пока вики не обновилась (work/after-release/drops_from_post.py): убранные базы — d, новые — n. set — ключ базы: [было в снимке вики («-» — записи не было), стало, название, почему]. Когда снимок вики кладут заново под новую версию игры, этот блок убирают.",
+  "table": "catalog/sources/1.0.0.1/dat",
+  "set": {
+   "Armours/BodyArmours/FourBodyDex11": [
+    "d",
+    "n",
+    "Strider Vest",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyDex12": [
+    "-",
+    "n",
+    "Hardleather Coat",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyDex13": [
+    "d",
+    "n",
+    "Exquisite Vest",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyDex14": [
+    "-",
+    "n",
+    "Belted Coat",
+    "появилась в игре (была «Mail Coat»)"
+   ],
+   "Armours/BodyArmours/FourBodyDex6Cruel": [
+    "n",
+    "d",
+    "Layered Vest",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyDex7Cruel": [
+    "n",
+    "d",
+    "Runner Vest",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyDex8Cruel": [
+    "n",
+    "d",
+    "Lizardscale Coat",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyDexInt10": [
+    "-",
+    "n",
+    "Monastic Garb",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyDexInt11": [
+    "-",
+    "n",
+    "Reckoner Jacket",
+    "появилась в игре (была «Torment Jacket»)"
+   ],
+   "Armours/BodyArmours/FourBodyDexInt12": [
+    "-",
+    "n",
+    "Umbral Garb",
+    "появилась в игре (была «Devout Garb»)"
+   ],
+   "Armours/BodyArmours/FourBodyDexInt13": [
+    "d",
+    "n",
+    "Assassin Garb",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyDexInt4Cruel": [
+    "n",
+    "d",
+    "Itinerant Jacket",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyDexInt5Cruel": [
+    "n",
+    "d",
+    "Hatungo Garb",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyDexInt6Cruel": [
+    "n",
+    "d",
+    "Hawker's Jacket",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyDexInt9": [
+    "-",
+    "n",
+    "Clandestine Jacket",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyInt11": [
+    "-",
+    "n",
+    "Imperial Robe",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyInt13": [
+    "d",
+    "n",
+    "Havoc Raiment",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyInt14": [
+    "d",
+    "n",
+    "Arcane Raiment",
+    "появилась в игре (была «Enlightened Robe»)"
+   ],
+   "Armours/BodyArmours/FourBodyInt15": [
+    "d",
+    "n",
+    "Enlightened Robe",
+    "появилась в игре (была «Arcane Raiment»)"
+   ],
+   "Armours/BodyArmours/FourBodyInt6Cruel": [
+    "n",
+    "d",
+    "River Raiment",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyInt7Cruel": [
+    "n",
+    "d",
+    "Adherent's Raiment",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyInt8Cruel": [
+    "n",
+    "d",
+    "Ceremonial Robe",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStr11": [
+    "-",
+    "n",
+    "Colosseum Plate",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStr12": [
+    "d",
+    "n",
+    "Champion Cuirass",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStr13": [
+    "-",
+    "n",
+    "Glorious Plate",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStr14": [
+    "d",
+    "n",
+    "Conqueror Plate",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStr15": [
+    "-",
+    "n",
+    "Abyssal Cuirass",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStr6Cruel": [
+    "n",
+    "d",
+    "Elegant Plate",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStr7Cruel": [
+    "n",
+    "d",
+    "Heavy Plate",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStr8Cruel": [
+    "n",
+    "d",
+    "Stone Cuirass",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex10": [
+    "-",
+    "n",
+    "Gladiator Armour",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex11": [
+    "d",
+    "n",
+    "Heroic Armour",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex12a": [
+    "-",
+    "n",
+    "Tournament Mail",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex12b": [
+    "-",
+    "n",
+    "Tournament Mail",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex12c": [
+    "-",
+    "n",
+    "Tournament Mail",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex13": [
+    "-",
+    "n",
+    "Overclad Armour",
+    "появилась в игре (была «Slayer Armour»)"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex4Cruel": [
+    "n",
+    "d",
+    "Mantled Mail",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex4aEndgame": [
+    "n",
+    "d",
+    "Shrouded Mail",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex4bEndgame": [
+    "n",
+    "d",
+    "Shrouded Mail",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex4cEndgame": [
+    "n",
+    "d",
+    "Shrouded Mail",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex5Cruel": [
+    "n",
+    "d",
+    "Trailblazer Armour",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex6Cruel": [
+    "n",
+    "d",
+    "Golden Mail",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStrDex9": [
+    "d",
+    "n",
+    "Lamellar Mail",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStrInt10": [
+    "-",
+    "n",
+    "Venerated Mantle",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStrInt11": [
+    "d",
+    "n",
+    "Revered Vestments",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStrInt12": [
+    "d",
+    "n",
+    "Corvus Mantle",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStrInt13": [
+    "-",
+    "n",
+    "Zenith Vestments",
+    "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyStrInt4Cruel": [
+    "n",
+    "d",
+    "Occultist Mantle",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStrInt5Cruel": [
+    "n",
+    "d",
+    "Plated Vestments",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStrInt6Cruel": [
+    "n",
+    "d",
+    "Heartcarver Mantle",
+    "убрана из игры"
+   ],
+   "Armours/BodyArmours/FourBodyStrInt9": [
+    "d",
+    "n",
+    "Gilded Vestments",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsDex4Cruel": [
+    "n",
+    "d",
+    "Studded Boots",
+    "название перешло к базе основного ряда FourBootsDex4 (была «Steeltoe Boots»)"
+   ],
+   "Armours/Boots/FourBootsDex5Cruel": [
+    "n",
+    "d",
+    "Serpentscale Boots",
+    "убрана из игры"
+   ],
+   "Armours/Boots/FourBootsDex7": [
+    "-",
+    "n",
+    "Leatherplate Boots",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsDex8": [
+    "-",
+    "n",
+    "Embroidered Boots",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsDexInt3Cruel": [
+    "n",
+    "d",
+    "Treerunner Shoes",
+    "убрана из игры"
+   ],
+   "Armours/Boots/FourBootsDexInt5": [
+    "d",
+    "n",
+    "Velour Shoes",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsDexInt6": [
+    "-",
+    "n",
+    "Bladed Shoes",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsInt4Cruel": [
+    "n",
+    "d",
+    "Elegant Slippers",
+    "убрана из игры"
+   ],
+   "Armours/Boots/FourBootsInt5Cruel": [
+    "n",
+    "d",
+    "Dunerunner Sandals",
+    "убрана из игры"
+   ],
+   "Armours/Boots/FourBootsInt7": [
+    "-",
+    "n",
+    "Studded Sandals",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsInt8": [
+    "-",
+    "n",
+    "Elaborate Sandals",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsStr4Cruel": [
+    "n",
+    "d",
+    "Elegant Greaves",
+    "убрана из игры"
+   ],
+   "Armours/Boots/FourBootsStr5Cruel": [
+    "n",
+    "d",
+    "Carved Greaves",
+    "убрана из игры"
+   ],
+   "Armours/Boots/FourBootsStr7": [
+    "d",
+    "n",
+    "Monument Greaves",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsStr8": [
+    "-",
+    "n",
+    "Totemic Greaves",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsStrDex3Cruel": [
+    "n",
+    "d",
+    "Bastion Sabatons",
+    "убрана из игры"
+   ],
+   "Armours/Boots/FourBootsStrDex5": [
+    "-",
+    "n",
+    "Flexile Sabatons",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsStrDex6": [
+    "-",
+    "n",
+    "Bold Sabatons",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsStrInt3Cruel": [
+    "n",
+    "d",
+    "Shamanistic Leggings",
+    "убрана из игры"
+   ],
+   "Armours/Boots/FourBootsStrInt5": [
+    "-",
+    "n",
+    "Gilt Leggings",
+    "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsStrInt6": [
+    "-",
+    "n",
+    "Pious Leggings",
+    "появилась в игре"
+   ],
+   "Armours/Focii/FourFocus11": [
+    "-",
+    "n",
+    "Attuned Focus",
+    "появилась в игре (была «Elegant Focus»)"
+   ],
+   "Armours/Focii/FourFocus12": [
+    "-",
+    "n",
+    "Radiant Focus",
+    "появилась в игре (была «Attuned Focus»)"
+   ],
+   "Armours/Focii/FourFocus13": [
+    "-",
+    "n",
+    "Oracular Focus",
+    "появилась в игре (была «Magus Focus»)"
+   ],
+   "Armours/Focii/FourFocus6Cruel": [
+    "n",
+    "d",
+    "Arrayed Focus",
+    "убрана из игры"
+   ],
+   "Armours/Focii/FourFocus7Cruel": [
+    "n",
+    "d",
+    "Cultist Focus",
+    "убрана из игры"
+   ],
+   "Armours/Focii/FourFocus8Cruel": [
+    "n",
+    "d",
+    "Hallowed Focus",
+    "убрана из игры"
+   ],
+   "Armours/Gloves/FourGlovesDex4Cruel": [
+    "n",
+    "d",
+    "Refined Bracers",
+    "убрана из игры"
+   ],
+   "Armours/Gloves/FourGlovesDex5Cruel": [
+    "n",
+    "d",
+    "Spiked Bracers",
+    "убрана из игры"
+   ],
+   "Armours/Gloves/FourGlovesDex7": [
+    "-",
+    "n",
+    "Hardened Bracers",
+    "появилась в игре"
+   ],
+   "Armours/Gloves/FourGlovesDexInt3Cruel": [
+    "n",
+    "d",
+    "Adorned Wraps",
+    "убрана из игры"
+   ],
+   "Armours/Gloves/FourGlovesDexInt5": [
+    "d",
+    "n",
+    "Furtive Wraps",
+    "появилась в игре"
+   ],
+   "Armours/Gloves/FourGlovesDexInt6": [
+    "d",
+    "n",
+    "Utility Wraps",
+    "появилась в игре"
+   ],
+   "Armours/Gloves/FourGlovesInt4Cruel": [
+    "n",
+    "d",
+    "Baroque Gloves",
+    "убрана из игры"
+   ],
+   "Armours/Gloves/FourGlovesInt5Cruel": [
+    "n",
+    "d",
+    "Gold Gloves",
+    "убрана из игры"
+   ],
+   "Armours/Gloves/FourGlovesInt7": [
+    "d",
+    "n",
+    "Embroidered Gloves",
+    "появилась в игре"
+   ],
+   "Armours/Gloves/FourGlovesInt8": [
+    "-",
+    "n",
+    "Adorned Gloves",
+    "появилась в игре"
+   ],
+   "Armours/Gloves/FourGlovesStr4Cruel": [
+    "n",
+    "d",
+    "Ancient Mitts",
+    "убрана из игры"
+   ],
+   "Armours/Gloves/FourGlovesStr5Cruel": [
+    "n",
+    "d",
+    "Feathered Mitts",
+    "убрана из игры"
+   ],
+   "Armours/Gloves/FourGlovesStr7": [
+    "d",
+    "n",
+    "Titan Mitts",
+    "появилась в игре"
+   ],
+   "Armours/Gloves/FourGlovesStr8": [
+    "-",
+    "n",
+    "Destroyer Mitts",
+    "появилась в игре (была «Grand Mitts»)"
+   ],
+   "Armours/Gloves/FourGlovesStrDex3Cruel": [
+    "n",
+    "d",
+    "Zealot Gauntlets",
+    "убрана из игры"
+   ],
+   "Armours/Gloves/FourGlovesStrDex5": [
+    "d",
+    "n",
+    "Burnished Gauntlets",
+    "появилась в игре"
+   ],
+   "Armours/Gloves/FourGlovesStrDex6": [
+    "d",
+    "n",
+    "Ornate Gauntlets",
+    "появилась в игре"
+   ],
+   "Armours/Gloves/FourGlovesStrInt3Cruel": [
+    "n",
+    "d",
+    "Ornate Cuffs",
+    "убрана из игры"
+   ],
+   "Armours/Gloves/FourGlovesStrInt5": [
+    "-",
+    "n",
+    "Righteous Cuffs",
+    "появилась в игре"
+   ],
+   "Armours/Gloves/FourGlovesStrInt6": [
+    "-",
+    "n",
+    "Signet Cuffs",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetDex10": [
+    "d",
+    "n",
+    "Covert Hood",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetDex4Cruel": [
+    "n",
+    "d",
+    "Wrapped Cap",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetDex5Cruel": [
+    "n",
+    "d",
+    "Deerstalker Hood",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetDex9": [
+    "d",
+    "n",
+    "Velvet Cap",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetDexInt4Cruel": [
+    "n",
+    "d",
+    "Pariah Mask",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetDexInt5Cruel": [
+    "n",
+    "d",
+    "Avian Mask",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetDexInt7": [
+    "-",
+    "n",
+    "Shaded Mask",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetDexInt8": [
+    "d",
+    "n",
+    "Death Mask",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetInt10": [
+    "-",
+    "n",
+    "Twilight Tiara",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetInt11": [
+    "d",
+    "n",
+    "Magus Tiara",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetInt4Cruel": [
+    "n",
+    "d",
+    "Sandsworn Tiara",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetInt5Cruel": [
+    "n",
+    "d",
+    "Jungle Tiara",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetInt9": [
+    "-",
+    "n",
+    "Noble Circlet",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetStr10": [
+    "d",
+    "n",
+    "Goliath Greathelm",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetStr11": [
+    "-",
+    "n",
+    "Guardian Greathelm",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetStr4Cruel": [
+    "n",
+    "d",
+    "Elegant Greathelm",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetStr5Cruel": [
+    "n",
+    "d",
+    "Noble Greathelm",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetStr9": [
+    "-",
+    "n",
+    "Sentinel Greathelm",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetStrDex4Cruel": [
+    "n",
+    "d",
+    "Cabalist Helm",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetStrDex5Cruel": [
+    "n",
+    "d",
+    "Cassis Helm",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetStrDex7": [
+    "d",
+    "n",
+    "Decorated Helm",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetStrDex8": [
+    "-",
+    "n",
+    "Gallant Helm",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetStrInt4Cruel": [
+    "n",
+    "d",
+    "Hallowed Crown",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetStrInt5Cruel": [
+    "n",
+    "d",
+    "Inquisitor Crown",
+    "убрана из игры"
+   ],
+   "Armours/Helmets/FourHelmetStrInt7": [
+    "-",
+    "n",
+    "Lavish Crown",
+    "появилась в игре"
+   ],
+   "Armours/Helmets/FourHelmetStrInt8": [
+    "-",
+    "n",
+    "Archon Crown",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldDex11": [
+    "d",
+    "n",
+    "Ornate Buckler",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldDex12": [
+    "d",
+    "n",
+    "Array Buckler",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldDex13": [
+    "-",
+    "n",
+    "Aegis Buckler",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldDex6Cruel": [
+    "n",
+    "d",
+    "Spikeward Buckler",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldDex7Cruel": [
+    "n",
+    "d",
+    "Jingling Buckler",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldDex8Cruel": [
+    "n",
+    "d",
+    "Bladeguard Buckler",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldStr11": [
+    "-",
+    "n",
+    "Phalanx Tower Shield",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldStr12": [
+    "-",
+    "n",
+    "Defiant Tower Shield",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldStr13": [
+    "d",
+    "n",
+    "Blacksteel Tower Shield",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldStr6Cruel": [
+    "n",
+    "d",
+    "Bulwark Tower Shield",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldStr7Cruel": [
+    "n",
+    "d",
+    "Noble Tower Shield",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldStr8Cruel": [
+    "n",
+    "d",
+    "Goldworked Tower Shield",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldStrDex10": [
+    "-",
+    "n",
+    "Aureate Targe",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldStrDex11": [
+    "-",
+    "n",
+    "Grand Targe",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldStrDex4Cruel": [
+    "n",
+    "d",
+    "Polished Targe",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldStrDex5Cruel": [
+    "n",
+    "d",
+    "Stone Targe",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldStrDex6Cruel": [
+    "n",
+    "d",
+    "Avian Targe",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldStrDex9": [
+    "-",
+    "n",
+    "Mosaic Targe",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldStrInt10": [
+    "-",
+    "n",
+    "Empyreal Crest Shield",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldStrInt11": [
+    "-",
+    "n",
+    "Deified Crest Shield",
+    "появилась в игре"
+   ],
+   "Armours/Shields/FourShieldStrInt4Cruel": [
+    "n",
+    "d",
+    "Dekharan Crest Shield",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldStrInt5Cruel": [
+    "n",
+    "d",
+    "Quartered Crest Shield",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldStrInt6Cruel": [
+    "n",
+    "d",
+    "Glowering Crest Shield",
+    "убрана из игры"
+   ],
+   "Armours/Shields/FourShieldStrInt9": [
+    "-",
+    "n",
+    "Stoic Crest Shield",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger1": [
+    "r",
+    "n",
+    "Glass Shank",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger10": [
+    "r",
+    "n",
+    "Phantom Kris",
+    "появилась в игре (была «Kris Knife»)"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger11": [
+    "r",
+    "n",
+    "Parrying Dagger",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger12": [
+    "r",
+    "n",
+    "Charged Dirk",
+    "появилась в игре (была «Arcane Dirk»)"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger13": [
+    "r",
+    "n",
+    "Cinquedea",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger2": [
+    "r",
+    "n",
+    "Crone Knife",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger2Endgame": [
+    "-",
+    "n",
+    "Hexed Blade",
+    "появилась в игре (была «[DNT] Hag Knife»)"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger3": [
+    "r",
+    "n",
+    "Simple Dagger",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger3Endgame": [
+    "-",
+    "n",
+    "Honed Dagger",
+    "появилась в игре (была «[DNT] Prominent Dagger»)"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger4": [
+    "r",
+    "n",
+    "Skinning Knife",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger5": [
+    "r",
+    "n",
+    "Moon Dagger",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger5Endgame": [
+    "-",
+    "n",
+    "Crescent Dagger",
+    "появилась в игре (была «[DNT] Crescent Dagger»)"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger6": [
+    "r",
+    "n",
+    "Engraved Knife",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger6Endgame": [
+    "-",
+    "n",
+    "Ornate Knife",
+    "появилась в игре (была «[DNT] Intricade Knife»)"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger7": [
+    "r",
+    "n",
+    "Obsidian Dagger",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger7Endgame": [
+    "-",
+    "n",
+    "Midnight Dirk",
+    "появилась в игре (была «[DNT] Midnight Dagger»)"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger8": [
+    "r",
+    "n",
+    "Bloodletting Dagger",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger8Endgame": [
+    "-",
+    "n",
+    "Ritual Dagger",
+    "появилась в игре (была «[DNT] Ritualistic Dagger»)"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger9": [
+    "r",
+    "n",
+    "Mail Breaker",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace11": [
+    "-",
+    "n",
+    "Lumen Mace",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace12": [
+    "d",
+    "n",
+    "Execratus Hammer",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace13": [
+    "d",
+    "n",
+    "Torment Club",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace6Cruel": [
+    "n",
+    "d",
+    "Marching Mace",
+    "убрана из игры"
+   ],
+   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace7Cruel": [
+    "n",
+    "d",
+    "Bandit Mace",
+    "убрана из игры"
+   ],
+   "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace8Cruel": [
+    "n",
+    "d",
+    "Structured Hammer",
+    "убрана из игры"
+   ],
+   "Weapons/OneHandWeapons/OneHandSpears/FourSpear12": [
+    "d",
+    "n",
+    "Striking Spear",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandSpears/FourSpear6Cruel": [
+    "n",
+    "d",
+    "Branched Spear",
+    "убрана из игры"
+   ],
+   "Weapons/OneHandWeapons/OneHandSpears/FourSpear7Cruel": [
+    "n",
+    "d",
+    "Jagged Spear",
+    "убрана из игры"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword1": [
+    "d",
+    "n",
+    "Shortsword",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword10": [
+    "d",
+    "n",
+    "Runic Shortsword",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword11": [
+    "d",
+    "n",
+    "Kopis",
+    "появилась в игре (была «Messer»)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword12": [
+    "r",
+    "n",
+    "Commander Sword",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword13": [
+    "r",
+    "n",
+    "Falchion",
+    "появилась в игре (была «Dark Blade»)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword2": [
+    "d",
+    "n",
+    "Broadsword",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword3": [
+    "d",
+    "n",
+    "Sanctuary Sword",
+    "появилась в игре (была «Vampiric Blade»)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword3Endgame": [
+    "-",
+    "n",
+    "Mortuary Sword",
+    "появилась в игре (была «[DNT] Siphoning Sword»)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword4": [
+    "d",
+    "n",
+    "Scimitar",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword4Endgame": [
+    "-",
+    "n",
+    "Sabre",
+    "появилась в игре (была «[DNT] Rider Blade»)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword5": [
+    "d",
+    "n",
+    "Charred Shortsword",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword5Endgame": [
+    "-",
+    "n",
+    "Molten Shortsword",
+    "появилась в игре (была «[DNT] Molten Blade»)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword6": [
+    "r",
+    "n",
+    "Sickle Sword",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword7": [
+    "r",
+    "n",
+    "Slaughter Blade",
+    "появилась в игре (была «Falchion»)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword7Endgame": [
+    "-",
+    "n",
+    "Machete",
+    "появилась в игре (была «[DNT] Carved Blade»)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword8": [
+    "d",
+    "n",
+    "Treasured Blade",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Sceptres/FourSceptre12": [
+    "-",
+    "n",
+    "Chronal Sceptre",
+    "появилась в игре (была «Pious Sceptre»)"
+   ],
+   "Weapons/OneHandWeapons/Sceptres/FourSceptre8": [
+    "-",
+    "n",
+    "Clasped Sceptre",
+    "появилась в игре"
+   ],
+   "Weapons/OneHandWeapons/Wands/FourWand9": [
+    "-",
+    "n",
+    "Frigid Wand",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Bows/FourBow11": [
+    "d",
+    "n",
+    "Double Limb Bow",
+    "появилась в игре (была «Greatbow»)"
+   ],
+   "Weapons/TwoHandWeapons/Bows/FourBow12": [
+    "-",
+    "n",
+    "Greatbow",
+    "появилась в игре (была «Double Limb Bow»)"
+   ],
+   "Weapons/TwoHandWeapons/Bows/FourBow13": [
+    "d",
+    "n",
+    "Heavy Bow",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Bows/FourBow6Cruel": [
+    "n",
+    "d",
+    "Twin Bow",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Bows/FourBow7Cruel": [
+    "n",
+    "d",
+    "Adherent Bow",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Bows/FourBow8Cruel": [
+    "n",
+    "d",
+    "Militant Bow",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow11": [
+    "-",
+    "n",
+    "Cumbrous Crossbow",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow12": [
+    "-",
+    "n",
+    "Dedalian Crossbow",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow13": [
+    "-",
+    "n",
+    "Esoteric Crossbow",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow5Cruel": [
+    "n",
+    "d",
+    "Twin Crossbow",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow7Cruel": [
+    "n",
+    "d",
+    "Cannonade Crossbow",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow8Cruel": [
+    "n",
+    "d",
+    "Bleak Crossbow",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff11": [
+    "-",
+    "n",
+    "Anima Quarterstaff",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff12": [
+    "-",
+    "n",
+    "Graceful Quarterstaff",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff5Cruel": [
+    "n",
+    "d",
+    "Waxing Quarterstaff",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff7Cruel": [
+    "n",
+    "d",
+    "Bladed Quarterstaff",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff8Cruel": [
+    "n",
+    "d",
+    "Guardian Quarterstaff",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Staves/FourStaff4": [
+    "d",
+    "n",
+    "Druidic Staff",
+    "появилась в игре (была «Spriggan Staff»)"
+   ],
+   "Weapons/TwoHandWeapons/Staves/FourStaff7": [
+    "-",
+    "n",
+    "Rending Staff",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Talismans/Talisman11": [
+    "d",
+    "n",
+    "Roaring Talisman",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Talismans/Talisman6Cruel": [
+    "n",
+    "d",
+    "Howling Talisman",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Talismans/Talisman7Cruel": [
+    "n",
+    "d",
+    "Fury Talisman",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Talismans/Talisman8Cruel": [
+    "n",
+    "d",
+    "Cruel Talisman",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap1": [
+    "d",
+    "n",
+    "Basket Trap",
+    "появилась в игре (была «Clay Trap»)"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap10": [
+    "d",
+    "n",
+    "Lead Trap",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap11": [
+    "d",
+    "n",
+    "Medallion Trap",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap12": [
+    "d",
+    "n",
+    "Clockwork Trap",
+    "появилась в игре (была «Intricate Trap»)"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap13": [
+    "d",
+    "n",
+    "Refined Trap",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap2": [
+    "d",
+    "n",
+    "Clay Trap",
+    "появилась в игре (была «Clamping Trap»)"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap3": [
+    "d",
+    "n",
+    "Clamping Trap",
+    "появилась в игре (была «Shrapnel Trap»)"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap4": [
+    "d",
+    "n",
+    "Urn Trap",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap5": [
+    "d",
+    "n",
+    "Brazier Trap",
+    "появилась в игре (была «Incense Trap»)"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap6": [
+    "d",
+    "n",
+    "Bladed Trap",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap7": [
+    "d",
+    "n",
+    "Spike Trap",
+    "появилась в игре (была «Dart Trap»)"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap8": [
+    "d",
+    "n",
+    "Conduit Trap",
+    "появилась в игре (была «Spike Trap»)"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap9": [
+    "d",
+    "n",
+    "Snare Trap",
+    "появилась в игре (была «Coiled Trap»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace11": [
+    "d",
+    "n",
+    "Greatmace",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace12": [
+    "d",
+    "n",
+    "Precise Greathammer",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace13": [
+    "d",
+    "n",
+    "Giant Maul",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace6Cruel": [
+    "n",
+    "d",
+    "Solemn Maul",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace7Cruel": [
+    "n",
+    "d",
+    "Heavy Greathammer",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace8Cruel": [
+    "n",
+    "d",
+    "Disintegrating Maul",
+    "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword1": [
+    "d",
+    "n",
+    "Corroded Longsword",
+    "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword11": [
+    "-",
+    "n",
+    "Claymore",
+    "появилась в игре (была «Flanged Greatblade»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword12": [
+    "r",
+    "n",
+    "Twilight Longsword",
+    "появилась в игре (была «Regalia Longsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword13": [
+    "d",
+    "n",
+    "Montante",
+    "появилась в игре (была «Ultra Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword2": [
+    "d",
+    "n",
+    "Bastard Sword",
+    "появилась в игре (была «Iron Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword3": [
+    "d",
+    "n",
+    "Vampiric Longsword",
+    "появилась в игре (была «Blessed Claymore»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword3Endgame": [
+    "-",
+    "n",
+    "Hungering Longsword",
+    "появилась в игре (была «[DNT] Holy Greatblade»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword4": [
+    "d",
+    "n",
+    "Rippled Longsword",
+    "появилась в игре (была «Broad Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword4Endgame": [
+    "-",
+    "n",
+    "Flamberge",
+    "появилась в игре (была «[DNT] Wide Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword5": [
+    "d",
+    "n",
+    "Ritual Sword",
+    "появилась в игре (была «Rippled Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword5Endgame": [
+    "-",
+    "n",
+    "Khanda",
+    "появилась в игре (была «[DNT] Crested Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword6": [
+    "d",
+    "n",
+    "Arced Blade",
+    "появилась в игре (была «Arced Longsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword6Endgame": [
+    "-",
+    "n",
+    "Lithe Blade",
+    "появилась в игре (была «[DNT] Jagged Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword7": [
+    "d",
+    "n",
+    "Flourished Longsword",
+    "появилась в игре (была «Stone Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword7Endgame": [
+    "-",
+    "n",
+    "Balanced Longsword",
+    "появилась в игре (была «[DNT] Carved Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword8": [
+    "r",
+    "n",
+    "Saw Blade",
+    "появилась в игре (была «Obsidian Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword9": [
+    "r",
+    "n",
+    "Arming Longsword",
+    "появилась в игре (была «Keen Greatsword»)"
+   ]
+  }
+ }
 }

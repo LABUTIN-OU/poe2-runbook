@@ -252,6 +252,8 @@ def main():
     if planfiles.is_manifest(raw):
         parts = planfiles.read_parts(args.plan, raw)
         raw, _ = planfiles.compose(raw, parts.get('route'), parts.get('build'))
+    import places
+    raw = places.apply(cat, raw)
     print(report(cat, raw, args.ilvl))
     return 0
 

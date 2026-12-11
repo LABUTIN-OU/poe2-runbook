@@ -230,7 +230,8 @@ STEP_ID = r'[a-z0-9][a-z0-9_-]{0,63}'          # шаг маршрута, цел
 SHORT_ID = r'[a-z0-9][a-z0-9_-]{0,39}'         # слот, этап, версия дерева (buildplan.RE_ID, treeplan.RE_ID)
 ROUTE_ID = r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}'  # id маршрута: «campaign-0.5»
 ZONE = r'[A-Za-z0-9_]{1,60}'                   # код зоны из лога игры (routeplan.RE_ZONE)
-STAT = r'[a-z0-9_]{1,64}'                      # стат: из таблицы статов или свой (gamedata.RE_STAT_ID)
+STAT = r'[a-z0-9_]{1,128}'                     # стат: из таблицы статов, свой (gamedata.RE_STAT_ID) или свойство игры
+#                                                (gamedata.RE_PROP_ID: id — ключ строки, до 128 знаков)
 LINE = r'[a-z0-9_+%-]{1,160}'                  # строка свойства игры (ключ строки аффикса)
 NODE = r'[A-Za-z0-9_]{1,80}'                   # узел дерева, как его называют данные GGG и лог
 ICON = r'(?:item|type|art)-[a-z0-9-]{1,80}'    # картинка цели (core.RE_ICON_NAME)

@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pinned  # noqa: E402
 import buildplan  # noqa: E402
 import server  # noqa: E402
 import treegeo  # noqa: E402
@@ -190,6 +191,7 @@ class FileTest(unittest.TestCase):
             self.assertEqual(json.loads(copies[0].read_text(encoding='utf-8'))['tree'], TREE)
             self.assertFalse((Path(tmp) / 'build.json.tmp').exists())
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_real_plan_is_written_back_exactly(self):
         """Раздел дерева настоящего плана воспроизводится знак в знак, а его версии проходят проверку
         порядка — иначе первая же правка со страницы переписала бы файл не так, как он написан."""
@@ -609,14 +611,28 @@ class ForestTest(unittest.TestCase):
         self.assertEqual(treeplan.with_default([{'id': 'AtlasGenericChoice1', 'kind': 'keystone', 'opt': 2}, {'id': 'x', 'opt': 'два'}], None),
                          [{'id': 'AtlasGenericChoice1', 'opt': 2}, {'id': 'x'}])
 
-    def test_one_tree_still_needs_its_first_node_at_the_start(self):
-        # у дерева героя правило прежнее: к старту класса примыкает только первый узел версии
+    def test_hero_tree_grows_from_its_own_start_at_any_moment(self):
+        """У дерева героя старт класса в игре взят всегда: новая ветка растёт от него в любой момент, а не только
+        первым узлом версии (их лог: energy_shield15 от старта Ведьмы взят после 187 узлов от spells18, на 63 уровне).
+        Старт версии — тот, к которому примыкает её первый узел: от старта чужого класса дерево не растёт."""
+        g = json.loads(json.dumps(GEO))
+        g['nodes'].append(['f', -50, 50, 0, 'Life'])          # второй выход из старта
+        g['edges'].append([0, len(g['nodes']) - 1])
         path = Path(self.tmp.name) / 'tree.json'
-        path.write_text(json.dumps(GEO), encoding='utf-8')
+        path.write_text(json.dumps(g), encoding='utf-8')
         geo = treeplan.load_geo(path)
         self.assertFalse(geo['forest'])
-        problems = treeplan.check([{'id': 'start', 'nodes': [{'id': 'a'}, {'id': 'z'}]}], TREE, geo)[1]
-        self.assertEqual(problems, ['версия «start»: узел «z» стоит раньше своих соседей — такой порядок в игре не пройти'])
+
+        def problems(*order):
+            return treeplan.check([{'id': 'start', 'nodes': [{'id': x} for x in order]}], TREE, geo)[1]
+
+        self.assertEqual(problems('a', 'b', 'f'), [])
+        self.assertEqual(problems('f', 'a', 'd', 'c'), [])
+        # чужой старт не держит узел ни после своих узлов, ни перед ними
+        self.assertEqual(problems('a', 'z'), ['версия «start»: узел «z» стоит раньше своих соседей — такой порядок в игре не пройти'])
+        self.assertEqual(problems('z', 'a'), ['версия «start»: узел «a» стоит раньше своих соседей — такой порядок в игре не пройти'])
+        # от старта растёт ветка, а не любой узел: c не примыкает ни к старту, ни к взятым
+        self.assertEqual(problems('a', 'f', 'c'), ['версия «start»: узел «c» стоит раньше своих соседей — такой порядок в игре не пройти'])
 
     def test_new_section_goes_after_the_tree_or_to_the_end(self):
         atlas = {'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'AtlasGenericSmall1', 'name': 'Essence Chance'}]}]}

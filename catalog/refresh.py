@@ -33,7 +33,8 @@
            (catalog/extra/jewels.json): строки жидких эмоций — перечитать poe2db (Liquid_Emotions, вкладка «Liquid Item»),
            пределы мест, качество и исходы сферы ваал — по руководствам, с новой датой в src.
            Перед ними — строка о части «боссы» (удары боссов для блока программы): собрана ли и по расчёту какой
-           версии; была в прежнем каталоге, а в новом нет — «НОВОЕ».
+           версии; была в прежнем каталоге, а в новом нет — «НОВОЕ». Так же — части «урон» (время боя) и опыт монстров
+           (счётчик опыта: уровней, проценты от прежней игры; опыт падает с уровнем или таблица пропала — «НОВОЕ»).
            Отчёт — в консоль и в <черновик>/report.json (--report — другое место).
 
     python -I -X utf8 catalog/refresh.py --install [--stage ПАПКА]
@@ -63,6 +64,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent            # catalog/
@@ -307,6 +309,16 @@ def check_tree(data):
             have = sum(1 for n in recs if key in n)
             if recs and have * 2 < len(recs):
                 out.append('дерево: у узлов нет поля «%s» (есть у %d из %d)' % (key, have, len(recs)))
+        # связи узлов: список edges (до 1.0) или out / connections у узлов (с 1.0) — читает planner/treegeo.py; дерево
+        # без связей встало бы молча: на карте нет линий, путь и старт класса не проверить (так вышло 11.12.2026)
+        try:
+            import treegeo
+            links = len(treegeo.ggg_edges(data))
+        except Exception as e:                                   # noqa: BLE001 — любой отказ чтения связей — замечание
+            links = 0
+            out.append('дерево: связи узлов не читаются (%s)' % e)
+        if recs and links * 2 < len(recs):
+            out.append('дерево: связей между узлами %d при %d узлах — выгрузка другого вида, связи не прочитаны' % (links, len(recs)))
     elif 'nodes' in data:
         out.append('дерево: узлы — не словарь')
     return out
@@ -502,11 +514,76 @@ def damage_report(build_out, old, new):
     """Часть «урон» каталога в отчёте — как часть «боссы»: строка сборщика («урон: …», её печатает catalog/build.py —
     damage_part) и была ли часть в прежнем каталоге, есть ли в новом (damage.json.gz в папке версии). Числа урона героя
     (время боя на странице) собирает catalog/build_damage.py из таблиц игры выгрузки бестиария
-    work/bestiary/gamedata/<версия>. Нет таблиц — части нет: сборка каталога не падает, время боя пропадает молча —
-    поэтому это стоит в отчёте. {line, was, now}."""
+    work/bestiary/gamedata/<версия>. Нет таблиц — части нет: сборка каталога не падает, время боя пропадает молча, а
+    счётчик опыта считает один штраф — поэтому это стоит в отчёте. {line, was, now}."""
     line = next((ln.strip() for ln in (build_out or '').splitlines() if ln.startswith('урон:')), None)
     has = lambda cat: bool((cat or {}).get('dir')) and (Path(cat['dir']) / 'damage.json.gz').is_file()   # noqa: E731
     return {'line': line, 'was': has(old), 'now': has(new)}
+
+
+def exp_table(cat):
+    """Опыт обычного монстра по уровню 1…100 каталога cat (damage.json.gz → levels.experience) — таблица счётчика
+    опыта (planner/core.xp_kill). Нет файла, столбца или в нём не числа — None."""
+    folder = (cat or {}).get('dir')
+    if not folder:
+        return None
+    try:
+        data = json.loads(gzip.decompress((Path(folder) / 'damage.json.gz').read_bytes()).decode('utf-8'))
+    except (OSError, ValueError, EOFError, zlib.error):
+        return None
+    exp = ((data.get('levels') if isinstance(data, dict) else None) or {}).get('experience')
+    ok = isinstance(exp, list) and exp and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in exp)
+    return exp if ok else None
+
+
+def prior_exp(data_root, version):
+    """(версия, таблица опыта) самого нового каталога другой игры в data_root, где таблица есть; нет — (None, None). В
+    день выхода каталог собирают дважды (данные → таблицы бестиария → ещё раз): при второй сборке прежний каталог —
+    первый каталог новой игры, ещё без части «урон», и опыт сравнивается с прежней игрой."""
+    mine, found = stem(version), []
+    root = Path(data_root) if data_root else None
+    for d in root.iterdir() if root and root.is_dir() else ():
+        if d.is_dir() and re.fullmatch(r'\d+(\.\d+)*', d.name) and stem(d.name) != mine:
+            found.append((tuple(int(x) for x in d.name.split('.')), d))
+    for _, d in sorted(found, reverse=True):
+        exp = exp_table({'dir': str(d)})
+        if exp is not None:
+            return d.name, exp
+    return None, None
+
+
+def xp_report(old, new, data_root=None):
+    """Таблица опыта монстров счётчика опыта — в части «урон» каталога (levels.experience): уровней в новом каталоге;
+    первый уровень, где опыт ниже, чем уровнем раньше, или пуст, а дальше есть числа (столбец прочитан не тот — счётчик
+    врёт); сколько процентов от прежнего каталога, а у прежнего таблицы нет — от самого нового каталога прежней игры в
+    data_root (prior_exp). Таблицы нет — счётчик считает один штраф за разрыв уровней (мерка грубее), программа не
+    падает. {line, base, was, now, levels, drop [уровень, опыт, раньше было], lo, hi, same}; таблицы нет ни в новом,
+    ни в прежних каталогах — None."""
+    was, now = exp_table(old), exp_table(new)
+    base = (old or {}).get('version') if was is not None else None
+    if was is None:
+        base, was = prior_exp(data_root, (new or {}).get('version'))
+    if was is None and now is None:
+        return None
+    out = {'base': base, 'was': was is not None, 'now': now is not None, 'levels': len(now or ()), 'drop': None,
+           'lo': None, 'hi': None, 'same': was is not None and was == now}
+    if now is None:
+        out['line'] = 'опыт монстров: таблицы нет — счётчик опыта считает один штраф за разрыв уровней, мерка грубее'
+        return out
+    top = 0
+    for i, v in enumerate(now):
+        if (0 < v < top) or (v <= 0 and any(w > 0 for w in now[i + 1:])):
+            out['drop'] = [i + 1, v, top]
+            break
+        top = max(top, v)
+    pct = [b * 100.0 / a for a, b in zip(was or (), now) if a > 0 and b > 0]
+    if pct:
+        out['lo'], out['hi'] = int(round(min(pct))), int(round(max(pct)))
+    how = ('как в %s' % base if out['same'] else 'прежней таблицы нет' if not pct else
+           'от %s — %d%%' % (base, out['lo']) if out['lo'] == out['hi'] else
+           'от %s — %d–%d%%' % (base, out['lo'], out['hi']))
+    out['line'] = 'опыт монстров: уровней %d; %s' % (len(now), how)
+    return out
 
 
 def tree_nodes(data):
@@ -548,12 +625,40 @@ def diff_names(old, new):
             'renamed': sorted((k, old[k], new[k]) for k in set(old) & set(new) if old[k] != new[k])}
 
 
+def prop_moves(old, new):
+    """id свойств игры, которые в новом каталоге значат другое: [(id, прежний ключ строки, новый ключ или None)] — у id
+    другая строка или строки больше нет (gamedata.prop_ids). План ссылается на свойство по id: такой id теперь называет
+    другую строку или ничего. Лечится закреплением — catalog/extra/stats.json, propIds: {id: ключ строки}."""
+    if not old or not new:
+        return []
+    was, now = gamedata.prop_ids(old), gamedata.prop_ids(new)
+    return sorted((pid, key, now.get(pid)) for pid, key in was.items() if now.get(pid) != key)
+
+
+def props_without_id(new):
+    """Строки свойств нового каталога, у которых id нет (gamedata.prop_ids: спор нескольких строк за один id, id готового
+    стата): [(ключ строки, id по правилу)]. Такую строку план берёт только своим статом — лечится закреплением
+    (catalog/extra/stats.json, propIds: {id: ключ строки})."""
+    if not new:
+        return []
+    return sorted((key, gamedata.prop_key_id(key)) for key in gamedata.affix_lines(new) if gamedata.prop_id(new, key) is None)
+
+
 def compare(old, new, old_tree=None, new_tree=None, old_atlas=None, new_atlas=None):
     """Что изменилось в данных игры: словарь разделов для отчёта."""
     oa, na = (old or {}).get('areas') or {}, (new or {}).get('areas') or {}
     zones = diff_names({c: a.get('name') for c, a in oa.items()}, {c: a.get('name') for c, a in na.items()})
     zones['level'] = sorted((c, oa[c].get('level'), na[c].get('level')) for c in set(oa) & set(na)
                             if oa[c].get('level') != na[c].get('level'))
+    # прежние зоны по-новому: связи (соседние зоны — по ним идёт порядок шагов шаблона), акт (раздел маршрута), точка
+    # перехода (точки шагов шаблона называют зоны с ней)
+    both = sorted(set(oa) & set(na))
+    near = lambda a: set(a.get('links') or [])     # noqa: E731
+    zones['links'] = [(c, sorted(near(oa[c]) - near(na[c])), sorted(near(na[c]) - near(oa[c]))) for c in both
+                      if near(oa[c]) != near(na[c])]
+    zones['act'] = [(c, oa[c].get('act'), na[c].get('act')) for c in both if oa[c].get('act') != na[c].get('act')]
+    zones['waypoint'] = [(c, bool(na[c].get('waypoint'))) for c in both
+                         if bool(oa[c].get('waypoint')) != bool(na[c].get('waypoint'))]
     zones['added'] = [(c, n, na[c].get('act'), na[c].get('level')) for c, n in zones['added']]
     zones['removed'] = [(c, n, oa[c].get('act'), oa[c].get('level')) for c, n in zones['removed']]
     bosses = {'added': [], 'removed': []}
@@ -570,7 +675,8 @@ def compare(old, new, old_tree=None, new_tree=None, old_atlas=None, new_atlas=No
            'uniques': diff_names({k: k for k in (old or {}).get('uniques') or {}},
                                  {k: k for k in (new or {}).get('uniques') or {}}),
            'mods': diff_names({k: k for k in (old or {}).get('mods') or {}}, {k: k for k in (new or {}).get('mods') or {}}),
-           'jewels': jewel_diff(old, new)}
+           'jewels': jewel_diff(old, new),
+           'propIds': prop_moves(old, new), 'propNoId': props_without_id(new)}
     was = set(builder_notes(old))
     out['notes'] = [(n, n not in was) for n in builder_notes(new)]      # (текст, не было в прежнем каталоге)
     if new_tree is not None:
@@ -583,6 +689,21 @@ def compare(old, new, old_tree=None, new_tree=None, old_atlas=None, new_atlas=No
     if new_atlas is not None:
         out['atlas'] = diff_names(old_atlas or {}, new_atlas)
     return out
+
+
+ZONE_FLAG_WHY = {'off': 'выключено: у WorldAreas в catalog/extra/dat-export.json нет ключа soft',
+                 'none': 'столбцов FlagOnEntered и QuestFlags в таблице зон нет',
+                 'one': 'в таблице зон один столбец из двух (FlagOnEntered, QuestFlags)',
+                 'bad': 'столбцы FlagOnEntered и QuestFlags есть, но значения не списки номеров строк',
+                 'ok': 'флагов нет ни у одной зоны'}
+
+
+def zone_flags_report(old, new, folder):
+    """Уровни зон по прохождению (флаги таблицы зон, build.area_flags): зон с флагами в прежнем и новом каталоге и
+    состояние столбцов в таблицах игры новой версии."""
+    count = lambda cat: sum(1 for a in ((cat or {}).get('areas') or {}).values()      # noqa: E731
+                            if isinstance(a, dict) and a.get('raise'))
+    return {'was': count(old), 'now': count(new), 'state': build.area_flags(folder)[1]}
 
 
 def _few(rows, n=12, fmt=str):
@@ -606,8 +727,10 @@ def report_text(rep):
     acts = {}
     for c, n, act, lvl in z['added']:
         acts.setdefault(act, []).append('%s «%s» (%s)' % (c, n, lvl))
-    lines.append('Зоны: новых %d, убрано %d, переименовано %d, другой уровень у %d' % (
-        len(z['added']), len(z['removed']), len(z['renamed']), len(z['level'])))
+    lines.append('Зоны: новых %d, убрано %d, переименовано %d, другой уровень у %d, другие связи у %d, другой акт у %d, '
+                 'точка перехода сменилась у %d' % (len(z['added']), len(z['removed']), len(z['renamed']), len(z['level']),
+                                                   len(z.get('links') or ()), len(z.get('act') or ()),
+                                                   len(z.get('waypoint') or ())))
     for act in sorted(acts, key=lambda x: (x is None, x if isinstance(x, int) else 0)):
         lines.append('  новые, акт %s: %s' % (act, _few(acts[act], 30)))
     if z['removed']:
@@ -616,6 +739,25 @@ def report_text(rep):
         lines.append('  переименованы: %s' % _few(z['renamed'], 20, lambda r: '%s «%s» -> «%s»' % r))
     if z['level']:
         lines.append('  другой уровень: %s' % _few(z['level'], 20, lambda r: '%s %s -> %s' % r))
+    if z.get('links'):
+        lines.append('  другие связи: %s' % _few(z['links'], 30, lambda r: '%s%s%s' % (
+            r[0], ''.join(' −' + c for c in r[1]), ''.join(' +' + c for c in r[2]))))
+    if z.get('act'):
+        lines.append('  другой акт: %s' % _few(z['act'], 20, lambda r: '%s %s -> %s' % tuple(r)))
+    if z.get('waypoint'):
+        lines.append('  точка перехода: %s' % _few(z['waypoint'], 20, lambda r: '%s %s' % (
+            r[0], 'появилась' if r[1] else 'убрана')))
+    zf = rep.get('zoneFlags')
+    if zf:
+        if zf['now']:
+            lines.append('Уровни зон по прохождению (флаги таблицы зон): зон с флагами %d — «дальше» счётчика опыта по '
+                         'правилу игры' % zf['now'])
+        else:
+            lines.append('Уровни зон по прохождению: %s — «дальше» по младшему уровню зоны' % ZONE_FLAG_WHY.get(
+                zf['state'], zf['state']))
+            if zf['was']:
+                lines.append('  в прежнем каталоге флаги были (зон %d); сборку это не останавливает — счётчик опыта '
+                             'считает «дальше» по младшему уровню, как до 0.5.5.155' % zf['was'])
     bo = rep['bosses']
     lines.append('Боссы зон: новых %d, убрано %d' % (len(bo['added']), len(bo['removed'])))
     if bo['added']:
@@ -628,6 +770,16 @@ def report_text(rep):
                                                                    len(d['renamed'])))
         if key in ('gems', 'uniques', 'bases') and d['removed']:
             lines.append('  убраны: %s' % _few(d['removed'], 15, lambda r: r[1] or r[0]))
+    # id свойств игры (на них ссылаются планы): у id другая строка или строки нет — лечится закреплением propIds
+    moved = rep.get('propIds') or []
+    lines.append('Идентификаторы свойств: сменили строку — %d%s' % (len(moved), ' (закрепить в catalog/extra/stats.json, '
+                                                                         'propIds)' if moved else ''))
+    if moved:
+        lines.append('  ' + _few(moved, 30, lambda r: '%s: %s -> %s' % (r[0], r[1], r[2] or 'нет строки')))
+    lone = rep.get('propNoId') or []
+    lines.append('Свойства без идентификатора: %d%s' % (len(lone), ' (закрепить в catalog/extra/stats.json, propIds)' if lone else ''))
+    if lone:
+        lines.append('  ' + _few(lone, 30, lambda r: '%s (по правилу — %s)' % r))
     jw = rep.get('jewels') or {}
     if jw:
         titles = (('desecrated', 'очернённых'), ('crafted', 'свойств эмоций'), ('corruption', 'зачарований осквернения'),
@@ -671,7 +823,19 @@ def report_text(rep):
                                                             'сборщик о части ничего не сказал')))
         if dmg.get('was') and not dmg.get('now'):
             lines.append('  НОВОЕ — в прежнем каталоге часть об уроне героя была, в новом её нет: времени боя на странице не '
-                         'будет; таблицы — work/site/tools/bosses/fetch.py этой версии, затем собрать каталог заново')
+                         'будет, счётчик опыта считает один штраф; таблицы — work/site/tools/bosses/fetch.py этой версии, '
+                         'затем собрать каталог заново')
+    xp = rep.get('xpPart') or {}
+    if xp.get('line'):
+        lines.append('Опыт монстров (счётчик опыта): %s' % xp['line'][len('опыт монстров:'):].strip())
+        if xp.get('drop'):
+            lines.append('  НОВОЕ — опыт монстров падает с уровнем: уровень %d — %s, ниже уже было %s; столбец Experience '
+                         'таблицы DefaultMonsterStats прочитан не тот — счётчик опыта врёт; сверить таблицу с poe2db, '
+                         'выгрузить заново (work/site/tools/bosses/fetch.py), собрать каталог' % tuple(xp['drop']))
+        if xp.get('was') and not xp.get('now') and dmg.get('now'):
+            lines.append('  НОВОЕ — в каталоге %s таблица опыта монстров была, в новой части об уроне её нет: столбец '
+                         'Experience таблицы DefaultMonsterStats — work/site/tools/bosses/fetch.py, затем собрать каталог '
+                         'заново' % xp.get('base'))
     notes = rep.get('notes') or []
     if notes:
         lines.append('Ручные таблицы (правила «Крафта», статы, самоцветы) — замечаний сборщика: %d, новых %d' % (
@@ -750,11 +914,16 @@ def stage_tree(src, stage_static):
 def tree_source_note(path, url):
     body = Path(path).read_bytes()
     data = json.loads(body.decode('utf-8'))
+    try:
+        import treegeo
+        links = len(treegeo.ggg_edges(data))
+    except Exception:                                            # noqa: BLE001 — запись об источнике не должна падать
+        links = len(data.get('edges') or [])
     return ('Path of Exile 2 passive skill tree data, published by Grinding Gear Games.\n'
             'Source: %s\nRepository: https://github.com/grindinggear/poe2-skilltree-export\nFetched: %s\n'
             'Size: %d bytes\nSHA-256: %s\nTree: %s, nodes: %d, edges: %d\n'
             % (url, time.strftime('%Y-%m-%d %H:%M'), len(body), hashlib.sha256(body).hexdigest(), data.get('tree'),
-               len(data.get('nodes') or {}), len(data.get('edges') or [])))
+               len(data.get('nodes') or {}), links))
 
 
 def prepare(args, root, timing):
@@ -843,7 +1012,14 @@ def prepare(args, root, timing):
     if tree_src is not None:
         data, tree_src = stage_tree(tree_src, static_stage)
         if not (static_stage / 'ggg-SOURCE.txt').is_file():
-            (static_stage / 'ggg-SOURCE.txt').write_text(tree_source_note(tree_src, str(args.tree)), encoding='utf-8')
+            # Файл дерева с диска. Тот же файл, что уже стоит в проекте (SHA-256 в его записи), — запись об источнике
+            # остаётся прежней: откуда и когда он скачан. Иначе в запись идёт только имя файла: путь папки — личное
+            # (11.12.2026 путь черновой папки попал в treedata/ggg/SOURCE.txt, его поймала проверка выгрузки).
+            have = root / 'treedata' / 'ggg' / 'SOURCE.txt'
+            sha = hashlib.sha256(Path(tree_src).read_bytes()).hexdigest()
+            kept = have.read_text(encoding='utf-8', errors='replace') if have.is_file() else ''
+            note = kept if sha in kept else tree_source_note(tree_src, 'local file %s' % Path(str(args.tree)).name)
+            (static_stage / 'ggg-SOURCE.txt').write_text(note, encoding='utf-8')
         _, timing['tree'] = run_tool([root / 'planner' / 'treegeo.py', tree_src, static_stage / 'tree.json',
                                       static_stage / 'treestats.json', sources_root], 'planner/treegeo.py')
         new_tree = geo_nodes(static_stage / 'tree.json')
@@ -857,6 +1033,8 @@ def prepare(args, root, timing):
     rep = compare(old, new, old_tree, new_tree, old_atlas, new_atlas)
     rep['bossPart'] = boss_report(out, old, new)       # не «bosses»: под этим именем — боссы зон (compare)
     rep['damagePart'] = damage_report(out, old, new)
+    rep['xpPart'] = xp_report(old, new, data_root)
+    rep['zoneFlags'] = zone_flags_report(old, new, folder)
     rep['stage'] = str(stage)
     rep['sources'] = str(folder)
     rep['carried'] = sorted(p for p in ('dat', 'poe2db') if p in asked and (folder / p).is_dir()

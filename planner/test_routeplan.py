@@ -13,6 +13,7 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import pinned  # noqa: E402
 import routeplan  # noqa: E402
 
 # Файл маршрута в том виде, в каком его пишут в проекте: шаги — обычной раскладкой, цель шага — одна строка.
@@ -241,6 +242,7 @@ class FileTest(unittest.TestCase):
         out = routeplan.check_steps([dict(old['steps'][0])], old, [], {'Old0ne11': 'Новое имя'})
         self.assertEqual(out[0]['filterName'], 'Новое имя')
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_real_route_is_written_back_exactly(self):
         """Шаги и цели шага настоящего маршрута воспроизводятся знак в знак — иначе первая же правка
         со страницы переписала бы файл не так, как он написан."""

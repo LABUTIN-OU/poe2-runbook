@@ -16,7 +16,8 @@ catalog/data/<версия>/damage.json.gz из таблиц игры одной
 Что в файле (format 1):
   game      — версия игры таблиц;
   levels    — по уровню монстра 1…100 (DefaultMonsterStats): damage (урон монстра), minionDamage (урон приспешника
-              игрока), life, armour, evasion, accuracy, ailment (порог недугов);
+              игрока), life, armour, evasion, accuracy, ailment (порог недугов), experience (опыт за обычного
+              монстра — мерка опыта за убийство у счётчика опыта, planner/core.xp_kill);
   rarity    — прибавки по редкости монстра, «more» в %: {magic|rare|unique: {life, es}} (свойства MonsterMagic2,
               MonsterRare2, MonsterUnique2 таблицы Mods; у босса — unique: здоровье +2800%, то есть ×29);
   skills    — {id умения игры: {name, types, support, cast (мс), per {уровень камня: {cd, uses, aspm, atime, actor}},
@@ -109,7 +110,7 @@ def levels(T):
     if [int(r['DisplayLevel']) for r in rows] != list(range(1, len(rows) + 1)):
         raise SystemExit('DefaultMonsterStats: уровни не подряд с 1')
     cols = {'damage': 'Damage', 'minionDamage': 'MinionDamage', 'life': 'MonsterLife', 'armour': 'Armour',
-            'evasion': 'Evasion', 'accuracy': 'Accuracy', 'ailment': 'AilmentThreshold'}
+            'evasion': 'Evasion', 'accuracy': 'Accuracy', 'ailment': 'AilmentThreshold', 'experience': 'Experience'}
     return {k: [num(r[c]) for r in rows] for k, c in cols.items()}
 
 

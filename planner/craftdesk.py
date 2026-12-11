@@ -331,11 +331,15 @@ def either_words(names, lows=None):
     names = merged([names[i] for i in keep])
     lows = [lows[i] for i in keep] if lows else None
     if lows and any(lows):
-        if len(names) > 1 and len(set(lows)) == 1 and len(set(map(str, names))) == len(names):
+        # порог рядом с названием свойства игры — на месте его числа (gamedata.from_value, задание 2 stat-props); есть среди
+        # имён свойство — общего порога в хвосте нет, у каждого имени свой: в хвосте он читался бы порогом одного
+        # свойства (поправка П3 ведущего)
+        prop = any(isinstance(n, i18n.PropName) for n in names)
+        if len(names) > 1 and len(set(lows)) == 1 and len(set(map(str, names))) == len(names) and not prop:
             names = names[:-1] + [tr('%s от %s') % (names[-1], lows[-1])]
         else:
             # тот же стат с другим видом числа сразу за ним — без повтора имени: «энергетический щит от +12 или от 15%»
-            names = [tr('от %s') % lo if k and lo and str(n) == str(names[k - 1]) else tr('%s от %s') % (n, lo) if lo else n
+            names = [tr('от %s') % lo if k and lo and str(n) == str(names[k - 1]) else gamedata.from_value(n, lo) if lo else n
                      for k, (n, lo) in enumerate(zip(names, lows))]
     if len(names) < 2:
         return names[0] if names else ''
@@ -712,7 +716,12 @@ class Desk:
         («держит: «Увеличение урона от чар» 35%»; задание 13 — тот же текст, что после «поймать», задание 12); стат
         каталога — со строчной («огонь 61 из 75»). Подпись ряда или столбца («Дух» в «Нуждах») — stat_name, без кавычек."""
         if self.own(sid):
-            return tr('«%s»##свой стат') % self.stat_name(sid, short)
+            quoted = tr('«%s»##свой стат') % self.stat_name(sid, short)
+            # свойство игры с одним местом числа: там, где к имени приклеивают значение, оно встанет на место числа со
+            # знаком этой строки в игре (i18n.with_value — задание 2 stat-props, поправка П2); без значения — как было
+            if gamedata.prop_one(self.cat, sid):
+                return i18n.PropName(self.stat_name(sid, short), quoted, gamedata.prop_plus(self.cat, sid))
+            return quoted
         return self.game.low(self.stat_name(sid, short))
 
     def falls(self, name):
@@ -976,7 +985,8 @@ class Desk:
         """Цена средства словами: что герой теряет в статах билда — «энергощит 1389 → 1351» (до двух, по важности у
         билда). None — в статах билда не теряет ничего. Сокращение прописными (японское «ES») остаётся как есть."""
         names = [self.say(s, True) if self.own(s) else self.stat_name(s, short=True) for s, _a, _b in (lost or ())[:2]]
-        out = [i18n.join(' ', [name if self.own(s) or name.isupper() else self.game.low(name), '%g → %g' % (a, b)])
+        # у свойства игры «было → стало» — на месте его числа (i18n.beside, задание 2 stat-props)
+        out = [i18n.beside(name if self.own(s) or name.isupper() else self.game.low(name), '%g → %g' % (a, b))
                for name, (s, a, b) in zip(names, lost or ())]
         return i18n.join(' · ', out) if out else None
 
@@ -1662,11 +1672,11 @@ class Desk:
         unit = (self.table.get(sid) or {}).get('unit') or ''
         step = {'act': 'rune', 'stat': sid, 'side': None, 'p': 1.0, 'uses': [f['orb'], f['tool']] if f.get('orb') else [f['tool']],
                 'sure': True,
-                'label': i18n.join(' ', [self.say(sid), '+%s%s' % (f['lo'], unit)])}
+                'label': i18n.beside(self.say(sid), '+%s%s' % (f['lo'], unit))}
         if f.get('grow'):
             # задание 38, 2а: руна роста — стат героя до и после, как цена замены руны («энергощит 3845 → 3919»)
             name = self.say(sid, True) if self.own(sid) else self.game.low(self.stat_name(sid, short=True))
-            step.update(grow=True, label=i18n.join(' ', [name, '%g → %g' % (f['lo'], f['hi'])]))
+            step.update(grow=True, label=i18n.beside(name, '%g → %g' % (f['lo'], f['hi'])))
         if f['what'] == 'swap':
             step.update(over=f['out'], price=self.price_words(f.get('lost')))
         return step
@@ -1753,7 +1763,7 @@ class Desk:
         for o in own_need or ():
             unit = (self.table.get(o['stat']) or {}).get('unit') or ''
             num = ('%g%%' % o['min']) if unit == '%' else '+%g' % o['min']
-            out.append(tr('%s от %s') % (self.say(o['stat'], True), num))
+            out.append(gamedata.from_value(self.say(o['stat'], True), num))
         return i18n.join(' · ', out) if out else None
 
     def new_item_ways(self, sid, lack, exclude=(), extra=None):
@@ -2483,7 +2493,7 @@ class Desk:
             return self.say(sid)
         # процент без знака, число со знаком
         unit = (self.table.get(sid) or {}).get('unit')
-        return tr('%s от %s') % (self.say(sid), ('%s%%' % low) if unit == '%' else '+%s' % low)
+        return gamedata.from_value(self.say(sid), ('%s%%' % low) if unit == '%' else '+%s' % low)
 
     def _in_form(self, page, sid, x):
         """Число в виде свойства игры: «+2», «36», «30%» — по строке свойства стата на странице весов."""
@@ -2533,7 +2543,7 @@ class Desk:
                 page = w['page']
                 num = ('%s%%' % w['floor']) if unit == '%' else '+%s' % w['floor']
                 fact.update(min=w['floor'], aim=self.aim(page, sid, w['floor']),
-                            short=tr('%s от %s') % (self.say(sid, True), num))
+                            short=gamedata.from_value(self.say(sid, True), num))
             out.append(fact)
         return out
 
@@ -2550,7 +2560,7 @@ class Desk:
                 v = sum(x['v'] for x in (part.get('parts') or {}).get(sid) or () if x['src'] not in ('property', 'base'))
                 if v:
                     seen.add(sid)
-                    out.append(i18n.join(' ', [self.say(sid, True), '%g%s' % (v, (self.table.get(sid) or {}).get('unit') or '')]))
+                    out.append(i18n.beside(self.say(sid, True), '%g%s' % (v, (self.table.get(sid) or {}).get('unit') or '')))
         return out
 
     def grow_fact(self, slot, cls, page, item, level):
@@ -2567,6 +2577,12 @@ class Desk:
                 name, top_text = self.say(sid), '%g%s' % (top, unit)
                 text = (tr('%s до %s · на надетом %s') % (name, top_text, '%g%s' % (worn, unit)) if worn
                         else tr('%s до %s · на надетом нет') % (name, top_text))
+                if isinstance(name, i18n.PropName):
+                    # свойство игры: потолок — на месте его числа, своим ключом перевода (поправка П1), «на надетом» —
+                    # как было, отдельно (задание 2 stat-props)
+                    head = i18n.with_value(name, gamedata.inline_up_to(top_text), text)
+                    text = (tr('%s · на надетом %s') % (head, '%g%s' % (worn, unit)) if worn
+                            else tr('%s · на надетом нет') % head)
                 # line — для страницы «Крафт» (задание 20): без сравнения с надетым — оно в окне
                 return {'kind': 'grow', 'stat': sid, 'top': top, 'worn': worn, 'text': text}
         return None
@@ -2930,7 +2946,11 @@ class Desk:
                 sids = [x for x in self.table if x in owner.get(line, ())]
             if not sids or not isinstance(lo, (int, float)):
                 continue
-            names = merged([self.say(x) for x in sids])
+            # строка игры, среди статов которой есть она сама свойством (план держит её в списке свойством рядом со
+            # связкой автора, что её тоже считает), называется этим свойством — одна, без имён остальных статов: это и
+            # есть её своё имя в программе; порядок списка на вид не влияет (поправка П3 ведущего к заданию 2)
+            prop = next((x for x in sids if (self.table.get(x) or {}).get('line') == line), None)
+            names = [self.say(prop)] if prop else merged([self.say(x) for x in sids])
             if len(names) == 1:
                 name = names[0]
             else:
@@ -2944,7 +2964,8 @@ class Desk:
         for n, _lo in parts:
             first.setdefault(str(n), len(first))
         parts.sort(key=lambda x: first[str(x[0])])
-        words = [tr('от %s') % lo if k and str(n) == str(parts[k - 1][0]) else tr('%s от %s') % (n, lo)
+        # у свойства игры порог — на месте его числа (gamedata.from_value; у остальных — «имя от N», как было)
+        words = [tr('от %s') % lo if k and str(n) == str(parts[k - 1][0]) else gamedata.from_value(n, lo)
                  for k, (n, lo) in enumerate(parts)]
         return [(tr('%s и %s') % (i18n.join(', ', words[:-1]), words[-1]), None)]
 
@@ -3409,7 +3430,7 @@ class Desk:
                 got = {'kind': kind, 'cls': g['cls'], 'rec': rec, 'res': res, 'steps': []}
                 types.append(got)
             num = ('%s' % (_whole(res[0][2]) if res[0][1] is not None else res[0][2])) if len(res) == 1 else \
-                i18n.join(', ', [i18n.join(' ', [self.say(x, True), '%s' % (_whole(b) if a is not None else b)]) for x, a, b in res])
+                i18n.join(', ', [i18n.beside(self.say(x, True), '%s' % (_whole(b) if a is not None else b)) for x, a, b in res])
             got['steps'].append(i18n.join(' → ', [self.game.first_num(rec), num]))
         if not types:
             return None
@@ -3418,8 +3439,8 @@ class Desk:
             text = self.game.shape(x['rec'])
             hero = [(sid, a) for sid, a, _b in x['res'] if a is not None]
             if hero:
-                now = '%s' % _whole(hero[0][1]) if len(x['res']) == 1 else i18n.join(', ', [i18n.join(' ', [
-                    self.say(sid, True), '%s' % _whole(a)]) for sid, a in hero])
+                now = '%s' % _whole(hero[0][1]) if len(x['res']) == 1 else i18n.join(', ', [i18n.beside(
+                    self.say(sid, True), '%s' % _whole(a)) for sid, a in hero])
                 # «(сейчас 53)» — слово программы на языке страницы (строка «%» сделала бы его русским)
                 text = i18n.join('', [text, ' (', tr('сейчас'), ' ', now, ')'])
             # что важнее, говорит порядок строк (задание 12, пункт 4): слов программы у строки нет
@@ -3559,7 +3580,8 @@ class Desk:
         if len(names) < 2 or (s.get('base') and len(single) == 1 and all(len(st) == 1 for _r, st in kinds)):
             return [self.aim_of(s, verb=False)]
         names = merged(names)
-        names = [tr('%s от %s') % (n, lo) if lo else n for n, lo in zip(names, lows)]
+        # у свойства игры порог — на месте его числа (gamedata.from_value; у остальных — «имя от N», как было)
+        names = [gamedata.from_value(n, lo) if lo else n for n, lo in zip(names, lows)]
         return [names[0]] + [tr('или %s') % n for n in names[1:]]
 
     def outcome_lines(self, row, s, lines=None):
@@ -5557,13 +5579,13 @@ class Desk:
             return None
         t = pl.get('tiers') or {}
         v = t.get('v') if t.get('v') is not None else None
-        num = i18n.join(' ', [self.say(sid, True), self._in_form(page, sid, v)]) if v else self.say(sid, True)
+        num = i18n.beside(self.say(sid, True), self._in_form(page, sid, v)) if v else self.say(sid, True)
         if not v:
             # число стата мера не считает (у строки другой вид числа: «28% увеличение максимума энергетического щита»
             # против «+21» надетого) — число строки, когда оно в ней одно (самопроверка задания 14)
             nums = re.findall(r'[+-]?\d+(?:[.,]\d+)?%?', RANGE.sub('', str(pl.get('text') or '')))
             if len(nums) == 1:
-                num = i18n.join(' ', [self.say(sid, True), nums[0]])
+                num = i18n.beside(self.say(sid, True), nums[0])
         if slot is not None and slot in self.blind:
             return num
         if pl.get('vs') == 'absent':

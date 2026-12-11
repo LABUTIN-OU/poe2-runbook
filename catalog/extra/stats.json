@@ -46,5 +46,9 @@
                     "additional_strength_and_dexterity", "additional_dexterity_and_intelligence"], "limit": "require"},
     "int": {"ids": ["additional_intelligence", "additional_all_attributes", "base_all_attributes",
                     "additional_strength_and_intelligence", "additional_dexterity_and_intelligence"], "limit": "require"}
+  },
+  "propIds": {
+    "stun_threshold": "stun_threshold_+", "stun_threshold_pct": "stun_threshold_+%",
+    "accuracy_rating_pct": "accuracy_rating_+%", "spirit_pct": "spirit_+%"
   }
 }

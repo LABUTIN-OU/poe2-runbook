@@ -44,7 +44,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
-PLANS = ['hc-ssf-dov']
+# С программой идут только планы, сделанные для текущей версии игры (правило автора, 10.12.2026). План DoV сделан для
+# 0.5.5 — с 1.0.0.1 в установщик не идёт; его папка plans/hc-ssf-dov остаётся в проекте (на ней проверки). Плана в
+# комплекте нет — при первом запуске программа сама создаёт план из шаблона кампании (planner/desktop.py, seed_plans).
+PLANS = []
 AUTHOR = 'Sergei Labutin'
 COPYRIGHT = '© 2026 Sergei Labutin'
 LEGAL = ['LICENSE', 'NOTICE.md']        # из папки исходников — в папку программы, рядом с exe

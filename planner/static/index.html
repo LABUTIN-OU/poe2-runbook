@@ -50,6 +50,18 @@ html{scrollbar-gutter:stable}   /* место полосы прокрутки �
 .zxp{color:var(--muted);font-size:13px;margin-top:2px}
 .zxp b{color:var(--text)}
 .zxp.out{color:var(--due-text)}
+.zxp.red{color:var(--over-text)}
+/* плашка у уровня зоны: сколько опыта даёт зона (xpChip) — серая; недокачка — жёлтая, ниже 90% — красная */
+.zchip{display:inline-block;margin-left:10px;padding:0 8px;border:1px solid var(--line);border-radius:5px;font-size:14px;
+  font-weight:600;line-height:22px;vertical-align:5px;color:var(--muted);white-space:nowrap}
+.zchip.amb{border-color:var(--due);background:var(--due-bg);color:var(--due-text)}
+.zchip.red{border-color:var(--over);background:var(--over-bg);color:var(--over-text)}
+/* плашка опыта в шапке — та же первая строка счётчика: цвет на цифрах, рамка как у счётчика */
+.zchip.xp{color:var(--text)}
+.zchip.xp .bad{color:var(--over);font-weight:700}.zchip.xp .good{color:var(--ok);font-weight:700}
+.zchip.xp .op{font-weight:400;color:var(--muted)}
+.zchip.xg{border-color:var(--ok)}.zchip.xy{border-color:var(--due)}.zchip.xr{border-color:var(--over)}
+.zxp .good{color:var(--ok);font-weight:700}   /* «Лучше всего: …» — процент зоны на 20% выгоднее, как в счётчике */
 /* правый край шапки зоны: часы — внизу, вровень со строкой опыта (режим и язык — в шапке программы) */
 .timers{align-self:stretch;display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-end;
   text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1523,6 +1535,11 @@ html.ov .ov-hov{filter:brightness(1.35)}
 .ovr .ovn{min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* нужное число цели («· уровень 5», «: от 120») — хвост имени: длинное имя обрезается, число остаётся */
 .ovr .ovq{flex:none;margin-left:-8px;white-space:pre}
+/* текст строки игры после нужного (цель по свойству, задание 2): режется первым, потом — имя до нужного; нужное — никогда.
+   Сжатие во много раз сильнее имени: доля имени — меньше доли пикселя, многоточие у него не встаёт, пока хвост не кончился */
+.ovr .ovpt{flex:0 100000 auto;min-width:0;margin-left:-8px;overflow:hidden;text-overflow:ellipsis;white-space:pre}
+/* значение свойства игры на месте числа в его названии (задание 2 stat-props: fillHtml) — одним куском, строкой не рвётся */
+.fv{white-space:nowrap}
 /* подпись справа — целиком (в ней состояние); длинное имя обрезается раньше неё */
 .ovr .ovo{flex:none;margin-left:auto;padding-left:10px;font-size:12.5px;color:var(--due-text);max-width:62%;overflow:hidden;text-overflow:ellipsis}
 .ovr.over{border-left-color:var(--over);background:var(--over-bg)}
@@ -1595,6 +1612,21 @@ html.ov .ov-hov{filter:brightness(1.35)}
 .ovl.armed .ovnx{border-color:var(--accent);color:var(--text);cursor:pointer}
 .ovl.armed .ovnx.all{color:var(--bg)}
 .ovl.armed .ovnx.hov,.ovl.armed .ovnx:hover{background:var(--accent);color:var(--bg)}
+/* Счётчик опыта поверх игры (?ov=xp; их выбор 2026-12-10 — вариант А): своё окно справа от списка шага, у полосы опыта
+   игры, — список им не сдвигается. Обычно серое «опыт 100%»; недокачка — жёлтым, ниже 90% — красным, второй строкой —
+   что делать; под Alt — подробности. Прижат к низу окна, как список: под Alt растёт вверх. */
+html.ov-xp #app{position:fixed;left:0;right:0;bottom:0}
+html.ov-xp #cmp,html.ov-xp #way,html.ov-xp #pts{display:none}
+.xpc{padding:5px 10px 6px;border:1px solid #414854;background:var(--bg);line-height:1.3;white-space:nowrap;overflow:hidden}
+.xpc .n{font-size:15px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis}
+.xpc .a{margin-top:1px;font-size:13px;color:var(--text);white-space:normal}   /* длинное имя зоны — переносом, не обрезать */
+.xpc .bad{color:var(--over);font-weight:700}
+.xpc .good{color:var(--ok);font-weight:700}
+.xpc .op{font-weight:400;font-size:13px;color:var(--muted)}
+/* рамка — ответ с одного взгляда: зелёная — лучше всего здесь, жёлтая — плохо дальше, красная — плохо здесь */
+.xpc.grn{border-color:var(--ok);box-shadow:inset 3px 0 0 var(--ok)}
+.xpc.yel{border-color:var(--due);box-shadow:inset 3px 0 0 var(--due)}
+.xpc.red{border-color:var(--over);box-shadow:inset 3px 0 0 var(--over)}
 /* --- Режим «Разбор» (адрес /review): куда ушло время героя — и погибшего тоже. Страница идёт от целого к частному: герой →
    куда ушло время (три плитки) → шаги (таблица) → заходы шага (раскрытая строка). С чем сравнивать — с целями плана
    или с другим героем — выбор над таблицей; порядок строк — кнопками второго ряда шапки (как вкладки редактора: под рукой
@@ -1839,7 +1871,7 @@ svg.rv-chart{display:block;max-width:100%;height:auto}
 // ?ov=tree — дерево): вид страницы без шапки — с первого кадра.
 {
   const ov = new URLSearchParams(location.search).get('ov');
-  if (['list', 'answer', 'way', 'tree'].includes(ov)) document.documentElement.className = 'ov ov-' + ov;
+  if (['list', 'answer', 'way', 'tree', 'xp'].includes(ov)) document.documentElement.className = 'ov ov-' + ov;
 }
 // Режим страницы — по её адресу: «Игра» (/), «Крафт» (/craft) или «Разбор» (/review). У них одна страница и одна шапка; у «Редактора» —
 // своя страница (/admin).
@@ -1909,6 +1941,41 @@ const lowName = s => {
 };
 // Адрес запроса к программе с языком страницы.
 const langUrl = url => url + (url.includes('?') ? '&' : '?') + 'lang=' + encodeURIComponent(I18N.lang);
+// Поток событий программы (/api/events) — один на все окна (разбор 2026-12-10): движок окна открывает к одному адресу
+// не больше 6 соединений, а окон у программы шесть (главное и пять поверх игры); у каждого был свой поток — и прочим
+// запросам места не оставалось («Настройки» пустые, вкладки не открывались). Общий поток держит SharedWorker
+// (/stream.js); нет его или он не загрузился — свой поток, как раньше. Ответ — как у EventSource: onmessage, onerror.
+function stream(url) {
+  const abs = new URL(url, location.href).href, h = {onmessage: null, onerror: null};
+  let own = false;
+  const direct = () => {
+    if (own) return;
+    own = true;
+    const es = new EventSource(abs);
+    es.onmessage = e => { if (h.onmessage) h.onmessage(e); };
+    es.onerror = e => { if (h.onerror) h.onerror(e); };
+  };
+  let w = null;
+  try {
+    w = typeof SharedWorker === 'function' ? new SharedWorker('/stream.js', {name: 'stream'}) : null;
+  } catch (err) {
+    w = null;
+  }
+  if (!w) {
+    direct();
+    return h;
+  }
+  w.onerror = direct;        // скрипт общего потока не загрузился — свой поток
+  w.port.onmessage = m => {
+    if (own) return;
+    const d = m.data || {};
+    if (d.error) { if (h.onerror) h.onerror(d); } else if (h.onmessage) h.onmessage({data: d.data});
+  };
+  w.port.start();
+  w.port.postMessage({on: abs});
+  addEventListener('pagehide', () => w.port.postMessage({off: abs}));
+  return h;
+}
 function loadLang() {
   // Программа ещё не запущена (страницу открыли раньше) — спрашиваем, пока не ответит: без неё странице всё равно
   // нечего показать. Ответ «такого адреса нет» — программа прежней версии, языков не знает: страница русская.
@@ -4030,6 +4097,15 @@ function cxVs(vs) {
     (x.place ? ` · ${esc(x.place)}` : '');
   return `<div class="cx-vs">${T('вместо')} ${vs.map(one).join(` ${T('и')} `)}</div>`;
 }
+// Свойства игры с одним местом числа «#» (сервер: statFill — core.norm_plan; «Игре» — в состоянии, «Крафту» — в его
+// ответе, craft_view): рядом со значением название пишется строкой игры со значением на месте числа (задание 2
+// stat-props; правило — statFill в pick.html, на сервере i18n.fill). Список ставит страница, получив данные (FILL): {стат:
+// знак числа в строке игры — «+» или ''}, число на месте «#» — со знаком строки (поправка П2). Ответ fillOf — [до
+// значения, значение, после], а ряд, который пишется как был, — null.
+let FILL = new Map();
+const fillOf = (id, name, value) => (FILL.has(id) ? statFill(name, value, FILL.get(id) === '+') : null);
+const takeFill = x => { if (x && typeof x === 'object' && !Array.isArray(x)) FILL = new Map(Object.entries(x)); };
+const fillHtml = f => `${esc(f[0])}<span class="fv">${esc(f[1])}</span>${esc(f[2])}`;
 // Строка о герое: слева имя стата (короткое), справа герой «было → стало» с единицей и серым «из N», если у стата есть
 // предел; у края — разница со знаком и цветом. Нет чисел героя — «было → стало» по предметам. Сверх предела —
 // приглушённая; мелкая разница и «если остальное равно», пока не решила, — без цвета, как прежде. Строки базы (род,
@@ -4059,9 +4135,18 @@ function cxLine(ln, dec) {
   const subs = [ln.cls === 'floor' ? `${T('цель')} ${T('от')} ${ln.floor}${u}` : '', ln.noRunes ? T('без рун слота') : '',
     ln.dr && ln.dr[0] !== ln.dr[1] ? T('физический урон {0}%', drWords(ln.dr[0] - ln.dr[1])) : '',
     ln.cls === 'over' ? T('сверх') : '', ln.sub || ''].filter(Boolean);
-  return `<div class="prow"><div class="pline${cls}${dec && ln.id === dec ? ' cx-dec' : ''}" title="${esc(ln.name || '')}"><span class="pname">${esc(ln.short)}` +
+  // свойство игры с одним местом числа (задание 2): значение — на месте числа в названии, «нет» внутри строки игры не
+  // пишется (поправка П4): есть только на новом — его число («Приспешники имеют 12% повышение …»), только на надетом —
+  // число надетого («+1 к уровню всех камней умений чар хаоса»), на обоих — «10 → 12%», равное — одно; знак — как у
+  // строки в игре (FILL). Получено или потеряно — говорят цвет ряда и разница в своей колонке, на своём месте
+  const one = x => `${n(x)}${u}`;
+  const pv = hero || ln.pct || ln.pctNew ? null
+    : ln.now && ln['new'] ? (ln.now === ln['new'] ? one(ln.now) : `${n(ln.now)} → ${one(ln['new'])}`)
+      : ln.now ? one(ln.now) : ln['new'] ? one(ln['new']) : null;
+  const fill = pv ? fillOf(ln.id, ln.short, pv) : null;
+  return `<div class="prow"><div class="pline${cls}${dec && ln.id === dec ? ' cx-dec' : ''}" title="${esc(ln.name || '')}"><span class="pname">${fill ? fillHtml(fill) : esc(ln.short)}` +
     (subs.length ? `<span class="sth">${esc(subs.join(' · '))}</span>` : '') + '</span>' +
-    `<span class="cx-h">${esc(from)}${lim != null ? `<i>${T('из')} ${esc(lim)}</i>` : ''}</span>` +
+    `<span class="cx-h">${fill ? '' : esc(from)}${lim != null ? `<i>${T('из')} ${esc(lim)}</i>` : ''}</span>` +
     `<span class="cx-d">${d ? signed(d) : '='}</span></div></div>`;
 }
 // Строки боссов — той же грамматикой, одна строка — один факт (счёт тира по видам боссов {one, may, safe}:
@@ -4618,10 +4703,12 @@ function craftPage() {
     pickOpen = pickOpen === (D.table || {}).at ? null : (D.table || {}).at;
     draw();
   });
-  CTX.after = () => { fetch(langUrl('/api/craft')).then(r => r.json()).then(d => { D = d; draw(); }).catch(() => {}); };
+  // свойства с одним местом числа (задание 2) — для рядов окна сравнения на «Верстаке» (cxLine, fillOf)
+  const took = d => { D = d; takeFill(D && D.statFill); };
+  CTX.after = () => { fetch(langUrl('/api/craft')).then(r => r.json()).then(d => { took(d); draw(); }).catch(() => {}); };
   function connect() {
-    const es = new EventSource(langUrl('/api/events?what=craft'));
-    es.onmessage = e => { D = JSON.parse(e.data); live = true; draw(); };
+    const es = stream(langUrl('/api/events?what=craft'));
+    es.onmessage = e => { took(JSON.parse(e.data)); live = true; draw(); };
     es.onerror = () => { if (live) { live = false; draw(); } };
   }
   live = true;
@@ -5161,8 +5248,15 @@ function statChips(st, skip, cls) {
   if (!rows.length) return '';
   // источник, которого страница не знает, не пишется словом программы — только число
   const tip = r => r.name + ': ' + r.parts.map(p => `${p.v}${r.unit}${PASS_SRC[p.src] ? ' ' + PASS_SRC[p.src] : ''}`).join(' + ');
-  return `<div class="cpp${cls || ''}">${skip ? ('<span>' + T('ещё') + '</span>') : ''}${rows.map(r =>
-    `<span title="${esc(tip(r))}">${esc(r.short)} <b>${esc(r.value)}${esc(r.unit)}</b></span>`).join('')}</div>`;
+  // свойство игры с одним местом числа (задание 2): одна строка предмета — она сама, как её пишет игра («41(35-44)%
+  // увеличение урона от чар»), без названия с «#»; несколько (префикс и руна) — сумма на месте числа, части — в подсказке
+  const chip = r => {
+    const f = fillOf(r.id, r.short, r.value + r.unit), one = f && r.parts.length === 1 && r.parts[0].text ? r.parts[0] : null;
+    if (one) return `<span title="${esc(PASS_SRC[one.src] || '')}">${esc(one.text)}</span>`;
+    if (f) return `<span title="${esc(tip(r))}">${esc(f[0])}<b>${esc(f[1])}</b>${esc(f[2])}</span>`;
+    return `<span title="${esc(tip(r))}">${esc(r.short)} <b>${esc(r.value)}${esc(r.unit)}</b></span>`;
+  };
+  return `<div class="cpp${cls || ''}">${skip ? ('<span>' + T('ещё') + '</span>') : ''}${rows.map(chip).join('')}</div>`;
 }
 const passLine = cp => statChips(cp.stats);
 // Строка сравнения вещи из буфера с надетой — по стату билда. Колонки у всех строк карточки слота одни:
@@ -5265,11 +5359,15 @@ function itemLine(ln) {
     : lim != null ? `<span class="sth">${T('герой {0} из', ln.hero)} ${lim}${without}</span>`
       : `<span class="sth">${T('герой')} ${ln.hero}${without}</span>`;
   // число вещи и её процент к стату героя («12% увеличение максимума ЭЩ» на амулете)
-  const mine = ln.value || ln.pct ? `${ln.value ? ln.value + u : ''}${ln.value && ln.pct ? ' · ' : ''}${ln.pct ? ln.pct + '%' : ''}`
-    : ('<span class="gnone">' + T('нет') + '</span>');
+  // свойство игры с одним местом числа: число вещи — на месте числа в названии («41% увеличение урона от чар»), в своей
+  // ячейке остаётся процент к стату героя; числа на вещи нет — название как было, с «нет» в ячейке
+  const fill = ln.value ? fillOf(ln.id, ln.short, ln.value + (ln.unit || '')) : null;
+  const mine = fill ? (ln.pct ? ln.pct + '%' : '')
+    : ln.value || ln.pct ? `${ln.value ? ln.value + u : ''}${ln.value && ln.pct ? ' · ' : ''}${ln.pct ? ln.pct + '%' : ''}`
+      : ('<span class="gnone">' + T('нет') + '</span>');
   const cells = '<b class="rk rk-none"></b>' +
     `<span class="ppos${rare ? ' stk' : ''}">${rare ? orderMark(ln) : ''}</span>` +
-    `<span class="pname">${esc(ln.short)}${hero}</span>` +
+    `<span class="pname">${fill ? fillHtml(fill) : esc(ln.short)}${hero}</span>` +
     `<span class="pmine">${mine}</span>` +
     `<span class="pbest">${ln.top ? `<span class="pact">${T('сейчас до')}</span> ${ln.top}${u}` : ''}</span>` +
     `<span class="pgap">${ln.q != null ? `<span class="pb"><b style="width:${Math.round(100 * ln.q)}%"></b></span>` : ''}</span>`;
@@ -5966,7 +6064,14 @@ const mapGeo = () => (mapKind === 'atlas' ? atlasGeo : treeGeo);
 const mapTree = v => { const x = v || V; return x ? (mapKind === 'atlas' ? x.atlas : x.tree) : null; };
 // Название узла — как в клиенте на языке страницы: here (программа добавляет к файлу названия из таблиц игры этого языка,
 // русского тоже), по-русски без них — слой ru файла атласа, иначе английское название из данных дерева.
-const geoName = (g, i) => { const n = g.nodes[i]; return (g.here && g.here[n[0]]) || (I18N.lang === I18N.source && g.ru && g.ru[n[4]]) || n[4]; };
+// Узел, который у класса героя плана в игре другой (замена, treegeo.swaps; какие — присылает сервер, V.tree.face), —
+// названием замены: here — на языке страницы, faces — английским (оба — в /tree.json).
+const faceOf = id => { const f = V && V.tree && V.tree.face; return (f && f[id]) || id; };
+const geoName = (g, i) => {
+  const n = g.nodes[i], f = faceOf(n[0]);
+  if (f !== n[0] && treeBase) return (treeBase.here && treeBase.here[f]) || (treeBase.faces || {})[f] || n[4];
+  return (g.here && g.here[n[0]]) || (I18N.lang === I18N.source && g.ru && g.ru[n[4]]) || n[4];
+};
 // Условия узла атласа словами клиента: когда он действует («Действует на области 70+ уровня») и что нужно,
 // чтобы его взять («Требует активации большого зеркала»). Пустой список — условий нет; null — данных нет:
 // у малого узла основного дерева условие зависит от раздела, и для части таких узлов его взять неоткуда.
@@ -6247,7 +6352,7 @@ function treeMapSvg(v, W, H, pop, popNums) {
   const inAsc = n => !atlas && !!g.asc && g.asc.has(n[0]);
   // что даёт узел — строки игры на языке страницы, в подсказке узла (как в редакторе); файл берётся один раз
   if (atlas) needAtlasLines(); else needNodeLines();
-  const said = id => ((atlas ? atlasLines : nodeLines) || {})[id] || [];
+  const said = id => ((atlas ? atlasLines : nodeLines) || {})[atlas ? id : faceOf(id)] || [];
   // Старты, которые взяты сами, — как взятые узлы: старт класса героя (с него растёт его дерево), корни деревьев
   // атласа, старт восхождения — когда герой уже прошёл первое восхождение
   const own = atlas ? undefined : home !== undefined ? home : ascV && ascHome && g.at.has(ascHome) ? g.at.get(ascHome) : undefined;
@@ -7346,7 +7451,8 @@ function bzGoals(bosses) {
   const list = bosses.filter(g => Object.prototype.hasOwnProperty.call(goals, g.id));
   return list.map(g => bzFold('g:' + g.id, T('Удары'), goals[g.id], list.length > 1 ? (goals[g.id] ? goals[g.id].name : bzShort(g.title)) : '')).join('');
 }
-// босс зоны, где герой сейчас, которого нет среди боссов шага (карта, зона вне плана): виден, пока герой там
+// босс зоны, где герой сейчас, которого нет среди боссов шага (карта, зона вне плана): виден, пока герой там; в списке
+// поверх игры — только на карте эндгейма (x.goal, ovRows), босса зоны кампании там нет: он читался как цель
 const bzZone = () => ((V.bz && V.bz.zone) || []).map(x => bzFold('z:' + x.key, x.map ? T('Босс карты') : T('Босс зоны'), x, x.name)).join('');
 // Поле «Карта или босс» — на общем списке выбора (PICK, planner/static/pick.html). Слова автора 2026-12-03: «человек
 // может точно не помнить… перебирая варианты или проматывая список»; после сборки 92 — «когда нашел и нажимаешь еще раз
@@ -7598,23 +7704,44 @@ function bzOvGoal(r, g) {
   return Object.assign(r, {note: bzOvNote(x.danger), bz: x.danger.lv});
 }
 
-// Запас по опыту — только от уровня героя, с каждым новым уровнем пересчитывается сам: считать в уме
-// не нужно. На картах — языком путевых камней (зона карты — 64 + тир): какой тир вровень с героем
-// и до какого опыт идёт без штрафа. Где герой был в прошлый раз, строка не говорит.
-// В кампании — зоны; зона вне запаса красит строку жёлтым (сама зона — строкой выше).
+// Опыт за убийство (xp_view; их макет 2026-12-10, work/xp-mock/answer.png). Первая строка — «здесь → дальше по плану»
+// (зоны нет в плане — пометка вместо «дальше»), вторая — лучшая из пройденных зон: «здесь» или «имя (N%)», на картах —
+// тир. Цвет — на цифре, на которую смотреть: меньше 100% или падение «дальше» на 20% — красная, рост на 20% — зелёная.
+// Рамка — общий ответ с одного взгляда: зелёная — лучше всего здесь, без цвета — есть зона лучше, жёлтая — плохо дальше,
+// красная — плохо здесь. Советов словами и прогнозов в уровнях нет (их слова: «что дает мне эта строчка? ведь когда я
+// получу уровень изменятся и проценты»): взят уровень — числа пересчитаны сами. Поверх игры это счётчик опыта (?ov=xp),
+// на странице — плашка у уровня зоны (xpChip) и строка шапки (xpLine).
+const XP_FRAME = {red: ' red', yellow: ' yel', green: ' grn'};
+const XP_CHIP = {red: ' xr', yellow: ' xy', green: ' xg'};
+const xpNum = (n, mark) => `<span class="${mark || ''}">${Number(n)}%</span>`;   // процент — как везде на странице
+function xpLine1(x) {
+  return xpNum(x.here, x.mark.here) + (x.off ? ` <span class="op">· ${esc(T('вне плана'))}</span>`
+    : x.next ? ` → ${xpNum(x.next.pct, x.mark.next)}` : '');
+}
+function xpLine2(x) {
+  const b = x.best;
+  if (!b || b.here) return esc(T('здесь'));
+  return `${esc(b.map ? 'T' + (b.level - 64) : b.name)} (${xpNum(b.pct, x.mark.best)})`;
+}
+// плашка у уровня зоны в шапке: та же первая строка (в городе плашки нет — опыт там не идёт)
+function xpChip(v) {
+  const x = v.xp, z = v.zone;
+  if (!x || !z || z.town) return '';
+  return `<span class="zchip xp${XP_CHIP[x.frame] || ''}">${xpLine1(x)}</span>`;
+}
+// Счётчик опыта поверх игры (?ov=xp; их выбор 2026-12-10 — вариант А): своё окно справа от списка шага, у полосы опыта
+// игры (место ставит программа: overlay.xp_box) — список им не сдвигается, и с целями он не смешан. Всегда две строки.
+function xpcHtml(v) {
+  const x = v.xp;
+  if (!x) return '';
+  return `<div class="xpc${XP_FRAME[x.frame] || ''}" id="xpc"><div class="n">${xpLine1(x)}</div>` +
+    `<div class="a">${xpLine2(x)}</div></div>`;
+}
+// строка шапки под героем: вторая строка счётчика — где выгоднее всего брать уровни
 function xpLine(v) {
   const x = v.xp;
   if (!x) return '';
-  if (v.act !== T('Карты'))
-    return `<div class="zxp${x.out ? ' out' : ''}">${T('Опыт без штрафа: зоны {0}–', x.lo)}${x.hi}</div>`;
-  const L = v.hero.level, lo = x.lo - 64, hi = Math.min(16, x.hi - 64);
-  const eq = L < 65 ? `${T('— на {0} ниже T1', 65 - L)}` : L > 80 ? `${T('— на {0} выше T16', L - 80)}` : `= <b>T${L - 64}</b>`;
-  const free = hi < 1 ? `${T('до зоны {0}, на T1 штраф', x.hi)}`
-    : lo > 16 ? `${T('с зоны {0}, на T16 штраф', x.lo)}`
-      : lo === hi ? `${T('только')} <b>T${hi}</b>`
-        : lo > 1 ? `<b>T${lo}–T${hi}</b>`
-          : `${T('до')} <b>T${hi}</b>`;
-  return `<div class="zxp">${T('Уровень')} ${L} ${eq} ${T('· опыт без штрафа')} ${free}</div>`;
+  return `<div class="zxp">${esc(T('Лучше всего:'))} ${xpLine2(x)}</div>`;
 }
 
 // Путевой камень из буфера обмена (V.way): игрок навёл на камень в игре и скопировал его — поверх
@@ -7786,11 +7913,9 @@ function wayHtml(w) {
   // Тир и опыт — всегда тихо, справкой. Штраф только уменьшает получаемый опыт: в минус он не уходит,
   // на добычу и очки атласа не влияет. Пока герой не одет, опыт не цель, и звать его на камень выше
   // незачем (слова игрока: «какой смысл в опыте? чтобы быстрее умереть?»).
+  // Опыт за убийство на камне, 100% — монстр уровня героя (waystone.xp_note): справка одной цифрой, без прогнозов.
   const x = w.xp;
-  const xp = !x ? '' : x.state === 'low'
-    ? `<div class="wyx">${T('Опыт неполный')}${x.from ? (' ' + T('· полный с камня') + ' ') + x.from : (' ' + T('на любом камне'))}</div>`
-    : x.state === 'high' ? ('<div class="wyx">' + T('Опыт неполный · зона выше полосы героя') + '</div>')
-      : `<div class="wyx">${T('С {0} уровня героя полный опыт —', x.at)} ${x.from ? (T('с камня') + ' ') + x.from : T('только выше')}</div>`;
+  const xp = !x ? '' : `<div class="wyx">${T('Опыт {0}%', x.pct)}</div>`;
   // Неогранённые камни умений: какого уровня они падают в зоне этого камня, частый первым. У уровня,
   // которым герой ещё не может пользоваться, — с какого уровня героя. Интеллект — в подсказке.
   const need = w.gemNeed || {};
@@ -7946,7 +8071,7 @@ function ptsHtml(v, nodes, took) {
   // атрибута); под ним — что узел даёт, словами игры
   const row = (n, i) => {
     const a = n.kind === 'attribute' ? attrId(n.attr) : null;
-    const lines = n.kind === 'attribute' ? (a ? [] : [T('атрибут — на ваш выбор')]) : ((nodeLines || {})[n.id] || []).slice(0, 4);
+    const lines = n.kind === 'attribute' ? (a ? [] : [T('атрибут — на ваш выбор')]) : ((nodeLines || {})[faceOf(n.id)] || []).slice(0, 4);
     return `<div class="ptn"><i>${i + 1}</i><div><b class="${bigNode(n) ? 'big' : ''}${a ? ' a-' + a : ''}">${esc(nodeFull(n))}</b>` +
       lines.map(s => `<span>${esc(s)}</span>`).join('') + '</div></div>';
   };
@@ -8266,7 +8391,7 @@ function ovPub() {
 // с зажатым Alt каждое дело стоит отдельно: его отмечают нажатием. Сделанное — рукой или программой — зеленеет на
 // OV_LEAVE секунд (нажатие за это время — отмена) и уходит; потраченные очки дерева («Дерево · Взято») — на
 // PTS_CHECK_SECONDS, вместе со сверкой окна дерева (ovLeave).
-const OV = (m => (['list', 'answer', 'way', 'tree'].includes(m) ? m : null))(new URLSearchParams(location.search).get('ov'));
+const OV = (m => (['list', 'answer', 'way', 'tree', 'xp'].includes(m) ? m : null))(new URLSearchParams(location.search).get('ov'));
 const OV_MAX = 7, OV_RED = 4, OV_LEAVE = 12;
 // сколько секунд сделанное стоит зелёным: потраченные очки дерева — как сверка окна дерева, остальное — OV_LEAVE
 const ovLeave = id => (id === 'tree' ? PTS_CHECK_SECONDS : OV_LEAVE);
@@ -8308,7 +8433,7 @@ function ovFoldHtml(rows, drop) {
     (r && r.bz ? `<em class="bz-ovl v-${r.bz}">${esc(r.note)}</em>` : '') + '</span>'});
   for (const r of rows) {
     if (r.points) r.points.forEach(p => chip(p.done ? 'oc-ok' : 'oc-pt', p.name, !p.done));
-    else if (r.done) chip(r.bad ? 'oc-bad' : 'oc-ok', r.name + (r.tail || ''), false);
+    else if (r.done) chip(r.bad ? 'oc-bad' : 'oc-ok', r.name + (r.tail || '') + (r.post || ''), false);
     else if (r.late) late++;
     else if (r.rank >= OV_RANK.place) chip((r.attrs && !r.auto ? 'oc-box' : 'oc-dot') + (r.soft ? ' oc-soft' : ''), r.name, true, r);
     else more++;
@@ -8334,7 +8459,7 @@ function ovType(g) {
 // сейчас («сейчас 3»): подпись прижата вправо, поэтому у долга оно в её конце — «сейчас» всегда у правого края строки.
 function ovGoal(g) {
   const type = ovType(g), late = g.urgency === 'overdue';
-  let name, note, tail = '', short = '';
+  let name, note, tail = '', short = '', post = '';
   if (type === 'gem') {
     // «уровень камня: 5 → Похищение сущности»: имя — умение, за ним нужный уровень («· уровень 5»)
     name = ovLocal((g.fullTitle || '').split(' → ').slice(1).join(' → ') || g.title);
@@ -8342,9 +8467,16 @@ function ovGoal(g) {
     short = name + ' · ' + g.level;       // в свёрнутой строке группы «уровень камня» сказано один раз, справа
     note = g.label || g.kind || '';
   } else if (type === 'stat' && g.label) {
-    // «Гремящий скипетр — дух скипетра: от 120»: нужное число — хвостом
-    name = ovLocal((g.holderName ? g.holderName + ' — ' : '') + g.label);
-    tail = ': ' + g.level;
+    // «Гремящий скипетр — дух скипетра: от 120»: нужное число — хвостом. Цель по свойству игры без своей подписи
+    // (задание 2: сервер поставил нужное на место числа — fullTitle) — «от 10% увеличение урона …»: нужное не обрезается,
+    // режется текст до него и после него (post). Нужное берётся из fullTitle (statUnfill): порог внутри строки игры —
+    // свои слова перевода, знак — строки (поправки П1, П2)
+    const f = statUnfill(g.label, g.fullTitle), filled = !!f;
+    const pre = (g.holderName ? g.holderName + ' — ' : '') + (filled ? f[0] : g.label);
+    // пробел в конце имени строка в одну линию съела бы («Жезлы —от 10%»): он уходит в начало нужного
+    name = ovLocal(filled ? pre.trimEnd() : pre);
+    tail = filled ? (pre !== pre.trimEnd() ? ' ' : '') + f[1] : ': ' + g.level;
+    if (filled) post = f[2];
     note = g.kind || '';
   } else if (type === 'support' || type === 'stat') {
     name = ovLocal(type === 'stat' ? fullName(g) : g.fullTitle || g.title);
@@ -8377,7 +8509,7 @@ function ovGoal(g) {
   const hand = !locked && g.urgency !== 'closed' && !g.touch;
   const to = g.find ? (g.urgency === 'done' ? 0 : 1) : (g.status === 2 ? 0 : 2);
   return {id: 'g:' + g.id, type, late, ago: late ? g.late || 0 : 0, done: DONE_URG.includes(g.urgency), soft: !!g.soft && !late,
-    early: g.urgency === 'early', name, tail, short, note, fold,
+    early: g.urgency === 'early', name, tail, post, short, note, fold,
     auto: !!(g.auto || g.touch || (g.boss && g.expect && g.expect !== 'hand')),
     attrs: hand ? `data-goal="${esc(g.id)}" data-status="${to}" data-k="goal:${esc(g.id)}"` : ''};
 }
@@ -8407,10 +8539,15 @@ function ovRows(v) {
   }
   for (const g of c.goals || []) if (g.urgency !== 'expired') rows.push(ovGoal(g));
   for (const g of c.bosses || []) if (g.urgency !== 'expired') rows.push(bzOvGoal(ovGoal(g), g));
-  // босс зоны, где герой сейчас, которого на шаге нет, — такой же строкой без галочки
+  // Босс зоны вне плана (v.bz.zone) — строкой только на карте эндгейма (x.goal ставит программа: зона «Map…»): там
+  // босс — всегда цель, без него карта не закрыта. В кампании такого босса в списке нет: список поверх игры — цели
+  // плана, и строка босса с оценкой боя читалась как цель; его оценка — на странице программы (F7, «Босс зоны»): там
+  // она помогает решить, отклониться ли от плана. Их слова 2026-12-08 («Мрачные заросли», «Сгнивший друид»): «в полном
+  // окне оценка полезна даже если нет в плане… но в оверлее этого не должно быть это читается как цель»; «на картах,
+  // босс всегда "цель"… нужно строго разделять карты эндгейма и компании».
   if (v.bz && v.bz.hero) {
     for (const x of v.bz.zone || []) {
-      if (x.danger) rows.push({id: 'bz:' + x.key, type: 'bossfree', auto: true, name: ovLocal(x.name), note: bzOvNote(x.danger), bz: x.danger.lv});
+      if (x.goal && x.danger) rows.push({id: 'bz:' + x.key, type: 'bossfree', auto: true, name: ovLocal(x.name), note: bzOvNote(x.danger), bz: x.danger.lv});
     }
   }
   for (const g of (v.overdue || []).filter(g => !g.place).concat(v.missed || [])) rows.push(ovGoal(g));
@@ -8493,7 +8630,7 @@ function ovLines(v, whole) {
       const g = red.slice(OV_RED - 1), at = rows.indexOf(g[0]);
       rows = rows.filter(r => !g.includes(r));
       rows.splice(at, 0, {id: 'grp:late', type: 'late', late: true, rank: 0, group: true,
-        name: g.map(r => r.name + (r.tail || '')).join(', '),
+        name: g.map(r => r.name + (r.tail || '') + (r.post || '')).join(', '),
         note: T('опаздываю') + ' · ' + g.length + ' ' + plural(g.length, 'цель', 'цели', 'целей')});
     }
     const own = rows.filter(r => !r.late);
@@ -8506,7 +8643,7 @@ function ovLines(v, whole) {
         const g = by[big], at = rows.indexOf(g[0]), kind = r => r.fold || r.note, notes = new Set(g.map(kind));
         rows = rows.filter(r => !g.includes(r));
         rows.splice(at, 0, {id: 'grp:' + big, type: big, rank: g[0].rank, group: true,
-          name: g.map(r => r.short || r.name + (r.tail || '')).join(', '),
+          name: g.map(r => r.short || r.name + (r.tail || '') + (r.post || '')).join(', '),
           note: (notes.size === 1 ? kind(g[0]) + ' · ' : '') + g.length + ' ' + plural(g.length, 'цель', 'цели', 'целей')});
       }
     }
@@ -8539,7 +8676,9 @@ function ovListHtml(v, drop) {
         r.points.map(p => `<span class="ovp${p.done ? ' ok' : ''}"><i></i>${esc(p.name)}</span>`).join('') +
         `</span><span class="ovo">${esc(r.note)}</span></div>`;
     }
+    // нужное (tail) не обрезается; у цели по свойству текст после него (post) режется, как имя (задание 2)
     const text = `<span class="ovn">${esc(r.name)}</span>${r.tail ? `<span class="ovq">${esc(r.tail)}</span>` : ''}` +
+      (r.post ? `<span class="ovpt">${esc(r.post)}</span>` : '') +
       `<span class="ovo${r.bz && !r.done ? ' bz-ovl v-' + r.bz : ''}">${esc(r.done && !r.ghost ? T('сделано') : r.note)}</span>${bar(r)}`;
     if (r.group) return `<div class="ovr ${cls}" data-ov="${esc(r.id)}"><i class="ovd g"></i>${text}</div>`;
     if (!r.attrs) return `<div class="ovr ${cls}" data-ov="${esc(r.id)}"><i class="ovd"></i>${text}</div>`;
@@ -8562,9 +8701,12 @@ let ovEscKeep = false;           // карточка камня: этот Esc �
 function ovReport() {
   // at — время копии, которую окно рисует (ответ — предмета, карточка — камня): пока у программы копия новее, окно над
   // игрой не показывается — прежнее у нового предмета не встаёт (задание 36)
-  let h = 0, edge = '', at = null;
+  let h = 0, edge = '', at = null, press = null;
   const spots = [];        // где окно ловит мышь без Alt: у ответа — кнопки, у карточки камня — вся она
+  // слово окна «СЧИТАЮ», которое программа рисует сама в миг F2 (там, где встанет ответ), — на языке страницы
+  const label = OV === 'answer' ? T('СЧИТАЮ') : null;
   if (OV === 'list') { const el = $('#ovl'); h = el ? Math.ceil(el.getBoundingClientRect().height) : 0; }
+  else if (OV === 'xp') { const el = $('#xpc'); h = el ? Math.ceil(el.getBoundingClientRect().height) : 0; }
   else if (OV === 'tree') h = ovTreeOn ? Math.ceil($('#pts').getBoundingClientRect().height) : 0;
   else if (OV === 'way') {
     const el = $('#way');
@@ -8587,16 +8729,20 @@ function ovReport() {
         const r = b.getBoundingClientRect();
         if (r.width > 2 && r.height > 2) spots.push([Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]);
       }
+      // кнопка клавиши «Сравнить / Надеть» (F2): в миг F2 программа сама рисует её нажатой, не дожидаясь страницы
+      const kb = el.querySelector('button[data-k="wear"]'), kr = kb && kb.getBoundingClientRect();
+      if (kr && kr.width > 2 && kr.height > 2) press = [Math.round(kr.left), Math.round(kr.top), Math.round(kr.width), Math.round(kr.height)];
     }
   }
   if (OV === 'way' && !h) ovAsk = 0;
   // список говорит и то, сколько строк имён он считает разрешёнными: программа сверяет со своим счётом (ovRoom)
   const room = OV === 'list' ? ovFoldRows : null, keys = OV === 'way' ? ovAsk : 0;
   const ratio = window.devicePixelRatio || 1;
-  const msg = OV + ':' + h + ':' + ratio + ':' + spots.join(';') + ':' + room + ':' + keys + ':' + edge + ':' + at;
+  const msg = OV + ':' + h + ':' + ratio + ':' + spots.join(';') + ':' + room + ':' + keys + ':' + edge + ':' + at + ':' +
+    press + ':' + label;
   if (msg === ovSent) return;
   const api = window.pywebview && window.pywebview.api;
-  if (api && api.box) { ovSent = msg; api.box(OV, h, ratio, spots, room, keys, edge, at); }
+  if (api && api.box) { ovSent = msg; api.box(OV, h, ratio, spots, room, keys, edge, at, press, label); }
 }
 // Окно дерева поверх игры: что брать за свободные очки — названия, что узел даёт, кусок карты с номерами (то же окно,
 // что на странице открывается при новом очке: ptsHtml). Видно только пока зажат Alt. Пока очки есть, Alt показывает и
@@ -8653,6 +8799,9 @@ function ovRender(v) {
     wayUpdate(v);
     shutCheck(v);
     popPlace();
+  } else if (OV === 'xp') {
+    const html = Q(xpcHtml(v));
+    if ($('#app').innerHTML !== html) $('#app').innerHTML = html;
   } else {
     // свёрнутый список: имена не вошли в свои строки — первые по порядку уходят в число, пока не войдут
     for (let drop = 0; ; drop++) {
@@ -8847,7 +8996,7 @@ function render() {
     (keyHas('app') ? `<span title="${esc(keyTip('app') || T('Окно программы — вперёд, и обратно в игру'))}">${keyCap('app')}${T('программа ↔ игра')}</span>` : '') +
     (ovOn ? `<span title="${esc(T('Окна поверх игры мышь не ловят: нажатие проходит в игру. С зажатым Alt по ним можно нажимать'))}"><i class="kk">Alt</i>${T('+ нажатие — отметить')}</span>` : '') +
     '</div>' : '';
-  h += `<div class="top"><div><div class="zname">${z ? esc(z.name) + `<span class="zkind">${z.town ? T('город') : zoneWord(z.level)}</span>` : T('Жду лог игры')}</div>` +
+  h += `<div class="top"><div><div class="zname">${z ? esc(z.name) + `<span class="zkind">${z.town ? T('город') : zoneWord(z.level)}</span>` + xpChip(v) : T('Жду лог игры')}</div>` +
     `<div class="zmeta"${runTip}>${z ? heroLine(v.hero) : T('герой ещё не найден в логе')}</div>` +
     `${z ? xpLine(v) : ''}</div>` +
     // время скрыто (окно «Настройки») — под названием зоны только подсказки клавиш; иначе — часы и «Пауза» под ними
@@ -9037,14 +9186,39 @@ function tick() {
   if (ot) ot.outerHTML = ovTime(V);
 }
 
+// Нажатие — ответ на месте сразу (разбор 2026-12-10, их слова: «где видано чтобы между нажатием кнопки и реакцией мы
+// фризим поток?»): кнопка «нажата» (busy) в миг щелчка и остаётся такой, пока не пришло состояние после ответа
+// программы, — и после перерисовки страницы: новый элемент той же кнопки (те же data-признаки) получает метку снова.
+const PEND = new Map();     // нажатие -> {el, sel — та же кнопка после перерисовки, back — программа ответила}
+function busySel(el) {
+  const d = [...el.attributes].filter(a => a.name.startsWith('data-')).map(a => `[${a.name}="${CSS.escape(a.value)}"]`);
+  return d.length ? el.tagName.toLowerCase() + d.join('') : null;
+}
+function busyApply() {
+  for (const p of PEND.values()) if (p.sel) document.querySelectorAll(p.sel).forEach(e => e.classList.add('busy'));
+}
+function busyDone(key, p) {
+  if (PEND.get(key) !== p) return;
+  PEND.delete(key);
+  p.el.classList.remove('busy');
+  if (p.sel) document.querySelectorAll(p.sel).forEach(e => e.classList.remove('busy'));
+}
 function send(body, el) {
   const key = el.dataset.k || JSON.stringify(body), now = Date.now();
   if (lock[key] && now - lock[key] < 700) return;
   lock[key] = now;
+  const p = {el, sel: busySel(el), back: false};
+  PEND.set(key, p);
   el.classList.add('busy');
   fetch('/api/mark', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
     .catch(() => {})
-    .finally(() => el.classList.remove('busy'));
+    .finally(() => {
+      // программа ответила: метка — до следующего состояния (оно несёт перемену); нажатие, что ничего не меняет, —
+      // не дольше 1,5 с
+      p.back = true;
+      setTimeout(() => busyDone(key, p), 1500);
+    });
+  setTimeout(() => busyDone(key, p), 15000);
 }
 
 document.addEventListener('click', e => {
@@ -9424,9 +9598,10 @@ document.documentElement.addEventListener('pointerleave', () => { if (tileOver) 
 RV.boxes();
 
 function connect() {
-  const es = new EventSource(langUrl('/api/events'));
+  const es = stream(langUrl('/api/events'));
   es.onmessage = e => {
     V = JSON.parse(e.data);
+    takeFill(V.statFill);      // свойства с одним местом числа и знак их строки (задание 2): у лёгкого шага — прежние
     // обновление программы изменилось (нашлась версия, идёт загрузка) — шапка спрашивает сразу, не дожидаясь минуты
     if (V.update && V.update.stamp !== UPD.seen) { UPD.seen = V.update.stamp; updLoad(); }
     // часы программы — по мигу отправки (sent), а не по now: now — миг, о котором состояние, и у лёгкого шага новой
@@ -9436,6 +9611,9 @@ function connect() {
     skew = (V.sent != null ? V.sent : V.now) - Date.now() / 1000;
     live = true;
     render();
+    // состояние после ответа программы на нажатие — нажатие исполнено; прочие нажатия остаются «нажатыми»
+    for (const [k, p] of [...PEND]) if (p.back) busyDone(k, p);
+    busyApply();
   };
   es.onerror = () => { if (live) { live = false; render(); } };
 }

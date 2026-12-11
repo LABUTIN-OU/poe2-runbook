@@ -101,7 +101,7 @@ class ChoiceTest(unittest.TestCase):
         # у стата — из чего он складывается: строки свойств словами игры; у стата с собственным свойством вещи —
         # его название и строки, которые уже внутри этого числа
         parts = {c['id']: c['parts'] for c in d['catalog']}
-        self.assertEqual(parts['life'], {'lines': ['# к максимуму здоровья'], 'void': ['Maximum Life is 1']})
+        self.assertEqual(parts['life'], {'lines': ['# к максимуму здоровья'], 'keys': ['life'], 'void': ['Maximum Life is 1']})
         self.assertEqual((parts['armour']['prop'], parts['armour']['local']), ('Броня', ['# к броне', '#% повышение брони']))
         self.assertEqual(parts['res_cold']['cap'], 75)
         # версии деревьев билда — выбор для этапа; у версии дерева героя — какой стат она обнуляет,
@@ -265,18 +265,18 @@ class ServerTest(unittest.TestCase):
         if not self.app.catalog or not self.app.catalog.get('stats'):
             self.skipTest('каталог данных игры не собран')
         # этапы прежнего вида программа перевела при загрузке — и в файле, один раз, с резервной копией: этап назвал всё
-        # сам, список статов — группами. Слот у билда один, и всё, что он несёт, программа считала редким (его несут
-        # не больше трёх слотов): сопротивление и здоровье встали в «решают по порядку» в своём порядке
+        # сам, список статов — группами. Слоты плана — десять мест игры (places): сопротивление и здоровье несут многие
+        # из них, редкими они не стали — «складываются»
         moved = json.loads(self.build.read_bytes().decode('utf-8'))
         self.assertEqual(moved['stages'], [{'id': 'start', 'name': 'Кампания', 'tree': 'early', 'attrs': [],
-                                            'stats': {'order': ['res_cold', 'life'], 'sum': [], 'tie': []}}])
+                                            'stats': {'order': [], 'sum': ['res_cold', 'life'], 'tie': []}}])
         self.assertEqual({k: v for k, v in moved.items() if k != 'stages'}, {k: v for k, v in json.loads(BUILD).items() if k != 'stages'})
         kept = list((Path(self.tmp.name) / 'backup').glob('build.before-stages-*.json'))
         self.assertEqual((len(kept), kept[0].read_bytes()), (1, BUILD.replace('\n', '\r\n').encode('utf-8')))
         d = self.app.build_view()
         self.assertEqual((d['stages'], [s['id'] for s in d['steps']], d['problems']),
                          ([{'id': 'start', 'name': 'Кампания', 'from': None, 'tree': 'early', 'atlas': None, 'ascendancy': None, 'kind': None,
-                            'attrs': [], 'stats': {'order': ['res_cold', 'life'], 'sum': [], 'tie': []}, 'slotStats': {}}],
+                            'attrs': [], 'stats': {'order': [], 'sum': ['res_cold', 'life'], 'tie': []}, 'slotStats': {}}],
                           ['riverbank', 'clearfell', 'maps'], []))
         # шесть баз защиты из данных игры — те же, что кнопки фильтра
         self.assertEqual([k['id'] for k in d['kinds']],
@@ -591,11 +591,11 @@ class GoalServerTest(unittest.TestCase):
         data = json.loads(text)
         self.assertEqual([g['id'] for g in data['goals']], ['skill-bomb', 'support-area', 'gem3-bomb', 'gem4-bomb', 'gold'])
         self.assertEqual(data['goals'][1]['need'], 'maps')
-        # файл был старого вида: вместе с целями в новый вид переписаны и слоты — у слота периоды (wear)
+        # файл был старого вида (слоты записал автор): вместе с целями он переписан в новый — слотов в нём нет, это
+        # места игры (places), цели стоят в них
         was = json.loads(before)
         self.assertEqual({k: v for k, v in data.items() if k not in ('goals', 'slots')}, {k: v for k, v in was.items() if k not in ('goals', 'slots')})
-        self.assertEqual(data['slots'], [{'id': 'weapon', 'name': 'Оружие', 'wear': [{'from': 'clearfell', 'classes': ['Sceptre']}]},
-                                         {'id': 'body', 'name': 'Доспех', 'wear': [{'classes': ['Body Armour']}]}])
+        self.assertEqual(data['slots'], [])
         self.assertNotIn('\n', text.replace('\r\n', ''))                       # переводы строк файла сохранены
         self.assertEqual(len(list((Path(self.tmp.name) / 'backup').glob('build.build-*.json'))), 1)
         # план перечитан: страница маршрута видит новый срок и новую ступень уровня

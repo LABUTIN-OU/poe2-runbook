@@ -62,9 +62,11 @@ class BuildTest(unittest.TestCase):
         lv = self.body['levels']
         self.assertEqual({k: len(v) for k, v in lv.items()},
                          {k: 100 for k in ('damage', 'minionDamage', 'life', 'armour', 'evasion', 'accuracy',
-                                           'ailment')})
+                                           'ailment', 'experience')})
         # DefaultMonsterStats 68: Damage 233,12, MinionDamage 968,76, MonsterLife 8257
         self.assertEqual((lv['damage'][67], lv['minionDamage'][67], lv['life'][67]), (233.12, 968.76, 8257))
+        # опыт за обычного монстра растёт с его уровнем: 27-го — 1252, 68-го — 28634 (Experience)
+        self.assertEqual((lv['experience'][26], lv['experience'][67]), (1252, 28634))
 
     def test_skeleton_links_by_name(self):
         links = self.body['minions']

@@ -40,6 +40,7 @@
 import json
 import re
 from pathlib import Path
+import core
 from i18n import tr
 
 # ступени опасности по возрастанию и сумма очков, с которой каждая начинается, если база знаний молчит
@@ -304,35 +305,14 @@ def _num(x):
     return '%g' % x
 
 
-def xp_band(level):
-    """На сколько уровней зона может отличаться от героя без штрафа к опыту: 3 и ещё 1 за каждые 16 уровней."""
-    return 3 + level // 16
-
-
-def xp_note(cat, area, hero_level):
-    """Что тир камня значит для опыта героя: None — опыт идёт целиком и запас есть.
-
-    low — зона ниже полосы без штрафа: опыт режется; from — с какого тира штрафа нет (None — такого тира
-    уже не бывает: герой перерос все камни). edge — камень последний без штрафа: at — уровень героя,
-    с которого штраф появится и на нём, from — с какого тира его тогда не будет. high — зона выше полосы
-    (опыт тоже режется).
-    Штраф — только к получаемому опыту: меньше нуля он не уходит, на добычу и очки атласа не влияет."""
+def xp_note(cat, area, hero_level, exp=None):
+    """Опыт за убийство на тире камня: {'pct'} — 100% — монстр уровня героя (core.xp_kill; exp — таблица опыта игры, без
+    неё — только штраф), или None — уровень героя неизвестен. Справка одной цифрой, всегда тихо: ни прогнозов «с какого
+    уровня», ни советов тира (защита — раньше опыта). Штраф — только к получаемому опыту: меньше нуля он не уходит, на
+    добычу и очки атласа не влияет."""
     if not hero_level:
         return None
-    tiers = ((cat or {}).get('waystones') or {}).get('tiers') or {}
-    by_area = {t['area']: int(n) for n, t in tiers.items()}
-    lowest = hero_level - xp_band(hero_level)
-    if area < lowest:
-        return {'state': 'low', 'from': by_area.get(lowest)}
-    if area > hero_level + xp_band(hero_level):
-        return {'state': 'high'}
-    if area == lowest:
-        at = hero_level + 1
-        while at - xp_band(at) <= area and at < 100:
-            at += 1
-        if at - xp_band(at) > area:
-            return {'state': 'edge', 'at': at, 'from': by_area.get(at - xp_band(at))}
-    return None
+    return {'pct': core.xp_kill(hero_level, area, exp)}
 
 
 def gem_levels(cat, area):
@@ -379,7 +359,7 @@ def hit_note(pct, st, hero):
     return {'k': 'none'}
 
 
-def judge(cat, know, stone, hero_level=None, traits=(), lang=None, more=None, hero=None):
+def judge(cat, know, stone, hero_level=None, traits=(), lang=None, more=None, hero=None, exp=None):
     """Ответ по камню для страницы.
 
     verdict — ступень опасности: easy (легко), fair (сносно), hard (тяжело), deadly (смертельно) — по
@@ -448,5 +428,5 @@ def judge(cat, know, stone, hero_level=None, traits=(), lang=None, more=None, he
     gems = gem_levels(cat, stone['area'])
     return {'at': stone.get('at'), 'name': stone.get('name'), 'tier': stone['tier'], 'area': stone['area'],
             'hero': hero_level or None, 'over': over, 'verdict': verdict, 'score': score, 'rows': rows,
-            'note': note, 'xp': xp_note(cat, stone['area'], hero_level), 'gems': gems,
+            'note': note, 'xp': xp_note(cat, stone['area'], hero_level, exp), 'gems': gems,
             'gemNeed': gem_needs(cat, gems), 'by': 'hero' if more is not None else 'table'}

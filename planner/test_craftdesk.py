@@ -24,6 +24,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pinned  # noqa: E402
 import craftdesk  # noqa: E402
 import craftpath  # noqa: E402
 import craftplan  # noqa: E402
@@ -517,6 +518,7 @@ class DeskTest(DeskCase):
                             req='Требуется: Уровень 1, %d Сила' % have))
         self.assertEqual(cell()['kind'], 'need')
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_what_to_look_for_and_one_place_to_catch_it(self):
         """Доспех: голая база Нечестивого облачения — род ES ближе к плановому (ES), чем надетый AR/ES; энергощит 171 против
         50 разных составов защит не сравнивается (поправка 2 ведущей, 01.12); у надетого
@@ -869,6 +871,7 @@ class PlaceRulesTest(DeskCase):
     def name(self, code):
         return craftdesk.zone_name(self.cat, code, 'ru')
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_place_is_for_the_base_the_row_names(self):
         """А: место ищется для базы, которую строка называет (её уровень выпадения): «Кольцо с рубином» падает с 8-го —
         Клирфелл (ур. 5) ему не место, хоть кольца там и падают; младший уровень набора баз — только у «любая база»."""
@@ -890,6 +893,7 @@ class PlaceRulesTest(DeskCase):
         none = d.place(page, None, None, ruby['level'])
         self.assertEqual((none['kind'], none['lo']), ('none', self.cat['areas']['P1_3']['level']))
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_named_tier_lands_on_the_item_of_the_place(self):
         """Б: у строки с ключом «от N» место не ниже уровня свойства младшей ступени, что даёт «от N» (их перчатки:
         «энергощит от +80» ложится с 60-го — «Воды Хаталя» 59-го уровня места не дают); так же у порога нужды на удачу (у
@@ -916,6 +920,7 @@ class PlaceRulesTest(DeskCase):
         self.assertEqual(str(d.place(page, lambda m: True, None, 1)['name']), self.name('P1_3'))
         self.assertEqual(str(d.place(page, lambda m: True, None, two)['name']), self.name('P1_3'))
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_a_sure_row_is_where_the_hero_plays(self):
         """В: строке без условия ловли (база наверняка) — где герой играет сейчас: зона его шага; база там не падает или
         его шаг в городе — старшее доступное место, при равных — ближе к герою по маршруту; «нижний край» к ней не
@@ -954,6 +959,7 @@ class PlaceRulesTest(DeskCase):
             self.assertEqual(gamedata.no_return(p), frozenset())
             self.assertEqual(gamedata.no_return(Path(tmp) / 'нет.json'), frozenset())
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_a_belt_is_not_sought_where_it_has_fewer_charm_slots(self):
         """Д: новый пояс не ищется там, где у него ячеек оберегов бывает меньше, чем на надетом (poe2wiki, Belt: уровень
         предмета 1–29 — одна, 30–59 — до двух, 60+ — до трёх; правила игры beltCharmSlots), а в «Поиске» — серой строкой
@@ -1029,6 +1035,7 @@ class PlaceRulesTest(DeskCase):
         belt = {r['slot']: r for g in d.slots(itemcopy.slot_rows(self.app.view())).values() for r in g}['belt']
         self.assertTrue(belt['base'])
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_a_catch_row_starts_where_the_hero_plays(self):
         """Ж (дополнение 2, ответ автора 03.12: «эти 3 процента никогда не окупаются на самом деле, кроме каких-то
         крайних случаев»): у строки с условием ловли первым — место, где герой играет сейчас, как в правиле В, и шанс этого
@@ -1266,6 +1273,7 @@ class RoundTwoTest(DeskCase):
     синий предмет хуже надетого — база на шаг дальше белой; ответ о предмете — одна мысль словами игрока, согласованная
     со строкой слота; «Слоты» — что искать и где; значки ресурсов — только когда картинка есть."""
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_next_tier_is_later_with_its_place(self):
         """Ступень ключа выше той, что падает сейчас, — серой строкой с местом, откуда она начинается: на картах — тир,
         в кампании — первая зона маршрута, где предметы её уровня уже падают. Выше ступени нет — строки нет. Герой на
@@ -2699,6 +2707,7 @@ class WaitTest(DeskCase):
         args[6], args[7] = ilvl, 5
         return craftdesk.Desk(*args, lang='ru', **kw)
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_free_places_and_nothing_falls(self):
         """Доспех в работе, свободны префикс и два суффикса, предметы падают с зон 1-го уровня: ни Сфера возвышения, ни
         кость не падают — «Пока нечем · свободны 1 префикс и 2 суффикса · позже: Сфера возвышения — с зоны «…»» (в
@@ -2982,6 +2991,7 @@ class ZoneAheadTest(DeskCase):
     с уровнем от N — как у «позже: от +N»); на картах — «с карт TN»; впереди на маршруте зоны такого уровня нет — уровнем
     («с зон N-го уровня»): у интерлюдий данные игры знают только младший уровень, «с карт» было бы неправдой."""
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_first_zone_ahead_by_name(self):
         d = self.served()
         steps = d.plan['steps']
@@ -3196,6 +3206,7 @@ class PlayedRunTest(Task11Case):
     (Чернолесье 62, Волчья крепость 63), второй — только до Чернолесья (58); берётся первый — он прошёл дальше."""
     log_text = played_log('0.5.5h', '0.5.5h', [INTERLUDES, [('30:00', 58, 'P1_3', 'Чернолесье')]])
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_levels_of_the_played_run(self):
         with self.app.cond:
             got = self.app.played_levels()
@@ -3944,6 +3955,7 @@ class OrbSocketTest(DeskCase):
             with mock.patch.object(craftdesk.Desk, 'need_slots', lambda self_: {slot: ['res_fire']}):
                 self.assertIsNone(d3.grow_fix(key, d3.worn[key]['item']))
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_an_insert_falls_only_from_the_zone_list(self):
         """Раздел 2а, пункт 4 (данные — задание 46 каталога): вставка «падает» — в sockets.zone и без ограничения числа
         (sockets.limit); ключей нет (старый каталог) — как прежде."""
@@ -4504,6 +4516,7 @@ class CraftLaterTest(DeskCase):
     def said(self, d, name, where):
         return 'позже: %s — %s' % (self.ru(d.game.name(name)), where)
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_a_stronger_base_of_the_kind_names_its_base_and_place(self):
         """Событие «база»: наименьший уровень выпадения выше нынешнего, на котором лучшая по энергощиту база рода сильнее
         нынешней, — лестницей рода: шлем — Чародейская тиара (T6), Тиара Камасы (T11), Фамильная тиара (T16); перчатки и
@@ -5872,18 +5885,26 @@ class DropsTest(DeskCase):
         self.assertGreater(seen, 2000)
 
     def test_the_authors_three_bases_at_65(self):
-        """Герой автора на предметах 65-го: прежнее правило называло «Гербовый щит божества», «Тиару волшебника» и
-        «Украшенные перчатки» — обычным предметом их не найти; настоящие — с тем же энергощитом."""
+        """Герой автора на предметах 65-го. В 0.5.5 «Гербовый щит божества», «Тиару волшебника» и «Украшенные перчатки»
+        обычным предметом было не найти — правило называло базы с тем же энергощитом, что падали («Intricate Crest
+        Shield», «Skycrown Tiara», «Grim Gloves»). В 1.0 эти три базы падают (список GGG «Full Release Item Filter
+        Information», catalog/extra/drops.json, блок post) — правило называет их самих; прежние три падают по-прежнему
+        и дают столько же."""
         d = self.desk()
         best = lambda cls, kind: d.best_base(d.searchable(class_bases(d.cat, cls, kind)), 'es', 65)  # noqa: E731
         got = [best('Shield', 'str_int_armour'), best('Helmet', 'int_armour'), best('Gloves', 'int_armour')]
-        self.assertEqual([(b['name'], v) for b, v in got], [('Intricate Crest Shield', 31), ('Skycrown Tiara', 90), ('Grim Gloves', 45)])
-        old = {b['name']: b.get('drop') for b in d.cat['bases'].values()}
-        self.assertEqual([old['Deified Crest Shield'], old['Magus Tiara'], old['Adorned Gloves']], ['-', 'd', '-'])
+        self.assertEqual([(b['name'], v) for b, v in got], [('Deified Crest Shield', 31), ('Magus Tiara', 90), ('Adorned Gloves', 45)])
+        flag = {b['name']: b.get('drop') for b in d.cat['bases'].values()}
+        self.assertEqual([flag[n] for n in ('Deified Crest Shield', 'Magus Tiara', 'Adorned Gloves',
+                                            'Intricate Crest Shield', 'Skycrown Tiara', 'Grim Gloves')], ['n'] * 6)
+        rule = json.loads((Path(craftdesk.__file__).resolve().parent.parent / 'catalog' / 'extra' / 'drops.json').read_text(encoding='utf-8'))
+        was = {k.rsplit('/', 1)[-1]: v[0] for k, v in rule['post']['set'].items()}
+        self.assertEqual([was['FourShieldStrInt11'], was['FourHelmetInt11'], was['FourGlovesInt8']], ['-', 'd', '-'])
 
     def test_the_slot_searches_only_dropping_bases(self):
-        """Строки слотов: базы слота (slot_base) — только падающие; надетая синяя «Тиара волшебника» (база, что не
-        падает) меряется как раньше — у окна есть ответ надетому. Каждая запись правила — база каталога."""
+        """Строки слотов: базы слота (slot_base) — только падающие; надетая синяя «Тиара волшебника» меряется и на
+        базе, что не падает (так было в 0.5.5; в 1.0 она падает — признак на время проверки ставится прежним) — у окна
+        есть ответ надетому. Каждая запись правила — база каталога."""
         d = self.served()
         for s in d.at['slots']:
             sb = d.slot_base(s['id'])
@@ -5892,9 +5913,13 @@ class DropsTest(DeskCase):
                 self.assertEqual(sb['base'].get('drop'), 'n', s['id'])
         key = d.keys['helmet']
         item = d.worn[key]['item']
-        self.assertEqual((item['base_en'], next(b['drop'] for b in d.cat['bases'].values() if b.get('name') == 'Magus Tiara')),
-                         ('Magus Tiara', 'd'))
-        self.assertIsNotNone(d.answer('helmet', key, item, 'worn'))
+        tiara = next(b for b in d.cat['bases'].values() if b.get('name') == 'Magus Tiara')
+        self.assertEqual((item['base_en'], tiara['drop']), ('Magus Tiara', 'n'))
+        tiara['drop'] = 'd'
+        try:
+            self.assertIsNotNone(d.answer('helmet', key, item, 'worn'))
+        finally:
+            tiara['drop'] = 'n'
         rule = json.loads((Path(craftdesk.__file__).resolve().parent.parent / 'catalog' / 'extra' / 'drops.json').read_text(encoding='utf-8'))
         keys = set(d.cat['bases'])
         self.assertFalse([k for k in rule['flags'] if k not in keys])

@@ -93,6 +93,27 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = (url, init) => String(url).endsWith('/schema.min.json')
   ? Promise.resolve(new Response(schema, { status: 200, headers: { 'content-type': 'application/json' } }))
   : realFetch(url, init);
+// Списки спрайтов (Art/UI…Images….txt) pathofexile-dat читает всегда, даже когда картинок не просят. Списка в новой
+// версии игры нет (1.0.0.1: Art/UIDivinationImages.txt) — выгрузка падала вся. Наши файлы в спрайтах не лежат:
+// вместо отсутствующего списка — список из одной пустой записи. Другого файла нет — отказ, как и был.
+const SPRITE_LIST = /^Art\/UI\w*Images\d*\.txt$/;
+try {
+  const util = await import(new URL('../bundles/load-util.js', pathToFileURL(cli)).href);
+  const realContents = util.FileLoader.prototype.getFileContents;
+  util.FileLoader.prototype.getFileContents = async function (fullPath) {
+    try {
+      return await realContents.call(this, fullPath);
+    } catch (e) {
+      if (e && e.name === 'NoFileInfoError' && SPRITE_LIST.test(fullPath)) {
+        console.log(`Sprite list is absent in this patch, skipped: ${fullPath}`);
+        return '"-" "-" 0 0 0 0';
+      }
+      throw e;
+    }
+  };
+} catch (e) {
+  console.log(`Sprite list guard is not set: ${e && e.message}`);
+}
 await import(pathToFileURL(cli).href);
 '''
 # размер в байтах столбца строки таблицы (pathofexile-dat: dat/header.js, dat/reader.js)
@@ -392,6 +413,30 @@ def check_schema(schema, spec, fmt=SCHEMA_FORMAT):
     return out, widths
 
 
+def soft_known(schema, spec):
+    """Мягкие столбцы (ключ soft в dat-export.json), которые схема знает: {таблица: [столбцы]}. Столбца нет в схеме —
+    его нет и в запросе программе выгрузки (иначе встала бы вся выгрузка), и в таблицах: ни замечания, ни отказа —
+    check_schema их не смотрит. Ключа soft нет — пусто: выгрузка как до 11.12.2026."""
+    out = {}
+    for t in spec['tables']:
+        soft = list(t.get('soft') or ())
+        sch = table_schema(schema, t['name']) if soft else None
+        if sch is None:
+            continue
+        names = {c.get('name') for c in sch.get('columns') or []}
+        have = [c for c in soft if c in names]
+        if have:
+            out[t['name']] = have
+    return out
+
+
+def soft_note(spec, soft):
+    """Строка о мягких столбцах: какие выгружаются, каких в схеме нет; мягких в dat-export.json нет — None."""
+    rows = ['%s.%s — %s' % (t['name'], c, 'выгружается' if c in (soft.get(t['name']) or ()) else 'в схеме нет')
+            for t in spec['tables'] for c in t.get('soft') or ()]
+    return 'мягкие столбцы: %s' % '; '.join(rows) if rows else None
+
+
 def schema_note(schema, body):
     made = schema.get('createdAt')
     when = time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(made)) if isinstance(made, (int, float)) else '?'
@@ -438,9 +483,11 @@ def check_widths(files_dir, widths):
     return out
 
 
-def config_for(patch, spec):
-    """config.json программы выгрузки: таблицы и файлы из dat-export.json и сами файлы таблиц (для сверки ширины)."""
-    return {'patch': patch, 'tables': [{'name': t['name'], 'columns': list(t['columns'])} for t in spec['tables']],
+def config_for(patch, spec, soft=None):
+    """config.json программы выгрузки: таблицы и файлы из dat-export.json и сами файлы таблиц (для сверки ширины); soft —
+    мягкие столбцы, которые схема знает (soft_known): только они идут в запрос."""
+    return {'patch': patch, 'tables': [{'name': t['name'], 'columns': list(t['columns']) + list((soft or {}).get(t['name']) or ())}
+                                       for t in spec['tables']],
             'files': list(spec.get('files') or []) + [table_file(t['name']) for t in spec['tables']]}
 
 
@@ -470,12 +517,16 @@ def run_export(node, cli, schema_path, export, log, popen=subprocess.Popen, time
                     if time.time() - last > 15:
                         say('   … скачано пакетов: %d' % bundles)
                         last = time.time()
-                elif line.startswith(('Loading bundles index', 'Loading schema', 'Creating new bundle cache')) \
+                elif line.startswith(('Loading bundles index', 'Loading schema', 'Creating new bundle cache',
+                                      'Sprite list')) \
                         or RE_TROUBLE.search(line):
                     say('   %s' % line.rstrip())
             code = proc.wait()
         finally:
             watchdog.cancel()
+            close = getattr(proc.stdout, 'close', None)
+            if close:
+                close()
         if fired:
             fh.write('\n(catalog/dat_fetch.py: выгрузка снята — не уложилась в %d с)\n' % timeout)
             code = code or 1
@@ -589,9 +640,13 @@ def fetch(args, root, timing):
     work = open_work(args.work, root)
     say('== рабочая папка: %s' % work)
     node, cli, versions, schema, body, schema_path, widths = prepare_tools(args, work, timing, got)
+    soft = soft_known(schema, spec)
+    soft_line = soft_note(spec, soft)
+    if soft_line:
+        say('== %s' % soft_line)
     export = work / 'export'
     export.mkdir(exist_ok=True)
-    (export / 'config.json').write_text(json.dumps(config_for(patch, spec), ensure_ascii=False, indent=1),
+    (export / 'config.json').write_text(json.dumps(config_for(patch, spec, soft), ensure_ascii=False, indent=1),
                                         encoding='utf-8')
     say('== выгрузка: pathofexile-dat %s, %s (индекс ~115 МБ и пакеты ~300 МБ; кэш — %s)' % (
         versions.get(DAT_PACKAGE, '?'), CDN % patch, export / '.cache'))
@@ -650,10 +705,12 @@ def fetch(args, root, timing):
                 schema_note(schema, body), len(widths) - len(taken), len(widths),
                 '; принято вручную (--accept-width): %s' % ', '.join(n for n, _, _ in taken) if taken else ''),
             'Скачано с %s: индекс %d байт, пакетов %d, всего %d байт.' % (CDN % patch, got['index'], bundles, got['cdn'])]
+    if soft_line:
+        head.append(soft_line[0].upper() + soft_line[1:] + '.')
     put_dest(pack, dest, '\n'.join(head) + '\n')
     say('== таблицы: %s' % dest)
     return {'patch': patch, 'dest': str(dest), 'versions': versions, 'schema': schema.get('createdAt'),
-            'accepted': [n for n, _, _ in taken], 'downloaded': got, 'work': str(work)}
+            'accepted': [n for n, _, _ in taken], 'soft': soft, 'downloaded': got, 'work': str(work)}
 
 
 def main(argv=None):

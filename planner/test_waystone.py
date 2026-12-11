@@ -205,22 +205,33 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(judged(stone([]), hero=None)['over'], 0)                  # уровень героя неизвестен
 
     def test_tier_and_experience(self):
-        """Опыт идёт целиком, пока зона отличается от героя не больше чем на 3 + уровень // 16. Камень ниже
-        этой полосы — штраф (с какого тира его нет); последний камень без штрафа — с какого уровня героя
-        штраф дойдёт и до него."""
+        """Опыт полный в зонах от уровня героя до уровня героя + запас недокачки (core.xp_pct: правило игры). Камень
+        ниже героя — штраф с первого уровня: сколько процентов останется и с какого тира опыт полный; камень выше
+        запаса — сколько процентов и с какого уровня героя опыт полный."""
+        one = lambda hero: judged(stone([], name='Путевой камень (Ур. 1)', rarity='Обычный'), hero=hero)['xp']    # noqa: E731
         ten = lambda hero: judged(stone([], name='Путевой камень (Ур. 10)', rarity='Обычный'), hero=hero)['xp']   # noqa: E731
         four = lambda hero: judged(stone([]), hero=hero)['xp']                                                   # noqa: E731
-        self.assertIsNone(four(69))                               # герой 69: без штрафа зоны 62–76
-        self.assertEqual(four(82), {'state': 'low', 'from': 10})  # герой 82: без штрафа с зоны 74 — это камень 10
-        # камень 10 — последний без штрафа; с 83-го штраф и на нём (камня 11 в этом маленьком каталоге нет)
-        self.assertEqual(ten(82), {'state': 'edge', 'at': 83, 'from': None})
-        # герой 75: без штрафа зоны с 68 — камень 4 последний; с 76-го без штрафа с зоны 69 (здесь такого камня нет)
-        self.assertEqual(four(75), {'state': 'edge', 'at': 76, 'from': None})
-        self.assertIsNone(ten(81))                                # ещё есть запас в один тир
-        self.assertEqual(ten(60), {'state': 'high'})              # зона выше полосы — опыт тоже режется
-        self.assertEqual(four(95), {'state': 'low', 'from': None})   # герой перерос все камни: тира без штрафа нет
+        # одна цифра, без прогнозов «с какого уровня» (их слова 2026-12-10: «зачем мне это?»)
+        self.assertEqual(four(68), {'pct': 100})                  # камень 4 — зона 68, вровень с героем
+        self.assertEqual(four(62), {'pct': 100})                  # герой 62: запас 6 — без штрафа до зоны 68
+        self.assertEqual(ten(67), {'pct': 100})                   # герой 67: запас 7 — без штрафа до зоны 74
+        self.assertEqual(four(69), {'pct': 98})                   # зона на уровень ниже героя
+        self.assertEqual(one(68), {'pct': 77})
+        self.assertEqual(four(75), {'pct': 28})
+        self.assertEqual(four(61), {'pct': 98})                   # зона на уровень выше запаса
+        self.assertEqual(ten(60), {'pct': 17})
         self.assertIsNone(four(None))
-        self.assertEqual([waystone.xp_band(n) for n in (1, 15, 16, 60, 81, 96)], [3, 3, 4, 6, 8, 9])
+
+    def test_experience_per_kill_on_the_stone(self):
+        """С таблицей опыта игры — мерка опыта за убийство (core.xp_kill: 100% — монстр уровня героя): монстр карты
+        выше героя жирнее, и опыт за него больше 100%, пока штраф не съест прибавку."""
+        import test_core
+        exp = test_core.EXP_05
+        note = lambda tier, hero: waystone.xp_note(CAT, CAT['waystones']['tiers'][str(tier)]['area'], hero, exp)   # noqa: E731
+        self.assertEqual(note(4, 61), {'pct': 161})                   # зона 68 на 7 выше героя 61 — монстр жирнее
+        self.assertEqual(note(4, 69), {'pct': 89})                    # зона на уровень ниже: монстр мельче и штраф
+        self.assertEqual(note(4, 75), {'pct': 14})
+        self.assertEqual(note(10, 60), {'pct': 55})                   # герой 60, камень 10 (зона 74)
 
     def test_gem_levels_of_the_stone(self):
         """Какого уровня неогранённые камни умений падают в зоне камня — по правилам каталога."""
@@ -292,8 +303,9 @@ class KnowledgeTest(unittest.TestCase):
             ('MapMonsterStunBuildup', 2, 'Накопление оглушения', '+54%'),
             ('MapSpreadShockedGround', 2, 'Заряженная земля', ''),
             ('MapMonsterLifeIncrease', 0, 'Здоровье монстров', '+10%')])
-        # камень 4 — зона 68: с неё падают камни умений 15 уровня; герою 69 опыт идёт целиком
-        self.assertEqual((v['gems'], v['xp']), ([15], None))
+        # камень 4 — зона 68: с неё падают камни умений 15 уровня; герою 69 она на уровень ниже — опыт 98%, полный
+        # с камня 5 (зона 69)
+        self.assertEqual((v['gems'], v['xp']), ([15], {'pct': 98}))
         # черта героя узнаётся по узлу настоящего дерева, и свойства, которые она снимает, в базе названы
         self.assertEqual(waystone.hero_traits(know, ['passive_keystone_chaos_inoculation']), {'ci'})
         self.assertEqual(sorted(f for f, k in know['mods'].items() if k['off'] == 'ci'),

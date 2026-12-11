@@ -187,6 +187,166 @@ def _parts(x):
     return x.args if isinstance(x, Text) and x.kind == 'cat' else (x,)
 
 
+# --- число на месте «#» (задание 2 работы stat-props) ---------------------------------------------------------------
+# Решение автора 2026-12-08 «Число вместо #»: название свойства игры рядом с его значением пишется, как пишет игра, —
+# строкой, в которой на месте числа стоит значение («от 25% увеличение урона от чар»). Одна функция места — fill; рядом
+# с ней — два вида строк, которые собираются на языке страницы при выводе (to): PropName — название свойства там, где
+# значения рядом нет (как было: в кавычках), и StatValue — название со значением.
+
+_FIRST_NUM = re.compile(r'([+\-−]?)(\d+(?:[.,]\d+)?)')
+
+
+def signed(value, plus):
+    """Знак числа на месте «#» — как у этой строки в игре (поправка П2 ведущего к заданию 2): plus — игра пишет строку
+    «+#» / «+#%» (формат семейства, gamedata.plus_stats), иначе — без знака. В каждой части выражения («10 → 30» — две
+    части) первое число получает «+» или его теряет: «от 11%» → «от +11%», «+25%» → «25%», «35–44%» → «+35–44%»;
+    отрицательное число — как есть. plus None — знак не трогается (значение уже в виде строки игры)."""
+    if plus is None:
+        return value
+    out = []
+    for part in value.split('→'):
+        m = _FIRST_NUM.search(part)
+        if m and m.group(1) not in ('-', '−'):
+            part = part[:m.start()] + ('+' if plus else '') + m.group(2) + part[m.end():]
+        out.append(part)
+    return '→'.join(out)
+
+
+class Bound(str):
+    """Порог или потолок внутри строки игры в двух видах (поправка П5 ведущего к заданию 2): first — обычный («от 15%»,
+    «до 7%»), after — для строки, где прямо перед «#» стоит слово из списка языка boundAfter («на», «с»: «увеличенный на
+    минимум 15% урон», «с максимум 7% шансом»). Какой вид встаёт, решает fill по самой строке игры (bound_word); оба вида —
+    тексты программы, их язык ставится при выводе. Строка — обычный вид по-русски."""
+    __slots__ = ('first', 'after')
+
+    def __new__(cls, first, after):
+        self = str.__new__(cls, str.__str__(first))
+        self.first, self.after = first, after
+        return self
+
+    def __reduce__(self):
+        return (Bound, (self.first, self.after))
+
+
+_WORD_BEFORE = re.compile(r'(\S+)\s*\+?$')
+
+
+def bound_word(name):
+    """Слово строки игры прямо перед местом числа «#» (без «+» и пробелов), строчными: «на» у «… увеличенный на #% урон»,
+    «на» и у «На #% быстрее …»; «#» в начале строки — ''."""
+    at = name.find('#')
+    m = _WORD_BEFORE.search(name[:at]) if at > 0 else None
+    return m.group(1).lower() if m else ''
+
+
+def bound_after(lang):
+    """Слова языка lang, после которых порог и потолок внутри строки игры берут второй вид (данные языка: boundAfter в
+    его файле перевода; по-русски «на», «с»). Нет списка — пусто."""
+    words = (table(lang) or {}).get('boundAfter') or ()
+    return {str(w).lower() for w in words if isinstance(w, str)}
+
+
+# Место числа со знаком «%»: «#», за ним пробелы (любые: обычный, неразрывный, тонкий — французская типографика «# %»,
+# поправка П6) и «%». Страница — тем же правилом (STAT_PLACE в pick.html).
+_PLACE_PCT = re.compile('#[ \t   -   　]*%')
+
+
+def fill(name, value, plus=None, lang=SOURCE):
+    """Название свойства игры со значением на месте числа: name — строка игры с одним местом числа «#», value —
+    выражение значения, как его пишет программа («от 15%», «41%», «35–44%», «10 → 30», «до 7%», «от +1»). Место числа —
+    «#» вместе со знаком «%» за ним — сразу или через пробелы («de # %», поправка П6); выражение встаёт на него целиком,
+    «%» в итоге один раз, слитно с числом: там, где его ставит выражение, а если выражение его не несёт («10 → 30»), —
+    сразу за ним. Знак числа — как у строки в игре (signed: plus). Порог и потолок (Bound) — в виде, который берёт строка
+    на языке lang (bound_word, bound_after). Мест не одно (два «#» — «от # до #», ни одного) или значения нет — None:
+    такое название пишется как было."""
+    if not isinstance(name, str) or not isinstance(value, str):
+        return None
+    if isinstance(value, Bound):
+        pick = value.after if bound_word(str.__str__(name)) in bound_after(lang) else value.first
+        value = str.__str__(pick) if lang == SOURCE else to(pick, lang)
+    name, value = str.__str__(name), str.__str__(value)
+    if name.count('#') != 1 or not value.strip():
+        return None
+    value = signed(value, plus)
+    at = name.index('#')
+    place = _PLACE_PCT.match(name, at)
+    if place and '%' not in value:
+        value += '%'
+    return name[:at] + value + name[place.end() if place else at + 1:]
+
+
+class PropName(str):
+    """Название свойства игры с одним местом числа там, где значения рядом нет, — как было (quoted: в кавычках языка
+    страницы, текст программы); label — сама строка игры с «#»; plus — пишет ли игра число этой строки со знаком «+»
+    (signed). По нему место, где к названию приклеивают значение (with_value), узнаёт свойство."""
+    __slots__ = ('label', 'quoted', 'plus')
+
+    def __new__(cls, label, quoted, plus=None):
+        self = str.__new__(cls, str.__str__(quoted))
+        self.label, self.quoted, self.plus = label, quoted, plus
+        return self
+
+    def __add__(self, other):
+        if not isinstance(other, str):
+            return NotImplemented
+        return Text(str.__add__(str.__str__(self), other), None, (self,) + _parts(other), 'cat')
+
+    def __radd__(self, other):
+        if not isinstance(other, str):
+            return NotImplemented
+        return Text(str.__add__(other, str.__str__(self)), None, _parts(other) + (self,), 'cat')
+
+    def __rmod__(self, fmt):
+        value = str.__mod__(fmt, str.__str__(self))
+        return Text(value, None, (fmt, self), 'rmod') if isinstance(fmt, str) else value
+
+    def __reduce__(self):
+        return (PropName, (self.label, self.quoted, self.plus))
+
+
+class StatValue(str):
+    """Название свойства игры со значением на месте числа (fill): name — строка игры с «#» (на языке, на котором её
+    собрали: у «Крафта» — уже язык страницы; русская переводится Names при выводе), value — выражение значения (текст
+    программы, переводится при выводе), old — то же, как писалось без правила (название и значение порознь): им
+    выводится, когда у названия на языке страницы место числа не одно; plus — знак строки в игре (signed). Строка —
+    по-русски заполненная."""
+    __slots__ = ('name', 'value', 'old', 'plus')
+
+    def __new__(cls, name, value, old, plus=None):
+        self = str.__new__(cls, fill(name, value, plus) or str.__str__(old))
+        self.name, self.value, self.old, self.plus = name, value, old, plus
+        return self
+
+    def __add__(self, other):
+        if not isinstance(other, str):
+            return NotImplemented
+        return Text(str.__add__(str.__str__(self), other), None, (self,) + _parts(other), 'cat')
+
+    def __radd__(self, other):
+        if not isinstance(other, str):
+            return NotImplemented
+        return Text(str.__add__(other, str.__str__(self)), None, _parts(other) + (self,), 'cat')
+
+    def __rmod__(self, fmt):
+        value = str.__mod__(fmt, str.__str__(self))
+        return Text(value, None, (fmt, self), 'rmod') if isinstance(fmt, str) else value
+
+    def __reduce__(self):
+        return (StatValue, (self.name, self.value, self.old, self.plus))
+
+
+def with_value(name, value, old):
+    """Название стата и его значение одной фразой: название свойства игры (PropName) — строкой игры, в которой на месте
+    числа стоит value со знаком этой строки (StatValue); любое другое — old, как было."""
+    return StatValue(name.label, value, old, name.plus) if isinstance(name, PropName) else old
+
+
+def beside(name, value):
+    """Значение сразу за названием («35–44%», «10 → 30», «+15%»): у свойства — на месте числа, у остальных — через
+    пробел, как было."""
+    return with_value(name, value, join(' ', [name, value]))
+
+
 def tr(key):
     """Текст программы по его русскому ключу."""
     return Text(bare(key), key, None, 'msg')
@@ -349,7 +509,10 @@ def page(lang):
             'locale': tab.get('locale') or lang, 'case': case_rule(lang),
             # тексты кода и слова из файлов плана — одним словарём: странице они нужны вместе
             'texts': {} if lang == SOURCE else _words(lang),
-            'patterns': [] if lang == SOURCE else tab.get('patterns') or [], 'langs': languages()}
+            'patterns': [] if lang == SOURCE else tab.get('patterns') or [], 'langs': languages(),
+            # слова строки игры перед «#», после которых порог внутри строки — второй вид (поправка П5): редактор
+            # пишет порог цели сам (statFrom в pick.html)
+            'boundAfter': sorted(bound_after(lang))}
 
 
 # --- текст на языке --------------------------------------------------------------------------------
@@ -367,6 +530,16 @@ def to(x, lang, names=None):
     if isinstance(x, NodeLine):
         # строка узла — строкой игры языка страницы по id узла и её месту; нет такой — английская
         return (node_line_in(lang, x.nid, x.at, x.count) if lang != 'en' else None) or x.en
+    if isinstance(x, PropName):
+        return to(x.quoted, lang, names)
+    if isinstance(x, StatValue):
+        # название — на языке страницы (собранное по-русски переводит Names), значение — тоже (порог и потолок — в виде,
+        # который берёт строка на этом языке: fill); нет в названии одного места числа — как было
+        name = names.of(x.name) if names is not None else x.name
+        out = fill(name, x.value if isinstance(x.value, Bound) else to(x.value, lang, names), x.plus, lang)
+        return out if out is not None else to(x.old, lang, names)
+    if isinstance(x, Bound):
+        return to(x.first, lang, names)          # порог сам по себе, без строки игры, — обычным видом
     if not isinstance(x, Text):
         return names.of(x) if names is not None else x
     tab = table(lang) or {}
@@ -425,7 +598,7 @@ def render(obj, lang, names=None, plain=False):
         return obj
 
     def walk(x, key=None):
-        if isinstance(x, (Text, NodeName, NodeLine)):
+        if isinstance(x, (Text, NodeName, NodeLine, PropName, StatValue, Bound)):
             # текст программы, название и строка узла по его id — на языке страницы и в ответе редактору, под любым ключом
             return to(x, lang, names)
         if isinstance(x, Raw):

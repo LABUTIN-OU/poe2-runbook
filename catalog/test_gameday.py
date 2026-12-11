@@ -170,6 +170,56 @@ class SourceCheckTest(unittest.TestCase):
             self.assertIn('Урон героя в программе: таблицы 1.0.0.1 — умений 5', text)
             self.assertNotIn('НОВОЕ — в прежнем каталоге часть об уроне', text)
 
+    def test_experience_table_in_the_report(self):
+        """Таблица опыта монстров счётчика опыта (часть «урон», levels.experience): уровней, сколько процентов от
+        прежнего каталога, «НОВОЕ», когда опыт падает с уровнем (столбец не тот) или таблица пропала. Прежний каталог
+        без неё (вторая сборка дня выхода) — сравнение с самым новым каталогом прежней игры."""
+        def put(folder, exp, damage=True):
+            folder.mkdir(parents=True, exist_ok=True)
+            if damage:
+                levels = {'damage': [1, 2]} if exp is None else {'damage': [1, 2], 'experience': exp}
+                (folder / 'damage.json.gz').write_bytes(gzip.compress(json.dumps({'levels': levels}).encode('utf-8')))
+            return {'dir': str(folder), 'version': folder.name}
+
+        def text(xp, dmg_now=True):
+            rep = refresh.compare({'version': '0.5.5.10'}, {'version': '1.0.0.1'})
+            rep['damagePart'] = {'line': 'урон: таблицы 1.0.0.1 — умений 5', 'was': True, 'now': dmg_now}
+            rep['xpPart'] = xp
+            return refresh.report_text(rep)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / 'data'
+            old = put(data / '0.5.5.10', [17, 18, 20, 0])
+            xp = refresh.xp_report(old, put(Path(tmp) / 'new' / '1.0.0.1', [19, 20, 22, 0]), data)
+            self.assertEqual((xp['line'], xp['drop']), ('опыт монстров: уровней 4; от 0.5.5.10 — 110–112%', None))
+            self.assertIn('Опыт монстров (счётчик опыта): уровней 4; от 0.5.5.10 — 110–112%', text(xp))
+            self.assertNotIn('НОВОЕ', text(xp))
+            same = refresh.xp_report(old, put(Path(tmp) / 'same' / '1.0.0.1', [17, 18, 20, 0]), data)
+            self.assertEqual(same['line'], 'опыт монстров: уровней 4; как в 0.5.5.10')
+            # столбец прочитан не тот: опыт падает с уровнем или пуст, а выше есть числа (пустой последний — как в игре)
+            down = refresh.xp_report(old, put(Path(tmp) / 'down' / '1.0.0.1', [17, 15, 20, 0]), data)
+            self.assertEqual(down['drop'], [2, 15, 17])
+            self.assertIn('НОВОЕ — опыт монстров падает с уровнем: уровень 2 — 15, ниже уже было 17', text(down))
+            hole = refresh.xp_report(old, put(Path(tmp) / 'hole' / '1.0.0.1', [17, 0, 20, 0]), data)
+            self.assertEqual(hole['drop'], [2, 0, 17])
+            # часть «урон» есть, таблицы опыта в ней нет — «НОВОЕ»; нет всей части — о ней говорит строка «урон»
+            gone = refresh.xp_report(old, put(Path(tmp) / 'gone' / '1.0.0.1', None), data)
+            self.assertEqual((gone['now'], gone['was'], gone['base']), (False, True, '0.5.5.10'))
+            self.assertIn('Опыт монстров (счётчик опыта): таблицы нет — счётчик опыта считает один штраф', text(gone))
+            self.assertIn('НОВОЕ — в каталоге 0.5.5.10 таблица опыта монстров была', text(gone))
+            self.assertNotIn('НОВОЕ — в каталоге 0.5.5.10 таблица опыта', text(gone, dmg_now=False))
+            self.assertIn('счётчик опыта считает один штраф; таблицы —', text(gone, dmg_now=False))
+            # вторая сборка дня выхода: прежний каталог — первый каталог новой игры без части «урон» → от 0.5.5.10;
+            # каталог той же игры и более старый каталог прежней игры не в счёт
+            put(data / '0.5.5.9', [1, 2, 3, 0])
+            first = put(data / '1.0.0.1', None, damage=False)
+            again = refresh.xp_report(first, put(Path(tmp) / 'again' / '1.0.0.1', [19, 20, 22, 0]), data)
+            self.assertEqual((again['base'], again['lo'], again['hi']), ('0.5.5.10', 110, 112))
+            # таблицы нет нигде — строки нет
+            self.assertIsNone(refresh.xp_report(put(Path(tmp) / 'o' / '0.5.5.10', None),
+                                                put(Path(tmp) / 'n' / '1.0.0.1', None), Path(tmp) / 'none'))
+            self.assertNotIn('Опыт монстров', text(None))
+
     def test_shifted_columns_of_game_tables(self):
         """Схема программы выгрузки отстала от патча: столбцы прочитаны со сдвигом — вид значений не тот, опоры нет."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -232,8 +282,13 @@ class SourceCheckTest(unittest.TestCase):
 
     def test_tree_file(self):
         self.assertIn('дерево: нет раздела «classes»', refresh.check_tree({'nodes': {}, 'groups': {}}))
-        nodes = {str(i): {'id': 'n%d' % i, 'name': 'x', 'x': 0, 'y': 0, 'out': [], 'in': []} for i in range(1200)}
+        nodes = {str(i): {'id': 'n%d' % i, 'name': 'x', 'x': 0, 'y': 0, 'out': [str(i + 1)] if i < 1199 else [], 'in': []}
+                 for i in range(1200)}
         self.assertEqual(refresh.check_tree({'nodes': nodes, 'classes': [], 'groups': {}}), [])
+        # дерево без связей (выгрузка другого вида: связи не прочитаны) — замечание, установка его не берёт
+        bare = {k: dict(n, out=[]) for k, n in nodes.items()}
+        self.assertEqual(refresh.check_tree({'nodes': bare, 'classes': [], 'groups': {}}),
+                         ['дерево: связей между узлами 0 при 1200 узлах — выгрузка другого вида, связи не прочитаны'])
 
 
 class CompareTest(unittest.TestCase):
@@ -271,6 +326,26 @@ class CompareTest(unittest.TestCase):
         self.assertIn('новые, акт 5: G5_1 «New Shore» (56)', text)
         self.assertIn('Дерево умений: узлов новых 1, убрано 1, переименовано 1', text)
         self.assertIn('Ручные таблицы (правила «Крафта», статы, самоцветы): замечаний сборщика нет', text)
+
+    def test_old_zones_changed_links_act_waypoint(self):
+        """Прежние зоны по-новому: другие соседи (порядок шагов шаблона идёт по ним), другой акт, точка перехода
+        появилась или убрана — в отчёте, по ним проверяют шаблон старых актов."""
+        old = {'version': '0.5.5.10', 'areas': copy.deepcopy(AREAS)}
+        new = copy.deepcopy(old)
+        new['version'] = '1.0.0.1'
+        new['areas']['G1_2']['links'] = ['G1_town', 'G1_4']
+        new['areas']['G1_3']['act'] = 2
+        new['areas']['G1_1']['waypoint'] = True
+        new['areas']['G1_2']['waypoint'] = False
+        z = refresh.compare(old, new)['zones']
+        self.assertEqual(z['links'], [('G1_2', ['G1_3'], ['G1_4'])])
+        self.assertEqual(z['act'], [('G1_3', 1, 2)])
+        self.assertEqual(z['waypoint'], [('G1_1', True), ('G1_2', False)])
+        text = refresh.report_text(refresh.compare(old, new))
+        self.assertIn('другой уровень у 0, другие связи у 1, другой акт у 1, точка перехода сменилась у 2', text)
+        self.assertIn('  другие связи: G1_2 −G1_3 +G1_4', text)
+        self.assertIn('  другой акт: G1_3 1 -> 2', text)
+        self.assertIn('  точка перехода: G1_1 появилась, G1_2 убрана', text)
 
     def test_builder_notes_reach_the_report(self):
         # сборщик не падает на средстве, которого нет в игре, а пишет замечание — в отчёте оно есть и помечено новым
@@ -582,8 +657,11 @@ class CheckGameTest(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_DATA, 'нужен catalog/data')
     def test_real_data_nothing_missing(self):
+        # шаблон и справочник — против данных игры; планы проекта (plans/) в счёт не идут: там план DoV для 0.5.5, он с
+        # программой не выпускается (его шагов на интерлюдиях в игре 1.0 нет — так и должно быть)
         w = check_game.world(DATA, ROOT / 'planner' / 'static')
-        res = check_game.check(w, ROOT / 'knowledge', ROOT / 'plans', None, w)
+        with tempfile.TemporaryDirectory() as no_plans:
+            res = check_game.check(w, ROOT / 'knowledge', Path(no_plans), None, w)
         self.assertEqual(check_game.count_missing(res), 0, check_game.text(res))
         self.assertEqual(res['new'], {'zones': [], 'bosses': [], 'classes': [], 'variants': []})
 
@@ -591,6 +669,8 @@ class CheckGameTest(unittest.TestCase):
     def test_real_data_without_interludes(self):
         """Как в 1.0: интерлюдий нет, акт 5 есть — шаги шаблона на интерлюдиях и записи справочника названы."""
         w = check_game.world(DATA, ROOT / 'planner' / 'static')
+        if not any(c.startswith(('P1_', 'P2_', 'P3_')) for c in w['areas']):
+            self.skipTest('репетиция перехода 0.5.5 → 1.0 на данных с интерлюдиями: в текущих данных игры интерлюдий нет')
         old = copy.copy(w)
         w = dict(w, areas={c: a for c, a in w['areas'].items() if not c.startswith(('P1_', 'P2_', 'P3_'))})
         w['areas']['G5_1'] = {'name': 'Act5', 'act': 5, 'level': 56, 'town': False, 'waypoint': True, 'links': [],

@@ -18,6 +18,7 @@ import hands
 import i18n
 import ladders
 import logtext
+import places
 import slotwear
 from i18n import tr
 
@@ -1129,7 +1130,8 @@ def norm_stages(raw, plan, catalog, problems):
 def stat_names(catalog, stats):
     """Имена статов целей так, как их пишут внутри строки «имя: от +1»: {стат: имя}. Имя — из слоя языка каталога, на
     котором пишет код (i18n.SOURCE; язык страницы его переводит сам, i18n.Names), со строчной буквы — кроме имени, которое
-    начинается сокращением («ES щита»). Стата, которого каталог не называет, здесь нет."""
+    начинается сокращением («ES щита»), и свойства игры: оно названо строкой игры как есть («#% увеличение урона хаосом»,
+    gamedata.with_stats). Стата, которого каталог не называет, здесь нет."""
     names = (((catalog or {}).get('lang') or {}).get(i18n.SOURCE) or {}).get('statNames') or {}
     out = {}
     for sid in stats:
@@ -1137,7 +1139,7 @@ def stat_names(catalog, stats):
         name = pair[0] if isinstance(pair, list) and pair and isinstance(pair[0], str) else None
         if name and name.strip():
             name = name.strip()
-            out[sid] = name if len(name) > 1 and name[1].isupper() else name[0].lower() + name[1:]
+            out[sid] = name if (len(name) > 1 and name[1].isupper()) or gamedata.is_prop(catalog, sid) else name[0].lower() + name[1:]
     return out
 
 
@@ -1145,6 +1147,9 @@ def norm_plan(raw, catalog=None):
     """Приводит план к рабочему виду и возвращает список замечаний к нему.
     catalog — каталог данных игры (gamedata.load): по нему сверяются статы билда."""
     raw = raw if isinstance(raw, dict) else {}
+    # Слоты — места игры (places): их периоды выводятся из целей-предметов плана. План, где слоты записал автор
+    # (прежний вид), идёт как есть — программа переводит его раньше (places.upgrade).
+    raw = places.apply(catalog, raw)
     # Что носят в слоте по ходу забега, записано его периодами (wear): из них слоту — все его классы, его
     # целям — срок периода (slotwear). Слот старого вида (classes у слота, until и gear у целей) идёт как есть.
     raw = slotwear.expand(raw)
@@ -1208,8 +1213,13 @@ def norm_plan(raw, catalog=None):
     # каталога; свой стат билда — как его назвал автор): так обещает строка «Подпись» редактора («пусто — как в игре») и
     # так называет цель «Проверка». Значение — в виде игры («от +1»), пока автор не написал его иначе (gamedata.stat_title).
     plan['statNames'] = stat_names(catalog, {g.get('stat') for g in plan['goals']})
+    # Свойства игры с одним местом числа «#» (gamedata.prop_one): рядом со значением их название пишется строкой игры со
+    # значением на месте числа (задание 2 stat-props) — у цели по стату без своей подписи (derive) и в рядах страницы;
+    # {стат: знак числа в строке игры — «+» или ''} (поправка П2: страница ставит число со знаком строки)
+    plus = gamedata.plus_stats(catalog) if catalog else set()
+    plan['statFill'] = {sid: '+' if sid in plus else '' for sid, rec in sorted((((catalog or {}).get('stats') or {}).get('stats') or {}).items())
+                        if rec.get('line') and gamedata.prop_one(catalog, sid)}
     if catalog:
-        plus = gamedata.plus_stats(catalog)
         shown = [(g, gamedata.stat_title(catalog, g, plus) if g.get('stat') in plus else g.get('title')) for g in plan['goals']]
         plan['goals'] = [dict(g, title=t) if t != g.get('title') else g for g, t in shown]
     # Дерево пассивных умений: версии — дерево целиком, каким оно должно быть на своём отрезке забега.
@@ -1371,7 +1381,179 @@ def from_zone(level):
     """«С какой зоны» словами игрока: на картах — «с T13», в кампании — «с зоны 52»."""
     return tr('с T%d') % (level - 64) if level in MAP_ZONES else tr('с зоны %d') % level
 
-MARK_TEXT_SLOT = {0: tr('отметка снята'), 1: tr('в рюкзаке'), 2: tr('надето')}
+
+# Штраф к опыту за разрыв уровней — правило игры (вики PoE2 «Experience», § Level adjustment; формулу записали
+# независимо два автора — в мае и в ноябре 2026-го, второй — игрок, дошедший до 100 уровня; заметки 1.0.0 её не
+# меняют). Опыт за монстра умножается на max(((H + 5) / (H + 5 + d^2.5))^1.3, 0.01): H — уровень героя, d — разрыв.
+# Герой ВЫШЕ монстра — d вся разница: штраф с первого уровня. Герой НИЖЕ — d то, на сколько монстр выше запаса
+# недокачки (xp_range). Монстры зоны — уровня зоны, редкие и волшебные тоже (вики «Level»: «every monster in an area
+# has the same level»); выше зоны бывают отдельные боссы (Лахланн — на 2) и монстры карт со свойством «+1 к уровню».
+# Редкие дают больше опыта (×5 к обычному), но разрыв у них тот же.
+#
+# Мерка счётчика — опыт за одно убийство (их вопрос 2026-12-10: «где самое оптимальное на 1 убитого моба получение
+# опыта… как двигаться максимально быстро»). Опыт монстра растёт с его уровнем (таблица игры DefaultMonsterStats,
+# столбец Experience; в каталоге — damage.json.gz), штраф его урезает. 100% — монстр уровня героя, как если идти
+# вровень; больше — выгода от того, что зоны обгоняют героя; меньше в зоне выше героя — потеря, и дальше она только
+# растёт. Где вершина и где начинается потеря, нигде не записано: считается из таблицы и правила для каждого уровня
+# героя (по таблице 0.5 у героя 16–31 — зона на 5 выше и с 8 выше); новая таблица игры — новые числа.
+
+
+def xp_range(level):
+    """Запас недокачки: на сколько уровней зона может быть выше героя без штрафа к опыту — 3 у героя 1–15 уровня,
+    4 — у 16–31, 5 — у 32–47, 6 — у 48–63, 7 — с 64-го."""
+    return 3 if level <= 15 else 4 if level <= 31 else 5 if level <= 47 else 6 if level <= 63 else 7
+
+
+def xp_mult(hero, zone):
+    """Какая доля опыта монстра зоны уровня zone остаётся герою уровня hero после штрафа за разрыв (0,01…1)."""
+    d = hero - zone if hero >= zone else max(0, zone - hero - xp_range(hero))
+    return max(((hero + 5) / (hero + 5 + d ** 2.5)) ** 1.3, 0.01)
+
+
+def xp_pct(hero, zone):
+    """Сколько процентов опыта монстра остаётся после штрафа: 100 — без штрафа. Вниз до целого: 99,9 — ещё не 100
+    (сторона осторожности)."""
+    return int(xp_mult(hero, zone) * 100 + 1e-9)
+
+
+def xp_kill(hero, zone, exp=None):
+    """Опыт за одно убийство в зоне уровня zone у героя уровня hero — в процентах от монстра уровня героя, вниз до
+    целого. exp — опыт обычного монстра по уровню 1…100 (таблица игры; каталог: damage.json.gz, levels.experience);
+    без неё или на уровне, где игра опыта не даёт, — только штраф (xp_pct). Редкость множит опыт одинаково в любой
+    зоне — на мерку она не влияет."""
+    at = (lambda lv: exp[max(1, min(len(exp), lv)) - 1]) if exp else None   # noqa: E731
+    if not at or at(hero) <= 0:
+        return xp_pct(hero, zone)
+    return int(at(zone) / at(hero) * xp_mult(hero, zone) * 100 + 1e-9)
+
+
+XP_DROP, XP_GAIN = 8, 12   # пороги в десятых от цифры «здесь»: не больше 0,8 — падение, не меньше 1,2 — рост
+
+
+def xp_farm(hero, visited, exp=None):
+    """Где из пройденных зон больше всего опыта за убийство: {name, level, pct, map} или None. visited — [(имя, уровень,
+    карта ли)] по порядку прохождения; почти равные (не меньше 95% лучшей) — берётся пройденная позже: она ближе по пути
+    (последняя — зона, где герой сейчас)."""
+    rows = [(xp_kill(hero, lv, exp), i, name, lv, mp) for i, (name, lv, mp) in enumerate(visited)]
+    if not rows:
+        return None
+    best = max(r[0] for r in rows)
+    pct, _i, name, lv, mp = max((r for r in rows if r[0] * 100 >= best * 95), key=lambda r: r[1])
+    return {'name': name, 'level': lv, 'pct': pct, 'map': mp}
+
+
+KEEP_SECONDS = 600   # зону, из которой герой вышел меньше 10 минут назад, игра отдаёт ту же (их лог, 41 зона с флагами:
+#                      374 возврата из 398 до 10 минут — тот же экземпляр; дальше — чаще новый)
+
+
+def open_zones(events, now):
+    """Зоны, которые игра, скорее всего, ещё держит: код -> уровень, с каким она их создала. Это зоны, из которых герой
+    вышел меньше KEEP_SECONDS назад; вернётся — получит ту же зону с тем же уровнем, а не новую по правилу игры."""
+    zones = [e for e in events or () if e.get('type') == 'zone' and e.get('code')]
+    out = {}
+    for e, nxt in zip(zones, zones[1:]):
+        if e.get('level') and now - nxt['ts'] < KEEP_SECONDS:
+            out[e['code']] = e['level']
+        elif e['code'] in out and now - nxt['ts'] >= KEEP_SECONDS:
+            out.pop(e['code'], None)
+    return out
+
+
+def zone_level_ahead(code, base, rule, done, known):
+    """С каким уровнем игра создаст зону code, когда герой до неё дойдёт: младший уровень из данных (base) + 1 за каждый
+    флаг её списка, который к тому времени будет стоять (gamedata.zone_rule). Флаг входа стоит, если герой был в зоне,
+    которая его ставит; флаг босса — если ветка босса пройдена: все её зоны, какие есть у героя (known — зоны лога и
+    плана; зона, которой нет ни там, ни там, в игре не встречается), в done. done — зоны, где герой был или будет по плану
+    раньше этой. Новая зона — всегда с этим уровнем; созданная раньше держит свой, пока игра её не закрыла (через
+    минуты), — там уровень бывает ниже, его покажет «здесь». Нет правила — младший уровень, как раньше."""
+    flags = ((rule or {}).get('raise') or {}).get(code)
+    if not flags or base is None:
+        return base
+    enter, owner = rule.get('enter') or {}, rule.get('owner') or {}
+
+    def put(f):
+        if f in enter:
+            return bool(enter[f] & done)
+        return any(b & known and b & known <= done for b in owner.get(f) or ())
+    return base + sum(1 for f in flags if put(f))
+
+
+def xp_ahead(steps, pos, zone_levels=None, behind=False, rule=None, been=frozenset(), kept=None):
+    """Ближайший шаг впереди, у которого есть уровень зоны: {'id', 'level'} или None. Этап карт — уровень из плана
+    (level), шаг-зона — из данных игры (zone_levels: младший уровень зоны), поднятый по правилу игры (rule,
+    zone_level_ahead): к нему герой придёт, пройдя зоны лога (been) и шаги плана между текущим и этой; зону, которую игра
+    ещё держит (kept), — с её уровнем.
+    Город и шаг по событию уровня не имеют — их пропускаем. behind — герой вернулся в пройденную зону плана: впереди
+    у него зона текущего шага, а не шага за ним."""
+    start = (pos if behind else pos + 1) if pos is not None else 0
+    for k in range(start, len(steps)):
+        s = steps[k]
+        if is_int(s.get('level')):
+            return {'id': s['id'], 'level': s['level']}
+        lv = (step_zone_level(steps, pos, k, zone_levels, rule, been, kept)
+              if s.get('zone') and not is_town(s['zone']) else None)
+        if lv:
+            return {'id': s['id'], 'level': lv}
+    return None
+
+
+def step_zone_level(steps, pos, k, zone_levels=None, rule=None, been=frozenset(), kept=None):
+    """Уровень зоны шага k, когда герой до неё дойдёт: младший из данных игры (zone_levels), поднятый по её правилу
+    (rule, zone_level_ahead) за зоны лога (been) и зоны шагов плана между текущим (pos; None — с начала) и k. Зону,
+    которую игра ещё держит (kept: код -> уровень, open_zones), она и отдаст — с тем уровнем, с каким создала. None —
+    уровня в данных нет."""
+    code = steps[k].get('zone')
+    if code in (kept or {}):
+        return kept[code]
+    lv = (zone_levels or {}).get(code)
+    if not lv or not rule:
+        return lv
+    # зоны шагов между текущим и этим; точки перехода — только пройденные (been): их берут, когда удобно, бывает и после
+    # следующей зоны (их лог 2026-12-01: Мавзолей раньше точки Гробницы)
+    done = frozenset(been).union(*([s.get('zone')] + list(s.get('also') or [])
+                                   for s in steps[(pos + 1 if pos is not None else 0):k]))
+    return zone_level_ahead(code, lv, rule, done, done | route_zones(steps))
+
+
+def xp_view(hero, field, ahead=None, visited=(), exp=None, off=False):
+    """Счётчик опыта поверх игры и плашка шапки «Игры» (их макет 2026-12-10, work/xp-mock/answer.png) или None — боевой
+    зоны ещё не было. Мерка — опыт за убийство, 100% — монстр уровня героя (xp_kill).
+
+    here — опыт в последней боевой зоне (field); next — в ближайшей зоне плана впереди ({id, level, pct}; ahead — из
+    xp_ahead); off — этой зоны нет в плане: вместо «дальше» пометка. best — лучшая из пройденных зон ({name, level, pct,
+    map, here}; here — это зона, где герой; visited — [(имя, уровень, карта ли)] по порядку). mark — цвет цифр: here 'bad'
+    — меньше 100%; next 'bad' — зона выше этой и в ней меньше 100% или на 20% и больше ниже «здесь» (перед зоной ниже
+    тормозить незачем: уровень её только ухудшит), 'good' — на 20% и больше выше; best 'good'
+    — на 20% и больше выгоднее «здесь». frame — рамка: 'red' — красная «здесь», 'yellow' — красная только «дальше»,
+    'green' — лучше всего здесь и ничего не горит, None — есть зона лучше, срочного нет. Пороги — от цифры «здесь», а не
+    числа: мелкие перепады не горят (их слова: «чтобы малые перепады не горели ошибкой»). Прогнозов в уровнях нет: взят
+    уровень — числа пересчитаны."""
+    if not field:
+        return None
+    z = field['level']
+    pct = xp_kill(hero, z, exp)
+    mark = {'here': 'bad' if pct < 100 else None, 'next': None, 'best': None}
+    view = {'zone': z, 'here': pct, 'next': None, 'off': bool(off), 'best': None, 'mark': mark, 'frame': None}
+    if ahead and not off:
+        p = xp_kill(hero, ahead['level'], exp)
+        view['next'] = {'id': ahead['id'], 'level': ahead['level'], 'pct': p}
+        # тормозить имеет смысл только перед зоной выше этой: перед зоной ниже (маршрут ведёт назад) взятый уровень
+        # сделает её только хуже — там падение не горит
+        up = ahead['level'] > z
+        mark['next'] = ('bad' if up and (p < 100 or p * 10 <= pct * XP_DROP) else
+                        'good' if p * 10 >= pct * XP_GAIN else None)
+    mine = (field.get('name'), z, is_endgame(field.get('code')))
+    best = xp_farm(hero, list(visited) + [mine], exp)
+    best['here'] = (best['name'], best['level']) == mine[:2]
+    if not best['here'] and best['pct'] * 10 >= pct * XP_GAIN:
+        mark['best'] = 'good'
+    view['best'] = best
+    view['frame'] = ('red' if mark['here'] else 'yellow' if mark['next'] == 'bad' else 'green' if best['here']
+                     else None)
+    return view
+
+# статус 1 у предмета слота остался от прежних забегов (рюкзака нет): в журнале — «найдено», без места
+MARK_TEXT_SLOT = {0: tr('отметка снята'), 1: tr('найдено'), 2: tr('надето')}
 MARK_TEXT_PART = {0: tr('отметка снята'), 1: tr('есть'), 2: tr('есть')}
 MARK_TEXT_OTHER = {0: tr('отметка снята'), 1: tr('найдено'), 2: tr('взято')}
 MARK_TEXT_BOSS = {0: tr('отметка снята'), 1: tr('готово'), 2: tr('готово')}
@@ -1388,7 +1570,7 @@ def current_filter_and_level(run):
     return fid, level
 
 
-def ground_level(steps, pos, cur, cur_field, zone_levels=None):
+def ground_level(steps, pos, cur, cur_field, zone_levels=None, rule=None, been=frozenset(), kept=None):
     """Уровень зоны, для которой проверяется фильтр: что он сделает с предметом на земле.
 
     В боевой зоне — её уровень. В городе — уровень последней боевой зоны: в неё и возвращаются. Но с шага без
@@ -1396,9 +1578,9 @@ def ground_level(steps, pos, cur, cur_field, zone_levels=None):
     города герой пойдёт на ближайший шаг впереди, у которого уровень есть, — проверка идёт не ниже его уровня.
     Иначе фильтр для карт (правила с AreaLevel >= 65), загруженный в убежище, «скрывал» бы цель по последней
     зоне кампании 64-го уровня, куда с ним уже не пойдут.
-    Уровень шага-этапа называет план (level); уровень шага-зоны — данные игры (zone_levels: код -> уровень).
-    В данных у зоны стоит младший уровень: у зон, чей уровень растёт с порядком прохождения, настоящий выше —
-    поэтому «не ниже», а не «ровно».
+    Уровень шага-этапа называет план (level); уровень шага-зоны — данные игры (zone_levels: код -> уровень), поднятый
+    по правилу игры (rule, been — как у xp_ahead). Всё равно «не ниже», а не «ровно»: созданная раньше зона держит
+    свой уровень, а без правила в данных только младший.
 
     steps — шаги плана, pos — номер текущего шага (None — шага ещё нет), cur — последняя зона (и город тоже),
     cur_field — последняя боевая зона."""
@@ -1408,11 +1590,12 @@ def ground_level(steps, pos, cur, cur_field, zone_levels=None):
     here = steps[pos]
     if is_int(here.get('level')) or (here.get('zone') and not is_town(here['zone'])):
         return level        # этап карт или шаг боевой зоны: из города возвращаются туда же
-    for s in steps[pos + 1:]:
+    for k in range(pos + 1, len(steps)):
+        s = steps[k]
         if is_int(s.get('level')):
             return max(level, s['level'])
         if s.get('zone') and not is_town(s['zone']):
-            return max(level, (zone_levels or {}).get(s['zone']) or 0)
+            return max(level, step_zone_level(steps, pos, k, zone_levels, rule, been, kept) or 0)
     return level
 
 
@@ -1678,13 +1861,15 @@ def respec_plan(plan, step_idx):
 
 
 def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=None, zone_levels=None,
-           atlas_league=None, given=None, hand_rules=None):
+           atlas_league=None, given=None, hand_rules=None, xp_exp=None, zone_rule=None):
     """Собирает всё, что показывает страница, из плана, событий и отметок.
 
     ground — необязательный словарь «цель -> show/hide/unsure»: покажет ли текущий
     фильтр такую вещь на земле (считает сервер по файлу фильтра). Или функция от уровня зоны, которая такой
     словарь отдаёт: для какой зоны проверять, знает только сборка (ground_level) — ей известен шаг.
     zone_levels — уровни боевых зон по данным игры (gamedata.zone_levels): для шага-зоны впереди.
+    zone_rule — как игра поднимает уровень зоны с прохождением (gamedata.zone_rule): уровень зоны впереди — с ним.
+    xp_exp — опыт обычного монстра по уровню 1…100 (таблица игры из каталога): мерка счётчика опыта (xp_kill).
     selected — что выбрано в настройках игры: имя фильтра или 'None', если он выключен.
     Выключение фильтра в лог не попадает, поэтому настройка важнее лога.
     own_level — коды зон с собственным постоянным уровнем (gamedata.own_level): узлы механик и арены
@@ -2232,7 +2417,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
 
     # Фильтр проверяется для зоны, где герой сейчас; в городе на шаге без своей боевой зоны — для шага впереди
     # (ground_level). Саму проверку делает сервер: ground — готовый словарь или функция от уровня зоны.
-    look = ground_level(steps, pos, cur, cur_field, zone_levels)
+    # зоны, где герой уже был (и зона внутри зоны — своим кодом): от них игра поднимает уровень зон впереди (zone_rule)
+    been = frozenset(c for e in run.events if e.get('type') == 'zone' for c in (e.get('code'), e.get('side')) if c)
+    kept = open_zones(run.events, now) if zone_rule else None
+    look = ground_level(steps, pos, cur, cur_field, zone_levels, zone_rule, been, kept)
     if callable(ground):
         ground = ground(look) or {}
 
@@ -2501,14 +2689,19 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
 
     stat_named = plan.get('statNames') or {}
 
-    def part_label(g):
-        """Как часть названа на странице: «префикс · дух», «уровень камня», «поддержка». Своей подписи нет — подпись
-        другой ступени той же части, а нет и её — имя стата, как в игре (statNames плана: norm_plan)."""
+    def own_label(g):
+        """Подпись части, которую дал автор: своя или другой ступени той же части. Нет — None."""
         if g.get('label'):
             return g['label']
         ck = chain_key(g)
-        named = next((x['label'] for x in chains.get(ck, []) if x.get('label')), None) if ck else None
-        return named or stat_named.get(g.get('stat')) or KIND_NAMES.get(g.get('kind'))
+        return next((x['label'] for x in chains.get(ck, []) if x.get('label')), None) if ck else None
+
+    def part_label(g):
+        """Как часть названа на странице: «префикс · дух», «уровень камня», «поддержка». Своей подписи нет — подпись
+        другой ступени той же части, а нет и её — имя стата, как в игре (statNames плана: norm_plan)."""
+        return own_label(g) or stat_named.get(g.get('stat')) or KIND_NAMES.get(g.get('kind'))
+
+    fill_stats = dict(plan.get('statFill') or {})       # {стат: знак строки в игре}
 
     def base_title(slot, line):
         """Что лежит в слоте на линии line (для подписей к его частям): надетое, иначе найденное, иначе
@@ -2871,6 +3064,11 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # Ступень части называет свою часть: «дух скипетра: от 120», «уровень камня: 6 → умение».
         label = part_label(g) if g.get('part') else None
         full = '%s: %s' % (label, level) if label else title
+        if label and g.get('stat') in fill_stats and not own_label(g):
+            # цель по стату без своей подписи на свойстве игры с одним местом числа: значение — на месте числа
+            # («от 10% увеличение урона …», задание 2 stat-props), порог — своим ключом перевода (поправка П1), знак —
+            # как у строки в игре (П2); подпись автора — как было
+            full = i18n.StatValue(label, gamedata.inline_title(g, level), full, fill_stats[g['stat']] == '+')
         if target_title:
             full = '%s → %s' % (full, target_title)
         return {
@@ -3507,8 +3705,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                 left = [v['fullTitle'] for v in dropped(u) if v['urgency'] == 'expired' and worth_review(v)]
                 if not gone and not left:
                     continue
+                # i18n.join: имя цели по стату на свойстве — строка со значением на месте числа (i18n.StatValue), её язык
+                # страницы ставит при выводе; обычная склейка сделала бы её русской строкой
                 history.append({'ts': ts, 'kind': 'filter', 'text': tr('Снято: %s%s') % (
-                    ', '.join(gone) or tr('камни'), tr(' · не взято: ') + ', '.join(left) if left else '')})
+                    i18n.join(', ', gone) if gone else tr('камни'), tr(' · не взято: ') + i18n.join(', ', left) if left else '')})
         for ln in line_order:
             if step_idx[ln] <= p and ln not in started:
                 started.add(ln)
@@ -3523,6 +3723,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     return {
         'now': now,
         'planTitle': plan['title'],
+        # свойства игры с одним местом числа: в рядах страницы (строки надетого, паспорт, окно сравнения, список над
+        # игрой) их значение встаёт на место числа — тем же правилом, что у сервера (statFill в pick.html, i18n.fill);
+        # {стат: знак числа в строке игры — «+» или ''}
+        'statFill': dict(plan.get('statFill') or {}),
         # active — чистое время забега к моменту now (без времени вне игры и на паузе); paused — время стоит (героя
         # в игре нет или пауза); held — пауза игрока
         'run': {'id': run.id, 'started': run.started, 'active': int(active(t_end)),
@@ -3541,13 +3745,17 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         'zone': {'code': cur['code'], 'name': cur['name'], 'level': cur['level'],
                  'since': cur['ts'], 'town': is_town(cur['code'])} if cur else None,
         'fieldZone': cur_field['name'] if cur_field else None,
-        # Запас по опыту: зона, чей уровень отличается от уровня героя не больше чем на 3 + уровень // 16,
-        # даёт опыт без штрафа (в обе стороны). На картах по нему видно, до какого путевого камня выгодно
-        # подниматься: уровень зоны карты — 64 + уровень камня. zone — последняя боевая зона.
-        'xp': {'band': 3 + hero_level // 16, 'lo': max(1, hero_level - 3 - hero_level // 16),
-               'hi': hero_level + 3 + hero_level // 16,
-               'zone': cur_field['level'] if cur_field else None,
-               'out': bool(cur_field) and abs(cur_field['level'] - hero_level) > 3 + hero_level // 16},
+        # Опыт за убийство (xp_view) — для счётчика опыта поверх игры (?ov=xp) и плашки шапки: здесь → в ближайшей
+        # зоне плана впереди (вернулся в пройденную зону — впереди зона текущего шага; зоны нет в плане — пометка вместо
+        # «дальше»), лучшая из пройденных зон (на картах — тир), цвета цифр и рамки. Пока заход ждёт порога (pending: шаг
+        # сменится сам, если герой останется), счётчика нет — шаг, от которого считается «дальше», ещё не решён (их слова
+        # 2026-12-10: «плашка с процентами должна прятаться и показываться только пока состояние является определенным»)
+        'xp': None if pending else xp_view(hero_level, cur_field,
+                      xp_ahead(steps, pos, zone_levels, behind=pos is not None and not on_step and not beyond,
+                               rule=zone_rule, been=been, kept=kept),
+                      [(e['name'], e['level'], is_endgame(e['code'])) for e in run.events
+                       if e.get('type') == 'zone' and e.get('level') and e.get('name') and not is_town(e['code'])
+                       and e['code'] not in own_level], exp=xp_exp, off=beyond),
         'pos': pos,
         # когда какой шаг становился текущим на странице: [время, номер шага] по порядку — для разбора времени героя
         # (review.py): им выбирается шаг, когда зона значится у нескольких шагов, и узнаётся шаг без своей зоны

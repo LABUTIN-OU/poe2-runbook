@@ -1,0 +1,141 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Места предметов из игры (places.py): десять мест в любом плане, периоды — из целей-предметов, руки — по месту,
+предмет вне плана находит своё место, план прежнего вида (слоты записал автор) переводится без потерь.
+Запуск: python -X utf8 -m unittest planner.test_places"""
+import json
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import gamedata  # noqa: E402
+import hands  # noqa: E402
+import itemcopy  # noqa: E402
+import places  # noqa: E402
+import planlib  # noqa: E402
+
+CAT = gamedata.load(HERE.parent / 'catalog' / 'data')
+HAVE = bool(CAT and (CAT.get('hands') or {}).get('classes') and CAT.get('bases'))
+STEPS = [{'id': 'riverbank'}, {'id': 'clearfell'}, {'id': 'ascension'}, {'id': 'maps'}]
+
+
+def wear(slots, pid):
+    s = next(x for x in slots if x['id'] == pid)
+    return [(p.get('from'), p['classes'], p.get('kind')) for p in s['wear']]
+
+
+@unittest.skipUnless(HAVE, 'каталог данных игры не собран')
+class PlacesTest(unittest.TestCase):
+
+    def test_every_plan_has_the_ten_places_of_the_game(self):
+        slots = places.derive(CAT, [], STEPS)
+        self.assertEqual([s['id'] for s in slots], list(places.IDS))
+        self.assertEqual([s['name'] for s in slots][:3], ['Оружие', 'Вторая рука', 'Шлем'])
+        weapon, off = slots[0], slots[1]
+        # в руки — что пускает таблица рук: посох и жезл — в оружие, фокус и щит — во вторую руку, скипетр — в обе
+        self.assertTrue({'Wand', 'Staff', 'Sceptre'} <= set(weapon['takes']) and 'Focus' not in weapon['takes'])
+        self.assertTrue({'Focus', 'Shield', 'Sceptre'} <= set(off['takes']) and 'Staff' not in off['takes'])
+        self.assertEqual((weapon['hand'], off['hand']), ('main', 'off'))
+        # пока план о месте молчит, в нём носят всё, что пускает игра
+        self.assertEqual(wear(slots, 'weapon'), [(None, weapon['takes'], None)])
+        self.assertEqual(wear(slots, 'ring2'), [(None, ['Ring'], None)])
+
+    def test_periods_come_from_item_goals(self):
+        goals = [{'id': 'w1', 'slot': 'weapon', 'title': 'любое', 'any': True, 'need': 'clearfell'},
+                 {'id': 'w2', 'slot': 'weapon', 'title': 'Жезлы (Wand)', 'need': 'ascension'},
+                 {'id': 'w3', 'slot': 'weapon', 'title': 'Гремящий скипетр (Rattling Sceptre)', 'use': 'ascension'},
+                 {'id': 'o1', 'slot': 'offhand', 'title': 'Щиты · Броня / Энергощит (Shield · Armour / Energy Shield)'},
+                 {'id': 'o2', 'slot': 'offhand', 'part': 'es', 'stat': 'es', 'min': 200, 'title': 'от 200', 'use': 'maps'},
+                 {'id': 'h1', 'slot': 'helmet', 'title': 'любой', 'any': True}]
+        slots = places.derive(CAT, goals, STEPS)
+        # «любое» класса не называет — период берёт то, что назвали другие цели; скипетр — свой период с шага use
+        self.assertEqual(wear(slots, 'weapon'), [(None, ['Wand'], None), ('ascension', ['Sceptre'], None)])
+        # группа с родом даёт и род; период только со статами носит то же, что прошлый
+        self.assertEqual(wear(slots, 'offhand'), [(None, ['Shield'], 'str_int_armour'), ('maps', ['Shield'], 'str_int_armour')])
+        self.assertEqual(wear(slots, 'helmet'), [(None, ['Helmet'], None)])
+
+    def test_hands_are_named_by_the_place(self):
+        plan = places.apply(CAT, {'steps': STEPS, 'goals': [], 'slots': []})
+        self.assertEqual(hands.which(CAT, plan['slots']), {'main': 'weapon', 'off': 'offhand'})
+
+    def test_an_item_off_the_plan_finds_its_place(self):
+        """Посох, когда план хочет жезл: окно сравнения предлагает «Оружие» — надеть его можно, план о нём просто молчит."""
+        goals = [{'id': 'w2', 'slot': 'weapon', 'title': 'Жезлы (Wand)', 'need': 'ascension'}]
+        plan = places.apply(CAT, {'steps': STEPS, 'goals': goals, 'slots': []})
+        self.assertEqual(wear(plan['slots'], 'weapon'), [(None, ['Wand'], None)])
+        view = {'holders': [{'id': 'slot:' + s['id'], 'slot': s['id']} for s in plan['slots']]}
+        staff = {'name': 'x', 'base': 'Звенящий посох', 'base_en': 'Chiming Staff', 'cls': 'Посохи', 'cls_id': 'Staff',
+                 'tags': ['staff', 'twohand']}
+        cmp = itemcopy.compare(plan, view, staff)
+        self.assertEqual(([r['slot'] for r in cmp['rows']], cmp['note']), (['weapon'], None))
+        ring = {'name': 'y', 'base': 'Железное кольцо', 'base_en': 'Iron Ring', 'cls': 'Кольца', 'cls_id': 'Ring', 'tags': ['ring']}
+        self.assertEqual([r['slot'] for r in itemcopy.compare(plan, view, ring)['rows']], ['ring1', 'ring2'])
+
+    def test_a_plan_with_slots_of_its_author_is_left_to_upgrade(self):
+        raw = {'steps': STEPS, 'goals': [], 'slots': [{'id': 'weapon', 'name': 'Оружие', 'wear': [{'classes': ['Wand']}]}]}
+        self.assertIs(places.apply(CAT, raw), raw)
+        self.assertIs(places.apply(None, {'steps': STEPS, 'goals': []}).get('slots'), None)
+
+    def test_upgrade_keeps_what_the_periods_said(self):
+        """Прежний вид: класс и род, которые говорил период, а цели — нет, становятся целями-группами без срока; классы рядом
+        с названными целями (скипетр в оружии до жезла) — разрешение, целью не становятся."""
+        build = {'slots': [
+            {'id': 'weapon', 'name': 'Оружие', 'wear': [{'classes': ['Sceptre', 'Wand']}, {'from': 'ascension', 'classes': ['Sceptre']}]},
+            {'id': 'offhand', 'name': 'Вторая рука', 'wear': [{'classes': ['Sceptre']}, {'from': 'maps', 'classes': ['Focus']}]},
+            {'id': 'helmet', 'name': 'Шлем', 'wear': [{'classes': ['Helmet'], 'kind': 'int_armour'}]},
+            {'id': 'body', 'name': 'Нательный доспех', 'wear': [{'classes': ['Body Armour']}]}],
+            'goals': [{'id': 'wand', 'slot': 'weapon', 'title': 'Жезлы (Wand)', 'need': 'clearfell'},
+                      {'id': 'sc', 'slot': 'weapon', 'title': 'Скипетры (Sceptre)', 'use': 'ascension'},
+                      {'id': 'osc', 'slot': 'offhand', 'title': 'Скипетры (Sceptre)'},
+                      {'id': 'oes', 'slot': 'offhand', 'part': 'es', 'stat': 'es', 'min': 200, 'title': 'от 200', 'use': 'maps'},
+                      {'id': 'hany', 'slot': 'helmet', 'title': 'любой', 'any': True}],
+            'stages': [{'id': 's', 'name': 'Этап', 'slotStats': {'body': {'order': ['es'], 'sum': [], 'tie': []}}}]}
+        new = places.upgrade(CAT, build, STEPS)
+        self.assertEqual(new['slots'], [])
+        added = [g for g in new['goals'] if g['id'] not in {x['id'] for x in build['goals']}]
+        self.assertEqual(added, [{'id': 'offhand-focus', 'slot': 'offhand', 'title': 'Фокусы (Focus)', 'use': 'maps'},
+                                 {'id': 'helmet-helmet-int-armour', 'slot': 'helmet', 'title': 'Шлемы · Энергощит (Helmet · Energy Shield)'}])
+        # цель-группа — за последней целью своего места
+        ids = [g['id'] for g in new['goals']]
+        self.assertEqual(ids.index('offhand-focus'), ids.index('oes') + 1)
+        slots = places.derive(CAT, new['goals'], STEPS)
+        self.assertEqual(wear(slots, 'offhand'), [(None, ['Sceptre'], None), ('maps', ['Focus'], None)])
+        self.assertEqual(wear(slots, 'helmet'), [(None, ['Helmet'], 'int_armour')])
+        self.assertEqual(wear(slots, 'weapon'), [(None, ['Wand'], None), ('ascension', ['Sceptre'], None)])
+        self.assertEqual(new['stages'], build['stages'])
+        # переводить нечего — тот же файл
+        self.assertIs(places.upgrade(CAT, new, STEPS), new)
+
+    def test_upgrade_maps_slots_of_other_names_to_places(self):
+        """Слоты, которые редактор называл по первому классу (wand, focus, ring, ring-2), — в места игры; за ними цели, свои
+        списки статов этапов и узлы с амулета в версиях дерева."""
+        build = {'slots': [
+            {'id': 'wand', 'name': 'Жезл', 'wear': [{'classes': ['Wand']}]},
+            {'id': 'focus', 'name': 'Фокус', 'wear': [{'classes': ['Focus']}]},
+            {'id': 'ring', 'name': 'Кольцо', 'wear': [{'classes': ['Ring']}]},
+            {'id': 'ring-2', 'name': 'Кольцо 2', 'wear': [{'classes': ['Ring']}]},
+            {'id': 'neck', 'name': 'Амулет', 'wear': [{'classes': ['Amulet']}]}],
+            'goals': [{'id': 'g1', 'slot': 'wand', 'title': 'Жезлы (Wand)'}, {'id': 'g2', 'slot': 'ring-2', 'title': 'любое', 'any': True}],
+            'stages': [{'id': 's', 'name': 'Этап', 'slotStats': {'focus': {'order': ['es'], 'sum': [], 'tie': []}}}],
+            'tree': {'phases': [{'id': 'v', 'nodes': [], 'items': [{'id': 'n', 'slot': 'neck'}]}]}}
+        self.assertEqual(places.mapping(CAT, build['slots']),
+                         {'wand': 'weapon', 'focus': 'offhand', 'ring': 'ring1', 'ring-2': 'ring2', 'neck': 'amulet'})
+        new = places.upgrade(CAT, build, STEPS)
+        # фокус второй руки предметом не назван — его класс хранит цель-группа «Фокусы (Focus)»
+        self.assertEqual([(g['id'], g['slot']) for g in new['goals']], [('g1', 'weapon'), ('g2', 'ring2'), ('offhand-focus', 'offhand')])
+        self.assertEqual(list(new['stages'][0]['slotStats']), ['offhand'])
+        self.assertEqual(new['tree']['phases'][0]['items'], [{'id': 'n', 'slot': 'amulet'}])
+
+    def test_file_version_of_a_plan_in_places(self):
+        build = {'version': 2, 'title': 'т', 'slots': [], 'stages': [], 'goals': [{'id': 'g', 'slot': 'weapon', 'title': 'Жезлы (Wand)'}]}
+        self.assertEqual(planlib.file_version(json.dumps(build, ensure_ascii=False)), 6)
+        self.assertEqual(planlib.file_version(json.dumps(dict(build, goals=[]))), 1)
+        self.assertEqual(places.ids_of(build), set(places.IDS))
+
+
+if __name__ == '__main__':
+    unittest.main()

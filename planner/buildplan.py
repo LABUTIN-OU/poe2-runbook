@@ -61,6 +61,7 @@ import gamedata
 import herostats
 import itemstats
 import jewels
+import places
 import slotwear
 import treeplan
 from i18n import tr
@@ -179,15 +180,21 @@ def hero_choices(cat, geo, lang='ru'):
 
 
 def prop_choices(cat, lang='ru'):
-    """Свойства игры, из которых билд собирает свой стат, — строки аффиксов вещей: [{key, text}] по
-    алфавиту. key — ключ строки каталога, text — строка на языке страницы («#% увеличение урона хаосом»).
-    Строка, у которой в данных игры нет текста (заготовки: ловушки, рыбалка), в выбор не идёт. У двух строк
-    с одним текстом (скорость атаки героя и самого оружия) та, что меняет саму вещь, помечена."""
+    """Свойства игры — строки аффиксов вещей: [{key, text, id?}] по алфавиту. key — ключ строки каталога, text — строка
+    на языке страницы («#% увеличение урона хаосом»), id — id свойства (gamedata.prop_ids): с ним свойство встаёт в список
+    этапа, в свой список слота и в цель по стату само, как стат программы; у строки без id (две строки с одним id, id
+    готового стата) его нет — она входит в план своим статом. Из них же билд собирает свой стат (связку строк). Строка, у
+    которой в данных игры нет текста (заготовки: ловушки, рыбалка), в выбор не идёт. У двух строк с одним текстом
+    (скорость атаки героя и самого оружия) та, что меняет саму вещь, помечена."""
     rows = []
     for key in gamedata.affix_lines(cat):
         text = gamedata.line_text(cat, key, lang)
         if text != key:
-            rows.append({'key': key, 'text': text + (tr(' · на самом предмете') if key.startswith('local_') else '')})
+            row = {'key': key, 'text': text + (tr(' · на самом предмете') if key.startswith('local_') else '')}
+            pid = gamedata.prop_id(cat, key)
+            if pid:
+                row['id'] = pid
+            rows.append(row)
     return sorted(rows, key=lambda r: r['text'].lstrip('#%+ ').lower())
 
 
@@ -214,11 +221,17 @@ def stat_parts(cat, sid, lang='ru'):
                 out.append(shapes[0])
         return out
 
+    def keys(ids):
+        # ключи строк свойств, которые входят в стат, — по строке игры, а не по тексту (у строки local_… и её общей тёзки
+        # текст один): поле выбора помечает ими «входит в «…»» (задание 3)
+        want = set(ids or ())
+        return [key for key, shapes in texts.items() if shapes and want.issuperset(key.split())]
+
     prop = next((name for name, pid in (pack.get('props') or {}).items() if pid == s.get('prop')), None) if s.get('prop') else None
-    out = {'lines': lines(s.get('ids'))}
+    out = {'lines': lines(s.get('ids')), 'keys': keys(s.get('ids'))}
     layer = set(itemstats.stat_feeds(cat).get(sid) or ()) - set(s.get('ids') or ()) if cat and cat.get('stats') else set()
     if layer:
-        out['layers'] = lines(layer)
+        out['layers'], out['layerKeys'] = lines(layer), keys(layer)
     if prop:
         out['prop'], out['local'] = prop, lines(s.get('local'))
     for key, field in (('cap', 'cap'), ('void', 'void')):
@@ -410,12 +423,16 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
     сюда не идут). taken — id целей маршрута: новой цели билда такой id дать нельзя."""
     mine = [g for g in build.get('goals') or [] if isinstance(g, dict) and g.get('id')]
     ids = {g['id'] for g in mine}
-    slots = [s for s in build.get('slots') or [] if isinstance(s, dict) and s.get('id')]
+    # слоты — места игры (places): их не заводят и не называют; периоды места — из его целей. Файл прежнего вида,
+    # где слоты записал автор, страница получает уже переведённым (server.plan_parts) — тут он только у старых проверок
+    if places.authored(build):
+        slots = [dict(s) for s in build.get('slots') or [] if isinstance(s, dict) and s.get('id')]
+    else:
+        slots = places.derive(cat, mine, plan.get('steps'))
     table = ((cat or {}).get('stats') or {}).get('stats') or {}
     return {
         'goals': mine,
-        # слоты — как в файле: их правят на вкладке «Вещи»; классы предметов и базы по классам — из данных игры
-        'slots': [dict(s) for s in slots],
+        'slots': slots,
         'classes': item_classes(cat, lang),
         'classBases': class_bases(cat),
         # группы баз из данных игры: любая база класса и любая база класса одного рода — {класс: [{name, spec, n}]}
@@ -474,10 +491,12 @@ def describe(cat, plan, tree_lines, lang='ru', build=None, route=None, geo=None,
         'steps': steps,
         'kinds': kinds(cat, lang),
         'attrs': attributes(cat, lang),
-        # статы для выбора; у каждого — из чего он складывается (parts): страница показывает это подсказкой
+        # статы для выбора; у каждого — из чего он складывается (parts): страница показывает это подсказкой; свойство игры,
+        # на которое ссылается план (gamedata.with_stats), — с ключом своей строки (line)
         'catalog': [dict({'id': sid, 'name': (names.get(sid) or (sid, sid))[0], 'short': (names.get(sid) or (sid, sid))[1],
                           'parts': stat_parts(cat, sid, lang)},
-                         **({'own': True} if table[sid].get('own') else {}))
+                         **({'own': True} if table[sid].get('own') else {}),
+                         **({'line': table[sid]['line']} if table[sid].get('line') else {}))
                     for sid in order if sid in table],
         'trees': versions(cat, plan, tree_lines, lang),
         # восхождение: очков за одно восхождение (правило игры) — по ним редактор говорит, какие узлы на каком
@@ -492,15 +511,32 @@ def describe(cat, plan, tree_lines, lang='ru', build=None, route=None, geo=None,
 def describe_whole(cat, build, geo, lang='ru'):
     """То, что относится к билду целиком, — как записано в файле билда: название (buildTitle), герой
     (hero: {class?, ascendancy?}) и свои статы (statDefs), — и из чего выбирать: heroes — классы
-    и вознесения, props — свойства игры для своего стата."""
+    и вознесения, props — свойства игры (статы программы и строки своего стата). Запись своего стата, которая на деле
+    свойство игры под id своей строки (gamedata.def_prop: её заводил редактор, пока свойства не были статами программы),
+    странице не идёт: план ссылается на свойство тем же id, а при записи билда запись уходит из файла (App.save_build).
+    Запись-свойство под другим id (gamedata.def_alias) идёт в statDefs — страница отдаёт её обратно при записи, — и её id
+    в propDefs: в «Своих статах» её нет, в списках она — свойство, названное строкой игры."""
     hero = build.get('hero') if isinstance(build.get('hero'), dict) else {}
+    defs = [d for d in build.get('statDefs') or [] if isinstance(d, dict)] if isinstance(build.get('statDefs'), list) else []
+    shown = [dict(d) for d in defs if gamedata.def_prop(cat, d) is None or gamedata.def_alias(cat, d) is not None]
     return {
         'buildTitle': build.get('title') if isinstance(build.get('title'), str) else '',
         'hero': {k: hero[k] for k in ('class', 'ascendancy') if isinstance(hero.get(k), str) and hero[k]},
         'heroes': hero_choices(cat, geo, lang),
-        'statDefs': [dict(d) for d in build.get('statDefs') or [] if isinstance(d, dict)] if isinstance(build.get('statDefs'), list) else [],
+        'statDefs': shown,
+        'propDefs': [d['id'] for d in shown if gamedata.def_alias(cat, d) is not None],
         'props': prop_choices(cat, lang),
     }
+
+
+def defs_kept(cat, defs):
+    """Записи своих статов, которые остаются в файле билда: без лишних записей-свойств — тех, что под id своей строки
+    (gamedata.def_prop, id по правилу: свойство и так стат программы под этим id). Запись-свойство под другим id
+    (gamedata.def_alias) остаётся: на этот id ссылаются списки. None — убирать нечего."""
+    if not isinstance(defs, list):
+        return None
+    keep = [d for d in defs if not (isinstance(d, dict) and gamedata.def_prop(cat, d) is not None and gamedata.def_alias(cat, d) is None)]
+    return keep if len(keep) != len(defs) else None
 
 
 def check(payload, plan, cat, build=None, route=None, verify=None, geo=None):
@@ -752,7 +788,8 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
     old = {g['id']: g for g in build.get('goals') or [] if isinstance(g, dict) and g.get('id')}
     taken = set(taken)
     steps = {s['id'] for s in plan.get('steps') or []}
-    slots = {s['id'] for s in build.get('slots') or [] if isinstance(s, dict)}
+    # цель слота стоит в месте игры (places); в файле прежнего вида — в слоте, который записал автор
+    slots = places.ids_of(build)
     table = ((cat or {}).get('stats') or {}).get('stats') or {}
     out, ids = [], set()
     for g in raw:

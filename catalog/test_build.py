@@ -387,6 +387,40 @@ class BuildTest(unittest.TestCase):
         self.assertTrue(rule['src'] and rule['date'] and rule['note'] and rule['game'])
         self.assertLessEqual(set(rule['flags'].values()), {'n', 'r', 'd'})
 
+    def test_zone_flags(self):
+        """Уровни зон по прохождению: флаги таблицы зон игры (мягкие столбцы dat-export.json) — у зоны raise (каждый
+        поставленный флаг — +1) и enter (флаг входа — только тот, что стоит в чьём-то списке). Нет столбцов, есть один из
+        двух, значения не того вида, ключ soft убран — флагов нет, и программа считает по младшему уровню."""
+        import gzip
+        import tempfile
+
+        def folder(tmp, **cols):
+            (Path(tmp) / 'dat').mkdir(parents=True, exist_ok=True)
+            tab = {'table': 'WorldAreas', 'rows': 4, 'columns': dict({'Id': ['G1_7', 'G1_8', 'G1_9', 'G1_11']}, **cols)}
+            (Path(tmp) / 'dat' / 'WorldAreas.json.gz').write_bytes(gzip.compress(json.dumps(tab).encode('utf-8')))
+            return tmp
+        enter, lists = [[7], [8], [9], [11, None]], [[], [9, 9], [8], None]
+        with tempfile.TemporaryDirectory() as tmp:
+            flags, state = build.area_flags(folder(tmp, FlagOnEntered=enter, QuestFlags=lists))
+            self.assertEqual(state, 'ok')
+            # Мавзолей: флаг «был в Гробнице» (9), Гробница — «был в Мавзолее» (8); у зон, чей флаг входа ничей, его нет
+            self.assertEqual(flags, {'G1_8': {'raise': [9], 'enter': [8]}, 'G1_9': {'raise': [8], 'enter': [9]}})
+            areas = build.build_areas({'G1_8': {'name': 'Mausoleum of the Praetor', 'area_level': 8},
+                                       'G1_7': {'name': 'Cemetery of the Eternals', 'area_level': 7}}, flags)
+            self.assertEqual(list(areas['G1_8']), ['name', 'act', 'level', 'town', 'waypoint', 'parent', 'links', 'bosses',
+                                                   'raise', 'enter'])
+            self.assertNotIn('raise', areas['G1_7'])
+            self.assertEqual(build.area_flags(folder(tmp, FlagOnEntered=enter, QuestFlags=[[], ['x'], [], []]))[1], 'bad')
+            self.assertEqual(build.area_flags(folder(tmp, FlagOnEntered=enter, QuestFlags=[[], [True], [], []]))[1], 'bad')
+            self.assertEqual(build.area_flags(folder(tmp, QuestFlags=lists)), ({}, 'one'))
+            self.assertEqual(build.area_flags(folder(tmp)), ({}, 'none'))
+            self.assertEqual(build.area_flags(None), ({}, 'none'))
+            # выключатель — ключа soft у WorldAreas нет: столбцы в таблице есть, а флагов нет
+            spec = json.loads((Path(build.__file__).resolve().parent / 'extra' / 'dat-export.json').read_text(encoding='utf-8'))
+            for t in spec['tables']:
+                t.pop('soft', None)
+            self.assertEqual(build.area_flags(folder(tmp, FlagOnEntered=enter, QuestFlags=lists), spec), ({}, 'off'))
+
     def test_areas_and_bases(self):
         areas = build.build_areas({
             'NULL': {'name': 'NULL'},

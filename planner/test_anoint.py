@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pinned  # noqa: E402
 import anoint  # noqa: E402
 import attrneed  # noqa: E402
 import buildplan  # noqa: E402
@@ -108,6 +109,7 @@ class DataTest(unittest.TestCase):
         pack = build.build_lang('', stats, {})
         self.assertEqual(pack['anoint'], {'line': 'Allocates {0}', 'nodes': {'2': 'Dominion', '3': 'Bull'}})
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_real_data_names_splintering_force_and_its_recipe(self):
         cat = gamedata.load(ROOT / 'catalog' / 'data')
         geo = treeplan.load_geo(ROOT / 'planner' / 'static' / 'tree.json')
@@ -281,6 +283,7 @@ class AppBase(unittest.TestCase):
 class AppTest(AppBase):
     """Копия амулета, «Надеть» — и узел с амулета на странице забега: блок «Дерево» и карточка копии."""
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_node_out_of_the_plan(self):
         app = self.start(self.path_to('minion_offence15')[:-3])
         self.assertTrue(app.take_copy(AMULET.format(node='Разбивающая сила')))
@@ -300,6 +303,7 @@ class AppTest(AppBase):
         self.assertNotIn('anoint', cp)
         self.assertEqual(cp['rows'][0]['anoint'][0]['name'], 'Разбивающая сила')
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_window_names_the_anointment_that_goes(self):
         """Задание 35, Д: найденный амулет без зачарования против надетого с ним — строка «уйдёт: Активирует …» в «не в
         счёт» окна помечена: anoint — имя узла и рецепт на языке страницы (строка игры — как была)."""
@@ -313,6 +317,7 @@ class AppTest(AppBase):
         en = [o['anoint']['name'] for o in app.view('en')['copy']['rows'][0]['answer']['offs'] if o.get('anoint')]
         self.assertEqual(en, ['Splintering Force'])
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_node_at_the_end_of_the_plan_branch(self):
         path = self.path_to('minion_offence15')
         app = self.start(path)
@@ -409,6 +414,7 @@ class PlanItemsTest(AppBase):
             app.attach_run()
         return app
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_editor_writes_the_node_and_the_run_page_follows_it(self):
         app = self.start2()
         an = app.build_view()['anoint']
@@ -570,6 +576,7 @@ class AvailableFromTest(unittest.TestCase):
         self.assertEqual(catalog_build().build_emotions(items),
                          {'Concentrated Liquid Isolation': 77, 'Potent Liquid Contempt': 65, 'Liquid Envy': 1})
 
+    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_real_recipes(self):
         cat = gamedata.load(ROOT / 'catalog' / 'data')
         geo = treeplan.load_geo(ROOT / 'planner' / 'static' / 'tree.json')

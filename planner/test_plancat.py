@@ -448,6 +448,23 @@ class ProgramTest(Lib):
         app.plancat_check()
         self.assertEqual(self.rows(app)['dovuid']['state'], 'update')
 
+    def test_no_plan_with_the_program_gives_a_plan_from_the_template(self):
+        """С программой не пришло ни одного плана (сборка без плана в комплекте) — в пустую библиотеку ложится свой
+        план из шаблона кампании, как «Новый план» с основой «Шаблон кампании»: первый запуск — сразу на маршруте
+        кампании, без «Файл плана не найден»."""
+        data, none = Path(self.tmp.name) / 'data', Path(self.tmp.name) / 'none'
+        template = HERE.parent / 'knowledge' / planlib.TEMPLATE
+        self.assertEqual(desktop.seed_plans(data, none, template, 'en'), ['new-plan'])
+        rec = planlib.scan(data / 'plans')[0]
+        self.assertEqual((rec['manifest'].get('from'), rec['manifest'].get('received')), ({'template': 'campaign'}, None))
+        self.assertEqual(planlib.summary(rec)['title'], 'New plan')
+        self.assertEqual((data / 'plans' / 'new-plan' / planlib.ROUTE).read_bytes().decode('utf-8'),
+                         template.read_bytes().decode('utf-8-sig'))      # маршрут — шаблон знак в знак
+        self.assertEqual(desktop.seed_plans(data, none, template, 'en'), [])     # библиотека не пуста — ничего
+        self.assertEqual(desktop.seed_plans(Path(self.tmp.name) / 'ru', none, template, 'ru'), ['novyy-plan'])
+        # план с программой есть — шаблона не нужно
+        self.assertEqual(desktop.seed_plans(Path(self.tmp.name) / 'both', self.plans, template, 'en'), ['hc-ssf-dov'])
+
 
 @unittest.skipUnless(HAVE, 'нужны Windows (bcrypt.dll) и openssl')
 class MidRunTest(Lib):

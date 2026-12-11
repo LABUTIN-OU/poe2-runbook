@@ -213,6 +213,10 @@ def which(cat, slots):
     classes = t.get('classes') or {}
     if not classes:
         return {}
+    # места игры (places): какая рука — говорит само место, угадывать по классам нечего
+    fixed = {s['hand']: s['id'] for s in slots or () if isinstance(s, dict) and s.get('place') and s.get('hand') in (MAIN, OFF)}
+    if MAIN in fixed:
+        return fixed
     held = set(t.get('held') or ()) | set(classes)
     hand = [(s['id'], slotwear.classes_of(s)) for s in slots or () if isinstance(s, dict) and s.get('id')]
     hand = [(sid, cl) for sid, cl in hand if cl and all(c in held for c in cl)]

@@ -41,6 +41,11 @@ DATA = ROOT / 'catalog' / 'data'
 BASE = build.current(SOURCES) if (SOURCES / 'current.txt').is_file() else None
 HAVE_REAL = bool(BASE and (BASE / 'world_areas.json').is_file() and (BASE / 'dat' / 'WorldAreas.json.gz').is_file()
                  and gamedata.load(DATA) is not None)
+# Текущие источники — ранние («…-early»: таблицы игры новой версии, остальное от полной прежней): сравнить ранний путь
+# с полным на одних данных нельзя — у ранних источников нет выгрузки repoe-fork своей версии и нет полной версии
+# «под ними». Такие проверки идут, когда текущей стоит полная версия.
+FULL = bool(BASE) and not BASE.name.endswith('-early')
+NEED_FULL = 'текущие источники каталога — ранние (-early): нужна полная версия (выгрузка repoe-fork)'
 URL = 'https://patch-poe2.poecdn.com/0.5.5.10/'
 SPEC = dat_fetch.spec_of()
 
@@ -63,7 +68,9 @@ def zone_rows(n=60):
     for i, code in enumerate(ids):
         rows.append({'_index': i, 'Id': code, 'Name': 'Zone %d' % i, 'Act': 1, 'IsTown': i < 3, 'AreaLevel': i % 70,
                      'HasWaypoint': i % 2 == 0, 'Connections': [(i - 1) % n, (i + 1) % n],
-                     'ParentTown': None if i < 3 else 0, 'Bosses_MonsterVarietiesKeys': [i % 70]})
+                     'ParentTown': None if i < 3 else 0, 'Bosses_MonsterVarietiesKeys': [i % 70],
+                     # мягкие столбцы: флаг входа — номер зоны; Z10–Z13 поднимают флаги входа в Z20 и Z21
+                     'FlagOnEntered': [i], 'QuestFlags': [20, 21] if 10 <= i <= 13 else []})
     return rows
 
 
@@ -91,10 +98,14 @@ def table_rows(name, columns, rows=10):
     return out
 
 
-def fake_export(export, widths, patch, wide=None):
-    """Что кладёт pathofexile-dat: tables/<Language>/<Table>.json, files/<путь через @>, кэш пакетов."""
+def fake_export(export, widths, patch, wide=None, config=None):
+    """Что кладёт pathofexile-dat: tables/<Language>/<Table>.json (только столбцы запроса config), files/<путь через @>,
+    кэш пакетов."""
+    asked = {t['name']: set(t['columns']) for t in (config or {}).get('tables') or []}
     for t in SPEC['tables']:
         rows = table_rows(t['name'], t['columns'])
+        if t['name'] in asked:
+            rows = [{k: v for k, v in r.items() if k == '_index' or k in asked[t['name']]} for r in rows]
         for lang in ('English', 'Russian'):
             folder = Path(export) / 'tables' / lang
             folder.mkdir(parents=True, exist_ok=True)
@@ -204,6 +215,36 @@ class SchemaTest(unittest.TestCase):
         found, _ = dat_fetch.check_schema(dict(schema, version=8), SPEC)
         self.assertIn('--dat-version latest', found[0])
         self.assertIn('2026-', dat_fetch.schema_note(schema, b'{}'))
+
+    def test_soft_columns(self):
+        """Мягкие столбцы (уровни зон по прохождению): в запрос — только те, что знает схема; без них ни замечания, ни
+        отказа; убрать ключ soft — запрос как до 11.12.2026."""
+        self.assertEqual([t for t in SPEC['tables'] if t['name'] == 'WorldAreas'][0]['soft'], ['FlagOnEntered', 'QuestFlags'])
+        base = [{'name': t['name'], 'validFor': 2, 'columns': [{'name': c, 'type': 'string'} for c in t['columns']]}
+                for t in SPEC['tables']]
+
+        def schema(*soft):
+            tables = json.loads(json.dumps(base))
+            [t for t in tables if t['name'] == 'WorldAreas'][0]['columns'] += [
+                {'name': c, 'type': 'foreignrow', 'array': True} for c in soft]
+            return {'version': dat_fetch.SCHEMA_FORMAT, 'tables': tables}
+        asked = lambda cfg: [t for t in cfg['tables'] if t['name'] == 'WorldAreas'][0]['columns']   # noqa: E731
+        plain = [t for t in SPEC['tables'] if t['name'] == 'WorldAreas'][0]['columns']
+        for soft in (('FlagOnEntered', 'QuestFlags'), (), ('QuestFlags',)):
+            sch = schema(*soft)
+            self.assertEqual(dat_fetch.check_schema(sch, SPEC)[0], [], soft)      # нет мягкого — не замечание
+            known = dat_fetch.soft_known(sch, SPEC)
+            self.assertEqual(known, {'WorldAreas': list(soft)} if soft else {})
+            self.assertEqual(asked(dat_fetch.config_for('1.0.0.1', SPEC, known)), plain + list(soft))
+        self.assertEqual(dat_fetch.soft_note(SPEC, {'WorldAreas': ['QuestFlags']}),
+                         'мягкие столбцы: WorldAreas.FlagOnEntered — в схеме нет; WorldAreas.QuestFlags — выгружается')
+        # выключатель дня выхода — убрать ключ soft: запрос и проверки как до 11.12.2026
+        off = json.loads(json.dumps(SPEC))
+        for t in off['tables']:
+            t.pop('soft', None)
+        sch = schema('FlagOnEntered', 'QuestFlags')
+        self.assertEqual((dat_fetch.soft_known(sch, off), dat_fetch.soft_note(off, {})), ({}, None))
+        self.assertEqual(asked(dat_fetch.config_for('1.0.0.1', off, dat_fetch.soft_known(sch, off))), plain)
 
     def test_schema_source_of_the_installed_package(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -372,11 +413,66 @@ class ToolsTest(unittest.TestCase):
             self.assertIn('BackendErrors', log.read_text(encoding='utf-8'))        # в журнале — всё
             self.assertEqual((seen['cmd'][1:], seen['cwd']),
                              ([str(Path(tmp) / 'run-export.mjs'), 'run.js', 'schema.min.json'], str(export)))
-            self.assertIn("endsWith('/schema.min.json')", (Path(tmp) / 'run-export.mjs').read_text(encoding='utf-8'))
+            runner = (Path(tmp) / 'run-export.mjs').read_text(encoding='utf-8')
+            self.assertIn("endsWith('/schema.min.json')", runner)
+            # защита от пропавшего списка спрайтов — в коде запуска (поведение — test_runner_survives_a_missing_sprite_list)
+            self.assertIn("e.name === 'NoFileInfoError' && SPRITE_LIST.test(fullPath)", runner)
+            self.assertTrue(all(dat_fetch.re.fullmatch(r'Art/UI\w*Images\d*\.txt', p) for p in (
+                'Art/UIImages1.txt', 'Art/UIDivinationImages.txt', 'Art/UIShopImages.txt')))
             code, n = dat_fetch.run_export('node', 'run.js', 's', export, log, popen=lambda cmd, **kw: Proc(True),
                                            timeout=0.2)
             self.assertEqual((code, n), (1, 2))
             self.assertIn('не уложилась в 0 с', log.read_text(encoding='utf-8'))
+
+    def test_runner_survives_a_missing_sprite_list(self):
+        """Списка спрайтов в версии игры нет (1.0.0.1: Art/UIDivinationImages.txt) — выгрузка идёт дальше; нет другого
+        файла — отказ остаётся. Запуск настоящим Node с подменённым пакетом; схема — из проверенного файла, без сети."""
+        node = dat_fetch.node_home(dat_fetch.WORK) / 'node.exe'
+        node = node if node.is_file() else (Path(shutil.which('node')) if shutil.which('node') else None)
+        if node is None:
+            self.skipTest('Node нет ни в рабочей папке загрузки (%s), ни в PATH' % dat_fetch.WORK)
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as shown:
+            dist = Path(tmp) / 'pkg' / 'dist'
+            (dist / 'bundles').mkdir(parents=True)
+            (dist / 'cli').mkdir()
+            (dist.parent / 'package.json').write_text('{"type": "module"}', encoding='utf-8')
+            (dist / 'bundles' / 'load-util.js').write_text(
+                "export class NoFileInfoError extends Error {\n"
+                "  constructor(p) { super('no info'); this.path = p; this.name = 'NoFileInfoError'; }\n}\n"
+                "export class FileLoader {\n  async getFileContents(fullPath) {\n"
+                "    if (fullPath === 'Art/UIDivinationImages.txt' || fullPath === 'data/absent.csd') "
+                "throw new NoFileInfoError(fullPath);\n"
+                "    return '\"a\" \"b\" 1 2 3 4';\n  }\n}\n", encoding='utf-8')
+            (dist / 'cli' / 'run.js').write_text(
+                "import { FileLoader } from '../bundles/load-util.js';\n"
+                "const loader = new FileLoader();\n"
+                "for (const p of ['Art/UIImages1.txt', 'Art/UIDivinationImages.txt', 'Art/UIShopImages.txt']) {\n"
+                "  console.log('LIST ' + p + ' = ' + await loader.getFileContents(p));\n}\n"
+                "console.log('SCHEMA ' + await (await fetch('https://example.invalid/x/schema.min.json')).text());\n"
+                "try { await loader.getFileContents('data/absent.csd'); console.log('NO THROW'); }\n"
+                "catch (e) { console.log('THROWN ' + e.name + ' ' + e.path); }\n", encoding='utf-8')
+            schema = Path(tmp) / 'schema.min.json'
+            schema.write_text('{"x": 1}', encoding='utf-8')
+            export, log = Path(tmp) / 'export', Path(tmp) / 'export.log'
+            export.mkdir()
+            code, n = dat_fetch.run_export(node, dist / 'cli' / 'run.js', schema, export, log)
+            said = log.read_text(encoding='utf-8')
+            self.assertEqual((code, n), (0, 0), said)
+            self.assertIn('LIST Art/UIImages1.txt = "a" "b" 1 2 3 4', said)                 # список на месте — как есть
+            self.assertIn('LIST Art/UIDivinationImages.txt = "-" "-" 0 0 0 0', said)         # списка нет — пустая запись
+            self.assertIn('SCHEMA {"x": 1}', said)
+            self.assertIn('THROWN NoFileInfoError data/absent.csd', said)                    # не список спрайтов — отказ
+            self.assertNotIn('NO THROW', said)
+            self.assertEqual(shown.getvalue().splitlines(),
+                             ['   Sprite list is absent in this patch, skipped: Art/UIDivinationImages.txt'])
+            # пакета другого устройства (нет dist/bundles/load-util.js) защита не ломает: выгрузка идёт как раньше
+            (dist / 'bundles' / 'load-util.js').unlink()
+            (dist / 'cli' / 'run.js').write_text("console.log('PLAIN RUN');\n", encoding='utf-8')
+            code, n = dat_fetch.run_export(node, dist / 'cli' / 'run.js', schema, export, log)
+            said = log.read_text(encoding='utf-8')
+            self.assertEqual(code, 0, said)
+            self.assertIn('Sprite list guard is not set', said)
+            self.assertIn('PLAIN RUN', said)
 
 
 class WorldTest(unittest.TestCase):
@@ -463,7 +559,7 @@ class FetchFlowTest(unittest.TestCase):
         self.proj, self.work = base / 'proj', base / 'work'
         self.proj.mkdir()
         self.widths = {t['name']: 16 for t in SPEC['tables']}
-        self.calls = []
+        self.calls, self.configs = [], []
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -471,20 +567,25 @@ class FetchFlowTest(unittest.TestCase):
     def args(self, *extra):
         return ['--work', str(self.work), '--root', str(self.proj)] + list(extra)
 
-    def run_main(self, argv, wide=None, patch='9.9.9.1'):
+    def run_main(self, argv, wide=None, patch='9.9.9.1', schema=None, spec=None, crash=None):
         def tools(args, work, timing, got):
             self.calls.append('tools')
-            return (Path('node.exe'), Path('run.js'), {'pathofexile-dat': '16.0.1'}, {'createdAt': 1795638139}, b'{}',
-                    Path(work) / 'schema.min.json', dict(self.widths))
+            return (Path('node.exe'), Path('run.js'), {'pathofexile-dat': '16.0.1'},
+                    schema or {'createdAt': 1795638139}, b'{}', Path(work) / 'schema.min.json', dict(self.widths))
 
         def export(node, cli, schema_path, folder, log):
             self.calls.append('export')
             config = json.loads((Path(folder) / 'config.json').read_text(encoding='utf-8'))
-            fake_export(folder, self.widths, config['patch'], wide)
+            self.configs.append(config)
+            fake_export(folder, self.widths, config['patch'], wide, config)
             Path(log).write_text('Loading bundles index...\n', encoding='utf-8')
-            return 0, 2
+            asked = [c for t in config['tables'] for c in t['columns']]
+            return (1, 2) if crash and crash in asked else (0, 2)
         (self.proj / 'catalog' / 'extra').mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(HERE / 'extra' / 'dat-export.json', self.proj / 'catalog' / 'extra' / 'dat-export.json')
+        if spec is None:
+            shutil.copyfile(HERE / 'extra' / 'dat-export.json', self.proj / 'catalog' / 'extra' / 'dat-export.json')
+        else:
+            (self.proj / 'catalog' / 'extra' / 'dat-export.json').write_text(json.dumps(spec), encoding='utf-8')
         out = io.StringIO()
         with mock.patch.object(dat_fetch, 'patch_answers', lambda: {'GGG': patch, 'ggpk.exposed': patch}), \
                 mock.patch.object(dat_fetch, 'prepare_tools', tools), mock.patch.object(dat_fetch, 'run_export', export), \
@@ -513,6 +614,65 @@ class FetchFlowTest(unittest.TestCase):
         code, out = self.run_main(self.args())
         self.assertEqual((code, self.calls), (refresh.OK, []))
         self.assertIn('уже выгружено', out)
+
+    def test_soft_columns_on_the_whole_path(self):
+        """Схема знает мягкие столбцы — они в запросе и в таблице зон тем же видом, что Connections (список номеров
+        строк), сборщик берёт флаги; схема не знает — таблица как до 11.12.2026, флагов нет; ключ soft убран — так же."""
+        tables = [{'name': t['name'], 'validFor': 2, 'columns': [{'name': c, 'type': 'string'} for c in t['columns']]}
+                  for t in SPEC['tables']]
+        [t for t in tables if t['name'] == 'WorldAreas'][0]['columns'] += [
+            {'name': c, 'type': 'foreignrow', 'array': True} for c in ('FlagOnEntered', 'QuestFlags')]
+        knows = {'version': dat_fetch.SCHEMA_FORMAT, 'createdAt': 1795638139, 'tables': tables}
+        dest = self.proj / 'catalog' / 'sources' / '9.9.9.1' / 'dat'
+
+        def zones():
+            return build.read_dat(dest.parent, 'WorldAreas')['columns']
+        code, out = self.run_main(self.args(), schema=knows)
+        self.assertEqual(code, refresh.OK, out)
+        self.assertIn('мягкие столбцы: WorldAreas.FlagOnEntered — выгружается; WorldAreas.QuestFlags — выгружается', out)
+        cols = zones()
+        self.assertEqual(cols['QuestFlags'][10], [20, 21])
+        self.assertEqual({type(v).__name__ for k in ('QuestFlags', 'FlagOnEntered', 'Connections') for v in cols[k]}, {'list'})
+        self.assertIn('Мягкие столбцы: WorldAreas.FlagOnEntered — выгружается', (dest / 'SOURCE.txt').read_text(encoding='utf-8'))
+        flags, state = build.area_flags(dest.parent)
+        self.assertEqual((state, flags['Z10'], flags['Z20']), ('ok', {'raise': [20, 21]}, {'enter': [20]}))
+        # схема их не знает: в запросе их нет, таблица — как до 11.12.2026
+        shutil.rmtree(dest.parent)
+        code, out = self.run_main(self.args())
+        self.assertEqual(code, refresh.OK, out)
+        self.assertIn('WorldAreas.QuestFlags — в схеме нет', out)
+        self.assertNotIn('QuestFlags', zones())
+        self.assertEqual(build.area_flags(dest.parent), ({}, 'none'))
+        # ключ soft убран: схема знает столбцы — а в запросе и таблице их нет, строки о мягких нет
+        off = json.loads(json.dumps(SPEC))
+        for t in off['tables']:
+            t.pop('soft', None)
+        shutil.rmtree(dest.parent)
+        code, out = self.run_main(self.args(), schema=knows, spec=off)
+        self.assertEqual(code, refresh.OK, out)
+        self.assertNotIn('мягкие столбцы', out)
+        self.assertNotIn('QuestFlags', zones())
+        self.assertNotIn('QuestFlags', [c for t in self.configs[-1]['tables'] for c in t['columns']])
+
+    def test_switch_off_after_a_crash_reuses_the_cache(self):
+        """Программа выгрузки упала на мягком столбце — отказ, рабочая папка с кэшем пакетов остаётся; убрать ключ soft и
+        повторить — тот же кэш, выгрузка без мягких."""
+        tables = [{'name': t['name'], 'validFor': 2, 'columns': [{'name': c, 'type': 'string'} for c in t['columns']]}
+                  for t in SPEC['tables']]
+        [t for t in tables if t['name'] == 'WorldAreas'][0]['columns'] += [
+            {'name': c, 'type': 'foreignrow', 'array': True} for c in ('FlagOnEntered', 'QuestFlags')]
+        knows = {'version': dat_fetch.SCHEMA_FORMAT, 'createdAt': 1795638139, 'tables': tables}
+        code, out = self.run_main(self.args(), schema=knows, crash='QuestFlags')
+        self.assertEqual(code, refresh.REFUSED, out)
+        self.assertIn('pathofexile-dat упал', out)
+        cache = self.work / 'export' / '.cache' / '9.9.9.1' / '_.index.bin'
+        self.assertTrue(cache.is_file())                                  # кэш для повтора
+        off = json.loads(json.dumps(SPEC))
+        for t in off['tables']:
+            t.pop('soft', None)
+        code, out = self.run_main(self.args(), schema=knows, spec=off, crash='QuestFlags')
+        self.assertEqual(code, refresh.OK, out)
+        self.assertEqual(json.loads(out.strip().splitlines()[-1])['soft'], {})
 
     def test_not_yet_and_schema_lag(self):
         code, out = self.run_main(self.args('--expect', '1.0.0'), patch='0.5.5.10')
@@ -583,6 +743,7 @@ class RealDataTest(unittest.TestCase):
         self.assertEqual(build.build_areas(ours), build.build_areas(world))
         self.assertEqual(dat_world.check_world(world), [])
 
+    @unittest.skipUnless(FULL, NEED_FULL)
     def test_early_catalogue_equals_installed(self):
         """Ранний каталог из тех же данных (таблицы игры «новой версии» 9.9.9.1 = нынешние, со связями зон) — поставленный
         каталог знак в знак, кроме номера версии; потом полный --fetch сверяет таблицы с полной версией, а не с ранней."""
@@ -614,6 +775,8 @@ class RealDataTest(unittest.TestCase):
             self.assertEqual((rep['version'], rep['early']), ([old, '9.9.9.1-early'], {'patch': '9.9.9.1', 'base': BASE.name}))
             self.assertEqual([len(rep['zones'][k]) for k in ('added', 'removed', 'renamed', 'level')], [0, 0, 0, 0])
             self.assertEqual(rep['bosses'], {'added': [], 'removed': []})
+            self.assertEqual(rep['zoneFlags'], {'was': 41, 'now': 41, 'state': 'ok'})
+            self.assertIn('Уровни зон по прохождению (флаги таблицы зон): зон с флагами 41', out.getvalue())
             built = Path(tmp) / 'stage' / 'data' / '9.9.9.1-early'
             for f in sorted((DATA / old).iterdir()):
                 if f.name == 'meta.json':
@@ -645,6 +808,34 @@ class RealDataTest(unittest.TestCase):
             self.assertEqual(e.exception.code, refresh.NOT_YET)
             self.assertEqual(probed, [BASE.name])
 
+    @unittest.skipUnless(FULL, NEED_FULL)
+    def test_early_without_the_flag_columns(self):
+        """Таблицы игры новой версии без мягких столбцов (схема их не знает): ранний каталог собирается (код 0) — тот же,
+        что поставлен, только у зон нет флагов; в отчёте строка «столбцов нет — по младшему уровню»."""
+        tab, _ = self.link_columns()
+        tab = dict(tab, columns={k: v for k, v in tab['columns'].items() if k not in build.ZONE_FLAG_COLUMNS})
+        old = gamedata.load(DATA)['version']
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'sources'
+            shutil.copytree(BASE, src / BASE.name)
+            (src / 'current.txt').write_text(BASE.name, encoding='utf-8')
+            shutil.copytree(BASE / 'dat', src / '9.9.9.1' / 'dat')
+            write_dat(src / '9.9.9.1', 'WorldAreas', tab)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = refresh.main(['--early', '9.9.9.1', '--sources', str(src), '--stage', str(Path(tmp) / 'stage'),
+                                     '--root', str(ROOT)])
+            self.assertEqual(code, refresh.OK, out.getvalue()[-3000:])
+            self.assertIn('Уровни зон по прохождению: столбцов FlagOnEntered и QuestFlags в таблице зон нет — «дальше» по '
+                          'младшему уровню зоны', out.getvalue())
+            self.assertIn('в прежнем каталоге флаги были (зон 41)', out.getvalue())
+            built = Path(tmp) / 'stage' / 'data' / '9.9.9.1-early'
+            have = json.loads((DATA / old / 'areas.json').read_text(encoding='utf-8'))
+            bare = {c: {k: v for k, v in a.items() if k not in ('raise', 'enter')} for c, a in have.items()}
+            self.assertEqual(json.loads((built / 'areas.json').read_text(encoding='utf-8')), bare)
+            self.assertNotEqual(bare, have)
+
+    @unittest.skipUnless(FULL, NEED_FULL)
     def test_early_needs_the_link_columns(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / 'sources'

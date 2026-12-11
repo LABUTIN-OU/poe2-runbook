@@ -149,7 +149,7 @@ class Game:
         """Имя стата после «поймать» — как в крафте (Desk.goal_name): свой стат — как написал автор, в кавычках языка
         страницы; стат каталога — со строчной, в винительном, где он другой (statNamesAcc)."""
         if ((((self.cat.get('stats') or {}).get('stats') or {}).get(sid)) or {}).get('own'):
-            return tr('«%s»##свой стат') % self.stat_name(sid)
+            return self.say(sid)
         acc = (((self.cat.get('lang') or {}).get(self.lang) or {}).get('statNamesAcc') or {}).get(sid)
         return self.low(acc[0] if acc else self.stat_name(sid))
 
@@ -157,7 +157,12 @@ class Game:
         """Имя стата внутри фразы: свой стат автора (statDefs) — как написал автор, в кавычках языка страницы (задание 13);
         стат каталога — со строчной."""
         if ((((self.cat.get('stats') or {}).get('stats') or {}).get(sid)) or {}).get('own'):
-            return tr('«%s»##свой стат') % self.stat_name(sid)
+            quoted = tr('«%s»##свой стат') % self.stat_name(sid)
+            # свойство игры с одним местом числа: значение рядом встанет на место числа со знаком строки в игре
+            # (i18n.with_value, задание 2, поправка П2)
+            if gamedata.prop_one(self.cat, sid):
+                return i18n.PropName(self.stat_name(sid), quoted, gamedata.prop_plus(self.cat, sid))
+            return quoted
         return self.low(self.stat_name(sid))
 
     def low(self, text):
@@ -654,7 +659,7 @@ def _aim(game, s):
     r = game.span(mod, sid) if mod and sid else None
     if r:
         lo, hi = r
-        return i18n.join(' ', [game.say(sid), _num(mod, str(lo) if lo == hi else '%s–%s' % (lo, hi))])
+        return i18n.beside(game.say(sid), _num(mod, str(lo) if lo == hi else '%s–%s' % (lo, hi)))
     return tr('случайное свойство')
 
 
@@ -718,4 +723,4 @@ def threshold_text(cat, stat, mn, lang=i18n.SOURCE):
     щит от 200» — число в виде игры: знак «+» только у стата, который игра так пишет (gamedata.plus_stats)."""
     unit = ((((cat.get('stats') or {}).get('stats') or {}).get(stat)) or {}).get('unit')
     sign = '+' if stat in gamedata.plus_stats(cat) else ''
-    return tr('%s от %s') % (Game(cat, lang).goal_name(stat), sign + (('%g%%' % mn) if unit == '%' else '%g' % mn))
+    return gamedata.from_value(Game(cat, lang).goal_name(stat), sign + (('%g%%' % mn) if unit == '%' else '%g' % mn))

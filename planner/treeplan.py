@@ -9,8 +9,8 @@
 её называет этап билда (раздел stages). Правят версии на вкладке «Дерево» страницы «Билд»; страница
 присылает полный набор версий вместе с остальными разделами билда (server.tree_section), версию — списком
 [{id, attr?}]. Здесь список проверяется по данным дерева
-(узлы существуют, не повторяются, каждый примыкает к взятым раньше — такой порядок можно пройти
-в игре), превращается в записи плана (id, название, вид, атрибут) и вписывается в раздел "tree"
+(узлы существуют, не повторяются, каждый примыкает к взятым раньше или к старту класса — старт в игре
+взят всегда; такой порядок можно пройти в игре), превращается в записи плана (id, название, вид, атрибут) и вписывается в раздел "tree"
 файла. Остальной текст файла не меняется: это проверяется перед записью, а прежний файл
 сохраняется копией.
 
@@ -69,6 +69,43 @@ def with_default(nodes, default, geo=None):
     return out
 
 
+class Faced(dict):
+    """Строки или числа узлов ({id: …}) для героя одного класса (faced): у узлов, которые класс и вознесение меняют на
+    свои, — то, что даёт замена. face — {id узла дерева: id замены}: по нему текст, который помнит id узла
+    (i18n.NodeLine, attrneed.node_name), берётся по id замены."""
+    face = {}
+
+
+def face(geo, hero):
+    """Какие узлы дерева у героя этого класса и вознесения в игре другие: {id узла дерева: id узла-замены} — замены
+    класса (classes[].swap) и его вознесения (ascendancies[].swap), treegeo.swaps. hero — {class, ascendancy}
+    английскими именами, как их пишет план; класс не назван или не знаком — замен нет."""
+    hero = hero if isinstance(hero, dict) else {}
+    cls = ((geo or {}).get('classes') or {}).get(hero.get('class'))
+    if not isinstance(cls, dict):
+        return {}
+    out = dict(cls.get('swap') or {})
+    for a in cls.get('ascendancies') or ():
+        if isinstance(a, dict) and a.get('name') and a.get('name') == hero.get('ascendancy'):
+            out.update(a.get('swap') or {})
+    return out
+
+
+def faced(data, swap):
+    """data ({id узла: строки или числа}) для героя с заменами swap (face): у заменённого узла — то, что даёт его
+    замена (нет её в data — у узла ничего). Замен нет — data как есть."""
+    if not swap:
+        return data
+    out = Faced(data)
+    for base, sub in swap.items():
+        if sub in data:
+            out[base] = data[sub]
+        else:
+            out.pop(base, None)
+    out.face = dict(swap)
+    return out
+
+
 def load_geo(path):
     """Данные дерева из tree.json или atlas.json (их собирают treegeo.py и atlasgeo.py): виды и названия
     узлов, соседи. Название — как в клиенте игры, если файл его знает (слой ru), иначе английское.
@@ -90,8 +127,10 @@ def load_geo(path):
             'grants': geo.get('grants') or {}, 'parents': geo.get('parents') or {},
             # с какими атрибутами начинает класс узла старта: {id узла: [сила, ловкость, интеллект]} (дерево героя)
             'starts': geo.get('starts') or {},
-            # классы героя: {имя: {base: [сила, ловкость, интеллект], start: id узла старта, ascendancies: [{id, name}]}}
+            # классы героя: {имя: {base: [сила, ловкость, интеллект], start: id узла старта, ascendancies: [{id, name,
+            # swap?}], swap?}} — swap: узлы, которые у класса (вознесения) в игре другие (face)
             'classes': {c['id']: c for c in geo.get('classes') or [] if isinstance(c, dict) and c.get('id')},
+            'faces': geo.get('faces') or {},                   # английские названия узлов-замен
             # узлы, которые берут зачарованием амулета, и их рецепты (дерево героя; см. treegeo.anoints)
             'anoint': geo.get('anoint') or {},
             'hidden': set(geo.get('hidden') or ())}            # скрытые узлы: очками дерева их не взять
@@ -143,7 +182,7 @@ def _nodes(vid, raw, geo, problems):
     if len(raw) > MAX_NODES:
         problems.append(tr('версия «%s»: узлов больше %d') % (vid, MAX_NODES))
         return None
-    nodes, seen = [], set()
+    nodes, seen, mine = [], set(), set()
     for n in raw:
         nid = n.get('id') if isinstance(n, dict) else None
         kind = geo['kind'].get(nid) if isinstance(nid, str) else None
@@ -166,10 +205,15 @@ def _nodes(vid, raw, geo, problems):
                 problems.append(tr('версия «%s», узел «%s»: вариант — это номер с единицы%s, и только у узла атласа '
                                 'с выбором') % (vid, nid, tr(' до %d') % top if top else ''))
                 return None
-        # Порядок должен проходиться в игре: узел примыкает к взятому раньше, первый — к старту класса.
-        # В атласе деревьев несколько: там узел может примыкать и к корню своего дерева.
+        # Порядок должен проходиться в игре: узел примыкает к взятому раньше или к старту класса. Старт в игре
+        # взят всегда: новая ветка растёт от него в любой момент, не только первым узлом. Старт версии — тот,
+        # к которому примыкает её первый узел: от старта чужого класса дерево героя не растёт. В атласе деревьев
+        # несколько: там узел может примыкать к корню любого из них.
         near = geo['near'].get(nid, ())
-        by_root = (geo.get('forest') or not seen) and any(geo['kind'].get(x) == START for x in near)
+        roots = {x for x in near if geo['kind'].get(x) == START}
+        if not seen:
+            mine = roots
+        by_root = bool(roots) and bool(geo.get('forest') or roots & mine)
         if not (by_root or any(x in seen for x in near)):
             problems.append(tr('версия «%s»: узел «%s» стоит раньше своих соседей — такой порядок '
                             'в игре не пройти') % (vid, nid))

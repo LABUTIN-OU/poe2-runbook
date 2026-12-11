@@ -23,7 +23,7 @@ Area)». Причина: когда страница в фокусе, брауз
 Случаи (цели берутся из плана сами: первое умение с камнем поддержки, первый предмет, названный базой игры):
   * записанный камень поддержки, умение, предмет: набрать начало другого названия и взять строку выдачи — мышью и
     стрелкой с Enter; названием становится строка, курсор из поля уходит, выдача закрыта;
-  * предмет: база другого класса (её класс добавляется в период слота);
+  * предмет: база другого класса, который игра пускает в слот (посох в оружие, где план называет жезлы);
   * новый камень поддержки («Добавить камень поддержки»): то же;
   * своё название: набрать и уйти по Tab или Enter — остаётся набранное;
   * запрос и Esc — название, каким было; сохранять нечего;
@@ -37,13 +37,19 @@ Area)». Причина: когда страница в фокусе, брауз
     свойства игры, которые несут предметы слота (у самоцветов — вид словом: «Сапфир»), без обрезки; набор сужает
     выдачу; свойство, которое список слота уже считает, — без выбора («уже в списке слота»); строка, которую стат
     считает слоем модели героя («…от фокуса в руках»), помечена «уже в стате «…»», а если список слота этот стат уже
-    держит — стоит без выбора; выбранное свойство — мышью и стрелкой
-    с Enter — новый свой стат в списке этого слота, общий список этапа — как был.
+    держит — стоит без выбора; выбранное свойство — мышью и стрелкой с Enter — встаёт в список этого слота своим id
+    (стат программы, своей записи у него нет), названо строкой игры; общий список этапа — как был;
+  * свойства игры — статы программы: (а) план открыт — «Сохранить» не горит, записей своих статов, которые на деле
+    свойства игры, в «Своих статах» нет (пустой раздел говорит, зачем он), в списках этапов они названы строками игры;
+    (б) свойство выбрано в общий список этапа (в выдаче — группы «псевдо — суммы свойств игры» и «свойства игры») —
+    в файле его id в списке и никакой записи своего стата; (в) свой стат заведён полем раздела и получил вторую строку —
+    в файле запись «own_…» с двумя строками.
 
 Итог — строка на случай и «верно N из M»; код выхода 0 — всё верно, 1 — есть ошибки, 2 — проверка не прошла
 (сервер, браузер, на странице не нашлось нужной цели)."""
 import argparse
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -53,13 +59,16 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import buildplan  # noqa: E402
 import hostile_pages as hp  # noqa: E402
 
 KEYS = {'Enter': 13, 'Escape': 27, 'Tab': 9, 'ArrowDown': 40, 'Home': 36}
 UNKNOWN = 'Камня поддержки с таким названием в данных игры нет'
 ANY = 'подойдёт любая'          # строка группы баз в выдаче и строка «Из игры» предмета, названного группой
-G_PROPS = 'свойства игры — выбранное станет своим статом'      # группа свойств в выдаче поля своего списка слота
-G_SLOT_DEAD = 'уже в списке слота'                              # группа свойств, которые список слота уже считает
+G_PROPS = 'свойства игры'                       # группа свойств игры в выдаче поля статов этапа и своего списка слота
+G_STATS = 'псевдо — суммы свойств игры'         # группа статов (готовые и свои) в той же выдаче
+G_SLOT_DEAD = 'уже в списке слота'              # группа свойств, которые список слота уже считает
+EMPTY_OWN = 'свой стат складывает несколько свойств игры в одну строку списка'   # строка пустого раздела «Свои статы»
 # страница — по-русски (язык страницы помнит браузер): тексты замечаний сверяются как есть
 RU_PAGE = "try { localStorage.setItem('lang', 'ru'); } catch (e) { }"
 
@@ -91,8 +100,9 @@ def stage_lists(stages):
 class Editor:
     """Редактор пробной страницы: настоящие нажатия и то, что видно на странице."""
 
-    def __init__(self, dt, port, plan_dir, orig):
+    def __init__(self, dt, port, plan_dir, orig, log=None):
         self.dt, self.base, self.plan_dir, self.orig = dt, 'http://127.0.0.1:%d' % port, plan_dir, orig
+        self.log = log          # журнал пробного сервера: его конец — в след записи, на которую нет ответа
 
     # --- страница ---
     def restore(self):
@@ -116,24 +126,30 @@ class Editor:
             time.sleep(0.25)
         raise RuntimeError('программа не перечла возвращённый план')
 
-    def open(self, tab):
-        """Редактор заново на вкладке tab, план — исходный. Несохранённое прошлого случая сначала отменяется: иначе
-        браузер спросил бы, уходить ли со страницы."""
-        dt = self.dt
+    def leave(self):
+        """Уйти со страницы на пустую: несохранённое сначала отменяется «Отменить правки» — иначе браузер спросил бы, уходить
+        ли со страницы, и переход ждал бы ответа."""
         try:
-            dt.js('(() => { const b = %s; if (b && !b.disabled) b.click(); })()' % Q('#reset'))
+            self.dt.js('(() => { const b = %s; if (b && !b.disabled) b.click(); })()' % Q('#reset'))
         except Exception:
             pass
-        dt.call('Page.navigate', url='about:blank')
-        dt.pump(0.2)
-        if self.restore():
+        self.dt.call('Page.navigate', url='about:blank')
+        self.dt.pump(0.2)
+
+    def open(self, tab, ready=None, restore=True):
+        """Редактор заново на вкладке tab, план — исходный. Несохранённое прошлого случая сначала отменяется: иначе
+        браузер спросил бы, уходить ли со страницы. ready — селектор, по которому видно, что вкладка нарисована (у вкладки
+        «Билд» строк с «⋯» нет). restore=False — план не возвращается к исходному (случай сам подготовил файл)."""
+        dt = self.dt
+        self.leave()
+        if restore and self.restore():
             self.reread()
         dt.call('Page.navigate', url=self.base + '/admin#' + tab)
+        wait = ready or '#app section [data-more], #app section [data-smore], #app section [data-sso]'
         for _ in range(120):
             dt.pump(0.25)
             try:
-                if dt.js('document.querySelectorAll("#app section [data-more], #app section [data-smore], '
-                         '#app section [data-sso]").length'):
+                if dt.js('document.querySelectorAll(%s).length' % J(wait)):
                     break
             except Exception:
                 pass
@@ -198,10 +214,12 @@ class Editor:
             ': ["note", x.textContent]); })()' % P(pick)) or []
 
     def written(self):
-        """«Сохранить» и цели записанного файла билда; нечего сохранять — None; программа отказала — её слова."""
+        """«Сохранить» и цели записанного файла билда; нечего сохранять — None; программа отказала — её слова. Ответа нет
+        20 секунд — слова с его следом (trace)."""
         dt = self.dt
         if dt.js('%s.disabled' % Q('#save')):
             return None
+        t0 = dt.js('performance.now()')
         self.click(Q('#save'))
         for _ in range(80):
             dt.pump(0.25)
@@ -210,7 +228,34 @@ class Editor:
                 return said
             if done:
                 return json.loads((self.plan_dir / 'build.json').read_text(encoding='utf-8'))['goals']
-        return 'ответа на «Сохранить» нет'
+        return 'ответа на «Сохранить» нет · ' + self.trace(t0)
+
+    def trace(self, t0=None):
+        """След записи, на которую страница не дождалась ответа: запросы /api/build со времени нажатия (t0 — по часам
+        страницы) — начало и длительность ответа; ответ ждётся ещё до 40 секунд (опоздавший тоже виден с его временем), не
+        пришёл — так и сказано; состояние кнопки и строки сообщения; конец журнала сервера."""
+        js = ('performance.getEntriesByType("resource").filter(e => e.name.includes("/api/build") && e.startTime >= %s)'
+              '.map(e => [e.name.split("?")[0].split("/").slice(-2).join("/"), Math.round(e.startTime - %s), '
+              'Math.round(e.responseEnd - e.startTime)])' % ((t0 or 0) - 50, t0 or 0))
+        try:
+            reqs = []
+            for _ in range(160):
+                reqs = self.dt.js(js) or []
+                if reqs:
+                    break
+                self.dt.pump(0.25)
+            state = self.dt.js('(() => { const m = %s, s = %s; return [s ? s.disabled : null, m ? m.textContent : null]; })()' % (Q('#msg'), Q('#save')))
+        except Exception as e:      # страница не ответила и на это
+            reqs, state = 'страница не ответила: %s' % e, None
+        reqs = reqs or 'ответа нет и за 60 секунд'
+        tail = []
+        if self.log is not None:
+            try:
+                tail = [x for x in Path(self.log).read_text(encoding='utf-8', errors='replace').splitlines() if x.strip()][-12:]
+            except OSError as e:
+                tail = ['журнал не прочитан: %s' % e]
+        return ('/api/build со страницы [запрос, мс от нажатия, ответ за мс]: %r · «Сохранить» отключена, сообщение: %r · конец '
+                'журнала сервера: %s' % (reqs, state, ' | '.join(tail) or 'пусто'))
 
     # --- цели плана на странице ---
     def skill_with_support(self):
@@ -238,8 +283,8 @@ class Editor:
         raise LookupError('в плане нет предмета, названного базой игры')
 
 
-def run(ed, say):
-    """Все случаи. say(название случая, верно ли, подробности)."""
+def run(ed, say, only=None):
+    """Все случаи (only='lich' — только случаи плана как у лича, задание 3). say(название случая, верно ли, подробности)."""
     dt = ed.dt
 
     def another(pick):
@@ -318,14 +363,17 @@ def run(ed, say):
             % (was, text, end, st['field'], st['panels'], wrote))
 
     def group_case(name, how):
-        """Предмет называют группой баз игры: без запроса группа — первая строка выдачи («Самострелы (Crossbow)» —
-        любая база класса); выбор записывает её название, строка «Из игры» карточки говорит, что подойдёт любая база."""
+        """Предмет называют группой баз игры: по запросу «Скипетры» группа — первая строка выдачи («Скипетры (Sceptre)» —
+        любая база класса, который игра пускает в слот); выбор записывает её название, строка «Из игры» карточки говорит,
+        что подойдёт любая база."""
         ed.open('items')
         pick = ed.named_item()
         gid = pick.split(':', 1)[1]
         ed.click(Q('[data-more=%s]' % J(gid)))
         dt.pump(0.3)
         ed.click(P(pick))
+        dt.pump(0.3)
+        ed.type('Скипетры')
         dt.pump(0.3)
         first = dt.js('(() => { const r = %s; return r ? [r.querySelector(".pk-n").textContent, r.querySelector(".pk-d").textContent] : null; })()'
                       % ed.row(pick, 0))
@@ -458,7 +506,7 @@ def run(ed, say):
                 out.append(x)
         return out
 
-    def own_case(name, slot, query, want, how, kind=None, dead=(), marks=()):
+    def own_case(name, slot, query, want, how, kind=None, dead=(), marks=(), free=(), bare=()):
         """Свой список слота на «Этапах» (замечание автора № 1, сборка 133): поле добавления находит и свойства игры,
         которые несут предметы слота. Этап — последний, где у слота есть строка «по слотам»; слот ещё берёт общий список
         — нажимается «свой» (он начинается пустым). По фокусу выдача целиком: статы, ниже группа свойств без обрезки
@@ -467,7 +515,8 @@ def run(ed, say):
         Строка want (свойство) берётся мышью или стрелкой с Enter: в списке слота — новая строка, в файле — новый свой
         стат из этой строки свойства, и он в списке этого слота; общий список этапа и другие этапы — как были.
         marks — [(строка выдачи, слова её метки)]: строка, которую стат считает (числом или слоем модели героя), помечена.
-        want=None — только выдача, ничего не выбирается."""
+        free — строки, которые выбираются (в группе свойств игры, задание 3); bare — выбираются и без пометки «входит в» /
+        «уже в стате». want=None — только выдача, ничего не выбирается."""
         ed.open('stages')
         keys = dt.js('[...document.querySelectorAll("#app [data-ssk]")].map(b => b.dataset.ssk)') or []
         mine = [k for k in keys if k.endswith('|own') and k.split('|')[1] == slot]
@@ -496,8 +545,10 @@ def run(ed, say):
         dead_ok = all(d in d1 for d in dead) and not any(x[1] in dead for x in p1)
         tagged = [(x[1], x[2]) for x in e1 if x[0] in ('row', 'dead')]
         marks_ok = all(any(t == line and any(word in g for g in tags) for t, tags in tagged) for line, word in marks)
+        free_ok = all(any(x[1] == line for x in p1) for line in tuple(free) + tuple(bare))
+        bare_ok = all(any(x[1] == line and not any('входит в' in g or 'уже в стате' in g for g in x[2]) for x in p1) for line in bare)
         seen = ok = (bool(p0) and not any('и ещё' in n for n in notes0) and (not kind or bool(kinds0))
-                     and bool(p1) and not stray and dead_ok and marks_ok)
+                     and bool(p1) and not stray and dead_ok and marks_ok and free_ok and bare_ok)
         text = ('этап %r, слот %s%s · по фокусу: статов %d, свойств %d%s · %r: свойств %d %r%s'
                 % (sid, slot, ' (нажато «свой»)' if took else '', stats0, len(p0), ' (виды: %s)' % ' | '.join(kinds0) if kind else '',
                    query, len(p1), [x[1] + (' [' + ', '.join(x[2]) + ']' if x[2] else '') for x in p1][:10],
@@ -506,6 +557,9 @@ def run(ed, say):
             text += ' · строки без слова запроса: %r' % stray[:4]
         if marks:
             text += ' · метки %r: %s' % ([m[0] for m in marks], 'есть' if marks_ok else 'НЕТ')
+        if free or bare:
+            text += ' · выбираются %r: %s%s' % (list(free) + list(bare), 'да' if free_ok else 'НЕТ',
+                                                (' · без пометки %r: %s' % (list(bare), 'да' if bare_ok else 'НЕТ')) if bare else '')
         if want is None:
             ed.key('Escape')
             return say(name, ok, text)
@@ -516,17 +570,16 @@ def run(ed, say):
         if how == 'mouse':
             ed.click(ed.row(pick, at))
         else:
-            for _ in range(at + 1):
-                ed.key('ArrowDown')
-            ed.key('Enter')
+            arrows_to(pick, at)
         dt.pump(0.8)
         # строки списка слота: название без значка раскрытия («▸»)
-        names = dt.js('[...document.querySelectorAll(%s)].map(b => [...b.childNodes].filter(n => !(n.classList && n.classList.contains("car"))).map(n => n.textContent).join(""))' % J('[data-strows="%d|%s"] .sname' % (i, slot))) or []
+        names = stat_names('%d|%s' % (i, slot))
+        # что слот несёт на этапе и id выбранного свойства — по ответу программы (тот же, что у страницы)
+        view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+        prop = next((r for r in view.get('props') or [] if r.get('text') == want), {})
         goals = ed.written()
         if not isinstance(goals, list):
             return say(name, False, text + ' · записано %r' % (goals,))
-        # что слот несёт на этапе — по ответу программы (тот же stageView, что у страницы)
-        view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
         v = (view.get('stageView') or {}).get(sid) or {}
         sv = [(v.get('props') or {}).get(slot) or [], v.get('propKinds') or {}]
         was = json.loads((ed.orig / 'build.json').read_text(encoding='utf-8'))
@@ -536,21 +589,370 @@ def run(ed, say):
         st0 = next(s for s in was['stages'] if s['id'] == sid)
         st1 = next(s for s in now['stages'] if s['id'] == sid)
         mine1 = (st1.get('slotStats') or {}).get(slot) or {}
-        nd = new[0] if len(new) == 1 else {}
-        line = (nd.get('lines') or [None])[0]
+        line = prop.get('key')
         others = ({k: v for k, v in (st1.get('slotStats') or {}).items() if k != slot}
                   == {k: v for k, v in (st0.get('slotStats') or {}).items() if k != slot})
         rest = [s for s in now['stages'] if s['id'] != sid] == [s for s in was['stages'] if s['id'] != sid]
-        ok = (seen and len(new) == 1 and len(nd.get('lines') or []) == 1 and line in sv[0]
-              and any(nd['id'] in (mine1.get(g) or []) for g in ('order', 'sum', 'tie')) and nd.get('name') in names
+        if prop.get('id'):
+            # свойство игры — стат программы: в список слота встаёт его id, своей записи (statDefs) у него нет; название
+            # строки списка — строка игры, как в выдаче
+            pid, how_ = prop['id'], 'свойство игры, своим id'
+            made = not new and want in names
+        else:
+            # строка без id (два ключа с одним id, id готового стата) — по-старому: свой стат из этой одной строки
+            nd = new[0] if len(new) == 1 else {}
+            pid, how_ = nd.get('id'), 'строка без id — свой стат по-старому'
+            made = len(new) == 1 and nd.get('lines') == [line] and nd.get('name') in names
+        ok = (seen and pid and made and line in sv[0]
+              and any(pid in (mine1.get(g) or []) for g in ('order', 'sum', 'tie'))
               and st1.get('stats') == st0.get('stats') and others and rest
               and (not kind or kind in (sv[1].get(line) or [])))
-        say(name, ok, text + ' · выбрано %r (%s) · в списке слота %r · в файле: свой стат %r и он в %s слота; общий список этапа %s, '
-            'другие слоты %s, другие этапы %s' % (want, 'мышью' if how == 'mouse' else 'стрелкой и Enter', names,
-                                                  {k: nd.get(k) for k in ('id', 'name', 'lines')} if nd else new,
-                                                  [g for g in ('order', 'sum', 'tie') if nd and nd['id'] in (mine1.get(g) or [])],
-                                                  'как был' if st1.get('stats') == st0.get('stats') else 'ИЗМЕНЁН',
-                                                  'как были' if others else 'ИЗМЕНЕНЫ', 'как были' if rest else 'ИЗМЕНЕНЫ'))
+        say(name, ok, text + ' · выбрано %r (%s, %s) · в списке слота %r · в файле: id %r в %s слота, новых своих статов %r; общий '
+            'список этапа %s, другие слоты %s, другие этапы %s' % (
+                want, 'мышью' if how == 'mouse' else 'стрелкой и Enter', how_, names, pid,
+                [g for g in ('order', 'sum', 'tie') if pid and pid in (mine1.get(g) or [])], new,
+                'как был' if st1.get('stats') == st0.get('stats') else 'ИЗМЕНЁН', 'как были' if others else 'ИЗМЕНЕНЫ',
+                'как были' if rest else 'ИЗМЕНЕНЫ'))
+
+    def stat_names(ref):
+        """Названия строк общего списка статов этапа (data-strows «этап») или своего списка слота («этап|слот»), без значка
+        раскрытия."""
+        return dt.js('[...document.querySelectorAll(%s)].map(b => [...b.childNodes].filter(n => !(n.classList && '
+                     'n.classList.contains("car"))).map(n => n.textContent).join(""))' % J('[data-strows="%s"] .sname' % ref)) or []
+
+    def opened_case(name):
+        """(а) План открыт: «Сохранить» не горит; записи своих статов, которые на деле свойства игры (их заводил редактор
+        выбором свойства), в разделе «Свои статы» нет; пустой раздел говорит, зачем он, и даёт поле «Добавить свой стат»;
+        списки этапов называют эти свойства строками игры."""
+        ed.open('build', ready='#app [data-pick^="new:"]')
+        was = json.loads((ed.orig / 'build.json').read_text(encoding='utf-8'))
+        view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+        kept = view.get('statDefs') or []
+        props = {r['id']: r['text'] for r in view.get('props') or [] if r.get('id')}
+        gone = [d for d in was.get('statDefs') or [] if d['id'] not in {k['id'] for k in kept}]
+        shown = dt.js('[...document.querySelectorAll("#app [data-sdn]")].map(el => el.value)') or []
+        empty = dt.js('[...document.querySelectorAll("#app section")].some(s => s.textContent.includes(%s))' % J(EMPTY_OWN))
+        save = dt.js('!%s.disabled' % Q('#save'))
+        ed.open('stages')
+        # названия строк всех списков этапов: общих и своих списков слотов
+        listed = dt.js('[...document.querySelectorAll("#app [data-strows] .sname")].map(b => [...b.childNodes].filter(n => !(n.classList '
+                       '&& n.classList.contains("car"))).map(n => n.textContent).join(""))') or []
+        # те из них, что стоят в списках статов этапов, названы там строкой игры
+        refd = {x.get('id') if isinstance(x, dict) else x for st in was.get('stages') or [] for lst in [st.get('stats')]
+                + list((st.get('slotStats') or {}).values()) for g in ('order', 'sum', 'tie') for x in (lst or {}).get(g) or ()}
+        game = [props.get(d['id']) for d in gone if d['id'] in refd]
+        ok = (not save and gone and len(shown) == len(kept) and all(d['name'] not in shown for d in gone)
+              and (empty if not kept else True) and game and all(t and t in listed for t in game))
+        say(name, ok, 'записей-свойств в файле %d (%r) · «Свои статы» на странице %r · строка пустого раздела %s · «Сохранить» %s · '
+            'в списках этапов строками игры: %r' % (len(gone), [d['id'] for d in gone], shown, 'есть' if empty else 'НЕТ',
+                                                    'ГОРИТ' if save else 'не горит', [t for t in game if t in listed]))
+
+    def stage_prop_case(name, query, both):
+        """(б) Свойство игры выбрано в общий список этапа: выдача поля по запросу both — две группы («псевдо — суммы свойств
+        игры» и «свойства игры»); свойство по запросу query выбрано — после «Сохранить» в файле id свойства стоит в списке,
+        записи своего стата для него нет."""
+        ed.open('stages')
+        i = dt.js('document.querySelectorAll("#app .stage").length') - 1
+        sid = dt.js('document.querySelectorAll("#app .stage")[%d].dataset.anchor.slice(6)' % i)
+        pick = 'stage:%d' % i
+        ed.click(P(pick))
+        dt.pump(0.4)
+        ed.type(both)
+        dt.pump(0.6)
+        groups = [x[1] for x in ed.entries(pick) if x[0] == 'group']
+        ed.open('stages')
+        ed.click(P(pick))
+        dt.pump(0.4)
+        ed.type(query)
+        dt.pump(0.6)
+        e1 = ed.entries(pick)
+        props = under(e1, G_PROPS, 'row')
+        rows = [x for x in e1 if x[0] == 'row']
+        if not props:
+            return say(name, False, 'запрос %r: в группе %r строк нет (%r)' % (query, G_PROPS, [x[1] for x in e1 if x[0] == 'group']))
+        want = props[0][1]
+        ed.click(ed.row(pick, rows.index(props[0])))
+        dt.pump(0.8)
+        names = stat_names('%d' % i)
+        view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+        prop = next((r for r in view.get('props') or [] if r.get('text') == want), {})
+        goals = ed.written()
+        if not isinstance(goals, list):
+            return say(name, False, 'выбрано %r · записано %r' % (want, goals))
+        was = json.loads((ed.orig / 'build.json').read_text(encoding='utf-8'))
+        now = json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))
+        st1 = next(s for s in now['stages'] if s['id'] == sid)
+        listed = [g for g in ('order', 'sum', 'tie') if prop.get('id') in [x.get('id') if isinstance(x, dict) else x
+                                                                           for x in (st1.get('stats') or {}).get(g) or ()]]
+        new = [d for d in now.get('statDefs') or [] if d['id'] not in {x['id'] for x in was.get('statDefs') or []}]
+        line = [d['id'] for d in now.get('statDefs') or [] if d.get('lines') == [prop.get('key')]]
+        ok = G_STATS in groups and G_PROPS in groups and prop.get('id') and listed and not new and not line and want in names
+        say(name, ok, 'запрос %r: группы %r · запрос %r: выбрано %r (id %r) · в списке этапа %r · в файле: id в %s, новых своих '
+            'статов %r, записей с этой строкой %r' % (both, groups, query, want, prop.get('id'), names[-3:], listed, new, line))
+
+    def own_stat_case(name, first, second):
+        """(в) Свой стат — связка: заведён полем раздела «Свои статы» (свойство first), получил вторую строку (second) —
+        после «Сохранить» в файле запись с двумя строками, id — «own_…»."""
+        ed.open('build', ready='#app [data-pick^="new:"]')
+        ed.click(P('new:0'))
+        dt.pump(0.4)
+        ed.type(first)
+        dt.pump(0.6)
+        rows = [x for x in ed.entries('new:0') if x[0] == 'row']
+        if not rows:
+            return say(name, False, 'запрос %r: строк нет' % first)
+        ed.click(ed.row('new:0', 0))
+        dt.pump(0.8)
+        defs = dt.js('[...document.querySelectorAll("#app [data-pick^=\'def:\']")].map(el => el.dataset.pick)') or []
+        if not defs:
+            return say(name, False, 'свой стат не заведён: поля «Добавить свойство игры» нет')
+        pick = defs[-1]
+        ed.click(P(pick))
+        dt.pump(0.4)
+        ed.type(second)
+        dt.pump(0.6)
+        more = [x for x in ed.entries(pick) if x[0] == 'row']
+        if not more:
+            return say(name, False, 'запрос %r в поле своего стата: строк нет' % second)
+        ed.click(ed.row(pick, 0))
+        dt.pump(0.8)
+        goals = ed.written()
+        if not isinstance(goals, list):
+            return say(name, False, 'записано %r' % (goals,))
+        was = json.loads((ed.orig / 'build.json').read_text(encoding='utf-8'))
+        now = json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))
+        new = [d for d in now.get('statDefs') or [] if d['id'] not in {x['id'] for x in was.get('statDefs') or []}]
+        nd = new[0] if len(new) == 1 else {}
+        ok = len(new) == 1 and nd['id'].startswith('own_') and len(nd['id']) <= 40 and len(nd.get('lines') or []) == 2
+        say(name, ok, 'взято %r, потом %r · в файле новых своих статов %d: %r' % (
+            rows[0][1], more[0][1], len(new), {k: nd.get(k) for k in ('id', 'name', 'lines')} if nd else new))
+
+    def cut_id_case(name, key, query):
+        """(г) План держит свойство key своим статом под id, обрезанным до 34 знаков (так его заводил прежний редактор), и
+        ссылается на него в первом этапе: выбор того же свойства в общем списке последнего этапа ставит id этой записи —
+        id свойства в файле не встаёт, новой записи нет, сама запись — как была."""
+        view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+        prop = next((r for r in view.get('props') or [] if r.get('key') == key), None)
+        if not prop or not prop.get('id'):
+            return say(name, False, 'свойства %r с id в данных страницы нет' % key)
+        cut = re.sub(r'[^a-z0-9]+', '_', key).strip('_')[:34]
+        words = re.sub(r'\s+', ' ', re.sub(r'[+#%]', ' ', prop['text'])).strip()
+        rec = {'id': cut, 'name': (words[:1].upper() + words[1:])[:60], 'lines': [key]}
+        text, bom = buildplan.read_text(ed.orig / 'build.json')
+        raw = json.loads(text)
+        stages = raw.get('stages') or []
+        if len(stages) < 2 or cut == prop['id']:
+            return say(name, False, 'нужен план из двух этапов и ключ длиннее 34 знаков: этапов %d, id %r' % (len(stages), cut))
+        defs = (raw.get('statDefs') or []) + [rec]
+        first = stages[0].get('stats') if isinstance(stages[0].get('stats'), dict) else {'order': [], 'sum': [], 'tie': []}
+        stages[0]['stats'] = dict(first, sum=list(first.get('sum') or []) + [cut])
+        made = buildplan.render_sections(text, {'statDefs': defs, 'stages': stages})
+        ed.leave()
+        (ed.plan_dir / 'build.json').write_bytes(('﻿' if bom else '').encode('utf-8') + made.encode('utf-8'))
+        for _ in range(80):
+            v = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+            if any(d.get('id') == cut for d in v.get('statDefs') or []):
+                break
+            time.sleep(0.25)
+        else:
+            return say(name, False, 'программа не перечла план с записью %r' % cut)
+        ed.open('stages', restore=False)
+        i = len(stages) - 1
+        sid = stages[i]['id']
+        pick = 'stage:%d' % i
+        ed.click(P(pick))
+        dt.pump(0.4)
+        ed.type(query)
+        dt.pump(0.6)
+        e1 = ed.entries(pick)
+        rows = [x for x in e1 if x[0] == 'row']
+        hit = [x for x in under(e1, G_PROPS, 'row') if x[1] == prop['text']]
+        if not hit:
+            return say(name, False, 'запрос %r: строки свойства %r в группе %r нет (%r)' % (query, prop['text'], G_PROPS, [x[1] for x in rows][:6]))
+        ed.click(ed.row(pick, rows.index(hit[0])))
+        dt.pump(0.8)
+        names = stat_names('%d' % i)
+        goals = ed.written()
+        if not isinstance(goals, list):
+            return say(name, False, 'выбрано %r · записано %r' % (prop['text'], goals))
+        now = json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))
+        st1 = next(s for s in now['stages'] if s['id'] == sid)
+        ids = [x.get('id') if isinstance(x, dict) else x for g in ('order', 'sum', 'tie') for x in (st1.get('stats') or {}).get(g) or ()]
+        mine = [d for d in now.get('statDefs') or [] if d.get('id') == cut]
+        new = [d['id'] for d in now.get('statDefs') or [] if d['id'] not in {x['id'] for x in defs}]
+        same = len(mine) == 1 and {k: mine[0].get(k) for k in ('id', 'name', 'lines')} == rec
+        # запись под обрезанным id — запись-свойство (задание 3: gamedata.def_prop): в списке она названа строкой игры
+        ok = cut in ids and prop['id'] not in ids and not new and same and prop['text'] in names
+        say(name, ok, 'запись плана %r · выбрано свойство %r (id свойства %r) · в списке этапа %r · в файле: в списке %r, '
+            'id свойства %s, новых записей %r, запись %s' % (cut, prop['text'], prop['id'], names[-2:], [x for x in ids if x in (cut, prop['id'])],
+                                                             'ЕСТЬ' if prop['id'] in ids else 'нет', new, 'как была' if same else 'ИЗМЕНЕНА: %r' % mine))
+
+    # --- задание 3: свойство отдельно от стата, в который оно входит (замечание автора 2026-12-08 на плане лича) ---
+    BUNDLE = {'id': 'chaos_spell_skill_gem_level', 'name': 'Уровень камней хаоса',
+              'lines': ['chaos_spell_skill_gem_level_+', 'spell_skill_gem_level_+']}
+    SPELL, CHAOS = '# к уровню всех камней умений чар', '# к уровню всех камней умений чар хаоса'
+    IN_BUNDLE = 'входит в «Уровень камней хаоса»'
+    sid_of = lambda x: x.get('id') if isinstance(x, dict) else x      # noqa: E731
+
+    def list_ids(lst):
+        return [sid_of(x) for g in ('order', 'sum', 'tie') for x in (lst or {}).get(g) or ()]
+
+    def lich_setup(slot=None, page='stages'):
+        """План как у лича: связка автора «Уровень камней хаоса» под id свойства chaos_spell_skill_gem_level (строки камней
+        чар хаоса и камней чар) стоит в общем списке первого этапа, свойства камней чар (spell_skill_gem_level) в нём нет;
+        slot — у слота на первом этапе свой список из одной связки. Файл — в копию плана (на копии плана лича это та же
+        связка), страница открывается заново на вкладке page. Ответ — id этапа."""
+        text, bom = buildplan.read_text(ed.orig / 'build.json')
+        raw = json.loads(text)
+        defs = [d for d in raw.get('statDefs') or [] if d.get('id') != BUNDLE['id']] + [dict(BUNDLE)]
+        stages = raw.get('stages') or []
+        st = stages[0]
+        lst = st.get('stats') if isinstance(st.get('stats'), dict) else {'order': [], 'sum': list(st.get('stats') or []), 'tie': []}
+        lst = {g: [x for x in lst.get(g) or () if sid_of(x) != 'spell_skill_gem_level'] for g in ('order', 'sum', 'tie')}
+        if BUNDLE['id'] not in list_ids(lst):
+            lst['order'].append(BUNDLE['id'])
+        st['stats'] = lst
+        if slot:
+            st['slotStats'] = dict(st.get('slotStats') or {}, **{slot: {'order': [BUNDLE['id']], 'sum': [], 'tie': []}})
+        made = buildplan.render_sections(text, {'statDefs': defs, 'stages': stages})
+        ed.leave()
+        (ed.plan_dir / 'build.json').write_bytes(('﻿' if bom else '').encode('utf-8') + made.encode('utf-8'))
+        for _ in range(80):
+            v = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+            if (any(d.get('id') == BUNDLE['id'] and len(d.get('lines') or []) == 2 for d in v.get('statDefs') or [])
+                    and stage_lists(v.get('stages')) == stage_lists(stages)):
+                break
+            time.sleep(0.25)
+        else:
+            raise RuntimeError('программа не перечла план как у лича')
+        ed.open(page, ready='#app [data-pick^="new:"]' if page == 'build' else None, restore=False)
+        return st['id']
+
+    def pick_row(pick, query, want, how):
+        """Набрать query в поле pick и выбрать строку want группы «свойства игры» (мышью / стрелкой и Enter). Ответ —
+        (метки строки, все строки выдачи) или (None, строки), если такой строки нет."""
+        ed.click(P(pick))
+        dt.pump(0.4)
+        ed.type(query)
+        dt.pump(0.6)
+        e1 = ed.entries(pick)
+        rows = [x for x in e1 if x[0] == 'row']
+        hit = [x for x in under(e1, G_PROPS, 'row') if x[1] == want]
+        if not hit:
+            ed.key('Escape')
+            return None, e1
+        at = rows.index(hit[0])
+        if how == 'mouse':
+            ed.click(ed.row(pick, at))
+        else:
+            arrows_to(pick, at)
+        dt.pump(0.8)
+        return hit[0][2], e1
+
+    def arrows_to(pick, at):
+        """Стрелкой вниз до строки at выдачи поля pick: от строки, которую список выделил сам (у поля статов после набора —
+        первая), и Enter."""
+        hi = dt.js('(() => { const L = %s.parentElement.querySelector(".pk-list"); if (!L) return -1; '
+                   'return [...L.querySelectorAll(".pk-row")].findIndex(b => b.classList.contains("pk-on")); })()' % P(pick))
+        for _ in range(at - hi if hi is not None and hi >= 0 else at + 1):
+            ed.key('ArrowDown')
+        ed.key('Enter')
+
+    def file_now():
+        return json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))
+
+    def lich_inside_case(name, how):
+        """(д) Свойство, чью строку считает связка из списка, — в «свойства игры» с пометкой «входит в «…»» и выбирается;
+        в файле в списке этапа — id свойства, связка на месте."""
+        sid = lich_setup()
+        tags, e1 = pick_row('stage:0', 'камней чар', SPELL, how)
+        if tags is None:
+            return say(name, False, 'строки %r в группе %r нет: %r' % (SPELL, G_PROPS, [x[1] for x in e1][:8]))
+        names = stat_names('0')
+        goals = ed.written()
+        if not isinstance(goals, list):
+            return say(name, False, 'записано %r' % (goals,))
+        now = file_now()
+        ids = list_ids(next(s for s in now['stages'] if s['id'] == sid).get('stats'))
+        bundle = next((d for d in now.get('statDefs') or [] if d.get('id') == BUNDLE['id']), None)
+        ok = any(IN_BUNDLE in g for g in tags) and 'spell_skill_gem_level' in ids and BUNDLE['id'] in ids and bundle == BUNDLE and SPELL in names
+        say(name, ok, '%s · пометка %r · в списке этапа %r · в файле: список %r, связка %s' % (
+            'мышью' if how == 'mouse' else 'стрелкой и Enter', tags, names[-3:], ids, 'как была' if bundle == BUNDLE else 'ИЗМЕНЕНА: %r' % bundle))
+
+    def lich_taken_case(name):
+        """(е) Свойство, чей id занят связкой автора («# к уровню всех камней умений чар хаоса»), выбирается; в «Своих
+        статах» новой строки нет; в файле — запись-свойство под другим id (из одной строки, с авто-именем), связка со своим
+        id и ссылками; после нового открытия страницы свойство стоит в списке строкой игры."""
+        sid = lich_setup(page='build')
+        own0 = dt.js('[...document.querySelectorAll("#app [data-sdn]")].map(el => el.value)') or []
+        ed.open('stages', restore=False)
+        tags, e1 = pick_row('stage:0', 'камней чар хаоса', CHAOS, 'keys')
+        if tags is None:
+            return say(name, False, 'строки %r в группе %r нет: %r' % (CHAOS, G_PROPS, [x[1] for x in e1][:8]))
+        names1 = stat_names('0')
+        goals = ed.written()
+        if not isinstance(goals, list):
+            return say(name, False, 'записано %r' % (goals,))
+        now = file_now()
+        ids = list_ids(next(s for s in now['stages'] if s['id'] == sid).get('stats'))
+        alias = [d for d in now.get('statDefs') or [] if d.get('lines') == [BUNDLE['lines'][0]] and d.get('id') != BUNDLE['id']]
+        bundle = next((d for d in now.get('statDefs') or [] if d.get('id') == BUNDLE['id']), None)
+        ed.open('stages', restore=False)
+        names2 = stat_names('0')
+        ed.open('build', ready='#app [data-pick^="new:"]', restore=False)
+        own1 = dt.js('[...document.querySelectorAll("#app [data-sdn]")].map(el => el.value)') or []
+        ok = (any(IN_BUNDLE in g for g in tags) and len(alias) == 1 and alias[0]['id'] in ids and BUNDLE['id'] in ids
+              and bundle == BUNDLE and CHAOS in names1 and CHAOS in names2 and own1 == own0)
+        say(name, ok, 'пометка %r · в списке этапа %r · в файле: запись %r, в списке %r, связка %s · после нового открытия: '
+            'в списке %r, «Свои статы» %r → %r' % (tags, names1[-3:], alias, ids, 'как была' if bundle == BUNDLE else 'ИЗМЕНЕНА',
+                                                  names2[-3:], own0, own1))
+
+    def lich_again_case(name):
+        """(ж) То же свойство второй раз в тот же список (после (е), план не возвращается): в «уже в списке этапа», без
+        выбора и без пометки."""
+        ed.open('stages', restore=False)
+        ed.click(P('stage:0'))
+        dt.pump(0.4)
+        ed.type('камней чар хаоса')
+        dt.pump(0.6)
+        e1 = ed.entries('stage:0')
+        dead = under(e1, 'уже в списке этапа', 'dead')
+        free = [x[1] for x in under(e1, G_PROPS, 'row')]
+        ed.key('Escape')
+        ok = any(x[1] == CHAOS and not x[2] for x in dead) and CHAOS not in free
+        say(name, ok, 'без выбора %r · свойства игры %r' % ([(x[1], x[2]) for x in dead], free[:6]))
+
+    def lich_slot_case(name):
+        """(з) То же в своём списке слота: у амулета на первом этапе свой список из связки — свойство камней чар в нём
+        выбирается с пометкой «входит в «…»» и встаёт id свойства; второй раз — в «уже в списке слота»."""
+        sid = lich_setup(slot='amulet')
+        pick = 'own:0|amulet'
+        tags, e1 = pick_row(pick, 'камней чар', SPELL, 'keys')
+        if tags is None:
+            return say(name, False, 'строки %r в группе %r нет: %r' % (SPELL, G_PROPS, [(x[0], x[1]) for x in e1][:10]))
+        names = stat_names('0|amulet')
+        goals = ed.written()
+        if not isinstance(goals, list):
+            return say(name, False, 'записано %r' % (goals,))
+        st1 = next(s for s in file_now()['stages'] if s['id'] == sid)
+        ids = list_ids((st1.get('slotStats') or {}).get('amulet'))
+        ed.open('stages', restore=False)
+        ed.click(P(pick))
+        dt.pump(0.4)
+        ed.type('камней чар')
+        dt.pump(0.6)
+        e2 = ed.entries(pick)
+        dead = [x[1] for x in under(e2, G_SLOT_DEAD, 'dead')]
+        ed.key('Escape')
+        ok = any(IN_BUNDLE in g for g in tags) and ids == [BUNDLE['id'], 'spell_skill_gem_level'] and SPELL in names and SPELL in dead
+        say(name, ok, 'пометка %r · в своём списке слота %r · в файле %r · второй раз: без выбора %r' % (tags, names, ids, dead))
+
+    def lich_cases():
+        lich_inside_case('(д) свойство из связки списка: выбирается мышью, «входит в»', 'mouse')
+        lich_inside_case('(д) свойство из связки списка: стрелкой и Enter', 'keys')
+        lich_taken_case('(е) свойство под id связки: свойством, «Свои статы» те же')
+        lich_again_case('(ж) то же свойство второй раз: без выбора')
+        lich_slot_case('(з) свой список слота: свойство из связки')
 
     def own_list_has(slot, stat):
         """Держит ли стат свой список слота на последнем этапе плана, каким он пришёл на проверку (до её правок)."""
@@ -568,13 +970,16 @@ def run(ed, say):
         dt.pump(0.4)
         return next(p for p, _ in ed.names('nu') if p not in before)
 
+    if only == 'lich':
+        lich_cases()
+        return
     pick_case('камень поддержки: строка мышью', 'gems', support, 'mouse')
     pick_case('камень поддержки: стрелка и Enter', 'gems', support, 'keys')
     pick_case('умение: строка мышью', 'gems', skill, 'mouse')
     pick_case('умение: стрелка и Enter', 'gems', skill, 'keys')
     pick_case('предмет: строка мышью', 'items', ed.named_item, 'mouse')
     pick_case('предмет: стрелка и Enter', 'items', ed.named_item, 'keys')
-    pick_case('предмет: база по запросу «кольцо»', 'items', ed.named_item, 'mouse', query='кольцо')
+    pick_case('предмет: база по запросу «посох»', 'items', ed.named_item, 'mouse', query='посох')
     group_case('предмет: группа баз игры мышью', 'mouse')
     group_case('предмет: группа баз игры стрелкой и Enter', 'keys')
     pick_case('новый камень поддержки: строка мышью', 'gems', new_support, 'mouse', new=True)
@@ -588,20 +993,31 @@ def run(ed, say):
     own_case('свой список самоцветов: свойство мышью', 'jewels', 'приспеш', 'Приспешники имеют #% увеличение урона', 'mouse',
              kind='Сапфир')
     own_case('свой список слота вещей: свойство стрелкой и Enter', 'body', 'оглуш', '# к порогу оглушения', 'keys')
-    own_case('свой список слота: то, что список считает, — без выбора', 'body', 'сопротивлен', None, None,
-             dead=('#% к сопротивлению огню', '#% к сопротивлению холоду', '#% к сопротивлению молнии'))
-    # Строка слоя стата: пока свой список слота этот стат не держит, она помечена «уже в стате «…»»; держит — стоит без
-    # выбора («уже в списке слота»). В плане комплекта с 0.5.5.135 энергощит — в своём списке самоцветов: его строка
-    # «…от фокуса в руках» проверяется вторым видом, а метка — на строке сопротивления холоду, которого в списке нет.
+    # Задание 3 (замечание автора 2026-12-08): свойство, чью строку считает стат списка, выбирается — с пометкой «входит в
+    # «…»» (только статы этого списка); стат, которого в списке нет, пометки не даёт.
+    res = ('#% к сопротивлению огню', '#% к сопротивлению холоду', '#% к сопротивлению молнии')
+    own_case('свой список слота: строка стата из списка — выбирается, «входит в»', 'body', 'сопротивлен', None, None,
+             marks=tuple(zip(res, ('входит в «Сопротивление огню»', 'входит в «Сопротивление холоду»', 'входит в «Сопротивление молнии»'))),
+             free=res)
+    # Строка слоя стата: свой список слота держит стат — строка выбирается с пометкой «входит в «…»»; не держит — без
+    # пометки. В плане комплекта с 0.5.5.135 энергощит — в своём списке самоцветов: его строка «…от фокуса в руках»
+    # проверяется первым видом, строка сопротивления холоду, которого в списке нет, — вторым.
     focus = '#% увеличение энергетического щита от фокуса в руках'
     if own_list_has('jewels', 'es'):
-        own_case('свой список самоцветов: строка слоя стата из списка — без выбора', 'jewels', 'энергетическ', None, None,
-                 kind='Сапфир', dead=(focus,))
-        own_case('свой список самоцветов: строка слоя — «уже в стате»', 'jewels', 'максимальному', None, None, kind='Сапфир',
-                 marks=(('#% к максимальному сопротивлению холоду', 'уже в стате «Сопротивление холоду»'),))
+        own_case('свой список самоцветов: строка слоя стата из списка — выбирается, «входит в»', 'jewels', 'энергетическ', None, None,
+                 kind='Сапфир', marks=((focus, 'входит в «Энергетический щит»'),), free=(focus,))
+        own_case('свой список самоцветов: строка стата не из списка — без пометки', 'jewels', 'максимальному', None, None, kind='Сапфир',
+                 bare=('#% к максимальному сопротивлению холоду',))
     else:
-        own_case('свой список самоцветов: строка слоя — «уже в стате»', 'jewels', 'фокус', None, None, kind='Сапфир',
-                 marks=((focus, 'уже в стате «Энергетический щит»'),))
+        own_case('свой список самоцветов: строка стата не из списка — без пометки', 'jewels', 'фокус', None, None, kind='Сапфир',
+                 bare=(focus,))
+    # свойства игры — статы программы (работа «свойства игры как статы программы»)
+    opened_case('(а) план открыт: «изменён» не горит')
+    stage_prop_case('(б) свойство в список этапа: в файле id', 'сотворения', 'урон')
+    own_stat_case('(в) свой стат полем раздела: две строки', 'урона хаосом', 'урона от чар')
+    cut_id_case('(г) свойство своим статом плана: его id',
+                'melee_damage_+%_if_youve_dealt_projectile_attack_hit_recently', 'ближнем бою снарядами')
+    lich_cases()
 
     # камень поддержки, которого игра не знает: замечание под ним; назван строкой выдачи — замечания нет
     ed.open('gems')
@@ -648,12 +1064,26 @@ def main(argv=None):
     ap.add_argument('--project', default=str(HERE.parent), help='папка проекта: план героя, каталог, справочник')
     ap.add_argument('--out', help='куда положить пробную папку (по умолчанию — временная)')
     ap.add_argument('--keep', action='store_true', help='не удалять пробную папку')
+    ap.add_argument('--plan', help='папка плана (plan.json, маршрут, билд), на копии которого идут случаи; по умолчанию — '
+                                   'первый план проекта')
+    ap.add_argument('--cases', choices=('all', 'lich'), default='all',
+                    help='lich — только случаи плана как у лича (задание 3: свойство отдельно от стата, в который оно входит)')
     args = ap.parse_args(argv)
 
     project, planner = Path(args.project).resolve(), Path(args.planner).resolve()
     out = Path(args.out).resolve() if args.out else Path(tempfile.mkdtemp(prefix='editpages-'))
     out.mkdir(parents=True, exist_ok=True)
-    pid = hp.prepare(out, *hp.base_plan(project))
+    if args.plan:
+        # план не из проекта: его копия — единственным планом временной «папки проекта» (фильтры — вымышленные, как у плана
+        # проекта; сам план только читается)
+        src = Path(args.plan).resolve()
+        lib = out / 'plan.src'
+        if lib.exists():
+            shutil.rmtree(lib)
+        shutil.copytree(src, lib / 'plans' / src.name)
+        pid = hp.prepare(out, *hp.base_plan(lib))
+    else:
+        pid = hp.prepare(out, *hp.base_plan(project))
     plan_dir, orig = out / 'plans' / pid, out / 'plan.orig'
     port = args.port or hp.free_port()
     server = hp.start_server(planner, out, port, project)
@@ -679,8 +1109,8 @@ def main(argv=None):
         dt.call('Emulation.setDeviceMetricsOverride', width=1000, height=1300, deviceScaleFactor=1, mobile=False)
         # страница — как окно программы, в котором работает игрок: в фокусе
         dt.call('Emulation.setFocusEmulationEnabled', enabled=True)
-        ed = Editor(dt, port, plan_dir, orig)
-        run(ed, say)
+        ed = Editor(dt, port, plan_dir, orig, log=out / 'server.log')
+        run(ed, say, only='lich' if args.cases == 'lich' else None)
         errors = [((ev.get('params') or {}).get('exceptionDetails') or {}) for ev in dt.events if ev['method'] == 'Runtime.exceptionThrown']
         say('ошибок JavaScript на странице нет', not errors,
             '; '.join(((d.get('exception') or {}).get('description') or d.get('text') or '')[:160] for d in errors[:3]))

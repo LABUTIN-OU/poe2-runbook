@@ -237,6 +237,25 @@ class SpiritTest(unittest.TestCase):
         done = plan_with(**{'skill-kelari': {'spiritCost': 60}, 'skill-spectre': {'spiritCost': 50}})
         self.assertEqual(buildcheck.spirit_findings(self.cat, done), [])
 
+    def test_unique_item_skill_of_the_same_name_keeps_the_gem_cost(self):
+        """Камень и умение, которое под тем же именем даёт уникальная вещь («Дарует умение: Истощающее присутствие»; так же
+        три «Глашатая»): у вещи числа резерва в данных нет (reserve.unknown), у камня — 30. Цена — камня, в каком порядке ни
+        лежали бы записи; замечания «не указано» нет (их план «hc-ssf-lich», 2026-12-08)."""
+        aura = ['Buff', 'HasReservation', 'Aura', 'Persistent']
+        gem = {'name': 'Withering Presence', 'type': 'active', 'level': 4, 'req': {'int': 100}, 'spirit': [30],
+               'reserve': {'types': aura}}
+        unique = {'name': 'Withering Presence', 'type': 'active', 'level': 0, 'req': {},
+                  'reserve': {'types': aura, 'count': 1, 'unknown': True}}
+        plan = dict(PLAN, goals=[{'id': 'skill-wp', 'kind': 'skill', 'title': 'Истощающее присутствие (Withering Presence)',
+                                  'need': 's1', 'gemFrom': 4}])
+        for order in ((('SkillGemWitheringPresence', gem), ('UniqueSkillGemWitheringPresence', unique)),
+                      (('UniqueSkillGemWitheringPresence', unique), ('SkillGemWitheringPresence', gem))):
+            cat = catalog()
+            cat['gems'].update(copy.deepcopy(dict(order)))
+            self.assertEqual(limits.skills(cat, plan)['skill-wp'], {'game': 30, 'at': 30, 'paid': 1})
+            self.assertEqual(buildcheck.spirit_findings(cat, plan), [])
+            self.assertEqual(limits.Prep(cat, plan, LINES, VALUES).at(1)['spirit']['value'], 30)
+
 
 class RequireTest(unittest.TestCase):
     def setUp(self):

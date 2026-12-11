@@ -6,6 +6,8 @@
 
     python -X utf8 -m unittest planner.test_desktop
 """
+import contextlib
+import io
 import re
 import sys
 import tempfile
@@ -86,6 +88,27 @@ class LogTest(unittest.TestCase):
             self.assertFalse(log.isatty())
             log.file.close()
 
+
+
+class PlanCheckTest(unittest.TestCase):
+    def test_the_selftest_needs_a_plan(self):
+        """Самопроверка сборки: программа прочла план (из комплекта или свой из шаблона кампании) — иначе сборка стоит:
+        первый запуск игрока не должен начинаться с «Файл плана не найден»."""
+        class App:
+            def __init__(self, lib, error=None):
+                self.lib, self.plan_error, self.plan_path = lib, error, 'plans/x/plan.json'
+
+            def library(self):
+                if self.lib is None:
+                    raise OSError('no folder')
+                return self.lib
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(desktop.plan_check(App([{'id': 'x'}])), '')
+            self.assertEqual(desktop.plan_check(App([])), 'empty plan library')
+            self.assertEqual(desktop.plan_check(App([{'id': 'x'}], 'Файл плана не найден: x')),
+                             'plan not loaded: Файл плана не найден: x')
+            self.assertEqual(desktop.plan_check(App(None)), 'plan library: no folder')
+        self.assertIn('SELFTEST plan: plans/x/plan.json (plans in library: 1)', said.getvalue())
 
 
 class PortTest(unittest.TestCase):

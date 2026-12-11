@@ -202,7 +202,7 @@ ACTIONS = r'''
     await click('[data-goto], [data-gostep]', 10, 80);
     await click('[data-plancopy]', 1, 300);
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
-  } else if (kind === 'list' || kind === 'tree') {
+  } else if (kind === 'list' || kind === 'tree' || kind === 'xp') {
     if (window.ovArm) { window.ovArm(2); await wait(600); }
     await click('[data-open], [data-peek]', 20);
     await hover();
@@ -456,7 +456,8 @@ def post(port, path, body):
 TABS = ('build', 'tree', 'route', 'stages', 'items', 'gems', 'other')
 VIEWS = ([('play', '/', 'play'), ('craft', '/craft', 'craft'), ('review', '/review', 'review')]
          + [('admin#' + t, '/admin#' + t, 'admin') for t in TABS]
-         + [('ov=list', '/?ov=list', 'list'), ('ov=answer', '/?ov=answer', 'answer'), ('ov=tree', '/?ov=tree', 'tree')])
+         + [('ov=list', '/?ov=list', 'list'), ('ov=answer', '/?ov=answer', 'answer'), ('ov=tree', '/?ov=tree', 'tree'),
+            ('ov=xp', '/?ov=xp', 'xp')])
 READY = r'''(() => { const a = document.querySelector('#app'); const b = document.body;
   return !!(b && ((a && a.children.length && !a.querySelector(':scope > .wait')) || (b.innerText || '').length > 40)); })()'''
 

@@ -63,6 +63,64 @@ button.pk-x[hidden]{display:none}
 //     строка без выбора; {note: 'текст'} — строка словами («ничего не нашлось», «и ещё 12 — уточните запрос»).
 //   Страница перерисовывается: k = PICK.keep() до перерисовки, PICK.back(k) — после: поле встаёт на место с набранным,
 //     выделением и прокруткой списка, список остаётся открытым.
+// Название свойства игры со значением на месте числа «#» (задание 2 stat-props; решение автора 2026-12-08 «Число вместо
+// #»). Одно правило на обе страницы; на сервере его ставит i18n.fill, тем же правилом. name — строка игры с одним местом
+// числа «#», value — выражение значения, как его пишет программа («от 15%», «41%», «35–44%», «10 → 30», «до 7%»). Место —
+// «#» и «%» за ним — сразу или через пробелы («de # %», П6: statPlace); «%» в итоге один раз, слитно с числом: там, где
+// его ставит выражение, а не несёт — сразу за ним. Ответ — [до
+// значения, значение, после]: значение страница выделяет и не даёт обрезке строки его съесть. Мест не одно (два «#» — «от
+// # до #», ни одного) или значения нет — null: название пишется как было. Общая часть страниц — поэтому здесь, рядом со
+// списком выбора. plus — знак числа этой строки в игре (поправка П2: true — «+#», false — без знака, не задан — знак не
+// трогается; сервер — i18n.signed): у каждой части выражения («10 → 30» — две части) первое число получает «+» или его
+// теряет, отрицательное — как есть.
+function statSigned(value, plus) {
+  if (plus == null) return value;
+  return value.split('→').map(part => {
+    const m = /([+\-−]?)(\d+(?:[.,]\d+)?)/.exec(part);
+    if (!m || m[1] === '-' || m[1] === '−') return part;
+    return part.slice(0, m.index) + (plus ? '+' : '') + m[2] + part.slice(m.index + m[0].length);
+  }).join('→');
+}
+// Место числа со знаком «%» (поправка П6; сервер — i18n._PLACE_PCT, то же правило): «#», за ним пробелы (любые: обычный,
+// неразрывный, тонкий — французская «de # %») и «%». statPlace — длина такого места с «#» в at, нет его — 0.
+const STAT_PLACE = /^#[ \t   -   　]*%/;
+function statPlace(name, at) {
+  const m = STAT_PLACE.exec(name.slice(at));
+  return m ? m[0].length : 0;
+}
+function statFill(name, value, plus) {
+  name = String(name == null ? '' : name);
+  value = String(value == null ? '' : value);
+  const at = name.indexOf('#');
+  if (at < 0 || name.indexOf('#', at + 1) >= 0 || !value.trim()) return null;
+  value = statSigned(value, plus);
+  const n = statPlace(name, at);
+  return [name.slice(0, at), n && value.indexOf('%') < 0 ? value + '%' : value, name.slice(at + (n || 1))];
+}
+// Порог внутри строки игры name на языке страницы (поправка П5; сервер — gamedata.inline_from и i18n.fill, тем же
+// правилом): слово строки прямо перед «#» (без «+» и пробелов, строчными) из списка языка I18N.boundAfter — второй вид
+// («на минимум 15%», «un mínimo de 15%»), иначе — обычный («от 15%», «at least 15%»).
+function statBefore(name) {
+  name = String(name == null ? '' : name);
+  const at = name.indexOf('#'), m = at > 0 ? /(\S+)\s*\+?$/.exec(name.slice(0, at)) : null;
+  return m ? m[1].toLowerCase() : '';
+}
+function statFrom(name, num) {
+  return (I18N.boundAfter || []).map(w => String(w).toLowerCase()).includes(statBefore(name))
+    ? T('минимум {0}##в строке игры', num) : T('от {0}##в строке игры', num);
+}
+// Обратное statFill: строка игры name с одним «#» и строка filled, где сервер уже поставил значение на место числа
+// (core.derive — fullTitle цели) → [до значения, значение, после]; filled не из name (подпись автора, «#» в ней) — null.
+// Так список над игрой узнаёт значение, не собирая его сам: порог внутри строки — свои слова перевода (поправка П1).
+function statUnfill(name, filled) {
+  name = String(name == null ? '' : name);
+  filled = String(filled == null ? '' : filled);
+  const at = name.indexOf('#');
+  if (at < 0 || name.indexOf('#', at + 1) >= 0 || filled.indexOf('#') >= 0) return null;
+  const pre = name.slice(0, at), post = name.slice(at + (statPlace(name, at) || 1));
+  if (!filled.startsWith(pre) || !filled.endsWith(post) || filled.length <= pre.length + post.length) return null;
+  return [pre, filled.slice(pre.length, filled.length - post.length), post];
+}
 const PICK = (() => {
   const kinds = new Map();
   let cur = null;          // открытое поле (st)

@@ -176,8 +176,9 @@ def fetch_missing(root, langs):
     return folder
 
 
-def build_areas(world):
-    """Зоны по коду — тому же, что в логе игры («Generating level 4 area "G1_4"»)."""
+def build_areas(world, flags=None):
+    """Зоны по коду — тому же, что в логе игры («Generating level 4 area "G1_4"»). flags — уровни зон по прохождению
+    (area_flags): у зоны с флагами — raise и enter, в конце записи."""
     out = {}
     for code, a in world.items():
         if not a.get('name') or a.get('name') == 'NULL':
@@ -190,7 +191,58 @@ def build_areas(world):
             # босс — последним словом пути его описания в данных игры
             'bosses': [b.rsplit('/', 1)[-1] for b in a.get('bosses') or []],
         }
+        for key in ('raise', 'enter'):
+            if ((flags or {}).get(code) or {}).get(key):
+                out[code][key] = flags[code][key]
     return out
+
+
+ZONE_FLAG_COLUMNS = ('FlagOnEntered', 'QuestFlags')
+
+
+def area_flags(folder, spec=None):
+    """Уровни зон по прохождению — правило игры из её таблицы зон (dat/WorldAreas, мягкие столбцы catalog/extra/dat-export.json):
+    у зоны список флагов (QuestFlags), каждый поставленный — +1 к младшему уровню (AreaLevel); флаг ставит вход в зону
+    (её FlagOnEntered) или смерть босса. Флаг — номер строки таблицы флагов игры, как его выгружает pathofexile-dat.
+
+    -> ({код: {'raise': [флаги], 'enter': [флаги]}}, состояние). raise — у зон с непустым списком; enter — только флаги,
+    что стоят в чьём-то списке. Состояние: 'ok'; 'off' — в dat-export.json у WorldAreas нет ключа soft с этими столбцами
+    (выключено); 'none' — в таблице их нет; 'one' — есть один из двух; 'bad' — значения не списки номеров. Не 'ok' —
+    флагов нет, и программа считает уровень зоны впереди по младшему (planner/gamedata.zone_rule). spec — описание
+    выгрузки (по умолчанию catalog/extra/dat-export.json)."""
+    if spec is None:
+        spec = json.loads((Path(__file__).resolve().parent / 'extra' / 'dat-export.json').read_text(encoding='utf-8'))
+    soft = {c for t in spec['tables'] if t['name'] == 'WorldAreas' for c in t.get('soft') or ()}
+    if not set(ZONE_FLAG_COLUMNS) <= soft:
+        return {}, 'off'
+    tab = read_dat(folder, 'WorldAreas')
+    have = [c for c in ZONE_FLAG_COLUMNS if c in ((tab or {}).get('columns') or {})]
+    if len(have) < len(ZONE_FLAG_COLUMNS):
+        return {}, 'one' if have else 'none'
+    ids, enter, lists = (dat_column(tab, c, 'en') for c in ('Id',) + ZONE_FLAG_COLUMNS)
+    if not all(isinstance(v, list) and len(v) == len(ids) for v in (ids, enter, lists)):
+        return {}, 'bad'
+
+    def numbers(v):
+        if v is None:
+            return []
+        if not isinstance(v, list) or not all(x is None or (isinstance(x, int) and not isinstance(x, bool) and x >= 0)
+                                              for x in v):
+            raise ValueError
+        return list(dict.fromkeys(x for x in v if x is not None))
+    try:
+        rows = [(code, numbers(e), numbers(r)) for code, e, r in zip(ids, enter, lists)]
+    except ValueError:
+        return {}, 'bad'
+    used = {f for _, _, r in rows for f in r}
+    out = {}
+    for code, e, r in rows:
+        f = {'raise': r, 'enter': [x for x in e if x in used]}
+        f = {k: v for k, v in f.items() if v}
+        if f:
+            out[code] = f
+    return out, 'ok'
+
 
 
 # свойства базы, которые печатаются на вещи числом: имя в данных игры -> имя в каталоге
@@ -423,6 +475,8 @@ def build_stats(table, texts):
     в список missing — сборка о нём сообщает. Слои модели героя (inc, more, from, capUp) и раздел hero
     (герой без снаряжения) переходят как есть: их свойства — и из описаний дерева умений, которых в таблице
     текстов предметов нет; сверяет их planner/test_heromodel.py по описаниям игры.
+    propIds — закрепления id свойств игры ({id: ключ строки}: строка, сменившая ключ в новой версии игры, сохраняет
+    id, на который ссылаются планы, — planner/gamedata.prop_ids) — переходят как есть.
     """
     known = set(stat_index(texts))
     stats, missing = {}, []
@@ -436,6 +490,8 @@ def build_stats(table, texts):
     out = {'stats': stats, 'order': [s for s in table.get('order') or [] if s in stats], 'missing': missing}
     if table.get('hero'):
         out['hero'] = table['hero']
+    if isinstance(table.get('propIds'), dict):
+        out['propIds'] = dict(table['propIds'])
     return out
 
 
@@ -2095,7 +2151,7 @@ def build(folder=None, langs=('ru', 'en')):
     bound, more = bind_emotions(((jewel_hand.get('emotions') or {}).get('rows')), bases, mods, texts, info, refs, wraps, conds)
     add_radius_texts(texts, formats, wraps, radius_line_keys(mods, texts, info['kinds'], bound))
     cat = {'version': read_source('version.txt', SOURCES['version.txt'], folder).strip(),
-           'areas': build_areas(world), 'bases': bases, 'mods': build_mods(mods, texts, formats, info),
+           'areas': build_areas(world, area_flags(folder)[0]), 'bases': bases, 'mods': build_mods(mods, texts, formats, info),
            'gems': build_gems(gems, items, skills), 'rules': build_rules(items, extra),
            'waystones': build_waystones(items, mods, texts, formats),
            'implicits': build_implicits(items, mods, texts), 'augments': build_augments(augments, items, texts),

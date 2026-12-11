@@ -16,11 +16,184 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clip  # noqa: E402
+import contextlib  # noqa: E402
+import io  # noqa: E402
+import threading  # noqa: E402
+import types  # noqa: E402
 import core  # noqa: E402
 import gamedata  # noqa: E402
 import itemcopy  # noqa: E402
 import herostats  # noqa: E402
 import server  # noqa: E402
+
+class F2PressTest(unittest.TestCase):
+    """Клавиша «Сравнить / Надеть» (server.f2_press, разбор 2026-12-10): ответ на месте — до копии у игры; время и курсор
+    — нажатия; решение — командой в очередь (шаг 2: поток клавиш общего замка не ждёт); вид ответа по копии — другая
+    вещь, та же вещь, ничего."""
+
+    def app(self, calls, done=True):
+        app = types.SimpleNamespace(copied=None, copied_raw=None, press_hook=calls.append)
+
+        def put(name, fn, then=None):
+            calls.append(('put', name))
+            got = fn()
+            if then is not None:
+                then(got)
+            return {'name': name, 'result': got}
+        app.commands = types.SimpleNamespace(put=put)
+        app.hotkey_item = lambda text, now=None, cursor=None: calls.append(('item', cursor)) or done
+        app.hotkey_wear = lambda: calls.append('wear') or True
+        return app
+
+    def copier(self, calls, text):
+        return types.SimpleNamespace(grab=lambda: calls.append('grab') or text,
+                                     source=types.SimpleNamespace(cursor=lambda: calls.append('cursor') or (40, 600)))
+
+    def test_answer_at_the_place_comes_before_the_copy(self):
+        item = 'Класс предмета: Кольца\nРедкость: Волшебный\nКольцо'
+        calls = []
+        self.assertTrue(server.f2_press(self.app(calls), self.copier(calls, item))['result'])
+        self.assertEqual(calls, ['key', 'cursor', 'grab', 'new', ('put', 'copy'), ('item', (40, 600))])
+        calls = []
+        app = self.app(calls, done=False)
+        app.copied, app.copied_raw = {'at': 1.0}, server._plain(item)              # та же вещь — «Надеть», не вышло
+        server.f2_press(app, self.copier(calls, item))
+        self.assertEqual(calls, ['key', 'cursor', 'grab', 'same', ('put', 'copy'), ('item', (40, 600)), 'none'])
+        calls = []
+        self.assertIsNone(server.f2_press(self.app(calls), self.copier(calls, None)))   # под курсором не вещь
+        self.assertEqual(calls, ['key', 'cursor', 'grab', 'none'])
+        calls = []
+        server.f2_press(self.app(calls), None)                                      # своей копии нет — только «Надеть»
+        self.assertEqual(calls, [('put', 'wear'), 'wear'])
+
+    def test_slow_copy_from_the_game_is_noted(self):
+        calls, ticks = [], iter([0.0, 0.7])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            server.f2_press(self.app(calls), self.copier(calls, None), clock=lambda: next(ticks))
+        self.assertIn('F2: copy from the game 0.7 s', out.getvalue())
+
+    def test_keys_are_free_while_the_program_state_is_busy(self):
+        """Настоящая очередь: пока общий замок держат 0,6 с, нажатие F2 возвращается сразу (поток клавиш слушает F3);
+        копию применяет поток команд, когда замок освободился, — с курсором нажатия."""
+        calls = []
+        app = types.SimpleNamespace(copied=None, copied_raw=None, press_hook=calls.append, cond=threading.Condition(),
+                                    _carry=threading.Lock(), _carriers=())
+        app.commands = server.Commands(app)
+        app.hotkey_item = lambda text, now=None, cursor=None: calls.append(('item', cursor)) or True
+        started = threading.Event()
+
+        def hold():
+            with app.cond:
+                started.set()
+                time.sleep(0.6)
+        th = threading.Thread(target=hold)
+        th.start()
+        started.wait(5)
+        t0 = time.monotonic()
+        job = server.f2_press(app, self.copier(calls, 'Класс предмета: Кольца\nКольцо'))
+        self.assertLess(time.monotonic() - t0, 0.1)
+        self.assertEqual(calls, ['key', 'cursor', 'grab', 'new'])                   # копия ещё ждёт замок
+        self.assertTrue(job['done'].wait(5))
+        th.join()
+        self.assertEqual(calls[-1], ('item', (40, 600)))
+        self.assertEqual(app._carriers, ())
+
+
+class CommandsTest(unittest.TestCase):
+    """Шаг 2 разбора «F2 ждёт» (2026-12-10; их слова: «где видано чтобы между нажатием кнопки и реакцией мы фризим
+    поток?»): ввод — командой в очередь (server.Commands). Кто кладёт, общего замка не ждёт; команды — по одной, в
+    порядке прихода, под замком и раньше проходов окон, что ждут замок; ответ на месте (then) — после команды и без
+    замка; долгое ожидание — строка в журнал программы с тем, кто держал замок; упавшая команда очередь не
+    останавливает."""
+
+    def make(self):
+        app = types.SimpleNamespace(cond=threading.Condition(), _carry=threading.Lock(), _carriers=())
+        app.input_coming = lambda: server.App.input_coming(app)
+        app.commands = server.Commands(app)
+        return app
+
+    def hold(self, app, seconds):
+        started = threading.Event()
+
+        def hold_the_state():
+            with app.cond:
+                started.set()
+                time.sleep(seconds)
+        th = threading.Thread(target=hold_the_state, name='state-holder')
+        th.start()
+        started.wait(5)
+        return th
+
+    def test_whoever_puts_a_command_does_not_wait_for_the_lock(self):
+        app, got = self.make(), []
+        th = self.hold(app, 0.6)
+        t0 = time.monotonic()
+        job = app.commands.put('close', lambda: got.append('applied') or True)
+        self.assertLess(time.monotonic() - t0, 0.1)                 # поток клавиш свободен сразу
+        self.assertTrue(app.input_coming())                         # окна уже знают: ввод ждёт замок
+        self.assertEqual(got, [])
+        self.assertTrue(job['done'].wait(5))
+        th.join()
+        self.assertEqual((got, job['result'], app._carriers), (['applied'], True, ()))
+        self.assertFalse(app.input_coming())
+
+    def test_commands_keep_their_order_and_go_before_a_waiting_pass(self):
+        app, order = self.make(), []
+        th = self.hold(app, 0.4)
+
+        def window_pass():          # поток окна: свой проход — после ввода, что ждёт замок
+            with app.cond:
+                server.App._input_gate(app)
+                order.append('pass')
+        for word in ('F2', 'F3', 'page'):
+            app.commands.put(word, lambda word=word: order.append(word))
+        win = threading.Thread(target=window_pass)
+        win.start()
+        th.join()
+        win.join(5)
+        self.assertTrue(app.commands.idle(5))
+        self.assertEqual(order, ['F2', 'F3', 'page', 'pass'])
+
+    def test_call_answers_raises_and_runs_inline_under_the_lock(self):
+        app = self.make()
+        self.assertEqual(app.commands.call('page', lambda: 7), 7)
+        with self.assertRaises(ValueError):
+            app.commands.call('page', lambda: int('x'))
+        with app.cond:                                              # держит замок сам — применяет сам, а не ждёт себя
+            self.assertEqual(app.commands.call('page', lambda: 8), 8)
+        self.assertTrue(app.commands.idle(5))
+        self.assertEqual(app._carriers, ())
+
+    def test_the_answer_at_the_place_comes_after_the_command_without_the_lock(self):
+        app, seen = self.make(), []
+        app.commands.put('F2', lambda: False, lambda done: seen.append((done, app.cond._is_owned())))
+        self.assertTrue(app.commands.idle(5))
+        self.assertEqual(seen, [(False, False)])
+
+    def test_a_failing_command_does_not_stop_the_queue(self):
+        app, out = self.make(), io.StringIO()
+        with contextlib.redirect_stdout(out):
+            bad = app.commands.put('bad', lambda: int('x'))
+            good = app.commands.put('good', lambda: 'ok')
+            self.assertTrue(app.commands.idle(5))
+        self.assertIsInstance(bad['error'], ValueError)
+        self.assertEqual(good['result'], 'ok')
+        self.assertIn('input: bad failed (ValueError)', out.getvalue())
+        self.assertEqual(app._carriers, ())
+
+    def test_a_long_wait_names_who_held_the_state(self):
+        app, out = self.make(), io.StringIO()
+        with contextlib.redirect_stdout(out):
+            th = self.hold(app, 1.2)
+            job = app.commands.put('F3', lambda: True)
+            self.assertTrue(job['done'].wait(5))
+            th.join()
+        line = out.getvalue()
+        self.assertIn('input: F3 waited ', line)
+        self.assertIn('held by state-holder ', line)
+        self.assertIn('hold_the_state', line)                       # место в коде того, кто держал замок
+
 
 LOG = '\n'.join([
     '2026/11/11 20:07:03 1 a [DEBUG Client 1] Generating level 1 area "G1_1" with seed 1',
@@ -1447,6 +1620,22 @@ class AppTest(unittest.TestCase):
         self.assertIsNone(app.view()['shut'])
         self.assertTrue(app.hotkey_close())
         self.assertIsInstance(app.view()['shut'], float)
+
+    def test_queued_keys_keep_the_press_time_and_place(self):
+        """Шаг 2 разбора «F2 ждёт» (2026-12-10): клавиша и сторож буфера кладут копию командой в очередь — она может ждать
+        замок, а курсор за это время уйти. Время и курсор — нажатия: у предмета встанет ответ, двойное нажатие считается
+        по времени нажатий, «Закрыть» — тому окну, что было открыто в миг нажатия."""
+        app = self.copy_app()
+        job = app.commands.put('copy', lambda: app.hotkey_item(ITEM, now=100.0, cursor=(300, 900)))
+        self.assertTrue(app.commands.idle(10))
+        self.assertTrue(job['result'])
+        self.assertEqual((app.copied['at'], app.copy_cursor), (100.0, (100.0, (300, 900))))
+        self.assertTrue(app.bring_copy(WINTER, at=101.0, cursor=(10, 20)))         # копия из буфера (с ответом)
+        self.assertEqual(app.copy_cursor, (101.0, (10, 20)))
+        app.commands.put('close', lambda: app.hotkey_close(105.5))
+        self.assertTrue(app.commands.idle(10))
+        self.assertEqual(app.view()['shut'], 105.5)
+        self.assertEqual(app._carriers, ())
 
     def test_put_on_key_wears_into_the_chosen_slot(self):
         """Клавиша в игре — то же, что «Надеть» в карточке: в слот, выбранный для копии (на странице — кольцо), иначе в тот,
@@ -3033,6 +3222,24 @@ class WarmTest(unittest.TestCase):
                 c.close()
             httpd.shutdown()
             httpd.server_close()
+
+
+class OneStreamTest(unittest.TestCase):
+    """Поток событий — один на все окна (разбор 2026-12-10): у движка окна к одному адресу не больше 6 соединений,
+    и шесть окон со своими потоками заняли их все — страница перестала получать ответы. Страницы открывают поток
+    только через общий (stream() -> SharedWorker /stream.js); свой EventSource — лишь запасной путь помощника."""
+
+    def test_pages_open_the_stream_only_through_the_shared_one(self):
+        static = Path(server.__file__).resolve().parent / 'static'
+        page = (static / 'index.html').read_text(encoding='utf-8')
+        self.assertEqual(page.count('new EventSource('), 1)
+        self.assertIn("new SharedWorker('/stream.js'", page)
+        self.assertEqual(page.count("stream(langUrl('/api/events"), 2)
+        for name in ('admin.html', 'pick.html'):
+            self.assertNotIn('EventSource', (static / name).read_text(encoding='utf-8'))
+        worker = (static / 'stream.js').read_text(encoding='utf-8')
+        self.assertIn("u.pathname === '/api/events'", worker)
+        self.assertIn('new EventSource(url)', worker)
 
 
 if __name__ == '__main__':

@@ -87,8 +87,9 @@ def simulate_version(sources_root, version):
 
 
 def simulate_tables(project, old, version, factor=1.0):
-    """Таблицы бестиария (work/bestiary/gamedata) прежней версии — под видом новой. factor ≠ 1 — урон, урон приспешников
-    и здоровье монстров по уровням (DefaultMonsterStats) умножены на него: «другие числа новой игры». Возвращает папку."""
+    """Таблицы бестиария (work/bestiary/gamedata) прежней версии — под видом новой. factor ≠ 1 — урон, урон приспешников,
+    здоровье и опыт монстров по уровням (DefaultMonsterStats) умножены на него: «другие числа новой игры». Возвращает
+    папку."""
     root = Path(project) / 'work' / 'bestiary' / 'gamedata'
     src, dst = root / old, root / version
     if not src.is_dir():
@@ -98,7 +99,7 @@ def simulate_tables(project, old, version, factor=1.0):
         path = dst / 'DefaultMonsterStats.json.gz'
         rows = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
         for r in rows:
-            for key in ('Damage', 'MinionDamage', 'MonsterLife'):
+            for key in ('Damage', 'MinionDamage', 'MonsterLife', 'Experience'):
                 v = r.get(key)
                 if isinstance(v, float):
                     r[key] = v * factor
@@ -107,7 +108,7 @@ def simulate_tables(project, old, version, factor=1.0):
         path.write_bytes(gzip.compress(json.dumps(rows, ensure_ascii=False).encode('utf-8'), mtime=0))
     with open(dst / 'SOURCE.txt', 'a', encoding='utf-8') as f:
         f.write('\nРЕПЕТИЦИЯ (release/gameday.py): таблицы %s под видом %s%s.\n' % (
-            old, version, '' if factor == 1.0 else '; урон, урон приспешников и здоровье монстров × %g' % factor))
+            old, version, '' if factor == 1.0 else '; урон, урон приспешников, здоровье и опыт монстров × %g' % factor))
     # биомы карт блока боссов (work/bestiary/biomes/<что>-<версия>.json) — тоже под видом новой версии
     biomes = Path(project) / 'work' / 'bestiary' / 'biomes'
     for f in sorted(biomes.glob('*-%s.json' % old)) if biomes.is_dir() else ():
@@ -199,7 +200,7 @@ def main(argv=None):
     ap.add_argument('--python', help='Python сборки (по умолчанию packaging/.venv проекта)')
     ap.add_argument('--keep-going', action='store_true', help='не останавливаться на упавших тестах')
     ap.add_argument('--bosses', action='store_true', help='с ударами боссов и уроном героя (расчёт сайта, таблицы бестиария)')
-    ap.add_argument('--perturb', type=float, default=1.0, help='с --bosses: урон и здоровье монстров × это число')
+    ap.add_argument('--perturb', type=float, default=1.0, help='с --bosses: урон, здоровье и опыт монстров × это число')
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -282,7 +283,8 @@ def main(argv=None):
                                       proj, log))
         made = json.loads((proj / 'work' / 'gameday' / 'stage' / 'report.json').read_text(encoding='utf-8'))
         notes['parts'] = {'bosses': (made.get('bossPart') or {}).get('line'),
-                          'damage': (made.get('damagePart') or {}).get('line')}
+                          'damage': (made.get('damagePart') or {}).get('line'),
+                          'xp': (made.get('xpPart') or {}).get('line')}
     step('draft', lambda: run([py, '-I', '-X', 'utf8', proj / 'catalog' / 'draft_route.py', '--old-catalog',
                                proj / 'catalog' / 'data' / old_current, '--write'], proj, log))
     step('check', lambda: run([py, '-I', '-X', 'utf8', proj / 'catalog' / 'check_game.py', '--old-catalog',

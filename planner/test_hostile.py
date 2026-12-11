@@ -274,7 +274,7 @@ class PagePolicyTest(unittest.TestCase):
         self.assertIn(b'"<script>"', body)
         policy = server.PAGE_POLICY.format(n=a)
         for part in ("default-src 'none'", "script-src 'nonce-%s'" % a, "connect-src 'self'", "img-src 'self'",
-                     "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"):
+                     "worker-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"):
             self.assertIn(part, policy)
         self.assertNotIn('unsafe-eval', policy)
         self.assertNotIn("script-src 'nonce-%s' 'unsafe-inline'" % a, policy)
@@ -312,6 +312,12 @@ class PagePolicyTest(unittest.TestCase):
                     self.assertIn(b'const PICK', body)
                     seen.add(nonce)
                 self.assertEqual(len(seen), 4)
+                # общий поток окон (static/stream.js): скрипт с самого сервера, со своей строгой политикой
+                with urllib.request.urlopen('http://127.0.0.1:%d/stream.js' % port) as r:
+                    self.assertEqual(r.headers['Content-Type'], 'text/javascript; charset=utf-8')
+                    self.assertEqual(r.headers['Content-Security-Policy'], server.WORKER_POLICY)
+                    self.assertEqual(r.headers['X-Content-Type-Options'], 'nosniff')
+                    self.assertIn(b"addEventListener('connect'", r.read())
                 for where, raw in (('mark', b'{"goal": NaN}'), ('build', b'{"a": ' + b'[' * 5000 + b']' * 5000 + b'}'),
                                    ('mark', b'[1]'), ('plans', b'{"import": {"a": Infinity}}')):
                     req = urllib.request.Request('http://127.0.0.1:%d/api/%s' % (port, where), data=raw, method='POST',

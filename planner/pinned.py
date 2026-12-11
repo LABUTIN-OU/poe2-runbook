@@ -51,3 +51,20 @@ def folder(project):
     """Папка каталога версии VERSION (catalog/data/0.5.5.10) или None."""
     f = Path(project) / 'catalog' / 'data' / VERSION
     return f if (f / 'meta.json').is_file() else None
+
+
+OLD_WORLD = ('проверка на плане DoV проекта, дереве умений и зонах игры %s: в текущих данных игры их узлов и зон нет — '
+             'перепривязать к миру %s (каталог, дерево, справочник) или к плану новой версии игры' % (VERSION, VERSION))
+
+
+def old_world(project=None):
+    """Текущие данные игры — версии VERSION. Тогда идут и проверки, привязанные к плану DoV проекта (plans/hc-ssf-dov),
+    дереву умений и зонам той версии: узлы дерева, интерлюдии, названия записей справочника. На данных другой версии
+    игры этих узлов и зон нет (1.0: интерлюдии убраны, дерево другое) — такие проверки пропускаются с причиной
+    OLD_WORLD, пока их не перепривязали: каталог той версии лежит по папке (root), а дерева и справочника той версии
+    в проекте нет."""
+    base = Path(project) if project else Path(__file__).resolve().parent.parent
+    try:
+        return (base / 'catalog' / 'data' / 'current.txt').read_text(encoding='utf-8').strip() == VERSION
+    except OSError:
+        return False

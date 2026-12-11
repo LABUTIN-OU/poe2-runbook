@@ -42,7 +42,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'planner'))
-import buildstage  # noqa: E402
 import core  # noqa: E402
 import gamedata  # noqa: E402
 import landmarks as marks_mod  # noqa: E402
@@ -112,6 +111,8 @@ def world(catalog_root, static_dir):
         'classes': {b.get('class') for b in (cat.get('bases') or {}).values() if b.get('class')},
         'uniques': set(cat.get('uniques') or {}),
         'say': say_codes, 'stat': stat_codes, 'stats': stat_ids,
+        # свойства игры — статы программы ({id: ключ строки}): план ссылается на них прямо, без своей записи
+        'props': gamedata.prop_ids(cat),
         'waystones': set(((cat.get('waystones') or {}).get('mods') or {})),
         'tree': read_geo(Path(static_dir) / 'tree.json') if static_dir else None,
         'atlas': read_geo(Path(static_dir) / 'atlas.json') if static_dir else None,
@@ -214,7 +215,6 @@ def missing_build(build, w, old=None):
         # нет ни в одной из частей новых данных, а в прежних было (без прежних — просто нет)
         return bool(name) and not any(known(w, k, name, title) for k in keys) and (
             old is None or any(known(old, k, name, title) for k in keys))
-    own_stats = {d.get('id') for d in build.get('statDefs') or [] if isinstance(d, dict)}
     for g in build.get('goals') or []:
         if not isinstance(g, dict):
             continue
@@ -230,8 +230,6 @@ def missing_build(build, w, old=None):
             for code in _codes(g['heard']):
                 if code not in w['say']:
                     out.append({'where': where, 'what': 'реплика', 'value': code})
-        if g.get('stat') and w['stats'] and g['stat'] not in w['stats'] and g['stat'] not in own_stats:
-            out.append({'where': where, 'what': 'стат', 'value': g['stat']})
         node = g.get('node')
         if isinstance(node, str):
             geo = w['atlas'] if node.startswith('Atlas') else w['tree']
@@ -258,19 +256,34 @@ def missing_build(build, w, old=None):
             for cls in (per or {}).get('classes') or []:
                 if w['classes'] and cls not in w['classes']:
                     out.append({'where': 'slot:%s' % slot.get('id'), 'what': 'класс предметов', 'value': cls})
-    # Статы этапов: список прежнего вида (по важности) или нового — группами {order, sum, tie} — и свои списки слотов
-    # этапа (slotStats, так же группами): стат, которого в данных игры нет, назван с этапом (и слотом).
-    for st in build.get('stages') or []:
-        if not isinstance(st, dict):
+    # Статы этапов (список прежнего вида или группами, свои списки слотов этапа) и целей (стат цели, «даёт герою»): стат,
+    # которого в данных игры нет, назван с местом (этап и слот, цель)
+    out += missing_stats(build, w, old, build.get('statDefs'))
+    return out
+
+
+def missing_stats(raw, w, old=None, defs=None):
+    """Статы, на которые ссылается план, билд, маршрут или шаблон (gamedata.stat_places), а данных игры для них нет:
+    [{где, что, value}]. Свой стат плана (запись defs) — на месте; запись своего стата, которая на деле свойство игры
+    (gamedata.def_prop — по прежним данным, если они есть), проверяется как свойство. Свойство игры, которое было в
+    прежних данных, а в новых его нет, — «свойство игры», как исчезнувший камень: лечится закреплением id
+    (catalog/extra/stats.json, propIds) или правкой плана; остальное неизвестное (и всё, если прежних данных не дали) —
+    «стат»."""
+    if not w['stats']:
+        return []
+    by = (old or w).get('cat')
+    defs = [d for d in defs if isinstance(d, dict)] if isinstance(defs, list) else []
+    own = {d.get('id') for d in defs if gamedata.def_prop(by, d) is None}
+    # запись-свойство под любым id (под id своей строки и под другим — gamedata.def_alias): на месте, пока её строка есть
+    # в новых данных
+    alias = {d['id']: gamedata.def_prop(by, d) for d in defs if gamedata.def_prop(by, d) is not None}
+    have, known = w.get('props') or {}, (old or {}).get('props') or {}
+    lines = set(have.values())
+    out = []
+    for where, sid in gamedata.stat_places(raw):
+        if sid in w['stats'] or sid in own or sid in have or (sid in alias and alias[sid] in lines):
             continue
-        own = st.get('slotStats') if isinstance(st.get('slotStats'), dict) else {}
-        lists = [('stage:%s' % st.get('id'), st.get('stats'))] + [
-            ('stage:%s/%s' % (st.get('id'), slot), stats) for slot, stats in own.items()]
-        for where, stats in lists:
-            for s in buildstage.flat(stats) if isinstance(stats, (list, dict)) else ():
-                sid = s.get('id')
-                if isinstance(sid, str) and w['stats'] and sid not in w['stats'] and sid not in own_stats:
-                    out.append({'where': where, 'what': 'стат', 'value': sid})
+        out.append({'where': where, 'what': 'свойство игры' if sid in known or sid in alias else 'стат', 'value': sid})
     return out
 
 
@@ -444,14 +457,15 @@ def check(w, knowledge, plans_root=None, plan_ids=None, old=None):
     variants = read_variants(knowledge)
     missing = {'core': missing_core(w), 'template': missing_route(template, w), 'reference': missing_marks(records, w),
                'waystones': missing_waystones(know, w), 'hands': missing_hands(w), 'variants': missing_variants(variants, w),
-               'jewels': missing_jewels(w), 'plans': {}}
+               'jewels': missing_jewels(w), 'templateStats': missing_stats(template, w, old), 'plans': {}}
     if plans_root:
         root = Path(plans_root)
         ids = plan_ids or sorted(p.name for p in root.iterdir() if (p / 'plan.json').is_file())
         for pid in ids:
             man, route, build = plan_files(root / pid)
+            # статы маршрута («даёт герою» его целей) — вместе с билдом: свой стат билда маршрут называет тоже
             missing['plans'][pid] = {'route': missing_route(route, w), 'links': missing_route_goals(route, records),
-                                     'build': missing_build(build, w, old)}
+                                     'build': missing_build(build, w, old) + missing_stats(route, w, old, (build or {}).get('statDefs'))}
     return {'version': w['version'], 'old': (old or {}).get('version'), 'reference_game': ref.get('game'),
             'missing': missing, 'new': dict(new_things(w, old, template, records), variants=new_variants(w, variants))}
 
@@ -459,7 +473,7 @@ def check(w, knowledge, plans_root=None, plan_ids=None, old=None):
 def count_missing(res):
     m = res['missing']
     return (len(m.get('core') or []) + len(m['template']) + len(m['reference']) + len(m['waystones']) + len(m.get('hands') or [])
-            + len(m.get('variants') or []) + len(m.get('jewels') or [])
+            + len(m.get('variants') or []) + len(m.get('jewels') or []) + len(m.get('templateStats') or [])
             + sum(len(p['route']) + len(p['links']) + len(p['build']) for p in m['plans'].values()))
 
 
@@ -487,6 +501,9 @@ def text(res, limit=40):
         lines.append('  Шаблон кампании (knowledge/campaign.json): шагов на зонах, которых нет, — %d' % len(
             {r['step'] for r in m['template']}))
         lines += ['    ' + x for x in cut(_steps(m['template']))]
+    if m.get('templateStats'):
+        lines.append('  Шаблон кампании (knowledge/campaign.json): статов, которых нет, — %d' % len(m['templateStats']))
+        lines += ['    ' + x for x in cut(['%s: нет — %s %s' % (r['where'], r['what'], r['value']) for r in m['templateStats']])]
     if m['reference']:
         lines.append('  Справочник (knowledge/landmarks.json): %d записей' % len({r['id'] for r in m['reference']}))
         lines += ['    ' + x for x in cut(['%s «%s»: %s %s' % (r['id'], r['title'], r['what'], r['value'])

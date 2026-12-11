@@ -13,9 +13,13 @@ planner/static/tree.json, страница читает его один раз.
                                        4 гнездо самоцвета, 5 старт класса; id — как в логе игры
     edges: [a, b] или [a, b, cx, cy]   номера узлов в списке nodes; cx, cy — центр дуги, по которой идёт связь
     starts: {id: [сила, ловкость, интеллект]}   атрибуты, с которыми начинает класс этого узла старта
-    classes: [{id, base, start, ascendancies}]  классы героя, за которые можно играть: имя класса, его
+    classes: [{id, base, start, ascendancies, swap?}]  классы героя, за которые можно играть: имя класса, его
                                        атрибуты [сила, ловкость, интеллект], id узла старта и вознесения
-                                       ([{id, name}]: id — как в id узлов вознесения в логе игры, Sorceress3)
+                                       ([{id, name, swap?}]: id — как в id узлов вознесения в логе игры, Sorceress3);
+                                       swap — {id узла: id замены}: узлы, которые у этого класса (вознесения) в игре
+                                       другие (Witch: «Необузданная мощь» -> «Массовое разрушение», см. swaps)
+    faces: {id замены: название}       английские названия узлов-замен; что они дают — в treestats*.json и
+                                       treevalues.json под их id, как у узлов дерева
     anoint: {emotions: [id эмоции], nodes: {id: [skill, [номера эмоций], название?]}}   узлы, которые берут
                                        зачарованием амулета: рецепт по порядку; название — только у узла без места
 
@@ -85,10 +89,35 @@ def plain(text):
     return RE_TAG.sub(r'\1', RE_MARK1.sub(r'\1', RE_MARK.sub(r'\2', str(text or ''))))
 
 
+def ggg_edges(data):
+    """Связи узлов выгрузки GGG одним списком: [{'from', 'to', 'orbit'?, 'orbitX'?, 'orbitY'?}] (orbitX, orbitY — центр
+    дуги, по которой идёт связь).
+
+    До 1.0 выгрузка давала их готовым списком edges. С 1.0 (поправка выгрузки для 1.0.0) списка нет: связи записаны у
+    узлов — out (куда ведёт связь от узла) и connections (те же связи с дугой: to, orbit, orbitX, orbitY). Список
+    собирается из них в порядке узлов выгрузки, у узла — в порядке его out; связь, названная только в connections,
+    тоже связь."""
+    edges = data.get('edges')
+    if edges:
+        return edges
+    out = []
+    for key, n in (data.get('nodes') or {}).items():
+        if not isinstance(n, dict):
+            continue
+        arcs = {str(c.get('to')): c for c in n.get('connections') or [] if isinstance(c, dict) and c.get('to') is not None}
+        targets = [str(x) for x in n.get('out') or []]
+        for to in targets + [x for x in arcs if x not in targets]:
+            e = {'from': key, 'to': to}
+            e.update({k: arcs[to][k] for k in ('orbit', 'orbitX', 'orbitY') if to in arcs and k in arcs[to]})
+            out.append(e)
+    return out
+
+
 def build(data):
     """Данные GGG -> компактная геометрия: {'nodes': [...], 'edges': [...]}."""
     raw = data['nodes']
-    linked = {str(e.get(k)) for e in data.get('edges') or [] for k in ('from', 'to')}
+    all_edges = ggg_edges(data)
+    linked = {str(e.get(k)) for e in all_edges for k in ('from', 'to')}
     keep, only = {}, {}
     for key, n in raw.items():
         if not isinstance(n, dict) or not n.get('id') or 'x' not in n or 'y' not in n:
@@ -110,7 +139,7 @@ def build(data):
     nodes = [[keep[k]['id'], int(round(keep[k]['x'])), int(round(keep[k]['y'])), kind_of(keep[k]),
               clean(keep[k].get('name'))] for k in order]
     edges, seen = [], set()
-    for e in data.get('edges') or []:
+    for e in all_edges:
         a, b = index.get(str(e.get('from'))), index.get(str(e.get('to')))
         if a is None or b is None or a == b:
             continue
@@ -135,8 +164,9 @@ def build(data):
     # Скрытые узлы (hidden): в игре их не видно, пока их не откроют, — узлы только для зачарования амулета и то, что
     # GGG помечает isBlighted (узлы Делириума, «зловещие» гнёзда самоцветов). Связей у них нет.
     hidden = sorted(keep[k]['id'] for k in order if k in only or keep[k].get('isBlighted'))
+    heroes = hero_classes(data, [keep[k] for k in order])
     return {'tree': data.get('tree'), 'nodes': nodes, 'edges': edges, 'starts': starts, 'hidden': hidden,
-            'classes': hero_classes(data, [keep[k] for k in order]), 'anoint': anoints(raw, placed)}
+            'classes': heroes, 'faces': faces(data, heroes), 'anoint': anoints(raw, placed)}
 
 
 def ascendancies(data):
@@ -181,7 +211,7 @@ def ascendancies(data):
     nodes = [[keep[k]['id'], int(round(keep[k]['x'])), int(round(keep[k]['y'])), kind(keep[k]), clean(keep[k].get('name')),
               tree_of[keep[k]['ascendancyId']]] for k in order]
     edges, seen = [], set()
-    for e in data.get('edges') or []:
+    for e in ggg_edges(data):
         a, b = index.get(str(e.get('from'))), index.get(str(e.get('to')))
         if a is None or b is None or a == b or (min(a, b), max(a, b)) in seen:
             continue
@@ -251,17 +281,50 @@ def hero_classes(data, nodes):
             start.setdefault(i, n['id'])
     out = []
     for i, c in enumerate(classes):
-        asc = [{'id': a['id'], 'name': a['name']} for a in c.get('ascendancies') or []
-               if isinstance(a, dict) and a.get('id') and a.get('name')]
+        asc = [dict({'id': a['id'], 'name': a['name']}, **swapped(data, a.get('overridePairs')))
+               for a in c.get('ascendancies') or [] if isinstance(a, dict) and a.get('id') and a.get('name')]
         base = [c.get('base_str'), c.get('base_dex'), c.get('base_int')]
         if c.get('name') and asc and all(isinstance(x, int) for x in base):
-            out.append({'id': c['name'], 'base': base, 'start': start.get(i), 'ascendancies': asc})
+            out.append(dict({'id': c['name'], 'base': base, 'start': start.get(i), 'ascendancies': asc},
+                            **swapped(data, c.get('overridePairs'))))
     return out
+
+
+def swaps(data, pairs):
+    """Узлы, которые у класса или вознесения в игре другие (overridePairs выгрузки GGG: номер узла дерева -> номер
+    узла-замены в skillOverrides): {id узла дерева: id замены}. Общее дерево GGG рисует для одного класса старта (у
+    старта Witch / Sorceress — для Sorceress); у второго класса того же старта часть узлов рядом со стартом своя: у
+    Witch «Необузданная мощь (Raw Power)» — «Массовое разрушение (Raw Destruction)». Место, соседи и вид узла те же,
+    другие название и то, что узел даёт; лог называет взятый узел id узла дерева (ведьмы 2026-11-07 и 09: id
+    witch_sorceress_notable1). Пара, у которой нет узла в данных, не идёт."""
+    raw, over = data.get('nodes') or {}, data.get('skillOverrides') or {}
+    out = {}
+    for base, sub in (pairs.items() if isinstance(pairs, dict) else ()):
+        b, s = raw.get(str(base)), over.get(str(sub))
+        if isinstance(b, dict) and isinstance(s, dict) and b.get('id') and s.get('id'):
+            out[b['id']] = s['id']
+    return out
+
+
+def swapped(data, pairs):
+    """{'swap': swaps(…)}, когда замены есть, иначе {}: у класса без замен поля нет."""
+    found = swaps(data, pairs)
+    return {'swap': found} if found else {}
+
+
+def faces(data, heroes):
+    """Английские названия узлов-замен, которые называют классы и вознесения (swap): {id замены: название}."""
+    names = {n['id']: clean(n.get('name')) for n in (data.get('skillOverrides') or {}).values()
+             if isinstance(n, dict) and n.get('id')}
+    ids = {sub for c in heroes for s in [c.get('swap')] + [a.get('swap') for a in c.get('ascendancies') or ()]
+           for sub in (s or {}).values()}
+    return {sid: names[sid] for sid in sorted(ids) if names.get(sid)}
 
 
 def raw_stats(data):
     """Свойства каждого узла дерева героя, как их пишет GGG: {id: [свойство]} — без разметки, перенос строки внутри
-    свойства сохранён (одно свойство игры бывает в две строки). Узлы восхождения входят."""
+    свойства сохранён (одно свойство игры бывает в две строки). Узлы восхождения входят, узлы-замены классов и
+    вознесений (skillOverrides, см. swaps) — тоже, под своими id: своего места у них нет."""
     out = {}
     for n in data['nodes'].values():
         if not isinstance(n, dict) or not n.get('id') or 'x' not in n or 'y' not in n:
@@ -272,6 +335,11 @@ def raw_stats(data):
         items = [s for s in items if s.strip()]
         if items:
             out[n['id']] = items
+    for n in (data.get('skillOverrides') or {}).values():
+        if isinstance(n, dict) and n.get('id') and n['id'] not in out:
+            items = [s for s in (plain(s).strip() for s in n.get('stats') or []) if s.strip()]
+            if items:
+                out[n['id']] = items
     return out
 
 

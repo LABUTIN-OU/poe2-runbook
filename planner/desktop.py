@@ -32,6 +32,7 @@
 import argparse
 import ctypes
 import hashlib
+import json
 import os
 import re
 import socket
@@ -91,12 +92,15 @@ def program_version():
     return appversion.program(current) or '%s.%d' % (appversion.GAME, appversion.BUILD)
 
 
-def seed_plans(data, src=None):
+def seed_plans(data, src=None, template=None, lang='en'):
     """Библиотека пуста (первый запуск) — кладём в неё планы, пришедшие с программой (src — их папка; по умолчанию —
     plans в папке программы). Это планы автора программы, не игрока: они ложатся обычным приёмом плана (planlib.add)
     как полученные — только для просмотра, с пометкой «пришёл с программой» (received.by); свой план на их основе
     игрок делает «Новым планом». Совпала метка с планом каталога одобренных планов — план получает его новые версии
-    (plancat.py). Ответ — id добавленных планов."""
+    (plancat.py). Планов с программой нет — свой план из шаблона кампании (template; по умолчанию —
+    knowledge/campaign.json программы), как «Новый план» с основой «Шаблон кампании»: маршрут кампании, билд пустой,
+    название «Новый план» на языке lang. Без него первый запуск показал бы «Файл плана не найден», а «Новый план»
+    есть только в меню героев. Ответ — id добавленных планов."""
     plans = data / 'plans'
     if planlib.scan(plans):
         return []
@@ -109,6 +113,16 @@ def seed_plans(data, src=None):
                                      extra={'received': {'file': '', 'at': planlib.stamp_text(), 'by': 'program'}}))
         except (OSError, ValueError) as e:
             print('plan %s not added: %s' % (rec['id'], e))
+    if not added:
+        path = Path(template) if template else BUNDLE / 'knowledge' / planlib.TEMPLATE
+        try:
+            text = path.read_bytes().decode('utf-8-sig')
+            title = str.__str__(i18n.to(tr('Новый план'), lang))
+            route_id = json.loads(text).get('id') or 'campaign'
+            added.append(planlib.create(plans, title, text, planlib.empty_build(title, route_id),
+                                        planlib.TEMPLATE_GROUPS, {'template': 'campaign'}))
+        except (OSError, ValueError, AttributeError) as e:
+            print('plan from the campaign template not made: %s' % e)
     return added
 
 
@@ -325,6 +339,20 @@ def about_check(url):
     return problem
 
 
+def plan_check(app):
+    """Проверка сборки: программа прочла план — из комплекта или свой из шаблона кампании (seed_plans). Нет плана —
+    первый запуск игрока начнётся с «Файл плана не найден»: такая сборка не годится. Ответ — что не так ('' — план
+    есть); сказанное попадает в журнал."""
+    try:
+        lib = app.library()
+    except Exception as e:      # noqa: BLE001 — любой отказ — это провал проверки
+        lib, error = [], 'plan library: %s' % e
+    else:
+        error = ('plan not loaded: %s' % app.plan_error) if app.plan_error else '' if lib else 'empty plan library'
+    print('SELFTEST plan: %s' % (error or '%s (plans in library: %d)' % (app.plan_path, len(lib))))
+    return error
+
+
 # --- запуск -------------------------------------------------------------------------------------------------
 
 def main(argv=None):
@@ -360,7 +388,7 @@ def main(argv=None):
     import webview      # pywebview: окно с движком WebView2
     import server       # noqa: E402 — сервер страниц; его модули рядом
 
-    added = seed_plans(data)
+    added = seed_plans(data, lang=lang)
     if added:
         print('plans added: %s' % ', '.join(added))
     port = free_port(own.selftest)
@@ -378,7 +406,8 @@ def main(argv=None):
     dialog = getattr(getattr(webview, 'FileDialog', None), 'FOLDER', None) or getattr(webview, 'FOLDER_DIALOG', 20)
     result = {'code': 0, 'update': False}
 
-    # Окна поверх игры (overlay.py): список шага, ответ на копию, карточка путевого камня и дерево. Создаются скрытыми вместе
+    # Окна поверх игры (overlay.py): список шага, ответ на копию, карточка путевого камня, дерево и счётчик опыта. Создаются
+    # скрытыми вместе
     # с окном программы, за краем экрана; свои свойства и место получают от overlay.Overlay (start_overlay), страницы — когда
     # готов сервер (boot).
     panes, over = {}, []
@@ -386,7 +415,7 @@ def main(argv=None):
         try:
             import overlay
             bridge = overlay.Bridge()
-            for part in ('list', 'answer', 'way', 'tree'):
+            for part in ('list', 'answer', 'way', 'tree', 'xp'):
                 wide, tall = overlay.SIZE[part]
                 # text_select=True: запрет выделения текста — правило самой страницы (html.ov body); свой <style>,
                 # который pywebview вставил бы для этого, Content-Security-Policy страницы не пускает
@@ -421,6 +450,7 @@ def main(argv=None):
         app.overlay = dict(server.overlay_from(settings), can=True)
         app.window_toggle = lambda: o.switch(main_window())
         app.window_front = lambda: o.win.foreground() == main_window()
+        app.press_hook = o.press            # ответ на ввод на месте: «СЧИТАЮ» и нажатая кнопка — в миг F2
         threading.Thread(target=o.run, daemon=True).start()
 
     def after_close():
@@ -519,7 +549,9 @@ def main(argv=None):
                     break
             print('SELFTEST status: %r' % (status,))
             legal = about_check(ready[2]) if getattr(sys, 'frozen', False) else ''
-            result['code'] = 0 if status and not legal else 2
+            with app.cond:
+                planned = plan_check(app)
+            result['code'] = 0 if status and not legal and not planned else 2
             win.destroy()
 
     if not own.selftest:

@@ -19,6 +19,10 @@
     поле «Карта или босс», найденная карта с ударами. Выше окна игры — прокрутка внутри. Мышь ловит вся карточка (без
     клавиши); нажатие в поле отдаёт ей клавиатуру, выбор карты — возвращает игре (их слова после сборки 93: «я бы
     предпочел, чтобы прямо в игре тоже была полноценная карточка, можно зафиксировать по центру сверху»);
+  * счётчик опыта — справа от столбца списка шага, низом вровень с ним (список им не сдвигается): сколько опыта даёт зона
+    и, при недокачке, что делать — «сначала взять N уровней», «нужно ещё N уровней»; под клавишей (Alt) — подробности.
+    Мышь не ловит (их выбор 2026-12-10, вариант А: «цели должны остаться по центру, а не смещаться из-за добавленной
+    плашки опыта»);
   * дерево — сверху по центру: что брать за свободные очки, с куском карты дерева. Видно, только пока зажата клавиша
     (Alt); несколько секунд после распределения очков под ней видно и взятое: свериться, туда ли поставили. Само не
     появляется, мышь не ловит никогда.
@@ -68,7 +72,15 @@ TREE_TOP = 70           # дерево — на столько ниже верх
 # карточка путевого камня: ширина — как у окна камня в программе (колонка страницы, --col); высота страницы — по окну:
 # карточка выше окна игры прокручивается внутри
 WAY_W, WAY_TALL = 900, 1400
-SIZE = {'list': (LIST_W, LIST_TALL), 'answer': (ANSWER_W, ANSWER_TALL), 'tree': (TREE_W, TREE_TALL), 'way': (WAY_W, WAY_TALL)}
+# Счётчик опыта: своё окно справа от столбца списка шага; высота страницы — с запасом на подробности под клавишей
+XP_W, XP_TALL = 200, 300
+XP_GAP = 8              # между столбцом списка и счётчиком, точки страницы
+# Блоки флаконов (слева) и умений (справа) игры занимают низ окна на столько ВЫСОТ окна от своего края (замер по кадрам
+# игры 2026-11-25: «flask block to 0.52 H from the left, skill block from W − 0.52 H»): между ними — свободная полоса, в
+# ней стоят список и счётчик
+HUD_SIDE = 0.52
+SIZE = {'list': (LIST_W, LIST_TALL), 'answer': (ANSWER_W, ANSWER_TALL), 'tree': (TREE_W, TREE_TALL), 'way': (WAY_W, WAY_TALL),
+        'xp': (XP_W, XP_TALL)}
 # Список — на столько выше нижнего края окна игры: вплотную над полосой опыта (она — нижние ~1,5% высоты окна).
 # Было 40; ниже — чтобы свёрнутый список целиком вставал под кнопками дерева игры (FOLD_TOP).
 LIST_BOTTOM = 26
@@ -139,6 +151,19 @@ KEY_WAIT = 0.7
 # Сколько свёрнутый список ждёт, пока его страница узнает своё число строк имён (ovRoom), секунды: не узнала — встаёт,
 # каким она его нарисовала
 ROOM_WAIT = 1.0
+# Ответ на ввод — на месте и сразу (разбор 2026-12-10, их слова: «где видано чтобы между нажатием кнопки и реакцией мы
+# фризим поток?… именно для этого и нужно отображать загрузку внутри окна»). В миг F2 программа сама, своим окном,
+# ставит «СЧИТАЮ» туда, где встанет ответ, — до копии у игры, до общего замка и до страницы; нажатая кнопка окна ответа
+# подсвечивается в миг нажатия. Окно «СЧИТАЮ» — шапка окна ответа в ожидании (#cmp.cx.a-wait: фон --card, рамка
+# 2 точки цветом --muted, вращающийся знак и слово 30 точек тем же цветом); его убирает страница, нарисовав новую копию.
+WAIT_H = 58             # высота окна «СЧИТАЮ», точки страницы
+WAIT_FRAMES = 12        # кадров вращения знака на оборот
+WAIT_TURN = 0.9         # оборот знака, секунды (как у страницы: .cx-spin)
+WAIT_MAX = 15.0         # страница не нарисовала новую копию дольше — «СЧИТАЮ» убирается
+PRESS_MAX = 3.0         # подсветка нажатой кнопки стоит, пока страница окна не сменилась, — не дольше
+PRESS_SHADE = 0.35      # плотность подсветки нажатой кнопки (цвет --accent: так страница рисует кнопку под курсором)
+SLOW_REPLY = 1.0        # окно ответа встало позже стольких секунд после F2 — строка в журнал программы
+CARD, LINE, MUTED, ACCENT = (26, 29, 34), (45, 50, 58), (152, 160, 170), (127, 178, 255)     # цвета страницы (:root)
 
 
 def page_scale(game, monitor):
@@ -159,6 +184,20 @@ def list_box(game, scale, height):
     gx, gy, gw, gh = game
     w, h = round(LIST_W * scale), round(height * scale)
     x = gx + (gw - w) // 2
+    y = gy + gh - round(LIST_BOTTOM * scale) - h
+    return (x, max(gy + round(EDGE * scale), y), w, h)
+
+
+def xp_box(game, scale, height):
+    """Место счётчика опыта: справа от столбца списка шага (список — по центру окна игры, list_box; счётчик его не
+    сдвигает: место столбца не зависит от того, показан ли список), низом вровень со списком — над полосой опыта игры,
+    до блока умений игры (HUD_SIDE). Окно игры уже 16:9 и места до блока нет — справа у края окна игры: лучше лечь на
+    блок умений, чем пропасть (слева тесно так же: блоки игры по краям одинаковые, список — посередине)."""
+    gx, gy, gw, gh = game
+    w, h, lw = round(XP_W * scale), round(height * scale), round(LIST_W * scale)
+    x = gx + (gw - lw) // 2 + lw + round(XP_GAP * scale)
+    if x + w > gx + gw - round(HUD_SIDE * gh):
+        x = min(x, gx + gw - round(EDGE * scale) - w)
     y = gy + gh - round(LIST_BOTTOM * scale) - h
     return (x, max(gy + round(EDGE * scale), y), w, h)
 
@@ -290,6 +329,89 @@ def colour(text):
     return rgb if rgb and max(rgb) <= 255 else None
 
 
+def wait_box(game, scale, cursor, list_top=None):
+    """Место окна «СЧИТАЮ»: там же, где встанет ответ на копию (answer_box), высотой WAIT_H."""
+    return answer_box(game, scale, WAIT_H, cursor, list_top)
+
+
+def _premul(buf, alpha):
+    """Точки BGR (3 байта) -> BGRA с краской, умноженной на плотность alpha, как берёт UpdateLayeredWindow."""
+    n = len(buf) // 3
+    table = bytes(c * alpha // 255 for c in range(256))
+    out = bytearray(n * 4)
+    out[0::4] = bytes(buf[0::3]).translate(table)
+    out[1::4] = bytes(buf[1::3]).translate(table)
+    out[2::4] = bytes(buf[2::3]).translate(table)
+    out[3::4] = bytes((alpha,)) * n
+    return bytes(out)
+
+
+def _mix(buf, i, rgb, cover):
+    """Точка буфера BGR с начала i — её цвет, смешанный с rgb в доле cover (0…1)."""
+    if cover >= 1:
+        buf[i], buf[i + 1], buf[i + 2] = rgb[2], rgb[1], rgb[0]
+    elif cover > 0:
+        buf[i] = round(buf[i] + (rgb[2] - buf[i]) * cover)
+        buf[i + 1] = round(buf[i + 1] + (rgb[1] - buf[i + 1]) * cover)
+        buf[i + 2] = round(buf[i + 2] + (rgb[0] - buf[i + 2]) * cover)
+
+
+def wait_pixels(size, scale, word, frames=WAIT_FRAMES):
+    """Кадры окна «СЧИТАЮ» размером size (точки экрана): карточка CARD, рамка 2 точки страницы цветом MUTED, знак
+    загрузки — кольцо цветом LINE с дугой в четверть цветом MUTED, повёрнутой на k/frames оборота по часовой (как
+    .cx-spin страницы), — и слово: word = (ширина, высота, маска покрытия точки буквой 0…255) — его рисует Windows
+    (Native.word_mask). Знак и слово — строкой посередине высоты, слева отступ, как у окна ответа. -> [bytes BGRA] по
+    кадру, плотность ALPHA. Кадры отличаются только квадратом знака."""
+    w, h = size
+    base = bytearray(bytes((CARD[2], CARD[1], CARD[0])) * (w * h))
+    edge = max(1, round(2 * scale))
+    rim = bytes((MUTED[2], MUTED[1], MUTED[0]))
+    for y in range(h):
+        row = y * w * 3
+        if y < edge or y >= h - edge:
+            base[row:row + w * 3] = rim * w
+        else:
+            base[row:row + edge * 3] = rim * edge
+            base[row + (w - edge) * 3:row + w * 3] = rim * edge
+    ring = max(6, round(20 * scale))            # .66em слова 30 точек
+    thick = max(1.5, 3.3 * scale)               # .11em
+    left = edge + round(14 * scale)
+    top = (h - ring) // 2
+    ww, wh, mask = word
+    wx, wy = left + ring + round(10 * scale), (h - wh) // 2
+    for y in range(max(edge, wy), min(h - edge, wy + wh)):
+        for x in range(max(edge, wx), min(w - edge, wx + ww)):
+            m = mask[(y - wy) * ww + (x - wx)]
+            if m:
+                _mix(base, (y * w + x) * 3, MUTED, m / 255)
+    r_out, r_in, mid = ring / 2, ring / 2 - thick, ring / 2
+    out = []
+    for k in range(frames):
+        buf = bytearray(base)
+        turn = 2 * math.pi * k / frames
+        for y in range(ring):
+            for x in range(ring):
+                if not (0 <= top + y < h and 0 <= left + x < w):
+                    continue
+                dx, dy = x + 0.5 - mid, y + 0.5 - mid
+                d = math.hypot(dx, dy)
+                cover = min(1.0, max(0.0, r_out - d + 0.5)) * min(1.0, max(0.0, d - r_in + 0.5))
+                if cover <= 0:
+                    continue
+                # дуга — верхняя четверть кольца (ось y вниз: от -135° до -45°), повёрнутая на turn по часовой
+                ang = (math.atan2(dy, dx) - turn) % (2 * math.pi)
+                _mix(buf, ((top + y) * w + left + x) * 3, MUTED if 1.25 * math.pi <= ang <= 1.75 * math.pi else LINE, cover)
+        out.append(_premul(buf, ALPHA))
+    return out
+
+
+def shade_pixels(size):
+    """Подсветка нажатой кнопки: прямоугольник size цветом ACCENT плотностью PRESS_SHADE. -> bytes BGRA."""
+    w, h = size
+    a = round(255 * PRESS_SHADE)
+    return _premul(bytes((ACCENT[2], ACCENT[1], ACCENT[0])) * (w * h), a)
+
+
 class Bridge:
     """То, что страница зовёт у программы (window.pywebview.api) — одно: box. pywebview отдаёт странице все методы
     объекта без подчёркивания в имени, поэтому здесь нет ничего, кроме него."""
@@ -299,8 +421,11 @@ class Bridge:
         self._counts = {}       # сколько раз страница окна говорила (box): новый ответ — она жива и слушает
         self._edges = {}        # цвет рамки окна (r, g, b) — у ответа: им рисуется линия к предмету
         self._drawn = {}        # время копии, которую окно рисует: у ответа — предмета, у карточки — камня
+        self._presses = {}      # у ответа — кнопка клавиши «Сравнить / Надеть» (F2): её программа сама нажимает в миг F2
+        self._labels = {}       # у ответа — слово «СЧИТАЮ» на языке страницы: его пишет окно «СЧИТАЮ» программы
 
-    def box(self, part, height, ratio=None, spots=None, room=None, keys=None, edge=None, at=None):
+    def box(self, part, height, ratio=None, spots=None, room=None, keys=None, edge=None, at=None, press=None,
+            label=None):
         """Страница окна part говорит высоту своего содержимого (0 — показывать нечего), сколько точек экрана в её
         точке (devicePixelRatio: масштаб Windows × масштаб, который программа задала странице, — Win.zoom) и где на ней
         кнопки (spots: [[x, y, ширина, высота], …] в точках страницы) — по ним
@@ -308,7 +433,9 @@ class Bridge:
         (room): программа сверяет со своим счётом. Карточка камня говорит, нужна ли ей клавиатура (keys): 0 — нет,
         иначе номер просьбы — каждое нажатие в поле просит заново. Ответ говорит цвет своей рамки (edge: «rgb(r, g, b)»)
         — им программа рисует линию от предмета к нему. Ответ и карточка камня говорят и время копии, которую рисуют
-        (at — как в состоянии программы): пока у программы копия новее, окна не видно (Overlay.step)."""
+        (at — как в состоянии программы): пока у программы копия новее, окна не видно (Overlay.step). Ответ говорит и где
+        его кнопка с клавишей F2 (press: [x, y, ширина, высота] в точках страницы — в миг F2 программа сама рисует её
+        нажатой) и слово «СЧИТАЮ» на языке страницы (label — его пишет окно ожидания программы)."""
         if part in SIZE and isinstance(height, (int, float)) and 0 <= height < 10000:
             ok = isinstance(ratio, (int, float)) and not isinstance(ratio, bool) and 0.25 <= ratio <= 8
             self._boxes[part] = (int(height), float(ratio) if ok else None)
@@ -320,6 +447,9 @@ class Bridge:
             self._edges[part] = colour(edge)
             ok = isinstance(at, (int, float)) and not isinstance(at, bool) and 0 < at < 10 ** 11
             self._drawn[part] = float(at) if ok else None
+            rect = self._rects([press])
+            self._presses[part] = rect[0] if rect else None
+            self._labels[part] = label.strip()[:40] if isinstance(label, str) and label.strip() else None
             self._counts[part] = self._counts.get(part, 0) + 1
 
     @staticmethod
@@ -351,6 +481,12 @@ class Bridge:
 
     def _at(self, part):
         return self._drawn.get(part)
+
+    def _press(self, part):
+        return self._presses.get(part)
+
+    def _label(self, part):
+        return self._labels.get(part)
 
 
 # --- Windows -------------------------------------------------------------------------------------------------------
@@ -663,14 +799,18 @@ class Glass:
 
 class Taps:
     """Стекло, по которому окно нажимают без клавиши, и что от мыши пришло до следующего прохода: у окна ответа оно лежит
-    на кнопках, у карточки путевого камня — на всей карточке (и колесо: карточка выше окна игры прокручивается)."""
+    на кнопках, у карточки путевого камня — на всей карточке (и колесо: карточка выше окна игры прокручивается).
+    on_press(x, y) — щелчок, сразу, в потоке стекла (окно ответа подсвечивает нажатую кнопку, не дожидаясь прохода)."""
 
-    def __init__(self, glass=None):
+    def __init__(self, glass=None, on_press=None):
         self.clicks, self.hover, self.sent, self.left, self.wheel = [], None, None, False, []
+        self.on_press = on_press
         self.glass = glass or Glass(self.click, self.move, self.leave, self.roll)
 
     def click(self, x, y):
         self.clicks.append((x, y))
+        if self.on_press is not None:
+            self.on_press(x, y)
 
     def move(self, x, y):
         self.hover, self.left = (x, y), False
@@ -813,6 +953,239 @@ class Leader:
             self.u.ShowWindow(self.hwnd, 0)
 
 
+class Native:
+    """Своё окно программы поверх игры с картинкой, которую рисует сама программа: окно «СЧИТАЮ» в миг F2 и подсветка
+    нажатой кнопки — ответ на ввод на месте, не дожидаясь страницы (разбор 2026-12-10). Как окно линии (Leader): у каждой
+    точки своя прозрачность (UpdateLayeredWindow), сквозное для мыши, не активируется, поверх всех; живёт в своём потоке
+    со своей очередью сообщений, показывают его из любого потока — картинка готовится в памяти и отдаётся окну целиком,
+    экран не читается. Кадры готовятся заранее (ready — в контексты памяти, в проходе окон поверх игры), показ — один
+    вызов Windows с местом (show; play / put — то же с подготовкой), уборка — за край экрана: показ не ждёт
+    интерпретатор, даже когда его держит счёт. Кадров несколько — по кругу в своём потоке (знак загрузки вращается),
+    пока окно не убрали или не показали другое. word_mask — слово, нарисованное Windows в памяти: доля покрытия точки
+    буквой."""
+
+    COUNT = [0]
+
+    def __init__(self, tag='Native'):
+        from ctypes import wintypes as w
+        Native.COUNT[0] += 1
+        self.name = 'PoE2Runbook%s%d' % (tag, Native.COUNT[0])
+        self.w, self.hwnd, self.shown = w, None, None
+        self._lock = threading.Lock()
+        self._show = 0          # номер показа: поток кадров живёт, пока номер тот же
+        self._dcs = {}          # ключ картинки -> (размер, [(контекст в памяти, рисунок, прежний рисунок)]) — готовые кадры
+        self._on = None         # ключ картинки на экране: её готовые кадры не выбрасываются
+        u = self.u = ctypes.WinDLL('user32', use_last_error=True)
+        self.k = ctypes.WinDLL('kernel32', use_last_error=True)
+        g = self.g = ctypes.WinDLL('gdi32', use_last_error=True)
+
+        class BITMAPINFOHEADER(ctypes.Structure):
+            _fields_ = [('biSize', w.DWORD), ('biWidth', w.LONG), ('biHeight', w.LONG), ('biPlanes', w.WORD),
+                        ('biBitCount', w.WORD), ('biCompression', w.DWORD), ('biSizeImage', w.DWORD),
+                        ('biXPelsPerMeter', w.LONG), ('biYPelsPerMeter', w.LONG), ('biClrUsed', w.DWORD),
+                        ('biClrImportant', w.DWORD)]
+
+        class BLENDFUNCTION(ctypes.Structure):
+            _fields_ = [('BlendOp', ctypes.c_ubyte), ('BlendFlags', ctypes.c_ubyte),
+                        ('SourceConstantAlpha', ctypes.c_ubyte), ('AlphaFormat', ctypes.c_ubyte)]
+
+        self._head, self._blend = BITMAPINFOHEADER, BLENDFUNCTION
+        u.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+        u.SetWindowPos.argtypes = [w.HWND, w.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.UINT]
+        u.UpdateLayeredWindow.argtypes = [w.HWND, w.HDC, ctypes.POINTER(w.POINT), ctypes.POINTER(w.SIZE), w.HDC,
+                                          ctypes.POINTER(w.POINT), w.DWORD, ctypes.POINTER(BLENDFUNCTION), w.DWORD]
+        u.UpdateLayeredWindow.restype = w.BOOL
+        g.CreateCompatibleDC.argtypes, g.CreateCompatibleDC.restype = [w.HDC], w.HDC
+        g.CreateDIBSection.argtypes = [w.HDC, ctypes.POINTER(BITMAPINFOHEADER), w.UINT, ctypes.POINTER(ctypes.c_void_p),
+                                       w.HANDLE, w.DWORD]
+        g.CreateDIBSection.restype = w.HBITMAP
+        g.SelectObject.argtypes, g.SelectObject.restype = [w.HDC, w.HGDIOBJ], w.HGDIOBJ
+        g.DeleteObject.argtypes = [w.HGDIOBJ]
+        g.DeleteDC.argtypes = [w.HDC]
+        g.CreateFontW.argtypes = [ctypes.c_int] * 5 + [w.DWORD] * 8 + [w.LPCWSTR]
+        g.CreateFontW.restype = w.HFONT
+        g.GetTextExtentPoint32W.argtypes = [w.HDC, w.LPCWSTR, ctypes.c_int, ctypes.POINTER(w.SIZE)]
+        g.SetBkMode.argtypes = [w.HDC, ctypes.c_int]
+        g.SetTextColor.argtypes = [w.HDC, w.DWORD]
+        g.TextOutW.argtypes = [w.HDC, ctypes.c_int, ctypes.c_int, w.LPCWSTR, ctypes.c_int]
+        g.GdiFlush.argtypes = []
+        self._ready = threading.Event()
+        self._kick = threading.Event()     # кадров несколько — поток вращения берёт показ (свой поток с начала: запуск
+        self._job = None                   # нового потока в миг показа ждал бы интерпретатор)
+        threading.Thread(target=self._run, daemon=True).start()
+        threading.Thread(target=self._spin, daemon=True).start()
+        self._ready.wait(5)
+
+    def _run(self):
+        w, u, k = self.w, self.u, self.k
+        lresult = ctypes.c_ssize_t
+        proc_type = ctypes.WINFUNCTYPE(lresult, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+
+        class WNDCLASS(ctypes.Structure):
+            _fields_ = [('style', w.UINT), ('lpfnWndProc', proc_type), ('cbClsExtra', ctypes.c_int),
+                        ('cbWndExtra', ctypes.c_int), ('hInstance', w.HINSTANCE), ('hIcon', w.HANDLE),
+                        ('hCursor', w.HANDLE), ('hbrBackground', w.HANDLE), ('lpszMenuName', w.LPCWSTR),
+                        ('lpszClassName', w.LPCWSTR)]
+
+        u.RegisterClassW.argtypes, u.RegisterClassW.restype = [ctypes.POINTER(WNDCLASS)], w.ATOM
+        u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                      ctypes.c_int, w.HWND, w.HANDLE, w.HINSTANCE, w.LPVOID]
+        u.CreateWindowExW.restype = w.HWND
+        u.GetMessageW.argtypes = [ctypes.POINTER(w.MSG), w.HWND, w.UINT, w.UINT]
+        u.TranslateMessage.argtypes = u.DispatchMessageW.argtypes = [ctypes.POINTER(w.MSG)]
+        k.GetModuleHandleW.argtypes, k.GetModuleHandleW.restype = [w.LPCWSTR], w.HMODULE
+        # Оконная процедура — сама Windows (DefWindowProcW), без Python: сообщения, которые окну шлют показ и место из
+        # других потоков, Windows обрабатывает, не дожидаясь интерпретатора, — а его может держать счёт «Крафта» (замер
+        # 2026-12-10: с процедурой на Python показ рядом с одним потоком счёта занимал 250 мс, с двумя — 390 мс). Мышь
+        # окно и так пропускает (WS_EX_LAYERED + WS_EX_TRANSPARENT), активным его не делает WS_EX_NOACTIVATE.
+        self._proc = proc_type(ctypes.cast(u.DefWindowProcW, ctypes.c_void_p).value)
+        inst = k.GetModuleHandleW(None)
+        cls = WNDCLASS(0, self._proc, 0, 0, inst, None, None, None, None, self.name)
+        u.RegisterClassW(ctypes.byref(cls))
+        hwnd = u.CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+                                 self.name, '', 0x80000000, PARK[0], PARK[1], 1, 1, None, None, inst, None)   # WS_POPUP
+        # показано за краем экрана: дальше показ — одно UpdateLayeredWindow с местом, уборка — одно перемещение за край
+        u.SetWindowPos(hwnd, HWND_TOPMOST, PARK[0], PARK[1], 1, 1, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        self.hwnd = hwnd
+        self._ready.set()
+        msg = w.MSG()
+        while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            u.TranslateMessage(ctypes.byref(msg))
+            u.DispatchMessageW(ctypes.byref(msg))
+
+    def ready(self, key, frames, size):
+        """Кадры картинки key (BGRA, краска умножена на плотность; size — ширина и высота) — заранее в контексты памяти:
+        готовит поток, у которого есть время (проход окон поверх игры); показ потом — одним вызовом Windows."""
+        w, g = self.w, self.g
+        with self._lock:
+            if key in self._dcs:
+                return True
+            wd, ht = size
+            if wd < 1 or ht < 1 or not frames or any(len(f) != wd * ht * 4 for f in frames):
+                return False
+            head = self._head(ctypes.sizeof(self._head), wd, -ht, 1, 32, 0, 0, 0, 0, 0, 0)      # точки сверху вниз
+            dcs = []
+            for bits in frames:
+                mem = g.CreateCompatibleDC(None)        # контекст в памяти — не экран
+                ptr = ctypes.c_void_p()
+                bmp = g.CreateDIBSection(mem, ctypes.byref(head), 0, ctypes.byref(ptr), None, 0)
+                if not bmp or not ptr.value:
+                    g.DeleteDC(mem)
+                    self._drop(dcs)
+                    return False
+                ctypes.memmove(ptr, bits, len(bits))
+                dcs.append((mem, bmp, g.SelectObject(mem, bmp)))
+            self._dcs[key] = (size, dcs)
+            for old in [k for k in self._dcs if k != key and k != self._on][:max(0, len(self._dcs) - 8)]:
+                self._drop(self._dcs.pop(old)[1])
+            return True
+
+    def _drop(self, dcs):
+        for mem, bmp, old in dcs:
+            self.g.SelectObject(mem, old)
+            self.g.DeleteObject(bmp)
+            self.g.DeleteDC(mem)
+
+    def _update(self, xy, size, mem):
+        w = self.w
+        blend = self._blend(0, 0, 255, 1)               # AC_SRC_OVER, своя прозрачность у каждой точки (AC_SRC_ALPHA)
+        ok = self.u.UpdateLayeredWindow(self.hwnd, None, ctypes.byref(w.POINT(*xy)), ctypes.byref(w.SIZE(*size)), mem,
+                                        ctypes.byref(w.POINT(0, 0)), 0, ctypes.byref(blend), 2)     # ULW_ALPHA
+        if not ok:
+            print('overlay native: UpdateLayeredWindow %d' % ctypes.get_last_error(), flush=True)
+        return ok
+
+    def show(self, key, xy, period=None, top=False):
+        """Показать готовую картинку key (ready) с точки экрана xy; top — поднять над всеми окнами поверх всех (подсветка
+        ложится на окно ответа, а его могли поставить позже); кадров несколько — по кругу, кадр на period секунд.
+        Картинки нет — ничего (False). Без top — один вызов Windows: окно и так поверх всех, а окно ответа под ним, пока
+        ждём, убрано."""
+        with self._lock:
+            got = self._dcs.get(key)
+            if not got or not self.hwnd:
+                return False
+            self._show += 1
+            me, (size, dcs) = self._show, got
+            if not self._update(xy, size, dcs[0][0]):
+                return False
+            if top:
+                self.u.SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+            self.shown, self._on = (xy, size), key
+        if period and len(dcs) > 1:
+            self._job = (me, key, xy, period)
+            self._kick.set()
+        return True
+
+    def play(self, box, frames, period):
+        """Кадры frames в box по кругу (знак загрузки вращается); готовятся здесь, если их не приготовили заранее."""
+        if self.ready(id(frames), frames, (box[2], box[3])):
+            self.show(id(frames), (box[0], box[1]), period)
+
+    def put(self, box, bits):
+        """Одна картинка bits в box (подсветка кнопки: одна на размер — ключ по размеру)."""
+        key = ('one', box[2], box[3])
+        if self.ready(key, [bits], (box[2], box[3])):
+            self.show(key, (box[0], box[1]), top=True)
+
+    def _spin(self):
+        """Поток вращения: показ с несколькими кадрами — кадр за кадром по кругу, пока это тот же показ."""
+        while True:
+            self._kick.wait()
+            self._kick.clear()
+            job = self._job
+            if job is None:
+                continue
+            me, key, xy, period = job
+            k = 0
+            while True:
+                time.sleep(period)
+                with self._lock:
+                    got = self._dcs.get(key)
+                    if self._show != me or not got:
+                        break
+                    size, dcs = got
+                    k = (k + 1) % len(dcs)
+                    self._update(xy, size, dcs[k][0])
+
+    def hide(self):
+        """Убрать: за край экрана (окно остаётся показанным — следующий показ одним вызовом)."""
+        with self._lock:
+            self._show += 1
+            if self.hwnd and self.shown is not None:
+                self.shown = None
+                self.u.SetWindowPos(self.hwnd, None, PARK[0], PARK[1], 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER)
+
+    def word_mask(self, text, px):
+        """Слово text жирным «Segoe UI» высотой px точек, нарисованное Windows в памяти (сглаженно, без ClearType):
+        (ширина, высота, bytes — доля покрытия каждой точки буквой 0…255, построчно сверху вниз)."""
+        w, g = self.w, self.g
+        font = g.CreateFontW(-max(6, int(px)), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 4, 0, 'Segoe UI')   # ANTIALIASED_QUALITY
+        mem = g.CreateCompatibleDC(None)
+        old_font = g.SelectObject(mem, font)
+        try:
+            size = w.SIZE()
+            g.GetTextExtentPoint32W(mem, text, len(text), ctypes.byref(size))
+            wd, ht = max(1, size.cx + 2), max(1, size.cy + 2)
+            head = self._head(ctypes.sizeof(self._head), wd, -ht, 1, 32, 0, 0, 0, 0, 0, 0)
+            ptr = ctypes.c_void_p()
+            bmp = g.CreateDIBSection(mem, ctypes.byref(head), 0, ctypes.byref(ptr), None, 0)
+            if not bmp or not ptr.value:
+                return 1, 1, b'\x00'
+            old_bmp = g.SelectObject(mem, bmp)
+            g.SetBkMode(mem, 1)                         # TRANSPARENT: фон — нули картинки (чёрный)
+            g.SetTextColor(mem, 0x00FFFFFF)             # белые буквы: яркость точки — её покрытие буквой
+            g.TextOutW(mem, 1, 1, text, len(text))
+            g.GdiFlush()
+            raw = ctypes.string_at(ptr, wd * ht * 4)
+            g.SelectObject(mem, old_bmp)
+            g.DeleteObject(bmp)
+            return wd, ht, bytes(raw[1::4])
+        finally:
+            g.SelectObject(mem, old_font)
+            g.DeleteObject(font)
+            g.DeleteDC(mem)
+
+
 class Pane:
     """Одно окно со страницей: его окно pywebview и место на экране."""
 
@@ -876,11 +1249,16 @@ class Overlay:
     не задано — считается, что в игре). Окна pywebview добавляет add(); страницы
     говорят свою высоту в api (Bridge — его отдают окнам при создании). Создавать после запуска окон pywebview: до
     него программа ещё не объявила Windows, что сама учитывает масштаб экрана, и стекло встало бы не туда.
-    win, glass, taps, card, leader, clock — подмены для проверок (taps — стекло кнопок ответа, card — стекло карточки
-    камня, leader — окно линии к ответу)."""
+    win, glass, taps, card, leader, clock, waiter, presser — подмены для проверок (taps — стекло кнопок ответа, card —
+    стекло карточки камня, leader — окно линии к ответу, waiter — окно «СЧИТАЮ», presser — подсветка нажатой кнопки).
+
+    Ответ на ввод — на месте и сразу (press): в миг F2 окно «СЧИТАЮ» встаёт туда, где встанет ответ, а открытое окно
+    ответа показывает нажатой свою кнопку с этой клавишей; щелчок по кнопке окна ответа подсвечивает её сразу. Это рисует
+    программа своими окнами (Native) из потока клавиш и стекла — не дожидаясь ни копии у игры, ни общего замка, ни
+    страницы; «СЧИТАЮ» уходит, когда страница нарисовала новую копию, подсветка — когда страница окна сменилась."""
 
     def __init__(self, app, front, find_game=None, api=None, win=None, glass=None, taps=None, key=VK_MENU,
-                 clock=time.monotonic, playing=None, card=None, leader=None):
+                 clock=time.monotonic, playing=None, card=None, leader=None, waiter=None, presser=None):
         self.app, self.front, self.find_game, self.key, self.clock = app, front, find_game, key, clock
         self.playing = playing
         self.win = win or Win()
@@ -896,9 +1274,17 @@ class Overlay:
         self.cursors = []           # последние копии (время, курсор): ответ встаёт у курсора своей копии
         self.drawn = None           # копия, которую рисовала страница ответа, когда выбиралось его место
         self.glass = glass or Glass(self._click, self._move)
-        # стёкла нажатий без клавиши: на кнопках ответа и на всей карточке камня
-        self.taps = {'answer': Taps(taps), 'way': Taps(card)}
+        # стёкла нажатий без клавиши: на кнопках ответа (щелчок подсвечивает кнопку сразу) и на всей карточке камня
+        self.taps = {'answer': Taps(taps, on_press=self._tap), 'way': Taps(card)}
         self.leader = leader or Leader()        # линия от скопированного предмета к ответу
+        self.wait_win = waiter or Native('Wait')        # «СЧИТАЮ» в миг F2
+        self.press_win = presser or Native('Press')     # подсветка нажатой кнопки окна ответа
+        self.last = None            # (окно игры, масштаб, верх списка) последнего прохода: по ним «СЧИТАЮ» встаёт сразу
+        self.waiting = None         # «СЧИТАЮ» на экране: {t — миг нажатия, copied / way — копии у программы тогда, shown}
+        self.pressing = None        # подсветка на экране: {t, part, heard — сколько раз страница окна говорила тогда}
+        self.spots = ()             # места кнопок окна ответа на его стекле (точки экрана от угла окна)
+        self._frames = {}           # (размер, масштаб, слово) -> кадры окна «СЧИТАЮ»
+        self._shaded = set()        # размеры кнопок, чья подсветка уже готова (Native.ready)
         self.stop = False
 
     def add(self, part, window):
@@ -947,7 +1333,8 @@ class Overlay:
             x, y, w, h = box
             edge = min(8, w // 4)
             points = ((x + w // 2, y + h // 2), (x + edge, y + h // 2), (x + w - 1 - edge, y + h // 2))
-            ours = (self.game, self.glass.hwnd, self.leader.hwnd) + tuple(t.glass.hwnd for t in self.taps.values())
+            ours = (self.game, self.glass.hwnd, self.leader.hwnd, self.wait_win.hwnd, self.press_win.hwnd) + \
+                tuple(t.glass.hwnd for t in self.taps.values())
             pane.seen = (box, now, all(self.win.under(point) in ours for point in points))
         return pane.seen[2]
 
@@ -996,6 +1383,13 @@ class Overlay:
             x1, y1 = min(w, round((x + sw) * scale) + TAP_PAD), min(h, round((y + sh) * scale) - dy + TAP_PAD)
             if x1 - x0 >= 4 and y1 - y0 >= 4:
                 spots.append((x0, y0, x1 - x0, y1 - y0))
+        if pane.part == 'answer':
+            self.spots = tuple(spots)               # щелчок по стеклу подсвечивает кнопку сразу (_tap)
+            for s in spots:
+                self._shade_ready((s[2], s[3]))
+            rect = self.api._press('answer')        # кнопка F2 — её подсветка тоже заранее
+            if rect:
+                self._shade_ready((round(rect[2] * scale), round(rect[3] * scale)))
         if not spots:
             t.reset()
             return
@@ -1080,7 +1474,7 @@ class Overlay:
             if pane.box is None:
                 w, tall = SIZE[pane.part]
                 size = (round(w * scale), round(tall * scale))
-                self.win.fix_page(pane.window, size, pane.part == 'list')
+                self.win.fix_page(pane.window, size, pane.part in ('list', 'xp'))
                 pane.fixed = size
         except Exception as e:
             pane.zoom_retry = self.clock() + 1.0
@@ -1102,14 +1496,142 @@ class Overlay:
 
     def hide_all(self):
         self._unhand()
+        self._unwait()
+        self._unpress()
+        self.last = None
         for pane in self.panes.values():
             self._hide(pane)
+
+    # --- ответ на ввод на месте ------------------------------------------------------------------------------------
+
+    def press(self, kind):
+        """Ввод игрока — ответ на месте, сразу: зовут поток клавиш и сторож буфера обмена, до копии у игры и до общего
+        замка. kind 'key' — нажата F2: окно ответа на экране — его кнопка с этой клавишей («Надеть») нажата, иначе
+        «СЧИТАЮ» встаёт там, где встанет ответ; 'new' — копия оказалась другой вещью, 'clip' — вещь скопировали сами
+        (Ctrl+Alt+C): «СЧИТАЮ», прежний ответ уходит сразу; 'same' — та же вещь, «Надеть»: кнопка нажата, пока страница не
+        сменится; 'none' — под курсором не вещь или нажатие ничего не сделало: ответ на месте убирается. Окна поверх игры
+        выключены или окна игры нет — ничего."""
+        try:
+            if not (self.app.overlay.get('on') and self.last):
+                return
+            now = self.clock()
+            ans = self.panes.get('answer')
+            if kind == 'key':
+                rect = self.api._press('answer') if ans is not None and ans.box else None
+                if rect:
+                    self._press_page(ans, rect, now)
+                else:
+                    self._wait(now)
+            elif kind in ('new', 'clip'):
+                self._unpress()
+                self._wait(now)
+            elif kind == 'same':
+                self._unwait()
+            elif kind == 'none':
+                self._unwait()
+                self._unpress()
+        except Exception as e:      # ответ на месте не должен ронять поток клавиш
+            print('overlay press: %r' % (e,), flush=True)
+
+    def _word(self):
+        """Слово окна «СЧИТАЮ» — на языке страницы ответа (она говорит его, как только загрузилась); ещё не сказала —
+        окно без слова, со знаком."""
+        return self.api._label('answer') or ''
+
+    def _wait_frames(self, size, scale, word):
+        key = (size, round(scale, 4), word)
+        got = self._frames.get(key)
+        if got is None:
+            mask = self.wait_win.word_mask(word, round(30 * scale)) if word else (1, 1, b'\x00')
+            got = self._frames[key] = wait_pixels(size, scale, mask)
+            while len(self._frames) > 4:
+                self._frames.pop(next(iter(self._frames)))
+            self.wait_win.ready(id(got), got, size)     # в контексты памяти — сейчас, в проходе: показ — одним вызовом
+        return got
+
+    def _shade_ready(self, size):
+        """Подсветка кнопки размера size — заранее, в проходе: в миг нажатия она встаёт одним вызовом Windows."""
+        if size not in self._shaded and size[0] >= 2 and size[1] >= 2:
+            self._shaded.add(size)
+            self.press_win.ready(('one',) + size, [shade_pixels(size)], size)
+
+    def _wait(self, now):
+        """«СЧИТАЮ» там, где встанет ответ (у курсора, по центру окна игры), поверх всех окон. Прежний ответ убирает
+        ближайший проход (пока ждём, ответ не виден): окно страницы принадлежит потоку окна pywebview, и двигать его отсюда
+        — ждать тот поток."""
+        if self.waiting is not None:
+            return                  # уже стоит: F2, а потом и копия — то же ожидание
+        game, scale, list_top = self.last
+        box = wait_box(game, scale, self.win.cursor(), list_top)
+        frames = self._wait_frames((box[2], box[3]), scale, self._word())
+        self.wait_win.play(box, frames, WAIT_TURN / len(frames))
+        self.waiting = {'t': now, 'copied': self._held('copied'), 'way': self._held('way'), 'shown': self.clock()}
+
+    def _unwait(self):
+        if self.waiting is not None:
+            self.waiting = None
+            self.wait_win.hide()
+
+    def _press_page(self, pane, rect, now):
+        """Кнопка страницы окна pane (rect — точки страницы) — нажата: подсветка поверх неё."""
+        x, y, w, h = rect
+        s = pane.scale
+        self._shade((pane.box[0] + round(x * s), pane.box[1] + round(y * s) - pane.dy, round(w * s), round(h * s)),
+                    pane.part, now)
+
+    def _shade(self, box, part, now):
+        size = (box[2], box[3])
+        if size[0] < 2 or size[1] < 2:
+            return
+        if size in self._shaded:
+            self.press_win.show(('one',) + size, (box[0], box[1]), top=True)    # готова заранее (_shade_ready)
+        else:
+            self.press_win.put(box, shade_pixels(size))
+        self.pressing = {'t': now, 'part': part, 'heard': self.api._heard(part)}
+
+    def _unpress(self):
+        if self.pressing is not None:
+            self.pressing = None
+            self.press_win.hide()
+
+    def _tap(self, x, y):
+        """Щелчок по стеклу кнопок окна ответа (поток стекла): кнопка под ним подсвечивается сразу — страница узнает о
+        щелчке только на следующем проходе."""
+        try:
+            ans = self.panes.get('answer')
+            spot = next((s for s in self.spots if inside(s, (x, y))), None) if ans is not None and ans.box else None
+            if spot:
+                self._shade((ans.box[0] + spot[0], ans.box[1] + spot[1], spot[2], spot[3]), 'answer', self.clock())
+        except Exception as e:
+            print('overlay tap: %r' % (e,), flush=True)
+
+    def _settle(self, now):
+        """Ответ на месте уходит: «СЧИТАЮ» — когда страница нарисовала новую копию (предмета — окно ответа, камня —
+        карточка) или прошло WAIT_MAX; подсветка нажатой кнопки — когда страница её окна сменилась или прошло PRESS_MAX.
+        Окно ответа встало позже SLOW_REPLY после F2 — строка в журнал программы: где ждали."""
+        w = self.waiting
+        if w is not None:
+            copied, way = self._held('copied'), self._held('way')
+            drawn = ((copied != w['copied'] and self._drew('answer', copied))
+                     or (way != w['way'] and self._drew('way', way)))
+            if drawn or now - w['t'] > WAIT_MAX:
+                if drawn and now - w['t'] > SLOW_REPLY:
+                    print('reaction: F2 -> answer window %.1f s after the key (wait sign %.0f ms)'
+                          % (now - w['t'], (w['shown'] - w['t']) * 1000), flush=True)
+                self._unwait()
+        p = self.pressing
+        if p is not None and (self.api._heard(p['part']) != p['heard'] or now - p['t'] > PRESS_MAX):
+            self._unpress()
+
+    def _drew(self, part, at):
+        drawn = self.api._at(part)
+        return bool(at) and drawn is not None and abs(drawn - at) <= COPY_EPS
 
     def _game(self, fg):
         """Окно игры: то, что видели впереди; закрылось или ещё не видели — запущенная игра (ищем не чаще раза в секунду)."""
         win = self.win
         ours = bool(fg) and fg in ([p.hwnd for p in self.panes.values()] + [self.glass.hwnd, self.leader.hwnd]
-                                   + [t.glass.hwnd for t in self.taps.values()])
+                                   + [self.wait_win.hwnd, self.press_win.hwnd] + [t.glass.hwnd for t in self.taps.values()])
         if not ours and self.front():
             self.game = fg
         if not win.exists(self.game):
@@ -1142,6 +1664,7 @@ class Overlay:
             return 0.25
         cursor = win.cursor()
         lst, ans, tre, card = self.panes.get('list'), self.panes.get('answer'), self.panes.get('tree'), self.panes.get('way')
+        xpp = self.panes.get('xp')
         # список шага
         list_top, list_moved = None, False
         if lst is not None and lst.hwnd:
@@ -1168,6 +1691,20 @@ class Overlay:
                 list_top = box[1]
             else:
                 self._hide(lst)
+        # счётчик опыта: своё окно справа от столбца списка (xp_box), низом вровень с ним; страница прижата к низу окна,
+        # как у списка, — под клавишей он растёт вверх. Показывать нечего (героя ещё нет в зоне) — окна нет
+        if xpp is not None and xpp.hwnd:
+            height, ratio = self.api._size('xp')
+            scale = ratio or want
+            box = xp_box(game, scale, min(height, XP_TALL)) if height > 0 else None
+            if box and self._clear(xpp, box):
+                self._show(xpp, box, scale, bottom=True)
+            else:
+                self._hide(xpp)
+        # ответ на месте: окно «СЧИТАЮ» встаёт по этим окну игры и масштабу сразу, в миг нажатия (press); кадры — заранее
+        self.last = (game, want, list_top)
+        self._wait_frames((round(ANSWER_W * want), round(WAIT_H * want)), want, self._word())
+        self._settle(self.clock())
         # ответ на копию: по ширине — по центру окна игры; по высоте — у курсора в момент копии и над списком, каким тот
         # был тогда, — один раз на копию. Потом ответ не ездит: ни за курсором, ни за списком, когда тот растёт или убывает.
         # Страница называет копию, которую рисует (at). У программы копия предмета новее — ответа не видно: прежний ответ к
@@ -1181,7 +1718,8 @@ class Overlay:
             height, ratio = self.api._size('answer')
             box, scale = None, ratio or want
             drawn = self.api._at('answer')
-            late = drawn is not None and self._held('copied') - drawn > COPY_EPS
+            # копия новее той, что рисует страница, или ответ на F2 ещё ждёт новую копию: прежний ответ не виден
+            late = (drawn is not None and self._held('copied') - drawn > COPY_EPS) or self.waiting is not None
             if height > 0 and not late:
                 fresh = ans.box is None
                 if drawn is None:
@@ -1244,7 +1782,7 @@ class Overlay:
         over = None
         if held:
             over = next((p for p in (ans, lst) if p is not None and p.box and inside(p.box, cursor, round(PAD * p.scale))), None)
-        for pane in (ans, lst, tre, card):
+        for pane in (ans, lst, tre, card, xpp):
             if pane is None or not pane.hwnd:
                 continue
             if pane.part == 'tree':
@@ -1261,7 +1799,7 @@ class Overlay:
                 self._js(pane, 'window.ovArm && ovArm(%d)' % level)
             # список прозрачнее, пока клавиша не зажата (на сколько — настройка игрока); ответ и дерево плотные; карточка
             # камня и ответ поверх неё — совсем плотные
-            if pane.part == 'list' and not level:
+            if pane.part in ('list', 'xp') and not level:
                 alpha = idle_alpha(self.app.overlay.get('clear'))
             elif pane.part == 'way' or (pane.part == 'answer' and card_on and overlap(pane.box, card.box)):
                 alpha = ALPHA_FULL

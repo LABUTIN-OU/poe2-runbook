@@ -58,7 +58,8 @@ class BossTablesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             old = Path(tmp) / 'work' / 'bestiary' / 'gamedata' / '0.5.5.10'
             old.mkdir(parents=True)
-            rows = [{'_index': 0, 'DisplayLevel': '1', 'Damage': 10.0, 'MinionDamage': 3.0, 'MonsterLife': 20, 'Armour': 3}]
+            rows = [{'_index': 0, 'DisplayLevel': '1', 'Damage': 10.0, 'MinionDamage': 3.0, 'MonsterLife': 20, 'Armour': 3,
+                     'Experience': 30}]
             (old / 'DefaultMonsterStats.json.gz').write_bytes(gzip.compress(json.dumps(rows).encode('utf-8')))
             (old / 'Mods.json.gz').write_bytes(gzip.compress(b'[]'))
             (old / 'SOURCE.txt').write_text('head\n', encoding='utf-8')
@@ -71,7 +72,7 @@ class BossTablesTest(unittest.TestCase):
             got = json.loads(gzip.decompress((dst / 'DefaultMonsterStats.json.gz').read_bytes()))
             self.assertAlmostEqual(got[0]['Damage'], 11.0)
             self.assertAlmostEqual(got[0]['MinionDamage'], 3.3)
-            self.assertEqual((got[0]['MonsterLife'], got[0]['Armour']), (22, 3))
+            self.assertEqual((got[0]['MonsterLife'], got[0]['Experience'], got[0]['Armour']), (22, 33, 3))
             self.assertEqual((dst / 'Mods.json.gz').read_bytes(), (old / 'Mods.json.gz').read_bytes())
             self.assertIn('× 1.1', (dst / 'SOURCE.txt').read_text(encoding='utf-8'))
             self.assertEqual((old / 'SOURCE.txt').read_text(encoding='utf-8'), 'head\n')

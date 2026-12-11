@@ -200,7 +200,7 @@ class LibraryFilesTest(Lib):
             data = json.loads(json.dumps(planlib.bundle(self.plans, 'dov'), ensure_ascii=False))
             self.assertEqual(data['version'], version, own)
             planlib.parse_bundle(data)          # принимается
-        self.assertEqual(planlib.NEWEST, 4)
+        self.assertEqual(planlib.NEWEST, 7)
         # прежняя программа (читала 1–3) этот файл не примет — словами «обновите программу»
         old = planlib.NEWEST
         try:
@@ -414,12 +414,14 @@ class HeroPlanTest(Lib):
         self.assertEqual((info['from'], 'received' in info), ({'template': 'campaign'}, False))
         self.assertEqual(planlib.scan(self.plans)[[r['id'] for r in planlib.scan(self.plans)].index('s-nulya')]['manifest']['groups'],
                          planlib.TEMPLATE_GROUPS)
-        # пустой билд правится со страницы как любой: название, герой, этап, слот, цель
+        # пустой билд правится со страницы как любой: название, герой, этап, цель — и предмет в месте игры (слоты не заводят)
         for body in ({'title': 'С нуля 2'}, {'hero': {'class': 'Witch'}}, {'stages': [{'id': 'start', 'name': 'Начало'}]},
-                     {'slots': [{'id': 'helmet', 'name': 'Шлем', 'wear': [{'classes': ['Helmet']}]}]},
-                     {'goals': [{'id': 'fireball', 'kind': 'skill', 'group': 'Навыки', 'title': 'Огненный шар', 'need': 'clearfell'}]}):
+                     {'goals': [{'id': 'fireball', 'kind': 'skill', 'group': 'Навыки', 'title': 'Огненный шар', 'need': 'clearfell'}]},
+                     {'goals': [{'id': 'fireball', 'kind': 'skill', 'group': 'Навыки', 'title': 'Огненный шар', 'need': 'clearfell'},
+                                {'id': 'helmet-any', 'slot': 'helmet', 'title': 'любой', 'any': True}]}):
             self.assertEqual(app.save_plan('s-nulya', body)['ok'], True, body)
-        self.assertEqual(json.loads((folder / 'build.json').read_text(encoding='utf-8'))['goals'][0]['id'], 'fireball')
+        built = json.loads((folder / 'build.json').read_text(encoding='utf-8'))
+        self.assertEqual(([g['id'] for g in built['goals']], built['slots']), (['fireball', 'helmet-any'], []))
         # только маршрут плана: маршрут — тот же текст, билд пустой, на основе — чьего маршрута
         self.assertEqual(app.new_plan({'title': 'Свой маршрут', 'base': 'dov', 'take': 'route'}),
                          {'ok': True, 'plan': 'svoy-marshrut', 'problems': []})
