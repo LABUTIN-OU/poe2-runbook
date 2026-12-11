@@ -1,43 +1,6 @@
 {
  "format": "poe2-runbook-plans",
  "v": 1,
- "updated": "2026-12-07",
- "plans": [
-  {
-   "uid": "e4f607962592",
-   "version": 3,
-   "title": {
-    "ru": "HC SSF · DoV",
-    "en": "HC SSF · DoV"
-   },
-   "author": {
-    "name": "Sergei Labutin",
-    "url": "https://poe2.labutin.gg"
-   },
-   "game": "0.5.5",
-   "class": "Sorceress",
-   "ascendancy": "Disciple of Varashta",
-   "tags": [
-    "hc",
-    "ssf"
-   ],
-   "langs": [
-    "ru"
-   ],
-   "summary": {
-    "ru": "Чародейка, Ученица Варашты, для HC SSF: от первой зоны до карт T15–16 — маршрут, умения, дерево и предметы по этапам.",
-    "en": "Sorceress, Disciple of Varashta, for HC SSF: from the first zone to T15–16 maps — route, skills, passive tree and items by stage."
-   },
-   "changed": {
-    "ru": "Самоцветы: у гнёзд дерева свой список статов — энергетический щит, затем шанс критического удара и бонус к критическому урону приспешников. Нужна программа 0.5.5.135 или новее.",
-    "en": "Jewels: the tree's jewel sockets have their own stat list — energy shield, then minion Critical Hit Chance and Critical Damage Bonus. Needs program 0.5.5.135 or newer."
-   },
-   "published": "2026-12-07",
-   "file": {
-    "url": "https://poe2.labutin.gg/plans/e4f607962592/3.plan",
-    "size": 102406,
-    "sha256": "2ca666885d3500e98bdb9fe1e7c16937882ec7f1d1f59381a705774c0797c66d"
-   }
-  }
- ]
+ "updated": "2026-12-11",
+ "plans": []
 }

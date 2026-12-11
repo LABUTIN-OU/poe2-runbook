@@ -111,7 +111,7 @@ ROWS = [
       at(K, "'boss': tr('босс'), 'quest': tr('задание'), 'mechanic': tr('механика'), 'cache': tr('тайник'),"),
       at(K, "'kind': tr('точка'), 'urgency': 'overdue', 'status': 0, 'place': True, 'auto': True, 'locked': True,")]),
     ('Картинка первого экрана — что делать в текущей зоне: окно программы внизу по центру окна игры (страница «Игра» в режиме ?ov=list)',
-     [at(O, 'def list_box(game, scale, height):'), at(P, 'const OV = (m =>'), at(D, "for part in ('list', 'answer', 'way', 'tree'):")]),
+     [at(O, 'def list_box(game, scale, height):'), at(P, 'const OV = (m =>'), at(D, "for part in ('list', 'answer', 'way', 'tree', 'xp'):")]),
     ('«Вошли в зону — Runbook уже показывает, что в ней делать»: шаг определяется по зоне из лога. ОГОВОРКА: обычный переход на карту '
      'следующего шага меняет шаг сразу; зона, которая на текущем шаге — точка для активации, и вход через несколько шагов меняют шаг '
      'только после порога времени (короткий заход шаг не меняет)',
@@ -207,7 +207,7 @@ ROWS = [
     ('…«А пока можно собрать свой: кампания уже размечена, остаётся добавить билд»',
      [at(S, 'def new_plan(self, req):'), at('planner/planlib.py', "TEMPLATE = 'campaign.json'")]),
     ('Вопрос о патче: «После патча нужна новая сборка Runbook»: каждая сборка сделана под одну версию игры',
-     [at('planner/appversion.py', "GAME = '0.5.5'"), at('planner/appversion.py', 'def program(')]),
+     [at('planner/appversion.py', "GAME = '"), at('planner/appversion.py', 'def program(')]),
     ('…«Пока её нет, программа предупредит, что игра новее»: версию игры читает из лога и сравнивает со своей',
      [at('planner/appversion.py', 'def newer(game, catalog_version):'), at(S, "'newer': appversion.newer(self.game_tag, made)}")]),
     ('…«Когда выйдет — обновится одной кнопкой» — «Обновить», когда новая сборка опубликована',
@@ -319,14 +319,15 @@ ROWS = [
     ('«Надеть» и отметки меняют только записи программы', [at(S, 'def wear(self, req):'), at(S, 'def mark(self, goal_id, status):')]),
 
     ('## Окна поверх игры', None),
-    ('Четыре окна: что делать в текущей зоне, сравнение предмета с надетым, карточка путевого камня, подсказка по дереву',
-     [at(D, "for part in ('list', 'answer', 'way', 'tree'):")]),
+    ('Пять окон: что делать в текущей зоне, сравнение предмета с надетым, карточка путевого камня, подсказка по дереву, '
+     'счётчик опыта (пятое — с 0.5.5.148)',
+     [at(D, "for part in ('list', 'answer', 'way', 'tree', 'xp'):")]),
     ('Сами не активируются и пропускают мышь в игру', [at(O, 'DRESS = WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE'),
                                                      at(O, 'def dress(self, hwnd, size):')]),
     ('Нажать по ним можно при зажатом Alt и курсоре над окном («стекло»); у сравнения — по кнопкам без Alt, у карточки путевого '
      'камня — по всей карточке без Alt (её страница называет местом нажатий всю себя)',
      [at(O, 'class Glass:'), at(O, '# MA_NOACTIVATE'), at(O, 'over = next((p for p in (ans, lst)'), at(O, 'def _taps(self, pane):'),
-      at(O, "self.taps = {'answer': Taps(taps), 'way': Taps(card)}"), at(O, 'self._taps(card)'),
+      at(O, "self.taps = {'answer': Taps(taps, on_press=self._tap), 'way': Taps(card)}"), at(O, 'self._taps(card)'),
       at(P, 'spots.push([0, 0, Math.round(r.width), Math.round(r.height)]);')]),
     ('Фокус забирает только карточка путевого камня и только пока в её поле печатают: нажали в поле — окно карточки вперёд, '
      'фокус в её странице; карта выбрана, Esc или нажатие мимо карточки — клавиатура снова у игры '
@@ -457,7 +458,7 @@ ROWS = [
      [at('release/plans.py', 'def check_plan(bundle, root):'), at('release/plans.py', 'def add(path, author, author_url=None'),
       at('release/plans.py', 'def write_index(doc, site, key, planner):')]),
     ('«После этого план появится в программе у всех игроков»: каталог программа спрашивает при запуске и раз в 6 часов', [at(PC, 'def read_index(')]),
-    ('Сборка сделана под одну версию игры', [at('planner/appversion.py', "GAME = '0.5.5'"), at('planner/appversion.py', 'def program(')]),
+    ('Сборка сделана под одну версию игры', [at('planner/appversion.py', "GAME = '"), at('planner/appversion.py', 'def program(')]),
     ('Языки программы — файлы `planner/lang/*.json` (девять; `raw.json` — не язык)', [at('planner/i18n.py', 'def languages():')]),
     ('Лог читается на языке клиента', [at('planner/logtext.py', 'CONFIG_LANGS = {'), at(S, 'def set_client_lang(')]),
     ('Условия лицензии — слова из `NOTICE.md`', [at('NOTICE.md', '## In plain words'), at('NOTICE.md', '## По-русски, коротко')]),
@@ -499,10 +500,15 @@ md += ['', '| Поиск по модулям программы (%d: всё, ч�
 for name, pattern in SEARCH:
     found = count(pattern)
     md.append('| %s | %s |' % (name, ', '.join('%s — %d' % kv for kv in found.items()) or 'нет'))
-pages = {p.name: sum(1 for ln in p.read_text(encoding='utf-8', errors='replace').splitlines()
-                     if re.search(r"""(?:src|href)=["']https?://|fetch\(\s*['"`]https?://|@import|url\(\s*['"]?https?://""", ln))
-         for p in sorted((project / 'planner' / 'static').glob('*.html'))}
-md.append('| Страницы программы: внешние файлы и запросы (`src=`/`href=` на другой сайт в разметке, `fetch` на другой сайт) | %s |'
+# Страницы и их скрипты (planner/static/*.html и *.js): адрес другого сайта, написанный в разметке или в вызове, которым
+# страница или её скрипт открывает соединение. Адрес, собранный в коде, поиск по тексту не увидит: от него — политика
+# страниц PAGE_POLICY в server.py (connect-src 'self').
+OUTSIDE = (r"""(?:src|href)=["']https?://|fetch\(\s*['"`]https?://|@import|url\(\s*['"]?https?://"""
+           r"""|\b(?:EventSource|WebSocket|Worker|SharedWorker|importScripts|sendBeacon|\.open)\(\s*[^)\n]*?['"`](?:https?|wss?)://""")
+pages = {p.name: sum(1 for ln in p.read_text(encoding='utf-8', errors='replace').splitlines() if re.search(OUTSIDE, ln))
+         for p in sorted((project / 'planner' / 'static').iterdir()) if p.suffix in ('.html', '.js')}
+md.append('| Страницы программы и их скрипты: внешние файлы и запросы (`src=`/`href=` на другой сайт в разметке; `fetch`, '
+          '`EventSource`, `WebSocket`, `Worker`, `importScripts`, `sendBeacon`, `open` на другой сайт) | %s |'
           % ', '.join('%s — %d' % kv for kv in pages.items()))
 text = '\n'.join(md) + '\n'
 if out:

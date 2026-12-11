@@ -1,16 +1,16 @@
 {
  "format": "poe2-runbook-update",
  "v": 1,
- "version": "0.5.5.135",
- "game": "0.5.5",
- "published": "2026-12-07",
+ "version": "1.0.0.1",
+ "game": "1.0.0",
+ "published": "2026-12-11",
  "installer": {
-  "url": "https://github.com/LABUTIN-OU/poe2-runbook/releases/download/v0.5.5.135/PoE2Runbook-Setup-0.5.5.135.exe",
-  "size": 44921038,
-  "sha256": "2890389c23aabddffd12ccf4ace1627dcd5e900b2c84edc73ff8e5430619ea58"
+  "url": "https://github.com/LABUTIN-OU/poe2-runbook/releases/download/v1.0.0.1/PoE2Runbook-Setup-1.0.0.1.exe",
+  "size": 46090910,
+  "sha256": "7787f27803e601c47c422c1739007900888813e24f81d8ab84c4e01c10ee560a"
  },
  "notes": {
-  "ru": "Новое: простые самоцветы — Рубин, Изумруд, Сапфир, Алмаз. Скопируйте самоцвет — программа ответит: вставить, оставить под эмоцию, попробовать или продать; «Вставить» запоминает его в гнезде дерева. В «Крафте» — строки самоцветов: чем улучшить и с каким шансом (шансы — оценка). В редакторе поле своего списка слота находит свойства игры. План HC SSF · DoV обновлён.",
-  "en": "New: plain jewels — Ruby, Emerald, Sapphire, Diamond. Copy a jewel and Runbook answers: insert, keep for an emotion, try, or sell; “Insert” remembers it in a socket of your tree. Craft has jewel rows: what to improve a jewel with and the chance (chances are estimates). In the editor, a slot's own list field finds game properties. The HC SSF · DoV plan is updated."
+  "ru": "Игра 1.0. Зоны, боссы, названия и дерево умений с двумя новыми классами — из файлов игры 1.0. Акты 5–6 — в шаблоне кампании: зоны в порядке заданий игры и боссы; наград и заданий новых актов пока нет.\nПока от 0.5.5: предметы, камни, атлас, веса «Крафта», удары боссов, время боя и опыт монстров. Полные данные — следующей сборкой.\n«Крафт»: базы, убранные в 1.0 (ряд уровней 54–63), больше не советуются; советуются базы, что пришли им на смену, — по списку GGG.\nПлан DoV сделан для 0.5.5: в 1.0 не поддерживается и снят из каталога. Новый план — «Герои и планы» → «Новый план»; при первом запуске программа сама создаёт свой план из шаблона кампании. В своём прежнем плане уберите шаги интерлюдий и добавьте акты 5–6 в редакторе.\nС версии 0.5.5.135: список поверх игры — только цели плана (на картах босс — всегда цель); узлы дерева — по классу и восхождению плана; слоты — 10 мест игры; свойства игры — как статы; F2 отвечает сразу; счётчик опыта за убийство со штрафом за разрыв уровней — в своём окне поверх игры.",
+  "en": "Game 1.0. Zones, bosses, names and the passive tree with two new classes come from the 1.0 game files. Acts 5–6 are in the campaign template: zones in the order of the game's quests, and bosses; no rewards or quests of the new acts yet.\nStill from 0.5.5: items, gems, the atlas, Craft weights, boss hits, fight time and monster experience. Full data comes with the next build.\nCraft: bases removed in 1.0 (the level 54–63 row) are no longer suggested; the bases that replaced them are, by the GGG list.\nThe DoV plan was made for 0.5.5: it is not supported in 1.0 and has been removed from the catalogue. New plan: “Heroes and plans” → “New plan”; on the first start the program creates your own plan from the campaign template. In your own older plan remove the interlude steps and add Acts 5–6 in the editor.\nSince 0.5.5.135: the overlay list shows only plan goals (on maps the boss is always a goal); tree nodes follow the plan's class and ascendancy; slots are the game's 10 places; game properties work as stats; F2 answers at once; the XP counter with the level-gap penalty has its own overlay window."
  }
 }
