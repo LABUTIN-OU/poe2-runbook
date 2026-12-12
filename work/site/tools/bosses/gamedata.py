@@ -8,7 +8,8 @@ pathofexile-dat, схема poe-tool-dev) в `work/bestiary/gamedata/<верси
 
 Имена на языках клиента берутся у каталога программы, ничего не перекачивая: `catalog/sources/<версия>/dat/
 MonsterVarieties.json.gz` и `NPCTextAudio.json.gz` (столбцы по языкам), `world_areas.json` (зона → её боссы),
-`catalog/data/<версия>/lang-<код>.json` (названия зон)."""
+`catalog/data/<версия>/lang-<код>.json` (названия зон). Нет полного каталога версии — те же файлы раннего
+(`catalog/sources|data/<версия>-early/`: зоны и названия — из таблиц игры этой версии; так в день новой версии)."""
 import gzip
 import json
 from functools import lru_cache
@@ -20,6 +21,17 @@ ROOT = HERE.parents[3]                                       # корень пр
 
 def gamedata_dir(root, version):
     return Path(root) / 'work' / 'bestiary' / 'gamedata' / version
+
+
+def catalog_path(root, kind, version, name):
+    """Файл каталога программы этой версии игры: catalog/<kind>/<версия>/<name>, а нет его там — у раннего каталога
+    той же версии (catalog/<kind>/<версия>-early/: зоны, названия на языках, боссы зон — из таблиц игры этой версии,
+    до полных данных). kind — 'sources' или 'data'. Нет нигде — путь полной версии (ошибку чтения скажет читающий)."""
+    for folder in (version, version + '-early'):
+        path = Path(root) / 'catalog' / kind / folder / name
+        if path.is_file():
+            return path
+    return Path(root) / 'catalog' / kind / version / name
 
 
 class Tables:
@@ -46,7 +58,7 @@ class Tables:
         """Таблица каталога программы с именами по языкам: {'Id': [...], <столбец>: {язык: [...]}}."""
         key = 'cat:' + name
         if key not in self._cache:
-            path = self.root / 'catalog' / 'sources' / self.version / 'dat' / (name + '.json.gz')
+            path = self.catalog('sources', 'dat/%s.json.gz' % name)
             with gzip.open(path, 'rt', encoding='utf-8') as f:
                 self._cache[key] = json.load(f)['columns']
         return self._cache[key]
@@ -63,17 +75,41 @@ class Tables:
     def world_areas(self):
         key = 'world_areas'
         if key not in self._cache:
-            data = json.loads((self.root / 'catalog' / 'sources' / self.version / 'world_areas.json')
-                              .read_text(encoding='utf-8'))
+            data = json.loads(self.catalog('sources', 'world_areas.json').read_text(encoding='utf-8'))
             self._cache[key] = data if isinstance(data, dict) else {a['id']: a for a in data}
         return self._cache[key]
 
     def area_names(self, lang):
         key = 'areas:' + lang
         if key not in self._cache:
-            path = self.root / 'catalog' / 'data' / self.version / ('lang-%s.json' % lang)
+            path = self.catalog('data', 'lang-%s.json' % lang)
             self._cache[key] = json.loads(path.read_text(encoding='utf-8')).get('areas') or {}
         return self._cache[key]
+
+    def catalog(self, kind, name):
+        """Файл каталога программы этой версии (catalog_path: полная версия, нет файла — ранний каталог той же)."""
+        return catalog_path(self.root, kind, self.version, name)
+
+    def zone_tags(self, code):
+        """Теги зоны (WorldAreas.Tags: pinnacle_boss — арена вершинного босса). В зонах раннего каталога тегов нет (их
+        выгрузка из таблиц игры — без тегов): тогда теги той же зоны у основы раннего каталога (early.json, base) — как
+        всё, что ранний каталог берёт от неё; какая версия дала теги — tags_version."""
+        if 'tags' not in self._cache:
+            areas = self.world_areas()
+            self.tags_version = self.version
+            tags = {c: a.get('tags') or [] for c, a in areas.items()}
+            if not any('tags' in a for a in areas.values()):
+                tags, self.tags_version = {}, None
+                early = self.root / 'catalog' / 'sources' / (self.version + '-early') / 'early.json'
+                base = json.loads(early.read_text(encoding='utf-8')).get('base') if early.is_file() else None
+                path = self.root / 'catalog' / 'sources' / str(base) / 'world_areas.json'
+                if base and path.is_file():
+                    data = json.loads(path.read_text(encoding='utf-8'))
+                    data = data if isinstance(data, dict) else {a['id']: a for a in data}
+                    tags = {c: data[c].get('tags') or [] for c in areas if c in data}
+                    self.tags_version = base
+            self._cache['tags'] = tags
+        return self._cache['tags'].get(code) or []
 
     # --- строки таблиц ------------------------------------------------------------------------------------------------
 

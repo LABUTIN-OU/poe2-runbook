@@ -33,7 +33,8 @@
            (catalog/extra/jewels.json): строки жидких эмоций — перечитать poe2db (Liquid_Emotions, вкладка «Liquid Item»),
            пределы мест, качество и исходы сферы ваал — по руководствам, с новой датой в src.
            Перед ними — строка о части «боссы» (удары боссов для блока программы): собрана ли и по расчёту какой
-           версии; была в прежнем каталоге, а в новом нет — «НОВОЕ». Так же — части «урон» (время боя) и опыт монстров
+           версии; была в прежнем каталоге, а в новом нет — «НОВОЕ». Так же — части «урон» (время боя; умений,
+           призывов со связью, монстров или боссов стало меньше, чем в прежнем каталоге, — «НОВОЕ») и опыт монстров
            (счётчик опыта: уровней, проценты от прежней игры; опыт падает с уровнем или таблица пропала — «НОВОЕ»).
            Отчёт — в консоль и в <черновик>/report.json (--report — другое место).
 
@@ -71,6 +72,10 @@ HERE = Path(__file__).resolve().parent            # catalog/
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'planner'))
 import build  # noqa: E402 — источники и их адреса — те же, что у сборщика каталога
+import dat_atlas  # noqa: E402 — дерево атласа из графа и таблиц игры для раннего каталога
+import dat_gems  # noqa: E402 — камни из таблиц игры для раннего каталога
+import dat_items  # noqa: E402 — базы, классы, вставки и уникальные из таблиц игры для раннего каталога
+import dat_mods  # noqa: E402 — аффиксы из таблиц игры для раннего каталога
 import dat_world  # noqa: E402 — зоны из таблиц игры для раннего каталога
 import gamedata  # noqa: E402
 
@@ -84,7 +89,7 @@ OK, USAGE, REFUSED, NOT_YET = 0, 2, 3, 4
 SHAPES = {
     'world_areas.json': ('dict', 100, ('act', 'area_level', 'bosses', 'connections', 'has_waypoint', 'is_town', 'name',
                                        'parent_town')),
-    'base_items.json': ('dict', 1000, ('domain', 'item_class', 'release_state', 'name', 'tags', 'drop_level',
+    'base_items.json': ('dict', 1000, ('domain', 'item_class', 'name', 'tags', 'drop_level',
                                        'requirements', 'properties', 'visual_identity', 'implicits')),
     'mods.json': ('dict', 1000, ('domain', 'generation_type', 'type', 'stats', 'spawn_weights', 'required_level', 'name')),
     'stat_descriptions.json': ('list', 1000, ('ids', 'English')),
@@ -382,6 +387,36 @@ def carry(old, new, what):
 EARLY = '-early'            # метка версии раннего каталога: 1.0.0.1-early
 EARLY_SKIP = ('SOURCE.txt', 'version.txt', 'world_areas.json', 'early.json')
 EARLY_OLD = 'базы, аффиксы, камни, уникальные, руны, атлас, веса крафта'
+# что ранний каталог умеет взять от самой версии патча: камни и аффиксы — из таблиц игры, веса «Крафта» — из выжимки
+# страниц poe2db с данными этой версии (catalog/sources/<патч>/poe2db, catalog/poe2db_digest.py)
+# базы, классы предметов, вставки (руны, ядра души) и уникальные — тоже из таблиц игры и шаблонов предметов
+# (catalog/dat_items.py)
+# дерево атласа — из графа дерева и таблиц игры (catalog/dat_atlas.py; 12.12.2026: в игре 1.0 основное дерево другое)
+EARLY_PARTS = {'gems': ('камни',), 'mods': ('аффиксы',), 'craft': ('веса крафта',),
+               'items': ('базы', 'уникальные', 'руны'), 'atlas': ('атлас',)}
+# Базы, вставки и уникальные из таблиц игры (catalog/dat_items.py) ранний каталог берёт, только когда это включено.
+# 11.12.2026 было выключено: в игре 1.0 класса Shield нет — вместо него TowerShield, Targe и CrestShield, а на прежний
+# класс были завязаны правила рук, статы, вставки, слоты и планы игроков. 12.12.2026 включено вместе с переводом
+# программы на три класса щитов (work/dat/reports/shields-1.0.md): правила рук (catalog/extra/hands.json), статы
+# (stats.json, from), ребро (craft.json), вставки (planner/gamedata.AUGMENT_ON), старые планы читаются сами
+# (правило classesBefore в catalog/extra/game.json, planner/oldclasses.py).
+EARLY_ITEMS = True
+
+
+def early_old(parts=None):
+    """Что у раннего каталога осталось от прежней полной версии — словами: EARLY_OLD без частей, взятых из таблиц
+    игры патча (parts — {часть: версия}, поле parts файла early.json)."""
+    gone = {w for k in (parts or {}) if k in EARLY_PARTS for w in EARLY_PARTS[k]}
+    return ', '.join(w for w in EARLY_OLD.split(', ') if w not in gone)
+
+
+def early_parts(sources_root, version):
+    """Части раннего каталога, взятые из таблиц игры патча: {часть: версия} (early.json, поле parts) или {}."""
+    try:
+        parts = json.loads((Path(sources_root) / (version or '') / 'early.json').read_text(encoding='utf-8')).get('parts')
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return parts if isinstance(parts, dict) else {}
 
 
 def early_base(sources_root, version):
@@ -395,10 +430,60 @@ def early_base(sources_root, version):
     return base if isinstance(base, str) and base else None
 
 
-def make_early(sources_root, patch, base):
+EE2_DIR = 'ee2'      # <источники>/<патч>/ee2 — файлы Exiled Exchange 2, снятые под эту версию игры
+
+
+def fetch_ee2(sources_root, patch, langs=('ru', 'en')):
+    """Файлы Exiled Exchange 2 (названия уникальных на языках, строки и коды свойств торговли) — в
+    <источники>/<патч>/ee2 с записью SOURCE.txt: тот же набор, что качает catalog/build.py fetch, но без выгрузки
+    repoe-fork (она может ещё не выйти, а Exiled Exchange 2 под новую игру уже обновлён — 1.0: в тот же день).
+    make_early кладёт их поверх файлов прежней полной версии. -> (папка, файлов, байт)."""
+    files = {name: url for name, url in build.source_files(langs).items() if url.startswith(build.EE2)}
+    dest = Path(sources_root) / patch / EE2_DIR
+    dest.mkdir(parents=True, exist_ok=True)
+    rows = ['Файлы Exiled Exchange 2 для каталога версии %s (catalog/refresh.py --ee2-fetch), скачано %s.' % (
+        patch, time.strftime('%Y-%m-%d %H:%M')), '']
+    total = 0
+    for name, url in sorted(files.items()):
+        data = build.download(url)
+        (dest / name).write_bytes(data)
+        total += len(data)
+        rows.append('%s\n    %s\n    %d байт, SHA-256 %s' % (name, url, len(data), hashlib.sha256(data).hexdigest()))
+        say('скачано: %-26s %9d байт' % (name, len(data)))
+    (dest / 'SOURCE.txt').write_text('\n'.join(rows) + '\n', encoding='utf-8')
+    return dest, len(files), total
+
+
+def atlas_names(folder):
+    """Слова узлов атласа для planner/atlasgeo.py (четвёртый аргумент): файл папки источников — ранний каталог пишет его из
+    таблиц игры (catalog/dat_atlas.py); нет его — собранный руками под 0.5.5 catalog/extra/atlas-ru.json."""
+    own = Path(folder) / 'atlas-ru.json'
+    return own if own.is_file() else HERE / 'extra' / 'atlas-ru.json'
+
+
+def ee2_overlay(sources_root, patch, early):
+    """Кладёт в папку раннего каталога early файлы Exiled Exchange 2, снятые под патч (<источники>/<патч>/ee2,
+    fetch_ee2), поверх файлов прежней полной версии. -> имена положенных файлов; [] — под этот патч их не снимали."""
+    ee2 = Path(sources_root) / patch / EE2_DIR
+    names = sorted(f.name for f in ee2.glob('*.ndjson')) if ee2.is_dir() else []
+    for name in names:
+        shutil.copyfile(ee2 / name, Path(early) / name)
+    return names
+
+
+def make_early(sources_root, patch, base, tables=None):
     """Папка источников раннего каталога <patch>-early: таблицы игры (dat/) — новой версии (catalog/dat_fetch.py положил их
     в <patch>/dat), world_areas.json — из её таблицы зон (catalog/dat_world.py), остальное — копия полной версии base.
-    current.txt источников называет её (как после --fetch). -> папка. Таблиц нет или они без связей зон — отказ."""
+    current.txt источников называет её (как после --fetch). -> папка. Таблиц нет или они без связей зон — отказ.
+
+    tables — папка всех таблиц игры этой версии патча (work/dat/<patch>: их читает из установленного клиента
+    work/dat/tools/steam_tables.py). Есть она — камни (skill_gems.json, skills.json — catalog/dat_gems.py) и аффиксы
+    (mods.json — catalog/dat_mods.py) берутся из неё, а не от base; что взято — поле parts файла early.json. Таблицы
+    прочитаны не так (проверки модулей) — отказ: молча остаться на прежних камнях нельзя.
+
+    Выжимка весов «Крафта» этой версии (<patch>/poe2db — catalog/poe2db_digest.py по страницам poe2db с данными новой
+    игры) ложится поверх выжимки base: страницы, которых в новой нет (в 1.0 у poe2db нет прежней страницы щитов),
+    остаются прежними и названы в SOURCE.txt."""
     root = Path(sources_root)
     dat = root / patch / 'dat'
     if not (dat / 'WorldAreas.json.gz').is_file():
@@ -427,16 +512,85 @@ def make_early(sources_root, patch, base):
     body = json.dumps(world, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     (early / 'world_areas.json').write_bytes(body)
     (early / 'version.txt').write_text(patch + EARLY, encoding='utf-8')
-    (early / 'early.json').write_text(json.dumps({'patch': patch, 'base': base, 'made': time.strftime('%Y-%m-%d %H:%M')},
-                                                 ensure_ascii=False) + '\n', encoding='utf-8')
+    parts, more = {}, ''
+    # Файлы Exiled Exchange 2 под новую игру — только вместе с базами и уникальными этой игры (EARLY_ITEMS): с базами
+    # прежней версии уникальные 1.0 теряют базу (проба 11.12.2026: у 14 из 441), а строки свойств предметов слой языка и
+    # так берёт из описаний самой игры (dat/stat_descriptions.csd.gz — все формулировки 1.0 на месте, сверено).
+    names = ee2_overlay(root, patch, early) if EARLY_ITEMS else []
+    if names:
+        parts['ee2'] = patch
+        more += ('  %s — Exiled Exchange 2 под игру %s (запись — %s/%s/SOURCE.txt): названия уникальных на языках, '
+                 'строки и коды свойств торговли;\n' % (', '.join(names), patch, patch, EE2_DIR))
+    digest = root / patch / 'poe2db'
+    if digest.is_dir() and any(digest.glob('*.json')):
+        (early / 'poe2db').mkdir(exist_ok=True)
+        fresh = set()
+        for f in sorted(digest.iterdir()):
+            if f.is_file():
+                shutil.copyfile(f, early / 'poe2db' / f.name)
+                fresh.add(f.name)
+        kept = sorted(f.name for f in (early / 'poe2db').glob('*.json') if f.name not in fresh)
+        parts['craft'] = patch
+        more += '  poe2db/ — веса «Крафта»: выжимка страниц poe2db с данными %s (запись — poe2db/SOURCE.txt), страниц %d%s;\n' % (
+            patch, len([n for n in fresh if n.endswith('.json')]),
+            '; от %s остались страницы, которых в новой выжимке нет: %s' % (base, ', '.join(kept)) if kept else '')
+    if tables is not None and Path(tables).is_dir():
+        try:
+            g = dat_gems.sources_from_dat(tables, early)
+            mods, _notes = dat_mods.mods_from_dat(tables, root / base / 'mods.json')
+            found = dat_mods.check_mods(mods)
+            if found:
+                raise dat_mods.ModsError('аффиксы из таблиц %s прочитаны не так:\n  %s' % (tables, '\n  '.join(found)))
+            mods_body = dat_mods.write_mods(mods, early / 'mods.json')
+            items = dat_items.sources_from_dat(tables, early, ref=root / base / 'base_items.json') if EARLY_ITEMS else None
+            # дерево атласа: Atlas.min.json (поверх копии прежней версии) и atlas-ru.json — слова узлов из таблиц игры
+            atlas = dat_atlas.sources_from_dat(tables, early)
+        except (dat_gems.GemsError, dat_mods.ModsError, dat_items.ItemsError, dat_atlas.AtlasError) as e:
+            shutil.rmtree(early)
+            raise Refused('ранний каталог: %s' % e)
+        if not isinstance(mods_body, (bytes, bytearray)):
+            mods_body = (early / 'mods.json').read_bytes()
+        parts.update({'gems': patch, 'mods': patch, 'atlas': patch, **({'items': patch} if items else {})})
+        more += ''.join('  %s — из таблиц игры %s (%s; catalog/dat_gems.py): %d байт, SHA-256 %s;\n' % (
+            name, patch, tables, size, sha) for name, (size, sha) in sorted(g['files'].items()))
+        more += ('  камней %d, умений %d;\n  mods.json — из таблиц игры %s (%s: Mods, ModType, ModFamily, Tags, Stats; '
+                 'catalog/dat_mods.py): записей %d, %d байт, SHA-256 %s; имена доменов — по mods.json %s;\n' % (
+                     g['gems'], g['skills'], patch, tables, len(mods), len(mods_body),
+                     hashlib.sha256(mods_body).hexdigest(), base))
+        if items:
+            more += ''.join('  %s — из таблиц и шаблонов предметов игры %s (%s; catalog/dat_items.py): %d байт, SHA-256 %s;\n' % (
+                name, patch, tables, size, sha) for name, (size, sha) in sorted(items['files'].items()))
+            more += '  баз %d, классов предметов %d, вставок %d, уникальных %d;\n' % (
+                items['bases'], items['classes'], items['augments'], items['uniques'])
+            # страница весов «Крафта» прежней версии, чьего класса предметов в игре этой версии нет (1.0: класса Shield
+            # нет — три класса щитов, а страниц весов для них у poe2db ещё нет), в ранний каталог не идёт: её свойства
+            # остались бы при классе, которого программа уже не знает
+            known = set(json.loads((early / 'item_classes.json').read_text(encoding='utf-8')))
+            gone = []
+            for f in sorted((early / 'poe2db').glob('*.json')) if (early / 'poe2db').is_dir() else ():
+                cls = json.loads(f.read_text(encoding='utf-8')).get('class')
+                if cls and cls not in known:
+                    f.unlink()
+                    gone.append('%s (%s)' % (f.stem, cls))
+            if gone:
+                more += '  poe2db/ — убраны страницы классов, которых в игре %s нет: %s;\n' % (patch, ', '.join(gone))
+        more += ''.join('  %s — из графа дерева и таблиц игры %s (%s; catalog/dat_atlas.py): %d байт, SHA-256 %s;\n' % (
+            name, patch, tables, size, sha) for name, (size, sha) in sorted(atlas['files'].items()))
+        more += '  узлов атласа %d, деревьев %d%s;\n' % (
+            atlas['nodes'], atlas['trees'],
+            '; уровень области не прочитан у %d узлов' % len(atlas['level_unknown']) if atlas['level_unknown'] else '')
+    (early / 'early.json').write_text(json.dumps(
+        {'patch': patch, 'base': base, 'made': time.strftime('%Y-%m-%d %H:%M'), **({'parts': parts} if parts else {})},
+        ensure_ascii=False) + '\n', encoding='utf-8')
     old_note = (root / base / 'SOURCE.txt').read_text(encoding='utf-8') if (root / base / 'SOURCE.txt').is_file() else ''
     (early / 'SOURCE.txt').write_text(
         'РАННИЙ КАТАЛОГ %s%s (catalog/refresh.py --early, %s) — до выгрузки repoe-fork этой версии:\n'
         '  dat/ — таблицы игры %s с сервера обновлений GGG (catalog/dat_fetch.py; запись — dat/SOURCE.txt);\n'
         '  world_areas.json — из dat/WorldAreas и dat/MonsterVarieties (catalog/dat_world.py): зон %d, %d байт, SHA-256 %s;\n'
+        '%s'
         '  остальное (%s) — копия источников %s, ниже — их запись.\n\n%s' % (
             patch, EARLY, time.strftime('%Y-%m-%d %H:%M'), patch, len(world), len(body), hashlib.sha256(body).hexdigest(),
-            EARLY_OLD, base, old_note), encoding='utf-8')
+            more, early_old(parts) or 'то, что не названо выше', base, old_note), encoding='utf-8')
     (root / 'current.txt').write_text(patch + EARLY + '\n', encoding='utf-8')
     return early
 
@@ -507,7 +661,34 @@ def boss_report(build_out, old, new):
     блок боссов в программе пропадает молча — поэтому это стоит в отчёте. {line, was, now}."""
     line = next((ln.strip() for ln in (build_out or '').splitlines() if ln.startswith('боссы:')), None)
     has = lambda cat: bool((cat or {}).get('dir')) and (Path(cat['dir']) / 'bosses.json.gz').is_file()   # noqa: E731
-    return {'line': line, 'was': has(old), 'now': has(new)}
+    out = {'line': line, 'was': has(old), 'now': has(new)}
+    a, b = boss_counts(old), boss_counts(new)
+    less = [[k, a[k], b[k]] for k in BOSS_PARTS if a and b and b[k] < a[k]]
+    if less:
+        out['less'] = less       # [часть, было, стало]: строка сборщика называет только «стало» — потеря в ней не видна
+    return out
+
+
+BOSS_PARTS = ('bosses', 'attacks', 'names', 'biomes', 'mapBiomes', 'powerful')
+
+
+def boss_counts(cat):
+    """Сколько чего в части «боссы» каталога cat (bosses.json.gz): боссов, ударов, имён, биомов, карт с биомами и есть
+    ли название значка «мощный босс карты» (1 / 0); файла нет или он не читается — None."""
+    folder = (cat or {}).get('dir')
+    if not folder:
+        return None
+    try:
+        data = json.loads(gzip.decompress((Path(folder) / 'bosses.json.gz').read_bytes()).decode('utf-8'))
+    except (OSError, ValueError, EOFError, zlib.error):
+        return None
+    if not isinstance(data, dict):
+        return None
+    bosses = data.get('bosses') if isinstance(data.get('bosses'), dict) else {}
+    return {'bosses': len(bosses),
+            'attacks': sum(len(b.get('attacks') or ()) for b in bosses.values() if isinstance(b, dict)),
+            'names': len(data.get('names') or ()), 'biomes': len(data.get('biomes') or ()),
+            'mapBiomes': len(data.get('mapBiomes') or ()), 'powerful': 1 if data.get('powerful') else 0}
 
 
 def damage_report(build_out, old, new):
@@ -518,7 +699,30 @@ def damage_report(build_out, old, new):
     счётчик опыта считает один штраф — поэтому это стоит в отчёте. {line, was, now}."""
     line = next((ln.strip() for ln in (build_out or '').splitlines() if ln.startswith('урон:')), None)
     has = lambda cat: bool((cat or {}).get('dir')) and (Path(cat['dir']) / 'damage.json.gz').is_file()   # noqa: E731
-    return {'line': line, 'was': has(old), 'now': has(new)}
+    out = {'line': line, 'was': has(old), 'now': has(new)}
+    a, b = damage_counts(old), damage_counts(new)
+    less = [[k, a[k], b[k]] for k in DAMAGE_PARTS if a and b and b[k] < a[k]]
+    if less:
+        out['less'] = less       # [часть, было, стало]: строка сборщика называет только «стало» — потеря в ней не видна
+    return out
+
+
+DAMAGE_PARTS = ('skills', 'minions', 'monsters', 'bosses')
+
+
+def damage_counts(cat):
+    """Сколько чего в части «урон» каталога cat (damage.json.gz): {skills, minions, monsters, bosses: число записей};
+    файла нет или он не читается — None."""
+    folder = (cat or {}).get('dir')
+    if not folder:
+        return None
+    try:
+        data = json.loads(gzip.decompress((Path(folder) / 'damage.json.gz').read_bytes()).decode('utf-8'))
+    except (OSError, ValueError, EOFError, zlib.error):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return {k: len(data.get(k) or ()) for k in DAMAGE_PARTS}
 
 
 def exp_table(cat):
@@ -718,8 +922,8 @@ def report_text(rep):
     old_v, new_v = rep['version']
     if rep.get('early'):
         lines.append('РАННИЙ КАТАЛОГ (до выгрузки repoe-fork): зоны, названия на языках, тексты лога — из таблиц игры %s; '
-                     '%s — от %s: их строки ниже — не изменения игры' % (rep['early']['patch'], EARLY_OLD,
-                                                                         rep['early']['base']))
+                     '%s — от %s: их строки ниже — не изменения игры' % (
+                         rep['early']['patch'], early_old(rep['early'].get('parts')) or 'ничего', rep['early']['base']))
     lines.append('Данные игры: %s -> %s (версия игры %s -> %s)' % (old_v, new_v, stem(old_v), stem(new_v)))
     a, b = rep['counts']
     lines.append('Части: ' + '; '.join('%s %d -> %d' % (k, a.get(k, 0), b.get(k, 0)) for k in b))
@@ -816,6 +1020,13 @@ def report_text(rep):
         if boss.get('was') and not boss.get('now'):
             lines.append('  НОВОЕ — в прежнем каталоге часть о боссах была, в новом её нет: блок боссов в программе пропадёт; '
                          'расчёт — work/site/tools/bosses/calc.py из таблиц игры новой версии, затем собрать каталог заново')
+        if boss.get('less'):
+            words = {'bosses': 'боссов', 'attacks': 'ударов', 'names': 'имён', 'biomes': 'биомов',
+                     'mapBiomes': 'карт с биомами', 'powerful': 'названий значка «мощный босс карты»'}
+            lines.append('  НОВОЕ — в части о боссах стало меньше, чем в прежнем каталоге: %s; в программе это пропадёт. '
+                         'Биомы карт и название значка — из таблиц карт версии расчёта '
+                         '(work/bestiary/biomes/maps-biomes-<версия>.json, names-<версия>.json)' % ', '.join(
+                             '%s %d → %d' % (words[k], x, y) for k, x, y in boss['less']))
     dmg = rep.get('damagePart') or {}
     if dmg.get('line') or dmg.get('was') or dmg.get('now'):
         said = (dmg.get('line') or '')[len('урон:'):].strip()
@@ -825,6 +1036,12 @@ def report_text(rep):
             lines.append('  НОВОЕ — в прежнем каталоге часть об уроне героя была, в новом её нет: времени боя на странице не '
                          'будет, счётчик опыта считает один штраф; таблицы — work/site/tools/bosses/fetch.py этой версии, '
                          'затем собрать каталог заново')
+        if dmg.get('less'):
+            words = {'skills': 'умений', 'minions': 'призывов со связью', 'monsters': 'монстров', 'bosses': 'боссов'}
+            lines.append('  НОВОЕ — в части об уроне героя стало меньше, чем в прежнем каталоге: %s; для пропавшего время '
+                         'боя не посчитается. Умения считаются по камням каталога — таблицы игры должны быть версии камней, '
+                         'боссы — версии расчёта ударов (catalog/build_damage.py, build_into)' % ', '.join(
+                             '%s %d → %d' % (words[k], x, y) for k, x, y in dmg['less']))
     xp = rep.get('xpPart') or {}
     if xp.get('line'):
         lines.append('Опыт монстров (счётчик опыта): %s' % xp['line'][len('опыт монстров:'):].strip())
@@ -940,10 +1157,13 @@ def prepare(args, root, timing):
     if early:
         if args.expect and stem(early) != stem(args.expect):
             raise Refused('таблицы игры версии %s, а ждём %s' % (early, args.expect), NOT_YET)
-        folder = make_early(sources_root, early, full_version)
+        tables = Path(args.tables) if getattr(args, 'tables', None) else root / 'work' / 'dat' / early
+        folder = make_early(sources_root, early, full_version, tables if tables.is_dir() else None)
         timing['early'] = time.time() - t
-        say('== РАННИЙ КАТАЛОГ: зоны, названия и тексты лога — из таблиц игры %s; %s — от %s' % (
-            early, EARLY_OLD, full_version))
+        took = early_parts(sources_root, folder.name)
+        say('== РАННИЙ КАТАЛОГ: зоны, названия и тексты лога%s — из таблиц игры %s; %s — от %s' % (
+            ''.join(', ' + w for k in sorted(took) if k in EARLY_PARTS for w in EARLY_PARTS[k]), early,
+            early_old(took) or 'ничего', full_version))
     elif args.fetch:
         remote = remote_version()
         check_ready(remote, old_version, args.expect, getattr(args, 'allow_same', False))
@@ -1027,7 +1247,7 @@ def prepare(args, root, timing):
             raise Refused('дерево в черновике пустое: %s' % (static_stage / 'tree.json'))
     _, timing['atlas'] = run_tool([root / 'planner' / 'atlasgeo.py', folder / 'Atlas.min.json',
                                    static_stage / 'atlas.json', static_stage / 'atlasstats.json',
-                                   HERE / 'extra' / 'atlas-ru.json'], 'planner/atlasgeo.py')
+                                   atlas_names(folder)], 'planner/atlasgeo.py')
     old_atlas = geo_nodes(static / 'atlas.json')[0]
     new_atlas = geo_nodes(static_stage / 'atlas.json')[0]
     rep = compare(old, new, old_tree, new_tree, old_atlas, new_atlas)
@@ -1040,7 +1260,7 @@ def prepare(args, root, timing):
     rep['carried'] = sorted(p for p in ('dat', 'poe2db') if p in asked and (folder / p).is_dir()
                             and old_sources is not None and old_sources.resolve() != folder.resolve())
     if early:
-        rep['early'] = {'patch': early, 'base': full_version}
+        rep['early'] = {'patch': early, 'base': full_version, 'parts': early_parts(sources_root, folder.name)}
     rep['tree_file'] = str(tree_src) if tree_src else None
     rep['timing'] = timing
     return rep
@@ -1088,7 +1308,7 @@ def install(args, root, timing):
                   sources_root], 'planner/treegeo.py')
         say('== дерево умений: treedata/ggg/data.json, planner/static/tree.json, treestats*.json и treevalues.json')
     run_tool([root / 'planner' / 'atlasgeo.py', Path(rep['sources']) / 'Atlas.min.json', static / 'atlas.json',
-              static / 'atlasstats.json', HERE / 'extra' / 'atlas-ru.json'], 'planner/atlasgeo.py')
+              static / 'atlasstats.json', atlas_names(rep['sources'])], 'planner/atlasgeo.py')
     say('== атлас: planner/static/atlas.json и atlasstats*.json')
     game = stem(version)
     changed = set_game_version(root / 'planner' / 'appversion.py', game)
@@ -1096,7 +1316,7 @@ def install(args, root, timing):
         say('== planner/appversion.py: GAME %s -> %s, BUILD = 1 (программа будет %s.1)' % (changed[0], changed[1], game))
     if version.endswith(EARLY):
         say('== это РАННИЙ каталог: %s — от %s; полные данные — потом обычным --fetch' % (
-            EARLY_OLD, (rep.get('early') or {}).get('base') or '?'))
+            early_old((rep.get('early') or {}).get('parts')) or 'ничего', (rep.get('early') or {}).get('base') or '?'))
     elif was and was.endswith(EARLY) and stem(was) == game:
         say('== каталог был ранним (%s): если сборка с ним уже ушла к игрокам, эта — новый номер: BUILD + 1 в '
             'planner/appversion.py' % was)
@@ -1113,6 +1333,10 @@ def main(argv=None):
                                                      '+ прежняя полная версия выгрузки')
     ap.add_argument('--expect', help='какую версию игры ждём (1.0.0): в выгрузке другая — стоп с кодом 4')
     ap.add_argument('--sources', help='папка источников (по умолчанию catalog/sources)')
+    ap.add_argument('--ee2-fetch', metavar='ВЕРСИЯ', help='скачать файлы Exiled Exchange 2 под эту версию патча в '
+                                                         '<источники>/<версия>/ee2 и выйти (потом — --early)')
+    ap.add_argument('--tables', help='с --early: папка всех таблиц игры этой версии патча (по умолчанию work/dat/<версия>, '
+                                     'если есть): из неё — камни и аффиксы')
     ap.add_argument('--stage', help='папка черновика (по умолчанию work/gameday/stage)')
     ap.add_argument('--carry', help='взять от прежней версии, чего нет в новой: dat, poe2db (через запятую)')
     ap.add_argument('--tree', help='файл дерева GGG (data.json), уже скачанный')
@@ -1137,6 +1361,11 @@ def main(argv=None):
     root = Path(args.root).resolve() if args.root else HERE.parent
     timing = {}
     try:
+        if getattr(args, 'ee2_fetch', None):
+            sources_root = Path(args.sources) if args.sources else root / 'catalog' / 'sources'
+            dest, count, total = fetch_ee2(sources_root, args.ee2_fetch, tuple(args.lang))
+            say('== Exiled Exchange 2 под %s: файлов %d, %.1f МБ -> %s' % (args.ee2_fetch, count, total / 1e6, dest))
+            return OK
         if args.install:
             res = install(args, root, timing)
             say(json.dumps(res, ensure_ascii=False))

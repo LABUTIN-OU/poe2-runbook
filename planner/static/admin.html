@@ -3091,8 +3091,9 @@ function removeGoal(g) {
   const drop = new Set([g.id]);
   if (g.kind === 'skill') for (const k of kids(g.id)) drop.add(k.id);
   S.goals = S.goals.filter(x => !drop.has(x.id));
-  // цель, которую давала удалённая («умение даёт скипетр»), остаётся — но уже сама по себе
-  for (const x of S.goals) if (drop.has(x.grantedBy)) delete x.grantedBy;
+  // цель, которую давала удалённая («умение даёт скипетр»), остаётся — но уже сама по себе; так же цель шага, которая
+  // отмечалась удалённой (босс — по умению): с такой ссылкой план не сохранялся («нет цели … (grantedBy)»)
+  for (const x of S.goals.concat(S.route ? S.route.goals : [])) if (drop.has(x.grantedBy)) delete x.grantedBy;
   for (const id of drop) { open.delete(id); fresh.delete(id); }
   asked = null;
 }
@@ -4781,10 +4782,12 @@ function placeLabels(want, solid) {
 }
 function teSvg(W, H) {
   const g = teGeo(), cur = teCur(), atlas = TE.kind === 'atlas', forest = TE.kind !== 'tree';
-  const mine = new Map(cur.nodes.map((n, k) => [g.at.get(n.id), k]));
+  // узел версии, которого в дереве игры больше нет (план прежней версии игры), на карте не рисуется: без него в
+  // списке — иначе показ «версия целиком» падал и карта оставалась пустой; номера по порядку версии остаются прежними
+  const mine = new Map(cur.nodes.map((n, k) => [g.at.get(n.id), k]).filter(x => x[0] !== undefined));
   const roots = teRoots(cur.nodes);
   // в атласе и восхождении видно и то, что герой уже взял: план строят от него
-  const taken = forest ? new Set(teHave().map(id => g.at.get(id))) : new Set();
+  const taken = forest ? new Set(teHave().map(id => g.at.get(id)).filter(i => i !== undefined)) : new Set();
   if (TE.fit) {
     // один раз показать версию целиком; дальше окно двигают сами. У атласа — деревья, где у версии есть
     // узлы (с их корнями); пустая версия — атлас целиком, у дерева героя — окрестности старта.
@@ -4977,6 +4980,10 @@ function paintTreeAttrs() {
   const el = $('#tattrs'), cur = el && S && S.tree && TE.kind === 'tree' ? teCur() : null;
   if (cur) el.innerHTML = teAttrs(cur);
 }
+// Узел версии в данных дерева. Узла, которого в дереве игры больше нет (план прежней версии игры: в 1.0 основное
+// дерево атласа заменено), в данных нет — он пустой: в счёт видов и деревьев не идёт. Без этого вкладка падала.
+function teNode(g, id) { return g.nodes[g.at.get(id)] || []; }
+
 // Верх карточки открытой версии — как у этапа: название, где она действует (решает этап), «Удалить»; под ним
 // счёт версии и действия над её узлами. Версию, выбранную этапом, не удалить: сначала этапу дают другую.
 function teHead() {
@@ -5007,8 +5014,8 @@ function teHead() {
   } else if (atlas) {
     // атлас: сколько узлов версии в каждом его дереве (очки у деревьев свои); взятое в текущем забеге уже
     // не снять — оно обведено на карте зелёным, и сколько его, сказано, когда оно есть
-    const per = g.trees.map((tr, k) => [tr.name, cur.nodes.filter(n => g.nodes[g.at.get(n.id)][5] === k).length]).filter(x => x[1]);
-    const blank = cur.nodes.filter(n => g.nodes[g.at.get(n.id)][3] === 3 && !n.opt).length;
+    const per = g.trees.map((tr, k) => [tr.name, cur.nodes.filter(n => teNode(g, n.id)[5] === k).length]).filter(x => x[1]);
+    const blank = cur.nodes.filter(n => teNode(g, n.id)[3] === 3 && !n.opt).length;
     sum = `<span class="msum">${count}` + (per.length ? ': ' + per.map(x => `${esc(x[0])} ${x[1]}`).join(', ') : '') +
       (have.length ? ` ${T('· у текущего героя уже взято')} ${have.length}` : '') +
       (blank ? (' · <span class="todo" title="' + T('Нажмите на пустой узел с выбором на карте и выберите вариант') + '">') +
@@ -5017,7 +5024,7 @@ function teHead() {
     // дерево героя: сколько узлов и какие атрибуты у героя с этой версией целиком; сколько «Характеристик» ещё
     // без атрибута (они ничего не дают) — и кнопки записать атрибут всем таким сразу: после перестройки версии
     // их бывает два десятка, по одной — долго. За автора ничего не выбирается: это его нажатие
-    const blank = cur.nodes.filter(n => g.nodes[g.at.get(n.id)][3] === 1 && !n.attr).length;
+    const blank = cur.nodes.filter(n => teNode(g, n.id)[3] === 1 && !n.attr).length;
     sum = `<span class="msum">${count}<span id="tattrs">${teAttrs(cur)}</span></span>` + (blank
       ? ('<span class="msum"><span class="todo" title="' + T('Узел «Характеристика» без выбранного атрибута ничего не даёт.') + ' ') +
         `${T('Нажмите на него на карте и выберите атрибут — или запишите всем пустым сразу')}">${T('«Характеристик» без атрибута:')} ${blank}</span> ${T('· всем пустым:')}</span>` +
@@ -5177,7 +5184,7 @@ function teAct(k) {
     }
   } else if (k.startsWith('fill:')) {
     // всем узлам «Характеристика» версии, где атрибут ещё не выбран, — один атрибут
-    const a = k.slice(5), g = teGeo(), empty = x => g.nodes[g.at.get(x.id)][3] === 1 && !x.attr;
+    const a = k.slice(5), g = teGeo(), empty = x => teNode(g, x.id)[3] === 1 && !x.attr;
     const n = cur.nodes.filter(empty).length;
     if (n && ATTR_WORD[a]) teSet(cur.nodes.map(x => (empty(x) ? tnode(x.id, a, x.opt) : x)),
       (a === 'str' ? T('{0} записана {1} {2} «Характеристика»', ATTR_WORD[a], n, plural(n, 'узлу', 'узлам', 'узлам'))

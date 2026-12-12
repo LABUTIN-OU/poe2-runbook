@@ -203,7 +203,9 @@ class PlanTest(unittest.TestCase):
             self.skipTest('каталог данных игры не собран')
         one = lambda *specs: slotstats.carriers(cat, [('offhand', 'Вторая рука', s) for s in specs])    # noqa: E731
         where = lambda table: {sid for sid, slots in table.items() if slotstats.is_source(slots.get('offhand'))}    # noqa: E731
-        shield, focus, both = where(one('Shield str_armour')), where(one('Focus')), where(one('Shield str_armour', 'Focus'))
+        # щит рода str_armour — в игре 1.0 ростовой щит (TowerShield): таблицы 1.0.0.2, род базы — класс
+        shield, focus, both = (where(one('TowerShield str_armour')), where(one('Focus')),
+                               where(one('TowerShield str_armour', 'Focus')))
         self.assertTrue(shield and focus and shield != focus)
         self.assertEqual(both, shield | focus)
 

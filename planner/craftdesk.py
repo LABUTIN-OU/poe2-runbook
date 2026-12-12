@@ -788,7 +788,8 @@ class Desk:
                 continue
             for category, body in (a.get('on') or {}).items():
                 st, vals = body.get('stats') or [], body.get('vals')
-                if len(st) == 1 and st[0] in ids and vals and len(vals) == 1 and gamedata.augment_fits(category, cls, tags):
+                if len(st) == 1 and st[0] in ids and vals and len(vals) == 1 and gamedata.augment_fits(
+                        category, cls, tags, a.get('on')):
                     found[a['type']].append((a['name'], vals[0], a.get('level') or 0))
         return found['Rune'] or found['SoulCore']
 
@@ -977,7 +978,7 @@ class Desk:
         for a in (self.cat.get('augments') or {}).values():
             if a.get('name') == name:
                 for category, body in (a.get('on') or {}).items():
-                    if body.get('vals') and gamedata.augment_fits(category, item.get('cls_id'), item.get('tags')):
+                    if body.get('vals') and gamedata.augment_fits(category, item.get('cls_id'), item.get('tags'), a.get('on')):
                         return body
         return None
 

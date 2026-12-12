@@ -21,6 +21,7 @@ import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
 import jewels  # noqa: E402
 import server  # noqa: E402
+import pinned  # noqa: E402
 
 # копии самоцветов автора (work/jewels/samples, русский клиент): 03 — энергощит 19%, 04 — ничего из списка «энергощит»
 SAPPHIRE_ES = '''Класс предмета: Самоцветы
@@ -206,35 +207,60 @@ class KindsTest(unittest.TestCase):
         self.assertEqual(jewels.kind_words(self.cat, 'en')['intjewel'], 'Sapphire')
         self.assertIn('#% увеличение максимума энергетического щита', jewels.lines(self.cat, 'ru')['es'])
 
+    @pinned.world
     def test_one_knowledge_of_a_line(self):
         """Замечание автора № 1, пункт 5: ОДНО знание «стат считает строку» (itemstats.stat_feeds) — числом или любым слоем
         модели героя; им же паспорт раскладывает строки. «40% увеличение энергетического щита от фокуса в руках»: паспорт —
         энергощит слоем from (Focus), самоцвет несёт энергощит (carried); строка вида у редактора и отметка «уже в стате»
         поля добавления (stat_parts.layers) её знают, а строки числа у стата прежние; у слота самоцветов энергощит —
         источник (запись layer), на классе самоцветов, не наверняка; в полоске аффиксов самоцвета префикс работает на
-        энергощит."""
-        feeds = itemstats.stat_feeds(self.cat)['es']
+        энергощит. Мир 0.5.5.10 (каталог по папке, pinned): копия — из клиента 0.5.5."""
+        cat = pinned.catalog()
+        feeds = itemstats.stat_feeds(cat)['es']
         self.assertTrue({'base_maximum_energy_shield', 'maximum_energy_shield_+%', 'energy_shield_from_focus_+%'} <= feeds)
-        self.assertFalse(set(self.cat['stats']['stats']['es']['local']) & feeds)
-        item = itemcopy.identify(self.cat, itemcopy.parse(SAPPHIRE_FOCUS))
-        p = itemstats.passport(self.cat, item)
+        self.assertFalse(set(cat['stats']['stats']['es']['local']) & feeds)
+        item = itemcopy.identify(cat, itemcopy.parse(SAPPHIRE_FOCUS))
+        p = itemstats.passport(cat, item)
         self.assertEqual(([(x['stat'], x['layer'], x['cls'], x['v']) for x in p['layered']], p['stats']), ([('es', 'from', 'Focus', 40)], {}))
-        self.assertEqual(itemstats.carried(self.cat, item), {'es'})
-        self.assertIn('#% увеличение энергетического щита от фокуса в руках', jewels.lines(self.cat, 'ru')['es'])
-        parts = buildplan.stat_parts(self.cat, 'es', 'ru')
+        self.assertEqual(itemstats.carried(cat, item), {'es'})
+        self.assertIn('#% увеличение энергетического щита от фокуса в руках', jewels.lines(cat, 'ru')['es'])
+        parts = buildplan.stat_parts(cat, 'es', 'ru')
         self.assertEqual(parts['lines'], ['# к максимуму энергетического щита'])
         self.assertIn('#% увеличение энергетического щита от фокуса в руках', parts['layers'])
         self.assertIn('#% увеличение максимума энергетического щита', parts['layers'])
-        plan = {'slots': [jewels.slot(self.cat)]}
-        where = herostats.carriers(self.cat, plan)
+        plan = {'slots': [jewels.slot(cat)]}
+        where = herostats.carriers(cat, plan)
         f = where['es'][jewels.ID]
         self.assertTrue(f['layer'] and jewels.carries(f))
         self.assertEqual((f['every'], f['on']), (False, [jewels.CLASS]))
         self.assertIn(jewels.ID, herostats.source_slots(where, 'es'))
         self.assertNotIn(jewels.ID, herostats.sure_slots(where, 'es'))
         item['advanced'] = True
-        bar = herostats.affix_bar(self.cat, self.cat['stats']['stats'], [{'id': 'es'}], where, jewels.ID, item)
+        bar = herostats.affix_bar(cat, cat['stats']['stats'], [{'id': 'es'}], where, jewels.ID, item)
         self.assertEqual(([c['stat'] for c in bar], bar[0]['q']), (['es', None, None, None], 0.8))
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_one_knowledge_of_a_line_in_1_0(self):
+        """Пара к test_one_knowledge_of_a_line на текущих данных игры 1.0 (каталог 1.0.0.2-early от 11.12.2026 22:40). Знание
+        «стат считает строку» то же: паспорт, «несёт», строки редактора, источник у слота. Другое — ступень строки:
+        энергощит от фокуса у Сапфира в 1.0 — 32–48 (Mods.JewelFocusEnergyShield игры 1.0.0.2; в 0.5.5 — 30–50), и тот же
+        «40%» в полоске аффиксов — 40 / 48 = 0,83, а не 40 / 50 = 0,8. Копий самоцветов из клиента 1.0 у проекта нет:
+        копия — та, что написал бы клиент 1.0 (диапазон ступени 1.0)."""
+        cat = self.cat
+        item = itemcopy.identify(cat, itemcopy.parse(SAPPHIRE_FOCUS.replace('40(30-50)%', '40(32-48)%')))
+        p = itemstats.passport(cat, item)
+        self.assertEqual(([(x['stat'], x['layer'], x['cls'], x['v']) for x in p['layered']], p['stats']), ([('es', 'from', 'Focus', 40)], {}))
+        self.assertEqual(itemstats.carried(cat, item), {'es'})
+        self.assertIn('#% увеличение энергетического щита от фокуса в руках', jewels.lines(cat, 'ru')['es'])
+        self.assertIn('#% увеличение энергетического щита от фокуса в руках', buildplan.stat_parts(cat, 'es', 'ru')['layers'])
+        where = herostats.carriers(cat, {'slots': [jewels.slot(cat)]})
+        self.assertIn(jewels.ID, herostats.source_slots(where, 'es'))
+        self.assertNotIn(jewels.ID, herostats.sure_slots(where, 'es'))
+        fam = next(f for f in cat['mods'].values() if any(m['id'] == 'JewelFocusEnergyShield' for m in f['mods']))
+        self.assertEqual([m['vals'] for m in fam['mods'] if m['id'] == 'JewelFocusEnergyShield'], [[[32, 48]]])
+        item['advanced'] = True
+        bar = herostats.affix_bar(cat, cat['stats']['stats'], [{'id': 'es'}], where, jewels.ID, item)
+        self.assertEqual(([c['stat'] for c in bar], bar[0]['q']), (['es', None, None, None], 0.83))
 
     def test_game_properties_of_a_kind(self):
         """Поле своего списка самоцветов находит свойства игры по виду (замечание автора № 1): строки выбора свойств
@@ -294,7 +320,8 @@ class AppJewelTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def start(self):
-        app = server.App(self.log, self.plan, self.runs)
+        # проверка мира 0.5.5.10 (pinned.world) — программа на его каталоге, дереве и справочнике, по папкам
+        app = (pinned.app if pinned.pinned_test(self) else server.App)(self.log, self.plan, self.runs)
         with app.cond:
             app.load_plan()
             app.poll_log(initial=True)
@@ -342,7 +369,9 @@ class AppJewelTest(unittest.TestCase):
         row = next(r for r in cp['rows'] if r['row'] == cp['pick'])
         self.assertNotIn('нет ничего из списка', str((row.get('craftLine') or {}).get('why') or ''))
 
+    @pinned.world
     def test_insert_count_weaker_and_drop(self):
+        """Копии самоцветов автора из клиента 0.5.5 на мире 0.5.5.10 (каталог, дерево, справочник — по папкам)."""
         app = self.start()
         self.add('2026/11/11 20:12:00 1 a [INFO Client 1] Successfully allocated passive skill id: jewel_slot1969, name: Гнездо для самоцвета')
         with app.cond:
@@ -403,6 +432,58 @@ class AppJewelTest(unittest.TestCase):
         self.assertTrue(app.wear({'forget': 'jewels/jewel_slot1969'}))
         self.assertNotIn('jewels/jewel_slot1969', app.run.worn)
 
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_insert_count_weaker_and_drop_in_1_0(self):
+        """Пара к test_insert_count_weaker_and_drop на текущих данных игры 1.0 (каталог 1.0.0.2-early от 11.12.2026 22:40).
+        Копий самоцветов из клиента 1.0 у проекта нет: «Проклятый хрусталь» — тот же самоцвет, как его написал бы клиент 1.0
+        (строки и ступени — catalog/dat_mods.py из таблицы Mods игры 1.0.0.2, слова — lang-ru.json каталога): энергощит
+        12–18 (в 0.5.5 — 10–20), порог оглушения и порог состояний от энергощита — новые строки «Добавляет #% от максимума
+        энергетического щита к вашему порогу …», 8–12. Путь тот же — «Вставить», в счёте, второй слабее — «Продать · не лучше
+        вставленного»; другое — число полоски: 17 из 18 — 0,94 (в 0.5.5 у «19% из 20» — 0,95). Прежняя копия автора из 0.5.5
+        (две строки, которых в 1.0 нет) окно не роняет: строки без семейства, ответ есть на обоих языках страницы."""
+        app = self.start()
+        ru = app.catalog['lang']['ru']['stats']
+        stun, ailment = (ru['add_%%_maximum_energy_shield_to_%s_threshold' % k][0] for k in ('stun', 'ailment'))
+        es10 = (SAPPHIRE_ES.replace('19(10-20)% увеличение', '17(12-18)% увеличение')
+                .replace('Дарует дополнительный порог оглушения в размере 11(5-15)% от максимума энергетического щита',
+                         stun.replace('#', '11(8-12)'))
+                .replace('Дарует дополнительный порог состояний в размере 14(5-15)% от максимума энергетического щита',
+                         ailment.replace('#', '12(8-12)')))
+        self.assertEqual(es10.count('(8-12)'), 2)
+        self.add('2026/11/11 20:12:00 1 a [INFO Client 1] Successfully allocated passive skill id: jewel_slot1969, name: Гнездо для самоцвета')
+        with app.cond:
+            app.poll_log()
+
+        def answer(text, ts, lang='ru'):
+            self.assertTrue(app.take_copy(text, ts=ts))
+            cp = app.view(lang)['copy']
+            t0 = time.time()
+            while cp.get('pending') and time.time() - t0 < 120:
+                time.sleep(0.05)
+                cp = app.view(lang)['copy']
+            return cp
+        # прежняя копия: две строки без семейства, окно отвечает (страница — и по-английски)
+        cp = answer(SAPPHIRE_ES, 290.0)
+        self.assertEqual([bool(m.get('fam')) for m in app.copied['mods']], [True, True, False, False])
+        self.assertEqual((cp['pick'], cp['answer']['kind'], cp['answer']['why']), ('jewel:jewel_slot1969', 'insert', 'в пустое гнездо 1'))
+        answer(SAPPHIRE_ES, 290.0, 'en')
+        self.assertEqual(json.loads(app.view_json('en'))['copy']['answer']['why'], 'into empty socket 1')
+        # копия 1.0: все четыре строки узнаны, «Вставить» — в пустое гнездо 1
+        cp = answer(es10, 300.0)
+        self.assertTrue(all(m.get('fam') for m in app.copied['mods']))
+        self.assertEqual((cp['pick'], cp['answer']['kind'], cp['answer']['why']), ('jewel:jewel_slot1969', 'insert', 'в пустое гнездо 1'))
+        self.assertTrue(app.wear({'row': 'jewel:jewel_slot1969'}))
+        v = app.view()
+        bar = v['jewels']['tiles'][0]['item']['bar']
+        self.assertEqual([(c['stat'], c['q']) for c in bar], [('es', 0.94), (None, 0), (None, 0), (None, 0)])
+        self.assertIn('jewels/jewel_slot1969', app._worn_counted())
+        # второй слабее: «Продать · не лучше вставленного», вместо него — вставленный в гнезде 1
+        cp = answer(SAPPHIRE_JUNK, 400.0)
+        row = next(r for r in cp['rows'] if r['row'] == cp['pick'])
+        self.assertEqual((cp['answer']['kind'], cp['answer']['why']), ('sell', 'не лучше вставленного'))
+        self.assertEqual((row['craftLine']['answer'], row['craftLine']['why']), ('Продать', 'не лучше вставленного'))
+        self.assertEqual((row['answer']['vs'][0]['name'], row['answer']['vs'][0]['place']), ('Проклятый хрусталь', 'гнездо 1'))
 
 if __name__ == '__main__':
     unittest.main()

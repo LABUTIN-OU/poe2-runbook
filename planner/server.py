@@ -58,6 +58,7 @@ import jewels  # noqa: E402
 import landmarks  # noqa: E402
 import limits  # noqa: E402
 import logtext  # noqa: E402
+import oldclasses  # noqa: E402
 import buildcheck  # noqa: E402
 import planfiles  # noqa: E402
 import planlib  # noqa: E402
@@ -544,7 +545,11 @@ class App:
                     # личного у плана больше нет: фильтр по шагам — поле шага маршрута
                     notes.append(tr('Личное больше не читается: фильтр — поле шага маршрута. Уберите из %s строку «profile»')
                                  % self.plan_path.name)
-                build = places.upgrade(self.base_catalog, parts.get('build'), (parts.get('route') or {}).get('steps'))
+                steps = (parts.get('route') or {}).get('steps')
+                # классы предметов прежней версии игры (Shield 0.5.5 — три класса щитов 1.0) — классами этой версии;
+                # раньше перевода слотов в места игры: места читают классы периодов уже новыми
+                build = oldclasses.upgrade(self.base_catalog, parts.get('build'), steps)
+                build = places.upgrade(self.base_catalog, build, steps)
                 raw, more = planfiles.compose(raw, parts.get('route'), build, self.marks)
                 notes += more
             else:
@@ -1658,6 +1663,14 @@ class App:
             if not planfiles.is_manifest(raw):
                 return None
             parts = dict(planfiles.read_parts(self.plan_path, raw), manifest=raw)
+            # Классы предметов прежней версии игры (Shield 0.5.5 — три класса щитов 1.0) — классами этой версии
+            # (oldclasses), раньше остальных переводов; oldClasses — на диске файл ещё прежний: при записи любого
+            # раздела билда цели (и слоты, если они в файле остаются) пишутся переведёнными.
+            new = oldclasses.upgrade(self.base_catalog, parts.get('build'), (parts.get('route') or {}).get('steps'))
+            if new is not parts.get('build'):
+                old = parts.get('build') or {}
+                parts['oldClasses'] = {'changed': [k for k in ('slots', 'goals') if new.get(k) != old.get(k)]}
+                parts['build'] = new
             # Файл билда старого вида (classes и gear у слота, until и gear у его целей) страница получает уже
             # в новом — с периодами слотов (slotwear); oldWear — на диске он ещё старый: при записи слотов или
             # целей переписываются оба раздела.
@@ -1826,6 +1839,13 @@ class App:
         try:
             writes = []                 # (файл, новый текст, метка порядка байтов, вид копии)
             mine = {k: v for k, v in sections.items() if k != 'route'}
+            if parts and parts.get('oldClasses') and (mine or trees):
+                # классы прежней версии игры (oldclasses): файл билда пишется — цели и слоты в нём встают классами этой
+                # версии, если перевод их поменял (слоты прежнего вида уходят ниже, вместе с переводом в места игры);
+                # раньше oldWear: цели, взятые здесь, тянут за собой и слоты старого вида
+                for key in parts['oldClasses']['changed']:
+                    if isinstance(parts['build'].get(key), list):
+                        mine.setdefault(key, parts['build'][key])
             if parts and parts.get('oldWear') and ('slots' in mine or 'goals' in mine):
                 # файл старого вида: слоты и цели переписываются вместе — период слота и срок его целей
                 # не расходятся (раздел, которого страница не прислала, берётся переведённым в новый вид)

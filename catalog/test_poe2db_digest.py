@@ -44,6 +44,25 @@ class DigestTest(unittest.TestCase):
         self.assertEqual(rec['essence'][0]['id'], 'SpellDamageOnWeapon2')          # у сущности id — на странице
         self.assertEqual(len(info['lost']), 5)
 
+    def test_the_line_takes_the_property_that_drops(self):
+        """Игра 1.0 оставила в таблице прежнее свойство без выпадения рядом с новым: имя, уровень, сторона, метки и
+        группа те же, веса у прежнего 0 («увеличение урона от чар» жезла — «больше урона от чар», 12.12.2026). Строка
+        обычных свойств берёт то, что выпадает; по словам текста выиграло бы прежнее — и строка получила бы id и числа
+        свойства, которого в игре нет. Без признака live (очернённые) правило не действует."""
+        spawn = lambda w: [{'tag': 'wand', 'weight': w}, {'tag': 'default', 'weight': 0}]  # noqa: E731
+        same = {'domain': 'item', 'generation_type': 'prefix', 'name': 'Glyphic', 'required_level': 70,
+                'groups': ['WeaponCasterDamagePrefix']}
+        mods = {'SpellDamageOnWeapon7': dict(same, stats=[{'id': 'spell_damage_+%'}], spawn_weights=spawn(0)),
+                'MoreSpellDamageOnWeapon7': dict(same, stats=[{'id': 'wand_mod_all_spell_damage_+%_final'}],
+                                                 spawn_weights=spawn(1))}
+        args = (pd.mod_index(mods), mods, 'Glyphic', 70, 'P', ['WeaponCasterDamagePrefix'], ['wand', 'default'],
+                '(47—51)% more Spell Damage')
+        self.assertEqual(pd.find_id(*args, live=True), ('MoreSpellDamageOnWeapon7', 1))
+        self.assertEqual(pd.find_id(*args), ('SpellDamageOnWeapon7', 1))
+        # веса нет ни у одного кандидата — правило никого не убирает
+        mods['MoreSpellDamageOnWeapon7']['spawn_weights'] = spawn(0)
+        self.assertEqual(pd.find_id(*args, live=True), ('SpellDamageOnWeapon7', 1))
+
     def test_page_without_the_model(self):
         with self.assertRaises(ValueError):
             pd.digest('Wands', '<html>no data</html>', None)
@@ -102,6 +121,73 @@ class DigestTest(unittest.TestCase):
             self.assertIn('CC BY-NC-SA 3.0', text)
             self.assertEqual(pd.main(['--pages', str(pages), '--sources', str(src), '--classes', 'Wands', '--out',
                                       str(Path(tmp) / 'again'), '--compare', str(out)]), 0)
+
+
+class EstimateTest(unittest.TestCase):
+    """Вес свойствам, которым poe2db своей оценки ещё не дал (на странице у них флаг таблицы игры 1): 11.12.2026 так
+    стояли все свойства, новые в игре 1.0, и шанс поймать «+1 к уровню умений приспешников» на скипетре выходил
+    «меньше 0,1%» при прежних 2,6%."""
+
+    def row(self, mid, lvl, side, w, text, fams=()):
+        return {'id': mid, 'name': mid, 'lvl': lvl, 'side': side, 'w': w, 'fams': list(fams), 'text': text}
+
+    def test_same_text_family_and_typical(self):
+        r = self.row
+        old = {'Sceptres': {'normal': [
+            r('MinionLevel1', 2, 'S', 750, '+1 to Level of all Minion Skills', ['GemLevel']),
+            r('MinionLevel2', 25, 'S', 500, '+2 to Level of all Minion Skills', ['GemLevel']),
+            r('SpellDmg1', 1, 'P', 1000, '(25—34)% increased Spell Damage', ['Caster']),
+            r('SpellDmg2', 8, 'P', 600, '(35—44)% increased Spell Damage', ['Caster']),
+            r('Quirk1', 15, 'S', 1, '(51—60)% increased Flammability Magnitude', ['Ignite'])]}}
+        new = {'Sceptres': {'normal': [
+            r('MinionLevelPrefix1', 2, 'P', 1, '+1 to Level of all Minion Skills', ['GemLevel']),
+            r('MinionLevelPrefix2', 25, 'P', 1, '+2 to Level of all Minion Skills', ['GemLevel']),
+            r('MinionLevelPrefix3', 55, 'P', 1, '+3 to Level of all Minion Skills', ['GemLevel']),
+            r('MoreSpell1', 1, 'P', 1, '(20—23)% more Spell Damage', ['Caster']),
+            r('MoreSpell2', 8, 'P', 1, '(24—26)% more Spell Damage', ['Caster']),
+            r('Wither1', 50, 'S', 1, '(19—29)% increased Withered Magnitude', ['Wither']),
+            r('Life1', 1, 'P', 1000, '+(10—19) to maximum Life', ['Life']),
+            r('Life2', 6, 'P', 800, '+(20—29) to maximum Life', ['Life']),
+            r('Res1', 1, 'S', 900, '+(6—10)% to Fire Resistance', ['Res']),
+            r('Quirk1', 15, 'S', 1, '(51—60)% increased Flammability Magnitude', ['Ignite']),
+            r('Elsewhere1', 5, 'S', 1, '(5—9)% increased Cast Speed', ['Cast'])]},
+            'Wands': {'normal': [r('Elsewhere1', 5, 'S', 700, '(5—9)% increased Cast Speed', ['Cast'])]}}
+        rep = pd.estimate(new, old)
+        got = {x['id']: (x['w'], x.get('est')) for x in new['Sceptres']['normal']}
+        # тот же текст: вес прежнего свойства того же уровня; ступени сверх прежних — вес последней
+        self.assertEqual((got['MinionLevelPrefix1'], got['MinionLevelPrefix2'], got['MinionLevelPrefix3']),
+                         ((750, 'same'), (500, 'same'), (500, 'same')))
+        # другой текст, та же группа: веса прежних свойств группы по ступеням
+        self.assertEqual((got['MoreSpell1'], got['MoreSpell2']), ((1000, 'family'), (600, 'family')))
+        # ни текста, ни группы: типичный вес первой ступени суффиксов страницы
+        self.assertEqual(got['Wither1'], (900, 'typical'))
+        # настоящие оценки не тронуты; флаг, что был и в прежней выжимке, остаётся флагом
+        self.assertEqual((got['Life1'], got['Life2'], got['Res1']), ((1000, None), (800, None), (900, None)))
+        self.assertEqual(got['Quirk1'], (1, None))
+        # свойство с флагом, у которого на другой странице настоящая оценка, — чужое для этого класса: из набора убрано
+        self.assertNotIn('Elsewhere1', got)
+        self.assertEqual(rep, {'Sceptres': {'same': 3, 'family': 2, 'typical': 1, 'foreign': 1}})
+
+    def test_family_with_several_old_lines_takes_the_median_by_tier(self):
+        r = self.row
+        old = {'Amulets': {'normal': [
+            r('Spell1', 5, 'S', 500, '+1 to Level of all Spell Skills', ['GemLevel']),
+            r('Spell2', 41, 'S', 250, '+2 to Level of all Spell Skills', ['GemLevel']),
+            r('Minion1', 5, 'S', 300, '+1 to Level of all Minion Skills', ['GemLevel']),
+            r('Minion2', 41, 'S', 150, '+2 to Level of all Minion Skills', ['GemLevel']),
+            r('Melee1', 5, 'S', 500, '+1 to Level of all Melee Skills', ['GemLevel'])]}}
+        new = {'Amulets': {'normal': [r('Trap1', 5, 'S', 1, '+1 to Level of all Trap Skills', ['GemLevel']),
+                                      r('Trap2', 41, 'S', 1, '+2 to Level of all Trap Skills', ['GemLevel']),
+                                      r('Known', 1, 'S', 1000, '+(6—10)% to Fire Resistance', ['Res'])]}}
+        pd.estimate(new, old)
+        self.assertEqual([(x['w'], x.get('est')) for x in new['Amulets']['normal'][:2]], [(500, 'family'), (250, 'family')])
+
+    def test_nothing_to_estimate(self):
+        r = self.row
+        pages = {'Rings': {'normal': [r('Life1', 1, 'P', 1000, '+(10—19) to maximum Life', ['Life'])]}}
+        self.assertEqual(pd.estimate(pages, {}), {})
+        self.assertEqual(pd.line_shape('(20—23)% more Spell Damage'), '#% more Spell Damage')
+        self.assertEqual(pd.line_shape('Flasks gain (0.3—0.35) charges per Second'), 'Flasks gain # charges per Second')
 
 
 if __name__ == '__main__':

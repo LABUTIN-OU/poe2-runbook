@@ -36,9 +36,11 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual([s['id'] for s in slots], list(places.IDS))
         self.assertEqual([s['name'] for s in slots][:3], ['Оружие', 'Вторая рука', 'Шлем'])
         weapon, off = slots[0], slots[1]
-        # в руки — что пускает таблица рук: посох и жезл — в оружие, фокус и щит — во вторую руку, скипетр — в обе
+        # в руки — что пускает таблица рук: посох и жезл — в оружие, фокус и щиты (в 1.0 — три класса) — во вторую руку,
+        # скипетр — в обе
         self.assertTrue({'Wand', 'Staff', 'Sceptre'} <= set(weapon['takes']) and 'Focus' not in weapon['takes'])
-        self.assertTrue({'Focus', 'Shield', 'Sceptre'} <= set(off['takes']) and 'Staff' not in off['takes'])
+        self.assertTrue({'Focus', 'TowerShield', 'Targe', 'CrestShield', 'Sceptre'} <= set(off['takes'])
+                        and 'Staff' not in off['takes'])
         self.assertEqual((weapon['hand'], off['hand']), ('main', 'off'))
         # пока план о месте молчит, в нём носят всё, что пускает игра
         self.assertEqual(wear(slots, 'weapon'), [(None, weapon['takes'], None)])
@@ -48,14 +50,17 @@ class PlacesTest(unittest.TestCase):
         goals = [{'id': 'w1', 'slot': 'weapon', 'title': 'любое', 'any': True, 'need': 'clearfell'},
                  {'id': 'w2', 'slot': 'weapon', 'title': 'Жезлы (Wand)', 'need': 'ascension'},
                  {'id': 'w3', 'slot': 'weapon', 'title': 'Гремящий скипетр (Rattling Sceptre)', 'use': 'ascension'},
-                 {'id': 'o1', 'slot': 'offhand', 'title': 'Щиты · Броня / Энергощит (Shield · Armour / Energy Shield)'},
+                 {'id': 'o1', 'slot': 'offhand', 'title': 'Гербовые щиты (CrestShield)'},
+                 {'id': 'b1', 'slot': 'body', 'title': 'Нательные доспехи · Энергощит (Body Armour · Energy Shield)'},
                  {'id': 'o2', 'slot': 'offhand', 'part': 'es', 'stat': 'es', 'min': 200, 'title': 'от 200', 'use': 'maps'},
                  {'id': 'h1', 'slot': 'helmet', 'title': 'любой', 'any': True}]
         slots = places.derive(CAT, goals, STEPS)
         # «любое» класса не называет — период берёт то, что назвали другие цели; скипетр — свой период с шага use
         self.assertEqual(wear(slots, 'weapon'), [(None, ['Wand'], None), ('ascension', ['Sceptre'], None)])
-        # группа с родом даёт и род; период только со статами носит то же, что прошлый
-        self.assertEqual(wear(slots, 'offhand'), [(None, ['Shield'], 'str_int_armour'), ('maps', ['Shield'], 'str_int_armour')])
+        # группа класса даёт класс (у гербовых щитов 1.0 один род — группа его не называет), группа с родом — и род;
+        # период только со статами носит то же, что прошлый
+        self.assertEqual(wear(slots, 'offhand'), [(None, ['CrestShield'], None), ('maps', ['CrestShield'], None)])
+        self.assertEqual(wear(slots, 'body'), [(None, ['Body Armour'], 'int_armour')])
         self.assertEqual(wear(slots, 'helmet'), [(None, ['Helmet'], None)])
 
     def test_hands_are_named_by_the_place(self):

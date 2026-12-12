@@ -27,6 +27,7 @@
   "Amulets/FourAmuletLake3": "r",
   "Amulets/FourAmuletLake4": "r",
   "Amulets/FourAmuletUnique1": "d",
+  "Amulets/FourAmuletUnique2": "n",
   "Armours/BodyArmours/FourBodyDex1": "n",
   "Armours/BodyArmours/FourBodyDex10": "n",
   "Armours/BodyArmours/FourBodyDex10Endgame": "n",
@@ -157,6 +158,7 @@
   "Armours/BodyArmours/FourBodyStrDexInt3": "r",
   "Armours/BodyArmours/FourBodyStrDexInt3Verisium9": "n",
   "Armours/BodyArmours/FourBodyStrDexIntBase": "d",
+  "Armours/BodyArmours/FourBodyStrDexUnique1": "n",
   "Armours/BodyArmours/FourBodyStrInt1": "n",
   "Armours/BodyArmours/FourBodyStrInt10": "n",
   "Armours/BodyArmours/FourBodyStrInt11": "n",
@@ -211,6 +213,7 @@
   "Armours/Boots/FourBootsDexInt4Endgame": "n",
   "Armours/Boots/FourBootsDexInt5": "n",
   "Armours/Boots/FourBootsDexInt6": "n",
+  "Armours/Boots/FourBootsDexUnique1": "n",
   "Armours/Boots/FourBootsInt1": "n",
   "Armours/Boots/FourBootsInt2": "n",
   "Armours/Boots/FourBootsInt2Cruel": "d",
@@ -604,6 +607,7 @@
   "Belts/FourBeltB2": "r",
   "Belts/FourBeltB3": "r",
   "Belts/FourBeltB4": "r",
+  "Belts/FourBeltUnique1": "n",
   "Quivers/FourQuiver1": "n",
   "Quivers/FourQuiver10": "n",
   "Quivers/FourQuiver11": "n",
@@ -658,8 +662,10 @@
   "Weapons/OneHandWeapons/Claws/FourClaw9": "d",
   "Weapons/OneHandWeapons/Daggers/FourDagger1": "n",
   "Weapons/OneHandWeapons/Daggers/FourDagger10": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger10Endgame": "n",
   "Weapons/OneHandWeapons/Daggers/FourDagger11": "n",
   "Weapons/OneHandWeapons/Daggers/FourDagger12": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger12Endgame": "n",
   "Weapons/OneHandWeapons/Daggers/FourDagger13": "n",
   "Weapons/OneHandWeapons/Daggers/FourDagger2": "n",
   "Weapons/OneHandWeapons/Daggers/FourDagger2Endgame": "n",
@@ -675,6 +681,7 @@
   "Weapons/OneHandWeapons/Daggers/FourDagger8": "n",
   "Weapons/OneHandWeapons/Daggers/FourDagger8Endgame": "n",
   "Weapons/OneHandWeapons/Daggers/FourDagger9": "n",
+  "Weapons/OneHandWeapons/Daggers/FourDagger9Endgame": "n",
   "Weapons/OneHandWeapons/Flails/FourFlail1": "r",
   "Weapons/OneHandWeapons/Flails/FourFlail10": "r",
   "Weapons/OneHandWeapons/Flails/FourFlail11": "r",
@@ -733,6 +740,7 @@
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear10Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear11": "d",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear12": "n",
+  "Weapons/OneHandWeapons/OneHandSpears/FourSpear12Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear13": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear2": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear2Cruel": "d",
@@ -758,9 +766,15 @@
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear9Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword1": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword10": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword10Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword11": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword12": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword12Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword13": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword14": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword14Endgame": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword15": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword1Unique": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword2": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword3": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword3Endgame": "n",
@@ -773,6 +787,7 @@
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword7Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword8": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword9": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword9Endgame": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre1": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre10": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre12": "n",
@@ -793,12 +808,15 @@
   "Weapons/OneHandWeapons/Wands/FourWand7": "d",
   "Weapons/OneHandWeapons/Wands/FourWand8": "d",
   "Weapons/OneHandWeapons/Wands/FourWand9": "n",
+  "Weapons/OneHandWeapons/Wands/FourWand9b": "n",
   "Weapons/OneHandWeapons/Wands/FourWandUnique1": "d",
   "Weapons/OneHandWeapons/Wands/FourWandUnique2": "d",
   "Weapons/TwoHandWeapons/Bows/FourBow1": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow10": "n",
+  "Weapons/TwoHandWeapons/Bows/FourBow10Endgame": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow11": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow12": "n",
+  "Weapons/TwoHandWeapons/Bows/FourBow12Endgame": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow13": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow2": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow2Cruel": "d",
@@ -828,6 +846,7 @@
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow11": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow12": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow13": "n",
+  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow13Endgame": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow14Endgame": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow2": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow2Cruel": "d",
@@ -842,6 +861,7 @@
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow5Cruel": "d",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow5Endgame": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow6": "n",
+  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow6Endgame": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow7": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow7Cruel": "d",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow7Endgame": "n",
@@ -849,10 +869,13 @@
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow8Cruel": "d",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow8Endgame": "n",
   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow9": "n",
+  "Weapons/TwoHandWeapons/Crossbows/FourCrossbow9Endgame": "n",
+  "Weapons/TwoHandWeapons/Crossbows/FourCrossbowUnique1": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff1": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff10": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff10Endgame": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff11": "n",
+  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff11Endgame": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff12": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff13": "d",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff2": "n",
@@ -919,17 +942,26 @@
   "Weapons/TwoHandWeapons/Talismans/Talisman9Endgame": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap1": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap10": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap10Endgame": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap11": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap12": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap12Endgame": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap13": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap13Endgame": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap2": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap3": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap3Endgame": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap4": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap4Endgame": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap5": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap5Endgame": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap6": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap6Endgame": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap7": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap8": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap8Endgame": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap9": "n",
+  "Weapons/TwoHandWeapons/Traps/FourTrap9Endgame": "n",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe1": "d",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe10": "r",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe11": "r",
@@ -972,9 +1004,17 @@
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMaceUnique1": "d",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword1": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword10": "r",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword10Endgame": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword11": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword12": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword12Endgame": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword13": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword14": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword14Endgame": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword15": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword15Endgame": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword16": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword17": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword2": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword3": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword3Endgame": "n",
@@ -987,7 +1027,10 @@
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword7": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword7Endgame": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword8": "n",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword9": "n"
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword9": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSwordUnique1": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSwordUnique2": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSwordUnique3": "n"
  },
  "more": [
   {
@@ -1006,11 +1049,17 @@
  ],
  "post": {
   "src": "https://pathofexile2.com/community/post/1420 — пост GGG «Full Release Item Filter Information» от 2026-12-11T00:21:42+00:00; списки сняты 2026-12-11 10:09:34 +0200 (work/after-release/ggg-1.0-item-lists.json)",
-  "date": "2026-12-11",
+  "date": "2026-12-12",
   "game": "1.0.0",
   "note": "Правки признака на день выхода 1.0, пока вики не обновилась (work/after-release/drops_from_post.py): убранные базы — d, новые — n. set — ключ базы: [было в снимке вики («-» — записи не было), стало, название, почему]. Когда снимок вики кладут заново под новую версию игры, этот блок убирают.",
-  "table": "catalog/sources/1.0.0.1/dat",
+  "table": "catalog/sources/1.0.0.2/dat",
   "set": {
+   "Amulets/FourAmuletUnique2": [
+    "-",
+    "n",
+    "Scarlet Pendant",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Armours/BodyArmours/FourBodyDex11": [
     "d",
     "n",
@@ -1269,6 +1318,12 @@
     "Lamellar Mail",
     "появилась в игре"
    ],
+   "Armours/BodyArmours/FourBodyStrDexUnique1": [
+    "-",
+    "n",
+    "Maji Platemail",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Armours/BodyArmours/FourBodyStrInt10": [
     "-",
     "n",
@@ -1358,6 +1413,12 @@
     "n",
     "Bladed Shoes",
     "появилась в игре"
+   ],
+   "Armours/Boots/FourBootsDexUnique1": [
+    "-",
+    "n",
+    "Featherweight Boots",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Armours/Boots/FourBootsInt4Cruel": [
     "n",
@@ -1899,6 +1960,12 @@
     "Stoic Crest Shield",
     "появилась в игре"
    ],
+   "Belts/FourBeltUnique1": [
+    "-",
+    "n",
+    "Loaded Belt",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/OneHandWeapons/Daggers/FourDagger1": [
     "r",
     "n",
@@ -1911,6 +1978,12 @@
     "Phantom Kris",
     "появилась в игре (была «Kris Knife»)"
    ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger10Endgame": [
+    "-",
+    "n",
+    "Spectral Kris",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/OneHandWeapons/Daggers/FourDagger11": [
     "r",
     "n",
@@ -1922,6 +1995,12 @@
     "n",
     "Charged Dirk",
     "появилась в игре (была «Arcane Dirk»)"
+   ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger12Endgame": [
+    "-",
+    "n",
+    "Storm Dagger",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Weapons/OneHandWeapons/Daggers/FourDagger13": [
     "r",
@@ -2013,6 +2092,12 @@
     "Mail Breaker",
     "появилась в игре"
    ],
+   "Weapons/OneHandWeapons/Daggers/FourDagger9Endgame": [
+    "-",
+    "n",
+    "Plate Piercer",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/OneHandWeapons/OneHandMaces/FourOneHandMace11": [
     "-",
     "n",
@@ -2055,6 +2140,12 @@
     "Striking Spear",
     "появилась в игре"
    ],
+   "Weapons/OneHandWeapons/OneHandSpears/FourSpear12Endgame": [
+    "-",
+    "n",
+    "Temple Spear",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/OneHandWeapons/OneHandSpears/FourSpear6Cruel": [
     "n",
     "d",
@@ -2079,6 +2170,12 @@
     "Runic Shortsword",
     "появилась в игре"
    ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword10Endgame": [
+    "-",
+    "n",
+    "Kalguuran Shortsword",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword11": [
     "d",
     "n",
@@ -2091,11 +2188,41 @@
     "Commander Sword",
     "появилась в игре"
    ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword12Endgame": [
+    "-",
+    "n",
+    "Imperial Sword",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword13": [
     "r",
     "n",
     "Falchion",
     "появилась в игре (была «Dark Blade»)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword14": [
+    "-",
+    "n",
+    "Gothic Sword",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword14Endgame": [
+    "-",
+    "n",
+    "Vampiric Sword",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword15": [
+    "-",
+    "n",
+    "Dark Blade",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword1Unique": [
+    "-",
+    "n",
+    "Temporal Blade",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword2": [
     "d",
@@ -2163,6 +2290,12 @@
     "Treasured Blade",
     "появилась в игре"
    ],
+   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword9Endgame": [
+    "-",
+    "n",
+    "Messer",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/OneHandWeapons/Sceptres/FourSceptre12": [
     "-",
     "n",
@@ -2181,6 +2314,18 @@
     "Frigid Wand",
     "появилась в игре"
    ],
+   "Weapons/OneHandWeapons/Wands/FourWand9b": [
+    "-",
+    "n",
+    "Searing Wand",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/TwoHandWeapons/Bows/FourBow10Endgame": [
+    "-",
+    "n",
+    "Chieftain Bow",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/TwoHandWeapons/Bows/FourBow11": [
     "d",
     "n",
@@ -2192,6 +2337,12 @@
     "n",
     "Greatbow",
     "появилась в игре (была «Double Limb Bow»)"
+   ],
+   "Weapons/TwoHandWeapons/Bows/FourBow12Endgame": [
+    "-",
+    "n",
+    "Warbow",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Weapons/TwoHandWeapons/Bows/FourBow13": [
     "d",
@@ -2235,11 +2386,23 @@
     "Esoteric Crossbow",
     "появилась в игре"
    ],
+   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow13Endgame": [
+    "-",
+    "n",
+    "Extravagant Crossbow",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/TwoHandWeapons/Crossbows/FourCrossbow5Cruel": [
     "n",
     "d",
     "Twin Crossbow",
     "убрана из игры"
+   ],
+   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow6Endgame": [
+    "-",
+    "n",
+    "Intricate Crossbow",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Weapons/TwoHandWeapons/Crossbows/FourCrossbow7Cruel": [
     "n",
@@ -2253,11 +2416,29 @@
     "Bleak Crossbow",
     "убрана из игры"
    ],
+   "Weapons/TwoHandWeapons/Crossbows/FourCrossbow9Endgame": [
+    "-",
+    "n",
+    "Infernal Crossbow",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/TwoHandWeapons/Crossbows/FourCrossbowUnique1": [
+    "-",
+    "n",
+    "Conscripted Instrument",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/TwoHandWeapons/Staves/FourQuarterstaff11": [
     "-",
     "n",
     "Anima Quarterstaff",
     "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff11Endgame": [
+    "-",
+    "n",
+    "Pious Quarterstaff",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Weapons/TwoHandWeapons/Staves/FourQuarterstaff12": [
     "-",
@@ -2331,6 +2512,12 @@
     "Lead Trap",
     "появилась в игре"
    ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap10Endgame": [
+    "-",
+    "n",
+    "Heavy Trap",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/TwoHandWeapons/Traps/FourTrap11": [
     "d",
     "n",
@@ -2343,11 +2530,23 @@
     "Clockwork Trap",
     "появилась в игре (была «Intricate Trap»)"
    ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap12Endgame": [
+    "-",
+    "n",
+    "Mechanised Trap",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/TwoHandWeapons/Traps/FourTrap13": [
     "d",
     "n",
     "Refined Trap",
     "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap13Endgame": [
+    "-",
+    "n",
+    "Masterwork Trap",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Weapons/TwoHandWeapons/Traps/FourTrap2": [
     "d",
@@ -2361,11 +2560,23 @@
     "Clamping Trap",
     "появилась в игре (была «Shrapnel Trap»)"
    ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap3Endgame": [
+    "-",
+    "n",
+    "Jaw Trap",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/TwoHandWeapons/Traps/FourTrap4": [
     "d",
     "n",
     "Urn Trap",
     "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap4Endgame": [
+    "-",
+    "n",
+    "Amphora Trap",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Weapons/TwoHandWeapons/Traps/FourTrap5": [
     "d",
@@ -2373,11 +2584,23 @@
     "Brazier Trap",
     "появилась в игре (была «Incense Trap»)"
    ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap5Endgame": [
+    "-",
+    "n",
+    "Arsonist's Trap",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/TwoHandWeapons/Traps/FourTrap6": [
     "d",
     "n",
     "Bladed Trap",
     "появилась в игре"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap6Endgame": [
+    "-",
+    "n",
+    "Lethal Trap",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Weapons/TwoHandWeapons/Traps/FourTrap7": [
     "d",
@@ -2391,11 +2614,23 @@
     "Conduit Trap",
     "появилась в игре (была «Spike Trap»)"
    ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap8Endgame": [
+    "-",
+    "n",
+    "Voltaic Trap",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/TwoHandWeapons/Traps/FourTrap9": [
     "d",
     "n",
     "Snare Trap",
     "появилась в игре (была «Coiled Trap»)"
+   ],
+   "Weapons/TwoHandWeapons/Traps/FourTrap9Endgame": [
+    "-",
+    "n",
+    "Hook Trap",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace11": [
     "d",
@@ -2439,6 +2674,12 @@
     "Corroded Longsword",
     "появилась в игре"
    ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword10Endgame": [
+    "-",
+    "n",
+    "Ancestral Sword",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword11": [
     "-",
     "n",
@@ -2451,11 +2692,53 @@
     "Twilight Longsword",
     "появилась в игре (была «Regalia Longsword»)"
    ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword12Endgame": [
+    "-",
+    "n",
+    "Ornate Longsword",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
    "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword13": [
     "d",
     "n",
     "Montante",
     "появилась в игре (была «Ultra Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword14": [
+    "-",
+    "n",
+    "Regalia Longsword",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword14Endgame": [
+    "-",
+    "n",
+    "Holy Longsword",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword15": [
+    "-",
+    "n",
+    "Dread Longsword",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword15Endgame": [
+    "-",
+    "n",
+    "Tyrant Blade",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword16": [
+    "-",
+    "n",
+    "Greatsword",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword17": [
+    "-",
+    "n",
+    "Montante",
+    "появилась в игре (новая запись таблицы игры)"
    ],
    "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword2": [
     "d",
@@ -2534,6 +2817,24 @@
     "n",
     "Arming Longsword",
     "появилась в игре (была «Keen Greatsword»)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSwordUnique1": [
+    "-",
+    "n",
+    "Covetous Blade",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSwordUnique2": [
+    "-",
+    "n",
+    "Cursed Blade",
+    "появилась в игре (новая запись таблицы игры)"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSwordUnique3": [
+    "-",
+    "n",
+    "Primordial Blade",
+    "появилась в игре (новая запись таблицы игры)"
    ]
   }
  }

@@ -23,6 +23,7 @@ import gamedata  # noqa: E402
 import i18n  # noqa: E402
 import test_buildplan as tb  # noqa: E402
 from i18n import tr  # noqa: E402
+import pinned  # noqa: E402
 
 REAL = HERE.parent / 'catalog' / 'data'
 
@@ -199,7 +200,15 @@ class BoundTest(unittest.TestCase):
         label = gamedata.line_text(self.cat, key) if lang == 'ru' else gamedata.line_text(self.cat, key, lang)
         return i18n.fill(label, bound, gamedata.prop_plus(self.cat, gamedata.prop_id(self.cat, key)), lang)
 
+    def world(self, cat):
+        """Проверка — на каталоге cat (а не на текущем): его строки с одним «#»."""
+        self.cat = cat
+        self.keys = [k for k in gamedata.affix_lines(cat) if gamedata.line_text(cat, k).count('#') == 1]
+
+    @pinned.world
     def test_eighteen_russian_lines_after_a_preposition(self):
+        """Мир 0.5.5.10 (каталог по папке, pinned): русских строк свойств, где «#» стоит сразу за «на» или «с», — 18."""
+        self.world(pinned.catalog())
         after = [k for k in self.keys if i18n.bound_word(gamedata.line_text(self.cat, k)) in i18n.bound_after('ru')]
         self.assertEqual(len(after), 18)
         for k in after:
@@ -216,6 +225,53 @@ class BoundTest(unittest.TestCase):
                   'Удары атаками с минимум 15% шансом могут наложить Разрез'),
                  ('Здоровье похищается на #% быстрее', '7%', False, 'Здоровье похищается на максимум 7% быстрее'),
                  ('На #% быстрее активация проклятия', '15%', True, 'На минимум 15% быстрее активация проклятия')]  # «На» с заглавной
+        for text, num, low, want in cases:
+            bound = gamedata.inline_from(num) if low else gamedata.inline_up_to(num)
+            self.assertEqual(self.shown(self.line(text), 'ru', bound), want)
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_twenty_four_russian_lines_after_a_preposition_in_1_0(self):
+        """Пара к test_eighteen_russian_lines_after_a_preposition на текущих данных игры 1.0 (каталог 1.0.0.2-early от
+        12.12.2026 02:01: строки — lang-ru.json из файлов Exiled Exchange 2 под 1.0.0.2, тексты новых свойств — описания игры
+        stat_descriptions 1.0.0.2). Таких строк 24: из 18 прежних ушла одна (шанс наложить Разрез —
+        chance_to_inflict_incision_on_attack_hit_%), пришли семь — «На #% больше урона от чар» у жезла, посоха и фокуса
+        (в 1.0 вместо «увеличения урона чарами», mods-1.0.md), расселина, дополнительный снаряд атак луком, два снаряда чар
+        и повторный заряд помех. Все 24 программа пишет вторым видом: «на минимум 15%», «с максимум 7%» — без «от» и «до».
+        «Помехи с #%превосходящим шансом…» без пробела за «%» — так строка написана в самой игре (stat_descriptions 1.0.0.2:
+        «с {0}%[Surpassing|превосходящим шансом]»), программа её не правит. Остаточная волна в 1.0 пишется иначе — число
+        в начале строки («{0}% у превосходящему шансу для используемых вами умений мощных ударов вызвать остаточную волну»,
+        stat_descriptions 1.0.0.2, одно написание; так, с «у», строка написана в игре): она идёт первым видом, «от 15%»."""
+        after = [k for k in self.keys if i18n.bound_word(gamedata.line_text(self.cat, k)) in i18n.bound_after('ru')]
+        self.assertEqual(len(after), 24)
+        for k in after:
+            pct = '#%' in gamedata.line_text(self.cat, k)
+            low = self.shown(k, 'ru', gamedata.inline_from('15%' if pct else '15'))
+            top = self.shown(k, 'ru', gamedata.inline_up_to('7%' if pct else '7'))
+            self.assertIn('минимум 15', low)
+            self.assertIn('максимум 7', top)
+            self.assertNotIn('от 15', low)
+            self.assertNotIn('до 7', top)
+        self.assertNotIn('chance_to_inflict_incision_on_attack_hit_%', after)
+        new = {'wand_mod_all_spell_damage_+%_final': 'На минимум 15% больше урона от чар',
+               'staff_mod_all_spell_damage_+%_final': 'На минимум 15% больше урона от чар',
+               'foci_mod_all_spell_damage_+%_final': 'На минимум 15% больше урона от чар',
+               'skill_additional_fissure_chance_%':
+                   'Создающие расселины умения с минимум 15% шансом могут создать дополнительную расселину',
+               'chance_to_fire_1_additional_projectile_%_with_rollover_with_bow_attacks':
+                   'Атаки луком с минимум 15% превосходящим шансом могут выпустить дополнительный снаряд',
+               'spell_skills_fire_2_additional_projectiles_final_chance_%':
+                   'Умения чар с минимум 15% шансом могут выпустить 2 дополнительных снаряда',
+               'hazard_rearm_surpassing_%_chance': 'Помехи с минимум 15%превосходящим шансом могут повторно зарядиться'}
+        self.assertEqual({k: self.shown(k, 'ru', gamedata.inline_from('15%')) for k in new}, new)
+        self.assertEqual(self.shown('wand_mod_all_spell_damage_+%_final', 'ru', gamedata.inline_up_to('7%')),
+                         'На максимум 7% больше урона от чар')
+        self.assertNotIn('your_slam_aftershock_chance_%', after)
+        self.assertEqual(self.shown('your_slam_aftershock_chance_%', 'ru', gamedata.inline_from('15%')),
+                         'от 15% у превосходящему шансу для используемых вами умений мощных ударов вызвать остаточную волну')
+        cases = [('Союзники в вашем присутствии наносят увеличенный на #% урон', '15%', True,
+                  'Союзники в вашем присутствии наносят увеличенный на минимум 15% урон'),
+                 ('Здоровье похищается на #% быстрее', '7%', False, 'Здоровье похищается на максимум 7% быстрее'),
+                 ('На #% быстрее активация проклятия', '15%', True, 'На минимум 15% быстрее активация проклятия')]
         for text, num, low, want in cases:
             bound = gamedata.inline_from(num) if low else gamedata.inline_up_to(num)
             self.assertEqual(self.shown(self.line(text), 'ru', bound), want)

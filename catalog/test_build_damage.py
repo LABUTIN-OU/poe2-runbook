@@ -98,5 +98,185 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(mons['Metadata/Monsters/Baron/BaronBossHumanFormMap']['life'], 297)
 
 
+class IntoTest(unittest.TestCase):
+    """Какие таблицы какой части берёт сборка каталога (build_into) — без настоящих таблиц: папки версий пусты, сам
+    счёт (build) подменён и только называет, что ему дали."""
+
+    def run_into(self, version, tables, base=None, calc=None):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            project, folder, sources = Path(tmp) / 'p', Path(tmp) / 'cat', Path(tmp) / 'src'
+            for v in tables:
+                (project / 'work' / 'bestiary' / 'gamedata' / v).mkdir(parents=True)
+            folder.mkdir()
+            sources.mkdir()
+            if base:
+                (sources / 'early.json').write_text(json.dumps({'base': base}), encoding='utf-8')
+            if calc:
+                (folder / 'bosses.json.gz').write_bytes(gzip.compress(json.dumps({'game': calc}).encode('utf-8')))
+            got = {}
+
+            def fake(tables, catalog, extra=None, game=None, sources=None, level_tables=None, boss_tables=None,
+                     marks=None):
+                got.update(skills=Path(tables).name, levels=Path(level_tables).name, bosses=Path(boss_tables).name,
+                           game=game, marks=marks)
+                return {'version': 1}, {'skills': 5, 'minions': 2, 'monsters': 3, 'bosses': 1, 'missing': []}
+            with mock.patch.object(build_damage, 'build', fake):
+                line = build_damage.build_into(project, version, folder, sources)
+            return got, line, (folder / 'damage.json.gz').is_file()
+
+    def test_full_version_one_set_of_tables(self):
+        got, line, made = self.run_into('1.0.0.3', ['1.0.0.3', '0.5.5.10'], calc='1.0.0.3')
+        self.assertEqual((got['skills'], got['levels'], got['bosses'], got['game']), ('1.0.0.3',) * 4)
+        self.assertTrue(made)
+        self.assertTrue(line.startswith('урон: таблицы 1.0.0.3 — умений 5, призывов со связью 2'), line)
+
+    def test_early_before_the_patch_tables(self):
+        """Таблиц патча ещё нет: всё по таблицам прежней полной версии, строка — как раньше."""
+        got, line, _ = self.run_into('1.0.0.2-early', ['0.5.5.10'], base='0.5.5.10', calc='0.5.5.10')
+        self.assertEqual((got['skills'], got['levels'], got['bosses']), ('0.5.5.10',) * 3)
+        self.assertIn('урон: таблицы 0.5.5.10 (ранний каталог: таблицы той версии) — умений 5', line)
+
+    def test_early_with_the_patch_tables(self):
+        """Таблицы патча выгружены: умения — по-прежнему по таблицам версии камней (11.12.2026: по таблицам 1.0 при
+        камнях 0.5.5 пропали 29 умений и связь 10 призывов из 16), таблица по уровню монстра — патча, боссы — версии
+        расчёта ударов."""
+        got, line, _ = self.run_into('1.0.0.2-early', ['0.5.5.10', '1.0.0.2'], base='0.5.5.10', calc='0.5.5.10')
+        self.assertEqual((got['skills'], got['levels'], got['bosses'], got['game']),
+                         ('0.5.5.10', '1.0.0.2', '0.5.5.10', '0.5.5.10'))
+        self.assertEqual(got['marks'], {'levels': '1.0.0.2', 'bosses': '0.5.5.10'})
+        self.assertIn('умения — по таблицам версии камней; по уровню монстра и опыт — 1.0.0.2; боссы — 0.5.5.10', line)
+        got, _line, _ = self.run_into('1.0.0.2-early', ['0.5.5.10', '1.0.0.2'], base='0.5.5.10', calc='1.0.0.2')
+        self.assertEqual((got['skills'], got['levels'], got['bosses']), ('0.5.5.10', '1.0.0.2', '1.0.0.2'))
+
+    def test_early_without_the_gem_version_tables(self):
+        """Таблиц версии камней нет: умения считаются по таблицам патча — и строка говорит об этом прямо."""
+        got, line, _ = self.run_into('1.0.0.2-early', ['1.0.0.2'], base='0.5.5.10', calc='0.5.5.10')
+        self.assertEqual((got['skills'], got['levels'], got['bosses']), ('1.0.0.2',) * 3)
+        self.assertIn('ТАБЛИЦ ВЕРСИИ КАМНЕЙ 0.5.5.10 НЕТ', line)
+
+    def test_early_with_gems_of_the_patch(self):
+        """Камни раннего каталога взяты из таблиц игры патча (early.json, parts.gems — catalog/dat_gems.py): умения
+        считаются по таблицам патча — по таблицам 0.5.5.10 у 430 умений 1.0 не было бы чисел."""
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            project, folder, sources = Path(tmp) / 'p', Path(tmp) / 'cat', Path(tmp) / 'src'
+            for v in ('0.5.5.10', '1.0.0.2'):
+                (project / 'work' / 'bestiary' / 'gamedata' / v).mkdir(parents=True)
+            folder.mkdir()
+            sources.mkdir()
+            (sources / 'early.json').write_text(json.dumps({'base': '0.5.5.10', 'parts': {'gems': '1.0.0.2'}}),
+                                                encoding='utf-8')
+            (folder / 'bosses.json.gz').write_bytes(gzip.compress(json.dumps({'game': '0.5.5.10'}).encode('utf-8')))
+            got = {}
+
+            def fake(tables, catalog, extra=None, game=None, sources=None, level_tables=None, boss_tables=None,
+                     marks=None):
+                got.update(skills=Path(tables).name, levels=Path(level_tables).name, bosses=Path(boss_tables).name)
+                return {'version': 1}, {'skills': 5, 'minions': 2, 'monsters': 3, 'bosses': 1, 'missing': []}
+            with mock.patch.object(build_damage, 'build', fake):
+                line = build_damage.build_into(project, '1.0.0.2-early', folder, sources)
+        self.assertEqual(got, {'skills': '1.0.0.2', 'levels': '1.0.0.2', 'bosses': '0.5.5.10'})
+        self.assertNotIn('ТАБЛИЦ ВЕРСИИ КАМНЕЙ', line)
+        self.assertEqual(build_damage.gem_game(None), None)
+
+    def test_base_variant_of_a_summoned_monster(self):
+        """1.0: у призванного скелета варианты восхождений с тем же именем — связь призыва идёт к базовому."""
+        f = build_damage.base_variant
+        m = 'Metadata/Monsters/Skeletons/PlayerSummoned/'
+        self.assertEqual(f([m + 'SkeletonArcherPlayerSummoned', m + 'SkeletonArcherPlayerSummonedInfernalist',
+                            m + 'SkeletonArcherPlayerSummonedLich', m + 'SkeletonArcherPlayerSummonedExaltedDead']),
+                         m + 'SkeletonArcherPlayerSummoned')
+        self.assertEqual(f([m + 'SkeletonBrutePlayerSummonedInfernalist', m + 'SkeletonBrutePlayerSummoned_',
+                            m + 'SkeletonBrutePlayerSummonedExaltedDead']), m + 'SkeletonBrutePlayerSummoned_')
+        self.assertIsNone(f([m + 'WolfPlayerSummonedA', m + 'WolfPlayerSummonedB']))     # базового нет — связи нет
+        self.assertIsNone(f([m + 'X', m + 'X_']))                                        # два равноправных
+
+    def test_no_tables_no_part(self):
+        got, line, made = self.run_into('1.0.0.2-early', [], base='0.5.5.10')
+        self.assertEqual(got, {})
+        self.assertFalse(made)
+        self.assertIn('урон: таблиц игры нет', line)
+
+    def test_missing_gem_skills_are_named_in_the_line(self):
+        from unittest import mock
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            project, folder = Path(tmp) / 'p', Path(tmp) / 'cat'
+            (project / 'work' / 'bestiary' / 'gamedata' / '1.0.0.3').mkdir(parents=True)
+            folder.mkdir()
+            fake = lambda *a, **k: ({'version': 1}, {'skills': 5, 'minions': 2, 'monsters': 3, 'bosses': 1,   # noqa: E731
+                                                     'missing': ['A', 'B']})
+            with mock.patch.object(build_damage, 'build', fake):
+                line = build_damage.build_into(project, '1.0.0.3', folder, None)
+        self.assertIn('умений 5, умений камней нет в таблицах — 2, призывов со связью 2', line)
+
+
+PATCH = '1.0.0.2'
+PATCH_TABLES = ROOT / 'work' / 'bestiary' / 'gamedata' / PATCH if ROOT else None
+
+
+@unittest.skipUnless(TABLES and TABLES.is_dir() and PATCH_TABLES and PATCH_TABLES.is_dir()
+                     and (ROOT / 'catalog' / 'data' / VERSION / 'bosses.json.gz').is_file(),
+                     'нет таблиц игры 0.5.5.10 и 1.0.0.2 рядом (work/bestiary/gamedata) или каталога 0.5.5.10')
+class EarlyRealTest(unittest.TestCase):
+    """Ранний каталог на настоящих таблицах: камни и боссы — каталога 0.5.5.10, таблицы патча — 1.0.0.2."""
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        import tempfile
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.folder, sources = Path(cls.tmp.name) / 'cat', Path(cls.tmp.name) / 'src'
+        cls.folder.mkdir()
+        sources.mkdir()
+        for name in ('gems.json', 'bosses.json.gz'):
+            shutil.copyfile(ROOT / 'catalog' / 'data' / VERSION / name, cls.folder / name)
+        (sources / 'early.json').write_text(json.dumps({'base': VERSION}), encoding='utf-8')
+        # ярлыки наборов статов умений — из выгрузки версии камней (skills.json): ранний каталог копирует её в свои
+        # источники (catalog/refresh.py, make_early); нет её рядом — умения сверяются без ярлыков
+        labels = ROOT / 'catalog' / 'sources' / VERSION / 'skills.json'
+        cls.labels = labels.is_file()
+        if cls.labels:
+            shutil.copyfile(labels, sources / 'skills.json')
+        cls.line = build_damage.build_into(ROOT, PATCH + '-early', cls.folder, sources)
+        cls.body = json.loads(gzip.decompress((cls.folder / 'damage.json.gz').read_bytes()).decode('utf-8'))
+        cls.full = json.loads(gzip.decompress(
+            (ROOT / 'catalog' / 'data' / VERSION / 'damage.json.gz').read_bytes()).decode('utf-8'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_skills_and_minions_as_in_the_gem_version(self):
+        """Умения, связи призывов, монстры и боссы — те же, что в каталоге версии камней: ни одно не пропало."""
+        for part in ('skills', 'minions', 'monsters', 'bosses', 'rarity'):
+            if part == 'skills' and not self.labels:
+                self.assertEqual(sorted(self.body[part]), sorted(self.full[part]), part)
+                continue
+            self.assertEqual(self.body[part], self.full[part], part)
+        self.assertEqual(len(self.body['minions']), 16)
+
+    def test_experience_of_the_patch(self):
+        """Опыт монстра — таблицы патча: 1.0 подняла его на уровнях 25–66 (27-й: 1252 → 1377, 50-й: 8439 → 9703),
+        до 25-го и после 66-го он прежний; остальные столбцы таблицы уровня не менялись."""
+        new, old = self.body['levels'], self.full['levels']
+        self.assertEqual((new['experience'][26], new['experience'][49]), (1377, 9703))
+        self.assertEqual((old['experience'][26], old['experience'][49]), (1252, 8439))
+        self.assertEqual([i + 1 for i, (a, b) in enumerate(zip(old['experience'], new['experience'])) if a != b],
+                         list(range(25, 67)))
+        for col in new:
+            if col != 'experience':
+                self.assertEqual(new[col], old[col], col)
+
+    def test_marks_and_line(self):
+        self.assertEqual((self.body['game'], self.body.get('levelsGame'), self.body.get('bossesGame')),
+                         (VERSION, PATCH, None))
+        self.assertIn('урон: таблицы 0.5.5.10 (ранний каталог: умения — по таблицам версии камней; по уровню монстра и '
+                      'опыт — 1.0.0.2; боссы — 0.5.5.10) — умений 1360, призывов со связью 16', self.line)
+
+
 if __name__ == '__main__':
     unittest.main()

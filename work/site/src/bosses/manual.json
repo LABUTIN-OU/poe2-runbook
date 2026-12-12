@@ -100,6 +100,14 @@
    "ids": [
     "Metadata/Monsters/TumourMonsters/Statue07/QimarMonstrosity"
    ]
+  },
+  "boss-the-beast": {
+   "ids": [
+    "Metadata/Monsters/TheBeast/Phase1/TheBeastPhase1",
+    "Metadata/Monsters/TheBeast/Phase2/TheBeastPhase2_",
+    "Metadata/Monsters/TheBeast/Phase3/TheBeastPhase3"
+   ],
+   "forms": true
   }
  },
  "monsters": {
@@ -364,6 +372,7 @@
   }
  },
  "her": [
+  "Metadata/Monsters/Asala/AsalaDreamBoss",
   "Metadata/Monsters/Balbala/BalbalaMAP",
   "Metadata/Monsters/Bird2/MutantBird2Map",
   "Metadata/Monsters/GreatWhiteOne/GreatWhiteOne",
@@ -378,12 +387,15 @@
   "Metadata/Monsters/LeagueIncursionNew/Doctor/MechaQueenOfFilfthTierMAP_",
   "Metadata/Monsters/MarakethSanctumTrial/Boss/Shakari/ShakariDuoMAP_",
   "Metadata/Monsters/MarakethSanctumTrial/Boss/Shakari/ShakariMap_",
+  "Metadata/Monsters/MidWifeandBaby/Midwife/MidwifeBoss",
+  "Metadata/Monsters/MidWifeandBaby/Midwife/MidwifeBossMAP_",
   "Metadata/Monsters/PrecursorReactorGuardians/GeneticsScientists/GeneticsScientistFemale",
   "Metadata/Monsters/ReaperBoss/EzomyteReaperBoss",
   "Metadata/Monsters/SerpentClanMonster/SerpentClanCasterBoss",
   "Metadata/Monsters/SerpentClanMonster/SerpentClanCasterBossMap",
   "Metadata/Monsters/SirenMonster/SirenBoss",
   "Metadata/Monsters/SirenMonster/SirenBossMAP_",
+  "Metadata/Monsters/TwilightCountessOrder/CountessDreamBoss",
   "Metadata/Monsters/VaalMonsters/Living/BloodPriests/VaalBloodPriestessBossMAP_",
   "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatziAzmeri",
   "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatziAzmeriMap_",

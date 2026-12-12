@@ -3,7 +3,7 @@
 # Copyright © 2026 Sergei Labutin
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
 """Группы баз из данных игры (gamedata.base_groups): цель-предмет называет не одну базу, а любую базу класса
-(«Скипетры (Sceptre)») или любую базу класса одного рода («Щиты · Броня / Энергощит (…)»). Группы даёт игра — ни
+(«Скипетры (Sceptre)») или любую базу класса одного рода («Шлемы · Энергощит (…)»). Группы даёт игра — ни
 одной не заводит автор; по ним узнаётся надетый и скопированный предмет, берутся рисунок, образец для фильтра и база
 для крафта, название показывается на языке страницы. Запуск: python -m unittest planner.test_basegroups"""
 import os
@@ -22,7 +22,7 @@ import itemcopy  # noqa: E402
 import slotwear  # noqa: E402
 
 SCEPTRES = 'Скипетры (Sceptre)'
-CREST = 'Щиты · Броня / Энергощит (Shield · Armour / Energy Shield)'
+CREST = 'Гербовые щиты (CrestShield)'      # игра 1.0: гербовые щиты — свой класс, у его баз один род (str_int_armour)
 STEPS = [{'id': 'start', 'zone': 'G1_1', 'name': 'Берег'}, {'id': 'trial', 'zone': 'G1_2', 'name': 'Испытание'},
          {'id': 'after', 'zone': 'G1_4', 'name': 'После вознесения'}]
 
@@ -44,7 +44,7 @@ class BaseGroupTest(unittest.TestCase):
         raw = {'title': 'проба', 'steps': STEPS, 'slots': [
             {'id': 'weapon', 'name': 'Оружие', 'wear': [{'classes': ['Wand']}]},
             {'id': 'offhand', 'name': 'Вторая рука', 'wear': [
-                {'classes': ['Sceptre']}, {'from': 'after', 'classes': ['Shield'], 'kind': 'str_int_armour'}]}],
+                {'classes': ['Sceptre']}, {'from': 'after', 'classes': ['CrestShield'], 'kind': 'str_int_armour'}]}],
             'goals': [{'id': 'off-sc', 'slot': 'offhand', 'title': title, 'need': 'trial'},
                       {'id': 'off-sh', 'slot': 'offhand', 'title': CREST, 'use': 'after', 'need': 'after'},
                       {'id': 'w-any', 'slot': 'weapon', 'title': 'любое', 'any': True, 'need': 'start'}]}
@@ -58,10 +58,13 @@ class BaseGroupTest(unittest.TestCase):
         self.assertEqual(rows['Sceptre'], [{'name': SCEPTRES, 'spec': 'Sceptre', 'n': len(found('Sceptre'))}])
         self.assertEqual([r['name'] for r in rows['Focus']], ['Фокусы (Focus)'])          # один род — группа рода не нужна
         # у доспехов — ещё по группе на род, в порядке баз защиты этапа
-        self.assertEqual([r['spec'] for r in rows['Shield']],
-                         ['Shield', 'Shield str_armour', 'Shield str_dex_armour', 'Shield str_int_armour'])
-        self.assertIn(CREST, [r['name'] for r in rows['Shield']])
+        self.assertEqual([r['spec'] for r in rows['Helmet']],
+                         ['Helmet', 'Helmet str_armour', 'Helmet dex_armour', 'Helmet int_armour', 'Helmet str_dex_armour',
+                          'Helmet str_int_armour', 'Helmet dex_int_armour'])
         self.assertEqual(len(rows['Body Armour']), 7)
+        # щиты 1.0 — три класса, у баз каждого один род (таблицы игры 1.0.0.2: род базы — класс): только группа класса
+        self.assertEqual([[r['name'] for r in rows[c]] for c in ('TowerShield', 'Targe', 'CrestShield')],
+                         [['Ростовые щиты (TowerShield)'], ['Тарджеты (Targe)'], [CREST]])
         # названия не повторяются и читаются обратно в своё описание базы
         names = [r['name'] for rs in rows.values() for r in rs]
         self.assertEqual(len(names), len(set(names)))
@@ -71,15 +74,16 @@ class BaseGroupTest(unittest.TestCase):
                 self.assertGreater(r['n'], 0)
 
     def test_which_bases_a_group_means(self):
-        exact, recs = gamedata.named_bases(self.cat, SCEPTRES, ['Sceptre', 'Shield'])
+        exact, recs = gamedata.named_bases(self.cat, SCEPTRES, ['Sceptre', 'CrestShield'])
         self.assertFalse(exact)
         self.assertEqual({b['name'] for b in recs}, {gamedata.english(r['name']) for r in buildplan.class_bases(self.cat)['Sceptre']})
-        # группа рода — те же базы, что называет общее название «Гербовый щит (Crest Shield)», но по данным игры
-        crest = {b['name'] for b in gamedata.named_bases(self.cat, CREST, ['Shield'])[1]}
+        # группа класса гербовых щитов — те же базы, что называет общее название «Гербовый щит (Crest Shield)», но по
+        # данным игры
+        crest = {b['name'] for b in gamedata.named_bases(self.cat, CREST, ['CrestShield'])[1]}
         self.assertTrue(crest and all('Crest Shield' in n for n in crest))
-        self.assertEqual(crest, {b['name'] for b in gamedata.named_bases(self.cat, 'Гербовый щит (Crest Shield)', ['Shield'])[1]})
+        self.assertEqual(crest, {b['name'] for b in gamedata.named_bases(self.cat, 'Гербовый щит (Crest Shield)', ['CrestShield'])[1]})
         # группа класса, которого слот не носит, — пусто; база осталась базой, общее название — общим
-        self.assertEqual(gamedata.named_bases(self.cat, SCEPTRES, ['Shield']), (False, []))
+        self.assertEqual(gamedata.named_bases(self.cat, SCEPTRES, ['CrestShield']), (False, []))
         self.assertEqual(gamedata.named_bases(self.cat, 'Гремящий скипетр (Rattling Sceptre)')[0], True)
         self.assertIsNone(gamedata.group_spec(self.cat, 'Гербовый щит (Crest Shield)'))
         self.assertIsNone(gamedata.group_spec(self.cat, 'любой'))
@@ -93,7 +97,7 @@ class BaseGroupTest(unittest.TestCase):
     def test_plan_reads_a_group_goal(self):
         raw = gamedata.with_facts(self.cat, self.plan())
         by = {g['id']: g for g in raw['goals']}
-        self.assertEqual((by['off-sc'].get('spec'), by['off-sh'].get('spec')), ('Sceptre', 'Shield str_int_armour'))
+        self.assertEqual((by['off-sc'].get('spec'), by['off-sh'].get('spec')), ('Sceptre', 'CrestShield'))
         self.assertIsNone(by['w-any'].get('spec'))
         # рисунок — базы группы, что падает к шагу цели; уровня зоны «падает с» у группы нет
         icons = {b.get('icon') for b in gamedata.group_bases(self.cat, 'Sceptre')}
@@ -160,17 +164,20 @@ class BaseGroupTest(unittest.TestCase):
         self.assertNotEqual(skill(item('Stoic Sceptre', 'Скипетр стоика', 'Sceptre', ['sceptre', 'onehand'])), 'done')
 
     def test_craft_names_any_base_of_the_group(self):
-        at = {'slots': [{'id': 'offhand', 'specs': ['Shield str_int_armour']}]}
+        at = {'slots': [{'id': 'offhand', 'specs': ['CrestShield str_int_armour']}]}
         goals = [{'id': 'off-sh', 'slot': 'offhand', 'title': CREST}]
         (cls, kind, bases, family), = craftplan._period(self.cat, at, 'offhand', ['off-sh'], goals)
-        self.assertEqual((cls, kind, family), ('Shield', 'str_int_armour', None))
+        # группа класса рода не называет: у гербовых щитов 1.0 он один — у всех баз группы
+        self.assertEqual((cls, kind, family), ('CrestShield', None, None))
         self.assertTrue(bases and all('str_int_armour' in b['tags'] for b in bases))
 
     def test_group_name_on_every_page_language(self):
         de = i18n.Names('de', self.cat)
-        self.assertEqual(de.game('Shield · Armour / Energy Shield'),
-                         '%s · %s / %s (Shield · Armour / Energy Shield)' % (
-                             herostats_word(self.cat, 'Shield', 'de'), stat_word(self.cat, 'armour', 'de'), stat_word(self.cat, 'es', 'de')))
+        self.assertEqual(de.game('Body Armour · Armour / Energy Shield'),
+                         '%s · %s / %s (Body Armour · Armour / Energy Shield)' % (
+                             herostats_word(self.cat, 'Body Armour', 'de'), stat_word(self.cat, 'armour', 'de'),
+                             stat_word(self.cat, 'es', 'de')))
+        self.assertEqual(de.game('CrestShield'), '%s (CrestShield)' % herostats_word(self.cat, 'CrestShield', 'de'))
         self.assertEqual(de.game('Sceptre'), '%s (Sceptre)' % herostats_word(self.cat, 'Sceptre', 'de'))
         self.assertEqual(i18n.Names('en', self.cat).game('Sceptre'), 'Sceptre')
         # страница «Билд» получает группы вместе с базами по классам

@@ -109,10 +109,11 @@ class DataTest(unittest.TestCase):
         pack = build.build_lang('', stats, {})
         self.assertEqual(pack['anoint'], {'line': 'Allocates {0}', 'nodes': {'2': 'Dominion', '3': 'Bull'}})
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
+    @pinned.world
     def test_real_data_names_splintering_force_and_its_recipe(self):
-        cat = gamedata.load(ROOT / 'catalog' / 'data')
-        geo = treeplan.load_geo(ROOT / 'planner' / 'static' / 'tree.json')
+        """Мир 0.5.5.10 (каталог и дерево по папкам, pinned): копия амулета — из клиента 0.5.5."""
+        cat = pinned.catalog()
+        geo = treeplan.load_geo(pinned.static() / 'tree.json')
         if not ((cat or {}).get('lang') or {}).get('ru', {}).get('anoint') or not geo.get('anoint'):
             self.skipTest('каталог или карта дерева без узлов зачарования')
         item = itemcopy.parse(AMULET.format(node='Разбивающая сила'))
@@ -133,6 +134,36 @@ class DataTest(unittest.TestCase):
         # строки без зачарования — ничего
         self.assertEqual(anoint.on_item(cat, geo, itemcopy.parse(PLAIN_AMULET)), [])
 
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_real_data_names_armed_force_in_1_0(self):
+        """Пара к test_real_data_names_splintering_force_and_its_recipe и AvailableFromTest.test_real_recipes на текущих
+        данных игры 1.0 (каталог 1.0.0.2-early от 11.12.2026 22:40 — слой языка из таблиц игры 1.0.0.2; дерево —
+        выгрузка GGG для 1.0, treedata/ggg/SOURCE.txt: 11.12.2026 17:02). Узел minion_offence15 в 1.0 зовётся «Вооружённая
+        сила» (Armed Force), а не «Разбивающая сила» (Splintering Force); рецепт и уровень, с которого он доступен, те же.
+        Прежнего названия на амулете 1.0 не бывает — узла по нему нет. «Несломимый» в 1.0 — один узел дерева (armour30):
+        выбирать по плану не из чего. Копий амулетов из клиента 1.0 у проекта нет: строка — как её напишет клиент 1.0
+        (слой языка каталога)."""
+        cat = gamedata.load(ROOT / 'catalog' / 'data')
+        geo = treeplan.load_geo(ROOT / 'planner' / 'static' / 'tree.json')
+        recipe = ['Жидкая зависть', 'Жидкая паранойя', 'Разбавленная жидкая вина']
+        item = itemcopy.parse(AMULET.format(node='Вооружённая сила'))
+        self.assertEqual(anoint.on_item(cat, geo, item), [{'name': 'Вооружённая сила', 'ids': ['minion_offence15']}])
+        self.assertEqual(anoint.recipe(cat, geo, 'minion_offence15', 'ru'), recipe)
+        self.assertEqual(anoint.name_of(cat, geo, 'minion_offence15', 'en', '?'), 'Armed Force')
+        self.assertEqual(anoint.on_item(cat, geo, itemcopy.parse(AMULET.format(node='Разбивающая сила'))), [])
+        dom = anoint.on_item(cat, geo, itemcopy.parse(AMULET.format(node='Господство')))
+        self.assertEqual(dom, [{'name': 'Господство', 'ids': ['DeliriumAnoint_Dominion']}])
+        self.assertIn('DeliriumAnoint_Dominion', geo['hidden'])
+        one = anoint.on_item(cat, geo, itemcopy.parse(AMULET.format(node='Несломимый')))
+        self.assertEqual(one, [{'name': 'Несломимый', 'ids': ['armour30']}])
+        self.assertEqual(anoint.pick(one[0]['ids'], set()), 'armour30')
+        self.assertEqual((anoint.available_from(cat, geo, 'DeliriumAnoint_Dominion'),
+                          anoint.available_from(cat, geo, 'minion_offence15')), (77, 1))
+        tree = {'plan': [], 'have': [], 'items': [{'id': 'DeliriumAnoint_Dominion', 'slot': 'amulet'},
+                                                  {'id': 'minion_offence15', 'slot': 'amulet'}]}
+        rows = anoint.view([], tree, {}, cat, geo, 'ru', {'amulet': 'Амулет'}, {'amulet'})
+        self.assertEqual([(r['name'], r.get('from')) for r in rows], [('Господство', 77), ('Вооружённая сила', None)])
 
 # Карта для расчёта пути: старт S; ветка S-a1-a2-N1 (N1 — значимый в конце); от a1 — «Характеристика» b1, малый b2
 # и значимый N2; отдельно S-c1-M-c2-N3: значимый M в середине пути.
@@ -239,8 +270,12 @@ class AppBase(unittest.TestCase):
     """Программа на настоящих данных игры (каталог, карта дерева) и временной папке плана и забегов."""
 
     def setUp(self):
-        self.cat = gamedata.load(ROOT / 'catalog' / 'data')
-        self.geo = treeplan.load_geo(ROOT / 'planner' / 'static' / 'tree.json')
+        # проверка мира 0.5.5.10 (pinned.world): каталог, дерево и строки узлов на языках — его, по папкам
+        self.old = pinned.pinned_test(self)
+        if self.old:
+            self.enterContext(pinned.lines())
+        self.cat = pinned.catalog() if self.old else gamedata.load(ROOT / 'catalog' / 'data')
+        self.geo = treeplan.load_geo((pinned.static() if self.old else ROOT / 'planner' / 'static') / 'tree.json')
         if not ((self.cat or {}).get('lang') or {}).get('ru', {}).get('anoint') or not self.geo.get('anoint'):
             self.skipTest('каталог или карта дерева без узлов зачарования')
         self.tmp = tempfile.TemporaryDirectory()
@@ -252,7 +287,7 @@ class AppBase(unittest.TestCase):
 
     def start(self, nodes):
         (self.root / 'plan.json').write_text(json.dumps(plan_with(nodes), ensure_ascii=False), encoding='utf-8')
-        app = server.App(self.root / 'Client.txt', self.root / 'plan.json', self.root / 'runs')
+        app = (pinned.app if self.old else server.App)(self.root / 'Client.txt', self.root / 'plan.json', self.root / 'runs')
         with app.cond:
             app.load_plan()
             app.poll_log(initial=True)
@@ -283,7 +318,7 @@ class AppBase(unittest.TestCase):
 class AppTest(AppBase):
     """Копия амулета, «Надеть» — и узел с амулета на странице забега: блок «Дерево» и карточка копии."""
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
+    @pinned.world
     def test_node_out_of_the_plan(self):
         app = self.start(self.path_to('minion_offence15')[:-3])
         self.assertTrue(app.take_copy(AMULET.format(node='Разбивающая сила')))
@@ -303,7 +338,7 @@ class AppTest(AppBase):
         self.assertNotIn('anoint', cp)
         self.assertEqual(cp['rows'][0]['anoint'][0]['name'], 'Разбивающая сила')
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
+    @pinned.world
     def test_the_window_names_the_anointment_that_goes(self):
         """Задание 35, Д: найденный амулет без зачарования против надетого с ним — строка «уйдёт: Активирует …» в «не в
         счёт» окна помечена: anoint — имя узла и рецепт на языке страницы (строка игры — как была)."""
@@ -317,7 +352,7 @@ class AppTest(AppBase):
         en = [o['anoint']['name'] for o in app.view('en')['copy']['rows'][0]['answer']['offs'] if o.get('anoint')]
         self.assertEqual(en, ['Splintering Force'])
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
+    @pinned.world
     def test_node_at_the_end_of_the_plan_branch(self):
         path = self.path_to('minion_offence15')
         app = self.start(path)
@@ -330,6 +365,29 @@ class AppTest(AppBase):
         self.assertEqual(t['anoint'][0]['saves'], 3)
         self.assertEqual((before['total'], t['total'], t['taken']), (len(path), len(path) - 2, 1))
         self.assertNotIn('minion_offence15', [n['id'] for n in t['next']])
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_node_at_the_end_of_the_plan_branch_in_1_0(self):
+        """Пара к test_node_at_the_end_of_the_plan_branch и test_the_window_names_the_anointment_that_goes на текущих данных
+        игры 1.0 (каталог 1.0.0.2-early от 11.12.2026 22:40, дерево GGG для 1.0 от 11.12.2026 17:02). Путь к
+        minion_offence15 в дереве 1.0 — те же 16 узлов, и счёт тот же: узел с амулета и два малых узла пути к нему из
+        очереди уходят. Другое — название узла: «Вооружённая сила» (Armed Force) — и в блоке «Дерево», и в строке окна
+        «уйдёт: Активирует …». Копий амулетов из клиента 1.0 у проекта нет: строка — как её напишет клиент 1.0."""
+        path = self.path_to('minion_offence15')
+        self.assertEqual(path[-3:], ['minion_offence20', 'minion_offence23', 'minion_offence15'])
+        app = self.start(path)
+        before = app.view()['tree']
+        self.wear(app, 'Вооружённая сила')
+        t = app.view()['tree']
+        self.assertEqual(t['skip'], sorted(['minion_offence15', 'minion_offence20', 'minion_offence23']))
+        self.assertEqual((t['anoint'][0]['name'], t['anoint'][0]['state'], t['anoint'][0]['saves']), ('Вооружённая сила', 'plan', 3))
+        self.assertEqual((before['total'], t['total'], t['taken']), (len(path), len(path) - 2, 1))
+        self.assertEqual(app.view('en')['tree']['anoint'][0]['name'], 'Armed Force')
+        self.assertTrue(app.take_copy(PLAIN_AMULET))
+        gone = [o for o in app.view()['copy']['rows'][0]['answer']['offs'] if o['kind'] == 'gone']
+        self.assertEqual([(o['line'], o.get('anoint')) for o in gone],
+                         [('Активирует Вооружённая сила', {'name': 'Вооружённая сила',
+                                                          'recipe': ['Жидкая зависть', 'Жидкая паранойя', 'Разбавленная жидкая вина']})])
 
     def test_hidden_node_from_the_amulet_is_on_the_map(self):
         # узел только для зачарования: очками дерева его не взять, но на карте он есть — скрытый, на своём месте
@@ -407,14 +465,15 @@ class PlanItemsTest(AppBase):
         (root / 'route.json').write_text(json.dumps({'id': 'r', 'steps': plan_with([])['steps']}, ensure_ascii=False),
                                          encoding='utf-8')
         (root / 'build.json').write_text(build_file(self.path_to('minion_offence15')[:-3], items), encoding='utf-8')
-        app = server.App(root / 'Client.txt', root / 'plan.json', root / 'runs', backup_dir=root / 'backup')
+        app = (pinned.app if self.old else server.App)(root / 'Client.txt', root / 'plan.json', root / 'runs',
+                                                        backup_dir=root / 'backup')
         with app.cond:
             app.load_plan()
             app.poll_log(initial=True)
             app.attach_run()
         return app
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
+    @pinned.world
     def test_editor_writes_the_node_and_the_run_page_follows_it(self):
         app = self.start2()
         an = app.build_view()['anoint']
@@ -576,10 +635,11 @@ class AvailableFromTest(unittest.TestCase):
         self.assertEqual(catalog_build().build_emotions(items),
                          {'Concentrated Liquid Isolation': 77, 'Potent Liquid Contempt': 65, 'Liquid Envy': 1})
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
+    @pinned.world
     def test_real_recipes(self):
-        cat = gamedata.load(ROOT / 'catalog' / 'data')
-        geo = treeplan.load_geo(ROOT / 'planner' / 'static' / 'tree.json')
+        """Мир 0.5.5.10 (каталог и дерево по папкам, pinned)."""
+        cat = pinned.catalog()
+        geo = treeplan.load_geo(pinned.static() / 'tree.json')
         if not (cat or {}).get('emotions') or not geo.get('anoint'):
             self.skipTest('в каталоге нет уровней эмоций или карта дерева без узлов зачарования')
         # Господство: густое презрение (65), концентрированные страдание (73) и отчуждение (77)

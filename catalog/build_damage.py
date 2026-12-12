@@ -14,7 +14,9 @@ catalog/data/<версия>/damage.json.gz из таблиц игры одной
 из одних и тех же источников (байт в байт: ключи по порядку, gzip без времени).
 
 Что в файле (format 1):
-  game      — версия игры таблиц;
+  game      — версия игры таблиц; у раннего каталога (build_into) части считаются по таблицам разных версий: game —
+              версия таблиц умений, levelsGame — таблиц levels и rarity, bossesGame — таблиц монстров боссов (поля
+              есть, только когда версия другая);
   levels    — по уровню монстра 1…100 (DefaultMonsterStats): damage (урон монстра), minionDamage (урон приспешника
               игрока), life, armour, evasion, accuracy, ailment (порог недугов), experience (опыт за обычного
               монстра — мерка опыта за убийство у счётчика опыта, planner/core.xp_kill);
@@ -221,7 +223,19 @@ def minion_links(T, skills, hand):
         found = by_name.get(name) or []
         if len(found) == 1:
             out[gid] = found
+        elif len(found) > 1 and base_variant(found):
+            out[gid] = [base_variant(found)]
     return out
+
+
+def base_variant(ids):
+    """Из нескольких призванных монстров с одним именем — базовый: тот, чей id (без «_» в конце) — начало id каждого из
+    остальных. 1.0: у скелетов появились варианты восхождений — SkeletonArcherPlayerSummoned и рядом
+    …SummonedInfernalist, …SummonedLich, …SummonedExaltedDead; героя с таким восхождением программа от прочих пока не
+    отличает и берёт базового. Такого id нет или их два — None (связи нет, как и раньше)."""
+    norm = [i.rstrip('_') for i in ids]
+    base = [i for i, n in zip(ids, norm) if all(m.startswith(n) for m in norm)]
+    return base[0] if len(base) == 1 else None
 
 
 def set_labels(sources):
@@ -239,11 +253,23 @@ def set_labels(sources):
     return out
 
 
-def build(tables, catalog, extra=None, game=None, sources=None):
+def build(tables, catalog, extra=None, game=None, sources=None, level_tables=None, boss_tables=None, marks=None):
     """Содержимое файла (dict) и счёт для вывода. tables — папка выгрузки, catalog — папка каталога версии
     (gems.json, bosses.json.gz), extra — catalog/extra/damage.json (ручные связи) или None, sources — папка
-    исходников каталога версии (skills.json: ярлыки наборов статов) или None."""
+    исходников каталога версии (skills.json: ярлыки наборов статов) или None.
+
+    Каждая часть файла считается по таблицам той версии игры, откуда её ключи: умения и приспешники — по tables
+    (версия камней каталога); levels и rarity ключей не имеют — правило игры «по уровню и редкости монстра» —
+    level_tables; монстры боссов — boss_tables (версия расчёта ударов, bosses.json.gz). Нет level_tables или
+    boss_tables — те же tables: у каталога одной версии все три — одна папка. marks — {levels, bosses: версия игры}
+    для частей, взятых не из tables: пишутся в файл полями levelsGame и bossesGame (у каталога одной версии их нет —
+    файл тот же байт в байт)."""
     T = Tables(load_tables(tables))
+    own = lambda p: p is None or Path(p).resolve() == Path(tables).resolve()      # noqa: E731
+    TL = T if own(level_tables) else Tables(load_tables(level_tables))
+    TB = (T if own(boss_tables) else
+          TL if level_tables is not None and Path(boss_tables).resolve() == Path(level_tables).resolve() else
+          Tables(load_tables(boss_tables)))
     labels = set_labels(sources)
     gems = json.loads((Path(catalog) / 'gems.json').read_text(encoding='utf-8'))
     hand = {}
@@ -269,7 +295,7 @@ def build(tables, catalog, extra=None, game=None, sources=None):
     if bpath.is_file():
         bdata = json.loads(gzip.decompress(bpath.read_bytes()).decode('utf-8'))
         tail = {}
-        for r in T.mv:
+        for r in TB.mv:
             tail.setdefault(r['Id'].rsplit('/', 1)[-1], []).append(r['Id'])
         for b in (bdata.get('bosses') or {}).values():
             for short in b.get('ids') or ():
@@ -277,9 +303,13 @@ def build(tables, catalog, extra=None, game=None, sources=None):
                 if full:
                     bosses[short] = full
                     for mid in full:
-                        monsters.setdefault(mid, monster(T, mid))
-    body = {'version': FORMAT, 'game': game, 'levels': levels(T), 'rarity': rarity(T), 'skills': skills,
+                        if mid not in monsters:
+                            monsters[mid] = monster(TB, mid)
+    body = {'version': FORMAT, 'game': game, 'levels': levels(TL), 'rarity': rarity(TL), 'skills': skills,
             'minions': links, 'monsters': monsters, 'bosses': bosses}
+    for part, key in (('levels', 'levelsGame'), ('bosses', 'bossesGame')):
+        if (marks or {}).get(part) and marks[part] != game:
+            body[key] = marks[part]
     count = {'skills': len(skills), 'minions': len(links), 'monsters': len(monsters), 'bosses': len(bosses),
              'missing': missing}
     return body, count
@@ -293,35 +323,84 @@ def pack(body):
     return buf.getvalue(), raw
 
 
+def boss_game(folder):
+    """Версия игры расчёта ударов в файле боссов каталога (bosses.json.gz, поле game) или None."""
+    try:
+        data = json.loads(gzip.decompress((Path(folder) / 'bosses.json.gz').read_bytes()).decode('utf-8'))
+    except (OSError, ValueError, EOFError):
+        return None
+    game = data.get('game') if isinstance(data, dict) else None
+    return game if isinstance(game, str) and game else None
+
+
+def gem_game(sources):
+    """Ранний каталог: версия игры, от которой его камни, — версия патча, когда камни взяты из таблиц игры
+    (catalog/refresh.py, make_early: early.json, поле parts.gems), иначе None (камни — прежней полной версии base)."""
+    if not sources:
+        return None
+    try:
+        parts = json.loads((Path(sources) / 'early.json').read_text(encoding='utf-8')).get('parts')
+    except (OSError, ValueError, AttributeError):
+        return None
+    game = parts.get('gems') if isinstance(parts, dict) else None
+    return game if isinstance(game, str) and game else None
+
+
 def build_into(project, version, folder, sources=None):
     """Часть «урон» сборки каталога (catalog/build.py, damage_part): файл damage.json.gz в папку каталога folder — те же
     байты, что у python catalog/build_damage.py с таблицами этой версии. Таблицы игры — выгрузка бестиария
-    work/bestiary/gamedata/<версия>: версии каталога version; у раннего каталога (в папке источников sources есть
-    early.json) — версии патча, а нет их — полной версии base, как у части «боссы». Нужны gems.json и bosses.json.gz в
-    folder — сборка каталога пишет их раньше. Таблиц нет — файла нет, сборка каталога идёт дальше. Строка для вывода."""
+    work/bestiary/gamedata/<версия>. У каталога полной версии все части — по её таблицам. У раннего каталога (в папке
+    источников sources есть early.json: зоны и названия — версии патча, камни — прежней полной версии base) каждая
+    часть — по таблицам той версии, откуда её ключи (build):
+      * умения и приспешники — таблицы версии камней: камни каталога называют умения той версии. Камни от base
+        (обычный ранний каталог) — таблицы base: по таблицам патча умения, которых в новой игре нет, пропадают. Камни
+        из таблиц патча (early.json, parts.gems — catalog/dat_gems.py) — таблицы патча. Нет таблиц версии камней —
+        таблицы патча, и об этом сказано в строке;
+      * таблица «по уровню и редкости монстра» (levels: опыт счётчика опыта, урон, жизнь; rarity) — таблицы патча:
+        ключей у неё нет, это правило новой игры (1.0: опыт на уровнях 25–66 выше на 3–15%); нет их — как у умений;
+      * монстры боссов — таблицы версии расчёта ударов (bosses.json.gz, поле game; сборка каталога пишет его
+        раньше); нет их — как у умений.
+    Нужны gems.json и bosses.json.gz в folder. Таблиц нет — файла нет, сборка каталога идёт дальше. Строка для вывода."""
     import build_bosses
     project, folder = Path(project), Path(folder)
+    root = project / 'work' / 'bestiary' / 'gamedata'
+    have = lambda v: bool(v) and (root / v).is_dir()      # noqa: E731
+    early = version.endswith('-early')
     tried = [version]
-    if version.endswith('-early'):
+    if early:
         tried.append(version[:-len('-early')])
     base = build_bosses.early_base(sources)
     if base:
         tried.append(base)
     tried = list(dict.fromkeys(tried))
-    game = next((v for v in tried if (project / 'work' / 'bestiary' / 'gamedata' / v).is_dir()), None)
-    if game is None:
+    newest = next((v for v in tried if have(v)), None)
+    if newest is None:
         return ('урон: таблиц игры нет (work/bestiary/gamedata/<%s> — выгрузка бестиария) — части об уроне героя не '
                 'будет' % ' | '.join(tried))
+    gems = gem_game(sources) or base                    # версия, от которой камни раннего каталога
+    game = gems if early and have(gems) else newest
+    base = gems if early else base
+    lvl = newest
+    boss = boss_game(folder)
+    boss = boss if have(boss) else game
     try:
-        body, count = build(project / 'work' / 'bestiary' / 'gamedata' / game, folder, HERE / 'extra' / 'damage.json',
-                            game=game, sources=Path(sources) if sources else None)
+        body, count = build(root / game, folder, HERE / 'extra' / 'damage.json', game=game,
+                            sources=Path(sources) if sources else None, level_tables=root / lvl,
+                            boss_tables=root / boss, marks={'levels': lvl, 'bosses': boss})
     except (OSError, ValueError, KeyError, TypeError) as e:
         return 'урон: %s — части об уроне героя не будет' % e
     data, raw = pack(body)
     (folder / 'damage.json.gz').write_bytes(data)
-    return ('урон: таблицы %s%s — умений %d, призывов со связью %d, монстров %d, боссов %d; %d байт (%d без сжатия)' % (
-        game, '' if game == version else ' (ранний каталог: таблицы той версии)', count['skills'], count['minions'],
-        count['monsters'], count['bosses'], len(data), len(raw)))
+    if game == lvl == boss:
+        how = '' if game == version else ' (ранний каталог: таблицы той версии)'
+    else:
+        how = ' (ранний каталог: умения — по таблицам версии камней; по уровню монстра и опыт — %s; боссы — %s)' % (
+            lvl, boss)
+    if early and base and game != base:
+        how += ' — ТАБЛИЦ ВЕРСИИ КАМНЕЙ %s НЕТ: умения посчитаны по таблицам патча, умения и призывы без пары пропали' % base
+    lost = ', умений камней нет в таблицах — %d' % len(count['missing']) if count['missing'] else ''
+    return ('урон: таблицы %s%s — умений %d%s, призывов со связью %d, монстров %d, боссов %d; %d байт (%d без сжатия)' % (
+        game, how, count['skills'], lost, count['minions'], count['monsters'], count['bosses'], len(data), len(raw)))
 
 
 def main(argv=None):

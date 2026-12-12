@@ -41,9 +41,10 @@
 На языках страниц программы (en, ru, de, fr, es, pt, ja, ko, th) — planner/static/atlasstats.<язык>.json того же
 вида, словами самой игры: строки выгрузки переводятся описаниями свойств атласа из файлов игры в источниках
 каталога (dat/atlas_variant_stat_descriptions.csd.gz, dat/atlas_stat_descriptions.csd.gz; catalog/dat_pack.py), а
-варианты выбора — они известны только по-русски (карточки poe2db) — тем же описанием с русского. В atlas.json для
-них же: condsLang — условия узлов строками интерфейса игры (ClientStrings AtlasPassive…), treesLang — названия
-деревьев; по-русски — conds и trees как были.
+варианты выбора — они известны только по-русски (карточки poe2db, а с 1.0 — catalog/dat_atlas.py по таблицам игры) —
+тем же описанием с русского; вариант из нескольких свойств записан одной строкой через « · » — он переводится по частям.
+В atlas.json для них же: condsLang — условия узлов строками интерфейса игры (ClientStrings AtlasPassive… и с 1.0
+AtlasEnterUniqueMap… — «Требуется войти в …»), treesLang — названия деревьев; по-русски — conds и trees как были.
 
 После патча: python -I catalog/build.py --fetch …, затем этот скрипт.
 Запуск: python planner/atlasgeo.py [Atlas.min.json] [atlas.json] [atlasstats.json] [atlas-ru.json]
@@ -207,6 +208,12 @@ def build(data, names=None):
 ATLAS_DESC_FILES = ('atlas_variant_stat_descriptions.csd.gz', 'atlas_stat_descriptions.csd.gz')
 PAGE_LANGS = ('en',) + treegeo.PAGE_LANGS
 RE_BRACE = re.compile(r'\{\{|\}\}|\{[^{}]*\}')
+# Строки интерфейса игры с условиями узлов (ClientStrings): «Требует …» и «Действует на области N+ уровня» — AtlasPassive…;
+# в 1.0 узлы уникальных карт требуют войти в карту — «Requires entering a Moment of Zen.» — AtlasEnterUniqueMap…
+COND_ROWS = ('AtlasPassive', 'AtlasEnterUniqueMap')
+# Вариант выбора из нескольких свойств в карточке узла — одной строкой, части через « · » (catalog/dat_atlas.py): у каждой
+# части своё описание игры, поэтому целиком строка не переводится — переводится по частям
+OPTION_SEP = ' · '
 
 
 def ui_template(text):
@@ -218,7 +225,7 @@ def ui_template(text):
 
 def read_texts(base):
     """Из папки версии источников каталога: описания свойств атласа (за ними общие), условия узлов строками интерфейса
-    игры (AtlasPassive… — в виде описаний с одним вариантом) и сама таблица строк интерфейса. Нет описаний атласа —
+    игры (COND_ROWS — в виде описаний с одним вариантом) и сама таблица строк интерфейса. Нет описаний атласа —
     ([], [], None)."""
     import gzip
     descs = []
@@ -236,7 +243,7 @@ def read_texts(base):
         texts = ui['columns']['Text']
         langs = texts if isinstance(texts, dict) else {'en': texts}
         for k, rid in enumerate(ui['columns']['Id']):
-            if rid.startswith('AtlasPassive'):
+            if rid.startswith(COND_ROWS):
                 conds.append({'ids': [rid], 'lang': {lang: [([], ui_template(vals[k]), [])] for lang, vals in langs.items()
                                                      if isinstance(vals[k], str) and vals[k].strip()}})
     return descs, conds, ui
@@ -270,8 +277,8 @@ def lang_texts(data, names, lang, tr_text, tr_opt):
     """Что даёт каждый узел на языке lang: {id: {text, opts}} и счёт (строк переведено, всего, вариантов переведено,
     всего). Текст — строки выгрузки словами игры на этом языке (свойство целиком, а нет — по строкам; что не нашлось,
     остаётся английским), по-английски — как в выгрузке; по-русски узел, у которого описание игры знает не все
-    строки, остаётся карточкой poe2db. Варианты выбора известны только по-русски: на другом языке — их перевод
-    тем же описанием игры; не нашлось — как в карточке."""
+    строки, остаётся карточкой. Варианты выбора известны только по-русски: на другом языке — их перевод тем же
+    описанием игры (вариант из нескольких свойств — по частям OPTION_SEP); не нашлось — как в карточке."""
     details = (names or {}).get('nodes') or {}
     out, counts = {}, [0, 0, 0, 0]
     for p in data['passives'].values():
@@ -304,6 +311,9 @@ def lang_texts(data, names, lang, tr_text, tr_opt):
             opts = []
             for o in card_opts:
                 one = tr_opt(o)
+                if not one and OPTION_SEP in o:
+                    parts = [tr_opt(x) for x in o.split(OPTION_SEP)]
+                    one = [OPTION_SEP.join(' '.join(p) for p in parts)] if all(parts) else None
                 counts[3] += 1
                 counts[2] += bool(one)
                 opts.append(' '.join(one) if one else o)

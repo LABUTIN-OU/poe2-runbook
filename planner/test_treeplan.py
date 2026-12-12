@@ -16,6 +16,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pinned  # noqa: E402
 import buildplan  # noqa: E402
+import core  # noqa: E402
 import server  # noqa: E402
 import treegeo  # noqa: E402
 import treeplan  # noqa: E402
@@ -191,12 +192,14 @@ class FileTest(unittest.TestCase):
             self.assertEqual(json.loads(copies[0].read_text(encoding='utf-8'))['tree'], TREE)
             self.assertFalse((Path(tmp) / 'build.json.tmp').exists())
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
+    @pinned.world
     def test_the_real_plan_is_written_back_exactly(self):
         """Раздел дерева настоящего плана воспроизводится знак в знак, а его версии проходят проверку
-        порядка — иначе первая же правка со страницы переписала бы файл не так, как он написан."""
+        порядка — иначе первая же правка со страницы переписала бы файл не так, как он написан. План проекта
+        (plans/hc-ssf-dov) составлен для игры 0.5.5 — порядок версий сверяется с деревом того же мира 0.5.5.10 (по папке,
+        pinned)."""
         import planlib
-        plans, geo_path = planlib.project_plans(ROOT), ROOT / 'planner' / 'static' / 'tree.json'
+        plans, geo_path = planlib.project_plans(ROOT), pinned.static(ROOT) / 'tree.json'
         if not (plans and geo_path.exists()):
             self.skipTest('нет файлов плана или дерева')
         geo = treeplan.load_geo(geo_path)
@@ -215,6 +218,30 @@ class FileTest(unittest.TestCase):
                     plain = [{k: v for k, v in n.items() if k != 'attr'} for n in ph['nodes']]
                     self.assertEqual(treeplan.records(clean[ph['id']], names, geo), plain)
 
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_the_real_plan_on_the_tree_of_1_0(self):
+        """Пара к test_the_real_plan_is_written_back_exactly на текущих данных игры 1.0 (planner/static/tree.json — выгрузка
+        дерева GGG для 1.0, treedata/ggg/SOURCE.txt: 11.12.2026 17:02, SHA-256 765bcfa6…). Раздел дерева плана DoV
+        воспроизводится знак в знак и на 1.0 — запись от данных игры не зависит. Порядок — другое дело: узлы плана в дереве
+        1.0 все есть, но гнёзда самоцветов 1969 и 1972 соединены в 1.0 иначе, и три версии плана из четырёх в игре 1.0 так
+        не пройти. Поэтому сверка порядка этого плана — на дереве 0.5.5.10, для которого он составлен."""
+        import planlib
+        plans, geo_path = planlib.project_plans(ROOT), ROOT / 'planner' / 'static' / 'tree.json'
+        dov = [(path, parts) for path, parts in plans if path.parent.name == 'hc-ssf-dov']
+        if not (dov and geo_path.exists()):
+            self.skipTest('нет плана DoV проекта или файла дерева')
+        geo = treeplan.load_geo(geo_path)
+        text = dov[0][1]['build'].read_bytes().decode('utf-8-sig')
+        tree = json.loads(text)['tree']
+        self.assertEqual(treeplan.splice(text, tree), text)
+        self.assertFalse([n['id'] for ph in tree['phases'] for n in ph['nodes'] if n['id'] not in geo['kind']])
+        versions = [{'id': ph['id'], 'nodes': [{'id': n['id']} for n in ph['nodes']]} for ph in tree['phases']]
+        _clean, problems = treeplan.check(versions, tree, geo)
+        self.assertEqual(problems, [
+            'версия «djinn»: узел «jewel_slot1969» стоит раньше своих соседей — такой порядок в игре не пройти',
+            'версия «maps»: узел «jewel_slot1972» стоит раньше своих соседей — такой порядок в игре не пройти',
+            'версия «maps-dominion»: узел «jewel_slot1972» стоит раньше своих соседей — такой порядок в игре не пройти'])
 
 class GeoTest(unittest.TestCase):
     def test_node_stats_come_without_markup(self):
@@ -656,11 +683,27 @@ class ForestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             treeplan.splice(json.dumps({'atlas': atlas, 'goals': []}), atlas, 'atlas')   # раздел есть, но записан в строку
 
-    def test_the_real_atlas_data_reads(self):
-        """Настоящий файл атласа: семь деревьев, у узлов русские названия, порядок героя из лога проходит проверку."""
-        path = ROOT / 'planner' / 'static' / 'atlas.json'
+    def test_atlas_and_hero_nodes_are_told_apart(self):
+        """Узел атласа программа узнаёт по началу id (core.ATLAS_NODE): так начинается каждый узел данных атласа и ни
+        один узел дерева героя. Иначе клик по узлу атласа ушёл бы в дерево героя «лишним» — игра 1.0 назвала узлы
+        основного дерева атласа по цвету карт (White…, Yellow…, Red…). Проверка идёт на тех данных, что стоят в
+        программе: новые данные с узлом другого вида её уронят раньше, чем их увидит игрок."""
+        static = ROOT / 'planner' / 'static'
+        if not (static / 'atlas.json').exists() or not (static / 'tree.json').exists():
+            self.skipTest('нет файлов дерева и атласа')
+        atlas = json.loads((static / 'atlas.json').read_text(encoding='utf-8'))
+        tree = json.loads((static / 'tree.json').read_text(encoding='utf-8'))
+        self.assertEqual([n[0] for n in atlas['nodes'] if not n[0].startswith(core.ATLAS_NODE)], [])
+        self.assertEqual([n[0] for n in tree['nodes'] if n[0].startswith(core.ATLAS_NODE)], [])
+
+    @pinned.world
+    def test_the_atlas_of_0_5_5_10_reads(self):
+        """Атлас мира 0.5.5.10 (по папке, pinned: work/after-release/world-0.5.5.10/static/atlas.json): семь деревьев, у узлов
+        русские названия, порядок героя из лога 0.5.5 проходит проверку. Основного дерева 0.5.5 в игре 1.0 нет — пара на
+        дереве 1.0: test_the_real_atlas_data_reads."""
+        path = pinned.static(ROOT) / 'atlas.json'
         if not path.exists():
-            self.skipTest('нет файла атласа')
+            self.skipTest('нет атласа мира 0.5.5.10')
         geo = treeplan.load_geo(path)
         raw = json.loads(path.read_text(encoding='utf-8'))
         self.assertEqual([t['name'] for t in raw['trees']], ['Атлас', 'Ритуал', 'Разлом', 'Делириум', 'Бездна', 'Храм', 'Экспедиция'])
@@ -671,6 +714,43 @@ class ForestTest(unittest.TestCase):
                  'AtlasBreachSmall16', 'AtlasBreachNotable16', 'AtlasDeliriumSmall8', 'AtlasDeliriumNotable5']
         versions, problems = treeplan.check_all([{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': i} for i in taken]}], {}, geo)
         self.assertEqual(problems, [])
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_the_real_atlas_data_reads(self):
+        """Файл атласа программы — дерево игры 1.0 (planner/static/atlas.json: catalog/dat_atlas.py по графу игры
+        atlasskillgraph.psg и таблицам игры 1.0.0.2, затем planner/atlasgeo.py; отчёт work/dat/reports/atlas-1.0.md). Семь
+        деревьев с корнями графа и названиями словами клиента; порядок героя по настоящим узлам 1.0 от корней проходит
+        проверку; узла основного дерева 0.5.5 в нём нет."""
+        path = ROOT / 'planner' / 'static' / 'atlas.json'
+        if not path.exists():
+            self.skipTest('нет файла атласа')
+        geo = treeplan.load_geo(path)
+        raw = json.loads(path.read_text(encoding='utf-8'))
+        # корни — граф игры (atlasskillgraph.psg 1.0.0.2, по порядку); ключи — AtlasPassiveSkillSubTrees.Id; названия —
+        # catalog/extra/atlas-ru.json «trees», как клиент зовёт деревья на счётчиках очков атласа (ClientStrings
+        # AtlasPassivePointCount…Short: «Очков Ритуала», «Очков Разлома», «Очков Делириума», «Очков Бездны», «Очков Храма»)
+        self.assertEqual([(t['id'], t['key'], t['name']) for t in raw['trees']], [
+            ('AtlasGenericStart', 'Atlas', 'Атлас'), ('AtlasRitualStart', 'Ritual', 'Ритуал'), ('AtlasBreachStart', 'Breach', 'Разлом'),
+            ('AtlasDeliriumStart', 'Delirium', 'Делириум'), ('AtlasAbyssStart', 'Abyss', 'Бездна'),
+            ('AtlasIncursionStart_', 'Incursion', 'Храм'), ('AtlasExpeditionStart', 'Expedition', 'Экспедиция')])
+        self.assertEqual((len(raw['nodes']), sum(1 for n in raw['nodes'] if n[3] == 5)), (281, 7))     # узлов и корней графа
+        # названия — PassiveSkills.Name по-русски (catalog/sources/1.0.0.2-early/dat/PassiveSkills.json.gz): узел, новый в 1.0,
+        # и узел дерева Делириума, оставшийся с 0.5.5
+        self.assertEqual((geo['name']['RedCityNotable1'], geo['name']['AtlasDeliriumNotable17']),
+                         ('Гражданские беспорядки', 'Тебе меня больше не напугать!'))
+        # так берёт узлы герой — каждый следующий сосед по графу 1.0: основное дерево (Ценные тайники -> Бардийское мастерство
+        # -> Кредо ремесленника), потом Разлом (Объём крови улья -> Программа разведения), потом Делириум (Шанс большого
+        # зеркала -> Зеркала... зеркала!)
+        taken = ['WhiteStrongboxSmall', 'WhiteStrongboxNotable', 'WhiteStrongboxMultichoice_', 'AtlasBreachSmall16',
+                 'AtlasBreachNotable16', 'AtlasDeliriumSmall18', 'AtlasDeliriumNotable1']
+        versions, problems = treeplan.check_all([{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': i} for i in taken]}], {}, geo)
+        self.assertEqual((problems, [n['id'] for n in versions[0]['nodes']]), ([], taken))
+        # узла основного дерева 0.5.5 в атласе 1.0 нет; значимый узел раньше своего соседа — порядок, которого в игре не пройти
+        _, gone = treeplan.check_all([{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'AtlasGenericSmall71'}]}], {}, geo)
+        self.assertEqual(gone, ['версия «Атлас»: узла «AtlasGenericSmall71» нет в дереве'])
+        _, early = treeplan.check_all([{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'WhiteStrongboxNotable'}]}], {}, geo)
+        self.assertEqual(len(early), 1)
+        self.assertIn('стоит раньше своих соседей', early[0])
 
 
 class AtlasGeoTest(unittest.TestCase):
@@ -846,6 +926,60 @@ class AtlasLangTest(unittest.TestCase):
         self.assertEqual(en['K1'], {'text': ['Improve Explosives'], 'opts': ['Explosives only wait for 50% of Monsters', 'Amanamu']})
         ru, _ = atlasgeo.lang_texts(data, names, 'ru', treegeo.desc_translator(descs, 'ru'), None)
         self.assertEqual(ru['K1'], {'text': ['Улучшает взрывчатку'], 'opts': ['Заряды ждут только 50% монстров', 'Аманаму']})
+
+    def test_option_of_several_properties_by_parts(self):
+        """Вариант из нескольких свойств в карточке — одной строкой, части через « · » (catalog/dat_atlas.py: так вариант
+        «Bolster Strength» узла «Shape the Chains» в игре 1.0). Целиком такой строки у описаний игры нет — она переводится
+        по частям; часть без перевода — вариант остаётся как в карточке."""
+        import atlasgeo
+        csd = ('description\r\n\t1 map_breach_pack_size_+%\r\n\t2\r\n'
+               '\t\t1|# "{0}% increased Pack Size in Breaches"\r\n\t\t#|-1 "{0}% reduced Pack Size in Breaches" negate 1\r\n'
+               '\tlang "German"\r\n\t2\r\n'
+               '\t\t1|# "{0}% erhöhte Gruppengröße in Brüchen"\r\n\t\t#|-1 "{0}% verringerte Gruppengröße in Brüchen" negate 1\r\n'
+               '\tlang "Russian"\r\n\t2\r\n'
+               '\t\t1|# "{0}% увеличение размера групп в Разломах"\r\n\t\t#|-1 "{0}% уменьшение размера групп в Разломах" negate 1\r\n'
+               'description\r\n\t1 map_breach_monster_potency_+%\r\n\t1\r\n'
+               '\t\t# "{0}% increased Effectiveness of Breach Monsters"\r\n'
+               '\tlang "German"\r\n\t1\r\n\t\t# "{0}% erhöhte Effektivität von Bruchmonstern"\r\n'
+               '\tlang "Russian"\r\n\t1\r\n\t\t# "{0}% увеличение эффективности монстров Разлома"\r\n')
+        descs = treegeo.parse_descriptions(csd)
+        data = {'passives': {'1': {'id': 'K6', 'name': 'Shape the Chains', 'is_keystone': True,
+                                   'stat_text': ['Select Breach Monster Bonus']}}}
+        names = {'nodes': {'Shape the Chains': {'text': [
+            'Выберите бонус монстров Разлома',
+            '20% уменьшение размера групп в Разломах · 20% увеличение эффективности монстров Разлома',
+            '15% увеличение размера групп в Разломах',
+            'Строка без описания · 15% увеличение размера групп в Разломах']}}}
+        de, counts = atlasgeo.lang_texts(data, names, 'de', None, treegeo.desc_translator(descs, 'de', source='ru'))
+        self.assertEqual(de['K6']['opts'], ['20% verringerte Gruppengröße in Brüchen · 20% erhöhte Effektivität von Bruchmonstern',
+                                            '15% erhöhte Gruppengröße in Brüchen',
+                                            'Строка без описания · 15% увеличение размера групп в Разломах'])
+        self.assertEqual(counts[2:], [2, 3])
+        en, _ = atlasgeo.lang_texts(data, names, 'en', None, treegeo.desc_translator(descs, 'en', source='ru'))
+        self.assertEqual(en['K6']['opts'][0], '20% reduced Pack Size in Breaches · 20% increased Effectiveness of Breach Monsters')
+
+    def test_unique_map_conditions_are_read(self):
+        """Условие узла уникальной карты в игре 1.0 — «Требуется войти в …» (ClientStrings AtlasEnterUniqueMap…): читается
+        вместе с условиями AtlasPassive… и переводится на язык страницы; прочие строки интерфейса в условия не идут."""
+        import gzip
+        import atlasgeo
+        ui = {'rows': 3, 'columns': {
+            'Id': ['AtlasPassiveFinalPinnacleBossKilled', 'AtlasEnterUniqueMapMerchant', 'ItemDisplayGrantedSkill'],
+            'Text': {'en': ['Requires completing the Burning Monolith', 'Requires entering a Moment of Zen.', 'Grants Skill'],
+                     'ru': ['Требует завершения Горящего монолита', 'Требуется войти в Безмятежность.', 'Дарует умение'],
+                     'de': ['Erfordert den Abschluss des Brennenden Monolithen',
+                            'Erfordert das Betreten eines Augenblick des Zen.', 'Gewährt Fertigkeit']}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            dat = Path(tmp) / 'dat'
+            dat.mkdir()
+            (dat / 'atlas_stat_descriptions.csd.gz').write_bytes(
+                gzip.compress('description\r\n\t1 map_x\r\n\t1\r\n\t\t# "X"\r\n'.encode('utf-16')))
+            (dat / 'ClientStrings.json.gz').write_bytes(gzip.compress(json.dumps(ui, ensure_ascii=False).encode('utf-8')))
+            _descs, conds, _ui = atlasgeo.read_texts(tmp)
+        self.assertEqual([c['ids'] for c in conds], [['AtlasPassiveFinalPinnacleBossKilled'], ['AtlasEnterUniqueMapMerchant']])
+        de = treegeo.desc_translator(conds, 'de', source='ru')
+        self.assertEqual(de('Требуется войти в Безмятежность.'), ['Erfordert das Betreten eines Augenblick des Zen.'])
+        self.assertEqual(de('Требует завершения Горящего монолита'), ['Erfordert den Abschluss des Brennenden Monolithen'])
 
     def test_tree_names(self):
         import atlasgeo

@@ -210,6 +210,39 @@ class RareFirstTest(CoreCase):
         self.assertEqual(core.tot(key, white)['spirit'] - core.tot(key, None)['spirit'], 100)
 
 
+
+# --- Парные проверки на данных игры 1.0 (test_craftdesk.NewDeskCase): каталог 1.0.0.2-early от 12.12.2026 02:01 -------------
+
+class NewCoreCase(CoreCase):
+    """Герой CoreCase на текущих данных игры 1.0: каталог и программа — текущие (test_craftdesk.NewDeskCase)."""
+    new = True
+
+
+class AnswerTableNewTest(NewCoreCase):
+    def test_sceptre_spirit_t3_in_1_0(self):
+        """Пара к случаю «скипетр дух T3» AnswerTableTest. Синий скипетр с духом 52% (T3) на префиксе: в 0.5.5 ключ слота
+        («уровень умений приспешников») был суффиксом — дешёвая Сфера усиления клала его на свободную сторону; в 1.0 ключ —
+        префикс (GlobalMinionSpellSkillGemLevelWeaponPrefix1–4, work/dat/reports/mods-1.0.md), место префикса у синего
+        занято духом — шаг дальше — Сфера царей (жёлтый: три места префикса), наверняка."""
+        core = self.core()
+        key = core.d.keys['weapon']
+        a = core.answer('weapon', key, self.item(sceptre([mod_text(self.cat, 'LocalIncreasedSpiritPercent6', 52)], 152)))
+        self.assertEqual((a['kind'], a['step']['act'], a['step']['stage'], a['step']['p']), ('next', 'regal', 'dear', 1.0))
+
+
+class RareFirstNewTest(NewCoreCase):
+    stages = RareFirstTest.stages
+
+    def test_the_rare_stat_of_the_slot_first_in_1_0(self):
+        """Пара к RareFirstTest.test_the_rare_stat_of_the_slot_first. Правило то же — редкий стат слота первым и один;
+        другое — какой стат может лечь: на синем скипетре с духом на префиксе свободен только суффикс, а уровень умений
+        приспешников в 1.0 — префикс. Ловля Сферой усиления целит в редкий стат, что ложится суффиксом, — крит. урон
+        союзников (ally_crit), а не уровень приспешников, как в 0.5.5."""
+        core = self.core()
+        key = core.d.keys['weapon']
+        a = core.answer('weapon', key, self.item(sceptre([mod_text(self.cat, 'LocalIncreasedSpiritPercent6', 52)], 152)))
+        self.assertEqual((a['step']['act'], {x for _r, g in a['step']['aim'] for x in g['stats']}), ('augment', {'ally_crit'}))
+
 class PriceTest(unittest.TestCase):
     def test_price_classes_are_game_data(self):
         cat = test_craftdesk.real()

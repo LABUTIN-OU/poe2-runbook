@@ -683,6 +683,42 @@ def build_stat_texts(table, formats=None, conds=None):
     return out
 
 
+def add_csd_texts(texts, formats, folder):
+    """Тексты свойств, которых нет в таблице текстов источников, — из описаний самой игры (dat/stat_descriptions.csd.gz
+    папки источников): ключ «id id2» -> английские написания, в formats — вид первого числа. -> сколько ключей добавлено.
+
+    Зачем: у раннего каталога таблица текстов (stat_descriptions.json) — прежней полной версии, а аффиксы уже из таблиц
+    игры патча (catalog/dat_mods.py). Свойства, которые появились в новой версии («#% more Spell Damage» на жезле,
+    «# to Maximum Darkness»), остались бы без строки: семейство в каталог не попадает, копия предмета строку не читает.
+    Тексты, которые в таблице есть, не трогаются — и их условия на числа (conds) тоже. У добавленных условий нет: все
+    написания равноправны. Число прямо в тексте шаблона — тоже #, как у копии предмета (placeholders_to_shape)."""
+    import gzip
+    path = Path(folder) / 'dat' / 'stat_descriptions.csd.gz' if folder else None
+    if not path or not path.is_file():
+        return 0
+    added = 0
+    for ids, by_lang in parse_csd(gzip.decompress(path.read_bytes()).decode('utf-16')):
+        key = ' '.join(ids)
+        if not ids or key in texts:
+            continue
+        shapes, first = [], None
+        for t in by_lang.get('en') or ():
+            t = t.replace('\\n', '\n')
+            if first is None:
+                m = RE_FMT.search(re.sub(r'\{(\d*)(?::([^}]*))?\}',
+                                         lambda g: '+#' if (g.group(2) or '').startswith('+') else '#', t))
+                first = m.group(0) if m else '#'
+            s = placeholders_to_shape(t)
+            if s and s not in shapes:
+                shapes.append(s)
+        if shapes:
+            texts[key] = shapes
+            if formats is not None:
+                formats[key] = first or '#'
+            added += 1
+    return added
+
+
 def mod_texts(ids, vals, lines, texts, conds=None):
     """Строки свойства по-английски, как их пишет игра: [[написания строки]] по порядку строк (lines). У строки с
     несколькими написаниями — те, чьи условия на числа подходят числам свойства (conds — build_stat_texts): у свойства со
@@ -767,14 +803,31 @@ def build_mods(mods, texts, formats=None, jewels=None):
 # семейства одного рода с одними свойствами («ColdDamagePercentage»), а сливаться им незачем — записи вещей остаются как были.
 RADIUS_STAT = 'local_jewel_effect_base_radius'      # собственное свойство утерянного: радиус, в котором он действует
 # Свойства утерянного действуют на узлы дерева в его радиусе: игра пишет их строкой свойства в обёртке — «Малые пассивные
-# умения в радиусе также дают: {0}» или «Значимые …» (строки ClientStrings ниже). Какая обёртка у какого свойства,
-# выгрузка repoe-fork не говорит (в ней — голое свойство героя: cold_damage_+%); её называет таблица свойств торговли
-# (Exiled Exchange 2, en-stats.ndjson): у строки с обёрткой там свой код — вида explicit у обычного свойства, desecrated
-# у очернённого, crafted у ремесленного (TRADE_KIND).
+# умения в радиусе также дают: {0}» или «Значимые …» (строки ClientStrings ниже). Какая обёртка у какого свойства, говорит
+# сама игра — столбец RadiusJewelType таблицы Mods: catalog/dat_mods.py кладёт его в запись mods.json полем
+# radius_jewel_type (RADIUS_JEWEL_TYPE). Выгрузка repoe-fork этого поля не даёт (в ней — голое свойство героя:
+# cold_damage_+%): тогда обёртку называет таблица свойств торговли (Exiled Exchange 2, en-stats.ndjson) — у строки с
+# обёрткой там свой код: вида explicit у обычного свойства, desecrated у очернённого, crafted у ремесленного (TRADE_KIND).
+# Новых строк версии в таблице торговли нет, пока Exiled Exchange 2 её не обновит: на 1.0.0.2 у 16 свойств утерянных
+# обёртки не нашлось, и 15 из них слились в одно семейство с простым свойством того же рода.
 RADIUS_STRINGS = {'small': 'ModStatJewelAddToSmall', 'notable': 'ModStatJewelAddToNotable'}
 RADIUS_KEY = 'radius_%s:%s'       # ключ строки радиуса: «radius_small:cold_damage_+%» — свойство игры за обёрткой
 RE_RADIUS_KEY = re.compile(r'^radius_(small|notable):(\S+)$')
 TRADE_KIND = {'misc': 'explicit', 'desecrated': 'desecrated', 'crafted': 'crafted'}
+# поле radius_jewel_type (Mods.RadiusJewelType) -> обёртка; None — своя строка, без обёртки (размер радиуса, эффект узлов в
+# радиусе). Сверено 11.12.2026 на 1.0.0.2: у всех 138 свойств утерянных, чью обёртку назвала таблица торговли (small — 1,
+# notable — 2), и у всех 56 строк страницы poe2db «Time-Lost Ruby» (слова Small / Notable).
+RADIUS_JEWEL_TYPE = {1: 'small', 2: 'notable', 3: None}
+
+
+def game_wrap(m):
+    """Обёртка свойства (запись mods.json) по данным игры — поле radius_jewel_type (RADIUS_JEWEL_TYPE): (есть ли поле со
+    знакомым значением, 'small' | 'notable' | None). Поля нет или значение незнакомое — (False, None): обёртку тогда называет
+    таблица торговли (wrap_kinds)."""
+    v = (m or {}).get('radius_jewel_type')
+    if isinstance(v, int) and not isinstance(v, bool) and v in RADIUS_JEWEL_TYPE:
+        return True, RADIUS_JEWEL_TYPE[v]
+    return False, None
 
 
 def radius_key(kind, key):
@@ -835,14 +888,30 @@ def radius_wraps(folder, lang='en'):
     return {k: v for k, v in out.items() if '{0}' in v}
 
 
-def trade_refs(text):
-    """Таблица свойств торговли Exiled Exchange 2 (stats.ndjson): {вид строки по-английски (shape): {коды торговли — explicit,
-    desecrated, crafted …}}. Нет таблицы — {}."""
-    out = {}
+def ee2_stats(text):
+    """Записи таблицы свойств Exiled Exchange 2 (stats.ndjson) — по одной на свойство. В файлах под игру 1.0 свойства с
+    одной и той же английской строкой (ref) собраны в общую запись {resolve: как выбрать свойство по предмету, stats:
+    [записи свойств]}; здесь они идут по отдельности, как в файлах прежних версий. 12.12.2026: без этого 94 свойства из
+    2519 оставались без написаний Exiled Exchange 2 и кодов торговли («Кровь гиганта», энергощит, уклонение, дух, ячейки
+    оберегов) — их строки шли только из описаний игры, в другом порядке («# ячейка для оберегов» первой)."""
     for line in (text or '').split('\n'):
         if not line.strip():
             continue
         row = json.loads(line)
+        inner = row.get('stats') if isinstance(row, dict) else None
+        if isinstance(inner, list) and not row.get('ref'):
+            for r in inner:
+                if isinstance(r, dict):
+                    yield r
+        else:
+            yield row
+
+
+def trade_refs(text):
+    """Таблица свойств торговли Exiled Exchange 2 (stats.ndjson): {вид строки по-английски (shape): {коды торговли — explicit,
+    desecrated, crafted …}}. Нет таблицы — {}."""
+    out = {}
+    for row in ee2_stats(text):
         if row.get('ref'):
             out.setdefault(shape(row['ref']), set()).update(((row.get('trade') or {}).get('ids')) or {})
     return out
@@ -863,13 +932,19 @@ def wrap_kinds(lines, texts, refs, wraps, trade):
 
 def radius_kinds(mods, texts, refs, wraps, radius):
     """Обёртка строки у свойств утерянных самоцветов: ({id свойства: 'small' | 'notable'}, замечания). Свойство — обычное
-    (раздел misc) или очернённое (desecrated) и бывает на метках утерянных (radius). Свойство со своей строкой (размер
-    радиуса, эффект малых узлов в радиусе) обёртки не имеет — его в ответе нет; две обёртки сразу — замечание."""
+    (раздел misc) или очернённое (desecrated) и бывает на метках утерянных (radius). Обёртку называет сама игра (поле
+    radius_jewel_type — game_wrap); поля нет — таблица торговли (wrap_kinds). Свойство со своей строкой (размер радиуса,
+    эффект малых узлов в радиусе) обёртки не имеет — его в ответе нет; две обёртки сразу по таблице торговли — замечание."""
     by_stat = stat_index(texts)
     out, notes = {}, []
     for mid, m in mods.items():
         dom = m.get('domain')
         if dom not in ('misc', 'desecrated') or m.get('generation_type') not in ('prefix', 'suffix') or not spawns_on(m, radius):
+            continue
+        known, kind = game_wrap(m)
+        if known:
+            if kind:
+                out[mid] = kind
             continue
         ids = [s['id'] for s in m.get('stats') or ()]
         lines = shown_lines(ids, texts, by_stat, [[s.get('min'), s.get('max')] for s in m.get('stats') or ()])
@@ -968,8 +1043,8 @@ def bind_emotions(rows, bases, mods, texts, info, refs, wraps, conds=None):
     сами не выпадают нигде (CraftedJewel…, превращения урона в радиусе), потом обычные свойства самоцвета другого вида
     («Жидкое отвращение» даёт Изумруду свойство набора Сапфира): совпали строка (как её пишет игра при числах свойства —
     mod_texts; числа — #) и числа. У строки утерянного с обёрткой («Notable Passive Skills in Radius also grant …») обёртка
-    должна совпасть с той, что у свойства (radius_kinds), а у свойства, что само не выпадает, — быть в таблице торговли с
-    кодом crafted. ([{emotion, base, side, mod, set — normal | crafted | other, rad?}], замечания); строка без свойства или
+    должна совпасть с той, что у свойства (radius_kinds), а у свойства, что само не выпадает, — с той, что называет игра
+    (game_wrap), а нет поля — быть в таблице торговли с кодом crafted. ([{emotion, base, side, mod, set — normal | crafted | other, rad?}], замечания); строка без свойства или
     с двумя — замечание, не молчание."""
     by_stat = stat_index(texts)
     base_tags = {b.get('name'): b.get('tags') or [] for b in bases.values()}
@@ -1004,8 +1079,10 @@ def bind_emotions(rows, bases, mods, texts, info, refs, wraps, conds=None):
             natural = any(w.get('weight') for w in m.get('spawn_weights') or ())
             if kind and natural and info['kinds'].get(mid) != kind:
                 continue
-            if kind and not natural and kind not in wrap_kinds(lines, texts, refs, wraps, TRADE_KIND['crafted']):
-                continue
+            if kind and not natural:
+                known, own = game_wrap(m)
+                if own != kind if known else kind not in wrap_kinds(lines, texts, refs, wraps, TRADE_KIND['crafted']):
+                    continue
             if not kind and natural and info['kinds'].get(mid):
                 continue
             # числа сверяются, только если строка их показывает («Upgrades Radius to Large» — без чисел: её выбрало условие)
@@ -1309,7 +1386,7 @@ def build_lang(items_text, stats_text, texts):
     """Слой языка: название базы по её английскому имени и написания строки свойства (с # вместо чисел)
     по ключу таблицы текстов. Таблицы Exiled Exchange 2 связывают язык с английским написанием, а
     английское написание со свойствами игры связывает таблица текстов самой игры (texts)."""
-    bases, gems, local, negated, granted = {}, {}, {}, set(), []
+    bases, gems, local, negated, granted, own = {}, {}, {}, set(), [], {}
     for line in items_text.split('\n'):
         if not line.strip():
             continue
@@ -1319,22 +1396,30 @@ def build_lang(items_text, stats_text, texts):
                 bases[row['refName']] = row['name']
             elif row.get('namespace') == 'GEM':
                 gems[row['refName']] = row['name']
-    for line in stats_text.split('\n'):
-        if not line.strip():
-            continue
-        row = json.loads(line)
+    for row in ee2_stats(stats_text):
         ref = shape(row.get('ref'))
         if row.get('ref') == ANOINT_REF:
             granted = row.get('matchers') or []
         for m in row.get('matchers') or []:
             if m.get('string') and shape(m['string']) not in local.setdefault(ref, []):
                 local[ref].append(shape(m['string']))
+            if m.get('string') and row.get('id') and shape(m['string']) not in own.setdefault((ref, row['id']), []):
+                own[(ref, row['id'])].append(shape(m['string']))
             if m.get('string') and m.get('negate'):
                 negated.add(shape(m['string']))
     stats, less = {}, {}
     for key, shapes in texts.items():
         found = [s for en in shapes for s in local.get(en, [])]
         if found:
+            # У двух свойств бывает одна английская строка и разные строки на другом языке: в 1.0 «Has # Charm Slot» —
+            # и свойство пояса («Имеет # ячейки для оберегов»), и прибавка ячеек («# к ячейкам для оберегов»). Написания
+            # записи самого свойства (id записи — свойство ключа) идут первыми: первым написанием программа пишет строку.
+            mine = []
+            for en in shapes:
+                for part in key.split():
+                    mine += [s for s in own.get((en, part), []) if s not in mine]
+            if mine:
+                found = mine + [s for s in found if s not in mine]
             stats[key] = found
             # написания «наоборот» («#% снижение скорости…»): число в такой строке идёт со знаком минус
             minus = [s for s in found if s in negated]
@@ -1485,7 +1570,8 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=()):
     «str_int»; у класса с одной страницей — None) и списки свойств:
       normal — обычные: id свойства в игре, lvl — уровень свойства (с такого уровня предмета оно бывает),
                side — P (префикс) или S (суффикс), w — вес (оценка poe2db), fams — группы: два свойства
-               одной группы на предмете вместе не бывают;
+               одной группы на предмете вместе не бывают; est — вес оценён выжимкой (same / family / typical): poe2db
+               своей оценки свойству ещё не дал (новое в версии игры);
       essence, perfect_essence — свойства сущностей: то же без веса и essence (название сущности),
                removes (сущность сначала убирает свойство), alloy (сплав);
       desecrated — очернённые свойства «владык»: то же без веса и lord, name.
@@ -1529,6 +1615,8 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=()):
                        'st': st, 'lines': lines, 'fmt': [(formats or {}).get(k, '#') for k in lines]}
                 if not lines and r.get('text'):
                     one['text'] = r['text']
+                if r.get('est'):
+                    one['est'] = r['est']       # вес — оценка выжимки, не poe2db (catalog/poe2db_digest.py, --estimate)
                 if part == 'normal':
                     one['w'] = r['w'] if isinstance(r.get('w'), (int, float)) and r['w'] > 0 else 0
                 elif part == 'desecrated':
@@ -1934,8 +2022,16 @@ def item_text_keys(cat):
         elif isinstance(o, list):
             for x in o:
                 walk(x)
-    for part in ('mods', 'implicits', 'augments', 'waystones', 'jewels'):
+    # craft — страницы весов «Крафта»: строки очернённых свойств (их нет среди семейств аффиксов); у файлов Exiled
+    # Exchange 2 под 1.0 английская строка части из них другая, и без описаний игры они оставались без текста — в
+    # «Крафте» вместо строки стоял бы ключ (12.12.2026: 5 строк арбалета и новая строка фокуса)
+    for part in ('mods', 'implicits', 'augments', 'waystones', 'jewels', 'craft'):
         walk(cat.get(part))
+    # свойства исключений правил рук («Кровь гиганта» — узел дерева и строка уникального предмета): копия такого
+    # предмета должна включать исключение и без записи Exiled Exchange 2 (у файлов под 1.0 её отдельной записи нет —
+    # 12.12.2026 строка ушла из слоя языка, копия Treefingers исключение не включала)
+    for e in (cat.get('hands') or {}).get('exceptions') or ():
+        keep.update(s for s in e.get('stats') or () if isinstance(s, str))
     return keep
 
 
@@ -2057,6 +2153,24 @@ def merge_layer(game, ee2, extra):
     return out
 
 
+def number_first(stats, keys):
+    """Строка аффикса — всегда с числом: первым в её написаниях должно стоять то, где есть место числа («#»): программа
+    пишет строку первым написанием (gamedata.line_text) и по нему же решает, процентная ли она. В файлах Exiled Exchange 2
+    под игру 1.0 у «…вызвать остаточную волну» первым стоит прежнее написание без числа («…вызывают дополнительную
+    остаточную волну» — случай 100%), которого в описаниях игры 1.0 уже нет (12.12.2026). Порядок остальных написаний не
+    меняется. Строк не из аффиксов (keys — строки семейств аффиксов) правило не трогает: у уникальных и собственных
+    свойств написание без числа бывает самим текстом игры («Dazes on Hit»). -> ключи, у которых порядок изменён."""
+    moved = []
+    for key in keys:
+        forms = (stats or {}).get(key)
+        if forms and '#' not in forms[0]:
+            at = next((i for i, f in enumerate(forms) if '#' in f), None)
+            if at:
+                stats[key] = [forms[at]] + forms[:at] + forms[at + 1:]
+                moved.append(key)
+    return sorted(moved)
+
+
 def build_area_names(folder):
     """Названия зон по языкам из таблицы игры WorldAreas: {язык: {код зоны: название}}."""
     tab = read_dat(folder, 'WorldAreas')
@@ -2123,6 +2237,10 @@ def build(folder=None, langs=('ru', 'en')):
     formats, conds = {}, {}
     texts = build_stat_texts(json.loads(read_source('stat_descriptions.json', SOURCES['stat_descriptions.json'], folder)),
                              formats, conds)
+    more_texts = add_csd_texts(texts, formats, folder)
+    if more_texts:
+        print('тексты свойств: %d ключей, которых нет в таблице текстов источников, взяты из описаний игры '
+              '(dat/stat_descriptions.csd.gz)' % more_texts)
     gems = json.loads(read_source('skill_gems.json', SOURCES['skill_gems.json'], folder))
     skills = json.loads(read_source('skills.json', SOURCES['skills.json'], folder))
     augments = json.loads(read_source('augments.json', SOURCES['augments.json'], folder))
@@ -2233,6 +2351,8 @@ def build(folder=None, langs=('ru', 'en')):
         hand = json.loads(extra.read_text(encoding='utf-8')) if extra.is_file() else {}
         ee2 = {k: v for k, v in (cat['lang'].get(lang) or {}).items() if k not in hand}
         cat['lang'][lang] = merge_layer(game_layers.get(lang), ee2, hand)
+        number_first(cat['lang'][lang].get('stats'),
+                     {key for fam in (cat.get('mods') or {}).values() for key in fam.get('lines') or []})
         # названия зон на этом языке — из таблицы игры: шаг маршрута по зоне называется словами клиента
         if area_names.get(lang):
             cat['lang'][lang]['areas'] = {c: n for c, n in area_names[lang].items() if c in cat['areas']}

@@ -494,20 +494,22 @@ class GuideTest(unittest.TestCase):
                                                                               'title': 'Элзара'}]
         self.assertEqual([x[0] for x in got(late_gift)], ['a3'])
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
+    @pinned.world
     def test_the_real_plan_is_checked(self):
-        """Настоящий план проверяется без ошибок: замечания — словари с текстом, цели в них есть в плане."""
+        """Настоящий план проверяется без ошибок: замечания — словари с текстом, цели в них есть в плане. План проекта
+        (plans/hc-ssf-dov) составлен для игры 0.5.5 — проверка идёт на мире 0.5.5.10: каталог, дерево и что дают узлы —
+        по папкам (pinned)."""
         import gamedata
         import planfiles
         import treeplan
         import planlib
         root = Path(HERE).parent
-        base = gamedata.load(root / 'catalog' / 'data')
+        base = pinned.catalog(root)
         plans = planlib.project_plans(root)
         if not base or not plans:
             self.skipTest('нет плана или каталога данных игры')
-        lines = json.loads((Path(HERE) / 'static' / 'treestats.json').read_text(encoding='utf-8'))
-        geo = treeplan.load_geo(Path(HERE) / 'static' / 'tree.json')
+        lines = json.loads((pinned.static(root) / 'treestats.json').read_text(encoding='utf-8'))
+        geo = treeplan.load_geo(pinned.static(root) / 'tree.json')
         self.assertEqual(sorted(len(v) for v in geo['starts'].values()), [3] * 6)          # шесть стартов, у каждого три атрибута
         self.assertEqual(sorted(geo['classes']), ['Druid', 'Huntress', 'Mercenary', 'Monk', 'Ranger', 'Sorceress', 'Warrior', 'Witch'])
         # каждый план библиотеки (plans/<id>/) — и прежний единственный plan.json, если он ещё есть
@@ -530,6 +532,19 @@ class GuideTest(unittest.TestCase):
                 named = bool((plan.get('hero') or {}).get('class')) or bool((plan.get('tree') or {}).get('phases'))
                 for pos in range(len(plan['steps'])):
                     self.assertIn(attrneed.hero_at(plan, lines, geo, pos)['classFrom'], ('hero', 'tree') if named else ('hero', 'tree', None))
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_tree_starts_and_classes_in_1_0(self):
+        """Пара к test_the_real_plan_is_checked — его факты о дереве на текущих данных игры 1.0 (planner/static/tree.json:
+        выгрузка дерева GGG для 1.0, treedata/ggg/SOURCE.txt — 11.12.2026 17:02, SHA-256 765bcfa6…). Стартов по-прежнему
+        шесть, у каждого три атрибута; классов десять — в 1.0 пришли Duelist и Shadow (заметки 1.0; в 0.5.5 — восемь).
+        Плана проекта под 1.0 нет (план DoV — для 0.5.5): у класса героя по дереву 1.0 — тот же старт, что у прежних."""
+        import treeplan
+        geo = treeplan.load_geo(Path(HERE) / 'static' / 'tree.json')
+        self.assertEqual(sorted(len(v) for v in geo['starts'].values()), [3] * 6)
+        self.assertEqual(sorted(geo['classes']), ['Druid', 'Duelist', 'Huntress', 'Mercenary', 'Monk', 'Ranger', 'Shadow',
+                                                  'Sorceress', 'Warrior', 'Witch'])
+        self.assertTrue(all(c.get('start') in geo['starts'] for c in geo['classes'].values()))
 
 class ServerTest(unittest.TestCase):
     """Проверка доходит до страницы «Билд»: по записанному плану и по плану с правками страницы."""

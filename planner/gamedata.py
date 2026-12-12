@@ -285,12 +285,16 @@ def tag_sets(cat, spec):
     return list(seen.values())
 
 
-# Вставки в гнёзда (руны, ядра душ): на вещи какой категории вставка что даёт. Категории — слова игры
-# из её данных (augments.json); к какой вещи какая относится, там не сказано, поэтому таблица своя:
-# «Armour» — всё с меткой armour (шлем, доспех, перчатки, сапоги, щит, баклер, фокус), «Martial Weapon» —
-# всё с меткой weapon (у скипетра, жезла и посоха её нет). Скипетр в «Caster Weapon» записан
-# предположительно: в данных такая категория есть у четырёх редких рун, проверить было не на чем.
+# Вставки в гнёзда (руны, ядра душ): на вещи какой категории вставка что даёт. Категории — слова игры из её данных
+# (augments.json). Какие классы вещей в категории, игра пишет в таблице SoulCoreStatCategories (столбец
+# TargetItemClasses, 1.0.0.2): где там список классов — он и здесь; где пусто — категория по меткам: «Armour» — всё
+# с меткой armour (шлем, доспех, перчатки, сапоги, щиты, баклер, фокус), «Martial Weapon» — всё с меткой weapon (у
+# скипетра, жезла и посоха её нет). Категории, которой здесь нет, — имя класса вещи («Helmet», «Sceptre»).
+# Щиты: в 1.0 класса Shield нет — три класса (TowerShield, Targe, CrestShield), и баклер тоже щит (заметки 1.0.0:
+# «All three, as well as Bucklers, are still considered Shields»): «Shield» и «Shield or Buckler» у игры — все четыре.
+# Shield в списке SHIELDS — класс 0.5.5: каталог той версии (проверки на нём) держит щиты им.
 CASTER = ('Wand', 'Staff')
+SHIELDS = ('TowerShield', 'Targe', 'CrestShield', 'Buckler', 'Shield')
 AUGMENT_ON = {
     'All': lambda cls, tags: 'armour' in tags or 'weapon' in tags or cls in CASTER or cls == 'Sceptre',
     'Armour': lambda cls, tags: 'armour' in tags,
@@ -300,7 +304,12 @@ AUGMENT_ON = {
     'Martial Or Caster Weapon': lambda cls, tags: 'weapon' in tags or cls in CASTER or cls == 'Sceptre',
     'Martial Weapon Wand or Staff': lambda cls, tags: 'weapon' in tags or cls in CASTER,
     'Quarterstaff': lambda cls, tags: cls == 'Warstaff',
-    'Shield or Buckler': lambda cls, tags: cls in ('Shield', 'Buckler'),
+    'Shield': lambda cls, tags: cls in SHIELDS,
+    'Shield or Buckler': lambda cls, tags: cls in SHIELDS,
+    'Buckler or Targe': lambda cls, tags: cls in ('Buckler', 'Targe'),
+    'Non-parrying Shields': lambda cls, tags: cls in ('TowerShield', 'CrestShield'),
+    'Sword': lambda cls, tags: cls in ('One Hand Sword', 'Two Hand Sword'),
+    'Trap': lambda cls, tags: cls == 'TrapTool',
     'One Hand Mace or Quarterstaff': lambda cls, tags: cls in ('One Hand Mace', 'Warstaff'),
     'Crossbow Bow or Spear': lambda cls, tags: cls in ('Crossbow', 'Bow', 'Spear'),
     'Maces or Talisman': lambda cls, tags: cls in ('One Hand Mace', 'Two Hand Mace', 'Talisman'),
@@ -313,9 +322,13 @@ AUGMENT_BROAD = ('All', 'Armour', 'Martial Weapon', 'Wand or Staff', 'Caster Wea
                  'Martial Weapon Wand or Staff')
 
 
-def augment_fits(category, cls, tags):
+def augment_fits(category, cls, tags, among=None):
     """Относится ли вещь (класс и метки базы) к категории вставки. Категория, которой нет в таблице, —
-    имя класса вещи («Helmet», «Sceptre»)."""
+    имя класса вещи («Helmet», «Sceptre»). among — все категории этой вставки: есть среди них сам класс вещи — другая
+    категория к вещи не относится, узкая важнее широкой (у Idol of Silk строка «Shield» — щитам, а у баклера своя,
+    пустая «Buckler»: баклеру ничего, как и в 0.5.5)."""
+    if among and category != cls and cls in among:
+        return False
     rule = AUGMENT_ON.get(category)
     return rule(cls, tags or ()) if rule else category == cls
 

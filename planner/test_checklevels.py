@@ -58,37 +58,37 @@ class HandsTest(unittest.TestCase):
         self.assertEqual([(f['level'], f['text'], f['where']) for f in got],
                          [('bad', 'Оружие [Скипетры] и Вторая рука [Скипетры] вместе не надеть', 'шаги «Начало» — «Конец»')])
         self.assertEqual(got[0]['detail'], 'Скипетры парой не носят')
-        got = self.found(plan(['Crossbow', 'Staff'], ['Shield']))
+        got = self.found(plan(['Crossbow', 'Staff'], ['CrestShield']))
         self.assertEqual(got[0]['detail'], 'оружие двуручное')
 
     def test_goals_due_together_that_cannot_be_worn_together(self):
         # к шагу «Середина» план ждёт самострел в основной руке и щит во второй: вместе не надеть — замечание у обеих
         # целей, одной строкой (тот же текст и шаги)
-        goals = [item('xbow', 'weapon', 'Самострелы (Crossbow)', 'a'), item('shield', 'offhand', 'Щиты (Shield)', 'b')]
-        got = self.found(plan(['Crossbow', 'Wand'], ['Shield'], goals))
+        goals = [item('xbow', 'weapon', 'Самострелы (Crossbow)', 'a'), item('shield', 'offhand', 'Гербовые щиты (CrestShield)', 'b')]
+        got = self.found(plan(['Crossbow', 'Wand'], ['CrestShield'], goals))
         self.assertEqual([(f['level'], f['goal'], f['what']) for f in got],
-                         [('bad', 'xbow', 'Оружие: Самострелы (Crossbow)'), ('bad', 'shield', 'Вторая рука: Щиты (Shield)')])
+                         [('bad', 'xbow', 'Оружие: Самострелы (Crossbow)'), ('bad', 'shield', 'Вторая рука: Гербовые щиты (CrestShield)')])
         self.assertEqual({(f['text'], f['where'], f['detail']) for f in got},
-                         {('Оружие [Самострелы] и Вторая рука [Щиты] вместе не надеть', 'шаги «Середина» — «Конец»',
+                         {('Оружие [Самострелы] и Вторая рука [Гербовые щиты] вместе не надеть', 'шаги «Середина» — «Конец»',
                            'оружие двуручное')})
         # следующий предмет основной руки можно надеть и раньше его срока: жезл к «Концу» сменит самострел уже к
         # «Середине» — пара жезл + щит бывает, замечания нет
         goals.append(item('wand', 'weapon', 'Жезлы (Wand)', 'c'))
-        self.assertEqual(self.found(plan(['Crossbow', 'Wand'], ['Shield'], goals)), [])
+        self.assertEqual(self.found(plan(['Crossbow', 'Wand'], ['CrestShield'], goals)), [])
 
     def test_goal_is_named_with_its_slot(self):
         # «любое» основной руки — самострел или лук; во второй руке к «Середине» план ждёт щит: при двуручном его не
         # надеть (с луком пара бывает только у колчана). Цель — с названием слота: «любое» само не скажет, о какой руке
         # речь
-        goals = [item('any', 'weapon', 'любое', 'a', any=True), item('shield', 'offhand', 'Щиты (Shield)', 'b')]
-        got = self.found(plan(['Crossbow', 'Bow'], ['Quiver', 'Shield'], goals))
+        goals = [item('any', 'weapon', 'любое', 'a', any=True), item('shield', 'offhand', 'Гербовые щиты (CrestShield)', 'b')]
+        got = self.found(plan(['Crossbow', 'Bow'], ['Quiver', 'CrestShield'], goals))
         self.assertEqual([(f['goal'], f['what']) for f in got],
-                         [('any', 'Оружие: любое'), ('shield', 'Вторая рука: Щиты (Shield)')])
+                         [('any', 'Оружие: любое'), ('shield', 'Вторая рука: Гербовые щиты (CrestShield)')])
         self.assertEqual({(f['text'], f['where']) for f in got},
-                         {('Оружие [Самострелы, Луки] и Вторая рука [Щиты] вместе не надеть', 'шаги «Середина» — «Конец»')})
+                         {('Оружие [Самострелы, Луки] и Вторая рука [Гербовые щиты] вместе не надеть', 'шаги «Середина» — «Конец»')})
         # к последнему шагу — словами одного шага
         goals[1]['need'] = 'c'
-        self.assertEqual({f['where'] for f in self.found(plan(['Crossbow', 'Bow'], ['Quiver', 'Shield'], goals))},
+        self.assertEqual({f['where'] for f in self.found(plan(['Crossbow', 'Bow'], ['Quiver', 'CrestShield'], goals))},
                          {'шаг «Конец»'})
 
 

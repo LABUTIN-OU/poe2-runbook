@@ -361,8 +361,16 @@ def stat_rows(path):
     with open(path, encoding='utf-8') as f:
         for line in f:
             line = line.strip()
-            if line:
-                rows.append(json.loads(line))
+            if not line:
+                continue
+            row = json.loads(line)
+            # файлы под игру 1.0: свойства с одной английской строкой собраны в запись {resolve, stats: [записи]} — здесь
+            # они идут по отдельности, как в файлах прежних версий (иначе их строки на узлах остались бы без перевода)
+            inner = row.get('stats') if isinstance(row, dict) else None
+            if isinstance(inner, list) and not row.get('ref'):
+                rows.extend(r for r in inner if isinstance(r, dict))
+            else:
+                rows.append(row)
     return rows
 
 

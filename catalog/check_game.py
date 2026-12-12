@@ -45,6 +45,7 @@ sys.path.insert(0, str(HERE.parent / 'planner'))
 import core  # noqa: E402
 import gamedata  # noqa: E402
 import landmarks as marks_mod  # noqa: E402
+import oldclasses  # noqa: E402
 
 RE_ENDGAME = re.compile(r'^(G_Endgame|Map)', re.I)
 
@@ -232,7 +233,7 @@ def missing_build(build, w, old=None):
                     out.append({'where': where, 'what': 'реплика', 'value': code})
         node = g.get('node')
         if isinstance(node, str):
-            geo = w['atlas'] if node.startswith('Atlas') else w['tree']
+            geo = w['atlas'] if node.startswith(core.ATLAS_NODE) else w['tree']
             if geo is not None and node not in geo['ids']:
                 out.append({'where': where, 'what': 'узел цели', 'value': node})
     for key, geo in (('tree', w['tree']), ('atlas', w['atlas'])):
@@ -463,6 +464,9 @@ def check(w, knowledge, plans_root=None, plan_ids=None, old=None):
         ids = plan_ids or sorted(p.name for p in root.iterdir() if (p / 'plan.json').is_file())
         for pid in ids:
             man, route, build = plan_files(root / pid)
+            # классы прежней версии игры (Shield 0.5.5 — три класса щитов 1.0) — так, как план читает программа
+            # (planner/oldclasses.py): иначе слот и группа, которые программа переводит сама, названы пропавшими
+            build = oldclasses.upgrade(w.get('cat'), build, (route or {}).get('steps'))
             # статы маршрута («даёт герою» его целей) — вместе с билдом: свой стат билда маршрут называет тоже
             missing['plans'][pid] = {'route': missing_route(route, w), 'links': missing_route_goals(route, records),
                                      'build': missing_build(build, w, old) + missing_stats(route, w, old, (build or {}).get('statDefs'))}

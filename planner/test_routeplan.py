@@ -242,17 +242,18 @@ class FileTest(unittest.TestCase):
         out = routeplan.check_steps([dict(old['steps'][0])], old, [], {'Old0ne11': 'Новое имя'})
         self.assertEqual(out[0]['filterName'], 'Новое имя')
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
+    @pinned.world
     def test_the_real_route_is_written_back_exactly(self):
         """Шаги и цели шага настоящего маршрута воспроизводятся знак в знак — иначе первая же правка
-        со страницы переписала бы файл не так, как он написан."""
+        со страницы переписала бы файл не так, как он написан. Маршрут плана проекта (plans/hc-ssf-dov) составлен для игры
+        0.5.5 — сверяется со справочником игры того же мира 0.5.5.10 (по папке, pinned)."""
         import planlib
         plans = planlib.project_plans(Path(HERE).parent)
         if not plans:
             self.skipTest('нет файла маршрута')
         # боссы, задания и награды в маршруте — ссылки на справочник игры: проверка сверяет их с ним
         import landmarks
-        marks, _, bad = landmarks.load(Path(HERE).parent / 'knowledge' / 'landmarks.json')
+        marks, _, bad = landmarks.load(pinned.knowledge() / 'landmarks.json')
         self.assertEqual(bad, [])
         for path, parts in plans:
             with self.subTest(plan=path.parent.name):
@@ -265,6 +266,33 @@ class FileTest(unittest.TestCase):
                 # и каждая ссылка маршрута находит свою запись
                 self.assertEqual(landmarks.resolve(data['goals'], marks)[1], [])
 
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_the_campaign_template_is_written_back_exactly_in_1_0(self):
+        """Пара к test_the_real_route_is_written_back_exactly на текущих данных игры 1.0: плана проекта под 1.0 нет, маршрут
+        1.0 — шаблон кампании программы (knowledge/campaign.json, акты 1–6 и карты; черновик catalog/draft_route.py и правки
+        11.12.2026). Он воспроизводится знак в знак, и каждая его ссылка находит запись справочника 1.0
+        (knowledge/landmarks.json). Маршрут плана DoV на справочнике 1.0 — 19 замечаний «такой записи нет в справочнике
+        игры»: боссы и награды интерлюдий, которых в игре 1.0 нет (так и в записи дня 11.12, ключ --drop-gone у
+        catalog/insert_acts.py), — поэтому он сверяется на мире 0.5.5.10."""
+        import landmarks
+        know = Path(HERE).parent / 'knowledge'
+        marks, _, bad = landmarks.load(know / 'landmarks.json')
+        self.assertEqual(bad, [])
+        text = (know / 'campaign.json').read_bytes().decode('utf-8-sig')
+        data = json.loads(text)
+        problems = []
+        clean = routeplan.check({'steps': data['steps'], 'goals': data['goals']}, data, (), problems, marks=marks)
+        self.assertEqual(problems, [])
+        self.assertEqual(routeplan.render(text, clean), text)
+        self.assertEqual(landmarks.resolve(data['goals'], marks)[1], [])
+        dov = Path(HERE).parent / 'plans' / 'hc-ssf-dov' / 'route.json'
+        if dov.is_file():
+            old = json.loads(dov.read_text(encoding='utf-8-sig'))
+            problems = []
+            routeplan.check({'steps': old['steps'], 'goals': old['goals']}, old, (), problems, marks=marks)
+            self.assertEqual(len(problems), 19)
+            self.assertTrue(all(p.endswith('такой записи нет в справочнике игры') for p in problems), problems)
 
 BUILD = '''{
   "version": 2,

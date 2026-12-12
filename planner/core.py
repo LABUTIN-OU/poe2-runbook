@@ -48,7 +48,11 @@ RE_ASCEND = re.compile(r'Successfully (allocated|unallocated) passive skill id: 
 # которые выкладывает GGG (поле id), имя — как в игре на языке клиента.
 RE_PASSIVE = re.compile(r'Successfully (allocated|unallocated) passive skill id: ([^,\s]+)(?:, name: (.*?))?\s*$')
 ASCENDANCY_NODE = 'Ascendancy'   # так начинаются id узлов восхождения: у них свои очки
-ATLAS_NODE = 'Atlas'             # так начинаются id узлов дерева атласа: своё дерево и свои очки
+# Так начинаются id узлов дерева атласа — своё дерево и свои очки: «Atlas…» — деревья механик (и всё дерево 0.5.5),
+# «White…», «Yellow…», «Red…» — основное дерево игры 1.0 (узлы по цвету карт) и варианты его узлов с выбором. Ни один
+# узел дерева героя так не начинается (графы игры 1.0.0.2: 281 узел атласа, 5613 узлов героя); на данных программы это
+# держит проверка test_treeplan.ForestTest.test_atlas_and_hero_nodes_are_told_apart.
+ATLAS_NODE = ('Atlas', 'White', 'Yellow', 'Red')
 RE_MARKUP = re.compile(r'\[(?:[^\]|]*\|)?([^\]]*)\]')
 RE_TOWN = re.compile(r'town|hideout', re.I)
 # Реплика в чате: «Имя: текст». Так же выглядит местный чат других игроков, поэтому событие выдаётся
@@ -524,7 +528,7 @@ class TreeMend:
             self.who = self.who or name
             return [ev]
         nid = str(ev.get('id') or '')
-        if t != 'passive' or nid.startswith((ATLAS_NODE, ASCENDANCY_NODE)):
+        if t != 'passive' or nid.startswith(ATLAS_NODE + (ASCENDANCY_NODE,)):
             return [ev]
         ts = ev.get('ts')
         if ev.get('op') == 'take':

@@ -145,6 +145,61 @@ class SourceCheckTest(unittest.TestCase):
                 (folder / 'dat' / (Path(name).name + '.gz')).write_bytes(gzip.compress(b'x'))
             self.assertEqual(refresh.check_dat(folder), [])
 
+    def test_early_parts_and_words(self):
+        """Что ранний каталог взял из таблиц игры патча (early.json, parts) — и что осталось прежним, словами."""
+        self.assertEqual(refresh.early_old(), refresh.EARLY_OLD)
+        self.assertEqual(refresh.early_old({'gems': '1.0.0.2', 'mods': '1.0.0.2'}), 'базы, уникальные, руны, атлас, веса крафта')
+        self.assertEqual(refresh.early_old({'gems': '1.0.0.2'}), 'базы, аффиксы, уникальные, руны, атлас, веса крафта')
+        self.assertEqual(refresh.early_old({'gems': '1', 'mods': '1', 'craft': '1', 'items': '1'}), 'атлас')
+        self.assertEqual(refresh.early_old({'gems': '1', 'mods': '1', 'craft': '1', 'items': '1', 'atlas': '1'}), '')
+        self.assertTrue(refresh.EARLY_ITEMS)       # базы 1.0 — вместе с тремя классами щитов (см. refresh.py)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / '1.0.0.2-early'
+            folder.mkdir()
+            self.assertEqual(refresh.early_parts(tmp, '1.0.0.2-early'), {})
+            (folder / 'early.json').write_text(json.dumps({'patch': '1.0.0.2', 'base': '0.5.5.10',
+                                                           'parts': {'gems': '1.0.0.2'}}), encoding='utf-8')
+            self.assertEqual(refresh.early_parts(tmp, '1.0.0.2-early'), {'gems': '1.0.0.2'})
+            self.assertEqual(refresh.early_parts(tmp, None), {})
+
+    def test_ee2_files_of_the_patch(self):
+        """Файлы Exiled Exchange 2 под патч: fetch_ee2 качает только их (не выгрузку repoe-fork) и пишет запись,
+        ee2_overlay кладёт их поверх файлов прежней версии; под патч их не снимали — ничего не меняется."""
+        asked = []
+
+        def fake(url):
+            asked.append(url)
+            return ('{"from": "%s"}\n' % url.rsplit('/', 2)[-2]).encode('utf-8')
+
+        real = refresh.build.download
+        refresh.build.download = fake
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                dest, count, total = refresh.fetch_ee2(root, '1.0.0.2', ('ru', 'en'))
+                names = sorted(f.name for f in dest.glob('*.ndjson'))
+                self.assertEqual(dest, root / '1.0.0.2' / refresh.EE2_DIR)
+                self.assertEqual(count, len(names))
+                self.assertIn('ru-items.ndjson', names)
+                self.assertIn('en-stats.ndjson', names)
+                self.assertIn('de-items.ndjson', names)                      # названия уникальных на языках клиента
+                self.assertTrue(all(u.startswith(refresh.build.EE2) for u in asked))
+                self.assertEqual(total, sum((dest / n).stat().st_size for n in names))
+                note = (dest / 'SOURCE.txt').read_text(encoding='utf-8')
+                self.assertIn('ru-items.ndjson', note)
+                self.assertIn('SHA-256', note)
+                early = root / '1.0.0.2-early'
+                early.mkdir()
+                (early / 'ru-items.ndjson').write_text('old\n', encoding='utf-8')
+                (early / 'base_items.json').write_text('{}', encoding='utf-8')
+                self.assertEqual(refresh.ee2_overlay(root, '1.0.0.9', early), [])           # под этот патч не снимали
+                self.assertEqual((early / 'ru-items.ndjson').read_text(encoding='utf-8'), 'old\n')
+                self.assertEqual(refresh.ee2_overlay(root, '1.0.0.2', early), names)
+                self.assertEqual((early / 'ru-items.ndjson').read_text(encoding='utf-8'), '{"from": "ru"}\n')
+                self.assertEqual((early / 'base_items.json').read_text(encoding='utf-8'), '{}')    # остальное не тронуто
+        finally:
+            refresh.build.download = real
+
     def test_damage_part_in_the_report(self):
         """Часть «урон»: строка сборщика в отчёте и «НОВОЕ», когда в прежнем каталоге она была, а в новом её нет."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -169,6 +224,23 @@ class SourceCheckTest(unittest.TestCase):
             text = refresh.report_text(rep)
             self.assertIn('Урон героя в программе: таблицы 1.0.0.1 — умений 5', text)
             self.assertNotIn('НОВОЕ — в прежнем каталоге часть об уроне', text)
+            self.assertNotIn('стало меньше', text)
+            # часть собралась, но беднее прежней (11.12.2026: таблицы 1.0 при камнях 0.5.5 — призывов со связью 16 → 6,
+            # а строка сборщика называет только «стало»): в отчёте — что и на сколько
+            def put(folder, skills, minions):
+                body = {'skills': {str(i): {} for i in range(skills)}, 'minions': {str(i): [] for i in range(minions)},
+                        'monsters': {}, 'bosses': {'a': []}}
+                (folder / 'damage.json.gz').write_bytes(gzip.compress(json.dumps(body).encode('utf-8')))
+            put(was, 30, 16)
+            put(now, 29, 6)
+            dmg = refresh.damage_report('урон: таблицы 1.0.0.1 — умений 29', {'dir': str(was)}, {'dir': str(now)})
+            self.assertEqual(dmg['less'], [['skills', 30, 29], ['minions', 16, 6]])
+            rep['damagePart'] = dmg
+            text = refresh.report_text(rep)
+            self.assertIn('НОВОЕ — в части об уроне героя стало меньше, чем в прежнем каталоге: умений 30 → 29, '
+                          'призывов со связью 16 → 6;', text)
+            put(now, 31, 16)
+            self.assertNotIn('less', refresh.damage_report('урон: …', {'dir': str(was)}, {'dir': str(now)}))
 
     def test_experience_table_in_the_report(self):
         """Таблица опыта монстров счётчика опыта (часть «урон», levels.experience): уровней, сколько процентов от
@@ -397,6 +469,23 @@ class CompareTest(unittest.TestCase):
             text = refresh.report_text(json.loads(json.dumps(dict(rep, bossPart=b), ensure_ascii=False)))
             self.assertIn('\nБоссы в программе: расчёт сайта 1.0.0.1 — 167 боссов, 900 ударов', text)
             self.assertNotIn('часть о боссах была', text)
+            self.assertNotIn('стало меньше', text)
+            # часть собрана, но беднее прежней (11.12.2026: расчёт 1.0 без таблиц карт — биомов 13 → 0, значка нет, а
+            # строка сборщика называет только «стало»): в отчёте — что пропало
+            def put(folder, bosses, biomes, maps, powerful):
+                body = {'bosses': {str(i): {'attacks': [{}, {}]} for i in range(bosses)}, 'names': ['a'],
+                        'biomes': [{}] * biomes, 'mapBiomes': {str(i): [1] for i in range(maps)},
+                        **({'powerful': ['x']} if powerful else {})}
+                (folder / 'bosses.json.gz').write_bytes(gzip.compress(json.dumps(body).encode('utf-8')))
+            put(old_dir, 167, 13, 152, True)
+            put(new_dir, 183, 0, 0, False)
+            b = refresh.boss_report(built + '\n', old, new)
+            self.assertEqual(b['less'], [['biomes', 13, 0], ['mapBiomes', 152, 0], ['powerful', 1, 0]])
+            text = refresh.report_text(json.loads(json.dumps(dict(rep, bossPart=b), ensure_ascii=False)))
+            self.assertIn('НОВОЕ — в части о боссах стало меньше, чем в прежнем каталоге: биомов 13 → 0, карт с биомами '
+                          '152 → 0, названий значка «мощный босс карты» 1 → 0;', text)
+            put(new_dir, 183, 13, 160, True)
+            self.assertNotIn('less', refresh.boss_report(built + '\n', old, new))
         # каталог без части о боссах и сборщик, который о ней молчит, — строки в отчёте нет
         self.assertEqual(refresh.boss_report('версия данных игры: 2\n', {'version': '1'}, {'version': '2'}),
                          {'line': None, 'was': False, 'now': False})

@@ -134,7 +134,7 @@ def carriers(cat, specs, ilvl=None):
             for aid, a in (cat.get('augments') or {}).items():
                 for category, body in a['on'].items():
                     own = _own(stat, body['stats'])
-                    if own and body.get('vals') and gamedata.augment_fits(category, cls, tags):
+                    if own and body.get('vals') and gamedata.augment_fits(category, cls, tags, a['on']):
                         # plain — обычная руна: одна на целый род вещей (любой доспех, любое оружие);
                         # особые руны и ядра душ привязаны к одному классу вещи (только шлем, только сапоги)
                         found['rune'].append({'id': aid, 'name': a.get('name'), 'type': a.get('type'),

@@ -128,6 +128,35 @@ class RealTemplateTest(unittest.TestCase):
                                               + ([] if interludes else ['--acts', '4'])), 0)
             self.assertFalse((Path(tmp) / 'none').exists())
 
+    def test_goals_of_records_gone_from_the_game_are_dropped_on_request(self):
+        """План прежней версии игры держит цель-ссылку на запись справочника, которой в игре больше нет: программа
+        такой маршрут не принимает (ничего не записано); с ключом --drop-gone цель уходит, отчёт её называет, шаги и
+        прочие цели — как были."""
+        text = (ROOT / 'knowledge' / planlib.TEMPLATE).read_bytes().decode('utf-8-sig')
+        tpl = json.loads(text)
+        titles = [str(t) for t in core.step_acts(tpl['steps'])]
+        last = [t for t in dict.fromkeys(titles) if t.startswith('Акт')][-1]
+        cut = {s['id'] for s, t in zip(tpl['steps'], titles) if t == last}
+        steps = [s for s in tpl['steps'] if s['id'] not in cut]
+        goals = [g for g in tpl['goals'] if g.get('need') not in cut] + [{'id': 'boss-nobody', 'need': steps[0]['id']}]
+        route = routeplan.render(text, {'steps': steps, 'goals': goals})
+        with tempfile.TemporaryDirectory() as tmp:
+            pid = planlib.create(Path(tmp) / 'plans', 'Проба', route, planlib.empty_build('Проба', tpl.get('id')),
+                                 planlib.TEMPLATE_GROUPS, {'template': 'campaign'})
+            folder = Path(tmp) / 'plans' / pid
+            before = {p.name: p.read_bytes() for p in folder.iterdir()}
+            self.assertEqual(insert_acts.main(['--plan', str(folder), '--out', str(Path(tmp) / 'refused')]), 1)
+            self.assertFalse((Path(tmp) / 'refused' / 'route.json').exists())      # программа маршрут не приняла
+            code = insert_acts.main(['--plan', str(folder), '--drop-gone', '--out', str(Path(tmp) / 'out')])
+            self.assertIn(code, (0, 1))
+            got = json.loads((Path(tmp) / 'out' / 'route.json').read_text(encoding='utf-8'))
+            self.assertNotIn('boss-nobody', [g['id'] for g in got['goals']])
+            self.assertEqual(got['steps'], tpl['steps'])
+            self.assertEqual(sorted(g['id'] for g in got['goals']), sorted(g['id'] for g in tpl['goals']))
+            self.assertIn('Убраны цели-ссылки на записи справочника, которых в игре больше нет (--drop-gone): 1 — '
+                          'boss-nobody (шаг %s)' % steps[0]['id'], (Path(tmp) / 'out' / 'report.txt').read_text(encoding='utf-8'))
+            self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, before)    # сам план не тронут
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -85,7 +85,9 @@ class ItemSkillTest(unittest.TestCase):
         sk = next(g for g in plan['goals'] if g['id'] == 'sk')
         self.assertTrue(sk['fromItem'])
         self.assertNotIn('gemFrom', sk)                     # уровень — от предмета: стартового уровня камня нет
-        self.assertEqual(len(sk['grantTitles']), 8)
+        # скипетров, что дают умение сами: в 1.0 — 7 (было 8: Pious Sceptre стал Chronal Sceptre с Transience — таблицы
+        # игры 1.0.0.2, work/dat/reports/items-1.0.md)
+        self.assertEqual(len(sk['grantTitles']), 7)
         self.assertEqual(sk['grantTitles'][0], 'Гремящий скипетр (Rattling Sceptre)')
         # умение с камнем — не такое
         raw = gamedata.with_facts(self.cat, {'steps': STEPS, 'goals': [{'id': 'x', 'kind': 'skill', 'title': 'Искра (Spark)'}]})

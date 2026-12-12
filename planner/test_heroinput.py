@@ -32,10 +32,17 @@ def rnd(pair):
     return tuple(int(math.floor(x + 0.5)) for x in pair)
 
 
-# числа сверки — окна игры автора и его живого боя на данных 0.5.5.10: каталог этой версии по её папке (pinned)
+# числа сверки — окна игры автора и его живого боя на данных 0.5.5.10: мир этой версии по его папкам (pinned) — каталог
+# (catalog/data/0.5.5.10) и что дают узлы дерева героя (treevalues.json дерева 0.5.5.10); классы помечены pinned.world
 CATALOG = pinned.root(ROOT)
 
 
+def tree_values():
+    """Что дают узлы дерева мира 0.5.5.10 числами игры (treevalues.json) — узлы героя автора из входа 2026-12-04."""
+    return json.loads((pinned.static(ROOT) / 'treevalues.json').read_text(encoding='utf-8'))
+
+
+@pinned.world
 @unittest.skipUnless(FIXTURE.is_file() and CATALOG, 'нет входа автора или каталога 0.5.5.10 рядом')
 class AuthorTest(unittest.TestCase):
     @classmethod
@@ -43,7 +50,7 @@ class AuthorTest(unittest.TestCase):
         cls.fx = json.loads(FIXTURE.read_text(encoding='utf-8'))
         cls.cat = gamedata.load(CATALOG)
         cls.gems = cls.cat['gems']
-        cls.values = json.loads((Path(HERE) / 'static' / 'treevalues.json').read_text(encoding='utf-8'))
+        cls.values = tree_values()
         cls.data = hd.load_cat(cls.cat)
         cls.hin = cls.input(cls.fx['worn'])
 
@@ -75,7 +82,6 @@ class AuthorTest(unittest.TestCase):
         self.assertEqual(self.hin['context']['persistentTypes'], 9)
         self.assertEqual((self.hin['mods']['minion_damage_+%'], self.hin['mods']['minion_skill_gem_level_+']), (164, 3))
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_kelari_window_without_fitting(self):
         # окно игры 00:56 (8 105–15 797 «Обмана» и т.д.); подгонки нет: всё из вещей, дерева, поддержек и «Сборища».
         # Ядро даёт ×8,6667 (4,09 «увеличения» × 1,3 «Приказание II» × 1,63 «Сборище» на 9 видов), окно — ×8,6708:
@@ -103,7 +109,6 @@ class AuthorTest(unittest.TestCase):
             # сотворение: 0,8 / 1,06 = 0,755 с — окно пишет 0,76 (скорость +6% дерева; у снайпера то же +6% сходится)
             self.assertAlmostEqual(sc['time'], 0.8 / 1.06)
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_sniper_window_without_fitting(self):
         # окно игры 01:32: «Модификатор урона приспешников +164%» = дерево героя; атак в секунду 1,06 / 1,5 = 0,7067 —
         # окно пишет 0,71 и урон в секунду считает от 0,71: 526,68 × 0,71 = 373,94
@@ -163,6 +168,7 @@ if __name__ == '__main__':
 CAMP = Path(HERE) / 'testdata' / 'hero-2026-12-01-camp.json'
 
 
+@pinned.world
 @unittest.skipUnless(FIXTURE.is_file() and CAMP.is_file() and CATALOG, 'нет входов автора или каталога 0.5.5.10 рядом')
 class FightTimeTest(unittest.TestCase):
     """Бой одной атакой по шагам (herodamage.one_attack / attack_times / fight_time): только она, без промахов и
@@ -173,7 +179,7 @@ class FightTimeTest(unittest.TestCase):
     def setUpClass(cls):
         cls.cat = gamedata.load(CATALOG)
         cls.gems = cls.cat['gems']
-        cls.values = json.loads((Path(HERE) / 'static' / 'treevalues.json').read_text(encoding='utf-8'))
+        cls.values = tree_values()
         cls.data = hd.load_cat(cls.cat)
         cls.fx = json.loads(FIXTURE.read_text(encoding='utf-8'))
         cls.camp = json.loads(CAMP.read_text(encoding='utf-8'))
@@ -196,7 +202,6 @@ class FightTimeTest(unittest.TestCase):
     def name(self, a, lang='ru'):
         return heroinput.attack_name(self.cat, self.gems, a, lang)
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_fungus_behemoth_by_steps(self):
         # «Гниль» T1, уровень 65: «Обман Келари» зажат — 7,9 с (рост с ×1 до ×4, взрыв копии со второго); без взрыва
         # копии (медленная граница) — 14,7 с — время со словом «от»; «Жестокость»: нож и 12 клинков — 12,4 с
@@ -213,7 +218,6 @@ class FightTimeTest(unittest.TestCase):
         self.assertEqual((self.name(brut, 'en'), self.name(brut, 'de')), ('Kelari, the Tainted Sands',
                                                                            'Kelari, der Verderbte Sand'))
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_sceptre_plus_three_after_fifth_use(self):
         # скипетр «+3 к уровню всех камней умений приспешников» вместо «+2»: после пятого «Обмана» у исполина остаётся
         # 5 157 (у ведущей — 6 161: там броня резала взрыв как удар ×1, а копию — как ×4; броня режет удар по его
@@ -228,7 +232,6 @@ class FightTimeTest(unittest.TestCase):
         self.assertEqual(round(dec['fast']['left'][4]), 5157)
         self.assertEqual(dec['fast']['uses'], 6)
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_campaign_hero_level_12(self):
         # кампания: забег автора, обрезанный по времени на 2026-12-01 23:12 — герой 12-го уровня перед графом Жеонором
         # (уровень боя 15), надетое известно в 1 слоте из 10. Лучшая атака — «Похищение сущности»: одной атакой 133,6 с
@@ -264,6 +267,7 @@ TOT = {'life': 956, 'es': 551, 'armour': 533, 'res_fire': 25, 'res_cold': 0, 're
 CAPS = {'res_fire': 75, 'res_cold': 75, 'res_lightning': 75, 'res_chaos': 75}
 
 
+@pinned.world
 @unittest.skipUnless(FIXTURE.is_file() and CATALOG, 'нет входа автора или каталога 0.5.5.10 рядом')
 class MapFightTest(unittest.TestCase):
     """Бой — по монстрам его зоны (App._fight_zones, _zone_slots, herodamage.zone_slots). Сверка ведущей 2026-12-04 на
@@ -283,7 +287,7 @@ class MapFightTest(unittest.TestCase):
         plan.write_text(json.dumps({'slots': [{'id': 'weapon', 'name': 'Оружие'}],
                                     'steps': [{'id': 'maps-65', 'level': 65, 'name': 'Карты'}], 'goals': []},
                                    ensure_ascii=False), encoding='utf-8')
-        app = cls.app = server.App(log, plan, root / 'runs', catalog_dir=CATALOG)
+        app = cls.app = pinned.app(log, plan, root / 'runs')      # мир 0.5.5.10: каталог, дерево, справочник
         with app.cond:
             app.load_plan()
             app.poll_log(initial=True)
@@ -293,9 +297,8 @@ class MapFightTest(unittest.TestCase):
             cls.tmp.cleanup()
             raise unittest.SkipTest('в каталоге нет файла ударов или урона')
         fx = json.loads(FIXTURE.read_text(encoding='utf-8'))
-        values = json.loads((Path(HERE) / 'static' / 'treevalues.json').read_text(encoding='utf-8'))
         hin = heroinput.hero_input(app.catalog, app.catalog['gems'], fx['view'], fx['plan'], fx['events'], fx['worn'],
-                                   values)
+                                   tree_values())
         cls.prep = app._damage_hero(cls.data, hin, 'author')
         cls.maps = {}
         with app.cond:
@@ -317,7 +320,6 @@ class MapFightTest(unittest.TestCase):
         t = f['time']
         return round(t['best']['seconds'], 1), round(t['ratio'], 2)
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_variant_of_the_map(self):
         # «Заросли» — Тецкатль один: вариант этой карты (…MAP2), 7,9 с — как обычный босс тира (в 105 — 15,8 с, ×2)
         f = self.fight('Заросли')
@@ -337,7 +339,6 @@ class MapFightTest(unittest.TestCase):
         # варианты разной силы: Гориан «Траншей» (запас 594 997) — 10,2 с, «Кроволесья» (475 238) — 7,9 с
         self.assertEqual((self.secs(self.fight('Траншеи'))[0], self.secs(self.fight('Кроволесье'))[0]), (10.2, 7.9))
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_ratio_of_tier_one(self):
         # «Залы матриарха» — Файа 16,9 с, отношение к обычному 2,14
         self.assertEqual(self.secs(self.fight('Залы матриарха')), (16.9, 2.14))
@@ -352,7 +353,6 @@ class MapFightTest(unittest.TestCase):
         self.assertEqual(self.secs(self.fight('Заброшенное поместье'))[1], 2.0)
         self.assertLess(self.fight('Серные пещеры')['time']['ratio'], 1.5)
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_tier_medians(self):
         # тиры шагов карт плана автора (T1 · T6 · T11 · T15, уровни 65 · 70 · 75 · 79): медиана лучшей атаки по боссам
         # карт — 7,9 · 12,4 · 19,2 · 25,9 с (счёт ведущей); босс с вариантами — по дольшему (Гориан — 10,2 с «Траншей»)
@@ -372,7 +372,6 @@ class MapFightTest(unittest.TestCase):
         self.assertEqual(slots('isolde-and-heldra', 'P1_1'),
                          [['IgnagdukBogWitchHagBattleInterlude'], ['UrchinHagBossHagBattleInterlude']])
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_zone_of_the_hero(self):
         # бой зоны, где герой («Босс карты»), — по монстрам этой зоны: в «Зарослях» Тецкатль один — 7,9 с, отношение 1
         import server
@@ -380,7 +379,7 @@ class MapFightTest(unittest.TestCase):
         log = root / 'Client-overgrown.txt'
         log.write_text('2026/12/04 02:00:00 1 a [DEBUG Client 1] Generating level 65 area "MapOvergrown" with seed 1\n'
                        '2026/12/04 02:00:00 1 a [INFO Client 1] [SCENE] Set Source [Заросли]\n', encoding='utf-8')
-        app = server.App(log, root / 'plan.json', root / 'runs-overgrown', catalog_dir=CATALOG)
+        app = pinned.app(log, root / 'plan.json', root / 'runs-overgrown')
         with app.cond:
             app.load_plan()
             app.poll_log(initial=True)

@@ -209,9 +209,13 @@ class FileTest(unittest.TestCase):
                 slots = buildplan.check_slots(build['slots'], build, cat, problems, None, route['steps'])
                 self.assertEqual((problems, slots), ([], build['slots']))
                 self.assertEqual(buildplan.render_sections(text, {'slots': slots}), text)
-                # у каждого класса, который носят в слоте, в данных игры есть русское название
+                # у каждого класса, который носят в слоте, в данных игры есть русское название — у плана, каким его
+                # читает программа: классы прежней версии игры она переводит сама (planner/oldclasses.py; в 1.0 класса
+                # Shield нет — «Гербовые щиты» и ещё два класса), файл при этом остаётся как написан
+                import oldclasses
+                read = oldclasses.upgrade(cat, json.loads(text), route['steps'])
                 names = {c['id']: c['name'] for c in buildplan.item_classes(cat)}
-                self.assertEqual([c for s in slots for c in slotwear.classes_of(s) if not names.get(c)], [])
+                self.assertEqual([c for s in read['slots'] for c in slotwear.classes_of(s) if not names.get(c)], [])
 
 
 class ServerTest(unittest.TestCase):

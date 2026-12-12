@@ -23,10 +23,13 @@ CAT = None
 # Предел гнёзд по классам — правило игры (poe2wiki, Augment socket, Adding sockets; прочитано 05.12.2026): нательный
 # доспех и двуручное оружие — 2, прочая броня и оружие — 1, колчан и бижутерия — нельзя; ловушки — не боевое оружие
 # (poe2wiki Weapon, Traps), сфера к ним не применяется; удочка — не в списке боевого оружия, о гнёздах источники молчат:
-# 0 (решение ведущей 05.12.2026)
+# 0 (решение ведущей 05.12.2026). Игра 1.0 (таблицы 1.0.0.2, work/dat/reports/items-1.0.md): щиты — три класса
+# (TowerShield, Targe, CrestShield), предел тот же, 1; ловушки стали двуручным оружием (у баз метки weapon,
+# two_hand_weapon) — сфера к ним применяется (категория Martial Weapon), предел двуручного — 2
 LIMITS = {'Amulet': 0, 'Belt': 0, 'Body Armour': 2, 'Boots': 1, 'Bow': 2, 'Buckler': 1, 'Claw': 1, 'Crossbow': 2, 'Dagger': 1,
           'Flail': 1, 'Focus': 1, 'Gloves': 1, 'Helmet': 1, 'One Hand Axe': 1, 'One Hand Mace': 1, 'One Hand Sword': 1,
-          'Quiver': 0, 'Ring': 0, 'Sceptre': 1, 'Shield': 1, 'Spear': 1, 'Staff': 2, 'Talisman': 2, 'TrapTool': 0,
+          'Quiver': 0, 'Ring': 0, 'Sceptre': 1, 'TowerShield': 1, 'Targe': 1, 'CrestShield': 1, 'Spear': 1, 'Staff': 2,
+          'Talisman': 2, 'TrapTool': 2,
           'FishingRod': 0, 'Jewel': 0,
           'Two Hand Axe': 2, 'Two Hand Mace': 2, 'Two Hand Sword': 2, 'Wand': 1, 'Warstaff': 2}
 

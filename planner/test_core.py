@@ -838,6 +838,15 @@ class TreeTest(unittest.TestCase):
         # плана атласа в билде нет: раздел всё равно отдаётся — что взято, видно и без плана; версии целиком
         # страница маршрута не получает: их правят на странице «Билд»
         self.assertEqual((a['open'], a['plan'], a['now'], a['total'], a['extra']), (True, [], None, 0, 1))
+        # игра 1.0: узлы основного дерева атласа названы по цвету карт («White…», «Yellow…», «Red…») — это тоже узлы
+        # атласа, а не дерева героя (12.12.2026: клик по такому узлу уходил в дерево героя «лишним», в атласе — «взято 0»)
+        new = lines + tree_points('20:42:00') + [
+            tree_click('20:45:00', 'WhiteAzmeriSpiritNotable', 'Узел белых карт'),
+            tree_click('20:45:01', 'YellowAzmeriSpiritNotable', 'Узел жёлтых карт'),
+            tree_click('20:45:02', 'RedCityNotable1', 'Гражданские беспорядки')]
+        view = build(new, plan=TREE)[1]
+        self.assertEqual((view['tree']['taken'], view['tree']['free'], view['tree']['extra'], len(view['tree']['have'])), (2, 2, 0, 2))
+        self.assertEqual(view['atlas']['have'], ['WhiteAzmeriSpiritNotable', 'YellowAzmeriSpiritNotable', 'RedCityNotable1'])
         self.assertNotIn('versions', a)
         self.assertNotIn('names', a)
 

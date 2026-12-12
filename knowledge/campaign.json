@@ -468,31 +468,6 @@
       "name": "Нгакану: плавник"
     },
     {
-      "id": "eye",
-      "zone": "G4_4_1",
-      "name": "Глаз Хинекоры",
-      "touch": [
-        {
-          "zone": "G4_4_2"
-        }
-      ]
-    },
-    {
-      "id": "halls",
-      "zone": "G4_4_2",
-      "name": "Залы мёртвых",
-      "touch": [
-        {
-          "zone": "G4_4_3"
-        }
-      ]
-    },
-    {
-      "id": "trial-ancestors",
-      "zone": "G4_4_3",
-      "name": "Испытание предков"
-    },
-    {
       "id": "prison",
       "zone": "G4_5_1",
       "name": "Заброшенная тюрьма",
@@ -526,6 +501,31 @@
       "id": "warrens",
       "zone": "G4_1_2",
       "name": "Вулканические лабиринты"
+    },
+    {
+      "id": "eye",
+      "zone": "G4_4_1",
+      "name": "Глаз Хинекоры",
+      "touch": [
+        {
+          "zone": "G4_4_2"
+        }
+      ]
+    },
+    {
+      "id": "halls",
+      "zone": "G4_4_2",
+      "name": "Залы мёртвых",
+      "touch": [
+        {
+          "zone": "G4_4_3"
+        }
+      ]
+    },
+    {
+      "id": "trial-ancestors",
+      "zone": "G4_4_3",
+      "name": "Испытание предков"
     },
     {
       "id": "kedge",
@@ -935,12 +935,6 @@
     {"id": "cache-beckoning-clam", "need": "caverns"},
     {"id": "camp-shoreline-hideout", "need": "caverns"},
     {"id": "bonus-shark-fin", "need": "ngakanu-fin"},
-    {"id": "bonus-navali", "need": "eye"},
-    {"id": "tattoo-lightning", "need": "halls"},
-    {"id": "tattoo-cold", "need": "halls"},
-    {"id": "tattoo-fire", "need": "halls"},
-    {"id": "boss-yama", "need": "halls"},
-    {"id": "points-hinekora", "need": "trial-ancestors"},
     {"id": "bonus-justice", "need": "prison"},
     {"id": "cache-armoury", "need": "prison"},
     {"id": "cache-forgotten-cells", "need": "prison"},
@@ -953,6 +947,12 @@
     {"id": "boss-beast-pen", "need": "kin"},
     {"id": "boss-krutog", "need": "warrens"},
     {"id": "boss-magma-twins", "need": "warrens"},
+    {"id": "bonus-navali", "need": "eye"},
+    {"id": "tattoo-lightning", "need": "halls"},
+    {"id": "tattoo-cold", "need": "halls"},
+    {"id": "tattoo-fire", "need": "halls"},
+    {"id": "boss-yama", "need": "halls"},
+    {"id": "points-hinekora", "need": "trial-ancestors"},
     {"id": "quest-torn-map-piece-kedge-bay", "need": "kedge"},
     {"id": "boss-hartlin", "need": "journey"},
     {"id": "boss-omniphobia", "need": "journey"},
@@ -967,6 +967,7 @@
     {"id": "boss-odyg-the-watch-sergeant", "need": "oriath-harbour"},
     {"id": "boss-ursea-matron-of-the-slumborn", "need": "slums-of-theopolis"},
     {"id": "boss-the-vermin-lord", "need": "the-cisterns"},
+    {"id": "bonus-waterwheel", "need": "the-cisterns"},
     {"id": "boss-the-profane-colossus", "need": "plaza-of-patrons"},
     {"id": "boss-thrax-cyclops-of-trarthus", "need": "the-grand-arena"},
     {"id": "boss-phanos-last-disciple-of-auria", "need": "eternal-pantheon"},

@@ -880,6 +880,89 @@ J_REFS = build.trade_refs('\n'.join(json.dumps(x) for x in (
      'trade': {'ids': {'desecrated': ['d.1'], 'crafted': ['c.1']}}})))
 
 
+class CsdTextsTest(unittest.TestCase):
+    """Тексты свойств, которых нет в таблице текстов источников, — из описаний самой игры (add_csd_texts)."""
+
+    def test_stats_of_one_english_line_are_read_from_the_joint_record(self):
+        """Файлы Exiled Exchange 2 под игру 1.0: свойства с одной английской строкой собраны в запись {resolve, stats:
+        [записи]}. Сборщик читает их по отдельности (ee2_stats) — написания и коды торговли у таких свойств те же, что у
+        обычной записи; первым остаётся общее написание, а написание для единицы («value»: 1) — после него."""
+        plain = {'ref': '#% increased Movement Speed', 'better': 1, 'id': 'speed',
+                 'matchers': [{'string': '#% повышение скорости передвижения'}], 'trade': {'ids': {'explicit': ['e.1']}}}
+        joint = {'resolve': {'strat': 'trivial-merge'}, 'stats': [
+            {'ref': '# Charm Slot', 'better': 1, 'id': 'num_charm_slots', 'trade': {'ids': {'rune': ['r.2']}},
+             'matchers': [{'string': '# ячейки для оберегов'}, {'string': '# ячейка для оберегов', 'value': 1}]},
+            {'ref': 'Has # Charm Slot', 'better': 1, 'id': 'local_charm_slots', 'trade': {'ids': {'implicit': ['i.3']}},
+             'matchers': [{'string': 'Имеет # ячейки для оберегов'}]}]}
+        text = '\n'.join(json.dumps(x, ensure_ascii=False) for x in (plain, joint)) + '\n'
+        self.assertEqual([r['id'] for r in build.ee2_stats(text)], ['speed', 'num_charm_slots', 'local_charm_slots'])
+        self.assertEqual(list(build.ee2_stats('')), [])
+        ru = build.build_lang('', text, {'speed': ['#% increased Movement Speed'], 'charms': ['# Charm Slot'],
+                                         'belt': ['Has # Charm Slot']})
+        self.assertEqual(ru['stats'], {'speed': ['#% повышение скорости передвижения'],
+                                       'charms': ['# ячейки для оберегов', '# ячейка для оберегов'],
+                                       'belt': ['Имеет # ячейки для оберегов']})
+        refs = build.trade_refs(text)
+        self.assertEqual((refs[build.shape('# Charm Slot')], refs[build.shape('Has # Charm Slot')]), ({'rune'}, {'implicit'}))
+        # одна английская строка у двух свойств, а на другом языке строки разные: у каждого свойства первыми идут написания
+        # его собственной записи (id записи), чужие — после
+        two = {'resolve': {'strat': 'select', 'test': ['Belt', None]}, 'stats': [
+            {'ref': 'Has # Charm Slot', 'id': 'local_additional_charm_slots', 'matchers': [{'string': '# к ячейкам для оберегов'}]},
+            {'ref': 'Has # Charm Slot', 'id': 'local_charm_slots',
+             'matchers': [{'string': 'Имеет # ячейки для оберегов'}, {'string': 'Имеет # ячейку для оберегов', 'value': 1}]}]}
+        ru = build.build_lang('', json.dumps(two, ensure_ascii=False), {
+            'local_charm_slots': ['Has # Charm Slot'], 'local_additional_charm_slots': ['Has # Charm Slot'], 'other': ['Has # Charm Slot']})
+        self.assertEqual(ru['stats']['local_charm_slots'],
+                         ['Имеет # ячейки для оберегов', 'Имеет # ячейку для оберегов', '# к ячейкам для оберегов'])
+        self.assertEqual(ru['stats']['local_additional_charm_slots'],
+                         ['# к ячейкам для оберегов', 'Имеет # ячейки для оберегов', 'Имеет # ячейку для оберегов'])
+        self.assertEqual(ru['stats']['other'],
+                         ['# к ячейкам для оберегов', 'Имеет # ячейки для оберегов', 'Имеет # ячейку для оберегов'])
+
+    def test_affix_line_starts_with_the_wording_that_has_a_number(self):
+        """Строку аффикса программа пишет первым написанием — оно должно быть с местом числа. У файлов Exiled Exchange 2
+        под 1.0 первым у «…вызвать остаточную волну» стояло написание без числа (number_first); строки не из аффиксов
+        и строки, где числа нет ни в одном написании, остаются как есть."""
+        stats = {'your_slam_aftershock_chance_%': ['Slam Skills you use yourself cause an additional Aftershock',
+                                                   '#% Surpassing chance for Slam Skills you use yourself to cause an Aftershock',
+                                                   'third # wording'],
+                 'local_weapon_daze_chance_%': ['Dazes on Hit', '#% chance to Daze on Hit'],
+                 'base_maximum_life': ['# to maximum Life', 'other'], 'cannot_be_stunned': ['Cannot be Stunned']}
+        moved = build.number_first(stats, {'your_slam_aftershock_chance_%', 'base_maximum_life', 'cannot_be_stunned', 'absent'})
+        self.assertEqual(moved, ['your_slam_aftershock_chance_%'])
+        self.assertEqual(stats['your_slam_aftershock_chance_%'],
+                         ['#% Surpassing chance for Slam Skills you use yourself to cause an Aftershock',
+                          'Slam Skills you use yourself cause an additional Aftershock', 'third # wording'])
+        self.assertEqual(stats['local_weapon_daze_chance_%'], ['Dazes on Hit', '#% chance to Daze on Hit'])   # не аффикс
+        self.assertEqual((stats['base_maximum_life'], stats['cannot_be_stunned']),
+                         (['# to maximum Life', 'other'], ['Cannot be Stunned']))
+        self.assertEqual(build.number_first(None, {'x'}), [])
+
+    def test_only_missing_keys_are_added(self):
+        import gzip
+        csd = ('description\r\n\t1 wand_mod_all_spell_damage_+%_final\r\n\t2\r\n'
+               '\t\t1|# "{0}% more [SpellDamage|Spell Damage]"\r\n\t\t#|-1 "{0}% less [SpellDamage|Spell Damage]" negate 1\r\n'
+               'description\r\n\t1 maximum_darkness\r\n\t1\r\n\t\t# "{0:+d} to Maximum Darkness"\r\n'
+               'description\r\n\t1 base_maximum_life\r\n\t1\r\n\t\t# "{0:+d} to maximum Life CHANGED"\r\n'
+               'description\r\n\t2 a_min a_max\r\n\t1\r\n\t\t# # "Adds {0} to {1} Damage for 4 seconds\\nSecond line"\r\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'dat').mkdir()
+            (Path(tmp) / 'dat' / 'stat_descriptions.csd.gz').write_bytes(gzip.compress(csd.encode('utf-16')))
+            texts, formats = {'base_maximum_life': ['# to maximum Life']}, {'base_maximum_life': '+#'}
+            self.assertEqual(build.add_csd_texts(texts, formats, tmp), 3)
+            # текст, который в таблице есть, не тронут — и его вид числа тоже
+            self.assertEqual((texts['base_maximum_life'], formats['base_maximum_life']), (['# to maximum Life'], '+#'))
+            self.assertEqual(texts['wand_mod_all_spell_damage_+%_final'], ['#% more Spell Damage', '#% less Spell Damage'])
+            self.assertEqual(formats['wand_mod_all_spell_damage_+%_final'], '#%')
+            self.assertEqual((texts['maximum_darkness'], formats['maximum_darkness']), (['# to Maximum Darkness'], '+#'))
+            # число прямо в тексте — тоже #, перевод строки шаблона — настоящий
+            self.assertEqual(texts['a_min a_max'], ['Adds # to # Damage for # seconds\nSecond line'])
+            self.assertEqual(build.add_csd_texts(texts, formats, tmp), 0)
+        self.assertEqual(build.add_csd_texts({}, {}, None), 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(build.add_csd_texts({}, {}, tmp), 0)
+
+
 class JewelTest(unittest.TestCase):
     """Самоцветы: базы и свойства раздела misc — теми же записями, что вещи; строки утерянных в обёртке радиуса; часть
     jewels — очернённые, свойства жидких эмоций, зачарования осквернения, радиус, средства."""
@@ -916,6 +999,27 @@ class JewelTest(unittest.TestCase):
         self.assertEqual(build.radius_inner('radius_notable:a b'), (None, 'radius_notable:a b'))
         self.assertEqual(build.radius_inner('radius_notable:a radius_notable:b'), ('notable', 'a b'))
         self.assertEqual(build.radius_inner('cold_damage_+%'), (None, 'cold_damage_+%'))
+
+    def test_radius_wrapper_from_the_game(self):
+        """Обёртку называет сама игра — поле radius_jewel_type (catalog/dat_mods.py, столбец Mods.RadiusJewelType): оно
+        сильнее таблицы торговли; поля нет или значение незнакомое — таблица торговли, как раньше. Двойник утерянного без
+        обёртки сливается с простым свойством того же рода в одно семейство (на 1.0.0.2 — 15 семейств); с обёрткой из данных
+        игры они врозь."""
+        info = build.jewel_info(J_ITEMS, J_MODS)
+        mods = dict(J_MODS, JewelRadiusCold=dict(J_MODS['JewelRadiusCold'], radius_jewel_type=2),
+                    AbyssRadiusCold=dict(J_MODS['AbyssRadiusCold'], radius_jewel_type=3))
+        # таблицы торговли нет вовсе — обёртка всё равно есть; 3 — своя строка, без обёртки
+        self.assertEqual(build.radius_kinds(mods, J_TEXTS, {}, J_WRAPS, info['radius']), ({'JewelRadiusCold': 'notable'}, []))
+        self.assertEqual([build.game_wrap(m) for m in ({'radius_jewel_type': 1}, {'radius_jewel_type': 3}, {'radius_jewel_type': 9},
+                                                       {})], [(True, 'small'), (True, None), (False, None), (False, None)])
+        key = 'ColdDamagePercentage|prefix|cold_damage_+%|misc'
+        info['kinds'], _ = build.radius_kinds(J_MODS, J_TEXTS, {}, J_WRAPS, info['radius'])
+        self.assertEqual([m['id'] for m in build.build_mods(J_MODS, J_TEXTS, J_FORMATS, info)[key]['mods']],
+                         ['JewelRadiusCold', 'JewelCold'])
+        info['kinds'], _ = build.radius_kinds(dict(J_MODS, JewelRadiusCold=dict(J_MODS['JewelRadiusCold'], radius_jewel_type=1)),
+                                              J_TEXTS, {}, J_WRAPS, info['radius'])
+        self.assertEqual(info['kinds'], {'JewelRadiusCold': 'small'})
+        self.assertEqual([m['id'] for m in build.build_mods(J_MODS, J_TEXTS, J_FORMATS, info)[key]['mods']], ['JewelCold'])
 
     def test_jewel_families_follow_the_items(self):
         info = self.info()
@@ -1144,32 +1248,49 @@ class JewelRealDataTest(unittest.TestCase):
                                        'Time-Lost Ruby', 'Time-Lost Sapphire', 'Timeless Jewel'])
         fams = {k: f for k, f in cat['mods'].items() if k.endswith('|misc')}
         mods = [m for f in fams.values() for m in f['mods']]
-        # 70 + 90 у простых, 72 + 88 у утерянных (файл фактов, раздел 2); у 156 свойств утерянных — обёртка радиуса
+        # Числа — таблиц игры 1.0.0.2 (аффиксы каталога — catalog/dat_mods.py, 11.12.2026). В 0.5.5.10 было: 70 + 90 у
+        # простых, 72 + 88 у утерянных (файл фактов, раздел 2), всего 320, с обёрткой радиуса 156, очернённых 44, третья
+        # ступень радиуса +500. В 1.0 игра убрала у самоцветов скорость атаки по видам оружия, шансы ослепления,
+        # кровотечения, отравления и др. и изменила ступень CraftedJewelRadiusExtraLargeSize (500 → 300).
+        # Ожидания 69 + 74 у простых, 82 + 91 у утерянных и 138 с обёрткой (каталог 11.12.2026 до 22 ч) были ошибкой каталога,
+        # а не игрой: обёртку радиуса сборщик брал только из таблицы торговли Exiled Exchange 2 (0.5.5), где новых строк 1.0
+        # нет, — 16 свойств утерянных остались без обёртки, 15 из них слились в одно семейство с простым свойством того же
+        # рода (JewelTrapDamage и JewelRadiusTrapDamage, мечи, кинжалы, Sand Disk, тени, Fissure …), а правило ниже относило
+        # всё такое семейство к утерянным. Теперь обёртка — из данных игры (Mods.RadiusJewelType — поле radius_jewel_type).
+        # Доказано страницами poe2db с данными 1.0, строки сверены в обе стороны (11.12.2026): Изумруд 76 из 76, Рубин 53
+        # (29 + 24), Сапфир 60 (26 + 34), Алмаз 158 (75 + 83) — простых свойств ровно 75 + 83; утерянный Рубин 56 из 56, и
+        # слова обёртки (Small / Notable) у всех 56 — те же, что в RadiusJewelType.
         side = lambda gen, radius: sum(len(f['mods']) for f in fams.values() if f['gen'] == gen          # noqa: E731
                                        and any(t.endswith('radius_jewel') for m in f['mods'] for t, w in m['on'] if w) == radius)
         self.assertEqual((side('prefix', False), side('suffix', False), side('prefix', True), side('suffix', True)),
-                         (70, 90, 72, 88))
-        self.assertEqual(len(mods), 320)
-        self.assertEqual(sum(len(f['mods']) for f in fams.values() if f.get('rad')), 156)
+                         (75, 83, 76, 82))
+        # простое свойство и его двойник утерянного — в разных семействах
+        self.assertEqual([k for k, f in fams.items() if len({any(t.endswith('radius_jewel') and w for t, w in m['on'])
+                                                             for m in f['mods']}) > 1], [])
+        self.assertEqual(len(mods), 316)
+        self.assertEqual(sum(len(f['mods']) for f in fams.values() if f.get('rad')), 154)
         jw = cat['jewels']
         self.assertEqual(jw['notes'], [])
-        self.assertEqual((len(jw['desecrated']), len(jw['crafted']), len(jw['corruption']), len(jw['upgraded'])), (44, 96, 11, 7))
+        self.assertEqual((len(jw['desecrated']), len(jw['crafted']), len(jw['corruption']), len(jw['upgraded'])), (42, 96, 11, 7))
         self.assertEqual(jw['radius']['base'], 1000)
-        self.assertEqual([s['add'] for s in jw['radius']['sizes']], [150, 300, 500])
+        self.assertEqual([s['add'] for s in jw['radius']['sizes']], [150, 300, 300])
         self.assertEqual({k: v['drop'] for k, v in jw['tools'].items() if k in ('corrupt', 'desecrate')},
                          {'corrupt': 35, 'desecrate': 65})
         self.assertEqual({v['drop'] for v in jw['catalysts'].values()}, {50})
 
     def test_jewel_craft_pages_and_tools(self):
-        """Кусок 3: страницы весов четырёх простых баз (наборы по меткам вида — файл фактов, раздел 2), очернённые 29 + 3,
-        признак выпадения по poe2db, средства самоцветов в таблице уровней выпадения «Крафта»."""
+        """Кусок 3: страницы весов четырёх простых баз (наборы по меткам вида — файл фактов, раздел 2), очернённые 27 + 3,
+        признак выпадения по poe2db, средства самоцветов в таблице уровней выпадения «Крафта». Числа — таблиц игры
+        1.0.0.2 (в 0.5.5.10: Рубин 29 + 21, Изумруд 30 + 44, Сапфир 23 + 35, Алмаз 70 + 90, очернённых 29 + 3). Те же строки
+        на страницах poe2db с данными 1.0, сверено в обе стороны 11.12.2026: Изумруд 34 + 42, Рубин 29 + 24, Сапфир
+        26 + 34, Алмаз 75 + 83; очернённых у Рубина, Сапфира и Алмаза — 27 + 3."""
         cat = self.cat
         pages = {k: p for k, p in cat['craft']['pages'].items() if p['class'] == 'Jewel'}
         self.assertEqual(sorted(pages), ['Jewel_Diamond', 'Jewel_Emerald', 'Jewel_Ruby', 'Jewel_Sapphire'])
         side = lambda p, part: tuple(sum(1 for m in p[part] if m['side'] == s) for s in 'PS')     # noqa: E731
         self.assertEqual({k: side(p, 'normal') for k, p in pages.items()},
-                         {'Jewel_Ruby': (29, 21), 'Jewel_Emerald': (30, 44), 'Jewel_Sapphire': (23, 35), 'Jewel_Diamond': (70, 90)})
-        self.assertEqual({side(p, 'desecrated') for p in pages.values()}, {(29, 3)})
+                         {'Jewel_Ruby': (29, 24), 'Jewel_Emerald': (34, 42), 'Jewel_Sapphire': (26, 34), 'Jewel_Diamond': (75, 83)})
+        self.assertEqual({side(p, 'desecrated') for p in pages.values()}, {(27, 3)})
         self.assertEqual({k: len(p['crafted']) for k, p in pages.items()},
                          {'Jewel_Ruby': 15, 'Jewel_Emerald': 15, 'Jewel_Sapphire': 15, 'Jewel_Diamond': 35})
         drop = {b['name']: b['drop'] for b in cat['bases'].values() if b['class'] == 'Jewel'}

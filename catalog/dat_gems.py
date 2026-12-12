@@ -1,0 +1,476 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Камни умений и поддержки из таблиц самой игры — skill_gems.json и skills.json в формате выгрузки repoe-fork, но только
+с теми полями, которые читают catalog/build.py (build_gems, gem_spirit, gem_reserve), catalog/build_damage.py
+(set_labels) и проверка формата источников catalog/refresh.py (SHAPES).
+
+skill_gems.json — {путь камня: запись}: строка таблицы SkillGems, ключ — BaseItemTypes.Id её BaseItemType; ключи по
+порядку sorted(), как у repoe-fork (сборщик даёт короткий ключ первому из камней с одним последним словом пути).
+  base_item.id, display_name  BaseItemTypes.Id, Name (SkillGems.BaseItemType)
+  gem_type                    SkillGems.GemType: 0 — active, 1 — support, 2 — spirit (слова repoe-fork; в схеме — META)
+  color                       SkillGems.GemColour: 1 — r, 2 — g, 3 — b, 4 — w (другое число — None)
+  crafting_level              SkillGems.CraftingLevel
+  requirement_weights         SkillGems.StrengthRequirementPercent, DexterityRequirementPercent,
+                              IntelligenceRequirementPercent -> strength, dexterity, intelligence
+  tags                        GemTags.Id по GemEffects.GemTags (первый из SkillGems.GemEffects; в 1.0.0.2 он у камня один)
+  grants_skills               GrantedEffects.Id по GemEffects.GrantedEffect, затем по GemEffects.AdditionalGrantedEffects
+  icon_dds_file               камень поддержки (GemType 1) — SupportGems.Icon (строка SupportGems с SkillGem = этот
+                              камень; нет строки — None); остальные — ActiveSkills.Icon_DDSFile умения
+                              GemEffects.GrantedEffect -> GrantedEffects.ActiveSkill
+skills.json — {GrantedEffects.Id: запись}: все строки GrantedEffects (и умения монстров: ярлыки наборов статов умений
+приспешников читает build_damage), ключи по sorted().
+  active_skill.types          ActiveSkillType.Id по ActiveSkills.ActiveSkillTypes (GrantedEffects.ActiveSkill; нет
+                              умения — нет active_skill: так у камней поддержки)
+  static.reservations.spirit  GrantedEffectsPerLevel.Reservation (строки с GrantedEffect = это умение), когда оно одно на
+                              всех уровнях и не 0
+  per_level[N].reservations.spirit  то же по уровню Level = N, когда оно по уровням разное: только уровни, где не 0
+  stat_sets[]                 GrantedEffectStatSets по GrantedEffects.StatSet, затем по AdditionalStatSets:
+    id                        GrantedEffectStatSets.Id
+    label                     [GrantedEffectLabels.Id] по GrantedEffectStatSets.Label (нет ярлыка — None)
+    static.stats[]            {id: Stats.Id, type, value} — по порядку: ConstantStats и ConstantStatsValues (constant);
+                              AdditionalStats и AdditionalStatsValues строк GrantedEffectStatSetsPerLevel этого набора,
+                              одинаковые на всех его уровнях (additional); ImplicitStats (implicit, value 1)
+  per_level, static, stats    есть всегда (их ждёт проверка формата refresh.py); stats — {}, как у repoe-fork 0.5.5.10
+
+Чего здесь нет: сборщик этого не читает или этого нет в таблицах.
+  * base_item.release_state — у repoe-fork это их собственный список, а не столбец игры; в выгрузке 0.5.5.10 у всех
+    1191 камня 'released'. Поля нет — сборщик не пропускает ни одного камня, как и с выгрузкой 0.5.5.10.
+  * Папка 4k/ в пути рисунка: repoe-fork вставляет её перед именем файла (Art/2DArt/SkillIcons/4k/IceNova.dds; пустой путь
+    у них — «4k/»), а в таблице игры её нет. Здесь путь — как в столбце.
+  * Статы float, статы главного набора, повторённые в дополнительных наборах, и статы, меняющиеся по уровням: gem_reserve
+    берёт из static.stats целые числа и первое вхождение id; что ему нужно (first_X_minions_have_0_base_spirit_reservation,
+    skill_desired_amount_override, skill_desired_initial_amount), в 0.5.5.10 и 1.0.0.2 — constant.
+  * Стоимость, перезарядка, время применения, описания, рекомендованные поддержки, is_lineage, GrantedEffectsPerLevel.
+    ReservationMultiplier (у камней поддержки: дух поддержанного умения ×1,3 у «Hulking Minions») — сборщик их не читает.
+
+Сверено на 1.0.0.2 с выгрузкой repoe-fork 0.5.5.10 (общих камней 1186, умений 8317): gem_type — 1186 из 1186, color —
+1183, requirement_weights — 1182, резерв духа (static / per_level) — 8315 из 8317, наборы статов — 8299, их ярлыки —
+8286; отличия — перемены игры 1.0 (work/dat/reports/gems-1.0.md).
+
+Таблицы: папка выгрузки, где <Таблица>.json.gz — список строк (catalog/dat_fetch.py, work/dat/tools/steam_tables.py:
+поле _index, ссылка — номер строки), или папка источников каталога, где dat/<Таблица>.json.gz — столбцы
+(catalog/dat_pack.py; столбец на языках — берётся английский). pathofexile-dat читает столбцы по схеме и ширину строки с
+ней не сверяет: отстала схема — ссылки читаются со сдвигом. Поэтому ссылка вне таблицы или незнакомый тип камня — отказ
+(GemsError), а check_gems сверяет то, что у камней игры есть всегда.
+
+Запуск: python -I -X utf8 catalog/dat_gems.py --tables <папка таблиц> --out <папка> [--compare <папка repoe-fork>]
+  --compare — папка с skill_gems.json и skills.json выгрузки repoe-fork: сколько отличий по каждому полю, которое читает
+  сборщик (diff_gems, diff_skills). Код выхода: 0 — записано; 2 — неверный запуск; 3 — отказ (таблиц нет, ссылка вне
+  таблицы, проверка не прошла), ничего не записано.
+Из catalog/refresh.py: sources_from_dat(папка таблиц, папка источников) — записать оба файла; или gems_from_dat,
+check_gems и write по отдельности.
+"""
+import argparse
+import collections
+import gzip
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+# таблица игры -> столбцы, которые читаются (имена — dat-schema)
+TABLES = {
+    'SkillGems': ('BaseItemType', 'StrengthRequirementPercent', 'DexterityRequirementPercent',
+                  'IntelligenceRequirementPercent', 'GemType', 'GemColour', 'CraftingLevel', 'GemEffects'),
+    'GemEffects': ('GrantedEffect', 'AdditionalGrantedEffects', 'GemTags'),
+    'GemTags': ('Id',),
+    'BaseItemTypes': ('Id', 'Name'),
+    'SupportGems': ('SkillGem', 'Icon'),
+    'GrantedEffects': ('Id', 'ActiveSkill', 'StatSet', 'AdditionalStatSets'),
+    'GrantedEffectsPerLevel': ('GrantedEffect', 'Level', 'Reservation'),
+    'GrantedEffectStatSets': ('Id', 'Label', 'ImplicitStats', 'ConstantStats', 'ConstantStatsValues'),
+    'GrantedEffectStatSetsPerLevel': ('StatSet', 'GemLevel', 'AdditionalStats', 'AdditionalStatsValues'),
+    'GrantedEffectLabels': ('Id',),
+    'ActiveSkills': ('Icon_DDSFile', 'ActiveSkillTypes'),
+    'ActiveSkillType': ('Id',),
+    'Stats': ('Id',),
+}
+GEM_TYPES = {0: 'active', 1: 'support', 2: 'spirit'}          # SkillGems.GemType -> слово repoe-fork
+COLOURS = {1: 'r', 2: 'g', 3: 'b', 4: 'w'}                    # SkillGems.GemColour -> цвет repoe-fork
+ATTRS = (('strength', 'StrengthRequirementPercent'), ('dexterity', 'DexterityRequirementPercent'),
+         ('intelligence', 'IntelligenceRequirementPercent'))
+SUPPORT = 1
+# поля, которые читает сборщик: по ним сверка с выгрузкой repoe-fork (diff_gems, diff_skills)
+GEM_FIELDS = ('name', 'gem_type', 'color', 'crafting_level', 'requirement_weights', 'tags', 'grants_skills',
+              'icon_dds_file')
+SKILL_FIELDS = ('types', 'spirit', 'stat_sets', 'labels', 'reserve_stats')
+RESERVE_STATS = ('first_X_minions_have_0_base_spirit_reservation', 'skill_desired_amount_override',
+                 'skill_desired_initial_amount')       # что из static.stats берёт gem_reserve сборщика
+
+
+class GemsError(ValueError):
+    """Таблиц нет, в них нет нужных столбцов или они прочитаны не так."""
+
+
+def _int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _rows_of(packed, name):
+    """Строки из таблицы вида столбцов (catalog/dat_pack.py): {столбец: значение}; столбец на языках — английский."""
+    cols = {}
+    for col, v in (packed.get('columns') or {}).items():
+        cols[col] = v.get('en') if isinstance(v, dict) else v
+    n = packed.get('rows')
+    if not _int(n):
+        n = len(next(iter(cols.values()), []) or [])
+    if any(not isinstance(v, list) or len(v) != n for v in cols.values()):
+        raise GemsError('таблица %s: столбцы разной длины или без английского' % name)
+    return [dict({c: cols[c][i] for c in cols}, _index=i) for i in range(n)]
+
+
+def read_table(folder, name):
+    """Строки таблицы игры name из папки: <папка>/<name>.json.gz (список строк) или <папка>/dat/<name>.json.gz (столбцы);
+    берётся та, где есть все нужные столбцы (TABLES). Нет — None; есть, но без столбцов — GemsError."""
+    lost = None
+    for path in (Path(folder) / (name + '.json.gz'), Path(folder) / 'dat' / (name + '.json.gz')):
+        if not path.is_file():
+            continue
+        data = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
+        rows = data if isinstance(data, list) else _rows_of(data, name) if isinstance(data, dict) else None
+        if rows is None:
+            raise GemsError('%s: не список строк и не таблица столбцов' % path)
+        have = set(rows[0]) if rows else set(((data.get('columns') or {}) if isinstance(data, dict) else {}))
+        miss = [c for c in TABLES.get(name, ()) if c not in have]
+        if rows and not miss:
+            return rows
+        lost = lost or (path, miss)
+    if lost:
+        raise GemsError('%s: нет столбцов %s — выгрузить таблицу со всеми столбцами схемы' % (
+            lost[0], ', '.join(lost[1]) or '(таблица пуста)'))
+    return None
+
+
+def read_tables(folder):
+    """{таблица: строки} для всех TABLES из папки; чего-то нет — GemsError со списком."""
+    out, missing = {}, []
+    for name in TABLES:
+        rows = read_table(folder, name)
+        if rows is None:
+            missing.append(name)
+        else:
+            out[name] = rows
+    if missing:
+        raise GemsError('в %s нет таблиц %s (ни <таблица>.json.gz, ни dat/<таблица>.json.gz)' % (folder, ', '.join(missing)))
+    return out
+
+
+def gems_from_tables(t):
+    """(skill_gems, skills) — словари как в выгрузке repoe-fork, из строк таблиц t ({таблица: строки}). Ссылка вне таблицы
+    или незнакомый тип камня — GemsError: столбцы прочитаны со сдвигом (схема dat-schema отстала от патча)."""
+    def ref(table, k, where):
+        if _int(k) and 0 <= k < len(t[table]):
+            return t[table][k]
+        raise GemsError('%s: ссылка %r вне таблицы %s (строк %d) — столбцы прочитаны со сдвигом (схема dat-schema '
+                        'отстала от патча)' % (where, k, table, len(t[table])))
+
+    def refs(table, ks, where):
+        if not isinstance(ks, list):
+            raise GemsError('%s: не список ссылок (%r) — столбцы прочитаны со сдвигом' % (where, ks))
+        return [ref(table, k, where) for k in ks]
+
+    stat_id = lambda k, where: ref('Stats', k, where)['Id']        # noqa: E731
+    support_icon = {}
+    for r in t['SupportGems']:
+        if r['SkillGem'] is not None:
+            ref('SkillGems', r['SkillGem'], 'SupportGems, строка %d, SkillGem' % r['_index'])
+            support_icon.setdefault(r['SkillGem'], r['Icon'])
+
+    gems = {}
+    for r in t['SkillGems']:
+        where = 'SkillGems, строка %d' % r['_index']
+        if r['BaseItemType'] is None:
+            continue
+        base = ref('BaseItemTypes', r['BaseItemType'], where + ', BaseItemType')
+        if r['GemType'] not in GEM_TYPES:
+            raise GemsError('%s (%s): тип камня GemType = %r, а знакомы %s — столбцы прочитаны со сдвигом или в игре '
+                            'новый тип камня' % (where, base['Id'], r['GemType'], sorted(GEM_TYPES)))
+        effects = refs('GemEffects', r['GemEffects'], where + ', GemEffects')
+        first = effects[0] if effects else None
+        tags, granted, icon = [], [], None
+        if first is not None:
+            fw = 'GemEffects, строка %d' % first['_index']
+            tags = [x['Id'] for x in refs('GemTags', first['GemTags'], fw + ', GemTags')]
+            main = ref('GrantedEffects', first['GrantedEffect'], fw + ', GrantedEffect') \
+                if first['GrantedEffect'] is not None else None
+            granted = ([main['Id']] if main else []) + [
+                x['Id'] for x in refs('GrantedEffects', first['AdditionalGrantedEffects'], fw + ', AdditionalGrantedEffects')]
+            if r['GemType'] != SUPPORT and main is not None and main['ActiveSkill'] is not None:
+                icon = ref('ActiveSkills', main['ActiveSkill'], 'GrantedEffects %s, ActiveSkill' % main['Id'])['Icon_DDSFile']
+        if r['GemType'] == SUPPORT:
+            icon = support_icon.get(r['_index'])
+        gems[base['Id']] = {
+            'base_item': {'id': base['Id'], 'display_name': base['Name']},
+            'gem_type': GEM_TYPES[r['GemType']], 'color': COLOURS.get(r['GemColour']),
+            'crafting_level': r['CraftingLevel'],
+            'requirement_weights': {name: r[col] for name, col in ATTRS},
+            'tags': tags, 'grants_skills': granted, 'icon_dds_file': icon or None}
+
+    levels = collections.defaultdict(dict)                    # строка GrantedEffects -> {уровень: резерв}
+    for r in t['GrantedEffectsPerLevel']:
+        ge = r['GrantedEffect']
+        ref('GrantedEffects', ge, 'GrantedEffectsPerLevel, строка %d, GrantedEffect' % r['_index'])
+        if _int(r['Level']):
+            levels[ge][r['Level']] = r['Reservation'] if _int(r['Reservation']) else 0
+    set_levels = collections.defaultdict(list)                # строка GrantedEffectStatSets -> строки по уровням
+    for r in t['GrantedEffectStatSetsPerLevel']:
+        if r['StatSet'] is not None:
+            ref('GrantedEffectStatSets', r['StatSet'], 'GrantedEffectStatSetsPerLevel, строка %d, StatSet' % r['_index'])
+            set_levels[r['StatSet']].append(r)
+
+    def stat_set(k, where):
+        s = ref('GrantedEffectStatSets', k, where)
+        sw = 'GrantedEffectStatSets %s' % s['Id']
+        if len(s['ConstantStats'] or ()) != len(s['ConstantStatsValues'] or ()):
+            raise GemsError('%s: статов %d, а чисел %d — столбцы прочитаны со сдвигом' % (
+                sw, len(s['ConstantStats'] or ()), len(s['ConstantStatsValues'] or ())))
+        stats = [{'id': stat_id(k2, sw + ', ConstantStats'), 'type': 'constant', 'value': v}
+                 for k2, v in zip(s['ConstantStats'] or (), s['ConstantStatsValues'] or ())]
+        rows = sorted(set_levels.get(k, ()), key=lambda x: x['GemLevel'] if _int(x['GemLevel']) else 0)
+        if rows:
+            seen = collections.defaultdict(list)
+            for row in rows:
+                ids, vals = row['AdditionalStats'] or [], row['AdditionalStatsValues'] or []
+                if len(ids) != len(vals):
+                    raise GemsError('GrantedEffectStatSetsPerLevel, строка %d: статов %d, а чисел %d — столбцы прочитаны '
+                                    'со сдвигом' % (row['_index'], len(ids), len(vals)))
+                for k2, v in zip(ids, vals):
+                    seen[k2].append(v)
+            for k2 in rows[0]['AdditionalStats'] or ():
+                vals = seen[k2]
+                if len(vals) == len(rows) and len(set(vals)) == 1:
+                    stats.append({'id': stat_id(k2, sw + ', AdditionalStats'), 'type': 'additional', 'value': vals[0]})
+        stats += [{'id': stat_id(k2, sw + ', ImplicitStats'), 'type': 'implicit', 'value': 1}
+                  for k2 in s['ImplicitStats'] or ()]
+        label = ref('GrantedEffectLabels', s['Label'], sw + ', Label')['Id'] if s['Label'] is not None else None
+        return {'id': s['Id'], 'label': [label] if label else None, 'static': {'stats': stats}}
+
+    skills = {}
+    for r in t['GrantedEffects']:
+        where = 'GrantedEffects, строка %d (%s)' % (r['_index'], r['Id'])
+        rec = {}
+        if r['ActiveSkill'] is not None:
+            act = ref('ActiveSkills', r['ActiveSkill'], where + ', ActiveSkill')
+            rec['active_skill'] = {'types': [x['Id'] for x in refs('ActiveSkillType', act['ActiveSkillTypes'],
+                                                                     'ActiveSkills, строка %d, ActiveSkillTypes'
+                                                                     % act['_index'])]}
+        per = levels.get(r['_index'], {})
+        rec['per_level'], rec['static'] = {}, {}
+        if per and len(set(per.values())) == 1:
+            if next(iter(per.values())):
+                rec['static'] = {'reservations': {'spirit': next(iter(per.values()))}}
+        else:
+            rec['per_level'] = {str(lv): {'reservations': {'spirit': n}} for lv, n in sorted(per.items()) if n}
+        sets = ([r['StatSet']] if r['StatSet'] is not None else []) + list(r['AdditionalStatSets'] or [])
+        rec['stat_sets'] = [stat_set(k, where + ', StatSet / AdditionalStatSets') for k in sets]
+        rec['stats'] = {}
+        skills[r['Id']] = rec
+    return ({k: gems[k] for k in sorted(gems)}, {k: skills[k] for k in sorted(skills)})
+
+
+def gems_from_dat(folder):
+    """(skill_gems, skills) из таблиц игры в папке (read_tables). Нет таблиц, столбцов или ссылка вне таблицы — GemsError."""
+    return gems_from_tables(read_tables(folder))
+
+
+def check_gems(gems, skills):
+    """Что у камней игры есть всегда (на 0.5.5.10: 1191 камень, умений 8351; 1.0.0.2: 1492 камня, умений 9963): [замечание].
+    Пусто — таблицы прочитаны так, как их читает repoe-fork."""
+    recs = list((gems or {}).values())
+    out = []
+    if len(recs) < 200:
+        out.append('камней %d — меньше 200' % len(recs))
+    if len(skills or {}) < 500:
+        out.append('умений %d — меньше 500' % len(skills or {}))
+    if not recs or not skills:
+        return out
+    kinds = collections.Counter(g.get('gem_type') for g in recs)
+    if kinds['active'] < 100 or kinds['support'] < 100:
+        out.append('камней умений %d, поддержки %d — меньше 100' % (kinds['active'], kinds['support']))
+    if sum(1 for g in recs if not g.get('color')) * 20 > len(recs):
+        out.append('цвет камня не r / g / b / w у %d из %d' % (sum(1 for g in recs if not g.get('color')), len(recs)))
+    names = [g['base_item'].get('display_name') for g in recs]
+    if sum(1 for n in names if not isinstance(n, str) or not n) * 20 > len(recs):
+        out.append('имя камня не строка или пусто у %d из %d — названия прочитаны не так'
+                   % (sum(1 for n in names if not isinstance(n, str) or not n), len(recs)))
+    bad_w = sum(1 for g in recs if sum((g.get('requirement_weights') or {}).values()) not in (0, 50, 100))
+    if bad_w * 20 > len(recs):
+        out.append('доли требований в сумме не 0 / 100 у %d из %d — столбцы прочитаны не так' % (bad_w, len(recs)))
+    bad_lvl = sum(1 for g in recs if not _int(g.get('crafting_level')) or not 0 <= g['crafting_level'] <= 40)
+    if bad_lvl * 20 > len(recs):
+        out.append('уровень огранки не число 0–40 у %d из %d' % (bad_lvl, len(recs)))
+    lost = sum(1 for g in recs for s in g.get('grants_skills') or () if s not in skills)
+    if lost:
+        out.append('умений камней нет среди умений: %d' % lost)
+    if sum(1 for g in recs if g.get('grants_skills')) * 10 < len(recs) * 9:
+        out.append('камней без умений больше 10%')
+    if sum(1 for g in recs if g.get('tags')) * 10 < len(recs) * 9:
+        out.append('камней без меток больше 10%')
+    has = sum(1 for g in recs if g.get('icon_dds_file') and str(g['icon_dds_file']).lower().endswith('.dds'))
+    if has * 10 < len(recs) * 8:
+        out.append('рисунок .dds есть у %d из %d камней — меньше 80%%' % (has, len(recs)))
+    active = [s for s in skills.values() if s.get('active_skill')]
+    if sum(1 for s in active if 'HasReservation' in s['active_skill']['types']) < 20:
+        out.append('умений с меткой HasReservation меньше 20 — метки умений прочитаны не так')
+    spirit = [s for s in skills.values() if (s.get('static') or {}).get('reservations') or s.get('per_level')]
+    if len(spirit) < 30:
+        out.append('умений с резервом духа %d — меньше 30' % len(spirit))
+    big = sum(1 for s in skills.values() for v in [((s.get('static') or {}).get('reservations') or {}).get('spirit')] +
+              [(d.get('reservations') or {}).get('spirit') for d in (s.get('per_level') or {}).values()]
+              if v is not None and not 0 < v <= 1000)
+    if big:
+        out.append('резерв духа не 1–1000 у %d записей — столбец Reservation прочитан не так' % big)
+    sets = [ss for s in skills.values() for ss in s.get('stat_sets') or ()]
+    if sum(1 for ss in sets if ss.get('label')) < 50:
+        out.append('ярлыков наборов статов меньше 50')
+    return out
+
+
+def reserve_stats(rec):
+    """Статы, которые gem_reserve сборщика берёт из static.stats наборов умения: {id: первое целое значение}."""
+    out = {}
+    for ss in (rec or {}).get('stat_sets') or ():
+        for x in ((ss.get('static') or {}).get('stats')) or ():
+            v = x.get('value') if isinstance(x, dict) else None
+            if isinstance(x, dict) and x.get('id') in RESERVE_STATS and _int(v):
+                out.setdefault(x['id'], v)
+    return out
+
+
+def spirit_of(rec):
+    """Резерв духа умения так, как его видит gem_spirit сборщика: ('static', n), ('per_level', ((уровень, n), …)) или None."""
+    rec = rec or {}
+    per = tuple(sorted((int(lv), (v.get('reservations') or {}).get('spirit')) for lv, v in (rec.get('per_level') or {}).items()
+                       if str(lv).isdigit() and isinstance(v, dict) and (v.get('reservations') or {}).get('spirit')))
+    if per:
+        return ('per_level', per)
+    flat = ((rec.get('static') or {}).get('reservations') or {}).get('spirit')
+    return ('static', flat) if flat else None
+
+
+def gem_view(g):
+    """Запись камня — только то, что читает сборщик: {поле GEM_FIELDS: значение}."""
+    g = g or {}
+    return {'name': (g.get('base_item') or {}).get('display_name'), 'gem_type': g.get('gem_type'), 'color': g.get('color'),
+            'crafting_level': g.get('crafting_level'), 'requirement_weights': g.get('requirement_weights') or {},
+            'tags': g.get('tags') or [], 'grants_skills': g.get('grants_skills') or [],
+            'icon_dds_file': g.get('icon_dds_file') or None}
+
+
+def skill_view(s):
+    """Запись умения — только то, что читают сборщик и build_damage: {поле SKILL_FIELDS: значение}."""
+    s = s or {}
+    return {'types': ((s.get('active_skill') or {}).get('types')) or [], 'spirit': spirit_of(s),
+            'stat_sets': [ss.get('id') for ss in s.get('stat_sets') or ()],
+            'labels': [(ss.get('label') or [None])[0] for ss in s.get('stat_sets') or ()],
+            'reserve_stats': reserve_stats(s)}
+
+
+def diff_gems(ours, theirs, fields=GEM_FIELDS):
+    """Отличия двух skill_gems.json по полям, которые читает сборщик: [(путь камня, поле, наше, их)]; камень есть только в
+    одном — поле «камень»."""
+    out = []
+    for key in sorted(set(ours) | set(theirs)):
+        a, b = ours.get(key), theirs.get(key)
+        if a is None or b is None:
+            out.append((key, 'камень', a is not None, b is not None))
+            continue
+        va, vb = gem_view(a), gem_view(b)
+        out += [(key, f, va[f], vb[f]) for f in fields if va[f] != vb[f]]
+    return out
+
+
+def diff_skills(ours, theirs, fields=SKILL_FIELDS, keys=None):
+    """То же для skills.json (поля SKILL_FIELDS); keys — только эти умения (их нет ни в одном — пропуск)."""
+    out = []
+    for key in sorted(keys if keys is not None else set(ours) | set(theirs)):
+        a, b = ours.get(key), theirs.get(key)
+        if a is None and b is None:
+            continue
+        if a is None or b is None:
+            out.append((key, 'умение', a is not None, b is not None))
+            continue
+        va, vb = skill_view(a), skill_view(b)
+        out += [(key, f, va[f], vb[f]) for f in fields if va[f] != vb[f]]
+    return out
+
+
+def dumps(data):
+    return json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+
+def write(out, gems, skills):
+    """skill_gems.json и skills.json в папку out. -> {файл: (байт, SHA-256)}."""
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    done = {}
+    for name, data in (('skill_gems.json', gems), ('skills.json', skills)):
+        body = dumps(data)
+        (out / name).write_bytes(body)
+        done[name] = (len(body), hashlib.sha256(body).hexdigest())
+    return done
+
+
+def sources_from_dat(tables, out):
+    """Для catalog/refresh.py: камни и умения из таблиц игры в папке tables -> skill_gems.json и skills.json в папку out.
+    -> {gems, skills, files: {файл: (байт, SHA-256)}}. Таблиц нет, ссылка вне таблицы, проверка не прошла — GemsError,
+    ничего не записано."""
+    gems, skills = gems_from_dat(tables)
+    found = check_gems(gems, skills)
+    if found:
+        raise GemsError('камни из таблиц %s прочитаны не так:\n  %s' % (tables, '\n  '.join(found)))
+    return {'gems': len(gems), 'skills': len(skills), 'files': write(out, gems, skills)}
+
+
+def compare(gems, skills, folder):
+    """Сводка сверки с выгрузкой repoe-fork в папке folder: {gems: {поле: число}, skills: {поле: число}, only: …}.
+    Умения сверяются только те, что дают камни обеих выгрузок (их читает сборщик)."""
+    theirs_g = json.loads((Path(folder) / 'skill_gems.json').read_text(encoding='utf-8'))
+    theirs_s = json.loads((Path(folder) / 'skills.json').read_text(encoding='utf-8'))
+    dg = diff_gems(gems, theirs_g)
+    keys = {s for g in list(gems.values()) + list(theirs_g.values()) for s in g.get('grants_skills') or ()}
+    ds = diff_skills(skills, theirs_s, keys=keys & set(skills) & set(theirs_s))
+    return {'gems': dict(collections.Counter(f for _, f, _, _ in dg)), 'skills': dict(collections.Counter(f for _, f, _, _ in ds)),
+            'common_gems': len(set(gems) & set(theirs_g)), 'only_ours': sum(1 for d in dg if d[1] == 'камень' and d[2]),
+            'only_theirs': sum(1 for d in dg if d[1] == 'камень' and d[3]), 'gem_diffs': dg, 'skill_diffs': ds}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='Камни и умения из таблиц игры -> skill_gems.json и skills.json (как repoe-fork)')
+    ap.add_argument('--tables', required=True, help='папка таблиц игры (<Таблица>.json.gz или dat/<Таблица>.json.gz)')
+    ap.add_argument('--out', required=True, help='куда записать skill_gems.json и skills.json')
+    ap.add_argument('--compare', help='папка выгрузки repoe-fork (skill_gems.json, skills.json): сверить поля')
+    args = ap.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except (AttributeError, ValueError):
+            pass
+    try:
+        gems, skills = gems_from_dat(args.tables)
+    except GemsError as e:
+        print('ОТКАЗ: %s' % e)
+        return 3
+    found = check_gems(gems, skills)
+    kinds = collections.Counter(g['gem_type'] for g in gems.values())
+    print('камней: %d (умений %d, поддержки %d, spirit %d) | умений: %d, с резервом духа %d' % (
+        len(gems), kinds['active'], kinds['support'], kinds['spirit'], len(skills),
+        sum(1 for s in skills.values() if spirit_of(s))))
+    if found:
+        print('ОТКАЗ: таблицы прочитаны не так:\n  ' + '\n  '.join(found))
+        return 3
+    for name, (size, sha) in write(args.out, gems, skills).items():
+        print('%s: %d байт, SHA-256 %s' % (Path(args.out) / name, size, sha))
+    if args.compare:
+        c = compare(gems, skills, args.compare)
+        print('сверка с %s: общих камней %d, только здесь %d, только там %d' % (
+            args.compare, c['common_gems'], c['only_ours'], c['only_theirs']))
+        print('  отличия камней по полям: %s' % (', '.join('%s %d' % kv for kv in sorted(c['gems'].items())) or 'нет'))
+        print('  отличия умений по полям: %s' % (', '.join('%s %d' % kv for kv in sorted(c['skills'].items())) or 'нет'))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

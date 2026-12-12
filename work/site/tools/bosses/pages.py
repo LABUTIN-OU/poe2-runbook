@@ -16,7 +16,9 @@ import re
 import unicodedata
 from pathlib import Path
 
-SECTIONS = ('act1', 'act2', 'act3', 'act4', 'interludes', 'pinnacle', 'maps')
+# разделы списка по порядку — те же, что у calc.py; у расчёта версии — только его разделы (в 0.5 — акты 1–4 и
+# интерлюдии, в 1.0 — акты 1–6)
+SECTIONS = ('act1', 'act2', 'act3', 'act4', 'act5', 'act6', 'interludes', 'pinnacle', 'maps')
 TYPES = ('physical', 'fire', 'cold', 'lightning', 'chaos')
 END = ('pinnacle', 'maps')      # конец игры: числа — для сопротивлений 75%; кампания и интерлюдии — для 0%
 ASSETS = ('boss.css', 'boss.js', 'bosses.js', 'clips.js', 'maps.js')
@@ -150,8 +152,10 @@ class Section:
         # формы числа «N боссов», «N карт» — свои у каждого языка (правило plural его языкового файла программы)
         forms = {'slavic': ('one', 'few', 'many'), 'one_other': ('one', 'other'), 'french': ('one', 'other')}.get(
             self.plural.get(code), ('other',))
+        # «N карт» нужны только странице «Карты»: нет её (нет maps-<версия>.json) — не нужны и формы mcount_ (иначе
+        # английские формы стояли бы в требованиях русского, у которого свои)
         families = ('count_', 'mcount_') if self.maps else ('count_',)
-        words = {k for k in words if not k.startswith(families)} | {p + f for p in families for f in forms}
+        words = {k for k in words if not k.startswith(('count_', 'mcount_'))} | {p + f for p in families for f in forms}
         miss = sorted(k for k in words if not (own.get('words') or {}).get(k))
         if miss:
             out.append('words.%s.json: %d word(s) (%s)' % (code, len(miss), ', '.join(miss[:6])))
@@ -445,7 +449,7 @@ class Section:
         form = plural(total, self.plural[code])
         toc, secs, more = [], [], []
         for sid in SECTIONS:
-            slugs = [s for s in self.head_sections()[sid]]
+            slugs = list(self.head_sections().get(sid, ()))
             if not slugs:
                 continue
             title = self.w(code, 'sec_act', n=sid[3:]) if sid.startswith('act') else self.w(code, 'sec_' + sid)

@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Расчёт ударов всех боссов раздела «Боссы»: таблицы игры одной версии → сохранённый расчёт этой версии.
 
-    python -X utf8 work/site/tools/bosses/calc.py <проект> [--version 0.5.5.10] [--report <файл>]
+    python -X utf8 work/site/tools/bosses/calc.py <проект> [--version 0.5.5.10] [--report <файл>] [--out <файл>]
+
+--out — проба: расчёт в этот файл; current.txt (версия, которую показывает сайт) и slugs.json не трогаются.
 
 Читает таблицы игры (`work/bestiary/gamedata/<версия>/`, их выгружает fetch.py), имена на языках клиента из
 каталога программы (`catalog/sources/<версия>`, `catalog/data/<версия>`), список боссов справочника программы
@@ -18,17 +20,27 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from gamedata import Tables  # noqa: E402
+from gamedata import Tables, catalog_path  # noqa: E402
 
 SPELL_CONST = 3.885209          # множитель урона чар монстров (тот же у PoB и poe2db; сверено до единицы)
 CRIT_BONUS = 30                 # «Critical Damage Bonus +30%» монстров (poe2db)
-SECTIONS = ('act1', 'act2', 'act3', 'act4', 'interludes', 'pinnacle', 'maps')
+# разделы списка: акты кампании (в 0.5 — 1–4 и интерлюдии; в 1.0 — 1–6, интерлюдий нет), вершинные, карты. Раздел без
+# боссов в расчёт версии не пишется
+SECTIONS = ('act1', 'act2', 'act3', 'act4', 'act5', 'act6', 'interludes', 'pinnacle', 'maps')
+INTERLUDE_ZONES = ('P1_', 'P2_', 'P3_')     # зоны интерлюдий 0.5 (в таблице зон игры у них акт 6)
 TYPES = ('physical', 'fire', 'cold', 'lightning', 'chaos')
 
 SPELL_KEY = re.compile(r'^spell_(minimum|maximum)_base_(physical|fire|cold|lightning|chaos)_damage$')
 DOT_KEY = re.compile(r'^base_(physical|fire|cold|lightning|chaos)_damage_to_deal_per_minute$')
 CONV_SKILL = re.compile(r'^active_skill_base_(physical|fire|cold|lightning)_damage_%_to_convert_to_(fire|cold|lightning|chaos)$')
 CONV_OTHER = re.compile(r'^non_skill_base_(physical|fire|cold|lightning)_damage_%_to_convert_to_(fire|cold|lightning|chaos)$')
+# множитель атаки куска, у которого два источника расходятся (таблица версии и poe2db), — большее, пока они не сойдутся
+# (безопасная сторона, RULES.md, правило 8): {id куска: (множитель в десятитысячных, откуда он)}
+LARGER_READING = {
+    'MPACountessDreamBossWindowShardStormProj': (3000, 'poe2db 11.12.2026: Attack Damage 130%; таблица 1.0.0.2: -6500'),
+}
+# «…% урона как дополнительный урон <типа>» (1.0: active_skill_base_all_damage_%_to_gain_as_fire у Тракса) — удар больше
+GAIN_SKILL = re.compile(r'^active_skill_base_(all|physical|fire|cold|lightning)_damage_%_to_gain_as_(fire|cold|lightning|chaos)$')
 NO_DAMAGE = {'base_deal_no_damage', 'spell_skills_deal_no_damage', 'base_deal_no_spell_damage'}
 FINAL = {'active_skill_damage_+%_final'}                                   # ×(1 + v/100) ко всему удару
 CENTRE = {'voll_slam_damage_+%_final_at_centre'}                           # в центре больнее, у края — без прибавки
@@ -48,6 +60,10 @@ IGNORE = {
     'corrupted_blood_on_hit_%_average_damage_to_deal_per_minute_per_stack', 'shield_charge_damage_+%_maximum',
     'monster_immune_to_damage_in_lava_text', 'cannot_be_damaged_by_things_outside_radius',
     'ignore_cannot_be_damaged_by_enemies',
+    # 1.0: флаг «кувырок избегает всего урона» — факт о том, что спасает (fact_of), а не сила удара; вампиризм монстра;
+    # порча крови после попадания (как corrupted_blood_… выше — следствие попадания, а не его сила)
+    'dodge_roll_can_avoid_all_damage', 'base_life_leech_from_physical_attack_damage_permyriad_vs_bleeding_enemies',
+    'inflict_%_of_damage_as_corrupted_blood_on_hit',
 }
 # виды умений-атак (ActiveSkills): урон — от урона монстра его уровня
 ATTACK_KINDS = {
@@ -87,6 +103,9 @@ def stem(effect_id, own):
     words = TOKEN.findall(effect_id)
     if words and words[0].isupper() and len(words[0]) >= 2:
         words = words[1:]
+    # пометка фазы «P2», «P1» (LumeriusBossP2FireDonut…, BeastP1Denial… в 1.0) — номер, а не слово приёма; иначе все
+    # приёмы фазы сливались бы в один стебель «P»
+    words = [w for i, w in enumerate(words) if not (w == 'P' and i + 1 < len(words) and words[i + 1].isdigit())]
     while words and (words[0] in GENERIC or any(_kin(words[0], w) for w in own)):
         words = words[1:]
     kept = [w for w in words if w not in VARIANT and not w.isdigit() and w not in GENERIC]
@@ -207,6 +226,17 @@ class Monster:
         return best
 
     def _set_damage(self, x, s, level):
+        """Урон набора статов. Атака, у которой в том же наборе урон во времени (удар и горящая земля после него: у
+        poe2db у такого куска оба числа — «Attack Damage …» и «Deals … per second»), — большее из удара и урона в
+        секунду, как между кусками одного удара (RULES.md, правило 7)."""
+        got = self._set_damage_one(x, s, level, False)
+        if got and got['how'] == 'dot' and is_attack(x):
+            hit = self._set_damage_one(x, s, level, True)
+            if hit and total(hit['types']) > total(got['types']):
+                return hit
+        return got
+
+    def _set_damage_one(self, x, s, level, as_hit):
         row = level_row(s, level)
         if row is None:
             return None
@@ -216,7 +246,7 @@ class Monster:
         stats.update(row['additional'])
         floats = row['float']
         spell = {k: v for k, v in floats.items() if k and SPELL_KEY.match(k)}
-        dot = {k: v for k, v in floats.items() if k and DOT_KEY.match(k)}
+        dot = {} if as_hit else {k: v for k, v in floats.items() if k and DOT_KEY.match(k)}
         if keys & NO_DAMAGE and not spell and not dot:
             return None
         doubt, rules = list(self.mod_doubt), []
@@ -234,12 +264,16 @@ class Monster:
             how = 'dot'
         elif is_attack(x):
             base = self.T.monster_stats(level)['Damage'] * self.mult
-            more = 1 + (row['baseMultiplier'] or 0) / 10000.0
+            mult = row['baseMultiplier'] or 0
+            if x['id'] in LARGER_READING:
+                mult = max(mult, LARGER_READING[x['id']][0])      # два чтения — большее (правило 8)
+            more = 1 + mult / 10000.0
             types['physical'] = [base * (1 - self.spread) * more, base * (1 + self.spread) * more]
         else:
             return None
         # прочие статы с уроном: известные — в расчёт, незнакомые — число под сомнением
         conv_skill, conv_other = {}, dict(self.conv) if is_attack(x) else {}
+        gain = {}                   # (из какого типа или all, в какой) -> % урона как дополнительный урон
         final, centre = 1.0, None
         for k in sorted(keys):
             if not k or k in IGNORE or SPELL_KEY.match(k) or DOT_KEY.match(k) or k in NO_DAMAGE:
@@ -248,6 +282,9 @@ class Monster:
             if CONV_SKILL.match(k):
                 m = CONV_SKILL.match(k)
                 conv_skill[(m.group(1), m.group(2))] = conv_skill.get((m.group(1), m.group(2)), 0) + v
+            elif GAIN_SKILL.match(k):
+                m = GAIN_SKILL.match(k)
+                gain[(m.group(1), m.group(2))] = gain.get((m.group(1), m.group(2)), 0) + v
             elif CONV_OTHER.match(k):
                 m = CONV_OTHER.match(k)
                 conv_other[(m.group(1), m.group(2))] = conv_other.get((m.group(1), m.group(2)), 0) + v
@@ -260,7 +297,25 @@ class Monster:
         if self.increased:
             final *= 1 + self.increased / 100.0
         types = {t: [lo * final, hi * final] for t, (lo, hi) in types.items()}
+        # «…% урона как дополнительный <тип>»: доля урона до перевода — сверху, своим типом (RULES.md, правило 6)
+        gained, gained_other = {}, {}
+        for (src, dst), v in sorted(gain.items()):
+            for t, (lo, hi) in types.items():
+                if v and src in ('all', t):
+                    for into in ((gained, gained_other) if t != dst else (gained,)):
+                        cur = into.setdefault(dst, [0.0, 0.0])
+                        cur[0] += lo * v / 100.0
+                        cur[1] += hi * v / 100.0
         types, moved = convert(types, conv_skill, conv_other)
+        for dst, (lo, hi) in gained.items():
+            cur = types.setdefault(dst, [0.0, 0.0])
+            cur[0] += lo
+            cur[1] += hi
+        for dst, (lo, hi) in gained_other.items():
+            # урон, ставший этим типом из другого, — и прибавка по уровню монстра, как у переведённого (правило 2)
+            cur = moved.setdefault(dst, [0.0, 0.0])
+            cur[0] += lo
+            cur[1] += hi
         extra_bonus = 0.0
         if moved:
             # прибавка по уровню монстра — той части, что стала стихией (MoreElementalDamage) или хаосом (MoreChaosDamage).
@@ -293,6 +348,8 @@ def avoid_of(keys, how):
 STRICT = {'none': 0, 'area': 1, 'roll': 2, 'strike': 3}
 NONE_FLAGS = {'base_skill_cannot_be_avoided_by_dodge_roll_or_evaded_or_blocked',
               'base_skill_cannot_be_avoided_by_dodge_roll_or_blocked'}
+# «кувырок»: флаг 0.5 и флаг 1.0 «кувырок избегает всего урона умения» (у Тракса, Сайро, Зверя — часто вместе с первым)
+ROLL_FLAGS = {'base_skill_can_be_avoided_by_dodge_roll', 'dodge_roll_can_avoid_all_damage'}
 PROJECTILE_KINDS = {'monster_spark', 'ball_lightning', 'viper_napuatzi_lightning_spear'}
 MELEE_KINDS = {'melee', 'blade_flurry'}
 
@@ -313,7 +370,7 @@ def fact_of(keys, kind):
     """Факт из файлов игры о том, что спасает от куска: 'none' | 'roll' | 'area' | 'strike' | None (фактов нет)."""
     if keys & NONE_FLAGS:
         return 'none'
-    if 'base_skill_can_be_avoided_by_dodge_roll' in keys:
+    if keys & ROLL_FLAGS:
         return 'roll'
     if 'is_area_damage' in keys:
         return 'area'
@@ -430,10 +487,17 @@ def boss_list(T, manual, langs, root):
         level = a.get('area_level')
         if r['zone'] in ('G1_8', 'G1_9'):
             lv = {'kind': 'pair', 'list': [level, level + 1]}
-        elif r['zone'][:3] in ('P1_', 'P2_', 'P3_'):
+        elif r['zone'].startswith(INTERLUDE_ZONES):
             lv = {'kind': 'interlude', 'list': [level, level + 4, level + 8]}
         else:
             lv = {'kind': 'fixed', 'list': [level]}
+        if r['zone'].startswith(INTERLUDE_ZONES):
+            section = 'interludes'
+        elif isinstance(a.get('act'), int) and 'act%d' % a['act'] in SECTIONS:
+            section = 'act%d' % a['act']
+        else:
+            raise SystemExit('босс %s: зона %s — акт %r, раздела для него нет (SECTIONS в calc.py)' % (
+                r['id'], r['zone'], a.get('act')))
         place = {'zone': r['zone'], 'name': zone(r['zone']), 'levels': list(lv['list'])}
         if fix.get('merge'):
             # тот же босс ещё раз, в другой зоне: второе место его строки, его уровень — ещё одна кнопка уровня
@@ -449,7 +513,7 @@ def boss_list(T, manual, langs, root):
             if not ids and ' and ' in en:
                 ids = list(zb)
         event = bool(fix.get('ids')) and fix.get('event', False)
-        row = {'key': r['id'], 'section': 'act%d' % a['act'] if a.get('act') in (1, 2, 3, 4) else 'interludes',
+        row = {'key': r['id'], 'section': section,
                'ids': ids, 'places': [place], 'levels': lv, 'sort': level or 0, 'title': {'ru': ru, 'en': en},
                'event': event, 'forms': bool(fix.get('forms'))}
         if event:
@@ -457,16 +521,16 @@ def boss_list(T, manual, langs, root):
         rows.append(row)
         by_mark[r['id']] = row
     for code, a in sorted(areas.items()):
-        if 'pinnacle_boss' in (a.get('tags') or []):
+        if 'pinnacle_boss' in T.zone_tags(code):
             for b in a.get('bosses') or []:
                 rows.append({'key': b, 'section': 'pinnacle', 'ids': [b], 'sort': a.get('area_level') or 0,
                              'places': [{'zone': code, 'name': zone(code), 'levels': [a.get('area_level')]}],
                              'levels': {'kind': 'fixed', 'list': [a.get('area_level')]}})
-    tiers = json.loads((Path(root) / 'catalog' / 'data' / T.version / 'waystones.json').read_text(encoding='utf-8'))['tiers']
+    tiers = json.loads(T.catalog('data', 'waystones.json').read_text(encoding='utf-8'))['tiers']
     tier_levels = [(int(t), x['area']) for t, x in sorted(tiers.items(), key=lambda kv: int(kv[0]))]
     maps, order = {}, []
     for code, a in sorted(areas.items()):
-        if not code.startswith('Map') or 'pinnacle_boss' in (a.get('tags') or []):
+        if not code.startswith('Map') or 'pinnacle_boss' in T.zone_tags(code):
             continue
         for b in a.get('bosses') or []:
             n = names.get(b) or {}
@@ -702,7 +766,7 @@ def game_names(root, version, langs, english):
     for code in langs:
         if code == 'en':
             continue
-        path = Path(root) / 'catalog' / 'data' / version / ('names-%s.json.gz' % code)
+        path = catalog_path(root, 'data', version, 'names-%s.json.gz' % code)
         if not path.is_file():
             return None
         key = 'names:' + code
@@ -733,6 +797,10 @@ def main(argv):
     root = Path(argv[0]).resolve()
     version = argv[argv.index('--version') + 1] if '--version' in argv else \
         (root / 'catalog' / 'data' / 'current.txt').read_text(encoding='utf-8').strip()
+    if version.endswith('-early'):
+        version = version[:-len('-early')]          # ранний каталог: таблицы игры — той же версии
+    # --out <файл>: проба — расчёт в этот файл; раздел не переключается (current.txt), адреса страниц не дописываются
+    trial = Path(argv[argv.index('--out') + 1]).resolve() if '--out' in argv else None
     T = Tables(version, root)
     src = root / 'work' / 'site' / 'src' / 'bosses'
     manual = json.loads((src / 'manual.json').read_text(encoding='utf-8'))
@@ -813,13 +881,22 @@ def main(argv):
         ruled = [a['key'] for a in attacks if any(e['rules'] for e in a['levels'].values())]
         if ruled:
             report['rules'][slug] = ruled
-    for s in ('act1', 'act2', 'act3', 'act4', 'interludes', 'pinnacle'):
-        sections[s].sort(key=lambda k: bosses[k]['sort'])
+    for s in SECTIONS:
+        if s != 'maps':
+            sections[s].sort(key=lambda k: bosses[k]['sort'])
     out = {'game': version, 'langs': langs, 'critBonus': CRIT_BONUS,
-           'sections': [{'id': s, 'bosses': sections[s]} for s in SECTIONS], 'bosses': bosses}
-    (src / ('calc-%s.json' % version)).write_text(dump(out), encoding='utf-8')
-    (src / 'current.txt').write_text(version + '\n', encoding='utf-8')
-    slugs_path.write_text(json.dumps(dict(sorted(slugs.items())), ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+           'sections': [{'id': s, 'bosses': sections[s]} for s in SECTIONS if sections[s]], 'bosses': bosses}
+    if trial:
+        trial.write_text(dump(out), encoding='utf-8')
+        print('trial -> %s (current.txt and slugs.json untouched)' % trial)
+    else:
+        (src / ('calc-%s.json' % version)).write_text(dump(out), encoding='utf-8')
+        (src / 'current.txt').write_text(version + '\n', encoding='utf-8')
+        slugs_path.write_text(json.dumps(dict(sorted(slugs.items())), ensure_ascii=False, indent=1) + '\n',
+                              encoding='utf-8')
+    if T.tags_version != version:
+        print('zone tags (pinnacle arenas): %s — the early catalogue has none' % (
+            'from %s, the early catalogue\'s base' % T.tags_version if T.tags_version else 'NOT FOUND'))
     print('bosses %d, pages %d, attacks %d with a number (game names %d), %d without a number at %d bosses' % (
         len(bosses), report['pages'], report['attacks'], report['game_names'],
         sum(len(v) for v in report['doubtful'].values()), len(report['doubtful'])))

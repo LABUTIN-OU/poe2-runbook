@@ -347,7 +347,8 @@ def rune_parts(cat, item):
         for a in (cat.get('augments') or {}).values():
             for category, body in (a.get('on') or {}).items():
                 stats, vals, lines = body.get('stats') or [], body.get('vals'), body.get('lines') or []
-                if not a.get('name') or not vals or len(vals) != len(stats) or not gamedata.augment_fits(category, cls, tags):
+                if not a.get('name') or not vals or len(vals) != len(stats) or not gamedata.augment_fits(
+                        category, cls, tags, a.get('on')):
                     continue
                 pos = 0
                 for key in lines:

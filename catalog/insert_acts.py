@@ -6,7 +6,7 @@
 
     python -I -X utf8 catalog/insert_acts.py --plan <папка плана> [--template knowledge/campaign.json]
         [--catalog catalog/data] [--knowledge knowledge] [--acts 5,6] [--interludes] [--skip id,id]
-        [--out ПАПКА | --write]
+        [--drop-gone] [--out ПАПКА | --write]
 
 В день новой версии игры (1.0: акты 5–6) шаги новых актов получает шаблон кампании (catalog/draft_route.py --write), а
 свой план игрока — нет: шаблон берёт только «Новый план», свой план правит только игрок. Этот инструмент ведущей
@@ -17,6 +17,11 @@
 draft_route --write). Шаг перед блоком и последний шаг блока называют точку перехода следующей зоны, если она там есть
 (правило draft_route). Id автора не меняются: совпал id нового шага — ему «-2»; цель с занятым id: со ссылкой ref —
 тоже «-2», ссылка на справочник по своему id — не переносится (сказано в отчёте).
+
+План, сделанный под прежнюю версию игры, держит цели-ссылки на записи справочника, которых в игре больше нет (боссы и
+награды убранных зон — в 1.0 это интерлюдии). Программа маршрут с такими целями не принимает вовсе — ни из редактора, ни
+отсюда. Ключ --drop-gone убирает из маршрута ровно их: цель без своего названия и без ссылки ref, чьего id в справочнике
+нет; отчёт называет каждую и её шаг. Шаги на убранных зонах он не трогает.
 
 Проверяет и пишет сама программа — тем путём, каким сохраняет маршрут редактор (server.App.save_build: routeplan.check,
 routeplan.render — что не менялось, остаётся знак в знак) на копии плана во временной библиотеке; затем план с новым
@@ -214,6 +219,8 @@ def main(argv=None):
     ap.add_argument('--acts', help='номера актов через запятую (по умолчанию — все после последнего акта плана)')
     ap.add_argument('--interludes', action='store_true', help='и интерлюдии, которых в плане нет')
     ap.add_argument('--skip', help='id шагов шаблона через запятую, которые не переносить (шаг события в конце раздела)')
+    ap.add_argument('--drop-gone', action='store_true',
+                    help='убрать цели-ссылки на записи справочника, которых в игре больше нет (названы в отчёте)')
     ap.add_argument('--out', help='куда записать route.json и report.txt (по умолчанию work/gameday/plan-<id>)')
     ap.add_argument('--write', action='store_true', help='записать в саму папку плана (программа закрыта)')
     ap.add_argument('--accept-findings', action='store_true',
@@ -233,6 +240,23 @@ def main(argv=None):
         print('нет каталога данных игры: %s' % args.catalog)
         return 2
     route, build = parts.get('route') or {}, parts.get('build') or {}
+    gone = []
+    if args.drop_gone:
+        try:
+            marks = {r.get('id') for r in json.loads((Path(args.knowledge) / 'landmarks.json').read_text(
+                encoding='utf-8-sig')).get('landmarks') or [] if isinstance(r, dict)}
+        except (OSError, ValueError) as e:
+            print('не читается справочник: %s' % e)
+            return 2
+        kept = []
+        for g in route.get('goals') or []:
+            # так же судит сохранение маршрута (routeplan.check_goals): цель без названия и без ref — ссылка на запись
+            # справочника по своему id
+            if isinstance(g, dict) and not g.get('ref') and 'title' not in g and g.get('id') not in marks:
+                gone.append(g)
+            else:
+                kept.append(g)
+        route = dict(route, goals=kept)
     names = sorted({s.get('filterName') for s in route.get('steps') or [] if isinstance(s, dict) and s.get('filterName')},
                    key=len, reverse=True)
     lines = []
@@ -248,11 +272,14 @@ def main(argv=None):
     say('План %s: шагов %d, целей маршрута %d; шаблон %s: шагов %d; данные игры %s' % (
         plan_dir.name, len(route.get('steps') or []), len(route.get('goals') or []), template.get('id'),
         len(template.get('steps') or []), cat.get('version')))
+    if gone:
+        say('Убраны цели-ссылки на записи справочника, которых в игре больше нет (--drop-gone): %d — %s' % (
+            len(gone), ', '.join('%s (шаг %s)' % (g.get('id'), g.get('need')) for g in gone)))
     if rep['skipped']:
         say('Разделы шаблона, которых в плане нет, но они не вставляются: %s' % ', '.join(rep['skipped']))
     if rep.get('left'):
         say('Шаги шаблона, которые не переносятся по вызову (--skip): %s' % ', '.join(rep['left']))
-    if not rep['blocks']:
+    if not rep['blocks'] and not gone:
         say('Вставлять нечего: в шаблоне нет разделов сюжета после последнего раздела плана.')
         return 0
     for b in rep['blocks']:

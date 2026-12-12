@@ -198,6 +198,16 @@
    "who": "автор, заметка из прохождения",
    "read": "2026-12-01",
    "what": "«два скипетра нельзя надеть никак»; «скипетр может идти во вторую руку только когда уже надето оружие в основной руке… при вставлении игра вставляет его в основную руку»; «сейчас с жезлом можно взять скипетр»"
+  },
+  "ggg-1.0-notes": {
+   "page": "https://pathofexile2.com/news/683",
+   "read": "2026-12-12",
+   "what": "Item Changes: щиты — три класса (Tower Shields, Crest Shields, Targes), все три и баклеры — щиты; Targes дают Parry вместо Raise Shield"
+  },
+  "game-classes-1.0": {
+   "table": "ItemClasses",
+   "file": "work/dat/1.0.0.2/ItemClasses.json.gz",
+   "what": "TowerShield, Targe, CrestShield; класса Shield нет"
   }
  },
  "classes": {
@@ -207,7 +217,9 @@
     "off"
    ],
    "with": [
-    "Shield",
+    "TowerShield",
+    "Targe",
+    "CrestShield",
     "Buckler",
     "Focus"
    ],
@@ -222,7 +234,9 @@
     "main"
    ],
    "with": [
-    "Shield",
+    "TowerShield",
+    "Targe",
+    "CrestShield",
     "Buckler",
     "Focus",
     "Sceptre"
@@ -248,7 +262,9 @@
     "main"
    ],
    "with": [
-    "Shield",
+    "TowerShield",
+    "Targe",
+    "CrestShield",
     "Buckler",
     "Focus",
     "Sceptre"
@@ -263,7 +279,9 @@
     "main"
    ],
    "with": [
-    "Shield",
+    "TowerShield",
+    "Targe",
+    "CrestShield",
     "Buckler",
     "Focus",
     "Sceptre"
@@ -281,7 +299,9 @@
    ],
    "pair": "mace",
    "with": [
-    "Shield",
+    "TowerShield",
+    "Targe",
+    "CrestShield",
     "Buckler",
     "Focus",
     "Sceptre"
@@ -299,7 +319,9 @@
    ],
    "pair": "axe",
    "with": [
-    "Shield",
+    "TowerShield",
+    "Targe",
+    "CrestShield",
     "Buckler",
     "Focus",
     "Sceptre"
@@ -317,7 +339,9 @@
    ],
    "pair": "sword",
    "with": [
-    "Shield",
+    "TowerShield",
+    "Targe",
+    "CrestShield",
     "Buckler",
     "Focus",
     "Sceptre"
@@ -335,7 +359,9 @@
    ],
    "pair": "dagger",
    "with": [
-    "Shield",
+    "TowerShield",
+    "Targe",
+    "CrestShield",
     "Buckler",
     "Focus",
     "Sceptre"
@@ -450,13 +476,37 @@
     "game-tags"
    ]
   },
-  "Shield": {
+  "TowerShield": {
    "hands": [
     "off"
    ],
    "src": [
     "wiki-shield",
-    "wiki-offhand"
+    "wiki-offhand",
+    "ggg-1.0-notes",
+    "game-classes-1.0"
+   ]
+  },
+  "Targe": {
+   "hands": [
+    "off"
+   ],
+   "src": [
+    "wiki-shield",
+    "wiki-offhand",
+    "ggg-1.0-notes",
+    "game-classes-1.0"
+   ]
+  },
+  "CrestShield": {
+   "hands": [
+    "off"
+   ],
+   "src": [
+    "wiki-shield",
+    "wiki-offhand",
+    "ggg-1.0-notes",
+    "game-classes-1.0"
    ]
   },
   "Buckler": {
@@ -489,11 +539,13 @@
  },
  "empty": {
   "with": [
-   "Shield",
+   "TowerShield",
+   "Targe",
+   "CrestShield",
    "Buckler",
    "Focus"
   ],
-  "assume": "щит, баклер, фокус при пустой основной — да (вики молчит); колчан — нет (только с луком)",
+  "assume": "щиты трёх классов, баклер, фокус при пустой основной — да (вики молчит); колчан — нет (только с луком)",
   "src": [
    "game-quiver",
    "wiki-quiver"
@@ -517,7 +569,9 @@
      "off"
     ],
     "with": [
-     "Shield",
+     "TowerShield",
+     "Targe",
+     "CrestShield",
      "Buckler",
      "Focus"
     ]

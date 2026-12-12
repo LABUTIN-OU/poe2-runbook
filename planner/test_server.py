@@ -836,14 +836,16 @@ class AppTest(unittest.TestCase):
         root = Path(self.tmp.name)
         fdir = root / 'OnlineFilters'
         fdir.mkdir()
-        (fdir / 'f1').write_text('Hide\n\tClass == "Shields"\n\tBaseEnergyShield == 0\n\n'      # щит без энергощита скрыт
-                                 'Show\n\tClass == "Shields"\n\tRarity Rare\n\tDropLevel <= 16\n\n'
-                                 'Hide\n\tClass == "Shields"\n', encoding='utf-8')
+        # игра 1.0: щиты — три класса (в фильтре — «Tower Shields», «Crest Shields», «Targes»): «Shields» без «==» — часть
+        # названия класса, ей отвечают ростовые и гербовые щиты 1.0 и слово класса прежней записи образца («Shields»)
+        (fdir / 'f1').write_text('Hide\n\tClass "Shields"\n\tBaseEnergyShield == 0\n\n'      # щит без энергощита скрыт
+                                 'Show\n\tClass "Shields"\n\tRarity Rare\n\tDropLevel <= 16\n\n'
+                                 'Hide\n\tClass "Shields"\n', encoding='utf-8')
         cat = gamedata.load(server.ROOT / 'catalog' / 'data')
         if not cat or not (cat.get('lang') or {}).get('ru'):
             self.skipTest('нет каталога данных игры')
         ru = cat['lang']['ru']['bases']
-        hand = ['Shield', 'Focus']
+        hand = ['TowerShield', 'CrestShield', 'Focus']
         tower = gamedata.named_bases(cat, 'Ростовой щит (Tower Shield)', hand)[1]
         crest = gamedata.named_bases(cat, 'Гербовый щит (Crest Shield)', hand)[1]
         self.assertTrue(tower and crest and all('str_armour' in b['tags'] for b in tower) and all('str_int_armour' in b['tags'] for b in crest))
@@ -894,7 +896,10 @@ class AppTest(unittest.TestCase):
         # редкость не выбрана и образца нет — проверки нет; нет таблицы классов и образца — тоже
         self.assertIsNone(ground('Гербовый щит (Crest Shield)', probe=None))
         self.assertIsNone(ground('Гербовый щит (Crest Shield)', probe=None, rarity='Rare', table=False))
-        self.assertEqual(ground('Гербовый щит (Crest Shield)', table=False), 'show')      # прежняя запись: её слово класса
+        # прежняя запись: её слово класса — у цели того же класса, что база образца (ростовой щит); в 1.0 гербовый щит —
+        # другой класс игры (таблицы 1.0.0.2: щиты — три класса), слово класса образца к нему не подходит — проверки нет
+        self.assertEqual(ground('Ростовой щит (Tower Shield)', table=False), 'hide')
+        self.assertIsNone(ground('Гербовый щит (Crest Shield)', table=False))
         # название не из игры — образец как записан: его база с 16-й зоны, здесь не падает
         self.assertIsNone(ground('жёлтый щит'))
         self.assertEqual(ground('жёлтый щит', probe=dict(probe, DropLevel=1)), 'unsure')      # защита образца неизвестна
@@ -1150,7 +1155,7 @@ class AppTest(unittest.TestCase):
         app = self.copy_app()
         staff = {'name': 'Посох', 'cls_id': 'Staff', 'tags': ['staff', 'twohand']}
         wand = {'name': 'Жезл', 'cls_id': 'Wand', 'tags': ['wand', 'onehand']}
-        shield = {'name': 'Щит', 'cls_id': 'Shield', 'tags': ['shield']}
+        shield = {'name': 'Щит', 'cls_id': 'CrestShield', 'tags': ['shield']}
         sceptre = {'name': 'Скипетр', 'cls_id': 'Sceptre', 'tags': ['sceptre', 'onehand']}
         on = lambda **places: {k: {'item': v, 'at': 1} for k, v in places.items()}      # noqa: E731
         app.run.worn = dict(on(weapon=staff), **{'helmet/': {'item': wand, 'at': 1}})

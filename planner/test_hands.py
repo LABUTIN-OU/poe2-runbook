@@ -21,31 +21,33 @@ HAVE = bool(CAT and CAT.get('hands'))
 
 # Матрица, сверенная с вики (Weapon — Summary, Off-hand, Sceptre, Dual wielding, страницы классов; 01.12): строка —
 # основная рука (сначала пустая), столбец — вторая (сначала пустая), 1 — можно. Порядок классов — как в таблице правил.
+# Игра 1.0: класса Shield нет — три класса щитов (TowerShield, Targe, CrestShield) встают туда же, где был он
+# (catalog/extra/hands.json, источники ggg-1.0-notes и game-classes-1.0): его столбец — три одинаковых.
 ORDER = ['Sceptre', 'Wand', 'Staff', 'Spear', 'Flail', 'One Hand Mace', 'One Hand Axe', 'One Hand Sword', 'Dagger', 'Claw',
          'Bow', 'Crossbow', 'Warstaff', 'Talisman', 'TrapTool', 'Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword', 'FishingRod',
-         'Shield', 'Buckler', 'Focus', 'Quiver']
+         'TowerShield', 'Targe', 'CrestShield', 'Buckler', 'Focus', 'Quiver']
 MATRIX = {
-    None:             '100000000000000000001110',
-    'Sceptre':        '100000000000000000001110',
-    'Wand':           '110000000000000000001110',
-    'Staff':          '100000000000000000000000',
-    'Spear':          '110000000000000000001110',
-    'Flail':          '110000000000000000001110',
-    'One Hand Mace':  '110000100000000000001110',
-    'One Hand Axe':   '110000010000000000001110',
-    'One Hand Sword': '110000001000000000001110',
-    'Dagger':         '110000000100000000001110',
-    'Claw':           '100000000010000000000000',
-    'Bow':            '100000000000000000000001',
+    None:             '10000000000000000000111110',
+    'Sceptre':        '10000000000000000000111110',
+    'Wand':           '11000000000000000000111110',
+    'Staff':          '10000000000000000000000000',
+    'Spear':          '11000000000000000000111110',
+    'Flail':          '11000000000000000000111110',
+    'One Hand Mace':  '11000010000000000000111110',
+    'One Hand Axe':   '11000001000000000000111110',
+    'One Hand Sword': '11000000100000000000111110',
+    'Dagger':         '11000000010000000000111110',
+    'Claw':           '10000000001000000000000000',
+    'Bow':            '10000000000000000000000001',
 }
 for c in ('Crossbow', 'Warstaff', 'Talisman', 'TrapTool', 'Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword', 'FishingRod'):
-    MATRIX[c] = '100000000000000000000000'
-for c in ('Shield', 'Buckler', 'Focus', 'Quiver'):
-    MATRIX[c] = '000000000000000000000000'
+    MATRIX[c] = '1' + '0' * 25
+for c in ('TowerShield', 'Targe', 'CrestShield', 'Buckler', 'Focus', 'Quiver'):
+    MATRIX[c] = '0' * 26
 # что каждое исключение добавляет к матрице
 EXTRA = {
     'giants-blood': {(m, o) for m in ('Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword')
-                     for o in ('Shield', 'Buckler', 'Focus', m, m.replace('Two', 'One'))}
+                     for o in ('TowerShield', 'Targe', 'CrestShield', 'Buckler', 'Focus', m, m.replace('Two', 'One'))}
                     | {(m.replace('Two', 'One'), m) for m in ('Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword')},
     'lord-of-the-wilds': {('Talisman', 'Sceptre')},
     'instruments-of-power': {('Staff', 'Focus')},
@@ -167,7 +169,7 @@ class FitTest(unittest.TestCase):
 @unittest.skipUnless(HAVE, 'каталог данных игры без правил рук')
 class RolesTest(unittest.TestCase):
     def test_roles_do_not_need_a_two_handed_class(self):
-        two = [{'id': 'weapon', 'wear': [{'classes': ['Sceptre']}]}, {'id': 'offhand', 'wear': [{'classes': ['Shield']}]}]
+        two = [{'id': 'weapon', 'wear': [{'classes': ['Sceptre']}]}, {'id': 'offhand', 'wear': [{'classes': ['CrestShield']}]}]
         self.assertEqual(hands.which(CAT, two), {'main': 'weapon', 'off': 'offhand'})
         # вторая рука записана первой — роли по классам, не по порядку
         self.assertEqual(hands.which(CAT, two[::-1]), {'main': 'weapon', 'off': 'offhand'})

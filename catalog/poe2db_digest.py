@@ -6,7 +6,7 @@
 читает catalog/build.py (read_digest, build_craft).
 
     python -I -X utf8 catalog/poe2db_digest.py --pages ПАПКА --sources catalog/sources/<версия> [--out ПАПКА]
-        [--compare ПАПКА] [--classes Wands,Staves,…] [--note «согласие: …»]
+        [--compare ПАПКА] [--estimate ПАПКА] [--classes Wands,Staves,…] [--note «согласие: …»]
     python -I -X utf8 catalog/poe2db_digest.py --pages ПАПКА --fetch [--yes]        — загрузка страниц
 
 Страница — https://poe2db.tw/us/<Класс>; данные — объект скрипта страницы `new ModsView({...})`:
@@ -23,6 +23,16 @@ Id игры у обычных и очернённых свойств стран�
   нашёлся однозначно — id null, это сказано в выводе.
 --compare — сверка с другой выжимкой как данные: где не сходится, строка и поле (сверка с 0.5.5 покажет, что изменилось
   в весах новой версии).
+
+--estimate ПАПКА — оценка веса свойствам, которым poe2db своей оценки ещё не дал (estimate): на странице у них w = 1 — это
+  флаг таблицы игры «бывает на предмете» (в файлах игры веса только 0 и 1), так стоят все свойства, новые в версии игры.
+  С таким «весом» шанс поймать новое свойство был бы около нуля, а шансы остальных завышены. ПАПКА — выжимка прежней
+  версии: вес берётся у прежнего свойства с тем же текстом строки (свойство сменило сторону или числа) — est «same»; нет
+  его — у прежних свойств той же группы (fams) на той же странице (несколько — медиана по ступеням) — est «family»;
+  нет и их — типичный вес той же ступени на этой странице — est «typical». Строка с оценкой помечена полем est; сколько их — в SOURCE.txt и в выводе.
+  Не оцениваются свойства, у которых w = 1 было и в прежней выжимке. Свойства с флагом, у которых на другой странице
+  новой выжимки есть настоящая оценка, — чужие: страница класса показывает и свойства других классов; из набора
+  класса они убираются (сколько — в SOURCE.txt).
 
 Загрузка: без --fetch команда ничего не качает. --fetch без --yes говорит, что откуда и куда скачает; --fetch --yes качает
 по одной странице с паузой, печатает размер каждой и сумму. Запускает тот, в чьём окне автор дал согласие.
@@ -97,7 +107,7 @@ def words(text):
     return set(re.findall(r'[a-z]+', (text or '').lower()))
 
 
-def find_id(index, mods, name, lvl, sd, fams, spawn=None, text=None):
+def find_id(index, mods, name, lvl, sd, fams, spawn=None, text=None, live=False):
     """Id игры по имени, уровню и стороне; при нескольких — по меткам выпадения (spawn_no строки страницы = метки
     spawn_weights свойства в mods.json), затем по группам (сначала все те же, потом хоть одна общая), последним — по
     словам: у какого кандидата доля общих слов id его свойств игры и текста строки (от всех их слов) больше — только явный
@@ -107,8 +117,17 @@ def find_id(index, mods, name, lvl, sd, fams, spawn=None, text=None):
         tags = set(spawn)
         same = [c for c in cands if {s.get('tag') for s in (mods.get(c) or {}).get('spawn_weights') or []} == tags]
         cands = same or cands
+    if len(cands) > 1 and spawn and live:
+        # live — строка обычных свойств страницы: она показывает то, что на классе выпадает. Кандидат, у которого ни на
+        # одной метке строки нет веса, — прежнее свойство, оставленное в таблице игры без выпадения (1.0: «увеличение
+        # урона от чар» жезла и посоха — имя, уровень, сторона, метки и группа те же, что у нового «больше урона от
+        # чар», веса 0; по словам текста выигрывало прежнее, и строка получала id и числа свойства, которого в игре нет).
+        tags = set(spawn)
+        drops = [c for c in cands if any(s.get('weight') and s.get('tag') in tags
+                                         for s in (mods.get(c) or {}).get('spawn_weights') or [])]
+        cands = drops or cands
     if len(cands) > 1 and fams:
-        exact = [c for c in cands if set((mods.get(c) or {}).get('groups') or ()) == set(fams)]
+        exact =[c for c in cands if set((mods.get(c) or {}).get('groups') or ()) == set(fams)]
         cands = exact if len(exact) == 1 else cands
     if len(cands) > 1 and fams:
         near = [c for c in cands if set(fams) & set((mods.get(c) or {}).get('groups') or ())]
@@ -144,8 +163,8 @@ def digest(slug, text, mods=None):
                                  'alloy': bool(r.get('IsAlloy'))})
                     continue
                 label = plain(r.get('Name'))
-                mid, n = find_id(index, mods or {}, label, lvl, sd, fams, r.get('spawn_no'), plain(r.get('str'))) \
-                    if mods else (None, 0)
+                mid, n = find_id(index, mods or {}, label, lvl, sd, fams, r.get('spawn_no'), plain(r.get('str')),
+                                 live=name == 'normal') if mods else (None, 0)
                 if mid:
                     info['ids'] += 1
                 else:
@@ -160,6 +179,94 @@ def digest(slug, text, mods=None):
         out[name] = rows
         info[name] = len(rows)
     return out, info
+
+
+NO_ESTIMATE = 1            # w строки, которой poe2db своей оценки не дал: флаг таблицы игры, а не вес
+RE_NUMBER = re.compile(r'\(?\d+(?:\.\d+)?(?:—\d+(?:\.\d+)?)?\)?')
+
+
+def line_shape(text):
+    """Текст строки свойства без чисел: «(20—23)% more Spell Damage» и «(52—57)% more Spell Damage» — одно свойство."""
+    return RE_NUMBER.sub('#', text or '')
+
+
+def _median(values):
+    values = sorted(values)
+    return values[len(values) // 2] if values else None
+
+
+def estimate(pages, old):
+    """Оценка веса свойствам без оценки poe2db (см. --estimate). pages и old — {страница: выжимка}; правит pages на месте.
+    -> {страница: {same, family, typical[, foreign]}} — сколько строк чем оценено и сколько чужих строк убрано."""
+    known_somewhere = {r.get('id') for rec in pages.values() for r in rec.get('normal') or []
+                       if isinstance(r.get('w'), (int, float)) and r['w'] > NO_ESTIMATE and r.get('id')}
+    report = {}
+    for slug, rec in sorted(pages.items()):
+        rows = rec.get('normal') or []
+        before = (old.get(slug) or {}).get('normal') or []
+        was_flag = {r.get('id') for r in before if r.get('w') == NO_ESTIMATE}
+        # чужие строки: страница класса показывает и свойства других классов (на странице колец — «Flammability
+        # Magnitude» жезлов и посохов) с флагом вместо веса, а у своего класса у них настоящая оценка. В набор класса
+        # они не идут: с весом 1 они попадали в суммы весов и в списки «что может появиться».
+        foreign = [r for r in rows if r.get('w') == NO_ESTIMATE and r.get('id') in known_somewhere]
+        if foreign:
+            rec['normal'] = rows = [r for r in rows if not (r.get('w') == NO_ESTIMATE and r.get('id') in known_somewhere)]
+            report.setdefault(slug, {'same': 0, 'family': 0, 'typical': 0})['foreign'] = len(foreign)
+        todo = [r for r in rows if r.get('w') == NO_ESTIMATE and r.get('id') not in was_flag
+                and r.get('id') not in known_somewhere]
+        if not todo:
+            continue
+        key = lambda r: (tuple(r.get('fams') or ()), line_shape(r.get('text')))       # noqa: E731
+        ranked = lambda group: sorted(group, key=lambda r: (r.get('lvl') or 0))       # noqa: E731
+        old_by_shape, old_by_fams = {}, {}
+        for r in before:
+            if isinstance(r.get('w'), (int, float)) and r['w'] > NO_ESTIMATE:
+                old_by_shape.setdefault(line_shape(r.get('text')), []).append(r)
+                old_by_fams.setdefault(tuple(r.get('fams') or ()), {}).setdefault(line_shape(r.get('text')), []).append(r)
+        # типичный вес ступени: медиана по известным свойствам той же стороны этой страницы
+        by_rank = {}
+        groups = {}
+        for r in rows:
+            if isinstance(r.get('w'), (int, float)) and r['w'] > NO_ESTIMATE:
+                groups.setdefault((r.get('side'),) + key(r), []).append(r)
+        for (sd, *_), group in groups.items():
+            for i, r in enumerate(ranked(group)):
+                by_rank.setdefault((sd, i), []).append(r['w'])
+        side_all = {sd: _median([r['w'] for r in rows if r.get('side') == sd and isinstance(r.get('w'), (int, float))
+                                 and r['w'] > NO_ESTIMATE]) for sd in 'PS'}
+        new_groups = {}
+        for r in todo:
+            new_groups.setdefault(key(r), []).append(r)
+        count = report.setdefault(slug, {'same': 0, 'family': 0, 'typical': 0})
+        for (fams, shp), group in new_groups.items():
+            group = ranked(group)
+            src, how = None, None
+            if old_by_shape.get(shp):
+                src, how = ranked(old_by_shape[shp]), 'same'
+            elif fams and old_by_fams.get(fams):
+                # прежние свойства той же группы: одно — его веса по ступеням; несколько (уровень камней чар огня,
+                # холода, хаоса…) — медиана их весов на каждой ступени
+                kin = [ranked(g) for g in old_by_fams[fams].values()]
+                depth = max(len(g) for g in kin)
+                src = [{'lvl': None, 'w': _median([g[i]['w'] for g in kin if i < len(g)])} for i in range(depth)]
+                how = 'family'
+            for i, r in enumerate(group):
+                w = None
+                if src:
+                    exact = [x['w'] for x in src if x.get('lvl') == r.get('lvl')] if how == 'same' else []
+                    w = exact[0] if exact else src[min(i, len(src) - 1)]['w']
+                    r['est'] = how
+                else:
+                    sd = r.get('side')
+                    w = _median(by_rank.get((sd, i)) or by_rank.get((sd, max([k[1] for k in by_rank if k[0] == sd] or [0]))) or []) \
+                        or side_all.get(sd)
+                    r['est'] = 'typical'
+                if w is None:
+                    r.pop('est', None)
+                    continue
+                r['w'] = w
+                count[r['est']] += 1
+    return report
 
 
 def dumps(rec):
@@ -236,6 +343,7 @@ def main(argv=None):
     ap.add_argument('--sources', help='папка источников версии (catalog/sources/<версия>): её mods.json — id свойств')
     ap.add_argument('--out', help='куда писать выжимку (по умолчанию <sources>/poe2db)')
     ap.add_argument('--compare', help='папка другой выжимки — сверка как данных')
+    ap.add_argument('--estimate', help='папка выжимки прежней версии: по ней — оценка веса свойствам без оценки poe2db')
     ap.add_argument('--classes', help='страницы через запятую (по умолчанию — как в прежней выжимке или в --pages)')
     ap.add_argument('--note', help='строка в SOURCE.txt: чьё согласие и когда')
     ap.add_argument('--fetch', action='store_true', help='скачать страницы (без --yes — только сказать что)')
@@ -259,27 +367,48 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     stamp = None
     lines, diffs, bad, ids, rows = [], [], 0, 0, 0
+    parsed = {}
     for c in classes:
         path = pages / ('%s.html' % c)
         try:
             raw = path.read_bytes()
-            rec, info = digest(c, raw.decode('utf-8'), mods)
+            parsed[c] = digest(c, raw.decode('utf-8'), mods) + (len(raw), path)
         except (OSError, ValueError) as e:
             print('%s: не разобрана — %s' % (c, e))
             bad += 1
+    guessed = {}
+    if args.estimate:
+        prior = {}
+        for c in parsed:
+            try:
+                prior[c] = json.loads((Path(args.estimate) / ('%s.json' % c)).read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                prior[c] = {}
+        guessed = estimate({c: v[0] for c, v in parsed.items()}, prior)
+    for c in classes:
+        if c not in parsed:
             continue
+        rec, info, size, path = parsed[c]
         stamp = stamp or time.strftime('%Y-%m-%d %H:%M', time.localtime(path.stat().st_mtime))
         body = dumps(rec).encode('utf-8')
         (out / ('%s.json' % c)).write_bytes(body)
         ids += info['ids']
         rows += info['normal'] + info['desecrated']
         lines.append('%s.json\n    %s — страница %d байт; выжимка %d байт, SHA-256 %s; обычных %d, сущностей %d, очернённых %d' % (
-            c, rec['url'], len(raw), len(body), hashlib.sha256(body).hexdigest(), info['normal'], info['essence'],
+            c, rec['url'], size, len(body), hashlib.sha256(body).hexdigest(), info['normal'], info['essence'],
             info['desecrated']))
         print('%s: обычных %d, сущностей %d, очернённых %d; id игры %d из %d%s' % (
             c, info['normal'], info['essence'], info['desecrated'], info['ids'], info['normal'] + info['desecrated'],
             '' if not info['lost'] else ' — без id: ' + '; '.join('%s «%s» %s (кандидатов %d)' % x for x in info['lost'][:6])
             + (' …' if len(info['lost']) > 6 else '')))
+        if guessed.get(c):
+            g = guessed[c]
+            done = g['same'] + g['family'] + g['typical']
+            lines[-1] += ('; вес оценён (poe2db своей оценки не дал) у %d: по прежнему свойству с тем же текстом %d, по '
+                          'прежней группе %d, по типичной ступени %d; строк чужих классов убрано %d' % (
+                              done, g['same'], g['family'], g['typical'], g.get('foreign', 0)))
+            print('    вес оценён у %d строк: тот же текст %d, та же группа %d, типичная ступень %d; чужих строк убрано %d' % (
+                done, g['same'], g['family'], g['typical'], g.get('foreign', 0)))
         if args.compare:
             try:
                 theirs = json.loads((Path(args.compare) / ('%s.json' % c)).read_text(encoding='utf-8'))
@@ -290,6 +419,12 @@ def main(argv=None):
     head = ['Выжимка poe2db.tw для режима «Крафт» (catalog/poe2db_digest.py); страницы от %s.' % (stamp or '?')]
     if args.note:
         head.append(args.note)
+    if guessed:
+        head.append('ВНИМАНИЕ: у %d строк вес (w) — оценка ЭТОГО инструмента, а не poe2db (поле est: same — вес прежнего '
+                    'свойства с тем же текстом строки из выжимки %s, family — прежних свойств той же группы, typical — '
+                    'типичный вес ступени на странице): poe2db своей оценки новым свойствам ещё не дал, на странице у них '
+                    'флаг таблицы игры 1. Когда poe2db даст оценки — выжимку снять заново.' % (
+                        sum(g['same'] + g['family'] + g['typical'] for g in guessed.values()), args.estimate))
     head += ['Содержимое poe2db — CC BY-NC-SA 3.0. Веса (w) — оценка poe2db, в файлах игры их нет.',
              'Сохранены только поля свойств из скрипта ModsView страницы; сама страница не сохранялась.',
              'Id игры обычных и очернённых свойств — по mods.json этой папки (имя, уровень, сторона, метки выпадения, группы, слова свойств): %d из %d.'

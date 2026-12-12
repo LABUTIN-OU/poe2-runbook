@@ -33,6 +33,7 @@ Area)». Причина: когда страница в фокусе, брауз
     клавиши стихли, курсор остаётся в её списке шага;
   * список-действие («Добавить период: с какого шага…») буквами: одно действие, с найденным шагом;
   * буквы в списке шага и сразу «Сохранить»: записан найденный шаг;
+  * удалено умение, которым отмечалась цель шага (ссылка grantedBy у цели маршрута): ссылка снята, план сохранён;
   * свой список слота на «Этапах» (самоцветы, слот вещей): по фокусу — статы, которые на слоте бывают, и ниже все
     свойства игры, которые несут предметы слота (у самоцветов — вид словом: «Сапфир»), без обрезки; набор сужает
     выдачу; свойство, которое список слота уже считает, — без выбора («уже в списке слота»); строка, которую стат
@@ -475,6 +476,51 @@ def run(ed, say, only=None):
         ok = mid == before and len(after) == before + 1 and target[0] in after
         say(name, ok, 'набрано %r (шаг %r) · периодов было %d, пока набирают %d, потом %d · с шагов %r'
             % (target[1][:4], target[0], before, mid, len(after), after))
+
+    def linked_skill_case(name):
+        """Умение, которым отмечается цель шага (у цели маршрута поле grantedBy: босс закрывается, когда умение у героя),
+        удалено на вкладке «Умения»: ссылка у цели шага уходит вместе с умением, план сохраняется. 11.12.2026 автор
+        удалил «Келари» и получил «не сохранено: Цель «boss-balbala»: нет цели «skill-kelari» (grantedBy)» — удаление
+        снимало ссылку только у целей билда. План пробы — проекта, под прежнюю версию игры: цели-ссылки на записи
+        справочника, которых в игре больше нет, из его маршрута сначала убираются (с ними маршрут не сохранить вовсе)."""
+        ed.leave()
+        ed.restore()
+        import routeplan                # раскладка файла маршрута — как у программы: иную она со страницы не правит
+        text = (ed.orig / 'route.json').read_bytes().decode('utf-8-sig')
+        route = json.loads(text)
+        link = next((g for g in route.get('goals') or [] if isinstance(g, dict) and g.get('grantedBy')), None)
+        if not link:
+            raise LookupError('в плане нет цели шага, которая отмечается целью билда (grantedBy)')
+        sid = link['grantedBy']
+        marks = {r.get('id') for r in json.loads((HERE.parent / 'knowledge' / 'landmarks.json').read_text(
+            encoding='utf-8')).get('landmarks') or []}
+        route['goals'] = [g for g in route['goals'] if g.get('ref') or 'title' in g or g.get('id') in marks]
+        (ed.plan_dir / 'route.json').write_bytes(
+            routeplan.render(text, {'steps': route['steps'], 'goals': route['goals']}).encode('utf-8'))
+        for _ in range(80):
+            view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+            if len(((view.get('route') or {}).get('goals')) or []) == len(route['goals']):
+                break
+            time.sleep(0.25)
+        else:
+            raise RuntimeError('программа не перечла маршрут пробы')
+        ed.open('gems', restore=False)
+        rm = Q('button[data-rm=%s]' % J(sid))
+        if not dt.js('!!%s' % rm):
+            ed.click(Q('[data-more=%s]' % J(sid)))
+            dt.pump(0.3)
+        ed.click(rm)                    # «Удалить умение»
+        dt.pump(0.3)
+        ed.click(rm)                    # «точно удалить умение вместе с …?»
+        dt.pump(0.3)
+        goals = ed.written()
+        now = json.loads((ed.plan_dir / 'route.json').read_text(encoding='utf-8'))
+        left = next((g for g in now.get('goals') or [] if g.get('id') == link['id']), None)
+        gone = isinstance(goals, list) and all(g['id'] != sid for g in goals)
+        free = left is not None and 'grantedBy' not in left
+        say(name, gone and free, 'умение %s удалено · «Сохранить»: %s · цель шага %s: %s' % (
+            sid, 'записано' if isinstance(goals, list) else goals, link['id'],
+            'ссылки больше нет' if free else 'ссылка осталась' if left is not None else 'цели нет'))
 
     def save_case(name):
         """Буквы в списке шага — и сразу «Сохранить» мышью, не дожидаясь, пока клавиши стихнут: сохранение принимает выбор,
@@ -990,6 +1036,7 @@ def run(ed, say, only=None):
     order_case('шаг цели по стату буквами: строка на месте')
     action_case('«Добавить период» буквами: один период')
     save_case('буквы в списке шага и сразу «Сохранить»')
+    linked_skill_case('удалено умение, которым отмечалась цель шага')
     own_case('свой список самоцветов: свойство мышью', 'jewels', 'приспеш', 'Приспешники имеют #% увеличение урона', 'mouse',
              kind='Сапфир')
     own_case('свой список слота вещей: свойство стрелкой и Enter', 'body', 'оглуш', '# к порогу оглушения', 'keys')

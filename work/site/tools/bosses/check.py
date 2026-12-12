@@ -209,7 +209,7 @@ def check_maps(project, sec, code, base, bad):
             if set(want) != have:
                 bad('7 maps', '%s: maps — %s biomes %s, the game table %s' % (code, rid, want, sorted(have)))
     for slug, b in sec.bosses.items():
-        if b['section'] == 'maps' and slug not in linked:
+        if b['section'] == 'maps' and b.get('page', True) and slug not in linked:   # без страницы — имя без ссылки
             bad('7 maps', '%s: maps — no row links the map boss %s' % (code, slug))
     for bm in sec.maps['biomes']:
         path = base / 'maps' / bm['slug'] / 'index.html'

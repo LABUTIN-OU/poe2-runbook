@@ -99,6 +99,23 @@ def real():
     return test_craftplan.real()
 
 
+def current():
+    """Текущий каталог проекта (catalog/data) с частью о крафте — данные игры 1.0 для парных проверок (NewDeskCase)."""
+    cat = gamedata.load(server.ROOT / 'catalog' / 'data')
+    return cat if cat and (cat.get('craft') or {}).get('pages') else None
+
+
+def forget():
+    """Памяти счёта «Крафта» уровня модуля, чей ключ — подпись состояния и строк предмета, а не каталог (Desk.memo_sig,
+    herostats.signature): тот же предмет на каталогах двух миров дал бы один ключ. Проверки мира 0.5.5.10 (DeskCase) и
+    парные на данных 1.0 (NewDeskCase) идут в одном прогоне — на входе и выходе каждой проверки памяти чистятся."""
+    import craftcore
+    for m in (craftdesk._CHEAP, craftdesk._KEEP_FIRST, craftdesk._DEAR, craftdesk._WHITES, craftdesk._LOCAL, craftdesk._SIGNS,
+              craftpath._PATH, craftpath._STEP, craftcore._SIG):
+        m.clear()
+    craftpath._NOW['sig'] = None
+
+
 # Два кольца, как в плане автора: у каждого свой слот
 RINGS = [s for s in SLOTS if s['id'] != 'ring'] + [{'id': 'ring', 'name': 'Кольцо 1', 'classes': ['Ring'], 'gear': 'Ring'},
                                                     {'id': 'ring2', 'name': 'Кольцо 2', 'classes': ['Ring'], 'gear': 'Ring'}]
@@ -132,17 +149,33 @@ class WordsTest(unittest.TestCase):
 
 class DeskCase(unittest.TestCase):
     """Герой на карте 72-го уровня, 70-й уровень, надеты: скипетр «+2» (ур. 40), синяя Тиара волшебника «+1» (ур. 66),
-    Ратное облачение (энергощит 50) с духом, холодом и рунами в двух гнёздах из трёх… — одно гнездо свободно."""
+    Ратное облачение (энергощит 50) с духом, холодом и рунами в двух гнёздах из трёх… — одно гнездо свободно.
+
+    Мир — 0.5.5.10 по папкам (pinned): каталог проверки, программа, дерево и справочник — его, какой бы каталог ни стоял;
+    логика «Крафта» от стоящего каталога не зависит. Мира рядом нет — пропуск (pinned.MISSING). Тот же герой на текущих
+    данных игры 1.0 — NewDeskCase (new = True): парные проверки и проверки фактов данных 1.0."""
     slots = SLOTS
     stages = STAGES
     goals = GOALS
 
     orb = False         # задание 38: тесты прежних правил — без Сферы астромантии; тесты гнёзд сферы ставят True
+    new = False         # парные проверки (NewDeskCase): тот же герой на текущих данных игры 1.0 — каталог и программа текущие
 
     def setUp(self):
-        self.cat = real()
+        if self.new and not pinned.new_world():
+            self.skipTest(pinned.NEW_WORLD)
+        if not self.new and not pinned.ready():
+            self.skipTest(pinned.MISSING)
+        self.cat = current() if self.new else real()
         if self.cat is None:
-            self.skipTest('нет каталога версии %s с частью о крафте' % test_craftplan.VERSION)
+            self.skipTest('нет каталога %s с частью о крафте' % ('данных игры' if self.new else 'версии ' + test_craftplan.VERSION))
+        # мир 0.5.5.10: программа — на его каталоге (тот же, что self.cat), дереве и справочнике, по папкам; памяти счёта —
+        # чистые на входе и выходе (forget): проверки двух миров идут в одном прогоне
+        self.old = not self.new
+        if self.old:
+            self.enterContext(pinned.lines())
+        forget()
+        self.addCleanup(forget)
         if not self.orb:
             real_falls = craftdesk.Desk.falls
             off = mock.patch.object(craftdesk.Desk, 'falls',
@@ -156,15 +189,19 @@ class DeskCase(unittest.TestCase):
         plan = dict(test_server.PLAN, slots=self.slots, goals=self.goals, stages=self.stages, tree=TREE,
                     steps=test_server.PLAN['steps'] + STEPS)
         self.plan.write_text(json.dumps(plan, ensure_ascii=False), encoding='utf-8')
-        self.app = server.App(self.log, self.plan, self.runs)
+        self.app = (pinned.app if self.old else server.App)(self.log, self.plan, self.runs)
         with self.app.cond:
             self.app.load_plan()
             self.app.poll_log(initial=True)
             self.app.attach_run()
         c = self.cat
+        # уровень умений приспешников на скипетре: в 0.5.5 — суффикс, в 1.0 — префикс (NewDeskCase)
+        minion = 'GlobalMinionSpellSkillGemLevelWeaponPrefix2' if self.new else 'GlobalMinionSpellSkillGemLevelWeapon2'
         self.wear(item_text('Скипетры', 'Редкий', 'Кровавая песнь', 'Гремящий скипетр', props=['Дух: 128'], ilvl=40, mods=[
-            mod_text(c, 'LocalIncreasedSpiritPercent2', 28), mod_text(c, 'GlobalMinionSpellSkillGemLevelWeapon2')]))
-        self.wear(item_text('Шлемы', 'Волшебный', 'Тиара волшебника надзирателя', props=['Энергетический щит: 90'],
+            mod_text(c, 'LocalIncreasedSpiritPercent2', 28), mod_text(c, minion)]))
+        # энергощит синей Тиары волшебника без свойств защиты — её база: 90 в 0.5.5, 86 в 1.0 (базы 1.0 — catalog/dat_items.py)
+        tiara = next(b for b in c['bases'].values() if b['name'] == 'Magus Tiara')['props']['energy_shield']
+        self.wear(item_text('Шлемы', 'Волшебный', 'Тиара волшебника надзирателя', props=['Энергетический щит: %d' % tiara],
                             mods=[mod_text(c, 'GlobalMinionSpellSkillGemLevel1')]))
         self.wear(item_text('Нательные доспехи', 'Редкий', 'Сумрачная броня', 'Ратное облачение',
                             props=['Броня: 150', 'Энергетический щит: 50'], extra=[['Гнезда: S S'], ['+14% к сопротивлению холоду (rune)']],
@@ -212,6 +249,15 @@ class DeskCase(unittest.TestCase):
         if not runes:
             d._rune_parts = lambda item: []
         return d
+
+
+class NewDeskCase(DeskCase):
+    """Учебный герой DeskCase на текущих данных игры 1.0: каталог и программа — текущие; вещи собраны по каталогу 1.0
+    (настоящих копий предметов 1.0 у проекта нет). Скипетр «+2» — префиксом GlobalMinionSpellSkillGemLevelWeaponPrefix2: в
+    1.0 уровень умений приспешников на скипетре — префикс (+1…+4 на ур. 2, 25, 55, 78; work/dat/reports/mods-1.0.md), в
+    0.5.5 был суффиксом. Синяя Тиара волшебника — с энергощитом своей базы 1.0: 86 (в 0.5.5 — 90). Остальные свойства
+    надетого — те же id."""
+    new = True
 
 
 class DeskTest(DeskCase):
@@ -518,7 +564,6 @@ class DeskTest(DeskCase):
                             req='Требуется: Уровень 1, %d Сила' % have))
         self.assertEqual(cell()['kind'], 'need')
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_what_to_look_for_and_one_place_to_catch_it(self):
         """Доспех: голая база Нечестивого облачения — род ES ближе к плановому (ES), чем надетый AR/ES; энергощит 171 против
         50 разных составов защит не сравнивается (поправка 2 ведущей, 01.12); у надетого
@@ -871,7 +916,6 @@ class PlaceRulesTest(DeskCase):
     def name(self, code):
         return craftdesk.zone_name(self.cat, code, 'ru')
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_place_is_for_the_base_the_row_names(self):
         """А: место ищется для базы, которую строка называет (её уровень выпадения): «Кольцо с рубином» падает с 8-го —
         Клирфелл (ур. 5) ему не место, хоть кольца там и падают; младший уровень набора баз — только у «любая база»."""
@@ -893,7 +937,6 @@ class PlaceRulesTest(DeskCase):
         none = d.place(page, None, None, ruby['level'])
         self.assertEqual((none['kind'], none['lo']), ('none', self.cat['areas']['P1_3']['level']))
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_named_tier_lands_on_the_item_of_the_place(self):
         """Б: у строки с ключом «от N» место не ниже уровня свойства младшей ступени, что даёт «от N» (их перчатки:
         «энергощит от +80» ложится с 60-го — «Воды Хаталя» 59-го уровня места не дают); так же у порога нужды на удачу (у
@@ -920,7 +963,6 @@ class PlaceRulesTest(DeskCase):
         self.assertEqual(str(d.place(page, lambda m: True, None, 1)['name']), self.name('P1_3'))
         self.assertEqual(str(d.place(page, lambda m: True, None, two)['name']), self.name('P1_3'))
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_a_sure_row_is_where_the_hero_plays(self):
         """В: строке без условия ловли (база наверняка) — где герой играет сейчас: зона его шага; база там не падает или
         его шаг в городе — старшее доступное место, при равных — ближе к герою по маршруту; «нижний край» к ней не
@@ -959,7 +1001,6 @@ class PlaceRulesTest(DeskCase):
             self.assertEqual(gamedata.no_return(p), frozenset())
             self.assertEqual(gamedata.no_return(Path(tmp) / 'нет.json'), frozenset())
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_a_belt_is_not_sought_where_it_has_fewer_charm_slots(self):
         """Д: новый пояс не ищется там, где у него ячеек оберегов бывает меньше, чем на надетом (poe2wiki, Belt: уровень
         предмета 1–29 — одна, 30–59 — до двух, 60+ — до трёх; правила игры beltCharmSlots), а в «Поиске» — серой строкой
@@ -1035,7 +1076,6 @@ class PlaceRulesTest(DeskCase):
         belt = {r['slot']: r for g in d.slots(itemcopy.slot_rows(self.app.view())).values() for r in g}['belt']
         self.assertTrue(belt['base'])
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_a_catch_row_starts_where_the_hero_plays(self):
         """Ж (дополнение 2, ответ автора 03.12: «эти 3 процента никогда не окупаются на самом деле, кроме каких-то
         крайних случаев»): у строки с условием ловли первым — место, где герой играет сейчас, как в правиле В, и шанс этого
@@ -1273,7 +1313,6 @@ class RoundTwoTest(DeskCase):
     синий предмет хуже надетого — база на шаг дальше белой; ответ о предмете — одна мысль словами игрока, согласованная
     со строкой слота; «Слоты» — что искать и где; значки ресурсов — только когда картинка есть."""
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_next_tier_is_later_with_its_place(self):
         """Ступень ключа выше той, что падает сейчас, — серой строкой с местом, откуда она начинается: на картах — тир,
         в кампании — первая зона маршрута, где предметы её уровня уже падают. Выше ступени нет — строки нет. Герой на
@@ -2707,7 +2746,6 @@ class WaitTest(DeskCase):
         args[6], args[7] = ilvl, 5
         return craftdesk.Desk(*args, lang='ru', **kw)
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_free_places_and_nothing_falls(self):
         """Доспех в работе, свободны префикс и два суффикса, предметы падают с зон 1-го уровня: ни Сфера возвышения, ни
         кость не падают — «Пока нечем · свободны 1 префикс и 2 суффикса · позже: Сфера возвышения — с зоны «…»» (в
@@ -2991,7 +3029,6 @@ class ZoneAheadTest(DeskCase):
     с уровнем от N — как у «позже: от +N»); на картах — «с карт TN»; впереди на маршруте зоны такого уровня нет — уровнем
     («с зон N-го уровня»): у интерлюдий данные игры знают только младший уровень, «с карт» было бы неправдой."""
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_the_first_zone_ahead_by_name(self):
         d = self.served()
         steps = d.plan['steps']
@@ -3206,7 +3243,6 @@ class PlayedRunTest(Task11Case):
     (Чернолесье 62, Волчья крепость 63), второй — только до Чернолесья (58); берётся первый — он прошёл дальше."""
     log_text = played_log('0.5.5h', '0.5.5h', [INTERLUDES, [('30:00', 58, 'P1_3', 'Чернолесье')]])
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_levels_of_the_played_run(self):
         with self.app.cond:
             got = self.app.played_levels()
@@ -3955,7 +3991,6 @@ class OrbSocketTest(DeskCase):
             with mock.patch.object(craftdesk.Desk, 'need_slots', lambda self_: {slot: ['res_fire']}):
                 self.assertIsNone(d3.grow_fix(key, d3.worn[key]['item']))
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_an_insert_falls_only_from_the_zone_list(self):
         """Раздел 2а, пункт 4 (данные — задание 46 каталога): вставка «падает» — в sockets.zone и без ограничения числа
         (sockets.limit); ключей нет (старый каталог) — как прежде."""
@@ -4516,7 +4551,6 @@ class CraftLaterTest(DeskCase):
     def said(self, d, name, where):
         return 'позже: %s — %s' % (self.ru(d.game.name(name)), where)
 
-    @unittest.skipUnless(pinned.old_world(), pinned.OLD_WORLD)
     def test_a_stronger_base_of_the_kind_names_its_base_and_place(self):
         """Событие «база»: наименьший уровень выпадения выше нынешнего, на котором лучшая по энергощиту база рода сильнее
         нынешней, — лестницей рода: шлем — Чародейская тиара (T6), Тиара Камасы (T11), Фамильная тиара (T16); перчатки и
@@ -5859,10 +5893,12 @@ def class_bases(cat, cls, kind):
             and not {'demigods', 'runeforged'} & set(b.get('tags') or ())]
 
 
-class DropsTest(DeskCase):
-    """Признак каталога drop (catalog/extra/drops.json, poe2wiki 03.12.2026): что искать — ОДНО место, Desk.searchable,
-    только базы с «n». Лучшая база, любая база, новая база, белая база слота и новый предмет «Нужд» берут базы из него.
-    Надетое на базе, что не падает, меряется как раньше."""
+class DropsTest(NewDeskCase):
+    """Признак каталога drop (catalog/extra/drops.json, poe2wiki 03.12.2026, блок post — список GGG к 1.0): что искать —
+    ОДНО место, Desk.searchable, только базы с «n». Лучшая база, любая база, новая база, белая база слота и новый предмет
+    «Нужд» берут базы из него. Надетое на базе, что не падает, меряется как раньше. Проверки фактов данных — на текущих
+    данных игры 1.0 (NewDeskCase): каталог 1.0.0.2-early от 12.12.2026 02:01, базы 1.0 — catalog/dat_items.py (таблицы
+    BaseItemTypes и ArmourTypes игры 1.0.0.2)."""
 
     def test_the_best_base_always_drops(self):
         """Ни на одном уровне предметов 1–82, ни у одного класса и рода защиты, ни по одной защите «лучшая база»
@@ -5873,7 +5909,11 @@ class DropsTest(DeskCase):
         sids = [sid for sid, st in d.table.items() if st.get('prop') in ('energy_shield', 'armour', 'evasion')]
         self.assertEqual(len(sids), 3)
         seen = 0
-        for cls in ('Helmet', 'Body Armour', 'Gloves', 'Boots', 'Shield', 'Focus'):
+        # классы баз с защитой в 1.0 — щит теперь CrestShield, Targe, TowerShield, Buckler (класса Shield нет)
+        classes = ('Helmet', 'Body Armour', 'Gloves', 'Boots', 'CrestShield', 'Targe', 'TowerShield', 'Buckler', 'Focus')
+        self.assertEqual(sorted({b['class'] for b in cat['bases'].values() if any(t.endswith('_armour') for t in b.get('tags') or ())}),
+                         sorted(classes))
+        for cls in classes:
             for kind in kinds:
                 pool = d.searchable(class_bases(cat, cls, kind))
                 for sid in sids:
@@ -5887,13 +5927,20 @@ class DropsTest(DeskCase):
     def test_the_authors_three_bases_at_65(self):
         """Герой автора на предметах 65-го. В 0.5.5 «Гербовый щит божества», «Тиару волшебника» и «Украшенные перчатки»
         обычным предметом было не найти — правило называло базы с тем же энергощитом, что падали («Intricate Crest
-        Shield», «Skycrown Tiara», «Grim Gloves»). В 1.0 эти три базы падают (список GGG «Full Release Item Filter
-        Information», catalog/extra/drops.json, блок post) — правило называет их самих; прежние три падают по-прежнему
-        и дают столько же."""
+        Shield», «Skycrown Tiara», «Grim Gloves»; уровень 65, энергощит 31 / 90 / 45). В 1.0 эти три базы падают (список
+        GGG «Full Release Item Filter Information», catalog/extra/drops.json, блок post), но по таблицам игры 1.0.0.2 это
+        ряд 61-го уровня с энергощитом ниже — 29 / 86 / 43, щит — класс CrestShield (каталог 12.12.2026 02:01). Правило
+        называет их на 61–64-м, а на 65-м — базы 65-го ряда с бóльшим энергощитом: те падают по-прежнему и дают столько же."""
         d = self.desk()
-        best = lambda cls, kind: d.best_base(d.searchable(class_bases(d.cat, cls, kind)), 'es', 65)  # noqa: E731
-        got = [best('Shield', 'str_int_armour'), best('Helmet', 'int_armour'), best('Gloves', 'int_armour')]
-        self.assertEqual([(b['name'], v) for b, v in got], [('Deified Crest Shield', 31), ('Magus Tiara', 90), ('Adorned Gloves', 45)])
+        best = lambda cls, kind, lvl: d.best_base(d.searchable(class_bases(d.cat, cls, kind)), 'es', lvl)  # noqa: E731
+        at = lambda lvl: [(b['name'], v) for b, v in (best('CrestShield', 'str_int_armour', lvl), best('Helmet', 'int_armour', lvl),  # noqa: E731
+                                                       best('Gloves', 'int_armour', lvl))]
+        self.assertEqual(at(65), [('Intricate Crest Shield', 31), ('Skycrown Tiara', 90), ('Grim Gloves', 45)])
+        self.assertEqual(at(61), [('Deified Crest Shield', 29), ('Magus Tiara', 86), ('Adorned Gloves', 43)])
+        base = {b['name']: b for b in d.cat['bases'].values()}
+        self.assertEqual([(base[n]['class'], base[n]['level'], base[n]['props']['energy_shield'])
+                          for n in ('Deified Crest Shield', 'Magus Tiara', 'Adorned Gloves')],
+                         [('CrestShield', 61, 29), ('Helmet', 61, 86), ('Gloves', 61, 43)])
         flag = {b['name']: b.get('drop') for b in d.cat['bases'].values()}
         self.assertEqual([flag[n] for n in ('Deified Crest Shield', 'Magus Tiara', 'Adorned Gloves',
                                             'Intricate Crest Shield', 'Skycrown Tiara', 'Grim Gloves')], ['n'] * 6)
@@ -5922,7 +5969,10 @@ class DropsTest(DeskCase):
             tiara['drop'] = 'n'
         rule = json.loads((Path(craftdesk.__file__).resolve().parent.parent / 'catalog' / 'extra' / 'drops.json').read_text(encoding='utf-8'))
         keys = set(d.cat['bases'])
-        self.assertFalse([k for k in rule['flags'] if k not in keys])
+        # записи только таблицы игры 1.0 (блок post: «новая запись таблицы игры», работа «Щиты 1.0», 12.12.2026) — базы
+        # каталога 1.0, в каталоге 0.5.5.10 этой проверки их нет
+        fresh = {k for k, v in ((rule.get('post') or {}).get('set') or {}).items() if v[0] == '-' and 'новая запись' in v[3]}
+        self.assertFalse([k for k in rule['flags'] if k not in keys and k not in fresh])
 
     def test_a_catalog_without_the_flag_keeps_the_old_rule(self):
         """Каталог без признака (учебный или прежней версии) — как было: без баз, что бывают только уникальным предметом
@@ -6590,3 +6640,348 @@ class JewelWordsTest(unittest.TestCase):
                          'не лучше ни одного из вставленных — ни сейчас, ни с эмоцией')
         # слот вещи — слова прежние
         self.assertEqual(str(why(full, 'body', 'body', tr('не лучше надетого'), item)), 'не лучше надетого')
+
+
+# --- Парные проверки на данных игры 1.0 ----------------------------------------------------------------------------------
+# Тот же случай, что у проверки мира 0.5.5.10 (DeskCase, pinned.world), — на текущих данных игры 1.0: ответ по данным 1.0, в docstring —
+# почему он другой. Каталог — 1.0.0.2-early от 11.12.2026 22:40 (аффиксы — catalog/dat_mods.py из таблицы Mods игры 1.0.0.2;
+# веса «Крафта» — выжимка страниц poe2db с данными 1.0, у новых свойств вес — оценка, поле est: catalog/poe2db_digest.py).
+# Настоящих копий предметов 1.0 у проекта ещё нет: вещи собраны по каталогу 1.0 — семейства, ступени, русские строки
+# lang-ru.json (mod_text).
+
+class CatchNewTest(CatchCase):
+    """Пара к CatchTest на данных игры 1.0."""
+    new = True
+
+    def test_white_sceptre_in_1_0(self):
+        """Пара к CatchTest.test_white_sceptre. Белый «Гремящий скипетр» 74-го уровня, предметы падают 20-го — та же ловля
+        Сферой превращения, но уровень умений приспешников в 1.0 — префикс: ячейка ловли — в префиксах, а не в суффиксах.
+        Вес его ступеней в 1.0 — оценка (est «same»: прежний вес 750 + 500 + 250 по тексту строки), а префиксов у скипетра
+        меньше, чем суффиксов, — шанс 3,7% против 2,6% в 0.5.5. Дух — тоже префикс: строки «поймать дух от 10%» ниже ловли
+        больше нет (одна сфера кладёт одно свойство, место префикса у синего одно), и следующая сфера после удачи — Сфера
+        царей, а не Сфера усиления (её свойство легло бы суффиксом — свободная сторона ключу не нужна)."""
+        icons = {(self.cat['craft']['icons'].get(n) or {}).get('icon') for n in ('Orb of Transmutation', 'Orb of Augmentation')}
+        d = self.served(icons=icons)
+        page = craftplan.page_of(self.cat, d.game.base('Rattling Sceptre'))
+        key = [(m['id'], m['side'], m.get('est'), m['w']) for m in page['normal'] if d.game.gives(m, 'minion_level')]
+        self.assertEqual(key, [('GlobalMinionSpellSkillGemLevelWeaponPrefix%d' % n, 'P', 'same', w)
+                               for n, w in ((1, 750), (2, 500), (3, 250), (4, 100))])
+        item = self.white(d)
+        t = d.table_card(item, [{'slot': 'weapon'}])
+        s = t['step']
+        self.assertEqual((s['act'], PAIR.sub('', str(s['tool'])), str(s['aim']), str(s['odds']), len(s['icons'])),
+                         ('catch', 'Сфера превращения', 'поймать уровень умений приспешников от +1', '3,7%', 1))
+        self.assertEqual(s['lower'], [])
+        cells = {side: [(c['kind'], str(c.get('text') or ''), str(c.get('odds') or '')) for c in t['cells'][side]] for side in 'PS'}
+        self.assertEqual(cells['P'][0], ('now', 'поймать уровень умений приспешников от +1', '3,7%'))
+        self.assertEqual({k for k, _x, _o in cells['S']}, {'free'})
+        self.assertEqual(PAIR.sub('', str(t['next'][0])), 'Сфера царей')
+        a = d.answer('weapon', d.keys['weapon'], item, 'better')
+        self.assertEqual((a['kind'], PAIR.sub('', str(a['answer'])), str(a['why'])),
+                         ('yes', 'Дальше: Сфера превращения', 'поймать уровень умений приспешников от +1 · 3,7%'))
+
+
+class CheapPathNewTest(NewDeskCase):
+    """Пара к CheapPathTest на данных игры 1.0."""
+
+    def test_a_taken_side_names_the_line_that_cannot_appear_in_1_0(self):
+        """Пара к CheapPathTest.test_a_taken_side_names_the_line_that_cannot_appear. В 1.0 уровень умений приспешников на
+        скипетре — префикс: синий скипетр с одним префиксом (мана, IncreasedMana1) — «префикс занят — уровень умений
+        приспешников здесь не появится». Тот же синий скипетр, что в 0.5.5 закрывал ключу сторону суффиксом (снижение
+        требований, ReducedLocalAttributeRequirements1), в 1.0 оставляет свободным префикс — Сфера усиления может положить
+        ключ: «Попробовать 1,8%». Доспех (дух — префикс и в 0.5.5) отвечает как прежде."""
+        d = self.served()
+        for slot, base_en, rid, why in (
+                ('body', 'Vile Robe', 'IncreasedLife1', 'не лучше надетого · префикс занят — дух здесь не появится'),
+                ('weapon', 'Rattling Sceptre', 'IncreasedMana1',
+                 'не лучше надетого · префикс занят — уровень умений приспешников здесь не появится')):
+            it, _page, rec = CheapPathTest.blue(self, d, base_en, rid)
+            self.assertEqual(rec['side'], 'P', rid)
+            h = d.hold_word(slot, d.keys[slot], it)
+            self.assertEqual((h['kind'], str(h['why'])), ('sell', why), rid)
+        it, _page, rec = CheapPathTest.blue(self, d, 'Rattling Sceptre', 'ReducedLocalAttributeRequirements1')
+        self.assertEqual(rec['side'], 'S')
+        h = d.hold_word('weapon', d.keys['weapon'], it)
+        self.assertEqual((h['kind'], str(craftdesk.luck_words(h['p']))), ('try', '1,8%'))
+        # ступень сферы — та, что выбрало правило ступени (задание 25): здесь Большая
+        self.assertEqual([PAIR.sub('', str(t['tool'])) for t in d.hold_step(it, h)['tools']], ['Большая сфера усиления'])
+        it, _page, _rec = CheapPathTest.blue(self, d, 'Vile Robe', 'FireResist1')
+        h = d.hold_word('body', d.keys['body'], it)
+        self.assertEqual((h['kind'], str(craftdesk.luck_words(h['p']))), ('try', '6,2%'))
+
+
+class BlueBaseNewTest(NewDeskCase):
+    """Пара к RoundTwoTest.test_a_blue_item_with_right_properties_is_a_base и KeepOrSellTest на данных игры 1.0."""
+
+    SELL = 'не лучше надетого · префикс занят — уровень умений приспешников здесь не появится'
+
+    def test_a_blue_item_with_right_properties_in_1_0(self):
+        """Пара к RoundTwoTest.test_a_blue_item_with_right_properties_is_a_base. Синий скипетр задания (дух 52% T3) — в 1.0
+        тот же предмет, но ключ (уровень умений приспешников) — префикс, а место префикса у синего занято духом: Сфера
+        усиления ключ не положит — не «Попробовать N%», как в 0.5.5, а «Продать» с названной причиной; «Верстак» отвечает
+        тем же словом. Так же — у трёх синих скипетров с одним префиксом (лишний префикс, дух T7, дух T1)."""
+        def line(text, ts):
+            self.assertTrue(self.app.take_copy(text, ts=ts))
+            w = next(r for r in self.app.view()['copy']['rows'] if r['slot'] == 'weapon')
+            return w['craftLine'], w['verdict']
+        c, verdict = line(BLUE, 300.0)
+        self.assertEqual([(m['gen'], m['fam'].split('|')[0], m['tier']) for m in self.app.copied['mods']],
+                         [('prefix', 'LocalIncreasedSpiritPercent', 3)])
+        self.assertEqual((verdict, c['kind'], c['hold'], str(c['why']), str(c['answer'])), ('worse', 'no', 'sell', self.SELL, 'Продать'))
+        t = self.served().table_card(self.app.copied, [{'slot': 'weapon'}])
+        self.assertEqual((t['verdict'], str(t['answer']['answer']), 'step' in t), ('worse', 'Продать', False))
+        d = self.desk()
+        page = craftplan.page_of(self.cat, d.game.base('Rattling Sceptre'))
+        ids = {m['id'] for f in self.cat['mods'].values() for m in f['mods']}
+        pfx = next(m['id'] for m in page['normal'] if m['side'] == 'P' and m['lvl'] <= 40 and m['id'] in ids
+                   and not d.game.gives(m, 'spirit') and not d.game.gives(m, 'minion_level'))
+        sceptre = lambda mod: item_text('Скипетры', 'Волшебный', 'Гремящий скипетр', props=['Дух: 100'], ilvl=70, mods=[mod])  # noqa: E731
+        for n, mod in enumerate((mod_text(self.cat, pfx), mod_text(self.cat, 'LocalIncreasedSpiritPercent2', 28),
+                                 mod_text(self.cat, 'LocalIncreasedSpiritPercent1'))):
+            c, _ = line(sceptre(mod), 301.0 + n)
+            self.assertEqual((c['kind'], c['hold'], str(c['why']), str(c['answer'])), ('no', 'sell', self.SELL, 'Продать'), n)
+
+    def test_keep_or_sell_in_1_0(self):
+        """Пара к KeepOrSellTest.test_keep_or_sell_is_the_window_measure и test_worn_and_better_keep_their_answers. Мерка та
+        же (keep_word, hold_word — одна с окном), ответ другой: синему скипетру в 1.0 Сфера усиления ключа не даёт (префикс
+        занят духом) — «Продать» с причиной, а не «Попробовать». Под шапкой «ЛУЧШЕ» — что делать дальше: Сфера царей
+        (жёлтый предмет — три места префикса), а не Сфера усиления. У надетого — без «Оставить» / «Продать», как было."""
+        d = self.served()
+        for slot in ('weapon', 'helmet', 'body'):
+            key = d.keys[slot]
+            self.assertIsNone((d.answer(slot, key, d.worn[key]['item'], 'worn') or {}).get('hold'), slot)
+        self.assertTrue(self.app.take_copy(BLUE, ts=300.0))
+        d = self.served()
+        key = d.keys['weapon']
+        got = d.keep_word('weapon', key, self.app.copied)
+        h = d.hold_word('weapon', key, self.app.copied)
+        a = d.answer('weapon', key, self.app.copied, 'worse')
+        self.assertEqual((got['keep'], h['kind'], str(h['why'])), (False, 'sell', self.SELL))
+        self.assertEqual((a['hold'], str(a['why']), str(a['answer'])), ('sell', self.SELL, 'Продать'))
+        better = d.answer('weapon', key, self.app.copied, 'better')
+        self.assertIsNone(better.get('hold'))
+        self.assertEqual(PAIR.sub('', str(better['answer'])), 'Дальше: Сфера царей')
+        self.assertTrue(str(better['why']).startswith('жёлтый предмет со случайным свойством · наверняка'), str(better['why']))
+
+
+class PlaceNewTest(NewDeskCase):
+    """Пара к DeskTest.test_what_to_look_for_and_one_place_to_catch_it и PlaceRulesTest.test_the_percent_says_what_it_is на
+    данных игры 1.0."""
+
+    def test_one_place_and_its_percent_in_1_0(self):
+        """Место — то же правило: одно, там, где герой сейчас (карты T8), тиров выше старшего, где он был, нет; у надетого
+        скипетра свой шаг — кость. Другое — процент места у скипетра: «лучше надетого · 8,8%», а не 2,5%, как в 0.5.5:
+        ключ «от +3» (уровень умений приспешников) в 1.0 — префикс, а префиксов у скипетра меньше, чем суффиксов (вес 40 100
+        против 55 500 на предметах 72-го; вес ключа 1 500 — оценка, est «same»). Доспех — как в 0.5.5: дух и энергощит
+        не менялись, «лучше надетого · 3,2%», шаг — руна."""
+        d = self.desk()
+        self.assertEqual(d.reach()[1], 8)
+        rows = {r['slot']: r for g in d.slots(itemcopy.slot_rows(self.app.view())).values() for r in g}
+        body = rows['body']
+        self.assertEqual((body['group'], PAIR.sub('', str(body['base'])), str(body['where']['name']), str(body['where']['odds']),
+                          body['next']['act']), ('keep', 'Нечестивое облачение', 'карты T8', 'лучше надетого · 3,2%', 'rune'))
+        weapon = rows['weapon']
+        key = weapon['facts'][0]
+        self.assertEqual((weapon['group'], key['kind'], key['min'], key['worn'], str(key['aim'])),
+                         ('keep', 'key', 3, 2, 'уровень умений приспешников от +3'))
+        w = weapon['where']
+        self.assertEqual((w['kind'], str(w['name']), str(w['odds'])), ('maps', 'карты T8', 'лучше надетого · 8,8%'))
+        self.assertEqual(str(i18n.render(w['odds'], 'en')), 'better than worn · 8.8%')
+        self.assertEqual((weapon['next']['act'], [s['act'] for s in weapon['steps']]), ('bone', ['bone']))
+        for r in rows.values():
+            name = str((r['where'] or {}).get('name') or '')
+            if name.startswith('карты T'):
+                self.assertLessEqual(int(name.split('T')[-1]), 8, r['slot'])
+
+
+class PerStatNewTest(NewDeskCase):
+    """Пара к PerStatTest.test_the_author_amulet_goes_one_stat_per_line на данных игры 1.0."""
+
+    def test_the_author_amulet_goes_one_stat_per_line_in_1_0(self):
+        """Тот же амулет автора (его копия из клиента 0.5.5 — свойства те же и в 1.0), тот же шаг — Сохранившаяся ключица,
+        семь строк по одному стату. Шансы ключа и хаоса — на десятую ниже: 3,6% и 3,8% вместо 3,7% и 3,9%. В 1.0 у амулета
+        новый суффикс «+# к уровню всех умений ловушек» (до 72-го — GlobalTrapSkillGemLevel1–2, вес 500 + 250 — оценка, est «family»;
+        «уровень ловушек — на амулет», mods-1.0.md): суффиксов на предметах 72-го — 85 231 вместо 84 481."""
+        d, key, used, s = PerStatTest.amulet_step(self)
+        self.assertEqual((s['act'], s['side']), ('bone', 'S'))
+        lines = d.stat_lines(s, 'amulet', key, used, d.after_core())
+        self.assertEqual([(words(x['text']), words(x['odds'])) for x in d.said_lines(lines)], [
+            ('поймать уровень умений приспешников от +1', '3,6%'),
+            ('или сопротивление огню от 6%', '24%'), ('или сопротивление молнии от 6%', '24%'),
+            ('или сопротивление всем стихиям от 6%', '12%'),
+            ('или сопротивление всем стихиям от 3%', '3,9%'), ('или сопротивление холоду от 6%', '24%'),
+            ('или сопротивление хаосу от 4%', '3,8%')])
+        self.assertEqual([x['top'] for x in lines], [True] + [False] * 6)
+        page = craftplan.page_of(self.cat, d.game.base(used['base_en']))
+        self.assertEqual([(m['id'], m['w'], m.get('est')) for m in page['normal']
+                          if m['id'].startswith('GlobalTrapSkillGemLevel') and m['lvl'] <= 72],
+                         [('GlobalTrapSkillGemLevel1', 500, 'family'), ('GlobalTrapSkillGemLevel2', 250, 'family')])
+
+class HelmetNewTest(NewDeskCase):
+    """Пары к DearStepTest, OrbFirstTest и KeepOrSellTest на шлеме — данные игры 1.0: Тиара волшебника — база 86
+    энергощита (в 0.5.5 — 90), Сумеречная тиара — 84 (была 82); каталог 12.12.2026 02:01, базы — catalog/dat_items.py из
+    таблиц игры 1.0.0.2."""
+
+    def test_the_blue_helmet_is_better_already_in_1_0(self):
+        """Пара к DearStepTest.test_an_essence_then_a_bone и OrbFirstTest.test_the_steps_go_orb_then_essence_then_bone. Тот
+        же синий шлем «+10 к максимуму энергетического щита, +1 к уровню камней приспешников» против надетого синего «+1»:
+        96 против 86 — та же разница +10, что 100 против 90 в 0.5.5, но от меньшей базы она весит больше — 0,12 доли
+        лучшего аффикса вместо 0,11, а порог разницы herostats.TIE — 0,12. Шлем «лучше» уже как есть: дальше — сущность
+        изоляции наверняка, редкого шага кости («поймать энергетический щит от 14%», 79%) нет. (Против надетой копии 0.5.5
+        с энергощитом 90 — такой тиары в 1.0 нет — выходило «от 56%», 27%: так проверки падали 12.12 на смешанном мире.)"""
+        d = self.served()
+        key = d.keys['helmet']
+        worn = d.worn[key]['item']
+        it = DearStepTest.blue(self, d, 'Magus Tiara', ['LocalIncreasedEnergyShield1', 'GlobalMinionSpellSkillGemLevel1'])
+        es = lambda x: next(p['values'][0] for p in x['plain'] if str(p['text']).startswith('Энергетический щит'))  # noqa: E731
+        self.assertEqual((es(it), es(worn)), (96, 86))
+        res = d.core.cmp('helmet', key, it, worn)
+        self.assertEqual((res['verdict'], res['score']), ('better', 0.12))
+        self.assertEqual(d.core.versus('helmet', key, it, worn), 'better')
+        a = d.answer('helmet', key, it, 'better')
+        self.assertEqual((a['kind'], PAIR.sub('', str(a['answer']))), ('next', 'Дальше: Большая сущность изоляции'))
+        self.assertTrue(str(a['why']).startswith('сопротивление огню +31–35% · наверняка'), str(a['why']))
+
+    def test_a_reason_never_argues_the_other_way_in_1_0(self):
+        """Пара к KeepOrSellTest.test_a_reason_never_argues_the_other_way. Мерка та же, числа — баз 1.0: голая база (Обруч
+        с чётками, 35) против надетой Тиары волшебника — 86, а не 90; против базы, что падает сейчас (Сумеречная тиара), —
+        84, а не 82."""
+        def copied(text, ts):
+            self.assertTrue(self.app.take_copy(text, ts=ts))
+            return self.app.copied
+        low = copied(item_text('Шлемы', 'Обычный', 'Обруч с чётками', props=['Энергетический щит: 35']), 500.0)
+        high = copied(item_text('Шлемы', 'Обычный', 'Сумеречная тиара', props=['Энергетический щит: 84']), 501.0)
+        d = self.desk()
+        key = d.keys['helmet']
+        plain = PAIR.sub('', str(d.base_words('helmet', key, low)))
+        self.assertTrue(plain.startswith('энергощит голой базы 35 против 86 на надетом'), plain)
+        self.assertIsNone(d.base_words('helmet', key, low, up=True))
+        self.assertEqual(PAIR.sub('', str(d.base_words('helmet', key, low, down=True))), plain)
+        self.assertEqual(str(d.weak_words('helmet', low, high)), 'энергощит голой базы 35 против 84 у базы, что падает сейчас')
+        self.assertEqual(str(d.weak_words('helmet', high, low)), 'слабее базы, что падает сейчас')
+
+class BeltNewTest(NewDeskCase):
+    """Пара к PlaceRulesTest.test_a_belt_is_not_sought_where_it_has_fewer_charm_slots на данных игры 1.0."""
+    LEVELS = PlaceRulesTest.LEVELS
+
+    def belt(self):
+        self.wear(item_text('Пояса', 'Редкий', 'Проба', 'Длинный пояс', ilvl=54, mods=[mod_text(self.cat, 'IncreasedLife5')],
+                            extra=[['15(15-20)% увеличение длительности эффекта оберега (implicit)',
+                                    'Имеет 2(1-2) ячейки для оберегов (implicit)']]))
+        d = PlaceRulesTest.campaign(self, self.served(), 1)
+        return d, d.worn[d.keys['belt']]['item']
+
+    def test_a_belt_is_not_sought_where_it_has_fewer_charm_slots_in_1_0(self):
+        """Правило то же — новый пояс не ищется там, где ячеек оберегов у него бывает меньше, чем на надетом; другое —
+        сколько их бывает: в 1.0 неявное свойство пояса даёт 1–2 ячейки, а не 1–3 (заметки 1.0.0, pathofexile2.com/news/683:
+        «Implicit Modifiers on Belts now grant +1-2 Charm Slots»; правила игры каталога 12.12.2026 02:01 — catalog/extra/
+        game.json, beltCharmSlots {1: 1, 2: 30}). Ступени «3 ячейки с 60-го» нет: с какого уровня их три — не известно (None);
+        две — с 30-го, как было."""
+        self.assertEqual(self.cat['rules']['beltCharmSlots'], {'1': 1, '2': 30})
+        d, belt = self.belt()
+        self.assertEqual(d.charm_slots(belt), 2)
+        self.assertEqual([d.charm_from(n) for n in (1, 2, 3, 4)], [1, 30, None, None])
+        self.assertEqual(d.place_low(dict(d.slot_base('belt'), fact=None, named=False), belt, None, []), (30, 2))
+        self.assertEqual({lang: craftdesk.Desk(*self.app._desk_args['ru'], lang=lang).charm_name() for lang in ('en', 'de')},
+                         {'en': 'Charm Slots', 'de': 'Phiolen-Plätze'})
+
+    def test_the_charm_word_is_plural_in_1_0(self):
+        """Сторож дефекта данных 1.0, исправленного 12.12.2026 (отчёт work/after-release/tests-two-worlds.md): серая строка
+        «Поиска» у пояса говорила «ячейка для оберегов от 2». Причина была в каталоге: файлы Exiled Exchange 2 под 1.0
+        держат строки ячеек оберегов в общей записи {resolve, stats}, сборщик её не читал, и написания шли только из
+        описаний игры — единственное число первым (catalog/build.py, ee2_stats). Desk.charm_name берёт из двух вариантов
+        более длинный, а при равных — первый: первым в каталоге стоит общее написание — для числа больше одного."""
+        d, _belt = self.belt()
+        self.assertEqual(self.cat['lang']['ru']['stats']['num_charm_slots'], ['# ячейки для оберегов', '# ячейка для оберегов'])
+        self.assertEqual(d.charm_name(), 'ячейки для оберегов')
+
+
+class ItemLevelGradeNewTest(NewDeskCase):
+    """Пара к ItemLevelGradeTest.test_a_worn_blue_keeps_the_bone_side_free на данных игры 1.0."""
+
+    def test_a_worn_blue_keeps_the_bone_side_free_in_1_0(self):
+        """Тот же синий скипетр 36-го уровня «+2 к уровню камней приспешников», но в 1.0 это префикс
+        (GlobalMinionSpellSkillGemLevelWeaponPrefix2, work/dat/reports/mods-1.0.md): занят префикс, свободен суффикс, а
+        Сфере усиления ловить в суффиксе нечего — сферы нет ни у находки, ни у надетого (в 0.5.5 у находки — в префикс).
+        Верный шаг — Сфера царей; кость после него — в префикс (у жёлтого три места префикса), как было."""
+        d = self.served()
+        core = d.core
+        it = itemcopy.parse(item_text('Скипетры', 'Волшебный', 'Гремящий скипетр деспота', 'Гремящий скипетр', props=['Дух: 100'],
+                                      ilvl=36, mods=[mod_text(self.cat, 'GlobalMinionSpellSkillGemLevelWeaponPrefix2')]))
+        itemcopy.identify(self.cat, it)
+        self.assertEqual([(m['gen'], m['fam'].split('|')[0]) for m in it['mods']], [('prefix', 'GlobalIncreaseMinionSpellSkillGemLevelWeapon')])
+        key = d.keys['weapon']
+        sure = core._magic_sure('weapon', key, it, core.essence('weapon', key, it), it, True)
+        self.assertEqual([s['act'] for s in sure], ['regal'])
+        side = core._dear_side('weapon', key, it, sure, it)
+        free = [s['side'] for s in core.steps('weapon', key, it, it, True) if s['act'] == 'augment']
+        worn = [s['side'] for s in core.steps('weapon', key, it, it, True, worn=True) if s['act'] == 'augment']
+        self.assertEqual((side, free, worn), ('P', [], []))
+
+class WandTest(unittest.TestCase):
+    """Жезл: урон от чар и уровень камней чар хаоса — какое это свойство и на какой стороне, на мире 0.5.5.10 и на данных
+    игры 1.0. Копия жезла — по строкам каталога (lang-ru.json): настоящих копий жезлов у проекта нет (у автора скипетр)."""
+
+    def wand(self, cat, lines):
+        """Редкий «Увядший жезл» 82-го уровня с аффиксами lines [(сторона, строка)] — копией русского клиента."""
+        mods = ['{ %s "Проба" (Уровень: 1) }\n%s' % ('Префикс' if gen == 'prefix' else 'Суффикс', text) for gen, text in lines]
+        return itemcopy.identify(cat, itemcopy.parse(item_text('Жезлы', 'Редкий', 'Проба', 'Увядший жезл', ilvl=82, mods=mods)))
+
+    def page(self, cat):
+        return craftplan.page_of(cat, craftplan.Game(cat).base('Withered Wand'))
+
+    def sides(self, cat, stat):
+        """Стороны, на которых свойство с этим статом выпадает на жезле (страница весов каталога)."""
+        return sorted({m['side'] for m in self.page(cat)['normal'] if m['w'] > 0 and any(s[0] == stat for s in m['st'])})
+
+    @pinned.world
+    def test_spell_damage_and_chaos_level_on_a_wand(self):
+        """Мир 0.5.5.10 (каталог по папке, pinned): на жезле «#% увеличение урона от чар» — префикс, «# к уровню всех камней
+        умений чар хаоса» — суффикс (GlobalChaosSpellGemsLevelWeapon1–5: +1…+5 на ур. 2, 18, 36, 55, 81); копия жезла с
+        обоими читается по сторонам; «больше урона от чар» на жезле нет."""
+        cat = pinned.catalog()
+        item = self.wand(cat, [('prefix', '30(25-34)% увеличение урона от чар'), ('suffix', '+1 к уровню всех камней умений чар хаоса')])
+        self.assertEqual([(m['gen'], m['fam'].split('|')[2]) for m in item['mods']],
+                         [('prefix', 'spell_damage_+%'), ('suffix', 'chaos_spell_skill_gem_level_+')])
+        self.assertEqual((self.sides(cat, 'spell_damage_+%'), self.sides(cat, 'chaos_spell_skill_gem_level_+'),
+                          self.sides(cat, 'wand_mod_all_spell_damage_+%_final')), (['P'], ['S'], []))
+        self.assertEqual([(m['id'], m['lvl']) for m in self.page(cat)['normal'] if any(s[0] == 'chaos_spell_skill_gem_level_+' for s in m['st'])],
+                         [('GlobalChaosSpellGemsLevelWeapon%d' % n, lv) for n, lv in ((1, 2), (2, 18), (3, 36), (4, 55), (5, 81))])
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_spell_damage_and_chaos_level_on_a_wand_in_1_0(self):
+        """Пара к test_spell_damage_and_chaos_level_on_a_wand на текущих данных игры 1.0 (каталог 1.0.0.2-early от 11.12.2026
+        22:40; таблица Mods игры 1.0.0.2, work/dat/reports/mods-1.0.md). Урон от чар на жезле — другое свойство: префикс «На
+        #% больше урона от чар» (wand_mod_all_spell_damage_+%_final, WandMoreSpellDamage: 20–23 … 52–57); уровень чар хаоса —
+        префикс (GlobalChaosSpellGemsLevelWeaponPrefix1–4: +1…+4 на ур. 2, 24, 48, 75), вес — оценка (est «same»). Жезл с
+        обоими — два префикса (у синего так не бывает: место префикса одно); на странице весов уровень чар хаоса — только в
+        префиксах. Что на странице жезла осталось «увеличение урона от чар» — дефект каталога, проверка ниже."""
+        cat = gamedata.load(server.ROOT / 'catalog' / 'data')
+        item = self.wand(cat, [('prefix', 'На 21(20-23)% больше урона от чар'), ('prefix', '+1 к уровню всех камней умений чар хаоса')])
+        self.assertEqual([(m['gen'], m['fam'].split('|')[0], m['fam'].split('|')[2]) for m in item['mods']],
+                         [('prefix', 'WandMoreSpellDamage', 'wand_mod_all_spell_damage_+%_final'),
+                          ('prefix', 'GlobalIncreaseChaosSpellSkillGemLevelWeapon', 'chaos_spell_skill_gem_level_+')])
+        self.assertEqual((self.sides(cat, 'wand_mod_all_spell_damage_+%_final'), self.sides(cat, 'chaos_spell_skill_gem_level_+')),
+                         (['P'], ['P']))
+        self.assertEqual([(m['id'], m['lvl'], m.get('est')) for m in self.page(cat)['normal']
+                          if any(s[0] == 'chaos_spell_skill_gem_level_+' for s in m['st'])],
+                         [('GlobalChaosSpellGemsLevelWeaponPrefix%d' % n, lv, 'same') for n, lv in ((1, 2), (2, 24), (3, 48), (4, 75))])
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_spell_pages_of_1_0_have_only_affixes_of_1_0(self):
+        """Сторож дефекта данных 1.0, исправленного 12.12.2026 (отчёт work/after-release/tests-two-worlds.md). На страницах
+        весов жезла и посоха каталога от 11.12 стояли строки 0.5.5, которых в таблице Mods игры 1.0.0.2 нет («#% увеличение
+        урона от чар»: SpellDamageOnWeapon7, SpellDamageOnWeapon8_, гибрид с маной, у посоха — все ступени), и не было
+        ступеней 1.0 «больше урона от чар». Причина — выжимка весов (catalog/poe2db_digest.py) брала прежнее свойство без
+        выпадения вместо нового с теми же именем, уровнем, стороной и метками; теперь строка страницы берёт то, что
+        выпадает. «Крафт» считает шансы по строкам страницы как есть (craftplan.pool) — поэтому на странице должны быть
+        только свойства игры и все ступени «больше урона от чар»."""
+        cat = gamedata.load(server.ROOT / 'catalog' / 'data')
+        ids = {m['id'] for f in cat['mods'].values() for m in f['mods']}
+        game = craftplan.Game(cat)
+        for base, fams in (('Withered Wand', ('WandMoreSpellDamage', 'WandMoreSpellDamageManaHybrid')),
+                           ('Ashen Staff', ('StaffMoreSpellDamage', 'StaffMoreSpellDamageManaHybrid'))):
+            page = {m['id'] for m in craftplan.page_of(cat, game.base(base))['normal']}
+            self.assertEqual(sorted(page - ids), [], base)
+            more = [m['id'] for k, f in cat['mods'].items() if k.split('|')[0] in fams for m in f['mods']]
+            self.assertEqual([i for i in more if i not in page], [], base)
