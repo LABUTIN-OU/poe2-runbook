@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>죽음의 화신 — 보스 — PoE2 Runbook</title>
-<meta name="description" content="죽음의 화신, 교도소: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta name="description" content="죽음의 화신, 원형 극장, 교도소: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 1.0.0 기준.">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://poe2.labutin.gg/ko/bosses/incarnation-of-death/">
 <link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/incarnation-of-death/">
@@ -21,7 +21,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PoE2 Runbook">
 <meta property="og:title" content="죽음의 화신: 패턴과 피해량">
-<meta property="og:description" content="죽음의 화신, 교도소: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 0.5.5 기준.">
+<meta property="og:description" content="죽음의 화신, 원형 극장, 교도소: 모든 패턴, 최대 피해량, 피해 유형, 대처법. 게임 1.0.0 기준.">
 <meta property="og:url" content="https://poe2.labutin.gg/ko/bosses/incarnation-of-death/">
 <meta property="og:image" content="https://poe2.labutin.gg/assets/og-ko.png">
 <meta property="og:image:type" content="image/png">
@@ -71,8 +71,8 @@
 <p class="eyebrow"><a href="../">보스</a> · <a href="../maps/">지도</a></p>
 <h1>죽음의 화신</h1>
 <p class="boss-en" lang="en">Incarnation of Death</p>
-<p class="boss-meta">지도: <a href="../maps/#penitentiary">교도소</a> · 게임 0.5.5</p>
-<dl class="facts boss-bio"><div class="row"><dt class="k">환경</dt><dd class="v">풀, 섬, 에조미어 도시, 균열 요새</dd></div></dl>
+<p class="boss-meta">지도: <a href="../maps/#amphitheatre">원형 극장</a>, <a href="../maps/#penitentiary">교도소</a> · 게임 1.0.0</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">환경</dt><dd class="v">풀, 사막, 섬, 에조미어 도시, 균열 요새</dd></div></dl>
 </div>
 <div class="boss-shot">
 <p class="clip-none">아직 전투 장면이 없습니다</p>
@@ -92,10 +92,10 @@
 <table class="atk-table" id="atk-table">
 <thead><tr><th scope="col" class="c-name">패턴</th><th scope="col" class="c-type">피해 유형</th><th scope="col" class="c-num">최대 피해량</th><th scope="col" class="c-av">대처법</th></tr></thead>
 <tbody>
-<tr><td class="c-name"><a href="#atk-guillitine-drop">단두대 낙하</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="7,024|7,247|7,476|7,710|7,951|8,198|8,451|8,711|8,977|9,250|9,530|9,817|10,112|10,413|10,723|11,040">11,040</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-guillitine-drop">단두대 낙하</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="7,024|7,247|7,476|7,710|7,951|8,198|8,451|8,711|8,977|9,250|9,530|9,817|10,112|10,413|10,723|11,040">11,040</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
 <tr><td class="c-name"><a href="#atk-mega-slam">강력한 지면 강타</a></td><td class="c-type"><span class="t-fire">화염</span> 및 <span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="1,884|1,967|2,189|2,423|2,669|2,928|3,199|3,484|3,783|4,097|4,425|4,768|5,128|5,504|5,897|6,308">6,308</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
-<tr><td class="c-name"><a href="#atk-g-a-triggered">추가 타격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="3,122|3,221|3,323|3,427|3,534|3,644|3,756|3,872|3,990|4,111|4,236|4,363|4,494|4,628|4,766|4,907">4,907</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
-<tr><td class="c-name"><a href="#atk-slam">지면 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="2,943|3,037|3,133|3,231|3,332|3,435|3,542|3,650|3,762|3,876|3,994|4,114|4,237|4,364|4,493|4,626">4,626</b></td><td class="c-av">공격 범위 밖으로 미리 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-g-a-triggered">추가 타격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="3,122|3,221|3,323|3,427|3,534|3,644|3,756|3,872|3,990|4,111|4,236|4,363|4,494|4,628|4,766|4,907">4,907</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
+<tr><td class="c-name"><a href="#atk-slam">지면 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="2,943|3,037|3,133|3,231|3,332|3,435|3,542|3,650|3,762|3,876|3,994|4,114|4,237|4,364|4,493|4,626">4,626</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
 <tr><td class="c-name"><a href="#atk-reverse-slam">역방향 강타</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="2,051|2,117|2,183|2,252|2,322|2,394|2,468|2,544|2,622|2,702|2,783|2,867|2,953|3,041|3,132|3,224">3,224</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
 <tr><td class="c-name"><a href="#atk-h">양손 타격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="2,051|2,117|2,183|2,252|2,322|2,394|2,468|2,544|2,622|2,702|2,783|2,867|2,953|3,041|3,132|3,224">3,224</b></td><td class="c-av">공격 범위 밖으로 벗어나기</td></tr>
 <tr><td class="c-name"><a href="#atk-m-a-a-s-executioner-boss">기본 공격</a></td><td class="c-type"><span class="t-physical">물리</span></td><td class="c-num"><b class="num" data-v="892|920|949|979|1,010|1,041|1,073|1,106|1,140|1,175|1,210|1,247|1,284|1,322|1,362|1,402">1,402</b></td><td class="c-av">회피, 막기, 구르기</td></tr>
@@ -107,7 +107,7 @@
 <article class="atk" id="atk-guillitine-drop">
 <h3 class="atk-name">단두대 낙하</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=incarnation-of-death&amp;atk=guillitine-drop">직접 보내는 방법</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="7,024|7,247|7,476|7,710|7,951|8,198|8,451|8,711|8,977|9,250|9,530|9,817|10,112|10,413|10,723|11,040">11,040</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="4,014|4,141|4,272|4,406|4,544|4,685|4,829|4,978|5,130|5,286|5,446|5,610|5,778|5,950|6,127|6,308">6,308</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">중심</dt><dd class="v"><b class="num" data-v="7,024|7,247|7,476|7,710|7,951|8,198|8,451|8,711|8,977|9,250|9,530|9,817|10,112|10,413|10,723|11,040">11,040</b></dd></div><div class="row"><dt class="k">가장자리</dt><dd class="v"><b class="num" data-v="4,014|4,141|4,272|4,406|4,544|4,685|4,829|4,978|5,130|5,286|5,446|5,610|5,778|5,950|6,127|6,308">6,308</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-mega-slam">
 <h3 class="atk-name">강력한 지면 강타</h3>
@@ -117,12 +117,12 @@
 <article class="atk" id="atk-g-a-triggered">
 <h3 class="atk-name">추가 타격</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=incarnation-of-death&amp;atk=g-a-triggered">직접 보내는 방법</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="3,122|3,221|3,323|3,427|3,534|3,644|3,756|3,872|3,990|4,111|4,236|4,363|4,494|4,628|4,766|4,907">4,907</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="4,058|4,187|4,319|4,455|4,594|4,737|4,883|5,033|5,187|5,345|5,506|5,672|5,842|6,017|6,195|6,379">6,379</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="3,122|3,221|3,323|3,427|3,534|3,644|3,756|3,872|3,990|4,111|4,236|4,363|4,494|4,628|4,766|4,907">4,907</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="4,058|4,187|4,319|4,455|4,594|4,737|4,883|5,033|5,187|5,345|5,506|5,672|5,842|6,017|6,195|6,379">6,379</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-slam">
 <h3 class="atk-name">지면 강타</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=incarnation-of-death&amp;atk=slam">직접 보내는 방법</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="2,943|3,037|3,133|3,231|3,332|3,435|3,542|3,650|3,762|3,876|3,994|4,114|4,237|4,364|4,493|4,626">4,626</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="3,826|3,948|4,073|4,200|4,331|4,466|4,604|4,745|4,890|5,039|5,192|5,348|5,508|5,673|5,841|6,014">6,014</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">8초에 최대 1회</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">명중</dt><dd class="v"><b class="num" data-v="2,943|3,037|3,133|3,231|3,332|3,435|3,542|3,650|3,762|3,876|3,994|4,114|4,237|4,364|4,493|4,626">4,626</b></dd></div><div class="row"><dt class="k">치명타</dt><dd class="v"><b class="num" data-v="3,826|3,948|4,073|4,200|4,331|4,466|4,604|4,745|4,890|5,039|5,192|5,348|5,508|5,673|5,841|6,014">6,014</b></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">8초에 최대 1회</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-reverse-slam">
 <h3 class="atk-name">역방향 강타</h3>
@@ -158,7 +158,7 @@
 <article class="atk" id="atk-channelled-slam">
 <h3 class="atk-name">초과 충전 강타</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">아직 영상이 없습니다</p><a class="clip-send" href="../clips/?boss=incarnation-of-death&amp;atk=channelled-slam">직접 보내는 방법</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 미리 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">15초에 최대 1회</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">피해</dt><dd class="v"><span class="t-physical">물리</span></dd></div><div class="row"><dt class="k">대처법</dt><dd class="v">공격 범위 밖으로 벗어나기</dd></div><div class="row"><dt class="k">통하지 않음</dt><dd class="v">회피, 막기, 공격을 통과하는 구르기</dd></div><div class="row"><dt class="k">사용 빈도</dt><dd class="v">15초에 최대 1회</dd></div></dl></div>
 </article>
 </div>
 </section>

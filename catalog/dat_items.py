@@ -117,7 +117,9 @@ TABLES = {
     'Stats': ('Id',),
     'UniqueStashLayout': ('WordsKey', 'ItemVisualIdentityKey', 'UniqueStashTypesKey', 'IsAlternateArt'),
     'UniqueStashTypes': ('Id',),
-    'Words': ('Text',),
+    # Text — внутреннее слово таблицы, Text2 — название, которое показывает игра: у 12 уникальных 1.0 они разные
+    # («Brynabas» / «Byrnabas», «The Immortan» / «The Road Warrior»); так же делает выгрузка repoe-fork
+    'Words': ('Text', 'Text2'),
 }
 DESCRIPTIONS = 'stat_descriptions.csd'
 TEMPLATE_DIR = 'it'
@@ -654,7 +656,11 @@ def items_from_tables(t, templates, descriptions, ref=None):
             if r['UniqueStashTypesKey'] is not None else None
         uniques[str(r['_index'])] = {
             'is_alternate_art': bool(r['IsAlternateArt']), 'item_class': kind['Id'] if kind else None,
-            'name': word['Text'] if word else None, 'visual_identity': {'dds_file': vis['DDSFile']} if vis else None}
+            'name': (word['Text2'] or word['Text']) if word else None, 'visual_identity': {'dds_file': vis['DDSFile']} if vis else None}
+        # внутреннее слово таблицы, когда игра показывает другое название: им уникальный назван в таблицах Exiled
+        # Exchange 2 (refName) — по нему находятся его базы и имена на языках (catalog/build.py, build_uniques)
+        if word and word['Text2'] and word['Text'] and word['Text2'] != word['Text']:
+            uniques[str(r['_index'])]['ref_name'] = word['Text']
     return {'base_items.json': bases, 'item_classes.json': classes, 'augments.json': augments,
             'uniques.json': uniques}, notes
 

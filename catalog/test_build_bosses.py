@@ -41,8 +41,12 @@ class BuildTest(unittest.TestCase):
 
     def test_catalog_file_is_current(self):
         """Файл в каталоге — свежая сборка из сохранённого расчёта сайта той же версии."""
-        path = ROOT / 'catalog' / 'data' / self.body['game'] / 'bosses.json.gz'
-        if not path.is_file():
+        # каталог версии игры лежит в папке «<версия>», а ранний (catalog/refresh.py --early) — в «<версия>-early»:
+        # его файл ударов собран из расчёта сайта той же версии
+        folder = ROOT / 'catalog' / 'data'
+        path = next((p for p in (folder / self.body['game'] / 'bosses.json.gz',
+                                 folder / (self.body['game'] + '-early') / 'bosses.json.gz') if p.is_file()), None)
+        if path is None:
             self.skipTest('файла ударов в каталоге нет')
         # Биомы карт сборщик берёт из итога таблиц игры (work/bestiary/biomes — в открытый репозиторий не идёт, как и
         # сами таблицы): файл каталога собран с ним, свежая сборка без него — без биомов, то есть другая.

@@ -151,8 +151,8 @@ TEXT = logtext.LogText({'npc': ['Асала', 'Скрытный', 'Яма', 'Н�
              'stun_threshold_+%': ['{0}% увеличение порога оглушения']}}, 'ru')
 
 
-def build(lines, marks=(), plan=PLAN, moves=(), text=None, zone_levels=None, xp_exp=None):
-    plan, problems = core.norm_plan(plan)
+def build(lines, marks=(), plan=PLAN, moves=(), text=None, zone_levels=None, xp_exp=None, catalog=None):
+    plan, problems = core.norm_plan(plan, catalog) if catalog is not None else core.norm_plan(plan)
     # как в программе: парсер ищет в чате только реплики, которых ждёт план; text — тексты лога языка клиента
     parser = core.LogParser(core.heard_ids(plan), text or TEXT)
     run = core.Run()
@@ -3442,6 +3442,34 @@ class BossTest(unittest.TestCase):
         _, view, _ = build(NO_REWARD + RUN_TAIL, [('boss-beira', 2)], plan=plan)
         beira = next(b for b in view['bosses'] if b['id'] == 'boss-beira')
         self.assertEqual((beira['closedBy'], beira['mismatch']), ('hand', 'награды в логе не было'))
+
+    def test_reward_the_log_never_names_is_not_promised(self):
+        # Игра 1.0 пишет в лог только об очках пассивных умений: правило каталога logRewards называет коды наград, о которых
+        # лог этой версии пишет. Босса с другой наградой («+10% к сопротивлению холоду») программа сама по строке лога
+        # не отметит — и не обещает: «отметьте сами», без нестыковки «награды в логе не было». Строка всё же пришла
+        # (игра её вернула) — цель отметится, как раньше. Правила нет (0.5.5) — программа ждёт строку, как раньше.
+        rule = {'rules': {'logRewards': ['passive_points']}}
+        _, view, problems = build(NO_REWARD + RUN_TAIL, [('boss-beira', 2)], plan=BOSSES, catalog=rule)
+        self.assertEqual(problems, [])
+        beira = next(b for b in view['bosses'] if b['id'] == 'boss-beira')
+        self.assertEqual((beira['expect'], beira['closedBy'], beira['mismatch'], beira['auto']), ('hand', 'hand', None, False))
+        # не отмечена — срок у неё есть, обещания «отметит программа» нет
+        _, view, _ = build(NO_REWARD, plan=BOSSES, catalog=rule)
+        beira = next(b for b in view['bosses'] if b['id'] == 'boss-beira')
+        self.assertEqual((beira['expect'], beira['auto'], beira['closedBy']), ('hand', False, None))
+        # строка награды всё же есть в логе — цель закрыта ею
+        _, view, _ = build(RUN_LINES + RUN_TAIL, plan=BOSSES, catalog=rule)
+        beira = next(b for b in view['bosses'] if b['id'] == 'boss-beira')
+        self.assertEqual((beira['urgency'], beira['closedBy'], beira['mismatch']), ('done', 'reward', None))
+        # реплика у такой цели есть — программа ждёт реплику
+        heard = dict(BOSSES, goals=[dict(g, heard='AsalaDone') if g['id'] == 'boss-beira' else g for g in BOSSES['goals']])
+        _, view, _ = build(NO_REWARD, plan=heard, catalog=rule)
+        beira = next(b for b in view['bosses'] if b['id'] == 'boss-beira')
+        self.assertEqual((beira['expect'], beira['auto']), ('phrase', True))
+        # правила нет (каталог 0.5.5) — как раньше: программа ждёт строку награды
+        _, view, _ = build(NO_REWARD, plan=BOSSES, catalog={'rules': {}})
+        beira = next(b for b in view['bosses'] if b['id'] == 'boss-beira')
+        self.assertEqual((beira['expect'], beira['auto']), ('reward', True))
 
     def test_boss_death_can_sound_in_several_ways(self):
         # Победа звучит не всегда одинаково: то босс сдаётся сам, то о его поражении объявляет другой.

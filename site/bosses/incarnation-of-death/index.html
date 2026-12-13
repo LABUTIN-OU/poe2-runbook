@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Incarnation of Death — Bosses — PoE2 Runbook</title>
-<meta name="description" content="Incarnation of Death, Penitentiary: every attack, the biggest hit, its damage type and what saves you. Game 0.5.5.">
+<meta name="description" content="Incarnation of Death, Amphitheatre, Penitentiary: every attack, the biggest hit, its damage type and what saves you. Game 1.0.0.">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://poe2.labutin.gg/bosses/incarnation-of-death/">
 <link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/incarnation-of-death/">
@@ -21,7 +21,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PoE2 Runbook">
 <meta property="og:title" content="Incarnation of Death: attacks and damage">
-<meta property="og:description" content="Incarnation of Death, Penitentiary: every attack, the biggest hit, its damage type and what saves you. Game 0.5.5.">
+<meta property="og:description" content="Incarnation of Death, Amphitheatre, Penitentiary: every attack, the biggest hit, its damage type and what saves you. Game 1.0.0.">
 <meta property="og:url" content="https://poe2.labutin.gg/bosses/incarnation-of-death/">
 <meta property="og:image" content="https://poe2.labutin.gg/assets/og-en.png">
 <meta property="og:image:type" content="image/png">
@@ -70,8 +70,8 @@
 <div class="boss-id">
 <p class="eyebrow"><a href="../">Bosses</a> · <a href="../maps/">maps</a></p>
 <h1>Incarnation of Death</h1>
-<p class="boss-meta">Maps: <a href="../maps/#penitentiary">Penitentiary</a> · game 0.5.5</p>
-<dl class="facts boss-bio"><div class="row"><dt class="k">Biomes</dt><dd class="v">Grass, Island, Ezomyte City, Breach Stronghold</dd></div></dl>
+<p class="boss-meta">Maps: <a href="../maps/#amphitheatre">Amphitheatre</a>, <a href="../maps/#penitentiary">Penitentiary</a> · game 1.0.0</p>
+<dl class="facts boss-bio"><div class="row"><dt class="k">Biomes</dt><dd class="v">Grass, Desert, Island, Ezomyte City, Breach Stronghold</dd></div></dl>
 </div>
 <div class="boss-shot">
 <p class="clip-none">No picture yet</p>
@@ -91,10 +91,10 @@
 <table class="atk-table" id="atk-table">
 <thead><tr><th scope="col" class="c-name">Attack</th><th scope="col" class="c-type">Damage type</th><th scope="col" class="c-num">Biggest hit</th><th scope="col" class="c-av">What saves you</th></tr></thead>
 <tbody>
-<tr><td class="c-name"><a href="#atk-guillitine-drop">Guillotine Drop</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="7,024|7,247|7,476|7,710|7,951|8,198|8,451|8,711|8,977|9,250|9,530|9,817|10,112|10,413|10,723|11,040">11,040</b></td><td class="c-av">leaving the area before it lands</td></tr>
+<tr><td class="c-name"><a href="#atk-guillitine-drop">Guillotine Drop</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="7,024|7,247|7,476|7,710|7,951|8,198|8,451|8,711|8,977|9,250|9,530|9,817|10,112|10,413|10,723|11,040">11,040</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-mega-slam">Mega Slam</a></td><td class="c-type"><span class="t-fire">fire</span> and <span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="1,884|1,967|2,189|2,423|2,669|2,928|3,199|3,484|3,783|4,097|4,425|4,768|5,128|5,504|5,897|6,308">6,308</b></td><td class="c-av">leaving the area of the hit</td></tr>
-<tr><td class="c-name"><a href="#atk-g-a-triggered">Triggered Impacts</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="3,122|3,221|3,323|3,427|3,534|3,644|3,756|3,872|3,990|4,111|4,236|4,363|4,494|4,628|4,766|4,907">4,907</b></td><td class="c-av">leaving the area before it lands</td></tr>
-<tr><td class="c-name"><a href="#atk-slam">Ground Slam</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="2,943|3,037|3,133|3,231|3,332|3,435|3,542|3,650|3,762|3,876|3,994|4,114|4,237|4,364|4,493|4,626">4,626</b></td><td class="c-av">leaving the area before it lands</td></tr>
+<tr><td class="c-name"><a href="#atk-g-a-triggered">Triggered Impacts</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="3,122|3,221|3,323|3,427|3,534|3,644|3,756|3,872|3,990|4,111|4,236|4,363|4,494|4,628|4,766|4,907">4,907</b></td><td class="c-av">leaving the area of the hit</td></tr>
+<tr><td class="c-name"><a href="#atk-slam">Ground Slam</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="2,943|3,037|3,133|3,231|3,332|3,435|3,542|3,650|3,762|3,876|3,994|4,114|4,237|4,364|4,493|4,626">4,626</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-reverse-slam">Reverse Slam</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="2,051|2,117|2,183|2,252|2,322|2,394|2,468|2,544|2,622|2,702|2,783|2,867|2,953|3,041|3,132|3,224">3,224</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-h">Two-Handed Strike</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="2,051|2,117|2,183|2,252|2,322|2,394|2,468|2,544|2,622|2,702|2,783|2,867|2,953|3,041|3,132|3,224">3,224</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-m-a-a-s-executioner-boss">Basic Attack</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="892|920|949|979|1,010|1,041|1,073|1,106|1,140|1,175|1,210|1,247|1,284|1,322|1,362|1,402">1,402</b></td><td class="c-av">evasion, block, dodge roll</td></tr>
@@ -106,7 +106,7 @@
 <article class="atk" id="atk-guillitine-drop">
 <h3 class="atk-name">Guillotine Drop</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">No clip yet</p><a class="clip-send" href="../clips/?boss=incarnation-of-death&amp;atk=guillitine-drop">How to send yours</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-physical">physical</span></dd></div><div class="row"><dt class="k">At the centre</dt><dd class="v"><b class="num" data-v="7,024|7,247|7,476|7,710|7,951|8,198|8,451|8,711|8,977|9,250|9,530|9,817|10,112|10,413|10,723|11,040">11,040</b></dd></div><div class="row"><dt class="k">At the edge</dt><dd class="v"><b class="num" data-v="4,014|4,141|4,272|4,406|4,544|4,685|4,829|4,978|5,130|5,286|5,446|5,610|5,778|5,950|6,127|6,308">6,308</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area before it lands</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-physical">physical</span></dd></div><div class="row"><dt class="k">At the centre</dt><dd class="v"><b class="num" data-v="7,024|7,247|7,476|7,710|7,951|8,198|8,451|8,711|8,977|9,250|9,530|9,817|10,112|10,413|10,723|11,040">11,040</b></dd></div><div class="row"><dt class="k">At the edge</dt><dd class="v"><b class="num" data-v="4,014|4,141|4,272|4,406|4,544|4,685|4,829|4,978|5,130|5,286|5,446|5,610|5,778|5,950|6,127|6,308">6,308</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area of the hit</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-mega-slam">
 <h3 class="atk-name">Mega Slam</h3>
@@ -116,12 +116,12 @@
 <article class="atk" id="atk-g-a-triggered">
 <h3 class="atk-name">Triggered Impacts</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">No clip yet</p><a class="clip-send" href="../clips/?boss=incarnation-of-death&amp;atk=g-a-triggered">How to send yours</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-physical">physical</span></dd></div><div class="row"><dt class="k">Hit</dt><dd class="v"><b class="num" data-v="3,122|3,221|3,323|3,427|3,534|3,644|3,756|3,872|3,990|4,111|4,236|4,363|4,494|4,628|4,766|4,907">4,907</b></dd></div><div class="row"><dt class="k">Crit</dt><dd class="v"><b class="num" data-v="4,058|4,187|4,319|4,455|4,594|4,737|4,883|5,033|5,187|5,345|5,506|5,672|5,842|6,017|6,195|6,379">6,379</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area before it lands</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-physical">physical</span></dd></div><div class="row"><dt class="k">Hit</dt><dd class="v"><b class="num" data-v="3,122|3,221|3,323|3,427|3,534|3,644|3,756|3,872|3,990|4,111|4,236|4,363|4,494|4,628|4,766|4,907">4,907</b></dd></div><div class="row"><dt class="k">Crit</dt><dd class="v"><b class="num" data-v="4,058|4,187|4,319|4,455|4,594|4,737|4,883|5,033|5,187|5,345|5,506|5,672|5,842|6,017|6,195|6,379">6,379</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area of the hit</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-slam">
 <h3 class="atk-name">Ground Slam</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">No clip yet</p><a class="clip-send" href="../clips/?boss=incarnation-of-death&amp;atk=slam">How to send yours</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-physical">physical</span></dd></div><div class="row"><dt class="k">Hit</dt><dd class="v"><b class="num" data-v="2,943|3,037|3,133|3,231|3,332|3,435|3,542|3,650|3,762|3,876|3,994|4,114|4,237|4,364|4,493|4,626">4,626</b></dd></div><div class="row"><dt class="k">Crit</dt><dd class="v"><b class="num" data-v="3,826|3,948|4,073|4,200|4,331|4,466|4,604|4,745|4,890|5,039|5,192|5,348|5,508|5,673|5,841|6,014">6,014</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area before it lands</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div><div class="row"><dt class="k">How often</dt><dd class="v">at most once every 8 s</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-physical">physical</span></dd></div><div class="row"><dt class="k">Hit</dt><dd class="v"><b class="num" data-v="2,943|3,037|3,133|3,231|3,332|3,435|3,542|3,650|3,762|3,876|3,994|4,114|4,237|4,364|4,493|4,626">4,626</b></dd></div><div class="row"><dt class="k">Crit</dt><dd class="v"><b class="num" data-v="3,826|3,948|4,073|4,200|4,331|4,466|4,604|4,745|4,890|5,039|5,192|5,348|5,508|5,673|5,841|6,014">6,014</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area of the hit</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div><div class="row"><dt class="k">How often</dt><dd class="v">at most once every 8 s</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-reverse-slam">
 <h3 class="atk-name">Reverse Slam</h3>
@@ -157,7 +157,7 @@
 <article class="atk" id="atk-channelled-slam">
 <h3 class="atk-name">Supercharged Slam</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">No clip yet</p><a class="clip-send" href="../clips/?boss=incarnation-of-death&amp;atk=channelled-slam">How to send yours</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-physical">physical</span></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area before it lands</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div><div class="row"><dt class="k">How often</dt><dd class="v">at most once every 15 s</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-physical">physical</span></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area of the hit</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div><div class="row"><dt class="k">How often</dt><dd class="v">at most once every 15 s</dd></div></dl></div>
 </article>
 </div>
 </section>

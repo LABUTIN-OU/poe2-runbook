@@ -107,7 +107,7 @@ ATLAS_KEYS = ('passives', 'groups', 'orbit_radii', 'roots')
 DAT_TYPES = {'Id': str, 'Name': str, 'Text': str, 'ShortName': str, 'Message': str, 'Act': int, 'AreaLevel': int,
              'IsTown': bool, 'ItemClass': int, 'PassiveSkillGraphId': int, 'Quest': int, 'Order': int, 'NPCs': list,
              'FlagsPresent': list, 'FlagsMissing': list, 'HasWaypoint': bool, 'Connections': list,
-             'Bosses_MonsterVarietiesKeys': list}
+             'Bosses_MonsterVarietiesKeys': list, 'Wordlist': int, 'Text2': str}
 # и опорные значения: то, что в таблице есть всегда
 DAT_ANCHORS = {
     'WorldAreas': ('Id', lambda v: 'G1_1' in v, 'нет зоны G1_1'),

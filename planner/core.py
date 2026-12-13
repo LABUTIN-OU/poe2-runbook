@@ -1223,6 +1223,11 @@ def norm_plan(raw, catalog=None):
     plus = gamedata.plus_stats(catalog) if catalog else set()
     plan['statFill'] = {sid: '+' if sid in plus else '' for sid, rec in sorted((((catalog or {}).get('stats') or {}).get('stats') or {}).items())
                         if rec.get('line') and gamedata.prop_one(catalog, sid)}
+    # О каких наградах игра этой версии пишет в лог (правило logRewards каталога — catalog/extra/game.json): коды наград
+    # или None — пишет обо всех (так было в 0.5.5). В 1.0 лог называет только очки пассивных умений: цель с другой
+    # наградой («+10% к сопротивлению холоду») сама по строке лога не отметится — страница не обещает этого (derive).
+    rule = ((catalog or {}).get('rules') or {}).get('logRewards')
+    plan['logRewards'] = [k for k in rule if isinstance(k, str)] if isinstance(rule, list) else None
     if catalog:
         shown = [(g, gamedata.stat_title(catalog, g, plus) if g.get('stat') in plus else g.get('title')) for g in plan['goals']]
         plan['goals'] = [dict(g, title=t) if t != g.get('title') else g for g, t in shown]
@@ -2871,6 +2876,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                 parts.append(tr('нет умения — вставить некуда'))
         return i18n.join(' · ', parts) if parts else None
 
+    logged_rewards = None if plan.get('logRewards') is None else set(plan['logRewards'])
+
     def build_view(g):
         st = mark_of(g)
         need_i = step_idx.get(g.get('need'))
@@ -2881,7 +2888,9 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # Босс, задание карты и награда привязаны к своей карте: раньше шага их не взять, а после
         # него невзятое — «пропущено», и по шагу видно, на какую карту вернуться.
         place = bool(g.get('kind') in PLACE_KINDS or reward) and need_i is not None
-        # Награду (очки, дух, сопротивление) показывает лог — такая цель отмечается сама.
+        # Награду (очки, дух, сопротивление) показывает лог — такая цель отмечается сама. Игра 1.0 пишет в лог только об
+        # очках (plan['logRewards']): награду, о которой лог этой версии молчит, программа не ждёт — reward_can.
+        reward_can = bool(reward) and (logged_rewards is None or bool(set(reward_of(g)) & logged_rewards))
         # Так же сама отмечается цель, чью реплику (heard) лог уже слышал, и цель-узел (node), когда
         # лог показал её узел дерева взятым.
         logged = ((bool(reward) and g['id'] in reward_done) or g['id'] in heard_done
@@ -2947,7 +2956,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # по реплике в логе, по строке награды, вместе с другой целью, при переходе на следующий шаг
         # (только обязательный босс) или рукой. Ждали реплику или награду, а закрылось иначе —
         # нестыковка: её видно в списке, и по ней правят план к следующему забегу.
-        expect = ('phrase' if heard_of(g) else 'reward' if reward else 'goal' if g.get('grantedBy')
+        expect = ('phrase' if heard_of(g) else 'reward' if reward_can else 'goal' if g.get('grantedBy')
                   else 'pass' if boss and g.get('must') else 'hand')
         if g['id'] in heard_done:
             closed_by = 'phrase'
@@ -3098,7 +3107,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             'note': g.get('note'), 'source': g.get('source'), 'heroLevel': hl,
             # auto — цель умеет отмечаться сама по логу; locked — отметку уже поставил лог или сам
             # маршрут, нажатием её не снять. Награду, которой в логе ещё нет, можно отметить и рукой.
-            'auto': bool(reach or asc or respec is not None or reward or g.get('heard') or g.get('stat') or g.get('node')),
+            'auto': bool(reach or asc or respec is not None or reward_can or g.get('heard') or g.get('stat') or g.get('node')),
             'locked': bool(reach or asc or respec is not None or logged or walked or given or on_item is not None or by_worn
                            or g.get('fromItem') or g.get('fromNode') or item_rung or no_skill),
             # умение, которое даёт только предмет: уровень от надетого предмета, в каком слоте он и какие базы его дают

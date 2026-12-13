@@ -68,6 +68,7 @@
   "src_spirit": "Monstres possédés par un Esprit azmérien",
   "src_altar": "Autel dans une grotte cachée",
   "src_corrupt": "Objet corrompu",
-  "src_race": "Courses"
+  "src_race": "Courses",
+  "src_unknown": "Source pas encore notée"
  }
 }

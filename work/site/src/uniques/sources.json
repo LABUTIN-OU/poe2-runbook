@@ -1,5 +1,5 @@
 {
- "about": "Откуда берутся уникальные предметы, которых Сфера удачи не даёт: строка вики (drop text) → источник. boss / name / place / with — английские названия игры: на язык страницы их переводят данные игры (пакеты названий каталога; имя уникального — из его карточки), перевода нет — остаётся английское. name_key и how — слова раздела (words.<код>.json). page — страница босса в разделе «Боссы» сайта (только там, где бой тот же самый). Порядок здесь — порядок на странице.",
+ "about": "Откуда берутся уникальные предметы, которых Сфера удачи не даёт: строка вики (drop text) → источник. boss / name / place / with — английские названия игры: на язык страницы их переводят данные игры (пакеты названий каталога; имя уникального — из его карточки), перевода нет — остаётся английское. name_key и how — слова раздела (words.<код>.json). page — страница босса в разделе «Боссы» сайта (только там, где бой тот же самый). Порядок здесь — порядок на странице. Источник unknown («источник пока не записан») — пустой текст вики у предмета, который вики считает ограниченным источником, и уникальные игры, которых в таблице вики нет вовсе: откуда они берутся, пока не записано, и читатель видит этот пробел.",
  "sources": [
   {"key": "arbiter-of-ash", "match": ["Drops from The Arbiter of Ash."], "boss": "The Arbiter of Ash", "place": "The Burning Monolith", "page": "arbiter-of-ash"},
   {"key": "arbiter-of-divinity", "match": ["Drops from The Arbiter of Divinity."], "boss": "The Arbiter of Divinity", "place": "The Origin Tower", "page": "arbiter-of-divinity"},
@@ -32,11 +32,14 @@
   {"key": "ore-warding", "match": ["Obtained by Runeforging a Warding Starlit Ore."], "name": "Warding Starlit Ore", "note": "Runeforging"},
   {"key": "ore-veridical", "match": ["Obtained by Runeforging a Veridical Starlit Ore."], "name": "Veridical Starlit Ore", "note": "Runeforging"},
   {"key": "ore-starlit", "match": ["Obtained by Runeforging a Starlit Ore."], "name": "Starlit Ore", "note": "Runeforging"},
-  {"key": "dannig", "match": ["Obtained by turning in 60 unique rings to Dannig after giving him the Journey to the East."], "name": "Dannig", "how": "how_dannig", "with": {"item": "Journey to the East"}},
+  {"key": "dannig", "match": ["Obtained by turning in 60 unique rings to Dannig after giving him the Journey to the East.", "Obtained by turning in 60 unique rings to Dannig after giving him the Journey to the East. The big range version requires at least one Ventor's Gamble to be used."], "name": "Dannig", "how": "how_dannig", "with": {"item": "Journey to the East"}},
   {"key": "farrow", "match": ["Obtained from Farrow after giving him the Infused Mana Rune."], "name": "Farrow", "how": "how_trade", "with": {"item": "Infused Mana Rune"}},
   {"key": "berek-altar", "match": ["Obtained by sacrificing Berek's Pass, Berek's Grip, and Berek's Respite to an altar in a hidden cave in the Azmerian Ranges map."], "name_key": "src_altar", "how": "how_berek", "with": {"a": "Berek's Pass", "b": "Berek's Grip", "c": "Berek's Respite", "map": "Azmerian Ranges"}},
   {"key": "corrupt-palm", "match": ["Rarely obtained by corrupting Guiding Palm of the Heart, Guiding Palm of the Eye, or Guiding Palm of the Mind."], "name_key": "src_corrupt", "how": "how_corrupt", "with": {"a": "Guiding Palm of the Heart", "b": "Guiding Palm of the Eye", "c": "Guiding Palm of the Mind"}},
   {"key": "chaos-bug", "match": ["Obtainable from Trial of Chaos as a reward due to a bug."], "name": "The Trial of Chaos", "how": "how_bug"},
-  {"key": "race", "match": ["Can only be obtained as an exclusive race reward for top placements in certain events."], "name_key": "src_race", "how": "how_race"}
- ]
+  {"key": "race", "match": ["Can only be obtained as an exclusive race reward for top placements in certain events."], "name_key": "src_race", "how": "how_race"},
+  {"key": "unknown", "match": [""], "name_key": "src_unknown"}
+ ],
+ "wiki_names_about": "Название в таблице вики → название в игре (game-names.json, пишет names.py), где вики пишет иначе, а старое внутреннее слово игры не помогает (опечатка вики, 2026-12-13).",
+ "wiki_names": {"Vow of Noama": "Vow of Naoma"}
 }

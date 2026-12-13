@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Vorrik, l&#x27;Ingénieur infernal — Boss — PoE2 Runbook</title>
-<meta name="description" content="Vorrik, l&#x27;Ingénieur infernal, Puits de mine, Nappe souterraine : toutes les attaques, les dégâts maximaux, le type de dégâts et ce qui vous sauve. Pour le jeu 0.5.5.">
+<meta name="description" content="Vorrik, l&#x27;Ingénieur infernal, Puits de mine, Nappe souterraine : toutes les attaques, les dégâts maximaux, le type de dégâts et ce qui vous sauve. Pour le jeu 1.0.0.">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://poe2.labutin.gg/fr/bosses/vorrik/">
 <link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/vorrik/">
@@ -21,7 +21,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PoE2 Runbook">
 <meta property="og:title" content="Vorrik, l&#x27;Ingénieur infernal : attaques et dégâts">
-<meta property="og:description" content="Vorrik, l&#x27;Ingénieur infernal, Puits de mine, Nappe souterraine : toutes les attaques, les dégâts maximaux, le type de dégâts et ce qui vous sauve. Pour le jeu 0.5.5.">
+<meta property="og:description" content="Vorrik, l&#x27;Ingénieur infernal, Puits de mine, Nappe souterraine : toutes les attaques, les dégâts maximaux, le type de dégâts et ce qui vous sauve. Pour le jeu 1.0.0.">
 <meta property="og:url" content="https://poe2.labutin.gg/fr/bosses/vorrik/">
 <meta property="og:image" content="https://poe2.labutin.gg/assets/og-fr.png">
 <meta property="og:image:type" content="image/png">
@@ -71,7 +71,7 @@
 <p class="eyebrow"><a href="../">Boss</a> · <a href="../maps/">cartes</a></p>
 <h1>Vorrik, l&#x27;Ingénieur infernal</h1>
 <p class="boss-en" lang="en">Vorrik, The Infernal Engineer</p>
-<p class="boss-meta">Cartes : <a href="../maps/#mineshaft">Puits de mine</a>, <a href="../maps/#slick">Nappe souterraine</a> · jeu 0.5.5</p>
+<p class="boss-meta">Cartes : <a href="../maps/#mineshaft">Puits de mine</a>, <a href="../maps/#slick">Nappe souterraine</a> · jeu 1.0.0</p>
 <dl class="facts boss-bio"><div class="row"><dt class="k">Biomes</dt><dd class="v">Montagne, Prairie, Désert, Île, Cité faridun, Bastion de Brèche</dd></div></dl>
 </div>
 <div class="boss-shot">
@@ -92,23 +92,23 @@
 <table class="atk-table" id="atk-table">
 <thead><tr><th scope="col" class="c-name">Attaque</th><th scope="col" class="c-type">Type de dégâts</th><th scope="col" class="c-num">Dégâts maximaux</th><th scope="col" class="c-av">Ce qui sauve</th></tr></thead>
 <tbody>
-<tr><td class="c-name"><a href="#atk-suicide-explode">Autodestruction</a></td><td class="c-type"><span class="t-fire">feu</span> et <span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="3 881|4 013|4 283|4 563|4 855|5 159|5 474|5 802|6 142|6 495|6 861|7 240|7 633|8 040|8 462|8 899">8 899</b></td><td class="c-av">quitter la zone d’impact à l’avance</td></tr>
+<tr><td class="c-name"><a href="#atk-suicide-explode">Autodestruction</a></td><td class="c-type"><span class="t-fire">feu</span> et <span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="2 490|2 563|2 723|2 888|3 059|3 236|3 419|3 607|3 802|4 002|4 209|4 422|4 642|4 868|5 101|5 340">5 340</b></td><td class="c-av">sortir de la zone d’effet</td></tr>
 <tr><td class="c-name"><a href="#atk-grenade-explode">Explosion de grenade</a></td><td class="c-type"><span class="t-fire">feu</span> et <span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="1 672|1 742|1 919|2 105|2 301|2 506|2 722|2 947|3 183|3 430|3 689|3 959|4 242|4 537|4 845|5 167">5 167</b></td><td class="c-av">sortir de la zone d’effet</td></tr>
 <tr><td class="c-name"><a href="#atk-flashbang">Grenade assourdissante</a></td><td class="c-type"><span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="2 064|2 122|2 181|2 241|2 302|2 365|2 428|2 493|2 559|2 626|2 695|2 765|2 837|2 909|2 984|3 059">3 059</b></td><td class="c-av">sortir de la zone d’effet</td></tr>
 <tr><td class="c-name"><a href="#atk-melee-at-animation-speed">Attaque de base</a></td><td class="c-type"><span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="701|723|746|769|793|818|843|869|896|923|951|980|1 009|1 039|1 070|1 102">1 102</b></td><td class="c-av">évasion, blocage, roulade</td></tr>
 <tr><td class="c-name"><a href="#atk-enrage-attack">Coup enragé</a></td><td class="c-type"><span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="701|723|746|769|793|818|843|869|896|923|951|980|1 009|1 039|1 070|1 102">1 102</b></td><td class="c-av">roulade</td></tr>
-<tr><td class="c-name"><a href="#atk-enraged-attacks">Enchaînement enragé</a></td><td class="c-type"><span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="701|723|746|769|793|818|843|869|896|923|951|980|1 009|1 039|1 070|1 102">1 102</b></td><td class="c-av">introuvable dans les données du jeu</td></tr>
+<tr><td class="c-name"><a href="#atk-enraged-attacks">Enchaînement enragé</a></td><td class="c-type"><span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="701|723|746|769|793|818|843|869|896|923|951|980|1 009|1 039|1 070|1 102">1 102</b></td><td class="c-av">roulade</td></tr>
 <tr><td class="c-name"><a href="#atk-ignite-oil-ground-rudja">Embrasement de l’huile</a></td><td class="c-type"><span class="t-fire">feu</span></td><td class="c-num"><b class="num" data-v="563|579|595|611|628|645|662|680|698|716|735|754|774|793|814|834">834</b></td><td class="c-av">introuvable dans les données du jeu</td></tr>
 <tr><td class="c-name"><a href="#atk-poison-gas">Gaz toxique</a></td><td class="c-type"><span class="t-chaos">chaos</span></td><td class="c-num"><b class="num" data-v="167|172|177|183|188|194|200|206|212|218|225|232|238|246|253|260">260</b><span class="unit"> par seconde</span></td><td class="c-av">quitter la zone</td></tr>
-<tr><td class="c-name"><a href="#atk-flamethrower">Lance-flammes</a></td><td class="c-type"><span class="t-fire">feu</span></td><td class="c-num"><b class="num" data-v="169|174|178|183|188|193|199|204|209|215|221|226|232|238|244|250">250</b></td><td class="c-av">sortir de la zone d’effet</td></tr>
-<tr><td class="c-name"><a href="#atk-inner-flamethrower">Lance-flammes rapproché</a></td><td class="c-type"><span class="t-fire">feu</span></td><td class="c-num"><b class="num" data-v="169|174|178|183|188|193|199|204|209|215|221|226|232|238|244|250">250</b></td><td class="c-av">sortir de la zone d’effet</td></tr>
+<tr><td class="c-name"><a href="#atk-flamethrower">Lance-flammes</a></td><td class="c-type"><span class="t-fire">feu</span></td><td class="c-num"><b class="num" data-v="169|174|178|183|188|193|199|204|209|215|221|226|232|238|244|250">250</b></td><td class="c-av">roulade</td></tr>
+<tr><td class="c-name"><a href="#atk-inner-flamethrower">Lance-flammes rapproché</a></td><td class="c-type"><span class="t-fire">feu</span></td><td class="c-num"><b class="num" data-v="169|174|178|183|188|193|199|204|209|215|221|226|232|238|244|250">250</b></td><td class="c-av">roulade</td></tr>
 </tbody>
 </table>
 <div id="atk-list">
 <article class="atk" id="atk-suicide-explode">
 <h3 class="atk-name">Autodestruction</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">Pas encore de vidéo</p><a class="clip-send" href="../clips/?boss=vorrik&amp;atk=suicide-explode">Comment envoyer la vôtre</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-fire">feu</span> et <span class="t-physical">physique</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="3 881|4 013|4 283|4 563|4 855|5 159|5 474|5 802|6 142|6 495|6 861|7 240|7 633|8 040|8 462|8 899">8 899</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="5 045|5 216|5 567|5 932|6 312|6 707|7 117|7 543|7 985|8 443|8 919|9 412|9 923|10 452|11 001|11 569">11 569</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">quitter la zone d’impact à l’avance</dd></div><div class="row"><dt class="k">Sans effet</dt><dd class="v">évasion, blocage, roulade à travers l’attaque</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-fire">feu</span> et <span class="t-physical">physique</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="2 490|2 563|2 723|2 888|3 059|3 236|3 419|3 607|3 802|4 002|4 209|4 422|4 642|4 868|5 101|5 340">5 340</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="3 236|3 331|3 539|3 755|3 977|4 207|4 444|4 689|4 942|5 203|5 472|5 749|6 034|6 328|6 631|6 942">6 942</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">sortir de la zone d’effet</dd></div><div class="row"><dt class="k">Sans effet</dt><dd class="v">évasion, blocage, roulade à travers l’attaque</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-grenade-explode">
 <h3 class="atk-name">Explosion de grenade</h3>
@@ -133,7 +133,7 @@
 <article class="atk" id="atk-enraged-attacks">
 <h3 class="atk-name">Enchaînement enragé</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">Pas encore de vidéo</p><a class="clip-send" href="../clips/?boss=vorrik&amp;atk=enraged-attacks">Comment envoyer la vôtre</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-physical">physique</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="701|723|746|769|793|818|843|869|896|923|951|980|1 009|1 039|1 070|1 102">1 102</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="911|940|970|1 000|1 031|1 063|1 096|1 130|1 164|1 200|1 236|1 273|1 312|1 351|1 391|1 432">1 432</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">introuvable dans les données du jeu</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-physical">physique</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="701|723|746|769|793|818|843|869|896|923|951|980|1 009|1 039|1 070|1 102">1 102</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="911|940|970|1 000|1 031|1 063|1 096|1 130|1 164|1 200|1 236|1 273|1 312|1 351|1 391|1 432">1 432</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">roulade</dd></div><div class="row"><dt class="k">Sans effet</dt><dd class="v">évasion et blocage</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-ignite-oil-ground-rudja">
 <h3 class="atk-name">Embrasement de l’huile</h3>
@@ -148,12 +148,12 @@
 <article class="atk" id="atk-flamethrower">
 <h3 class="atk-name">Lance-flammes</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">Pas encore de vidéo</p><a class="clip-send" href="../clips/?boss=vorrik&amp;atk=flamethrower">Comment envoyer la vôtre</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-fire">feu</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="169|174|178|183|188|193|199|204|209|215|221|226|232|238|244|250">250</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="220|226|232|238|245|252|258|265|272|279|287|294|302|309|317|325">325</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">sortir de la zone d’effet</dd></div><div class="row"><dt class="k">Sans effet</dt><dd class="v">évasion, blocage, roulade à travers l’attaque</dd></div><div class="row"><dt class="k">Fréquence</dt><dd class="v">au plus une fois toutes les 12,5 s</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-fire">feu</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="169|174|178|183|188|193|199|204|209|215|221|226|232|238|244|250">250</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="220|226|232|238|245|252|258|265|272|279|287|294|302|309|317|325">325</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">roulade</dd></div><div class="row"><dt class="k">Sans effet</dt><dd class="v">évasion et blocage</dd></div><div class="row"><dt class="k">Fréquence</dt><dd class="v">au plus une fois toutes les 12,5 s</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-inner-flamethrower">
 <h3 class="atk-name">Lance-flammes rapproché</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">Pas encore de vidéo</p><a class="clip-send" href="../clips/?boss=vorrik&amp;atk=inner-flamethrower">Comment envoyer la vôtre</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-fire">feu</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="169|174|178|183|188|193|199|204|209|215|221|226|232|238|244|250">250</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="220|226|232|238|245|252|258|265|272|279|287|294|302|309|317|325">325</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">sortir de la zone d’effet</dd></div><div class="row"><dt class="k">Sans effet</dt><dd class="v">évasion, blocage, roulade à travers l’attaque</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-fire">feu</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="169|174|178|183|188|193|199|204|209|215|221|226|232|238|244|250">250</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="220|226|232|238|245|252|258|265|272|279|287|294|302|309|317|325">325</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">roulade</dd></div><div class="row"><dt class="k">Sans effet</dt><dd class="v">évasion et blocage</dd></div></dl></div>
 </article>
 </div>
 </section>

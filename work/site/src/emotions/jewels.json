@@ -1,6 +1,6 @@
 {
- "about": "Что жидкая эмоция ставит на самоцвет: эмоция (английское название предмета) -> [[вид самоцвета, prefix | suffix, строка свойства по-английски]], по одной записи на каждый вид, как в карточке предмета. Прочитано на poe2db.tw/us/Liquid_Emotions 2026-12-06 (вкладка «Liquid Item»), игра 0.5.5: в файлах игры, что лежат в проекте, связки «эмоция -> свойство самоцвета» нет. На остальные языки строки переводит сборка — описаниями свойств самой игры (catalog/sources, как строки узлов дерева). Алмаз без своей записи получает одно из трёх свойств эмоции (poe2wiki.net, «Liquid emotion»; в игре не сверено).",
- "game": "0.5.5",
+ "about": "Что жидкая эмоция ставит на самоцвет: эмоция (английское название предмета) -> [[вид самоцвета, prefix | suffix, строка свойства по-английски]], по одной записи на каждый вид, как в карточке предмета; свойство в две строки — строки через \\n. Прочитано на poe2db.tw/us/Liquid_Emotions (вкладка «Liquid Item»): 2026-12-06 для игры 0.5.5, 2026-12-13 заново для игры 1.0 — 26 строк стали другими (числа и свойства базовых эмоций, Ancient Liquid Despair, Ancient Concentrated Liquid Fear, Ancient Potent Liquid Melancholy: «Upgrades Radius to Large» + «25% reduced Effect of Small Passive Skills in Radius»); в файлах игры, что лежат в проекте, связки «эмоция -> свойство самоцвета» нет. На остальные языки строки переводит сборка — описаниями свойств самой игры (catalog/sources, как строки узлов дерева). Алмаз без своей записи получает одно из трёх свойств эмоции (poe2wiki.net, «Liquid emotion»; в игре не сверено).",
+ "game": "1.0",
  "small": "Small Passive Skills in Radius also grant ",
  "notable": "Notable Passive Skills in Radius also grant ",
  "basic": {
@@ -8,58 +8,58 @@
    [
     "ruby",
     "prefix",
-    "(10—20)% increased Armour"
+    "(12—18)% increased Armour"
    ],
    [
     "sapphire",
     "prefix",
-    "(10—20)% increased maximum Energy Shield"
+    "(12—18)% increased maximum Energy Shield"
    ],
    [
     "emerald",
     "prefix",
-    "(10—20)% increased Evasion Rating"
+    "(12—18)% increased Evasion Rating"
    ]
   ],
   "Diluted Liquid Guilt": [
    [
     "ruby",
     "prefix",
-    "(5—15)% increased Fire Damage"
+    "(8—12)% increased Fire Damage"
    ],
    [
     "sapphire",
     "prefix",
-    "(5—15)% increased Cold Damage"
+    "(8—12)% increased Cold Damage"
    ],
    [
     "emerald",
     "prefix",
-    "(5—15)% increased Lightning Damage"
+    "(8—12)% increased Lightning Damage"
    ]
   ],
   "Diluted Liquid Greed": [
    [
     "ruby",
     "prefix",
-    "(5—15)% increased Global Physical Damage"
+    "(8—12)% increased Global Physical Damage"
    ],
    [
     "sapphire",
     "prefix",
-    "(7—13)% increased Chaos Damage"
+    "(8—12)% increased Chaos Damage"
    ],
    [
     "emerald",
     "prefix",
-    "(5—15)% increased Elemental Damage"
+    "(8—12)% increased Elemental Damage"
    ]
   ],
   "Liquid Paranoia": [
    [
     "ruby",
     "prefix",
-    "(5—15)% increased Attack Damage"
+    "(8—12)% increased Attack Damage"
    ],
    [
     "sapphire",
@@ -81,7 +81,7 @@
    [
     "sapphire",
     "prefix",
-    "(5—15)% increased Spell Damage"
+    "(8—12)% increased Spell Damage"
    ],
    [
     "emerald",
@@ -93,7 +93,7 @@
    [
     "ruby",
     "suffix",
-    "(5—10)% increased Life Regeneration rate"
+    "(6—9)% increased Life Regeneration rate"
    ],
    [
     "sapphire",
@@ -115,29 +115,29 @@
    [
     "sapphire",
     "suffix",
-    "(5—15)% increased Critical Hit Chance for Spells"
+    "(6—9)% increased Skill Effect Duration"
    ],
    [
     "emerald",
-    "suffix",
-    "(6—16)% increased Critical Hit Chance for Attacks"
+    "prefix",
+    "(8—12)% increased Magnitude of Ailments you inflict"
    ]
   ],
   "Concentrated Liquid Fear": [
    [
     "ruby",
     "suffix",
-    "(10—20)% increased Warcry Speed"
+    "(12—18)% increased Critical Damage Bonus"
    ],
    [
     "sapphire",
     "suffix",
-    "(10—20)% increased Critical Spell Damage Bonus"
+    "(12—18)% increased Critical Damage Bonus"
    ],
    [
     "emerald",
     "suffix",
-    "(10—20)% increased Critical Damage Bonus for Attack Damage"
+    "(12—18)% increased Critical Damage Bonus"
    ]
   ],
   "Concentrated Liquid Suffering": [
@@ -393,29 +393,29 @@
    [
     "sapphire",
     "suffix",
-    "Notable Passive Skills in Radius also grant (3—7)% increased Critical Hit Chance for Spells"
+    "Notable Passive Skills in Radius also grant (3—5)% increased Skill Effect Duration"
    ],
    [
     "emerald",
-    "suffix",
-    "Notable Passive Skills in Radius also grant (3—7)% increased Critical Hit Chance for Attacks"
+    "prefix",
+    "Notable Passive Skills in Radius also grant (4—6)% increased Magnitude of Ailments you inflict"
    ]
   ],
   "Ancient Concentrated Liquid Fear": [
    [
     "ruby",
     "suffix",
-    "Small Passive Skills in Radius also grant (2—3)% increased Warcry Speed"
+    "Notable Passive Skills in Radius also grant (6—9)% increased Critical Damage Bonus"
    ],
    [
     "sapphire",
     "suffix",
-    "Notable Passive Skills in Radius also grant (5—10)% increased Critical Spell Damage Bonus"
+    "Notable Passive Skills in Radius also grant (6—9)% increased Critical Damage Bonus"
    ],
    [
     "emerald",
     "suffix",
-    "Notable Passive Skills in Radius also grant (5—10)% increased Critical Damage Bonus for Attack Damage"
+    "Notable Passive Skills in Radius also grant (6—9)% increased Critical Damage Bonus"
    ]
   ],
   "Ancient Concentrated Liquid Suffering": [
@@ -456,22 +456,22 @@
    [
     "ruby",
     "prefix",
-    "Upgrades Radius to Very Large"
+    "Upgrades Radius to Large\n25% reduced Effect of Small Passive Skills in Radius"
    ],
    [
     "sapphire",
     "prefix",
-    "Upgrades Radius to Very Large"
+    "Upgrades Radius to Large\n25% reduced Effect of Small Passive Skills in Radius"
    ],
    [
     "emerald",
     "prefix",
-    "Upgrades Radius to Very Large"
+    "Upgrades Radius to Large\n25% reduced Effect of Small Passive Skills in Radius"
    ],
    [
     "diamond",
     "prefix",
-    "Upgrades Radius to Very Large"
+    "Upgrades Radius to Large\n25% reduced Effect of Small Passive Skills in Radius"
    ]
   ],
   "Ancient Potent Liquid Ferocity": [

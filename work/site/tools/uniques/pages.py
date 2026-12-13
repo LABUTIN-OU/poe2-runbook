@@ -234,7 +234,8 @@ class Section:
             rows = sorted(rows, key=lambda u: (self.order[u['kind']], u['rank'], self.sort_key(u['name'][d], code), u['en']))
             body = []
             for i, u in enumerate(rows):
-                base = '<span class="uq-note">%s</span>' % esc(u['base_name'][d])
+                # база неизвестна (уникальный есть в игре, а ни вики, ни poe2db её не называют) — подписи нет
+                base = '<span class="uq-note">%s</span>' % esc(u['base_name'][d]) if u['base_name'][d] else ''
                 body.append('<tr data-u="%s" data-k="%s" data-s="%s">%s%s<td class="c-gives">%s</td></tr>'
                             % (u['slug'], u['kind'], self.search_words(code, u), self.source_cell(code, s, len(rows)) if not i else '',
                                self.item_cell(code, u, base), self.gives(code, u)))

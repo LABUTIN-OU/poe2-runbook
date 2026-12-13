@@ -117,8 +117,11 @@ ROWS = [
      'только после порога времени (короткий заход шаг не меняет)',
      [at(K, "return [{'type': 'zone', 'ts': p['ts']"), at(K, 'def derive(plan, run, now'), at(K, '# Короткий заход шаг не меняет.')]),
     ('«Уровень, награды и узлы дерева отмечает сам»: цель «умеет отмечаться сама по логу» — уровень героя, награда, узел дерева '
-     '(а ещё восхождение, реплика NPC, стат надетого предмета, путевая точка)',
-     [at(K, "'auto': bool(reach or asc or respec is not None or reward or g.get('heard') or g.get('stat') or g.get('node')),"),
+     '(а ещё восхождение, реплика NPC, стат надетого предмета, путевая точка). ОГОВОРКА (игра 1.0, 13.12.2026): из наград лог '
+     'игры называет только очки пассивных умений — награду-бонус («+10% к сопротивлению холоду») игрок отмечает сам '
+     '(правило logRewards каталога, reward_can); реплики идут в лог при включённой настройке игры «Показывать субтитры в чате»',
+     [at(K, "'auto': bool(reach or asc or respec is not None or reward_can or g.get('heard') or g.get('stat') or g.get('node')),"),
+      at(K, "reward_can = bool(reward) and (logged_rewards is None or bool(set(reward_of(g)) & logged_rewards))"),
       at(K, "return [{'type': 'level', 'ts': ts, 'name': m.group('name')"), at(K, "return [{'type': 'reward', 'ts': ts, 'text': said"),
       at(K, 'RE_PASSIVE = re.compile('), at(K, "or (g.get('node') is not None and (g['node'] in tree_taken or g['node'] in atlas_taken)))")]),
     ('Картинка «Окно PoE2 Runbook: зона, время против плана, маршрут и то, что осталось сделать на шаге» — страница «Игра»',

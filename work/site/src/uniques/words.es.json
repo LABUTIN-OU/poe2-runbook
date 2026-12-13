@@ -68,6 +68,7 @@
   "src_spirit": "Monstruos poseídos por un espíritu azmeri",
   "src_altar": "Altar en una cueva oculta",
   "src_corrupt": "Objetos corruptos",
-  "src_race": "Carreras"
+  "src_race": "Carreras",
+  "src_unknown": "Origen aún sin registrar"
  }
 }

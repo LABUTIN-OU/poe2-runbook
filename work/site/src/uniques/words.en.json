@@ -68,6 +68,7 @@
   "src_spirit": "Monsters possessed by an Azmeri spirit",
   "src_altar": "Altar in a hidden cave",
   "src_corrupt": "Corruption",
-  "src_race": "Races"
+  "src_race": "Races",
+  "src_unknown": "Source not recorded yet"
  }
 }

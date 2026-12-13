@@ -280,6 +280,10 @@ class TableFileTest(unittest.TestCase):
     def test_config_and_file_names(self):
         cfg = dat_fetch.config_for('1.0.0.1', SPEC)
         self.assertEqual(cfg['patch'], '1.0.0.1')
+        # из установленного клиента: в запросе папка игры, версии патча нет — программа выгрузки читает с диска
+        local = dat_fetch.config_for('1.0.0.1', SPEC, steam=Path('C:/Game'))
+        self.assertEqual((local.get('steam'), 'patch' in local), (str(Path('C:/Game')), False))
+        self.assertEqual((local['tables'], local['files']), (cfg['tables'], cfg['files']))
         self.assertIn('Data/Balance/WorldAreas.datc64', cfg['files'])
         self.assertIn('data/statdescriptions/stat_descriptions.csd', cfg['files'])
         self.assertIn('Bosses_MonsterVarietiesKeys', [t for t in cfg['tables'] if t['name'] == 'WorldAreas'][0]['columns'])
@@ -577,7 +581,7 @@ class FetchFlowTest(unittest.TestCase):
             self.calls.append('export')
             config = json.loads((Path(folder) / 'config.json').read_text(encoding='utf-8'))
             self.configs.append(config)
-            fake_export(folder, self.widths, config['patch'], wide, config)
+            fake_export(folder, self.widths, config.get('patch') or '9.9.9.2', wide, config)
             Path(log).write_text('Loading bundles index...\n', encoding='utf-8')
             asked = [c for t in config['tables'] for c in t['columns']]
             return (1, 2) if crash and crash in asked else (0, 2)
@@ -614,6 +618,36 @@ class FetchFlowTest(unittest.TestCase):
         code, out = self.run_main(self.args())
         self.assertEqual((code, self.calls), (refresh.OK, []))
         self.assertIn('уже выгружено', out)
+
+    def test_from_the_installed_client(self):
+        """--steam: таблицы читаются из установленного клиента — программе выгрузки названа папка игры вместо версии
+        патча, загрузок нет (кэш пакетов прежней загрузки той же версии в рабочей папке не в счёт), запись говорит,
+        откуда таблицы и какой у клиента индекс пакетов. Версию называет вызов; нет её или нет клиента — отказ до
+        запуска программы выгрузки."""
+        game = Path(self.tmp.name) / 'game'
+        (game / 'Bundles2').mkdir(parents=True)
+        (game / 'Bundles2' / '_.index.bin').write_bytes(b'i' * 77)
+        code, out = self.run_main(self.args('--steam', str(game), '--patch', '9.9.9.2'))
+        self.assertEqual(code, refresh.OK, out)
+        self.assertEqual((self.configs[-1].get('steam'), 'patch' in self.configs[-1]), (str(game), False))
+        dest = self.proj / 'catalog' / 'sources' / '9.9.9.2' / 'dat'
+        self.assertEqual(sorted(p.name for p in dest.iterdir() if p.name.endswith('.json.gz')),
+                         sorted(t['name'] + '.json.gz' for t in SPEC['tables']))
+        self.assertEqual(dat_fetch.packed_patch(dest), '9.9.9.2')
+        note = (dest / 'SOURCE.txt').read_text(encoding='utf-8')
+        self.assertIn('Таблицы игры 9.9.9.2 из установленного клиента Steam, без загрузки', note)
+        self.assertIn('индекс пакетов 77 байт', note)
+        self.assertIn('Загрузки не было', note)
+        self.assertNotIn('Скачано с', note)
+        self.assertIn('установленный клиент Steam (без загрузки)', note)
+        res = json.loads(out.strip().splitlines()[-1])
+        self.assertEqual((res['patch'], res['downloaded']['index'], res['downloaded']['cdn'], res['steam']),
+                         ('9.9.9.2', 0, 0, str(game)))
+        self.calls.clear()
+        code, out = self.run_main(self.args('--steam', str(game)))
+        self.assertEqual((code, self.calls), (refresh.USAGE, []), out)
+        code, out = self.run_main(self.args('--steam', str(game / 'nowhere'), '--patch', '9.9.9.3'))
+        self.assertEqual((code, self.calls), (refresh.USAGE, []), out)
 
     def test_soft_columns_on_the_whole_path(self):
         """Схема знает мягкие столбцы — они в запросе и в таблице зон тем же видом, что Connections (список номеров

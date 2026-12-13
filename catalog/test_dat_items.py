@@ -104,7 +104,8 @@ def sample():
             {'SoulCore': 1, 'StatCategory': 1, 'Stats': [5], 'StatsValues': [3]},
             {'SoulCore': 1, 'StatCategory': 4, 'Stats': [6], 'StatsValues': [1]},
             {'SoulCore': 1, 'StatCategory': 0, 'Stats': [], 'StatsValues': []}),
-        'Words': rows({'Text': 'Astramentis'}, {'Text': 'Rise of the Phoenix'}),
+        # Text2 — название, которое показывает игра; пустое — берётся Text
+        'Words': rows({'Text': 'Astramentiss', 'Text2': 'Astramentis'}, {'Text': 'Rise of the Phoenix', 'Text2': ''}),
         'UniqueStashTypes': rows({'Id': 'Amulet'}, {'Id': 'Shield'}),
         'UniqueStashLayout': rows({'WordsKey': 0, 'ItemVisualIdentityKey': 8, 'UniqueStashTypesKey': 0, 'IsAlternateArt': False},
                                   {'WordsKey': 1, 'ItemVisualIdentityKey': 5, 'UniqueStashTypesKey': 1, 'IsAlternateArt': True}),
@@ -329,7 +330,7 @@ class SampleTables(unittest.TestCase):
         u = self.files['uniques.json']
         self.assertEqual(u, {
             '0': {'is_alternate_art': False, 'item_class': 'Amulet', 'name': 'Astramentis',
-                  'visual_identity': {'dds_file': 'Art/2DItems/Thing8.dds'}},
+                  'visual_identity': {'dds_file': 'Art/2DItems/Thing8.dds'}, 'ref_name': 'Astramentiss'},
             '1': {'is_alternate_art': True, 'item_class': 'Shield', 'name': 'Rise of the Phoenix',
                   'visual_identity': {'dds_file': 'Art/2DItems/Thing5.dds'}}})
 
@@ -357,6 +358,14 @@ class SampleTables(unittest.TestCase):
         self.assertEqual(uniques['Astramentis'], {'class': 'Amulet', 'art': 'Art/2DItems/Thing8', 'bases': [],
                                                   'icon': 'uniq-thing8'})
         self.assertNotIn('Rise of the Phoenix', uniques)                       # другой рисунок того же предмета
+        # таблицы Exiled Exchange 2 зовут уникальный внутренним словом (refName), игра показывает другое название:
+        # базы и имя на языке находятся по слову, даже когда рисунок записи другой
+        ee2 = lambda **row: json.dumps(dict({'namespace': 'UNIQUE', 'refName': 'Astramentiss', 'icon': 'x/Other.png'}, **row),
+                                       ensure_ascii=False)
+        named, langs = build.build_uniques(self.files['uniques.json'], {
+            'en': ee2(name='Astramentis', unique={'base': 'Stellar Amulet'}), 'ru': ee2(name='Астраментис')})
+        self.assertEqual(named['Astramentis']['bases'], ['Stellar Amulet'])
+        self.assertEqual(langs['ru'], {'Астраментис': 'Astramentis'})
         self.assertEqual(build.build_class_names(self.files['item_classes.json'], bases)['TowerShield'], 'Tower Shields')
 
     def test_shape(self):

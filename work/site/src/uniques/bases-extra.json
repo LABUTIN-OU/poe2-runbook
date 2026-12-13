@@ -1,6 +1,6 @@
 {
  "about": "Базы вне каталога игры, на которых стоят уникальные предметы: выжимка из catalog/sources/<версия>/base_items.json (в открытый репозиторий сырая таблица не идёт). Пишет data.py; руками не править.",
- "version": "0.5.5.10",
+ "version": "1.0.0.2-early",
  "bases": {
   "AbyssAugment": [
    "Metadata/Items/TowerAugment/AbyssAugment",
@@ -9,8 +9,7 @@
     "item_class": "TowerAugmentation",
     "drop_level": 65,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletAbyss.dds",
-     "id": "TowerAugmentAbyss"
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletAbyss.dds"
     }
    }
   ],
@@ -21,8 +20,7 @@
     "item_class": "TowerAugmentation",
     "drop_level": 65,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBreach.dds",
-     "id": "TowerAugmentBreach_"
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBreach.dds"
     }
    }
   ],
@@ -33,8 +31,7 @@
     "item_class": "TowerAugmentation",
     "drop_level": 65,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletDelirium.dds",
-     "id": "TowerAugmentDelirium"
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletDelirium.dds"
     }
    }
   ],
@@ -45,8 +42,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 12,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/ThawingCharm.dds",
-     "id": "FourCharm1"
+     "dds_file": "Art/2DItems/Charms/Basetypes/ThawingCharm.dds"
     }
    }
   ],
@@ -57,8 +53,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 5,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/TopazCharm.dds",
-     "id": "FourCharm10"
+     "dds_file": "Art/2DItems/Charms/Basetypes/TopazCharm.dds"
     }
    }
   ],
@@ -69,8 +64,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 40,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/AmethystCharm.dds",
-     "id": "FourCharm11__"
+     "dds_file": "Art/2DItems/Charms/Basetypes/AmethystCharm.dds"
     }
    }
   ],
@@ -81,8 +75,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 50,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/GoldenCharm.dds",
-     "id": "FourCharm12"
+     "dds_file": "Art/2DItems/Charms/Basetypes/GoldenCharm.dds"
     }
    }
   ],
@@ -93,8 +86,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 18,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/StaunchingCharm.dds",
-     "id": "FourCharm2__"
+     "dds_file": "Art/2DItems/Charms/Basetypes/StaunchingCharm.dds"
     }
    }
   ],
@@ -105,8 +97,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 24,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/AntidoteCharm.dds",
-     "id": "FourCharm3_"
+     "dds_file": "Art/2DItems/Charms/Basetypes/AntidoteCharm.dds"
     }
    }
   ],
@@ -117,8 +108,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 32,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/DousingCharm.dds",
-     "id": "FourCharm4_"
+     "dds_file": "Art/2DItems/Charms/Basetypes/DousingCharm.dds"
     }
    }
   ],
@@ -129,8 +119,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 32,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/GroundingCharm.dds",
-     "id": "FourCharm5"
+     "dds_file": "Art/2DItems/Charms/Basetypes/GroundingCharm.dds"
     }
    }
   ],
@@ -141,8 +130,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 8,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/StoneCharm.dds",
-     "id": "FourCharm6"
+     "dds_file": "Art/2DItems/Charms/Basetypes/StoneCharm.dds"
     }
    }
   ],
@@ -153,8 +141,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 10,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/SilverCharm.dds",
-     "id": "FourCharm7"
+     "dds_file": "Art/2DItems/Charms/Basetypes/SilverCharm.dds"
     }
    }
   ],
@@ -165,8 +152,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 5,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/RubyCharm.dds",
-     "id": "FourCharm8"
+     "dds_file": "Art/2DItems/Charms/Basetypes/RubyCharm.dds"
     }
    }
   ],
@@ -177,8 +163,7 @@
     "item_class": "UtilityFlask",
     "drop_level": 5,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Charms/Basetypes/SapphireCharm.dds",
-     "id": "FourCharm9"
+     "dds_file": "Art/2DItems/Charms/Basetypes/SapphireCharm.dds"
     }
    }
   ],
@@ -189,8 +174,7 @@
     "item_class": "LifeFlask",
     "drop_level": 40,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskLife07.dds",
-     "id": "FourFlaskLife7_"
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskLife07.dds"
     }
    }
   ],
@@ -201,8 +185,7 @@
     "item_class": "LifeFlask",
     "drop_level": 60,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskLife09.dds",
-     "id": "FourFlaskLife9"
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskLife09.dds"
     }
    }
   ],
@@ -213,8 +196,7 @@
     "item_class": "ManaFlask",
     "drop_level": 40,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana07.dds",
-     "id": "FourFlaskMana7_"
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana07.dds"
     }
    }
   ],
@@ -225,8 +207,7 @@
     "item_class": "ManaFlask",
     "drop_level": 50,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana08.dds",
-     "id": "FourFlaskMana8_"
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana08.dds"
     }
    }
   ],
@@ -237,8 +218,7 @@
     "item_class": "ManaFlask",
     "drop_level": 60,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana09.dds",
-     "id": "FourFlaskMana9"
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana09.dds"
     }
    }
   ],
@@ -249,80 +229,7 @@
     "item_class": "TowerAugmentation",
     "drop_level": 65,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletGeneric.dds",
-     "id": "TowerAugmentGeneric_"
-    }
-   }
-  ],
-  "JewelDex": [
-   "Metadata/Items/Jewels/JewelDex",
-   {
-    "name": "Emerald",
-    "item_class": "Jewel",
-    "drop_level": 20,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Jewels/EmeraldJewel.dds",
-     "id": "JewelDex"
-    }
-   }
-  ],
-  "JewelDiamond": [
-   "Metadata/Items/Jewels/JewelDiamond",
-   {
-    "name": "Diamond",
-    "item_class": "Jewel",
-    "drop_level": 20,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Jewels/DiamondJewel.dds",
-     "id": "JewelDiamond"
-    }
-   }
-  ],
-  "JewelInt": [
-   "Metadata/Items/Jewels/JewelInt",
-   {
-    "name": "Sapphire",
-    "item_class": "Jewel",
-    "drop_level": 20,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Jewels/SapphireJewel.dds",
-     "id": "JewelInt"
-    }
-   }
-  ],
-  "JewelRadiusDiamond": [
-   "Metadata/Items/Jewels/JewelRadiusDiamond",
-   {
-    "name": "Time-Lost Diamond",
-    "item_class": "Jewel",
-    "drop_level": 20,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Jewels/TimelostDiamondJewel.dds",
-     "id": "JewelRadiusDiamond"
-    }
-   }
-  ],
-  "JewelStr": [
-   "Metadata/Items/Jewels/JewelStr",
-   {
-    "name": "Ruby",
-    "item_class": "Jewel",
-    "drop_level": 20,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Jewels/RubyJewel.dds",
-     "id": "JewelStr"
-    }
-   }
-  ],
-  "JewelTimeless": [
-   "Metadata/Items/Jewels/JewelTimeless",
-   {
-    "name": "Timeless Jewel",
-    "item_class": "Jewel",
-    "drop_level": 20,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Jewels/Timeless.dds",
-     "id": "JewelTimeless"
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletGeneric.dds"
     }
    }
   ],
@@ -333,8 +240,7 @@
     "item_class": "TowerAugmentation",
     "drop_level": 65,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBoss.dds",
-     "id": "TowerAugmentMapBoss__"
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBoss.dds"
     }
    }
   ],
@@ -345,8 +251,7 @@
     "item_class": "TowerAugmentation",
     "drop_level": 65,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletRitual.dds",
-     "id": "TowerAugmentRitual"
+     "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletRitual.dds"
     }
    }
   ],
@@ -357,8 +262,7 @@
     "item_class": "Relic",
     "drop_level": 1,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Relics/RelicBase1x3.dds",
-     "id": "SanctumRelic1x3"
+     "dds_file": "Art/2DItems/Relics/RelicBase1x3.dds"
     }
    }
   ],
@@ -369,8 +273,7 @@
     "item_class": "Relic",
     "drop_level": 65,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Relics/RelicBase1x4.dds",
-     "id": "SanctumRelic1x4"
+     "dds_file": "Art/2DItems/Relics/RelicBase1x4.dds"
     }
    }
   ],
@@ -381,8 +284,7 @@
     "item_class": "Relic",
     "drop_level": 1,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Relics/RelicBase2x1.dds",
-     "id": "SanctumRelic2x1"
+     "dds_file": "Art/2DItems/Relics/RelicBase2x1.dds"
     }
    }
   ],
@@ -393,8 +295,7 @@
     "item_class": "Relic",
     "drop_level": 1,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Relics/RelicBase3x1.dds",
-     "id": "SanctumRelic3x1"
+     "dds_file": "Art/2DItems/Relics/RelicBase3x1.dds"
     }
    }
   ],
@@ -405,8 +306,7 @@
     "item_class": "Relic",
     "drop_level": 65,
     "visual_identity": {
-     "dds_file": "Art/2DItems/Relics/RelicBase4x1.dds",
-     "id": "SanctumRelic4x1"
+     "dds_file": "Art/2DItems/Relics/RelicBase4x1.dds"
     }
    }
   ]

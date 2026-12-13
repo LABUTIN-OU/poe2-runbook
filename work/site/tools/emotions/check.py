@@ -8,14 +8,18 @@
      на других языках, «Эмоции» в шапке отмечены как текущее место;
   2. рецепты страницы равны дереву GGG, прочитанному здесь заново (planner/static/tree.json, раздел anoint): у каждой
      строки те же три эмоции в том же порядке; строк столько же, сколько рецептов; число под заголовком — число строк;
-  3. название узла — как в каталоге на языке страницы, строки «Даёт» — как в treestats этого языка;
+  3. название узла — как в таблице узлов игры (catalog/sources: PassiveSkills) на языке страницы и как в слое языка
+     каталога там, где слой этот узел знает (в 1.0 слой знает 865 узлов из 960); в выгрузке без catalog/sources — только
+     со слоем, и что вместо названия не стоит id узла; строки «Даёт» — как в treestats;
   4. подпись «с T…» стоит под эмоцией, которая падает не на любых картах (каталог: emotions.json), и только под ней;
      тир строки (data-t, по нему работают кнопки карт) — наибольший из её эмоций;
   5. каждая картинка страницы лежит в сборке; у каждого узла с рисунком в выгрузке GGG — иконка;
   6. самоцветы: 13 эмоций и 13 древних на каждом языке; русские строки слово в слово равны переписанным вручную с
-     poe2db (jewels_ru_poe2db.json) — независимая сверка перевода описаниями свойств игры;
+     poe2db (jewels_ru_poe2db.json) — независимая сверка перевода описаниями свойств игры (три одинаковые строки без
+     строки алмаза страница показывает одной строкой для любого самоцвета — так их и сравнивает);
   7. нет слов чужого языка: на нерусских страницах раздела — кириллицы.
 Выход: 0 — всё сходится; иначе перечень расхождений (не больше 40 на вид)."""
+import gzip
 import html as htmllib
 import json
 import re
@@ -33,7 +37,15 @@ TAG = re.compile(r'<[^>]+>')
 
 
 def text(fragment):
-    return htmllib.unescape(TAG.sub('', fragment)).replace('\xa0', ' ')
+    """Текст куска страницы; <br> (свойство самоцвета в две строки) — перевод строки."""
+    return htmllib.unescape(TAG.sub('', fragment.replace('<br>', '\n'))).replace('\xa0', ' ')
+
+
+def page_model(cells):
+    """Строки самоцвета так, как их ставит страница: три одинаковые без строки алмаза — одна строка «any»."""
+    if 'any' not in cells and 'diamond' not in cells and cells.get('ruby') == cells.get('sapphire') == cells.get('emerald'):
+        return {'any': cells['ruby']}
+    return cells
 
 
 def main(argv):
@@ -46,12 +58,27 @@ def main(argv):
     drops = json.loads((cat / 'emotions.json').read_text(encoding='utf-8'))
     ggg = json.loads((project / 'treedata' / 'ggg' / 'data.json').read_text(encoding='utf-8'))['nodes']
     hand = json.loads((Path(__file__).resolve().parent / 'jewels_ru_poe2db.json').read_text(encoding='utf-8'))
+    # таблица узлов игры лежит в catalog/sources; в выгрузке для открытого репозитория её нет — тогда названия сверяются
+    # только со слоем каталога (и что вместо названия не стоит id узла), о чём проверка говорит в последней строке
+    current = project / 'catalog' / 'sources' / 'current.txt'
+    table = (project / 'catalog' / 'sources' / current.read_text(encoding='utf-8').strip() / 'dat' / 'PassiveSkills.json.gz'
+             if current.is_file() else None)
+    passive = (json.loads(gzip.decompress(table.read_bytes()).decode('utf-8'))['columns']
+               if table and table.is_file() else None)
+    graph = {str(g): k for k, g in enumerate(passive['PassiveSkillGraphId'])} if passive else {}
     full = {name.replace(' ', ''): name for name in drops}
     key = {gid: full[gid].split()[-1].lower() for gid in LADDER + POTENT}
     tier = {key[gid]: (0 if drops[full[gid]] < 65 else drops[full[gid]] - 64) for gid in LADDER}
     # дерево заново: адрес строки -> (id узла, рецепт ключами эмоций)
+    # данные раздела должны быть от того же дерева: после новой версии игры сначала data.py
+    stale = sorted({n['id'] for n in data['nodes']} ^ set(geo['nodes']))
+    if stale:
+        print('данные раздела (data-%s.json) не от этого дерева: %d узлов есть только в одном из двух (%s) — сначала '
+              'python -I -X utf8 work/site/tools/emotions/data.py <проект>, затем сборка'
+              % (data['version'], len(stale), ', '.join(stale[:5])))
+        return 1
     want = {n['slug']: (n['id'], [key[geo['emotions'][i]] for i in geo['nodes'][n['id']][1]]) for n in data['nodes']}
-    assert len(want) == len(geo['nodes']), 'в данных раздела не все узлы дерева'
+    assert len(want) == len(geo['nodes']), 'два узла с одним адресом строки в данных раздела'
     bad, checked = {}, [0, 0, 0]
 
     def say(kind, line):
@@ -90,7 +117,7 @@ def main(argv):
                                         ('lost', main_html[main_html.index('id="lost"'):])):
                         for item, row in zip(data['jewels'][part], re.findall(r'<li class="jw-row">(.*?)</ul></li>', chunk, re.S)):
                             english = ('Ancient ' if part == 'lost' else '') + next(e['en'] for e in data['emotions'] if e['key'] == item['emotion'])
-                            cells = hand[part][english]
+                            cells = page_model(hand[part][english])
                             lines = re.findall(r'<li class="jl( jalt)?" data-j="([a-z ]+)"[^>]*><span class="jg">.*?</span>'
                                                r'<span class="pos">([^<]*)</span><span class="jt">(.*?)</span></li>', row, re.S)
                             got = {}
@@ -124,8 +151,15 @@ def main(argv):
                     say('tiers', '%s %s: тир строки %s' % (code, slug, t))
                 skill = str(geo['nodes'][nid][0])
                 name = text(re.search(r'<span class="map-name">(.*?)</span>', node).group(1))
-                if name != (layer.get(skill) or name):
-                    say('names', '%s %s: название «%s», в каталоге «%s»' % (code, slug, name, layer.get(skill)))
+                if passive:
+                    k = graph.get(skill)
+                    game = (passive['Name'][code][k] or '').strip() if k is not None else None
+                    if not game or name != game:
+                        say('names', '%s %s: название «%s», в таблице узлов игры «%s»' % (code, slug, name, game))
+                if skill in layer and name != layer[skill].strip():
+                    say('names', '%s %s: название «%s», в каталоге «%s»' % (code, slug, name, layer[skill]))
+                if name == nid:
+                    say('names', '%s %s: вместо названия — id узла' % (code, slug))
                 lines = [text(x) for x in re.findall(r'<span class="st">(.*?)</span>(?=<span class="st">|$)', gives, re.S)]
                 if lines != stats.get(nid):
                     say('names', '%s %s: строки «Даёт» %s, в treestats %s' % (code, slug, lines, stats.get(nid)))
@@ -141,6 +175,8 @@ def main(argv):
         return 1
     print('section «Жидкие эмоции»: %d pages in %d languages, %d recipe rows compared with the tree, %d jewel lines '
           'compared with poe2db — all right' % (checked[0], len(data['langs']), checked[1], checked[2]))
+    print('node names compared with %s' % ('the game table PassiveSkills and the catalogue layer' if passive else
+                                           'the catalogue layer only: no catalog/sources here (an export)'))
     return 0
 
 

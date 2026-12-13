@@ -5,10 +5,12 @@
 
 Проверка не читает data-<версия>.json: способ получения каждого предмета она выводит сама — из таблицы вики, каталога
 игры и файла баз, а строки свойств берёт прямо из poe2db.json. Что сверяется на странице каждого языка:
-  каждый предмет вики, который есть в игре, стоит на странице ровно один раз и в своей таблице;
+  каждый предмет вики, который есть в игре, стоит на странице ровно один раз и в своей таблице — под названием, как его
+  пишет игра (src/uniques/game-names.json); уникальный игры, которого в вики нет, — в таблице источников;
   предмет босса — не в таблице сферы; предмет на базе, что белой не падает, — не в таблице сферы;
   строки «Даёт» вместе со свойствами базы слева — ровно строки карточки poe2db на этом языке (без служебных);
-  название — как на карточке; подпись «уровень предмета от N» — там и только там, где уровень вики выше уровня базы;
+  название — как пишет игра на этом языке (нет его в файле названий — как на карточке); база — с карточки poe2db, если
+  та называет другую, чем вики; подпись «уровень предмета от N» — там и только там, где уровень вики выше уровня базы;
   у каждой картинки и у каждой ссылки на босса есть файл в сборке;
   под заголовком стоит одна строка «N предметов · игра X.Y.Z»: число — по источникам, версия игры — та, по данным
   которой раздел собран (src/uniques/current.txt, первые три числа), словами этого языка.
@@ -27,6 +29,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data as source  # noqa: E402  читает те же файлы-источники; data-<версия>.json здесь не открывается
 
 LANGS = source.LANGS
+JOINS = {}                       # разрывы строк внутри свойства: тот же разбор, что у data.py
+BASE_OWN = {}                    # строки самой базы по карточкам poe2db: {база: {язык: строки}}
+SOURCE_GLUE = []                 # склейки слов в самом тексте карточки poe2db: называются в конце, расхождением не считаются
 DIRS = {lang: ('' if lang == 'en' else lang + '/') for lang in LANGS}
 
 
@@ -35,10 +40,11 @@ def text_of(fragment):
 
 
 def expected():
-    """{slug: {en, way, need}} — по вики, каталогу и файлу баз; плюс карточки poe2db."""
+    """{slug: {en, way, need, page}} — по вики, названиям игры, каталогу и файлу баз; плюс карточки poe2db."""
     game = source.Game()
     _, wiki = source.read_wiki()
     wiki_bases = source.read_wiki_bases()
+    names = source.Names(json.loads((SRC / 'sources.json').read_text(encoding='utf-8')).get('wiki_names') or {})
     fetched = json.loads((SRC / 'poe2db.json').read_text(encoding='utf-8'))
     cards = {lang: {c['page']: c for c in fetched['langs'][lang]} for lang in LANGS}
     page_of = {c['name']: c['page'] for c in fetched['langs']['en']}
@@ -46,24 +52,44 @@ def expected():
     for lang in LANGS:
         for page in cards[lang]:
             by_plain.setdefault(source.plain(page), page)
+    pictures = [ROOT / 'planner' / 'static' / 'icons', SRC / 'orig', SRC / 'pics']
+    drawn = lambda icon: bool(icon) and any((d / (icon + '.webp')).is_file() for d in pictures)
+
+    def picture(english, card):
+        icon = (game.uniques.get(english) or {}).get('icon') or ''
+        if not icon and card and card.get('art'):
+            icon = 'uniq-' + card['art'].rsplit('/', 1)[-1].lower()
+        return drawn(icon)
+
     want = {}
     for row in wiki:
-        if not row['live'] or source.slug(row['en']) in want:
-            continue
-        page = page_of.get(row['en']) or by_plain.get(source.plain(row['en']))
+        english = names.of(row['en']) if row['live'] else None
+        if not english or source.slug(english) in want:
+            continue                                            # убран, не в игре или уже стоит
+        page = page_of.get(english) or page_of.get(row['en']) or by_plain.get(source.plain(english)) or by_plain.get(source.plain(row['en']))
         same = [r for r in wiki if r['live'] and r['en'] == row['en']]
         en_card = cards['en'].get(page) if page else None
         pick = row
         if len({r['tail'] for r in same}) > 1 and en_card:
             pick = next((r for r in same if (game.base(r['tail'], wiki_bases) or {}).get('en') == en_card['base']), row)
         base = game.base(pick['tail'], wiki_bases)
+        if base is None and en_card and en_card.get('base'):
+            base = game.base('?:' + en_card['base'], wiki_bases)   # базы вики в игре нет — база с карточки
         known = page is not None and any(page in cards[lang] for lang in LANGS)
-        if base is None or (not known and not (game.uniques.get(row['en']) or {}).get('icon')):
+        if base is None or (not known and not picture(english, en_card)):
             continue                                            # о предмете известно одно название — на странице его нет
         way = 'source' if pick['restricted'] else 'orb' if base['white'] else 'drop'
         need = pick['level'] if way == 'orb' and pick['level'] and pick['level'] > base['level'] else None
-        want[source.slug(row['en'])] = {'en': row['en'], 'way': way, 'need': need, 'page': page}
-    return want, cards
+        want[source.slug(english)] = {'en': english, 'way': way, 'need': need, 'page': page, 'base': base['en']}
+    # уникальные игры, которых в вики нет ни одной строкой: откуда — неизвестно, место им — в таблице источников
+    for english in names.unlisted(wiki):
+        page = page_of.get(english) or by_plain.get(source.plain(english)) or by_plain.get(source.plain(names.known[english]['text']))
+        known = page is not None and any(page in cards[lang] for lang in LANGS)
+        if source.slug(english) in want or (not known and not picture(english, cards['en'].get(page) if page else None)):
+            continue
+        card = cards['en'].get(page) if page else None
+        want[source.slug(english)] = {'en': english, 'way': 'source', 'need': None, 'page': page, 'base': (card or {}).get('base') or ''}
+    return want, cards, names
 
 
 def rows_of(page):
@@ -89,7 +115,7 @@ def rows_of(page):
     return found, twice
 
 
-def check_lang(lang, want, cards, words, plant, game):
+def check_lang(lang, want, cards, words, plant, game, names):
     path = OUT / DIRS[lang] / 'uniques' / 'index.html'
     if not path.is_file():
         return ['%s: нет страницы %s' % (lang, path)], 0
@@ -122,6 +148,7 @@ def check_lang(lang, want, cards, words, plant, game):
             bad.append('%s: в строке под заголовком не число предметов по источникам (%d): «%s»' % (lang, len(want), metas[0]))
     need_word = words['need_level'].split('{n}')[0].strip()
     lines_checked = 0
+    in_source = SOURCE_GLUE
     for slug, row in found.items():
         exp = want.get(slug)
         if not exp:
@@ -130,25 +157,40 @@ def check_lang(lang, want, cards, words, plant, game):
             bad.append('%s: «%s» в таблице %s, а по источникам — %s' % (lang, exp['en'], row['way'], exp['way']))
         card = cards[lang].get(exp['page']) if exp['page'] else None
         if card:
-            if lang != 'en' and row['name'] != card['name']:
-                bad.append('%s: «%s» назван «%s», на карточке «%s»' % (lang, exp['en'], row['name'], card['name']))
+            said = text_of(names.local(lang, exp['en']) or card['name'])      # пробелы — как их читает text_of
+            if lang != 'en' and row['name'] != said:
+                bad.append('%s: «%s» назван «%s», а в игре — «%s»' % (lang, exp['en'], row['name'], said))
             # строки карточки — тем же разбором, что и у data.py: служебные не берутся, повтор показан один раз,
             # свойство в две строки делится по английской карточке, отметка «Осквернено» — последняя строка
             en_card = cards['en'].get(exp['page'])
-            base_own, own_lines, _ = source.split_lines(card, en_card, '' if lang in ('ja', 'th') else ' ')
+            base_own, own_lines, _ = source.split_lines(card, en_card, '' if lang in ('ja', 'th') else ' ', JOINS.get(exp['page'], ()))
+            if exp['base'] and en_card.get('base') != exp['base']:
+                # карточка называет другую базу, чем вики: строки базы — с карточки предмета на базе вики
+                base_own = (BASE_OWN.get(exp['base']) or {}).get(lang, [])
             real = base_own + own_lines
             shown = (row['own'] if row['way'] == 'orb' else []) + row['lines']
-            # строчная буква, за ней сразу заглавная и снова строчная: две строки карточки склеились в одну
+            # строчная буква, за ней сразу заглавная и снова строчная: две строки карточки склеились в одну. Если же
+            # строка слово в слово равна строке карточки, склейка — в самом тексте источника (poe2db ставит слово-подсказку
+            # без пробела: «свирепости<span>Rage</span>»): браузер покажет её так же, разбор ни при чём — она называется
+            # отдельно и расхождением не считается
+            raw = {text_of(x) for x in card['lines']} | {text_of(x) for x, _ in card['implicit']}
             glued = [x for x in shown if re.search(r'[a-zа-яё][A-ZА-ЯЁ][a-zа-яё]', x)]
-            if glued and lang in ('ru', 'en', 'de', 'es', 'fr', 'pt'):
-                bad.append('%s: «%s»: слова склеены: %s' % (lang, exp['en'], glued[0][:80]))
+            if lang in ('ru', 'en', 'de', 'es', 'fr', 'pt'):
+                for x in glued:
+                    if x in raw:
+                        in_source.append('%s: «%s»: %s' % (lang, exp['en'], x[:80]))
+                    else:
+                        bad.append('%s: «%s»: слова склеены: %s' % (lang, exp['en'], x[:80]))
+                        break
             if sorted(shown) != sorted(real):
                 bad.append('%s: «%s»: строки страницы не равны карточке (%d против %d): %s' % (
                     lang, exp['en'], len(shown), len(real), sorted(set(shown) ^ set(real))[:2]))
             lines_checked += len(real)
             if not real and not row['states']:
                 bad.append('%s: «%s»: строк нет и состояние не названо' % (lang, exp['en']))
-        elif row['lines'] or not row['states']:
+        elif lang != 'en' and names.local(lang, exp['en']) and row['name'] != names.local(lang, exp['en']):
+            bad.append('%s: «%s» назван «%s», а в игре — «%s»' % (lang, exp['en'], row['name'], names.local(lang, exp['en'])))
+        if not card and (row['lines'] or not row['states']):
             bad.append('%s: «%s»: карточки нет, а на странице %d строк свойств' % (lang, exp['en'], len(row['lines'])))
         if row['english'] and row['english'] != exp['en']:
             bad.append('%s: «%s»: английское название на странице — «%s»' % (lang, exp['en'], row['english']))
@@ -170,14 +212,16 @@ def check_lang(lang, want, cards, words, plant, game):
 
 def main():
     plant = sys.argv[sys.argv.index('--plant') + 1] if '--plant' in sys.argv else ''
-    want, cards = expected()
+    want, cards, names = expected()
+    JOINS.update(source.continuations(cards))
+    BASE_OWN.update(source.own_lines_of_bases(cards, JOINS))
     # версия игры, по данным которой собран раздел: первые три числа версии данных (0.5.5.10 → 0.5.5)
     game = '.'.join((SRC / 'current.txt').read_text(encoding='utf-8').strip().split('.')[:3])
     bad, total = [], 0
     for lang in LANGS:
         words_path = SRC / ('words.%s.json' % lang)
         words = json.loads((words_path if words_path.is_file() else SRC / 'words.en.json').read_text(encoding='utf-8'))['words']
-        problems, n = check_lang(lang, want, cards, words, plant, game)
+        problems, n = check_lang(lang, want, cards, words, plant, game, names)
         bad += problems
         total += n
     ways = {w: sum(v['way'] == w for v in want.values()) for w in ('orb', 'drop', 'source')}
@@ -190,6 +234,8 @@ def main():
         raise SystemExit('подложенная ошибка «%s» НЕ поймана' % plant)
     for line in bad[:40]:
         print('  ! ' + line)
+    for line in sorted(set(SOURCE_GLUE)):
+        print('  · в тексте источника слова без пробела (так показывает и poe2db): ' + line)
     if bad:
         raise SystemExit('%d расхождений' % len(bad))
     print('раздел сходится с источниками')

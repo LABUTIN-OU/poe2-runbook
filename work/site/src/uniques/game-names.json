@@ -1,0 +1,7412 @@
+{
+ "about": "Названия уникальных предметов, как их пишет игра (таблица Words, столбец Text2 — то, что видно в клиенте; text — внутреннее слово), вкладка тайника (stash; пусто — предмета нет во вкладке уникальных) и названия на языках клиента. Пишет work/site/tools/uniques/names.py; руками не править.",
+ "version": "1.0.0.2",
+ "uniques": {
+  "Ab Aeterno": {
+   "text": "Ab Aeterno",
+   "stash": "Boots",
+   "names": {
+    "ru": "Извечные",
+    "de": "Ab Aeterno",
+    "es": "Ab Aeterno",
+    "fr": "Ab Aeterno",
+    "ja": "永遠から",
+    "ko": "아브 아이테르노",
+    "pt": "Ab Aeterno",
+    "th": "Ab Aeterno"
+   }
+  },
+  "Abyssus": {
+   "text": "Abyssus",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Бездна",
+    "de": "Abyssus",
+    "es": "Abyssus",
+    "fr": "Abyssus",
+    "ja": "アビサス",
+    "ko": "깊은 심연",
+    "pt": "Abyssus",
+    "th": "Abyssus"
+   }
+  },
+  "Adonia's Ego": {
+   "text": "Adonia's Ego",
+   "stash": "Wand",
+   "names": {
+    "ru": "Эго Адонии",
+    "de": "Adonias Ego",
+    "es": "Ego de Adonia",
+    "fr": "Ego d'Adonia",
+    "ja": "アドニアのエゴ",
+    "ko": "아도니아의 자아",
+    "pt": "Ego de Adonia",
+    "th": "Adonia's Ego"
+   }
+  },
+  "Aegis Aurora": {
+   "text": "Aegis Aurora",
+   "stash": "Shield",
+   "names": {
+    "ru": "Эгида Авроры",
+    "de": "Aegis Aurora",
+    "es": "Égida de la aurora",
+    "fr": "Égide de l'aurore",
+    "ja": "イージス・オーロラ",
+    "ko": "비호의 오로라",
+    "pt": "Égide Aurora",
+    "th": "Aegis Aurora"
+   }
+  },
+  "Against the Darkness": {
+   "text": "Against the Darkness",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Противление тьме",
+    "de": "Gegen die Dunkelheit",
+    "es": "Contra la oscuridad",
+    "fr": "Contre les Ténèbres",
+    "ja": "闇との対立",
+    "ko": "어둠 저항",
+    "pt": "Contra a Escuridão",
+    "th": "Against the Darkness"
+   }
+  },
+  "Agnar": {
+   "text": "Agnar",
+   "stash": "Sword",
+   "names": {
+    "ru": "Агнар",
+    "de": "Agnar",
+    "es": "Agnar",
+    "fr": "Agnar",
+    "ja": "アグナー",
+    "ko": "아그나",
+    "pt": "Agnar",
+    "th": "Agnar"
+   }
+  },
+  "Ako's Answer": {
+   "text": "Ako's Answer",
+   "stash": "Warstaff",
+   "names": {
+    "ru": "Ответ Ако",
+    "de": "Akos Antwort",
+    "es": "Respuesta de Ako",
+    "fr": "Ako's Answer",
+    "ja": "アコの答え",
+    "ko": "아코의 대답",
+    "pt": "Resposta de Ako",
+    "th": "Ako's Answer"
+   }
+  },
+  "Alkem Eira": {
+   "text": "Alkem Eira",
+   "stash": "Shield",
+   "names": {
+    "ru": "Альким Эира",
+    "de": "Alkem Eira",
+    "es": "Alkem Eira",
+    "fr": "Alkem Eira",
+    "ja": "アルケム・エイラ",
+    "ko": "알켐 에이라",
+    "pt": "Alkem Eira",
+    "th": "Alkem Eira"
+   }
+  },
+  "Alpha's Howl": {
+   "text": "Alpha's Howl",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Вой Альфы",
+    "de": "Heulen des Alphas",
+    "es": "Aullido del alfa",
+    "fr": "Hurlement de l'Alpha",
+    "ja": "アルファの遠吠え",
+    "ko": "우두머리의 울부짖음",
+    "pt": "Uivo do Alfa",
+    "th": "Alpha's Howl"
+   }
+  },
+  "Amor Mandragora": {
+   "text": "Amor Mandragora",
+   "stash": "Talisman",
+   "names": {
+    "ru": "Амор Мандрагора",
+    "de": "Amor Mandragora",
+    "es": "Amor de mandrágora",
+    "fr": "Amor Mandragora",
+    "ja": "マンドラゴラの愛",
+    "ko": "아모르 만드라고라",
+    "pt": "Mandrágora Amor",
+    "th": "Amor Mandragora"
+   }
+  },
+  "Ancestral Arbalest": {
+   "text": "Ancestral Arbalest",
+   "stash": "Crossbow",
+   "names": {
+    "ru": "Арбалет предков",
+    "de": "Armbrustschütze der Ahnen",
+    "es": "Arbalesta ancestral",
+    "fr": "Arbalète ancestrale",
+    "ja": "アンセストラルアルバレスト",
+    "ko": "선대의 쇠뇌",
+    "pt": "Arbalesta Ancestral",
+    "th": "Ancestral Arbalest"
+   }
+  },
+  "Andvarius": {
+   "text": "Andvarius",
+   "stash": "Ring",
+   "names": {
+    "ru": "Андвариус",
+    "de": "Andvarius",
+    "es": "Andvarius",
+    "fr": "Andvarius",
+    "ja": "アンドヴァリアス",
+    "ko": "앤드바리우스",
+    "pt": "Andvarius",
+    "th": "Andvarius"
+   }
+  },
+  "Apep's Supremacy": {
+   "text": "Apep's Supremacy",
+   "stash": "Focii",
+   "names": {
+    "ru": "Главенство Апепа",
+    "de": "Apeps Überlegenheit",
+    "es": "La supremacía de Apep",
+    "fr": "Suprématie d'Apep",
+    "ja": "アペプの優越性",
+    "ko": "아펩의 패권",
+    "pt": "Supremacia de Apep",
+    "th": "Apep's Supremacy"
+   }
+  },
+  "Apron of Emiran": {
+   "text": "Apron of Emiran",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Передник Эмирана",
+    "de": "Schürze von Emiran",
+    "es": "Mandil de Emiran",
+    "fr": "Tablier d'Émiran",
+    "ja": "エミレの前掛け",
+    "ko": "에미란의 앞치마",
+    "pt": "Avental de Emiran",
+    "th": "Apron of Emiran"
+   }
+  },
+  "Arakaali's Gift": {
+   "text": "Arakaali's Gift",
+   "stash": "Charm",
+   "names": {
+    "ru": "Дар Аракаали",
+    "de": "Arakaalis Geschenk",
+    "es": "Regalo de Arakaali",
+    "fr": "Don d'Arakaali",
+    "ja": "アラカーリの贈り物",
+    "ko": "아라칼리의 선물",
+    "pt": "Dádiva de Arakaali",
+    "th": "Arakaali's Gift"
+   }
+  },
+  "Arvil's Wheel": {
+   "text": "Arvil's Wheel",
+   "stash": "Shield",
+   "names": {
+    "ru": "Колесо Арвила",
+    "de": "Arvils Rad",
+    "es": "Rueda de Arvil",
+    "fr": "Gouvernail d'Arvil",
+    "ja": "アルヴィルの車輪",
+    "ko": "아르빌의 바퀴",
+    "pt": "Roda de Arvil",
+    "th": "Arvil's Wheel"
+   }
+  },
+  "Ashcaller": {
+   "text": "Ashcaller",
+   "stash": "Wand",
+   "names": {
+    "ru": "Призывающий пепел",
+    "de": "Aschenbringer",
+    "es": "Visitante de ceniza",
+    "fr": "Mande-cendres",
+    "ja": "アッシュコーラー",
+    "ko": "재 소환사",
+    "pt": "Despertar das Cinzas",
+    "th": "Ashcaller"
+   }
+  },
+  "Ashrend": {
+   "text": "Ashrend",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Пепел",
+    "de": "Aschefetzen",
+    "es": "Desgarro de cenizas",
+    "fr": "Cendrelambeaux",
+    "ja": "アッシュレンド",
+    "ko": "부서진 잿더미",
+    "pt": "Cinzarrada",
+    "th": "Ashrend"
+   }
+  },
+  "Asphyxia's Wrath": {
+   "text": "Asphyxia's Wrath",
+   "stash": "Quiver",
+   "names": {
+    "ru": "Гнев Асфиксии",
+    "de": "Asphyxias Zorn",
+    "es": "Ira de Asphyxia",
+    "fr": "Courroux d'Asphyxia",
+    "ja": "アスフィクシアの憤怒",
+    "ko": "질식의 진노",
+    "pt": "Ira da Asphyxia",
+    "th": "Asphyxia's Wrath"
+   }
+  },
+  "Assailum": {
+   "text": "Assailum",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Приют агрессора",
+    "de": "Assailum",
+    "es": "Assailum",
+    "fr": "Havrassaut",
+    "ja": "アセイラム",
+    "ko": "공격병동",
+    "pt": "Assailum",
+    "th": "Assailum"
+   }
+  },
+  "Astramentis": {
+   "text": "Astramentis",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Астраментис",
+    "de": "Astramentis",
+    "es": "Astramentis",
+    "fr": "Astramentis",
+    "ja": "アストラメンティス",
+    "ko": "별의 보석",
+    "pt": "Astramentis",
+    "th": "Astramentis"
+   }
+  },
+  "Atsak's Sight": {
+   "text": "Atsak's Sight",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Взор Ацака",
+    "de": "Atsaks Sicht",
+    "es": "Visión de Atsak",
+    "fr": "Vision d'Atsak",
+    "ja": "アツァクの視野",
+    "ko": "아차크의 시야",
+    "pt": "Visão de Atsak",
+    "th": "Atsak's Sight"
+   }
+  },
+  "Atziri's Acuity": {
+   "text": "Atziri's Acuity",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Проницательность Атзири",
+    "de": "Atziris Schärfe",
+    "es": "Agudeza de Atziri",
+    "fr": "Acuité d'Atziri",
+    "ja": "アッツィリの鋭敏さ",
+    "ko": "앗지리의 예리함",
+    "pt": "Acuidade de Atziri",
+    "th": "Atziri's Acuity"
+   }
+  },
+  "Atziri's Contempt": {
+   "text": "Atziri's Contempt",
+   "stash": "Spear",
+   "names": {
+    "ru": "Пренебрежение Атзири",
+    "de": "Atziris Verachtung",
+    "es": "Desprecio de Atziri",
+    "fr": "Mépris d'Atziri",
+    "ja": "アッツィリの軽蔑",
+    "ko": "앗지리의 경멸",
+    "pt": "Desprezo de Atziri",
+    "th": "Atziri's Contempt"
+   }
+  },
+  "Atziri's Disdain": {
+   "text": "Atziri's Disdain",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Презрение Атзири",
+    "de": "Atziris Verachtung",
+    "es": "Desdén de Atziri",
+    "fr": "Dédain d'Atziri",
+    "ja": "アッツィリの軽蔑",
+    "ko": "앗지리의 멸시",
+    "pt": "Desdém de Atziri",
+    "th": "Atziri's Disdain"
+   }
+  },
+  "Atziri's Rule": {
+   "text": "Atziri's Rule",
+   "stash": "Staff",
+   "names": {
+    "ru": "Закон Атзири",
+    "de": "Atziris Macht",
+    "es": "Dictamen de Atziri",
+    "fr": "Souveraineté d'Atziri",
+    "ja": "アッツィリの統治",
+    "ko": "앗지리의 통치",
+    "pt": "Regra de Atziri",
+    "th": "Atziri's Rule"
+   }
+  },
+  "Atziri's Splendour": {
+   "text": "Atziri's Splendour",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Величие Атзири",
+    "de": "Atziris Herrlichkeit",
+    "es": "Esplendor de Atziri",
+    "fr": "Splendeur d'Atziri",
+    "ja": "アッツィリの栄華",
+    "ko": "앗지리의 위풍",
+    "pt": "Esplendor de Atziri",
+    "th": "Atziri's Splendour"
+   }
+  },
+  "Atziri's Step": {
+   "text": "Atziri's Step",
+   "stash": "Boots",
+   "names": {
+    "ru": "Поступь Атзири",
+    "de": "Atziris Schritt",
+    "es": "Pisada de Atziri",
+    "fr": "Allure d'Atziri",
+    "ja": "アッツィリの歩み",
+    "ko": "앗지리의 걸음",
+    "pt": "Passo de Atziri",
+    "th": "Atziri's Step"
+   }
+  },
+  "Aurseize": {
+   "text": "Aurseize",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Златохваты",
+    "de": "Goldgreifer",
+    "es": "Agarre de oro",
+    "fr": "Aurpoigne",
+    "ja": "オアシーズ",
+    "ko": "아우르시즈",
+    "pt": "Apreensão Áurea",
+    "th": "Aurseize"
+   }
+  },
+  "Beacon of Azis": {
+   "text": "Beacon of Azis",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Сигнал Азиса",
+    "de": "Signalfeuer von Azis",
+    "es": "Faro de Azis",
+    "fr": "Signal d'Azis",
+    "ja": "アジスの標",
+    "ko": "아지스의 등불",
+    "pt": "Farol de Azis",
+    "th": "Beacon of Azis"
+   }
+  },
+  "Beetlebite": {
+   "text": "Beetlebite",
+   "stash": "Boots",
+   "names": {
+    "ru": "Жучиный укус",
+    "de": "Käferstich",
+    "es": "Picada de escarabajo",
+    "fr": "Morsure de scarabée",
+    "ja": "ビートルバイト",
+    "ko": "딱정벌레 이빨",
+    "pt": "Mordinseto",
+    "th": "Beetlebite"
+   }
+  },
+  "Beira's Anguish": {
+   "text": "Beira's Anguish",
+   "stash": "Charm",
+   "names": {
+    "ru": "Боль Бейры",
+    "de": "Beiras Qualen",
+    "es": "Angustia de Beira",
+    "fr": "Angoisse de Beira",
+    "ja": "ベイラの苦悶",
+    "ko": "베이라의 비통",
+    "pt": "Angústia de Beira",
+    "th": "Beira's Anguish"
+   }
+  },
+  "Belly of the Beast": {
+   "text": "Belly of the Beast",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Брюхо Зверя",
+    "de": "Wanst der Bestie",
+    "es": "Barriga de la bestia",
+    "fr": "Ventre de la Bête",
+    "ja": "魔獣の腹",
+    "ko": "짐승의 소굴",
+    "pt": "Ventre da Besta",
+    "th": "Belly of the Beast"
+   }
+  },
+  "Belmund's Bandolier": {
+   "text": "Belmund's Bandolier",
+   "stash": "Belt",
+   "names": {
+    "ru": "Бандольер Бельмунда",
+    "de": "Belmunds Patronengurt",
+    "es": "Bandolera de Belmund",
+    "fr": "Cartouchière de Belmund",
+    "ja": "ベルムンドの弾帯",
+    "ko": "벨문드의 탄띠",
+    "pt": "Bandoleira de Belmund",
+    "th": "Belmund's Bandolier"
+   }
+  },
+  "Belmund's Bane": {
+   "text": "Belmund's Bane",
+   "stash": "Dagger",
+   "names": {
+    "ru": "Погибель Бельмунда",
+    "de": "Belmunds Fluch",
+    "es": "Perdición de Belmund",
+    "fr": "Fléau de Belmund",
+    "ja": "ベルムンドの災厄",
+    "ko": "벨문드의 파멸",
+    "pt": "Perdição de Belmund",
+    "th": "Belmund's Bane"
+   }
+  },
+  "Benevolence": {
+   "text": "Benevolence",
+   "stash": "Sword",
+   "names": {
+    "ru": "Благослонность",
+    "de": "Güte",
+    "es": "Benevolencia",
+    "fr": "Bienveillance",
+    "ja": "慈愛",
+    "ko": "자애",
+    "pt": "Benevolência",
+    "th": "Benevolence"
+   }
+  },
+  "Berek's Grip": {
+   "text": "Berek's Grip",
+   "stash": "Ring",
+   "names": {
+    "ru": "Уловка Берека",
+    "de": "Bereks Griff",
+    "es": "Sujeción de Berek",
+    "fr": "Poigne de Berek",
+    "ja": "ベレクの握り",
+    "ko": "베렉의 손아귀",
+    "pt": "Empunhadura de Berek",
+    "th": "Berek's Grip"
+   }
+  },
+  "Berek's Pass": {
+   "text": "Berek's Pass",
+   "stash": "Ring",
+   "names": {
+    "ru": "Прыть Берека",
+    "de": "Bereks Bestehen",
+    "es": "Pase de Berek",
+    "fr": "Col de Berek",
+    "ja": "ベレクの山道",
+    "ko": "베렉의 길",
+    "pt": "Passagem de Berek",
+    "th": "Berek's Pass"
+   }
+  },
+  "Berek's Respite": {
+   "text": "Berek's Respite",
+   "stash": "Ring",
+   "names": {
+    "ru": "Передышка Берека",
+    "de": "Bereks Aufschub",
+    "es": "Alivio de Berek",
+    "fr": "Répit de Berek",
+    "ja": "ベレクの休息",
+    "ko": "베렉의 유예",
+    "pt": "Descanso de Berek",
+    "th": "Berek's Respite"
+   }
+  },
+  "Beyond Reach": {
+   "text": "Beyond Reach",
+   "stash": "Quiver",
+   "names": {
+    "ru": "За гранью",
+    "de": "Unerreichbar",
+    "es": "Más allá del alcance",
+    "fr": "Hors d'atteinte",
+    "ja": "手の届かぬ所",
+    "ko": "요원한 저 너머",
+    "pt": "Além do Alcance",
+    "th": "Beyond Reach"
+   }
+  },
+  "Bijouborne": {
+   "text": "Bijouborne",
+   "stash": "Belt",
+   "names": {
+    "ru": "Цацконосец",
+    "de": "Kleinodträger",
+    "es": "Talle enjoyado",
+    "fr": "Portebijoux",
+    "ja": "ビジューボーン",
+    "ko": "보석박이",
+    "pt": "Joiaúmbria",
+    "th": "Bijouborne"
+   }
+  },
+  "Birth of Fury": {
+   "text": "Birth of Fury",
+   "stash": "Boots",
+   "names": {
+    "ru": "Рождение ярости",
+    "de": "Geburt des Zorns",
+    "es": "Nacimiento de la furia",
+    "fr": "Naissance de la Fureur",
+    "ja": "怒りの誕生",
+    "ko": "광분의 탄생",
+    "pt": "Nascimento da Fúria",
+    "th": "Birth of Fury"
+   }
+  },
+  "Birthright Buckle": {
+   "text": "Birthright Buckle",
+   "stash": "Belt",
+   "names": {
+    "ru": "Пряжка первородства",
+    "de": "Schnalle des Geburtsrechts",
+    "es": "Hebilla heredada",
+    "fr": "Boucle d'héritage",
+    "ja": "遺産のバックル",
+    "ko": "생득권 버클",
+    "pt": "Fivela da Herança",
+    "th": "Birthright Buckle"
+   }
+  },
+  "Bitterbloom": {
+   "text": "Bitterbloom",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Жестокое цветение",
+    "de": "Bittere Blüte",
+    "es": "Brote amargo",
+    "fr": "Fleuramère",
+    "ja": "ビターブルーム",
+    "ko": "독살꽃",
+    "pt": "Amargália",
+    "th": "Bitterbloom"
+   }
+  },
+  "Black Sun Crest": {
+   "text": "Black Sun Crest",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Гребень чёрного солнца",
+    "de": "Krone der schwarzen Sonne",
+    "es": "Cresta del sol negro",
+    "fr": "Crête du Soleil noir",
+    "ja": "黒い太陽の紋章",
+    "ko": "검은 태양 문양",
+    "pt": "Crista do Sol Negro",
+    "th": "Black Sun Crest"
+   }
+  },
+  "Blackbraid": {
+   "text": "Blackbraid",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Чёрное плетение",
+    "de": "Schwarzes Geflecht",
+    "es": "Trenza negra",
+    "fr": "Tressenoire",
+    "ja": "黒い組紐",
+    "ko": "검은끈",
+    "pt": "Trança Negra",
+    "th": "Blackbraid"
+   }
+  },
+  "Blackflame": {
+   "text": "Blackflame",
+   "stash": "Ring",
+   "names": {
+    "ru": "Чёрное пламя",
+    "de": "Schwarzflamme",
+    "es": "Llama negra",
+    "fr": "Noireflamme",
+    "ja": "ブラックフレイム",
+    "ko": "검은화염",
+    "pt": "Chama Negra",
+    "th": "Blackflame"
+   }
+  },
+  "Blackgleam": {
+   "text": "Blackgleam",
+   "stash": "Quiver",
+   "names": {
+    "ru": "Отсвет мрака",
+    "de": "Schwarzglut",
+    "es": "Brillo negro",
+    "fr": "Noirtraits",
+    "ja": "ブラックグリーム",
+    "ko": "검은 섬광",
+    "pt": "Lampejo Negro",
+    "th": "Blackgleam"
+   }
+  },
+  "Blackheart": {
+   "text": "Blackheart",
+   "stash": "Ring",
+   "names": {
+    "ru": "Чёрное сердце",
+    "de": "Schwarzherz",
+    "es": "Corazón negro",
+    "fr": "Cœur noir",
+    "ja": "ブラックハート",
+    "ko": "검은 심장",
+    "pt": "Coração Negro",
+    "th": "Blackheart"
+   }
+  },
+  "Blessed Bonds": {
+   "text": "Blessed Bonds",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Благословенные узы",
+    "de": "Gesegnete Verbindungen",
+    "es": "Vínculos bendecidos",
+    "fr": "Liens bénis",
+    "ja": "祝福されし絆",
+    "ko": "축복받은 유대",
+    "pt": "Vínculos Abençoados",
+    "th": "Blessed Bonds"
+   }
+  },
+  "Blistering Bond": {
+   "text": "Blistering Bond",
+   "stash": "Ring",
+   "names": {
+    "ru": "Жгучий перстень",
+    "de": "Glühender Bund",
+    "es": "Vínculo abrasador",
+    "fr": "Lien ardent",
+    "ja": "焼け付く絆",
+    "ko": "물집을 잡는 결속",
+    "pt": "Pacto Inflamado",
+    "th": "Blistering Bond"
+   }
+  },
+  "Blood Price": {
+   "text": "Blood Price",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Кровавая цена",
+    "de": "Preis des Blutes",
+    "es": "Precio de la sangre",
+    "fr": "Prix du sang",
+    "ja": "血の対価",
+    "ko": "피의 대가",
+    "pt": "Preço Sanguíneo",
+    "th": "Blood Price"
+   }
+  },
+  "Blood of the Warrior": {
+   "text": "Blood of the Warrior",
+   "stash": "Flask",
+   "names": {
+    "ru": "Кровь воина",
+    "de": "Blut des Kriegers",
+    "es": "Sangre del guerrero",
+    "fr": "Sang du Guerrier",
+    "ja": "戦士の血",
+    "ko": "전사의 피",
+    "pt": "Sangue do Guerreiro",
+    "th": "Blood of the Warrior"
+   }
+  },
+  "Bloodbarrier": {
+   "text": "Bloodbarrier",
+   "stash": "Shield",
+   "names": {
+    "ru": "Кровавый заслон",
+    "de": "Blutbarriere",
+    "es": "Barrera de sangre",
+    "fr": "Barrière de sang",
+    "ja": "ブラッドバリア",
+    "ko": "혈장벽",
+    "pt": "Barreira Sangrenta",
+    "th": "Bloodbarrier"
+   }
+  },
+  "Blueflame Bracers": {
+   "text": "Blueflame Bracers",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Браслеты синего пламени",
+    "de": "Blaugeflammte Armschienen",
+    "es": "Brazales llamazulados",
+    "fr": "Brassards Flammebleue",
+    "ja": "蒼炎の籠手",
+    "ko": "푸른불길 팔보호구",
+    "pt": "Braçadeiras da Chamazul",
+    "th": "Blueflame Bracers"
+   }
+  },
+  "Bluetongue": {
+   "text": "Bluetongue",
+   "stash": "Sword",
+   "names": {
+    "ru": "Синее жало",
+    "de": "Blauzunge",
+    "es": "Lengua azul",
+    "fr": "Languebleue",
+    "ja": "青い舌",
+    "ko": "푸른혀",
+    "pt": "Língua Azul",
+    "th": "Bluetongue"
+   }
+  },
+  "Bonemeld": {
+   "text": "Bonemeld",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Слияние костей",
+    "de": "Knochenverschmelzung",
+    "es": "Fusión de huesos",
+    "fr": "Amalgos",
+    "ja": "ボーンメルド",
+    "ko": "뼈결합",
+    "pt": "Ossofusão",
+    "th": "Bonemeld"
+   }
+  },
+  "Bones of Ullr": {
+   "text": "Bones of Ullr",
+   "stash": "Boots",
+   "names": {
+    "ru": "Кости Уллра",
+    "de": "Gebeine des Ullr",
+    "es": "Huesos de Ullr",
+    "fr": "Ossements d'Ullr",
+    "ja": "ウルルの骨",
+    "ko": "울러의 뼈",
+    "pt": "Ossos de Ullr",
+    "th": "Bones of Ullr"
+   }
+  },
+  "Brain Rattler": {
+   "text": "Brain Rattler",
+   "stash": "Mace",
+   "names": {
+    "ru": "Мозготряс",
+    "de": "Hirnschleuder",
+    "es": "Devanador de cerebros",
+    "fr": "Secoueur de Cervelle",
+    "ja": "脳揺らし",
+    "ko": "요동치는 두뇌",
+    "pt": "Sacode-cérebros",
+    "th": "Brain Rattler"
+   }
+  },
+  "Bramblejack": {
+   "text": "Bramblejack",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Колючий панцирь",
+    "de": "Dornenpanzer",
+    "es": "Zarzacoraza",
+    "fr": "Veste de ronces",
+    "ja": "ブランブルジャック",
+    "ko": "가시나무 갑옷",
+    "pt": "Espinhoral",
+    "th": "Bramblejack"
+   }
+  },
+  "Breath of the Mountains": {
+   "text": "Breath of the Mountains",
+   "stash": "Charm",
+   "names": {
+    "ru": "Дыханье гор",
+    "de": "Atem der Berge",
+    "es": "Aire de las montañas",
+    "fr": "Souffle des montagnes",
+    "ja": "山の息吹",
+    "ko": "산맥의 숨결",
+    "pt": "Sopro das Montanhas",
+    "th": "Breath of the Mountains"
+   }
+  },
+  "Briarpatch": {
+   "text": "Briarpatch",
+   "stash": "Boots",
+   "names": {
+    "ru": "Терновники",
+    "de": "Dornenhecke",
+    "es": "Remiendos de espino",
+    "fr": "Rapiéceronces",
+    "ja": "ブライアパッチ",
+    "ko": "가시밭",
+    "pt": "Espinheiro",
+    "th": "Briarpatch"
+   }
+  },
+  "Briskwrap": {
+   "text": "Briskwrap",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Ремни проворства",
+    "de": "Strammriemen",
+    "es": "Peto brioso",
+    "fr": "Vifharnais",
+    "ja": "ブリスクラップ",
+    "ko": "활력의 겉옷",
+    "pt": "Envoltágil",
+    "th": "Briskwrap"
+   }
+  },
+  "Bristleboar": {
+   "text": "Bristleboar",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Ощетинившийся вепрь",
+    "de": "Borstenschwein",
+    "es": "Cuero de jabalí",
+    "fr": "Soie de sanglier",
+    "ja": "毛深い猪",
+    "ko": "가시털멧돼지",
+    "pt": "Javali de Cerdas",
+    "th": "Bristleboar"
+   }
+  },
+  "Bronzebeard": {
+   "text": "Bronzebeard",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Бронзовая борода",
+    "de": "Bronzebart",
+    "es": "Barba de bronce",
+    "fr": "Barbe-de-bronze",
+    "ja": "青銅の髭",
+    "ko": "황동의 턱수염",
+    "pt": "Barba de Bronze",
+    "th": "Bronzebeard"
+   }
+  },
+  "Brutus' Lead Sprinkler": {
+   "text": "Brutus' Lead Sprinkler",
+   "stash": "Mace",
+   "names": {
+    "ru": "Крапило Изувера",
+    "de": "Brutus' Bleiregner",
+    "es": "Rociador de plomo de Brutus",
+    "fr": "Aspergeur de plomb de Brutus",
+    "ja": "ブルータスの鉛のスプリンクラー",
+    "ko": "브루투스의 리드 스프링클러",
+    "pt": "Borrifador de Chumbo de Brutus",
+    "th": "Brutus' Lead Sprinkler"
+   }
+  },
+  "Brynhand's Mark": {
+   "text": "Brynhand's Mark",
+   "stash": "Mace",
+   "names": {
+    "ru": "Клеймо Бринханда",
+    "de": "Brynhands Zeichen",
+    "es": "Marca de Brynhand",
+    "fr": "Marque de Brynhand",
+    "ja": "ブリンハンドの印",
+    "ko": "브린핸드의 징표",
+    "pt": "Marca de Brynhand",
+    "th": "Brynhand's Mark"
+   }
+  },
+  "Bursting Decay": {
+   "text": "Bursting Decay",
+   "stash": "Ring",
+   "names": {
+    "ru": "Взрывное разложение",
+    "de": "Berstender Zerfall",
+    "es": "Descomposición explosiva",
+    "fr": "Décomposition explosive",
+    "ja": "溢れる腐敗",
+    "ko": "터져 나오는 부패",
+    "pt": "Podridão Explosiva",
+    "th": "Bursting Decay"
+   }
+  },
+  "Bushwhack": {
+   "text": "Bushwhack",
+   "stash": "Boots",
+   "names": {
+    "ru": "Кустоломы",
+    "de": "Buschwerk",
+    "es": "Zancada forestal",
+    "fr": "Taillebrousse",
+    "ja": "ブッシュワック",
+    "ko": "덤불 매복",
+    "pt": "Arboscuro",
+    "th": "Bushwhack"
+   }
+  },
+  "Byrnabas": {
+   "text": "Brynabas",
+   "stash": "Belt",
+   "names": {
+    "ru": "Барнабас",
+    "de": "Byrnabas",
+    "es": "Byrnabas",
+    "fr": "Byrnabas",
+    "ja": "バーナバス",
+    "ko": "비르나바스",
+    "pt": "Barnabás",
+    "th": "Byrnabas"
+   }
+  },
+  "Cadiro's Gambit": {
+   "text": "Cadiro's Gambit",
+   "stash": "Quiver",
+   "names": {
+    "ru": "Гамбит Кадиро",
+    "de": "Cadiros Schachzug",
+    "es": "Gambito de Cadiro",
+    "fr": "Manœuvre de Cadiro",
+    "ja": "カディロの賭け",
+    "ko": "카디로의 책략",
+    "pt": "Artimanha de Cadiro",
+    "th": "Cadiro's Gambit"
+   }
+  },
+  "Calgyra's Arc": {
+   "text": "Calgyra's Arc",
+   "stash": "Shield",
+   "names": {
+    "ru": "Дуга Кальгиры",
+    "de": "Calgyras Arkus",
+    "es": "Arco de Calgyra",
+    "fr": "Demi-cercle de Calgyra",
+    "ja": "カルジャイラの弧",
+    "ko": "칼기라의 원호",
+    "pt": "Arco de Calgyra",
+    "th": "Calgyra's Arc"
+   }
+  },
+  "Call of the Brotherhood": {
+   "text": "Call of the Brotherhood",
+   "stash": "Ring",
+   "names": {
+    "ru": "Зов братьев",
+    "de": "Ruf der Bruderschaft",
+    "es": "Llamada de la hermandad",
+    "fr": "Appel de la Confrérie",
+    "ja": "兄弟の証",
+    "ko": "형제의 부름",
+    "pt": "Chamado da Irmandade",
+    "th": "Call of the Brotherhood"
+   }
+  },
+  "Candlemaker": {
+   "text": "Candlemaker",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Свечеделы",
+    "de": "Kerzenmacher",
+    "es": "Fabricante de velas",
+    "fr": "Attise-cierge",
+    "ja": "キャンドルメーカー",
+    "ko": "양초 제작자",
+    "pt": "Fabricante de Velas",
+    "th": "Candlemaker"
+   }
+  },
+  "Carnage Heart": {
+   "text": "Carnage Heart",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Сердце бойни",
+    "de": "Herz des Gemetzels",
+    "es": "Corazón de la matanza",
+    "fr": "Cœur du carnage",
+    "ja": "カーネイジ・ハート",
+    "ko": "학살 심장",
+    "pt": "Coração da Carnificina",
+    "th": "Carnage Heart"
+   }
+  },
+  "Carrion Call": {
+   "text": "Carrion Call",
+   "stash": "Focii",
+   "names": {
+    "ru": "Трупный зов",
+    "de": "Aasruf",
+    "es": "Convocación de carroña",
+    "fr": "Appel de la Charogne",
+    "ja": "死体の呼び声",
+    "ko": "부패하는 부름",
+    "pt": "Chamado da Carniça",
+    "th": "Carrion Call"
+   }
+  },
+  "Cat O' Nine Tails": {
+   "text": "Cat O' Nine Tails",
+   "stash": "Belt",
+   "names": {
+    "ru": "Кошка-девятихвостка",
+    "de": "Neunschwänzige Katze",
+    "es": "Látigo de nueve colas",
+    "fr": "Chat à neuf queues",
+    "ja": "九尾の猫",
+    "ko": "아홉 꼬리 고양이",
+    "pt": "Gato de Nove Vidas",
+    "th": "Cat O' Nine Tails"
+   }
+  },
+  "Chainsting": {
+   "text": "Chainsting",
+   "stash": "Spear",
+   "names": {
+    "ru": "Цепное жало",
+    "de": "Kettenstachel",
+    "es": "Punzada de cadena",
+    "fr": "Piquechaîne",
+    "ja": "チェインスティング",
+    "ko": "사슬침",
+    "pt": "Corrilhão",
+    "th": "Chainsting"
+   }
+  },
+  "Chernobog's Pillar": {
+   "text": "Chernobog's Pillar",
+   "stash": "Shield",
+   "names": {
+    "ru": "Столп Чернобога",
+    "de": "Chernobogs Pfeiler",
+    "es": "Pilar de Chernobog",
+    "fr": "Pilier de Chernobog",
+    "ja": "チェルノボグの柱",
+    "ko": "체르노보그의 기둥",
+    "pt": "Pilar de Chernobog",
+    "th": "Chernobog's Pillar"
+   }
+  },
+  "Chober Chaber": {
+   "text": "Chober Chaber",
+   "stash": "Mace",
+   "names": {
+    "ru": "Стук-Постук",
+    "de": "Chober Chaber",
+    "es": "Chober Chaber",
+    "fr": "Chober Chaber",
+    "ja": "チョーバー・チェバー",
+    "ko": "초버 차버",
+    "pt": "Esmaga-Amassa",
+    "th": "Chober Chaber"
+   }
+  },
+  "Choir of the Storm": {
+   "text": "Choir of the Storm",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Хор бури",
+    "de": "Chor des Sturms",
+    "es": "Coro de la tormenta",
+    "fr": "Chœur de l'Orage",
+    "ja": "嵐の合唱",
+    "ko": "태풍의 합창",
+    "pt": "Coro da Tormenta",
+    "th": "Choir of the Storm"
+   }
+  },
+  "Clear Skies": {
+   "text": "Clear Skies",
+   "stash": "",
+   "names": {
+    "ru": "Ясное небо",
+    "de": "Klarer Himmel",
+    "es": "Cielos despejados",
+    "fr": "Cieux dégagés",
+    "ja": "開けた空",
+    "ko": "맑은 하늘",
+    "pt": "Céu Limpo",
+    "th": "Clear Skies"
+   }
+  },
+  "Cloak of Defiance": {
+   "text": "Cloak of Defiance",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Накидка непокорности",
+    "de": "Umhang des Ungehorsams",
+    "es": "Capa de desafío",
+    "fr": "Manteau de vaillance",
+    "ja": "反抗のクローク",
+    "ko": "저항의 망토",
+    "pt": "Manto do Desafio",
+    "th": "Cloak of Defiance"
+   }
+  },
+  "Cloak of Flame": {
+   "text": "Cloak of Flame",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Накидка пламени",
+    "de": "Umhang der Flammen",
+    "es": "Capa de llamas",
+    "fr": "Manteau de flammes",
+    "ja": "炎のクローク",
+    "ko": "화염의 망토",
+    "pt": "Manto das Chamas",
+    "th": "Cloak of Flame"
+   }
+  },
+  "Coat of Red": {
+   "text": "Coat of Red",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Алый покров",
+    "de": "Blutroter Mantel",
+    "es": "Capa de rojo",
+    "fr": "Manteau de Rouge",
+    "ja": "赤のコート",
+    "ko": "붉은색의 외투",
+    "pt": "Manto de Sangue",
+    "th": "Coat of Red"
+   }
+  },
+  "Collapsing Horizon": {
+   "text": "Collapsing Horizon",
+   "stash": "Warstaff",
+   "names": {
+    "ru": "Рухнувший горизонт",
+    "de": "Einstürzender Horizont",
+    "es": "Horizonte colapsado",
+    "fr": "Horizon vacillant",
+    "ja": "崩壊する地平線",
+    "ko": "무너지는 지평선",
+    "pt": "Horizonte Colapsado",
+    "th": "Collapsing Horizon"
+   }
+  },
+  "Constricting Command": {
+   "text": "Constricting Command",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Удушающее веление",
+    "de": "Fesselndes Kommando",
+    "es": "Comando constrictor",
+    "fr": "Commandement constrictif",
+    "ja": "締め付ける命令",
+    "ko": "목 죄이는 명령",
+    "pt": "Comando Constritor",
+    "th": "Constricting Command"
+   }
+  },
+  "Controlled Metamorphosis": {
+   "text": "Controlled Metamorphosis",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Управляемый метаморфоз",
+    "de": "Kontrollierte Metamorphose",
+    "es": "Metamorfosis controlada",
+    "fr": "Métamorphose contrôlée",
+    "ja": "制御された変質",
+    "ko": "제어된 변형",
+    "pt": "Metamorfose Controlada",
+    "th": "Controlled Metamorphosis"
+   }
+  },
+  "Cornathaum": {
+   "text": "Cornathaum",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Рогатый колпак",
+    "de": "Cornathaum",
+    "es": "Cornathaum",
+    "fr": "Cornathaum",
+    "ja": "コーナサウム",
+    "ko": "코르나타움",
+    "pt": "Chifrador",
+    "th": "Cornathaum"
+   }
+  },
+  "Corona of the Red Sun": {
+   "text": "Corona of the Red Sun",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Корона красного солнца",
+    "de": "Krone der Roten Sonne",
+    "es": "Corona del sol rojo",
+    "fr": "Couronne du Soleil rouge",
+    "ja": "赤き太陽のコロナ",
+    "ko": "붉은 태양의 광환",
+    "pt": "Coroa do Sol Vermelho",
+    "th": "Corona of the Red Sun"
+   }
+  },
+  "Corpsewade": {
+   "text": "Corpsewade",
+   "stash": "Boots",
+   "names": {
+    "ru": "Ядоброды",
+    "de": "Leichenschlurfer",
+    "es": "Cruzada cadavérica",
+    "fr": "Piétine-cadavres",
+    "ja": "コープスウェード",
+    "ko": "시신걸음",
+    "pt": "Passagem dos Cadáveres",
+    "th": "Corpsewade"
+   }
+  },
+  "Cospri's Will": {
+   "text": "Cospri's Will",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Воля Коспри",
+    "de": "Cospris Wille",
+    "es": "Voluntad de Cospri",
+    "fr": "Volonté de Cospri",
+    "ja": "コスプリの意志",
+    "ko": "코스프리의 의지",
+    "pt": "Vontade de Copri",
+    "th": "Cospri's Will"
+   }
+  },
+  "Couture of Crimson": {
+   "text": "Couture of Crimson",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Алое облачение",
+    "de": "Purpurrote Robe",
+    "es": "Costura carmesí",
+    "fr": "Couture sanglante",
+    "ja": "紅のクチュール",
+    "ko": "진홍의 예복",
+    "pt": "Estilo Escarlate",
+    "th": "Couture of Crimson"
+   }
+  },
+  "Coward's Legacy": {
+   "text": "Coward's Legacy",
+   "stash": "Belt",
+   "names": {
+    "ru": "Наследие труса",
+    "de": "Vermächtnis des Feiglings",
+    "es": "El legado del cobarde",
+    "fr": "Héritage du couard",
+    "ja": "臆病者の遺産",
+    "ko": "겁쟁이의 유물",
+    "pt": "Legado do Covarde",
+    "th": "Coward's Legacy"
+   }
+  },
+  "Cracklecreep": {
+   "text": "Cracklecreep",
+   "stash": "Ring",
+   "names": {
+    "ru": "Трескучий пожар",
+    "de": "Schleichendes Knistern",
+    "es": "Estallido repentino",
+    "fr": "Crépitincelle",
+    "ja": "クラックルクリープ",
+    "ko": "살금박살",
+    "pt": "Crepitusgo",
+    "th": "Cracklecreep"
+   }
+  },
+  "Cradle of Blood": {
+   "text": "Cradle of Blood",
+   "stash": "Flask",
+   "names": {
+    "ru": "Колыбель крови",
+    "de": "Wiege des Blutes",
+    "es": "Cuna de sangre",
+    "fr": "Berceau de Sang",
+    "ja": "血の揺りかご",
+    "ko": "피의 요람",
+    "pt": "Berço de Sangue",
+    "th": "Cradle of Blood"
+   }
+  },
+  "Crest of Ardura": {
+   "text": "Crest of Ardura",
+   "stash": "Shield",
+   "names": {
+    "ru": "Герб Ардура",
+    "de": "Wappen von Ardura",
+    "es": "Cresta de los ardura",
+    "fr": "Crête d'Ardura",
+    "ja": "アードゥラの紋章",
+    "ko": "아르듀라의 문양",
+    "pt": "Emblema de Ardura",
+    "th": "Crest of Ardura"
+   }
+  },
+  "Crown of Eyes": {
+   "text": "Crown of Eyes",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Корона глаз",
+    "de": "Augenkrone",
+    "es": "Corona de ojos",
+    "fr": "Couronne d'yeux",
+    "ja": "目の王冠",
+    "ko": "눈알 왕관",
+    "pt": "Coroa de Olhos",
+    "th": "Crown of Eyes"
+   }
+  },
+  "Crown of Thorns": {
+   "text": "Crown of Thorns",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Терновый венец",
+    "de": "Dornenkrone",
+    "es": "Corona de espinas",
+    "fr": "Couronne d'épines",
+    "ja": "茨の冠",
+    "ko": "가시 왕관",
+    "pt": "Coroa de Espinhos",
+    "th": "Crown of Thorns"
+   }
+  },
+  "Crown of the Pale King": {
+   "text": "Crown of the Pale King",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Корона Бледного царя",
+    "de": "Krone des bleichen Königs",
+    "es": "Corona del Rey pálido",
+    "fr": "Couronne du Roi pâle",
+    "ja": "ペールキングの王冠",
+    "ko": "창백한 왕의 왕관",
+    "pt": "Coroa do Rei Pálido",
+    "th": "Crown of the Pale King"
+   }
+  },
+  "Crown of the Victor": {
+   "text": "Crown of the Victor",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Корона победителя",
+    "de": "Krone des Siegers",
+    "es": "Corona del vencedor",
+    "fr": "Couronne du Vainqueur",
+    "ja": "勝者の冠",
+    "ko": "승리자의 왕관",
+    "pt": "Coroa do Vencedor",
+    "th": "Crown of the Victor"
+   }
+  },
+  "Cruel Hegemony": {
+   "text": "Cruel Hegemony",
+   "stash": "",
+   "names": {
+    "ru": "Жестокая гегемония",
+    "de": "Grausame Vorherrschaft",
+    "es": "Hegemonía cruel",
+    "fr": "Hégémonie cruelle",
+    "ja": "残酷な支配",
+    "ko": "잔혹한 헤게모니",
+    "pt": "Hegemonia Cruel",
+    "th": "Cruel Hegemony"
+   }
+  },
+  "Cursecarver": {
+   "text": "Cursecarver",
+   "stash": "Wand",
+   "names": {
+    "ru": "Резчик проклятий",
+    "de": "Fluchschnitzer",
+    "es": "Talladora de maldiciones",
+    "fr": "Graveuse de malédictions",
+    "ja": "呪い刻み",
+    "ko": "저주난자",
+    "pt": "Talha-maldição",
+    "th": "Cursecarver"
+   }
+  },
+  "Daevata's Wind": {
+   "text": "Daevata's Wind",
+   "stash": "Spear",
+   "names": {
+    "ru": "Ветер Дэваты",
+    "de": "Daevatas Wind",
+    "es": "Viento de Daevata",
+    "fr": "Vent de Daevata",
+    "ja": "ダイヴァータの風",
+    "ko": "다이바타의 바람",
+    "pt": "Vento de Daevata",
+    "th": "Daevata's Wind"
+   }
+  },
+  "Daresso's Defiance": {
+   "text": "Daresso's Defiance",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Непокорность Дарессо",
+    "de": "Daressos Ungehorsam",
+    "es": "Desafío de Daresso",
+    "fr": "Défi de Daresso",
+    "ja": "ダレッソの反抗",
+    "ko": "다레소의 저항",
+    "pt": "Desafio de Daresso",
+    "th": "Daresso's Defiance"
+   }
+  },
+  "Darkness Enthroned": {
+   "text": "Darkness Enthroned",
+   "stash": "Belt",
+   "names": {
+    "ru": "Воцарившаяся тьма",
+    "de": "Thronende Dunkelheit",
+    "es": "Oscuridad entronizada",
+    "fr": "Ténèbres intronisées",
+    "ja": "即位した闇",
+    "ko": "어둠에 대한 경외",
+    "pt": "Trevas Entronizadas",
+    "th": "Darkness Enthroned"
+   }
+  },
+  "Darkray Vectors": {
+   "text": "Darkray Vectors",
+   "stash": "Boots",
+   "names": {
+    "ru": "Несущие тьму",
+    "de": "Dunkelschimmervektoren",
+    "es": "Vectores de rayos oscuros",
+    "fr": "Vecteurs de Sombrerai",
+    "ja": "ダークレイ・ベクトル",
+    "ko": "어두운 빛의 궤적",
+    "pt": "Vetores do Raio Sombrio",
+    "th": "Darkray Vectors"
+   }
+  },
+  "Death Articulated": {
+   "text": "Death Articulated",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Суставчатая смерть",
+    "de": "Der artikulierte Tod",
+    "es": "Muerte articulada",
+    "fr": "Mort articulée",
+    "ja": "明確な死",
+    "ko": "또렷하게 들려오는 죽음",
+    "pt": "Morte Articulada",
+    "th": "Death Articulated"
+   }
+  },
+  "Death Rush": {
+   "text": "Death Rush",
+   "stash": "Ring",
+   "names": {
+    "ru": "Смертельная спешка",
+    "de": "Todeseile",
+    "es": "Frenesí de muerte",
+    "fr": "Ruée mortelle",
+    "ja": "死の激発",
+    "ko": "죽음의 재촉",
+    "pt": "Pressa da Morte",
+    "th": "Death Rush"
+   }
+  },
+  "Death's Hand": {
+   "text": "Death's Hand",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Рука смерти",
+    "de": "Hand des Todes",
+    "es": "Mano de la muerte",
+    "fr": "Main de la Mort",
+    "ja": "死の手",
+    "ko": "죽음의 손길",
+    "pt": "Mão da Morte",
+    "th": "Death's Hand"
+   }
+  },
+  "Death's Harp": {
+   "text": "Death's Harp",
+   "stash": "Bow",
+   "names": {
+    "ru": "Арфа смерти",
+    "de": "Harfe des Todes",
+    "es": "Arpa de la muerte",
+    "fr": "Harpe de la Mort",
+    "ja": "死の竪琴",
+    "ko": "죽음의 하프",
+    "pt": "Harpa da Morte",
+    "th": "Death's Harp"
+   }
+  },
+  "Deathblow": {
+   "text": "Deathblow",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Смертельный удар",
+    "de": "Schicksalsschlag",
+    "es": "Golpe mortal",
+    "fr": "Coup fatal",
+    "ja": "デスブロー",
+    "ko": "죽음의 일격",
+    "pt": "Golpe Mortal",
+    "th": "Deathblow"
+   }
+  },
+  "Deathrattle": {
+   "text": "Deathrattle",
+   "stash": "Focii",
+   "names": {
+    "ru": "Предсмертный хрип",
+    "de": "Todesröcheln",
+    "es": "Estertor de muerte",
+    "fr": "Cri d'agonie",
+    "ja": "死前喘鳴",
+    "ko": "단말마의 숨소리",
+    "pt": "Rangido Mortal",
+    "th": "Deathrattle"
+   }
+  },
+  "Decree of Acuity": {
+   "text": "Decree of Acuity",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Указ о проницательности",
+    "de": "Dekret der Schärfe",
+    "es": "Decreto de agudeza",
+    "fr": "Décret d'Acuité",
+    "ja": "鋭敏の布告",
+    "ko": "예민함의 법령",
+    "pt": "Decreto de Acuidade",
+    "th": "Decree of Acuity"
+   }
+  },
+  "Decree of Flight": {
+   "text": "Decree of Flight",
+   "stash": "Boots",
+   "names": {
+    "ru": "Указ о полёте",
+    "de": "Dekret des Flugs",
+    "es": "Decreto de vuelo",
+    "fr": "Décret de l'Envol",
+    "ja": "飛翔の布告",
+    "ko": "비행의 법령",
+    "pt": "Decreto de Voo",
+    "th": "Decree of Flight"
+   }
+  },
+  "Decree of Loyalty": {
+   "text": "Decree of Loyalty",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Указ о верности",
+    "de": "Dekret der Loyalität",
+    "es": "Decreto de lealtad",
+    "fr": "Décret de Loyauté",
+    "ja": "忠誠の布告",
+    "ko": "충성의 법령",
+    "pt": "Decreto de Lealdade",
+    "th": "Decree of Loyalty"
+   }
+  },
+  "Defiance of Destiny": {
+   "text": "Defiance of Destiny",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Непокорность судьбе",
+    "de": "Dem Schicksal zum Trotz",
+    "es": "Desafío del destino",
+    "fr": "Insoumission à la Destinée",
+    "ja": "運命への反抗",
+    "ko": "운명의 저항",
+    "pt": "Desafio do Destino",
+    "th": "Defiance of Destiny"
+   }
+  },
+  "Deidbell": {
+   "text": "Deidbell",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Колокол мёртвых",
+    "de": "Totenglocke",
+    "es": "Campana de Deid",
+    "fr": "Glas du Trépas",
+    "ja": "ディードベル",
+    "ko": "죽음의 종",
+    "pt": "Morte Badalante",
+    "th": "Deidbell"
+   }
+  },
+  "Demigod's Virtue": {
+   "text": "Demigod's Virtue",
+   "stash": "",
+   "names": {
+    "ru": "Добродетель полубога",
+    "de": "Tugend des Halbgotts",
+    "es": "Virtud del semidiós",
+    "fr": "Vertu du Demi-dieu",
+    "ja": "半神の美徳",
+    "ko": "반신의 미덕",
+    "pt": "Virtude do Semideus",
+    "th": "Demigod's Virtue"
+   }
+  },
+  "Demon Stitcher": {
+   "text": "Demon Stitcher",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Сшиватель демонов",
+    "de": "Dämonenflicker",
+    "es": "Costurero de demonios",
+    "fr": "Rapiéceur de démons",
+    "ja": "デーモン・ステッチャー",
+    "ko": "악마 봉합자",
+    "pt": "Costurador de Demônios",
+    "th": "Demon Stitcher"
+   }
+  },
+  "Dionadair": {
+   "text": "Dionadair",
+   "stash": "Shield",
+   "names": {
+    "ru": "Защитник",
+    "de": "Dionadair",
+    "es": "Defensor",
+    "fr": "Dionadair",
+    "ja": "ディオナデア",
+    "ko": "다이오나데어",
+    "pt": "Dionadair",
+    "th": "Dionadair"
+   }
+  },
+  "Doedre's Damning": {
+   "text": "Doedre's Damning",
+   "stash": "Ring",
+   "names": {
+    "ru": "Проклятие Доэдре",
+    "de": "Doedres Verdammung",
+    "es": "La condena de Doedre",
+    "fr": "Damnation de Doedre",
+    "ja": "ドードゥリの糾弾",
+    "ko": "도이드리의 파멸",
+    "pt": "Danação de Doedre",
+    "th": "Doedre's Damning"
+   }
+  },
+  "Doedre's Tenure": {
+   "text": "Doedre's Tenure",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Власть Доэдре",
+    "de": "Doedres Talent",
+    "es": "Ocupación de Doedre",
+    "fr": "Mainmise de Doedre",
+    "ja": "ドードゥリの才能",
+    "ko": "도이드리의 임기",
+    "pt": "Mandato de Doedre",
+    "th": "Doedre's Tenure"
+   }
+  },
+  "Doomfletch": {
+   "text": "Doomfletch",
+   "stash": "Bow",
+   "names": {
+    "ru": "Стрелы рока",
+    "de": "Verhängnisfeder",
+    "es": "Pluma de ruina",
+    "fr": "Flèchefuneste",
+    "ja": "ドゥームフレッチ",
+    "ko": "죽음의 깃",
+    "pt": "Flecha da Ruína",
+    "th": "Doomfletch"
+   }
+  },
+  "Doomgate": {
+   "text": "Doomgate",
+   "stash": "Shield",
+   "names": {
+    "ru": "Врата Рока",
+    "de": "Unheilspforte",
+    "es": "Puerta de la fatalidad",
+    "fr": "Apocalyporte",
+    "ja": "破滅の門",
+    "ko": "멸망문",
+    "pt": "Portão do Destino",
+    "th": "Doomgate"
+   }
+  },
+  "Doryani's Prototype": {
+   "text": "Doryani's Prototype",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Прототип Дориани",
+    "de": "Doryanis Prototyp",
+    "es": "Prototipo de Doryani",
+    "fr": "Prototype de Doryani",
+    "ja": "ドリヤニの試作品",
+    "ko": "도리아니의 프로토타입",
+    "pt": "Protótipo de Doryani",
+    "th": "Doryani's Prototype"
+   }
+  },
+  "Double Vision": {
+   "text": "Double Vision",
+   "stash": "Crossbow",
+   "names": {
+    "ru": "Двойное видение",
+    "de": "Doppeltsehen",
+    "es": "Visión doble",
+    "fr": "Vision double",
+    "ja": "複視",
+    "ko": "이중 시각",
+    "pt": "Visão Dupla",
+    "th": "Double Vision"
+   }
+  },
+  "Dreadfist": {
+   "text": "Dreadfist",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Охваты ужаса",
+    "de": "Schreckensfaust",
+    "es": "Puño del terror",
+    "fr": "Poings de la terreur",
+    "ja": "ドレッドフィスト",
+    "ko": "공포주먹",
+    "pt": "Punho do Pavor",
+    "th": "Dreadfist"
+   }
+  },
+  "Dreadroar": {
+   "text": "Dreadroar",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Ужасный рёв",
+    "de": "Schreckensbrüllen",
+    "es": "Rugido de pavor",
+    "fr": "Hurleffroi",
+    "ja": "ドレッドロア",
+    "ko": "불안의 포효",
+    "pt": "Rugido Aterrorizante",
+    "th": "Dreadroar"
+   }
+  },
+  "Dream Fragments": {
+   "text": "Dream Fragments",
+   "stash": "Ring",
+   "names": {
+    "ru": "Осколки снов",
+    "de": "Traumfragmente",
+    "es": "Fragmentos de sueño",
+    "fr": "Fragments de rêve",
+    "ja": "夢の断片",
+    "ko": "꿈의 조각",
+    "pt": "Fragmentos dos Sonhos",
+    "th": "Dream Fragments"
+   }
+  },
+  "Dreamer's Benediction": {
+   "text": "Dreamer's Benediction",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Благоволение Спящего",
+    "de": "Segen des Träumers",
+    "es": "Bendición del Soñador",
+    "fr": "Bénédiction du Rêveur",
+    "ja": "夢見人の祝福",
+    "ko": "몽상가의 축도",
+    "pt": "Bênção do Sonhador",
+    "th": "Dreamer's Benediction"
+   }
+  },
+  "Drillneck": {
+   "text": "Drillneck",
+   "stash": "Quiver",
+   "names": {
+    "ru": "Пронзатель шей",
+    "de": "Genickbohrer",
+    "es": "Perforacuellos",
+    "fr": "Perce-cou",
+    "ja": "ドリルネック",
+    "ko": "치명적 송곳",
+    "pt": "Fura-pescoço",
+    "th": "Drillneck"
+   }
+  },
+  "Duality": {
+   "text": "Duality",
+   "stash": "Warstaff",
+   "names": {
+    "ru": "Двойственность",
+    "de": "Dualität",
+    "es": "Dualidad",
+    "fr": "Dualité",
+    "ja": "二面性",
+    "ko": "이중성",
+    "pt": "Dualidade",
+    "th": "Duality"
+   }
+  },
+  "Dunkelhalt": {
+   "text": "Dunkelhalt",
+   "stash": "Shield",
+   "names": {
+    "ru": "Тёмная хватка",
+    "de": "Dunkelhalt",
+    "es": "Fin de la oscuridad",
+    "fr": "Dunkelhalt",
+    "ja": "ダンケルハルト",
+    "ko": "둥켈할트",
+    "pt": "Tenebrário",
+    "th": "Dunkelhalt"
+   }
+  },
+  "Dusk Vigil": {
+   "text": "Dusk Vigil",
+   "stash": "Staff",
+   "names": {
+    "ru": "Сумеречный дозор",
+    "de": "Mahnwache in der Dunkelheit",
+    "es": "Vigilia crepuscular",
+    "fr": "Vigile crépusculaire",
+    "ja": "夕闇の番",
+    "ko": "황혼의 불침번",
+    "pt": "Vigília do Crepúsculo",
+    "th": "Dusk Vigil"
+   }
+  },
+  "Duskblight": {
+   "text": "Duskblight",
+   "stash": "Boots",
+   "names": {
+    "ru": "Сумрачная пагуба",
+    "de": "Dämmerschritt",
+    "es": "Plaga del atardecer",
+    "fr": "Peste-nuit",
+    "ja": "ダスクブライト",
+    "ko": "황혼의 황폐",
+    "pt": "Ruína Crepuscular",
+    "th": "Duskblight"
+   }
+  },
+  "Dustbloom": {
+   "text": "Dustbloom",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Хрупкое цветение",
+    "de": "Staubgeborene Blüte",
+    "es": "Eclosión de polvo",
+    "fr": "Floripoussière",
+    "ja": "ダストブルーム",
+    "ko": "황혼꽃",
+    "pt": "Flor da Poeira",
+    "th": "Dustbloom"
+   }
+  },
+  "Earthbound": {
+   "text": "Earthbound",
+   "stash": "Staff",
+   "names": {
+    "ru": "Грозоотвод",
+    "de": "Erdenbund",
+    "es": "Unión de tierra",
+    "fr": "Enracinement",
+    "ja": "アースバウンド",
+    "ko": "대지결속",
+    "pt": "Terrafirme",
+    "th": "Earthbound"
+   }
+  },
+  "Echo of Kalandra": {
+   "text": "Echo of Kalandra",
+   "stash": "Sword",
+   "names": {
+    "ru": "Эхо Каландры",
+    "de": "Echo von Kalandra",
+    "es": "Eco de Kalandra",
+    "fr": "Echo of Kalandra",
+    "ja": "カランドラの残響",
+    "ko": "칼란드라의 메아리",
+    "pt": "Eco de Kalandra",
+    "th": "Echo of Kalandra"
+   }
+  },
+  "Edge of Confluence": {
+   "text": "Edge of Confluence",
+   "stash": "Sword",
+   "names": {
+    "ru": "Край стечения вод",
+    "de": "Klinge der Vereinigung",
+    "es": "Filo de la confluencia",
+    "fr": "Lame de la Confluence",
+    "ja": "合流の刃",
+    "ko": "합류의 칼날",
+    "pt": "Gume de Confluência",
+    "th": "Edge of Confluence"
+   }
+  },
+  "Edyrn's Tusks": {
+   "text": "Edyrn's Tusks",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Бивни Эдирна",
+    "de": "Edyrn's Stoßzähne",
+    "es": "Colmillos de Edyrn",
+    "fr": "Défenses d'Édyrn",
+    "ja": "エディルンの牙",
+    "ko": "에디른의 엄니",
+    "pt": "Presas de Edyrn",
+    "th": "Edyrn's Tusks"
+   }
+  },
+  "Effigy of Cruelty": {
+   "text": "Effigy of Cruelty",
+   "stash": "Focii",
+   "names": {
+    "ru": "Жестокое чучело",
+    "de": "Abbild der Grausamkeit",
+    "es": "Efigie de crueldad",
+    "fr": "Effigie de Cruauté",
+    "ja": "残酷の人型",
+    "ko": "잔혹성의 인형",
+    "pt": "Efígie da Crueldade",
+    "th": "Effigy of Cruelty"
+   }
+  },
+  "Elevore": {
+   "text": "Elevore",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Поедатель стихий",
+    "de": "Elevore",
+    "es": "Elevore",
+    "fr": "Élévore",
+    "ja": "エレボアー",
+    "ko": "원소포식",
+    "pt": "Elevore",
+    "th": "Elevore"
+   }
+  },
+  "Elysium": {
+   "text": "Elysium",
+   "stash": "Sword",
+   "names": {
+    "ru": "Элизиум",
+    "de": "Elysium",
+    "es": "Elysium",
+    "fr": "Elysium",
+    "ja": "エリジウム",
+    "ko": "극락",
+    "pt": "Elísio",
+    "th": "Elysium"
+   }
+  },
+  "Empire's Grasp": {
+   "text": "Empire's Grasp",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Имперская хватка",
+    "de": "Griff des Kaiserreichs",
+    "es": "Agarre del imperio",
+    "fr": "Poigne de l'Empire",
+    "ja": "帝国の掴み",
+    "ko": "제국의 손아귀",
+    "pt": "Aperto do Império",
+    "th": "Empire's Grasp"
+   }
+  },
+  "Enezun's Charge": {
+   "text": "Enezun's Charge",
+   "stash": "Wand",
+   "names": {
+    "ru": "Марш Инедзуна",
+    "de": "Enezuns Aufladung",
+    "es": "Carga de Enezun",
+    "fr": "Charge d'Énezun",
+    "ja": "エネズンの突撃",
+    "ko": "에네준의 돌진",
+    "pt": "Investida de Enezun",
+    "th": "Enezun's Charge"
+   }
+  },
+  "Enfolding Dawn": {
+   "text": "Enfolding Dawn",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Окутывающий рассвет",
+    "de": "Umfassende Morgendämmerung",
+    "es": "Amanecer envolvente",
+    "fr": "Aubétreinte",
+    "ja": "包み込む夜明け",
+    "ko": "감싸 안는 여명",
+    "pt": "Alvorada Envolvente",
+    "th": "Enfolding Dawn"
+   }
+  },
+  "Erian's Cobble": {
+   "text": "Erian's Cobble",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Шишак Эриана",
+    "de": "Erians Kopfsteinpflaster",
+    "es": "Yelmo de Erian",
+    "fr": "Rafistolage d'Érian",
+    "ja": "エリアンの玉石",
+    "ko": "에리안의 수선",
+    "pt": "Calçamento de Erian",
+    "th": "Erian's Cobble"
+   }
+  },
+  "Ervig's Cane": {
+   "text": "Ervig's Cane",
+   "stash": "Staff",
+   "names": {
+    "ru": "Трость Эрвига",
+    "de": "Ervigs Stock",
+    "es": "Vara de Ervig",
+    "fr": "Canne d'Ervig",
+    "ja": "エルヴィグの杖",
+    "ko": "에르빅의 지팡이",
+    "pt": "Cajado de Ervig",
+    "th": "Ervig's Cane"
+   }
+  },
+  "Eshtera's Path": {
+   "text": "Sekhema's Resolve Cold",
+   "stash": "Ring",
+   "names": {
+    "ru": "Путь Эштеры",
+    "de": "Eshteras Weg",
+    "es": "Camino de Eshtera",
+    "fr": "Chemin d'Eshtéra",
+    "ja": "エシュテラの道",
+    "ko": "에슈테라의 길",
+    "pt": "Senda de Eshtera",
+    "th": "Eshtera's Path"
+   }
+  },
+  "Essentia Sanguis": {
+   "text": "Essentia Sanguis",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Эссентия Сангиус",
+    "de": "Essentia Sanguis",
+    "es": "Essentia Sanguis",
+    "fr": "Essentia Sanguis",
+    "ja": "エッセンシア・サングイス",
+    "ko": "피의 정수",
+    "pt": "Essentia Sanguis",
+    "th": "Essentia Sanguis"
+   }
+  },
+  "Eventide Petals": {
+   "text": "Eventide Petals",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Закатные лепестки",
+    "de": "Stillwasserblüten",
+    "es": "Pétalos del anochecer",
+    "fr": "Pétales vespéraux",
+    "ja": "夕闇の花びら",
+    "ko": "해거름 꽃잎",
+    "pt": "Pétalas do Lusco-fusco",
+    "th": "Eventide Petals"
+   }
+  },
+  "Evergrasping Ring": {
+   "text": "Evergrasping Ring",
+   "stash": "Ring",
+   "names": {
+    "ru": "Вечноцепкий перстень",
+    "de": "Immergreifender Ring",
+    "es": "Anillo del agarre eterno",
+    "fr": "Poignéternelle",
+    "ja": "貪欲の指輪",
+    "ko": "거머쥐는 손아귀의 반지",
+    "pt": "Círculo Voraz",
+    "th": "Evergrasping Ring"
+   }
+  },
+  "Eye of Chayula": {
+   "text": "Eye of Chayula",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Глаз Чаюлы",
+    "de": "Auge des Chayula",
+    "es": "Ojo de Chayula",
+    "fr": "Œil de Chayula",
+    "ja": "チャユラの目",
+    "ko": "차율라의 눈",
+    "pt": "Olho de Chayula",
+    "th": "Eye of Chayula"
+   }
+  },
+  "Eyes of the Runefather": {
+   "text": "Eyes of the Runefather",
+   "stash": "Shield",
+   "names": {
+    "ru": "Глаза Рунного отца",
+    "de": "Augen des Runenvaters",
+    "es": "Ojos del padre de las runas",
+    "fr": "Yeux du Père des runes",
+    "ja": "ルーンファザーの眼",
+    "ko": "룬 아버지의 눈",
+    "pt": "Olhos do Pai das Runas",
+    "th": "Eyes of the Runefather"
+   }
+  },
+  "Ezomyte Peak": {
+   "text": "Ezomyte Peak",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Триумф эзомита",
+    "de": "Höhepunkt der Ezomyten",
+    "es": "Cresta ezomita",
+    "fr": "Pointe ézomyte",
+    "ja": "エゾマイトピーク",
+    "ko": "에조미어의 면갑",
+    "pt": "Apogeu Ezomyta",
+    "th": "Ezomyte Peak"
+   }
+  },
+  "Facebreaker": {
+   "text": "Facebreaker",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Мордобои",
+    "de": "Gesichtsbrecher",
+    "es": "Rompecaras",
+    "fr": "Brise-face",
+    "ja": "フェイスブレーカー",
+    "ko": "페이스브레이커",
+    "pt": "Quebra-Cara",
+    "th": "Facebreaker"
+   }
+  },
+  "Fairgraves' Curse": {
+   "text": "Fairgraves' Curse",
+   "stash": "Bow",
+   "names": {
+    "ru": "Проклятие Фейргрейвса",
+    "de": "Fairgraves' Fluch",
+    "es": "Maldición de Fairgraves",
+    "fr": "Malédiction de Fairgrave",
+    "ja": "フェアグレーヴスの呪い",
+    "ko": "페어그레이브즈의 저주",
+    "pt": "Maldição de Fairgraves",
+    "th": "Fairgraves' Curse"
+   }
+  },
+  "Feathered Fortress": {
+   "text": "Feathered Fortress",
+   "stash": "Shield",
+   "names": {
+    "ru": "Пернатая крепость",
+    "de": "Gefiederte Festung",
+    "es": "Fortaleza emplumada",
+    "fr": "Forteresse emplumée",
+    "ja": "羽根付き要塞",
+    "ko": "깃털 달린 요새",
+    "pt": "Fortaleza Emplumada",
+    "th": "Feathered Fortress"
+   }
+  },
+  "Fellflight": {
+   "text": "Fellflight",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Павший полёт",
+    "de": "Fallflug",
+    "es": "Vuelo letal",
+    "fr": "Funestevol",
+    "ja": "フェルフライト",
+    "ko": "지옥비행",
+    "pt": "Voo Funesto",
+    "th": "Fellflight"
+   }
+  },
+  "Fidelio": {
+   "text": "Fidelio",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Фиделио",
+    "de": "Fidelio",
+    "es": "Fidelio",
+    "fr": "Fidelio",
+    "ja": "フィデリオ",
+    "ko": "피델리오",
+    "pt": "Fidelio",
+    "th": "Fidelio"
+   }
+  },
+  "Fireflower": {
+   "text": "Fireflower",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Пламенный цветок",
+    "de": "Feuerblume",
+    "es": "Flor de fuego",
+    "fr": "Fleur de Feu",
+    "ja": "ファイアフラワー",
+    "ko": "화염꽃",
+    "pt": "Brasa-flor",
+    "th": "Fireflower"
+   }
+  },
+  "Fixation of Yix": {
+   "text": "Fixation of Yix",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Одержимость Ийи",
+    "de": "Fixierung des Yix",
+    "es": "Fijación de Yix",
+    "fr": "Fixation d'Yix",
+    "ja": "イクスの凝視",
+    "ko": "익스의 집착",
+    "pt": "Fissura de Yix",
+    "th": "Fixation of Yix"
+   }
+  },
+  "Flesh Crucible": {
+   "text": "Flesh Crucible",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Горн плоти",
+    "de": "Fleischtiegel",
+    "es": "Prueba de carne",
+    "fr": "Creuset de chair",
+    "ja": "肉のるつぼ",
+    "ko": "살점 도가니",
+    "pt": "Calvário de Carne",
+    "th": "Flesh Crucible"
+   }
+  },
+  "Font of Power": {
+   "text": "Font of Power",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Купель силы",
+    "de": "Quelle der Macht",
+    "es": "Fuente del poder",
+    "fr": "Fonts du pouvoir",
+    "ja": "力の源泉",
+    "ko": "힘의 샘",
+    "pt": "Fonte de Poder",
+    "th": "Font of Power"
+   }
+  },
+  "For Utopia": {
+   "text": "For Utopia",
+   "stash": "Charm",
+   "names": {
+    "ru": "За Утопию",
+    "de": "Für Utopia",
+    "es": "Por la utopía",
+    "fr": "Pour l'Utopie",
+    "ja": "楽園のために",
+    "ko": "유토피아를 위해",
+    "pt": "Pela Utopia",
+    "th": "For Utopia"
+   }
+  },
+  "Forbidden Gaze": {
+   "text": "Forbidden Gaze",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Запретный взор",
+    "de": "Verbotener Blick",
+    "es": "Mirada prohibida",
+    "fr": "Regard interdit",
+    "ja": "禁断の眼差し",
+    "ko": "금단의 응시",
+    "pt": "Olhar Proibido",
+    "th": "Forbidden Gaze"
+   }
+  },
+  "Forgotten By Time": {
+   "text": "Forgotten By Time",
+   "stash": "",
+   "names": {
+    "ru": "Забытые временем",
+    "de": "Vergessen von der Zeit",
+    "es": "Olvidada en el tiempo",
+    "fr": "Oubliée par le temps",
+    "ja": "時に忘れられし物",
+    "ko": "시간에 잊힌 존재",
+    "pt": "Esquecido pelo Tempo",
+    "th": "Forgotten By Time"
+   }
+  },
+  "Forgotten Warden": {
+   "text": "Forgotten Warden",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Забытый смотритель",
+    "de": "Vergessene Hüterin",
+    "es": "Guardián olvidado",
+    "fr": "Gardien oublié",
+    "ja": "忘れられし看守",
+    "ko": "잊혀진 간수",
+    "pt": "Vigilante Esquecido",
+    "th": "Forgotten Warden"
+   }
+  },
+  "Forsaken Bangle": {
+   "text": "Forsaken Bangle",
+   "stash": "Charm",
+   "names": {
+    "ru": "Браслет отречения",
+    "de": "Verlorener Armreif",
+    "es": "Brazalete abandonado",
+    "fr": "Bracelet abandonné",
+    "ja": "見捨てられしバングル",
+    "ko": "버림받은 팔찌",
+    "pt": "Bracelete Abandonado",
+    "th": "Forsaken Bangle"
+   }
+  },
+  "Foxshade": {
+   "text": "Foxshade",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Лисья тень",
+    "de": "Fuchsschatten",
+    "es": "Sombra de zorro",
+    "fr": "Ombrenard",
+    "ja": "フォックスシェード",
+    "ko": "여우 그림자",
+    "pt": "Sombra da Raposa",
+    "th": "Foxshade"
+   }
+  },
+  "Freedom of Faith": {
+   "text": "Freedom of Faith",
+   "stash": "",
+   "names": {
+    "ru": "Свобода веры",
+    "de": "Freiheit des Glaubens",
+    "es": "Libertad de culto",
+    "fr": "Libre croyance",
+    "ja": "信仰の自由",
+    "ko": "신념의 자유",
+    "pt": "Liberdade da Fé",
+    "th": "Freedom of Faith"
+   }
+  },
+  "From Nothing": {
+   "text": "From Nothing",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Из ничего",
+    "de": "Aus dem Nichts",
+    "es": "De la nada",
+    "fr": "Parti de rien",
+    "ja": "虚空より来たる",
+    "ko": "허무의 산물",
+    "pt": "Do Nada",
+    "th": "From Nothing"
+   }
+  },
+  "Frostbreath": {
+   "text": "Frostbreath",
+   "stash": "Mace",
+   "names": {
+    "ru": "Ледяное дыхание",
+    "de": "Frosthauch",
+    "es": "Aliento de escarcha",
+    "fr": "Souffle de givre",
+    "ja": "フロストブレス",
+    "ko": "서리 숨결",
+    "pt": "Hálito Gélido",
+    "th": "Frostbreath"
+   }
+  },
+  "Fury of the King": {
+   "text": "Fury of the King",
+   "stash": "Talisman",
+   "names": {
+    "ru": "Ярость Хозяина",
+    "de": "Zorn des Königs",
+    "es": "Furia del rey",
+    "fr": "Furie du Roi",
+    "ja": "王の怒り",
+    "ko": "왕의 광분",
+    "pt": "Furor do Rei",
+    "th": "Fury of the King"
+   }
+  },
+  "Gamblesprint": {
+   "text": "Gamblesprint",
+   "stash": "Boots",
+   "names": {
+    "ru": "Дух азарта",
+    "de": "Glücksschritt",
+    "es": "Apuesta de celeridad",
+    "fr": "Course hasardeuse",
+    "ja": "ギャンブルスプリント",
+    "ko": "도박질주",
+    "pt": "Corrida Apostada",
+    "th": "Gamblesprint"
+   }
+  },
+  "Gatecrasher": {
+   "text": "Gatecrasher",
+   "stash": "Crossbow",
+   "names": {
+    "ru": "Незваный гость",
+    "de": "Pfortenbrecher",
+    "es": "Intruso",
+    "fr": "Briseportes",
+    "ja": "ゲートクラッシャー",
+    "ko": "관문파괴자",
+    "pt": "Quebra-portões",
+    "th": "Gatecrasher"
+   }
+  },
+  "Geofri's Sanctuary": {
+   "text": "Geofri's Sanctuary",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Прибежище Джофри",
+    "de": "Geofris Heiligtum",
+    "es": "Santuario de Geofri",
+    "fr": "Sanctuaire de Geofri",
+    "ja": "ジェフリの聖所",
+    "ko": "조프리의 성역",
+    "pt": "Santuário de Geofri",
+    "th": "Geofri's Sanctuary"
+   }
+  },
+  "Ghostmarch": {
+   "text": "Ghostmarch",
+   "stash": "Boots",
+   "names": {
+    "ru": "Марш призраков",
+    "de": "Geistermarsch",
+    "es": "Marcha de fantasmas",
+    "fr": "Marche des fantômes",
+    "ja": "ゴーストマーチ",
+    "ko": "유령의 행진",
+    "pt": "Fantasmarcha",
+    "th": "Ghostmarch"
+   }
+  },
+  "Ghostwrithe": {
+   "text": "Ghostwrithe",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Призрачные изгибы",
+    "de": "Geisterschauder",
+    "es": "Angustia fantasmal",
+    "fr": "Torsesprit",
+    "ja": "ゴーストライズ",
+    "ko": "유령의 몸서리",
+    "pt": "Torso Fantasma",
+    "th": "Ghostwrithe"
+   }
+  },
+  "Gifts from Above": {
+   "text": "Gifts from Above",
+   "stash": "Ring",
+   "names": {
+    "ru": "Дары небес",
+    "de": "Geschenke des Himmels",
+    "es": "Regalos del cielo",
+    "fr": "Dons du ciel",
+    "ja": "天の恩恵",
+    "ko": "하늘에서 내려준 선물",
+    "pt": "Presentes do Céu",
+    "th": "Gifts from Above"
+   }
+  },
+  "Glimpse of Chaos": {
+   "text": "Glimpse of Chaos",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Взгляд хаоса",
+    "de": "Verschleiertes Chaos",
+    "es": "Atisbo de caos",
+    "fr": "Visage de Chaos",
+    "ja": "混沌の片鱗",
+    "ko": "혼돈의 섬광",
+    "pt": "Prévia do Caos",
+    "th": "Glimpse of Chaos"
+   }
+  },
+  "Gloamgown": {
+   "text": "Gloamgown",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Сумрачный кафтан",
+    "de": "Zwielichtrobe",
+    "es": "Túnica crepuscular",
+    "fr": "Sombrerobe",
+    "ja": "グロームガウン",
+    "ko": "석양법복",
+    "pt": "Sombranoite",
+    "th": "Gloamgown"
+   }
+  },
+  "Gloomform": {
+   "text": "Gloomform",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Мрачная форма",
+    "de": "Mantel der Schwermut",
+    "es": "Forma melancólica",
+    "fr": "Obscuriforme",
+    "ja": "暗がりの姿",
+    "ko": "순흑체",
+    "pt": "Forma Sombria",
+    "th": "Gloomform"
+   }
+  },
+  "Glowswarm": {
+   "text": "Glowswarm",
+   "stash": "Ring",
+   "names": {
+    "ru": "Светлячок",
+    "de": "Glühschwarm",
+    "es": "Enjambre resplandeciente",
+    "fr": "Luminessaim",
+    "ja": "グロウスウォーム",
+    "ko": "빛무리",
+    "pt": "Luminíguo",
+    "th": "Glowswarm"
+   }
+  },
+  "Goldrim": {
+   "text": "Goldrim",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Золотой колпак",
+    "de": "Goldkranz",
+    "es": "Armazón dorado",
+    "fr": "Bordoré",
+    "ja": "ゴールドリム",
+    "ko": "금테",
+    "pt": "Aro de Ouro",
+    "th": "Goldrim"
+   }
+  },
+  "Goregirdle": {
+   "text": "Goregirdle",
+   "stash": "Belt",
+   "names": {
+    "ru": "Кровавый кушак",
+    "de": "Blutgürtel",
+    "es": "Faja sangrienta",
+    "fr": "Sanguinesangle",
+    "ja": "ゴアガードル",
+    "ko": "선혈의 요대",
+    "pt": "Sanguicinto",
+    "th": "Goregirdle"
+   }
+  },
+  "Grand Spectrum": {
+   "text": "Grand Spectrum",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Великий образ",
+    "de": "Großes Spektrum",
+    "es": "Gran espectro",
+    "fr": "Nuance du Spectre",
+    "ja": "グランド・スペクトラム",
+    "ko": "장대한 파장",
+    "pt": "Espectro Grandioso",
+    "th": "Grand Spectrum"
+   }
+  },
+  "Grasp of Undeath": {
+   "text": "Grasp of Undeath",
+   "stash": "Wand",
+   "names": {
+    "ru": "Хватка несмертия",
+    "de": "Griff der Untoten",
+    "es": "Agarre de la no muerte",
+    "fr": "Étreinte de la Non-mort",
+    "ja": "不死の掌握",
+    "ko": "불사의 손아귀",
+    "pt": "Aperto da Morte-viva",
+    "th": "Grasp of Undeath"
+   }
+  },
+  "Gravebind": {
+   "text": "Gravebind",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Могильные узы",
+    "de": "Leichendieb",
+    "es": "Atadura solemne",
+    "fr": "Lien tombal",
+    "ja": "グレーヴバインド",
+    "ko": "무덤의 속박",
+    "pt": "Vínculo Sepulcral",
+    "th": "Gravebind"
+   }
+  },
+  "Graveturn Bell": {
+   "text": "Graveturn Bell",
+   "stash": "Wand",
+   "names": {
+    "ru": "Погребальный колокол",
+    "de": "Grabglocke",
+    "es": "Campana revuelvetumbas",
+    "fr": "Cloche retournetombe",
+    "ja": "墓返しの鐘",
+    "ko": "무덤회전 종",
+    "pt": "Sino Revira-túmulos",
+    "th": "Graveturn Bell"
+   }
+  },
+  "Greed's Embrace": {
+   "text": "Greed's Embrace",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Объятия жадности",
+    "de": "Umarmung der Gier",
+    "es": "Abrazo de avaricia",
+    "fr": "Étreinte de l'Avidité",
+    "ja": "貪欲の抱擁",
+    "ko": "탐욕의 포옹",
+    "pt": "Abraço da Ganância",
+    "th": "Greed's Embrace"
+   }
+  },
+  "Greentusk": {
+   "text": "Greentusk",
+   "stash": "Sword",
+   "names": {
+    "ru": "Зелёный бивень",
+    "de": "Grüner Stoßzahn",
+    "es": "Colmillo verde",
+    "fr": "Défenseverte",
+    "ja": "グリーンタスク",
+    "ko": "초록엄니",
+    "pt": "Presa Verde",
+    "th": "Greentusk"
+   }
+  },
+  "Greymake": {
+   "text": "Greymake",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Серый мрак",
+    "de": "Vergrauung",
+    "es": "Marca gris",
+    "fr": "Grisaille",
+    "ja": "グレイメイク",
+    "ko": "회색작품",
+    "pt": "Criação Gris",
+    "th": "Greymake"
+   }
+  },
+  "Grip of Kulemak": {
+   "text": "Grip of Kulemak",
+   "stash": "Ring",
+   "names": {
+    "ru": "Хватка Кулемака",
+    "de": "Griff von Kulemak",
+    "es": "Agarre de Kulemak",
+    "fr": "Poigne de Kulemak",
+    "ja": "クーラマクの掌握",
+    "ko": "쿨레막의 손아귀",
+    "pt": "Constrição de Kulemak",
+    "th": "Grip of Kulemak"
+   }
+  },
+  "Grip of Winter": {
+   "text": "Grip of Winter",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Хватка зимы",
+    "de": "Griff des Winters",
+    "es": "Garras del invierno",
+    "fr": "Emprise de l'Hiver",
+    "ja": "冬の掌握",
+    "ko": "겨울의 손아귀",
+    "pt": "Aperto do Inverno",
+    "th": "Grip of Winter"
+   }
+  },
+  "Guiding Palm": {
+   "text": "Guiding Palm",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Направляющая длань",
+    "de": "Führende Hand",
+    "es": "Palma guiadora",
+    "fr": "Paume directrice",
+    "ja": "導きの掌",
+    "ko": "인도하는 손바닥",
+    "pt": "Palma Guia",
+    "th": "Guiding Palm"
+   }
+  },
+  "Guiding Palm of the Eye": {
+   "text": "Guiding Palm of the Eye",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Направляющая длань ока",
+    "de": "Führende Hand des Auges",
+    "es": "Palma guiadora del ojo",
+    "fr": "Paume directrice de l'Œil",
+    "ja": "目の導きの掌",
+    "ko": "눈의 인도하는 손바닥",
+    "pt": "Palma Orientadora dos Olhos",
+    "th": "Guiding Palm of the Eye"
+   }
+  },
+  "Guiding Palm of the Heart": {
+   "text": "Guiding Palm of the Heart",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Направляющая длань сердца",
+    "de": "Führende Hand des Herzens",
+    "es": "Palma guiadora del corazón",
+    "fr": "Paume directrice du Cœur",
+    "ja": "心の導きの掌",
+    "ko": "심장의 인도하는 손바닥",
+    "pt": "Palma Orientadora do Coração",
+    "th": "Guiding Palm of the Heart"
+   }
+  },
+  "Guiding Palm of the Mind": {
+   "text": "Guiding Palm of the Mind",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Направляющая длань разума",
+    "de": "Führende Hand des Verstands",
+    "es": "Palma guiadora de la mente",
+    "fr": "Paume directrice de l'Esprit",
+    "ja": "精神の導きの掌",
+    "ko": "정신의 인도하는 손바닥",
+    "pt": "Palma Orientadora da Mente",
+    "th": "Guiding Palm of the Mind"
+   }
+  },
+  "Hand of Weeping Black": {
+   "text": "Hand of Weeping Black",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Рука Чёрного Плача",
+    "de": "Hand der Triefenden Schwärze",
+    "es": "Mano de lágrimas negras",
+    "fr": "Main de la Noirceur purulente",
+    "ja": "嘆きの黒の手",
+    "ko": "검은 눈물의 손",
+    "pt": "Mão das Lágrimas Negras",
+    "th": "Hand of Weeping Black"
+   }
+  },
+  "Hand of Wisdom and Action": {
+   "text": "Hand of Wisdom and Action",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Длань мудрости и деяния",
+    "de": "Hand der Weisheit und Tatkraft",
+    "es": "Mano de sabiduría y acción",
+    "fr": "Main de Sagesse et d'Action",
+    "ja": "知恵と行動の手",
+    "ko": "지혜와 행동의 손아귀",
+    "pt": "Mão do Saber e Agir",
+    "th": "Hand of Wisdom and Action"
+   }
+  },
+  "Hateforge": {
+   "text": "Hateforge",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Кузня ненависти",
+    "de": "Hass-Schmiede",
+    "es": "Forja de odio",
+    "fr": "Forgehaine",
+    "ja": "ヘイトフォージ",
+    "ko": "증오의 탄생",
+    "pt": "Forja do Ódio",
+    "th": "Hateforge"
+   }
+  },
+  "Headhunter": {
+   "text": "Headhunter",
+   "stash": "Belt",
+   "names": {
+    "ru": "Охотник за головами",
+    "de": "Kopfjäger",
+    "es": "Cazador de cabezas",
+    "fr": "Chasseur de têtes",
+    "ja": "ヘッドハンター",
+    "ko": "헤드헌터",
+    "pt": "Caça-cabeças",
+    "th": "Headhunter"
+   }
+  },
+  "Heart of the Well": {
+   "text": "Heart of the Well",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Сердце Колодца",
+    "de": "Herz des Abgrunds",
+    "es": "Corazón del pozo",
+    "fr": "Le Cœur du Puits",
+    "ja": "井戸の心臓",
+    "ko": "우물의 심장",
+    "pt": "Coração da Fonte",
+    "th": "Heart of the Well"
+   }
+  },
+  "Heartbound Loop": {
+   "text": "Heartbound Loop",
+   "stash": "Ring",
+   "names": {
+    "ru": "Сердечная связь",
+    "de": "Des Herzens Windung",
+    "es": "Lazo al corazón",
+    "fr": "Nœud du Cœur",
+    "ja": "ハートバウンド・ループ",
+    "ko": "마음에 묶인 고리",
+    "pt": "Laço do Coração Atado",
+    "th": "Heartbound Loop"
+   }
+  },
+  "Heatshiver": {
+   "text": "Heatshiver",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Лёд и пламень",
+    "de": "Heißkalt",
+    "es": "Temblores de calor",
+    "fr": "Frisson d'ardeur",
+    "ja": "ヒートシヴァー",
+    "ko": "열기와 오한",
+    "pt": "Calafrio Quente",
+    "th": "Heatshiver"
+   }
+  },
+  "Heroic Tragedy": {
+   "text": "Heroic Tragedy",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Трагедия героев",
+    "de": "Heroische Tragödie",
+    "es": "Tragedia heroica",
+    "fr": "Tragédie héroïque",
+    "ja": "英雄の悲劇",
+    "ko": "영웅적인 비극",
+    "pt": "Tragédia Heroica",
+    "th": "Heroic Tragedy"
+   }
+  },
+  "Hiltless": {
+   "text": "Hiltless",
+   "stash": "Sword",
+   "names": {
+    "ru": "Сплошное лезвие",
+    "de": "Grifflos",
+    "es": "La sin empuñadura",
+    "fr": "Lame nue",
+    "ja": "柄無し",
+    "ko": "고통의 검",
+    "pt": "Sem Punho",
+    "th": "Hiltless"
+   }
+  },
+  "Hinekora's Sight": {
+   "text": "Hinekora's Sight",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Взгляд Хинекоры",
+    "de": "Hinekoras Sicht",
+    "es": "Visión de Hinekora",
+    "fr": "Vue d'Hinekora",
+    "ja": "ヒネコラの視界",
+    "ko": "히네코라의 통찰력",
+    "pt": "Visão de Hinekora",
+    "th": "Hinekora's Sight"
+   }
+  },
+  "Hinekora's Will": {
+   "text": "Hinekora's Will",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Воля Хинекоры",
+    "de": "Hinekoras Wille",
+    "es": "Voluntad de Hinekora",
+    "fr": "Volonté d'Hinekora",
+    "ja": "ヒネコラの意志",
+    "ko": "히네코라의 의지",
+    "pt": "Vontade de Hinekora",
+    "th": "Hinekora's Will"
+   }
+  },
+  "Hoghunt": {
+   "text": "Hoghunt",
+   "stash": "Mace",
+   "names": {
+    "ru": "Кабаний промысел",
+    "de": "Treibjagd",
+    "es": "La caza del puerco",
+    "fr": "Porchasse",
+    "ja": "豚狩り",
+    "ko": "돼지사냥",
+    "pt": "Caçada ao Javali",
+    "th": "Hoghunt"
+   }
+  },
+  "Horns of Brynden": {
+   "text": "Horns of Bynden",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Рога Бриндена",
+    "de": "Hörner von Brynden",
+    "es": "Cuernos de Brynden",
+    "fr": "Cornes de Brynden",
+    "ja": "ブリンデンの角笛",
+    "ko": "브린덴의 뿔",
+    "pt": "Chifres de Brynden",
+    "th": "Horns of Brynden"
+   }
+  },
+  "Horror's Flight": {
+   "text": "Horror's Flight",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Полёт ужаса",
+    "de": "Flug des Horrors",
+    "es": "Vuelo del horror",
+    "fr": "Envol de l'Horreur",
+    "ja": "恐怖の飛翔",
+    "ko": "경악의 비행",
+    "pt": "Voo do Horror",
+    "th": "Horror's Flight"
+   }
+  },
+  "Hrimnor's Hymn": {
+   "text": "Hrimnor's Hymn",
+   "stash": "Mace",
+   "names": {
+    "ru": "Гимн Гримнора",
+    "de": "Hrimnors Hymne",
+    "es": "Himno de Hrimnor",
+    "fr": "Hymne de Hrimnor",
+    "ja": "フリムノーの聖歌",
+    "ko": "흐림노르의 찬가",
+    "pt": "Hino de Hrimnor",
+    "th": "Hrimnor's Hymn"
+   }
+  },
+  "Hyrri's Ire": {
+   "text": "Hyrri's Ire",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Ярость Хайрри",
+    "de": "Hyrris Wut",
+    "es": "Ira de Hyrri",
+    "fr": "Ire d'Hyrri",
+    "ja": "ハイリの怒り",
+    "ko": "하이리의 노여움",
+    "pt": "Ira de Hyrri",
+    "th": "Hyrri's Ire"
+   }
+  },
+  "Hysseg's Claw": {
+   "text": "Hysseg's Claw",
+   "stash": "Talisman",
+   "names": {
+    "ru": "Коготь Гиссега",
+    "de": "Hyssegs Klaue",
+    "es": "Garra de Hysseg",
+    "fr": "Griffe d'Hysseg",
+    "ja": "ヒッセグの爪",
+    "ko": "히세그의 발톱",
+    "pt": "Garra de Hysseg",
+    "th": "Hysseg's Claw"
+   }
+  },
+  "Icefang Orbit": {
+   "text": "Icefang Orbit",
+   "stash": "Ring",
+   "names": {
+    "ru": "Перстень ледяного клыка",
+    "de": "Eisschlangenzahn",
+    "es": "Órbita de colmillo de hielo",
+    "fr": "Orbite de Glacecroc",
+    "ja": "アイスファングの軌道",
+    "ko": "얼음송곳니의 위력",
+    "pt": "Órbita da Presa-gélida",
+    "th": "Icefang Orbit"
+   }
+  },
+  "Icetomb": {
+   "text": "Icetomb",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Ледяной склеп",
+    "de": "Eisgrab",
+    "es": "Tumba de hielo",
+    "fr": "Tombeau de glace",
+    "ja": "アイストゥーム",
+    "ko": "얼음 묘지",
+    "pt": "Tumba de Gelo",
+    "th": "Icetomb"
+   }
+  },
+  "Idle Hands": {
+   "text": "Idle Hands",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Праздные руки",
+    "de": "Untätige Hände",
+    "es": "Manos ociosas",
+    "fr": "Mains oisives",
+    "ja": "暇人の手",
+    "ko": "게으른 손",
+    "pt": "Mãos Ociosas",
+    "th": "Idle Hands"
+   }
+  },
+  "Idol of Uldurn": {
+   "text": "Idol of Uldurn",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Идол Улдурна",
+    "de": "Bildnis des Uldurn",
+    "es": "Ídolo de Uldurn",
+    "fr": "Idole d'Uldurn",
+    "ja": "ウルダーンの偶像",
+    "ko": "울던의 우상",
+    "pt": "Ídolo de Uldurn",
+    "th": "Idol of Uldurn"
+   }
+  },
+  "Igniferis": {
+   "text": "Igniferis",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Игниферис",
+    "de": "Igniferis",
+    "es": "Igniferis",
+    "fr": "Igniferis",
+    "ja": "イグニフェリス",
+    "ko": "이그니페리스",
+    "pt": "Igniferis",
+    "th": "Igniferis"
+   }
+  },
+  "Immaculate Adherence": {
+   "text": "Immaculate Adherence",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Безукоризненная приверженность",
+    "de": "Makellose Einhaltung",
+    "es": "Adherencia inmaculada",
+    "fr": "Adhésion immaculée",
+    "ja": "無垢なる忠誠",
+    "ko": "완전무결한 준수",
+    "pt": "Aderência Imaculada",
+    "th": "Immaculate Adherence"
+   }
+  },
+  "Indigon": {
+   "text": "Indigon",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Индигон",
+    "de": "Indigon",
+    "es": "Indigon",
+    "fr": "Invindigo",
+    "ja": "インディゴン",
+    "ko": "인디곤",
+    "pt": "Indigon",
+    "th": "Indigon"
+   }
+  },
+  "Ingenuity": {
+   "text": "Ingenuity",
+   "stash": "Belt",
+   "names": {
+    "ru": "Находчивость",
+    "de": "Einfallsreichtum",
+    "es": "Ingenuidad",
+    "fr": "Ingéniosité",
+    "ja": "創造力",
+    "ko": "기발함",
+    "pt": "Engenhosidade",
+    "th": "Ingenuity"
+   }
+  },
+  "Innsmouth": {
+   "text": "Innsmouth",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Иннсмут",
+    "de": "Innsmouth",
+    "es": "Boca de tinieblas",
+    "fr": "Innsmouth",
+    "ja": "インスマス",
+    "ko": "인즈머스",
+    "pt": "Innsmouth",
+    "th": "Innsmouth"
+   }
+  },
+  "Ironbound": {
+   "text": "Ironbound",
+   "stash": "Bow",
+   "names": {
+    "ru": "Железное плечо",
+    "de": "Eisenbund",
+    "es": "Unión de hierro",
+    "fr": "Ricochefer",
+    "ja": "アイアンバウンド",
+    "ko": "철결속",
+    "pt": "Ferrofirme",
+    "th": "Ironbound"
+   }
+  },
+  "Irongrasp": {
+   "text": "Irongrasp",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Железная хватка",
+    "de": "Eisenumklammerung",
+    "es": "Restricción de hierro",
+    "fr": "Poignefer",
+    "ja": "アイアングラスプ",
+    "ko": "철손아귀",
+    "pt": "Punho de Ferro",
+    "th": "Irongrasp"
+   }
+  },
+  "Ironride": {
+   "text": "Ironride",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Железный наездник",
+    "de": "Eisenritt",
+    "es": "Montura de hierro",
+    "fr": "Montefer",
+    "ja": "アイアンライド",
+    "ko": "철의 질주",
+    "pt": "Montaria de Ferro",
+    "th": "Ironride"
+   }
+  },
+  "Jarngreipr": {
+   "text": "Jarngreipr",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Ярнгрейпр",
+    "de": "Jarngreipr",
+    "es": "Jarngreipr",
+    "fr": "Jarngreipr",
+    "ja": "ヤールングレイプル",
+    "ko": "야릉그레이프",
+    "pt": "Jarngreipr",
+    "th": "Jarngreipr"
+   }
+  },
+  "Kalandra's Touch": {
+   "text": "Kalandra's Touch",
+   "stash": "Ring",
+   "names": {
+    "ru": "Касание Каландры",
+    "de": "Kalandras Berührung",
+    "es": "Toque de Kalandra",
+    "fr": "Toucher de Kalandra",
+    "ja": "カランドラの接触",
+    "ko": "칼란드라의 손길",
+    "pt": "Toque de Kalandra",
+    "th": "Kalandra's Touch"
+   }
+  },
+  "Kaltenhalt": {
+   "text": "Kaltenhalt",
+   "stash": "Shield",
+   "names": {
+    "ru": "Кальтенхалт",
+    "de": "Kaltenhalt",
+    "es": "Fin del frío",
+    "fr": "Kaltenhalte",
+    "ja": "カルテンハルト",
+    "ko": "붙잡은 냉기",
+    "pt": "Guarda-frio",
+    "th": "Kaltenhalt"
+   }
+  },
+  "Kaom's Heart": {
+   "text": "Kaom's Heart",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Сердце Каома",
+    "de": "Kaoms Herz",
+    "es": "El corazón de Kaom",
+    "fr": "Cœur de Kaom",
+    "ja": "カオムの心臓",
+    "ko": "카옴의 심장",
+    "pt": "Coração de Kaom",
+    "th": "Kaom's Heart"
+   }
+  },
+  "Kaom's Roots": {
+   "text": "Kaom's Roots",
+   "stash": "Boots",
+   "names": {
+    "ru": "Корни Каома",
+    "de": "Kaoms Wurzeln",
+    "es": "Raíces de Kaom",
+    "fr": "Racines de Kaom",
+    "ja": "カオムの根",
+    "ko": "카옴의 근본",
+    "pt": "Raízes de Kaom",
+    "th": "Kaom's Roots"
+   }
+  },
+  "Keelhaul": {
+   "text": "Keelhaul",
+   "stash": "Belt",
+   "names": {
+    "ru": "Килевание",
+    "de": "Kielholer",
+    "es": "Reprimenda",
+    "fr": "Remorquille",
+    "ja": "竜骨くぐり",
+    "ko": "용골쓸기",
+    "pt": "Arrastilha",
+    "th": "Keelhaul"
+   }
+  },
+  "Keeper of the Arc": {
+   "text": "Keeper of the Arc",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Хранитель свода",
+    "de": "Hüter des Arkus",
+    "es": "Guardián del arco",
+    "fr": "Gardien de la destinée",
+    "ja": "弧の守りて",
+    "ko": "전호의 보관자",
+    "pt": "Protetor da Arca",
+    "th": "Keeper of the Arc"
+   }
+  },
+  "Killjoy": {
+   "text": "Killjoy",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Брюзга",
+    "de": "Mordlust",
+    "es": "Aguafiestas",
+    "fr": "Trouble-fête",
+    "ja": "キルジョイ",
+    "ko": "깨진 흥",
+    "pt": "Desgosto",
+    "th": "Killjoy"
+   }
+  },
+  "Kitoko's Current": {
+   "text": "Kitoko's Current",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Поток Китоко",
+    "de": "Kitokos Stromstärke",
+    "es": "Corriente de Kitoko",
+    "fr": "Courant de Kitoko",
+    "ja": "キトコの流れ",
+    "ko": "키토코의 흐름",
+    "pt": "Maré de Kitoko",
+    "th": "Kitoko's Current"
+   }
+  },
+  "Lavianga's Spirits": {
+   "text": "Lavianga's Spirits",
+   "stash": "Flask",
+   "names": {
+    "ru": "Дух Лавианги",
+    "de": "Laviangas Seelen",
+    "es": "Espíritus de Lavianga",
+    "fr": "Esprit de Lavianga",
+    "ja": "ラヴィアンガの心",
+    "ko": "라비앙가의 혼백",
+    "pt": "Destilado de Lavianga",
+    "th": "Lavianga's Spirits"
+   }
+  },
+  "Leer Cast": {
+   "text": "Leer Cast",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Маска труппы хитрецов",
+    "de": "Anzüglicher Blick",
+    "es": "Mirada lasciva",
+    "fr": "Lorgnevisage",
+    "ja": "リアー・キャスト",
+    "ko": "음흉한 시선",
+    "pt": "Conjuração Estrábica",
+    "th": "Leer Cast"
+   }
+  },
+  "Legionstride": {
+   "text": "Legionstride",
+   "stash": "Boots",
+   "names": {
+    "ru": "Поступь легиона",
+    "de": "Schritt der Legion",
+    "es": "Avance de la legión",
+    "fr": "Marche de la Légion",
+    "ja": "リージョンストライド",
+    "ko": "군단의 보조",
+    "pt": "Passada de Legião",
+    "th": "Legionstride"
+   }
+  },
+  "Leopold's Applause": {
+   "text": "Leopold's Applause",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Рукоплескание Леопольда",
+    "de": "Leopolds Beifall",
+    "es": "Aplauso de Leopold",
+    "fr": "Ovation de Léopold",
+    "ja": "レオポルドの拍手",
+    "ko": "레오폴드의 갈채",
+    "pt": "Aplauso de Leopoldo",
+    "th": "Leopold's Applause"
+   }
+  },
+  "Levinstone": {
+   "text": "Levinstone",
+   "stash": "Ring",
+   "names": {
+    "ru": "Молнекамень",
+    "de": "Levinstein",
+    "es": "Piedra atronadora",
+    "fr": "Pierréclair",
+    "ja": "レヴィンストーン",
+    "ko": "전광석",
+    "pt": "Rochatempesta",
+    "th": "Levinstone"
+   }
+  },
+  "Lifesprig": {
+   "text": "Lifesprig",
+   "stash": "Wand",
+   "names": {
+    "ru": "Живой побег",
+    "de": "Lebenszweiglein",
+    "es": "Ramito de vida",
+    "fr": "Bourgeon de vie",
+    "ja": "ライフスプリッグ",
+    "ko": "생명의 가지",
+    "pt": "Vergôntea",
+    "th": "Lifesprig"
+   }
+  },
+  "Lightning Coil": {
+   "text": "Lightning Coil",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Электрошок",
+    "de": "Blitzspule",
+    "es": "Espiral de rayo",
+    "fr": "Conduit de foudre",
+    "ja": "ライトニング・コイル",
+    "ko": "번개 도선",
+    "pt": "Bobina Elétrica",
+    "th": "Lightning Coil"
+   }
+  },
+  "Ligurium Talisman": {
+   "text": "Ligurium Talisman",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Лигурский талисман",
+    "de": "Ligurium-Talisman",
+    "es": "Talismán Ligurium",
+    "fr": "Talisman pierre de lynx",
+    "ja": "リグリウムの魔除け",
+    "ko": "리구리움 부적",
+    "pt": "Talismã Ligurium",
+    "th": "Ligurium Talisman"
+   }
+  },
+  "Liminal Coil": {
+   "text": "Liminal Coil",
+   "stash": "Wand",
+   "names": {
+    "ru": "Световая катушка",
+    "de": "Grenzwindung",
+    "es": "Espiral liminal",
+    "fr": "Spirale liminale",
+    "ja": "リミナルコイル",
+    "ko": "경계 감개",
+    "pt": "Torção do Limiar",
+    "th": "Liminal Coil"
+   }
+  },
+  "Lioneye's Glare": {
+   "text": "Lioneye's Glare",
+   "stash": "Bow",
+   "names": {
+    "ru": "Взор Львиного глаза",
+    "de": "Löwenauges Glanz",
+    "es": "La mirada de Lioneye",
+    "fr": "Regard d'Œil de Lion",
+    "ja": "ライオンアイの睥睨",
+    "ko": "라이온아이의 섬광",
+    "pt": "Vislumbre de Lioneye",
+    "th": "Lioneye's Glare"
+   }
+  },
+  "Lochtonial Caress": {
+   "text": "Lochtonial Caress",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Ласка Локтона",
+    "de": "Lochtoniale Schmeichler",
+    "es": "Caricia lochtonial",
+    "fr": "Caresse de Lochton",
+    "ja": "ロクトニアルの愛撫",
+    "ko": "록토니얼의 손길",
+    "pt": "Carícia Lochtonial",
+    "th": "Lochtonial Caress"
+   }
+  },
+  "Loreweave": {
+   "text": "Loreweave",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Плетение преданий",
+    "de": "Sagenumwoben",
+    "es": "Tejido de sabiduría",
+    "fr": "Tisse-savoir",
+    "ja": "ロアウィーヴ",
+    "ko": "지식의 매듭",
+    "pt": "Tecido do Conhecimento",
+    "th": "Loreweave"
+   }
+  },
+  "Luminous Pace": {
+   "text": "Luminous Pace",
+   "stash": "Boots",
+   "names": {
+    "ru": "Поступь света",
+    "de": "Leuchtender Schritt",
+    "es": "Paso luminoso",
+    "fr": "Luminallure",
+    "ja": "輝かしい歩調",
+    "ko": "빛나는 발걸음",
+    "pt": "Passo Luminoso",
+    "th": "Luminous Pace"
+   }
+  },
+  "Lycosidae": {
+   "text": "Lycosidae",
+   "stash": "Shield",
+   "names": {
+    "ru": "Паук-волк",
+    "de": "Lycosidae",
+    "es": "Lycosidae",
+    "fr": "Lycosidae",
+    "ja": "コモリグモ",
+    "ko": "늑대 거미",
+    "pt": "Lycosidae",
+    "th": "Lycosidae"
+   }
+  },
+  "Mageblood": {
+   "text": "Mageblood",
+   "stash": "Belt",
+   "names": {
+    "ru": "Волшебная кровь",
+    "de": "Magierblut",
+    "es": "Sangre de mago",
+    "fr": "Sang de mage",
+    "ja": "メイジブラッド",
+    "ko": "마법사의 피",
+    "pt": "Sangue Mágico",
+    "th": "Mageblood"
+   }
+  },
+  "Mahuxotl's Machination": {
+   "text": "Mahuxotl's Machination",
+   "stash": "Shield",
+   "names": {
+    "ru": "Махинации Махушотля",
+    "de": "Mahuxotls Machenschaften",
+    "es": "Maquinación de Mahuxotl",
+    "fr": "Machination de Mahuxotl",
+    "ja": "マフゾトールの陰謀",
+    "ko": "마훅소틀의 계책",
+    "pt": "Maquinação de Mahuxotl",
+    "th": "Mahuxotl's Machination"
+   }
+  },
+  "Makoto": {
+   "text": "Makoto",
+   "stash": "Sword",
+   "names": {
+    "ru": "Макото",
+    "de": "Makoto",
+    "es": "Makoto",
+    "fr": "Makoto",
+    "ja": "マコト",
+    "ko": "마코토",
+    "pt": "Makoto",
+    "th": "Makoto"
+   }
+  },
+  "Maligaro's Virtuosity": {
+   "text": "Maligaro's Virtuosity",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Виртуозность Малигаро",
+    "de": "Maligaros Virtuosität",
+    "es": "El virtuosismo de Maligaro",
+    "fr": "Virtuosité de Maligaro",
+    "ja": "マリガロの妙技",
+    "ko": "말리가로의 기교",
+    "pt": "Virtuosidade de Maligaro",
+    "th": "Maligaro's Virtuosity"
+   }
+  },
+  "Marohi Erqi": {
+   "text": "Marohi Erqi",
+   "stash": "Mace",
+   "names": {
+    "ru": "Марохи Эрки",
+    "de": "Marohi Erqi",
+    "es": "Marohi Erqi",
+    "fr": "Marohi Erqi",
+    "ja": "マロヒ・エルキ",
+    "ko": "마로히 에르키",
+    "pt": "Marohi Erqi",
+    "th": "Marohi Erqi"
+   }
+  },
+  "Mask of the Sanguimancer": {
+   "text": "Mask of the Sanguimancer",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Маска кровоманта",
+    "de": "Maske des Blutvergießers",
+    "es": "Máscara del sanguinomante",
+    "fr": "Masque du Sanguinomancien",
+    "ja": "操血術師の仮面",
+    "ko": "혈액술사의 가면",
+    "pt": "Máscara do Sanguinomante",
+    "th": "Mask of the Sanguimancer"
+   }
+  },
+  "Mask of the Stitched Demon": {
+   "text": "Mask of the Stitched Demon",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Маска Сшитого Демона",
+    "de": "Maske des vernarbten Dämons",
+    "es": "Máscara del demonio suturado",
+    "fr": "Masque du Démon suturé",
+    "ja": "縫合されし悪魔の仮面",
+    "ko": "꿰맨 악마의 가면",
+    "pt": "Máscara do Demônio Costurado",
+    "th": "Mask of the Stitched Demon"
+   }
+  },
+  "Mastered Domain": {
+   "text": "Mastered Domain",
+   "stash": "",
+   "names": {
+    "ru": "Освоенное владение",
+    "de": "Meisterhaftes Reich",
+    "es": "Dominio dominado",
+    "fr": "Domaine maîtrisé",
+    "ja": "熟達した領域",
+    "ko": "통달한 영토",
+    "pt": "Domínio Total",
+    "th": "Mastered Domain"
+   }
+  },
+  "Matsya": {
+   "text": "Matsya",
+   "stash": "Warstaff",
+   "names": {
+    "ru": "Матсья",
+    "de": "Matsya",
+    "es": "Matsya",
+    "fr": "Matsya",
+    "ja": "マーツヤ",
+    "ko": "마챠",
+    "pt": "Mastya",
+    "th": "Matsya"
+   }
+  },
+  "Megalomaniac": {
+   "text": "Megalomaniac",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Мания величия",
+    "de": "Megalomaniac",
+    "es": "Megalómano",
+    "fr": "Mégalomane",
+    "ja": "メガロマニアック",
+    "ko": "과대망상",
+    "pt": "Megalomaníaco",
+    "th": "Megalomaniac"
+   }
+  },
+  "Meginord's Girdle": {
+   "text": "Meginord's Girdle",
+   "stash": "Belt",
+   "names": {
+    "ru": "Ремень Мегинорда",
+    "de": "Meginords Gürtel",
+    "es": "Faja de Meginord",
+    "fr": "Sangle de Méginord",
+    "ja": "メギノルドのベルト",
+    "ko": "메기노드의 허리띠",
+    "pt": "Cinturão de Meginord",
+    "th": "Meginord's Girdle"
+   }
+  },
+  "Melting Maelstrom": {
+   "text": "Melting Maelstrom",
+   "stash": "Flask",
+   "names": {
+    "ru": "Тающая круговерть",
+    "de": "Schmelzender Mahlstrom",
+    "es": "Vorágine fundida",
+    "fr": "Maelström en fusion",
+    "ja": "溶解する大渦",
+    "ko": "녹아내리는 소용돌이",
+    "pt": "Turbilhão Ardente",
+    "th": "Melting Maelstrom"
+   }
+  },
+  "Merit of Service": {
+   "text": "Merit of Service",
+   "stash": "Shield",
+   "names": {
+    "ru": "Доблесть служения",
+    "de": "Verdienstauszeichnung",
+    "es": "Mérito al servicio",
+    "fr": "Mérite du Service",
+    "ja": "奉仕の真価",
+    "ko": "근정훈장",
+    "pt": "Mérito pelo Serviço",
+    "th": "Merit of Service"
+   }
+  },
+  "Midnight Braid": {
+   "text": "Midnight Braid",
+   "stash": "Belt",
+   "names": {
+    "ru": "Полуночная тесьма",
+    "de": "Mitternachtsband",
+    "es": "Trenza de medianoche",
+    "fr": "Tresse de minuit",
+    "ja": "真夜中の組紐",
+    "ko": "심야의 끈",
+    "pt": "Trança da Meia-noite",
+    "th": "Midnight Braid"
+   }
+  },
+  "Mind of the Council": {
+   "text": "Mind of the Council",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Разум Совета",
+    "de": "Verstand des Rates",
+    "es": "Mente del consejo",
+    "fr": "Conscience du Conseil",
+    "ja": "評議会の精神",
+    "ko": "의회의 정신",
+    "pt": "Mente do Conselho",
+    "th": "Mind of the Council"
+   }
+  },
+  "Ming's Heart": {
+   "text": "Ming's Heart",
+   "stash": "Ring",
+   "names": {
+    "ru": "Сердце Мина",
+    "de": "Mings Herz",
+    "es": "Corazón de Ming",
+    "fr": "Cœur de Ming",
+    "ja": "ミンの心臓",
+    "ko": "밍의 심장",
+    "pt": "Coração de Ming",
+    "th": "Ming's Heart"
+   }
+  },
+  "Mist Whisper": {
+   "text": "Mist Whisper",
+   "stash": "Crossbow",
+   "names": {
+    "ru": "Шёпот в тумане",
+    "de": "Nebelgeflüster",
+    "es": "Susurro de la niebla",
+    "fr": "Murmure des brumes",
+    "ja": "霧の囁き",
+    "ko": "연무의 속삭임",
+    "pt": "Sussurro Nebuloso",
+    "th": "Mist Whisper"
+   }
+  },
+  "Mjölner": {
+   "text": "Mjölner",
+   "stash": "Mace",
+   "names": {
+    "ru": "Мьёльнир",
+    "de": "Mjölner",
+    "es": "Mjölner",
+    "fr": "Mjöllnir",
+    "ja": "ミョルナー",
+    "ko": "묠니르",
+    "pt": "Mjölner",
+    "th": "Mjölner"
+   }
+  },
+  "Molten Tenet": {
+   "text": "Infernoclasp",
+   "stash": "Belt",
+   "names": {
+    "ru": "Литой догмат",
+    "de": "Geschmolzene Lehre",
+    "es": "Dogma fundido",
+    "fr": "Précepte incandescent",
+    "ja": "モルテンテネット",
+    "ko": "녹아내린 신조",
+    "pt": "Dogma Fundido",
+    "th": "Molten Tenet"
+   }
+  },
+  "Morior Invictus": {
+   "text": "Morior Invictus",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Мориор Инвиктус",
+    "de": "Morior Invictus",
+    "es": "Morior Invictus",
+    "fr": "Morior Invictus",
+    "ja": "不屈なる者として死す",
+    "ko": "모리오르 인빅투스",
+    "pt": "Morior Invictus",
+    "th": "Morior Invictus"
+   }
+  },
+  "Murkshaft": {
+   "text": "Murkshaft",
+   "stash": "Quiver",
+   "names": {
+    "ru": "Болотный черенок",
+    "de": "Trübwasserköcher",
+    "es": "Aljaba sombría",
+    "fr": "Sombre-hampe",
+    "ja": "マークシャフト",
+    "ko": "진창 수갱",
+    "pt": "Nebulasta",
+    "th": "Murkshaft"
+   }
+  },
+  "Myris Uxor": {
+   "text": "Myris Uxor",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Мирис Уксор",
+    "de": "Myris Uxor",
+    "es": "Myris Uxor",
+    "fr": "Myris Uxor",
+    "ja": "ミリスの細君",
+    "ko": "미리스 욱소르",
+    "pt": "Myris Uxor",
+    "th": "Myris Uxor"
+   }
+  },
+  "Nascent Hope": {
+   "text": "Nascent Hope",
+   "stash": "Charm",
+   "names": {
+    "ru": "Зарождающаяся надежда",
+    "de": "Hoffnungsschimmer",
+    "es": "Esperanza naciente",
+    "fr": "Espoir naissant",
+    "ja": "希望の芽吹き",
+    "ko": "태동하는 희망",
+    "pt": "Esperança Nascente",
+    "th": "Nascent Hope"
+   }
+  },
+  "Nazir's Judgement": {
+   "text": "Nazir's Judgement",
+   "stash": "Warstaff",
+   "names": {
+    "ru": "Правосудие Назира",
+    "de": "Nazirs Urteil",
+    "es": "Juicio de Nazir",
+    "fr": "Jugement de Nazir",
+    "ja": "ナズィルの審判",
+    "ko": "나지르의 심판",
+    "pt": "Julgamento de Nazir",
+    "th": "Nazir's Judgement"
+   }
+  },
+  "Nebuloch": {
+   "text": "Nebuloch",
+   "stash": "Mace",
+   "names": {
+    "ru": "Туманность",
+    "de": "Nebuloch",
+    "es": "Nebuloch",
+    "fr": "Nébuloch",
+    "ja": "ネブロック",
+    "ko": "네뷸록",
+    "pt": "Nebuloch",
+    "th": "Nebuloch"
+   }
+  },
+  "Necromantle": {
+   "text": "Necromantle",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Некромантия",
+    "de": "Nekromantel",
+    "es": "Manto necrótico",
+    "fr": "Nécromanteau",
+    "ja": "ネクロマントル",
+    "ko": "강령외투",
+    "pt": "Necromanto",
+    "th": "Necromantle"
+   }
+  },
+  "Ngamahu's Chosen": {
+   "text": "Ngamahu's Chosen",
+   "stash": "Charm",
+   "names": {
+    "ru": "Избранник Нгамаху",
+    "de": "Ngamahus Auserwählte",
+    "es": "El elegido de Ngamahu",
+    "fr": "Élu de Ngamahu",
+    "ja": "ナマフに選ばれしもの",
+    "ko": "나마후의 선택받은 자",
+    "pt": "Escolhido de Ngamahu",
+    "th": "Ngamahu's Chosen"
+   }
+  },
+  "Nightfall": {
+   "text": "Nightfall",
+   "stash": "Shield",
+   "names": {
+    "ru": "Наступление ночи",
+    "de": "Einbruch der Nacht",
+    "es": "Ocaso",
+    "fr": "Tombée de la nuit",
+    "ja": "ナイトフォール",
+    "ko": "해질녘",
+    "pt": "Ocaso",
+    "th": "Nightfall"
+   }
+  },
+  "Nighthowl": {
+   "text": "Nighthowl",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Вой в ночи",
+    "de": "Nächtliches Heulen",
+    "es": "Aullido nocturno",
+    "fr": "Hurlenuit",
+    "ja": "ナイトハウル",
+    "ko": "밤의 울부짖음",
+    "pt": "Uivo Noturno",
+    "th": "Nighthowl"
+   }
+  },
+  "Nightscale": {
+   "text": "Nightscale",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Ночная чешуя",
+    "de": "Nachtschuppe",
+    "es": "Escama nocturna",
+    "fr": "Sombrécaille",
+    "ja": "ナイトスケール",
+    "ko": "밤비늘",
+    "pt": "Escama Noturna",
+    "th": "Nightscale"
+   }
+  },
+  "Nightwalker": {
+   "text": "Nightwalker",
+   "stash": "Boots",
+   "names": {
+    "ru": "Тенеступы",
+    "de": "Nachtläufer",
+    "es": "Caminante nocturno",
+    "fr": "Rôdenuit",
+    "ja": "ナイトウォーカー",
+    "ko": "밤의 방랑자",
+    "pt": "Andarilho da Noite",
+    "th": "Nightwalker"
+   }
+  },
+  "Nocturne": {
+   "text": "Nocturne",
+   "stash": "Shield",
+   "names": {
+    "ru": "Ноктюрн",
+    "de": "Nokturne",
+    "es": "Nocturnidad",
+    "fr": "Nocturne",
+    "ja": "夜想曲",
+    "ko": "야상곡",
+    "pt": "Noturno",
+    "th": "Nocturne"
+   }
+  },
+  "Northpaw": {
+   "text": "Northpaw",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Северные лапы",
+    "de": "Nordpfote",
+    "es": "Garra del norte",
+    "fr": "Griffe du Nord",
+    "ja": "北の脚",
+    "ko": "북방발",
+    "pt": "Pata do Norte",
+    "th": "Northpaw"
+   }
+  },
+  "Oaksworn": {
+   "text": "Oaksworn",
+   "stash": "Shield",
+   "names": {
+    "ru": "Старый дуб",
+    "de": "Eichenschwur",
+    "es": "Juramento del roble",
+    "fr": "Chênelié",
+    "ja": "楢の誓い",
+    "ko": "참나무맹세",
+    "pt": "Juramento do Carvalho",
+    "th": "Oaksworn"
+   }
+  },
+  "Obern's Bastion": {
+   "text": "Obern's Bastion",
+   "stash": "Boots",
+   "names": {
+    "ru": "Бастион Оберна",
+    "de": "Oberns Bastion",
+    "es": "Bastión de Obern",
+    "fr": "Bastion d'Obern",
+    "ja": "オバーンの砦",
+    "ko": "오베른의 보루",
+    "pt": "Bastião de Obern",
+    "th": "Obern's Bastion"
+   }
+  },
+  "Olroth's Resolve": {
+   "text": "Olroth's Resolve",
+   "stash": "Flask",
+   "names": {
+    "ru": "Решительность Олрота",
+    "de": "Olroths Entschlossenheit",
+    "es": "Determinación de Olroth",
+    "fr": "Détermination d'Olroth",
+    "ja": "オルロスの決意",
+    "ko": "올로스의 결의",
+    "pt": "Determinação de Olroth",
+    "th": "Olroth's Resolve"
+   }
+  },
+  "Olrovasara": {
+   "text": "Olrovasara",
+   "stash": "Mace",
+   "names": {
+    "ru": "Олровасара",
+    "de": "Olrovasara",
+    "es": "Olrovasara",
+    "fr": "Olrovasara",
+    "ja": "オルロヴァサラ",
+    "ko": "올로바사라",
+    "pt": "Olrovasara",
+    "th": "Olrovasara"
+   }
+  },
+  "Opportunity": {
+   "text": "Opportunity",
+   "stash": "Flask",
+   "names": {
+    "ru": "Перспектива",
+    "de": "Gelegenheit",
+    "es": "Oportunidad",
+    "fr": "Opportunité",
+    "ja": "好機",
+    "ko": "기회",
+    "pt": "Oportunidade",
+    "th": "Opportunity"
+   }
+  },
+  "Original Sin": {
+   "text": "Original Sin",
+   "stash": "Ring",
+   "names": {
+    "ru": "Первородный грех",
+    "de": "Ursünde",
+    "es": "Pecado original",
+    "fr": "Péché originel",
+    "ja": "原罪",
+    "ko": "원죄",
+    "pt": "Pecado Original",
+    "th": "Original Sin"
+   }
+  },
+  "Oro's Sacrifice": {
+   "text": "Oro's Sacrifice",
+   "stash": "Sword",
+   "names": {
+    "ru": "Жертва Оро",
+    "de": "Oros Opfer",
+    "es": "Sacrificio de oro",
+    "fr": "Sacrifice d'Oro",
+    "ja": "オロの生贄",
+    "ko": "오로의 희생",
+    "pt": "Sacrifício de Oro",
+    "th": "Oro's Sacrifice"
+   }
+  },
+  "Painter's Servant": {
+   "text": "Painter's Servant",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Подручный творца",
+    "de": "Diener des Malers",
+    "es": "Sirviente del pintor",
+    "fr": "Servant du peintre",
+    "ja": "画家の従者",
+    "ko": "화가의 종",
+    "pt": "Servas do Pintor",
+    "th": "Painter's Servant"
+   }
+  },
+  "Pale Sovereign's Demand": {
+   "text": "Pale Sovereign's Demand",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Pale Sovereign's Demand",
+    "de": "Forderung der Blassen Herrscherin",
+    "es": "Exigencia del Soberano pálido",
+    "fr": "Exigence de la Souveraine pâle",
+    "ja": "青白い君主の要求",
+    "ko": "창백한 군주의 요구",
+    "pt": "Exigência do Soberano Pálido",
+    "th": "Pale Sovereign's Demand"
+   }
+  },
+  "Palm of the Dreamer": {
+   "text": "Palm of the Dreamer",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Длань Спящего",
+    "de": "Hand des Träumers",
+    "es": "Palma del soñador",
+    "fr": "Paume du Rêveur",
+    "ja": "夢見人の掌",
+    "ko": "몽상가의 손바닥",
+    "pt": "Palma do Sonhador",
+    "th": "Palm of the Dreamer"
+   }
+  },
+  "Pariah's Embrace": {
+   "text": "Pariah's Embrace",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Объятья парии",
+    "de": "Umarmung des Ausgestoßenen",
+    "es": "El abrazo del paria",
+    "fr": "Étreinte du Paria",
+    "ja": "パーリアの抱擁",
+    "ko": "부랑자의 포옹",
+    "pt": "Abraço do Pária",
+    "th": "Pariah's Embrace"
+   }
+  },
+  "Penance": {
+   "text": "Penance",
+   "stash": "Crossbow",
+   "names": {
+    "ru": "Наказание",
+    "de": "Buße",
+    "es": "Penitencia",
+    "fr": "Penance",
+    "ja": "苦行",
+    "ko": "속죄",
+    "pt": "Penitência",
+    "th": "Penance"
+   }
+  },
+  "Perandus Seal": {
+   "text": "Perandus Seal",
+   "stash": "Ring",
+   "names": {
+    "ru": "Печатка Перандусов",
+    "de": "Perandussiegel",
+    "es": "Sello de Perandus",
+    "fr": "Sceau de Pérandus",
+    "ja": "ペランダスの印鑑指輪",
+    "ko": "페란두스 봉인",
+    "pt": "Selo Perandus",
+    "th": "Perandus Seal"
+   }
+  },
+  "Perfidy": {
+   "text": "Perfidy",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Вероломство",
+    "de": "Niedertracht",
+    "es": "Perfidia",
+    "fr": "Perfidie",
+    "ja": "背信行為",
+    "ko": "배반",
+    "pt": "Perfídia",
+    "th": "Perfidy"
+   }
+  },
+  "Periphery": {
+   "text": "Periphery",
+   "stash": "Bow",
+   "names": {
+    "ru": "Периферия",
+    "de": "Peripherie",
+    "es": "Periferia",
+    "fr": "Périphérie",
+    "ja": "周縁",
+    "ko": "주변부",
+    "pt": "Periferia",
+    "th": "Periphery"
+   }
+  },
+  "Pillar of the Caged God": {
+   "text": "Pillar of the Caged God",
+   "stash": "Warstaff",
+   "names": {
+    "ru": "Опора пленённого бога",
+    "de": "Pfeiler des gefangenen Gottes",
+    "es": "Pilar del dios encarcelado",
+    "fr": "Pilier du Dieu en cage",
+    "ja": "囚われた神の柱",
+    "ko": "갇힌 신의 기둥",
+    "pt": "Pilar do Deus Aprisionado",
+    "th": "Pillar of the Caged God"
+   }
+  },
+  "Plaguefinger": {
+   "text": "Plaguefinger",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Чумной перст",
+    "de": "Pestfinger",
+    "es": "Dedo de plaga",
+    "fr": "Gangredoigt",
+    "ja": "疫病の指",
+    "ko": "역병손가락",
+    "pt": "Dedo da Praga",
+    "th": "Plaguefinger"
+   }
+  },
+  "Pledge of Absolution": {
+   "text": "Aerisvane's Wings",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Обет прощения",
+    "de": "Gelübde der Absolution",
+    "es": "Promesa de absolución",
+    "fr": "Vœu d'absolution",
+    "ja": "赦免の誓約",
+    "ko": "면죄의 맹약",
+    "pt": "Promessa de Absolvição",
+    "th": "Pledge of Absolution"
+   }
+  },
+  "Polcirkeln": {
+   "text": "Polcirkeln",
+   "stash": "Ring",
+   "names": {
+    "ru": "Полярный круг",
+    "de": "Polarkreis",
+    "es": "Polcirkeln",
+    "fr": "Polcirkeln",
+    "ja": "プールシルケルン",
+    "ko": "폴시르켈른",
+    "pt": "Círculo Glacial",
+    "th": "Polcirkeln"
+   }
+  },
+  "Powertread": {
+   "text": "Powertread",
+   "stash": "Boots",
+   "names": {
+    "ru": "Энергоступы",
+    "de": "Machtvoller Tritt",
+    "es": "Pisadas de poder",
+    "fr": "Marchepouvoir",
+    "ja": "パワートレッド",
+    "ko": "위세의 발 보호대",
+    "pt": "Passoforte",
+    "th": "Powertread"
+   }
+  },
+  "Pragmatism": {
+   "text": "Pragmatism",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Прагматизм",
+    "de": "Pragmatismus",
+    "es": "Pragmatismo",
+    "fr": "Pragmatisme",
+    "ja": "プラグマティズム",
+    "ko": "실용주의",
+    "pt": "Pragmatismo",
+    "th": "Pragmatism"
+   }
+  },
+  "Prayers for Rain": {
+   "text": "Prayers for Rain",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Мольбы о дожде",
+    "de": "Stoßgebete für den Regen",
+    "es": "Plegarias de lluvia",
+    "fr": "Suppluiecation",
+    "ja": "雨乞い",
+    "ko": "기우 기도",
+    "pt": "Orações por Chuva",
+    "th": "Prayers for Rain"
+   }
+  },
+  "Prism Guardian": {
+   "text": "Prism Guardian",
+   "stash": "Shield",
+   "names": {
+    "ru": "Призматический страж",
+    "de": "Spektralwächter",
+    "es": "Guardián prismático",
+    "fr": "Gardien du Prisme",
+    "ja": "プリズム・ガーディアン",
+    "ko": "분광의 수호자",
+    "pt": "Guardião Prismático",
+    "th": "Prism Guardian"
+   }
+  },
+  "Prism of Belief": {
+   "text": "Prism of Belief",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Призма убеждений",
+    "de": "Prisma des Glaubens",
+    "es": "Prisma de creencia",
+    "fr": "Prisme de la Croyance",
+    "ja": "信仰のプリズム",
+    "ko": "믿음의 분광기",
+    "pt": "Prisma da Crença",
+    "th": "Prism of Belief"
+   }
+  },
+  "Prized Pain": {
+   "text": "Prized Pain",
+   "stash": "Ring",
+   "names": {
+    "ru": "Заветная боль",
+    "de": "Geschätzter Schmerz",
+    "es": "Dolor apreciado",
+    "fr": "Précieuse agonie",
+    "ja": "尊ばれし苦痛",
+    "ko": "귀한 고통",
+    "pt": "Dor Premiada",
+    "th": "Prized Pain"
+   }
+  },
+  "Quatl's Molt": {
+   "text": "Quatl's Molt",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Шкура Коатля",
+    "de": "Quatls Häutung",
+    "es": "Muda de Quatl",
+    "fr": "Mue de Quatl",
+    "ja": "クアトルの換羽",
+    "ko": "콰틀의 허물",
+    "pt": "Muda de Quatl",
+    "th": "Quatl's Molt"
+   }
+  },
+  "Quecholli": {
+   "text": "Quecholli",
+   "stash": "Mace",
+   "names": {
+    "ru": "Кечолли",
+    "de": "Quecholli",
+    "es": "Quecholli",
+    "fr": "Quecholli",
+    "ja": "ケチョーリ",
+    "ko": "퀘촐리",
+    "pt": "Quecholli",
+    "th": "Quecholli"
+   }
+  },
+  "Queen of the Forest": {
+   "text": "Queen of the Forest",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Царица леса",
+    "de": "Königin des Waldes",
+    "es": "Reina del bosque",
+    "fr": "Reine de la Forêt",
+    "ja": "森の女王",
+    "ko": "숲의 여왕",
+    "pt": "Rainha da Floresta",
+    "th": "Queen of the Forest"
+   }
+  },
+  "Quill Rain": {
+   "text": "Quill Rain",
+   "stash": "Bow",
+   "names": {
+    "ru": "Ливень перьев",
+    "de": "Stachelregen",
+    "es": "Lluvia de plumas",
+    "fr": "Pluie d'aiguillons",
+    "ja": "針の雨",
+    "ko": "화살 비",
+    "pt": "Chuva de Espinhos",
+    "th": "Quill Rain"
+   }
+  },
+  "Radiant Grief": {
+   "text": "Radiant Grief",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Светлая скорбь",
+    "de": "Strahlende Trauer",
+    "es": "Dolor radiante",
+    "fr": "Peine radieuse",
+    "ja": "輝く嘆き",
+    "ko": "찬란한 슬픔",
+    "pt": "Dor Radiante",
+    "th": "Radiant Grief"
+   }
+  },
+  "Ralakesh's Impatience": {
+   "text": "Ralakesh's Impatience",
+   "stash": "",
+   "names": {
+    "ru": "Нетерпение Ралакеша",
+    "de": "Ralakeshs Ungeduld",
+    "es": "Impaciencia de Ralakesh",
+    "fr": "Impatience de Ralakesh",
+    "ja": "ララケシュの短気",
+    "ko": "랄라케쉬의 조바심",
+    "pt": "Impaciência de Ralakesh",
+    "th": "Ralakesh's Impatience"
+   }
+  },
+  "Rampart Raptor": {
+   "text": "Rampart Raptor",
+   "stash": "Crossbow",
+   "names": {
+    "ru": "Хищник бастиона",
+    "de": "Zinnenfalke",
+    "es": "Rompemurallas",
+    "fr": "Rapace du rempart",
+    "ja": "城壁の略奪者",
+    "ko": "성벽 랩터",
+    "pt": "Raptor da Muralha",
+    "th": "Rampart Raptor"
+   }
+  },
+  "Rathpith Globe": {
+   "text": "Rathpith Globe",
+   "stash": "Focii",
+   "names": {
+    "ru": "Сфера мёртвых",
+    "de": "Rathpith-Globus",
+    "es": "Orbe de médula",
+    "fr": "Globe de Rathpith",
+    "ja": "ラスピスの球体",
+    "ko": "래스피스 구체",
+    "pt": "Globo de Rathpith",
+    "th": "Rathpith Globe"
+   }
+  },
+  "Rearguard": {
+   "text": "Rearguard",
+   "stash": "Quiver",
+   "names": {
+    "ru": "Закрытая спина",
+    "de": "Rückenschutz",
+    "es": "Retaguardia",
+    "fr": "Garde arrière",
+    "ja": "リアガード",
+    "ko": "후위 경계",
+    "pt": "Retaguarda",
+    "th": "Rearguard"
+   }
+  },
+  "Redbeak": {
+   "text": "Redbeak",
+   "stash": "Sword",
+   "names": {
+    "ru": "Красный клюв",
+    "de": "Rotspitze",
+    "es": "Pico rojo",
+    "fr": "Rougebec",
+    "ja": "レッドビーク",
+    "ko": "붉은 부리",
+    "pt": "Ponta Vermelha",
+    "th": "Redbeak"
+   }
+  },
+  "Redblade Banner": {
+   "text": "Redblade Banner",
+   "stash": "Shield",
+   "names": {
+    "ru": "Знамя Красных сабель",
+    "de": "Rotklingen-Banner",
+    "es": "Estandarte de los Cuchilla roja",
+    "fr": "Bannière des Rougelame",
+    "ja": "レッドブレードの紋章旗",
+    "ko": "적검단 깃발",
+    "pt": "Estandarte da Lâmina Vermelha",
+    "th": "Redblade Banner"
+   }
+  },
+  "Redemption": {
+   "text": "Redemption",
+   "stash": "Crossbow",
+   "names": {
+    "ru": "Искупление",
+    "de": "Erlösung",
+    "es": "Redención",
+    "fr": "Rédemption",
+    "ja": "贖罪",
+    "ko": "구원",
+    "pt": "Redenção",
+    "th": "Redemption"
+   }
+  },
+  "Redflare Conduit": {
+   "text": "Redflare Conduit",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Проводник красного пламени",
+    "de": "Rotblitz-Ableiter",
+    "es": "Conducto de fulgor rojo",
+    "fr": "Tenue rougéclat",
+    "ja": "緋炎の導管",
+    "ko": "붉은섬광 도관",
+    "pt": "Condutor da Chama Vermelha",
+    "th": "Redflare Conduit"
+   }
+  },
+  "Reins of the Lord": {
+   "text": "Reins of the Lord",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Бразды правителя",
+    "de": "Zügel des Fürsten",
+    "es": "Riendas del Señor",
+    "fr": "Rênes du Seigneur",
+    "ja": "君主の手綱",
+    "ko": "군주의 고삐",
+    "pt": "Rédeas do Lorde",
+    "th": "Reins of the Lord"
+   }
+  },
+  "Requiem": {
+   "text": "Requiem",
+   "stash": "Sword",
+   "names": {
+    "ru": "Реквием",
+    "de": "Requiem",
+    "es": "Réquiem",
+    "fr": "Requiem",
+    "ja": "レクイエム",
+    "ko": "진혼곡",
+    "pt": "Réquiem",
+    "th": "Requiem"
+   }
+  },
+  "Revered Resin": {
+   "text": "Revered Resin",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Почтенная смола",
+    "de": "Verehrtes Harz",
+    "es": "Resina respetada",
+    "fr": "Résine vénérée",
+    "ja": "敬われし樹脂",
+    "ko": "신성한 수지",
+    "pt": "Resina Reverenciada",
+    "th": "Revered Resin"
+   }
+  },
+  "Reverie": {
+   "text": "Husk of Dreams",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Грёза",
+    "de": "Träumerei",
+    "es": "Ensoñación",
+    "fr": "Rêverie",
+    "ja": "白昼夢",
+    "ko": "몽상",
+    "pt": "Devaneio",
+    "th": "Reverie"
+   }
+  },
+  "Riptide": {
+   "text": "Riptide",
+   "stash": "Spear",
+   "names": {
+    "ru": "Быстрина",
+    "de": "Reißende Flut",
+    "es": "Corriente traicionera",
+    "fr": "Déferlance",
+    "ja": "リップタイド",
+    "ko": "역류",
+    "pt": "Maré Violenta",
+    "th": "Riptide"
+   }
+  },
+  "Rise of the Phoenix": {
+   "text": "Rise of the Phoenix",
+   "stash": "Shield",
+   "names": {
+    "ru": "Возрождение Феникса",
+    "de": "Auferstehung des Phönix",
+    "es": "Renacer del fénix",
+    "fr": "L'Éveil du Phénix",
+    "ja": "フェニックスの復活",
+    "ko": "불사조의 비상",
+    "pt": "Ascensão da Fênix",
+    "th": "Rise of the Phoenix"
+   }
+  },
+  "Rite of Passage": {
+   "text": "Rite of Passage",
+   "stash": "Charm",
+   "names": {
+    "ru": "Обряд инициации",
+    "de": "Übergangsritus",
+    "es": "Rito de paso",
+    "fr": "Rite de passage",
+    "ja": "通過儀礼",
+    "ko": "통과의례",
+    "pt": "Rito de Passagem",
+    "th": "Rite of Passage"
+   }
+  },
+  "Rondel de Ezo": {
+   "text": "Rondel de Ezo",
+   "stash": "Shield",
+   "names": {
+    "ru": "Рондель де Эзо",
+    "de": "Rondel de Ezo",
+    "es": "Rondel de Ezo",
+    "fr": "Rondeau d'Ezo",
+    "ja": "ロンデル・デ・エゾ",
+    "ko": "론델 드 에조",
+    "pt": "Rondel de Ezo",
+    "th": "Rondel de Ezo"
+   }
+  },
+  "Rondel of Fragility": {
+   "text": "Rondel of Fragility",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Круг уязвимости",
+    "de": "Gedicht der Zerbrechlichkeit",
+    "es": "Rondel de fragilidad",
+    "fr": "Rondeau de la Fragilité",
+    "ja": "脆弱のロンデル",
+    "ko": "허약의 론델",
+    "pt": "Rondel da Fragilidade",
+    "th": "Rondel of Fragility"
+   }
+  },
+  "Runeseeker's Call": {
+   "text": "Runeseeker's Call",
+   "stash": "Wand",
+   "names": {
+    "ru": "Клич искателя рун",
+    "de": "Ruf des Runensuchers",
+    "es": "Llamada del buscador de runas",
+    "fr": "Appel du Chercheur de runes",
+    "ja": "ルーンシーカーの呼び声",
+    "ko": "룬 탐구자의 소명",
+    "pt": "Vocação do Caça-runas",
+    "th": "Runeseeker's Call"
+   }
+  },
+  "Ryslatha's Coil": {
+   "text": "Ryslatha's Coil",
+   "stash": "Belt",
+   "names": {
+    "ru": "Моток Рюслаты",
+    "de": "Ryslathas Schlinge",
+    "es": "Espiral de Ryslatha",
+    "fr": "Spire de Ryslatha",
+    "ja": "リスラーサのコイル",
+    "ko": "리슬라사의 감개",
+    "pt": "Torno de Ryslatha",
+    "th": "Ryslatha's Coil"
+   }
+  },
+  "Sable Edge": {
+   "text": "Sable Edge",
+   "stash": "Sword",
+   "names": {
+    "ru": "Чёрная грань",
+    "de": "Schwarzkante",
+    "es": "Hoja de sable",
+    "fr": "Lame de sable",
+    "ja": "漆黒の刃",
+    "ko": "흑담비 칼날",
+    "pt": "Gume de Zibelina",
+    "th": "Sable Edge"
+   }
+  },
+  "Sacred Flame": {
+   "text": "Sacred Flame",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Священное пламя",
+    "de": "Heilige Flamme",
+    "es": "Llama sagrada",
+    "fr": "Flamme sacrée",
+    "ja": "聖なる炎",
+    "ko": "신성한 불꽃",
+    "pt": "Chama Sagrada",
+    "th": "Sacred Flame"
+   }
+  },
+  "Sacrosanctum": {
+   "text": "Sacrosanctum",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Святейший Собор",
+    "de": "Sacrosanctum",
+    "es": "Sacrosanto",
+    "fr": "Sacrosanctum",
+    "ja": "サクロサンクタム",
+    "ko": "천골성소",
+    "pt": "Sacrosanctum",
+    "th": "Sacrosanctum"
+   }
+  },
+  "Sadist's Mercy": {
+   "text": "Sadist's Mercy",
+   "stash": "Mace",
+   "names": {
+    "ru": "Милосердие садиста",
+    "de": "Gnade des Sadisten",
+    "es": "Misericordia del sádico",
+    "fr": "La Miséricorde du Sadique",
+    "ja": "サディストの慈悲",
+    "ko": "가학자의 자비",
+    "pt": "Misericórdia do Sádico",
+    "th": "Sadist's Mercy"
+   }
+  },
+  "Saffell's Frame": {
+   "text": "Saffell's Frame",
+   "stash": "Shield",
+   "names": {
+    "ru": "Самоделка Саффелла",
+    "de": "Saffells List",
+    "es": "El marco de Saffell",
+    "fr": "Cadre de Saffell",
+    "ja": "サフェルのフレーム",
+    "ko": "사펠의 골격",
+    "pt": "Moldura de Saffell",
+    "th": "Saffell's Frame"
+   }
+  },
+  "Safrin's Resolve": {
+   "text": "Sekhema's Resolve Fire",
+   "stash": "Ring",
+   "names": {
+    "ru": "Решимость Сафрина",
+    "de": "Safrins Entschlossenheit",
+    "es": "Resolución de Safrin",
+    "fr": "Détermination de Safrin",
+    "ja": "サフリンの決意",
+    "ko": "사프린의 결의",
+    "pt": "Determinação de Safrin",
+    "th": "Safrin's Resolve"
+   }
+  },
+  "Saitha's Spear": {
+   "text": "Saitha's Spear",
+   "stash": "Spear",
+   "names": {
+    "ru": "Копьё Саитхи",
+    "de": "Saithas Speer",
+    "es": "Lanza de Saitha",
+    "fr": "Lance de Saitha",
+    "ja": "サイザの槍",
+    "ko": "사이타의 창",
+    "pt": "Lança de Saitha",
+    "th": "Saitha's Spear"
+   }
+  },
+  "Sands of Silk": {
+   "text": "Sands of Silk",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Шёлковые пески",
+    "de": "Seidensand",
+    "es": "Arenas de seda",
+    "fr": "Sables de soie",
+    "ja": "絹の砂",
+    "ko": "실크의 모래",
+    "pt": "Areias de Seda",
+    "th": "Sands of Silk"
+   }
+  },
+  "Sandstorm Visage": {
+   "text": "Sandstorm Visage",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Образ песчаной бури",
+    "de": "Antlitz des Sandsturms",
+    "es": "Máscara de tormenta de arena",
+    "fr": "Visage de la Tempête de sable",
+    "ja": "砂嵐の容貌",
+    "ko": "모래 폭풍의 얼굴",
+    "pt": "Semblante da Tempestade de Areia",
+    "th": "Sandstorm Visage"
+   }
+  },
+  "Sanguine Diviner": {
+   "text": "Sanguine Diviner",
+   "stash": "Wand",
+   "names": {
+    "ru": "Алый прорицатель",
+    "de": "Wohlgemuter Wahrsager",
+    "es": "Adivino sanguíneo",
+    "fr": "Devin sanguin",
+    "ja": "血の占い棒",
+    "ko": "핏빛 예언자",
+    "pt": "Adivinho Sanguíneo",
+    "th": "Sanguine Diviner"
+   }
+  },
+  "Sanguis Heroum": {
+   "text": "Sanguis Heroum",
+   "stash": "Charm",
+   "names": {
+    "ru": "Кровавый героизм",
+    "de": "Sanguis Heroum",
+    "es": "Sanguis Heroum",
+    "fr": "Sanguis Heroum",
+    "ja": "サングイス・ヘロウム",
+    "ko": "상귀스 헤로움",
+    "pt": "Sanguis Heroum",
+    "th": "Sanguis Heroum"
+   }
+  },
+  "Scold's Bridle": {
+   "text": "Scold's Bridle",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Уздечка ворчуньи",
+    "de": "Schandmaske",
+    "es": "La brida de Scold",
+    "fr": "Bride du Médisant",
+    "ja": "叱責の手綱",
+    "ko": "꾸짖음의 굴레",
+    "pt": "Rédea da Censura",
+    "th": "Scold's Bridle"
+   }
+  },
+  "Screamcatcher": {
+   "text": "Screamcatcher",
+   "stash": "Staff",
+   "names": {
+    "ru": "Ловец воплей",
+    "de": "Schreifänger",
+    "es": "Atrapagritos",
+    "fr": "Attrape-cris",
+    "ja": "スクリームキャッチャー",
+    "ko": "비명을 잡는 그물",
+    "pt": "Apanha-gritos",
+    "th": "Screamcatcher"
+   }
+  },
+  "Sculpted Suffering": {
+   "text": "Sculpted Suffering",
+   "stash": "Mace",
+   "names": {
+    "ru": "Точёное страдание",
+    "de": "Geformtes Leid",
+    "es": "Sufrimiento esculpido",
+    "fr": "Souffrance sculptée",
+    "ja": "彫刻されし苦痛",
+    "ko": "조각된 고통",
+    "pt": "Sofrimento da Escultura",
+    "th": "Sculpted Suffering"
+   }
+  },
+  "Season of the Hunt": {
+   "text": "Season of the Hunt",
+   "stash": "",
+   "names": {
+    "ru": "Сезон охоты",
+    "de": "Jagdsaison",
+    "es": "Temporada de caza",
+    "fr": "Saison de la chasse",
+    "ja": "狩りの季節",
+    "ko": "사냥철",
+    "pt": "Temporada de Caça",
+    "th": "Season of the Hunt"
+   }
+  },
+  "Seed of Cataclysm": {
+   "text": "Seed of Cataclysm",
+   "stash": "Ring",
+   "names": {
+    "ru": "Семя Катаклизма",
+    "de": "Samen der Katastrophe",
+    "es": "Semilla del cataclismo",
+    "fr": "Germe du Cataclysme",
+    "ja": "災厄の種子",
+    "ko": "대재앙의 씨앗",
+    "pt": "Semente do Cataclismo",
+    "th": "Seed of Cataclysm"
+   }
+  },
+  "Seeing Stars": {
+   "text": "Seeing Stars",
+   "stash": "Mace",
+   "names": {
+    "ru": "Звездочёт",
+    "de": "Sternenklar",
+    "es": "Contemplación de estrellas",
+    "fr": "Vision étoilée",
+    "ja": "見つめる星",
+    "ko": "눈앞의 별",
+    "pt": "Ver Estrelas",
+    "th": "Seeing Stars"
+   }
+  },
+  "Serle's Grit": {
+   "text": "Serle's Grit",
+   "stash": "Mace",
+   "names": {
+    "ru": "Выдержка Серли",
+    "de": "Serles Durchhaltevermögen",
+    "es": "Determinación de Serle",
+    "fr": "Détermination de Serle",
+    "ja": "サールの気骨",
+    "ko": "세를의 근성",
+    "pt": "Determinação de Serle",
+    "th": "Serle's Grit"
+   }
+  },
+  "Serpent's Egg": {
+   "text": "Serpent's Egg",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Змеиное яйцо",
+    "de": "Schlangenei",
+    "es": "Huevo de serpiente",
+    "fr": "Œuf du Serpent",
+    "ja": "蛇の卵",
+    "ko": "독사의 알",
+    "pt": "Ovo de Serpente",
+    "th": "Serpent's Egg"
+   }
+  },
+  "Serpent's Lesson": {
+   "text": "Serpent's Lesson",
+   "stash": "Focii",
+   "names": {
+    "ru": "Урок змеи",
+    "de": "Lektion der Schlange",
+    "es": "Lección de la serpiente",
+    "fr": "Leçon du Serpent",
+    "ja": "蛇の学習",
+    "ko": "독사의 교훈",
+    "pt": "Lição da Serpente",
+    "th": "Serpent's Lesson"
+   }
+  },
+  "Seske's Spoon": {
+   "text": "Seske's Spoon",
+   "stash": "Dagger",
+   "names": {
+    "ru": "Ложка Сеске",
+    "de": "Seskes Löffel",
+    "es": "Cuchara de Seske",
+    "fr": "Seske's Spoon",
+    "ja": "セスケのスプーン",
+    "ko": "세스케의 숟가락",
+    "pt": "Colher de Seske",
+    "th": "Seske's Spoon"
+   }
+  },
+  "Seven-League Step": {
+   "text": "Seven-League Step",
+   "stash": "Boots",
+   "names": {
+    "ru": "Скороходы",
+    "de": "Sieben-Meilen-Schritt",
+    "es": "Paso de siete leguas",
+    "fr": "Foulées de sept lieues",
+    "ja": "セブンリーグ・ステップ",
+    "ko": "바람의 걸음",
+    "pt": "Passo das Sete Léguas",
+    "th": "Seven-League Step"
+   }
+  },
+  "Shackles of the Wretched": {
+   "text": "Shackles of the Wretched",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Оковы убогих",
+    "de": "Fesseln des Elends",
+    "es": "Grilletes de los desdichados",
+    "fr": "Fers des misérables",
+    "ja": "哀れな者の手枷",
+    "ko": "불운아의 족쇄",
+    "pt": "Grilhões dos Miseráveis",
+    "th": "Shackles of the Wretched"
+   }
+  },
+  "Shankgonne": {
+   "text": "Shankgonne",
+   "stash": "Boots",
+   "names": {
+    "ru": "Запасная мортира",
+    "de": "Shankgonne",
+    "es": "Shankgonne",
+    "fr": "Canonijambe",
+    "ja": "シャンクゴンヌ",
+    "ko": "정강이대",
+    "pt": "Pistodaga",
+    "th": "Shankgonne"
+   }
+  },
+  "Shattered Moon": {
+   "text": "Shattered Moon",
+   "stash": "Wand",
+   "names": {
+    "ru": "Расколотая луна",
+    "de": "Zerschmetterter Mond",
+    "es": "Luna destrozada",
+    "fr": "Lune brisée",
+    "ja": "砕けた月",
+    "ko": "조각난 달",
+    "pt": "Lua Estilhaçada",
+    "th": "Shattered Moon"
+   }
+  },
+  "Shavronne's Satchel": {
+   "text": "Shavronne's Satchel",
+   "stash": "Belt",
+   "names": {
+    "ru": "Пояс Шавронн",
+    "de": "Shavronnes Tasche",
+    "es": "Saco de Shavronne",
+    "fr": "Sacoche de Shavronne",
+    "ja": "シャヴロンの鞄",
+    "ko": "샤브론의 가방",
+    "pt": "Bolsa de Shavronne",
+    "th": "Shavronne's Satchel"
+   }
+  },
+  "Shiversting": {
+   "text": "Shiversting",
+   "stash": "Sword",
+   "names": {
+    "ru": "Дрожащее жало",
+    "de": "Stechender Frost",
+    "es": "Aguja escalofriante",
+    "fr": "Piqûre frissonnante",
+    "ja": "シヴァースティング",
+    "ko": "오한의 검",
+    "pt": "Ferroada Arrepiante",
+    "th": "Shiversting"
+   }
+  },
+  "Shyaba": {
+   "text": "Shyaba",
+   "stash": "Mace",
+   "names": {
+    "ru": "Шиба",
+    "de": "Shyaba",
+    "es": "Shyaba",
+    "fr": "Shyaba",
+    "ja": "シャバ",
+    "ko": "샤바",
+    "pt": "Shyaba",
+    "th": "Shyaba"
+   }
+  },
+  "Siegebreaker": {
+   "text": "Siegebreaker",
+   "stash": "Belt",
+   "names": {
+    "ru": "Конец осаде",
+    "de": "Zermürber",
+    "es": "Rompeasedios",
+    "fr": "Brise-siège",
+    "ja": "シージブレイカー",
+    "ko": "공성분쇄기",
+    "pt": "Rompe-cercos",
+    "th": "Siegebreaker"
+   }
+  },
+  "Sierran Inheritance": {
+   "text": "Sierran Inheritance",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Наследие Сиерры",
+    "de": "Sierrisches Erbe",
+    "es": "Legado de la sierra",
+    "fr": "Héritage Siérran",
+    "ja": "シエラの遺産",
+    "ko": "시에라의 유산",
+    "pt": "Herança Sierrana",
+    "th": "Sierran Inheritance"
+   }
+  },
+  "Silks of Veneration": {
+   "text": "Silks of Veneration",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Шелка преклонения",
+    "de": "Seide der Ehrfurcht",
+    "es": "Sedas de veneración",
+    "fr": "Soieries de vénération",
+    "ja": "畏敬の衣",
+    "ko": "숭배의 비단",
+    "pt": "Vestes da Veneração",
+    "th": "Silks of Veneration"
+   }
+  },
+  "Silver Wolves Heirloom": {
+   "text": "Silver Wolves Heirloom",
+   "stash": "Sword",
+   "names": {
+    "ru": "Наследство Серебряных Волков",
+    "de": "Erbstück der Silberwölfe",
+    "es": "Reliquia de lobos plateados",
+    "fr": "Silver Wolves Heirloom",
+    "ja": "銀狼の家宝",
+    "ko": "은 늑대 가보",
+    "pt": "Relíquia dos Lobos de Prata",
+    "th": "Silver Wolves Heirloom"
+   }
+  },
+  "Silverthorne": {
+   "text": "Silverthorne",
+   "stash": "Shield",
+   "names": {
+    "ru": "Серебряный шип",
+    "de": "Silberdorn",
+    "es": "Espina plateada",
+    "fr": "Argentépine",
+    "ja": "シルバーソーン",
+    "ko": "은빛가시",
+    "pt": "Espinhargênteo",
+    "th": "Silverthorne"
+   }
+  },
+  "Sine Aequo": {
+   "text": "Sine Aequo",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Непревзойдённость",
+    "de": "Sine Aequo",
+    "es": "Sine Aequo",
+    "fr": "Sine Aequo",
+    "ja": "不平等",
+    "ko": "시네 아이쿠오",
+    "pt": "Sine Aequo",
+    "th": "Sine Aequo"
+   }
+  },
+  "Sire of Shards": {
+   "text": "Sire of Shards",
+   "stash": "Staff",
+   "names": {
+    "ru": "Повелитель осколков",
+    "de": "Herr der Splitter",
+    "es": "Progenitor de esquirlas",
+    "fr": "Engendreur d'éclats",
+    "ja": "欠片の主権",
+    "ko": "파편의 영주",
+    "pt": "Senhor dos Fragmentos",
+    "th": "Sire of Shards"
+   }
+  },
+  "Skin of the Loyal": {
+   "text": "Skin of the Loyal",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Кожа верных",
+    "de": "Haut der Ergebenen",
+    "es": "Piel del leal",
+    "fr": "Peau des Fidèles",
+    "ja": "忠臣の皮膚",
+    "ko": "충신의 가죽",
+    "pt": "Pele dos Leais",
+    "th": "Skin of the Loyal"
+   }
+  },
+  "Skysliver": {
+   "text": "Skysliver",
+   "stash": "Spear",
+   "names": {
+    "ru": "Небесный осколок",
+    "de": "Himmelsspalter",
+    "es": "Astilla de cielo",
+    "fr": "Fragment de ciel",
+    "ja": "スカイシルバー",
+    "ko": "하늘의 편린",
+    "pt": "Corta-Céus",
+    "th": "Skysliver"
+   }
+  },
+  "Slivertongue": {
+   "text": "Slivertongue",
+   "stash": "Bow",
+   "names": {
+    "ru": "Змеиный язык",
+    "de": "Spaltzunge",
+    "es": "Lengua fragmentada",
+    "fr": "Languécharde",
+    "ja": "スリヴァータン",
+    "ko": "슬리버텅",
+    "pt": "Língua das Serpentes",
+    "th": "Slivertongue"
+   }
+  },
+  "Snakebite": {
+   "text": "Snakebite",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Укус змеи",
+    "de": "Schlangenbiss",
+    "es": "Mordedura de víbora",
+    "fr": "Morsure de serpent",
+    "ja": "スネークバイト",
+    "ko": "뱀 이빨",
+    "pt": "Bote Serpentino",
+    "th": "Snakebite"
+   }
+  },
+  "Snakepit": {
+   "text": "Snakepit",
+   "stash": "Ring",
+   "names": {
+    "ru": "Серпентарий",
+    "de": "Schlangengrube",
+    "es": "Trampa de serpientes",
+    "fr": "Fosse à Serpents",
+    "ja": "スネークピット",
+    "ko": "뱀 구덩이",
+    "pt": "Ninho das Cobras",
+    "th": "Snakepit"
+   }
+  },
+  "Solerai's Radiance": {
+   "text": "Solerai's Radiance",
+   "stash": "Belt",
+   "names": {
+    "ru": "Сияние Солераи",
+    "de": "Solerais Glanz",
+    "es": "Resplandor de Solerai",
+    "fr": "Éclat de Soléraï",
+    "ja": "ソレライの輝き",
+    "ko": "솔레라이의 광휘",
+    "pt": "Esplendor de Solerai",
+    "th": "Solerai's Radiance"
+   }
+  },
+  "Solus Ipse": {
+   "text": "Solus Ipse",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Солипсист",
+    "de": "Solus Ipse",
+    "es": "Solus Ipse",
+    "fr": "Solus Ipse",
+    "ja": "唯我",
+    "ko": "솔루스 입세",
+    "pt": "Solus Ipse",
+    "th": "Solus Ipse"
+   }
+  },
+  "Sorrowshroud": {
+   "text": "Sorrowshroud",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Покров печали",
+    "de": "Trauerschleier",
+    "es": "Sudario de amargura",
+    "fr": "Linceul du chagrin",
+    "ja": "ソローシュラウド",
+    "ko": "슬픔의 연막",
+    "pt": "Pesarvéu",
+    "th": "Sorrowshroud"
+   }
+  },
+  "Soul Mantle": {
+   "text": "Soul Mantle",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Покров духа",
+    "de": "Seelenmantel",
+    "es": "Manto de almas",
+    "fr": "Mante animique",
+    "ja": "魂の外套",
+    "ko": "영혼의 외투",
+    "pt": "Manto d'Alma",
+    "th": "Soul Mantle"
+   }
+  },
+  "Soul Tether": {
+   "text": "Soul Tether",
+   "stash": "Belt",
+   "names": {
+    "ru": "Оковы души",
+    "de": "Seelenleine",
+    "es": "Atadura de alma",
+    "fr": "Lanière animique",
+    "ja": "魂を繋ぐ綱",
+    "ko": "영혼 올가미",
+    "pt": "Condutor Espiritual",
+    "th": "Soul Tether"
+   }
+  },
+  "Spinehail": {
+   "text": "Spinehail",
+   "stash": "Quiver",
+   "names": {
+    "ru": "Хребтоград",
+    "de": "Wirbelsäulenhagel",
+    "es": "Lluvia de espinas",
+    "fr": "Grêlépines",
+    "ja": "スパインヘイル",
+    "ko": "가시우박",
+    "pt": "Salva Espinhal",
+    "th": "Spinehail"
+   }
+  },
+  "Spire of Ire": {
+   "text": "Spire of Ire",
+   "stash": "Spear",
+   "names": {
+    "ru": "Виток гнева",
+    "de": "Spitze des Zorns",
+    "es": "Torre de la ira",
+    "fr": "Cime de la colère",
+    "ja": "怒りの柱",
+    "ko": "노여움의 첨탑",
+    "pt": "Espiral da Ira",
+    "th": "Spire of Ire"
+   }
+  },
+  "Spiteful Floret": {
+   "text": "Spiteful Floret",
+   "stash": "Talisman",
+   "names": {
+    "ru": "Злобное соцветие",
+    "de": "Boshafte Knospe",
+    "es": "Brote malicioso",
+    "fr": "Fleuron malveillant",
+    "ja": "悪意の小花",
+    "ko": "악의에 찬 소화",
+    "pt": "Florete Maligno",
+    "th": "Spiteful Floret"
+   }
+  },
+  "Splinter of Lorrata": {
+   "text": "Splinter of Loratta",
+   "stash": "Spear",
+   "names": {
+    "ru": "Осколок Лоратты",
+    "de": "Splitter von Loratta",
+    "es": "Astilla de Lorrata",
+    "fr": "Esquille de Lorrata",
+    "ja": "ロラッタの破片",
+    "ko": "로라타의 파편",
+    "pt": "Fragmento de Lorrata",
+    "th": "Splinter of Lorrata"
+   }
+  },
+  "Splinterheart": {
+   "text": "Splinterheart",
+   "stash": "Bow",
+   "names": {
+    "ru": "Заноза в сердце",
+    "de": "Splitterherz",
+    "es": "Corazón astillado",
+    "fr": "Éclatecœur",
+    "ja": "スプリンターハート",
+    "ko": "파편심장",
+    "pt": "Coração Estilhaçado",
+    "th": "Splinterheart"
+   }
+  },
+  "Split Personality": {
+   "text": "Split Personality",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Раздвоение личности",
+    "de": "Gespaltene Persönlichkeit",
+    "es": "Personalidad dividida",
+    "fr": "Double personnalité",
+    "ja": "分裂した人格",
+    "ko": "이중 인격",
+    "pt": "Personalidade Dividida",
+    "th": "Split Personality"
+   }
+  },
+  "Stalwart Ode": {
+   "text": "Stalwart Ode",
+   "stash": "Shield",
+   "names": {
+    "ru": "Ода верности",
+    "de": "Standhafte Ode",
+    "es": "Oda a la lealtad",
+    "fr": "Ode au fidèle",
+    "ja": "不屈の賛歌",
+    "ko": "견고한 찬가",
+    "pt": "Ode Inabalável",
+    "th": "Stalwart Ode"
+   }
+  },
+  "Starkonja's Head": {
+   "text": "Starkonja's Head",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Голова Старконжи",
+    "de": "Starkonjas Schädel",
+    "es": "Cabeza de Starkonja",
+    "fr": "Tête de Starkonja",
+    "ja": "スターコンジャの頭",
+    "ko": "스타콘자의 머리",
+    "pt": "Cabeça de Starkonja",
+    "th": "Starkonja's Head"
+   }
+  },
+  "Stone of Lazhwar": {
+   "text": "Stone of Lazhwar",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Камень Лазвара",
+    "de": "Stein von Lazhwar",
+    "es": "Piedra de Lazhwar",
+    "fr": "Pierre de Lazhwar",
+    "ja": "ラズワールの石",
+    "ko": "라즈워의 보석",
+    "pt": "Pedra de Lazhwar",
+    "th": "Stone of Lazhwar"
+   }
+  },
+  "Strugglescream": {
+   "text": "Strugglescream",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Крик борьбы",
+    "de": "Qualvoller Schrei",
+    "es": "Grito desgarrador",
+    "fr": "Hurlépreuve",
+    "ja": "ストラグルスクリーム",
+    "ko": "몸부림치는 비명",
+    "pt": "Gritortura",
+    "th": "Strugglescream"
+   }
+  },
+  "Sunsplinter": {
+   "text": "Sunsplinter",
+   "stash": "Shield",
+   "names": {
+    "ru": "Осколок солнца",
+    "de": "Sonnensplitter",
+    "es": "Esquirla del sol",
+    "fr": "Fragment solaire",
+    "ja": "サンスプリンター",
+    "ko": "태양분열자",
+    "pt": "Fenda Solar",
+    "th": "Sunsplinter"
+   }
+  },
+  "Surefooted Sigil": {
+   "text": "Surefooted Sigil",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Медальон твёрдого шага",
+    "de": "Siegel der Trittsicherheit",
+    "es": "Sello firme",
+    "fr": "Sceau d'assurance",
+    "ja": "確かな足取りの印章",
+    "ko": "굳건한 부적",
+    "pt": "Brasão do Passofirme",
+    "th": "Surefooted Sigil"
+   }
+  },
+  "Surge of the Tide": {
+   "text": "Surge of the Tide",
+   "stash": "Talisman",
+   "names": {
+    "ru": "Прилив волны",
+    "de": "Woge der Gezeit",
+    "es": "Marea creciente",
+    "fr": "Déferlement de la Marée",
+    "ja": "潮の奔流",
+    "ko": "밀려드는 파도",
+    "pt": "Surto da Maré",
+    "th": "Surge of the Tide"
+   }
+  },
+  "Svalinn": {
+   "text": "Svalinn",
+   "stash": "Shield",
+   "names": {
+    "ru": "Свалинн",
+    "de": "Svalinn",
+    "es": "Svalinn",
+    "fr": "Svalinn",
+    "ja": "スヴァリン",
+    "ko": "스발린",
+    "pt": "Svalinn",
+    "th": "Svalinn"
+   }
+  },
+  "Sylvan's Effigy": {
+   "text": "Sylvan's Effigy",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Чучело сильвана",
+    "de": "Sylvans Abbild",
+    "es": "Efigie de Sylvan",
+    "fr": "Effigie de Sylvan",
+    "ja": "シルヴァンの人形",
+    "ko": "숲의 제웅",
+    "pt": "Efígie do Silvano",
+    "th": "Sylvan's Effigy"
+   }
+  },
+  "Tabula Rasa": {
+   "text": "Tabula Rasa",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Табула раса",
+    "de": "Tabula Rasa",
+    "es": "Tabula Rasa",
+    "fr": "Tabula Rasa",
+    "ja": "タビュラ・ラサ",
+    "ko": "타뷸라 라사",
+    "pt": "Tabula Rasa",
+    "th": "Tabula Rasa"
+   }
+  },
+  "Tangletongue": {
+   "text": "Tangletongue",
+   "stash": "Spear",
+   "names": {
+    "ru": "Плетёный язык",
+    "de": "Spaltzunge",
+    "es": "Lengua enredada",
+    "fr": "Entortilangue",
+    "ja": "タングルタン",
+    "ko": "꼬인혀",
+    "pt": "Enrolíngua",
+    "th": "Tangletongue"
+   }
+  },
+  "Taryn's Shiver": {
+   "text": "Taryn's Shiver",
+   "stash": "Staff",
+   "names": {
+    "ru": "Дрожь Тарина",
+    "de": "Taryns Schauder",
+    "es": "El temblor de Taryn",
+    "fr": "Frisson de Taryn",
+    "ja": "テアレンの震え",
+    "ko": "타린의 오한",
+    "pt": "Tremor de Taryn",
+    "th": "Taryn's Shiver"
+   }
+  },
+  "Temporalis": {
+   "text": "Temporalis",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Темпоралис",
+    "de": "Temporalis",
+    "es": "Temporalis",
+    "fr": "Temporalis",
+    "ja": "テンポラリス",
+    "ko": "템포랄리스",
+    "pt": "Temporalis",
+    "th": "Temporalis"
+   }
+  },
+  "Tetzlapokal's Desire": {
+   "text": "Tetzlapokal's Desire",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Желание Тецлапокаля",
+    "de": "Tetzlapokals Verlangen",
+    "es": "Deseo de Tetzlapokal",
+    "fr": "Désir de Tetzlapokal",
+    "ja": "テツラポカルの欲望",
+    "ko": "테츨라포칼의 갈망",
+    "pt": "Desejo de Tetzlapokal",
+    "th": "Tetzlapokal's Desire"
+   }
+  },
+  "The Adorned": {
+   "text": "The Adorned",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Былой блеск",
+    "de": "Die Geschmückten",
+    "es": "Los adornados",
+    "fr": "Les Chatoyants",
+    "ja": "飾り立てられしもの",
+    "ko": "치장한 자",
+    "pt": "O Adornado",
+    "th": "The Adorned"
+   }
+  },
+  "The Anvil": {
+   "text": "The Anvil",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Наковальня",
+    "de": "Der Amboss",
+    "es": "El yunque",
+    "fr": "L'Enclume",
+    "ja": "鉄床",
+    "ko": "모루",
+    "pt": "A Bigorna",
+    "th": "The Anvil"
+   }
+  },
+  "The Auspex": {
+   "text": "The Auspex",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Ауспик",
+    "de": "Der Auspex",
+    "es": "El augur",
+    "fr": "L'Auspex",
+    "ja": "アウスペックス",
+    "ko": "복점관",
+    "pt": "O Auspex",
+    "th": "The Auspex"
+   }
+  },
+  "The Barrow Dweller": {
+   "text": "The Barrow Dweller",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Страж кургана",
+    "de": "Der Grabhügelbewohner",
+    "es": "El morador del túmulo",
+    "fr": "Le Gardien du Tertre",
+    "ja": "古墳の住人",
+    "ko": "고분의 주민",
+    "pt": "O Habitante da Toca",
+    "th": "The Barrow Dweller"
+   }
+  },
+  "The Biting Gale": {
+   "text": "Kingsguard",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Кусачий шквал",
+    "de": "Der beißende Sturm",
+    "es": "Vendaval cortante",
+    "fr": "La Bise glaçante",
+    "ja": "凍てつく旋風",
+    "ko": "살을 에는 강풍",
+    "pt": "O Vendaval Cortante",
+    "th": "The Biting Gale"
+   }
+  },
+  "The Black Cat": {
+   "text": "The Black Cat",
+   "stash": "Charm",
+   "names": {
+    "ru": "Чёрная кошка",
+    "de": "Die schwarze Katze",
+    "es": "El gato negro",
+    "fr": "Le Chat noir",
+    "ja": "黒猫",
+    "ko": "검은 고양이",
+    "pt": "A Gata Preta",
+    "th": "The Black Cat"
+   }
+  },
+  "The Black Doubt": {
+   "text": "The Black Doubt",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Мрачные сомнения",
+    "de": "Der schwarze Zweifel",
+    "es": "La duda negra",
+    "fr": "Le Doute noir",
+    "ja": "黒い疑念",
+    "ko": "검은 의혹",
+    "pt": "A Dúvida Negra",
+    "th": "The Black Doubt"
+   }
+  },
+  "The Black Insignia": {
+   "text": "The Black Insignia",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Чёрный герб",
+    "de": "Die schwarze Insignie",
+    "es": "La insignia negra",
+    "fr": "L'Insigne noire",
+    "ja": "黒の記章",
+    "ko": "검은 휘장",
+    "pt": "A Insígnia Negra",
+    "th": "The Black Insignia"
+   }
+  },
+  "The Blood Thorn": {
+   "text": "The Blood Thorn",
+   "stash": "Warstaff",
+   "names": {
+    "ru": "Кровавый шип",
+    "de": "Der Blutdorn",
+    "es": "La espina de sangre",
+    "fr": "L'Épine de sang",
+    "ja": "血の棘",
+    "ko": "피의 가시",
+    "pt": "O Espinho Sangrento",
+    "th": "The Blood Thorn"
+   }
+  },
+  "The Brass Dome": {
+   "text": "The Brass Dome",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Латунный свод",
+    "de": "Messingkuppel",
+    "es": "Domo de bronce",
+    "fr": "Le Dôme de cuivre",
+    "ja": "真鍮のドーム",
+    "ko": "황동 철갑",
+    "pt": "A Cúpula de Bronze",
+    "th": "The Brass Dome"
+   }
+  },
+  "The Bringer of Rain": {
+   "text": "The Bringer of Rain",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Несущий дождь",
+    "de": "Der Regenbringer",
+    "es": "El portador de lluvia",
+    "fr": "Le Faiseur de pluie",
+    "ja": "雨をもたらすもの",
+    "ko": "비의 인도자",
+    "pt": "O Portador da Chuva",
+    "th": "The Bringer of Rain"
+   }
+  },
+  "The Burden of Leadership": {
+   "text": "The Burden of Leadership",
+   "stash": "",
+   "names": {
+    "ru": "Бремя лидерства",
+    "de": "Die Bürde der Verantwortung",
+    "es": "El peso del liderazgo",
+    "fr": "Le Fardeau du Commandement",
+    "ja": "指導者の重荷",
+    "ko": "통솔의 짐",
+    "pt": "O Fardo da Liderança",
+    "th": "The Burden of Leadership"
+   }
+  },
+  "The Burden of Shadows": {
+   "text": "The Burden of Shadows",
+   "stash": "Staff",
+   "names": {
+    "ru": "Гнёт теней",
+    "de": "Die Bürde der Schatten",
+    "es": "El peso de las sombras",
+    "fr": "Le Fardeau des Ombres",
+    "ja": "影の重荷",
+    "ko": "그림자의 짐",
+    "pt": "O Fardo das Sombras",
+    "th": "The Burden of Shadows"
+   }
+  },
+  "The Burrower": {
+   "text": "The Burrower",
+   "stash": "Ring",
+   "names": {
+    "ru": "Землекоп",
+    "de": "Der Wühler",
+    "es": "El tunelero",
+    "fr": "Le Fouisseur",
+    "ja": "潜る者",
+    "ko": "굴착자",
+    "pt": "O Escavador",
+    "th": "The Burrower"
+   }
+  },
+  "The Celestial Brace": {
+   "text": "The Celestial Brace",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Небесный хват",
+    "de": "Himmlischer Griff",
+    "es": "Protector celestial",
+    "fr": "L'Attache céleste",
+    "ja": "セレスティアルブレース",
+    "ko": "천공의 죔쇠",
+    "pt": "A Braçadeira Celestial",
+    "th": "The Celestial Brace"
+   }
+  },
+  "The Changing Seasons": {
+   "text": "The Changing Seasons",
+   "stash": "",
+   "names": {
+    "ru": "Сменяющиеся сезоны",
+    "de": "Die wechselnden Jahreszeiten",
+    "es": "El cambio de las estaciones",
+    "fr": "Les Saisons changeantes",
+    "ja": "移りゆく季節",
+    "ko": "변화하는 계절",
+    "pt": "As Estações Alternantes",
+    "th": "The Changing Seasons"
+   }
+  },
+  "The Coming Calamity": {
+   "text": "The Coming Calamity",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Грядущее бедствие",
+    "de": "Das nahende Unheil",
+    "es": "La calamidad en camino",
+    "fr": "Le Désastre annoncé",
+    "ja": "迫り来る災難",
+    "ko": "다가오는 대재난",
+    "pt": "A Calamidade Iminente",
+    "th": "The Coming Calamity"
+   }
+  },
+  "The Covenant": {
+   "text": "The Covenant",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Договор",
+    "de": "Der Schwur",
+    "es": "El pacto",
+    "fr": "Le Pacte",
+    "ja": "コヴナント",
+    "ko": "계약",
+    "pt": "O Pacto",
+    "th": "The Covenant"
+   }
+  },
+  "The Dancing Dervish": {
+   "text": "The Dancing Dervish",
+   "stash": "",
+   "names": {
+    "ru": "Танцующий дервиш",
+    "de": "Der tanzende Derwisch",
+    "es": "El derviche bailarín",
+    "fr": "Le Derviche dansant",
+    "ja": "ダルヴィーシュの舞",
+    "ko": "춤추는 수도승",
+    "pt": "O Dervixe Dançarino",
+    "th": "The Dancing Dervish"
+   }
+  },
+  "The Dark Defiler": {
+   "text": "The Dark Defiler",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Тёмный осквернитель",
+    "de": "Der dunkle Schänder",
+    "es": "El profanador oscuro",
+    "fr": "Le Profanateur sombre",
+    "ja": "闇の冒涜者",
+    "ko": "어둠의 모독자",
+    "pt": "O Profanador Sombrio",
+    "th": "The Dark Defiler"
+   }
+  },
+  "The Deepest Tower": {
+   "text": "The Deepest Tower",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Глубочайшая башня",
+    "de": "Der tiefste Turm",
+    "es": "La torre más profunda",
+    "fr": "La Tour insondable",
+    "ja": "最深の塔",
+    "ko": "가장 깊은 탑",
+    "pt": "A Torre Mais Profunda",
+    "th": "The Deepest Tower"
+   }
+  },
+  "The Desperate Alliance": {
+   "text": "The Desperate Alliance",
+   "stash": "",
+   "names": {
+    "ru": "Отчаянный союз",
+    "de": "Die verzweifelte Allianz",
+    "es": "Alianza desesperada",
+    "fr": "L'Alliance désespérée",
+    "ja": "必死の同盟",
+    "ko": "필사적인 동맹",
+    "pt": "A Aliança Desesperada",
+    "th": "The Desperate Alliance"
+   }
+  },
+  "The Devouring Diadem": {
+   "text": "The Devouring Diadem",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Пожирающая диадема",
+    "de": "Das verschlingende Diadem",
+    "es": "Diadema devoradora",
+    "fr": "Le Diadème dévorant",
+    "ja": "むさぼり食う王冠",
+    "ko": "걸신들린 왕관",
+    "pt": "O Diadema Devorador",
+    "th": "The Devouring Diadem"
+   }
+  },
+  "The Empty Roar": {
+   "text": "The Empty Roar",
+   "stash": "Mace",
+   "names": {
+    "ru": "Полый рык",
+    "de": "Das leere Gebrüll",
+    "es": "El rugido vacío",
+    "fr": "Le Grondement creux",
+    "ja": "虚ろな咆哮",
+    "ko": "공허한 포효",
+    "pt": "O Rugido Vazio",
+    "th": "The Empty Roar"
+   }
+  },
+  "The Eternal Spark": {
+   "text": "The Eternal Spark",
+   "stash": "Focii",
+   "names": {
+    "ru": "Вечная искра",
+    "de": "Der Ewige Funke",
+    "es": "La chispa eterna",
+    "fr": "L'Étincelle éternelle",
+    "ja": "永遠の火花",
+    "ko": "영원한 불꽃",
+    "pt": "A Faísca Eterna",
+    "th": "The Eternal Spark"
+   }
+  },
+  "The Everlasting Gaze": {
+   "text": "The Everlasting Gaze",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Вечный взор",
+    "de": "Der ewige Blick",
+    "es": "La mirada eterna",
+    "fr": "Le Regard Éternel",
+    "ja": "不朽の眼差し",
+    "ko": "영원한 응시",
+    "pt": "O Olhar Eterno",
+    "th": "The Everlasting Gaze"
+   }
+  },
+  "The Fall of the Axe": {
+   "text": "The Fall of the Axe",
+   "stash": "Charm",
+   "names": {
+    "ru": "Падение топора",
+    "de": "Der Fall der Axt",
+    "es": "La caída del hacha",
+    "fr": "Le Jugement de la hache",
+    "ja": "斧の一振り",
+    "ko": "도끼의 추락",
+    "pt": "A Queda do Machado",
+    "th": "The Fall of the Axe"
+   }
+  },
+  "The Fallen Formation": {
+   "text": "The Fallen Formation",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Разбитое построение",
+    "de": "Die gefallene Formation",
+    "es": "La formación caída",
+    "fr": "La Formation déchue",
+    "ja": "堕ちたる陣形",
+    "ko": "몰락자 진형",
+    "pt": "A Formação Caída",
+    "th": "The Fallen Formation"
+   }
+  },
+  "The Flame of Hope": {
+   "text": "The Flame of Hope",
+   "stash": "Bow",
+   "names": {
+    "ru": "Пламя надежды",
+    "de": "Die Flamme der Hoffnung",
+    "es": "La llama de la esperanza",
+    "fr": "La Flamme de l'Espoir",
+    "ja": "希望の炎",
+    "ko": "희망의 불길",
+    "pt": "A Chama da Esperança",
+    "th": "The Flame of Hope"
+   }
+  },
+  "The Flesh Poppet": {
+   "text": "The Flesh Poppet",
+   "stash": "Talisman",
+   "names": {
+    "ru": "Кукла из плоти",
+    "de": "Das Fleischpüppchen",
+    "es": "Marioneta de carne",
+    "fr": "Poupée de chair",
+    "ja": "肉の呪い人形",
+    "ko": "살점 귀염둥이",
+    "pt": "A Boneca de Carne",
+    "th": "The Flesh Poppet"
+   }
+  },
+  "The Gnashing Sash": {
+   "text": "The Gnashing Sash",
+   "stash": "Belt",
+   "names": {
+    "ru": "Зубастый кушак",
+    "de": "Schärpe des Nimmersatts",
+    "es": "El cinto crujiente",
+    "fr": "La Grinceinture",
+    "ja": "歯を鳴らす帯",
+    "ko": "악무는 띠",
+    "pt": "A Faixa do Sofrimento",
+    "th": "The Gnashing Sash"
+   }
+  },
+  "The Grand Project": {
+   "text": "The Grand Project",
+   "stash": "",
+   "names": {
+    "ru": "Великий план",
+    "de": "Das große Projekt",
+    "es": "El gran proyecto",
+    "fr": "Le Grand Projet",
+    "ja": "偉大なる計画",
+    "ko": "대공사",
+    "pt": "O Projeto Grandioso",
+    "th": "The Grand Project"
+   }
+  },
+  "The Hallowed Monarch": {
+   "text": "The Hallowed Monarch",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Святейший монарх",
+    "de": "Der geheiligte Monarch",
+    "es": "El monarca sagrado",
+    "fr": "Le Monarque sacré",
+    "ja": "神聖なる王",
+    "ko": "거룩한 국왕",
+    "pt": "O Monarca Santificado",
+    "th": "The Hallowed Monarch"
+   }
+  },
+  "The Hammer of Faith": {
+   "text": "The Hammer of Faith",
+   "stash": "Mace",
+   "names": {
+    "ru": "Молот веры",
+    "de": "Der Hammer des Glaubens",
+    "es": "El martillo de la fe",
+    "fr": "Le Marteau de la Foi",
+    "ja": "信仰の鎚",
+    "ko": "신념의 망치",
+    "pt": "O Martelo da Fé",
+    "th": "The Hammer of Faith"
+   }
+  },
+  "The Hollow Mask": {
+   "text": "The Hollow Mask",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Полая маска",
+    "de": "Die ausgehöhlte Maske",
+    "es": "Máscara hueca",
+    "fr": "Le Masque creux",
+    "ja": "虚ろの仮面",
+    "ko": "텅 빈 가면",
+    "pt": "A Máscara Oca",
+    "th": "The Hollow Mask"
+   }
+  },
+  "The Honoured Dead": {
+   "text": "The Honoured Dead",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Почтенные умершие",
+    "de": "Die ehrwürdigen Toten",
+    "es": "Los muertos honorables",
+    "fr": "Les Défunts honorés",
+    "ja": "誉れある死者",
+    "ko": "칭송받는 망자",
+    "pt": "Os Mortos Honrados",
+    "th": "The Honoured Dead"
+   }
+  },
+  "The Infinite Pursuit": {
+   "text": "The Infinite Pursuit",
+   "stash": "Boots",
+   "names": {
+    "ru": "Бесконечная погоня",
+    "de": "Das endlose Streben",
+    "es": "La persecución infinita",
+    "fr": "La Poursuite infinie",
+    "ja": "無限の追跡",
+    "ko": "끝없는 추적",
+    "pt": "A Busca Infinita",
+    "th": "The Infinite Pursuit"
+   }
+  },
+  "The Knight-errant": {
+   "text": "The Knight-errant",
+   "stash": "Boots",
+   "names": {
+    "ru": "Странствующий рыцарь",
+    "de": "Der fahrende Ritter",
+    "es": "Pisadas del caballero",
+    "fr": "Le Chevalier errant",
+    "ja": "放浪騎士",
+    "ko": "무사 수행 기사",
+    "pt": "O Cavaleiro Errante",
+    "th": "The Knight-errant"
+   }
+  },
+  "The Last Flame": {
+   "text": "The Last Flame",
+   "stash": "",
+   "names": {
+    "ru": "Последнее пламя",
+    "de": "Die letzte Flamme",
+    "es": "La última llama",
+    "fr": "La dernière Flamme",
+    "ja": "最後の炎",
+    "ko": "마지막 불길",
+    "pt": "A Última Chama",
+    "th": "The Last Flame"
+   }
+  },
+  "The Last Lament": {
+   "text": "The Last Lament",
+   "stash": "Crossbow",
+   "names": {
+    "ru": "Последняя песнь",
+    "de": "Die letzte Klage",
+    "es": "El último lamento",
+    "fr": "La Dernière lamentation",
+    "ja": "最後の悲しみ",
+    "ko": "최후의 한탄",
+    "pt": "O Último Lamento",
+    "th": "The Last Lament"
+   }
+  },
+  "The Lethal Draw": {
+   "text": "The Lethal Draw",
+   "stash": "Quiver",
+   "names": {
+    "ru": "Смертельный натяг",
+    "de": "Der tödliche Zug",
+    "es": "El desenvaine letal",
+    "fr": "Le Tir mortel",
+    "ja": "致死の一矢",
+    "ko": "죽음을 부르는 무승부",
+    "pt": "A Escolha Letal",
+    "th": "The Lethal Draw"
+   }
+  },
+  "The Leviathan": {
+   "text": "The Leviathan",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Левиафан",
+    "de": "Der Leviathan",
+    "es": "El leviatán",
+    "fr": "Le Léviathan",
+    "ja": "リヴァイアサン",
+    "ko": "레비아탄",
+    "pt": "O Leviatã",
+    "th": "The Leviathan"
+   }
+  },
+  "The Master's Reach": {
+   "text": "The Master's Reach",
+   "stash": "",
+   "names": {
+    "ru": "Власть Хозяина",
+    "de": "Reichweite des Meisters",
+    "es": "Agarre del maestro",
+    "fr": "L'Emprise du Maître",
+    "ja": "達人の間合い",
+    "ko": "대가의 깜냥",
+    "pt": "O Alcance do Mestre",
+    "th": "The Master's Reach"
+   }
+  },
+  "The Mutable Star": {
+   "text": "The Mutable Star",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Изменчивая звезда",
+    "de": "Der Wandelstern",
+    "es": "La estrella cambiante",
+    "fr": "L'Étoile mutable",
+    "ja": "通変星",
+    "ko": "변이하는 별",
+    "pt": "A Estrela Mutável",
+    "th": "The Mutable Star"
+   }
+  },
+  "The Ordained": {
+   "text": "The Ordained",
+   "stash": "Spear",
+   "names": {
+    "ru": "Рукоположенные",
+    "de": "Die Ordinierten",
+    "es": "Los ordenados",
+    "fr": "Les Ordonnés",
+    "ja": "選ばれし者",
+    "ko": "명을 받은 자",
+    "pt": "A Ordenada",
+    "th": "The Ordained"
+   }
+  },
+  "The Pandemonius": {
+   "text": "The Pandemonius",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Обитель демонов",
+    "de": "Der Pandemonius",
+    "es": "El Pandemonius",
+    "fr": "Tumulte",
+    "ja": "パンデモニアス",
+    "ko": "대혼란",
+    "pt": "O Pandemônio",
+    "th": "The Pandemonius"
+   }
+  },
+  "The Peacemaker's Draught": {
+   "text": "The Peacemaker's Draught",
+   "stash": "",
+   "names": {
+    "ru": "Вытяжка миротворца",
+    "de": "Der Schluck des Friedensstifters",
+    "es": "Brebaje del pacificador",
+    "fr": "Le Calice doré",
+    "ja": "調停者の杯",
+    "ko": "평화주의자의 영약",
+    "pt": "O Tônico do Pacificador",
+    "th": "The Peacemaker's Draught"
+   }
+  },
+  "The Prisoner's Manacles": {
+   "text": "The Prisoner's Manacles",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Кандалы узника",
+    "de": "Die Fesseln des Gefangenen",
+    "es": "Los grilletes del prisionero",
+    "fr": "Les Menottes du prisonnier",
+    "ja": "囚人の枷",
+    "ko": "죄수의 수갑",
+    "pt": "As Algemas do Prisioneiro",
+    "th": "The Prisoner's Manacles"
+   }
+  },
+  "The Rat Cage": {
+   "text": "The Rat Cage",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Крысиная клетка",
+    "de": "Der Rattenkäfig",
+    "es": "La jaula de ratas",
+    "fr": "La Cage aux rats",
+    "ja": "鼠の檻",
+    "ko": "쥐덫",
+    "pt": "A Gaiola do Rato",
+    "th": "The Rat Cage"
+   }
+  },
+  "The Raven's Flock": {
+   "text": "The Raven's Flock",
+   "stash": "Staff",
+   "names": {
+    "ru": "Стая Ворона",
+    "de": "Die Rabenschar",
+    "es": "La bandada del cuervo",
+    "fr": "La Nuée du Corbeau",
+    "ja": "カラスの群れ",
+    "ko": "큰까마귀의 떼",
+    "pt": "O Bando do Corvo",
+    "th": "The Raven's Flock"
+   }
+  },
+  "The Remembered Tales": {
+   "text": "The Remembered Tales",
+   "stash": "",
+   "names": {
+    "ru": "Изустные предания",
+    "de": "Die unvergessenen Sagen",
+    "es": "Historias recordadas",
+    "fr": "Les Récits mémorables",
+    "ja": "記憶された物語",
+    "ko": "기억된 이야기들",
+    "pt": "As Histórias Lembradas",
+    "th": "The Remembered Tales"
+   }
+  },
+  "The Road Warrior": {
+   "text": "The Immortan",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Воин дорог",
+    "de": "Der Straßenkrieger",
+    "es": "El guerrero de la carretera",
+    "fr": "Le Guerrier des routes",
+    "ja": "道の戦士",
+    "ko": "도로의 전사",
+    "pt": "O Guerreiro Errante",
+    "th": "The Road Warrior"
+   }
+  },
+  "The Sands of Time": {
+   "text": "The Sands of Time",
+   "stash": "Sceptre",
+   "names": {
+    "ru": "Пески времени",
+    "de": "Die Sande der Zeit",
+    "es": "Las arenas del tiempo",
+    "fr": "Les Sables du Temps",
+    "ja": "時の砂",
+    "ko": "시간의 모래",
+    "pt": "As Areias do Tempo",
+    "th": "The Sands of Time"
+   }
+  },
+  "The Searing Touch": {
+   "text": "The Searing Touch",
+   "stash": "Staff",
+   "names": {
+    "ru": "Опаляющее касание",
+    "de": "Sengende Berührung",
+    "es": "El toque abrasador",
+    "fr": "Le Toucher incandescent",
+    "ja": "焼けつく手触り",
+    "ko": "이글거리는 손길",
+    "pt": "O Toque Lancinante",
+    "th": "The Searing Touch"
+   }
+  },
+  "The Sentry": {
+   "text": "The Sentry",
+   "stash": "Warstaff",
+   "names": {
+    "ru": "Часовой",
+    "de": "Der Wachposten",
+    "es": "El centinela",
+    "fr": "La Sentinelle",
+    "ja": "哨兵",
+    "ko": "보초",
+    "pt": "A Sentinela",
+    "th": "The Sentry"
+   }
+  },
+  "The Smiling Knight": {
+   "text": "The Smiling Knight",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Улыбающийся рыцарь",
+    "de": "Der lächelnde Ritter",
+    "es": "El caballero sonriente",
+    "fr": "Le Chevalier au sourire",
+    "ja": "微笑む騎士",
+    "ko": "미소 짓는 기사",
+    "pt": "O Cavaleiro Sorridente",
+    "th": "The Smiling Knight"
+   }
+  },
+  "The Sunken Vessel": {
+   "text": "The Sunken Vessel",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Затонувшее судно",
+    "de": "Das versunkene Schiff",
+    "es": "El barco hundido",
+    "fr": "Le Navire englouti",
+    "ja": "沈没船",
+    "ko": "가라앉은 함선",
+    "pt": "O Navio Naufragado",
+    "th": "The Sunken Vessel"
+   }
+  },
+  "The Surrender": {
+   "text": "The Surrender",
+   "stash": "Shield",
+   "names": {
+    "ru": "Отречение",
+    "de": "Die Hingabe",
+    "es": "La rendición",
+    "fr": "La Reddition",
+    "ja": "降参",
+    "ko": "포기",
+    "pt": "A Rendição",
+    "th": "The Surrender"
+   }
+  },
+  "The Taming": {
+   "text": "The Taming",
+   "stash": "Ring",
+   "names": {
+    "ru": "Укрощение",
+    "de": "Die Bändigung",
+    "es": "El domador",
+    "fr": "Le Domptage",
+    "ja": "テイミング",
+    "ko": "조련",
+    "pt": "A Domesticação",
+    "th": "The Taming"
+   }
+  },
+  "The Thaumic Draw": {
+   "text": "The Thaumic Draw",
+   "stash": "Quiver",
+   "names": {
+    "ru": "Чародейский натяг",
+    "de": "Der thaumische Sog",
+    "es": "El desenvaine mágico",
+    "fr": "La Traction thaumique",
+    "ja": "魔術の引き絞り",
+    "ko": "마력 깃든 활시위",
+    "pt": "O Ataque Taúmico",
+    "th": "The Thaumic Draw"
+   }
+  },
+  "The Three Dragons": {
+   "text": "The Three Dragons",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Три дракона",
+    "de": "Die drei Drachen",
+    "es": "Los tres dragones",
+    "fr": "Les trois Dragons",
+    "ja": "三頭のドラゴン",
+    "ko": "세 마리의 용",
+    "pt": "Os Três Dragões",
+    "th": "The Three Dragons"
+   }
+  },
+  "The Unborn Lich": {
+   "text": "The Unborn Lich",
+   "stash": "Staff",
+   "names": {
+    "ru": "Нерождённый лич",
+    "de": "Der Ungeborene Lich",
+    "es": "El liche nonato",
+    "fr": "La Liche non-née",
+    "ja": "産まれ出でぬリッチ",
+    "ko": "태어나지 않은 리치",
+    "pt": "O Lich por Nascer",
+    "th": "The Unborn Lich"
+   }
+  },
+  "The Unleashed": {
+   "text": "The Unleashed",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Высвобожденный",
+    "de": "Der Entfesselte",
+    "es": "El desatado",
+    "fr": "Le Déchaîné",
+    "ja": "解き放たれし者",
+    "ko": "해방된 자",
+    "pt": "O Liberto",
+    "th": "The Unleashed"
+   }
+  },
+  "The Vertex": {
+   "text": "The Vertex",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Вертекс",
+    "de": "Der Vertex",
+    "es": "El vértice",
+    "fr": "Le Vertex",
+    "ja": "バーテックス",
+    "ko": "최정점",
+    "pt": "Zênite",
+    "th": "The Vertex"
+   }
+  },
+  "The Vile Knight": {
+   "text": "The Vile Knight",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Подлый рыцарь",
+    "de": "Der niederträchtige Ritter",
+    "es": "El caballero vil",
+    "fr": "Le vil Chevalier",
+    "ja": "卑劣な騎士",
+    "ko": "끔찍한 기사",
+    "pt": "O Cavaleiro Vil",
+    "th": "The Vile Knight"
+   }
+  },
+  "The Wailing Wall": {
+   "text": "The Wailing Wall",
+   "stash": "Shield",
+   "names": {
+    "ru": "Стена плача",
+    "de": "Die Klagemauer",
+    "es": "El muro de las lamentaciones",
+    "fr": "Le Mur des lamentations",
+    "ja": "嘆きの壁",
+    "ko": "울부짖는 벽",
+    "pt": "O Muro das Lamentações",
+    "th": "The Wailing Wall"
+   }
+  },
+  "The Wanderer": {
+   "text": "The Wanderer",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Странник",
+    "de": "Die Wanderin",
+    "es": "El errante",
+    "fr": "Le Vagabond",
+    "ja": "放浪者",
+    "ko": "방랑자",
+    "pt": "O Andarilho",
+    "th": "The Wanderer"
+   }
+  },
+  "The Watcher in the Dark": {
+   "text": "The Watcher in the Dark",
+   "stash": "Staff",
+   "names": {
+    "ru": "Смотрящий в темноте",
+    "de": "Der Wächter in der Dunkelheit",
+    "es": "El vigilante de la oscuridad",
+    "fr": "Le Guetteur dans l'Obscurité",
+    "ja": "闇に潜む監視者",
+    "ko": "어둠 속의 감시자",
+    "pt": "O Vigilante nas Trevas",
+    "th": "The Watcher in the Dark"
+   }
+  },
+  "The Whispering Ice": {
+   "text": "The Whispering Ice",
+   "stash": "Staff",
+   "names": {
+    "ru": "Шепчущий лёд",
+    "de": "Das flüsternde Eis",
+    "es": "El hielo susurrante",
+    "fr": "La Glace susurrante",
+    "ja": "囁く氷",
+    "ko": "속삭이는 얼음",
+    "pt": "O Gelo Sussurrante",
+    "th": "The Whispering Ice"
+   }
+  },
+  "The Wicked Quill": {
+   "text": "The Wicked Quill",
+   "stash": "Wand",
+   "names": {
+    "ru": "Жестокое перо",
+    "de": "Der boshafte Federkiel",
+    "es": "La pluma cruel",
+    "fr": "La Plume malfaisante",
+    "ja": "邪悪な針",
+    "ko": "부도덕한 깃펜",
+    "pt": "A Pena Perversa",
+    "th": "The Wicked Quill"
+   }
+  },
+  "Thief's Torment": {
+   "text": "Thief's Torment",
+   "stash": "Ring",
+   "names": {
+    "ru": "Воровская мука",
+    "de": "Des Diebes Folter",
+    "es": "Tormento del ladrón",
+    "fr": "Tourment du voleur",
+    "ja": "泥棒の苦悩",
+    "ko": "도둑의 고통",
+    "pt": "Tormento do Ladrão",
+    "th": "Thief's Torment"
+   }
+  },
+  "Threaded Light": {
+   "text": "Threaded Light",
+   "stash": "Focii",
+   "names": {
+    "ru": "Нить света",
+    "de": "Gefädeltes Licht",
+    "es": "Luz hilada",
+    "fr": "Fil de lumière",
+    "ja": "光の糸",
+    "ko": "실오라기 같은 빛",
+    "pt": "Luz Entrelaçada",
+    "th": "Threaded Light"
+   }
+  },
+  "Thrillsteel": {
+   "text": "Thrillsteel",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Стальной раж",
+    "de": "Stählerner Nervenkitzel",
+    "es": "Emoción de acero",
+    "fr": "Exaltacier",
+    "ja": "スリルスティール",
+    "ko": "전율강철",
+    "pt": "Aço Trêmulo",
+    "th": "Thrillsteel"
+   }
+  },
+  "Thunderfist": {
+   "text": "Thunderfist",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Кулаки грома",
+    "de": "Donnerfaust",
+    "es": "Puño de trueno",
+    "fr": "Poings de l'orage",
+    "ja": "サンダーフィスト",
+    "ko": "천둥 주먹",
+    "pt": "Punhostrondo",
+    "th": "Thunderfist"
+   }
+  },
+  "Thunderstep": {
+   "text": "Thunderstep",
+   "stash": "Boots",
+   "names": {
+    "ru": "Громовая поступь",
+    "de": "Donnerschritt",
+    "es": "Paso atronador",
+    "fr": "Marche-tonnerre",
+    "ja": "サンダーステップ",
+    "ko": "우레걸음",
+    "pt": "Trovejador",
+    "th": "Thunderstep"
+   }
+  },
+  "Tidebreaker": {
+   "text": "Tidebreaker",
+   "stash": "Mace",
+   "names": {
+    "ru": "Волнолом",
+    "de": "Wellenbrecher",
+    "es": "Destructor de mareas",
+    "fr": "Brise-marées",
+    "ja": "タイドブレーカー",
+    "ko": "물결 분쇄기",
+    "pt": "Divisor de Águas",
+    "th": "Tidebreaker"
+   }
+  },
+  "Titanrot Cataphract": {
+   "text": "Titanrot Cataphract",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Ржавый катафракт",
+    "de": "Titanenfäulnis-Kataphrakt",
+    "es": "Catafracto de titán",
+    "fr": "Cataphracte titanpourrit",
+    "ja": "タイタンロットのカタフラクト",
+    "ko": "거신부패 비늘 갑옷",
+    "pt": "Catafrato de Podridão Titânica",
+    "th": "Titanrot Cataphract"
+   }
+  },
+  "Torchoak Step": {
+   "text": "Torchoak Step",
+   "stash": "Boots",
+   "names": {
+    "ru": "Поступь древесного факела",
+    "de": "Eichenschritt",
+    "es": "Pisada de roble incendiado",
+    "fr": "Foulées de Boisbrasier",
+    "ja": "トーチオークの歩み",
+    "ko": "횃불 참나무 층계",
+    "pt": "Passo Carvalhígneo",
+    "th": "Torchoak Step"
+   }
+  },
+  "Trampletoe": {
+   "text": "Trampletoe",
+   "stash": "Boots",
+   "names": {
+    "ru": "Плоскостопы",
+    "de": "Trampelzeh",
+    "es": "Aplastadedos",
+    "fr": "Piétineur",
+    "ja": "踏みつぶす爪先",
+    "ko": "짓발가락",
+    "pt": "Marcha Pesada",
+    "th": "Trampletoe"
+   }
+  },
+  "Treefingers": {
+   "text": "Treefingers",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Древохваты",
+    "de": "Baumfinger",
+    "es": "Dedos de árbol",
+    "fr": "Sylvedoigts",
+    "ja": "ツリーフィンガーズ",
+    "ko": "나무손가락",
+    "pt": "Dedos da Árvore",
+    "th": "Treefingers"
+   }
+  },
+  "Trenchtimbre": {
+   "text": "Trenchtimbre",
+   "stash": "Mace",
+   "names": {
+    "ru": "Траншейный звон",
+    "de": "Grabenruf",
+    "es": "Timbre de trinchera",
+    "fr": "À l'unisson",
+    "ja": "トレンチティンバー",
+    "ko": "참호목",
+    "pt": "Abissotimbral",
+    "th": "Trenchtimbre"
+   }
+  },
+  "Trephina": {
+   "text": "Trephina",
+   "stash": "Mace",
+   "names": {
+    "ru": "Трефина",
+    "de": "Trephina",
+    "es": "Trephina",
+    "fr": "Tréphina",
+    "ja": "トレフィナ",
+    "ko": "트레피나",
+    "pt": "Trefina",
+    "th": "Trephina"
+   }
+  },
+  "Twisted Empyrean": {
+   "text": "Twisted Empyrean",
+   "stash": "Mace",
+   "names": {
+    "ru": "Искажённая твердь",
+    "de": "Verzerrter Lichthimmel",
+    "es": "Empíreo retorcido",
+    "fr": "Empyrée déformé",
+    "ja": "歪んだ天空",
+    "ko": "뒤틀린 천공인",
+    "pt": "Empyreana Distorcida",
+    "th": "Twisted Empyrean"
+   }
+  },
+  "Tyranny's Grip": {
+   "text": "Tyranny's Grip",
+   "stash": "Spear",
+   "names": {
+    "ru": "Хватка тирании",
+    "de": "Griff der Tyrannei",
+    "es": "Garras de la tiranía",
+    "fr": "Poigne de la tyrannie",
+    "ja": "圧政の手",
+    "ko": "폭정의 손아귀",
+    "pt": "Punho da Tirania",
+    "th": "Tyranny's Grip"
+   }
+  },
+  "Uhtred's Chalice": {
+   "text": "Uhtred's Chalice",
+   "stash": "Flask",
+   "names": {
+    "ru": "Чаша Утреда",
+    "de": "Uhtreds Kelch",
+    "es": "Cáliz de Uhtred",
+    "fr": "Le Calice d'Uhtred",
+    "ja": "ウートレドの杯",
+    "ko": "우트레드의 성배",
+    "pt": "Cálice de Uhtred",
+    "th": "Uhtred's Chalice"
+   }
+  },
+  "Umbilicus Immortalis": {
+   "text": "Umbilicus Immortalis",
+   "stash": "Belt",
+   "names": {
+    "ru": "Умбиликус Имморталис",
+    "de": "Umbilicus Immortalis",
+    "es": "Umbilicus Immortalis",
+    "fr": "Umbilicus Immortalis",
+    "ja": "不滅の臍帯",
+    "ko": "불멸의 탯줄",
+    "pt": "Umbilicus Immortalis",
+    "th": "Umbilicus Immortalis"
+   }
+  },
+  "Undying Hate": {
+   "text": "Undying Hate",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Вечная ненависть",
+    "de": "Unsterblicher Hass",
+    "es": "Odio eterno",
+    "fr": "Haine éternelle",
+    "ja": "不死の憎しみ",
+    "ko": "죽지 않는 증오",
+    "pt": "Ódio Eterno",
+    "th": "Undying Hate"
+   }
+  },
+  "Unforeseen Consequences": {
+   "text": "Unforeseen Consequences",
+   "stash": "",
+   "names": {
+    "ru": "Непредвиденные последствия",
+    "de": "Unvorhergesehene Konsequenzen",
+    "es": "Consecuencias imprevistas",
+    "fr": "Conséquences inattendues",
+    "ja": "予期せぬ結果",
+    "ko": "예기치 못한 결과",
+    "pt": "Consequências Imprevistas",
+    "th": "Unforeseen Consequences"
+   }
+  },
+  "Ungil's Harmony": {
+   "text": "Ungil's Harmony",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Гармония Ангила",
+    "de": "Ungils Harmonie",
+    "es": "Armonía de Ungil",
+    "fr": "Harmonie d'Ungil",
+    "ja": "アンギルの調和",
+    "ko": "웅힐의 조화",
+    "pt": "Harmonia de Ungil",
+    "th": "Ungil's Harmony"
+   }
+  },
+  "Valako's Roar": {
+   "text": "Valako's Roar",
+   "stash": "Charm",
+   "names": {
+    "ru": "Рёв Валако",
+    "de": "Valakos Gebrüll",
+    "es": "Rugido de Valako",
+    "fr": "Rugissement de Valako",
+    "ja": "ヴァラコの雄叫び",
+    "ko": "발라코의 포효",
+    "pt": "Rugido de Valako",
+    "th": "Valako's Roar"
+   }
+  },
+  "Valako's Vice": {
+   "text": "Valako's Vice",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Порок Валако",
+    "de": "Valakos Laster",
+    "es": "Vicio de Valako",
+    "fr": "Vice de Valako",
+    "ja": "ヴァラコの悪心",
+    "ko": "발라코의 악덕",
+    "pt": "Vício de Valako",
+    "th": "Valako's Vice"
+   }
+  },
+  "Veil of the Night": {
+   "text": "Veil of the Night",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Покров ночи",
+    "de": "Schleier der Nacht",
+    "es": "Velo de la noche",
+    "fr": "Voile de la Nuit",
+    "ja": "夜の帳",
+    "ko": "밤의 장막",
+    "pt": "Véu da Noite",
+    "th": "Veil of the Night"
+   }
+  },
+  "Veilpiercer": {
+   "text": "Veilpiercer",
+   "stash": "Ring",
+   "names": {
+    "ru": "Пронзатель завесы",
+    "de": "Schleierbrecher",
+    "es": "Perforavelos",
+    "fr": "Transpercevoile",
+    "ja": "ヴェイルピアサー",
+    "ko": "장막송곳",
+    "pt": "Rompevéu",
+    "th": "Veilpiercer"
+   }
+  },
+  "Venopuncture": {
+   "text": "Venopuncture",
+   "stash": "Ring",
+   "names": {
+    "ru": "Ядовитый надрез",
+    "de": "Giftbiss",
+    "es": "Punción venenosa",
+    "fr": "Vénoponction",
+    "ja": "ヴェノパンクチャー",
+    "ko": "혈관 관통",
+    "pt": "Venopunção",
+    "th": "Venopuncture"
+   }
+  },
+  "Ventor's Gamble": {
+   "text": "Ventor's Gamble",
+   "stash": "Ring",
+   "names": {
+    "ru": "Игра Вентора",
+    "de": "Ventors Glücksspiel",
+    "es": "Apuesta de Ventor",
+    "fr": "Pari de Ventor",
+    "ja": "ヴェンターのギャンブル",
+    "ko": "벤토의 도박",
+    "pt": "Aposta de Ventor",
+    "th": "Ventor's Gamble"
+   }
+  },
+  "Vestige of Darkness": {
+   "text": "Vestige of Darkness",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Наследие Тьмы",
+    "de": "Spur der Dunkelheit",
+    "es": "Vestigio de oscuridad",
+    "fr": "Vestige des Ténèbres",
+    "ja": "闇の痕跡",
+    "ko": "어둠의 자취",
+    "pt": "Vestígio das Trevas",
+    "th": "Vestige of Darkness"
+   }
+  },
+  "Vigilant View": {
+   "text": "Vigilant View",
+   "stash": "Ring",
+   "names": {
+    "ru": "Бдительный взор",
+    "de": "Wachsamer Blick",
+    "es": "Visión vigilante",
+    "fr": "Vision vigilante",
+    "ja": "警戒の目",
+    "ko": "경계하는 시야",
+    "pt": "Visão Vigilante",
+    "th": "Vigilant View"
+   }
+  },
+  "Vile Communion": {
+   "text": "Vile Communion",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Мерзкое причастие",
+    "de": "Schändliche Gemeinschaft",
+    "es": "Comunión vil",
+    "fr": "Vile Communion",
+    "ja": "邪悪な交感",
+    "ko": "끔찍한 성찬식",
+    "pt": "Comunhão Vil",
+    "th": "Vile Communion"
+   }
+  },
+  "Viper's Pledge": {
+   "text": "Viper's Pledge",
+   "stash": "Dagger",
+   "names": {
+    "ru": "Верность Гадюки",
+    "de": "Gelübde der Viper",
+    "es": "Promesa de la víbora",
+    "fr": "Viper's Pledge",
+    "ja": "毒蛇の誓約",
+    "ko": "독사의 서약",
+    "pt": "Juramento da Víbora",
+    "th": "Viper's Pledge"
+   }
+  },
+  "Vis Mortis": {
+   "text": "Vis Mortis",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Сила смерти",
+    "de": "Vis Mortis",
+    "es": "Vis Mortis",
+    "fr": "Vis Mortis",
+    "ja": "ヴィズ・モーティス",
+    "ko": "비스 모티스",
+    "pt": "Vis Mortis",
+    "th": "Vis Mortis"
+   }
+  },
+  "Visage of Ayah": {
+   "text": "Visage of Ayah",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Лик Айи",
+    "de": "Antlitz von Ayah",
+    "es": "Rostro de Ayah",
+    "fr": "Visage d'Ayah",
+    "ja": "アーヤの容貌",
+    "ko": "아야의 얼굴",
+    "pt": "Semblante de Ayah",
+    "th": "Visage of Ayah"
+   }
+  },
+  "Visions of Paradise": {
+   "text": "Visions of Paradise",
+   "stash": "",
+   "names": {
+    "ru": "Видения Рая",
+    "de": "Visionen des Paradieses",
+    "es": "Visiones del paraíso",
+    "fr": "Visions de paradis",
+    "ja": "楽園の幻視",
+    "ko": "낙원의 환영",
+    "pt": "Visões do Paraíso",
+    "th": "Visions of Paradise"
+   }
+  },
+  "Voices": {
+   "text": "Voices",
+   "stash": "Jewel",
+   "names": {
+    "ru": "Голоса",
+    "de": "Stimmen",
+    "es": "Voces",
+    "fr": "Les Voix",
+    "ja": "ボイス",
+    "ko": "목소리",
+    "pt": "Vozes",
+    "th": "Voices"
+   }
+  },
+  "Voll's Protector": {
+   "text": "Voll's Protector",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Защитник Волла",
+    "de": "Volls Protektor",
+    "es": "Protector de Voll",
+    "fr": "Protecteur de Voll",
+    "ja": "ヴォールの保護具",
+    "ko": "볼의 보호자",
+    "pt": "Protetor de Voll",
+    "th": "Voll's Protector"
+   }
+  },
+  "Voltaxic Rift": {
+   "text": "Voltaxic Rift",
+   "stash": "Bow",
+   "names": {
+    "ru": "Раскаты хаоса",
+    "de": "Voltaxische Kluft",
+    "es": "Hendidura voltáxica",
+    "fr": "Faille voltaxique",
+    "ja": "ボルタキシック・リフト",
+    "ko": "전도성 균열",
+    "pt": "Fenda Voltáxica",
+    "th": "Voltaxic Rift"
+   }
+  },
+  "Vow of Naoma": {
+   "text": "The Dancing Mirage",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Клятва Наомы",
+    "de": "Naomas Gelübde",
+    "es": "Promesa de Naoma",
+    "fr": "Vœu de Naoma",
+    "ja": "ナオマの誓い",
+    "ko": "나오마의 맹세",
+    "pt": "Voto de Naoma",
+    "th": "Vow of Naoma"
+   }
+  },
+  "Waistgate": {
+   "text": "Waistgate",
+   "stash": "Belt",
+   "names": {
+    "ru": "Врата на талии",
+    "de": "Hüftschutz",
+    "es": "Talle enrejado",
+    "fr": "Portaille",
+    "ja": "ウェイストゲート",
+    "ko": "허리문",
+    "pt": "Cinturão-vigia",
+    "th": "Waistgate"
+   }
+  },
+  "Wake of Destruction": {
+   "text": "Wake of Destruction",
+   "stash": "Boots",
+   "names": {
+    "ru": "Зачинщики разрушений",
+    "de": "Pfad der Zerstörung",
+    "es": "Despertar de la destrucción",
+    "fr": "Sillage de destruction",
+    "ja": "破滅の軌跡",
+    "ko": "파괴의 경야",
+    "pt": "Despertar da Destruição",
+    "th": "Wake of Destruction"
+   }
+  },
+  "Wandering Reliquary": {
+   "text": "Wandering Reliquary",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Блуждающий реликварий",
+    "de": "Wanderndes Reliquiar",
+    "es": "Relicario ambulante",
+    "fr": "Reliquaire errant",
+    "ja": "彷徨う遺物箱",
+    "ko": "방랑하는 성유물 보관실",
+    "pt": "Relicário Errante",
+    "th": "Wandering Reliquary"
+   }
+  },
+  "Wanderlust": {
+   "text": "Wanderlust",
+   "stash": "Boots",
+   "names": {
+    "ru": "Странники",
+    "de": "Wanderlust",
+    "es": "Deseos del viajero",
+    "fr": "Pérambulations",
+    "ja": "ワンダーラスト",
+    "ko": "방랑벽",
+    "pt": "Sede de Viajar",
+    "th": "Wanderlust"
+   }
+  },
+  "Waveshaper": {
+   "text": "Waveshaper",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Ваятель волн",
+    "de": "Wellenformer",
+    "es": "Forjaolas",
+    "fr": "Sculpte-vague",
+    "ja": "ウェーブシェイパー",
+    "ko": "파도형성자",
+    "pt": "Moldamar",
+    "th": "Waveshaper"
+   }
+  },
+  "Whisper of the Brotherhood": {
+   "text": "Whisper of the Brotherhood",
+   "stash": "Ring",
+   "names": {
+    "ru": "Шёпот братства",
+    "de": "Flüstern der Bruderschaft",
+    "es": "Susurro de la hermandad",
+    "fr": "Murmure de la Confrérie",
+    "ja": "一党の囁き",
+    "ko": "형제의 속삭임",
+    "pt": "Sussurro da Irmandade",
+    "th": "Whisper of the Brotherhood"
+   }
+  },
+  "Widow's Reign": {
+   "text": "Widow's Reign",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Правление вдовы",
+    "de": "Wittwenherrschaft",
+    "es": "Reinado de la viuda",
+    "fr": "Règne de la Veuve",
+    "ja": "未亡人の統治",
+    "ko": "과부의 치세",
+    "pt": "Reinado da Viúva",
+    "th": "Widow's Reign"
+   }
+  },
+  "Widowhail": {
+   "text": "Widowhail",
+   "stash": "Bow",
+   "names": {
+    "ru": "Вдовья доля",
+    "de": "Witwenhagel",
+    "es": "Granizo de viuda",
+    "fr": "Veuve Vengeresse",
+    "ja": "ウィドウヘイル",
+    "ko": "과부우박",
+    "pt": "Saudação da Viúva",
+    "th": "Widowhail"
+   }
+  },
+  "Window to Paradise": {
+   "text": "Window to Paradise",
+   "stash": "Shield",
+   "names": {
+    "ru": "Окно в рай",
+    "de": "Fenster zum Paradies",
+    "es": "Ventana al paraíso",
+    "fr": "Fenêtre sur le paradis",
+    "ja": "楽園への窓",
+    "ko": "낙원으로 열린 창",
+    "pt": "Janela para o Paraíso",
+    "th": "Window to Paradise"
+   }
+  },
+  "Windripper": {
+   "text": "Windripper",
+   "stash": "Bow",
+   "names": {
+    "ru": "Рассекатель ветра",
+    "de": "Windschlitzer",
+    "es": "Cortavientos",
+    "fr": "Tranchevent",
+    "ja": "ウィンドリッパー",
+    "ko": "윈드리퍼",
+    "pt": "Estripavento",
+    "th": "Windripper"
+   }
+  },
+  "Windscream": {
+   "text": "Windscream",
+   "stash": "Boots",
+   "names": {
+    "ru": "Вопли ветра",
+    "de": "Windschreier",
+    "es": "Grito de viento",
+    "fr": "Grondevent",
+    "ja": "ウィンドスクリーム",
+    "ko": "바람의 괴성",
+    "pt": "Grito do Vento",
+    "th": "Windscream"
+   }
+  },
+  "Wings of Caelyn": {
+   "text": "Wings of Caelyn",
+   "stash": "Helmet",
+   "names": {
+    "ru": "Крылья Кейлин",
+    "de": "Schwingen von Caelyn",
+    "es": "Alas de Caelyn",
+    "fr": "Ailes de Caelyn",
+    "ja": "ケイリンの翼",
+    "ko": "카일린의 날개",
+    "pt": "Asas de Caelyn",
+    "th": "Wings of Caelyn"
+   }
+  },
+  "Winter's Bite": {
+   "text": "Winter's Bite",
+   "stash": "Dagger",
+   "names": {
+    "ru": "Укус зимы",
+    "de": "Winterbiss",
+    "es": "Filo del invierno",
+    "fr": "Morsure de l'hiver",
+    "ja": "冬の牙",
+    "ko": "겨울의 추위",
+    "pt": "Mordida do Inverno",
+    "th": "Winter's Bite"
+   }
+  },
+  "Wondertrap": {
+   "text": "Wondertrap",
+   "stash": "Boots",
+   "names": {
+    "ru": "Ведущие к чудесам",
+    "de": "Wunderschreiter",
+    "es": "Trampa milagrosa",
+    "fr": "Merveilles insidieuses",
+    "ja": "ワンダートラップ",
+    "ko": "기적의 발판",
+    "pt": "Armadilha Maravilhosa",
+    "th": "Wondertrap"
+   }
+  },
+  "Wraeclast Besieged": {
+   "text": "Wraeclast Besieged",
+   "stash": "",
+   "names": {
+    "ru": "Рэкласт под осадой",
+    "de": "Wraeclast unter Belagerung",
+    "es": "Wraeclast asediado",
+    "fr": "Wraeclast assiégé",
+    "ja": "包囲されたレイクラスト",
+    "ko": "포위당한 레이클라스트",
+    "pt": "Wraeclast Sitiada",
+    "th": "Wraeclast Besieged"
+   }
+  },
+  "Wulfsbane": {
+   "text": "Wulfsbane",
+   "stash": "Shield",
+   "names": {
+    "ru": "Погибель Вульфа",
+    "de": "Wolfsfluch",
+    "es": "Azote de lobos",
+    "fr": "Fléau des loups",
+    "ja": "ウルフスベイン",
+    "ko": "늑대의 천적",
+    "pt": "Veneno de Lobo",
+    "th": "Wulfsbane"
+   }
+  },
+  "Wylund's Stake": {
+   "text": "Wylund's Stake",
+   "stash": "Mace",
+   "names": {
+    "ru": "Доля Вилунда",
+    "de": "Wylunds Pfahl",
+    "es": "Estaca de Wylund",
+    "fr": "Pieu de Wylund",
+    "ja": "ワイランドの褒美",
+    "ko": "와일룬드의 말뚝",
+    "pt": "Estaca de Wylund",
+    "th": "Wylund's Stake"
+   }
+  },
+  "Xoph's Blood": {
+   "text": "Xoph's Blood",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Кровь Ксофа",
+    "de": "Xophs Blut",
+    "es": "Sangre de Xoph",
+    "fr": "Sang de Xoph",
+    "ja": "ゾフの血",
+    "ko": "조프의 피",
+    "pt": "Sangue de Xoph",
+    "th": "Xoph's Blood"
+   }
+  },
+  "Yoke of Suffering": {
+   "text": "Yoke of Suffering",
+   "stash": "Amulet",
+   "names": {
+    "ru": "Бремя страданий",
+    "de": "Joch des Leids",
+    "es": "Yugo de sufrimiento",
+    "fr": "Joug de la Souffrance",
+    "ja": "苦痛の頸木",
+    "ko": "고통의 멍에",
+    "pt": "Cabresto do Sofrimento",
+    "th": "Yoke of Suffering"
+   }
+  },
+  "Yriel's Fostering": {
+   "text": "Yriel's Fostering",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Воспитание Ириэла",
+    "de": "Yriels Pflege",
+    "es": "Fomento de Yriel",
+    "fr": "Affection d'Yriel",
+    "ja": "ユリエルの養育",
+    "ko": "이리엘의 훈육",
+    "pt": "Amparo de Yriel",
+    "th": "Yriel's Fostering"
+   }
+  },
+  "Zaida's Longevity": {
+   "text": "Sekhema's Resolve Lightning",
+   "stash": "Ring",
+   "names": {
+    "ru": "Долгожительство Заиды",
+    "de": "Zaidas Langlebigkeit",
+    "es": "Longevidad de Zaida",
+    "fr": "Longévité de Zaïda",
+    "ja": "ザイダの長寿",
+    "ko": "자이다의 장수",
+    "pt": "Longevidade de Zaida",
+    "th": "Zaida's Longevity"
+   }
+  },
+  "Zalatl's Ire": {
+   "text": "Zalatl's Ire",
+   "stash": "Talisman",
+   "names": {
+    "ru": "Гнев Залатля",
+    "de": "Zalatls Zorn",
+    "es": "Ira de Zalatl",
+    "fr": "Courroux de Zalatl",
+    "ja": "ザラトルの怒り",
+    "ko": "잘라틀의 노여움",
+    "pt": "Ira de Zalatl",
+    "th": "Zalatl's Ire"
+   }
+  },
+  "Zerphi's Genesis": {
+   "text": "Zerphi's Genesis",
+   "stash": "Belt",
+   "names": {
+    "ru": "Зарождение Зерфи",
+    "de": "Zerphis Schöpfung",
+    "es": "Génesis de Zerphi",
+    "fr": "Genèse de Zerphi",
+    "ja": "ゼルフィの誕生",
+    "ko": "제르피의 시원",
+    "pt": "Gênese de Zerphi",
+    "th": "Zerphi's Genesis"
+   }
+  },
+  "Zerphi's Serape": {
+   "text": "Zerphi's Serape",
+   "stash": "Body Armour",
+   "names": {
+    "ru": "Сарапе Зерфи",
+    "de": "Zerphis Umhang",
+    "es": "Sarape de Zerphi",
+    "fr": "Sarape de Zerphi",
+    "ja": "ゼルフィのセラーペ",
+    "ko": "제르피의 모포",
+    "pt": "Serape de Zerphi",
+    "th": "Zerphi's Serape"
+   }
+  }
+ }
+}

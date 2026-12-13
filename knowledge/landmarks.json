@@ -12,7 +12,7 @@
     {"id": "boss-crowbell", "kind": "boss", "zone": "G1_11", "title": "Колокольщик (The Crowbell): +2 очка", "group": "Награды", "reward": "passive_points"},
     {"id": "points-una", "zone": "G1_13_1", "title": "Хижина Уны (Una's Hut): +2 очка", "group": "Награды", "reward": "passive_points", "handout": "G1_town"},
     {"id": "boss-executioner", "kind": "boss", "zone": "G1_13_2", "title": "Палач (The Executioner)", "must": true},
-    {"id": "boss-king-mists", "kind": "boss", "zone": "G1_12", "title": "Хозяин в Туманах (The King in the Mists): +30 духа", "group": "Награды", "reward": ["base_spirit", "base_spirit_from_equipment", "local_spirit"], "gives": {"spirit": 30}},
+    {"id": "boss-king-mists", "kind": "boss", "zone": "G1_12", "title": "Хозяин в Туманах (The King in the Mists): +30 духа", "group": "Награды", "reward": ["base_spirit", "base_spirit_from_equipment", "local_spirit"], "gives": {"spirit": 30}, "heard": "KingInTheMists_PlayerDies"},
     {"id": "boss-candlemass", "kind": "boss", "zone": "G1_15", "title": "Сретение, оживший ритуал (Candlemass, the Living Rite): +20 здоровья", "group": "Награды", "reward": "base_maximum_life", "gives": {"life": 20}},
     {"id": "boss-geonor", "kind": "boss", "zone": "G1_15", "title": "Граф Жеонор (Count Geonor)", "heard": ["CorruptWolf_DeathSequenceFirst", "CorruptWolf_DeathSequenceSecond", "CorruptWolf_DeathSequenceThird"], "must": true, "final": true},
     {"id": "boss-rathbreaker", "kind": "boss", "zone": "G2_1", "title": "Бурголом (Rathbreaker)", "must": true},

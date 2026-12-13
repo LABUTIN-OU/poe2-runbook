@@ -4,6 +4,10 @@
     python -I -X utf8 work/site/tools/uniques/fetch.py <проект>                     чего не хватает (ничего не качает)
     python -I -X utf8 work/site/tools/uniques/fetch.py <проект> pages --yes         страница всех уникальных poe2db на
                                                                                     девяти языках → src/uniques/poe2db.json
+    python -I -X utf8 work/site/tools/uniques/fetch.py <проект> pages --yes --cache <папка> --offline
+                                                                                    то же из страниц, уже сохранённых в
+                                                                                    папке (Unique_item.<код>.html); в сеть
+                                                                                    не ходит, нет страницы — стоп
     python -I -X utf8 work/site/tools/uniques/fetch.py <проект> pics --yes          недостающие картинки → src/uniques/orig/
     python -I -X utf8 work/site/tools/uniques/fetch.py <проект> shrink              картинки страницы → src/uniques/pics/
                                                                                     (ничего не качает)
@@ -91,6 +95,11 @@ def pages():
     if '--yes' not in sys.argv:
         raise SystemExit('страницы читаются только с ключом --yes — по слову автора')
     cache = Path(sys.argv[sys.argv.index('--cache') + 1]) if '--cache' in sys.argv else None
+    if '--offline' in sys.argv:
+        # только сохранённые страницы: их скачал кто-то другой (или раньше), сеть здесь не нужна
+        lost = [code for code in POE2DB.values() if not (cache and (cache / ('Unique_item.%s.html' % code)).is_file())]
+        if lost:
+            raise SystemExit('--offline: в папке --cache нет страниц %s — в сеть не хожу' % ', '.join(lost))
     result, total = {}, 0
     for lang, code in POE2DB.items():
         kept = cache / ('Unique_item.%s.html' % code) if cache else None
@@ -121,8 +130,10 @@ def needed():
     if not path.is_file():
         raise SystemExit('нет %s — сначала data.py' % path)
     wanted = json.loads(path.read_text(encoding='utf-8'))
-    icons, own = ROOT / 'planner' / 'static' / 'icons', SRC / 'orig'
-    return {name: art for name, art in wanted.items() if not (own / (name + '.webp')).is_file() and not (icons / (name + '.webp')).is_file()}
+    icons, own, page = ROOT / 'planner' / 'static' / 'icons', SRC / 'orig', SRC / 'pics'
+    # картинка есть, если она скачана, есть у программы или уже уменьшена для страницы (в открытом репозитории есть
+    # только последнее — качать её снова не нужно)
+    return {name: art for name, art in wanted.items() if not any((d / (name + '.webp')).is_file() for d in (own, icons, page))}
 
 
 def pics():
@@ -169,6 +180,11 @@ def shrink():
     lost = []
     for name in sorted(names):
         source = next((f for f in (own / (name + '.webp'), icons / (name + '.webp')) if f.is_file()), None)
+        if source is None and (out / (name + '.webp')).is_file():
+            kept += 1                                    # исходника нет (открытый репозиторий), картинка страницы уже есть
+            after += (out / (name + '.webp')).stat().st_size
+            same += 1
+            continue
         if source is None:
             lost.append(name)
             continue

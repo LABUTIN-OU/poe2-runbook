@@ -9,7 +9,9 @@
       src/uniques/wiki-uniques-<дата>.txt (таблица вики; читается в браузере приложения, запрос — в README сайта);
   падает ли белой база оружия, брони и украшений — каталог игры (bases.json, поле drop); остальных видов
       (обереги, флаконы, плитки, самоцветы, реликвии) — src/uniques/wiki-bases-<дата>.txt;
-  названия уникального и строки свойств на девяти языках — src/uniques/poe2db.json (пишет fetch.py);
+  названия уникального и строки свойств на девяти языках — src/uniques/poe2db.json (пишет fetch.py); название, как
+      его пишет игра (английское и на языках клиента), и список уникальных игры — src/uniques/game-names.json (пишет
+      names.py из таблиц игры): уникальный игры, которого в таблице вики нет, стоит с пробелом «источник пока не записан»;
   названия баз, классов предметов, Сферы удачи и предзнаменований — языковые слои каталога (таблицы игры);
   имена боссов и мест — пакеты названий каталога; источники — src/uniques/sources.json.
 Чего нет ни в одном источнике, остаётся видимым пробелом: предмет стоит в таблице без строк свойств."""
@@ -25,7 +27,8 @@ LANGS = ['en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th']
 # вид предмета (кнопки страницы) по классу игры; порядок классов — порядок строк внутри вида
 CLASSES = [('weapon', ['Wand', 'Sceptre', 'Staff', 'Warstaff', 'Bow', 'Crossbow', 'Spear', 'One Hand Mace', 'Two Hand Mace', 'Talisman',
                        'One Hand Sword', 'Two Hand Sword', 'One Hand Axe', 'Two Hand Axe', 'Dagger', 'Claw', 'Flail', 'TrapTool']),
-           ('offhand', ['Shield', 'Buckler', 'Focus', 'Quiver']),
+           # щиты: в 0.5.5 один класс Shield, с 1.0 — три (ростовые, тарджеты, гербовые); старый остаётся для данных 0.5.5
+           ('offhand', ['Shield', 'TowerShield', 'Targe', 'CrestShield', 'Buckler', 'Focus', 'Quiver']),
            ('armour', ['Helmet', 'Body Armour', 'Gloves', 'Boots']),
            ('amulet', ['Amulet']), ('ring', ['Ring']), ('belt', ['Belt']),
            ('flask', ['LifeFlask', 'ManaFlask', 'UtilityFlask']),
@@ -34,6 +37,10 @@ CLASSES = [('weapon', ['Wand', 'Sceptre', 'Staff', 'Warstaff', 'Bow', 'Crossbow'
 KIND_OF = {cls: kind for kind, classes in CLASSES for cls in classes}
 CLASS_RANK = {cls: n for n, cls in enumerate(c for _, classes in CLASSES for c in classes)}
 RELICS = {'SmallRelic', 'MediumRelic', 'LargeRelic', 'SanctumSpecialRelic'}
+# вкладка тайника игры → класс, по которому ставится вид и порядок, когда база уникального неизвестна (нет ни строки вики,
+# ни карточки poe2db): одноручный и двуручный различить нельзя — берётся первый класс вкладки, слова поиска не ставятся
+STASH_CLASS = {'Sword': 'One Hand Sword', 'Mace': 'One Hand Mace', 'Axe': 'One Hand Axe', 'Shield': 'TowerShield', 'Focii': 'Focus',
+               'Charm': 'UtilityFlask', 'Flask': 'LifeFlask'}
 
 
 def plain(word):
@@ -51,8 +58,17 @@ def newest(pattern):
     return found[-1]
 
 
+def numbers(version):
+    """Первые три числа версии игры: «0.1.0e» → (0, 1, 0), «1.0.0.2-early» → (1, 0, 0)."""
+    found = [int(x) for x in re.findall(r'\d+', version or '')[:3]]
+    return tuple(found + [0] * (3 - len(found)))
+
+
 def read_wiki():
+    """Строки таблицы вики. Предмет в игре, если вики так пишет, он падает, не убран и вышел не позже версии игры, по
+    данным которой собирается раздел (вики заранее заводит предметы следующей версии)."""
     path = newest('wiki-uniques-*.txt')
+    game = numbers((ROOT / 'catalog' / 'data' / 'current.txt').read_text(encoding='utf-8').strip())
     rows, seen = [], set()
     for line in path.read_text(encoding='utf-8').splitlines():
         if not line.strip() or line.startswith('#'):
@@ -62,7 +78,8 @@ def read_wiki():
             continue
         seen.add((name, tail))
         rows.append({'en': name, 'tail': tail, 'level': int(level) if level else None, 'restricted': restricted == '1',
-                     'live': in_game == '1' and enabled == '1' and not removal and release != '1.0.0', 'text': text})
+                     'live': in_game == '1' and enabled == '1' and not removal and (not release or numbers(release) <= game),
+                     'text': text})
     return path.stem.split('wiki-uniques-')[1], rows
 
 
@@ -158,28 +175,77 @@ class Game:
         return None
 
 
+class Names:
+    """Названия уникальных, как их пишет игра: src/uniques/game-names.json (пишет names.py из таблиц игры). Нет файла —
+    названия берутся из карточек poe2db, как до 1.0. Вики иногда пишет название иначе: старое внутреннее слово игры
+    («Horns of Bynden») находится само, опечатка («Vow of Noama») — по таблице wiki_names в sources.json."""
+
+    def __init__(self, fixes):
+        path = SRC / 'game-names.json'
+        self.known = json.loads(path.read_text(encoding='utf-8'))['uniques'] if path.is_file() else {}
+        self.by_text = {rec['text']: english for english, rec in self.known.items()}
+        self.fixes = fixes
+
+    def of(self, wiki_name):
+        """Название в игре для названия вики; None — такого уникального в игре нет."""
+        if not self.known:
+            return wiki_name
+        wiki_name = self.fixes.get(wiki_name, wiki_name)
+        return wiki_name if wiki_name in self.known else self.by_text.get(wiki_name)
+
+    def local(self, lang, english):
+        return ((self.known.get(english) or {}).get('names') or {}).get(lang)
+
+    def unlisted(self, wiki):
+        """Уникальные из вкладки тайника игры, которых в таблице вики нет ни одной строкой (даже убранной)."""
+        listed = {self.of(w['en']) for w in wiki}
+        return [english for english, rec in self.known.items() if rec['stash'] and english not in listed]
+
+
 HIDDEN = re.compile(r'[(]Hidden[)]|^local ')
 RANDOM = re.compile(r'\[[^\]]*\]|^Random [0-9]')
 
 
-def broken(text, pattern, glue=' '):
+def broken(text, pattern, glue=' ', joined=()):
     """Свойство игры в несколько строк: где начинается новое предложение — отдельные строки, где игра просто
-    перенесла строку посреди предложения — одна. Решает английская карточка (pattern): следующая часть со строчной
-    буквы — продолжение."""
+    перенесла строку посреди предложения — одна. Продолжение — часть, которая на английской карточке (pattern) начинается
+    со строчной буквы, или номер которой в joined: так решила карточка другого языка (см. continuations)."""
     parts = text.split('\n')
     if len(parts) == 1:
         return parts
     guide = pattern.split('\n') if pattern and pattern.count('\n') == len(parts) - 1 else parts
     out = [parts[0]]
-    for part, like in zip(parts[1:], guide[1:]):
-        if like[:1].islower():
+    for k, (part, like) in enumerate(zip(parts[1:], guide[1:]), 1):
+        if like[:1].islower() or k in joined:
             out[-1] = out[-1] + glue + part
         else:
             out.append(part)
     return out
 
 
-def split_lines(card, en_card=None, glue=' '):
+def continuations(cards):
+    """{страница: {(поле, номер свойства, номер части)}} — разрывы строки внутри свойства, за которыми идёт продолжение
+    того же предложения. Английская карточка пишет ключевые слова с заглавной («…from a nearby\nMinion to deal…»), и
+    по ней одной продолжение не видно; решает любая карточка, где часть после разрыва начинается со строчной буквы
+    («…максимума здоровья\nу ближайшего приспешника…»), — и для всех языков сразу."""
+    out = {}
+    for page, en in cards['en'].items():
+        marks = set()
+        for lang in LANGS:
+            card = cards[lang].get(page)
+            if not card or len(card['implicit']) != len(en['implicit']) or len(card['lines']) != len(en['lines']):
+                continue
+            for field, texts, guide in (('implicit', [x[0] for x in card['implicit']], [x[0] for x in en['implicit']]),
+                                        ('lines', card['lines'], en['lines'])):
+                for n, (text, like) in enumerate(zip(texts, guide)):
+                    parts = text.split('\n')
+                    if len(parts) > 1 and len(parts) == like.count('\n') + 1:
+                        marks.update((field, n, k) for k, part in enumerate(parts[1:], 1) if part[:1].islower())
+        out[page] = marks
+    return out
+
+
+def split_lines(card, en_card=None, glue=' ', marks=()):
     """Строки карточки: [свойства самой базы], [что добавляет уникальный], есть ли случайные свойства.
     Умение без уровня в строке даёт база («Дарует умение: Перелив энергии»), с уровнем — сам уникальный.
     Служебные строки poe2db — не текст игры — не берутся: «(Hidden)» молча, а заглушка случайного свойства
@@ -193,7 +259,7 @@ def split_lines(card, en_card=None, glue=' '):
         if RANDOM.search(text):
             random = True
             continue
-        for one in broken(text, like['implicit'][n][0] if like else '', glue):
+        for one in broken(text, like['implicit'][n][0] if like else '', glue, {k for f, m, k in marks if f == 'implicit' and m == n}):
             (lines if skill and re.search('[0-9]', one) else own).append(one)
     for n, text in enumerate(card['lines']):
         if HIDDEN.search(text):
@@ -201,12 +267,24 @@ def split_lines(card, en_card=None, glue=' '):
         if RANDOM.search(text):
             random = True
             continue
-        for one in broken(text, like['lines'][n] if like else '', glue):
+        for one in broken(text, like['lines'][n] if like else '', glue, {k for f, m, k in marks if f == 'lines' and m == n}):
             if one not in lines:
                 lines.append(one)
     if card.get('corrupted'):
         lines.append(card['corrupted'])
     return own, lines, random
+
+
+def own_lines_of_bases(cards, joins):
+    """{английское название базы: {язык: строки самой базы}} — с карточек poe2db: у всех уникальных на одной базе эти
+    строки одни и те же, берутся с первой карточки."""
+    out = {}
+    for page, en_card in cards['en'].items():
+        if not en_card.get('base') or en_card['base'] in out:
+            continue
+        out[en_card['base']] = {lang: split_lines(cards[lang][page], en_card, '' if lang in ('ja', 'th') else ' ', joins.get(page, ()))[0]
+                                for lang in LANGS if page in cards[lang]}
+    return out
 
 
 def main():
@@ -220,10 +298,15 @@ def main():
     for lang in LANGS:
         for page in cards[lang]:
             by_plain.setdefault(plain(page), page)
-    sources = json.loads((SRC / 'sources.json').read_text(encoding='utf-8'))['sources']
+    sources_file = json.loads((SRC / 'sources.json').read_text(encoding='utf-8'))
+    sources = sources_file['sources']
     source_of = {text: s['key'] for s in sources for text in s['match']}
+    names_of = Names(sources_file.get('wiki_names') or {})
     icons, own_pics = ROOT / 'planner' / 'static' / 'icons', SRC / 'orig'     # откуда fetch.py shrink берёт картинки
     on_disk = lambda name: bool(name) and ((own_pics / (name + '.webp')).is_file() or (icons / (name + '.webp')).is_file())
+    # картинка известна, если файл есть: скачанный, программы или уже уменьшенный для страницы (в открытом репозитории
+    # есть только он). У трёх уникальных 1.0 игра называет рисунок, которого нет ни в клиенте, ни на сервере poe2db
+    has_pic = lambda name: on_disk(name) or (bool(name) and (SRC / 'pics' / (name + '.webp')).is_file())
 
     live = [w for w in wiki if w['live']]
     names = []
@@ -231,9 +314,29 @@ def main():
         if w['en'] not in names:
             names.append(w['en'])
     notes, uniques, bases, need_pics = [], [], {}, {}
-    for name in names:
-        rows = [w for w in live if w['en'] == name]
-        page = page_of.get(name) or by_plain.get(plain(name))
+    joins = continuations(cards)
+    base_own = own_lines_of_bases(cards, joins)
+    # уникальные игры, которых в вики нет: как их получить, неизвестно — стоят в таблице источников строкой «источник
+    # пока не записан» (wiki — псевдострока: пустой текст «откуда», база — с карточки poe2db, если она есть)
+    unlisted = names_of.unlisted(wiki)
+    taken = set()
+    for name in names + unlisted:
+        if name in unlisted:
+            game_name = name
+            page = page_of.get(name) or by_plain.get(plain(name)) or by_plain.get(plain(names_of.known[name]['text']))
+            card_base = (cards['en'].get(page) or {}).get('base') if page else ''
+            rows = [{'en': name, 'tail': '?:' + card_base if card_base else '', 'level': None, 'restricted': True, 'live': True, 'text': ''}]
+        else:
+            game_name = names_of.of(name)
+            if game_name is None:
+                notes.append('«%s» есть в вики, а в игре такого уникального нет — пропущен' % name)
+                continue
+            rows = [w for w in live if w['en'] == name]
+            page = page_of.get(game_name) or page_of.get(name) or by_plain.get(plain(game_name)) or by_plain.get(plain(name))
+        if game_name in taken:
+            notes.append('«%s» (в вики «%s») уже стоит под названием игры — второй раз не ставится' % (game_name, name))
+            continue
+        taken.add(game_name)
         en_card = cards['en'].get(page) if page else None
         row = rows[0]
         if len({r['tail'] for r in rows}) > 1 and en_card:
@@ -241,13 +344,33 @@ def main():
             row = next((r for r in rows if (game.base(r['tail'], wiki_bases) or {}).get('en') == en_card['base']), rows[0])
         if len({r['restricted'] for r in rows}) > 1:
             notes.append('варианты «%s» получаются по-разному — взят первый' % name)
-        base = game.base(row['tail'], wiki_bases)
+        base = game.base(row['tail'], wiki_bases) if row['tail'] else None
+        card_base = game.base('?:' + en_card['base'], wiki_bases) if en_card and en_card.get('base') else None
+        if base is None and card_base:
+            # базы вики в игре нет (вики пишет её старое название: «Torment Jacket» стала «Reckoner Jacket») — база с карточки
+            if name not in unlisted:
+                notes.append('база «%s»: вики пишет %s — такой базы в игре нет, взята с карточки poe2db: «%s»' % (
+                    game_name, row['tail'], card_base['en']))
+            base = card_base
+        elif base and card_base and base['en'] != card_base['en']:
+            # вики и poe2db называют разные базы: база — по вики (так раздел решает всегда; 13.12 вики поправила базы пяти
+            # уникальных под 1.0, poe2db показывает прежние); свойства базы — с карточки другого предмета на этой базе
+            notes.append('база «%s»: по вики — «%s», на карточке poe2db — «%s»; взята из вики' % (game_name, base['en'], card_base['en']))
+        if base is None and name in unlisted:
+            # базу не знает никто: вид и порядок — по вкладке тайника, название базы не пишется
+            stash = names_of.known[name]['stash']
+            base = {'key': '', 'en': '', 'cls': '', 'level': 1, 'white': False, 'icon': '', 'art': '', 'known': True,
+                    'rank_cls': STASH_CLASS.get(stash, stash)}
+            if base['rank_cls'] not in KIND_OF:
+                notes.append('вкладка тайника %s («%s») не разложена по видам — предмет пропущен' % (stash, name))
+                continue
         if base is None:
             notes.append('нет базы %s у «%s» — предмет пропущен' % (row['tail'], name))
             continue
         if not base['known'] and not row['restricted']:
             notes.append('про базу «%s» («%s») неизвестно, падает ли она белой — считается, что нет' % (base['en'], name))
-        if base['cls'] not in KIND_OF:
+        kind_cls = base.get('rank_cls') or base['cls']
+        if kind_cls not in KIND_OF:
             notes.append('класс %s («%s») не разложен по видам — предмет пропущен' % (base['cls'], name))
             continue
         if row['restricted']:
@@ -260,23 +383,27 @@ def main():
         local, lines, own, random = {}, {}, {}, False
         for lang in LANGS:
             card = cards[lang].get(page) if page else None
-            listed = game.local_unique[lang].get(name)
-            local[lang] = name if lang == 'en' else (card['name'] if card else listed or name)
+            listed = game.local_unique[lang].get(game_name)
+            local[lang] = game_name if lang == 'en' else (names_of.local(lang, game_name) or (card['name'] if card else listed or game_name))
             if card:
-                own[lang], lines[lang], some = split_lines(card, en_card, '' if lang in ('ja', 'th') else ' ')
+                own[lang], lines[lang], some = split_lines(card, en_card, '' if lang in ('ja', 'th') else ' ', joins.get(page, ()))
                 random = random or some
                 if not lines[lang] and not own[lang] and not some:
                     lines[lang] = None                     # на карточке одни скрытые строки — пробел, как и без карточки
             else:
                 lines[lang] = None
-        mine = game.uniques.get(name) or {}
+        if en_card and base['en'] and en_card.get('base') != base['en']:
+            # строки базы на карточке — чужой базы: у белого предмета стоят строки с карточки предмета на этой базе
+            for lang in list(own):
+                own[lang] = (base_own.get(base['en']) or {}).get(lang, [])
+        mine = game.uniques.get(game_name) or {}
         icon = mine.get('icon') or ''
         art = (en_card or next((cards[l][page] for l in LANGS if page and page in cards[l]), None) or {}).get('art') or mine.get('art') or ''
         if not icon and art:
             icon = 'uniq-' + art.rsplit('/', 1)[-1].lower()
-        if not icon and all(lines[l] is None for l in LANGS):
+        if not has_pic(icon) and all(lines[l] is None for l in LANGS):
             # ни картинки, ни строк ни на одном языке: о предмете известно одно название — на страницу он не идёт
-            notes.append('«%s» пропущен: нет ни картинки, ни строк свойств (%s)' % (name, row['text'] or 'сферой удачи'))
+            notes.append('«%s» пропущен: нет ни картинки, ни строк свойств (%s)' % (game_name, row['text'] or ('нет в вики' if name in unlisted else 'сферой удачи')))
             continue
         key = base['key']
         if way != 'source':
@@ -299,9 +426,10 @@ def main():
                     lines[lang] = own[lang] + lines[lang]
         if icon and art:
             need_pics[icon] = art                           # у какой картинки какой путь в игре: по нему её качает fetch.py
-        uniques.append({'en': name, 'slug': slug(name), 'name': local, 'icon': icon, 'base': key, 'base_en': base['en'],
-                        'base_name': {l: game.base_name(l, base['en']) for l in LANGS}, 'cls': base['cls'], 'kind': KIND_OF[base['cls']],
-                        'rank': CLASS_RANK[base['cls']], 'way': way, 'source': source, 'level': row['level'], 'random': random, 'lines': lines})
+        uniques.append({'en': game_name, 'slug': slug(game_name), 'name': local, 'icon': icon, 'base': key, 'base_en': base['en'],
+                        'base_name': {l: game.base_name(l, base['en']) if base['en'] else '' for l in LANGS}, 'cls': base['cls'],
+                        'kind': KIND_OF[kind_cls], 'rank': CLASS_RANK[kind_cls], 'way': way, 'source': source, 'level': row['level'],
+                        'random': random, 'lines': lines, **({'wiki': name} if name != game_name and name not in unlisted else {})})
     for record in bases.values():
         for lang in LANGS:
             record['own'].setdefault(lang, [])
@@ -349,7 +477,7 @@ def main():
                       ('omen-of-chance', 'Art/2DItems/Currency/Omens/OmenOnChanceNotDestroy'),
                       ('omen-of-the-ancients', 'Art/2DItems/Currency/Omens/OmenOnChanceAncientOrb')):
         need_pics[name] = art                               # три картинки схемы
-    lack = {name: art for name, art in need_pics.items() if not on_disk(name)}
+    lack = {name: art for name, art in need_pics.items() if not has_pic(name)}       # уменьшенная для страницы тоже есть
     (SRC / 'pics-needed.json').write_text(json.dumps(need_pics, ensure_ascii=False, indent=1, sort_keys=True), encoding='utf-8', newline='\n')
     if game.raw:
         extra = {tail: [game.items[tail][0], {k: game.items[tail][1].get(k) for k in ('name', 'item_class', 'drop_level', 'visual_identity')}]

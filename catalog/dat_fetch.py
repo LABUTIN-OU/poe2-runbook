@@ -27,6 +27,11 @@
 7. Рабочая папка удаляется (--keep — оставить; после отказа она остаётся сама — кэш для повтора; --clean — убрать).
 
 Заранее, без файлов игры: --prepare — Node, pathofexile-dat и проверка схемы; рабочая папка остаётся.
+Из установленного клиента, без загрузки: --steam <папка игры> --patch <версия>. Программа выгрузки читает те же файлы с
+диска (её режим «steam»), остальной порядок тот же: схема, ширина строк, упаковка, проверки. Версию называет вызов — сам
+клиент её не называет, сервер обновлений не спрашивается; в dat/SOURCE.txt пишутся размер и время записи индекса
+пакетов клиента. Файлы игры не качаются; схема таблиц (~2,7 МБ) и здесь берётся свежая. Рабочую папку с Node и пакетом
+лучше оставлять (--keep). Так таблицы берутся после правки игры (хотфикса), когда клиент уже обновился.
 Загрузки: Node ~41 МБ (если его нет), npm-пакеты ~0,3 МБ, схема ~2,5 МБ, индекс ~115 МБ, пакеты игры ~300 МБ.
 Коды выхода: 0 — готово (или уже выгружено); 2 — неверный вызов; 3 — отказ; 4 — данных ещё нет (версия, схема).
 """
@@ -483,10 +488,11 @@ def check_widths(files_dir, widths):
     return out
 
 
-def config_for(patch, spec, soft=None):
+def config_for(patch, spec, soft=None, steam=None):
     """config.json программы выгрузки: таблицы и файлы из dat-export.json и сами файлы таблиц (для сверки ширины); soft —
-    мягкие столбцы, которые схема знает (soft_known): только они идут в запрос."""
-    return {'patch': patch, 'tables': [{'name': t['name'], 'columns': list(t['columns']) + list((soft or {}).get(t['name']) or ())}
+    мягкие столбцы, которые схема знает (soft_known): только они идут в запрос. steam — папка установленного клиента:
+    программа выгрузки читает файлы из неё, а не с сервера обновлений (версии патча в запросе тогда нет)."""
+    return {**({'steam': str(steam)} if steam else {'patch': patch}), 'tables': [{'name': t['name'], 'columns': list(t['columns']) + list((soft or {}).get(t['name']) or ())}
                                        for t in spec['tables']],
             'files': list(spec.get('files') or []) + [table_file(t['name']) for t in spec['tables']]}
 
@@ -559,7 +565,7 @@ def check_pack(pack):
     return found
 
 
-def put_dest(pack, dest, head):
+def put_dest(pack, dest, head, origin='с сервера обновлений GGG'):
     """Готовая dat/ -> dest (через соседнюю папку, чтобы dest не остался наполовину); запись — dest/SOURCE.txt."""
     dest = Path(dest)
     tmp = dest.with_name(dest.name + '.new')
@@ -574,8 +580,8 @@ def put_dest(pack, dest, head):
     upper = dest.parent / 'SOURCE.txt'
     if dest.name == 'dat' and upper.is_file():
         with open(upper, 'a', encoding='utf-8') as f:
-            f.write('\ndat/ — таблицы игры с сервера обновлений GGG (catalog/dat_fetch.py, %s): подробности — dat/SOURCE.txt\n'
-                    % time.strftime('%Y-%m-%d %H:%M'))
+            f.write('\ndat/ — таблицы игры %s (catalog/dat_fetch.py, %s): подробности — dat/SOURCE.txt\n'
+                    % (origin, time.strftime('%Y-%m-%d %H:%M')))
 
 
 # --- весь путь ------------------------------------------------------------------------------------------------------
@@ -618,6 +624,13 @@ def fetch(args, root, timing):
     spec = spec_of(args.root)
     t = time.time()
     answers = {}
+    steam = Path(args.steam) if args.steam else None
+    if steam is not None:
+        if not args.patch:
+            raise Refused('--steam: версию патча называет вызов (--patch) — сам клиент её не называет', USAGE)
+        steam_index = steam / 'Bundles2' / '_.index.bin'
+        if not steam_index.is_file():
+            raise Refused('нет клиента игры: %s' % steam_index, USAGE)
     if args.patch:
         if not RE_PATCH.fullmatch(args.patch):
             raise Refused('странная версия патча: %r' % args.patch, USAGE)
@@ -646,23 +659,34 @@ def fetch(args, root, timing):
         say('== %s' % soft_line)
     export = work / 'export'
     export.mkdir(exist_ok=True)
-    (export / 'config.json').write_text(json.dumps(config_for(patch, spec, soft), ensure_ascii=False, indent=1),
+    (export / 'config.json').write_text(json.dumps(config_for(patch, spec, soft, steam), ensure_ascii=False, indent=1),
                                         encoding='utf-8')
-    say('== выгрузка: pathofexile-dat %s, %s (индекс ~115 МБ и пакеты ~300 МБ; кэш — %s)' % (
-        versions.get(DAT_PACKAGE, '?'), CDN % patch, export / '.cache'))
+    if steam is not None:
+        say('== выгрузка: pathofexile-dat %s из установленного клиента %s — без загрузки' % (
+            versions.get(DAT_PACKAGE, '?'), steam))
+    else:
+        say('== выгрузка: pathofexile-dat %s, %s (индекс ~115 МБ и пакеты ~300 МБ; кэш — %s)' % (
+            versions.get(DAT_PACKAGE, '?'), CDN % patch, export / '.cache'))
     t = time.time()
     code, bundles = run_export(node, cli, schema_path, export, work / 'export.log')
     timing['export'] = time.time() - t
-    cache = export / '.cache' / patch
-    got['cdn'] = folder_size(cache)
-    index = cache / '_.index.bin'
-    got['index'] = index.stat().st_size if index.is_file() else 0
-    got['bundles'] = bundles
+    if steam is not None:
+        # из клиента ничего не качалось; кэш пакетов прежней загрузки этой же версии в рабочей папке — не в счёт
+        got['cdn'], got['index'], got['bundles'], bundles = 0, 0, 0, 0
+    else:
+        cache = export / '.cache' / patch
+        got['cdn'] = folder_size(cache)
+        index = cache / '_.index.bin'
+        got['index'] = index.stat().st_size if index.is_file() else 0
+        got['bundles'] = bundles
     if code != 0:
         tail = '\n'.join((work / 'export.log').read_text(encoding='utf-8', errors='replace').strip().splitlines()[-12:])
         raise Refused('pathofexile-dat упал (код %d):\n%s' % (code, tail))
-    say('== выгружено за %.0f с: с CDN %.1f МБ (индекс %.1f МБ, пакетов %d)' % (
-        timing['export'], got['cdn'] / 1e6, got['index'] / 1e6, bundles))
+    if steam is not None:
+        say('== выгружено за %.0f с: из клиента, без загрузки' % timing['export'])
+    else:
+        say('== выгружено за %.0f с: с CDN %.1f МБ (индекс %.1f МБ, пакетов %d)' % (
+            timing['export'], got['cdn'] / 1e6, got['index'] / 1e6, bundles))
     t = time.time()
     lost = [tab['name'] for tab in spec['tables'] if not (export / 'tables' / 'English' / (tab['name'] + '.json')).is_file()]
     if lost:
@@ -685,7 +709,8 @@ def fetch(args, root, timing):
     pack = work / 'pack'
     if pack.exists():
         shutil.rmtree(pack)
-    origin = 'pathofexile-dat %s, %s' % (versions.get(DAT_PACKAGE, '?'), CDN % patch)
+    origin = 'pathofexile-dat %s, %s' % (versions.get(DAT_PACKAGE, '?'),
+                                         'установленный клиент Steam (без загрузки)' if steam is not None else CDN % patch)
     done = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(HERE / 'dat_pack.py'), str(export), str(pack), patch,
                            origin], capture_output=True, text=True, encoding='utf-8', errors='replace')
     timing['pack'] = time.time() - t
@@ -705,18 +730,29 @@ def fetch(args, root, timing):
                 schema_note(schema, body), len(widths) - len(taken), len(widths),
                 '; принято вручную (--accept-width): %s' % ', '.join(n for n, _, _ in taken) if taken else ''),
             'Скачано с %s: индекс %d байт, пакетов %d, всего %d байт.' % (CDN % patch, got['index'], bundles, got['cdn'])]
+    if steam is not None:
+        head[0] = 'Таблицы игры %s из установленного клиента Steam, без загрузки (catalog/dat_fetch.py --steam), %s.' % (
+            patch, time.strftime('%Y-%m-%d %H:%M'))
+        head[1] = ('Версия патча названа вызовом (--patch): сам клиент её не называет. Клиент: %s; индекс пакетов %d байт, '
+                   'записан %s.' % (steam, steam_index.stat().st_size,
+                                    time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(steam_index.stat().st_mtime))))
+        head[-1] = 'Загрузки не было: файлы игры прочитаны с диска.'
     if soft_line:
         head.append(soft_line[0].upper() + soft_line[1:] + '.')
-    put_dest(pack, dest, '\n'.join(head) + '\n')
+    put_dest(pack, dest, '\n'.join(head) + '\n',
+             'из установленного клиента Steam, без загрузки' if steam is not None else 'с сервера обновлений GGG')
     say('== таблицы: %s' % dest)
     return {'patch': patch, 'dest': str(dest), 'versions': versions, 'schema': schema.get('createdAt'),
-            'accepted': [n for n, _, _ in taken], 'soft': soft, 'downloaded': got, 'work': str(work)}
+            'accepted': [n for n, _, _ in taken], 'soft': soft, 'downloaded': got, 'work': str(work),
+            **({'steam': str(steam)} if steam is not None else {})}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Таблицы игры с сервера обновлений GGG одной командой (pathofexile-dat)')
     ap.add_argument('--expect', help='какую версию игры ждём (1.0.0): сервер отдаёт другую — код 4')
     ap.add_argument('--patch', help='версия патча (иначе — у сервера обновлений GGG)')
+    ap.add_argument('--steam', help='папка установленного клиента игры: таблицы читаются из неё, без загрузки '
+                                    '(версию называет --patch)')
     ap.add_argument('--dest', help='куда положить таблицы (по умолчанию catalog/sources/<версия патча>/dat)')
     ap.add_argument('--replace', action='store_true', help='таблицы в --dest уже есть — заменить')
     ap.add_argument('--work', default=str(WORK), help='рабочая папка вне проекта (по умолчанию %(default)s)')

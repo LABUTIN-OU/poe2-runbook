@@ -19,7 +19,7 @@ ASSETS = ('emotions.css', 'emotions.js')
 PILLS = (4, 8, 12)                 # кнопки карт: «T1–T4», «T5–T8», «T9–T12» — до какого тира падают все эмоции рецепта
 KINDS = ('ruby', 'sapphire', 'emerald', 'diamond')
 RANGE = re.compile(r'[+−-]?\(\d+(?:[.,]\d+)?—\d+(?:[.,]\d+)?\)%?')
-NAMES = {'bench': 'Reforging Bench', 'willow': 'The Withered Willow', 'scream': 'Strugglescream',
+NAMES = {'bench': "Forgemaster's Bench", 'willow': 'The Withered Willow', 'scream': 'Strugglescream',
          'distorted': 'Distorted Amulet', 'twisted': 'Twisted Amulet', 'mire': 'Loathsome Mire',
          'raven': 'Raven-Touched', 'shard': 'Raven-Touched Shard'}
 FACTS = ('drop', 'amulet', 'one', 'corrupt', 'taken', 'jewel', 'where', 'four', 'two', 'raven')
@@ -263,7 +263,7 @@ class Section:
         # data-j — виды самоцвета, для которых строка; alt — строка только для выбранного «Алмаза» (одно из трёх).
         # У утерянных самоцветов свойство стоит внутри слов игры «…в радиусе также дают: …» — они приглушены
         pre, body, post = text
-        html = text_html(body)
+        html = '<br>'.join(text_html(part) for part in body.split('\n'))        # свойство в две строки — как в игре
         if pre.strip():
             html = '<span class="jlead">%s</span>%s%s' % (esc(pre.strip()), ' ' if pre.endswith(' ') else '', html)
         if post.strip():
@@ -283,6 +283,10 @@ class Section:
             for r in item['rows']:
                 cells.setdefault(r['kind'], []).append((r['pos'], r['text'][d]))
             lines = []
+            if 'diamond' not in cells and cells.get('ruby') == cells.get('sapphire') == cells.get('emerald'):
+                # алмаз без своей строки получает одно из трёх свойств эмоции; три одинаковые (в 1.0 — у страха) — это
+                # одно свойство на любом самоцвете
+                cells['diamond'] = cells['ruby']
             if all(cells.get(k) == cells.get(KINDS[0]) for k in KINDS):
                 # одно и то же на любом самоцвете: при «Все» — все четыре картинки, при выбранном виде — одна (CSS)
                 mark = ''.join(self.jewel_pic(code, k, lost, ' ja ja-' + k) for k in KINDS)

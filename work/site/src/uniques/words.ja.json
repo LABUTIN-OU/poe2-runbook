@@ -67,6 +67,7 @@
   "src_spirit": "アズメリの精霊に憑依されたモンスター",
   "src_altar": "隠された洞窟の祭壇",
   "src_corrupt": "コラプト状態",
-  "src_race": "レース"
+  "src_race": "レース",
+  "src_unknown": "入手方法はまだ記録されていません"
  }
 }

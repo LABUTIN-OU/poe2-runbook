@@ -352,7 +352,17 @@ def ee2_art(icon):
     return ('Art/' + f) if isinstance(f, str) and f else None
 
 
-def build_uniques(table, items_by_lang):
+def add_unique_name(names, local, en):
+    """Имя уникального на языке клиента -> его английское имя. Одно имя у двух уникальных на этом языке (по-немецки
+    «Atziris Verachtung» — и Atziri's Disdain, и Atziri's Contempt) — список: различает их база из копии."""
+    have = names.get(local)
+    if have is None:
+        names[local] = en
+    elif en not in ([have] if isinstance(have, str) else have):
+        names[local] = ([have] if isinstance(have, str) else have) + [en]
+
+
+def build_uniques(table, items_by_lang, words=None):
     """Уникальные предметы и их имена на языках клиента: (uniques, {язык: {имя на языке: английское имя или список
     английских имён, когда на этом языке их у двух уникальных одно}}).
 
@@ -361,9 +371,15 @@ def build_uniques(table, items_by_lang):
     английские названия баз, на которых он бывает (Exiled Exchange 2). У нескольких вариантов одного имени
     (самоцвет на трёх камнях, скипетр трёх стихий) рисунок берётся первого: какой вариант в руках, по копии не узнать.
     Имена на языках — из таблиц предметов Exiled Exchange 2; их английское имя бывает старым (уникальный переименован
-    в игре) — тогда запись находится по одному рисунку с таблицей игры."""
+    в игре) — тогда запись находится по внутреннему слову таблицы игры (ref_name), а нет его — по одному рисунку с
+    таблицей игры.
+    words — таблица названий самой игры (dat/Words из источников: Text — внутреннее слово, одно на всех языках;
+    Text2 — название, как его показывает клиент на своём языке). Уникальных, новых в версии игры, в таблицах Exiled
+    Exchange 2 нет неделями — их имя на языке клиента есть только здесь. Строка берётся по внутреннему слову и только
+    та, чьё английское название — имя этого уникального (таблицы могут быть разных версий игры). Где источника два,
+    они совпадают (1.0.0.2: 435 из 435 на каждом языке). Название, равное английскому (тайский клиент), слоя не даёт."""
     slug = lambda s: RE_SLUG.sub('-', s.lower()).strip('-')
-    out, by_art = {}, {}
+    out, by_art, by_word, word_of = {}, {}, {}, {}
     for key in sorted(table, key=lambda k: int(k) if str(k).isdigit() else 0):
         u = table[key]
         name = u.get('name')
@@ -371,7 +387,12 @@ def build_uniques(table, items_by_lang):
         if not name or not art or name in out or u.get('is_alternate_art'):
             continue
         out[name] = {'class': u.get('item_class'), 'art': art, 'bases': []}
+        word_of[name] = u.get('ref_name') or name
         by_art.setdefault(art.lower(), name)
+        # внутреннее слово таблицы игры (ref_name — catalog/dat_items.py): так уникальный назван в Exiled Exchange 2,
+        # когда игра показывает другое название («Splinter of Loratta» — в игре «Splinter of Lorrata»)
+        if u.get('ref_name'):
+            by_word.setdefault(u['ref_name'], name)
     # имя файла картинки: «uniq-» и последнее слово пути рисунка; одинаковое слово у разных рисунков — весь путь после
     # Art/2DItems (папка рисунка уникального всегда «Uniques» — по ней не различить); один и тот же рисунок у двух имён —
     # одна картинка
@@ -390,22 +411,34 @@ def build_uniques(table, items_by_lang):
             row = json.loads(line)
             if row.get('namespace') != 'UNIQUE' or not row.get('refName') or not row.get('name'):
                 continue
-            en = row['refName'] if row['refName'] in out else by_art.get((ee2_art(row.get('icon')) or '').lower())
+            en = (row['refName'] if row['refName'] in out else
+                  by_word.get(row['refName']) or by_art.get((ee2_art(row.get('icon')) or '').lower()))
             if not en:
                 continue                     # предмета нет в данных игры этой версии (убран или не выпущен)
             base = (row.get('unique') or {}).get('base')
             if lang == 'en' and base and base not in out[en]['bases']:
                 out[en]['bases'].append(base)
-            local = plain_name(row['name'])
-            have = names.get(local)
-            if have is None:
-                names[local] = en
-            elif en not in ([have] if isinstance(have, str) else have):
-                # одно имя у двух уникальных на этом языке (по-немецки «Atziris Verachtung» — и Atziri's Disdain,
-                # и Atziri's Contempt): список, различает их база из копии
-                names[local] = ([have] if isinstance(have, str) else have) + [en]
+            add_unique_name(names, plain_name(row['name']), en)
         if lang != 'en':
             langs[lang] = names
+    cols = (words or {}).get('columns') or {}
+    text, shown = cols.get('Text'), cols.get('Text2')
+    if isinstance(text, list) and isinstance(shown, dict) and shown.get('en'):
+        rows_of = {}
+        for i, word in enumerate(text):
+            if isinstance(word, str):
+                rows_of.setdefault(word, []).append(i)
+        for lang in sorted(shown):
+            if lang == 'en' or not shown[lang]:
+                continue
+            names = langs.get(lang) or {}
+            for en, word in word_of.items():
+                i = next((r for r in rows_of.get(word) or () if plain_name(shown['en'][r] or '') == en), None)
+                local = plain_name(shown[lang][i] or '') if i is not None else ''
+                if local and local != en:
+                    add_unique_name(names, local, en)
+            if names:
+                langs[lang] = names
     return out, langs
 
 
@@ -683,15 +716,20 @@ def build_stat_texts(table, formats=None, conds=None):
     return out
 
 
-def add_csd_texts(texts, formats, folder):
-    """Тексты свойств, которых нет в таблице текстов источников, — из описаний самой игры (dat/stat_descriptions.csd.gz
-    папки источников): ключ «id id2» -> английские написания, в formats — вид первого числа. -> сколько ключей добавлено.
+def add_csd_texts(texts, formats, folder, grown=None):
+    """Тексты свойств из описаний самой игры (dat/stat_descriptions.csd.gz папки источников) — в таблицу текстов источников:
+    ключ «id id2» -> английские написания, в formats — вид первого числа. -> сколько ключей добавлено.
 
     Зачем: у раннего каталога таблица текстов (stat_descriptions.json) — прежней полной версии, а аффиксы уже из таблиц
     игры патча (catalog/dat_mods.py). Свойства, которые появились в новой версии («#% more Spell Damage» на жезле,
     «# to Maximum Darkness»), остались бы без строки: семейство в каталог не попадает, копия предмета строку не читает.
-    Тексты, которые в таблице есть, не трогаются — и их условия на числа (conds) тоже. У добавленных условий нет: все
-    написания равноправны. Число прямо в тексте шаблона — тоже #, как у копии предмета (placeholders_to_shape)."""
+    Ключа в таблице нет — он добавляется целиком; условий на числа (conds) у добавленного нет: его написания равноправны.
+    Ключ в таблице есть — написания новой игры, которых там нет, дописываются В КОНЕЦ (grown — список таких ключей, если
+    дан): строка, переписанная в новой версии («Inflicts Bleeding on Hit» вместо «Causes Bleeding on Hit»), иначе не
+    узнаётся ни в копии предмета, ни в таблице торговли. Прежние написания, их порядок и условия на числа не трогаются;
+    вид числа берётся новой игры, только когда ни одного её написания в таблице не было (строку переписали целиком:
+    «# to Trap Limit» — «+#»). Число прямо в тексте шаблона — тоже #, как у копии предмета (placeholders_to_shape).
+    12.12.2026: в полной выгрузке 1.0.0.2.4 таблица текстов пуста у всех 11 369 ключей — основой остаётся прежняя."""
     import gzip
     path = Path(folder) / 'dat' / 'stat_descriptions.csd.gz' if folder else None
     if not path or not path.is_file():
@@ -699,7 +737,7 @@ def add_csd_texts(texts, formats, folder):
     added = 0
     for ids, by_lang in parse_csd(gzip.decompress(path.read_bytes()).decode('utf-16')):
         key = ' '.join(ids)
-        if not ids or key in texts:
+        if not ids:
             continue
         shapes, first = [], None
         for t in by_lang.get('en') or ():
@@ -711,11 +749,22 @@ def add_csd_texts(texts, formats, folder):
             s = placeholders_to_shape(t)
             if s and s not in shapes:
                 shapes.append(s)
-        if shapes:
-            texts[key] = shapes
-            if formats is not None:
-                formats[key] = first or '#'
-            added += 1
+        if not shapes:
+            continue
+        if key in texts:
+            have = {' '.join(x.split()) for x in texts[key]}
+            fresh = [s for s in shapes if ' '.join(s.split()) not in have]
+            if fresh:
+                if len(fresh) == len(shapes) and formats is not None:
+                    formats[key] = first or '#'
+                texts[key] = list(texts[key]) + fresh
+                if grown is not None:
+                    grown.append(key)
+            continue
+        texts[key] = shapes
+        if formats is not None:
+            formats[key] = first or '#'
+        added += 1
     return added
 
 
@@ -2042,6 +2091,21 @@ def base_key(path):
     return low[len('metadata/items/'):] if low.startswith('metadata/items/') else low
 
 
+def recipe_nodes(folder):
+    """Номера узлов дерева (PassiveSkillGraphId, строкой), которые даёт зачарование амулета, — из рецептов самой игры:
+    dat/BlightCraftingResults.PassiveSkill — номер строки PassiveSkills у итога рецепта. В 1.0.0.2 это ровно те 960
+    узлов, у которых выгрузка дерева GGG называет рецепт. Нет одной из таблиц — пусто."""
+    results, skills = read_dat(folder, 'BlightCraftingResults'), read_dat(folder, 'PassiveSkills')
+    if not results or not skills:
+        return []
+    graph = dat_column(skills, 'PassiveSkillGraphId', 'en') if 'PassiveSkillGraphId' in skills['columns'] else None
+    rows = dat_column(results, 'PassiveSkill', 'en') if 'PassiveSkill' in results['columns'] else None
+    if not graph or not rows:
+        return []
+    return sorted({str(graph[r]) for r in rows
+                   if isinstance(r, int) and not isinstance(r, bool) and 0 <= r < len(graph) and graph[r]})
+
+
 def build_client_layers(folder, cat, descs, negated, anoint_nodes):
     """Слой языка клиента из таблиц самой игры — для каждого из её языков: {язык: слой}.
 
@@ -2237,7 +2301,11 @@ def build(folder=None, langs=('ru', 'en')):
     formats, conds = {}, {}
     texts = build_stat_texts(json.loads(read_source('stat_descriptions.json', SOURCES['stat_descriptions.json'], folder)),
                              formats, conds)
-    more_texts = add_csd_texts(texts, formats, folder)
+    grown_texts = []
+    more_texts = add_csd_texts(texts, formats, folder, grown_texts)
+    if grown_texts:
+        print('тексты свойств: у %d ключей таблицы текстов источников дописаны написания из описаний игры '
+              '(dat/stat_descriptions.csd.gz)' % len(grown_texts))
     if more_texts:
         print('тексты свойств: %d ключей, которых нет в таблице текстов источников, взяты из описаний игры '
               '(dat/stat_descriptions.csd.gz)' % more_texts)
@@ -2344,7 +2412,10 @@ def build(folder=None, langs=('ru', 'en')):
         if extra.is_file():
             cat['lang'][lang].update(json.loads(extra.read_text(encoding='utf-8')))
         anoint_nodes = sorted(set(anoint_nodes) | set(((cat['lang'][lang].get('anoint') or {}).get('nodes') or {})))
-    # узлы, что зачаровываются, — из слоя Exiled Exchange 2 (номера узлов одни на всех языках); названия — игры
+    # Узлы, что зачаровываются, — из рецептов самой игры (dat/BlightCraftingResults) и из слоя Exiled Exchange 2
+    # (номера узлов одни на всех языках); названия — игры. Одного слоя мало: узлов новой версии игры в нём нет неделями
+    # (1.0: 865 из 960) — амулет с таким узлом копия предмета не узнавала.
+    anoint_nodes = sorted(set(anoint_nodes) | set(recipe_nodes(folder)))
     game_layers = build_client_layers(folder, cat, descs, negated, anoint_nodes) if descs else {}
     for lang in sorted(set(cat['lang']) | set(game_layers)):
         extra = Path(__file__).resolve().parent / 'extra' / ('lang-%s.json' % lang)
@@ -2366,7 +2437,7 @@ def build(folder=None, langs=('ru', 'en')):
                 text = optional_source('%s-items.ndjson' % lang, EE2 + sub + '/items.ndjson', folder)
                 if text:
                     items_by_lang[lang] = text
-        cat['uniques'], unique_names = build_uniques(json.loads(table), items_by_lang)
+        cat['uniques'], unique_names = build_uniques(json.loads(table), items_by_lang, read_dat(folder, 'Words'))
         for lang, names in unique_names.items():
             if lang in cat['lang'] and names:
                 cat['lang'][lang]['uniques'] = names

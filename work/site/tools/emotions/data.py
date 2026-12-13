@@ -7,19 +7,24 @@
 Ничего не скачивает. Откуда что:
   рецепты амулета     planner/static/tree.json, раздел anoint (выгрузка дерева GGG): узел -> три эмоции по порядку
   иконка узла         treedata/ggg/data.json (та же выгрузка): путь рисунка узла; сами картинки кладёт fetch.py
-  названия узлов      каталог, слой языка: anoint.nodes (файлы игры)
+  названия узлов      таблица узлов игры catalog/sources/<версия>/dat/PassiveSkills (Name на языках клиента, номер узла —
+                      PassiveSkillGraphId): из неё же слой языка каталога (anoint.nodes), но слой знает только узлы,
+                      которые знал список Exiled Exchange 2 (в 1.0 — 865 узлов из 960); чего нет в таблице — слой
   что даёт узел       planner/static/treestats[.<язык>].json (строки GGG словами клиента)
   эмоции              каталог: emotions.json (уровень зоны, с которого падает), названия — names-<язык>.json.gz
   самоцветы           src/emotions/jewels.json (английские строки, прочитаны на poe2db) -> на языки клиента описаниями
-                      свойств самой игры (catalog/sources: stat_descriptions, ClientStrings — как строки узлов дерева)
-  слова клиента       названия зон, предметов и окон — names-<язык>.json.gz, ClientStrings; чего там нет — names.json
+                      свойств самой игры (catalog/sources: stat_descriptions, ClientStrings — как строки узлов дерева);
+                      свойство в несколько строк (строки через \\n) переводится по строке
+  слова клиента       названия зон, предметов и окон — names-<язык>.json.gz, ClientStrings (верстак «три в одно» — по
+                      ключу CraftingBenchThreeToOne: в 1.0 он переименован); чего там нет — names.json
 
 Короткое слово эмоции («гнев», «вина») — слово из её названия в клиенте: последнее (английский, русский, немецкий,
 корейский), первое (испанский, французский, португальский), после «液化した» (японский); тайский клиент пишет
 эмоцию по-английски внутри названия. Тир карты = уровень зоны − 64 (T1 = 65); эмоция с уровня 1 падает на любых картах.
 
 В день новой версии игры: обновить дерево (planner/treegeo.py) и каталог, запустить заново — рядом ляжет файл новой
-версии, current.txt назовёт его."""
+версии, current.txt назовёт его; скрипт скажет, что изменилось против прежних данных (тех, что называл current.txt) и
+каких иконок узлов нет в pics/. Строки самоцветов (jewels.json) он не проверяет: их сверить с poe2db вручную."""
 import gzip
 import json
 import re
@@ -39,8 +44,10 @@ POTENT = ['PotentLiquidMelancholy', 'PotentLiquidFerocity', 'PotentLiquidContemp
 KINDS = [('ruby', 'Ruby', 'Time-Lost Ruby'), ('sapphire', 'Sapphire', 'Time-Lost Sapphire'),
          ('emerald', 'Emerald', 'Time-Lost Emerald'), ('diamond', 'Diamond', 'Time-Lost Diamond')]
 # названия, которые страницы ставят в свой текст парой «местное (английское)»
-PLACES = ['The Withered Willow', 'Reforging Bench', 'Distorted Amulet', 'Twisted Amulet', 'Loathsome Mire',
+BENCH = "Forgemaster's Bench"             # до 1.0 — Reforging Bench (заметки 1.0.0: «has been renamed»)
+PLACES = ['The Withered Willow', BENCH, 'Distorted Amulet', 'Twisted Amulet', 'Loathsome Mire',
           'Raven-Touched Shard']
+FROM_STRINGS = {BENCH: 'CraftingBenchThreeToOne'}  # название — строка игры по ключу, а не по английскому слову
 ATLAS_NODES = {'fears': 'AtlasDeliriumNotable16'}        # «Я знаю твои детские страхи...»: с ним падают древние эмоции
 STRINGS = {'title': 'PassiveSkillPopupOils', 'small': 'ModStatJewelAddToSmall', 'notable': 'ModStatJewelAddToNotable',
            'keyword': 'BlightCraftPassiveSkillFilterKeyword'}
@@ -105,6 +112,14 @@ def collect():
     at = {rid: k for k, rid in enumerate(strings['columns']['Id'])}
     descs = treegeo.read_descriptions(sources)
     tr = {c: treegeo.desc_translator(descs, c) for c in langs if c != 'en'}
+    passive = gz(sources / 'dat' / 'PassiveSkills.json.gz')['columns']
+    graph = {str(g): k for k, g in enumerate(passive['PassiveSkillGraphId'])}
+
+    def node_name(code, skill):
+        """Название узла в клиенте языка — из таблицы узлов игры; пробелы по краям (они есть в таблице) — прочь."""
+        k, column = graph.get(skill), passive['Name'].get(code) or []
+        got = column[k] if k is not None and k < len(column) else None
+        return (got or layer[code]['anoint']['nodes'].get(skill) or '').strip()
 
     # названия предметов — из таблицы предметов игры: в общих названиях клиента (names-<язык>) у одного английского
     # слова бывает перевод из другой таблицы («Ruby» в тайском клиенте — «ทับทิม», а самоцвет там зовётся Ruby)
@@ -115,8 +130,13 @@ def collect():
             items.setdefault(english, k)
 
     def local(code, english):
-        """Название в клиенте языка: предмет — из таблицы предметов, остальное — из общих названий клиента; чего там
-        нет, клиент пишет по-английски."""
+        """Название в клиенте языка: строка игры по ключу (FROM_STRINGS), предмет — из таблицы предметов, остальное — из
+        общих названий клиента; чего там нет, клиент пишет по-английски."""
+        if english in FROM_STRINGS:
+            got = cs(code, FROM_STRINGS[english])
+            if code == 'en' and got != english:
+                raise SystemExit('строка игры %s — «%s», а не «%s»: название сменилось' % (FROM_STRINGS[english], got, english))
+            return got or english
         if code == 'en':
             return english
         if english in items and isinstance(base.get(code), list) and base[code][items[english]]:
@@ -175,23 +195,28 @@ def collect():
     # ---------- узлы ----------
     order = geo['anoint']['emotions']
     nodes, taken = [], set()
-    rows = sorted(geo['anoint']['nodes'].items(), key=lambda kv: (str(layer['en']['anoint']['nodes'].get(str(kv[1][0])) or ''), kv[0]))
+    rows = sorted(geo['anoint']['nodes'].items(), key=lambda kv: (node_name('en', str(kv[1][0])), kv[0]))
     for nid, row in rows:
         skill, recipe = str(row[0]), row[1]
-        english = layer['en']['anoint']['nodes'].get(skill) or (row[2] if len(row) > 2 else nid)
+        english = node_name('en', skill) or (row[2] if len(row) > 2 else '')
+        if not english:
+            raise SystemExit('узел без названия в таблице игры: %s (номер %s)' % (nid, skill))
         art = (ggg.get(skill) or {}).get('icon') or ''
         lines = {c: stats[c].get(nid) or [] for c in langs}
         if not all(lines.values()):
             raise SystemExit('узел без строк: %s (%s)' % (english, nid))
         nodes.append({'slug': slug(english, taken), 'id': nid, 'skill': int(skill), 'icon': icon_key(art) if art else '',
                       'art': art, 'hidden': len(row) > 2, 'recipe': [key_of[order[i]] for i in recipe],
-                      'name': {c: layer[c]['anoint']['nodes'].get(skill) or english for c in langs}, 'lines': lines})
+                      'name': {c: node_name(c, skill) or english for c in langs}, 'lines': lines})
 
     # ---------- самоцветы ----------
     leads = {table['small']: STRINGS['small'], table['notable']: STRINGS['notable']}
 
     def jewel_text(code, text):
-        """[до, свойство, после]: у утерянных самоцветов свойство стоит внутри шаблона игры «…в радиусе также дают: {0}»."""
+        """[до, свойство, после]: у утерянных самоцветов свойство стоит внутри шаблона игры «…в радиусе также дают: {0}».
+        Свойство в несколько строк (в 1.0 — «Upgrades Radius to Large» + «25% reduced Effect…»): по строке, через \\n."""
+        if '\n' in text:
+            return ['', '\n'.join(stat(code, part) for part in text.split('\n')), '']
         for lead, rid in leads.items():
             if text.startswith(lead):
                 pre, _, post = cs(code, rid).partition('{0}')
@@ -215,11 +240,33 @@ def collect():
             'nodes': nodes, 'jewels': jewels}
 
 
+def changes(old, new):
+    """Что изменилось против прежних данных раздела — строки для печати (пересчёт после правки игры)."""
+    o, w = {n['id']: n for n in old['nodes']}, {n['id']: n for n in new['nodes']}
+    kept = [i for i in w if i in o]
+    out = ['против data-%s.json: рецептов %d -> %d; узлов новых %d, ушло %d; у оставшихся сменился рецепт %d, название %d, '
+           'строки «Даёт» %d' % (old['version'], len(o), len(w), sum(i not in o for i in w), sum(i not in w for i in o),
+                                 sum(o[i]['recipe'] != w[i]['recipe'] for i in kept),
+                                 sum(o[i]['name']['en'] != w[i]['name']['en'] for i in kept),
+                                 sum(o[i]['lines']['en'] != w[i]['lines']['en'] for i in kept))]
+    if [(e['en'], e['level']) for e in old['emotions']] != [(e['en'], e['level']) for e in new['emotions']]:
+        out.append('  эмоции или их уровни выпадения другие')
+    if old['jewels'] != new['jewels']:
+        out.append('  строки самоцветов другие (jewels.json или описания свойств игры)')
+    if old['terms'] != new['terms']:
+        out.append('  слова клиента другие: %s' % ', '.join(c for c in new['terms'] if old['terms'].get(c) != new['terms'][c]))
+    return out
+
+
 def main():
     data = collect()
     text = json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n'
     target = SRC / ('data-%s.json' % data['version'])
     same = target.is_file() and target.read_text(encoding='utf-8') == text
+    # прежние данные — те, что называл current.txt до этого запуска (читаются до записи: имя файла может совпасть)
+    current = SRC / 'current.txt'
+    before = SRC / ('data-%s.json' % current.read_text(encoding='utf-8').strip()) if current.is_file() else None
+    old = load(before) if before and before.is_file() else None
     plain = [n for n in data['nodes'] if not n['hidden']]
     icons = sorted({n['icon'] for n in data['nodes'] if n['icon']})
     print('игра %s · языков %d · эмоций %d · узлов дерева %d · только зачарованием %d · разных иконок %d · без иконки %d'
@@ -227,6 +274,12 @@ def main():
              len(icons), sum(1 for n in data['nodes'] if not n['icon'])))
     for code in data['langs']:
         print('  %-3s %s · %s' % (code, data['terms'][code]['title'], ' '.join(e['short'][code] for e in data['emotions'])))
+    if old is not None:
+        print('\n'.join(changes(old, data)))
+    gone = sorted({n['icon'] for n in data['nodes'] if n['icon'] and not (SRC / 'pics' / (n['icon'] + '.webp')).is_file()})
+    print('иконок узлов нет в src/emotions/pics: %d%s' % (len(gone), (' (%s) — список с адресами: fetch.py <проект>; скачать: '
+                                                                      'fetch.py <проект> --yes, с согласия автора'
+                                                                      % ' '.join(gone[:6])) if gone else ''))
     if CHECK:
         print('записанное %s' % ('совпадает' if same else 'ОТЛИЧАЕТСЯ: запустить без --check'))
         return 0 if same else 1

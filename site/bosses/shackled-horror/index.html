@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>The Shackled Horror — Bosses — PoE2 Runbook</title>
-<meta name="description" content="The Shackled Horror, Stronghold: every attack, the biggest hit, its damage type and what saves you. Game 0.5.5.">
+<meta name="description" content="The Shackled Horror, Stronghold: every attack, the biggest hit, its damage type and what saves you. Game 1.0.0.">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://poe2.labutin.gg/bosses/shackled-horror/">
 <link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/shackled-horror/">
@@ -21,7 +21,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PoE2 Runbook">
 <meta property="og:title" content="The Shackled Horror: attacks and damage">
-<meta property="og:description" content="The Shackled Horror, Stronghold: every attack, the biggest hit, its damage type and what saves you. Game 0.5.5.">
+<meta property="og:description" content="The Shackled Horror, Stronghold: every attack, the biggest hit, its damage type and what saves you. Game 1.0.0.">
 <meta property="og:url" content="https://poe2.labutin.gg/bosses/shackled-horror/">
 <meta property="og:image" content="https://poe2.labutin.gg/assets/og-en.png">
 <meta property="og:image:type" content="image/png">
@@ -70,7 +70,7 @@
 <div class="boss-id">
 <p class="eyebrow"><a href="../">Bosses</a> · <a href="../maps/">maps</a></p>
 <h1>The Shackled Horror</h1>
-<p class="boss-meta">Maps: <a href="../maps/#stronghold">Stronghold</a> · game 0.5.5</p>
+<p class="boss-meta">Maps: <a href="../maps/#stronghold">Stronghold</a> · game 1.0.0</p>
 <dl class="facts boss-bio"><div class="row"><dt class="k">Biomes</dt><dd class="v">Water, Ocean</dd></div></dl>
 </div>
 <div class="boss-shot">
@@ -92,7 +92,7 @@
 <thead><tr><th scope="col" class="c-name">Attack</th><th scope="col" class="c-type">Damage type</th><th scope="col" class="c-num">Biggest hit</th><th scope="col" class="c-av">What saves you</th></tr></thead>
 <tbody>
 <tr><td class="c-name"><a href="#atk-giga-cleave">Giga Cleave</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="2,444|2,520|2,598|2,678|2,761|2,845|2,931|3,020|3,111|3,204|3,299|3,397|3,497|3,600|3,705|3,812">3,812</b><span class="unit"> per second</span></td><td class="c-av">leaving the area</td></tr>
-<tr><td class="c-name"><a href="#atk-spear-groundslam">Spear Ground Slam</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="2,158|2,226|2,297|2,369|2,443|2,518|2,596|2,676|2,758|2,842|2,928|3,016|3,106|3,199|3,294|3,391">3,391</b></td><td class="c-av">leaving the area before it lands</td></tr>
+<tr><td class="c-name"><a href="#atk-spear-groundslam">Spear Ground Slam</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="2,158|2,226|2,297|2,369|2,443|2,518|2,596|2,676|2,758|2,842|2,928|3,016|3,106|3,199|3,294|3,391">3,391</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-double-fist-slam">Double Fist Slam</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="1,761|1,817|1,875|1,934|1,994|2,056|2,119|2,184|2,251|2,320|2,390|2,462|2,536|2,611|2,689|2,768">2,768</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-ice-punch">Ice Punch</a></td><td class="c-type"><span class="t-cold">cold</span> and <span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="659|690|776|867|963|1,064|1,170|1,281|1,398|1,521|1,649|1,784|1,925|2,072|2,226|2,388">2,388</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-blood-tendrils">Blood Tendrils</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="1,357|1,400|1,443|1,488|1,533|1,580|1,628|1,677|1,728|1,780|1,832|1,887|1,942|1,999|2,058|2,117">2,117</b></td><td class="c-av">dodge roll</td></tr>
@@ -101,12 +101,12 @@
 <tr><td class="c-name"><a href="#atk-unarmed-leap">Unarmed Leap</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="1,224|1,263|1,303|1,343|1,385|1,428|1,472|1,518|1,564|1,612|1,660|1,710|1,762|1,814|1,868|1,924">1,924</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-spear-leap">Spear Leap</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="1,224|1,263|1,303|1,343|1,385|1,428|1,472|1,518|1,564|1,612|1,660|1,710|1,762|1,814|1,868|1,924">1,924</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-spear-toss">Spear Toss</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="1,064|1,098|1,133|1,168|1,205|1,242|1,280|1,320|1,360|1,402|1,444|1,487|1,532|1,578|1,625|1,673">1,673</b></td><td class="c-av">evasion, block, dodge roll</td></tr>
-<tr><td class="c-name"><a href="#atk-triple-stab">Triple Stab</a></td><td class="c-type"><span class="t-cold">cold</span></td><td class="c-num"><b class="num" data-v="1,010|1,042|1,074|1,107|1,141|1,176|1,212|1,249|1,286|1,325|1,364|1,405|1,446|1,488|1,532|1,576">1,576</b></td><td class="c-av">leaving the area before it lands</td></tr>
+<tr><td class="c-name"><a href="#atk-triple-stab">Triple Stab</a></td><td class="c-type"><span class="t-cold">cold</span></td><td class="c-num"><b class="num" data-v="1,010|1,042|1,074|1,107|1,141|1,176|1,212|1,249|1,286|1,325|1,364|1,405|1,446|1,488|1,532|1,576">1,576</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-slam">Ground Slam</a></td><td class="c-type"><span class="t-cold">cold</span> and <span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="549|571|619|670|724|779|838|899|963|1,030|1,100|1,174|1,250|1,330|1,413|1,500">1,500</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-ice-ground-pound">Ice Ground Pound</a></td><td class="c-type"><span class="t-cold">cold</span> and <span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="447|465|504|545|589|634|682|732|784|839|896|955|1,017|1,082|1,150|1,220">1,220</b></td><td class="c-av">leaving the area of the hit</td></tr>
 <tr><td class="c-name"><a href="#atk-melee-at-animation-speed">Basic Attack</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="734|757|781|806|831|857|883|910|938|967|996|1,026|1,057|1,088|1,120|1,154">1,154</b></td><td class="c-av">evasion, block, dodge roll</td></tr>
 <tr><td class="c-name"><a href="#atk-range">Short-Range Attack</a></td><td class="c-type"><span class="t-physical">physical</span></td><td class="c-num"><b class="num" data-v="734|757|781|806|831|857|883|910|938|967|996|1,026|1,057|1,088|1,120|1,154">1,154</b></td><td class="c-av">evasion, block, dodge roll</td></tr>
-<tr><td class="c-name"><a href="#atk-ice-crystal-explode">Ice Crystal Explosion</a></td><td class="c-type"><span class="t-cold">cold</span></td><td class="c-num"><b class="num" data-v="385|397|409|422|434|448|461|475|490|504|519|535|550|566|583|600">600</b></td><td class="c-av">leaving the area before it lands</td></tr>
+<tr><td class="c-name"><a href="#atk-ice-crystal-explode">Ice Crystal Explosion</a></td><td class="c-type"><span class="t-cold">cold</span></td><td class="c-num"><b class="num" data-v="385|397|409|422|434|448|461|475|490|504|519|535|550|566|583|600">600</b></td><td class="c-av">leaving the area of the hit</td></tr>
 </tbody>
 </table>
 <div id="atk-list">
@@ -118,7 +118,7 @@
 <article class="atk" id="atk-spear-groundslam">
 <h3 class="atk-name">Spear Ground Slam</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">No clip yet</p><a class="clip-send" href="../clips/?boss=shackled-horror&amp;atk=spear-groundslam">How to send yours</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-physical">physical</span></dd></div><div class="row"><dt class="k">At the centre</dt><dd class="v"><b class="num" data-v="2,158|2,226|2,297|2,369|2,443|2,518|2,596|2,676|2,758|2,842|2,928|3,016|3,106|3,199|3,294|3,391">3,391</b></dd></div><div class="row"><dt class="k">At the edge</dt><dd class="v"><b class="num" data-v="1,798|1,855|1,914|1,974|2,036|2,099|2,164|2,230|2,298|2,368|2,440|2,513|2,589|2,666|2,745|2,826">2,826</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area before it lands</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div><div class="row"><dt class="k">How often</dt><dd class="v">at most once every 28 s</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-physical">physical</span></dd></div><div class="row"><dt class="k">At the centre</dt><dd class="v"><b class="num" data-v="2,158|2,226|2,297|2,369|2,443|2,518|2,596|2,676|2,758|2,842|2,928|3,016|3,106|3,199|3,294|3,391">3,391</b></dd></div><div class="row"><dt class="k">At the edge</dt><dd class="v"><b class="num" data-v="1,798|1,855|1,914|1,974|2,036|2,099|2,164|2,230|2,298|2,368|2,440|2,513|2,589|2,666|2,745|2,826">2,826</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area of the hit</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div><div class="row"><dt class="k">How often</dt><dd class="v">at most once every 28 s</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-double-fist-slam">
 <h3 class="atk-name">Double Fist Slam</h3>
@@ -163,7 +163,7 @@
 <article class="atk" id="atk-triple-stab">
 <h3 class="atk-name">Triple Stab</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">No clip yet</p><a class="clip-send" href="../clips/?boss=shackled-horror&amp;atk=triple-stab">How to send yours</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-cold">cold</span></dd></div><div class="row"><dt class="k">Hit</dt><dd class="v"><b class="num" data-v="1,010|1,042|1,074|1,107|1,141|1,176|1,212|1,249|1,286|1,325|1,364|1,405|1,446|1,488|1,532|1,576">1,576</b></dd></div><div class="row"><dt class="k">Crit</dt><dd class="v"><b class="num" data-v="1,313|1,354|1,397|1,440|1,484|1,529|1,576|1,623|1,672|1,722|1,773|1,826|1,880|1,935|1,991|2,049">2,049</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area before it lands</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-cold">cold</span></dd></div><div class="row"><dt class="k">Hit</dt><dd class="v"><b class="num" data-v="1,010|1,042|1,074|1,107|1,141|1,176|1,212|1,249|1,286|1,325|1,364|1,405|1,446|1,488|1,532|1,576">1,576</b></dd></div><div class="row"><dt class="k">Crit</dt><dd class="v"><b class="num" data-v="1,313|1,354|1,397|1,440|1,484|1,529|1,576|1,623|1,672|1,722|1,773|1,826|1,880|1,935|1,991|2,049">2,049</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area of the hit</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-slam">
 <h3 class="atk-name">Ground Slam</h3>
@@ -188,7 +188,7 @@
 <article class="atk" id="atk-ice-crystal-explode">
 <h3 class="atk-name">Ice Crystal Explosion</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">No clip yet</p><a class="clip-send" href="../clips/?boss=shackled-horror&amp;atk=ice-crystal-explode">How to send yours</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-cold">cold</span></dd></div><div class="row"><dt class="k">Hit</dt><dd class="v"><b class="num" data-v="385|397|409|422|434|448|461|475|490|504|519|535|550|566|583|600">600</b></dd></div><div class="row"><dt class="k">Crit</dt><dd class="v"><b class="num" data-v="500|516|532|548|565|582|600|618|636|655|675|695|715|736|758|780">780</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area before it lands</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div></dl></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Damage</dt><dd class="v"><span class="t-cold">cold</span></dd></div><div class="row"><dt class="k">Hit</dt><dd class="v"><b class="num" data-v="385|397|409|422|434|448|461|475|490|504|519|535|550|566|583|600">600</b></dd></div><div class="row"><dt class="k">Crit</dt><dd class="v"><b class="num" data-v="500|516|532|548|565|582|600|618|636|655|675|695|715|736|758|780">780</b></dd></div><div class="row"><dt class="k">What saves you</dt><dd class="v">leaving the area of the hit</dd></div><div class="row"><dt class="k">Doesn&#x27;t work</dt><dd class="v">evasion, block, rolling through it</dd></div></dl></div>
 </article>
 </div>
 </section>

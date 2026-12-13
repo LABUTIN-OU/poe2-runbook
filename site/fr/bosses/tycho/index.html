@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Tycho, le Préteur noir — Boss — PoE2 Runbook</title>
-<meta name="description" content="Tycho, le Préteur noir, Nécropole : toutes les attaques, les dégâts maximaux, le type de dégâts et ce qui vous sauve. Pour le jeu 0.5.5.">
+<meta name="description" content="Tycho, le Préteur noir, Nécropole : toutes les attaques, les dégâts maximaux, le type de dégâts et ce qui vous sauve. Pour le jeu 1.0.0.">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://poe2.labutin.gg/fr/bosses/tycho/">
 <link rel="alternate" hreflang="en" href="https://poe2.labutin.gg/bosses/tycho/">
@@ -21,7 +21,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PoE2 Runbook">
 <meta property="og:title" content="Tycho, le Préteur noir : attaques et dégâts">
-<meta property="og:description" content="Tycho, le Préteur noir, Nécropole : toutes les attaques, les dégâts maximaux, le type de dégâts et ce qui vous sauve. Pour le jeu 0.5.5.">
+<meta property="og:description" content="Tycho, le Préteur noir, Nécropole : toutes les attaques, les dégâts maximaux, le type de dégâts et ce qui vous sauve. Pour le jeu 1.0.0.">
 <meta property="og:url" content="https://poe2.labutin.gg/fr/bosses/tycho/">
 <meta property="og:image" content="https://poe2.labutin.gg/assets/og-fr.png">
 <meta property="og:image:type" content="image/png">
@@ -71,7 +71,7 @@
 <p class="eyebrow"><a href="../">Boss</a> · <a href="../maps/">cartes</a></p>
 <h1>Tycho, le Préteur noir</h1>
 <p class="boss-en" lang="en">Tycho, the Black Praetor</p>
-<p class="boss-meta">Cartes : <a href="../maps/#necropolis">Nécropole</a> · jeu 0.5.5</p>
+<p class="boss-meta">Cartes : <a href="../maps/#necropolis">Nécropole</a> · jeu 1.0.0</p>
 <dl class="facts boss-bio"><div class="row"><dt class="k">Biomes</dt><dd class="v">Forêt, Cité ézomyte, Bastion de Brèche</dd></div></dl>
 </div>
 <div class="boss-shot">
@@ -93,8 +93,8 @@
 <thead><tr><th scope="col" class="c-name">Attaque</th><th scope="col" class="c-type">Type de dégâts</th><th scope="col" class="c-num">Dégâts maximaux</th><th scope="col" class="c-av">Ce qui sauve</th></tr></thead>
 <tbody>
 <tr><td class="c-name"><a href="#atk-cleave">Taillade</a></td><td class="c-type"><span class="t-fire">feu</span> et <span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="1 536|1 584|1 634|1 684|1 736|1 789|1 843|1 899|1 956|2 014|2 074|2 136|2 199|2 263|2 329|2 397">2 397</b></td><td class="c-av">introuvable dans les données du jeu</td></tr>
-<tr><td class="c-name"><a href="#atk-blazing-lance">Lance ardente</a></td><td class="c-type"><span class="t-fire">feu</span></td><td class="c-num"><b class="num" data-v="492|508|523|540|556|573|591|608|627|645|665|684|704|725|746|768">768</b><span class="unit"> par seconde</span></td><td class="c-av">quitter la zone</td></tr>
 <tr><td class="c-name"><a href="#atk-melee-at-animation-speed">Attaque de base</a></td><td class="c-type"><span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="798|823|849|876|903|931|960|989|1 020|1 050|1 082|1 115|1 148|1 182|1 218|1 254">1 254</b></td><td class="c-av">évasion, blocage, roulade</td></tr>
+<tr><td class="c-name"><a href="#atk-blazing-lance">Lance ardente</a></td><td class="c-type"><span class="t-fire">feu</span> et <span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="492|508|523|540|556|573|591|608|627|645|665|684|704|1 112|1 181|1 254">1 254</b></td><td class="c-av">roulade</td></tr>
 <tr><td class="c-name"><a href="#atk-dash">Charge</a></td><td class="c-type"><span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="798|823|849|876|903|931|960|989|1 020|1 050|1 082|1 115|1 148|1 182|1 218|1 254">1 254</b></td><td class="c-av">sortir de la zone d’effet</td></tr>
 <tr><td class="c-name"><a href="#atk-combo-attack">Enchaînement</a></td><td class="c-type"><span class="t-physical">physique</span></td><td class="c-num"><b class="num" data-v="638|658|679|700|722|745|768|791|816|840|866|892|919|946|974|1 003">1 003</b></td><td class="c-av">évasion, blocage, roulade</td></tr>
 </tbody>
@@ -105,15 +105,15 @@
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">Pas encore de vidéo</p><a class="clip-send" href="../clips/?boss=tycho&amp;atk=cleave">Comment envoyer la vôtre</a></div></div>
 <div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-fire">feu</span> et <span class="t-physical">physique</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="1 536|1 584|1 634|1 684|1 736|1 789|1 843|1 899|1 956|2 014|2 074|2 136|2 199|2 263|2 329|2 397">2 397</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="1 997|2 060|2 124|2 189|2 257|2 326|2 396|2 469|2 543|2 619|2 697|2 777|2 859|2 942|3 028|3 116">3 116</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">introuvable dans les données du jeu</dd></div><div class="row"><dt class="k">Fréquence</dt><dd class="v">au plus une fois toutes les 9 s</dd></div></dl></div>
 </article>
-<article class="atk" id="atk-blazing-lance">
-<h3 class="atk-name">Lance ardente</h3>
-<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">Pas encore de vidéo</p><a class="clip-send" href="../clips/?boss=tycho&amp;atk=blazing-lance">Comment envoyer la vôtre</a></div></div>
-<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-fire">feu</span></dd></div><div class="row"><dt class="k">Par seconde</dt><dd class="v"><b class="num" data-v="492|508|523|540|556|573|591|608|627|645|665|684|704|725|746|768">768</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">quitter la zone</dd></div><div class="row"><dt class="k">Fréquence</dt><dd class="v">au plus une fois toutes les 13,5 s</dd></div></dl></div>
-</article>
 <article class="atk" id="atk-melee-at-animation-speed">
 <h3 class="atk-name">Attaque de base</h3>
 <div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">Pas encore de vidéo</p><a class="clip-send" href="../clips/?boss=tycho&amp;atk=melee-at-animation-speed">Comment envoyer la vôtre</a></div></div>
 <div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-physical">physique</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="798|823|849|876|903|931|960|989|1 020|1 050|1 082|1 115|1 148|1 182|1 218|1 254">1 254</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="1 037|1 070|1 104|1 138|1 174|1 210|1 248|1 286|1 325|1 366|1 407|1 449|1 493|1 537|1 583|1 630">1 630</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">évasion, blocage, roulade</dd></div></dl></div>
+</article>
+<article class="atk" id="atk-blazing-lance">
+<h3 class="atk-name">Lance ardente</h3>
+<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">Pas encore de vidéo</p><a class="clip-send" href="../clips/?boss=tycho&amp;atk=blazing-lance">Comment envoyer la vôtre</a></div></div>
+<div class="atk-body"><dl class="facts"><div class="row"><dt class="k">Dégâts</dt><dd class="v"><span class="t-fire">feu</span> et <span class="t-physical">physique</span></dd></div><div class="row"><dt class="k">Touche</dt><dd class="v"><b class="num" data-v="492|508|523|540|556|573|591|608|627|645|665|684|704|1 112|1 181|1 254">1 254</b></dd></div><div class="row"><dt class="k">Critique</dt><dd class="v"><b class="num" data-v="492|508|523|540|556|573|591|608|627|645|665|684|704|1 445|1 536|1 630">1 630</b></dd></div><div class="row"><dt class="k">Ce qui sauve</dt><dd class="v">roulade</dd></div><div class="row"><dt class="k">Sans effet</dt><dd class="v">évasion et blocage</dd></div><div class="row"><dt class="k">Fréquence</dt><dd class="v">au plus une fois toutes les 13,5 s</dd></div></dl></div>
 </article>
 <article class="atk" id="atk-dash">
 <h3 class="atk-name">Charge</h3>

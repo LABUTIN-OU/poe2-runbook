@@ -684,6 +684,72 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(fetch_icons.addresses('Art/2DItems/Armours/Uniques/The Auspex')[0],
                          'https://cdn.poe2db.tw/image/Art/2DItems/Armours/Uniques/The%20Auspex.webp')
 
+    def test_unique_names_from_the_game_table(self):
+        """Имена уникальных на языках клиента берутся и из таблицы названий самой игры (dat/Words: Text — внутреннее
+        слово, Text2 — название в клиенте): у уникального, которого в таблицах Exiled Exchange 2 ещё нет, имя на языке
+        есть только там. Строка ищется по внутреннему слову (ref_name) и берётся, только если её английское название —
+        имя этого уникального; название, равное английскому, слоя не даёт; одно имя у двух уникальных — список; таблицы
+        нет или она пуста — имена как были."""
+        def uniq(name, dds, ref=None):
+            u = {'id': name, 'name': name, 'item_class': 'Belt', 'is_alternate_art': False,
+                 'visual_identity': {'dds_file': dds, 'id': name}}
+            if ref:
+                u['ref_name'] = ref
+            return u
+        table = {'1': uniq("Meginord's Girdle", 'Art/2DItems/Belts/Uniques/MeginordsGirdle.dds'),
+                 '2': uniq('Byrnabas', 'Art/2DItems/Belts/Uniques/Byrnabas.dds', ref='Brynabas'),
+                 '3': uniq('Horns of Brynden', 'Art/2DItems/Helmets/Uniques/Horns.dds'),
+                 '4': uniq('Vow of Naoma', 'Art/2DItems/Amulets/Uniques/Vow.dds'),
+                 '5': uniq('Pale Demand', 'Art/2DItems/Rings/Uniques/Pale.dds'),
+                 '6': uniq('Other Version', 'Art/2DItems/Rings/Uniques/Other.dds')}
+        de = json.dumps({'name': 'Meginords Gurt', 'refName': "Meginord's Girdle", 'namespace': 'UNIQUE',
+                         'unique': {'base': 'Rawhide Belt'}, 'icon': ''})
+        english = ['Prefix', "Meginord's Girdle", 'Byrnabas', 'Horns of Brynden', 'Vow of Naoma', 'Pale Demand',
+                   'Renamed Since']
+        words = {'table': 'Words', 'rows': 7, 'columns': {
+            'Wordlist': [49, 6, 6, 6, 6, 6, 6],
+            # первая строка — слово другого списка с тем же внутренним словом: её название не имя уникального
+            'Text': ['Horns of Brynden', "Meginord's Girdle", 'Brynabas', 'Horns of Brynden', 'Vow of Naoma', 'Pale Demand',
+                     'Other Version'],
+            'Text2': {'en': english, 'th': list(english),
+                      'de': ['Präfix', 'Meginords Gurt', 'Byrnabas DE', 'Hörner von Brynden', 'Hörner von Brynden',
+                             'Pale Demand', 'Andere'],
+                      'ru': ['Приставка', 'Пояс Мегинорда', 'Барнабас', 'Рога Бриндена', 'Клятва Наомы', 'Pale Demand',
+                             'Другое']}}}
+        _, names = build.build_uniques(table, {'de': de}, words)
+        self.assertEqual(names['de'], {'Meginords Gurt': "Meginord's Girdle", 'Byrnabas DE': 'Byrnabas',
+                                       'Hörner von Brynden': ['Horns of Brynden', 'Vow of Naoma']})
+        self.assertEqual(names['ru'], {'Пояс Мегинорда': "Meginord's Girdle", 'Барнабас': 'Byrnabas',
+                                       'Рога Бриндена': 'Horns of Brynden', 'Клятва Наомы': 'Vow of Naoma'})
+        self.assertEqual(sorted(names), ['de', 'ru'])                     # тайский клиент пишет имена по-английски
+        plain = {'de': {'Meginords Gurt': "Meginord's Girdle"}}
+        self.assertEqual(build.build_uniques(table, {'de': de})[1], plain)
+        self.assertEqual(build.build_uniques(table, {'de': de}, {'table': 'Words', 'rows': 0, 'columns': {}})[1], plain)
+
+
+class AnointNodesTest(unittest.TestCase):
+    """Какие узлы даёт зачарование амулета, говорит сама игра — таблица итогов её рецептов."""
+
+    def test_nodes_of_the_game_recipes(self):
+        """dat/BlightCraftingResults.PassiveSkill — номер строки PassiveSkills у итога рецепта; узел называется его
+        номером PassiveSkillGraphId. Итог без узла, номер строки мимо таблицы и узел без номера не берутся; нет одной из
+        таблиц — пусто (остаётся список Exiled Exchange 2)."""
+        import gzip
+
+        def put(tmp, name, rows, columns):
+            (Path(tmp) / 'dat').mkdir(exist_ok=True)
+            doc = {'table': name, 'rows': rows, 'columns': columns}
+            (Path(tmp) / 'dat' / (name + '.json.gz')).write_bytes(gzip.compress(json.dumps(doc).encode('utf-8')))
+        self.assertEqual(build.recipe_nodes(None), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(build.recipe_nodes(tmp), [])
+            put(tmp, 'PassiveSkills', 4, {'Id': ['a', 'b', 'c', 'd'], 'Name': {'en': ['A', 'B', 'C', 'D'], 'ru': ['А', 'Б', 'В', 'Г']},
+                                          'PassiveSkillGraphId': [101, 0, 303, 404]})
+            self.assertEqual(build.recipe_nodes(tmp), [])
+            put(tmp, 'BlightCraftingResults', 5, {'Id': ['Key1', 'Key2', 'Key3', 'Key4', 'Key5'],
+                                                  'PassiveSkill': [2, None, 0, 1, 9]})
+            self.assertEqual(build.recipe_nodes(tmp), ['101', '303'])
+
 
 class HandsTest(unittest.TestCase):
     """Правила рук: таблица catalog/extra/hands.json вместе с тем, что игра знает сама (метки баз, моды, описания свойств)."""
@@ -938,26 +1004,46 @@ class CsdTextsTest(unittest.TestCase):
                          (['# to maximum Life', 'other'], ['Cannot be Stunned']))
         self.assertEqual(build.number_first(None, {'x'}), [])
 
-    def test_only_missing_keys_are_added(self):
+    def test_missing_keys_are_added_and_new_wordings_appended(self):
         import gzip
         csd = ('description\r\n\t1 wand_mod_all_spell_damage_+%_final\r\n\t2\r\n'
                '\t\t1|# "{0}% more [SpellDamage|Spell Damage]"\r\n\t\t#|-1 "{0}% less [SpellDamage|Spell Damage]" negate 1\r\n'
                'description\r\n\t1 maximum_darkness\r\n\t1\r\n\t\t# "{0:+d} to Maximum Darkness"\r\n'
-               'description\r\n\t1 base_maximum_life\r\n\t1\r\n\t\t# "{0:+d} to maximum Life CHANGED"\r\n'
+               'description\r\n\t1 base_maximum_life\r\n\t1\r\n\t\t# "{0:+d} to maximum Life"\r\n'
+               'description\r\n\t1 local_bleed_on_hit\r\n\t1\r\n\t\t# "Inflicts Bleeding on Hit"\r\n'
+               'description\r\n\t1 base_number_of_traps_allowed\r\n\t1\r\n\t\t# "{0:+d} to Trap Limit"\r\n'
+               'description\r\n\t1 reload_speed_+%\r\n\t2\r\n'
+               '\t\t1|# "{0}% increased Crossbow Reload Speed"\r\n\t\t#|-1 "{0}% reduced Crossbow Reload speed" negate 1\r\n'
                'description\r\n\t2 a_min a_max\r\n\t1\r\n\t\t# # "Adds {0} to {1} Damage for 4 seconds\\nSecond line"\r\n')
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / 'dat').mkdir()
             (Path(tmp) / 'dat' / 'stat_descriptions.csd.gz').write_bytes(gzip.compress(csd.encode('utf-16')))
-            texts, formats = {'base_maximum_life': ['# to maximum Life']}, {'base_maximum_life': '+#'}
-            self.assertEqual(build.add_csd_texts(texts, formats, tmp), 3)
-            # текст, который в таблице есть, не тронут — и его вид числа тоже
+            texts = {'base_maximum_life': ['# to maximum Life'], 'local_bleed_on_hit': ['Causes Bleeding on Hit'],
+                     'base_number_of_traps_allowed': ['Can have up to # Trap placed at a time', 'Can have up to # Traps placed at a time'],
+                     'reload_speed_+%': ['#% increased Crossbow Reload Speed', '#% reduced Crossbow Reload Speed']}
+            formats = {'base_maximum_life': '+#', 'local_bleed_on_hit': '#', 'base_number_of_traps_allowed': '#', 'reload_speed_+%': '#%'}
+            grown = []
+            self.assertEqual(build.add_csd_texts(texts, formats, tmp, grown), 3)              # ключей, которых не было
+            # текст, который в таблице есть и в новой игре тот же, не тронут — и его вид числа тоже
             self.assertEqual((texts['base_maximum_life'], formats['base_maximum_life']), (['# to maximum Life'], '+#'))
+            # строку переписали: написание новой игры дописано В КОНЕЦ, прежнее осталось первым
+            self.assertEqual(texts['local_bleed_on_hit'], ['Causes Bleeding on Hit', 'Inflicts Bleeding on Hit'])
+            # переписали целиком — вид числа берётся новой игры («+1 to Trap Limit»)
+            self.assertEqual(texts['base_number_of_traps_allowed'][-1], '# to Trap Limit')
+            self.assertEqual(formats['base_number_of_traps_allowed'], '+#')
+            # одно написание прежнее, одно новое — дописано новое, вид числа прежний
+            self.assertEqual(texts['reload_speed_+%'], ['#% increased Crossbow Reload Speed', '#% reduced Crossbow Reload Speed',
+                                                        '#% reduced Crossbow Reload speed'])
+            self.assertEqual(formats['reload_speed_+%'], '#%')
+            self.assertEqual(sorted(grown), ['base_number_of_traps_allowed', 'local_bleed_on_hit', 'reload_speed_+%'])
             self.assertEqual(texts['wand_mod_all_spell_damage_+%_final'], ['#% more Spell Damage', '#% less Spell Damage'])
             self.assertEqual(formats['wand_mod_all_spell_damage_+%_final'], '#%')
             self.assertEqual((texts['maximum_darkness'], formats['maximum_darkness']), (['# to Maximum Darkness'], '+#'))
             # число прямо в тексте — тоже #, перевод строки шаблона — настоящий
             self.assertEqual(texts['a_min a_max'], ['Adds # to # Damage for # seconds\nSecond line'])
-            self.assertEqual(build.add_csd_texts(texts, formats, tmp), 0)
+            again = []
+            self.assertEqual(build.add_csd_texts(texts, formats, tmp, again), 0)             # второй раз менять нечего
+            self.assertEqual(again, [])
         self.assertEqual(build.add_csd_texts({}, {}, None), 0)
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(build.add_csd_texts({}, {}, tmp), 0)
