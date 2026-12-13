@@ -1437,6 +1437,9 @@ def xp_kill(hero, zone, exp=None):
 
 
 XP_DROP, XP_GAIN = 8, 12   # пороги в десятых от цифры «здесь»: не больше 0,8 — падение, не меньше 1,2 — рост
+# третье число не нужно, пока «здесь» выше 120%, а «дальше» выше 100%: падение тогда не мешает (их правило 2026-12-13:
+# «если оба числа выше этих порогов, то показывать 3 не нужно… помогать только тогда когда это нужно»)
+XP_THEN_HERE, XP_THEN_NEXT = 120, 100
 
 
 def xp_farm(hero, visited, exp=None):
@@ -1488,21 +1491,38 @@ def zone_level_ahead(code, base, rule, done, known):
 
 
 def xp_ahead(steps, pos, zone_levels=None, behind=False, rule=None, been=frozenset(), kept=None):
-    """Ближайший шаг впереди, у которого есть уровень зоны: {'id', 'level'} или None. Этап карт — уровень из плана
-    (level), шаг-зона — из данных игры (zone_levels: младший уровень зоны), поднятый по правилу игры (rule,
+    """Ближайший шаг впереди, у которого есть уровень зоны: {'id', 'level', 'then'} или None. Этап карт — уровень из
+    плана (level), шаг-зона — из данных игры (zone_levels: младший уровень зоны), поднятый по правилу игры (rule,
     zone_level_ahead): к нему герой придёт, пройдя зоны лога (been) и шаги плана между текущим и этой; зону, которую игра
     ещё держит (kept), — с её уровнем.
     Город и шаг по событию уровня не имеют — их пропускаем. behind — герой вернулся в пройденную зону плана: впереди
-    у него зона текущего шага, а не шага за ним."""
+    у него зона текущего шага, а не шага за ним.
+    then — зона плана за этой ({'id', 'level'} или None): другая зона (следующий шаг в той же зоне ничего нового не
+    скажет); герой придёт к ней и через зону «дальше» — её уровень считается с ней пройденной. Счётчик показывает её
+    третьим числом, когда «дальше» упало (когда именно — xp_view)."""
     start = (pos if behind else pos + 1) if pos is not None else 0
+    first = xp_next_zone(steps, start, pos, zone_levels, rule, been, kept)
+    if not first:
+        return None
+    k = first.pop('k')
+    # «дальше» — зона текущего шага (герой вернулся назад): она тоже будет пройдена — считаем от шага перед ней
+    then = xp_next_zone(steps, k + 1, k - 1 if k == pos else pos, zone_levels, rule, been, kept,
+                        skip=steps[k].get('zone'))
+    first['then'] = {'id': then['id'], 'level': then['level']} if then else None
+    return first
+
+
+def xp_next_zone(steps, start, pos, zone_levels=None, rule=None, been=frozenset(), kept=None, skip=None):
+    """Первый шаг с номера start, у которого есть уровень зоны: {'id', 'level', 'k'} или None. pos — текущий шаг: зоны
+    шагов между ним и найденным считаются пройденными (step_zone_level). skip — зона, шаги которой пропускаются."""
     for k in range(start, len(steps)):
         s = steps[k]
         if is_int(s.get('level')):
-            return {'id': s['id'], 'level': s['level']}
+            return {'id': s['id'], 'level': s['level'], 'k': k}
         lv = (step_zone_level(steps, pos, k, zone_levels, rule, been, kept)
-              if s.get('zone') and not is_town(s['zone']) else None)
+              if s.get('zone') and not is_town(s['zone']) and s['zone'] != skip else None)
         if lv:
-            return {'id': s['id'], 'level': lv}
+            return {'id': s['id'], 'level': lv, 'k': k}
     return None
 
 
@@ -1529,36 +1549,48 @@ def xp_view(hero, field, ahead=None, visited=(), exp=None, off=False):
     зоны ещё не было. Мерка — опыт за убийство, 100% — монстр уровня героя (xp_kill).
 
     here — опыт в последней боевой зоне (field); next — в ближайшей зоне плана впереди ({id, level, pct}; ahead — из
-    xp_ahead); off — этой зоны нет в плане: вместо «дальше» пометка. best — лучшая из пройденных зон ({name, level, pct,
-    map, here}; here — это зона, где герой; visited — [(имя, уровень, карта ли)] по порядку). mark — цвет цифр: here 'bad'
-    — меньше 100%; next 'bad' — зона выше этой и в ней меньше 100% или на 20% и больше ниже «здесь» (перед зоной ниже
-    тормозить незачем: уровень её только ухудшит), 'good' — на 20% и больше выше; best 'good'
-    — на 20% и больше выгоднее «здесь». frame — рамка: 'red' — красная «здесь», 'yellow' — красная только «дальше»,
-    'green' — лучше всего здесь и ничего не горит, None — есть зона лучше, срочного нет. Пороги — от цифры «здесь», а не
-    числа: мелкие перепады не горят (их слова: «чтобы малые перепады не горели ошибкой»). Прогнозов в уровнях нет: взят
-    уровень — числа пересчитаны."""
+    xp_ahead); then — в зоне плана за ней ({id, level, pct}), только когда «дальше» меньше «здесь», а «здесь» не выше
+    120% или «дальше» не выше 100% (XP_THEN_HERE, XP_THEN_NEXT: оба выше — падение не мешает): падение бывает коротким
+    (маршрут на шаг ведёт в зону ниже — назад, — а за ней снова выше) или затяжным — третье число их различает (их слова
+    2026-12-13: «хочется понять, это закономерность или план просто возвращается на карту перекачанным»); off — этой
+    зоны нет в плане: вместо «дальше» пометка. best — лучшая из пройденных зон ({name, level, pct, map, here}; here —
+    это зона, где герой; visited — [(имя, уровень, карта ли)] по порядку). mark — цвет цифр: here 'bad' — меньше
+    100%; next и then 'bad' — зона выше этой и в ней меньше 100% или на 20% и больше ниже
+    «здесь» (перед зоной ниже тормозить незачем: уровень её только ухудшит), 'good' — на 20% и больше выше; best 'good'
+    — на 20% и больше выгоднее «здесь». frame — рамка: 'red' — красная «здесь», 'yellow' — красная только впереди
+    («дальше» или зона за ней), 'green' — лучше всего здесь и ничего не горит, None — есть зона лучше, срочного нет.
+    Пороги — от цифры «здесь», а не числа: мелкие перепады не горят (их слова: «чтобы малые перепады не горели
+    ошибкой»). Прогнозов в уровнях нет: взят уровень — числа пересчитаны."""
     if not field:
         return None
     z = field['level']
     pct = xp_kill(hero, z, exp)
-    mark = {'here': 'bad' if pct < 100 else None, 'next': None, 'best': None}
-    view = {'zone': z, 'here': pct, 'next': None, 'off': bool(off), 'best': None, 'mark': mark, 'frame': None}
+    mark = {'here': 'bad' if pct < 100 else None, 'next': None, 'then': None, 'best': None}
+    view = {'zone': z, 'here': pct, 'next': None, 'then': None, 'off': bool(off), 'best': None, 'mark': mark,
+            'frame': None}
+
+    def ahead_mark(level, p):
+        # тормозить имеет смысл только перед зоной выше этой: перед зоной ниже (маршрут ведёт назад) взятый уровень
+        # сделает её только хуже — там падение не горит
+        return ('bad' if level > z and (p < 100 or p * 10 <= pct * XP_DROP) else
+                'good' if p * 10 >= pct * XP_GAIN else None)
     if ahead and not off:
         p = xp_kill(hero, ahead['level'], exp)
         view['next'] = {'id': ahead['id'], 'level': ahead['level'], 'pct': p}
-        # тормозить имеет смысл только перед зоной выше этой: перед зоной ниже (маршрут ведёт назад) взятый уровень
-        # сделает её только хуже — там падение не горит
-        up = ahead['level'] > z
-        mark['next'] = ('bad' if up and (p < 100 or p * 10 <= pct * XP_DROP) else
-                        'good' if p * 10 >= pct * XP_GAIN else None)
+        mark['next'] = ahead_mark(ahead['level'], p)
+        then = ahead.get('then')
+        if p < pct and then and (pct <= XP_THEN_HERE or p <= XP_THEN_NEXT):
+            p3 = xp_kill(hero, then['level'], exp)
+            view['then'] = {'id': then['id'], 'level': then['level'], 'pct': p3}
+            mark['then'] = ahead_mark(then['level'], p3)
     mine = (field.get('name'), z, is_endgame(field.get('code')))
     best = xp_farm(hero, list(visited) + [mine], exp)
     best['here'] = (best['name'], best['level']) == mine[:2]
     if not best['here'] and best['pct'] * 10 >= pct * XP_GAIN:
         mark['best'] = 'good'
     view['best'] = best
-    view['frame'] = ('red' if mark['here'] else 'yellow' if mark['next'] == 'bad' else 'green' if best['here']
-                     else None)
+    view['frame'] = ('red' if mark['here'] else 'yellow' if 'bad' in (mark['next'], mark['then'])
+                     else 'green' if best['here'] else None)
     return view
 
 # статус 1 у предмета слота остался от прежних забегов (рюкзака нет): в журнале — «найдено», без места

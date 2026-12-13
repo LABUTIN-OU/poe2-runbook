@@ -250,7 +250,7 @@ class XpTest(unittest.TestCase):
 
     def test_counter(self):
         act2 = [('Путь скорби', 29), ('Шпили Дешара', 30)]
-        none = {'here': None, 'next': None, 'best': None}
+        none = {'here': None, 'next': None, 'then': None, 'best': None}
         # их забег, моменты макета. 21:53 «Захоронённые святилища», герой 20: 161% → 141% — падение 12% не горит; лучше
         # всего здесь — рамка зелёная
         v = self.view(20, 25, 26, [('Кет', 23)], name='Захоронённые святилища')
@@ -258,12 +258,12 @@ class XpTest(unittest.TestCase):
         # 22:41 «Дредноут», герой 24: дальше 60% — красная, рамка жёлтая; «Путь скорби» 155% — на 20% выгоднее: зелёная
         v = self.view(24, 31, 33, act2, name='Дредноут')
         self.assertEqual((v['here'], v['next']['pct'], v['mark'], v['frame']),
-                         (114, 60, {'here': None, 'next': 'bad', 'best': 'good'}, 'yellow'))
+                         (114, 60, {'here': None, 'next': 'bad', 'then': None, 'best': 'good'}, 'yellow'))
         self.assertEqual({k: v['best'][k] for k in ('name', 'pct', 'here')}, {'name': 'Путь скорби', 'pct': 155, 'here': False})
         # 22:47, герой 25: 146% → 86%; «Шпили Дешара» 158% — лучше, но меньше чем на 20%: без цвета
         v = self.view(25, 31, 33, act2, name='Дредноут')
         self.assertEqual((v['next']['pct'], v['mark'], v['best']['name'], v['frame']),
-                         (86, {'here': None, 'next': 'bad', 'best': None}, 'Шпили Дешара', 'yellow'))
+                         (86, {'here': None, 'next': 'bad', 'then': None, 'best': None}, 'Шпили Дешара', 'yellow'))
         # герой 26: 161% → 120% — падение 25%: красная; лучше всего здесь, но рамка жёлтая (плохо дальше — важнее)
         v = self.view(26, 31, 33, act2, name='Дредноут')
         self.assertEqual((v['next']['pct'], v['mark']['next'], v['best']['here'], v['frame']), (120, 'bad', True, 'yellow'))
@@ -274,7 +274,7 @@ class XpTest(unittest.TestCase):
         went = act2 + [('Дредноут', 31), ('Занесённое песком болото', 33), ('Развалины в джунглях', 34)]
         v = self.view(27, 41, 42, went, name='Вершина мерзости')
         self.assertEqual((v['here'], v['next']['pct'], v['mark'], v['frame']),
-                         (16, 13, {'here': 'bad', 'next': 'bad', 'best': 'good'}, 'red'))
+                         (16, 13, {'here': 'bad', 'next': 'bad', 'then': None, 'best': 'good'}, 'red'))
         self.assertEqual((v['best']['name'], v['best']['pct']), ('Занесённое песком болото', 152))
         # 00:47 «Развалины в джунглях», герой 28: 149% → 121% (−19%); «Болото» 161% лучше, но срочного нет: без цвета
         v = self.view(28, 34, 35, went, name='Развалины в джунглях')
@@ -282,7 +282,7 @@ class XpTest(unittest.TestCase):
         # 19:56 «Фрейторн», герой 12 — зона ниже героя: 76% красная; дальше «Замок Огам» 170% — зелёная; рамка красная
         v = self.view(12, 11, 15, [('Замок Огам', 15)], name='Фрейторн')
         self.assertEqual((v['here'], v['next']['pct'], v['mark'], v['best']['name'], v['frame']),
-                         (76, 170, {'here': 'bad', 'next': 'good', 'best': 'good'}, 'Замок Огам', 'red'))
+                         (76, 170, {'here': 'bad', 'next': 'good', 'then': None, 'best': 'good'}, 'Замок Огам', 'red'))
         # маршрут ведёт в зону ниже (19:20 «Супружеская гробница» → «Кладбище Вечных»): 273% → 183% — падение не горит,
         # тормозить незачем; так же — шаг, чей уровень в данных игры ниже настоящего (21:53 «Долина Титанов»: в данных 21)
         v = self.view(5, 9, 7, [('Кладбище Вечных', 7)], name='Супружеская гробница')
@@ -298,19 +298,51 @@ class XpTest(unittest.TestCase):
         # боевой зоны ещё не было
         self.assertIsNone(core.xp_view(5, None))
 
+    def test_third_number(self):
+        # их вопрос 2026-12-13: «когда второе число меньше, то не хватает еще одного числа, что там по плану… это
+        # закономерность или план просто возвращается на карту перекачанным». Третье число — зона плана за «дальше»: когда
+        # «дальше» меньше «здесь», а «здесь» не выше 120% или «дальше» не выше 100% (их правило: «если оба числа выше этих
+        # порогов, то показывать 3 не нужно»). Цвет — по правилу «дальше», от «здесь»
+        def view(hero, zone, nxt, then):
+            v = core.xp_view(hero, {'level': zone, 'name': 'Здесь', 'code': 'G0'},
+                             {'id': 'n', 'level': nxt, 'then': then and {'id': 't', 'level': then}}, [], EXP_05)
+            return v['here'], v['next']['pct'], v['then'] and v['then']['pct'], v['mark']['then'], v['frame']
+        # их забег сегодня, 09:47 «Стены замка», герой 15: «Фрейторн» ниже — 14%, за ним «Замок Огам» 100% (зелёная: на 20%
+        # выше «здесь»); 08:13 «Супружеская гробница», герой 9: «Кладбище Вечных» 38%, за ним «Охотничьи угодья» 125%
+        self.assertEqual(view(15, 14, 11, 15), (79, 14, 100, 'good', 'red'))
+        self.assertEqual(view(9, 9, 7, 10), (100, 38, 125, 'good', 'green'))
+        # «здесь» 174% выше порога, но «дальше» ровно 100% — третье есть (12-11 22:27 «Стены замка», герой 11); 189% выше
+        # «здесь» меньше чем на 20% — без цвета
+        self.assertEqual(view(11, 14, 11, 15), (174, 100, 189, None, 'green'))
+        # оба выше порогов — падение не мешает, третьего нет, хотя там и меньше 100% (12-12 «Шпили Дешара», герой 25)
+        self.assertEqual(view(25, 30, 31, 33), (158, 146, None, None, 'green'))
+        # пороги: «здесь» ровно 120% — третье есть; 121% при «дальше» 110% — нет
+        self.assertEqual(view(23, 25, 24, 26)[:3], (120, 109, core.xp_kill(23, 26, EXP_05)))
+        self.assertEqual(view(22, 24, 23, 25)[:3], (121, 110, None))
+        # третье красное (зона выше этой, меньше 100%) — рамка жёлтая: зелёная «всё хорошо» с красным числом врала бы
+        self.assertEqual(view(10, 10, 9, 18), (100, 73, 53, 'bad', 'yellow'))
+        # без падения — два числа, как было; зоны за «дальше» в плане нет — тоже два
+        self.assertEqual(view(12, 12, 13, 14)[:3], (100, 120, None))
+        self.assertEqual(view(9, 9, 7, None)[:3], (100, 38, None))
+
     def test_step_ahead(self):
         steps = [{'id': 'a', 'zone': 'G1_1'}, {'id': 'b', 'zone': 'G1_town'}, {'id': 'c'},
                  {'id': 'd', 'zone': 'G1_2'}, {'id': 'maps', 'level': 65}]
         levels = {'G1_1': 1, 'G1_2': 2}
-        # город и шаг по событию уровня не имеют — пропускаются; этап карт — уровень из плана
-        self.assertEqual(core.xp_ahead(steps, 0, levels), {'id': 'd', 'level': 2})
-        self.assertEqual(core.xp_ahead(steps, 3, levels), {'id': 'maps', 'level': 65})
+        maps = {'id': 'maps', 'level': 65}
+        # город и шаг по событию уровня не имеют — пропускаются; этап карт — уровень из плана; then — зона плана за ней
+        self.assertEqual(core.xp_ahead(steps, 0, levels), {'id': 'd', 'level': 2, 'then': maps})
+        self.assertEqual(core.xp_ahead(steps, 3, levels), dict(maps, then=None))
         self.assertIsNone(core.xp_ahead(steps, 4, levels))
-        self.assertEqual(core.xp_ahead(steps, None, levels), {'id': 'a', 'level': 1})
+        self.assertEqual(core.xp_ahead(steps, None, levels), {'id': 'a', 'level': 1, 'then': {'id': 'd', 'level': 2}})
         # уровня зоны в данных нет — шаг пропускается
-        self.assertEqual(core.xp_ahead(steps, 0, {}), {'id': 'maps', 'level': 65})
+        self.assertEqual(core.xp_ahead(steps, 0, {}), dict(maps, then=None))
         # герой вернулся в пройденную зону: впереди у него зона текущего шага
-        self.assertEqual(core.xp_ahead(steps, 3, levels, behind=True), {'id': 'd', 'level': 2})
+        self.assertEqual(core.xp_ahead(steps, 3, levels, behind=True), {'id': 'd', 'level': 2, 'then': maps})
+        # за «дальше» — другая зона: следующий шаг в той же зоне нового не скажет
+        steps = [{'id': 'a', 'zone': 'G1_1'}, {'id': 'b', 'zone': 'G1_2'}, {'id': 'b2', 'zone': 'G1_2'},
+                 {'id': 'c', 'zone': 'G1_3'}]
+        self.assertEqual(core.xp_ahead(steps, 0, {'G1_1': 1, 'G1_2': 2, 'G1_3': 3})['then'], {'id': 'c', 'level': 3})
 
     def test_zone_level_by_the_game_rule(self):
         # их вопрос 2026-12-11 в Кет: «160 -> 144… сколько бы я уровней не взял следующий на шаг отстает». «Дальше» брал
@@ -382,19 +414,28 @@ class XpTest(unittest.TestCase):
         def ahead(pos, been, kept=None, behind=False):
             return core.xp_ahead(steps, pos, ZONE_LEVELS, behind, rule, frozenset(been), kept)
         pits, keth = ['G2_5_1', 'G2_5_2'], ['G2_4_1', 'G2_4_2', 'G2_4_3']
+        lost, shrines = {'id': 'lost', 'level': 24}, {'id': 'shrines', 'level': 25}
         # их забег 2026-12-11: в Костяных ямах дальше Кет — 23 (было 21), в Кет дальше Затерянный город — 24 (было 22:
-        # «160% → 144%»)
-        self.assertEqual(ahead(1, pits), {'id': 'keth', 'level': 23})
-        self.assertEqual(ahead(3, pits + ['G2_4_1']), {'id': 'lost', 'level': 24})
-        # в Захоронённых святилищах дальше Долина Титанов — 26: ветка Кет пройдена (её босс — здесь, до ухода)
-        self.assertEqual(ahead(5, pits + keth), {'id': 'titans', 'level': 26})
+        # «160% → 144%»). Зона за «дальше» (then) — тем же правилом: зона «дальше» к ней уже пройдена
+        self.assertEqual(ahead(1, pits), {'id': 'keth', 'level': 23, 'then': lost})
+        self.assertEqual(ahead(3, pits + ['G2_4_1']), dict(lost, then=shrines))
+        # в Захоронённых святилищах дальше Долина Титанов — 26: ветка Кет пройдена (её босс — здесь, до ухода); за ней
+        # Грот — 27: Долина к нему пройдена
+        self.assertEqual(ahead(5, pits + keth), {'id': 'titans', 'level': 26, 'then': {'id': 'grotto', 'level': 27}})
         # точка перехода текущего шага (Грот) впереди не в счёт: её берут, когда удобно; в Гроте уже были — в счёт
-        self.assertEqual(ahead(6, pits + keth + ['G2_6']), {'id': 'grotto', 'level': 27})
-        self.assertEqual(ahead(7, pits + keth + ['G2_6', 'G2_7']), {'id': 'deshar', 'level': 28})
+        self.assertEqual(ahead(6, pits + keth + ['G2_6']),
+                         {'id': 'grotto', 'level': 27, 'then': {'id': 'deshar', 'level': 28}})
+        self.assertEqual(ahead(7, pits + keth + ['G2_6', 'G2_7']), {'id': 'deshar', 'level': 28, 'then': None})
         # зона, которую игра ещё держит, — её уровень: вернётся туда же
-        self.assertEqual(ahead(1, pits, kept={'G2_4_1': 21}), {'id': 'keth', 'level': 21})
+        self.assertEqual(ahead(1, pits, kept={'G2_4_1': 21}), {'id': 'keth', 'level': 21, 'then': lost})
         # без правила — младший уровень из данных, как раньше
-        self.assertEqual(core.xp_ahead(steps, 1, ZONE_LEVELS), {'id': 'keth', 'level': 21})
+        self.assertEqual(core.xp_ahead(steps, 1, ZONE_LEVELS),
+                         {'id': 'keth', 'level': 21, 'then': {'id': 'lost', 'level': 22}})
+        # герой вернулся назад, а «дальше» — зона текущего шага: к зоне за ней пройдена и она (акт 1: в Гробнице ещё не
+        # был — она 8, Мавзолей за ней уже 9)
+        act1 = [{'id': 'cemetery', 'zone': 'G1_7'}, {'id': 'tomb', 'zone': 'G1_9'}, {'id': 'mausoleum', 'zone': 'G1_8'}]
+        self.assertEqual(core.xp_ahead(act1, 1, ZONE_LEVELS, True, rule, frozenset(['G1_7'])),
+                         {'id': 'tomb', 'level': 8, 'then': {'id': 'mausoleum', 'level': 9}})
 
     def test_the_game_keeps_a_zone_for_a_while(self):
         # зону, из которой вышли меньше 10 минут назад, игра отдаёт ту же — с уровнем, с каким создала (их лог, 41 зона с

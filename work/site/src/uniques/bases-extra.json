@@ -1,6 +1,6 @@
 {
  "about": "Базы вне каталога игры, на которых стоят уникальные предметы: выжимка из catalog/sources/<версия>/base_items.json (в открытый репозиторий сырая таблица не идёт). Пишет data.py; руками не править.",
- "version": "1.0.0.2-early",
+ "version": "1.0.0.3.2-early",
  "bases": {
   "AbyssAugment": [
    "Metadata/Items/TowerAugment/AbyssAugment",

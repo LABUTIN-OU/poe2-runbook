@@ -7714,9 +7714,10 @@ function bzOvGoal(r, g) {
 const XP_FRAME = {red: ' red', yellow: ' yel', green: ' grn'};
 const XP_CHIP = {red: ' xr', yellow: ' xy', green: ' xg'};
 const xpNum = (n, mark) => `<span class="${mark || ''}">${Number(n)}%</span>`;   // процент — как везде на странице
+// третье число — зона плана за «дальше», когда «дальше» упало (когда оно нужно, решает core.xp_view)
 function xpLine1(x) {
   return xpNum(x.here, x.mark.here) + (x.off ? ` <span class="op">· ${esc(T('вне плана'))}</span>`
-    : x.next ? ` → ${xpNum(x.next.pct, x.mark.next)}` : '');
+    : x.next ? ` → ${xpNum(x.next.pct, x.mark.next)}` + (x.then ? ` → ${xpNum(x.then.pct, x.mark.then)}` : '') : '');
 }
 function xpLine2(x) {
   const b = x.best;

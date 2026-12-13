@@ -6,6 +6,9 @@ pathofexile-dat, его схема и Node во временной папке).
     python -X utf8 work/site/tools/bosses/fetch.py <проект> --yes    скачать (только с согласия автора: ~155 МБ с CDN игры)
         [--tables A,B]      только эти таблицы (остальные в папке версии не трогаются)
         [--expect 0.5.5.10] CDN отдаёт другую версию игры — стоп, ничего не качается и не пишется
+    python -X utf8 work/site/tools/bosses/fetch.py <проект> --from work/dat/<версия> [--tables A,B]
+                        без загрузки: таблицы, уже прочитанные из установленного клиента (их читает
+                        work/dat/tools/steam_tables.py), — версия = имя папки
 
 Пишет `work/bestiary/gamedata/<версия игры>/<Таблица>.json.gz` (только английский: имена на языках берутся у каталога
 программы) и `SOURCE.txt` — версия, инструменты, дата, столбцы. Таблицы в открытый репозиторий не идут."""
@@ -66,8 +69,77 @@ SPEC = {'tables': [
 ]}
 
 
+def chosen(argv):
+    """SPEC или только таблицы ключа --tables; таблицы, которой в SPEC нет, — None (и сказано)."""
+    if '--tables' not in argv:
+        return SPEC
+    want = set(argv[argv.index('--tables') + 1].split(','))
+    spec = {'tables': [t for t in SPEC['tables'] if t['name'] in want]}
+    if {t['name'] for t in spec['tables']} != want:
+        print('нет таких таблиц в SPEC: %s' % ', '.join(sorted(want - {t['name'] for t in spec['tables']})))
+        return None
+    return spec
+
+
+def from_folder(root, folder, spec, out=None):
+    """Без загрузки: таблицы, уже прочитанные из установленного клиента, — папка вида work/dat/<версия>/ (её пишет
+    work/dat/tools/steam_tables.py: строки того же вида, что у выгрузки, со всеми столбцами схемы). Оставляет столбцы
+    SPEC и пишет их в work/bestiary/gamedata/<имя папки>/ (out — другая папка: проба). Таблица, у которой ширина строки
+    не сошлась со схемой или число строк не то (SOURCE.txt папки), или без столбца из SPEC — стоп, ничего не пишется."""
+    sys.path.insert(0, str(HERE))
+    from biomes import read_source  # noqa: E402  (тот же разбор SOURCE.txt, что у таблиц биомов)
+    folder = Path(folder).resolve()
+    if not (folder / 'SOURCE.txt').is_file():
+        print('нет %s: это не папка таблиц из клиента' % (folder / 'SOURCE.txt'))
+        return 2
+    ok, off, how, when = read_source(folder)
+    tables = {}
+    for t in spec['tables']:
+        name = t['name']
+        if name in off or name not in ok:
+            print('%s: %s — стоп, ничего не записано' % (name, 'ширина строки не сошлась со схемой' if name in off
+                                                       else 'нет среди таблиц, у которых ширина сошлась'))
+            return 3
+        with gzip.open(folder / (name + '.json.gz'), 'rt', encoding='utf-8') as f:
+            rows = json.load(f)
+        keep = ['_index'] + t['columns']
+        missing = [c for c in keep if rows and c not in rows[0]]
+        if len(rows) != ok[name] or missing:
+            print('%s: %s — стоп, ничего не записано' % (name, 'строк %d, в SOURCE.txt %d' % (len(rows), ok[name])
+                                                       if len(rows) != ok[name] else 'нет столбцов ' + ', '.join(missing)))
+            return 3
+        want = set(keep)
+        tables[name] = [{k: v for k, v in r.items() if k in want} for r in rows]
+    out = Path(out) if out else root / 'work' / 'bestiary' / 'gamedata' / folder.name
+    out.mkdir(parents=True, exist_ok=True)
+    for name, rows in tables.items():
+        raw = json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        with open(out / (name + '.json.gz'), 'wb') as fh:
+            with gzip.GzipFile(filename=name + '.json', mode='wb', fileobj=fh, mtime=0, compresslevel=9) as gz:
+                gz.write(raw)
+    try:
+        where = folder.relative_to(root).as_posix()
+    except ValueError:
+        where = str(folder)
+    note = ('Взяты %s без загрузки из %s (там — таблицы из установленного клиента: %s; %s); оставлены только столбцы '
+            'ниже.\nСтолбцы: %s\n' % (time.strftime('%Y-%m-%d %H:%M'), where, how, when,
+                                      '; '.join('%s: %s' % (t['name'], ', '.join(t['columns'])) for t in spec['tables'])))
+    source = out / 'SOURCE.txt'
+    if spec is SPEC or not source.is_file():
+        source.write_text('Таблицы игры %s для расчёта ударов боссов (work/site/tools/bosses/calc.py).\n' % folder.name
+                          + note, encoding='utf-8')
+    else:
+        with open(source, 'a', encoding='utf-8') as f:
+            f.write('\nДобавлены: %s.\n' % ', '.join(tables) + note)
+    print('таблицы %s: %s (%s) — из %s, без загрузки' % (folder.name, out, ', '.join(tables), folder))
+    return 0
+
+
 def main(argv):
     root = Path(argv[0]).resolve()
+    if '--from' in argv:
+        spec = chosen(argv)
+        return 2 if spec is None else from_folder(root, argv[argv.index('--from') + 1], spec)
     sys.path.insert(0, str(root / 'catalog'))
     import dat_fetch  # noqa: E402  (инструменты каталога программы)
     if '--yes' not in argv:
@@ -82,14 +154,10 @@ def main(argv):
                  dat_fetch.NODE_SIZE / 1e6, dat_fetch.DAT_VERSION if hasattr(dat_fetch, 'DAT_VERSION') else '',
                  dat_fetch.SCHEMA_URL, names))
         return 0
-    spec = SPEC
-    if '--tables' in argv:
-        want = set(argv[argv.index('--tables') + 1].split(','))
-        spec = {'tables': [t for t in SPEC['tables'] if t['name'] in want]}
-        if {t['name'] for t in spec['tables']} != want:
-            print('нет таких таблиц в SPEC: %s' % ', '.join(sorted(want - {t['name'] for t in spec['tables']})))
-            return 2
-    expect = argv[argv.index('--expect') + 1] if '--expect' in argv else None
+    spec = chosen(argv)
+    if spec is None:
+        return 2
+    expect =argv[argv.index('--expect') + 1] if '--expect' in argv else None
     work = Path(tempfile.gettempdir()) / 'poe2-dat-fetch'
     work.mkdir(parents=True, exist_ok=True)
     node, _ = dat_fetch.ensure_node(work)
