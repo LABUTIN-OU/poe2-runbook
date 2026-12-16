@@ -1,9 +1,9 @@
 /* Раздел «Боссы»: поверх site.css — те же цвета, шрифты и ширина. Подписи приглушены, значения — основным цветом.
    Этот файл собирается в assets/boss.css (work/site/tools/build_site.py); правится в work/site/src/bosses/boss.css. */
 :root{--panel:#0f1115;--frame:#0c0e12;--bar-h:53px}
-/* в окне уже 600 px шапка сайта в две строки (разделы под именем программы — extra.css): липкая строка условий
+/* в окне уже 720 px шапка сайта в две строки (разделы под именем программы — extra.css): липкая строка условий
    встаёт под её настоящую высоту */
-@media (max-width:600px){:root{--bar-h:85px}}
+@media (max-width:720px){:root{--bar-h:85px}}
 
 /* ---------- шапка страницы босса: имя слева, небольшой кадр справа ---------- */
 .page.boss{padding-top:28px}
@@ -275,9 +275,9 @@ a.map-boss:hover{color:var(--accent);text-decoration-color:currentColor}
   .biome-switch .ls-btn{padding:4px 9px;font-size:13px}
 }
 
-/* шапка сайта в окне уже 600 px выше на 32 px (две строки): якорь карточки удара отступает на её высоту и на липкую
+/* шапка сайта в окне уже 720 px выше на 32 px (две строки): якорь карточки удара отступает на её высоту и на липкую
    строку условий */
-@media (max-width:600px){
+@media (max-width:720px){
   .page .atk{scroll-margin-top:152px}
   .page .map-table tr{scroll-margin-top:102px}      /* строки «Карт» и рецептов «Жидких эмоций» */
 }

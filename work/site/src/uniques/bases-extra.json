@@ -1,6 +1,6 @@
 {
  "about": "Базы вне каталога игры, на которых стоят уникальные предметы: выжимка из catalog/sources/<версия>/base_items.json (в открытый репозиторий сырая таблица не идёт). Пишет data.py; руками не править.",
- "version": "1.0.0.3.2-early",
+ "version": "1.0.0.4.3-early",
  "bases": {
   "AbyssAugment": [
    "Metadata/Items/TowerAugment/AbyssAugment",
@@ -215,6 +215,17 @@
    "Metadata/Items/Flasks/FourFlaskMana9",
    {
     "name": "Ultimate Mana Flask",
+    "item_class": "ManaFlask",
+    "drop_level": 60,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana09.dds"
+    }
+   }
+  ],
+  "FourFlaskManaUnique1": [
+   "Metadata/Items/Flasks/FourFlaskManaUnique1",
+   {
+    "name": "Anemic Flask",
     "item_class": "ManaFlask",
     "drop_level": 60,
     "visual_identity": {

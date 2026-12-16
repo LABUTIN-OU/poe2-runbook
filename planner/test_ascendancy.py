@@ -19,6 +19,7 @@ import ascendancy  # noqa: E402
 import buildcheck  # noqa: E402
 import core  # noqa: E402
 import gamedata  # noqa: E402
+import granted  # noqa: E402
 import planguard  # noqa: E402
 import treegeo  # noqa: E402
 import treeplan  # noqa: E402
@@ -27,6 +28,7 @@ GEO_FILE = Path(HERE) / 'static' / 'ascendancy.json'
 DOV = 'Disciple of Varashta'
 KELARI, DECEPTION, RUZHAN, TRAP = ('AscendancySorceress3Notable8', 'AscendancySorceress3Notable13',
                                    'AscendancySorceress3Notable9', 'AscendancySorceress3Notable16')
+NAVIRA = 'AscendancySorceress3Notable7'
 STEPS = [{'id': 'start', 'zone': 'G1_1', 'name': 'Берег'}, {'id': 'trial', 'zone': 'G1_2', 'name': 'Испытание'},
          {'id': 'after', 'zone': 'G1_3', 'name': 'После'}, {'id': 'trial2', 'zone': 'G1_4', 'name': 'Второе испытание'},
          {'id': 'late', 'zone': 'G1_5', 'name': 'Поздно'}]
@@ -50,7 +52,8 @@ class AscendancyTest(unittest.TestCase):
                 'goals': [dict(ASC, id='a1', need='trial'), dict(ASC, id='a2', need='trial2')] + list(goals)}
 
     def plan(self, raw):
-        raw = ascendancy.mark(gamedata.with_facts(self.cat, raw), self.geo, self.cat)
+        """План, собранный как на сервере: умения узлов — от узлов плана (granted.add), справка игры, узлы восхождения."""
+        raw = ascendancy.mark(gamedata.with_facts(self.cat, granted.add(self.cat, raw, self.geo)), self.geo, self.cat)
         plan, problems = core.norm_plan(raw, self.cat)
         return plan
 
@@ -157,18 +160,22 @@ class AscendancyTest(unittest.TestCase):
     # --- проверка плана -----------------------------------------------------------------------------------------------
     def test_plan_check(self):
         goals = [{'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)', 'need': 'after'},
-                 {'id': 'r', 'kind': 'skill', 'title': 'Ружан, Пылающий меч (Ruzhan, the Blazing Sword)', 'need': 'after'}]
+                 {'id': 'r', 'kind': 'skill', 'title': 'Ружан, Пылающий меч (Ruzhan, the Blazing Sword)', 'need': 'after'},
+                 {'id': 'n', 'kind': 'skill', 'title': 'Навира, Последний мираж (Navira, the Last Mirage)', 'need': 'after'}]
         stages = [{'id': 'camp', 'name': 'Кампания', 'stats': STATS},
                   {'id': 'post', 'from': 'after', 'name': 'После восхождения', 'ascendancy': 'asc', 'stats': STATS},
                   {'id': 'maps', 'from': 'late', 'name': 'Карты', 'stats': STATS}]
-        found = buildcheck.ascendancy_findings(self.cat, self.plan(self.raw(goals, stages=stages)))
+        plan = self.plan(self.raw(goals, stages=stages))
+        found = buildcheck.ascendancy_findings(self.cat, plan)
         got = [(f['kind'], f.get('goal'), f['text']) for f in found]
-        # Келари — первый узел версии: к «После» он есть; Ружан — третий: только со второго восхождения
-        self.assertIn(('asc', 'r', 'Умение даёт узел восхождения «Бария Ружана» — к шагу «После» по плану его ещё нет; '
-                                   'он есть с «Второе испытание»'), got)
-        # Келари к «После» есть; но этап «Карты» версии не назвал — на нём узла уже нет, и это сказано у умения
-        self.assertEqual([g[2] for g in got if g[1] == 'k'],
-                         ['Умение даёт узел восхождения «Бария Келари» — с шага «Поздно» по плану его уже нет'])
+        # шаги умения узла — от узла (их слова 2026-12-15: «внешний источник этим управляет»): Келари — первый узел версии, он
+        # взят к концу «После»; Ружан — третий, со второго восхождения; этап «Карты» версии не назвал — на нём узлов нет
+        by = {g['id']: g for g in plan['goals']}
+        self.assertEqual([(by[x]['need'], by[x].get('until')) for x in ('k', 'r')], [('after', 'late'), ('trial2', 'late')])
+        self.assertFalse([g for g in got if g[1] in ('k', 'r')])
+        # Навиры план не берёт вовсе — умению неоткуда взяться
+        self.assertEqual([g[2] for g in got if g[1] == 'n'], ['Умение даёт узел восхождения «Бария Навиры» — по плану этот узел не берут'])
+        self.assertNotIn('need', by['n'])
         # этап «Карты» — после восхождения, версии не назвал; «Кампания» кончается на шаге испытания — ей не нужно
         self.assertIn(('choice', None, 'Этап «Карты» не назвал версию восхождения — узлы восхождения на нём не взяты'), got)
         self.assertFalse([g for g in got if '«Кампания»' in g[2]])
@@ -206,10 +213,14 @@ class AscendancyTest(unittest.TestCase):
         found = [(f['goal'], f['text']) for f in buildcheck.ascendancy_findings(self.cat, plan)]
         self.assertEqual(found, [('d', 'Это часть умения «Келари, Порочные пески (Kelari, the Tainted Sands)»: камни поддержки у '
                                        'них общие — отдельной целью её не ставят')])
-        v = self.view(self.plan(self.raw()), [{'type': 'ascend', 'n': 1, 'ts': 250},
-                                               {'type': 'passive', 'op': 'take', 'id': KELARI, 'ts': 260},
-                                               {'type': 'passive', 'op': 'take', 'id': DECEPTION, 'ts': 270}])
-        self.assertEqual([x['skill'] for x in v['itemSkills'] if x.get('node')], ['Kelari, the Tainted Sands'])
+        plan = self.plan(self.raw())
+        v = self.view(plan, [{'type': 'ascend', 'n': 1, 'ts': 250},
+                             {'type': 'passive', 'op': 'take', 'id': KELARI, 'ts': 260},
+                             {'type': 'passive', 'op': 'take', 'id': DECEPTION, 'ts': 270}])
+        # Келари план берёт — умение в плане само (granted.add), не «нет в плане»; у команды своей цели нет
+        self.assertEqual([x['skill'] for x in v['itemSkills'] if x.get('node')], [])
+        self.assertEqual(sorted(g['id'] for g in plan['goals'] if g.get('kind') == 'skill'),
+                         ['skill-kelari', 'skill-ruzhan'])
         self.assertEqual([r['partOf'] for r in v['ascendancy']['nodes']][:2],
                          [None, 'Келари, Порочные пески (Kelari, the Tainted Sands)'])
 
@@ -250,7 +261,7 @@ class AscendancyTest(unittest.TestCase):
         self.assertNotEqual(where, 'have')
 
     def test_a_skill_of_a_node_outside_the_plan_is_shown(self):
-        plan = self.plan(self.raw())
+        plan = self.plan(self.raw(nodes=(KELARI, DECEPTION)))
         v = self.view(plan, [{'type': 'ascend', 'n': 1, 'ts': 250}, {'type': 'passive', 'op': 'take', 'id': RUZHAN, 'ts': 260}])
         rows = [x for x in v['itemSkills'] if x.get('node')]
         self.assertEqual([(x['skill'], x['node']) for x in rows], [('Ruzhan, the Blazing Sword', 'Бария Ружана')])
@@ -262,17 +273,17 @@ class AscendancyTest(unittest.TestCase):
         узла, которого нет в плане, и в проверке билда. В плане и в расчёте — id узла; по-русски всё как было."""
         import i18n
         plan = self.plan(self.raw([{'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)', 'need': 'after'},
-                                   {'id': 'r', 'kind': 'skill', 'title': 'Ружан, Пылающий меч (Ruzhan, the Blazing Sword)',
+                                   {'id': 'r', 'kind': 'skill', 'title': 'Навира, Последний мираж (Navira, the Last Mirage)',
                                     'need': 'after'}]))
         k = next(g for g in plan['goals'] if g['id'] == 'k')
         self.assertEqual((k['fromNode'], k['grantNode'].nid, k['grantNode']), (KELARI, KELARI, 'Бария Келари'))
         bare = self.view(plan)                                                     # узла нет: строка цели говорит, какой его даёт
         took = self.view(plan, [{'type': 'ascend', 'n': 1, 'ts': 250},             # узел взят: плашка у умения
                                 {'type': 'passive', 'op': 'take', 'id': KELARI, 'name': 'Бария Келари', 'ts': 260}])
-        other = self.view(self.plan(self.raw()), [{'type': 'ascend', 'n': 1, 'ts': 250},     # умение узла не из плана
-                                                  {'type': 'passive', 'op': 'take', 'id': RUZHAN, 'ts': 260}])
-        found = buildcheck.run(self.cat, plan, {}, None)
-        en = {KELARI: 'Barya of Kelari', RUZHAN: 'Barya of Ruzhan'}
+        other = self.view(self.plan(self.raw(nodes=(KELARI, DECEPTION))), [{'type': 'ascend', 'n': 1, 'ts': 250},
+                                                                         {'type': 'passive', 'op': 'take', 'id': RUZHAN, 'ts': 260}])
+        found = buildcheck.run(self.cat, plan, {}, None)         # Навиры план не берёт: замечание называет её узел
+        en = {KELARI: 'Barya of Kelari', RUZHAN: 'Barya of Ruzhan', NAVIRA: 'Barya of Navira'}
         langs = [x['code'] for x in i18n.languages() if x['code'] != i18n.SOURCE]
         self.assertEqual(len(langs), 8)
         for lang in langs:
@@ -286,7 +297,7 @@ class AscendancyTest(unittest.TestCase):
             self.assertEqual([x['node'] for x in page(other)['itemSkills'] if x.get('node')], [want[RUZHAN]], lang)
             texts = [f['text'] for f in i18n.render(found, lang, names) if f.get('goal') == 'r']   # ответ редактору
             self.assertEqual(len(texts), 1, lang)
-            self.assertIn(want[RUZHAN], texts[0], lang)
+            self.assertIn(want[NAVIRA], texts[0], lang)
             self.assertNotIn('Бария', fact + texts[0], lang)
         de = i18n.Names('de', self.cat, None, gamedata.names_pack(self.cat, 'de'))
         self.assertIn('gewährt vom Aszendenzknoten „Barya von Kelari“', self.skill(i18n.render(bare, 'de', de, plain=True), 'k')[1]['fact'])

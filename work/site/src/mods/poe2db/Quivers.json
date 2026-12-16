@@ -1,0 +1,1385 @@
+{
+"slug": "Quivers",
+"url": "https://poe2db.tw/us/Quivers",
+"class": "Quiver",
+"attr": null,
+"normal": [
+{
+"id": "Dexterity1",
+"name": "of the Mongoose",
+"lvl": 1,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(5—8) to Dexterity"
+},
+{
+"id": "Dexterity2",
+"name": "of the Lynx",
+"lvl": 11,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(9—12) to Dexterity"
+},
+{
+"id": "Dexterity3",
+"name": "of the Fox",
+"lvl": 22,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(13—16) to Dexterity"
+},
+{
+"id": "Dexterity4",
+"name": "of the Falcon",
+"lvl": 33,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(17—20) to Dexterity"
+},
+{
+"id": "Dexterity5",
+"name": "of the Panther",
+"lvl": 44,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(21—24) to Dexterity"
+},
+{
+"id": "Dexterity6",
+"name": "of the Leopard",
+"lvl": 55,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(25—27) to Dexterity"
+},
+{
+"id": "Dexterity7",
+"name": "of the Jaguar",
+"lvl": 66,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(28—30) to Dexterity"
+},
+{
+"id": "Dexterity8",
+"name": "of the Phantom",
+"lvl": 74,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(31—33) to Dexterity"
+},
+{
+"id": "AddedPhysicalDamage1",
+"name": "Glinting",
+"lvl": 1,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (1—2) to 3 Physical Damage to Attacks"
+},
+{
+"id": "AddedPhysicalDamage2",
+"name": "Burnished",
+"lvl": 8,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (2—3) to (4—6) Physical Damage to Attacks"
+},
+{
+"id": "AddedPhysicalDamage3",
+"name": "Polished",
+"lvl": 16,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (2—4) to (5—8) Physical Damage to Attacks"
+},
+{
+"id": "AddedPhysicalDamage4",
+"name": "Honed",
+"lvl": 33,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (4—6) to (8—11) Physical Damage to Attacks"
+},
+{
+"id": "AddedPhysicalDamage5",
+"name": "Gleaming",
+"lvl": 46,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (5—7) to (9—13) Physical Damage to Attacks"
+},
+{
+"id": "AddedPhysicalDamage6",
+"name": "Annealed",
+"lvl": 54,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (6—10) to (12—17) Physical Damage to Attacks"
+},
+{
+"id": "AddedPhysicalDamage7",
+"name": "Razor-sharp",
+"lvl": 60,
+"side": "P",
+"w": 800,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (7—11) to (14—20) Physical Damage to Attacks"
+},
+{
+"id": "AddedPhysicalDamage8",
+"name": "Tempered",
+"lvl": 65,
+"side": "P",
+"w": 600,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (10—15) to (18—26) Physical Damage to Attacks"
+},
+{
+"id": "AddedPhysicalDamage9",
+"name": "Flaring",
+"lvl": 75,
+"side": "P",
+"w": 400,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (12—19) to (22—32) Physical Damage to Attacks"
+},
+{
+"id": "AddedFireDamage1",
+"name": "Heated",
+"lvl": 1,
+"side": "P",
+"w": 500,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (1—2) to 3 Fire damage to Attacks"
+},
+{
+"id": "AddedFireDamage2",
+"name": "Smouldering",
+"lvl": 8,
+"side": "P",
+"w": 500,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (3—5) to (6—9) Fire damage to Attacks"
+},
+{
+"id": "AddedFireDamage3",
+"name": "Smoking",
+"lvl": 16,
+"side": "P",
+"w": 500,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (6—8) to (10—13) Fire damage to Attacks"
+},
+{
+"id": "AddedFireDamage4",
+"name": "Burning",
+"lvl": 33,
+"side": "P",
+"w": 500,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (9—11) to (14—17) Fire damage to Attacks"
+},
+{
+"id": "AddedFireDamage5",
+"name": "Flaming",
+"lvl": 46,
+"side": "P",
+"w": 500,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (12—13) to (18—20) Fire damage to Attacks"
+},
+{
+"id": "AddedFireDamage6",
+"name": "Scorching",
+"lvl": 54,
+"side": "P",
+"w": 500,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (11—16) to (21—26) Fire damage to Attacks"
+},
+{
+"id": "AddedFireDamage7",
+"name": "Incinerating",
+"lvl": 60,
+"side": "P",
+"w": 400,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (13—19) to (27—32) Fire damage to Attacks"
+},
+{
+"id": "AddedFireDamage8",
+"name": "Blasting",
+"lvl": 65,
+"side": "P",
+"w": 300,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (20—24) to (33—36) Fire damage to Attacks"
+},
+{
+"id": "AddedColdDamage1",
+"name": "Frosted",
+"lvl": 1,
+"side": "P",
+"w": 500,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds 1 to (2—3) Cold damage to Attacks"
+},
+{
+"id": "AddedColdDamage2",
+"name": "Chilled",
+"lvl": 8,
+"side": "P",
+"w": 500,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (3—4) to (5—8) Cold damage to Attacks"
+},
+{
+"id": "AddedColdDamage3",
+"name": "Icy",
+"lvl": 16,
+"side": "P",
+"w": 500,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (5—6) to (9—11) Cold damage to Attacks"
+},
+{
+"id": "AddedColdDamage4",
+"name": "Frigid",
+"lvl": 33,
+"side": "P",
+"w": 500,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (7—8) to (12—14) Cold damage to Attacks"
+},
+{
+"id": "AddedColdDamage5",
+"name": "Freezing",
+"lvl": 46,
+"side": "P",
+"w": 500,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (9—10) to (15—17) Cold damage to Attacks"
+},
+{
+"id": "AddedColdDamage6",
+"name": "Frozen",
+"lvl": 54,
+"side": "P",
+"w": 500,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (11—13) to (18—21) Cold damage to Attacks"
+},
+{
+"id": "AddedColdDamage7",
+"name": "Glaciated",
+"lvl": 60,
+"side": "P",
+"w": 400,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (14—15) to (22—24) Cold damage to Attacks"
+},
+{
+"id": "AddedColdDamage8",
+"name": "Polar",
+"lvl": 65,
+"side": "P",
+"w": 300,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (16—20) to (25—31) Cold damage to Attacks"
+},
+{
+"id": "AddedLightningDamage1",
+"name": "Humming",
+"lvl": 1,
+"side": "P",
+"w": 500,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds 1 to (4—6) Lightning damage to Attacks"
+},
+{
+"id": "AddedLightningDamage2",
+"name": "Buzzing",
+"lvl": 8,
+"side": "P",
+"w": 500,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds 1 to (10—15) Lightning damage to Attacks"
+},
+{
+"id": "AddedLightningDamage3",
+"name": "Snapping",
+"lvl": 16,
+"side": "P",
+"w": 500,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds 1 to (16—22) Lightning damage to Attacks"
+},
+{
+"id": "AddedLightningDamage4",
+"name": "Crackling",
+"lvl": 33,
+"side": "P",
+"w": 500,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds 1 to (23—27) Lightning damage to Attacks"
+},
+{
+"id": "AddedLightningDamage5",
+"name": "Sparking",
+"lvl": 46,
+"side": "P",
+"w": 500,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds 1 to (28—32) Lightning damage to Attacks"
+},
+{
+"id": "AddedLightningDamage6",
+"name": "Arcing",
+"lvl": 54,
+"side": "P",
+"w": 500,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—2) to (33—40) Lightning damage to Attacks"
+},
+{
+"id": "AddedLightningDamage7",
+"name": "Shocking",
+"lvl": 60,
+"side": "P",
+"w": 400,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—2) to (41—47) Lightning damage to Attacks"
+},
+{
+"id": "AddedLightningDamage8",
+"name": "Discharging",
+"lvl": 65,
+"side": "P",
+"w": 300,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—3) to (48—59) Lightning damage to Attacks"
+},
+{
+"id": "GlobalProjectileSkillGemLevel1",
+"name": "of the Archer",
+"lvl": 5,
+"side": "S",
+"w": 500,
+"fams": [
+"IncreaseSocketedGemLevel"
+],
+"text": "+1 to Level of all Projectile Skills"
+},
+{
+"id": "LifeGainedFromEnemyDeath1",
+"name": "of Success",
+"lvl": 1,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (4—6) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath2",
+"name": "of Victory",
+"lvl": 11,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (7—9) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath3",
+"name": "of Triumph",
+"lvl": 22,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (10—18) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath4",
+"name": "of Conquest",
+"lvl": 33,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (19—28) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath5",
+"name": "of Vanquishing",
+"lvl": 44,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (29—40) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath6",
+"name": "of Valour",
+"lvl": 55,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (41—53) Life per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath1",
+"name": "of Absorption",
+"lvl": 1,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (2—3) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath2",
+"name": "of Osmosis",
+"lvl": 12,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (4—5) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath3",
+"name": "of Infusion",
+"lvl": 23,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (6—9) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath4",
+"name": "of Enveloping",
+"lvl": 34,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (10—14) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath5",
+"name": "of Consumption",
+"lvl": 45,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (15—20) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath6",
+"name": "of Siphoning",
+"lvl": 56,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (21—27) Mana per enemy killed"
+},
+{
+"id": "IncreasedAttackSpeed1",
+"name": "of Skill",
+"lvl": 1,
+"side": "S",
+"w": 500,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(5—7)% increased Attack Speed"
+},
+{
+"id": "IncreasedAttackSpeed2",
+"name": "of Ease",
+"lvl": 22,
+"side": "S",
+"w": 500,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(8—10)% increased Attack Speed"
+},
+{
+"id": "IncreasedAttackSpeed3",
+"name": "of Mastery",
+"lvl": 37,
+"side": "S",
+"w": 500,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(11—13)% increased Attack Speed"
+},
+{
+"id": "IncreasedAttackSpeed4",
+"name": "of Renown",
+"lvl": 60,
+"side": "S",
+"w": 500,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(14—16)% increased Attack Speed"
+},
+{
+"id": "IncreasedAccuracy1",
+"name": "Precise",
+"lvl": 1,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(11—32) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy2",
+"name": "Reliable",
+"lvl": 11,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(33—60) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy3",
+"name": "Focused",
+"lvl": 18,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(61—84) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy4",
+"name": "Deliberate",
+"lvl": 26,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(85—123) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy5",
+"name": "Consistent",
+"lvl": 36,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(124—167) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy6",
+"name": "Steady",
+"lvl": 48,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(168—236) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy7",
+"name": "Hunter's",
+"lvl": 58,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(237—346) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy8",
+"name": "Ranger's",
+"lvl": 67,
+"side": "P",
+"w": 400,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(347—450) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy9",
+"name": "Amazon's",
+"lvl": 76,
+"side": "P",
+"w": 200,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(451—550) to Accuracy Rating"
+},
+{
+"id": "AttackCriticalStrikeChance1",
+"name": "of Menace",
+"lvl": 5,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(10—14)% increased Critical Hit Chance for Attacks"
+},
+{
+"id": "AttackCriticalStrikeChance2",
+"name": "of Havoc",
+"lvl": 20,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(15—19)% increased Critical Hit Chance for Attacks"
+},
+{
+"id": "AttackCriticalStrikeChance3",
+"name": "of Disaster",
+"lvl": 30,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(20—24)% increased Critical Hit Chance for Attacks"
+},
+{
+"id": "AttackCriticalStrikeChance4",
+"name": "of Calamity",
+"lvl": 44,
+"side": "S",
+"w": 500,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(25—29)% increased Critical Hit Chance for Attacks"
+},
+{
+"id": "AttackCriticalStrikeChance5",
+"name": "of Ruin",
+"lvl": 58,
+"side": "S",
+"w": 250,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(30—34)% increased Critical Hit Chance for Attacks"
+},
+{
+"id": "AttackCriticalStrikeChance6",
+"name": "of Unmaking",
+"lvl": 72,
+"side": "S",
+"w": 125,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(35—38)% increased Critical Hit Chance for Attacks"
+},
+{
+"id": "AttackCriticalStrikeMultiplier1",
+"name": "of Ire",
+"lvl": 8,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "(10—14)% increased Critical Damage Bonus for Attack Damage"
+},
+{
+"id": "AttackCriticalStrikeMultiplier2",
+"name": "of Anger",
+"lvl": 21,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "(15—19)% increased Critical Damage Bonus for Attack Damage"
+},
+{
+"id": "AttackCriticalStrikeMultiplier3",
+"name": "of Rage",
+"lvl": 31,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "(20—24)% increased Critical Damage Bonus for Attack Damage"
+},
+{
+"id": "AttackCriticalStrikeMultiplier4",
+"name": "of Fury",
+"lvl": 45,
+"side": "S",
+"w": 500,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "(25—29)% increased Critical Damage Bonus for Attack Damage"
+},
+{
+"id": "AttackCriticalStrikeMultiplier5",
+"name": "of Ferocity",
+"lvl": 59,
+"side": "S",
+"w": 250,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "(30—34)% increased Critical Damage Bonus for Attack Damage"
+},
+{
+"id": "AttackCriticalStrikeMultiplier6",
+"name": "of Destruction",
+"lvl": 74,
+"side": "S",
+"w": 125,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "(35—39)% increased Critical Damage Bonus for Attack Damage"
+},
+{
+"id": "ArrowPierceChance1",
+"name": "of Piercing",
+"lvl": 11,
+"side": "S",
+"w": 500,
+"fams": [
+"ChanceToPierce"
+],
+"text": "+(12—14)% Surpassing chance to Pierce a target"
+},
+{
+"id": "ArrowPierceChance2",
+"name": "of Drilling",
+"lvl": 26,
+"side": "S",
+"w": 500,
+"fams": [
+"ChanceToPierce"
+],
+"text": "+(15—17)% Surpassing chance to Pierce a target"
+},
+{
+"id": "ArrowPierceChance3",
+"name": "of Puncturing",
+"lvl": 44,
+"side": "S",
+"w": 500,
+"fams": [
+"ChanceToPierce"
+],
+"text": "+(18—20)% Surpassing chance to Pierce a target"
+},
+{
+"id": "ArrowPierceChance4",
+"name": "of Skewering",
+"lvl": 61,
+"side": "S",
+"w": 500,
+"fams": [
+"ChanceToPierce"
+],
+"text": "+(21—23)% Surpassing chance to Pierce a target"
+},
+{
+"id": "ArrowPierceChance5",
+"name": "of Penetrating",
+"lvl": 77,
+"side": "S",
+"w": 500,
+"fams": [
+"ChanceToPierce"
+],
+"text": "+(24—26)% Surpassing chance to Pierce a target"
+},
+{
+"id": "AdditionalArrowChanceQuiver1",
+"name": "of Surplus",
+"lvl": 46,
+"side": "S",
+"w": 1,
+"fams": [
+"AdditionalArrows"
+],
+"text": "Bow Attacks have +(25—40)% Surpassing chance to fire an additional Projectile"
+},
+{
+"id": "AdditionalArrowChanceQuiver2",
+"name": "of Splintering",
+"lvl": 80,
+"side": "S",
+"w": 1,
+"fams": [
+"AdditionalArrows"
+],
+"text": "Bow Attacks have +(41—60)% Surpassing chance to fire an additional Projectile"
+},
+{
+"id": "ProjectileSpeed1",
+"name": "Darting",
+"lvl": 14,
+"side": "P",
+"w": 1000,
+"fams": [
+"ProjectileSpeed"
+],
+"text": "(10—17)% increased Projectile Speed"
+},
+{
+"id": "ProjectileSpeed2",
+"name": "Brisk",
+"lvl": 27,
+"side": "P",
+"w": 1000,
+"fams": [
+"ProjectileSpeed"
+],
+"text": "(18—25)% increased Projectile Speed"
+},
+{
+"id": "ProjectileSpeed3",
+"name": "Quick",
+"lvl": 41,
+"side": "P",
+"w": 1000,
+"fams": [
+"ProjectileSpeed"
+],
+"text": "(26—30)% increased Projectile Speed"
+},
+{
+"id": "ProjectileSpeed4",
+"name": "Rapid",
+"lvl": 55,
+"side": "P",
+"w": 1000,
+"fams": [
+"ProjectileSpeed"
+],
+"text": "(31—35)% increased Projectile Speed"
+},
+{
+"id": "ProjectileSpeed5",
+"name": "Nimble",
+"lvl": 82,
+"side": "P",
+"w": 1000,
+"fams": [
+"ProjectileSpeed"
+],
+"text": "(36—40)% increased Projectile Speed"
+},
+{
+"id": "DamageWithBows1",
+"name": "Acute",
+"lvl": 1,
+"side": "P",
+"w": 500,
+"fams": [
+"DamageWithWeaponTypeSkill"
+],
+"text": "(11—20)% increased Damage with Bow Skills"
+},
+{
+"id": "DamageWithBows2",
+"name": "Trenchant",
+"lvl": 16,
+"side": "P",
+"w": 500,
+"fams": [
+"DamageWithWeaponTypeSkill"
+],
+"text": "(21—25)% increased Damage with Bow Skills"
+},
+{
+"id": "DamageWithBows3",
+"name": "Perforating",
+"lvl": 33,
+"side": "P",
+"w": 500,
+"fams": [
+"DamageWithWeaponTypeSkill"
+],
+"text": "(26—30)% increased Damage with Bow Skills"
+},
+{
+"id": "DamageWithBows4",
+"name": "Incisive",
+"lvl": 46,
+"side": "P",
+"w": 500,
+"fams": [
+"DamageWithWeaponTypeSkill"
+],
+"text": "(31—35)% increased Damage with Bow Skills"
+},
+{
+"id": "DamageWithBows5",
+"name": "Lacerating",
+"lvl": 60,
+"side": "P",
+"w": 500,
+"fams": [
+"DamageWithWeaponTypeSkill"
+],
+"text": "(36—40)% increased Damage with Bow Skills"
+},
+{
+"id": "DamageWithBows6",
+"name": "Impaling",
+"lvl": 81,
+"side": "P",
+"w": 500,
+"fams": [
+"DamageWithWeaponTypeSkill"
+],
+"text": "(41—45)% increased Damage with Bow Skills"
+}
+],
+"essence": [
+{
+"essence": "Lesser Essence of the Infinite",
+"slug": "Lesser_Essence_of_the_Infinite",
+"id": "Strength2",
+"lvl": 11,
+"side": "S",
+"fams": [
+"Strength"
+],
+"text": "+(9—12) to Strength, Dexterity or Intelligence",
+"req": 8,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of the Infinite",
+"slug": "Lesser_Essence_of_the_Infinite",
+"id": "Dexterity2",
+"lvl": 11,
+"side": "S",
+"fams": [
+"Dexterity"
+],
+"text": "+(9—12) to Strength, Dexterity or Intelligence",
+"req": 8,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of the Infinite",
+"slug": "Lesser_Essence_of_the_Infinite",
+"id": "Intelligence2",
+"lvl": 11,
+"side": "S",
+"fams": [
+"Intelligence"
+],
+"text": "+(9—12) to Strength, Dexterity or Intelligence",
+"req": 8,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Infinite",
+"slug": "Essence_of_the_Infinite",
+"id": "Strength4",
+"lvl": 33,
+"side": "S",
+"fams": [
+"Strength"
+],
+"text": "+(17—20) to Strength, Dexterity or Intelligence",
+"req": 26,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Infinite",
+"slug": "Essence_of_the_Infinite",
+"id": "Dexterity4",
+"lvl": 33,
+"side": "S",
+"fams": [
+"Dexterity"
+],
+"text": "+(17—20) to Strength, Dexterity or Intelligence",
+"req": 26,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Infinite",
+"slug": "Essence_of_the_Infinite",
+"id": "Intelligence4",
+"lvl": 33,
+"side": "S",
+"fams": [
+"Intelligence"
+],
+"text": "+(17—20) to Strength, Dexterity or Intelligence",
+"req": 26,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Battle",
+"slug": "Greater_Essence_of_Battle",
+"id": "LocalIncreasedAccuracy7",
+"lvl": 58,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(237—346) to Accuracy Rating",
+"req": 46,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Battle",
+"slug": "Greater_Essence_of_Battle",
+"id": "IncreasedAccuracy7",
+"lvl": 58,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(237—346) to Accuracy Rating",
+"req": 46,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Infinite",
+"slug": "Greater_Essence_of_the_Infinite",
+"id": "Strength6",
+"lvl": 55,
+"side": "S",
+"fams": [
+"Strength"
+],
+"text": "+(25—27) to Strength, Dexterity or Intelligence",
+"req": 44,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Infinite",
+"slug": "Greater_Essence_of_the_Infinite",
+"id": "Dexterity6",
+"lvl": 55,
+"side": "S",
+"fams": [
+"Dexterity"
+],
+"text": "+(25—27) to Strength, Dexterity or Intelligence",
+"req": 44,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Infinite",
+"slug": "Greater_Essence_of_the_Infinite",
+"id": "Intelligence6",
+"lvl": 55,
+"side": "S",
+"fams": [
+"Intelligence"
+],
+"text": "+(25—27) to Strength, Dexterity or Intelligence",
+"req": 44,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Hysteria",
+"slug": "Essence_of_Hysteria",
+"id": "DamageWithBows5",
+"lvl": 60,
+"side": "P",
+"fams": [
+"DamageWithWeaponTypeSkill"
+],
+"text": "(36—40)% increased Damage with Bow Skills",
+"req": 48,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Essence of the Abyss",
+"slug": "Essence_of_the_Abyss",
+"id": "EssenceAbyssPrefix",
+"lvl": 1,
+"side": "P",
+"fams": [
+"EssenceAbyss"
+],
+"text": "Mark of the Abyssal Lord",
+"req": 0,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Essence of the Abyss",
+"slug": "Essence_of_the_Abyss",
+"id": "EssenceAbyssSuffix",
+"lvl": 1,
+"side": "S",
+"fams": [
+"EssenceAbyss"
+],
+"text": "Mark of the Abyssal Lord",
+"req": 0,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Mystic Alloy",
+"slug": "Mystic_Alloy",
+"id": "AlloyChanceToChain1",
+"lvl": 45,
+"side": "S",
+"fams": [
+"Chain"
+],
+"text": "Projectile Attacks have (25—35)% chance to Chain",
+"req": 36,
+"removes": true,
+"alloy": true
+}
+],
+"desecrated": [
+{
+"id": "AbyssModQuiverAmanamuPrefixProjectileDamageCloseRange",
+"name": "Amanamu's",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"ProjectileDamage"
+],
+"text": "Projectiles deal (20—30)% increased Damage with Hits against Enemies within 2m",
+"lord": "amanamu"
+},
+{
+"id": "AbyssModQuiverKurgalPrefixProjectileDamageFar",
+"name": "Kurgal's",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"ProjectileDamage"
+],
+"text": "Projectiles deal (20—30)% increased Damage with Hits against Enemies further than 6m",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModQuiverAmanamuSuffixProjectileCriticalHitDamageCloseRange",
+"name": "of Amanamu",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "Projectiles have (18—26)% increased Critical Damage Bonus against Enemies within 2m",
+"lord": "amanamu"
+},
+{
+"id": "AbyssModFourCatKurgalSuffixManaCostEfficiency",
+"name": "of Kurgal",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"ManaCostEfficiency"
+],
+"text": "(6—10)% increased Mana Cost Efficiency",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModQuiverKurgalSuffixProjectileCriticalHitChanceFar",
+"name": "of Kurgal",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "Projectiles have (18—26)% increased Critical Hit Chance against Enemies further than 6m",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModQuiverUlamanSuffixChanceForExtraProjectilesWhileMoving",
+"name": "of Ulaman",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"AdditionalProjectiles"
+],
+"text": "Projectile Attacks have a (8—12)% chance to fire two additional Projectiles while moving",
+"lord": "ulaman"
+},
+{
+"id": "AbyssModQuiverUlamanSuffixAttackCostConvertedToLifeCost",
+"name": "of Ulaman",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"LifeCost"
+],
+"text": "(10—14)% of Skill Mana Costs Converted to Life Costs",
+"lord": "ulaman"
+},
+{
+"id": "AbyssModQuiverUlamanPrefixIncreasesToProjectileSpeedApplyToDamage",
+"name": "Ulaman's",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"ProjectileDamage"
+],
+"text": "Increases and Reductions to Projectile Speed also apply to Damage with Bows",
+"lord": "ulaman"
+}
+]
+}

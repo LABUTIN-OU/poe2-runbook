@@ -2,6 +2,7 @@
 """Данные раздела «Жидкие эмоции» — один раз на версию игры, из того, что уже лежит в проекте.
 
     python -I -X utf8 work/site/tools/emotions/data.py <проект>            записать src/emotions/data-<версия>.json, current.txt
+                                                                            и убрать прежний data-*.json раздела
     python -I -X utf8 work/site/tools/emotions/data.py <проект> --check    ничего не писать: сказать, отличается ли записанное
 
 Ничего не скачивает. Откуда что:
@@ -22,9 +23,11 @@
 корейский), первое (испанский, французский, португальский), после «液化した» (японский); тайский клиент пишет
 эмоцию по-английски внутри названия. Тир карты = уровень зоны − 64 (T1 = 65); эмоция с уровня 1 падает на любых картах.
 
-В день новой версии игры: обновить дерево (planner/treegeo.py) и каталог, запустить заново — рядом ляжет файл новой
-версии, current.txt назовёт его; скрипт скажет, что изменилось против прежних данных (тех, что называл current.txt) и
-каких иконок узлов нет в pics/. Строки самоцветов (jewels.json) он не проверяет: их сверить с poe2db вручную."""
+В день новой версии игры: обновить дерево (planner/treegeo.py) и каталог, запустить заново — ляжет файл новой версии,
+current.txt назовёт его; скрипт скажет, что изменилось против прежних данных (тех, что называл current.txt) и каких
+иконок узлов нет в pics/. Прежний файл данных он уберёт сам и назовёт убранное — только когда новый записан и прочитан
+обратно, а current.txt переключён (сборка и проверки читают лишь файл, который называет current.txt). Строки
+самоцветов (jewels.json) он не проверяет: их сверить с poe2db вручную."""
 import gzip
 import json
 import re
@@ -285,8 +288,19 @@ def main():
         return 0 if same else 1
     if not same:
         target.write_text(text, encoding='utf-8', newline='\n')
-    (SRC / 'current.txt').write_text(data['version'] + '\n', encoding='utf-8', newline='\n')
+    # прежние данные уходят только за новыми, прочитанными обратно, и после переключения current.txt: иначе сборка
+    # осталась бы без файла, который он называет
+    if target.read_text(encoding='utf-8') != text:
+        raise SystemExit('%s: прочитанное обратно не совпадает с записанным — current.txt и прежние данные не тронуты'
+                         % target.relative_to(PROJECT))
+    current.write_text(data['version'] + '\n', encoding='utf-8', newline='\n')
+    if current.read_text(encoding='utf-8').strip() != data['version']:
+        raise SystemExit('current.txt: прочитанное обратно не совпадает с записанным — прежние данные не тронуты')
     print('%s: %d КБ%s' % (target.relative_to(PROJECT), len(text.encode('utf-8')) // 1024, '' if same else ' — записан'))
+    for path in sorted(SRC.glob('data-*.json')):
+        if path != target:
+            path.unlink()
+            print('убран прежний файл данных: %s' % path.relative_to(PROJECT))
     return 0
 
 

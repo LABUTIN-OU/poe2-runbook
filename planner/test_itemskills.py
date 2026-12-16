@@ -16,6 +16,7 @@ sys.path.insert(0, HERE)
 import buildcheck  # noqa: E402
 import core  # noqa: E402
 import gamedata  # noqa: E402
+import granted  # noqa: E402
 import itemcopy  # noqa: E402
 
 SW = 'Приспешник скелет-воин (Skeletal Warrior)'
@@ -38,16 +39,19 @@ class ItemSkillTest(unittest.TestCase):
     def item(self, text):
         return itemcopy.identify(self.cat, itemcopy.parse(text))
 
-    def plan(self, offhand='Гремящий скипетр (Rattling Sceptre)', extra=()):
+    def plan(self, offhand='Гремящий скипетр (Rattling Sceptre)', extra=(), weapon='Увядший жезл (Withered Wand)', wear=None,
+             skill=True):
+        """План, собранный как на сервере: умения предметов — от предметов плана (granted.add), потом справка игры."""
         raw = {'title': 'проба', 'steps': STEPS, 'slots': [
             {'id': 'weapon', 'name': 'Оружие', 'wear': [{'classes': ['Wand']}]},
-            {'id': 'offhand', 'name': 'Вторая рука', 'wear': [{'classes': ['Sceptre']}]}],
-            'goals': [{'id': 'w', 'slot': 'weapon', 'title': 'Увядший жезл (Withered Wand)', 'need': 'start'},
-                      {'id': 'off', 'slot': 'offhand', 'title': offhand, 'need': 'trial'},
-                      {'id': 'sk', 'kind': 'skill', 'title': SW, 'gemFrom': 1, 'need': 'trial'},
-                      {'id': 'sup', 'kind': 'support', 'title': 'Последний вздох (Last Gasp)', 'for': 'sk', 'need': 'trial'}]
+            {'id': 'offhand', 'name': 'Вторая рука', 'wear': wear or [{'classes': ['Sceptre']}]}],
+            'goals': [{'id': 'w', 'slot': 'weapon', 'title': weapon, 'need': 'start'},
+                      {'id': 'off', 'slot': 'offhand', 'title': offhand, 'need': 'trial'}]
+            + ([{'id': 'sk', 'kind': 'skill', 'title': SW, 'gemFrom': 1, 'need': 'trial'},
+                {'id': 'sup', 'kind': 'support', 'title': 'Последний вздох (Last Gasp)', 'for': 'sk', 'need': 'trial'}]
+               if skill else [])
             + list(extra)}
-        plan, problems = core.norm_plan(gamedata.with_facts(self.cat, raw), self.cat)
+        plan, problems = core.norm_plan(gamedata.with_facts(self.cat, granted.add(self.cat, raw)), self.cat)
         self.assertEqual(problems, [])
         return plan
 
@@ -87,8 +91,11 @@ class ItemSkillTest(unittest.TestCase):
         self.assertNotIn('gemFrom', sk)                     # уровень — от предмета: стартового уровня камня нет
         # скипетров, что дают умение сами: в 1.0 — 7 (было 8: Pious Sceptre стал Chronal Sceptre с Transience — таблицы
         # игры 1.0.0.2, work/dat/reports/items-1.0.md)
-        self.assertEqual(len(sk['grantTitles']), 7)
+        self.assertEqual(len(sk['grantBases']), 7)
         self.assertEqual(sk['grantTitles'][0], 'Гремящий скипетр (Rattling Sceptre)')
+        # и уникальные скипетры, которые его дают (карточки poe2db, их заметка 2026-12-16), — после баз
+        self.assertEqual(sk['grantUniques'], ['Hand of Weeping Black', 'The Dark Defiler'])
+        self.assertEqual(sk['grantTitles'][7:], ['Рука Чёрного Плача (Hand of Weeping Black)', 'Тёмный осквернитель (The Dark Defiler)'])
         # умение с камнем — не такое
         raw = gamedata.with_facts(self.cat, {'steps': STEPS, 'goals': [{'id': 'x', 'kind': 'skill', 'title': 'Искра (Spark)'}]})
         self.assertNotIn('fromItem', raw['goals'][0])
@@ -134,7 +141,8 @@ class ItemSkillTest(unittest.TestCase):
         self.assertEqual((g['urgency'], g['locked']), ('done', True))
 
     def test_skill_of_a_worn_item_not_in_the_plan_is_shown(self):
-        plan = self.plan()
+        # в оружии плана — любой жезл: умения, которое даёт именно этот жезл, в плане нет
+        plan = self.plan(weapon='Жезлы (Wand)')
         wand = dict(self.item(WAND), grants=[{'skill': 'Chaos Bolt', 'title': 'Снаряд хаоса (Chaos Bolt)', 'level': 3}])
         run = core.Run('r', 100)
         run.events = [{'type': 'zone', 'ts': 100, 'code': 'G1_1', 'level': 1, 'name': 'G1_1', 'seed': 1}]
@@ -155,9 +163,84 @@ class ItemSkillTest(unittest.TestCase):
         got = buildcheck.item_skill_findings(self.cat, self.plan('Скипетры (Sceptre)'))
         self.assertEqual([f['level'] for f in got], ['bad'])
         self.assertIn('Гремящий скипетр', got[0]['detail'])
-        self.assertIn('«Испытание»', got[0]['text'])
+        self.assertEqual(got[0]['text'], 'Умение даёт только предмет — по плану такой предмет назван неточно')
         # скипетр, который умения не даёт, — надо править
-        self.assertEqual([lv for lv, _ in find(self.plan('Скипетр стоика (Stoic Sceptre)'))], ['bad'])
+        self.assertEqual(find(self.plan('Скипетр стоика (Stoic Sceptre)')),
+                         [('bad', 'Умение даёт только предмет — в плане нет ни одного такого предмета')])
+
+    # --- умение предмета плана: само, шаги от предмета (их слова 2026-12-15) -------------------------------------------
+    def skill_goal(self, plan, en):
+        return next((g for g in plan['goals'] if g.get('kind') == 'skill' and core.english_name(g.get('title')) == en), None)
+
+    def test_skill_of_a_plan_item_comes_by_itself(self):
+        """«они должны сами появляться когда в плане добавлен предмет»: умения скипетра и жезла плана — целями, хоть автор
+        их и не ставил; шаг «Надеть» — срок предмета."""
+        plan = self.plan(skill=False)
+        sw, bolt = self.skill_goal(plan, 'Skeletal Warrior'), self.skill_goal(plan, 'Chaos Bolt')
+        self.assertEqual((sw['id'], sw['need'], sw.get('until'), sw['fromItem']), ('skill-skeletal-warrior', 'trial', None, True))
+        self.assertEqual(sw['given'], {'kind': 'item', 'by': 'Гремящий скипетр (Rattling Sceptre)', 'auto': True})
+        self.assertEqual((bolt['need'], bolt['given']['by']), ('start', 'Увядший жезл (Withered Wand)'))
+        # любой скипетр — умения не знаем: само оно не появляется
+        self.assertIsNone(self.skill_goal(self.plan('Скипетры (Sceptre)', skill=False), 'Skeletal Warrior'))
+
+    def test_steps_of_an_item_skill_come_from_the_item(self):
+        """«надеть и снять отображать для справки … не позволять менять»: что записал автор, не берётся — шаги от предмета.
+        Скипетр сменяет «Скипетр стоика» — на этом шаге умения больше нет, а «Дисциплина» стоика приходит сама."""
+        wear = [{'classes': ['Sceptre']}, {'from': 'grim', 'classes': ['Sceptre']}]
+        stoic = {'id': 'off2', 'slot': 'offhand', 'title': 'Скипетр стоика (Stoic Sceptre)', 'use': 'grim', 'need': 'grim'}
+        plan = self.plan(extra=[stoic], wear=wear)
+        sw = self.skill_goal(plan, 'Skeletal Warrior')
+        self.assertEqual((sw['id'], sw['need'], sw['until'], sw['given']['kind']), ('sk', 'trial', 'grim', 'item'))
+        self.assertNotIn('auto', sw['given'])
+        disc = self.skill_goal(plan, 'Discipline')
+        self.assertEqual((disc['need'], disc.get('until'), disc['given']['by']), ('grim', None, 'Скипетр стоика (Stoic Sceptre)'))
+        # автор записал другие шаги — они не в счёт: шаги от скипетра
+        own = {'id': 'sk', 'kind': 'skill', 'title': SW, 'need': 'after', 'until': 'start'}
+        plan = self.plan(extra=[stoic, own], wear=wear, skill=False)
+        sw = next(g for g in plan['goals'] if g['id'] == 'sk')
+        self.assertEqual((sw['need'], sw['until']), ('trial', 'grim'))
+
+    def test_item_skill_is_never_taken_off_by_hand(self):
+        """Шаг «Снять» умения предмета — справка: «снять» на шаге его нет (снимает смена предмета), а пока предмет ещё
+        надет, умение у героя и после этого шага."""
+        wear = [{'classes': ['Sceptre']}, {'from': 'grim', 'classes': ['Sceptre']}]
+        stoic = {'id': 'off2', 'slot': 'offhand', 'title': 'Скипетр стоика (Stoic Sceptre)', 'use': 'grim', 'need': 'grim'}
+        plan = self.plan(extra=[stoic], wear=wear)
+        v = self.view(plan, zones=4, worn={'offhand/': {'item': self.item(RATTLING), 'at': 200}})
+        self.assertEqual([[d['id'] for d in c['drop']] for c in v['cards']], [[], [], [], []])
+        g = self.goal(v, 'sk')
+        self.assertEqual((g['urgency'], g['itemLevel']), ('done', 9))
+
+    def socks(self, v, gid='sk'):
+        row = next(r for r in v['holders'] if r['id'] == 'skill:' + gid)
+        return [('o' if c['open'] else 'x') + str(c['n']) + {'close': '<', 'open': '+'}.get(c['click'], '')
+                + ((':%s' % c['skill']) if c.get('skill') else '') for c in row['socks']['cols']]
+
+    def test_item_skill_sockets_follow_its_level_and_the_item(self):
+        """«логика следовала игре»: гнёзда умения предмета сразу — по уровню умения (таблица игры GrantedSkillSocketNumbers:
+        10 — три, 15 — четыре, 20 — пять); сфера добавляет их предмету — в счёт, пока надет тот же предмет."""
+        plan = self.plan()
+        rat = self.item(RATTLING)            # умение 9 уровня: два гнезда
+        v = self.view(plan, worn={'offhand/': {'item': rat, 'at': 200}})
+        self.assertEqual(self.socks(v), ['o1', 'o2', 'x3+', 'x4+', 'x5+'])
+        high = dict(rat, grants=[dict(rat['grants'][0], level=16)])      # 16 уровня: четыре гнезда сразу, их не убрать
+        v = self.view(plan, worn={'offhand/': {'item': high, 'at': 200}})
+        self.assertEqual(self.socks(v), ['o1', 'o2', 'o3:10', 'o4:15', 'x5+'])
+        # уровня на предмете не написано — по уровню предмета (правило каталога itemSkillLevel)
+        bare = dict(rat, grants=[dict(rat['grants'][0], level=None)], ilvl=40)
+        row = next(r for r in self.view(plan, worn={'offhand/': {'item': bare, 'at': 200}})['holders'] if r['id'] == 'skill:sk')
+        self.assertEqual((row['socks']['level'], row['socks']['n']), (10, 3))
+
+        def with_orb(at_item, said):
+            run = core.Run('r', 100)
+            run.events = [{'type': 'zone', 'ts': 100 + 100 * i, 'code': s['zone'], 'level': i + 1, 'name': s['zone'], 'seed': 1}
+                          for i, s in enumerate(STEPS[:2])]
+            run.worn = {'offhand/': {'item': rat, 'at': at_item}}
+            run.gem_sockets, run.gem_sockets_at = {'sk': 4}, {'sk': said}
+            return core.derive(plan, run, 1000)
+        # сферу применили к этому скипетру — 4 гнезда; надели другой скипетр позже — снова его два
+        self.assertEqual(self.socks(with_orb(200, 250)), ['o1', 'o2', 'o3<', 'o4<', 'x5+'])
+        self.assertEqual(self.socks(with_orb(300, 250)), ['o1', 'o2', 'x3+', 'x4+', 'x5+'])
 
 
 if __name__ == '__main__':

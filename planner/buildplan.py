@@ -58,6 +58,7 @@ import ascendancy
 import buildstage
 import core
 import gamedata
+import granted
 import herostats
 import itemstats
 import jewels
@@ -317,7 +318,11 @@ def gem_facts(cat, lang='ru'):
     """Справка игры об умениях для страницы «Билд»: английское имя камня умения -> {level — с какого уровня
     камня умение делают (0 — камня не делают: умение предмета или восхождения), bases — базы предметов,
     которые дают это умение сами («Русское (English)»), sockets — у умения восхождения: с какого уровня героя
-    открыто 3-е, 4-е, 5-е гнездо поддержки}. Автор этого не выбирает: страница показывает."""
+    открыто 3-е, 4-е, 5-е гнездо поддержки, ascendancy — умение даёт восхождение, persistent — умение постоянное
+    (метка игры), accepts — у мета-умения: английские имена камней умений, которые игра даёт вставить в его гнёзда,
+    enemyCap — предел уровня врагов по уровням камня (проклятия, «Морозная бомба», «Гроза»), uniques — уникальные
+    предметы, которые дают умение («Русское (English)»)}. По ascendancy, bases и persistent страница делит список умений на группы, как «Игра». Автор этого
+    не выбирает: страница показывает."""
     if not cat:
         return {}
     names = (((cat.get('lang') or {}).get(lang) or {}).get('bases')) or {}
@@ -328,14 +333,55 @@ def gem_facts(cat, lang='ru'):
             givers.setdefault(key, set()).add('%s (%s)' % (own, b['name']) if own else b.get('name'))
     out = {}
     sockets = (((cat.get('rules') or {}).get('gemSockets')) or {}).get('level') or {}
+    uniques_by_skill = {}
+    for un, urec in sorted((cat.get('uniques') or {}).items()):
+        for x in urec.get('grants') or ():
+            if isinstance(x, dict) and isinstance(x.get('skill'), str):
+                uniques_by_skill.setdefault(x['skill'], []).append(gamedata.unique_title(cat, un, lang))
     for name, rec in gamedata.fact_index(cat)['gems'].items():
         out[name] = {'level': rec['level']}
         if rec.get('ascendancy') and sockets:
             out[name]['sockets'] = dict(sockets)
+        for key in ('ascendancy', 'persistent'):
+            if rec.get(key):
+                out[name][key] = True
+        if rec.get('accepts'):
+            out[name]['accepts'] = list(rec['accepts'])
+        if rec.get('enemyCap'):
+            out[name]['enemyCap'] = rec['enemyCap']
+        # уникальные предметы, которые дают это умение (каталог uniques[имя].grants) — «Русское (English)»
+        if rec['level'] < 1 and uniques_by_skill.get(name):
+            out[name]['uniques'] = uniques_by_skill[name]
         bases = sorted(set().union(*[givers.get(k, set()) for k in rec['keys']]))
         if bases:
             out[name]['bases'] = bases
     return out
+
+
+def class_uniques(cat, lang='ru'):
+    """Уникальные предметы по классам — для списка названий слота (их заметка 2026-12-16: «умения уникальных предметов
+    сами в план не приходят»): {класс: [{name — «Русское (English)», base — база «Русское (English)» (первая из баз
+    уникального; не знаем — None), grants — [{name — умение «Русское (English)», level — уровень своего умения
+    предмета или None}]}]}; внутри класса — по названию. Только те, чьё имя есть на языке игрока."""
+    if not cat:
+        return {}
+    pack = ((cat.get('lang') or {}).get(lang) or {})
+    names = {}
+    for local, en in (pack.get('uniques') or {}).items():
+        for e in ([en] if isinstance(en, str) else en or ()):
+            names.setdefault(e, local)
+    bases, gems = pack.get('bases') or {}, pack.get('gems') or {}
+    own = lambda en, table: '%s (%s)' % (table[en], en) if table.get(en) else en          # noqa: E731
+    out = {}
+    for en, u in (cat.get('uniques') or {}).items():
+        if not u.get('class') or en not in names:
+            continue
+        base = (u.get('bases') or [None])[0]
+        out.setdefault(u['class'], []).append({
+            'name': '%s (%s)' % (names[en], en), 'base': own(base, bases) if base else None,
+            'grants': [{'name': own(x['skill'], gems), 'level': x.get('level')} for x in u.get('grants') or ()
+                       if isinstance(x, dict) and x.get('skill')]})
+    return {cls: sorted(rows, key=lambda r: r['name']) for cls, rows in out.items()}
 
 
 def class_bases(cat, lang='ru'):
@@ -428,18 +474,24 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
     if places.authored(build):
         slots = [dict(s) for s in build.get('slots') or [] if isinstance(s, dict) and s.get('id')]
     else:
-        slots = places.derive(cat, mine, plan.get('steps'))
+        # вторая рука по правилам рук: где основная рука берёт то, с чем её период не надеть, он кончается (free_hand)
+        slots = places.free_hand(cat, plan, places.derive(cat, mine, plan.get('steps')))
     table = ((cat or {}).get('stats') or {}).get('stats') or {}
     return {
         'goals': mine,
         'slots': slots,
         'classes': item_classes(cat, lang),
         'classBases': class_bases(cat),
+        # уникальные предметы по классам: в списке названий слота — своей группой (что дают — умения)
+        'classUniques': class_uniques(cat),
         # группы баз из данных игры: любая база класса и любая база класса одного рода — {класс: [{name, spec, n}]}
         'classGroups': gamedata.base_groups(cat)['rows'],
         'gems': gem_choices(cat),
         # справка игры об умениях: с какого уровня камня умение делают и какие базы дают его сами
         'gemFacts': gem_facts(cat),
+        # умения, которые дают предметы плана и узлы восхождения (granted.py): шаги — от источника, справкой; умение,
+        # которого в файле нет, страница показывает в его группе
+        'granted': granted.view(plan),
         # единица стата — в подпись цели по стату («от 75%»)
         'units': {sid: st['unit'] for sid, st in table.items() if st.get('unit')},
         # статы, число которых игра пишет со знаком «+» («от +1» — уровень умений приспешников): gamedata.plus_stats

@@ -409,7 +409,7 @@ class HeroPlanTest(Lib):
         folder = self.plans / 's-nulya'
         self.assertEqual((folder / 'route.json').read_text(encoding='utf-8'), text(tpl))
         self.assertEqual(json.loads((folder / 'build.json').read_text(encoding='utf-8')),
-                         {'version': 2, 'title': 'С нуля', 'routeId': 'campaign', 'hero': {}, 'slots': [], 'stages': [], 'goals': []})
+                         {'version': 3, 'title': 'С нуля', 'routeId': 'campaign', 'hero': {}, 'slots': [], 'stages': [], 'goals': []})
         info = {p['id']: p for p in app.library()}['s-nulya']
         self.assertEqual((info['from'], 'received' in info), ({'template': 'campaign'}, False))
         self.assertEqual(planlib.scan(self.plans)[[r['id'] for r in planlib.scan(self.plans)].index('s-nulya')]['manifest']['groups'],

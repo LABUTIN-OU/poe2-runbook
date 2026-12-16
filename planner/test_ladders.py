@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright © 2026 Sergei Labutin
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
-"""Порядок замен — порядок маршрута (ladders.order): ступени части — по сроку, части носителя — по первому сроку, без
-срока — в конце, цели вне носителей не двигаются; и что из этого видит «Игра» (core.derive: что надето, что дальше,
-номер гнезда).
+"""Порядок замен (ladders.order): у слота — порядок маршрута (ступени части — по сроку, части носителя — по первому
+сроку, без срока — в конце), у умения — порядок плана (гнёзда — по месту первого камня, камни гнезда — как записаны);
+цели вне носителей не двигаются; перевод прежнего файла билда (ladders.upgrade); и что из этого видит «Игра»
+(core.derive: что надето, что дальше, номер гнезда).
 Запуск: python -m unittest planner.test_ladders"""
 import os
 import sys
@@ -83,16 +84,46 @@ class OrderTest(unittest.TestCase):
         out = ladders.order(goals, STEPS)
         self.assertEqual(ids(out), ['p2', 'q2', 'p1', 'h2', 'q1', 'h1', 'sk', 'gem8', 'gem6', 'note'])
 
-    def test_sockets_go_by_the_first_deadline(self):
-        """Гнёзда умения — по первому сроку своих камней, замена — в своём гнезде по сроку; камень без части — сам себе
-        гнездо; камни разных умений не смешиваются, камень без своего умения не двигается."""
-        goals = [{'id': 'sk', 'kind': 'skill', 'title': 'Умение'},
-                 sup('late', 'sk', 'p', 'd'), sup('early', 'sk', 'q', 'b'), sup('early-2', 'sk', 'q', 'e'),
-                 sup('loose', 'sk', None, 'a'), sup('undated', 'sk', None),
-                 {'id': 'sk2', 'kind': 'skill', 'title': 'Другое'}, sup('o1', 'sk2', None, 'e'), sup('o2', 'sk2', None, 'a'),
-                 sup('orphan', 'nobody', None, 'a')]
-        out = ladders.order(goals, STEPS)
-        self.assertEqual(ids(out), ['sk', 'loose', 'early', 'early-2', 'late', 'undated', 'sk2', 'o2', 'o1', 'orphan'])
+    # их решение 2026-12-15: камни поддержки планируют по важности — гнёздами по порядку, а не по шагам
+    SOCKETS = [{'id': 'sk', 'kind': 'skill', 'title': 'Умение'},
+               sup('late', 'sk', 'p', 'd'), sup('early', 'sk', 'q', 'b'), sup('early-2', 'sk', 'q', 'e'),
+               sup('loose', 'sk', None, 'a'), sup('undated', 'sk', None),
+               {'id': 'sk2', 'kind': 'skill', 'title': 'Другое'}, sup('o1', 'sk2', None, 'e'), sup('o2', 'sk2', None, 'a'),
+               sup('orphan', 'nobody', None, 'a')]
+
+    def test_sockets_go_in_plan_order(self):
+        """Гнёзда умения — в порядке плана: по месту первого своего камня, камни гнезда — как записаны; срок на порядок не
+        влияет; камень без части — сам себе гнездо; камни разных умений не смешиваются, камень без своего умения не
+        двигается."""
+        out = ladders.order(self.SOCKETS, STEPS)
+        self.assertEqual(ids(out), ['sk', 'late', 'early', 'early-2', 'loose', 'undated', 'sk2', 'o1', 'o2', 'orphan'])
+        # камни одного гнезда, записанные вразбивку, встают вместе — на место первого из них
+        mixed = [{'id': 'sk', 'kind': 'skill', 'title': 'Умение'}, sup('a1', 'sk', 'a'), sup('b1', 'sk', 'b'),
+                 sup('a2', 'sk', 'a'), {'id': 'gold', 'title': 'Золото'}, sup('b2', 'sk', 'b')]
+        self.assertEqual(ids(ladders.order(mixed, STEPS)), ['sk', 'a1', 'a2', 'b1', 'gold', 'b2'])
+
+    def test_old_build_keeps_the_order_it_was_shown_in(self):
+        """Файл билда до плана по порядку (version 2): камни встают так, как их показывали по срокам (гнёзда — по первому
+        сроку, замена — по сроку), сроков у них больше нет; записанные ступени уровня камня уходят; цели слота и прочие
+        не трогаются; версия — новая. Новый файл (version 3) не переводится; повторный перевод ничего не меняет."""
+        slot = stat('m1', 'minion', 1, 'b')
+        goals = self.SOCKETS[:6] + [{'id': 'gem8', 'kind': 'gem', 'part': 'level', 'for': 'sk', 'title': '8', 'need': 'e'},
+                                    slot] + self.SOCKETS[6:]
+        build = {'version': 2, 'title': 'Билд', 'goals': goals}
+        before = [dict(g) for g in goals]
+        out = ladders.upgrade(build, STEPS)
+        self.assertEqual(ids(out['goals']), ['sk', 'loose', 'early', 'early-2', 'late', 'undated', 'm1', 'sk2', 'o2', 'o1',
+                                             'orphan'])
+        self.assertEqual([g for g in out['goals'] if g.get('kind') == 'support' and 'need' in g], [])
+        self.assertEqual((out['version'], out['title'], out['goals'][6]), (ladders.GEMS_BY_PLAN, 'Билд', slot))
+        self.assertEqual(goals, before)                                  # исходный файл не меняется
+        # в новом виде порядок плана держится: перевод уже не нужен
+        self.assertIs(ladders.upgrade(out, STEPS), out)
+        self.assertEqual(ids(ladders.order(out['goals'], STEPS)), ids(out['goals']))
+        # файл без версии — тоже прежний; без целей — только новая версия; не словарь — как есть
+        self.assertEqual(ids(ladders.upgrade({'goals': goals}, STEPS)['goals']), ids(out['goals']))
+        self.assertEqual(ladders.upgrade({'version': 2}, STEPS), {'version': ladders.GEMS_BY_PLAN})
+        self.assertIsNone(ladders.upgrade(None, STEPS))
 
     def test_tolerates_odd_input(self):
         self.assertIsNone(ladders.order(None, STEPS))
@@ -138,17 +169,17 @@ class GameTest(unittest.TestCase):
         p = self.minion(view)
         self.assertEqual((p['have']['id'], p['next'], p['gap']), ('m3', None, 0))
 
-    def test_socket_numbers_on_the_page_follow_the_route(self):
-        """Места камней поддержки на странице и «гнездо N» в плане умения — по первому сроку гнезда."""
+    def test_socket_numbers_on_the_page_follow_the_plan(self):
+        """Места камней поддержки на странице и «гнездо N» в плане умения — в порядке плана, а не по срокам."""
         raw = {'steps': STEPS, 'slots': [],
                'goals': [{'id': 'sk', 'kind': 'skill', 'title': 'Умение', 'need': 'a'},
                          sup('late', 'sk', 'p', 'c'), sup('early', 'sk', 'q', 'b'), sup('early-2', 'sk', 'q', 'e')]}
         view, problems = at_step(raw, 'a')
         self.assertEqual(problems, [])
         row = next(h for h in view['holders'] if h['id'] == 'skill:sk')
-        self.assertEqual([p['chain'] for p in row['parts']], [['early', 'early-2'], ['late']])
+        self.assertEqual([p['chain'] for p in row['parts']], [['late'], ['early', 'early-2']])
         self.assertEqual([(t['where'], t['id']) for t in row['timeline'] if t['id'] != 'sk'],
-                         [('гнездо 1', 'early'), ('гнездо 2', 'late'), ('гнездо 1', 'early-2')])
+                         [('гнездо 2', 'early'), ('гнездо 1', 'late'), ('гнездо 2', 'early-2')])
 
 
 if __name__ == '__main__':

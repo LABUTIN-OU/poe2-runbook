@@ -23,6 +23,15 @@ skills.json — {GrantedEffects.Id: запись}: все строки GrantedEf
 приспешников читает build_damage), ключи по sorted().
   active_skill.types          ActiveSkillType.Id по ActiveSkills.ActiveSkillTypes (GrantedEffects.ActiveSkill; нет
                               умения — нет active_skill: так у камней поддержки)
+  support_gem                 у поддержки (GrantedEffects.IsSupport) — какие умения она поддерживает: allowed_types и
+                              excluded_types — ActiveSkillType.Id по AllowedActiveSkillTypes и ExcludedActiveSkillTypes,
+                              как в таблице: выражение в обратной польской записи (AND, OR, NOT — тоже строки
+                              ActiveSkillType); пусто — None, как у repoe-fork. По ним сборщик знает, какие камни умений
+                              принимают гнёзда мета-умения (build.meta_accepts)
+  level_caps                  своё поле (у repoe-fork его нет): предел уровня врагов по уровням камня — свойства CAP_STATS
+                              («Проклятие не накладывается на врагов выше N уровня»), какие у умения есть в
+                              GrantedEffectStatSetsPerLevel: {свойство: {уровень камня: N}}; 0 — предела нет. Число зависит
+                              от уровня камня, поэтому в static.stats его нет
   static.reservations.spirit  GrantedEffectsPerLevel.Reservation (строки с GrantedEffect = это умение), когда оно одно на
                               всех уровнях и не 0
   per_level[N].reservations.spirit  то же по уровню Level = N, когда оно по уровням разное: только уровни, где не 0
@@ -78,7 +87,8 @@ TABLES = {
     'GemTags': ('Id',),
     'BaseItemTypes': ('Id', 'Name'),
     'SupportGems': ('SkillGem', 'Icon'),
-    'GrantedEffects': ('Id', 'ActiveSkill', 'StatSet', 'AdditionalStatSets'),
+    'GrantedEffects': ('Id', 'IsSupport', 'AllowedActiveSkillTypes', 'ExcludedActiveSkillTypes', 'ActiveSkill', 'StatSet',
+                       'AdditionalStatSets'),
     'GrantedEffectsPerLevel': ('GrantedEffect', 'Level', 'Reservation'),
     'GrantedEffectStatSets': ('Id', 'Label', 'ImplicitStats', 'ConstantStats', 'ConstantStatsValues'),
     'GrantedEffectStatSetsPerLevel': ('StatSet', 'GemLevel', 'AdditionalStats', 'AdditionalStatsValues'),
@@ -95,7 +105,11 @@ SUPPORT = 1
 # поля, которые читает сборщик: по ним сверка с выгрузкой repoe-fork (diff_gems, diff_skills)
 GEM_FIELDS = ('name', 'gem_type', 'color', 'crafting_level', 'requirement_weights', 'tags', 'grants_skills',
               'icon_dds_file')
-SKILL_FIELDS = ('types', 'spirit', 'stat_sets', 'labels', 'reserve_stats')
+SKILL_FIELDS = ('types', 'spirit', 'stat_sets', 'labels', 'reserve_stats', 'support')
+# предел уровня врагов, на которых действует умение, — по уровням камня (level_caps): проклятия, восприимчивость
+# «Морозной бомбы», Промокание «Грозы»
+CAP_STATS = ('skill_curses_cannot_apply_to_targets_above_level', 'frost_bomb_exposure_does_not_apply_to_enemies_of_level_higher_than_X',
+             'thunderstorm_wet_debuff_cannot_apply_to_targets_above_level')
 RESERVE_STATS = ('first_X_minions_have_0_base_spirit_reservation', 'skill_desired_amount_override',
                  'skill_desired_initial_amount')       # что из static.stats берёт gem_reserve сборщика
 
@@ -256,6 +270,10 @@ def gems_from_tables(t):
             rec['active_skill'] = {'types': [x['Id'] for x in refs('ActiveSkillType', act['ActiveSkillTypes'],
                                                                      'ActiveSkills, строка %d, ActiveSkillTypes'
                                                                      % act['_index'])]}
+        if r['IsSupport']:
+            rec['support_gem'] = {
+                name: [x['Id'] for x in refs('ActiveSkillType', r[col] or [], where + ', ' + col)] or None
+                for name, col in (('allowed_types', 'AllowedActiveSkillTypes'), ('excluded_types', 'ExcludedActiveSkillTypes'))}
         per = levels.get(r['_index'], {})
         rec['per_level'], rec['static'] = {}, {}
         if per and len(set(per.values())) == 1:
@@ -265,6 +283,15 @@ def gems_from_tables(t):
             rec['per_level'] = {str(lv): {'reservations': {'spirit': n}} for lv, n in sorted(per.items()) if n}
         sets = ([r['StatSet']] if r['StatSet'] is not None else []) + list(r['AdditionalStatSets'] or [])
         rec['stat_sets'] = [stat_set(k, where + ', StatSet / AdditionalStatSets') for k in sets]
+        caps = {}
+        for k in sets:
+            for row in set_levels.get(k, ()):
+                for k2, v in zip(row['AdditionalStats'] or [], row['AdditionalStatsValues'] or []):
+                    name = stat_id(k2, where + ', GrantedEffectStatSetsPerLevel')
+                    if name in CAP_STATS and _int(row['GemLevel']) and _int(v):
+                        caps.setdefault(name, {})[row['GemLevel']] = v
+        if caps:
+            rec['level_caps'] = {n: {str(lv): caps[n][lv] for lv in sorted(caps[n])} for n in sorted(caps)}
         rec['stats'] = {}
         skills[r['Id']] = rec
     return ({k: gems[k] for k in sorted(gems)}, {k: skills[k] for k in sorted(skills)})
@@ -314,6 +341,9 @@ def check_gems(gems, skills):
     active = [s for s in skills.values() if s.get('active_skill')]
     if sum(1 for s in active if 'HasReservation' in s['active_skill']['types']) < 20:
         out.append('умений с меткой HasReservation меньше 20 — метки умений прочитаны не так')
+    # у поддержки, которая поддерживает не всё подряд, в таблице есть разрешённые метки: их мало — столбец прочитан не так
+    if sum(1 for s in skills.values() if (s.get('support_gem') or {}).get('allowed_types')) < 100:
+        out.append('поддержек с разрешёнными метками меньше 100 — столбец AllowedActiveSkillTypes прочитан не так')
     spirit = [s for s in skills.values() if (s.get('static') or {}).get('reservations') or s.get('per_level')]
     if len(spirit) < 30:
         out.append('умений с резервом духа %d — меньше 30' % len(spirit))
@@ -365,7 +395,8 @@ def skill_view(s):
     return {'types': ((s.get('active_skill') or {}).get('types')) or [], 'spirit': spirit_of(s),
             'stat_sets': [ss.get('id') for ss in s.get('stat_sets') or ()],
             'labels': [(ss.get('label') or [None])[0] for ss in s.get('stat_sets') or ()],
-            'reserve_stats': reserve_stats(s)}
+            'reserve_stats': reserve_stats(s),
+            'support': [(s.get('support_gem') or {}).get(k) or [] for k in ('allowed_types', 'excluded_types')]}
 
 
 def diff_gems(ours, theirs, fields=GEM_FIELDS):

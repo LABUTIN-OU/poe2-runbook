@@ -296,6 +296,10 @@ class ServerTest(unittest.TestCase):
              'stats': {'order': [], 'sum': ['life', 'res_cold'], 'tie': []}},
             {'id': 'es', 'from': 'maps', 'name': 'Карты', 'tree': 'late', 'kind': 'int_armour', 'attrs': [], 'stats': maps}],
             json.loads(BUILD)['tree'], ['version', 'title', 'slots', 'stages', 'tree', 'goals']))
+        # файл прежнего вида (камни поддержки по срокам) записан — версия у него новая; целей перевод не поменял, их
+        # короткая запись осталась как была
+        self.assertEqual((data['version'], data['goals']), (3, []))
+        self.assertIn('"goals": []', text)
         self.assertNotIn('\n', text.replace('\r\n', ''))                       # переводы строк файла сохранены
         self.assertEqual(len(list((Path(self.tmp.name) / 'backup').glob('build.build-*.json'))), 1)
         # план перечитан: этапы действуют, страница их видит
@@ -576,12 +580,15 @@ class GoalServerTest(unittest.TestCase):
         if not self.app.catalog or not self.app.catalog.get('stats'):
             self.skipTest('каталог данных игры не собран')
         d = self.app.build_view()
-        self.assertEqual((d['problems'], len(d['goals']), d['taken']), ([], 6, ['hero-7']))
+        # файл билда прежнего вида (камни поддержки по срокам): страница получает его переведённым (ladders.upgrade) — у
+        # камня поддержки срока нет, записанной ступени уровня камня («3 к Клирфеллу») нет: уровень программа ведёт сама
+        self.assertEqual((d['problems'], [g['id'] for g in d['goals']], d['taken']),
+                         ([], ['sceptre', 'sceptre-spirit', 'skill-bomb', 'support-area', 'gold'], ['hero-7']))
+        self.assertNotIn('need', d['goals'][3])
         self.assertIn({'name': 'Гремящий скипетр (Rattling Sceptre)', 'gear': 'Sceptre', 'level': 1, 'icon': 'art-sceptre01'}, d['classBases']['Sceptre'])
         self.assertIn({'name': 'Морозная бомба (Frost Bomb)', 'level': 1}, d['gems']['skills'])
         goals = d['goals']
-        goals[3]['need'] = 'maps'                                           # срок поддержки перенесён
-        goals.insert(5, {'id': 'gem4-bomb', 'kind': 'gem', 'group': 'Навыки', 'part': 'level', 'title': '4', 'for': 'skill-bomb', 'need': 'maps'})
+        goals[3]['need'] = 'maps'                                           # камню поддержки поставлен срок («⋯»)
         goals = [g for g in goals if g['id'] != 'sceptre']                  # вещь убрана
         goals = [g for g in goals if g['id'] != 'sceptre-spirit']
         before = self.build.read_bytes().decode('utf-8')
@@ -589,22 +596,23 @@ class GoalServerTest(unittest.TestCase):
         self.assertEqual((ok, problems), (True, []))
         text = self.build.read_bytes().decode('utf-8')
         data = json.loads(text)
-        self.assertEqual([g['id'] for g in data['goals']], ['skill-bomb', 'support-area', 'gem3-bomb', 'gem4-bomb', 'gold'])
+        self.assertEqual([g['id'] for g in data['goals']], ['skill-bomb', 'support-area', 'gold'])
         self.assertEqual(data['goals'][1]['need'], 'maps')
-        # файл был старого вида (слоты записал автор): вместе с целями он переписан в новый — слотов в нём нет, это
-        # места игры (places), цели стоят в них
+        # файл был старого вида (слоты записал автор, камни по срокам): вместе с целями он переписан в новый — слотов в
+        # нём нет, это места игры (places), цели стоят в них; версия файла — новая: срок камня теперь записан автором
         was = json.loads(before)
-        self.assertEqual({k: v for k, v in data.items() if k not in ('goals', 'slots')}, {k: v for k, v in was.items() if k not in ('goals', 'slots')})
-        self.assertEqual(data['slots'], [])
+        keep = ('goals', 'slots', 'version')
+        self.assertEqual({k: v for k, v in data.items() if k not in keep}, {k: v for k, v in was.items() if k not in keep})
+        self.assertEqual((data['slots'], was['version'], data['version']), ([], 2, 3))
         self.assertNotIn('\n', text.replace('\r\n', ''))                       # переводы строк файла сохранены
         self.assertEqual(len(list((Path(self.tmp.name) / 'backup').glob('build.build-*.json'))), 1)
-        # план перечитан: страница маршрута видит новый срок и новую ступень уровня
+        # план перечитан: страница маршрута видит срок камня; файл нового вида больше не переводится — срок остаётся
         view = self.app.view()
         self.assertEqual(self.app.plan_problems, [])
-        self.assertEqual({g['id']: g['need'] for g in self.app.plan['goals'] if g['id'] in ('support-area', 'gem4-bomb')},
-                         {'support-area': 'maps', 'gem4-bomb': 'maps'})
-        # цели шага страница забега берёт по сроку целей: обе стоят на шаге «Выход на карты»
-        self.assertTrue({'support-area', 'gem4-bomb'} <= {g['id'] for g in view['cards'][2]['goals']})
+        self.assertEqual({g['id']: g.get('need') for g in self.app.plan['goals'] if g['id'] == 'support-area'},
+                         {'support-area': 'maps'})
+        # цели шага страница забега берёт по сроку целей: камень стоит на шаге «Выход на карты»
+        self.assertIn('support-area', {g['id'] for g in view['cards'][2]['goals']})
         self.assertNotIn('gates', view['cards'][0])
         # этапы и цели можно прислать вместе
         ok, problems = self.app.save_build({'stages': self.app.build_view()['stages'], 'goals': self.app.build_view()['goals']})

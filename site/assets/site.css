@@ -302,9 +302,11 @@ blockquote p,.page blockquote p{margin:0}
   .brand img{width:22px;height:22px}
   .btn-s{padding:7px 8px}
 }
-/* разделов в шапке два («Боссы», «Эмоции»): в узком окне рядом с именем программы, языком и кнопкой они не помещаются
-   и уходят второй строкой под имя — на всех страницах. Шапка становится выше: якоря страницы отступают на её высоту */
-@media (max-width:600px){
+/* разделов в шапке четыре («Боссы», «Эмоции», «Уникальные», «Свойства»): в окне уже 720 px рядом с именем программы,
+   языком и кнопкой они помещаются не на всех языках (немецкий — от 700) и уходят второй строкой под имя — на всех
+   страницах. Шапка становится выше (85 вместо 53): якоря страницы отступают на её высоту; та же граница — в boss.css
+   (--bar-h, якоря ударов и строк «Карт») и uniques.css (строки таблиц) */
+@media (max-width:720px){
   .bar-in{flex-wrap:wrap;justify-content:flex-start;height:auto;padding-top:10px;padding-bottom:9px;gap:7px 16px}
   .bar-nav{display:contents}
   .langs{order:1;margin-left:auto}
@@ -313,4 +315,11 @@ blockquote p,.page blockquote p{margin:0}
   .nav-link{order:3}
   .page [id]{scroll-margin-top:100px}      /* строки таблиц разделов — в boss.css: он идёт после этого файла */
 }
+/* самые узкие телефоны: четыре ссылки разделов во второй строке шапки чуть мельче и теснее — встают в одну строку
+   (высота строки та же: шапка — те же 85 px, что в boss.css) */
+@media (max-width:380px){
+  .bar-in{column-gap:12px}
+  .nav-link{font-size:13px;line-height:21px}
+}
+@media (max-width:345px){.nav-link{font-size:12px}}
 @media print{.bar{position:static}}

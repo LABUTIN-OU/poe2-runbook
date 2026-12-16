@@ -531,6 +531,8 @@ class Desk:
             self.keys[slot] = self.ref_place(slot)
         # мир после средств «Нужд» (раздел 10, поправка 1): им меряют «Слоты» и ответ надетому — after_core
         self._memo, self._taken, self._world, self._core_after = grow, taken, None, None
+        # места, что «Нужды» отдали новому предмету (world_of), и ядра ответа надетому на них — без нового предмета (worn_core)
+        self._world_new, self._core_kept = set(), {}
         self._msig = None       # подпись того, от чего зависит ответ дешёвого пути (memo_sig)
         # места, чьи вещи уходят вместе с предметом (строка руки swap — поправка 5 ведущей): у копии Desk.for_gone; копии —
         # по набору мест
@@ -880,7 +882,7 @@ class Desk:
         Сфера возвышения, ловля), и вместо «Готово на сейчас» / «Пока нечем»; раскрытие и верный шаг ядра (сущность, Сфера
         царей) — раньше неё; «Не вкладывать» и «на замену» её не называют (К3: руна — тоже вложение). Шаг руны или None."""
         if a is None:
-            a = self.after_core().answer(slot, key, self.world_item(key, item))
+            a = self.worn_core(key).answer(slot, key, self.world_item(key, item))
         if not a or a.get('kind') not in ('next', 'yes', 'done', 'wait'):
             return None
         s = a.get('step') or {}
@@ -890,21 +892,26 @@ class Desk:
         return self.fix_step(f) if f else None
 
     def grow_rune_of(self, key, item, cur):
-        """Задание 38, 2а: руна роста в гнездо предмета item места key (мир cur): стат — первый по списку слота, который
-        поднимает какая-нибудь вставка, что падает (insert_falls), по уровню годится и этому классу встаёт (тот же перебор,
-        что Core.rune_above / grow_rune), и которому руна ещё нужна (ответ ведущей 05.12): без предела — всегда, с пределом —
-        пока ниже предела; не отменённый планом и не нужда с низшим приоритетом. Руна — сильнейшая по приросту стата героя
-        (со вставками; у стата с пределом — до предела). (стат, руна, предмет с ней, стат героя до, после) или None."""
+        """Задание 38, 2а: руна роста в гнездо предмета item места key (мир cur): вставка, что падает (insert_falls), по
+        уровню годится и этому классу встаёт (тот же перебор, что Core.rune_above / grow_rune), и поднимает стат списка
+        слота, которому руна ещё нужна (ответ ведущей 05.12): без предела — всегда, с пределом — пока ниже предела; не
+        отменённый планом и не нужда с низшим приоритетом. Выбор — по списку слота: сначала место стата выше (levels);
+        статы одного места («складываются») решает общий счёт — польза вставки мерой сравнения (Core.gain, как
+        rune_above), а не их порядок; равный счёт — порядок списка. Стат руны — её стат на этом месте с наибольшим
+        приростом (у стата с пределом — до предела). (стат, руна, предмет с ней, стат героя до, после) или None."""
         core = self.core
         slot = self.slot_of_key(key)
         levels = core.levels(slot) if core.lists else {s: 0 for s in core.want_of(slot)}
+        order = {s: n for n, s in enumerate(levels)}
         t0, caps = self.totals(cur)
         moot = self.moot()
-        grow = sorted((lv, s) for s, lv in levels.items() if s not in core.late and s not in moot
-                      and (caps.get(s) is None or (t0.get(s) or 0) < caps[s] - EPS))
+        grow = [s for s in levels if s not in core.late and s not in moot
+                and (caps.get(s) is None or (t0.get(s) or 0) < caps[s] - EPS)]
         if not grow:
             return None
-        best = {}
+        judge = self.worn_core(key)
+        base = judge.with_inserts(item)
+        best = None
         for a in (self.cat.get('augments') or {}).values():
             if a.get('type') not in ('Rune', 'SoulCore') or not a.get('name') or not self.insert_falls(a['name']):
                 continue
@@ -913,23 +920,28 @@ class Desk:
             body = self._rune_body(a['name'], item)
             if not body:
                 continue
-            hits = [s for _lv, s in grow if set(body.get('stats') or ()) & (core.ids.get(s) or set())]
+            hits = [s for s in grow if set(body.get('stats') or ()) & (core.ids.get(s) or set())]
             if not hits:
                 continue
             new = rune_swap(self.cat, item, None, body)
             if new is None:
                 continue
             t1 = self.totals(dict(cur, **{key: new}))[0]
+            got = []
             for s in hits:
                 a0, a1 = t0.get(s) or 0, t1.get(s) or 0
                 d = min(a1, caps[s]) - min(a0, caps[s]) if caps.get(s) is not None else a1 - a0
-                if d > EPS and (s not in best or d > best[s][0]):
-                    best[s] = (d, a['name'], new, itemstats._number(t0.get(s) or 0), itemstats._number(t1.get(s) or 0))
-        for _lv, s in grow:
-            if s in best:
-                _d, name, new, x0, x1 = best[s]
-                return s, name, new, x0, x1
-        return None
+                if d > EPS:
+                    got.append((levels[s], -d, order[s], s))
+            if not got:
+                continue
+            lv = min(g[0] for g in got)
+            _lv, _d, n, s = min(g for g in got if g[0] == lv)
+            g = judge.gain(slot, key, judge.with_inserts(new), base)
+            rank = (lv, craftcore.Core.order_key(g), n)
+            if best is None or rank < best[0]:
+                best = (rank, s, a['name'], new, itemstats._number(t0.get(s) or 0), itemstats._number(t1.get(s) or 0))
+        return best[1:] if best else None
 
     def find_sure(self, slot):
         """К4: «наверняка» строки «Поиска» слота (find_of: state sure) — без её счёта: белый предмет базы, что «Поиск»
@@ -1870,7 +1882,9 @@ class Desk:
         else:
             ok = [b for b in bases if (b.get('level') or 1) <= self.ilvl] or bases
             base = min(ok, key=lambda b: ((b.get('level') or 1), b['name'])) if ok else None
-        page = craftplan.page_of(self.cat, base) if base else None
+        # страница слота (задание 4 работы «Возможные свойства»): у базы, которую строка называет по защите, — её; иначе
+        # годится любая база набора — ступени, что бывают хоть на одной из них (base — лишь одна из многих)
+        page = craftplan.page_of(self.cat, base, None if fact else bases) if base else None
         if not page:
             return None
         # базу называет план (у слота мало баз); у слота самоцветов вид — не поле автора (кусок 2: программа сама называет
@@ -2331,7 +2345,7 @@ class Desk:
         # откуда придёт улучшение (раздел 10, поправка 1): шаг РОСТА самого предмета в мире после «Нужд» (их средство
         # своим шагом не считается — оно первой строкой) или новая база — тем же миром
         core = self.after_core()
-        item_a = self.world_item(key, item) if item else None
+        item_a = self.planned_item(key, item) if item else None
         own = a = None
         if item and not item.get('corrupted') and item.get('rarity') in ('normal', 'magic', 'rare'):
             a = core.answer(slot, key, item_a)
@@ -3258,9 +3272,9 @@ class Desk:
             lines = self.page_lines(self.outcome_lines(st, self.pre_step(item, pre[0])))
         else:
             used = self.world_item(key, item)
-            s = (self.after_core().answer(slot, key, used) or {}).get('step') or {}
+            s = (self.worn_core(key).answer(slot, key, used) or {}).get('step') or {}
             p = 1.0 if s.get('sure') else (s.get('pTop', s.get('p')) or 0.0)
-            ctx = self.then_ctx(slot, key, item, s, self.after_core(), used) if s.get('act') else None
+            ctx = self.then_ctx(slot, key, item, s, self.worn_core(key), used) if s.get('act') else None
             nxt = ctx[0] if ctx else None
             if nxt:
                 later = self.step_row(nxt)
@@ -3274,7 +3288,7 @@ class Desk:
                     p = max(p, s['p'])
                 # задание 33, А.5: строки — те же, что у окна надетого (why_rows): у верного шага — «даёт …» и
                 # «наверняка», ступени ниже верхней — приглушённо (mut)
-                lines = self.page_lines(self.outcome_lines(st, s, self.stat_lines(s, slot, key, used, self.after_core())))
+                lines = self.page_lines(self.outcome_lines(st, s, self.stat_lines(s, slot, key, used, self.worn_core(key))))
         if not lines:
             lines = [{'text': (then or st).get('aim'), 'odds': (then or st).get('odds')}]
         return {'tool': st.get('tool'), 'aim': st.get('aim'), 'odds': st.get('odds'), 'icons': st.get('icons') or [],
@@ -4961,7 +4975,7 @@ class Desk:
             rep = self.replace_answer(slot, None)
             if rep is not None:
                 return rep
-        a = (self.after_core().answer(slot, key, self.world_item(key, item)) if is_worn
+        a = (self.worn_core(key).answer(slot, key, self.world_item(key, item)) if is_worn
              else self.core.answer(slot, key, item))
         if a is None:
             return None
@@ -4992,14 +5006,14 @@ class Desk:
             if kind == 'wait':
                 return self.with_seek({'kind': 'wait', 'tag': tr('Крафт'), 'answer': tr('Пока нечем'),
                                        'why': self.wait_words(a)}, seek)
-            mine = (self.world_item(key, item), self.after_core()) if is_worn else (item, self.core)
+            mine = (self.world_item(key, item), self.worn_core(key)) if is_worn else (item, self.core)
             return self.with_seek({'kind': 'done', 'tag': tr('Крафт'), 'answer': tr('Готово на сейчас'),
                                    'why': self.done_words(a, slot, key, *mine)}, seek)
         h = h or (None if is_worn else self.path_hole(key, a))
         s = a['step']
         row = self.step_row(s)
         # исходы по одному стату (задание 20) — тем ядром и на том предмете, что посчитали шаг
-        core, used = (self.after_core(), self.world_item(key, item)) if is_worn else (self.core, item)
+        core, used = (self.worn_core(key), self.world_item(key, item)) if is_worn else (self.core, item)
         ctx = self.then_ctx(slot, key, item, s, core, used)
         nxt = ctx[0] if ctx else None
         if s['act'] == 'regal' and slot in self.slot_places:
@@ -5132,7 +5146,7 @@ class Desk:
         out['verdict'] = verdict
         if hand.get('state') in ('no', 'swap'):
             out['hand'] = {'state': hand['state'], 'why': hand.get('why'), 'line': hand.get('line')}
-        core = self.after_core() if is_worn else self.core
+        core = self.worn_core(key) if is_worn else self.core
         item_c = self.world_item(key, item) if is_worn else item
         a = core.answer(slot, key, item_c) if thing and self.held(slot, item) else None
         pre = self.worn_pre(key, item) if is_worn else []
@@ -5845,9 +5859,29 @@ class Desk:
                 'base': self.game.base(white['base_en']) or sb['base'], 'sb': sb, 'essence': ess, 'gains': gains}
 
     def world_item(self, key, item):
-        """Надетый предмет места key после средств «Нужд» (руна в гнездо, замена руны, сущность) — или он сам."""
+        """Надетый предмет места key после средств «Нужд» (руна в гнездо, замена руны, сущность) — или он сам. Место,
+        которое «Нужды» отдали новому предмету, — сам надетый: новый предмет — другая вещь, не он после шагов."""
+        self.needs()
+        if key in self._world_new:
+            return item
+        return (self._world or {}).get(key) or item
+
+    def planned_item(self, key, item):
+        """Что будет на месте key после средств «Нужд»: надетый после их шагов или новый предмет, которому «Нужды» отдали
+        место (строка «Слотов» говорит о слоте — и о вещи, что встанет на него), — или сам надетый."""
         self.needs()
         return (self._world or {}).get(key) or item
+
+    def worn_core(self, key):
+        """Ядро ответа надетому месту key: мир после средств «Нужд» (after_core). Место, которое «Нужды» отдали новому
+        предмету, — в том же мире, но на нём надетое: иначе ядро сочло бы надетым новый предмет и мерило бы шаги на нём."""
+        self.needs()
+        if key not in self._world_new:
+            return self.after_core()
+        if key not in self._core_kept:
+            world = {k: v for k, v in (self._world or {}).items() if k != key}
+            self._core_kept[key] = craftcore.Core(self, self._taken, world=world) if world else self.core
+        return self._core_kept[key]
 
     def after_core(self):
         """Ядро в мире после средств «Нужд» (задание 8, раздел 10, поправка 1; основное задание, §3: «Слоты» и шаги считают
@@ -5870,10 +5904,12 @@ class Desk:
                                              self.essenced(item, f.get('rec')) if f['what'] == 'essence' else None)
             if new is not None:
                 out[f['key']] = new
+        self._world_new = set()
         for w in (w for ways in plan['news'].values() for w in ways):
             new = self.new_item(w)
             if new is not None and w.get('key'):
                 out[w['key']] = new
+                self._world_new.add(w['key'])
         return out
 
     def essenced(self, item, rec):

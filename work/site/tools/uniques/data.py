@@ -14,7 +14,10 @@
       names.py из таблиц игры): уникальный игры, которого в таблице вики нет, стоит с пробелом «источник пока не записан»;
   названия баз, классов предметов, Сферы удачи и предзнаменований — языковые слои каталога (таблицы игры);
   имена боссов и мест — пакеты названий каталога; источники — src/uniques/sources.json.
-Чего нет ни в одном источнике, остаётся видимым пробелом: предмет стоит в таблице без строк свойств."""
+Чего нет ни в одном источнике, остаётся видимым пробелом: предмет стоит в таблице без строк свойств.
+Прежнее убирается само, когда новый файл данных записан и прочитан обратно тем же: файлы данных другой версии игры
+(страницы берут данные по current.txt) и файлы вики старше самых новых (данные собираются по самым новым); убранное
+называется строкой вывода."""
 import gzip
 import json
 import re
@@ -56,6 +59,24 @@ def newest(pattern):
     if not found:
         raise SystemExit('нет файла %s в %s' % (pattern, SRC))
     return found[-1]
+
+
+def drop_previous(path, text, version):
+    """Убрать прежние файлы раздела, которых больше никто не читает: файлы данных другой версии игры и файлы вики старше
+    самых новых. Только когда новый файл данных и current.txt прочитаны обратно тем же, что записано."""
+    back = path.read_text(encoding='utf-8')
+    if back != text or json.loads(back).get('version') != version or \
+            (SRC / 'current.txt').read_text(encoding='utf-8').strip() != version:
+        raise SystemExit('%s или current.txt не прочитались обратно тем же — прежние файлы не убраны' % path.name)
+    gone = [p for p in sorted(SRC.glob('data-*.json')) if p != path]
+    for kind in ('uniques', 'bases'):
+        used = newest('wiki-%s-*.txt' % kind)
+        gone += [p for p in sorted(SRC.glob('wiki-%s-*.txt' % kind))
+                 if re.fullmatch(r'wiki-%s-\d{4}-\d{2}-\d{2}\.txt' % kind, p.name) and p.name < used.name]
+    for p in gone:
+        p.unlink()
+    if gone:
+        print('убраны прежние файлы раздела: ' + ', '.join(p.name for p in gone))
 
 
 def numbers(version):
@@ -486,6 +507,7 @@ def main():
             {'about': 'Базы вне каталога игры, на которых стоят уникальные предметы: выжимка из catalog/sources/<версия>/base_items.json '
                       '(в открытый репозиторий сырая таблица не идёт). Пишет data.py; руками не править.',
              'version': game.version, 'bases': extra}, ensure_ascii=False, indent=1), encoding='utf-8', newline='\n')
+    drop_previous(SRC / ('data-%s.json' % game.version), text, game.version)
 
     ways = {w: sum(u['way'] == w for u in uniques) for w in ('orb', 'drop', 'source')}
     white = [b for b in bases.values() if b['white']]

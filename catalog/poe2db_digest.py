@@ -29,10 +29,15 @@ Id игры у обычных и очернённых свойств стран�
   С таким «весом» шанс поймать новое свойство был бы около нуля, а шансы остальных завышены. ПАПКА — выжимка прежней
   версии: вес берётся у прежнего свойства с тем же текстом строки (свойство сменило сторону или числа) — est «same»; нет
   его — у прежних свойств той же группы (fams) на той же странице (несколько — медиана по ступеням) — est «family»;
-  нет и их — типичный вес той же ступени на этой странице — est «typical». Строка с оценкой помечена полем est; сколько их — в SOURCE.txt и в выводе.
-  Не оцениваются свойства, у которых w = 1 было и в прежней выжимке. Свойства с флагом, у которых на другой странице
-  новой выжимки есть настоящая оценка, — чужие: страница класса показывает и свойства других классов; из набора
-  класса они убираются (сколько — в SOURCE.txt).
+  нет и их — типичный вес той же ступени на этой странице (typical_table) — est «typical». Строка с оценкой помечена
+  полем est; сколько их — в SOURCE.txt и в выводе.
+  Чужие строки: страница класса показывает и свойства других классов. Чужая — та, что по таблице игры на классе страницы
+  не выпадает (own_ids: mods.json и base_items.json папки --sources); из набора класса она убирается (сколько — в
+  SOURCE.txt), а своя строка с флагом оценивается всегда. Нет base_items.json — чужих не определить: не убирается
+  ничего, а флаг, что стоял и в прежней выжимке, не оценивается. До 16.12.2026 чужой считалась строка с флагом, у
+  которой на другой странице есть оценка poe2db, — так уходили и свои строки (задание 3 работы «База знаний модификаций
+  крафта»). Набор свойств страницы каталога всё равно решает таблица игры: сборщик (catalog/build.py, game_set) добавит
+  то, чего на странице poe2db нет, и не возьмёт чужое.
 
 Загрузка: без --fetch команда ничего не качает. --fetch без --yes говорит, что откуда и куда скачает; --fetch --yes качает
 по одной странице с паузой, печатает размер каждой и сумму. Запускает тот, в чьём окне автор дал согласие.
@@ -195,25 +200,97 @@ def _median(values):
     return values[len(values) // 2] if values else None
 
 
-def estimate(pages, old):
+def rated(r):
+    """Вес строки — оценка poe2db: число больше флага 1 и не оценка выжимки (est)."""
+    return isinstance(r.get('w'), (int, float)) and r['w'] > NO_ESTIMATE and not r.get('est')
+
+
+def typical_table(rows, key=None):
+    """Типичный вес ступени на странице — оценка «typical» свойству, которому poe2db своей оценки не дал (estimate; ею же
+    сборщик каталога оценивает ступень, которую добавил из таблицы игры, — catalog/build.py game_set). Строки свойств
+    страницы — по key (по умолчанию группы и текст строки без чисел), ступени строки — по уровню; медиана весов poe2db
+    (rated) на той же ступени той же стороны; ступени глубже известных — медиана самой глубокой известной; нет и её —
+    медиана всех весов стороны. -> функция (сторона, ступень с 0) -> вес или None."""
+    key = key or (lambda r: (tuple(r.get('fams') or ()), line_shape(r.get('text'))))
+    groups, by_rank = {}, {}
+    for r in rows:
+        if rated(r):
+            groups.setdefault((r.get('side'),) + tuple(key(r)), []).append(r)
+    for (sd, *_), group in groups.items():
+        for i, r in enumerate(sorted(group, key=lambda r: (r.get('lvl') or 0))):
+            by_rank.setdefault((sd, i), []).append(r['w'])
+    side_all = {sd: _median([r['w'] for r in rows if r.get('side') == sd and rated(r)]) for sd in 'PS'}
+
+    def weight(sd, i):
+        return _median(by_rank.get((sd, i)) or by_rank.get((sd, max([k[1] for k in by_rank if k[0] == sd] or [0]))) or []) \
+            or side_all.get(sd)
+    return weight
+
+
+def kind_tag(attr):
+    """Метка рода доспеха по роду страницы (attr_of): StrInt -> str_int_armour; рода нет — None."""
+    parts = re.findall(r'[A-Z][a-z]*', attr or '')
+    return '_'.join(p.lower() for p in parts) + '_armour' if parts else None
+
+
+def spawns(mod, tags):
+    """Выпадает ли свойство (запись mods.json) на базе с метками tags: решает первая метка его списка выпадения
+    (spawn_weights), что есть у базы, — вес больше нуля (то же правило, что planner/gamedata.fits)."""
+    have = set(tags or ())
+    for s in (mod or {}).get('spawn_weights') or ():
+        if s.get('tag') in have:
+            return (s.get('weight') or 0) > 0
+    return False
+
+
+def own_ids(rec, mods, items):
+    """Что по таблице игры выпадает на классе страницы: {id} обычных свойств (mods.json: домен item, префикс или суффикс,
+    не только сущностей), что выпадают (spawns) хотя бы на одной выпущенной базе класса страницы (base_items.json:
+    item_class, у доспеха — и метка рода, kind_tag). Падает ли база обычным предметом, выжимка не судит — это решает
+    сборщик каталога (catalog/build.py, game_set: базы с признаком n); здесь лишняя база не отнимает своё. Класса или его
+    баз в таблице нет — None: чужих не определить."""
+    cls, kind = (rec or {}).get('class'), kind_tag((rec or {}).get('attr'))
+    tagsets = {frozenset(b.get('tags') or ()) for b in (items or {}).values()
+               if isinstance(b, dict) and cls and b.get('item_class') == cls and b.get('domain') == 'item'
+               and b.get('release_state') != 'unreleased' and (kind is None or kind in (b.get('tags') or ()))}
+    if not tagsets:
+        return None
+    return {mid for mid, m in (mods or {}).items() if isinstance(m, dict) and m.get('domain') == 'item'
+            and m.get('generation_type') in ('prefix', 'suffix') and not m.get('is_essence_only')
+            and any(spawns(m, t) for t in tagsets)}
+
+
+def estimate(pages, old, own=None):
     """Оценка веса свойствам без оценки poe2db (см. --estimate). pages и old — {страница: выжимка}; правит pages на месте.
-    -> {страница: {same, family, typical[, foreign]}} — сколько строк чем оценено и сколько чужих строк убрано."""
-    known_somewhere = {r.get('id') for rec in pages.values() for r in rec.get('normal') or []
-                       if isinstance(r.get('w'), (int, float)) and r['w'] > NO_ESTIMATE and r.get('id')}
+    own — {страница: {id}}: что по таблице игры выпадает на классе страницы (own_ids); у страницы, о которой own молчит
+    (own нет, страницы в нём нет или там None), чужих строк не определить.
+    -> {страница: {same, family, typical[, foreign[, foreignRated]]}} — сколько строк чем оценено, сколько чужих строк
+    убрано и сколько из них с оценкой poe2db (такая строка — повод сверить выжимку с таблицей игры)."""
     report = {}
     for slug, rec in sorted(pages.items()):
         rows = rec.get('normal') or []
         before = (old.get(slug) or {}).get('normal') or []
-        was_flag = {r.get('id') for r in before if r.get('w') == NO_ESTIMATE}
-        # чужие строки: страница класса показывает и свойства других классов (на странице колец — «Flammability
-        # Magnitude» жезлов и посохов) с флагом вместо веса, а у своего класса у них настоящая оценка. В набор класса
-        # они не идут: с весом 1 они попадали в суммы весов и в списки «что может появиться».
-        foreign = [r for r in rows if r.get('w') == NO_ESTIMATE and r.get('id') in known_somewhere]
-        if foreign:
-            rec['normal'] = rows = [r for r in rows if not (r.get('w') == NO_ESTIMATE and r.get('id') in known_somewhere)]
-            report.setdefault(slug, {'same': 0, 'family': 0, 'typical': 0})['foreign'] = len(foreign)
-        todo = [r for r in rows if r.get('w') == NO_ESTIMATE and r.get('id') not in was_flag
-                and r.get('id') not in known_somewhere]
+        mine = (own or {}).get(slug)
+        if mine is not None:
+            # Чужие строки: страница класса показывает и свойства других классов (на странице колец — «Flammability
+            # Magnitude» жезлов и посохов). Чужая — та, что по таблице игры на классе не выпадает; строку без id игры не
+            # судим. До 16.12.2026 чужой считалась строка с флагом, у которой на другой странице есть оценка poe2db, — так
+            # уходили и свои: шанс критического удара перчаток (оценка — у шлемов и амулетов), перезарядка энергощита
+            # нательных доспехов (оценка — у шлемов, перчаток, сапог, фокусов).
+            foreign = [r for r in rows if r.get('id') and r['id'] not in mine]
+            if foreign:
+                rec['normal'] = rows = [r for r in rows if not (r.get('id') and r['id'] not in mine)]
+                count = report.setdefault(slug, {'same': 0, 'family': 0, 'typical': 0})
+                count['foreign'] = len(foreign)
+                if any(rated(r) for r in foreign):
+                    count['foreignRated'] = sum(1 for r in foreign if rated(r))
+            # своя строка с флагом — без оценки poe2db: оценивается, даже если флаг стоял и в прежней выжимке (свойство
+            # новое для класса: перезарядка энергощита на нательном доспехе в 0.5 не выпадала, а в 1.0 выпадает)
+            todo = [r for r in rows if r.get('w') == NO_ESTIMATE]
+        else:
+            # таблицы игры нет: флаг, что стоял и в прежней выжимке, — скорее строка другого класса; не оценивается
+            was_flag = {r.get('id') for r in before if r.get('w') == NO_ESTIMATE}
+            todo = [r for r in rows if r.get('w') == NO_ESTIMATE and r.get('id') not in was_flag]
         if not todo:
             continue
         key = lambda r: (tuple(r.get('fams') or ()), line_shape(r.get('text')))       # noqa: E731
@@ -224,16 +301,7 @@ def estimate(pages, old):
                 old_by_shape.setdefault(line_shape(r.get('text')), []).append(r)
                 old_by_fams.setdefault(tuple(r.get('fams') or ()), {}).setdefault(line_shape(r.get('text')), []).append(r)
         # типичный вес ступени: медиана по известным свойствам той же стороны этой страницы
-        by_rank = {}
-        groups = {}
-        for r in rows:
-            if isinstance(r.get('w'), (int, float)) and r['w'] > NO_ESTIMATE:
-                groups.setdefault((r.get('side'),) + key(r), []).append(r)
-        for (sd, *_), group in groups.items():
-            for i, r in enumerate(ranked(group)):
-                by_rank.setdefault((sd, i), []).append(r['w'])
-        side_all = {sd: _median([r['w'] for r in rows if r.get('side') == sd and isinstance(r.get('w'), (int, float))
-                                 and r['w'] > NO_ESTIMATE]) for sd in 'PS'}
+        typical = typical_table(rows, key)
         new_groups = {}
         for r in todo:
             new_groups.setdefault(key(r), []).append(r)
@@ -257,9 +325,7 @@ def estimate(pages, old):
                     w = exact[0] if exact else src[min(i, len(src) - 1)]['w']
                     r['est'] = how
                 else:
-                    sd = r.get('side')
-                    w = _median(by_rank.get((sd, i)) or by_rank.get((sd, max([k[1] for k in by_rank if k[0] == sd] or [0]))) or []) \
-                        or side_all.get(sd)
+                    w = typical(r.get('side'), i)
                     r['est'] = 'typical'
                 if w is None:
                     r.pop('est', None)
@@ -376,7 +442,7 @@ def main(argv=None):
         except (OSError, ValueError) as e:
             print('%s: не разобрана — %s' % (c, e))
             bad += 1
-    guessed = {}
+    guessed, own = {}, None
     if args.estimate:
         prior = {}
         for c in parsed:
@@ -384,7 +450,17 @@ def main(argv=None):
                 prior[c] = json.loads((Path(args.estimate) / ('%s.json' % c)).read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 prior[c] = {}
-        guessed = estimate({c: v[0] for c, v in parsed.items()}, prior)
+        # чужие строки — по таблице игры этой же папки источников: что выпадает на классе страницы (own_ids)
+        try:
+            items = json.loads((Path(args.sources) / 'base_items.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError) as e:
+            print('base_items.json не читается (%s): чужие строки не определить — не убираются' % e)
+            items = None
+        if mods and items:
+            own = {c: own_ids(v[0], mods, items) for c, v in parsed.items()}
+            for c in sorted(c for c, ids_ in own.items() if ids_ is None):
+                print('%s: класса «%s» нет среди баз base_items.json — чужие строки не определить' % (c, parsed[c][0].get('class')))
+        guessed = estimate({c: v[0] for c, v in parsed.items()}, prior, own)
     for c in classes:
         if c not in parsed:
             continue
@@ -404,11 +480,13 @@ def main(argv=None):
         if guessed.get(c):
             g = guessed[c]
             done = g['same'] + g['family'] + g['typical']
+            rated_out = ' (из них с оценкой poe2db %d — сверить выжимку с таблицей игры)' % g['foreignRated'] \
+                if g.get('foreignRated') else ''
             lines[-1] += ('; вес оценён (poe2db своей оценки не дал) у %d: по прежнему свойству с тем же текстом %d, по '
-                          'прежней группе %d, по типичной ступени %d; строк чужих классов убрано %d' % (
-                              done, g['same'], g['family'], g['typical'], g.get('foreign', 0)))
-            print('    вес оценён у %d строк: тот же текст %d, та же группа %d, типичная ступень %d; чужих строк убрано %d' % (
-                done, g['same'], g['family'], g['typical'], g.get('foreign', 0)))
+                          'прежней группе %d, по типичной ступени %d; строк чужих классов (по таблице игры на классе не '
+                          'выпадают) убрано %d%s' % (done, g['same'], g['family'], g['typical'], g.get('foreign', 0), rated_out))
+            print('    вес оценён у %d строк: тот же текст %d, та же группа %d, типичная ступень %d; чужих строк убрано %d%s' % (
+                done, g['same'], g['family'], g['typical'], g.get('foreign', 0), rated_out))
         if args.compare:
             try:
                 theirs = json.loads((Path(args.compare) / ('%s.json' % c)).read_text(encoding='utf-8'))
@@ -425,6 +503,10 @@ def main(argv=None):
                     'типичный вес ступени на странице): poe2db своей оценки новым свойствам ещё не дал, на странице у них '
                     'флаг таблицы игры 1. Когда poe2db даст оценки — выжимку снять заново.' % (
                         sum(g['same'] + g['family'] + g['typical'] for g in guessed.values()), args.estimate))
+    if args.estimate:
+        head.append('Чужие строки — по таблице игры этой папки (mods.json, base_items.json): строка, что на классе страницы '
+                    'не выпадает, из выжимки убрана; своя строка с флагом оценена.' if own else
+                    'Таблиц игры (mods.json и base_items.json) в папке нет: чужие строки не определены и не убраны.')
     head += ['Содержимое poe2db — CC BY-NC-SA 3.0. Веса (w) — оценка poe2db, в файлах игры их нет.',
              'Сохранены только поля свойств из скрипта ModsView страницы; сама страница не сохранялась.',
              'Id игры обычных и очернённых свойств — по mods.json этой папки (имя, уровень, сторона, метки выпадения, группы, слова свойств): %d из %d.'

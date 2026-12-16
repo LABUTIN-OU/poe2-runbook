@@ -350,6 +350,46 @@ def _fold(name):
     return ' '.join((name or '').casefold().replace('ё', 'е').split())
 
 
+def unique_named(cat, title):
+    """Уникальный предмет, которым названа цель слота (их заметка 2026-12-16: «умения уникальных предметов сами в план не
+    приходят»): «Хватка несмертия (Grasp of Undeath)» — по английскому имени в скобках, а без скобок — по имени на любом
+    языке клиента. (английское имя, запись каталога) или None."""
+    uniques = (cat or {}).get('uniques') or {}
+    if not uniques or not isinstance(title, str) or not title.strip():
+        return None
+    _, en = title_names(title)
+    if en in uniques:
+        return en, uniques[en]
+    if not en:
+        for pack in ((cat.get('lang') or {}).values()):
+            hit = ((pack or {}).get('uniques') or {}).get(title.strip()) if isinstance(pack, dict) else None
+            for name in ([hit] if isinstance(hit, str) else hit or ()):
+                if name in uniques:
+                    return name, uniques[name]
+        if title.strip() in uniques:
+            return title.strip(), uniques[title.strip()]
+    return None
+
+
+def unique_title(cat, en, lang='ru'):
+    """Название уникального словами игры «Русское (English)»; русского имени нет — английское."""
+    for local, name in ((((cat or {}).get('lang') or {}).get(lang) or {}).get('uniques') or {}).items():
+        if name == en or (isinstance(name, list) and en in name):
+            return '%s (%s)' % (local, en)
+    return en
+
+
+def unique_names(cat, en):
+    """Имена уникального на всех языках клиента (и английское): так их пишет копия предмета — по ним надетый узнаётся
+    как названный целью (slotwear.fits)."""
+    out = {en}
+    for pack in ((cat or {}).get('lang') or {}).values():
+        for local, name in (((pack or {}).get('uniques') or {}) if isinstance(pack, dict) else {}).items():
+            if name == en or (isinstance(name, list) and en in name):
+                out.add(local)
+    return sorted(out)
+
+
 def find_unique(cat, lang, name, base_en=None):
     """Уникальный предмет каталога по имени из копии на языке клиента: (английское имя, запись) или None.
 
@@ -991,6 +1031,8 @@ def named_bases(cat, title, classes=None):
         называет так любую из них, и так же по названию узнаётся скопированный предмет (slotwear.fits). Записи —
         те из них, что падают сами: вариант с меткой runeforged делают из базы, а не находят; есть только такие —
         тогда они.
+      Уникальный предмет («Хватка несмертия (Grasp of Undeath)» — unique_named): не точно, записи — его базы (не знает
+        их каталог — все базы его класса); надетый узнаётся по имени уникального (slotwear.fits: unique цели).
       Пусто — игра такого названия не знает («любой», «жёлтый щит»).
     classes — классы предметов слота цели: базы других классов не в счёт (не названы — любые). Базы наград
     (метка demigods) не в счёт никогда."""
@@ -1004,8 +1046,13 @@ def named_bases(cat, title, classes=None):
                 if b.get('name') and 'demigods' not in (b.get('tags') or ()) and (not classes or b.get('class') in classes)]
         exact = [b for b in pool if en and b['name'] == en]
         group = None if exact else group_spec(cat, title)
+        unique = None if exact or group else unique_named(cat, title)
         if exact:
             cache[key] = (True, exact)
+        elif unique:
+            names = set(unique[1].get('bases') or ())
+            cache[key] = (False, [b for b in pool if b['name'] in names]
+                          or [b for b in pool if b.get('class') == unique[1].get('class')])
         elif group:
             cls, kind = spec_parts(group)
             cache[key] = (False, [b for b in group_bases(cat, cls, kind) if not classes or b.get('class') in classes])
@@ -1101,18 +1148,32 @@ def _step_reach(cat, steps):
 def fact_index(cat):
     """Справка игры о вещах, которые план называет по имени, — по английскому имени:
     gems — камень умения -> {level: с какого уровня камня умение делают (0 — камня не делают: умение предмета
-           или восхождения), keys: ключи камней с таким именем, spirit и reserve — как камень занимает дух};
+           или восхождения), keys: ключи камней с таким именем, spirit и reserve — как камень занимает дух,
+           persistent — умение постоянное (метка игры persistent: держит дух, его не нажимают), accepts — у
+           мета-умения: английские имена камней умений, которые игра даёт вставить в его гнёзда (каталог: accepts),
+           enemyCap — предел уровня врагов, на которых действует умение, по уровням камня (каталог: enemyCap)};
+    sups — камень поддержки -> уровень камня (из неогранённого камня поддержки какого уровня его делают);
     bases — база предмета -> записи каталога (class, level — с какого уровня зоны падает, grants — ключи умений,
-           которые база даёт сама)."""
+           которые база даёт сама).
+    Справка считается один раз и лежит в самом каталоге (_facts) — вместе с таблицами, из которых она собрана: каталог,
+    скопированный вместе со справкой, а потом получивший другие камни или базы, считает её заново."""
     idx = cat.get('_facts')
-    if idx is None:
-        gems, bases, ranks = {}, {}, {}
+    # сверка по самим таблицам (is), а не по содержимому: сравнивать тысячи записей на каждый вызов дорого
+    of = idx.get('of') if isinstance(idx, dict) else None
+    if not of or of[0] is not cat.get('gems') or of[1] is not cat.get('bases'):
+        gems, bases, ranks, sups = {}, {}, {}, {}
         for key, g in (cat.get('gems') or {}).items():
+            if g.get('type') == 'support' and g.get('name') and is_level(g.get('level')):
+                sups[g['name']] = max(sups.get(g['name'], 0), g['level'])
             if g.get('type') == 'support' or not g.get('name'):
                 continue
             rec = gems.setdefault(g['name'], {'level': 0, 'keys': set()})
             rec['level'] = max(rec['level'], g.get('level') or 0)
             rec['keys'].add(key.rsplit('/', 1)[-1])
+            # постоянное умение (баф, аура, приспешник, что держит дух): так игра делит камни в своём фильтре тайника —
+            # «Умения» и «Постоянное»; на «Игре» такие плитки идут своей группой
+            if 'persistent' in (g.get('tags') or ()):
+                rec['persistent'] = True
             # Как умение занимает дух (spirit и reserve — limits.py), имя берёт из ОДНОЙ записи: у камня и у умения,
             # которое под тем же именем даёт уникальная вещь («Дарует умение: Истощающее присутствие»), записи разные, и
             # у вещи числа в данных нет (reserve.unknown) — оно не должно затирать число камня. Раньше — камень, который
@@ -1129,6 +1190,18 @@ def fact_index(cat):
                         rec['reserve'] = g['reserve']
             if g.get('ascendancy'):
                 rec['ascendancy'] = True
+            # предел уровня врагов по уровням камня (проклятия, «Морозная бомба», «Гроза») — из записи камня, который
+            # огранивают, если такая есть
+            if g.get('enemyCap') and (g.get('level') or not rec.get('enemyCap')):
+                rec['enemyCap'] = g['enemyCap']
+            # мета-умение: что принимают его гнёзда — из записи камня, который огранивают, если такая есть
+            if g.get('accepts') and (g.get('level') or not rec.get('accepts')):
+                names = []
+                for k in g['accepts']:
+                    n = ((cat.get('gems') or {}).get(k) or {}).get('name')
+                    if n and n not in names:
+                        names.append(n)
+                rec['accepts'] = names
         # «Kelari, the Tainted Sands» план зовёт коротко — «Келари (Kelari)»: имя до запятой ведёт к тому же
         # камню, если такое имя одно и само не имя другого камня
         short = {}
@@ -1142,8 +1215,42 @@ def fact_index(cat):
         for b in (cat.get('bases') or {}).values():
             if b.get('name'):
                 bases.setdefault(b['name'], []).append(b)
-        idx = cat['_facts'] = {'gems': gems, 'bases': bases}
+        idx = cat['_facts'] = {'gems': gems, 'bases': bases, 'sups': sups, 'of': (cat.get('gems'), cat.get('bases'))}
     return idx
+
+
+def is_level(x):
+    """Уровень камня — целое число от 1 (bool — не число)."""
+    return isinstance(x, int) and not isinstance(x, bool) and x >= 1
+
+
+def socket_rule(rule, names, ascendancy):
+    """Как у умения открываются гнёзда под камни поддержки — правило каталога gemSockets. Два гнезда есть у любого
+    умения; 3-е, 4-е и 5-е: у умения восхождения — с уровнем героя: {'by': 'hero', 'at': {номер гнезда: уровень героя}};
+    у камня умения — сферой златокузнеца: {'by': 'orb', 'orbs': {номер: сфера «Русское (English)»}, 'icons': {номер:
+    картинка сферы}}. names — русские названия предметов (слой ru каталога)."""
+    if ascendancy:
+        return {'by': 'hero', 'at': {k: v for k, v in (rule.get('level') or {}).items() if is_level(v)}}
+    orbs = {k: ('%s (%s)' % (names[v], v) if names.get(v) else v)
+            for k, v in (rule.get('orbs') or {}).items() if isinstance(v, str)}
+    icons = {k: r['icon'] for k, r in (rule.get('icons') or {}).items() if isinstance(r, dict) and isinstance(r.get('icon'), str)}
+    return {'by': 'orb', 'orbs': orbs, 'icons': icons}
+
+
+def uncut_zone(cat, table, level):
+    """С какого уровня зоны падает неогранённый камень таблицы table ('skill', 'spirit', 'support') уровня level или выше:
+    младшая такая зона (правило uncut каталога: в зоне падает один уровень неогранённого камня). None — правила нет."""
+    rows = (((cat or {}).get('rules') or {}).get('uncut') or {}).get(table) or {}
+    zones = [z for lv, z in rows.items() if str(lv).isdigit() and int(lv) >= level and is_level(z)]
+    return min(zones) if zones else None
+
+
+def set_opens(g, zone):
+    """Поле opens цели — с какой зоны её вещь падает; с первой зоны — не пишется."""
+    if zone and zone > 1:
+        g['opens'] = zone
+    else:
+        g.pop('opens', None)
 
 
 def with_facts(cat, raw):
@@ -1153,21 +1260,35 @@ def with_facts(cat, raw):
       - умение, которое даёт сама база предмета, когда предмет с такой базой есть в плане: grantedBy — эта цель
         (она закроется сама, когда предмет наденут);
       - предмет, названный как база из данных игры: opens — уровень зоны, с которого база падает (1 — не пишется);
+        у камня умения и камня поддержки — с которого падает неогранённый камень его уровня (uncut_zone; не у умения
+        от предмета плана); у названия, которого игра не знает, — как записано;
       - предмет, название которого игра знает (named_bases): icon — рисунок базы; у общего названия («Ростовой
         щит») — той из баз, что падает к шагу цели (base_at);
       - предмет, названный как база из данных игры: twins — английские названия баз, одинаковых с ней по данным
         (twins): копию такой базы план узнаёт как названную (itemcopy, slotwear);
       - умение, которое база даёт сама: grantBases — английские названия таких баз (надет предмет одной из них —
         умение у героя есть: core.is_given);
+      - предмет, названный уникальным предметом игры («Хватка несмертия (Grasp of Undeath)» — unique_named): unique —
+        его английское имя, uniqueNames — имена на всех языках клиента (по ним узнаётся надетый — slotwear.fits), icon —
+        его картинка;
       - предмет, названный группой игры (base_groups: «Скипетры (Sceptre)»): spec — описание её базы («Sceptre»,
         «Helmet int_armour»): копию любой базы этого класса и рода план узнаёт как названную (slotwear.fits);
       - таблица gemLevels (уровень героя для уровня камня) — правило gemHero каталога, если в плане её нет;
       - умение, чей камень резервирует дух: spirit — резерв по уровням камня, [на 1-м, на 2-м, …] (у умения
         предмета и восхождения — нет);
       - камень поддержки с 3-го гнезда своего умения: socket — {n: номер гнезда, hero: с какого уровня героя оно
-        открыто (умение восхождения) или orb: какая сфера златокузнеца его делает (камень умения)}. Номер гнезда —
-        по порядку маршрута: гнёзда — по первому сроку своих камней (ladders.order); замена (та же часть part) стоит
-        в том же гнезде.
+        открыто (умение восхождения) или orb: какая сфера златокузнеца его делает (камень умения и умение от предмета)}.
+        Номер гнезда — по порядку плана: гнёзда — в порядке первого своего камня в списке целей (ladders.order);
+        замена (та же часть part) стоит в том же гнезде;
+      - умение: sockets — как у него открываются гнёзда (socket_rule: уровнем героя или сферами, с их названиями и
+        картинками); persistent — умение постоянное (метка игры: держит дух, его не нажимают);
+      - камень поддержки: supLevel — уровень камня (из неогранённого камня поддержки какого уровня его делают);
+      - камень в гнезде мета-умения, который игра туда пускает (accepts: «Путы времени» в «Богохульстве»), — камень
+        умения, а не поддержки: skillGem — с какого уровня его огранивают, opens — с какой зоны падает неогранённый
+        камень умения этого уровня (не раньше, чем само мета-умение), levelZones — с какой зоны падает неогранённый
+        камень каждого уровня ([на 1-м, на 2-м, …], None — не падает): до какого уровня камень можно поднять сейчас;
+      - умение и камень умения в гнезде, у которых предел уровня врагов (проклятия, «Морозная бомба», «Гроза»): enemyCap
+        — {kind, levels — предел по уровням камня, 0 — нет} (каталог).
     Чего игра не знает (название не из данных), остаётся как записано в плане. Исходный план не меняется."""
     if not cat or not isinstance(raw, dict) or not isinstance(raw.get('goals'), list):
         return raw
@@ -1198,8 +1319,20 @@ def with_facts(cat, raw):
                 g['spec'] = group
             else:
                 g.pop('spec', None)
+            # уникальный предмет: надетый узнаётся по его имени на любом языке клиента; картинка — своя
+            unique = None if exact or group else unique_named(cat, g.get('title'))
+            if unique:
+                g['unique'] = unique[0]
+                g['uniqueNames'] = unique_names(cat, unique[0])
+                if unique[1].get('icon'):
+                    g['icon'] = unique[1]['icon']
+            else:
+                g.pop('unique', None)
+                g.pop('uniqueNames', None)
         else:
             g.pop('spec', None)
+            g.pop('unique', None)
+            g.pop('uniqueNames', None)
         recs = idx['bases'].get(english(g.get('title'))) or []
         recs = [b for b in recs if b.get('class') in classes] or recs
         if not recs:
@@ -1210,11 +1343,28 @@ def with_facts(cat, raw):
             g['opens'] = level
         else:
             g.pop('opens', None)
-    skills = {}       # умение плана -> его камень в данных игры (кроме умений, которые даёт предмет)
+    rule = (cat.get('rules') or {}).get('gemSockets') or {}
+    names = ((cat.get('lang') or {}).get('ru') or {}).get('bases') or {}
+    skills = {}       # умение плана -> его камень в данных игры (и умения, которые даёт предмет)
+    # уникальные предметы, которые дают умение (каталог uniques[имя].grants — карточки poe2db): английское имя умения ->
+    # имена уникальных
+    by_unique = {}
+    for un, urec in ((cat.get('uniques') or {}).items()):
+        for x in urec.get('grants') or ():
+            if isinstance(x, dict) and isinstance(x.get('skill'), str):
+                by_unique.setdefault(x['skill'], []).append(un)
     for g in goals:
         if not isinstance(g, dict) or g.get('kind') != 'skill':
             continue
         gem = idx['gems'].get(english(g.get('title')))
+        # Гнёзда под камни поддержки: у умения восхождения — по уровню героя, у камня умения (и у умения от предмета —
+        # их слова 2026-12-14: «умение с предмета можно рассматривать также как обычное в плане прокола гнезд») —
+        # сферами златокузнеца; сколько гнёзд открыто, отмечает игрок на «Игре». Умение, которого игра не знает, — как камень.
+        g['sockets'] = socket_rule(rule, names, bool(gem and gem.get('ascendancy')))
+        if gem and gem.get('persistent'):
+            g['persistent'] = True
+        else:
+            g.pop('persistent', None)
         if not gem:
             continue
         if gem['level'] >= 1:
@@ -1222,33 +1372,103 @@ def with_facts(cat, raw):
         # базы, которые дают умение сами: пока надет предмет такой базы, умение у героя есть (core.is_given) — как бы ни
         # была названа цель его слота (группа «Скипетры (Sceptre)», «любой»)
         givers = sorted(n for n, recs in idx['bases'].items() if any(gem['keys'] & set(b.get('grants') or ()) for b in recs))
+        # и уникальные предметы, которые его дают (их заметка 2026-12-16): умение, которое дают только они, — тоже от
+        # предмета
+        ugivers = sorted(by_unique.get(english(g.get('title'))) or ()) if gem['level'] < 1 else []
         if givers:
             g['grantBases'] = givers
-            # те же базы словами игры — для страницы: «даёт: Гремящий скипетр (Rattling Sceptre)»
-            g['grantTitles'] = [base_title(cat, n) for n in sorted(givers, key=lambda n: (base_level(idx, n), n))]
         else:
             g.pop('grantBases', None)
+        if ugivers:
+            g['grantUniques'] = ugivers
+        else:
+            g.pop('grantUniques', None)
+        if givers or ugivers:
+            # те же базы и уникальные словами игры — для страницы: «даёт: Гремящий скипетр (Rattling Sceptre)»
+            g['grantTitles'] = [base_title(cat, n) for n in sorted(givers, key=lambda n: (base_level(idx, n), n))] + \
+                [unique_title(cat, n) for n in ugivers]
+        else:
             g.pop('grantTitles', None)
         # Умение, камня которого в игре нет (уровень камня 0, не восхождение), а дают его базы предметов, есть у героя
         # только пока надет такой предмет; уровень у него — от предмета. Отметок рукой у него не бывает (core), а
         # стартового уровня камня — тоже: что записал автор, программа не берёт.
-        if gem['level'] < 1 and not gem.get('ascendancy') and givers:
+        if gem['level'] < 1 and not gem.get('ascendancy') and (givers or ugivers):
             g['fromItem'] = True
             g.pop('gemFrom', None)
+            # Гнёзда умения от предмета (их слова 2026-12-15: «логика следовала игре»): сколько их у умения сразу — по уровню
+            # умения (таблица игры GrantedSkillSocketNumbers — rule.skill: с какого уровня умения есть 3-е, 4-е, 5-е
+            # гнездо); уровень умения, если на предмете он не написан, — по уровню предмета (rules.itemSkillLevel).
+            # Сферы златокузнеца — как у камня (их слова 2026-12-14), только принадлежат они предмету (core: sockets_of).
+            lv = {k: v for k, v in (rule.get('skill') or {}).items() if is_level(v)}
+            table = (cat.get('rules') or {}).get('itemSkillLevel') or []
+            ilvl = list(table) if table and all(is_level(x) for x in table) else []
+            g['sockets'] = dict(g['sockets'], **({'skill': lv} if lv else {}), **({'ilvl': ilvl} if ilvl else {}))
         else:
             g.pop('fromItem', None)
         giver = next((it for it, recs in items if any(gem['keys'] & set(b.get('grants') or ()) for b in recs)), None)
         if giver is not None and giver.get('id'):
             g['grantedBy'] = giver['id']
-        if giver is not None:
-            continue            # умение предмета: его уровень и гнёзда даёт сам предмет
+        # С какого уровня зоны падает неогранённый камень, из которого умение делают (правило uncut каталога; у камня
+        # духа — свои неогранённые камни): раньше умения не взять, и «Игра» держит его «позже», как базу, которая ещё
+        # не падает (opens), — а не «нет» с жёлтой рамкой у умения без срока (их слова 2026-12-15: «те у кого нет срока
+        # наоборот значит их можно поставить хоть на последней карте»). Умению, которое даёт предмет плана, камень не
+        # нужен. 1 — не пишется.
+        spirit = any(((cat.get('gems') or {}).get(k) or {}).get('type') == 'spirit' for k in gem.get('keys') or ())
+        table = 'spirit' if spirit and ((cat.get('rules') or {}).get('uncut') or {}).get('spirit') else 'skill'
+        set_opens(g, uncut_zone(cat, table, gem['level'])
+                  if gem['level'] >= 1 and giver is None and not g.get('grantedBy') else None)
+        # предел уровня врагов, на которых действует умение, по уровням камня (проклятия, «Морозная бомба», «Гроза»)
+        if gem.get('enemyCap'):
+            g['enemyCap'] = gem['enemyCap']
+        else:
+            g.pop('enemyCap', None)
+        # гнёзда умения от предмета делают те же сферы, что у камня (их слова 2026-12-14), — номер гнезда и сфера у его
+        # камней поддержки такие же
         skills[g.get('id')] = gem
+        if giver is not None:
+            continue            # умение предмета: его уровень даёт сам предмет
         if gem.get('spirit') and not gem.get('ascendancy'):
             g['spirit'] = list(gem['spirit'])
-    rule = (cat.get('rules') or {}).get('gemSockets') or {}
-    names = ((cat.get('lang') or {}).get('ru') or {}).get('bases') or {}
     order = {}        # умение -> части его камней поддержки по порядку: номер гнезда — место части в списке
-    # гнёзда — по порядку маршрута (первый срок камней гнезда), как их показывают редактор и «Игра», а не записи в файле
+    # уровень камня поддержки — из неогранённого камня поддержки какого уровня его делают (игрок видит его на «Игре»)
+    skill_goals = {g.get('id'): g for g in goals if isinstance(g, dict) and g.get('kind') == 'skill'}
+    for g in goals:
+        if isinstance(g, dict) and g.get('kind') == 'support':
+            # камень умения в гнезде мета-умения (их тема 2026-12-15: «богохульство там первый камень путы времени»): его
+            # уровень — с какого уровня его огранивают, падать он начинает с зоны неогранённого камня умения (у камня
+            # духа — своего), не раньше самого мета-умения
+            own = skill_goals.get(g.get('for')) or {}
+            name = english(g.get('title'))
+            if name in ((idx['gems'].get(english(own.get('title'))) or {}).get('accepts') or ()):
+                g.pop('supLevel', None)
+                rec = idx['gems'].get(name) or {}
+                if is_level(rec.get('level')):
+                    g['skillGem'] = rec['level']
+                    spirit = any(((cat.get('gems') or {}).get(k) or {}).get('type') == 'spirit' for k in rec.get('keys') or ())
+                    table = 'spirit' if spirit and ((cat.get('rules') or {}).get('uncut') or {}).get('spirit') else 'skill'
+                    set_opens(g, max([z for z in (uncut_zone(cat, table, rec['level']), own.get('opens')) if is_level(z)] or [0]))
+                    g['levelZones'] = [uncut_zone(cat, table, lv) for lv in range(1, 21)]
+                else:
+                    g.pop('skillGem', None)
+                    g.pop('levelZones', None)
+                if rec.get('enemyCap'):
+                    g['enemyCap'] = rec['enemyCap']
+                else:
+                    g.pop('enemyCap', None)
+                continue
+            g.pop('skillGem', None)
+            g.pop('levelZones', None)
+            g.pop('enemyCap', None)
+            lvl = idx['sups'].get(english(g.get('title')))
+            if lvl:
+                g['supLevel'] = lvl
+                # и с какой зоны его можно вставить: падает такой неогранённый камень поддержки и есть само умение (его
+                # opens). Камень без срока до неё — «позже», как умение, камень которого ещё не падает
+                own = skill_goals.get(g.get('for')) or {}
+                set_opens(g, max([z for z in (uncut_zone(cat, 'support', lvl), own.get('opens')) if is_level(z)] or [0]))
+            else:
+                g.pop('supLevel', None)
+    # гнёзда — в порядке плана (ladders.order: по месту первого камня гнезда), как их показывают редактор и «Игра»
     for g in ladders.order(goals, raw.get('steps')):
         if not isinstance(g, dict) or g.get('kind') != 'support' or g.get('for') not in skills:
             continue

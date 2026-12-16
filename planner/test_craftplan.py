@@ -446,5 +446,168 @@ class JewelPageTest(unittest.TestCase):
         self.assertEqual(craftplan.free_of(self.cat, page, 'rare', craftplan.state(game, over, page)), {'P': 2, 'S': 0})
 
 
+def new_catalog():
+    """Текущий каталог проекта, если он — данные игры 1.0 (парные проверки); иначе None."""
+    import pinned
+    cat = gamedata.load(server.ROOT / 'catalog' / 'data') if pinned.new_world() else None
+    return cat if cat and (cat.get('craft') or {}).get('pages') else None
+
+
+def own_rows(cat, page, tags_list):
+    """Какие строки страницы весов page бывают на базе с метками из tags_list — правилом, записанным заново (не вызовом
+    craftplan.base_page): обычная и очернённая ступень каталога — gamedata.fits; исход сущности или жидкой эмоции — вариант
+    средства с несколькими исходами на классе — fits, единственный исход — как есть; строка без записи в каталоге — как
+    есть. {часть: [id]}."""
+    index = {m['id']: m for fam in cat['mods'].values() for m in fam['mods']}
+    fits = lambda rid: any(gamedata.fits(index[rid], tags) for tags in tags_list)        # noqa: E731
+    out = {}
+    for part in craftplan.PARTS:
+        rows = page.get(part) or []
+        field = {'essence': 'essence', 'perfect_essence': 'essence', 'crafted': 'emotion'}.get(part)
+        many = {}
+        for r in rows:
+            if field and r['id'] in index:
+                many[r.get(field) or r['id']] = many.get(r.get(field) or r['id'], 0) + 1
+        out[part] = [r['id'] for r in rows if r['id'] not in index or fits(r['id'])
+                     or (field and many[r.get(field) or r['id']] < 2)]
+    return out
+
+
+class BasePageTest(unittest.TestCase):
+    """Набор страницы по базе предмета (задание 4 работы «Возможные свойства», 2026-12-16). Страница весов каталога — одна
+    на класс (у доспеха — на класс и род): свойства всех баз класса вместе. С предметом «Крафт» считает по странице его
+    базы (page_of): без ступеней, что на этой базе по таблице игры не выпадают (gamedata.fits: решает первая метка
+    свойства, что есть у базы), и без вариантов сущности для другой базы. Сверка ведущей — на каждой падающей базе каждой
+    страницы нет ни одной ступени, которой таблица игры говорит «нет», и есть все, которым «да»; на мире 0.5.5.10 и на
+    данных игры 1.0."""
+
+    def problems(self, cat):
+        """Расхождения page_of с правилом own_rows на всех падающих базах всех страниц: [(страница, база, часть, лишние,
+        недостающие)]; и сколько баз проверено."""
+        index = {m['id']: m for fam in cat['mods'].values() for m in fam['mods']}
+        out, n = [], 0
+        for slug, page in sorted(cat['craft']['pages'].items()):
+            for b in cat['bases'].values():
+                if b.get('drop') != 'n' or craftplan.class_page(cat, b) is not page:
+                    continue
+                n += 1
+                view, want = craftplan.page_of(cat, b), own_rows(cat, page, [b['tags']])
+                for part in craftplan.PARTS:
+                    have = [r['id'] for r in view.get(part) or ()]
+                    extra = [i for i in have if i not in want[part]]
+                    if part in ('normal', 'desecrated'):
+                        # обычная и очернённая ступень — таблицей игры прямо: «нет» на странице базы не бывает
+                        extra += [i for i in have if i in index and not gamedata.fits(index[i], b['tags'])]
+                    miss = [i for i in want[part] if i not in have]
+                    if extra or miss:
+                        out.append((slug, b['name'], part, sorted(set(extra)), miss))
+        return out, n
+
+    def test_every_base_of_every_page_0_5_5_10(self):
+        cat = real()
+        if cat is None:
+            self.skipTest('нет каталога версии %s с частью о крафте' % VERSION)
+        bad, n = self.problems(cat)
+        self.assertEqual(bad, [])
+        self.assertGreater(n, 200)
+
+    def test_every_base_of_every_page_1_0(self):
+        cat = new_catalog()
+        if cat is None:
+            self.skipTest('текущие данные игры — не 1.0')
+        bad, n = self.problems(cat)
+        self.assertEqual(bad, [])
+        self.assertGreater(n, 200)
+
+    def test_staff_of_the_author_1_0(self):
+        """«Раздирающий посох (Rending Staff)» автора на каталоге 1.0.0.3.2-early: на нём не бывает 20 из 73 ступеней префиксов
+        страницы посохов (уровни камней чар огня, холода, молнии, физических) и 20 из 85 суффиксов (стихийные насыщения,
+        заморозка, Горючесть, шок); у Сущности бесконечности — только интеллект. На уровне предмета 82 это 24,7% веса
+        префиксов и 23,4% суффиксов. У «Звенящего посоха» без метки стихии — все ступени."""
+        cat = new_catalog()
+        if cat is None:
+            self.skipTest('текущие данные игры — не 1.0')
+        staff = craftplan.base_named(cat, 'Rending Staff')
+        page, view = craftplan.class_page(cat, staff), craftplan.page_of(cat, staff)
+        count = lambda p: tuple(sum(1 for m in p['normal'] if m['side'] == s) for s in 'PS')        # noqa: E731
+        self.assertEqual((count(page), count(view)), ((73, 85), (53, 65)))
+        weight = lambda p, s: sum(m['w'] for m in craftplan.pool(p, 82, s))        # noqa: E731
+        self.assertEqual([round(100 * (1 - weight(view, s) / weight(page, s)), 1) for s in 'PS'], [24.7, 23.4])
+        self.assertEqual(sorted(m['id'] for m in view['essence'] if 'Infinite' in m['essence']),
+                         ['Intelligence2', 'Intelligence4', 'Intelligence6'])
+        gone = {m['id'] for m in page['normal']} - {m['id'] for m in view['normal']}
+        stats = lambda rows: {s[0] for m in rows for s in m['st']}        # noqa: E731
+        self.assertIn('cold_spell_skill_gem_level_+', stats(m for m in page['normal'] if m['id'] in gone))
+        self.assertNotIn('cold_spell_skill_gem_level_+', stats(view['normal']))
+        self.assertIn('chaos_spell_skill_gem_level_+', stats(view['normal']))
+        self.assertIs(craftplan.page_of(cat, craftplan.base_named(cat, 'Chiming Staff'))['normal'], page['normal'])
+
+    def test_one_page_for_one_set_and_the_class_page_when_nothing_is_cut(self):
+        """Тождество страницы — одно у баз с одним набором (память pool и прочих — по нему); ничего не убрано — сама страница
+        класса (кольца, амулеты); у слота, где годится любая база набора (among), — ступени, что бывают хоть на одной.
+        Мир 0.5.5.10."""
+        cat = real()
+        if cat is None:
+            self.skipTest('нет каталога версии %s с частью о крафте' % VERSION)
+        base = lambda name: craftplan.base_named(cat, name)        # noqa: E731
+        for name in ('Iron Ring', 'Crimson Amulet', 'Ruby'):
+            self.assertIs(craftplan.page_of(cat, base(name)), craftplan.class_page(cat, base(name)), name)
+        self.assertIs(craftplan.page_of(cat, base('Chiming Staff')), craftplan.page_of(cat, base('Dark Staff')))
+        self.assertIs(craftplan.page_of(cat, base('Withered Wand')), craftplan.page_of(cat, base('Withered Wand')))
+        self.assertIsNot(craftplan.page_of(cat, base('Ashen Staff')), craftplan.page_of(cat, base('Gelid Staff')))
+        staves = [b for b in cat['bases'].values() if b.get('class') == 'Staff' and b.get('drop') == 'n']
+        page = craftplan.class_page(cat, base('Ashen Staff'))
+        slot = craftplan.page_of(cat, base('Ashen Staff'), staves)
+        self.assertEqual([m['id'] for m in slot['normal']], [m['id'] for m in page['normal']])
+        self.assertEqual(slot['essence'], craftplan.page_of(cat, base('Chiming Staff'))['essence'])
+        self.assertLess(len(craftplan.page_of(cat, base('Ashen Staff'))['normal']), len(slot['normal']))
+        # чужой класс в among не в счёт: у кольца страница та же
+        self.assertIs(craftplan.page_of(cat, base('Iron Ring'), staves), craftplan.class_page(cat, base('Iron Ring')))
+
+    def test_essence_takes_the_variant_of_the_base_1_0(self):
+        """Сущность, чей исход на классе — один из нескольких вариантов, даёт базе вариант, что на ней бывает: Сущность
+        улучшения — рода доспеха базы (шлем на энергощит — энергощит), Сущность бесконечности — атрибут базы, Большая
+        сущность битвы — меткость перчаток или оружия. Единственный исход средство даёт как есть, хоть на базе он сам не
+        выпадает: Сущность истерии перчаткам — увеличение бонуса критического урона (по таблице игры — только амулеты),
+        Малая сущность тела фокусу — здоровье, «Жидкое отвращение (Liquid Disgust)» Изумруду — свойство Сапфира. Каталог
+        1.0.0.3.2-early (страницы poe2db 1.0 от 11.12.2026)."""
+        cat = new_catalog()
+        if cat is None:
+            self.skipTest('текущие данные игры — не 1.0')
+        view = lambda name: craftplan.page_of(cat, craftplan.base_named(cat, name))        # noqa: E731
+        of = lambda name, word: sorted(m['id'] for m in view(name)['essence'] if word in m['essence'])        # noqa: E731
+        self.assertEqual(of('Twig Circlet', 'Enhancement'),
+                         ['LocalIncreasedEnergyShieldPercent2', 'LocalIncreasedEnergyShieldPercent4',
+                          'LocalIncreasedEnergyShieldPercent5'])
+        self.assertEqual(of('Twig Circlet', 'Infinite'), ['Intelligence2', 'Intelligence4', 'Intelligence6'])
+        self.assertEqual(of('Iron Crown', 'Infinite'), ['Intelligence2', 'Intelligence4', 'Intelligence6',
+                                                       'Strength2', 'Strength4', 'Strength6'])
+        self.assertEqual(of('Torn Gloves', 'Greater Essence of Battle'), ['IncreasedAccuracy7'])
+        self.assertEqual(of('Makeshift Crossbow', 'Greater Essence of Battle'), ['LocalIncreasedAccuracy7'])
+        self.assertEqual(of('Torn Gloves', 'Hysteria'), ['CriticalMultiplier4'])
+        self.assertEqual(of('Twig Focus', 'Essence of the Body'), ['IncreasedLife3'])
+        self.assertEqual([m['id'] for m in view('Emerald')['crafted'] if m.get('emotion') == 'Liquid Disgust'], ['JewelLifeonKill'])
+        self.assertIs(view('Emerald'), craftplan.class_page(cat, craftplan.base_named(cat, 'Emerald')))
+
+    def test_item_lines_and_no_tags(self):
+        """Свойство, что уже стоит на предмете, узнаётся по всей странице класса — со своими группами, даже если на этой
+        базе его не бывает (отбор — о том, что может появиться). Меток нет — страница как есть; каталог без таблицы
+        свойств (сверка сборщика catalog/test_build.py) — страница класса. Мир 0.5.5.10."""
+        cat = real()
+        if cat is None:
+            self.skipTest('нет каталога версии %s с частью о крафте' % VERSION)
+        staff = craftplan.base_named(cat, 'Reaping Staff')
+        page, view = craftplan.class_page(cat, staff), craftplan.page_of(cat, staff)
+        gone = next(m for m in page['normal'] if m['id'] not in {x['id'] for x in view['normal']})
+        st = craftplan.state(craftplan.Game(cat), {'mods': [{'id': gone['id'], 'side': gone['side']}]}, view)
+        self.assertEqual(st['mods'][0]['fams'], gone['fams'])
+        self.assertEqual(st['taken'], frozenset(gone['fams']))
+        self.assertIs(craftplan.class_of(view), page)
+        self.assertIs(craftplan.base_page(cat, page, []), page)
+        self.assertIs(craftplan.base_page(cat, page, [[]]), page)
+        self.assertIs(craftplan.page_of({'craft': cat['craft']}, staff), page)
+        self.assertIs(craftplan.base_page(cat, view, [staff['tags']]), view)        # отбор отобранной — она же
+
+
 if __name__ == '__main__':
     unittest.main()

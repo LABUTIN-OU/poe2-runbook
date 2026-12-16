@@ -181,10 +181,13 @@ def _names(title):
 
 def fits(goal, item):
     """Отвечает ли предмет цели-предмету: «любому» — любой; группе игры («Скипетры (Sceptre)»: spec цели —
-    gamedata.with_facts) — предмет этого класса и рода по данным игры, на любом языке клиента; названному — тот,
-    чья база так называется или одинакова с названной по данным игры (twins цели — gamedata.with_facts)."""
+    gamedata.with_facts) — предмет этого класса и рода по данным игры, на любом языке клиента; уникальному (unique цели)
+    — уникальный с этим именем на любом языке клиента (uniqueNames); названному — тот, чья база так называется или
+    одинакова с названной по данным игры (twins цели — gamedata.with_facts)."""
     if goal.get('any'):
         return True
+    if goal.get('unique'):
+        return item.get('rarity') == 'unique' and item.get('name') in (goal.get('uniqueNames') or (goal['unique'],))
     if goal.get('spec'):
         cls, kind = gamedata.spec_parts(goal['spec'])
         return bool(cls and item.get('cls_id') == cls and (not kind or kind in (item.get('tags') or ())))

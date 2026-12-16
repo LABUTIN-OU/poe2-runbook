@@ -24,8 +24,9 @@
   waystones — путевые камни: тир -> уровень зоны и сила аффиксов; аффиксы камней по семействам, с тем,
             чем игра платит за каждый;
   craft   — крафт: веса свойств по классам предметов (их в файлах игры нет — выжимка страниц poe2db,
-            которую в папку источников кладут отдельно и с разрешения пользователя), правила валюты и icons —
-            рисунки того, что крафт советует потратить (сферы, сущности, руны, предзнаменования, кости);
+            которую в папку источников кладут отдельно и с разрешения пользователя; какие свойства на странице — решает
+            таблица игры, build_craft), правила валюты и icons — рисунки того, что крафт советует потратить (сферы,
+            сущности, руны, предзнаменования, кости);
   lang    — слой языка: название базы и текст свойства с # вместо чисел, названия зон (areas);
   log     — что игра пишет в лог, по языкам клиента (log-<язык>.json.gz): реплики по кодам строк, имена NPC,
             системные строки (уровень героя, смерть, награда, очки умений) и тексты свойств (stat: коды свойств ->
@@ -55,7 +56,7 @@ from pathlib import Path
 
 # вопросы к готовому каталогу (бывает ли аффикс на базе, его ступени) — те же, что у плеера
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'planner'))
-from gamedata import AUGMENT_ON, augment_fits, fits, tiers  # noqa: E402,F401
+from gamedata import ARMOUR_KINDS, AUGMENT_ON, augment_fits, fits, tiers  # noqa: E402,F401
 
 REPOE ='https://raw.githubusercontent.com/repoe-fork/poe2/master/'
 REPOE_SITE = 'https://repoe-fork.github.io/poe2/'     # та же выгрузка, как она выложена сайтом
@@ -362,6 +363,35 @@ def add_unique_name(names, local, en):
         names[local] = ([have] if isinstance(have, str) else have) + [en]
 
 
+def add_unique_grants(uniques, digest):
+    """Умения, которые даёт уникальный предмет (выжимка карточек poe2db — catalog/unique_grants.py): uniques[имя].grants =
+    [{skill — английское имя умения, level — уровень, если его пишет карточка, иначе None}]. Карточка находит уникальный
+    по имени, а poe2db зовёт его иначе, чем игра, — по рисунку. Базы уникального, которой не знает таблица Exiled
+    Exchange 2 (bases пусто: новые в версии игры), — из карточки. Ответ — карточки с умениями, чей уникальный не нашёлся.
+    Таблица меняется на месте."""
+    cards = (digest or {}).get('cards') or {}
+    by_art = {(u.get('art') or '').lower(): name for name, u in uniques.items() if u.get('art')}
+
+    def find(name):
+        if name in uniques:
+            return name
+        art = ((cards.get(name) or {}).get('art') or '').lower()
+        return by_art.get(art) if art else None
+    for name, card in sorted(cards.items()):
+        own = find(name)
+        if own and not uniques[own].get('bases') and isinstance(card, dict) and isinstance(card.get('base'), str):
+            uniques[own]['bases'] = [card['base']]
+    lost = []
+    for name, rows in sorted(((digest or {}).get('grants') or {}).items()):
+        own = find(name)
+        if own is None:
+            lost.append(name)
+            continue
+        uniques[own]['grants'] = [{'skill': r['skill'], 'level': r.get('level')} for r in rows
+                                  if isinstance(r, dict) and isinstance(r.get('skill'), str)]
+    return lost
+
+
 def build_uniques(table, items_by_lang, words=None):
     """Уникальные предметы и их имена на языках клиента: (uniques, {язык: {имя на языке: английское имя или список
     английских имён, когда на этом языке их у двух уникальных одно}}).
@@ -573,7 +603,9 @@ def gem_reserve(names, skills):
     free — сколько первых приспешников не занимают духа (first_X_minions_have_0_base_spirit_reservation: два бесплатных
     скелета-воина скипетра), count — сколько приспешников умение призывает, пока игрок не выбрал в меню умения другое
     (skill_desired_amount_override, skill_desired_initial_amount: у джинна — один, у скелетов-воинов скипетра — два),
-    unknown — умение дух занимает, а числа в данных нет (джинны восхождения)}. Дух не занимает — None."""
+    perCurse — сколько духа занимает каждое проклятие в гнёздах умения (blasphemy_base_spirit_reservation_per_socketed_curse:
+    «Богохульство» — «Reserves 60 Spirit per socketed Curse»), unknown — умение дух занимает, а числа в данных нет (джинны
+    восхождения)}. Дух не занимает — None."""
     for name in names or ():
         rec = (skills or {}).get(name) or {}
         types = ((rec.get('active_skill') or {}).get('types')) or []
@@ -591,10 +623,97 @@ def gem_reserve(names, skills):
         count = stats.get('skill_desired_amount_override') or stats.get('skill_desired_initial_amount')
         if count:
             out['count'] = count
-        if gem_spirit([name], skills) is None:
+        per = stats.get('blasphemy_base_spirit_reservation_per_socketed_curse')
+        if per:
+            out['perCurse'] = per
+        elif gem_spirit([name], skills) is None:
             out['unknown'] = True
         return out
     return None
+
+
+# свойство предела уровня врагов (skills.json: level_caps) -> что именно не накладывается: слова игры у камня —
+# «Проклятие не накладывается на врагов выше N уровня», «Не может накладывать восприимчивость…», «…Промокание…»
+CAP_KINDS = {'skill_curses_cannot_apply_to_targets_above_level': 'curse',
+             'frost_bomb_exposure_does_not_apply_to_enemies_of_level_higher_than_X': 'exposure',
+             'thunderstorm_wet_debuff_cannot_apply_to_targets_above_level': 'wet'}
+
+
+def gem_cap(names, skills):
+    """Предел уровня врагов, на которых действует умение камня, по уровням камня: {kind — curse / exposure / wet (CAP_KINDS),
+    levels — [на 1-м уровне камня, на 2-м, …]: выше этого уровня враги не затронуты; 0 — предела нет (в данных 0 или 100 и
+    выше)}. Берётся у первого умения камня, у которого предел есть (skills.json: level_caps). Нет — None."""
+    for name in names or ():
+        caps = ((skills or {}).get(name) or {}).get('level_caps') or {}
+        for stat, kind in CAP_KINDS.items():
+            row = caps.get(stat)
+            if not row:
+                continue
+            top = max(int(k) for k in row if str(k).isdigit())
+            levels = []
+            for lv in range(1, top + 1):
+                v = row.get(str(lv))
+                levels.append(v if isinstance(v, int) and not isinstance(v, bool) and 0 < v < 100 else 0)
+            return {'kind': kind, 'levels': levels}
+    return None
+
+
+def type_match(expr, types):
+    """Подходит ли умение с метками игры types под выражение меток поддержки expr (support_gem.allowed_types или
+    excluded_types в skills.json): запись игры в обратной польской записи, AND, OR и NOT — операции над тем, что выше на
+    стеке; что осталось на стеке, — через «или», как в Path of Building (calcLib.doesTypeExpressionMatch). Выражение
+    не по форме — False."""
+    stack = []
+    for t in expr or ():
+        if t in ('AND', 'OR'):
+            if len(stack) < 2:
+                return False
+            b = stack.pop()
+            stack[-1] = (stack[-1] and b) if t == 'AND' else (stack[-1] or b)
+        elif t == 'NOT':
+            if not stack:
+                return False
+            stack[-1] = not stack[-1]
+        else:
+            stack.append(t in types)
+    return any(stack)
+
+
+def meta_accepts(gems, skills):
+    """Какие камни умений игра даёт вставить в гнёзда мета-умения — {ключ мета-камня: [ключи камней]}. Мета-умение —
+    камень с меткой meta, у которого одно из умений — поддержка (support_gem в skills.json: у «Богохульства» —
+    SupportBlasphemyPlayer, «AppliesCurse»): в гнездо идёт камень, главное умение которого эта поддержка поддерживает —
+    его метки подходят под allowed_types и не подходят под excluded_types (type_match). Камни — те, что огранивают (уровень
+    от 1), не поддержки и не сами мета-умения, по уровню огранки, потом по имени. Меток поддержки в источниках нет
+    (выгрузка без support_gem) — мета-умения в ответе нет."""
+    def main_types(g):
+        for sid in g.get('skills') or ():
+            rec = (skills or {}).get(sid) or {}
+            types = (rec.get('active_skill') or {}).get('types')
+            if types is not None and not rec.get('support_gem'):
+                return set(types)
+        return None
+    pool = []
+    for key, g in gems.items():
+        lvl = g.get('level')
+        if g.get('type') in ('active', 'spirit') and isinstance(lvl, int) and not isinstance(lvl, bool) and lvl >= 1 \
+                and 'meta' not in (g.get('tags') or ()) and not g.get('ascendancy'):
+            types = main_types(g)
+            if types is not None:
+                pool.append((key, g, types))
+    out = {}
+    for key, g in gems.items():
+        if g.get('type') == 'support' or 'meta' not in (g.get('tags') or ()):
+            continue
+        sup = next((((skills or {}).get(sid) or {}).get('support_gem') for sid in g.get('skills') or ()
+                    if ((skills or {}).get(sid) or {}).get('support_gem')), None)
+        if not sup:
+            continue
+        ok = [k for k, c, types in pool
+              if (not sup.get('allowed_types') or type_match(sup['allowed_types'], types))
+              and not (sup.get('excluded_types') and type_match(sup['excluded_types'], types))]
+        out[key] = sorted(ok, key=lambda k: (gems[k]['level'], gems[k]['name'], k))
+    return out
 
 
 def build_gems(gems, items=None, skills=None):
@@ -609,7 +728,10 @@ def build_gems(gems, items=None, skills=None):
     spirit — резерв духа по уровням камня (gem_spirit, из skills — skills.json); ascendancy — камень восхождения:
     его не огранить, умение даёт восхождение, гнёзда поддержки у него открываются с уровнем героя. reserve — что ещё
     игра знает о том, как умение камня занимает дух (gem_reserve: метки умения, бесплатные приспешники, сколько их по
-    умолчанию; unknown — числа в данных нет). У камня-заготовки («Spectre: {0}»: камень призрака, связанный с монстром)
+    умолчанию; perCurse — дух за каждое проклятие в гнёздах; unknown — числа в данных нет). enemyCap — предел уровня
+    врагов, на которых действует умение, по уровням камня (gem_cap: проклятия, «Морозная бомба», «Гроза»). accepts — у мета-умения:
+    какие камни умений игра даёт вставить в его гнёзда (meta_accepts). У камня-заготовки («Spectre: {0}»: камень призрака,
+    связанный с монстром)
     число в данных — заготовки, а дух занимает монстр, какого связали (poe2wiki, Bind Spectre: «a spirit reservation
     that varies depending on the power of the monster»), — у него reserve.unknown, spirit остаётся как в данных.
     """
@@ -629,6 +751,9 @@ def build_gems(gems, items=None, skills=None):
         spirit = gem_spirit(g.get('grants_skills'), skills)
         if spirit:
             out[key]['spirit'] = spirit
+        cap = gem_cap(g.get('grants_skills'), skills) if g.get('gem_type') != 'support' else None
+        if cap:
+            out[key]['enemyCap'] = cap
         reserve = gem_reserve(g.get('grants_skills'), skills) if g.get('gem_type') != 'support' else None
         if reserve:
             if '{0}' in base['display_name']:
@@ -645,6 +770,9 @@ def build_gems(gems, items=None, skills=None):
             if ext.lower() == 'dds' and art.rsplit('/', 1)[-1] and icon and not service:
                 out[key]['art'], out[key]['icon'] = art, icon
                 break
+    # гнёзда мета-умений: какие камни умений в них вставляют (по меткам поддержки мета-умения)
+    for key, keys in meta_accepts(out, skills).items():
+        out[key]['accepts'] = keys
     return out
 
 
@@ -667,7 +795,52 @@ def build_rules(items, extra=None):
             uncut.setdefault(m.group(1).lower(), {})[m.group(2)] = b.get('drop_level')
     out = {'uncut': uncut}
     out.update(extra or {})
+    # Сферы, которые делают 3-е, 4-е и 5-е гнездо камня умения (gemSockets.orbs, ручное правило): их рисунки — из таблицы
+    # предметов игры, имя картинки — как у ресурсов крафта (currency_icon). Над закрытым гнездом страница «Игра» показывает
+    # сферу, которая его делает; качает картинки catalog/fetch_icons.py (вид currency). drops — с какого уровня зоны
+    # сфера падает (та же таблица): с него камень поддержки в этом гнезде можно вставить (attrneed.support_soonest).
+    sock = out.get('gemSockets')
+    if isinstance(sock, dict) and isinstance(sock.get('orbs'), dict):
+        names = set(v for v in sock['orbs'].values() if isinstance(v, str))
+        art, drop = item_art(items, names), item_drop(items, names)
+        icons = {n: {'art': art[name], 'icon': currency_icon(art[name])}
+                 for n, name in sock['orbs'].items() if isinstance(name, str) and name in art}
+        drops = {n: drop[name] for n, name in sock['orbs'].items() if isinstance(name, str) and name in drop}
+        if icons or drops:
+            out['gemSockets'] = dict(sock, **{k: v for k, v in (('icons', icons), ('drops', drops)) if v})
     return out
+
+
+def item_art(items, names):
+    """Рисунки предметов игры по названиям: английское название -> путь рисунка в данных игры без расширения. Предмет,
+    которого в игре ещё нет (release_state unreleased), и название, которого в таблице нет, сюда не попадают; у двух
+    записей одного названия — первая."""
+    out = {}
+    for b in items.values():
+        if isinstance(b, dict) and b.get('name') in names and b.get('release_state') != 'unreleased':
+            art = ((b.get('visual_identity') or {}).get('dds_file') or '').rsplit('.', 1)[0]
+            if art:
+                out.setdefault(b['name'], art)
+    return out
+
+
+def item_drop(items, names):
+    """С какого уровня зоны падают предметы игры по названиям: английское название -> drop_level. Предмет, которого
+    в игре ещё нет (release_state unreleased), и запись без уровня сюда не попадают; у двух записей одного названия —
+    первая."""
+    out = {}
+    for b in items.values():
+        if isinstance(b, dict) and b.get('name') in names and b.get('release_state') != 'unreleased' \
+                and isinstance(b.get('drop_level'), int) and not isinstance(b.get('drop_level'), bool):
+            out.setdefault(b['name'], b['drop_level'])
+    return out
+
+
+def currency_icon(art):
+    """Имя картинки ресурса по его рисунку: «cur-» и последнее слово пути строчными (Art/2DItems/Currency/
+    CurrencyRerollSocketNumbers01 -> cur-currencyrerollsocketnumbers01) — как у craft_icons, когда слово не делят
+    несколько рисунков."""
+    return 'cur-' + RE_SLUG.sub('-', art.rsplit('/', 1)[-1].lower()).strip('-')
 
 
 RE_MARKUP = re.compile(r'\[(?:[^\]|]*\|)?([^\]]*)\]')
@@ -1093,7 +1266,10 @@ def bind_emotions(rows, bases, mods, texts, info, refs, wraps, conds=None):
     («Жидкое отвращение» даёт Изумруду свойство набора Сапфира): совпали строка (как её пишет игра при числах свойства —
     mod_texts; числа — #) и числа. У строки утерянного с обёрткой («Notable Passive Skills in Radius also grant …») обёртка
     должна совпасть с той, что у свойства (radius_kinds), а у свойства, что само не выпадает, — с той, что называет игра
-    (game_wrap), а нет поля — быть в таблице торговли с кодом crafted. ([{emotion, base, side, mod, set — normal | crafted | other, rad?}], замечания); строка без свойства или
+    (game_wrap), а нет поля — быть в таблице торговли с кодом crafted. Свойство в несколько строк (1.0: древняя густая
+    меланхолия — «Upgrades Radius to Large» и «25% reduced Effect of Small Passive Skills in Radius») пишется в таблице
+    строками через \n, как в карточке предмета: оно находит свойство игры с тем же числом строк, каждая — на своём месте;
+    числа сверяются по строке, без знака (игра пишет −25 словом reduced и числом 25). ([{emotion, base, side, mod, set — normal | crafted | other, rad?}], замечания); строка без свойства или
     с двумя — замечание, не молчание."""
     by_stat = stat_index(texts)
     base_tags = {b.get('name'): b.get('tags') or [] for b in bases.values()}
@@ -1105,7 +1281,7 @@ def bind_emotions(rows, bases, mods, texts, info, refs, wraps, conds=None):
             vals = [[s.get('min'), s.get('max')] for s in m.get('stats') or []]
             lines = shown_lines(ids, texts, by_stat, vals)
             if lines and (spawns_on(m, info['tags']) or not any(w.get('weight') for w in m.get('spawn_weights') or ())):
-                shown = [v for s, v in zip(ids, vals) if any(s in k.split() for k in lines)]
+                shown = [[v for s, v in zip(ids, vals) if s in k.split()] for k in lines]      # числа каждой строки
                 said = [[' '.join(x.split()) for x in sh] for sh in mod_texts(ids, vals, lines, texts, conds)]
                 cands[mid] = (m, lines, shown, said)
     out, notes = [], []
@@ -1118,12 +1294,16 @@ def bind_emotions(rows, bases, mods, texts, info, refs, wraps, conds=None):
         if tags is None:
             notes.append('в таблице эмоций база «%s», которой нет среди баз каталога' % base)
             continue
-        kind = next((k for k, w in words.items() if w and ' '.join(line.split()).startswith(w)), None)
-        inner = ' '.join(line.split())[len(words[kind]):].strip() if kind else line
-        want, nums = row_shape(inner), row_numbers(inner)
+        parts = [' '.join(p.split()) for p in line.split('\n') if p.strip()]     # строки свойства, как в карточке
+        if not parts:
+            notes.append('эмоция «%s» на «%s»: пустая строка свойства' % (emotion, base))
+            continue
+        kind = next((k for k, w in words.items() if w and parts[0].startswith(w)), None)
+        inner = [p[len(words[kind]):].strip() if kind and p.startswith(words[kind]) else p for p in parts]
+        wants, nums = [row_shape(p) for p in inner], [row_numbers(p) for p in inner]
         found = {'normal': [], 'crafted': [], 'other': []}
         for mid, (m, lines, shown, said) in cands.items():
-            if m['generation_type'] != side or len(lines) != 1 or want not in said[0]:
+            if m['generation_type'] != side or len(lines) != len(wants) or any(w not in s for w, s in zip(wants, said)):
                 continue
             natural = any(w.get('weight') for w in m.get('spawn_weights') or ())
             if kind and natural and info['kinds'].get(mid) != kind:
@@ -1134,8 +1314,9 @@ def bind_emotions(rows, bases, mods, texts, info, refs, wraps, conds=None):
                     continue
             if not kind and natural and info['kinds'].get(mid):
                 continue
-            # числа сверяются, только если строка их показывает («Upgrades Radius to Large» — без чисел: её выбрало условие)
-            same = [tuple(v) for v in shown] == [(lo, hi) for lo, hi in nums] if '#' in want else not nums
+            # числа сверяются по строке и только если строка их показывает («Upgrades Radius to Large» — без чисел: её
+            # выбрало условие); без знака: «25% reduced …» — это −25 игры
+            same = all(plain_ranges(vs) == plain_ranges(ns) if '#' in w else not ns for w, vs, ns in zip(wants, shown, nums))
             found['normal' if natural and build_fits(m, tags) else 'other' if natural else 'crafted'].append((mid, same))
         pick = None
         for part in ('normal', 'crafted', 'other'):
@@ -1160,6 +1341,11 @@ def bind_emotions(rows, bases, mods, texts, info, refs, wraps, conds=None):
             rec['rad'] = kind
         out.append(rec)
     return out, notes
+
+
+def plain_ranges(ranges):
+    """Диапазоны чисел без знака, меньшее первым: [(-25, -25)] -> [(25, 25)], [(-15, -5)] -> [(5, 15)]."""
+    return [tuple(sorted((abs(lo), abs(hi)))) for lo, hi in ranges or ()]
 
 
 def build_fits(m, tags):
@@ -1286,7 +1472,7 @@ def weight_on(on, tags):
 def jewel_pages(bases, mods, catmods, jewels):
     """Страницы весов самоцветов для режима «Крафт» (кусок 3 работы «Самоцветы») — того же вида, что страницы классов
     poe2db (build_craft), по одной на простую базу самоцвета (Рубин, Изумруд, Сапфир, Алмаз): ключ «Jewel_<база>»,
-    class Jewel, bases — для какой базы страница (craftplan.page_of).
+    class Jewel, bases — для какой базы страница (craftplan.class_page).
       normal — обычные свойства семейств самоцветов («…|misc» части mods), что бывают на метках базы (weight_on); fams —
         группы свойства в данных игры; w — вес из данных игры. Весов poe2db у самоцветов нет (у всех 1 — отчёт куска 1),
         в выгрузке игры — 0 и 1: свойства вида равновероятны — допущение, решение автора 2026-12-07 («Да, с пометкой»):
@@ -1612,7 +1798,7 @@ def read_digest(folder):
     return out
 
 
-def build_craft(pages, mods, texts, formats=None, rules=None, names=()):
+def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=None, fams=None):
     """Крафт: что и с каким весом выпадает на предмете класса, и правила валюты.
 
     pages — имя страницы -> class (класс предмета в данных игры), attr (род доспеха страницы: «int»,
@@ -1627,6 +1813,9 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=()):
     У каждого свойства st — его свойства в игре с числами [[id, от, до]], lines и fmt — на какие строки
     текста они ложатся и вид числа (как у семейств части mods); text — текст poe2db там, где строк нет.
     Свойство, у которого poe2db дал хэш вместо id игры, находится по имени, уровню и стороне.
+    bases и fams — базы и семейства свойств каталога (build_bases, build_mods). Даны — обычные свойства каждой страницы
+    сверяются с таблицей игры (game_set): чего в выжимке нет, а на базах страницы оно выпадает, — добавляется с оценкой
+    веса, чего на базах страницы нет — не берётся; сколько и что — замечанием по странице. Не даны — страницы как в выжимке.
     rules — правила валюты (catalog/extra/craft.json), как записаны. notes — что не сошлось с данными игры.
     names — английские названия предметов игры: по ним сверяются названия валюты и сущностей."""
     by_stat, by_name = {}, {}
@@ -1648,8 +1837,8 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=()):
                 mid = r.get('id')
                 if mid not in mods:
                     cands = by_name.get((r.get('name'), r['lvl'], r['side'])) or []
-                    fams = set(r.get('fams') or ())
-                    near = [c for c in cands if not fams or fams & set(mods[c].get('groups') or ())]
+                    fams_of = set(r.get('fams') or ())
+                    near = [c for c in cands if not fams_of or fams_of & set(mods[c].get('groups') or ())]
                     cands = near or cands
                     if len(cands) == 1:
                         mid, moved = cands[0], moved + 1
@@ -1657,11 +1846,9 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=()):
                         lost += 1
                         if not isinstance(mid, str) or RE_HASH.fullmatch(mid):
                             mid = 'poe2db:%s' % str(mid)[:12]
-                game = mods.get(mid) or {}
-                st = [[s['id'], s.get('min'), s.get('max')] for s in game.get('stats') or []]
-                lines = text_lines([s[0] for s in st], texts, by_stat) or []
-                one = {'id': mid, 'lvl': r['lvl'], 'side': r['side'], 'fams': [f for f in r.get('fams') or [] if isinstance(f, str)],
-                       'st': st, 'lines': lines, 'fmt': [(formats or {}).get(k, '#') for k in lines]}
+                one = craft_row(mid, r['lvl'], r['side'], [f for f in r.get('fams') or [] if isinstance(f, str)],
+                                mods.get(mid) or {}, texts, by_stat, formats)
+                lines = one['lines']
                 if not lines and r.get('text'):
                     one['text'] = r['text']
                 if r.get('est'):
@@ -1677,6 +1864,9 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=()):
                         notes.append('сущности «%s» нет в таблице предметов игры' % r.get('essence'))
                 rows.append(one)
             rec[part] = rows
+        if bases is not None and fams is not None:
+            # обычные свойства страницы — ровно таблица игры: строки без id игры, что не сошлись, тоже уходят
+            lost -= game_set(rec, slug, bases, fams, mods, texts, by_stat, formats, notes)
         out[slug] = rec
     if lost:
         notes.append('свойств, которых нет в данных игры: %d (их вес учтён, что они дают — неизвестно)' % lost)
@@ -1698,6 +1888,128 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=()):
     check(list(rules.get('dropFloor') or {}))
     check(list(rules.get('dropCeiling') or {}))
     return {'pages': out, 'rules': rules, 'notes': sorted(set(notes)), 'matched': moved}
+
+
+def craft_row(mid, lvl, side, groups, game, texts, by_stat, formats=None):
+    """Строка страницы весов: id свойства игры, уровень, сторона, группы (groups), его свойства в игре с числами (st —
+    из game, записи свойства в mods.json; {} — свойства в данных игры нет) и строки текста (lines, fmt — как у семейств
+    части mods). Вес и прочее кладёт тот, кто строку собирает."""
+    st = [[s['id'], s.get('min'), s.get('max')] for s in game.get('stats') or []]
+    lines = text_lines([s[0] for s in st], texts, by_stat) or []
+    return {'id': mid, 'lvl': lvl, 'side': side, 'fams': groups, 'st': st, 'lines': lines,
+            'fmt': [(formats or {}).get(k, '#') for k in lines]}
+
+
+def page_bases(page, bases):
+    """Базы страницы весов «Крафта», что падают обычным предметом: класс страницы, у доспеха — и род (attr страницы «int»,
+    «strint» — метка базы «int_armour», «str_int_armour»), у страницы с bases (самоцветы) — только эти базы. Правило —
+    planner/craftplan.class_page (страница класса; page_of с задания 4 «Возможных свойств» отдаёт её же, отобранную по
+    базе); базу без признака n (не падает, только особым путём, вики её не знает) не ищет и помощник
+    (Desk.searchable), и в набор страницы она не идёт. У баз каталога нет признака вовсе (нет catalog/extra/drops.json) —
+    в счёт все. [база]."""
+    out = []
+    for b in (bases or {}).values():
+        if b.get('class') != page.get('class') or b.get('drop', 'n') != 'n':
+            continue
+        if page.get('attr') is not None:
+            kind = next((t[:-len('_armour')] for t in b.get('tags') or () if t in ARMOUR_KINDS), None)
+            if kind is None or kind.replace('_', '') != str(page['attr']).replace('_', ''):
+                continue
+        if page.get('bases') and b.get('name') not in page['bases']:
+            continue
+        out.append(b)
+    return out
+
+
+def digest_tools():
+    """catalog/poe2db_digest.py — выжимка poe2db: её оценка веса («типичная ступень») нужна и сборщику (game_set)."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import poe2db_digest
+    return poe2db_digest
+
+
+def game_set(rec, slug, bases, fams, mods, texts, by_stat, formats=None, notes=None):
+    """Набор обычных свойств страницы весов = таблица игры (задание 3 работы «База знаний модификаций крафта», 16.12.2026).
+    rec — страница, как её собрал build_craft; правится на месте (normal).
+      * Ступень, что по таблице игры выпадает хотя бы на одной базе страницы (page_bases; fits — первая метка свойства, что
+        есть у базы), а в выжимке poe2db её нет, — добавляется из данных игры: id, уровень, сторона, группы, свойства и строки
+        текста — как у строк выжимки (craft_row); вес — оценка «типичная ступень», est typical: медиана весов poe2db той же
+        ступени (место по уровню в своей строке свойства на странице) той же стороны страницы — та же оценка, что даёт
+        выжимка свойству без оценки poe2db (catalog/poe2db_digest.py, typical_table). Оценить не по чему (на странице нет
+        весов poe2db) — вес 1, флаг таблицы игры, без est. Встаёт за своими ступенями на странице, а нет их — в конец.
+      * Своя строка выжимки с флагом 1 вместо веса и без оценки (poe2db не оценил, выжимка не оценила: флаг стоял и в
+        прежней выжимке) получает ту же оценку «типичная ступень» с пометкой est — правило ведущей 16.12.2026 (дополнение
+        1 к заданию 3): с весом 1 свойство на странице есть, а выпасть почти не может («скорость сотворения чар» кольца —
+        0,006% вместо ~5,4%).
+      * Строка выжимки, которой по таблице игры на базах страницы нет (и строка без id игры), в страницу не идёт.
+    Так страница не теряет своё, когда poe2db его не показал (самострел: свойства гранат базы «Trarthan Cannon» — на
+    странице poe2db их нет) или выжимка убрала (правило «чужих строк» до 16.12.2026: шанс критического удара у перчаток,
+    перезарядка энергетического щита у нательных доспехов). Страница — все её базы вместе: свойство одной базы
+    (гранаты «Trarthan Cannon») стоит на странице всего класса, как у poe2db.
+    Сколько добавлено, отброшено и оценено и что — замечанием (notes) по странице, где что-то поменялось; у страницы без
+    падающих баз набор не сверяется — тоже замечанием. -> сколько отброшено строк без id игры (их счёт ведёт build_craft)."""
+    mine = page_bases(rec, bases)
+    if not mine:
+        if notes is not None:
+            notes.append('страница весов %s: падающих баз нет — набор свойств с таблицей игры не сверен' % slug)
+        return 0
+    own = {}
+    for fam in (fams or {}).values():
+        for m in fam.get('mods') or ():
+            if m.get('id') not in own and any(fits(m, b.get('tags') or ()) for b in mine):
+                own[m['id']] = (fam, m)
+    rows = rec.get('normal') or []
+    keep = [r for r in rows if r.get('id') in own]
+    dropped = [r for r in rows if r.get('id') not in own]
+    have = {r['id'] for r in keep}
+    pd = digest_tools()
+    line = lambda r: (r['side'], tuple(r.get('fams') or ()), tuple(s[0] for s in r.get('st') or ()))  # noqa: E731
+    typical = pd.typical_table(keep, key=lambda r: line(r)[1:])
+    new = []
+    for mid, (fam, m) in own.items():
+        if mid in have:
+            continue
+        game = mods.get(mid) or {}
+        groups = [g for g in game.get('groups') or [fam.get('type')] if isinstance(g, str)]
+        new.append(craft_row(mid, m.get('level') or 1, 'P' if fam.get('gen') == 'prefix' else 'S', groups, game, texts,
+                             by_stat, formats))
+    kin = {}
+    for r in keep + new:
+        kin.setdefault(line(r), []).append(r)
+    # своя строка выжимки с флагом 1 и без оценки — оценивается так же, как добавленная
+    flagged = [r for r in keep if r.get('w') == pd.NO_ESTIMATE and not r.get('est')]
+    marked, flags = [], 0
+    for one in new + flagged:
+        tiers = sorted(kin[line(one)], key=lambda r: r['lvl'] or 0)
+        w = typical(one['side'], next(i for i, r in enumerate(tiers) if r is one))
+        if w:
+            one.pop('w', None)
+            one['est'], one['w'] = 'typical', w       # est перед w — как у строк, что оценила выжимка
+            if not any(one is r for r in new):
+                marked.append(one)
+        elif any(one is r for r in new):
+            one['w'], flags = pd.NO_ESTIMATE, flags + 1
+    out = list(keep)
+    for one in new:
+        at = [i for i, r in enumerate(out) if line(r) == line(one)]
+        if at:
+            out.insert(at[-1] + 1, one)
+        else:
+            out.append(one)
+    rec['normal'] = out
+    if (new or dropped or marked) and notes is not None:
+        def ids(rs):
+            return ', '.join(str(r.get('id')) for r in rs[:9]) + (' и ещё %d' % (len(rs) - 9) if len(rs) > 9 else '')
+        notes.append('страница весов %s, сверка с таблицей игры: добавлено %d, отброшено %d, флагов оценено %d%s%s%s%s' % (
+            slug, len(new), len(dropped), len(marked),
+            '; добавлены (по таблице игры выпадают, в выжимке poe2db их нет; вес — оценка «типичная ступень»): %s' % ids(new)
+            if new else '',
+            '; оценить не по чему (на странице нет весов poe2db) у %d — вес 1' % flags if flags else '',
+            '; флаг 1 вместо веса у своих строк — оценка «типичная ступень»: %s' % ids(marked) if marked else '',
+            '; отброшены (по таблице игры на базах страницы их нет): %s' % ids(dropped) if dropped else ''))
+    return sum(1 for r in dropped if r.get('id') not in mods)
 
 
 def craft_icons(craft, augments, items, extra=()):
@@ -1923,15 +2235,17 @@ CSD_LANGS = {'Russian': 'ru', 'German': 'de', 'French': 'fr', 'Spanish': 'es', '
 RE_CSD_MARK = re.compile(r'\[(?:[^\]|]*\|)?([^\]]*)\]')
 
 
-def parse_csd(text, negated=None):
+def parse_csd(text, negated=None, variants=None):
     """Описания свойств игры (stat_descriptions.csd): [(коды свойств, {язык: [шаблоны]})]. В negated (если дан
     словарь) кладётся {язык: {коды: [шаблоны с обработчиком negate]}} — «#% уменьшение …»: число в такой строке
-    идёт со знаком минус.
+    идёт со знаком минус. В variants (если дан список) — каждое описание с вариантами по порядку игры: (коды, {язык:
+    [(шаблон, [условие на каждый код — как в файле: «#», «0», «1|#», «#|-1», «-99|-1», «!0»], negate)]}).
 
     Блок: строка description, строка «N код1 … кодN», число вариантов и сами варианты — условия на значения,
     шаблон в кавычках ({0:+d}% к сопротивлению [Resistances|холоду]) и обработчики; дальше то же для каждого
-    lang "…". Разметка [Ключ|слово] снимается до слова — так текст видно в игре и в логе."""
-    out, cur, lang = [], None, None
+    lang "…". Разметка [Ключ|слово] снимается до слова — так текст видно в игре и в логе. Первый блок (без lang) —
+    основной, английский: его клиент пишет и на языке, у которого своего блока нет."""
+    out, cur, lang, var = [], None, None, None
     lines = text.splitlines()
     i = 0
     while i < len(lines):
@@ -1941,6 +2255,9 @@ def parse_csd(text, negated=None):
             n = int(head[0]) if head and head[0].isdigit() else 0
             cur, lang = (tuple(head[1:1 + n]), {}), 'en'
             out.append(cur)
+            if variants is not None:
+                var = (cur[0], {})
+                variants.append(var)
             i += 2
             continue
         if cur is not None and line.startswith('lang '):
@@ -1959,9 +2276,148 @@ def parse_csd(text, negated=None):
                         neg = negated.setdefault(lang, {}).setdefault(' '.join(cur[0]), [])
                         if t not in neg:
                             neg.append(t)
+                    if var is not None:
+                        var[1].setdefault(lang, []).append((t, v[:a].split()[:len(cur[0])], 'negate' in v[b + 1:].split()))
             i += 1 + count
             continue
         i += 1
+    return out
+
+
+def csd_accepts(cond, value):
+    """Подходит ли значение value условию варианта описания игры на один стат: «#» — любое, «N» — ровно N, «N|#» — от N,
+    «#|N» — до N, «N|M» — от N до M, «!N» — не N. Непонятное условие — нет."""
+    c = (cond or '').strip()
+    try:
+        if c == '#':
+            return True
+        if c.startswith('!'):
+            return value != int(c[1:])
+        if '|' in c:
+            lo, hi = c.split('|', 1)
+            return (lo == '#' or int(lo) <= value) and (hi == '#' or value <= int(hi))
+        return value == int(c)
+    except ValueError:
+        return False
+
+
+def csd_range(cond):
+    """Условие варианта как (от, до) — вид условий таблицы текстов (build_stat_texts, conds); «любое» и «не N» — (None,
+    None)."""
+    c = (cond or '').strip()
+    try:
+        if '|' in c:
+            lo, hi = c.split('|', 1)
+            return (None if lo == '#' else int(lo), None if hi == '#' else int(hi))
+        if c not in ('#',) and not c.startswith('!'):
+            return int(c), int(c)
+    except ValueError:
+        pass
+    return None, None
+
+
+ZERO_PROPS = ('item', 'desecrated', 'misc')     # домены свойств предметов: вещи и сущности, очернённые, самоцветы
+
+
+def item_props(mods):
+    """Свойства предметов из mods.json: префиксы и суффиксы вещей и сущностей (домен item), очернённые (desecrated),
+    самоцветов (misc). -> [список кодов статов свойства]."""
+    return [[s['id'] for s in m.get('stats') or () if isinstance(s, dict) and s.get('id')]
+            for m in (mods or {}).values() if isinstance(m, dict) and m.get('domain') in ZERO_PROPS
+            and m.get('generation_type') in ('prefix', 'suffix')]
+
+
+def add_zero_texts(texts, formats, conds, variants, mods):
+    """Строки свойств, чей стат игра описывает ключом из нескольких статов, а свойство несёт часть из них (задание 3,
+    вторая часть, 16.12.2026). Так описание игры и работает: стата, которого у предмета нет, нет и в числах — он ноль, и
+    игра пишет вариант строки, чьи условия этот ноль принимают. «% увеличения физического урона» — ключ
+    «local_physical_damage_+% local_weapon_no_physical_damage»: у свойства только первый стат, второй — ноль, вариант
+    «1|# 0» — «{0}% increased [Physical] Damage»; без этого правила у трёх семейств вещей (оружие: физ. урон %, он же с
+    меткостью; болты самострела) не было строк — ни на странице, ни в копии предмета. Правило общее, не список.
+
+    Для свойств предметов (item_props), у стата которых в таблице текстов нет ключа из одних их статов: описание игры с
+    этим статом (variants — parse_csd; стат игра держит в одном описании), его варианты, у которых условие каждого
+    недостающего стата принимает 0 (csd_accepts) и шаблон не зовёт число недостающего ({N}), — ключ из тех статов
+    описания, что свойство несёт (в порядке описания). В texts — английские написания (сначала то, где есть место числа:
+    строка свойства пишется с числом), в formats — вид первого числа, в conds — условия на числа статов ключа.
+    -> {ключ: {'by': {язык: [шаблоны]}, 'neg': {язык: [шаблоны negate]}}} — для слоёв языка (build_client_layers)."""
+    by_stat = {}
+    for key in texts:
+        for s in key.split():
+            by_stat.setdefault(s, []).append(key)
+    desc_of = {}
+    for ids, by in variants or ():
+        for s in ids:
+            desc_of.setdefault(s, (ids, by))        # стат — в первом описании, где он есть (повторы описания — те же)
+    out = {}
+    for stats in item_props(mods):
+        have = set(stats)
+        for s in stats:
+            if any(set(k.split()) <= have for k in by_stat.get(s, ())):
+                continue                        # есть ключ из одних статов свойства
+            ids, by = desc_of.get(s) or ((), {})
+            missing = [n for n, x in enumerate(ids) if x not in have]
+            if not missing or not by.get('en'):
+                continue
+            key = ' '.join(x for x in ids if x in have)
+            if key in out or key in texts:
+                continue
+
+            def zero(var):
+                t, cond, _neg = var
+                return (len(cond) == len(ids) and all(csd_accepts(cond[n], 0) for n in missing)
+                        and not any('{%d' % n in t for n in missing))
+
+            def first_number(rows):
+                at = next((i for i, r in enumerate(rows) if '{' in r[0]), 0)
+                return rows[at:at + 1] + rows[:at] + rows[at + 1:]
+            picked = {lang: first_number([v for v in vs if zero(v)]) for lang, vs in by.items()}
+            picked = {lang: vs for lang, vs in picked.items() if vs}
+            if not picked.get('en'):
+                continue
+            shapes = []
+            for t, _c, _n in picked['en']:
+                sh = placeholders_to_shape(t.replace('\\n', '\n'))
+                if sh and sh not in shapes:
+                    shapes.append(sh)
+            if not shapes:
+                continue
+            texts[key] = shapes
+            by_stat.setdefault(s, []).append(key)
+            for x in key.split():
+                if x != s:
+                    by_stat.setdefault(x, []).append(key)
+            if formats is not None:
+                t = next((t for t, _c, _n in picked['en'] if '{' in t), picked['en'][0][0])
+                m = RE_FMT.search(re.sub(r'\{(\d*)(?::([^}]*))?\}',
+                                         lambda g: '+#' if (g.group(2) or '').startswith('+') else '#', t))
+                formats[key] = m.group(0) if m else '#'
+            if conds is not None:
+                keep_at = [n for n, x in enumerate(ids) if x in have]
+                conds[key] = [(placeholders_to_shape(t.replace('\\n', '\n')), [csd_range(c[n]) for n in keep_at])
+                              for t, c, _n in picked['en']]
+            out[key] = {'by': {lang: [t for t, _c, _n in vs] for lang, vs in picked.items()},
+                        'neg': {lang: [t for t, _c, neg in vs if neg] for lang, vs in picked.items()
+                                if any(neg for _t, _c, neg in vs)}}
+    return out
+
+
+def item_prop_keys(mods, texts):
+    """Ключи строк свойств предметов (item_props) — по одному на каждый стат свойства: самый полный ключ таблицы текстов
+    из одних статов свойства (как text_lines, только без «нет текста у одного стата — нет строк у всего свойства»). Их
+    строки нужны в слоях языка каталога на всех языках клиента, даже если свойство не стоит ни на одной странице весов
+    каталога (раздел сайта «Свойства» показывает все классы)."""
+    by_stat = {}
+    for key in texts:
+        for s in key.split():
+            by_stat.setdefault(s, []).append(key)
+    out = set()
+    for stats in item_props(mods):
+        have = set(stats)
+        for s in stats:
+            fit = [k for k in by_stat.get(s, ()) if set(k.split()) <= have]
+            if fit:
+                out.add(max(fit, key=lambda k: len(k.split())))
     return out
 
 
@@ -2106,7 +2562,7 @@ def recipe_nodes(folder):
                    if isinstance(r, int) and not isinstance(r, bool) and 0 <= r < len(graph) and graph[r]})
 
 
-def build_client_layers(folder, cat, descs, negated, anoint_nodes):
+def build_client_layers(folder, cat, descs, negated, anoint_nodes, extra_keys=()):
     """Слой языка клиента из таблиц самой игры — для каждого из её языков: {язык: слой}.
 
     bases / gems — английское название -> на языке клиента (BaseItemTypes); stats / less — написания строк свойств
@@ -2114,7 +2570,13 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes):
     heroClasses — класс и вознесение героя: имя из данных дерева -> слово клиента (Characters, Ascendancy);
     anoint — строка «Активирует {0}» и названия узлов (PassiveSkills) для тех узлов, что зачаровываются;
     props, words, copy — подписи копии предмета (ClientStrings). Так копия предмета читается на любом языке клиента.
-    ui — слова интерфейса игры (ClientStrings), которыми помощник крафта называет место и кнопку игры."""
+    ui — слова интерфейса игры (ClientStrings), которыми помощник крафта называет место и кнопку игры.
+    Строки свойств — по ключам того, что бывает на предметах (item_text_keys), и extra_keys (ключи всех свойств
+    предметов — item_prop_keys). У описания нет блока этого языка — написания основного блока, английские: так пишет
+    строку и клиент на этом языке (16.12.2026 в описаниях игры 1.0 у «увеличения бонусов форм» нет русского, французского,
+    испанского и португальского блока, у «больше урона от чар» жезла, посоха и фокуса — французского; в русских данных
+    торговли GGG та же строка «Surpassing chance to Pierce» — английская, и внутри русской обёртки радиуса). Такие ключи —
+    в gameEnglish слоя этого языка (по алфавиту): у игры строки этого языка нет — не пропуск каталога."""
     tabs = {n: read_dat(folder, n) for n in ('ClientStrings', 'BaseItemTypes', 'ItemClasses', 'Characters', 'Ascendancy',
                                              'PassiveSkills')}
     if not all(tabs.values()):
@@ -2122,7 +2584,7 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes):
     col = lambda t, c, lang: dat_column(tabs[t], c, lang) or dat_column(tabs[t], c, 'en')
     langs = sorted(set(tabs['ClientStrings']['columns']['Text']))
     base_path = {base_key(path): b['name'] for path, b in cat['bases'].items()}
-    keep = item_text_keys(cat)
+    keep = item_text_keys(cat) | set(extra_keys or ())
     by_desc = {' '.join(ids): by for ids, by in descs}       # описание свойства игры по ключу строки
     gem_name = {gid: g.get('name') for gid, g in cat['gems'].items()}
     out = {}
@@ -2136,19 +2598,28 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes):
             gid = path.rsplit('/', 1)[-1]
             if gid in gem_name and gem_name[gid] and plain_name(local):
                 gems[gem_name[gid]] = plain_name(local)
-        stats, less = {}, {}
+        stats, less, english = {}, {}, set()
         for ids, by in descs:
             key = ' '.join(ids)
             if key not in keep:
                 continue
+            # нет блока этого языка — основной (английский): его пишет клиент; у повтора описания (в файле игры их 21) — не
+            # поверх написаний, уже взятых из блока этого языка
+            own = lang if by.get(lang) else 'en'
+            if own != lang and key in stats:
+                continue
             shapes = []
-            for t in by.get(lang, []):
+            for t in by.get(own, []):
                 sh = placeholders_to_shape(t)
                 if sh and sh not in shapes:
                     shapes.append(sh)
             if shapes:
                 stats[key] = shapes
-            neg = [placeholders_to_shape(t) for t in (negated.get(lang) or {}).get(key, [])]
+                if own != lang:
+                    english.add(key)
+                else:
+                    english.discard(key)
+            neg = [placeholders_to_shape(t) for t in (negated.get(own) or {}).get(key, [])]
             if neg:
                 less[key] = sorted(set(neg))
         # строки радиуса утерянного самоцвета (radius_key): обёртка игры на этом языке («Малые пассивные умения в радиусе
@@ -2158,14 +2629,15 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes):
             wrap = ui_text(ui.get(RADIUS_STRINGS[kind]))
             if '{0}' not in wrap:
                 continue
+            own = lang if by_desc.get(inner, {}).get(lang) else 'en'
             shapes = []
-            for t in by_desc.get(inner, {}).get(lang, []):
+            for t in by_desc.get(inner, {}).get(own, []):
                 sh = placeholders_to_shape(wrap.replace('{0}', t))
                 if sh and sh not in shapes:
                     shapes.append(sh)
             if shapes:
                 stats[key] = shapes
-            neg = [placeholders_to_shape(wrap.replace('{0}', t)) for t in (negated.get(lang) or {}).get(inner, [])]
+            neg = [placeholders_to_shape(wrap.replace('{0}', t)) for t in (negated.get(own) or {}).get(inner, [])]
             if neg:
                 less[key] = sorted(set(neg))
         classes = {plain_name(n): cid for cid, n in zip(tabs['ItemClasses']['columns']['Id'], col('ItemClasses', 'Name', lang))
@@ -2193,6 +2665,8 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes):
         out[lang] = {'bases': bases, 'gems': gems, 'stats': stats, 'less': less, 'classes': classes,
                      'heroClasses': hero, 'anoint': anoint, 'props': props, 'words': words,
                      'copy': {k: v for k, v in copy.items() if v}, 'ui': ui_words}
+        if english:
+            out[lang]['gameEnglish'] = sorted(english)
     return out
 
 
@@ -2293,22 +2767,43 @@ def build_names(folder):
     return out
 
 
+def stat_texts(folder, mods):
+    """Тексты свойств, как их готовит сборка каталога (build): таблица текстов источников (stat_descriptions.json —
+    build_stat_texts), строки описаний самой игры (dat/stat_descriptions.csd.gz — add_csd_texts) и ключи из части статов
+    описания для свойств предметов (add_zero_texts; mods — mods.json той же папки). Тот же путь нужен всякому, кто
+    собирает страницы весов так же, как каталог (раздел сайта «Свойства», work/site/tools/mods/data.py): иначе строки
+    свойств у него — другие. -> (texts, formats, conds, zero — {ключ: строки на языках для слоя языка}, {grown —
+    ключи с дописанными написаниями игры, more — сколько ключей взято из описаний игры})."""
+    formats, conds = {}, {}
+    texts = build_stat_texts(json.loads(read_source('stat_descriptions.json', SOURCES['stat_descriptions.json'], folder)),
+                             formats, conds)
+    grown = []
+    more = add_csd_texts(texts, formats, folder, grown)
+    # ключ описания игры из нескольких статов — и свойству, что несёт часть из них: недостающие — нули (add_zero_texts)
+    variants = []
+    csd_file = Path(folder) / 'dat' / 'stat_descriptions.csd.gz' if folder else None
+    if csd_file and csd_file.is_file():
+        import gzip
+        parse_csd(gzip.decompress(csd_file.read_bytes()).decode('utf-16'), variants=variants)
+    zero = add_zero_texts(texts, formats, conds, variants, mods)
+    return texts, formats, conds, zero, {'grown': grown, 'more': more}
+
+
 def build(folder=None, langs=('ru', 'en')):
     """Весь каталог одним словарём."""
     world = json.loads(read_source('world_areas.json', SOURCES['world_areas.json'], folder))
     items = json.loads(read_source('base_items.json', SOURCES['base_items.json'], folder))
     mods = json.loads(read_source('mods.json', SOURCES['mods.json'], folder))
-    formats, conds = {}, {}
-    texts = build_stat_texts(json.loads(read_source('stat_descriptions.json', SOURCES['stat_descriptions.json'], folder)),
-                             formats, conds)
-    grown_texts = []
-    more_texts = add_csd_texts(texts, formats, folder, grown_texts)
-    if grown_texts:
+    texts, formats, conds, zero_texts, said = stat_texts(folder, mods)
+    if said['grown']:
         print('тексты свойств: у %d ключей таблицы текстов источников дописаны написания из описаний игры '
-              '(dat/stat_descriptions.csd.gz)' % len(grown_texts))
-    if more_texts:
+              '(dat/stat_descriptions.csd.gz)' % len(said['grown']))
+    if said['more']:
         print('тексты свойств: %d ключей, которых нет в таблице текстов источников, взяты из описаний игры '
-              '(dat/stat_descriptions.csd.gz)' % more_texts)
+              '(dat/stat_descriptions.csd.gz)' % said['more'])
+    if zero_texts:
+        print('тексты свойств: %d ключей — свойствам, что несут часть статов описания игры (недостающие — нули): %s' % (
+            len(zero_texts), ', '.join(sorted(zero_texts))))
     gems = json.loads(read_source('skill_gems.json', SOURCES['skill_gems.json'], folder))
     skills = json.loads(read_source('skills.json', SOURCES['skills.json'], folder))
     augments = json.loads(read_source('augments.json', SOURCES['augments.json'], folder))
@@ -2345,10 +2840,12 @@ def build(folder=None, langs=('ru', 'en')):
     # самоцветы: очернённые, ремесленные свойства эмоций, зачарования осквернения, радиус, средства и правила (build_jewels);
     # нет в данных баз самоцветов — части нет
     cat['jewels'] = build_jewels(jewel_hand, items, mods, texts, formats, info, bound, jewel_notes + more) if info['tags'] else {}
-    # Веса свойств — выжимка страниц poe2db в папке источников (этот скрипт её не качает); без неё части нет.
+    # Веса свойств — выжимка страниц poe2db в папке источников (этот скрипт её не качает); без неё части нет. Какие свойства
+    # на странице — решает таблица игры (базы и семейства каталога): чего poe2db не показал — с оценкой веса, чужого — нет.
     digest = read_digest(folder)
     item_names = {b.get('name') for b in items.values() if isinstance(b, dict) and b.get('name')}
-    cat['craft'] = build_craft(digest, mods, texts, formats, craft_rules, item_names) if digest else {}
+    cat['craft'] = build_craft(digest, mods, texts, formats, craft_rules, item_names, cat['bases'], cat['mods']) \
+        if digest else {}
     if cat['craft'] and cat['jewels']:
         # страницы весов самоцветов (кусок 3): свойства вида — из данных игры, веса равные (оценка), очернённые и эмоции
         pages, jewel_page_notes = jewel_pages(cat['bases'], mods, cat['mods'], cat['jewels'])
@@ -2390,6 +2887,11 @@ def build(folder=None, langs=('ru', 'en')):
     negated, descs = {}, []
     if csd_path and csd_path.is_file():
         descs = parse_csd(gzip.decompress(csd_path.read_bytes()).decode('utf-16'), negated)
+    # строки из части статов описания (add_zero_texts) — в слой языка теми же вариантами игры, на каждом языке
+    for key, z in sorted(zero_texts.items()):
+        descs.append((tuple(key.split()), z['by']))
+        for lang, temps in z['neg'].items():
+            negated.setdefault(lang, {})[key] = temps
     anoint_nodes = []
     game_layers = {}
     items_by_lang = {}           # таблицы предметов Exiled Exchange 2 по языкам: из них — имена уникальных
@@ -2416,7 +2918,8 @@ def build(folder=None, langs=('ru', 'en')):
     # (номера узлов одни на всех языках); названия — игры. Одного слоя мало: узлов новой версии игры в нём нет неделями
     # (1.0: 865 из 960) — амулет с таким узлом копия предмета не узнавала.
     anoint_nodes = sorted(set(anoint_nodes) | set(recipe_nodes(folder)))
-    game_layers = build_client_layers(folder, cat, descs, negated, anoint_nodes) if descs else {}
+    # строки всех свойств предметов — на всех языках клиента, даже без страницы весов в каталоге (item_prop_keys)
+    game_layers = build_client_layers(folder, cat, descs, negated, anoint_nodes, item_prop_keys(mods, texts)) if descs else {}
     for lang in sorted(set(cat['lang']) | set(game_layers)):
         extra = Path(__file__).resolve().parent / 'extra' / ('lang-%s.json' % lang)
         hand = json.loads(extra.read_text(encoding='utf-8')) if extra.is_file() else {}
@@ -2427,6 +2930,17 @@ def build(folder=None, langs=('ru', 'en')):
         # названия зон на этом языке — из таблицы игры: шаг маршрута по зоне называется словами клиента
         if area_names.get(lang):
             cat['lang'][lang]['areas'] = {c: n for c, n in area_names[lang].items() if c in cat['areas']}
+    # gameEnglish: у игры строки этого языка нет, клиент пишет английскую — после слияния слоёв остаются ключи, у которых и
+    # в слое все написания английские (у русского слоя Exiled Exchange 2 бывает и перевод)
+    en_stats = ((cat['lang'].get('en') or {}).get('stats')) or {}
+    for lang, layer in cat['lang'].items():
+        if 'gameEnglish' in layer:
+            keep_en = [k for k in layer['gameEnglish']
+                       if all(s in (en_stats.get(k) or ()) for s in (layer.get('stats') or {}).get(k) or ())]
+            if keep_en:
+                layer['gameEnglish'] = keep_en
+            else:
+                layer.pop('gameEnglish')
     # Уникальные предметы: свой рисунок и имя на языке клиента — по нему копия уникального находит его картинку.
     # Нет таблицы уникальных в папке источников (папка старше) — части нет: картинкой остаётся рисунок базы.
     table = optional_source('uniques.json', SOURCES['uniques.json'], folder)
@@ -2438,6 +2952,12 @@ def build(folder=None, langs=('ru', 'en')):
                 if text:
                     items_by_lang[lang] = text
         cat['uniques'], unique_names = build_uniques(json.loads(table), items_by_lang, read_dat(folder, 'Words'))
+        # какие умения даёт уникальный предмет: выжимка карточек poe2db в папке источников (catalog/unique_grants.py)
+        grants_file = Path(folder) / 'uniques-grants.json' if folder else None
+        if grants_file and grants_file.is_file():
+            lost = add_unique_grants(cat['uniques'], json.loads(grants_file.read_text(encoding='utf-8')))
+            print('умения уникальных: у %d предметов%s' % (sum(1 for u in cat['uniques'].values() if u.get('grants')),
+                  ('; нет в каталоге: ' + ', '.join(lost)) if lost else ''))
         for lang, names in unique_names.items():
             if lang in cat['lang'] and names:
                 cat['lang'][lang]['uniques'] = names

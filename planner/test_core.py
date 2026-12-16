@@ -2206,6 +2206,27 @@ def group(view, name):
     return [g['id'] for grp in view['groups'] if grp['name'] == name for g in grp['goals']]
 
 
+class GemDropTest(unittest.TestCase):
+    """Умение без шага «Надеть» берут когда угодно, но не раньше, чем падает неогранённый камень его уровня (opens — с
+    какой зоны, gamedata.uncut_zone): до того оно «позже · с зоны N», а не «нет» с рамкой «можно взять» с первой зоны
+    (их слова 2026-12-15: «те у кого нет срока наоборот значит их можно поставить хоть на последней карте»)."""
+
+    def state(self, log):
+        plan = dict(KITS, goals=KITS['goals'] + [{'id': 'drain', 'group': 'Навыки', 'kind': 'skill', 'title': 'Извлечение',
+                                                   'opens': 18}])
+        _, view, problems = build(log, plan=plan)
+        self.assertEqual(problems, [])
+        b = next(r for r in view['holders'] if r['id'] == 'skill:drain')['base']
+        x = b['next'] or b['later']
+        return 'next' if b['next'] else 'later', x['urgency'], x['since']
+
+    def test_waits_for_its_gem(self):
+        # первый акт (зона 2): камень ещё не падает — «позже», с какой зоны
+        self.assertEqual(self.state(ACT1), ('later', 'early', 'с зоны 16'))
+        # зона 16 (с редкого чудовища — на два уровня выше): можно взять, но срока нет — не горит
+        self.assertEqual(self.state(ACT2), ('next', 'seek', None))
+
+
 class SwapTest(unittest.TestCase):
     def test_plan_is_valid(self):
         _, view, problems = build(ACT1, plan=KITS)
@@ -2478,7 +2499,12 @@ class DropTest(unittest.TestCase):
                            'done': False}])
         row = skill_holder(view, 'grenade')
         self.assertTrue(row['drop'])
-        self.assertEqual([(t['needName'], t['urgency']) for t in row['timeline'] if t.get('drop')], [('Испытание Сехем', 'due')])
+        self.assertEqual(row['dropLate'], 0)
+        # камень «Ускорение» со своим шагом «Снять» (Окраины Вастири) вставлен и не снят: он в гнезде и опаздывает
+        # (их «да» 2026-12-14: состояние героя пишет игрок, а не план)
+        self.assertEqual([(t['needName'], t['urgency']) for t in row['timeline'] if t.get('drop')],
+                         [('Окраины Вастири', 'overdue'), ('Испытание Сехем', 'due')])
+        self.assertEqual([(d['id'], d['late'], d['needName']) for d in view['dropLate']], [('boost', 1, 'Окраины Вастири')])
         # не взятое умение снимать нечего, а надевать на шаге «Снять» уже незачем: ни плашки «снять», ни опоздания —
         # ни у умения, ни у его уровня камня (их заметка 2026-11-23)
         _, view, _ = build(TRIAL, [('bow-1', 2)], plan=DROPS)
@@ -2509,10 +2535,13 @@ class DropTest(unittest.TestCase):
         _, view = build_off(TRIAL + [ascend('23:30:00')], ['grenade'])
         self.assertIn('Снято: Самострел · не взято: Самострел лучше, 5 уровень камня → Граната',
                       [h['text'] for h in view['history']])
+        # не нажал «Снять» — умение у героя осталось: плитка с «снять», опоздание, журнал не зовёт его снятым, а его
+        # уровень камня — «не взятым» (их «да» 2026-12-14: раньше такое уходило со страницы молча)
         _, view, _ = build(TRIAL + [ascend('23:30:00')], DROP_MARKS, plan=DROPS)
-        self.assertIsNone(skill_holder(view, 'grenade'))
-        self.assertIn('Снято: Самострел, Граната · не взято: Самострел лучше, 5 уровень камня → Граната',
-                      [h['text'] for h in view['history']])
+        row = skill_holder(view, 'grenade')
+        self.assertEqual((row['drop'], row['dropLate']), (True, 1))
+        self.assertEqual([d['id'] for d in view['dropLate']], ['boost', 'grenade'])
+        self.assertIn('Снято: Самострел · не взято: Самострел лучше', [h['text'] for h in view['history']])
 
     def test_off_counts_only_from_the_drop_step(self):
         # «Снять» на шаге, который страница приняла за текущий по ошибке: шаг раньше «Снять» умение остаётся в ходу
@@ -2531,16 +2560,145 @@ class DropTest(unittest.TestCase):
         # снятый камень гнездо не занимает; умение в ходу
         self.assertEqual([p['key'] for p in row['parts']], ['multishot', 'gem5'])
         self.assertIn('Граната: Ускорение — снято', [h['text'] for h in view['history']])
-        # не снял — гнездо освобождается в конце шага; уровень камня, которого нет, на шаге «Снять» умения уже не ждут
+        # не снял — камень в гнезде и после своего шага, «снять» опаздывает (их «да» 2026-12-14); уровень камня, которого
+        # нет, на шаге «Снять» умения уже не ждут
         _, view, _ = build(TRIAL, DROP_MARKS, plan=DROPS)
-        self.assertEqual([p['key'] for p in skill_holder(view, 'grenade')['parts']], ['multishot'])
+        row = skill_holder(view, 'grenade')
+        self.assertEqual([p['key'] for p in row['parts']], ['multishot', 'boost'])
+        self.assertEqual((part(row, 'boost')['drop'], part(row, 'boost')['dropLate']), ('boost', 1))
         self.assertNotIn('gem5', {g['id'] for g in view['overdue']})
+        # нажал «Снять» на шаге позже — ушёл
+        _, view = build_off(TRIAL, ['boost'])
+        self.assertEqual([p['key'] for p in skill_holder(view, 'grenade')['parts']], ['multishot'])
+        self.assertEqual(view['dropLate'], [])
+
+    def test_lingering_skill_keeps_its_level_list_open(self):
+        """Умение, которое план снял, а у героя оно есть, можно вести и не по плану: список уровней камня открыт, камни
+        гнёзд — все (их слова 2026-12-14: «если игрок хочет продолжить не по плану … он не сможет выбрать уровень»)."""
+        plan = dict(DROPS, goals=DROPS['goals'] + [
+            {'id': 'gem7', 'group': 'Навыки', 'kind': 'gem', 'part': 'level', 'for': 'grenade', 'title': '7'}])
+        _, view, _ = build(TRIAL + [ascend('23:30:00')], DROP_MARKS, plan=plan)
+        row = skill_holder(view, 'grenade')
+        self.assertEqual(row['dropLate'], 1)
+        self.assertEqual([(x['id'], x['open']) for x in part(row, 'level')['rungs']], [('gem7', True)])
+        # дальше план ничего от него не ждёт: ни опоздания по уровню, ни камня в «Опаздываю»
+        self.assertFalse({'gem7', 'gem5'} & {g['id'] for g in view['overdue']})
 
     def test_skill_without_drop_step_is_not_named(self):
         _, view, _ = build(TRIAL + [ascend('23:30:00')], [('skeleton', 2)], plan=DROPS)
         self.assertEqual(view['step']['drop'], [])
         self.assertFalse(skill_holder(view, 'skeleton')['drop'])
         self.assertFalse([t for t in skill_holder(view, 'skeleton')['timeline'] if t.get('drop')])
+
+
+# Гнёзда умения под камни поддержки (их пункты 3 и 4, 2026-12-14): два гнезда у любого камня, 3–5 — сферами
+# златокузнеца (сколько открыто, говорит игрок) или уровнем героя (умение восхождения); камни гнезда — столбцом.
+ORBS = {'by': 'orb', 'orbs': {'3': 'Малая сфера (Lesser Orb)', '4': 'Большая сфера (Greater Orb)', '5': 'Совершенная сфера (Perfect Orb)'},
+        'icons': {'3': 'cur-orb1', '4': 'cur-orb2', '5': 'cur-orb3'}}
+SOCKS = {
+    'title': 'гнёзда',
+    'slots': [],
+    'steps': [
+        {'id': 'riverbank', 'zone': 'G1_1', 'name': 'Берег реки'},
+        {'id': 'clearfell', 'zone': 'G1_2', 'name': 'Клирфелл'},
+        {'id': 'vastiri', 'zone': 'G2_1', 'name': 'Окраины Вастири'},
+    ],
+    'goals': [
+        {'id': 'pres', 'group': 'Навыки', 'kind': 'skill', 'title': 'Присутствие', 'need': 'clearfell',
+         'persistent': True, 'sockets': ORBS},
+        {'id': 'dur-1', 'group': 'Навыки', 'kind': 'support', 'for': 'pres', 'part': 'dur', 'title': 'Продление I',
+         'need': 'clearfell', 'supLevel': 1},
+        {'id': 'dur-2', 'group': 'Навыки', 'kind': 'support', 'for': 'pres', 'part': 'dur', 'title': 'Продление II',
+         'need': 'vastiri', 'supLevel': 3},
+        {'id': 'clar-1', 'group': 'Навыки', 'kind': 'support', 'for': 'pres', 'part': 'clar', 'title': 'Ясность I',
+         'need': 'clearfell', 'supLevel': 1},
+        {'id': 'clar-2', 'group': 'Навыки', 'kind': 'support', 'for': 'pres', 'part': 'clar', 'title': 'Ясность II',
+         'need': 'vastiri', 'supLevel': 4},
+        {'id': 'mast', 'group': 'Навыки', 'kind': 'support', 'for': 'pres', 'title': 'Мастерство', 'need': 'vastiri',
+         'supLevel': 5},
+        {'id': 'vit', 'group': 'Навыки', 'kind': 'support', 'for': 'pres', 'title': 'Живучесть', 'need': 'vastiri',
+         'supLevel': 1},
+        {'id': 'djinn', 'group': 'Навыки', 'kind': 'skill', 'title': 'Джинн', 'need': 'riverbank',
+         'sockets': {'by': 'hero', 'at': {'3': 36, '4': 64, '5': 90}}},
+    ],
+}
+SOCK_MARKS = [('pres', 2), ('dur-1', 2), ('clar-1', 2), ('djinn', 2)]
+
+
+def build_socks(lines, marks=SOCK_MARKS, holes=None, plan=SOCKS):
+    """Как build, но игрок сказал, сколько гнёзд открыто у камней (run.gem_sockets)."""
+    run, _, _ = build(lines, marks, plan=plan)
+    run.gem_sockets = dict(holes or {})
+    return core.derive(core.norm_plan(plan)[0], run, 0)
+
+
+def cols(row):
+    """Гнёзда коротко: o — открыто, x — закрыто; номер гнезда; <, + — нажатие «гнезда нет» / «открыл»; сфера."""
+    return [('o' if c['open'] else 'x') + str(c['n']) + {'close': '<', 'open': '+'}.get(c['click'], '')
+            + ((':' + c['orb']['icon']) if c['orb'] else '') + ((':%s' % c['hero']) if c['hero'] else '')
+            for c in row['socks']['cols']]
+
+
+class SocketTest(unittest.TestCase):
+    def test_two_sockets_by_default_the_rest_by_orbs(self):
+        view = build_socks(ACT1)
+        row = skill_holder(view, 'pres')
+        self.assertEqual((row['socks']['n'], row['socks']['by'], row['socks']['line']), (2, 'orb', 2))
+        self.assertEqual(cols(row), ['o1', 'o2', 'x3+:cur-orb1', 'x4+:cur-orb2', 'x5+:cur-orb3'])
+        self.assertEqual(row['socks']['cols'][2]['orb']['name'], 'Малая сфера (Lesser Orb)')
+
+    def test_player_says_how_many_sockets_are_open(self):
+        row = skill_holder(build_socks(ACT1, holes={'pres': 4}), 'pres')
+        # 3-е и 4-е открыты и пусты: нажатие — «гнезда нет»; первые два есть всегда — не нажимаются
+        self.assertEqual(cols(row), ['o1', 'o2', 'o3<', 'o4<', 'x5+:cur-orb3'])
+        self.assertEqual(row['socks']['line'], 4)
+        # чужое число (не 2…5) и число у цели не из плана не читаются
+        row = skill_holder(build_socks(ACT1, holes={'pres': 9, 'nope': 3}), 'pres')
+        self.assertEqual(row['socks']['n'], 2)
+
+    def test_more_gems_than_sockets_raise_the_count(self):
+        row = skill_holder(build_socks(ACT1, SOCK_MARKS + [('mast', 2)]), 'pres')
+        self.assertEqual((row['socks']['n'], row['socks']['line']), (3, 3))
+        # гнездо с камнем «гнезда нет» не нажимается
+        self.assertEqual(cols(row)[:3], ['o1', 'o2', 'o3'])
+
+    def test_gem_out_of_plan_order_takes_a_free_socket(self):
+        """Камень 4-го места плана вставлен в 3-е гнездо (камня 3-го места ещё нет): закрыто место без камня, граница
+        не одна — черты нет."""
+        row = skill_holder(build_socks(ACT1, SOCK_MARKS + [('vit', 2)], holes={'pres': 3}), 'pres')
+        self.assertEqual(cols(row), ['o1', 'o2', 'x4+:cur-orb2', 'o3', 'x5+:cur-orb3'])
+        self.assertIsNone(row['socks']['line'])
+
+    def test_ascendancy_sockets_follow_hero_level(self):
+        row = skill_holder(build_socks(ACT1), 'djinn')
+        self.assertEqual((row['socks']['by'], row['socks']['n']), ('hero', 2))
+        self.assertEqual(cols(row), ['o1', 'o2', 'x3:36', 'x4:64', 'x5:90'])
+        # слово игрока у такого умения не читается: гнёзда открывает уровень героя
+        row = skill_holder(build_socks(ACT1, holes={'djinn': 5}), 'djinn')
+        self.assertEqual(row['socks']['n'], 2)
+        lines = ACT1 + [lvl('20:30:00', n) for n in range(3, 41)]
+        row = skill_holder(build_socks(lines), 'djinn')
+        self.assertEqual(cols(row), ['o1', 'o2', 'o3:36', 'x4:64', 'x5:90'])
+
+    def test_gems_of_a_socket_go_as_a_column(self):
+        """Камни гнезда — столбцом: первый и его замены, у каждого — уровень камня и когда его ждёт план."""
+        row = skill_holder(build_socks(ACT1), 'pres')
+        clar = part(row, 'clar')
+        self.assertEqual([(x['id'], x['urgency'], x['level'], x['act'], x['needName']) for x in clar['rungs']],
+                         [('clar-1', 'done', 1, 'Акт 1', 'Клирфелл'), ('clar-2', 'early', 4, 'Акт 2', 'Окраины Вастири')])
+        self.assertEqual(clar['have']['id'], 'clar-1')
+        # «Ясность II» уже стоит в игре — раньше плана: гнездо на ней (стоит — верхняя отмеченная; прежняя ниже по месту
+        # в столбце — бывшая, страница рисует её бледной)
+        clar = part(skill_holder(build_socks(ACT1, SOCK_MARKS + [('clar-2', 2)]), 'pres'), 'clar')
+        self.assertEqual(clar['have']['id'], 'clar-2')
+        self.assertEqual([x['status'] for x in clar['rungs']], [2, 2])
+        # без отметки прежней — она закрыта новой
+        clar = part(skill_holder(build_socks(ACT1, [('pres', 2), ('clar-2', 2)]), 'pres'), 'clar')
+        self.assertEqual([x['urgency'] for x in clar['rungs']], ['closed', 'done'])
+
+    def test_persistent_skill_is_marked(self):
+        view = build_socks(ACT1)
+        self.assertEqual((skill_holder(view, 'pres')['persistent'], skill_holder(view, 'djinn')['persistent']), (True, False))
 
 
 # Носители и части: в слоте лежит база и живут аффиксы, у умения — поддержка и уровень камня.
@@ -2629,7 +2787,7 @@ class HolderTest(unittest.TestCase):
         for bad in ('../secret', 'sceptre', 'item-Скипетр', 7):
             plan = dict(PARTS, goals=[dict(g, icon=bad) if g['id'] == 'sceptre' else g for g in PARTS['goals']])
             _, view, problems = build(ACT1, plan=plan)
-            self.assertEqual(problems, ['Цель «sceptre»: icon — имя картинки вида item-…, type-… или art-…'])
+            self.assertEqual(problems, ['Цель «sceptre»: icon — имя картинки вида item-…, type-…, art-… или uniq-…'])
             self.assertIsNone(holder(view, 'slot:weapon:')['base']['next']['icon'])
 
     def test_item_rarity_is_a_goal_parameter(self):
@@ -2957,15 +3115,15 @@ class HolderTest(unittest.TestCase):
         line = [(t['id'], t['where'], t['act'], t['needName'], t['urgency'])
                 for t in holder(view, 'skill:sniper')['timeline']]
         self.assertEqual(line[0], ('sniper', 'умение', 'Акт 1', 'Клирфелл', 'done'))
-        # гнёзда — по первому сроку на маршруте (ladders.order): «Область I» нужна к «Клирфеллу», «Залповый огонь» —
-        # к «Окраинам Вастири», поэтому «Область» — гнездо 1, хотя записана позже
+        # гнёзда — в порядке плана (ladders.order): «Залповый огонь» записан раньше — гнездо 1, «Область» — гнездо 2, хотя
+        # «Область I» нужна раньше (к «Клирфеллу»): срок камня на номер гнезда не влияет (их решение 2026-12-15)
         self.assertEqual([t for t in line if t[0].startswith('area')],
-                         [('area-1', 'гнездо 1', 'Акт 1', 'Клирфелл', 'done'),
-                          ('area-2', 'гнездо 1', 'Акт 2', 'Окраины Вастири', 'due')])
+                         [('area-1', 'гнездо 2', 'Акт 1', 'Клирфелл', 'done'),
+                          ('area-2', 'гнездо 2', 'Акт 2', 'Окраины Вастири', 'due')])
         # дорожки таблицы плана: база первой, дальше части по порядку (уровень, гнёзда)
         lanes = {t['id']: (t['lane'], t['isBase']) for t in holder(view, 'skill:sniper')['timeline']}
         self.assertEqual((lanes['sniper'], lanes['area-1'], lanes['area-2'], lanes['multi']),
-                         ((0, True), (2, False), (2, False), (3, False)))
+                         ((0, True), (3, False), (3, False), (2, False)))
         # по порядку шагов, а внутри шага — как записано в плане
         self.assertEqual([t[3] for t in line], sorted([t[3] for t in line], key=['Клирфелл', 'Окраины Вастири'].index))
         # заменили — в месте второй, первый закрыт, плана дальше нет
@@ -2974,8 +3132,8 @@ class HolderTest(unittest.TestCase):
         self.assertIsNone(part(holder(view, 'skill:sniper'), 'area')['plan'])
         self.assertEqual([t['urgency'] for t in holder(view, 'skill:sniper')['timeline'] if t['id'].startswith('area')],
                          ['done', 'done'])
-        # обычная поддержка рядом остаётся отдельной частью — после гнезда, которое нужно раньше
-        self.assertEqual([p['key'] for p in holder(view, 'skill:sniper')['parts']], ['level', 'area', 'multi'])
+        # обычная поддержка рядом остаётся отдельной частью — в порядке плана: она записана раньше гнезда «Области»
+        self.assertEqual([p['key'] for p in holder(view, 'skill:sniper')['parts']], ['level', 'multi', 'area'])
 
     def test_town_named_in_the_plan_is_a_step(self):
         # Город шагом не бывает — кроме того, который план сам назвал шагом: «Выход на карты» наступает
@@ -3319,7 +3477,9 @@ class HolderTest(unittest.TestCase):
     def test_retired_things_leave_the_rows(self):
         marks = [('bow-1', 2), ('gold', 2), ('sc-any', 1), ('shield', 1), ('grenade', 2)]
         _, view, _ = build(TRIAL + [ascend('23:30:00')], marks, plan=KITS)
-        self.assertEqual([r['id'] for r in view['holders']], ['slot:weapon:', 'slot:offhand:', 'skill:skeleton'])
+        # граната взята и «Снять» не нажат: она у героя, пока её не снимут (их «да» 2026-12-14), — со своим «снять»
+        self.assertEqual([r['id'] for r in view['holders']], ['slot:weapon:', 'slot:offhand:', 'skill:grenade', 'skill:skeleton'])
+        self.assertEqual(holder(view, 'skill:grenade')['dropLate'], 1)
         weapon = holder(view, 'slot:weapon:')
         # строка оружия — то, что план ждёт сейчас: самострел ушёл со своим периодом, скипетр ищут (отметка «в рюкзаке»
         # прежних забегов ничего не значит), +2 — позже

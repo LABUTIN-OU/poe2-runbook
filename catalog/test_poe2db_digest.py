@@ -122,6 +122,38 @@ class DigestTest(unittest.TestCase):
             self.assertEqual(pd.main(['--pages', str(pages), '--sources', str(src), '--classes', 'Wands', '--out',
                                       str(Path(tmp) / 'again'), '--compare', str(out)]), 0)
 
+    def test_command_takes_foreign_lines_from_the_game_table(self):
+        """Команда с --estimate: чужие строки — по таблице игры папки источников (mods.json и base_items.json): строка,
+        что на классе не выпадает, убрана, а если у неё оценка poe2db — это сказано отдельно; нет base_items.json — чужие
+        не определены, не убрано ничего, и это написано в SOURCE.txt."""
+        mods = json.loads(json.dumps(FIXTURE['mods']))
+        for m in mods.values():
+            for s in m.get('spawn_weights') or ():
+                s['weight'] = 0 if s['tag'] == 'default' else 1
+        next(s for s in mods['IncreasedMana1']['spawn_weights'] if s['tag'] == 'wand')['weight'] = 0
+        wand = {'Metadata/Items/Weapons/OneHandWeapons/Wands/Wand1': {
+            'name': 'Withered Wand', 'item_class': 'Wand', 'domain': 'item', 'tags': ['wand', 'onehand', 'default']}}
+        with tempfile.TemporaryDirectory() as tmp:
+            pages, src, prior = Path(tmp) / 'pages', Path(tmp) / 'src', Path(tmp) / 'prior'
+            for d in (pages, src, prior):
+                d.mkdir()
+            (pages / 'Wands.html').write_text(PAGE, encoding='utf-8')
+            (src / 'mods.json').write_text(json.dumps(mods), encoding='utf-8')
+            args = ['--pages', str(pages), '--sources', str(src), '--classes', 'Wands', '--estimate', str(prior)]
+            self.assertEqual(pd.main(args), 0)
+            self.assertEqual([r['id'] for r in json.loads((src / 'poe2db' / 'Wands.json').read_text(encoding='utf-8'))['normal']],
+                             ['Intelligence1', 'IncreasedMana1'])
+            self.assertIn('Таблиц игры (mods.json и base_items.json) в папке нет: чужие строки не определены и не убраны.',
+                          (src / 'poe2db' / 'SOURCE.txt').read_text(encoding='utf-8'))
+            (src / 'base_items.json').write_text(json.dumps(wand), encoding='utf-8')
+            self.assertEqual(pd.main(args), 0)
+            self.assertEqual([r['id'] for r in json.loads((src / 'poe2db' / 'Wands.json').read_text(encoding='utf-8'))['normal']],
+                             ['Intelligence1'])
+            text = (src / 'poe2db' / 'SOURCE.txt').read_text(encoding='utf-8')
+            self.assertIn('Чужие строки — по таблице игры этой папки (mods.json, base_items.json)', text)
+            self.assertIn('строк чужих классов (по таблице игры на классе не выпадают) убрано 1 (из них с оценкой poe2db 1 — '
+                          'сверить выжимку с таблицей игры)', text)
+
 
 class EstimateTest(unittest.TestCase):
     """Вес свойствам, которым poe2db своей оценки ещё не дал (на странице у них флаг таблицы игры 1): 11.12.2026 так
@@ -131,14 +163,15 @@ class EstimateTest(unittest.TestCase):
     def row(self, mid, lvl, side, w, text, fams=()):
         return {'id': mid, 'name': mid, 'lvl': lvl, 'side': side, 'w': w, 'fams': list(fams), 'text': text}
 
-    def test_same_text_family_and_typical(self):
+    def pages(self):
         r = self.row
         old = {'Sceptres': {'normal': [
             r('MinionLevel1', 2, 'S', 750, '+1 to Level of all Minion Skills', ['GemLevel']),
             r('MinionLevel2', 25, 'S', 500, '+2 to Level of all Minion Skills', ['GemLevel']),
             r('SpellDmg1', 1, 'P', 1000, '(25—34)% increased Spell Damage', ['Caster']),
             r('SpellDmg2', 8, 'P', 600, '(35—44)% increased Spell Damage', ['Caster']),
-            r('Quirk1', 15, 'S', 1, '(51—60)% increased Flammability Magnitude', ['Ignite'])]}}
+            r('Quirk1', 15, 'S', 1, '(51—60)% increased Flammability Magnitude', ['Ignite']),
+            r('Recharge4', 48, 'S', 1, '(16—19)% increased Energy Shield Recharge Rate', ['Recharge'])]}}
         new = {'Sceptres': {'normal': [
             r('MinionLevelPrefix1', 2, 'P', 1, '+1 to Level of all Minion Skills', ['GemLevel']),
             r('MinionLevelPrefix2', 25, 'P', 1, '+2 to Level of all Minion Skills', ['GemLevel']),
@@ -150,9 +183,21 @@ class EstimateTest(unittest.TestCase):
             r('Life2', 6, 'P', 800, '+(20—29) to maximum Life', ['Life']),
             r('Res1', 1, 'S', 900, '+(6—10)% to Fire Resistance', ['Res']),
             r('Quirk1', 15, 'S', 1, '(51—60)% increased Flammability Magnitude', ['Ignite']),
-            r('Elsewhere1', 5, 'S', 1, '(5—9)% increased Cast Speed', ['Cast'])]},
+            r('Recharge4', 48, 'S', 1, '(16—19)% increased Energy Shield Recharge Rate', ['Recharge']),
+            r('Elsewhere1', 5, 'S', 1, '(5—9)% increased Cast Speed', ['Cast']),
+            r('Stray1', 10, 'S', 300, '(10—15)% increased Stun Buildup', ['Stun'])]},
             'Wands': {'normal': [r('Elsewhere1', 5, 'S', 700, '(5—9)% increased Cast Speed', ['Cast'])]}}
-        rep = pd.estimate(new, old)
+        return new, old
+
+    def test_same_text_family_and_typical(self):
+        """Чужие строки — по таблице игры (own): Quirk1 и Stray1 на классе не выпадают — убраны, хоть оценки poe2db на
+        другой странице у них нет (а у Stray1 — своя оценка: такая строка посчитана отдельно, foreignRated); Elsewhere1
+        выпадает — своя, хоть на странице жезлов у неё есть оценка poe2db (прежнее правило убирало её — так ушёл шанс
+        критического удара перчаток, 16.12.2026). Своя строка с флагом оценивается, даже если флаг стоял и в прежней
+        выжимке (Recharge4: свойство новое для класса)."""
+        new, old = self.pages()
+        own = {'Sceptres': {x['id'] for x in new['Sceptres']['normal']} - {'Quirk1', 'Stray1'}, 'Wands': {'Elsewhere1'}}
+        rep = pd.estimate(new, old, own)
         got = {x['id']: (x['w'], x.get('est')) for x in new['Sceptres']['normal']}
         # тот же текст: вес прежнего свойства того же уровня; ступени сверх прежних — вес последней
         self.assertEqual((got['MinionLevelPrefix1'], got['MinionLevelPrefix2'], got['MinionLevelPrefix3']),
@@ -160,13 +205,65 @@ class EstimateTest(unittest.TestCase):
         # другой текст, та же группа: веса прежних свойств группы по ступеням
         self.assertEqual((got['MoreSpell1'], got['MoreSpell2']), ((1000, 'family'), (600, 'family')))
         # ни текста, ни группы: типичный вес первой ступени суффиксов страницы
-        self.assertEqual(got['Wither1'], (900, 'typical'))
-        # настоящие оценки не тронуты; флаг, что был и в прежней выжимке, остаётся флагом
+        self.assertEqual((got['Wither1'], got['Elsewhere1'], got['Recharge4']),
+                         ((900, 'typical'), (900, 'typical'), (900, 'typical')))
+        # настоящие оценки не тронуты
         self.assertEqual((got['Life1'], got['Life2'], got['Res1']), ((1000, None), (800, None), (900, None)))
-        self.assertEqual(got['Quirk1'], (1, None))
-        # свойство с флагом, у которого на другой странице настоящая оценка, — чужое для этого класса: из набора убрано
-        self.assertNotIn('Elsewhere1', got)
-        self.assertEqual(rep, {'Sceptres': {'same': 3, 'family': 2, 'typical': 1, 'foreign': 1}})
+        self.assertNotIn('Quirk1', got)
+        self.assertNotIn('Stray1', got)
+        self.assertEqual(rep, {'Sceptres': {'same': 3, 'family': 2, 'typical': 3, 'foreign': 2, 'foreignRated': 1}})
+        self.assertEqual([x['id'] for x in new['Wands']['normal']], ['Elsewhere1'])
+
+    def test_without_the_game_table_nothing_is_foreign(self):
+        """Таблицы игры нет (own не дан, о странице молчит): чужих не определить — не убирается ничего; флаг, что стоял и в
+        прежней выжимке, не оценивается (скорее строка другого класса), остальные флаги — оцениваются."""
+        for own in (None, {'Wands': {'Elsewhere1'}}, {'Sceptres': None}):
+            new, old = self.pages()
+            rep = pd.estimate(new, old, own)
+            got = {x['id']: (x['w'], x.get('est')) for x in new['Sceptres']['normal']}
+            self.assertEqual(len(got), 13)
+            self.assertEqual((got['Quirk1'], got['Recharge4'], got['Stray1']), ((1, None), (1, None), (300, None)))
+            self.assertEqual((got['Wither1'], got['Elsewhere1']), ((900, 'typical'), (900, 'typical')))
+            self.assertEqual(rep, {'Sceptres': {'same': 3, 'family': 2, 'typical': 2}})
+
+    def test_own_lines_by_the_game_table(self):
+        """Что выпадает на классе страницы — по таблице игры: первая метка списка выпадения, что есть у базы; базы — класса
+        страницы и её рода (метка рода из attr страницы), выпущенные; свойства — обычные (домен item, не только сущностей)."""
+        items = {
+            'A': {'item_class': 'Body Armour', 'domain': 'item', 'tags': ['int_armour', 'body_armour', 'armour', 'default']},
+            'B': {'item_class': 'Body Armour', 'domain': 'item', 'tags': ['str_armour', 'body_armour', 'armour', 'default']},
+            'C': {'item_class': 'Gloves', 'domain': 'item', 'tags': ['int_armour', 'gloves', 'armour', 'default']},
+            'D': {'item_class': 'Body Armour', 'domain': 'item', 'release_state': 'unreleased',
+                  'tags': ['odd', 'int_armour', 'body_armour', 'default']}}
+
+        def m(on, domain='item', gen='suffix', **kw):
+            return dict({'domain': domain, 'generation_type': gen,
+                         'spawn_weights': [{'tag': t, 'weight': w} for t, w in on]}, **kw)
+        mods = {'Recharge4': m([('int_armour', 1), ('default', 0)]),
+                'Recharge1': m([('body_armour', 0), ('int_armour', 1), ('default', 0)]),     # первая метка базы — вес 0
+                'Strength1': m([('str_armour', 1), ('default', 0)]),                          # другого рода
+                'Gloves1': m([('gloves', 1), ('default', 0)]),                                 # другого класса
+                'Odd1': m([('odd', 1), ('default', 0)]),                                       # только у невыпущенной
+                'Essence1': m([('int_armour', 1)], is_essence_only=True),
+                'Lich1': m([('int_armour', 1)], domain='desecrated'),
+                'Implicit1': m([('int_armour', 1)], gen='unique')}
+        self.assertEqual(pd.own_ids({'class': 'Body Armour', 'attr': 'Int'}, mods, items), {'Recharge4'})
+        self.assertEqual(pd.own_ids({'class': 'Body Armour', 'attr': None}, mods, items), {'Recharge4', 'Strength1'})
+        self.assertIsNone(pd.own_ids({'class': 'Quiver', 'attr': None}, mods, items))
+        self.assertEqual([pd.kind_tag(a) for a in ('Int', 'StrInt', 'StrDexInt', None)],
+                         ['int_armour', 'str_int_armour', 'str_dex_int_armour', None])
+
+    def test_typical_table(self):
+        """Типичная ступень (её зовут и выжимка, и сборщик каталога): медиана весов poe2db по ступеням строк стороны; глубже
+        известных — самая глубокая известная; стороны без ступеней — None; оценки выжимки (est) и флаги в счёт не идут."""
+        r = self.row
+        rows = [r('A1', 1, 'S', 1000, 'a #'), r('A2', 10, 'S', 500, 'a #'), r('B1', 1, 'S', 600, 'b #'),
+                r('C1', 1, 'S', 5, 'c #'), r('D1', 1, 'S', 1, 'd #'), r('P1', 1, 'P', 700, 'p #')]
+        rows[3]['est'] = 'typical'
+        typical = pd.typical_table(rows)
+        self.assertEqual([typical('S', i) for i in range(3)], [1000, 500, 500])
+        self.assertEqual((typical('P', 0), typical('P', 4)), (700, 700))
+        self.assertIsNone(pd.typical_table([r('X', 1, 'S', 1, 'x')])('S', 0))
 
     def test_family_with_several_old_lines_takes_the_median_by_tier(self):
         r = self.row

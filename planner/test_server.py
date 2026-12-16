@@ -489,6 +489,54 @@ class AppTest(unittest.TestCase):
         self.assertTrue(row()['drop'])
         self.assertTrue(app.take_off({'goal': 'skill-bomb', 'on': False}))    # повтор ничего не меняет
 
+    def test_gem_sockets_are_kept_in_the_run(self):
+        """Сколько гнёзд открыто у камня умения — слово игрока (сферу златокузнеца игра в лог не пишет): хранится в забеге.
+        (Умение восхождения, чьи гнёзда открывает уровень героя, — в test_core.SocketTest: правило гнёзд план получает из
+        данных игры, а умения с таким названием в каталоге этого теста нет.)"""
+        plan = dict(PLAN, goals=PLAN['goals'] + [
+            {'id': 'skill-mage', 'kind': 'skill', 'group': 'Навыки', 'title': 'Маг', 'need': 'riverbank'}])
+        self.plan.write_text(json.dumps(plan, ensure_ascii=False), encoding='utf-8')
+        app = self.start()
+        self.assertTrue(app.mark('skill-mage', 2))
+
+        def socks():
+            return next(r for r in app.view()['holders'] if r['id'] == 'skill:skill-mage')['socks']
+
+        self.assertEqual(socks()['n'], 2)
+        for bad in ({'skill': 'skill-mage', 'n': 6}, {'skill': 'skill-mage', 'n': 1}, {'skill': 'skill-mage', 'n': True},
+                    {'skill': 'skill-mage', 'n': '3'}, {'skill': 'weapon-crossbow', 'n': 3}, {'skill': 'nope', 'n': 3}):
+            self.assertFalse(app.set_gem_sockets(bad))
+        self.assertTrue(app.set_gem_sockets({'skill': 'skill-mage', 'n': 4}))
+        self.assertEqual(socks()['n'], 4)
+        saved = json.loads((self.runs / ('%s.json' % app.run.id)).read_text(encoding='utf-8'))
+        self.assertEqual(saved['gemSockets'], {'skill-mage': 4})
+        # и когда игрок это сказал: у умения от предмета гнёзда от сферы — у предмета (core: sockets_of)
+        self.assertEqual(list(saved['gemSocketsAt']), ['skill-mage'])
+        self.assertIsInstance(saved['gemSocketsAt']['skill-mage'], float)
+        # программу перезапустили: слово игрока на месте; «гнезда нет» до двух — запись уходит
+        app = self.start()
+        self.assertEqual(socks()['n'], 4)
+        self.assertTrue(app.set_gem_sockets({'skill': 'skill-mage', 'n': 2}))
+        saved = json.loads((self.runs / ('%s.json' % app.run.id)).read_text(encoding='utf-8'))
+        self.assertEqual((saved['gemSockets'], saved['gemSocketsAt']), ({}, {}))
+
+    def test_late_skill_waits_for_take_off(self):
+        """План снял умение на пройденном шаге, а игрок нет: оно у героя и в «Опаздываю», пока не нажмут «Снять»."""
+        plan = dict(PLAN, goals=PLAN['goals'] + [
+            {'id': 'skill-bomb', 'kind': 'skill', 'group': 'Навыки', 'title': 'Бомба', 'need': 'riverbank',
+             'until': 'riverbank'}])
+        self.plan.write_text(json.dumps(plan, ensure_ascii=False), encoding='utf-8')
+        app = self.start()
+        self.assertTrue(app.mark('skill-bomb', 2))
+        view = app.view()
+        row = next((r for r in view['holders'] if r['id'] == 'skill:skill-bomb'), None)
+        self.assertEqual((row['drop'], row['dropLate']), (True, 1))     # лог кончается на Клирфелле, шаг «Снять» — раньше
+        self.assertEqual([d['id'] for d in view['dropLate']], ['skill-bomb'])
+        self.assertTrue(app.take_off({'goal': 'skill-bomb'}))
+        view = app.view()
+        self.assertIsNone(next((r for r in view['holders'] if r['id'] == 'skill:skill-bomb'), None))
+        self.assertEqual(view['dropLate'], [])
+
     def test_level_is_set_from_a_list(self):
         # Уровень камня выбирают из списка: лесенка встаёт на выбранную ступень одним действием. Отметки
         # выше снимаются (иначе уровень не опустить), умение можно заодно взять или снять.
@@ -2325,6 +2373,58 @@ class CompareWordTest(unittest.TestCase):
         finally:
             for c in conns:
                 c.close()
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_the_bench_says_counting_right_after_wear(self):
+        """Их слова 14.12: после F2 «Надеть» «Верстак» менялся без знака счёта — «нет индикации, что считается». Поток
+        «Крафта» после «Надеть» сначала шлёт лёгкий шаг (pending, «надет») — тот же блок «СЧИТАЮ», что у новой копии, —
+        потом ответ о надетом."""
+        import http.client
+        import threading
+        app = self.rings()
+        if not (app.catalog or {}).get('craft'):
+            self.skipTest('каталог без данных крафта')
+        httpd = server.ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(app, 0))
+        port = httpd.server_address[1]
+        httpd.RequestHandlerClass = server.make_handler(app, port)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        events = []
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=60)
+        try:
+            c.request('GET', '/api/events?what=craft&lang=ru')
+            r = c.getresponse()
+
+            def read():
+                while True:
+                    try:
+                        line = r.fp.readline().decode('utf-8')
+                    except (OSError, ValueError):
+                        return
+                    if not line:
+                        return
+                    if line.startswith('data: '):
+                        t = json.loads(line[len('data: '):]).get('table') or {}
+                        events.append((t.get('at'), bool(t.get('pending')), bool(t.get('worn'))))
+            threading.Thread(target=read, daemon=True).start()
+
+            def until(pred):
+                t0 = time.monotonic()
+                while not pred():
+                    if time.monotonic() - t0 > 30:
+                        raise AssertionError(events)
+                    time.sleep(0.01)
+            until(lambda: events)
+            now = time.time()
+            self.assertTrue(app.bring_copy(RING_GOOD, key=True, at=now))
+            until(lambda: (now, False, False) in events)
+            n = len(events)
+            self.assertTrue(app.bring_copy(RING_GOOD, key=True, at=now + 2))
+            self.assertIsNotNone(app.wore)
+            until(lambda: (now, False, True) in events[n:])
+            self.assertEqual(events[n:][:2], [(now, True, True), (now, False, True)])
+        finally:
+            c.close()
             httpd.shutdown()
             httpd.server_close()
 

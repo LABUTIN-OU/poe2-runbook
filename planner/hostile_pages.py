@@ -184,7 +184,7 @@ ACTIONS = r'''
     await click('[data-peek]', 25, 60);
     await click('[data-strip]', 6, 80);
     await click('[data-map]', 8, 80);
-    await click('[data-skill], [data-list], [data-jump], [data-atree], [data-rvo]', 30);
+    await click('[data-skill], [data-jump], [data-atree], [data-rvo]', 30);
     await hover();
     await click('[data-open]', 60);
   } else if (kind === 'review') {

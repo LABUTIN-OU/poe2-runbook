@@ -289,6 +289,10 @@ def game_findings(cat, plan, zones=None):
         if g.get('kind') == 'skill' and core.is_int(g.get('gemFrom')) and not g.get('grantedBy'):
             key, words = skill_table(g)
             what, zone = words % g['gemFrom'], gem_zone(uncut.get(key), g['gemFrom'])
+        elif g.get('kind') == 'support' and sk is not None and core.is_int(g.get('skillGem')):
+            # камень умения в гнезде мета-умения — из неогранённого камня умения
+            key, words = skill_table(g)
+            what, zone = words % g['skillGem'], gem_zone(uncut.get(key), g['skillGem'])
         elif g.get('kind') == 'support' and sk is not None:
             gem = gems.get((gamedata.english(g.get('title')), True))
             if gem:
@@ -444,37 +448,28 @@ def spirit_findings(cat, plan):
 
 
 def item_skill_findings(cat, plan):
-    """Умение, которое даёт только предмет (fromItem — gamedata.with_facts), есть у героя, пока надет предмет, который
-    его даёт. По плану в слоте на шаге надето то, что называет последняя ступень периода со сроком не позже шага
-    (группа, общее название или база). Предмет даёт умение наверняка, когда его дают все базы названия; может дать —
-    когда только часть (группа «Скипетры», «любой»). От срока умения до его шага «Снять» (нет — до конца плана) план
-    должен давать его наверняка: первый шаг, где не так, — «надо править», и когда предмет умение только может дать
-    (план неточен). Править — автору: перенести срок умения или назвать предмет, который его даёт."""
+    """Умение, которое даёт только предмет (fromItem — gamedata.with_facts), есть у героя, пока надет предмет, который его
+    даёт; шаги «Надеть» и «Снять» у него — от предмета плана, который даёт его наверняка (granted.py: пометка given; их
+    слова 2026-12-15: «внешний источник этим управляет, а не игрок»). Такого предмета в плане нет — «надо править»:
+    когда умение только может дать предмет плана (названа группа «Скипетры», «любой»), — с базами, которые его дают;
+    когда не может ни один — что его даёт. Править — автору: назвать предмет, который даёт умение, или убрать умение."""
     steps = [s for s in plan.get('steps') or [] if isinstance(s, dict) and s.get('id')]
     goals = [g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')]
-    skills = [g for g in goals if g.get('kind') == 'skill' and g.get('fromItem') and g.get('grantBases')]
-    if not steps or not skills or not cat:
+    skills = [g for g in goals if g.get('kind') == 'skill' and g.get('fromItem') and (g.get('grantBases') or g.get('grantUniques'))
+              and not (g.get('given') or {}).get('by')]
+    if not skills or not cat:
         return []
     idx = slotwear.step_index(steps)
-    name = lambda k: steps[k].get('name') or steps[k]['id']      # noqa: E731
-    last = len(steps) - 1
     slots = [s for s in plan.get('slots') or [] if isinstance(s, dict) and s.get('id')]
-    # что по плану надето в слоте на каждом шаге: [(слот, ступень)] — ступени по периодам, в порядке плана
-    worn = [[] for _ in steps]
-    for s in slots:
-        for p in slotwear.periods(s, goals, idx):
-            lo = idx[p['from']] if p['from'] else 0
-            hi = idx[p['ends']] if p['ends'] else last
-            rungs = [g for g in goals if g.get('slot') == s['id'] and not g.get('part') and (g.get('use') or None) == p['from']]
-            for k in range(lo, hi + 1):
-                due = [g for g in rungs if g.get('need') in idx and idx[g['need']] <= k]
-                if due:
-                    worn[k].append((s, p, due[-1]))
 
-    def gives(sk, slot, period, g):
-        """Даёт ли предмет ступени g умение sk: 2 — наверняка, 1 — может, 0 — нет."""
-        mine = set(sk['grantBases'])
+    def gives(sk, slot, g):
+        """Даёт ли предмет цели g умение sk: 2 — наверняка, 1 — может, 0 — нет. Уникальный предмет — по своим умениям."""
+        mine = set(sk.get('grantBases') or ())
+        unique = gamedata.unique_named(cat, g.get('title'))
+        if unique:
+            return 2 if unique[0] in (sk.get('grantUniques') or ()) else 0
         if g.get('any'):
+            period = slotwear.period_of(slot, goals, idx, g.get('use') or None) or {}
             classes = period.get('classes') or []
             return 1 if any(b.get('class') in classes and b.get('name') in mine for b in (cat.get('bases') or {}).values()) else 0
         exact, recs = gamedata.named_bases(cat, g.get('title'), gamedata.slot_classes(slot))
@@ -484,33 +479,19 @@ def item_skill_findings(cat, plan):
         return 2 if names <= mine else 1 if names & mine else 0
     out = []
     for sk in skills:
-        need = idx.get(sk.get('need'))
-        if need is None:
-            continue
-        end = idx.get(sk.get('until'), last)
-        state = []
-        for k in range(len(steps)):
-            best = max([(gives(sk, s, p, g), s, g) for s, p, g in worn[k]], key=lambda x: x[0], default=(0, None, None))
-            state.append(best)
-        bad_k = next((k for k in range(need, end + 1) if state[k][0] < 2), None)
-        if bad_k is None:
-            continue
+        maybe = next(((s, g) for s in slots for g in goals if g.get('slot') == s['id'] and not g.get('part')
+                      and gives(sk, s, g)), None)
         who = [t.split(' (')[0] for t in sk.get('grantTitles') or ()]
         givers = i18n.join(', ', who[:2]) + (tr(' и ещё %d') % (len(who) - 2) if len(who) > 2 else '')
-        sure = next((k for k in range(bad_k, end + 1) if state[k][0] == 2), None)
-        level, slot, g = state[bad_k]
-        if not any(st for st, _, _ in state):
-            text = tr('Умение даёт только предмет — в плане нет ни одного такого предмета')
-        elif bad_k == need:
-            text = (tr('Умение даёт только предмет — к шагу «%s» по плану такого предмета нет; он есть с «%s»') % (name(need), name(sure))
-                    if sure is not None else tr('Умение даёт только предмет — к шагу «%s» по плану такого предмета нет') % name(need))
+        if maybe is not None:
+            slot, g = maybe
+            text = tr('Умение даёт только предмет — по плану такой предмет назван неточно')
+            detail = tr('«%s»: «%s» — даёт, если это: %s') % (slot.get('name') or slot['id'], g.get('title') or g['id'], givers)
         else:
-            text = tr('Умение даёт только предмет — с шага «%s» по плану такого предмета уже нет') % name(bad_k)
-        detail = (tr('«%s»: «%s» — даёт, если это: %s') % (slot.get('name') or slot['id'], g.get('title') or g['id'], givers)
-                  if level == 1 else tr('даёт: %s') % givers)
+            text = tr('Умение даёт только предмет — в плане нет ни одного такого предмета')
+            detail = tr('даёт: %s') % givers
         out.append({'kind': 'item', 'level': 'bad', 'tab': 'gems', 'goal': sk['id'],
-                    'what': str(sk.get('title') or sk['id']), 'where': _step_words(sk, name(need)), 'text': text,
-                    'detail': detail})
+                    'what': str(sk.get('title') or sk['id']), 'text': text, 'detail': detail})
     return out
 
 
@@ -519,16 +500,13 @@ def ascendancy_findings(cat, plan):
     следующие два — на втором; поэтому узлов в ней не больше, чем очков восхождения в игре всего (ascPoints × 4).
     Этап, у которого есть шаг после шага первого восхождения плана, версию восхождения называет (у билда версии есть,
     этапы нового вида — с чистого листа): не назвал — несделанный выбор. Этап, который кончается самим шагом восхождения,
-    не называет: узлы берут в конце этого шага, их называет следующий этап. Умение, которое даёт узел (fromNode — ascendancy.mark), от
-    своего шага «Надеть» до «Снять» план должен давать: узел взят к концу шага (ascendancy.taken_at). Версии есть, а
-    восхождение героя не названо — тоже замечание."""
+    не называет: узлы берут в конце этого шага, их называет следующий этап. Умение, которое даёт узел (fromNode —
+    ascendancy.mark), идёт за узлом: шаги «Надеть» и «Снять» у него — от узла (granted.py: пометка given); узла план не
+    берёт вовсе — замечание. Версии есть, а восхождение героя не названо — тоже замечание."""
     phases = [ph for ph in (plan.get('ascendancy') or {}).get('phases') or [] if isinstance(ph, dict) and ph.get('id')]
     skills = [g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('kind') == 'skill' and g.get('fromNode')]
     if not phases and not skills:
         return []
-    steps = [s for s in plan.get('steps') or [] if isinstance(s, dict) and s.get('id')]
-    idx = {s['id']: i for i, s in enumerate(steps)}
-    name = lambda k: steps[k].get('name') or steps[k]['id']   # noqa: E731
     each = plan.get('ascPoints') or ascendancy.points_each(cat)
     asc = ascendancy.ascensions(plan)
     out = []
@@ -558,23 +536,11 @@ def ascendancy_findings(cat, plan):
                         'text': tr('Это часть умения «%s»: камни поддержки у них общие — отдельной целью её не ставят')
                                 % g['partOf']})
             continue
-        need = idx.get(g.get('need'))
-        if need is None:
-            continue
-        end = idx.get(g.get('until'), len(steps) - 1)
-        has = lambda p: g['fromNode'] in ascendancy.taken_at(plan, p, each, asc)   # noqa: E731
-        bad = next((p for p in range(need, end + 1) if not has(p)), None)
-        if bad is None:
-            continue
-        sure = next((p for p in range(bad, len(steps)) if has(p)), None)
+        if (g.get('given') or {}).get('by'):
+            continue        # шаги умения — от узла, который план берёт (granted.py)
         node = g.get('grantNode') or g['fromNode']
-        if bad == need:
-            text = (tr('Умение даёт узел восхождения «%s» — к шагу «%s» по плану его ещё нет; он есть с «%s»') % (node, name(need), name(sure))
-                    if sure is not None else tr('Умение даёт узел восхождения «%s» — по плану этот узел не берут') % node)
-        else:
-            text = tr('Умение даёт узел восхождения «%s» — с шага «%s» по плану его уже нет') % (node, name(bad))
         out.append({'kind': 'asc', 'level': 'bad', 'tab': 'gems', 'goal': g['id'], 'what': str(g.get('title') or g['id']),
-                    'where': _step_words(g, name(need)), 'text': text})
+                    'text': tr('Умение даёт узел восхождения «%s» — по плану этот узел не берут') % node})
     return out
 
 
@@ -583,7 +549,9 @@ def name_findings(cat, plan):
     набрано рукой с ошибкой, в гнезде поддержки названо умение. Такой камень программа не узнаёт: ни уровня
     неогранённого камня (game_findings), ни духа (limits), ни рисунка. Узнаётся камень по английскому имени в скобках
     («Русское (English)» — gamedata.english). Камень без названия (строку только что добавили) — не замечание.
-    Умение с названием не из игры — тоже: умения восхождения и призраков называют рукой, о них — строка «Из игры»."""
+    Умение с названием не из игры — тоже: умения восхождения и призраков называют рукой, о них — строка «Из игры».
+    В гнезде мета-умения камень умения, который игра туда пускает (skillGem — gamedata.with_facts), — не замечание;
+    камень умения, которого это мета-умение не примет, — замечание: игра его в гнездо не пустит."""
     known = {g.get('name') for g in ((cat or {}).get('gems') or {}).values() if isinstance(g, dict) and g.get('type') == 'support'}
     if not known:
         return []
@@ -591,12 +559,15 @@ def name_findings(cat, plan):
     out = []
     for g in goals.values():
         title = g.get('title') if isinstance(g.get('title'), str) else ''
-        if g.get('kind') != 'support' or not title.strip() or gamedata.english(title) in known:
+        if g.get('kind') != 'support' or not title.strip() or gamedata.english(title) in known or g.get('skillGem'):
             continue
         sk = goals.get(g.get('for')) if g.get('for') else None
         what = i18n.join(' → ', [title, sk.get('title') or sk['id']]) if sk is not None else title
-        out.append({'kind': 'data', 'level': 'bad', 'tab': 'gems', 'goal': g['id'], 'what': what,
-                    'text': tr('Камня поддержки с таким названием в данных игры нет')})
+        facts = gamedata.fact_index(cat)['gems']
+        meta = sk is not None and (facts.get(gamedata.english(sk.get('title'))) or {}).get('accepts')
+        text = (tr('Это мета-умение такой камень умения в гнездо не примет') if meta and gamedata.english(title) in facts
+                else tr('Камня поддержки с таким названием в данных игры нет'))
+        out.append({'kind': 'data', 'level': 'bad', 'tab': 'gems', 'goal': g['id'], 'what': what, 'text': text})
     return out
 
 

@@ -1,0 +1,2462 @@
+{
+"slug": "Helmets_dex",
+"url": "https://poe2db.tw/us/Helmets_dex",
+"class": "Helmet",
+"attr": "Dex",
+"normal": [
+{
+"id": "Dexterity1",
+"name": "of the Mongoose",
+"lvl": 1,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(5—8) to Dexterity"
+},
+{
+"id": "Dexterity2",
+"name": "of the Lynx",
+"lvl": 11,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(9—12) to Dexterity"
+},
+{
+"id": "Dexterity3",
+"name": "of the Fox",
+"lvl": 22,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(13—16) to Dexterity"
+},
+{
+"id": "Dexterity4",
+"name": "of the Falcon",
+"lvl": 33,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(17—20) to Dexterity"
+},
+{
+"id": "Dexterity5",
+"name": "of the Panther",
+"lvl": 44,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(21—24) to Dexterity"
+},
+{
+"id": "Dexterity6",
+"name": "of the Leopard",
+"lvl": 55,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(25—27) to Dexterity"
+},
+{
+"id": "Dexterity7",
+"name": "of the Jaguar",
+"lvl": 66,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(28—30) to Dexterity"
+},
+{
+"id": "Dexterity8",
+"name": "of the Phantom",
+"lvl": 74,
+"side": "S",
+"w": 1000,
+"fams": [
+"Dexterity"
+],
+"text": "+(31—33) to Dexterity"
+},
+{
+"id": "Intelligence1",
+"name": "of the Pupil",
+"lvl": 1,
+"side": "S",
+"w": 1000,
+"fams": [
+"Intelligence"
+],
+"text": "+(5—8) to Intelligence"
+},
+{
+"id": "Intelligence2",
+"name": "of the Student",
+"lvl": 11,
+"side": "S",
+"w": 1000,
+"fams": [
+"Intelligence"
+],
+"text": "+(9—12) to Intelligence"
+},
+{
+"id": "Intelligence3",
+"name": "of the Prodigy",
+"lvl": 22,
+"side": "S",
+"w": 1000,
+"fams": [
+"Intelligence"
+],
+"text": "+(13—16) to Intelligence"
+},
+{
+"id": "Intelligence4",
+"name": "of the Augur",
+"lvl": 33,
+"side": "S",
+"w": 1000,
+"fams": [
+"Intelligence"
+],
+"text": "+(17—20) to Intelligence"
+},
+{
+"id": "Intelligence5",
+"name": "of the Philosopher",
+"lvl": 44,
+"side": "S",
+"w": 1000,
+"fams": [
+"Intelligence"
+],
+"text": "+(21—24) to Intelligence"
+},
+{
+"id": "Intelligence6",
+"name": "of the Sage",
+"lvl": 55,
+"side": "S",
+"w": 1000,
+"fams": [
+"Intelligence"
+],
+"text": "+(25—27) to Intelligence"
+},
+{
+"id": "Intelligence7",
+"name": "of the Savant",
+"lvl": 66,
+"side": "S",
+"w": 1000,
+"fams": [
+"Intelligence"
+],
+"text": "+(28—30) to Intelligence"
+},
+{
+"id": "Intelligence8",
+"name": "of the Virtuoso",
+"lvl": 74,
+"side": "S",
+"w": 1000,
+"fams": [
+"Intelligence"
+],
+"text": "+(31—33) to Intelligence"
+},
+{
+"id": "Intelligence9",
+"name": "of the Genius",
+"lvl": 81,
+"side": "S",
+"w": 1000,
+"fams": [
+"Intelligence"
+],
+"text": "+(34—36) to Intelligence"
+},
+{
+"id": "FireResist1",
+"name": "of the Whelpling",
+"lvl": 1,
+"side": "S",
+"w": 1000,
+"fams": [
+"FireResistance"
+],
+"text": "+(6—10)% to Fire Resistance"
+},
+{
+"id": "FireResist2",
+"name": "of the Salamander",
+"lvl": 12,
+"side": "S",
+"w": 1000,
+"fams": [
+"FireResistance"
+],
+"text": "+(11—15)% to Fire Resistance"
+},
+{
+"id": "FireResist3",
+"name": "of the Drake",
+"lvl": 24,
+"side": "S",
+"w": 1000,
+"fams": [
+"FireResistance"
+],
+"text": "+(16—20)% to Fire Resistance"
+},
+{
+"id": "FireResist4",
+"name": "of the Kiln",
+"lvl": 36,
+"side": "S",
+"w": 1000,
+"fams": [
+"FireResistance"
+],
+"text": "+(21—25)% to Fire Resistance"
+},
+{
+"id": "FireResist5",
+"name": "of the Furnace",
+"lvl": 48,
+"side": "S",
+"w": 1000,
+"fams": [
+"FireResistance"
+],
+"text": "+(26—30)% to Fire Resistance"
+},
+{
+"id": "FireResist6",
+"name": "of the Volcano",
+"lvl": 60,
+"side": "S",
+"w": 1000,
+"fams": [
+"FireResistance"
+],
+"text": "+(31—35)% to Fire Resistance"
+},
+{
+"id": "FireResist7",
+"name": "of Magma",
+"lvl": 71,
+"side": "S",
+"w": 1000,
+"fams": [
+"FireResistance"
+],
+"text": "+(36—40)% to Fire Resistance"
+},
+{
+"id": "FireResist8",
+"name": "of Tzteosh",
+"lvl": 82,
+"side": "S",
+"w": 1000,
+"fams": [
+"FireResistance"
+],
+"text": "+(41—45)% to Fire Resistance"
+},
+{
+"id": "ColdResist1",
+"name": "of the Seal",
+"lvl": 1,
+"side": "S",
+"w": 1000,
+"fams": [
+"ColdResistance"
+],
+"text": "+(6—10)% to Cold Resistance"
+},
+{
+"id": "ColdResist2",
+"name": "of the Penguin",
+"lvl": 14,
+"side": "S",
+"w": 1000,
+"fams": [
+"ColdResistance"
+],
+"text": "+(11—15)% to Cold Resistance"
+},
+{
+"id": "ColdResist3",
+"name": "of the Narwhal",
+"lvl": 26,
+"side": "S",
+"w": 1000,
+"fams": [
+"ColdResistance"
+],
+"text": "+(16—20)% to Cold Resistance"
+},
+{
+"id": "ColdResist4",
+"name": "of the Yeti",
+"lvl": 38,
+"side": "S",
+"w": 1000,
+"fams": [
+"ColdResistance"
+],
+"text": "+(21—25)% to Cold Resistance"
+},
+{
+"id": "ColdResist5",
+"name": "of the Walrus",
+"lvl": 50,
+"side": "S",
+"w": 1000,
+"fams": [
+"ColdResistance"
+],
+"text": "+(26—30)% to Cold Resistance"
+},
+{
+"id": "ColdResist6",
+"name": "of the Polar Bear",
+"lvl": 60,
+"side": "S",
+"w": 1000,
+"fams": [
+"ColdResistance"
+],
+"text": "+(31—35)% to Cold Resistance"
+},
+{
+"id": "ColdResist7",
+"name": "of the Ice",
+"lvl": 71,
+"side": "S",
+"w": 1000,
+"fams": [
+"ColdResistance"
+],
+"text": "+(36—40)% to Cold Resistance"
+},
+{
+"id": "ColdResist8",
+"name": "of Haast",
+"lvl": 82,
+"side": "S",
+"w": 1000,
+"fams": [
+"ColdResistance"
+],
+"text": "+(41—45)% to Cold Resistance"
+},
+{
+"id": "LightningResist1",
+"name": "of the Cloud",
+"lvl": 1,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightningResistance"
+],
+"text": "+(6—10)% to Lightning Resistance"
+},
+{
+"id": "LightningResist2",
+"name": "of the Squall",
+"lvl": 13,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightningResistance"
+],
+"text": "+(11—15)% to Lightning Resistance"
+},
+{
+"id": "LightningResist3",
+"name": "of the Storm",
+"lvl": 25,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightningResistance"
+],
+"text": "+(16—20)% to Lightning Resistance"
+},
+{
+"id": "LightningResist4",
+"name": "of the Thunderhead",
+"lvl": 37,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightningResistance"
+],
+"text": "+(21—25)% to Lightning Resistance"
+},
+{
+"id": "LightningResist5",
+"name": "of the Tempest",
+"lvl": 49,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightningResistance"
+],
+"text": "+(26—30)% to Lightning Resistance"
+},
+{
+"id": "LightningResist6",
+"name": "of the Maelstrom",
+"lvl": 60,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightningResistance"
+],
+"text": "+(31—35)% to Lightning Resistance"
+},
+{
+"id": "LightningResist7",
+"name": "of the Lightning",
+"lvl": 71,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightningResistance"
+],
+"text": "+(36—40)% to Lightning Resistance"
+},
+{
+"id": "LightningResist8",
+"name": "of Ephij",
+"lvl": 82,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightningResistance"
+],
+"text": "+(41—45)% to Lightning Resistance"
+},
+{
+"id": "ChaosResist1",
+"name": "of the Lost",
+"lvl": 16,
+"side": "S",
+"w": 250,
+"fams": [
+"ChaosResistance"
+],
+"text": "+(4—7)% to Chaos Resistance"
+},
+{
+"id": "ChaosResist2",
+"name": "of Banishment",
+"lvl": 30,
+"side": "S",
+"w": 250,
+"fams": [
+"ChaosResistance"
+],
+"text": "+(8—11)% to Chaos Resistance"
+},
+{
+"id": "ChaosResist3",
+"name": "of Eviction",
+"lvl": 44,
+"side": "S",
+"w": 250,
+"fams": [
+"ChaosResistance"
+],
+"text": "+(12—15)% to Chaos Resistance"
+},
+{
+"id": "ChaosResist4",
+"name": "of Expulsion",
+"lvl": 56,
+"side": "S",
+"w": 250,
+"fams": [
+"ChaosResistance"
+],
+"text": "+(16—19)% to Chaos Resistance"
+},
+{
+"id": "ChaosResist5",
+"name": "of Exile",
+"lvl": 68,
+"side": "S",
+"w": 250,
+"fams": [
+"ChaosResistance"
+],
+"text": "+(20—23)% to Chaos Resistance"
+},
+{
+"id": "ChaosResist6",
+"name": "of Bameth",
+"lvl": 81,
+"side": "S",
+"w": 250,
+"fams": [
+"ChaosResistance"
+],
+"text": "+(24—27)% to Chaos Resistance"
+},
+{
+"id": "IncreasedLife1",
+"name": "Hale",
+"lvl": 1,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedLife"
+],
+"text": "+(10—19) to maximum Life"
+},
+{
+"id": "IncreasedLife2",
+"name": "Healthy",
+"lvl": 6,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedLife"
+],
+"text": "+(20—29) to maximum Life"
+},
+{
+"id": "IncreasedLife3",
+"name": "Sanguine",
+"lvl": 16,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedLife"
+],
+"text": "+(30—39) to maximum Life"
+},
+{
+"id": "IncreasedLife4",
+"name": "Stalwart",
+"lvl": 24,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedLife"
+],
+"text": "+(40—59) to maximum Life"
+},
+{
+"id": "IncreasedLife5",
+"name": "Stout",
+"lvl": 33,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedLife"
+],
+"text": "+(60—79) to maximum Life"
+},
+{
+"id": "IncreasedLife6",
+"name": "Robust",
+"lvl": 38,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedLife"
+],
+"text": "+(80—99) to maximum Life"
+},
+{
+"id": "IncreasedLife7",
+"name": "Rotund",
+"lvl": 46,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedLife"
+],
+"text": "+(100—119) to maximum Life"
+},
+{
+"id": "IncreasedLife8",
+"name": "Virile",
+"lvl": 54,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedLife"
+],
+"text": "+(120—139) to maximum Life"
+},
+{
+"id": "IncreasedLife9",
+"name": "Athlete's",
+"lvl": 60,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedLife"
+],
+"text": "+(140—159) to maximum Life"
+},
+{
+"id": "IncreasedLife10",
+"name": "Fecund",
+"lvl": 65,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedLife"
+],
+"text": "+(160—179) to maximum Life"
+},
+{
+"id": "IncreasedMana1",
+"name": "Beryl",
+"lvl": 1,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedMana"
+],
+"text": "+(10—14) to maximum Mana"
+},
+{
+"id": "IncreasedMana2",
+"name": "Cobalt",
+"lvl": 6,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedMana"
+],
+"text": "+(15—24) to maximum Mana"
+},
+{
+"id": "IncreasedMana3",
+"name": "Azure",
+"lvl": 16,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedMana"
+],
+"text": "+(25—34) to maximum Mana"
+},
+{
+"id": "IncreasedMana4",
+"name": "Teal",
+"lvl": 25,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedMana"
+],
+"text": "+(35—54) to maximum Mana"
+},
+{
+"id": "IncreasedMana5",
+"name": "Cerulean",
+"lvl": 33,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedMana"
+],
+"text": "+(55—64) to maximum Mana"
+},
+{
+"id": "IncreasedMana6",
+"name": "Aqua",
+"lvl": 38,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedMana"
+],
+"text": "+(65—79) to maximum Mana"
+},
+{
+"id": "IncreasedMana7",
+"name": "Opalescent",
+"lvl": 46,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedMana"
+],
+"text": "+(80—89) to maximum Mana"
+},
+{
+"id": "IncreasedMana8",
+"name": "Gentian",
+"lvl": 54,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedMana"
+],
+"text": "+(90—104) to maximum Mana"
+},
+{
+"id": "IncreasedMana9",
+"name": "Chalybeous",
+"lvl": 60,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedMana"
+],
+"text": "+(105—124) to maximum Mana"
+},
+{
+"id": "IncreasedMana10",
+"name": "Mazarine",
+"lvl": 65,
+"side": "P",
+"w": 1000,
+"fams": [
+"IncreasedMana"
+],
+"text": "+(125—149) to maximum Mana"
+},
+{
+"id": "LocalIncreasedEvasionRating1",
+"name": "Agile",
+"lvl": 1,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(11—18) to Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRating2",
+"name": "Dancer's",
+"lvl": 8,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(19—46) to Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRating3",
+"name": "Acrobat's",
+"lvl": 16,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(47—66) to Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRating4",
+"name": "Fleet",
+"lvl": 25,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(67—87) to Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRating5",
+"name": "Blurred",
+"lvl": 33,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(88—116) to Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRating6",
+"name": "Phased",
+"lvl": 46,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(117—146) to Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRating7_",
+"name": "Vaporous",
+"lvl": 54,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(147—176) to Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRating8",
+"name": "Elusory",
+"lvl": 60,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(177—207) to Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRatingPercent1",
+"name": "Shade's",
+"lvl": 2,
+"side": "P",
+"w": 1000,
+"fams": [
+"DefencesPercent"
+],
+"text": "(15—26)% increased Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRatingPercent2",
+"name": "Ghost's",
+"lvl": 16,
+"side": "P",
+"w": 1000,
+"fams": [
+"DefencesPercent"
+],
+"text": "(27—42)% increased Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRatingPercent3",
+"name": "Spectre's",
+"lvl": 33,
+"side": "P",
+"w": 1000,
+"fams": [
+"DefencesPercent"
+],
+"text": "(43—55)% increased Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRatingPercent4",
+"name": "Wraith's",
+"lvl": 46,
+"side": "P",
+"w": 1000,
+"fams": [
+"DefencesPercent"
+],
+"text": "(56—67)% increased Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRatingPercent5",
+"name": "Phantasm's",
+"lvl": 54,
+"side": "P",
+"w": 1000,
+"fams": [
+"DefencesPercent"
+],
+"text": "(68—79)% increased Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRatingPercent6",
+"name": "Nightmare's",
+"lvl": 60,
+"side": "P",
+"w": 1000,
+"fams": [
+"DefencesPercent"
+],
+"text": "(80—91)% increased Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionRatingPercent7",
+"name": "Mirage's",
+"lvl": 65,
+"side": "P",
+"w": 1000,
+"fams": [
+"DefencesPercent"
+],
+"text": "(92—100)% increased Evasion Rating"
+},
+{
+"id": "LocalIncreasedEvasionAndLife1",
+"name": "Flea's",
+"lvl": 8,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndLife"
+],
+"text": "(6—13)% increased Evasion Rating+(7—10) to maximum Life"
+},
+{
+"id": "LocalIncreasedEvasionAndLife2",
+"name": "Fawn's",
+"lvl": 16,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndLife"
+],
+"text": "(14—20)% increased Evasion Rating+(11—19) to maximum Life"
+},
+{
+"id": "LocalIncreasedEvasionAndLife3",
+"name": "Mouflon's",
+"lvl": 33,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndLife"
+],
+"text": "(21—26)% increased Evasion Rating+(20—25) to maximum Life"
+},
+{
+"id": "LocalIncreasedEvasionAndLife4",
+"name": "Ram's",
+"lvl": 46,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndLife"
+],
+"text": "(27—32)% increased Evasion Rating+(26—32) to maximum Life"
+},
+{
+"id": "LocalIncreasedEvasionAndLife5",
+"name": "Ibex's",
+"lvl": 60,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndLife"
+],
+"text": "(33—38)% increased Evasion Rating+(33—41) to maximum Life"
+},
+{
+"id": "LocalIncreasedEvasionAndLife6",
+"name": "Stag's",
+"lvl": 78,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndLife"
+],
+"text": "(39—42)% increased Evasion Rating+(42—49) to maximum Life"
+},
+{
+"id": "LocalIncreasedEvasionAndMana1",
+"name": "Nomad's",
+"lvl": 8,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndMana"
+],
+"text": "(6—13)% increased Evasion Rating+(6—8) to maximum Mana"
+},
+{
+"id": "LocalIncreasedEvasionAndMana2",
+"name": "Drifter's",
+"lvl": 16,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndMana"
+],
+"text": "(14—20)% increased Evasion Rating+(9—16) to maximum Mana"
+},
+{
+"id": "LocalIncreasedEvasionAndMana3",
+"name": "Traveller's",
+"lvl": 33,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndMana"
+],
+"text": "(21—26)% increased Evasion Rating+(17—20) to maximum Mana"
+},
+{
+"id": "LocalIncreasedEvasionAndMana4",
+"name": "Explorer's",
+"lvl": 46,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndMana"
+],
+"text": "(27—32)% increased Evasion Rating+(21—26) to maximum Mana"
+},
+{
+"id": "LocalIncreasedEvasionAndMana5",
+"name": "Wayfarer's",
+"lvl": 60,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndMana"
+],
+"text": "(33—38)% increased Evasion Rating+(27—32) to maximum Mana"
+},
+{
+"id": "LocalIncreasedEvasionAndMana6",
+"name": "Wanderer's",
+"lvl": 78,
+"side": "P",
+"w": 1000,
+"fams": [
+"BaseLocalDefencesAndMana"
+],
+"text": "(39—42)% increased Evasion Rating+(33—39) to maximum Mana"
+},
+{
+"id": "ReducedLocalAttributeRequirements1",
+"name": "of the Worthy",
+"lvl": 24,
+"side": "S",
+"w": 800,
+"fams": [
+"LocalAttributeRequirements"
+],
+"text": "15% reduced Attribute Requirements"
+},
+{
+"id": "ReducedLocalAttributeRequirements2",
+"name": "of the Apt",
+"lvl": 32,
+"side": "S",
+"w": 800,
+"fams": [
+"LocalAttributeRequirements"
+],
+"text": "20% reduced Attribute Requirements"
+},
+{
+"id": "ReducedLocalAttributeRequirements3",
+"name": "of the Talented",
+"lvl": 40,
+"side": "S",
+"w": 800,
+"fams": [
+"LocalAttributeRequirements"
+],
+"text": "25% reduced Attribute Requirements"
+},
+{
+"id": "ReducedLocalAttributeRequirements4",
+"name": "of the Skilled",
+"lvl": 52,
+"side": "S",
+"w": 800,
+"fams": [
+"LocalAttributeRequirements"
+],
+"text": "30% reduced Attribute Requirements"
+},
+{
+"id": "ReducedLocalAttributeRequirements5",
+"name": "of the Proficient",
+"lvl": 60,
+"side": "S",
+"w": 800,
+"fams": [
+"LocalAttributeRequirements"
+],
+"text": "35% reduced Attribute Requirements"
+},
+{
+"id": "GlobalMinionSpellSkillGemLevel1",
+"name": "of the Taskmaster",
+"lvl": 5,
+"side": "S",
+"w": 500,
+"fams": [
+"IncreaseSocketedGemLevel"
+],
+"text": "+1 to Level of all Minion Skills"
+},
+{
+"id": "GlobalMinionSpellSkillGemLevel2",
+"name": "of the Despot",
+"lvl": 41,
+"side": "S",
+"w": 250,
+"fams": [
+"IncreaseSocketedGemLevel"
+],
+"text": "+2 to Level of all Minion Skills"
+},
+{
+"id": "LifeRegeneration1",
+"name": "of the Newt",
+"lvl": 1,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeRegeneration"
+],
+"text": "(1—2) Life Regeneration per second"
+},
+{
+"id": "LifeRegeneration2",
+"name": "of the Lizard",
+"lvl": 5,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeRegeneration"
+],
+"text": "(2.1—3) Life Regeneration per second"
+},
+{
+"id": "LifeRegeneration3",
+"name": "of the Flatworm",
+"lvl": 11,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeRegeneration"
+],
+"text": "(3.1—4) Life Regeneration per second"
+},
+{
+"id": "LifeRegeneration4",
+"name": "of the Starfish",
+"lvl": 17,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeRegeneration"
+],
+"text": "(4.1—6) Life Regeneration per second"
+},
+{
+"id": "LifeRegeneration5",
+"name": "of the Hydra",
+"lvl": 26,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeRegeneration"
+],
+"text": "(6.1—9) Life Regeneration per second"
+},
+{
+"id": "LifeRegeneration6",
+"name": "of the Troll",
+"lvl": 35,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeRegeneration"
+],
+"text": "(9.1—13) Life Regeneration per second"
+},
+{
+"id": "LifeRegeneration7",
+"name": "of Convalescence",
+"lvl": 47,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeRegeneration"
+],
+"text": "(13.1—18) Life Regeneration per second"
+},
+{
+"id": "LifeRegeneration8_",
+"name": "of Recuperation",
+"lvl": 58,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeRegeneration"
+],
+"text": "(18.1—23) Life Regeneration per second"
+},
+{
+"id": "IncreasedAccuracy1",
+"name": "Precise",
+"lvl": 1,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(11—32) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy2",
+"name": "Reliable",
+"lvl": 11,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(33—60) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy3",
+"name": "Focused",
+"lvl": 18,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(61—84) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy4",
+"name": "Deliberate",
+"lvl": 26,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(85—123) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy5",
+"name": "Consistent",
+"lvl": 36,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(124—167) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy6",
+"name": "Steady",
+"lvl": 48,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(168—236) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy7",
+"name": "Hunter's",
+"lvl": 58,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(237—346) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy8",
+"name": "Ranger's",
+"lvl": 67,
+"side": "P",
+"w": 400,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(347—450) to Accuracy Rating"
+},
+{
+"id": "IncreasedAccuracy9",
+"name": "Amazon's",
+"lvl": 76,
+"side": "P",
+"w": 200,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(451—550) to Accuracy Rating"
+},
+{
+"id": "CriticalStrikeChance1",
+"name": "of Menace",
+"lvl": 5,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(10—14)% increased Critical Hit Chance"
+},
+{
+"id": "CriticalStrikeChance2",
+"name": "of Havoc",
+"lvl": 20,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(15—19)% increased Critical Hit Chance"
+},
+{
+"id": "CriticalStrikeChance3",
+"name": "of Disaster",
+"lvl": 30,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(20—24)% increased Critical Hit Chance"
+},
+{
+"id": "CriticalStrikeChance4",
+"name": "of Calamity",
+"lvl": 44,
+"side": "S",
+"w": 500,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(25—29)% increased Critical Hit Chance"
+},
+{
+"id": "CriticalStrikeChance5",
+"name": "of Ruin",
+"lvl": 58,
+"side": "S",
+"w": 250,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(30—34)% increased Critical Hit Chance"
+},
+{
+"id": "ItemFoundRarityIncrease1",
+"name": "of Plunder",
+"lvl": 3,
+"side": "S",
+"w": 1000,
+"fams": [
+"ItemFoundRarityIncrease"
+],
+"text": "(6—10)% increased Rarity of Items found"
+},
+{
+"id": "ItemFoundRarityIncrease2",
+"name": "of Raiding",
+"lvl": 24,
+"side": "S",
+"w": 1000,
+"fams": [
+"ItemFoundRarityIncrease"
+],
+"text": "(11—14)% increased Rarity of Items found"
+},
+{
+"id": "ItemFoundRarityIncrease3",
+"name": "of Archaeology",
+"lvl": 40,
+"side": "S",
+"w": 1000,
+"fams": [
+"ItemFoundRarityIncrease"
+],
+"text": "(15—18)% increased Rarity of Items found"
+},
+{
+"id": "ItemFoundRarityIncreasePrefix1",
+"name": "Magpie's",
+"lvl": 10,
+"side": "P",
+"w": 1000,
+"fams": [
+"ItemFoundRarityIncreasePrefix"
+],
+"text": "(8—11)% increased Rarity of Items found"
+},
+{
+"id": "ItemFoundRarityIncreasePrefix2",
+"name": "Collector's",
+"lvl": 29,
+"side": "P",
+"w": 1000,
+"fams": [
+"ItemFoundRarityIncreasePrefix"
+],
+"text": "(12—15)% increased Rarity of Items found"
+},
+{
+"id": "ItemFoundRarityIncreasePrefix3",
+"name": "Hoarder's",
+"lvl": 47,
+"side": "P",
+"w": 1000,
+"fams": [
+"ItemFoundRarityIncreasePrefix"
+],
+"text": "(16—19)% increased Rarity of Items found"
+},
+{
+"id": "LightRadiusAndAccuracy1",
+"name": "of Shining",
+"lvl": 8,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightRadiusAndAccuracy"
+],
+"text": "+(10—20) to Accuracy Rating5% increased Light Radius"
+},
+{
+"id": "LightRadiusAndAccuracy2",
+"name": "of Light",
+"lvl": 15,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightRadiusAndAccuracy"
+],
+"text": "+(21—40) to Accuracy Rating10% increased Light Radius"
+},
+{
+"id": "LightRadiusAndAccuracy3",
+"name": "of Radiance",
+"lvl": 30,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightRadiusAndAccuracy"
+],
+"text": "+(41—60) to Accuracy Rating15% increased Light Radius"
+},
+{
+"id": "EvasionGrantsDeflection1",
+"name": "of Deflecting",
+"lvl": 1,
+"side": "S",
+"w": 1000,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (8—11)% of Evasion Rating"
+},
+{
+"id": "EvasionGrantsDeflection2",
+"name": "of Bending",
+"lvl": 16,
+"side": "S",
+"w": 1000,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (12—14)% of Evasion Rating"
+},
+{
+"id": "EvasionGrantsDeflection3",
+"name": "of Curvation",
+"lvl": 36,
+"side": "S",
+"w": 1000,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (15—17)% of Evasion Rating"
+},
+{
+"id": "EvasionGrantsDeflection4",
+"name": "of Diversion",
+"lvl": 48,
+"side": "S",
+"w": 1000,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (18—20)% of Evasion Rating"
+},
+{
+"id": "EvasionGrantsDeflection5",
+"name": "of Flexure",
+"lvl": 66,
+"side": "S",
+"w": 1000,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (21—23)% of Evasion Rating"
+}
+],
+"essence": [
+{
+"essence": "Lesser Essence of the Body",
+"slug": "Lesser_Essence_of_the_Body",
+"id": "IncreasedLife3",
+"lvl": 16,
+"side": "P",
+"fams": [
+"IncreasedLife"
+],
+"text": "+(30—39) to maximum Life",
+"req": 12,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of the Mind",
+"slug": "Lesser_Essence_of_the_Mind",
+"id": "IncreasedMana3",
+"lvl": 16,
+"side": "P",
+"fams": [
+"IncreasedMana"
+],
+"text": "+(25—34) to maximum Mana",
+"req": 12,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Enhancement",
+"slug": "Lesser_Essence_of_Enhancement",
+"id": "LocalIncreasedPhysicalDamageReductionRatingPercent2",
+"lvl": 16,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(27—42)% increased Armour, Evasion and Energy Shield",
+"req": 12,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Enhancement",
+"slug": "Lesser_Essence_of_Enhancement",
+"id": "LocalIncreasedEvasionRatingPercent2",
+"lvl": 16,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(27—42)% increased Armour, Evasion and Energy Shield",
+"req": 12,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Enhancement",
+"slug": "Lesser_Essence_of_Enhancement",
+"id": "LocalIncreasedEnergyShieldPercent2",
+"lvl": 16,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(27—42)% increased Armour, Evasion and Energy Shield",
+"req": 12,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Enhancement",
+"slug": "Lesser_Essence_of_Enhancement",
+"id": "LocalIncreasedArmourAndEvasion2",
+"lvl": 16,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(27—42)% increased Armour, Evasion and Energy Shield",
+"req": 12,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Enhancement",
+"slug": "Lesser_Essence_of_Enhancement",
+"id": "LocalIncreasedArmourAndEnergyShield2",
+"lvl": 16,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(27—42)% increased Armour, Evasion and Energy Shield",
+"req": 12,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Enhancement",
+"slug": "Lesser_Essence_of_Enhancement",
+"id": "LocalIncreasedEvasionAndEnergyShield2",
+"lvl": 16,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(27—42)% increased Armour, Evasion and Energy Shield",
+"req": 12,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Ruin",
+"slug": "Lesser_Essence_of_Ruin",
+"id": "ChaosResist1",
+"lvl": 16,
+"side": "S",
+"fams": [
+"ChaosResistance"
+],
+"text": "+(4—7)% to Chaos Resistance",
+"req": 12,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of the Infinite",
+"slug": "Lesser_Essence_of_the_Infinite",
+"id": "Strength2",
+"lvl": 11,
+"side": "S",
+"fams": [
+"Strength"
+],
+"text": "+(9—12) to Strength, Dexterity or Intelligence",
+"req": 8,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of the Infinite",
+"slug": "Lesser_Essence_of_the_Infinite",
+"id": "Dexterity2",
+"lvl": 11,
+"side": "S",
+"fams": [
+"Dexterity"
+],
+"text": "+(9—12) to Strength, Dexterity or Intelligence",
+"req": 8,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of the Infinite",
+"slug": "Lesser_Essence_of_the_Infinite",
+"id": "Intelligence2",
+"lvl": 11,
+"side": "S",
+"fams": [
+"Intelligence"
+],
+"text": "+(9—12) to Strength, Dexterity or Intelligence",
+"req": 8,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Body",
+"slug": "Essence_of_the_Body",
+"id": "IncreasedLife7",
+"lvl": 46,
+"side": "P",
+"fams": [
+"IncreasedLife"
+],
+"text": "+(100—119) to maximum Life",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Mind",
+"slug": "Essence_of_the_Mind",
+"id": "IncreasedMana6",
+"lvl": 38,
+"side": "P",
+"fams": [
+"IncreasedMana"
+],
+"text": "+(65—79) to maximum Mana",
+"req": 30,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Enhancement",
+"slug": "Essence_of_Enhancement",
+"id": "LocalIncreasedPhysicalDamageReductionRatingPercent4",
+"lvl": 46,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(56—67)% increased Armour, Evasion and Energy Shield",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Enhancement",
+"slug": "Essence_of_Enhancement",
+"id": "LocalIncreasedEvasionRatingPercent4",
+"lvl": 46,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(56—67)% increased Armour, Evasion and Energy Shield",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Enhancement",
+"slug": "Essence_of_Enhancement",
+"id": "LocalIncreasedEnergyShieldPercent4",
+"lvl": 46,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(56—67)% increased Armour, Evasion and Energy Shield",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Enhancement",
+"slug": "Essence_of_Enhancement",
+"id": "LocalIncreasedArmourAndEvasion4",
+"lvl": 46,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(56—67)% increased Armour, Evasion and Energy Shield",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Enhancement",
+"slug": "Essence_of_Enhancement",
+"id": "LocalIncreasedArmourAndEnergyShield4",
+"lvl": 46,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(56—67)% increased Armour, Evasion and Energy Shield",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Enhancement",
+"slug": "Essence_of_Enhancement",
+"id": "LocalIncreasedEvasionAndEnergyShield4",
+"lvl": 46,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(56—67)% increased Armour, Evasion and Energy Shield",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Ruin",
+"slug": "Essence_of_Ruin",
+"id": "ChaosResist2",
+"lvl": 30,
+"side": "S",
+"fams": [
+"ChaosResistance"
+],
+"text": "+(8—11)% to Chaos Resistance",
+"req": 24,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Infinite",
+"slug": "Essence_of_the_Infinite",
+"id": "Strength4",
+"lvl": 33,
+"side": "S",
+"fams": [
+"Strength"
+],
+"text": "+(17—20) to Strength, Dexterity or Intelligence",
+"req": 26,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Infinite",
+"slug": "Essence_of_the_Infinite",
+"id": "Dexterity4",
+"lvl": 33,
+"side": "S",
+"fams": [
+"Dexterity"
+],
+"text": "+(17—20) to Strength, Dexterity or Intelligence",
+"req": 26,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Infinite",
+"slug": "Essence_of_the_Infinite",
+"id": "Intelligence4",
+"lvl": 33,
+"side": "S",
+"fams": [
+"Intelligence"
+],
+"text": "+(17—20) to Strength, Dexterity or Intelligence",
+"req": 26,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Body",
+"slug": "Greater_Essence_of_the_Body",
+"id": "IncreasedLife8",
+"lvl": 54,
+"side": "P",
+"fams": [
+"IncreasedLife"
+],
+"text": "+(120—139) to maximum Life",
+"req": 43,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Mind",
+"slug": "Greater_Essence_of_the_Mind",
+"id": "IncreasedMana7",
+"lvl": 46,
+"side": "P",
+"fams": [
+"IncreasedMana"
+],
+"text": "+(80—89) to maximum Mana",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Enhancement",
+"slug": "Greater_Essence_of_Enhancement",
+"id": "LocalIncreasedPhysicalDamageReductionRatingPercent5",
+"lvl": 54,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(68—79)% increased Armour, Evasion and Energy Shield",
+"req": 43,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Enhancement",
+"slug": "Greater_Essence_of_Enhancement",
+"id": "LocalIncreasedEvasionRatingPercent5",
+"lvl": 54,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(68—79)% increased Armour, Evasion and Energy Shield",
+"req": 43,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Enhancement",
+"slug": "Greater_Essence_of_Enhancement",
+"id": "LocalIncreasedEnergyShieldPercent5",
+"lvl": 54,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(68—79)% increased Armour, Evasion and Energy Shield",
+"req": 43,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Enhancement",
+"slug": "Greater_Essence_of_Enhancement",
+"id": "LocalIncreasedArmourAndEvasion5",
+"lvl": 54,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(68—79)% increased Armour, Evasion and Energy Shield",
+"req": 43,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Enhancement",
+"slug": "Greater_Essence_of_Enhancement",
+"id": "LocalIncreasedArmourAndEnergyShield5",
+"lvl": 54,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(68—79)% increased Armour, Evasion and Energy Shield",
+"req": 43,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Enhancement",
+"slug": "Greater_Essence_of_Enhancement",
+"id": "LocalIncreasedEvasionAndEnergyShield5_",
+"lvl": 54,
+"side": "P",
+"fams": [
+"DefencesPercent"
+],
+"text": "(68—79)% increased Armour, Evasion and Energy Shield",
+"req": 43,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Ruin",
+"slug": "Greater_Essence_of_Ruin",
+"id": "ChaosResist4",
+"lvl": 56,
+"side": "S",
+"fams": [
+"ChaosResistance"
+],
+"text": "+(16—19)% to Chaos Resistance",
+"req": 44,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Infinite",
+"slug": "Greater_Essence_of_the_Infinite",
+"id": "Strength6",
+"lvl": 55,
+"side": "S",
+"fams": [
+"Strength"
+],
+"text": "+(25—27) to Strength, Dexterity or Intelligence",
+"req": 44,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Infinite",
+"slug": "Greater_Essence_of_the_Infinite",
+"id": "Dexterity6",
+"lvl": 55,
+"side": "S",
+"fams": [
+"Dexterity"
+],
+"text": "+(25—27) to Strength, Dexterity or Intelligence",
+"req": 44,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Infinite",
+"slug": "Greater_Essence_of_the_Infinite",
+"id": "Intelligence6",
+"lvl": 55,
+"side": "S",
+"fams": [
+"Intelligence"
+],
+"text": "+(25—27) to Strength, Dexterity or Intelligence",
+"req": 44,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Insulation",
+"slug": "Lesser_Essence_of_Insulation",
+"id": "FireResist2",
+"lvl": 12,
+"side": "S",
+"fams": [
+"FireResistance"
+],
+"text": "+(11—15)% to Fire Resistance",
+"req": 9,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Insulation",
+"slug": "Essence_of_Insulation",
+"id": "FireResist4",
+"lvl": 36,
+"side": "S",
+"fams": [
+"FireResistance"
+],
+"text": "+(21—25)% to Fire Resistance",
+"req": 28,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Insulation",
+"slug": "Greater_Essence_of_Insulation",
+"id": "FireResist6",
+"lvl": 60,
+"side": "S",
+"fams": [
+"FireResistance"
+],
+"text": "+(31—35)% to Fire Resistance",
+"req": 48,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Thawing",
+"slug": "Lesser_Essence_of_Thawing",
+"id": "ColdResist2",
+"lvl": 14,
+"side": "S",
+"fams": [
+"ColdResistance"
+],
+"text": "+(11—15)% to Cold Resistance",
+"req": 11,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Thawing",
+"slug": "Essence_of_Thawing",
+"id": "ColdResist4",
+"lvl": 38,
+"side": "S",
+"fams": [
+"ColdResistance"
+],
+"text": "+(21—25)% to Cold Resistance",
+"req": 30,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Thawing",
+"slug": "Greater_Essence_of_Thawing",
+"id": "ColdResist6",
+"lvl": 60,
+"side": "S",
+"fams": [
+"ColdResistance"
+],
+"text": "+(31—35)% to Cold Resistance",
+"req": 48,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Grounding",
+"slug": "Lesser_Essence_of_Grounding",
+"id": "LightningResist2",
+"lvl": 13,
+"side": "S",
+"fams": [
+"LightningResistance"
+],
+"text": "+(11—15)% to Lightning Resistance",
+"req": 10,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Grounding",
+"slug": "Essence_of_Grounding",
+"id": "LightningResist4",
+"lvl": 37,
+"side": "S",
+"fams": [
+"LightningResistance"
+],
+"text": "+(21—25)% to Lightning Resistance",
+"req": 29,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Grounding",
+"slug": "Greater_Essence_of_Grounding",
+"id": "LightningResist6",
+"lvl": 60,
+"side": "S",
+"fams": [
+"LightningResistance"
+],
+"text": "+(31—35)% to Lightning Resistance",
+"req": 48,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Opulence",
+"slug": "Lesser_Essence_of_Opulence",
+"id": "ItemFoundRarityIncrease1",
+"lvl": 3,
+"side": "S",
+"fams": [
+"ItemFoundRarityIncrease"
+],
+"text": "(6—10)% increased Rarity of Items found",
+"req": 2,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Opulence",
+"slug": "Essence_of_Opulence",
+"id": "ItemFoundRarityIncrease2",
+"lvl": 24,
+"side": "S",
+"fams": [
+"ItemFoundRarityIncrease"
+],
+"text": "(11—14)% increased Rarity of Items found",
+"req": 19,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Opulence",
+"slug": "Greater_Essence_of_Opulence",
+"id": "ItemFoundRarityIncrease3",
+"lvl": 40,
+"side": "S",
+"fams": [
+"ItemFoundRarityIncrease"
+],
+"text": "(15—18)% increased Rarity of Items found",
+"req": 32,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Hysteria",
+"slug": "Essence_of_Hysteria",
+"id": "GlobalMinionSpellSkillGemLevel1",
+"lvl": 5,
+"side": "S",
+"fams": [
+"IncreaseSocketedGemLevel"
+],
+"text": "+1 to Level of all Minion Skills",
+"req": 4,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Essence of the Abyss",
+"slug": "Essence_of_the_Abyss",
+"id": "EssenceAbyssPrefix",
+"lvl": 1,
+"side": "P",
+"fams": [
+"EssenceAbyss"
+],
+"text": "Mark of the Abyssal Lord",
+"req": 0,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Essence of the Abyss",
+"slug": "Essence_of_the_Abyss",
+"id": "EssenceAbyssSuffix",
+"lvl": 1,
+"side": "S",
+"fams": [
+"EssenceAbyss"
+],
+"text": "Mark of the Abyssal Lord",
+"req": 0,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Perfect Essence of Thawing",
+"slug": "Perfect_Essence_of_Thawing",
+"id": "EssenceColdRecoupLife1",
+"lvl": 72,
+"side": "S",
+"fams": [
+"ColdDamageTakenRecoupedAsLife"
+],
+"text": "(26—30)% of Cold Damage taken Recouped as Life",
+"req": 57,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Expansive Alloy",
+"slug": "Expansive_Alloy",
+"id": "AlloyManaCostEfficiency1",
+"lvl": 25,
+"side": "P",
+"fams": [
+"ManaCostEfficiency"
+],
+"text": "(18—29)% increased Mana Cost Efficiency",
+"req": 20,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Cyclonic Alloy",
+"slug": "Cyclonic_Alloy",
+"id": "AlloyArchonDuration1",
+"lvl": 45,
+"side": "S",
+"fams": [
+"ArchonDuration"
+],
+"text": "(35—42)% increased Archon Buff duration",
+"req": 36,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Mystic Alloy",
+"slug": "Mystic_Alloy",
+"id": "AlloySpellAreaOfEffect1",
+"lvl": 45,
+"side": "S",
+"fams": [
+"SpellAreaOfEffect"
+],
+"text": "Spell Skills have (10—15)% increased Area of Effect",
+"req": 36,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Sovereign Alloy",
+"slug": "Sovereign_Alloy",
+"id": "AlloyLocalWardIncreasePercent1",
+"lvl": 25,
+"side": "P",
+"fams": [
+"LocalRunicWardPercent"
+],
+"text": "(24—30)% increased Runic Ward",
+"req": 20,
+"removes": true,
+"alloy": true
+}
+],
+"desecrated": [
+{
+"id": "AbyssModHelmAmanamuSuffixPresenceAreaOfEffect",
+"name": "of Amanamu",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"PresenceRadius"
+],
+"text": "(25—35)% increased Presence Area of Effect",
+"lord": "amanamu"
+},
+{
+"id": "AbyssModArmourJewelleryAmanamuSuffixFireChaosResistance",
+"name": "of Amanamu",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"FireAndChaosDamageResistance"
+],
+"text": "+(13—17)% to Fire and Chaos Resistances",
+"lord": "amanamu"
+},
+{
+"id": "AbyssModHelmAmanamuSuffixSpiritReservationEfficiency",
+"name": "of Amanamu",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"SpiritReservationEfficiency"
+],
+"text": "(4—8)% increased Spirit Reservation Efficiency of Skills",
+"lord": "amanamu"
+},
+{
+"id": "AbyssModArmourJewelleryAmanamuSuffixStrengthAndIntelligence",
+"name": "of Amanamu",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength",
+"Intelligence"
+],
+"text": "+(9—15) to Strength and Intelligence",
+"lord": "amanamu"
+},
+{
+"id": "AbyssModArmourJewelleryKurgalSuffixColdChaosResistance",
+"name": "of Kurgal",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"ColdAndChaosDamageResistance"
+],
+"text": "+(13—17)% to Cold and Chaos Resistances",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModFourCatKurgalSuffixManaCostEfficiency",
+"name": "of Kurgal",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"ManaCostEfficiency"
+],
+"text": "(6—10)% increased Mana Cost Efficiency",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModArmourJewelleryKurgalSuffixDexterityAndIntelligence",
+"name": "of Kurgal",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"Dexterity",
+"Intelligence"
+],
+"text": "+(9—15) to Dexterity and Intelligence",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModBodyShieldKurgalSuffixElementalEnergyShieldRecoup",
+"name": "of Kurgal",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"ElementalDamageTakenRecoupedAsEnergyShield"
+],
+"text": "(10—20)% of Elemental Damage taken Recouped as Energy Shield",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModArmourJewelleryUlamanSuffixLightningChaosResistance",
+"name": "of Ulaman",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"LightningAndChaosDamageResistance"
+],
+"text": "+(13—17)% to Lightning and Chaos Resistances",
+"lord": "ulaman"
+},
+{
+"id": "AbyssModHelmUlamanSuffixLifeCostEfficiency",
+"name": "of Ulaman",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"LifeCostEfficiency"
+],
+"text": "(8—12)% increased Life Cost Efficiency",
+"lord": "ulaman"
+},
+{
+"id": "AbyssModHelmUlamanSuffixCriticalHitDamage",
+"name": "of Ulaman",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "(13—20)% increased Critical Damage Bonus",
+"lord": "ulaman"
+},
+{
+"id": "AbyssModHelmUlamanSuffixMarkedEnemyTakeIncreasedDamage",
+"name": "of Ulaman",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"MarkDamage"
+],
+"text": "Enemies you Mark take (4—8)% increased Damage",
+"lord": "ulaman"
+},
+{
+"id": "AbyssModArmourJewelleryUlamanSuffixStrengthAndDexterity",
+"name": "of Ulaman",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength",
+"Dexterity"
+],
+"text": "+(9—15) to Strength and Dexterity",
+"lord": "ulaman"
+}
+]
+}

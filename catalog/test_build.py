@@ -148,12 +148,14 @@ class BuildTest(unittest.TestCase):
         self.assertNotIn('spirit', gems['SkillGemFrostBomb'])
         self.assertEqual((gems['SkillGemAscendancySummonSandDjinn'].get('ascendancy'), gems['SkillGemFrostBomb'].get('ascendancy')),
                          (True, None))
-        # правило гнёзд — своя таблица с источником: уровень героя у умения восхождения, сфера у камня умения
+        # правило гнёзд — своя таблица с источником: уровень героя у умения восхождения, сфера у камня умения, уровень
+        # самого умения у умения от предмета (таблица игры GrantedSkillSocketNumbers, 2026-12-15)
         game = json.loads((Path(build.__file__).resolve().parent / 'extra' / 'game.json').read_text(encoding='utf-8'))
-        self.assertEqual(game['gemSockets'], {'level': {'3': 36, '4': 64, '5': 90},
+        self.assertEqual(game['gemSockets'], {'level': {'3': 36, '4': 64, '5': 90}, 'skill': {'3': 10, '4': 15, '5': 20},
                                               'orbs': {'3': "Lesser Jeweller's Orb", '4': "Greater Jeweller's Orb",
                                                        '5': "Perfect Jeweller's Orb"}})
         self.assertIn('Uncut_Skill_Gem', game['gemSocketsSource'])
+        self.assertIn('GrantedSkillSocketNumbers', game['gemSocketsSource'])
 
     def test_gem_reserve(self):
         """Как камень занимает дух (reserve): метки умения, бесплатные приспешники и сколько их по умолчанию; умение дух
@@ -194,6 +196,102 @@ class BuildTest(unittest.TestCase):
         game = json.loads((extra / 'game.json').read_text(encoding='utf-8'))
         self.assertEqual(game['reservation']['efficiency']['reservation_efficiency_+%_of_minion_skills'], ['Minion'])
         self.assertIn('poe2wiki.net/wiki/Reservation', game['reservationSource'])
+
+    def test_meta_sockets(self):
+        """Мета-умение (метка meta): в его гнёзда игра пускает камни умений, которые поддерживает его часть-поддержка
+        (support_gem: выражение меток в обратной польской записи — AND, OR, NOT). «Богохульство» занимает дух за каждое
+        проклятие в гнёздах (blasphemy_base_spirit_reservation_per_socketed_curse) — не unknown."""
+        self.assertTrue(build.type_match(['Spell', 'Triggerable', 'AND'], {'Spell', 'Triggerable', 'Area'}))
+        self.assertFalse(build.type_match(['Spell', 'Triggerable', 'AND'], {'Spell'}))
+        self.assertTrue(build.type_match(['AppliesCurse', 'Mark', 'OR'], {'Mark'}))
+        # что осталось на стеке — через «или»; NOT — над верхним
+        self.assertTrue(build.type_match(['Meta', 'UsedByProxy', 'Persistent', 'NOT', 'AND'], {'UsedByProxy'}))
+        self.assertFalse(build.type_match(['Meta', 'UsedByProxy', 'Persistent', 'NOT', 'AND'], {'UsedByProxy', 'Persistent'}))
+        self.assertFalse(build.type_match(['AND'], {'Spell'}))           # не по форме — не подходит
+        gem = lambda name, skills, kind='active', level=7, tags=(): {  # noqa: E731
+            'base_item': {'display_name': name, 'release_state': 'released'}, 'gem_type': kind, 'crafting_level': level,
+            'grants_skills': skills, 'tags': list(tags)}
+        curse = ['Spell', 'Area', 'Duration', 'Triggerable', 'AppliesCurse']
+        skills = {
+            'BlasphemyPlayer': {'active_skill': {'types': ['Buff', 'HasReservation', 'Aura', 'Persistent', 'Meta']},
+                                'stat_sets': [{'static': {'stats': [{'id': 'blasphemy_base_spirit_reservation_per_socketed_curse',
+                                                                     'type': 'constant', 'value': 60}]}}]},
+            'SupportBlasphemyPlayer': {'support_gem': {'allowed_types': ['AppliesCurse'], 'excluded_types': ['InbuiltTrigger']}},
+            'TemporalChainsPlayer': {'active_skill': {'types': curse}},
+            'EnfeeblePlayer': {'active_skill': {'types': curse}},
+            'HiddenCursePlayer': {'active_skill': {'types': curse + ['InbuiltTrigger']}},
+            'FireballPlayer': {'active_skill': {'types': ['Spell', 'Projectile', 'Triggerable']}},
+            'CastOnCritPlayer': {'active_skill': {'types': ['Buff', 'HasReservation', 'Meta', 'Persistent']}},
+            'SupportCastOnCritPlayer': {'support_gem': {'allowed_types': ['Spell', 'Triggerable', 'AND'],
+                                                        'excluded_types': ['InbuiltTrigger']}},
+            'SupportBigPlayer': {'support_gem': {'allowed_types': ['Spell'], 'excluded_types': None}},
+        }
+        gems = build.build_gems({
+            'Metadata/Items/Gems/SkillGemBlasphemy': gem('Blasphemy', ['BlasphemyPlayer', 'SupportBlasphemyPlayer'], 'spirit', 8,
+                                                         ['aura', 'meta']),
+            'Metadata/Items/Gems/SkillGemCastOnCritical': gem('Cast on Critical', ['CastOnCritPlayer', 'SupportCastOnCritPlayer'],
+                                                              'spirit', 14, ['meta']),
+            'Metadata/Items/Gems/SkillGemTemporalChains': gem('Temporal Chains', ['TemporalChainsPlayer']),
+            'Metadata/Items/Gems/SkillGemEnfeeble': gem('Enfeeble', ['EnfeeblePlayer'], level=3),
+            'Metadata/Items/Gems/SkillGemHiddenCurse': gem('Hidden Curse', ['HiddenCursePlayer']),
+            'Metadata/Items/Gems/SkillGemItemCurse': gem('Item Curse', ['EnfeeblePlayer'], level=0),
+            'Metadata/Items/Gems/SkillGemFireball': gem('Fireball', ['FireballPlayer'], level=1),
+            'Metadata/Items/Gems/SupportGemBig': gem('Big Support', ['SupportBigPlayer'], 'support', 1),
+        }, skills=skills)
+        # по уровню огранки, потом по имени; не огранить (уровень 0), исключённое и сами мета-умения — нет
+        self.assertEqual(gems['SkillGemBlasphemy']['accepts'], ['SkillGemEnfeeble', 'SkillGemTemporalChains'])
+        self.assertEqual(gems['SkillGemCastOnCritical']['accepts'], ['SkillGemFireball', 'SkillGemEnfeeble', 'SkillGemTemporalChains'])
+        self.assertEqual(gems['SkillGemBlasphemy']['reserve'],
+                         {'types': ['Buff', 'HasReservation', 'Aura', 'Persistent', 'Meta'], 'perCurse': 60})
+        for key in ('SkillGemTemporalChains', 'SkillGemFireball', 'SupportGemBig'):
+            self.assertNotIn('accepts', gems[key])
+        # меток поддержки в источниках нет (старая выгрузка) — мета-умение без accepts
+        bare = {k: {kk: vv for kk, vv in v.items() if kk != 'support_gem'} for k, v in skills.items()}
+        self.assertNotIn('accepts', build.build_gems({'Metadata/Items/Gems/SkillGemBlasphemy': gem(
+            'Blasphemy', ['BlasphemyPlayer', 'SupportBlasphemyPlayer'], 'spirit', 8, ['meta'])}, skills=bare)['SkillGemBlasphemy'])
+
+    def test_enemy_cap(self):
+        """Предел уровня врагов по уровням камня (skills.json: level_caps): у камня — enemyCap {kind, levels}; 0 и 100 и
+        выше — предела нет; у поддержки — нет."""
+        gem = lambda name, skills, kind='active': {'base_item': {'display_name': name, 'release_state': 'released'},  # noqa: E731
+                                                   'gem_type': kind, 'crafting_level': 1, 'grants_skills': skills}
+        skills = {'Curse': {'active_skill': {'types': ['Spell', 'AppliesCurse']},
+                            'level_caps': {'skill_curses_cannot_apply_to_targets_above_level': {'1': 20, '2': 23, '3': 0}}},
+                  'Bomb': {'active_skill': {'types': ['Spell']},
+                           'level_caps': {'frost_bomb_exposure_does_not_apply_to_enemies_of_level_higher_than_X': {'1': 20, '2': 100}}},
+                  'Plain': {'active_skill': {'types': ['Spell']}}}
+        gems = build.build_gems({'Metadata/Items/Gems/SkillGemCurse': gem('Curse', ['Curse']),
+                                 'Metadata/Items/Gems/SkillGemBomb': gem('Bomb', ['Bomb']),
+                                 'Metadata/Items/Gems/SkillGemPlain': gem('Plain', ['Plain'])}, skills=skills)
+        self.assertEqual(gems['SkillGemCurse']['enemyCap'], {'kind': 'curse', 'levels': [20, 23, 0]})
+        self.assertEqual(gems['SkillGemBomb']['enemyCap'], {'kind': 'exposure', 'levels': [20, 0]})
+        self.assertNotIn('enemyCap', gems['SkillGemPlain'])
+
+    def test_unique_grants(self):
+        """Умения уникальных предметов — выжимка карточек poe2db (catalog/unique_grants.py): строки «Grants Skill: [Level N]
+        …» английских карточек; сборщик дописывает их к уникальным каталога, а уникальный, которого poe2db зовёт иначе,
+        находит по рисунку; пустую базу берёт из карточки."""
+        import tempfile
+        import unique_grants
+        card = {'name': 'Grasp of Undeath', 'base': 'Galvanic Wand', 'art': 'Art/X/Rod',
+                'implicit': [['Grants Skill: Mana Drain', 'Mana_Drain'], ['Grants Skill: Level 7 Raise Husk', 'Raise_Husk']],
+                'lines': ['+10 to maximum Mana']}
+        other = {'name': 'Vow of Noama', 'base': 'Some Ring', 'art': 'Art/X/Vow', 'implicit': [],
+                 'lines': ['Grants Skill: Level 8 Dancing Mirages']}
+        self.assertEqual(unique_grants.grants_of(card), [{'skill': 'Mana Drain', 'level': None}, {'skill': 'Raise Husk', 'level': 7}])
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'poe2db.json'
+            src.write_text(json.dumps({'read': '2026-12-13', 'address': 'x', 'langs': {'en': [card, other, {'name': 'Plain', 'lines': []}]}}),
+                           encoding='utf-8')
+            dig = unique_grants.digest(src)
+        self.assertEqual(sorted(dig['grants']), ['Grasp of Undeath', 'Vow of Noama'])
+        uniques = {'Grasp of Undeath': {'class': 'Wand', 'art': 'Art/X/Rod', 'bases': []},
+                   'Vow of Naoma': {'class': 'Ring', 'art': 'Art/X/Vow', 'bases': ['Gold Ring']}}
+        self.assertEqual(build.add_unique_grants(uniques, dig), [])
+        self.assertEqual(uniques['Grasp of Undeath']['bases'], ['Galvanic Wand'])          # не знали — из карточки
+        self.assertEqual(uniques['Vow of Naoma']['bases'], ['Gold Ring'])                  # знали — свои
+        self.assertEqual(uniques['Vow of Naoma']['grants'], [{'skill': 'Dancing Mirages', 'level': 8}])
+        self.assertEqual(build.add_unique_grants({}, dig), ['Grasp of Undeath', 'Vow of Noama'])
 
     def test_gem_pictures(self):
         """У камня — его рисунок из данных игры и имя файла картинки: по ним картинки скачиваются все сразу."""
@@ -260,6 +358,24 @@ class BuildTest(unittest.TestCase):
         # в зоне 40 с обычного чудовища падает только 10-й камень; с редкого (зона + 2) — уже 11-й
         self.assertEqual(check.level_at(rules['uncut']['skill'], 40), 10)
         self.assertEqual(check.gem_levels_in(rules, 40), {10, 11})
+        # сферы гнёзд камня умения: рисунок — из таблицы предметов игры, картинка названа как у ресурсов крафта; сфера,
+        # которой в таблице нет, без картинки; ручное правило само не меняется
+        hand = {'gemSockets': {'level': {'3': 36}, 'orbs': {'3': "Lesser Jeweller's Orb", '4': "Greater Jeweller's Orb"}}}
+        orbs = build.build_rules({
+            'Metadata/Items/Currency/Lesser': {'name': "Lesser Jeweller's Orb", 'drop_level': 25,
+                                               'visual_identity': {'dds_file': 'Art/2DItems/Currency/CurrencyRerollSocketNumbers01.dds'}},
+        }, hand)
+        self.assertEqual(orbs['gemSockets']['icons'], {'3': {'art': 'Art/2DItems/Currency/CurrencyRerollSocketNumbers01',
+                                                              'icon': 'cur-currencyrerollsocketnumbers01'}})
+        # с какого уровня зоны сфера падает — из той же таблицы; сферы, которой в таблице нет, тут тоже нет
+        self.assertEqual(orbs['gemSockets']['drops'], {'3': 25})
+        self.assertNotIn('drops', hand['gemSockets'])
+        self.assertEqual(orbs['gemSockets']['level'], {'3': 36})
+        self.assertNotIn('icons', hand['gemSockets'])
+        # загрузчик картинок берёт их тем же видом, что ресурсы крафта
+        self.assertEqual(fetch_icons.wanted_currency({'icons': {'Regal Orb': {'art': 'Art/R', 'icon': 'cur-r'}}}, orbs),
+                         {'cur-r': 'Art/R', 'cur-currencyrerollsocketnumbers01': 'Art/2DItems/Currency/CurrencyRerollSocketNumbers01'})
+        self.assertEqual(fetch_icons.wanted_currency({}), {})
         self.assertEqual(check.gem_levels_in(rules, 36), {9, 10})
         self.assertEqual(check.gem_levels_in(rules, 20), set())          # ниже 9-го в этой таблице нет
         # с порога 15-го камня (зона 62) — только 15-й и выше, диапазоном по уровню зоны
@@ -727,6 +843,237 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(build.build_uniques(table, {'de': de}, {'table': 'Words', 'rows': 0, 'columns': {}})[1], plain)
 
 
+def gmod(*args, **kw):
+    """Свойство mods.json, как mod, и с группами игры (groups — род свойства)."""
+    m = mod(*args, **kw)
+    m['groups'] = [m['type']]
+    return m
+
+
+class CraftGameSetTest(unittest.TestCase):
+    """Набор обычных свойств страницы весов «Крафта» = таблица игры (задание 3 работы «База знаний модификаций крафта»,
+    16.12.2026). Выжимка poe2db показывает не всё (у самострела нет свойств гранат базы «Trarthan Cannon»), а её прежнее
+    правило «чужих строк» убирало свои строки (шанс критического удара у перчаток). Сборщик: ступень таблицы игры, которой
+    в выжимке нет, добавляется с оценкой «типичная ступень» (est typical) — за своими ступенями, а нет их — в конец; строка
+    выжимки не по таблице игры и строка без id игры не берутся; база, что обычным предметом не падает, и база другого рода
+    в счёт не идут; страница без падающих баз не сверяется; без баз и семейств каталога — всё как прежде."""
+
+    MODS = {
+        'Life1': gmod('Hale', 1, [('base_maximum_life', 10, 19)], [('gloves', 1), ('default', 0)]),
+        'Life2': gmod('Healthy', 6, [('base_maximum_life', 20, 29)], [('gloves', 1), ('default', 0)]),
+        'Mana1': gmod('Beryl', 1, [('base_maximum_mana', 10, 14)], [('gloves', 1), ('default', 0)], kind='IncreasedMana'),
+        'Res1': gmod('of the Whelpling', 1, [('fire_res', 6, 10)], [('gloves', 1), ('default', 0)], 'suffix', 'FireResistance'),
+        'Res2': gmod('of the Salamander', 12, [('fire_res', 11, 15)], [('gloves', 1), ('default', 0)], 'suffix',
+                     'FireResistance'),
+        'Res3': gmod('of the Drake', 24, [('fire_res', 16, 20)], [('gloves', 1), ('default', 0)], 'suffix', 'FireResistance'),
+        'EsRate4': gmod('of Ardour', 48, [('es_rate', 16, 19)], [('body_armour', 0), ('int_armour', 1), ('default', 0)],
+                        'suffix', 'EnergyShieldRegeneration'),
+        'Crit1': gmod('of Menace', 5, [('crit', 10, 14)], [('gloves', 1), ('helmet', 1), ('default', 0)], 'suffix', 'Crit'),
+        'Crit2': gmod('of Havoc', 20, [('crit', 15, 19)], [('gloves', 1), ('helmet', 1), ('default', 0)], 'suffix', 'Crit'),
+        'Crit3': gmod('of Disaster', 30, [('crit', 20, 24)], [('gloves', 1), ('helmet', 1), ('default', 0)], 'suffix', 'Crit'),
+        # только на базе, что обычным предметом не падает, и только на перчатках другого рода — не свои для Gloves_int
+        'Gift1': gmod('Divine', 10, [('base_maximum_life', 30, 39)], [('demigods', 1), ('default', 0)], kind='Gift'),
+        'Armour1': gmod('Lacquered', 1, [('local_armour', 16, 27)], [('str_armour', 1), ('default', 0)], kind='Armour'),
+        'Ignite1': gmod('of Flame', 15, [('ignite', 51, 60)], [('wand', 1), ('default', 0)], 'suffix', 'Ignite'),
+    }
+    TEXTS = {'base_maximum_life': ['# to maximum Life'], 'fire_res': ['#% to Fire Resistance'],
+             'crit': ['#% increased Critical Hit Chance'], 'es_rate': ['#% increased Energy Shield Recharge Rate'],
+             'local_armour': ['# to Armour'], 'ignite': ['#% increased Flammability Magnitude'],
+             'base_maximum_mana': ['# to maximum Mana']}
+    FORMATS = {'base_maximum_life': '+#', 'fire_res': '+#%', 'crit': '#%', 'es_rate': '#%', 'local_armour': '+#',
+               'ignite': '#%', 'base_maximum_mana': '+#'}
+    BASES = {
+        'Armours/Gloves/G1': {'name': 'Silk Gloves', 'class': 'Gloves', 'tags': ['int_armour', 'gloves', 'armour', 'default'],
+                              'drop': 'n'},
+        'Armours/Gloves/G2': {'name': 'Golden Bracers', 'class': 'Gloves',
+                              'tags': ['demigods', 'int_armour', 'gloves', 'armour', 'default'], 'drop': 'd'},
+        'Armours/Gloves/G3': {'name': 'Rawhide Gloves', 'class': 'Gloves', 'tags': ['str_armour', 'gloves', 'armour', 'default'],
+                              'drop': 'n'},
+        'Armours/Boots/B1': {'name': 'Old Boots', 'class': 'Boots', 'tags': ['int_armour', 'boots', 'armour', 'default'],
+                             'drop': 'r'},
+    }
+
+    @staticmethod
+    def row(mid, name, lvl, side, w, fams):
+        return {'id': mid, 'name': name, 'lvl': lvl, 'side': side, 'w': w, 'fams': fams, 'text': 'x'}
+
+    def digest(self):
+        r = self.row
+        return {
+            'Gloves_int': {'slug': 'Gloves_int', 'class': 'Gloves', 'attr': 'Int', 'essence': [], 'desecrated': [], 'normal': [
+                r('Life1', 'Hale', 1, 'P', 1000, ['IncreasedLife']), r('Life2', 'Healthy', 6, 'P', 800, ['IncreasedLife']),
+                r('Mana1', 'Beryl', 1, 'P', 1, ['IncreasedMana']),                   # своя, флаг 1 вместо веса
+                r('Res1', 'of the Whelpling', 1, 'S', 1000, ['FireResistance']),
+                r('Res2', 'of the Salamander', 12, 'S', 500, ['FireResistance']),
+                r('EsRate4', 'of Ardour', 48, 'S', 600, ['EnergyShieldRegeneration']),
+                r('Ignite1', 'of Flame', 15, 'S', 1, ['Ignite']),                   # строка жезла с флагом — чужая
+                r('b' * 64, 'of Nowhere', 3, 'S', 50, ['Odd'])]},                  # без id игры
+            'Boots_int': {'slug': 'Boots_int', 'class': 'Boots', 'attr': 'Int', 'essence': [], 'desecrated': [],
+                          'normal': [r('Life1', 'Hale', 1, 'P', 1000, ['IncreasedLife'])]}}
+
+    def test_page_takes_the_game_table(self):
+        fams = build.build_mods(self.MODS, self.TEXTS, self.FORMATS)
+        craft = build.build_craft(self.digest(), self.MODS, self.TEXTS, self.FORMATS, {}, (), self.BASES, fams)
+        gloves = craft['pages']['Gloves_int']['normal']
+        # чего нет в выжимке — за своими ступенями (Res3 — за Res2) или в конец (Crit — своих ступеней на странице нет);
+        # чужая строка жезла и строка без id игры — не взяты; свойства только базы, что не падает (Gift1), и только
+        # перчаток другого рода (Armour1) — не свои
+        self.assertEqual([m['id'] for m in gloves],
+                         ['Life1', 'Life2', 'Mana1', 'Res1', 'Res2', 'Res3', 'EsRate4', 'Crit1', 'Crit2', 'Crit3'])
+        # вес — типичная ступень стороны страницы: у суффиксов ступень 0 — медиана 1000 и 600, ступень 1 — 500, глубже
+        # известных — самая глубокая известная (Res3 — третья ступень своей строки, Crit3 — тоже); своя строка с флагом 1
+        # (Mana1, первая ступень своей строки) — тоже оценка: у префиксов ступень 0 — 1000 (дополнение 1, правило 2)
+        self.assertEqual([(m['id'], m['w'], m.get('est')) for m in gloves if m.get('est')],
+                         [('Mana1', 1000, 'typical'), ('Res3', 500, 'typical'), ('Crit1', 1000, 'typical'),
+                          ('Crit2', 500, 'typical'), ('Crit3', 500, 'typical')])
+        # строка из таблицы игры — как строка выжимки: те же поля в том же порядке; оценённая строка-флаг — тоже
+        self.assertEqual(gloves[7], {'id': 'Crit1', 'lvl': 5, 'side': 'S', 'fams': ['Crit'], 'st': [['crit', 10, 14]],
+                                     'lines': ['crit'], 'fmt': ['#%'], 'est': 'typical', 'w': 1000})
+        self.assertEqual([list(gloves[i]) for i in (7, 2)], [['id', 'lvl', 'side', 'fams', 'st', 'lines', 'fmt', 'est', 'w']] * 2)
+        # страница без падающих баз — как в выжимке; без id игры в счёт «свойств, которых нет в данных игры» ничего не
+        # осталось — замечания о нём нет
+        self.assertEqual([(m['id'], m['w']) for m in craft['pages']['Boots_int']['normal']], [('Life1', 1000)])
+        self.assertEqual(craft['notes'], [
+            'страница весов Boots_int: падающих баз нет — набор свойств с таблицей игры не сверен',
+            'страница весов Gloves_int, сверка с таблицей игры: добавлено 4, отброшено 2, флагов оценено 1; добавлены (по '
+            'таблице игры выпадают, в выжимке poe2db их нет; вес — оценка «типичная ступень»): Res3, Crit1, Crit2, Crit3; '
+            'флаг 1 вместо веса у своих строк — оценка «типичная ступень»: Mana1; отброшены (по таблице игры на базах '
+            'страницы их нет): Ignite1, poe2db:bbbbbbbbbbbb'])
+
+    def test_without_the_game_data_the_page_is_the_digest(self):
+        """Без баз и семейств каталога (так страницы собирает и раздел сайта «Свойства») — страницы как в выжимке."""
+        craft = build.build_craft(self.digest(), self.MODS, self.TEXTS, self.FORMATS, {}, ())
+        self.assertEqual([(m['id'], m['w']) for m in craft['pages']['Gloves_int']['normal']],
+                         [('Life1', 1000), ('Life2', 800), ('Mana1', 1), ('Res1', 1000), ('Res2', 500), ('EsRate4', 600),
+                          ('Ignite1', 1), ('poe2db:bbbbbbbbbbbb', 50)])
+        self.assertEqual(craft['notes'], ['свойств, которых нет в данных игры: 1 (их вес учтён, что они дают — неизвестно)'])
+
+    def test_bases_of_a_page(self):
+        """Базы страницы — правило planner/craftplan.class_page: класс, род доспеха, у страницы с bases — только они; база без
+        признака n не в счёт, а признака нет вовсе (каталог без catalog/extra/drops.json) — в счёт все."""
+        names = lambda page, bases: [b['name'] for b in build.page_bases(page, bases)]  # noqa: E731
+        self.assertEqual(names({'class': 'Gloves', 'attr': 'int'}, self.BASES), ['Silk Gloves'])
+        self.assertEqual(names({'class': 'Gloves', 'attr': None}, self.BASES), ['Silk Gloves', 'Rawhide Gloves'])
+        self.assertEqual(names({'class': 'Gloves', 'attr': None, 'bases': ['Rawhide Gloves']}, self.BASES), ['Rawhide Gloves'])
+        bare = {k: {f: v for f, v in b.items() if f != 'drop'} for k, b in self.BASES.items()}
+        self.assertEqual(names({'class': 'Gloves', 'attr': 'int'}, bare), ['Silk Gloves', 'Golden Bracers'])
+        self.assertEqual(names({'class': 'Boots', 'attr': 'int'}, self.BASES), [])
+
+
+# Вырезка описаний свойств игры (dat/stat_descriptions.csd) в её же виде: физ. урон % и болты самострела — как в игре 1.0,
+# прочее — придумано под правила
+CSD_ZERO = '''description
+\t2 local_physical_damage_+% local_weapon_no_physical_damage
+\t5
+\t\t# 1|# "No [Physical] Damage"
+\t\t# #|-1 "No [Physical] Damage"
+\t\t#|-100 # "No [Physical] Damage"
+\t\t1|# 0 "{0}% increased [Physical] Damage" canonical_line
+\t\t-99|-1 0 "{0}% reduced [Physical] Damage" negate 1
+\tlang "Russian"
+\t5
+\t\t# 1|# "Не наносит [Physical|физический] урон"
+\t\t# #|-1 "Не наносит [Physical|физический] урон"
+\t\t#|-100 # "Не наносит [Physical|физический] урон"
+\t\t1|# 0 "{0}% увеличение [Physical|физического] урона" canonical_line
+\t\t-99|-1 0 "{0}% уменьшение [Physical|физического] урона" negate 1
+description
+\t1 local_accuracy_rating
+\t1
+\t\t# "{0:+d} to [Accuracy|Accuracy] Rating"
+\tlang "Russian"
+\t1
+\t\t# "{0:+d} к меткости"
+description
+\t2 base_number_of_crossbow_bolts quality_display_base_number_of_crossbow_bolts_is_gem
+\t2
+\t\t1 # "Loads an additional bolt"
+\t\t2|# # "Loads {0} additional bolts"
+description
+\t3 odd_a odd_b odd_c
+\t1
+\t\t# # !0 "Odd cannot"
+description
+\t2 ref_d ref_e
+\t1
+\t\t1|# 0 "{0} with {1}"
+'''
+
+
+class ZeroStatsTest(unittest.TestCase):
+    """Ключ описания игры из нескольких статов годится свойству, которое несёт часть из них: недостающие — нули, строка —
+    варианты игры, чьи условия ноль принимают (задание 3, вторая часть, 16.12.2026). «% увеличения физического урона» у
+    оружия — ключ «local_physical_damage_+% local_weapon_no_physical_damage», а у свойства только первый стат: без правила у
+    трёх семейств (физ. урон %, он же с меткостью, болты самострела) не было строк ни на странице «Крафта», ни в копии."""
+
+    MODS = {
+        'Phys1': mod('Heavy', 1, [('local_physical_damage_+%', 40, 49)], [('weapon', 1)]),
+        'Hybrid1': mod("Squire's", 8, [('local_physical_damage_+%', 15, 19), ('local_accuracy_rating', 16, 20)], [('weapon', 1)]),
+        'Bolt1': mod('of Bolts', 1, [('base_number_of_crossbow_bolts', 1, 1)], [('crossbow', 1)], gen='suffix'),
+        'Odd1': mod('Odd', 1, [('odd_a', 1, 1)], [('ring', 1)], gen='suffix'),       # у недостающего «не ноль» — строки нет
+        'Ref1': mod('Ref', 1, [('ref_d', 1, 1)], [('ring', 1)], gen='suffix'),       # вариант зовёт число недостающего — нет
+        'Unique1': mod('x', 1, [('local_weapon_no_physical_damage', 1, 1)], [('default', 0)], gen='unique'),
+    }
+
+    def parse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            import gzip
+            (Path(tmp) / 'dat').mkdir()
+            (Path(tmp) / 'dat' / 'stat_descriptions.csd.gz').write_bytes(gzip.compress(CSD_ZERO.encode('utf-16')))
+            texts, formats, conds, variants = {}, {}, {}, []
+            build.add_csd_texts(texts, formats, tmp)
+            build.parse_csd(CSD_ZERO, variants=variants)
+        return texts, formats, conds, variants
+
+    def test_conditions_of_a_variant(self):
+        self.assertEqual([build.csd_accepts(c, 0) for c in ('#', '0', '1|#', '#|-1', '-1|1', '-99|-1', '!0', '!5', 'x')],
+                         [True, True, False, False, True, False, False, True, False])
+        self.assertEqual([build.csd_range(c) for c in ('#', '0', '1|#', '#|-1', '-99|-1', '!0')],
+                         [(None, None), (0, 0), (1, None), (None, -1), (-99, -1), (None, None)])
+        _t, _f, _c, variants = self.parse()
+        ids, by = variants[0]
+        self.assertEqual(ids, ('local_physical_damage_+%', 'local_weapon_no_physical_damage'))
+        self.assertEqual(by['en'][2:], [('No Physical Damage', ['#|-100', '#'], False),
+                                        ('{0}% increased Physical Damage', ['1|#', '0'], False),
+                                        ('{0}% reduced Physical Damage', ['-99|-1', '0'], True)])
+        self.assertEqual(len(by['ru']), 5)
+
+    def test_lines_from_a_part_of_the_stats(self):
+        texts, formats, conds, variants = self.parse()
+        got = build.add_zero_texts(texts, formats, conds, variants, self.MODS)
+        self.assertEqual(sorted(got), ['base_number_of_crossbow_bolts', 'local_physical_damage_+%'])
+        # строка — с числом первой; вид числа и условия на число — по вариантам игры
+        self.assertEqual(texts['local_physical_damage_+%'],
+                         ['#% increased Physical Damage', 'No Physical Damage', '#% reduced Physical Damage'])
+        self.assertEqual((formats['local_physical_damage_+%'], formats['base_number_of_crossbow_bolts']), ('#%', '#'))
+        self.assertEqual(conds['local_physical_damage_+%'], [('#% increased Physical Damage', [(1, None)]),
+                                                             ('No Physical Damage', [(None, -100)]),
+                                                             ('#% reduced Physical Damage', [(-99, -1)])])
+        self.assertEqual(texts['base_number_of_crossbow_bolts'], ['Loads # additional bolts', 'Loads an additional bolt'])
+        # на языках — те же варианты своего блока; «наоборот» — варианты negate; блока языка нет — нет и здесь (слой языка
+        # возьмёт основной, английский: build_client_layers)
+        phys = got['local_physical_damage_+%']
+        self.assertEqual(phys['by']['ru'], ['{0}% увеличение физического урона', 'Не наносит физический урон',
+                                            '{0}% уменьшение физического урона'])
+        self.assertEqual(phys['neg'], {'en': ['{0}% reduced Physical Damage'], 'ru': ['{0}% уменьшение физического урона']})
+        self.assertEqual((sorted(got['base_number_of_crossbow_bolts']['by']), got['base_number_of_crossbow_bolts']['neg']),
+                         (['en'], {}))
+        # строки свойств: у гибрида — ключ из части статов и свой ключ меткости; у свойства со всеми статами описания —
+        # полный ключ, как прежде
+        by_stat = {}
+        for key in texts:
+            for s in key.split():
+                by_stat.setdefault(s, []).append(key)
+        self.assertEqual(build.text_lines(['local_physical_damage_+%', 'local_accuracy_rating'], texts, by_stat),
+                         ['local_physical_damage_+%', 'local_accuracy_rating'])
+        self.assertEqual(build.text_lines(['local_physical_damage_+%', 'local_weapon_no_physical_damage'], texts, by_stat),
+                         ['local_physical_damage_+% local_weapon_no_physical_damage'])
+        self.assertIsNone(build.text_lines(['odd_a'], texts, by_stat))
+        # ключи строк свойств предметов — для слоёв языка (свойство уникального — не префикс и не суффикс — не в счёт)
+        self.assertEqual(build.item_prop_keys(self.MODS, texts),
+                         {'local_physical_damage_+%', 'local_accuracy_rating', 'base_number_of_crossbow_bolts'})
+
+
 class AnointNodesTest(unittest.TestCase):
     """Какие узлы даёт зачарование амулета, говорит сама игра — таблица итогов её рецептов."""
 
@@ -906,6 +1253,11 @@ J_TEXTS.update(build.build_stat_texts([
         {'format': ['ignore'], 'string': 'Upgrades Radius to Large', 'condition': [{'min': 2, 'max': 2}]},
         {'format': ['ignore'], 'string': 'Upgrades Radius to Very Large', 'condition': [{'min': 3, 'max': 3}]}]},
     text(['local_suffix_effect'], (['#'], '{0}% increased Effect of Suffixes')),
+    {'ids': ['local_jewel_small_passive_in_radius_effect_+%'], 'English': [
+        {'format': ['#'], 'string': '{0}% increased Effect of Small Passive Skills in Radius',
+         'condition': [{'min': 1, 'max': None}]},
+        {'format': ['#'], 'string': '{0}% reduced Effect of Small Passive Skills in Radius',
+         'condition': [{'min': None, 'max': -1}], 'index_handlers': [['negate']]}]},
     text(['local_prefixes_allowed'], (['+#'], '{0} Prefix Modifier allowed')),
     text(['local_suffixes_allowed'], (['+#'], '{0} Suffix Modifier allowed')),
     text(['additional_strength'], (['+#'], '{0} to [Strength|Strength]')),
@@ -925,6 +1277,10 @@ J_MODS = {
                              [('radius_jewel', 1), ('default', 0)], kind='JewelRadiusLargerRadius'),
     'CraftedRadiusVeryLarge': jmod('', [('local_jewel_effect_base_radius', 500, 500), ('local_jewel_display_radius_change', 3, 3)],
                                    [('default', 0)], kind='JewelRadiusLargerRadius'),
+    # игра 1.0: большой радиус и в цену — малые умения в радиусе слабее (свойство в две строки, −25 пишется «25% reduced»)
+    'JewelRadiusLargeWeaker': jmod('Grand', [('local_jewel_effect_base_radius', 300, 300), ('local_jewel_display_radius_change', 2, 2),
+                                             ('local_jewel_small_passive_in_radius_effect_+%', -25, -25)],
+                                   [('radius_jewel', 1), ('default', 0)], kind='JewelRadiusLargerRadiusTwo'),
     'CraftedSuffixEffect': jmod('', [('local_suffix_effect', 40, 60)], [('default', 0)], kind='LocalSuffixEffect'),
     'CraftedSuffixAllowed': jmod('', [('local_prefixes_allowed', 0, 0), ('local_suffixes_allowed', 1, 1)], [('default', 0)],
                                  kind='PrefixSuffixAllowed'),
@@ -1189,6 +1545,32 @@ class JewelTest(unittest.TestCase):
             'свойства игры JewelCold',
             'в таблице эмоций база «Ruby», которой нет среди баз каталога']))
 
+    def test_emotion_property_in_two_lines(self):
+        """Свойство в две строки (1.0: древняя густая меланхолия) пишется в таблице строками через \\n: находит свойство
+        игры с тем же числом строк, каждая строка — на своём месте; числа — по строке и без знака («25% reduced» — это −25
+        игры). Одна из двух строк, строки не по порядку или не то число — свойства нет; однострочная строка двухстрочному
+        свойству не отвечает."""
+        info = self.info()
+        texts = dict(J_TEXTS)
+        bases = build.build_bases(J_ITEMS)
+        two = 'Upgrades Radius to Large\n25% reduced Effect of Small Passive Skills in Radius'
+        rows = [['Ancient Potent Liquid Melancholy', 'Time-Lost Sapphire', 'prefix', two],
+                ['Swapped', 'Time-Lost Sapphire', 'prefix', '25% reduced Effect of Small Passive Skills in Radius\nUpgrades Radius to Large'],
+                ['Wrong number', 'Time-Lost Sapphire', 'prefix', 'Upgrades Radius to Large\n30% reduced Effect of Small Passive Skills in Radius'],
+                ['One line', 'Time-Lost Sapphire', 'prefix', 'Upgrades Radius to Large']]
+        bound, notes = build.bind_emotions(rows, bases, J_MODS, texts, info, J_REFS, J_WRAPS, J_CONDS)
+        got = {r['emotion']: (r['mod'], r['set']) for r in bound}
+        self.assertEqual(got['Ancient Potent Liquid Melancholy'], ('JewelRadiusLargeWeaker', 'normal'))
+        self.assertNotIn('Swapped', got)
+        self.assertEqual(got['Wrong number'], ('JewelRadiusLargeWeaker', 'normal'))      # строка та, числа не те — замечание
+        self.assertEqual(got['One line'], ('JewelRadiusLarge', 'normal'))               # однострочная — однострочному
+        self.assertEqual(sorted(notes), sorted([
+            'эмоция «Swapped» на «Time-Lost Sapphire»: строки «25% reduced Effect of Small Passive Skills in Radius\n'
+            'Upgrades Radius to Large» среди свойств игры нет',
+            'эмоция «Wrong number» на «Time-Lost Sapphire»: числа строки «Upgrades Radius to Large\n30% reduced Effect of '
+            'Small Passive Skills in Radius» не те, что у свойства игры JewelRadiusLargeWeaker']))
+        self.assertEqual(build.plain_ranges([(-25, -25), (-15, -5), (3, 7)]), [(25, 25), (5, 15), (3, 7)])
+
     def test_jewel_part(self):
         info = self.info()
         texts, formats = dict(J_TEXTS), dict(J_FORMATS)
@@ -1215,6 +1597,7 @@ class JewelTest(unittest.TestCase):
         self.assertEqual(jw['radius'], {'base': 1000, 'sizes': [
             {'mod': 'JewelRadiusMedium', 'add': 150, 'step': 1, 'set': 'normal'},
             {'mod': 'JewelRadiusLarge', 'add': 300, 'step': 2, 'set': 'normal'},
+            {'mod': 'JewelRadiusLargeWeaker', 'add': 300, 'step': 2, 'set': 'normal'},
             {'mod': 'CraftedRadiusVeryLarge', 'add': 500, 'step': 3, 'set': 'crafted'}]})
         self.assertEqual(jw['tools'], {'corrupt': {'name': 'Vaal Orb', 'drop': 35}})
         self.assertEqual(jw['catalysts'], {"Refined Tul's Catalyst": {'tag': 'cold', 'drop': 50,
@@ -1316,6 +1699,14 @@ class JewelTest(unittest.TestCase):
 
 
 REAL = Path(__file__).resolve().parent / 'sources'
+_REAL = {}
+
+
+def real_catalogue():
+    """Каталог из сохранённых источников проекта — один на прогон: его читают несколько наборов проверок (только читают)."""
+    if 'cat' not in _REAL:
+        _REAL['cat'] = build.build(build.current(REAL), ('ru', 'en'))
+    return _REAL['cat']
 
 
 @unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
@@ -1325,7 +1716,7 @@ class JewelRealDataTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.cat = build.build(build.current(REAL), ('ru', 'en'))
+        cls.cat = real_catalogue()
 
     def test_counts_and_no_notes(self):
         cat = self.cat
@@ -1397,6 +1788,202 @@ class JewelRealDataTest(unittest.TestCase):
                       ru['stats']['radius_small:cold_damage_+%'])
         self.assertIn('Приспешники имеют #% к сопротивлению всем стихиям', ru['stats']['minion_elemental_resistance_%'])
         self.assertEqual(ru['copy']['radius'], 'Радиус')
+
+
+@unittest.skipUnless(all((build.current(REAL) / f).exists() for f in ('mods.json', 'base_items.json', 'poe2db')),
+                     'нужны catalog/sources (mods.json, base_items.json, poe2db/)')
+class CraftGameSetRealTest(unittest.TestCase):
+    """Страницы весов «Крафта» из сохранённых источников проекта = таблица игры — сверка ведущей 16.12.2026 правилами самой
+    программы: свойство каталога своё для страницы, если gamedata.fits — «да» хотя бы для одной базы с признаком n, у
+    которой страница класса (planner/craftplan.class_page; page_of с задания 4 отдаёт страницу, отобранную по базе) — эта
+    страница; недостающих и лишних нет ни на одной странице, базы страницы у сборщика (page_bases) — те же, что у
+    программы. До этой сверки каталог 1.0.0.3.2-early терял 25 ступеней: шанс
+    критического удара перчаток (Gloves_int, Gloves_str_int — по 5; выжимка убрала как «чужие»: оценка poe2db — у шлемов
+    и амулетов), перезарядку энергетического щита нательных доспехов (Body_Armours_int, _str_int — по 3; так же) и три
+    свойства гранат самострела (9; на странице poe2db их нет — они только на базе «Trarthan Cannon», метка cannon) —
+    теперь они на страницах, и вес у каждой — не флаг 1."""
+
+    @classmethod
+    def setUpClass(cls):
+        folder = build.current(REAL)
+        items = json.loads((folder / 'base_items.json').read_text(encoding='utf-8'))
+        mods = json.loads((folder / 'mods.json').read_text(encoding='utf-8'))
+        drops = Path(build.__file__).resolve().parent / 'extra' / 'drops.json'
+        cls.bases = build.build_bases(items, json.loads(drops.read_text(encoding='utf-8')) if drops.is_file() else {})
+        cls.fams = build.build_mods(mods, {})
+        cls.craft = build.build_craft(build.read_digest(folder), mods, {}, None, {}, (), cls.bases, cls.fams)
+
+    def test_every_page_is_the_game_table(self):
+        import craftplan  # noqa: E402 — planner/: путь к нему кладёт сборщик (build.py)
+        import gamedata  # noqa: E402
+        pages = self.craft['pages']
+        cat = {'craft': {'pages': pages}}
+        tiers = [m for fam in self.fams.values() for m in fam['mods']]
+        found = {}
+        for b in self.bases.values():
+            page = craftplan.class_page(cat, b) if b.get('drop') == 'n' else None
+            if page is not None:
+                found.setdefault(id(page), []).append(b)
+        self.assertTrue(pages)
+        for slug, page in pages.items():
+            mine = found.get(id(page)) or []
+            self.assertTrue(mine, slug)                       # у каждой страницы poe2db есть падающая база
+            self.assertEqual([b['name'] for b in build.page_bases(page, self.bases)], [b['name'] for b in mine], slug)
+            own = {m['id'] for m in tiers if any(gamedata.fits(m, b['tags']) for b in mine)}
+            have = [m['id'] for m in page['normal']]
+            self.assertEqual(len(have), len(set(have)), slug)
+            self.assertEqual((sorted(own - set(have)), sorted(set(have) - own)), ([], []), slug)
+
+    def test_lost_tiers_are_back(self):
+        crit = ['CriticalStrikeChance%d' % i for i in range(1, 6)]
+        recharge = ['EnergyShieldRechargeRate4', 'EnergyShieldRechargeRate5______', 'EnergyShieldRechargeRate6']
+        grenade = (['GrenadeSkillAdditionalCooldownUse3', 'GrenadeSkillAdditionalProjectile1',
+                    'GrenadeSkillAdditionalProjectile2'] + ['GrenadeSkillCooldownRecovery%d' % i for i in range(1, 7)])
+        want = {'Gloves_int': crit, 'Gloves_str_int': crit, 'Body_Armours_int': recharge, 'Body_Armours_str_int': recharge,
+                'Crossbows': grenade}
+        for slug, ids in want.items():
+            weight = {m['id']: m['w'] for m in self.craft['pages'][slug]['normal']}
+            self.assertEqual([(i, weight.get(i, 0) > 1) for i in ids], [(i, True) for i in ids], slug)
+        # строк без id игры нет — замечания о них нет
+        self.assertFalse([n for n in self.craft['notes'] if n.startswith('свойств, которых нет в данных игры')])
+
+    def test_no_own_line_keeps_the_flag(self):
+        """Своя строка с флагом 1 вместо веса получает оценку (дополнение 1 к заданию 3): на страницах poe2db нет ни одной
+        строки с весом 1; «скорость сотворения чар» колец (5 ступеней) и амулетов (6) — с оценкой «типичная ступень»."""
+        pages = self.craft['pages']
+        self.assertEqual([(slug, m['id']) for slug, p in pages.items() for m in p['normal'] if m['w'] <= 1], [])
+        cast = {slug: [m['est'] for m in pages[slug]['normal'] if m['id'].startswith('CastSpeedJewellery')]
+                for slug in ('Rings', 'Amulets')}
+        self.assertEqual(cast, {'Rings': ['typical'] * 5, 'Amulets': ['typical'] * 6})
+
+
+@unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
+                     'нужны catalog/sources (с dat/)')
+class GameLinesRealTest(unittest.TestCase):
+    """Строки игры у свойств предметов на сохранённых источниках (задание 3, вторая часть, 16.12.2026): у каждого семейства
+    аффиксов, что выпадает на падающих базах, есть строки; у каждой строки страниц весов и у каждого стата свойства
+    предметов (вещи и сущности, очернённые, самоцветы), который игра описывает, — написание на всех 10 языках клиента. До
+    правки: 3 семейства без строк (физ. урон % оружия, он же с меткостью, болты самострела — ключ описания игры из двух
+    статов, а свойство несёт один), 147 статов свойств без строки в слоях языка; у описаний без блока языка (французский у
+    «больше урона от чар», русский у «бонусов форм») написания не было — клиент пишет основную, английскую строку."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = real_catalogue()
+        cls.langs = sorted(cls.cat['lang'])
+
+    def test_families_that_drop_have_lines(self):
+        import gamedata  # noqa: E402 — planner/: путь к нему кладёт сборщик (build.py)
+        drop = [b for b in self.cat['bases'].values() if b.get('drop') == 'n']
+        bare = [f['type'] for f in self.cat['mods'].values() if not f.get('lines')
+                and any(gamedata.fits(m, b['tags']) for m in f['mods'] for b in drop)]
+        self.assertEqual(bare, [])
+        lines = {f['type']: (f['lines'], f['fmt']) for f in self.cat['mods'].values()
+                 if f['type'] in ('LocalPhysicalDamagePercent', 'LocalIncreasedPhysicalDamagePercentAndAccuracyRating',
+                                  'AdditionalAmmo')}
+        self.assertEqual(lines, {
+            'LocalPhysicalDamagePercent': (['local_physical_damage_+%'], ['#%']),
+            'LocalIncreasedPhysicalDamagePercentAndAccuracyRating': (['local_physical_damage_+%', 'local_accuracy_rating'],
+                                                                     ['#%', '+#']),
+            'AdditionalAmmo': (['base_number_of_crossbow_bolts'], ['#'])})
+
+    def test_every_page_line_in_every_language(self):
+        self.assertEqual(len(self.langs), 10)
+        bad = []
+        for slug, page in self.cat['craft']['pages'].items():
+            for part in ('normal', 'essence', 'perfect_essence', 'desecrated', 'crafted'):
+                for m in page.get(part) or ():
+                    if not m.get('lines'):
+                        bad.append((slug, part, m['id']))
+                    for key in m.get('lines') or ():
+                        miss = [lang for lang in self.langs if not (self.cat['lang'][lang].get('stats') or {}).get(key)]
+                        if miss:
+                            bad.append((slug, part, m['id'], key, miss))
+        self.assertEqual(bad, [])
+
+    def test_every_item_property_in_every_language(self):
+        """У каждого стата, что несёт свойство предметов любого класса (вещи и сущности, очернённые, самоцветы) и что игра
+        описывает, — строка в каждом слое языка, и на этом языке; английская в неанглийском слое — только там, где у
+        описания игры нет блока этого языка (клиент пишет основную, английскую), и такой ключ назван в gameEnglish слоя
+        (дополнение 2 к заданию 3: 25 пар «тип свойства — язык» из перечня раздела сайта — так у самой игры 1.0.0.3.2;
+        в 1.0.0.4.3 игра дописала корейскую строку «Surpassing chance to Pierce» — пары с ko больше нет)."""
+        import gzip
+        folder = build.current(REAL)
+        mods = json.loads((folder / 'mods.json').read_text(encoding='utf-8'))
+        blocks = {}
+        for ids, by in build.parse_csd(gzip.decompress(
+                (folder / 'dat' / 'stat_descriptions.csd.gz').read_bytes()).decode('utf-16')):
+            for s in ids:
+                blocks.setdefault(s, set()).update(by)
+        en = self.cat['lang']['en']['stats']
+        keys = {}
+        for key in en:
+            for s in key.split():
+                keys.setdefault(s, []).append(key)
+        bad, count, english = [], 0, set()
+        for stats in build.item_props(mods):
+            for s in stats:
+                if s not in blocks:
+                    continue                # такой стат игра не пишет вовсе
+                count += 1
+                fit = [k for k in keys.get(s, ()) if set(k.split()) <= set(stats)]
+                if not fit:
+                    bad.append((s, None))
+                    continue
+                key = max(fit, key=lambda k: len(k.split()))
+                for lang in self.langs:
+                    layer = self.cat['lang'][lang]
+                    forms = layer['stats'].get(key)
+                    if not forms:
+                        bad.append((s, key, lang, 'нет строки'))
+                    elif lang != 'en' and forms[0] in en.get(key, ()):
+                        # строку программа пишет первым написанием: английская — только если у игры нет блока этого языка,
+                        # и это сказано в gameEnglish
+                        if any(lang in blocks.get(x, ()) for x in key.split()) or key not in layer.get('gameEnglish', ()):
+                            bad.append((s, key, lang, 'английская'))
+                        english.add((key, lang))
+        self.assertGreater(count, 3000)
+        self.assertEqual(bad, [])
+        # у самой игры нет строки этого языка — так у «бонусов форм» (ru, fr, es, pt) и «Surpassing chance to Pierce»
+        # (ru, es, fr, pt; корейскую игра дописала в 1.0.0.4.3)
+        self.assertIn(('shapeshift_form_stats_effect_+%', 'ru'), english)
+        self.assertIn(('base_chance_to_pierce_%', 'ru'), english)
+        self.assertNotIn('local_physical_damage_+%', {k for k, _lang in english})
+
+    def test_line_of_the_game_in_every_language(self):
+        stats = {lang: self.cat['lang'][lang]['stats'] for lang in self.langs}
+        # описание без русского блока: клиент пишет основную, английскую строку — так и слой, и ключ назван в gameEnglish
+        self.assertEqual([stats[lang]['shapeshift_form_stats_effect_+%'][0] for lang in ('ru', 'fr', 'en')],
+                         ['#% increased bonuses gained from Shapeshifting forms'] * 3)
+        self.assertEqual(stats['de']['shapeshift_form_stats_effect_+%'][0], '#% erhöhte erhaltene Boni von Gestaltwandelformen')
+        game_english = {lang: set(self.cat['lang'][lang].get('gameEnglish') or ()) for lang in self.langs}
+        self.assertEqual(sorted(lang for lang, keys in game_english.items() if 'shapeshift_form_stats_effect_+%' in keys),
+                         ['es', 'fr', 'pt', 'ru'])
+        self.assertEqual((game_english['en'], 'local_physical_damage_+%' in set().union(*game_english.values())),
+                         (set(), False))
+        # строка из части статов описания: недостающий стат — ноль, вариант игры для нуля, число первым
+        self.assertEqual([stats[lang]['local_physical_damage_+%'][0] for lang in ('ru', 'en', 'de')],
+                         ['#% увеличение физического урона', '#% increased Physical Damage', '#% erhöhter physischer Schaden'])
+        self.assertEqual(self.cat['lang']['ru']['less']['local_physical_damage_+%'], ['#% уменьшение физического урона'])
+
+    def test_copy_of_a_weapon_with_physical_damage(self):
+        """Копия оружия с «% увеличения физического урона» узнаётся: до правки у семейства не было строк — копия такого
+        свойства не находила (fam None), и сравнение по статам его не видело."""
+        import itemcopy  # noqa: E402
+        ru = ('Класс предмета: Самострелы\nРедкость: Редкий\nБуря костей\nПрочный самострел\n--------\n'
+              'Уровень предмета: 30\n--------\n'
+              '{ Префикс "Тяжёлый" (Уровень: 8) — Урон, Физический, Атака }\n45(40-49)% увеличение физического урона\n'
+              '{ Префикс "Оруженосца" (Уровень: 8) — Урон, Физический, Атака }\n17(15-19)% увеличение физического урона\n'
+              '+18(16-20) к меткости\n')
+        en = ('Item Class: Crossbows\nRarity: Rare\nBone Storm\nSturdy Crossbow\n--------\nItem Level: 30\n--------\n'
+              '{ Prefix Modifier "Heavy" (Tier: 8) — Damage, Physical, Attack }\n45(40-49)% increased Physical Damage\n'
+              '{ Prefix Modifier "Squire\'s" (Tier: 8) — Damage, Physical, Attack }\n17(15-19)% increased Physical Damage\n'
+              '+18(16-20) to Accuracy Rating\n')
+        want = ['LocalPhysicalDamagePercent|prefix|local_physical_damage_+%',
+                'LocalIncreasedPhysicalDamagePercentAndAccuracyRating|prefix|local_physical_damage_+% local_accuracy_rating']
+        for text in (ru, en):
+            item = itemcopy.identify(self.cat, itemcopy.parse(text))
+            self.assertEqual((item['cls_id'], [m['fam'] for m in item['mods']]), ('Crossbow', want))
 
 
 if __name__ == '__main__':

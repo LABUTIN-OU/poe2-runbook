@@ -17,7 +17,9 @@
   камень        — своих требований нет, но вставленными герой держит один камень поддержки на каждые 5 очков
   поддержки       его атрибута, по всем умениям вместе («Вместимость камней поддержки»). В гнезде умения один
                   камень: камень, который в гнезде сменили («Второе дыхание I» → «II»), вынут — и место
-                  освободил;
+                  освободил. Камень без срока (план камней по порядку: ladders) в проверке не в счёт: его
+                  ставят, когда можно и когда атрибута хватит; в пределах этапов (limits) он вставлен с шага,
+                  с которого его можно вставить (support_soonest);
   вещь          — требование названной базы. В слоте одна вещь: сменённая вещь периода больше ничего не требует.
 
 Что есть у героя на шаге — по плану, не по забегу:
@@ -44,6 +46,7 @@ import buildstage
 import core
 import gamedata
 import herostats
+import i18n
 import treeplan
 from i18n import tr
 import i18n
@@ -221,6 +224,63 @@ def item_skill_level(rules, ilvl):
     return got[-1] if got else None
 
 
+def zone_reach(cat, steps):
+    """Уровень зон к каждому шагу: [старший уровень из пройденных боевых зон и карт к шагу i] (города не в счёт: их
+    уровень в данных игры выше окрестных; у шага карт уровень записан в нём самом). None — ни одной зоны с уровнем ещё
+    не было."""
+    areas, top, out = (cat or {}).get('areas') or {}, None, []
+    for s in steps or ():
+        if isinstance(s, dict):
+            a = areas.get(s['zone']) if isinstance(s.get('zone'), str) else None
+            if isinstance(a, dict) and not a.get('town') and core.is_int(a.get('level')):
+                top = max(top or 0, a['level'])
+            elif core.is_int(s.get('level')):
+                top = max(top or 0, s['level'])
+        out.append(top)
+    return out
+
+
+def support_soonest(cat, plan):
+    """Камни поддержки без срока: с какого шага (номер в маршруте) их можно считать вставленными, {id цели: номер};
+    None — на этом маршруте его не вставить. План камней по порядку (ladders) не говорит, когда камень встанет: его
+    ставят, как только можно, — не раньше, чем падает неогранённый камень поддержки его уровня (правило uncut каталога:
+    камень поддержки годится на любую поддержку не выше своего уровня; supLevel — gamedata.with_facts), и не раньше,
+    чем у умения есть его гнездо (socket — gamedata.with_facts): 3-е, 4-е и 5-е делают сферы златокузнеца (gemSockets
+    .drops — с какого уровня зоны сфера падает), у умения восхождения гнездо открывает уровень героя (по плану — уровень
+    зон к шагу). Камень со сроком (need) сюда не входит: его шаг назвал автор. Камень умения в гнезде мета-умения
+    (skillGem — gamedata.with_facts) — так же, только по неогранённым камням умения: «Путы времени» в «Богохульстве»."""
+    rules = (cat or {}).get('rules') or {}
+    uncut = (rules.get('uncut') or {}).get('support') or {}
+    uncut_skill = (rules.get('uncut') or {}).get('skill') or {}
+    drops = (rules.get('gemSockets') or {}).get('drops') or {}
+    steps = plan.get('steps') or []
+    reach = zone_reach(cat, steps)
+
+    def first_at(level):
+        if not core.is_int(level) or level <= 1:
+            return 0
+        return next((i for i, z in enumerate(reach) if z is not None and z >= level), None)
+
+    out = {}
+    for g in plan.get('goals') or ():
+        if not isinstance(g, dict) or g.get('kind') != 'support' or g.get('need') or not g.get('id'):
+            continue
+        at = 0
+        lv, table = (g.get('skillGem'), uncut_skill) if core.is_int(g.get('skillGem')) else (g.get('supLevel'), uncut)
+        if core.is_int(lv):
+            zones = [z for k, z in table.items() if str(k).isdigit() and int(k) >= lv and core.is_int(z)]
+            at = first_at(min(zones)) if zones else at
+        sock = g.get('socket') if isinstance(g.get('socket'), dict) else {}
+        if at is not None and core.is_int(sock.get('hero')):
+            k = first_at(sock['hero'])
+            at = None if k is None else max(at, k)
+        elif at is not None and core.is_int(sock.get('n')) and sock.get('orb'):
+            k = first_at(drops.get(str(sock['n'])))
+            at = None if k is None else max(at, k)
+        out[g['id']] = at
+    return out
+
+
 def supports_in_use(cat, plan, idx=None):
     """Камни поддержки плана и шаги, на которых они вставлены: [(цель, атрибут, первый, последний)] — у каждого то, что
     вставлено и пока в ходу его умение (оба срока: «вставить» и «Снять» камня, «Надеть» и «Снять» умения). В гнезде умения
@@ -231,9 +291,17 @@ def supports_in_use(cat, plan, idx=None):
     steps = plan.get('steps') or []
     idx = idx if idx is not None else {s['id']: i for i, s in enumerate(steps)}
     by_id = {g['id']: g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')}
+    # камень без срока — как вставленный на шаге, с которого его можно вставить (support_soonest); нельзя на этом
+    # маршруте — не в счёт
+    soon = support_soonest(cat, plan)
     sockets = {}
     for g in by_id.values():
         if g.get('kind') == 'support' and g.get('for') in by_id:
+            at = soon.get(g['id'], 0)
+            if at is None:
+                continue
+            if at and at < len(steps):
+                g = dict(g, need=steps[at]['id'])
             sockets.setdefault((g['for'], g.get('part') or '#' + g['id']), []).append(g)
     turns = {}
     for chain in sockets.values():
@@ -364,7 +432,9 @@ def sources(cat, plan):
     # гнезде, «Снять» камня или его умения) своё место освобождает: тем, кто остался, на следующих этапах нужно меньше
     # (atStep — шаги, где k не то, что на шаге «вставить»). «Снижение требований» дерева вместимость не трогает: это не
     # требование камня, а запас атрибута (flat).
-    used = supports_in_use(cat, plan, idx)
+    # Камень без срока (план камней по порядку) здесь не в счёт: его ставят, как только можно, — и когда атрибута хватит;
+    # «не хватает» к шагу бывает только у камня со сроком (в пределах этапов — limits — камни без срока считаются).
+    used = [u for u in supports_in_use(cat, plan, idx) if u[0].get('need')]
     for g, a, lo, hi in used:
         sk = by_id[g['for']]
         place = {p: sum(1 for _, b, x, y in used if b == a and x <= lo and x <= p <= y) for p in range(lo, hi + 1)}
@@ -415,6 +485,18 @@ def sources(cat, plan):
                 unknown.append({'goal': g['id'], 'tab': 'gems', 'what': title})
             else:
                 put(g, 'gems', tr('%s · камень %d ур.') % (title, g['gemFrom']), need)
+    # Камень умения в гнезде мета-умения (skillGem — gamedata.with_facts: «Путы времени» в «Богохульстве») требует, как
+    # камень умения, на уровне, с которого его огранивают. Камень без срока здесь не в счёт, как камень поддержки без срока:
+    # его ставят, как только можно, — и когда атрибута хватит; со сроком — с этого шага до «Снять» мета-умения.
+    for g in goals:
+        if g.get('kind') != 'support' or not core.is_int(g.get('skillGem')) or not g.get('need') or g.get('for') not in by_id:
+            continue
+        w = gem_weights(cat, g.get('title'))
+        need = gem_need(rules, w, g['skillGem']) if w else None
+        if need:
+            sk = by_id[g['for']]
+            put(dict(g, until=g.get('until') or sk.get('until')), 'gems', tr('%s · камень %d ур.') % (
+                i18n.join(' → ', [g.get('title') or g['id'], sk.get('title') or sk['id']]), g['skillGem']), need)
     for g in goals:
         if g.get('kind') == 'gem' and g.get('part') == 'level' and g.get('for') in weights:
             # ступень «уровень N к шагу»: без срока её достроила программа — это не требование автора

@@ -600,7 +600,7 @@ def compare(plan, view, item, fit=None):
                 # ступень называет базу предмета: её именем, базой, одинаковой с ним по данным игры (twins), или
                 # группой игры, в которую база входит («Скипетры (Sceptre)» — по классу и роду: slotwear.fits)
                 g = goal_by_id.get(gid) or {}
-                if g.get('spec') and not g.get('any'):
+                if (g.get('spec') or g.get('unique')) and not g.get('any'):
                     return slotwear.fits(g, item)
                 ru = _ru_name(g.get('title'))
                 return bool(not g.get('any') and ru and (ru in base_text or (item.get('base_en') or '') in (g.get('twins') or ())))

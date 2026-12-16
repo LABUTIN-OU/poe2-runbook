@@ -75,12 +75,15 @@ def wanted_uniques(uniques, classes=None):
     return out
 
 
-def wanted_currency(craft):
-    """То же по ресурсам крафта (craft.json: icons — английское название -> {art, icon}). Одна картинка у нескольких
-    названий (сорта одной сферы) — одна."""
+def wanted_currency(craft, rules=None):
+    """То же по ресурсам крафта (craft.json: icons — английское название -> {art, icon}) и по сферам, что делают гнёзда
+    камня умения (rules.json: gemSockets.icons — номер гнезда -> {art, icon}; страница «Игра» показывает их над закрытым
+    гнездом). Одна картинка у нескольких названий (сорта одной сферы) — одна."""
     out = {}
-    for rec in ((craft or {}).get('icons') or {}).values():
-        if rec.get('icon') and rec.get('art'):
+    recs = list(((craft or {}).get('icons') or {}).values())
+    recs += list((((rules or {}).get('gemSockets') or {}).get('icons') or {}).values())
+    for rec in recs:
+        if isinstance(rec, dict) and rec.get('icon') and rec.get('art'):
             out.setdefault(rec['icon'], rec['art'])
     return out
 
@@ -156,7 +159,8 @@ def main():
             # часть каталога появилась позже остальных: в папке постарше её нет
             need = wanted_uniques(load('uniques.json') if (root / version / 'uniques.json').is_file() else {}, classes)
         elif kind == 'currency':
-            need = wanted_currency(load('craft.json') if (root / version / 'craft.json').is_file() else {})
+            need = wanted_currency(load('craft.json') if (root / version / 'craft.json').is_file() else {},
+                                   load('rules.json') if (root / version / 'rules.json').is_file() else {})
         else:
             need = wanted_gems(load('gems.json'))
         missing = {name: art for name, art in sorted(need.items()) if not (out / (name + '.webp')).is_file()}

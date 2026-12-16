@@ -6,6 +6,10 @@
 
   * Веса свойств по классам, свойства сущностей, очернённые свойства «владык» и правила валюты — часть каталога craft
     (catalog/build.py: выжимка страниц poe2db и catalog/extra/craft.json). Веса — оценка poe2db: шанс — «около».
+  * Страница весов — одна на класс (у доспеха — на класс и род): свойства всех его баз вместе. С предметом считают по
+    странице его базы (page_of): без ступеней, что на этой базе по таблице игры не выпадают (у посохов и жезлов — до
+    четверти веса стороны: уровни камней чужих стихий), и без вариантов сущности для другой базы (род доспеха у Сущности
+    улучшения).
   * Шанс шага = вес нужных ступеней / вес всех, что могут выпасть: не выше уровня предмета, на нужной стороне, без
     занятых групп. Сфера с порогом (Большая, Совершенная) убирает ступени ниже порога; у свойства, все ступени которого
     ниже, остаётся высшая (у каждой строки свойства — своя).
@@ -77,9 +81,10 @@ def falls(cat, name, drop):
     return drop_of(cat, name) <= drop and (ceil is None or drop <= ceil)
 
 
-def page_of(cat, base):
-    """Страница весов базы: по классу, у доспеха — и по роду («str_int_armour» — «strint»: метка игры пишет
-    род через «_», poe2db — слитно); страница с bases (самоцветы: набор у каждого вида свой) — только для этих баз."""
+def class_page(cat, base):
+    """Страница весов класса базы, как её даёт каталог: по классу, у доспеха — и по роду («str_int_armour» — «strint»:
+    метка игры пишет род через «_», poe2db — слитно); страница с bases (самоцветы: набор у каждого вида свой) — только для
+    этих баз. Свойства всех баз класса вместе: считать с ней шансы предмета нельзя — для этого page_of."""
     pages = ((cat or {}).get('craft') or {}).get('pages') or {}
     kind = next((t[:-len('_armour')] for t in (base or {}).get('tags') or () if t in gamedata.ARMOUR_KINDS), None)
     kind = kind.replace('_', '') if kind else None
@@ -89,6 +94,121 @@ def page_of(cat, base):
                 not page.get('bases') or (base or {}).get('name') in page['bases']):
             return page
     return None
+
+
+def page_of(cat, base, among=None):
+    """Страница весов базы — с ней «Крафт» считает всё о предмете этой базы (задание 4 работы «Возможные свойства»): страница
+    класса (class_page), из которой убраны ступени, что на этой базе по таблице игры не выпадают (base_page). among — базы,
+    о которых говорит строка без одной названной базы (слот, где годится любая база набора): ступень остаётся, если
+    выпадает хоть на одной из них (из тех, чья страница класса — та же). None — страницы нет."""
+    page = class_page(cat, base)
+    if page is None:
+        return None
+    if not among:
+        return base_page(cat, page, [(base or {}).get('tags') or ()])
+    memo = _store(cat)['among']
+    key = (id(page), id(base), tuple(id(b) for b in among))
+    got = memo.get(key)
+    if got is None or got[0] is not page or got[1] is not base or len(got[2]) != len(among) or any(
+            x is not y for x, y in zip(got[2], among)):
+        same = [b for b in among if b is not base and class_page(cat, b) is page]
+        if len(memo) > 4096:
+            memo.clear()
+        got = memo[key] = (page, base, tuple(among),
+                           [(base or {}).get('tags') or ()] + [b.get('tags') or () for b in same])
+    return base_page(cat, page, got[3])
+
+
+# --- набор страницы по базе: ступени, что на базе выпадают ------------------------------------------------------------
+
+# части страницы, где строки — исходы одного средства (сущности, жидкой эмоции самоцвета), и поле с его названием
+OUTCOME_OF = {'essence': 'essence', 'perfect_essence': 'essence', 'crafted': 'emotion'}
+
+
+class BasePage(dict):
+    """Страница весов, отобранная по базе (base_page): словарь той же формы без строк, что на базе не выпадают; whole —
+    страница класса, из которой она отобрана (свойство самого предмета узнаётся по ней: _records)."""
+    __slots__ = ('whole',)
+
+
+def _store(cat):
+    """Память отбора — у самого каталога (как _drops и _any_whites «Крафта»): указатель ступеней (id -> ступень),
+    отобранные страницы по наборам меток и по набору убранных строк, наборы меток баз строки слота. Новый каталог — новая
+    память, прежняя уходит вместе с ним (память уровня модуля держала бы страницы каждого прочитанного каталога)."""
+    got = cat.get('_base_pages')
+    if got is None:
+        mods = cat.get('mods')
+        index = {m['id']: m for fam in mods.values() for m in fam.get('mods') or ()} if isinstance(mods, dict) else {}
+        got = cat['_base_pages'] = {'index': index, 'views': {}, 'one': {}, 'among': {}}
+    return got
+
+
+def base_page(cat, page, tag_sets):
+    """Страница весов page, из которой убраны строки, что ни на одной базе с метками из tag_sets по таблице игры не
+    выпадают (gamedata.fits: решает первая метка свойства, что есть у базы):
+      * обычные и очернённые свойства — ступень каталога (cat['mods']) на базе не выпадает — строки нет;
+      * исходы средства — сущности (essence, perfect_essence), жидкой эмоции самоцвета (crafted): у средства, чей исход на
+        классе — один из нескольких вариантов («броня, уклонение или энергощит», «сила, ловкость или интеллект»; меткость
+        оружия или перчаток у Большой сущности битвы), база получает вариант, что на ней бывает, — остальные убраны;
+        единственный исход средство даёт как есть, хоть на базе он сам не выпадает («Сущность истерии» — увеличение бонуса
+        критического урона перчаткам, по таблице оно только на амулетах; «Жидкое отвращение» Изумруду — свойство Сапфира);
+      * строка без записи в каталоге остаётся, как была.
+    Меток нет (у сайта — страница класса без базы) или таблицы свойств в каталоге нет — страница как есть. Ничего не убрано —
+    сама page (тождество то же: память pool и прочих — по нему); иначе — BasePage с теми же записями (не копиями) в
+    оставшихся строках, одна на страницу и набор убранных строк. Раз на страницу и наборы меток (память — _store)."""
+    if not page or not isinstance(cat, dict):
+        return page
+    sets = frozenset(frozenset(t) for t in tag_sets or ())
+    if not sets or not all(sets):
+        return page
+    store = _store(cat)
+    index = store['index']
+    if not index:
+        return page
+    key = (id(page), sets)
+    got = store['views'].get(key)
+    if got is not None and got[0] is page:
+        return got[1]
+    keep = lambda rec: any(gamedata.fits(rec, tags) for tags in sets)        # noqa: E731
+    gone = {}
+    for part, rows in page.items():
+        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict) or 'id' not in rows[0]:
+            continue
+        field = OUTCOME_OF.get(part)
+        if field is None:
+            out = [r for r in rows if r.get('id') in index and not keep(index[r['id']])]
+        else:
+            by = {}
+            for r in rows:
+                if r.get('id') in index:
+                    by.setdefault(r.get(field) or r['id'], []).append(r)
+            out = [r for group in by.values() if len(group) > 1 for r in group if not keep(index[r['id']])]
+        if out:
+            gone[part] = out
+    view = page
+    if gone:
+        sign = (id(page), tuple(sorted((part, tuple(sorted(id(r) for r in rows))) for part, rows in gone.items())))
+        one = store['one'].get(sign)
+        if one is not None and one[0] is page:
+            view = one[1]
+        else:
+            view = BasePage(page)
+            view.whole = class_of(page)
+            for part, rows in gone.items():
+                drop = {id(r) for r in rows}
+                view[part] = [r for r in page[part] if id(r) not in drop]
+            if len(store['one']) > 4096:
+                store['one'].clear()
+            store['one'][sign] = (page, view)
+    if len(store['views']) > 4096:
+        store['views'].clear()
+    store['views'][key] = (page, view)
+    return view
+
+
+def class_of(page):
+    """Страница класса, из которой отобрана page (base_page); сама page — если она не отобранная."""
+    return getattr(page, 'whole', page)
 
 
 def room(cat, page, rarity):
@@ -531,7 +651,10 @@ _BY_ID = {}
 
 
 def _records(page):
-    """Записи страницы весов по id (первая с таким id по частям PARTS) — раз на страницу."""
+    """Записи страницы весов по id (первая с таким id по частям PARTS) — раз на страницу. У страницы, отобранной по базе
+    (base_page), — записи всей страницы класса: свойство, что уже стоит на предмете, узнаётся со своими группами, даже
+    если его на этой базе по таблице игры не бывает (отбор — о том, что может появиться)."""
+    page = class_of(page)
     got = _BY_ID.get(id(page))
     if got is None or got[0] is not page:
         if len(_BY_ID) > 64:
@@ -550,7 +673,7 @@ def copied_item(cat, item):
     if not item or not item.get('base_en') or not item.get('identified', True) or item.get('rarity') not in ('normal', 'magic', 'rare'):
         return None
     base = base_named(cat, item['base_en'])
-    page = page_of(cat, base)
+    page = class_page(cat, base)       # свойство самого предмета ищется по всей странице класса (как _records)
     texts = ((cat.get('lang') or {}).get(item.get('lang')) or {}).get('stats') or {}
     mods = []
     for m in item.get('mods') or []:
@@ -599,6 +722,9 @@ def _period(cat, at, slot_id, chain=(), goals=()):
     by_id = {g.get('id'): g for g in goals or () if isinstance(g, dict)}
     named = [by_id[gid] for gid in chain or () if gid in by_id and not by_id[gid].get('any') and not by_id[gid].get('part')]
     for g in reversed(named):
+        # уникальный предмет не крафтят: его ищут готовым (или сферой удачи) — о нём крафт молчит, как о «любом»
+        if gamedata.unique_named(cat, g.get('title')):
+            continue
         exact, bases = gamedata.named_bases(cat, g.get('title'), classes or None)
         group = None if exact or not bases else gamedata.group_spec(cat, g.get('title'))
         if group:
@@ -697,7 +823,7 @@ def too_early(cat, at, goal, drop):
              and not g.get('part') and not g.get('any') and g.get('use') == line]
     early = None
     for cls, kind, bases, family in _period(cat, at, goal['slot'], chain, at.get('goals')):
-        page = page_of(cat, bases[0])
+        page = page_of(cat, bases[0], bases)        # любая база периода: ступень, что бывает хоть на одной из них
         if page is None:
             continue
         entry = fit_form(game, page, [{'stat': goal['stat'], 'role': 'key', 'min': goal['min']}])[0]

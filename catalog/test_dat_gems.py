@@ -42,7 +42,8 @@ def sample():
     """Таблицы-образцы: умение-заклинание с добавочным умением, приспешник с резервом по уровням и бесплатными первыми
     двумя, баф с одним резервом на всех уровнях, камень поддержки со своим рисунком и поддержка с незнакомым цветом."""
     stats = ['level', 'first_X_minions_have_0_base_spirit_reservation', 'skill_desired_initial_amount', 'base_is_projectile',
-             'active_skill_base_area_of_effect_radius', 'skill_desired_amount_override', 'varying_stat']
+             'active_skill_base_area_of_effect_radius', 'skill_desired_amount_override', 'varying_stat',
+             'skill_curses_cannot_apply_to_targets_above_level']
     return {
         'Stats': rows(*({'Id': s} for s in stats)),
         'ActiveSkillType': rows(*({'Id': s} for s in ('Spell', 'Minion', 'HasReservation', 'Persistent', 'CreatesMinion',
@@ -60,14 +61,16 @@ def sample():
             {'Id': 'AuraPlayer', 'Label': None, 'ImplicitStats': [], 'ConstantStats': [], 'ConstantStatsValues': []},
             {'Id': 'SupportBigPlayer', 'Label': None, 'ImplicitStats': [], 'ConstantStats': [], 'ConstantStatsValues': []}),
         'GrantedEffectStatSetsPerLevel': rows(
-            {'StatSet': 0, 'GemLevel': 2, 'AdditionalStats': [5, 6], 'AdditionalStatsValues': [3, 20]},
-            {'StatSet': 0, 'GemLevel': 1, 'AdditionalStats': [5, 6], 'AdditionalStatsValues': [3, 10]}),
-        'GrantedEffects': rows(
+            {'StatSet': 0, 'GemLevel': 2, 'AdditionalStats': [5, 6, 7], 'AdditionalStatsValues': [3, 20, 23]},
+            {'StatSet': 0, 'GemLevel': 1, 'AdditionalStats': [5, 6, 7], 'AdditionalStatsValues': [3, 10, 20]}),
+        'GrantedEffects': rows(*(dict({'IsSupport': False, 'AllowedActiveSkillTypes': [], 'ExcludedActiveSkillTypes': []}, **r) for r in (
             {'Id': 'BoltPlayer', 'ActiveSkill': 0, 'StatSet': 0, 'AdditionalStatSets': [1]},
             {'Id': 'SummonSniperPlayer', 'ActiveSkill': 1, 'StatSet': 2, 'AdditionalStatSets': []},
             {'Id': 'AuraPlayer', 'ActiveSkill': 2, 'StatSet': 3, 'AdditionalStatSets': []},
-            {'Id': 'SupportBigPlayer', 'ActiveSkill': None, 'StatSet': 4, 'AdditionalStatSets': []},
-            {'Id': 'BoltSecondPlayer', 'ActiveSkill': 0, 'StatSet': None, 'AdditionalStatSets': []}),
+            # поддержка: поддерживает чары, но не постоянное (метки игры — номера строк ActiveSkillType)
+            {'Id': 'SupportBigPlayer', 'ActiveSkill': None, 'StatSet': 4, 'AdditionalStatSets': [], 'IsSupport': True,
+             'AllowedActiveSkillTypes': [0], 'ExcludedActiveSkillTypes': [3]},
+            {'Id': 'BoltSecondPlayer', 'ActiveSkill': 0, 'StatSet': None, 'AdditionalStatSets': []}))),
         'GrantedEffectsPerLevel': rows(
             {'GrantedEffect': 0, 'Level': 1, 'Reservation': 0}, {'GrantedEffect': 0, 'Level': 2, 'Reservation': 0},
             {'GrantedEffect': 1, 'Level': 1, 'Reservation': 90}, {'GrantedEffect': 1, 'Level': 2, 'Reservation': 65},
@@ -162,6 +165,12 @@ class SampleTables(unittest.TestCase):
         self.assertEqual(s['BoltSecondPlayer']['stat_sets'], [])
         for rec in s.values():
             self.assertEqual(rec['stats'], {})
+        # предел уровня врагов по уровням камня — своё поле: число разное на уровнях, в static.stats его нет
+        self.assertEqual(s['BoltPlayer']['level_caps'], {'skill_curses_cannot_apply_to_targets_above_level': {'1': 20, '2': 23}})
+        self.assertNotIn('level_caps', s['AuraPlayer'])
+        # метки поддержки — как у repoe-fork: что поддерживает и что нет (пусто — None); у умения, не поддержки, их нет
+        self.assertEqual(s['SupportBigPlayer']['support_gem'], {'allowed_types': ['Spell'], 'excluded_types': ['Persistent']})
+        self.assertNotIn('support_gem', s['BoltPlayer'])
 
     def test_builder_reads_them(self):
         """Настоящий сборщик каталога над этими файлами: резерв духа по уровням, бесплатные приспешники, рисунок."""

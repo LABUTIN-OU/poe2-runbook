@@ -233,7 +233,8 @@ class GameFactsTest(unittest.TestCase):
         self.assertEqual((got['skill-own']['gemFrom'], got['skill-own'].get('grantedBy')), (7, None))
         # база из данных игры: уровень зоны — из игры; с первого уровня — не пишется; не база — как записано
         self.assertEqual((got['bow']['opens'], got['sceptre'].get('opens'), got['any']['opens']), (10, None, 7))
-        self.assertEqual((got['stat'], got['support']), (self.raw['goals'][3], self.raw['goals'][7]))
+        # камень поддержки — как записан, и уровень камня из игры (из неогранённого камня поддержки какого уровня его делают)
+        self.assertEqual((got['stat'], got['support']), (self.raw['goals'][3], dict(self.raw['goals'][7], supLevel=2)))
         # таблица «уровень героя для уровня камня» — из правил каталога, если в плане её нет
         self.assertEqual(out['gemLevels'], [0, 3, 6, 10])
         self.assertEqual(gamedata.with_facts(self.cat, dict(self.raw, gemLevels=[0, 2]))['gemLevels'], [0, 2])
@@ -241,6 +242,27 @@ class GameFactsTest(unittest.TestCase):
         self.assertEqual(self.raw, before)
         self.assertIs(gamedata.with_facts(None, self.raw), self.raw)
         self.assertEqual(gamedata.with_facts(self.cat, {'title': 'x'}), {'title': 'x'})
+
+    def test_skill_waits_for_its_uncut_gem(self):
+        # умение из камня — с зоны, где падает неогранённый камень его уровня или выше, что бы ни было записано; камень
+        # духа — из своих неогранённых камней; умению от предмета плана камень не нужен; умение, которого игра не знает, —
+        # как записано; камень поддержки — по неогранённому камню поддержки своего уровня, но не раньше своего умения
+        cat = dict(self.cat, rules=dict(self.cat['rules'], uncut={'skill': {'1': 1, '2': 4, '3': 7, '4': 11},
+                                                                   'spirit': {'3': 9, '4': 11},
+                                                                   'support': {'1': 1, '2': 16, '3': 33}}))
+        cat['gems'] = dict(cat['gems'], SkillGemAura={'name': 'Aura', 'type': 'spirit', 'level': 3},
+                           SkillGemSpark={'name': 'Spark', 'type': 'active', 'level': 1},
+                           SupportGemAttune={'name': 'Attune', 'type': 'support', 'level': 1})
+        raw = dict(self.raw, goals=self.raw['goals'] + [
+            {'id': 'skill-aura', 'kind': 'skill', 'title': 'Аура (Aura)'},
+            {'id': 'skill-spark', 'kind': 'skill', 'title': 'Искра (Spark)', 'opens': 30},
+            {'id': 'support-aura', 'kind': 'support', 'for': 'skill-aura', 'title': 'Настрой (Attune)'},
+            {'id': 'support-spark', 'kind': 'support', 'for': 'skill-spark', 'title': 'Настрой (Attune)'}])
+        raw['goals'][6] = dict(raw['goals'][6], opens=12)
+        got = {g['id']: g for g in gamedata.with_facts(cat, raw)['goals']}
+        self.assertEqual([got[x].get('opens') for x in ('skill-bomb', 'skill-aura', 'skill-spark', 'skill-warrior', 'skill-own',
+                                                         'support', 'support-aura', 'support-spark')],
+                         [7, 9, None, None, 12, 16, 9, None])
 
     def test_page_gets_the_facts_about_skills(self):
         self.assertEqual(buildplan.gem_facts(self.cat), {
@@ -279,14 +301,51 @@ class GameFactsTest(unittest.TestCase):
         # …у умения восхождения — уровень героя; уровень камня — не гнездо
         self.assertEqual(got['k3']['socket'], {'n': 3, 'hero': 36})
         self.assertNotIn('socket', got['gem5-reaver'])
-        # страница «Билд»: гнёзда умения восхождения (дух зависит от уровня камня — в справке его нет)
+        # правило гнёзд у самого умения (страница «Игра»: гнёзда столбцами): у камня — сферы с названиями, у умения
+        # восхождения — уровень героя
+        self.assertEqual(got['skill-reaver']['sockets'], {'by': 'orb', 'orbs': {
+            '3': "Lesser Jeweller's Orb", '4': "Большая сфера златокузнеца (Greater Jeweller's Orb)",
+            '5': "Perfect Jeweller's Orb"}, 'icons': {}})
+        self.assertEqual(got['skill-kelari']['sockets'], {'by': 'hero', 'at': {'3': 36, '4': 64, '5': 90}})
+
+        # страница «Билд»: гнёзда умения восхождения (дух зависит от уровня камня — в справке его нет); пометка восхождения —
+        # по ней страница ставит умение в группу «От восхождения»
         facts = buildplan.gem_facts(cat)
         self.assertEqual((facts['Kelari']['sockets'], facts['Kelari']['level'], 'spirit' in facts['Skeletal Reaver']),
                          ({'3': 36, '4': 64, '5': 90}, 0, False))
+        self.assertEqual((facts['Kelari'].get('ascendancy'), facts['Skeletal Reaver'].get('ascendancy')), (True, None))
 
-    def test_socket_numbers_follow_the_route(self):
-        """Номер гнезда — по порядку маршрута (ladders.order): гнездо, камень которого нужен раньше, — первое, как бы
-        камни ни лежали в файле; замена — в своём гнезде."""
+    def test_persistent_skill_and_support_level_come_from_the_game(self):
+        """Постоянное умение (метка игры persistent) и уровень камня поддержки — из данных игры; картинка сферы гнезда —
+        из правила каталога."""
+        cat = copy.deepcopy(self.cat)
+        cat.pop('_facts', None)
+        cat['gems'].update({
+            'SkillGemWitheringPresence': {'name': 'Withering Presence', 'type': 'active', 'level': 4,
+                                          'tags': ['buff', 'persistent', 'aura']},
+            'SupportGemClarityTwo': {'name': 'Clarity II', 'type': 'support', 'level': 4},
+        })
+        cat['rules']['gemSockets'] = {'orbs': {'3': "Lesser Jeweller's Orb"},
+                                      'icons': {'3': {'art': 'Art/X/Orb1', 'icon': 'cur-orb1'}}}
+        raw = {'slots': [], 'goals': [
+            {'id': 'pres', 'kind': 'skill', 'title': 'Истощающее присутствие (Withering Presence)', 'persistent': False},
+            {'id': 'bomb', 'kind': 'skill', 'title': 'Бомба (Frost Bomb)', 'persistent': True},
+            {'id': 'own', 'kind': 'skill', 'title': 'Своё умение'},
+            {'id': 'clar', 'kind': 'support', 'for': 'pres', 'title': 'Ясность ума II (Clarity II)', 'supLevel': 9},
+            {'id': 'odd', 'kind': 'support', 'for': 'pres', 'title': 'Свой камень', 'supLevel': 3},
+        ]}
+        got = {g['id']: g for g in gamedata.with_facts(cat, raw)['goals']}
+        # что записал автор, не в счёт: решает игра
+        self.assertEqual((got['pres'].get('persistent'), got['bomb'].get('persistent'), got['own'].get('persistent')),
+                         (True, None, None))
+        self.assertEqual((got['clar']['supLevel'], got['odd'].get('supLevel')), (4, None))
+        self.assertEqual(got['pres']['sockets']['icons'], {'3': 'cur-orb1'})
+        # умение, которого игра не знает, — как камень: гнёзда сферами
+        self.assertEqual(got['own']['sockets']['by'], 'orb')
+
+    def test_socket_numbers_follow_the_plan(self):
+        """Номер гнезда — в порядке плана (ladders.order; их решение 2026-12-15): гнездо — по месту первого своего камня в
+        списке целей, срок камня на номер не влияет; замена — в своём гнезде."""
         cat = copy.deepcopy(self.cat)
         cat['gems']['SkillGemSkeletalReaver'] = {'name': 'Skeletal Reaver', 'type': 'active', 'level': 3}
         cat['rules']['gemSockets'] = {'orbs': {'3': "Lesser Jeweller's Orb", '4': "Greater Jeweller's Orb"}}
@@ -297,9 +356,10 @@ class GameFactsTest(unittest.TestCase):
             {'id': 'skill-reaver', 'kind': 'skill', 'title': 'Скелет-разоритель (Skeletal Reaver)', 'need': 'a'},
             sup('late', 'x', 'e'), sup('mid', 'y', 'c'), sup('early', 'z', 'a'), sup('early-2', 'z', 'd'), sup('next', 'w', 'b')]}
         got = {g['id']: g for g in gamedata.with_facts(cat, raw)['goals']}
-        # по маршруту: z (a) — 1, w (b) — 2, y (c) — 3, x (e) — 4; замена early-2 — в гнезде 1
-        self.assertEqual([got[x].get('socket') for x in ('early', 'early-2', 'next')], [None] * 3)
-        self.assertEqual((got['mid']['socket']['n'], got['late']['socket']['n']), (3, 4))
+        # по плану: x (late) — 1, y (mid) — 2, z (early) — 3, w (next) — 4; замена early-2 — в гнезде 3
+        self.assertEqual([got[x].get('socket') for x in ('late', 'mid')], [None] * 2)
+        self.assertEqual([got[x]['socket'] for x in ('early', 'early-2')], [{'n': 3, 'orb': "Lesser Jeweller's Orb"}] * 2)
+        self.assertEqual(got['next']['socket'], {'n': 4, 'orb': "Greater Jeweller's Orb"})
         # порядок целей в плане не меняется: номер гнезда — справка, а не перестановка
         self.assertEqual([g['id'] for g in gamedata.with_facts(cat, raw)['goals']], [g['id'] for g in raw['goals']])
 

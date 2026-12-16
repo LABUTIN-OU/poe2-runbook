@@ -139,6 +139,41 @@ class PlanCheckTest(unittest.TestCase):
         self.assertEqual(f['need'], 60)                 # «снижение требований» дерева к нему не применяется
 
 
+class SoonestTest(unittest.TestCase):
+    """Камень поддержки без срока (план камней по порядку, их решение 2026-12-15) в счёте вместимости и духа — с шага,
+    с которого его можно вставить: падает неогранённый камень поддержки его уровня и у умения есть его гнездо."""
+
+    def state(self, *goals):
+        cat, plan = state(*goals)
+        cat['rules'].update({'uncut': {'support': {'1': 1, '2': 16, '3': 33}},
+                             'gemSockets': {'drops': {'3': 25, '4': 45, '5': 65}}})
+        return cat, plan
+
+    def test_zone_reach_counts_zones_and_maps_not_towns(self):
+        cat, plan = self.state()
+        # Берег 2, Лес 10, город (15) не в счёт, Пустыня 20, Карты — уровень записан в шаге
+        self.assertEqual(attrneed.zone_reach(cat, plan['steps']), [2, 10, 10, 20, 65])
+
+    def test_support_without_deadline_waits_for_its_gem_and_socket(self):
+        def nosup(gid, title, **facts):
+            return dict({k: v for k, v in sup(gid, title, None).items() if k != 'need'}, **facts)
+        cat, plan = self.state(
+            nosup('s1', 'Пронзание I (Pierce I)', supLevel=1),                                  # с начала
+            nosup('s2', 'Пронзание II (Pierce II)', supLevel=2),                                # уровень 2 — с зоны 16
+            nosup('s3', 'Последний вздох (Last Gasp)', supLevel=1, socket={'n': 3, 'orb': 'Малая сфера'}),   # сфера — с 25
+            nosup('s4', 'Брутальность I (Brutality I)', supLevel=3, socket={'n': 5, 'orb': 'Совершенная сфера'}),
+            nosup('s5', 'Второе дыхание I (Second Wind I)', supLevel=1, socket={'n': 4, 'hero': 70}),  # уровень героя 70 — нет
+            sup('s6', 'Ускорение перезарядки II (Cooldown Recovery II)', 'b'))                   # срок назван — его шаг
+        self.assertEqual(attrneed.support_soonest(cat, plan), {'s1': 0, 's2': 3, 's3': 4, 's4': 4, 's5': None})
+        used = {g['id']: (lo, hi) for g, _, lo, hi in attrneed.supports_in_use(cat, plan)}
+        self.assertEqual(used, {'s1': (0, 4), 's2': (3, 4), 's3': (4, 4), 's4': (4, 4), 's6': (1, 4)})
+        # в гнезде один камень: замена без срока сменяет прежний с шага, с которого её можно вставить
+        cat, plan = self.state(dict(nosup('w1', 'Второе дыхание I (Second Wind I)', supLevel=1), part='wind'),
+                               dict(nosup('w2', 'Второе дыхание II (Second Wind II)', supLevel=2), part='wind'))
+        self.assertEqual([(g['id'], lo, hi) for g, _, lo, hi in attrneed.supports_in_use(cat, plan)],
+                         [('w1', 0, 2), ('w2', 3, 4)])
+
+
 class LimitsTest(unittest.TestCase):
     def test_limits_count_supports_and_item_skills(self):
         cat, plan = state(sup('p1', 'Пронзание I (Pierce I)', 'a'), sup('p2', 'Пронзание II (Pierce II)', 'b'),

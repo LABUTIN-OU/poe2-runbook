@@ -70,7 +70,7 @@
   "src": "текст катализатора в таблице игры (base_items.json: «Adds quality that enhances Minion modifiers on a jewel») и метка свойства (implicit_tags в mods.json): какую метку усиливает катализатор — прочтение его текста; «Armour, Evasion and Energy Shield» — метка defences; в игре не сверено"
  },
  "emotions": {
-  "src": "poe2db.tw/us/Liquid_Emotions, вкладка «Liquid Item»: прочитано 2026-12-06, игра 0.5.5 (раздел «Эмоции» сайта: work/site/src/emotions/jewels.json — перенесено механически, строки как там); 2026-12-11 вся вкладка сверена с poe2db, данные 1.0: 22 строки приведены к ней (числа Diluted Liquid Ire, Guilt, Greed, Liquid Paranoia — Ruby, Liquid Envy — Sapphire, Liquid Disgust — Ruby; строки Liquid Despair — Sapphire и Emerald, Concentrated Liquid Fear — все три, и эти же строки у Ancient Liquid Despair и Ancient Concentrated Liquid Fear), остальные совпали, кроме 4 строк Ancient Potent Liquid Melancholy — они ещё 0.5.5: на странице 1.0 там свойство в две строки («Upgrades Radius to Large», «25% reduced Effect of Small Passive Skills in Radius», радиус 300 — JewelRadiusLargeSize), а строка таблицы держит одну; связки «эмоция -> свойство самоцвета» в файлах игры проекта нет. Строка: [эмоция, база, сторона, строка свойства по-английски как на poe2db]; свойство игры за строкой находит catalog/build.py (bind_emotions).",
+  "src": "poe2db.tw/us/Liquid_Emotions, вкладка «Liquid Item»: прочитано 2026-12-06, игра 0.5.5 (раздел «Эмоции» сайта: work/site/src/emotions/jewels.json — перенесено механически, строки как там); 2026-12-11 вся вкладка сверена с poe2db, данные 1.0: 22 строки приведены к ней (числа Diluted Liquid Ire, Guilt, Greed, Liquid Paranoia — Ruby, Liquid Envy — Sapphire, Liquid Disgust — Ruby; строки Liquid Despair — Sapphire и Emerald, Concentrated Liquid Fear — все три, и эти же строки у Ancient Liquid Despair и Ancient Concentrated Liquid Fear), остальные совпали; 4 строки Ancient Potent Liquid Melancholy приведены к 1.0 2026-12-13: на странице 1.0 там свойство в две строки («Upgrades Radius to Large», «25% reduced Effect of Small Passive Skills in Radius», радиус 300 — JewelRadiusLargeSize; так же прочитал раздел «Эмоции» сайта 2026-12-13), в 0.5.5 было «Upgrades Radius to Very Large»; связки «эмоция -> свойство самоцвета» в файлах игры проекта нет. Строка: [эмоция, база, сторона, строка свойства по-английски как на poe2db; свойство в несколько строк — строки через \n, как в карточке предмета]; свойство игры за строкой находит catalog/build.py (bind_emotions).",
   "diamond": {
    "rule": "one-of-three",
    "src": "poe2wiki.net, «Liquid emotion»: Алмаз без своей строки получает одно из трёх свойств эмоции (Рубина, Изумруда, Сапфира); в игре не сверено"
@@ -159,10 +159,10 @@
    ["Ancient Concentrated Liquid Isolation", "Time-Lost Ruby", "prefix", "Increases and Reductions to Cold and Lightning Damage in Radius are transformed to apply to Fire Damage"],
    ["Ancient Concentrated Liquid Isolation", "Time-Lost Sapphire", "prefix", "Increases and Reductions to Fire and Lightning Damage in Radius are transformed to apply to Cold Damage"],
    ["Ancient Concentrated Liquid Isolation", "Time-Lost Emerald", "prefix", "Increases and Reductions to Cold and Fire Damage in Radius are transformed to apply to Lightning Damage"],
-   ["Ancient Potent Liquid Melancholy", "Time-Lost Ruby", "prefix", "Upgrades Radius to Very Large"],
-   ["Ancient Potent Liquid Melancholy", "Time-Lost Sapphire", "prefix", "Upgrades Radius to Very Large"],
-   ["Ancient Potent Liquid Melancholy", "Time-Lost Emerald", "prefix", "Upgrades Radius to Very Large"],
-   ["Ancient Potent Liquid Melancholy", "Time-Lost Diamond", "prefix", "Upgrades Radius to Very Large"],
+   ["Ancient Potent Liquid Melancholy", "Time-Lost Ruby", "prefix", "Upgrades Radius to Large\n25% reduced Effect of Small Passive Skills in Radius"],
+   ["Ancient Potent Liquid Melancholy", "Time-Lost Sapphire", "prefix", "Upgrades Radius to Large\n25% reduced Effect of Small Passive Skills in Radius"],
+   ["Ancient Potent Liquid Melancholy", "Time-Lost Emerald", "prefix", "Upgrades Radius to Large\n25% reduced Effect of Small Passive Skills in Radius"],
+   ["Ancient Potent Liquid Melancholy", "Time-Lost Diamond", "prefix", "Upgrades Radius to Large\n25% reduced Effect of Small Passive Skills in Radius"],
    ["Ancient Potent Liquid Ferocity", "Time-Lost Ruby", "suffix", "Notable Passive Skills in Radius also grant +(5—7)% to Fire Resistance"],
    ["Ancient Potent Liquid Ferocity", "Time-Lost Sapphire", "suffix", "Notable Passive Skills in Radius also grant +(5—7)% to Cold Resistance"],
    ["Ancient Potent Liquid Ferocity", "Time-Lost Emerald", "suffix", "Notable Passive Skills in Radius also grant +(5—7)% to Lightning Resistance"],

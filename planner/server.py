@@ -47,6 +47,7 @@ import filtereval  # noqa: E402
 import gamedata  # noqa: E402
 import gamepaths  # noqa: E402
 import gctune  # noqa: E402
+import granted  # noqa: E402
 import hands  # noqa: E402
 import heromodel  # noqa: E402
 import herodamage  # noqa: E402
@@ -55,9 +56,11 @@ import herostats  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
 import jewels  # noqa: E402
+import ladders  # noqa: E402
 import landmarks  # noqa: E402
 import limits  # noqa: E402
 import logtext  # noqa: E402
+import modsref  # noqa: E402
 import oldclasses  # noqa: E402
 import buildcheck  # noqa: E402
 import planfiles  # noqa: E402
@@ -265,6 +268,8 @@ class App:
         # Последний скопированный предмет — для блока «На столе» режима «Крафт»: живёт, пока не скопируют другой (сравнение
         # уходит со страницы через минуту, а предмет на столе остаётся). Только в памяти, как и копия.
         self.desk = None
+        # карточка «Возможные свойства» предмета на столе (modsref.block): по языку — (признак предмета и каталога, данные)
+        self._mods_mem = {}
         self._desk_args = {}          # из чего режим «Крафт» считает: то же, что последнее состояние «Игры» (по языку)
         self._desk_kw = {}            # и что ему ещё нужно: картинки, что лежат в папке, строки слотов «Игры» по слоту
         self._grow_mem = (None, {})   # кэш «Крафта» на одно состояние без копий (state_version, язык): окно и страница
@@ -531,6 +536,10 @@ class App:
         try:
             raw = json.loads(self.plan_path.read_text(encoding='utf-8-sig'))
             notes = []
+            # узлы исключений рук (hand_nodes) — в каталог: по ним места игры видят, когда вторая рука по плану свободна
+            # (places.free_hand), так же, как проверка билда
+            if self.base_catalog:
+                self.base_catalog['_handNodes'] = self.hand_nodes()
             if planfiles.is_manifest(raw):
                 # план из частей: plan.json — оглавление, сами маршрут и билд лежат в своих файлах
                 self._plan_parts = list(planfiles.part_paths(self.plan_path, raw).values())
@@ -550,6 +559,8 @@ class App:
                 # раньше перевода слотов в места игры: места читают классы периодов уже новыми
                 build = oldclasses.upgrade(self.base_catalog, parts.get('build'), steps)
                 build = places.upgrade(self.base_catalog, build, steps)
+                # камни поддержки прежнего файла (по срокам) — в порядке, в каком их показывали, без сроков (ladders.upgrade)
+                build = ladders.upgrade(build, steps)
                 raw, more = planfiles.compose(raw, parts.get('route'), build, self.marks)
                 notes += more
             else:
@@ -561,6 +572,9 @@ class App:
             # плана: этапы и цели на них ссылаются
             cat, more = gamedata.with_stats(self.base_catalog, raw.get('statDefs') if isinstance(raw, dict) else None,
                                             gamedata.stat_refs(raw))
+            # умения, которые дают предметы плана и узлы восхождения: появляются сами, шаги «Надеть» и «Снять» у них —
+            # от источника (granted.py); раньше справки игры — она узнаёт их по названию, как остальные умения
+            raw = granted.add(self.base_catalog, raw, self.tree_geo('ascendancy'))
             # справка игры о названных в плане вещах (уровень камня умения, уровень зоны базы, какая база даёт
             # умение) — из данных игры: автор её не пишет
             raw = gamedata.with_facts(self.base_catalog, raw)
@@ -1686,6 +1700,13 @@ class App:
                 old = parts.get('build') or {}
                 parts['oldSlots'] = {'changed': [k for k in ('goals', 'stages', 'tree', 'atlas', 'ascendancy') if new.get(k) != old.get(k)]}
                 parts['build'] = new
+            # Камни поддержки прежнего файла (по срокам) — в порядке, в каком их показывали, без сроков, без записанных
+            # ступеней уровня камня (ladders.upgrade); oldGems — на диске файл ещё прежний: при записи любого раздела
+            # билда файл получает новую версию, а цели, если перевод их поменял, пишутся переведёнными.
+            new = ladders.upgrade(parts.get('build'), (parts.get('route') or {}).get('steps'))
+            if new is not parts.get('build'):
+                parts['oldGems'] = {'goals': new.get('goals') != (parts.get('build') or {}).get('goals')}
+                parts['build'] = new
             # Этапы прежнего вида (файл ещё не переписан) — уже переведёнными, как их видит программа (upgraded);
             # oldStages: при записи любого раздела билда этапы переписываются тоже.
             if self._stages_up is not None and isinstance(parts.get('build'), dict) and not buildstage.clean(
@@ -1707,6 +1728,7 @@ class App:
         composed, notes = planfiles.compose(parts['manifest'], route, build, self.marks)
         composed = dict(composed, filters=self.plan_filters(composed))     # названия фильтров — из игры (load_plan)
         cat, more = gamedata.with_stats(self.base_catalog, composed.get('statDefs'), gamedata.stat_refs(composed))
+        composed = granted.add(self.base_catalog, composed, self.tree_geo('ascendancy'))     # как в load_plan
         composed = gamedata.with_facts(self.base_catalog, composed)
         composed = ascendancy.mark(composed, self.tree_geo('ascendancy'), self.base_catalog)
         plan, problems = core.norm_plan(composed, cat)
@@ -1766,6 +1788,8 @@ class App:
                                                     atlas=self.tree_geo('atlas')),
                          'rare': herostats.stage_rare(cat, plan, lines, lang),
                          'stageView': herostats.stage_view(cat, plan, lines, lang),
+                         # умения предметов и узлов восхождения такого плана: правка предмета или узла их меняет (granted)
+                         'granted': granted.view(plan),
                          'treeAttrs': attrneed.versions_attrs(plan, lines, geo, cat)}, **self.limits_view(cat, plan))
         except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
             return {'findings': [{'kind': 'plan', 'level': 'bad', 'text': tr('план с такими правками не собирается: %s') % e}]}
@@ -1873,11 +1897,16 @@ class App:
                 keep = buildplan.defs_kept(self.base_catalog, parts['build'].get('statDefs'))
                 if keep is not None:
                     mine['statDefs'] = keep
+            if parts and (parts.get('oldGems') or {}).get('goals') and (mine or trees):
+                # камни поддержки прежнего файла (по срокам): файл билда пишется — цели в нём встают переведёнными
+                mine.setdefault('goals', parts['build']['goals'])
             paths = planfiles.part_paths(self.plan_path, parts['manifest']) if parts else {}
             if mine or trees:
                 path = self.tree_file()
                 text, bom = buildplan.read_text(path)
                 new = buildplan.render_sections(text, mine)
+                if parts and parts.get('oldGems'):
+                    new = buildplan.splice_value(new, 'version', ladders.GEMS_BY_PLAN)
                 for kind, sec in trees.items():
                     new = treeplan.splice(new, sec, kind)
                 if new != text:             # страница присылает разделы целиком: файл, где ничего не изменилось, не трогаем
@@ -2387,6 +2416,19 @@ class App:
             off = saved.get('off')
             run.off = {k: t for k, t in (off if isinstance(off, dict) else {}).items()
                        if isinstance(k, str) and isinstance(t, (int, float)) and not isinstance(t, bool)}
+            # сколько гнёзд под камни поддержки открыто у камня умения (сферы златокузнеца): умение -> число
+            holes = saved.get('gemSockets')
+            run.gem_sockets = {k: n for k, n in (holes if isinstance(holes, dict) else {}).items()
+                               if isinstance(k, str) and isinstance(n, int) and not isinstance(n, bool)
+                               and 2 <= n <= core.MAX_SOCKETS}
+            # когда игрок это сказал: у умения от предмета в счёт, только пока надет тот же предмет (core: sockets_of)
+            when = saved.get('gemSocketsAt')
+            run.gem_sockets_at = {k: t for k, t in (when if isinstance(when, dict) else {}).items()
+                                  if isinstance(k, str) and isinstance(t, (int, float)) and not isinstance(t, bool)}
+            # уровень камня умения в гнезде мета-умения (говорит игрок): цель камня -> уровень
+            lv = saved.get('socketGemLevels')
+            run.socket_gem_levels = {k: n for k, n in (lv if isinstance(lv, dict) else {}).items()
+                                     if isinstance(k, str) and isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 40}
             # камни поддержки, которые игрок вставил в умение от предмета, когда умения нет в плане: [{ts, skill, support}]
             socks = saved.get('sockets')
             run.sockets = [x for x in (socks if isinstance(socks, list) else ())
@@ -2396,6 +2438,9 @@ class App:
             run.marks, run.moves, run.worn, run.told, run.picks, run.off = [], [], {}, False, {}, {}
             run.hold = []
             run.sockets = []
+            run.gem_sockets = {}
+            run.gem_sockets_at = {}
+            run.socket_gem_levels = {}
         self.save_run(run)
 
     def save_run(self, run=None):
@@ -2419,8 +2464,14 @@ class App:
                 'cannotLine': run.told,
                 # что игрок взял в узлах «Характеристика» не по плану: узел -> атрибут
                 'picks': run.picks,
-                # умения, которые игрок снял сам (кнопка «Снять» на шаге «Снять»): цель -> когда
+                # умения, которые игрок снял сам (кнопка «Снять» на шаге «Снять» или в «Опаздываю»): цель -> когда
                 'off': getattr(run, 'off', None) or {},
+                # сколько гнёзд под камни поддержки открыто у камня умения (сферы златокузнеца): умение -> число
+                'gemSockets': getattr(run, 'gem_sockets', None) or {},
+                # когда игрок сказал число гнёзд: умение -> время (у умения от предмета гнёзда от сферы — у предмета)
+                'gemSocketsAt': getattr(run, 'gem_sockets_at', None) or {},
+                # уровень камня умения в гнезде мета-умения: цель камня -> уровень (предел уровня врагов — core.cap_rows)
+                'socketGemLevels': getattr(run, 'socket_gem_levels', None) or {},
                 # камни поддержки в умении от предмета, которого нет в плане: [{ts, skill, support}] (core: itemSkills)
                 'sockets': getattr(run, 'sockets', None) or [],
                 # План героя на момент сохранения: при разборе видно, по какому плану и с какой его версией шёл
@@ -3107,6 +3158,56 @@ class App:
             self.run.off[gid] = time.time()
         else:
             del self.run.off[gid]
+        self.save_run()
+        self._bump()
+        return True
+
+    def set_gem_sockets(self, req):
+        """Сколько гнёзд под камни поддержки открыто у умения плана: {skill — цель умения, n — от 2 до 5}. Сферу
+        златокузнеца игра в лог не пишет — говорит игрок, нажав на гнездо (или на сферу над закрытым гнездом) в карточке
+        умения на «Игре». У умения восхождения гнёзда открывает уровень героя: его число не пишется. Два — как у любого
+        камня: такой записи не хранится."""
+        gid, n = req.get('skill'), req.get('n')
+        g = next((x for x in self.plan['goals'] if x['id'] == gid), None) if isinstance(gid, str) else None
+        if (g is None or g.get('slot') or g.get('kind') != 'skill' or not isinstance(n, int) or isinstance(n, bool)
+                or not 2 <= n <= core.MAX_SOCKETS or (g.get('sockets') or {}).get('by') == 'hero'):
+            return False
+        have = getattr(self.run, 'gem_sockets', None)
+        if have is None:
+            have = self.run.gem_sockets = {}
+        when = getattr(self.run, 'gem_sockets_at', None)
+        if when is None:
+            when = self.run.gem_sockets_at = {}
+        # у умения от предмета то же число могли сказать про прежний предмет: время пишется заново (core: sockets_of)
+        if have.get(gid, 2) == n and not g.get('fromItem'):
+            return True
+        if n == 2:
+            have.pop(gid, None)
+            when.pop(gid, None)
+        else:
+            have[gid] = n
+            when[gid] = time.time()
+        self.save_run()
+        self._bump()
+        return True
+
+    def set_socket_gem_level(self, req):
+        """Уровень камня умения в гнезде мета-умения: {goal — цель камня в гнезде (камень умения: skillGem —
+        gamedata.with_facts), level — от уровня огранки до 40; null — отметку снять}. Лог этого не пишет — говорит игрок,
+        выбрав уровень в карточке мета-умения на «Игре»; по нему видно, на врагов какого уровня проклятие ещё накладывается."""
+        gid, n = req.get('goal'), req.get('level')
+        g = next((x for x in self.plan['goals'] if x['id'] == gid), None) if isinstance(gid, str) else None
+        if g is None or g.get('kind') != 'support' or not isinstance(g.get('skillGem'), int):
+            return False
+        have = getattr(self.run, 'socket_gem_levels', None)
+        if have is None:
+            have = self.run.socket_gem_levels = {}
+        if n is None:
+            have.pop(gid, None)
+        elif isinstance(n, int) and not isinstance(n, bool) and g['skillGem'] <= n <= 40:
+            have[gid] = n
+        else:
+            return False
         self.save_run()
         self._bump()
         return True
@@ -4986,14 +5087,15 @@ class App:
         """Данные режима «Крафт» (адрес /craft): {'plans', 'runs' — для шапки, как у «Разбора»; 'hero' — уровень героя;
         'drop' — какого уровня предметы сейчас падают (ilvl, tier — тир карт); 'needs' — нужды (стат с пределом);
         'slots' — {change, keep}: что искать в каждом слоте и где ловить; 'table' — последний скопированный предмет
-        (craftdesk.Desk.table_card); 'worn' — сколько слотов надето; 'statFill' — свойства игры с одним местом числа и знак их строки, как у
+        (craftdesk.Desk.table_card); 'mods' — его возможные свойства (modsref.block: что может появиться в префиксах и
+        суффиксах от сфер, сущностей и очернения; считаются вместе с «Верстаком», без Desk); 'worn' — сколько слотов надето; 'statFill' — свойства игры с одним местом числа и знак их строки, как у
         «Игры»: по ним ряды окна сравнения на «Верстаке» пишут значение на месте «#» (задание 2 stat-props)}. Считается из
         того же состояния, что «Игра» (v — оно уже собрано)."""
         rows = self.run_list()
         v = v if v is not None else self.view(lang, bosses=False)
         out = {'plans': self.plans_view(rows), 'runs': rows, 'hero': {'level': (v.get('hero') or {}).get('level')},
                'drop': None, 'needs': [], 'slots': {'change': [], 'keep': []}, 'table': None, 'worn': 0,
-               'statFill': dict(v.get('statFill') or {})}
+               'statFill': dict(v.get('statFill') or {}), 'mods': self.mods_card(lang)}
         args = self._desk_args.get(lang)
         if not args or not (self.catalog or {}).get('craft'):
             return out
@@ -5467,10 +5569,31 @@ class App:
 
     def _craft_text(self, lang, v=None):
         data = i18n.render(self.craft_view(lang, v), lang, self.names(lang), plain=True)
-        # задание 36: «Верстак» — в конце строки; голова — всё остальное — запоминается: из неё лёгкий шаг «Верстака»
-        head = json.dumps({k: x for k, x in data.items() if k != 'table'}, ensure_ascii=False)[:-1]
+        # задание 36: «Верстак» — в конце строки; голова — всё остальное — запоминается: из неё лёгкий шаг «Верстака».
+        # Возможные свойства (mods) — о том же предмете: тоже в конце, лёгкий шаг ставит их нового предмета
+        head = json.dumps({k: x for k, x in data.items() if k not in ('table', 'mods')}, ensure_ascii=False)[:-1]
         self._last_craft[lang] = (head, {})
-        return self._join(head, [('table', data.get('table'))])
+        return self._join(head, [('table', data.get('table')), ('mods', data.get('mods'))])
+
+    def mods_card(self, lang, icons=None):
+        """Карточка «Возможные свойства» предмета на столе (modsref.block) на языке lang: раз на предмет, каталог и язык —
+        тот же ответ полному проходу «Крафта» и его лёгкому шагу (лёгкий шаг новой копии считает её первым — полный проход
+        берёт готовую). icons — имена картинок, что лежат в папке (по умолчанию — набор «Крафта» последнего состояния, а
+        нет его — папка). Сбой расчёта — карточка без данных («nodata»), а «Верстак» и остальная страница — как были."""
+        item = self.desk
+        sign = (id(self.catalog), id(item), (item or {}).get('at'))
+        got = self._mods_mem.get(lang)
+        if got is not None and got[0] == sign:
+            return got[1]
+        if icons is None:
+            icons = (self._desk_kw.get(lang) or {}).get('icons')
+        try:
+            data = modsref.block(self.catalog, item, lang, icons if icons is not None else set(self.icon_names()))
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+            i18n.say(tr('Возможные свойства не посчитаны: %s') % e, flush=True)
+            data = {'dead': 'nodata', 'at': (item or {}).get('at')}
+        self._mods_mem[lang] = (sign, data)
+        return data
 
     def view(self, lang=i18n.SOURCE, bosses=True):
         # bosses — со строками опасности боссов (_boss_view); «Крафту» и «Надеть» нужно состояние без них
@@ -5538,6 +5661,10 @@ class App:
         icons = self.icon_names()
         have = set(icons)
         v['icons'] = [n for n in icons if not n.startswith(('art-', 'uniq-', 'skill-', 'sup-'))]
+        # умение от надетого предмета, которого нет в плане, — тоже своей группой, если оно постоянное (метка игры)
+        gems = gamedata.fact_index(self.catalog)['gems'] if self.catalog else {}
+        for x in v.get('itemSkills') or ():
+            x['persistent'] = bool((gems.get(x.get('skill')) or {}).get('persistent'))
         # Скопированная в игре вещь против своего слота; после «надеть» — что надето (wore: окно коротко говорит «НАДЕТО»).
         # У строки руки — правило рук (hands.py): встанет ли предмет в эту руку при том, что надето в другой.
         took = time.perf_counter()        # задание 36: cp.took — сколько миллисекунд считался ответ (для проб)
@@ -5706,9 +5833,10 @@ class App:
 
     def copy_key(self, craft=False):
         """Какая копия сейчас у окон: у «Игры» и окон над игрой — (at копии, at камня), у «Крафта» — (at предмета на
-        столе,). Новое at — новая копия: окну сначала лёгкий шаг."""
+        столе, at последнего «надеть»). Новое at — новая копия: окну сначала лёгкий шаг. «Надеть» — тоже: «Верстак»
+        сразу говорит «СЧИТАЮ», пока считается ответ о надетом (их слова 14.12: «нет индикации, что считается»)."""
         if craft:
-            return ((self.desk or {}).get('at'),)
+            return ((self.desk or {}).get('at'), (self.wore or {}).get('at'))
         return ((self.copied or {}).get('at'), (self.way or {}).get('at'))
 
     @staticmethod
@@ -5765,10 +5893,16 @@ class App:
         head, made = prev
         key = self.copy_key(True)
         if key not in made:
+            # после «надеть» предмета со стола шапка уже говорит «надет» (с копией после надевания at «надеть» позже)
+            worn = self.copied is None and (self.wore or {}).get('at', 0) >= (item.get('at') or 0)
+            names = set(self.icon_names())
             made[key] = self._join(head, [('table', i18n.render(
                 {'pending': True, 'name': item.get('name'), 'base': item.get('base'), 'rarity': item.get('rarity'),
-                 'ilvl': item.get('ilvl'), 'icon': gamedata.item_icon(self.catalog, item, set(self.icon_names())),
-                 'at': item.get('at')}, lang, self.names(lang), plain=True))])
+                 'ilvl': item.get('ilvl'), 'icon': gamedata.item_icon(self.catalog, item, names),
+                 'at': item.get('at'), 'worn': worn, 'jewel': bool(worn and (self.wore or {}).get('jewel'))},
+                lang, self.names(lang), plain=True)),
+                # возможные свойства нового предмета — сразу: счёт лёгкий (наборы страницы весов), ждать пути не нужно
+                ('mods', i18n.render(self.mods_card(lang, names), lang, self.names(lang), plain=True))])
         return made[key]
 
     def answer(self, data, lang):
@@ -6318,11 +6452,17 @@ def make_handler(app, port):
                     # какой атрибут взят в узле «Характеристика» у героя — выбор на карте дерева
                     ok = app.pick(req['pick'])
                 elif isinstance(req.get('off'), dict):
-                    # «Снять»: умение снимают на шаге, где план его снимает (или отметку убрали)
+                    # «Снять»: умение снимают на шаге, где план его снимает, или позже — из «Опаздываю» (или отметку убрали)
                     ok = app.take_off(req['off'])
+                elif isinstance(req.get('gemSockets'), dict):
+                    # сколько гнёзд открыто у камня умения: нажатие на гнездо или на сферу над закрытым гнездом
+                    ok = app.set_gem_sockets(req['gemSockets'])
                 elif isinstance(req.get('socket'), dict):
                     # камень поддержки в умении от надетого предмета, которого нет в плане (вставили или вынули)
                     ok = app.socket(req['socket'])
+                elif isinstance(req.get('gemLevel'), dict):
+                    # уровень камня умения в гнезде мета-умения: выбор в карточке на «Игре»
+                    ok = app.set_socket_gem_level(req['gemLevel'])
                 elif isinstance(req.get('atlasFrom'), dict):
                     # чей атлас продолжает герой: тот же, что у героя другого забега, или новый
                     ok = app.atlas_answer(req['atlasFrom'])

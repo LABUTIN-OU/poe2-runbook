@@ -106,6 +106,17 @@ button.add{border-color:#2f6e4c;color:#a9e2c2}
 .ssub{margin:2px 0 6px;font-size:13px;color:var(--muted)}
 .ssub b{color:var(--text);font-size:14px;font-weight:600}
 .ssep{margin:14px 0 4px;border-top:1px solid var(--line);padding-top:10px}
+/* Камни поддержки умения — по гнёздам: гнездо начинается чертой и подзаголовком «Гнездо N» (у первого черты нет);
+   стрелки гнезда — в одном столбце со стрелками камней (отступ — как у рамки камня, место кнопки «⋯» — пустое). */
+.ssep.sockh{margin:12px 0 4px;padding:8px 7px 0}
+.ssep.sockh.first{border-top:0;margin-top:0;padding-top:0}
+/* Список умений — группами (skillGroup): подзаголовок группы под чертой, как у гнезда; у первой группы черты нет. */
+.ssep.skg{margin:14px 0 6px;padding:8px 4px 0}
+.ssep.skg.first{border-top:0;margin-top:2px;padding-top:0}
+.ssep.skg .ssub{margin:0}
+.sockh .ssub{flex:1 1 auto;margin:0}
+.sockh .sock-sp{visibility:hidden}
+.grow .lab.suplv{flex:none;min-width:44px;text-align:right;font-size:12px}
 .sslot{display:flex;align-items:center;gap:10px;padding:3px 0}
 .sslot .ssn{flex:none;min-width:170px;text-align:left;border:0;background:none;color:var(--text);font-weight:600;padding:3px 0;font-size:14px}
 .sslot .ssn .car{display:inline-block;width:16px;color:var(--muted);font-weight:400}
@@ -145,6 +156,8 @@ button.add{border-color:#2f6e4c;color:#a9e2c2}
 .rstep.cd > .grow > .pk.nw{flex:0 1 310px}
 .rstep.cd.og > .grow > .pk.nw{flex:0 1 470px}
 .pk.nw input{font-weight:600}
+.rstep.cd > .grow > .nw-ro{flex:0 1 310px;min-width:140px;padding:6px 9px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gstep{margin-right:8px}
 .pk.nw .pk-list{min-width:380px}
 .adds.lmrow{position:relative}
 /* запись справочника игры на шаге: название — текстом (факт, а не поле), пометки — мелко */
@@ -179,7 +192,6 @@ button.add{border-color:#2f6e4c;color:#a9e2c2}
 .g.led > .gsub{padding-left:36px}
 input.num{width:74px}
 select.stat{flex:1 1 auto;min-width:140px;max-width:none}
-select.lv{flex:none;width:70px}
 .gdet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 14px;padding:8px 6px 4px 6px}
 .g.led > .gdet{padding-left:36px}
 .fld{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;align-items:center}
@@ -396,7 +408,6 @@ button.vtab.on{border-color:var(--accent);background:#1c2a40;color:var(--text);f
 .rstep.cd .rval textarea{min-height:32px;resize:vertical;display:block}
 .rstep.cd .g{background:var(--card)}
 .rstep.cd .grow > .lab.due{flex:none}
-.rstep.cd .rline.lvl + .fnd{padding-left:2px;margin:-2px 0 4px}
 /* справка игры о названной вещи: строка текста, а не поле — автор её не выбирает */
 .fact{padding:6px 0 5px;font-size:13px}
 .fact.none{color:var(--muted)}
@@ -411,7 +422,7 @@ button.vtab.on{border-color:var(--accent);background:#1c2a40;color:var(--text);f
 .rstep.cd > .cacts > .lab{margin-right:auto}
 /* Убрать — то же удаление: крестики и слово «Убрать» красные, как «Удалить». Правило стоит последним: у мелких
    кнопок (.mini) свой цвет задан раньше. */
-button[data-rnx],button[data-rtx],button[data-gx],button[data-sdlx],button[data-drop],button[data-lx],
+button[data-rnx],button[data-rtx],button[data-gx],button[data-sdlx],button[data-drop],
 button[data-tact="clear"],button[data-topt="del"],button[data-tattr="del"]{border-color:#8a3a30;color:var(--over-text)}
 /* Переключатель языка: кнопка с кодом текущего языка; под ней по нажатию — список языков, каждый своим названием. */
 .lang{position:relative;display:inline-flex;margin-left:auto;flex:none}
@@ -1829,6 +1840,10 @@ let STEPLIST = [];   // шаги маршрута, как они сейчас н
 const open = new Set();      // цели с раскрытыми подробностями
 const fresh = new Set();     // цели, созданные на странице и ещё не записанные: их id ещё называется по имени
 let asked = null;            // цель, удаление которой ждёт второго нажатия
+// Умения предметов и узлов восхождения, как их видит программа (granted.py): {id цели: {kind 'item' / 'node', by — что
+// даёт (нет — источника в плане нет), need, until — шаги от источника, auto — цели в файле нет, title, group}}. Шаги у них —
+// справка (их слова 2026-12-15: «когда надеть и снять отображать для справки у таких умений, но не позволять менять»).
+let GR = {};
 let moved = {};              // id целей, сменившиеся с прошлой перерисовки: прежний -> новый
 const openSteps = new Set(); // шаги маршрута с раскрытыми подробностями
 const freshSteps = new Set();// шаги, созданные на странице и ещё не записанные: их id ещё называется по зоне
@@ -2015,6 +2030,10 @@ function load() {
         S.ascendancy = {versions: vers((d.treePlan.ascendancy || {versions: []}).versions)};
       }
       if (d.goals) S.goals = JSON.parse(JSON.stringify(d.goals));     // цели — как в файле, со всеми их полями
+      // Шаги умения предмета или узла восхождения даёт источник: записанные раньше не в счёт и уходят из файла при первом
+      // сохранении билда
+      GR = d.granted || {};
+      if (d.goals) for (const g of S.goals) if (g.kind === 'skill' && GR[g.id]) { delete g.need; delete g.until; }
       if (d.goals && d.classes) PL = JSON.parse(JSON.stringify(d.slots || []));   // места игры, периоды — из целей
       // Заметки у умения и у того, что при нём (камень поддержки, уровень камня), нет — у них есть подсказка. На
       // странице забега заметку показывало только наведение мыши, а записана она была у одной цели из 56. Страница
@@ -2122,6 +2141,12 @@ const nameField = (kind, g, hint) => PICK.field(kind, g.id, {value: g.title || '
 // зоны; с запросом — ещё группы и базы остальных классов игры (cls: выбранный класс добавится в период). Умение — камни
 // умений, камень поддержки — камни поддержки. more — сколько не поместилось; taken — что в плане уже стоит (без выбора).
 const NAME_ROWS = 40;
+// Уникальный предмет, которым названа цель слота (D.classUniques): его строка списка названий или null.
+const uniqueRow = title => { for (const rows of Object.values(D.classUniques || {})) { const r = rows.find(x => x.name === title); if (r) return r; } return null; };
+// Строка уникального предмета в списке названий: «уникальный · база · даёт: умения» (своё умение предмета — с уровнем).
+const uniqueSub = r => [T('уникальный'), r.base ? showName(r.base) : '',
+  (r.grants || []).length ? T('даёт: {0}', r.grants.map(x => showName(x.name) + (x.level ? ' ' + T('{0} ур.', x.level) : '')).join(', ')) : '']
+  .filter(Boolean).join(' · ');
 function nameItems(pk) {
   const g = goal(pk.i);
   if (!g) return [];
@@ -2149,6 +2174,12 @@ function nameItems(pk) {
       const row = {name: r.name, sub: className(gearParts(r.gear)[0]) + drop(r)};
       if (used.has(r.name)) taken.push(Object.assign(row, {why: T('уже в этом периоде')})); else rows.push(row);
     }
+    // уникальные предметы классов периода — своей группой (их заметка 2026-12-16): база и что предмет даёт
+    for (const cls of mine) for (const r of (D.classUniques || {})[cls] || []) {
+      if (!hit(r.name)) continue;
+      const row = {name: r.name, grp: 'unique', sub: uniqueSub(r)};
+      if (used.has(r.name)) taken.push(Object.assign(row, {why: T('уже в этом периоде')})); else rows.push(row);
+    }
     // по запросу — и другие классы, но только те, что игра пускает в это место (кольцо в оружие не встанет)
     const may = new Set(slotClasses(sl));
     if (words.length) for (const cls of Object.keys(D.classBases || {})) {
@@ -2160,7 +2191,15 @@ function nameItems(pk) {
     const skill = pk.kind === 'ns';
     const used = new Set((skill ? S.goals.filter(x => x.kind === 'skill' && x !== g)
       : S.goals.filter(x => x.for === g.for && x !== g && !isLevel(x))).map(x => x.title));
-    for (const r of (skill ? D.gems.skills : D.gems.supports)) {
+    // гнездо мета-умения: сначала камни умений, которые оно принимает (по уровню огранки), — своей группой
+    if (!skill) for (const r of metaGems(goal(g.for))) {
+      if (!hit(r.name)) continue;
+      const row = {name: r.name, grp: 'skill', sub: r.level ? T('камень умения · с {0} уровня', r.level) : T('камень умения')};
+      if (used.has(r.name)) taken.push(Object.assign(row, {why: T('уже у этого умения')})); else rows.push(row);
+    }
+    // умение выбирают только из камней: это решение игрока; умения предметов и узлов восхождения приходят в план сами, с
+    // предметом или узлом (их слова 2026-12-15: «самому выбрать можно только то что получается из камней»)
+    for (const r of (skill ? D.gems.skills.filter(x => x.level >= 1) : D.gems.supports)) {
       if (!hit(r.name)) continue;
       const row = {name: r.name, sub: r.level ? (skill ? T('с {0} уровня камня', r.level) : T('из камня поддержки {0} уровня', r.level)) : ''};
       if (used.has(r.name)) taken.push(Object.assign(row, {why: skill ? T('уже в плане') : T('уже у этого умения')})); else rows.push(row);
@@ -2571,7 +2610,12 @@ function pickEntries(pk) {
   const more = items.more ? [{note: T('и ещё {0} — уточните запрос', items.more)}] : [];
   if (NK.has(pk.kind)) {
     // вещи игры, которыми можно назвать цель: название и мелко — справка игры; база другого класса — своей группой
-    const taken = items.taken || [], own = out.filter(x => !x.row.cls), other = out.filter(x => x.row.cls);
+    const taken = items.taken || [], all = out.filter(x => !x.row.cls), other = out.filter(x => x.row.cls);
+    // гнездо мета-умения: камни умений, которые оно принимает, — своей группой над камнями поддержки
+    const gems = all.filter(x => x.row.grp === 'skill'), uniq = all.filter(x => x.row.grp === 'unique'),
+      sups = all.filter(x => x.row.grp !== 'skill' && x.row.grp !== 'unique');
+    const own = gems.length ? [{group: T('камни умений — их принимает это мета-умение')}].concat(gems, sups.length ? [{group: T('камни поддержки')}] : [], sups)
+      : sups.concat(uniq.length ? [{group: T('уникальные')}] : [], uniq);
     const named = pk.kind === 'nb' ? goal(pk.i) : null, fam = named ? familyOf({title: pk.q}, slotOf(named.slot)) : [];
     const none = pk.kind === 'nb' ? (fam.length ? T('точной базы с таким названием нет — так называются {0}: подойдёт любая', familyText(fam))
         : T('базы с таким названием в данных игры нет — название останется как набрано'))
@@ -2915,11 +2959,12 @@ const slug = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^
 // английское имя из названия вида «Русское (English)» — по нему называется id новой цели
 const engOf = title => { const m = /\(([^()]*)\)[^()]*$/.exec(title || ''); return m ? m[1] : ''; };
 const lastOf = pred => { let last = null; for (const g of S.goals) if (pred(g)) last = g; return last; };
-// Порядок замен — порядок маршрута, тот же, что у программы (ladders.order): цели одного носителя (период слота, умение
-// с камнями поддержки) встают на свои же места списка — по сроку. Ступени части (стат периода, гнездо умения, предметы
-// периода) — по сроку; без срока — после всех со сроком; при одном сроке у целей по стату меньшее число раньше; дальше —
-// как записаны. Части носителя — по первому сроку своих ступеней (так нумеруются гнёзда), у слота предметы — перед
-// статами. Уровень камня — по уровню (у программы так же). В файле цели остаются в порядке добавления.
+// Порядок замен — тот же, что у программы (ladders.order): цели одного носителя (период слота, умение с камнями
+// поддержки) встают на свои же места списка. У слота — порядок маршрута: ступени части (стат периода, предметы периода)
+// — по сроку; без срока — после всех со сроком; при одном сроке у целей по стату меньшее число раньше; дальше — как
+// записаны; части — по первому сроку своих ступеней, предметы — перед статами. У умения — порядок самого плана (их
+// решение 2026-12-15: камни поддержки — по важности, а не по шагам): гнёзда — по месту первого своего камня в списке,
+// камни гнезда — как записаны; порядок ставят стрелки гнезда и камня (moveSocket, moveSupport).
 function ordered(list) {
   const at = new Map(), end = STEPLIST.length;
   STEPLIST.forEach((s, i) => { if (!at.has(s.id)) at.set(s.id, i); });
@@ -2937,13 +2982,13 @@ function ordered(list) {
     const head = new Map();        // часть -> [первый срок её ступеней, место первой её цели в списке]
     for (const p of ps) { const k = part(list[p]), d = due(list[p]), was = head.get(k); head.set(k, was ? [Math.min(was[0], d), was[1]] : [d, p]); }
     const key = p => { const g = list[p], k = part(g);
+      if (h.startsWith('skill|')) return [head.get(k)[1], p];
       return (h.startsWith('slot|') && k === null ? [0, 0, 0] : [1].concat(head.get(k))).concat([due(g), num(g), p]); };
     const cmp = (a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
     ps.slice().sort(cmp).forEach((q, i) => { out[ps[i]] = list[q]; });
   }
   return out;
 }
-const levelOrder = list => list.slice().sort((a, b) => (+a.title || 0) - (+b.title || 0));
 
 // На какой вкладке цель: вещи — у слота, камни — у умения (само умение и всё, что при нём), прочее — остальное.
 function tabOf(g) {
@@ -3045,19 +3090,58 @@ function addSupport(sk, rung) {
   insertAfter(after, g);
   open.delete(g.id);        // поддержку называют прямо в строке: её подробности сами не раскрываются
 }
-function freeLevels(sk, self) {
-  const used = new Set(kids(sk.id).filter(g => isLevel(g) && g !== self).map(g => +g.title));
+// Гнёзда умения в порядке плана (ordered): [{part, list — камни гнезда по порядку}]. Камни одного гнезда (part) сменяют
+// друг друга; камень без part — сам себе гнездо.
+function skillSockets(sk) {
   const out = [];
-  for (let n = (gemStart(sk) || 1) + 1; n <= (D.gemLevels || 20); n++) if (!used.has(n)) out.push(n);
+  for (const g of ordered(S.goals).filter(x => x.for === sk.id && !isLevel(x))) {
+    let so = g.part ? out.find(x => x.part === g.part) : null;
+    if (!so) out.push(so = {part: g.part, list: []});
+    so.list.push(g);
+  }
   return out;
 }
-function addLevel(sk) {
-  const mine = kids(sk.id).filter(isLevel), top = Math.max(gemStart(sk) || 1, ...mine.map(g => +g.title || 0));
-  const free = freeLevels(sk), n = free.find(x => x > top) || free[0];
-  if (!n) { msg = {ok: false, text: T('все уровни камня уже названы')}; return; }
-  open.delete(insertAfter(mine[mine.length - 1] || lastOf(g => g.for === sk.id) || sk,
-    mk({id: levelId(sk, n), kind: 'gem', group: sk.group, part: 'level', title: String(n), for: sk.id})).id);
+// Новый порядок камней умения ложится на те же места списка целей, которые они занимали: гнёзда идут подряд, в файле —
+// в том же порядке, в каком их показывает страница.
+const reSockets = (so, next) => place(so.flatMap(x => x.list), next.flatMap(x => x.list));
+// Стрелка гнезда: всё гнездо (с заменами) — выше или ниже соседнего.
+function moveSocket(sk, k, dir) {
+  if (!sk) return;
+  const so = skillSockets(sk), j = k + dir;
+  if (!so[k] || !so[j]) return;
+  const next = so.slice();
+  [next[k], next[j]] = [next[j], next[k]];
+  reSockets(so, next);
 }
+// Стрелка камня: камень — выше или ниже внутри своего гнезда.
+function moveSupport(g, dir) {
+  const sk = g && goal(g.for);
+  if (!sk) return;
+  const so = skillSockets(sk), k = so.findIndex(x => x.list.includes(g));
+  if (k < 0) return;
+  const list = so[k].list.slice(), i = list.indexOf(g), j = i + dir;
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  const next = so.slice();
+  next[k] = {part: so[k].part, list};
+  reSockets(so, next);
+}
+// Уровень камня поддержки — из неогранённого камня поддержки какого уровня его делают (данные игры); название не из
+// игры — уровня нет.
+const supLevelOf = g => { const r = ((D.gems || {}).supports || []).find(x => x.name === g.title); return r && r.level ? r.level : null; };
+// Мета-умение (их тема 2026-12-15: «богохульство там первый камень путы времени»): в его гнёзда вставляют и камни умений —
+// какие, говорит игра (gemFacts.accepts — английские имена, по уровню огранки). Камень гнезда, который игра туда пускает, —
+// камень умения: у него не уровень поддержки, а уровень, с которого его огранивают.
+const metaAccepts = sk => { const f = sk && gemFact(sk); return f && f.accepts && f.accepts.length ? f.accepts : null; };
+const metaGems = sk => (metaAccepts(sk) || []).map(en => ((D.gems || {}).skills || []).find(x => engExact(x.name) === en)).filter(Boolean);
+const socketGemOf = g => { const acc = metaAccepts(goal(g.for)), en = engExact(g.title);
+  if (!acc || !acc.includes(en)) return null;
+  return ((D.gems || {}).skills || []).find(x => engExact(x.name) === en) || {name: g.title, level: 0}; };
+const supLevelLab = g => { const sg = socketGemOf(g);
+  if (sg) return `<span class="lab suplv"${sg.level ? ` title="${esc(T('камень умения: его огранивают с {0} уровня', sg.level))}"` : ''}>` +
+    `${esc(sg.level ? T('камень умения · с {0} ур.', sg.level) : T('камень умения'))}</span>`;
+  const n = supLevelOf(g);
+  return `<span class="lab suplv"${n ? ` title="${esc(T('из камня поддержки {0} уровня', n))}"` : ''}>${n ? T('ур.') + ' ' + n : ''}</span>`; };
 // Новая цель слота встаёт за последней целью своего периода (use — шаг его начала, пусто — с начала забега), а нет
 // их — за последней целью слота; вещей в билде ещё нет — в начало списка, перед камнями.
 function intoSlot(slot, use, g, basesOnly) {
@@ -3097,12 +3181,20 @@ function removeGoal(g) {
   for (const id of drop) { open.delete(id); fresh.delete(id); }
   asked = null;
 }
+// Стрелка умения: выше или ниже соседа по своей группе (skillGroup). Умение идёт мимо умений других групп по одному —
+// тем же обменом блоками (умение и всё, что при нём), что у соседних, — пока не минует соседа своей группы.
 function moveSkill(sk, dir) {
-  const skills = S.goals.filter(g => g.kind === 'skill'), other = skills[skills.indexOf(sk) + dir];
-  if (!other) return;
-  const block = s => [s].concat(kids(s.id));
-  const a = block(dir < 0 ? other : sk), b = block(dir < 0 ? sk : other);       // сейчас a стоит раньше b
-  place(a.concat(b), b.concat(a));
+  const group = skillGroup(sk), block = s => [s].concat(kids(s.id));
+  const mates = S.goals.filter(g => g.kind === 'skill' && skillGroup(g) === group);
+  const target = mates[mates.indexOf(sk) + dir];
+  if (!target) return;
+  for (;;) {
+    const skills = S.goals.filter(g => g.kind === 'skill'), other = skills[skills.indexOf(sk) + dir];
+    if (!other) return;
+    const a = block(dir < 0 ? other : sk), b = block(dir < 0 ? sk : other);       // сейчас a стоит раньше b
+    place(a.concat(b), b.concat(a));
+    if (other === target) return;
+  }
 }
 
 // Название выбрано или набрано: у базы предмета из данных игры берётся рисунок (что это за предмет — класс и род
@@ -3128,6 +3220,8 @@ function titled(g) {
 function spanText(g, base) {
   const out = [];
   if (g.from && !g.for) out.push(T('искать с «') + stepName(g.from) + '»');
+  // камень поддержки со сроком (он в «⋯»): срок виден и у закрытой строки
+  if (g.kind === 'support' && g.need) out.push(T('вставить «') + stepName(g.need) + '»');
   if (g.until && !(base && base.until === g.until)) out.push(T('снять «') + stepName(g.until) + '»');
   if (g.hero && !g.for) out.push(T('с {0} ур. героя', g.hero));
   return out.join(' · ');
@@ -3160,7 +3254,7 @@ function goalRow(g, o = {}) {
   return `<div class="g${isOpen ? ' open' : ''}${o.head ? ' head' : ''}${o.lead != null ? ' led' : ''}"><div class="grow">` +
     (o.lead != null ? `<span class="lead"${o.leadTip ? ` title="${esc(o.leadTip)}"` : ''}>${o.lead}</span>` : '') + what +
     (o.due ? `<span class="lab due">${o.due}</span>` : '') +
-    stepSel(g, 'need', T('без срока'), 'need') + (o.tools != null ? `<span class="tools">${o.tools}</span>` : '') +
+    (o.mid != null ? o.mid : stepSel(g, 'need', T('без срока'), 'need')) + (o.tools != null ? `<span class="tools">${o.tools}</span>` : '') +
     `<button data-more="${g.id}" title="${T('Подробности')}">${isOpen ? '▾' : '⋯'}</button>` +
     '</div>' + (sub && !isOpen ? `<div class="gsub" title="${esc(sub)}">${esc(sub)}</div>` : '') + fndBox(g.id) +
     (isOpen ? o.detail(g, o) : '') + '</div>';
@@ -3226,12 +3320,17 @@ function familyFact(rows, grp) {
 // Что об умении записано — одной строкой у его названия, в порядке карточки: на каком шаге его надеть,
 // на каком снять, сколько при нём поддержек и уровней камня.
 function skillHow(sk) {
-  const ch = kids(sk.id), lv = ch.filter(isLevel).length, sup = ch.length - lv;
-  return [sk.need ? T('надеть «') + stepName(sk.need) + '»' : T('без срока'),
-    sk.until ? T('снять «') + stepName(sk.until) + '»' : '',
-    giverOf(sk) ? T('даёт предмет') : '',
+  const ch = kids(sk.id), lv = ch.filter(isLevel).length, gems = ch.filter(x => !isLevel(x) && socketGemOf(x)).length,
+    sup = ch.length - lv - gems, gv = GR[sk.id];
+  // у умения предмета или узла восхождения шаги — от источника
+  const steps = gv ? [gv.need ? T('надеть «') + stepName(gv.need) + '»' : '', gv.until ? T('снять «') + stepName(gv.until) + '»' : '',
+    gv.kind === 'node' ? T('даёт узел восхождения') : T('даёт предмет')]
+    : [sk.need ? T('надеть «') + stepName(sk.need) + '»' : T('без срока'), sk.until ? T('снять «') + stepName(sk.until) + '»' : '',
+      giverOf(sk) ? T('даёт предмет') : ''];
+  return steps.concat([
+    gems ? gems + ' ' + plural(gems, 'камень умения', 'камня умения', 'камней умения') : '',
     sup ? sup + ' ' + plural(sup, 'камень поддержки', 'камня поддержки', 'камней поддержки') : '',
-    lv ? lv + ' ' + plural(lv, 'уровень камня', 'уровня камня', 'уровней камня') : ''].filter(Boolean).join(' · ');
+    lv ? lv + ' ' + plural(lv, 'уровень камня', 'уровня камня', 'уровней камня') : '']).filter(Boolean).join(' · ');
 }
 // Замечания проверки об умении и обо всём, что при нём, — под его строкой, пока карточка свёрнута: что не так,
 // видно, не раскрывая её. В раскрытой карточке каждое замечание стоит у своей цели.
@@ -3248,20 +3347,52 @@ const seekRow = g => `<div class="rline"><span class="lab">${T('с')}</span>${st
   `<span class="lab">${T('с уровня героя')}</span>${inp(g, 'hero', {num: true})}</div>`;
 // Тире между началом периода слота и его концом («Носят»): что это за промежуток, говорит имя строки.
 const DASH = '<span class="lab">—</span>';
-// «Снять»: на этом шаге цель снимают — после него страница забега убирает её без опоздания.
-// Пустой вариант говорит сам за себя.
+// «Снять»: на этом шаге цель снимают. Умение и камень поддержки, которые у героя есть, страница забега после этого шага
+// держит в «Опаздываю», пока игрок их не снимет; прочее (запас, ресурс) уходит без опоздания. Пустой вариант говорит сам
+// за себя.
 const untilRow = g => `<div class="rline">${stepSel(g, 'until', T('не снимать'), 'need')}</div>`;
 const noteArea = g => `<textarea data-id="${g.id}" data-f="note" rows="${g.note ? 2 : 1}">${esc(g.note || '')}</textarea>`;
 // Строка «Из игры» умения: с какого уровня камня его делают или какой предмет его даёт. Это текст, не поля.
 // Игра умения не знает (название не из данных) — стартовый уровень камня называет автор: от него идут уровни камня.
+// Предел уровня врагов камня (их заметка 2026-12-16): проклятие «не накладывается на врагов выше N уровня», N задаёт
+// уровень камня (gemFacts.enemyCap — по уровням, 0 — нет; так же «Морозная бомба» и «Гроза»). Строкой «Из игры»: слова
+// игры на уровне, с которого камень огранивают, и с какого уровня предела нет.
+const capWords = (kind, n) => kind === 'exposure' ? T('Не может накладывать восприимчивость на врагов выше {0} уровня', n)
+  : kind === 'wet' ? T('Не может накладывать Промокание на врагов выше {0} уровня', n)
+  : T('Проклятие не накладывается на врагов выше {0} уровня', n);
+function capFact(f, start, name) {
+  const cap = f && f.enemyCap, levels = (cap && cap.levels) || [];
+  if (!levels.length) return '';
+  const from = Math.max(1, start || 1), at = levels[from - 1];
+  if (!at) return '';
+  const free = levels.findIndex((v, i) => i >= from && !v);
+  const line = capWords(cap.kind, at) + ' — ' + T('на {0}-м уровне камня', from) + '; ' +
+    (free >= 0 ? T('предел растёт с уровнем камня, с {0}-го — на всех', free + 1) : T('предел растёт с уровнем камня'));
+  return `<div class="fact">${esc((name ? name + ': ' : '') + line)}</div>`;
+}
+// Мета-умение — строкой «Из игры»: в его гнёзда вставляют и камни умений — какие, называет игра (их имена на языке
+// страницы; много — первые и «и ещё N»). Камень умения в гнезде с пределом уровня врагов — своей строкой.
+function metaFact(sk) {
+  const list = metaGems(sk);
+  if (!list.length) return '';
+  const caps = kids(sk.id).filter(g => !isLevel(g) && socketGemOf(g)).map(g => {
+    const sg = socketGemOf(g);
+    return capFact((D.gemFacts || {})[engExact(g.title)], sg.level, showName(g.title).replace(/\s*\([^()]*\)\s*$/, ''));
+  }).join('');
+  const names = list.map(r => showName(r.name).replace(/\s*\([^()]*\)\s*$/, ''));
+  const shown = names.length > 6 ? names.slice(0, 5).join(', ') + ' ' + T('и ещё {0}', names.length - 5) : names.join(', ');
+  return `<div class="fact">${esc(T('мета-умение: в его гнёзда вставляют камни умений — {0}; камни поддержки в нём действуют на них', shown))}</div>` + caps;
+}
 function skillFactRow(sk) {
   const f = gemFact(sk), giver = giverOf(sk);
   const own = ('<div class="rline"><span class="lab" title="' + T('Игра этого не говорит — назовите сами, если планируете уровни камня этого умения') + '">' + T('стартовый уровень камня') + '</span>') +
     inp(sk, 'gemFrom', {num: true}) + '</div>';
   if (!f) return ('<div class="fact none">' + T('умения с таким названием в данных игры нет') + '</div>') + own;
-  if (f.level >= 1) return `<div class="fact">${T('камень умения · с {0} уровня камня', f.level)}</div>`;
-  const bases = f.bases || [];
+  if (f.level >= 1) return `<div class="fact">${T('камень умения · с {0} уровня камня', f.level)}</div>` + capFact(f, f.level) + metaFact(sk);
+  // базы и уникальные предметы, которые дают умение; предмет плана, от которого умение приходит само (granted.py), — им
+  const bases = (f.bases || []).concat(f.uniques || []), gv = GR[sk.id];
   const line = giver ? (T('умение даёт предмет плана —') + ' ') + goalLabel(giver.id)
+    : gv && gv.kind === 'item' && gv.by ? (T('умение даёт предмет плана —') + ' ') + showName(gv.by)
     : bases.length ? (T('умение даёт предмет:') + ' ') + bases.slice(0, 3).join(', ') + (bases.length > 3 ? ' ' + T('и ещё {0}', bases.length - 3) : '') + (' ' + T('— в плане такого предмета нет'))
     : T('камня у этого умения нет: его даёт восхождение') +
       (f.sockets ? ' · ' + T('3-е гнездо — с {0} уровня, 4-е — с {1}, 5-е — с {2}', f.sockets['3'], f.sockets['4'], f.sockets['5']) : '');
@@ -3273,6 +3404,9 @@ function skillFactRow(sk) {
 function spiritFact(sk) {
   const r = SP && SP[sk.id];
   if (!r || r.game == null) return '';
+  // «Богохульство» — за каждое проклятие в своих гнёздах (данные игры); сколько их по плану стоит сразу — числом
+  if (r.perCurse) return r.curses ? T('занимает {0} духа за каждое проклятие в гнёздах · по плану — {1} духа', r.perCurse, r.at)
+    : T('занимает {0} духа за каждое проклятие в гнёздах', r.perCurse);
   const out = [];
   if (r.free) out.push(T('первые {0} {1} — без духа', r.free, plural(r.free, 'приспешник', 'приспешника', 'приспешников')));
   // у умения, где каждый приспешник занимает свою цену, справка — за одного (сколько их, говорит строка «Сколько»)
@@ -3321,42 +3455,43 @@ function paintSpirit() {
 // только наведение мыши. Снимают камень вместе с умением; строка «Снять» появляется, только если у камня
 // записан другой шаг, — чтобы это было видно и можно было исправить.
 function supDetail(g, o) {
-  const ask = asked === g.id, sk = o.base || {};
+  const ask = asked === g.id, sk = o.base || {}, meta = !!metaAccepts(sk);
   const own = !!g.until && g.until !== (sk.until || '');
   return '<div class="gdet rows">' +
-    (own ? cardRow(T('Снять'), T('У этого камня поддержки записан свой шаг, не как у умения: на нём камень снимают, после него страница «Игра» его убирает без опоздания'), untilRow(g)) : '') +
+    // срок — только если камень нужен к шагу; без срока его ставят по порядку гнёзд, когда он есть
+    cardRow(T('Вставить'), T('К концу этого шага камень должен стоять: после него «Игра» покажет опоздание. Без срока камень ставят по порядку гнёзд, когда он есть'),
+      `<div class="rline">${stepSel(g, 'need', T('без срока'), 'need')}</div>`) +
+    (own ? cardRow(T('Снять'), T('У этого камня поддержки записан свой шаг, не как у умения: на нём камень снимают; не снятый вовремя «Игра» держит в «Опаздываю», пока игрок его не снимет'), untilRow(g)) : '') +
     // действия над поддержкой — справа внизу: замена (поддержка, которая позже встанет в это же гнездо) и удаление
-    `<div class="cacts"><button class="add" data-add="rung:${g.id}" title="${T('Камень поддержки, который позже встанет в это же гнездо вместо этого: строкой со стрелкой под последним камнем гнезда')}">${T('Добавить замену')}</button>` +
-    `<button class="${ask ? 'ask' : ''}" data-rm="${g.id}">${ask ? T('точно удалить камень поддержки?') : T('Удалить камень поддержки')}</button></div></div>`;
+    `<div class="cacts"><button class="add" data-add="rung:${g.id}" title="${meta ? T('Камень, который позже встанет в это же гнездо вместо этого: строкой под последним камнем гнезда') : T('Камень поддержки, который позже встанет в это же гнездо вместо этого: строкой со стрелкой под последним камнем гнезда')}">${T('Добавить замену')}</button>` +
+    `<button class="${ask ? 'ask' : ''}" data-rm="${g.id}">${meta ? (ask ? T('точно удалить камень?') : T('Удалить камень')) : ask ? T('точно удалить камень поддержки?') : T('Удалить камень поддержки')}</button></div></div>`;
 }
 function skillCard(sk, i, n) {
-  const isOpen = open.has(sk.id), line = skillHow(sk);
-  const head = '<div class="grow">' + nameField('ns', sk, T('умение: название…')) +
+  const isOpen = open.has(sk.id), line = skillHow(sk), gv = GR[sk.id];
+  // название умения предмета или узла восхождения даёт игра: оно приходит само — его не выбирают
+  const name = gv ? `<span class="nw-ro" data-sk="${esc(sk.id)}" title="${esc(T('Это умение приходит само с предметом или узлом восхождения плана — название даёт игра'))}">` +
+    `${esc(showName(sk.title || ''))}</span>` : nameField('ns', sk, T('умение: название…'));
+  const head = '<div class="grow">' + name +
     `<span class="how" title="${esc(line)}">${esc(line)}</span>` +
     `<span class="tools"><button data-mv="${sk.id}:-1"${i ? '' : ' disabled'} title="${T('Выше')}">↑</button>` +
     `<button data-mv="${sk.id}:1"${i < n - 1 ? '' : ' disabled'} title="${T('Ниже')}">↓</button></span>` +
     `<button data-more="${sk.id}" title="${T('Подробности')}">${isOpen ? '▾' : '⋯'}</button></div>`;
   if (!isOpen) return `<div class="rstep cd">${head}<div class="fnd" data-fnds="${esc(sk.id)}">${fndSkill(sk.id)}</div></div>`;
-  // по порядку замен (ordered): гнёзда — по первому сроку своих камней, замены в гнезде — по сроку; уровни — по уровню
-  const ch = ordered(S.goals).filter(g => g.for === sk.id), levels = levelOrder(ch.filter(isLevel)), sups = ch.filter(g => !isLevel(g));
-  // гнездо — поддержки с одной частью (part): замены, сменяющие друг друга
-  const sockets = [];
-  for (const g of sups) {
-    let so = g.part ? sockets.find(x => x.part === g.part) : null;
-    if (!so) sockets.push(so = {part: g.part, list: []});
-    so.list.push(g);
-  }
+  // гнёзда — в порядке плана (ordered): гнездо начинается чертой и подзаголовком «Гнездо N» со стрелками гнезда, камни
+  // гнезда — строками со своими стрелками (внутри гнезда); у камня на месте срока — его уровень, срок — в «⋯»
+  const sockets = skillSockets(sk), levels = kids(sk.id).filter(isLevel), sups = sockets.flatMap(x => x.list), meta = !!metaAccepts(sk);
   let rows = '';
-  sockets.forEach((so, k) => so.list.forEach((g, j) => {
-    rows += goalRow(g, {base: sk, lead: j ? '→' : k + 1, leadTip: j ? T('Замена: встанет в это же гнездо вместо камня поддержки выше') : (T('Гнездо') + ' ') + (k + 1),
-      names: 'nu', ph: T('камень поддержки: название…'), due: T('вставить'), detail: supDetail});
-  }));
-  // уровень камня — одна строка: уровень и не позже какого шага; подробностей за «⋯» у него нет
-  const lv = levels.map(g => `<div class="rline lvl" data-anchor="${g.id}"><select class="lv" data-id="${g.id}" data-f="level">` +
-    (freeLevels(sk, g).includes(+g.title) ? [] : [g.title]).concat(freeLevels(sk, g))
-      .map(x => `<option${String(x) === g.title ? ' selected' : ''}>${esc(x)}</option>`).join('') + '</select>' +
-    `<span class="lab">${T('не позже')}</span>${stepSel(g, 'need', T('без срока'), 'need')}` +
-    `<button data-lx="${g.id}" title="${T('Убрать уровень камня')}">×</button></div>${fndBox(g.id)}`).join('');
+  sockets.forEach((so, k) => {
+    rows += `<div class="ssep sockh${k ? '' : ' first'}"><div class="grow"><span class="ssub">${T('Гнездо')} ${k + 1}</span>` +
+      `<span class="tools"><button data-smv="${sk.id}:${k}:-1"${k ? '' : ' disabled'} title="${T('Гнездо выше')}">↑</button>` +
+      `<button data-smv="${sk.id}:${k}:1"${k < sockets.length - 1 ? '' : ' disabled'} title="${T('Гнездо ниже')}">↓</button></span>` +
+      '<button class="sock-sp" tabindex="-1" aria-hidden="true">⋯</button></div></div>';
+    so.list.forEach((g, j) => {
+      rows += goalRow(g, {base: sk, names: 'nu', ph: meta ? T('камень: название…') : T('камень поддержки: название…'), mid: supLevelLab(g), detail: supDetail,
+        tools: `<button data-gmv="${g.id}:-1"${j ? '' : ' disabled'} title="${T('Выше')}">↑</button>` +
+          `<button data-gmv="${g.id}:1"${j < so.list.length - 1 ? '' : ' disabled'} title="${T('Ниже')}">↓</button>`});
+    });
+  });
   const ask = asked === sk.id, nl = levels.length, ns = sups.length;
   const loss = [ns ? ns + ' ' + plural(ns, 'камнем поддержки', 'камнями поддержки', 'камнями поддержки') : '',
     nl ? nl + ' ' + plural(nl, 'уровнем камня', 'уровнями камня', 'уровнями камня') : ''].filter(Boolean).join((' ' + T('и') + ' '));
@@ -3364,21 +3499,90 @@ function skillCard(sk, i, n) {
     cardRow(T('Из игры'), T('Что об умении знает игра. Это справка: автор её не выбирает'), skillFactRow(sk) + spiritBox(sk)) +
     spiritRow(sk) + countRow(sk) +
     // два шага автора: на каком умение надевают и на каком снимают. С какого шага его ждут, считает программа:
-    // это тот же шаг, раньше план его не ждёт
-    cardRow(T('Надеть'), T('На этом шаге умение надевают: к концу шага оно должно быть у героя, после — горит опозданием. Раньше страница «Игра» его не ждёт, но надеть раньше можно. Камни поддержки и уровни камня начинают с ним'),
+    // это тот же шаг, раньше план его не ждёт. У умения предмета или узла восхождения шаги даёт источник — справкой
+    (gv ? givenRows(gv) : cardRow(T('Надеть'), T('На этом шаге умение надевают: к концу шага оно должно быть у героя, после — горит опозданием. Раньше страница «Игра» его не ждёт, но надеть раньше можно. Камни поддержки и уровни камня начинают с ним'),
       `<div class="rline">${stepSel(sk, 'need', T('без срока'), 'need')}</div>`) +
-    cardRow(T('Снять'), T('На этом шаге умение снимают: после него страница «Игра» убирает его вместе с камнями поддержки и уровнями камня, без опоздания'),
-      untilRow(sk)) +
-    cardRow(T('Камни поддержки'), T('Камни поддержки по гнёздам умения: номер — гнездо, стрелка — замена в том же гнезде. У каждого — на каком шаге его вставляют. Гнёзда и замены стоят по этим шагам, как на маршруте'),
-      rows + `<div class="adds"><button class="add" data-add="support:${sk.id}">${T('Добавить камень поддержки')}</button></div>`) +
-    (gemStart(sk) || nl ? cardRow(T('Уровень камня'), T('Какой уровень камня умения нужен и к концу какого шага. Хватит ли герою атрибутов, программа проверяет сама: нехватка — строкой под уровнем'),
-      lv + `<div class="adds"><button class="add" data-add="level:${sk.id}"${gemStart(sk) ? '' : (' disabled title="' + T('Стартовый уровень камня неизвестен: игра его не говорит и в строке «Из игры» он не назван') + '"')}>${T('Улучшить камень умения')}</button></div>`) : '') +
-    // действие над самой карточкой — не поле: отдельной строкой справа
-    `<div class="cacts"><button class="${ask ? 'ask' : ''}" data-rm="${sk.id}">${ask ? T('точно удалить умение') + (loss ? (' ' + T('вместе с') + ' ') + loss : '') + '?' : T('Удалить умение')}</button></div></div>`;
+    cardRow(T('Снять'), T('На этом шаге умение снимают вместе с его камнями поддержки и уровнями камня. «Игра» говорит «снять» на этом шаге, а не снятое вовремя держит в «Опаздываю», пока игрок его не снимет'),
+      untilRow(sk))) +
+    (meta ? cardRow(T('Гнёзда'), T('Гнёзда мета-умения по порядку: выше — важнее. В них вставляют камни умений, которые это мета-умение принимает, и камни поддержки — они действуют на эти умения. Камни одного гнезда сменяют друг друга: сначала верхний, потом следующие. Стрелки гнезда переносят его целиком, стрелки камня — внутри гнезда. Срок камню ставят в «⋯», только если он нужен к шагу'),
+      rows + `<div class="adds"><button class="add" data-add="support:${sk.id}">${T('Добавить в гнездо')}</button></div>`)
+    : cardRow(T('Камни поддержки'), T('Камни поддержки по гнёздам, по порядку: выше — важнее. Камни одного гнезда сменяют друг друга: сначала верхний, потом следующие. Стрелки гнезда переносят его целиком, стрелки камня — внутри гнезда. Срок камню ставят в «⋯», только если он нужен к шагу'),
+      rows + `<div class="adds"><button class="add" data-add="support:${sk.id}">${T('Добавить камень поддержки')}</button></div>`)) +
+    // действие над самой карточкой — не поле: отдельной строкой справа. Умение предмета или узла, которые в плане есть, не
+    // удаляют: оно уйдёт само вместе с предметом или узлом
+    (gv && gv.by ? '</div>' : `<div class="cacts"><button class="${ask ? 'ask' : ''}" data-rm="${sk.id}">${ask ? T('точно удалить умение') + (loss ? (' ' + T('вместе с') + ' ') + loss : '') + '?' : T('Удалить умение')}</button></div></div>`);
+}
+// Шаги умения предмета или узла восхождения — справкой, не полями: их даёт источник (granted.py). Источника в плане нет —
+// так и сказано (что править, говорит проверка билда).
+function givenRows(gv) {
+  const item = gv.kind !== 'node', by = showName(gv.by || '');
+  const tip = item ? T('Шаги даёт предмет: умение есть, пока предмет надет. Другой шаг — другой предмет или другой его срок в плане')
+    : T('Шаги даёт узел восхождения: умение есть, пока узел взят. Другой шаг — другая версия восхождения в плане');
+  if (!gv.by) return cardRow(T('Надеть'), tip, `<div class="fact none">${esc(item ? T('в плане нет предмета, который даёт это умение') : T('по плану этот узел не берут'))}</div>`);
+  const line = (step, why) => `<div class="rline"><span class="gstep">${esc(step)}</span>${why ? `<span class="lab">${esc(why)}</span>` : ''}</div>`;
+  return cardRow(T('Надеть'), tip, line('«' + stepName(gv.need) + '»', item ? T('надевают «{0}»', by) : T('берут узел «{0}»', by))) +
+    cardRow(T('Снять'), tip, gv.until ? line('«' + stepName(gv.until) + '»', item ? T('снимают «{0}»', by) : T('узел «{0}» больше не берут', by))
+      : line(T('не снимают'), ''));
+}
+// Откуда умение — те же группы, что на «Игре» (их слова 2026-12-15: «да, и в редакторе»): умения от камней — обычные,
+// потом «Постоянное»; умения от восхождения; умения от предметов. По справке игры (gem_facts): камню восхождения в данных
+// стоит пометка восхождения, умению предмета камня нет (уровень 0), а дают его базы; название не из игры — умение камня.
+function skillGroup(sk) {
+  const f = gemFact(sk), gv = GR[sk.id];
+  if (f && f.level < 1 && f.ascendancy) return 'hero';
+  // умение предмета: его дают базы или уникальные предметы (их заметка 2026-12-16), или оно пришло от предмета плана
+  if (f && f.level < 1 && ((f.bases || []).length || (f.uniques || []).length || giverOf(sk) || (gv && gv.kind === 'item'))) return 'item';
+  return f && f.persistent ? 'lasting' : 'gem';
+}
+const SKILL_GROUPS = ['gem', 'lasting', 'hero', 'item'];
+// Список умений группами: группа начинается чертой и подзаголовком (у первой группы без подзаголовка черты нет), как
+// гнёзда в карточке умения; внутри группы — порядок плана, стрелки двигают умение внутри его группы (moveSkill).
+// Умения, какими их показывает список: записанные и умения предметов и узлов восхождения, которых в файле ещё нет
+// (granted.py: auto) — в своей группе после записанных. В план такое умение записывается, когда у него появится что-то от
+// автора: место в списке (стрелка) или камень поддержки (materialize).
+function shownSkills() {
+  const skills = S.goals.filter(g => g.kind === 'skill'), have = new Set(skills.map(g => g.id));
+  return skills.concat(Object.entries(GR).filter(([id, r]) => r.auto && !have.has(id))
+    .map(([id, r]) => Object.assign({id, kind: 'skill', title: r.title}, r.group ? {group: r.group} : {})));
+}
+// Умение, которого в файле нет, — в план: после записанных умений своей группы, а с ним и те такие же умения группы, что
+// показаны выше него, — порядок на странице не меняется. Возвращает его цель.
+function materialize(id) {
+  const shown = shownSkills(), me = shown.find(x => x.id === id);
+  if (!me || goal(id)) return goal(id);
+  const group = skillGroup(me);
+  for (const x of shown.filter(y => skillGroup(y) === group)) {
+    if (goal(x.id)) continue;
+    const g = {id: x.id, kind: 'skill', title: x.title};
+    if (x.group) g.group = x.group;
+    const mates = S.goals.filter(y => y.kind === 'skill' && skillGroup(y) === group);
+    insertAfter(mates.length ? mates[mates.length - 1] : lastOf(y => y.kind === 'skill') || lastOf(y => tabOf(y) === 'items'), g);
+    if (x.id === id) return g;
+  }
+  return goal(id);
+}
+// Стрелка умения: сосед — среди показанных в группе; умения, которых в файле ещё нет, сначала встают в план (materialize).
+function moveShown(id, dir) {
+  const me = shownSkills().find(x => x.id === id);
+  if (!me) return;
+  const list = shownSkills().filter(x => skillGroup(x) === skillGroup(me)), k = list.findIndex(x => x.id === id);
+  if (k < 0 || !list[k + dir]) return;
+  const far = list[Math.max(k, k + dir)];
+  if (!goal(far.id)) materialize(far.id);
+  moveSkill(goal(id), dir);
 }
 function gemsTab() {
-  const skills = S.goals.filter(g => g.kind === 'skill');
-  return ('<section><h2>' + T('Умения · умение, его камни поддержки, уровень камня') + '</h2>') + skills.map((sk, i) => skillCard(sk, i, skills.length)).join('') +
+  const skills = shownSkills();
+  let rows = '', first = true;
+  const title = {lasting: T('Постоянное##камни'), hero: T('От восхождения##умения'), item: T('От предметов##умения')};
+  for (const key of SKILL_GROUPS) {
+    const list = skills.filter(sk => skillGroup(sk) === key);
+    if (!list.length) continue;
+    if (title[key]) rows += `<div class="ssep skg${first ? ' first' : ''}"><div class="ssub">${title[key]}</div></div>`;
+    rows += list.map((sk, i) => skillCard(sk, i, list.length)).join('');
+    first = false;
+  }
+  return ('<section><h2>' + T('Умения · умение, его камни поддержки, уровень камня') + '</h2>') + rows +
     ('<div class="adds"><button class="add" data-add="skill">' + T('Добавить умение') + '</button></div></section>');
 }
 
@@ -3404,6 +3608,8 @@ const perName = p => (p.from ? T('с шага «') + stepName(p.from) + '»' : T
 // По какой шаг период длится: записанный срок, иначе шаг перед началом следующего периода; последний — до конца.
 // Стоит после тире за списком начала периода — поэтому без «по».
 function perEnd(sl, p) {
+  // вторая рука по правилам рук (places.free_hand): период кончается там, где основная рука берёт то, с чем его не надеть
+  if (p.cut) return T('до «{0}»', stepName(p.cut.at));
   if (p.until) return stepName(p.until);
   const w = wearOf(sl), nxt = w[w.indexOf(p) + 1], at = nxt ? stepAt(nxt.from) : -1;
   return !nxt ? T('до конца плана') : at > 0 ? STEPLIST[at - 1].name : '';
@@ -3616,11 +3822,12 @@ function periodBlock(s, p) {
   const many = wearOf(s).length > 1, end = perEnd(s, p);
   // класс и род базы периода говорят названия его предметов (база, группа игры, семейство баз); не назван ни один —
   // в счёт идёт всё, что игра пускает в слот: это сказано словами, а не молча
-  const named = bases.some(g => !g.any && (baseFact(g, s) || familyOf(g, s).length));
+  const named = bases.some(g => !g.any && (baseFact(g, s) || familyOf(g, s).length || uniqueRow(g.title)));
   return '<div class="per">' +
     cardRow(T('Период'), T('С какого шага действует период слота; длится он, пока не начался следующий. Что в нём носят — класс и род базы — говорят названия его предметов. Надеть и сравнить можно любой предмет, который игра пускает в слот, даже если план о нём молчит.'),
       `<div class="rline"><select class="need" data-wfrom="${key}" data-cur="${esc(p.from || '')}"><option value="">${T('с самого начала')}</option>${STEPS}</select>` +
       (end ? `${DASH}<span class="wend">${esc(end)}</span>` : '') + '</div>' +
+      (p.cut ? `<div class="wnote">${esc(T('дальше свободна: {0}', p.cut.why || ''))}</div>` : '') +
       (named ? '' : `<div class="wnote">${T('предмет с названием из игры не выбран — в счёт идёт всё, что игра пускает в слот')}</div>`)) +
     cardRow(T('Предметы'), T('Предметы периода: следующий сменяет прежний. У каждого — к концу какого шага он должен быть надет; по этим шагам, как на маршруте, они и стоят'),
       baseRows + `<div class="adds"><button class="add" data-add="base:${key}">${T('Добавить предмет')}</button></div>`) +
@@ -5336,6 +5543,8 @@ function queueCheck() {
         // пределы этапов и цена духа умений — по плану, какой сейчас на странице
         if (j.stageLimits && JSON.stringify(j.stageLimits) !== JSON.stringify(SL)) { SL = j.stageLimits; paintOrder(); }
         if (j.skillSpirit && JSON.stringify(j.skillSpirit) !== JSON.stringify(SP)) { SP = j.skillSpirit; paintSpirit(); }
+        // умения предметов и узлов: предмет, узел восхождения или шаг правили — на «Умениях» они уже такие, как будут
+        if (j.granted && JSON.stringify(j.granted) !== JSON.stringify(GR)) { GR = j.granted; if (tab === 'gems') render(); }
         paintTreeAttrs();
         queueCheck();
       })
@@ -5517,19 +5726,13 @@ setInterval(() => { if (drawAfterClick && Date.now() - toButton >= CLICK_WAIT) {
 // Поле цели изменилось. final — правку закончили (поле отпустили, значение выбрали): строки чистятся,
 // срабатывает всё, что из значения следует.
 function edit(el, final) {
-  const g = goal(el.dataset.id), f = el.dataset.f;
+  // поле умения предмета или узла, которого в файле ещё нет (дух, сколько приспешников), — умение встаёт в план
+  const g = goal(el.dataset.id) || ((GR[el.dataset.id] || {}).auto ? materialize(el.dataset.id) : null), f = el.dataset.f;
   if (!g && routeGoal(el.dataset.id)) return editRouteGoal(routeGoal(el.dataset.id), f, el, final);
   if (!g) return false;
   let v = el.value;
   if (el.type === 'number') v = v === '' || !Number.isFinite(+v) ? '' : +v;
   else if (final) v = v.trim();
-  if (f === 'level') {
-    // уровень камня: это другая ступень лесенки — у неё свой id, такой же, какой дала бы программа
-    g.title = String(v);
-    const sk = goal(g.for), id = sk && levelId(sk, v);
-    if (id && id !== g.id) { const was = fresh.has(g.id); rename(g, id); if (!was) fresh.delete(id); }
-    return true;
-  }
   const auto = g.stat && g.title === autoTitle(g);        // название цели по стату пока идёт за числом само
   // Пустое поле уходит из записи, только когда правку закончили: пока печатают, оно остаётся на своём
   // месте — иначе порядок полей в файле менялся бы от каждой стёртой буквы. Название и число «от» — всегда.
@@ -5739,8 +5942,6 @@ document.addEventListener('click', e => {
   else if (d.wrm !== undefined) { const [sl, per] = perAt(d.wrm); removePeriod(sl, per); }
   // --- цели ---
   else if (d.more) { if (!open.delete(d.more)) open.add(d.more); asked = null; }
-  // --- умения: уровень камня убирают крестиком, без вопроса ---
-  else if (d.lx) { const g = goal(d.lx); if (g) removeGoal(g); }
   else if (d.rm) {
     const g = goal(d.rm);
     if (!g) return;
@@ -5749,14 +5950,16 @@ document.addEventListener('click', e => {
   }
   else if (d.flag) { const [id, f] = d.flag.split(':'), g = goal(id) || routeGoal(id); if (g) { if (g[f]) delete g[f]; else g[f] = true; } }
   else if (d.rar) { const [id, r] = d.rar.split(':'), g = goal(id); if (g) { if (g.rarity === r) delete g.rarity; else g.rarity = r; } }
-  else if (d.mv) { const [id, dir] = d.mv.split(':'); moveSkill(goal(id), +dir); }
+  else if (d.mv) { const [id, dir] = d.mv.split(':'); moveShown(id, +dir); }
+  // стрелка гнезда (всё гнездо) и стрелка камня (внутри гнезда)
+  else if (d.smv) { const [id, k, dir] = d.smv.split(':'); moveSocket(goal(id), +k, +dir); }
+  else if (d.gmv) { const [id, dir] = d.gmv.split(':'); moveSupport(goal(id), +dir); }
   else if (d.add === 'skill') addSkill();
   else if (d.add === 'other') addOther();
   else if (d.add && d.add.includes(':')) {
     const [what, id] = d.add.split(':');
-    if (what === 'support') addSupport(goal(id));
+    if (what === 'support') addSupport(goal(id) || materialize(id));
     else if (what === 'rung') addSupport(goal(goal(id).for), goal(id));
-    else if (what === 'level') addLevel(goal(id));
     else if (what === 'base' || what === 'stat') {
       // предмет и стат заводят в периоде слота: «слот|шаг начала периода»
       const k = id.indexOf('|'), slot = k < 0 ? id : id.slice(0, k), use = k < 0 ? '' : id.slice(k + 1);

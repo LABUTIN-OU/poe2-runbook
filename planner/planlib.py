@@ -45,6 +45,7 @@ from pathlib import Path
 
 import buildplan
 import gamedata
+import ladders
 import planfiles
 import planguard
 from i18n import tr
@@ -277,8 +278,8 @@ def empty_build(title, route_id):
     и в том виде, в каком их пишет сама страница (пустые слоты и этапы — в одну строку, цели — открытым списком):
     запись раздела, в котором ничего не изменилось, оставляет файл знак в знак."""
     dump = lambda x: json.dumps(x, ensure_ascii=False)     # noqa: E731
-    return ('{\n  "version": 2,\n  "title": %s,\n  "routeId": %s,\n  "hero": {},\n'
-            '  "slots": [],\n  "stages": [],\n  "goals": [\n  ]\n}\n') % (dump(title), dump(route_id))
+    return ('{\n  "version": %d,\n  "title": %s,\n  "routeId": %s,\n  "hero": {},\n'
+            '  "slots": [],\n  "stages": [],\n  "goals": [\n  ]\n}\n') % (ladders.GEMS_BY_PLAN, dump(title), dump(route_id))
 
 
 def route_only(text):

@@ -1,0 +1,2474 @@
+{
+"slug": "Quarterstaves",
+"url": "https://poe2db.tw/us/Quarterstaves",
+"class": "Warstaff",
+"attr": null,
+"normal": [
+{
+"id": "Dexterity1",
+"name": "of the Mongoose",
+"lvl": 1,
+"side": "S",
+"w": 750,
+"fams": [
+"Dexterity"
+],
+"text": "+(5—8) to Dexterity"
+},
+{
+"id": "Dexterity2",
+"name": "of the Lynx",
+"lvl": 11,
+"side": "S",
+"w": 750,
+"fams": [
+"Dexterity"
+],
+"text": "+(9—12) to Dexterity"
+},
+{
+"id": "Dexterity3",
+"name": "of the Fox",
+"lvl": 22,
+"side": "S",
+"w": 750,
+"fams": [
+"Dexterity"
+],
+"text": "+(13—16) to Dexterity"
+},
+{
+"id": "Dexterity4",
+"name": "of the Falcon",
+"lvl": 33,
+"side": "S",
+"w": 750,
+"fams": [
+"Dexterity"
+],
+"text": "+(17—20) to Dexterity"
+},
+{
+"id": "Dexterity5",
+"name": "of the Panther",
+"lvl": 44,
+"side": "S",
+"w": 750,
+"fams": [
+"Dexterity"
+],
+"text": "+(21—24) to Dexterity"
+},
+{
+"id": "Dexterity6",
+"name": "of the Leopard",
+"lvl": 55,
+"side": "S",
+"w": 750,
+"fams": [
+"Dexterity"
+],
+"text": "+(25—27) to Dexterity"
+},
+{
+"id": "Dexterity7",
+"name": "of the Jaguar",
+"lvl": 66,
+"side": "S",
+"w": 750,
+"fams": [
+"Dexterity"
+],
+"text": "+(28—30) to Dexterity"
+},
+{
+"id": "Dexterity8",
+"name": "of the Phantom",
+"lvl": 74,
+"side": "S",
+"w": 750,
+"fams": [
+"Dexterity"
+],
+"text": "+(31—33) to Dexterity"
+},
+{
+"id": "Intelligence1",
+"name": "of the Pupil",
+"lvl": 1,
+"side": "S",
+"w": 250,
+"fams": [
+"Intelligence"
+],
+"text": "+(5—8) to Intelligence"
+},
+{
+"id": "Intelligence2",
+"name": "of the Student",
+"lvl": 11,
+"side": "S",
+"w": 250,
+"fams": [
+"Intelligence"
+],
+"text": "+(9—12) to Intelligence"
+},
+{
+"id": "Intelligence3",
+"name": "of the Prodigy",
+"lvl": 22,
+"side": "S",
+"w": 250,
+"fams": [
+"Intelligence"
+],
+"text": "+(13—16) to Intelligence"
+},
+{
+"id": "Intelligence4",
+"name": "of the Augur",
+"lvl": 33,
+"side": "S",
+"w": 250,
+"fams": [
+"Intelligence"
+],
+"text": "+(17—20) to Intelligence"
+},
+{
+"id": "Intelligence5",
+"name": "of the Philosopher",
+"lvl": 44,
+"side": "S",
+"w": 250,
+"fams": [
+"Intelligence"
+],
+"text": "+(21—24) to Intelligence"
+},
+{
+"id": "Intelligence6",
+"name": "of the Sage",
+"lvl": 55,
+"side": "S",
+"w": 250,
+"fams": [
+"Intelligence"
+],
+"text": "+(25—27) to Intelligence"
+},
+{
+"id": "Intelligence7",
+"name": "of the Savant",
+"lvl": 66,
+"side": "S",
+"w": 250,
+"fams": [
+"Intelligence"
+],
+"text": "+(28—30) to Intelligence"
+},
+{
+"id": "Intelligence8",
+"name": "of the Virtuoso",
+"lvl": 74,
+"side": "S",
+"w": 250,
+"fams": [
+"Intelligence"
+],
+"text": "+(31—33) to Intelligence"
+},
+{
+"id": "ReducedLocalAttributeRequirements1",
+"name": "of the Worthy",
+"lvl": 24,
+"side": "S",
+"w": 1000,
+"fams": [
+"LocalAttributeRequirements"
+],
+"text": "15% reduced Attribute Requirements"
+},
+{
+"id": "ReducedLocalAttributeRequirements2",
+"name": "of the Apt",
+"lvl": 32,
+"side": "S",
+"w": 1000,
+"fams": [
+"LocalAttributeRequirements"
+],
+"text": "20% reduced Attribute Requirements"
+},
+{
+"id": "ReducedLocalAttributeRequirements3",
+"name": "of the Talented",
+"lvl": 40,
+"side": "S",
+"w": 1000,
+"fams": [
+"LocalAttributeRequirements"
+],
+"text": "25% reduced Attribute Requirements"
+},
+{
+"id": "ReducedLocalAttributeRequirements4",
+"name": "of the Skilled",
+"lvl": 52,
+"side": "S",
+"w": 1000,
+"fams": [
+"LocalAttributeRequirements"
+],
+"text": "30% reduced Attribute Requirements"
+},
+{
+"id": "ReducedLocalAttributeRequirements5",
+"name": "of the Proficient",
+"lvl": 60,
+"side": "S",
+"w": 1000,
+"fams": [
+"LocalAttributeRequirements"
+],
+"text": "35% reduced Attribute Requirements"
+},
+{
+"id": "LocalAddedPhysicalDamageTwoHand1",
+"name": "Glinting",
+"lvl": 1,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (2—3) to (5—7) Physical Damage"
+},
+{
+"id": "LocalAddedPhysicalDamageTwoHand2",
+"name": "Burnished",
+"lvl": 8,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (5—8) to (9—14) Physical Damage"
+},
+{
+"id": "LocalAddedPhysicalDamageTwoHand3",
+"name": "Polished",
+"lvl": 16,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (7—11) to (14—21) Physical Damage"
+},
+{
+"id": "LocalAddedPhysicalDamageTwoHand4",
+"name": "Honed",
+"lvl": 33,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (10—16) to (18—28) Physical Damage"
+},
+{
+"id": "LocalAddedPhysicalDamageTwoHand5",
+"name": "Gleaming",
+"lvl": 46,
+"side": "P",
+"w": 1000,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (13—20) to (23—34) Physical Damage"
+},
+{
+"id": "LocalAddedPhysicalDamageTwoHand6",
+"name": "Annealed",
+"lvl": 54,
+"side": "P",
+"w": 600,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (17—27) to (30—45) Physical Damage"
+},
+{
+"id": "LocalAddedPhysicalDamageTwoHand7",
+"name": "Razor-sharp",
+"lvl": 60,
+"side": "P",
+"w": 400,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (21—32) to (36—54) Physical Damage"
+},
+{
+"id": "LocalAddedPhysicalDamageTwoHand8",
+"name": "Tempered",
+"lvl": 65,
+"side": "P",
+"w": 200,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (27—41) to (46—69) Physical Damage"
+},
+{
+"id": "LocalAddedPhysicalDamageTwoHand9",
+"name": "Flaring",
+"lvl": 75,
+"side": "P",
+"w": 100,
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (34—51) to (58—86) Physical Damage"
+},
+{
+"id": "LocalAddedFireDamageTwoHand1",
+"name": "Heated",
+"lvl": 1,
+"side": "P",
+"w": 800,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (2—4) to (5—7) Fire Damage"
+},
+{
+"id": "LocalAddedFireDamageTwoHand2",
+"name": "Smouldering",
+"lvl": 8,
+"side": "P",
+"w": 800,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (5—9) to (9—15) Fire Damage"
+},
+{
+"id": "LocalAddedFireDamageTwoHand3",
+"name": "Smoking",
+"lvl": 16,
+"side": "P",
+"w": 800,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (10—16) to (17—26) Fire Damage"
+},
+{
+"id": "LocalAddedFireDamageTwoHand4",
+"name": "Burning",
+"lvl": 33,
+"side": "P",
+"w": 800,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (17—25) to (27—39) Fire Damage"
+},
+{
+"id": "LocalAddedFireDamageTwoHand5",
+"name": "Flaming",
+"lvl": 46,
+"side": "P",
+"w": 800,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (27—34) to (41—52) Fire Damage"
+},
+{
+"id": "LocalAddedFireDamageTwoHand6",
+"name": "Scorching",
+"lvl": 54,
+"side": "P",
+"w": 800,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (36—49) to (54—74) Fire Damage"
+},
+{
+"id": "LocalAddedFireDamageTwoHand7",
+"name": "Incinerating",
+"lvl": 60,
+"side": "P",
+"w": 480,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (51—64) to (77—98) Fire Damage"
+},
+{
+"id": "LocalAddedFireDamageTwoHand8_",
+"name": "Blasting",
+"lvl": 65,
+"side": "P",
+"w": 320,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (67—89) to (102—137) Fire Damage"
+},
+{
+"id": "LocalAddedFireDamageTwoHand9",
+"name": "Cremating",
+"lvl": 75,
+"side": "P",
+"w": 200,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (93—119) to (142—182) Fire Damage"
+},
+{
+"id": "LocalAddedFireDamageTwoHand10",
+"name": "Carbonising",
+"lvl": 81,
+"side": "P",
+"w": 80,
+"fams": [
+"FireDamage"
+],
+"text": "Adds (123—143) to (187—216) Fire Damage"
+},
+{
+"id": "LocalAddedColdDamageTwoHand1",
+"name": "Frosted",
+"lvl": 1,
+"side": "P",
+"w": 900,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (2—3) to (4—6) Cold Damage"
+},
+{
+"id": "LocalAddedColdDamageTwoHand2",
+"name": "Chilled",
+"lvl": 8,
+"side": "P",
+"w": 900,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (5—8) to (8—13) Cold Damage"
+},
+{
+"id": "LocalAddedColdDamageTwoHand3",
+"name": "Icy",
+"lvl": 16,
+"side": "P",
+"w": 900,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (9—13) to (14—22) Cold Damage"
+},
+{
+"id": "LocalAddedColdDamageTwoHand4",
+"name": "Frigid",
+"lvl": 33,
+"side": "P",
+"w": 900,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (15—22) to (23—32) Cold Damage"
+},
+{
+"id": "LocalAddedColdDamageTwoHand5",
+"name": "Freezing",
+"lvl": 46,
+"side": "P",
+"w": 900,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (23—28) to (35—43) Cold Damage"
+},
+{
+"id": "LocalAddedColdDamageTwoHand6",
+"name": "Frozen",
+"lvl": 54,
+"side": "P",
+"w": 900,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (29—40) to (45—61) Cold Damage"
+},
+{
+"id": "LocalAddedColdDamageTwoHand7",
+"name": "Glaciated",
+"lvl": 60,
+"side": "P",
+"w": 540,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (42—53) to (64—81) Cold Damage"
+},
+{
+"id": "LocalAddedColdDamageTwoHand8",
+"name": "Polar",
+"lvl": 65,
+"side": "P",
+"w": 360,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (55—74) to (84—111) Cold Damage"
+},
+{
+"id": "LocalAddedColdDamageTwoHand9",
+"name": "Entombing",
+"lvl": 75,
+"side": "P",
+"w": 225,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (77—98) to (115—148) Cold Damage"
+},
+{
+"id": "LocalAddedColdDamageTwoHand10",
+"name": "Crystalising",
+"lvl": 81,
+"side": "P",
+"w": 90,
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (102—114) to (154—173) Cold Damage"
+},
+{
+"id": "LocalAddedLightningDamageTwoHand1_",
+"name": "Humming",
+"lvl": 1,
+"side": "P",
+"w": 1100,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds 1 to (6—10) Lightning Damage"
+},
+{
+"id": "LocalAddedLightningDamageTwoHand2",
+"name": "Buzzing",
+"lvl": 8,
+"side": "P",
+"w": 1100,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—2) to (17—25) Lightning Damage"
+},
+{
+"id": "LocalAddedLightningDamageTwoHand3",
+"name": "Snapping",
+"lvl": 16,
+"side": "P",
+"w": 1100,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—3) to (28—40) Lightning Damage"
+},
+{
+"id": "LocalAddedLightningDamageTwoHand4",
+"name": "Crackling",
+"lvl": 33,
+"side": "P",
+"w": 1100,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—4) to (48—70) Lightning Damage"
+},
+{
+"id": "LocalAddedLightningDamageTwoHand5",
+"name": "Sparking",
+"lvl": 46,
+"side": "P",
+"w": 1100,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—4) to (73—81) Lightning Damage"
+},
+{
+"id": "LocalAddedLightningDamageTwoHand6",
+"name": "Arcing",
+"lvl": 54,
+"side": "P",
+"w": 1100,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—6) to (85—112) Lightning Damage"
+},
+{
+"id": "LocalAddedLightningDamageTwoHand7",
+"name": "Shocking",
+"lvl": 60,
+"side": "P",
+"w": 660,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—8) to (117—149) Lightning Damage"
+},
+{
+"id": "LocalAddedLightningDamageTwoHand8",
+"name": "Discharging",
+"lvl": 65,
+"side": "P",
+"w": 440,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—12) to (154—212) Lightning Damage"
+},
+{
+"id": "LocalAddedLightningDamageTwoHand9",
+"name": "Electrocuting",
+"lvl": 75,
+"side": "P",
+"w": 275,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—15) to (219—275) Lightning Damage"
+},
+{
+"id": "LocalAddedLightningDamageTwoHand10",
+"name": "Vapourising",
+"lvl": 81,
+"side": "P",
+"w": 110,
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—18) to (283—328) Lightning Damage"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercent1",
+"name": "Heavy",
+"lvl": 1,
+"side": "P",
+"w": 1000,
+"fams": [
+"LocalPhysicalDamagePercent"
+],
+"text": "(40—49)% increased Physical Damage"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercent2",
+"name": "Serrated",
+"lvl": 8,
+"side": "P",
+"w": 1000,
+"fams": [
+"LocalPhysicalDamagePercent"
+],
+"text": "(50—64)% increased Physical Damage"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercent3",
+"name": "Wicked",
+"lvl": 16,
+"side": "P",
+"w": 1000,
+"fams": [
+"LocalPhysicalDamagePercent"
+],
+"text": "(65—84)% increased Physical Damage"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercent4",
+"name": "Vicious",
+"lvl": 33,
+"side": "P",
+"w": 400,
+"fams": [
+"LocalPhysicalDamagePercent"
+],
+"text": "(85—109)% increased Physical Damage"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercent5",
+"name": "Bloodthirsty",
+"lvl": 46,
+"side": "P",
+"w": 200,
+"fams": [
+"LocalPhysicalDamagePercent"
+],
+"text": "(110—134)% increased Physical Damage"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercent6",
+"name": "Cruel",
+"lvl": 60,
+"side": "P",
+"w": 100,
+"fams": [
+"LocalPhysicalDamagePercent"
+],
+"text": "(135—154)% increased Physical Damage"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercent7",
+"name": "Tyrannical",
+"lvl": 75,
+"side": "P",
+"w": 50,
+"fams": [
+"LocalPhysicalDamagePercent"
+],
+"text": "(155—169)% increased Physical Damage"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercent8",
+"name": "Merciless",
+"lvl": 82,
+"side": "P",
+"w": 25,
+"fams": [
+"LocalPhysicalDamagePercent"
+],
+"text": "(170—179)% increased Physical Damage"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercentAndAccuracyRating1",
+"name": "Squire's",
+"lvl": 8,
+"side": "P",
+"w": 1000,
+"fams": [
+"LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+],
+"text": "(15—19)% increased Physical Damage+(16—20) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercentAndAccuracyRating2",
+"name": "Journeyman's",
+"lvl": 14,
+"side": "P",
+"w": 1000,
+"fams": [
+"LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+],
+"text": "(20—24)% increased Physical Damage+(21—46) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercentAndAccuracyRating3",
+"name": "Reaver's",
+"lvl": 23,
+"side": "P",
+"w": 1000,
+"fams": [
+"LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+],
+"text": "(25—34)% increased Physical Damage+(47—72) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercentAndAccuracyRating4",
+"name": "Mercenary's",
+"lvl": 38,
+"side": "P",
+"w": 1000,
+"fams": [
+"LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+],
+"text": "(35—44)% increased Physical Damage+(73—97) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercentAndAccuracyRating5",
+"name": "Champion's",
+"lvl": 54,
+"side": "P",
+"w": 600,
+"fams": [
+"LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+],
+"text": "(45—54)% increased Physical Damage+(98—123) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercentAndAccuracyRating6",
+"name": "Conqueror's",
+"lvl": 65,
+"side": "P",
+"w": 400,
+"fams": [
+"LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+],
+"text": "(55—64)% increased Physical Damage+(124—149) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercentAndAccuracyRating7",
+"name": "Emperor's",
+"lvl": 70,
+"side": "P",
+"w": 200,
+"fams": [
+"LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+],
+"text": "(65—74)% increased Physical Damage+(150—174) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedPhysicalDamagePercentAndAccuracyRating8",
+"name": "Dictator's",
+"lvl": 81,
+"side": "P",
+"w": 100,
+"fams": [
+"LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+],
+"text": "(75—79)% increased Physical Damage+(175—200) to Accuracy Rating"
+},
+{
+"id": "GlobalMeleeSkillGemLevelTwoHandWeapon2",
+"name": "of Dueling",
+"lvl": 18,
+"side": "S",
+"w": 750,
+"fams": [
+"IncreaseSocketedGemLevel"
+],
+"text": "+2 to Level of all Melee Skills"
+},
+{
+"id": "GlobalMeleeSkillGemLevelTwoHandWeapon3",
+"name": "of Conflict",
+"lvl": 36,
+"side": "S",
+"w": 500,
+"fams": [
+"IncreaseSocketedGemLevel"
+],
+"text": "+3 to Level of all Melee Skills"
+},
+{
+"id": "GlobalMeleeSkillGemLevelTwoHandWeapon4",
+"name": "of Battle",
+"lvl": 55,
+"side": "S",
+"w": 250,
+"fams": [
+"IncreaseSocketedGemLevel"
+],
+"text": "+4 to Level of all Melee Skills"
+},
+{
+"id": "GlobalMeleeSkillGemLevelTwoHandWeapon5",
+"name": "of War",
+"lvl": 81,
+"side": "S",
+"w": 100,
+"fams": [
+"IncreaseSocketedGemLevel"
+],
+"text": "+5 to Level of all Melee Skills"
+},
+{
+"id": "LifeLeechLocal2",
+"name": "of the Locust",
+"lvl": 21,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeLeech"
+],
+"text": "Leeches (6—6.9)% of Physical Damage as Life"
+},
+{
+"id": "LifeLeechLocal3",
+"name": "of the Remora",
+"lvl": 38,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeLeech"
+],
+"text": "Leeches (7—7.9)% of Physical Damage as Life"
+},
+{
+"id": "LifeLeechLocal4",
+"name": "of the Lamprey",
+"lvl": 54,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeLeech"
+],
+"text": "Leeches (8—8.9)% of Physical Damage as Life"
+},
+{
+"id": "LifeLeechLocal5",
+"name": "of the Vampire",
+"lvl": 65,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeLeech"
+],
+"text": "Leeches (9—9.9)% of Physical Damage as Life"
+},
+{
+"id": "ManaLeechLocal2",
+"name": "of the Parched",
+"lvl": 21,
+"side": "S",
+"w": 1000,
+"fams": [
+"ManaLeech"
+],
+"text": "Leeches (5—5.9)% of Physical Damage as Mana"
+},
+{
+"id": "ManaLeechLocal3",
+"name": "of the Arid",
+"lvl": 38,
+"side": "S",
+"w": 1000,
+"fams": [
+"ManaLeech"
+],
+"text": "Leeches (6—6.9)% of Physical Damage as Mana"
+},
+{
+"id": "ManaLeechLocal4",
+"name": "of the Drought",
+"lvl": 54,
+"side": "S",
+"w": 1000,
+"fams": [
+"ManaLeech"
+],
+"text": "Leeches (7—7.9)% of Physical Damage as Mana"
+},
+{
+"id": "ManaLeechLocal5",
+"name": "of the Desperate",
+"lvl": 65,
+"side": "S",
+"w": 1000,
+"fams": [
+"ManaLeech"
+],
+"text": "Leeches (8—8.9)% of Physical Damage as Mana"
+},
+{
+"id": "LifeGainedFromEnemyDeath1",
+"name": "of Success",
+"lvl": 1,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (4—6) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath2",
+"name": "of Victory",
+"lvl": 11,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (7—9) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath3",
+"name": "of Triumph",
+"lvl": 22,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (10—18) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath4",
+"name": "of Conquest",
+"lvl": 33,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (19—28) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath5",
+"name": "of Vanquishing",
+"lvl": 44,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (29—40) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath6",
+"name": "of Valour",
+"lvl": 55,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (41—53) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath7",
+"name": "of Glory",
+"lvl": 66,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (54—68) Life per enemy killed"
+},
+{
+"id": "LifeGainedFromEnemyDeath8",
+"name": "of Legend",
+"lvl": 77,
+"side": "S",
+"w": 750,
+"fams": [
+"LifeGainedFromEnemyDeath"
+],
+"text": "Gain (69—84) Life per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath1",
+"name": "of Absorption",
+"lvl": 1,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (2—3) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath2",
+"name": "of Osmosis",
+"lvl": 12,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (4—5) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath3",
+"name": "of Infusion",
+"lvl": 23,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (6—9) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath4",
+"name": "of Enveloping",
+"lvl": 34,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (10—14) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath5",
+"name": "of Consumption",
+"lvl": 45,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (15—20) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath6",
+"name": "of Siphoning",
+"lvl": 56,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (21—27) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath7",
+"name": "of Devouring",
+"lvl": 67,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (28—35) Mana per enemy killed"
+},
+{
+"id": "ManaGainedFromEnemyDeath8",
+"name": "of Assimilation",
+"lvl": 78,
+"side": "S",
+"w": 750,
+"fams": [
+"ManaGainedFromEnemyDeath"
+],
+"text": "Gain (36—45) Mana per enemy killed"
+},
+{
+"id": "LifeGainPerTargetLocal1",
+"name": "of Rejuvenation",
+"lvl": 8,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeGainPerTarget"
+],
+"text": "Grants 2 Life per Enemy Hit"
+},
+{
+"id": "LifeGainPerTargetLocal2",
+"name": "of Restoration",
+"lvl": 20,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeGainPerTarget"
+],
+"text": "Grants 3 Life per Enemy Hit"
+},
+{
+"id": "LifeGainPerTargetLocal3",
+"name": "of Regrowth",
+"lvl": 30,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeGainPerTarget"
+],
+"text": "Grants 4 Life per Enemy Hit"
+},
+{
+"id": "LifeGainPerTargetLocal4",
+"name": "of Nourishment",
+"lvl": 40,
+"side": "S",
+"w": 1000,
+"fams": [
+"LifeGainPerTarget"
+],
+"text": "Grants 5 Life per Enemy Hit"
+},
+{
+"id": "LocalIncreasedAttackSpeed1",
+"name": "of Skill",
+"lvl": 1,
+"side": "S",
+"w": 1000,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(5—7)% increased Attack Speed"
+},
+{
+"id": "LocalIncreasedAttackSpeed2",
+"name": "of Ease",
+"lvl": 11,
+"side": "S",
+"w": 1000,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(8—10)% increased Attack Speed"
+},
+{
+"id": "LocalIncreasedAttackSpeed3",
+"name": "of Mastery",
+"lvl": 22,
+"side": "S",
+"w": 1000,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(11—13)% increased Attack Speed"
+},
+{
+"id": "LocalIncreasedAttackSpeed4",
+"name": "of Renown",
+"lvl": 30,
+"side": "S",
+"w": 1000,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(14—16)% increased Attack Speed"
+},
+{
+"id": "LocalIncreasedAttackSpeed5",
+"name": "of Acclaim",
+"lvl": 37,
+"side": "S",
+"w": 500,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(17—19)% increased Attack Speed"
+},
+{
+"id": "LocalIncreasedAttackSpeed6",
+"name": "of Fame",
+"lvl": 45,
+"side": "S",
+"w": 500,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(20—22)% increased Attack Speed"
+},
+{
+"id": "LocalIncreasedAttackSpeed7",
+"name": "of Infamy",
+"lvl": 60,
+"side": "S",
+"w": 200,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(23—25)% increased Attack Speed"
+},
+{
+"id": "LocalIncreasedAttackSpeed8",
+"name": "of Celebration",
+"lvl": 77,
+"side": "S",
+"w": 100,
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(26—28)% increased Attack Speed"
+},
+{
+"id": "LocalIncreasedAccuracy1",
+"name": "Precise",
+"lvl": 8,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(11—32) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedAccuracy2",
+"name": "Reliable",
+"lvl": 13,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(33—60) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedAccuracy3",
+"name": "Focused",
+"lvl": 18,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(61—84) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedAccuracy4",
+"name": "Deliberate",
+"lvl": 26,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(85—123) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedAccuracy5",
+"name": "Consistent",
+"lvl": 36,
+"side": "P",
+"w": 800,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(124—167) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedAccuracy6",
+"name": "Steady",
+"lvl": 48,
+"side": "P",
+"w": 600,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(168—236) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedAccuracy7",
+"name": "Hunter's",
+"lvl": 58,
+"side": "P",
+"w": 600,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(237—346) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedAccuracy8",
+"name": "Ranger's",
+"lvl": 67,
+"side": "P",
+"w": 300,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(347—450) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedAccuracy9_",
+"name": "Amazon's",
+"lvl": 76,
+"side": "P",
+"w": 200,
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(451—550) to Accuracy Rating"
+},
+{
+"id": "LocalIncreasedCriticalStrikeChance1",
+"name": "of Menace",
+"lvl": 1,
+"side": "S",
+"w": 1,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(10—16)% increased Critical Hit Chance"
+},
+{
+"id": "LocalIncreasedCriticalStrikeChance2",
+"name": "of Havoc",
+"lvl": 20,
+"side": "S",
+"w": 1,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(17—26)% increased Critical Hit Chance"
+},
+{
+"id": "LocalIncreasedCriticalStrikeChance3",
+"name": "of Disaster",
+"lvl": 30,
+"side": "S",
+"w": 1,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(27—36)% increased Critical Hit Chance"
+},
+{
+"id": "LocalIncreasedCriticalStrikeChance4",
+"name": "of Calamity",
+"lvl": 44,
+"side": "S",
+"w": 1,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(37—46)% increased Critical Hit Chance"
+},
+{
+"id": "LocalIncreasedCriticalStrikeChance5",
+"name": "of Ruin",
+"lvl": 59,
+"side": "S",
+"w": 1,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(47—56)% increased Critical Hit Chance"
+},
+{
+"id": "LocalIncreasedCriticalStrikeChance6",
+"name": "of Unmaking",
+"lvl": 73,
+"side": "S",
+"w": 1,
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(57—66)% increased Critical Hit Chance"
+},
+{
+"id": "LocalCriticalMultiplier1",
+"name": "of Ire",
+"lvl": 8,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "+(10—11)% to Critical Damage Bonus"
+},
+{
+"id": "LocalCriticalMultiplier2",
+"name": "of Anger",
+"lvl": 21,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "+(12—13)% to Critical Damage Bonus"
+},
+{
+"id": "LocalCriticalMultiplier3",
+"name": "of Rage",
+"lvl": 30,
+"side": "S",
+"w": 1000,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "+(14—16)% to Critical Damage Bonus"
+},
+{
+"id": "LocalCriticalMultiplier4",
+"name": "of Fury",
+"lvl": 44,
+"side": "S",
+"w": 500,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "+(17—19)% to Critical Damage Bonus"
+},
+{
+"id": "LocalCriticalMultiplier5",
+"name": "of Ferocity",
+"lvl": 59,
+"side": "S",
+"w": 250,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "+(20—22)% to Critical Damage Bonus"
+},
+{
+"id": "LocalCriticalMultiplier6",
+"name": "of Destruction",
+"lvl": 73,
+"side": "S",
+"w": 125,
+"fams": [
+"CriticalStrikeMultiplier"
+],
+"text": "+(23—25)% to Critical Damage Bonus"
+},
+{
+"id": "LocalLightRadiusAndAccuracy1",
+"name": "of Shining",
+"lvl": 8,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightRadiusAndAccuracy"
+],
+"text": "+(10—20) to Accuracy Rating5% increased Light Radius"
+},
+{
+"id": "LocalLightRadiusAndAccuracy2",
+"name": "of Light",
+"lvl": 15,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightRadiusAndAccuracy"
+],
+"text": "+(21—40) to Accuracy Rating10% increased Light Radius"
+},
+{
+"id": "LocalLightRadiusAndAccuracy3",
+"name": "of Radiance",
+"lvl": 30,
+"side": "S",
+"w": 1000,
+"fams": [
+"LightRadiusAndAccuracy"
+],
+"text": "+(41—60) to Accuracy Rating15% increased Light Radius"
+},
+{
+"id": "StunDamageIncrease1",
+"name": "of the Pugilist",
+"lvl": 5,
+"side": "S",
+"w": 1000,
+"fams": [
+"StunDamageIncrease"
+],
+"text": "Causes (21—30)% increased Stun Buildup"
+},
+{
+"id": "StunDamageIncrease2",
+"name": "of the Brawler",
+"lvl": 20,
+"side": "S",
+"w": 1000,
+"fams": [
+"StunDamageIncrease"
+],
+"text": "Causes (31—40)% increased Stun Buildup"
+},
+{
+"id": "StunDamageIncrease3",
+"name": "of the Boxer",
+"lvl": 30,
+"side": "S",
+"w": 1000,
+"fams": [
+"StunDamageIncrease"
+],
+"text": "Causes (41—50)% increased Stun Buildup"
+},
+{
+"id": "StunDamageIncrease4",
+"name": "of the Combatant",
+"lvl": 44,
+"side": "S",
+"w": 1000,
+"fams": [
+"StunDamageIncrease"
+],
+"text": "Causes (51—60)% increased Stun Buildup"
+},
+{
+"id": "StunDamageIncrease5",
+"name": "of the Gladiator",
+"lvl": 58,
+"side": "S",
+"w": 1000,
+"fams": [
+"StunDamageIncrease"
+],
+"text": "Causes (61—70)% increased Stun Buildup"
+},
+{
+"id": "StunDamageIncrease6",
+"name": "of the Champion",
+"lvl": 74,
+"side": "S",
+"w": 1000,
+"fams": [
+"StunDamageIncrease"
+],
+"text": "Causes (71—80)% increased Stun Buildup"
+},
+{
+"id": "WeaponElementalDamageOnTwohandWeapon1",
+"name": "Catalysing",
+"lvl": 4,
+"side": "P",
+"w": 500,
+"fams": [
+"IncreasedWeaponElementalDamagePercent"
+],
+"text": "(34—47)% increased Elemental Damage with Attacks"
+},
+{
+"id": "WeaponElementalDamageOnTwohandWeapon2____",
+"name": "Infusing",
+"lvl": 16,
+"side": "P",
+"w": 500,
+"fams": [
+"IncreasedWeaponElementalDamagePercent"
+],
+"text": "(48—71)% increased Elemental Damage with Attacks"
+},
+{
+"id": "WeaponElementalDamageOnTwohandWeapon3",
+"name": "Empowering",
+"lvl": 33,
+"side": "P",
+"w": 500,
+"fams": [
+"IncreasedWeaponElementalDamagePercent"
+],
+"text": "(72—85)% increased Elemental Damage with Attacks"
+},
+{
+"id": "WeaponElementalDamageOnTwohandWeapon4",
+"name": "Unleashed",
+"lvl": 46,
+"side": "P",
+"w": 500,
+"fams": [
+"IncreasedWeaponElementalDamagePercent"
+],
+"text": "(86—99)% increased Elemental Damage with Attacks"
+},
+{
+"id": "WeaponElementalDamageOnTwohandWeapon5",
+"name": "Overpowering",
+"lvl": 60,
+"side": "P",
+"w": 500,
+"fams": [
+"IncreasedWeaponElementalDamagePercent"
+],
+"text": "(100—119)% increased Elemental Damage with Attacks"
+},
+{
+"id": "WeaponElementalDamageOnTwohandWeapon6",
+"name": "Devastating",
+"lvl": 81,
+"side": "P",
+"w": 500,
+"fams": [
+"IncreasedWeaponElementalDamagePercent"
+],
+"text": "(120—139)% increased Elemental Damage with Attacks"
+},
+{
+"id": "ChanceForAdditionalPower1",
+"name": "of Power",
+"lvl": 50,
+"side": "S",
+"w": 1,
+"fams": [
+"AdditionalChargeChance"
+],
+"text": "(30—50)% chance when you gain a Power Charge to gain an additional Power Charge"
+}
+],
+"essence": [
+{
+"essence": "Lesser Essence of Abrasion",
+"slug": "Lesser_Essence_of_Abrasion",
+"id": "LocalAddedPhysicalDamageTwoHand2",
+"lvl": 8,
+"side": "P",
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (5—8) to (9—14) Physical Damage",
+"req": 6,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Flames",
+"slug": "Lesser_Essence_of_Flames",
+"id": "LocalAddedFireDamageTwoHand2",
+"lvl": 8,
+"side": "P",
+"fams": [
+"FireDamage"
+],
+"text": "Adds (5—9) to (9—15) Fire Damage",
+"req": 6,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Ice",
+"slug": "Lesser_Essence_of_Ice",
+"id": "LocalAddedColdDamageTwoHand2",
+"lvl": 8,
+"side": "P",
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (5—8) to (8—13) Cold Damage",
+"req": 6,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Electricity",
+"slug": "Lesser_Essence_of_Electricity",
+"id": "LocalAddedLightningDamageTwoHand2",
+"lvl": 8,
+"side": "P",
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—2) to (17—25) Lightning Damage",
+"req": 6,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Battle",
+"slug": "Lesser_Essence_of_Battle",
+"id": "LocalIncreasedAccuracy3",
+"lvl": 18,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(61—84) to Accuracy Rating",
+"req": 14,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Haste",
+"slug": "Lesser_Essence_of_Haste",
+"id": "LocalIncreasedAttackSpeed3",
+"lvl": 22,
+"side": "S",
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(11—13)% increased Attack Speed",
+"req": 17,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of the Infinite",
+"slug": "Lesser_Essence_of_the_Infinite",
+"id": "Strength2",
+"lvl": 11,
+"side": "S",
+"fams": [
+"Strength"
+],
+"text": "+(9—12) to Strength, Dexterity or Intelligence",
+"req": 8,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of the Infinite",
+"slug": "Lesser_Essence_of_the_Infinite",
+"id": "Dexterity2",
+"lvl": 11,
+"side": "S",
+"fams": [
+"Dexterity"
+],
+"text": "+(9—12) to Strength, Dexterity or Intelligence",
+"req": 8,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of the Infinite",
+"slug": "Lesser_Essence_of_the_Infinite",
+"id": "Intelligence2",
+"lvl": 11,
+"side": "S",
+"fams": [
+"Intelligence"
+],
+"text": "+(9—12) to Strength, Dexterity or Intelligence",
+"req": 8,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Abrasion",
+"slug": "Essence_of_Abrasion",
+"id": "LocalAddedPhysicalDamageTwoHand5",
+"lvl": 46,
+"side": "P",
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (13—20) to (23—34) Physical Damage",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Flames",
+"slug": "Essence_of_Flames",
+"id": "LocalAddedFireDamageTwoHand5",
+"lvl": 46,
+"side": "P",
+"fams": [
+"FireDamage"
+],
+"text": "Adds (27—34) to (41—52) Fire Damage",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Ice",
+"slug": "Essence_of_Ice",
+"id": "LocalAddedColdDamageTwoHand5",
+"lvl": 46,
+"side": "P",
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (23—28) to (35—43) Cold Damage",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Electricity",
+"slug": "Essence_of_Electricity",
+"id": "LocalAddedLightningDamageTwoHand5",
+"lvl": 46,
+"side": "P",
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—4) to (73—81) Lightning Damage",
+"req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Battle",
+"slug": "Essence_of_Battle",
+"id": "LocalIncreasedAccuracy5",
+"lvl": 36,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(124—167) to Accuracy Rating",
+"req": 28,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Haste",
+"slug": "Essence_of_Haste",
+"id": "LocalIncreasedAttackSpeed5",
+"lvl": 37,
+"side": "S",
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(17—19)% increased Attack Speed",
+"req": 29,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Infinite",
+"slug": "Essence_of_the_Infinite",
+"id": "Strength4",
+"lvl": 33,
+"side": "S",
+"fams": [
+"Strength"
+],
+"text": "+(17—20) to Strength, Dexterity or Intelligence",
+"req": 26,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Infinite",
+"slug": "Essence_of_the_Infinite",
+"id": "Dexterity4",
+"lvl": 33,
+"side": "S",
+"fams": [
+"Dexterity"
+],
+"text": "+(17—20) to Strength, Dexterity or Intelligence",
+"req": 26,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of the Infinite",
+"slug": "Essence_of_the_Infinite",
+"id": "Intelligence4",
+"lvl": 33,
+"side": "S",
+"fams": [
+"Intelligence"
+],
+"text": "+(17—20) to Strength, Dexterity or Intelligence",
+"req": 26,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Abrasion",
+"slug": "Greater_Essence_of_Abrasion",
+"id": "LocalAddedPhysicalDamageTwoHand7",
+"lvl": 60,
+"side": "P",
+"fams": [
+"PhysicalDamage"
+],
+"text": "Adds (21—32) to (36—54) Physical Damage",
+"req": 48,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Flames",
+"slug": "Greater_Essence_of_Flames",
+"id": "LocalAddedFireDamageTwoHand7",
+"lvl": 60,
+"side": "P",
+"fams": [
+"FireDamage"
+],
+"text": "Adds (51—64) to (77—98) Fire Damage",
+"req": 48,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Ice",
+"slug": "Greater_Essence_of_Ice",
+"id": "LocalAddedColdDamageTwoHand7",
+"lvl": 60,
+"side": "P",
+"fams": [
+"ColdDamage"
+],
+"text": "Adds (42—53) to (64—81) Cold Damage",
+"req": 48,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Electricity",
+"slug": "Greater_Essence_of_Electricity",
+"id": "LocalAddedLightningDamageTwoHand7",
+"lvl": 60,
+"side": "P",
+"fams": [
+"LightningDamage"
+],
+"text": "Adds (1—8) to (117—149) Lightning Damage",
+"req": 48,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Battle",
+"slug": "Greater_Essence_of_Battle",
+"id": "LocalIncreasedAccuracy7",
+"lvl": 58,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(237—346) to Accuracy Rating",
+"req": 46,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Battle",
+"slug": "Greater_Essence_of_Battle",
+"id": "IncreasedAccuracy7",
+"lvl": 58,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(237—346) to Accuracy Rating",
+"req": 46,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Haste",
+"slug": "Greater_Essence_of_Haste",
+"id": "LocalIncreasedAttackSpeed7",
+"lvl": 60,
+"side": "S",
+"fams": [
+"IncreasedAttackSpeed"
+],
+"text": "(23—25)% increased Attack Speed",
+"req": 48,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Infinite",
+"slug": "Greater_Essence_of_the_Infinite",
+"id": "Strength6",
+"lvl": 55,
+"side": "S",
+"fams": [
+"Strength"
+],
+"text": "+(25—27) to Strength, Dexterity or Intelligence",
+"req": 44,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Infinite",
+"slug": "Greater_Essence_of_the_Infinite",
+"id": "Dexterity6",
+"lvl": 55,
+"side": "S",
+"fams": [
+"Dexterity"
+],
+"text": "+(25—27) to Strength, Dexterity or Intelligence",
+"req": 44,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of the Infinite",
+"slug": "Greater_Essence_of_the_Infinite",
+"id": "Intelligence6",
+"lvl": 55,
+"side": "S",
+"fams": [
+"Intelligence"
+],
+"text": "+(25—27) to Strength, Dexterity or Intelligence",
+"req": 44,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Seeking",
+"slug": "Lesser_Essence_of_Seeking",
+"id": "LocalIncreasedCriticalStrikeChance2",
+"lvl": 20,
+"side": "S",
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(17—26)% increased Critical Hit Chance",
+"req": 16,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Seeking",
+"slug": "Essence_of_Seeking",
+"id": "LocalIncreasedCriticalStrikeChance3",
+"lvl": 30,
+"side": "S",
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(27—36)% increased Critical Hit Chance",
+"req": 24,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Seeking",
+"slug": "Greater_Essence_of_Seeking",
+"id": "LocalIncreasedCriticalStrikeChance4",
+"lvl": 44,
+"side": "S",
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(37—46)% increased Critical Hit Chance",
+"req": 35,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Perfect Essence of Abrasion",
+"slug": "Perfect_Essence_of_Abrasion",
+"id": "EssenceDamageasExtraPhysical2H",
+"lvl": 72,
+"side": "P",
+"fams": [
+"MartialWeaponGainedDamage"
+],
+"text": "Gain (25—33)% of Damage as Extra Physical Damage",
+"req": 57,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Perfect Essence of Flames",
+"slug": "Perfect_Essence_of_Flames",
+"id": "EssenceDamageasExtraFire2H",
+"lvl": 72,
+"side": "P",
+"fams": [
+"MartialWeaponGainedDamage"
+],
+"text": "Gain (25—33)% of Damage as Extra Fire Damage",
+"req": 57,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Perfect Essence of Ice",
+"slug": "Perfect_Essence_of_Ice",
+"id": "EssenceDamageasExtraCold2H",
+"lvl": 72,
+"side": "P",
+"fams": [
+"MartialWeaponGainedDamage"
+],
+"text": "Gain (25—33)% of Damage as Extra Cold Damage",
+"req": 57,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Perfect Essence of Electricity",
+"slug": "Perfect_Essence_of_Electricity",
+"id": "EssenceDamageasExtraLightning2H",
+"lvl": 72,
+"side": "P",
+"fams": [
+"MartialWeaponGainedDamage"
+],
+"text": "Gain (25—33)% of Damage as Extra Lightning Damage",
+"req": 57,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Perfect Essence of Battle",
+"slug": "Perfect_Essence_of_Battle",
+"id": "EssenceAttackSkillLevel2H1",
+"lvl": 72,
+"side": "S",
+"fams": [
+"IncreaseSocketedGemLevel"
+],
+"text": "+3 to Level of all Attack Skills",
+"req": 57,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Perfect Essence of Haste",
+"slug": "Perfect_Essence_of_Haste",
+"id": "EssenceOnslaughtonKill1",
+"lvl": 72,
+"side": "S",
+"fams": [
+"Onslaught"
+],
+"text": "(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"req": 57,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Essence of the Abyss",
+"slug": "Essence_of_the_Abyss",
+"id": "EssenceAbyssPrefix",
+"lvl": 1,
+"side": "P",
+"fams": [
+"EssenceAbyss"
+],
+"text": "Mark of the Abyssal Lord",
+"req": 0,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Essence of the Abyss",
+"slug": "Essence_of_the_Abyss",
+"id": "EssenceAbyssSuffix",
+"lvl": 1,
+"side": "S",
+"fams": [
+"EssenceAbyss"
+],
+"text": "Mark of the Abyssal Lord",
+"req": 0,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Protective Alloy",
+"slug": "Protective_Alloy",
+"id": "AlloyMaximumRunicWardWeapon1",
+"lvl": 25,
+"side": "S",
+"fams": [
+"BaseRunicWard"
+],
+"text": "+(51—74) to maximum Runic Ward",
+"req": 20,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Prismatic Alloy",
+"slug": "Prismatic_Alloy",
+"id": "AlloyAilmentMagnitude1",
+"lvl": 45,
+"side": "S",
+"fams": [
+"AilmentEffect"
+],
+"text": "(20—30)% increased Magnitude of Ailments you inflict",
+"req": 36,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Sovereign Alloy",
+"slug": "Sovereign_Alloy",
+"id": "AlloyEffectOfSocketedAugments1",
+"lvl": 65,
+"side": "S",
+"fams": [
+"SoulCore"
+],
+"text": "(20—30)% increased effect of Socketed Augment Items",
+"req": 52,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Celestial Alloy",
+"slug": "Celestial_Alloy",
+"id": "AlloyAccuracyCritChanceHybrid1",
+"lvl": 65,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"req": 52,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Transcendent Alloy",
+"slug": "Transcendent_Alloy",
+"id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+"lvl": 65,
+"side": "S",
+"fams": [
+"Strength",
+"Dexterity",
+"Intelligence"
+],
+"text": "(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"req": 52,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "The Runefather's Alloy",
+"slug": "The_Runefathers_Alloy",
+"id": "AlloyBellLimit1",
+"lvl": 65,
+"side": "S",
+"fams": [
+"BellHitLimit"
+],
+"text": "Tempest Bells are destroyed after an additional (4—5) Hits",
+"req": 52,
+"removes": true,
+"alloy": true
+}
+],
+"desecrated": [
+{
+"id": "AbyssModGenWeaponAmanamuPrefixFirePenetration",
+"name": "Amanamu's",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"FireResistancePenetration"
+],
+"text": "Hits with this Weapon Penetrate (15—25)% Fire Resistance",
+"lord": "amanamu"
+},
+{
+"id": "AbyssModQuarterstaffAmanamuPrefixFireDamageIgniteMagnitude",
+"name": "Amanamu's",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"FireDamagePercentagePrefix",
+"IgniteEffect"
+],
+"text": "(86—99)% increased Fire Damage(14—23)% increased Ignite Magnitude",
+"lord": "amanamu"
+},
+{
+"id": "AbyssModQuarterstaffKurgalPrefixColdDamageFreezeBuildup",
+"name": "Kurgal's",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"ColdDamagePercentagePrefix",
+"FreezeDamageIncrease"
+],
+"text": "(86—99)% increased Cold Damage(14—23)% increased Freeze Buildup",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModGenWeaponKurgalPrefixColdPenetration",
+"name": "Kurgal's",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"ColdResistancePenetration"
+],
+"text": "Hits with this Weapon Penetrate (15—25)% Cold Resistance",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModQuarterstaffAmanamuSuffixChanceToGenerateAdditionalCombo",
+"name": "of Amanamu",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"AdditionalComboChance"
+],
+"text": "(25—40)% chance to build an additional Combo on Hit",
+"lord": "amanamu"
+},
+{
+"id": "AbyssModGenWeaponAmanamuSuffixSpiritReservationEfficiency",
+"name": "of Amanamu",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"SpiritReservationEfficiency"
+],
+"text": "(5—10)% increased Spirit Reservation Efficiency of Skills",
+"lord": "amanamu"
+},
+{
+"id": "AbyssModQuarterstaffKurgalSuffixRecoverManaWhenExpendingTenCombo",
+"name": "of Kurgal",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"RecoverResourceOnExpendingCombo"
+],
+"text": "Recover (4—6)% of Maximum Mana when you expend at least 10 Combo",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModGenWeaponKurgalSuffixAttackCostEfficiency",
+"name": "of Kurgal",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"ManaCostEfficiency"
+],
+"text": "(8—15)% increased Cost Efficiency of Attacks",
+"lord": "kurgal"
+},
+{
+"id": "AbyssModGenWeaponUlamanSuffixSkillCostConvertedToLife",
+"name": "of Ulaman",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"LifeCost"
+],
+"text": "(15—20)% of Skill Mana Costs Converted to Life Costs",
+"lord": "ulaman"
+},
+{
+"id": "AbyssModQuarterstaffUlamanSuffixRecoverLifeWhenExpendingTenCombo",
+"name": "of Ulaman",
+"lvl": 65,
+"side": "S",
+"w": 1,
+"fams": [
+"RecoverResourceOnExpendingCombo"
+],
+"text": "Recover (6—12)% of Maximum Life when you expend at least 10 Combo",
+"lord": "ulaman"
+},
+{
+"id": "AbyssModGenWeaponUlamanPrefixLightningPenetration",
+"name": "Ulaman's",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"LightningResistancePenetration"
+],
+"text": "Hits with this Weapon Penetrate (15—25)% Lightning Resistance",
+"lord": "ulaman"
+},
+{
+"id": "AbyssModQuarterstaffUlamanPrefixLightningDamageShockMagnitude",
+"name": "Ulaman's",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"LightningDamagePercentagePrefix",
+"ShockEffect"
+],
+"text": "(86—99)% increased Lightning Damage(14—23)% increased Magnitude of Shock you inflict",
+"lord": "ulaman"
+}
+]
+}

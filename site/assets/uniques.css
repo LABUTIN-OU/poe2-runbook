@@ -84,6 +84,7 @@
   .uq-omen .uq-oi{grid-row:1 / span 2;align-self:start}
   .uq-ov{grid-column:2}
   .uq-table td.c-gives{font-size:14.5px}
-  .uq-table tbody{scroll-margin-top:102px}
   .uq-kinds .ls-btn{padding:5px 9px;font-size:13px}
 }
+/* шапка сайта в окне уже 720 px — в две строки (extra.css): строка, куда привела ссылка, отступает на её высоту */
+@media (max-width:720px){.uq-table tbody{scroll-margin-top:102px}}

@@ -49,11 +49,12 @@ A space before a dash is made non-breaking in every page, so that no line begins
 Every page must come out without a mark left, without inline styles or scripts (the pages' Content-Security-Policy
 forbids them), and every local link and anchor in it must lead somewhere: the build stops otherwise.
 
-THREE SECTIONS are built with the pages, each by its own module, in every language of the site: «Боссы»
-(work/site/tools/bosses/pages.py), «Жидкие эмоции» (work/site/tools/emotions/pages.py) and «Уникальные предметы»
-(work/site/tools/uniques/pages.py). A section gives its pages (body with marks, title, description, the files of
-assets/ it needs) and those files themselves — text or, for the pictures of «Жидкие эмоции» (assets/emo/) and
-«Уникальные предметы» (assets/uniq/), bytes. All three stand in the header of every page."""
+FOUR SECTIONS are built with the pages, each by its own module, in every language of the site: «Боссы»
+(work/site/tools/bosses/pages.py), «Жидкие эмоции» (work/site/tools/emotions/pages.py), «Уникальные предметы»
+(work/site/tools/uniques/pages.py) and «Свойства» (work/site/tools/mods/pages.py). A section gives its pages (body
+with marks, title, description, the files of assets/ it needs) and those files themselves — text or, for the pictures of
+«Жидкие эмоции» (assets/emo/), «Уникальные предметы» (assets/uniq/) and «Свойства» (assets/mods/), bytes. All four stand
+in the header of every page."""
 import html as htmllib
 import json
 import posixpath
@@ -73,6 +74,10 @@ _spec.loader.exec_module(emotions_pages)
 _spec = importlib.util.spec_from_file_location('uniques_pages', Path(__file__).resolve().parent / 'uniques' / 'pages.py')
 uniques_pages = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(uniques_pages)
+# the section «Свойства»: work/site/tools/mods/pages.py (loaded by its path as well)
+_spec = importlib.util.spec_from_file_location('mods_pages', Path(__file__).resolve().parent / 'mods' / 'pages.py')
+mods_pages = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mods_pages)
 
 project = Path(sys.argv[1]).resolve()
 ARGS = sys.argv[2:]
@@ -436,11 +441,12 @@ def shell(lang, langs, here, page_id, alt, w, pictures, og):
                                                                  ' '.join(o['code'] for o in langs if o is not lang))
              if code == GENERAL and len(langs) > 1 else ''),
          'ggg_lang': ' lang="en"' if lang['tag'] != 'en' else '',
-         # «Боссы», «Эмоции» and «Уникальные» in the header of every page; on a section's own pages it is marked as the
-         # current place
+         # «Боссы», «Эмоции», «Уникальные» and «Свойства» in the header of every page; on a section's own pages it is
+         # marked as the current place
          'bosses': rel(here, lang['dir'] + 'bosses/'), 'bosses_here': '',
          'emotions': rel(here, lang['dir'] + 'emotions/'), 'emotions_here': '',
-         'uniques': rel(here, lang['dir'] + 'uniques/'), 'uniques_here': '', 'extra_head': ''}
+         'uniques': rel(here, lang['dir'] + 'uniques/'), 'uniques_here': '',
+         'mods': rel(here, lang['dir'] + 'mods/'), 'mods_here': '', 'extra_head': ''}
     for q in PAGES:
         v[q['id']] = rel(here, lang['dir'] + q['dir'])
     v['brand_href'] = '#top' if page_id == 'overview' else v['overview']
@@ -527,6 +533,18 @@ def build(langs, donor):
                 '\n<link rel="stylesheet" href="%sassets/%s">' % (v['root'], a) if a.endswith('.css') else
                 '\n<script src="%sassets/%s" defer></script>' % (v['root'], a) for a in sp['assets'])
             body = fill(sp['body'], v, 'uniques: %s' % sp['here'])
+            v['body'] = body.replace(' — ', '&nbsp;— ').replace(' – ', '&nbsp;– ')
+            page_html = fill(layout, v, 'layout.html')
+            out[sp['here'] + 'index.html'] = page_html.replace('href="./#', 'href="#').replace('\r\n', '\n')
+        # the section «Свойства» (work/site/tools/mods/pages.py): the first page of classes and a page per class
+        for sp in mods.pages(lang):
+            v = shell(lang, langs, sp['here'], sp['page'], sp['alt'], w, pictures, og)
+            v.update(title=esc(sp['title']), og_title=esc(sp['og_title']), description=esc(sp['description']),
+                     og_description=esc(sp['description']), og_alt=esc(main[3]), mods_here=' here')
+            v['extra_head'] = ''.join(
+                '\n<link rel="stylesheet" href="%sassets/%s">' % (v['root'], a) if a.endswith('.css') else
+                '\n<script src="%sassets/%s" defer></script>' % (v['root'], a) for a in sp['assets'])
+            body = fill(sp['body'], v, 'mods: %s' % sp['here'])
             v['body'] = body.replace(' — ', '&nbsp;— ').replace(' – ', '&nbsp;– ')
             page_html = fill(layout, v, 'layout.html')
             out[sp['here'] + 'index.html'] = page_html.replace('href="./#', 'href="#').replace('\r\n', '\n')
@@ -636,10 +654,22 @@ for _lang in langs:
 if uniques.no_pic:
     notes.append('the section «Уникальные предметы»: %d picture(s) are not in src/uniques/pics — their rows stand without a '
                  'picture (work/site/tools/uniques/fetch.py: pics, then shrink)' % len(uniques.no_pic))
+# the section «Свойства»: the same rule again
+mods = mods_pages.Section(project, everyone, GENERAL, bosses_pages.sort_key, bosses_pages.plural)
+for _lang in langs:
+    _miss = mods.lacks(_lang['code'])
+    if _miss and trial:
+        notes.append('%s: the section «Свойства» borrows from %s — %s' % (_lang['code'], GENERAL, '; '.join(_miss)))
+    elif _miss:
+        stop('the section «Свойства» in %s (%s) lacks: %s — nothing written' % (_lang['name'], _lang['code'], '; '.join(_miss)))
+if mods.no_pic:
+    notes.append('the section «Свойства»: %d picture(s) are not in src/mods/pics — they stand as empty frames '
+                 '(work/site/tools/mods/fetch.py: pics, then shrink)' % len(mods.no_pic))
 pages = build(langs, general if trial else None)
 pages.update(section.assets(langs))
 pages.update(emotions.assets(langs))       # its pictures are bytes: assets/emo/*.webp
 pages.update(uniques.assets(langs))        # and its pictures: assets/uniq/*.webp
+pages.update(mods.assets(langs))           # and the pictures of «Свойства»: assets/mods/*.webp
 pages['sitemap.xml'] = sitemap(pages)
 styles = (CSS_HEAD + (SAMPLE / 'mock.css').read_text(encoding='utf-8').rstrip('\n') + '\n'
           + (SRC / 'extra.css').read_text(encoding='utf-8')).replace('\r\n', '\n')
@@ -662,7 +692,7 @@ for path, page in pages.items():
         if not check:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(raw(page))
-PICS_DIRS = ('assets/emo/', 'assets/uniq/')   # the pictures of «Жидкие эмоции» and «Уникальные предметы»: a line for each folder
+PICS_DIRS = ('assets/emo/', 'assets/uniq/', 'assets/mods/')   # the pictures of the sections: a line for each folder
 for path, page in sorted(pages.items()):
     if not path.startswith(PICS_DIRS):
         print('%-26s %6d bytes%s' % (path, len(raw(page)), '  <- differs' if path in changed and check else
@@ -681,6 +711,10 @@ print('section «Уникальные предметы» (game data %s): %d item
       'sources; without lines %d' % (uniques.version, len(uniques.uniques), sum(len(r) for _, r in uniques.orb), len(uniques.orb),
                                      len(uniques.drop), sum(len(r) for _, r in uniques.boss), len(uniques.boss),
                                      sum(1 for u in uniques.uniques if u['lines'][GENERAL] is None)))
+print('section «Свойства» (game data %s): %d classes, %d kinds and sides with rows of %d' % (
+    mods.version, len(mods.classes), sum(1 for c in mods.classes for k in c['kinds'] for s in 'PS'
+                                         if (mods.rows.get(k['page']) or {}).get(s)),
+    sum(2 * len(c['kinds']) for c in mods.classes)))
 print('section «Боссы» (game data %s): %d bosses, %d with a page, %d attacks with a number, clips 0 of %d' % (
     section.version, len(section.bosses), section_count[0], section_count[1], section_count[2]))
 _pieces = [b.get('pieces') or {} for b in section.bosses.values()]

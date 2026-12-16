@@ -27,6 +27,17 @@ Area)». Причина: когда страница в фокусе, брауз
   * новый камень поддержки («Добавить камень поддержки»): то же;
   * своё название: набрать и уйти по Tab или Enter — остаётся набранное;
   * запрос и Esc — название, каким было; сохранять нечего;
+  * стрелки камней поддержки (их решение 2026-12-15: гнёзда по порядку): у гнезда — гнездо целиком выше соседнего, у
+    камня — камень ниже внутри гнезда; записанный файл держит камни в том же порядке, что страница;
+  * стрелка умения (список умений группами: от камней, «Постоянное», от восхождения, от предметов): умение ниже соседа
+    по своей группе, мимо умений других групп; в файле остальные умения стоят как стояли;
+  * умение предмета плана, которого в файле нет (granted.py), — в своей группе само; стрелка «Выше» записывает его в план
+    перед соседом, без шагов «Надеть» и «Снять»;
+  * мета-умение («Богохульство» новым умением): блок «Гнёзда» и «Добавить в гнездо»; выдача нового гнезда — сначала
+    камни умений, которые оно принимает (проклятия), потом камни поддержки; «Путы времени» — «камень умения · с 7 ур.»,
+    в файле камень гнезда этого умения;
+  * уникальный предмет: в выдаче предмета слота группа «уникальные»; выбранный — в файле его название, а его умения
+    программа выводит сама (granted: by — этот предмет);
   * камень поддержки, которого игра не знает: строка-замечание под ним; выбрана строка выдачи — замечания нет;
   * выдача камней без служебных записей игры («[DNT…] …», «Playtest …»);
   * шаг цели по стату буквами названия: список находит шаг целиком, строка встаёт на своё место по маршруту, когда
@@ -485,13 +496,21 @@ def run(ed, say, only=None):
         справочника, которых в игре больше нет, из его маршрута сначала убираются (с ними маршрут не сохранить вовсе)."""
         ed.leave()
         ed.restore()
+        # Умение предмета или узла восхождения, которые в плане есть, не удаляют — оно уходит вместе с ними (их слова
+        # 2026-12-15): ссылку цели шага проба ставит на умение из камня, первое в списке, как автор поставил бы её на любое.
+        ed.open('gems')
+        gem = dt.js('(() => { const el = document.querySelector("#app section .rstep.cd > .grow input[data-pick^=\\"ns:\\"]"); '
+                    'return el ? el.dataset.id : null; })()')
+        if not gem:
+            raise LookupError('в плане нет умения из камня')
+        ed.leave()
         import routeplan                # раскладка файла маршрута — как у программы: иную она со страницы не правит
         text = (ed.orig / 'route.json').read_bytes().decode('utf-8-sig')
         route = json.loads(text)
         link = next((g for g in route.get('goals') or [] if isinstance(g, dict) and g.get('grantedBy')), None)
         if not link:
             raise LookupError('в плане нет цели шага, которая отмечается целью билда (grantedBy)')
-        sid = link['grantedBy']
+        link['grantedBy'] = sid = gem
         marks = {r.get('id') for r in json.loads((HERE.parent / 'knowledge' / 'landmarks.json').read_text(
             encoding='utf-8')).get('landmarks') or []}
         route['goals'] = [g for g in route['goals'] if g.get('ref') or 'title' in g or g.get('id') in marks]
@@ -521,6 +540,204 @@ def run(ed, say, only=None):
         say(name, gone and free, 'умение %s удалено · «Сохранить»: %s · цель шага %s: %s' % (
             sid, 'записано' if isinstance(goals, list) else goals, link['id'],
             'ссылки больше нет' if free else 'ссылка осталась' if left is not None else 'цели нет'))
+
+    def socket_case(name):
+        """Стрелки камней поддержки: первое умение, у которого не меньше двух гнёзд и в каком-то гнезде не меньше двух
+        камней. Стрелка «Гнездо выше» у второго гнезда, потом «Ниже» у первого камня гнезда с заменами — мышью;
+        «Сохранить»; камни умения в записанном файле идут так же, как их теперь показывает страница."""
+        ed.open('gems')
+        order_js = ('(() => { const c = document.querySelector(".rstep.cd.open"); if (!c) return null; const out = []; '
+                    'let cur = null; for (const el of c.querySelectorAll(".sockh .ssub, .g .grow input.t")) { '
+                    'if (el.classList.contains("ssub")) { cur = []; out.push(cur); } else cur.push(el.dataset.id); } '
+                    'return out; })()')
+        n = dt.js('document.querySelectorAll("#app .rstep.cd > .grow [data-more]").length')
+        sk, before = None, None
+        for i in range(n):
+            more = dt.js('document.querySelectorAll("#app .rstep.cd > .grow [data-more]")[%d].dataset.more' % i)
+            ed.click(Q('[data-more=%s]' % J(more)))
+            dt.pump(0.3)
+            got = dt.js(order_js) or []
+            if len(got) >= 2 and any(len(x) >= 2 for x in got):
+                sk, before = more, got
+                break
+            ed.click(Q('[data-more=%s]' % J(more)))
+            dt.pump(0.2)
+        if not sk:
+            raise LookupError('в плане нет умения с двумя гнёздами, где в гнезде есть замена')
+        ed.click(Q('button[data-smv=%s]' % J('%s:1:-1' % sk)))
+        dt.pump(0.3)
+        want = [before[1], before[0]] + before[2:]
+        k = next(i for i, x in enumerate(want) if len(x) >= 2)
+        ed.click(Q('button[data-gmv=%s]' % J('%s:1' % want[k][0])))
+        dt.pump(0.3)
+        want[k] = [want[k][1], want[k][0]] + want[k][2:]
+        shown = dt.js(order_js)
+        goals = ed.written()
+        mine = [g['id'] for g in goals if g.get('for') == sk and g.get('kind') == 'support'] if isinstance(goals, list) else goals
+        flat = [x for so in want for x in so]
+        say(name, shown == want and mine == flat,
+            'умение %s · было %r · стало на странице %r · в файле %r' % (sk, before, shown, mine))
+
+    def skill_group_case(name):
+        """Стрелка «Ниже» у умения группы, когда между ним и следующим умением той же группы в файле стоит умение
+        другой группы (иначе — у любой группы из двух умений): на странице умение встаёт за соседом по группе; в записанном
+        файле оно за ним же, а остальные умения стоят в прежнем порядке."""
+        ed.open('gems')
+        groups = dt.js('(() => { const out = [[]]; for (const el of document.querySelectorAll('
+                       '"#app section .ssep.skg, #app section .rstep.cd > .grow input[data-pick^=\\"ns:\\"], '
+                       '#app section .rstep.cd > .grow .nw-ro[data-sk]")) { '
+                       'if (el.classList.contains("skg")) out.push([]); else out[out.length - 1].push(el.dataset.id || el.dataset.sk); } '
+                       'return out.filter(x => x.length); })()')
+        order = [g['id'] for g in json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))['goals']
+                 if g.get('kind') == 'skill']
+        pick = None
+        for grp in groups:
+            for a, b in zip(grp, grp[1:]):
+                apart = order.index(b) - order.index(a) > 1
+                if apart or pick is None:
+                    pick = (a, b, apart)
+                if apart:
+                    break
+            if pick and pick[2]:
+                break
+        if not pick:
+            raise LookupError('в плане нет группы умений из двух умений')
+        a, b, apart = pick
+        ed.click(Q('button[data-mv=%s]' % J('%s:1' % a)))
+        dt.pump(0.3)
+        after = dt.js('(() => { const out = [[]]; for (const el of document.querySelectorAll('
+                      '"#app section .ssep.skg, #app section .rstep.cd > .grow input[data-pick^=\\"ns:\\"], '
+                      '#app section .rstep.cd > .grow .nw-ro[data-sk]")) { '
+                      'if (el.classList.contains("skg")) out.push([]); else out[out.length - 1].push(el.dataset.id || el.dataset.sk); } '
+                      'return out.filter(x => x.length); })()')
+        goals = ed.written()
+        mine = [g['id'] for g in goals if g.get('kind') == 'skill'] if isinstance(goals, list) else goals
+        grp = next(x for x in after if a in x) if isinstance(after, list) and any(a in x for x in after) else []
+        page_ok = a in grp and b in grp and grp.index(a) == grp.index(b) + 1
+        file_ok = isinstance(mine, list) and mine.index(a) == mine.index(b) + 1 and [x for x in mine if x != a] == [x for x in order if x != a]
+        say(name, page_ok and file_ok, 'умение %s за %s (в файле между ними умения других групп: %s) · группа на странице %r · '
+            'умения в файле %r' % (a, b, 'да' if apart else 'нет', grp, mine))
+
+    def auto_skill_case(name):
+        """Умение предмета плана, которого в файле нет (granted.py: их слова 2026-12-15 «они должна сами появляться когда в
+        плане добавлен предмет»), стоит на странице в своей группе само, название — справкой, без поля выбора. Стрелка «Выше»
+        записывает его в план на то место, что показывает страница: в файле оно перед соседом по группе, шагов «Надеть» и
+        «Снять» у него нет — их даёт предмет."""
+        ed.open('gems')
+        groups = dt.js('(() => { const out = [[]]; for (const el of document.querySelectorAll('
+                       '"#app section .ssep.skg, #app section .rstep.cd > .grow input[data-pick^=\\"ns:\\"], '
+                       '#app section .rstep.cd > .grow .nw-ro[data-sk]")) { '
+                       'if (el.classList.contains("skg")) out.push([]); else out[out.length - 1].push(el.dataset.id || el.dataset.sk); } '
+                       'return out.filter(x => x.length); })()')
+        order = [g['id'] for g in json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))['goals']
+                 if g.get('kind') == 'skill']
+        pick = next(((a, grp) for grp in groups for a in grp[1:] if a not in order), None)
+        if not pick:
+            raise LookupError('в плане нет умения предмета, которого нет в файле, с соседом выше по группе')
+        a, grp = pick
+        above = grp[grp.index(a) - 1]
+        ed.click(Q('button[data-mv=%s]' % J('%s:-1' % a)))
+        dt.pump(0.3)
+        goals = ed.written()
+        mine = [g for g in goals if g.get('kind') == 'skill'] if isinstance(goals, list) else []
+        ids = [g['id'] for g in mine]
+        rec = next((g for g in mine if g['id'] == a), None)
+        ok = rec is not None and above in ids and ids.index(a) < ids.index(above) and not rec.get('need') and not rec.get('until')
+        say(name, ok, 'умение %s (в файле не было) — «Выше» мимо %s · записано %r · умения в файле %r'
+            % (a, above, {k: v for k, v in (rec or {}).items() if k != 'id'}, ids if mine else goals))
+
+    def meta_case(name):
+        """Мета-умение (их тема 2026-12-15, макет одобрен 2026-12-16): новое умение «Богохульство» строкой выдачи; в его
+        карточке блок «Гнёзда» и кнопка «Добавить в гнездо»; у нового гнезда выдача по фокусу — сначала группа камней
+        умений, которые мета-умение принимает (пять проклятий), потом группа камней поддержки; «Путы времени» строкой
+        выдачи — у камня «камень умения · с 7 ур.»; «Сохранить» — в файле камень гнезда этого умения с этим названием."""
+        ed.open('gems')
+        before = {p for p, _ in ed.names('ns')}
+        ed.click(Q('[data-add="skill"]'))
+        dt.pump(0.4)
+        pick = next(p for p, _ in ed.names('ns') if p not in before)
+        ed.click(P(pick))
+        dt.pump(0.2)
+        ed.type('Богохул')
+        dt.pump(0.4)
+        want = 'Богохульство (Blasphemy)'
+        listed = ed.rows(pick)
+        if want not in listed:
+            return say(name, False, 'в выдаче умений нет %r: %r' % (want, listed[:5]))
+        ed.click(ed.row(pick, listed.index(want)))
+        dt.pump(0.8)
+        sk = next(p for p, v in ed.names('ns') if v == want).split(':', 1)[1]
+        # новое умение открыто сразу; закрыто — открыть
+        if not dt.js('!!%s' % Q('[data-add=%s]' % J('support:' + sk))):
+            ed.click(Q('[data-more=%s]' % J(sk)))
+            dt.pump(0.4)
+        labels = dt.js('[...document.querySelectorAll(".rstep.cd.open .rpar > .lab")].map(x => x.textContent)') or []
+        button = dt.js('(%s || {}).textContent || ""' % Q('[data-add=%s]' % J('support:' + sk)))
+        before = {p for p, _ in ed.names('nu')}
+        ed.click(Q('[data-add=%s]' % J('support:' + sk)))
+        dt.pump(0.4)
+        sp = next(p for p, _ in ed.names('nu') if p not in before)
+        ed.click(P(sp))
+        dt.pump(0.4)
+        shown = ed.entries(sp)
+        groups = [e[1] for e in shown if e[0] == 'group']
+        first = [e[1].rsplit('(', 1)[-1].rstrip(')') for e in shown if e[0] == 'row'][:5]
+        ed.type('Путы')
+        dt.pump(0.4)
+        tc = 'Путы времени (Temporal Chains)'
+        listed = ed.rows(sp)
+        if tc not in listed:
+            return say(name, False, 'в выдаче гнезда нет %r: %r · группы %r' % (tc, listed[:5], groups))
+        ed.click(ed.row(sp, listed.index(tc)))
+        dt.pump(0.8)
+        got = next((p for p, v in ed.names('nu') if v == tc), None)
+        mid = dt.js('((%s || document.body).closest(".grow") || {querySelector: () => null}).querySelector(".suplv")?.textContent || ""'
+                    % (P(got) if got else 'null'))
+        goals = ed.written()
+        mine = [g for g in goals if g.get('kind') == 'support' and g.get('title') == tc] if isinstance(goals, list) else goals
+        owner = next((g['id'] for g in goals if g.get('kind') == 'skill' and g.get('title') == want), None) if isinstance(goals, list) else None
+        ok = ('Гнёзда' in labels and 'Камни поддержки' not in labels and button == 'Добавить в гнездо'
+              and groups[:2] == ['камни умений — их принимает это мета-умение', 'камни поддержки']
+              and first == ['Enfeeble', 'Elemental Weakness', 'Temporal Chains', 'Vulnerability', 'Despair']
+              and mid == 'камень умения · с 7 ур.' and isinstance(mine, list) and len(mine) == 1 and mine[0].get('for') == owner)
+        say(name, ok, 'блоки карточки %r · кнопка %r · группы выдачи %r · первые строки %r · у камня %r · записано %r (умение %s)'
+            % (labels, button, groups, first, mid, mine, owner))
+
+    def unique_case(name):
+        """Уникальный предмет в плане (их заметка 2026-12-16): у предмета слота, названного базой, выдача по фокусу
+        показывает группу «уникальные»; набрать начало имени первого из них и взять строку мышью; «Сохранить» — в файле
+        название уникального, а умения, которые он даёт, программа выводит сама (granted в /api/build: by — этот предмет)."""
+        ed.open('items')
+        pick = ed.named_item()
+        ed.click(P(pick))
+        dt.pump(0.4)
+        shown = ed.entries(pick)
+        # строки после заголовка группы «уникальные»: название и мелкая строка («уникальный · база · даёт: …»)
+        rows = dt.js('(() => { const L = %s.parentElement.querySelector(".pk-list"); let on = false; const out = []; '
+                     'for (const x of L ? L.children : []) { if (x.classList.contains("pk-g")) on = x.textContent === "уникальные"; '
+                     'else if (on && x.classList.contains("pk-row")) out.push([x.querySelector(".pk-n").textContent, '
+                     '(x.querySelector(".pk-d") || {}).textContent || ""]); } return out; })()' % P(pick)) or []
+        want = next((n for n, d in rows if 'даёт:' in d), None)
+        if want is None:
+            return say(name, False, 'в выдаче нет уникального, который даёт умение: группы %r, строки %r'
+                       % ([e[1] for e in shown if e[0] == 'group'], rows[:4]))
+        ed.key('Escape')
+        dt.pump(0.2)
+        ed.click(P(pick))
+        dt.pump(0.2)
+        ed.type(want.split(' (')[0][:9])
+        dt.pump(0.4)
+        listed = ed.rows(pick)
+        if want not in listed:
+            return say(name, False, 'запрос %r: строки %r нет (%r)' % (want.split(' (')[0][:9], want, listed[:5]))
+        ed.click(ed.row(pick, listed.index(want)))
+        dt.pump(0.8)
+        goals = ed.written()
+        gid = pick.split(':', 1)[1]
+        wrote = next((g.get('title') for g in goals if g['id'] == gid), None) if isinstance(goals, list) else goals
+        view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+        given = sorted(v.get('title') for v in (view.get('granted') or {}).values() if v.get('by') == want)
+        say(name, wrote == want and bool(given), 'выбран %r · записано %r · умения от него: %r' % (want, wrote, given))
 
     def save_case(name):
         """Буквы в списке шага — и сразу «Сохранить» мышью, не дожидаясь, пока клавиши стихнут: сохранение принимает выбор,
@@ -1033,6 +1250,11 @@ def run(ed, say, only=None):
     type_case('своё название и Tab', support, 'мой камень', 'Tab')
     type_case('своё название и Enter', support, 'мой камень', 'Enter')
     type_case('запрос и Esc', support, 'Средо', 'Escape', back=True)
+    socket_case('стрелки гнезда и камня: порядок в записанном файле')
+    skill_group_case('стрелка умения: внутри своей группы')
+    auto_skill_case('умение предмета: само, стрелка записывает его в план')
+    meta_case('мета-умение: «Гнёзда», проклятия первой группой, «Путы времени» в гнезде')
+    unique_case('уникальный предмет: группа в выдаче, название в файле, умения сами')
     order_case('шаг цели по стату буквами: строка на месте')
     action_case('«Добавить период» буквами: один период')
     save_case('буквы в списке шага и сразу «Сохранить»')

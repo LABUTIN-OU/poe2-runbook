@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "game": "1.0.0.3.2-early",
+  "game": "1.0.0.4.3-early",
   "landmarks": [
     {"id": "boss-miller", "kind": "boss", "zone": "G1_1", "title": "Раздувшийся мельник (The Bloated Miller)", "must": true, "heard": ["ClearfellGuardMillerDeathRandom", "ClearfellGuardMillerDeathRandom2"]},
     {"id": "boss-beira", "kind": "boss", "zone": "G1_2", "title": "Бейра из Гнилой стаи (Beira of the Rotten Pack): +10% к сопротивлению холоду", "group": "Награды", "reward": "base_cold_damage_resistance_%", "gives": {"res_cold": 10}},

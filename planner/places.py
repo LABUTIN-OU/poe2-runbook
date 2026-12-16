@@ -134,12 +134,65 @@ def derive(cat, goals, steps):
 
 
 def apply(cat, raw):
-    """План, слоты которого — места игры с периодами из его целей (derive). План, где слоты записал сам автор (прежний
-    вид), и план без каталога рук идут как есть: такой план программа сначала переводит (upgrade). Повторный вызов
-    выводит места заново — по целям, какие они сейчас."""
+    """План, слоты которого — места игры с периодами из его целей (derive), а вторая рука следует за основной по
+    правилам рук (free_hand). План, где слоты записал сам автор (прежний вид), и план без каталога рук идут как есть:
+    такой план программа сначала переводит (upgrade). Повторный вызов выводит места заново — по целям, какие они сейчас."""
     if not isinstance(raw, dict) or authored(raw) or not (((cat or {}).get('hands') or {}).get('classes')):
         return raw
-    return dict(raw, slots=derive(cat, raw.get('goals'), raw.get('steps')))
+    return dict(raw, slots=free_hand(cat, raw, derive(cat, raw.get('goals'), raw.get('steps'))))
+
+
+def free_hand(cat, raw, slots):
+    """Вторая рука следует за основной по правилам игры (их решение 2026-12-15: «По правилам рук»; их слова: «хочется
+    единообразия с умениями, когда предмет это единица которую можно снять, а не задавать "надеть ничего"»). Период
+    второй руки кончается на шаге, с которого основная рука по плану берёт то, с чем его не надеть (двуручное оружие,
+    второй скипетр…): дальше вторая рука свободна, пока не начнётся её следующий период. У такого периода until — шаг
+    перед этим, cut — {at: шаг, с которого вторая рука свободна, why: почему — словами правил рук}. Исключения («Кровь
+    гиганта», «Орудия власти») — по узлам версий дерева и Восхождения этапов на этом шаге; какие узлы их дают, сервер
+    кладёт в каталог (_handNodes: hands.exception_nodes), без них исключений нет. Период, который рядом с основной рукой
+    не надеть уже на его первом шаге, не трогается: это ошибка плана, о ней скажет проверка (buildcheck.hand_findings)."""
+    import buildstage
+    steps = [s for s in raw.get('steps') or () if isinstance(s, dict) and s.get('id')]
+    idx = slotwear.step_index(steps)
+    order = [s['id'] for s in steps]
+    role = {h: pid for pid, h in HAND.items()}
+    by = {s.get('id'): s for s in slots if isinstance(s, dict)}
+    main, off = by.get(role.get(hands_rules.MAIN)), by.get(role.get(hands_rules.OFF))
+    if not main or not off or not order:
+        return slots
+    nodes_of = (cat or {}).get('_handNodes') or {}
+    roles = {hands_rules.MAIN: main['id'], hands_rules.OFF: off['id']}
+    made = {}
+
+    def rules(pos):
+        taken = set()
+        for key in ('tree', 'ascendancy'):
+            ph = buildstage.version(raw, key, pos) or {}
+            taken.update(n.get('id') for n in ph.get('nodes') or () if isinstance(n, dict))
+        on = frozenset(eid for eid, ids in nodes_of.items() if taken & set(ids))
+        if on not in made:
+            made[on] = hands_rules.Rules(cat, roles, set(on))
+        return made[on]
+
+    def start(p):
+        return idx[p['from']] if p.get('from') in idx else 0
+
+    wear = [dict(p) for p in off.get('wear') or () if isinstance(p, dict)]
+    for k, p in enumerate(wear):
+        lo = start(p)
+        hi = start(wear[k + 1]) - 1 if k + 1 < len(wear) else len(order) - 1
+        for m in main.get('wear') or ():
+            at = start(m) if isinstance(m, dict) else -1
+            if not (lo < at <= hi) or not m.get('classes') or not p.get('classes'):
+                continue
+            rl = rules(at)
+            if any(rl.valid(cm, co) for cm in m['classes'] for co in p['classes']):
+                continue
+            fit = rl.fit(hands_rules.OFF, p['classes'][0], {hands_rules.MAIN: m['classes'][0]})
+            p['until'] = order[at - 1]
+            p['cut'] = {'at': order[at], 'why': (hands_rules.words(rl, fit, p['classes'][0]) or {}).get('why')}
+            break
+    return [dict(s, wear=wear) if s is off else s for s in slots]
 
 
 # --- перевод прежнего вида ---------------------------------------------------------------------------------------------

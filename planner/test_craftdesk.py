@@ -1063,7 +1063,7 @@ class PlaceRulesTest(DeskCase):
         d = self.served(icons=icons)
         key = d.keys['belt']
         core = d.after_core()
-        item = d.world_item(key, d.worn[key]['item'])
+        item = d.planned_item(key, d.worn[key]['item'])
         self.assertTrue(d.any_base('belt', key, item, core, d.slot_base('belt')))
         belt = {r['slot']: r for g in d.slots(itemcopy.slot_rows(self.app.view())).values() for r in g}['belt']
         self.assertEqual((belt['group'], belt['base']), ('change', None))
@@ -1072,7 +1072,7 @@ class PlaceRulesTest(DeskCase):
         core = d.after_core()
         real = core.versus
         core.versus = lambda slot, k, a, b, **kw: 'worse' if (a or {}).get('base_en') == 'Wide Belt' else real(slot, k, a, b, **kw)
-        self.assertFalse(d.any_base('belt', key, d.world_item(key, d.worn[key]['item']), core, d.slot_base('belt')))
+        self.assertFalse(d.any_base('belt', key, d.planned_item(key, d.worn[key]['item']), core, d.slot_base('belt')))
         belt = {r['slot']: r for g in d.slots(itemcopy.slot_rows(self.app.view())).values() for r in g}['belt']
         self.assertTrue(belt['base'])
 
@@ -1126,6 +1126,27 @@ class OwnRollTest(DeskCase):
                             [mod_text(c, 'LightningResist2')], 'Проба два'), 'ring2')
         self.wear(item_text('Пояса', 'Редкий', 'Проба три', 'Кольчужный ремень', mods=[mod_text(c, 'FireResist4')]))
         self.d = self.author_numbers(self.desk(), res_fire=78, res_cold=75, res_lightning=66)
+
+    def test_the_worn_card_shows_the_worn_item_when_the_needs_bring_a_new_one(self):
+        """Вопрос автора 2026-12-14 (кольцо с одним очернённым: «разве можно два очернения?»): «Нужды» отдали место новому
+        предмету — карточка надетого «Верстака» показывает и мерит НАДЕТЫЙ: его клетки, его шаг; новый предмет «Нужд» —
+        другая вещь, не надетый после шагов (у него пустые места и строка сущности). Строка «Слотов» по-прежнему говорит о
+        вещи, что встанет на место (planned_item)."""
+        d = self.d
+        key = d.keys['ring']
+        worn = d.worn[key]['item']
+        need = {r['id']: r for r in d.needs()}['res_lightning']
+        self.assertEqual((need['fixes'][0]['what'], need['fixes'][0]['key']), ('new', key))
+        self.assertIn(key, d._world_new)
+        self.assertIs(d.world_item(key, worn), worn)
+        self.assertIsNot(d.planned_item(key, worn), worn)
+        self.assertIs(d.worn_core(key).worn_of(key), worn)
+        t = d.table_card(worn, [{'slot': 'ring'}])
+        self.assertTrue(t['worn'])
+        filled = [c for side in ('P', 'S') for c in t['cells'][side] if c['kind'] != 'free']
+        explicit = [m for m in worn['mods'] if m.get('kind') == 'explicit']
+        self.assertEqual(len(filled), len(explicit), t['cells'])
+        self.assertFalse([c for c in filled if c.get('how') == 'crafted'], t['cells'])
 
     def line(self, text, slot):
         """Строка о крафте для скопированного предмета на месте slot — тем же героем с числами автора."""
@@ -3919,6 +3940,62 @@ class OrbSocketTest(DeskCase):
         for key, item in with_pre:
             self.assertIsNone(d.grow_fix(key, item))
 
+    def test_stats_of_one_place_are_decided_by_the_common_score(self):
+        """Вопрос автора 2026-12-14 (посох: «для меня на оружии урон важнее энергощита»): статы одного места списка
+        («складываются») решает общий счёт, а не их порядок и не имя стата в программе (раньше ничью решал алфавит: «es»
+        раньше «own_caster_damage»). Тот же список в обратном порядке внутри одного места — та же руна; разные места —
+        руна стата выше."""
+        with mock.patch.object(craftdesk.Desk, 'assign', self.no_needs):
+            d = self.served()
+            keys = [key for key, item in d.items() if d.grow_fix(key, item)]
+            self.assertTrue(keys)
+            seen = 0
+            for key in keys:
+                slot = d.slot_of_key(key)
+                stats = list(d.core.levels(slot)) if d.core.lists else list(d.core.want_of(slot))
+                scores = []
+                for order in (stats, stats[::-1]):
+                    d2 = self.served()
+                    d2.core.lists = True
+                    d2.core._levels[slot] = {s: 0 for s in order}
+                    worn = d2.worn[key]['item']
+                    d2.needs()
+                    got = d2.grow_rune_of(key, worn, d2._world or {})
+                    judge = d2.worn_core(key)
+                    g = judge.gain(slot, key, judge.with_inserts(got[2]), judge.with_inserts(worn))
+                    scores.append(judge.order_key(g))
+                    # выбранная — лучшая по общему счёту из всех годных вставок, что поднимают стат списка
+                    for a in (d2.cat.get('augments') or {}).values():
+                        if a.get('type') not in ('Rune', 'SoulCore') or not a.get('name') or not d2.insert_falls(a['name']):
+                            continue
+                        if d2.level is not None and (a.get('level') or 0) > d2.level:
+                            continue
+                        body = d2._rune_body(a['name'], worn)
+                        if not body or not set(body.get('stats') or ()) & set().union(
+                                *(d2.core.ids.get(x) or set() for x in order)):
+                            continue
+                        other = craftdesk.rune_swap(d2.cat, worn, None, body)
+                        if other is None:
+                            continue
+                        go = judge.gain(slot, key, judge.with_inserts(other), judge.with_inserts(worn))
+                        if go['cls'] == 0:
+                            continue
+                        self.assertLessEqual(scores[-1], judge.order_key(go), (key, got[1], a['name']))
+                # равный счёт (огонь и молния поровну до предела) решает порядок — счёт выбранной от порядка не зависит
+                self.assertEqual(scores[0], scores[1], (key, stats))
+                # места разные: руна — стата выше; у двух разных порядков с разными первыми статами руны могут разойтись
+                firsts = []
+                for order in (stats, stats[::-1]):
+                    d3 = self.served()
+                    d3.core.lists = True
+                    d3.core._levels[slot] = {s: n for n, s in enumerate(order)}
+                    f = d3.grow_fix(key, d3.worn[key]['item'])
+                    firsts.append(f['stat'])
+                    hits = [s for s in order if s == f['stat']]
+                    self.assertTrue(hits)
+                seen += firsts[0] != firsts[1]
+            self.assertTrue(seen, 'нет места, где руны поднимают два разных стата: проба ничего не проверила бы')
+
     def test_the_growth_rune_comes_after_the_sure_and_reveal_steps(self):
         """К1(38): порядок шагов надетого — средства «Нужд» → раскрытие и верный шаг ядра (сущность, Сфера царей) → руна
         роста → шаги на удачу (кость, Сфера возвышения); «Готово на сейчас» и «Пока нечем» — руна роста вместо них;
@@ -5449,12 +5526,12 @@ class KeepOrSellTest(DeskCase):
             self.assertEqual(str(a['rows'][0]['odds']), 'наверняка' if p >= 1 else str(seek['odds']), slot)
 
     def test_the_page_order_and_lists_line_by_line(self):
-        """Задание 18: «Верстак» — первым, «Улучшение надетого» — вторым, «Поиск экипировки» — третьим, «Нужды» —
-        последними. Задание 20: три списка построчно — одна карточка, строки разделены чертой, слева над чем (задание 19),
+        """Задание 18: «Верстак» — первым (под ним — карточка «Возможные свойства», задание 1 работы «Возможные
+        свойства»), «Улучшение надетого» — вторым, «Поиск экипировки» — третьим, «Нужды» — последними. Задание 20: три списка построчно — одна карточка, строки разделены чертой, слева над чем (задание 19),
         справа строки «жёлоб значка | текст | число»; ничего не нажимается и не сворачивается (ни раскрытий строк, ни
         свёрнутых «Нужд»); сравнения с надетым на странице нет — оно в окне."""
         html = (Path(server.__file__).resolve().parent / 'static' / 'index.html').read_text(encoding='utf-8')
-        self.assertIn('table() + upgrades() + search() + needs()', html)
+        self.assertIn('table() + mods() + upgrades() + search() + needs()', html)
         self.assertIn('function what(icon, name, slot)', html)
         self.assertNotIn('-webkit-line-clamp', html)                           # задание 19, ответ ведущей 1
         self.assertIn('.cr-row{display:grid;grid-template-columns:var(--crw) minmax(0,1fr);', html)
@@ -6799,18 +6876,20 @@ class PerStatNewTest(NewDeskCase):
 
     def test_the_author_amulet_goes_one_stat_per_line_in_1_0(self):
         """Тот же амулет автора (его копия из клиента 0.5.5 — свойства те же и в 1.0), тот же шаг — Сохранившаяся ключица,
-        семь строк по одному стату. Шансы ключа и хаоса — на десятую ниже: 3,6% и 3,8% вместо 3,7% и 3,9%. В 1.0 у амулета
+        семь строк по одному стату. Шансы ниже, чем в 0.5.5 (там ключ 3,7%, хаос 3,9%, сопротивления 24%): с каталога
+        16.12.2026 «скорость сотворения чар» амулета (CastSpeedJewellery1–6) стоит с весом 1000 на ступень (оценка, est
+        «typical») вместо веса-флага 1 — суффиксов стало больше на 6 000. В 1.0 у амулета
         новый суффикс «+# к уровню всех умений ловушек» (до 72-го — GlobalTrapSkillGemLevel1–2, вес 500 + 250 — оценка, est «family»;
         «уровень ловушек — на амулет», mods-1.0.md): суффиксов на предметах 72-го — 85 231 вместо 84 481."""
         d, key, used, s = PerStatTest.amulet_step(self)
         self.assertEqual((s['act'], s['side']), ('bone', 'S'))
         lines = d.stat_lines(s, 'amulet', key, used, d.after_core())
         self.assertEqual([(words(x['text']), words(x['odds'])) for x in d.said_lines(lines)], [
-            ('поймать уровень умений приспешников от +1', '3,6%'),
-            ('или сопротивление огню от 6%', '24%'), ('или сопротивление молнии от 6%', '24%'),
-            ('или сопротивление всем стихиям от 6%', '12%'),
-            ('или сопротивление всем стихиям от 3%', '3,9%'), ('или сопротивление холоду от 6%', '24%'),
-            ('или сопротивление хаосу от 4%', '3,8%')])
+            ('поймать уровень умений приспешников от +1', '3,4%'),
+            ('или сопротивление огню от 6%', '22%'), ('или сопротивление молнии от 6%', '22%'),
+            ('или сопротивление всем стихиям от 6%', '11%'),
+            ('или сопротивление всем стихиям от 3%', '3,7%'), ('или сопротивление холоду от 6%', '22%'),
+            ('или сопротивление хаосу от 4%', '3,6%')])
         self.assertEqual([x['top'] for x in lines], [True] + [False] * 6)
         page = craftplan.page_of(self.cat, d.game.base(used['base_en']))
         self.assertEqual([(m['id'], m['w'], m.get('est')) for m in page['normal']

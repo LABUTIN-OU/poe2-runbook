@@ -533,8 +533,10 @@ class ServerTest(unittest.TestCase):
             {'id': 'AtlasBreachSmall1', 'name': 'Объём крови улья'},                          # русское имя — из слоя ru
             {'id': 'AtlasGenericSmall1', 'name': 'Essence Chance'},                           # перевода нет — английское
             {'id': 'AtlasGenericNotable1', 'name': 'Растущая угроза', 'kind': 'notable'}]}]})
-        rest = lambda d: {k: v for k, v in d.items() if k not in ('atlas', 'stages')}       # noqa: E731
+        rest = lambda d: {k: v for k, v in d.items() if k not in ('atlas', 'stages', 'version')}       # noqa: E731
         self.assertEqual(rest(after), rest(json.loads(before)))                               # дерево героя и цели целы
+        # файл прежнего вида (камни поддержки по срокам): записан — версия новая (ladders.upgrade)
+        self.assertEqual((json.loads(before)['version'], after['version']), (2, 3))
         self.assertEqual(text.count('\r\n'), text.count('\n'))                                # окончания строк прежние
         self.assertEqual(len(list((Path(self.tmp.name) / 'backup').glob('build.build-*.json'))), 1)   # одна запись — одна копия
         # план перечитан: страница видит версию; атрибут по умолчанию к атласу не относится
