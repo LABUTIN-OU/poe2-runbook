@@ -52,6 +52,7 @@ RAISED = 1.5            # правило игрока: голая база пр�
 STRONGER = 1.25
 RANGE = re.compile(r'\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)')     # диапазон броска в строке копии: «52(51-55)%»
 CHARM_SLOTS = 'local_charm_slots'       # свойство игры: ячейки оберегов пояса (его неявное свойство)
+_NOT_OWN = lambda x: x['src'] not in ('property', 'base')      # noqa: E731 — строки свойств, не число самой вещи и её базы
 
 
 # --- предмет без свойства и со свойством -------------------------------------------------------------------------
@@ -552,6 +553,7 @@ class Desk:
         self._orb_off = None    # задание 38: места, чей надетый ядро до «Нужд» называет «на замену», — без Сферы астромантии
         self._zone = None       # задание 38, 2а: зонные вставки и вставки с ограничением числа (insert_falls)
         self._grown = {}        # К2(38): место надетого -> его руна роста (grow_fix): одна, числа — от нынешнего героя
+        self._order = {}        # задание 6: место надетого -> (подпись предмета, первый шаг не ядра, шаг с гнездом «потом»)
         # задание 34, шаг 2 (ступень пути): найденные предметы, которым путь нужен, а готового ответа модуля пути нет, —
         # (слот, место, подпись предмета) -> задание счёта {slot, key, item, bar, fail}; path_failed — ключи, чей счёт
         # упал (общий набор сервера на все Desk): (подпись состояния, слот, место, подпись предмета) — слово без ступени
@@ -637,7 +639,7 @@ class Desk:
         if m.get('kind') not in ('explicit', 'implicit', 'unique'):
             return 0
         p = self.mod_passport(item, m)
-        got = sum(x['v'] for x in ((p or {}).get('parts') or {}).get(sid) or () if x['src'] not in ('property', 'base'))
+        got = itemstats.number(p, sid, _NOT_OWN)        # строка «больше» стата с «больше» — её число
         loc = ((p or {}).get('local') or {}).get(sid) or {}
         return max(0, got, loc.get('pct', 0), loc.get('flat', 0))
 
@@ -878,18 +880,36 @@ class Desk:
         return got
 
     def grow_first(self, slot, key, item, a=None):
-        """К1(38): руна роста надетого (grow_fix) — раньше шага ядра a (ответ в мире после «Нужд»), когда он на удачу (кость,
-        Сфера возвышения, ловля), и вместо «Готово на сейчас» / «Пока нечем»; раскрытие и верный шаг ядра (сущность, Сфера
-        царей) — раньше неё; «Не вкладывать» и «на замену» её не называют (К3: руна — тоже вложение). Шаг руны или None."""
+        """Руна роста надетого первым шагом (К1(38) с правилом задания 6): только когда ядро a (ответ в мире после «Нужд»)
+        шага не называет — вместо «Готово на сейчас» / «Пока нечем»; когда называет (на удачу, верный, раскрытие), она —
+        шаг «потом» после его строк (answer: then_rows); «Не вкладывать» и «на замену» её не называют (К3: руна — тоже
+        вложение). Шаг руны или None."""
         if a is None:
             a = self.worn_core(key).answer(slot, key, self.world_item(key, item))
-        if not a or a.get('kind') not in ('next', 'yes', 'done', 'wait'):
+        if not a or a.get('kind') not in ('done', 'wait'):
             return None
-        s = a.get('step') or {}
-        if a['kind'] in ('next', 'yes') and (s.get('sure') or s.get('reveal')):
+        return self.grow_step(key, item, a)
+
+    def grow_step(self, key, item, a):
+        """Руна роста надетого (grow_fix) шагом (fix_step) — по её прежним условиям: ядро a в мире после «Нужд» называет шаг
+        или «Готово на сейчас» / «Пока нечем»; «Не вкладывать» и «на замену» (ядро: change) её не называют (К3). Где она в
+        ответе — решает answer (задание 6). None — нет."""
+        if not a or a.get('kind') not in ('next', 'yes', 'done', 'wait'):
             return None
         f = self.grow_fix(key, item)
         return self.fix_step(f) if f else None
+
+    def worn_order(self, slot, key, item):
+        """Задание 6: порядок шагов ответа надетому месту key — (first, then): first — шаг не ядра первым (средство «Нужд»,
+        что меняет свойства; шаг с гнездом, когда ядро шага не называет) или None — первым шаг ядра; then — шаг с гнездом
+        «потом» или None. Решает ответ окна (answer) — по нему «Верстак» и «Улучшение надетого» называют то же. None — ответ
+        порядка шагов не решал (не надетый; осквернён, уникальный, на слоте ничего не ищут)."""
+        sig = herostats.signature(item) if item else None
+        got = self._order.get(key)
+        if got is None or got[0] != sig:
+            self.answer(slot, key, item, 'worn')
+            got = self._order.get(key)
+        return tuple(got[1:]) if got and got[0] == sig else None
 
     def grow_rune_of(self, key, item, cur):
         """Задание 38, 2а: руна роста в гнездо предмета item места key (мир cur): вставка, что падает (insert_falls), по
@@ -2104,7 +2124,7 @@ class Desk:
             if m.get('kind') not in ('explicit', 'implicit', 'unique'):
                 continue
             p = itemstats.passport(self.cat, dict(item, mods=[m]))
-            got = sum(x['v'] for x in ((p or {}).get('parts') or {}).get(sid) or () if x['src'] not in ('property', 'base'))
+            got = itemstats.number(p, sid, _NOT_OWN)    # строка «больше» стата с «больше» — её число
             loc = ((p or {}).get('local') or {}).get(sid) or {}
             best = max(best, got, loc.get('pct', 0), loc.get('flat', 0))
         return best
@@ -2415,12 +2435,18 @@ class Desk:
         elif change:
             row['where'] = self.place(page, None, None, low)
         pre = self.worn_pre(key, item) if item is not None and not change else []
+        # задание 6 (порядок ответа окна, answer): средство «Нужд», что меняет свойства, — первым; шаг с гнездом (средство
+        # «Нужд» или руна роста) — вторым после шага ядра, первым — только когда шага ядра у строки нет (руна роста — вместо
+        # «Готово на сейчас» / «Пока нечем», К1(38))
+        first = next((x for x in pre if x.get('act') != 'rune'), None)
+        sock = next((x for x in pre if x.get('act') == 'rune'), None)
         if item is not None and not change and not pre and a:
-            # К1(38): руна роста — после раскрытия и верного шага ядра, раньше шага на удачу и вместо «Готово» / «Пока нечем»
-            pre = [g for g in [self.grow_first(slot, key, item, a)] if g]
-        shown = self.step_row(pre[0]) if pre else own
+            sock = self.grow_step(key, item, a) if own is not None else self.grow_first(slot, key, item, a)
+        if first is None and own is None and sock is not None:
+            first, sock = sock, None
+        shown = self.step_row(first) if first is not None else own
         if shown is not None and not change:
-            row['steps'] = [dict(shown, n=1)]
+            row['steps'] = [dict(shown, n=1)] + ([dict(self.step_row(sock), n=2)] if sock is not None else [])
             row['next'] = row['steps'][0]
         elif not change and a and a['kind'] in ('done', 'wait', 'keep', 'no'):
             # «Держать» без своего шага: «Готово на сейчас», «Пока нечем» (или «Не вкладывать») всегда с фактом
@@ -2572,7 +2598,7 @@ class Desk:
                 if pl['state'] != 'line' or pl['kind'] not in ('rare', 'need') or not sid or sid in seen:
                     continue
                 part = itemstats.passport(self.cat, dict(item, mods=[item['mods'][pl['index']]])) or {}
-                v = sum(x['v'] for x in (part.get('parts') or {}).get(sid) or () if x['src'] not in ('property', 'base'))
+                v = itemstats.number(part, sid, _NOT_OWN)
                 if v:
                     seen.add(sid)
                     out.append(i18n.beside(self.say(sid, True), '%g%s' % (v, (self.table.get(sid) or {}).get('unit') or '')))
@@ -3252,7 +3278,8 @@ class Desk:
         надетого (outcome_lines — одна функция с why_rows): подпись окна — глаголом в тексте («поймать …», у верного —
         «даёт …»), ступени ниже верхней — mut (приглушённо). swap — руна на место руны: {tool — руна, out — та, что
         уйдёт}: фразу клеит страница («на место «…»» — серым хвостом). key — место (у слота с несколькими местами —
-        гнездо самоцвета; по умолчанию — место слота)."""
+        гнездо самоцвета; по умолчанию — место слота). Задание 6: after — шаг с гнездом «потом» после строк шага (after_of;
+        ключа нет — шага «потом» нет)."""
         key = key or self.keys.get(slot)
         item = (self.worn.get(key) or {}).get('item')
         if item is None:
@@ -3262,8 +3289,10 @@ class Desk:
         if not isinstance(st, dict) or a.get('kind') not in ('next', 'yes'):
             return None
         then, alts, lines, swap = None, [], [], None
-        # К1(38): руна роста, когда окно называет её, — как средство «Нужд» (верный шаг не ядра)
-        pre = self.worn_pre(key, item) or [g for g in [self.grow_first(slot, key, item)] if g]
+        # первым — тот же шаг, что у окна (worn_order): шаг не ядра — как средство «Нужд» (верный шаг не ядра; руна роста
+        # первой — К1(38)), иначе шаг ядра; шаг с гнездом «потом» — после строк (задание 6)
+        first, sock = self.worn_order(slot, key, item) or (None, None)
+        pre = [first] if first is not None else []
         if pre:
             p = 1.0 if pre[0].get('sure') else (pre[0].get('p') or 0.0)
             if pre[0].get('over'):
@@ -3293,7 +3322,17 @@ class Desk:
             lines = [{'text': (then or st).get('aim'), 'odds': (then or st).get('odds')}]
         return {'tool': st.get('tool'), 'aim': st.get('aim'), 'odds': st.get('odds'), 'icons': st.get('icons') or [],
                 'then': then, 'or': alts, 'lines': lines, 'swap': swap, 'p': shown(p), 'base': self.worn_base(item),
-                'icon': gamedata.item_icon(self.cat, item, self.icons)}
+                'icon': gamedata.item_icon(self.cat, item, self.icons),
+                **({'after': self.after_of(item, sock)} if sock is not None else {})}
+
+    def after_of(self, item, s):
+        """«Улучшение надетого», задание 6: шаг с гнездом s «потом» после строк шага — {tool, icons, swap — у руны на место
+        руны {tool — руна, out — та, что уйдёт} (фразу клеит страница, как у шага первым), lines — что даёт и «наверняка»
+        [{text, odds}]}: те же слова, что у строк «потом» окна (then_rows); цены у шага списка нет и первым."""
+        row = self.step_row(s)
+        swap = {'tool': craftplan._tool(self.game, s), 'out': self.game.name(s['over'])} if s.get('over') else None
+        return {'tool': row['tool'], 'icons': row['icons'] or [], 'swap': swap,
+                'lines': [{'text': self.then_gives(item, s, row), 'odds': odds_words(1.0)}]}
 
     def then_step(self, slot, key, item, s):
         """Шаг, ради которого подготовительный (Сфера царей, превращения, снятие), — строка «потом» окна и «Улучшения
@@ -3731,7 +3770,7 @@ class Desk:
         got = self._gone.get(gone)
         if got is None:
             got = copy.copy(self)
-            got.gone, got._rows, got._grown = gone, {}, {}
+            got.gone, got._rows, got._grown, got._order = gone, {}, {}, {}
             memo = self._memo.setdefault(('gone',) + gone, {}) if self._memo is not None else None
             got.core = craftcore.Core(got, self._taken, memo=memo, gone=gone)
             self._gone[gone] = got
@@ -4963,10 +5002,39 @@ class Desk:
             if h['kind'] == 'try':
                 return self.try_answer(item, h)
             return self.sell('no', h['why'])
-        # надетый предмет, которому «Нужды» назначили надёжное средство: первым шагом — оно, теми же словами
+        # надетый предмет, которому «Нужды» назначили надёжное средство. Задание 6 (слова автора 16.12: «100% вариант, который
+        # не сгорит после шага с вероятностью, лучше применить в конце»): средство, что меняет свойства (сущность), — первым
+        # шагом, теми же словами; шаг с гнездом (руна в гнездо, Сфера астромантии + руна, руна на место руны) раньше шага
+        # ядра не стоит — он «потом» после всех его строк; первым он — только когда ядро шага не называет (как было)
         pre = self.worn_pre(key, item)
-        if pre:
-            return self.pre_answer(slot, item, pre[0])
+        first = next((x for x in pre if x.get('act') != 'rune'), None)
+        sock = next((x for x in pre if x.get('act') == 'rune'), None)
+        sig = herostats.signature(item) if is_worn else None
+        if first is not None:
+            self._order[key] = (sig, first, sock)
+            return self.pre_answer(slot, item, first, then=sock)
+        got, a, own = self._reply(slot, key, item, verdict, thing, worn, is_worn)
+        if not is_worn:
+            return got
+        if sock is None:
+            # руна роста — по прежним условиям (grow_step: К2, К3, find_sure, место без средств «Нужд»): «потом» после шага
+            # ядра, первым — вместо «Готово на сейчас» / «Пока нечем»; «на замену» и «Не вкладывать» её не называют (К3)
+            sock = self.grow_step(key, item, a)
+            if sock is not None and not own and a['kind'] not in ('done', 'wait'):
+                sock = None
+        if sock is None:
+            self._order[key] = (sig, None, None)
+            return got
+        if own:
+            self._order[key] = (sig, None, sock)
+            got['rows'] = list(got.get('rows') or []) + self.then_rows(item, sock)
+            return got
+        self._order[key] = (sig, sock, None)
+        return self.pre_answer(slot, item, sock)
+
+    def _reply(self, slot, key, item, verdict, thing, worn, is_worn):
+        """Ответ о крафте без шага не ядра (answer: средства «Нужд» и руна роста — там): (ответ или None, ответ ядра a или
+        None, own — ответ и есть шаг ядра «Дальше: средство»)."""
         if is_worn:
             self.row_of(slot)       # строка слота: её счёт решает и «на замену» вместо редкого шага (self._replace)
         if is_worn and self.need_slots().get(slot):
@@ -4974,41 +5042,36 @@ class Desk:
             # «ничего» — опоры нет: ответ тот, что был бы без него
             rep = self.replace_answer(slot, None)
             if rep is not None:
-                return rep
+                return rep, None, False
         a = (self.worn_core(key).answer(slot, key, self.world_item(key, item)) if is_worn
              else self.core.answer(slot, key, item))
         if a is None:
-            return None
+            return None, None, False
         kind = a['kind']
         if kind == 'change':
-            return self.replace_answer(slot, 1.0)
+            return self.replace_answer(slot, 1.0), a, False
         if is_worn and kind == 'next' and slot in self._replace:
             rep = self.replace_answer(slot, self._replace[slot])
             if rep is None and self.find_sure(slot):
                 rep = self.replace_answer(slot, 1.0)        # К4: строки «искать» нет — «наверняка» строкой факта
             if rep is not None:
-                return rep
-        # К1(38): руна роста — после раскрытия и верного шага ядра, раньше шага на удачу и вместо «Готово» / «Пока нечем»;
-        # «на замену» (выше) и «Не вкладывать» мерки ядра её не называют (К3)
-        g = self.grow_first(slot, key, item, a) if is_worn else None
-        if g is not None:
-            return self.pre_answer(slot, item, g)
+                return rep, a, False
         seek = self.seek_row(slot) if is_worn else None
         if kind in ('keep', 'no'):
             return self.with_seek({'kind': kind, 'tag': tr('Крафт'), 'answer': tr('Не вкладывать'),
-                                   'why': self.reason(slot, key, item, a)}, seek)
+                                   'why': self.reason(slot, key, item, a)}, seek), a, False
         if verdict in ('better', 'same', 'worse') and key in self._floored:      # ответ окна решал и порог автора
             verdict = self.core.versus(slot, key, item, worn)
         h = self.hole(key, item) if not is_worn and verdict == 'better' else None
         if kind in ('done', 'wait'):
             if h:
-                return self.hole_answer(h, key, item)
+                return self.hole_answer(h, key, item), a, False
             if kind == 'wait':
                 return self.with_seek({'kind': 'wait', 'tag': tr('Крафт'), 'answer': tr('Пока нечем'),
-                                       'why': self.wait_words(a)}, seek)
+                                       'why': self.wait_words(a)}, seek), a, False
             mine = (self.world_item(key, item), self.worn_core(key)) if is_worn else (item, self.core)
             return self.with_seek({'kind': 'done', 'tag': tr('Крафт'), 'answer': tr('Готово на сейчас'),
-                                   'why': self.done_words(a, slot, key, *mine)}, seek)
+                                   'why': self.done_words(a, slot, key, *mine)}, seek), a, False
         h = h or (None if is_worn else self.path_hole(key, a))
         s = a['step']
         row = self.step_row(s)
@@ -5028,16 +5091,77 @@ class Desk:
         # один словарь во всём режиме (поправка 4): шаг — «Дальше: средство», и у белой базы под «ЛУЧШЕ» (вид ответа —
         # прежний: цвет блока тот же)
         return {'kind': 'yes' if kind == 'yes' else 'next', 'tag': tr('Крафт'), 'answer': tr('Дальше: %s') % row['tool'],
-                'why': why, 'step': row, 'rows': rows}
+                'why': why, 'step': row, 'rows': rows}, a, True
 
-    def pre_answer(self, slot, item, s):
+    def pre_answer(self, slot, item, s, then=None):
         """Ответ надетому верным шагом не ядра — средством «Нужд» на нём или руной роста (К1(38)): «Дальше: средство»,
-        «даёт … · наверняка · хуже не станет» (или цена замены), строки — why_rows, строка «Поиска» — последней."""
+        «даёт … · наверняка · хуже не станет» (или цена замены), строки — why_rows, строка «Поиска» — последней. then — шаг
+        с гнездом «потом» после строк средства, что меняет свойства (задание 6, правило 4): then_rows."""
         row = self.step_row(s)
         seek = self.seek_row(slot)
+        rows = self.why_rows(row, self.pre_step(item, s), nxt=None)
+        if then is not None:
+            rows += self.then_rows(item, then)
         return {'kind': 'next', 'tag': tr('Крафт'), 'answer': tr('Дальше: %s') % row['tool'],
                 'why': i18n.join(' · ', [row['aim'], tr('наверняка'), row['price'] or tr('хуже не станет')]), 'step': row,
-                'rows': self.why_rows(row, self.pre_step(item, s), nxt=None) + ([seek] if seek else [])}
+                'rows': rows + ([seek] if seek else [])}
+
+    def then_rows(self, item, s):
+        """Задание 6, правило 6: шаг с гнездом s «потом» — строками ответа после строк шага, что первым: «потом» и средство
+        (means: страница пишет его строкой на ингредиент со значком — icons, тот же вид, что «потом» в «Улучшении надетого»);
+        под ним — что он даёт (then_gives) и «наверняка»; строки «хуже не станет» нет, у руны на место руны — цена прежними
+        словами. Новых слов нет."""
+        row = self.step_row(s)
+        out = [{'label': tr('потом'), 'text': row['tool'], 'icons': row['icons'], 'means': True},
+               {'label': '', 'text': self.then_gives(item, s, row), 'odds': odds_words(1.0)}]
+        if row.get('price'):
+            out.append({'label': tr('цена'), 'text': row['price']})
+        return out
+
+    def then_gives(self, item, s, row):
+        """Что даёт шаг с гнездом «потом» (задание 6, правило 6): руна роста — строкой игры самой руны на этом предмете, на
+        языке страницы (rune_said: после шага со свойствами число героя будет другим — «стат N → M» здесь не годится);
+        средство «Нужд» — прежними словами его исхода (aim: «сопротивление холоду +14%»)."""
+        if s.get('grow'):
+            uses = [x for x in s.get('uses') or () if x]
+            said = self.rune_said(uses[-1], item) if uses else None
+            if said:
+                return said
+        return row['aim']
+
+    def then_note(self, item, s):
+        """Шаг с гнездом «потом» строкой «Сейчас» «Верстака» (блока окна нет): «потом · средство → что даёт · наверняка» —
+        как «потом» подготовительного шага там же; у руны на место руны — и цена прежними словами."""
+        row = self.step_row(s)
+        return i18n.join(' · ', [tr('потом'), i18n.join(' → ', [row['tool'], self.then_gives(item, s, row)]), odds_words(1.0)] +
+                         ([row['price']] if row.get('price') else []))
+
+    def rune_said(self, name, item):
+        """Строка игры руны name на предмете item, на языке страницы («50% увеличение урона от чар»): строки её записи для
+        класса предмета (_rune_body) с её числами — как их пишет игра (itemstats.game_line; строка нескольких чисел — по
+        порядку). None — записи нет или строку не написать ни на языке страницы, ни по-английски."""
+        body = self._rune_body(name, item) if item is not None else None
+        if not body:
+            return None
+        vals, pos, out = list(body.get('vals') or ()), 0, []
+        for key in body.get('lines') or ():
+            n = len(key.split())
+            got = vals[pos:pos + n]
+            pos += n
+            if len(got) != n:
+                return None
+            if n == 1:
+                line = itemstats.game_line(self.cat, key, got[0], self.lang)
+            else:
+                shapes = next((x for x in (((self.cat.get('lang') or {}).get(code) or {}).get('stats', {}).get(key)
+                                           for code in (self.lang, 'en')) if x), None)
+                line = shapes[0] if shapes else None
+                for v in got if line else ():
+                    line = line.replace('#', '%g' % abs(v), 1)
+            if not line:
+                return None
+            out.append(line)
+        return i18n.join(' · ', out) if out else None
 
     # --- ответ словами игрока --------------------------------------------------------------------------------------------
 
@@ -5149,12 +5273,22 @@ class Desk:
         core = self.worn_core(key) if is_worn else self.core
         item_c = self.world_item(key, item) if is_worn else item
         a = core.answer(slot, key, item_c) if thing and self.held(slot, item) else None
-        pre = self.worn_pre(key, item) if is_worn else []
+        # строка руки «нельзя» (щит при двуручном) — как в окне: «оставить или продать»
+        said = (self.answer(slot, key, item, verdict, unwearable=True) if no
+                else self.answer(slot, key, item, verdict))
+        # задание 6: шаг блока — тот же первый шаг, что у окна (worn_order): шаг не ядра (средство «Нужд»; шаг с гнездом,
+        # когда ядро шага не называет) — с остальными средствами «Нужд» места в «дальше», кроме шага «потом» (он — строкой
+        # ответа); первым шаг ядра — его клетки, «Что брать из трёх» и путь, как у предмета без средств «Нужд»
+        order = self.worn_order(slot, key, item) if is_worn else None
+        if order is None:
+            pre = self.worn_pre(key, item) if is_worn else []
+            sock = None
+        else:
+            first, sock = order
+            pre = [first] + [x for x in self.worn_pre(key, item) if x is not first and x is not sock] if first is not None else []
         # клетки — предмет как есть: средство «Нужд» на нём ещё не сделано (оно — шаг «Сейчас»)
         out['cells'] = self.cells(self.core.answer(slot, key, item) if pre and a else a, item if pre else item_c)
-        # строка руки «нельзя» (щит при двуручном) — как в окне: «оставить или продать»
-        out['answer'] = (self.answer(slot, key, item, verdict, unwearable=True) if no
-                         else self.answer(slot, key, item, verdict))
+        out['answer'] = said
         if own is not None and is_worn:
             # задание 35 (договор данных, раздел 3): надетый — блок окна надетого (тот же объект, что у окна: kind, tool,
             # lines, text, textIcons); «Сейчас» у него нет — это шаг блока
@@ -5168,9 +5302,6 @@ class Desk:
             return out
         if not thing or thing.get('corrupted') or not a:
             return out
-        if not pre and is_worn and (out['answer'] or {}).get('kind') == 'next':
-            # К1(38): руна роста, когда окно называет её, — шагом, как средство «Нужд»
-            pre = [g for g in [self.grow_first(slot, key, item, a)] if g]
         if pre:
             s = pre[0]
             row = self.step_row(s, bare=True)
@@ -5178,8 +5309,9 @@ class Desk:
             row.update(omens=[], worst=None if row['price'] else tr('хуже не станет'), order=self.order_note(s, thing),
                        keep=False, become=self.become(slot, key, s, thing, item) if s['act'] == 'essence' else None,
                        later=self.later_words(self.pre_step(item, s)),
-                       notes=[i18n.join(' · ', [seek['label'], seek['text']] + ([seek['odds']] if seek.get('odds') else []))]
-                       if seek else [])
+                       notes=([self.then_note(item, sock)] if sock is not None else []) +
+                       ([i18n.join(' · ', [seek['label'], seek['text']] + ([seek['odds']] if seek.get('odds') else []))]
+                        if seek else []))
             if 'own' not in out:
                 out['step'] = row
             out['next'] = [self.tool(x) for x in pre[1:]][:3]
@@ -5203,8 +5335,8 @@ class Desk:
         if s['act'] == 'regal' and slot in self.slot_places:
             row['aim'] = row['cell'] = self.regal_aim(nxt)
         row.update(omens=self.omens(s), worst=self.base_worst(s), order=self.order_note(s, thing),
-                   notes=[i18n.join(' · ', [tr('потом'), i18n.join(' → ', [then['tool'], then['aim']])] + ([then['odds']] if then['odds'] else []))]
-                   if then else [],
+                   notes=([i18n.join(' · ', [tr('потом'), i18n.join(' → ', [then['tool'], then['aim']])] + ([then['odds']] if then['odds'] else []))]
+                          if then else []) + ([self.then_note(item, sock)] if sock is not None else []),
                    become=self.become(slot, key, dict(s, mod=rec, stat=(s['aim'][0][1]['stats'] or [None])[0]), thing, item)
                    if rec else None,
                    keep=s['act'] in ('augment', 'essence', 'regal', 'exalt', 'bone'), hole=self.hole_fact(h),

@@ -33,13 +33,21 @@ liege_side), тексты — Game (shape, name, ui), правила — rules(c
   * Числа — как пишет игра: таблица «в минуту» в строке «в секунду» (регенерация, заряды) — делённой на 60, до сотых, как
     в копии предмета («0.43-0.48»); таблица «на десять тысяч» (permyriad: похищение) — процентом, делённой на 100;
     отрицательное — словом игры («снижение»: вариант less слоя языка каталога) без знака. Других единиц на страницах
-    весов нет (проверено по каталогу 1.0.0.3.2-early)."""
+    весов нет (проверено по каталогу 1.0.0.3.2-early).
+
+Третья сторона — «Гнёзда» (задание 7, часть Б, 17.12.2026; макет 9 утверждён автором): что встаёт в гнёзда предмета —
+socket_rows(cat, cls, tags, lang, icons): чистая функция без предмета и без героя (её возьмёт и раздел сайта), строка —
+свойство, справа — роды вставок со ступенями; socket_side — она же с гнёздами самого предмета (block); socket_hero —
+тонкий слой героя поверх: что ему уже падает и где начнёт (Desk: ilvl, level, falls, drop_where). Числа вставок — из
+таблицы вставок каталога, уже в виде игры (без деления)."""
 import re
 
 import craftdesk
 import craftplan
 import gamedata
 import i18n
+import itemstats
+import sockets
 
 SIDES = craftplan.SIDES
 MEANS = ('orb', 'ess', 'bone')
@@ -410,6 +418,310 @@ def _order(rows, level):
     rows.sort(key=rank)
 
 
+# --- гнёзда: что встаёт в гнёзда предмета (задание 7 работы «Возможные свойства», часть Б, 17.12.2026) -------------------
+
+# вид вставки — поле type таблицы вставок игры; вид, которого здесь нет, остаётся своей группой — с типом из данных
+KINDS = {'Rune': 'rune', 'SoulCore': 'core', 'Idol': 'idol', 'AbyssalEye': 'eye', 'CongealedMist': 'mist'}
+# ступень руны — слово в начале её английского имени, как зовёт руны игра («Lesser Desert Rune», «Desert Rune», «Greater
+# Desert Rune», «Perfect Desert Rune»); род — имя без слова; у рода из одной руны ступени нет
+RUNE_GRADES = (('Lesser ', 'lesser'), ('Greater ', 'greater'), ('Perfect ', 'perfect'))
+_RUNE = re.compile(r'^(?:Lesser |Greater |Perfect )?(\w+ Rune)$')
+_RANK = {'perfect': 3, 'greater': 2, 'normal': 1, 'lesser': 0, None: 0}
+# как делают безупречную ступень, пока в каталоге нет правила craft.rules.sockets.made (часть А задания 7, договор К3):
+# Мастерской руной (Masterwork Rune) на большой руне в гнезде — источник правила socketMade каталога (poe2wiki, Rune:
+# «Perfect runes are obtained by using a Masterwork Rune on a socketed Greater rune»). Безупречная ступень есть у рода, чья
+# большая ступень живая (потолок выпадения не 0); у самой безупречной потолок 0 (dropCeiling)
+MADE = {'by': 'Masterwork Rune', 'from': 'Greater', 'to': 'Perfect'}
+
+
+def _socket_memo(cat):
+    """Память socket_rows — у самого каталога (как craftplan._store): (класс, метки, язык) -> сторона. Новый каталог —
+    новая память, прежняя уходит вместе с ним (память уровня модуля держала бы каждый прочитанный каталог); копия каталога
+    с другими вставками, частью о крафте или слоем языка — своя память."""
+    got = cat.get('_socket_rows')
+    if got is None or any(got[k] is not cat.get(k) for k in ('augments', 'craft', 'lang')):
+        got = cat['_socket_rows'] = {'augments': cat.get('augments'), 'craft': cat.get('craft'), 'lang': cat.get('lang'), 'rows': {}}
+    return got['rows']
+
+
+def _made_rule(cat):
+    """Как делают безупречную ступень: правило каталога craft.rules.sockets.made {by, from, to} (часть А, К3), а нет
+    его — MADE."""
+    got = (craftplan.rules(cat).get('sockets') or {}).get('made')
+    if isinstance(got, dict) and all(isinstance(got.get(k), str) and got[k] for k in ('by', 'from', 'to')):
+        return got
+    return MADE
+
+
+def _insert_line(game, key, nums, plus, fill=None):
+    """Строка вставки key на языке game по правилу К1 (задание 7, дополнение 5 и его уточнения): (тип — «N» на месте чисел
+    статов, числа статов — как пишет игра) или None — на этом языке так строку не записать.
+      1. Написание — первое написание слоя less ключа, если в nums есть отрицательное число и less у ключа есть (числа nums
+         тогда пишутся без знака); иначе первое написание stats ключа.
+      3. Расстановка — fill (augmentFill языка для ключа): элемент на каждый «#» по порядку — целое (номер числа стата в
+         nums: в типе «N», число — справа) или строка (число самого текста на этом языке, «10», «0,5»: в тип — как есть,
+         справа не идёт). Нет fill — i-й «#» берёт nums[i]; чисел может быть больше, чем «#», — остальные написание пишет
+         текстом.
+      4. Написание без «#» пишется как есть.
+      5. Не записать — написания нет, «#» больше, чем элементов расстановки, номер вне nums.
+    Справа — только числа статов; между двумя — слова написания между ними («6 до 9»), а если между ними стоит число самого
+    текста — « · ». «+» из fmt (plus) — у «#», что берёт nums[0], и только у неотрицательного числа: при «-20%» тип без «+».
+    Числа каталога у вставок уже в виде игры — без деления «на десять тысяч» и «в минуту» (у «Идола фарисея» — 2%, а не
+    0.02%)."""
+    less = None
+    if any(v < 0 for v in nums):
+        got = (game.pack.get('less') or {}).get(key)
+        got = got[0] if isinstance(got, list) and got else got
+        less = got if isinstance(got, str) and got else None
+    spell = less or _variant(game, key, False)
+    if not spell:
+        return None
+    pieces = spell.split('#')
+    holes = len(pieces) - 1
+    if not holes:
+        return spell, ''
+    order = list(fill) if isinstance(fill, list) else list(range(holes))
+    if len(order) < holes:
+        return None
+    order = order[:holes]
+    if any(not isinstance(x, str) and (not isinstance(x, int) or isinstance(x, bool) or not 0 <= x < len(nums)) for x in order):
+        return None
+    shape, text, gap, mark, seen = pieces[0], '', '', False, False
+    for x, piece in zip(order, pieces[1:]):
+        if isinstance(x, str):          # число самого текста: в тип как есть
+            shape += x + piece
+            if seen:
+                gap, mark = gap + x + piece, True
+            continue
+        v = abs(nums[x]) if less else nums[x]
+        sign = '+' if x == 0 and plus and not less and v >= 0 else ''
+        shape += sign + 'N' + piece
+        if seen:
+            text += ' · ' if mark else (gap[1:] if gap.startswith('%') else gap)
+        text += sign + _number(v) + ('%' if piece.startswith('%') else '')
+        gap, mark, seen = piece, False, True
+    return shape, text
+
+
+def _insert_text(game, body, signs):
+    """Тип и числа вставки по строкам её категории ({stats, vals, lines}; договор К1 с частью А задания 7: nums — все числа
+    каждой строки текста игры по порядку, fmt — вид числа строки, text — строки игры по-английски дословно): (тип по
+    строкам, числа по строкам) или None — вставку не написать. Строка — правилом К1 (_insert_line) на языке страницы, если
+    её ключа нет в augmentOff этого языка (расстановка чисел — augmentFill языка); не записать — по-английски тем же
+    правилом (augmentOff и augmentFill английского); не вышло и так — text дословно (числа в нём; справа чисел нет).
+    Категория без строк (lines пуст) — text целиком, а нет его — вставку не написать. До части А (nums нет) числа — vals по
+    статам строки."""
+    lines = body.get('lines') or []
+    nums, vals, fmts, texts = body.get('nums'), body.get('vals'), body.get('fmt'), body.get('text')
+    if not lines:
+        whole = [x for x in (texts.split('\n') if isinstance(texts, str) else texts or ()) if isinstance(x, str) and x.strip()]
+        return (whole, [''] * len(whole)) if whole else None
+    have = dict(zip(body.get('stats') or (), vals)) if isinstance(vals, list) else {}
+    langs = [game] + ([game_of(game.cat, 'en')] if game.lang != 'en' else [])
+    shape, out = [], []
+    for n, key in enumerate(lines):
+        if isinstance(nums, list):
+            got = [x for x in (nums[n] if n < len(nums) and isinstance(nums[n], list) else ()) if isinstance(x, (int, float))]
+        else:
+            got = [have[s] for s in key.split() if isinstance(have.get(s), (int, float))]
+        fmt = fmts[n] if isinstance(fmts, list) and n < len(fmts) else None
+        plus = str(fmt).startswith('+') if isinstance(fmt, str) else signs.get(key)
+        line = None
+        for g in langs:
+            if key not in (g.pack.get('augmentOff') or ()):
+                line = _insert_line(g, key, got, plus, (g.pack.get('augmentFill') or {}).get(key))
+                if line:
+                    break
+        if line is None and isinstance(texts, list) and n < len(texts) and isinstance(texts[n], str) and texts[n]:
+            line = (texts[n], '')
+        if line is None:
+            return None
+        shape.append(line[0])
+        out.append(line[1])
+    return shape, out
+
+
+def socket_rows(cat, cls, tags, lang=i18n.SOURCE, icons=None):
+    """Что встаёт в гнёзда предмета — ОДИН расчёт для «Верстака» (block) и раздела сайта «Свойства»: без предмета и без
+    героя (что герою уже падает — слой socket_hero). Задание 7 работы «Возможные свойства», часть Б.
+
+    Вход: cat — каталог (gamedata.load); cls — класс предмета (id игры: 'Staff', 'Helmet'); tags — метки базы (категория
+    вставки по меткам — gamedata.augment_fits: узкая категория важнее широкой); lang — язык страницы; icons — имена картинок
+    в папке (None — не проверять).
+
+    Выход — простые данные (названия и числа игры — на языке страницы, без разметки):
+    {'rows': [строка], 'kinds': [виды вставок этого класса: rune, core, idol, eye, mist — в этом порядке, потом прочие (тип
+    из данных)], 'made': {by: {name, en, icon} — чем делают безупречную ступень, from, to — из какой ступени какая
+    (greater → perfect)} или None (у строк класса безупречной ступени нет), 'only': {вид: зона словами игры — вставки
+    вида падают только там (правило dropZones: ядра душ)}}.
+    Строка — свойство: {key — ключи строк игры через пробел; shape — тип по строкам («N» на месте чисел); group — 'zone'
+    (род падает в зонах обычным предметом: список craft.sockets.zone; с ним — безупречная ступень рода) или вид вставки;
+    n — место в таблице вставок игры; lines — роды вставок, что дают свойство: [{kind, name, en, icon — род (обычная
+    ступень, а нет её — старшая), n, grades — старшая первой: [{g — lesser / normal / greater / perfect (None — ступень
+    одна), name, en, icon, v — числа по строкам, как пишет игра ('' — строка без числа), drop — уровень выпадения
+    (craftplan.drop_of), req — требуемый уровень героя, zone — из списка зон, made — её делают (не падает), limit — предел
+    числа таких вставок (craft.sockets.limit) или None, family — общий предел рода (договор К2: craft.sockets.family,
+    familyName): {id — «AldursLegacy», name, en — название рода} или None; число предела рода — тот же limit, страница
+    рода не пишет}]}]}.
+    Не строка списка — вставка, которой делают безупречную ступень (made.by; дополнение 5). Не показывается то, что в игре
+    не получить: род, у которого потолок выпадения 0 у всех ступеней, кроме безупречной
+    (руны видения: «Vision Runes can no longer be obtained», заметки 1.0.0), — с его безупречной; вставка, чью строку не
+    написать (_insert_text). Порядок строк и родов — порядок таблицы вставок игры (n)."""
+    memo, key = _socket_memo(cat), (cls, tuple(sorted(tags or ())), lang)
+    side = memo.get(key)
+    if side is None:
+        if len(memo) > 256:
+            memo.clear()
+        side = memo[key] = _socket_rows(cat, cls, tuple(tags or ()), lang)
+    pic = lambda name: name if name is None or icons is None or name in icons else None      # noqa: E731
+    rows = [dict(r, lines=[dict(x, icon=pic(x['icon']), grades=[dict(g, icon=pic(g['icon'])) for g in x['grades']])
+                           for x in r['lines']]) for r in side['rows']]
+    made = dict(side['made'], by=dict(side['made']['by'], icon=pic(side['made']['by']['icon']))) if side['made'] else None
+    return {'rows': rows, 'kinds': list(side['kinds']), 'made': made, 'only': dict(side['only'])}
+
+
+def _socket_rows(cat, cls, tags, lang):
+    game = game_of(cat, lang)
+    part = (cat.get('craft') or {}).get('sockets') or {}
+    zone, limits = set(part.get('zone') or ()), part.get('limit') or {}
+    family, family_name = part.get('family') or {}, part.get('familyName') or {}
+    ceil = craftplan.rules(cat).get('dropCeiling') or {}
+    rule = _made_rule(cat)
+    made_from, made_to = rule['from'].lower(), rule['to'].lower()
+    signs = itemstats._line_signs(cat)
+    fams, order = {}, []
+    for n, a in enumerate((cat.get('augments') or {}).values()):
+        en, on = a.get('name'), a.get('on') or {}
+        body = next((on[c] for c in on if gamedata.augment_fits(c, cls, tags, on)), None)
+        # чем делают безупречную ступень (made.by: Мастерская руна) — не строка списка: о ней — блок «Безупречные руны»
+        if not en or body is None or en == rule['by']:
+            continue
+        m = _RUNE.match(en) if a.get('type') == 'Rune' else None
+        grade = next((g for word, g in RUNE_GRADES if en.startswith(word)), 'normal') if m else None
+        kind = KINDS.get(a.get('type'), a.get('type') or 'rune')
+        k = (kind, m.group(1) if m else en)
+        if k not in fams:
+            fams[k] = []
+            order.append(k)
+        fams[k].append({'n': n, 'en': en, 'g': grade, 'body': body, 'req': a.get('level') or 0})
+    rows, kinds = {}, []
+    for k in order:
+        kind, members = k[0], fams[k]
+        # род, которого в игре не получить: потолок 0 у всех ступеней, кроме безупречной (её делают из большой)
+        alive = [x for x in members if x['g'] != made_to and ceil.get(x['en']) != 0]
+        if not alive:
+            continue
+        greater = any(x['g'] == made_from for x in alive)
+        group = 'zone' if any(x['en'] in zone for x in alive) else kind
+        several = len(members) > 1
+        for x in sorted(members, key=lambda x: -_RANK[x['g']]):
+            made = x['g'] == made_to and several
+            if x not in alive and not (made and greater):
+                continue
+            text = _insert_text(game, x['body'], signs)
+            if text is None:
+                continue
+            # ключ строки — строки игры; у категории без строк — её текст (разные такие вставки не сливаются)
+            lines = tuple(x['body'].get('lines') or ()) or ('text: ' + ' / '.join(text[0]),)
+            local, en = named(game, x['en'])
+            fid = family.get(en)
+            fen = family_name.get(fid) if fid else None
+            r = rows.get((group, lines))
+            if r is None:
+                r = rows[(group, lines)] = {'key': ' '.join(lines), 'shape': text[0], 'group': group, 'n': x['n'], 'lines': {}}
+            fam = r['lines'].get(k)
+            if fam is None:
+                fam = r['lines'][k] = {'kind': kind, 'n': x['n'], 'grades': []}
+            fam['n'] = min(fam['n'], x['n'])
+            r['n'] = min(r['n'], x['n'])
+            fam['grades'].append({'g': x['g'] if several else None, 'name': local, 'en': en, 'icon': _icon(cat, en),
+                                  'v': text[1], 'drop': craftplan.drop_of(cat, en), 'req': x['req'], 'zone': en in zone,
+                                  'made': made, 'limit': limits.get(en),
+                                  'family': {'id': fid, 'name': named(game, fen)[0] if fen else None, 'en': fen} if fid else None})
+            if kind not in kinds:
+                kinds.append(kind)
+    out = []
+    for r in sorted(rows.values(), key=lambda r: r['n']):
+        lines = []
+        for fam in sorted(r['lines'].values(), key=lambda f: f['n']):
+            top = next((g for g in fam['grades'] if g['g'] in ('normal', None)), fam['grades'][0])
+            lines.append(dict(fam, name=top['name'], en=top['en'], icon=top['icon']))
+        out.append(dict(r, lines=lines))
+    kinds.sort(key=lambda x: (list(KINDS.values()).index(x) if x in KINDS.values() else len(KINDS)))
+    by_local, by_en = named(game, rule['by'])
+    made = ({'by': {'name': by_local, 'en': by_en, 'icon': _icon(cat, rule['by'])}, 'from': made_from, 'to': made_to}
+            if any(g['made'] for r in out for x in r['lines'] for g in x['grades']) else None)
+    only = {}
+    for kind_type, codes in (craftplan.rules(cat).get('dropZones') or {}).items():
+        kind = KINDS.get(kind_type, kind_type)
+        if kind in kinds and codes:
+            only[kind] = craftdesk.zone_name(cat, codes[0], lang)
+    return {'rows': out, 'kinds': kinds, 'made': made, 'only': only}
+
+
+def socket_hero(side, hero):
+    """Слой героя на сторону «Гнёзда» (socket_rows; у «Верстака» — block → sockets): что герою уже падает и где начнёт —
+    тем же знанием, что у помощника (Desk). Ступень рода из списка зон падает, если её уровень выпадения не выше уровня, с
+    которого герою падают предметы (hero.ilvl), и уровень героя не ниже требуемого (req); потолок выпадения тут не в счёт
+    (младшая ступень могла остаться в тайнике); вид, что падает только в своих зонах (dropZones: ядра душ), — hero.falls
+    (герой там был); безупречную ступень делают — она не падает; о выпадении прочего (вне списка зон) данных нет — «не
+    падает». Где начнёт — у ступени из
+    списка зон, что ещё не падает по уровню: hero.drop_where(уровень выпадения). Сфера астромантии (orb, если он есть) —
+    hero.falls, где начнёт — так же.
+
+    hero — Desk или что угодно с ilvl, level, falls(имя), drop_where(уровень); None — слоя нет: всё «не падает», без
+    «где». Ответ — новая сторона (side не меняется: он в памяти карточки): у ступени now (падает герою) и where (где
+    начнёт или None), у строки live (есть что вставить); строки, где есть что вставить, — выше остальных, в прежнем порядке."""
+    where, level = {}, getattr(hero, 'level', None) if hero is not None else None
+
+    def start(lv):
+        if lv not in where:
+            where[lv] = hero.drop_where(lv)
+        return where[lv]
+
+    def grade(g, kind):
+        now = False
+        if hero is not None and not g['made'] and (level is None or g['req'] <= level):
+            if g['zone']:
+                now = g['drop'] <= hero.ilvl
+            elif kind in (side.get('only') or {}):
+                now = bool(hero.falls(g['en']))
+        far = hero is not None and g['zone'] and not now and g['drop'] > hero.ilvl
+        return dict(g, now=now, where=start(g['drop']) if far else None)
+
+    rows = []
+    for r in side['rows']:
+        lines = [dict(x, grades=[grade(g, x['kind']) for g in x['grades']]) for x in r['lines']]
+        rows.append(dict(r, lines=lines, live=any(g['now'] for x in lines for g in x['grades'])))
+    rows.sort(key=lambda r: not r['live'])
+    out = dict(side, rows=rows)
+    orb = side.get('orb')
+    if orb:
+        now = hero is not None and bool(hero.falls(orb['en']))
+        out['orb'] = dict(orb, now=now, where=start(orb['drop']) if hero is not None and not now else None)
+    return out
+
+
+def socket_side(cat, item, base, lang=i18n.SOURCE, icons=None):
+    """Сторона «Гнёзда» предмета «Верстака»: socket_rows его класса и меток базы и гнёзда самого предмета (sockets.state):
+    {… socket_rows, have — гнёзд на предмете, free — из них пусто, add — сколько добавит Сфера астромантии (предел класса
+    минус гнёзда; осквернённому — 0), orb — {name, en, icon, drop — уровень выпадения} или None (правила гнёзд в каталоге
+    нет)}. None — у класса гнёзд не бывает (craft.sockets.max 0: кольца, амулеты, пояса, самоцветы) или в его гнездо
+    ничего не встаёт. Что герою уже падает — слой socket_hero поверх."""
+    if not item or not sockets.limit(cat, item):
+        return None
+    side = socket_rows(cat, (base or {}).get('class') or item.get('cls_id'), (base or {}).get('tags') or item.get('tags') or (),
+                       lang, icons)
+    if not side['rows']:
+        return None
+    st = sockets.state(cat, item)
+    orb = sockets.orb(cat)
+    side.update(have=st['sockets'], free=st['empty'], add=st['add'],
+                orb={'name': named(game_of(cat, lang), orb)[0], 'en': orb, 'icon': _icon(cat, orb, icons),
+                     'drop': craftplan.drop_of(cat, orb)} if orb else None)
+    return side
+
+
 # --- предмет «Верстака» -------------------------------------------------------------------------------------------------
 
 def _dead(item, thing, base, page):
@@ -445,11 +757,13 @@ def block(cat, item, lang=i18n.SOURCE, icons=None):
     самого предмета у занятой группы, слова шанса. Тексты программы складывает страница.
 
     {at, base, baseEn, rarity, ilvl, icon; dead — почему ничего не сделать (empty, unique, unidentified, corrupted, nodata)
-     или None; orb — {act, name, en, icon, of — название после «у»}: сфера заголовка; room, free — {P, S}: мест на стороне
-     после неё и свободных; sides — {P, S: side_rows(…), где у строки ещё: busy — строка предмета, что держит группу
-     (True — строки нет; None — свободна), odds — доля словами; у сущности — ok (годится предмету), why (magic, rare,
-     crafted), full (снимет свойство этой же стороны: на ней нет мест); у очернения — ok; у кости — ok и why (limit, rare,
-     full)}}."""
+     или None; closed — почему у предмета нет сторон свойств (nodata — нет страницы весов, corrupted, unique), хоть он и
+     принимает вставку: карточка открыта стороной «Гнёзда» (задание 7, правило 8) — или None; orb — {act, name, en, icon,
+     of — название после «у»}: сфера заголовка; room, free — {P, S}: мест на стороне после неё и свободных; sides — {P, S:
+     side_rows(…), где у строки ещё: busy — строка предмета, что держит группу (True — строки нет; None — свободна), odds —
+     доля словами; у сущности — ok (годится предмету), why (magic, rare, crafted), full (снимет свойство этой же стороны:
+     на ней нет мест); у очернения — ok; у кости — ok и why (limit, rare, full)}; sockets — сторона «Гнёзда»
+     (socket_side; без слоя героя — его кладёт socket_hero) или None — у класса гнёзд не бывает}."""
     if not (cat or {}).get('craft'):
         return {'dead': 'nodata', 'at': (item or {}).get('at')}
     game = game_of(cat, lang)
@@ -457,11 +771,19 @@ def block(cat, item, lang=i18n.SOURCE, icons=None):
     base = craftplan.base_named(cat, item.get('base_en')) if item and item.get('base_en') else None
     page = craftplan.page_of(cat, base) if base else None
     out = {'at': (item or {}).get('at'), 'rarity': (item or {}).get('rarity'), 'ilvl': (item or {}).get('ilvl'),
-           'icon': gamedata.item_icon(cat, item, icons) if item else None, 'dead': _dead(item, thing, base, page)}
+           'icon': gamedata.item_icon(cat, item, icons) if item else None, 'dead': _dead(item, thing, base, page),
+           'closed': None, 'sockets': None}
     if item:
         local, en = named(game, (base or {}).get('name') or item.get('base_en'))
         out['base'] = local or item.get('base') or item.get('name')
         out['baseEn'] = en
+    # сторона «Гнёзда» — и у предмета без сторон свойств: нет страницы весов, осквернён (вставку принимает, гнезда сфера
+    # не добавит), уникальный; не опознанный и пустой стол — как прежде
+    if base is not None and out['dead'] in (None, 'nodata', 'corrupted', 'unique'):
+        out['sockets'] = socket_side(cat, item, base, lang, icons)
+        if out['dead'] and out['sockets']:
+            out['closed'], out['dead'] = out['dead'], None
+            return out
     if out['dead']:
         return out
     rule = craftplan.rules(cat)

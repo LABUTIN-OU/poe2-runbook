@@ -14,6 +14,11 @@
                                                                                программы → src/mods/orig/
     python -I -X utf8 work/site/tools/mods/fetch.py <проект> shrink            картинки страниц → src/mods/pics/
                                                                                (ничего не качает)
+    python -I -X utf8 work/site/tools/mods/fetch.py <проект> game --from work/dat/<версия>
+                                                                               таблицы игры сущностей и сплавов →
+                                                                               src/mods/game/essences-<версия>.json и
+                                                                               строка в SOURCE.txt (в сеть не ходит:
+                                                                               таблицы, уже прочитанные из клиента)
 
 Страницы: https://poe2db.tw/us/<страница> (какие — classes.plan: классы, у которых есть база, что падает белой; у доспеха
 — страница на род). Страница, которая уже есть в выжимке каталога программы (catalog/sources/<версия>/poe2db), не
@@ -24,11 +29,17 @@
 Выжимка (digest): поля свойств, как их даёт poe2db — вес или флаг 1 (оценки нет); ни «чужих» строк, ни оценки
 здесь нет. Набор обычных свойств страницы раздела — по таблице игры, вес без оценки poe2db — оценка выжимки с
 пометкой est: это делает data.py (правило ведущей, дополнение 1 к заданию 2).
+Таблицы игры (game): набор сущностей и сплавов каждой страницы весов — таблица игры (правило ведущей 17.12.2026: тот же
+подход, что у набора ступеней сфер); data.py берёт его из выжимки src/mods/game/essences-<версия>.json — нужные столбцы
+трёх таблиц игры (EssenceTargetItemCategories, Essences, EssenceMods), ссылки на другие таблицы — их именами. Источник —
+папка таблиц, прочитанных из установленного клиента (work/dat/<версия>: work/dat/tools/steam_tables.py; версия — имя
+папки), как у bosses/fetch.py --from; ничего не качается. На новой версии игры выжимка делается раньше data.py.
 Картинки: https://cdn.poe2db.tw/image/<путь картинки игры>.webp — только те, которых нет ни в src/mods/orig, ни в
 src/mods/pics, ни в planner/static/icons; какие нужны, называет data.py (src/mods/pics-needed.json).
 Согласие автора 2026-12-16 (вопрос в окне этой работы): «Да, скачать» — 32 страницы весов poe2db, до 40 МБ на всё (если
 страницы под таким именем нет — одна попытка под другим, в той же границе), и до 5 картинок до 0,3 МБ. Новая загрузка
 сверх этого — новый вопрос."""
+import gzip
 import hashlib
 import importlib.util
 import json
@@ -43,6 +54,13 @@ from pathlib import Path
 ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[4]
 SRC = ROOT / 'work' / 'site' / 'src' / 'mods'
 DIGEST = SRC / 'poe2db'
+GAME = SRC / 'game'
+# таблицы игры для набора сущностей и сплавов (game) и столбцы, что из них нужны; первые три идут в выжимку, остальные —
+# чтобы назвать то, на что они ссылаются (свойство — Mods.Id, класс — ItemClasses.Id, предмет — BaseItemTypes.Name и его
+# метки — Tags.Id)
+GAME_COLUMNS = {'EssenceTargetItemCategories': ('Id', 'ItemClasses'), 'Essences': ('BaseItemType', 'Tier'),
+                'EssenceMods': ('Essence', 'TargetItemCategory', 'Mod', 'OutcomeMods'), 'BaseItemTypes': ('Name', 'Tags'),
+                'ItemClasses': ('Id',), 'Mods': ('Id',), 'Tags': ('Id',)}
 BASE_URL = 'https://poe2db.tw/us/'
 PAGE_LIMIT, PAGE_COUNT = 40_000_000, 32 + 4          # край согласия: байт на всё; страниц — 32 и запас на попытки
 PIC_LIMIT, PIC_COUNT = 300_000, 5
@@ -309,6 +327,84 @@ def shrink():
           'нет источника: %s' % (len(names) - len(lost), made, kept, before / 1e6, after / 1e6, same, len(gone), lost or 'нет'))
 
 
+def game():
+    """Таблицы игры сущностей и сплавов → src/mods/game/essences-<версия>.json и строка о нём в src/mods/game/SOURCE.txt.
+    Без загрузки: папка --from — таблицы, прочитанные из установленного клиента (work/dat/<версия>, её пишет
+    work/dat/tools/steam_tables.py; версия — имя папки), как bosses/fetch.py --from. Таблица, у которой ширина строки не
+    сошлась со схемой (SOURCE.txt папки), число строк не то, нет нужного столбца, номера строк идут не подряд или ссылка
+    ведёт мимо строк, — стоп, ничего не пишется.
+    Выжимка: {game — версия, EssenceTargetItemCategories: [{Id, ItemClasses — Id классов игры}], Essences: [{BaseItemType:
+    {Name, Tags — Id меток}, Tier}], EssenceMods: [{Essence, TargetItemCategory — номера строк двух таблиц выше, Mod — Id
+    свойства или null, OutcomeMods — [Id свойства]}]}; строки — в порядке таблиц игры (номер строки = место в списке)."""
+    if '--from' not in sys.argv:
+        raise SystemExit('нужна --from work/dat/<версия>: таблицы, прочитанные из установленного клиента')
+    folder = Path(arg('--from'))
+    folder = (folder if folder.is_absolute() else ROOT / folder).resolve()
+    if not (folder / 'SOURCE.txt').is_file():
+        raise SystemExit('нет %s: это не папка таблиц из клиента' % (folder / 'SOURCE.txt'))
+    # тот же разбор SOURCE.txt папки таблиц, что у раздела боссов (ширина строк, число строк, чем и когда прочитано)
+    ok, off, how, when = load('bosses_biomes', ROOT / 'work' / 'site' / 'tools' / 'bosses' / 'biomes.py').read_source(folder)
+    tables = {}
+    for name, columns in GAME_COLUMNS.items():
+        if name in off or name not in ok:
+            raise SystemExit('%s: %s — стоп, ничего не записано' % (name, 'ширина строки не сошлась со схемой' if name in off
+                                                                 else 'нет среди таблиц, у которых ширина сошлась'))
+        with gzip.open(folder / (name + '.json.gz'), 'rt', encoding='utf-8') as f:
+            rows = json.load(f)
+        missing = [c for c in ('_index',) + columns if rows and c not in rows[0]]
+        if len(rows) != ok[name] or missing:
+            raise SystemExit('%s: %s — стоп, ничего не записано' % (name, 'строк %d, в SOURCE.txt %d' % (len(rows), ok[name])
+                                                                 if len(rows) != ok[name] else 'нет столбцов ' + ', '.join(missing)))
+        if [r['_index'] for r in rows] != list(range(len(rows))):
+            raise SystemExit('%s: номера строк идут не подряд — стоп, ничего не записано' % name)
+        tables[name] = rows
+
+    def ref(table, i, column):
+        if not isinstance(i, int) or not 0 <= i < len(tables[table]):
+            raise SystemExit('ссылка на строку %r таблицы %s — такой строки нет; стоп, ничего не записано' % (i, table))
+        return tables[table][i][column]
+    out = {'game': folder.name,
+           'EssenceTargetItemCategories': [{'Id': r['Id'], 'ItemClasses': [ref('ItemClasses', i, 'Id') for i in r['ItemClasses'] or ()]}
+                                           for r in tables['EssenceTargetItemCategories']],
+           'Essences': [{'BaseItemType': {'Name': ref('BaseItemTypes', r['BaseItemType'], 'Name'),
+                                          'Tags': [ref('Tags', t, 'Id') for t in ref('BaseItemTypes', r['BaseItemType'], 'Tags') or ()]},
+                         'Tier': r['Tier']} for r in tables['Essences']],
+           'EssenceMods': [{'Essence': r['Essence'], 'TargetItemCategory': r['TargetItemCategory'],
+                            'Mod': ref('Mods', r['Mod'], 'Id') if r['Mod'] is not None else None,
+                            'OutcomeMods': [ref('Mods', m, 'Id') for m in r['OutcomeMods'] or ()]} for r in tables['EssenceMods']]}
+    for r in out['EssenceMods']:
+        ref('Essences', r['Essence'], 'Tier')
+        ref('EssenceTargetItemCategories', r['TargetItemCategory'], 'Id')
+    body = (json.dumps(out, ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+    GAME.mkdir(parents=True, exist_ok=True)
+    path = GAME / ('essences-%s.json' % folder.name)
+    path.write_bytes(body)
+    try:
+        where = folder.relative_to(ROOT).as_posix()
+    except ValueError:
+        where = str(folder)
+    entry = ('%s\n    из %s без загрузки, %s (там — таблицы из установленного клиента: %s; %s); строк: %s; %d байт, SHA-256 %s'
+             % (path.name, where, time.strftime('%Y-%m-%d %H:%M'), how, when,
+                ', '.join('%s %d' % (t, len(out[t])) for t in ('EssenceTargetItemCategories', 'Essences', 'EssenceMods')),
+                len(body), hashlib.sha256(body).hexdigest()))
+    head = ['Таблицы игры для раздела сайта «Свойства»: из них — набор сущностей и сплавов каждой страницы весов (правило '
+            'ведущей 17.12.2026; work/site/tools/mods/data.py essence_rows). Пишет work/site/tools/mods/fetch.py game --from '
+            'work/dat/<версия> — без загрузки, из таблиц, прочитанных из установленного клиента (work/dat/tools/steam_tables.py).',
+            'Столбцы: %s. Ссылки на другие таблицы — их именами: ItemClasses → ItemClasses.Id; BaseItemType → '
+            'BaseItemTypes.Name и Tags → Tags.Id; Mod, OutcomeMods → Mods.Id; Essence и TargetItemCategory — номера строк '
+            'двух таблиц выше. Строки — в порядке таблиц игры.' % '; '.join(
+                '%s: %s' % (t, ', '.join(GAME_COLUMNS[t])) for t in ('EssenceTargetItemCategories', 'Essences', 'EssenceMods')), '']
+    # по записи на файл выжимки: запись этой версии заменяется, остальные остаются
+    old = (GAME / 'SOURCE.txt').read_text(encoding='utf-8') if (GAME / 'SOURCE.txt').is_file() else ''
+    entries = {m.group(1): m.group(0).rstrip('\n') for m in re.finditer(r'^(essences-[^\n]+\.json)\n(?:    [^\n]*\n?)+', old, re.M)}
+    entries[path.name] = entry
+    (GAME / 'SOURCE.txt').write_text('\n'.join(head + [entries[k] for k in sorted(entries)]) + '\n', encoding='utf-8', newline='\n')
+    print('записано: %s (%d байт; %s) и строка в %s — из %s, без загрузки' % (
+        path.relative_to(ROOT).as_posix(), len(body),
+        ', '.join('%s %d' % (t, len(out[t])) for t in ('EssenceTargetItemCategories', 'Essences', 'EssenceMods')),
+        (GAME / 'SOURCE.txt').relative_to(ROOT).as_posix(), where))
+
+
 if __name__ == '__main__':
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -316,4 +412,4 @@ if __name__ == '__main__':
         except (AttributeError, ValueError):
             pass
     what = sys.argv[2] if len(sys.argv) > 2 and not sys.argv[2].startswith('-') else ''
-    {'pages': pages, 'digest': digest, 'pics': pics, 'shrink': shrink, '': overview}[what]()
+    {'pages': pages, 'digest': digest, 'pics': pics, 'shrink': shrink, 'game': game, '': overview}[what]()

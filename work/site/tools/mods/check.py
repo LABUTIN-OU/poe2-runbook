@@ -2,7 +2,7 @@
 """Проверка раздела «Свойства»: собранные страницы всех языков — против каталога игры и общего расчёта программы.
 
     python -I -X utf8 work/site/tools/mods/check.py <проект> <сборка>     <сборка> — site/ или папка пробной сборки
-    python -I -X utf8 work/site/tools/mods/check.py <проект> <сборка> --plant tile|kind|game|places|row|line|english|set
+    python -I -X utf8 work/site/tools/mods/check.py <проект> <сборка> --plant tile|kind|game|places|row|line|english|set|ess
 
 Что ждать, проверка выводит сама, не из data-<версия>.json: классы — правилом classes.plan по каталогу (база, что падает
 белой); названия классов, баз, мест игры, имена владык — из языковых слоёв и пакетов названий каталога; места синего и
@@ -26,11 +26,24 @@
   набор ступеней: ступени сфер всех строк обеих сторон каждого вида — ровно таблица игры для всех падающих баз вида
   (data.py game_set_of — тот же набор, из которого собраны страницы; у самоцветов — свойства раздела misc): ни одной
   ступени меньше и ни одной лишней (дополнение 4: метки side_rows не должны резать страницу класса).
+  набор сущностей: сущности и сплавы каждой строки обеих сторон каждого вида — ровно таблица игры (правило ведущей
+  17.12.2026: выжимка src/mods/game/essences-<версия>.json, data.py essence_rows — тот же набор, из которого собраны
+  страницы; у сущности с несколькими исходами — исход, что бывает на базах вида: craftplan.base_page), названия — словом
+  игры языка страницы: ни одной меньше и ни одной лишней. Нет выжимки версии каталога — замечание.
+Без источников каталога (catalog/sources; в выгрузке для открытого репозитория их нет) проверка не падает, а сверяет то,
+чему хватает самого каталога, и говорит в выводе, что не сверялось:
+  страницы и строки правил — как всегда; страница без шанса у вида «Крафта» — по собранной странице каталога (craft.json:
+  веса poe2db и пометки est оценок в ней те же, что в выжимке каталога), у остальных — по выжимке раздела;
+  строки таблиц и строки игры — у видов, чья страница весов есть в каталоге (страницы «Крафта» и самоцветы: у них
+  страница раздела равна странице каталога); страницы весов остальных видов собираются из таблицы игры — не сверяются;
+  набор ступеней и набор сущностей не сверяются: таблицы игры (mods.json источников) нет.
 Ключ --plant <имя> портит страницу в памяти и ждёт, что проверка это поймает: tile — с первой страницы пропадает плитка,
 kind — две кнопки вида защиты меняются местами, game — из строки под заголовком уходит версия игры, places — в строке
-«Мест» другое число, row — у строки таблицы шлемов другое значение ступени, line — у русского слоя пропадает строка
-«+N к максимуму здоровья», english — из gameEnglish русского слоя уходит «base_chance_to_pierce_%» (английская строка
-игры без пометки — ошибка), set — с русской страницы самострелов уходят строки умений гранат."""
+«Мест» другое число, row — у строки первой сверяемой таблицы шлемов другое значение ступени, line — у русского слоя
+пропадает строка «+N к максимуму здоровья», english — из gameEnglish русского слоя уходит «base_chance_to_pierce_%»
+(английская строка игры без пометки — ошибка), set — с русской страницы самострелов уходят строки умений гранат (без
+источников каталога ловить её нечем: набор ступеней там не сверяется), ess — с русской страницы ловушек уходят сущности
+битвы, все три ступени (так было до правки игры 1.0.0c; ловит набор сущностей, без источников каталога — нечем)."""
 import html
 import importlib.util
 import json
@@ -99,8 +112,12 @@ class Expect:
         self.has_page = set(self.pages) | {p.stem for p in own.glob('*.json')}
         # страница без шанса: poe2db не дал ни одного веса (выжимка каталога или раздела: ни одной строки с весом выше флага
         # и без оценки выжимки) — и самоцветы (веса каталога равные, своя оценка)
+        # Источников каталога нет (выгрузка для открытого репозитория) — sources = None: у вида «Крафта» вместо выжимки
+        # каталога берётся его собранная страница (craft.json: веса poe2db и пометки est оценок в ней те же)
         base = ROOT / 'catalog' / 'sources'
-        digest = {p.stem: p for p in (base / (base / 'current.txt').read_text(encoding='utf-8').strip() / 'poe2db').glob('*.json')}
+        current = base / 'current.txt'
+        self.sources = base / current.read_text(encoding='utf-8').strip() if current.is_file() else None
+        digest = {p.stem: p for p in (self.sources / 'poe2db').glob('*.json')} if self.sources is not None else {}
         digest.update({p.stem: p for p in own.glob('*.json')})
         self.blank = set()
         for p in self.plan:
@@ -108,7 +125,10 @@ class Expect:
                 self.blank.add(p['page'])
                 continue
             path = digest.get(p['page'])
-            rows = json.loads(path.read_text(encoding='utf-8')).get('normal') or [] if path else []
+            if path:
+                rows = json.loads(path.read_text(encoding='utf-8')).get('normal') or []
+            else:
+                rows = ((self.pages.get(p['page']) or {}).get('normal') or []) if self.sources is None else []
             if not any(isinstance(r.get('w'), (int, float)) and r['w'] > 1 and not r.get('est') for r in rows):
                 self.blank.add(p['page'])
 
@@ -294,20 +314,48 @@ class Shared:
         self.pages = None
         # набор ступеней каждой страницы весов по таблице игры: Counter((сторона, статы через пробел, уровень)) — тем же
         # правилом, что собирает страницы data.py (game_set_of по меткам каждой падающей базы вида)
+        # Без источников каталога (game.sources — None, выгрузка для открытого репозитория) таблицы игры нет: набор
+        # ступеней не сверяется (game_sets — None), а страницы весов есть только у видов каталога
         data = load('mods_data_check', HERE / 'data.py')
         game = data.Catalogue()
-        table = json.loads((game.sources / 'mods.json').read_text(encoding='utf-8'))
-        white = classes.white(game.cat)
-        self.game_sets = {}
-        for p in classes.plan(game.cat):
-            mods = data.normal_mods(table, 'misc' if p['cls'] == 'Jewel' else 'item')
-            self.game_sets[p['page']] = Counter(
-                ('P' if mods[i]['generation_type'] == 'prefix' else 'S', ' '.join(s['id'] for s in mods[i].get('stats') or ()),
-                 mods[i].get('required_level') or 1) for i in data.game_set_of(game.gd, mods, data.kind_tagsets(white, p)))
+        self.game_sets = None
+        # набор сущностей и сплавов каждого вида по таблице игры (правило ведущей 17.12.2026): Counter((сторона, статы через
+        # пробел, название по-английски)) — исходы таблицы игры на классе (data.essence_rows по выжимке src/mods/game — тот
+        # же набор, из которого собраны страницы); у сущности с несколькими исходами — исход, что бывает на базах вида
+        # (craftplan.base_page: так их показывает страница). Без источников каталога — не сверяется (ess_sets — None);
+        # источники есть, а выжимки версии каталога нет — ess_table — None, проверка красная
+        self.ess_sets, self.ess_table, self.ess_game = None, None, game.version.split('-')[0]
+        if game.sources is not None:
+            table = json.loads((game.sources / 'mods.json').read_text(encoding='utf-8'))
+            white = classes.white(game.cat)
+            self.game_sets = {}
+            for p in classes.plan(game.cat):
+                mods = data.normal_mods(table, 'misc' if p['cls'] == 'Jewel' else 'item')
+                self.game_sets[p['page']] = Counter(
+                    ('P' if mods[i]['generation_type'] == 'prefix' else 'S', ' '.join(s['id'] for s in mods[i].get('stats') or ()),
+                     mods[i].get('required_level') or 1) for i in data.game_set_of(game.gd, mods, data.kind_tagsets(white, p)))
+            self.ess_table = data.game_tables(game.version)
+            self.ess_sets = {}
+            if self.ess_table is not None:
+                sys.path.insert(0, str(ROOT / 'planner'))
+                import craftplan
+                for p in classes.plan(game.cat):
+                    recs = [dict(r, st=[[s['id'], s.get('min'), s.get('max')] for s in table[r['id']].get('stats') or ()])
+                            for r in data.essence_rows(self.ess_table, table, p['cls'])]
+                    view = craftplan.base_page(game.cat, {'class': p['cls'], 'essence': recs}, data.kind_tagsets(white, p))
+                    self.ess_sets[p['page']] = Counter((r['side'], ' '.join(s[0] for s in r['st']), r['essence'])
+                                                       for r in view.get('essence') or () if r.get('side') in ('P', 'S'))
         self.cat = game.cat
         if self.mr is not None:
-            got = data.build_pages(game, classes.plan(game.cat))
-            self.pages, self.blank = got[0], set(got[6]) | {p['page'] for p in classes.plan(game.cat) if p['cls'] == 'Jewel'}
+            if game.sources is not None:
+                got = data.build_pages(game, classes.plan(game.cat))
+                self.pages, self.blank = got[0], set(got[6]) | {p['page'] for p in classes.plan(game.cat) if p['cls'] == 'Jewel'}
+            else:
+                # страницы «Крафта» и самоцветы: у них страница раздела равна странице каталога (в рабочей папке это
+                # видно в выводе data.py: «страниц, равных странице «Крафта» программы целиком»)
+                have = (game.cat.get('craft') or {}).get('pages') or {}
+                self.pages = {p['page']: have[p['page']] for p in classes.plan(game.cat) if p['page'] in have}
+                self.blank = set(want.blank)
             sys.path.insert(0, str(ROOT / 'planner'))
             import craftdesk
             import i18n
@@ -411,21 +459,30 @@ def page_rows(section):
     return out
 
 
-def rows_problems(lang, cls, kinds, page, shared, plant):
+def rows_problems(lang, cls, kinds, page, shared, plant, compared):
     """Строки каждой таблицы страницы класса — против общего расчёта: тип, ступени с уровнями, сущности, владыки,
-    очернённые свойства самоцвета, шанс при любом уровне и шаги шанса по уровню предмета."""
+    очернённые свойства самоцвета, шанс при любом уровне и шаги шанса по уровню предмета. Вид, у которого страницы весов
+    нет (без источников каталога — все виды не из каталога), не сверяется. compared — [строк страницы] сверенного."""
     bad = []
-    if plant == 'row' and lang == 'ru' and cls == 'Helmet':
-        page = re.sub(r'(<span class="md-t" data-l="\d+"><b>(?:<span class="nb">)?)\+(\d)',
-                      lambda m: m.group(1) + '+' + str((int(m.group(2)) + 1) % 10), page, count=1)
+    # подложенная ошибка row — другое значение ступени в первой сверяемой таблице страницы шлемов (без источников каталога
+    # сверяются не все виды: в таблице вида, который не сверяется, её никто бы не искал)
+    spoil = plant == 'row' and lang == 'ru' and cls == 'Helmet'
     for p in kinds:
+        if p['page'] not in shared.pages:
+            continue
         tags = next(k['tags'] for c in shared.want_table if c['cls'] == cls for k in c['kinds'] if k['page'] == p['page'])
         for side in 'PS':
             hid = ('%s-%s' % (p['kind'] or 'all', side)).lower()
             sec = re.search(r'<section class="blk rec-sec uq-sec md-sec" id="%s".*?</section>' % re.escape(hid), page, re.S)
             if not sec:
                 continue
-            mine = page_rows(sec.group(0))
+            body = sec.group(0)
+            if spoil:
+                body, hit = re.subn(r'(<span class="md-t" data-l="\d+"><b>(?:<span class="nb">)?)\+(\d)',
+                                    lambda m: m.group(1) + '+' + str((int(m.group(2)) + 1) % 10), body, count=1)
+                spoil = not hit
+            mine = page_rows(body)
+            compared[0] += len(mine)
             need = shared.rows(p['page'], side, tags, lang)
             if len(mine) != len(need):
                 bad.append('%s %s %s %s: строк %d, а расчёт даёт %d' % (lang, cls, p['kind'], side, len(mine), len(need)))
@@ -456,6 +513,8 @@ def lines_problems(lang, cls, kinds, shared, plant, missing, english_ok):
         told.discard('base_chance_to_pierce_%')
     bad = []
     for p in kinds:
+        if p['page'] not in shared.pages:         # вид без страницы весов (нет источников каталога) — как в rows_problems
+            continue
         tags = next(k['tags'] for c in shared.want_table if c['cls'] == cls for k in c['kinds'] if k['page'] == p['page'])
         for side in 'PS':
             english = {row[0]: row[1] for row in shared.rows(p['page'], side, tags, 'en')} if lang != 'en' else {}
@@ -513,6 +572,52 @@ def set_problems(lang, cls, kinds, page, shared, plant, counted):
     return bad
 
 
+# сущность в ячейке «Как получить»: картинка, название, значения (pages.py Pages.row)
+ESS_WAY = (r'<div class="md-way" data-m="ess"><img[^>]*><div class="md-wt"><span class="md-wn">([^<]*)</span>'
+           r'<span class="md-wv">' + INNER + r'</span></div></div>')
+
+
+def ess_problems(lang, cls, kinds, page, shared, want, plant, counted):
+    """Набор сущностей и сплавов каждого вида страницы класса — против таблицы игры (Shared.ess_sets: data.essence_rows по
+    выжимке src/mods/game; у сущности с несколькими исходами — исход, что бывает на базах вида): на каждой стороне каждая
+    строка несёт ровно те сущности, что по таблице игры на классе дают её свойство, — ни одной меньше, ни одной лишней.
+    Название — словом игры языка страницы (слой языка и пакет названий каталога). Ловит страницу, собранную не по таблице
+    игры (у «Ловушек» поля poe2db от 16.12 — до правки игры 1.0.0c — не знали 12 сущностей и сплавов). counted — [таблиц
+    видов, сущностей на страницах] сверенного."""
+    bad = []
+    if plant == 'ess' and lang == 'ru' and cls == 'TrapTool':
+        # с русской страницы ловушек уходят сущности битвы, все три ступени (так было до правки игры 1.0.0c)
+        gone = {want.name('ru', n) for n in ('Lesser Essence of Battle', 'Essence of Battle', 'Greater Essence of Battle')}
+        page = re.sub(ESS_WAY, lambda m: '' if html.unescape(m.group(1)) in gone else m.group(0), page)
+    for p in kinds:
+        table = shared.ess_sets.get(p['page'])
+        if table is None:
+            bad.append('набор сущностей: %s %s %s — страницы весов %s нет в плане классов' % (lang, cls, p['kind'], p['page']))
+            continue
+        need = Counter()
+        for (side, key, en), n in table.items():
+            need[(side, key, want.name(lang, en))] += n
+        got = Counter()
+        for side in 'PS':
+            hid = ('%s-%s' % (p['kind'] or 'all', side)).lower()
+            sec = re.search(r'<section class="blk rec-sec uq-sec md-sec" id="%s".*?</section>' % re.escape(hid), page, re.S)
+            for row in page_rows(sec.group(0)) if sec else ():
+                for name, _vals in row[3]:
+                    got[(side, row[0], name)] += 1
+        counted[0] += 1
+        counted[1] += sum(got.values())
+        lost, extra = need - got, got - need
+        if lost or extra:
+            def few(c):
+                keys = sorted(c)
+                return ', '.join('%s «%s» (%s)' % (n, k, s) for s, k, n in keys[:5]) + (
+                    ' и ещё %d' % (len(keys) - 5) if len(keys) > 5 else '')
+            bad.append('набор сущностей: %s %s %s (%s) — по таблице игры %d, на странице %d; нет %d%s; лишних %d%s' % (
+                lang, cls, p['kind'] or '—', p['page'], sum(need.values()), sum(got.values()), sum(lost.values()),
+                ' (%s)' % few(lost) if lost else '', sum(extra.values()), ' (%s)' % few(extra) if extra else ''))
+    return bad
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -527,7 +632,8 @@ def main():
         data = load('mods_data_table', HERE / 'data.py')
         game = data.Catalogue()
         shared.want_table = data.class_table(game, classes.plan(game.cat))
-    bad, pages, checked, missing, english_ok, counted = [], 0, 0, {}, {}, [0, 0]
+    bad, pages, compared, missing, english_ok, counted = [], 0, [0], {}, {}, [0, 0]
+    ess_counted = [0, 0]
     for lang in LANGS:
         path = OUT / (DIRS[lang] + 'mods/index.html')
         if not path.is_file():
@@ -543,19 +649,45 @@ def main():
             pages += 1
             text = path.read_text(encoding='utf-8')
             bad += class_problems(lang, cls, kinds, text, want, plant)
-            bad += set_problems(lang, cls, kinds, text, shared, plant, counted)
+            if shared.game_sets is not None:
+                bad += set_problems(lang, cls, kinds, text, shared, plant, counted)
+            if shared.ess_sets is not None and shared.ess_table is not None:
+                bad += ess_problems(lang, cls, kinds, text, shared, want, plant, ess_counted)
             if shared.mr is not None:
-                bad += rows_problems(lang, cls, kinds, text, shared, plant)
+                bad += rows_problems(lang, cls, kinds, text, shared, plant, compared)
                 lines_problems(lang, cls, kinds, shared, plant, missing, english_ok)
-                checked += sum(text.count('<tr data-r=') for _ in [0])
     print('раздел «Свойства»: %d классов, %d видов, %d языков, страниц %d; игра %s' % (
         len(every), sum(len(k) for _, k in every), len(LANGS), pages, want.game))
-    print('строки таблиц: %s' % ('сверено %d строк с общим расчётом (%s)' % (checked, shared.path.relative_to(ROOT).as_posix())
-                                if shared.mr is not None else 'не сверены — нет функции side_rows в %s' % shared.path))
-    sets_bad = sum(1 for b in bad if b.startswith('набор ступеней:'))
-    print('набор ступеней: %d таблиц видов на %d языках, ступеней сфер %d — %s' % (
-        counted[0], len(LANGS), counted[1], 'у каждой ровно набор таблицы игры для всех падающих баз вида' if not sets_bad
-        else 'не равен таблице игры: %d замечаний' % sets_bad))
+    # виды, у которых есть страница весов: без источников каталога — только виды каталога; строки остальных не сверялись
+    kinds_all = [p for _, kinds in every for p in kinds]
+    kinds_got = [p for p in kinds_all if shared.pages is not None and p['page'] in shared.pages]
+    part = shared.mr is not None and len(kinds_got) < len(kinds_all)
+    some = ''
+    if part:
+        some = ' — у %d видов из %d: %s' % (len(kinds_got), len(kinds_all), (
+            'их страница весов есть в каталоге; у остальных она собирается из таблицы игры, её здесь нет'
+            if want.sources is None else 'у остальных страницы весов нет'))
+    print('строки таблиц: %s' % ('сверено %d строк с общим расчётом (%s)%s' % (
+        compared[0], shared.path.relative_to(ROOT).as_posix(), some)
+        if shared.mr is not None else 'не сверены — нет функции side_rows в %s' % shared.path))
+    if shared.game_sets is None:
+        print('набор ступеней: не сверялся — таблицы игры здесь нет')
+    else:
+        sets_bad = sum(1 for b in bad if b.startswith('набор ступеней:'))
+        print('набор ступеней: %d таблиц видов на %d языках, ступеней сфер %d — %s' % (
+            counted[0], len(LANGS), counted[1], 'у каждой ровно набор таблицы игры для всех падающих баз вида' if not sets_bad
+            else 'не равен таблице игры: %d замечаний' % sets_bad))
+    if shared.ess_sets is None:
+        print('набор сущностей: не сверялся — таблицы игры здесь нет')
+    elif shared.ess_table is None:
+        bad.append('набор сущностей: нет выжимки таблиц игры src/mods/game/essences-%s.json (fetch.py game --from '
+                   'work/dat/%s) — сверить не с чем' % (shared.ess_game, shared.ess_game))
+        print('набор сущностей: не сверялся — нет выжимки таблиц игры src/mods/game/essences-%s.json' % shared.ess_game)
+    else:
+        ess_bad = sum(1 for b in bad if b.startswith('набор сущностей:'))
+        print('набор сущностей: %d таблиц видов на %d языках, сущностей и сплавов на страницах %d — %s' % (
+            ess_counted[0], len(LANGS), ess_counted[1], 'у каждой ровно набор таблицы игры (src/mods/game/essences-%s.json)'
+            % shared.ess_game if not ess_bad else 'не равен таблице игры: %d замечаний' % ess_bad))
     if shared.mr is not None:
         if missing:
             langs_hit = sorted({lang for v in missing.values() for lang, _p, _s in v})
@@ -568,7 +700,8 @@ def main():
                 bad.append('строка игры: у типа «%s» нет строки игры (%d языков, %s)' % (
                     key, len({lang for lang, _p, _s in missing[key]}), ', '.join(where)))
         else:
-            print('строки игры: у каждой строки каждой страницы — строка игры на языке страницы')
+            print('строки игры: у каждой строки %s — строка игры на языке страницы' % (
+                'сверенных видов' if part else 'каждой страницы'))
         if english_ok:
             print('  английская строка игры (у игры нет строки этого языка, ключ в gameEnglish слоя; решение ведущей): '
                   '%d пар «строка — язык», %d строк игры' % (sum(len(v) for v in english_ok.values()), len(english_ok)))
@@ -580,18 +713,30 @@ def main():
     if plant:
         # подложенное должно поймать своё: строку игры — проверка строк игры, потерю строк гранат — проверка набора
         # ступеней (сверка строк с расчётом её тоже видит, но та ловит другое); прочее — любым замечанием
+        if plant == 'set' and shared.game_sets is None:
+            print('подложенная ошибка «set»: ловить нечем — набор ступеней здесь не сверяется (нет catalog/sources)')
+            return 1
+        if plant == 'ess' and (shared.ess_sets is None or shared.ess_table is None):
+            print('подложенная ошибка «ess»: ловить нечем — набор сущностей здесь не сверяется (нет catalog/sources или '
+                  'выжимки таблиц игры)')
+            return 1
         caught = [b for b in bad if '«base_maximum_life»' in b] if plant == 'line' else \
             [b for b in bad if '«base_chance_to_pierce_%»' in b] if plant == 'english' else \
-            [b for b in bad if b.startswith('набор ступеней:')] if plant == 'set' else bad
+            [b for b in bad if b.startswith('набор ступеней:')] if plant == 'set' else \
+            [b for b in bad if b.startswith('набор сущностей:')] if plant == 'ess' else bad
         if caught:
             print('подложенная ошибка «%s» поймана: %d замечаний, первое — %s' % (plant, len(caught), caught[0]))
             return 0
-        print('подложенная ошибка «%s» НЕ поймана' % plant)
+        print('подложенная ошибка «%s» НЕ поймана%s' % (
+            plant, ' (нет catalog/sources: сверяется не всё, см. строки выше)' if want.sources is None else ''))
         return 1
     for b in bad[:60]:
         print('  ' + b)
     if len(bad) > 60:
         print('  … и ещё %d' % (len(bad) - 60))
+    if want.sources is None:
+        print('нет catalog/sources (выгрузка для открытого репозитория): сверено то, чему хватает каталога; полная проверка — '
+              'в рабочей папке')
     print('замечаний: %d' % len(bad))
     return 1 if bad else 0
 

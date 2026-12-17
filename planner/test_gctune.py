@@ -125,6 +125,9 @@ class SideTest(unittest.TestCase):
         finally:
             craftpath.N_MAX = keep
             case.tearDown()
+            # и отложенные очистки учебного случая (DeskCase.setUp: подмена Desk.falls без Сферы астромантии, памяти):
+            # без них подмена оставалась на весь прогон — проверки после этого модуля шли без сферы (задание 6)
+            case.doCleanups()
 
 
 if __name__ == '__main__':

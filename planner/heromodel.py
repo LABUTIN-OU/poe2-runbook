@@ -12,8 +12,12 @@
     их строки, узлы дерева и Восхождения, награды маршрута из лога;
   * «увеличения» — проценты со всех источников складываются в один; «… с надетого щита» (слой from) — процент к
     собственному числу одной вещи: оно растёт раньше, чем сработают общие проценты;
-  * «more» перемножаются;
-  * у сопротивлений — сумма, порог (75 и прибавки к нему, слой capUp) и штраф актов.
+  * «more» перемножаются: значения одного свойства игры со всех источников сначала складываются, разные свойства игры —
+    перемножаются (у строки слоя more — её свойство игры, gid);
+  * у сопротивлений — сумма, порог (75 и прибавки к нему, слой capUp) и штраф актов;
+  * стат с «больше» из строк плана (свой стат, свойство-стат: above в таблице — gamedata.layers_of) — на сколько
+    процентов итог выше базы: база 100, строки, что складываются, — плоские прибавки к ней, итог − 100:
+    (100 + сумма) × произведение (1 + «больше» / 100) − 100.
 
 Какое свойство игры в какой слой идёт, говорит таблица статов каталога: ids — плоские, inc, more, from, capUp. Дерево
 и Восхождение — числами игры из planner/static/treevalues.json (treegeo.py), награды — из событий лога (у награды коды
@@ -65,12 +69,28 @@ def item_layers(p, sid):
     return out
 
 
-def _add(parts, sid, layer, v, src, cls=None):
+def _add(parts, sid, layer, v, src, cls=None, gid=None):
     rec = parts.setdefault(sid, {'flat': [], 'inc': [], 'more': [], 'capUp': [], 'from': {}, 'convert': {}})
     if layer in ('from', 'convert'):
         rec[layer].setdefault(cls, []).append((v, src))      # from — класс вещи, convert — в какой стат
+    elif layer == 'more' and gid is not None:
+        rec[layer].append((v, src, gid))                     # «больше» — с его свойством игры (more_mult)
     else:
         rec[layer].append((v, src))
+
+
+def more_mult(entries):
+    """Множитель слоя more: [(число, источник[, свойство игры])] — значения одного свойства игры складываются, разные
+    перемножаются; строка без свойства игры — своим множителем (как прежде)."""
+    by, out = {}, 1.0
+    for x in entries or ():
+        if len(x) > 2 and x[2] is not None:
+            by[x[2]] = by.get(x[2], 0) + x[0]
+        else:
+            out *= 1 + x[0] / 100.0
+    for v in by.values():
+        out *= 1 + v / 100.0
+    return out
 
 
 def node_parts(cat, values, nodes, src='tree'):
@@ -84,7 +104,7 @@ def node_parts(cat, values, nodes, src='tree'):
             for sid, layer, cls in _route(cat, gid):
                 if (sid, layer, cls) not in seen:
                     seen.add((sid, layer, cls))
-                    _add(parts, sid, layer, v, src, cls)
+                    _add(parts, sid, layer, v, src, cls, gid)
     return parts
 
 
@@ -105,7 +125,7 @@ def reward_parts(cat, events):
             for sid, layer, cls in _route(cat, gid):
                 if (sid, layer) not in seen:
                     seen.add((sid, layer))
-                    _add(parts, sid, layer, _num(v), 'reward', cls)
+                    _add(parts, sid, layer, _num(v), 'reward', cls, gid)
     return parts
 
 
@@ -115,8 +135,8 @@ def merge(*many):
     for parts in many:
         for sid, rec in (parts or {}).items():
             for layer in ('flat', 'inc', 'more', 'capUp'):
-                for v, src in rec.get(layer) or ():
-                    _add(out, sid, layer, v, src)
+                for x in rec.get(layer) or ():
+                    _add(out, sid, layer, x[0], x[1], None, x[2] if len(x) > 2 else None)
             for layer in ('from', 'convert'):
                 for cls, vs in (rec.get(layer) or {}).items():
                     for v, src in vs:
@@ -196,7 +216,7 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
                     if x['layer'] in ('from', 'convert'):
                         _add(parts, x['stat'], x['layer'], x['v'], x['src'], x['cls'])
                     else:
-                        _add(parts, x['stat'], x['layer'], x['v'], x['src'])
+                        _add(parts, x['stat'], x['layer'], x['v'], x['src'], None, x.get('gid'))
                 for x in prt.get(sid, ()):
                     g = gear.setdefault(sid, {'own': [], 'flat': [], 'base': []})
                     if x['src'] == 'base':
@@ -213,7 +233,7 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
             if x['layer'] in ('from', 'convert'):
                 _add(parts, x['stat'], x['layer'], x['v'], x['src'], x['cls'])
             else:
-                _add(parts, x['stat'], x['layer'], x['v'], x['src'])
+                _add(parts, x['stat'], x['layer'], x['v'], x['src'], None, x.get('gid'))
     for p, cls in items:
         for sid, ps in ((p or {}).get('parts') or {}).items():
             if only is not None and sid not in only:
@@ -234,7 +254,8 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
         frm = froms[sid] = {cls: sum(v for v, _ in vs) for cls, vs in (rec.get('from') or {}).items()}
         own = sum(v * (1 + frm.get(cls, 0) / 100.0) for v, cls in g['own'])
         base, bases[sid] = (0, []) if sid in ATTRS else hero_base(cat, sid, ctx.get('level'), ctx.get('attrs'))
-        flats[sid] = own + sum(g['flat']) + sum(v for v, _ in rec.get('flat') or ()) + base
+        # стат с «больше» (above): база — 100, строки, что складываются, — прибавки к ней
+        flats[sid] = own + sum(g['flat']) + sum(v for v, _ in rec.get('flat') or ()) + base + (table[sid].get('above') or 0)
     moved = {}
     for sid in table:
         for to, vs in ((parts.get(sid) or {}).get('convert') or {}).items():
@@ -252,11 +273,9 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
         g = gear.get(sid) or {'own': [], 'flat': [], 'base': []}
         frm, base_parts, flat = froms[sid], bases[sid], flats[sid]
         inc = sum(v for v, _ in rec.get('inc') or ())
-        more = 1.0
-        for v, _ in rec.get('more') or ():
-            more *= 1 + v / 100.0
+        more = more_mult(rec.get('more'))
         mult = (1 + inc / 100.0) * more
-        total = flat * mult
+        total = flat * mult - (st.get('above') or 0)       # стат с «больше» — на сколько процентов итог выше базы
         if g['base']:
             # скорость: штраф базы умножается на прибавки — (1 − 5%) × (1 + 30%) − 1
             pen = sum(g['base'])

@@ -567,8 +567,9 @@ class DeskTest(DeskCase):
     def test_what_to_look_for_and_one_place_to_catch_it(self):
         """Доспех: голая база Нечестивого облачения — род ES ближе к плановому (ES), чем надетый AR/ES; энергощит 171 против
         50 разных составов защит не сравнивается (поправка 2 ведущей, 01.12); у надетого
-        свой шаг (руна «Нужд» в свободное гнездо) — «Держать» с ним, шанс новой базы — в той же строке (решение ведущей,
-        задание 8, раздел 9). Скипетр: «+3» лучше надетого «+2» бывает с ур. предмета 55; у надетого свой шаг — кость.
+        свой шаг (кость; руна «Нужд» в свободное гнездо — после неё, задание 6) — «Держать» с ним, шанс новой базы — в той
+        же строке (решение ведущей, задание 8, раздел 9). Скипетр: «+3» лучше надетого «+2» бывает с ур. предмета 55; у
+        надетого свой шаг — кость.
         Место — одно и только из тех, куда герой может войти сейчас (проверка ведущей сессии: герою на T1 называлось
         «карты T7»): зоны маршрута до его шага и из его лога, тиры карт до старшего, где он был (здесь T8); шанс
         одинаков — место там, где герой сейчас. Числа плана («от +3» к «Клирфеллу») в цель не идут."""
@@ -581,7 +582,7 @@ class DeskTest(DeskCase):
         self.assertEqual((f['kind'], f['mixed'], f['dir'], f['words'], str(f['kindText'])),
                          ('base', True, 1, None, 'база ближе к плановой: ES · на надетом AR/ES'))
         self.assertEqual((str(body['where']['name']), str(body['where']['odds'])), ('карты T8', 'лучше надетого · 3,2%'))
-        self.assertEqual(body['next']['act'], 'rune')
+        self.assertEqual((body['next']['act'], [s['act'] for s in body['steps']]), ('bone', ['bone', 'rune']))
         weapon = rows['weapon']
         key = weapon['facts'][0]
         self.assertEqual((weapon['group'], key['kind'], key['min'], key['worn'], str(key['aim'])),
@@ -1245,8 +1246,9 @@ class SocketsTest(DeskCase):
         """Холод 61 и молния 66 из 75, свободных гнёзд и синих предметов нет: Большая руна ледника встаёт на место руны
         железа, Большая руна шторма — на место второй (сорт — старший из падающих, задание 8, раздел 7; «после всех шагов»
         честно показывает запас). Цена — энергощит героя, у второй замены она считается после первой. То же говорят ответ
-        на скопированный надетый доспех и «На столе»: вместо «хуже не станет» — цена. Новых предметов здесь нет: с ними
-        при той же нехватке руны остались бы в гнёздах (гнёзда автор оставляет энергощиту — уточнение к заходу 7)."""
+        на скопированный надетый доспех и «На столе»: вместо «хуже не станет» — цена; ядро называет доспеху шаг (кость) —
+        замена «потом» после его строк, с ценой (задание 6). Новых предметов здесь нет: с ними при той же нехватке руны
+        остались бы в гнёздах (гнёзда автор оставляет энергощиту — уточнение к заходу 7)."""
         d = self.author_numbers(self.desk(), runes=True, res_fire=78, res_cold=61, res_lightning=66)
         d._new_opts = lambda sid, tot, caps, moot: []
         rows = {r['id']: r for r in d.needs()}
@@ -1265,10 +1267,13 @@ class SocketsTest(DeskCase):
         key = d.keys['body']
         body = d.worn[key]['item']
         ans = d.answer('body', key, body, 'worn')
-        self.assertEqual((ans['kind'], PAIR.sub('', str(ans['answer']))), ('next', 'Дальше: Большая руна ледника на место «Руна железа»'))
-        self.assertEqual(str(ans['why']), 'сопротивление холоду +18% · наверняка · ' + str(cold['price']))
+        self.assertEqual((ans['kind'], ans['step']['act']), ('next', 'bone'))
+        self.assertEqual([(str(r['label']), PAIR.sub('', str(r['text'])), str(r.get('odds') or '')) for r in i18n.render(ans['rows'][-3:], 'ru')],
+                         [('потом', 'Большая руна ледника на место «Руна железа»', ''), ('', 'сопротивление холоду +18%', 'наверняка'),
+                          ('цена', str(cold['price']), '')])
         step = d.table_card(body, [{'slot': 'body'}])['step']
-        self.assertEqual((str(step['price']), step['worst'], str(step['odds'])), (str(cold['price']), None, 'наверняка'))
+        self.assertEqual(PAIR.sub('', str(i18n.render(step['notes'][-1], 'ru'))),
+                         'потом · Большая руна ледника на место «Руна железа» → сопротивление холоду +18% · наверняка · ' + str(cold['price']))
         # по-английски — без русских слов (название слота — слово плана: его переводит страница)
         en = self.author_numbers(self.desk('en'), runes=True, res_fire=78, res_cold=61, res_lightning=66)
         en._new_opts = lambda sid, tot, caps, moot: []
@@ -1787,14 +1792,15 @@ class RoundFourFixTest(DeskCase):
 
     def test_a_worn_item_to_replace_does_not_grow(self):
         """Надетый с руной «Нужд» — «Держать» с этим шагом (у надетого свой шаг — решение ведущей, задание 8, раздел 9):
-        шаг сейчас — руна, «дальше» — только руны «Нужд» (здесь их больше нет). Надетое «на замену» (чистая та же база
-        после верных шагов лучше) не растёт: шага нет; его места на «На столе» видны."""
+        ядро называет ему шаг (кость) — шаг сейчас он, руна «Нужд» — «потом» после него (задание 6; прежде — руна, а
+        «дальше» — только руны «Нужд»). Надетое «на замену» (чистая та же база после верных шагов лучше) не растёт: шага
+        нет; его места на «На столе» видны."""
         d = self.served()
         row = d.row_of('body')
-        self.assertEqual((row['group'], row['next']['act']), ('keep', 'rune'))
+        self.assertEqual((row['group'], [s['act'] for s in row['steps']]), ('keep', ['bone', 'rune']))
         t = d.table_card(d.worn[d.keys['body']]['item'], [{'slot': 'body'}])
-        self.assertEqual(t['step']['act'], 'rune')
-        self.assertFalse([x for x in t['next'] if 'рун' not in str(x).lower()], t['next'])
+        self.assertEqual(t['step']['act'], 'bone')
+        self.assertTrue(str(i18n.render(t['step']['notes'][-1], 'ru')).startswith('потом · Большая руна'), t['step']['notes'])
         w = d.table_card(d.worn[d.keys['ring']]['item'], [{'slot': 'ring'}])
         self.assertEqual((str(w['answer']['answer']), w.get('step')), ('Не вкладывать: на замену', None))
         self.assertTrue(w['cells'])
@@ -2271,8 +2277,9 @@ class RoundEightTest(DeskCase):
     slots = RINGS
 
     def test_slots_and_the_worn_answer_after_the_needs(self):
-        """«Нужды» кладут руну в свободное гнездо доспеха: в мире после средств она на доспехе стоит и огонь выше;
-        первой строкой ответа доспеху идёт она, группу слота решает шаг роста самого доспеха. «Наверняка» в строке
+        """«Нужды» кладут руну в свободное гнездо доспеха: в мире после средств она на доспехе стоит и огонь выше; ядро
+        называет доспеху шаг (кость) — первым он, руна — «потом» после его строк (задание 6; прежде руна шла первой строкой),
+        группу слота решает шаг роста самого доспеха. «Наверняка» в строке
         «Слотов» — только за то, что герою в этом мире прибавится (gains — что даёт чистая база против надетого): огонь
         открыт — сущность огня «наверняка»; закрыт средствами «Нужд» (в gains его нет) — не пишут."""
         d = self.served()
@@ -2283,9 +2290,9 @@ class RoundEightTest(DeskCase):
         self.assertEqual(runes(world), runes(body) + 1)
         self.assertGreater(d.after_core().tot(key, world)['res_fire'], d.core.tot(key, body)['res_fire'])
         a = d.answer('body', key, body, 'worn')
-        self.assertEqual((a['step']['act'], str(a['rows'][0]['label'])), ('rune', 'даёт'))
+        self.assertEqual((a['step']['act'], str(a['rows'][-2]['label']), str(a['rows'][-1]['odds'])), ('bone', 'потом', 'наверняка'))
         row = d.row_of('body')
-        self.assertEqual((row['group'], row['next']['act']), ('keep', 'rune'))
+        self.assertEqual((row['group'], [s['act'] for s in row['steps']]), ('keep', ['bone', 'rune']))
         self.wear(item_text('Перчатки', 'Редкий', 'Полные руки', 'Богатые перчатки', props=['Энергетический щит: 20'],
                             mods=[mod_text(self.cat, x) for x in FULL_GLOVES], ilvl=60), 'gloves')
         d = self.served()
@@ -3997,22 +4004,24 @@ class OrbSocketTest(DeskCase):
             self.assertTrue(seen, 'нет места, где руны поднимают два разных стата: проба ничего не проверила бы')
 
     def test_the_growth_rune_comes_after_the_sure_and_reveal_steps(self):
-        """К1(38): порядок шагов надетого — средства «Нужд» → раскрытие и верный шаг ядра (сущность, Сфера царей) → руна
-        роста → шаги на удачу (кость, Сфера возвышения); «Готово на сейчас» и «Пока нечем» — руна роста вместо них;
+        """К1(38) с правилом задания 6: руна роста — после шага ядра, каким бы он ни был (раскрытие, верный — сущность,
+        Сфера царей, на удачу — кость, Сфера возвышения): «потом» после его строк (прежде шагу на удачу она шла первой, а
+        при верном шаге её не было вовсе); «Готово на сейчас» и «Пока нечем» — руна роста вместо них, первым шагом;
         «Не вкладывать» и «на замену» — без неё (К3)."""
         with mock.patch.object(craftdesk.Desk, 'assign', self.no_needs):
             d = self.served()
             key, item = next((k, it) for k, it in d.items() if d.grow_fix(k, it))
             slot = d.slot_of_key(key)
-            for st in ({'act': 'essence', 'sure': True}, {'act': 'regal', 'sure': True},
-                       {'act': 'bone', 'reveal': True, 'sure': False}):
+            for st in ({'act': 'essence', 'sure': True}, {'act': 'regal', 'sure': True}, {'act': 'bone', 'reveal': True, 'sure': False},
+                       {'act': 'bone', 'sure': False}, {'act': 'exalt', 'sure': False}):
                 self.assertIsNone(d.grow_first(slot, key, item, {'kind': 'next', 'step': st}))
-            for a in ({'kind': 'next', 'step': {'act': 'bone', 'sure': False}},
-                      {'kind': 'next', 'step': {'act': 'exalt', 'sure': False}}, {'kind': 'done'}, {'kind': 'wait'}):
+                self.assertTrue(d.grow_step(key, item, {'kind': 'next', 'step': st})['grow'])
+            for a in ({'kind': 'done'}, {'kind': 'wait'}):
                 self.assertTrue(d.grow_first(slot, key, item, a)['grow'])
             for kind in ('keep', 'no', 'change'):
                 self.assertIsNone(d.grow_first(slot, key, item, {'kind': kind}))
-            # на настоящем ответе ядра: верный шаг — окно называет его, шаг на удачу — руну роста
+                self.assertIsNone(d.grow_step(key, item, {'kind': kind}))
+            # на настоящем ответе ядра: первым — шаг ядра (верный и на удачу), руна роста — «потом» после его строк
             said = set()
             for key, item in d.items():
                 slot = d.slot_of_key(key)
@@ -4022,31 +4031,32 @@ class OrbSocketTest(DeskCase):
                 a = d.answer(slot, key, item, 'worn')
                 rune = str(i18n.render(d.step_row(d.fix_step(d.grow_fix(key, item)))['tool'], 'ru'))
                 said.add(bool(st.get('sure') or st.get('reveal')))
-                self.assertEqual(rune in str(i18n.render(a['answer'], 'ru')), not (st.get('sure') or st.get('reveal')))
+                self.assertNotIn(rune, str(i18n.render(a['answer'], 'ru')))
+                self.assertEqual([str(i18n.render(x, 'ru')) for x in (a['rows'][-2]['label'], a['rows'][-2]['text'])], ['потом', rune])
             self.assertEqual(said, {True, False})
 
     def test_the_window_the_slot_row_and_the_upgrade_name_one_step(self):
-        """К1(38): окно надетого, строка «Слотов» и «Улучшение надетого» называют один первый шаг — руну роста, когда она
-        первая: «Дальше: <руна>», «<стат> N → M · наверняка», в «Улучшении» — место «наверняка»."""
+        """К1(38) с правилом задания 6: окно надетого, строка «Слотов» и «Улучшение надетого» называют один первый шаг —
+        шаг ядра — и одну руну роста «потом»: последней строкой средства окна, вторым шагом строки, after «Улучшения».
+        Руна первым шагом («Дальше: <руна>», «<стат> N → M · наверняка») — только без шага ядра (test_runelater)."""
         with mock.patch.object(craftdesk.Desk, 'assign', self.no_needs):
             d = self.served()
             seen = 0
             for key, item in d.items():
                 slot = d.slot_of_key(key)
-                g = d.grow_first(slot, key, item) if slot else None
+                g = d.grow_step(key, item, d.worn_core(key).answer(slot, key, d.world_item(key, item))) if slot else None
                 if g is None:
                     continue
                 seen += 1
                 tool = str(i18n.render(d.step_row(g)['tool'], 'ru'))
                 a = d.answer(slot, key, item, 'worn')
-                self.assertEqual(str(i18n.render(a['answer'], 'ru')), 'Дальше: ' + tool)
-                self.assertIn('→', str(i18n.render(a['why'], 'ru')))
-                self.assertIn('наверняка', str(i18n.render(a['why'], 'ru')))
+                first = str(i18n.render(a['step']['tool'], 'ru'))
+                self.assertEqual(str(i18n.render(a['answer'], 'ru')), 'Дальше: ' + first)
+                self.assertEqual(str(i18n.render(a['rows'][-2]['text'], 'ru')), tool)
                 row = d.row_of(slot)
-                self.assertEqual(str(i18n.render(row['steps'][0]['tool'], 'ru')), tool)
+                self.assertEqual([str(i18n.render(x['tool'], 'ru')) for x in row['steps']], [first, tool])
                 up = d.upgrade_of(slot)
-                self.assertEqual(str(i18n.render(up['tool'], 'ru')), tool)
-                self.assertEqual(up['p'], craftdesk.shown(1.0))
+                self.assertEqual((str(i18n.render(up['tool'], 'ru')), str(i18n.render(up['after']['tool'], 'ru'))), (first, tool))
             self.assertTrue(seen)
 
     def test_a_slot_to_replace_names_no_growth_rune(self):
@@ -4054,7 +4064,7 @@ class OrbSocketTest(DeskCase):
         предмету, — руны роста не называет, хотя гнездо для неё есть: ответ «Не вкладывать: на замену»."""
         with mock.patch.object(craftdesk.Desk, 'assign', self.no_needs):
             d = self.served()
-            key, item = next((k, it) for k, it in d.items() if d.grow_first(d.slot_of_key(k), k, it))
+            key, item = next((k, it) for k, it in d.items() if d.slot_of_key(k) and d.grow_fix(k, it))
             slot = d.slot_of_key(key)
             d2 = self.served()
             core = d2.after_core()
@@ -4152,15 +4162,17 @@ class SureFindTest(DeskCase):
         # руна роста: место, где она есть, когда «Нужды» средств не дали
         with mock.patch.object(craftdesk.Desk, 'assign', OrbSocketTest.no_needs):
             d0 = self.served()
-            key, item = next((k, it) for k, it in d0.items() if d0.slot_of_key(k) and d0.grow_first(d0.slot_of_key(k), k, it))
+            key, item = next((k, it) for k, it in d0.items() if d0.slot_of_key(k) and d0.grow_fix(k, it))
             slot = d0.slot_of_key(key)
             rune = self.ru(d0.step_row(d0.fix_step(d0.grow_fix(key, item)))['tool'])
-            self.assertEqual(self.ru(d0.answer(slot, key, item, 'worn')['answer']), 'Дальше: ' + rune)
+            # без «наверняка» «Поиска» руна роста в ответе есть (задание 6: «потом» после шага ядра)
+            said = lambda a: self.ru(a['answer']) + self.ru(a['why']) + ' '.join(self.ru(r.get('text')) for r in a.get('rows') or ())  # noqa: E731
+            self.assertIn(rune, said(d0.answer(slot, key, item, 'worn')))
             with self.sure(slot):
                 d = self.served()
                 self.assertIsNone(d.grow_fix(key, d.worn[key]['item']))
                 a = d.answer(slot, key, d.worn[key]['item'], 'worn')
-        self.assertNotIn(rune, self.ru(a['answer']) + self.ru(a['why']))
+        self.assertNotIn(rune, said(a))
 
     def test_a_rare_step_yields_to_replace(self):
         """2): редкий шаг ядра надетому (здесь — кость) уступает «Не вкладывать: на замену · искать: <база> · любой
@@ -4186,11 +4198,12 @@ class SureFindTest(DeskCase):
         self.assertEqual(self.ru(a['why']), 'новая база лучше надетого · наверняка')
 
     def test_a_sure_need_without_the_orb_stays_first(self):
-        """3): верное средство нужды на надетом без сферы (руна в свободное гнездо облачения) — первым, как было; шагов
-        со сферой у слота нет."""
+        """3): верное средство нужды на надетом без сферы (руна в свободное гнездо облачения) — первым, как было: редкий
+        шаг ядра уступает «на замену», а средство «Нужд» при «на замену» — первым (задание 6, правило 2); шагов со сферой у
+        слота нет. Без «наверняка» «Поиска» ядро называет облачению кость — первой она, руна — «потом» (задание 6)."""
         key = 'body/'
         d0 = self.served()
-        before = self.ru(d0.answer('body', key, d0.worn[key]['item'], 'worn')['answer'])
+        before = d0.answer('body', key, d0.worn[key]['item'], 'worn')
         with self.sure('body'):
             d = self.served()
             pre = d.worn_pre(key, d.worn[key]['item'])
@@ -4198,7 +4211,8 @@ class SureFindTest(DeskCase):
         self.assertTrue(pre)
         self.assertFalse([s for s in pre if self.ORB in (s.get('uses') or ())])
         self.assertEqual(self.ru(a['answer']), 'Дальше: ' + self.ru(d.step_row(pre[0])['tool']))
-        self.assertEqual(self.ru(a['answer']), before)
+        self.assertEqual((before['step']['act'], self.ru(before['rows'][-2]['label']), self.ru(before['rows'][-2]['text'])),
+                         ('bone', 'потом', self.ru(d.step_row(pre[0])['tool'])))
 
 
 class PathHookTest(DeskCase):
@@ -5752,8 +5766,9 @@ class PerStatEsTest(DeskCase):
 
     def test_a_rune_over_a_rune_gives_its_parts(self):
         """Ратное облачение героя, на нём надеты ещё сапоги и перчатки со здоровьем и сопротивлениями: «Нужды» отдают
-        облачению Большую руну ледника на место Руны ледника — upgrade.swap {tool, out}; tool строки — как было (окно
-        называет шаг той же фразой), исход — «даёт» итог и «наверняка» (задание 33, А.5: как подпись окна)."""
+        облачению Большую руну ледника на место Руны ледника. Ядро называет облачению шаг — первым он, замена — «потом»
+        после его строк (задание 6): upgrade.after со swap {tool, out}; tool — как было (окно называет шаг той же фразой),
+        исход — итог и «наверняка» (строкой «потом», как в окне: без подписи «даёт»)."""
         c = self.cat
         self.wear(item_text('Сапоги', 'Редкий', 'Проба', 'Сетчатые сандалии', props=['Энергетический щит: 30'], ilvl=72,
                             mods=[mod_text(c, 'IncreasedLife5'), mod_text(c, 'FireResist5'), mod_text(c, 'ColdResist5')]))
@@ -5761,10 +5776,12 @@ class PerStatEsTest(DeskCase):
                             mods=[mod_text(c, 'IncreasedLife5'), mod_text(c, 'FireResist5')]))
         d = self.served()
         u = d.upgrade_of('body')
-        self.assertEqual({k: PAIR.sub('', words(v)) for k, v in u['swap'].items()},
+        self.assertIsNone(u['swap'])
+        after = u['after']
+        self.assertEqual({k: PAIR.sub('', words(v)) for k, v in after['swap'].items()},
                          {'tool': 'Большая руна ледника', 'out': 'Руна ледника'})
-        self.assertEqual(PAIR.sub('', words(u['tool'])), 'Большая руна ледника на место «Руна ледника»')
-        self.assertEqual([(words(x['text']), words(x['odds'])) for x in u['lines']], [('даёт сопротивление холоду +4%', 'наверняка')])
+        self.assertEqual(PAIR.sub('', words(after['tool'])), 'Большая руна ледника на место «Руна ледника»')
+        self.assertEqual([(words(x['text']), words(x['odds'])) for x in after['lines']], [('сопротивление холоду +4%', 'наверняка')])
 
     def test_upgrade_lines_are_the_window_lines(self):
         """Задание 33, А.5: строки «Улучшения надетого» — те же, что у окна надетого (outcome_lines — одна функция с
@@ -6850,13 +6867,14 @@ class PlaceNewTest(NewDeskCase):
         скипетра свой шаг — кость. Другое — процент места у скипетра: «лучше надетого · 8,8%», а не 2,5%, как в 0.5.5:
         ключ «от +3» (уровень умений приспешников) в 1.0 — префикс, а префиксов у скипетра меньше, чем суффиксов (вес 40 100
         против 55 500 на предметах 72-го; вес ключа 1 500 — оценка, est «same»). Доспех — как в 0.5.5: дух и энергощит
-        не менялись, «лучше надетого · 3,2%», шаг — руна."""
+        не менялись, «лучше надетого · 3,2%», шаг — кость, руна «Нужд» — после неё (задание 6)."""
         d = self.desk()
         self.assertEqual(d.reach()[1], 8)
         rows = {r['slot']: r for g in d.slots(itemcopy.slot_rows(self.app.view())).values() for r in g}
         body = rows['body']
         self.assertEqual((body['group'], PAIR.sub('', str(body['base'])), str(body['where']['name']), str(body['where']['odds']),
-                          body['next']['act']), ('keep', 'Нечестивое облачение', 'карты T8', 'лучше надетого · 3,2%', 'rune'))
+                          [s['act'] for s in body['steps']]), ('keep', 'Нечестивое облачение', 'карты T8', 'лучше надетого · 3,2%',
+                                                               ['bone', 'rune']))
         weapon = rows['weapon']
         key = weapon['facts'][0]
         self.assertEqual((weapon['group'], key['kind'], key['min'], key['worn'], str(key['aim'])),

@@ -298,6 +298,7 @@ button.vtab.on{border-color:var(--accent);background:#1c2a40;color:var(--text);f
 .own .pline{display:flex;align-items:center;gap:8px;padding:2px 0 2px 6px;font-size:13px;color:var(--muted)}
 .own .pline span{flex:1 1 auto;min-width:0}
 .own .pline button{flex:none;padding:0 7px;border:0;background:none;color:var(--muted);font-size:15px}
+.own .pnote{margin:6px 0 8px;font-size:13px;color:var(--muted)}
 .own .pk{margin-top:4px}
 /* Слот — носитель вещей: в шапке карточки его название, классы предметов и место в списке; за «⋯» —
    классы, что в слоте носят, удаление. */
@@ -1958,7 +1959,7 @@ function statKeys(id) {
   const own = ownDefs().find(d => d.id === id);
   if (own) return own.lines;
   const prop = propById(id);
-  if (prop) return [prop.key];
+  if (prop) return propKeys(prop);
   const p = (D.catalog.find(c => c.id === id) || {}).parts || {};
   return (p.keys || []).concat(p.layerKeys || []);
 }
@@ -2106,7 +2107,7 @@ function treeSelect(key, st, i) {
 // само (prop: строка «свой стат билда · изменить» ему не нужна).
 function statInfo(id) {
   const own = ownDefs().find(d => d.id === id);
-  if (own) return {lines: own.lines.map(k => (propOf(k) || {text: k}).text), layers: [], note: '', own: true};
+  if (own) return {lines: [...new Set(own.lines.map(k => (propOf(k) || {text: k}).text))], layers: [], note: '', own: true};
   const prop = propById(id);
   if (prop) return {lines: [prop.text], layers: [], note: '', prop: true};
   const p = (D.catalog.find(c => c.id === id) || {}).parts || {};
@@ -2534,14 +2535,18 @@ function pickerItems(pk) {
   // свойства, которые стоят в списке сами (своим id или записью-свойством), — ключами их строк
   const here = new Set(lists ? [...listed].filter(id => !ownDefs().some(d => d.id === id)).map(id => (propById(id) || {}).key).filter(Boolean) : []);
   const def = pk.kind === 'def' ? S.statDefs[pk.i] : null, two = key => /\s/.test(key);
+  // строка «больше» (D.props: more) умножает итог стата — она складывается в стат только со строками в процентах
+  const pct = r => (r.text || '').includes('#%'), defRows = def ? def.lines.map(propOf).filter(Boolean) : [];
+  const defMore = defRows.some(r => r.more), defFlat = defRows.some(r => !r.more && !pct(r));
   let n = 0;
   out.more = 0;
   out.counted = [];      // свойства, которые уже стоят в списке сами: [{name}] — показаны без выбора
   for (const r of D.props || []) {
     // свой список слота: только то, что несут предметы слота, — все, без обрезки по числу (список прокручивается)
-    if (slotProps && !slotProps.has(r.key)) continue;
-    if (def && (def.lines.includes(r.key) || (def.lines.length && two(def.lines[0]) !== two(r.key)))) continue;
-    const kinds = propKinds ? propKinds[r.key] || [] : null;
+    if (slotProps && !propKeys(r).some(k => slotProps.has(k))) continue;
+    if (def && (propKeys(r).some(k => def.lines.includes(k)) || (def.lines.length && two(def.lines[0]) !== two(r.key))
+                || (r.more && defFlat) || (defMore && !r.more && !pct(r)))) continue;
+    const kinds = propKinds ? propKeys(r).map(k => propKinds[k]).find(Boolean) || [] : null;
     if (!hit(r.text + (kinds && kinds.length ? ' ' + kinds.join(' ') : ''))) continue;
     if (here.has(r.key)) { out.counted.push({name: r.text}); continue; }
     const text = r.text.replace((' ' + T('· на самом предмете')), '');
@@ -2754,7 +2759,7 @@ function pickCommit(it, pk, el) {
     if (!GROUPS.some(g => L[g].includes(id))) L.sum.push(id);
   } else if (pk.kind === 'def') {
     const def = S.statDefs[pk.i];
-    if (def && !def.lines.includes(it.key)) def.lines.push(it.key);
+    if (def) for (const k of propKeys(propOf(it.key) || {key: it.key})) if (!def.lines.includes(k)) def.lines.push(k);
   } else {
     focusKey = 'sd:' + newOwnStat(propOf(it.key)).id;
     return;
@@ -2852,7 +2857,19 @@ function heroSection() {
 }
 
 // --- свои статы билда: из свойств игры ---
-const propOf = key => (D.props || []).find(r => r.key === key);
+// Строка выдачи свойств по ключу любой его строки: свойство из нескольких строк одного текста («На #% больше урона от чар»
+// жезла, посоха и фокуса — buildplan.prop_choices: keys) — одна строка выдачи. Словарь — один на ответ программы.
+let PROPKEYS = {of: null, map: new Map()};
+const propOf = key => {
+  if (PROPKEYS.of !== D.props) {
+    const map = new Map();
+    for (const r of D.props || []) for (const k of propKeys(r)) if (!map.has(k)) map.set(k, r);
+    PROPKEYS = {of: D.props, map};
+  }
+  return PROPKEYS.map.get(key);
+};
+// Ключи строк свойства (строка выдачи): у свойства из нескольких строк — все, иначе одна
+const propKeys = r => (r && r.keys) || (r && r.key ? [r.key] : []);
 // Кто ссылается на стат: статы этапов, цели по стату, «даёт герою» у целей шага. Пока ссылки есть, стат не убрать.
 function statUsers(id) {
   const out = [];
@@ -2902,7 +2919,7 @@ function newOwnStat(prop) {
   const base = ('own_' + prop.key.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')).slice(0, 40).replace(/_+$/, '');
   let id = base, n = 2;
   while (used.has(id)) { const tail = '_' + n++; id = base.slice(0, 40 - tail.length).replace(/_+$/, '') + tail; }
-  const d = {id, name: propName(prop.text), lines: [prop.key]};
+  const d = {id, name: propName(prop.text), lines: propKeys(prop).slice()};
   S.statDefs.push(d);
   return d;
 }
@@ -2910,6 +2927,19 @@ function newOwnStat(prop) {
 // (свойство само по себе уже стат программы и встаёт в список этапа своим id). Его заводят полем раздела, называют,
 // добавляют ему свойства и убирают; одно определение — на весь билд: им пользуются списки статов этапов, цели по стату
 // и награды шагов. Пустой раздел говорит, зачем он.
+// Строки своего стата по свойствам: [{text, keys, more}] — свойство из нескольких строк (buildplan.prop_choices: keys) —
+// одна строка, в порядке первой его строки в стате
+function ownLines(d) {
+  const out = [], by = new Map();
+  for (const key of d.lines) {
+    const r = propOf(key), id = r ? r.key : key;
+    if (by.has(id)) { by.get(id).keys.push(key); continue; }
+    const x = {text: r ? r.text : key, keys: [key], more: !!(r && r.more)};
+    by.set(id, x);
+    out.push(x);
+  }
+  return out;
+}
 function ownStatsSection() {
   if (!S.statDefs) return '';
   const rows = S.statDefs.map((d, k) => {
@@ -2920,8 +2950,10 @@ function ownStatsSection() {
       `<input class="t" data-sdn="${k}" data-pk="sd:${esc(d.id)}" value="${esc(d.name || '')}" placeholder="${T('название стата')}" maxlength="60">` +
       `<span class="how" title="${esc(users.join(', '))}">${esc(where)}</span>` +
       `<button class="${ask ? 'ask' : ''}" data-sdx="${k}"${users.length ? ` title="${esc((T('Сначала уберите его:') + ' ') + users.slice(0, 4).join(', '))}"` : ''}>${ask ? T('точно удалить?') : T('Удалить')}</button></div>` +
-      d.lines.map(key => `<div class="pline" title="${esc(key)}"><span>${esc((propOf(key) || {text: key}).text)}</span>` +
-        (d.lines.length > 1 ? `<button data-sdlx="${k}:${esc(key)}" title="${T('Убрать свойство из стата')}">×</button>` : '') + '</div>').join('') +
+      ownLines(d).map(x => `<div class="pline" title="${esc(x.keys.join(' '))}"><span>${esc(x.text)}</span>` +
+        (ownLines(d).length > 1 ? `<button data-sdlx="${k}:${esc(x.keys[0])}" title="${T('Убрать свойство из стата')}">×</button>` : '') + '</div>').join('') +
+      // стат со строкой «больше»: как он считается — одной строкой под его строками (у остальных статов её нет)
+      (ownLines(d).some(x => x.more) ? `<div class="pnote">${T('увеличение складывается, «больше» умножает итог')}</div>` : '') +
       pickField('def', k, T('Добавить свойство игры — сложится в этот же стат')) + '</div>';
   }).join('');
   return ('<section><h2>' + T('Свои статы') + '</h2>') + (rows || ('<div class="lab">' + T('свой стат складывает несколько свойств игры в одну строку списка') + '</div>')) +
@@ -5879,7 +5911,8 @@ document.addEventListener('click', e => {
   }
   else if (d.sdlx !== undefined) {
     const k = d.sdlx.indexOf(':'), def = S.statDefs[+d.sdlx.slice(0, k)], key = d.sdlx.slice(k + 1);
-    if (def && def.lines.length > 1) def.lines = def.lines.filter(x => x !== key);
+    const gone = new Set(propKeys(propOf(key)).concat(key));
+    if (def && def.lines.some(x => !gone.has(x))) def.lines = def.lines.filter(x => !gone.has(x));
   }
   // --- маршрут ---
   else if (d.rmore) { if (!openSteps.delete(d.rmore)) openSteps.add(d.rmore); asked = null; }

@@ -568,6 +568,9 @@ class App:
             # фильтры с названиями — из самой игры (шапка файла фильтра): план говорит, какой фильтр с какого шага
             if isinstance(raw, dict):
                 raw = dict(raw, filters=self.plan_filters(raw))
+            # свойство игры из нескольких строк (жезл, посох, фокус) план называет одним id — любой id его строк значит его
+            # целиком (gamedata.same_stats)
+            raw = gamedata.same_stats(self.base_catalog, raw)
             # свои статы билда и свойства игры, на которые план ссылается, встают в таблицу статов каталога — до проверки
             # плана: этапы и цели на них ссылаются
             cat, more = gamedata.with_stats(self.base_catalog, raw.get('statDefs') if isinstance(raw, dict) else None,
@@ -1727,6 +1730,7 @@ class App:
             route = dict(route or {}, **sections['route'])
         composed, notes = planfiles.compose(parts['manifest'], route, build, self.marks)
         composed = dict(composed, filters=self.plan_filters(composed))     # названия фильтров — из игры (load_plan)
+        composed = gamedata.same_stats(self.base_catalog, composed)        # свойство — одним id (load_plan)
         cat, more = gamedata.with_stats(self.base_catalog, composed.get('statDefs'), gamedata.stat_refs(composed))
         composed = granted.add(self.base_catalog, composed, self.tree_geo('ascendancy'))     # как в load_plan
         composed = gamedata.with_facts(self.base_catalog, composed)
@@ -1812,6 +1816,13 @@ class App:
             return False, [tr('нечего записывать: нет ни одного раздела плана')]
         parts = self.plan_parts()
         sections, problems = {}, []
+        # свойство игры из нескольких строк — одним id (gamedata.same_stats): присланные списки, цели и награды называют
+        # его так же, как план после чтения; в файл встаёт один id
+        sub = {k: req[k] for k in ('stages', 'goals', 'route') if k in req}
+        sub['statDefs'] = req['statDefs'] if 'statDefs' in req else self.plan.get('statDefs')
+        canon = gamedata.same_stats(self.base_catalog, sub)
+        if canon is not sub:
+            req = dict(req, **{k: canon[k] for k in ('stages', 'goals', 'route') if k in req})
         # Деревья (версии дерева героя и атласа) — первыми: этапы, присланные тем же запросом, могут называть
         # версию, которая только что создана.
         trees = {}
@@ -4387,8 +4398,10 @@ class App:
                 return {}, {}
             b = itemstats.bare(p)
             got = {(sid, ''): v for sid, v in (b.get('stats') or {}).items() if v}
+            above = set(b.get('above') or ())
             for x in b.get('layered') or ():
-                if x['stat'] in table and x.get('v'):
+                # «больше» стата с «больше» (above) уже внутри его числа у вещи (itemstats.above_value) — второй строкой не идёт
+                if x['stat'] in table and x.get('v') and not (x['layer'] == 'more' and x['stat'] in above):
                     k = (x['stat'], x['layer'])
                     got[k] = got.get(k, 0) + x['v']
             loose = [ln for ln in p.get('otherLines') or () if ln.get('src') != 'rune']
@@ -5088,18 +5101,22 @@ class App:
         'drop' — какого уровня предметы сейчас падают (ilvl, tier — тир карт); 'needs' — нужды (стат с пределом);
         'slots' — {change, keep}: что искать в каждом слоте и где ловить; 'table' — последний скопированный предмет
         (craftdesk.Desk.table_card); 'mods' — его возможные свойства (modsref.block: что может появиться в префиксах и
-        суффиксах от сфер, сущностей и очернения; считаются вместе с «Верстаком», без Desk); 'worn' — сколько слотов надето; 'statFill' — свойства игры с одним местом числа и знак их строки, как у
+        суффиксах от сфер, сущностей и очернения и что встаёт в гнёзда; считаются вместе с «Верстаком», без Desk; сторона
+        «Гнёзда» — со слоем героя этого состояния, mods_card); 'worn' — сколько слотов надето; 'statFill' — свойства игры с одним местом числа и знак их строки, как у
         «Игры»: по ним ряды окна сравнения на «Верстаке» пишут значение на месте «#» (задание 2 stat-props)}. Считается из
         того же состояния, что «Игра» (v — оно уже собрано)."""
         rows = self.run_list()
         v = v if v is not None else self.view(lang, bosses=False)
         out = {'plans': self.plans_view(rows), 'runs': rows, 'hero': {'level': (v.get('hero') or {}).get('level')},
                'drop': None, 'needs': [], 'slots': {'change': [], 'keep': []}, 'table': None, 'worn': 0,
-               'statFill': dict(v.get('statFill') or {}), 'mods': self.mods_card(lang)}
+               'statFill': dict(v.get('statFill') or {}), 'mods': None}
         args = self._desk_args.get(lang)
         if not args or not (self.catalog or {}).get('craft'):
+            out['mods'] = self.mods_card(lang)
             return out
         desk = self.desk_for(lang)
+        # сторона «Гнёзда» — с героем этого состояния: что ему уже падает (задание 7, правило 7)
+        out['mods'] = self.mods_card(lang, hero=desk)
         out['worn'] = len(desk.items())
         out['drop'] = {'ilvl': desk.ilvl, 'tier': craftdesk.tier_of(self.catalog, desk.ilvl)}
         out['findAt'] = desk.find_at()          # заголовок «Поиска» (задание 22): где падают предметы этого уровня
@@ -5575,16 +5592,19 @@ class App:
         self._last_craft[lang] = (head, {})
         return self._join(head, [('table', data.get('table')), ('mods', data.get('mods'))])
 
-    def mods_card(self, lang, icons=None):
+    def mods_card(self, lang, icons=None, hero=None):
         """Карточка «Возможные свойства» предмета на столе (modsref.block) на языке lang: раз на предмет, каталог и язык —
         тот же ответ полному проходу «Крафта» и его лёгкому шагу (лёгкий шаг новой копии считает её первым — полный проход
         берёт готовую). icons — имена картинок, что лежат в папке (по умолчанию — набор «Крафта» последнего состояния, а
-        нет его — папка). Сбой расчёта — карточка без данных («nodata»), а «Верстак» и остальная страница — как были."""
+        нет его — папка). Сбой расчёта — карточка без данных («nodata»), а «Верстак» и остальная страница — как были.
+        hero — Desk состояния: на сторону «Гнёзда» слой героя (modsref.socket_hero: что ему уже падает и где начнёт)
+        кладётся на каждый ответ поверх памяти — поднялся уровень, сменилась зона, герой зашёл в зону ядер — сторона это
+        показывает без новой копии (задание 7, правило 7); None — без слоя."""
         item = self.desk
         sign = (id(self.catalog), id(item), (item or {}).get('at'))
         got = self._mods_mem.get(lang)
         if got is not None and got[0] == sign:
-            return got[1]
+            return self._mods_hero(got[1], hero)
         if icons is None:
             icons = (self._desk_kw.get(lang) or {}).get('icons')
         try:
@@ -5593,7 +5613,20 @@ class App:
             i18n.say(tr('Возможные свойства не посчитаны: %s') % e, flush=True)
             data = {'dead': 'nodata', 'at': (item or {}).get('at')}
         self._mods_mem[lang] = (sign, data)
-        return data
+        return self._mods_hero(data, hero)
+
+    @staticmethod
+    def _mods_hero(data, hero):
+        """Карточка с героем: сторона «Гнёзда» — слоем героя (modsref.socket_hero; карточка в памяти не меняется). Сбой слоя
+        — сторона без героя («не падает», без «где»)."""
+        if not data.get('sockets'):
+            return data
+        try:
+            side = modsref.socket_hero(data['sockets'], hero)
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+            i18n.say(tr('Возможные свойства не посчитаны: %s') % e, flush=True)
+            side = modsref.socket_hero(data['sockets'], None)
+        return dict(data, sockets=side)
 
     def view(self, lang=i18n.SOURCE, bosses=True):
         # bosses — со строками опасности боссов (_boss_view); «Крафту» и «Надеть» нужно состояние без них
@@ -5901,8 +5934,10 @@ class App:
                  'ilvl': item.get('ilvl'), 'icon': gamedata.item_icon(self.catalog, item, names),
                  'at': item.get('at'), 'worn': worn, 'jewel': bool(worn and (self.wore or {}).get('jewel'))},
                 lang, self.names(lang), plain=True)),
-                # возможные свойства нового предмета — сразу: счёт лёгкий (наборы страницы весов), ждать пути не нужно
-                ('mods', i18n.render(self.mods_card(lang, names), lang, self.names(lang), plain=True))])
+                # возможные свойства нового предмета — сразу: счёт лёгкий (наборы страницы весов), ждать пути не нужно;
+                # сторона «Гнёзда» — с героем последнего посчитанного состояния (новый Desk здесь не строится)
+                ('mods', i18n.render(self.mods_card(lang, names, hero=(self._desks.get(lang) or (None, None))[1]), lang,
+                                     self.names(lang), plain=True))])
         return made[key]
 
     def answer(self, data, lang):

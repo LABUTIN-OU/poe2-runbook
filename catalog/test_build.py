@@ -6,6 +6,7 @@
 Запуск: python -m unittest catalog.test_build"""
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -673,8 +674,9 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(build.craft_zone({'rules': {}}, augments), (None, []))
 
     def test_augment_limits(self):
-        """«Limited to: N» (задание 46): у вставок списка — число из поля limit таблицы вставок, и общий предел рода тоже;
-        вставки без предела, с непонятным полем и вне списка — нет."""
+        """«Limited to: N» (задание 46; у всех вставок — задание 7А работы «Возможные свойства»): у каждой вставки с пределом —
+        число из поля limit таблицы вставок; общий предел рода — ещё и отдельно (вставка → род, род → название из строки
+        игры); вставки без предела нет, непонятное поле — заметкой."""
         augments = {'Metadata/Items/SoulCores/RuneSpecial9': {'limit': '1'},
                     'Metadata/Items/SoulCores/EmergentVigour': {'limit': '1 [Ancient|Ancient Augment]'},
                     'Metadata/Items/SoulCores/RuneFire': {'limit': None},
@@ -683,12 +685,10 @@ class BuildTest(unittest.TestCase):
                  'Metadata/Items/SoulCores/EmergentVigour': {'name': 'Emergent Vigour'},
                  'Metadata/Items/SoulCores/RuneFire': {'name': 'Desert Rune'},
                  'Metadata/Items/SoulCores/Odd': {'name': 'Odd Rune'}}
-        every = [x['name'] for x in items.values()]
-        self.assertEqual(build.craft_limits(augments, items, every), {'Emergent Vigour': 1, "Farrul's Rune of the Chase": 1})
-        self.assertEqual(build.craft_limits(augments, items, ["Farrul's Rune of the Chase", 'Desert Rune']),
-                         {"Farrul's Rune of the Chase": 1})
-        self.assertEqual(build.craft_limits(augments, items, []), {})
-        self.assertEqual(build.craft_limits({}, items, every), {})
+        self.assertEqual(build.craft_limits(augments, items), (
+            {'Emergent Vigour': 1, "Farrul's Rune of the Chase": 1}, {'Emergent Vigour': 'Ancient'},
+            {'Ancient': 'Ancient Augment'}, ['у вставки «Odd Rune» в таблице игры предел «many» — не число']))
+        self.assertEqual(build.craft_limits({}, items), ({}, {}, {}, []))
 
     def test_liege_omens_have_icons(self):
         """Предзнаменования владык (задание 42): кость с ними называет их к трате — их рисунок приходит тем же путём, что и
@@ -1984,6 +1984,689 @@ class GameLinesRealTest(unittest.TestCase):
         for text in (ru, en):
             item = itemcopy.identify(self.cat, itemcopy.parse(text))
             self.assertEqual((item['cls_id'], [m['fam'] for m in item['mods']]), ('Crossbow', want))
+
+
+# Описания игры (вид stat_descriptions.csd) для чисел строк вставок: два числа в строке, вариант «наоборот» (negate), число в
+# самом тексте, вариант словами для одного значения, строка без числа, число со знаком из текста, число с обработчиком, «+»
+# самого текста, стат с описанием рядом со статом без описания (скрытым)
+CSD_AUG = '''description
+\t2 local_minimum_added_fire_damage local_maximum_added_fire_damage
+\t1
+\t\t# # "Adds {0} to {1} [Fire|Fire] Damage"
+description
+\t1 maximum_mana_+%
+\t2
+\t\t1|# "{0}% increased maximum [Mana|Mana]"
+\t\t#|-1 "{0}% reduced maximum [Mana|Mana]" negate 1
+description
+\t1 spell_skills_fire_2_additional_projectiles_final_chance_%
+\t1
+\t\t# "{0}% chance for [Spell] Skills to fire 2 additional [Projectile|Projectiles]"
+description
+\t1 number_of_additional_arrows
+\t2
+\t\t1 "Bow [Attack|Attacks] fire an additional Arrow"
+\t\t# "Bow [Attack|Attacks] fire {0} additional Arrows"
+description
+\t1 base_cannot_be_ignited
+\t1
+\t\t# "Cannot be [Ignite|Ignited]"
+description
+\t1 physical_attack_damage_taken_+
+\t1
+\t\t# "{0:+d} Physical Damage taken from [Attack] [Hit|Hits]"
+description
+\t1 local_critical_strike_chance
+\t1
+\t\t# "{0:+d}% to [Critical|Critical Hit] Chance" divide_by_one_hundred 1
+description
+\t1 gain_armour_equal_to_strength
+\t1
+\t\t# "+1 to [Armour] per [Strength]"
+description
+\t1 local_maximum_suffixes_allowed_+
+\t2
+\t\t-1|1 "{0:+d} Suffix Modifier allowed"
+\t\t# "{0:+d} Suffix Modifiers allowed"
+'''
+
+
+def aug(kind, level, limit, **cats):
+    """Запись таблицы вставок игры: категория -> (строки текста игры, статы)."""
+    return {'type_id': kind, 'required_level': level, 'limit': limit,
+            'categories': {c.replace('_', ' '): {'stat_text': t, 'stats': [{'id': s} for s in st]} for c, (t, st) in cats.items()}}
+
+
+class AugmentNumbersTest(unittest.TestCase):
+    """Задание 7А работы «Возможные свойства», К1 (17.12.2026): у каждой категории вставки — числа каждой строки по порядку
+    текста игры (nums), вид числа строки (fmt) и сам текст игры по-английски дословно (text, Дополнение 2). До правки у 91
+    категории из 503 чисел не было вовсе (vals: None — чисел в тексте не столько, сколько статов: «25% chance for Spell
+    Skills to fire 2 additional Projectiles», «Bow Attacks fire an additional Arrow»), а у «30% reduced maximum Mana» число
+    было без признака варианта «наоборот»."""
+
+    SRC = {
+        'Metadata/Items/SoulCores/RuneFire': aug('Rune', 15, None, Martial_Weapon=(['Adds 7 to 11 [Fire|Fire] Damage'], [
+            'local_minimum_added_fire_damage', 'local_maximum_added_fire_damage'])),
+        'Metadata/Items/SoulCores/IdolTwo': aug('Idol', 50, '1', Wand_or_Staff=([
+            '25% chance for [Spell] Skills to fire 2 additional [Projectile|Projectiles]', '30% reduced maximum [Mana|Mana]'], [
+            'spell_skills_fire_2_additional_projectiles_final_chance_%', 'maximum_mana_+%'])),
+        'Metadata/Items/SoulCores/RuneArrow': aug('Rune', 50, '1', Bow=(['Bow [Attack|Attacks] fire an additional Arrow'], [
+            'number_of_additional_arrows'])),
+        'Metadata/Items/SoulCores/RuneLegacy': aug('Rune', 0, "1 [AldursLegacy|Aldur's Legacy]", Body_Armour=([
+            'Cannot be [Ignite|Ignited]', '-10 Physical Damage taken from [Attack] [Hit|Hits]'], [
+            'base_cannot_be_ignited', 'physical_attack_damage_taken_+']), Two_Hand_Mace=([
+            '+3% to [Critical|Critical Hit] Chance'], ['local_critical_strike_chance'])),
+        'Metadata/Items/SoulCores/RuneOdd': aug('Rune', 0, None, Helmet=(['Something else entirely'], ['maximum_mana_+%']),
+                                               Boots=(['A secret'], ['secret_stat'])),
+        'Metadata/Items/SoulCores/RuneFace': aug('Rune', 65, None, Gloves=(['+1 to [Armour] per [Strength]'], [
+            'gain_armour_equal_to_strength'])),
+        'Metadata/Items/SoulCores/RuneSuffix': aug('Rune', 0, '1', All=(['[AllowedModCountChange|+1 Suffix Modifier allowed]'], [
+            'local_maximum_suffixes_allowed_+', 'local_maximum_mods_allowed_+']), Buckler=([], [
+            'local_maximum_suffixes_allowed_+', 'local_maximum_mods_allowed_+'])),
+    }
+    ITEMS = {'Metadata/Items/SoulCores/RuneFire': {'name': 'Desert Rune'}, 'Metadata/Items/SoulCores/IdolTwo': {'name': 'Two Idol'},
+             'Metadata/Items/SoulCores/RuneArrow': {'name': 'Arrow Rune'}, 'Metadata/Items/SoulCores/RuneLegacy': {'name': 'Legacy Rune'},
+             'Metadata/Items/SoulCores/RuneOdd': {'name': 'Odd Rune'}, 'Metadata/Items/SoulCores/RuneFace': {'name': 'Face Rune'},
+             'Metadata/Items/SoulCores/RuneSuffix': {'name': 'Suffix Rune'}}
+
+    def run_numbers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            import gzip
+            (Path(tmp) / 'dat').mkdir()
+            (Path(tmp) / 'dat' / 'stat_descriptions.csd.gz').write_bytes(gzip.compress(CSD_AUG.encode('utf-16')))
+            texts, formats = {}, {}
+            build.add_csd_texts(texts, formats, tmp)
+        hands, facts = [], []
+        build.parse_csd(CSD_AUG, handlers=hands)
+        out = build.build_augments(self.SRC, self.ITEMS, texts)
+        before = json.loads(json.dumps(out))
+        lost = build.augment_numbers(out, self.SRC, hands, formats, facts)
+        return out, before, lost, hands, facts
+
+    def test_handlers_of_the_game_description(self):
+        _out, _before, _lost, hands, _facts = self.run_numbers()
+        mana = next(vs for codes, vs in hands if codes == ('maximum_mana_+%',))
+        self.assertEqual(mana, [('{0}% increased maximum Mana', ['1|#'], []), ('{0}% reduced maximum Mana', ['#|-1'], ['negate', '1'])])
+        crit = next(vs for codes, vs in hands if codes == ('local_critical_strike_chance',))
+        self.assertEqual(crit, [('{0:+d}% to Critical Hit Chance', ['#'], ['divide_by_one_hundred', '1'])])
+
+    def test_numbers_of_every_line(self):
+        out, before, lost, _h, facts = self.run_numbers()
+        on = {(a['name'], c): r for a in out.values() for c, r in a['on'].items()}
+        # два числа строки; число стата и число самого текста — по порядку текста, у строки «наоборот» — со знаком минус
+        self.assertEqual((on['Desert Rune', 'Martial Weapon']['nums'], on['Desert Rune', 'Martial Weapon']['fmt']), ([[7, 11]], ['#']))
+        self.assertEqual((on['Two Idol', 'Wand or Staff']['nums'], on['Two Idol', 'Wand or Staff']['fmt']), ([[25, 2], [-30]], ['#%', '#%']))
+        # вариант словами ровно для одного значения — числом варианта; строка без числа — пустой список; минус самого
+        # текста — минус; число с обработчиком — как пишет игра (3, а не 300)
+        self.assertEqual(on['Arrow Rune', 'Bow']['nums'], [[1]])
+        self.assertEqual((on['Legacy Rune', 'Body Armour']['nums'], on['Legacy Rune', 'Body Armour']['fmt']), ([[], [-10]], ['#', '+#']))
+        self.assertEqual((on['Legacy Rune', 'Two Hand Mace']['nums'], on['Legacy Rune', 'Two Hand Mace']['fmt']), ([[3]], ['+#%']))
+        # прежние поля — как были; новые — только nums, fmt и text
+        for (name, cat_name), r in on.items():
+            old = before[next(k for k, a in before.items() if a['name'] == name)]['on'][cat_name]
+            self.assertEqual({k: v for k, v in r.items() if k not in ('nums', 'fmt', 'text')}, old)
+        # text — дословно, без разметки, по строкам lines; строку не сверить или строк нет — весь текст игры категории
+        self.assertEqual(on['Two Idol', 'Wand or Staff']['text'],
+                         ['25% chance for Spell Skills to fire 2 additional Projectiles', '30% reduced maximum Mana'])
+        self.assertEqual(on['Legacy Rune', 'Body Armour']['text'], ['Cannot be Ignited', '-10 Physical Damage taken from Attack Hits'])
+        self.assertEqual((on['Odd Rune', 'Helmet']['text'], on['Odd Rune', 'Boots']['text']), (['Something else entirely'], ['A secret']))
+        # по строке с числами — числа статов для augment_fill: со знаком игры, у варианта словами — число условия; с ними
+        # описание игры, его английский вариант этой строки и статы вставки
+        got = {(f['name'], f['key']): f for f in facts}
+        self.assertEqual(len(facts), sum(len(r['lines']) for r in on.values() if 'nums' in r))
+        mana = got['Two Idol', 'maximum_mana_+%']
+        self.assertEqual((mana['nums'], mana['vals'], mana['codes'], mana['en'], mana['cat']), (
+            [-30], {'maximum_mana_+%': -30.0}, ('maximum_mana_+%',), ('{0}% reduced maximum Mana', ['#|-1'], ['negate', '1']),
+            'Wand or Staff'))
+        self.assertEqual(mana['have'], ('spell_skills_fire_2_additional_projectiles_final_chance_%', 'maximum_mana_+%'))
+        self.assertEqual((got['Arrow Rune', 'number_of_additional_arrows']['nums'], got['Arrow Rune', 'number_of_additional_arrows']['vals']),
+                         ([1], {'number_of_additional_arrows': 1.0}))
+        fire = got['Desert Rune', 'local_minimum_added_fire_damage local_maximum_added_fire_damage']
+        self.assertEqual((fire['nums'], fire['vals']), ([7, 11], {'local_minimum_added_fire_damage': 7.0, 'local_maximum_added_fire_damage': 11.0}))
+        self.assertEqual((before['IdolTwo']['on']['Wand or Staff']['vals'], before['RuneArrow']['on']['Bow']['vals']), (None, None))
+        # «+» самого текста игры — и в виде числа строки (Legacy of Facebreaker: «+1 to Armour per Strength», Дополнение 5)
+        self.assertEqual((on['Face Rune', 'Gloves']['nums'], on['Face Rune', 'Gloves']['fmt']), ([[1]], ['+#']))
+        # стат без описания игры (скрытый) строк у остальных не отнимает: строка — у описанного, vals нет, как и было
+        # («Триумф Серли»); текста игры нет — строк нет («Идол Шёлка» у баклера)
+        suffix = on['Suffix Rune', 'All']
+        self.assertEqual((suffix['lines'], suffix['vals'], suffix['nums'], suffix['fmt'], suffix['text']),
+                         (['local_maximum_suffixes_allowed_+'], None, [[1]], ['+#'], ['+1 Suffix Modifier allowed']))
+        self.assertEqual((on['Suffix Rune', 'Buckler']['lines'], on['Suffix Rune', 'Buckler']['text']), (None, []))
+        # чисел взять неоткуда — категория без nums и в перечне: текст не сверить с описанием игры, строки текста нет
+        self.assertNotIn('nums', on['Odd Rune', 'Helmet'])
+        self.assertNotIn('nums', on['Odd Rune', 'Boots'])
+        self.assertEqual(lost, [('Odd Rune', 'Helmet', 'Something else entirely', 'строку «maximum_mana_+%» не сверить с описанием игры'),
+                                ('Odd Rune', 'Boots', 'A secret', 'у свойства нет строки текста (lines)'),
+                                ('Suffix Rune', 'Buckler', '—', 'у свойства нет строки текста (lines)')])
+
+
+# Описания игры для правила записи строки вставки (Дополнение 5 задания 7): число самого текста в английском и тайском
+# порядке, число текста раньше числа стата, «наоборот», строка без числа у значения от 100, своё число японского текста,
+# вариант «весь блокированный урон», вариант словами, секунды из миллисекунд, другой пересчёт числа, неизвестный пересчёт,
+# два варианта с разным порядком мест чисел, «+1» самого текста, две тысячи с точкой между разрядами (pt «2.000»), «+» у
+# числа стата в другом порядке мест (de, zh), «+» у числа в шаблоне pt, которого нет в английском виде числа, и число без
+# «+» в шаблоне ko, у которого fmt «+» поставил бы
+CSD_FILL = """description
+\t1 spell_skills_fire_2_additional_projectiles_final_chance_%
+\t1
+\t\t# "{0}% chance for [Spell] Skills to fire 2 additional [Projectile|Projectiles]"
+\tlang "Thai"
+\t1
+\t\t# "สกิลเวท มีโอกาสยิงโพรเจกไทล์ เพิ่มเติม 2 ลูก {0}%"
+description
+\t1 gain_guard_%_of_max_ward_for_2s_every_4s
+\t1
+\t\t# "Every 4 seconds, gain [Guard] equal to {0}% of maximum [RunicWard|Runic Ward] for 2 seconds"
+description
+\t1 maximum_mana_+%
+\t2
+\t\t1|# "{0}% increased maximum [Mana|Mana]"
+\t\t#|-1 "{0}% reduced maximum [Mana|Mana]" negate 1
+\tlang "German"
+\t2
+\t\t1|# "{0}% erhöhtes maximales Mana"
+\t\t#|-1 "{0}% verringertes maximales Mana" negate 1
+description
+\t1 curse_on_block_enfeeble_chance_%
+\t2
+\t\t1|99 "{0}% chance to Curse Enemies with [Enfeeble] on [Block]"
+\t\t100|# "Curse Enemies with [Enfeeble] on [Block]"
+description
+\t1 base_life_gained_on_enemy_death
+\t1
+\t\t# "Gain {0} Life per enemy killed"
+\tlang "Japanese"
+\t1
+\t\t# "倒した敵1体ごとに{0}のライフを獲得する"
+description
+\t1 damage_blocked_%_recouped_as_mana
+\t2
+\t\t100 "All Damage [Block|Blocked] is Recouped as Mana"
+\t\t# "{0}% of Damage [Block|Blocked] is Recouped as Mana"
+\tlang "German"
+\t2
+\t\t100 "Geblockter Schaden wird als Mana wiedergewonnen"
+\t\t# "{0}% des geblockten Schadens werden als Mana wiedergewonnen"
+description
+\t1 number_of_additional_arrows
+\t2
+\t\t1 "Bow [Attack|Attacks] fire an additional Arrow"
+\t\t# "Bow [Attack|Attacks] fire {0} additional Arrows"
+description
+\t1 companions_onslaught_on_mark_hit_ms
+\t2
+\t\t1000 "Companions gain [Onslaught] for {0} second when they Hit your Marked targets" milliseconds_to_seconds 1
+\t\t# "Companions gain [Onslaught] for {0} seconds when they Hit your Marked targets" milliseconds_to_seconds 1
+\tlang "German"
+\t2
+\t\t1000 "Gefährten erhalten für {0} Sekunde Ansturm" milliseconds_to_seconds 1
+\t\t# "Gefährten erhalten für {0} Sekunden Ansturm" milliseconds_to_seconds 1
+description
+\t1 local_critical_strike_chance
+\t1
+\t\t# "{0:+d}% to [Critical|Critical Hit] Chance" divide_by_one_hundred 1
+\tlang "French"
+\t1
+\t\t# "{0:+d}% de Chances de Coup critique" divide_by_ten_1dp_if_required 1
+description
+\t1 odd_things_count
+\t1
+\t\t# "{0} odd things" add_one 1
+\tlang "Spanish"
+\t2
+\t\t5 "cinco cosas raras" add_one 1
+\t\t# "{0} cosas raras" add_one 1
+description
+\t2 armour_per_x_strength_a armour_per_x_strength_b
+\t2
+\t\t1|# # "{0} Armour per {1} Strength"
+\t\t#|-1 # "{1} Strength per {0} Armour"
+\tlang "Traditional Chinese"
+\t2
+\t\t1|# # "每{1}力量{0}護甲"
+\t\t#|-1 # "每{1}力量{0}護甲"
+description
+\t1 gain_armour_equal_to_strength
+\t1
+\t\t# "+1 to [Armour] per [Strength]"
+\tlang "Traditional Chinese"
+\t1
+\t\t# "每1力量+1護甲值"
+description
+\t1 energy_shield_recharge_starts_after_spending_2000_mana_every_2_seconds
+\t1
+\t\t# "Energy Shield Recharge starts after spending a total of 2000 Mana, no more than once every 2 seconds"
+\tlang "Portuguese"
+\t1
+\t\t# "Recarga do escudo de energia se inicia após gastar um total de 2.000 de mana, não mais que uma vez a cada 2 segundos"
+description
+\t1 evasion_rating_per_10_maximum_ward
+\t1
+\t\t# "{0:+d} to [Evasion|Evasion Rating] per 10 maximum [RunicWard|Runic Ward]"
+\tlang "German"
+\t1
+\t\t# "{0:+d} zu Ausweichwert pro 10 maximaler Runenschutz"
+\tlang "Traditional Chinese"
+\t1
+\t\t# "每10最大符文守護{0:+d}閃避值"
+\tlang "Korean"
+\t1
+\t\t# "최대 룬 결계 10당 회피 {0}"
+description
+\t1 companion_damage_per_dead_companion
+\t1
+\t\t# "Companions deal {0}% more Damage for each different type of dead Companion you have"
+\tlang "Portuguese"
+\t1
+\t\t# "Companheiros causam +{0}% de dano para cada tipo de companheiro morto diferente que você tiver"
+"""
+
+RE_LINE_NUMBER = re.compile(r'(?:(?<![\w.])-)?\d+(?:\.\d+)?')
+
+
+def rule_line(layer, key, nums, fmt='#'):
+    """Строка вставки на языке слоя по правилу К1 (Дополнение 5 задания 7 и «Уточнение 2») — как её пишет часть Б: целое
+    augmentFill — число стата nums[целое], строка — число самого текста, как есть; «+» из fmt — у «#», что берёт nums[0];
+    None — на этом языке не пишется (augmentOff или не записать: тогда английская строка, потом text)."""
+    less = (layer.get('less') or {}).get(key)
+    neg = any(n < 0 for n in nums) and bool(less)
+    spell = ((less if neg else (layer.get('stats') or {}).get(key)) or [None])[0]
+    if key in (layer.get('augmentOff') or ()) or not isinstance(spell, str):
+        return None
+    n = spell.count('#')
+    at = (layer.get('augmentFill') or {}).get(key, list(range(n)))
+    if n > len(at) or any(not isinstance(i, str) and i >= len(nums) for i in at[:n]):
+        return None
+    for i in at[:n]:
+        plus = '+' if not isinstance(i, str) and i == 0 and not neg and fmt.startswith('+') and nums[0] > 0 else ''
+        spell = spell.replace('#', i if isinstance(i, str) else plus + '%g' % (abs(nums[i]) if neg else nums[i]), 1)
+    return spell
+
+
+def plus_extra(line, text):
+    """Есть ли в записанной строке «+» у числа, у которого текст игры его не пишет (дополнение 3: лишнего «+» быть не должно;
+    без «+», который игра пишет, — можно). Числа строки и текста — те же, по порядку."""
+    def signs(t):
+        return [m.start() > 0 and t[m.start() - 1] == '+' for m in RE_LINE_NUMBER.finditer(t or '')]
+    return any(a and not b for a, b in zip(signs(line), signs(text)))
+
+
+def numbers_wrong(line, text, nums):
+    """Сверка en («Уточнение к дополнению 5»): числа записанной строки — числа text, а где в text цифр нет, — числа nums."""
+    want = line_numbers(text) if line_numbers(text) else [float(x) for x in nums]
+    return line_numbers(line) != want and line_numbers(line) != line_numbers(text)
+
+
+def line_numbers(text):
+    """Числа строки по порядку, со знаком минус перед числом («-20%»; в «4-6» минус — не знак)."""
+    return [float(x) for x in RE_LINE_NUMBER.findall(text or '')]
+
+
+class AugmentFillTest(unittest.TestCase):
+    """Задание 7А, Дополнение 5 (17.12.2026): правило К1 — augmentFill (номера nums для «#», где «по очереди» неверно) и
+    augmentOff (на языке верно не записать). Верно — то, что пишет сама игра: вариант описания этого языка, который игра
+    берёт для значения вставки. До правки augmentOff считал «первые n чисел на n «#»»: строки, где число текста стоит раньше
+    числа стата, уходили в английский, хоть верная расстановка есть (на русской странице — 21 строка)."""
+
+    SRC = {
+        'Metadata/Items/SoulCores/IdolTwo': aug('Idol', 50, '1', Wand_or_Staff=([
+            '25% chance for [Spell] Skills to fire 2 additional [Projectile|Projectiles]', '30% reduced maximum [Mana|Mana]'], [
+            'spell_skills_fire_2_additional_projectiles_final_chance_%', 'maximum_mana_+%'])),
+        'Metadata/Items/SoulCores/RuneMana': aug('Rune', 10, None, Helmet=(['30% increased maximum [Mana|Mana]'], ['maximum_mana_+%'])),
+        'Metadata/Items/SoulCores/RuneGuard': aug('Rune', 30, None, Armour=([
+            'Every 4 seconds, gain [Guard] equal to 20% of maximum [RunicWard|Runic Ward] for 2 seconds'], [
+            'gain_guard_%_of_max_ward_for_2s_every_4s'])),
+        'Metadata/Items/SoulCores/RuneRondel': aug('Rune', 65, None, Buckler=(['Curse Enemies with [Enfeeble] on [Block]'], [
+            'curse_on_block_enfeeble_chance_%'])),
+        'Metadata/Items/SoulCores/RuneRebirth': aug('Rune', 5, None, Martial_Weapon=(['Gain 15 Life per enemy killed'], [
+            'base_life_gained_on_enemy_death'])),
+        'Metadata/Items/SoulCores/RuneAlkem': aug('Rune', 65, None, Shield=(['30% of Damage [Block|Blocked] is Recouped as Mana'], [
+            'damage_blocked_%_recouped_as_mana'])),
+        'Metadata/Items/SoulCores/RuneArrow': aug('Rune', 50, '1', Bow=(['Bow [Attack|Attacks] fire an additional Arrow'], [
+            'number_of_additional_arrows'])),
+        'Metadata/Items/SoulCores/IdolMark': aug('Idol', 40, None, Gloves=([
+            'Companions gain [Onslaught] for 4 seconds when they Hit your Marked targets'], ['companions_onslaught_on_mark_hit_ms'])),
+        'Metadata/Items/SoulCores/RuneCrit': aug('Rune', 20, None, Two_Hand_Mace=(['+3% to [Critical|Critical Hit] Chance'], [
+            'local_critical_strike_chance'])),
+        'Metadata/Items/SoulCores/RuneOdd': aug('Rune', 1, None, Helmet=(['7 odd things'], ['odd_things_count'])),
+        'Metadata/Items/SoulCores/RuneArmourA': aug('Rune', 1, None, Gloves=(['3 Armour per 10 Strength'], [
+            'armour_per_x_strength_a', 'armour_per_x_strength_b'])),
+        'Metadata/Items/SoulCores/RuneArmourB': aug('Rune', 1, None, Boots=(['4 Strength per -2 Armour'], [
+            'armour_per_x_strength_a', 'armour_per_x_strength_b'])),
+        'Metadata/Items/SoulCores/RuneFace': aug('Rune', 65, None, Gloves=(['+1 to [Armour] per [Strength]'], [
+            'gain_armour_equal_to_strength'])),
+        'Metadata/Items/SoulCores/RuneThesis': aug('Rune', 1, None, Gloves=([
+            'Energy Shield Recharge starts after spending a total of 2000 Mana, no more than once every 2 seconds'], [
+            'energy_shield_recharge_starts_after_spending_2000_mana_every_2_seconds'])),
+        'Metadata/Items/SoulCores/RuneGlancing': aug('Rune', 1, None, Body_Armour=([
+            '+3 to [Evasion|Evasion Rating] per 10 maximum [RunicWard|Runic Ward]'], ['evasion_rating_per_10_maximum_ward'])),
+        'Metadata/Items/SoulCores/IdolGreust': aug('Idol', 1, None, Sceptre=([
+            'Companions deal 10% more Damage for each different type of dead Companion you have'], [
+            'companion_damage_per_dead_companion'])),
+    }
+    EN = {'spell_skills_fire_2_additional_projectiles_final_chance_%': ['#% chance for Spell Skills to fire 2 additional Projectiles'],
+          'gain_guard_%_of_max_ward_for_2s_every_4s': ['Every 4 seconds, gain Guard equal to #% of maximum Runic Ward for 2 seconds'],
+          'maximum_mana_+%': ['#% increased maximum Mana', '#% reduced maximum Mana'],
+          'curse_on_block_enfeeble_chance_%': ['#% chance to Curse Enemies with Enfeeble on Block', 'Curse Enemies with Enfeeble on Block'],
+          'base_life_gained_on_enemy_death': ['Gain # Life per enemy killed'],
+          'damage_blocked_%_recouped_as_mana': ['#% of Damage Blocked is Recouped as Mana'],
+          'number_of_additional_arrows': ['Bow Attacks fire # additional Arrows', 'Bow Attacks fire an additional Arrow'],
+          'companions_onslaught_on_mark_hit_ms': ['Companions gain Onslaught for # seconds when they Hit your Marked targets'],
+          'local_critical_strike_chance': ['#% to Critical Hit Chance'],
+          'odd_things_count': ['# odd things'],
+          'armour_per_x_strength_a armour_per_x_strength_b': ['# Armour per # Strength'],
+          'gain_armour_equal_to_strength': ['1 to Armour per Strength', '# to Armour per Strength'],
+          'energy_shield_recharge_starts_after_spending_2000_mana_every_2_seconds': [
+              'Energy Shield Recharge starts after spending a total of 2000 Mana, no more than once every 2 seconds'],
+          'evasion_rating_per_10_maximum_ward': ['# to Evasion Rating per 10 maximum Runic Ward'],
+          'companion_damage_per_dead_companion': ['Companions deal #% more Damage for each different type of dead Companion you have']}
+
+    def run_fill(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            import gzip
+            (Path(tmp) / 'dat').mkdir()
+            (Path(tmp) / 'dat' / 'stat_descriptions.csd.gz').write_bytes(gzip.compress(CSD_FILL.encode('utf-16')))
+            texts, formats = {}, {}
+            build.add_csd_texts(texts, formats, tmp)
+        hands, every, facts = [], [], []
+        build.parse_csd(CSD_FILL, handlers=hands, every=every)
+        items = {path: {'name': path.rsplit('/', 1)[-1]} for path in self.SRC}
+        out = build.build_augments(self.SRC, items, texts)
+        lost = build.augment_numbers(out, self.SRC, hands, formats, facts)
+        self.assertEqual(lost, [])
+        en = self.EN
+        layers = {
+            'en': {'stats': dict(en), 'less': {'maximum_mana_+%': ['#% reduced maximum Mana']}},
+            'th': {'stats': dict(en, **{'spell_skills_fire_2_additional_projectiles_final_chance_%': [
+                'สกิลเวท มีโอกาสยิงโพรเจกไทล์ เพิ่มเติม # ลูก #%']})},
+            'ja': {'stats': dict(en, base_life_gained_on_enemy_death=['倒した敵#体ごとに#のライフを獲得する'])},
+            # у «наоборот» нет less, а первое написание — «verringertes»; «весь блокированный урон» — первым; секунда
+            # единственным числом — первой; описания «гвардии» на немецком нет — английское описание игры, как у клиента
+            'de': {'stats': dict(en, **{
+                'maximum_mana_+%': ['#% verringertes maximales Mana', '#% erhöhtes maximales Mana'],
+                'damage_blocked_%_recouped_as_mana': ['Geblockter Schaden wird als Mana wiedergewonnen',
+                                                      '#% des geblockten Schadens werden als Mana wiedergewonnen'],
+                'companions_onslaught_on_mark_hit_ms': ['Gefährten erhalten für # Sekunde Ansturm', 'Gefährten erhalten für # Sekunden Ansturm'],
+                'gain_guard_%_of_max_ward_for_2s_every_4s': [
+                    'Every # seconds, gain Guard equal to #% of maximum Runic Ward for # seconds'],
+                'evasion_rating_per_10_maximum_ward': ['# zu Ausweichwert pro # maximaler Runenschutz']})},
+            'fr': {'stats': dict(en, local_critical_strike_chance=['#% de Chances de Coup critique'])},
+            'pt': {'stats': dict(en, energy_shield_recharge_starts_after_spending_2000_mana_every_2_seconds=[
+                'Recarga do escudo de energia se inicia após gastar um total de # de mana, não mais que uma vez a cada # segundos'],
+                companion_damage_per_dead_companion=[
+                'Companheiros causam #% de dano para cada tipo de companheiro morto diferente que você tiver'])},
+            'es': {'stats': dict(en, odd_things_count=['# cosas raras'])},
+            'zh-Hant': {'stats': dict(en, **{'armour_per_x_strength_a armour_per_x_strength_b': ['每#力量#護甲'],
+                                             'gain_armour_equal_to_strength': ['每#力量#護甲值'],
+                                             'evasion_rating_per_10_maximum_ward': ['每#最大符文守護#閃避值']})},
+            'ko': {'stats': dict({k: v for k, v in en.items() if k != 'maximum_mana_+%'},
+                                 evasion_rating_per_10_maximum_ward=['최대 룬 결계 #당 회피 #'])},
+        }
+        why = build.augment_fill(layers, facts, every)
+        return out, facts, layers, why
+
+    def test_places_and_refusals(self):
+        _out, _facts, layers, why = self.run_fill()
+        # «Every 4 seconds, gain … #% … for 2 seconds» при nums [4, 20, 2]: на «#» — число стата 20, номер 1; «2 additional» —
+        # текстом, «по очереди» верно; «reduced» — less, число без знака; «an additional Arrow» — [1] в «# additional Arrows»
+        self.assertEqual(layers['en']['augmentFill'], {'gain_guard_%_of_max_ward_for_2s_every_4s': [1]})
+        self.assertEqual(why['en'], {
+            # игра при значении от 100 пишет строку без числа, а в написании «#»
+            'curse_on_block_enfeeble_chance_%': ['у «#» нет числа в строке игры'],
+            # у второй вставки игра пишет другой вариант: места чисел в нём — в другом порядке
+            'armour_per_x_strength_a armour_per_x_strength_b': [
+                'написание — другой вариант игры, не тот, что игра берёт для значения вставки']})
+        self.assertEqual(layers['en']['augmentOff'], sorted(why['en']))
+        # число самого текста — строкой ВСЕГДА («Уточнение 2»): тайское «2 ลูก» раньше числа стата; японское «1体» — своё число
+        # языка, в nums его нет — строкой, на языке страницы
+        self.assertEqual(layers['th']['augmentFill'], {
+            'gain_guard_%_of_max_ward_for_2s_every_4s': [1], 'spell_skills_fire_2_additional_projectiles_final_chance_%': ['2', 0]})
+        self.assertEqual(layers['ja']['augmentFill']['base_life_gained_on_enemy_death'], ['1', 0])
+        # «每1力量+1護甲值»: оба числа — числа самого текста, со знаком шаблона; у двух вставок нужны разные расстановки
+        self.assertEqual(layers['zh-Hant']['augmentFill'], {
+            'evasion_rating_per_10_maximum_ward': ['10', 0], 'gain_armour_equal_to_strength': ['1', '+1'],
+            'gain_guard_%_of_max_ward_for_2s_every_4s': [1]})
+        self.assertEqual(why['zh-Hant']['armour_per_x_strength_a armour_per_x_strength_b'], ['разным вставкам нужны разные расстановки'])
+        self.assertEqual(why['ko']['maximum_mana_+%'], ['написания нет'])
+        self.assertEqual(why['fr']['local_critical_strike_chance'], ['игра пересчитывает число на этом языке иначе'])
+        self.assertEqual(why['es']['odd_things_count'], ['вариант игры для значения вставки не определить'])
+        # pt «2.000» и «2» — числа самого текста: строками, как в шаблоне
+        self.assertEqual(layers['pt']['augmentFill']['energy_shield_recharge_starts_after_spending_2000_mana_every_2_seconds'],
+                         ['2.000', '2'])
+
+    def test_plus_sign_as_the_game_writes_it(self):
+        """«+» из fmt — у «#», что берёт nums[0] («Уточнение 2», п. 3): de «+3 zu Ausweichwert pro 10 …» — [0, "10"], zh «每10
+        …+3閃避值» — ["10", 0]. Лишнего «+» быть не должно: ko «최대 룬 결계 10당 회피 3» — у игры «+» нет, а fmt его поставил бы —
+        не записать. Без «+», который игра пишет, — можно (дополнение 3): pt «Companheiros causam +10%» при «10% more» по-
+        английски пишется «10%», en «1 to Armour per Strength» при «+1» у игры — как есть."""
+        _out, facts, layers, why = self.run_fill()
+        self.assertEqual(next(f['fmt'] for f in facts if f['key'] == 'evasion_rating_per_10_maximum_ward'), '+#')
+        self.assertEqual(layers['de']['augmentFill']['evasion_rating_per_10_maximum_ward'], [0, '10'])
+        self.assertEqual(layers['zh-Hant']['augmentFill']['evasion_rating_per_10_maximum_ward'], ['10', 0])
+        self.assertEqual(why['ko']['evasion_rating_per_10_maximum_ward'],
+                         ['знак «+» из fmt встал бы не у того числа: игра у этого числа его не пишет'])
+        for code, key in (('pt', 'companion_damage_per_dead_companion'), ('en', 'gain_armour_equal_to_strength')):
+            self.assertNotIn(key, layers[code]['augmentOff'])
+            self.assertNotIn(key, layers[code]['augmentFill'])
+
+    def test_number_written_into_the_text(self):
+        self.assertEqual([build.csd_number(x) for x in ('15', '0.5', '0,5', '2.000', '2,000', '1.250', '12.5')],
+                         [15.0, 0.5, 0.5, 2000.0, 2000.0, None, 12.5])
+
+    def test_variant_the_game_takes(self):
+        _out, _facts, layers, why = self.run_fill()
+        de = layers['de']
+        # английское описание игры у языка без своего блока: 4 и 2 — числа самого текста, строками; число стата — номер 1
+        self.assertEqual(de['augmentFill']['gain_guard_%_of_max_ward_for_2s_every_4s'], ['4', 1, '2'])
+        # «весь блокированный урон» первым, а у вставки 30%: не тот вариант
+        self.assertEqual(why['de']['damage_blocked_%_recouped_as_mana'],
+                         ['написание без числа стата — не тот вариант, что игра берёт для значения вставки'])
+        # «verringertes» при +30% — вариант «наоборот» (у руны маны); при -30% без less — «-30% verringertes»: числа такого нет
+        self.assertEqual(why['de']['maximum_mana_+%'], ['написание — другой вариант игры, не тот, что игра берёт для значения вставки',
+                                                         'числа места нет в строке игры по-английски'])
+        # «für 4 Sekunde»: та же строка другой формой слова (4000 мс — не 1000, игра пишет «Sekunden»), число верное — пишется
+        self.assertNotIn('companions_onslaught_on_mark_hit_ms', de['augmentOff'])
+        self.assertTrue(all(set(layer) >= {'augmentFill', 'augmentOff'} for layer in layers.values()))
+
+    def test_written_lines_have_the_game_numbers(self):
+        """Сверка en («Уточнение к дополнению 5»): числа строки, записанной правилом, — числа text, а где в text цифр нет
+        («an additional Arrow»), — числа nums. Подложенные ошибки — расстановки и знака — ловятся."""
+        out, facts, layers, _why = self.run_fill()
+
+        def wrong(layer):
+            bad = []
+            for a in out.values():
+                for row in a['on'].values():
+                    for key, nums, text in zip(row['lines'], row['nums'], row['text']):
+                        line = rule_line(layer, key, nums)
+                        if line is not None and numbers_wrong(line, text, nums):
+                            bad.append((a['name'], key, line))
+            return bad
+        self.assertEqual(wrong(layers['en']), [])
+        planted = dict(layers['en'], augmentFill={'gain_guard_%_of_max_ward_for_2s_every_4s': [0]})
+        self.assertEqual(wrong(planted), [('RuneGuard', 'gain_guard_%_of_max_ward_for_2s_every_4s',
+                                           'Every 4 seconds, gain Guard equal to 4% of maximum Runic Ward for 2 seconds')])
+        # и без строки augmentFill («по очереди») — тоже
+        self.assertEqual(len(wrong(dict(layers['en'], augmentFill={}))), 1)
+        # без less: «-30% increased maximum Mana» — в nums -30, а игра пишет «30% reduced»: число со знаком другое
+        self.assertEqual(wrong(dict(layers['en'], less={})), [('IdolTwo', 'maximum_mana_+%', '-30% increased maximum Mana')])
+
+
+class SocketLimitsTest(unittest.TestCase):
+    """Задание 7А, К2 и К3 (17.12.2026): предел у каждой вставки, у которой он есть (до правки — только у вставок списка
+    зон), общий предел рода — отдельным ключом; правило «чем делают безупречную руну» сверяется с таблицей предметов."""
+
+    def test_limit_of_every_augment(self):
+        items = {'A': {'name': 'Plain Rune'}, 'B': {'name': 'Legacy of X'}, 'C': {'name': "Kurgal's Gaze"},
+                 'D': {'name': 'Iron Rune'}, 'E': {'name': 'Odd Rune'}, 'F': {'name': 'Idol Two'}}
+        table = {'A': {'limit': '1'}, 'B': {'limit': "1 [AldursLegacy|Aldur's Legacy]"}, 'C': {'limit': '1 [Ancient|Ancient Augment]'},
+                 'D': {'limit': None}, 'E': {'limit': 'some'}, 'F': {'limit': '2 [Idol]'}}
+        self.assertEqual(build.craft_limits(table, items), (
+            {'Idol Two': 2, "Kurgal's Gaze": 1, 'Legacy of X': 1, 'Plain Rune': 1},
+            {'Idol Two': 'Idol', "Kurgal's Gaze": 'Ancient', 'Legacy of X': 'AldursLegacy'},
+            {'AldursLegacy': "Aldur's Legacy", 'Ancient': 'Ancient Augment', 'Idol': 'Idol'},
+            ['у вставки «Odd Rune» в таблице игры предел «some» — не число']))
+
+    def test_made_names_a_game_item(self):
+        rule = {'sockets': {'made': {'by': 'Masterwork Rune', 'from': 'Greater', 'to': 'Perfect'}}}
+        self.assertEqual(build.build_craft({}, {}, {}, None, rule, ('Masterwork Rune',))['notes'], [])
+        bad = {'sockets': {'made': {'by': 'Masterwork Rune X', 'from': 'Greater', 'to': 'Perfect'}}}
+        self.assertEqual(build.build_craft({}, {}, {}, None, bad, ('Masterwork Rune',))['notes'],
+                         ['в правилах крафта предмет «Masterwork Rune X», которого нет в таблице предметов игры'])
+
+
+@unittest.skipUnless((build.current(REAL) / 'augments.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
+                     'нужны catalog/sources (с dat/)')
+class SocketsRealTest(unittest.TestCase):
+    """Вставки на сохранённых источниках (задание 7А, 17.12.2026): числа каждой строки у всех категорий, где строки есть
+    (502 из 503; у «Idol of Silk» на баклере текста игры нет вовсе — строк нет), текст игры у всех 503, правило записи
+    строки на языке (augmentFill, augmentOff — Дополнение 5 и «Уточнение 2» к нему), пределы всех 225 вставок, общий
+    предел рода у 89, правило безупречной руны. Помощник «Крафта» от этого не меняется: вставки списка зон с пределом —
+    те же 21 (insert_falls смотрит предел после списка зон), vals — прежние; у «Триумфа Серли» и «Идола лисы» строки есть,
+    vals — нет."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = real_catalogue()
+        cls.on = {(a['name'], c): r for a in cls.cat['augments'].values() for c, r in a['on'].items()}
+
+    def test_numbers_of_every_line(self):
+        without = sorted(k for k, r in self.on.items() if 'nums' not in r)
+        self.assertEqual(without, [('Idol of Silk', 'Buckler')])
+        self.assertTrue(all(r['lines'] is None for k, r in self.on.items() if k in without))
+        for k, r in self.on.items():
+            if 'nums' in r:
+                self.assertEqual((len(r['nums']), len(r['fmt'])), (len(r['lines']), len(r['lines'])), k)
+                # где прежние vals есть — те же числа текста игры
+                if r['vals'] is not None:
+                    self.assertEqual(sorted(abs(x) for line in r['nums'] for x in line), sorted(r['vals']), k)
+        self.assertEqual(len(self.on) - len(without), 502)
+        # стат без описания игры строк у остальных не отнимает (Дополнение 5, п. 3): помощник их по-прежнему не видит
+        self.assertEqual({k: (self.on[k]['lines'], self.on[k]['vals']) for k in (("Serle's Triumph", 'All'), ('Fox Idol', 'Body Armour'))}, {
+            ("Serle's Triumph", 'All'): (['local_maximum_suffixes_allowed_+'], None),
+            ('Fox Idol', 'Body Armour'): (['local_non_fox_idols_gain_additional_socketable_mods'], None)})
+
+    def test_numbers_as_the_game_writes_them(self):
+        def got(name, cat_name):
+            r = self.on[name, cat_name]
+            return r['nums'], r['fmt']
+        self.assertEqual(got('Desert Rune', 'Armour'), ([[14]], ['+#%']))
+        self.assertEqual(got('Iron Rune', 'Wand or Staff'), ([[40]], ['#%']))
+        self.assertEqual(got("Thane Girt's Rune of Wildness", 'Wand or Staff'), ([[25, 2]], ['#%']))
+        self.assertEqual(got('Idol of the Pharisee', 'Sceptre'), ([[60], [-30]], ['#%', '#%']))
+        self.assertEqual(got("Countess Seske's Rune of Archery", 'Bow'), ([[1]], ['#']))
+        self.assertEqual(got("Atziri's Soul Core of Devotion", 'Helmet'), ([[], [1]], ['#', '#%']))
+        self.assertEqual(got('Legacy of Ashrend', 'Body Armour'), ([[], [-10]], ['#', '+#']))
+        self.assertEqual(got("Amanamu's Gaze", 'Boots'), ([[1, 15, 40]], ['#%']))
+        # «+» самого текста игры (Дополнение 5, п. 2): «+1 to Armour per Strength»
+        self.assertEqual(got('Legacy of Facebreaker', 'Gloves'), ([[1]], ['+#']))
+        self.assertEqual(got("Serle's Triumph", 'All'), ([[1]], ['+#']))
+        self.assertEqual(got('Fox Idol', 'Body Armour'), ([[]], ['#']))
+        # знак «+» вида числа и текста игры: без «+» в виде — только у строки без «+» в тексте; «+» в виде без «+» в тексте —
+        # только у отрицательного числа («-20% to all Elemental Resistances»)
+        for k, r in self.on.items():
+            for nums, fmt, text in zip(r.get('nums') or (), r.get('fmt') or (), r['text']):
+                m = re.search(r'([+-]?)\d', text)
+                if m and m.group(1) == '+':
+                    self.assertTrue(fmt.startswith('+'), k)
+                elif fmt.startswith('+'):
+                    self.assertTrue(m and m.group(1) == '-', k)
+
+    def test_text_of_every_category(self):
+        self.assertTrue(all(isinstance(r.get('text'), list) for r in self.on.values()))
+        self.assertTrue(all(len(r['text']) == len(r['lines']) for r in self.on.values() if 'nums' in r))
+        self.assertEqual(self.on["Amanamu's Gaze", 'Boots']['text'], [
+            '1% increased Movement Speed per 15 Spirit, up to a maximum of 40%\nOther Modifiers to Movement Speed except for '
+            'Sprinting do not apply'])
+        self.assertEqual((self.on['Idol of Silk', 'Buckler']['text'], self.on['Fox Idol', 'Body Armour']['text']),
+                         ([], ['Other Idols socketed in this item gain the benefits of their Bonded modifiers']))
+
+    def test_rule_of_writing(self):
+        """Правило К1 (Дополнение 5, «Уточнение 2» к нему, дополнение 3) в 1.0.0.5: ключей augmentFill / augmentOff — en 7/1,
+        ru 7/1, de 28/2, fr 29/2, es 28/2, pt 30/2, zh-Hant 28/2, th 44/2, ja 57/2, ko 57/2. Вторая сверка — с выгрузкой
+        предметов на языке (tools/augment_fill_check.py дополнения): ни одного другого числа."""
+        lang = self.cat['lang']
+        self.assertEqual({k: (len(x['augmentFill']), len(x['augmentOff'])) for k, x in lang.items()}, {
+            'de': (28, 2), 'en': (7, 1), 'es': (28, 2), 'fr': (29, 2), 'ja': (57, 2), 'ko': (57, 2), 'pt': (30, 2), 'ru': (7, 1),
+            'th': (44, 2), 'zh-Hant': (28, 2)})
+        self.assertTrue(all(x['augmentOff'] == sorted(x['augmentOff']) for x in lang.values()))
+        # элемент — целое (номер числа стата в nums) или строка (число самого текста, как в шаблоне игры)
+        self.assertTrue(all(isinstance(e, (int, str)) for x in lang.values() for v in x['augmentFill'].values() for e in v))
+        # en и ru: «Барьерная руна защиты» [4, 20, 2], «… симбиоза» [1, 30], «Руна накопления» [20, 32], «Наследие
+        # Олровасары» [20, 120], «Наследие Злобного соцветия» [5, 5] — на «#» число стата, номер 1; «Наследие Живого
+        # побега» и «Наследие Плоскостопов» — у написания из описания игры числа самого текста «200» и «2» — строками
+        mine = {'energy_shield_recharge_rate_+%_per_X_maximum_ward': [1], 'gain_guard_%_of_max_ward_for_2s_every_4s': [1],
+                'local_maximum_added_cold_damage_equal_to_total_monster_power_of_enemies_hit_in_past_20_seconds_up_to_X': [1],
+                'local_maximum_added_lightning_damage_equal_to_total_monster_power_of_enemies_hit_in_past_20_seconds_up_to_X': [1],
+                'overgrow_next_plant_skill_after_spending_200_mana': ['200'], 'overkill_damage_%_to_nearby_enemies': [0, '2'],
+                'x%_damage_taken_recouped_as_life_per_5_rage': [1]}
+        for code in ('en', 'ru'):
+            self.assertEqual(lang[code]['augmentFill'], mine)
+            # только «Наследие Ронделя де Эзо»: игра пишет строку без числа; «Наследие Мордобоев» — «1 к броне за единицу
+            # силы» без «+», а игра пишет «+1»: число верное, строка пишется (дополнение 3)
+            self.assertEqual(lang[code]['augmentOff'], ['curse_on_block_enfeeble_chance_%'])
+        # «Наследие Альким Эира» у щитов: первым — вариант «весь блокированный урон», а у вставки 30%
+        alkem = {code for code, x in lang.items() if 'damage_blocked_%_recouped_as_mana' in x['augmentOff']}
+        self.assertEqual(alkem, {'de', 'es', 'fr', 'pt', 'ja', 'ko', 'th', 'zh-Hant'})
+        # пример «Уточнения 2»: de «# zu Ausweichwert pro # maximaler Runenschutz», nums [3, 10] — [0, "10"]
+        self.assertEqual(lang['de']['augmentFill']['+_deflection_rating_per_10_maximum_ward'], [0, '10'])
+        # ja «倒した敵1体ごとに…»: своё число японского текста — строкой; «+1» самого текста — со знаком
+        self.assertEqual(lang['ja']['augmentFill']['base_life_gained_on_enemy_death'], ['1', 0])
+        self.assertEqual(lang['de']['augmentFill']['gain_armour_equal_to_strength'], ['+1'])
+        # pt «Идол Груста»: шаблон пишет «+10%», а по-английски «10% more» — в fmt «+» нет: блок пишет «10%» (дополнение 3)
+        self.assertEqual(lang['pt']['augmentOff'], ['curse_on_block_enfeeble_chance_%', 'damage_blocked_%_recouped_as_mana'])
+        # «an additional Arrow» — [1] в «Bow Attacks fire # additional Arrows» — верное число
+        self.assertNotIn('number_of_additional_arrows', set().union(*(set(x['augmentOff']) for x in lang.values())))
+
+    def test_english_lines_have_the_numbers_of_the_game_text(self):
+        """Сверка en (Дополнение 5, «Уточнение», дополнение 3): числа каждой строки, записанной правилом, — числа text, а где в
+        text цифр нет, — числа nums; лишнего «+» нет (без «+», который пишет игра, — можно); подложенные ошибки — расстановки
+        и знака — ловятся."""
+        en = self.cat['lang']['en']
+
+        def wrong(layer):
+            bad = []
+            for (name, cat_name), r in self.on.items():
+                for key, nums, fmt, text in zip(r.get('lines') or (), r.get('nums') or (), r.get('fmt') or (), r['text']):
+                    line = rule_line(layer, key, nums, fmt)
+                    if line is not None and (numbers_wrong(line, text, nums) or plus_extra(line, text)):
+                        bad.append((name, cat_name, line))
+            return bad
+        self.assertEqual(wrong(en), [])
+        # «Наследие Мордобоев» пишется без «+»: так в первом написании, игра пишет «+1» — допустимо
+        self.assertEqual(rule_line(en, 'gain_armour_equal_to_strength', [1], '+#'), '1 to Armour per Strength')
+        planted = dict(en, augmentFill=dict(en['augmentFill'], **{'gain_guard_%_of_max_ward_for_2s_every_4s': [0]}))
+        self.assertEqual(wrong(planted), [('Warding Rune of Protection', 'Armour',
+                                           'Every 4 seconds, gain Guard equal to 4% of maximum Runic Ward for 2 seconds')])
+        # без less: «-30% increased maximum Mana» вместо «30% reduced maximum Mana»
+        self.assertIn(('Idol of the Pharisee', 'Martial Weapon Wand or Staff', '-30% increased maximum Mana'), wrong(dict(en, less={})))
+
+    def test_limit_of_every_augment(self):
+        s = self.cat['craft']['sockets']
+        self.assertEqual((len(s['limit']), set(s['limit'].values())), (225, {1}))
+        from collections import Counter
+        self.assertEqual(Counter(s['family'].values()), Counter({'AldursLegacy': 73, 'Ancient': 16}))
+        self.assertEqual(s['familyName'], {'AldursLegacy': "Aldur's Legacy", 'Ancient': 'Ancient Augment'})
+        self.assertTrue(set(s['family']) <= set(s['limit']))
+        # помощник не меняется: из списка зон предел — у тех же 21 вставки, у прочих зонных его нет (обычные руны 13 родов)
+        zone_limited = set(s['zone']) & set(s['limit'])
+        self.assertEqual(len(zone_limited), 21)
+        self.assertTrue(all(' Rune of ' in n or n.startswith('Rune of ') for n in zone_limited), sorted(zone_limited))
+        import re
+        self.assertTrue(all(re.fullmatch(r"(Lesser |Greater )?\w+ Rune", n) for n in set(s['zone']) - zone_limited))
+
+    def test_perfect_rune_is_made(self):
+        rules = self.cat['craft']['rules']
+        made = rules['sockets']['made']
+        self.assertEqual(made, {'by': 'Masterwork Rune', 'from': 'Greater', 'to': 'Perfect'})
+        names = {a['name'] for a in self.cat['augments'].values()}
+        self.assertIn(made['by'], names)
+        pairs = {n: made['to'] + n[len(made['from']):] for n in names if n.startswith(made['from'] + ' ')}
+        pairs = {g: p for g, p in pairs.items() if p in names}
+        self.assertEqual(len(pairs), 15)
+        # каждая безупречная руна — из своей большой, и ни одна не падает (dropCeiling 0)
+        self.assertEqual(set(pairs.values()), {n for n in names if n.startswith(made['to'] + ' ')})
+        self.assertTrue(all(rules['dropCeiling'].get(p) == 0 for p in pairs.values()))
 
 
 if __name__ == '__main__':

@@ -352,8 +352,8 @@ class SampleTables(unittest.TestCase):
                          {'Martial Weapon': [7, 11], 'Armour': [12], 'Wand or Staff': [0.45]})
         self.assertEqual((aug['SoulCoreOdd']['level'], aug['SoulCoreOdd']['on']['Armour']['vals']), (60, None))
         self.assertEqual(aug['RuneFire']['level'], 0)
-        self.assertEqual(build.craft_limits(self.files['augments.json'], self.files['base_items.json'], ['Odd Core']),
-                         {'Odd Core': 1})
+        self.assertEqual(build.craft_limits(self.files['augments.json'], self.files['base_items.json']),
+                         ({'Odd Core': 1}, {'Odd Core': 'Ancient'}, {'Ancient': 'Ancient Augment'}, []))
         uniques, _ = build.build_uniques(self.files['uniques.json'], {})
         self.assertEqual(uniques['Astramentis'], {'class': 'Amulet', 'art': 'Art/2DItems/Thing8', 'bases': [],
                                                   'icon': 'uniq-thing8'})

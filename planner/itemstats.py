@@ -14,6 +14,7 @@
 Свойства, которые меняют саму вещь («+36 к броне» на доспехе, «% увеличение духа» на скипетре), в сумму
 не идут: они уже внутри числа из блока свойств вещи — в сумму идёт оно.
 """
+import math
 import re
 
 RE_SIGN = re.compile(r'[+\-−]#')
@@ -195,8 +196,11 @@ def passport(cat, item):
     # ЭЩ героя; «… с надетого щита» — процент к защите щита. [{stat, layer, cls, v, src, text}]
     layered = []
 
-    def put(sid, value, src, text):
-        parts.setdefault(sid, []).append({'v': _number(value), 'src': src, 'text': text})
+    def put(sid, value, src, text, key=None):
+        part = {'v': _number(value), 'src': src, 'text': text}
+        if key is not None and table[sid].get('above'):
+            part['key'] = key           # стат с «больше»: строка игры части — для подсказки паспорта (view)
+        parts.setdefault(sid, []).append(part)
 
     kinds = {}
     props, req, sockets = _props(pack, item.get('plain'), kinds)
@@ -215,15 +219,19 @@ def passport(cat, item):
             for sid, layer, cls in layers.get(stat_id, ()):
                 hit = True
                 if n < len(values):
-                    layered.append({'stat': sid, 'layer': layer, 'cls': cls, 'v': _number(sign * values[n]), 'src': src,
-                                    'text': text})
+                    x = {'stat': sid, 'layer': layer, 'cls': cls, 'v': _number(sign * values[n]), 'src': src, 'text': text}
+                    if layer == 'more':
+                        x['gid'] = stat_id          # «больше» одного свойства игры складываются, разных — перемножаются
+                        if (table.get(sid) or {}).get('above'):
+                            x['key'] = key          # строка игры — для подсказки паспорта (view)
+                    layered.append(x)
             for sid, field in by_id.get(stat_id, ()):
                 hit = True
                 if n >= len(values):
                     continue
                 if field == 'ids':
                     # scale — у строки из двух чисел («Добавляет от 3 до 9 урона») в стат идёт их среднее
-                    put(sid, sign * values[n] * table[sid].get('scale', 1), src, text)
+                    put(sid, sign * values[n] * table[sid].get('scale', 1), src, text, key)
                 else:
                     # Строка меняет саму вещь: она уже внутри числа из блока свойств. Запоминаем её
                     # отдельно — чтобы снять вклад вставки (bare): проценты складываются с процентами
@@ -263,9 +271,56 @@ def passport(cat, item):
     stats = {sid: _number(sum(p['v'] for p in ps)) for sid, ps in parts.items()}
     out = {'stats': stats, 'parts': parts, 'props': props, 'req': req, 'sockets': sockets, 'runes': runes,
            'affixes': affixes, 'other': other, 'otherLines': other_lines, 'local': local, 'layered': layered}
+    # статы с «больше» (запись таблицы с above: свой стат, свойство-стат): число вещи — по правилу числа стата (above_value)
+    above = sorted({x['stat'] for x in layered if x['layer'] == 'more' and (table.get(x['stat']) or {}).get('above')})
+    if above:
+        out['above'] = above
+        restat(out, out['stats'])
     if kinds:
         out['kinds'] = kinds        # вид свойства в скобках, как пишет клиент: качество от катализатора — {quality: «…»}
     return out
+
+
+def above_value(add, more):
+    """Число стата с «больше» (gamedata.layers_of): на сколько процентов итог выше базы — (100 + add) × произведение
+    (1 + m / 100) − 100, целым (половина — вверх, как итог в окне героя). add — сумма строк, что складываются; more —
+    {свойство игры: сумма его «больше»}: одно свойство складывается, разные перемножаются."""
+    total = 100.0 + add
+    for v in more.values():
+        total *= 1 + v / 100.0
+    return _number(float(math.floor(total - 100 + 0.5)))
+
+
+def more_of(p, sid, keep=None):
+    """«Больше» стата sid на вещи (слой more паспорта): {свойство игры: сумма}; keep — какие строки брать (по записи слоя)."""
+    out = {}
+    for x in (p or {}).get('layered') or ():
+        if x['stat'] == sid and x['layer'] == 'more' and (keep is None or keep(x)):
+            k = x.get('gid') or id(x)
+            out[k] = out.get(k, 0) + x['v']
+    return out
+
+
+def restat(p, stats):
+    """Числа статов с «больше» (p['above']) в stats — по правилу (above_value): сумма частей стата (что складываются) и его
+    «больше» на этой вещи. Стат, у которого на вещи «больше» нет, — как был (сумма частей). Меняет и возвращает stats."""
+    for sid in (p or {}).get('above') or ():
+        more = more_of(p, sid)
+        if more:
+            stats[sid] = above_value(sum(x['v'] for x in ((p.get('parts') or {}).get(sid) or ())), more)
+    return stats
+
+
+def number(p, sid, keep=None):
+    """Число стата sid на вещи по паспорту p из строк, что берёт keep (по части и по записи слоя; None — все): сумма частей,
+    у стата с «больше» (p['above']) — по правилу (above_value). Так одной строкой предмета меряют её ступень и планку
+    «Крафта»: «больше» на ней — число строки, а не ноль."""
+    add = sum(x['v'] for x in ((p or {}).get('parts') or {}).get(sid) or () if keep is None or keep(x))
+    if sid in ((p or {}).get('above') or ()):
+        more = more_of(p, sid, keep)
+        if more:
+            return above_value(add, more)
+    return add
 
 
 def bare(p):
@@ -294,8 +349,10 @@ def bare(p):
             keep.append(part)
         if keep:
             parts[sid] = keep
-    return dict(p, parts=parts, stats={sid: _number(sum(x['v'] for x in ps)) for sid, ps in parts.items()},
-                layered=[x for x in p.get('layered') or () if x['src'] != 'rune'])
+    out = dict(p, parts=parts, stats={sid: _number(sum(x['v'] for x in ps)) for sid, ps in parts.items()},
+               layered=[x for x in p.get('layered') or () if x['src'] != 'rune'])
+    restat(out, out['stats'])
+    return out
 
 
 def inserts(p):
@@ -387,6 +444,63 @@ def rune_parts(cat, item):
     return parts[:sockets] if sockets else parts
 
 
+def _line_signs(cat):
+    """Ключ строки свойства -> пишет ли игра её число со знаком «+» (fmt семейства: «+#», «+#%»). Раз на каталог."""
+    got = cat.get('_line_signs')
+    if got is None:
+        got = {}
+        for fam in (cat.get('mods') or {}).values():
+            for key, fmt in zip(fam.get('lines') or (), fam.get('fmt') or ()):
+                got.setdefault(key, str(fmt).startswith('+'))
+        cat['_line_signs'] = got
+    return got
+
+
+def game_line(cat, key, v, lang):
+    """Строка игры key с числом v на языке lang — как её пишет игра, без диапазона («50% увеличение урона от чар», «На 54%
+    больше урона от чар», отрицательное — вариантом «меньше», если он есть): своя строка языка у любого ключа свойства
+    (gamedata.prop_keys), нет — английская, нет и её — None. Строка одного числа."""
+    import gamedata
+    for code in (lang, 'en'):
+        stats = ((cat.get('lang') or {}).get(code) or {}).get('stats') or {}
+        shapes = next((stats[k] for k in gamedata.prop_keys(cat, key) if stats.get(k)), None)
+        if shapes:
+            break
+    else:
+        return None
+    neg = v < 0 and len(shapes) > 1
+    num = abs(v) if neg else v
+    text = '%g' % num
+    if not neg and num > 0 and _line_signs(cat).get(key) and not shapes[0].lstrip().startswith('+'):
+        text = '+' + text
+    return (shapes[1] if neg else shapes[0]).replace('#', text, 1)
+
+
+def game_parts(cat, parts, lang):
+    """Части стата с «больше» на вещи для подсказки паспорта (решение автора 16.12, вариант Б): [{v, src, text, line, more?}] —
+    line — строка игры с числом на языке страницы (game_line), more — часть-множитель. Части одной строки игры от одного
+    источника сложены (две руны игра и так пишет одной строкой). Порядок — как на вещи: что складывается, потом «больше»."""
+    out, at = [], {}
+    for x in parts:
+        key = x.get('key')
+        k = (key, x['src'], x.get('layer') == 'more') if key else (id(x),)
+        if k in at:
+            out[at[k]]['v'] = _number(out[at[k]]['v'] + x['v'])
+            continue
+        at[k] = len(out)
+        rec = {'v': x['v'], 'src': x['src'], 'text': x['text']}
+        if x.get('layer') == 'more':
+            rec['more'] = True
+        out.append(rec)
+        rec['_key'] = key
+    for rec in out:
+        key = rec.pop('_key')
+        line = game_line(cat, key, rec['v'], lang) if key else None
+        if line:
+            rec['line'] = line
+    return out
+
+
 def view(cat, item, lang='ru'):
     """Паспорт для страницы: статы в порядке каталога, с названиями на языке страницы.
     [{id, name, short, value, unit, parts}] — только те, что на вещи есть."""
@@ -401,8 +515,15 @@ def view(cat, item, lang='ru'):
     for sid in order:
         if p['stats'].get(sid):
             full, short = names.get(sid) or (sid, sid)
+            ps = [{'v': x['v'], 'src': x['src'], 'text': x['text']} for x in p['parts'].get(sid) or ()]
+            more = [x for x in p.get('layered') or () if x['stat'] == sid and x['layer'] == 'more'] \
+                if sid in (p.get('above') or ()) else []
+            if more:
+                # среди частей — «больше»: число не сумма частей (above_value), и подсказка паспорта называет части строками
+                # игры (game_parts; решение автора 16.12 — вариант Б)
+                ps = game_parts(cat, (p['parts'].get(sid) or []) + more, lang)
             rows.append({'id': sid, 'name': full, 'short': short, 'value': p['stats'][sid],
-                         'unit': table[sid].get('unit') or '', 'parts': p['parts'][sid]})
+                         'unit': table[sid].get('unit') or '', 'parts': ps})
     # проценты к стату героя (heromodel.py) — своей строкой: «ЭЩ 12%» у амулета с «12% увеличение максимума ЭЩ»
     pct = {}
     for x in p.get('layered') or ():

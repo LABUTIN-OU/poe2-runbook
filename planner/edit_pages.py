@@ -74,13 +74,17 @@ sys.path.insert(0, str(HERE))
 import buildplan  # noqa: E402
 import hostile_pages as hp  # noqa: E402
 
-KEYS = {'Enter': 13, 'Escape': 27, 'Tab': 9, 'ArrowDown': 40, 'Home': 36}
+KEYS = {'Enter': 13, 'Escape': 27, 'Tab': 9, 'ArrowDown': 40, 'Home': 36, 'Backspace': 8}
 UNKNOWN = 'Камня поддержки с таким названием в данных игры нет'
 ANY = 'подойдёт любая'          # строка группы баз в выдаче и строка «Из игры» предмета, названного группой
 G_PROPS = 'свойства игры'                       # группа свойств игры в выдаче поля статов этапа и своего списка слота
 G_STATS = 'псевдо — суммы свойств игры'         # группа статов (готовые и свои) в той же выдаче
 G_SLOT_DEAD = 'уже в списке слота'              # группа свойств, которые список слота уже считает
 EMPTY_OWN = 'свой стат складывает несколько свойств игры в одну строку списка'   # строка пустого раздела «Свои статы»
+# задание 5: свойство из трёх строк игры с одним текстом (жезл, посох, фокус) и подпись под статом с «больше»
+MORE = 'На #% больше урона от чар'
+MORE_KEYS = ['foci_mod_all_spell_damage_+%_final', 'staff_mod_all_spell_damage_+%_final', 'wand_mod_all_spell_damage_+%_final']
+MORE_NOTE = 'увеличение складывается, «больше» умножает итог'
 # страница — по-русски (язык страницы помнит браузер): тексты замечаний сверяются как есть
 RU_PAGE = "try { localStorage.setItem('lang', 'ru'); } catch (e) { }"
 
@@ -227,18 +231,27 @@ class Editor:
 
     def written(self):
         """«Сохранить» и цели записанного файла билда; нечего сохранять — None; программа отказала — её слова. Ответа нет
-        20 секунд — слова с его следом (trace)."""
+        20 секунд — слова с его следом (trace).
+
+        Конец записи — ответ программы на запрос /api/build: его запись в журнале ресурсов страницы (Resource Timing)
+        появляется, когда ответ пришёл, а программа отвечает, записав файлы плана. Погасшая кнопка концом записи не
+        считается: страница гасит её сразу по нажатию, ещё до ответа, и на занятой машине файл, прочитанный по ней, бывал
+        прежним (2026-12-17: случайные 40 из 41 — «записано []» у мета-умения, «Жезлы» вместо выбранного уникального).
+        Других запросов /api/build, пока ждём, страница не шлёт: перечитывает план она только после ответа. Журнал
+        ресурсов перед нажатием очищается — переполненный новых записей не принимает."""
         dt = self.dt
         if dt.js('%s.disabled' % Q('#save')):
             return None
+        dt.js('performance.clearResourceTimings()')
         t0 = dt.js('performance.now()')
         self.click(Q('#save'))
+        answered = 'performance.getEntriesByType("resource").some(e => e.name.includes("/api/build") && e.responseEnd > 0)'
         for _ in range(80):
             dt.pump(0.25)
-            done, bad, said = dt.js('(() => { const m = %s; return [%s.disabled, m.classList.contains("bad"), m.textContent]; })()' % (Q('#msg'), Q('#save')))
+            done, bad, said, back = dt.js('(() => { const m = %s; return [%s.disabled, m.classList.contains("bad"), m.textContent, %s]; })()' % (Q('#msg'), Q('#save'), answered))
             if bad:
                 return said
-            if done:
+            if done and back:
                 return json.loads((self.plan_dir / 'build.json').read_text(encoding='utf-8'))['goals']
         return 'ответа на «Сохранить» нет · ' + self.trace(t0)
 
@@ -986,9 +999,114 @@ def run(ed, say, only=None):
         now = json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))
         new = [d for d in now.get('statDefs') or [] if d['id'] not in {x['id'] for x in was.get('statDefs') or []}]
         nd = new[0] if len(new) == 1 else {}
-        ok = len(new) == 1 and nd['id'].startswith('own_') and len(nd['id']) <= 40 and len(nd.get('lines') or []) == 2
-        say(name, ok, 'взято %r, потом %r · в файле новых своих статов %d: %r' % (
-            rows[0][1], more[0][1], len(new), {k: nd.get(k) for k in ('id', 'name', 'lines')} if nd else new))
+        # два свойства игры: свойство из нескольких строк одного текста («На #% больше урона от чар» — жезл, посох, фокус)
+        # запись называет всеми его ключами (задание 5 работы «Возможные свойства») — считаются свойства, не ключи
+        view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+        prop_of = {k: r['key'] for r in view.get('props') or [] for k in (r.get('keys') or [r['key']])}
+        props = list(dict.fromkeys(prop_of.get(k, k) for k in nd.get('lines') or ()))
+        ok = len(new) == 1 and nd['id'].startswith('own_') and len(nd['id']) <= 40 and len(props) == 2
+        say(name, ok, 'взято %r, потом %r · в файле новых своих статов %d: %r · свойств %d' % (
+            rows[0][1], more[0][1], len(new), {k: nd.get(k) for k in ('id', 'name', 'lines')} if nd else new, len(props)))
+
+    def clear(pick):
+        """Поле выбора pick — в фокус, набранное в нём стёрто клавишами (Esc закрывает выдачу, набранное остаётся)."""
+        ed.click(P(pick))
+        dt.pump(0.3)
+        for _ in range(dt.js('(%s || {value: ""}).value.length' % P(pick)) or 0):
+            ed.key('Backspace')
+        dt.pump(0.3)
+
+    def more_rows(pick, query):
+        """Строки выдачи поля pick по запросу query, названные свойством «больше» (MORE: строки в группах и без выбора)."""
+        clear(pick)
+        ed.type(query)
+        dt.pump(0.6)
+        got = [x for x in ed.entries(pick) if x[0] in ('row', 'dead') and x[1].startswith(MORE)]
+        clear(pick)
+        ed.key('Escape')
+        dt.pump(0.2)
+        return got
+
+    def holder_of(pick):
+        """Строки свойств и подпись своего стата, чьё поле добавления — pick: [строки], подпись или None."""
+        return dt.js('(() => { const h = %s.closest(".holder"); return [[...h.querySelectorAll(".pline span")].map(x => x.textContent), '
+                     '(h.querySelector(".pnote") || {}).textContent || null]; })()' % P(pick)) or [[], None]
+
+    def more_case(name):
+        """Задание 5 работы «Возможные свойства»: «На #% больше урона от чар» — три строки игры с одним текстом (жезл, посох,
+        фокус) — одно свойство: одна строка в выдаче каждого поля выбора (общий список последнего этапа; свой список слота
+        оружия первого этапа — там жезлы; «Добавить свой стат»; поле своего стата). Свой стат из «увеличение урона от чар» —
+        без подписи; к нему добавлено «больше» — на странице две строки и подпись MORE_NOTE под ними; «×» у строки «больше»
+        убирает свойство целиком (строка одна, подписи нет); снова «больше» и «Сохранить» — в файле все три ключа «больше»."""
+        ed.open('stages')
+        i = dt.js('document.querySelectorAll("#app .stage").length') - 1
+        n_stage = more_rows('stage:%d' % i, 'больше урона')
+        keys = dt.js('[...document.querySelectorAll("#app [data-ssk]")].map(b => b.dataset.ssk)') or []
+        mine = [k for k in keys if k.endswith('|own') and k.split('|')[1] == 'weapon']
+        n_slot = None
+        if mine:
+            j, btn = int(mine[0].split('|')[0]), Q('[data-ssk=%s]' % J(mine[0]))
+            if not dt.js('%s.classList.contains("on")' % btn):
+                ed.click(btn)
+                dt.pump(0.5)
+            n_slot = more_rows('own:%d|weapon' % j, 'больше урона')
+        ed.open('build', ready='#app [data-pick^="new:"]')
+        n_new = more_rows('new:0', 'больше урона')
+        clear('new:0')
+        ed.type('увеличение урона от чар')
+        dt.pump(0.6)
+        rows = [x for x in ed.entries('new:0') if x[0] == 'row']
+        at = next((k for k, x in enumerate(rows) if x[1] == '#% увеличение урона от чар'), None)
+        if at is None:
+            return say(name, False, 'строки «#%% увеличение урона от чар» в выдаче «Добавить свой стат» нет: %r' % [x[1] for x in rows][:6])
+        ed.click(ed.row('new:0', at))
+        dt.pump(0.8)
+        pick = (dt.js('[...document.querySelectorAll("#app [data-pick^=\'def:\']")].map(el => el.dataset.pick)') or [None])[-1]
+        if not pick:
+            return say(name, False, 'свой стат не заведён: поля «Добавить свойство игры» нет')
+        lines0, note0 = holder_of(pick)
+        n_def = more_rows(pick, 'больше урона')
+
+        def add_more():
+            clear(pick)
+            ed.type('больше урона')
+            dt.pump(0.6)
+            got = [x for x in ed.entries(pick) if x[0] == 'row']
+            at = next((k for k, x in enumerate(got) if x[1].startswith(MORE)), None)
+            if at is None:
+                return False
+            ed.click(ed.row(pick, at))
+            dt.pump(0.8)
+            return True
+        if not add_more():
+            return say(name, False, 'строки «больше» в поле своего стата нет')
+        lines1, note1 = holder_of(pick)
+        # «×» у строки «больше»: свойство уходит целиком
+        cross = dt.js('[...%s.closest(".holder").querySelectorAll("[data-sdlx]")].map(b => b.dataset.sdlx)' % P(pick)) or []
+        gone = next((c for c in cross if c.split(':', 1)[1] in MORE_KEYS), None)
+        if gone:
+            ed.click(Q('[data-sdlx=%s]' % J(gone)))
+            dt.pump(0.6)
+        lines2, note2 = holder_of(pick)
+        again = add_more()
+        lines3, note3 = holder_of(pick)
+        goals = ed.written()
+        if not isinstance(goals, list):
+            return say(name, False, 'записано %r' % (goals,))
+        was = json.loads((ed.orig / 'build.json').read_text(encoding='utf-8'))
+        now = json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))
+        new = [d for d in now.get('statDefs') or [] if d['id'] not in {x['id'] for x in was.get('statDefs') or []}]
+        written = new[0].get('lines') if len(new) == 1 else new
+        ok = (len(n_stage) == 1 and n_slot is not None and len(n_slot) == 1 and len(n_new) == 1 and len(n_def) == 1
+              and lines0 == ['#% увеличение урона от чар'] and note0 is None
+              and lines1 == ['#% увеличение урона от чар', MORE] and note1 == MORE_NOTE
+              and gone and lines2 == ['#% увеличение урона от чар'] and note2 is None
+              and again and lines3 == lines1 and note3 == MORE_NOTE and written == ['spell_damage_+%'] + MORE_KEYS)
+        say(name, ok, 'строк «больше» в выдаче: этапа %d, слота оружия %s, «Добавить свой стат» %d, поля своего стата %d · стат до: '
+            '%r, подпись %r · с «больше»: %r, подпись %r · «×» у «больше» (%s): %r, подпись %r · снова «больше»: %r, подпись %r · '
+            'в файле строки %r' % (
+                len(n_stage), len(n_slot) if n_slot is not None else 'нет строки слота', len(n_new), len(n_def), lines0, note0,
+                lines1, note1, 'есть' if gone else 'НЕТ', lines2, note2, lines3, note3, written))
 
     def cut_id_case(name, key, query):
         """(г) План держит свойство key своим статом под id, обрезанным до 34 знаков (так его заводил прежний редактор), и
@@ -1284,6 +1402,8 @@ def run(ed, say, only=None):
     opened_case('(а) план открыт: «изменён» не горит')
     stage_prop_case('(б) свойство в список этапа: в файле id', 'сотворения', 'урон')
     own_stat_case('(в) свой стат полем раздела: две строки', 'урона хаосом', 'урона от чар')
+    # задание 5 работы «Возможные свойства»: свойство из трёх строк игры — одна строка, подпись под статом с «больше»
+    more_case('«больше»: одна строка в выдаче, подпись, три ключа')
     cut_id_case('(г) свойство своим статом плана: его id',
                 'melee_damage_+%_if_youve_dealt_projectile_attack_hit_recently', 'ближнем бою снарядами')
     lich_cases()

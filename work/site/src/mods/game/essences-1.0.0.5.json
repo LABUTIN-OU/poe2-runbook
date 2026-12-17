@@ -1,0 +1,2480 @@
+{
+ "game": "1.0.0.5",
+ "EssenceTargetItemCategories": [
+  {
+   "Id": "AllEquipment",
+   "ItemClasses": [
+    "One Hand Sword",
+    "One Hand Axe",
+    "One Hand Mace",
+    "Two Hand Sword",
+    "Two Hand Axe",
+    "Two Hand Mace",
+    "Spear",
+    "Bow",
+    "Warstaff",
+    "Dagger",
+    "Helmet",
+    "Body Armour",
+    "Gloves",
+    "Boots",
+    "TowerShield",
+    "Staff",
+    "Wand",
+    "Sceptre",
+    "Ring",
+    "Amulet",
+    "Belt",
+    "Quiver",
+    "Crossbow",
+    "Flail",
+    "Talisman",
+    "Focus",
+    "Buckler",
+    "Targe",
+    "CrestShield"
+   ]
+  },
+  {
+   "Id": "Weapons",
+   "ItemClasses": [
+    "One Hand Sword",
+    "One Hand Axe",
+    "One Hand Mace",
+    "Two Hand Sword",
+    "Two Hand Axe",
+    "Two Hand Mace",
+    "Spear",
+    "Bow",
+    "Warstaff",
+    "Dagger",
+    "Crossbow",
+    "Flail",
+    "Talisman",
+    "TrapTool"
+   ]
+  },
+  {
+   "Id": "Armour",
+   "ItemClasses": [
+    "Helmet",
+    "Body Armour",
+    "Gloves",
+    "Boots",
+    "TowerShield",
+    "Buckler",
+    "Focus",
+    "Targe",
+    "CrestShield"
+   ]
+  },
+  {
+   "Id": "Caster",
+   "ItemClasses": [
+    "Staff",
+    "Wand",
+    "Sceptre"
+   ]
+  },
+  {
+   "Id": "Jewellery",
+   "ItemClasses": [
+    "Ring",
+    "Amulet",
+    "Belt"
+   ]
+  },
+  {
+   "Id": "HelmetRingAmulet",
+   "ItemClasses": [
+    "Helmet",
+    "Ring",
+    "Amulet",
+    "Boots",
+    "Gloves"
+   ]
+  },
+  {
+   "Id": "GlovesBoots",
+   "ItemClasses": [
+    "Gloves",
+    "Boots"
+   ]
+  },
+  {
+   "Id": "BodyArmour",
+   "ItemClasses": [
+    "Body Armour"
+   ]
+  },
+  {
+   "Id": "Belt",
+   "ItemClasses": [
+    "Belt"
+   ]
+  },
+  {
+   "Id": "Amulet",
+   "ItemClasses": [
+    "Amulet"
+   ]
+  },
+  {
+   "Id": "ArmourJewellery",
+   "ItemClasses": [
+    "Helmet",
+    "Body Armour",
+    "Gloves",
+    "Boots",
+    "TowerShield",
+    "Ring",
+    "Amulet",
+    "Belt",
+    "Buckler",
+    "Focus",
+    "Targe",
+    "CrestShield"
+   ]
+  },
+  {
+   "Id": "ArmourBelt",
+   "ItemClasses": [
+    "Helmet",
+    "Body Armour",
+    "Gloves",
+    "Boots",
+    "TowerShield",
+    "Belt",
+    "Buckler",
+    "Focus",
+    "Targe",
+    "CrestShield"
+   ]
+  },
+  {
+   "Id": "AmuletRing",
+   "ItemClasses": [
+    "Ring",
+    "Amulet"
+   ]
+  },
+  {
+   "Id": "ShieldBeltHelmetBody",
+   "ItemClasses": [
+    "Belt",
+    "Body Armour",
+    "Helmet",
+    "TowerShield",
+    "Buckler",
+    "Targe",
+    "CrestShield"
+   ]
+  },
+  {
+   "Id": "AmuletBootsGlovesRing",
+   "ItemClasses": [
+    "Amulet",
+    "Boots",
+    "Gloves",
+    "Ring"
+   ]
+  },
+  {
+   "Id": "AmuletBootsGloves",
+   "ItemClasses": [
+    "Amulet",
+    "Boots",
+    "Gloves"
+   ]
+  },
+  {
+   "Id": "BeltHelmetShield",
+   "ItemClasses": [
+    "Belt",
+    "Helmet",
+    "TowerShield",
+    "Buckler",
+    "Targe",
+    "CrestShield"
+   ]
+  },
+  {
+   "Id": "FocusSceptreWand",
+   "ItemClasses": [
+    "Focus",
+    "Sceptre",
+    "Wand"
+   ]
+  },
+  {
+   "Id": "Staff",
+   "ItemClasses": [
+    "Staff"
+   ]
+  },
+  {
+   "Id": "BeltBootsGlovesHelmet",
+   "ItemClasses": [
+    "Boots",
+    "Gloves",
+    "Helmet",
+    "Belt"
+   ]
+  },
+  {
+   "Id": "MeleeMartialWeapons",
+   "ItemClasses": [
+    "One Hand Sword",
+    "One Hand Axe",
+    "One Hand Mace",
+    "Two Hand Sword",
+    "Two Hand Axe",
+    "Two Hand Mace",
+    "Spear",
+    "Warstaff",
+    "Dagger",
+    "Flail",
+    "Talisman"
+   ]
+  },
+  {
+   "Id": "OneHandMartialBow",
+   "ItemClasses": [
+    "One Hand Sword",
+    "One Hand Axe",
+    "One Hand Mace",
+    "Spear",
+    "Dagger",
+    "Bow",
+    "Flail"
+   ]
+  },
+  {
+   "Id": "TwoHandMartialCrossBow",
+   "ItemClasses": [
+    "Two Hand Sword",
+    "Two Hand Axe",
+    "Two Hand Mace",
+    "Warstaff",
+    "Crossbow",
+    "Talisman",
+    "TrapTool"
+   ]
+  },
+  {
+   "Id": "FocusWand",
+   "ItemClasses": [
+    "Focus",
+    "Wand"
+   ]
+  },
+  {
+   "Id": "OneHandMeleeMartial",
+   "ItemClasses": [
+    "One Hand Sword",
+    "One Hand Axe",
+    "One Hand Mace",
+    "Spear",
+    "Dagger",
+    "Flail"
+   ]
+  },
+  {
+   "Id": "TwoHandMeleeMartial",
+   "ItemClasses": [
+    "Two Hand Sword",
+    "Two Hand Axe",
+    "Two Hand Mace",
+    "Warstaff",
+    "Talisman"
+   ]
+  },
+  {
+   "Id": "BowCrossbow",
+   "ItemClasses": [
+    "Bow",
+    "Crossbow"
+   ]
+  },
+  {
+   "Id": "GlovesQuiver",
+   "ItemClasses": [
+    "Gloves",
+    "Quiver",
+    "One Hand Sword",
+    "One Hand Axe",
+    "One Hand Mace",
+    "Two Hand Sword",
+    "Two Hand Axe",
+    "Two Hand Mace",
+    "Spear",
+    "Bow",
+    "Warstaff",
+    "Dagger",
+    "Crossbow",
+    "Flail",
+    "Talisman",
+    "TrapTool"
+   ]
+  },
+  {
+   "Id": "Boots",
+   "ItemClasses": [
+    "Boots"
+   ]
+  },
+  {
+   "Id": "StaffWand",
+   "ItemClasses": [
+    "Staff",
+    "Wand",
+    "Focus"
+   ]
+  },
+  {
+   "Id": "Helmet",
+   "ItemClasses": [
+    "Helmet"
+   ]
+  },
+  {
+   "Id": "AmuletHelmet",
+   "ItemClasses": [
+    "Amulet",
+    "Helmet"
+   ]
+  },
+  {
+   "Id": "Quiver",
+   "ItemClasses": [
+    "Quiver"
+   ]
+  },
+  {
+   "Id": "BeltBootsGlovesHelmetJewellery",
+   "ItemClasses": [
+    "Belt",
+    "Boots",
+    "Gloves",
+    "Helmet",
+    "Amulet",
+    "Ring"
+   ]
+  },
+  {
+   "Id": "FocusSceptreWandRingAmulet",
+   "ItemClasses": [
+    "Focus",
+    "Sceptre",
+    "Wand",
+    "Ring",
+    "Amulet"
+   ]
+  },
+  {
+   "Id": "Sceptre",
+   "ItemClasses": [
+    "Sceptre"
+   ]
+  },
+  {
+   "Id": "Ring",
+   "ItemClasses": [
+    "Ring"
+   ]
+  },
+  {
+   "Id": "Gloves",
+   "ItemClasses": [
+    "Gloves"
+   ]
+  },
+  {
+   "Id": "Shield",
+   "ItemClasses": [
+    "TowerShield",
+    "Buckler",
+    "Targe",
+    "CrestShield"
+   ]
+  },
+  {
+   "Id": "Focus",
+   "ItemClasses": [
+    "Focus"
+   ]
+  },
+  {
+   "Id": "Wand",
+   "ItemClasses": [
+    "Wand"
+   ]
+  },
+  {
+   "Id": "ShieldFocus",
+   "ItemClasses": [
+    "TowerShield",
+    "Buckler",
+    "Targe",
+    "CrestShield",
+    "Focus"
+   ]
+  },
+  {
+   "Id": "StaffWandNoFocus",
+   "ItemClasses": [
+    "Staff",
+    "Wand"
+   ]
+  },
+  {
+   "Id": "AllWeapons",
+   "ItemClasses": [
+    "One Hand Sword",
+    "One Hand Axe",
+    "One Hand Mace",
+    "Two Hand Sword",
+    "Two Hand Axe",
+    "Two Hand Mace",
+    "Spear",
+    "Bow",
+    "Warstaff",
+    "Dagger",
+    "Crossbow",
+    "Flail",
+    "Talisman",
+    "Sceptre",
+    "Staff",
+    "Wand",
+    "TrapTool"
+   ]
+  },
+  {
+   "Id": "Maces",
+   "ItemClasses": [
+    "One Hand Mace",
+    "Two Hand Mace"
+   ]
+  },
+  {
+   "Id": "Quarterstaff",
+   "ItemClasses": [
+    "Warstaff"
+   ]
+  },
+  {
+   "Id": "Spear",
+   "ItemClasses": [
+    "Spear"
+   ]
+  },
+  {
+   "Id": "Crossbow",
+   "ItemClasses": [
+    "Crossbow"
+   ]
+  },
+  {
+   "Id": "Talisman",
+   "ItemClasses": [
+    "Talisman"
+   ]
+  },
+  {
+   "Id": "Bow",
+   "ItemClasses": [
+    "Bow"
+   ]
+  },
+  {
+   "Id": "RangedMartialWeapon",
+   "ItemClasses": [
+    "Bow",
+    "Crossbow",
+    "TrapTool"
+   ]
+  }
+ ],
+ "Essences": [
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of the Body",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of the Mind",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Enhancement",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Abrasion",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Flames",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Ice",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Electricity",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Ruin",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Battle",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Sorcery",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Haste",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of the Infinite",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of the Body",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of the Mind",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Enhancement",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Abrasion",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Flames",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Ice",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Electricity",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Ruin",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Battle",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Sorcery",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Haste",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of the Infinite",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of the Body",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of the Mind",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Enhancement",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Abrasion",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Flames",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Ice",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Electricity",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Ruin",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Battle",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Sorcery",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Haste",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of the Infinite",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of the Body",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of the Mind",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Enhancement",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Abrasion",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Flames",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Ice",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Electricity",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Ruin",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Battle",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Sorcery",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Haste",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of the Infinite",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Hysteria",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 2
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Delirium",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 2
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Horror",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 2
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Insanity",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 2
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Seeking",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Seeking",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Seeking",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Seeking",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of the Abyss",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of the Breach",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Insulation",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Insulation",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Insulation",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Insulation",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Thawing",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Thawing",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Thawing",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Thawing",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Grounding",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Grounding",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Grounding",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Grounding",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Alacrity",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Alacrity",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Alacrity",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Alacrity",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Opulence",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Opulence",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Opulence",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Opulence",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Lesser Essence of Command",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Essence of Command",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Greater Essence of Command",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 0
+  },
+  {
+   "BaseItemType": {
+    "Name": "Perfect Essence of Command",
+    "Tags": [
+     "essence"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Runic Alloy",
+    "Tags": [
+     "verisium_common"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Adaptive Alloy",
+    "Tags": [
+     "verisium_common"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Protective Alloy",
+    "Tags": [
+     "verisium_common"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Expansive Alloy",
+    "Tags": [
+     "verisium_uncommon"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Swift Alloy",
+    "Tags": [
+     "verisium_uncommon"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Cyclonic Alloy",
+    "Tags": [
+     "verisium_uncommon"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Prismatic Alloy",
+    "Tags": [
+     "verisium_uncommon"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Mystic Alloy",
+    "Tags": [
+     "verisium_rare"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Sovereign Alloy",
+    "Tags": [
+     "verisium_rare"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Celestial Alloy",
+    "Tags": [
+     "verisium_mythic"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "Transcendent Alloy",
+    "Tags": [
+     "verisium_mythic"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "The Runebinder's Alloy",
+    "Tags": [
+     "verisium_mythic"
+    ]
+   },
+   "Tier": 1
+  },
+  {
+   "BaseItemType": {
+    "Name": "The Runefather's Alloy",
+    "Tags": [
+     "verisium_mythic"
+    ]
+   },
+   "Tier": 1
+  }
+ ],
+ "EssenceMods": [
+  {
+   "Essence": 48,
+   "TargetItemCategory": 30,
+   "Mod": "GlobalMinionSpellSkillGemLevel1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 48,
+   "TargetItemCategory": 7,
+   "Mod": "AttackerTakesDamage6",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 48,
+   "TargetItemCategory": 37,
+   "Mod": "CriticalMultiplier4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 48,
+   "TargetItemCategory": 28,
+   "Mod": "MovementVelocity5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 48,
+   "TargetItemCategory": 36,
+   "Mod": "ManaRegeneration5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 48,
+   "TargetItemCategory": 9,
+   "Mod": "DamageTakenGainedAsLife4_",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 48,
+   "TargetItemCategory": 8,
+   "Mod": "StunThreshold10",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 48,
+   "TargetItemCategory": 38,
+   "Mod": "LocalBlockChance2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 48,
+   "TargetItemCategory": 32,
+   "Mod": "DamageWithBows5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 48,
+   "TargetItemCategory": 39,
+   "Mod": "EnergyShieldRechargeRate5______",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 49,
+   "TargetItemCategory": 7,
+   "Mod": "EssenceGrantedPassive",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 50,
+   "TargetItemCategory": 6,
+   "Mod": "EssenceLocalRuneAndSoulCoreEffect1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 51,
+   "TargetItemCategory": 8,
+   "Mod": "EssenceCorruptForTwoEnchantments1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 56,
+   "TargetItemCategory": 0,
+   "Mod": null,
+   "OutcomeMods": [
+    "EssenceAbyssPrefix",
+    "EssenceAbyssSuffix"
+   ]
+  },
+  {
+   "Essence": 0,
+   "TargetItemCategory": 11,
+   "Mod": "IncreasedLife3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 0,
+   "TargetItemCategory": 12,
+   "Mod": "IncreasedLife2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 12,
+   "TargetItemCategory": 13,
+   "Mod": "IncreasedLife7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 12,
+   "TargetItemCategory": 14,
+   "Mod": "IncreasedLife6",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 24,
+   "TargetItemCategory": 13,
+   "Mod": "IncreasedLife8",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 24,
+   "TargetItemCategory": 15,
+   "Mod": "IncreasedLife7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 36,
+   "TargetItemCategory": 7,
+   "Mod": "EssenceIncreasedLifePercent1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 1,
+   "TargetItemCategory": 33,
+   "Mod": "IncreasedMana3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 13,
+   "TargetItemCategory": 19,
+   "Mod": "IncreasedMana6",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 13,
+   "TargetItemCategory": 12,
+   "Mod": "IncreasedMana7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 25,
+   "TargetItemCategory": 19,
+   "Mod": "IncreasedMana7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 25,
+   "TargetItemCategory": 12,
+   "Mod": "IncreasedMana8",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 37,
+   "TargetItemCategory": 36,
+   "Mod": "EssenceIncreasedManaPercent1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 2,
+   "TargetItemCategory": 2,
+   "Mod": null,
+   "OutcomeMods": [
+    "LocalIncreasedPhysicalDamageReductionRatingPercent2",
+    "LocalIncreasedEvasionRatingPercent2",
+    "LocalIncreasedEnergyShieldPercent2",
+    "LocalIncreasedArmourAndEvasion2",
+    "LocalIncreasedArmourAndEnergyShield2",
+    "LocalIncreasedEvasionAndEnergyShield2"
+   ]
+  },
+  {
+   "Essence": 14,
+   "TargetItemCategory": 2,
+   "Mod": null,
+   "OutcomeMods": [
+    "LocalIncreasedPhysicalDamageReductionRatingPercent4",
+    "LocalIncreasedEvasionRatingPercent4",
+    "LocalIncreasedEnergyShieldPercent4",
+    "LocalIncreasedArmourAndEvasion4",
+    "LocalIncreasedArmourAndEnergyShield4",
+    "LocalIncreasedEvasionAndEnergyShield4"
+   ]
+  },
+  {
+   "Essence": 26,
+   "TargetItemCategory": 2,
+   "Mod": null,
+   "OutcomeMods": [
+    "LocalIncreasedPhysicalDamageReductionRatingPercent5",
+    "LocalIncreasedEvasionRatingPercent5",
+    "LocalIncreasedEnergyShieldPercent5",
+    "LocalIncreasedArmourAndEvasion5",
+    "LocalIncreasedArmourAndEnergyShield5",
+    "LocalIncreasedEvasionAndEnergyShield5_"
+   ]
+  },
+  {
+   "Essence": 38,
+   "TargetItemCategory": 9,
+   "Mod": "EssenceGlobalDefences1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 3,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedPhysicalDamage2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 3,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedPhysicalDamageTwoHand2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 15,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedPhysicalDamage5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 15,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedPhysicalDamageTwoHand5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 27,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedPhysicalDamage7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 27,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedPhysicalDamageTwoHand7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 39,
+   "TargetItemCategory": 21,
+   "Mod": "EssenceDamageasExtraPhysical1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 39,
+   "TargetItemCategory": 22,
+   "Mod": "EssenceDamageasExtraPhysical2H",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 4,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedFireDamage2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 4,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedFireDamageTwoHand2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 16,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedFireDamage5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 16,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedFireDamageTwoHand5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 28,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedFireDamage7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 28,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedFireDamageTwoHand7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 40,
+   "TargetItemCategory": 21,
+   "Mod": "EssenceDamageasExtraFire1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 40,
+   "TargetItemCategory": 22,
+   "Mod": "EssenceDamageasExtraFire2H",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 5,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedColdDamage2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 5,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedColdDamageTwoHand2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 17,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedColdDamage5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 17,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedColdDamageTwoHand5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 29,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedColdDamage7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 29,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedColdDamageTwoHand7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 41,
+   "TargetItemCategory": 21,
+   "Mod": "EssenceDamageasExtraCold1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 41,
+   "TargetItemCategory": 22,
+   "Mod": "EssenceDamageasExtraCold2H",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 6,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedLightningDamage2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 6,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedLightningDamageTwoHand2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 18,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedLightningDamage5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 18,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedLightningDamageTwoHand5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 30,
+   "TargetItemCategory": 21,
+   "Mod": "LocalAddedLightningDamage7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 30,
+   "TargetItemCategory": 22,
+   "Mod": "LocalAddedLightningDamageTwoHand7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 42,
+   "TargetItemCategory": 21,
+   "Mod": "EssenceDamageasExtraLightning1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 42,
+   "TargetItemCategory": 22,
+   "Mod": "EssenceDamageasExtraLightning2H",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 7,
+   "TargetItemCategory": 10,
+   "Mod": "ChaosResist1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 19,
+   "TargetItemCategory": 10,
+   "Mod": "ChaosResist2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 31,
+   "TargetItemCategory": 10,
+   "Mod": "ChaosResist4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 43,
+   "TargetItemCategory": 7,
+   "Mod": "EssencePhysicalDamageTakenAsChaos1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 8,
+   "TargetItemCategory": 1,
+   "Mod": "LocalIncreasedAccuracy3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 20,
+   "TargetItemCategory": 1,
+   "Mod": "LocalIncreasedAccuracy5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 32,
+   "TargetItemCategory": 27,
+   "Mod": null,
+   "OutcomeMods": [
+    "LocalIncreasedAccuracy7",
+    "IncreasedAccuracy7"
+   ]
+  },
+  {
+   "Essence": 44,
+   "TargetItemCategory": 21,
+   "Mod": "EssenceAttackSkillLevel1H1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 44,
+   "TargetItemCategory": 22,
+   "Mod": "EssenceAttackSkillLevel2H1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 9,
+   "TargetItemCategory": 40,
+   "Mod": "MoreSpellDamageOnWeapon2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 9,
+   "TargetItemCategory": 39,
+   "Mod": "MoreSpellDamageOnFocus2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 9,
+   "TargetItemCategory": 18,
+   "Mod": "MoreSpellDamageOnTwoHandWeapon2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 21,
+   "TargetItemCategory": 40,
+   "Mod": "MoreSpellDamageOnWeapon4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 21,
+   "TargetItemCategory": 39,
+   "Mod": "MoreSpellDamageOnFocus3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 21,
+   "TargetItemCategory": 18,
+   "Mod": "MoreSpellDamageOnTwoHandWeapon4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 33,
+   "TargetItemCategory": 40,
+   "Mod": "MoreSpellDamageOnWeapon6",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 33,
+   "TargetItemCategory": 39,
+   "Mod": "MoreSpellDamageOnFocus4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 33,
+   "TargetItemCategory": 18,
+   "Mod": "MoreSpellDamageOnTwoHandWeapon6",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 45,
+   "TargetItemCategory": 40,
+   "Mod": "EssenceSpellSkillLevel1HPrefix1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 45,
+   "TargetItemCategory": 18,
+   "Mod": "EssenceSpellSkillLevel2HPrefix1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 10,
+   "TargetItemCategory": 20,
+   "Mod": "LocalIncreasedAttackSpeed3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 10,
+   "TargetItemCategory": 50,
+   "Mod": "LocalIncreasedAttackSpeed2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 22,
+   "TargetItemCategory": 20,
+   "Mod": "LocalIncreasedAttackSpeed5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 22,
+   "TargetItemCategory": 50,
+   "Mod": "LocalIncreasedAttackSpeed3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 34,
+   "TargetItemCategory": 20,
+   "Mod": "LocalIncreasedAttackSpeed7",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 34,
+   "TargetItemCategory": 50,
+   "Mod": "LocalIncreasedAttackSpeed4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 46,
+   "TargetItemCategory": 1,
+   "Mod": "EssenceOnslaughtonKill1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 11,
+   "TargetItemCategory": 0,
+   "Mod": null,
+   "OutcomeMods": [
+    "Strength2",
+    "Dexterity2",
+    "Intelligence2"
+   ]
+  },
+  {
+   "Essence": 23,
+   "TargetItemCategory": 0,
+   "Mod": null,
+   "OutcomeMods": [
+    "Strength4",
+    "Dexterity4",
+    "Intelligence4"
+   ]
+  },
+  {
+   "Essence": 35,
+   "TargetItemCategory": 0,
+   "Mod": null,
+   "OutcomeMods": [
+    "Strength6",
+    "Dexterity6",
+    "Intelligence6"
+   ]
+  },
+  {
+   "Essence": 47,
+   "TargetItemCategory": 9,
+   "Mod": null,
+   "OutcomeMods": [
+    "EssencePercentStrength1",
+    "EssencePercentDexterity1",
+    "EssencePercentIntelligence1"
+   ]
+  },
+  {
+   "Essence": 52,
+   "TargetItemCategory": 1,
+   "Mod": "LocalIncreasedCriticalStrikeChance2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 52,
+   "TargetItemCategory": 23,
+   "Mod": "SpellCriticalStrikeChance2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 52,
+   "TargetItemCategory": 18,
+   "Mod": "SpellCriticalStrikeChanceTwoHand2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 53,
+   "TargetItemCategory": 1,
+   "Mod": "LocalIncreasedCriticalStrikeChance3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 53,
+   "TargetItemCategory": 23,
+   "Mod": "SpellCriticalStrikeChance3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 53,
+   "TargetItemCategory": 18,
+   "Mod": "SpellCriticalStrikeChanceTwoHand3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 54,
+   "TargetItemCategory": 1,
+   "Mod": "LocalIncreasedCriticalStrikeChance4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 54,
+   "TargetItemCategory": 23,
+   "Mod": "SpellCriticalStrikeChance4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 54,
+   "TargetItemCategory": 18,
+   "Mod": "SpellCriticalStrikeChanceTwoHand4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 55,
+   "TargetItemCategory": 7,
+   "Mod": "EssenceReducedCriticalDamageAgainstYou1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 58,
+   "TargetItemCategory": 10,
+   "Mod": "FireResist2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 59,
+   "TargetItemCategory": 10,
+   "Mod": "FireResist4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 60,
+   "TargetItemCategory": 10,
+   "Mod": "FireResist6",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 61,
+   "TargetItemCategory": 8,
+   "Mod": "EssenceFireRecoupLife1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 62,
+   "TargetItemCategory": 10,
+   "Mod": "ColdResist2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 63,
+   "TargetItemCategory": 10,
+   "Mod": "ColdResist4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 64,
+   "TargetItemCategory": 10,
+   "Mod": "ColdResist6",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 65,
+   "TargetItemCategory": 30,
+   "Mod": "EssenceColdRecoupLife1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 66,
+   "TargetItemCategory": 10,
+   "Mod": "LightningResist2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 67,
+   "TargetItemCategory": 10,
+   "Mod": "LightningResist4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 68,
+   "TargetItemCategory": 10,
+   "Mod": "LightningResist6",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 69,
+   "TargetItemCategory": 37,
+   "Mod": "EssenceLightningRecoupLife1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 70,
+   "TargetItemCategory": 23,
+   "Mod": "IncreasedCastSpeed2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 70,
+   "TargetItemCategory": 18,
+   "Mod": "IncreasedCastSpeedTwoHand2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 71,
+   "TargetItemCategory": 23,
+   "Mod": "IncreasedCastSpeed3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 71,
+   "TargetItemCategory": 18,
+   "Mod": "IncreasedCastSpeedTwoHand3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 72,
+   "TargetItemCategory": 23,
+   "Mod": "IncreasedCastSpeed5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 72,
+   "TargetItemCategory": 18,
+   "Mod": "IncreasedCastSpeedTwoHand5",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 73,
+   "TargetItemCategory": 23,
+   "Mod": "EssenceManaCostReduction",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 73,
+   "TargetItemCategory": 18,
+   "Mod": "EssenceManaCostReduction2H",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 74,
+   "TargetItemCategory": 5,
+   "Mod": "ItemFoundRarityIncrease1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 75,
+   "TargetItemCategory": 5,
+   "Mod": "ItemFoundRarityIncrease2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 76,
+   "TargetItemCategory": 5,
+   "Mod": "ItemFoundRarityIncrease3",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 77,
+   "TargetItemCategory": 37,
+   "Mod": "EssenceGoldDropped1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 78,
+   "TargetItemCategory": 35,
+   "Mod": "NearbyAlliesAllDamage2",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 79,
+   "TargetItemCategory": 35,
+   "Mod": "NearbyAlliesAllDamage4",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 80,
+   "TargetItemCategory": 35,
+   "Mod": "NearbyAlliesAllDamage6",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 81,
+   "TargetItemCategory": 35,
+   "Mod": "EssenceAuraEffect1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 57,
+   "TargetItemCategory": 12,
+   "Mod": "EssenceBreach",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 82,
+   "TargetItemCategory": 36,
+   "Mod": "AlloyMaximumRunicWard1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 82,
+   "TargetItemCategory": 9,
+   "Mod": "AlloyMaximumRunicWardPercent1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 82,
+   "TargetItemCategory": 8,
+   "Mod": "AlloyRunicWardRechargeRate1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 83,
+   "TargetItemCategory": 18,
+   "Mod": "AlloyDamageAsExtraFireTwoHandWhileMissingRunicWard1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 83,
+   "TargetItemCategory": 40,
+   "Mod": "AlloyDamageAsExtraFireWhileMissingRunicWard1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 83,
+   "TargetItemCategory": 35,
+   "Mod": "AlloyPuppetMasterChance1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 83,
+   "TargetItemCategory": 37,
+   "Mod": "AlloyAttackSpeedIfMissingWardRecently1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 84,
+   "TargetItemCategory": 8,
+   "Mod": "AlloyRecoverRunicWardOnCharmUse1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 84,
+   "TargetItemCategory": 43,
+   "Mod": "AlloyMaximumRunicWardWeapon1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 84,
+   "TargetItemCategory": 38,
+   "Mod": "AlloyRunicWardOnBlock1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 85,
+   "TargetItemCategory": 37,
+   "Mod": "AlloyRemnantPickupRange1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 85,
+   "TargetItemCategory": 7,
+   "Mod": "AlloyPresenceAreaOfEffect1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 85,
+   "TargetItemCategory": 30,
+   "Mod": "AlloyManaCostEfficiency1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 85,
+   "TargetItemCategory": 28,
+   "Mod": "AlloyTemporaryMinionSkillLimit1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 86,
+   "TargetItemCategory": 37,
+   "Mod": "AlloyCastSpeedGloves1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 86,
+   "TargetItemCategory": 36,
+   "Mod": "AlloyAttackSpeedRing1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 86,
+   "TargetItemCategory": 41,
+   "Mod": "AlloyTotemPlacementSpeed1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 87,
+   "TargetItemCategory": 7,
+   "Mod": "AlloyReducedSlowPotency1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 87,
+   "TargetItemCategory": 28,
+   "Mod": "AlloySkillEffectDuration1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 87,
+   "TargetItemCategory": 37,
+   "Mod": "AlloyDamagingAilmentDuration1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 87,
+   "TargetItemCategory": 30,
+   "Mod": "AlloyArchonDuration1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 88,
+   "TargetItemCategory": 37,
+   "Mod": "AlloyElementalPenetration1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 88,
+   "TargetItemCategory": 1,
+   "Mod": "AlloyAilmentMagnitude1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 88,
+   "TargetItemCategory": 29,
+   "Mod": "AlloyExposureEffect1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 88,
+   "TargetItemCategory": 35,
+   "Mod": "AlloyMinionDamagingAilmentMagnitude1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 89,
+   "TargetItemCategory": 30,
+   "Mod": "AlloySpellAreaOfEffect1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 89,
+   "TargetItemCategory": 37,
+   "Mod": "AlloyAttackAreaOfEffect1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 89,
+   "TargetItemCategory": 28,
+   "Mod": "AlloySpiritOnBoots1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 89,
+   "TargetItemCategory": 32,
+   "Mod": "AlloyChanceToChain1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 89,
+   "TargetItemCategory": 3,
+   "Mod": "AlloyMaximumElementalInfusions1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 90,
+   "TargetItemCategory": 43,
+   "Mod": "AlloyEffectOfSocketedAugments1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 90,
+   "TargetItemCategory": 2,
+   "Mod": "AlloyLocalWardIncreasePercent1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 90,
+   "TargetItemCategory": 4,
+   "Mod": "AlloyEffectOfResistanceMods1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 91,
+   "TargetItemCategory": 42,
+   "Mod": "AlloySpellLevelManaHybrid1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 91,
+   "TargetItemCategory": 1,
+   "Mod": "AlloyAccuracyCritChanceHybrid1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 92,
+   "TargetItemCategory": 18,
+   "Mod": "AlloyCastSpeedDamageAsExtraColdHybrid1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 92,
+   "TargetItemCategory": 23,
+   "Mod": "AlloyCastSpeedDamageAsExtraColdHybridOneHand1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 92,
+   "TargetItemCategory": 1,
+   "Mod": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 93,
+   "TargetItemCategory": 18,
+   "Mod": "AlloyNaturesArchon1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 93,
+   "TargetItemCategory": 40,
+   "Mod": "AlloyElementalSkillLimit1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 94,
+   "TargetItemCategory": 44,
+   "Mod": "AlloyRetainGlory1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 94,
+   "TargetItemCategory": 45,
+   "Mod": "AlloyBellLimit1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 93,
+   "TargetItemCategory": 35,
+   "Mod": "AlloyPuppeteerStacks1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 94,
+   "TargetItemCategory": 46,
+   "Mod": "AlloyMeleeStrikeRange1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 93,
+   "TargetItemCategory": 47,
+   "Mod": "AlloyBallistaLimit1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 94,
+   "TargetItemCategory": 48,
+   "Mod": "AlloyLightningDamageIgnites1",
+   "OutcomeMods": []
+  },
+  {
+   "Essence": 93,
+   "TargetItemCategory": 49,
+   "Mod": "AlloyMarkEffect",
+   "OutcomeMods": []
+  }
+ ]
+}

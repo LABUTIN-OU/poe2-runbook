@@ -291,9 +291,12 @@ class Game:
         return i18n.low(text, self.lang)
 
     def ids(self, sid):
+        """Свойства игры, строкой которых предмет даёт стат: числом (ids), числом самой вещи (local) и у стата с «больше»
+        (above: свой стат, свойство-стат) — строкой «больше» (more): ступень «На 58–66% больше урона от чар» даёт стат."""
         if sid not in self._ids:
             st = self.stats.get(sid) or {}
-            self._ids[sid] = set(st.get('ids') or ()) | set(st.get('local') or ())
+            self._ids[sid] = (set(st.get('ids') or ()) | set(st.get('local') or ())
+                              | (set(st.get('more') or ()) if st.get('above') else set()))
         return self._ids[sid]
 
     def span(self, rec, sid):

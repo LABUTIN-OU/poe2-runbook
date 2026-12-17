@@ -181,20 +181,34 @@ def hero_choices(cat, geo, lang='ru'):
 
 
 def prop_choices(cat, lang='ru'):
-    """Свойства игры — строки аффиксов вещей: [{key, text, id?}] по алфавиту. key — ключ строки каталога, text — строка
-    на языке страницы («#% увеличение урона хаосом»), id — id свойства (gamedata.prop_ids): с ним свойство встаёт в список
-    этапа, в свой список слота и в цель по стату само, как стат программы; у строки без id (две строки с одним id, id
-    готового стата) его нет — она входит в план своим статом. Из них же билд собирает свой стат (связку строк). Строка, у
-    которой в данных игры нет текста (заготовки: ловушки, рыбалка), в выбор не идёт. У двух строк с одним текстом
-    (скорость атаки героя и самого оружия) та, что меняет саму вещь, помечена."""
-    rows = []
-    for key in gamedata.affix_lines(cat):
-        text = gamedata.line_text(cat, key, lang)
-        if text != key:
-            row = {'key': key, 'text': text + (tr(' · на самом предмете') if key.startswith('local_') else '')}
-            pid = gamedata.prop_id(cat, key)
+    """Свойства игры — строки аффиксов вещей: [{key, keys?, text, id?, more?}] по алфавиту, одно свойство — одна строка.
+    key — ключ строки каталога (у свойства из нескольких строк — основной, gamedata.prop_main; keys — все его строки:
+    «На #% больше урона от чар» жезла, посоха и фокуса — одно свойство, gamedata.prop_groups), text — строка на языке
+    страницы («#% увеличение урона хаосом»), id — id свойства (gamedata.prop_ids, у свойства из нескольких строк — id
+    основной: gamedata.main_id): с ним свойство встаёт в список этапа, в свой список слота и в цель по стату само, как стат
+    программы; у строки без id (две строки с одним id, id готового стата) его нет — она входит в план своим статом. Из них
+    же билд собирает свой стат (связку строк): свойство из нескольких строк редактор пишет в стат всеми строками. more —
+    строка «больше» (gamedata.is_more): она умножает итог стата. Строка, у которой в данных игры нет текста (заготовки:
+    ловушки, рыбалка), в выбор не идёт. У двух строк с одним текстом (скорость атаки героя и самого оружия) та, что
+    меняет саму вещь, помечена."""
+    rows, seen = [], set()
+    lines = gamedata.affix_lines(cat)
+    for key in lines:
+        main = gamedata.prop_main(cat, key)
+        if main in seen:
+            continue
+        seen.add(main)
+        text = gamedata.line_text(cat, main, lang)
+        if text != main:
+            row = {'key': main, 'text': text + (tr(' · на самом предмете') if main.startswith('local_') else '')}
+            keys = gamedata.prop_keys(cat, main)
+            if len(keys) > 1:
+                row['keys'] = list(keys)
+            pid = gamedata.prop_id(cat, main)
             if pid:
                 row['id'] = pid
+            if any(gamedata.is_more(i) for k in keys for i in lines.get(k) or ()):
+                row['more'] = True
             rows.append(row)
     return sorted(rows, key=lambda r: r['text'].lstrip('#%+ ').lower())
 
@@ -229,8 +243,11 @@ def stat_parts(cat, sid, lang='ru'):
         return [key for key, shapes in texts.items() if shapes and want.issuperset(key.split())]
 
     prop = next((name for name, pid in (pack.get('props') or {}).items() if pid == s.get('prop')), None) if s.get('prop') else None
-    out = {'lines': lines(s.get('ids')), 'keys': keys(s.get('ids'))}
-    layer = set(itemstats.stat_feeds(cat).get(sid) or ()) - set(s.get('ids') or ()) if cat and cat.get('stats') else set()
+    # строки стата: у своего стата и свойства-стата с «больше» (above) — и строки «больше»: это его строки, их слой —
+    # правило числа стата (gamedata.layers_of); строки одного свойства из нескольких — одна строка (lines — по тексту)
+    own = list(s.get('ids') or ()) + (list(s.get('more') or ()) if s.get('above') else [])
+    out = {'lines': lines(own), 'keys': keys(own)}
+    layer = set(itemstats.stat_feeds(cat).get(sid) or ()) - set(own) if cat and cat.get('stats') else set()
     if layer:
         out['layers'], out['layerKeys'] = lines(layer), keys(layer)
     if prop:
@@ -600,6 +617,12 @@ def check(payload, plan, cat, build=None, route=None, verify=None, geo=None):
     (классы героя). cat — каталог со своими статами билда, какими они станут после этой же правки."""
     if not isinstance(payload, dict) or not any(k in payload for k in PAYLOAD):
         return {}, [tr('нечего записывать: нет ни одного раздела билда')]
+    # свойство игры из нескольких строк — одним id (gamedata.same_stats): в файл встаёт один
+    sub = {k: payload[k] for k in ('stages', 'goals') if k in payload}
+    sub['statDefs'] = payload['statDefs'] if 'statDefs' in payload else (build or {}).get('statDefs') if isinstance(build, dict) else None
+    canon = gamedata.same_stats(cat, sub)
+    if canon is not sub:
+        payload = dict(payload, **{k: canon[k] for k in ('stages', 'goals') if k in payload})
     out, problems = {}, []
     if 'stages' in payload:
         # свои списки статов — у слотов билда, какими они станут после этой же правки

@@ -509,6 +509,7 @@ def build_augments(augments, items, texts):
     Weapon, Wand or Staff, Sceptre, Helmet …; какая вещь к какой относится — gamedata.augment_fits):
     stats — свойства, vals — их числа из текста (None, если чисел в тексте не столько же, сколько
     свойств), lines — ключи строк слоя языка. Категория, где вставка ничего не даёт, не записывается.
+    Числа каждой строки (nums) и вид числа (fmt) дописывает augment_numbers — после разбора описаний игры.
     """
     by_stat = stat_index(texts)
     out = {}
@@ -519,12 +520,431 @@ def build_augments(augments, items, texts):
             if not ids:
                 continue
             nums = [float(n) for n in RE_NUMBER.findall(RE_MARKUP.sub(r'\1', ' '.join(body.get('stat_text') or [])))]
+            lines = text_lines(ids, texts, by_stat)
+            if lines is None and body.get('stat_text'):
+                # стат, которого нет ни в одной строке текста (скрытый: у «Триумфа Серли» local_maximum_mods_allowed_+, у
+                # «Идола лисы» display_additional_socketable_mods_for_idols), игра не пишет — строки вставки дают остальные
+                # её статы (задание 7А, дополнение); vals у такой вставки нет: чисел в тексте меньше, чем статов
+                told = [s for s in ids if by_stat.get(s)]
+                if told and len(told) < len(ids):
+                    lines = text_lines(told, texts, by_stat)
             on[cat_name] = {'stats': ids, 'vals': [int(n) if n == int(n) else n for n in nums] if len(nums) == len(ids) else None,
-                            'lines': text_lines(ids, texts, by_stat)}
+                            'lines': lines}
         if on:
             out[path.rsplit('/', 1)[-1]] = {'name': (items.get(path) or {}).get('name'), 'type': a.get('type_id'),
                                            'level': a.get('required_level') or 0, 'on': on}
     return out
+
+
+RE_CSD_NUMBER = re.compile(r'\{(\d*)(?::[^}]*)?\}|\d+(?:[.,]\d+)?')     # место числа шаблона или число в самом тексте
+CSD_NEGATE = ('negate', 'negate_and_double')      # обработчики описания, с которыми игра пишет число вариантом «наоборот»
+
+
+def csd_text(text):
+    """Строка игры для сверки с шаблоном описания: без разметки [Ключ|слово], «\\n» шаблона — перенос, пробелы по одному."""
+    return ' '.join(RE_CSD_MARK.sub(r'\1', text or '').replace('\\n', '\n').split())
+
+
+def csd_matcher(template):
+    """Английский шаблон описания игры -> (выражение всей строки текста игры: места чисел ({0}, {1:+d}) — числа со знаком,
+    остальное, и числа самого текста, — как есть; [на каждое число шаблона по порядку — номер кода описания у места числа
+    или None у числа самого текста]; [числа самого текста по порядку]). Числа по порядку — те же, что «#» написания,
+    которое из шаблона делает placeholders_to_shape."""
+    t = csd_text(template)
+    parts, order, fixed, pos, auto = [], [], [], 0, 0
+    for m in RE_CSD_NUMBER.finditer(t):
+        if m.group(0).startswith('{'):
+            parts.append(re.escape(t[pos:m.start()]))
+            parts.append(r'([+-]?\d+(?:\.\d+)?)')
+            order.append(int(m.group(1)) if m.group(1) else auto)
+            auto += 1
+            pos = m.end()
+        else:
+            order.append(None)
+            fixed.append(csd_number(m.group(0)))
+    parts.append(re.escape(t[pos:]))
+    return re.compile(''.join(parts)), order, fixed
+
+
+def augment_numbers(out, augments, handlers, formats=None, facts=None):
+    """Задание 7А работы «Возможные свойства», К1: числа каждой строки вставки — из текста игры (stat_text таблицы вставок),
+    сверенного с вариантами английского описания игры (handlers — parse_csd): у каждой категории записи вставки (out —
+    build_augments) с lines — nums: по строке lines список её чисел по порядку текста игры — число стата и число,
+    вписанное в сам текст («25% chance for Spell Skills to fire 2 additional Projectiles» — [25, 2]): каждое из них «#»
+    написания из описания игры (placeholders_to_shape); число — как его пишет игра (проценты, а не доли десяти тысяч; в
+    секунду), со знаком: минус — игра пишет строку вариантом «наоборот» (обработчик negate; «30% reduced maximum Mana» —
+    [-30]) или сам текст с минусом («-20% to all Elemental Resistances»); строка без чисел — пустой список; строка,
+    которую игра для этого значения пишет словами (вариант ровно для одного значения: «Bow Attacks fire an additional
+    Arrow»), — числом варианта ([1]). fmt — вид числа каждой строки, как у семейств («+#», «#%»), и «+», если его пишет сам
+    текст игры (fmt_by_text). text — у КАЖДОЙ категории строки текста игры по-английски дословно (разметка [Ключ|слово]
+    снята, переносы — как у игры): по строкам lines, а у категории без lines или со строкой, которую не сверить, — все
+    строки текста игры по порядку таблицы; последний запасной вид строки (Дополнение 2 задания 7). Прежние stats, vals, lines
+    не меняются. В facts (если дан список) — по каждой строке с числами {key, nums, vals — {стат: число игры со знаком, как
+    его пишет английский текст}, codes — коды описания игры, en — его английский вариант (шаблон, условия, обработчики),
+    have — статы вставки, fmt — вид числа строки, name, cat} — для augment_fill. Меняет out на месте; -> [(вставка,
+    категория, текст игры, почему чисел нет)] — где их взять неоткуда (тогда у категории nums и fmt нет, text — есть)."""
+    by_stat = {}
+    for codes, vs in handlers or ():
+        for s in codes:
+            by_stat.setdefault(s, []).append((codes, vs))
+    rx = {}
+
+    def numbers(key, texts):
+        """(числа строки key, строка текста игры, {стат: число}) по первой строке текста игры texts ([(как у игры, для
+        сверки)]), которую целиком пишет вариант описания со всеми статами ключа; None — такой нет."""
+        need = set(key.split())
+        for raw, line in texts:
+            for codes, vs in by_stat.get(key.split()[0], ()):
+                if not need <= set(codes):
+                    continue
+                for t, conds, hs in vs:
+                    if t not in rx:
+                        rx[t] = csd_matcher(t)
+                    r, order, fixed = rx[t]
+                    m = r.fullmatch(line)
+                    if not m or None in fixed:
+                        continue            # число самого текста не прочесть однозначно (csd_number) — не сверять
+                    neg = {int(hs[k + 1]) - 1 for k, w in enumerate(hs[:-1]) if w in CSD_NEGATE and hs[k + 1].isdigit()}
+                    got, vals, place, lit = [], {}, 0, iter(fixed)
+                    for n in order:
+                        if n is None:
+                            got.append(next(lit))
+                            continue
+                        v = float(m.group(place + 1))
+                        place += 1
+                        got.append(-v if n in neg else v)
+                        if n < len(codes):
+                            vals[codes[n]] = got[-1]
+                    # стат, который вариант пишет без числа, а условие варианта — ровно одно значение: его число
+                    for n, c in enumerate(conds):
+                        lo, hi = csd_range(c)
+                        if codes[n] not in vals and lo is not None and lo == hi:
+                            vals[codes[n]] = float(lo)
+                    if not got and all(s in vals for s in key.split()):
+                        # строка словами для ровно одного значения статов ключа («an additional Arrow») — его числа
+                        got = [vals[s] for s in key.split()]
+                    return [int(v) if v == int(v) else v for v in got], raw, vals, codes, (t, conds, hs)
+        return None
+    lost = []
+    for path, a in (augments or {}).items():
+        rec = out.get(path.rsplit('/', 1)[-1])
+        for cat_name, body in (a.get('categories') or {}).items():
+            row = ((rec or {}).get('on') or {}).get(cat_name)
+            if row is None:
+                continue
+            raws = [RE_CSD_MARK.sub(r'\1', t) for t in body.get('stat_text') or []]
+            texts = [(r, csd_text(r)) for r in raws]
+            shown = ' / '.join(line for _r, line in texts) or '—'
+            got = [numbers(key, texts) for key in row.get('lines') or ()]
+            if not row.get('lines'):
+                lost.append((rec['name'], cat_name, shown, 'у свойства нет строки текста (lines)'))
+            elif any(g is None for g in got):
+                lost.append((rec['name'], cat_name, shown, 'строку «%s» не сверить с описанием игры' %
+                             ' / '.join(k for k, g in zip(row['lines'], got) if g is None)))
+            else:
+                row['nums'] = [g[0] for g in got]
+                row['fmt'] = [fmt_by_text((formats or {}).get(k, '#'), g[1]) for k, g in zip(row['lines'], got)]
+                if facts is not None:
+                    facts.extend({'key': key, 'nums': g[0], 'vals': g[2], 'codes': g[3], 'en': g[4], 'have': tuple(row['stats']),
+                                  'fmt': fm, 'name': rec['name'], 'cat': cat_name}
+                                 for key, g, fm in zip(row['lines'], got, row['fmt']))
+            row['text'] = [g[1] for g in got] if got and all(got) else raws
+    return lost
+
+
+RE_TEXT_SIGN = re.compile(r'([+-]?)\d')
+
+
+def fmt_by_text(fmt, line):
+    """Вид числа строки (fmt) со знаком «+», если его пишет сам текст игры перед первым числом строки: у «Наследия
+    Мордобоев» (Legacy of Facebreaker) игра пишет «+1 to Armour per Strength» — «+» стоит в самом шаблоне, а не в виде числа
+    стата (задание 7А, дополнение)."""
+    m = RE_TEXT_SIGN.search(line or '')
+    return '+' + fmt if m and m.group(1) == '+' and not fmt.startswith('+') else fmt
+
+
+# Пересчёт числа описанием игры: обработчик -> во сколько раз значение стата больше числа строки (per_minute_to_per_second:
+# стат — в минуту, строка — в секунду). Окончание точности («_2dp», «_if_required») пересчёта не меняет.
+CSD_SCALE = {'divide_by_one_hundred': 100, 'divide_by_fifty': 50, 'divide_by_fifteen': 15, 'divide_by_ten': 10,
+             'divide_by_five': 5, 'divide_by_four': 4, 'divide_by_three': 3, 'divide_by_two': 2,
+             'per_minute_to_per_second': 60, 'milliseconds_to_seconds': 1000, 'deciseconds_to_seconds': 10,
+             'double': 0.5, 'times_twenty': 0.05}
+INF = float('inf')
+
+
+def csd_hands(words):
+    """Слова обработчиков варианта описания игры -> {номер стата описания (с нуля): [обработчики]}; negate_and_double — это
+    negate и double. Обработчики без номера стата (canonical_line, reminderstring …) числа не меняют."""
+    out = {}
+    for k, w in enumerate(words[:-1]):
+        if words[k + 1].isdigit() and not w.isdigit():
+            out.setdefault(int(words[k + 1]) - 1, []).extend(('negate', 'double') if w == 'negate_and_double' else (w,))
+    return out
+
+
+def csd_scale(words):
+    """Во сколько раз значение стата больше его числа в строке игры при обработчиках words (знак — не здесь: negate);
+    None — обработчик, чей пересчёт сборщику не известен."""
+    k = 1
+    for w in words:
+        if w in ('negate', 'canonical_stat'):
+            continue
+        base = re.sub(r'(_\ddp)?(_if_required)?$', '', w)
+        if base not in CSD_SCALE:
+            return None
+        k *= CSD_SCALE[base]
+    return k
+
+
+def csd_span(cond):
+    """Условие варианта описания игры на один стат -> (от, до), без границы — бесконечность; «#» и «!N» — любое; None —
+    условие не понять."""
+    c = (cond or '').strip()
+    try:
+        if c.startswith('!'):
+            int(c[1:])
+        if c == '#' or c.startswith('!'):
+            return -INF, INF
+        if '|' in c:
+            lo, hi = c.split('|', 1)
+            return -INF if lo == '#' else int(lo), INF if hi == '#' else int(hi)
+        return int(c), int(c)
+    except ValueError:
+        return None
+
+
+def csd_judge(cond, lo, hi):
+    """Принимает ли условие варианта описания игры (cond: «#», «N», «N|M», «!N») каждое значение стата от lo до hi: True;
+    ни одно — False; одни да, другие нет, или условие не понять — None."""
+    c = (cond or '').strip()
+    if c.startswith('!'):
+        try:
+            n = int(c[1:])
+        except ValueError:
+            return None
+        return False if lo == hi == n else True if not lo <= n <= hi else None
+    span = csd_span(c)
+    if span is None:
+        return None
+    a, b = span
+    return True if a <= lo and hi <= b else False if hi < a or b < lo else None
+
+
+def csd_number(text):
+    """Число, вписанное в сам текст шаблона игры: «0.5» и «0,5» (fr, pt) — дробь; «2.000» — две тысячи (pt пишет разряды
+    точкой: «um total de 2.000 de mana»); «1.250» — не понять, дробь это или тысячи, — None."""
+    m = re.fullmatch(r'(\d+)[.,](\d+)', text)
+    if not m:
+        return float(text)
+    if len(m.group(2)) == 3:
+        return float(m.group(1) + m.group(2)) if set(m.group(2)) == {'0'} else None
+    return float(m.group(1) + '.' + m.group(2))
+
+
+def augment_fill(layers, facts, every):
+    """Задание 7А работы «Возможные свойства», Дополнение 5 и «Уточнение 2» к нему (правило К1): как записать строку вставки
+    на языке каждого слоя (layers — {язык: слой}). Часть Б пишет строку так: написание — первое less[ключ], если в nums
+    строки есть отрицательное число и less у ключа есть (числа из nums тогда — без знака), иначе первое stats[ключ]; i-й «#»
+    — элемент augmentFill[ключ][i]: целое — число стата nums[элемент], строка — число самого текста, как его пишет шаблон
+    игры этого языка («10», «0,5», «+1»), текстом; нет ключа в augmentFill — nums[i]; «+» из fmt — у «#», что берёт
+    nums[0]; написание без «#» — как есть; ключ из augmentOff на этом языке не пишется. В слой — augmentFill {ключ: элементы
+    для «#» по порядку} у ключей, где хоть один «#» — число самого текста или порядок чисел стата не тот, что в nums, и
+    augmentOff — отсортированные ключи, которые на этом языке верно не записать.
+
+    Верно — то, что пишет сама игра: вариант описания игры этого языка (every — parse_csd; блока языка нет — английский, как
+    у клиента), который игра берёт для значения вставки по условиям вариантов. Значения статов — из английского текста игры
+    (facts — augment_numbers), пересчитанные к значению стата (CSD_SCALE: в секунду -> в минуту); стат вставки без числа в
+    тексте — в пределах условия английского варианта; стат описания, которого у вставки нет, — ноль. На «#» числа стата —
+    номер nums, где стоит это число стата (со знаком варианта: negate — без минуса); у варианта, который игра пишет словами
+    для одного значения («an additional Arrow»), — номер этого значения; на «#» числа самого текста — оно строкой из
+    шаблона, со знаком «+», если его ставит шаблон. Номер у ключа — один на все его вставки. Знак «+»: лишнего быть не
+    должно — «+» из fmt у числа, у которого игра его не пишет, неверен; без «+», который игра пишет, — можно (дополнение 3:
+    «1 к броне за единицу силы», у игры «+1»). Первое написание — соседний вариант игры — годится, только если это та же
+    строка другой формой слова (те же места чисел, пересчёты и знак условия: «für 4 Sekunde» вместо «Sekunden»);
+    написание, что числа стата не пишет, — только сам вариант игры (у «Наследия Альким Эира» (Legacy of Alkem Eira) в de
+    первым идёт вариант «весь блокированный урон», а у вставки 30%). -> {язык: {ключ augmentOff: [почему]}}."""
+    by_codes = {}
+    for codes, by in every or ():
+        by_codes.setdefault(tuple(codes), []).append(by)
+    seen = {}
+
+    def norm(text):
+        return ' '.join(re.sub(r'\+(?=[\d#])', '', text.replace('\\n', '\n')).split())
+
+    def parts(template):
+        """(написание из шаблона — все числа «#», написание с числами самого текста — текстом, места чисел по порядку:
+        ('p', номер стата, «+» у числа) или ('l', число, как его пишет шаблон — со знаком «+», если он есть))."""
+        if template not in seen:
+            t = RE_CSD_MARK.sub(r'\1', template.replace('\\n', '\n'))
+            order, auto = [], 0
+            for m in RE_CSD_NUMBER.finditer(t):
+                plus = m.start() > 0 and t[m.start() - 1] == '+'
+                if m.group(0).startswith('{'):
+                    order.append(('p', int(m.group(1)) if m.group(1) else auto, plus or ':+' in m.group(0)))
+                    auto += 1
+                else:
+                    order.append(('l', csd_number(m.group(0)), ('+' if plus else '') + m.group(0)))
+            seen[template] = (norm(placeholders_to_shape(t)), norm(shape(re.sub(r'\{\d*(?::[^}]*)?\}', '#', t))), order)
+        return seen[template]
+
+    def variants(codes, lang):
+        bys = by_codes.get(tuple(codes)) or [{}]
+        return next((by[lang] for by in bys if by.get(lang)), None) or bys[0].get('en') or []
+
+    def bones(var):
+        """Места чисел варианта по порядку: (номер стата, его обработчики, «+») или ('l', число как в шаблоне)."""
+        hands = csd_hands(var[2])
+        return [(n, tuple(hands.get(n, ())), x) if kind == 'p' else ('l', x) for kind, n, x in parts(var[0])[2]]
+
+    def alike(var, codes, span):
+        """Принимает ли условие варианта var на каждый стат хоть одно значение того же знака, что у вставки."""
+        for n, c in enumerate(codes):
+            lo, hi = span[c]
+            lo, hi = (1, INF) if lo >= 1 else (-INF, -1) if hi <= -1 else (lo, hi)
+            got = csd_span(var[1][n] if n < len(var[1]) else '#')
+            if got is None or got[1] < lo or hi < got[0]:
+                return False
+        return True
+
+    def same_number(token, place):
+        """Число самого написания token — то же, что число самого текста шаблона place ('l', число, как в шаблоне)."""
+        if place[1] is None or csd_number(token) is None:
+            return token == place[2].lstrip('+')
+        return abs(csd_number(token) - place[1]) < 1e-9
+
+    def place(f, lang, stats, less):
+        """[{годные элементы augmentFill} на каждый «#» написания] — строку f на языке lang можно записать верно; иначе —
+        почему нельзя (строка)."""
+        key, nums, codes = f['key'], f['nums'], f['codes']
+        t_en, c_en, h_en = f['en']
+        lessp = any(n < 0 for n in nums) and bool(less.get(key))
+        spell = ((less.get(key) if lessp else stats.get(key)) or [None])[0]
+        if not isinstance(spell, str) or not spell:
+            return 'написания нет'
+        hands_en, en_order = csd_hands(h_en), parts(t_en)[2]
+        at = {n for kind, n, _x in en_order if kind == 'p'}
+        # номера nums, где числа стата (не числа самого текста), — по местам чисел английского варианта; у варианта словами
+        # для одного значения в nums — его значения, все — числа стата
+        stat_at = {i for i, x in enumerate(en_order) if x[0] == 'p'} if len(en_order) == len(nums) else set(range(len(nums)))
+        span, shown = {}, {}
+        for n, c in enumerate(codes):
+            if c not in f['have']:
+                span[c] = (0, 0)
+            elif c in f['vals'] and n in at:
+                v, k = f['vals'][c], csd_scale(hands_en.get(n, ()))
+                shown[c] = (v, [w for w in hands_en.get(n, ()) if w != 'negate'])
+                span[c] = (round(v * k),) * 2 if k is not None else (1, INF) if v > 0 else (-INF, -1) if v < 0 else (0, 0)
+            elif c in f['vals']:
+                span[c] = (f['vals'][c],) * 2
+            else:
+                span[c] = csd_span(c_en[n] if n < len(c_en) else '#') or (-INF, INF)
+        found = variants(codes, lang)
+        chosen = None
+        for var in found:
+            verdict = [csd_judge(var[1][n] if n < len(var[1]) else '#', *span[c]) for n, c in enumerate(codes)]
+            if all(verdict):
+                chosen = var
+                break
+            if False not in verdict:
+                return 'вариант игры для значения вставки не определить'
+        if chosen is None:
+            return 'ни один вариант игры не подходит значению вставки'
+        t, cs, hs = chosen
+        hands = csd_hands(hs)
+        full, ee2, order = parts(t)
+        want = []
+        for kind, n, _x in order:
+            if kind == 'l':
+                want.append(n)
+                continue
+            c = codes[n] if n < len(codes) else None
+            if c not in shown:
+                return 'на месте числа игры — стат без числа в английском тексте'
+            v, words = shown[c]
+            if [w for w in hands.get(n, ()) if w != 'negate'] != words:
+                return 'игра пересчитывает число на этом языке иначе'
+            want.append(-v if 'negate' in hands.get(n, ()) else v)
+        implied = None
+        if not want:
+            exact = {c: csd_span(cs[n] if n < len(cs) else '#') for n, c in enumerate(codes)}
+            one = [float(exact[s][0]) for s in key.split() if exact.get(s) and exact[s][0] == exact[s][1]]
+            implied = one if len(one) == len(key.split()) else None
+        said, raw = norm(spell), spell.replace('\\n', '\n')
+        slots = [(m.group(0), m.start() > 0 and raw[m.start() - 1] == '+') for m in re.finditer(r'#|\d+(?:[.,]\d+)?', raw)]
+        holes = any(s == '#' for s, _p in slots)
+        if holes and not want and implied is None:
+            return 'у «#» нет числа в строке игры'
+        if said not in (full, ee2):
+            # написание — другой вариант игры: годится только та же строка другой формой слова («for 4 second» вместо
+            # «seconds»): те же места чисел по порядку с теми же обработчиками и «+» и условие того же знака значения; у
+            # варианта словами для одного значения («an additional Arrow») — вариант с местом числа каждого стата ключа
+            other = next((x for x in found if said in parts(x[0])[:2]), None)
+            if other is None:
+                return 'написания нет среди вариантов игры на этом языке — не сверить'
+            mine, theirs = bones(other), bones(chosen)
+            word = (not theirs and implied is not None and all(x[0] != 'l' for x in mine) and
+                    [x[:2] for x in mine] == [(codes.index(s), ()) for s in key.split()])
+            if not (mine and mine == theirs or word) or not alike(other, codes, span):
+                return ('написание — другой вариант игры, не тот, что игра берёт для значения вставки' if holes else
+                        'написание без числа стата — не тот вариант, что игра берёт для значения вставки')
+        goal = want if want or not holes else (implied or [])
+        if len(slots) != len(goal):
+            return 'у «#» нет числа в строке игры' if not goal else 'чисел в написании не столько, сколько в строке игры'
+        fmt_plus = (f.get('fmt') or '#').startswith('+')
+        out = []
+        for p, ((s, s_plus), w) in enumerate(zip(slots, goal)):
+            spot = order[p] if want else None          # место числа в шаблоне игры (у варианта словами его нет)
+            if spot is not None and spot[0] == 'l':
+                game_plus = spot[2].startswith('+')
+            else:
+                game_plus = spot is not None and spot[2] and w is not None and w >= 0
+            if s != '#':
+                # число самого написания (Exiled Exchange 2 пишет числа текста текстом): то же, что у игры; «+», которого у игры
+                # нет, — неверно, а без «+», который игра пишет, — можно (дополнение 3: «1 to Armour per Strength», у игры «+1»)
+                if spot is None or spot[0] != 'l' or not same_number(s, spot):
+                    return 'число самого написания не то, что пишет игра'
+                if s_plus and not game_plus:
+                    return 'лишний знак «+»: игра у этого числа его не пишет'
+                continue
+            if spot is not None and spot[0] == 'l':
+                out.append({spot[2]})          # число самого текста — строкой, как в шаблоне (со знаком «+», если он есть)
+                continue
+            fit = {i for i in stat_at if abs((abs(nums[i]) if lessp else nums[i]) - w) < 1e-9}
+            if not fit:
+                return 'числа места нет в строке игры по-английски'
+            if spot is not None:
+                # «+» из fmt блок ставит у «#», что берёт nums[0]: у числа, у которого игра «+» не пишет, — неверно; без «+»,
+                # который игра пишет, — можно (дополнение 3: «10%» при «+10%» у шаблона pt); из годных номеров — тот, с
+                # которым «+» как у игры
+                plus = {i: not lessp and i == 0 and fmt_plus and nums[0] > 0 for i in fit}
+                fit = {i for i in fit if game_plus or not plus[i]}
+                if not fit:
+                    return 'знак «+» из fmt встал бы не у того числа: игра у этого числа его не пишет'
+                fit = {i for i in fit if plus[i] == bool(game_plus)} or fit
+            out.append(fit)
+        return out
+    why = {}
+    for lang, layer in layers.items():
+        stats, less = layer.get('stats') or {}, layer.get('less') or {}
+        ways_of = {}
+        for f in facts or ():
+            ways_of.setdefault(f['key'], []).append(place(f, lang, stats, less))
+        fill, off = {}, {}
+        for key, ways in ways_of.items():
+            bad = sorted({w for w in ways if isinstance(w, str)})
+            if bad:
+                off[key] = bad
+                continue
+            pos = [set.intersection(*[w[p] for w in ways if p < len(w)]) for p in range(max(len(w) for w in ways))]
+            if not all(pos):
+                off[key] = ['разным вставкам нужны разные расстановки']
+            elif not all(p in s for p, s in enumerate(pos)):
+                fill[key] = [p if p in s else next(x for x in s if isinstance(x, str)) if any(isinstance(x, str) for x in s)
+                             else min(s) for p, s in enumerate(pos)]
+        layer['augmentFill'] = {k: fill[k] for k in sorted(fill)}
+        layer['augmentOff'] = sorted(off)
+        why[lang] = off
+    return why
 
 
 def build_stats(table, texts):
@@ -1887,6 +2307,10 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=No
         check(rules.get(key))
     check(list(rules.get('dropFloor') or {}))
     check(list(rules.get('dropCeiling') or {}))
+    # чем делают безупречную руну (sockets.made, задание 7А работы «Возможные свойства»)
+    made = (rules.get('sockets') or {}).get('made') if isinstance(rules.get('sockets'), dict) else None
+    if isinstance(made, dict):
+        check(made.get('by'))
     return {'pages': out, 'rules': rules, 'notes': sorted(set(notes)), 'matched': moved}
 
 
@@ -2166,20 +2590,33 @@ def craft_zone(craft, augments):
     return sorted(zone), notes
 
 
-def craft_limits(augments, items, names):
-    """Сколько одинаковых вставок можно носить («Limited to: N»; задание 46): английское имя -> N у вставок names (список
-    sockets.zone), у которых предел есть, — из поля limit таблицы вставок игры (augments: «1», «1 [Ancient|Ancient
-    Augment]» — общий предел рода). Источник и сверка с poe2wiki (Rune: столбец «Item Limit») и poe2db — src.socketLimit
-    правила. Режим «Крафт» вставку с пределом не советует (сколько таких уже стоит у героя, правило пока не считает).
-    Вставки без предела здесь нет."""
-    wanted = set(names or ())
-    out = {}
+RE_LIMIT = re.compile(r'\s*(\d+)\s*(?:\[([^\]|]+)(?:\|([^\]]+))?\])?\s*')
+
+
+def craft_limits(augments, items):
+    """Сколько одинаковых вставок можно носить («Limited to: N»; задание 46; у всех вставок — задание 7А работы «Возможные
+    свойства»): из поля limit таблицы вставок игры (augments) — ({английское имя: N} у каждой вставки, у которой предел
+    есть; {имя: род} у вставок с общим пределом рода; {род: название}; заметки). «1» — предел самой вставки; «1
+    [AldursLegacy|Aldur's Legacy]», «1 [Ancient|Ancient Augment]» — общий предел рода: N вставок этого рода на всём, что
+    надето, вместе (игра пишет «Limited to: 1 Aldur's Legacy»); род — ключ ссылки в строке игры, название — её текст,
+    по-английски (таблиц игры на языках клиента с ним в источниках каталога нет). Источник и сверка с poe2wiki (Rune:
+    столбец «Item Limit») и poe2db — src.socketLimit правила. Режим «Крафт» вставку с пределом не советует (сколько таких
+    уже стоит у героя, правило пока не считает; planner/craftdesk.insert_falls смотрит предел после списка зон). Вставки
+    без предела здесь нет."""
+    limit, shared, names, notes = {}, {}, {}, []
     for path, a in (augments or {}).items():
-        m = re.match(r'\s*(\d+)', a.get('limit') or '') if isinstance(a.get('limit'), str) else None
-        name = (items.get(path) or {}).get('name')
-        if m and name in wanted:
-            out[name] = int(m.group(1))
-    return dict(sorted(out.items()))
+        text, name = a.get('limit'), (items.get(path) or {}).get('name')
+        if not isinstance(text, str) or not text.strip() or not name:
+            continue
+        m = RE_LIMIT.fullmatch(text)
+        if not m:
+            notes.append('у вставки «%s» в таблице игры предел «%s» — не число' % (name, text))
+            continue
+        limit[name] = int(m.group(1))
+        if m.group(2):
+            shared[name] = m.group(2)
+            names.setdefault(m.group(2), m.group(3) or m.group(2))
+    return dict(sorted(limit.items())), dict(sorted(shared.items())), dict(sorted(names.items())), notes
 
 
 # Системные строки лога из таблицы игры BackendErrors: по ним разбирается лог клиента на любом языке.
@@ -2235,17 +2672,20 @@ CSD_LANGS = {'Russian': 'ru', 'German': 'de', 'French': 'fr', 'Spanish': 'es', '
 RE_CSD_MARK = re.compile(r'\[(?:[^\]|]*\|)?([^\]]*)\]')
 
 
-def parse_csd(text, negated=None, variants=None):
+def parse_csd(text, negated=None, variants=None, handlers=None, every=None):
     """Описания свойств игры (stat_descriptions.csd): [(коды свойств, {язык: [шаблоны]})]. В negated (если дан
     словарь) кладётся {язык: {коды: [шаблоны с обработчиком negate]}} — «#% уменьшение …»: число в такой строке
     идёт со знаком минус. В variants (если дан список) — каждое описание с вариантами по порядку игры: (коды, {язык:
-    [(шаблон, [условие на каждый код — как в файле: «#», «0», «1|#», «#|-1», «-99|-1», «!0»], negate)]}).
+    [(шаблон, [условие на каждый код — как в файле: «#», «0», «1|#», «#|-1», «-99|-1», «!0»], negate)]}). В handlers
+    (если дан список) — английские варианты каждого описания с обработчиками: (коды, [(шаблон, [условие на каждый код],
+    [слова обработчиков после шаблона — «negate», «1», «canonical_line» …])]). В every (если дан список) — то же на каждом
+    языке: (коды, {язык: [(шаблон, [условие на каждый код], [слова обработчиков])]}).
 
     Блок: строка description, строка «N код1 … кодN», число вариантов и сами варианты — условия на значения,
     шаблон в кавычках ({0:+d}% к сопротивлению [Resistances|холоду]) и обработчики; дальше то же для каждого
     lang "…". Разметка [Ключ|слово] снимается до слова — так текст видно в игре и в логе. Первый блок (без lang) —
     основной, английский: его клиент пишет и на языке, у которого своего блока нет."""
-    out, cur, lang, var = [], None, None, None
+    out, cur, lang, var, hand, each = [], None, None, None, None, None
     lines = text.splitlines()
     i = 0
     while i < len(lines):
@@ -2258,6 +2698,12 @@ def parse_csd(text, negated=None, variants=None):
             if variants is not None:
                 var = (cur[0], {})
                 variants.append(var)
+            if handlers is not None:
+                hand = (cur[0], [])
+                handlers.append(hand)
+            if every is not None:
+                each = (cur[0], {})
+                every.append(each)
             i += 2
             continue
         if cur is not None and line.startswith('lang '):
@@ -2278,6 +2724,10 @@ def parse_csd(text, negated=None, variants=None):
                             neg.append(t)
                     if var is not None:
                         var[1].setdefault(lang, []).append((t, v[:a].split()[:len(cur[0])], 'negate' in v[b + 1:].split()))
+                    if hand is not None and lang == 'en':
+                        hand[1].append((t, v[:a].split()[:len(cur[0])], v[b + 1:].split()))
+                    if each is not None:
+                        each[1].setdefault(lang, []).append((t, v[:a].split()[:len(cur[0])], v[b + 1:].split()))
             i += 1 + count
             continue
         i += 1
@@ -2867,11 +3317,14 @@ def build(folder=None, langs=('ru', 'en')):
         zone, zone_notes = craft_zone(cat['craft'], cat['augments'])
         if zone is not None:
             cat['craft'].setdefault('sockets', {})['zone'] = zone
-        # сколько одинаковых вставок списка можно носить («Limited to: N») — из таблицы вставок игры
-        limits = craft_limits(augments, items, zone) if zone else {}
+        # сколько одинаковых вставок можно носить («Limited to: N») — у каждой вставки с пределом, из таблицы вставок игры;
+        # общий предел рода («Limited to: 1 Aldur's Legacy») — family (вставка → род) и familyName (род → название)
+        limits, family, family_names, limit_notes = craft_limits(augments, items)
         if limits:
             cat['craft'].setdefault('sockets', {})['limit'] = limits
-        cat['craft']['notes'] = sorted(set(cat['craft']['notes']) | set(notes) | set(zone_notes))
+        if family:
+            cat['craft'].setdefault('sockets', {}).update(family=family, familyName=family_names)
+        cat['craft']['notes'] = sorted(set(cat['craft']['notes']) | set(notes) | set(zone_notes) | set(limit_notes))
     # Тексты лога на всех языках клиента и названия зон — из таблиц игры (catalog/dat_pack.py); без них частей нет.
     cat['log'] = build_log_text(folder)
     # тексты свойств — по ним строка награды в логе находит коды свойств на языке клиента
@@ -2884,9 +3337,17 @@ def build(folder=None, langs=('ru', 'en')):
     # слой языка клиента из таблиц игры: на нём копия предмета читается на любом из её языков
     import gzip
     csd_path = Path(folder) / 'dat' / 'stat_descriptions.csd.gz' if folder else None
-    negated, descs = {}, []
+    negated, descs, hands, every = {}, [], [], []
     if csd_path and csd_path.is_file():
-        descs = parse_csd(gzip.decompress(csd_path.read_bytes()).decode('utf-16'), negated)
+        descs = parse_csd(gzip.decompress(csd_path.read_bytes()).decode('utf-16'), negated, handlers=hands, every=every)
+    # числа каждой строки вставок (nums, fmt) и их текст игры (text): текст таблицы вставок, сверенный с вариантами описаний
+    facts = []
+    if hands:
+        lost = augment_numbers(cat['augments'], augments, hands, formats, facts)
+        print('вставки: числа строк у %d категорий из %d; без чисел — %d: %s' % (
+            sum(1 for a in cat['augments'].values() for r in a['on'].values() if 'nums' in r),
+            sum(len(a['on']) for a in cat['augments'].values()), len(lost),
+            '; '.join('%s (%s): «%s» — %s' % x for x in lost) or '—'))
     # строки из части статов описания (add_zero_texts) — в слой языка теми же вариантами игры, на каждом языке
     for key, z in sorted(zero_texts.items()):
         descs.append((tuple(key.split()), z['by']))
@@ -2941,6 +3402,12 @@ def build(folder=None, langs=('ru', 'en')):
                 layer['gameEnglish'] = keep_en
             else:
                 layer.pop('gameEnglish')
+    # как записать строку вставки на языке слоя (задание 7А, Дополнение 5 — правило К1): augmentFill — номера nums для «#»,
+    # где «по очереди» неверно; augmentOff — ключи, которые на этом языке верно не записать
+    if facts:
+        augment_fill(cat['lang'], facts, every)
+        print('вставки: ключей с расстановкой чисел (augmentFill) / не записать на языке (augmentOff) — %s' % ', '.join(
+            '%s %d/%d' % (lang, len(layer['augmentFill']), len(layer['augmentOff'])) for lang, layer in sorted(cat['lang'].items())))
     # Уникальные предметы: свой рисунок и имя на языке клиента — по нему копия уникального находит его картинку.
     # Нет таблицы уникальных в папке источников (папка старше) — части нет: картинкой остаётся рисунок базы.
     table = optional_source('uniques.json', SOURCES['uniques.json'], folder)

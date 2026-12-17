@@ -56,13 +56,17 @@ def specs_of(raw, cat=None):
     return out
 
 
-def _own(stat, ids):
-    """Свойство из списка, которое идёт в стат: (свойство, меняет ли оно саму вещь) или None."""
+def _own(stat, ids, more=False):
+    """Свойство из списка, которое идёт в стат: (свойство, меняет ли оно саму вещь) или None. more — и строка-множитель
+    стата («больше» — слой more записи стата с above, gamedata.layers_of): она тоже даёт стат с вещи; у готового стата
+    слой more — свойства узлов восхождения, аффиксом на вещах их нет."""
     for i in ids:
         if i in (stat.get('ids') or ()):
             return i, False
         if i in (stat.get('local') or ()):
             return i, True
+        if more and stat.get('above') and i in (stat.get('more') or ()):
+            return i, False
     return None
 
 
@@ -104,7 +108,7 @@ def carriers(cat, specs, ilvl=None):
                 found['prop'] = sorted([b.get('level') or 0, b['props'][stat['prop']]] for b in mine
                                        if (b.get('props') or {}).get(stat['prop']))
             for fam in cat['mods'].values():
-                own = _own(stat, fam['stats'])
+                own = _own(stat, fam['stats'], more=True)
                 if not own and fam.get('lines') and pct & set(fam['stats']):
                     # «увеличение» стата героя (inc: «% увеличение максимума ЭЩ» на амулете) — своим списком: мера
                     # процента для сравнения; в источники стата (редкость) не идёт
@@ -120,10 +124,12 @@ def carriers(cat, specs, ilvl=None):
                 if not tiers:
                     continue
                 j = fam['stats'].index(own[0])
-                found['affix'].append({
-                    'gen': fam['gen'], 'type': fam['type'], 'hybrid': len(fam['lines']) > 1, 'local': own[1],
-                    'steps': [[m['level'] or 0] + list(m['vals'][j]) for m in tiers],
-                    'now': sum(1 for m in tiers if ilvl is None or (m['level'] or 0) <= ilvl)})
+                aff = {'gen': fam['gen'], 'type': fam['type'], 'hybrid': len(fam['lines']) > 1, 'local': own[1],
+                       'steps': [[m['level'] or 0] + list(m['vals'][j]) for m in tiers],
+                       'now': sum(1 for m in tiers if ilvl is None or (m['level'] or 0) <= ilvl)}
+                if own[0] in (stat.get('more') or ()):
+                    aff['more'] = True          # «больше»: мера в числах героя — своя (herostats.more_unit)
+                found['affix'].append(aff)
             for base in mine:
                 for mid in base.get('implicits') or ():
                     imp = (cat.get('implicits') or {}).get(mid)

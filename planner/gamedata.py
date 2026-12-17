@@ -443,8 +443,17 @@ def num(x):
 
 RE_STAT_ID = re.compile(r'[a-z][a-z0-9_]{0,39}')
 MAX_STAT_DEFS = 60       # своих статов у билда
-MAX_STAT_LINES = 12      # строк свойств в одном стате
+MAX_STAT_LINES = 12      # свойств игры в одном стате (свойство — все его строки: prop_keys)
 MAX_STAT_NAME = 60       # длина названия
+MORE_TAIL = '_+%_final'  # id свойства игры, которое умножает итог («На #% больше урона от чар»): is_more
+ABOVE = 100              # число стата с «больше» — на сколько процентов итог выше базы: (100 + сумма) × … − 100
+
+
+def is_more(gid):
+    """Строка-множитель: свойство игры, чей id кончается на «_+%_final» («staff_mod_all_spell_damage_+%_final» — «На #%
+    больше урона от чар»). Так множитель помечают сами данные игры; текст «more / less» у таких строк сверяет проверка
+    (test_statprops)."""
+    return isinstance(gid, str) and gid.endswith(MORE_TAIL)
 
 
 def affix_lines(cat):
@@ -473,11 +482,15 @@ def affix_lines(cat):
 
 def line_text(cat, key, lang='ru'):
     """Текст строки свойства на языке lang («#% увеличение урона хаосом»); нет — по-английски; нет
-    и такого — сам ключ."""
+    и такого — сам ключ. У свойства из нескольких строк одного текста (prop_keys: «На #% больше урона от чар» жезла,
+    посоха и фокуса) — строка игры любой из них на языке lang: своя есть хоть у одной — она."""
+    keys = prop_keys(cat, key) if cat else (key,)
     for code in (lang, 'en'):
-        shapes = (((cat.get('lang') or {}).get(code) or {}).get('stats') or {}).get(key)
-        if shapes:
-            return shapes[0]
+        stats = ((cat.get('lang') or {}).get(code) or {}).get('stats') or {}
+        for k in keys:
+            shapes = stats.get(k)
+            if shapes:
+                return shapes[0]
     return key
 
 
@@ -539,8 +552,10 @@ def stat_defs(cat, raw):
     """Проверяет свои статы билда (раздел statDefs). Запись — {id, name, lines, short?}: id — латинские
     буквы, цифры и подчёркивание (не как у готового стата); name — название; lines — ключи строк свойств
     игры (affix_lines), которые складываются в стат; short — короткое название для плитки. У строк одного
-    стата поровну чисел: строку «от # до #» с обычной не сложить. Возвращает (записи для файла, замечания);
-    запись с замечанием в список не идёт."""
+    стата поровну чисел: строку «от # до #» с обычной не сложить; строку-множитель («больше»: is_more) — со строкой не в
+    процентах. Свойство из нескольких строк (prop_keys) — одно свойство: в lines достаточно любой его строки, предел
+    MAX_STAT_LINES считает свойства, а запись для файла называет все его строки (whole_keys). Возвращает (записи для
+    файла, замечания); запись с замечанием в список не идёт."""
     if raw is None:
         return [], []
     if not isinstance(raw, list) or len(raw) > MAX_STAT_DEFS:
@@ -562,16 +577,21 @@ def stat_defs(cat, raw):
             problems.append(tr('%s: нужно название не длиннее %d знаков') % (where, MAX_STAT_NAME))
             continue
         lines = d.get('lines')
-        if not (isinstance(lines, list) and lines and len(lines) <= MAX_STAT_LINES
-                and all(isinstance(x, str) for x in lines) and len(set(lines)) == len(lines)):
+        if not (isinstance(lines, list) and lines and all(isinstance(x, str) for x in lines) and len(set(lines)) == len(lines)
+                and prop_count(cat, lines) <= MAX_STAT_LINES):
             problems.append(tr('%s: строки свойств — список без повторов, от одной до %d') % (where, MAX_STAT_LINES))
             continue
         lost = [x for x in lines if x not in known]
         if lost:
             problems.append(tr('%s: строки свойства «%s» среди аффиксов предметов в данных игры нет') % (where, lost[0]))
             continue
+        lines = whole_keys(cat, lines)
         if len({len(known[x]) for x in lines}) > 1:
             problems.append(tr('%s: строку «от # до #» нельзя сложить в один стат со строкой из одного числа') % where)
+            continue
+        if any(is_more(i) for x in lines for i in known[x]) and not all(
+                is_percent(cat, x) for x in lines if not any(is_more(i) for i in known[x])):
+            problems.append(tr('%s: строку «больше» нельзя сложить в один стат со строкой без процентов') % where)
             continue
         rec = {'id': sid, 'name': name}
         short = d.get('short')
@@ -654,6 +674,172 @@ def prop_id(cat, key):
     if back is None:
         back = cat['_prop_keys'] = {key: pid for pid, key in prop_ids(cat).items()}
     return back.get(key)
+
+
+# --- одно свойство — одна строка (задание 5 работы «Возможные свойства») ------------------------------------------------
+# В 1.0 игра заменила на посохах, жезлах и фокусах «#% увеличение урона от чар» одним свойством «На #% больше урона от
+# чар» — тремя свойствами игры с одним текстом (wand_…, staff_…, foci_…_+%_final). Для автора и игрока это одно свойство:
+# одна строка в выдаче редактора, в составе стата, в списках этапа, на «Игре» и «Крафте». Какие строки — одно свойство,
+# решают данные игры при загрузке (prop_groups), не список руками.
+
+def _group_lang(cat):
+    """Язык, текстом которого сводятся строки в свойство: английский (язык самой игры), а нет его в каталоге — первый по
+    алфавиту (у проверочного каталога бывает один русский слой)."""
+    packs = (cat or {}).get('lang') or {}
+    return 'en' if 'en' in packs else (sorted(packs)[0] if packs else None)
+
+
+def prop_groups(cat):
+    """Свойства игры из нескольких строк: {ключ строки: (ключи свойства по алфавиту)} — только у свойств, где строк больше
+    одной. Строки аффиксов (affix_lines) с одним текстом игры и одним числом чисел, из которых ни одна не меняет саму вещь
+    (local_…), — одно свойство. Пары «общая / local_…» (меткость, скорость атаки, шанс крита) — две строки: строка самой
+    вещи — другое по смыслу. Строка без текста ни с чем не сводится. Раз на каталог."""
+    if not cat:
+        return {}
+    cache = cat.get('_prop_groups')
+    if cache is None:
+        code = _group_lang(cat)
+        texts = ((((cat.get('lang') or {}).get(code) or {}).get('stats')) or {}) if code else {}
+        by = {}
+        for key, ids in affix_lines(cat).items():
+            if any(str(i).startswith('local_') for i in ids):
+                continue
+            shapes = texts.get(key)
+            if not shapes or not isinstance(shapes[0], str):
+                continue
+            by.setdefault((shapes[0], len(ids)), []).append(key)
+        cache = {}
+        for keys in by.values():
+            if len(keys) > 1:
+                keys = tuple(sorted(keys))
+                for k in keys:
+                    cache[k] = keys
+        cat['_prop_groups'] = cache
+    return cache
+
+
+def prop_keys(cat, key):
+    """Ключи строк свойства, в которое входит строка key (prop_groups); свойство из одной строки — (key,)."""
+    return prop_groups(cat).get(key) or (key,)
+
+
+def prop_main(cat, key):
+    """Основной ключ свойства строки key — тот, чей id свойства (prop_id) меньше всех по алфавиту: правило от порядка таблиц
+    игры не зависит («На #% больше урона от чар» — foci_mod_all_spell_damage_+%_final). Ни у одной строки свойства id нет —
+    первый ключ по алфавиту; свойство из одной строки — сам key."""
+    keys = prop_keys(cat, key)
+    if len(keys) == 1:
+        return key
+    named = sorted((pid, k) for k in keys for pid in [prop_id(cat, k)] if pid)
+    return named[0][1] if named else keys[0]
+
+
+def main_id(cat, sid):
+    """id свойства целиком: id любой строки свойства из нескольких (prop_ids) — id его основного ключа (prop_main);
+    любой другой id — как есть. Так план, где назван id любой из строк, читает свойство целиком."""
+    key = prop_ids(cat).get(sid) if cat and isinstance(sid, str) else None
+    if key is None or len(prop_keys(cat, key)) == 1:
+        return sid
+    return prop_id(cat, prop_main(cat, key)) or sid
+
+
+def prop_count(cat, keys):
+    """Сколько свойств игры в строках keys (строки одного свойства — одно)."""
+    return len({prop_main(cat, k) for k in keys})
+
+
+def whole_keys(cat, keys):
+    """Строки keys, где у каждого свойства — все его строки (prop_keys): недостающие встают за первой строкой свойства,
+    по алфавиту; порядок свойств — как в keys, повторов нет. Так запись своего стата называет свойство целиком, и файл
+    читает и программа, которая свойства из нескольких строк не знает."""
+    out = []
+    for k in keys:
+        for kk in prop_keys(cat, k):
+            if kk not in out:
+                out.append(kk)
+    return out
+
+
+def same_stats(cat, raw):
+    """План, где каждое свойство игры названо одним id (main_id): id любой строки свойства из нескольких — в списках статов
+    этапов и их слотов, в цели по стату и в «даёт» (целей маршрута и билда, вариантов награды) — становится id свойства;
+    два id одного свойства в одном списке — одна запись, первая (в «даёт» — первое число). id, который план назвал своим
+    статом (statDefs), не трогается: запись плана главнее. Менять нечего — тот же объект; иначе — новый план, исходный не
+    меняется (меняются копии затронутых частей). raw — как у stat_places (план, файл билда, присланные разделы)."""
+    if not isinstance(raw, dict) or not prop_groups(cat):
+        return raw
+    named = {d.get('id') for d in raw.get('statDefs') if isinstance(d, dict)} if isinstance(raw.get('statDefs'), list) else set()
+    changed = [False]
+
+    def to(sid):
+        if not isinstance(sid, str) or sid in named:
+            return sid
+        m = main_id(cat, sid)
+        if m != sid and m not in named:
+            changed[0] = True
+            return m
+        return sid
+
+    def one_list(seq, seen):
+        out = []
+        for x in seq:
+            sid = x.get('id') if isinstance(x, dict) else x
+            new = to(sid)
+            if isinstance(new, str) and new in seen:
+                changed[0] = True
+                continue
+            if isinstance(new, str):
+                seen.add(new)
+            out.append(dict(x, id=new) if isinstance(x, dict) and new != sid else new if new != sid else x)
+        return out
+
+    def stat_list(lst):
+        seen = set()
+        if isinstance(lst, dict):
+            return dict(lst, **{g: one_list(lst[g], seen) for g in STAT_GROUPS if isinstance(lst.get(g), list)})
+        if isinstance(lst, list):
+            return one_list(lst, seen)
+        return lst
+
+    def gives(d):
+        if not isinstance(d.get('gives'), dict):
+            return d
+        out = {}
+        for k, v in d['gives'].items():
+            m = to(k)
+            if m in out:
+                changed[0] = True
+                continue
+            out[m] = v
+        return dict(d, gives=out)
+
+    def goal(g):
+        if not isinstance(g, dict):
+            return g
+        g = gives(g)
+        if 'stat' in g:
+            g = dict(g, stat=to(g['stat']))
+        if isinstance(g.get('options'), list):
+            g = dict(g, options=[gives(o) if isinstance(o, dict) else o for o in g['options']])
+        return g
+
+    out = dict(raw)
+    if isinstance(raw.get('stages'), list):
+        stages = []
+        for st in raw['stages']:
+            if isinstance(st, dict):
+                st = dict(st)
+                if 'stats' in st:
+                    st['stats'] = stat_list(st['stats'])
+                if isinstance(st.get('slotStats'), dict):
+                    st['slotStats'] = {slot: stat_list(lst) for slot, lst in st['slotStats'].items()}
+            stages.append(st)
+        out['stages'] = stages
+    if isinstance(raw.get('goals'), list):
+        out['goals'] = [goal(g) for g in raw['goals']]
+    if isinstance(raw.get('route'), dict) and isinstance(raw['route'].get('goals'), list):
+        out['route'] = dict(raw['route'], goals=[goal(g) for g in raw['route']['goals']])
+    return out if changed[0] else raw
 
 
 def is_prop(cat, sid):
@@ -794,16 +980,32 @@ def def_alias(cat, d):
     return key if key is not None and prop_id(cat, key) != d['id'] else None
 
 
+def layers_of(ids):
+    """Запись таблицы статов по свойствам игры его строк (свой стат, свойство-стат): {ids} — свойства, что идут в стат
+    числом и складываются; есть строки-множители (is_more) — и {more, above}: они — слой more модели героя
+    (heromodel.totals), а число стата — на сколько процентов итог выше базы (ABOVE): (100 + сумма остальных) × произведение
+    (1 + множитель / 100) − 100. Значения одного свойства игры со всех источников складываются, разные свойства игры
+    перемножаются (жезл и фокус — два множителя)."""
+    ids = list(dict.fromkeys(ids))
+    rec = {'ids': [i for i in ids if not is_more(i)]}
+    more = [i for i in ids if is_more(i)]
+    if more:
+        rec['more'], rec['above'] = more, ABOVE
+    return rec
+
+
 def prop_record(cat, key):
-    """Запись таблицы статов для свойства игры — та же, что у своего стата из одной этой строки (ids; scale 0.5 у строки
-    «от # до #»: в стат идёт среднее; unit «%» у процентной; own), и line — ключ строки: «свойство игры, не стат автора»."""
-    ids = affix_lines(cat)[key]
-    rec = {'ids': list(dict.fromkeys(ids)), 'own': True}
-    if len(ids) == 2:
+    """Запись таблицы статов для свойства игры — та же, что у своего стата из этого свойства (layers_of: ids, у «больше» —
+    more и above; scale 0.5 у строки «от # до #»: в стат идёт среднее; unit «%» у процентной; own), и line — основной ключ
+    свойства (prop_main): «свойство игры, не стат автора». Свойство из нескольких строк — все его строки."""
+    lines = affix_lines(cat)
+    keys = [k for k in prop_keys(cat, key) if k in lines] or [key]
+    rec = dict(layers_of(i for k in keys for i in lines[k]), own=True)
+    if len(lines[key]) == 2:
         rec['scale'] = 0.5
     if is_percent(cat, key):
         rec['unit'] = '%'
-    rec['line'] = key
+    rec['line'] = prop_main(cat, key)
     return rec
 
 
@@ -1507,7 +1709,10 @@ def with_stats(cat, raw, refs=()):
     table = dict(cat['stats'].get('stats') or {})
     props = prop_ids(cat)
     named = {d.get('id') for d in raw if isinstance(d, dict)} if isinstance(raw, list) else set()
-    more = [sid for sid in dict.fromkeys(refs or ()) if isinstance(sid, str) and sid in props and sid not in table
+    # id любой строки свойства из нескольких — свойство целиком под одним id (main_id; план тем же правилом приводит
+    # same_stats)
+    refs = [sid if sid in named else main_id(cat, sid) for sid in refs or ()]
+    more = [sid for sid in dict.fromkeys(refs) if isinstance(sid, str) and sid in props and sid not in table
             and sid not in named]
     if not defs and not more:
         return cat, problems
@@ -1523,7 +1728,7 @@ def with_stats(cat, raw, refs=()):
             pack['statNames'][sid] = [name, name]
 
     def own_in(d):
-        rec = {'ids': list(dict.fromkeys(i for key in d['lines'] for i in known[key])), 'own': True}
+        rec = dict(layers_of(i for key in d['lines'] for i in known[key]), own=True)
         if all(len(known[key]) == 2 for key in d['lines']):
             rec['scale'] = 0.5
         if all(is_percent(cat, key) for key in d['lines']):

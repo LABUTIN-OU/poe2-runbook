@@ -654,14 +654,20 @@ button.pk-row.bz-fr{display:grid;padding:5px 10px;font-size:13px}
 .cr-card > .cfl{margin-top:10px}
 .cr-bad{color:var(--over-text);font-size:13px;margin:8px 0}
 /* «Возможные свойства» (работа «Возможные свойства», задание 1): карточка под «Верстаком» — что может появиться на его
-   предмете в префиксах и суффиксах от сфер, сущностей и очернения. Ряд выбора одной строкой: сторона — кнопки .tabs (одна
-   из двух), способы — «да / нет» квадратиком, как у целей, которые отмечают нажатием, на «Игре» (.chip.tick; заливка —
+   предмете в префиксах и суффиксах от сфер, сущностей и очернения и что встаёт в его гнёзда (задание 7). Ряд выбора одной
+   строкой: сторона — кнопки .tabs (одна из двух или трёх), способы (на «Гнёздах» — виды вставок) — «да / нет»
+   квадратиком, как у целей, которые отмечают нажатием, на «Игре» (.chip.tick; заливка —
    акцентом, как на макете 1Б). Строки — те же .cr-row / .cr-ls, что у списков «Крафта». Классы — с приставкой pm-: у
    страницы есть общие однословные классы (.st, .tt, .dot), они молча перекрашивают чужую разметку */
 #cr-pm .cr-head .pm-st{flex:1;min-width:0;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cr-pm.shut .cr-head{gap:14px}
-#cr-pm .pm-f{display:flex;align-items:center;gap:22px;margin-top:8px}
+#cr-pm .pm-f{display:flex;align-items:center;gap:16px;margin-top:8px}
 #cr-pm .pm-f .tabs{padding:0;min-height:0}
+/* сторона без свойств (задание 7: нет страницы весов, осквернён, уникальный — карточка открыта стороной «Гнёзда»): кнопка
+   не нажимается, без заметки; причина — один раз, серой строкой под рядом (.pm-why) */
+#cr-pm .pm-f .tabs button:disabled{cursor:default;color:var(--muted)}
+#cr-pm .pm-f .tabs button:disabled:hover{filter:none}
+#cr-pm .pm-why{margin-top:6px;font-size:13px;color:var(--muted)}
 #cr-pm .pm-tks{display:flex;gap:5px}
 #cr-pm .pm-tk{position:relative;flex:none;padding:6px 10px 6px 32px;border-radius:6px;border:1px solid var(--line);background:var(--card);
   color:var(--muted);font:inherit;font-size:14px;line-height:20px;white-space:nowrap;cursor:pointer}
@@ -1292,7 +1298,7 @@ button.sk-h:hover{background:var(--tile)}
    отступ; в окне надетого строка «＋» — во всю ширину подписи и текста */
 #cmp.cx .cx-step,.cxp .cx-step{--ii:22px;--im:5px;--pw:16px}
 #cmp.cx .cx-step .ing .cr-ri,.cxp .cx-step .ing .cr-ri{width:22px;height:22px;vertical-align:-6px;margin-right:5px}
-#cmp.cx .cx-tool.cx-mk,.cxp .cx-tool.cx-mk{padding-left:16px}
+#cmp.cx .cx-tool.cx-mk,.cxp .cx-tool.cx-mk,#cmp.cx .cx-out .cx-mn.cx-mk,.cxp .cx-out .cx-mn.cx-mk{padding-left:16px}
 #cmp.cx .cx-out.cx-add,.cxp .cx-out.cx-add,#cmp.cx .cx-out .cx-aw,.cxp .cx-out .cx-aw{margin-left:16px}
 #cmp.cx .cx-out.lab .cx-aw,.cxp .cx-out.lab .cx-aw{grid-column:1 / span 2}
 #cmp.cx .pline.cx-dec,.cxp .pline.cx-dec{box-shadow:inset 0 0 0 2px var(--text)}
@@ -4041,8 +4047,8 @@ function ingIcon(name, icons, f) {
 }
 // строка ингредиента; f — как ужать название (как у withIcons); o: plus — «＋» левее значка (в колонке слева), slot (по
 // умолчанию да) — держать место значка без картинки, bold — название жирным, tail — хвост после названия обычным весом
-// (готовый html), cls — свой класс строки, more — значки других названий в остатке строки (как у withIcons: средство из
-// одного ингредиента с хвостом)
+// (готовый html), head — то же перед названием (за значком: «на место «…»» японской фразы), cls — свой класс строки,
+// more — значки других названий в остатке строки (как у withIcons: средство из одного ингредиента с хвостом)
 function ingLine(name, icons, f, o) {
   o = o || {};
   const fit = f || (x => String(x == null ? '' : x));
@@ -4050,7 +4056,7 @@ function ingLine(name, icons, f, o) {
   const pic = x ? `<img class="cr-ri" src="/icons/${esc(x.icon)}.webp" alt="" data-hide>` : o.slot === false ? '' : '<i class="ing-e"></i>';
   const lead = (o.plus ? `<i class="ing-p">${ING_PLUS}</i>` : '') + pic;
   return `<span class="ing${pic ? ' ing-s1' : ''}${o.bold ? ' ing-b' : ''}${o.cls ? ' ' + o.cls : ''}">` +
-    (lead ? `<span class="ing-g">${lead}</span>` : '') +
+    (lead ? `<span class="ing-g">${lead}</span>` : '') + (o.head || '') +
     (o.more ? withIcons(name, (icons || []).filter(y => y !== x), f) : esc(fit(name))) +
     (o.tail ? `<span class="ing-t">${o.tail}</span>` : '') + '</span>';
 }
@@ -4302,8 +4308,12 @@ function cxWorn(cp, a, o) {
   // видом ингредиента, во всю ширину подписи и текста: «＋» у края, значок и название — под значком и названием средства;
   // своей подписью столбец не открывает
   const lab = (a.lines || []).some(r => r.label && !isAdd(r)), add = (a.lines || []).some(isAdd);
+  // шаг с гнездом «потом» (задание 6, макет 8; строка means): средство — строкой на ингредиент со значком, «＋» у следующих,
+  // обычным весом (тот же вид, что «потом» в «Улучшении надетого»: первым читается шаг «Дальше»); что даёт и шанс — своей
+  // строкой ниже
+  const mn = r => `<span class="cx-mn${ingParts(r.text) ? ' cx-mk' : ''}">${means(r.text, r.icons, null)}</span>`;
   const out = (a.lines || []).map(r => (isAdd(r) ? addLine(r, null, {bold: true, cls: 'cx-aw'})
-    : (lab ? `<span class="cx-l">${esc(r.label || '')}</span>` : '') + `<span${r.mut ? ' class="mut"' : ''}>${esc(r.text)}</span>`) +
+    : (lab ? `<span class="cx-l">${esc(r.label || '')}</span>` : '') + (r.means ? mn(r) : `<span${r.mut ? ' class="mut"' : ''}>${esc(r.text)}</span>`)) +
     `<b${r.mut ? ' class="mut"' : ''}>${cxOdds(r.odds)}</b>`).join('');
   // средство из нескольких ингредиентов — строкой на ингредиент (задание 41, means); есть «＋» — отступ под колонку «＋»
   const mk = add || (a.tool && ingParts(a.tool.text)) ? ' cx-mk' : '';
@@ -4332,13 +4342,19 @@ function craftPage() {
   // «Возможные свойства»: раскрыта ли карточка и какие способы отмечены — помнится между предметами и запусками (память
   // браузера); сторона — своя у каждого предмета (pmAt — его at: первая сторона со свободным местом); строка поиска —
   // пока страница открыта
-  const PM_OPEN = 'pmOpen', PM_MEANS = 'pmMeans';
+  const PM_OPEN = 'pmOpen', PM_MEANS = 'pmMeans', PM_KINDS = 'pmKinds';
   let pmOpen = false, pmMeans = {orb: true, ess: true, bone: true}, pmSide = 'P', pmAt, pmQuery = '';
+  // сторона «Гнёзда» (задание 7): какие виды вставок отмечены — помнится, как способы
+  let pmKinds = {rune: true, core: true, idol: true};
   try { pmOpen = localStorage.getItem(PM_OPEN) === '1'; } catch (err) { /* без памяти браузера — свёрнута */ }
   try {
     const m = JSON.parse(localStorage.getItem(PM_MEANS) || 'null');
     if (m && typeof m === 'object') pmMeans = {orb: m.orb !== false, ess: m.ess !== false, bone: m.bone !== false};
   } catch (err) { /* без памяти браузера — все три способа */ }
+  try {
+    const k = JSON.parse(localStorage.getItem(PM_KINDS) || 'null');
+    if (k && typeof k === 'object') pmKinds = {rune: k.rune !== false, core: k.core !== false, idol: k.idol !== false};
+  } catch (err) { /* без памяти браузера — все три вида */ }
   const RARITY = {normal: T('белый##редкость'), magic: T('синий##редкость'), rare: T('жёлтый##редкость')};
   const KIND = {next: 'k-next', hole: 'k-hole', yes: 'k-yes', no: 'k-no', keep: 'k-no', done: 'k-yes', wait: 'k-no', stop: 'k-no'};
   const line = c => (c ? `<div class="cfl ${c.hold === 'keep' ? 'k-yes' : c.hold === 'sell' ? 'k-no' : KIND[c.kind] || 'k-no'}"><div class="cft">${h(c.tag)}</div><div class="cfa">${withIcons(c.answer, c.step && c.step.icons)}</div>` +
@@ -4563,6 +4579,15 @@ function craftPage() {
       out += a ? ln(h(short(a.name)) + (a.tail ? h(glue(short(a.tail))) : ''), x.odds || '', x.mut ? 'mut' : '', plusIcon(a.icon))
         : ln((x.label ? `<span class="mut">${h(x.label)}</span> ` : '') + h(glue(x.text)), x.odds || '', x.mut ? 'mut' : '');
     }
+    // шаг с гнездом «потом» (задание 6): после строк шага — тем же видом, что «потом» подготовительного шага выше (средство
+    // строками ингредиентов; у руны на место руны «на место «…»» — серым, как у шага первым); под ним — что даёт и шанс
+    const af = u.after;
+    if (af) {
+      const [pa, pb] = af.swap ? aroundParts(af.swap.out) : ['', ''];
+      const mean = af.swap ? ingLine(af.swap.tool, af.icons, short, {more: true, head: pa, tail: pb}) : means(af.tool, af.icons, short);
+      out += ln(`<span class="ing-lab"><span class="mut">${h(T('потом'))}\u00a0</span><span class="ing-in">${mean}</span></span>`, '', '');
+      for (const x of af.lines || []) out += ln(h(glue(x.text)), x.odds || '', x.mut ? 'mut' : '');
+    }
     return row(what(u.icon, short(u.base), r.name), out);
   }
   const slotRows = () => { const s = D.slots || {}; return (s.change || []).concat(s.keep || []); };
@@ -4737,6 +4762,8 @@ function craftPage() {
   // получить, у каждого — свой значок в жёлобе и число в правой колонке (вариант Б макета, выбранный автором 16.12).
   // Свёрнута по умолчанию: строка состояния и «Показать»; предмет, с которым ничего не сделать, — причина словами, без
   // кнопки. Снятый способ убирает свои строки и свойства, у которых других способов не осталось; «Очернение» — и блок кости.
+  // Третья сторона — «Гнёзда» (задание 7, макет 9, утверждён автором 17.12; данные — modsref.socket_side со слоем героя):
+  // что встаёт в гнёзда предмета, у класса с гнёздами; у предмета без сторон свойств карточка открыта ею.
   const PM_DEAD = {empty: T('на «Верстаке» нет предмета'), unique: T('уникальный — изменить нельзя'),
     unidentified: T('не опознан — свойства скрыты'), corrupted: T('осквернён — изменить нельзя'),
     nodata: T('нет данных о свойствах этого предмета')};
@@ -4746,8 +4773,20 @@ function craftPage() {
   const PM_GRADE = {lesser: T('малая##сущность'), normal: T('обычная##сущность'), greater: T('большая##сущность'),
     perfect: T('совершенная##сущность')};
   const PM_BONE = {rib: T('Ребро'), jaw: T('Челюсть'), collar: T('Ключица'), cranium: T('Череп')};
-  // слова стороны у кнопки и в строке состояния: «свободно 2 из 3» или «мест нет»
+  const PM_SIDE = {P: T('Префиксы'), S: T('Суффиксы'), K: T('Гнёзда##предмета')};
+  // сторона «Гнёзда» (задание 7): ступени руны — словами игры («Малая руна пустыни»; Perfect у рун — «безупречная», у
+  // сущностей — «совершенная»), виды вставок с галочкой и группы под списком (вид без своего слова — типом из данных)
+  const PM_RUNE = {lesser: T('малая##руна'), normal: T('обычная##руна'), greater: T('большая##руна'), perfect: T('безупречная##руна')};
+  const PM_KIND = {rune: T('Руны'), core: T('Ядра душ'), idol: T('Идолы')};
+  const PM_GROUP = {rune: T('Другие руны'), core: T('Ядра душ'), idol: T('Идолы')};
+  // слова стороны в строке свёрнутой карточки и в подсказке кнопки: «свободно 2 из 3» или «мест нет»; заметка кнопки —
+  // короче, «свободно 2» (задание 7, дополнение 2: три стороны и галочки — одним рядом при 900 px; число без слова
+  // читалось бы и как «занято»)
   const pmRoom = (m, s) => (m.free[s] > 0 ? T('свободно {0} из {1}', m.free[s], m.room[s]) : T('мест нет'));
+  // «свободно 2»: слово — формой числа языка (по-французски «2 libres», «1 libre»), порядок — переводом рамки
+  const pmFree = n => (n > 0 ? T('{1} {0}##свободно', n, TN(n, 'свободно|свободно|свободно')) : T('мест нет'));
+  // у «Гнёзд» — свободных гнёзд из гнёзд предмета
+  const pmSockRoom = k => (k.free > 0 ? T('свободно {0} из {1}', k.free, k.have) : T('мест нет'));
   // числа строк свойства одной ступени — через «и»: «27–32% и +26–32»; диапазон не рвётся строкой (glue)
   function pmAnd(v) {
     const xs = (v || []).filter(Boolean).map(glue);
@@ -4853,14 +4892,98 @@ function craftPage() {
     }
     return out + '</div>';
   }
-  // ряд выбора: сторона — одна из двух (у кнопки — места стороны, а пока в поиске есть текст — «найдено N»), способы —
-  // «да / нет» квадратиком
+  // --- сторона «Гнёзда» (задание 7): что встаёт в гнёзда предмета; строка — свойство, справа — роды вставок, что его дают
+  // вид отмечен (у вида без галочки — всегда)
+  const pmKindOn = kind => !(kind in PM_KIND) || pmKinds[kind];
+  // текст строки для поиска: тип свойства и названия показанных вставок (род и его ступени)
+  function pmKText(r) {
+    const parts = r.shape.slice();
+    for (const x of r.lines) if (pmKindOn(x.kind)) parts.push(x.name, ...x.grades.map(g => g.name));
+    return parts.filter(Boolean).join('\n').toLowerCase();
+  }
+  // строки стороны, что видны: вид хоть одной вставки строки отмечен, текст поиска — в типе или в названии вставки
+  const pmKRows = (k, q) => k.rows.filter(r => r.lines.some(x => pmKindOn(x.kind)) && (!q || pmKText(r).includes(q)));
+  // ступень словами и числами: «большая 16%»; у вставки без ступеней — только числа, у вставки-текста — ничего
+  const pmStep = g => [g.g ? PM_RUNE[g.g] : '', pmAnd(g.v)].filter(Boolean).join(' ');
+  // род вставки: что герою уже падает — старшая жирным, младшие серым (как ступени сферы), предел — хвостом после тире;
+  // ниже серой линией «выше: …» — ступени, что ещё не падают, от ближней к дальней (у падающей в зонах — где начнёт); герою
+  // вставить нечего — вся линия серая: ступени, где начнёт, предел
+  function pmKLine(x) {
+    const now = x.grades.filter(g => g.now), more = x.grades.filter(g => !g.now).reverse();
+    const lim = x.grades.map(g => g.limit).find(Boolean), icon = pmPic((now[0] || {}).icon || x.icon);
+    const steps = list => pmDots(list.map(g => h(pmStep(g))).filter(Boolean));
+    if (!now.length) {
+      const tail = [...new Set(more.map(g => g.where).filter(Boolean))].concat(lim ? [T('максимум {0}', lim)] : []);
+      const vals = steps(more);
+      return ln(pmName(x) + (vals ? ': ' + vals : '') + (tail.length ? h(' — ' + tail.join(' · ')) : ''), '', 'mut', icon);
+    }
+    const head = pmStep(now[0]);
+    let out = ln(pmName(x) + (head ? ': ' + `<b>${h(head)}</b>` : '') + now.slice(1).map(g => `<span class="pm-lo"> · ${h(pmStep(g))}</span>`).join('') +
+      (lim ? h(' — ' + T('максимум {0}', lim)) : ''), '', '', icon);
+    if (more.length) out += ln(fill(T('выше: {0}', '\u0001'), pmDots(more.map(g => h(pmStep(g) + (g.where ? ' — ' + g.where : ''))))), '', 'mut');
+    return out;
+  }
+  function pmKRow(r) {
+    const left = `<span class="w"><span class="nm">${r.shape.map(x => `<b>${h(x)}</b>`).join('')}</span></span>`;
+    const lines = r.lines.filter(x => pmKindOn(x.kind));
+    return row(left, lines.map(pmKLine).join(''), lines.some(x => x.grades.some(g => g.now)) ? '' : 'dim');
+  }
+  // заголовок — откуда берётся место: Сфера астромантии добавит гнездо («до N» предмету без гнёзд, «ещё N» к имеющимся; не
+  // падает герою — где начнёт), добавить нельзя и свободных нет — «мест нет»; список — что падает в зонах обычным
+  // предметом; под ним — «Безупречные руны» (есть такая ступень в списке), потом группы видов вне списка зон: откуда
+  // берутся — один раз, справа в подзаголовке группы (у ядер душ — их зона, у прочих — «нет данных о выпадении»)
+  function pmKBody(m) {
+    const k = m.sockets, q = pmQuery.trim().toLowerCase(), rows = pmKRows(k, q), o = k.orb;
+    let right = '';
+    if (k.add > 0 && o) {
+      right = fill(T('гнездо добавит {0}', '\u0001'), pmPic(o.icon) + pmName(o)) +
+        h(' · ' + (k.have ? T('ещё {0}', k.add) : T('до {0}', k.add)) + (o.where ? ' — ' + o.where : ''));
+    } else if (!(k.free > 0)) right = h(T('мест нет'));
+    const main = rows.filter(r => r.group === 'zone');
+    let out = `<div class="pm-sub pm-top"><span><b>${h(T('Гнёзда##предмета'))}</b></span><span>${right}</span></div>` +
+      '<div class="cr-list pm-list">' + (main.length ? main.map(pmKRow).join('') : `<div class="cr-none">${h(T('ничего не найдено'))}</div>`) + '</div>';
+    if (k.made && main.some(r => r.lines.some(x => pmKindOn(x.kind) && x.grades.some(g => g.made)))) {
+      const by = k.made.by;
+      const left = `<span class="w">${pic(by.icon, 'cr-bi')}<span class="nm"><b>${pmName(by)}</b><small>${h(T('на большую руну в гнезде'))}</small></span></span>`;
+      out += `<div class="pm-sub"><span><b>${h(T('Безупречные руны'))}</b></span><span></span></div>` +
+        `<div class="cr-list pm-list">${row(left, ln(h(T('большая руна становится безупречной')), '', ''))}</div>`;
+    }
+    // группы: другие руны, ядра душ, идолы — своим словом; виды без слова игры (глаза Бездны у доспехов, «Осколок Ворона» у
+    // шлема — по данным) — одной группой «Другое» (дополнение 2: слова вида — только из игры)
+    const groups = [];
+    for (const kind of k.kinds) {
+      const name = PM_GROUP[kind] || T('Другое');
+      let g = groups.find(x => x.name === name);
+      // откуда берётся: ядра душ — их зона (правило dropZones); у прочих данных о выпадении нет (дополнение 5, п. 3: «в зонах
+      // не падают» было утверждением, а идолы падают с особых монстров в зонах)
+      if (!g) groups.push(g = {name, kinds: [], note: k.only[kind] ? T('только зона «{0}»', k.only[kind]) : T('нет данных о выпадении')});
+      g.kinds.push(kind);
+    }
+    for (const g of groups) {
+      const list = rows.filter(r => g.kinds.includes(r.group));
+      if (!list.length) continue;
+      out += `<div class="pm-sub"><span><b>${h(g.name)}</b></span><span>${h(g.note)}</span></div>` +
+        `<div class="cr-list pm-list">${list.map(pmKRow).join('')}</div>`;
+    }
+    return out;
+  }
+  // ряд выбора: сторона — одна из двух или трёх (у кнопки — «свободно N» или «мест нет», полный вид «свободно N из M» — в
+  // подсказке; пока в поиске есть текст — «найдено N»; у предмета без сторон свойств «Префиксы» и «Суффиксы» не нажимаются,
+  // без заметки — причина одной серой строкой под рядом); способы на сторонах свойств и виды вставок на «Гнёздах» — «да /
+  // нет» квадратиком
   function pmBar(m) {
-    const q = pmQuery.trim().toLowerCase();
-    const sides = ['P', 'S'].map(s => `<button type="button" data-pm="side" data-pms="${s}"${pmSide === s ? ' class="on"' : ''}>` +
-      `${h(s === 'P' ? T('Префиксы') : T('Суффиксы'))}<span class="cnt">${h(q ? T('найдено {0}', pmRows(m, s, q).length) : pmRoom(m, s))}</span></button>`).join('');
-    const ticks = [['orb', T('Сферы')], ['ess', T('Сущности')], ['bone', T('Очернение')]].map(([k, w]) =>
-      `<button type="button" class="pm-tk${pmMeans[k] ? ' on' : ''}" aria-pressed="${pmMeans[k] ? 'true' : 'false'}" data-pm="mean" data-pmm="${k}">${h(w)}</button>`).join('');
+    const q = pmQuery.trim().toLowerCase(), k = m.sockets;
+    const note = s => (q ? T('найдено {0}', s === 'K' ? pmKRows(k, q).length : pmRows(m, s, q).length) : pmFree(s === 'K' ? k.free : m.free[s]));
+    const sides = (k ? ['P', 'S', 'K'] : ['P', 'S']).map(s => {
+      const off = m.closed && s !== 'K';
+      return `<button type="button" data-pm="side" data-pms="${s}"${pmSide === s ? ' class="on"' : ''}` +
+        (off ? ' disabled>' : ` title="${h(s === 'K' ? pmSockRoom(k) : pmRoom(m, s))}">`) + h(PM_SIDE[s]) +
+        (off ? '' : `<span class="cnt">${h(note(s))}</span>`) + '</button>';
+    }).join('');
+    const tick = (on, attr, w) => `<button type="button" class="pm-tk${on ? ' on' : ''}" aria-pressed="${on ? 'true' : 'false'}" ${attr}>${h(w)}</button>`;
+    const ticks = pmSide === 'K'
+      ? k.kinds.filter(x => x in PM_KIND).map(x => tick(pmKinds[x], `data-pm="kind" data-pmk="${x}"`, PM_KIND[x])).join('')
+      : [['orb', T('Сферы')], ['ess', T('Сущности')], ['bone', T('Очернение')]].map(([x, w]) => tick(pmMeans[x], `data-pm="mean" data-pmm="${x}"`, w)).join('');
     return `<div class="tabs">${sides}</div><div class="pm-tks">${ticks}</div>`;
   }
   // список выбранной стороны: заголовок — сторона и «шанс у [значок] Сферы …» (у стороны без мест — «мест нет»), строки,
@@ -4883,17 +5006,28 @@ function craftPage() {
     if (m.dead) return shut([m.base, PM_DEAD[m.dead]].filter(Boolean).join(' · '), false);
     if (m.at !== pmAt) {
       pmAt = m.at;
-      pmSide = m.free.P > 0 || !(m.free.S > 0) ? 'P' : 'S';
+      // у предмета без сторон свойств (нет страницы весов, осквернён, уникальный) карточка открыта стороной «Гнёзда»
+      pmSide = m.closed ? 'K' : m.free.P > 0 || !(m.free.S > 0) ? 'P' : 'S';
     }
-    if (!pmOpen) return shut([m.base, T('префиксы: {0}', pmRoom(m, 'P')), T('суффиксы: {0}', pmRoom(m, 'S'))].filter(Boolean).join(' · '), true);
+    if (pmSide === 'K' && !m.sockets) pmSide = 'P';
+    const k = m.sockets;
+    // строка свёрнутой карточки — короткий вид у всех предметов, как заметка кнопки: «свободно 2» (задание 7, дополнения 2 и
+    // 5); полный вид «свободно 2 из 3» — подсказка кнопки
+    const room = s => pmFree(m.free[s]);
+    // у предмета без сторон свойств — только «гнёзда: …» (причина — серой строкой под рядом раскрытой карточки;
+    // дополнение 4)
+    const state = [m.base].concat(m.closed ? [] : [T('префиксы: {0}', room('P')), T('суффиксы: {0}', room('S'))],
+      k ? [T('гнёзда: {0}', pmFree(k.free))] : []);
+    if (!pmOpen) return shut(state.filter(Boolean).join(' · '), true);
     // шапка — как у «Верстака»: рисунок, база предмета (английское название — в подсказке), редкость, уровень, надет ли
     const t = D.table && D.table.at === m.at ? D.table : null;
     const meta = [RARITY[m.rarity] || '', m.ilvl ? T('ур. предмета {0}', m.ilvl) : '', t && t.worn ? (t.jewel ? T('вставлен') : T('надет')) : ago(m.at)].filter(Boolean).join(' · ');
     return head.replace('%s', '') + `<button type="button" class="mini" data-pm="shut">${h(T('Скрыть'))}</button></div>` +
       `<div class="cr-item">${pic(m.icon, 'cr-ii')}<div class="cr-in"><b${m.baseEn && m.baseEn !== m.base ? ` title="${h(m.baseEn)}"` : ''}>${h(m.base)}</b>` +
       `<span>${h(meta)}</span></div></div><div class="pm-f" id="pm-f">${pmBar(m)}</div>` +
+      (m.closed ? `<div class="pm-why">${h(PM_DEAD[m.closed])}</div>` : '') +
       `<input class="pm-q" id="pm-q" type="search" autocomplete="off" placeholder="${h(T('Найти свойство'))}" aria-label="${h(T('Найти свойство'))}" value="${h(pmQuery)}">` +
-      `<div id="pm-body">${pmBody(m)}</div></section>`;
+      `<div id="pm-body">${pmSide === 'K' ? pmKBody(m) : pmBody(m)}</div></section>`;
   }
 
   // --- страница -------------------------------------------------------------------------------------------------------
@@ -4939,10 +5073,13 @@ function craftPage() {
       pmOpen = k === 'open';
       try { localStorage.setItem(PM_OPEN, pmOpen ? '1' : ''); } catch (err) { /* без памяти браузера — до перезагрузки */ }
     } else if (k === 'side') {
-      pmSide = b.dataset.pms === 'S' ? 'S' : 'P';
+      pmSide = b.dataset.pms === 'S' ? 'S' : b.dataset.pms === 'K' ? 'K' : 'P';
     } else if (k === 'mean' && b.dataset.pmm in pmMeans) {
       pmMeans[b.dataset.pmm] = !pmMeans[b.dataset.pmm];
       try { localStorage.setItem(PM_MEANS, JSON.stringify(pmMeans)); } catch (err) { /* без памяти браузера — до перезагрузки */ }
+    } else if (k === 'kind' && b.dataset.pmk in pmKinds) {
+      pmKinds[b.dataset.pmk] = !pmKinds[b.dataset.pmk];
+      try { localStorage.setItem(PM_KINDS, JSON.stringify(pmKinds)); } catch (err) { /* без памяти браузера — до перезагрузки */ }
     }
     draw();
   });
@@ -4953,7 +5090,7 @@ function craftPage() {
     pmQuery = e.target.value;
     const bar = $('pm-f'), body = $('pm-body');
     if (bar) bar.innerHTML = Q(pmBar(D.mods));
-    if (body) body.innerHTML = Q(pmBody(D.mods));
+    if (body) body.innerHTML = Q(pmSide === 'K' ? pmKBody(D.mods) : pmBody(D.mods));
   });
   // свойства с одним местом числа (задание 2) — для рядов окна сравнения на «Верстаке» (cxLine, fillOf)
   const took = d => { D = d; takeFill(D && D.statFill); };
@@ -5485,8 +5622,12 @@ const PASS_SRC = {prefix: T('префикс'), suffix: T('суффикс'), impl
 function statChips(st, skip, cls) {
   const rows = st && st.rows ? st.rows.filter(r => !skip || !skip.has(r.id)) : [];
   if (!rows.length) return '';
-  // источник, которого страница не знает, не пишется словом программы — только число
-  const tip = r => r.name + ': ' + r.parts.map(p => `${p.v}${r.unit}${PASS_SRC[p.src] ? ' ' + PASS_SRC[p.src] : ''}`).join(' + ');
+  // источник, которого страница не знает, не пишется словом программы — только число. Среди частей стата есть «больше»
+  // (часть more: число стата не сумма частей — правило «больше умножает») — части строками игры с источником через « · »
+  // (решение автора 16.12, вариант Б): «50% увеличение урона от чар — руны · На 54% больше урона от чар — префикс»
+  const tip = r => r.name + ': ' + (r.parts.some(p => p.more)
+    ? r.parts.map(p => `${p.line || p.text || p.v + r.unit}${PASS_SRC[p.src] ? ' — ' + PASS_SRC[p.src] : ''}`).join(' · ')
+    : r.parts.map(p => `${p.v}${r.unit}${PASS_SRC[p.src] ? ' ' + PASS_SRC[p.src] : ''}`).join(' + '));
   // свойство игры с одним местом числа (задание 2): одна строка предмета — она сама, как её пишет игра («41(35-44)%
   // увеличение урона от чар»), без названия с «#»; несколько (префикс и руна) — сумма на месте числа, части — в подсказке
   const chip = r => {

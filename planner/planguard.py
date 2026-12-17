@@ -266,7 +266,10 @@ ROUTE = record({
 
 # --- билд -------------------------------------------------------------------------------------------------
 HERO = record({'class': text(60), 'ascendancy': text(60)})
-STAT_DEF = record({'id': pattern(STAT), 'name': text(60), 'short': text(20), 'lines': items(pattern(LINE), 12)},
+# строк у своего стата: свойств в нём — до 12 (gamedata.MAX_STAT_LINES считает свойства), а свойство игры бывает из
+# нескольких строк с одним текстом («На #% больше урона от чар» — жезл, посох, фокус: запись называет все) — без знания
+# игры граница берёт с запасом: до четырёх строк на свойство
+STAT_DEF = record({'id': pattern(STAT), 'name': text(60), 'short': text(20), 'lines': items(pattern(LINE), 12 * 4)},
                   need=('id',))
 WEAR = record({'from': step_ref, 'until': step_ref, 'classes': items(text(60), 40), 'kind': pattern(WORD)})
 SLOT = record({'id': pattern(SHORT_ID), 'name': text(60), 'wear': items(WEAR, 20), 'classes': items(text(60), 40),

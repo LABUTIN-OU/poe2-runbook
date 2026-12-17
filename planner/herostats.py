@@ -714,16 +714,18 @@ def upgrade_stages(cat, plan, tree_lines=None):
     return out
 
 
-def unit_of(table, sid, slot, ilvl=None, own=False):
+def unit_of(table, sid, slot, ilvl=None, own=False, more=False):
     """Лучший аффикс стата, какой бывает на этом слоте на вещи уровня ilvl (верх его диапазона): мера
     «одного аффикса». Свойства, меняющие саму вещь, не в счёт — их мера другая (см. compare). Слот стат
     аффиксом не несёт (холод с руны на щите, штраф скорости доспеха) — мера с того слота, где аффикс
     крупнее всего; own — только свой слот: чужая мера не годится как «лучшее, что тут бывает».
+    Строка «больше» (slotstats.carriers: more) прибавляет не своё число, а долю итога героя — её мера своя
+    (more_unit); more — брать и её числом строки (карточка слота: число вещи против лучшего, что бывает).
     None — меры нет."""
     def best(found):
         top = 0
         for a in (found or {}).get('affix') or []:
-            if a['local'] or not a['steps']:
+            if a['local'] or not a['steps'] or (a.get('more') and not more):
                 continue
             ok = [st for st in a['steps'] if ilvl is None or st[0] <= ilvl] or a['steps'][:1]
             top = max(top, ok[-1][2] or 0)
@@ -739,6 +741,19 @@ def inc_unit(table, sid, slot, ilvl=None):
     top = 0
     for a in (((table.get(sid) or {}).get(slot) or {}).get('inc') or []):
         if not a['steps']:
+            continue
+        ok = [st for st in a['steps'] if ilvl is None or st[0] <= ilvl] or a['steps'][:1]
+        top = max(top, ok[-1][2] or 0)
+    return top or None
+
+
+def more_unit(table, sid, slot, ilvl=None):
+    """Лучшее «больше» стата, какое бывает аффиксом на этом слоте («На #% больше урона от чар» на посохе), — верх ступени
+    на вещи уровня ilvl (slotstats.carriers: affix с more). Мера в числах героя — итог героя × это число / 100 (compare).
+    None — на слоте такого аффикса нет."""
+    top = 0
+    for a in (((table.get(sid) or {}).get(slot) or {}).get('affix') or []):
+        if not a.get('more') or not a['steps']:
             continue
         ok = [st for st in a['steps'] if ilvl is None or st[0] <= ilvl] or a['steps'][:1]
         top = max(top, ok[-1][2] or 0)
@@ -861,6 +876,8 @@ def on_base(cat, under, under_p, item, p):
         for part in ps:
             if of_base(sid, part) and part['src'] != 'property':
                 parts.setdefault(sid, []).append(part)
+    layered = ([x for x in p.get('layered') or () if x['src'] not in ('implicit', 'base')]
+               + [x for x in under_p.get('layered') or () if x['src'] in ('implicit', 'base')])
     base = item_base(cat, under)
     quality = 1 + (under_p.get('props') or {}).get('quality', 0) / 100.0
     for sid in guard:
@@ -876,11 +893,21 @@ def on_base(cat, under, under_p, item, p):
             v = (sum(own) + loc.get('flat', 0)) * (1 + loc.get('pct', 0) / 100.0)
         if v:
             parts.setdefault(sid, []).append({'v': _num(v), 'src': 'property', 'text': None})
-    return {'stats': {sid: _num(sum(x['v'] for x in ps)) for sid, ps in parts.items()}, 'parts': parts,
-            'props': under_p.get('props') or {}, 'local': {},
-            # проценты героя на вещи («12% увеличение максимума ЭЩ») — её аффиксы, не база: остаются её
-            'layered': [x for x in p.get('layered') or () if x['src'] not in ('implicit', 'base')]
-                       + [x for x in under_p.get('layered') or () if x['src'] in ('implicit', 'base')]}
+    out = {'stats': {sid: _num(sum(x['v'] for x in ps)) for sid, ps in parts.items()}, 'parts': parts,
+           'props': under_p.get('props') or {}, 'local': {},
+           # проценты героя на вещи («12% увеличение максимума ЭЩ») — её аффиксы, не база: остаются её
+           'layered': layered}
+    return _above(out, p, under_p)
+
+
+def _above(out, *passports):
+    """Паспорт, собранный из других (on_base, base_only): статы с «больше» (itemstats.restat) — тем же правилом, что у
+    паспорта вещи."""
+    above = sorted({sid for x in passports for sid in (x or {}).get('above') or ()})
+    if above:
+        out['above'] = above
+        itemstats.restat(out, out['stats'])
+    return out
 
 
 def base_only(cat, item, p):
@@ -899,9 +926,9 @@ def base_only(cat, item, p):
                 v = base_value(cat, sid, item, base, p)
                 if v:
                     parts.setdefault(sid, []).append({'v': v, 'src': 'property', 'text': None})
-    return {'stats': {sid: _num(sum(x['v'] for x in ps)) for sid, ps in parts.items()}, 'parts': parts,
-            'props': p.get('props') or {}, 'local': {},
-            'layered': [x for x in p.get('layered') or () if x['src'] in ('implicit', 'base')]}
+    return _above({'stats': {sid: _num(sum(x['v'] for x in ps)) for sid, ps in parts.items()}, 'parts': parts,
+                   'props': p.get('props') or {}, 'local': {},
+                   'layered': [x for x in p.get('layered') or () if x['src'] in ('implicit', 'base')]}, p)
 
 
 def kind_stats(cat, tags):
@@ -995,39 +1022,48 @@ def stat_changes(p1, p2):
 
 def passport_sums(passports):
     """Суммы статов по паспортам вещей. Штраф базы (скорость у доспеха и щита) умножается на прибавки,
-    а не складывается: (1 − 5%) × (1 + 30%) − 1 = 23,5%."""
-    sums, base = {}, {}
+    а не складывается: (1 − 5%) × (1 + 30%) − 1 = 23,5%. Стат с «больше» (паспорт: above) — по правилу числа стата
+    (itemstats.above_value): строки, что складываются, со всех вещей и их «больше»."""
+    return _sums_more(_sums_start(passports), ())
+
+
+def _more_sums(more, passports):
+    """«Больше» статов с above по паспортам: {стат: {свойство игры: сумма}} — добавляет в more и возвращает его."""
     for p in passports:
-        for sid, parts in p['parts'].items():
-            for part in parts:
-                bucket = base if part['src'] == 'base' else sums
-                bucket[sid] = bucket.get(sid, 0) + part['v']
-    for sid, pen in base.items():
-        sums[sid] = round(((1 + pen / 100.0) * (1 + sums.get(sid, 0) / 100.0) - 1) * 100, 1)
-    return sums
+        for sid in p.get('above') or ():
+            got = more.setdefault(sid, {})
+            for k, v in itemstats.more_of(p, sid).items():
+                got[k] = got.get(k, 0) + v
+    return more
 
 
 def _sums_start(passports):
-    """Начало passport_sums: суммы и штрафы базы по паспортам, ещё без шага штрафа (его делает _sums_more)."""
+    """Начало passport_sums: суммы, штрафы базы и «больше» по паспортам, ещё без шага штрафа и правила «больше» (их делает
+    _sums_more)."""
     sums, base = {}, {}
     for p in passports:
         for sid, parts in p['parts'].items():
             for part in parts:
                 bucket = base if part['src'] == 'base' else sums
                 bucket[sid] = bucket.get(sid, 0) + part['v']
-    return sums, base
+    return sums, base, _more_sums({}, passports)
 
 
 def _sums_more(acc, passports):
     """passport_sums(те, что в начале acc, + passports) — те же сложения в том же порядке."""
     sums, base = dict(acc[0]), dict(acc[1])
+    more = {sid: dict(v) for sid, v in (acc[2] if len(acc) > 2 else {}).items()}
     for p in passports:
         for sid, parts in p['parts'].items():
             for part in parts:
                 bucket = base if part['src'] == 'base' else sums
                 bucket[sid] = bucket.get(sid, 0) + part['v']
+    _more_sums(more, passports)
     for sid, pen in base.items():
         sums[sid] = round(((1 + pen / 100.0) * (1 + sums.get(sid, 0) / 100.0) - 1) * 100, 1)
+    for sid, by in more.items():
+        if by:
+            sums[sid] = itemstats.above_value(sums.get(sid, 0), by)
     return sums
 
 
@@ -1136,7 +1172,9 @@ def affix_bar(cat, table, want, where, slot, item, ilvl=None):
     by_game = {}
     for w in want:
         t = table[w['id']]
-        for gid in (t.get('ids') or []) + (t.get('local') or []) + (sorted(itemstats.stat_feeds(cat).get(w['id']) or ()) if jewel else []):
+        # строка «больше» стата с above (свой стат, свойство-стат) — тоже его строка на вещи
+        mine = (t.get('ids') or []) + (t.get('local') or []) + ((t.get('more') or []) if t.get('above') else [])
+        for gid in mine + (sorted(itemstats.stat_feeds(cat).get(w['id']) or ()) if jewel else []):
             by_game.setdefault(gid, w['id'])
     idx = itemstats.line_index(cat, item.get('lang'))
     tags = item.get('tags') or []
@@ -1226,7 +1264,9 @@ def slot_item(cat, plan, slot, key, worn, extra, ilvl=None, lang='ru', hero=None
         cap = w.get('cap', st.get('cap'))
         if tot is not None and 'cap' not in w and (tot.get(sid) or {}).get('cap') is not None:
             cap = tot[sid]['cap']
-        top = None if _own(st, p) else unit_of(where, sid, slot, ilvl, own=True)
+        # число вещи против лучшего, что бывает на слоте одной строкой: у стата с «больше» — и строкой «больше» (число
+        # вещи у такого стата — по его правилу, itemstats.above_value: одна строка «больше» — её число)
+        top = None if _own(st, p) else unit_of(where, sid, slot, ilvl, own=True, more=True)
         ln = {'id': sid, 'value': _num(v), 'unit': st.get('unit') or '', 'cap': cap, 'top': top,
               'q': round(min(1.0, v / float(top)), 2) if top and v > 0 else None, 'missing': scarce and not v}
         if pct:
@@ -1634,11 +1674,15 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             unit = own_measure(sid) if own else unit_of(where, sid, slot, ilvl)
             if model and cap is None and ha is not None:
                 # та же мера в числах героя: лучший плоский аффикс — с «увеличениями» героя (и вещи этого класса, если
-                # стат — её собственное число), лучший процент на этом слоте — от плоской суммы героя; больший из них
+                # стат — её собственное число), лучший процент на этом слоте — от плоской суммы героя, лучшее «больше»
+                # на этом слоте — от всего итога героя (плоское с базой стата × множитель: столько прибавит ещё один
+                # множитель); больший из них
                 t = tot_now[sid]
                 factor = t['mult'] * ((1 + t['from'].get(cls_new or cls_old, 0) / 100.0) if own else 1)
                 top_pct = inc_unit(where, sid, slot, ilvl)
-                cands = [x for x in ((unit or 0) * factor, (top_pct or 0) * t['flat'] * t['more'] / 100.0) if x > 0]
+                top_more = more_unit(where, sid, slot, ilvl)
+                cands = [x for x in ((unit or 0) * factor, (top_pct or 0) * t['flat'] * t['more'] / 100.0,
+                                     (top_more or 0) * t['flat'] * t['mult'] / 100.0) if x > 0]
                 unit = max(cands) if cands else None
             if eff_unit is not None:
                 unit = eff_unit
