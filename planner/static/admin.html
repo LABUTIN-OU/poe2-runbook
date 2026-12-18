@@ -2115,7 +2115,8 @@ function statInfo(id) {
   if (p.prop) lines.unshift(T('число самого предмета «') + p.prop + '»');
   const note = [p.half ? T('из двух чисел строки берётся среднее') : '', p.base ? T('считается и скрытый штраф базы (доспех, щит)') : '',
     p.cap ? T('выше {0} не ценится', p.cap) : '', p.penalty ? T('минус штраф за пройденные акты') : '',
-    p.void ? T('не в счёт при узле дерева «') + p.void.join('», «') + '»' : ''].filter(Boolean).join(' · ');
+    p.void ? T('не в счёт при узле дерева «') + p.void.join('», «') + '»' : '',
+    p.apart ? T('в «{0}» не входит', p.apart) : ''].filter(Boolean).join(' · ');
   // layers — строки, которые стат считает слоем модели героя («увеличение», от фокуса в руках, предел): ими стат тоже
   // считает вещь — поле добавления стата помечает их «уже в стате», как строки числа
   return {lines, layers: p.layers || [], note};
@@ -2304,6 +2305,7 @@ function limSpan(i, id, cap) {
   if (!L) return '';
   const w = L.value == null ? T('предел не известен') : L.kind === 'reserve'
     ? (L.value ? T('до {0} по умениям', L.value) : T('умения дух не занимают'))
+    : L.kind === 'charms' ? (L.value ? T('до {0} по оберегам плана', L.value) : T('оберегов в плане нет'))
     : (L.value ? T('до {0} · требования', L.value) : T('требований нет'));
   return `<span class="slim" title="${esc(LIM_TIP)}">${esc(w)}</span>`;
 }
@@ -2312,6 +2314,11 @@ function limSpan(i, id, cap) {
 function limLines(i, id) {
   const L = limOf(i, id);
   if (!L) return '';
+  if (L.kind === 'charms') {
+    // ячейки оберегов: предел — сколько оберегов план хочет носить сразу (цели «Оберегов» периода в ходу)
+    return `<div class="snote">${esc(L.value ? T('предел — сколько оберегов план хочет носить сразу на шаге «{0}»', stepName(L.step))
+      : T('оберегов в плане нет'))}</div>`;
+  }
   const nm = x => showName(x.what);
   // эффективность удержания с дерева: одна у всех — строкой внизу, разная — у каждого умения
   const effs = [...new Set(L.parts.filter(p => p.eff).map(p => p.eff))];
@@ -2428,14 +2435,18 @@ function slotStatRow(i, s) {
   const st = S.stages[i], own = (st.slotStats || {})[s.id], key = st.id + '|' + s.id, ref = esc(i + '|' + s.id);
   const isOpen = own ? !closedOwn.has(key) : openCommon.has(key), ask = asked === 'own:' + key;
   const v = svOf(i), view = v && v.lists ? v.lists[s.id] : null;
+  // общий список, из которого слоту ничего не достаётся, — словами (правило всех мест: на этом слоте ничего не ищут)
+  const none = !own && view && !GROUPS.some(g => (view[g] || []).length);
+  const flask = (D.flaskPlaces || []).includes(s.id);
   const box = !isOpen ? '' : own
     ? `<div class="sbox">${GROUPS.some(g => own[g].length) ? '' : `<div class="sempty">${T('пусто — на этом слоте ничего не ищем')}</div>`}` +
       `<div data-strows="${ref}">${listHtml(i, s.id)}</div>` +
-      `<div class="row">${pickField('own', i + '|' + s.id, T('Добавить стат: название или свойство игры — что бывает на слоте «{0}»…', s.name || s.id))}</div></div>`
+      `<div class="row">${pickField('own', i + '|' + s.id, flask ? T('Добавить стат — что бывает на слоте «{0}»…', s.name || s.id)
+        : T('Добавить стат: название или свойство игры — что бывает на слоте «{0}»…', s.name || s.id))}</div></div>`
     : `<div class="sbox common" data-cmpview="${ref}">${view ? cmpGrid(Object.assign({lowered: v.lowered}, view)) : `<div class="sempty">${T('считается…')}</div>`}</div>`;
   return `<div class="sslot"><button class="ssn" data-sso="${esc(key)}" title="${esc(own ? T('Свой список слота: показать или свернуть') : T('Что из общего списка достаётся этому слоту'))}">` +
     `<span class="car">${isOpen ? '▾' : '▸'}</span>${esc(s.name || s.id)}</button>` +
-    `<span class="sst${own ? ' own' : ''}">${own ? T('свой список') : T('общий список')}</span><span class="fill"></span>` +
+    `<span class="sst${own ? ' own' : ''}">${own ? T('свой список') : none ? T('общий список — на этом слоте из него ничего нет') : T('общий список')}</span><span class="fill"></span>` +
     `<span class="ssw"><button class="kind${own ? '' : ' on'}${ask ? ' ask' : ''}" data-ssk="${ref}|common" ` +
     `title="${esc(T('Слот берёт общий список этапа'))}">${ask ? T('точно?') : T('общий##список')}</button>` +
     `<button class="kind${own ? ' on' : ''}" data-ssk="${ref}|own" title="${esc(T('Свой список слота на этом этапе: начинается пустым'))}">${T('свой##список')}</button></span></div>` + box;
@@ -2491,9 +2502,13 @@ function pickerItems(pk) {
     const sv = S.stages[+i] ? svOf(+i) : null;
     slotProps = new Set((sv && sv.props && sv.props[slot]) || []);
     propKinds = slot === JEWELS ? (sv && sv.propKinds) || {} : null;
+    // места флаконов и оберегов: только их готовые статы (числа подсказки предмета), свойств игры нет (поправка 3 ведущей)
+    const flask = (D.flaskPlaces || []).includes(slot);
+    if (flask) slotProps = new Set();
     for (const c of statList()) {
       // свойство игры — строка выдачи свойств, не стат-сумма
-      if (c.prop || listed.has(c.id) || (carry && !carry.has(c.id))) continue;
+      if (c.prop || listed.has(c.id) || (flask ? !(c.places || []).includes(slot) : !!c.places)) continue;
+      if (!flask && carry && !carry.has(c.id)) continue;
       const info = statInfo(c.id), kinds = slot === JEWELS ? kindsOf(+i, c.id) : null;
       // самоцветы: что именно на самоцвете бывает (строка свойства) и на каком виде; набор сужает и слово вида
       const jv = slot === JEWELS ? sv : null, jl = jv && jv.kindLines ? jv.kindLines[c.id] : null;
@@ -2506,7 +2521,8 @@ function pickerItems(pk) {
   if (pk.kind === 'stage') {
     listed = new Set(S.stages[pk.i] ? statSeq(pk.i, '').seq.map(r => r.id) : []);
     for (const c of statList()) {
-      if (c.prop || listed.has(c.id)) continue;
+      // готовые статы мест флаконов и оберегов — только в их списках
+      if (c.prop || listed.has(c.id) || c.places) continue;
       const info = statInfo(c.id);
       if (hit(c.name + ' ' + info.lines.join(' '))) out.push({type: 'stat', id: c.id, name: c.name, desc: info.lines.join(' · '), note: info.note, own: !!c.own});
     }
@@ -2658,7 +2674,10 @@ function pickEntries(pk) {
   // их текст и, если оно уже в каком-то стате, — в каком; свойство, которое уже стоит в списке само, — без пометки
   const stats = out.filter(x => x.row.type === 'stat'), props = out.filter(x => x.row.type === 'prop'), dead = items.counted || [];
   const what = pk.kind === 'stage' || pk.kind === 'own' ? T('свойства игры') : pk.kind === 'def' ? T('свойства игры — сложится в этот стат') : T('свойства игры — станет своим статом');
-  return (stats.length ? [{group: T('псевдо — суммы свойств игры')}].concat(stats) : []).concat(props.length ? [{group: what}].concat(props, more) : [],
+  // свой список места флакона или оберегов: в нём только готовые статы места (числа подсказки предмета) — не «псевдо», и
+  // заголовка над ними нет (поправка 3 ведущей)
+  const flaskOwn = pk.kind === 'own' && (D.flaskPlaces || []).includes(String(pk.i).split('|')[1]);
+  return (stats.length ? (flaskOwn ? [] : [{group: T('псевдо — суммы свойств игры')}]).concat(stats) : []).concat(props.length ? [{group: what}].concat(props, more) : [],
     dead.length ? [{group: pk.kind === 'own' ? T('уже в списке слота') : T('уже в списке этапа')}].concat(pickDead(dead, () => '')) : [],
     items.length || dead.length ? [] : [{note: pk.kind === 'stage' && !q ? T('все статы уже в списке — наберите свойство игры')
       : pk.kind === 'own' && !q ? T('все статы, которые бывают на этом слоте, уже в списке') : T('ничего не найдено')}]);
@@ -3270,7 +3289,8 @@ const goalMove = g => `<select data-gmove="${g.id}" title="${T('Перенест
 // Замечания проверки, которые относятся к цели: чего не хватает камню или вещи, срок на удачу. Строка под целью.
 // подробность замечания — в подсказке: у нехватки атрибута это «есть = …», у остальных — сама подробность
 const fndTip = f => f.detail ? (f.kind === 'attr' ? T('есть =') + ' ' : '') + f.detail : '';
-const fndText = id => F.filter(f => f.goal === id).map(f =>
+// замечание-кнопка (chip: цель периода оберегов, которая влезает) — только в «Проверке», под целью его нет
+const fndText = id => F.filter(f => f.goal === id && !f.chip).map(f =>
   `<div${f.level === 'bad' ? '' : ' class="soft"'} title="${esc(fndTip(f))}">${esc((f.later ? T('с этапа «') + f.later + '» — ' : '') + f.text)}</div>`).join('');
 const fndBox = id => `<div class="fnd" data-fnd="${esc(id)}">${fndText(id)}</div>`;
 // Замечания проверки о самом шаге маршрута (зона шага повторяется): строкой под шагом; «к сведению» — тише.
@@ -3622,7 +3642,7 @@ function gemsTab() {
 const slotOf = id => PL.find(x => x.id === id);
 const classOf = id => (D.classes || []).find(c => c.id === id);
 // Класс предмета, как он назван в игре: по-русски, английское имя — в скобках.
-const className = id => { const c = classOf(id); return c && c.name ? c.name + ' (' + id + ')' : id; };
+const className = id => { const c = classOf(id), en = (D.classEn || {})[id] || id; return c && c.name ? c.name + ' (' + en + ')' : en; };
 // Описание базы: «Helmet int_armour» -> ['Helmet', 'int_armour'], «Ring» -> ['Ring', ''] — как читает программа.
 const gearParts = v => { const m = /^(.+) ([a-z]+(?:_[a-z]+)+)$/.exec(v || ''); return m ? [m[1], m[2]] : [v || '', '']; };
 // Период слота — с какого шага from (нет поля — с начала забега) в слоте носят то, что называют его предметы. Классы
@@ -3684,8 +3704,9 @@ const perMove = (g, sl) => (wearOf(sl).length > 1 ? `<select data-pmove="${g.id}
 // --- предметы: слот — строка, как умение и шаг маршрута; раскрытый — карточка блоками-строками ---
 // Замечания проверки о целях из списка — под свёрнутой строкой их носителя: pairs — [id цели, как её назвать].
 const fndList = pairs => { const mine = new Map(pairs);
-  return F.filter(f => mine.has(f.goal)).map(f => `<div${f.level === 'bad' ? '' : ' class="soft"'} title="${esc(fndTip(f))}">` +
-    esc((mine.get(f.goal) ? mine.get(f.goal) + ' — ' : '') + (f.later ? T('с этапа «') + f.later + '» — ' : '') + f.text) + '</div>').join(''); };
+  // оберегов больше, чем ячеек (kind flasks): замечание о месте целиком — без названия цели
+  return F.filter(f => mine.has(f.goal) && !f.chip).map(f => `<div${f.level === 'bad' ? '' : ' class="soft"'} title="${esc(fndTip(f))}">` +
+    esc((mine.get(f.goal) && !(f.kind === 'flasks' && f.detail) ? mine.get(f.goal) + ' — ' : '') + (f.later ? T('с этапа «') + f.later + '» — ' : '') + f.text) + '</div>').join(''); };
 const shortName = t => (I18N.lang === I18N.source ? String(t || '').split(' (')[0] : showName(String(t || '')));
 // Цель по стату одной строкой — подпись и порог, на языке страницы каждая часть сама (по склейке их не разобрать). Свойство
 // игры с одним местом числа без своей подписи автора — строкой игры с порогом на месте «#» («от 10% увеличение урона от
@@ -3705,6 +3726,13 @@ const fndSlot = id => fndList(S.goals.filter(g => g.slot === id).map(g => [g.id,
 // Что о слоте записано — одной строкой у его названия: предметы по порядку (каждый следующий сменяет прежний)
 // и сколько при них целей по статам.
 function slotHow(sl) {
+  if (sl.id === 'charms') {
+    // обереги: периоды — через «→», обереги периода — через запятую (их носят вместе), и сколько ячеек даёт план
+    const pers = wearOf(sl).map(p => ordered(S.goals).filter(inPer(sl, p)).filter(g => !g.part).map(g => shortName(g.title) || T('без названия')))
+      .filter(x => x.length).map(x => x.join(', '));
+    const mx = (D.charmCells || {}).max;
+    return [pers.join(' → '), mx ? T('до {0}', mx) + ' ' + plural(mx, 'ячейки', 'ячеек', 'ячеек') : ''].filter(Boolean).join(' · ') || T('целей нет');
+  }
   // предметы — по порядку периодов слота, внутри периода — по сроку, как в карточке (ordered)
   const at = g => { const k = wearOf(sl).findIndex(p => (p.from || '') === (g.use || '')); return k < 0 ? 99 : k; };
   const mine = ordered(S.goals).filter(g => g.slot === sl.id), n = mine.filter(g => g.part).length;
@@ -3724,7 +3752,8 @@ const RARITIES = [['Normal', T('обычный##предмет')], ['Magic', T('
 // Выбор из трёх в один ряд; повторное нажатие снимает выбор. Что значит «не выбрана», написано рядом, а не в подсказке.
 const rarityRow = g => cardRow(T('Редкость'),
   T('Какой редкости предмет подбирают. По ней страница «Игра» проверяет фильтр: предмет, который фильтр прячет, помечен «скрыт фильтром»'),
-  '<div class="row">' + RARITIES.map(([id, label]) =>
+  // флаконы и обереги жёлтыми не бывают (правило игры: каталог flasks.rules.rarities) — кнопки «редкий» у них нет
+  '<div class="row">' + RARITIES.filter(([id]) => id !== 'Rare' || !(D.flaskPlaces || []).includes(g.slot)).map(([id, label]) =>
     `<button class="kind${g.rarity === id ? ' on' : ''}" data-rar="${g.id}:${id}">${label}</button>`).join('') +
   (g.rarity ? '' : `<span class="lab">${T('не выбрана — фильтр для предмета не проверяется')}</span>`) + '</div>');
 // Подробности предмета — строками, поле на строку.
@@ -3736,7 +3765,9 @@ function baseDetail(g, o) {
     // название — база из игры: класс, род базы и уровень зоны говорит игра; у названия не из игры («любой»,
     // «жёлтый щит») такой справки нет — что это за предмет, говорит период слота (его классы и род базы)
     (f ? cardRow(T('Из игры'), T('Что о базе знает игра. Это справка: автор её не выбирает'),
-        `<div class="fact">${esc(className(cls) + (kindName ? ' · ' + kindName : '') + (f.level > 1 ? ' ' + dropWords(f.level) : ''))}</div>`) : '') +
+        `<div class="fact">${esc(className(cls) + (kindName ? ' · ' + kindName : '') + (f.level > 1 ? ' ' + dropWords(f.level) : ''))}</div>` +
+        // оберег: когда он срабатывает — строка его неявного свойства
+        (f.when ? `<div class="fact">${esc(f.when)}</div>` : '')) : '') +
     // общее название нескольких баз («Ростовой щит»): сколько их и что подойдёт любая
     (fam.length ? cardRow(T('Из игры'), T('Что о базе знает игра. Это справка: автор её не выбирает'),
         `<div class="fact">${esc(familyFact(fam, groupOf(g)))}</div>`) : '') +
@@ -3752,7 +3783,8 @@ function baseDetail(g, o) {
     // действия над предметом — справа внизу: перенос в другой период слота и удаление. Место в порядке предметов
     // периода задаёт шаг «не позже» (ordered), отдельных кнопок порядка нет
     `<div class="cacts">${perMove(g, o.slot)}` +
-    `<button class="${ask ? 'ask' : ''}" data-rm="${g.id}">${ask ? T('точно удалить предмет?') : T('Удалить предмет')}</button></div></div>`;
+    `<button class="${ask ? 'ask' : ''}" data-rm="${g.id}">${g.slot === 'charms' ? (ask ? T('точно удалить оберег?') : T('Удалить оберег'))
+      : ask ? T('точно удалить предмет?') : T('Удалить предмет')}</button></div></div>`;
 }
 // Подробности цели по стату — строками. «Подпись» — как цель названа на странице забега: название стата у слота
 // (пусто — как стат назван в игре) и значение (само идёт за числом «от», пока его не написали иначе).
@@ -3832,22 +3864,44 @@ function slotCard(s) {
   const addPer = `<div class="adds"><select class="add" data-wadd="${esc(s.id)}" title="${T('С какого шага в слоте начинают носить другое: предметы меняют по одному, поэтому периоды у каждого слота свои')}">` +
     ('<option value="">' + T('Добавить период: с какого шага…') + '</option>') + (taken.has('') ? '' : ('<option value="-">' + T('с самого начала') + '</option>')) +
     STEPLIST.filter(st => !taken.has(st.id)).map(st => `<option value="${esc(st.id)}">${esc(st.name)}</option>`).join('') + '</select></div>';
-  return `<div class="rstep cd open">${head}` + cmpByRow(s) + wear.map(p => periodBlock(s, p)).join('') + (edit ? addPer : '') + '</div>';
+  return `<div class="rstep cd open">${head}` + (s.id === 'charms' ? cellsRow() : '') + cmpByRow(s) + wear.map(p => periodBlock(s, p)).join('') + (edit ? addPer : '') + '</div>';
+}
+// «Ячейки» карточки «Обереги» — откуда у плана ячейки (только чтение, форма «Гнёзд» самоцветов): пояс — до верха его
+// неявного свойства, узлы дерева и восхождения этапов, награды (Медальон) и цели по стату «Ячейки для оберегов» — со
+// своего шага. Меняются там, где их источник: пояс — его целью, узел — в дереве, награда — в маршруте.
+function cellsRow() {
+  const c = D.charmCells || {rows: []}, cell = n => n + ' ' + plural(n, 'ячейка', 'ячейки', 'ячеек');
+  const since = r => r.at ? ' · ' + T('с шага «{0}»', stepName(r.at)) : '';
+  const rows = c.rows.map(r => {
+    // уникальный с ячейками («Волшебная кровь (Mageblood) · до 3») — своим верхом, как пояс
+    const name = r.what === 'belt' ? T('Пояс') : r.what === 'reward' || r.what === 'unique' ? showName(r.title)
+      : r.what === 'node' ? showName(r.name) : (PL.find(s => s.id === r.slot) || {name: r.slot}).name;
+    const v = r.what === 'belt' ? T('до {0}', r.n) : r.what === 'unique' ? T('до {0}', r.n) + since(r)
+      : r.what === 'goal' ? T('от {0}', r.n) + since(r) : cell(r.n) + since(r);
+    return `<div class="rline cbh"><button disabled>${esc(name)}</button><span class="cbk">${esc(v)}</span></div>`;
+  }).join('');
+  return cardRow(T('Ячейки'), T('Сколько ячеек оберегов может быть по плану и откуда они: пояс, узлы дерева, награды. Меняются там, где их источник.'),
+    `<div class="cmpby">${rows}</div>`);
 }
 // Период слота: строка «Носят» — с какого шага, какие классы предметов и какой род базы, — и под ней его предметы и статы.
 function periodBlock(s, p) {
   // по порядку замен (ordered): предметы — по сроку, статы — по первому сроку стата, цели одного стата — вместе и по сроку
   const key = esc(perKey(s, p)), mine = ordered(S.goals).filter(inPer(s, p)), bases = mine.filter(g => !g.part), stats = mine.filter(g => g.part);
-  const baseRows = bases.map((g, k) => goalRow(g, {names: 'nb', ph: T('предмет: название…'), lead: k + 1, leadTip: T('Предметы периода стоят по своим шагам, как на маршруте: следующий сменяет прежний'),
-    due: T('не позже'), detail: baseDetail, slot: s, base: g})).join('');
+  // обереги периода носят вместе, каждый в своей ячейке: номеров «следующий сменяет прежний» у них нет
+  const charms = s.id === 'charms';
+  const baseRows = bases.map((g, k) => goalRow(g, charms ? {names: 'nb', ph: T('оберег: название…'), lead: '', due: T('не позже'), detail: baseDetail, slot: s, base: g}
+    : {names: 'nb', ph: T('предмет: название…'), lead: k + 1, leadTip: T('Предметы периода стоят по своим шагам, как на маршруте: следующий сменяет прежний'),
+      due: T('не позже'), detail: baseDetail, slot: s, base: g})).join('');
   const seen = new Set();
   const statRows = stats.map(g => {
     const next = seen.has(g.part);
     seen.add(g.part);
     // полное название — подсказкой: строка игры длиннее поля, а поле выбора обрезает её молча
+    // стат на предмете: у мест флаконов — только их готовые статы, у остальных мест — без них
+    const fl = (D.flaskPlaces || []).includes(s.id), mineStats = statList().filter(c => fl ? (c.places || []).includes(s.id) : !c.places);
     const what = `<select class="stat" data-id="${g.id}" data-f="stat" title="${esc(g.stat ? statName(g.stat) : '')}">` +
-      statList().map(c => `<option value="${esc(c.id)}"${c.id === g.stat ? ' selected' : ''}>${esc(c.name)}</option>`).join('') +
-      (g.stat && !statList().some(c => c.id === g.stat) ? `<option selected>${esc(g.stat)}</option>` : '') + '</select>' +
+      mineStats.map(c => `<option value="${esc(c.id)}"${c.id === g.stat ? ' selected' : ''}>${esc(c.name)}</option>`).join('') +
+      (g.stat && !mineStats.some(c => c.id === g.stat) ? `<option selected>${esc(g.stat)}</option>` : '') + '</select>' +
       ('<span class="lab">' + T('от') + '</span>') + inp(g, 'min', {num: true});
     return goalRow(g, {lead: next ? '→' : '', leadTip: next ? T('Следующая цель по тому же стату: сменит цель выше') : '', what, due: T('не позже'), detail: statDetail, slot: s, base: g});
   }).join('');
@@ -3861,10 +3915,12 @@ function periodBlock(s, p) {
       (end ? `${DASH}<span class="wend">${esc(end)}</span>` : '') + '</div>' +
       (p.cut ? `<div class="wnote">${esc(T('дальше свободна: {0}', p.cut.why || ''))}</div>` : '') +
       (named ? '' : `<div class="wnote">${T('предмет с названием из игры не выбран — в счёт идёт всё, что игра пускает в слот')}</div>`)) +
-    cardRow(T('Предметы'), T('Предметы периода: следующий сменяет прежний. У каждого — к концу какого шага он должен быть надет; по этим шагам, как на маршруте, они и стоят'),
+    (charms ? cardRow(T('Предметы'), T('Обереги периода: их носят вместе, каждый в своей ячейке. У каждого — к концу какого шага он должен быть надет'),
+      baseRows + `<div class="adds"><button class="add" data-add="base:${key}">${T('Добавить оберег')}</button></div>`)
+    : cardRow(T('Предметы'), T('Предметы периода: следующий сменяет прежний. У каждого — к концу какого шага он должен быть надет; по этим шагам, как на маршруте, они и стоят'),
       baseRows + `<div class="adds"><button class="add" data-add="base:${key}">${T('Добавить предмет')}</button></div>`) +
     cardRow(T('Статы'), T('Чего ждут от предмета в слоте в этот период: стат, число «от» и к концу какого шага. Цели одного стата стоят вместе, по своим шагам, как на маршруте; стрелка — следующая цель по тому же стату'),
-      statRows + `<div class="adds"><button class="add" data-add="stat:${key}">${T('Добавить стат на предмете')}</button></div>`) +
+      statRows + `<div class="adds"><button class="add" data-add="stat:${key}">${T('Добавить стат на предмете')}</button></div>`)) +
     (many ? `<div class="cacts"><button data-wrm="${key}" title="${T('Убрать период: сначала уберите или перенесите его предметы и статы')}">${T('Удалить период')} ${esc(perName(p))}</button></div>` : '') +
     '</div>';
 }
@@ -5481,7 +5537,8 @@ function treeTab() {
 // Замечания считает программа — по плану, какой сейчас на странице, со всеми несохранёнными правками:
 // после каждой правки страница присылает изменённые разделы (как при записи, но ничего не пишется).
 const CHECK_GROUPS = [['plan', T('План записан не так')], ['choice', T('Выбор не сделан')], ['route', T('Маршрут')], ['hero', T('Герой')], ['tree', T('Дерево')],
-  ['attr', T('Атрибуты · не хватает камню или предмету')], ['hands', T('Руки · пары предметов')], ['item', T('Умения от предметов')],
+  ['attr', T('Атрибуты · не хватает камню или предмету')], ['hands', T('Руки · пары предметов')], ['flasks', T('Флаконы и обереги')],
+  ['item', T('Умения от предметов')],
   ['asc', T('Восхождение')],
   ['game', T('Раньше, чем бывает в игре')],
   ['data', T('Нет данных игры')]];

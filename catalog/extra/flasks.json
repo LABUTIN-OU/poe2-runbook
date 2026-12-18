@@ -1,0 +1,54 @@
+{
+  "about": "Флаконы и обереги (работа «Флаконы и обереги», задание 1, 2026-12-17): правила класса, которых в таблицах источников каталога нет числом, — с источником (src) у каждого; узлы дерева, что дают ячейки оберегов (в таблицах источников каталога статов узлов нет). Сборщик (catalog/build.py, build_flasks) кладёт rules как есть в часть flasks.rules, узлы — в flasks.slots.nodes, и называет замечанием правило без src и узел, которого нет в таблице игры PassiveSkills. Чего в источниках нет — «не известно», числа не придумывать. На день новой версии игры — перечитать (catalog/refresh.py, «Ручные таблицы»).",
+  "rules": {
+    "rarities": {
+      "value": ["normal", "magic", "unique"],
+      "src": "Текст игры ClientStrings TutorialPanelFlasksContent2 (все языки клиента; 1.0.0.5): «Flasks can come in normal, magic or unique rarity, but not rare» / «Флаконы могут быть обычными, волшебными или уникальными, но не редкими». Отдельной строки про обереги нет: это тот же раздел игры flask (BaseItemTypes.ModDomain), у его свойств только prefix, suffix и unique (mods.json). ItemClasses.CanUpgradeRarity = false у LifeFlask, ManaFlask, UtilityFlask (таблица 1.0.0.5) — но тот же признак у Jewel, а самоцветы бывают жёлтыми: один он не доказательство."
+    },
+    "affixes": {
+      "value": {"prefix": 1, "suffix": 1},
+      "src": "Таблица игры Rarity (work/dat/1.0.0.5): Magic — MinMods 1, MaxMods 2, MaxPrefix 1, MaxSuffix 1 — общее правило волшебной редкости; жёлтыми флаконы и обереги не бывают (rarities)."
+    },
+    "quality": {
+      "value": {"max": 20},
+      "src": "Качество флакона — «Стекольная масса (Glassblower's Bauble)»: «Improves the quality of a flask» (таблица игры CurrencyItems, 1.0.0.5). Предел 20% — poe2db, раздел «Quality» страниц классов (прочитано ведущей 2026-12-17); в таблицах игры числа предела нет. Сверить по копии с качеством 20%."
+    },
+    "qualityFlask": {
+      "value": {"more": 1, "of": "recovery"},
+      "src": "poe2db, страницы Life Flasks / Mana Flasks, раздел «Quality»: «1% more Life and Mana recovery per Quality» (прочитано ведущей 2026-12-17). В таблицах игры этого правила нет. Сверить по копии с качеством: «больше» (умножает) или «увеличение» (складывается со свойствами)."
+    },
+    "qualityCharm": {
+      "value": {"inc": 1, "of": "duration"},
+      "src": "poe2db, страница Charms, раздел «Quality»: «1% increased duration per Quality» (прочитано ведущей 2026-12-17). В таблицах игры этого правила нет. Сверить по копии оберега с качеством."
+    },
+    "charmSlotsMax": {
+      "value": 6,
+      "src": "Заметки к обновлению 1.0 в пересказе poe-vault.com (официальный текст GGG прочитать не удалось): ячеек оберегов до 6 (было 3). Метка «заметки»: в таблицах игры предела нет."
+    },
+    "sameCharm": {
+      "value": "one",
+      "src": "poe2wiki (руководство, не таблица игры): два одинаковых оберега — при условии срабатывает один за раз; разные срабатывают вместе. Метка «рук.»."
+    },
+    "corrupt": {
+      "value": {"once": true, "twice": false, "veiled": false, "fracture": true},
+      "src": "Таблица игры ItemClasses 1.0.0.5 у LifeFlask, ManaFlask, UtilityFlask: CanBeCorrupted true, CanBeDoubleCorrupted false, CanHaveVeiledMods false (очернённых свойств — костей — у класса нет), CanBeFractured true."
+    },
+    "weights": {
+      "value": null,
+      "src": "Весов появления свойств нет: в таблице игры Mods.SpawnWeight_Values у раздела flask — только 0 и 1; poe2db на страницах флаконов и оберегов пишет «Modifier weight information cannot be obtained from game files» (прочитано ведущей 2026-12-17). Шансы — оценкой при равных весах, с пометкой «оценка» (решение автора по самоцветам 2026-12-07 «Да, с пометкой»)."
+    }
+  },
+  "slotNodes": [
+    {"id": "charms8", "graph": 33099, "name": "Hunter's Talisman", "stats": {"num_charm_slots": 1},
+     "src": "Таблица игры PassiveSkills 1.0.0.5: узел дерева «Талисман охотника (Hunter's Talisman)», значимый; Stats num_charm_slots = 1."},
+    {"id": "AscendancyHuntress3Notable3_", "graph": 4891, "name": "Intricate Sigils", "ascendancy": true,
+     "stats": {"num_charm_slots": 1, "primalist_charm_charges_gained_+%_final": 20},
+     "src": "Таблица игры PassiveSkills 1.0.0.5: узел восхождения «Затейливые печати (Intricate Sigils)»; Stats num_charm_slots = 1, primalist_charm_charges_gained_+%_final = 20."},
+    {"id": "QuestFlagRewardPassiveMedallionSerpentActive____", "graph": 59392, "name": "Kabala Clan Relic", "reward": true,
+     "stats": {"num_charm_slots": 1, "charm_charges_gained_+%": 30},
+     "src": "Таблица игры PassiveSkills 1.0.0.5: «Реликвия клана Кабалы (Kabala Clan Relic)» — вариант награды «Медальон» задания «Старинные обеты (Ancient Vows)»; Stats charm_charges_gained_+% = 30, num_charm_slots = 1."},
+    {"id": "QuestFlagRewardPassiveMedallionHyenaActive", "graph": 53229, "name": "Sun Clan Relic", "reward": true,
+     "stats": {"num_charm_slots": 1, "charm_duration_+%": 30},
+     "src": "Таблица игры PassiveSkills 1.0.0.5: «Реликвия клана Солнца (Sun Clan Relic)» — второй вариант той же награды «Медальон»; Stats charm_duration_+% = 30, num_charm_slots = 1."}
+  ]
+}

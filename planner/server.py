@@ -43,6 +43,7 @@ import buildstage  # noqa: E402
 import clip  # noqa: E402
 import core  # noqa: E402
 import craftdesk  # noqa: E402
+import flaskplaces  # noqa: E402
 import filtereval  # noqa: E402
 import gamedata  # noqa: E402
 import gamepaths  # noqa: E402
@@ -279,6 +280,9 @@ class App:
         # последнего полного прохода (ключ копии, переведённое состояние) и данных «Крафта» — по языку: из них лёгкий шаг
         self._streams = {}
         self._copy_mono = 0.0
+        # задание 8: забег, чья запись надетого взяла свежий уровень умения от копии (fresh_grants), — в файл забега и в
+        # пересчёт состояния, когда ответ окна о копии ушёл (fresh_due)
+        self._grants_due = None
         self._last_state = {}
         self._last_craft = {}
         # К1(36), шаг 2 разбора «F2 ждёт»: ввод, что ждёт замок, — отметки потока команд (Commands: одна на команду в
@@ -3128,6 +3132,11 @@ class App:
         self.copied = item
         self.desk = item
         self.copied_raw = _plain(text)
+        # задание 8: копия — тот же предмет, что записан надетым, а строка дарованного умения у неё другая (игра пишет
+        # текущий уровень умения: он растёт и падает вместе с героем) — запись надетого берёт свежий предмет сразу («Игра»
+        # видит свежий уровень с ответом окна), в файл забега — когда ответ окна уйдёт
+        if self.fresh_grants(item):
+            self._grants_due = self.run
         if item.get('unusable') and not self.run.told:
             # игра сама написала, что вещью пользоваться нельзя: с этого забега её молчание — тоже ответ
             self.run.told = True
@@ -3136,6 +3145,34 @@ class App:
         self.copy_until = item['at'] + COPY_SECONDS
         self._bump(copy=True)
         gctune.after_copy(self)
+        return True
+
+    def fresh_grants(self, item):
+        """Задание 8: записи надетого, где лежит этот же предмет (itemcopy.same_item — строка дарованного умения в нём без
+        уровня и приписки предела), а текст строк у копии item другой (игра сменила уровень умения), берут свежий предмет —
+        копию; время, когда его надели (at), прежнее. Строки те же — ничего не меняется. Все пути копии (клавиша, Ctrl+Alt+C,
+        буфер, файл копии пробы) идут через take_copy. -> переменилась ли запись."""
+        texts = [p.get('text') for p in item.get('plain') or () if isinstance(p, dict)]
+        fresh = False
+        for spot, entry in list(self.run.worn.items()):
+            had = (entry or {}).get('item')
+            if not itemcopy.same_item(had, item):
+                continue
+            if [p.get('text') for p in had.get('plain') or () if isinstance(p, dict)] == texts:
+                continue
+            # новая запись, а не правка прежней: состояние, посчитанное до копии, держит свою
+            self.run.worn[spot] = dict(entry, item=json.loads(json.dumps(item, ensure_ascii=False)))
+            fresh = True
+        return fresh
+
+    def fresh_due(self):
+        """Задание 8: запись надетого, взявшая свежий уровень умения (fresh_grants), — в файл забега, и состояние считается
+        заново («Нужды» и «Слоты» — с нуждой в характеристиках по нему), когда ответ окна о копии ушёл: после тишины
+        PATH_QUIET от копии (у цикла чтения, tick). Ответ окна их не ждёт. -> записано ли (тогда состояние переменилось)."""
+        if self._grants_due is None or time.monotonic() - self._copy_mono < PATH_QUIET:
+            return False
+        run, self._grants_due = self._grants_due, None
+        self.save_run(run)
         return True
 
     def pick(self, req):
@@ -3285,6 +3322,15 @@ class App:
             self.copy_pick = (self.copied.get('at'), str(req['choose']))
             self._bump(copy=True)
             return True
+        if req.get('forget') is not None and flaskplaces.cell_of(str(req['forget'])) is not None:
+            # оберег: только эта ячейка («Снять» в карточке ячейки)
+            spot = str(req['forget'])
+            if spot not in self.run.worn:
+                return False
+            del self.run.worn[spot]
+            self.save_run()
+            self._bump()
+            return True
         if req.get('forget') is not None and jewels.node_of(str(req['forget'])):
             # самоцвет: только это гнездо («Вынуть» в карточке гнезда) — журнал игры о вынутом молчит
             spot = str(req['forget'])
@@ -3338,6 +3384,19 @@ class App:
             again = isinstance(old.get('at'), (int, float)) and (itemcopy.same_item(prev, self.copied)
                                                                   or itemcopy.improved(prev, self.copied))
             hand = cmp_row.get('hand') or {}
+            if flaskplaces.cell_of(keep) is not None:
+                # оберег: тот же оберег, записанный в другой ячейке, переложили сюда — та запись уходит; прежний оберег этой
+                # ячейки снимается (его место занято)
+                out = [spot for spot, e in self.run.worn.items() if spot != keep and flaskplaces.cell_of(spot) is not None
+                       and itemcopy.same_item((e or {}).get('item'), self.copied)]
+                for spot in out:
+                    del self.run.worn[spot]
+                self.run.worn[keep] = {'at': old['at'] if again else time.time(), 'item': self.copied}
+                self.wore = {'run': self.run.id, 'row': row, 'at': time.time(), 'name': self.copied.get('name')}
+                self.copied = None
+                self.save_run()
+                self._bump()
+                return True
             if jewels.node_of(keep):
                 # самоцвет: тот же самоцвет, записанный в другом гнезде, переложили сюда — та запись уходит; вещей
                 # слотов «Вставить» не трогает
@@ -3361,6 +3420,9 @@ class App:
             for spot in out:
                 del self.run.worn[spot]
             self.run.worn[keep] = {'at': old['at'] if again else time.time(), 'item': self.copied}
+            # ячеек оберегов с этой вещью меньше (пояс с одной ячейкой): обереги лишних ячеек падают в инвентарь
+            for spot in cmp_row.get('cellsGone') or ():
+                self.run.worn.pop(spot, None)
             changed = True
         self.wore = {'run': self.run.id, 'row': row, 'at': time.time(), 'name': self.copied.get('name')} if changed else None
         self.copied = None
@@ -3608,6 +3670,9 @@ class App:
         # сняли после вставки — запись не в счёт (jewels.live)
         if plan.get('jewels'):
             worn.update(jewels.live(self.run.worn, self.run.events, plan['jewels']['spots']))
+        # обереги в ячейках — вещи героя по местам «charms/<N>» (herostats.hero_keys)
+        if any(s.get('id') == flaskplaces.CHARMS for s in plan.get('slots') or ()):
+            worn.update({flaskplaces.cell_key(n): e for n, e in flaskplaces.worn_cells(self.run.worn).items()})
         extra = herostats.rest(cat, v.get('gained'), self.run.events)
         # уровень вещей, какие сейчас падают: самая высокая обычная зона забега — города, арены со своим уровнем,
         # зоны внутри другой зоны и комнаты испытаний не в счёт (gamedata.special_zones: один заход на арену 79-го
@@ -3622,8 +3687,10 @@ class App:
         # Слоты, где вещь отмечена надетой, а программа её не видела: атрибуты с вещей героя известны не все.
         # Пустой слот (ничего не отмечено и не запомнено) сюда не идёт — в нём просто ничего нет.
         places = herostats.hero_keys(plan)
+        # (флаконы атрибутов не дают и не требуют: их места сюда не идут)
         blind = [r['kind'] for r in v.get('holders') or []
-                 if r.get('slot') and places.get(r['slot']) not in worn and (r.get('base') or {}).get('have')]
+                 if r.get('slot') and r['slot'] not in flaskplaces.IDS and places.get(r['slot']) not in worn
+                 and (r.get('base') or {}).get('have')]
         # Атрибуты героя — по плану дерева (узел в версии этапа считается назначенным ему атрибутом, узел вне
         # плана не считается, выбор игрока важнее плана) — и сверка с тем, что на герое уже работает.
         # Класс героя — тот, которым играют (по логу), а не названный билдом.
@@ -3681,18 +3748,31 @@ class App:
             # не пойдёт; нет своего рисунка уникального — рисунок базы
             if r['item']:
                 r['item']['icon'] = gamedata.item_icon(cat, (worn.get(r['wornKey']) or {}).get('item'), icons)
+            if r['slot'] in flaskplaces.FLASKS and r['item']:
+                # лист 6: база флакона отстаёт — те же сравнения, что окно на белую копию базы (flaskplaces.better_bases)
+                try:
+                    r['lag'] = flaskplaces.better_bases(cat, at, r['slot'], r['wornKey'], worn, extra, ilvl, lang, hero=hero,
+                                                        limits=lims, hero_level=hero_level, goals=self.plan.get('goals'))
+                except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+                    r['lag'] = None
+                    i18n.say(tr('Флакон не посчитан: %s') % e, flush=True)
         # Режим «Крафт» считает из того же: билд на шаге, надетое, модель героя, что сейчас падает (craftdesk.Desk).
         # Самоцветы (кусок 3): слот самоцветов — среди слотов билда (jewels.with_slot), вставленные во взятых гнёздах — вещи
         # героя по местам «jewels/<узел>» (у класса Jewel есть страницы наборов крафта; места слота — Desk.spots)
-        desk_at, desk_worn = jewels.with_slot(plan), worn
-        self._desk_args[lang] = (cat, self.plan, desk_at, desk_worn, hero, extra, ilvl, hero_level, zone_levels, pos, lines)
+        # Флаконы и обереги (задание 2) «Крафт» не знает до задания 3: билд — без их мест и статов, надетое — без них
+        desk_at = jewels.with_slot(flaskplaces.strip(plan))
+        desk_worn = {k: e for k, e in worn.items()
+                     if flaskplaces.cell_of(k) is None and str(k).split('/', 1)[0] not in flaskplaces.IDS}
+        desk_extra = {k: x for k, x in extra.items() if k != flaskplaces.CELLS}
+        self._desk_args[lang] = (cat, self.plan, desk_at, desk_worn, hero, desk_extra, ilvl, hero_level, zone_levels, pos, lines)
         # рисунки ресурсов и баз — только те, чьи файлы есть; строки слотов — чтобы ответ о надетом предмете говорил
         # то же, что строка его слота в «Слотах»
         if self._grow_mem[0] != (self.state_version, lang):
             self._grow_mem = ((self.state_version, lang), {})
         # узлы дерева, которые герой взял (из лога): стат, который план отменяет узлом, снят, только когда узел взят героем
         self._desk_kw[lang] = {'icons': set(icons or ()),
-                               'holders': {h['slot']: h for h in itemcopy.slot_rows(v) if h.get('slot')},
+                               'holders': {h['slot']: h for h in itemcopy.slot_rows(v)
+                                           if h.get('slot') and h['slot'] not in flaskplaces.IDS},
                                'grow': self._grow_mem[1], 'taken': main_nodes + asc_nodes,
                                # в руку крафт ищет только то, что встанет при надетом в другой (hands.py)
                                'hands': self.hand_takes(v, rules) if rules is not None else None,
@@ -3704,7 +3784,13 @@ class App:
         # окно сравнения и «Верстак» найденного предмета (задание 31): ответ о копии считает одна функция (_copy_rows);
         # «Верстак» зовёт её и тогда, когда окно ушло, а предмет лежит на столе (craft_view, _desk_row)
         self._copy_ctx[lang] = {'plan': plan, 'worn': worn, 'extra': extra, 'ilvl': ilvl, 'hero': hero, 'lims': lims,
-                                'lims_now': lims_now, 'state': state, 'icons': icons}
+                                'lims_now': lims_now, 'state': state, 'icons': icons, 'pos': pos, 'gained': v.get('gained')}
+        # флаконы и обереги на «Игре»: ряд под куклой — флакон жизни, ячейки оберегов, флакон маны (вариант А)
+        try:
+            v['charms'] = self._charm_view(v, plan, worn, extra, ilvl, lang, hero, lims, icons, pos)
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+            v['charms'] = None
+            i18n.say(tr('Обереги не посчитаны: %s') % e, flush=True)
         cp = v.get('copy')
         if not cp or not cp.get('rows') or not self.copied:
             return
@@ -3719,6 +3805,8 @@ class App:
         пределы, атрибуты, картинки); keep_after — предмет после шага у «оставить» (строки боссов окна)."""
         if cp.get('jewel'):
             return self._jewel_rows(cp, item, lang, ctx, keep_after, desk)
+        if cp.get('charm'):
+            return self._charm_rows(cp, item, lang, ctx, keep_after)
         cat = self.catalog
         plan, worn, extra, ilvl = ctx['plan'], ctx['worn'], ctx['extra'], ctx['ilvl']
         hero, lims, lims_now, state, icons = ctx['hero'], ctx['lims'], ctx['lims_now'], ctx['state'], ctx['icons']
@@ -3808,7 +3896,8 @@ class App:
                 # строка руки «нельзя» (годной руки нет вовсе): надеть нельзя — «оставить или продать», как при «ХУЖЕ»;
                 # строка swap (двуручное в основную) — против пары, как шапка: вещь другой руки уходит (поправка 5)
                 no, gone = (row.get('hand') or {}).get('state') == 'no', gone_of(row)
-                if not desk:
+                if not desk or row['slot'] in flaskplaces.IDS:
+                    # флакон: крафта флаконов нет до задания 3
                     row['craftLine'] = None
                 elif no:
                     row['craftLine'] = desk.answer(row['slot'], row.get('key'), item, row.get('verdict'), unwearable=True)
@@ -3838,6 +3927,10 @@ class App:
             for row in cp['rows']:
                 row['answer'] = None
             i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
+        try:
+            self._cells_after(cp, item, worn, extra, hero, gone_of, icons)
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+            i18n.say(tr('Обереги не посчитаны: %s') % e, flush=True)
         # Куда вещь пойдёт по умолчанию: слот, где она уже надета; иначе — где она лучше всего. При равном ответе —
         # строка, где план называет именно эту базу (скипетр — во вторую руку, а не в оружие, где годится любое).
         order = {'worn': 0, 'better': 1, 'same': 2, 'worse': 3, 'unknown': 4}
@@ -3942,6 +4035,22 @@ class App:
                 continue
             if unique:
                 ans.update(kind='notbetter', why=tr('уникальные свойства программа не оценивает'))
+                continue
+            if row['slot'] in flaskplaces.IDS:
+                # Флакон, что не лучше надетого, а база у него лучше («как база — лучше»; лист 6 по базе, дополнение 2):
+                # «ОСТАВИТЬ» той же строкой, что у плитки флакона, — «как база: восстановление здоровья 450 → 710»
+                # (flaskplaces.base_line); надеть пока нельзя — «… · надеть пока нельзя». Надет уникальный — о базе не
+                # говорим (как у плитки). Только «Флакон жизни» и «Флакон маны».
+                line = (flaskplaces.base_line(cat, at, row['slot'], entry['item'], item, lang)
+                        if row['slot'] in flaskplaces.FLASKS and st.get('basis') == 'better' and entry and entry.get('item')
+                        and (entry['item'].get('rarity') or '').lower() != 'unique' else None)
+                if line:
+                    ans.update(kind='keep', why=i18n.join(' · ', [line] + ([tr('надеть пока нельзя')] if stop else [])))
+                    continue
+                # флакон, что не лучше надетого: крафта флаконов нет до задания 3 — «НЕ ЛУЧШЕ» (ответ ведущей); в списке
+                # места нет ничего, что флакон несёт, — «на этом слоте ничего не ищем» (правило всех мест)
+                ans.update(kind='notbetter', why=(tr('на этом слоте ничего не ищем') if self._nothing_sought(at, row['slot'])
+                                                  else tr('хуже надетого') if verdict == 'worse' else tr('не лучше надетого')))
                 continue
             if corrupted:
                 ans.update(kind='sell', why=i18n.join(' · ', [tr('не лучше надетого'), tr('осквернён — изменить нельзя')]))
@@ -4133,8 +4242,12 @@ class App:
                    tr('сейчас не лучше ни одного из надетых · синими сферами и сущностью может стать лучше'))
             return {'mode': 'found', 'kind': 'try', 'row': r['row'], 'odds': a.get('odds'), 'oddsText': a.get('oddsText'),
                     'why': why}
-        if any(a['kind'] == 'notbetter' for _, a in known):
-            return {'mode': 'found', 'kind': 'notbetter', 'row': None, 'why': tr('уникальные свойства программа не оценивает')}
+        nb = [(r, a) for r, a in known if a['kind'] == 'notbetter']
+        if nb:
+            # причина — строки по умолчанию (у уникального — «уникальные свойства…», у флакона — своя: задание 2)
+            r, a = next(((r, a) for r, a in nb if r is pick), nb[0])
+            return {'mode': 'found', 'kind': 'notbetter', 'row': None,
+                    'why': a.get('why') or tr('уникальные свойства программа не оценивает')}
         if len(known) > 1:
             whys = {a['why'] for _, a in known}
             if whys == {tr('на этом слоте ничего не ищем')}:
@@ -4171,7 +4284,9 @@ class App:
         """Память надетого, как она идёт в счёт героя: записи слотов как есть, самоцветы — только те, что в счёте
         (jewels.live: гнездо взято, самоцвет вставлен после последнего снятия гнезда)."""
         main, _asc = wearcheck.taken(self.run.events)
-        out = {k: e for k, e in (self.run.worn or {}).items() if jewels.node_of(k) is None}
+        # флаконы и обереги (задание 2) в счёт героя для боя не идут — как до их мест: их строк модель боя не знает
+        out = {k: e for k, e in (self.run.worn or {}).items() if jewels.node_of(k) is None
+               and str(k).split('/', 1)[0] not in flaskplaces.IDS}
         out.update(jewels.live(self.run.worn, self.run.events, jewels.spots(self.plan, main)))
         return out
 
@@ -4422,6 +4537,13 @@ class App:
             for k, ls in lx.items():
                 lb.setdefault(k, []).extend(ls)
         out, eq = [], []
+
+        def said(it, sid):
+            # стат флакона из одной строки игры («#% увеличение количества получаемых зарядов»): строки предмета, как их
+            # пишет игра, — без пределов броска
+            p = itemstats.passport(cat, it) or {}
+            return [' '.join(itemcopy.RE_RANGE.sub('', x['text']).split()) for x in (p.get('parts') or {}).get(sid) or ()
+                    if x.get('text')]
         for k in list(a) + [k for k in b if k not in a]:
             sid = k[0]
             if sid in shown:
@@ -4429,6 +4551,10 @@ class App:
             x, y = a.get(k, 0), b.get(k, 0)
             if sid in same or abs(x - y) < 1e-9:
                 eq.append(sid)
+                continue
+            if sid in flaskplaces.READY_IDS and '#' in str((names.get(sid) or (sid,))[0]) and not k[1]:
+                out += [{'kind': 'text', 'line': t, 'text': tr('не в счёт: %s') % t} for t in said(item, sid)]
+                out += [{'kind': 'gone', 'line': t, 'text': tr('уйдёт: %s') % t} for w in worn_items for t in said(w, sid)]
                 continue
             d = x - y
             name = (names.get(sid) or (sid, sid))[0]
@@ -4470,6 +4596,289 @@ class App:
                 if o['kind'] == 'gone' and o['line'] in lines and 'anoint' not in o:
                     o['anoint'] = lines[o['line']]
         return out, eq
+
+    # --- флаконы и обереги (работа «Флаконы и обереги», задание 2): обереги — по ячейкам героя ---------------------------
+
+    def _craft_plan(self):
+        """План, каким его видит «Крафт» до задания 3: без мест флаконов и оберегов (предмет такого класса на «Верстаке» —
+        как до их мест: «класс не из плана»)."""
+        return dict(self.plan, slots=[s for s in self.plan.get('slots') or [] if s.get('id') not in flaskplaces.IDS])
+
+    def _nothing_sought(self, at, slot):
+        """В действующем списке места флакона нет ни одного стата, который флакон несёт: «на этом слоте ничего не ищем»."""
+        lst = herostats.slot_list(at, slot)
+        if lst is None:
+            return False
+        ids = {x.get('id') if isinstance(x, dict) else x for g in buildstage.GROUPS for x in lst.get(g) or ()}
+        return not ids & set(flaskplaces.place_stats(self.catalog, slot))
+
+    def _charm_slot(self):
+        """Есть ли у плана место «Обереги» (места игры: places.apply)."""
+        return any(isinstance(s, dict) and s.get('id') == flaskplaces.CHARMS for s in self.plan.get('slots') or ())
+
+    def _cells_open(self, worn, hero, extra, minus=(), plus=None):
+        """Сколько ячеек оберегов у героя: готовый стат «Ячейки для оберегов» — строки надетого (без самих оберегов), узлы
+        дерева и восхождения, награды (модель героя; без неё — сумма вещей и extra). minus — места памяти, чьи вещи уходят,
+        plus — вещь, что встаёт вместо них. Не больше flaskplaces.MAX_CELLS."""
+        cat = self.catalog
+        pairs = []
+        for k, e in (worn or {}).items():
+            if k in minus or flaskplaces.cell_of(k) is not None or not (e or {}).get('item'):
+                continue
+            pairs.append((itemstats.passport(cat, e['item']) or herostats.EMPTY, e['item'].get('cls_id')))
+        if plus is not None:
+            pairs.append((itemstats.passport(cat, plus) or herostats.EMPTY, plus.get('cls_id')))
+        n = None
+        if hero is not None:
+            tot = heromodel.totals(cat, hero, pairs, detail=False, only={flaskplaces.CELLS})
+            n = (tot.get(flaskplaces.CELLS) or {}).get('total')
+        if n is None:
+            n = sum(((p or {}).get('stats') or {}).get(flaskplaces.CELLS, 0) for p, _c in pairs) + (extra or {}).get(flaskplaces.CELLS, 0)
+        return max(0, min(flaskplaces.MAX_CELLS, int(n or 0)))
+
+    def _cells_top(self, worn, hero, extra):
+        """Открытые ячейки: насчитанные (_cells_open) — и ячейка, куда оберег уже надет сверх них (её открыл тот, кто надел)."""
+        cells = flaskplaces.worn_cells(worn)
+        return max([self._cells_open(worn, hero, extra)] + list(cells))
+
+    def _cell_opener(self, worn, gained=None, pos=None):
+        """Что откроет следующую ячейку по плану — словами, тем же счётом, что ячейки плана (flaskplaces.plan_cells на шаге):
+        пояс плана («откроет пояс с 2 ячейками»; уникальный пояс периода — «откроет «Волшебная кровь (Mageblood)»»), уникальный
+        с ячейками на другом месте, которого на герое нет, награда («откроет «Медальон (Medallion)» · шаг «Долина Титанов»»),
+        узел («откроет узел «…»»); нечему — None."""
+        cat = self.catalog
+        idx = {s.get('id'): i for i, s in enumerate(self.plan.get('steps') or [])}
+        belt = (worn.get(herostats.worn_key('belt')) or {}).get('item')
+        has = ((itemstats.passport(cat, belt) or {}).get('stats') or {}).get(flaskplaces.CELLS, 0) if belt else 0
+        _n, rows = flaskplaces.plan_cells(cat, self.plan, pos or 0, idx)
+        by_id = {g.get('id'): g for g in self.plan.get('goals') or () if isinstance(g, dict)}
+
+        def wears(row):
+            it = (worn.get(herostats.worn_key(row['slot'])) or {}).get('item')
+            g = by_id.get(row.get('goal'))
+            return bool(it and g and slotwear.fits(g, it))
+        for r in rows:
+            if r['what'] == 'belt' and has < r['n']:
+                return tr('откроет пояс с %d ячейками') % r['n']
+            if r['what'] == 'unique' and not wears(r):
+                return tr('откроет «%s»') % r['title']
+        done = bool((gained or {}).get(flaskplaces.CELLS))
+        for g in self.plan.get('goals') or ():
+            if flaskplaces.is_cell_reward(g) and not done:
+                step = (self.plan.get('steps') or [])[idx[g['need']]] if g.get('need') in idx else None
+                return (tr('откроет «%s» · шаг «%s»') % (flaskplaces.reward_title(g), step.get('name') or step['id'])
+                        if step else tr('откроет «%s»') % flaskplaces.reward_title(g))
+        main, asc = wearcheck.taken(self.run.events)
+        have = set(main) | set(asc)
+        want = set()
+        for key in ('tree', 'ascendancy'):
+            ph = buildstage.version(self.plan, key, pos or 0) or {}
+            want.update(n.get('id') for n in ph.get('nodes') or () if isinstance(n, dict))
+        for node in flaskplaces.cell_nodes(cat):
+            if node['id'] in want and node['id'] not in have:
+                return tr('откроет узел «%s»') % i18n.NodeName(node['name'], node['id'], node['name'])
+        return None
+
+    def _charm_copy(self, item):
+        """Окно на копию оберега: строка на каждую ячейку {row: 'charm:<N>', slot: 'charms', slotName — «Ячейка N», cell: {n}};
+        какие из них открыты и ответ строк — _charm_rows (из _copy_rows: ячейки героя знает модель героя)."""
+        out = {'at': item.get('at'), 'name': item.get('name'), 'base': item.get('base'), 'cls': item.get('cls'),
+               'rarity': item.get('rarity'), 'ilvl': item.get('ilvl'), 'rows': [], 'pick': None, 'note': None, 'charm': True}
+        if 'tags' in item and not item.get('tags'):
+            out['note'] = tr('база «%s» не найдена в данных игры') % item.get('base')
+            return out
+        if not item.get('identified', True):
+            out['note'] = tr('предмет не опознан')
+        for n in range(1, flaskplaces.MAX_CELLS + 1):
+            out['rows'].append({'row': 'charm:%d' % n, 'slot': flaskplaces.CHARMS, 'slotName': tr('Ячейка %d') % n,
+                                'line': None, 'base': None, 'held': False, 'hand': None, 'cell': {'n': n}})
+        out['pick'] = out['rows'][0]['row']
+        return out
+
+    def _charm_rows(self, cp, item, lang, ctx, keep_after=None):
+        """Ответ о скопированном обереге — мера herostats.compare по списку места «Обереги», строка на каждую открытую ячейку
+        (ячеек нет — одна строка «позже»). Правила (макет, листы 4б–4г, ответы ведущей):
+          * тот же оберег уже надет — его ячейка, НАДЕТО;
+          * такой же базы в ячейке — сравнение с ним: лучше — НАДЕТЬ, иначе НЕ ЛУЧШЕ «такой же в ячейке N лучше»;
+          * у периода есть цели-обереги, а этого оберега среди них нет — НЕ ЛУЧШЕ «такого оберега в плане нет» (F2 надевает);
+          * оберег из плана: пустая ячейка — НАДЕТЬ «в пустую ячейку N»; иначе ячейка с оберегом не из плана — НАДЕТЬ вместо
+            него; иначе нужен раньше самого позднего надетого — НАДЕТЬ вместо того; иначе ПОЗЖЕ «пустой ячейки нет · откроет
+            …» (F2 тусклая, «вместо» — самый поздний);
+          * у периода целей-оберегов нет — мера списка, как у самоцветов: пустая ячейка, иначе самый слабый надетый."""
+        cat = self.catalog
+        plan, worn, extra, ilvl = ctx['plan'], ctx['worn'], ctx['extra'], ctx['ilvl']
+        hero, lims, icons, pos = ctx['hero'], ctx['lims'], ctx['icons'], ctx.get('pos')
+        seen = item.get('identified', True)
+        cells = flaskplaces.worn_cells(worn)
+        top = self._cells_top(worn, hero, extra)
+        rows = [r for r in cp['rows'] if r['cell'].get('n') and r['cell']['n'] <= top]
+        if not rows:
+            rows = [dict(cp['rows'][0], row='charm:', slotName=herostats.class_word(cat, flaskplaces.CLASS[flaskplaces.CHARMS], lang),
+                         cell={'n': None, 'later': True})]
+        cp['rows'] = rows
+        idx = {s.get('id'): i for i, s in enumerate(self.plan.get('steps') or [])}
+        goals = sorted(flaskplaces.period_goals(self.plan, pos, idx),
+                       key=lambda g: idx.get(g.get('need'), len(idx)))
+        fit = flaskplaces.assign(goals, cells, slotwear.fits)
+        holder = {n: gid for gid, n in fit.items()}
+        by_id = {g['id']: g for g in goals}
+        mine = (next((g for g in goals if slotwear.fits(g, item) and g['id'] not in fit), None)
+                or next((g for g in goals if slotwear.fits(g, item)), None))
+        need = lambda g: idx.get((g or {}).get('need'), len(idx))      # noqa: E731
+        for row in rows:
+            n = row['cell'].get('n')
+            later = n is None
+            key = None if later else flaskplaces.cell_key(n)
+            st = None
+            if seen:
+                try:
+                    st = herostats.compare(cat, plan, flaskplaces.CHARMS, key, item, {} if later else worn, extra, ilvl,
+                                           lang=lang, hero=None if later else hero, limits=None if later else lims)
+                except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+                    i18n.say(tr('Оберег не сравнён: %s') % e, flush=True)
+            entry = cells.get(n) if n else None
+            row.update(key=key, keep=st is not None and not later, empty=entry is None and not later, craftLine=None)
+            if st is None:
+                row['verdict'] = 'unknown'
+                continue
+            row['st'] = st
+            row['verdict'] = st['verdict'] if entry else 'better'
+            row['up'], row['down'] = st['up'], st['down']
+            if not later and row['verdict'] != 'worn' and ctx.get('state') is not None:
+                # хватит ли уровня надеть (у оберега требование уровня) — как у вещей (wearcheck)
+                try:
+                    row['wear'] = wearcheck.describe(cat, ctx['state'], key, item, told=self.run.told)
+                except (KeyError, TypeError, ValueError, AttributeError) as e:
+                    i18n.say(tr('Требования предмета не сверены: %s') % e, flush=True)
+        same_base = lambda e: bool(e) and (e.get('item') or {}).get('base_en') == item.get('base_en')    # noqa: E731
+        for row in rows:
+            n = row['cell'].get('n')
+            entry = cells.get(n) if n else None
+            ans = {'kind': 'unknown', 'word': 'unknown', 'why': None, 'vs': [], 'hole': None, 'step': None, 'after': None,
+                   'offs': [], 'same': [], 'twin': False}
+            row['answer'] = ans
+            if entry and entry.get('item'):
+                ans['vs'] = [{'name': entry['item'].get('name') or entry['item'].get('base'),
+                              'icon': gamedata.item_icon(cat, entry['item'], icons), 'place': tr('ячейка %d') % n}]
+            st = row.get('st')
+            if st is None:
+                continue
+            offs, ans['same'] = self._offs(item, st, [entry['item']] if entry and entry.get('item') else [], lang)
+            # «когда срабатывает» (неявное свойство оберега) — свойство базы, не стат: в «не в счёт» и «уйдёт» его нет
+            when = {' '.join(itemcopy.RE_RANGE.sub('', t).split())
+                    for it in [item] + ([entry['item']] if entry and entry.get('item') else [])
+                    for m in it.get('mods') or () if m.get('kind') == 'implicit' for t in m.get('lines') or ()}
+            ans['offs'] = [o for o in offs if not (o.get('kind') in ('text', 'gone') and o.get('line') in when)]
+            v = row['verdict']
+            ans['word'] = 'empty' if row.get('empty') else v
+            if row['cell'].get('later'):
+                ans.update(kind='later', why=i18n.join(' · ', [x for x in (tr('ячеек ещё нет'), self._cell_opener(worn, ctx.get('gained'), pos)) if x]))
+            elif v == 'worn':
+                ans.update(kind='worn', word='worn')
+            elif same_base(entry):
+                if v == 'better':
+                    ans.update(kind='wear', why=tr('лучше надетого'))
+                else:
+                    ans.update(kind='notbetter', why=tr('такой же в ячейке %d лучше') % n)
+            elif goals and mine is None:
+                ans.update(kind='notbetter', why=tr('такого оберега в плане нет'))
+            elif entry is None:
+                ans.update(kind='wear', why=tr('в пустую ячейку %d') % n)
+            elif not goals:
+                ans.update(kind='wear' if v == 'better' else 'notbetter',
+                           why=tr('лучше надетого') if v == 'better' else tr('не лучше надетого'))
+            elif holder.get(n) is None:
+                ans.update(kind='wear', why=tr('надетый в ячейке %d — не из плана') % n)
+            elif need(mine) < need(by_id.get(holder[n])):
+                step = (self.plan.get('steps') or [])[need(mine)] if need(mine) < len(idx) else None
+                ans.update(kind='wear', why=tr('нужен раньше: к шагу «%s»') % ((step or {}).get('name') or (step or {}).get('id') or ''))
+            else:
+                ans.update(kind='later', why=i18n.join(' · ', [x for x in (tr('пустой ячейки нет'), self._cell_opener(worn, ctx.get('gained'), pos)) if x]),
+                           dim=True)
+            if ans['kind'] == 'wear' and (row.get('wear') or {}).get('state') == 'no':
+                # лучше, а надеть пока нельзя (уровень) — «ОСТАВИТЬ», слова прежние (_answer_rows)
+                ans.update(kind='keep', why=i18n.join(' · ', [ans['why'], tr('надеть пока нельзя')]))
+            if ans['kind'] in ('wear', 'keep') and st:
+                self._decided(ans, st, lang)
+        # строка по умолчанию: тот же оберег — его ячейка; такой же базы — её; пустая (меньший номер); с оберегом не из плана;
+        # у периода с целями — ячейка самого позднего по сроку; без целей — самый слабый надетый
+        order = {'worn': 0, 'better': 1, 'same': 2, 'worse': 3, 'unknown': 4}
+        cand = (next((r for r in rows if r.get('verdict') == 'worn'), None)
+                or next((r for r in rows if same_base(cells.get(r['cell'].get('n')))), None)
+                or next((r for r in rows if r.get('empty')), None)
+                or (next((r for r in rows if r['cell'].get('n') and holder.get(r['cell']['n']) is None), None) if goals else None))
+        if cand is None and goals:
+            held = [r for r in rows if r['cell'].get('n') and holder.get(r['cell']['n'])]
+            cand = max(held, key=lambda r: need(by_id.get(holder[r['cell']['n']]))) if held else None
+        if cand is None:
+            cand = min(rows, key=lambda r: (order.get(r.get('verdict'), 5), -(r['st']['score'] if r.get('st') else 0)))
+        cp['pick'] = cand['row']
+        chosen = self.copy_pick[1] if self.copy_pick and self.copy_pick[0] == item.get('at') else None
+        if any(r['row'] == chosen for r in rows):
+            cp['pick'] = chosen
+        row = next(r for r in rows if r['row'] == cp['pick'])
+        a = row.get('answer') or {}
+        if a.get('kind') == 'worn':
+            cp['answer'] = self._answer_window(cp, row, None, item=item)
+            return
+        cp['answer'] = {'mode': 'found', 'kind': a.get('kind') or 'unknown', 'why': a.get('why'), 'row': cp['pick'],
+                        'by': a.get('by')}
+        if a.get('dim'):
+            cp['answer']['dim'] = True
+
+    def _cells_after(self, cp, item, worn, extra, hero, gone_of, icons):
+        """Вещь меняет ячейки оберегов (пояс с одной ячейкой вместо двух): у строки, после «Надеть» которой ячеек станет
+        меньше, чем занято, — «уйдёт: <оберег> · ячейка N» первыми строками «не в счёт / уйдёт», cellsGone — места памяти
+        этих оберегов (App.wear их забывает: обереги лишних ячеек падают в инвентарь)."""
+        cells = flaskplaces.worn_cells(worn)
+        if not cells or not self._charm_slot():
+            return
+        top = self._cells_top(worn, hero, extra)
+        for row in cp['rows']:
+            if row['slot'] in flaskplaces.IDS or not row.get('keep') or row.get('verdict') == 'worn':
+                continue
+            after = self._cells_open(worn, hero, extra, minus=[row.get('key')] + gone_of(row), plus=item)
+            if after >= top:
+                continue
+            gone = [(n, e) for n, e in cells.items() if n > after]
+            if not gone:
+                continue
+            row['cellsGone'] = [flaskplaces.cell_key(n) for n, _e in gone]
+            ans = row.get('answer')
+            if isinstance(ans, dict):
+                ans['offs'] = [{'kind': 'gone', 'line': None, 'cell': n,
+                                'text': tr('уйдёт: %s · ячейка %d') % (e['item'].get('name') or e['item'].get('base'), n)}
+                               for n, e in gone] + list(ans.get('offs') or [])
+
+    def _charm_view(self, v, plan, worn, extra, ilvl, lang, hero, lims, icons, pos):
+        """Флаконы и обереги на «Игре» (вариант А: ряд под куклой): None — у плана места «Обереги» нет. {name — «Флаконы и
+        обереги», open — открытых ячеек, tiles — [{id — строка окна «charm:<N>», n, key, item — плитка надетого оберега
+        (herostats.slot_item) или None, open — ячейка открыта, why — закрытая: что её откроет по плану}] по номеру; ячеек
+        столько, сколько открыто или сколько оберегов хочет период (не больше 6), goals и fit — цели-обереги периода и какой
+        оберег закрывает какую (core)}."""
+        if not any(s.get('id') == flaskplaces.CHARMS for s in plan.get('slots') or ()):
+            return None
+        cat = self.catalog
+        core_view = v.get('charms') or {}
+        cells = flaskplaces.worn_cells(worn)
+        top = self._cells_top(worn, hero, extra)
+        want = len(core_view.get('goals') or ())
+        shown = min(flaskplaces.MAX_CELLS, max(top, want))
+        opener = self._cell_opener(worn, v.get('gained'), pos) if shown > top else None
+        tiles = []
+        for n in range(1, shown + 1):
+            key, item = flaskplaces.cell_key(n), None
+            if n in cells:
+                try:
+                    item = herostats.slot_item(cat, plan, flaskplaces.CHARMS, key, worn, extra, ilvl, lang, hero=hero, limits=lims)
+                except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+                    i18n.say(tr('Оберег не посчитан: %s') % e, flush=True)
+                if item:
+                    item['icon'] = gamedata.item_icon(cat, cells[n]['item'], icons)
+            tiles.append({'id': 'charm:%d' % n, 'n': n, 'key': key, 'item': item, 'open': n <= top,
+                          'why': None if n <= top else opener})
+        return {'name': tr('Флаконы и обереги'), 'open': top, 'tiles': tiles, 'want': want,
+                'goals': core_view.get('goals') or [], 'fit': core_view.get('fit') or {}}
 
     def desk_for(self, lang):
         """Desk режима «Крафт» на это состояние без копий (под замком): тот же, пока переменилась только копия — «Нужды»,
@@ -5124,7 +5533,7 @@ class App:
             out['needs'] = desk.needs()
             # слоты, где предмет отмечен надетым, а программа его не видела: числа «Нужд» посчитаны без них
             out['blind'] = desk.blind_words()
-            out['slots'] = desk.slots(itemcopy.slot_rows(v))
+            out['slots'] = desk.slots([r for r in itemcopy.slot_rows(v) if r['slot'] not in flaskplaces.IDS])
             self._hand_slot_words(out['slots'], v, args[2])
             out['slots'] = self._craft_lines(desk, out['slots'], lang)      # задание 47: строка «под крафт»
             if self.desk is not None:
@@ -5132,7 +5541,7 @@ class App:
                     # самоцвет на «Верстаке» (кусок 3): места — гнёзда героя, расчёт — тот же, что у окна (_jewel_rows)
                     cand = self._jewel_copy(self.desk)
                 else:
-                    cand = itemcopy.compare(self.plan, v, self.desk, self.hand_fit(v, self.desk, self.hand_rules())) or {}
+                    cand = itemcopy.compare(self._craft_plan(), v, self.desk, self.hand_fit(v, self.desk, self.hand_rules())) or {}
                 rows = cand.get('rows') or []
                 # задание 31: «Верстак» найденного предмета — строка окна (выбор игрока или cp.pick) и её ответ (row.answer,
                 # той же функцией); надетый — как прежде
@@ -5544,7 +5953,7 @@ class App:
             self._table_first(lang, v, desk)        # К3(122): «Верстак» — до счёта «Нужд» и «Слотов» страницы
             try:
                 desk.needs()
-                desk.slots(itemcopy.slot_rows(v))
+                desk.slots([r for r in itemcopy.slot_rows(v) if r['slot'] not in flaskplaces.IDS])
             except Exception as e:          # переменилось состояние, пока считали, — посчитается снова под замком
                 i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
                 continue
@@ -5569,7 +5978,7 @@ class App:
                     or not self._desk_args.get(lang)):
                 return
             try:
-                cand = itemcopy.compare(self.plan, v, self.desk, self.hand_fit(v, self.desk, self.hand_rules())) or {}
+                cand = itemcopy.compare(self._craft_plan(), v, self.desk, self.hand_fit(v, self.desk, self.hand_rules())) or {}
                 self._desk_row(v, cand, lang, desk)
             except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError):
                 return                      # «Верстак» посчитает craft_view, как прежде
@@ -5704,6 +6113,9 @@ class App:
         if self.copied and jewels.is_jewel(self.copied) and self._jewel_slot():
             # самоцвет: места — взятые героем гнёзда (кусок 2 «Самоцветы»); гнёзд нет — одна строка «позже»
             v['copy'] = self._jewel_copy(self.copied)
+        elif self.copied and flaskplaces.is_charm(self.copied) and self._charm_slot():
+            # оберег: места — ячейки героя (задание 2); ячеек нет — одна строка «позже»
+            v['copy'] = self._charm_copy(self.copied)
         else:
             v['copy'] = itemcopy.compare(self.plan, v, self.copied, self.hand_fit(v, self.copied, rules)) if self.copied else None
         if v['copy'] is not None:
@@ -5961,6 +6373,7 @@ class App:
                     self._pending_at = None
                     changed = True
                 changed = self.expire_copy() or changed
+                changed = self.fresh_due() or changed
                 if self.loop_error:
                     self.loop_error, changed = None, True     # проход снова удался
                 if changed:

@@ -40,7 +40,7 @@ def load(root):
             cat[part] = json.loads((folder / (part + '.json')).read_text(encoding='utf-8'))
         # камни, правила и путевые камни добавлены в каталог позже остального: в папке постарше этих файлов нет
         for part in ('gems', 'rules', 'waystones', 'implicits', 'augments', 'stats', 'craft', 'emotions', 'uniques', 'hands',
-                     'jewels'):
+                     'jewels', 'flasks'):
             try:
                 cat[part] = json.loads((folder / (part + '.json')).read_text(encoding='utf-8'))
             except OSError:
@@ -52,6 +52,9 @@ def load(root):
         cat['logs'] = list(meta.get('log') or [])
         # названия из игры на языках страниц (names-<язык>.json.gz): тоже по запросу (names_pack)
         cat['namePacks'] = list(meta.get('names') or [])
+        # места флаконов и оберегов (задание 2): их готовые статы — в таблице статов, белые числа баз — свойствами баз
+        import flaskplaces
+        flaskplaces.prime(cat)
         return cat
     except (OSError, ValueError):
         return None
@@ -230,8 +233,12 @@ def zone_rule(cat):
 
 
 def fits(mod, tags):
-    """Бывает ли аффикс на базе с такими метками: решает первая метка из списка аффикса, что есть у базы."""
+    """Бывает ли аффикс на базе с такими метками: решает первая метка из списка аффикса, что есть у базы. need — метки,
+    без которых базы аффикс не получает вовсе: так в каталоге записан раздел игры, когда вес стоит на общей метке (суффиксы
+    флаконов и оберегов — на default, а её носит всё снаряжение; catalog/build.py, flask_families). Нет поля — как прежде."""
     have = set(tags)
+    if any(t not in have for t in mod.get('need') or ()):
+        return False
     for tag, weight in mod['on']:
         if tag in have:
             return weight > 0
@@ -461,16 +468,18 @@ def affix_lines(cat):
     в семействах аффиксов каталога: одно свойство или два через пробел («Добавляет от # до # урона» —
     нижнее и верхнее число). Строки, меняющие саму вещь (их уже ведёт готовый стат: «+# к броне» на
     доспехе — внутри числа «Броня: 358»), сюда не идут: в сумму героя они складываться не должны. Строки утерянного
-    самоцвета в обёртке радиуса (семейство с rad) — тоже: их даёт каждый узел в радиусе."""
+    самоцвета в обёртке радиуса (семейство с rad) — тоже: их даёт каждый узел в радиусе. Строки флаконов и оберегов
+    (семейство с local) — тоже: они меняют сам флакон (восстановление, заряды; planner/flasks.py)."""
     cache = cat.get('_affix_lines')
     if cache is None:
         local = {i for s in ((cat.get('stats') or {}).get('stats') or {}).values() if not s.get('own')
                  for i in s.get('local') or []}
         cache = {}
         for fam in (cat.get('mods') or {}).values():
-            if fam.get('rad'):
+            if fam.get('rad') or fam.get('local'):
                 # строка утерянного самоцвета в обёртке радиуса («Малые пассивные умения в радиусе также дают: …»): её
-                # получает каждый узел в радиусе, а не герой с предмета — в стат она не складывается
+                # получает каждый узел в радиусе, а не герой с предмета — в стат она не складывается; строка флакона или
+                # оберега (local) меняет сам предмет — его числа считает planner/flasks.py
                 continue
             for key in fam.get('lines') or []:
                 ids = tuple(key.split())
@@ -1133,8 +1142,10 @@ def base_groups(cat):
     kinds = {lang: {k['id']: k['label'] for k in buildplan.kinds(cat, lang)} for lang in ('ru', 'en')}
     rows, spec = {}, {}
     names = {b.get('name') for b in (cat.get('bases') or {}).values()}
+    import flaskplaces      # здесь: места флаконов стоят на этом модуле
     for cls in sorted({b.get('class') for b in (cat.get('bases') or {}).values() if b.get('class')}):
-        en, word = cls, words.get(cls)
+        # у классов флаконов и оберегов id игры — не слово («LifeFlask»): английская часть — слово клиента («Life Flask»)
+        en, word = flaskplaces.GROUP_EN.get(cls, cls), words.get(cls)
         # класс, который назван так же, как база, группой не назвать: название читалось бы как эта база
         everyone = group_bases(cat, cls) if word and en not in names else []
         if not everyone:
@@ -1169,40 +1180,58 @@ def skill_title(cat, en):
     return '%s (%s)' % (ru, en) if ru and ru != en else en
 
 
-def item_grants(cat, item):
-    """Умения, которые даёт предмет: [{skill — английское имя камня, title — «Русское (English)», level — уровень от
-    предмета или None}]. Из строки «Дарует умение: Приспешник скелет-воин 9 уровня» в тексте предмета (на языке
-    клиента: подпись «Grants Skill» и названия камней — из данных игры этого языка), а строки нет — из базы (что она
-    даёт сама, без уровня). Пусто — предмет умений не даёт или каталога нет."""
+def grant_lines(cat, item):
+    """Строки «Дарует умение» в тексте предмета: [(номер строки plain, {skill — английское имя камня, off — строка в
+    форме «в левой руке», level — уровень, что пишет игра, или None})]. Подписи строки и названия камней — из данных игры
+    языка клиента (names_pack: «Grants Skill», «Grants Skill if in off hand»; у английского клиента — сами они; названия
+    камней — слой языка каталога и английские): слов языка в коде нет. Строка узнаётся, когда начинается с обычной подписи
+    и в ней есть название камня; форма «в левой руке» — когда она начинается и с подписи этой формы. Уровень — первое число
+    вне названия: ТЕКУЩИЙ уровень умения (его ограничивают уровень героя и характеристики; пока он ниже предела предмета,
+    игра дописывает «(Макс. уровень M)»). Одно узнавание у item_grants и у признака «тот же предмет» (itemcopy.identify:
+    grant у строки — itemcopy.same_lines). Пусто — таких строк нет или каталога нет."""
     if not cat or not isinstance(item, dict):
         return []
     lang = item.get('lang') or 'ru'
-    pack = names_pack(cat, lang) or {}
-    label = (pack.get('names') or {}).get('Grants Skill') if lang != 'en' else 'Grants Skill'
+    words = ((names_pack(cat, lang) or {}).get('names') or {}) if lang != 'en' else {}
+    label = words.get('Grants Skill') if lang != 'en' else 'Grants Skill'
+    off = words.get('Grants Skill if in off hand') if lang != 'en' else 'Grants Skill if in off hand'
+    lines = [(i, p.get('text') or '') for i, p in enumerate(item.get('plain') or ()) if isinstance(p, dict)]
+    lines = [(i, text) for i, text in lines if label and text.startswith(label)]
+    if not lines:
+        return []
     local = ((cat.get('lang') or {}).get(lang) or {}).get('gems') or {}
-    idx = fact_index(cat)
     names = {}
-    for en in idx['gems']:
+    for en in fact_index(cat)['gems']:
         loc = local.get(en) if lang != 'en' else en
         for n in {loc, en} - {None, ''}:
             names.setdefault(n.lower(), en)
-    out, seen = [], set()
-    for p in item.get('plain') or ():
-        text = (p.get('text') if isinstance(p, dict) else None) or ''
-        if not label or not text.startswith(label):
-            continue
-        rest = text[len(label):].lstrip(' :：')
-        low = rest.lower()
+    out = []
+    for i, text in lines:
+        low = text[len(label):].lstrip(' :：').lower()
         hit = max((n for n in names if n and n in low), key=len, default=None)
         if hit is None:
             continue
-        en = names[hit]
         k = low.find(hit)
         num = re.search(r'\d+', low[:k] + ' ' + low[k + len(hit):])
-        if en not in seen:
-            seen.add(en)
-            out.append({'skill': en, 'title': skill_title(cat, en), 'level': int(num.group()) if num else None})
+        out.append((i, {'skill': names[hit], 'off': bool(off) and text.startswith(off),
+                        'level': int(num.group()) if num else None}))
+    return out
+
+
+def item_grants(cat, item, lines=None):
+    """Умения, которые даёт предмет: [{skill — английское имя камня, title — «Русское (English)», level — уровень от
+    предмета или None}]. Из строки «Дарует умение: Приспешник скелет-воин 9 уровня» в тексте предмета (grant_lines; lines
+    — они, уже найденные), а строки нет — из базы (что она даёт сама, без уровня). Пусто — предмет умений не даёт или
+    каталога нет."""
+    if not cat or not isinstance(item, dict):
+        return []
+    out, seen = [], set()
+    for _i, g in (grant_lines(cat, item) if lines is None else lines):
+        if g['skill'] not in seen:
+            seen.add(g['skill'])
+            out.append({'skill': g['skill'], 'title': skill_title(cat, g['skill']), 'level': g['level']})
     if not out and item.get('base_en'):
+        idx = fact_index(cat)
         tails = {}
         for en, g in idx['gems'].items():
             for t in g.get('keys') or ():

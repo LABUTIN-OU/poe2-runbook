@@ -28,6 +28,7 @@
 
 
 import re
+import flaskplaces
 import gamedata
 from i18n import tr
 
@@ -241,7 +242,8 @@ def settle(plan, worn, pos):
         if not isinstance(spot, str) or '/' not in spot or not isinstance(entry, dict) or not entry.get('item'):
             continue
         sid, line = spot.split('/', 1)
-        if sid not in slots or (line and line in idx and pos is not None and idx[line] > pos):
+        if sid not in slots or sid == flaskplaces.CHARMS or (line and line in idx and pos is not None and idx[line] > pos):
+            # обереги лежат по ячейкам («charms/<N>»: flaskplaces.worn_cells) — у места не один предмет
             continue
         rank = (entry.get('at') or 0, not line)
         if sid not in best or rank >= best[sid][0]:

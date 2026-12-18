@@ -58,9 +58,10 @@ import ascendancy
 import attrneed
 import buildstage
 import core
+import flaskplaces
 import gamedata
 
-KINDS = ('reserve', 'require')
+KINDS = ('reserve', 'require', 'charms')
 MANY = 'MultipleReservation'        # метка игры: каждый приспешник умения занимает свою цену
 
 
@@ -474,7 +475,10 @@ class Prep:
         out = {}
         need = None
         for sid, kind in self.kinds.items():
-            if kind == 'reserve':
+            if kind == 'charms':
+                # ячейки оберегов: сколько оберегов план хочет носить сразу на шаге (цели «Оберегов» периода в ходу)
+                out[sid] = {'kind': kind, 'value': len(flaskplaces.period_goals(self.plan, pos, self.idx)), 'parts': []}
+            elif kind == 'reserve':
                 out[sid] = dict(self.reserve(pos, nodes, levels, future), kind=kind)
             elif kind == 'require' and sid in attrneed.ATTRS:
                 if need is None:

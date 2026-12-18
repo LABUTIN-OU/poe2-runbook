@@ -24,6 +24,7 @@ RE_NOTE = re.compile(r'\([^)]*\)')      # пометка в скобках: (aug
 RE_COLON = re.compile(r'\s*[:：]\s*')     # «Броня: 358»; в китайском и японском клиенте двоеточие широкое
 RE_LIST = re.compile(r'[,，、]')           # «Уровень 36, 54 Сила»: запятая — и восточная тоже
 SOURCES = {'explicit': None, 'implicit': 'implicit', 'rune': 'rune', 'enchant': 'enchant', 'unique': 'unique'}
+FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')      # классы игры флакона жизни, маны и оберега
 
 
 def norm(shape):
@@ -204,6 +205,11 @@ def passport(cat, item):
 
     kinds = {}
     props, req, sockets = _props(pack, item.get('plain'), kinds)
+    if item.get('cls_id') in FLASK_CLASSES:
+        # флакон и оберег: числа подсказки (восстановление за глоток, длительность, заряды…) — свойства самого предмета,
+        # их считает flasks.numbers (задание 1) из базы, качества и строк (flaskplaces.item_props)
+        import flaskplaces
+        props.update(flaskplaces.item_props(cat, item))
     have = {sid for sid, s in table.items() if s.get('prop') in props}
 
     def line(shape, text, values, src, allowed=None):

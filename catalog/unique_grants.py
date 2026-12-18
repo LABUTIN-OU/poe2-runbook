@@ -16,14 +16,21 @@ SOURCE.txt; сборщик (build.add_unique_grants) дописывает уме
 имя умения, level — уровень, если карточка его пишет (своё умение предмета: «Level 7 Raise Husk»), иначе None — умение
 базы, его уровень по уровню предмета}]}, cards: {английское имя: {base — база по карточке, art — рисунок}} — у всех
 карточек: по рисунку сборщик узнаёт уникальный, которого poe2db зовёт иначе, чем игра («Vow of Noama» — в игре «Vow of
-Naoma»), а базу берёт, когда её не знает таблица Exiled Exchange 2 (новые в версии игры)}. Порядок умений — как в
-карточке."""
+Naoma»), а базу берёт, когда её не знает таблица Exiled Exchange 2 (новые в версии игры), cells: {английское имя: ячейки
+оберегов — только числа (cells_of)}}. Порядок умений — как в карточке.
+
+Ячейки оберегов (работа «Флаконы и обереги», задание 2, дополнение 1): в таблицах игры свойств уникальных с ячейками нет
+связи «уникальный — его свойства», поэтому числа — тоже из карточек: «Has (1—3) Charm Slots» (неявное свойство каждого
+уникального пояса), «Has +2 Charm Slots» (свои ячейки предмета, «Цацконосец»), «+(1—3) Charm Slots» (ячейки героя,
+«Прагматизм»)."""
 import json
 import re
 import sys
 from pathlib import Path
 
 RE_GRANT = re.compile(r'^Grants Skill: (?:Level (\d+) )?(.+?)\s*$')
+# строка ячеек оберегов карточки: «Has (1—3) Charm Slots», «Has +2 Charm Slots», «+(1—3) Charm Slots», «+1 Charm Slot»
+RE_CELLS = re.compile(r'^(Has )?(\+)?(?:\((\d+)\s*[—–-]\s*(\d+)\)|(\d+)) Charm Slots?\s*$')
 
 
 def grants_of(card):
@@ -40,10 +47,31 @@ def grants_of(card):
     return out
 
 
+def cells_of(card):
+    """Ячейки оберегов одной английской карточки — только числа: {implicit — неявное свойство («Has (1—3) Charm Slots»,
+    у каждого уникального пояса), local — свои ячейки предмета («Has +2 Charm Slots»), global — ячейки героя
+    («+(1—3) Charm Slots»): [от, до]; top — верх: сумма верхних чисел}. Строк о ячейках нет — None."""
+    texts = [x[0] if isinstance(x, (list, tuple)) and x else x for x in card.get('implicit') or ()]
+    texts += list(card.get('lines') or ())
+    out = {}
+    for text in texts:
+        m = RE_CELLS.match(text if isinstance(text, str) else '')
+        if not m:
+            continue
+        lo, hi = (int(m.group(3)), int(m.group(4))) if m.group(3) else (int(m.group(5)), int(m.group(5)))
+        kind = ('local' if m.group(2) else 'implicit') if m.group(1) else 'global'
+        if kind not in out:
+            out[kind] = [lo, hi]
+    if not out:
+        return None
+    out['top'] = sum(v[1] for v in out.values())
+    return out
+
+
 def digest(cards_file):
     """Выжимка из файла карточек раздела (poe2db.json: {read, address, langs: {en: [карточка]}})."""
     data = json.loads(Path(cards_file).read_text(encoding='utf-8'))
-    grants, cards = {}, {}
+    grants, cards, cells = {}, {}, {}
     for card in (data.get('langs') or {}).get('en') or ():
         if not card.get('name'):
             continue
@@ -51,8 +79,11 @@ def digest(cards_file):
         got = grants_of(card)
         if got:
             grants.setdefault(card['name'], got)
+        own = cells_of(card)
+        if own:
+            cells.setdefault(card['name'], own)
     return {'read': data.get('read'), 'address': data.get('address'), 'grants': {k: grants[k] for k in sorted(grants)},
-            'cards': {k: cards[k] for k in sorted(cards)}}
+            'cards': {k: cards[k] for k in sorted(cards)}, 'cells': {k: cells[k] for k in sorted(cells)}}
 
 
 def main(argv=None):
@@ -62,7 +93,8 @@ def main(argv=None):
         return 2
     out = digest(argv[0])
     Path(argv[1]).write_text(json.dumps(out, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
-    print('уникальных с умениями: %d, умений: %d' % (len(out['grants']), sum(len(v) for v in out['grants'].values())))
+    print('уникальных с умениями: %d, умений: %d; с ячейками оберегов: %d' % (
+        len(out['grants']), sum(len(v) for v in out['grants'].values()), len(out['cells'])))
     return 0
 
 

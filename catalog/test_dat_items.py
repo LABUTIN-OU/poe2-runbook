@@ -502,6 +502,97 @@ class SampleTables(unittest.TestCase):
              {'Martial Weapon': [7, 11], 'Armour': [11], 'Wand or Staff': [0.45]})])
 
 
+TABLES_1005 = ROOT / 'work' / 'dat' / '1.0.0.5'
+DESC_1005 = ROOT / 'catalog' / 'sources' / '1.0.0.5-early' / 'dat' / 'stat_descriptions.csd.gz'
+
+
+class FlaskTables(unittest.TestCase):
+    """Числа флаконов и оберегов (работа «Флаконы и обереги», задание 1): Flasks, ComponentCharges, UtilityFlaskBuffs,
+    BuffDefinitions -> properties и grants_buff записи базы — полями выгрузки repoe-fork; таблиц нет — замечание."""
+
+    def tables(self):
+        return {
+            'BaseItemTypes': rows({'Id': 'Metadata/Items/Flasks/FourFlaskLife1'}, {'Id': 'Metadata/Items/Flasks/FourCharm1'},
+                                  {'Id': 'Metadata/Items/Flasks/Gone'}),
+            'Stats': rows({'Id': 'base_fire_damage_resistance_%'}, {'Id': 'base_immune_to_freeze'}),
+            'Flasks': rows({'BaseItemType': 0, 'LifePerUse': 50, 'ManaPerUse': 0, 'RecoveryTime': 30, 'UtilityBuff': []},
+                           {'BaseItemType': 1, 'LifePerUse': 0, 'ManaPerUse': 0, 'RecoveryTime': 40, 'UtilityBuff': [0]},
+                           {'BaseItemType': 2, 'LifePerUse': 1, 'ManaPerUse': 0, 'RecoveryTime': 1, 'UtilityBuff': []}),
+            'ComponentCharges': rows({'BaseItemTypesKey': 'Metadata/Items/Flasks/FourFlaskLife1', 'MaxCharges': 60, 'PerCharge': 10},
+                                     {'BaseItemTypesKey': 'Metadata/Items/Flasks/FourCharm1', 'MaxCharges': 40, 'PerCharge': 20}),
+            'UtilityFlaskBuffs': rows({'BuffDefinition': 0, 'StatValues': [25]}),
+            'BuffDefinitions': rows({'Id': 'utility_charm_fire_resistance', 'Stats': [0], 'GrantedFlags': [1]})}
+
+    def ref_row(self, t):
+        def ref_row(table, k, where):
+            if isinstance(k, int) and 0 <= k < len(t[table]):
+                return t[table][k]
+            raise dat_items.ItemsError('%s: %r вне %s' % (where, k, table))
+        return ref_row
+
+    def test_numbers(self):
+        t = self.tables()
+        bases = {'Metadata/Items/Flasks/FourFlaskLife1': {'properties': {}}, 'Metadata/Items/Flasks/FourCharm1': {'properties': {}}}
+        notes = []
+        dat_items.flask_numbers(t, bases, self.ref_row(t), notes)
+        self.assertEqual(notes, [])
+        self.assertEqual(bases['Metadata/Items/Flasks/FourFlaskLife1'], {'properties': {
+            'charges_max': 60, 'charges_per_use': 10, 'duration': 30, 'life_per_use': 50}})
+        self.assertEqual(bases['Metadata/Items/Flasks/FourCharm1'], {
+            'properties': {'charges_max': 40, 'charges_per_use': 20, 'duration': 40},
+            'grants_buff': {'id': 'utility_charm_fire_resistance', 'stats': {'base_fire_damage_resistance_%': 25},
+                            'flags': ['base_immune_to_freeze']}})
+        # чисел столько же, сколько статов, — иначе столбцы прочитаны со сдвигом: отказ, а не неверные числа
+        t['UtilityFlaskBuffs'][0]['StatValues'] = [25, 1]
+        with self.assertRaises(dat_items.ItemsError):
+            dat_items.flask_numbers(t, bases, self.ref_row(t), [])
+        t = self.tables()
+        t['ComponentCharges'][0]['MaxCharges'] = 'x'
+        with self.assertRaises(dat_items.ItemsError):
+            dat_items.flask_numbers(t, bases, self.ref_row(t), [])
+
+    def test_without_tables(self):
+        t = self.tables()
+        del t['Flasks']
+        bases = {'Metadata/Items/Flasks/FourFlaskLife1': {'properties': {}}}
+        notes = []
+        dat_items.flask_numbers(t, bases, self.ref_row(t), notes)
+        self.assertEqual(bases['Metadata/Items/Flasks/FourFlaskLife1'], {'properties': {}})
+        self.assertEqual(notes, ['числа флаконов и оберегов не взяты: в папке таблиц нет Flasks'])
+
+    def test_sample_folder_without_flask_tables(self):
+        """Папка таблиц без таблиц флаконов (выгрузки до задания) — всё остальное как было, одно замечание."""
+        with tempfile.TemporaryDirectory() as tmp:
+            make(tmp)
+            _files, notes = dat_items.items_from_dat(tmp, ref=REF)
+        self.assertIn('числа флаконов и оберегов не взяты: в папке таблиц нет Flasks, ComponentCharges, UtilityFlaskBuffs, '
+                      'BuffDefinitions', notes)
+
+    @unittest.skipUnless((TABLES_1005 / 'Flasks.json.gz').is_file() and (TABLES_1005 / 'it').is_dir() and DESC_1005.is_file(),
+                         'нет таблиц игры 1.0.0.5 (work/dat/1.0.0.5)')
+    def test_real_tables_1005(self):
+        """Таблицы игры 1.0.0.5: 32 базы флаконов и оберегов с числами — те, что в файле фактов работы (раздел 2)."""
+        ref = REPOE_05 / 'base_items.json'
+        files, _notes = dat_items.items_from_dat(TABLES_1005, descriptions=DESC_1005, ref=ref if ref.is_file() else {})
+        self.assertEqual(dat_items.check_items(files), [])
+        b = files['base_items.json']
+        mine = {k: v for k, v in b.items() if v['domain'] == 'flask' and v['item_class'] in dat_items.FLASK_CLASSES}
+        self.assertEqual(len(mine), 32)
+        self.assertTrue(all('charges_max' in v['properties'] for v in mine.values()))
+        self.assertEqual(b['Metadata/Items/Flasks/FourFlaskLife9']['properties'],
+                         {'charges_max': 75, 'charges_per_use': 10, 'duration': 30, 'life_per_use': 920})
+        self.assertEqual(b['Metadata/Items/Flasks/FourFlaskMana3']['properties'],
+                         {'charges_max': 70, 'charges_per_use': 10, 'duration': 25, 'mana_per_use': 90})
+        self.assertEqual(b['Metadata/Items/Flasks/FourCharm12']['grants_buff'],
+                         {'id': 'utility_charm_item_rarity', 'stats': {'base_item_found_rarity_+%': 15}, 'flags': []})
+        self.assertEqual(b['Metadata/Items/Flasks/FourCharm13']['grants_buff']['flags'], ['immune_to_curses'])
+        # у 31 базы, что есть и в выгрузке repoe-fork 0.5.5.10, числа те же
+        if ref.is_file():
+            old = json.loads(ref.read_text(encoding='utf-8'))
+            same = [k for k in mine if k in old and dat_items.base_view(old[k])['flask'] == dat_items.base_view(mine[k])['flask']]
+            self.assertEqual(len(same), 31)
+
+
 @unittest.skipUnless((REPOE_05 / 'base_items.json').is_file(), 'нет выгрузки repoe-fork 0.5.5.10')
 class ReleaseState05(unittest.TestCase):
     def test_catalog_same_without_release_state(self):

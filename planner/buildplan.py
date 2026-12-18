@@ -57,6 +57,7 @@ from pathlib import Path
 import ascendancy
 import buildstage
 import core
+import flaskplaces
 import gamedata
 import granted
 import herostats
@@ -243,6 +244,18 @@ def stat_parts(cat, sid, lang='ru'):
         return [key for key, shapes in texts.items() if shapes and want.issuperset(key.split())]
 
     prop = next((name for name, pid in (pack.get('props') or {}).items() if pid == s.get('prop')), None) if s.get('prop') else None
+    if sid in flaskplaces.READY_IDS:
+        # готовый стат флакона или оберега: число самого предмета — строка подсказки игры («Восстанавливает # здоровья за #
+        # сек.»), за ней — строки, которые уже внутри него; стат из одной строки игры — она сама (его название)
+        out = {'lines': lines(s.get('local')), 'keys': keys(s.get('local'))}
+        tip = flaskplaces.tip(cat, sid, lang)
+        if tip:
+            out['prop'], out['local'] = tip, out['lines']
+        if sid in ('flask_low_life', 'flask_low_mana'):
+            out['apart'] = (_names(cat, lang).get('flask_life' if sid == 'flask_low_life' else 'flask_mana') or [''])[0]
+        if s.get('places'):
+            out['places'] = list(s['places'])
+        return out
     # строки стата: у своего стата и свойства-стата с «больше» (above) — и строки «больше»: это его строки, их слой —
     # правило числа стата (gamedata.layers_of); строки одного свойства из нескольких — одна строка (lines — по тексту)
     own = list(s.get('ids') or ()) + (list(s.get('more') or ()) if s.get('above') else [])
@@ -390,11 +403,15 @@ def class_uniques(cat, lang='ru'):
     bases, gems = pack.get('bases') or {}, pack.get('gems') or {}
     own = lambda en, table: '%s (%s)' % (table[en], en) if table.get(en) else en          # noqa: E731
     out = {}
+    # класс уникального в таблице — вкладка тайника («Flask», «Charm»), а не класс предмета игры: класс — у его базы
+    classes = {b.get('class') for b in (cat.get('bases') or {}).values()}
+    base_class = {b.get('name'): b.get('class') for b in (cat.get('bases') or {}).values() if b.get('name')}
     for en, u in (cat.get('uniques') or {}).items():
         if not u.get('class') or en not in names:
             continue
         base = (u.get('bases') or [None])[0]
-        out.setdefault(u['class'], []).append({
+        cls = u['class'] if u['class'] in classes else base_class.get(base) or u['class']
+        out.setdefault(cls, []).append({
             'name': '%s (%s)' % (names[en], en), 'base': own(base, bases) if base else None,
             'grants': [{'name': own(x['skill'], gems), 'level': x.get('level')} for x in u.get('grants') or ()
                        if isinstance(x, dict) and x.get('skill')]})
@@ -421,6 +438,9 @@ def class_bases(cat, lang='ru'):
         kinds_ = gamedata.ARMOUR_KINDS & set(b.get('tags') or ())
         gear = '%s %s' % (b['class'], next(iter(kinds_))) if len(kinds_) == 1 else b['class']
         row = {'name': title, 'gear': gear, 'level': b.get('level') or 1, 'icon': b.get('icon')}
+        when = flaskplaces.when_text(cat, b, lang)
+        if when:
+            row['when'] = when      # оберег: когда срабатывает — строка его неявного свойства (карточка цели: «Из игры»)
         if 'runeforged' in (b.get('tags') or ()):
             row['made'] = True      # вариант, который делают из базы, а не находят (gamedata.named_bases)
         out.setdefault(b['class'], []).append(row)
@@ -503,6 +523,10 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
         'classUniques': class_uniques(cat),
         # группы баз из данных игры: любая база класса и любая база класса одного рода — {класс: [{name, spec, n}]}
         'classGroups': gamedata.base_groups(cat)['rows'],
+        # места флаконов и оберегов (flaskplaces): у оберегов — откуда ячейки по плану (строка «Ячейки» карточки)
+        'flaskPlaces': list(flaskplaces.IDS), 'charmCells': flaskplaces.charm_sources(cat, plan),
+        # английское слово класса там, где id игры — не слово («UtilityFlask» — «Charm»)
+        'classEn': dict(flaskplaces.GROUP_EN),
         'gems': gem_choices(cat),
         # справка игры об умениях: с какого уровня камня умение делают и какие базы дают его сами
         'gemFacts': gem_facts(cat),
@@ -565,7 +589,10 @@ def describe(cat, plan, tree_lines, lang='ru', build=None, route=None, geo=None,
         'catalog': [dict({'id': sid, 'name': (names.get(sid) or (sid, sid))[0], 'short': (names.get(sid) or (sid, sid))[1],
                           'parts': stat_parts(cat, sid, lang)},
                          **({'own': True} if table[sid].get('own') else {}),
-                         **({'line': table[sid]['line']} if table[sid].get('line') else {}))
+                         **({'line': table[sid]['line']} if table[sid].get('line') else {}),
+                         # готовый стат мест флаконов и оберегов: выбирают его только в их списках (flaskplaces)
+                         **({'places': list(table[sid]['places'])} if table[sid].get('places') else {}),
+                         **({'limit': table[sid]['limit']} if table[sid].get('limit') else {}))
                     for sid in order if sid in table],
         'trees': versions(cat, plan, tree_lines, lang),
         # восхождение: очков за одно восхождение (правило игры) — по ним редактор говорит, какие узлы на каком

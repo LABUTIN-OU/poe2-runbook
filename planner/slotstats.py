@@ -137,6 +137,13 @@ def carriers(cat, specs, ilvl=None):
                     if own and not own[1]:
                         found['implicit'].append({'base': base['name'], 'level': base.get('level') or 0,
                                                   'vals': imp['vals'][imp['stats'].index(own[0])]})
+            # неявное свойство, которое несёт каждая база класса, а таблица баз игры его не называет (ячейки оберегов
+            # пояса 1.0: flaskplaces.prime — implicitOn), — свойство части flasks каталога
+            mid = (stat.get('implicitOn') or {}).get(cls)
+            rec = ((((cat.get('flasks') or {}).get('slots') or {}).get('mods') or {}).get(mid) or {}) if mid else {}
+            if rec.get('vals'):
+                found['implicit'] += [{'base': b['name'], 'level': b.get('level') or 0, 'vals': list(rec['vals'])}
+                                      for b in mine]
             for aid, a in (cat.get('augments') or {}).items():
                 for category, body in a['on'].items():
                     own = _own(stat, body['stats'])

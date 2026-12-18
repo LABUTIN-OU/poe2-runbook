@@ -5567,8 +5567,12 @@ function copyTop(cp, row, pop) {
   // Предмет проще надетого (белый, синий — против жёлтого): защита его базы аффиксов надетого не перевешивает,
   // и надевать его сейчас незачем, — но база у него лучше, её стоит оставить под крафт. Сказано рядом тем же
   // видом, что «как есть»; когда база ни при чём — ни слова.
+  // у флаконов и оберегов защиты базы нет (дополнение 2 к заданию 2): база лучше по числам самой базы
+  const basisWhy = FLASK_ROW.includes(row.slot)
+    ? T('База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт')
+    : T('Защита базы лучше, но аффиксы надетого перевешивают: надевать незачем, оставить под крафт');
   const basis = !blind && st && st.basis
-    ? `<span class="cpr v-${esc(st.basis)}" title="${T('Защита базы лучше, но аффиксы надетого перевешивают: надевать незачем, оставить под крафт')}">${T('как база —')} ${VERDICT[st.basis] || '?'}</span>` : '';
+    ? `<span class="cpr v-${esc(st.basis)}" title="${basisWhy}">${T('как база —')} ${VERDICT[st.basis] || '?'}</span>` : '';
   // Ответ решила одна строка (база или редкий стат), а остальное вместе говорит обратное: это тоже ответ —
   // «хуже, но только из-за духа». Сказано двумя словами рядом; когда остальное заодно с ответом — молчим.
   // что решило (задание 15, В): «решает броня» — строка, что решила, или наибольший вклад суммы на стороне ответа
@@ -5825,7 +5829,7 @@ function holderRow(r) {
   const anyBase = !b || [b.have, b.bag, b.next, b.later].filter(Boolean).every(x => x.any);
   const noBase = st || (it && anyBase);
   const lines = st ? cmpLines(st) + bzCmp(copy)
-    : (it ? it.lines.map(itemLine).join('') : '') + r.parts.map(p => goalLine(p, k)).join('');
+    : (it ? it.lines.map(itemLine).join('') : '') + r.parts.map(p => goalLine(p, k)).join('') + lagLines(r);
   return `<div class="hrow">${head}` + (noBase ? '' : `<div class="hbase"><span class="hk">${esc(r.kind)}</span>` +
     (b ? baseChips(r, k) : '') + '</div>') +
     wornLine(r, st ? 'name' : '', noBase && !st ? r.kind : '') +
@@ -5843,6 +5847,22 @@ const twoLine = t => {
 // У умения разрыв — только полоской: число рядом с уровнем читается как вычитание («10 −1» — будто 9).
 // Сколько прямоугольников, на столько уровней камень отстаёт от актуального (больше шести не рисуем).
 const gapBars = n => `<span class="gb" title="${T('отстаёт на')} ${n}">${'▮'.repeat(Math.min(n, 6))}</span>`;
+// Флакон (лист 6, по базе — дополнение 2): на столько баз класса, что падают сейчас и на белую копию которых окно говорит
+// «НАДЕТЬ» или «как база — лучше», флакон отстаёт — полосками той же формы, подсказка — «отстаёт на 2 базы»
+const baseBars = n => `<span class="gb" title="${T('отстаёт на')} ${n} ${plural(n, 'базу', 'базы', 'баз')}">${'▮'.repeat(Math.min(n, 6))}</span>`;
+// Строки карточки флакона (лист 6), формой цели слота: «лучше · база · как база: стат 450 → 840 · ▮▮» — лучшая из баз,
+// что падают сейчас (числа — база надетого, белой, против этой базы, белой), и серым «позже · база · с зоны 58» — ближайшая
+// лучшая, что ещё не падает. Базу, которую уже называет цель плана, сервер строкой не называет (её называет значок цели).
+function lagLines(r) {
+  const L = r.lag;
+  if (!L || (!L.best && !L.later)) return '';
+  const row = (word, g, sub, right, cls) => `<div class="prow"><div class="pline${cls}">` +
+    `<b class="rk rk-none"></b><span class="ppos">${word}</span>` +
+    `<span class="pname pwide">${esc(g)}${sub ? `<span class="sth">${esc(sub)}</span>` : ''}</span>` +
+    `<span class="pgap">${right}</span></div></div>`;
+  return (L.best ? row(T('лучше'), L.best.title, L.best.sub, L.n ? baseBars(L.n) : '', '') : '') +
+    (L.later ? row(T('позже'), L.later.title, L.later.since, '', ' st-over') : '');
+}
 
 // Склонение: 1 шаг, 2 шага, 5 шагов — на языке страницы (по-английски 1 step, 2 steps).
 const plural = (n, one, few, many) => TN(n, one + '|' + few + '|' + many);
@@ -5905,7 +5925,8 @@ function itemTile(r, label, o = {}) {
   // ждёт от слота: базу получше или цель по стату. Зелёная целиком — есть, и план ничего не ждёт;
   // зелёная наполовину — есть, но план ждёт большего.
   const worn = !!(b.have || mem);
-  const better = !!(b.next || r.parts.some(p => p.next));
+  // флакон, база которого отстаёт (лист 6: r.lag — сколько баз, что падают сейчас, даже белыми лучше), — «можно лучше»
+  const better = !!(b.next || r.parts.some(p => p.next) || (r.lag && r.lag.n));
   const level = worn && !better, has = worn && better;
   const empty = !worn && !named;
   const open = r.id === openHolder;
@@ -5915,7 +5936,8 @@ function itemTile(r, label, o = {}) {
     : r.state === 'due' ? ('<span class="dl due">' + T('к концу шага') + '</span>') : '';
   const names = {};
   for (const ln of (mem && mem.lines) || []) names[ln.id] = ln.short;
-  const mark = mem && mem.bar ? itemBar(mem.bar, names) : level ? '<span class="g0">✓</span>' : '';
+  const lag = r.lag && r.lag.n ? baseBars(r.lag.n) : '';
+  const mark = mem && mem.bar ? itemBar(mem.bar, names) + lag : level ? '<span class="g0">✓</span>' : lag;
   // есть ли сама вещь: надета (отмечена или запомнена)
   const art = itemArt(r, shown, !!(b.have || mem));
   // вещь из буфера идёт в этот слот: плитка обведена цветом ответа (лучше — зелёным, хуже — красным)
@@ -5973,11 +5995,60 @@ function jewelRow(v) {
     (open ? jewelCard(open) : '');
 }
 
+// --- флаконы и обереги (работа «Флаконы и обереги», задание 2; вариант А макета) --------------------------------------
+// Ряд под куклой с подписью «Флаконы и обереги», в порядке пояса игры: флакон жизни · ячейки оберегов · флакон маны.
+// Флакон — плитка вещи, как у слотов куклы (itemTile: срок цели — рамкой, «к концу шага»); ячейка — плитка формы
+// самоцвета: надетый оберег, «пусто» или закрытая — словом, что её откроет по плану, и «закрыта». Плитка раскрывает
+// карточку: флакон — карточку слота, ячейка — надетый оберег и «Снять» (или блок окна, пока сравнивают оберег). Ряда
+// нет, пока у плана нет места «Обереги».
+const FLASK_ROW = ['flask-life', 'charms', 'flask-mana'];
+function charmTile(t) {
+  const it = t.item, open = t.id === openHolder, cur = copyCur(V);
+  const ck = cur && cur.row === t.id ? cxKind(V.copy, cur) : '';
+  const cp = copyWait({id: t.id}) ? ' cp-a-wait' : cur && cur.row === t.id ? ' cp-' + (ck ? answerWord(ck)[1] : cur.verdict) : '';
+  const names = {};
+  for (const ln of (it && it.lines) || []) names[ln.id] = ln.short;
+  const art = it && it.icon ? `<img class="di" src="/icons/${esc(it.icon)}.webp" alt="" data-hide>` : '';
+  const why = !t.open && t.why ? `<span class="cs">${esc(t.why)}</span>` : '';
+  return `<button class="dt${it ? ' lvl' : ' emp'}${open ? ' open' : ''}${cp}" data-open="${esc(t.id)}" aria-expanded="${open}">` +
+    `<span class="dh">${art}<span class="dx"><span class="dk">${esc(T('Ячейка {0}', t.n))}</span>${why}</span></span>` +
+    `<span class="dn">${esc(it ? it.name || it.base || '' : t.open ? T('пусто') : T('закрыта##ячейка'))}</span>` +
+    `<span class="dg">${it && it.bar ? itemBar(it.bar, names) : ''}</span></button>`;
+}
+function charmCard(t) {
+  const cur = copyCur(V), row = cur && V.copy.charm ? (V.copy.rows || []).find(r => r.row === t.id) : null;
+  if (copyWait({id: t.id})) return `<div class="dopen" data-card="item">${cardShut('item', true)}<div class="hrow">${cxWaitCard(V.copy)}</div></div>`;
+  const found = row ? cxCard(V.copy, row) : '';
+  const it = t.item;
+  const name = it ? (it.name && it.base && it.name !== it.base ? `${it.name} · ${it.base}` : (it.name || it.base || T('предмет'))) : '';
+  const worn = it ? `<div class="wl"><span class="wlk">${esc(T('Ячейка {0}', t.n))}</span><span class="wln">${esc(name)}</span>` +
+      `<button class="mini rm" data-forget="${esc(t.key)}" data-k="forget" title="${T('Забыть оберег: ячейка останется пустой')}">${T('Снять')}</button></div>` +
+      statChips(it.stats, new Set((it.lines || []).map(l => l.id)), ' wlp') +
+      ((it.lines || []).length ? `<div class="plist">${it.lines.map(itemLine).join('')}</div>` : '')
+    : `<div class="wl"><span class="wlk">${esc(T('Ячейка {0}', t.n))}</span><span class="wln">${esc(t.open ? T('ячейка пуста') : t.why || T('закрыта##ячейка'))}</span></div>`;
+  return `<div class="dopen" data-card="item">${cardShut('item', !!row)}<div class="hrow">${found || worn}</div></div>`;
+}
+function flaskRow(v, rows) {
+  const c = v.charms;
+  if (!c || !c.tiles) return '';
+  const bySlot = {};
+  for (const r of rows) bySlot[r.slot] = r;
+  const names = {};
+  for (const s of v.slots || []) names[s.id] = s.name;
+  const tile = id => bySlot[id] ? itemTile(bySlot[id], names[id] || id) : '';
+  const tiles = tile('flask-life') + (c.tiles || []).map(charmTile).join('') + tile('flask-mana');
+  const openRow = rows.find(r => FLASK_ROW.includes(r.slot) && r.id === openHolder);
+  const openCell = (c.tiles || []).find(t => t.id === openHolder);
+  return `<div class="tsubh jw-h">${esc(c.name)}</div><div class="doll jw">${tiles}</div>` +
+    (openRow ? itemCard(openRow) : openCell ? charmCard(openCell) : '');
+}
+
 function doll(v, rows) {
   const bySlot = {};
   for (const r of rows) bySlot[r.slot] = r;
   let h = '<div class="doll">';
-  for (const s of v.slots || []) {
+  // места флаконов и оберегов — своим рядом под куклой (flaskRow)
+  for (const s of (v.slots || []).filter(s => !FLASK_ROW.includes(s.id))) {
     const r = bySlot[s.id];
     const area = DOLL.includes(s.id) ? ` style="grid-area:${s.id}"` : '';
     const cls = DOLL.includes(s.id) ? ' s-' + s.id : '';
@@ -5986,7 +6057,7 @@ function doll(v, rows) {
       : `<div class="dt none${cls}"${area}><span class="dk">${esc(s.name)}</span></div>`;
   }
   h += '</div>';
-  const row = rows.find(r => r.id === openHolder);
+  const row = rows.find(r => r.id === openHolder && !FLASK_ROW.includes(r.slot));
   return h + (row ? itemCard(row) : '');
 }
 // Крестик в правом верхнем углу открытой карточки (вещи или умения) — всегда на одном месте. Пока в карточке
@@ -8588,6 +8659,15 @@ const SLOT_WORD = {better: [T('лучше'), 'b'], same: [T('так же'), 's']
 // яркая только при совете строки «НАДЕТЬ»; при другом — та же кнопка, того же размера, тусклая (cpb-q, задание 49).
 // Предмет записан в другом слоте того же вида, а этот слот занят (twin) — «Надеть» нет: сервер такую запись не сделает.
 function cxSlots(cp, row) {
+  if (cp.charm) {
+    // оберег: куда — строка под названием («в пустую ячейку 2», «вместо … · ячейка 2»); другую ячейку выбирают плиткой на
+    // «Игре»; «F2 Надеть» яркая только при «НАДЕТЬ», иначе та же кнопка тусклая (ПОЗЖЕ, НЕ ЛУЧШЕ: F2 всё равно надевает)
+    const wk = keyOf('wear'), ra = row.answer || {};
+    const act = row.verdict === 'worn' || !row.keep ? ''
+      : `<button class="cpb${ra.kind === 'wear' ? '' : ' cpb-q'}" data-wear="${esc(row.row)}" data-k="wear"${wk ? ` title="${esc(T('Или {0} в игре', wk))}"` : ''}>` +
+        `${wk ? `<kbd class="kk">${esc(wk)}</kbd>` : ''}${T('Надеть')}</button>`;
+    return act ? `<div class="cma">${act}</div>` : '';
+  }
   if (cp.jewel) {
     // самоцвет: куда — строка под названием; другое гнездо выбирают плиткой на «Игре» (карточка гнезда)
     const wk = keyOf('wear'), ra = row.answer || {};
@@ -9558,7 +9638,8 @@ function render() {
   // любая копия: страницу копия не трогает.
   // Буфер обмена не читается (ошибка при запуске) — сказать об этом здесь же: копии вещей не придут.
   const clipBad = v.clip && v.clip !== 'on' && v.clip !== 'off' ? `<div class="warn">${esc(v.clip)}</div>` : '';
-  h += `<section id="s-gear"><h2><span>${T('Надето')}</span></h2>` + clipBad + doll(v, mine.filter(r => r.slot)) + jewelRow(v);
+  h += `<section id="s-gear"><h2><span>${T('Надето')}</span></h2>` + clipBad + doll(v, mine.filter(r => r.slot)) +
+    flaskRow(v, mine.filter(r => r.slot)) + jewelRow(v);
   // Рюкзака нет: в схеме — то, что надето на деле, а вещь следующего периода — цель «позже» на своём шаге.
   h += '</section>';
   // Умения — одним блоком, в порядке плана (skillTiles): и те, что уже можно брать, и серыми — те, что придут позже
@@ -9837,8 +9918,9 @@ document.addEventListener('click', e => {
     // плитка вещи: раскрыть её под схемой; та же плитка ещё раз — закрыть (и свернуть её «План»). Плитка слота, с
     // которым сейчас сравнивают вещь из буфера: сравнение со всеми подробностями — в карточке, окно сравнения уходит
     const cur = copyCur(V);
-    // самоцвет: плитка другого гнезда — выбор гнезда для этой копии (как кнопка кольца): в него «Вставить» и клавиша
-    if (V && V.copy && V.copy.jewel && !V.copy.pending && (V.copy.rows || []).some(r => r.row === o.dataset.open) &&
+    // самоцвет (и оберег): плитка другого гнезда (ячейки) — выбор места для этой копии (как кнопка кольца): в него
+    // «Вставить» («Надеть») и клавиша
+    if (V && V.copy && (V.copy.jewel || V.copy.charm) && !V.copy.pending && (V.copy.rows || []).some(r => r.row === o.dataset.open) &&
         (!cur || cur.row !== o.dataset.open)) {
       copyRow = {at: V.copy.at, row: o.dataset.open};
       send({wear: {choose: o.dataset.open}}, o);

@@ -46,9 +46,11 @@ import math
 import re
 
 import buildstage
+import flaskplaces
 import gamedata
 import heromodel
 import i18n
+import itemcopy
 import itemstats
 import jewels
 import limits as limits_mod
@@ -85,10 +87,11 @@ def worn_key(slot, line=None):
 
 
 def signature(item):
-    """По чему узнать ту же самую вещь: имя, база, уровень и все её строки."""
+    """По чему узнать ту же самую вещь: имя, база, уровень и все её строки; строка дарованного умения — тем, какое умение
+    она даёт, без уровня и приписки предела (itemcopy.same_lines: правило то же, что у itemcopy.same_item — задание 8)."""
     return [item.get('name'), item.get('base'), item.get('ilvl'),
             [list(m.get('lines') or ()) for m in item.get('mods') or []],
-            [p.get('text') for p in item.get('plain') or []]]
+            itemcopy.same_lines(item)]
 
 
 def res_penalty(events):
@@ -434,9 +437,13 @@ def hero_keys(plan):
     «как есть» вещь каждого слота лежит в месте с пустой линией. Самоцветы во взятых гнёздах — тоже вещи героя:
     «jewels:<узел>» -> «jewels/<узел>» (at_step: jewels.spots) — их числа идут в итоги героя, как у надетого."""
     keys = plan.get('keys') or {}
-    out = {s['id']: keys.get(s['id']) or worn_key(s['id']) for s in plan.get('slots') or []}
+    out = {s['id']: keys.get(s['id']) or worn_key(s['id']) for s in plan.get('slots') or [] if s['id'] != flaskplaces.CHARMS}
     for sp in (plan.get('jewels') or {}).get('spots') or ():
         out['%s:%s' % (jewels.ID, sp['node'])] = sp['key']
+    if any(s['id'] == flaskplaces.CHARMS for s in plan.get('slots') or []):
+        # обереги — по ячейкам: «charms:<N>» -> «charms/<N>» (flaskplaces.cell_key), как самоцветы по гнёздам
+        for n in range(1, flaskplaces.MAX_CELLS + 1):
+            out['%s:%d' % (flaskplaces.CHARMS, n)] = flaskplaces.cell_key(n)
     return out
 
 
@@ -1623,7 +1630,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             if pa or pb:
                 ln['pct'], ln['pctNew'] = pa, pb
             ln['name'], ln['short'] = names.get(sid) or (sid, sid)
-            useful = b - a
+            # стат, у которого меньше — лучше (время восстановления флакона: less таблицы статов), меряется наоборот
+            useful = a - b if st.get('less') else b - a
             over = False
             spare = 0           # излишек сверх порога (у плана со списками он — в «если остальное равно»)
             ha = hb = None

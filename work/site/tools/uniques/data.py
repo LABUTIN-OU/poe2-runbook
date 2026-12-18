@@ -179,10 +179,15 @@ class Game:
                 next((t for t, (_, rec) in self.items.items() if rec.get('name') == wanted), None)
             if tail is None:
                 return None
-        if tail not in self.by_tail and tail in self.items:
+        cat = self.by_tail.get(tail)
+        if cat and cat[1].get('drop') not in ('n', 'd', 'r') and tail in self.items:
+            # база каталога без отметки выпадения («-»: флаконы и обереги в каталоге с 1.0.0.22) — как база вне
+            # каталога: белой ли она падает, знает сырая таблица игры (или её выжимка bases-extra.json)
+            cat = None
+        if cat is None and tail in self.items:
             self.asked.add(tail)
-        if tail in self.by_tail:
-            key, rec = self.by_tail[tail]
+        if cat:
+            key, rec = cat
             return {'key': key, 'en': rec['name'], 'cls': rec['class'], 'level': rec.get('level') or 1, 'white': rec.get('drop') == 'n',
                     'icon': rec.get('icon') or '', 'art': rec.get('art') or '', 'known': rec.get('drop') in ('n', 'd', 'r')}
         if tail in self.items:

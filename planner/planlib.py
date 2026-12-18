@@ -23,7 +23,9 @@ planfiles). Имя папки — id плана: по нему герой при
 такие же, как у автора, и правки со страницы ложатся в них так же, как у него. Байты файла (bundle_bytes) у одного
 и того же плана всегда одни: по ним каталог планов узнаёт свою версию в библиотеке (bundle_sha).
 
-Версия файла (file_version) — что нужно программе, чтобы его прочесть: 7 — билд ссылается на свойство игры прямо, без
+Версия файла (file_version) — что нужно программе, чтобы его прочесть: 8 — у билда есть места флаконов и оберегов (цели,
+свои списки этапа «Флакон жизни», «Обереги», «Флакон маны» или их готовые статы и «Ячейки для оберегов»: flaskplaces —
+их читает программа с задания 2 работы «Флаконы и обереги»); 7 — билд ссылается на свойство игры прямо, без
 записи своего стата (свойство — стат программы, gamedata.with_stats; программа до этого такого стата не знает); 6 —
 слотов в файле нет, а цели стоят в местах игры (places); 4 — у этапа свой список статов для самоцветов
 (slotStats.jewels: слот самоцветов, jewels.py — его читает программа с куска 2 работы «Самоцветы»); 3 — у умения
@@ -31,7 +33,7 @@ planfiles). Имя папки — id плана: по нему герой при
 занимает (spiritCost), или сколько приспешников призывает (minions) — их читает программа с 0.5.5.39 (limits.py); 2 — у
 билда этапы нового вида (с 0.5.5.37: список статов группами, свои списки слотов, buildstage); программа до этого на таком
 файле скажет «файл плана новее программы: обновите программу», а не замечание о полях. Иначе 1 — его читают все.
-Принимаются 1–7 (NEWEST).
+Принимаются 1–8 (NEWEST).
 """
 import hashlib
 import json
@@ -44,6 +46,7 @@ import time
 from pathlib import Path
 
 import buildplan
+import flaskplaces
 import gamedata
 import ladders
 import planfiles
@@ -51,7 +54,7 @@ import planguard
 from i18n import tr
 
 FORMAT = 'poe2-runbook-plan'
-NEWEST = 7      # самая новая версия файла плана, которую программа читает (file_version)
+NEWEST = 8      # самая новая версия файла плана, которую программа читает (file_version)
 FIELDS_3 = ('spiritCost', 'minions')    # поля умения, которые читает программа с 0.5.5.39: с ними файл плана — версии 3
 MANIFEST = 'plan.json'
 ROUTE, BUILD = 'route.json', 'build.json'      # части плана, который программа пишет сама (копия, присланный)
@@ -320,7 +323,8 @@ def ready_stats():
 
 
 def file_version(build_text, ready=None):
-    """Версия файла плана по тексту билда: 7 — билд ссылается на стат, которого нет ни среди готовых статов программы
+    """Версия файла плана по тексту билда: 8 — места флаконов и оберегов (цели, свои списки, их статы); 7 — билд ссылается
+    на стат, которого нет ни среди готовых статов программы
     (ready; не названы — ready_stats), ни в своих статах билда (statDefs): это свойство игры, стат программы с этой
     сборки (gamedata.with_stats), — прежняя программа такого стата не знает (номер выше 6: программа 0.5.5.139 читает
     файлы до 6); 6 — слотов в файле нет, а цели стоят в местах игры (places); 4 — у этапа свой список статов для
@@ -333,6 +337,14 @@ def file_version(build_text, ready=None):
         goals = data.get('goals') or []
     except (ValueError, AttributeError, TypeError):
         return 1
+    # 8 — места флаконов и оберегов: цели в них, свои списки этапа, их готовые статы (программа до задания 2 работы «Флаконы и
+    # обереги» этих мест не знает: цель в них — «нет слота»)
+    flask_stats = set(flaskplaces.READY_IDS) | {flaskplaces.CELLS}
+    if ((isinstance(goals, list) and any(isinstance(g, dict) and g.get('slot') in flaskplaces.IDS for g in goals))
+            or (isinstance(stages, list) and any(isinstance(st, dict) and isinstance(st.get('slotStats'), dict)
+                                                 and set(st['slotStats']) & set(flaskplaces.IDS) for st in stages))
+            or any(sid in flask_stats for sid in gamedata.stat_refs(data))):
+        return 8
     ready = ready_stats() if ready is None else ready
     if ready is not None:
         own = {d.get('id') for d in data.get('statDefs') or [] if isinstance(d, dict)} if isinstance(data.get('statDefs'), list) else set()

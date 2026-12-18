@@ -31,7 +31,11 @@
            его нет) — перечитать таблицу Cargo «items» вики (поля metadata_id, drop_enabled, is_drop_restricted;
            rarity_id="normal"), положить файл заново с новыми date и game и пересобрать каталог. И правила самоцветов
            (catalog/extra/jewels.json): строки жидких эмоций — перечитать poe2db (Liquid_Emotions, вкладка «Liquid Item»),
-           пределы мест, качество и исходы сферы ваал — по руководствам, с новой датой в src.
+           пределы мест, качество и исходы сферы ваал — по руководствам, с новой датой в src. И правила флаконов и оберегов
+           (catalog/extra/flasks.json): качество, предел ячеек оберегов, «два одинаковых оберега» — по poe2db и заметкам
+           версии; узлы дерева с ячейками оберегов (slotNodes) — по таблице игры PassiveSkills (сборщик называет узел,
+           которого в игре больше нет). Свои числа баз флаконов берутся сами — из таблиц Flasks, ComponentCharges,
+           UtilityFlaskBuffs, BuffDefinitions (catalog/dat_items.py); нет их в папке таблиц — отчёт говорит «НОВОЕ».
            Перед ними — строка о части «боссы» (удары боссов для блока программы): собрана ли и по расчёту какой
            версии; была в прежнем каталоге, а в новом нет — «НОВОЕ». Так же — части «урон» (время боя; умений,
            призывов со связью, монстров или боссов стало меньше, чем в прежнем каталоге, — «НОВОЕ») и опыт монстров
@@ -607,7 +611,35 @@ def counts(cat):
     # самоцветы (часть jewels): очернённые, ремесленные свойства эмоций, зачарования осквернения — строк всего
     jewels = (cat or {}).get('jewels') or {}
     out['jewels'] = sum(len(jewels.get(k) or ()) for k in JEWEL_ROWS)
+    # флаконы и обереги: базы со своими числами (восстановление, время, заряды — catalog/dat_items.py, таблицы Flasks …)
+    out['flasks'] = sum(1 for b in ((cat or {}).get('bases') or {}).values() if isinstance(b, dict) and b.get('flask'))
     return out
+
+
+def flask_diff(old, new):
+    """Флаконы и обереги в отчёте: у каких баз изменились свои числа (восстановление, время, заряды, что даёт оберег) —
+    {numbers: [(название, было, стало)], bare: [названия баз флаконов без чисел], slots: diff_names источников ячеек
+    оберегов (свойства, вставки, узлы дерева: id -> стат)}. Части нет ни в одном каталоге — {}."""
+    if not ((old or {}).get('flasks') or (new or {}).get('flasks')):
+        return {}
+
+    def nums(cat):
+        return {b.get('name'): b.get('flask') for b in ((cat or {}).get('bases') or {}).values()
+                if isinstance(b, dict) and b.get('class') in FLASK_CLASSES}
+
+    def slots(cat):
+        s = (((cat or {}).get('flasks') or {}).get('slots')) or {}
+        out = {k: (v or {}).get('stat') for k, v in (s.get('mods') or {}).items()}
+        out.update({k: (v or {}).get('stat') for k, v in (s.get('augments') or {}).items()})
+        out.update({n.get('id'): ','.join(sorted((n.get('stats') or {}))) for n in s.get('nodes') or () if isinstance(n, dict)})
+        return out
+    a, b = nums(old), nums(new)
+    return {'numbers': [(name, a[name], b[name]) for name in sorted(set(a) & set(b))
+                        if a[name] and b[name] and a[name] != b[name]],
+            'bare': sorted(name for name, v in b.items() if not v), 'slots': diff_names(slots(old), slots(new))}
+
+
+FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')      # флакон жизни, флакон маны, оберег (catalog/build.py)
 
 
 JEWEL_ROWS = ('desecrated', 'crafted', 'corruption', 'upgraded')      # строки части jewels каталога (build_jewels)
@@ -648,6 +680,9 @@ def builder_notes(cat):
     # самоцветы (catalog/extra/jewels.json -> jewels.notes): эмоция, строку которой не нашлось среди свойств игры, средство
     # или катализатор, которого нет в таблице предметов, правило без src
     out += ['самоцветы: %s' % n for n in ((cat or {}).get('jewels') or {}).get('notes') or []]
+    # флаконы и обереги (catalog/extra/flasks.json -> flasks.notes): правило класса без src, узел дерева с ячейкой оберега,
+    # которого нет в таблице игры, свойства без строки текста
+    out += ['флаконы: %s' % n for n in ((cat or {}).get('flasks') or {}).get('notes') or []]
     missing = ((cat or {}).get('stats') or {}).get('missing') or []
     if missing:
         out.append('статы: в таблице статов свойства, которых нет в данных игры: %s' % '; '.join(missing))
@@ -879,7 +914,7 @@ def compare(old, new, old_tree=None, new_tree=None, old_atlas=None, new_atlas=No
            'uniques': diff_names({k: k for k in (old or {}).get('uniques') or {}},
                                  {k: k for k in (new or {}).get('uniques') or {}}),
            'mods': diff_names({k: k for k in (old or {}).get('mods') or {}}, {k: k for k in (new or {}).get('mods') or {}}),
-           'jewels': jewel_diff(old, new),
+           'jewels': jewel_diff(old, new), 'flasks': flask_diff(old, new),
            'propIds': prop_moves(old, new), 'propNoId': props_without_id(new)}
     was = set(builder_notes(old))
     out['notes'] = [(n, n not in was) for n in builder_notes(new)]      # (текст, не было в прежнем каталоге)
@@ -996,6 +1031,21 @@ def report_text(rep):
                 lines.append('  %s убраны: %s' % (title, _few(d['removed'], 15, lambda r: r[0])))
             if d.get('renamed'):
                 lines.append('  %s — другое свойство игры: %s' % (title, _few(d['renamed'], 15, lambda r: '%s: %s -> %s' % r)))
+    fl = rep.get('flasks') or {}
+    if fl:
+        sl = fl.get('slots') or {}
+        lines.append('Флаконы и обереги: свои числа изменились у %d баз; без чисел %d; источники ячеек оберегов — новых %d, '
+                     'убрано %d, другой стат у %d' % (len(fl.get('numbers') or ()), len(fl.get('bare') or ()),
+                                                     len(sl.get('added') or ()), len(sl.get('removed') or ()),
+                                                     len(sl.get('renamed') or ())))
+        if fl.get('numbers'):
+            lines.append('  числа: %s' % _few(fl['numbers'], 15, lambda r: '%s: %s -> %s' % r))
+        if fl.get('bare'):
+            lines.append('  НОВОЕ — у баз флаконов нет своих чисел (таблиц Flasks, ComponentCharges, UtilityFlaskBuffs, '
+                         'BuffDefinitions не было в папке таблиц игры — catalog/dat_items.py): %s' % _few(fl['bare'], 15, str))
+        for k, title in (('added', 'новые источники'), ('removed', 'убраны')):
+            if sl.get(k):
+                lines.append('  ячейки оберегов, %s: %s' % (title, _few(sl[k], 15, lambda r: r[0])))
     if 'tree' in rep:
         t = rep['tree']
         lines.append('Дерево умений: узлов новых %d, убрано %d, переименовано %d' % (
@@ -1055,11 +1105,11 @@ def report_text(rep):
                          'заново' % xp.get('base'))
     notes = rep.get('notes') or []
     if notes:
-        lines.append('Ручные таблицы (правила «Крафта», статы, самоцветы) — замечаний сборщика: %d, новых %d' % (
+        lines.append('Ручные таблицы (правила «Крафта», статы, самоцветы, флаконы) — замечаний сборщика: %d, новых %d' % (
             len(notes), sum(1 for _, fresh in notes if fresh)))
         lines += ['  %s%s' % ('НОВОЕ — ' if fresh else '', n) for n, fresh in notes]
     else:
-        lines.append('Ручные таблицы (правила «Крафта», статы, самоцветы): замечаний сборщика нет')
+        lines.append('Ручные таблицы (правила «Крафта», статы, самоцветы, флаконы): замечаний сборщика нет')
     return '\n'.join(lines)
 
 

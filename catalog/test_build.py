@@ -294,6 +294,28 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(uniques['Vow of Naoma']['grants'], [{'skill': 'Dancing Mirages', 'level': 8}])
         self.assertEqual(build.add_unique_grants({}, dig), ['Grasp of Undeath', 'Vow of Noama'])
 
+    def test_unique_cells(self):
+        """Ячейки оберегов уникальных (флаконы и обереги, задание 2, дополнение 1) — числа английских карточек poe2db:
+        неявное свойство пояса «Has (1—3) Charm Slots», свои ячейки «Has +2 Charm Slots», ячейки героя «+(1—3) Charm
+        Slots»; верх — сумма верхних чисел. Сборщик кладёт их уникальным (charmSlots) тем же правилом поиска, что умения."""
+        import tempfile
+        import unique_grants
+        belt = {'name': 'Bijouborne', 'art': 'Art/X/Bijou', 'implicit': [['Has (1—3) Charm Slots', '']],
+                'lines': ['(10—50)% reduced Charm Effect Duration', 'Has +2 Charm Slots']}
+        body = {'name': 'Pragmatism', 'art': 'Art/X/Prag', 'implicit': [], 'lines': ['+(1—3) Charm Slots', 'Charms cannot be Used']}
+        self.assertEqual(unique_grants.cells_of(belt), {'implicit': [1, 3], 'local': [2, 2], 'top': 5})
+        self.assertEqual(unique_grants.cells_of(body), {'global': [1, 3], 'top': 3})
+        self.assertIsNone(unique_grants.cells_of({'name': 'Plain', 'lines': ['+10 to maximum Mana']}))
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'poe2db.json'
+            src.write_text(json.dumps({'read': '2026-12-16', 'address': 'x', 'langs': {'en': [belt, body]}}), encoding='utf-8')
+            dig = unique_grants.digest(src)
+        self.assertEqual(sorted(dig['cells']), ['Bijouborne', 'Pragmatism'])
+        uniques = {'Bijouborne': {'class': 'Belt', 'art': 'Art/X/Bijou'}, 'Pragmatism': {'class': 'Body Armour', 'art': 'Art/X/Prag'}}
+        self.assertEqual(build.add_unique_cells(uniques, dig), [])
+        self.assertEqual((uniques['Bijouborne']['charmSlots']['top'], uniques['Pragmatism']['charmSlots']['global']), (5, [1, 3]))
+        self.assertEqual(build.add_unique_cells({}, dig), ['Bijouborne', 'Pragmatism'])
+
     def test_gem_pictures(self):
         """У камня — его рисунок из данных игры и имя файла картинки: по ним картинки скачиваются все сразу."""
         gem = lambda name, kind, icon: {'base_item': {'display_name': name, 'release_state': 'released'},       # noqa: E731
@@ -552,11 +574,18 @@ class BuildTest(unittest.TestCase):
                                                    'release_state': 'released', 'tags': ['sceptre', 'onehand', 'default'],
                                                    'drop_level': 1, 'requirements': {'level': 1, 'strength': 0}},
             'Metadata/Items/X/Hidden': {'name': 'h', 'item_class': 'HiddenItem', 'domain': 'item', 'tags': []},
-            'Metadata/Items/Flasks/F': {'name': 'f', 'item_class': 'LifeFlask', 'domain': 'flask', 'tags': []},
+            # флакон — тоже база каталога (работа «Флаконы и обереги»): свои числа — полем flask; база раздела flask
+            # другого класса (служебная заготовка) в каталог не идёт
+            'Metadata/Items/Flasks/F': {'name': 'f', 'item_class': 'LifeFlask', 'domain': 'flask', 'tags': ['flask'],
+                                        'drop_level': 4, 'properties': {'charges_max': 65, 'charges_per_use': 10,
+                                                                        'duration': 50, 'life_per_use': 90}},
+            'Metadata/Items/Flasks/Odd': {'name': 'x', 'item_class': 'HiddenItem', 'domain': 'flask', 'tags': ['flask']},
             'Metadata/Items/X/Old': {'name': 'o', 'item_class': 'Ring', 'domain': 'item', 'release_state': 'unreleased'}})
         self.assertEqual(bases, {'Weapons/Sceptres/S1': {'name': 'Rattling Sceptre', 'class': 'Sceptre',
                                                          'tags': ['sceptre', 'onehand', 'default'], 'level': 1,
-                                                         'req': {'level': 1}}})
+                                                         'req': {'level': 1}},
+                                 'Flasks/F': {'name': 'f', 'class': 'LifeFlask', 'tags': ['flask'], 'level': 4, 'req': {},
+                                              'flask': {'life': 90, 'charges': 65, 'use': 10, 'secs': 5}}})
 
     def test_craft_part(self):
         """Часть о крафте: веса свойств страницы класса (выжимка poe2db) сведены с данными игры — у свойства
@@ -2667,6 +2696,234 @@ class SocketsRealTest(unittest.TestCase):
         # каждая безупречная руна — из своей большой, и ни одна не падает (dropCeiling 0)
         self.assertEqual(set(pairs.values()), {n for n in names if n.startswith(made['to'] + ' ')})
         self.assertTrue(all(rules['dropCeiling'].get(p) == 0 for p in pairs.values()))
+
+
+# --- флаконы и обереги (работа «Флаконы и обереги», задание 1) -------------------------------------------------------
+
+FLASK_ITEMS = {
+    'Metadata/Items/Flasks/FourFlaskLife9': {
+        'name': 'Ultimate Life Flask', 'item_class': 'LifeFlask', 'domain': 'flask', 'tags': ['life_flask', 'flask', 'default'],
+        'drop_level': 60, 'implicits': [],
+        'properties': {'charges_max': 75, 'charges_per_use': 10, 'duration': 30, 'life_per_use': 920},
+        'visual_identity': {'dds_file': 'Art/2DItems/Flasks/Basetypes/FlaskLife09.dds'}},
+    'Metadata/Items/Flasks/FourCharm8': {
+        'name': 'Ruby Charm', 'item_class': 'UtilityFlask', 'domain': 'flask', 'tags': ['utility_flask', 'flask', 'default'],
+        'drop_level': 5, 'implicits': ['CharmImplicitUseOnFireDamage1'],
+        'properties': {'charges_max': 40, 'charges_per_use': 20, 'duration': 40},
+        'grants_buff': {'id': 'utility_charm_fire_resistance', 'stats': {'base_fire_damage_resistance_%': 25}, 'flags': []},
+        'visual_identity': {'dds_file': 'Art/2DItems/Charms/Basetypes/RubyCharm.dds'}},
+    'Metadata/Items/Rings/FourRing1': {
+        'name': 'Iron Ring', 'item_class': 'Ring', 'domain': 'item', 'tags': ['ring', 'default'], 'drop_level': 1,
+        'implicits': [], 'visual_identity': {'dds_file': 'Art/2DItems/Rings/Basetypes/Ring1.dds'}},
+}
+
+
+def flask_mod(gen, stat, lo, hi, weights, level=1, domain='flask', kind='T'):
+    return {'domain': domain, 'generation_type': gen, 'type': kind, 'name': 'n', 'required_level': level,
+            'stats': [{'id': stat, 'min': lo, 'max': hi}], 'spawn_weights': [{'tag': t, 'weight': w} for t, w in weights]}
+
+
+FLASK_MODS = {
+    # суффикс флакона: вес на метке default — её носит и кольцо
+    'FlaskChargesUsed6': flask_mod('suffix', 'local_charges_used_+%', -32, -30, [('default', 1)], 83, kind='FlaskChargesUsed'),
+    'FlaskIncreasedRecoveryAmount8': flask_mod('prefix', 'local_flask_amount_to_recover_+%', 76, 80,
+                                               [('life_flask', 1), ('mana_flask', 1), ('default', 0)], 83,
+                                               kind='FlaskIncreasedRecoveryAmount'),
+    # устаревший суффикс без веса — не в семейства (часть flasks, legacy)
+    'FlaskCurseImmunity1': flask_mod('suffix', 'local_flask_remove_curses_on_use', 1, 1, [], 18, kind='FlaskCurseImmunity'),
+    'UniqueFlaskExtraCharges1': flask_mod('unique', 'local_max_charges_+%', 30, 40, []),
+    'CharmImplicitUseOnFireDamage1': flask_mod('unique', 'local_flask_use_on_fire_damage_taken', 1, 1, []),
+    # суффикс кольца того же вида: на кольце бывает, на флаконе — тоже по весу (раздел item)
+    'RingLife1': flask_mod('prefix', 'base_maximum_life', 10, 19, [('ring', 1), ('default', 0)], 1, 'item', 'IncreasedLife'),
+    'ConquerorsBeltAdditionalCharmSlot1': flask_mod('suffix', 'num_charm_slots', 1, 1, [('belt', 1), ('default', 0)], 65,
+                                                    '30', 'GlobalAdditionalCharm'),
+}
+FLASK_TEXTS = {k: [k] for k in ('local_charges_used_+%', 'local_flask_amount_to_recover_+%', 'local_flask_remove_curses_on_use',
+                                'local_max_charges_+%', 'local_flask_use_on_fire_damage_taken', 'base_maximum_life',
+                                'num_charm_slots')}
+
+
+class FlaskTest(unittest.TestCase):
+    """Флаконы и обереги в каталоге: база со своими числами (из полей выгрузки), семейства раздела flask с ключом «…|flask»
+    и полем need — свойство флакона на прочих базах не бывает, хоть вес стоит на метке default; часть flasks."""
+
+    def test_base_numbers(self):
+        bases = build.build_bases(FLASK_ITEMS)
+        self.assertEqual(bases['Flasks/FourFlaskLife9']['flask'], {'life': 920, 'charges': 75, 'use': 10, 'secs': 3})
+        # оберег: длительность 4 с (в таблице — 40 десятых), что даёт, и когда срабатывает — собственным свойством
+        self.assertEqual(bases['Flasks/FourCharm8']['flask'], {
+            'charges': 40, 'use': 20, 'secs': 4,
+            'buff': {'id': 'utility_charm_fire_resistance', 'stats': {'base_fire_damage_resistance_%': 25}, 'flags': []}})
+        self.assertEqual(bases['Flasks/FourCharm8']['implicits'], ['CharmImplicitUseOnFireDamage1'])
+        self.assertEqual(bases['Flasks/FourFlaskLife9']['icon'], 'art-flasklife09')
+        self.assertNotIn('flask', bases['Rings/FourRing1'])
+        # время с долями (Великий флакон маны: 25 десятых) — дробным числом
+        half = dict(FLASK_ITEMS['Metadata/Items/Flasks/FourFlaskLife9'], properties={
+            'charges_max': 70, 'charges_per_use': 10, 'duration': 25, 'mana_per_use': 90}, item_class='ManaFlask')
+        self.assertEqual(build.flask_base(half), {'mana': 90, 'charges': 70, 'use': 10, 'secs': 2.5})
+        # выгрузка без чисел флакона — поля нет
+        self.assertIsNone(build.flask_base(dict(half, properties={})))
+
+    def test_need_keeps_flask_mods_off_other_bases(self):
+        import gamedata
+        info = build.flask_info(FLASK_ITEMS)
+        self.assertEqual((info['need'], info['bases'], info['notes']), (['flask'], 2, []))
+        fams = build.build_mods(FLASK_MODS, FLASK_TEXTS, {}, None, info)
+        flask_keys = sorted(k for k in fams if k.endswith('|flask'))
+        self.assertEqual(flask_keys, ['FlaskChargesUsed|suffix|local_charges_used_+%|flask',
+                                      'FlaskIncreasedRecoveryAmount|prefix|local_flask_amount_to_recover_+%|flask'])
+        suffix = fams['FlaskChargesUsed|suffix|local_charges_used_+%|flask']
+        self.assertEqual(suffix['mods'][0]['need'], ['flask'])
+        # строки флакона меняют сам флакон: в «свойства игры» редактора не идут (gamedata.affix_lines)
+        self.assertIs(suffix['local'], True)
+        self.assertEqual(sorted(gamedata.affix_lines({'mods': fams, 'stats': {}})), ['base_maximum_life'])
+        ring, life, charm = (FLASK_ITEMS[k]['tags'] for k in ('Metadata/Items/Rings/FourRing1',
+                                                               'Metadata/Items/Flasks/FourFlaskLife9',
+                                                               'Metadata/Items/Flasks/FourCharm8'))
+        # вес суффикса — на default: без need он лёг бы и на кольцо
+        self.assertTrue(gamedata.fits(dict(suffix['mods'][0], need=[]), ring))
+        self.assertEqual(gamedata.tiers(suffix, ring), [])
+        self.assertEqual(len(gamedata.tiers(suffix, life)), 1)
+        self.assertEqual(len(gamedata.tiers(suffix, charm)), 1)
+        prefix = fams['FlaskIncreasedRecoveryAmount|prefix|local_flask_amount_to_recover_+%|flask']
+        self.assertEqual((len(gamedata.tiers(prefix, life)), len(gamedata.tiers(prefix, charm))), (1, 0))
+        # семейство кольца — как было: без need
+        ring_fam = fams['IncreasedLife|prefix|base_maximum_life']
+        self.assertNotIn('need', ring_fam['mods'][0])
+        self.assertEqual(len(gamedata.tiers(ring_fam, ring)), 1)
+        # нет общей метки у баз флаконов — семейств флаконов в mods нет, замечание называет
+        bare = {k: dict(v, tags=['default']) for k, v in FLASK_ITEMS.items()}
+        none = build.flask_info(bare)
+        self.assertEqual(none['need'], [])
+        self.assertTrue(none['notes'])
+        self.assertFalse([k for k in build.build_mods(FLASK_MODS, FLASK_TEXTS, {}, None, none) if k.endswith('|flask')])
+
+    def test_flask_part(self):
+        info = build.flask_info(FLASK_ITEMS)
+        augments = {'RuneOfTheAncients16': {'name': 'Rune of Liberation', 'on': {'Martial Or Caster Weapon': {
+            'stats': ['num_charm_slots'], 'vals': [1], 'lines': ['num_charm_slots']}}}}
+        nodes = [{'id': 'charms8', 'graph': 33099, 'name': "Hunter's Talisman", 'stats': {'num_charm_slots': 1}, 'src': 's'}]
+        rules = {k: {'value': 1, 'src': 's'} for k in build.FLASK_RULE_KEYS}
+        part = build.build_flasks({'rules': rules, 'slotNodes': nodes}, FLASK_ITEMS, FLASK_MODS, FLASK_TEXTS, info, augments)
+        self.assertEqual((part['classes'], part['need']), (['LifeFlask', 'ManaFlask', 'UtilityFlask'], ['flask']))
+        # свойство уникального — да; собственное свойство оберега (тот же вид unique в данных) — нет: оно в implicits
+        self.assertEqual(sorted(part['unique']), ['UniqueFlaskExtraCharges1'])
+        self.assertEqual(part['unique']['UniqueFlaskExtraCharges1'], {
+            'stats': ['local_max_charges_+%'], 'vals': [[30, 40]], 'lines': ['local_max_charges_+%']})
+        self.assertEqual(sorted(part['legacy']), ['FlaskCurseImmunity1'])
+        self.assertEqual(part['legacy']['FlaskCurseImmunity1']['gen'], 'suffix')
+        # источники ячеек оберегов: свойство пояса лиги, руна, узел дерева
+        self.assertEqual(part['slots']['mods']['ConquerorsBeltAdditionalCharmSlot1'], {
+            'stat': 'num_charm_slots', 'domain': '30', 'gen': 'suffix', 'level': 65, 'vals': [1, 1], 'on': [['belt', 1]],
+            'type': 'GlobalAdditionalCharm'})
+        self.assertEqual(part['slots']['augments'], {'RuneOfTheAncients16': {
+            'name': 'Rune of Liberation', 'category': 'Martial Or Caster Weapon', 'stat': 'num_charm_slots', 'vals': 1}})
+        self.assertEqual(part['slots']['nodes'], nodes)
+        self.assertEqual((part['notes'], part['mute']), ([], []))
+        # правило без источника и узел, которого нет в таблице игры, — замечания
+        rules['quality'] = {'value': {'max': 20}}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'dat').mkdir()
+            tab = {'rows': 1, 'columns': {'Id': ['charms9'], 'Name': {'en': ['X']}, 'PassiveSkillGraphId': [1]}}
+            import gzip
+            (Path(d) / 'dat' / 'PassiveSkills.json.gz').write_bytes(gzip.compress(json.dumps(tab).encode('utf-8')))
+            part = build.build_flasks({'rules': rules, 'slotNodes': nodes}, FLASK_ITEMS, FLASK_MODS, FLASK_TEXTS, info,
+                                      augments, d)
+        self.assertEqual(len(part['notes']), 2)
+        self.assertTrue(any('«quality» без источника' in n for n in part['notes']))
+        self.assertTrue(any('charms8' in n for n in part['notes']))
+        # баз флаконов нет — части нет
+        self.assertEqual(build.build_flasks({}, {}, FLASK_MODS, FLASK_TEXTS, {'need': [], 'bases': 0}, {}), {})
+
+    def test_copy_strings(self):
+        """Строки подсказки флакона в слое языка (copy.flask): из ClientStrings, формы одной и многих единиц, места чисел."""
+        cs = {'Id': ['ItemDisplayFlaskLifeRecovery1Second', 'ItemDisplayFlaskLifeRecoveryNSeconds', 'ItemDisplayChargesNCharges',
+                     'ItemDescriptionFlask'],
+              'Text': {'en': ['Recovers {0} Life over {1} Second', 'Recovers {0} Life over {1} Seconds',
+                              'Currently has {0} Charges', 'Right click to drink. Refill at [Wells|Wells].'],
+                       'ru': ['Восстанавливает {0} здоровья за {1} сек.', 'Восстанавливает {0} здоровья за {1} сек.',
+                              'Содержит зарядов: {0}', 'Щёлкните ПКМ, чтобы выпить. Пополняется у [Wells|колодцев].']}}
+        tabs = {'ClientStrings': {'rows': 4, 'columns': cs}}
+        for name, cols in (('BaseItemTypes', ('Id', 'Name', 'ItemClass')), ('ItemClasses', ('Id', 'Name')),
+                           ('Characters', ('Id', 'Name')), ('Ascendancy', ('Id', 'Name')),
+                           ('PassiveSkills', ('Id', 'Name', 'PassiveSkillGraphId'))):
+            tabs[name] = {'rows': 0, 'columns': {c: ({'en': [], 'ru': []} if c == 'Name' else []) for c in cols}}
+        cat = {'bases': {}, 'gems': {}, 'lang': {}}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'dat').mkdir()
+            import gzip
+            for name, tab in tabs.items():
+                (Path(d) / 'dat' / (name + '.json.gz')).write_bytes(gzip.compress(json.dumps(tab).encode('utf-8')))
+            layers = build.build_client_layers(d, cat, [((), {})], {}, [])
+        self.assertEqual(layers['ru']['copy']['flask'], {
+            'life': ['Восстанавливает {0} здоровья за {1} сек.'], 'has': ['Содержит зарядов: {0}'],
+            'drink': ['Щёлкните ПКМ, чтобы выпить. Пополняется у колодцев.']})
+        self.assertEqual(layers['en']['copy']['flask']['life'],
+                         ['Recovers {0} Life over {1} Second', 'Recovers {0} Life over {1} Seconds'])
+
+
+@unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
+                     'нужны catalog/sources (с dat/)')
+class FlaskRealDataTest(unittest.TestCase):
+    """Флаконы и обереги на сохранённых источниках проекта (игра 1.0.0.5): 32 базы со своими числами, свойства со
+    ступенями, строки на языках клиента, источники ячеек оберегов — и ни одного замечания."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = real_catalogue()
+
+    def test_bases_and_numbers(self):
+        mine = {b['name']: b for b in self.cat['bases'].values() if b['class'] in build.FLASK_CLASSES}
+        self.assertEqual(sorted({b['class'] for b in mine.values()}), ['LifeFlask', 'ManaFlask', 'UtilityFlask'])
+        self.assertEqual([sum(1 for b in mine.values() if b['class'] == c) for c in build.FLASK_CLASSES], [9, 10, 13])
+        self.assertTrue(all(b.get('flask') for b in mine.values()))
+        # числа — таблиц игры 1.0.0.5 (файл фактов работы, раздел 2; у 31 базы они те же, что у выгрузки repoe-fork 0.5.5.10)
+        self.assertEqual(mine['Ultimate Life Flask']['flask'], {'life': 920, 'charges': 75, 'use': 10, 'secs': 3})
+        self.assertEqual(mine['Greater Mana Flask']['flask'], {'mana': 90, 'charges': 70, 'use': 10, 'secs': 2.5})
+        self.assertEqual(mine['Anemic Flask']['flask'], {'mana': 333, 'charges': 50, 'use': 10, 'secs': 3})
+        self.assertEqual(mine['Thawing Charm']['flask'], {'charges': 40, 'use': 40, 'secs': 3, 'buff': {
+            'id': 'utility_charm_freeze_immunity', 'stats': {}, 'flags': ['base_immune_to_freeze']}})
+        self.assertEqual(mine['Golden Charm']['flask']['buff']['stats'], {'base_item_found_rarity_+%': 15})
+        self.assertEqual((mine['Golden Charm']['flask']['secs'], mine['Golden Charm']['level']), (1, 50))
+        self.assertEqual(mine['Thawing Charm']['implicits'], ['CharmImplicitUseOnFreeze1'])
+        self.assertIn('CharmImplicitUseOnFreeze1', self.cat['implicits'])
+        self.assertEqual(self.cat['lang']['ru']['bases']['Thawing Charm'], 'Тающий оберег')
+        self.assertEqual(self.cat['lang']['ru']['bases']['Anemic Flask'], 'Бледный флакон')
+        self.assertEqual({c: self.cat['lang']['en']['classNames'][c] for c in build.FLASK_CLASSES},
+                         {'LifeFlask': 'Life Flasks', 'ManaFlask': 'Mana Flasks', 'UtilityFlask': 'Charms'})
+
+    def test_families_never_on_other_bases(self):
+        import gamedata
+        fams = {k: f for k, f in self.cat['mods'].items() if k.endswith('|flask')}
+        self.assertEqual(len(fams), 18)
+        self.assertEqual(sum(len(f['mods']) for f in fams.values() if f['gen'] == 'prefix'), 70)
+        self.assertEqual(sum(len(f['mods']) for f in fams.values() if f['gen'] == 'suffix'), 24)
+        self.assertTrue(all(f['lines'] for f in fams.values()))
+        others = {tuple(b['tags']) for b in self.cat['bases'].values() if b['class'] not in build.FLASK_CLASSES}
+        self.assertFalse([k for k, f in fams.items() for tags in others if gamedata.tiers(f, list(tags))])
+        life = next(b['tags'] for b in self.cat['bases'].values() if b['class'] == 'LifeFlask')
+        used = fams['FlaskChargesUsed|suffix|local_charges_used_+%|flask']
+        self.assertEqual([(t['tier'], t['level'], t['vals']) for t in gamedata.tiers(used, life)][-1], (1, 83, [[-32, -30]]))
+        ru = self.cat['lang']['ru']['stats']
+        self.assertIn('#% уменьшение количества используемых зарядов', ru['local_charges_used_+%'])
+        self.assertEqual(ru['charm_gain_X_guard_for_duration'], ['Также дарует # обороны'])
+        # строки флаконов есть на всех языках клиента
+        self.assertFalse([lang for lang, layer in self.cat['lang'].items()
+                          if not all(k in (layer.get('stats') or {}) for f in fams.values() for k in f['lines'])])
+
+    def test_flask_part_and_copy_strings(self):
+        part = self.cat['flasks']
+        self.assertEqual(part['notes'], [])
+        self.assertEqual((len(part['unique']), len(part['legacy'])), (64, 11))
+        self.assertEqual(sorted(part['slots']['augments']), ['RuneOfTheAncients16', 'TalismanSpecial6'])
+        self.assertEqual(part['slots']['mods']['BeltImplicitCharmSlots2']['vals'], [1, 2])
+        self.assertEqual([n['id'] for n in part['slots']['nodes']], [
+            'charms8', 'AscendancyHuntress3Notable3_', 'QuestFlagRewardPassiveMedallionSerpentActive____',
+            'QuestFlagRewardPassiveMedallionHyenaActive'])
+        self.assertTrue(all(r.get('src') for r in part['rules'].values()))
+        self.assertEqual(self.cat['lang']['ru']['copy']['flask']['consumes'], ['Расходует {0} из {1} зарядов при использовании'])
+        self.assertEqual(self.cat['lang']['en']['copy']['flask']['lasts'], ['Lasts {0} Second', 'Lasts {0} Seconds'])
+        self.assertTrue(all((layer.get('copy') or {}).get('flask', {}).get('life') for layer in self.cat['lang'].values()))
 
 
 if __name__ == '__main__':

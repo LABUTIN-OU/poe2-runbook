@@ -397,7 +397,7 @@ class CompareTest(unittest.TestCase):
         self.assertIn('Зоны: новых 1, убрано 1, переименовано 1, другой уровень у 1', text)
         self.assertIn('новые, акт 5: G5_1 «New Shore» (56)', text)
         self.assertIn('Дерево умений: узлов новых 1, убрано 1, переименовано 1', text)
-        self.assertIn('Ручные таблицы (правила «Крафта», статы, самоцветы): замечаний сборщика нет', text)
+        self.assertIn('Ручные таблицы (правила «Крафта», статы, самоцветы, флаконы): замечаний сборщика нет', text)
 
     def test_old_zones_changed_links_act_waypoint(self):
         """Прежние зоны по-новому: другие соседи (порядок шагов шаблона идёт по ним), другой акт, точка перехода
@@ -432,7 +432,7 @@ class CompareTest(unittest.TestCase):
         stats = 'статы: в таблице статов свойства, которых нет в данных игры: life: base_maximum_life; mana: base_maximum_mana'
         self.assertEqual(rep['notes'], [('крафт: ' + gone, True), ('крафт: ' + lost, False), (stats, True)])
         text = refresh.report_text(rep)
-        self.assertIn('Ручные таблицы (правила «Крафта», статы, самоцветы) — замечаний сборщика: 3, новых 2', text)
+        self.assertIn('Ручные таблицы (правила «Крафта», статы, самоцветы, флаконы) — замечаний сборщика: 3, новых 2', text)
         self.assertIn('\n  НОВОЕ — крафт: ' + gone, text)
         self.assertIn('\n  крафт: ' + lost, text)
         self.assertIn('\n  НОВОЕ — ' + stats, text)
@@ -735,6 +735,52 @@ class CheckGameTest(unittest.TestCase):
         self.assertIn('\n  НОВОЕ — самоцветы: эмоция «X» на «Ruby»: строки «y» среди свойств игры нет', text)
         # без самоцветов в обоих каталогах строки о них нет
         self.assertNotIn('Самоцветы:', refresh.report_text(refresh.compare({'version': 'a'}, {'version': 'b'})))
+
+    def test_flask_rules(self):
+        """Флаконы и обереги (catalog/extra/flasks.json и таблицы игры): замечания сборщика и базы без своих чисел — в
+        проверке; базы флаконов есть, а части нет — тоже; у стоящего каталога замечаний нет."""
+        self.assertEqual(check_game.missing_flasks(world()), [])
+        w = dict(world(), flasks={'notes': ['ручное правило флаконов «quality» без источника (src) или его нет']},
+                 flaskBases=['LifeFlask'], flaskBare=['Lesser Life Flask'])
+        self.assertEqual([(r['where'], r['value']) for r in check_game.missing_flasks(w)], [
+            ('catalog/extra/flasks.json', 'ручное правило флаконов «quality» без источника (src) или его нет'),
+            ('catalog/dat_items.py', 'Lesser Life Flask')])
+        w['flasks'] = {}
+        self.assertEqual([(r['what'], r['value']) for r in check_game.missing_flasks(w)],
+                         [('части флаконов в каталоге нет', 'LifeFlask')])
+        self.assertIn('  ФЛАКОНЫ (catalog/extra/flasks.json): части флаконов в каталоге нет — LifeFlask',
+                      check_game.text({'version': 'v', 'old': None, 'reference_game': 'v', 'new': {
+                          'zones': [], 'bosses': [], 'classes': [], 'variants': []},
+                          'missing': {'core': [], 'template': [], 'reference': [], 'waystones': [], 'hands': [],
+                                      'variants': [], 'jewels': [], 'flasks': check_game.missing_flasks(w), 'plans': {}}}))
+        real = check_game.world(DATA, None)
+        if real and real['flasks']:
+            self.assertEqual(check_game.missing_flasks(real), [])
+            self.assertEqual(real['flaskBare'], [])
+
+    def test_flasks_in_the_report(self):
+        """Флаконы и обереги в отчёте обновления: у каких баз изменились свои числа, базы без чисел (таблиц не было) —
+        «НОВОЕ», источники ячеек оберегов, замечания сборщика."""
+        base = lambda name, cls, **f: {'name': name, 'class': cls, 'flask': f}      # noqa: E731
+        slots = lambda *ids: {'mods': {i: {'stat': 'num_charm_slots'} for i in ids}, 'augments': {}, 'nodes': []}  # noqa: E731
+        old = {'version': '1.0.0.4', 'bases': {'a': base('Lesser Life Flask', 'LifeFlask', life=50, secs=3),
+                                               'b': base('Thawing Charm', 'UtilityFlask', secs=3)},
+               'flasks': {'slots': slots('Belt1', 'Old'), 'notes': []}}
+        new = {'version': '1.0.0.5', 'bases': {'a': base('Lesser Life Flask', 'LifeFlask', life=60, secs=3),
+                                               'b': {'name': 'Thawing Charm', 'class': 'UtilityFlask'}},
+               'flasks': {'slots': slots('Belt1', 'Rune'), 'notes': ['узла дерева charms8 … нет']}}
+        rep = refresh.compare(old, new)
+        self.assertEqual(rep['flasks']['numbers'], [('Lesser Life Flask', {'life': 50, 'secs': 3}, {'life': 60, 'secs': 3})])
+        self.assertEqual(rep['flasks']['bare'], ['Thawing Charm'])
+        self.assertEqual(rep['flasks']['slots']['added'], [('Rune', 'num_charm_slots')])
+        self.assertEqual((rep['counts'][0]['flasks'], rep['counts'][1]['flasks']), (2, 1))
+        text = refresh.report_text(rep)
+        self.assertIn('Флаконы и обереги: свои числа изменились у 1 баз; без чисел 1; источники ячеек оберегов — новых 1, '
+                      'убрано 1, другой стат у 0', text)
+        self.assertIn('  НОВОЕ — у баз флаконов нет своих чисел', text)
+        self.assertIn('\n  НОВОЕ — флаконы: узла дерева charms8 … нет', text)
+        # без флаконов в обоих каталогах строки о них нет
+        self.assertNotIn('Флаконы и обереги:', refresh.report_text(refresh.compare({'version': 'a'}, {'version': 'b'})))
 
     def test_stamp_only_the_game_line(self):
         with tempfile.TemporaryDirectory() as tmp:

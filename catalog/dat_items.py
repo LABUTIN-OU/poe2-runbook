@@ -32,6 +32,9 @@ base_items.json — {BaseItemTypes.Id: запись}: все строки таб
                    у щитов и баклеров 1.0 — по собственному свойству-показу умения (DISPLAY_SKILLS); нет ни того, ни
                    другого — None
   visual_identity  {dds_file: ItemVisualIdentity.DDSFile} по BaseItemTypes.ItemVisualIdentity
+  флаконы и обереги (FLASK_TABLES, flask_numbers): в properties — life_per_use / mana_per_use (Flasks.LifePerUse /
+                   ManaPerUse), duration (Flasks.RecoveryTime — десятые доли секунды), charges_max / charges_per_use
+                   (ComponentCharges); у оберега grants_buff — {id, stats, flags} (UtilityFlaskBuffs, BuffDefinitions)
 item_classes.json — {ItemClasses.Id: {name: ItemClasses.Name}}, все строки по порядку.
 augments.json — {BaseItemTypes.Id: запись} по строкам SoulCores (SoulCores.BaseItemType), по их порядку.
   type_id          SoulCoreTypes.Id по SoulCores.Type
@@ -56,8 +59,8 @@ uniques.json — {номер строки UniqueStashLayout строкой: за
     Поля нет: сборщик читает его через get, и нет поля — «выпущена». На выгрузке 0.5.5.10 каталог без этого поля тот же:
     из 14 записей не released ни одна не снаряжение с unreleased (test_dat_items). SHAPES['base_items.json'] его ждёт —
     там его надо убрать (work/dat/reports/items-1.0.md).
-  * Размер (inventory_width / height), inherits_from, grants_buff, ward, свойства оружия (урон, скорость атаки, шанс крита,
-    дальность), заряды флаконов, стопка валюты, описания; у вставок bonded_stats, target, type_name, local у статов; у
+  * Размер (inventory_width / height), inherits_from, ward, свойства оружия (урон, скорость атаки, шанс крита,
+    дальность), стопка валюты, описания; у вставок bonded_stats, target, type_name, local у статов; у
     уникальных id, размер, renamed_version, base_version — сборщик их не читает.
 
 Сверено (work/dat/reports/items-1.0.md): поля, которые читает сборщик, у записей, что есть и в 0.5.5.10, и в 1.0.0.2, — с
@@ -121,6 +124,19 @@ TABLES = {
     # («Brynabas» / «Byrnabas», «The Immortan» / «The Road Warrior»); так же делает выгрузка repoe-fork
     'Words': ('Text', 'Text2'),
 }
+# Числа флаконов и оберегов (работа «Флаконы и обереги», задание 1): Flasks — восстановление за глоток и время (в десятых
+# долях секунды, как в таблице: RecoveryTime 30 = 3 с), у оберега — длительность; ComponentCharges — зарядов всего и за
+# глоток (ссылка на базу — её Id строкой); UtilityFlaskBuffs и BuffDefinitions — что даёт оберег (свойства с числами и
+# признаки без числа). Таблицы необязательные: нет их в папке — у баз этих чисел нет, и замечание это говорит.
+FLASK_TABLES = {
+    'Flasks': ('BaseItemType', 'LifePerUse', 'ManaPerUse', 'RecoveryTime', 'UtilityBuff'),
+    'ComponentCharges': ('BaseItemTypesKey', 'MaxCharges', 'PerCharge'),
+    'UtilityFlaskBuffs': ('BuffDefinition', 'StatValues'),
+    'BuffDefinitions': ('Id', 'Stats', 'GrantedFlags'),
+}
+FLASK_DOMAIN = 'flask'        # домен баз и свойств флаконов и оберегов (BaseItemTypes.ModDomain, имя — как у repoe-fork)
+FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')       # флакон жизни, флакон маны, оберег (Charms)
+FLASK_PROPS = ('charges_max', 'charges_per_use', 'duration', 'life_per_use', 'mana_per_use')
 DESCRIPTIONS = 'stat_descriptions.csd'
 TEMPLATE_DIR = 'it'
 ARMOUR = (('armour', 'Armour'), ('evasion', 'Evasion'), ('energy_shield', 'EnergyShield'))
@@ -180,7 +196,7 @@ def read_table(folder, name):
         else:
             raise ItemsError('%s: не список строк и не таблица столбцов' % path)
         have = set(rows[0]) if rows else set((data.get('columns') or {}) if isinstance(data, dict) else ())
-        miss = [c for c in TABLES.get(name, ()) if c not in have]
+        miss = [c for c in TABLES.get(name) or FLASK_TABLES.get(name) or () if c not in have]
         if rows and not miss:
             return rows
         lost = lost or (path, miss)
@@ -201,6 +217,11 @@ def read_tables(folder):
             out[name] = rows
     if missing:
         raise ItemsError('в %s нет таблиц %s (ни <таблица>.json.gz, ни dat/<таблица>.json.gz)' % (folder, ', '.join(missing)))
+    for name in FLASK_TABLES:
+        # необязательные: чисел флаконов без них нет (items_from_tables называет это замечанием), остальное — как было
+        rows = read_table(folder, name)
+        if rows is not None:
+            out[name] = rows
     return out
 
 
@@ -490,6 +511,70 @@ def stat_text(ids, values, descriptions):
     return out
 
 
+# --- флаконы и обереги ----------------------------------------------------------------------------------------------
+
+def flask_numbers(t, bases, ref_row, notes):
+    """Собственные числа флаконов и оберегов — в записи баз bases (на месте), полями выгрузки repoe-fork:
+      properties.life_per_use / mana_per_use — восстановление за глоток (Flasks.LifePerUse / ManaPerUse; 0 — поля нет);
+      properties.duration — время восстановления флакона или длительность оберега в десятых долях секунды, как в таблице
+                            (Flasks.RecoveryTime 30 = 3 с);
+      properties.charges_max / charges_per_use — зарядов всего и расход за глоток (ComponentCharges.MaxCharges / PerCharge);
+      grants_buff — у оберега: что он даёт, {id — BuffDefinitions.Id, stats — {свойство: число} (BuffDefinitions.Stats и
+                    UtilityFlaskBuffs.StatValues по порядку), flags — свойства-признаки без числа (BuffDefinitions.
+                    GrantedFlags: «нельзя заморозить» Тающего оберега)}. Нет одной из таблиц FLASK_TABLES — замечание,
+    чисел нет. Строка Flasks с базой, которой нет среди баз, — пропускается; число не целое или вне разумного — ItemsError
+    (столбцы прочитаны со сдвигом)."""
+    lost = [n for n in FLASK_TABLES if n not in t]
+    if lost:
+        notes.append('числа флаконов и оберегов не взяты: в папке таблиц нет %s' % ', '.join(lost))
+        return
+    charges = {}
+    for r in t['ComponentCharges']:
+        key = r['BaseItemTypesKey']
+        if isinstance(key, str) and key and key not in charges:
+            charges[key] = r
+    stat = lambda k, where: ref_row('Stats', k, where)['Id']        # noqa: E731
+
+    def number(v, where, lo=0, hi=100000):
+        if not _int(v) or not lo <= v <= hi:
+            raise ItemsError('%s: число %r вне %d–%d — столбцы прочитаны со сдвигом' % (where, v, lo, hi))
+        return v
+    done = 0
+    for r in t['Flasks']:
+        where = 'Flasks, строка %d' % r['_index']
+        bid = ref_row('BaseItemTypes', r['BaseItemType'], where + ', BaseItemType')['Id']
+        b = bases.get(bid)
+        if b is None:
+            continue
+        props = b['properties']
+        c = charges.get(bid)
+        if c is not None:
+            props['charges_max'] = number(c['MaxCharges'], 'ComponentCharges %s, MaxCharges' % bid, 1, 1000)
+            props['charges_per_use'] = number(c['PerCharge'], 'ComponentCharges %s, PerCharge' % bid, 0, 1000)
+        props['duration'] = number(r['RecoveryTime'], where + ', RecoveryTime', 0, 10000)
+        for key, col in (('life_per_use', 'LifePerUse'), ('mana_per_use', 'ManaPerUse')):
+            if number(r[col], where + ', ' + col):
+                props[key] = r[col]
+        buffs = r['UtilityBuff'] or []
+        if not isinstance(buffs, list):
+            raise ItemsError('%s, UtilityBuff: не список ссылок (%r) — столбцы прочитаны со сдвигом' % (where, buffs))
+        for k in buffs[:1]:
+            u = ref_row('UtilityFlaskBuffs', k, where + ', UtilityBuff')
+            d = ref_row('BuffDefinitions', u['BuffDefinition'], 'UtilityFlaskBuffs, строка %d, BuffDefinition' % u['_index'])
+            ids = [stat(s, 'BuffDefinitions %s, Stats' % d['Id']) for s in d['Stats'] or ()]
+            vals = u['StatValues'] or []
+            if len(vals) != len(ids) or not all(_int(v) for v in vals):
+                raise ItemsError('BuffDefinitions %s: статов %d, а чисел %r — столбцы прочитаны со сдвигом' % (
+                    d['Id'], len(ids), vals))
+            b['grants_buff'] = {'id': d['Id'], 'stats': dict(zip(ids, vals)),
+                                'flags': [stat(s, 'BuffDefinitions %s, GrantedFlags' % d['Id']) for s in d['GrantedFlags'] or ()]}
+        if len(buffs) > 1:
+            notes.append('у %s больше одного действия оберега (UtilityBuff) — взято первое' % bid)
+        done += 1
+    if not done:
+        notes.append('числа флаконов и оберегов не взяты: ни одна строка Flasks не нашла своей базы')
+
+
 # --- сборка файлов -------------------------------------------------------------------------------------------------
 
 def items_from_tables(t, templates, descriptions, ref=None):
@@ -602,6 +687,7 @@ def items_from_tables(t, templates, descriptions, ref=None):
         ids = [k for k, b in bases.items() if b['domain'] == str(dom)]
         notes.append('ModDomain %s без имени (в прежнем base_items.json баз с этим номером нет): %d баз, например %s' % (
             dom, n, ', '.join(ids[:3])))
+    flask_numbers(t, bases, ref_row, notes)
 
     classes = {r['Id']: {'name': r['Name']} for r in t['ItemClasses'] if isinstance(r['Id'], str) and r['Id']}
 
@@ -758,6 +844,20 @@ def check_items(files):
         missing = [k for k in augments if k not in bases]
         if missing:
             out.append('вставок нет среди баз: %s' % ', '.join(missing[:3]))
+    # числа флаконов и оберегов (flask_numbers): есть хоть у одной базы — должны быть у всех и быть похожими на себя
+    flasks = [b for b in bases.values() if b.get('domain') == FLASK_DOMAIN and b.get('item_class') in FLASK_CLASSES]
+    if any('charges_max' in (b.get('properties') or {}) for b in flasks):
+        odd = []
+        for b in flasks:
+            p = b.get('properties') or {}
+            per, top, time = p.get('charges_per_use'), p.get('charges_max'), p.get('duration')
+            kind = {'LifeFlask': 'life_per_use', 'ManaFlask': 'mana_per_use'}.get(b['item_class'])
+            if not (_int(per) and _int(top) and 0 < per <= top and _int(time) and time > 0) or \
+                    (kind and not p.get(kind)) or (b['item_class'] == 'UtilityFlask' and not b.get('grants_buff')):
+                odd.append(str(b.get('name')))
+        if odd:
+            out.append('числа флаконов и оберегов не похожи на себя у %d из %d баз (%s) — Flasks / ComponentCharges / '
+                       'UtilityFlaskBuffs прочитаны не так' % (len(odd), len(flasks), ', '.join(odd[:3])))
     if len(uniques) < 100:
         out.append('уникальных %d — меньше 100' % len(uniques))
     elif sum(1 for u in uniques.values() if isinstance(u.get('name'), str) and u['name']
@@ -810,7 +910,9 @@ def base_view(b):
             'props': {name: p[key]['min'] for key, name in BASE_PROPS if isinstance(p.get(key), dict) and p[key].get('min')},
             'block': p.get('block') or None, 'speed': p.get('movement_speed') or None,
             'skills_granted': list(b.get('skills_granted') or ()),
-            'art': (b.get('visual_identity') or {}).get('dds_file') or None}
+            'art': (b.get('visual_identity') or {}).get('dds_file') or None,
+            # числа флакона и оберега (flask_numbers): у прочих баз — None
+            'flask': {k: p[k] for k in FLASK_PROPS if p.get(k) is not None} or None}
 
 
 def augment_vals(body):

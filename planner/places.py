@@ -28,18 +28,22 @@
 """
 import re
 
+import flaskplaces
 import gamedata
 import hands as hands_rules
 import slotwear
 
-IDS = ('weapon', 'offhand', 'helmet', 'body', 'gloves', 'boots', 'belt', 'amulet', 'ring1', 'ring2')
+# Десять мест окна снаряжения (кукла «Игры») и за ними места пояса — флакон жизни, обереги, флакон маны (flaskplaces:
+# порядок пояса игры; обереги — место с ячейками, как гнёзда самоцветов).
+GEAR = ('weapon', 'offhand', 'helmet', 'body', 'gloves', 'boots', 'belt', 'amulet', 'ring1', 'ring2')
+IDS = GEAR + flaskplaces.IDS
 # Названия мест — словами клиента; на другие языки их переводит слой plan языковых файлов (как названия плана).
-NAMES = {'weapon': 'Оружие', 'offhand': 'Вторая рука', 'helmet': 'Шлем', 'body': 'Нательный доспех',
-         'gloves': 'Перчатки', 'boots': 'Сапоги', 'belt': 'Пояс', 'amulet': 'Амулет', 'ring1': 'Кольцо 1',
-         'ring2': 'Кольцо 2'}
+NAMES = dict({'weapon': 'Оружие', 'offhand': 'Вторая рука', 'helmet': 'Шлем', 'body': 'Нательный доспех',
+              'gloves': 'Перчатки', 'boots': 'Сапоги', 'belt': 'Пояс', 'amulet': 'Амулет', 'ring1': 'Кольцо 1',
+              'ring2': 'Кольцо 2'}, **flaskplaces.NAMES)
 # Место — один класс игры (окно снаряжения). Руки — по таблице рук каталога: какая рука и какие классы в неё встают.
-ONE = {'helmet': 'Helmet', 'body': 'Body Armour', 'gloves': 'Gloves', 'boots': 'Boots', 'belt': 'Belt',
-       'amulet': 'Amulet', 'ring1': 'Ring', 'ring2': 'Ring'}
+ONE = dict({'helmet': 'Helmet', 'body': 'Body Armour', 'gloves': 'Gloves', 'boots': 'Boots', 'belt': 'Belt',
+            'amulet': 'Amulet', 'ring1': 'Ring', 'ring2': 'Ring'}, **flaskplaces.CLASS)
 HAND = {'weapon': hands_rules.MAIN, 'offhand': hands_rules.OFF}
 RE_KIND = re.compile(r'^(?:str|dex|int)(?:_(?:dex|int))?_armour$')      # род базы защиты среди меток базы
 

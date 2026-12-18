@@ -21,6 +21,8 @@
     класс игры — программа о нём скажет «правила рук нет — проверьте в игре»; и правила, которые с данными не сошлись.
   САМОЦВЕТЫ — правила самоцветов (catalog/extra/jewels.json): строка жидкой эмоции, которой не нашлось среди свойств
     игры, средство или катализатор, которого нет в таблице предметов, правило без источника.
+  ФЛАКОНЫ — флаконы и обереги (catalog/extra/flasks.json и таблицы игры): правило класса без источника, узел дерева с
+    ячейкой оберега, которого в игре больше нет, базы флаконов без своих чисел (таблиц Flasks … не было при сборке).
   НОВОЕ — что в игре появилось, а шаблона и справочника ещё нет: зоны кампании без шага шаблона, боссы новых зон без
     записи справочника, новые классы и восхождения (сравнение с прежними данными, --old-catalog / --old-static).
 
@@ -105,6 +107,9 @@ def world(catalog_root, static_dir):
     return {
         'hands': cat.get('hands') or {}, 'held': held,
         'jewels': cat.get('jewels') or {}, 'jewelBases': sorted(c for c in by if c in JEWEL_CLASSES),
+        'flasks': cat.get('flasks') or {}, 'flaskBases': sorted(c for c in by if c in FLASK_CLASSES),
+        'flaskBare': sorted(b.get('name') for b in (cat.get('bases') or {}).values()
+                            if b.get('class') in FLASK_CLASSES and not b.get('flask')),
         'version': cat.get('version'), 'cat': cat, 'areas': cat.get('areas') or {},
         'ru': ((cat.get('lang') or {}).get('ru') or {}).get('areas') or {},
         'gems': {g.get('name') for g in (cat.get('gems') or {}).values() if g.get('name')},
@@ -349,6 +354,7 @@ def missing_hands(w):
 
 
 JEWEL_CLASSES = ('Jewel',)       # классы самоцветов — как у сборщика каталога (build.JEWEL_CLASSES)
+FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')       # флаконы и обереги — как у сборщика (build.FLASK_CLASSES)
 
 
 def missing_jewels(w):
@@ -362,6 +368,23 @@ def missing_jewels(w):
         return [{'where': where, 'what': 'части самоцветов в каталоге нет', 'value': ', '.join(w.get('jewelBases') or ())}] \
             if w.get('jewelBases') else []
     return [{'where': where, 'what': 'правила самоцветов', 'value': n} for n in w['jewels'].get('notes') or ()]
+
+
+def missing_flasks(w):
+    """Флаконы и обереги (часть каталога flasks.json из catalog/extra/flasks.json и таблиц игры): что не сошлось с данными
+    игры — замечания сборщика (правило без источника, узел дерева с ячейкой оберега, которого в игре нет) и базы флаконов без
+    своих чисел. [{where, what, value}]; данных о флаконах в проверке нет — []."""
+    if 'flasks' not in w:
+        return []
+    where = 'catalog/extra/flasks.json'
+    if not w['flasks']:
+        return [{'where': where, 'what': 'части флаконов в каталоге нет', 'value': ', '.join(w.get('flaskBases') or ())}] \
+            if w.get('flaskBases') else []
+    out = [{'where': where, 'what': 'флаконы и обереги', 'value': n} for n in w['flasks'].get('notes') or ()]
+    if w.get('flaskBare'):
+        out.append({'where': 'catalog/dat_items.py', 'what': 'базы без своих чисел (таблицы Flasks, ComponentCharges, '
+                    'UtilityFlaskBuffs, BuffDefinitions)', 'value': ', '.join(w['flaskBare'][:10])})
+    return out
 
 
 def missing_waystones(know, w):
@@ -458,7 +481,8 @@ def check(w, knowledge, plans_root=None, plan_ids=None, old=None):
     variants = read_variants(knowledge)
     missing = {'core': missing_core(w), 'template': missing_route(template, w), 'reference': missing_marks(records, w),
                'waystones': missing_waystones(know, w), 'hands': missing_hands(w), 'variants': missing_variants(variants, w),
-               'jewels': missing_jewels(w), 'templateStats': missing_stats(template, w, old), 'plans': {}}
+               'jewels': missing_jewels(w), 'flasks': missing_flasks(w), 'templateStats': missing_stats(template, w, old),
+               'plans': {}}
     if plans_root:
         root = Path(plans_root)
         ids = plan_ids or sorted(p.name for p in root.iterdir() if (p / 'plan.json').is_file())
@@ -477,7 +501,8 @@ def check(w, knowledge, plans_root=None, plan_ids=None, old=None):
 def count_missing(res):
     m = res['missing']
     return (len(m.get('core') or []) + len(m['template']) + len(m['reference']) + len(m['waystones']) + len(m.get('hands') or [])
-            + len(m.get('variants') or []) + len(m.get('jewels') or []) + len(m.get('templateStats') or [])
+            + len(m.get('variants') or []) + len(m.get('jewels') or []) + len(m.get('flasks') or [])
+            + len(m.get('templateStats') or [])
             + sum(len(p['route']) + len(p['links']) + len(p['build']) for p in m['plans'].values()))
 
 
@@ -518,6 +543,8 @@ def text(res, limit=40):
         lines.append('  ПРАВИЛА РУК (%s): %s — %s' % (r['where'], r['what'], r['value']))
     for r in m.get('jewels') or []:
         lines.append('  САМОЦВЕТЫ (%s): %s — %s' % (r['where'], r['what'], r['value']))
+    for r in m.get('flasks') or []:
+        lines.append('  ФЛАКОНЫ (%s): %s — %s' % (r['where'], r['what'], r['value']))
     if m.get('variants'):
         lines.append('  Зоны с одним названием (knowledge/area-variants.json): ' + ', '.join(r['value'] for r in m['variants']))
     for pid, p in m['plans'].items():

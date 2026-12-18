@@ -241,14 +241,15 @@ class ServerTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_slots_are_game_places(self):
-        """Слоты — места игры (places): страница получает все десять, файл прежнего вида — уже переведённым; слоты, которые
+        """Слоты — места игры (places): страница получает все — десять окна снаряжения и три места пояса (флакон жизни,
+        обереги, флакон маны: работа «Флаконы и обереги»), файл прежнего вида — уже переведённым; слоты, которые
         прислала страница прежнего вида, программа не берёт; первая запись целей переписывает файл в новый вид."""
         if not self.app.catalog or not self.app.catalog.get('stats'):
             self.skipTest('каталог данных игры не собран')
         d = self.app.build_view()
         self.assertEqual(d['problems'], [])
         self.assertEqual([s['id'] for s in d['slots']], ['weapon', 'offhand', 'helmet', 'body', 'gloves', 'boots', 'belt', 'amulet',
-                                                         'ring1', 'ring2'])
+                                                         'ring1', 'ring2', 'flask-life', 'charms', 'flask-mana'])
         weapon = d['slots'][0]
         self.assertEqual((weapon['name'], weapon['hand'], [p.get('from') for p in weapon['wear']]), ('Оружие', 'main', [None, 'clearfell']))
         self.assertEqual(weapon['wear'][1]['classes'], ['Sceptre'])           # «Гремящий скипетр» с шага «Клирфелл»
@@ -269,7 +270,7 @@ class ServerTest(unittest.TestCase):
         self.assertNotIn('\n', text.replace('\r\n', ''))
         data = json.loads(text)
         self.assertEqual([g['id'] for g in data['goals'] if 'gear' in g], [])
-        self.assertEqual((len(self.app.plan['slots']), self.app.plan_problems), (10, []))
+        self.assertEqual((len(self.app.plan['slots']), self.app.plan_problems), (13, []))     # 10 мест окна и 3 места пояса
         self.assertEqual([s['id'] for s in self.app.view()['slots']][:3], ['weapon', 'offhand', 'helmet'])
 
 

@@ -55,7 +55,15 @@ BUILTIN = {
            'uniqueMod': 'Уникальное свойство', 'veiledPrefix': 'Очернённый префикс', 'veiledSuffix': 'Очернённый суффикс',
            'radius': 'Радиус', 'radii': {'Очень маленький': 'verySmall', 'Маленький': 'small', 'Средне-маленький': 'mediumSmall',
                                          'Средний': 'medium', 'Средне-большой': 'mediumLarge', 'Большой': 'large',
-                                         'Очень большой': 'veryLarge', 'Огромный': 'massive', 'Меняющийся': 'variable'}},
+                                         'Очень большой': 'veryLarge', 'Огромный': 'massive', 'Меняющийся': 'variable'},
+           'flask': {'life': ['Восстанавливает {0} здоровья за {1} сек.'],
+                     'lifeEvery': ['Восстанавливает {0} здоровья каждую {1} сек.', 'Восстанавливает {0} здоровья каждые {1} сек.'],
+                     'mana': ['Восстанавливает {0} маны за {1} сек.'],
+                     'manaEvery': ['Восстанавливает {0} маны каждую {1} сек.', 'Восстанавливает {0} маны каждые {1} сек.'],
+                     'lasts': ['Длится {0} сек.'], 'consumes': ['Расходует {0} из {1} зарядов при использовании'],
+                     'has': ['Содержит зарядов: {0}'], 'hasOf': ['Содержит {0} из {1} зарядов'],
+                     'guard': ['Предотвращает получение {0} урона от ударов']},
+           'flaskClasses': ['Флаконы жизни', 'Флаконы маны', 'Обереги']},
     'en': {'class': 'Item Class', 'rarity': 'Rarity', 'ilvl': 'Item Level',
            'rarities': {'Normal': 'normal', 'Magic': 'magic', 'Rare': 'rare', 'Unique': 'unique'},
            'unidentified': 'Unidentified', 'corrupted': 'Corrupted', 'twice': 'Twice Corrupted',
@@ -66,8 +74,47 @@ BUILTIN = {
            'uniqueMod': 'Unique Modifier', 'veiledPrefix': 'Desecrated Prefix', 'veiledSuffix': 'Desecrated Suffix',
            'radius': 'Radius', 'radii': {'Very Small': 'verySmall', 'Small': 'small', 'Medium-Small': 'mediumSmall', 'Medium': 'medium',
                                          'Medium-Large': 'mediumLarge', 'Large': 'large', 'Very Large': 'veryLarge',
-                                         'Massive': 'massive', 'Variable': 'variable'}},
+                                         'Massive': 'massive', 'Variable': 'variable'},
+           'flask': {'life': ['Recovers {0} Life over {1} Second', 'Recovers {0} Life over {1} Seconds'],
+                     'lifeEvery': ['Recovers {0} Life every {1} Second', 'Recovers {0} Life every {1} Seconds'],
+                     'mana': ['Recovers {0} Mana over {1} Second', 'Recovers {0} Mana over {1} Seconds'],
+                     'manaEvery': ['Recovers {0} Mana every {1} Second', 'Recovers {0} Mana every {1} Seconds'],
+                     'lasts': ['Lasts {0} Second', 'Lasts {0} Seconds'],
+                     'consumes': ['Consumes {0} of {1} Charge on use', 'Consumes {0} of {1} Charges on use'],
+                     'has': ['Currently has {0} Charge', 'Currently has {0} Charges'],
+                     'hasOf': ['Currently has {0} of {1} Charge', 'Currently has {0} of {1} Charges'],
+                     'guard': ['Protects you from {0} Damage from Hits']},
+           'flaskClasses': ['Life Flasks', 'Mana Flasks', 'Charms']},
 }
+# Строки подсказки флакона и оберега (слой языка, copy.flask; сборщик — catalog/build.py, FLASK_STRINGS): поле -> что
+# в нём числа {0}, {1}. По ним разбор кладёт числа, которые пишет игра, в item['flask'] (FLASK_FIELDS) — сами строки в
+# plain не идут: «Содержит зарядов: 40» меняется с каждым глотком, а копия того же флакона — тот же предмет (same_item).
+FLASK_CLASS_IDS = ('LifeFlask', 'ManaFlask', 'UtilityFlask')      # классы игры флакона жизни, маны и оберега
+FLASK_FIELDS = {'life': ('life', 'secs'), 'lifeEvery': ('life', 'every'), 'mana': ('mana', 'secs'),
+                'manaEvery': ('mana', 'every'), 'lasts': ('lasts',), 'consumes': ('use', 'charges'), 'has': ('now',),
+                'hasOf': ('now', 'charges'), 'guard': ('guard',)}
+RE_MID_MARK = re.compile(r'\s*\((?:augmented|[a-z]+(?: [a-z]+)?)\)')     # «1104 (augmented)» внутри строки свойства
+FLASK_NUM = r'([+-]?\d+(?:[.,]\d+)?)'
+
+
+def _flask_rx(template):
+    """Шаблон строки подсказки («Восстанавливает {0} здоровья за {1} сек.») -> (regex строки, порядок мест {N} в ней)."""
+    parts = re.split(r'\{(\d+)\}', template or '')
+    order = [int(p) for i, p in enumerate(parts) if i % 2]
+    return re.compile(r'^\s*' + _spaced(parts) + r'\s*$', re.I), order
+
+
+def _spaced(parts):
+    """Части шаблона и места чисел -> regex: пробелы шаблона — любые пробелы (в том числе неразрывные)."""
+    out = ''
+    for i, part in enumerate(parts):
+        if i % 2:
+            out += FLASK_NUM
+            continue
+        words = re.split(r'(\s+)', part)
+        for w in words:
+            out += r'\s+' if w.isspace() else re.escape(w)
+    return out
 # Пометка в конце строки свойства — чем оно дано; у обычного аффикса пометки нет. Во всех клиентах — по-английски.
 MARKS = {'implicit': 'implicit', 'rune': 'rune', 'added rune': 'rune', 'enchant': 'enchant',
          'crafted': 'explicit', 'fractured': 'explicit', 'desecrated': 'explicit'}
@@ -91,6 +138,12 @@ def _norm(text):
     return (text or '').casefold().replace('ё', 'е')
 
 
+def _num(s):
+    """«1104» -> 1104, «2,5» и «2.5» -> 2.5: число строки подсказки (целое — целым)."""
+    x = float(s.replace(',', '.'))
+    return int(x) if x == int(x) else x
+
+
 def _word(template):
     """Слово шаблона без места для имени и кавычек: «Префикс "{0}"» -> «префикс», «Crafted {0}» -> «crafted»."""
     return _norm(' '.join(re.sub(r'\{0\}|["「」“”«»:：]', ' ', template or '').split()))
@@ -107,7 +160,7 @@ def _paren(template, group):
 class CopyLang:
     """Подписи копии одного языка клиента и как по ним читать строки."""
 
-    def __init__(self, lang, labels):
+    def __init__(self, lang, labels, classes=None):
         self.lang = lang
         # «Item Class: », по-французски «Classe d'objet : », по-китайски «物品種類：»
         heads = lambda w: tuple(w + sep for sep in (': ', ' : ', '：', ' ：', ':')) if w else ()
@@ -136,6 +189,32 @@ class CopyLang:
         # радиус утерянного самоцвета: «Радиус: Средний» -> размер (код каталога: small, medium, large, veryLarge …)
         self.radius = heads(labels.get('radius'))
         self.radii = {_norm(w): k for w, k in (labels.get('radii') or {}).items() if w}
+        # строки подсказки флакона и оберега (copy.flask): [(поле, regex строки, порядок мест {N})] — только у копии класса
+        # флакона или оберега (слова класса — classes слоя языка, по классу игры): у прочих предметов разбор как был
+        self.flask_classes = set(labels.get('flaskClasses') or ()) | {
+            w for w, cid in (classes or {}).items() if cid in FLASK_CLASS_IDS}
+        self.flask = []
+        for field, forms in (labels.get('flask') or {}).items():
+            if field not in FLASK_FIELDS:
+                continue
+            for t in (forms if isinstance(forms, list) else [forms]):
+                if isinstance(t, str) and '{0}' in t:
+                    rx, order = _flask_rx(t)
+                    self.flask.append((field, rx, order))
+
+    def flask_line(self, line):
+        """Строка подсказки флакона или оберега («Восстанавливает 1104 здоровья за 3 сек.», «Расходует 10 из 75 зарядов при
+        использовании») -> (поле, {число по FLASK_FIELDS: значение}); пометка «(augmented)» у числа не мешает. Не такая —
+        None."""
+        if not self.flask:
+            return None
+        text = RE_MID_MARK.sub('', line or '').strip()
+        for field, rx, order in self.flask:
+            m = rx.match(text)
+            if m:
+                by_place = dict(zip(order, (_num(g) for g in m.groups())))
+                return field, {name: by_place.get(i) for i, name in enumerate(FLASK_FIELDS[field])}
+        return None
 
     def is_corrupted(self, line):
         if line in (self.corrupted, self.twice):
@@ -151,7 +230,7 @@ def use_catalog(cat):
     """Подписи копии всех языков клиента из каталога (слой языка, поле copy). Нет их — встроенные ru и en."""
     global _LANGS
     packs = (cat or {}).get('lang') or {}
-    specs = [CopyLang(lang, p['copy']) for lang, p in packs.items() if (p.get('copy') or {}).get('class')]
+    specs = [CopyLang(lang, p['copy'], p.get('classes')) for lang, p in packs.items() if (p.get('copy') or {}).get('class')]
     _LANGS = specs or [CopyLang(k, v) for k, v in BUILTIN.items()]
 
 
@@ -279,6 +358,9 @@ def parse(text):
     строки — в plain (sec — номер секции, text, shape, values, mark): в простой копии (Ctrl+C) это
     строки аффиксов без заголовков, их читает разбор путевого камня (waystone.py). radius — размер радиуса утерянного
     самоцвета из строки «Радиус: Средний» (small, medium, large, veryLarge …); у прочих предметов поля нет.
+    flask — числа подсказки флакона или оберега, как их пишет игра (FLASK_FIELDS): life / mana — восстановление за глоток,
+    secs — за сколько секунд (every — «каждые N сек.»), lasts — сколько длится оберег, use и charges — «Расходует {use} из
+    {charges} зарядов», now — сколько зарядов сейчас, guard — оборона; у прочих предметов поля нет.
     """
     if not is_item(text):
         return None
@@ -349,6 +431,11 @@ def parse(text):
             if size:
                 item['radius'] = size     # строка «Радиус: Средний» есть только у утерянного самоцвета: поля у прочих нет
                 continue
+            got = spec.flask_line(ln) if item['cls'] in spec.flask_classes else None
+            if got:
+                # строка подсказки флакона или оберега: числа, как их пишет игра, — в item['flask'] (у прочих поля нет)
+                item.setdefault('flask', {}).update({k: v for k, v in got[1].items() if v is not None})
+                continue
             s = stat_line(ln)
             kind = MARKS.get(s['mark'])
             if kind and kind != 'explicit':
@@ -409,6 +496,17 @@ def identify(cat, item):
     if not cat or not item or item.get('lang') not in (cat.get('lang') or {}):
         return item
     import gamedata
+    # строка «Дарует умение» — с умением, которое она даёт (grant; признак «тот же предмет» берёт его вместо текста строки —
+    # same_lines); раньше прочего разбора: запись надетого, у которой что-то дальше не разберётся, узнаётся так же
+    lines = gamedata.grant_lines(cat, item)
+    found = dict(lines)
+    for i, p in enumerate(item.get('plain') or ()):
+        if not isinstance(p, dict):
+            continue
+        if i in found:
+            p['grant'] = {'skill': found[i]['skill'], 'off': found[i]['off']}
+        else:
+            p.pop('grant', None)
     base = find_base(cat, item['lang'], item.get('base'))
     if base:
         item['cls_id'], item['tags'] = base['class'], base['tags']
@@ -427,7 +525,7 @@ def identify(cat, item):
                     if item['tags'] and m.get('kind') == 'explicit' else None)
     game_mods(cat, item)
     # умения, которые даёт предмет, и их уровень — из строки «Дарует умение» (core: умение есть, пока предмет надет)
-    grants = gamedata.item_grants(cat, item)
+    grants = gamedata.item_grants(cat, item, lines)
     if grants:
         item['grants'] = grants
     else:
@@ -504,14 +602,29 @@ def _classes(owner):
     return [c for c in cl if isinstance(c, str)] if isinstance(cl, list) else []
 
 
+def same_lines(item):
+    """Строки plain предмета в признаке «тот же предмет» — одно правило у same_item и herostats.signature (задание 8):
+    текст игры, а строка дарованного умения (identify: grant) — тем, какое умение она даёт и в какой форме подписи
+    (обычной или «в левой руке»). Число в ней — ТЕКУЩИЙ уровень умения, а «(Макс. уровень M)» игра дописывает, пока он ниже
+    предела предмета: то и другое она пишет по герою, и тот же предмет после роста героя другим не становится."""
+    out = []
+    for p in item.get('plain') or ():
+        if isinstance(p, dict):
+            g = p.get('grant')
+            out.append(('grant', g.get('skill'), bool(g.get('off'))) if isinstance(g, dict) else p.get('text'))
+    return out
+
+
 def same_item(a, b):
-    """Один и тот же предмет: совпал текст из игры — имя, база, редкость, уровень предмета и все строки свойств. Как
-    программа разобрала текст (вид свойства, пометки, числа после записи в файл), не в счёт: запись в памяти надетого
-    могла быть сделана прежней версией разбора (свойство уникального до 2026-11-23 читалось «прочим»)."""
+    """Один и тот же предмет: совпал текст из игры — имя, база, редкость, уровень предмета и все строки свойств; строка
+    дарованного умения — без уровня и приписки предела (same_lines). Как программа разобрала текст (вид свойства, пометки,
+    числа после записи в файл), не в счёт: запись в памяти надетого могла быть сделана прежней версией разбора (свойство
+    уникального до 2026-11-23 читалось «прочим»); строку умения в записи разбор узнаёт заново, когда забег читается
+    (server.attach_run: identify)."""
     def text(x):
         return [x.get('name'), x.get('base'), x.get('rarity'), x.get('ilvl'), bool(x.get('corrupted')),
                 x.get('identified', True), [list(m.get('lines') or ()) for m in x.get('mods') or [] if isinstance(m, dict)],
-                [p.get('text') for p in x.get('plain') or [] if isinstance(p, dict)]]
+                same_lines(x)]
     return isinstance(a, dict) and isinstance(b, dict) and text(a) == text(b)
 
 

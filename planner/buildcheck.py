@@ -38,6 +38,7 @@ import attrneed
 import buildstage
 import core
 import craftplan
+import flaskplaces
 import gamedata
 import hands
 import herostats
@@ -709,6 +710,72 @@ def hand_findings(cat, plan, tree_lines=None):
     return out
 
 
+def flask_findings(cat, plan):
+    """Флаконы и обереги (работа «Флаконы и обереги», задание 2) — только то, чего в игре не сделать:
+      - оберегов, которых план ждёт к шагу (цели «Оберегов» периода, что в ходу, со сроком не позже шага), больше, чем
+        ячеек может быть по плану на этом шаге (flaskplaces.plan_cells): замечание — у оберегов, которые не влезают
+        (последние по сроку и порядку плана), остальные цели периода — кнопками той же строки «Проверки» (chip);
+      - у места флакона названа база другого класса (в место «Флакон жизни» игра пускает только флаконы жизни)."""
+    steps = [s for s in plan.get('steps') or () if isinstance(s, dict) and s.get('id')]
+    if not cat or not steps:
+        return []
+    idx = {s['id']: i for i, s in enumerate(steps)}
+    slot = {s['id']: s for s in plan.get('slots') or [] if isinstance(s, dict) and s.get('id')}
+    sname = lambda sid: (slot.get(sid) or {}).get('name') or sid        # noqa: E731
+    out = []
+    order = {g.get('id'): k for k, g in enumerate(plan.get('goals') or ()) if isinstance(g, dict)}
+    for start, gs in flaskplaces.periods(plan, idx):
+        nxt = [a for a, _g in flaskplaces.periods(plan, idx) if a > start]
+        end = (min(nxt) - 1) if nxt else len(steps) - 1
+        for pos in range(max(start, 0), end + 1):
+            want = sorted((g for g in gs if idx.get(g.get('need'), -1) <= pos and g.get('need') in idx),
+                          key=lambda g: (idx[g['need']], order.get(g['id'], 0)))
+            n, rows = flaskplaces.plan_cells(cat, plan, pos, idx)
+            if len(want) <= n:
+                continue
+            words = []
+            for r in rows:
+                if r['what'] == 'belt':
+                    words.append(tr('пояс — до %d') % r['n'])
+                elif r['what'] == 'unique':
+                    # уникальный с ячейками (пояс «Волшебная кровь», доспех «Прагматизм») — своим верхом
+                    words.append(tr('%s — до %d') % (r.get('title') or r.get('goal'), r['n']))
+                elif r['what'] == 'reward':
+                    words.append('%s — %d' % (r.get('title') or r.get('goal'), r['n']))
+                elif r['what'] == 'node':
+                    words.append('%s — %d' % (i18n.NodeName(r['name'], r['node'], r['name']), r['n']))
+                else:
+                    words.append('%s — %d' % (sname(r.get('slot')), r['n']))
+            base = {'kind': 'flasks', 'level': 'bad', 'tab': 'items',
+                    'text': tr('%d %s вместе не надеть: ячеек по плану — %d') % (len(want), i18n.plural(len(want), 'оберег|оберега|оберегов'), n),
+                    'where': tr('шаг «%s»') % (steps[pos].get('name') or steps[pos]['id']),
+                    'detail': tr('ячейки: %s') % i18n.join(', ', words)}
+            for k, g in enumerate(want):
+                rec = dict(base, goal=g['id'], what=i18n.join(': ', [sname(flaskplaces.CHARMS), str(g.get('title') or g['id'])]))
+                if k < n:
+                    rec['chip'] = True      # влезает: в «Проверке» — кнопкой строки, под самой целью замечания нет
+                out.append(rec)
+            break
+    for g in plan.get('goals') or ():
+        if not isinstance(g, dict) or g.get('slot') not in flaskplaces.IDS or g.get('part') or g.get('stat') or g.get('any'):
+            continue
+        cls = flaskplaces.CLASS[g['slot']]
+        title = g.get('title') if isinstance(g.get('title'), str) else ''
+        if not title or gamedata.group_spec(cat, title):
+            spec = gamedata.group_spec(cat, title) if title else None
+            if spec and spec.split(' ')[0] != cls:
+                out.append({'kind': 'flasks', 'level': 'bad', 'tab': 'items', 'goal': g['id'],
+                            'what': i18n.join(': ', [sname(g['slot']), title]),
+                            'text': tr('В «%s» игра пускает только: %s') % (sname(g['slot']), herostats.class_word(cat, cls))})
+            continue
+        recs = gamedata.named_bases(cat, title)[1]
+        if recs and not any(b.get('class') == cls for b in recs):
+            out.append({'kind': 'flasks', 'level': 'bad', 'tab': 'items', 'goal': g['id'],
+                        'what': i18n.join(': ', [sname(g['slot']), title]),
+                        'text': tr('В «%s» игра пускает только: %s') % (sname(g['slot']), herostats.class_word(cat, cls))})
+    return out
+
+
 def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=None):
     """Все замечания к плану списком — в порядке: план, выбор, герой, дерево, атрибуты, игра, данные. problems — то,
     что сказала сборка плана (core.norm_plan и остальные): строки. zones — уровни зон, какими их видели забеги
@@ -734,6 +801,7 @@ def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=No
         f['where'] = (tr('с этапа «%s»') % f['later']) if f.get('later') else _step_words(by_id.get(f['goal']), f['stepName'])
     out += short
     out += hand_findings(cat, plan, tree_lines)
+    out += flask_findings(cat, plan)
     out += item_skill_findings(cat, plan)
     out += ascendancy_findings(cat, plan)
     out += game_findings(cat, plan, zones)

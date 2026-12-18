@@ -13,6 +13,7 @@ import re
 from datetime import datetime
 
 import buildstage
+import flaskplaces
 import gamedata
 import hands
 import i18n
@@ -2649,6 +2650,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         if not hand_rules.valid(a.get('item'), b.get('item')):
             worn_at.pop(pair['main'] if (a.get('at') or 0) > (b.get('at') or 0) else pair['off'])
     worn_now = {sid: worn_mem[spot] for sid, spot in worn_at.items()}
+    # обереги — по ячейкам (flaskplaces): {N: запись}; цель-оберег закрывает тот, что надет в любой ячейке (charm_fit)
+    charm_cells = flaskplaces.worn_cells(worn_mem)
     links = slotwear.linked(plan)
     # цели одного и того же предмета, названного в нескольких периодах: {цель: все цели этого предмета}
     same = {}
@@ -2778,11 +2781,20 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
 
     def worn_fits(g):
         """Цель-предмет слота (база) закрыта тем, что надето: её период в ходу, и предмет, который игрок запомнил
-        надетым в слоте, ей отвечает (названной — по базе, «любой» — любой; slotwear.fits)."""
+        надетым в слоте, ей отвечает (названной — по базе, «любой» — любой; slotwear.fits). Цель-оберег — оберегом в
+        любой ячейке: каждый оберег закрывает одну цель своего периода (charm_fit)."""
         if not g.get('slot') or g.get('part') or g['slot'] == shut or use_phase(g) != 'now':
             return False
+        if g['slot'] == flaskplaces.CHARMS:
+            return g['id'] in charm_fit
         item = (worn_now.get(g['slot']) or {}).get('item')
         return bool(item) and slotwear.fits(g, item)
+
+    # какой оберег в ячейке закрывает какую цель-оберег периода, что в ходу: цели — по сроку, потом по порядку плана
+    charm_now = sorted((g for g in goals if g.get('slot') == flaskplaces.CHARMS and not g.get('part') and not g.get('stat')
+                        and use_phase(g) == 'now'),
+                       key=lambda g: (step_idx.get(g.get('need'), len(steps)), goal_order.get(g['id'], 0)))
+    charm_fit = flaskplaces.assign(charm_now, charm_cells, slotwear.fits)
 
     # --- носители и их части -------------------------------------------------
     # Носитель — слот предмета или умение. В слоте лежит база (самострел, скипетр) и живут
@@ -2792,6 +2804,9 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # или надетая более поздняя ступень закрывает ранние, но только в своей лесенке: найденный
     # в запас скипетр не закрывает самострелы, суффикс не закрывает префикс.
     def chain_key(g):
+        if g.get('slot') == flaskplaces.CHARMS and not g.get('part'):
+            # обереги периода носят вместе, каждый в своей ячейке: у каждого своя лесенка (поздний не закрывает ранний)
+            return ('slot', g['slot'], line_of(g), None, g['id'])
         if g.get('slot'):
             return ('slot', g['slot'], line_of(g), g.get('part'))
         if g.get('for') in goal_by_id and g.get('part'):
@@ -3669,8 +3684,9 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
 
     # Плитки слотов показывают то, что план ждёт в них сейчас. Рюкзака (запаса вещей на смену) нет: вещь будущего
     # периода — цель «позже» на своём шаге. Запас — только умения, которые придут позже (после вознесения), по шагам.
-    slot_views = [tile_view(s, base_goals(s['id'])) for s in slots]
-    holders = [r for r in (slot_row(s) for s in slots) if r]
+    # обереги — ячейками (charms ниже): плитки и строки слота у них нет
+    slot_views = [tile_view(s, base_goals(s['id'])) for s in slots if s['id'] != flaskplaces.CHARMS]
+    holders = [r for r in (slot_row(s) for s in slots if s['id'] != flaskplaces.CHARMS) if r]
     stash_views = []
     for ln in line_order:
         if step_idx[ln] <= p_now:
@@ -3835,8 +3851,12 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # берёт награды прямо из лога, а эти — сверх них, иначе одна награда посчиталась бы дважды.
     gained, gained_hand = {}, {}
     for g, gv in zip(goals, all_views):
-        if isinstance(g.get('gives'), dict) and gv['status'] == 2:
-            for sid, n in g['gives'].items():
+        gives = g.get('gives') if isinstance(g.get('gives'), dict) else None
+        if gives is None and flaskplaces.is_cell_reward(g):
+            # награда с ячейкой оберега (Медальон): лог 1.0 её не пишет — ячейка по отметке цели (принято ведущей)
+            gives = {flaskplaces.CELLS: 1}
+        if gives is not None and gv['status'] == 2:
+            for sid, n in gives.items():
                 if isinstance(n, (int, float)) and not isinstance(n, bool):
                     gained[sid] = gained.get(sid, 0) + n
                     if g['id'] not in reward_done:
@@ -4098,6 +4118,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                    'far': bool(s.get('far'))}
                   for i, s in enumerate(steps)],
         'slots': slot_views,
+        # обереги: цели периода, что в ходу (по сроку), и какой оберег в ячейке закрывает какую цель (flaskplaces.assign);
+        # плитки ячеек собирает server (ячейки героя — от надетого и модели героя)
+        'charms': {'goals': [gview(g) for g in charm_now], 'fit': charm_fit,
+                   'cells': {n: {'at': e.get('at')} for n, e in charm_cells.items()}},
         # запас: умения, которые войдут в ход позже, — по шагам, с которых их возьмут
         'stash': stash_views,
         'retired': retired,

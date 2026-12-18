@@ -91,6 +91,11 @@ SKIP_CLASSES = {'HiddenItem'}
 # Самоцветы (Jewels) — тоже снаряжение, но их базы и свойства игра держит в разделе misc, а не item. В каталог они идут
 # теми же записями, что вещи: базы — в bases, свойства — семействами в mods (build_mods).
 JEWEL_CLASSES = ('Jewel',)
+# Флаконы и обереги (работа «Флаконы и обереги», задание 1): флакон жизни, флакон маны и оберег (класс игры UtilityFlask,
+# «Charms») — раздел игры flask. В каталог они идут теми же записями, что вещи: базы — в bases (свои числа — полем flask),
+# свойства — семействами в mods (build_mods, flask_families); чего в общих частях нет — часть flasks (build_flasks).
+FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')
+FLASK_DOMAIN = 'flask'
 
 
 def download(url):
@@ -252,8 +257,9 @@ BASE_PROPS = (('armour', 'armour'), ('evasion', 'evasion'), ('energy_shield', 'e
 
 def gear_base(b):
     """База снаряжения, которая идёт в каталог (из раздела item, выпущена, не служебная заготовка; самоцвет — из
-    раздела misc)."""
-    return ((b.get('domain') == 'item' or (b.get('domain') == 'misc' and b.get('item_class') in JEWEL_CLASSES))
+    раздела misc; флакон и оберег — из раздела flask)."""
+    return ((b.get('domain') == 'item' or (b.get('domain') == 'misc' and b.get('item_class') in JEWEL_CLASSES)
+             or (b.get('domain') == FLASK_DOMAIN and b.get('item_class') in FLASK_CLASSES))
             and b.get('release_state') != 'unreleased' and b.get('item_class') not in SKIP_CLASSES)
 
 
@@ -284,7 +290,7 @@ def build_bases(items, drops=None):
     энергощит, блок; у базы с разбросом берётся нижнее значение), speed — штраф скорости передвижения
     в процентах (тяжёлый доспех), implicits — id собственных свойств (сами свойства — часть implicits),
     art — рисунок базы (путь в данных игры) и icon — имя файла её картинки (см. catalog/fetch_icons.py),
-    grants — ключи камней умений, которые база даёт сама.
+    grants — ключи камней умений, которые база даёт сама; flask — свои числа флакона или оберега (flask_base).
     Этих полей нет у базы, у которой нет самих свойств.
     drops — правило «падает ли база обычным предметом» (catalog/extra/drops.json: flags по пути базы, src, date): есть —
     у каждой базы поле drop: n — падает, r — только особым путём, d — не падает, «-» — записи нет (вики базу не знает:
@@ -324,6 +330,9 @@ def build_bases(items, drops=None):
             # умения, которые база даёт сама (скипетр — приспешника, щит — «Поднять щит»): ключи камней —
             # последнее слово пути, как камень назван в gems
             base['grants'] = [str(s).rsplit('/', 1)[-1] for s in b['skills_granted']]
+        flask = flask_base(b)
+        if flask:
+            base['flask'] = flask
         art = ((b.get('visual_identity') or {}).get('dds_file') or '').rsplit('.', 1)[0]
         if art:
             base['art'], base['icon'] = art, icons[art]
@@ -389,6 +398,24 @@ def add_unique_grants(uniques, digest):
             continue
         uniques[own]['grants'] = [{'skill': r['skill'], 'level': r.get('level')} for r in rows
                                   if isinstance(r, dict) and isinstance(r.get('skill'), str)]
+    return lost
+
+
+def add_unique_cells(uniques, digest):
+    """Ячейки оберегов уникального предмета (выжимка карточек poe2db — catalog/unique_grants.py, cells): uniques[имя].charmSlots
+    = {implicit, local, global — [от, до], top — верх} — только числа. Уникальный — тем же правилом, что умения
+    (add_unique_grants: по имени, иначе по рисунку). Ответ — карточки с ячейками, чей уникальный не нашёлся. Таблица
+    меняется на месте."""
+    cards = (digest or {}).get('cards') or {}
+    by_art = {(u.get('art') or '').lower(): name for name, u in uniques.items() if u.get('art')}
+    lost = []
+    for name, cells in sorted(((digest or {}).get('cells') or {}).items()):
+        own = name if name in uniques else by_art.get(((cards.get(name) or {}).get('art') or '').lower())
+        if own is None or not isinstance(cells, dict):
+            lost.append(name)
+            continue
+        uniques[own]['charmSlots'] = {k: (list(v) if isinstance(v, list) else v) for k, v in cells.items()
+                                      if k in ('implicit', 'local', 'global', 'top')}
     return lost
 
 
@@ -1399,7 +1426,7 @@ def text_lines(stats, texts, by_stat):
     return lines
 
 
-def build_mods(mods, texts, formats=None, jewels=None):
+def build_mods(mods, texts, formats=None, jewels=None, flasks=None):
     """Аффиксы вещей по семействам. Семейство — аффиксы одного рода разной силы («здоровье»).
 
     У семейства: gen — префикс или суффикс, stats — свойства, lines — на какие строки текста они ложатся
@@ -1408,6 +1435,8 @@ def build_mods(mods, texts, formats=None, jewels=None):
     если у первой из этих меток, которая есть у базы, вес больше нуля.
     jewels — что сборщик знает о самоцветах (jewel_info): их семейства идут следом за семействами вещей
     (jewel_families), записи вещей от них не меняются.
+    flasks — что сборщик знает о флаконах и оберегах (flask_info): их семейства — в самом конце (flask_families; ключ
+    «…|flask», у ступени — need), записи вещей и самоцветов от них не меняются.
     """
     by_stat = {}
     for key in texts:
@@ -1435,6 +1464,8 @@ def build_mods(mods, texts, formats=None, jewels=None):
         fam['mods'].sort(key=lambda x: (x['level'], x['vals']))
     if jewels:
         fams.update(jewel_families(mods, texts, formats, jewels))
+    if flasks and flasks.get('need'):
+        fams.update(flask_families(mods, texts, formats, flasks))
     return fams
 
 
@@ -1974,6 +2005,181 @@ def jewel_pages(bases, mods, catmods, jewels):
             'slots': dict(slots), 'normal': normal, 'essence': [], 'perfect_essence': [], 'desecrated': des,
             'crafted': crafted}
     return out, notes
+
+
+# --- флаконы и обереги ---------------------------------------------------------------------------------------------
+# Свои числа базы (восстановление, время, заряды, что даёт оберег) — из таблиц игры Flasks, ComponentCharges,
+# UtilityFlaskBuffs, BuffDefinitions (catalog/dat_items.py кладёт их в base_items.json полями выгрузки repoe-fork); когда
+# оберег срабатывает — его собственное свойство (CharmImplicit…, часть implicits). Свойства раздела flask игра даёт только
+# базам этого раздела, а вес у суффиксов флаконов стоит на метке default — её носит всё снаряжение. Поэтому у каждой ступени
+# семейства флакона поле need — метки, без которых база её не получает (gamedata.fits): метки, общие всем базам флаконов и
+# оберегов и чужие всем прочим базам каталога (в 1.0 — flask). Свойства без веса появления (устаревшие суффиксы-
+# иммунитеты) в семейства не идут — они в части flasks (legacy): по ним копию старого предмета ещё можно прочитать.
+FLASK_PROPS = (('life_per_use', 'life'), ('mana_per_use', 'mana'), ('charges_max', 'charges'), ('charges_per_use', 'use'))
+CHARM_SLOT_STATS = ('local_charm_slots', 'num_charm_slots', 'local_additional_charm_slots')
+
+
+def flask_base(b):
+    """Свои числа флакона или оберега из записи base_items.json (properties и grants_buff, catalog/dat_items.py): {life —
+    восстановление здоровья за глоток или mana — маны, secs — за сколько секунд флакон восстанавливает (у оберега — сколько
+    секунд длится; в таблице игры — десятые доли секунды), charges — зарядов всего, use — расход за глоток; у оберега buff —
+    что он даёт: {id — действие игры, stats — {свойство игры: число}, flags — свойства-признаки без числа}}. Не флакон или
+    чисел нет (выгрузка без них) — None."""
+    p = b.get('properties') or {}
+    if b.get('item_class') not in FLASK_CLASSES or p.get('charges_max') is None:
+        return None
+    rec = {name: p[key] for key, name in FLASK_PROPS if p.get(key)}
+    if isinstance(p.get('duration'), (int, float)) and p['duration']:
+        secs = p['duration'] / 10
+        rec['secs'] = int(secs) if secs == int(secs) else secs
+    buff = b.get('grants_buff')
+    if isinstance(buff, dict) and buff.get('id'):
+        rec['buff'] = {'id': buff['id'], 'stats': dict(buff.get('stats') or {}), 'flags': list(buff.get('flags') or ())}
+    return rec
+
+
+def flask_info(items):
+    """Что сборщик знает о флаконах и оберегах из данных игры: {need — метки, которые есть у каждой базы флаконов и
+    оберегов и нет ни у одной другой базы каталога (свойство раздела flask на прочих базах не бывает), bases — сколько баз,
+    notes}. Таких меток нет — need пуст: семейства флаконов тогда в mods не идут (их суффиксы с весом на default легли бы на
+    любое снаряжение), а замечание это говорит."""
+    mine, other, n = None, set(), 0
+    for b in items.values():
+        if not gear_base(b):
+            continue
+        tags = set(b.get('tags') or ())
+        if b.get('domain') == FLASK_DOMAIN and b.get('item_class') in FLASK_CLASSES:
+            mine = tags if mine is None else mine & tags
+            n += 1
+        else:
+            other |= tags
+    need = sorted((mine or set()) - other)
+    notes = [] if need or not n else [
+        'у баз флаконов и оберегов нет общей метки, которой нет у прочих баз: свойства флаконов в семейства не взяты']
+    return {'need': need, 'bases': n, 'notes': notes}
+
+
+def flask_families(mods, texts, formats, info):
+    """Семейства свойств флаконов и оберегов — того же вида, что у вещей (build_mods): префиксы и суффиксы раздела flask с
+    весом появления. Ключ — род, место, свойства и раздел («…|flask»); у каждой ступени need — метки базы (flask_info), без
+    которых ступени на базе нет (gamedata.fits); у семейства local — его строки меняют сам предмет (gamedata.affix_lines)."""
+    by_stat = stat_index(texts)
+    fams = {}
+    for mid, m in mods.items():
+        if m.get('domain') != FLASK_DOMAIN or m.get('generation_type') not in ('prefix', 'suffix') or m.get('is_essence_only'):
+            continue
+        on = [[w['tag'], w['weight']] for w in m.get('spawn_weights') or []]
+        if not any(w for _, w in on):
+            continue                      # сам по себе не выпадает нигде (устаревшие суффиксы — часть flasks, legacy)
+        stats = [s['id'] for s in m.get('stats') or []]
+        key = '%s|%s|%s|%s' % (m.get('type'), m['generation_type'], ' '.join(stats), FLASK_DOMAIN)
+        if key not in fams:
+            lines = text_lines(stats, texts, by_stat)
+            # local — строки меняют сам флакон (восстановление, время, заряды, оборона оберега): их числа — числа предмета
+            # (planner/flasks.py), а не стат героя; в «свойства игры» редактора (gamedata.affix_lines) они не идут
+            fams[key] = {'type': m.get('type'), 'gen': m['generation_type'], 'stats': stats, 'lines': lines,
+                         'fmt': [(formats or {}).get(k, '#') for k in lines or []], 'local': True, 'mods': []}
+        fams[key]['mods'].append({'id': mid, 'name': m.get('name'), 'level': m.get('required_level'),
+                                  'vals': [[s.get('min'), s.get('max')] for s in m.get('stats') or []], 'on': on,
+                                  'need': list(info['need'])})
+    for fam in fams.values():
+        fam['mods'].sort(key=lambda x: (x['level'], x['vals']))
+    return fams
+
+
+def charm_slots(mods, augments, nodes, folder=None):
+    """Откуда у героя ячейки оберегов — таблица ИСТОЧНИКОВ (считает их число задание 2): (таблица, замечания).
+    mods — свойства игры (mods.json, все разделы) со статами ячеек (CHARM_SLOT_STATS): {id: {stat, domain, gen, level,
+           vals, on — метки с весом появления (пусто — сами не выпадают), type}}: неявное пояса (local_charm_slots),
+           суффикс пояса (local_additional_charm_slots), свойства уникальных, суффикс пояса лиги, свойство монеты
+           (num_charm_slots — ячейки героя, не предмета);
+    augments — вставки (часть augments каталога): {вставка: {category — куда вставляют, vals}} — руна в оружие, идол в
+           доспех;
+    nodes — узлы дерева из ручной таблицы (catalog/extra/flasks.json, slotNodes; в таблицах источников каталога статов
+           узлов нет): как есть, и есть ли такой узел в таблице игры (dat/PassiveSkills: Id и PassiveSkillGraphId) —
+           нет — замечание."""
+    notes = []
+    out = {'stats': list(CHARM_SLOT_STATS), 'mods': {}, 'augments': {}, 'nodes': []}
+    for mid, m in mods.items():
+        ids = [s.get('id') for s in m.get('stats') or ()]
+        hit = [s for s in ids if s in CHARM_SLOT_STATS]
+        if not hit:
+            continue
+        j = ids.index(hit[0])
+        st = (m.get('stats') or [])[j]
+        out['mods'][mid] = {'stat': hit[0], 'domain': m.get('domain'), 'gen': m.get('generation_type'),
+                            'level': m.get('required_level'), 'vals': [st.get('min'), st.get('max')],
+                            'on': [[w['tag'], w['weight']] for w in m.get('spawn_weights') or [] if w.get('weight')],
+                            'type': m.get('type')}
+    for aid, a in sorted((augments or {}).items()):
+        for category, body in (a.get('on') or {}).items():
+            stats = body.get('stats') or []
+            if any(s in CHARM_SLOT_STATS for s in stats):
+                j = next(i for i, s in enumerate(stats) if s in CHARM_SLOT_STATS)
+                vals = body.get('vals')
+                out['augments'][aid] = {'name': a.get('name'), 'category': category, 'stat': stats[j],
+                                        'vals': vals[j] if isinstance(vals, list) and len(vals) == len(stats) else None}
+    tab = read_dat(folder, 'PassiveSkills') if folder else None
+    known = {}
+    if tab:
+        known = dict(zip(dat_column(tab, 'Id', 'en'), dat_column(tab, 'PassiveSkillGraphId', 'en')))
+    for n in nodes or ():
+        if not isinstance(n, dict) or not n.get('id'):
+            continue
+        rec = dict(n)
+        if tab and known.get(n['id']) != n.get('graph'):
+            notes.append('узла дерева %s (%s) с номером %s в таблице игры PassiveSkills нет — ячейки оберегов от узлов сверить '
+                         'заново (catalog/extra/flasks.json, slotNodes)' % (n['id'], n.get('name'), n.get('graph')))
+        out['nodes'].append(rec)
+    return out, notes
+
+
+FLASK_RULE_KEYS = ('rarities', 'affixes', 'quality', 'qualityFlask', 'qualityCharm', 'charmSlotsMax', 'sameCharm',
+                   'corrupt', 'weights')
+
+
+def build_flasks(hand, items, mods, texts, info, augments, folder=None):
+    """Часть flasks — то о флаконах и оберегах, чего нет в общих частях (bases, mods, implicits):
+      classes — классы игры (FLASK_CLASSES), need — метки базы, без которых свойства раздела flask не бывают (flask_info);
+      unique  — свойства уникальных флаконов и оберегов (раздел flask, вид unique): {id: {stats, vals, lines}} — по ним
+                строки уникального читаются на любом языке клиента (какому уникальному какое свойство — в данных нет);
+      legacy  — префиксы и суффиксы раздела flask без веса появления (сами не выпадают): {id: {gen, type, name, level, stats,
+                vals, lines}} — в крафт не идут;
+      mute    — id тех из них, у кого строки текста нет (на предмете не видны: служебный стат, число 0) — справка;
+      slots   — откуда ячейки оберегов (charm_slots);
+      rules   — ручные правила класса с источником у каждого (catalog/extra/flasks.json: rules) — как есть;
+      notes   — замечания сборки (правило без источника, узел дерева, которого нет в игре, …).
+    Нет баз флаконов — {}."""
+    if not info.get('bases'):
+        return {}
+    by_stat = stat_index(texts)
+    notes = list(info.get('notes') or ())
+    unique, legacy = {}, {}
+    # собственные свойства баз (когда срабатывает оберег) в данных игры — того же вида unique, но они — часть implicits
+    own = {mid for b in items.values() if gear_base(b) and b.get('domain') == FLASK_DOMAIN for mid in b.get('implicits') or ()}
+    for mid, m in mods.items():
+        if m.get('domain') != FLASK_DOMAIN or mid in own:
+            continue
+        ids = [s['id'] for s in m.get('stats') or []]
+        vals = [[s.get('min'), s.get('max')] for s in m.get('stats') or []]
+        if m.get('generation_type') == 'unique':
+            unique[mid] = {'stats': ids, 'vals': vals, 'lines': shown_lines(ids, texts, by_stat, vals)}
+        elif m.get('generation_type') in ('prefix', 'suffix') and not any(
+                w.get('weight') for w in m.get('spawn_weights') or ()):
+            legacy[mid] = {'gen': m['generation_type'], 'type': m.get('type'), 'name': m.get('name'),
+                           'level': m.get('required_level'), 'stats': ids, 'vals': vals,
+                           'lines': shown_lines(ids, texts, by_stat, vals)}
+    # свойства без строки текста (на предмете их не видно: служебные dummy_stat_display_nothing, число 0) — справка, не
+    # замечание: так их пишет сама игра
+    mute = sorted(k for k, r in list(unique.items()) + list(legacy.items()) if not r['lines'])
+    rules = dict((hand or {}).get('rules') or {})
+    for key in FLASK_RULE_KEYS:
+        rule = rules.get(key)
+        if not isinstance(rule, dict) or not rule.get('src'):
+            notes.append('ручное правило флаконов «%s» без источника (src) или его нет — catalog/extra/flasks.json' % key)
+    slots, more = charm_slots(mods, augments, (hand or {}).get('slotNodes'), folder)
+    return {'classes': list(FLASK_CLASSES), 'need': list(info.get('need') or ()), 'unique': unique, 'legacy': legacy,
+            'mute': mute, 'slots': slots, 'rules': rules, 'notes': sorted(set(notes + more))}
 
 
 RE_WAYSTONE = re.compile(r'^Waystone \(Tier (\d+)\)$')
@@ -2766,12 +2972,13 @@ def csd_range(cond):
     return None, None
 
 
-ZERO_PROPS = ('item', 'desecrated', 'misc')     # домены свойств предметов: вещи и сущности, очернённые, самоцветы
+# домены свойств предметов: вещи и сущности, очернённые, самоцветы, флаконы и обереги
+ZERO_PROPS = ('item', 'desecrated', 'misc', FLASK_DOMAIN)
 
 
 def item_props(mods):
     """Свойства предметов из mods.json: префиксы и суффиксы вещей и сущностей (домен item), очернённые (desecrated),
-    самоцветов (misc). -> [список кодов статов свойства]."""
+    самоцветов (misc), флаконов и оберегов (flask). -> [список кодов статов свойства]."""
     return [[s['id'] for s in m.get('stats') or () if isinstance(s, dict) and s.get('id')]
             for m in (mods or {}).values() if isinstance(m, dict) and m.get('domain') in ZERO_PROPS
             and m.get('generation_type') in ('prefix', 'suffix')]
@@ -2904,6 +3111,26 @@ COPY_STRINGS = {
     'veiledPrefix': 'ItemDisplayVeiledPrefix', 'veiledSuffix': 'ItemDisplayVeiledSuffix',
     # радиус утерянного самоцвета: «Радиус: Средний»
     'radius': 'JewelRadiusLabel'}
+# Строки подсказки флакона и оберега в копии (Ctrl+C) — в слое языка copy.flask: поле -> коды строк ClientStrings (у
+# многих — форма для одной и для многих единиц: «… за {1} сек.»). Места чисел — {0}, {1}, как в таблице игры.
+#   life / mana — «Восстанавливает {0} здоровья за {1} сек.»; lifeEvery / manaEvery — «… каждые {1} сек.»;
+#   lasts — «Длится {0} сек.» (оберег); consumes — «Расходует {0} из {1} зарядов при использовании»;
+#   has — «Содержит зарядов: {0}»; hasOf — «Содержит {0} из {1} зарядов»; guard — «Предотвращает получение {0} урона от
+#   ударов»; drink / charm — описание флакона и оберега (секция-подсказка в конце копии); slots — «Ячейки оберегов»
+#   (подпись числа ячеек пояса).
+FLASK_STRINGS = {
+    'life': ('ItemDisplayFlaskLifeRecovery1Second', 'ItemDisplayFlaskLifeRecoveryNSeconds'),
+    'lifeEvery': ('ItemDisplayFlaskLifeRecoveryPer1Second', 'ItemDisplayFlaskLifeRecoveryPerNSeconds'),
+    'mana': ('ItemDisplayFlaskManaRecovery1Second', 'ItemDisplayFlaskManaRecoveryNSeconds'),
+    'manaEvery': ('ItemDisplayFlaskManaRecoveryPer1Second', 'ItemDisplayFlaskManaRecoveryPerNSeconds'),
+    'lasts': ('ItemDisplayFlaskBuffDuration1Second', 'ItemDisplayFlaskBuffDurationNSeconds'),
+    'consumes': ('ItemDisplayChargesConsumptionOnUse1Charge', 'ItemDisplayChargesConsumptionOnUseNCharges'),
+    'has': ('ItemDisplayCharges1Charge', 'ItemDisplayChargesNCharges'),
+    'hasOf': ('ItemDisplayChargesCurrentOfMax1', 'ItemDisplayChargesCurrentOfMaxN'),
+    'guard': ('ItemDisplayFlaskGuardAmount',),
+    'drink': ('ItemDescriptionFlask',),
+    'charm': ('ItemDescriptionFlaskUtility1',),
+    'slots': ('ItemDisplayBeltCharmSlots',)}
 # Слова размера радиуса самоцвета («Радиус: Средний»): код в каталоге -> строка ClientStrings
 RADIUS_SIZES = {'verySmall': 'JewelRadiusVerySmall', 'small': 'JewelRadiusSmall', 'mediumSmall': 'JewelRadiusMediumSmall',
                 'medium': 'JewelRadiusMedium', 'mediumLarge': 'JewelRadiusMediumLarge', 'large': 'JewelRadiusLarge',
@@ -2980,7 +3207,8 @@ def item_text_keys(cat):
     # craft — страницы весов «Крафта»: строки очернённых свойств (их нет среди семейств аффиксов); у файлов Exiled
     # Exchange 2 под 1.0 английская строка части из них другая, и без описаний игры они оставались без текста — в
     # «Крафте» вместо строки стоял бы ключ (12.12.2026: 5 строк арбалета и новая строка фокуса)
-    for part in ('mods', 'implicits', 'augments', 'waystones', 'jewels', 'craft'):
+    # flasks — строки свойств уникальных флаконов и оберегов и устаревших суффиксов (build_flasks): их нет в семействах
+    for part in ('mods', 'implicits', 'augments', 'waystones', 'jewels', 'craft', 'flasks'):
         walk(cat.get(part))
     # свойства исключений правил рук («Кровь гиганта» — узел дерева и строка уникального предмета): копия такого
     # предмета должна включать исключение и без записи Exiled Exchange 2 (у файлов под 1.0 её отдельной записи нет —
@@ -3105,6 +3333,13 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes, extra_keys=()
         copy['unscalable'] = ' ' + copy['unscalable'] if copy.get('unscalable') else None
         copy['rarities'] = {ui_text(ui.get(sid)): k for k, sid in RARITY_STRINGS.items() if ui_text(ui.get(sid))}
         copy['radii'] = {ui_text(ui.get(sid)): k for k, sid in RADIUS_SIZES.items() if ui_text(ui.get(sid))}
+        # строки подсказки флакона и оберега (FLASK_STRINGS): у поля — все его формы, без повторов
+        flask = {}
+        for k, sids in FLASK_STRINGS.items():
+            forms = list(dict.fromkeys(ui_text(ui.get(sid)) for sid in sids if ui_text(ui.get(sid))))
+            if forms:
+                flask[k] = forms
+        copy['flask'] = flask
         props = {ui_text(ui.get(sid)): k for sid, k in PROP_STRINGS.items() if ui_text(ui.get(sid))}
         words = {}
         for k, sid in WORD_STRINGS.items():
@@ -3281,8 +3516,14 @@ def build(folder=None, langs=('ru', 'en')):
     info['kinds'], jewel_notes = radius_kinds(mods, texts, refs, wraps, info['radius'])
     bound, more = bind_emotions(((jewel_hand.get('emotions') or {}).get('rows')), bases, mods, texts, info, refs, wraps, conds)
     add_radius_texts(texts, formats, wraps, radius_line_keys(mods, texts, info['kinds'], bound))
+    # Флаконы и обереги: метки, без которых свойства раздела flask не бывают (flask_info); ручные правила класса с
+    # источниками и узлы дерева, что дают ячейки оберегов (catalog/extra/flasks.json)
+    flask_file = here / 'flasks.json'
+    flask_hand = json.loads(flask_file.read_text(encoding='utf-8')) if flask_file.is_file() else {}
+    flask = flask_info(items)
     cat = {'version': read_source('version.txt', SOURCES['version.txt'], folder).strip(),
-           'areas': build_areas(world, area_flags(folder)[0]), 'bases': bases, 'mods': build_mods(mods, texts, formats, info),
+           'areas': build_areas(world, area_flags(folder)[0]), 'bases': bases,
+           'mods': build_mods(mods, texts, formats, info, flask),
            'gems': build_gems(gems, items, skills), 'rules': build_rules(items, extra),
            'waystones': build_waystones(items, mods, texts, formats),
            'implicits': build_implicits(items, mods, texts), 'augments': build_augments(augments, items, texts),
@@ -3290,6 +3531,8 @@ def build(folder=None, langs=('ru', 'en')):
     # самоцветы: очернённые, ремесленные свойства эмоций, зачарования осквернения, радиус, средства и правила (build_jewels);
     # нет в данных баз самоцветов — части нет
     cat['jewels'] = build_jewels(jewel_hand, items, mods, texts, formats, info, bound, jewel_notes + more) if info['tags'] else {}
+    # флаконы и обереги: свойства уникальных, устаревшие суффиксы, источники ячеек оберегов, правила класса (build_flasks)
+    cat['flasks'] = build_flasks(flask_hand, items, mods, texts, flask, cat['augments'], folder)
     # Веса свойств — выжимка страниц poe2db в папке источников (этот скрипт её не качает); без неё части нет. Какие свойства
     # на странице — решает таблица игры (базы и семейства каталога): чего poe2db не показал — с оценкой веса, чужого — нет.
     digest = read_digest(folder)
@@ -3422,9 +3665,14 @@ def build(folder=None, langs=('ru', 'en')):
         # какие умения даёт уникальный предмет: выжимка карточек poe2db в папке источников (catalog/unique_grants.py)
         grants_file = Path(folder) / 'uniques-grants.json' if folder else None
         if grants_file and grants_file.is_file():
-            lost = add_unique_grants(cat['uniques'], json.loads(grants_file.read_text(encoding='utf-8')))
+            digest = json.loads(grants_file.read_text(encoding='utf-8'))
+            lost = add_unique_grants(cat['uniques'], digest)
             print('умения уникальных: у %d предметов%s' % (sum(1 for u in cat['uniques'].values() if u.get('grants')),
                   ('; нет в каталоге: ' + ', '.join(lost)) if lost else ''))
+            # ячейки оберегов уникальных (флаконы и обереги, задание 2, дополнение 1) — из той же выжимки
+            lost = add_unique_cells(cat['uniques'], digest)
+            print('ячейки оберегов уникальных: у %d предметов%s' % (
+                sum(1 for u in cat['uniques'].values() if u.get('charmSlots')), ('; нет в каталоге: ' + ', '.join(lost)) if lost else ''))
         for lang, names in unique_names.items():
             if lang in cat['lang'] and names:
                 cat['lang'][lang]['uniques'] = names
@@ -3531,6 +3779,22 @@ def main():
             print('САМОЦВЕТЫ: %s' % note)
     else:
         print('самоцветы: баз самоцветов в данных нет — части нет')
+    fl = cat.get('flasks') or {}
+    if fl:
+        fams = [f for k, f in cat['mods'].items() if k.endswith('|' + FLASK_DOMAIN)]
+        mine = [b for b in cat['bases'].values() if b.get('class') in FLASK_CLASSES]
+        print('флаконы и обереги: баз %d (с числами %d), семейств свойств %d (ступеней %d; префиксов %d, суффиксов %d), '
+              'свойств уникальных %d, без веса появления %d (без строки текста — %d); источников ячеек оберегов: свойств %d, '
+              'вставок %d, узлов %d' % (
+                  len(mine), sum(1 for b in mine if b.get('flask')), len(fams), sum(len(f['mods']) for f in fams),
+                  sum(len(f['mods']) for f in fams if f['gen'] == 'prefix'),
+                  sum(len(f['mods']) for f in fams if f['gen'] == 'suffix'), len(fl['unique']), len(fl['legacy']),
+                  len(fl.get('mute') or ()), len(fl['slots']['mods']), len(fl['slots']['augments']),
+                  len(fl['slots']['nodes'])))
+        for note in fl.get('notes') or ():
+            print('ФЛАКОНЫ: %s' % note)
+    else:
+        print('флаконы и обереги: баз флаконов в данных нет — части нет')
     if cat['log']:
         first = next(iter(cat['log'].values()))
         print('тексты лога: %s — реплик %d, системных строк %d, текстов свойств %d' % (
@@ -3556,6 +3820,8 @@ def main():
             dump('uniques.json', cat['uniques'])
         if cat.get('jewels'):
             dump('jewels.json', cat['jewels'])
+        if cat.get('flasks'):
+            dump('flasks.json', cat['flasks'])
         if cat['craft']:
             dump('craft.json', cat['craft'])
         if cat.get('hands'):
