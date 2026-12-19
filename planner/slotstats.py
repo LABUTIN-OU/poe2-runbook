@@ -103,6 +103,16 @@ def carriers(cat, specs, ilvl=None):
             if stat.get('base'):
                 # свойство самой базы, которого на вещи не написано: штраф скорости доспеха и щита
                 found['base'] = sorted({b[stat['base']] for b in mine if b.get(stat['base'])})
+            if stat.get('granted'):
+                # уровень умения, которое дарует база (Раздирающий посох — «Разрыв души»): по уровню предмета (правило
+                # игры itemSkillLevel) — [младший уровень предмета, уровень умения], с уровня самой младшей такой базы
+                givers = [b for b in mine if b.get('grants')]
+                if givers:
+                    low = min(b.get('level') or 0 for b in givers)
+                    rule = (cat.get('rules') or {}).get('itemSkillLevel') or []
+                    pairs = [[lo, n] for n, lo in enumerate(rule, 1) if isinstance(lo, int) and lo > low]
+                    first = gamedata.item_skill_level(cat.get('rules'), low)
+                    found['prop'] = ([[low, first]] if first else []) + pairs
             if stat.get('prop'):
                 # стат, который база несёт своим свойством (броня силовых перчаток): [уровень базы, число]
                 found['prop'] = sorted([b.get('level') or 0, b['props'][stat['prop']]] for b in mine

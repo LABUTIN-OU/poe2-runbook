@@ -2,6 +2,7 @@
   "statNames": {
     "minion_level": ["Level of Minion Skills", "Minions"],
     "spirit": ["Spirit", "Spirit"],
+    "skill_level": ["Granted Skill Level", "Granted Skill"],
     "weapon_elem": ["Added Elemental Damage of the weapon", "Elemental damage"],
     "ally_damage": ["Damage of Allies in Presence", "Presence damage"],
     "ally_crit": ["Critical Damage Bonus of Allies in Presence", "Presence crit"],

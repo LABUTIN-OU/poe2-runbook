@@ -9,7 +9,13 @@ calc.py), слова раздела и ручной слой на языках �
 письма.
 
 Всё видно без скрипта: таблица, карточки и числа худшего уровня — в HTML страницы; числа других уровней — в атрибутах
-data-v («|» между уровнями), их показывает переключатель. Числа и порядок по алфавиту — по правилам языка страницы."""
+data-v («|» между уровнями), их показывает переключатель. Числа и порядок по алфавиту — по правилам языка страницы.
+
+Картинки боссов (из моделей игры) — `src/bosses/pics/` (делает pics.py из общего набора снимков): в рамке страницы
+босса, в строке списка боссов и перед именем босса в строках «Карт»; alt — имя босса на языке страницы. Нет картинки —
+рамка зовёт прислать кадр, у строки списка и у имени в строке «Карт» — пустая рамка на месте картинки. Пока в pics/
+ничего нет, страницы и boss.css — прежние байт в байт (стили картинок, pics.css, дописываются к boss.css только вместе
+с картинками)."""
 import html as htmllib
 import json
 import re
@@ -80,9 +86,13 @@ class Missing(Exception):
 
 
 class Section:
-    def __init__(self, project, langs, general='en'):
+    def __init__(self, project, langs, general='en', pics=None):
         self.project = Path(project)
         self.src = self.project / 'work' / 'site' / 'src' / 'bosses'
+        # картинки боссов (pics.py): свои у раздела — src/bosses/pics; пробная сборка может дать другую папку той же формы
+        self.pics_dir = Path(pics).resolve() if pics else self.src / 'pics'
+        pi = self.pics_dir / 'index.json'
+        self.pics = json.loads(pi.read_text(encoding='utf-8')) if pi.is_file() else None
         version = (self.src / 'current.txt').read_text(encoding='utf-8').strip()
         data = json.loads((self.src / ('calc-%s.json' % version)).read_text(encoding='utf-8'))
         self.version, self.head, self.bosses = version, data['head'], data['bosses']
@@ -120,6 +130,43 @@ class Section:
             for r in self.maps['maps']:
                 for z in r['codes'] + r.get('variants', []):
                     self.zone_row[z] = r
+
+    # --- картинки боссов -------------------------------------------------------------------------------------------
+    def has_pics(self):
+        """Есть ли у раздела картинки (тогда у каждого имени в строках «Карт» — место картинки)."""
+        if not hasattr(self, '_has_pics'):
+            self._has_pics = any(self.pics_of(s) for s in self.bosses)
+        return self._has_pics
+
+    def pics_of(self, slug, size='112'):
+        """Имена картинок босса (у пары — обе) или [] — картинки нет: босса нет в pics/index.json, у части имени нет
+        своей, или файла нужного размера нет."""
+        names = ((self.pics or {}).get('bosses') or {}).get(slug) or []
+        b = self.bosses.get(slug)
+        if not b or len(names) != len(b['name']['parts']):
+            return []
+        if not all((self.pics_dir / size / (n + '.webp')).is_file() for n in names):
+            return []
+        return names
+
+    def pic(self, code, slug, b, size, show, cls, lazy=True):
+        """<img> босса (у пары — оба, каждый с именем своей части) или '' — картинки нет. size — файл (360 или 112),
+        show — размер на странице в атрибутах (пропорции до стилей; сам размер задают стили)."""
+        names = self.pics_of(slug, size)
+        return ''.join('<img class="%s" src="{{root}}assets/boss/%s/%s.webp" width="%d" height="%d" alt="%s"%s>' % (
+            cls, size, n, show, show, esc(p[code]), ' loading="lazy"' if lazy else '')
+            for n, p in zip(names, b['name']['parts']))
+
+    def pic_files(self):
+        """{путь в assets: байты}: картинки, что стоят на страницах — 360 у боссов со страницей, 112 у всех."""
+        out = {}
+        for slug, b in self.bosses.items():
+            for size in ('360', '112'):
+                if size == '360' and not b['page']:
+                    continue
+                for n in self.pics_of(slug, size):
+                    out['assets/boss/%s/%s.webp' % (size, n)] = (self.pics_dir / size / (n + '.webp')).read_bytes()
+        return out
 
     # --- чего языку не хватает --------------------------------------------------------------------------------------
     def needs(self):
@@ -366,12 +413,25 @@ class Section:
         if r['kind'] == 'unique':
             cell += '<span class="map-tag">%s</span>' % esc(self.maps['unique'][code])
         bosses, search = [], []
+        # картинка босса — прямо перед именем, внутри ссылки (как в программе); имя переносится в своей колонке. Когда
+        # у раздела есть картинки, место картинки есть у каждого имени: у босса без картинки — пустая рамка, как пустая
+        # миниатюра списка боссов (пробел виден, имена колонки — в одну линию)
+        empty = '<span class="bp none" aria-hidden="true"></span>' if self.has_pics() else ''
         for x in r['bosses']:
             if 'slug' in x:
                 ob = self.bosses[x['slug']]
                 bn = self.boss_name(code, ob)
-                bosses.append('<a class="map-boss" href="%s%s/">%s</a>' % (up, x['slug'], esc(bn)))
+                pic = self.pic(code, x['slug'], ob, '112', 40, 'bp') or empty
+                if pic:
+                    bosses.append('<a class="map-boss pic" href="%s%s/">%s<span class="bp-name">%s</span></a>' % (
+                        up, x['slug'], pic, esc(bn)))
+                else:
+                    bosses.append('<a class="map-boss" href="%s%s/">%s</a>' % (up, x['slug'], esc(bn)))
                 search += [bn, self.en_name(ob)]
+            elif empty:
+                bosses.append('<span class="map-boss off pic">%s<span class="bp-name">%s</span></span>' % (
+                    empty, esc(x['name'][code])))
+                search += [x['name'][code], x['name']['en']]
             else:
                 bosses.append('<span class="map-boss off">%s</span>' % esc(x['name'][code]))
                 search += [x['name'][code], x['name']['en']]
@@ -504,9 +564,13 @@ class Section:
             sub += '<span class="boss-en-s" lang="en">%s</span>' % esc(en)
         if not b['page']:
             sub += '<span class="boss-nopage">%s</span>' % esc(self.w(code, 'nopage'))
-        inner = ('<span class="boss-thumb" aria-hidden="true"></span><span class="boss-txt">'
+        # миниатюра: картинка босса (у пары — обе) в той же рамке; нет картинки — рамка пустая, как была
+        pic = self.pic(code, slug, b, '112', 48, 'bt')
+        thumb = '<span class="boss-thumb%s" aria-hidden="true">%s</span>' % (
+            (' pic two' if len(b['name']['parts']) > 1 else ' pic') if pic else '', pic)
+        inner = ('%s<span class="boss-txt">'
                  '<span class="boss-name">%s</span>%s%s</span>' % (
-                     esc(name), '<span class="boss-sub">%s</span>' % sub if sub else '',
+                     thumb, esc(name), '<span class="boss-sub">%s</span>' % sub if sub else '',
                      ''.join('<span class="boss-place">%s</span>' % esc(p) for p in places)))
         data = 'data-name="%s" data-en="%s" data-place="%s"' % (esc(name), esc(en), esc(' '.join(
             p['name'][code] for p in b['places'])))
@@ -559,9 +623,15 @@ class Section:
         else:
             meta = self.places_line(code, b, row=False) + [self.w(code, 'meta_game', game=self.game)]
             head.append('<p class="boss-meta">%s</p>' % esc(' · '.join(meta)))
-        head += ['</div>', '<div class="boss-shot">', '<p class="clip-none">%s</p>' % esc(self.w(code, 'shot_none')),
-                 '<a class="clip-send" href="../clips/?boss=%s">%s</a>' % (slug, esc(self.w(code, 'send'))),
-                 '</div>', '</section>']
+        # кадр: картинка босса во всю высоту рамки (у пары — обе фигуры рядом); нет картинки — рамка зовёт прислать кадр
+        shot = self.pic(code, slug, b, '360', 180, 'bs', lazy=False)
+        if shot:
+            head += ['</div>', '<div class="boss-shot pic%s">%s</div>' % (
+                ' two' if len(b['name']['parts']) > 1 else '', shot), '</section>']
+        else:
+            head += ['</div>', '<div class="boss-shot">', '<p class="clip-none">%s</p>' % esc(self.w(code, 'shot_none')),
+                     '<a class="clip-send" href="../clips/?boss=%s">%s</a>' % (slug, esc(self.w(code, 'send'))),
+                     '</div>', '</section>']
         parts = ['\n'.join(head)]
         if b.get('resist'):
             g = 'them' if len(b['name']['parts']) > 1 else ('her' if b.get('her') else 'him')
@@ -800,6 +870,11 @@ class Section:
         out = {}
         for name in ASSETS:
             out['assets/' + name] = (self.src / name).read_text(encoding='utf-8').replace('\r\n', '\n')
+        # картинки боссов — байтами (assets/boss/360, assets/boss/112) и их стили в конце boss.css; без картинок — ничего
+        pics = self.pic_files()
+        if pics:
+            out['assets/boss.css'] += '\n' + (self.src / 'pics.css').read_text(encoding='utf-8').replace('\r\n', '\n')
+            out.update(pics)
         for lang in langs:
             code = lang['code']
             names = {}

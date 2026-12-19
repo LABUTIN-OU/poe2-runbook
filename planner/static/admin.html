@@ -1923,9 +1923,20 @@ function stepList() {
     return {id: s.id, name: s.name || s.id, act: act === null ? actOf(null) : act, end};
   });
 }
-// Этап начинается на картах: только такой этап называет версию атласа — в кампании атласа нет (факт игры).
-// Первый этап действует с начала забега; этап, которому шаг ещё не выбран, — не на картах.
-const stageOnMaps = (st, i) => !!(i ? STEPLIST.find(s => s.id === st.from) || {} : STEPLIST[0] || {}).end;
+// Этапы, которые доходят до карт (номера), — так же считает программа (buildstage.on_maps): этап действует хотя бы на
+// одном шаге на картах; этап последнего шага маршрута доходит всегда — забег идёт дальше, на карты. Атлас есть только
+// на картах (факт игры): версию атласа называет только такой этап, и действует она с его первого шага на картах.
+// Первый этап действует с начала забега; этап, которому шаг ещё не выбран, нигде не действует.
+function stagesOnMaps() {
+  const at = new Map(STEPLIST.map((s, k) => [s.id, k])), start = new Map(), out = new Set();
+  S.stages.forEach((st, n) => { if (n && at.has(st.from)) start.set(at.get(st.from), n); });
+  let cur = 0;
+  STEPLIST.forEach((s, k) => { if (start.has(k)) cur = start.get(k); if (s.end) out.add(cur); });
+  if (!STEPLIST.length) return new Set(S.stages.map((st, n) => n));
+  out.add(cur);
+  return out;
+}
+const stageOnMaps = i => stagesOnMaps().has(i);
 function stepOptions() {
   let opts = '', act = null;
   for (const s of STEPLIST) {
@@ -2036,16 +2047,16 @@ function load() {
       GR = d.granted || {};
       if (d.goals) for (const g of S.goals) if (g.kind === 'skill' && GR[g.id]) { delete g.need; delete g.until; }
       if (d.goals && d.classes) PL = JSON.parse(JSON.stringify(d.slots || []));   // места игры, периоды — из целей
-      // Заметки у умения и у того, что при нём (камень поддержки, уровень камня), нет — у них есть подсказка. На
-      // странице забега заметку показывало только наведение мыши, а записана она была у одной цели из 56. Страница
-      // её не держит: при первом сохранении билда она уходит из файла.
-      if (d.goals) for (const g of S.goals) if (tabOf(g) === 'gems') delete g.note;
+      // Заметки у цели нет, своей подписи у цели по стату — тоже: заметку страница забега показывала только наведением мыши,
+      // подпись повторяла название стата, которое страница пишет сама. Страница их не держит: при первом сохранении билда
+      // они уходят из файла.
+      if (d.goals) for (const g of S.goals) { delete g.note; if (g.stat) delete g.label; }
       // Подсказки у целей больше нет: что о цели знает игра, страница забега пишет сама. Подсказка из файла,
       // записанного раньше, уходит из него при первом сохранении.
       if (d.goals) for (const g of S.goals) delete g.hint;
-      // Значение цели по стату — в виде игры («от +1»), как его показывает страница «Игра». Записанное раньше без знака
-      // («от 1») — то же значение, которое идёт за числом: оно уходит из файла при первом сохранении билда.
-      if (d.goals) for (const g of S.goals) if (g.stat && typeof g.title === 'string' && g.title === plainTitle(g)) g.title = autoTitle(g);
+      // Значение цели по стату всегда идёт за числом «от», в виде игры («от +1»), как его показывает страница «Игра»: своего
+      // у цели нет. Записанное раньше иначе («от 1», «+3») уходит из файла при первом сохранении билда.
+      if (d.goals) for (const g of S.goals) if (g.stat && typeof g.min === 'number') g.title = autoTitle(g);
       if (d.goals && d.route) {
         S.route = {steps: JSON.parse(JSON.stringify(d.route.steps)), goals: JSON.parse(JSON.stringify(d.route.goals))};
         for (const g of S.route.goals) delete g.hint;
@@ -2822,10 +2833,10 @@ function stageHtml(st, i) {
   return `<div class="stage" data-anchor="stage:${esc(st.id)}"><div class="row"><input class="name" data-name="${i}" value="${esc(st.name)}" maxlength="60">${from}` +
     `<span class="fill"></span><button data-del="${i}"${S.stages.length > 1 ? '' : ' disabled'}>${T('Удалить')}</button></div>` +
     par(T('Дерево'), treeSelect('tree', st, i)) +
-    // атлас — только у этапа, который начинается на картах; этап кампании с названной версией (старый файл) её
-    // показывает — с замечанием, чтобы версию можно было убрать
-    (stageOnMaps(st, i) ? par(T('Атлас'), treeSelect('atlas', st, i))
-      : st.atlas ? par(T('Атлас'), treeSelect('atlas', st, i) + `<div class="warn">${T('этап начинается до карт — атласа там нет')}</div>`) : '') +
+    // атлас — у этапа, который доходит до карт (версия действует с его первого шага на картах); этап, который
+    // кончается до карт, с названной версией (старый файл) её показывает — с замечанием, чтобы версию можно было убрать
+    (stageOnMaps(i) ? par(T('Атлас'), treeSelect('atlas', st, i))
+      : st.atlas ? par(T('Атлас'), treeSelect('atlas', st, i) + `<div class="warn">${T('этап кончается до карт — атласа на нём нет')}</div>`) : '') +
     // восхождение — у билда, где оно названо (вкладка «Билд»): этап после восхождения называет версию — порядок узлов
     (S.ascendancy && ((S.hero || {}).ascendancy || st.ascendancy) ? par(T('Восхождение'), treeSelect('ascendancy', st, i)) : '') +
     par(T('Защита'), kinds) + par(T('Атрибуты'), attrs) +
@@ -2953,7 +2964,9 @@ function ownLines(d) {
   for (const key of d.lines) {
     const r = propOf(key), id = r ? r.key : key;
     if (by.has(id)) { by.get(id).keys.push(key); continue; }
-    const x = {text: r ? r.text : key, keys: [key], more: !!(r && r.more)};
+    // all — все строки игры свойства (у «На #% больше урона от чар» — жезл, посох и фокус): стат считает их все, даже если
+    // в файле записаны не все (gamedata.prop_groups), — подсказка строки называет их все
+    const x = {text: r ? r.text : key, keys: [key], all: r ? propKeys(r) : [key], more: !!(r && r.more)};
     by.set(id, x);
     out.push(x);
   }
@@ -2969,7 +2982,7 @@ function ownStatsSection() {
       `<input class="t" data-sdn="${k}" data-pk="sd:${esc(d.id)}" value="${esc(d.name || '')}" placeholder="${T('название стата')}" maxlength="60">` +
       `<span class="how" title="${esc(users.join(', '))}">${esc(where)}</span>` +
       `<button class="${ask ? 'ask' : ''}" data-sdx="${k}"${users.length ? ` title="${esc((T('Сначала уберите его:') + ' ') + users.slice(0, 4).join(', '))}"` : ''}>${ask ? T('точно удалить?') : T('Удалить')}</button></div>` +
-      ownLines(d).map(x => `<div class="pline" title="${esc(x.keys.join(' '))}"><span>${esc(x.text)}</span>` +
+      ownLines(d).map(x => `<div class="pline" title="${esc(x.all.join(' '))}"><span>${esc(x.text)}</span>` +
         (ownLines(d).length > 1 ? `<button data-sdlx="${k}:${esc(x.keys[0])}" title="${T('Убрать свойство из стата')}">×</button>` : '') + '</div>').join('') +
       // стат со строкой «больше»: как он считается — одной строкой под его строками (у остальных статов её нет)
       (ownLines(d).some(x => x.more) ? `<div class="pnote">${T('увеличение складывается, «больше» умножает итог')}</div>` : '') +
@@ -3091,7 +3104,7 @@ function insertAfter(anchor, g) {
 // запись новой цели: поля в привычном порядке, пустые (кроме названия — его сейчас наберут) не пишутся
 const mk = rec => { for (const k in rec) if (k !== 'title' && (rec[k] == null || rec[k] === '')) delete rec[k]; return rec; };
 
-// Подпись цели по стату: «от 120», «от 75%». Пока название цели совпадает с подписью, оно идёт за числом само.
+// Значение цели по стату: «от 120», «от 75%» — всегда идёт за числом «от».
 function unitOf(stat) {
   const d = (S.statDefs || []).find(x => x.id === stat);
   if (d) return d.lines.length && d.lines.every(key => ((propOf(key) || {}).text || '').includes('#%')) ? '%' : '';
@@ -3102,8 +3115,6 @@ function unitOf(stat) {
 }
 // Число — в виде игры: у стата, который игра пишет со знаком (D.plus: «+2 к уровню всех камней умений приспешников»), — «от +2»
 const autoTitle = g => /*raw*/'от ' + ((D.plus || []).includes(g.stat) ? '+' : '') + g.min + unitOf(g.stat);   // пишется в план: всегда так; показ — по языку
-// так значение писалось раньше, без знака: то же значение, которое идёт за числом (при загрузке становится autoTitle)
-const plainTitle = g => /*raw*/'от ' + g.min + unitOf(g.stat);
 // Часть слота, в которой живёт цель по стату: у целей одного стата на одной вещи она общая (это ступени).
 function statPart(g) {
   const same = S.goals.find(x => x !== g && x.slot === g.slot && x.part && x.stat === g.stat && (x.use || '') === (g.use || ''));
@@ -3403,7 +3414,6 @@ const DASH = '<span class="lab">—</span>';
 // держит в «Опаздываю», пока игрок их не снимет; прочее (запас, ресурс) уходит без опоздания. Пустой вариант говорит сам
 // за себя.
 const untilRow = g => `<div class="rline">${stepSel(g, 'until', T('не снимать'), 'need')}</div>`;
-const noteArea = g => `<textarea data-id="${g.id}" data-f="note" rows="${g.note ? 2 : 1}">${esc(g.note || '')}</textarea>`;
 // Строка «Из игры» умения: с какого уровня камня его делают или какой предмет его даёт. Это текст, не поля.
 // Игра умения не знает (название не из данных) — стартовый уровень камня называет автор: от него идут уровни камня.
 // Предел уровня врагов камня (их заметка 2026-12-16): проклятие «не накладывается на врагов выше N уровня», N задаёт
@@ -3708,13 +3718,12 @@ const fndList = pairs => { const mine = new Map(pairs);
   return F.filter(f => mine.has(f.goal) && !f.chip).map(f => `<div${f.level === 'bad' ? '' : ' class="soft"'} title="${esc(fndTip(f))}">` +
     esc((mine.get(f.goal) && !(f.kind === 'flasks' && f.detail) ? mine.get(f.goal) + ' — ' : '') + (f.later ? T('с этапа «') + f.later + '» — ' : '') + f.text) + '</div>').join(''); };
 const shortName = t => (I18N.lang === I18N.source ? String(t || '').split(' (')[0] : showName(String(t || '')));
-// Цель по стату одной строкой — подпись и порог, на языке страницы каждая часть сама (по склейке их не разобрать). Свойство
-// игры с одним местом числа без своей подписи автора — строкой игры с порогом на месте «#» («от 10% увеличение урона от
-// чар»: задание 2 stat-props; правило — statFill из pick.html, то же у «Игры» и у сервера, core.derive); подпись автора и
-// другие статы — «подпись порог», как было
+// Цель по стату одной строкой — название стата и порог, на языке страницы каждая часть сама (по склейке их не разобрать).
+// Свойство игры с одним местом числа — строкой игры с порогом на месте «#» («от 10% увеличение урона от чар»: задание 2
+// stat-props; правило — statFill из pick.html, то же у «Игры» и у сервера, core.derive); другие статы — «название порог»
 function statGoalName(g, title) {
-  const name = showName(g.label || statName(g.stat)), value = showName(title);
-  if (g.label || !(statList().find(x => x.id === g.stat) || {}).prop) return name + ' ' + value;
+  const name = showName(statName(g.stat)), value = showName(title);
+  if (!(statList().find(x => x.id === g.stat) || {}).prop) return name + ' ' + value;
   // порог внутри строки игры — своими словами перевода (поправка П1: «at least 10%», «un mínimo de 10%»; после слова из
   // списка языка — второй вид, П5: «увеличенный на минимум 10% урон» — statFrom в pick.html), знак числа — как у строки
   // в игре (П2: D.plus — тот же список, по которому редактор пишет «от +1» в план)
@@ -3779,21 +3788,17 @@ function baseDetail(g, o) {
       (!f && g.opens ? `<span class="lab">${T('падает с уровня зоны')}</span>${inp(g, 'opens', {num: true})}` : '') + '</div>') +
     // «любой предмет» — у названия не из игры: у базы и группы игры такой пометки нет (уже стоящая видна — её снять)
     markRow(g, (!f && !groupOf(g)) || !!g.any) +
-    (g.note ? cardRow(T('Заметка'), T('Всплывает при наведении на предмет на странице «Игра»'), noteArea(g)) : '') +
     // действия над предметом — справа внизу: перенос в другой период слота и удаление. Место в порядке предметов
     // периода задаёт шаг «не позже» (ordered), отдельных кнопок порядка нет
     `<div class="cacts">${perMove(g, o.slot)}` +
     `<button class="${ask ? 'ask' : ''}" data-rm="${g.id}">${g.slot === 'charms' ? (ask ? T('точно удалить оберег?') : T('Удалить оберег'))
       : ask ? T('точно удалить предмет?') : T('Удалить предмет')}</button></div></div>`;
 }
-// Подробности цели по стату — строками. «Подпись» — как цель названа на странице забега: название стата у слота
-// (пусто — как стат назван в игре) и значение (само идёт за числом «от», пока его не написали иначе).
+// Подробности цели по стату — строками. Названия и значения своего у цели нет: цель называет выбранный стат, значение идёт
+// за числом «от».
 function statDetail(g, o) {
   const ask = asked === g.id;
   return '<div class="gdet rows">' +
-    cardRow(T('Подпись'), T('Как цель названа на странице «Игра»: название стата у слота (пусто — как в игре) и значение (само идёт за числом «от»)'),
-      `<div class="rline">${inp(g, 'label', {cls: 'w', ph: statName(g.stat)})}${inp(g, 'title', {cls: 'w'})}</div>`) +
-    cardRow(T('Заметка'), T('Всплывает при наведении на цель на странице «Игра»'), noteArea(g)) +
     markRow(g, false) +
     `<div class="cacts">${perMove(g, o.slot)}<button class="${ask ? 'ask' : ''}" data-rm="${g.id}">${ask ? T('точно удалить стат?') : T('Удалить стат')}</button></div></div>`;
 }
@@ -3943,7 +3948,6 @@ function otherCard(g) {
     cardRow(T('Искать'), SEEK_TIP, seekRow(g)) +
     cardRow(T('Группа'), T('В каком блоке страницы «Игра» стоит цель'), `<div class="rline"><select data-id="${g.id}" data-f="group"><option value="">—</option>` +
       groups.map(x => `<option${x === g.group ? ' selected' : ''}>${esc(x)}</option>`).join('') + '</select></div>') +
-    cardRow(T('Заметка'), T('Всплывает при наведении на цель на странице «Игра»'), noteArea(g)) +
     `<div class="cacts"><button class="${ask ? 'ask' : ''}" data-rm="${g.id}">${ask ? T('точно удалить цель?') : T('Удалить цель')}</button></div></div>`;
 }
 function otherTab() {
@@ -4783,10 +4787,10 @@ function teAddVersion() {
   plan.versions.push({id, name: first ? (TE.kind === 'atlas' ? T('Атлас') : TE.kind === 'ascendancy' ? T('Восхождение') : T('Дерево')) : T('Новая версия'),
     nodes: cur ? cur.nodes.map(x => tnode(x.id, x.attr, x.opt)) : [],
     items: cur ? (cur.items || []).map(x => ({id: x.id, slot: x.slot})) : [], without: ''});
-  // атлас есть только на картах: его первую версию получает первый этап, который начинается на картах; восхождение —
+  // атлас есть только на картах: его первую версию получает первый этап, который доходит до карт; восхождение —
   // все этапы, у которых по плану уже есть очки восхождения (версия — порядок узлов на все восхождения сразу)
   const asc = TE.kind === 'ascendancy' ? ascStages() : [];
-  const to = TE.kind === 'atlas' ? S.stages.find((st, i) => stageOnMaps(st, i)) : TE.kind === 'ascendancy' ? asc[0] : S.stages[0];
+  const to = TE.kind === 'atlas' ? S.stages.find((st, i) => stageOnMaps(i)) : TE.kind === 'ascendancy' ? asc[0] : S.stages[0];
   const bound = first && !!to && !S.stages.some(st => st[TE.kind]);
   if (bound) (TE.kind === 'ascendancy' ? asc : [to]).forEach(st => { st[TE.kind] = id; });
   Object.assign(TE, {ver: id, menu: null, pre: null, cut: null, route: null, copy: false, fit: true, hover: -1,
@@ -5822,7 +5826,6 @@ function edit(el, final) {
   let v = el.value;
   if (el.type === 'number') v = v === '' || !Number.isFinite(+v) ? '' : +v;
   else if (final) v = v.trim();
-  const auto = g.stat && g.title === autoTitle(g);        // название цели по стату пока идёт за числом само
   // Пустое поле уходит из записи, только когда правку закончили: пока печатают, оно остаётся на своём
   // месте — иначе порядок полей в файле менялся бы от каждой стёртой буквы. Название и число «от» — всегда.
   const was = g[f];
@@ -5836,7 +5839,7 @@ function edit(el, final) {
   }
   if (g.stat && (f === 'min' || f === 'stat')) {
     if (f === 'stat' && final) g.part = statPart(g);
-    if (auto) g.title = autoTitle(g);
+    g.title = autoTitle(g);              // значение цели по стату всегда идёт за числом «от»: своего у цели нет
     if (final && fresh.has(g.id)) rename(g, niceId(g));
   }
   if (f === 'title' && final) titled(g);

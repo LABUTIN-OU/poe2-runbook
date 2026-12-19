@@ -10,6 +10,10 @@ program that has its texts — and site/assets/site.css, from work/site/src.
                                                             what a language still lacks is borrowed from English.
                                                             For looking at addresses and the header's list before a
                                                             language's texts exist (serve.py lays <dir> over site/)
+    python -X utf8 build_site.py <project> --trial <dir> --boss-pics <folder>
+                                                            the same with the boss pictures of <folder> (pics.py --out)
+                                                            instead of src/bosses/pics — a set that may not go into site/
+                                                            (the probe's); only with --trial
     python -X utf8 build_site.py <project> --units          print the pieces of the sample's text a translator of the
                                                             main page has to translate
 
@@ -53,8 +57,9 @@ FOUR SECTIONS are built with the pages, each by its own module, in every languag
 (work/site/tools/bosses/pages.py), «Жидкие эмоции» (work/site/tools/emotions/pages.py), «Уникальные предметы»
 (work/site/tools/uniques/pages.py) and «Свойства» (work/site/tools/mods/pages.py). A section gives its pages (body
 with marks, title, description, the files of assets/ it needs) and those files themselves — text or, for the pictures of
-«Жидкие эмоции» (assets/emo/), «Уникальные предметы» (assets/uniq/) and «Свойства» (assets/mods/), bytes. All four stand
-in the header of every page."""
+«Жидкие эмоции» (assets/emo/), «Уникальные предметы» (assets/uniq/), «Свойства» (assets/mods/) and the boss pictures of
+«Боссы» (assets/boss/, from src/bosses/pics — work/site/tools/bosses/pics.py), bytes. All four stand in the header of
+every page."""
 import html as htmllib
 import json
 import posixpath
@@ -83,6 +88,10 @@ project = Path(sys.argv[1]).resolve()
 ARGS = sys.argv[2:]
 check = '--check' in ARGS
 trial = Path(ARGS[ARGS.index('--trial') + 1]).resolve() if '--trial' in ARGS else None
+# the boss pictures of another folder (the form pics.py writes): a trial build only — such a set never goes into site/
+boss_pics = Path(ARGS[ARGS.index('--boss-pics') + 1]).resolve() if '--boss-pics' in ARGS else None
+if boss_pics and not trial:
+    raise SystemExit('--boss-pics goes only with --trial <dir>: site/ takes the pictures of src/bosses/pics alone')
 SRC, SITE = project / 'work' / 'site' / 'src', project / 'site'
 OUT = trial or SITE
 SAMPLE = SRC / 'sample'
@@ -624,7 +633,11 @@ else:
               for x in everyone if lacks(x)]
 # the section «Боссы» goes out in every language of the site at once: a language that lacks one of its words or attack
 # names stops the build (a trial build borrows them from English and says so)
-section = bosses_pages.Section(project, everyone, GENERAL)
+section = bosses_pages.Section(project, everyone, GENERAL, pics=boss_pics)
+# site/ takes only a picture set named by a game version (pics.py writes no other into src/bosses/pics; this is the second lock)
+if section.pics and not trial and not re.fullmatch(r'\d+(\.\d+)+', str(section.pics.get('set'))):
+    stop('src/bosses/pics holds the set «%s», not named by a game version — not for site/ (pics.py <project>)'
+         % section.pics.get('set'))
 section_count = [0, 0, 0]
 for _lang in langs:
     _miss = section.lacks(_lang['code'])
@@ -692,7 +705,7 @@ for path, page in pages.items():
         if not check:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(raw(page))
-PICS_DIRS = ('assets/emo/', 'assets/uniq/', 'assets/mods/')   # the pictures of the sections: a line for each folder
+PICS_DIRS = ('assets/emo/', 'assets/uniq/', 'assets/mods/', 'assets/boss/')   # the pictures of the sections: a line each
 for path, page in sorted(pages.items()):
     if not path.startswith(PICS_DIRS):
         print('%-26s %6d bytes%s' % (path, len(raw(page)), '  <- differs' if path in changed and check else
@@ -717,6 +730,10 @@ print('section «Свойства» (game data %s): %d classes, %d kinds and sid
     sum(2 * len(c['kinds']) for c in mods.classes)))
 print('section «Боссы» (game data %s): %d bosses, %d with a page, %d attacks with a number, clips 0 of %d' % (
     section.version, len(section.bosses), section_count[0], section_count[1], section_count[2]))
+_with_pic = [s for s in section.bosses if section.pics_of(s)]
+print('  boss pictures: %s' % ('%d of %d bosses, set «%s» (%s)' % (
+    len(_with_pic), len(section.bosses), section.pics.get('set'), section.pics_dir) if section.pics else
+    'none (src/bosses/pics is empty: frames invite a shot — work/site/tools/bosses/pics.py)'))
 _pieces = [b.get('pieces') or {} for b in section.bosses.values()]
 print('  pieces of the bosses\' skills: %d on the pages, %d without a sign of damage, %d with a sign of damage on no page' % (
     sum(p.get('placed', 0) for p in _pieces), sum(p.get('silent', 0) for p in _pieces),

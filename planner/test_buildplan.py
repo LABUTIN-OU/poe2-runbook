@@ -425,7 +425,7 @@ class GoalCheckTest(unittest.TestCase):
         g = self.goals
         g[0].update(title='  Стоический скипетр (Stoic Sceptre) ', label='', key=False, opens=16, icon='art-sceptre02')
         g[3].update(need='maps', until='maps', hero=64)
-        g[5].update(note='  заметка  ')
+        g[5].update(note='')
         g.insert(4, {'id': 'support-heft-bomb', 'kind': 'support', 'group': 'Навыки', 'title': 'Тяжесть (Heft)', 'for': 'skill-bomb',
                      'label': None, 'from': '', 'need': 'maps'})
         g.append({'id': 'gem4-bomb', 'kind': 'gem', 'group': 'Навыки', 'part': 'level', 'title': '4', 'for': 'skill-bomb', 'need': 'maps'})
@@ -437,32 +437,30 @@ class GoalCheckTest(unittest.TestCase):
         self.assertEqual(by['sceptre'], {'id': 'sceptre', 'use': 'clearfell', 'slot': 'weapon', 'gear': 'Sceptre',
                                          'title': 'Стоический скипетр (Stoic Sceptre)', 'need': 'riverbank',
                                          'probe': {'Class': 'Sceptres', 'BaseType': 'Rattling Sceptre'}, 'opens': 16, 'icon': 'art-sceptre02'})
-        self.assertEqual((by['support-area']['until'], by['support-area']['hero'], by['gold']['note']), ('maps', 64, 'заметка'))
+        self.assertEqual((by['support-area']['until'], by['support-area']['hero'], 'note' in by['gold']), ('maps', 64, False))
         self.assertEqual(by['support-heft-bomb'], {'id': 'support-heft-bomb', 'kind': 'support', 'group': 'Навыки', 'title': 'Тяжесть (Heft)',
                                                    'for': 'skill-bomb', 'need': 'maps'})
         self.assertEqual([x['id'] for x in out['goals']],
                          ['sceptre', 'sceptre-spirit', 'skill-bomb', 'support-area', 'support-heft-bomb', 'gem3-bomb', 'gold', 'gem4-bomb', 'body-life'])
 
-    def test_a_skill_and_what_lives_with_it_have_no_note(self):
-        """Заметки у умения, камня поддержки и уровня камня нет, подсказки — ни у одной цели. Прежняя заметка из файла,
-        записанного раньше, проходит как есть; новая или изменённая — нет. У остальных целей заметка есть."""
-        def notes(i, text):
+    def test_goals_have_no_note_and_no_caption(self):
+        """Заметки и своей подписи нет ни у одной цели (решение автора программы 2026-12-19), подсказки — тоже. Пустое
+        значение — «ничего»; прежнее, из файла, записанного раньше, проходит как есть; новое или изменённое — нет."""
+        def edited(i, **kw):
             g = [dict(x) for x in self.goals]
-            g[i]['note'] = text
+            g[i].update(kw)
             return self.check(g)[1]
 
-        refused = 'цель «%s»: заметки у умения, камня поддержки и уровня камня нет'
-        self.assertEqual(notes(2, 'тактика'), [refused % 'Морозная бомба (Frost Bomb)'])
-        self.assertEqual(notes(3, 'тактика'), [refused % 'Увеличенная область I (Magnified Area I)'])
-        self.assertEqual(notes(4, 'тактика'), [refused % '3'])
-        self.assertEqual((notes(1, 'рецепт'), notes(5, 'рецепт')), ([], []))      # стат предмета и запас
-        g = [dict(x) for x in self.goals]
-        g[1]['hint'] = 'белый скипетр'
-        self.assertEqual(self.check(g)[1], ['цель «%s»: поле «hint» со страницы не правится' % (g[1].get('title') or g[1]['id'])])
-        # прежняя заметка у камня поддержки: тем же текстом проходит, другим — нет
-        self.build['goals'][3]['note'] = 'старая'
-        self.assertEqual((notes(3, 'старая'), notes(3, 'новая')),
-                         ([], [refused % 'Увеличенная область I (Magnified Area I)']))
+        refused = 'цель «%s»: поле «%s» со страницы не правится'
+        for i, g in enumerate(self.goals):      # предмет, стат предмета, умение, камень поддержки, уровень камня, запас
+            self.assertEqual(edited(i, note='тактика'), [refused % (g['title'], 'note')], g['id'])
+            self.assertEqual(edited(i, label='подпись'), [refused % (g['title'], 'label')], g['id'])
+            self.assertEqual((edited(i, note=''), edited(i, label=None)), ([], []), g['id'])
+        self.assertEqual(edited(1, hint='белый скипетр'), [refused % ('от 120', 'hint')])
+        # прежние заметка и подпись стата из файла: тем же текстом проходят, другим — нет
+        self.build['goals'][1].update(note='старая', label='дух скипетра')
+        self.assertEqual((edited(1, note='старая', label='дух скипетра'), edited(1, note='новая', label='дух скипетра')),
+                         ([], [refused % ('от 120', 'note')]))
 
     def test_what_is_refused(self):
         def bad(**kw):

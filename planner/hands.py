@@ -281,6 +281,67 @@ def active(cat, nodes=(), items=(), tree_lines=None):
     return on
 
 
+# --- доля бонусов второй руки -----------------------------------------------------------------------------------------
+
+def effects(cat):
+    """Исключения рук, при которых вещь второй руки даёт герою долю своих бонусов (effect исключения: свойство игры
+    на узле — «50% reduced bonuses gained from Equipped Focus» у «Орудий власти»): [(main, off, доля, at_least, id)].
+    Доля — 1 + value / 100 (не меньше 0); at_least — ниже скольких не округляется строка «+# к уровню всех … умений».
+    Раз на каталог."""
+    if not cat:
+        return []
+    got = cat.get('_handEffects')
+    if got is None:
+        got = []
+        for e in table(cat).get('exceptions') or ():
+            ef = e.get('effect') if isinstance(e, dict) else None
+            if not isinstance(ef, dict) or not e.get('main') or not e.get('off'):
+                continue
+            try:
+                share = max(0.0, 1 + float(ef.get('value') or 0) / 100.0)
+            except (TypeError, ValueError):
+                continue
+            if share != 1:
+                got.append((e['main'], e['off'], share, ef.get('levelsAtLeast'), e.get('id')))
+        cat['_handEffects'] = got
+    return got
+
+
+def shares(cat, classes):
+    """Доля бонусов каждой вещи набора (classes — классы вещей, надетых вместе): [(доля, at_least, id исключения) или
+    None]. Вещь класса off исключения с долей (effects) в наборе, где есть вещь класса его main, — доля исключения:
+    фокус при посохе («Орудия власти») — посох бывает только в основной руке, фокус только во второй, оба в наборе — это
+    пара рук героя. Остальные вещи — None."""
+    eff = effects(cat)
+    if not eff:
+        return [None] * len(classes)
+    have = {c for c in classes if c}
+    out = []
+    for c in classes:
+        out.append(next(((share, least, eid) for main, off, share, least, eid in eff if c == off and main in have), None))
+    return out
+
+
+def handed(cat, pairs):
+    """Набор надетого [(паспорт, класс)] числами героя: паспорт вещи с долей (shares) — itemstats.shared, остальные и
+    паспорт, уже взятый долей, — как есть. Долей в наборе нет — тот же список."""
+    pairs = list(pairs)
+    sh = shares(cat, [c for _, c in pairs])
+    if not any(sh):
+        return pairs
+    import itemstats
+    return [(itemstats.shared(cat, p, s[0], s[1]) if s else p, c) for (p, c), s in zip(pairs, sh)]
+
+
+def share_of(cat, pairs):
+    """Какая доля действует в наборе [(паспорт, класс)]: {'id' исключения, 'v' доля} или None — набор без доли. Окно
+    сравнения говорит о ней строкой (числа героя в нём — с долей)."""
+    for s in shares(cat, [c for _, c in pairs]):
+        if s:
+            return {'id': s[2], 'v': s[0]}
+    return None
+
+
 # --- слова ------------------------------------------------------------------------------------------------------------
 
 def item_name(cat, x):

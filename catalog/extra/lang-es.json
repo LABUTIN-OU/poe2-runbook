@@ -2,6 +2,7 @@
   "statNames": {
     "minion_level": ["Nivel de habilidades de esbirros", "Esbirros"],
     "spirit": ["Espíritu", "Espíritu"],
+    "skill_level": ["Nivel de la habilidad otorgada", "Habilidad otorgada"],
     "weapon_elem": ["Daño elemental añadido del arma", "Daño elemental"],
     "ally_damage": ["Daño de aliados en tu presencia", "Daño en presencia"],
     "ally_crit": ["Bonificación de daño crítico de aliados en tu presencia", "Crítico en presencia"],

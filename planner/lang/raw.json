@@ -111,7 +111,7 @@
  "gamedata.py": [
   "ё",
   "е",
-  "от +%s%s",
+  "от %s%s%s",
   "от %s%s"
  ],
  "treeplan.py": [

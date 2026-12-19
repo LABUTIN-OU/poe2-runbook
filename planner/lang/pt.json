@@ -462,7 +462,6 @@
   "цель «%s»: нужно название": "meta “%s”: é preciso um nome",
   "цель «%s»: нет цели «%s» (%s)": "meta “%s”: não há meta “%s” (%s)",
   "цель «%s»: камень поддержки и уровень камня живут при умении": "meta “%s”: gema de reforço e nível da gema pertencem a uma habilidade",
-  "цель «%s»: заметки у умения, камня поддержки и уровня камня нет": "meta “%s”: habilidade, gema de reforço e nível da gema não têm nota",
   "цель «%s»: уровень камня — число, а id ступени — gem<уровень>-<умение>": "meta “%s”: o nível da gema é um número, e o id do degrau é gem<nível>-<habilidade>",
   "цель «%s»: цели по стату нужны слот, стат и число «от»": "meta “%s”: uma meta de stat precisa de espaço, stat e número “mín.”",
   "цель «%s»: у слота нет периода %s": "meta “%s”: o espaço não tem o período %s",
@@ -1079,13 +1078,8 @@
   "Что о базе знает игра. Это справка: автор её не выбирает": "O que o jogo sabe da base. É referência: o autor não a escolhe",
   "Раньше этого шага предмет не ищут: на странице «Игра» он помечен «позже»": "Antes deste passo o item não é buscado: a página “Jogo” o marca como “depois”",
   "падает с уровня зоны": "cai desde o nível da área",
-  "Заметка": "Nota",
-  "Всплывает при наведении на предмет на странице «Игра»": "Aparece ao passar o mouse sobre o item na página “Jogo”",
   "точно удалить предмет?": "quer mesmo excluir o item?",
   "Удалить предмет": "Excluir item",
-  "Подпись": "Legenda",
-  "Как цель названа на странице «Игра»: название стата у слота (пусто — как в игре) и значение (само идёт за числом «от»)": "Como a meta aparece na página “Jogo”: o nome do stat no espaço (vazio — como no jogo) e o valor (vem sozinho após o número “mín.”)",
-  "Всплывает при наведении на цель на странице «Игра»": "Aparece ao passar o mouse sobre a meta na página “Jogo”",
   "точно удалить стат?": "quer mesmo excluir o stat?",
   "Удалить стат": "Excluir stat",
   "С какого шага в слоте начинают носить другое: предметы меняют по одному, поэтому периоды у каждого слота свои": "A partir de qual passo outra coisa passa a ser usada no espaço: os itens são trocados um de cada vez, por isso cada espaço tem seus próprios períodos",
@@ -1203,9 +1197,9 @@
   "-й из {0} больших ·": "º de {0} grandes ·",
   "узел № {0} из": "nó nº {0} de",
   "в дереве «{0}»:": "na árvore “{0}”:",
-  "этап начинается до карт — атласа там нет": "a etapa começa antes dos mapas — lá não há Atlas",
+  "этап кончается до карт — атласа на нём нет": "a etapa termina antes dos mapas — nela não há Atlas",
   "этапа на картах нет — заведите его на вкладке «Этапы»: атлас есть только на картах": "nenhuma etapa começa nos mapas — crie uma na aba “Etapas”: o Atlas só existe nos mapas",
-  "Этап «%s» начинается до карт, а атлас есть только на картах — версию атласа называет этап, который начинается на картах": "A etapa “%s” começa antes dos mapas, mas o Atlas só existe nos mapas — a versão do Atlas é indicada por uma etapa que começa nos mapas",
+  "Этап «%s» кончается до карт, а атлас есть только на картах — версию атласа называет этап, который доходит до карт": "A etapa “%s” termina antes dos mapas, mas o Atlas só existe nos mapas — a versão do Atlas é indicada por uma etapa que chega aos mapas",
   "· атрибут не выбран": "· atributo não escolhido",
   "· взят вариант": "· opção pega:",
   "· вариант не выбран": "· opção não escolhida",
@@ -2567,6 +2561,7 @@
   "Флакон не посчитан: %s": "Frasco não calculado: %s",
   "как база: %s %s → %s": "como base: %s %s → %s",
   "базу|базы|баз": "base|bases",
-  "База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт": "A base é melhor, mas os modificadores do equipado pesam mais: não vale equipar, guarde para craft"
+  "База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт": "A base é melhor, mas os modificadores do equipado pesam mais: não vale equipar, guarde para craft",
+  "{0}: герою — {1}% бонусов второй руки": "{0}: o herói recebe {1}% dos bônus da mão secundária"
  }
 }

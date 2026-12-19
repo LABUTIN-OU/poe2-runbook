@@ -462,7 +462,6 @@
   "цель «%s»: нужно название": "objectif « %s » : un nom est requis",
   "цель «%s»: нет цели «%s» (%s)": "objectif « %s » : pas d'objectif « %s » (%s)",
   "цель «%s»: камень поддержки и уровень камня живут при умении": "objectif « %s » : une gemme de soutien et un niveau de gemme dépendent d'une aptitude",
-  "цель «%s»: заметки у умения, камня поддержки и уровня камня нет": "objectif « %s » : une aptitude, une gemme de soutien et un niveau de gemme n'ont pas de note",
   "цель «%s»: уровень камня — число, а id ступени — gem<уровень>-<умение>": "objectif « %s » : un niveau de gemme est un nombre, et l'id de l'échelon est gem<niveau>-<aptitude>",
   "цель «%s»: цели по стату нужны слот, стат и число «от»": "objectif « %s » : un objectif de stat nécessite un emplacement, une stat et un nombre « min. »",
   "цель «%s»: у слота нет периода %s": "objectif « %s » : l'emplacement n'a pas de période %s",
@@ -1079,13 +1078,8 @@
   "Что о базе знает игра. Это справка: автор её не выбирает": "Ce que le jeu sait de la base. C'est une information de référence : l'auteur ne la choisit pas",
   "Раньше этого шага предмет не ищут: на странице «Игра» он помечен «позже»": "Avant cette étape, l'objet n'est pas recherché : la page « Jeu » le marque « plus tard »",
   "падает с уровня зоны": "tombe dès le niveau de zone",
-  "Заметка": "Note",
-  "Всплывает при наведении на предмет на странице «Игра»": "S'affiche au survol de l'objet sur la page « Jeu »",
   "точно удалить предмет?": "vraiment supprimer l'objet ?",
   "Удалить предмет": "Supprimer l'objet",
-  "Подпись": "Libellé",
-  "Как цель названа на странице «Игра»: название стата у слота (пусто — как в игре) и значение (само идёт за числом «от»)": "Nom de l'objectif sur la page « Jeu » : le nom de la stat pour l'emplacement (vide : comme dans le jeu) et la valeur (elle suit d'elle-même le nombre « min. »)",
-  "Всплывает при наведении на цель на странице «Игра»": "S'affiche au survol de l'objectif sur la page « Jeu »",
   "точно удалить стат?": "vraiment supprimer la stat ?",
   "Удалить стат": "Supprimer la stat",
   "С какого шага в слоте начинают носить другое: предметы меняют по одному, поэтому периоды у каждого слота свои": "À partir de quelle étape on porte autre chose dans l'emplacement : les objets se changent un par un, donc chaque emplacement a ses propres périodes",
@@ -1203,9 +1197,9 @@
   "-й из {0} больших ·": " sur {0} grands ·",
   "узел № {0} из": "nœud n° {0} sur",
   "в дереве «{0}»:": "dans l'arbre « {0} » :",
-  "этап начинается до карт — атласа там нет": "la phase commence avant les Cartes — pas d'Atlas à ce moment",
+  "этап кончается до карт — атласа на нём нет": "la phase se termine avant les Cartes — pas d'Atlas pendant celle-ci",
   "этапа на картах нет — заведите его на вкладке «Этапы»: атлас есть только на картах": "aucune phase sur les Cartes — créez-en une dans l'onglet « Phases » : l'Atlas n'existe que sur les Cartes",
-  "Этап «%s» начинается до карт, а атлас есть только на картах — версию атласа называет этап, который начинается на картах": "La phase « %s » commence avant les Cartes, mais l'Atlas n'existe que sur les Cartes — une version d'Atlas est nommée par une phase qui commence sur les Cartes",
+  "Этап «%s» кончается до карт, а атлас есть только на картах — версию атласа называет этап, который доходит до карт": "La phase « %s » se termine avant les Cartes, mais l'Atlas n'existe que sur les Cartes — une version d'Atlas est nommée par une phase qui atteint les Cartes",
   "· атрибут не выбран": "· attribut non choisi",
   "· взят вариант": "· option prise",
   "· вариант не выбран": "· option non choisie",
@@ -2567,6 +2561,7 @@
   "Флакон не посчитан: %s": "Flacon non calculé : %s",
   "как база: %s %s → %s": "comme base : %s %s → %s",
   "базу|базы|баз": "base|bases",
-  "База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт": "La base est meilleure, mais les modificateurs de l'objet porté l'emportent : inutile de l'équiper, gardez-le pour l'artisanat"
+  "База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт": "La base est meilleure, mais les modificateurs de l'objet porté l'emportent : inutile de l'équiper, gardez-le pour l'artisanat",
+  "{0}: герою — {1}% бонусов второй руки": "{0} : le héros reçoit {1}% des bonus de la main secondaire"
  }
 }

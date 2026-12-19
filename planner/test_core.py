@@ -151,7 +151,7 @@ TEXT = logtext.LogText({'npc': ['Асала', 'Скрытный', 'Яма', 'Н�
              'stun_threshold_+%': ['{0}% увеличение порога оглушения']}}, 'ru')
 
 
-def build(lines, marks=(), plan=PLAN, moves=(), text=None, zone_levels=None, xp_exp=None, catalog=None):
+def build(lines, marks=(), plan=PLAN, moves=(), text=None, zone_levels=None, xp_exp=None, catalog=None, tiers=None):
     plan, problems = core.norm_plan(plan, catalog) if catalog is not None else core.norm_plan(plan)
     # как в программе: парсер ищет в чате только реплики, которых ждёт план; text — тексты лога языка клиента
     parser = core.LogParser(core.heard_ids(plan), text or TEXT)
@@ -167,7 +167,7 @@ def build(lines, marks=(), plan=PLAN, moves=(), text=None, zone_levels=None, xp_
         run.marks.append({'ts': last + 5000 + i, 'goal': goal, 'status': status})
     for i, step in enumerate(moves):
         run.moves.append({'ts': last + 9000 + i, 'step': step})
-    return run, core.derive(plan, run, 0, zone_levels=zone_levels, xp_exp=xp_exp), problems
+    return run, core.derive(plan, run, 0, zone_levels=zone_levels, xp_exp=xp_exp, tiers=tiers), problems
 
 
 # Опыт обычного монстра по уровню 1…100 — таблица игры 0.5.5.10 (DefaultMonsterStats, столбец Experience). Правило
@@ -324,6 +324,52 @@ class XpTest(unittest.TestCase):
         # без падения — два числа, как было; зоны за «дальше» в плане нет — тоже два
         self.assertEqual(view(12, 12, 13, 14)[:3], (100, 120, None))
         self.assertEqual(view(9, 9, 7, None)[:3], (100, 38, None))
+
+    def test_counter_on_maps(self):
+        # их слова 2026-12-18: «я бегаю T1 и хочу видеть T2 а не следующий этап»; выбор «Б · без цвета» по макету
+        # work/xp-mock/maps/maps.png. На картах — тир карты → тир выше; план (шаг впереди, пометка «вне плана», лучшая
+        # пройденная зона) ни при чём: здесь «дальше» — шаг третьего восхождения с зоной 22 из данных игры, он не виден
+        tiers = {64 + n: n for n in range(1, 17)}
+
+        def view(hero, level, code='MapGreenhouse', **field):
+            x = core.xp_view(hero, dict({'level': level, 'name': 'Оранжерея', 'code': code}, **field),
+                             {'id': 'ascension-3', 'level': 22}, [('Колодец душ', 22, False), ('Карта', 76, True)],
+                             EXP_05, off=True, maps=True, tiers=tiers, own={'MapWitheredWillow'})
+            self.assertEqual((x['maps'], x['off'], x['then'], x['best']), (True, False, None, None))
+            return x['tier'], x['here'], x['next'] and (x['next']['tier'], x['next']['pct']), x['mark'], x['frame']
+        quiet = {'here': None, 'next': None, 'then': None, 'best': None}
+        # моменты их забегов 0.5 на картах (числа — по таблице 0.5): T1 у героя 70 — меньше 100% оба, но карта ниже героя —
+        # это не сигнал; T11 у 73 — рост на 11%; T15 у 85 — рост на 60%, и всё равно без цвета: защита раньше опыта
+        self.assertEqual(view(66, 65), (1, 89, (2, 100), quiet, None))
+        self.assertEqual(view(70, 65), (1, 30, (2, 43), quiet, None))
+        self.assertEqual(view(73, 75), (11, 120, (12, 133), quiet, None))
+        self.assertEqual(view(85, 79), (15, 33, (16, 53), quiet, None))
+        # T16 — выше тира нет: одно число
+        self.assertEqual(view(88, 80), (16, 24, None, quiet, None))
+        # камень не по уровню: карта выше героя, а опыта меньше 100% — красная «здесь», рамка красная
+        self.assertEqual(view(60, 80), (16, 23, None, dict(quiet, here='bad'), 'red'))
+        # здесь хорошо, тир выше — уже выше героя и меньше 100%: красный он, рамка жёлтая
+        self.assertEqual(view(55, 65), (1, 104, (2, 85), dict(quiet, next='bad'), 'yellow'))
+        # зона не по камню — одно число без тира: Глубины бездны (зона внутри карты: код карты, уровень на 1 выше),
+        # арена цитадели с базовым уровнем карты в данных, зона со своим уровнем, испытание с открытым атласом
+        self.assertEqual(view(70, 66, side='Abyss_Depths')[:3], (None, 43, None))
+        self.assertEqual(view(70, 65, 'MapUberBoss_JadeCitadel')[:3], (None, 30, None))
+        self.assertEqual(view(70, 79, 'MapWitheredWillow')[:3], (None, 214, None))
+        self.assertEqual(view(66, 22, 'G2_13'), (None, 0, None, quiet, None))
+        # таблицы тиров нет — одно число; уровень вне таблицы — тоже
+        x = core.xp_view(66, {'level': 65, 'name': 'К', 'code': 'MapA'}, None, [], EXP_05, maps=True)
+        self.assertEqual((x['tier'], x['next']), (None, None))
+        self.assertEqual(view(90, 82)[:3], (None, core.xp_kill(90, 82, EXP_05), None))
+        # в кампании — как было: два числа, лучшая зона, пометка «вне плана»
+        x = core.xp_view(20, {'level': 25, 'name': 'З', 'code': 'G2_1'}, None, [], EXP_05, off=True, tiers=tiers)
+        self.assertEqual((x['maps'], x['tier'], x['off'], x['best']['here']), (False, None, True, True))
+
+    def test_waystone_tiers(self):
+        import gamedata
+        # тир камня по уровню карты — из таблицы камней каталога
+        cat = {'waystones': {'tiers': {'1': {'area': 65, 'name': 'Waystone (Tier 1)'}, '16': {'area': 80}, '2': {}}}}
+        self.assertEqual(gamedata.waystone_tiers(cat), {65: 1, 80: 16})
+        self.assertEqual((gamedata.waystone_tiers({}), gamedata.waystone_tiers(None)), ({}, {}))
 
     def test_step_ahead(self):
         steps = [{'id': 'a', 'zone': 'G1_1'}, {'id': 'b', 'zone': 'G1_town'}, {'id': 'c'},
@@ -528,6 +574,33 @@ class XpTest(unittest.TestCase):
         self.assertEqual((view['step']['id'], view['pending'], view['xp']['zone'], view['xp']['next']['level']),
                          ('cemetery', None, 7, 8))
 
+    def test_counter_on_maps_of_the_run(self):
+        # их забег 2026-12-18 21:55: «Оранжерея» T1, герой 66, план — «Карты 1–5», за ним шаг третьего восхождения (зона
+        # испытания в данных игры — 22), потом «Карты 6–10». Было «95% → 0% → 137%»: «дальше» — шаг испытания, третье
+        # число — этап T6. Теперь «T1 → T2»; в убежище после карты счётчик тот же
+        steps = [{'id': 'riverbank', 'zone': 'G1_1', 'name': 'Берег реки'},
+                 {'id': 'maps', 'zone': 'G_Endgame_Town', 'name': 'Выход на карты'},
+                 {'id': 'maps-65', 'level': 65, 'name': 'Карты 1–5'},
+                 {'id': 'ascension-3', 'zone': 'G2_13', 'name': 'Испытание Сехем · третье восхождение'},
+                 {'id': 'maps-70', 'level': 70, 'name': 'Карты 6–10'}]
+        plan = dict(PLAN, steps=steps, goals=[])
+        tiers = {64 + n: n for n in range(1, 17)}
+        grow = [lvl('20:%02d:%02d' % (30 + n // 60, n % 60), n) for n in range(2, 67)]
+        lines = (zone('20:07:03', 1, 'G1_1', 'Берег реки') + grow
+                 + zone('21:10:00', 65, 'G_Endgame_Town', 'Убежище в зиккурате') + zone('21:53:53', 65, 'MapGreenhouse', 'Оранжерея'))
+
+        def xp(lines, **kw):
+            _, view, problems = build(lines, plan=plan, zone_levels={'G2_13': 22}, xp_exp=EXP_05, **kw)
+            self.assertEqual((problems, view['hero']['level'], view['step']['id']), ([], 66, 'maps-65'))
+            x = view['xp']
+            return x['maps'], x['tier'], x['here'], x['next'], x['then'], x['best'], x['frame']
+        t2 = {'tier': 2, 'level': 66, 'pct': 100}
+        self.assertEqual(xp(lines, tiers=tiers), (True, 1, 89, t2, None, None, None))
+        self.assertEqual(xp(lines + zone('22:09:04', 65, 'G_Endgame_Town', 'Убежище в зиккурате'), tiers=tiers),
+                         (True, 1, 89, t2, None, None, None))
+        # без таблицы тиров (каталог без камней) — одно число, шага плана «дальше» всё равно нет
+        self.assertEqual(xp(lines), (True, None, 89, None, None, None, None))
+
 
 def goal(view, gid):
     tiles = view['slots'] + [t for st in view.get('stash', []) for t in st.get('tiles', [])]
@@ -644,6 +717,43 @@ class ParserTest(unittest.TestCase):
         # новый герой: прежний забег на этом заканчивается, у нового время с нуля
         fresh, view, _ = build(lines + zone('23:30:00', 1, 'G1_1', 'Берег реки'))
         self.assertEqual((fresh.id, view['run']['active']), ('20261111-233000', 0))
+
+    def test_shop_over_the_game_is_no_exit(self):
+        # Магазин поверх игры игра пишет той же сценой без имени, что и экран персонажей, а когда его закрыли — снова
+        # сценой зоны героя, без строки генерации (журнал игры 2026-12-18 22:39 → 22:40; до новой зоны окон над игрой не
+        # было). Герой вернулся туда же: он снова в игре, его время идёт, копия зоны — та же
+        start = zone('20:00:00', 1, 'G1_1', 'Берег реки') + zone('20:10:00', 2, 'G1_2', 'Клирфелл', seed=7)
+        shop = [src('20:15:00', '(unknown)'), src('20:15:40', 'Клирфелл')]
+        parser = core.LogParser()
+        events = [e for line in start + shop for e in parser.feed(line)]
+        self.assertTrue(parser.in_game)
+        self.assertEqual([(e['type'], e.get('code'), e.get('seed')) for e in events[-4:]],
+                         [('zone', 'G1_2', '7'), ('leave', None, None), ('session', None, None), ('zone', 'G1_2', '7')])
+        _, view, _ = build(start + shop + [lvl('20:20:00', 3)])
+        self.assertEqual((view['run']['active'], view['run']['paused']), (1160, False))
+        # между ними — сцены без зоны (атлас): то же
+        parser = core.LogParser()
+        for line in start + [src('20:15:00', '(unknown)'), src('20:15:05', 'Атлас'), src('20:15:09', '(null)')]:
+            parser.feed(line)
+        self.assertFalse(parser.in_game)
+        self.assertEqual([e['type'] for e in parser.feed(src('20:15:10', 'Клирфелл'))], ['zone'])
+        self.assertTrue(parser.in_game)
+        # настоящий выход остаётся выходом: игру закрыли — сцена прежней зоны без генерации героя в игру не возвращает
+        parser = core.LogParser()
+        for line in start + [src('20:15:00', '(unknown)'),
+                             '%s 20:15:05 1000 abcd [INFO Client 1] Closing game gracefully' % DAY,
+                             '%s 21:00:00 ***** LOG FILE OPENING *****' % DAY]:
+            parser.feed(line)
+        self.assertEqual(parser.feed(src('21:00:05', 'Клирфелл')), [])
+        self.assertFalse(parser.in_game)
+        # возврат из магазина — не попытка карты: позже в Клирфелл пришли в новую копию, это не «начал заново»
+        later = zone('20:20:00', 15, 'G1_town', 'Лагерь Клирфелл') + zone('20:30:00', 2, 'G1_2', 'Клирфелл', seed=9)
+        run, _, _ = build(start + shop + later)
+        self.assertEqual(core.restarts(run.events, [], run.started, core.line_ts(later[-1]))['G1_2']['again'], 0)
+        # а выход к списку героев и вход в новую копию — попытка, как и прежде
+        relog = [src('20:15:00', '(unknown)')] + zone('20:16:00', 2, 'G1_2', 'Клирфелл', seed=9)
+        run, _, _ = build(start + relog)
+        self.assertEqual(core.restarts(run.events, [], run.started, core.line_ts(relog[-1]))['G1_2']['again'], 1)
 
     def test_time_targets_for_step_act_and_stretch(self):
         # Цель по времени: у шага — из плана, у акта и отрезка — сумма целей их шагов. Отрезок — этап
@@ -951,6 +1061,36 @@ class TreeTest(unittest.TestCase):
         self.assertEqual(core.endgame_from(steps), len(ROUTE['steps']))
         self.assertEqual(core.endgame_from(ROUTE['steps'] + [{'id': 'maps-65', 'level': 65}]), len(ROUTE['steps']))
 
+    def test_stages_that_reach_the_maps(self):
+        """Атлас есть только на картах: версию атласа может назвать этап, который доходит до карт, — действует хотя бы
+        на одном шаге с первого шага на картах. Этап последнего шага доходит всегда (забег идёт дальше маршрута);
+        маршрута нет — где карты, не видно: доходят все."""
+        steps = ROUTE['steps'] + [{'id': 'maps', 'zone': 'G_Endgame_Town'}, {'id': 'maps-70', 'level': 70}]
+        end = core.endgame_from(steps)
+        stage = lambda i, at=None: dict({'id': i, 'name': i}, **({'from': at} if at else {}))   # noqa: E731
+        reach = lambda st, s=steps: core.buildstage.on_maps({'steps': s, 'stages': st}, core.endgame_from(s))  # noqa: E731
+        self.assertEqual(reach([stage('one')]), {0})                                     # один этап с начала — доходит
+        self.assertEqual(reach([stage('camp'), stage('late', 'redvale')]), {1})          # «late» с Красной Долины — доходит
+        self.assertEqual(reach([stage('camp'), stage('maps', 'maps')]), {1})             # кончается шагом перед картами — нет
+        self.assertEqual(reach([stage('camp'), stage('t1', 'maps'), stage('t6', 'maps-70')]), {1, 2})
+        self.assertEqual(reach([stage('camp'), stage('late', 'tangle')], ROUTE['steps']), {1})   # маршрут без карт
+        self.assertEqual(core.buildstage.on_maps({'steps': [], 'stages': [stage('a'), stage('b', 'x')]}, None), {0, 1})
+        self.assertEqual(core.buildstage.on_maps({'steps': steps, 'stages': []}, end), set())
+
+    def test_atlas_version_acts_from_the_maps(self):
+        """Этап начат в кампании и идёт до карт: его версия атласа действует с его первого шага на картах. В кампании
+        плана атласа на странице нет; на картах (или когда герой уже брал узлы атласа) — есть."""
+        nodes = [{'id': 'AtlasGenericSmall71', 'name': 'Шанс появления Сущностей'}]
+        plan = dict(TREE, steps=ROUTE['steps'] + [{'id': 'maps', 'zone': 'G_Endgame_Town', 'name': 'Выход на карты'}],
+                    stages=[dict(TREE['stages'][0], atlas='a1')], atlas={'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': nodes}]})
+        _, view, problems = build(RUN_LINES, plan=plan)
+        self.assertEqual((problems, view['atlas']['now'], view['atlas']['plan']), ([], None, []))
+        a = build(RUN_LINES + zone('23:00:00', 65, 'G_Endgame_Town', 'Убежище в зиккурате'), plan=plan)[1]['atlas']
+        self.assertEqual((a['now'], a['phase'], [n['id'] for n in a['plan']], a['open']), ('a1', 'Атлас', ['AtlasGenericSmall71'], True))
+        # узел атласа, взятый в этом забеге, — герой уже на картах, даже если шаг маршрута ещё нет
+        a = build(RUN_LINES + [tree_click('20:41:10', 'AtlasGenericSmall71', 'Шанс появления Сущностей')], plan=plan)[1]['atlas']
+        self.assertEqual((a['now'], a['taken']), ('a1', 1))
+
     def test_atlas_late_by_stage(self):
         """Очков атласа лог не пишет — темп задаёт этап: версия атласа этапа — то, что взять к его концу. На следующем
         этапе узел из версии прошлого этапа (если та версия другая), которого план ждёт и сейчас, а он не взят,
@@ -1149,10 +1289,12 @@ class TreeTest(unittest.TestCase):
                      atlas={'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': [
                          {'id': 'AtlasGenericSmall71', 'name': 'Шанс появления Сущностей'},
                          {'id': 'AtlasEssenceNotable2', 'name': 'Заточённые чудища', 'kind': 'notable'}]}]})
-        _, view, problems = build(lines, plan=atlas)
+        # (атлас есть только на картах: план атласа действует, когда герой вышел на карты)
+        maps = lines + zone('20:42:30', 65, 'G_Endgame_Town', 'Убежище в зиккурате')
+        _, view, problems = build(maps, plan=atlas)
         self.assertEqual(problems, [])
         self.assertEqual([(h['id'], h['goal']) for h in view['atlas']['held']], [('AtlasEssenceNotable2', 'take-beasts')])
-        _, view, _ = build(lines + [tree_click('20:43:00', 'AtlasEssenceNotable2', 'Заточённые чудища')], plan=atlas)
+        _, view, _ = build(maps + [tree_click('20:43:00', 'AtlasEssenceNotable2', 'Заточённые чудища')], plan=atlas)
         self.assertEqual((view['atlas']['held'], goal(view, 'take-beasts')['urgency']), ([], 'done'))
         # в плане: node — строка, и у узла одна цель
         bad = dict(TREE, goals=goals + [{'id': 'twin', 'title': 'Двойник', 'node': 'notable1'},
@@ -2877,9 +3019,10 @@ class HolderTest(unittest.TestCase):
     def test_stat_goal_marks_itself_by_the_remembered_item(self):
         """Цель по стату («на оружии уровень умений приспешников от +1 к такому-то шагу») отмечается
         сама — по вещи, которую игрок запомнил надетой в слоте: стата хватает — сделана, нет — горит.
-        Пока вещь в слоте не запомнена, цель отмечают рукой, как любую другую."""
+        Пока вещь в слоте не запомнена, цель отмечают рукой, как любую другую. Каталога у плана здесь нет — имени стата
+        программа не знает, строка цели — её значение."""
         goals = [{'id': 'any', 'slot': 'weapon', 'title': 'любое', 'any': True, 'soft': True},
-                 {'id': 'minion', 'slot': 'weapon', 'part': 'minion', 'label': 'уровень умений приспешников',
+                 {'id': 'minion', 'slot': 'weapon', 'part': 'minion',
                   'stat': 'minion_level', 'min': 1, 'title': 'от +1', 'need': 'riverbank'}]
         steps = [{'id': s['id'], 'zone': s['zone'], 'name': s['name']} for s in PARTS['steps']]
         plan = dict(PARTS, steps=steps, goals=goals)
@@ -2895,7 +3038,7 @@ class HolderTest(unittest.TestCase):
             g = p['have'] or p['next']
             return (g['urgency'], g['locked'], g['auto'], g['fullTitle'], row['state'], p['stat'])
 
-        name = 'уровень умений приспешников: от +1'
+        name = 'от +1'
         # вещь не запомнена: цель горит, отметить её можно рукой
         self.assertEqual(state(), ('overdue', False, True, name, 'overdue', 'minion_level'))
         self.assertEqual(state(marks=[('minion', 2)])[:2], ('done', False))
@@ -2912,12 +3055,12 @@ class HolderTest(unittest.TestCase):
                                     'Цель «b»: min — число, меньше которого стата быть не должно',
                                     'Цель «c»: стата «nope» нет в таблице статов данных игры'])
 
-    def test_stat_goal_without_a_label_is_named_by_the_game(self):
-        """Цель по стату, заведённая в редакторе, подписи не имеет: часть называется так, как стат называет игра («пусто —
-        как в игре», строка «Подпись» редактора), — «уровень умений приспешников: от +1», а не голое «от 1» (их вторая
-        рука, 2026-12-06). Число — в виде игры: уровень умений приспешников игра пишет со знаком («+1 к уровню…»), и
-        «сейчас» — тоже; энергощит — число самой вещи, урон союзников — «увеличенный на 75%»: без знака. Подпись автора,
-        подпись другой ступени той же части и значение, которое автор написал сам, — как записаны."""
+    def test_stat_goal_is_named_by_the_game(self):
+        """Цель по стату называется так, как стат называет игра, — «уровень умений приспешников: от +1», а не голое «от 1»
+        (их вторая рука, 2026-12-06). Своей подписи и своего значения у цели нет (решение автора программы 2026-12-19):
+        записанные в файле раньше («приспешники шлема», «хотя бы 2») программа не читает — значение идёт за числом цели.
+        Число — в виде игры: уровень умений приспешников игра пишет со знаком («+1 к уровню…»), и «сейчас» — тоже;
+        энергощит — число самой вещи, урон союзников — «увеличенный на 75%»: без знака."""
         cat = {'stats': {'stats': {'minion_level': {'ids': ['minion_skill_gem_level_+']},
                                    'es': {'ids': ['base_maximum_energy_shield'], 'prop': 'energy_shield'},
                                    'ally_damage': {'ids': ['allies_in_presence_damage_+%'], 'unit': '%'}}},
@@ -2951,23 +3094,26 @@ class HolderTest(unittest.TestCase):
                                  'm2': ('уровень умений приспешников: от +2', '+1'),
                                  'es': ('энергетический щит: от 200', ''),
                                  'ally': ('урон союзников в присутствии: от 75%', ''),
-                                 'h1': ('приспешники шлема: от +1', None),
-                                 'h2': ('приспешники шлема: хотя бы 2', None)})
+                                 'h1': ('уровень умений приспешников: от +1', None),
+                                 'h2': ('уровень умений приспешников: от +2', None)})
         # без каталога — как раньше: имени стата программа не знает, значение — как записано
         bare = core.derive(core.norm_plan(plan)[0], run, 0)
         self.assertEqual(goal(bare, 'm2')['fullTitle'], 'от 2')
-        # в файле плана ничего не меняется: значение «от 1» в виде игры — только в плане, с которым работает программа
-        self.assertEqual([g['title'] for g in goals[1:3]], ['от 1', 'от 2'])
+        # в файле плана ничего не меняется: значение «от 1» в виде игры и цель без подписи — только в плане, с которым
+        # работает программа
+        self.assertEqual([g['title'] for g in goals[1:3]] + [goals[5]['label'], goals[6]['title']],
+                         ['от 1', 'от 2', 'приспешники шлема', 'хотя бы 2'])
 
     def test_second_rung_of_a_stat_goal_is_what_the_plan_wants_now(self):
         """У цели по стату бывает ступень повыше («от +3» к картам). Вещь с +1 закрывает первую, вторая
         остаётся искомой со своим сроком; вещь с +3 закрывает обе. Строке цели на странице нужна ступень,
-        которую план требует сейчас (plan): её полное название и заметка."""
+        которую план требует сейчас (plan): её полное название и что ей мешает. Каталога у плана здесь нет — строка
+        ступени — её значение."""
         goals = [{'id': 'any', 'slot': 'weapon', 'title': 'любое', 'any': True, 'soft': True},
-                 {'id': 'minion', 'slot': 'weapon', 'part': 'minion', 'label': 'уровень умений приспешников',
+                 {'id': 'minion', 'slot': 'weapon', 'part': 'minion',
                   'stat': 'minion_level', 'min': 1, 'title': 'от +1', 'need': 'riverbank'},
                  {'id': 'minion-3', 'slot': 'weapon', 'part': 'minion', 'stat': 'minion_level', 'min': 3,
-                  'title': 'от +3', 'note': 'с уровня предмета 55', 'need': 'vastiri'}]
+                  'title': 'от +3', 'need': 'vastiri'}]
         steps = [{'id': s['id'], 'zone': s['zone'], 'name': s['name']} for s in PARTS['steps']]
         plan = dict(PARTS, steps=steps, goals=goals)
 
@@ -2981,14 +3127,14 @@ class HolderTest(unittest.TestCase):
             want = p['plan'] or {}
             return ((p['have'] or {}).get('fullTitle'), (p['next'] or {}).get('fullTitle'),
                     (p['next'] or {}).get('urgency'), row['state'],
-                    (want.get('fullTitle'), want.get('urgency'), want.get('fact'), want.get('note')))
+                    (want.get('fullTitle'), want.get('urgency'), want.get('fact')))
 
-        low, high = 'уровень умений приспешников: от +1', 'уровень умений приспешников: от +3'
-        how = (None, 'с уровня предмета 55')
+        low, high = 'от +1', 'от +3'
+        how = (None,)
         # на вещи +1: первая ступень есть, вторая — к этому шагу
         self.assertEqual(state({'weapon/': {'minion_level': 1}}), (low, high, 'due', 'due', (high, 'due') + how))
         # на вещи +3: обе ступени закрыты, у части искать нечего (строка слота ждёт только свою базу)
-        self.assertEqual(state({'weapon/': {'minion_level': 3}}), (high, None, None, 'seek', (None,) * 4))
+        self.assertEqual(state({'weapon/': {'minion_level': 3}}), (high, None, None, 'seek', (None,) * 3))
         # на вещи стата нет: первая ступень опаздывает, а требует план уже вторую — с той же срочностью
         self.assertEqual(state({'weapon/': {}}), (None, low, 'overdue', 'overdue', (high, 'overdue') + how))
 
@@ -3162,9 +3308,13 @@ class HolderTest(unittest.TestCase):
         # Этапы карт — шаги по уровню зон (у карт нет постоянных кодов): первая карта открывает
         # «Карты 1–5», первая зона 70-го уровня — следующий этап. Этап длится, пока не откроется
         # следующий: другая карта и город между картами его не меняют, карта пониже назад не возвращает.
-        # опыт: герой 2-го уровня на карте 65-го — 1%, красная, рамка красная; карты в плане нет — вместо «дальше» пометка
+        # опыт: герой 2-го уровня на карте 65-го — 1%, карта выше героя: красная, рамка красная; на картах пометки «вне
+        # плана» нет (тир выше — правило игры, не плана), без таблицы тиров — одно число; с ней — T1 → T2, тоже красная
         x = view['xp']
-        self.assertEqual((x['here'], x['next'], x['off'], x['mark']['here'], x['frame']), (1, None, True, 'bad', 'red'))
+        self.assertEqual((x['maps'], x['here'], x['next'], x['off'], x['mark']['here'], x['frame']),
+                         (True, 1, None, False, 'bad', 'red'))
+        x = build(hub + zone('21:20:00', 65, 'MapAugury', 'Карта'), plan=plan, tiers={65: 1, 66: 2})[1]['xp']
+        self.assertEqual((x['tier'], x['next']['tier'], x['mark']['next'], x['frame']), (1, 2, 'bad', 'red'))
         staged = dict(plan, steps=steps + [{'id': 'maps-65', 'level': 65, 'name': 'Карты 1–5'},
                                              {'id': 'maps-70', 'level': 70, 'name': 'Карты 6–10'}])
         first = hub + zone('21:20:00', 66, 'MapAugury', 'Карта')

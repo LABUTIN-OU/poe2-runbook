@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """The site in ALL the program's languages — checks of what the languages share: addresses, the list in the header,
 the choice by the browser's language, hreflang, number and date formats, the pictures of the program in each language,
-the header on a phone, and that every page of every language is in its own words. They run on a trial build
+the header on a phone, every «what — why» row of «Что программа читает» in one line at 1280, and that every page of
+every language is in its own words. They run on a trial build
 (build_site.py --trial): a language that has no texts yet shows the English ones there — such a language is named,
 and the check of its words fails until the texts are written.
 
@@ -124,6 +125,11 @@ try:
             "shown: Math.round(i.getBoundingClientRect().width)}))})()")
     WORDS = ("(function(){var m=document.querySelector('main').cloneNode(true);"
              "m.querySelectorAll('.langs, template, code, pre, [lang=en]').forEach(e => e.remove()); return m.textContent.replace(/\\s+/g, ' ').trim()})()")
+    # строки «что — зачем» страницы «Что программа читает» — как «tall» в site_checks.py: выше 62 px = в две строки
+    # (одна — 57 px, с <code> — 58, две — 82)
+    FACTS = ("(async function(){await document.fonts.ready; var r=[...document.querySelectorAll('.facts summary, .facts .row')];"
+             "return {rows: r.length, tall: r.filter(e => e.getBoundingClientRect().height > 62)"
+             ".map(e => e.querySelector('.k').textContent + ' (' + Math.round(e.getBoundingClientRect().height) + ' px)')}})()")
     english = {}
     for x in langs:
         code, home = x['code'], '/' + x['dir']
@@ -147,6 +153,11 @@ try:
             check('%s /%s%s: opens as it is (a direct link), its language and number format, the header names it, the list holds all %d '
                   'in the program’s order with this one marked, every link leads to the same page; hreflang for all; links stay in the language'
                   % (code, x['dir'], page, len(langs)), ok, g)
+            if page == 'safety/':
+                # правило вёрстки — комментарий у .facts в src/extra.css; окно здесь 1280 × 800, как в site_checks.py
+                f = en.js(FACTS)
+                check('%s /%ssafety/: %d rows «what — why», each in one line at 1280' % (code, x['dir'], f['rows']),
+                      f['rows'] >= 30 and not f['tall'], f)
             if page == '':
                 check('%s: the release line starts with the date as the language writes it — «%s»' % (code, g['rel'][:40]),
                       g['rel'].startswith(DATES[code] + ' · '), g['rel'])

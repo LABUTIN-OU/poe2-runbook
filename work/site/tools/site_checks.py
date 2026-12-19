@@ -3,7 +3,8 @@
 page; the shared header and footer; «Скачать» in every state on every page; the main page's budget, first screen,
 pictures and questions; the list on the page of what the program reads; ready plans; the settings of config.js; pages
 without JavaScript; the 404 page; opening from disk; links. The overlay folder of serve.py supplies
-update/latest.json, plans/index.json and another assets/config.js for a case; site/ itself is never written.
+update/latest.json, plans/index.json and another assets/config.js for a case, and hides the site's own file for a case
+of «no such file» (a marker serve.py knows); site/ itself is never written.
 
     python -X utf8 site_checks.py <base url> <overlay dir> <site dir> <shots dir> <chrome profile> [debug port]"""
 import json
@@ -49,7 +50,23 @@ def check(name, ok, detail=''):
 def put(rel, text):
     path = overlay / rel
     path.parent.mkdir(parents=True, exist_ok=True)
+    path.with_name(path.name + '.hidden').unlink(missing_ok=True)
     path.write_text(text, encoding='utf-8')
+
+
+def hide(rel):
+    """The case «the site has no such file» while site/ has one (it carries update/latest.json and plans/index.json
+    since the first release): an empty «<name>.hidden» in the overlay, and serve.py answers 404, as the hosting does for
+    a file it does not have. Returns what the server answers now — a case of «no file» counts only with 404."""
+    path = overlay / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    path.with_name(path.name + '.hidden').write_bytes(b'')
+    try:
+        with urllib.request.urlopen(base + '/' + rel, timeout=10) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
 
 
 def clear():
@@ -254,11 +271,12 @@ try:
     SYS = {'en': 'Windows 10 and 11', 'ru': 'Windows 10 и 11'}
     META = {'en': '26 November 2026 · for game 0.5.5 · Windows 10 and 11 · 39 MB', 'ru': '26 ноября 2026 · для игры 0.5.5 · Windows 10 и 11 · 39 МБ'}
     TEXT = "(function(s){return document.querySelector(s).innerText.replace(/\\s+/g, ' ').trim()})"
+    gone = hide('update/latest.json')
     for lang in ('en', 'ru'):
         for page in PAGES:
             s = load(en, url(page, lang))
             want = '#download' if page == 'install' else ({'overview': '', 'safety': '../', 'about': '../'}[page] + 'install/#download')
-            ok = bool(s['links']) and set(s['links']) == {want}
+            ok = gone == 404 and bool(s['links']) and set(s['links']) == {want}
             got = ''
             if page == 'overview':
                 got = (en.js(TEXT + "('.hero .fine')"), en.js(TEXT + "('.release-name')"), en.js(TEXT + "('.release-meta')"))
@@ -267,7 +285,7 @@ try:
                 ok = ok and s['soon'] and not s['ready'] and not s['wait']
             check('%s %s, no latest.json: every «Скачать» leads to the install page%s' % (
                 lang, page, {'overview': '; under the first button and in the release block — no build yet',
-                             'install': '; the block says «soon»'}.get(page, '')), ok, (s, got))
+                             'install': '; the block says «soon»'}.get(page, '')), ok, (s, got, 'update/latest.json answers %d' % gone))
 
     # ---------- «Скачать»: a build is published --------------------------------------------------------------------------------
     put('update/latest.json', json.dumps(GOOD))
@@ -346,7 +364,8 @@ try:
     at = SAMPLE['order'].index('authors')
     ORDER = SAMPLE['order'][:at] + ['faq plans'] + SAMPLE['order'][at:]
     print('    the sample:', json.dumps(SAMPLE, ensure_ascii=False))
-    put('update/latest.json', json.dumps(dict(GOOD, version='0.5.5.22')))       # the state the sample draws: a build is published
+    put('update/latest.json', json.dumps(dict(GOOD, version='0.5.5.22')))       # the state the sample draws: a build is published,
+    hide('plans/index.json')                                                    # no ready plans (whatever site/ has in its catalogue)
     for lang in ('en', 'ru'):
         desktop(en)
         load(en, url('overview', lang))
@@ -455,8 +474,9 @@ try:
               and st['langs'] == 9 and 44 <= st['h1px'] <= 54, st)
 
     # ---------- ready plans on the main page -----------------------------------------------------------------------------------------
+    gone = hide('plans/index.json')
     s = load(en, url('overview', 'en'))
-    check('no plans/index.json -> no section of ready plans', s['plans'] is False, s)
+    check('no plans/index.json -> no section of ready plans', gone == 404 and s['plans'] is False, (s, 'plans/index.json answers %d' % gone))
     put('plans/index.json', json.dumps(PLANS))
     one = PLANS['plans'][0]
     want = {'en': ('by %s · for game %s · version %s · 26 November 2026', 'Ready-made plans', 'Edit → Catalogue'),

@@ -462,7 +462,6 @@
   "цель «%s»: нужно название": "goal “%s”: a name is required",
   "цель «%s»: нет цели «%s» (%s)": "goal “%s”: no goal “%s” (%s)",
   "цель «%s»: камень поддержки и уровень камня живут при умении": "goal “%s”: a support gem and a gem level belong to a skill",
-  "цель «%s»: заметки у умения, камня поддержки и уровня камня нет": "goal “%s”: a skill, a support gem and a gem level have no note",
   "цель «%s»: уровень камня — число, а id ступени — gem<уровень>-<умение>": "goal “%s”: a gem level is a number, and the rung id is gem<level>-<skill>",
   "цель «%s»: цели по стату нужны слот, стат и число «от»": "goal “%s”: a stat goal needs a slot, a stat and a “from” number",
   "цель «%s»: у слота нет периода %s": "goal “%s”: the slot has no period %s",
@@ -1079,13 +1078,8 @@
   "Что о базе знает игра. Это справка: автор её не выбирает": "What the game knows about the base. It is reference: the author does not choose it",
   "Раньше этого шага предмет не ищут: на странице «Игра» он помечен «позже»": "Before this step the item is not sought: the Play page marks it “later”",
   "падает с уровня зоны": "drops from zone level",
-  "Заметка": "Note",
-  "Всплывает при наведении на предмет на странице «Игра»": "Pops up when hovering the item on the Play page",
   "точно удалить предмет?": "really delete the item?",
   "Удалить предмет": "Delete item",
-  "Подпись": "Caption",
-  "Как цель названа на странице «Игра»: название стата у слота (пусто — как в игре) и значение (само идёт за числом «от»)": "How the goal is named on the Play page: the stat’s name at the slot (empty — as in the game) and the value (follows the “from” number by itself)",
-  "Всплывает при наведении на цель на странице «Игра»": "Pops up when hovering the goal on the Play page",
   "точно удалить стат?": "really delete the stat?",
   "Удалить стат": "Delete stat",
   "С какого шага в слоте начинают носить другое: предметы меняют по одному, поэтому периоды у каждого слота свои": "From which step something else is worn in the slot: items are changed one at a time, so each slot has its own periods",
@@ -1203,9 +1197,9 @@
   "-й из {0} больших ·": " of {0} big ·",
   "узел № {0} из": "node {0} of",
   "в дереве «{0}»:": "in tree “{0}”:",
-  "этап начинается до карт — атласа там нет": "the stage starts before the maps — there is no atlas there",
+  "этап кончается до карт — атласа на нём нет": "the stage ends before the maps — there is no atlas on it",
   "этапа на картах нет — заведите его на вкладке «Этапы»: атлас есть только на картах": "no stage starts on the maps — add one on the “Stages” tab: the atlas exists only on the maps",
-  "Этап «%s» начинается до карт, а атлас есть только на картах — версию атласа называет этап, который начинается на картах": "Stage “%s” starts before the maps, but the atlas exists only on the maps — an atlas version is named by a stage that starts on the maps",
+  "Этап «%s» кончается до карт, а атлас есть только на картах — версию атласа называет этап, который доходит до карт": "Stage “%s” ends before the maps, but the atlas exists only on the maps — an atlas version is named by a stage that reaches the maps",
   "· атрибут не выбран": "· no attribute chosen",
   "· взят вариант": "· option taken:",
   "· вариант не выбран": "· no option chosen",
@@ -2567,6 +2561,7 @@
   "Флакон не посчитан: %s": "Flask not calculated: %s",
   "как база: %s %s → %s": "as a base: %s %s → %s",
   "базу|базы|баз": "base|bases",
-  "База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт": "The base is better, but the worn item's modifiers outweigh it: no reason to wear it, keep it for crafting"
+  "База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт": "The base is better, but the worn item's modifiers outweigh it: no reason to wear it, keep it for crafting",
+  "{0}: герою — {1}% бонусов второй руки": "{0}: the hero gets {1}% of the off-hand bonuses"
  }
 }

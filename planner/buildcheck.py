@@ -151,39 +151,35 @@ def tree_findings(plan, tree_lines, geo, atlas=None, cat=None):
         if blank:
             out.append({'kind': 'tree', 'level': 'bad', 'tab': 'tree:atlas:' + ph['id'],
                         'text': tr('Атлас «%s»: узлов с выбором без выбранного варианта — %d') % (name, blank)})
-    # Атлас есть только на картах (факт игры): версию атласа называет этап, который начинается на картах.
-    steps = plan.get('steps') or []
-    end_at = core.endgame_from(steps)
-    at = {s.get('id'): k for k, s in enumerate(steps) if isinstance(s, dict)}
+    # Атлас есть только на картах (факт игры): версия атласа этапа действует с его первого шага на картах, сколько бы
+    # кампании этап ни шёл до них. Невозможна она только у этапа, который кончается до карт (buildstage.on_maps).
+    reach = buildstage.on_maps(plan, core.endgame_from(plan.get('steps') or []))
     for n, st in enumerate(stages):
-        start = at.get(st.get('from')) if n else 0
-        if st.get('atlas') and start is not None and (end_at is None or start < end_at):
+        if st.get('atlas') and n not in reach:
             out.append({'kind': 'tree', 'level': 'bad', 'tab': 'stages',
-                        'text': tr('Этап «%s» начинается до карт, а атлас есть только на картах — версию атласа называет этап, '
-                                   'который начинается на картах') % (st.get('name') or st['id'])})
+                        'text': tr('Этап «%s» кончается до карт, а атлас есть только на картах — версию атласа называет этап, '
+                                   'который доходит до карт') % (st.get('name') or st['id'])})
     return out
 
 
 def stage_findings(plan):
     """Этапы нового вида — с чистого листа (buildstage): чего этап не назвал, того на нём нет, и за автора этого никто
-    не выбирает — это несделанный выбор: версия дерева (если у билда версии есть), версия атласа у этапа на картах (если
-    версии есть), защита, пустой список статов. У прежнего вида (с наследованием) таких замечаний нет."""
+    не выбирает — это несделанный выбор: версия дерева (если у билда версии есть), версия атласа у этапа, который доходит
+    до карт (если версии есть; buildstage.on_maps), защита, пустой список статов. У прежнего вида (с наследованием)
+    таких замечаний нет."""
     stages = plan.get('stages') or []
     if not stages or not buildstage.clean(stages):
         return []
-    steps = plan.get('steps') or []
-    end_at = core.endgame_from(steps)
-    at = {s.get('id'): k for k, s in enumerate(steps) if isinstance(s, dict)}
+    reach = buildstage.on_maps(plan, core.endgame_from(plan.get('steps') or []))
     trees = bool((plan.get('tree') or {}).get('phases'))
     atlases = bool((plan.get('atlas') or {}).get('phases'))
     out = []
     for n, st in enumerate(stages):
         name = st.get('name') or st['id']
-        start = at.get(st.get('from')) if n else 0
         miss = []
         if trees and not st.get('tree'):
             miss.append(tr('версия дерева'))
-        if atlases and not st.get('atlas') and start is not None and end_at is not None and start >= end_at:
+        if atlases and not st.get('atlas') and n in reach:
             miss.append(tr('версия атласа'))
         if not st.get('kind'):
             miss.append(tr('защита'))
@@ -416,11 +412,11 @@ def stat_findings(cat, plan, lang='ru', zones=None):
         aim = craftplan.threshold_text(cat, res['stat'], res['min'], lang)
         # имя стата со строчной; свойство игры — строкой игры как есть (gamedata.with_stats)
         stat = (names.get(g['stat']) or [g['stat']])[0]
-        label = g.get('label') or (stat if gamedata.is_prop(cat, g['stat']) else i18n.low(stat, lang))
+        label = stat if gamedata.is_prop(cat, g['stat']) else i18n.low(stat, lang)
         what = i18n.join(' ', [x for x in (label, g.get('title')) if x])
-        if not g.get('label') and g.get('title') and gamedata.prop_one(cat, g['stat']):
-            # цель по стату без своей подписи на свойстве игры с одним местом числа: значение — на месте числа
-            # («от 10% увеличение урона …», задание 2 stat-props), порог — своим ключом, знак — как у строки (П1, П2)
+        if g.get('title') and gamedata.prop_one(cat, g['stat']):
+            # цель по стату на свойстве игры с одним местом числа: значение — на месте числа («от 10% увеличение урона …»,
+            # задание 2 stat-props), порог — своим ключом, знак — как у строки (П1, П2)
             what = i18n.StatValue(stat, gamedata.inline_title(g, g['title']), what, gamedata.prop_plus(cat, g['stat']))
         found = {'kind': 'game', 'level': 'bad', 'tab': 'items', 'goal': g['id'],
                  'what': what, 'where': _step_words(g, name(pos)),

@@ -48,6 +48,7 @@ import re
 import buildstage
 import flaskplaces
 import gamedata
+import hands
 import heromodel
 import i18n
 import itemcopy
@@ -833,7 +834,8 @@ def base_value(cat, sid, item, base=None, p=None):
     """Свойство базы вещи числом — броня базы доспеха, дух скипетра: по данным игры, а где выгрузка игры его не называет
     (дух скипетров в ней не записан), — по самой вещи: её число («Дух: 121») без прибавок, которые меняют саму вещь
     (21% увеличение духа), обратным счётом, как у вставок в itemstats.bare: 121 / 1,21 = 100. base — запись базы
-    (item_base), p — паспорт вещи, если он уже есть. None — не узнать."""
+    (item_base), p — паспорт вещи, если он уже есть. None — не узнать. Число — самой базы, без доли бонусов второй руки
+    (паспорт с долей, itemstats.shared, — его плоские числа делятся обратно)."""
     st = (((cat or {}).get('stats') or {}).get('stats') or {}).get(sid) or {}
     prop = st.get('prop')
     if not prop:
@@ -846,8 +848,10 @@ def base_value(cat, sid, item, base=None, p=None):
     if not have:
         return None
     loc = ((p.get('local') or {}).get(sid)) or {}
+    share = p.get('share') or 1
     quality = 1 + (p.get('props') or {}).get('quality', 0) / 100.0
-    core = have / (1 + (loc.get('pct', 0) + loc.get('rune_pct', 0)) / 100.0) / quality - loc.get('flat', 0) - loc.get('rune_flat', 0)
+    core = (have / (1 + (loc.get('pct', 0) + loc.get('rune_pct', 0)) / 100.0) / quality
+            - (loc.get('flat', 0) + loc.get('rune_flat', 0)) / share)
     return _num(core) if core > 0 else None
 
 
@@ -887,6 +891,9 @@ def on_base(cat, under, under_p, item, p):
                + [x for x in under_p.get('layered') or () if x['src'] in ('implicit', 'base')])
     base = item_base(cat, under)
     quality = 1 + (under_p.get('props') or {}).get('quality', 0) / 100.0
+    # паспорт с долей бонусов второй руки (itemstats.shared): число базы по данным игры — той же долей, что его плоские
+    # числа (они в паспорте уже с долей)
+    share = p.get('share') or 1
     for sid in guard:
         prop = (table.get(sid) or {}).get('prop')
         own = [x['v'] for x in (under_p.get('parts') or {}).get(sid) or () if x['src'] == 'property']
@@ -895,7 +902,8 @@ def on_base(cat, under, under_p, item, p):
             continue
         loc = (p.get('local') or {}).get(sid) or {}
         if base:
-            v = (((base.get('props') or {}).get(prop) or 0) + loc.get('flat', 0)) * (1 + loc.get('pct', 0) / 100.0) * quality
+            v = ((((base.get('props') or {}).get(prop) or 0) * share + loc.get('flat', 0))
+                 * (1 + loc.get('pct', 0) / 100.0) * quality)
         else:
             v = (sum(own) + loc.get('flat', 0)) * (1 + loc.get('pct', 0) / 100.0)
         if v:
@@ -904,6 +912,8 @@ def on_base(cat, under, under_p, item, p):
            'props': under_p.get('props') or {}, 'local': {},
            # проценты героя на вещи («12% увеличение максимума ЭЩ») — её аффиксы, не база: остаются её
            'layered': layered}
+    if p.get('share') is not None:
+        out['share'] = p['share']       # уже числа героя: модель героя второй раз долей не берёт (hands.handed)
     return _above(out, p, under_p)
 
 
@@ -929,13 +939,17 @@ def base_only(cat, item, p):
             if part['src'] in ('implicit', 'base') or (part['src'] == 'property' and not base):
                 parts.setdefault(sid, []).append(part)
             elif part['src'] == 'property':
-                # число базы — по данным игры, а нет его там (дух скипетра) — по самой вещи без её прибавок
+                # число базы — по данным игры, а нет его там (дух скипетра) — по самой вещи без её прибавок; у паспорта
+                # с долей бонусов второй руки (itemstats.shared) — той же долей
                 v = base_value(cat, sid, item, base, p)
                 if v:
-                    parts.setdefault(sid, []).append({'v': v, 'src': 'property', 'text': None})
-    return _above({'stats': {sid: _num(sum(x['v'] for x in ps)) for sid, ps in parts.items()}, 'parts': parts,
-                   'props': p.get('props') or {}, 'local': {},
-                   'layered': [x for x in p.get('layered') or () if x['src'] in ('implicit', 'base')]}, p)
+                    parts.setdefault(sid, []).append({'v': _num(v * (p.get('share') or 1)), 'src': 'property', 'text': None})
+    out = {'stats': {sid: _num(sum(x['v'] for x in ps)) for sid, ps in parts.items()}, 'parts': parts,
+           'props': p.get('props') or {}, 'local': {},
+           'layered': [x for x in p.get('layered') or () if x['src'] in ('implicit', 'base')]}
+    if p.get('share') is not None:
+        out['share'] = p['share']       # уже числа героя: модель героя второй раз долей не берёт (hands.handed)
+    return _above(out, p)
 
 
 def kind_stats(cat, tags):
@@ -1075,8 +1089,10 @@ def _sums_more(acc, passports):
 
 
 def gear_sums(cat, items):
-    """Суммы статов со всех вещей — как они есть, со вставками в гнёздах."""
-    return passport_sums([itemstats.passport(cat, it) or EMPTY for it in items])
+    """Суммы статов со всех вещей — как они есть, со вставками в гнёздах; вещь второй руки с долей бонусов (фокус при
+    посохе — «Орудия власти», hands.handed) — числами героя."""
+    pairs = hands.handed(cat, [(itemstats.passport(cat, it) or EMPTY, (it or {}).get('cls_id')) for it in items])
+    return passport_sums([p for p, _ in pairs])
 
 
 def _num(x):
@@ -1131,12 +1147,21 @@ def shortfall(cat, plan, slot, key, item, worn, extra, hero=None, limits=None, l
     leave = [(itemstats.passport(cat, worn[k]['item']) or EMPTY, worn[k]['item'].get('cls_id')) for k in gone]
     others = [(itemstats.passport(cat, worn[k]['item']) or EMPTY, worn[k]['item'].get('cls_id'))
               for s, k in keys.items() if k in (worn or {}) and s != slot and k != key and k not in gone]
+    # числа героя (hands.handed): вещь второй руки с долей бонусов (фокус при посохе — «Орудия власти») — своей долей в
+    # наборе «было» и в наборе «стало»
+    n = len(others)
+    now_set = hands.handed(cat, others + ([(old, entry['item'].get('cls_id'))] if entry else []) + leave)
+    new_set = hands.handed(cat, others + [(new, item.get('cls_id'))])
+    if entry:
+        old = now_set[n][0]
+    leave = now_set[n + (1 if entry else 0):]
+    new = new_set[n][0]
     tot_now = tot_new = None
     if hero is not None:
-        tot_now = heromodel.totals(cat, hero, others + ([(old, entry['item'].get('cls_id'))] if entry else []) + leave)
-        tot_new = heromodel.totals(cat, hero, others + [(new, item.get('cls_id'))])
-    sums_now = passport_sums([p for p, _ in others] + ([old] if entry else []) + [p for p, _ in leave])
-    sums_new = passport_sums([p for p, _ in others] + [new])
+        tot_now = heromodel.totals(cat, hero, now_set)
+        tot_new = heromodel.totals(cat, hero, new_set)
+    sums_now = passport_sums([p for p, _ in now_set])
+    sums_new = passport_sums([p for p, _ in new_set])
     names = _names(cat, lang)
     out = []
     for sid, lim in (limits or {}).items():
@@ -1248,6 +1273,13 @@ def slot_item(cat, plan, slot, key, worn, extra, ilvl=None, lang='ru', hero=None
         return out
     keys = hero_keys(plan)
     sums = gear_sums(cat, [worn[k]['item'] for k in keys.values() if k in worn])
+    # числа героя от этой вещи (ph): вещь второй руки с долей бонусов (фокус при посохе — «Орудия власти», hands.shares)
+    # — своей долей в наборе надетого. Строки плитки — числа самой вещи (p), счёт героя «с ней и без неё» — ph.
+    places = [k for k in dict.fromkeys(keys.values()) if k in worn]
+    ph = p
+    for k, s in zip(places, hands.shares(cat, [worn[k]['item'].get('cls_id') for k in places])):
+        if k == key and s:
+            ph = itemstats.shared(cat, p, *s[:2])
     where = carriers(cat, plan)
     names = _names(cat, lang)
     tot = tot_wo = None
@@ -1281,14 +1313,15 @@ def slot_item(cat, plan, slot, key, worn, extra, ilvl=None, lang='ru', hero=None
         ln['name'], ln['short'] = names.get(sid) or (sid, sid)
         over = False
         bound = cap
+        vh = ph['stats'].get(sid, 0)        # что вещь даёт герою (с долей второй руки — её долей)
         if cap is not None:
             total = tot[sid]['total'] or 0 if tot is not None else sums.get(sid, 0) + extra.get(sid, 0)
-            rest = tot_wo[sid]['total'] or 0 if tot_wo is not None else total - v
+            rest = tot_wo[sid]['total'] or 0 if tot_wo is not None else total - vh
         else:
             # предел шага (дух, атрибуты) — тем же кодом, что порог: число героя с этой вещью и без неё
             m = tot is not None and (tot.get(sid) or {}).get('total') is not None
-            bound, total, rest = _limited(hero, sid, limits, (v, tot[sid]['total'] if m else None, v),
-                                          (0, tot_wo[sid]['total'] if m else None, v), sums.get(sid, 0), sums.get(sid, 0) - v, extra)
+            bound, total, rest = _limited(hero, sid, limits, (vh, tot[sid]['total'] if m else None, vh),
+                                          (0, tot_wo[sid]['total'] if m else None, vh), sums.get(sid, 0), sums.get(sid, 0) - vh, extra)
             if bound is not None:
                 ln['limit'] = bound
         if bound is not None:
@@ -1434,15 +1467,39 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         return None
     entry = (worn or {}).get(key)
     old = (passport(entry['item']) if entry else None) or EMPTY
-    worn_stats = old['stats']       # что даёт надетая вещь как есть, со вставками: атрибуты героя (hero_attr) — с ней
     keys = hero_keys(plan)
     # что уходит вместе с ней (вторая рука при двуручном) — как есть, со вставками: оно уходит целиком
     gone = [k for k in gone or () if k != key and k in (worn or {})]
     leave = [(passport(worn[k]['item']) or EMPTY, worn[k]['item'].get('cls_id')) for k in gone]
-    if leave:
-        worn_stats = passport_sums([old] + [p for p, _ in leave])
     # остальные вещи героя — как есть: их вставки на месте и в порог сопротивлений идут
     them = [worn[k]['item'] for s, k in keys.items() if k in (worn or {}) and s != slot and k != key and k not in gone]
+    cls_old, cls_new = (entry or {}).get('item', {}).get('cls_id'), item.get('cls_id')
+    # Доля бонусов второй руки (правило рук, hands.shares: фокус при посохе — «Орудия власти»): числа героя — паспорта с
+    # долей (itemstats.shared). «Было» — надетое: остальное, вещь слота и то, что уходит с ней; «стало» — остальное и
+    # новая вещь. Доля остального — по надетому (s_them: посох в основной надет), у места она постоянна (крафт помнит
+    # её в setup); вещь остального, чья доля с новой вещью другая (посох сменяют не посохом, фокус остаётся), — ниже, moved.
+    them_cls = [it.get('cls_id') for it in them]
+    n_them = len(them)
+    s_them = hands.shares(cat, them_cls + ([cls_old] if entry else []))[:n_them]
+    s_now = hands.shares(cat, them_cls + ([cls_old] if entry else []) + [c for _, c in leave])
+    s_new = hands.shares(cat, them_cls + [cls_new])
+    if entry and s_now[n_them]:
+        old = itemstats.shared(cat, old, *s_now[n_them][:2])
+    at_leave = n_them + (1 if entry else 0)
+    if any(s_now[at_leave:]):
+        leave = [(itemstats.shared(cat, p, *s_now[at_leave + j][:2]) if s_now[at_leave + j] else p, c)
+                 for j, (p, c) in enumerate(leave)]
+    if s_new[n_them]:
+        new = itemstats.shared(cat, new, *s_new[n_them][:2])
+    # о доле окно говорит, только когда она задевает вещи самого сравнения: вещь слота, то, что уходит с ней, или вещь
+    # остального, чья доля меняется (moved, ниже); фокус в остальном при сравнении шлема — числа героя с ним, но без строки
+    share = next((s for s in ([s_now[n_them]] if entry else []) + [s_new[n_them]] + s_now[at_leave:] if s), None)
+    # доля вещи самого слота: мера лучшего аффикса слота (unit_of, inc_unit, own_unit…) — той же долей и тем же правилом
+    # числа (itemstats.share_number: уровень — не ниже 1), так разница двух фокусов в мерах та же, что без доли
+    slot_s = s_new[n_them] or (s_now[n_them] if entry else None)
+
+    def slot_measure(sid, u):
+        return itemstats.share_number(cat, sid, u, slot_s[0], slot_s[1]) if slot_s and u else u
     # крафт (prep с ключом slot): у места на весь счёт постоянны остальное надетое, где какой стат бывает, номера статов,
     # редкость статов и суммы остального надетого — раз на место (остальное надетое сверяется по самим предметам)
     setup = prep.get('slot')
@@ -1452,6 +1509,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         sides = hit['sides']
     else:
         others_cls = [(passport(it) or EMPTY, it.get('cls_id')) for it in them]
+        if any(s_them):
+            others_cls = [(itemstats.shared(cat, p, *s[:2]) if s else p, c) for (p, c), s in zip(others_cls, s_them)]
         where = carriers(cat, plan)
         numbers = order_numbers(where, plan, slot)
         rares, acc = {}, _sums_start([p for p, _ in others_cls])
@@ -1460,6 +1519,23 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         if setup is not None:
             setup[(slot, key)] = {'them': them, 'others_cls': others_cls, 'where': where, 'numbers': numbers,
                                   'rares': rares, 'acc': acc, 'sides': sides}
+
+    # Вещь остального, чья доля с новой вещью другая (moved: посох в основной сменяют не посохом, а фокус во второй руке
+    # остаётся — его доля была 0,5, станет 1): «было» — её паспорт с долей надетого, как то, что уходит (leave), «стало» — с
+    # долей нового набора (arrive). Новая вещь меряется против пары, как при двуручном (gone).
+    arrive = []
+    moved = {i for i in range(n_them) if s_them[i] != s_new[i]}
+    if moved:
+        for i in sorted(moved):
+            raw_p = passport(them[i]) or EMPTY
+            leave.append(others_cls[i])
+            arrive.append((itemstats.shared(cat, raw_p, *s_new[i][:2]) if s_new[i] else raw_p, them_cls[i]))
+            share = share or s_them[i] or s_new[i]
+        others_cls = [pc for i, pc in enumerate(others_cls) if i not in moved]
+        acc = _sums_start([p for p, _ in others_cls])
+    worn_stats = old['stats']       # что даёт надетая вещь как есть, со вставками: атрибуты героя (hero_attr) — с ней
+    if leave:
+        worn_stats = passport_sums([old] + [p for p, _ in leave])
 
     def inserts_of(p):
         """Вставки паспорта (itemstats.inserts) — у места раз на паспорт."""
@@ -1470,12 +1546,11 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             got = sides['ins'][id(p)] = (p, itemstats.inserts(p))
         return got[1]
     others = [p for p, _ in others_cls]
-    cls_old, cls_new = (entry or {}).get('item', {}).get('cls_id'), item.get('cls_id')
     names = _names(cat, lang)
     # крафт (prep lean): строки статов, где новая вещь и родитель (prior) дают одно и то же, — из ответа родителя (та же
     # надетая, то же остальное надетое, тот же класс и база, те же вставки, без превращений статов); raw — строки этого
     # ответа по статам для следующих
-    reuse, raw = None, ({} if prep.get('lean') and not leave else None)
+    reuse, raw = None, ({} if prep.get('lean') and not leave and not arrive else None)
     if prior is not None and raw is not None:
         p_res, p_item = prior
         raw0 = (p_res or {}).get('_raw')
@@ -1483,6 +1558,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                 and all(x is y for x, y in zip(raw0['them'], them))
                 and all(p_item.get(k) == item.get(k) for k in ('cls_id', 'base_en', 'base', 'tags'))):
             p0 = passport(p_item)
+            if p0 is not None and s_new[n_them]:
+                p0 = itemstats.shared(cat, p0, *s_new[n_them][:2])     # родитель того же класса — той же долей, что новая
             ch = stat_changes(bare_of(p0), bare_of(new)) if p0 is not None else None
             if ch is not None:
                 reuse = (raw0['lines'], ch, p0)
@@ -1581,8 +1658,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             tot_now = totals(others_cls + ([(old, cls_old)] if entry else []) + leave) if hero is not None else None
             if sides is not None and not leave:
                 sides['now'][id(old)] = (old, sums_now, tot_now)
-        sums_new = _sums_more(acc, [new])
-        tot_new = totals(others_cls + [(new, cls_new)]) if hero is not None else None
+        sums_new = _sums_more(acc, [new] + [p for p, _ in arrive])
+        tot_new = totals(others_cls + [(new, cls_new)] + arrive) if hero is not None else None
         first, rare, common, low, same = [], [], [], [], []
         if base and base.get('delta'):
             first.append({'id': 'base', 'name': tr('База'), 'short': tr('База'), 'unit': '', 'cap': None, 'cls': 'base',
@@ -1604,12 +1681,18 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                     (rare if kept[0] == 'rare' else low if kept[0] == 'low' else common).append(dict(kept[1]))
                 continue
             st = dict(table[sid], _id=sid)
-            a, b = old['stats'].get(sid, 0) + sum(p['stats'].get(sid, 0) for p, _ in leave), new['stats'].get(sid, 0)
+            a = old['stats'].get(sid, 0) + sum(p['stats'].get(sid, 0) for p, _ in leave)
+            b = new['stats'].get(sid, 0) + sum(p['stats'].get(sid, 0) for p, _ in arrive)
             # слои модели героя на вещах: «12% увеличение максимума ЭЩ» на амулете — не число вещи, а процент героя
             la, lb = dict(heromodel.item_layers(old, sid)), heromodel.item_layers(new, sid)
             for p, _ in leave:
                 for layer, v in heromodel.item_layers(p, sid).items():
                     la[layer] = la.get(layer, 0) + v
+            if arrive:
+                lb = dict(lb)
+                for p, _ in arrive:
+                    for layer, v in heromodel.item_layers(p, sid).items():
+                        lb[layer] = lb.get(layer, 0) + v
             scarce = rares[sid] if sid in rares else rares.setdefault(sid, is_rare(where, sid, slot))
             # порог автора, который берёт только одна из вещей (из нескольких таких — самый высокий)
             crossed = max((m for m in floors.get(sid, ()) if (a >= m) != (b >= m)), default=None)
@@ -1669,7 +1752,7 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                 # задание 15, А: броня — тем, что она делает на уровне героя: прирост оценочного снижения физического урона
                 # (пункты процента) мерой пунктов сопротивления на этом слоте; вся броня героя до и после
                 da, db = hit_reduction(st, ha, hero['level']), hit_reduction(st, hb, hero['level'])
-                ru = res_unit(where, slot, ilvl)
+                ru = slot_measure(None, res_unit(where, slot, ilvl))
                 if da is not None and db is not None and ru:
                     useful, eff_unit = db - da, ru
                     # на странице — как в окне персонажа: проценты, округлённые вверх; вес — по неокруглённым
@@ -1679,7 +1762,9 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             # лучший один аффикс на такой базе (own_unit). Данных о таких аффиксах нет — доля этого стата
             # у героя со всех вещей.
             own = _own(st, old, new)
-            unit = own_measure(sid) if own else unit_of(where, sid, slot, ilvl)
+            unit = slot_measure(sid, own_measure(sid) if own else unit_of(where, sid, slot, ilvl))
+            if st.get('granted'):
+                unit = 1        # уровень дарованного умения: каждый уровень — разница (у умения ~15% его урона)
             if model and cap is None and ha is not None:
                 # та же мера в числах героя: лучший плоский аффикс — с «увеличениями» героя (и вещи этого класса, если
                 # стат — её собственное число), лучший процент на этом слоте — от плоской суммы героя, лучшее «больше»
@@ -1687,8 +1772,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                 # множитель); больший из них
                 t = tot_now[sid]
                 factor = t['mult'] * ((1 + t['from'].get(cls_new or cls_old, 0) / 100.0) if own else 1)
-                top_pct = inc_unit(where, sid, slot, ilvl)
-                top_more = more_unit(where, sid, slot, ilvl)
+                top_pct = slot_measure(None, inc_unit(where, sid, slot, ilvl))
+                top_more = slot_measure(None, more_unit(where, sid, slot, ilvl))
                 cands = [x for x in ((unit or 0) * factor, (top_pct or 0) * t['flat'] * t['more'] / 100.0,
                                      (top_more or 0) * t['flat'] * t['mult'] / 100.0) if x > 0]
                 unit = max(cands) if cands else None
@@ -1811,6 +1896,10 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             # наибольшим вкладом на стороне ответа; шапка окна пишет «решает <стат>»
             'by': by if verdict in ('better', 'worse') else None,
             'worn': {'name': entry['item'].get('name'), 'base': entry['item'].get('base')} if entry else None}
+    if share:
+        # доля бонусов второй руки, с которой посчитаны числа героя (hands.shares: фокус при посохе — «Орудия власти»):
+        # {id исключения рук, v — доля}; окно говорит о ней строкой
+        res['share'] = {'id': share[2], 'v': share[0]}
     if raw is not None:
         # строки по статам — для сравнений «от этого предмета» (prior); только у сравнений крафта
         res['_raw'] = {'lines': raw, 'ref': (entry or {}).get('item'), 'them': them}

@@ -320,8 +320,10 @@ def visit(dt, port, url, kind):
     dt.call('Page.navigate', url='http://127.0.0.1:%d%s' % (port, url))
     ok = False
     # окно поверх игры готово, когда в нём есть текст; у счётчика опыта он бывает коротким: «91% → 100%» и «здесь» —
-    # 15–17 знаков (порог «больше 20» 11.12.2026 дал «страница не готова» на каждом таком шаге)
+    # 15–17 знаков (порог «больше 20» 11.12.2026 дал «страница не готова» на каждом таком шаге), а на картах в зоне не по
+    # камню — одно число, «64%» (core.xp_maps): счётчик готов, когда он нарисован (#xpc)
     ready = hp.READY if kind in ('play', 'review', 'craft', 'admin') else \
+        "document.readyState === 'complete' && !!document.querySelector('#xpc')" if kind == 'xp' else \
         "document.readyState === 'complete' && !!document.querySelector('#app') && (document.body.innerText || '').trim().length > 5"
     for _ in range(80):
         dt.pump(0.25)

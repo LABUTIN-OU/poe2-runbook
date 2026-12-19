@@ -2,6 +2,7 @@
   "statNames": {
     "minion_level": ["Stufe der Kreaturen-Fertigkeiten", "Kreaturen"],
     "spirit": ["Wille", "Wille"],
+    "skill_level": ["Stufe der gewährten Fertigkeit", "Gewährte Fertigkeit"],
     "weapon_elem": ["Hinzugefügter Elementarschaden der Waffe", "Elementarschaden"],
     "ally_damage": ["Schaden von Verbündeten in Präsenz", "Präsenzschaden"],
     "ally_crit": ["Kritischer Schadensbonus von Verbündeten in Präsenz", "Präsenz-Krit"],

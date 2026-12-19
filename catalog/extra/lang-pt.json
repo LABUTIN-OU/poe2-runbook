@@ -2,6 +2,7 @@
   "statNames": {
     "minion_level": ["Nível das Habilidades de Lacaios", "Lacaios"],
     "spirit": ["Espírito", "Espírito"],
+    "skill_level": ["Nível da Habilidade Concedida", "Habilidade Concedida"],
     "weapon_elem": ["Dano Elemental Adicional da Arma", "Dano elemental"],
     "ally_damage": ["Dano de Aliados na sua Presença", "Dano na Presença"],
     "ally_crit": ["Bônus de Dano Crítico de Aliados na sua Presença", "Crítico na Presença"],

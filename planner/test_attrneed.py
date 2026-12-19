@@ -355,18 +355,28 @@ class GuideTest(unittest.TestCase):
         self.assertIn(('bad', 'Дерево «Раннее»: узлов «Характеристика» без назначенного атрибута — 1; в счёт атрибутов они не идут'), tree(bare))
         first = dict(plan, stages=[dict(plan['stages'][0], tree=None), plan['stages'][1]])
         self.assertEqual(tree(first)[0], ('bad', 'Этап «Начало» не назвал версию дерева — до первого этапа с деревом атрибуты считаются без него'))
-        # атлас есть только на картах: этап, начатый до карт, версию атласа не называет; этап на картах — называет
-        late = ('bad', 'Этап «%s» начинается до карт, а атлас есть только на картах — версию атласа называет этап, '
-                       'который начинается на картах')
+        # атлас есть только на картах: версия атласа этапа действует с его первого шага на картах — назвать её может
+        # этап, который доходит до карт, где бы он ни начался; этап, который кончается до карт, — нет
+        late = ('bad', 'Этап «%s» кончается до карт, а атлас есть только на картах — версию атласа называет этап, '
+                       'который доходит до карт')
+        atlas_of = lambda p: [f for f in tree(p) if 'атлас' in f[1]]                  # noqa: E731
         atl = dict(plan, atlas={'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': []}]},
                    stages=[dict(plan['stages'][0], atlas='a1'), plan['stages'][1]])
-        self.assertIn((late[0], late[1] % 'Начало'), tree(atl))
-        # шаг «maps» маршрута — по уровню зоны (этап карт)
+        self.assertEqual(atlas_of(atl), [(late[0], late[1] % 'Начало')])
+        # «Конец» начат в кампании («Пустыня») и идёт до шага «maps» (по уровню зоны — этап карт): атлас у него есть
+        self.assertEqual(atlas_of(dict(atl, stages=[plan['stages'][0], dict(plan['stages'][1], atlas='a1')])), [])
+        # один этап на весь забег — с начала до карт: тоже
+        self.assertEqual(atlas_of(dict(atl, stages=[dict(plan['stages'][0], atlas='a1')])), [])
+        # этап, начатый на картах, — тоже; этап перед ним кончается до карт
         maps = dict(atl, stages=[plan['stages'][0], plan['stages'][1], {'id': 'm', 'from': 'maps', 'name': 'Карты', 'atlas': 'a1'}])
-        self.assertEqual([f for f in tree(maps) if 'атлас' in f[1]], [])
-        # маршрут без карт — атласа нет нигде, даже у последнего этапа
+        self.assertEqual(atlas_of(maps), [])
+        self.assertEqual(atlas_of(dict(maps, stages=[maps['stages'][0], dict(maps['stages'][1], atlas='a1'), maps['stages'][2]])),
+                         [(late[0], late[1] % 'Конец')])
+        # маршрут без шагов карт: этап последнего шага доходит до карт — забег идёт дальше маршрута; этап перед ним — нет
         bare = dict(atl, steps=plan['steps'][:-1], stages=[plan['stages'][0], dict(plan['stages'][1], atlas='a1')])
-        self.assertIn((late[0], late[1] % (plan['stages'][1].get('name') or plan['stages'][1]['id'])), tree(bare))
+        self.assertEqual(atlas_of(bare), [])
+        self.assertEqual(atlas_of(dict(bare, stages=[dict(plan['stages'][0], atlas='a1'), plan['stages'][1]])),
+                         [(late[0], late[1] % 'Начало')])
         # узел атласа с выбором без варианта в версии, которую назвал этап, — несделанный выбор; у черновика — не судим
         ageo = {'kind': {'c1': treeplan.CHOICE, 'c2': treeplan.CHOICE, 'p1': 2}}
         chosen = dict(maps, atlas={'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'p1'}, {'id': 'c1', 'opt': 2}, {'id': 'c2'}]}]})

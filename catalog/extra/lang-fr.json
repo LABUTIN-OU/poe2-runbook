@@ -2,6 +2,7 @@
   "statNames": {
     "minion_level": ["Niveau des Aptitudes de créature", "Créatures"],
     "spirit": ["Esprit", "Esprit"],
+    "skill_level": ["Niveau de l'Aptitude octroyée", "Aptitude octroyée"],
     "weapon_elem": ["Dégâts élémentaires ajoutés de l'arme", "Dégâts élém."],
     "ally_damage": ["Dégâts des Alliés en votre Présence", "Dégâts en Présence"],
     "ally_crit": ["Bonus de dégâts critiques des Alliés en votre Présence", "Crit. en Présence"],

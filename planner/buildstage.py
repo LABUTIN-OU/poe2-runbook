@@ -89,6 +89,22 @@ def per_step(plan):
     return out
 
 
+def on_maps(plan, end_at):
+    """Номера этапов, которые доходят до карт: действуют хотя бы на одном шаге с end_at и дальше (end_at — первый шаг
+    на картах, core.endgame_from; None — карт в маршруте нет). Этап, что действует на последнем шаге маршрута, доходит
+    всегда: забег идёт и дальше маршрута, на карты. Атлас есть только на картах (факт игры): версия атласа этапа
+    действует с его первого шага на картах — назвать её может только такой этап. Маршрута нет — где карты, не видно:
+    доходят все."""
+    stages = plan.get('stages') or []
+    by = per_step(plan)
+    if not stages or not by:
+        return set(range(len(stages)))
+    out = {by[-1]}
+    if end_at is not None:
+        out.update(by[end_at:])
+    return out
+
+
 def number(plan, pos):
     """Номер этапа на шаге pos (None — забег ещё не начат: первый этап). None — этапов нет."""
     stages = plan.get('stages') or []

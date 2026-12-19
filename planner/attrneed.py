@@ -215,13 +215,9 @@ def support_need(rules, count):
 
 
 def item_skill_level(rules, ilvl):
-    """Уровень умения, которое даёт предмет такого уровня (rules.itemSkillLevel — младший уровень предмета для уровня
-    умения N): старший из тех, чей младший уровень не выше. None — таблицы нет или уровень не известен."""
-    table = (rules or {}).get('itemSkillLevel') or []
-    if not table or not isinstance(ilvl, int) or isinstance(ilvl, bool):
-        return None
-    got = [n for n, lo in enumerate(table, 1) if isinstance(lo, int) and lo <= ilvl]
-    return got[-1] if got else None
+    """Уровень умения, которое даёт предмет такого уровня — gamedata.item_skill_level (одно знание: им же меряет и стат
+    «Уровень дарованного умения»)."""
+    return gamedata.item_skill_level(rules, ilvl)
 
 
 def zone_reach(cat, steps):

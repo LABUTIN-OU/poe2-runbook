@@ -1,0 +1,563 @@
+{
+ "set": "1.0.0.5",
+ "game": "1.0.0.5",
+ "sizes": [
+  "360",
+  "112"
+ ],
+ "quality": 80,
+ "method": 4,
+ "bosses": {
+  "bloated-miller": [
+   "bloated-miller"
+  ],
+  "beira-of-the-rotten-pack": [
+   "beira-of-the-rotten-pack"
+  ],
+  "rust-king": [
+   "rust-king"
+  ],
+  "rotten-druid": [
+   "rotten-druid"
+  ],
+  "draven": [
+   "draven"
+  ],
+  "asinia": [
+   "asinia"
+  ],
+  "lachlann-of-endless-lament": [
+   "lachlann-of-endless-lament"
+  ],
+  "crowbell": [
+   "crowbell"
+  ],
+  "executioner": [
+   "executioner"
+  ],
+  "king-in-the-mists": [
+   "king-in-the-mists"
+  ],
+  "candlemass": [
+   "candlemass"
+  ],
+  "count-geonor": [
+   "count-geonor"
+  ],
+  "rathbreaker": [
+   "rathbreaker"
+  ],
+  "rudja": [
+   "rudja"
+  ],
+  "balbala": [
+   "balbala"
+  ],
+  "jamanra": [
+   "jamanra"
+  ],
+  "rattlecage": [
+   "rattlecage"
+  ],
+  "ekbab": [
+   "ekbab"
+  ],
+  "kabala": [
+   "kabala"
+  ],
+  "ninth-treasure-of-keth": [
+   "ninth-treasure-of-keth"
+  ],
+  "azarian": [
+   "azarian"
+  ],
+  "zalmarath": [
+   "zalmarath"
+  ],
+  "tor-gul": [
+   "tor-gul"
+  ],
+  "rootdredge": [
+   "rootdredge"
+  ],
+  "mighty-silverfist": [
+   "mighty-silverfist"
+  ],
+  "xyclucian": [
+   "xyclucian"
+  ],
+  "blackjaw": [
+   "blackjaw"
+  ],
+  "zicoatl": [
+   "zicoatl"
+  ],
+  "ignagduk": [
+   "ignagduk"
+  ],
+  "queen-of-filth": [
+   "queen-of-filth"
+  ],
+  "ketzuli": [
+   "ketzuli"
+  ],
+  "viper-napuatzi": [
+   "viper-napuatzi"
+  ],
+  "doryani": [
+   "doryani"
+  ],
+  "great-white-one": [
+   "great-white-one"
+  ],
+  "clawcrunch": [
+   "clawcrunch"
+  ],
+  "diamora": [
+   "diamora"
+  ],
+  "prisoner": [
+   "prisoner"
+  ],
+  "scourge-of-the-skies": [
+   "scourge-of-the-skies"
+  ],
+  "captain-hartlin": [
+   "captain-hartlin"
+  ],
+  "omniphobia": [
+   "omniphobia"
+  ],
+  "yama-the-white": [
+   "yama-the-white"
+  ],
+  "krutog": [
+   "krutog"
+  ],
+  "torvian": [
+   "torvian"
+  ],
+  "benedictus": [
+   "benedictus"
+  ],
+  "tavakai": [
+   "tavakai"
+  ],
+  "jamanra-the-abomination": [
+   "jamanra-the-abomination"
+  ],
+  "devourer": [
+   "devourer"
+  ],
+  "brambleghast": [
+   "brambleghast"
+  ],
+  "areagne": [
+   "areagne"
+  ],
+  "cultivated-grove": [
+   "cultivated-grove"
+  ],
+  "vargir-the-feral-mutt": [
+   "vargir-the-feral-mutt"
+  ],
+  "lim-the-impaler": [
+   "lim-the-impaler"
+  ],
+  "ranbu-the-pale-shaman": [
+   "ranbu-the-pale-shaman",
+   "ranbu-the-pale-shaman-2"
+  ],
+  "narag-of-the-vile-word": [
+   "narag-of-the-vile-word"
+  ],
+  "noxious-behemoth": [
+   "noxious-behemoth"
+  ],
+  "mektul": [
+   "mektul"
+  ],
+  "blind-beast": [
+   "blind-beast"
+  ],
+  "mimbok": [
+   "mimbok"
+  ],
+  "magmanore": [
+   "magmanore",
+   "magmanore-2"
+  ],
+  "odyg": [
+   "odyg"
+  ],
+  "ursea": [
+   "ursea"
+  ],
+  "vermin-lord": [
+   "vermin-lord"
+  ],
+  "profane-colossus": [
+   "profane-colossus"
+  ],
+  "thrax": [
+   "thrax"
+  ],
+  "phanos": [
+   "phanos"
+  ],
+  "caelus": [
+   "caelus"
+  ],
+  "siro": [
+   "siro"
+  ],
+  "paulius": [
+   "paulius"
+  ],
+  "nero": [
+   "nero"
+  ],
+  "magnus": [
+   "magnus"
+  ],
+  "lumerius": [
+   "lumerius"
+  ],
+  "armando": [
+   "armando"
+  ],
+  "heart-of-the-blight": [
+   "heart-of-the-blight"
+  ],
+  "asala": [
+   "asala"
+  ],
+  "doryani-the-prodigium": [
+   "doryani-the-prodigium"
+  ],
+  "tavakai-the-ngakuramakoi": [
+   "tavakai-the-ngakuramakoi"
+  ],
+  "oriana": [
+   "oriana"
+  ],
+  "beast": [
+   "beast"
+  ],
+  "vessel-of-kulemak": [
+   "vessel-of-kulemak"
+  ],
+  "xesht": [
+   "xesht"
+  ],
+  "raven-trickster": [
+   "raven-trickster"
+  ],
+  "arbiter-of-divinity": [
+   "arbiter-of-divinity"
+  ],
+  "aberration": [
+   "aberration"
+  ],
+  "arbiter-of-ash": [
+   "arbiter-of-ash"
+  ],
+  "bodach": [
+   "bodach"
+  ],
+  "saphira": [
+   "saphira"
+  ],
+  "ignatia": [
+   "ignatia"
+  ],
+  "gelida": [
+   "gelida"
+  ],
+  "incarnation-of-death": [
+   "incarnation-of-death"
+  ],
+  "acheron": [
+   "acheron"
+  ],
+  "akthi": [
+   "akthi"
+  ],
+  "anundr": [
+   "anundr"
+  ],
+  "queen-of-filth-map": [
+   "queen-of-filth-map"
+  ],
+  "margot": [
+   "margot"
+  ],
+  "gressor-kul": [
+   "gressor-kul"
+  ],
+  "morwyn": [
+   "morwyn"
+  ],
+  "yaota": [
+   "yaota"
+  ],
+  "veynar": [
+   "veynar"
+  ],
+  "viper-napuatzi-map": [
+   "viper-napuatzi-map"
+  ],
+  "chetza": [
+   "chetza"
+  ],
+  "gorian": [
+   "gorian"
+  ],
+  "black-crow": [
+   "black-crow"
+  ],
+  "grudgelash": [
+   "grudgelash"
+  ],
+  "valentino": [
+   "valentino"
+  ],
+  "ravenous-fang": [
+   "ravenous-fang"
+  ],
+  "morvak": [
+   "morvak"
+  ],
+  "core-of-the-blight": [
+   "core-of-the-blight"
+  ],
+  "zahmir": [
+   "zahmir"
+  ],
+  "bahlak": [
+   "bahlak"
+  ],
+  "hask": [
+   "hask"
+  ],
+  "diamora-song-of-death": [
+   "diamora-song-of-death"
+  ],
+  "netor": [
+   "netor"
+  ],
+  "brakkus": [
+   "brakkus"
+  ],
+  "remius": [
+   "remius"
+  ],
+  "tierney": [
+   "tierney"
+  ],
+  "volkhar": [
+   "volkhar"
+  ],
+  "meltwax": [
+   "meltwax"
+  ],
+  "fungus-behemoth": [
+   "fungus-behemoth"
+  ],
+  "varloch": [
+   "varloch"
+  ],
+  "avelyne": [
+   "avelyne"
+  ],
+  "lord-of-the-pit": [
+   "lord-of-the-pit"
+  ],
+  "oloton": [
+   "oloton"
+  ],
+  "ultor": [
+   "ultor"
+  ],
+  "trividon": [
+   "trividon"
+  ],
+  "aurelian": [
+   "aurelian"
+  ],
+  "malgor": [
+   "malgor"
+  ],
+  "vastweld": [
+   "vastweld"
+  ],
+  "pirasha": [
+   "pirasha"
+  ],
+  "thraeven": [
+   "thraeven"
+  ],
+  "rattlecage-the-earthbreaker": [
+   "rattlecage-the-earthbreaker"
+  ],
+  "rootgrasp": [
+   "rootgrasp"
+  ],
+  "zar-wali": [
+   "zar-wali"
+  ],
+  "frostborn-fiend": [
+   "frostborn-fiend"
+  ],
+  "sandstrider": [
+   "sandstrider"
+  ],
+  "karash": [
+   "karash"
+  ],
+  "vorrik": [
+   "vorrik"
+  ],
+  "riona": [
+   "riona"
+  ],
+  "micata": [
+   "micata"
+  ],
+  "phya": [
+   "phya"
+  ],
+  "phyx": [
+   "phyx"
+  ],
+  "tycho": [
+   "tycho"
+  ],
+  "ishtaroth": [
+   "ishtaroth"
+  ],
+  "serath": [
+   "serath"
+  ],
+  "tetzcatl": [
+   "tetzcatl"
+  ],
+  "heinous-violation": [
+   "heinous-violation"
+  ],
+  "precursor-displacer": [
+   "precursor-displacer"
+  ],
+  "precursor-extractor": [
+   "precursor-extractor"
+  ],
+  "elvara": [
+   "elvara"
+  ],
+  "rael": [
+   "rael"
+  ],
+  "thariel": [
+   "thariel"
+  ],
+  "zekoa": [
+   "zekoa"
+  ],
+  "brughor": [
+   "brughor"
+  ],
+  "syvora": [
+   "syvora"
+  ],
+  "gozen": [
+   "gozen"
+  ],
+  "caedron": [
+   "caedron"
+  ],
+  "rabid-king": [
+   "rabid-king"
+  ],
+  "manassa": [
+   "manassa"
+  ],
+  "yama-the-white-map": [
+   "yama-the-white-map"
+  ],
+  "shackled-horror": [
+   "shackled-horror"
+  ],
+  "bone-colossus": [
+   "bone-colossus"
+  ],
+  "brakka": [
+   "brakka"
+  ],
+  "tonqui": [
+   "tonqui"
+  ],
+  "stormgore-the-guardian": [
+   "stormgore-the-guardian"
+  ],
+  "benedictus-first-herald-of-utopia": [
+   "benedictus-first-herald-of-utopia"
+  ],
+  "jamanra-the-abomination-map": [
+   "jamanra-the-abomination-map"
+  ],
+  "count-geonor-map": [
+   "count-geonor-map"
+  ],
+  "geonor": [
+   "geonor"
+  ],
+  "manoki": [
+   "manoki"
+  ],
+  "manoki-the-fevered": [
+   "manoki-the-fevered"
+  ],
+  "manoki-the-defiled": [
+   "manoki-the-defiled"
+  ],
+  "doryani-royal-thaumaturge": [
+   "doryani-royal-thaumaturge"
+  ],
+  "doryanis-triumph": [
+   "doryanis-triumph"
+  ],
+  "torrek-of-the-drowned-fleet": [
+   "torrek-of-the-drowned-fleet"
+  ],
+  "precursor-separator": [
+   "precursor-separator"
+  ],
+  "precursor-refiner": [
+   "precursor-refiner"
+  ],
+  "gulzal": [
+   "gulzal"
+  ],
+  "ytzara": [
+   "ytzara"
+  ],
+  "maztli": [
+   "maztli"
+  ],
+  "raynor": [
+   "raynor"
+  ],
+  "connal": [
+   "connal"
+  ],
+  "murtagh": [
+   "murtagh"
+  ],
+  "colm": [
+   "colm"
+  ]
+ },
+ "none": {
+  "mad-butcher": "Mad Butcher: no id of the game"
+ }
+}

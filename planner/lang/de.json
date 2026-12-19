@@ -462,7 +462,6 @@
   "цель «%s»: нужно название": "Ziel „%s“: Ein Name ist nötig",
   "цель «%s»: нет цели «%s» (%s)": "Ziel „%s“: kein Ziel „%s“ (%s)",
   "цель «%s»: камень поддержки и уровень камня живут при умении": "Ziel „%s“: Unterstützungsgemme und Gemmenstufe gehören zu einer Fertigkeit",
-  "цель «%s»: заметки у умения, камня поддержки и уровня камня нет": "Ziel „%s“: Fertigkeit, Unterstützungsgemme und Gemmenstufe haben keine Notiz",
   "цель «%s»: уровень камня — число, а id ступени — gem<уровень>-<умение>": "Ziel „%s“: Eine Gemmenstufe ist eine Zahl, die id des Eintrags ist gem<Stufe>-<Fertigkeit>",
   "цель «%s»: цели по стату нужны слот, стат и число «от»": "Ziel „%s“: Ein Stat-Ziel braucht Slot, Stat und eine Zahl „ab“",
   "цель «%s»: у слота нет периода %s": "Ziel „%s“: Der Slot hat keinen Zeitraum %s",
@@ -1079,13 +1078,8 @@
   "Что о базе знает игра. Это справка: автор её не выбирает": "Was das Spiel über die Basis weiß. Nur zur Info: Der Autor wählt das nicht",
   "Раньше этого шага предмет не ищут: на странице «Игра» он помечен «позже»": "Vor diesem Schritt wird der Gegenstand nicht gesucht: Die Seite „Spiel“ markiert ihn mit „später“",
   "падает с уровня зоны": "droppt ab Gebietsstufe",
-  "Заметка": "Notiz",
-  "Всплывает при наведении на предмет на странице «Игра»": "Tooltip des Gegenstands auf der Seite „Spiel“",
   "точно удалить предмет?": "Gegenstand wirklich löschen?",
   "Удалить предмет": "Gegenstand löschen",
-  "Подпись": "Beschriftung",
-  "Как цель названа на странице «Игра»: название стата у слота (пусто — как в игре) и значение (само идёт за числом «от»)": "Wie das Ziel auf der Seite „Spiel“ heißt: Stat-Name am Slot (leer — wie im Spiel) und Wert (folgt von selbst der Zahl „ab“)",
-  "Всплывает при наведении на цель на странице «Игра»": "Tooltip des Ziels auf der Seite „Spiel“",
   "точно удалить стат?": "Stat wirklich löschen?",
   "Удалить стат": "Stat löschen",
   "С какого шага в слоте начинают носить другое: предметы меняют по одному, поэтому периоды у каждого слота свои": "Ab welchem Schritt im Slot etwas anderes getragen wird: Gegenstände wechselt man einzeln, darum hat jeder Slot eigene Zeiträume",
@@ -1203,9 +1197,9 @@
   "-й из {0} больших ·": ". von {0} großen ·",
   "узел № {0} из": "Knoten Nr. {0} von",
   "в дереве «{0}»:": "im Baum „{0}“:",
-  "этап начинается до карт — атласа там нет": "die Etappe beginnt vor den Karten — dort gibt es keinen Atlas",
+  "этап кончается до карт — атласа на нём нет": "die Etappe endet vor den Karten — auf ihr gibt es keinen Atlas",
   "этапа на картах нет — заведите его на вкладке «Этапы»: атлас есть только на картах": "keine Etappe beginnt auf den Karten — lege eine im Tab „Etappen“ an: Den Atlas gibt es nur auf den Karten",
-  "Этап «%s» начинается до карт, а атлас есть только на картах — версию атласа называет этап, который начинается на картах": "Etappe „%s“ beginnt vor den Karten, den Atlas gibt es aber nur auf den Karten — eine Atlasversion nennt eine Etappe, die auf den Karten beginnt",
+  "Этап «%s» кончается до карт, а атлас есть только на картах — версию атласа называет этап, который доходит до карт": "Etappe „%s“ endet vor den Karten, den Atlas gibt es aber nur auf den Karten — eine Atlasversion nennt eine Etappe, die bis zu den Karten reicht",
   "· атрибут не выбран": "· kein Attribut gewählt",
   "· взят вариант": "· Option genommen:",
   "· вариант не выбран": "· keine Option gewählt",
@@ -2567,6 +2561,7 @@
   "Флакон не посчитан: %s": "Fläschchen nicht berechnet: %s",
   "как база: %s %s → %s": "als Basis: %s %s → %s",
   "базу|базы|баз": "Basis|Basen",
-  "База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт": "Die Basis ist besser, aber die Modifikatoren des getragenen Gegenstands wiegen schwerer: Anlegen lohnt nicht, als Crafting-Basis aufheben"
+  "База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт": "Die Basis ist besser, aber die Modifikatoren des getragenen Gegenstands wiegen schwerer: Anlegen lohnt nicht, als Crafting-Basis aufheben",
+  "{0}: герою — {1}% бонусов второй руки": "{0}: der Held erhält {1}% der Boni der Nebenhand"
  }
 }

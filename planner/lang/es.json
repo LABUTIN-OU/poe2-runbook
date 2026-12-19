@@ -462,7 +462,6 @@
   "цель «%s»: нужно название": "objetivo «%s»: falta el nombre",
   "цель «%s»: нет цели «%s» (%s)": "objetivo «%s»: no existe el objetivo «%s» (%s)",
   "цель «%s»: камень поддержки и уровень камня живут при умении": "objetivo «%s»: una gema de asistencia y un nivel de gema pertenecen a una habilidad",
-  "цель «%s»: заметки у умения, камня поддержки и уровня камня нет": "objetivo «%s»: una habilidad, una gema de asistencia y un nivel de gema no llevan nota",
   "цель «%s»: уровень камня — число, а id ступени — gem<уровень>-<умение>": "objetivo «%s»: un nivel de gema es un número, y el id del escalón es gem<nivel>-<habilidad>",
   "цель «%s»: цели по стату нужны слот, стат и число «от»": "objetivo «%s»: un objetivo de estadística necesita espacio, estadística y número «desde»",
   "цель «%s»: у слота нет периода %s": "objetivo «%s»: el espacio no tiene el periodo %s",
@@ -1079,13 +1078,8 @@
   "Что о базе знает игра. Это справка: автор её не выбирает": "Lo que el juego sabe de la base. Es información de referencia: el autor no la elige",
   "Раньше этого шага предмет не ищут: на странице «Игра» он помечен «позже»": "Antes de este paso el objeto no se busca: la página «Juego» lo marca «después»",
   "падает с уровня зоны": "cae desde nivel de área",
-  "Заметка": "Nota",
-  "Всплывает при наведении на предмет на странице «Игра»": "Aparece al pasar el ratón sobre el objeto en la página «Juego»",
   "точно удалить предмет?": "¿seguro que eliminas el objeto?",
   "Удалить предмет": "Eliminar objeto",
-  "Подпись": "Etiqueta",
-  "Как цель названа на странице «Игра»: название стата у слота (пусто — как в игре) и значение (само идёт за числом «от»)": "Cómo se llama el objetivo en la página «Juego»: el nombre de la estadística en el espacio (vacío — como en el juego) y el valor (va solo tras el número «desde»)",
-  "Всплывает при наведении на цель на странице «Игра»": "Aparece al pasar el ratón sobre el objetivo en la página «Juego»",
   "точно удалить стат?": "¿seguro que eliminas la estadística?",
   "Удалить стат": "Eliminar estadística",
   "С какого шага в слоте начинают носить другое: предметы меняют по одному, поэтому периоды у каждого слота свои": "Desde qué paso se lleva otra cosa en el espacio: los objetos se cambian de uno en uno, así que cada espacio tiene sus propios periodos",
@@ -1203,9 +1197,9 @@
   "-й из {0} больших ·": ".º de {0} grandes ·",
   "узел № {0} из": "nodo n.º {0} de",
   "в дереве «{0}»:": "en el árbol «{0}»:",
-  "этап начинается до карт — атласа там нет": "la etapa empieza antes de los mapas — allí no hay atlas",
+  "этап кончается до карт — атласа на нём нет": "la etapa termina antes de los mapas — en ella no hay atlas",
   "этапа на картах нет — заведите его на вкладке «Этапы»: атлас есть только на картах": "no hay etapa en los mapas — créala en la pestaña «Etapas»: el atlas solo existe en los mapas",
-  "Этап «%s» начинается до карт, а атлас есть только на картах — версию атласа называет этап, который начинается на картах": "La etapa «%s» empieza antes de los mapas, pero el atlas solo existe en los mapas — la versión del atlas la indica una etapa que empieza en los mapas",
+  "Этап «%s» кончается до карт, а атлас есть только на картах — версию атласа называет этап, который доходит до карт": "La etapa «%s» termina antes de los mapas, pero el atlas solo existe en los mapas — la versión del atlas la indica una etapa que llega a los mapas",
   "· атрибут не выбран": "· sin atributo elegido",
   "· взят вариант": "· opción asignada:",
   "· вариант не выбран": "· sin opción elegida",
@@ -2567,6 +2561,7 @@
   "Флакон не посчитан: %s": "Frasco no calculado: %s",
   "как база: %s %s → %s": "como base: %s %s → %s",
   "базу|базы|баз": "base|bases",
-  "База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт": "La base es mejor, pero pesan más los modificadores del objeto equipado: no hace falta equiparlo, guárdalo para fabricar"
+  "База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт": "La base es mejor, pero pesan más los modificadores del objeto equipado: no hace falta equiparlo, guárdalo para fabricar",
+  "{0}: герою — {1}% бонусов второй руки": "{0}: el héroe recibe el {1}% de las bonificaciones de la mano secundaria"
  }
 }

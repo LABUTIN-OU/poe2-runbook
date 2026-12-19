@@ -424,6 +424,13 @@ details.bz details.bz[open]{border-color:var(--line)}
 .sec.plan.bz > summary .sh{flex:none}
 /* имя боя — целиком: длинное (тройка Маноки по-немецки) переносится внутри своей ячейки; счёт — одной строкой, не сжимается */
 .bz-who{flex:0 1 auto;min-width:0;color:var(--text);font-weight:600}
+/* имя босса — не уже, чем нужно для двух строк (ширину ставит страница: bzWho), места больше — шире, до одной строки;
+   счёт рядом не входит — уходит под строку целиком, одной строкой (правка ведущей 2026-12-19: «Актхи, Последнее жало и
+   Анундр, песчаный червь» стояло узкой колонкой в семь строк). Имя, уровень и счёт — в своей ячейке строки (bzWhoCell):
+   перенесённый счёт начинается под именем, после картинок, а не от края строки (правка после дополнения 1) */
+.bz-who.bz-two{flex-grow:1;max-width:max-content}
+.bz-whoc{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;column-gap:10px;row-gap:4px;min-width:0}
+.bz-off .bz-whoc{align-items:baseline}
 .bz-cnt{flex:none;color:var(--text);white-space:nowrap}
 /* счёт тира (имени боя в строке нет) — при нехватке места переносится внутри своей ячейки: «с одного удара убьют … ·
    могут убить ещё …» с числом без камня на длинных языках шире строки карточки камня */
@@ -532,6 +539,46 @@ button.pk-row.bz-fr{display:grid;padding:5px 10px;font-size:13px}
 .bz-tier.cur{background:rgba(255,255,255,.035)}
 /* одноимённые карты — биомы серой строкой под названием, в одну строку (как уточнение в списках «Крафта») */
 .bz-frm{display:block;font-size:12px;font-weight:normal;color:var(--muted);white-space:nowrap}
+/* Картинка босса — прямо перед его именем (снимок модели игры: catalog/boss_pics.py; картинка есть не у каждого — нет её,
+   строка как была, без пустого места). Под ней мягкая подсветка: тёмные боссы читаются на тёмном фоне. 56 px — строка боя
+   с именем («Босс карты», «Босс зоны», «Удары»), 40 — строки карт (у пары — две рядом) и строка босса карты над игрой (в
+   свёрнутом списке в одну строку — 24, внутри строки). Классы — с приставкой bzpic */
+.bzpic{display:inline-flex;flex:none;align-items:center;vertical-align:middle}
+.bzpic img{display:block;flex:none;object-fit:contain;border-radius:6px;
+  background:radial-gradient(closest-side at 50% 58%,rgba(214,220,235,.16),rgba(214,220,235,.05) 70%,rgba(214,220,235,0))}
+.bzpic img + img{margin-left:-4px}
+.bzpic.bzpic-56{margin:0 10px 0 2px}
+.bzpic-56 img{width:56px;height:56px}
+.bzpic-40 img{width:40px;height:40px}
+.bzpic-24 img{width:24px;height:24px}
+.bz-off:has(.bzpic),.bz-fr:has(.bzpic){align-items:center}
+/* колонка босса строки карты: картинка (у пары — две) и имя; длинное имя переносится внутри своей колонки */
+.bz-frb.bzpic-c{display:flex;align-items:center;gap:6px}
+.bz-frb.bzpic-c > span:last-child{min-width:0}
+/* Кадр босса в развёрнутых ударах (задание work/bestiary/TASK-boss-big-picture-2026-12-19.md, макет 3; слова автора
+   2026-12-19: «чтобы текст начинался наровне со словом физический, чтобы картинка как бы визуально была в колонке с
+   названиями ударов»): голова тела боя — на сетке строки удара (колонка названий --bzr, зазор 12, отступ 2). Кадр — в
+   колонке названий, квадрат не больше 180 точек (колонка уже — по её ширине); текст о боссе — с колонки типа урона.
+   Картинка — снимок набора 512 как есть: фигура во всю высоту кадра, ноги на нижнем крае, у пары и тройки — каждая в
+   своей доле кадра; подсветка — как у кадра страницы босса на сайте. Картинки 512 нет — голова как была, без кадра */
+.bz-top{display:grid;grid-template-columns:var(--bzr,238px) minmax(0,1fr);column-gap:12px;align-items:start;
+  padding:0 2px;margin:4px 0 8px}
+.bz-top-r{min-width:0}
+.bz-top-r > .bz-me{margin-top:0;padding:0}
+.bz-top-r > .bz-note{margin-left:0;margin-right:0}
+.bz-top-r > .bz-def{padding-left:0;padding-right:0}
+.bz-shot{display:flex;align-items:flex-end;justify-content:center;width:min(180px,100%);aspect-ratio:1/1;
+  overflow:hidden;border-radius:12px;box-shadow:0 0 0 1px rgba(255,255,255,.08);
+  background:radial-gradient(closest-side,rgba(127,178,255,.07),transparent 80%),rgba(255,255,255,.025)}
+.bz-shot img{display:block;flex:1 1 0;min-width:0;height:100%;object-fit:contain;object-position:50% 100%}
+/* Пара и тройка (правка ведущей 2026-12-19): каждая фигура — по своей рамке (непрозрачные точки картинки), все одной
+   высоты, ноги на нижнем крае, слева направо в порядке имён, нахлёст — не больше четверти ширины фигуры. Как они стоят,
+   говорит программа (shot_stand): место фигуры в кадре и место картинки 512 в рамке фигуры — в процентах. Кадр
+   группы — той же ширины, высота — по фигурам (aspect-ratio по их высоте), как у одного босса: верх фигуры — у
+   верхнего края кадра, пустой полосы сверху нет (правка ведущей после дополнения 1) */
+.bz-shot.grp{position:relative;display:block}
+.bz-shot.grp .bz-fig{position:absolute;bottom:0;height:100%;overflow:hidden}
+.bz-shot.grp .bz-fig img{position:absolute;max-width:none}
 /* список поверх игры: уровень и счёт у строки босса цветом уровня */
 .bz-ovl{font-style:normal;font-size:12.5px;white-space:nowrap}
 .ovc .bz-ovl{margin-left:4px}
@@ -1610,6 +1657,8 @@ html.ov .ov-hov{filter:brightness(1.35)}
 .ovp.ok{color:var(--ok)}
 .ovp.ok i{width:14px;height:14px;border:0;transform:none;font:700 12px/14px "Segoe UI",system-ui,sans-serif;text-align:center;font-style:normal}
 .ovp.ok i::after{content:"✓"}
+/* строка босса карты с картинкой: раскрытый список — картинка 40, строка выше остальных */
+.ovr.ovpic{height:44px}
 /* Свёрнутый список — одна-две строки над строкой шага (вместе они встают в полосу над полосой опыта, под окнами игры;
    сколько строк — --ovk, говорит программа): по именам дела зоны — квадратик (отмечает игрок), точка (отметит
    программа), ромб (точка перехода); сделанное — зелёным с галочкой, пока не уйдёт. Справа в первой строке числом —
@@ -1631,6 +1680,9 @@ html.ov .ov-hov{filter:brightness(1.35)}
 .ovc.oc-bad i{color:var(--over-text)}
 .ovc.oc-bad i::after{content:"✕"}
 .ovms{float:right;display:flex;align-items:center;gap:12px;height:26px;margin-left:4px;font-size:12.5px;white-space:nowrap}
+/* свёрнутый список в две строки: строка босса карты с картинкой 40 занимает обе (остальное — в число справа); сама она —
+   блок рядом с числом, длинное имя режется многоточием, а не уходит вниз */
+.ovc.oc-pic{display:flex;height:52px;margin-right:0;overflow:hidden}
 .ovm{color:var(--due-text)}
 .ovm.oc-late{color:var(--over-text)}
 .ovl.armed .ovr .ovb{opacity:1}
@@ -1672,6 +1724,8 @@ html.ov-xp #cmp,html.ov-xp #way,html.ov-xp #pts{display:none}
 .xpc .bad{color:var(--over);font-weight:700}
 .xpc .good{color:var(--ok);font-weight:700}
 .xpc .op{font-weight:400;font-size:13px;color:var(--muted)}
+/* на картах — подпись тира у числа («T1 95% → T2 100%»): обычным начертанием, число остаётся главным */
+.xpc .xtl,.zchip.xp .xtl{font-weight:400}
 /* рамка — ответ с одного взгляда: зелёная — лучше всего здесь, жёлтая — плохо дальше, красная — плохо здесь */
 .xpc.grn{border-color:var(--ok);box-shadow:inset 3px 0 0 var(--ok)}
 .xpc.yel{border-color:var(--due);box-shadow:inset 3px 0 0 var(--due)}
@@ -4278,6 +4332,14 @@ function cxWear(row, said) {
 // надетым — дело окна). [html, класс цвета слова]
 // виды ответа найденного предмета, которые рисует блок (надетый и «?» — прежний вид)
 const CX_FOUND = ['wear', 'keep', 'try', 'sell', 'notbetter', 'no', 'insert', 'later', 'inserted'];
+// Доля бонусов второй руки (правило рук: фокус при посохе — «Орудия власти»): числа героя в сравнении посчитаны с ней —
+// тихой строкой под строками ответа (cxBlock: окно и карточка слота; прежняя шапка карточки copyMore — под рунами): узел и
+// сколько процентов бонусов фокуса идёт герою. Доли нет — строки нет. Стоит здесь, вне startPage: её зовут и cxBlock, и copyMore.
+function shareLine(st) {
+  const sh = st && st.share;
+  if (!sh) return '';
+  return `<div class="cpp"><span>${esc(T('{0}: герою — {1}% бонусов второй руки', sh.name || sh.id, Math.round(sh.v * 100)))}</span></div>`;
+}
 function cxBlock(cp, a, ra, o) {
   const [word, cls] = answerWord(a.kind) || ['?', 'a-sell'], row = o.row;
   if (a.kind === 'try') {
@@ -4296,7 +4358,7 @@ function cxBlock(cp, a, ra, o) {
   const body = none + lines.map(ln => cxLine(ln, ra.dec)).join('') + cxBoss(bz);
   return [cxHead(cp, word) + cxWhy(a) + (o.wear || '') + cxHole(ra.hole) +
     (step ? cxStep(step) : '') + (o.slots || '') + cxVs(ra.vs) + (after ? `<div class="cx-sec">${esc(step.caption)}</div>` : '') +
-    (body ? `<div class="plist cmp">${body}</div>` : '') + (ra.offs || []).map(cxOff).join(''), cls];
+    (body ? `<div class="plist cmp">${body}</div>` : '') + (body ? shareLine(st) : '') + (ra.offs || []).map(cxOff).join(''), cls];
 }
 // Блок ответа о надетом (задание 35): слово — что с ним делать; «надето · слот»; средство первой строкой с картинкой и строки
 // ответа о крафте, подписи — своим столбцом. Один на окно надетого (cmpWorn), карточку слота и «Верстак» надетого. a — ответ
@@ -5520,7 +5582,7 @@ function copyHead(cp, row) {
 }
 function copyMore(cp, row) {
   const st = row.st, blind = row.verdict === 'unknown';
-  return wearLine(row) + (blind ? '' : runeLine(st)) + anointLine(cp, row) +
+  return wearLine(row) + (blind ? '' : runeLine(st) + shareLine(st)) + anointLine(cp, row) +
     // при сравнении по статам статы билда стоят строками ниже (одинаковые на обеих вещах не показаны
     // вовсе) — под шапкой остаётся только то, чего билд не ведёт
     statChips(cp.stats, st ? new Set(st.lines.map(l => l.id).concat(st.same || [])) : null);
@@ -7918,24 +7980,88 @@ function bzTimeRows(x) {
 // удары без заголовков групп
 // («убьёт», «может убить», «не убьёт», внутри — по убыванию процента). У боя одна задача — показать сложность и риск
 // (слова автора после 102): «Ваша защита» — совет улучшаться — дело «Крафта», что такое 100% — в подсказке слова уровня
-function bzFightBody(where, x, d) {
-  return `<div class="bz-me"><span class="pact">${esc(where)}</span></div>` +
-    (x && x.lead ? `<p class="sub bz-note">${esc(x.lead)}</p>` : '') + bzDef(d.resist) + bzTimeRows(x) + d.rows.map(bzRow).join('');
+// shots — картинки 512 боссов боя (у каких они есть, говорит программа): есть — голова боя на сетке строки удара, кадр
+// в колонке названий, текст о боссе — с колонки типа урона (макет 3, work/bestiary/boss-picture-big-mock); нет —
+// голова как была
+function bzFightBody(where, x, d, shots, stand) {
+  const head = `<div class="bz-me"><span class="pact">${esc(where)}</span></div>` +
+    (x && x.lead ? `<p class="sub bz-note">${esc(x.lead)}</p>` : '') + bzDef(d.resist) + bzTimeRows(x);
+  const top = (shots || []).length
+    ? `<div class="bz-top">${bzShot(shots, stand)}<div class="bz-top-r">${head}</div></div>` : head;
+  return top + d.rows.map(bzRow).join('');
+}
+// Кадр босса в развёрнутых ударах (слова автора 2026-12-19: «чтобы если забыл босса и не можешь вспомнить увидеть
+// чуть больше деталей»): картинки 512 рядом со значками. Пара и тройка — все фигуры в одном кадре, каждая по своей
+// рамке, одной высоты (правка ведущей 2026-12-19); как они стоят — stand от программы (shot_stand), его нет — каждая
+// в своей доле кадра
+function bzShot(shots, stand) {
+  const img = (s, at) => `<img src="/icons/boss-${esc(s)}-512.webp" alt="" data-hide${at || ''}>`;
+  if (stand && stand.length === shots.length) {
+    // кадр группы — той же ширины, высота — по фигурам (h — их высота в долях ширины кадра), как у одного босса: верх
+    // фигуры — у верхнего края кадра, ноги — у нижнего (правка ведущей после дополнения 1)
+    return `<div class="bz-shot grp" style="aspect-ratio:100/${+stand[0].h}">` + shots.map((s, i) => {
+      const f = stand[i];
+      return `<span class="bz-fig" style="left:${+f.x}%;width:${+f.w}%">` +
+        img(s, ` style="left:${+f.ix}%;top:${+f.iy}%;width:${+f.iw}%;height:${+f.ih}%"`) + '</span>';
+    }).join('') + '</div>';
+  }
+  return '<div class="bz-shot">' + shots.map(s => img(s)).join('') + '</div>';
+}
+// Имя босса в строке складки — не уже, чем нужно для двух строк (правка ведущей 2026-12-19): наименьшая ширина, при
+// которой имя встаёт в две строки (перенос — по пробелам), шрифтом строки — 600 13 px шрифта страницы (у ja / ko / th
+// он свой); места больше — имя шире, до одной строки (CSS .bz-two)
+const bzWhoMem = new Map();
+function bzWho(who) {
+  let w = 0;
+  if (document.body) {
+    const fam = getComputedStyle(document.body).fontFamily, key = fam + '\n' + who;
+    if (!bzWhoMem.has(key)) {
+      const c = (bzWho.c = bzWho.c || document.createElement('canvas').getContext('2d'));
+      c.font = '600 13px ' + fam;
+      const words = String(who).split(' '), m = t => c.measureText(t).width;
+      let best = m(String(who));
+      for (let k = 1; k < words.length; k++) {
+        best = Math.min(best, Math.max(m(words.slice(0, k).join(' ')), m(words.slice(k).join(' '))));
+      }
+      if (bzWhoMem.size > 200) bzWhoMem.clear();
+      bzWhoMem.set(key, Math.ceil(best) + 1);
+    }
+    w = bzWhoMem.get(key);
+  }
+  const at = w ? ` style="flex-basis:${w}px;min-width:${w}px"` : '';
+  return `<b class="bz-who bz-two" title="${esc(who)}"${at}>${esc(who)}</b>`;
+}
+// Имя босса и то, что за ним в строке (уровень и счёт; у строки без данных — «данных об ударах нет»), — в своей ячейке:
+// счёт, которому нет места рядом с именем, уходит под строку целиком и начинается под именем, после картинок (правка
+// ведущей после дополнения 1). Имени нет — как было, без ячейки
+const bzWhoCell = (who, rest) => (who ? `<span class="bz-whoc">${bzWho(who)}${rest}</span>` : rest);
+// Картинки боссов — прямо перед именем (задание work/bestiary/TASK-boss-pictures-2026-12-19.md, вариант 2 макета; слова
+// автора 2026-12-18: «знать какой босс очень важно… я вспоминаю по ударам, а что это за босс такой»). pics — слаги боссов,
+// у которых картинка есть: это говорит программа, страница не просит несуществующий файл; у пары — две рядом; нет ни одной
+// — ничего, строка как была. size — 56, 40 или 24 точки
+function bzPics(pics, size) {
+  return (pics || []).length ? `<span class="bzpic bzpic-${size}">` +
+    pics.map(s => `<img src="/icons/boss-${esc(s)}.webp" alt="" data-hide>`).join('') + '</span>' : '';
 }
 // Строка боя. label — «Удары» под плашкой босса плана, «Босс зоны» / «Босс карты» для босса вне плана и для карты,
-// найденной в поле «Карта или босс»; who — имя (у босса вне плана и когда боссов на шаге несколько). Чисел нет (героя или
-// босса нет в расчёте) — строка без стрелки.
+// найденной в поле «Карта или босс»; who — имя (у босса вне плана и когда боссов на шаге несколько), перед ним — картинка
+// босса (у пары — обоих). Чисел нет (героя или босса нет в расчёте) — строка без стрелки.
 function bzFold(id, label, x, who) {
   const d = x && x.danger, hero = V.bz && V.bz.hero;
-  const name = who ? `<b class="bz-who" title="${esc(who)}">${esc(who)}</b>` : '';
-  if (!d || !hero) return `<div class="bz-off"><span class="sh">${esc(label)}</span>${name}<span class="bz-none">${T('данных об ударах нет')}</span></div>`;
+  const pics = who ? bzPics(x && x.pics, 56) : '';
+  if (!d || !hero) {
+    return `<div class="bz-off"><span class="sh">${esc(label)}</span>${pics}` +
+      bzWhoCell(who, `<span class="bz-none">${T('данных об ударах нет')}</span>`) + '</div>';
+  }
   const open = bzOpen.has(id);
-  const head = `<summary><span class="ar">▸</span><span class="sh">${esc(label)}</span>${name}${bzLevel(d.lv, bzTip(d.chaos, !!x.map, hero.pool), d.c)}` +
-    `<span class="bz-cnt">${bzCount(d)}${bzTimeCnt(x)}</span></summary>`;
+  const rest = bzLevel(d.lv, bzTip(d.chaos, !!x.map, hero.pool), d.c) +
+    `<span class="bz-cnt">${bzCount(d)}${bzTimeCnt(x)}</span>`;
+  const head = `<summary><span class="ar">▸</span><span class="sh">${esc(label)}</span>${pics}` +
+    `${bzWhoCell(who, rest)}</summary>`;
   if (!open) return `<details class="sec plan bz" data-bz="${esc(id)}">${head}</details>`;
   const where = x.map ? T('карта «{0}» · T{1} · уровень босса {2}', x.map.name, x.map.tier, x.level)
     : T('уровень босса {0}', x.level) + (x.cond ? ' · ' + x.cond : '');
-  const body = bzFightBody(where, x, d) + bzSites(x.sites);
+  const body = bzFightBody(where, x, d, x.shots, x.stand) + bzSites(x.sites);
   return `<details class="sec plan bz" data-bz="${esc(id)}" open>${head}<div class="bz-body" style="${bzCols(d.rows)}">${body}</div></details>`;
 }
 // боссы шага: строка на каждого босса плана с данными о бое; двое и больше — с именем
@@ -7966,11 +8092,12 @@ const bzTierData = ref => { const t = V && V.bz && V.bz.tiers && V.bz.tiers[ref]
 const bzPicked = (d, ref) => (d && bzPick.has(ref) ? d.maps.find(r => bzMapName(r) === bzPick.get(ref)) || null : null);
 // строка карты — в списке и под полем одна и та же: уровень и состав ударов · название (у одноимённых карт — биомы
 // серой строкой под ним) · босс · короткий счёт видов (bzKindsShort), остаток ширины — имени босса; длинное имя
-// переносится внутри своей ячейки. У карточки камня (r.c0 — счёт без камня) другое число — перечёркнутым перед числом с
-// камнем
+// переносится внутри своей ячейки. Перед именем босса — его картинка (у пары — две). У карточки камня (r.c0 — счёт без
+// камня) другое число — перечёркнутым перед числом с камнем
 const bzMapCells = (r, tip) => `<span class="bz-stl">${bzLevel(r.lv, tip || '', r.c)}</span><b>${esc(r.map)}` +
   (r.biomes && r.biomes.length ? `<span class="bz-frm">${esc(r.biomes.join(', '))}</span>` : '') +
-  `</b><span class="bz-frb">${esc(r.boss)}</span><span class="bz-frc">${bzKindsShort(r.c, r.m, r.c0)}</span>`;
+  ((r.pics || []).length ? `</b><span class="bz-frb bzpic-c">${bzPics(r.pics, 40)}<span>${esc(r.boss)}</span></span>`
+    : `</b><span class="bz-frb">${esc(r.boss)}</span>`) + `<span class="bz-frc">${bzKindsShort(r.c, r.m, r.c0)}</span>`;
 // Колонка названия в строках карт списка (слово ведущей 2026-12-03, 22:15: «строка биомов — в одну строку на всех девяти
 // языках»): не уже 190 и не уже самой длинной строки биомов списка — меряется шрифтом страницы (у ja / ko / th он свой),
 // 12 px, как .bz-frm; разницу отдаёт колонка босса
@@ -8054,8 +8181,8 @@ function bzFoundFold(t, r, ref) {
   bzFetch(t);
   // бой ещё не пришёл: строка складки по счёту из списка, раскроется, когда придёт
   return `<details class="sec plan bz" data-bz="${esc(id)}"><summary><span class="ar">▸</span><span class="sh">${esc(T('Босс карты'))}</span>` +
-    `<b class="bz-who" title="${esc(r.boss)}">${esc(r.boss)}</b>${bzLevel(r.lv, bzTip(t.danger.chaos, true, bzPool()), r.c)}` +
-    `<span class="bz-cnt">${bzCount(r)}</span></summary></details>`;
+    bzPics(r.pics, 56) + bzWhoCell(r.boss, `${bzLevel(r.lv, bzTip(t.danger.chaos, true, bzPool()), r.c)}` +
+    `<span class="bz-cnt">${bzCount(r)}</span>`) + '</summary></details>';
 }
 // бои карт тира — к программе, когда пришёл новый счёт (числа героя, уровень, язык); пришли — под полями найденных карт на
 // месте, без перерисовки страницы (поле в работе не теряется). Не дошло — спросить снова не раньше чем через 5 с
@@ -8204,11 +8331,16 @@ function bzOvGoal(r, g) {
 // красная — плохо здесь. Советов словами и прогнозов в уровнях нет (их слова: «что дает мне эта строчка? ведь когда я
 // получу уровень изменятся и проценты»): взят уровень — числа пересчитаны сами. Поверх игры это счётчик опыта (?ov=xp),
 // на странице — плашка у уровня зоны (xpChip) и строка шапки (xpLine).
+// На картах (x.maps; их выбор 2026-12-18 «Б · без цвета», work/xp-mock/maps/maps.png) — одна строка: тир карты → тир
+// выше, «T1 95% → T2 100%»; T16 и зона не по камню — одно число; второй строки и «Лучше всего» нет (core.xp_maps).
 const XP_FRAME = {red: ' red', yellow: ' yel', green: ' grn'};
 const XP_CHIP = {red: ' xr', yellow: ' xy', green: ' xg'};
 const xpNum = (n, mark) => `<span class="${mark || ''}">${Number(n)}%</span>`;   // процент — как везде на странице
+const xpTier = n => `<span class="xtl">T${Number(n)}</span> `;                    // тир у числа на картах
 // третье число — зона плана за «дальше», когда «дальше» упало (когда оно нужно, решает core.xp_view)
 function xpLine1(x) {
+  if (x.maps) return (x.tier ? xpTier(x.tier) : '') + xpNum(x.here, x.mark.here) +
+    (x.next ? ` → ${xpTier(x.next.tier)}${xpNum(x.next.pct, x.mark.next)}` : '');
   return xpNum(x.here, x.mark.here) + (x.off ? ` <span class="op">· ${esc(T('вне плана'))}</span>`
     : x.next ? ` → ${xpNum(x.next.pct, x.mark.next)}` + (x.then ? ` → ${xpNum(x.then.pct, x.mark.then)}` : '') : '');
 }
@@ -8224,17 +8356,18 @@ function xpChip(v) {
   return `<span class="zchip xp${XP_CHIP[x.frame] || ''}">${xpLine1(x)}</span>`;
 }
 // Счётчик опыта поверх игры (?ov=xp; их выбор 2026-12-10 — вариант А): своё окно справа от списка шага, у полосы опыта
-// игры (место ставит программа: overlay.xp_box) — список им не сдвигается, и с целями он не смешан. Всегда две строки.
+// игры (место ставит программа: overlay.xp_box) — список им не сдвигается, и с целями он не смешан. В кампании две
+// строки, на картах одна (высоту окна программа берёт со страницы).
 function xpcHtml(v) {
   const x = v.xp;
   if (!x) return '';
   return `<div class="xpc${XP_FRAME[x.frame] || ''}" id="xpc"><div class="n">${xpLine1(x)}</div>` +
-    `<div class="a">${xpLine2(x)}</div></div>`;
+    (x.maps ? '' : `<div class="a">${xpLine2(x)}</div>`) + '</div>';
 }
-// строка шапки под героем: вторая строка счётчика — где выгоднее всего брать уровни
+// строка шапки под героем: вторая строка счётчика — где выгоднее всего брать уровни (на картах её нет)
 function xpLine(v) {
   const x = v.xp;
-  if (!x) return '';
+  if (!x || x.maps) return '';
   return `<div class="zxp">${esc(T('Лучше всего:'))} ${xpLine2(x)}</div>`;
 }
 
@@ -8325,7 +8458,7 @@ function wayMap(d, r) {
   const rows = r.keys.flatMap(s => wayData.hits[s] || []).sort((a, b) => (WAY_ORDER[a.cls] - WAY_ORDER[b.cls]) || (b.pct - a.pct));
   const fight = {rows, m: r.m, resist: r.resist};
   const where = T('карта «{0}» · T{1} · уровень босса {2}', r.map, d.tier, d.level);
-  return `<div class="bz-fr">${bzMapCells(r, bzTip(d.chaos, true, d.hero.pool))}</div><div class="wz-fb" style="${bzCols(rows, true)}">${bzFightBody(where, null, fight)}${bzSites(r.sites)}</div>`;
+  return `<div class="bz-fr">${bzMapCells(r, bzTip(d.chaos, true, d.hero.pool))}</div><div class="wz-fb" style="${bzCols(rows, true)}">${bzFightBody(where, null, fight, r.shots, r.stand)}${bzSites(r.sites)}</div>`;
 }
 // под полем: выбрана карта — её удары; нет выбора — ничего. «Где безопаснее» и «Боссов: …» в карточке не нужны — они в
 // блоке боссов «Игры» (слова автора 2026-12-03: «эта часть не нужна в путеводном камне, там интересует конкретный босс…
@@ -8928,11 +9061,15 @@ const ovOpen = v => ovArmed || ovPeek(v) || !!(v.overlay && v.overlay.list === '
 // Свёрнутые строки: дела зоны — по именам (квадратик — отмечает игрок, точка — отметит программа, ромб — точка
 // перехода), только что сделанное — зелёным свои ovLeave секунд, как в раскрытом списке; справа в первой строке —
 // сколько целей ещё есть в раскрытом списке и сколько из них опаздывает. drop — сколько первых имён убрать в число:
-// столько не вошло в строки (считает ovRender по готовой вёрстке).
+// столько не вошло в строки (считает ovRender по готовой вёрстке). Строка босса карты с картинкой (вариант 2 макета
+// картинок боссов): в две строки она занимает обе — картинка 40, остальные имена уходят в число, как любые невошедшие;
+// в одну строку — картинка 24 внутри строки. Не вошла и она (drop) — как в одну строку.
 function ovFoldHtml(rows, drop) {
   const chips = [];
   let more = 0, late = 0;
-  const chip = (cls, name, open, r) => chips.push({open, html: `<span class="ovc ${cls}"><i></i><b>${esc(name)}</b>` +
+  const big = ovFoldRows >= 2 && !drop ? rows.find(r => (r.pics || []).length && !r.done && !r.late) : null;
+  const chip = (cls, name, open, r) => chips.push({open, big: !!big && r === big, html: `<span class="ovc ${cls}${big && r === big ? ' oc-pic' : ''}"><i></i>` +
+    (r && (r.pics || []).length ? bzPics(r.pics, big && r === big ? 40 : 24) : '') + `<b>${esc(name)}</b>` +
     (r && r.bz ? `<em class="bz-ovl v-${r.bz}">${esc(r.note)}</em>` : '') + '</span>'});
   for (const r of rows) {
     if (r.points) r.points.forEach(p => chip(p.done ? 'oc-ok' : 'oc-pt', p.name, !p.done));
@@ -8940,6 +9077,10 @@ function ovFoldHtml(rows, drop) {
     else if (r.late) late++;
     else if (r.rank >= OV_RANK.place) chip((r.attrs && !r.auto ? 'oc-box' : 'oc-dot') + (r.soft ? ' oc-soft' : ''), r.name, true, r);
     else more++;
+  }
+  if (big) {
+    more += chips.filter(c => !c.big && c.open).length;
+    chips.splice(0, chips.length, ...chips.filter(c => c.big));
   }
   more += chips.splice(0, drop || 0).filter(c => c.open).length;
   const tail = (more ? `<span class="ovm">${T('ещё {0} {1}', more, plural(more, 'цель', 'цели', 'целей'))}</span>` : '') +
@@ -9055,7 +9196,7 @@ function ovRows(v) {
   // босс всегда "цель"… нужно строго разделять карты эндгейма и компании».
   if (v.bz && v.bz.hero) {
     for (const x of v.bz.zone || []) {
-      if (x.goal && x.danger) rows.push({id: 'bz:' + x.key, type: 'bossfree', auto: true, name: ovLocal(x.name), note: bzOvNote(x.danger), bz: x.danger.lv});
+      if (x.goal && x.danger) rows.push({id: 'bz:' + x.key, type: 'bossfree', auto: true, name: ovLocal(x.name), note: bzOvNote(x.danger), bz: x.danger.lv, pics: x.pics});
     }
   }
   for (const g of (v.overdue || []).filter(g => !g.place).concat(v.missed || [])) rows.push(ovGoal(g));
@@ -9177,7 +9318,7 @@ function ovListHtml(v, drop) {
   const row = r => {
     const zone = r.rank >= OV_RANK.place && !r.late;
     const cls = (r.bad ? 'bad' : r.done ? 'ok' : r.late ? 'over' : r.soft ? 'soft' : r.early ? 'early' : 'due') +
-      (zone && hero ? ' z0' : '') + (r.points ? ' pts' : '') + (ovHot === r.id ? ' hov' : '');
+      (zone && hero ? ' z0' : '') + (r.points ? ' pts' : '') + (ovHot === r.id ? ' hov' : '') + ((r.pics || []).length ? ' ovpic' : '');
     hero = !zone;
     if (r.points) {
       return `<div class="ovr ${cls}" data-ov="${esc(r.id)}"><span class="ovn">` +
@@ -9185,7 +9326,7 @@ function ovListHtml(v, drop) {
         `</span><span class="ovo">${esc(r.note)}</span></div>`;
     }
     // нужное (tail) не обрезается; у цели по свойству текст после него (post) режется, как имя (задание 2)
-    const text = `<span class="ovn">${esc(r.name)}</span>${r.tail ? `<span class="ovq">${esc(r.tail)}</span>` : ''}` +
+    const text = bzPics(r.pics, 40) + `<span class="ovn">${esc(r.name)}</span>${r.tail ? `<span class="ovq">${esc(r.tail)}</span>` : ''}` +
       (r.post ? `<span class="ovpt">${esc(r.post)}</span>` : '') +
       `<span class="ovo${r.bz && !r.done ? ' bz-ovl v-' + r.bz : ''}">${esc(r.done && !r.ghost ? T('сделано') : r.note)}</span>${bar(r)}`;
     if (r.group) return `<div class="ovr ${cls}" data-ov="${esc(r.id)}"><i class="ovd g"></i>${text}</div>`;

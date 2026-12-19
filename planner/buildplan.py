@@ -87,7 +87,10 @@ STAGE_KEYS = ('id', 'from', 'name') + buildstage.PARAMS + ('slotStats',)     # �
 # --- цели: что страница правит и как -------------------------------------------------------------------
 RE_GOAL_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
 MAX_GOALS = 600
-GOAL_TEXT = {'title': 200, 'note': 4000, 'label': 80, 'gear': 60, 'group': 40, 'part': 40}   # строки и их длина
+GOAL_TEXT = {'title': 200, 'gear': 60, 'group': 40, 'part': 40}   # строки и их длина
+# Заметки и своей подписи у цели нет (решение автора программы 2026-12-19): заметку страница забега показывала только
+# наведением мыши, подпись повторяла название стата. Пустое значение — «ничего», прежнее из файла проходит как есть.
+GOAL_GONE = ('note', 'label')
 GOAL_STEPS = ('need', 'from', 'use', 'until')      # шаги маршрута
 GOAL_FLAGS = ('any', 'soft', 'key')      # пометки: в записи либо true, либо поля нет
 GOAL_INTS = {'gemFrom': (1, 40), 'opens': (1, 100), 'hero': (1, 100),
@@ -558,7 +561,7 @@ def describe(cat, plan, tree_lines, lang='ru', build=None, route=None, geo=None,
     steps = []
     # act — раздел маршрута, в котором шаг стоит (core.step_acts: шаг-возврат в зону пройденного акта раздела не
     # открывает); end — шаг на картах (с первого такого шага у героя есть атлас): атлас называет только этап,
-    # начатый на картах
+    # который доходит до карт (buildstage.on_maps)
     acts = core.step_acts(plan.get('steps'))
     end_at = core.endgame_from(plan.get('steps'))
     for k, s in enumerate(plan.get('steps') or []):
@@ -974,6 +977,8 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
                 if val in (None, ''):
                     continue
                 rec[key] = val            # есть ли такая цель, видно после сбора всего списка
+            elif key in GOAL_GONE and val in (None, ''):
+                continue
             else:
                 problems.append(tr('цель «%s»: поле «%s» со страницы не правится') % (name or gid, key))
         if not rec.get('title'):
@@ -987,11 +992,6 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
                 problems.append(tr('цель «%s»: нет цели «%s» (%s)') % (name, g[key], key))
         if g.get('kind') in ('support', 'gem') and (by_id.get(g.get('for')) or {}).get('kind') != 'skill':
             problems.append(tr('цель «%s»: камень поддержки и уровень камня живут при умении') % name)
-        # Заметки у умения и у того, что при нём, нет: на странице забега заметку
-        # показывало только наведение мыши. Прежняя, из файла, записанного раньше, проходит как есть.
-        of_skill = g.get('kind') == 'skill' or (by_id.get(g.get('for')) or {}).get('kind') == 'skill'
-        if of_skill and g.get('note') and g['note'] != (old.get(g['id']) or {}).get('note'):
-            problems.append(tr('цель «%s»: заметки у умения, камня поддержки и уровня камня нет') % name)
         if g.get('kind') == 'gem' and g.get('part') == 'level' and g['id'] not in old:
             # ступень уровня камня носит тот же id, что программа даёт ей сама: отметки ступени не теряются
             tail = g['for'][6:] if str(g.get('for')).startswith('skill-') else g.get('for')

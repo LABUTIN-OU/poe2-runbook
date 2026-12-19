@@ -205,12 +205,25 @@ class BoundTest(unittest.TestCase):
         self.cat = cat
         self.keys = [k for k in gamedata.affix_lines(cat) if gamedata.line_text(cat, k).count('#') == 1]
 
+    def bound(self):
+        """Строки, где «#» стоит сразу за «на» или «с»."""
+        return [k for k in self.keys if i18n.bound_word(gamedata.line_text(self.cat, k)) in i18n.bound_after('ru')]
+
+    def families(self, cat):
+        """Тот же каталог без страниц крафта: строки свойств только из семейств аффиксов — без строк очернения (их
+        affix_lines берёт с 2026-12-19)."""
+        self.world({k: v for k, v in cat.items() if k != 'craft' and not k.startswith('_')})
+
     @pinned.world
     def test_eighteen_russian_lines_after_a_preposition(self):
-        """Мир 0.5.5.10 (каталог по папке, pinned): русских строк свойств, где «#» стоит сразу за «на» или «с», — 18."""
-        self.world(pinned.catalog())
-        after = [k for k in self.keys if i18n.bound_word(gamedata.line_text(self.cat, k)) in i18n.bound_after('ru')]
-        self.assertEqual(len(after), 18)
+        """Мир 0.5.5.10 (каталог по папке, pinned): русских строк свойств, где «#» стоит сразу за «на» или «с», — 18 в
+        семействах аффиксов и ещё 12 строк очернения (с 2026-12-19 они тоже строки свойств, gamedata.affix_lines): всего 30."""
+        cat = pinned.catalog()
+        self.families(cat)
+        self.assertEqual(len(self.bound()), 18)
+        self.world(cat)
+        after = self.bound()
+        self.assertEqual(len(after), 30)
         for k in after:
             pct = '#%' in gamedata.line_text(self.cat, k)
             low = self.shown(k, 'ru', gamedata.inline_from('15%' if pct else '15'))
@@ -240,9 +253,15 @@ class BoundTest(unittest.TestCase):
         «Помехи с #%превосходящим шансом…» без пробела за «%» — так строка написана в самой игре (stat_descriptions 1.0.0.2:
         «с {0}%[Surpassing|превосходящим шансом]»), программа её не правит. Остаточная волна в 1.0 пишется иначе — число
         в начале строки («{0}% у превосходящему шансу для используемых вами умений мощных ударов вызвать остаточную волну»,
-        stat_descriptions 1.0.0.2, одно написание; так, с «у», строка написана в игре): она идёт первым видом, «от 15%»."""
-        after = [k for k in self.keys if i18n.bound_word(gamedata.line_text(self.cat, k)) in i18n.bound_after('ru')]
-        self.assertEqual(len(after), 24)
+        stat_descriptions 1.0.0.2, одно написание; так, с «у», строка написана в игре): она идёт первым видом, «от 15%».
+        С 2026-12-19 строки свойств — и строки очернения (gamedata.affix_lines): к 24 строкам семейств пришли ещё 10 —
+        всего 34, и все они пишутся тем же вторым видом."""
+        cat = self.cat
+        self.families(cat)
+        self.assertEqual(len(self.bound()), 24)
+        self.world(cat)
+        after = self.bound()
+        self.assertEqual(len(after), 34)
         for k in after:
             pct = '#%' in gamedata.line_text(self.cat, k)
             low = self.shown(k, 'ru', gamedata.inline_from('15%' if pct else '15'))
@@ -513,7 +532,9 @@ class GoalTest(unittest.TestCase):
                 self.assertEqual(titles.get('spell-10'), want, lang)
                 self.assertEqual(titles.get('gems-1'), gems, lang)       # знак строки — и у заголовка без «+»
                 if lang == 'ru':
-                    self.assertEqual(titles.get('chaos-mine'), 'урон хаосом: от 5%')            # своя подпись — как было
+                    # своей подписи у цели по стату нет (решение автора программы 2026-12-19): подпись из файла программа
+                    # не читает — цель названа строкой игры, как и без подписи
+                    self.assertEqual(titles.get('chaos-mine'), 'от 5% увеличение урона хаосом')
 
     def goals(self, view):
         out = []

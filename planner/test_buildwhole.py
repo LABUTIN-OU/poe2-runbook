@@ -790,13 +790,16 @@ class StatFormTest(unittest.TestCase):
         self.assertIn('spell_lvl', buildplan.describe_goals(own, {}, {'goals': [], 'slots': []})['plus'])
 
     def test_goal_value_in_the_game_form(self):
-        """Значение, которое редактор пишет сам («от» + число цели), — в виде игры; написанное автором иначе — как есть."""
+        """Значение цели по стату — всегда «от» + число цели, в виде игры; своего значения у цели нет (решение автора
+        программы 2026-12-19): написанное в файле иначе программа не читает. Стат, которого таблица не знает, — как записано."""
         def title(stat, low, text):
             return gamedata.stat_title(self.cat, {'stat': stat, 'min': low, 'title': text})
         self.assertEqual([title('minion_level', 1, 'от 1'), title('minion_level', 3, 'от +3'), title('res_fire', 30, 'от 30%'),
                           title('es', 200, 'от 200'), title('ally_damage', 75, 'от 75%'), title('minion_level', 1.5, 'от 1.5'),
-                          title('minion_level', 2.0, 'от 2'), title('minion_level', 2, 'от 1'), title('minion_level', 2, 'хотя бы 2')],
-                         ['от +1', 'от +3', 'от +30%', 'от 200', 'от 75%', 'от +1.5', 'от +2', 'от 1', 'хотя бы 2'])
+                          title('minion_level', 2.0, 'от 2'), title('minion_level', 2, 'от 1'), title('minion_level', 2, 'хотя бы 2'),
+                          title('nope', 2, 'хотя бы 2'), title('minion_level', None, 'хотя бы 2')],
+                         ['от +1', 'от +3', 'от +30%', 'от 200', 'от 75%', 'от +1.5', 'от +2', 'от +2', 'от +2', 'хотя бы 2',
+                          'хотя бы 2'])
 
 
 if __name__ == '__main__':

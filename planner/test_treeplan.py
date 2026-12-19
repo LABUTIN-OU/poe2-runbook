@@ -539,7 +539,15 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((json.loads(before)['version'], after['version']), (2, 3))
         self.assertEqual(text.count('\r\n'), text.count('\n'))                                # окончания строк прежние
         self.assertEqual(len(list((Path(self.tmp.name) / 'backup').glob('build.build-*.json'))), 1)   # одна запись — одна копия
-        # план перечитан: страница видит версию; атрибут по умолчанию к атласу не относится
+        # план перечитан: страница видит версию — с карт (атлас есть только на картах); пока герой в кампании, плана
+        # атласа на странице нет. Атрибут по умолчанию к атласу не относится.
+        a = self.app.view()['atlas']
+        self.assertEqual((a['now'], a['plan']), (None, []))
+        with open(Path(self.tmp.name) / 'Client.txt', 'a', encoding='utf-8') as f:
+            f.write('2026/11/11 20:30:00 1 a [DEBUG Client 1] Generating level 65 area "G_Endgame_Town" with seed 1\n'
+                    '2026/11/11 20:30:00 1 a [INFO Client 1] [SCENE] Set Source [Убежище в зиккурате]\n')
+        with self.app.cond:
+            self.app.poll_log()
         a = self.app.view()['atlas']
         self.assertEqual((a['now'], a['phase'], [n['id'] for n in a['plan']], self.app.plan_problems),
                          ('a1', 'Атлас', ['AtlasBreachSmall1', 'AtlasGenericSmall1', 'AtlasGenericNotable1'], []))

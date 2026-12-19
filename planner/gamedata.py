@@ -132,6 +132,14 @@ def side_areas(cat):
                      and (a.get('level') or 0) > 0 and not RE_TOWN.search(code))
 
 
+def waystone_tiers(cat):
+    """Тир путевого камня по уровню карты: {уровень зоны: тир} из таблицы камней каталога (в 1.0 T1 — 65 … T16 — 80).
+    Уровень карты атласа задаёт камень, которым её открыли: по уровню счётчик опыта на карте пишет её тир и тир выше.
+    Таблицы нет — пусто."""
+    tiers = ((cat or {}).get('waystones') or {}).get('tiers') or {}
+    return {t['area']: int(n) for n, t in tiers.items() if isinstance(t, dict) and isinstance(t.get('area'), int)}
+
+
 # Зоны кампании с одним названием — разные зоны игры, у каждой свой код: состояния одного места по сюжету (ворота
 # закрыты и открыты, мирная деревня и она же в огне). Какая из них какая, говорит справочник area-variants.json рядом
 # с landmarks.json; здесь — слово о каждом виде: его пишут в скобках за названием зоны — «Ворота Халани (мирная)».
@@ -274,13 +282,37 @@ def spec_parts(spec):
     return (spec if isinstance(spec, str) and spec else None), None
 
 
+def kind_tags(cat, cls):
+    """Метки, которыми базы одного класса различаются в весах появления свойств, кроме рода брони и вида самоцвета: у
+    посоха и жезла 1.0 — стихия (no_*_spell_mods: огненный посох не несёт свойств чар хаоса) и умение базы
+    (*_implicit_skill), у скипетра — физическое умение базы, у самострела — пушка (cannon). Из данных игры: метки, что
+    есть в весах появления хоть одного свойства и не у всех баз класса, что падают обычным предметом или особым путём
+    (drop n, r; у базы без пометки — тоже). У самоцветов свой вид (JEWEL_KINDS) — дополнительных меток нет."""
+    memo = cat.setdefault('_kind_tags', {})
+    if cls not in memo:
+        spawn = cat.get('_spawn_tags')
+        if spawn is None:
+            spawn = cat['_spawn_tags'] = frozenset(t for fam in (cat.get('mods') or {}).values() for m in fam.get('mods') or ()
+                                                   for t, _w in m.get('on') or ())
+        tags = [set(b['tags']) for b in (cat.get('bases') or {}).values()
+                if b.get('class') == cls and b.get('drop', 'n') in ('n', 'r')]
+        if not tags or any(t & JEWEL_KINDS for t in tags):
+            memo[cls] = frozenset()
+        else:
+            memo[cls] = frozenset(x for x in set().union(*tags) - set.intersection(*tags) if x in spawn) - ARMOUR_KINDS
+    return memo[cls]
+
+
 def tag_sets(cat, spec):
     """Все наборы меток, какие бывают у баз по описанию из плана. Род назван («Helmet int_armour») —
     набор один; не назван («Gloves») — по набору на каждый род: перчатки бывают на броню, уклонение,
     энергощит и смешанные, и что из этого наденет герой, план не говорит. У самоцветов так же — по набору на вид
     (метки JEWEL_KINDS): «Jewel» — Рубин, Изумруд, Сапфир, Алмаз и утерянные порознь; вид назван («Jewel intjewel») —
-    только базы, чей вид ровно этот (Сапфир, а не Алмаз, у которого метки всех трёх видов)."""
+    только базы, чей вид ровно этот (Сапфир, а не Алмаз, у которого метки всех трёх видов). У посоха, жезла, скипетра
+    и самострела род — их метки из весов появления свойств (kind_tags): «Staff» — по набору на каждую стихию; без этого
+    слот «Посох» видел только первый посох данных (огненный) — свойств чар хаоса на нём будто не бывало (2026-12-19)."""
     cls, kind = spec_parts(spec)
+    extra = kind_tags(cat, cls)
     seen = {}
     for b in cat['bases'].values():
         if b['class'] != cls:
@@ -288,7 +320,7 @@ def tag_sets(cat, spec):
         jewel = set(b['tags']) & JEWEL_KINDS
         if kind is not None and (jewel != {kind} if kind in JEWEL_KINDS else kind not in b['tags']):
             continue
-        seen.setdefault(tuple(sorted(set(b['tags']) & (ARMOUR_KINDS | JEWEL_KINDS))), b['tags'])
+        seen.setdefault(tuple(sorted(set(b['tags']) & (ARMOUR_KINDS | JEWEL_KINDS | extra))), b['tags'])
     return list(seen.values())
 
 
@@ -465,26 +497,41 @@ def is_more(gid):
 
 def affix_lines(cat):
     """Строки свойств, которые бывают на вещах аффиксом: {ключ строки: (свойства игры)}. Ключ — как
-    в семействах аффиксов каталога: одно свойство или два через пробел («Добавляет от # до # урона» —
+    в семействах аффиксов каталога: одно свойство или два через пробел («Добавляет от # до # урона» — его
     нижнее и верхнее число). Строки, меняющие саму вещь (их уже ведёт готовый стат: «+# к броне» на
-    доспехе — внутри числа «Броня: 358»), сюда не идут: в сумму героя они складываться не должны. Строки утерянного
-    самоцвета в обёртке радиуса (семейство с rad) — тоже: их даёт каждый узел в радиусе. Строки флаконов и оберегов
-    (семейство с local) — тоже: они меняют сам флакон (восстановление, заряды; planner/flasks.py)."""
+    доспехе — внутри числа «Броня: 358»), сюда не идут: в сумму героя они складываться не должны. Строки
+    самоцвета в обёртке радиуса (семейство с rad) — тоже: их даёт каждый узел в радиусе. Строки флаконов
+    (семейство с local) — тоже: они меняют сам флакон (восстановление, заряды; planner/flasks.py).
+
+    Строки очернения (повелители Бездны: Аманаму, Каргал, Уламан) лежат не в семействах каталога, а в страницах
+    крафта (craft.json, pages.*.desecrated). На вещи это такой же префикс или суффикс, и число идёт герою так же, —
+    они здесь тоже, после строк семейств: «+1 к уровню всех камней умений» амулета свой стат берёт, как любую строку
+    (2026-12-19)."""
     cache = cat.get('_affix_lines')
     if cache is None:
         local = {i for s in ((cat.get('stats') or {}).get('stats') or {}).values() if not s.get('own')
                  for i in s.get('local') or []}
         cache = {}
+
+        def add(key):
+            ids = tuple(key.split())
+            if key not in cache and 1 <= len(ids) <= 2 and not local & set(ids):
+                cache[key] = ids
         for fam in (cat.get('mods') or {}).values():
             if fam.get('rad') or fam.get('local'):
-                # строка утерянного самоцвета в обёртке радиуса («Малые пассивные умения в радиусе также дают: …»): её
-                # получает каждый узел в радиусе, а не герой с предмета — в стат она не складывается; строка флакона или
+                # строка утерянного самоцвета в обёртке радиуса («Малые пассивные умения в радиусе также дают…»)
+                # получает каждый узел в радиусе, а не герой с предмета — в стат она не складывается; строка флакона и
                 # оберега (local) меняет сам предмет — его числа считает planner/flasks.py
                 continue
             for key in fam.get('lines') or []:
-                ids = tuple(key.split())
-                if 1 <= len(ids) <= 2 and not local & set(ids):
-                    cache[key] = ids
+                add(key)
+        for page in (((cat.get('craft') or {}).get('pages')) or {}).values():
+            for m in (page or {}).get('desecrated') or ():
+                for key in m.get('lines') or ():
+                    # множитель с условием после «_+%_final» («#% more Spell Damage while wielding a Melee Weapon» фокуса):
+                    # по id множитель не узнать (is_more), а сложить его «увеличением» было бы неверно — не берём
+                    if not any(MORE_TAIL in i and not is_more(i) for i in key.split()):
+                        add(key)
         cat['_affix_lines'] = cache
     return cache
 
@@ -523,6 +570,12 @@ def plus_stats(cat):
         for key, fmt in zip(fam.get('lines') or (), fam.get('fmt') or ()):
             for sid in str(key).split():
                 fmts.setdefault(sid, set()).add(str(fmt))
+    # строки очернения (их берёт и affix_lines) — формат из страниц крафта
+    for page in ((((cat or {}).get('craft') or {}).get('pages')) or {}).values():
+        for m in (page or {}).get('desecrated') or ():
+            for key, fmt in zip(m.get('lines') or (), m.get('fmt') or ()):
+                for sid in str(key).split():
+                    fmts.setdefault(sid, set()).add(str(fmt))
     out = set()
     for sid, st in table.items():
         if not isinstance(st, dict) or st.get('prop'):
@@ -541,20 +594,20 @@ def num_text(x):
 
 
 def stat_title(cat, g, plus=None):
-    """Значение цели по стату («от +1», «от 200», «от 75%») — в виде, в каком игра пишет число стата. Редактор пишет его в
-    план сам («от» + число цели + «%» у процентного стата) и ведёт за числом, пока автор не написал иначе; у стата со
-    знаком (plus_stats) это значение показывается со знаком: «от 1» — «от +1». Написанное иначе — как записано. plus —
-    plus_stats(cat), если он уже посчитан."""
+    """Значение цели по стату («от +1», «от 200», «от 75%») — всегда за числом цели (min), в виде, в каком игра пишет число
+    стата: «от» + число + «%» у процентного стата, у стата со знаком (plus_stats) — со знаком. Так его пишет в план и
+    редактор. Своего значения у цели нет (решение автора программы 2026-12-19: строки «Подпись» в редакторе нет) — записанное в файле
+    иначе («хотя бы 2», «+3») программа не читает. Без числа или со статом, которого таблица статов не знает, — как
+    записано. plus — plus_stats(cat), если он уже посчитан."""
     title = g.get('title') if isinstance(g, dict) else None
     low = g.get('min') if isinstance(g, dict) else None
-    if not isinstance(title, str) or not isinstance(low, (int, float)) or isinstance(low, bool):
+    if not isinstance(low, (int, float)) or isinstance(low, bool):
         return title
-    if g.get('stat') not in (plus_stats(cat) if plus is None else plus):
+    st = (((cat or {}).get('stats') or {}).get('stats') or {}).get(g.get('stat'))
+    if not isinstance(st, dict):
         return title
-    st = (((cat or {}).get('stats') or {}).get('stats') or {}).get(g['stat']) or {}
-    unit = '%' if st.get('unit') == '%' else ''
-    num = num_text(low)
-    return 'от +%s%s' % (num, unit) if title == 'от %s%s' % (num, unit) else title
+    sign = '+' if g['stat'] in (plus_stats(cat) if plus is None else plus) else ''
+    return 'от %s%s%s' % (sign, num_text(low), '%' if st.get('unit') == '%' else '')
 
 
 def stat_defs(cat, raw):
@@ -1216,6 +1269,29 @@ def grant_lines(cat, item):
         out.append((i, {'skill': names[hit], 'off': bool(off) and text.startswith(off),
                         'level': int(num.group()) if num else None}))
     return out
+
+
+def item_skill_level(rules, ilvl):
+    """Уровень умения, которое даёт предмет такого уровня (rules.itemSkillLevel — младший уровень предмета для уровня
+    умения N): старший из тех, чей младший уровень не выше. None — таблицы нет или уровень не известен."""
+    table = (rules or {}).get('itemSkillLevel') or []
+    if not table or not isinstance(ilvl, int) or isinstance(ilvl, bool):
+        return None
+    got = [n for n, lo in enumerate(table, 1) if isinstance(lo, int) and lo <= ilvl]
+    return got[-1] if got else None
+
+
+def grant_level(cat, item):
+    """Уровень умения, которое дарует вещь, — число стата с пометкой granted («Уровень дарованного умения»): из строки
+    «Дарует умение: Разрыв души 12 уровня», а строки нет — по уровню предмета (item_skill_level). У вещи, что дарует
+    несколько умений, — наибольший. Вещь ничего не дарует (или каталога нет) — None."""
+    grants = item_grants(cat, item)
+    if not grants:
+        return None
+    levels = [g['level'] for g in grants if isinstance(g.get('level'), int) and not isinstance(g.get('level'), bool)]
+    if levels:
+        return max(levels)
+    return item_skill_level((cat or {}).get('rules'), (item or {}).get('ilvl'))
 
 
 def item_grants(cat, item, lines=None):

@@ -41,6 +41,7 @@
 import attrneed
 import buildplan
 import core
+import hands
 import i18n
 import itemstats
 import treegeo
@@ -248,15 +249,21 @@ def hero_state(cat, plan, view, events, worn, places, lines, geo, version=None, 
     игрок назвал сам, blind — слоты с незапомненной надетой вещью, cls — класс героя, каким его показал лог
     (именем из данных дерева): герой забега — тот, кем играют, а не тот, кого назвал билд; класс из билда
     берётся, только пока лог героя не назвал (до второго уровня)."""
-    mine = []               # (место, название, требования, что даёт)
+    got = []
     for place in sorted(set(places.values())):
         entry = (worn or {}).get(place) or {}
         p = itemstats.passport(cat, entry.get('item'))
         if p is not None:
-            it = entry['item']
-            mine.append((place, it.get('base') or it.get('name') or place,
-                         {a: n for a, n in p['req'].items() if a in ATTRS and n},
-                         {a: p['stats'].get(a, 0) for a in ATTRS}))
+            got.append((place, entry['item'], p))
+    # что вещь даёт герою — с долей бонусов второй руки (фокус при посохе — «Орудия власти», hands.shares): интеллект
+    # такого фокуса герою — половиной; требования вещи — как есть
+    shares = hands.shares(cat, [it.get('cls_id') for _, it, _ in got])
+    mine = []               # (место, название, требования, что даёт, класс)
+    for (place, it, p), s in zip(got, shares):
+        gives = itemstats.shared(cat, p, *s[:2]) if s else p
+        mine.append((place, it.get('base') or it.get('name') or place,
+                     {a: n for a, n in p['req'].items() if a in ATTRS and n},
+                     {a: gives['stats'].get(a, 0) for a in ATTRS}, it.get('cls_id')))
     tree = tree_state(lines, geo, events, version, default, picks, cls or (plan.get('hero') or {}).get('class'), extra)
     gems = gem_proofs(cat, plan, view, tree['ease'])
     proof = {}
@@ -312,7 +319,11 @@ def describe(cat, state, key, item, told=False, gone=(), hand=None):
         if m[0] in gone and m[0] != key:
             for a, n in m[3].items():
                 old[a] = old.get(a, 0) + n
-    out = judge(b, new['req'], {a: new['stats'].get(a, 0) for a in ATTRS}, old,
+    # что новая вещь даст герою — с долей бонусов второй руки в наборе «стало» (фокус при посохе — «Орудия власти»)
+    rest = [m[4] if len(m) > 4 else None for m in mine if m[0] != key and m[0] not in gone]
+    s = hands.shares(cat, rest + [item.get('cls_id')])[-1]
+    gives = itemstats.shared(cat, new, *s[:2]) if s else new
+    out = judge(b, new['req'], {a: gives['stats'].get(a, 0) for a in ATTRS}, old,
                 [(m[1], m[2]) for m in mine if m[0] != key and m[0] not in gone] + state['gems'] + list(state.get('sups') or ()),
                 state['level'], bool(item.get('unusable')), words, told)
     out['hero'] = {a: {'lo': x['lo'], 'hi': x['hi']} for a, x in b['attrs'].items()}

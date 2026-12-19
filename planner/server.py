@@ -85,6 +85,86 @@ import i18n  # noqa: E402
 # клиент с сайта игры, запущенная игра. Параметры --log, --config, --filters нужны только проверкам.
 # Картинки умений и вещей лежат рядом со страницей: /icons/<id цели умения или поле icon вещи>.webp
 RE_ICON = re.compile(r'/icons/([a-z0-9-]+\.webp)')
+# Картинка 512 рядом со значком босса — снимок набора как есть (catalog/boss_pics.py: big_name): кадр в развёрнутых
+# ударах (задание work/bestiary/TASK-boss-big-picture-2026-12-19.md, макет 3)
+SHOT = '-512'
+
+
+def boss_pictures(names):
+    """Картинки боссов среди имён картинок папки (без «.webp»): {слаг: [имя без «boss-», …] по порядку частей записи} —
+    boss-<слаг> — первый названный босс записи, boss-<слаг>--2 — второй (catalog/boss_pics.py: icon_name). Картинки 512
+    рядом с ними (boss-<имя>-512) — не значки: их знает boss_shots."""
+    got = {}
+    for n in names:
+        if not n.startswith('boss-') or n.endswith(SHOT):
+            continue
+        rest = n[len('boss-'):]
+        slug, sep, part = rest.rpartition('--')
+        if sep and part.isdigit():
+            got.setdefault(slug, []).append((int(part), rest))
+        else:
+            got.setdefault(rest, []).append((1, rest))
+    return {s: [r for _k, r in sorted(v)] for s, v in got.items()}
+
+
+def boss_shots(names):
+    """Картинки 512 среди имён картинок папки (без «.webp»): {имя значка без «boss-»}, рядом с которым лежит
+    boss-<имя>-512."""
+    return {n[len('boss-'):-len(SHOT)] for n in names if n.startswith('boss-') and n.endswith(SHOT)}
+
+
+# Группа в кадре (пара, тройка; правка ведущей 2026-12-19): рамки фигур картинок 512 лежат рядом с ними
+# (catalog/boss_pics.py: write_boxes) — {имя: [x0, y0, x1, y1]} в точках картинки 512
+SHOT_BOXES, SHOT_SIDE = 'boss-512.json', 512
+OVERLAP = 0.25          # нахлёст соседних фигур группы — не больше четверти ширины фигуры (узкой из двух)
+
+
+def shot_boxes(path):
+    """Рамки фигур из файла (shot_stand): {имя: [x0, y0, x1, y1]}; рамка вне картинки или пустая — не в счёт; нет файла
+    или он не читается — {}."""
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+
+    def ok(b):
+        return (isinstance(b, list) and len(b) == 4 and all(isinstance(v, int) and not isinstance(v, bool) for v in b)
+                and 0 <= b[0] < b[2] <= SHOT_SIDE and 0 <= b[1] < b[3] <= SHOT_SIDE)
+    return {k: v for k, v in data.items() if isinstance(k, str) and ok(v)}
+
+
+def shot_stand(boxes):
+    """Как группа стоит в квадратном кадре (правка ведущей 2026-12-19): каждая фигура — по своей рамке (непрозрачные
+    точки картинки 512), все одной высоты, ноги на нижнем крае, слева направо в порядке имён, по середине кадра; не
+    помещаются в ширину — соседи заходят друг на друга, но не больше чем на четверть ширины узкой из двух (OVERLAP);
+    высота — наибольшая, при которой все входят в кадр. boxes — рамки фигур по порядку; хоть одной нет — None.
+    -> [{x, w, h — место фигуры в кадре, ix, iy, iw, ih — место картинки 512 в рамке фигуры}], проценты ширины кадра
+    (x, w, h) и рамки фигуры (ix, iy, iw, ih). h — общая высота фигур: она же высота кадра группы (страница ставит кадр
+    той же ширины и этой высоты: верх фигур — у верхнего края, как у одного босса; правка после дополнения 1)."""
+    if len(boxes) < 2 or not all(boxes):
+        return None
+    a = [(b[2] - b[0]) / (b[3] - b[1]) for b in boxes]          # ширина фигуры в её высотах
+    s = sum(a)
+    lap = [OVERLAP * min(a[i], a[i + 1]) for i in range(len(a) - 1)]
+    m = sum(lap)
+    if s <= 1:
+        k, t = 1.0, 0.0                 # входят во всю высоту кадра без нахлёста
+    elif s - m <= 1:
+        k, t = 1.0, (s - 1) / m         # во всю высоту — с нахлёстом, сколько нужно
+    else:
+        k, t = 1 / (s - m), 1.0         # нахлёст до предела, высота — по ширине кадра
+    x = (1 - k * (s - t * m)) / 2
+    out = []
+    for i, b in enumerate(boxes):
+        bw, bh = b[2] - b[0], b[3] - b[1]
+        place = {'x': x, 'w': k * a[i], 'h': k,
+                 'ix': -b[0] / bw, 'iy': -b[1] / bh, 'iw': SHOT_SIDE / bw, 'ih': SHOT_SIDE / bh}
+        out.append({key: round(v * 100, 3) for key, v in place.items()})
+        if i < len(lap):
+            x += k * (a[i] - t * lap[i])
+    return out
 # Что даёт узел на языке страницы: /treestats.<язык>.json рядом с /treestats.json (собирает planner/treegeo.py) и
 # /atlasstats.<язык>.json рядом с /atlasstats.json (planner/atlasgeo.py)
 RE_TREESTATS = re.compile(r'/(tree|atlas)stats\.([a-z]{2}(?:-[a-z]{2,4})?)\.json')
@@ -234,6 +314,8 @@ class App:
         # убийство у счётчика опыта (core.xp_kill). Читается один раз с каталогом и передаётся в derive, как zone_levels:
         # view() идёт под общим замком, файлов он не читает
         self.xp_exp = ((herodamage.load_cat(self.catalog) or {}).get('levels') or {}).get('experience')
+        # Тир путевого камня по уровню карты (таблица камней каталога): счётчик опыта на картах пишет тир (core.xp_maps)
+        self.tiers = gamedata.waystone_tiers(self.catalog)
         # Картинки умений и вещей; какие из них есть, страница узнаёт из состояния (поле icons)
         self.icons_dir = Path(icons_dir) if icons_dir else HERE / 'static' / 'icons'
         self.tree_path = HERE / 'static' / 'tree.json'   # геометрия дерева для карты (см. treegeo.py)
@@ -332,6 +414,12 @@ class App:
         # числа героя последнего счёта блока боссов по языку: (герой, файл ударов, номер языка) — бои карт тира страница
         # берёт отдельно (/api/bz, bz_view)
         self._bz_last = {}
+        # картинки боссов (planner/static/icons/boss-<слаг>.webp, catalog/boss_pics.py): {слаг: имена картинок по
+        # порядку частей} — по папке картинок при каждой сборке состояния (boss_pictures); у каких из них рядом картинка
+        # 512 (boss_shots); рамки фигур картинок 512 (shot_boxes) и признак файла, по которому они прочитаны
+        self._boss_pics = {}
+        self._boss_shots = set()
+        self._shot_boxes, self._boxes_seen = {}, None
         self.wore = None             # последний «надеть»: строка, время, имя — окно страницы коротко говорит «НАДЕТО»
         self.copy_pick = None         # (время копии, строка): слот, выбранный для неё на странице (кольцо 1 или 2)
         self.clip = 'off'             # чтение буфера: 'on', 'off' или текст ошибки
@@ -3840,6 +3928,9 @@ class App:
                 if ln.get('cls') == 'kind':
                     for k in ('want', 'now', 'new'):
                         ln[k + 'Name'] = buildplan.kind_short(cat, ln.get(k), lang)
+            if st.get('share'):
+                # доля бонусов второй руки (фокус при посохе): строка окна называет узел, который её даёт
+                st['share']['name'] = self.hand_names(self.hand_nodes()).get(st['share']['id']) or st['share']['id']
             row['st'] = st
             row['verdict'] = st['verdict'] if known else 'better'
             row['up'], row['down'] = st['up'], st['down']
@@ -5000,9 +5091,9 @@ class App:
             got = self._bz_tier(data, hero, level, li) if hero is not None else None
             if got is not None:
                 # строки поиска: слаги боссов (keys) странице не нужны — бой карты она берёт отдельно, по названию;
-                # биомы — у одноимённых карт
+                # картинки — у боссов, у которых они есть (pics); биомы — у одноимённых карт
                 got = dict(got, maps=[dict({k: x for k, x in m.items() if k != 'keys'}, map=i18n.Raw(m['map']),
-                                           boss=i18n.Raw(m['boss']),
+                                           boss=i18n.Raw(m['boss']), pics=self._pics(m['keys']),
                                            **({'biomes': [i18n.Raw(x) for x in m['biomes']]} if 'biomes' in m else {}),
                                            **({'mapEn': i18n.Raw(m['mapEn']), 'bossEn': i18n.Raw(m['bossEn'])}
                                               if 'mapEn' in m else {}))
@@ -5352,22 +5443,53 @@ class App:
             self._bz_mem[key] = bossdanger.tier_block(data, hero, level, li)
         return self._bz_mem[key]
 
+    def _pics(self, slugs):
+        """Картинки боссов боя (имена файлов без «boss-» и «.webp»), по порядку имени боя: у записи из нескольких
+        названных боссов («Ранбу… и Гаркам…») — по картинке на каждого; нет ни одной — []."""
+        return [n for s in dict.fromkeys(slugs) for n in self._boss_pics.get(s, ())]
+
+    def _shots(self, slugs):
+        """Картинки боя (_pics), рядом с которыми лежит картинка 512 (/icons/boss-<имя>-512.webp): кадр в развёрнутых
+        ударах — у пары обе фигуры в одном кадре; нет ни одной — [] (голова боя без кадра)."""
+        return [n for n in self._pics(slugs) if n in self._boss_shots]
+
+    def _stand(self, shots):
+        """Как пара и тройка стоят в кадре (shot_stand) по рамкам фигур; одна фигура или рамки нет — None (страница
+        ставит картинки как есть)."""
+        return shot_stand([self._shot_boxes.get(n) for n in shots]) if len(shots) > 1 else None
+
+    def _boxes_now(self):
+        """Рамки фигур картинок 512 (shot_boxes) — файл перечитывается, только когда он поменялся (время и размер)."""
+        try:
+            st = (self.icons_dir / SHOT_BOXES).stat()
+            seen = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            seen = None
+        if seen != self._boxes_seen:
+            self._shot_boxes = shot_boxes(self.icons_dir / SHOT_BOXES) if seen else {}
+            self._boxes_seen = seen
+        return self._shot_boxes
+
     def _bz_fight(self, data, hero, li, slugs, level, zone=None):
         """Бой — строка блока боссов: {key — слаг первого (id складки), name, level — уровень боя, cond — оговорка боя,
         lead, sites — [{key, name}] боссов боя, у которых есть страница сайта (у пары и тройки боссов одной карты — у
-        каждого своя), map — {name, tier} у босса карты, danger — счёт bossdanger.block с единицами словами сайта или None
-        — «данных об ударах нет»}. Один и тот же для босса карты, где герой, и для карты, найденной в поле «Карта или
-        босс», — числа одни и те же."""
+        каждого своя), pics — картинки боссов боя (страница ставит их перед именем: /icons/boss-<имя>.webp), shots —
+        те из них, у которых есть картинка 512 (кадр в развёрнутых ударах: /icons/boss-<имя>-512.webp), stand — как
+        пара и тройка стоят в этом кадре (shot_stand; у одной фигуры — None), map — {name, tier} у босса карты, danger —
+        счёт bossdanger.block с единицами словами сайта или None — «данных об ударах нет»}. Один и тот же для босса
+        карты, где герой, и для карты, найденной в поле «Карта или босс», — числа одни и те же."""
         if len(slugs) > 1 and all(data.bosses[s]['section'] == 'maps' for s in slugs):
             # пара и тройка одной карты — по порядку файла ударов, как в строке поиска: имя и кнопки читаются одинаково
             slugs = [s for s in data.maps if s in slugs]
         bs = [data.bosses[s] for s in slugs]
         one = bs[0]
+        shots = self._shots(slugs)
         out = {'key': slugs[0], 'name': i18n.Raw(data.joined_name(slugs, li)), 'level': level,
                'cond': i18n.Raw(one['cond'][li]) if len(bs) == 1 and one.get('cond') else None,
                'lead': i18n.Raw(one['lead'][li]) if len(bs) == 1 and one.get('lead') else None,
                'sites': [{'key': s, 'name': i18n.Raw(data.bosses[s]['name'][li])} for s in dict.fromkeys(slugs)
                          if data.bosses[s].get('page')],
+               'pics': self._pics(slugs), 'shots': shots, 'stand': self._stand(shots),
                'danger': self._bz_danger(data, hero, li, slugs, level)}
         if all(b['section'] == 'maps' for b in bs):
             place = next((p for p in one['places'] if p['zone'] == zone), one['places'][0] if one['places'] else None)
@@ -5476,14 +5598,19 @@ class App:
         """Карты тира для поиска «Карта или босс» окна путевого камня и удары их боссов — то, что страница берёт отдельно
         от состояния (/api/way): {sig, maps — [{map, biomes?, boss, keys — слаги боссов, lv, c — сколько ударов какого
         вида с камнем, c0 — без камня, m, top, resist — защита боссов, sites — [{key, name}]
-        боссов карты со страницей сайта}], hits — {слаг: [строки ударов с камнем (bossdanger.row_out), unit — словами
-        сайта, pct0 — без камня]}}. Счёта ещё нет — {sig: null}."""
+        боссов карты со страницей сайта, pics — картинки боссов карты, shots — те из них, у которых есть картинка 512
+        (кадр в развёрнутых ударах), stand — как пара и тройка стоят в кадре (shot_stand)}], hits — {слаг: [строки
+        ударов с камнем (bossdanger.row_out), unit — словами сайта, pct0 — без камня]}}. Счёта ещё нет — {sig: null}."""
         last = self._way_last.get(lang)
         if not last or last[1] is None:
             return json.dumps({'sig': None})
         sig, got, data, li = last
-        maps = [dict(m, sites=[{'key': s, 'name': data.bosses[s]['name'][li]} for s in m['keys']
-                               if data.bosses[s].get('page')]) for m in got['maps']]
+        maps = []
+        for m in got['maps']:
+            shots = self._shots(m['keys'])
+            maps.append(dict(m, sites=[{'key': s, 'name': data.bosses[s]['name'][li]} for s in m['keys']
+                                       if data.bosses[s].get('page')], pics=self._pics(m['keys']),
+                             shots=shots, stand=self._stand(shots)))
         hits = {s: [dict(r, unit=data.unit(r['unit'], li)) for r in rows] for s, rows in got['hits'].items()}
         return json.dumps({'sig': sig, 'maps': maps, 'hits': hits}, ensure_ascii=False)
 
@@ -6051,7 +6178,7 @@ class App:
         rules = self.hand_rules()
         v = core.derive(self.plan, self.run, time.time(), ground, self.selected_filter, self.own_level,
                         zone_names=self.point_names(), zone_levels=self.zone_levels, xp_exp=self.xp_exp,
-                        zone_rule=self.zone_rule,
+                        zone_rule=self.zone_rule, tiers=self.tiers,
                         atlas_league=self.atlas_league(),
                         given=given, hand_rules=rules)
         if v.get('tree') is not None and (found.get('rows') or v['tree'].get('items') or v['tree'].get('target')):
@@ -6102,7 +6229,12 @@ class App:
         # рисунки предметов плана и силуэты типов.
         icons = self.icon_names()
         have = set(icons)
-        v['icons'] = [n for n in icons if not n.startswith(('art-', 'uniq-', 'skill-', 'sup-'))]
+        v['icons'] = [n for n in icons if not n.startswith(('art-', 'uniq-', 'skill-', 'sup-', 'boss-'))]
+        # картинки боссов (boss-<слаг>): у каких боссов файл есть, говорят сами строки блока боссов (pics); у каких есть
+        # и картинка 512 для кадра в развёрнутых ударах — их бои (shots), как пара и тройка стоят в кадре — тоже (stand)
+        self._boss_pics = boss_pictures(have)
+        self._boss_shots = boss_shots(have)
+        self._shot_boxes = self._boxes_now()
         # умение от надетого предмета, которого нет в плане, — тоже своей группой, если оно постоянное (метка игры)
         gems = gamedata.fact_index(self.catalog)['gems'] if self.catalog else {}
         for x in v.get('itemSkills') or ():

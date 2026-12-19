@@ -170,8 +170,8 @@
   },
   "wiki-instruments-of-power": {
    "page": "https://www.poe2wiki.net/wiki/Instruments_of_Power",
-   "read": "2026-12-01",
-   "what": "Восхождение Disciple of Varashta: фокус с посохом, бонусы фокуса вдвое меньше"
+   "read": "2026-12-18",
+   "what": "Восхождение Disciple of Varashta: фокус с посохом, бонусы фокуса вдвое меньше; Mechanics: свойства фокуса (и вставок в нём) — половиной числа, «+# к уровню всех … умений» не округляется ниже 1"
   },
   "game-tags": {
    "file": "catalog/data/<версия>/bases.json",
@@ -184,7 +184,7 @@
   },
   "game-stats": {
    "file": "dat/passive_skill_stat_descriptions.csd, dat/stat_descriptions.csd",
-   "what": "keystone_giants_blood, can_wield_2h_axe_sword_mace_in_one_hand, keystone_lord_of_the_wilds, can_equip_staff_with_focus"
+   "what": "keystone_giants_blood, can_wield_2h_axe_sword_mace_in_one_hand, keystone_lord_of_the_wilds, can_equip_staff_with_focus; focus_mod_effect_+% («{0}% reduced bonuses gained from Equipped [Focus]», на узле AscendancySorceress3Notable5_ — −50)"
   },
   "game-tree": {
    "file": "treedata/ggg/data.json",
@@ -613,7 +613,18 @@
     "wiki-weapon",
     "game-stats",
     "game-tree"
-   ]
+   ],
+   "effect": {
+    "stat": "focus_mod_effect_+%",
+    "value": -50,
+    "levelsAtLeast": 1,
+    "src": [
+     "game-stats",
+     "game-tree",
+     "wiki-instruments-of-power"
+    ],
+    "assume": "собственный энергощит фокуса — тоже половиной: вики пишет «все свойства фокуса», игра это не подтвердила; взято меньшее число — безопасная сторона"
+   }
   }
  ]
 }

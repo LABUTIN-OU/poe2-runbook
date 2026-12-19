@@ -25,6 +25,8 @@ RE_COLON = re.compile(r'\s*[:：]\s*')     # «Броня: 358»; в китай�
 RE_LIST = re.compile(r'[,，、]')           # «Уровень 36, 54 Сила»: запятая — и восточная тоже
 SOURCES = {'explicit': None, 'implicit': 'implicit', 'rune': 'rune', 'enchant': 'enchant', 'unique': 'unique'}
 FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')      # классы игры флакона жизни, маны и оберега
+RE_LEVEL = re.compile(r'gem_level_\+$')     # свойство игры «+# к уровню всех … умений» (spell_skill_gem_level_+)
+SHARED_MAX = 4096                           # паспортов «долей» в памяти shared, не больше
 
 
 def norm(shape):
@@ -268,6 +270,15 @@ def passport(cat, item):
         if ':' not in p['text']:
             line(p['shape'], p['text'], p['values'], 'affix')
     own = item.get('own') or {}
+    # уровень умения, которое дарует вещь («Дарует умение: Разрыв души 12 уровня»; строки нет — по уровню предмета), —
+    # число самой вещи у стата с пометкой granted («Уровень дарованного умения»), как её свойство
+    granted = [sid for sid, s in table.items() if s.get('granted')]
+    if granted:
+        import gamedata
+        level = gamedata.grant_level(cat, item)
+        if level:
+            for sid in granted:
+                put(sid, level, 'property', None)
     for sid, s in table.items():
         if s.get('prop') in props:
             put(sid, props[s['prop']], 'property', None)
@@ -371,6 +382,52 @@ def inserts(p):
         d = round(v - plain.get(sid, 0), 1)
         if d:
             out[sid] = _number(d)
+    return out
+
+
+_SHARED = {}        # shared: (id паспорта, доля, at_least) -> (паспорт, паспорт долей)
+
+
+def share_number(cat, sid, v, share, at_least=None):
+    """Число v стата sid вещи, чьи бонусы герой получает долей share: половина и т. п.; у стата «+# к уровню всех …
+    умений» (все свойства игры стата — RE_LEVEL) — вниз до целого, но не ниже at_least (вики «Instruments of Power»).
+    Так же — мера лучшего аффикса слота с долей (herostats.compare)."""
+    if not v:
+        return v
+    if at_least is not None:
+        ids = ((((cat or {}).get('stats') or {}).get('stats') or {}).get(sid) or {}).get('ids') or ()
+        if ids and all(RE_LEVEL.search(str(i)) for i in ids):
+            n = max(at_least, math.floor(abs(v) * share))
+            return n if v > 0 else -n
+    return _number(v * share)
+
+
+def shared(cat, p, share, at_least=None):
+    """Паспорт вещи, чьи бонусы герой получает долей share (правило рук hands.handed: фокус при посохе с «Орудиями
+    власти» — 0.5). Числа того, что вещь даёт герою, — части статов (и свойство самой вещи: энергощит фокуса), слои модели
+    героя, плоские числа самой вещи (local flat) — умножены на долю; проценты самой вещи (local pct) — как есть: это доля
+    внутри её свойства, а не бонус, — так снятие вставок (bare) от доли не зависит. Строка стата «+# к уровню всех …
+    умений» (все свойства игры стата — RE_LEVEL) — вниз до целого, но не ниже at_least (вики «Instruments of Power»:
+    «cannot round down below 1»). Требования, гнёзда, свойства вещи (props) — как есть: долей идёт то, что вещь даёт
+    герою, а не она сама. У ответа — share: такой паспорт второй раз долей не берётся. Доля 1, нет паспорта или он уже
+    долей — он сам. Тот же паспорт с той же долей — тот же ответ (память на SHARED_MAX паспортов)."""
+    if not p or share == 1 or p.get('share') is not None:
+        return p
+    key = (id(p), share, at_least)
+    got = _SHARED.get(key)
+    if got is not None and got[0] is p:
+        return got[1]
+    parts = {sid: [dict(x, v=share_number(cat, sid, x['v'], share, at_least)) for x in ps]
+             for sid, ps in (p.get('parts') or {}).items()}
+    local = {sid: dict(b, flat=b.get('flat', 0) * share, rune_flat=b.get('rune_flat', 0) * share)
+             for sid, b in (p.get('local') or {}).items()}
+    out = dict(p, parts=parts, local=local, share=share,
+               stats={sid: _number(sum(x['v'] for x in ps)) for sid, ps in parts.items()},
+               layered=[dict(x, v=_number(x['v'] * share)) for x in p.get('layered') or ()])
+    restat(out, out['stats'])
+    if len(_SHARED) >= SHARED_MAX:
+        _SHARED.clear()
+    _SHARED[key] = (p, out)
     return out
 
 

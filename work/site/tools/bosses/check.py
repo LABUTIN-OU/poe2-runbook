@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Проверка раздела «Боссы» одной командой — по собранным страницам (пробная сборка или site/), без браузера.
 
-    python -X utf8 work/site/tools/bosses/check.py <проект> <папка сборки>
+    python -X utf8 work/site/tools/bosses/check.py <проект> <папка сборки> [--boss-pics <папка>]
+    (--boss-pics — та же папка картинок, что у пробной сборки: build_site.py … --trial … --boss-pics <папка>)
 
 Что проверяется:
   1. все страницы всех языков на месте: список, страница каждого босса со страницей, «Ролики»; у страницы свой язык
@@ -20,7 +21,12 @@
      биомы её карт в таблице игры (work/bestiary/biomes, если она есть в проекте); на странице биома — столько строк,
      сколько карт этого биома; число под заголовком — число строк страницы; у страницы босса карт одна строка «Биомы»
      — биомы его карт по таблице игры («нет» — у карт без биома, «нет на атласе» — без карты на атласе); ссылки карт
-     со страницы босса ведут на строки страницы «Карты», где этот босс есть.
+     со страницы босса ведут на строки страницы «Карты», где этот босс есть;
+  8. картинки боссов (src/bosses/pics или --boss-pics): у босса с картинкой — она в рамке его страницы (у пары — обе),
+     в его строке списка и перед его именем в каждой строке «Карт» и страниц биомов; alt — имя (части) на языке
+     страницы; файл в сборке есть и нужного размера (360×360 — рамка, 112×112 — строки). У босса без картинки — рамка
+     с приглашением прислать кадр, пустая миниатюра, в строках «Карт» — пустая рамка на месте картинки (нет картинок
+     у раздела совсем — имя, как прежде).
 Выход: 0 — всё сходится; иначе перечень расхождений (не больше 40 на вид)."""
 import html as htmllib
 import json
@@ -46,10 +52,11 @@ def text_of(html):
 
 def main(argv):
     project, out = Path(argv[0]).resolve(), Path(argv[1]).resolve()
+    pics = argv[argv.index('--boss-pics') + 1] if '--boss-pics' in argv else None
     langs = [{'code': c, 'dir': '' if c == 'en' else c + '/'} for c in
              sorted((p.stem for p in (project / 'planner' / 'lang').glob('*.json') if p.stem != 'raw'),
                     key=lambda c: ({'en': 0, 'ru': 1}.get(c, 2), c))]
-    sec = P.Section(project, [dict(l, name=l['code']) for l in langs])
+    sec = P.Section(project, [dict(l, name=l['code']) for l in langs], pics=pics)
     problems = {}
 
     def bad(kind, text):
@@ -147,6 +154,7 @@ def main(argv):
                                                                            len(sec.bosses)))
         if sec.maps:
             check_maps(project, sec, code, base, bad)
+        check_pics(sec, code, base, out, bad)
     for kind in sorted(problems):
         print('%s: %d' % (kind, len(problems[kind])))
         for p in problems[kind][:40]:
@@ -172,7 +180,7 @@ def check_maps(project, sec, code, base, bad):
         out = {}
         for rid, cells in re.findall(r'<tr id="([^"]+)"[^>]*>(.*?)</tr>', html, re.S):
             bio = re.search(r'<td class="c-bio">(.*?)</td>', cells, re.S).group(1)
-            links = re.findall(r'<a class="map-boss" href="([^"]+)"', cells)
+            links = re.findall(r'<a class="map-boss(?: pic)?" href="([^"]+)"', cells)
             out[rid] = (bio, links)
         # число под заголовком — число строк страницы (по правилам записи чисел языка)
         total = re.search(r'<p class="boss-meta" id="count"[^>]*data-total="([^"]*)"', html)
@@ -270,6 +278,98 @@ def check_maps(project, sec, code, base, bad):
                 bad('7 maps', '%s: %s — a map link to #%s, no such row' % (code, slug, anchor))
             elif not any(x.get('slug') == slug for x in rows_of[anchor]['bosses']):
                 bad('7 maps', '%s: %s — the map link #%s leads to a row without this boss' % (code, slug, anchor))
+
+
+PIC_SIZES = {}
+
+
+def check_pics(sec, code, base, out, bad):
+    """8. Картинки боссов: где у босса картинка есть — она на всех трёх местах, где нет — прежние пустые места."""
+    def imgs(fragment):
+        return re.findall(r'<img class="([^"]+)" src="([^"]+)" width="(\d+)" height="(\d+)" alt="([^"]*)"', fragment)
+
+    def same(where, slug, found, size, folder):
+        """Найденные <img> — ровно картинки босса: файлы, их размер, alt — имя части на языке страницы."""
+        b = sec.bosses[slug]
+        names = sec.pics_of(slug, size)
+        want = [('%s/%s.webp' % (size, n), p[code]) for n, p in zip(names, b['name']['parts'])]
+        got = [(re.sub(r'^.*assets/boss/', '', src), htmllib.unescape(alt)) for _, src, _, _, alt in found]
+        if got != want:
+            bad('8 pictures', '%s: %s — %s: %s, expected %s' % (code, where, slug, got, want))
+            return
+        for _, src, _, _, _ in found:
+            f = (folder / src).resolve()
+            if not f.is_file():
+                bad('8 pictures', '%s: %s — %s: no file %s' % (code, where, slug, src))
+                continue
+            if f not in PIC_SIZES:
+                from PIL import Image
+                with Image.open(f) as im:
+                    PIC_SIZES[f] = im.size
+            if PIC_SIZES[f] != (int(size), int(size)):
+                bad('8 pictures', '%s: %s — %s: %s is %s, %s×%s expected' % (code, where, slug, src, PIC_SIZES[f], size, size))
+
+    # страница босса: рамка
+    for slug, b in sec.bosses.items():
+        path = base / slug / 'index.html'
+        if not b['page'] or not path.is_file():
+            continue
+        html = path.read_text(encoding='utf-8')
+        shot = re.search(r'<div class="boss-shot( pic(?: two)?)?">(.*?)</div>', html, re.S)
+        if not shot:
+            bad('8 pictures', '%s: %s — no frame' % (code, slug))
+            continue
+        if sec.pics_of(slug, '360'):
+            if not shot.group(1) or 'clip-none' in shot.group(2):
+                bad('8 pictures', '%s: %s — the frame has no picture' % (code, slug))
+            same('page', slug, imgs(shot.group(2)), '360', path.parent)
+        elif shot.group(1) or 'class="clip-none"' not in shot.group(2) or 'class="clip-send"' not in shot.group(2):
+            bad('8 pictures', '%s: %s — no picture, and the frame does not invite a shot' % (code, slug))
+    # список боссов: миниатюра каждой строки (строки боссов карт — в <template>)
+    index = base / 'index.html'
+    if index.is_file():
+        html = index.read_text(encoding='utf-8')
+        for row in re.findall(r'<(?:a|div) class="boss-row[^"]*"[^>]*>.*?</(?:a|div)>\n', html):
+            slug = re.search(r'href="([^"]+)/"', row)
+            name = htmllib.unescape(re.search(r'data-name="([^"]*)"', row).group(1))
+            slug = slug.group(1) if slug else next((s for s, b in sec.bosses.items()
+                                                    if not b['page'] and sec.boss_name(code, b) == name), None)
+            if slug not in sec.bosses:
+                bad('8 pictures', '%s: list — a row «%s» of no boss' % (code, name))
+                continue
+            thumb = re.search(r'<span class="boss-thumb( pic(?: two)?)?" aria-hidden="true">(.*?)</span>', row)
+            if not thumb:
+                bad('8 pictures', '%s: list — %s: no thumbnail' % (code, slug))
+            elif sec.pics_of(slug):
+                same('list', slug, imgs(thumb.group(2)), '112', index.parent)
+            elif thumb.group(1) or thumb.group(2):
+                bad('8 pictures', '%s: list — %s: no picture, the thumbnail is not empty' % (code, slug))
+    # «Карты» и страницы биомов: картинка перед именем каждого босса со страницей
+    if not sec.maps:
+        return
+    for path in [base / 'maps' / 'index.html'] + [base / 'maps' / bm['slug'] / 'index.html' for bm in sec.maps['biomes']]:
+        if not path.is_file():
+            continue
+        html = path.read_text(encoding='utf-8')
+        where = path.parent.relative_to(base).as_posix()
+        for cls, href, inner in re.findall(r'<a class="map-boss( pic)?" href="([^"]+)">(.*?)</a>', html):
+            slug = href.strip('/').split('/')[-1]
+            if slug not in sec.bosses:
+                continue                                      # ссылку без страницы проверяет пункт 7
+            if sec.pics_of(slug):
+                if not cls:
+                    bad('8 pictures', '%s: %s — %s: no picture before the name' % (code, where, slug))
+                same(where, slug, imgs(inner), '112', path.parent)
+                name = re.search(r'<span class="bp-name">([^<]*)</span>', inner)
+                if not name or htmllib.unescape(name.group(1)) != sec.boss_name(code, sec.bosses[slug]):
+                    bad('8 pictures', '%s: %s — %s: the name after the picture is not the boss name' % (code, where, slug))
+            elif '<img' in inner:
+                bad('8 pictures', '%s: %s — %s: a picture the boss has not' % (code, where, slug))
+            elif sec.has_pics() and (not cls or '<span class="bp none"' not in inner):
+                # у раздела есть картинки: у имени без картинки на её месте пустая рамка
+                bad('8 pictures', '%s: %s — %s: no empty frame in place of the picture' % (code, where, slug))
+            elif not sec.has_pics() and (cls or 'class="bp' in inner):
+                bad('8 pictures', '%s: %s — %s: a picture place, and the section has no pictures' % (code, where, slug))
 
 
 def check_numbers(sec, code, slug, rows, bad):
