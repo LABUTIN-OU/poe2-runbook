@@ -31,6 +31,7 @@ LIMITS = {'Amulet': 0, 'Belt': 0, 'Body Armour': 2, 'Boots': 1, 'Bow': 2, 'Buckl
           'Quiver': 0, 'Ring': 0, 'Sceptre': 1, 'TowerShield': 1, 'Targe': 1, 'CrestShield': 1, 'Spear': 1, 'Staff': 2,
           'Talisman': 2, 'TrapTool': 2,
           'FishingRod': 0, 'Jewel': 0, 'LifeFlask': 0, 'ManaFlask': 0, 'UtilityFlask': 0,
+          'AssassinCoin': 0,          # монета Просперо Убийцы: гнёзд нет (каталог с 2026-12-19, работа «Монеты Просперо»)
           'Two Hand Axe': 2, 'Two Hand Mace': 2, 'Two Hand Sword': 2, 'Wand': 1, 'Warstaff': 2}
 
 BODY = '''Класс предмета: Нательные доспехи

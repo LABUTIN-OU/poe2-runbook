@@ -38,6 +38,9 @@ Area)». Причина: когда страница в фокусе, брауз
     в файле камень гнезда этого умения;
   * уникальный предмет: в выдаче предмета слота группа «уникальные»; выбранный — в файле его название, а его умения
     программа выводит сама (granted: by — этот предмет);
+  * новая монета Просперо: «Добавить монету», набрать «Harmony», строка «… (Harmony Within)» мышью и стрелкой с Enter —
+    в файле новая цель места «Монеты» с семейством суффикса (fam), прежние цели-монеты как были (ошибка 1.0.0.35–37: «поле
+    «fam» со страницы не правится»); у плана без места «Монеты» его даёт цель-монета, записанная в копию плана;
   * камень поддержки, которого игра не знает: строка-замечание под ним; выбрана строка выдачи — замечания нет;
   * выдача камней без служебных записей игры («[DNT…] …», «Playtest …»);
   * шаг цели по стату буквами названия: список находит шаг целиком, строка встаёт на своё место по маршруту, когда
@@ -309,7 +312,8 @@ class Editor:
 
 
 def run(ed, say, only=None):
-    """Все случаи (only='lich' — только случаи плана как у лича, задание 3). say(название случая, верно ли, подробности)."""
+    """Все случаи (only='lich' — только случаи плана как у лича, задание 3; only='coins' — только новая монета Просперо).
+    say(название случая, верно ли, подробности)."""
     dt = ed.dt
 
     def another(pick):
@@ -1341,6 +1345,76 @@ def run(ed, say, only=None):
         mine = (stages[-1].get('slotStats') or {}).get(slot) or {}
         return any(stat in (mine.get(g) or []) for g in ('order', 'sum', 'tie'))
 
+    def coin_case(name, how):
+        """Монета Просперо (ошибка 1.0.0.35–37: новая цель-монета не сохранялась — «поле «fam» со страницы не правится»):
+        «Предметы» → карточка «Монеты» → «Добавить монету», набрать «Harmony» и взять строку «… (Harmony Within)» — мышью
+        или стрелкой с Enter, — «Сохранить»: в файле новая цель места «Монеты» с названием строки и семейством её суффикса
+        (fam), прежние цели-монеты — как были. Места «Монеты» у плана нет (план проекта — не Убийца) — его даёт цель-монета,
+        записанная в копию плана прямо в файл, как в плане «Убийца · Яд» (coins.wanted)."""
+        ed.open('items')
+        view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+        opts = view.get('coinOptions') or []
+        want = next((o for o in opts if o['title'].endswith('(Harmony Within)') or o['title'] == 'Harmony Within'), None)
+        if want is None:
+            return say(name, False, 'в списке монет нет «Harmony Within» (строк %d)' % len(opts))
+        if not dt.js('!!%s' % Q('[data-smore="coins"]')):
+            text, bom = buildplan.read_text(ed.orig / 'build.json')
+            raw = json.loads(text)
+            first = next(o for o in opts if o['fam'] != want['fam'])
+            steps = [s['id'] for s in view.get('steps') or ()]
+            coin = {'id': 'coin-first', 'slot': 'coins', 'title': first['title'], 'fam': first['fam'], 'need': steps[-1]}
+            made = buildplan.render_sections(text, {'goals': list(raw.get('goals') or []) + [coin]})
+            ed.leave()
+            (ed.plan_dir / 'build.json').write_bytes(('﻿' if bom else '').encode('utf-8') + made.encode('utf-8'))
+            for _ in range(80):
+                v = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+                if any(g.get('id') == coin['id'] for g in v.get('goals') or ()) and any(s.get('id') == 'coins' for s in v.get('slots') or ()):
+                    break
+                time.sleep(0.25)
+            else:
+                raise RuntimeError('программа не перечла план с целью-монетой')
+            ed.open('items', restore=False)
+        before = [g for g in json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))['goals'] if g.get('slot') == 'coins']
+        ed.click(Q('[data-smore="coins"]'))
+        dt.pump(0.3)
+        had = {p for p, _ in ed.names('nc')}
+        add = next((k for k, t in enumerate(dt.js('[...document.querySelectorAll(\'[data-add^="base:coins|"]\')].map(b => b.textContent)') or [])
+                    if t == 'Добавить монету'), None)
+        if add is None:
+            return say(name, False, 'в карточке «Монеты» нет кнопки «Добавить монету»')
+        ed.click('document.querySelectorAll(\'[data-add^="base:coins|"]\')[%d]' % add)
+        dt.pump(0.4)
+        pick = next((p for p, _ in ed.names('nc') if p not in had), None)
+        if pick is None:
+            return say(name, False, '«Добавить монету»: нового поля монеты нет')
+        ed.click(P(pick))
+        dt.pump(0.2)
+        ed.type('Harmony')
+        dt.pump(0.4)
+        listed = ed.rows(pick)
+        if want['title'] not in listed:
+            return say(name, False, 'запрос «Harmony»: строки %r в выдаче нет (%r)' % (want['title'], listed[:4]))
+        if how == 'mouse':
+            ed.click(ed.row(pick, listed.index(want['title'])))
+        else:
+            for _ in range(listed.index(want['title']) + 1):
+                ed.key('ArrowDown')
+            ed.key('Enter')
+        dt.pump(0.8)
+        # у новой цели id после выбора называется по имени: её поле — то, в котором стоит название
+        field = next((p for p, v in ed.names('nc') if v == want['title'] and p not in had), None)
+        st = ed.look(field or pick)
+        goals = ed.written()
+        if not isinstance(goals, list):
+            return say(name, False, 'выбрано %r · записано %r' % (want['title'], goals))
+        new = [g for g in goals if g.get('slot') == 'coins' and g['id'] not in {b['id'] for b in before}]
+        kept = [g for g in goals if g.get('slot') == 'coins' and g['id'] in {b['id'] for b in before}]
+        ok = (field is not None and len(new) == 1 and new[0].get('title') == want['title'] and new[0].get('fam') == want['fam']
+              and kept == before and not st['inField'] and not st['panels'])
+        say(name, ok, 'выбрано %r · в поле %r · курсор %s · открытых выдач %d · записано новых монет %r · прежние (%d) %s' % (
+            want['title'], st['field'], 'в поле' if st['inField'] else 'вне поля', st['panels'],
+            [(g.get('title'), (g.get('fam') or '')[:32]) for g in new], len(before), 'как были' if kept == before else 'ИЗМЕНЕНЫ: %r' % kept))
+
     support = lambda: ed.skill_with_support()[1]     # noqa: E731
     skill = lambda: next(p for p, v in ed.names('ns') if v.strip())      # noqa: E731
 
@@ -1353,6 +1427,10 @@ def run(ed, say, only=None):
 
     if only == 'lich':
         lich_cases()
+        return
+    if only == 'coins':
+        coin_case('новая монета: строка мышью, «Сохранить»', 'mouse')
+        coin_case('новая монета: стрелка и Enter, «Сохранить»', 'keys')
         return
     pick_case('камень поддержки: строка мышью', 'gems', support, 'mouse')
     pick_case('камень поддержки: стрелка и Enter', 'gems', support, 'keys')
@@ -1373,6 +1451,8 @@ def run(ed, say, only=None):
     auto_skill_case('умение предмета: само, стрелка записывает его в план')
     meta_case('мета-умение: «Гнёзда», проклятия первой группой, «Путы времени» в гнезде')
     unique_case('уникальный предмет: группа в выдаче, название в файле, умения сами')
+    coin_case('новая монета: строка мышью, «Сохранить»', 'mouse')
+    coin_case('новая монета: стрелка и Enter, «Сохранить»', 'keys')
     order_case('шаг цели по стату буквами: строка на месте')
     action_case('«Добавить период» буквами: один период')
     save_case('буквы в списке шага и сразу «Сохранить»')
@@ -1455,8 +1535,9 @@ def main(argv=None):
     ap.add_argument('--keep', action='store_true', help='не удалять пробную папку')
     ap.add_argument('--plan', help='папка плана (plan.json, маршрут, билд), на копии которого идут случаи; по умолчанию — '
                                    'первый план проекта')
-    ap.add_argument('--cases', choices=('all', 'lich'), default='all',
-                    help='lich — только случаи плана как у лича (задание 3: свойство отдельно от стата, в который оно входит)')
+    ap.add_argument('--cases', choices=('all', 'lich', 'coins'), default='all',
+                    help='lich — только случаи плана как у лича (задание 3: свойство отдельно от стата, в который оно входит); '
+                         'coins — только новая монета Просперо (на копии плана Убийцы: --plan)')
     args = ap.parse_args(argv)
 
     project, planner = Path(args.project).resolve(), Path(args.planner).resolve()
@@ -1499,7 +1580,7 @@ def main(argv=None):
         # страница — как окно программы, в котором работает игрок: в фокусе
         dt.call('Emulation.setFocusEmulationEnabled', enabled=True)
         ed = Editor(dt, port, plan_dir, orig, log=out / 'server.log')
-        run(ed, say, only='lich' if args.cases == 'lich' else None)
+        run(ed, say, only=None if args.cases == 'all' else args.cases)
         errors = [((ev.get('params') or {}).get('exceptionDetails') or {}) for ev in dt.events if ev['method'] == 'Runtime.exceptionThrown']
         say('ошибок JavaScript на странице нет', not errors,
             '; '.join(((d.get('exception') or {}).get('description') or d.get('text') or '')[:160] for d in errors[:3]))

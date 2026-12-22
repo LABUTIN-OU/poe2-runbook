@@ -26,6 +26,7 @@ import json
 import math
 import re
 
+import coins
 import craftcore
 import craftplan
 import gamedata
@@ -504,6 +505,12 @@ class Desk:
         self.table = ((cat.get('stats') or {}).get('stats') or {})
         self.order = (cat.get('stats') or {}).get('order') or list(self.table)
         self.keys = herostats.hero_keys(at)
+        # монеты Просперо: надетые в ячейках «coins/<N>» — вещи героя (их статы в итогах, как на «Игре»), места крафта у них
+        # нет (в билде крафта нет слота «Монеты», server: coins.strip) — ключ «coins:<N>» только для items()
+        for k in worn or ():
+            n = coins.cell_of(k)
+            if n:
+                self.keys['%s:%d' % (coins.ID, n)] = k
         # места слота, у которого их несколько (кусок 3 «Самоцветы»): у слота самоцветов — взятые героем гнёзда
         # (at['jewels'].spots: «jewels/<узел>»), у прочих слотов место одно — keys (метод spots — места ловли, не это)
         jw = at.get('jewels') if isinstance(at.get('jewels'), dict) else None
@@ -2100,10 +2107,19 @@ class Desk:
         """Ячейки оберегов словами игры на языке страницы: строка свойства «# ячейки для оберегов» (стат игры
         num_charm_slots — те же слова, что на поясе «Имеет # ячейки для оберегов», без глагола) без числа и его счётного
         слова («호신부 슬롯 #개» — «호신부 슬롯»). Из двух вариантов строки — для числа больше одного: он длиннее («Charm
-        Slots», «Phiolen-Plätze»), при равных — первый («ячейки», не «ячейка»). None — строки нет."""
-        stats = ((self.cat.get('lang') or {}).get(self.lang) or {}).get('stats') or {}
-        shapes = [s for s in stats.get('num_charm_slots') or stats.get('local_additional_charm_slots') or ()
-                  if isinstance(s, str) and '#' in s]
+        Slots», «Phiolen-Plätze»), при равных — первый («ячейки», не «ячейка»). Своей строки у клиента нет (в слое она
+        английская, gameEnglish) — его подпись свойства пояса (ItemDisplayBeltCharmSlots, слой copy.flask.slots): так
+        у турецкого клиента игры 1.0 — «Tılsım Boşlukları», не «Charm Slots» (flaskplaces.own_cell_label — то же
+        правило). None — строки нет."""
+        layer = (self.cat.get('lang') or {}).get(self.lang) or {}
+        stats = layer.get('stats') or {}
+        key = 'num_charm_slots' if stats.get('num_charm_slots') else 'local_additional_charm_slots'
+        if key in set(layer.get('gameEnglish') or ()):
+            own = [s.strip() for s in ((layer.get('copy') or {}).get('flask') or {}).get('slots') or ()
+                   if isinstance(s, str) and s.strip()]
+            if own:
+                return own[0]
+        shapes = [s for s in stats.get(key) or () if isinstance(s, str) and '#' in s]
         if not shapes:
             return None
         head, _sep, tail = max(shapes, key=len).partition('#')

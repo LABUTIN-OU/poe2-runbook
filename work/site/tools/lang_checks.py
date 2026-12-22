@@ -32,7 +32,7 @@ TAGS = {'pt': 'pt-BR'}
 # 26 November 2026 as each language writes a date (the program's own number format of the language)
 DATES = {'en': '26 November 2026', 'ru': '26 ноября 2026', 'de': '26. November 2026', 'es': '26 de noviembre de 2026',
          'fr': '26 novembre 2026', 'ja': '2026年11月26日', 'ko': '2026년 11월 26일', 'pt': '26 de novembro de 2026',
-         'th': '26 พฤศจิกายน 2569'}
+         'th': '26 พฤศจิกายน 2569', 'tr': '26 Kasım 2026'}
 results = []
 
 
@@ -57,7 +57,7 @@ if trial.exists():
 built = subprocess.run([sys.executable, '-X', 'utf8', str(HERE / 'build_site.py'), str(project), '--trial', str(trial)],
                        capture_output=True, text=True, encoding='utf-8')
 pages = sorted(str(p.relative_to(trial)).replace('\\', '/') for p in trial.rglob('index.html'))
-# четыре страницы сайта, раздел «Боссы» (список, страница каждого босса со страницей, «Ролики», «Карты»), две
+# четыре страницы сайта, раздел «Боссы» (список, страница каждого босса со страницей, «Карты»), две
 # страницы раздела «Жидкие эмоции» (рецепты амулета, самоцветы), страница раздела «Уникальные предметы» и раздел
 # «Свойства» (первая страница и страница каждого класса предметов) — у каждого языка поровну
 section = [x for x in pages if '/bosses/' in '/' + x]

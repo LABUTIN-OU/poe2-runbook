@@ -205,7 +205,8 @@ class PlacesTest(unittest.TestCase):
         build = {'version': 2, 'title': 'т', 'slots': [], 'stages': [], 'goals': [{'id': 'g', 'slot': 'weapon', 'title': 'Жезлы (Wand)'}]}
         self.assertEqual(planlib.file_version(json.dumps(build, ensure_ascii=False)), 6)
         self.assertEqual(planlib.file_version(json.dumps(dict(build, goals=[]))), 1)
-        self.assertEqual(places.ids_of(build), set(places.IDS))
+        # места игры и места, что есть не у всякого плана («Монеты» Убийцы: places.OPTIONAL) — цель в них не «нет слота»
+        self.assertEqual(places.ids_of(build), set(places.IDS) | set(places.OPTIONAL))
 
 
 if __name__ == '__main__':

@@ -1,0 +1,273 @@
+{
+ "format": 1,
+ "game": "1.0.0.5",
+ "bundle": "crowbell",
+ "pages": [
+  "crowbell",
+  "black-crow"
+ ],
+ "accepted": {
+  "date": "2026-12-20",
+  "game": "1.0.0.5"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "calm",
+   "names": {
+    "ru": "спокойная",
+    "en": "calm",
+    "de": "ruhig",
+    "es": "tranquila",
+    "fr": "calme",
+    "pt": "calma",
+    "ja": "通常",
+    "ko": "평상시",
+    "th": "ปกติ",
+    "tr": "sakin"
+   }
+  },
+  {
+   "key": "rage",
+   "names": {
+    "ru": "в ярости",
+    "en": "enraged",
+    "de": "wütend",
+    "es": "enfurecida",
+    "fr": "enragée",
+    "pt": "enfurecida",
+    "ja": "激昂",
+    "ko": "격노",
+    "th": "คลั่ง",
+    "tr": "öfkeli"
+   }
+  },
+  {
+   "key": "bell",
+   "names": {
+    "ru": "с колоколом",
+    "en": "with the bell",
+    "de": "mit Glocke",
+    "es": "con campana",
+    "fr": "avec la cloche",
+    "pt": "com o sino",
+    "ja": "鐘あり",
+    "ko": "종 소지",
+    "th": "ถือระฆัง",
+    "tr": "çanlı"
+   }
+  }
+ ],
+ "hits": {
+  "charge": {
+   "silent": {
+    "reason": "name",
+    "part_of": "t-c-crowbell",
+    "still": "still-bell-bell_charge_start_01.webp"
+   }
+  },
+  "double-slam": {
+   "loops": [
+    {
+     "stance": "calm",
+     "file": "calm-groundslam_01",
+     "len": 2.333,
+     "hits": [
+      0.803,
+      1.267
+     ]
+    },
+    {
+     "stance": "rage",
+     "file": "rage-enraged_groundslam_01",
+     "len": 4.5,
+     "hits": [
+      1.734,
+      2.216,
+      2.674,
+      3.121,
+      3.6
+     ]
+    }
+   ]
+  },
+  "leap-slam": {
+   "loops": [
+    {
+     "stance": "calm",
+     "file": "calm-leapslam_01",
+     "len": 2.5,
+     "hits": [
+      1.306
+     ]
+    },
+    {
+     "stance": "rage",
+     "file": "rage-enraged_leapslam_01",
+     "len": 2.5,
+     "hits": [
+      1.306
+     ]
+    }
+   ]
+  },
+  "melee-bell-combo": {
+   "loops": [
+    {
+     "stance": "bell",
+     "file": "bell-bell_combo_01",
+     "len": 4.0,
+     "hits": [
+      1.804
+     ]
+    }
+   ]
+  },
+  "melee-bell-swipe": {
+   "loops": [
+    {
+     "stance": "bell",
+     "file": "bell-bell_attack_02",
+     "len": 1.833,
+     "hits": [
+      0.827
+     ]
+    }
+   ]
+  },
+  "melee-combo": {
+   "loops": [
+    {
+     "stance": "calm",
+     "file": "calm-attack_combo_01",
+     "len": 2.5,
+     "hits": [
+      0.777,
+      1.484
+     ]
+    },
+    {
+     "stance": "rage",
+     "file": "rage-enraged_attack_combo_01",
+     "len": 2.5,
+     "hits": []
+    }
+   ]
+  },
+  "melee-slash": {
+   "loops": [
+    {
+     "stance": "calm",
+     "file": "calm-attack_02",
+     "len": 1.833,
+     "hits": [
+      0.813
+     ]
+    },
+    {
+     "stance": "rage",
+     "file": "rage-enraged_attack_02",
+     "len": 1.833,
+     "hits": [
+      0.84
+     ]
+    }
+   ]
+  },
+  "melee-swipe": {
+   "loops": [
+    {
+     "stance": "calm",
+     "file": "calm-attack_01",
+     "len": 1.833,
+     "hits": [
+      0.678
+     ]
+    },
+    {
+     "stance": "rage",
+     "file": "rage-enraged_attack_01",
+     "len": 1.833,
+     "hits": [
+      0.767
+     ]
+    }
+   ]
+  },
+  "slam": {
+   "loops": [
+    {
+     "stance": "rage",
+     "file": "rage-enraged_groundslam_02",
+     "len": 2.0,
+     "hits": [
+      1.009
+     ]
+    },
+    {
+     "stance": "bell",
+     "file": "bell-bell_attack_01",
+     "len": 4.0,
+     "hits": [
+      0.85
+     ]
+    }
+   ]
+  },
+  "swollen-miller-charge-trample": {
+   "silent": {
+    "reason": "name",
+    "part_of": "t-c-crowbell",
+    "still": "still-bell-bell_charge_start_01.webp"
+   }
+  },
+  "t-c-crowbell": {
+   "loops": [
+    {
+     "stance": "bell",
+     "file": "bell-bell_charge_start_01",
+     "len": 7.6,
+     "hits": [
+      5.005
+     ]
+    }
+   ]
+  },
+  "ultimate": {
+   "silent": {
+    "reason": "name",
+    "part_of": "whirl-e-a-a",
+    "still": "still-bell-bell_ultimate_01.webp"
+   }
+  },
+  "whirl-e-a-a": {
+   "loops": [
+    {
+     "stance": "bell",
+     "file": "bell-bell_ultimate_01",
+     "len": 4.0,
+     "hits": [
+      1.602,
+      2.601
+     ]
+    }
+   ]
+  }
+ }
+}

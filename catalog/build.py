@@ -96,6 +96,17 @@ JEWEL_CLASSES = ('Jewel',)
 # свойства — семействами в mods (build_mods, flask_families); чего в общих частях нет — часть flasks (build_flasks).
 FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')
 FLASK_DOMAIN = 'flask'
+# Монеты Просперо Убийцы (Assassin, 1.0; работа «Монеты Просперо»): база «Prospero's Coin» (класс AssassinCoin) и её
+# свойства — раздел игры 40 (BaseItemTypes.ModDomain = Mods.Domain; имени у раздела нет — пишется номером). У базы монеты
+# одна метка — default, а вес её свойств — на default, который носит всё снаряжение. Поэтому раздел записан меткой
+# «domain:<номер>» (coin_tag): её получают базы монеты (build_bases), её ждут ступени их семейств полем need (coin_families;
+# gamedata.fits — как у флаконов). Свойства снаряжения веса на default не дают: на монету они не садятся.
+COIN_CLASSES = ('AssassinCoin',)
+
+
+def coin_tag(domain):
+    """Метка раздела игры монеты: у её баз и в need её свойств («domain:40»)."""
+    return 'domain:%s' % domain
 
 
 def download(url):
@@ -257,9 +268,10 @@ BASE_PROPS = (('armour', 'armour'), ('evasion', 'evasion'), ('energy_shield', 'e
 
 def gear_base(b):
     """База снаряжения, которая идёт в каталог (из раздела item, выпущена, не служебная заготовка; самоцвет — из
-    раздела misc; флакон и оберег — из раздела flask)."""
+    раздела misc; флакон и оберег — из раздела flask; монета Просперо — из своего раздела, COIN_CLASSES)."""
     return ((b.get('domain') == 'item' or (b.get('domain') == 'misc' and b.get('item_class') in JEWEL_CLASSES)
-             or (b.get('domain') == FLASK_DOMAIN and b.get('item_class') in FLASK_CLASSES))
+             or (b.get('domain') == FLASK_DOMAIN and b.get('item_class') in FLASK_CLASSES)
+             or b.get('item_class') in COIN_CLASSES)
             and b.get('release_state') != 'unreleased' and b.get('item_class') not in SKIP_CLASSES)
 
 
@@ -307,6 +319,8 @@ def build_bases(items, drops=None):
         tags = b.get('tags') or []
         if not gear_base(b):
             continue
+        if b.get('item_class') in COIN_CLASSES:
+            tags = list(tags) + [coin_tag(b.get('domain'))]     # раздел игры монеты — меткой (coin_tag)
         req = b.get('requirements') or {}
         base = {
             'name': b.get('name'), 'class': b.get('item_class'), 'tags': tags, 'level': b.get('drop_level'),
@@ -1426,7 +1440,7 @@ def text_lines(stats, texts, by_stat):
     return lines
 
 
-def build_mods(mods, texts, formats=None, jewels=None, flasks=None):
+def build_mods(mods, texts, formats=None, jewels=None, flasks=None, coins=None):
     """Аффиксы вещей по семействам. Семейство — аффиксы одного рода разной силы («здоровье»).
 
     У семейства: gen — префикс или суффикс, stats — свойства, lines — на какие строки текста они ложатся
@@ -1437,6 +1451,8 @@ def build_mods(mods, texts, formats=None, jewels=None, flasks=None):
     (jewel_families), записи вещей от них не меняются.
     flasks — что сборщик знает о флаконах и оберегах (flask_info): их семейства — в самом конце (flask_families; ключ
     «…|flask», у ступени — need), записи вещей и самоцветов от них не меняются.
+    coins — что сборщик знает о монетах Просперо (coin_info): их семейства — после флаконов (coin_families; ключ «…|40» —
+    номер раздела игры, у ступени — need и уровень появления), прежние записи от них не меняются.
     """
     by_stat = {}
     for key in texts:
@@ -1466,6 +1482,8 @@ def build_mods(mods, texts, formats=None, jewels=None, flasks=None):
         fams.update(jewel_families(mods, texts, formats, jewels))
     if flasks and flasks.get('need'):
         fams.update(flask_families(mods, texts, formats, flasks))
+    if coins and coins.get('need'):
+        fams.update(coin_families(mods, texts, formats, coins))
     return fams
 
 
@@ -2085,6 +2103,106 @@ def flask_families(mods, texts, formats, info):
     for fam in fams.values():
         fam['mods'].sort(key=lambda x: (x['level'], x['vals']))
     return fams
+
+
+def coin_info(items):
+    """Что сборщик знает о монетах Просперо из данных игры: {domain — номер раздела игры у баз монеты, need — [метка раздела]
+    (coin_tag), bases — сколько баз, notes}. Баз нет (данные 0.5) — None; у баз разные разделы — need пуст, семейства монет
+    в mods не идут, замечание это говорит."""
+    doms = sorted({str(b.get('domain')) for b in items.values() if gear_base(b) and b.get('item_class') in COIN_CLASSES})
+    if not doms:
+        return None
+    if len(doms) > 1:
+        return {'domain': None, 'need': [], 'bases': 0,
+                'notes': ['у баз монет Просперо разные разделы игры (%s): свойства монет в семейства не взяты' % ', '.join(doms)]}
+    n = sum(1 for b in items.values() if gear_base(b) and b.get('item_class') in COIN_CLASSES)
+    return {'domain': doms[0], 'need': [coin_tag(doms[0])], 'bases': n, 'notes': []}
+
+
+def coin_families(mods, texts, formats, info):
+    """Семейства свойств монет Просперо — того же вида, что у вещей (build_mods): префиксы и суффиксы раздела игры монеты с
+    весом появления. Ключ — род, место, свойства и раздел («…|40»); у ступени need — метка раздела (её носят только базы
+    монеты: gamedata.fits) и level — уровень предмета, с которого ступень бывает: spawn_level (Mods.SpawnLevel_Override,
+    catalog/dat_mods.py), когда он есть, иначе required_level (у монет он 1 у всех: так игра 1.0.0.5 держит вторую ступень
+    всех префиксов и 18 суффиксов не ниже 65–79). Свойство без веса появления (32 у 1.0.0.5: 28 «пустых»
+    dummy_stat_display_nothing и 4 других) — не выпадает и не идёт."""
+    by_stat = stat_index(texts)
+    dom = info['domain']
+    fams = {}
+    for mid, m in mods.items():
+        if str(m.get('domain')) != dom or m.get('generation_type') not in ('prefix', 'suffix'):
+            continue
+        on = [[w['tag'], w['weight']] for w in m.get('spawn_weights') or []]
+        if not any(w for _, w in on):
+            continue
+        stats = [s['id'] for s in m.get('stats') or []]
+        key = '%s|%s|%s|%s' % (m.get('type'), m['generation_type'], ' '.join(stats), dom)
+        if key not in fams:
+            lines = text_lines(stats, texts, by_stat)
+            fams[key] = {'type': m.get('type'), 'gen': m['generation_type'], 'stats': stats, 'lines': lines,
+                         'fmt': [(formats or {}).get(k, '#') for k in lines or []], 'mods': []}
+        level = max(m.get('required_level') or 0, m.get('spawn_level') or 0)
+        fams[key]['mods'].append({'id': mid, 'name': m.get('name'), 'level': level,
+                                  'vals': [[s.get('min'), s.get('max')] for s in m.get('stats') or []], 'on': on,
+                                  'need': list(info['need'])})
+    for fam in fams.values():
+        fam['mods'].sort(key=lambda x: (x['level'], x['vals']))
+    return fams
+
+
+RE_COIN_NAME = re.compile(r'^\s*-\s*')
+
+
+def build_coins(folder, fams, info):
+    """Часть coins — монеты Просперо Убийцы (узел восхождения, с которым их надевают, и сколько ячеек он даёт, — правило
+    coinCells в rules: catalog/extra/game.json, с источником):
+      names  — {ключ семейства суффикса: {язык: имя}}: имя монеты в игре — имя её суффикса («Prospero's Coin - Harmony
+               Within»; dat/Mods.Name, «- » в начале снят); языка нет в таблице — английское (клиент пишет английское);
+      bosses — [{id — последнее слово MonsterVarieties.Id (как боссы в areas), flag — номер флага задания}] по порядку
+               dat/AssassinCoinQuests: с какого босса падает монета (флаг у каждого свой, у Экбаба и Иктаба — общий).
+    С какого уровня предмета бывает ступень — в семействах mods (level). Нет баз монет — None. Нет таблиц — без имён на
+    языках (английские из mods) и без боссов, замечание это говорит."""
+    if not info or not info.get('domain'):
+        return None
+    dom = info['domain']
+    mine = {k: f for k, f in (fams or {}).items() if k.endswith('|' + dom)}
+    notes = list(info.get('notes') or ())
+    names = {}
+    tab = read_dat(folder, 'Mods')
+    ids = dat_column(tab, 'Id', 'en') if tab and 'Id' in tab['columns'] and 'Name' in tab['columns'] else None
+    col = tab['columns']['Name'] if ids else None
+    # языки, у которых имена свои (у остальных клиент пишет английские: catalog/dat_pack.py такие языки отбрасывает)
+    langs = sorted(set(col) | {'en'}) if isinstance(col, dict) else ['en']
+    row = {mid: i for i, mid in enumerate(ids or ())}
+    for key, fam in mine.items():
+        if fam['gen'] != 'suffix':
+            continue
+        first = fam['mods'][0]
+        en = RE_COIN_NAME.sub('', first.get('name') or '').strip()
+        if not en:
+            continue
+        by = {'en': en}
+        if ids and first['id'] in row:
+            i = row[first['id']]
+            for lang in langs:
+                col = dat_column(tab, 'Name', lang)
+                v = col[i] if col and i < len(col) else None
+                v = RE_COIN_NAME.sub('', v).strip() if isinstance(v, str) else ''
+                by[lang] = v or en
+        names[key] = by
+    if not ids:
+        notes.append('таблицы dat/Mods (Id, Name) нет: имена монет — английские')
+    bosses = []
+    quests, varieties = read_dat(folder, 'AssassinCoinQuests'), read_dat(folder, 'MonsterVarieties')
+    if quests and varieties and 'MonsterVariety' in quests['columns'] and 'Id' in varieties['columns']:
+        mv = dat_column(varieties, 'Id', 'en')
+        flags = dat_column(quests, 'QuestFlag', 'en') if 'QuestFlag' in quests['columns'] else None
+        for i, r in enumerate(dat_column(quests, 'MonsterVariety', 'en') or ()):
+            if isinstance(r, int) and not isinstance(r, bool) and 0 <= r < len(mv) and isinstance(mv[r], str):
+                bosses.append({'id': mv[r].rsplit('/', 1)[-1], 'flag': flags[i] if flags and i < len(flags) else None})
+    else:
+        notes.append('таблицы dat/AssassinCoinQuests нет: с каких боссов падает монета — не известно')
+    return {'domain': dom, 'names': names, 'bosses': bosses, 'notes': notes}
 
 
 def charm_slots(mods, augments, nodes, folder=None):
@@ -2872,9 +2990,10 @@ def build_log_text(folder):
 
 
 # Языки в файле описаний свойств игры -> коды языков каталога (английский — без пометки lang; упрощённого
-# китайского у клиента, который читает программа, нет).
+# китайского у клиента, который читает программа, нет). Турецкий блок у игры 1.0 есть не у всех описаний (4994 из
+# 11 396): где его нет, клиент пишет английскую строку — так же, как у других языков (build_client_layers, gameEnglish).
 CSD_LANGS = {'Russian': 'ru', 'German': 'de', 'French': 'fr', 'Spanish': 'es', 'Portuguese': 'pt', 'Japanese': 'ja',
-             'Korean': 'ko', 'Thai': 'th', 'Traditional Chinese': 'zh-Hant'}
+             'Korean': 'ko', 'Thai': 'th', 'Traditional Chinese': 'zh-Hant', 'Turkish': 'tr'}
 RE_CSD_MARK = re.compile(r'\[(?:[^\]|]*\|)?([^\]]*)\]')
 
 
@@ -3145,8 +3264,10 @@ WORD_STRINGS = {'sockets': 'ItemDisplayStringSockets', 'requires': 'ItemRequirem
                 'str': 'SupportGemCountShortStrength', 'dex': 'SupportGemCountShortDexterity',
                 'int': 'SupportGemCountShortIntelligence'}
 # Слова интерфейса игры, которыми помощник крафта называет место и кнопку игры: раскрытие очернённого свойства — окно
-# «Колодец душ» и его кнопка «Раскрыть» (поле слоя -> код строки ClientStrings)
-UI_STRINGS = {'well': 'UnveilingUITitle', 'reveal': 'UnveilingWindowUnveilButton'}
+# «Колодец душ» и его кнопка «Раскрыть» (поле слоя -> коды строк ClientStrings с одним английским текстом). Берётся
+# первая строка, которую клиент языка перевёл: турецкий клиент игры 1.0 пишет окно по-английски «The Well of Souls»,
+# а сам колодец в мире, место на карте и задание — «Ruhlar Çukuru»; у остальных языков обе строки одинаковы
+UI_STRINGS = {'well': ('UnveilingUITitle', 'AbyssWellInteractableText'), 'reveal': ('UnveilingWindowUnveilButton',)}
 RE_UI_TAG = re.compile(r'<[^<>]*>')
 
 
@@ -3159,18 +3280,42 @@ def ui_text(text):
     return ' '.join(t.split()) if t.strip() else ''
 
 
+def ui_word(ui, ui_en, ids):
+    """Слово интерфейса языка из строк ids: первая, которую клиент перевёл (текст не тот, что у английского клиента);
+    не перевёл ни одной — первая, как она есть (её клиент и пишет)."""
+    texts = [ui_text(ui.get(sid)) for sid in ids]
+    for sid, got in zip(ids, texts):
+        if got and got != ui_text(ui_en.get(sid)):
+            return got
+    return texts[0] if texts else ''
+
+
 RE_NAME_TAG = re.compile(r'<[^<>{}]*>\{([^{}]*)\}')
+# Турецкий клиент пишет у названия предмета две формы (у игры 1.0 — 1480 названий BaseItemTypes): притяжательную — её игра
+# ставит в составное имя («Balina Yüzüğü»), и обычную: «<if:possessive>{Yüzüğü}<else>{Yüzük}». Название — обычная форма;
+# притяжательная — possessive_name (по ней F2 узнаёт базу в имени волшебного предмета). Без этого правила обе формы
+# склеивались: «YüzüğüYüzük».
+RE_POSSESSIVE = re.compile(r'<if:possessive>\{([^{}]*)\}<else>\{([^{}]*)\}')
 
 
 def plain_name(text):
-    """Название из таблицы игры без разметки клиента: «<size:37>{ระเบิดน้ำแข็ง}» -> «ระเบิดน้ำแข็ง»."""
-    t = text or ''
+    """Название из таблицы игры без разметки клиента: «<size:37>{ระเบิดน้ำแข็ง}» -> «ระเบิดน้ำแข็ง»;
+    «<if:possessive>{Yüzüğü}<else>{Yüzük}» -> «Yüzük» (обычная форма)."""
+    t = RE_POSSESSIVE.sub(r'\2', text or '')
     while True:
         u = RE_NAME_TAG.sub(r'\1', t)
         if u == t:
             break
         t = u
     return ' '.join(RE_UI_TAG.sub('', t).split())
+
+
+def possessive_name(text):
+    """Притяжательная форма названия из таблицы игры («<if:possessive>{Yüzüğü}<else>{Yüzük}» -> «Yüzüğü»); у названия её
+    нет — None."""
+    if not text or '<if:possessive>' not in text:
+        return None
+    return plain_name(RE_POSSESSIVE.sub(r'\1', text)) or None
 
 
 def plain_link(text):
@@ -3266,11 +3411,15 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes, extra_keys=()
     by_desc = {' '.join(ids): by for ids, by in descs}       # описание свойства игры по ключу строки
     gem_name = {gid: g.get('name') for gid, g in cat['gems'].items()}
     out = {}
+    ui_en = dict(zip(tabs['ClientStrings']['columns']['Id'], col('ClientStrings', 'Text', 'en')))
     for lang in langs:
         ui = dict(zip(tabs['ClientStrings']['columns']['Id'], col('ClientStrings', 'Text', lang)))
         names = dict(zip(tabs['BaseItemTypes']['columns']['Id'], col('BaseItemTypes', 'Name', lang)))
         by_key = {base_key(p): n for p, n in names.items()}
         bases = {en: plain_name(by_key[k]) for k, en in base_path.items() if plain_name(by_key.get(k))}
+        # притяжательная форма базы (турецкий: «… Yüzüğü» в имени волшебного предмета) — где она другая
+        possessive = {en: possessive_name(by_key.get(k)) for k, en in base_path.items()
+                      if possessive_name(by_key.get(k)) and possessive_name(by_key.get(k)) != bases.get(en)}
         gems = {}
         for path, local in names.items():
             gid = path.rsplit('/', 1)[-1]
@@ -3346,12 +3495,14 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes, extra_keys=()
             w = ui_text(ui.get(sid)).rstrip(':： .').strip()
             if w:
                 words[k] = w if k in ('sockets', 'requires') else [w]
-        ui_words = {k: ui_text(ui.get(sid)) for k, sid in UI_STRINGS.items() if ui_text(ui.get(sid))}
+        ui_words = {k: w for k, ids in UI_STRINGS.items() for w in [ui_word(ui, ui_en, ids)] if w}
         out[lang] = {'bases': bases, 'gems': gems, 'stats': stats, 'less': less, 'classes': classes,
                      'heroClasses': hero, 'anoint': anoint, 'props': props, 'words': words,
                      'copy': {k: v for k, v in copy.items() if v}, 'ui': ui_words}
         if english:
             out[lang]['gameEnglish'] = sorted(english)
+        if possessive:
+            out[lang]['basesPossessive'] = possessive
     return out
 
 
@@ -3521,9 +3672,11 @@ def build(folder=None, langs=('ru', 'en')):
     flask_file = here / 'flasks.json'
     flask_hand = json.loads(flask_file.read_text(encoding='utf-8')) if flask_file.is_file() else {}
     flask = flask_info(items)
+    # Монеты Просперо (Убийца): раздел игры их баз и свойств (coin_info) — метка раздела и семейства «…|<раздел>»
+    coin = coin_info(items)
     cat = {'version': read_source('version.txt', SOURCES['version.txt'], folder).strip(),
            'areas': build_areas(world, area_flags(folder)[0]), 'bases': bases,
-           'mods': build_mods(mods, texts, formats, info, flask),
+           'mods': build_mods(mods, texts, formats, info, flask, coin),
            'gems': build_gems(gems, items, skills), 'rules': build_rules(items, extra),
            'waystones': build_waystones(items, mods, texts, formats),
            'implicits': build_implicits(items, mods, texts), 'augments': build_augments(augments, items, texts),
@@ -3533,6 +3686,8 @@ def build(folder=None, langs=('ru', 'en')):
     cat['jewels'] = build_jewels(jewel_hand, items, mods, texts, formats, info, bound, jewel_notes + more) if info['tags'] else {}
     # флаконы и обереги: свойства уникальных, устаревшие суффиксы, источники ячеек оберегов, правила класса (build_flasks)
     cat['flasks'] = build_flasks(flask_hand, items, mods, texts, flask, cat['augments'], folder)
+    # монеты Просперо: имена суффиксов на языках клиента и боссы, с которых монета падает (build_coins); баз монет нет — нет
+    cat['coins'] = build_coins(folder, cat['mods'], coin) or {}
     # Веса свойств — выжимка страниц poe2db в папке источников (этот скрипт её не качает); без неё части нет. Какие свойства
     # на странице — решает таблица игры (базы и семейства каталога): чего poe2db не показал — с оценкой веса, чужого — нет.
     digest = read_digest(folder)
@@ -3795,6 +3950,20 @@ def main():
             print('ФЛАКОНЫ: %s' % note)
     else:
         print('флаконы и обереги: баз флаконов в данных нет — части нет')
+    co = cat.get('coins') or {}
+    if co:
+        fams = [f for k, f in cat['mods'].items() if k.endswith('|' + co['domain'])]
+        print('монеты Просперо: баз %d, семейств свойств %d (ступеней %d; префиксов %d, суффиксов %d; ступеней с уровнем '
+              'появления выше 1 — %d), имён суффиксов %d (языков у имён %d), боссов с монетой %d' % (
+                  sum(1 for b in cat['bases'].values() if b.get('class') in COIN_CLASSES), len(fams),
+                  sum(len(f['mods']) for f in fams), sum(len(f['mods']) for f in fams if f['gen'] == 'prefix'),
+                  sum(len(f['mods']) for f in fams if f['gen'] == 'suffix'),
+                  sum(1 for f in fams for m in f['mods'] if (m.get('level') or 1) > 1), len(co['names']),
+                  len({lang for v in co['names'].values() for lang in v}), len(co['bosses'])))
+        for note in co.get('notes') or ():
+            print('МОНЕТЫ: %s' % note)
+    else:
+        print('монеты Просперо: баз монет в данных нет — части нет')
     if cat['log']:
         first = next(iter(cat['log'].values()))
         print('тексты лога: %s — реплик %d, системных строк %d, текстов свойств %d' % (
@@ -3822,6 +3991,8 @@ def main():
             dump('jewels.json', cat['jewels'])
         if cat.get('flasks'):
             dump('flasks.json', cat['flasks'])
+        if cat.get('coins'):
+            dump('coins.json', cat['coins'])
         if cat['craft']:
             dump('craft.json', cat['craft'])
         if cat.get('hands'):

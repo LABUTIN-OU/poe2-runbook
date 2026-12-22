@@ -88,13 +88,45 @@ function statPlace(name, at) {
   const m = STAT_PLACE.exec(name.slice(at));
   return m ? m[0].length : 0;
 }
+// Знак «%» ПЕРЕД числом — так пишет турецкий клиент («%# hareket hızı artışı»; сервер — i18n._PCT_BEFORE): место числа —
+// «%», пробелы и «#». statPctBefore — длина того, что стоит перед «#» в at (знак и пробелы), нет его — 0.
+const STAT_PLACE_BEFORE = /%[ \t   -   　]*$/;
+function statPctBefore(name, at) {
+  const m = STAT_PLACE_BEFORE.exec(name.slice(0, at));
+  return m ? m[0].length : 0;
+}
+// Число со знаком «%» за ним — со знаком перед числом («15%» → «%15», «35–44%» → «%35–44»; сервер — i18n.pct_first).
+const PCT_AFTER = /([+\-−]?\d(?:[\d.,\u00a0\u202f]*\d)?(?:[–-]\d(?:[\d.,]*\d)?)?)[ \u00a0\u202f]?%/g;
+const pctFirst = s => String(s == null ? '' : s).replace(PCT_AFTER, '%$1');
+// Подстановка в текст программы (T): значение, которое целиком — число со знаком процента («6%»), на языке со знаком
+// перед числом — «%6»; прочее (название, строка игры) — как есть (сервер — i18n.pct_arg).
+const PCT_ARG = /^[+\-−]?\d[\d.,\u00a0\u202f]*(?:[–-]\d[\d.,]*)?[ \u00a0\u202f]?%$/;
+const pctArg = a => (typeof I18N !== 'undefined' && I18N.percent === 'before' && (typeof a === 'string' || typeof a === 'number')
+  && PCT_ARG.test(String(a).trim()) ? pctFirst(a) : a);
+// Число со знаком процента на языке страницы (поле percent файла языка): «15%», по-турецки «%15».
+const pctText = n => (typeof I18N !== 'undefined' && I18N.percent === 'before' ? '%' + n : n + '%');
+// Число со своей единицей: «%» — по правилу языка (pctText), другая единица — за числом, как было.
+const numU = (x, u) => (u === '%' ? pctText(x) : String(x) + (u || ''));
+// Процентная ли строка игры: «#% увеличение урона», у турецкого клиента «%# Büyü Hasarı artışı».
+const pctShape = t => /#%|%#/.test(String(t == null ? '' : t));
+// Текст для поиска без регистра — по правилу языка страницы: у турецкого строчная I — ı, а İ — i («Işık» найдётся по
+// «ışık»); точку над i и ı не различаем (английское «Iron» на турецкой странице найдётся по «iron»). У других языков —
+// как toLowerCase.
+const searchLow = s => String(s == null ? '' : s)
+  .toLocaleLowerCase(typeof I18N !== 'undefined' && I18N.locale || undefined).replace(/ı/g, 'i').replace(/\u0307/g, '');
 function statFill(name, value, plus) {
   name = String(name == null ? '' : name);
   value = String(value == null ? '' : value);
   const at = name.indexOf('#');
   if (at < 0 || name.indexOf('#', at + 1) >= 0 || !value.trim()) return null;
   value = statSigned(value, plus);
-  const n = statPlace(name, at);
+  const n = statPlace(name, at), b = n ? 0 : statPctBefore(name, at);
+  if (b) {
+    // знак перед числом (турецкий клиент): значение — со знаком перед числом; без знака — перед первым числом
+    value = pctFirst(value);
+    if (value.indexOf('%') < 0) value = value.replace(/[+\-−]?\d/, d => '%' + d);
+    return [name.slice(0, at - b), value, name.slice(at + 1)];
+  }
   return [name.slice(0, at), n && value.indexOf('%') < 0 ? value + '%' : value, name.slice(at + (n || 1))];
 }
 // Порог внутри строки игры name на языке страницы (поправка П5; сервер — gamedata.inline_from и i18n.fill, тем же
@@ -117,7 +149,8 @@ function statUnfill(name, filled) {
   filled = String(filled == null ? '' : filled);
   const at = name.indexOf('#');
   if (at < 0 || name.indexOf('#', at + 1) >= 0 || filled.indexOf('#') >= 0) return null;
-  const pre = name.slice(0, at), post = name.slice(at + (statPlace(name, at) || 1));
+  const n = statPlace(name, at), b = n ? 0 : statPctBefore(name, at);
+  const pre = name.slice(0, at - b), post = name.slice(at + (n || 1));
   if (!filled.startsWith(pre) || !filled.endsWith(post) || filled.length <= pre.length + post.length) return null;
   return [pre, filled.slice(pre.length, filled.length - post.length), post];
 }
@@ -140,7 +173,7 @@ const PICK = (() => {
   // крестик «очистить» виден, пока в поле что-то стоит
   const xsync = el => { const b = boxOf(el), x = b && b.querySelector('.pk-x'); if (x) x.hidden = !el.value; };
   // слова запроса без регистра, «ё» и знаков над буквами (é, ñ, й): «ёлка» найдёт «Елку», «foret» — «Forêt»
-  const fold = s => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const fold = s => searchLow(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const words = q => fold(q).split(/\s+/).filter(Boolean);
   // все слова нашлись в текстах варианта (название, английское название, что о нём сказано)
   const hit = (ws, ...texts) => {

@@ -174,7 +174,7 @@ class Expect:
                 word = (names.get(sid) or (sid, sid))[1]
                 if word not in parts:
                     parts.append(word)
-        low = lambda x: x if lang in ('de', 'ja', 'ko', 'th') or x.isupper() else x[0].lower() + x[1:]   # noqa: E731
+        low = lambda x: x if lang in ('de', 'ja', 'ko', 'th', 'tr') or x.isupper() else x[0].lower() + x[1:]   # noqa: E731
         if len(parts) == 1:
             return parts[0]
         if len(parts) == 2:

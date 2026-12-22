@@ -6,7 +6,7 @@
 
 Источник чисел один — расчёт раздела «Боссы» сайта (work/site/src/bosses/calc-<версия>.json, его пишет
 work/site/tools/bosses/calc.py из таблиц игры; правила — work/site/tools/bosses/RULES.md). Второго расчёта здесь нет:
-файл программы — те же числа, только то, что нужно программе (planner/bossdanger.py), и имена на девяти языках сайта.
+файл программы — те же числа, только то, что нужно программе (planner/bossdanger.py), и имена на десяти языках сайта.
 
     python -I -X utf8 catalog/build_bosses.py [--project ПАПКА] [--version 0.5.5.10] [--out catalog/data]
 

@@ -147,7 +147,7 @@ class Section:
 
     def low(self, code, word):
         """Второе название внутри «Броня и уклонение» — со строчной там, где язык так пишет (как правило программы)."""
-        if code in ('de', 'ja', 'ko', 'th') or not word or word.isupper():
+        if code in ('de', 'ja', 'ko', 'th', 'tr') or not word or word.isupper():
             return word
         return word[0].lower() + word[1:]
 

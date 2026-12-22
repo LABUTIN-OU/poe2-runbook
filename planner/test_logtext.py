@@ -66,7 +66,7 @@ class TemplateTest(unittest.TestCase):
         msgs = gamedata.log_msgs(cat)
         if not msgs:
             self.skipTest('в каталоге нет текстов лога')
-        self.assertEqual(len(msgs), 10)
+        self.assertEqual(len(msgs), 11)          # десять языков клиента и турецкий (у игры — с 1.0)
         for lang, msg in msgs.items():
             fill = lambda key, *args: msg[key].format(*args)
             p = core.LogParser((), logtext.LogText({'msg': msg}, lang))
@@ -82,6 +82,7 @@ class TemplateTest(unittest.TestCase):
     def test_unknown_lines_name_no_language(self):
         self.assertIsNone(logtext.detect(['просто строка'], {'en': EN, 'de': DE}))
         self.assertEqual(logtext.CONFIG_LANGS['ru'], 'ru')
+        self.assertEqual(logtext.CONFIG_LANGS['tr'], 'tr')      # турецкий клиент (игра 1.0): language=tr
 
 
 class RewardTest(unittest.TestCase):
@@ -94,7 +95,8 @@ class RewardTest(unittest.TestCase):
         self.assertEqual(t.reward_keys('что-то другое'), [])
 
     def test_every_language_of_the_catalogue(self):
-        # строка награды на любом из 10 языков: шаблон игры с числом читается обратно в тот же код
+        # строка награды на любом из 11 языков: шаблон игры с числом читается обратно в тот же код; у описания без блока
+        # языка — английский шаблон (так пишет клиент: у турецкого «num_charm_slots» — по-английски)
         cat = gamedata.load(ROOT / 'catalog' / 'data')
         langs = (cat or {}).get('logs') or []
         if not langs:

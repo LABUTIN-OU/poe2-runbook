@@ -1,0 +1,478 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Монеты Просперо Убийцы — место плана (работа «Монеты Просперо», 2026-12-19; макет принят: «Да, строить»): каталог
+(база, семейства домена игры 40, уровень появления ступени, имена суффиксов), чтение копии, место «Монеты» (есть только у
+плана с узлом «Клинок Просперо» или с целями-монетами), ячейки (2 — от узла: у плана — с шага восхождения, у героя — по
+журналу), цели по суффиксу, окно на копию, «Надеть», ряд «Игры», статы героя.
+Копии — собраны из строк самой игры (русский клиент) по образцу копий вещей: настоящей копии монеты ещё нет ни у кого из
+нас; её вид — прочитать на первой монете автора (заголовок префикса без имени здесь — в обоих вероятных видах).
+Запуск: python -X utf8 -m unittest planner.test_coins"""
+import gzip
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import buildcheck  # noqa: E402
+import buildplan  # noqa: E402
+import coins  # noqa: E402
+import craftdesk  # noqa: E402
+import gamedata  # noqa: E402
+import herostats  # noqa: E402
+import itemcopy  # noqa: E402
+import itemstats  # noqa: E402
+import places  # noqa: E402
+import server  # noqa: E402
+import slotwear  # noqa: E402
+
+ROOT = os.path.dirname(HERE)
+_CAT = []
+
+
+def catalogue():
+    if not _CAT:
+        _CAT.append(gamedata.load(os.path.join(ROOT, 'catalog', 'data')))
+    return _CAT[0]
+
+
+def need_coins(case):
+    cat = catalogue()
+    if not cat or not (cat.get('coins') or {}).get('names'):
+        case.skipTest('в каталоге нет монет Просперо')
+    return cat
+
+
+TOX = 'AssassinCoinOverwhelmingToxicity|suffix|number_of_additional_poison_stacks pathfinder_poison_duration_+%_final|40'
+MERCY = 'PoisonMagnitudePerShade|suffix|poison_effect_+%_per_shade_you_have|40'
+HARMONY = 'DamageRemovedFromManaBeforeLife|suffix|base_damage_removed_from_mana_before_life_%|40'
+SMITH_ES = 'MaximumEnergyShieldFromBodyArmour|suffix|maximum_energy_shield_from_body_armour_+%|40'
+REAPER = ('AssassinCoinReaper|suffix|consume_all_power_charges_on_entering_stealth_to_gain_reapers_touch_per_power_charge_'
+          'consumed|40')
+
+
+def coin(suffix_name, suffix_lines, prefix_line, ilvl=79, quoted=False):
+    """Копия монеты (Ctrl+Alt+C, русский клиент): префикс без имени — без кавычек или с пустыми (quoted)."""
+    head = '{ Префикс "" (Уровень: 1) }' if quoted else '{ Префикс (Уровень: 1) }'
+    return '\n'.join(['Класс предмета: Монеты', 'Редкость: Волшебный', 'Монета Просперо - %s' % suffix_name, '--------',
+                      'Уровень предмета: %d' % ilvl, '--------', head, prefix_line,
+                      '{ Суффикс "- %s" (Уровень: 1) }' % suffix_name] + list(suffix_lines) + ['--------', 'Осквернено', ''])
+
+
+TOX_DEX = coin('Чрезвычайная токсичность', ['На цели одновременно может действовать +1 ваших ядов',
+                                           'Длительность яда на 20% меньше'], '+19 к ловкости')
+TOX_STR = coin('Чрезвычайная токсичность', ['На цели одновременно может действовать +1 ваших ядов',
+                                           'Длительность яда на 20% меньше'], '+12 к силе', quoted=True)
+HARMONY_CHAOS = coin('Внутренняя гармония', ['22% от получаемого урона берется сначала из маны вместо здоровья'],
+                     '+9% к сопротивлению хаосу')
+MERCY_LIFE = coin('No Mercy', ['9% увеличение силы накладываемого вами яда за каждую имеющуюся у вас тень'],
+                  '5% увеличение максимума здоровья')
+PLAN_CHAOS = coin('A Solid Plan', ['35% увеличение эффективности удержания ресурсов умениями'], '+11% к сопротивлению хаосу')
+
+
+class CatalogueTest(unittest.TestCase):
+    """Каталог: база монеты с меткой раздела игры, семейства монет садятся только на неё, ступень — с уровня появления."""
+
+    def test_coin_base_and_families(self):
+        cat = need_coins(self)
+        base = next(b for b in cat['bases'].values() if b['class'] == coins.CLASS)
+        self.assertEqual(base['tags'], ['default', 'domain:40'])
+        fams = {k: f for k, f in cat['mods'].items() if k.endswith('|40')}
+        self.assertGreater(len(fams), 200)
+        ring = next(b for b in cat['bases'].values() if b['class'] == 'Ring')
+        # свойство монеты не бывает на кольце, свойство кольца — на монете
+        self.assertTrue(gamedata.fits(fams[TOX]['mods'][0], base['tags']))
+        self.assertFalse(gamedata.fits(fams[TOX]['mods'][0], ring['tags']))
+        self.assertFalse(any(gamedata.fits(m, base['tags']) for k, f in cat['mods'].items() if not k.endswith('|40')
+                             for m in f['mods']))
+        # вторая ступень префикса — с уровня появления (Mods.SpawnLevel_Override), первая — с 1
+        life = fams['MaximumLifeIncreasePercent|prefix|maximum_life_+%|40']
+        self.assertEqual([(m['level'], m['vals']) for m in life['mods']], [(1, [[3, 5]]), (79, [[4, 7]])])
+        self.assertEqual(coins.level(cat, REAPER), 76)
+        self.assertEqual(coins.level(cat, TOX), 1)
+
+    def test_names_from_the_client(self):
+        cat = need_coins(self)
+        self.assertEqual(coins.title(cat, TOX), 'Чрезвычайная токсичность (Overwhelming Toxicity)')
+        # русский клиент пишет имя по-английски — одно английское
+        self.assertEqual(coins.title(cat, MERCY), 'No Mercy')
+        self.assertEqual(coins.name(cat, REAPER, 'de'), 'Sensenmann')
+        # имя монеты, которого нет в таблицах имён игры, — в пакете имён языка (по нему страница называет пару); имя,
+        # что таблицы уже знают (узел восхождения с тем же английским: «Far Shot» — у узла и у монеты переводы разные), — своё
+        de = gamedata.names_pack(cat, 'de')['names']
+        self.assertEqual(de.get('Reaper'), 'Sensenmann')
+        raw = json.loads(gzip.decompress((Path(cat['dir']) / 'names-de.json.gz').read_bytes()))['names']
+        self.assertEqual(de.get('Far Shot'), raw.get('Far Shot'))
+        self.assertEqual(coins.lines(cat, MERCY, 'ru'), ['8–10% увеличение силы накладываемого вами яда за каждую имеющуюся у вас тень'])
+        self.assertEqual(coins.lines(cat, TOX, 'en'), ['Targets can be affected by +1 of your Poisons at the same time',
+                                                       '20% less Poison Duration'])
+        # одно имя — три свойства: три строки выбора
+        smith = [o for o in coins.options(cat, 'ru') if o['name'] == "Smith's Masterwork"]
+        self.assertEqual(len(smith), 3)
+        self.assertIn(SMITH_ES, [o['fam'] for o in smith])
+
+
+class CopyTest(unittest.TestCase):
+    """Копия монеты: класс, база, семейства префикса и суффикса, уровень предмета, осквернена."""
+
+    def test_both_prefix_heads(self):
+        cat = need_coins(self)
+        itemcopy.use_catalog(cat)
+        for text, fam, stats in ((TOX_DEX, TOX, {'dex': 19}), (TOX_STR, TOX, {'str': 12})):
+            it = itemcopy.identify(cat, itemcopy.parse(text))
+            self.assertTrue(coins.is_coin(it))
+            self.assertEqual((it['ilvl'], it['corrupted']), (79, True))
+            self.assertEqual(coins.fam_of(it), fam)
+            self.assertEqual([m['gen'] for m in it['mods']], ['prefix', 'suffix'])
+            self.assertEqual(itemstats.passport(cat, it)['stats'], stats)
+
+    def test_turkish_client_copy(self):
+        """Копия турецкого клиента (у игры 1.0 он есть): подписи — слой языка каталога (copy), строки свойств — шаблоны
+        игры этого языка; класс монет у турецкого клиента — «Coin», база — «Prospero'nun Sikkesi»."""
+        cat = need_coins(self)
+        tr = (cat.get('lang') or {}).get('tr')
+        if not tr or not (tr.get('copy') or {}).get('class'):
+            self.skipTest('в каталоге нет турецкого клиента')
+        c, st = tr['copy'], tr['stats']
+
+        def line(key, n):
+            return st[key][0].replace('#', str(n), 1)
+        name = coins.name(cat, HARMONY, 'tr')
+        word = next(w for w, cid in tr['classes'].items() if cid == coins.CLASS)
+        text = '\n'.join(['%s: %s' % (c['class'], word), '%s: Büyülü' % c['rarity'],
+                          '%s - %s' % (tr['bases']["Prospero's Coin"], name), '--------', '%s: 79' % c['ilvl'], '--------',
+                          '{ %s (%s) }' % (c['prefix'].replace(' "{0}"', ''), c['rank'].format(1).strip('()')),
+                          line('base_chaos_damage_resistance_%', 9),
+                          '{ %s (%s) }' % (c['suffix'].format('- ' + name), c['rank'].format(1).strip('()')),
+                          line('base_damage_removed_from_mana_before_life_%', 22), '--------', c['corrupted'], ''])
+        itemcopy.use_catalog(cat)
+        it = itemcopy.identify(cat, itemcopy.parse(text))
+        self.assertEqual((it.get('cls_id'), it.get('base_en'), it.get('rarity'), it.get('ilvl'), it.get('corrupted')),
+                         (coins.CLASS, "Prospero's Coin", 'magic', 79, True))
+        self.assertEqual(coins.fam_of(it), HARMONY)
+
+
+def plan_doc(goals=(), node=True, first_asc='clearfell'):
+    steps = [{'id': 'riverbank', 'zone': 'G1_1', 'name': 'Берег реки'}, {'id': 'clearfell', 'zone': 'G1_2', 'name': 'Клирфелл'},
+             {'id': 'grelwood', 'zone': 'G1_4', 'name': 'Грельвуд'}]
+    nodes = [{'id': 'AscendancyShadow1Notable1'}, {'id': 'AscendancyShadow1Notable5' if node else 'AscendancyShadow1Notable6'}]
+    return {'steps': steps,
+            'hero': {'class': 'Shadow', 'ascendancy': 'Assassin'},
+            'stages': [{'id': 'all', 'name': 'Общий', 'tree': 'none', 'ascendancy': 'asc', 'kind': 'dex_armour',
+                        'stats': {'order': [], 'sum': ['res_fire'], 'tie': []},
+                        'slotStats': {'coins': {'order': ['life'], 'sum': ['dex', 'res_chaos'], 'tie': []}}}],
+            'tree': {'phases': [{'id': 'none', 'name': 'Без узлов', 'nodes': []}]},
+            'ascendancy': {'phases': [{'id': 'asc', 'name': 'Восхождение', 'nodes': nodes}]},
+            'goals': [{'id': 'asc1', 'kind': 'ascension', 'title': 'Восхождение (Ascendancy)', 'need': first_asc}] + list(goals)}
+
+
+class PlaceTest(unittest.TestCase):
+    """Место «Монеты» — только у плана с узлом или с целями-монетами; ячейки плана — с шага восхождения."""
+
+    def test_place_only_when_wanted(self):
+        cat = need_coins(self)
+        with_node = places.apply(cat, plan_doc())
+        self.assertIn(coins.ID, [s['id'] for s in with_node['slots']])
+        self.assertEqual(next(s for s in with_node['slots'] if s['id'] == coins.ID)['takes'], [coins.CLASS])
+        bare = places.apply(cat, plan_doc(node=False))
+        self.assertNotIn(coins.ID, [s['id'] for s in bare['slots']])
+        goal = {'id': 'c1', 'slot': coins.ID, 'fam': TOX, 'title': coins.title(cat, TOX), 'need': 'grelwood'}
+        self.assertIn(coins.ID, [s['id'] for s in places.apply(cat, plan_doc([goal], node=False))['slots']])
+        self.assertIn(coins.ID, places.ids_of({'slots': []}))
+
+    def test_plan_cells_from_the_ascension_step(self):
+        cat = need_coins(self)
+        plan = plan_doc()
+        self.assertEqual(coins.open_at(plan, cat), 1)
+        self.assertEqual([coins.plan_cells(plan, p, cat) for p in range(3)], [0, 2, 2])
+        self.assertIsNone(coins.open_at(plan_doc(node=False), cat))
+        # строка «Ячейки» карточки редактора: узел парой названий клиентов, шаг — по восхождению плана
+        cells = buildplan.coin_cells(cat, plan)
+        self.assertEqual((cells['title'], cells['n'], cells['at']),
+                         ("Клинок Просперо (Prospero's Blade)", 2, plan['steps'][1]['id']))
+
+    def test_goal_fits_by_suffix(self):
+        cat = need_coins(self)
+        itemcopy.use_catalog(cat)
+        it = itemcopy.identify(cat, itemcopy.parse(TOX_DEX))
+        goal = {'id': 'c1', 'slot': coins.ID, 'fam': TOX, 'title': 'Чрезвычайная токсичность (Overwhelming Toxicity)'}
+        self.assertTrue(slotwear.fits(goal, it))
+        self.assertFalse(slotwear.fits(dict(goal, fam=MERCY), it))
+
+
+class CheckTest(unittest.TestCase):
+    """«Проверка» о монетах (лист 4 макета): только то, чего в игре не сделать, и одно к сведению."""
+
+    def test_findings(self):
+        cat = need_coins(self)
+
+        def mk(gid, fam, need):
+            return {'id': gid, 'slot': coins.ID, 'fam': fam, 'title': coins.title(cat, fam), 'need': need}
+
+        def run(goals, node=True):
+            return buildcheck.coin_findings(cat, places.apply(cat, plan_doc(goals, node=node)))
+        # три монеты на две ячейки к шагу «Грельвуд»: одна строка, все три цели — её кнопками
+        three = run([mk('a', TOX, 'grelwood'), mk('b', MERCY, 'grelwood'), mk('c', HARMONY, 'grelwood')])
+        self.assertEqual([(f['goal'], f['level'], f['text'], f['where']) for f in three],
+                         [(g, 'bad', '3 монеты вместе не надеть: ячеек 2', 'шаг «Грельвуд»') for g in 'abc'])
+        # монета раньше узла: план берёт «Клинок Просперо» на шаге «Клирфелл»
+        self.assertEqual([(f['goal'], f['text']) for f in run([mk('e', TOX, 'riverbank')])],
+                         [('e', 'Монету раньше узла «Клинок Просперо» не надеть: план берёт его на шаге «Клирфелл»')])
+        # узла в плане нет вовсе
+        self.assertEqual([f['text'] for f in run([mk('f', TOX, 'grelwood')], node=False)],
+                         ['Монету не надеть: план не берёт узел «Клинок Просперо»'])
+        # название набрано, суффикса из данных игры у цели нет
+        self.assertEqual([f['text'] for f in run([{'id': 'g', 'slot': coins.ID, 'title': 'Монета мечты', 'need': 'grelwood'}])],
+                         ['Монеты с таким названием в данных игры нет — выберите её из списка'])
+        # к сведению: «Жнец» бывает только с уровня предмета 76, а боссы с монетой до шага ниже уровнем
+        self.assertEqual([(f['goal'], f['level'], f['text']) for f in run([mk('h', REAPER, 'grelwood')])],
+                         [('h', 'note', 'Такая монета бывает только с уровня предмета 76: у боссов с монетой до шага «Грельвуд» '
+                                        'уровень ниже')])
+        # две монеты плана после узла — замечаний нет
+        self.assertEqual(run([mk('a', TOX, 'grelwood'), mk('b', MERCY, 'grelwood')]), [])
+
+
+LOG = [
+    '2026/11/11 20:07:03 1 a [DEBUG Client 1] Generating level 1 area "G1_1" with seed 1',
+    '2026/11/11 20:07:03 1 a [INFO Client 1] [SCENE] Set Source [Берег реки]',
+    '2026/11/11 20:08:00 1 a [INFO Client 1] : Проба (Тень) достигает 2 уровня',
+    '2026/11/11 20:09:00 1 a [INFO Client 1] : Проба (Тень) достигает 40 уровня',
+    '2026/11/11 20:10:55 1 a [DEBUG Client 1] Generating level 2 area "G1_2" with seed 5',
+    '2026/11/11 20:10:56 1 a [INFO Client 1] [SCENE] Set Source [Клирфелл]']
+TAKE = '2026/11/11 20:11:00 1 a [INFO Client 1] Successfully allocated passive skill id: %s, name: Клинок Просперо'
+
+
+class AppCoinTest(unittest.TestCase):
+    """Путь на программе: копия → окно → «Надеть» → «Игра» — правила окна макета (лист 3): цель плана в пустую ячейку,
+    вместо монеты не из плана, та же монета хуже, ячейки заняты монетами плана; до узла — «ПОЗЖЕ»."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.log, self.plan, self.runs = root / 'Client.txt', root / 'plan.json', root / 'runs'
+        cat = catalogue()
+        goals = [{'id': 'c-tox', 'slot': coins.ID, 'fam': TOX, 'title': coins.title(cat, TOX) if cat else 'x', 'need': 'clearfell'},
+                 {'id': 'c-mercy', 'slot': coins.ID, 'fam': MERCY, 'title': coins.title(cat, MERCY) if cat else 'y',
+                  'need': 'grelwood'}]
+        self.plan.write_text(json.dumps(plan_doc(goals), ensure_ascii=False), encoding='utf-8')
+        self.log.write_text('\n'.join(LOG) + '\n', encoding='utf-8')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def start(self, node=True):
+        need_coins(self)
+        if node:
+            with open(self.log, 'a', encoding='utf-8') as fh:
+                fh.write(TAKE % 'AscendancyShadow1Notable1' + '\n' + TAKE % 'AscendancyShadow1Notable5' + '\n')
+        app = server.App(self.log, self.plan, self.runs)
+        with app.cond:
+            app.load_plan()
+            app.poll_log(initial=True)
+            app.attach_run()
+        if not any(s.get('id') == coins.ID for s in app.plan.get('slots') or ()):
+            self.fail('у плана нет места «Монеты»')
+        return app
+
+    def copy(self, app, text, ts):
+        self.assertTrue(app.take_copy(text, ts=ts))
+        t0 = time.time()
+        while True:
+            with app.cond:
+                cp = app.view(bosses=False)['copy']
+            if not cp.get('pending') or time.time() - t0 > 120:
+                return cp
+            time.sleep(0.05)
+
+    def wear(self, app):
+        with app.cond:
+            cp = app.view(bosses=False)['copy']
+            return app.wear({'row': cp['pick']})
+
+    def test_before_the_node(self):
+        app = self.start(node=False)
+        cp = self.copy(app, TOX_DEX, 100.0)
+        self.assertEqual(([r['row'] for r in cp['rows']], cp['answer']['kind']), (['coin:'], 'later'))
+        self.assertIn('Клинок Просперо', cp['answer']['why'])
+        with app.cond:
+            v = app.view(bosses=False)
+        self.assertEqual([(t['n'], t['open']) for t in v['coins']['tiles']], [(1, False), (2, False)])
+        self.assertIn('Клинок Просперо', v['coins']['tiles'][0]['why'])
+
+    def test_window_rules_and_wear(self):
+        app = self.start()
+        # цель плана — в пустую ячейку 1
+        cp = self.copy(app, TOX_DEX, 100.0)
+        self.assertEqual(cp['name'], 'Чрезвычайная токсичность')
+        self.assertEqual((cp['pick'], cp['answer']['kind'], cp['answer']['why']),
+                         ('coin:1', 'wear', 'цель плана · в пустую ячейку 1'))
+        self.assertTrue(self.wear(app))
+        self.assertIn('coins/1', app.run.worn)
+        # та же монета, хуже по списку места — «ПРОДАТЬ · такая же в ячейке 1 лучше»
+        cp = self.copy(app, TOX_STR, 200.0)
+        self.assertEqual((cp['pick'], cp['answer']['kind'], cp['answer']['why']),
+                         ('coin:1', 'sell', 'такая же в ячейке 1 лучше'))
+        # монета не из плана — в пустую ячейку 2: в ней есть сопротивление хаосу из списка места (ловкость сверх нужды плана
+        # программа не считает — у этого плана нужды в ловкости нет)
+        cp = self.copy(app, HARMONY_CHAOS, 300.0)
+        self.assertEqual((cp['pick'], cp['answer']['kind'], cp['answer']['why']), ('coin:2', 'wear', 'в пустую ячейку 2'))
+        self.assertTrue(self.wear(app))
+        # вторая цель плана — вместо монеты не из плана (ячейка 2), хотя сопротивление хаосу уходит
+        cp = self.copy(app, MERCY_LIFE, 400.0)
+        self.assertEqual((cp['pick'], cp['answer']['kind'], cp['answer']['why']), ('coin:2', 'wear', 'цель плана'))
+        row = next(r for r in cp['rows'] if r['row'] == cp['pick'])
+        self.assertEqual(row['answer']['vs'][0]['name'], 'Внутренняя гармония')
+        self.assertTrue(self.wear(app))
+        # обе ячейки — монеты плана: монета не из плана — «ПРОДАТЬ · ячейки заняты монетами плана»
+        cp = self.copy(app, PLAN_CHAOS, 500.0)
+        self.assertEqual((cp['answer']['kind'], cp['answer']['why']), ('sell', 'ячейки заняты монетами плана'))
+        with app.cond:
+            v = app.view(bosses=False)
+        self.assertEqual(v['coins']['fit'], {'c-tox': 1, 'c-mercy': 2})
+        self.assertEqual([(t['n'], t['item']['name'], t['open']) for t in v['coins']['tiles']],
+                         [(1, 'Чрезвычайная токсичность', True), (2, 'No Mercy', True)])
+        # монеты — вещи героя: ловкость монеты в ячейке 1 идёт в его атрибуты
+        self.assertIn('coins:1', herostats.hero_keys(app.plan))
+        # «Снять» в карточке ячейки
+        with app.cond:
+            self.assertTrue(app.wear({'forget': 'coins/2'}))
+        self.assertNotIn('coins/2', app.run.worn)
+
+    def test_craft_does_not_see_coins(self):
+        app = self.start()
+        self.copy(app, TOX_DEX, 100.0)
+        self.assertTrue(self.wear(app))
+        with app.cond:
+            plan = app._craft_plan()
+            app.view(bosses=False)
+            lang = next(iter(app._desk_args))
+            desk = craftdesk.Desk(*app._desk_args[lang], lang=lang, **app._desk_kw.get(lang, {}))
+        self.assertNotIn(coins.ID, [s['id'] for s in plan.get('slots') or ()])
+        # монета — не место крафта, но вещь героя: её числа в итогах «Крафта», как на «Игре»
+        self.assertNotIn(coins.ID, [s['id'] for s in desk.at.get('slots') or ()])
+        self.assertIn('coins/1', [k for k, _it in desk.items()])
+        # «Верстак» о монете: не «класс не из плана» — монета в плане, но осквернена
+        if (app.catalog or {}).get('craft'):
+            self.copy(app, HARMONY_CHAOS, 200.0)
+            self.assertEqual(app.craft_view('ru')['table'].get('none'), 'осквернён — изменить нельзя')
+
+
+NOT_FOUND = 'цель «%s»: монеты с таким названием в данных игры нет — выберите её из списка'
+NOT_COIN = 'цель «%s»: суффикс монеты бывает только у монеты'
+PREFIX = 'MaximumLifeIncreasePercent|prefix|maximum_life_+%|40'
+
+
+class GoalSaveTest(unittest.TestCase):
+    """Цель-монета со страницы «Билд» (ошибка 1.0.0.35–37: новую цель-монету редактор не сохранял — «поле «fam» со
+    страницы не правится»): fam принимается у цели места «Монеты», если это суффикс монет каталога — то, что предлагает
+    список монет; неизвестное семейство, префикс монеты, свойство не монеты и fam у цели другого места — отказ с
+    замечанием; цель-монета, записанная в файл раньше, пересохраняется как есть."""
+
+    def check(self, goals, old=()):
+        problems = []
+        out = buildplan.check_goals(goals, {'goals': [dict(g) for g in old]}, plan_doc(), need_coins(self), problems)
+        return out, problems
+
+    def test_new_coin_goal_is_written_with_its_suffix(self):
+        cat = need_coins(self)
+        new = {'id': 'coin-harmony', 'slot': coins.ID, 'title': coins.title(cat, HARMONY), 'fam': HARMONY, 'use': 'clearfell',
+               'need': 'grelwood'}
+        self.assertEqual(self.check([dict(new)]), ([new], []))
+        # любая строка списка монет (coins.options) проходит запись: список и правило записи одни
+        self.assertEqual([o['fam'] for o in coins.options(cat, 'ru') if not coins.goal_family(cat, o['fam'])], [])
+        # пустое поле — «ничего», как у других полей цели: монета без суффикса (название набрано, а не выбрано) записывается,
+        # о ней скажет «Проверка»
+        out, problems = self.check([dict(new, fam='')])
+        self.assertEqual(('fam' in out[0], problems), (False, []))
+
+    def test_what_is_refused(self):
+        cat = need_coins(self)
+        new = {'id': 'c1', 'slot': coins.ID, 'title': 'Монета', 'need': 'grelwood'}
+        other = next(k for k, f in cat['mods'].items() if not k.endswith('|40') and f.get('gen') == 'suffix')
+        for fam in ('NoSuchCoin|suffix|no_such_stat|40', PREFIX, other, 7):
+            self.assertEqual(self.check([dict(new, fam=fam)]), ([new], [NOT_FOUND % 'Монета']), fam)
+        # fam — только у монеты: у предмета другого места и у цели по стату места «Монеты» — отказ
+        ring = {'id': 'r1', 'slot': 'ring1', 'title': 'Кольцо', 'fam': TOX}
+        stat = {'id': 'cs', 'slot': coins.ID, 'part': 'life', 'stat': 'life', 'min': 10, 'title': 'от 10', 'fam': TOX}
+        self.assertEqual(self.check([ring])[1], [NOT_COIN % 'Кольцо'])
+        self.assertEqual(self.check([stat])[1], [NOT_COIN % 'от 10'])
+        # и у прежней цели другого места, если fam ей приписали
+        self.assertEqual(self.check([ring], [dict(ring, fam=None)])[1], [NOT_COIN % 'Кольцо'])
+
+    def test_coin_goals_from_the_file_save_as_they_are(self):
+        """Цели-монеты, записанные в файл раньше (план «Убийца · Яд» — прямо в файл, пока редактор их не сохранял), проходят
+        как есть — и та, чьего суффикса в каталоге уже нет: о ней скажет «Проверка». Другая монета вместо прежней —
+        проверяется как новая."""
+        cat = need_coins(self)
+        old = [{'id': 'coin-tox', 'slot': coins.ID, 'title': coins.title(cat, TOX), 'fam': TOX, 'use': 'clearfell', 'need': 'grelwood'},
+               {'id': 'coin-gone', 'slot': coins.ID, 'title': 'Old Coin', 'fam': 'GoneCoin|suffix|gone_stat|40', 'need': 'grelwood'}]
+        self.assertEqual(self.check([dict(g) for g in old], old), (old, []))
+        out, problems = self.check([dict(old[0], fam=MERCY, title=coins.title(cat, MERCY)), dict(old[1])], old)
+        self.assertEqual(([g['fam'] for g in out], problems), ([MERCY, old[1]['fam']], []))
+        out, problems = self.check([dict(old[0], fam=PREFIX), dict(old[1])], old)
+        self.assertEqual(problems, [NOT_FOUND % old[0]['title']])
+
+    def test_check_names_the_same_coins(self):
+        """«Проверка» судит монету тем же правилом, что запись: префикс монеты в цели (файл правили руками) — «Монеты с таким
+        названием в данных игры нет»."""
+        cat = need_coins(self)
+        goal = {'id': 'p', 'slot': coins.ID, 'fam': PREFIX, 'title': 'Prefix', 'need': 'grelwood'}
+        found = buildcheck.coin_findings(cat, places.apply(cat, plan_doc([goal])))
+        self.assertEqual([(f['goal'], f['text']) for f in found],
+                         [('p', 'Монеты с таким названием в данных игры нет — выберите её из списка')])
+
+
+class GoalServerTest(unittest.TestCase):
+    """«Сохранить» страницы «Билд» через программу (план из частей: маршрут и билд): новая цель-монета записывается в файл
+    билда с семейством суффикса рядом с прежней; отказ ничего не пишет."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        cat = catalogue()
+        doc = plan_doc([{'id': 'coin-tox', 'slot': coins.ID, 'fam': TOX, 'title': coins.title(cat, TOX) if cat else 'x',
+                         'need': 'clearfell'}])
+        (root / 'Client.txt').write_text('\n'.join(LOG) + '\n', encoding='utf-8')
+        (root / 'plan.json').write_text(json.dumps({'version': 2, 'route': 'route.json', 'build': 'build.json'}), encoding='utf-8')
+        route = {'id': 'r', 'steps': doc['steps'], 'goals': [g for g in doc['goals'] if g.get('kind') == 'ascension']}
+        build = dict({'version': 3, 'title': 'Проба'}, **{k: doc[k] for k in ('hero', 'stages', 'tree', 'ascendancy')})
+        build['goals'] = [g for g in doc['goals'] if g.get('kind') != 'ascension']
+        (root / 'route.json').write_text(json.dumps(route, ensure_ascii=False, indent=2), encoding='utf-8')
+        self.build = root / 'build.json'
+        self.build.write_text(json.dumps(build, ensure_ascii=False, indent=2), encoding='utf-8')
+        self.app = server.App(root / 'Client.txt', root / 'plan.json', root / 'runs', backup_dir=root / 'backup')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_new_coin_goal_is_saved(self):
+        cat = need_coins(self)
+        app = self.app
+        with app.cond:
+            app.load_plan()
+            app.poll_log(initial=True)
+            app.attach_run()
+            goals = app.build_view()['goals']
+            self.assertEqual([(g['id'], g.get('fam')) for g in goals], [('coin-tox', TOX)])
+            new = {'id': 'coin-harmony', 'slot': coins.ID, 'title': coins.title(cat, HARMONY), 'fam': HARMONY, 'need': 'grelwood'}
+            self.assertEqual(app.save_build({'goals': goals + [new]}), (True, []))
+            saved = json.loads(self.build.read_text(encoding='utf-8'))['goals']
+            self.assertEqual([(g['id'], g.get('fam')) for g in saved], [('coin-tox', TOX), ('coin-harmony', HARMONY)])
+            self.assertEqual(saved[1], new)
+            # план перечитан: обе монеты — цели места «Монеты»
+            self.assertEqual([g['id'] for g in app.plan['goals'] if coins.is_goal(g)], ['coin-tox', 'coin-harmony'])
+            # неизвестное семейство — отказ, файл прежний
+            before = self.build.read_bytes()
+            bad = dict(new, id='coin-bad', fam='NoSuchCoin|suffix|no_such_stat|40', title='Монета мечты')
+            self.assertEqual(app.save_build({'goals': saved + [bad]}), (False, [NOT_FOUND % 'Монета мечты']))
+            self.assertEqual(self.build.read_bytes(), before)
+
+
+if __name__ == '__main__':
+    unittest.main()

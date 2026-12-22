@@ -133,10 +133,27 @@ def item_props(cat, item):
         return {}
 
 
+def own_cell_label(layer, key='num_charm_slots'):
+    """Своя подпись ячеек оберегов у клиента языка — когда своей строки свойства key у него нет (в слое строка
+    английская, gameEnglish): подпись свойства пояса ItemDisplayBeltCharmSlots (слой copy.flask.slots). Так у
+    турецкого клиента игры 1.0: строки num_charm_slots нет, пояс подписан «Tılsım Boşlukları» — а не «Charm Slots».
+    None — строка своя или подписи нет."""
+    if key not in set(layer.get('gameEnglish') or ()):
+        return None
+    got = [s.strip() for s in ((layer.get('copy') or {}).get('flask') or {}).get('slots') or ()
+           if isinstance(s, str) and s.strip()]
+    return got[0] if got else None
+
+
 def _cell_name(cat, code):
     """«Ячейки для оберегов» словами игры на языке code: строка свойства num_charm_slots без числа («# ячейки для
-    оберегов» → «Ячейки для оберегов»; craftdesk.charm_name — то же правило); нет строки — перевод программы."""
-    stats = (((cat.get('lang') or {}).get(code) or {}).get('stats')) or {}
+    оберегов» → «Ячейки для оберегов»; craftdesk.charm_name — то же правило); своей строки у клиента нет — его подпись
+    свойства пояса (own_cell_label); нет строки — перевод программы."""
+    layer = (cat.get('lang') or {}).get(code) or {}
+    own = own_cell_label(layer)
+    if own:
+        return own
+    stats = layer.get('stats') or {}
     shapes = [s for s in stats.get('num_charm_slots') or () if isinstance(s, str) and '#' in s]
     if shapes:
         head, _sep, tail = max(shapes, key=len).partition('#')

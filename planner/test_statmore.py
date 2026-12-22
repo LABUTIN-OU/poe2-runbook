@@ -36,6 +36,9 @@ REAL = Path(HERE).parent / 'catalog' / 'data'
 WAND, STAFF, FOCUS = ('wand_mod_all_spell_damage_+%_final', 'staff_mod_all_spell_damage_+%_final',
                       'foci_mod_all_spell_damage_+%_final')
 TRIO = (FOCUS, STAFF, WAND)                     # ключи свойства — по алфавиту
+# «Recover #% of maximum Mana on Kill» — два свойства игры с одним текстом: префикс монеты Просперо (recover_…, каталог с
+# 2026-12-19) и свойство вещей (maximum_mana_%_gained_on_kill): для автора и игрока это одно свойство, как тройка «больше»
+MANA_ON_KILL = ('maximum_mana_%_gained_on_kill', 'recover_%_maximum_mana_on_kill')
 MAIN_ID = 'foci_mod_all_spell_damage_final'     # основной id: меньший по алфавиту из id строк свойства
 # свой стат автора (его build.json 16.12: две строки «больше» из трёх)
 AUTHOR = {'id': 'own_caster_damage', 'name': 'Урон хаосом и чарами',
@@ -114,9 +117,9 @@ class GroupTest(unittest.TestCase):
         «общая / local_…» (две строки); выдача — одна строка тройки, у каждой пары — две."""
         cat = current()
         groups = {v for v in gamedata.prop_groups(cat).values()}
-        self.assertEqual(groups, {TRIO})
+        self.assertEqual(groups, {TRIO, MANA_ON_KILL})
         rows = buildplan.prop_choices(cat, 'ru')
-        self.assertEqual([r['keys'] for r in rows if r.get('keys')], [list(TRIO)])
+        self.assertEqual(sorted(r['keys'] for r in rows if r.get('keys')), sorted([list(TRIO), list(MANA_ON_KILL)]))
         self.assertEqual(len([r for r in rows if r['text'] == 'На #% больше урона от чар']), 1)
         by_text = {}
         for key in gamedata.affix_lines(cat):

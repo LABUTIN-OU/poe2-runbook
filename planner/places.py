@@ -28,6 +28,7 @@
 """
 import re
 
+import coins
 import flaskplaces
 import gamedata
 import hands as hands_rules
@@ -37,13 +38,16 @@ import slotwear
 # порядок пояса игры; обереги — место с ячейками, как гнёзда самоцветов).
 GEAR = ('weapon', 'offhand', 'helmet', 'body', 'gloves', 'boots', 'belt', 'amulet', 'ring1', 'ring2')
 IDS = GEAR + flaskplaces.IDS
+# Места, которые есть не у всякого плана (apply: OPTIONAL[id](план, каталог) — нужно ли): «Монеты» — у плана, в восхождении
+# которого есть «Клинок Просперо», или с целями-монетами (coins.wanted). Стоят после мест пояса.
+OPTIONAL = {coins.ID: lambda raw, cat: coins.wanted(raw, cat)}
 # Названия мест — словами клиента; на другие языки их переводит слой plan языковых файлов (как названия плана).
 NAMES = dict({'weapon': 'Оружие', 'offhand': 'Вторая рука', 'helmet': 'Шлем', 'body': 'Нательный доспех',
               'gloves': 'Перчатки', 'boots': 'Сапоги', 'belt': 'Пояс', 'amulet': 'Амулет', 'ring1': 'Кольцо 1',
-              'ring2': 'Кольцо 2'}, **flaskplaces.NAMES)
+              'ring2': 'Кольцо 2'}, **flaskplaces.NAMES, **{coins.ID: coins.NAME})
 # Место — один класс игры (окно снаряжения). Руки — по таблице рук каталога: какая рука и какие классы в неё встают.
 ONE = dict({'helmet': 'Helmet', 'body': 'Body Armour', 'gloves': 'Gloves', 'boots': 'Boots', 'belt': 'Belt',
-            'amulet': 'Amulet', 'ring1': 'Ring', 'ring2': 'Ring'}, **flaskplaces.CLASS)
+            'amulet': 'Amulet', 'ring1': 'Ring', 'ring2': 'Ring'}, **flaskplaces.CLASS, **{coins.ID: coins.CLASS})
 HAND = {'weapon': hands_rules.MAIN, 'offhand': hands_rules.OFF}
 RE_KIND = re.compile(r'^(?:str|dex|int)(?:_(?:dex|int))?_armour$')      # род базы защиты среди меток базы
 
@@ -66,7 +70,7 @@ def ids_of(build):
     """Id слотов файла билда: записанных автором (прежний вид) — их, иначе места игры."""
     if authored(build):
         return {s['id'] for s in build['slots'] if isinstance(s, dict) and isinstance(s.get('id'), str)}
-    return set(IDS)
+    return set(IDS) | set(OPTIONAL)
 
 
 def _kind(base):
@@ -100,12 +104,13 @@ def _line(g, idx):
     return g['use'] if g.get('use') in idx else None
 
 
-def derive(cat, goals, steps):
-    """Места игры с периодами, выведенными из целей плана: [{id, name, takes, hand?, place, wear}]."""
+def derive(cat, goals, steps, extra=()):
+    """Места игры с периодами, выведенными из целей плана: [{id, name, takes, hand?, place, wear}]. extra — места из
+    OPTIONAL, которые плану нужны (apply), — после мест пояса."""
     idx = slotwear.step_index(steps)
     goals = [g for g in goals or () if isinstance(g, dict)]
     out = []
-    for pid in IDS:
+    for pid in IDS + tuple(p for p in OPTIONAL if p in extra):
         take = takes(cat, pid)
         mine = [g for g in goals if g.get('slot') == pid]
         lines = [None]
@@ -143,7 +148,8 @@ def apply(cat, raw):
     такой план программа сначала переводит (upgrade). Повторный вызов выводит места заново — по целям, какие они сейчас."""
     if not isinstance(raw, dict) or authored(raw) or not (((cat or {}).get('hands') or {}).get('classes')):
         return raw
-    return dict(raw, slots=free_hand(cat, raw, derive(cat, raw.get('goals'), raw.get('steps'))))
+    extra = tuple(pid for pid, want in OPTIONAL.items() if want(raw, cat))
+    return dict(raw, slots=free_hand(cat, raw, derive(cat, raw.get('goals'), raw.get('steps'), extra)))
 
 
 def free_hand(cat, raw, slots):

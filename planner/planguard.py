@@ -289,6 +289,8 @@ VERSION = record({'id': pattern(SHORT_ID), 'name': text(60), 'nodes': items(NODE
                  need=('id',))
 TREE = record({'attr': text(20), 'phases': items(VERSION, 40, unique='id')})
 PROBE = mapping(pattern(r'[A-Za-z]{1,40}'), either(text(100), integer(0, 1000)), 16)
+# семейство свойства каталога (catalog/build.py: ключ семейства — род, место, свойства игры через пробел, раздел игры)
+FAM = r'[A-Za-z0-9_]{1,80}\|(?:prefix|suffix)\|[A-Za-z0-9_+%]{1,120}(?: [A-Za-z0-9_+%]{1,120}){0,7}\|[a-z0-9_]{1,20}'
 BUILD_GOAL = record({
     'id': pattern(STEP_ID), 'title': text(200), 'note': text(4000, lines=True), 'label': text(80), 'gear': text(60),
     'group': text(40), 'part': text(40), 'need': step_ref, 'from': step_ref, 'use': step_ref, 'until': step_ref,
@@ -297,6 +299,8 @@ BUILD_GOAL = record({
     'hero': integer(1, 100), 'min': number(0, 1e6), 'stat': pattern(STAT), 'slot': pattern(SHORT_ID),
     'kind': pattern(WORD), 'rarity': one_of('Normal', 'Magic', 'Rare'), 'icon': pattern(ICON), 'for': goal_ref,
     'grantedBy': goal_ref, 'probe': PROBE, 'heard': HEARD, 'node': pattern(NODE), 'doneOn': one_of('find', 'equip'),
+    # цель-монета Просперо (место «Монеты»): семейство суффикса каталога — «род|suffix|свойства игры|раздел» (coins.fam_of)
+    'fam': pattern(FAM),
 }, need=('id',))
 BUILD = record({
     'version': integer(1, 99), 'title': text(80), 'routeId': pattern(ROUTE_ID), 'hero': HERO,

@@ -1,0 +1,226 @@
+  <div class="page-h">
+    <h1>Program neleri okur, neleri dinler, nelere basar</h1>
+    <p class="lead">Oyunun yanında ayrı bir pencere: oyunun günlüğünü ve ayarlarını okur, üç tuşu dinler ve senin her <kbd>F2</kbd> basışına karşılık oyuna tek bir eşya kopyalama komutu gönderir. Oyunun kendisinde hiçbir şeyi değiştirmez — ne dosyalarını ne belleğini.</p>
+    <div class="tocrow">
+      <p class="quiet">Aşağıdaki her satır programın kodundan alındı. Oklu satırlar açılır.</p>
+      <button class="mini" type="button" data-open-all data-on="Tümünü daralt" hidden>Tümünü genişlet</button>
+    </div>
+    <ul class="toc" aria-label="Listenin bölümleri">
+      <li><a href="#files">Oyunun dosyaları</a></li>
+      <li><a href="#windows">Windows</a></li>
+      <li><a href="#clipboard">Pano</a></li>
+      <li><a href="#keys">Tuşlar</a></li>
+      <li><a href="#sends">Oyuna ne gönderir</a></li>
+      <li><a href="#overlay">{{ui Окна поверх игры}}</a></li>
+      <li><a href="#disk">Disk</a></li>
+      <li><a href="#network">Ağ</a></li>
+      <li><a href="#rules">GGG kuralları</a></li>
+    </ul>
+  </div>
+
+  <section class="blk" id="files">
+    <h2>Okur: oyunun dosyaları</h2>
+    <ul class="facts">
+      <li><details>
+        <summary><span class="k"><code>logs\Client.txt</code></span><span class="v">Oyunun günlüğü. Yalnızca okunur: bölge, karakter seviyesi, ödüller.</span></summary>
+        <div class="w">Oyunun klasöründe durur. Program açılınca günlüğün tamamı okunur, sonra saniyede iki kez yeni satırlar. Günlükten alınanlar: oyunun açılması ve kapanması; girdiğin bölge; karakter seviyesi — karakterin adı ve sınıfı bu satırlardan öğrenilir; görev ödülleri; karakterin ölümü; oyunun hangi eşya filtresini yüklediği; Pasif Yetenek Ağacındaki tıklamaların; oyunun sürümü. Sohbette söylenenlerden yalnızca planının beklediği NPC replikleri dikkate alınır; geri kalanı saklanmaz.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k"><code>poe2_production_Config.ini</code></span><span class="v">Oyunun ayarları. Yalnızca okunur: filtre, dil, oyunun tuşları.</span></summary>
+        <div class="w"><code>Documents\<wbr><span class="nb">My Games</span>\<wbr><span class="nb">Path of Exile 2</span></code> klasöründe durur; dosya değiştiğinde yeniden okunur. Dosyadan alınanlar: hangi eşya filtresinin seçili olduğu, istemcinin dili ve oyunda atanmış tuşlar — programın tuşları oyunun kullandığı bir tuşu kapmasın diye.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k"><code>OnlineFilters\</code></span><span class="v">Hesabındaki eşya filtreleri. Yalnızca okunur.</span></summary>
+        <div class="w"><code>Documents\<wbr><span class="nb">My Games</span>\<wbr><span class="nb">Path of Exile 2</span></code> içinde bir klasör: oyunun hesabından indirdiği filtreler. Her filtrenin adı ve kuralları okunur — filtreyi adıyla anmak ve seçili filtre planın aradığı bir eşyayı gizlediğinde uyarmak için. Oyunun yüklediği her filtre sürümünün bir kopyası programın kendi klasöründe kalır.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">Steam dosyaları ve Windows kayıt defteri</span><span class="v">Yalnızca okunur — oyunun nerede kurulu olduğunu bulmak için.</span></summary>
+        <div class="w"><code>libraryfolders.vdf</code>, <code>appmanifest_2694490.acf</code>; kayıt defterinde — Steam klasörü ve yüklü programlar arasındaki “Path of Exile 2” kaydı. Oyun bulunamazsa klasörünü sen gösterirsin.</div>
+      </details></li>
+    </ul>
+  </section>
+
+  <section class="blk" id="windows">
+    <h2>Windows’a sorar</h2>
+    <ul class="facts">
+      <li><details>
+        <summary><span class="k">Etkin pencere</span><span class="v">Hangi pencerenin önde olduğu ve kime ait olduğu. Oyunun belleği okunmaz.</span></summary>
+        <div class="w">Şu an hangi pencerenin önde olduğu ve hangi programa ait olduğu — bunun oyun olduğunu anlamak için.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">Oyun penceresi, imleç, <kbd>Alt</kbd></span><span class="v">Şu an nerede oldukları. Ekrandan hiçbir şey okunmaz.</span></summary>
+        <div class="w">Oyun penceresinin nerede durduğu, fare imlecinin nerede olduğu ve <kbd>Alt</kbd> tuşunun basılı olup olmadığı — programın pencerelerini oyunun üstüne yerleştirmek ve onlara tıklanabilmesini sağlamak için.</div>
+      </details></li>
+    </ul>
+  </section>
+
+  <section class="blk" id="clipboard">
+    <h2>Pano</h2>
+    <ul class="facts">
+      <li><details>
+        <summary><span class="k">Neyi izler</span><span class="v">Yalnızca panonun değişiklik sayacını. İçerik okunmaz.</span></summary>
+        <div class="w">Sayaç, Windows’un tuttuğu bir sayıdır: her kopyalamada değişir.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">İçeriği ne zaman okur</span><span class="v">Bir kez — sen oyunda bir eşyayı kopyaladıktan sonra.</span></summary>
+        <div class="w">Oyun penceresi etkinken sayaç değiştiğinde: bu, bir eşyanın üstünde bastığın <kbd>Ctrl</kbd>+<kbd>C</kbd> ya da <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> demektir. Başka herhangi bir pencerede pano hiç açılmaz. Program başlamadan önce panoda ne varsa okunmaz.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">Ne kalır</span><span class="v">Yalnızca eşyanın metni, o da yalnızca programın belleğinde.</span></summary>
+        <div class="w">Yalnızca metin, en fazla 200.000 bayt. Oyunun “Eşya Sınıfı” satırıyla başlamayan metin hemen atılır: saklanmaz, hiçbir yere yazılmaz. Eşyanın metni yalnızca bellekte durur; “{{ui Надеть}}” düğmesine bastığında eşya, karakterin dosyasına kuşanılmış olarak yazılır.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k"><kbd>F2</kbd> ile kopya</span><span class="v">Panonun önceki içeriği yerine geri konur.</span></summary>
+        <div class="w">Program panonun tamamını belleğe alır (en fazla 32 MB), oyunda kopyalama tuşlarına basar, eşyayı bir kez okur ve panoya önceden içinde olanı geri koyar. Belleğe aldığı içeriğe bakmaz.</div>
+      </details></li>
+    </ul>
+  </section>
+
+  <section class="blk" id="keys">
+    <h2>Dinlediği tuşlar</h2>
+    <ul class="facts">
+      <li><details>
+        <summary><span class="k"><kbd>F2</kbd> Karşılaştır / {{ui Надеть}}</span><span class="v">İmlecin altındaki eşyayı kuşanılmış eşyayla karşılaştırır.</span></summary>
+        <div class="w">Aynı eşyanın üstünde bir kez daha basılırsa eşyayı kuşanılmış olarak kaydeder. <kbd>Alt</kbd> basılıyken de çalışır.</div>
+      </details></li>
+      <li><div class="row"><span class="k"><kbd>F3</kbd> {{ui Закрыть}}</span><span class="v">Oyunun üstündeki program pencerelerinden en üsttekini kapatır.</span></div></li>
+      <li><div class="row"><span class="k"><kbd>F7</kbd> Program ↔ oyun</span><span class="v">Programın penceresini öne getirir ve seni oyuna geri döndürür.</span></div></li>
+      <li><details>
+        <summary><span class="k">Ne zaman dinler</span><span class="v">Yalnızca oyun penceresi etkinken.</span></summary>
+        <div class="w"><kbd>F7</kbd> — programın kendi penceresinde de. Başka bir pencere etkin olur olmaz tuşlar serbest kalır: diğer programlarda her zamanki gibi çalışırlar. Oyun bunlardan birini kendisi kullanıyorsa program, F2, F3, F7, F6, F9, F10, F11 arasından sıradaki boş tuşu alır. F4 asla alınmaz.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">Diğer tuşlar</span><span class="v">Klavye kancası yok: program onları görmez.</span></summary>
+        <div class="w">Başka neye bastığını program görmez. Tek istisna <kbd>Alt</kbd>: oyunun üstündeki pencereler açıkken program, bu tuşun basılı olup olmadığını Windows’a sorar.</div>
+      </details></li>
+    </ul>
+  </section>
+
+  <section class="blk" id="sends">
+    <h2>Oyuna ne gönderir</h2>
+    <ul class="facts">
+      <li><details>
+        <summary><span class="k"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd></span><span class="v">Senin her <kbd>F2</kbd> basışında bir kez.</span></summary>
+        <div class="w">Yalnızca oyun penceresi etkinken. Bunlar oyunun kendi tuşlarıdır — “eşyayı gelişmiş açıklamasıyla kopyala”. Oyunda gelişmiş açıklama Alt tuşuna değil de başka bir tuşa atanmışsa, Alt yerine o tuşa basılır.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">Başka hiçbir şey</span><span class="v">Ne sohbet, ne komut, ne fare, ne de zamanlayıcıyla bir şey.</span></summary>
+        <div class="w">Sohbete ne mesaj ne komut, ne fare tıklaması, ne zamanlayıcıyla bir şey, ne de günlüğe ya da ekrana tepki olarak bir şey. “{{ui Надеть}}” ve senin işaretlerin yalnızca programın kendi kayıtlarını değiştirir.</div>
+      </details></li>
+    </ul>
+  </section>
+
+  <section class="blk" id="overlay">
+    <h2>{{ui Окна поверх игры}}</h2>
+    <ul class="facts">
+      <li><details>
+        <summary><span class="k">Beş pencere</span><span class="v">Bölgede ne yapılacağı, eşya karşılaştırması, Yoltaşı, ağaç, deneyim.</span></summary>
+        <div class="w">Oyun penceresinin üstünde dururlar. Fare onların içinden geçip oyuna ulaşır. Şunlarda geçmez: <kbd>Alt</kbd> basılıyken imlecin üstünde durduğu pencere, karşılaştırma düğmeleri ve Yoltaşı kartı — bu karta <kbd>Alt</kbd> olmadan tıklanır. Odağı yalnızca Yoltaşı kartı alır, o da yalnızca sen kartın arama alanına yazarken: haritayı seçtin, <kbd>Esc</kbd> tuşuna bastın ya da kartın dışına tıkladın — klavye yeniden oyunda.</div>
+      </details></li>
+      <li><div class="row"><span class="k">Neye ihtiyaçları var</span><span class="v">Oyun “Pencereli” ya da “Tam Ekran Pencereli” modunda.</span></div></li>
+      <li><div class="row"><span class="k">Nasıl kapatılır</span><span class="v">“{{ui Настройки}}” panelindeki tek bir anahtarla.</span></div></li>
+    </ul>
+  </section>
+
+  <section class="blk" id="disk">
+    <h2>Diske ne yazar</h2>
+    <ul class="facts">
+      <li><details>
+        <summary><span class="k"><code>%APPDATA%\<wbr><span class="nb">PoE2 Runbook</span>\</code></span><span class="v">Programın çalışırken yazdığı her şey.</span></summary>
+        <div class="w">
+          <ul class="files">
+            <li><code>plans\</code><span>senin planların ve katalogdan kurulan planlar; programla gelen plan ilk çalıştırmada buraya konur</span></li>
+            <li><code>runs\</code><span>karakter başına bir dosya: günlükteki olaylar, senin işaretlerin, kuşanılmış olarak kaydettiğin eşyalar</span></li>
+            <li><code>filters\</code><span>oyunun yüklediği filtre sürümlerinin kopyaları</span></li>
+            <li><code>backup\</code><span>planın önceki sürümleri — her düzenlemeden önce; kaldırılan planlar</span></li>
+            <li><code>export\</code><span>paylaşmak için kaydettiğin plan dosyaları</span></li>
+            <li><code>update\</code><span>yeni sürümün kurulum dosyası — “{{ui Обновить}}” düğmesine basınca; kurulum bitince silinir</span></li>
+            <li><code>settings.json</code><span>oyunun klasörü, pencerenin boyutu ve konumu, “{{ui Настройки}}” panelindeki seçimlerin</span></li>
+            <li><code>program.log</code><span>programın bu çalıştırmada yaptıkları; ondan önceki beş çalıştırmanınki de saklanır</span></li>
+            <li><code>webview\</code><span>pencere motorunun depolama alanı: sayfaların kendi ayarları ve önbellek</span></li>
+          </ul>
+        </div>
+      </details></li>
+      <li><details>
+        <summary><span class="k"><code>%LOCALAPPDATA%\<wbr>Programs\<wbr><span class="nb">PoE2 Runbook</span>\</code></span><span class="v">Programın kendisi. Buraya yalnızca kurulum dosyası yazar.</span></summary>
+        <div class="w">Bunun için yönetici hakları istenmez.</div>
+      </details></li>
+      <li><div class="row"><span class="k">“İndirilenler” klasörü</span><span class="v">Plan dosyası — “{{ui Скачать файл плана}}” düğmesine bastığında.</span></div></li>
+      <li><details>
+        <summary><span class="k">Oyunun klasörleri</span><span class="v">Bunlara hiçbir şey yazılmaz.</span></summary>
+        <div class="w">Ne oyunun klasörüne ne de <code>Documents\<wbr><span class="nb">My Games</span>\<wbr><span class="nb">Path of Exile 2</span></code> klasörüne.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">Kaldırdıktan sonra</span><span class="v">Planların ve karakterlerin kalır.</span></summary>
+        <div class="w">Program kaldırılınca <code>%APPDATA%\<wbr><span class="nb">PoE2 Runbook</span></code> klasörü yerinde kalır — planların ve karakterlerin oradadır. Gerekmiyorsa klasörü kendin sil.</div>
+      </details></li>
+    </ul>
+  </section>
+
+  <section class="blk" id="network">
+    <h2>Ağ</h2>
+    <ul class="facts">
+      <li><details>
+        <summary><span class="k">Senin hakkında</span><span class="v">Program seninle ya da oyununla ilgili hiçbir şeyi hiçbir yere göndermez.</span></summary>
+        <div class="w">Programda ne hesap var, ne istatistik, ne de hata raporu.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">Güncellemeler ve plan kataloğu</span><span class="v">Açılışta ve 6 saatte bir — bu siteden dört dosya.</span></summary>
+        <div class="w">
+          <p>Dosyalar küçük: güncelleme dosyası <code>update/latest.json</code> ve plan kataloğu <code>plans/index.json</code>, her biri kendi imzasıyla (<code>.sig</code>). Site yanıt vermezse — ya da oyun programdan yeniyse ve yeni sürüm henüz çıkmadıysa — program yarım saat sonra yeniden sorar. “{{ui Настройки}}” panelinden kapatılır: “{{ui Проверять обновления}}”.</p>
+          <p>Program plan kataloğunu, “{{ui Редактор}}” sayfasında plan listesini açtığında da ister — dakikada en fazla bir kez. “{{ui Проверять обновления}}” kapalıysa program bu siteye kendiliğinden bağlanmaz: katalog yalnızca “{{ui Спросить каталог}}” düğmesine basınca istenir.</p>
+        </div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">İstekte ne var</span><span class="v">Programın sürümü, başka hiçbir şey.</span></summary>
+        <div class="w">Bu isteklerin her birinde programın sürümü var (<code>User-Agent: PoE2Runbook/&lt;sürüm&gt;</code>): ne çerez, ne ad, ne de oyununla ilgili bir şey. Barındırma hizmeti, her istekte olduğu gibi, IP adresini görür.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">İmzalar</span><span class="v">Program iki dosyayı da önce kendisi doğrular, ancak sonra okur.</span></summary>
+        <div class="w">Doğrulamayı programa gömülü bir anahtarla yapar. Güncelleme, yalnızca sürümü programın kendi sürümünden yeniyse kabul edilir.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">İndirme</span><span class="v">Yalnızca “{{ui Обновить}}” ya da “{{ui Поставить}}” düğmesine bastıktan sonra.</span></summary>
+        <div class="w">
+          <p>“{{ui Обновить}}” ya da “{{ui Поставить}}” düğmesine basmadıkça hiçbir şey indirilmez ve kurulmaz.</p>
+          <p>Üst çubuktaki “{{ui Обновить}}”: program kurulum dosyasını imzalı dosyadaki adresten indirir, boyutunu ve SHA-256 değerini doğrular, dosyayı çalıştırır ve kapanır; kurulum dosyası yeni sürümü kurar ve açar.</p>
+          <p>Katalogdaki “{{ui Поставить}}” ya da “{{ui Обновить}}”: program plan dosyasını imzalı katalogdaki adresten indirir, boyutunu ve SHA-256 değerini doğrular ve planı kendi kitaplığına koyar.</p>
+        </div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">Pencerenin sayfaları</span><span class="v">Senin bilgisayarından sunulur ve yalnızca ona yanıt verir.</span></summary>
+        <div class="w">Adres 127.0.0.1: program kendi penceresinin sayfalarını kendisine kendisi sunar.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">Pencere motoru</span><span class="v">Microsoft Edge WebView2 — bir Windows bileşeni.</span></summary>
+        <div class="w">Pencereyi o çizer. Microsoft’a aittir ve Edge tarayıcısı gibi Microsoft’un sunucularına kendiliğinden bağlanabilir.</div>
+      </details></li>
+      <li><details>
+        <summary><span class="k">Tarayıcı</span><span class="v">Yalnızca sen tıkladığında açılır.</span></summary>
+        <div class="w">Bu site — “{{ui О программе}}” penceresinden; plan yazarının sayfası — katalogdan; pathofexile2.com sitesindeki eşya filtresi sayfası; bu bileşen yoksa Microsoft’un WebView2 indirme sayfası.</div>
+      </details></li>
+    </ul>
+  </section>
+
+  <section class="blk" id="rules">
+    <h2>Programın uyduğu Grinding Gear Games kuralları</h2>
+    <dl class="rules">
+      <div class="rule">
+        <dt><span class="ttl">GGG kuralı</span>Oyundan ayrı çalışan bir programa izin verilir; oyunu ya da oyunun dosyalarını değiştirene verilmez.</dt>
+        <dd><span class="ttl">PoE2 Runbook</span>PoE2 Runbook ayrı bir programdır: günlüğü ve kendi dosyalarını okur, oyunda hiçbir şeyi değiştirmez.</dd>
+      </div>
+      <div class="rule">
+        <dt><span class="ttl">GGG kuralı</span>Oyunda etki eden bir tuşa sen basarsın; o tuş belirli tek bir iş yapar ve oyunda tek bir eylem gerçekleştirir.</dt>
+        <dd><span class="ttl">PoE2 Runbook</span><kbd>F2</kbd> her basışta tek bir kopya yapar. Zamanlayıcıyla, günlüğe ya da ekrana bakarak hiçbir şey başlatılmaz.</dd>
+      </div>
+      <div class="rule">
+        <dt><span class="ttl">GGG kuralı</span>Günlük, pano ve ekran, onlarla ne yapıldığını bildiğin sürece okunabilir; pano ve ekran — senin her tuş basışında bir kez.</dt>
+        <dd><span class="ttl">PoE2 Runbook</span>Bu sayfa tam olarak o listedir. Pano her kopyada bir kez okunur; ekran okunmaz.</dd>
+      </div>
+    </dl>
+    <p class="quiet">Kurallar burada kendi sözlerimizle aktarıldı. Kaynak: <a href="https://www.pathofexile.com/developer/docs/index" rel="noopener noreferrer">Path of Exile geliştirici belgeleri</a> (İngilizce). GGG programları tek tek onaylamaz; kurallar GGG’nindir ve GGG bunları değiştirebilir.</p>
+    <blockquote>
+      <p lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+      <p class="quiet">Türkçesi: bu program Grinding Gear Games ile bağlantılı değildir ve onun tarafından onaylanmamıştır.</p>
+    </blockquote>
+  </section>

@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(sys.argv[1]).resolve()
 SRC = ROOT / 'work' / 'site' / 'src' / 'uniques'
-LANGS = {'ru': 'Russian', 'de': 'German', 'es': 'Spanish', 'fr': 'French', 'ja': 'Japanese', 'ko': 'Korean', 'pt': 'Portuguese', 'th': 'Thai'}
+LANGS = {'ru': 'Russian', 'de': 'German', 'es': 'Spanish', 'fr': 'French', 'ja': 'Japanese', 'ko': 'Korean', 'pt': 'Portuguese', 'th': 'Thai', 'tr': 'Turkish'}
 
 
 def table(path):

@@ -138,6 +138,140 @@ class ShapeMaterialTest(unittest.TestCase):
         self.assertEqual(info['skins'], ['A/Body.sm'])
         self.assertEqual(info['shape_mats'], {'headShape': 'A/Base.mat', 'spineShape': 'A/Sulphite.mat'})
 
+    def test_names_with_bars(self):
+        """Имя части бывает с «|» (у Дориани «R_shoulderpad|shoulderpad|shoulderpadShape»): таблица всё равно читается —
+        иначе .ao не спрячет у этой сетки ни одной части."""
+        names = ['amuletShape', 'R_shoulderpad|shoulderpad|shoulderpadShape']
+        table = struct.pack('<2I', *(2 * len(n) for n in names)) + ''.join(names).encode('utf-16-le')
+        data = bytes(range(256)) * 4 + table + struct.pack('<8I', 4, 0, 0, 0, 0, 0, 0, 0)
+        self.assertEqual(boss_model.shape_names(data, 2), names)
+
+
+class TextFiles:
+    """Текстовые файлы игры для правил разбора: {путь: текст}; нет файла — KeyError, как у game_files.Files."""
+
+    def __init__(self, texts):
+        self.texts = texts
+
+    def text(self, path):
+        return self.texts[path]
+
+
+def material(*params, textures=()):
+    """Текст .mat: граф 2ptSpecGloss с параметрами [(имя, путь .dds или словарь)], файлы textures."""
+    cps = [{'name': n, 'parameters': [p if isinstance(p, dict) else {'path': p, 'srgb': True}, {}]} for n, p in params]
+    return json.dumps({'version': 4, 'textures': [{'filename': f} for f in textures],
+                       'graphinstances': [{'parent': 'Metadata/Materials/2ptSpecGloss.fxgraph', 'custom_parameters': cps}]})
+
+
+# оружие Палача (Art/Textures/Monsters/GuillotineExecutioner/GuillotineWeaponSpecularc.mat, сокращённо): цвет — в
+# ColourSpecular_TEX, шум маски — из Art/particles
+WEAPON_MAT = json.dumps({'version': 4, 'graphinstances': [
+    {'parent': 'Metadata/Materials/2ptSpecGloss.fxgraph', 'custom_parameters': [
+        {'name': 'ColourSpecular_TEX', 'parameters': [
+            {'path': 'Art/Textures/Monsters/GuillotineExecutioner/GuillotineWeapon_ColourSpecular_BC7.dds', 'srgb': True}, {}]},
+        {'name': 'NormalGlossAO_TEX', 'parameters': [
+            {'path': 'Art/Textures/Monsters/GuillotineExecutioner/GuillotineWeapon_normal_DXT5.dds', 'srgb': False}, {}]}]},
+    {'parent': 'Metadata/Effects/Graphs/General/Masks/MASK_TextureStatic.fxgraph', 'custom_parameters': [
+        {'name': 'Texture', 'parameters': [{'path': 'Art/particles/FXLib/tileables/Noise_065_BC7.dds', 'srgb': True}]}]}]})
+# Чёрная ворона (Metadata/Monsters/CrowBell/CrowBell.ao, сокращённо): колокол в боевой стойке спрятан
+CROW_AO = ('version 3\nextends "Metadata/Parent"\n\nclient\n{\n\tSkinMesh\n\t{\n'
+           '\t\tskin = "Art/Models/MONSTERS/BellCrow/BellCrow.sm"\n'
+           '\t\t\thide_segments = "Bell_ClapperShape,Bell_mainShape"\n\t}\n}\n')
+
+
+class ColourTest(unittest.TestCase):
+    def test_colour_specular_after_the_old_rules(self):
+        """Цвет в параметре ColourSpecular_TEX (граф 2ptSpecGloss: оружие Палача, колокол вороны) узнаётся — после
+        прежних правил, не вместо них: параметр Albedo… и файл цвета в textures идут раньше; шум из Art/particles и таблица
+        цвета (без файла) — не цвет."""
+        both = ('ColourSpecular_TEX', 'A/Weapon_ColourSpecular.dds')
+        reader = boss_model.Reader(TextFiles({
+            'weapon.mat': WEAPON_MAT,
+            'albedo.mat': material(both, ('Albedo_TEX', 'A/Body_albedo.dds')),
+            'named.mat': material(both, textures=['A/Body_colour.dds']),
+            'fx.mat': material(('ColourMask_TEX', 'Art/particles/x_colour.dds'),
+                               ('Color Look Up RGB', {k: {'points': []} for k in 'RGB'})),
+        }))
+        self.assertEqual(reader.colour_texture('weapon.mat'),
+                         'Art/Textures/Monsters/GuillotineExecutioner/GuillotineWeapon_ColourSpecular_BC7.dds')
+        self.assertEqual(reader.material_kind('weapon.mat'), 'opaque')
+        self.assertEqual(reader.colour_texture('albedo.mat'), 'A/Body_albedo.dds')
+        self.assertEqual(reader.colour_texture('named.mat'), 'A/Body_colour.dds')
+        self.assertIsNone(reader.colour_texture('fx.mat'))
+        self.assertIsNone(reader.colour_texture('no-such.mat'))
+
+
+class HiddenPartsTest(unittest.TestCase):
+    def test_hide_segments_of_a_mesh(self):
+        """hide_segments — строка под skin в SkinMesh: прячет части этой сетки (у вороны — колокол); свои — поверх
+        унаследованных; другая сетка блока её не наследует; строка на одном отступе со skin (у навесного плеча Узника) —
+        тоже её."""
+        texts = {
+            'M/CrowBell.ao': CROW_AO,
+            'M/Base.ao': 'version 3\nclient\n{\n\tSkinMesh\n\t{\n\t\tskin = "A/Body.sm"\n\t\t\thide_segments = "capeShape"\n'
+                         '\t\tskin = "A/Hands.sm"\n\t}\n}\n',
+            'M/Variant.ao': 'version 3\nextends "M/Base"\nclient\n{\n\tSkinMesh\n\t{\n\t\tskin = "A/Body.sm"\n'
+                            '\t\t\thide_segments = "hoodShape, robeShape"\n\t}\n}\n',
+            'M/Gib.ao': 'version 3\nclient\n{\n\tSkinMesh\n\t{\n\t\tskin = "A/Gib.sm"\n\t\thide_segments = "gibShape"\n\t}\n}\n',
+        }
+        reader = boss_model.Reader(TextFiles(texts))
+        self.assertEqual(reader.ao_info('M/CrowBell.ao')['hide'],
+                         {'art/models/monsters/bellcrow/bellcrow.sm': {'Bell_ClapperShape', 'Bell_mainShape'}})
+        self.assertEqual(reader.ao_info('M/Variant.ao')['hide'], {'a/body.sm': {'capeShape', 'hoodShape', 'robeShape'}})
+        self.assertEqual(reader.ao_info('M/Gib.ao')['hide'], {'a/gib.sm': {'gibShape'}})
+
+    def test_hidden_parts_are_not_drawn(self):
+        """Спрятанная .ao часть не рисуется, даже когда у её материала теперь есть цвет (колокол вороны: тот же вид
+        материала, что у оружия Палача); остальные части — как были, с прежними номерами в заметках. Части прячутся до
+        shapes(): вид вызова shapes() прежний (его переопределяет проба петель ударов)."""
+        reader = boss_model.Reader(TextFiles({
+            'bell.mat': material(('ColourSpecular_TEX', 'A/bell_ColourSpecular_DXT1.dds')),
+            'body.mat': material(('Albedo_TEX', 'A/bellcrow_body_colour_DXT1.dds')),
+            'shadow.mat': material(('Shadow_TEX', 'A/shadow.dds'))}))
+        mesh = {'ranges': [(0, 3), (3, 3), (6, 3), (9, 3)], 'uv': np.zeros((3, 2)), 'tri': np.array([[0, 1, 2]] * 4),
+                'names': ['Bell_ClapperShape', 'Bell_mainShape', 'bodyShape', 'shadowShape']}
+        mats = ['bell.mat', 'bell.mat', 'body.mat', 'shadow.mat']
+        pos = np.zeros((3, 3))
+        self.assertEqual(len(reader.shapes(mesh, mats, pos, 'BellCrow.sm', 0)), 3)
+        self.assertEqual(reader.visible(mesh, mats, set(), 'BellCrow.sm', 0), (mesh, mats))
+        reader.notes = []
+        seen, seen_mats = reader.visible(mesh, mats, {'Bell_ClapperShape', 'Bell_mainShape'}, 'BellCrow.sm', 0)
+        got = reader.shapes(seen, seen_mats, pos, 'BellCrow.sm', 0)
+        self.assertEqual([p['texture'] for p in got], ['A/bellcrow_body_colour_DXT1.dds'])
+        self.assertEqual(reader.notes, [('shape-hidden', 'BellCrow.sm', 0, 'Bell_ClapperShape'),
+                                        ('shape-hidden', 'BellCrow.sm', 1, 'Bell_mainShape'),
+                                        ('shape-skipped', 'BellCrow.sm', 3, 'no-colour')])
+
+    def test_script_shows_parts_again(self):
+        """Часть, которую .ao прячет, а сценарий монстра (.ot, .otc, .ots с наследством) где-то показывает, — рисуется:
+        призрак Лакланна (ShowAllMeshSegments с началом боя — все части тела), лапа паука (ShowMeshSegments, когда лапы
+        отрастают), сфера скипетра Ямы (ShowAttachedMeshSegments); строки комментария не в счёт."""
+        texts = {
+            'M/Ghost.ot': 'version 2\nextends "Metadata/Monsters/Monster"\n\nStateMachine\n{\n\tcreate_state_fight_1 =\n'
+                          '\t{\n\t\tShowAllMeshSegments( );\n\t}\n}\n',
+            'Metadata/Monsters/Monster.ot': 'version 2\nextends "nothing"\n\nHideWeapons = { HideWeapons(); }\n',
+            'M/Spider.ot': 'version 2\nextends "nothing"\n\non_construction_complete = { HideMeshSegments( L_legShape, '
+                           'R_legShape ); }\non_state_grow_legs_1 = { ShowMeshSegments( L_legShape, R_legShape ); }\n'
+                           '// on_state_x = { ShowMeshSegment( commentShape ); }\n',
+            'M/Spider.otc': 'version 2\nextends "nothing"\non_state_orb_1 = { ShowAttachedMeshSegments( orbShape ); }\n',
+            'M/SirenAddon.ots': 'version 2\nextends "nothing"\non_state_x_1 = { ShowMeshSegmentsBySubstring( blend ); }\n',
+        }
+        reader = boss_model.Reader(TextFiles(texts))
+        ghost = reader.script_shows(['M/Ghost'])
+        self.assertEqual((ghost['all'], ghost['names']), (True, set()))
+        spider = reader.script_shows(['M/Spider', 'M/SirenAddon'])
+        self.assertEqual((spider['all'], spider['names'], spider['subs']),
+                         (False, {'L_legShape', 'R_legShape', 'orbShape'}, {'blend'}))
+        info = {'hide': {'a/body.sm': {'R_legShape', 'tail_meshShape', 'SirenA|blend|blendShape'}}}
+        reader.shows = spider
+        self.assertEqual(reader.hidden_of(info, 'A/Body.sm', 0), {'tail_meshShape'})
+        self.assertEqual(reader.notes[-1], ('hide-lifted', 'A/Body.sm', ['R_legShape', 'SirenA|blend|blendShape']))
+        reader.shows = ghost
+        self.assertEqual(reader.hidden_of(info, 'A/Body.sm', 0), set())                 # все части тела — в бою видны
+        self.assertEqual(len(reader.hidden_of(info, 'A/Body.sm', 1)), 3)                # навесная вещь — своё
+        self.assertEqual(reader.hidden_of(info, 'A/Other.sm', 0), set())
+
 
 class PoseTest(unittest.TestCase):
     def skeleton(self):
@@ -469,6 +603,43 @@ class RealModelsTest(unittest.TestCase):
         parts, reader, _idle = self.model('beira-of-the-rotten-pack')
         self.assertFalse([n for n in reader.notes if n[0] == 'attach-failed'])
         self.assertTrue(any(p['from'].endswith('ForestHagSickle.fmt') for p in parts))
+
+    def test_executioner_holds_the_guillotine(self):
+        """Палач и Воплощение Смерти: гильотина (часть GuillotineWeaponShape, цвет — в ColourSpecular_TEX) на снимке;
+        частей «без цвета» у модели больше нет."""
+        for slug in ('executioner', 'incarnation-of-death'):
+            parts, reader, _idle = self.model(slug)
+            self.assertIn('GuillotineWeapon_ColourSpecular_BC7.dds', [p['texture'].rsplit('/', 1)[-1] for p in parts], slug)
+            self.assertFalse([n for n in reader.notes if n[0] == 'shape-skipped' and n[3] == 'no-colour'], slug)
+
+    def test_crow_bell_stays_hidden(self):
+        """Чёрная ворона и Колокольщик: цвет колокола (bellSpecularc.mat, тот же вид материала) теперь узнаётся, но
+        колокол .ao прячет (hide_segments), а сценарий не показывает — на снимке его нет, как и было."""
+        for slug in ('black-crow', 'crowbell'):
+            parts, reader, _idle = self.model(slug)
+            self.assertTrue(reader.colour_texture('Art/Textures/Monsters/BellCrow/bellSpecularc.mat'))
+            self.assertFalse([p for p in parts if 'bell_ColourSpecular' in p['texture']], slug)
+            self.assertEqual(sorted(n[3] for n in reader.notes if n[0] == 'shape-hidden'),
+                             ['Bell_ClapperShape', 'Bell_mainShape'], slug)
+            self.assertEqual(len(parts), 2, slug)
+
+    def test_ghost_is_whole_in_the_fight(self):
+        """Лакланн вечностенающий: .ao прячет все 11 частей призрака, а сценарий с началом боя показывает их все
+        (ShowAllMeshSegments) — снимок как был, все части на месте (иначе картинки у босса не стало бы)."""
+        parts, reader, _idle = self.model('lachlann-of-endless-lament')
+        self.assertTrue(reader.shows['all'])
+        self.assertEqual(len([p for p in parts if p['from'].endswith('BitterGuyGhost.sm')]), 11)
+        self.assertFalse([n for n in reader.notes if n[0] == 'shape-hidden'])
+
+    def test_amulet_hidden_by_names_with_bars(self):
+        """Дориани в прошлом: имена частей с «|» читаются, амулет сетки тела (его прячет .ao, сценарий не показывает) не
+        рисуется — амулет на нём один, навесное ожерелье (Necklace.ao), а не два друг в друге."""
+        parts, reader, _idle = self.model('doryani')
+        self.assertEqual(sorted(n[3] for n in reader.notes if n[0] == 'shape-hidden'),
+                         ['amuletShape', 'amulet_glassShape', 'amulet_necklaceShape'])
+        self.assertFalse([n for n in reader.notes if n[0] == 'hide-unread'])
+        amulets = {p['from'].rsplit('/', 1)[-1] for p in parts if 'Amulet' in p['texture']}
+        self.assertEqual(amulets, {'Necklace.sm'})
 
 
 if __name__ == '__main__':

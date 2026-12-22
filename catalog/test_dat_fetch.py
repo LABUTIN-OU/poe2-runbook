@@ -106,11 +106,11 @@ def fake_export(export, widths, patch, wide=None, config=None):
         rows = table_rows(t['name'], t['columns'])
         if t['name'] in asked:
             rows = [{k: v for k, v in r.items() if k == '_index' or k in asked[t['name']]} for r in rows]
-        for lang in ('English', 'Russian'):
+        for lang, mark in (('English', None), ('Russian', 'ру'), ('Turkish', 'tü')):
             folder = Path(export) / 'tables' / lang
             folder.mkdir(parents=True, exist_ok=True)
-            local = [dict(r, **{k: 'ру %s' % v for k, v in r.items() if k in ('Name', 'Text') and isinstance(v, str)})
-                     if lang == 'Russian' else r for r in rows]
+            local = [dict(r, **{k: '%s %s' % (mark, v) for k, v in r.items() if k in ('Name', 'Text') and isinstance(v, str)})
+                     if mark else r for r in rows]
             (folder / (t['name'] + '.json')).write_text(json.dumps(local), encoding='utf-8')
     files = Path(export) / 'files'
     files.mkdir(parents=True, exist_ok=True)
@@ -479,6 +479,71 @@ class ToolsTest(unittest.TestCase):
             self.assertIn('PLAIN RUN', said)
 
 
+class ExtraLanguageTest(unittest.TestCase):
+    """Турецкий: у игры — с 1.0 (Data/Balance/Turkish), у pathofexile-dat 16.0.1 в списке языков его нет. Запуск дописывает
+    его в конец списка языков PoE2, когда модуль выгрузки таблиц загружается (английский — первым: он подставляется там,
+    где таблицы языка нет); язык уже в списке — не дописывает. Настоящий Node, подменённый пакет."""
+
+    def run_list(self, languages):
+        node = dat_fetch.node_home(dat_fetch.WORK) / 'node.exe'
+        node = node if node.is_file() else (Path(shutil.which('node')) if shutil.which('node') else None)
+        if node is None:
+            self.skipTest('Node нет ни в рабочей папке загрузки (%s), ни в PATH' % dat_fetch.WORK)
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            dist = Path(tmp) / 'pkg' / 'dist'
+            (dist / 'cli').mkdir(parents=True)
+            (dist.parent / 'package.json').write_text('{"type": "module"}', encoding='utf-8')
+            (dist / 'cli' / 'export-tables.js').write_text(
+                "const TRANSLATIONS_POE2 = [\n" + ',\n'.join("    { name: '%s', path: '%s' }" % x for x in languages)
+                + "\n];\nexport const names = () => TRANSLATIONS_POE2.map(t => t.name + '=' + t.path);\n", encoding='utf-8')
+            (dist / 'cli' / 'run.js').write_text(
+                "import { names } from './export-tables.js';\nconsole.log('LIST ' + names().join(';'));\n", encoding='utf-8')
+            schema = Path(tmp) / 'schema.min.json'
+            schema.write_text('{}', encoding='utf-8')
+            export, log = Path(tmp) / 'export', Path(tmp) / 'export.log'
+            export.mkdir()
+            code, _ = dat_fetch.run_export(node, dist / 'cli' / 'run.js', schema, export, log)
+            said = log.read_text(encoding='utf-8')
+        self.assertEqual(code, 0, said)
+        line = next(x for x in said.splitlines() if x.startswith('LIST '))
+        return line[5:].split(';'), said
+
+    def test_turkish_goes_to_the_end_of_the_list(self):
+        got, said = self.run_list([('English', 'Data/Balance'), ('Russian', 'Data/Balance/Russian'),
+                                   ('Traditional Chinese', 'Data/Balance/Traditional Chinese')])
+        self.assertEqual(got, ['English=Data/Balance', 'Russian=Data/Balance/Russian',
+                               'Traditional Chinese=Data/Balance/Traditional Chinese', 'Turkish=Data/Balance/Turkish'])
+        self.assertIn('Extra languages: Turkish', said)
+
+    def test_a_language_already_in_the_list_stays_once(self):
+        got, said = self.run_list([('English', 'Data/Balance'), ('Turkish', 'Data/Balance/Turkish')])
+        self.assertEqual(got, ['English=Data/Balance', 'Turkish=Data/Balance/Turkish'])
+        self.assertNotIn('Extra languages:', said)
+
+    def test_saved_schema_without_network(self):
+        """--schema ФАЙЛ: схема таблиц — из сохранённого файла (та же, что у прежней выгрузки этой версии), без загрузки."""
+        tables = [{'name': t['name'], 'validFor': 2, 'columns': [{'name': c, 'type': 'string'} for c in t['columns']]}
+                  for t in SPEC['tables']]
+        body = json.dumps({'version': dat_fetch.SCHEMA_FORMAT, 'createdAt': 1795638139, 'tables': tables}).encode('utf-8')
+        with tempfile.TemporaryDirectory() as tmp:
+            saved, work = Path(tmp) / 'saved.json', Path(tmp) / 'work'
+            saved.write_bytes(body)
+            work.mkdir()
+            args = dat_fetch.argparse.Namespace(node=None, dat_version=dat_fetch.DAT_VERSION, schema=str(saved), root=None)
+            got = {}
+
+            def no_net(*a, **k):
+                raise AssertionError('сеть не нужна')
+            with mock.patch.object(dat_fetch, 'ensure_node', lambda w: (Path('node.exe'), 0)), \
+                    mock.patch.object(dat_fetch, 'ensure_package', lambda w, n, v: (Path('run.js'), {'pathofexile-dat': v})), \
+                    mock.patch.object(dat_fetch.urllib.request, 'urlopen', no_net), \
+                    contextlib.redirect_stdout(io.StringIO()) as shown:
+                node, cli, versions, schema, raw, path, widths = dat_fetch.prepare_tools(args, work, {}, got)
+            self.assertEqual((raw, path.read_bytes(), got['schema']), (body, body, 0))
+            self.assertEqual(sorted(widths), sorted(t['name'] for t in SPEC['tables']))
+            self.assertIn('без загрузки', shown.getvalue())
+
+
 class WorldTest(unittest.TestCase):
     """Зоны из таблиц игры — в виде world_areas.json; ссылка вне таблицы и «не те» связи — отказ."""
 
@@ -611,6 +676,9 @@ class FetchFlowTest(unittest.TestCase):
         self.assertIn('pathofexile-dat 16.0.1, patch-poe2.poecdn.com/9.9.9.1/Bundles2', note)
         self.assertFalse(self.work.exists())                              # временное убрано
         self.assertEqual(dat_world.check_world(dat_world.world_from_dat(dest.parent)), [])
+        # турецкий (у игры — с 1.0; pathofexile-dat его сам не знает): своим кодом языка в каждой таблице
+        packed = json.loads(gzip.decompress((dest / 'WorldAreas.json.gz').read_bytes()).decode('utf-8'))
+        self.assertEqual(sorted(packed['columns']['Name']), ['en', 'ru', 'tr'])
         res = json.loads(out.strip().splitlines()[-1])
         self.assertEqual((res['patch'], res['downloaded']['index'], res['downloaded']['cdn']), ('9.9.9.1', 1000, 1500))
         # второй раз — уже выгружено, ничего не качается
@@ -707,6 +775,20 @@ class FetchFlowTest(unittest.TestCase):
         code, out = self.run_main(self.args(), schema=knows, spec=off, crash='QuestFlags')
         self.assertEqual(code, refresh.OK, out)
         self.assertEqual(json.loads(out.strip().splitlines()[-1])['soft'], {})
+
+    def test_no_tables_of_an_added_language(self):
+        """Язык, который запуск дописывает в список pathofexile-dat (EXTRA_LANGS — турецкий), не выгружен — дописать не
+        вышло (другое устройство пакета): отказ, а не каталог без этого языка."""
+        real = fake_export
+
+        def no_turkish(export, *args, **kwargs):
+            real(export, *args, **kwargs)
+            shutil.rmtree(Path(export) / 'tables' / 'Turkish')
+        with mock.patch(__name__ + '.fake_export', no_turkish):
+            code, out = self.run_main(self.args())
+        self.assertEqual(code, refresh.REFUSED, out)
+        self.assertIn('на языке Turkish', out)
+        self.assertFalse((self.proj / 'catalog' / 'sources' / '9.9.9.1').exists())
 
     def test_not_yet_and_schema_lag(self):
         code, out = self.run_main(self.args('--expect', '1.0.0'), patch='0.5.5.10')

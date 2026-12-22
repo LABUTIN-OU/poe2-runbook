@@ -243,9 +243,10 @@ def passport(cat, item):
                 else:
                     # Строка меняет саму вещь: она уже внутри числа из блока свойств. Запоминаем её
                     # отдельно — чтобы снять вклад вставки (bare): проценты складываются с процентами
-                    # аффиксов, числа — с базой.
+                    # аффиксов, числа — с базой. Процентная строка — «#%», у турецкого клиента «%#».
                     bucket = local.setdefault(sid, {'pct': 0, 'flat': 0, 'rune_pct': 0, 'rune_flat': 0})
-                    bucket[('rune_' if src == 'rune' else '') + ('pct' if '#%' in shape else 'flat')] += sign * values[n]
+                    pct = '#%' in shape or '%#' in shape
+                    bucket[('rune_' if src == 'rune' else '') + ('pct' if pct else 'flat')] += sign * values[n]
         return hit
 
     for m in item.get('mods') or []:

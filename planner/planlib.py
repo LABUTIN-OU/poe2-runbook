@@ -54,7 +54,7 @@ import planguard
 from i18n import tr
 
 FORMAT = 'poe2-runbook-plan'
-NEWEST = 8      # самая новая версия файла плана, которую программа читает (file_version)
+NEWEST = 9      # самая новая версия файла плана, которую программа читает (file_version)
 FIELDS_3 = ('spiritCost', 'minions')    # поля умения, которые читает программа с 0.5.5.39: с ними файл плана — версии 3
 MANIFEST = 'plan.json'
 ROUTE, BUILD = 'route.json', 'build.json'      # части плана, который программа пишет сама (копия, присланный)
@@ -323,7 +323,8 @@ def ready_stats():
 
 
 def file_version(build_text, ready=None):
-    """Версия файла плана по тексту билда: 8 — места флаконов и оберегов (цели, свои списки, их статы); 7 — билд ссылается
+    """Версия файла плана по тексту билда: 9 — место «Монеты» Убийцы (цели-монеты, свой список этапа для монет); 8 — места
+    флаконов и оберегов (цели, свои списки, их статы); 7 — билд ссылается
     на стат, которого нет ни среди готовых статов программы
     (ready; не названы — ready_stats), ни в своих статах билда (statDefs): это свойство игры, стат программы с этой
     сборки (gamedata.with_stats), — прежняя программа такого стата не знает (номер выше 6: программа 0.5.5.139 читает
@@ -337,6 +338,12 @@ def file_version(build_text, ready=None):
         goals = data.get('goals') or []
     except (ValueError, AttributeError, TypeError):
         return 1
+    # 9 — место «Монеты» (работа «Монеты Просперо»): цели в нём и свой список этапа для монет; программа до этой версии места
+    # не знает — цель в нём была бы «нет слота», а список — ничей
+    if ((isinstance(goals, list) and any(isinstance(g, dict) and g.get('slot') == 'coins' for g in goals))
+            or (isinstance(stages, list) and any(isinstance(st, dict) and isinstance(st.get('slotStats'), dict)
+                                                 and 'coins' in st['slotStats'] for st in stages))):
+        return 9
     # 8 — места флаконов и оберегов: цели в них, свои списки этапа, их готовые статы (программа до задания 2 работы «Флаконы и
     # обереги» этих мест не знает: цель в них — «нет слота»)
     flask_stats = set(flaskplaces.READY_IDS) | {flaskplaces.CELLS}

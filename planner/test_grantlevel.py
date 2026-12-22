@@ -10,8 +10,8 @@
 «+# к уровню всех камней умений чар хаоса» прибавляется сверху (это уже стат «Уровень камней»).
 
 Программа: каталог (catalog/extra/stats.json и данные каталога) — стат skill_level с granted, названия на девяти языках
-(«Уровень дарованного умения»); itemstats.passport — число из строки, без строки — по уровню предмета
-(gamedata.grant_level); slotstats.carriers — стат бывает на слоте, база которого дарует умение ([младший уровень
+(«Уровень дарованного умения»); itemstats.passport — уровень самой вещи: предел из пометки «(Макс. уровень M)», без неё —
+число строки, без строки — по уровню предмета (gamedata.grant_level); slotstats.carriers — стат бывает на слоте, база которого дарует умение ([младший уровень
 предмета, уровень умения]); herostats.compare — мера стата — один уровень. Их слова 2026-12-19: «Научить окно
 сравнения уровню «Разрыва души» с посоха — да научи»: посох уровня 80 с теми же строками окно называло «одинаковым».
 Запуск: python -m unittest planner.test_grantlevel"""
@@ -39,8 +39,8 @@ def staff_text(ilvl, level=None, *lines):
     """Копия «Раздирающего посоха» уровня ilvl: со строкой «Дарует умение» (level) или без неё (None)."""
     out = ['Класс предмета: Посохи', 'Редкость: Редкий', 'Проба', 'Раздирающий посох', '--------', 'Требуется: Уровень 60',
            '--------', 'Уровень предмета: %d' % ilvl, '--------']
-    if level is not None:
-        out += ['Дарует умение: Разрыв души %d уровня' % level, '--------']
+    if level is not None:      # число — «N уровня»; строка — хвост строки как есть («9 уровня (Макс. уровень 12)»)
+        out += ['Дарует умение: Разрыв души %s' % (level if isinstance(level, str) else '%d уровня' % level), '--------']
     for ln in lines or ('+3 к уровню всех камней умений чар хаоса',):
         out += ['{ Префикс "Проба" (Уровень: 1) }', ln]
     return '\n'.join(out) + '\n'
@@ -114,6 +114,46 @@ class GrantLevelTest(unittest.TestCase):
         res = self.cmp(self.staff(80, 20, '+4 к уровню всех камней умений чар хаоса'), self.staff(80, 20))
         self.assertEqual(res['verdict'], 'same')
         self.assertFalse([ln for ln in res['lines'] if ln['id'] == 'skill_level' and ln.get('d')])
+
+    def test_level_of_the_item_not_of_the_hero(self):
+        """Пока герой не дорос, игра пишет «Разрыв души 9 уровня (Макс. уровень 12)»: первое число — текущий уровень
+        умения, 12 — уровень самой вещи. Стат — уровень вещи, когда бы её ни скопировали; уровень в grants (его
+        показывает «Игра») и признак строки — прежние. Находка сессии «База знаний модификаций крафта» 2026-12-19:
+        надетый посох уровня 48 с записью «9 уровня (Макс. уровень 12)» и его близнец уровня 49 с «12 уровня» — окно
+        называло близнеца «лучше надетого»."""
+        for tail in ('9 уровня (Макс. уровень 12)', '11 уровня (Макс. уровень 12)', '12 уровня'):
+            p = itemstats.passport(self.cat, self.staff(48, tail))
+            self.assertEqual(p['stats'].get('skill_level'), 12, tail)
+        worn = self.staff(48, '9 уровня (Макс. уровень 12)')
+        self.assertEqual([g['level'] for g in worn['grants']], [9])
+        self.assertEqual([p['grant'] for p in worn['plain'] if p.get('grant')], [{'skill': 'Soulrend', 'off': False}])
+        res = self.cmp(self.staff(49, 12), worn)
+        self.assertEqual(res['verdict'], 'same')
+        self.assertFalse([ln for ln in res['lines'] if ln['id'] == 'skill_level' and ln.get('d')])
+        # предел выше — вещь лучше, даже когда сейчас обе держит один уровень героя
+        res = self.cmp(self.staff(80, '14 уровня (Макс. уровень 20)'), self.staff(66, '14 уровня (Макс. уровень 16)'))
+        line = next(ln for ln in res['lines'] if ln['id'] == 'skill_level')
+        self.assertEqual((res['verdict'], line['now'], line['new'], line['d']), ('better', 16, 20, 4.0))
+
+    def test_max_level_word_of_every_client_language(self):
+        """Слово пометки — из данных игры языка клиента (names_pack: «Max Level»): на каждом языке «N (Макс. уровень M)»
+        даёт M, «M» — M, а level строки — первое число, как прежде. Английский клиент — как пишет игра: «Grants Skill:
+        Level 9 Soulrend (Max Level 12)»."""
+        langs = ['en'] + sorted(self.cat.get('namePacks') or ())
+        self.assertEqual(len(langs), 11)         # десять языков клиента и турецкий (у игры — с 1.0)
+        for lang in langs:
+            pack = (gamedata.names_pack(self.cat, lang) or {}).get('names') or {}
+            label = 'Grants Skill' if lang == 'en' else pack.get('Grants Skill')
+            most = 'Max Level' if lang == 'en' else pack.get('Max Level')
+            name = 'Soulrend' if lang == 'en' else self.cat['lang'][lang]['gems']['Soulrend']
+            self.assertTrue(label and most and name, lang)
+            low = {'lang': lang, 'ilvl': 48, 'plain': [{'text': '%s: %s 9 (%s 12)' % (label, name, most)}], 'mods': []}
+            top = {'lang': lang, 'ilvl': 48, 'plain': [{'text': '%s: %s 12' % (label, name)}], 'mods': []}
+            self.assertEqual([g for _i, g in gamedata.grant_lines(self.cat, low)],
+                             [{'skill': 'Soulrend', 'off': False, 'level': 9, 'max': 12}], lang)
+            self.assertEqual((gamedata.grant_level(self.cat, low), gamedata.grant_level(self.cat, top)), (12, 12), lang)
+        en = {'lang': 'en', 'ilvl': 48, 'plain': [{'text': 'Grants Skill: Level 9 Soulrend (Max Level 12)'}], 'mods': []}
+        self.assertEqual(gamedata.grant_level(self.cat, en), 12)
 
 
 if __name__ == '__main__':

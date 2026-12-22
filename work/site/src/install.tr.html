@@ -1,0 +1,91 @@
+  <div class="page-h">
+    <h1>Kurulum</h1>
+    <p class="lead">Windows 10 ve 11 için tek bir kurulum dosyası. Yönetici hakları istemez.</p>
+  </div>
+
+  <div class="dl" id="download" data-dl-panel data-t-button="PoE2 Runbook {version} indir" data-t-mb="{n} MB" data-t-bytes="{n} bayt">
+    <p class="dl-wait" id="dl-wait">Güncel sürüm kontrol ediliyor…</p>
+    <div id="dl-ready" hidden>
+      <p class="cta"><a class="btn" id="dl-link" href="#download">Windows için indir</a></p>
+      <dl class="facts">
+        <div class="row"><dt class="k">Dosya</dt><dd class="v" id="dl-file"></dd></div>
+        <div class="row"><dt class="k">Program sürümü</dt><dd class="v" id="dl-version"></dd></div>
+        <div class="row"><dt class="k">Oyun sürümü</dt><dd class="v" id="dl-game"></dd></div>
+        <div class="row"><dt class="k">Boyut</dt><dd class="v"><span id="dl-size"></span> · <span id="dl-bytes"></span></dd></div>
+        <div class="row"><dt class="k">Yayın tarihi</dt><dd class="v" id="dl-date"></dd></div>
+        <div class="row"><dt class="k">SHA-256</dt><dd class="v sha"><code id="dl-sha"></code><button class="mini" type="button" data-copy="dl-sha" data-done="Kopyalandı" hidden>Kopyala</button></dd></div>
+        <div class="row" id="dl-notes" hidden><dt class="k">Yenilikler</dt><dd class="v" id="dl-notes-text"></dd></div>
+      </dl>
+      <p class="after"><a href="#first-start">Dosya nasıl doğrulanır ve Windows ne sorar</a></p>
+    </div>
+    <div class="soon" id="dl-soon" hidden>
+      <p><b>Herkese açık ilk sürüm henüz yayımlanmadı.</b></p>
+      <p class="quiet">Burada yayımlanacak: program yalnızca bu siteden indirilir.</p>
+    </div>
+    <noscript>
+      <p>JavaScript kapalı, bu yüzden sayfa güncel sürümü gösteremiyor. Sürüm, kurulum dosyasının adresi ve SHA-256 değeri düz bir metin dosyasında yazılı: <a href="{{root}}update/latest.json">update/latest.json</a>.</p>
+      <p class="quiet">Dosya, herkese açık ilk sürümle birlikte gelecek.</p>
+    </noscript>
+  </div>
+
+  <section class="blk" id="first-start">
+    <h2>İlk çalıştırma</h2>
+    <p class="sub">Kurulum dosyası henüz imzalı değil, bu yüzden Windows yayımcısını tanımıyor. İmzanın yerini “İndir” düğmesinin yanındaki SHA-256 tutar: indirdiğin dosyanın bu sayfada yayımlanan dosyanın ta kendisi olduğunu gösterir.</p>
+    <div class="troubles">
+      <details id="verify">
+        <summary>Dosyanın gerçek olduğundan emin değilim</summary>
+        <div class="w">
+          <p>Gerçek dosya SHA-256 değerinden anlaşılır. İndirdiğin dosyanın bulunduğu klasörü aç, Dosya Gezgini’nin adres çubuğuna tıkla, <code>powershell</code> yaz ve Enter tuşuna bas. Açılan pencerede şunu çalıştır:</p>
+          <pre><code id="cmd-hash">Get-FileHash "<span data-file>PoE2Runbook-Setup-*.exe</span>"</code></pre>
+          <p><b>Hash</b> kelimesinin altındaki değeri “İndir” düğmesinin yanındaki SHA-256 ile karşılaştır. 64 karakterin hepsi tutmalı; büyük ya da küçük harf olması önemli değil. Tutmazsa dosyayı çalıştırma: bu sayfadan yeniden indir.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Windows kurulum dosyasının çalışmasına izin vermiyor</summary>
+        <div class="w">
+          <p>Kurulum dosyası henüz imzalı değil ve Windows yayımcısını tanımıyor. “Windows bilgisayarınızı korudu” penceresi açılır. Önce <b>“Ek bilgi”</b> bağlantısına, sonra <b>“Yine de çalıştır”</b> düğmesine tıkla.</p>
+          <p>Tarayıcın daha önce de uyarabilir: bu tür bir dosya nadiren indirilir. Dosyayı yine de sakla.</p>
+          <p>Windows 11’de “Akıllı Uygulama Denetimi” açıksa “Yine de çalıştır” düğmesi çıkmaz: bu koruma kurulum dosyasını tamamen engeller.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Yönetici hakkım yok</summary>
+        <div class="w">
+          <p>Gerek yok. Kurulum dosyası programı yalnızca senin için <code>%LOCALAPPDATA%\<wbr>Programs\<wbr><span class="nb">PoE2 Runbook</span></code> klasörüne kurar.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Program oyunu bulamadı</summary>
+        <div class="w">
+          <p>Program oyunu kendisi arar: Steam’dekini de oyunun sitesinden indirilen istemciyi de, hangi sürücüde olursa olsun. Bulamazsa bunu söyler ve oyunun klasörünü senin göstermene izin verir.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="blk" id="needs">
+    <h2>Gerekenler</h2>
+    <ul class="plain">
+      <li>Windows 10 ya da Windows 11, 64 bit.</li>
+      <li>Microsoft Edge WebView2 — Windows 11’de zaten var, Windows 10’a ise Windows Update kurar. Yoksa program bunu söyler ve Microsoft’un indirme sayfasını önerir.</li>
+      <li>Path of Exile 2. Programın her sürümü oyunun tek bir sürümü için hazırlanır — hangisi olduğu “İndir” düğmesinin yanında yazar.</li>
+      <li>Oyun “Pencereli” ya da “Tam Ekran Pencereli” modunda olmalı — oyunun üstündeki pencereler için.</li>
+    </ul>
+  </section>
+
+  <section class="blk" id="update">
+    <h2>Güncelleme</h2>
+    <p>Yeni sürüm çıktığında program bunu kendisi söyler ve “{{ui Обновить}}” düğmesine basınca kurar. Yeni sürüm eskisinin üstüne kurulur: planların ve karakterlerin yerinde kalır.</p>
+  </section>
+
+  <section class="blk" id="langs">
+    <h2>Programın dilleri</h2>
+    <p class="langs">{{program_langs}}.</p>
+    <p class="quiet">Oyun istemcisi bu dillerden hangisinde olursa olsun, program oyunun günlüğünü okur.</p>
+  </section>
+
+  <section class="blk" id="remove">
+    <h2>Kaldırma</h2>
+    <p>Windows ayarlarında: “Uygulamalar” → PoE2 Runbook → “Kaldır”.</p>
+    <p class="quiet">Planlarının ve karakterlerinin bulunduğu klasör — <code>%APPDATA%\<wbr><span class="nb">PoE2 Runbook</span></code> — yerinde kalır. Gerekmiyorsa kendin sil.</p>
+  </section>

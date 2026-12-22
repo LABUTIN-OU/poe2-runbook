@@ -6979,8 +6979,11 @@ class BeltNewTest(NewDeskCase):
         self.assertEqual(d.charm_slots(belt), 2)
         self.assertEqual([d.charm_from(n) for n in (1, 2, 3, 4)], [1, 30, None, None])
         self.assertEqual(d.place_low(dict(d.slot_base('belt'), fact=None, named=False), belt, None, []), (30, 2))
-        self.assertEqual({lang: craftdesk.Desk(*self.app._desk_args['ru'], lang=lang).charm_name() for lang in ('en', 'de')},
-                         {'en': 'Charm Slots', 'de': 'Phiolen-Plätze'})
+        # турецкий клиент игры 1.0 своей строки num_charm_slots не пишет (в слое она английская, gameEnglish), а подпись
+        # свойства пояса у него своя (ItemDisplayBeltCharmSlots): название — она, не английская строка
+        self.assertEqual({lang: craftdesk.Desk(*self.app._desk_args['ru'], lang=lang).charm_name()
+                          for lang in ('en', 'de', 'tr')},
+                         {'en': 'Charm Slots', 'de': 'Phiolen-Plätze', 'tr': 'Tılsım Boşlukları'})
 
     def test_the_charm_word_is_plural_in_1_0(self):
         """Сторож дефекта данных 1.0, исправленного 12.12.2026 (отчёт work/after-release/tests-two-worlds.md): серая строка

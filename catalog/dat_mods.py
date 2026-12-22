@@ -37,6 +37,13 @@ catalog/poe2db_digest.py (id свойств страниц poe2db) и прове
                    утерянных, чью обёртку дала таблица торговли (small = 1, notable = 2), и у всех 56 строк страницы poe2db
                    «Time-Lost Ruby»; 3 — у четырёх свойств со своей строкой (размер радиуса, эффект узлов в радиусе) и у всех
                    свойств не самоцветов
+  spawn_level      Mods.SpawnLevel_Override — поля у repoe-fork нет: с какого уровня предмета свойство появляется, когда игра
+                   задаёт его не столбцом Level; только если столбец есть в выгрузке и число не 0 (0 — переопределения нет).
+                   У монет Просперо Убийцы (домен 40, 1.0.0.5) Level у всех 353 свойств — 1, а вторая ступень всех 71
+                   префиксов и 18 суффиксов — с 65, 71, 75, 76, 78 или 79: так в данных записано, что «редкие монеты падают
+                   с сильных боссов» (гайды; хотфикс 7 от 13.12.2026 чинил появление этих ступеней), и монеты живых героев
+                   (уровни предмета 62–82) этому не противоречат. Читает catalog/build.py только у монет (coin_families);
+                   у 8 свойств вещей (перезарядка энергощита, 30) и свойств домена 28 поле есть, но сборщик его там не берёт
 Остальные поля repoe-fork (adds_tags, text, generation_weights, grants_effects, grants_skill_gems, gold_value) сборщик не
 читает — их здесь нет.
 
@@ -80,9 +87,10 @@ NEED = ('Id', 'ModType', 'Level', 'Domain', 'Name', 'GenerationType', 'Families'
         'ImplicitTags', 'Stat1', 'Stat1Value')
 ESSENCE = 'IsEssenceOnlyModifier'
 RADIUS = 'RadiusJewelType'
+SPAWN = 'SpawnLevel_Override'
 # поля записи, которые пишет модуль (и читает сборщик), — в порядке repoe-fork (по алфавиту)
 FIELDS = ('domain', 'generation_type', 'groups', 'implicit_tags', 'is_essence_only', 'name', 'radius_jewel_type',
-          'required_level', 'spawn_weights', 'stats', 'type')
+          'required_level', 'spawn_level', 'spawn_weights', 'stats', 'type')
 # меток больше или меньше, чем весов, у такой доли строк — столбцы прочитаны со сдвигом
 SHIFT_SHARE = 0.01
 
@@ -282,8 +290,13 @@ def mods_from_tables(tabs, ref):
             if not is_num(r[RADIUS]):
                 raise ModsError('Mods, строка %d (%s), столбец %s: %r — не число' % (i, mid, RADIUS, r[RADIUS]))
             rec['radius_jewel_type'] = r[RADIUS]
-        rec.update({'required_level': level,
-                    'spawn_weights': [{'tag': t, 'weight': w} for t, w in zip(tags, weights)], 'stats': stats,
+        rec['required_level'] = level
+        spawn = r.get(SPAWN)
+        if spawn:
+            if not is_num(spawn):
+                raise ModsError('Mods, строка %d (%s), столбец %s: %r — не число' % (i, mid, SPAWN, spawn))
+            rec['spawn_level'] = spawn
+        rec.update({'spawn_weights': [{'tag': t, 'weight': w} for t, w in zip(tags, weights)], 'stats': stats,
                     'type': None if mod_type is None else one('ModType', i, mid, 'ModType', mod_type)})
         out[mid] = rec
     if len(uneven) > max(5, SHIFT_SHARE * len(rows)):
@@ -341,6 +354,10 @@ def check_mods(mods):
     odd = sum(1 for v in wraps if v not in (1, 2, 3))
     if odd * 20 > len(wraps):
         out.append('тип обёртки радиуса (radius_jewel_type) не 1–3 у %d из %d' % (odd, len(wraps)))
+    spawns = [m['spawn_level'] for m in recs if 'spawn_level' in m]
+    odd = sum(1 for v in spawns if not is_num(v) or not 0 < v <= 100)
+    if odd * 20 > len(spawns):
+        out.append('уровень появления (spawn_level) не 1–100 у %d из %d' % (odd, len(spawns)))
     return out
 
 

@@ -1242,6 +1242,27 @@ class GameTablesTest(unittest.TestCase):
         self.assertEqual(names['ru']['names']['Rattling Sceptre'], 'Гремящий скипетр')
         self.assertEqual(build.plain_name('<size:37>{ระเบิดน้ำแข็ง} '), 'ระเบิดน้ำแข็ง')
         self.assertEqual(build.plain_name('Lanzar al\xa0recibir daño'), 'Lanzar al recibir daño')
+        # турецкий клиент: у названия две формы — обычная (название) и притяжательная (в составном имени предмета);
+        # склеивать их нельзя («YüzüğüYüzük»)
+        self.assertEqual(build.plain_name('<if:possessive>{Yakut Yüzüğü}<else>{Yakut Yüzük}'), 'Yakut Yüzük')
+        self.assertEqual(build.possessive_name('<if:possessive>{Yakut Yüzüğü}<else>{Yakut Yüzük}'), 'Yakut Yüzüğü')
+        self.assertIsNone(build.possessive_name('Yakut Yüzük'))
+        self.assertIsNone(build.possessive_name(None))
+
+    def test_ui_word_first_translated(self):
+        """Слово интерфейса — первая из строк с одним английским текстом, которую клиент языка перевёл: турецкий
+        клиент игры 1.0 пишет окно раскрытия по-английски («The Well of Souls»), а сам колодец в мире — «Ruhlar
+        Çukuru»; у прочих языков первая строка переведена — она и берётся; не переведена ни одна — первая как есть."""
+        well, reveal = build.UI_STRINGS['well'], build.UI_STRINGS['reveal']
+        en = {'UnveilingUITitle': 'The Well of Souls', 'AbyssWellInteractableText': 'The Well of Souls',
+              'UnveilingWindowUnveilButton': 'Reveal'}
+        tr = dict(en, AbyssWellInteractableText='Ruhlar Çukuru')
+        ru = {'UnveilingUITitle': 'Колодец душ', 'AbyssWellInteractableText': 'Колодец душ',
+              'UnveilingWindowUnveilButton': 'Раскрыть'}
+        self.assertEqual((build.ui_word(tr, en, well), build.ui_word(tr, en, reveal)), ('Ruhlar Çukuru', 'Reveal'))
+        self.assertEqual((build.ui_word(ru, en, well), build.ui_word(ru, en, reveal)), ('Колодец душ', 'Раскрыть'))
+        self.assertEqual(build.ui_word(en, en, well), 'The Well of Souls')
+        self.assertEqual(build.ui_word({}, en, well), '')
 
 
 def base(name, cls, tags, domain='item', implicits=(), state='released'):
@@ -1917,7 +1938,7 @@ class GameLinesRealTest(unittest.TestCase):
             'AdditionalAmmo': (['base_number_of_crossbow_bolts'], ['#'])})
 
     def test_every_page_line_in_every_language(self):
-        self.assertEqual(len(self.langs), 10)
+        self.assertEqual(len(self.langs), 11)          # десять языков клиента и турецкий (у игры — с 1.0)
         bad = []
         for slug, page in self.cat['craft']['pages'].items():
             for part in ('normal', 'essence', 'perfect_essence', 'desecrated', 'crafted'):
@@ -1977,7 +1998,10 @@ class GameLinesRealTest(unittest.TestCase):
         # (ru, es, fr, pt; корейскую игра дописала в 1.0.0.4.3)
         self.assertIn(('shapeshift_form_stats_effect_+%', 'ru'), english)
         self.assertIn(('base_chance_to_pierce_%', 'ru'), english)
-        self.assertNotIn('local_physical_damage_+%', {k for k, _lang in english})
+        self.assertNotIn('local_physical_damage_+%', {k for k, lang in english if lang != 'tr'})
+        # турецкий блок у описаний игры 1.0 — лишь у 4994 из 11 396: остальные строки турецкий клиент пишет по-английски
+        self.assertIn(('local_physical_damage_+%', 'tr'), english)
+        self.assertGreater(sum(1 for _k, lang in english if lang == 'tr'), 300)
 
     def test_line_of_the_game_in_every_language(self):
         stats = {lang: self.cat['lang'][lang]['stats'] for lang in self.langs}
@@ -1987,9 +2011,11 @@ class GameLinesRealTest(unittest.TestCase):
         self.assertEqual(stats['de']['shapeshift_form_stats_effect_+%'][0], '#% erhöhte erhaltene Boni von Gestaltwandelformen')
         game_english = {lang: set(self.cat['lang'][lang].get('gameEnglish') or ()) for lang in self.langs}
         self.assertEqual(sorted(lang for lang, keys in game_english.items() if 'shapeshift_form_stats_effect_+%' in keys),
-                         ['es', 'fr', 'pt', 'ru'])
-        self.assertEqual((game_english['en'], 'local_physical_damage_+%' in set().union(*game_english.values())),
-                         (set(), False))
+                         ['es', 'fr', 'pt', 'ru', 'tr'])
+        # у турецкого клиента своей строки нет и тут (турецкий блок у описаний игры 1.0 — лишь у половины)
+        self.assertEqual((game_english['en'], 'local_physical_damage_+%' in set().union(
+            *(keys for lang, keys in game_english.items() if lang != 'tr'))), (set(), False))
+        self.assertIn('local_physical_damage_+%', game_english['tr'])
         # строка из части статов описания: недостающий стат — ноль, вариант игры для нуля, число первым
         self.assertEqual([stats[lang]['local_physical_damage_+%'][0] for lang in ('ru', 'en', 'de')],
                          ['#% увеличение физического урона', '#% increased Physical Damage', '#% erhöhter physischer Schaden'])
@@ -2612,12 +2638,12 @@ class SocketsRealTest(unittest.TestCase):
 
     def test_rule_of_writing(self):
         """Правило К1 (Дополнение 5, «Уточнение 2» к нему, дополнение 3) в 1.0.0.5: ключей augmentFill / augmentOff — en 7/1,
-        ru 7/1, de 28/2, fr 29/2, es 28/2, pt 30/2, zh-Hant 28/2, th 44/2, ja 57/2, ko 57/2. Вторая сверка — с выгрузкой
-        предметов на языке (tools/augment_fill_check.py дополнения): ни одного другого числа."""
+        ru 7/1, de 28/2, fr 29/2, es 28/2, pt 30/2, zh-Hant 28/2, th 44/2, ja 57/2, ko 57/2, tr 28/2. Вторая сверка — с
+        выгрузкой предметов на языке (tools/augment_fill_check.py дополнения): ни одного другого числа."""
         lang = self.cat['lang']
         self.assertEqual({k: (len(x['augmentFill']), len(x['augmentOff'])) for k, x in lang.items()}, {
             'de': (28, 2), 'en': (7, 1), 'es': (28, 2), 'fr': (29, 2), 'ja': (57, 2), 'ko': (57, 2), 'pt': (30, 2), 'ru': (7, 1),
-            'th': (44, 2), 'zh-Hant': (28, 2)})
+            'th': (44, 2), 'zh-Hant': (28, 2), 'tr': (28, 2)})
         self.assertTrue(all(x['augmentOff'] == sorted(x['augmentOff']) for x in lang.values()))
         # элемент — целое (номер числа стата в nums) или строка (число самого текста, как в шаблоне игры)
         self.assertTrue(all(isinstance(e, (int, str)) for x in lang.values() for v in x['augmentFill'].values() for e in v))
@@ -2636,7 +2662,7 @@ class SocketsRealTest(unittest.TestCase):
             self.assertEqual(lang[code]['augmentOff'], ['curse_on_block_enfeeble_chance_%'])
         # «Наследие Альким Эира» у щитов: первым — вариант «весь блокированный урон», а у вставки 30%
         alkem = {code for code, x in lang.items() if 'damage_blocked_%_recouped_as_mana' in x['augmentOff']}
-        self.assertEqual(alkem, {'de', 'es', 'fr', 'pt', 'ja', 'ko', 'th', 'zh-Hant'})
+        self.assertEqual(alkem, {'de', 'es', 'fr', 'pt', 'ja', 'ko', 'th', 'zh-Hant', 'tr'})
         # пример «Уточнения 2»: de «# zu Ausweichwert pro # maximaler Runenschutz», nums [3, 10] — [0, "10"]
         self.assertEqual(lang['de']['augmentFill']['+_deflection_rating_per_10_maximum_ward'], [0, '10'])
         # ja «倒した敵1体ごとに…»: своё число японского текста — строкой; «+1» самого текста — со знаком

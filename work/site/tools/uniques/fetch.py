@@ -3,11 +3,15 @@
 
     python -I -X utf8 work/site/tools/uniques/fetch.py <проект>                     чего не хватает (ничего не качает)
     python -I -X utf8 work/site/tools/uniques/fetch.py <проект> pages --yes         страница всех уникальных poe2db на
-                                                                                    девяти языках → src/uniques/poe2db.json
+                                                                                    десяти языках → src/uniques/poe2db.json
     python -I -X utf8 work/site/tools/uniques/fetch.py <проект> pages --yes --cache <папка> --offline
                                                                                     то же из страниц, уже сохранённых в
                                                                                     папке (Unique_item.<код>.html); в сеть
                                                                                     не ходит, нет страницы — стоп
+    python -I -X utf8 work/site/tools/uniques/fetch.py <проект> pages --yes --add tr   страница одного языка (новый язык
+                                                                                    сайта) дописывается в poe2db.json;
+                                                                                    карточки остальных языков и их дата
+                                                                                    чтения не меняются
     python -I -X utf8 work/site/tools/uniques/fetch.py <проект> pics --yes          недостающие картинки → src/uniques/orig/
     python -I -X utf8 work/site/tools/uniques/fetch.py <проект> shrink              картинки страницы → src/uniques/pics/
                                                                                     (ничего не качает)
@@ -34,8 +38,10 @@ from pathlib import Path
 ROOT = Path(sys.argv[1]).resolve()
 SRC = ROOT / 'work' / 'site' / 'src' / 'uniques'
 # язык сайта → язык в адресе poe2db
-POE2DB = {'en': 'us', 'ru': 'ru', 'de': 'de', 'es': 'sp', 'fr': 'fr', 'ja': 'jp', 'ko': 'kr', 'pt': 'pt', 'th': 'th'}
+POE2DB = {'en': 'us', 'ru': 'ru', 'de': 'de', 'es': 'sp', 'fr': 'fr', 'ja': 'jp', 'ko': 'kr', 'pt': 'pt', 'th': 'th', 'tr': 'tr'}
 PAGE_LIMIT, PIC_LIMIT, PIC_COUNT = 12_000_000, 1_500_000, 60
+# --add <язык>: одна страница нового языка; согласие автора 2026-12-19 на турецкую — «Скачать (до 3 МБ)»
+ADD_LIMIT = 3_000_000
 
 
 def read(address, binary=False):
@@ -95,13 +101,19 @@ def pages():
     if '--yes' not in sys.argv:
         raise SystemExit('страницы читаются только с ключом --yes — по слову автора')
     cache = Path(sys.argv[sys.argv.index('--cache') + 1]) if '--cache' in sys.argv else None
+    # --add <язык>: только страница этого языка — в уже прочитанный poe2db.json (новый язык сайта: турецкий 2026-12-19);
+    # карточки остальных языков и дата их чтения остаются как были
+    add = sys.argv[sys.argv.index('--add') + 1] if '--add' in sys.argv else None
+    if add and add not in POE2DB:
+        raise SystemExit('--add: язык %s сайту не известен (POE2DB)' % add)
+    want = {add: POE2DB[add]} if add else POE2DB
     if '--offline' in sys.argv:
         # только сохранённые страницы: их скачал кто-то другой (или раньше), сеть здесь не нужна
-        lost = [code for code in POE2DB.values() if not (cache and (cache / ('Unique_item.%s.html' % code)).is_file())]
+        lost = [code for code in want.values() if not (cache and (cache / ('Unique_item.%s.html' % code)).is_file())]
         if lost:
             raise SystemExit('--offline: в папке --cache нет страниц %s — в сеть не хожу' % ', '.join(lost))
     result, total = {}, 0
-    for lang, code in POE2DB.items():
+    for lang, code in want.items():
         kept = cache / ('Unique_item.%s.html' % code) if cache else None
         if kept and kept.is_file():
             page = kept.read_text(encoding='utf-8')
@@ -109,8 +121,9 @@ def pages():
         else:
             page = read('https://poe2db.tw/%s/Unique_item' % code)
             total += len(page.encode('utf-8'))
-            if total > PAGE_LIMIT:
-                raise SystemExit('стоп: прочитано больше %.0f МБ — это край согласия автора' % (PAGE_LIMIT / 1e6))
+            limit = ADD_LIMIT if add else PAGE_LIMIT
+            if total > limit:
+                raise SystemExit('стоп: прочитано больше %.0f МБ — это край согласия автора' % (limit / 1e6))
             if kept:
                 cache.mkdir(parents=True, exist_ok=True)
                 kept.write_text(page, encoding='utf-8', newline='\n')
@@ -120,8 +133,14 @@ def pages():
         print('%s (%s): карточек %d, строк свойств %d, без картинки %d' % (
             lang, code, len(found), sum(len(c['lines']) + len(c['implicit']) for c in found), sum(not c['art'] for c in found)))
     SRC.mkdir(parents=True, exist_ok=True)
-    (SRC / 'poe2db.json').write_text(json.dumps({'read': time.strftime('%Y-%m-%d'), 'address': 'https://poe2db.tw/<язык>/Unique_item',
-                                                 'langs': result}, ensure_ascii=False, indent=1), encoding='utf-8', newline='\n')
+    if add:
+        have = json.loads((SRC / 'poe2db.json').read_text(encoding='utf-8'))
+        have['langs'][add] = result[add]
+        have.setdefault('added', {})[add] = time.strftime('%Y-%m-%d')
+        out = have
+    else:
+        out = {'read': time.strftime('%Y-%m-%d'), 'address': 'https://poe2db.tw/<язык>/Unique_item', 'langs': result}
+    (SRC / 'poe2db.json').write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding='utf-8', newline='\n')
     print('прочитано из сети %.1f МБ → %s' % (total / 1e6, SRC / 'poe2db.json'))
 
 

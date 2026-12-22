@@ -41,6 +41,7 @@ import bossdanger  # noqa: E402
 import buildplan  # noqa: E402
 import buildstage  # noqa: E402
 import clip  # noqa: E402
+import coins  # noqa: E402
 import core  # noqa: E402
 import craftdesk  # noqa: E402
 import flaskplaces  # noqa: E402
@@ -165,6 +166,130 @@ def shot_stand(boxes):
         if i < len(lap):
             x += k * (a[i] - t * lap[i])
     return out
+
+
+# Петли ударов боссов (задание work/bestiary/TASK-hit-clips-system-2026-12-20.md, часть Б; формат набора — договор частей
+# work/bestiary/boss-clips/CONTRACT.md, формат 1). Набор лежит рядом со страницей: static/clips/<связка>/ — index.json
+# связки, которую принял автор, её петли и кадры still-*.webp (кладёт planner/clipset.py). Связка — страницы сайта с одной
+# моделью тела и одним видом: петли у них общие. Петли — одного вида, того, что играет в окне программы (WebView2;
+# проверка части Б): CLIP_KIND; петля без файла этого вида — не петля.
+CLIP_KIND = 'av1'
+CLIP_FORMAT = 1
+RE_CLIP_DIR = re.compile(r'[a-z0-9][a-z0-9-]*')
+RE_CLIP_FILE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*\.(mp4|webp)')
+RE_CLIP = re.compile(r'/clips/([a-z0-9][a-z0-9-]*)/([A-Za-z0-9][A-Za-z0-9_.-]*\.(mp4|webp))')
+CLIP_SLACK = 1 / 30         # отметка попадания позже конца ролика не больше чем на кадр — на конце ролика
+
+
+def _clip_num(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) != float('inf')
+
+
+def clip_index(folder, kind=None):
+    """Связка набора петель (index.json в folder, договор п. 2) — для страницы: {pages, stances — {ключ стойки: имена по
+    языкам}, hits — {ключ удара: запись}}; запись — {loops: [{file — имя файла петли вида kind, stance, len, hits}]} (по
+    порядку стоек), {silent: 'name', part_of, still — имя кадра или None} или {silent: 'server'}. Чего нет или что не
+    сходится с договором, — не в счёт: петля без файла этого вида, с незнакомой стойкой, с отметкой попадания вне ролика —
+    не петля; удар без единой петли — без записи (лучше без петли, чем неверная). index.json нет или он не читается,
+    формат не 1, связка названа не по своей папке — None: у связки петель нет."""
+    folder = Path(folder)
+    try:
+        idx = json.loads((folder / 'index.json').read_text(encoding='utf-8'))
+        have = {e.name for e in os.scandir(folder) if e.is_file()}
+    except (OSError, ValueError):
+        return None
+    if not isinstance(idx, dict) or idx.get('format') != CLIP_FORMAT or idx.get('bundle') != folder.name:
+        return None
+    stances = {}
+    for s in idx.get('stances') if isinstance(idx.get('stances'), list) else ():
+        if isinstance(s, dict) and isinstance(s.get('key'), str):
+            names = s.get('names') if isinstance(s.get('names'), dict) else {}
+            stances[s['key']] = {k: v for k, v in names.items() if isinstance(k, str) and isinstance(v, str)}
+    files = idx.get('files') if isinstance(idx.get('files'), dict) else {}
+    pattern = files.get(kind or CLIP_KIND)
+    pattern = pattern if isinstance(pattern, str) and '{file}' in pattern else None
+
+    def loop(lp):
+        if not (isinstance(lp, dict) and lp.get('stance') in stances and isinstance(lp.get('file'), str) and pattern
+                and _clip_num(lp.get('len')) and lp['len'] > 0 and isinstance(lp.get('hits'), list)
+                and all(_clip_num(t) for t in lp['hits'])):
+            return None
+        name = pattern.replace('{file}', lp['file'])
+        if not RE_CLIP_FILE.fullmatch(name) or not name.endswith('.mp4') or name not in have:
+            return None
+        if any(t < 0 or t > lp['len'] + CLIP_SLACK for t in lp['hits']):
+            return None
+        return {'file': name, 'stance': lp['stance'], 'len': float(lp['len']),
+                'hits': [float(min(t, lp['len'])) for t in lp['hits']]}
+    hits = {}
+    for key, rec in (idx['hits'].items() if isinstance(idx.get('hits'), dict) else ()):
+        if not isinstance(rec, dict):
+            continue
+        if 'loops' in rec:
+            loops = [x for x in map(loop, rec['loops'] if isinstance(rec['loops'], list) else ()) if x]
+            if loops:
+                hits[key] = {'loops': loops}
+            continue
+        quiet = rec.get('silent') if isinstance(rec.get('silent'), dict) else {}
+        if quiet.get('reason') == 'name' and isinstance(quiet.get('part_of'), str):
+            still = quiet.get('still')
+            ok = isinstance(still, str) and bool(RE_CLIP_FILE.fullmatch(still)) and still.endswith('.webp') and still in have
+            hits[key] = {'silent': 'name', 'part_of': quiet['part_of'], 'still': still if ok else None}
+        elif quiet.get('reason') == 'server':
+            hits[key] = {'silent': 'server'}
+    pages = [p for p in idx.get('pages') if isinstance(p, str)] if isinstance(idx.get('pages'), list) else []
+    return {'pages': pages, 'stances': stances, 'hits': hits}
+
+
+def clip_sets(folder, kind=None):
+    """Принятые связки набора петель в папке (static/clips): {связка: clip_index}; папки нет — {}."""
+    try:
+        names = sorted(e.name for e in os.scandir(folder) if e.is_dir() and RE_CLIP_DIR.fullmatch(e.name))
+    except OSError:
+        return {}
+    got = ((n, clip_index(Path(folder) / n, kind)) for n in names)
+    return {n: x for n, x in got if x is not None}
+
+
+def clip_stamp(folder):
+    """Признак папки набора петель: имена, размеры и время файлов в папках связок; папки нет — None."""
+    try:
+        out = []
+        for d in sorted(os.scandir(folder), key=lambda e: e.name):
+            if d.is_dir():
+                for f in sorted(os.scandir(d.path), key=lambda e: e.name):
+                    if f.is_file():
+                        st = f.stat()
+                        out.append((d.name, f.name, st.st_size, st.st_mtime_ns))
+        return tuple(out)
+    except OSError:
+        return None
+
+
+def clip_name(names, lang):
+    """Имя стойки на языке страницы; нет его — английское; нет и его — пусто (строка стоек под кадром пустая)."""
+    names = names or {}
+    return names.get(lang) or names.get('en') or ''
+
+
+def byte_range(header, size):
+    """Кусок файла по заголовку Range (один промежуток байтов, RFC 7233): (первый, последний) — ответ 206; None —
+    заголовка нет или он не такой (несколько промежутков, не байты, конец раньше начала) — весь файл, ответ 200; 'bad' —
+    промежуток вне файла — ответ 416."""
+    m = re.fullmatch(r'\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*', header or '')
+    if not m or not (m.group(1) or m.group(2)):
+        return None
+    if m.group(1):
+        a = int(m.group(1))
+        if m.group(2) and int(m.group(2)) < a:
+            return None
+        if a >= size:
+            return 'bad'
+        return a, min(int(m.group(2)) if m.group(2) else size - 1, size - 1)
+    n = int(m.group(2))
+    if n == 0 or size == 0:
+        return 'bad'
+    return max(0, size - n), size - 1
 # Что даёт узел на языке страницы: /treestats.<язык>.json рядом с /treestats.json (собирает planner/treegeo.py) и
 # /atlasstats.<язык>.json рядом с /atlasstats.json (planner/atlasgeo.py)
 RE_TREESTATS = re.compile(r'/(tree|atlas)stats\.([a-z]{2}(?:-[a-z]{2,4})?)\.json')
@@ -282,7 +407,7 @@ class App:
     plan_path = property(lambda app: app.book.path, lambda app, value: setattr(app.book, 'path', Path(value)))
 
     def __init__(self, log_path, plan_path, runs_dir, filters_dir=None, archive_dir=None, config_path=None,
-                 icons_dir=None, catalog_dir=None, knowledge_dir=None, backup_dir=None, plans_dir=None):
+                 icons_dir=None, catalog_dir=None, knowledge_dir=None, backup_dir=None, plans_dir=None, clips_dir=None):
         # Библиотека планов (plans/): нет её — программа работает с одним планом plan_path, как раньше.
         # plan_path при библиотеке — оглавление плана, с которого начать (пока лог не назвал героя).
         self.plans_dir = Path(plans_dir) if plans_dir else None
@@ -420,6 +545,10 @@ class App:
         self._boss_pics = {}
         self._boss_shots = set()
         self._shot_boxes, self._boxes_seen = {}, None
+        # петли ударов боссов (static/clips: clip_sets): связки набора, {слаг страницы: связка} и признак папки, по которому
+        # они прочитаны (_clips_now)
+        self.clips_dir = Path(clips_dir) if clips_dir else HERE / 'static' / 'clips'
+        self._clips, self._clip_pages, self._clips_seen = {}, {}, None
         self.wore = None             # последний «надеть»: строка, время, имя — окно страницы коротко говорит «НАДЕТО»
         self.copy_pick = None         # (время копии, строка): слот, выбранный для неё на странице (кольцо 1 или 2)
         self.clip = 'off'             # чтение буфера: 'on', 'off' или текст ошибки
@@ -3410,8 +3539,9 @@ class App:
             self.copy_pick = (self.copied.get('at'), str(req['choose']))
             self._bump(copy=True)
             return True
-        if req.get('forget') is not None and flaskplaces.cell_of(str(req['forget'])) is not None:
-            # оберег: только эта ячейка («Снять» в карточке ячейки)
+        if req.get('forget') is not None and (flaskplaces.cell_of(str(req['forget'])) is not None
+                                              or coins.cell_of(str(req['forget'])) is not None):
+            # оберег или монета Просперо: только эта ячейка («Снять» в карточке ячейки)
             spot = str(req['forget'])
             if spot not in self.run.worn:
                 return False
@@ -3472,10 +3602,12 @@ class App:
             again = isinstance(old.get('at'), (int, float)) and (itemcopy.same_item(prev, self.copied)
                                                                   or itemcopy.improved(prev, self.copied))
             hand = cmp_row.get('hand') or {}
-            if flaskplaces.cell_of(keep) is not None:
-                # оберег: тот же оберег, записанный в другой ячейке, переложили сюда — та запись уходит; прежний оберег этой
-                # ячейки снимается (его место занято)
-                out = [spot for spot, e in self.run.worn.items() if spot != keep and flaskplaces.cell_of(spot) is not None
+            cell_of = (flaskplaces.cell_of if flaskplaces.cell_of(keep) is not None
+                       else coins.cell_of if coins.cell_of(keep) is not None else None)
+            if cell_of is not None:
+                # оберег или монета: тот же предмет, записанный в другой ячейке того же места, переложили сюда — та запись
+                # уходит; прежний предмет этой ячейки снимается (его место занято)
+                out = [spot for spot, e in self.run.worn.items() if spot != keep and cell_of(spot) is not None
                        and itemcopy.same_item((e or {}).get('item'), self.copied)]
                 for spot in out:
                     del self.run.worn[spot]
@@ -3761,6 +3893,11 @@ class App:
         # обереги в ячейках — вещи героя по местам «charms/<N>» (herostats.hero_keys)
         if any(s.get('id') == flaskplaces.CHARMS for s in plan.get('slots') or ()):
             worn.update({flaskplaces.cell_key(n): e for n, e in flaskplaces.worn_cells(self.run.worn).items()})
+        # монеты Просперо в ячейках — вещи героя по местам «coins/<N>», пока узел «Клинок Просперо» у героя взят (без него
+        # ячеек нет — их запись не в счёт)
+        if any(s.get('id') == coins.ID for s in plan.get('slots') or ()):
+            top = coins.hero_cells(asc_nodes, cat)
+            worn.update({coins.cell_key(n): e for n, e in coins.worn_cells(self.run.worn).items() if n <= top})
         extra = herostats.rest(cat, v.get('gained'), self.run.events)
         # уровень вещей, какие сейчас падают: самая высокая обычная зона забега — города, арены со своим уровнем,
         # зоны внутри другой зоны и комнаты испытаний не в счёт (gamedata.special_zones: один заход на арену 79-го
@@ -3848,7 +3985,9 @@ class App:
         # Самоцветы (кусок 3): слот самоцветов — среди слотов билда (jewels.with_slot), вставленные во взятых гнёздах — вещи
         # героя по местам «jewels/<узел>» (у класса Jewel есть страницы наборов крафта; места слота — Desk.spots)
         # Флаконы и обереги (задание 2) «Крафт» не знает до задания 3: билд — без их мест и статов, надетое — без них
-        desk_at = jewels.with_slot(flaskplaces.strip(plan))
+        # Монеты Просперо не крафтят (осквернены: изменить нельзя): билд — без места «Монеты»; надетые в ячейках монеты —
+        # вещи героя (их статы в итогах «Крафта», как на «Игре»: Desk.keys «coins:<N>»)
+        desk_at = jewels.with_slot(coins.strip(flaskplaces.strip(plan)))
         desk_worn = {k: e for k, e in worn.items()
                      if flaskplaces.cell_of(k) is None and str(k).split('/', 1)[0] not in flaskplaces.IDS}
         desk_extra = {k: x for k, x in extra.items() if k != flaskplaces.CELLS}
@@ -3879,6 +4018,12 @@ class App:
         except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
             v['charms'] = None
             i18n.say(tr('Обереги не посчитаны: %s') % e, flush=True)
+        # монеты Просперо на «Игре»: ряд «Монеты» под куклой — две ячейки узла «Клинок Просперо» (макет, лист 2)
+        try:
+            v['coins'] = self._coin_view(v, plan, worn, extra, ilvl, lang, hero, lims, icons, pos)
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+            v['coins'] = None
+            i18n.say(tr('Монеты не посчитаны: %s') % e, flush=True)
         cp = v.get('copy')
         if not cp or not cp.get('rows') or not self.copied:
             return
@@ -3895,6 +4040,8 @@ class App:
             return self._jewel_rows(cp, item, lang, ctx, keep_after, desk)
         if cp.get('charm'):
             return self._charm_rows(cp, item, lang, ctx, keep_after)
+        if cp.get('coin'):
+            return self._coin_rows(cp, item, lang, ctx)
         cat = self.catalog
         plan, worn, extra, ilvl = ctx['plan'], ctx['worn'], ctx['extra'], ctx['ilvl']
         hero, lims, lims_now, state, icons = ctx['hero'], ctx['lims'], ctx['lims_now'], ctx['state'], ctx['icons']
@@ -4374,10 +4521,13 @@ class App:
     def _worn_counted(self):
         """Память надетого, как она идёт в счёт героя: записи слотов как есть, самоцветы — только те, что в счёте
         (jewels.live: гнездо взято, самоцвет вставлен после последнего снятия гнезда)."""
-        main, _asc = wearcheck.taken(self.run.events)
-        # флаконы и обереги (задание 2) в счёт героя для боя не идут — как до их мест: их строк модель боя не знает
+        main, asc = wearcheck.taken(self.run.events)
+        # флаконы и обереги (задание 2) в счёт героя для боя не идут — как до их мест: их строк модель боя не знает;
+        # монеты Просперо идут, пока узел «Клинок Просперо» у героя взят (без него ячеек нет)
+        cells = coins.hero_cells(asc, self.catalog)
         out = {k: e for k, e in (self.run.worn or {}).items() if jewels.node_of(k) is None
-               and str(k).split('/', 1)[0] not in flaskplaces.IDS}
+               and str(k).split('/', 1)[0] not in flaskplaces.IDS
+               and (coins.cell_of(k) is None or coins.cell_of(k) <= cells)}
         out.update(jewels.live(self.run.worn, self.run.events, jewels.spots(self.plan, main)))
         return out
 
@@ -4693,7 +4843,8 @@ class App:
     def _craft_plan(self):
         """План, каким его видит «Крафт» до задания 3: без мест флаконов и оберегов (предмет такого класса на «Верстаке» —
         как до их мест: «класс не из плана»)."""
-        return dict(self.plan, slots=[s for s in self.plan.get('slots') or [] if s.get('id') not in flaskplaces.IDS])
+        return dict(self.plan, slots=[s for s in self.plan.get('slots') or []
+                                      if s.get('id') not in flaskplaces.IDS and s.get('id') != coins.ID])
 
     def _nothing_sought(self, at, slot):
         """В действующем списке места флакона нет ни одного стата, который флакон несёт: «на этом слоте ничего не ищем»."""
@@ -4969,6 +5120,212 @@ class App:
             tiles.append({'id': 'charm:%d' % n, 'n': n, 'key': key, 'item': item, 'open': n <= top,
                           'why': None if n <= top else opener})
         return {'name': tr('Флаконы и обереги'), 'open': top, 'tiles': tiles, 'want': want,
+                'goals': core_view.get('goals') or [], 'fit': core_view.get('fit') or {}}
+
+    # --- монеты Просперо (работа «Монеты Просперо»; макет принят автором 2026-12-19) ----------------------------------
+
+    def _coin_slot(self):
+        """Есть ли у плана место «Монеты» (места игры: places.apply — у плана с узлом «Клинок Просперо» или с целями-монетами)."""
+        return any(isinstance(s, dict) and s.get('id') == coins.ID for s in self.plan.get('slots') or ())
+
+    def _coin_node(self):
+        """Узел, что даёт ячейки монет, — названием игры на языке страницы (i18n.NodeName): «Клинок Просперо»."""
+        rule = coins.rule(self.catalog)
+        nid = rule['node']
+        en = rule.get('name') or nid
+        ru = ((gamedata.names_pack(self.catalog, 'ru') or {}).get('nodes') or {}).get(nid) or en
+        return i18n.NodeName(ru, nid, en)
+
+    def _coin_cells(self):
+        """Сколько ячеек монет открыто у героя: узел взят по журналу — правило каталога (2), иначе 0."""
+        _main, asc = wearcheck.taken(self.run.events)
+        return coins.hero_cells(asc, self.catalog)
+
+    def _coin_copy(self, item, lang=i18n.SOURCE):
+        """Окно на копию монеты: строка на каждую ячейку {row: 'coin:<N>', slot: 'coins', slotName — «Ячейка N», cell: {n}};
+        ответ строк — _coin_rows. Имя окна — имя монеты в игре (её суффикс), база — «Монета Просперо»."""
+        cat = self.catalog
+        fam = coins.fam_of(item)
+        name = (coins.name(cat, fam, lang) if fam else None) or item.get('name')
+        # база — словом языка страницы («Монета Просперо»): у волшебного предмета строка названия — имя целиком
+        base = ((((cat.get('lang') or {}).get(lang) or {}).get('bases') or {}).get(item.get('base_en'))
+                or item.get('base_en') or item.get('base'))
+        out = {'at': item.get('at'), 'name': name, 'base': base, 'cls': item.get('cls'),
+               'rarity': item.get('rarity'), 'ilvl': item.get('ilvl'), 'rows': [], 'pick': None, 'note': None, 'coin': True}
+        if 'tags' in item and not item.get('tags'):
+            out['note'] = tr('база «%s» не найдена в данных игры') % item.get('base')
+            return out
+        if not item.get('identified', True):
+            out['note'] = tr('предмет не опознан')
+        for n in range(1, coins.rule(cat)['cells'] + 1):
+            out['rows'].append({'row': 'coin:%d' % n, 'slot': coins.ID, 'slotName': tr('Ячейка %d') % n,
+                                'line': None, 'base': None, 'held': False, 'hand': None, 'cell': {'n': n}})
+        out['pick'] = out['rows'][0]['row']
+        return out
+
+    def _coin_rows(self, cp, item, lang, ctx):
+        """Ответ о скопированной монете — мера herostats.compare по списку места «Монеты», строка на каждую ячейку (узла у
+        героя нет — одна строка «ПОЗЖЕ · ячейки откроет узел …»). Шагов крафта нет (монета осквернена): слова — НАДЕТЬ,
+        ПРОДАТЬ, ПОЗЖЕ, НАДЕТО. Правила (макет, лист 3, «Да, строить»):
+          * та же монета уже надета — её ячейка, НАДЕТО;
+          * монета с тем же суффиксом в ячейке — сравнение с ней: лучше — НАДЕТЬ «лучше надетой», иначе ПРОДАТЬ «такая же в
+            ячейке N лучше»;
+          * монета — цель периода: пустая ячейка — НАДЕТЬ «цель плана · в пустую ячейку N»; ячейка с монетой не из плана —
+            НАДЕТЬ «цель плана» вместо неё; нужна раньше цели, что в ячейке, — НАДЕТЬ вместо той; иначе ПОЗЖЕ (тускло);
+          * монета не из плана: ячейка под целью плана — не её; ячейки обе под целями — ПРОДАТЬ «ячейки заняты монетами
+            плана»; пустая ячейка — НАДЕТЬ «в пустую ячейку N», если в монете есть что-то из списка, иначе ПРОДАТЬ «в ней
+            нет ничего из списка монет»; монета не из плана в ячейке — мера списка: «лучше надетой» / «не лучше надетой»."""
+        cat = self.catalog
+        plan, worn, extra, ilvl = ctx['plan'], ctx['worn'], ctx['extra'], ctx['ilvl']
+        hero, lims, icons, pos = ctx['hero'], ctx['lims'], ctx['icons'], ctx.get('pos')
+        seen = item.get('identified', True)
+        cells = coins.worn_cells(worn)
+        top = self._coin_cells()
+        rows = [r for r in cp['rows'] if r['cell'].get('n') and (r['cell']['n'] <= top or r['cell']['n'] in cells)]
+        if not rows:
+            rows = [dict(cp['rows'][0], row='coin:', slotName=herostats.class_word(cat, coins.CLASS, lang),
+                         cell={'n': None, 'later': True})]
+        cp['rows'] = rows
+        idx = {s.get('id'): i for i, s in enumerate(self.plan.get('steps') or [])}
+        goals = sorted(coins.period_goals(self.plan, pos, idx), key=lambda g: idx.get(g.get('need'), len(idx)))
+        fit = coins.assign(goals, cells)
+        holder = {n: gid for gid, n in fit.items()}
+        by_id = {g['id']: g for g in goals}
+        mine = (next((g for g in goals if coins.fits(g, item) and g['id'] not in fit), None)
+                or next((g for g in goals if coins.fits(g, item)), None))
+        need = lambda g: idx.get((g or {}).get('need'), len(idx))      # noqa: E731
+        fam = coins.fam_of(item)
+        for row in rows:
+            n = row['cell'].get('n')
+            later = n is None
+            key = None if later else coins.cell_key(n)
+            st = None
+            if seen:
+                try:
+                    st = herostats.compare(cat, plan, coins.ID, key, item, {} if later else worn, extra, ilvl,
+                                           lang=lang, hero=None if later else hero, limits=None if later else lims)
+                except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+                    i18n.say(tr('Монета не сравнена: %s') % e, flush=True)
+            entry = cells.get(n) if n else None
+            row.update(key=key, keep=st is not None and not later, empty=entry is None and not later, craftLine=None)
+            if st is None:
+                row['verdict'] = 'unknown'
+                continue
+            row['st'] = st
+            row['verdict'] = st['verdict'] if entry else ('better' if st.get('up') else 'same')
+            row['up'], row['down'] = st['up'], st['down']
+        node = self._coin_node()
+        own = {' '.join(itemcopy.RE_RANGE.sub('', ln).split()) for m in item.get('mods') or ()
+               if isinstance(m, dict) and m.get('gen') == 'suffix' for ln in m.get('lines') or ()}
+        all_held = bool(rows) and all(r['cell'].get('n') and holder.get(r['cell']['n']) for r in rows)
+        for row in rows:
+            n = row['cell'].get('n')
+            entry = cells.get(n) if n else None
+            ans = {'kind': 'unknown', 'word': 'unknown', 'why': None, 'vs': [], 'hole': None, 'step': None, 'after': None,
+                   'offs': [], 'same': [], 'twin': False}
+            row['answer'] = ans
+            if entry and entry.get('item'):
+                ef = coins.fam_of(entry['item'])
+                ans['vs'] = [{'name': (coins.name(cat, ef, lang) if ef else None) or entry['item'].get('name'),
+                              'icon': gamedata.item_icon(cat, entry['item'], icons), 'place': tr('ячейка %d') % n}]
+            st = row.get('st')
+            if row['cell'].get('later'):
+                ans.update(kind='later', word='later', why=tr('ячейки откроет узел «%s»') % node)
+                continue
+            if st is None:
+                continue
+            offs, ans['same'] = self._offs(item, st, [entry['item']] if entry and entry.get('item') else [], lang)
+            # монета — цель плана: строки её суффикса и есть причина («цель плана»), в «не в счёт» их нет (макет, лист 3)
+            ans['offs'] = [o for o in offs if not (mine is not None and o.get('kind') == 'text' and o.get('line') in own)]
+            v = row['verdict']
+            ans['word'] = 'empty' if row.get('empty') else v
+            same_fam = bool(entry and fam and coins.fam_of(entry.get('item')) == fam)
+            if v == 'worn':
+                ans.update(kind='worn', word='worn')
+            elif same_fam:
+                if v == 'better':
+                    ans.update(kind='wear', why=tr('лучше надетой'))
+                else:
+                    ans.update(kind='sell', why=tr('такая же в ячейке %d лучше') % n)
+            elif mine is not None:
+                if entry is None:
+                    ans.update(kind='wear', why=i18n.join(' · ', [tr('цель плана'), tr('в пустую ячейку %d##монета') % n]))
+                elif holder.get(n) is None:
+                    ans.update(kind='wear', why=tr('цель плана'))
+                elif need(mine) < need(by_id.get(holder[n])):
+                    step = (self.plan.get('steps') or [])[need(mine)] if need(mine) < len(idx) else None
+                    ans.update(kind='wear', why=tr('нужна раньше: к шагу «%s»') % ((step or {}).get('name') or (step or {}).get('id') or ''))
+                else:
+                    ans.update(kind='later', why=tr('ячейки заняты монетами плана'), dim=True)
+            elif all_held:
+                ans.update(kind='sell', why=tr('ячейки заняты монетами плана'))
+            elif holder.get(n):
+                ans.update(kind='sell', why=tr('ячейка %d — под монетой плана') % n)
+            elif entry is None:
+                if v == 'better':
+                    ans.update(kind='wear', why=tr('в пустую ячейку %d##монета') % n)
+                else:
+                    ans.update(kind='sell', why=tr('в ней нет ничего из списка монет'))
+            else:
+                ans.update(kind='wear' if v == 'better' else 'sell',
+                           why=tr('лучше надетой') if v == 'better' else tr('не лучше надетой'))
+            # «решает …» — только где решила мера списка (та же монета или монета не из плана); у цели плана решает цель
+            if ans['kind'] == 'wear' and st and (same_fam or mine is None):
+                self._decided(ans, st, lang)
+        # строка по умолчанию: та же монета — её ячейка; та же по суффиксу — её; пустая (меньший номер); ячейка с монетой не
+        # из плана (у цели плана); у цели при занятых — ячейка самой поздней по сроку; иначе — лучшая по мере
+        order = {'worn': 0, 'better': 1, 'same': 2, 'worse': 3, 'unknown': 4}
+        cand = (next((r for r in rows if r.get('verdict') == 'worn'), None)
+                or next((r for r in rows if fam and coins.fam_of((cells.get(r['cell'].get('n')) or {}).get('item')) == fam), None)
+                or next((r for r in rows if r.get('empty')), None)
+                or next((r for r in rows if r['cell'].get('n') and holder.get(r['cell']['n']) is None), None))
+        if cand is None and mine is not None:
+            held = [r for r in rows if r['cell'].get('n') and holder.get(r['cell']['n'])]
+            cand = max(held, key=lambda r: need(by_id.get(holder[r['cell']['n']]))) if held else None
+        if cand is None:
+            cand = min(rows, key=lambda r: (order.get(r.get('verdict'), 5), -(r['st']['score'] if r.get('st') else 0)))
+        cp['pick'] = cand['row']
+        chosen = self.copy_pick[1] if self.copy_pick and self.copy_pick[0] == item.get('at') else None
+        if any(r['row'] == chosen for r in rows):
+            cp['pick'] = chosen
+        row = next(r for r in rows if r['row'] == cp['pick'])
+        a = row.get('answer') or {}
+        if a.get('kind') == 'worn':
+            cp['answer'] = self._answer_window(cp, row, None, item=item)
+            return
+        cp['answer'] = {'mode': 'found', 'kind': a.get('kind') or 'unknown', 'why': a.get('why'), 'row': cp['pick'],
+                        'by': a.get('by')}
+        if a.get('dim'):
+            cp['answer']['dim'] = True
+
+    def _coin_view(self, v, plan, worn, extra, ilvl, lang, hero, lims, icons, pos):
+        """Монеты Просперо на «Игре» (ряд под куклой, макет лист 2): None — у плана места «Монеты» нет. {name — «Монеты»,
+        open — открытых ячеек, tiles — [{id — строка окна «coin:<N>», n, key, item — плитка надетой монеты (herostats.slot_item;
+        имя — имя монеты в игре, суффикс) или None, open — ячейка открыта, why — закрытая: «откроет «Клинок Просперо»»}],
+        goals и fit — цели-монеты периода и какая монета закрывает какую (core)}."""
+        if not any(s.get('id') == coins.ID for s in plan.get('slots') or ()):
+            return None
+        cat = self.catalog
+        core_view = v.get('coins') or {}
+        cells = coins.worn_cells(worn)
+        top = self._coin_cells()
+        why = tr('откроет «%s»') % self._coin_node()
+        tiles = []
+        for n in range(1, coins.rule(cat)['cells'] + 1):
+            key, item = coins.cell_key(n), None
+            if n in cells:
+                try:
+                    item = herostats.slot_item(cat, plan, coins.ID, key, worn, extra, ilvl, lang, hero=hero, limits=lims)
+                except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+                    i18n.say(tr('Монета не посчитана: %s') % e, flush=True)
+                if item:
+                    item['icon'] = gamedata.item_icon(cat, cells[n]['item'], icons)
+                    fam = coins.fam_of(cells[n]['item'])
+                    item['name'] = (coins.name(cat, fam, lang) if fam else None) or item.get('name')
+            opened = n <= top or n in cells
+            tiles.append({'id': 'coin:%d' % n, 'n': n, 'key': key, 'item': item, 'open': opened,
+                          'why': None if opened else why})
+        return {'name': tr('Монеты'), 'open': top, 'tiles': tiles,
                 'goals': core_view.get('goals') or [], 'fit': core_view.get('fit') or {}}
 
     def desk_for(self, lang):
@@ -5470,14 +5827,73 @@ class App:
             self._boxes_seen = seen
         return self._shot_boxes
 
+    def _clips_now(self):
+        """Набор петель (clip_sets) — папка перечитывается, только когда в ней что-то поменялось (clip_stamp)."""
+        seen = clip_stamp(self.clips_dir)
+        if seen != self._clips_seen:
+            self._clips = clip_sets(self.clips_dir) if seen else {}
+            pages = {}
+            for bundle, idx in self._clips.items():
+                for page in idx['pages']:
+                    pages.setdefault(page, bundle)
+            self._clip_pages, self._clips_seen = pages, seen
+        return self._clips
+
+    def _clips_of(self, data, slugs, li):
+        """Петли ударов боя для страницы (набор static/clips, _clips_now): {ключ удара: запись} у ударов боссов боя, чья
+        страница — в принятой связке; петли — {loops: [{src — адрес ролика, stance — имя стойки на языке страницы, len,
+        hits — моменты попадания, с}]} по порядку стоек; без своего движения — {silent: 'name', part — имя удара, частью
+        которого он назван, на языке страницы, still — адрес кадра или None} или {silent: 'server'} (приём выбирает
+        сервер игры). Ключ, который есть у двух боссов боя из разных связок (пара одной карты), — без записи: чья петля,
+        по ключу не сказать. Ни одной записи — None: бой без петель, как раньше."""
+        lang = data.langs[li] if 0 <= li < len(data.langs) else 'en'
+        out, whose, clash = {}, {}, set()
+        for s in dict.fromkeys(slugs):
+            bundle = self._clip_pages.get(s)
+            idx = self._clips.get(bundle) if bundle else None
+            if not idx:
+                continue
+            boss = data.bosses[s]
+            for a in boss.get('attacks') or ():
+                key = a.get('key')
+                rec = idx['hits'].get(key)
+                if rec is None or key in clash:
+                    continue
+                if whose.get(key, bundle) != bundle:
+                    clash.add(key)
+                    out.pop(key, None)
+                    continue
+                whose[key] = bundle
+                got = self._clip_hit(data, boss, bundle, idx, rec, lang, li)
+                if got:
+                    out[key] = got
+        return out or None
+
+    @staticmethod
+    def _clip_hit(data, boss, bundle, idx, rec, lang, li):
+        """Запись удара набора (clip_index) для страницы — адреса файлов, слова на языке страницы (_clips_of)."""
+        base = '/clips/%s/' % bundle
+        if 'loops' in rec:
+            return {'loops': [{'src': i18n.Raw(base + lp['file']),
+                               'stance': i18n.Raw(clip_name(idx['stances'].get(lp['stance']), lang)),
+                               'len': lp['len'], 'hits': list(lp['hits'])} for lp in rec['loops']]}
+        if rec['silent'] == 'name':
+            part = next((a for a in boss.get('attacks') or () if a.get('key') == rec['part_of']), None)
+            if part is None:
+                return None
+            return {'silent': i18n.Raw('name'), 'part': i18n.Raw(data.names[part['n']][li]),
+                    'still': i18n.Raw(base + rec['still']) if rec['still'] else None}
+        return {'silent': i18n.Raw('server')}
+
     def _bz_fight(self, data, hero, li, slugs, level, zone=None):
         """Бой — строка блока боссов: {key — слаг первого (id складки), name, level — уровень боя, cond — оговорка боя,
         lead, sites — [{key, name}] боссов боя, у которых есть страница сайта (у пары и тройки боссов одной карты — у
         каждого своя), pics — картинки боссов боя (страница ставит их перед именем: /icons/boss-<имя>.webp), shots —
         те из них, у которых есть картинка 512 (кадр в развёрнутых ударах: /icons/boss-<имя>-512.webp), stand — как
-        пара и тройка стоят в этом кадре (shot_stand; у одной фигуры — None), map — {name, tier} у босса карты, danger —
-        счёт bossdanger.block с единицами словами сайта или None — «данных об ударах нет»}. Один и тот же для босса
-        карты, где герой, и для карты, найденной в поле «Карта или босс», — числа одни и те же."""
+        пара и тройка стоят в этом кадре (shot_stand; у одной фигуры — None), clips — петли ударов боя (_clips_of; нет
+        — None), map — {name, tier} у босса карты, danger — счёт bossdanger.block с единицами словами сайта или None —
+        «данных об ударах нет»}. Один и тот же для босса карты, где герой, и для карты, найденной в поле «Карта или
+        босс», — числа одни и те же."""
         if len(slugs) > 1 and all(data.bosses[s]['section'] == 'maps' for s in slugs):
             # пара и тройка одной карты — по порядку файла ударов, как в строке поиска: имя и кнопки читаются одинаково
             slugs = [s for s in data.maps if s in slugs]
@@ -5490,6 +5906,7 @@ class App:
                'sites': [{'key': s, 'name': i18n.Raw(data.bosses[s]['name'][li])} for s in dict.fromkeys(slugs)
                          if data.bosses[s].get('page')],
                'pics': self._pics(slugs), 'shots': shots, 'stand': self._stand(shots),
+               'clips': self._clips_of(data, slugs, li),
                'danger': self._bz_danger(data, hero, li, slugs, level)}
         if all(b['section'] == 'maps' for b in bs):
             place = next((p for p in one['places'] if p['zone'] == zone), one['places'][0] if one['places'] else None)
@@ -5599,8 +6016,9 @@ class App:
         от состояния (/api/way): {sig, maps — [{map, biomes?, boss, keys — слаги боссов, lv, c — сколько ударов какого
         вида с камнем, c0 — без камня, m, top, resist — защита боссов, sites — [{key, name}]
         боссов карты со страницей сайта, pics — картинки боссов карты, shots — те из них, у которых есть картинка 512
-        (кадр в развёрнутых ударах), stand — как пара и тройка стоят в кадре (shot_stand)}], hits — {слаг: [строки
-        ударов с камнем (bossdanger.row_out), unit — словами сайта, pct0 — без камня]}}. Счёта ещё нет — {sig: null}."""
+        (кадр в развёрнутых ударах), stand — как пара и тройка стоят в кадре (shot_stand), clips — петли ударов боссов
+        карты (_clips_of)}], hits — {слаг: [строки ударов с камнем (bossdanger.row_out), unit — словами сайта, pct0 — без
+        камня]}}. Счёта ещё нет — {sig: null}."""
         last = self._way_last.get(lang)
         if not last or last[1] is None:
             return json.dumps({'sig': None})
@@ -5610,7 +6028,7 @@ class App:
             shots = self._shots(m['keys'])
             maps.append(dict(m, sites=[{'key': s, 'name': data.bosses[s]['name'][li]} for s in m['keys']
                                        if data.bosses[s].get('page')], pics=self._pics(m['keys']),
-                             shots=shots, stand=self._stand(shots)))
+                             shots=shots, stand=self._stand(shots), clips=self._clips_of(data, m['keys'], li)))
         hits = {s: [dict(r, unit=data.unit(r['unit'], li)) for r in rows] for s, rows in got['hits'].items()}
         return json.dumps({'sig': sig, 'maps': maps, 'hits': hits}, ensure_ascii=False)
 
@@ -5669,6 +6087,9 @@ class App:
                     cand = self._jewel_copy(self.desk)
                 else:
                     cand = itemcopy.compare(self._craft_plan(), v, self.desk, self.hand_fit(v, self.desk, self.hand_rules())) or {}
+                    if coins.is_coin(self.desk) and self.desk.get('corrupted') and self._coin_slot():
+                        # монета Просперо — место плана, но не крафта: «Верстак» говорит, почему (не «класс не из плана»)
+                        cand['note'] = tr('осквернён — изменить нельзя')
                 rows = cand.get('rows') or []
                 # задание 31: «Верстак» найденного предмета — строка окна (выбор игрока или cp.pick) и её ответ (row.answer,
                 # той же функцией); надетый — как прежде
@@ -6235,6 +6656,8 @@ class App:
         self._boss_pics = boss_pictures(have)
         self._boss_shots = boss_shots(have)
         self._shot_boxes = self._boxes_now()
+        # петли ударов боссов: какие связки в наборе (их бои получают clips)
+        self._clips_now()
         # умение от надетого предмета, которого нет в плане, — тоже своей группой, если оно постоянное (метка игры)
         gems = gamedata.fact_index(self.catalog)['gems'] if self.catalog else {}
         for x in v.get('itemSkills') or ():
@@ -6248,6 +6671,9 @@ class App:
         elif self.copied and flaskplaces.is_charm(self.copied) and self._charm_slot():
             # оберег: места — ячейки героя (задание 2); ячеек нет — одна строка «позже»
             v['copy'] = self._charm_copy(self.copied)
+        elif self.copied and coins.is_coin(self.copied) and self._coin_slot():
+            # монета Просперо: места — две ячейки узла «Клинок Просперо»; узла у героя нет — одна строка «позже»
+            v['copy'] = self._coin_copy(self.copied, lang)
         else:
             v['copy'] = itemcopy.compare(self.plan, v, self.copied, self.hand_fit(v, self.copied, rules)) if self.copied else None
         if v['copy'] is not None:
@@ -6532,7 +6958,7 @@ class App:
 # Фоновый скрипт — только с самого сервера (worker-src 'self'): общий поток событий всех окон (static/stream.js,
 # SharedWorker); у самого скрипта своя политика WORKER_POLICY — запросы только к серверу.
 PAGE_POLICY = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; style-src-attr 'unsafe-inline'; "
-               "img-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; "
+               "img-src 'self'; media-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; "
                "frame-ancestors 'none'")
 WORKER_POLICY = "default-src 'none'; connect-src 'self'"
 RE_PAGE_TAG = re.compile(rb'(?m)^<(script|style)>')
@@ -6582,6 +7008,32 @@ def make_handler(app, port):
             self.send_header('Cache-Control', 'max-age=86400' if cache else 'no-store')
             self.end_headers()
             self.wfile.write(data)
+
+        def _clip(self, path, ctype):
+            """Петля удара или кадр still набора петель — целиком или куском (Range: так движок окна читает видео)."""
+            try:
+                data = path.read_bytes()
+            except OSError:
+                return self._send(404, 'not found', 'text/plain; charset=utf-8')
+            span = byte_range(self.headers.get('Range'), len(data))
+            if span == 'bad':
+                self.send_response(416)
+                self.send_header('Content-Range', 'bytes */%d' % len(data))
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return None
+            first, last = span or (0, len(data) - 1)
+            part = data[first:last + 1]
+            self.send_response(206 if span else 200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(part)))
+            self.send_header('Accept-Ranges', 'bytes')
+            if span:
+                self.send_header('Content-Range', 'bytes %d-%d/%d' % (first, last, len(data)))
+            self.send_header('Cache-Control', 'max-age=86400')     # набор меняется только с программой
+            self.end_headers()
+            self.wfile.write(part)
+            return None
 
         def _page(self, body):
             """Страница программы: с политикой (PAGE_POLICY) и меткой этого ответа в её скриптах и стилях."""
@@ -6752,6 +7204,12 @@ def make_handler(app, port):
                 except OSError:
                     return self._send(404, 'not found', 'text/plain; charset=utf-8')
                 return self._send(200, body, 'image/webp', cache=True)
+            cm = RE_CLIP.fullmatch(path)
+            if cm:
+                # Петля удара или кадр still набора петель (static/clips/<связка>/, clip_sets): имя проверено шаблоном —
+                # выйти за пределы папки запросом нельзя
+                return self._clip(app.clips_dir / cm.group(1) / cm.group(2),
+                                  'video/mp4' if cm.group(3) == 'mp4' else 'image/webp')
             if path == '/tree.json':
                 # Геометрия дерева пассивных умений для карты: её собирает planner/treegeo.py из данных,
                 # которые выкладывает GGG. Нет файла — у страницы просто нет карты, строка «Дерево» работает.

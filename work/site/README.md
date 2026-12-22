@@ -55,7 +55,7 @@
 Как переводить и что нельзя трогать — `TRANSLATE.md`. Проверить перевод до сборки (полнота, разметка тег в тег с
 русским файлом, места для чисел, метки, не осталось ли русского текста):
 
-    python -X utf8 work/site/tools/check_lang.py . de es fr ja ko pt th
+    python -X utf8 work/site/tools/check_lang.py . de es fr ja ko pt th tr
 
 Слова программы (названия её кнопок и вкладок) в тексте ставятся меткой `{{ui Русское название}}` — сборка берёт
 перевод из языкового файла программы и останавливается, если такого слова у программы нет; игровые названия — из
@@ -90,8 +90,11 @@
 
 ## Раздел «Боссы»
 
-Список всех боссов игры, страница каждого босса (таблица ударов, карточки, уровень боя) и страница «Ролики» — на всех
-языках сайта, адреса `/<язык>/bosses/…` (английский — в корне). Собирается той же командой, что весь сайт: `build_site.py`
+Список всех боссов игры и страница каждого босса (сведения о боссе, уровень боя, карточки ударов) — на всех языках
+сайта, адреса `/<язык>/bosses/…` (английский — в корне). Страницы «Ролики» (`/bosses/clips/`, «как прислать свой ролик»)
+больше нет — слово автора 2026-12-20 «Убрать»: петли делаются из файлов игры; её прежние файлы (страницы,
+`assets/clips.js`, `assets/bosses-<код>.js`) сборка убирает из `site/` сама (`--check` их называет), ссылка на них
+останавливает сборку. Собирается той же командой, что весь сайт: `build_site.py`
 берёт `work/site/tools/bosses/pages.py`, а тот — сохранённый расчёт и слова из `src/bosses/`. Язык, которому не хватает
 слова раздела или имени удара, останавливает сборку (пробная — занимает у английского и называет это).
 
@@ -107,8 +110,10 @@
     python -X utf8 work/site/tools/bosses/maps.py .             карта → босс → биомы (work/bestiary/biomes, каталог, расчёт)
                                                                 → src/bosses/maps-<версия>.json; с --check — только сверить
     python -X utf8 work/site/tools/bosses/check.py . <сборка>   проверка раздела: страницы всех языков, чужие слова, ссылки списка,
-                                                                числа страниц против расчёта, страницы без скрипта, «Карты»
-                                                                против таблицы биомов игры, картинки боссов на трёх местах
+                                                                числа карточек против расчёта, страницы без скрипта, «Карты»
+                                                                против таблицы биомов игры, картинки боссов на трёх местах,
+                                                                «Версии», «Сопротивления», места карточек и рамки петель
+                                                                (с ключом --clips-address <адрес> — как у пробной сборки)
     python -X utf8 work/site/tools/bosses/pics.py .             картинки боссов: общий набор снимков версии игры раздела
                                                                 (work/bestiary/boss-pics/<версия>/) → src/bosses/pics/
 
@@ -124,13 +129,31 @@
     python -X utf8 work/site/tools/build_site.py . --trial <work>/trial --boss-pics <work>/pics
     python -X utf8 work/site/tools/bosses/check.py . <work>/trial --boss-pics <work>/pics
 
+Страница босса — форма макета 3 (`work/bestiary/hit-clips-site-mock/tools/build3.py`, решения автора —
+`work/bestiary/TASK-hit-clips-system-2026-12-20.md`): в шапке строки «Версии» (другие страницы связки — картинка и имя),
+«Биомы» (у боссов карт) и «Сопротивления» босса; в «Ударах» — уровень боя, под ним «Герой» (условия расчёта) и сетка
+карточек в порядке опасности, у боя двух боссов — сетка на каждого; «Другие приёмы» — такая же сетка. Места фактов в
+карточке постоянные (CSS subgrid): имя, числа и защиты в ряду стоят на одной высоте.
+
+Петли ударов — набор `work/bestiary/boss-clips/<версия>/` (договор `work/bestiary/boss-clips/CONTRACT.md`). В раздел его
+кладёт один шаг: `src/bosses/clips/bundles.json` (связки всех страниц — строка «Версии») и
+`src/bosses/clips/<связка>/index.json` каждой принятой связки, чьи удары сходятся с расчётом (что не взято и почему —
+в выводе). Сами ролики в раздел не идут: их отдаёт адрес роликов (`src/bosses/clips/address.txt`, только https; пусто —
+рамок нет ни у кого), по нему лежат папки набора как есть: `<адрес><версия>/<связка>/<файл>`. Рамки — только у связки с
+index.json при заданном адресе; странице с рамками сборка дописывает источник роликов в её Content-Security-Policy
+(`media-src`, `img-src`). Посмотреть петли до сервера роликов — пробной сборкой с адресом своего сервера (набор лежит в
+подкладке по тому же пути):
+
+    python -X utf8 work/site/tools/bosses/pages.py . --take-clips [<папка набора>]      по умолчанию — набор версии current.txt
+    python -X utf8 work/site/tools/build_site.py . --trial <work>/trial --clips-address http://localhost:<порт>/boss-clips/
+    python -X utf8 work/site/tools/bosses/check.py . <work>/trial --clips-address http://localhost:<порт>/boss-clips/
+
 Что где в `src/bosses/`: `calc-<версия>.json` — сохранённый расчёт каждой версии (остаётся: от него в день новой версии
 считается «было → стало»), `maps-<версия>.json` — карты атласа, их боссы и биомы с названиями на языках клиента (пишет
 `maps.py`), `current.txt` — версия, которую показывает сайт, `slugs.json` — адрес страницы босса по id
 игры (раз выданный адрес не меняется), `manual.json` — ручной слой по id игры (как куски собраны в удары, имена,
 условия, факты), `words.<код>.json` — слова раздела и ручного слоя, `attacks.<код>.json` — имена ударов по общему
-правилу, `boss.css`, `boss.js`, `bosses.js`, `clips.js`, `maps.js` — стили и скрипты раздела (сборка кладёт их в `assets/`
-вместе с `bosses-<код>.js`, именами для письма на странице «Ролики»). Таблицы игры — `work/bestiary/gamedata/<версия>/`,
+правилу, `boss.css`, `boss.js`, `bosses.js`, `maps.js` — стили и скрипты раздела (сборка кладёт их в `assets/`). Таблицы игры — `work/bestiary/gamedata/<версия>/`,
 в открытый репозиторий не идут.
 
 Переводить раздел — как весь сайт (`TRANSLATE.md`): `src/bosses/words.<код>.json` с русского `words.ru.json`,
@@ -193,10 +216,13 @@ poe2db); `emotions.css`, `emotions.js` — стили и скрипт (сбор�
     python -I -X utf8 work/site/tools/uniques/names.py .            названия уникальных, как их пишет игра, и список
                                                                     уникальных игры → src/uniques/game-names.json
     python -I -X utf8 work/site/tools/uniques/fetch.py .            каких картинок не хватает
-    python -I -X utf8 work/site/tools/uniques/fetch.py . pages --yes   страница всех уникальных poe2db на девяти языках →
+    python -I -X utf8 work/site/tools/uniques/fetch.py . pages --yes   страница всех уникальных poe2db на десяти языках →
                                                                     src/uniques/poe2db.json (только с согласия автора)
     python -I -X utf8 work/site/tools/uniques/fetch.py . pages --yes --cache <папка> --offline
                                                                     то же из уже скачанных страниц; в сеть не ходит
+    python -I -X utf8 work/site/tools/uniques/fetch.py . pages --yes --add tr
+                                                                    новый язык сайта: страница одного языка (до 3 МБ)
+                                                                    дописывается в poe2db.json, остальные не меняются
     python -I -X utf8 work/site/tools/uniques/fetch.py . pics --yes    недостающие картинки → src/uniques/orig/ (то же)
     python -I -X utf8 work/site/tools/uniques/fetch.py . shrink     картинки страницы → src/uniques/pics/: все, что стоят на
                                                                     странице, уменьшенные до её размера; ничего не качает
@@ -223,7 +249,7 @@ is_in_game` и переписывается в файл инструментом
 уникальных** — как пишет игра: таблица `Words`, столбец `Text2`, на языках клиента — из источников каталога
 (`catalog/sources/<версия>/dat/Words.json.gz`); `names.py` кладёт их в `game-names.json` вместе со списком уникальных
 игры (`UniqueStashLayout` из `work/dat/<версия игры>`). Вики пишет название с опечаткой — таблица `wiki_names` в
-`sources.json`. **Строки свойств на девяти языках** — страница poe2db `…/<язык>/Unique_item` (`poe2db.json`: название,
+`sources.json`. **Строки свойств на десяти языках** — страница poe2db `…/<язык>/Unique_item` (`poe2db.json`: название,
 база, строки, картинка каждой карточки; название с карточки — запасное); служебные строки poe2db — «(Hidden)»,
 «[Custom Desecrated prefix]» — на страницу не идут, вторые оставляют отметку «и случайные свойства». **Названия баз,
 классов, Сферы удачи и предзнаменований, имена боссов и мест** — каталог игры (языковые слои и пакеты названий).
@@ -369,7 +395,7 @@ poe2db); вариант базы у сущности с несколькими �
     xcopy /e /i planner <work>\prog\planner
     python -X utf8 work/site/tools/make_shots.py <work>/prog . <work> <work>/raw ru 4751
     python -X utf8 work/site/tools/make_shots.py <work>/prog . <work> <work>/raw en 4752
-    python -X utf8 work/site/tools/pack_shots.py <work>/raw site/assets ru en de es fr ja ko pt th
+    python -X utf8 work/site/tools/pack_shots.py <work>/raw site/assets ru en de es fr ja ko pt th tr
     python -X utf8 work/site/tools/make_og.py . <work> 4759
     python -X utf8 work/site/tools/build_site.py .
 
@@ -377,7 +403,7 @@ poe2db); вариант базы у сущности с несколькими �
 часть картинок (блоки «Крафт» и «Боссы» добавлены 06.12.2026 на сборке 0.5.5.131 — остальные семь сняты на 0.5.5.23):
 
     python -X utf8 work/site/tools/make_shots.py <work>/prog . <work> <work>/raw ru 4751 craft,boss
-    python -X utf8 work/site/tools/pack_shots.py <work>/raw site/assets --only craft,boss ru en de es fr ja ko pt th
+    python -X utf8 work/site/tools/pack_shots.py <work>/raw site/assets --only craft,boss ru en de es fr ja ko pt th tr
 
 Девять картинок на язык, каждая снята вдвое плотнее самого крупного показа (ничего не пересчитывается): `list` — список
 шага, 1664 px (показ до 832), снимается в ту секунду, когда время шага — 1:26: его называет описание картинки на

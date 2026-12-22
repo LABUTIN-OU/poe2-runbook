@@ -1,0 +1,41 @@
+{
+ "words": {
+  "nav": "Bölümler, dil ve indirme",
+  "bosses": "Bosslar",
+  "emotions": "Sıvı Duygular",
+  "uniques": "Eşsizler",
+  "mods": "Değiştiriciler",
+  "pages": "Sayfalar",
+  "download": "İndir",
+  "install": "Kurulum",
+  "reads": "Program neleri okur",
+  "source": "Kaynak kodu",
+  "licence": "Lisans",
+  "contact": "İletişim",
+  "none": "İlk sürüm henüz yayımlanmadı",
+  "plans_title": "Hazır planlar",
+  "plans_how": "Doğrudan programın içinden kurulur: “{{ui Редактор}}” → “{{ui Каталог}}”.",
+  "plans_offer": "Kendi planını önermek için plan dosyasını {link} adresine gönder.",
+  "p_author": "yazar:",
+  "p_game": "oyun sürümü",
+  "p_version": "sürüm",
+  "issues": "GitHub Issues"
+ },
+ "titles": {
+  "safety": {
+   "title": "Program neleri okur — PoE2 Runbook",
+   "og_title": "PoE2 Runbook: program neleri okur, neleri dinler, nelere basar",
+   "description": "Programın koduna göre tam liste: oyunun hangi dosyalarını okuduğu, panoyu ne zaman açtığı, hangi tuşları dinlediği ve oyuna ne gönderdiği, diske ne yazdığı ve ağdan ne istediği."
+  },
+  "install": {
+   "title": "Kurulum — PoE2 Runbook",
+   "og_title": "PoE2 Runbook: indir ve kur",
+   "description": "PoE2 Runbook’u Windows için indir: kurulum dosyasının sürümü, boyutu ve SHA-256 değeri, adım adım ilk çalıştırma, programın nelere ihtiyacı olduğu ve nasıl kaldırılacağı."
+  },
+  "about": {
+   "title": "Hakkında — PoE2 Runbook",
+   "og_title": "PoE2 Runbook: yazar, lisans, resmî adresler",
+   "description": "PoE2 Runbook: yazar ve lisans (yazarın koşullarıyla GNU GPL v3), programın tek resmî adresi ve iletişim yolu."
+  }
+ }
+}

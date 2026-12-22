@@ -55,6 +55,9 @@ ATLAS_NODES = {'fears': 'AtlasDeliriumNotable16'}        # «Я знаю тво�
 STRINGS = {'title': 'PassiveSkillPopupOils', 'small': 'ModStatJewelAddToSmall', 'notable': 'ModStatJewelAddToNotable',
            'keyword': 'BlightCraftPassiveSkillFilterKeyword'}
 RANGE = re.compile(r'\((\d+(?:\.\d+)?)—(\d+(?:\.\d+)?)\)')
+# турецкий клиент пишет у названия предмета две формы: <if:possessive>{притяжательная}<else>{обычная} — на странице
+# обычная (так же каталог, catalog/build.py plain_name)
+POSSESSIVE = re.compile(r'<if:possessive>\{([^{}]*)\}<else>\{([^{}]*)\}')
 
 
 def load(path):
@@ -80,6 +83,8 @@ def short_name(code, full, english):
     words = full.split()
     word = words[0] if code in ('es', 'fr', 'pt') else words[-1]
     # в английском названии предмета и в немецком слово пишется с большой буквы; в остальных это обычное слово
+    if code == 'tr':
+        return word.replace('I', 'ı').replace('İ', 'i').lower()       # строчные I и İ у турецкого — ı и i
     return word if code in ('en', 'de') else word.lower()
 
 
@@ -115,6 +120,9 @@ def collect():
     at = {rid: k for k, rid in enumerate(strings['columns']['Id'])}
     descs = treegeo.read_descriptions(sources)
     tr = {c: treegeo.desc_translator(descs, c) for c in langs if c != 'en'}
+    # строка по самому английскому описанию: у описания нет блока языка клиента — клиент пишет её по-английски (так у
+    # турецкого клиента игры 1.0); описания нет вовсе — стоп, как прежде
+    tr_en = treegeo.desc_translator(descs, 'en')
     passive = gz(sources / 'dat' / 'PassiveSkills.json.gz')['columns']
     graph = {str(g): k for k, g in enumerate(passive['PassiveSkillGraphId'])}
 
@@ -143,7 +151,7 @@ def collect():
         if code == 'en':
             return english
         if english in items and isinstance(base.get(code), list) and base[code][items[english]]:
-            return base[code][items[english]]
+            return POSSESSIVE.sub(r'\2', base[code][items[english]])
         return packs[code]['names'].get(english) or (extra.get(english) or {}).get(code) or english
 
     def cs(code, rid):
@@ -154,7 +162,7 @@ def collect():
         if code == 'en':
             return text
         ranges = RANGE.findall(text)
-        got = tr[code](RANGE.sub(lambda m: m.group(1), text))
+        got = tr[code](RANGE.sub(lambda m: m.group(1), text)) or tr_en(RANGE.sub(lambda m: m.group(1), text))
         if not got:
             raise SystemExit('нет описания свойства в файлах игры (%s): %s' % (code, text))
         out = ' '.join(got)

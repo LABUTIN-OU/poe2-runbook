@@ -125,6 +125,8 @@ def load_geo(path):
             # лес (атлас, восхождения): деревья и в каком из них узел; восхождение — какое умение даёт узел
             'trees': geo.get('trees') or [], 'treeOf': {n[0]: n[5] for n in geo['nodes'] if len(n) > 5},
             'grants': geo.get('grants') or {}, 'parents': geo.get('parents') or {},
+            # восхождение: узлы, что дают обычные очки дерева героя ({id: N}, grantedPassivePoints выгрузки GGG)
+            'points': geo.get('points') or {},
             # с какими атрибутами начинает класс узла старта: {id узла: [сила, ловкость, интеллект]} (дерево героя)
             'starts': geo.get('starts') or {},
             # классы героя: {имя: {base: [сила, ловкость, интеллект], start: id узла старта, ascendancies: [{id, name,

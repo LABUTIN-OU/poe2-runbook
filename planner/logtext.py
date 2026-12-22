@@ -51,7 +51,7 @@ RU = {
 # Русский клиент пишет language=ru; код, которого здесь нет, язык не определяет — тогда он узнаётся по логу.
 CONFIG_LANGS = {'en': 'en', 'ru': 'ru', 'de': 'de', 'fr': 'fr', 'es': 'es', 'pt': 'pt', 'pt-br': 'pt', 'pt_br': 'pt',
                 'ja': 'ja', 'jp': 'ja', 'ko': 'ko', 'kr': 'ko', 'th': 'th', 'zh': 'zh-Hant', 'zh-tw': 'zh-Hant',
-                'zh_tw': 'zh-Hant', 'tw': 'zh-Hant', 'zh-hant': 'zh-Hant'}
+                'zh_tw': 'zh-Hant', 'tw': 'zh-Hant', 'zh-hant': 'zh-Hant', 'tr': 'tr', 'tr-tr': 'tr', 'tr_tr': 'tr'}
 
 
 def detect(lines, msgs):

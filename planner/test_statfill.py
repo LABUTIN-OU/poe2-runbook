@@ -255,13 +255,15 @@ class BoundTest(unittest.TestCase):
         в начале строки («{0}% у превосходящему шансу для используемых вами умений мощных ударов вызвать остаточную волну»,
         stat_descriptions 1.0.0.2, одно написание; так, с «у», строка написана в игре): она идёт первым видом, «от 15%».
         С 2026-12-19 строки свойств — и строки очернения (gamedata.affix_lines): к 24 строкам семейств пришли ещё 10 —
-        всего 34, и все они пишутся тем же вторым видом."""
+        всего 34, и все они пишутся тем же вторым видом. Тот же день — монеты Просперо Убийцы в каталоге (семейства домена
+        игры 40): к строкам семейств пришли ещё 14 («Длительность яда на #% больше», «Каскадные чары с #% шансом…»; строки
+        самой игры, «Сгустки можно собрать с на #%…» — тоже) — 38 и 48 с очернением, все тем же вторым видом."""
         cat = self.cat
         self.families(cat)
-        self.assertEqual(len(self.bound()), 24)
+        self.assertEqual(len(self.bound()), 38)
         self.world(cat)
         after = self.bound()
-        self.assertEqual(len(after), 34)
+        self.assertEqual(len(after), 48)
         for k in after:
             pct = '#%' in gamedata.line_text(self.cat, k)
             low = self.shown(k, 'ru', gamedata.inline_from('15%' if pct else '15'))

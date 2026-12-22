@@ -134,7 +134,7 @@ LANG_TABLES = {'PassiveSkills': 'Name', 'ClientStrings': 'Text'}
 NODE_DESCS = ('atlas_stat_descriptions.csd', 'stat_descriptions.csd')
 OPTION_DESCS = ('atlas_variant_stat_descriptions.csd',) + NODE_DESCS
 CSD_LANGS = {'Russian': 'ru', 'German': 'de', 'French': 'fr', 'Spanish': 'es', 'Portuguese': 'pt', 'Japanese': 'ja',
-             'Korean': 'ko', 'Thai': 'th', 'Traditional Chinese': 'zh-Hant'}
+             'Korean': 'ko', 'Thai': 'th', 'Traditional Chinese': 'zh-Hant', 'Turkish': 'tr'}
 LEVEL_ROW = 'AtlasPassiveAreaRequirements'      # «Действует на области {0}+ уровня» — так клиент пишет уровень узла
 LEVEL_WORD = 'Действует'                        # строки уровня в прежнем atlas-ru.json начинаются с него
 # Уровень области, с которого узел действует (0 — всегда): столбец PassiveSkills, которого схема dat-schema не называет, —

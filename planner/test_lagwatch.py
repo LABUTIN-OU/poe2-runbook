@@ -10,6 +10,7 @@
 """
 import gc
 import os
+import re
 import sys
 import threading
 import time
@@ -28,26 +29,41 @@ class LagwatchTest(unittest.TestCase):
         return dog, lines
 
     def threads(self):
-        """Два потока: один ждёт событие (его в строке нет), другой занят в своей функции (он в строке)."""
+        """Два потока: один ждёт событие (его в строке нет), другой занят в своей функции (он в строке). Возврат — когда
+        оба на своих местах (на занятой машине поток встаёт не сразу): ждущий стоит в ожидании события, занятый — в своём
+        цикле. В цикле нет вызова функции на Python: с `while not stop.is_set()` в миг снимка верхним кадром потока
+        бывал is_set (строка «busy-one threading.py:601 is_set»), а не busy_here."""
         stop = threading.Event()
+        go = [True]
 
         def waiting_here():
-            stop.wait(10)
+            stop.wait(60)
 
         def busy_here():
-            while not stop.is_set():
+            while go[0]:
                 sum(range(2000))
         out = [threading.Thread(target=waiting_here, name='idle-one'), threading.Thread(target=busy_here, name='busy-one')]
         for th in out:
             th.start()
 
         def end():
+            go[0] = False
             stop.set()
             for th in out:
                 th.join(5)
         self.addCleanup(end)
-        time.sleep(0.05)
-        return out
+        idle, busy = out
+        last, deadline = None, time.monotonic() + 30
+        while True:
+            frames = sys._current_frames()
+            top, mine = frames.get(idle.ident), frames.get(busy.ident)
+            at = (id(top), top.f_lasti) if top is not None and top.f_code is threading.Condition.wait.__code__ else None
+            if at is not None and at == last and mine is not None and mine.f_code is busy_here.__code__:
+                return out          # ждущий за паузу не сдвинулся — стоит в ожидании; занятый — в своём цикле
+            if time.monotonic() > deadline:
+                self.fail('потоки теста не встали на свои места за 30 с')
+            last = at
+            time.sleep(0.02)
 
     def test_a_stall_names_where_working_threads_were(self):
         self.threads()
@@ -61,8 +77,7 @@ class LagwatchTest(unittest.TestCase):
         self.assertTrue(line.startswith('stall: the interpreter was busy 0.80 s; ran: '), line)
         self.assertIn('; still: ', line)
         self.assertNotIn('_bootstrap', line)                   # кадры запуска потока не пишутся
-        self.assertIn('busy-one ', line)
-        self.assertIn('busy_here', line)
+        self.assertRegex(line, r'busy-one test_lagwatch\.py:\d+ busy_here')     # занятый поток — своим местом сверху
         self.assertNotIn('idle-one', line)
         self.assertNotIn('waiting_here', line)
         self.assertEqual(dog.stats['stall'][0], 1)
@@ -120,12 +135,18 @@ class LagwatchTest(unittest.TestCase):
             self.assertIsNone(mem)
 
     def test_a_stall_right_after_a_full_collection_says_so(self):
-        """Сторож взял интерпретатор, пока отметка конца сборки ещё шла (её поток — «full gc»): в строке — сборка."""
+        """Сторож взял интерпретатор, пока отметка конца сборки ещё шла (её поток — «full gc»): в строке — сборка. Её
+        время — от начала отметки до строки: не меньше 0,4 с и не больше, чем прошло до конца шага (на занятой машине
+        поток теста между этими строками стоит, и выходит не 0,4x, а 0,5x)."""
         dog, lines = self.dog()
         dog.tick(now=0.0)
-        dog._gc_t0 = time.perf_counter() - 0.4
+        t0 = time.perf_counter() - 0.4
+        dog._gc_t0 = t0
         dog.tick(now=0.6)
-        self.assertRegex(lines[0], r'^stall: the interpreter was busy 0\.50 s \(full gc 0\.4\d s\); ran: ')
+        spent = time.perf_counter() - t0
+        got = re.match(r'stall: the interpreter was busy 0\.50 s \(full gc (\d+\.\d\d) s\); ran: ', lines[0])
+        self.assertIsNotNone(got, lines[0])
+        self.assertTrue(0.40 <= float(got.group(1)) <= spent + 0.01, (lines[0], spent))     # 0,01 — на округление
 
     def test_where_names_file_line_and_function_from_the_top(self):
         def inner():

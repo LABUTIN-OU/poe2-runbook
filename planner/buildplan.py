@@ -56,6 +56,7 @@ from pathlib import Path
 
 import ascendancy
 import buildstage
+import coins
 import core
 import flaskplaces
 import gamedata
@@ -503,6 +504,27 @@ def route_ids(route):
     return {g['id'] for g in (route or {}).get('goals') or [] if isinstance(g, dict) and g.get('id')}
 
 
+def coin_options(cat, lang='ru'):
+    """Суффиксы монет Просперо для поля названия цели «Монеты»: [{fam, title — пара для плана, name — имя на языке
+    страницы, level — с какого уровня предмета бывает, lines — строки свойства с числами на языке страницы}]."""
+    if not (cat or {}).get('coins'):
+        return []
+    return [dict(o, lines=coins.lines(cat, o['fam'], lang)) for o in coins.options(cat, lang)]
+
+
+def coin_cells(cat, plan):
+    """Откуда у плана ячейки монет — строка «Ячейки» карточки «Монеты» (только чтение): {node — id узла, title — его название
+    парой «Русское (English)», как названия плана (русское — из таблицы игры, names-ru), n — сколько ячеек, at — id шага, к
+    концу которого план берёт узел, или None}."""
+    rule = coins.rule(cat)
+    at = coins.open_at(plan, cat)
+    steps = [s for s in plan.get('steps') or () if isinstance(s, dict)]
+    en = rule.get('name') or rule['node']
+    ru = ((gamedata.names_pack(cat, 'ru') or {}).get('nodes') or {}).get(rule['node'])
+    return {'node': rule['node'], 'title': '%s (%s)' % (ru, en) if ru and ru != en else en, 'n': rule['cells'],
+            'at': steps[at]['id'] if at is not None and at < len(steps) else None}
+
+
 def describe_goals(cat, plan, build, route=None, lang='ru'):
     """Цели билда для страницы и из чего их выбирать. build и route — файлы билда и маршрута как есть:
     цели отдаются такими, какими записаны (ступени уровня камня, которые программа достраивает сама,
@@ -515,7 +537,9 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
         slots = [dict(s) for s in build.get('slots') or [] if isinstance(s, dict) and s.get('id')]
     else:
         # вторая рука по правилам рук: где основная рука берёт то, с чем её период не надеть, он кончается (free_hand)
-        slots = places.free_hand(cat, plan, places.derive(cat, mine, plan.get('steps')))
+        # места, что есть не у всякого плана (places.OPTIONAL: «Монеты» — с узлом «Клинок Просперо» или целями-монетами)
+        extra = tuple(pid for pid, want in places.OPTIONAL.items() if want(dict(plan, goals=mine), cat))
+        slots = places.free_hand(cat, plan, places.derive(cat, mine, plan.get('steps'), extra))
     table = ((cat or {}).get('stats') or {}).get('stats') or {}
     return {
         'goals': mine,
@@ -528,6 +552,9 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
         'classGroups': gamedata.base_groups(cat)['rows'],
         # места флаконов и оберегов (flaskplaces): у оберегов — откуда ячейки по плану (строка «Ячейки» карточки)
         'flaskPlaces': list(flaskplaces.IDS), 'charmCells': flaskplaces.charm_sources(cat, plan),
+        # монеты Просперо (coins): суффиксы для выбора цели (имя игры, строки свойства на языке страницы, с какого уровня
+        # предмета бывает) и откуда у плана ячейки (строка «Ячейки» карточки: узел, сколько, с какого шага)
+        'coinOptions': coin_options(cat, lang), 'coinCells': coin_cells(cat, plan),
         # английское слово класса там, где id игры — не слово («UtilityFlask» — «Charm»)
         'classEn': dict(flaskplaces.GROUP_EN),
         'gems': gem_choices(cat),
@@ -973,6 +1000,15 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
                     problems.append(tr('цель «%s»: рисунок назван не так') % (name or gid))
                 else:
                     rec[key] = val
+            elif key == 'fam':
+                # монета Просперо: семейство её суффикса — строка, выбранная в списке монет (coins.options); у чего,
+                # кроме монеты, его быть не может — сказано ниже, по всей записи
+                if val in (None, ''):
+                    continue
+                if not coins.goal_family(cat, val):
+                    problems.append(tr('цель «%s»: монеты с таким названием в данных игры нет — выберите её из списка') % (name or gid))
+                else:
+                    rec[key] = val
             elif key in GOAL_REFS:
                 if val in (None, ''):
                     continue
@@ -1001,6 +1037,8 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
             problems.append(tr('цель «%s»: цели по стату нужны слот, стат и число «от»') % name)
         if g.get('rarity') and not (g.get('slot') and not g.get('part')):
             problems.append(tr('цель «%s»: редкость бывает только у предмета слота') % name)
+        if g.get('fam') and not coins.is_goal(g):
+            problems.append(tr('цель «%s»: суффикс монеты бывает только у монеты') % name)
     # предмет и стат слота стоят в одном из периодов слота (use = шаг начала периода)
     wears = {s['id']: {p.get('from') for p in s['wear'] if isinstance(p, dict)}
              for s in build.get('slots') or [] if isinstance(s, dict) and slotwear.stated(s)}

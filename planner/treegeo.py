@@ -186,6 +186,10 @@ def ascendancies(data):
         grants: {id узла: английское название умения, которое узел даёт} (grantedSkill выгрузки GGG)
         parents: {id узла: id узла} — узел с умением, который висит на узле с умением ближе к старту, — часть его
                  умения (у «Ученицы Варашты» команды джинна: в игре у них с джинном один набор камней поддержки)
+        points: {id узла: N} — узел даёт N обычных очков дерева героя (grantedPassivePoints выгрузки GGG: «Очко
+                пассивных умений» Оракула, Следопыта, Мастера оружия). Строки об этом очке в логе игры нет. Узлы, что
+                превращают обычные очки в очки наборов оружия (passivePointsGranted < 0: «Manifold Master», «Weapon
+                Master»), сюда не идут — своих очков они не дают
 
     Узел выбора и его варианты (isMultipleChoice / isMultipleChoiceOption) — обычные значимые узлы: вариант
     примыкает к узлу выбора. Узлов без id (заглушки выгрузки) нет; восхождение без узлов (Abyssal Lich) — тоже."""
@@ -247,7 +251,9 @@ def ascendancies(data):
             up = [j for j in sorted(near.get(i, ())) if nodes[j][0] in grants and depth.get(j, depth[i]) < depth[i]]
             if up:
                 parents[n[0]] = nodes[up[0]][0]
-    return {'trees': trees, 'nodes': nodes, 'edges': edges, 'grants': grants, 'parents': parents}
+    points = {keep[k]['id']: keep[k]['grantedPassivePoints'] for k in order
+              if isinstance(keep[k].get('grantedPassivePoints'), int) and keep[k]['grantedPassivePoints'] > 0}
+    return {'trees': trees, 'nodes': nodes, 'edges': edges, 'grants': grants, 'parents': parents, 'points': points}
 
 
 def anoints(raw, keep):
@@ -443,8 +449,8 @@ def lang_stats(what, en_rows, xx_rows):
 # общие. Языки — коды каталога; упрощённого китайского клиента, который читает программа, нет.
 DESC_FILES = ('passive_skill_stat_descriptions.csd.gz', 'stat_descriptions.csd.gz')
 DESC_LANGS = {'Russian': 'ru', 'German': 'de', 'French': 'fr', 'Spanish': 'es', 'Portuguese': 'pt', 'Japanese': 'ja',
-              'Korean': 'ko', 'Thai': 'th', 'Traditional Chinese': 'zh-Hant'}
-PAGE_LANGS = ('ru', 'de', 'fr', 'es', 'pt', 'ja', 'ko', 'th')     # языки страниц программы, кроме английского
+              'Korean': 'ko', 'Thai': 'th', 'Traditional Chinese': 'zh-Hant', 'Turkish': 'tr'}
+PAGE_LANGS = ('ru', 'de', 'fr', 'es', 'pt', 'ja', 'ko', 'th', 'tr')     # языки страниц программы, кроме английского
 # Строки интерфейса игры, которыми клиент сам пишет часть строк узла (их нет в описаниях свойств)
 UI_ROWS = ('PassiveNodeGrantsPassivePoint', 'PassiveNodeGrantsPassivePoints', 'PassiveNodeGrantsSpecialisationPoint',
            'PassiveNodeGrantsSpecialisationPoints')

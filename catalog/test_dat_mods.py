@@ -67,6 +67,7 @@ def sample_tables():
                 name='Heated'),
         mod_row('TabletMod1', 3, 1, [(1, [5, 5])], domain=36, gen=3, fams=(), tags=(), weights=()),
         mod_row('CoinMod1', 3, 0, [(2, [1, 1])], domain=40, gen=1, fams=(), tags=(0,), weights=(1,)),
+        mod_row('CoinMod2', 3, 1, [(2, [2, 3])], domain=40, gen=1, fams=(), tags=(0,), weights=(1,), SpawnLevel_Override=76),
         mod_row('IncreasedLife1', 0, 99, [(1, [1, 1])], name='повтор'),
     ]
     return {'Mods': mods, 'ModType': [{'Name': n} for n in TYPES], 'ModFamily': [{'Id': f} for f in FAMILIES],
@@ -114,14 +115,14 @@ class RecordsTest(unittest.TestCase):
 
     def test_records_as_repoe(self):
         mods, notes = dat_mods.mods_from_tables(sample_tables(), REF)
-        self.assertEqual(list(mods), ['IncreasedLife1', 'SpellDamage1', 'LocalFire1', 'TabletMod1', 'CoinMod1'])
+        self.assertEqual(list(mods), ['IncreasedLife1', 'SpellDamage1', 'LocalFire1', 'TabletMod1', 'CoinMod1', 'CoinMod2'])
         self.assertEqual(mods['IncreasedLife1'], {
             'domain': 'item', 'generation_type': 'prefix', 'groups': ['IncreasedLife'], 'implicit_tags': ['resource', 'life'],
             'name': 'Hale', 'radius_jewel_type': 3, 'required_level': 1,
             'spawn_weights': [{'tag': 'ring', 'weight': 1}, {'tag': 'amulet', 'weight': 1}, {'tag': 'default', 'weight': 0}],
             'stats': [{'id': 'base_maximum_life', 'max': 19, 'min': 10}], 'type': 'IncreasedLife'})
         # поля — в порядке repoe-fork (по алфавиту), у стата и веса — тоже
-        self.assertEqual(list(mods['IncreasedLife1']), [f for f in dat_mods.FIELDS if f != 'is_essence_only'])
+        self.assertEqual(list(mods['IncreasedLife1']), [f for f in dat_mods.FIELDS if f not in ('is_essence_only', 'spawn_level')])
         self.assertEqual(list(mods['IncreasedLife1']['stats'][0]), ['id', 'max', 'min'])
         self.assertEqual(mods['SpellDamage1']['generation_type'], 'suffix')
         # пустое место статов между занятыми пропускается, порядок мест сохраняется
@@ -130,6 +131,19 @@ class RecordsTest(unittest.TestCase):
         # повтор Id — первая строка, замечание
         self.assertEqual(mods['IncreasedLife1']['required_level'], 1)
         self.assertTrue(any('повтор Id' in n and 'IncreasedLife1' in n for n in notes))
+
+    def test_spawn_level_only_where_the_game_overrides(self):
+        """SpawnLevel_Override — поле spawn_level сразу за required_level, только где число не 0 (вторая ступень префиксов
+        монет Просперо: Level 1, появление с 76); у остальных записей поля нет — они те же, что прежде."""
+        mods, _notes = dat_mods.mods_from_tables(sample_tables(), REF)
+        self.assertEqual(mods['CoinMod2']['spawn_level'], 76)
+        self.assertEqual(mods['CoinMod2']['required_level'], 1)
+        self.assertEqual(list(mods['CoinMod2']), [f for f in dat_mods.FIELDS if f != 'is_essence_only'])
+        self.assertEqual([m for m, rec in mods.items() if 'spawn_level' in rec], ['CoinMod2'])
+        bad = sample_tables()
+        bad['Mods'][5]['SpawnLevel_Override'] = 'x'
+        with self.assertRaises(dat_mods.ModsError):
+            dat_mods.mods_from_tables(bad, REF)
 
     def test_domain_names_follow_ids_not_numbers(self):
         """Номер домена — по прежним записям с тем же Id: игра перенумеровала (tablet стал 36) — имя то же; номер без прежних
@@ -251,7 +265,7 @@ class FilesTest(unittest.TestCase):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 code = dat_mods.main(['--tables', str(tmp / 'tables'), '--out', str(tmp / 'out'), '--ref', str(tmp / 'ref.json')])
-            # пять записей — check_mods их не примет (меньше 1000 префиксов и суффиксов вещей): отказ, ничего не записано
+            # шесть записей — check_mods их не примет (меньше 1000 префиксов и суффиксов вещей): отказ, ничего не записано
             self.assertEqual(code, dat_mods.REFUSED)
             self.assertIn('ОТКАЗ', out.getvalue())
             self.assertFalse((tmp / 'out' / 'mods.json').exists())
@@ -266,7 +280,7 @@ class FilesTest(unittest.TestCase):
                                       '--compare', str(tmp / 'ref.json')])
             self.assertEqual(code, dat_mods.OK, out.getvalue())
             got = json.loads((tmp / 'out' / 'mods.json').read_text(encoding='utf-8'))
-            self.assertEqual(len(got), 1205)
+            self.assertEqual(len(got), 1206)
             self.assertIn('сверка с', out.getvalue())
 
 

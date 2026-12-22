@@ -40,7 +40,7 @@ def load(root):
             cat[part] = json.loads((folder / (part + '.json')).read_text(encoding='utf-8'))
         # камни, правила и путевые камни добавлены в каталог позже остального: в папке постарше этих файлов нет
         for part in ('gems', 'rules', 'waystones', 'implicits', 'augments', 'stats', 'craft', 'emotions', 'uniques', 'hands',
-                     'jewels', 'flasks'):
+                     'jewels', 'flasks', 'coins'):
             try:
                 cat[part] = json.loads((folder / (part + '.json')).read_text(encoding='utf-8'))
             except OSError:
@@ -64,8 +64,10 @@ _LOG_PACKS = {}
 
 
 def log_pack(cat, lang):
-    """Тексты лога языка клиента из каталога: {npc, say, msg} (catalog/build.py, log-<язык>.json.gz) или None.
-    Файл читается один раз."""
+    """Тексты лога языка клиента из каталога: {npc, say, msg, stat} (catalog/build.py, log-<язык>.json.gz) или None.
+    Файл читается один раз. Шаблон строки свойства (stat), у описания которого в игре нет блока этого языка, — английский:
+    так клиент на этом языке и пишет строку (у турецкого клиента игры 1.0 так у 6 402 описаний из 11 396, у русского —
+    у «бонусов форм»; слой языка предметов делает то же — build_client_layers, gameEnglish)."""
     if not cat or lang not in (cat.get('logs') or ()):
         return None
     path = Path(cat['dir']) / ('log-%s.json.gz' % lang)
@@ -73,9 +75,17 @@ def log_pack(cat, lang):
     if key not in _LOG_PACKS:
         import gzip
         try:
-            _LOG_PACKS[key] = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
+            pack = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
         except (OSError, ValueError, EOFError):
-            _LOG_PACKS[key] = None
+            pack = None
+        if pack and lang != 'en' and isinstance(pack.get('stat'), dict):
+            en = (log_pack(cat, 'en') or {}).get('stat') or {}
+            if any(k not in pack['stat'] for k in en):
+                stat = dict(pack['stat'])
+                for k, temps in en.items():
+                    stat.setdefault(k, temps)
+                pack = dict(pack, stat=stat)
+        _LOG_PACKS[key] = pack
     return _LOG_PACKS[key]
 
 
@@ -92,9 +102,18 @@ def names_pack(cat, lang):
     if key not in _NAME_PACKS:
         import gzip
         try:
-            _NAME_PACKS[key] = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
+            pack = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
         except (OSError, ValueError, EOFError):
-            _NAME_PACKS[key] = None
+            pack = None
+        if isinstance(pack, dict) and lang != 'en':
+            # имена монет Просперо (суффиксы: coins.json, Mods.Name по языкам клиента) — тоже названия из игры по английскому;
+            # имя, что таблицы игры уже знают (узел восхождения с тем же английским именем), остаётся своим
+            names = pack.setdefault('names', {})
+            for n in ((cat.get('coins') or {}).get('names') or {}).values():
+                en, loc = (n.get('en'), n.get(lang)) if isinstance(n, dict) else (None, None)
+                if isinstance(en, str) and isinstance(loc, str) and loc and loc != en:
+                    names.setdefault(en, loc)
+        _NAME_PACKS[key] = pack
     return _NAME_PACKS[key]
 
 
@@ -524,7 +543,10 @@ def affix_lines(cat):
                 # оберега (local) меняет сам предмет — его числа считает planner/flasks.py
                 continue
             for key in fam.get('lines') or []:
-                add(key)
+                # множитель с условием после «_+%_final» («#% more Damage against Heavy Stunned Enemies» монеты Просперо): по
+                # id множитель не узнать (is_more), а сложить его «увеличением» было бы неверно — не берём (как у очернения)
+                if not any(MORE_TAIL in i and not is_more(i) for i in key.split()):
+                    add(key)
         for page in (((cat.get('craft') or {}).get('pages')) or {}).values():
             for m in (page or {}).get('desecrated') or ():
                 for key in m.get('lines') or ():
@@ -550,12 +572,18 @@ def line_text(cat, key, lang='ru'):
     return key
 
 
+def pct_shape(shape):
+    """Процентное ли число в написании строки игры: «#% увеличение урона хаосом»; у турецкого клиента знак перед числом —
+    «%# Büyü Hasarı artışı»."""
+    return isinstance(shape, str) and ('#%' in shape or '%#' in shape)
+
+
 def is_percent(cat, key):
     """Процентная ли строка свойства («#% увеличение урона хаосом») — по её тексту на любом языке каталога."""
     for pack in (cat.get('lang') or {}).values():
         shapes = (pack.get('stats') or {}).get(key)
         if shapes:
-            return '#%' in shapes[0]
+            return pct_shape(shapes[0])
     return False
 
 
@@ -1235,7 +1263,9 @@ def skill_title(cat, en):
 
 def grant_lines(cat, item):
     """Строки «Дарует умение» в тексте предмета: [(номер строки plain, {skill — английское имя камня, off — строка в
-    форме «в левой руке», level — уровень, что пишет игра, или None})]. Подписи строки и названия камней — из данных игры
+    форме «в левой руке», level — уровень, что пишет игра, или None, max — предел самой вещи из пометки «(Макс. уровень M)»
+    или None})]. max берёт только grant_level (уровень вещи); level — текущий уровень: его показывает «Игра», а признак
+    «тот же предмет» и запись надетого не берут ни того ни другого. Подписи строки и названия камней — из данных игры
     языка клиента (names_pack: «Grants Skill», «Grants Skill if in off hand»; у английского клиента — сами они; названия
     камней — слой языка каталога и английские): слов языка в коде нет. Строка узнаётся, когда начинается с обычной подписи
     и в ней есть название камня; форма «в левой руке» — когда она начинается и с подписи этой формы. Уровень — первое число
@@ -1248,6 +1278,7 @@ def grant_lines(cat, item):
     words = ((names_pack(cat, lang) or {}).get('names') or {}) if lang != 'en' else {}
     label = words.get('Grants Skill') if lang != 'en' else 'Grants Skill'
     off = words.get('Grants Skill if in off hand') if lang != 'en' else 'Grants Skill if in off hand'
+    most = (words.get('Max Level') if lang != 'en' else 'Max Level') or ''
     lines = [(i, p.get('text') or '') for i, p in enumerate(item.get('plain') or ()) if isinstance(p, dict)]
     lines = [(i, text) for i, text in lines if label and text.startswith(label)]
     if not lines:
@@ -1266,8 +1297,10 @@ def grant_lines(cat, item):
             continue
         k = low.find(hit)
         num = re.search(r'\d+', low[:k] + ' ' + low[k + len(hit):])
+        j = low.find(most.lower()) if most else -1
+        top = re.search(r'\d+', low[j + len(most):]) if j >= 0 else None
         out.append((i, {'skill': names[hit], 'off': bool(off) and text.startswith(off),
-                        'level': int(num.group()) if num else None}))
+                        'level': int(num.group()) if num else None, 'max': int(top.group()) if top else None}))
     return out
 
 
@@ -1282,13 +1315,24 @@ def item_skill_level(rules, ilvl):
 
 
 def grant_level(cat, item):
-    """Уровень умения, которое дарует вещь, — число стата с пометкой granted («Уровень дарованного умения»): из строки
-    «Дарует умение: Разрыв души 12 уровня», а строки нет — по уровню предмета (item_skill_level). У вещи, что дарует
-    несколько умений, — наибольший. Вещь ничего не дарует (или каталога нет) — None."""
-    grants = item_grants(cat, item)
-    if not grants:
+    """Уровень умения, которое дарует вещь, — число стата с пометкой granted («Уровень дарованного умения»): уровень
+    самой вещи. Строка «Дарует умение: Разрыв души 9 уровня (Макс. уровень 12)» — 12: первое число — текущий уровень
+    умения (его держат ниже уровень героя и характеристики, и тогда игра дописывает предел вещи), так что у вещи,
+    записанной при герое ниже, оно меньше; без пометки — число строки («12 уровня»); строки нет — по уровню предмета
+    (item_skill_level). Так стат не зависит от того, когда вещь скопирована: из двух вещей с бо́льшим пределом лучше та,
+    у которой он выше (герой дорастёт). У вещи, что дарует несколько умений, — наибольший (по первой строке каждого
+    умения, как item_grants). Вещь ничего не дарует (или каталога нет) — None."""
+    lines = grant_lines(cat, item)
+    if not item_grants(cat, item, lines):
         return None
-    levels = [g['level'] for g in grants if isinstance(g.get('level'), int) and not isinstance(g.get('level'), bool)]
+    levels, seen = [], set()
+    for _i, g in lines:
+        if g['skill'] in seen:
+            continue
+        seen.add(g['skill'])
+        n = g.get('max') if isinstance(g.get('max'), int) else g.get('level')
+        if isinstance(n, int) and not isinstance(n, bool):
+            levels.append(n)
     if levels:
         return max(levels)
     return item_skill_level((cat or {}).get('rules'), (item or {}).get('ilvl'))

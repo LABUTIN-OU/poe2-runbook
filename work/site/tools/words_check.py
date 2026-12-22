@@ -24,12 +24,12 @@ import sys
 from pathlib import Path
 
 project, raw = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
-codes = sys.argv[3:] or ['en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th']
+codes = sys.argv[3:] or ['en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th', 'tr']
 PICTURES = ('list', 'window', 'late', 'answer', 'craft', 'boss', 'tiles', 'time', 'plan')
 # Latin words that are names people gave or keys, not words of a language: the program's name, the plan's title,
 # the trial hero, keys, Windows, version tags, units
 ALLOW = {'poe2', 'runbook', 'hc', 'ssf', 'dov', 'trial', 'f2', 'f3', 'f7', 'alt', 'ctrl', 'windows', 'path', 'of', 'exile',
-         'trialaa1', 'trialaa2', 'trialaa3', 'h', 'x', 'ms', 'en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th'}
+         'trialaa1', 'trialaa2', 'trialaa3', 'h', 'x', 'ms', 'en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th', 'tr'}
 LATIN = re.compile(r"[A-Za-z][A-Za-z0-9'’-]*")
 PAIR = re.compile(r'\s*\((?:The |A |An )?[A-Z][^()А-Яа-яЁё]*\)')     # «Местное (English)»: the English half of a pair
 CYR = re.compile(r'[А-Яа-яЁё][А-Яа-яЁё-]*')
@@ -61,7 +61,7 @@ def grams(text, n=6):
             yield ' '.join(words[i:j])
 
 
-ALL_CODES = ('ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th')
+ALL_CODES = ('ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th', 'tr')
 KNOWN = set()                # every English name of the game some client's data know
 for _code in ALL_CODES:
     try:

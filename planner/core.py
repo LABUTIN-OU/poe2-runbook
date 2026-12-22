@@ -13,6 +13,7 @@ import re
 from datetime import datetime
 
 import buildstage
+import coins
 import flaskplaces
 import gamedata
 import hands
@@ -387,7 +388,8 @@ class LogParser:
             if not m:
                 continue
             # Награда приходит двумя строками в одну секунду: «очков пассивных умений: 2» — обычные очки
-            # дерева — и «2 очка пассивных умений для набора оружия» — отдельные очки набора оружия.
+            # дерева — и «2 очка пассивных умений для набора оружия»: сколько обычных очков можно вложить в наборы
+            # оружия (своих очков они не добавляют: одно такое очко — два разных узла, в наборе I и в наборе II).
             # Событие points считает их порознь; награда (reward) для целей «+2 очка» — одна на пару.
             n = one or int(m.group('n'))
             out = [{'type': 'points', 'ts': ts, 'n': n, 'weapon': weapon}]
@@ -1319,6 +1321,10 @@ def norm_plan(raw, catalog=None):
     # справка игры о дереве восхождения героя (ascendancy.mark): какие узлы дают умения и сколько очков за восхождение
     plan['ascGrants'] = raw.get('ascGrants') if isinstance(raw.get('ascGrants'), dict) else {}
     plan['ascPoints'] = raw['ascPoints'] if is_int(raw.get('ascPoints')) and raw['ascPoints'] > 0 else 2
+    # узлы восхождения, что дают обычные очки дерева героя: {id: N} (ascendancy.mark, данные игры)
+    tp = raw.get('ascTreePoints')
+    plan['ascTreePoints'] = ({k: v for k, v in tp.items() if isinstance(k, str) and is_int(v) and v > 0}
+                             if isinstance(tp, dict) else {})
     # Цели, что сменяют друг друга у одного носителя (предметы и статы периода слота, камни поддержки гнезда), — в порядке
     # замен (ladders.order: у слота — маршрута, у умения — самого плана): по нему ниже строятся лесенки «Игры»
     plan['goals'] = ladders.order(plan['goals'], plan['steps'])
@@ -2088,6 +2094,18 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # на карту, а не с нажатия, — программа должна пересчитать время в этот момент.
     recheck = None
     tree_taken = {}      # дерево: взятые сейчас узлы (id -> имя), в порядке взятия; без узлов восхождения
+    # Сколько взятых узлов дерева героя не съели обычного очка. Без свободного очка игра узел взять не даёт, кроме
+    # второго узла на очке набора оружия (подсказка окна дерева: «Одно очко умения для набора оружия можно вложить
+    # одновременно в два разных пассивных умения») — или узла за очко, которого лог не пишет. Какой узел в каком наборе,
+    # лог не пишет, поэтому считаем число: взят узел, когда свободных очков по счёту не было, — таких на один больше;
+    # снят узел, пока такие есть, — на один меньше (половина пары очка не возвращает). Так свободных очков по счёту
+    # никогда не больше, чем в игре, а когда герой вложил все очки — ровно как в игре.
+    tree_riders = 0
+    # Узлы восхождения, что дают обычное очко дерева героя (plan.ascTreePoints): взят такой узел — очков дерева больше.
+    asc_tree_points = plan.get('ascTreePoints') or {}
+
+    def asc_bonus():
+        return sum(asc_tree_points.get(i, 0) for i in asc_taken)
     atlas_taken = {}     # дерево атласа: взятые сейчас узлы (id -> имя), в порядке взятия
     asc_taken = {}       # восхождение: взятые сейчас узлы (id -> когда взят), в порядке взятия
     asc_names = {}       # их названия, как их назвал лог (словами клиента игрока)
@@ -2242,15 +2260,26 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                     atlas_taken.pop(e['id'], None)
             elif not e['id'].startswith(ASCENDANCY_NODE):
                 if e['op'] == 'take':
-                    # повторный клик по взятому узлу — назначение набору оружия: узел уже в дереве
+                    # Свободного обычного очка нет, а узел взят: он без своего очка (tree_riders). Так судим, только
+                    # когда весь путь героя в этом забеге (забег начался с нового героя, чужих уровней в нём нет):
+                    # иначе узлов, взятых до лога, программа не знает.
+                    if (e['id'] not in tree_taken and run.started and stranger is None
+                            and max(0, hero_level - 1) + tree_points + asc_bonus() <= len(tree_taken) - tree_riders):
+                        tree_riders += 1
+                    # повторный «взят» уже взятого узла счёт не меняет: узел уже в дереве
                     tree_taken.setdefault(e['id'], e.get('name') or e['id'])
                 else:
+                    if e['id'] in tree_taken and tree_riders:
+                        tree_riders -= 1
                     tree_taken.pop(e['id'], None)
                 tree_moves += 1
             else:
                 # узел восхождения: своё дерево и свои очки; взятый узел даёт своё умение (ascGrants плана)
                 if e['op'] == 'take':
                     asc_node = e['id']
+                    if e['id'] not in asc_taken and asc_tree_points.get(e['id']):
+                        # узел даёт обычное очко дерева («Очко пассивных умений»): новое очко — как новый уровень
+                        gain_at = e['ts']
                     asc_taken.setdefault(e['id'], e['ts'])
                     asc_names[e['id']] = e.get('name') or e['id']
                 else:
@@ -2292,8 +2321,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # полный порядок узлов от старта класса. Какая версия действует на шаге, говорит этап билда
     # (buildstage). Что взято, известно из лога. Очередь — узлы версии, которых ещё нет, по порядку;
     # лишние — взятые узлы, которых в версии нет (после смены версии их снимают). Свободные очки: уровень
-    # героя минус один, плюс очки из наград, минус взятые узлы. Очки набора оружия сюда не входят, поэтому
-    # узел, взятый за них, свободных очков не прибавляет и не отнимает ниже нуля.
+    # героя минус один, плюс очки из наград и с узлов восхождения («Очко пассивных умений»), минус взятые узлы —
+    # кроме взятых без своего очка (tree_riders: вторые
+    # узлы на очках наборов оружия). Очки набора оружия своих очков не добавляют: одно обычное очко становится двумя
+    # узлами — в наборе I и в наборе II.
     def node_name(n):
         """Название узла из плана. Данные игры пишут часть названий с разметкой ссылок («[Jewel] Socket»):
         на странице она не нужна."""
@@ -2341,7 +2372,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         tree_view = {
             'phase': (phase.get('name') or phase['id']) if phase else None,
             'total': len(order) - len(gone), 'taken': len(order) - len(gone) - len(queue) - len(held),
-            'free': max(0, max(0, hero_level - 1) + tree_points - len(tree_taken)),
+            'free': max(0, max(0, hero_level - 1) + tree_points + asc_bonus() - (len(tree_taken) - tree_riders)),
             # когда герой последний раз получил очки (новый уровень, награда «+N очков»): от этого времени страница
             # полминуты показывает окно — сколько очков свободно и какие узлы плана взять за них. Возврат очка
             # за снятый узел — не получение: времени не меняет
@@ -2717,6 +2748,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     worn_now = {sid: worn_mem[spot] for sid, spot in worn_at.items()}
     # обереги — по ячейкам (flaskplaces): {N: запись}; цель-оберег закрывает тот, что надет в любой ячейке (charm_fit)
     charm_cells = flaskplaces.worn_cells(worn_mem)
+    # монеты Просперо — так же, по ячейкам (coins): цель-монета закрыта монетой с её суффиксом в любой ячейке (coin_fit)
+    coin_cells = coins.worn_cells(worn_mem)
     links = slotwear.linked(plan)
     # цели одного и того же предмета, названного в нескольких периодах: {цель: все цели этого предмета}
     same = {}
@@ -2852,6 +2885,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             return False
         if g['slot'] == flaskplaces.CHARMS:
             return g['id'] in charm_fit
+        if g['slot'] == coins.ID:
+            return g['id'] in coin_fit
         item = (worn_now.get(g['slot']) or {}).get('item')
         return bool(item) and slotwear.fits(g, item)
 
@@ -2860,6 +2895,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                         and use_phase(g) == 'now'),
                        key=lambda g: (step_idx.get(g.get('need'), len(steps)), goal_order.get(g['id'], 0)))
     charm_fit = flaskplaces.assign(charm_now, charm_cells, slotwear.fits)
+    # монеты — то же: цели периода, что в ходу, по сроку; какая монета в ячейке закрывает какую (по суффиксу: coins.fits)
+    coin_now = sorted((g for g in goals if coins.is_goal(g) and use_phase(g) == 'now'),
+                      key=lambda g: (step_idx.get(g.get('need'), len(steps)), goal_order.get(g['id'], 0)))
+    coin_fit = coins.assign(coin_now, coin_cells)
 
     # --- носители и их части -------------------------------------------------
     # Носитель — слот предмета или умение. В слоте лежит база (самострел, скипетр) и живут
@@ -2869,7 +2908,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # или надетая более поздняя ступень закрывает ранние, но только в своей лесенке: найденный
     # в запас скипетр не закрывает самострелы, суффикс не закрывает префикс.
     def chain_key(g):
-        if g.get('slot') == flaskplaces.CHARMS and not g.get('part'):
+        if g.get('slot') in (flaskplaces.CHARMS, coins.ID) and not g.get('part'):
             # обереги периода носят вместе, каждый в своей ячейке: у каждого своя лесенка (поздний не закрывает ранний)
             return ('slot', g['slot'], line_of(g), None, g['id'])
         if g.get('slot'):
@@ -3750,8 +3789,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # Плитки слотов показывают то, что план ждёт в них сейчас. Рюкзака (запаса вещей на смену) нет: вещь будущего
     # периода — цель «позже» на своём шаге. Запас — только умения, которые придут позже (после вознесения), по шагам.
     # обереги — ячейками (charms ниже): плитки и строки слота у них нет
-    slot_views = [tile_view(s, base_goals(s['id'])) for s in slots if s['id'] != flaskplaces.CHARMS]
-    holders = [r for r in (slot_row(s) for s in slots if s['id'] != flaskplaces.CHARMS) if r]
+    slot_views = [tile_view(s, base_goals(s['id'])) for s in slots if s['id'] not in (flaskplaces.CHARMS, coins.ID)]
+    holders = [r for r in (slot_row(s) for s in slots if s['id'] not in (flaskplaces.CHARMS, coins.ID)) if r]
     stash_views = []
     for ln in line_order:
         if step_idx[ln] <= p_now:
@@ -4189,6 +4228,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # плитки ячеек собирает server (ячейки героя — от надетого и модели героя)
         'charms': {'goals': [gview(g) for g in charm_now], 'fit': charm_fit,
                    'cells': {n: {'at': e.get('at')} for n, e in charm_cells.items()}},
+        # монеты Просперо: цели периода, что в ходу, и какая монета закрывает какую цель (coins.assign); плитки ячеек —
+        # server (_coin_view: ячейки героя — по взятому узлу восхождения)
+        'coins': {'goals': [gview(g) for g in coin_now], 'fit': coin_fit,
+                  'cells': {n: {'at': e.get('at')} for n, e in coin_cells.items()}},
         # запас: умения, которые войдут в ход позже, — по шагам, с которых их возьмут
         'stash': stash_views,
         'retired': retired,

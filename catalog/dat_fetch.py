@@ -17,7 +17,9 @@
 3. Схема таблиц (dat-schema; тот же файл, что берёт pathofexile-dat): каждая таблица и каждый столбец из
    catalog/extra/dat-export.json в ней есть — иначе отказ (код 3) до загрузки файлов игры.
 4. pathofexile-dat: индекс и пакеты с patch-poe2.poecdn.com/<версия>/Bundles2 (кэш — в рабочей папке: повтор их заново
-   не качает), таблицы на 10 языках, файлы игры и сами файлы таблиц. Программе выгрузки подаётся проверенная схема.
+   не качает), таблицы на 11 языках, файлы игры и сами файлы таблиц. Программе выгрузки подаётся проверенная схема.
+   Языки, которых программа выгрузки не знает (EXTRA_LANGS — турецкий: у игры он с 1.0, у pathofexile-dat 16.0.1 его
+   нет), дописываются в её список языков при запуске; их таблиц после выгрузки нет — отказ.
 5. Ширина строки каждой таблицы по схеме = ширине строки в файле игры. Нет — схема ещё не догнала патч: pathofexile-dat
    этого не замечает и читает столбцы со сдвигом. Код 4 и какие таблицы — повторить позже (dat-schema правят от часа до
    суток после выхода); --accept-width ТАБЛИЦА[,…] — принять, посмотрев глазами.
@@ -30,8 +32,9 @@
 Из установленного клиента, без загрузки: --steam <папка игры> --patch <версия>. Программа выгрузки читает те же файлы с
 диска (её режим «steam»), остальной порядок тот же: схема, ширина строк, упаковка, проверки. Версию называет вызов — сам
 клиент её не называет, сервер обновлений не спрашивается; в dat/SOURCE.txt пишутся размер и время записи индекса
-пакетов клиента. Файлы игры не качаются; схема таблиц (~2,7 МБ) и здесь берётся свежая. Рабочую папку с Node и пакетом
-лучше оставлять (--keep). Так таблицы берутся после правки игры (хотфикса), когда клиент уже обновился.
+пакетов клиента. Файлы игры не качаются; схема таблиц (~2,7 МБ) и здесь берётся свежая — или из сохранённого файла
+(--schema ФАЙЛ: та же схема, что у прежней выгрузки этой версии, — тогда без загрузки вовсе). Рабочую папку с Node и
+пакетом лучше оставлять (--keep). Так таблицы берутся после правки игры (хотфикса), когда клиент уже обновился.
 Загрузки: Node ~41 МБ (если его нет), npm-пакеты ~0,3 МБ, схема ~2,5 МБ, индекс ~115 МБ, пакеты игры ~300 МБ.
 Коды выхода: 0 — готово (или уже выгружено); 2 — неверный вызов; 3 — отказ; 4 — данных ещё нет (версия, схема).
 """
@@ -119,8 +122,44 @@ try {
 } catch (e) {
   console.log(`Sprite list guard is not set: ${e && e.message}`);
 }
+// Языки клиента, которых нет в списке языков PoE2 у pathofexile-dat (16.0.1 знает десять; турецкий у игры — с 1.0):
+// дописываются в конец этого списка, когда модуль выгрузки таблиц загружается (английский остаётся первым — он подставляется
+// там, где таблицы на языке нет). Язык там уже есть (новая версия пакета) — не трогается. Не вышло — строка в журнале,
+// а catalog/dat_fetch.py, не найдя таблиц этого языка, откажет.
+const EXTRA_LANGS = __EXTRA_LANGS__;
+if (EXTRA_LANGS.length) {
+  try {
+    const { registerHooks } = await import('node:module');
+    registerHooks({
+      load(url, context, nextLoad) {
+        const done = nextLoad(url, context);
+        if (!String(url).endsWith('/cli/export-tables.js')) return done;
+        let src = typeof done.source === 'string' ? done.source : new TextDecoder().decode(done.source);
+        const start = src.indexOf('const TRANSLATIONS_POE2 = [');
+        const end = start < 0 ? -1 : src.indexOf('];', start);
+        if (end < 0) {
+          console.log(`Extra languages are not set: no list of PoE2 languages in ${url}`);
+          return done;
+        }
+        const add = EXTRA_LANGS.filter(l => !src.slice(start, end).includes(`'${l.name}'`));
+        if (!add.length) return done;
+        let head = src.slice(0, end).trimEnd();
+        if (head.endsWith(',')) head = head.slice(0, -1);
+        src = head + add.map(l => `,\n    { name: ${JSON.stringify(l.name)}, path: ${JSON.stringify(l.path)} }`).join('')
+          + '\n' + src.slice(end);
+        console.log(`Extra languages: ${add.map(l => l.name).join(', ')}`);
+        return { ...done, source: src };
+      }
+    });
+  } catch (e) {
+    console.log(`Extra languages are not set: ${e && e.message}`);
+  }
+}
 await import(pathToFileURL(cli).href);
 '''
+# Языки клиента, которых pathofexile-dat не знает: имя папки таблиц (как у программы выгрузки) и путь таблиц в игре.
+# Код языка — catalog/dat_pack.py (LANGS).
+EXTRA_LANGS = (('Turkish', 'Data/Balance/Turkish'),)
 # размер в байтах столбца строки таблицы (pathofexile-dat: dat/header.js, dat/reader.js)
 TYPE_SIZE = {'bool': 1, 'string': 8, 'row': 8, 'foreignrow': 16, 'i16': 2, 'u16': 2, 'i32': 4, 'u32': 4, 'f32': 4,
              'enumrow': 4}
@@ -501,7 +540,8 @@ def run_export(node, cli, schema_path, export, log, popen=subprocess.Popen, time
     """pathofexile-dat в папке export (там config.json): вывод — в log, на экран — главное. Загрузки у него без
     тайм-аута: не уложился в timeout секунд — процесс снимается. -> (код, пакетов скачано)."""
     runner = Path(export).parent / 'run-export.mjs'
-    runner.write_text(RUNNER, encoding='utf-8')
+    runner.write_text(RUNNER.replace('__EXTRA_LANGS__', json.dumps([{'name': n, 'path': p} for n, p in EXTRA_LANGS])),
+                      encoding='utf-8')
     bundles = 0
     with open(log, 'w', encoding='utf-8') as fh:
         proc = popen([str(node), str(runner), str(cli), str(schema_path)], cwd=str(export), stdout=subprocess.PIPE,
@@ -524,7 +564,7 @@ def run_export(node, cli, schema_path, export, log, popen=subprocess.Popen, time
                         say('   … скачано пакетов: %d' % bundles)
                         last = time.time()
                 elif line.startswith(('Loading bundles index', 'Loading schema', 'Creating new bundle cache',
-                                      'Sprite list')) \
+                                      'Sprite list', 'Extra languages')) \
                         or RE_TROUBLE.search(line):
                     say('   %s' % line.rstrip())
             code = proc.wait()
@@ -600,11 +640,20 @@ def prepare_tools(args, work, timing, got):
     t = time.time()
     url, fmt = schema_source(Path(work) / 'pkg')
     path = Path(work) / 'schema.min.json'
-    req = urllib.request.Request(url, headers={'User-Agent': AGENT})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        body = r.read()
+    if getattr(args, 'schema', None):
+        # схема из сохранённого файла (той же выгрузки прежде) — без загрузки
+        try:
+            body = Path(args.schema).read_bytes()
+        except OSError as e:
+            raise Refused('схему таблиц не прочитать (--schema): %s' % e, USAGE)
+        got['schema'] = 0
+        url = str(args.schema)
+    else:
+        req = urllib.request.Request(url, headers={'User-Agent': AGENT})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            body = r.read()
+        got['schema'] = len(body)
     path.write_bytes(body)
-    got['schema'] = len(body)
     try:
         schema = json.loads(body.decode('utf-8'))
     except ValueError:
@@ -614,7 +663,9 @@ def prepare_tools(args, work, timing, got):
     if found:
         raise Refused('Схема таблиц не подходит к catalog/extra/dat-export.json (%s):\n  %s' % (
             schema_note(schema, body), '\n  '.join(found)))
-    say('== схема: %s; таблиц %d — все столбцы на месте' % (schema_note(schema, body), len(widths)))
+    say('== схема: %s%s; таблиц %d — все столбцы на месте' % (
+        schema_note(schema, body), ' (из файла %s, без загрузки)' % url if getattr(args, 'schema', None) else '',
+        len(widths)))
     return node, cli, versions, schema, body, path, widths
 
 
@@ -691,6 +742,11 @@ def fetch(args, root, timing):
     lost = [tab['name'] for tab in spec['tables'] if not (export / 'tables' / 'English' / (tab['name'] + '.json')).is_file()]
     if lost:
         raise Refused('pathofexile-dat не выгрузил таблицы %s' % ', '.join(lost))
+    # языки, которых программа выгрузки сама не знает (EXTRA_LANGS): их таблиц нет — дописать язык в её список не вышло
+    lost = [name for name, _ in EXTRA_LANGS if not (export / 'tables' / name).is_dir()]
+    if lost:
+        raise Refused('pathofexile-dat не выгрузил таблицы на языке %s: дописать язык в его список не вышло (строка '
+                      '«Extra languages» в %s)' % (', '.join(lost), work / 'export.log'))
     accept = {x for x in (args.accept_width or '').split(',') if x}
     shifted = check_widths(export / 'files', widths)
     taken = [s for s in shifted if s[0] in accept]
@@ -726,8 +782,9 @@ def fetch(args, root, timing):
             'Версия патча: %s.' % ('; '.join(['%s — %s' % kv for kv in answers.items()] + notes)),
             'Программа выгрузки: %s, Node.js %s.' % (', '.join('%s %s' % kv for kv in sorted(versions.items())),
                                                      'свой (--node)' if args.node else NODE_VERSION),
-            'Схема таблиц: %s; ширина строки по схеме совпала с файлом игры у %d из %d таблиц%s.' % (
-                schema_note(schema, body), len(widths) - len(taken), len(widths),
+            'Схема таблиц: %s%s; ширина строки по схеме совпала с файлом игры у %d из %d таблиц%s.' % (
+                schema_note(schema, body), ' (из сохранённого файла, без загрузки)' if getattr(args, 'schema', None) else '',
+                len(widths) - len(taken), len(widths),
                 '; принято вручную (--accept-width): %s' % ', '.join(n for n, _, _ in taken) if taken else ''),
             'Скачано с %s: индекс %d байт, пакетов %d, всего %d байт.' % (CDN % patch, got['index'], bundles, got['cdn'])]
     if steam is not None:
@@ -761,6 +818,7 @@ def main(argv=None):
     ap.add_argument('--clean', action='store_true', help='удалить рабочую папку и выйти')
     ap.add_argument('--node', help='свой node (иначе — архив nodejs.org в рабочей папке)')
     ap.add_argument('--dat-version', default=DAT_VERSION, help='версия pathofexile-dat (по умолчанию %(default)s; latest)')
+    ap.add_argument('--schema', help='схема таблиц из сохранённого файла (иначе — свежая dat-schema из сети)')
     ap.add_argument('--accept-width', help='таблицы, у которых несовпадение ширины строки принять (через запятую)')
     ap.add_argument('--root', help='папка проекта (для проверок)')
     args = ap.parse_args(argv)

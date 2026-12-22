@@ -10,7 +10,8 @@
   "ja": "ユニークマップ",
   "ko": "고유 지도",
   "pt": "Mapa Único",
-  "th": "แผนที่ยูนิค"
+  "th": "แผนที่ยูนิค",
+  "tr": "Eşsiz Harita"
  },
  "biomes": [
   {
@@ -27,7 +28,8 @@
     "ja": "水",
     "ko": "물",
     "pt": "Água",
-    "th": "สายน้ำ"
+    "th": "สายน้ำ",
+    "tr": "Su"
    }
   },
   {
@@ -44,7 +46,8 @@
     "ja": "山",
     "ko": "산",
     "pt": "Montanha",
-    "th": "ภูเขา"
+    "th": "ภูเขา",
+    "tr": "Dağ"
    }
   },
   {
@@ -61,7 +64,8 @@
     "ja": "草原",
     "ko": "풀",
     "pt": "Relva",
-    "th": "หญ้า"
+    "th": "หญ้า",
+    "tr": "Çayır"
    }
   },
   {
@@ -78,7 +82,8 @@
     "ja": "森",
     "ko": "숲",
     "pt": "Floresta",
-    "th": "ป่า"
+    "th": "ป่า",
+    "tr": "Orman"
    }
   },
   {
@@ -95,7 +100,8 @@
     "ja": "沼",
     "ko": "늪",
     "pt": "Pântano",
-    "th": "หนองน้ำ"
+    "th": "หนองน้ำ",
+    "tr": "Bataklık"
    }
   },
   {
@@ -112,7 +118,8 @@
     "ja": "砂漠",
     "ko": "사막",
     "pt": "Deserto",
-    "th": "ทะเลทราย"
+    "th": "ทะเลทราย",
+    "tr": "Çöl"
    }
   },
   {
@@ -129,7 +136,8 @@
     "ja": "海",
     "ko": "해양",
     "pt": "Oceano",
-    "th": "มหาสมุทร"
+    "th": "มหาสมุทร",
+    "tr": "Okyanus"
    }
   },
   {
@@ -146,7 +154,8 @@
     "ja": "島",
     "ko": "섬",
     "pt": "Ilha",
-    "th": "เกาะ"
+    "th": "เกาะ",
+    "tr": "Ada"
    }
   },
   {
@@ -163,7 +172,8 @@
     "ja": "エゾマイトの都市",
     "ko": "에조미어 도시",
     "pt": "Cidade Ezomyta",
-    "th": "นครเอโซไมต์"
+    "th": "นครเอโซไมต์",
+    "tr": "Ezomit Şehri"
    }
   },
   {
@@ -180,7 +190,8 @@
     "ja": "ファリドゥンの都市",
     "ko": "파리둔 도시",
     "pt": "Cidade Faridun",
-    "th": "นครฟาริดัน"
+    "th": "นครฟาริดัน",
+    "tr": "Faridun Şehri"
    }
   },
   {
@@ -197,7 +208,8 @@
     "ja": "ヴァールの都市",
     "ko": "바알 도시",
     "pt": "Cidade Vaal",
-    "th": "นครวาล์"
+    "th": "นครวาล์",
+    "tr": "Vaal Şehri"
    }
   },
   {
@@ -214,7 +226,8 @@
     "ja": "ブリーチの砦",
     "ko": "균열 요새",
     "pt": "Fortaleza da Fenda",
-    "th": "ฐานที่มั่นบรีช"
+    "th": "ฐานที่มั่นบรีช",
+    "tr": "Yarık Karargâhı"
    }
   }
  ],
@@ -233,7 +246,8 @@
     "ja": "ハイヴコロニー",
     "ko": "벌레집 군락지",
     "pt": "Colônia da Colmeia",
-    "th": "อาณานิคมรวงรัง"
+    "th": "อาณานิคมรวงรัง",
+    "tr": "Kovan Kolonisi"
    },
    "biomes": [
     "BreachCity"
@@ -249,7 +263,8 @@
       "ja": "トゥルだったもの",
       "ko": "툴이었던 그것",
       "pt": "Aquilo que foi Tul",
-      "th": "มันผู้เคยเป็นทุล"
+      "th": "มันผู้เคยเป็นทุล",
+      "tr": "Bir Zamanlar Tul Olan Şey"
      }
     },
     {
@@ -262,7 +277,8 @@
       "ja": "エッシュだったもの",
       "ko": "에쉬였던 그것",
       "pt": "Aquilo que foi Esh",
-      "th": "มันผู้เคยเป็นเอ็ช"
+      "th": "มันผู้เคยเป็นเอ็ช",
+      "tr": "Bir Zamanlar Esh Olan Şey"
      }
     }
    ],
@@ -283,7 +299,8 @@
     "ja": "アカデミー",
     "ko": "학술원",
     "pt": "Academia",
-    "th": "Academy"
+    "th": "Academy",
+    "tr": "Epitaph"
    },
    "biomes": [
     "Grass",
@@ -313,7 +330,8 @@
     "ja": "高山の尾根",
     "ko": "고산지대 산등성이",
     "pt": "Monte Alpino",
-    "th": "Alpine Ridge"
+    "th": "Alpine Ridge",
+    "tr": "Alp Sırtı"
    },
    "biomes": [
     "Mountain",
@@ -344,7 +362,8 @@
     "ja": "円形劇場",
     "ko": "원형 극장",
     "pt": "Anfiteatro",
-    "th": "Amphitheatre"
+    "th": "Amphitheatre",
+    "tr": "Amfitiyatro"
    },
    "biomes": [
     "Grass",
@@ -374,7 +393,8 @@
     "ja": "記録保管庫",
     "ko": "서고",
     "pt": "Arquivo",
-    "th": "Archives"
+    "th": "Archives",
+    "tr": "Arşiv"
    },
    "biomes": [
     "Mountain",
@@ -406,7 +426,8 @@
     "ja": "乾燥平原",
     "ko": "메마른 평야",
     "pt": "Planícies Áridas",
-    "th": "Arid Plains"
+    "th": "Arid Plains",
+    "tr": "Kurak Düzlükler"
    },
    "biomes": [
     "Desert",
@@ -437,7 +458,8 @@
     "ja": "降灰原",
     "ko": "재의 땅",
     "pt": "Terras Queimadas",
-    "th": "Ashlands"
+    "th": "Ashlands",
+    "tr": "Kül Toprakları"
    },
    "biomes": [
     "Desert",
@@ -465,7 +487,8 @@
     "ja": "アサイラム",
     "ko": "보호소",
     "pt": "Asilo",
-    "th": "Asylum"
+    "th": "Asylum",
+    "tr": "İltica"
    },
    "biomes": [
     "Mountain",
@@ -498,7 +521,8 @@
     "ja": "予兆",
     "ko": "점술",
     "pt": "Augúrio",
-    "th": "Augury"
+    "th": "Augury",
+    "tr": "Kehanet"
    },
    "biomes": [
     "Grass",
@@ -527,7 +551,8 @@
     "ja": "アズメリ山脈",
     "ko": "아즈메리 산맥",
     "pt": "Cordilheiras Azmerianas",
-    "th": "Azmerian Ranges"
+    "th": "Azmerian Ranges",
+    "tr": "Azmeri Sıradağları"
    },
    "biomes": [
     "Mountain",
@@ -555,7 +580,8 @@
     "ja": "引き波",
     "ko": "역류",
     "pt": "Retrofluxo",
-    "th": "Backwash"
+    "th": "Backwash",
+    "tr": "Geri Akıntı"
    },
    "biomes": [
     "Forest",
@@ -585,7 +611,8 @@
     "ja": "監獄",
     "ko": "방어탑",
     "pt": "Bastilha",
-    "th": "Bastille"
+    "th": "Bastille",
+    "tr": "Hapishane"
    },
    "biomes": [
     "Grass",
@@ -615,7 +642,8 @@
     "ja": "バザー",
     "ko": "장터",
     "pt": "Bazar",
-    "th": "Bazaar"
+    "th": "Bazaar",
+    "tr": "Pazar"
    },
    "biomes": [
     "VaalCity"
@@ -642,7 +670,8 @@
     "ja": "コロニー",
     "ko": "군락지",
     "pt": "Colônia",
-    "th": "Colony"
+    "th": "Colony",
+    "tr": "Koloni"
    },
    "biomes": [
     "Water",
@@ -671,7 +700,8 @@
     "ja": "ブラッドウッド",
     "ko": "피숲",
     "pt": "Bosque Sangrento",
-    "th": "Bloodwood"
+    "th": "Bloodwood",
+    "tr": "Kanormanı"
    },
    "biomes": [
     "Forest",
@@ -700,7 +730,8 @@
     "ja": "花咲く野原",
     "ko": "꽃피는 들판",
     "pt": "Campos Floridos",
-    "th": "Blooming Field"
+    "th": "Blooming Field",
+    "tr": "Çiçeklenen Tarla"
    },
    "biomes": [
     "Grass",
@@ -729,7 +760,8 @@
     "ja": "絶壁",
     "ko": "절벽",
     "pt": "Penhasco",
-    "th": "Bluff"
+    "th": "Bluff",
+    "tr": "Falez"
    },
    "biomes": [
     "Grass",
@@ -757,7 +789,8 @@
     "ja": "埋葬の沼",
     "ko": "매장용 습지대",
     "pt": "Pântano Fúnebre",
-    "th": "Burial Bog"
+    "th": "Burial Bog",
+    "tr": "Mezar Bataklığı"
    },
    "biomes": [
     "Swamp",
@@ -785,7 +818,8 @@
     "ja": "キャバレー",
     "ko": "카바레",
     "pt": "Cabaré",
-    "th": "Cabaret"
+    "th": "Cabaret",
+    "tr": "Kabare"
    },
    "biomes": [
     "Grass",
@@ -814,7 +848,8 @@
     "ja": "カルデラ",
     "ko": "칼데라",
     "pt": "Caldeira",
-    "th": "Caldera"
+    "th": "Caldera",
+    "tr": "Kaldera"
    },
    "biomes": [
     "Water",
@@ -843,7 +878,8 @@
     "ja": "渓谷",
     "ko": "협곡",
     "pt": "Cânion",
-    "th": "Canyon"
+    "th": "Canyon",
+    "tr": "Kanyon"
    },
    "biomes": [
     "Mountain",
@@ -872,7 +908,8 @@
     "ja": "カタコンベ",
     "ko": "지하 묘지",
     "pt": "Catacumbas",
-    "th": "Catacombs"
+    "th": "Catacombs",
+    "tr": "Katakomp"
    },
    "biomes": [
     "Mountain",
@@ -894,7 +931,8 @@
       "ja": "ブライトの核",
       "ko": "역병의 핵",
       "pt": "Núcleo da Infestação",
-      "th": "แก่นแห่งไบล์ท"
+      "th": "แก่นแห่งไบล์ท",
+      "tr": "Core of the Blight"
      }
     }
    ],
@@ -915,7 +953,8 @@
     "ja": "神聖な貯水池",
     "ko": "성스러운 저수지",
     "pt": "Reservatório Sagrado",
-    "th": "Sacred Reservoir"
+    "th": "Sacred Reservoir",
+    "tr": "Kutsal Rezervuar"
    },
    "biomes": [
     "Desert"
@@ -942,7 +981,8 @@
     "ja": "セノーテ",
     "ko": "세노테",
     "pt": "Cenotal",
-    "th": "Cenotes"
+    "th": "Cenotes",
+    "tr": "Kireç Kuyuları"
    },
    "biomes": [
     "Mountain",
@@ -972,7 +1012,8 @@
     "ja": "水路",
     "ko": "물길",
     "pt": "Canal",
-    "th": "Channel"
+    "th": "Channel",
+    "tr": "Kanal"
    },
    "biomes": [
     "Desert",
@@ -1000,7 +1041,8 @@
     "ja": "谷間",
     "ko": "절벽길",
     "pt": "Precipício",
-    "th": "Chasm"
+    "th": "Chasm",
+    "tr": "Uçurum"
    },
    "biomes": [
     "Water",
@@ -1030,7 +1072,8 @@
     "ja": "城館",
     "ko": "대저택",
     "pt": "Paço",
-    "th": "Chateau"
+    "th": "Chateau",
+    "tr": "Şato"
    },
    "biomes": [
     "Forest",
@@ -1055,7 +1098,8 @@
     "ja": "サーキット",
     "ko": "회로",
     "pt": "Circuito",
-    "th": "Circuit"
+    "th": "Circuit",
+    "tr": "Devre"
    },
    "biomes": [
     "Grass",
@@ -1085,7 +1129,8 @@
     "ja": "断崖",
     "ko": "낭떠러지",
     "pt": "Encosta",
-    "th": "Cliffside"
+    "th": "Cliffside",
+    "tr": "Yamaç"
    },
    "biomes": [
     "Water",
@@ -1114,7 +1159,8 @@
     "ja": "回廊",
     "ko": "회랑",
     "pt": "Claustro",
-    "th": "Cloister"
+    "th": "Cloister",
+    "tr": "Manastır"
    },
    "biomes": [
     "Grass",
@@ -1144,7 +1190,8 @@
     "ja": "小川",
     "ko": "개울",
     "pt": "Riacho",
-    "th": "Creek"
+    "th": "Creek",
+    "tr": "Dere"
    },
    "biomes": [
     "Forest",
@@ -1173,7 +1220,8 @@
     "ja": "深紅の岸",
     "ko": "붉은 물가",
     "pt": "Praias Vermelhas",
-    "th": "Crimson Shores"
+    "th": "Crimson Shores",
+    "tr": "Kızıl Kıyılar"
    },
    "biomes": [
     "Water",
@@ -1201,7 +1249,8 @@
     "ja": "渡し場",
     "ko": "교차로",
     "pt": "Cruzamento",
-    "th": "Crossing"
+    "th": "Crossing",
+    "tr": "Geçit"
    },
    "biomes": [
     "Grass",
@@ -1229,7 +1278,8 @@
     "ja": "地下納骨堂",
     "ko": "묘실",
     "pt": "Cripta",
-    "th": "Crypt"
+    "th": "Crypt",
+    "tr": "Mahzen Mezarı"
    },
    "biomes": [
     "Grass",
@@ -1257,7 +1307,8 @@
     "ja": "腐敗",
     "ko": "부패",
     "pt": "Podridão",
-    "th": "Decay"
+    "th": "Decay",
+    "tr": "Çürüme"
    },
    "biomes": [
     "Grass",
@@ -1288,7 +1339,8 @@
     "ja": "伐り尽くされた森",
     "ko": "벌채지",
     "pt": "Desmatamento",
-    "th": "Deforestation"
+    "th": "Deforestation",
+    "tr": "Ormansızlaşma"
    },
    "biomes": [
     "Forest",
@@ -1317,7 +1369,8 @@
     "ja": "廃屋敷",
     "ko": "방치된 저택",
     "pt": "Mansão Abandonada",
-    "th": "Derelict Mansion"
+    "th": "Derelict Mansion",
+    "tr": "Terk Edilmiş Malikâne"
    },
    "biomes": [
     "Grass",
@@ -1349,7 +1402,8 @@
     "ja": "荒涼地",
     "ko": "인적 없는",
     "pt": "Desértico",
-    "th": "Deserted"
+    "th": "Deserted",
+    "tr": "Issız"
    },
    "biomes": [
     "Desert",
@@ -1377,7 +1431,8 @@
     "ja": "神聖な山頂",
     "ko": "신성한 고원",
     "pt": "Alturas Divinas",
-    "th": "Divine Heights"
+    "th": "Divine Heights",
+    "tr": "İlahi Tepeler"
    },
    "biomes": [
     "Mountain"
@@ -1404,7 +1459,8 @@
     "ja": "ドック",
     "ko": "항구",
     "pt": "Docas",
-    "th": "Docks"
+    "th": "Docks",
+    "tr": "Liman"
    },
    "biomes": [
     "Water",
@@ -1434,7 +1490,8 @@
     "ja": "ドーム",
     "ko": "돔",
     "pt": "Domo",
-    "th": "Domes"
+    "th": "Domes",
+    "tr": "Kubbe"
    },
    "biomes": [
     "Grass",
@@ -1462,7 +1519,8 @@
     "ja": "居住区",
     "ko": "주거지",
     "pt": "Domicílio",
-    "th": "Domicile"
+    "th": "Domicile",
+    "tr": "İkametgâh"
    },
    "biomes": [
     "Forest",
@@ -1490,7 +1548,8 @@
     "ja": "碑文",
     "ko": "비문",
     "pt": "Epitáfio",
-    "th": "Epitaph"
+    "th": "Epitaph",
+    "tr": "Mezar Yazıtı"
    },
    "biomes": [
     "Mountain",
@@ -1519,7 +1578,8 @@
     "ja": "発掘現場",
     "ko": "발굴 현장",
     "pt": "Escavação",
-    "th": "Digsite"
+    "th": "Digsite",
+    "tr": "Kazı Alanı"
    },
    "biomes": [
     "Grass",
@@ -1549,7 +1609,8 @@
     "ja": "漂流物",
     "ko": "표류물",
     "pt": "Destroços à Deriva",
-    "th": "Flotsam"
+    "th": "Flotsam",
+    "tr": "Gemi Enkazı"
    },
    "biomes": [
     "Water",
@@ -1581,7 +1642,8 @@
     "ja": "鍜治炉",
     "ko": "대장간",
     "pt": "Forja",
-    "th": "Forge"
+    "th": "Forge",
+    "tr": "Dövme Ocağı"
    },
    "biomes": [
     "Mountain",
@@ -1609,7 +1671,8 @@
     "ja": "要塞",
     "ko": "요새",
     "pt": "Fortaleza",
-    "th": "Fortress"
+    "th": "Fortress",
+    "tr": "Kale"
    },
    "biomes": [
     "Desert",
@@ -1638,7 +1701,8 @@
     "ja": "凍った滝",
     "ko": "얼어붙은 폭포",
     "pt": "Cataratas Congeladas",
-    "th": "Frozen Falls"
+    "th": "Frozen Falls",
+    "tr": "Donmuş Şelale"
    },
    "biomes": [
     "Mountain",
@@ -1666,7 +1730,8 @@
     "ja": "ゲットー",
     "ko": "게토",
     "pt": "Gueto",
-    "th": "Ghetto"
+    "th": "Ghetto",
+    "tr": "Getto"
    },
    "biomes": [
     "Grass",
@@ -1695,7 +1760,8 @@
     "ja": "温室",
     "ko": "온실",
     "pt": "Estufa",
-    "th": "Greenhouse"
+    "th": "Greenhouse",
+    "tr": "Sera"
    },
    "biomes": [
     "Forest",
@@ -1723,7 +1789,8 @@
     "ja": "グリムヘブン",
     "ko": "그림헤이븐",
     "pt": "Abrigo Macabro",
-    "th": "Grimhaven"
+    "th": "Grimhaven",
+    "tr": "Kasvetli Liman"
    },
    "biomes": [
     "Grass",
@@ -1752,7 +1819,8 @@
     "ja": "岬",
     "ko": "갑",
     "pt": "Promontório",
-    "th": "Headland"
+    "th": "Headland",
+    "tr": "Burun"
    },
    "biomes": [
     "Mountain",
@@ -1783,7 +1851,8 @@
     "ja": "隠れ岩屋",
     "ko": "숨겨진 석굴",
     "pt": "Gruta Oculta",
-    "th": "Hidden Grotto"
+    "th": "Hidden Grotto",
+    "tr": "Saklı Mağara"
    },
    "biomes": [
     "Grass",
@@ -1813,7 +1882,8 @@
     "ja": "巣穴",
     "ko": "벌레집",
     "pt": "Colmeia",
-    "th": "Hive"
+    "th": "Hive",
+    "tr": "Kovan"
    },
    "biomes": [
     "Desert",
@@ -1841,7 +1911,8 @@
     "ja": "氷の洞窟",
     "ko": "얼음 동굴",
     "pt": "Caverna de Gelo",
-    "th": "Ice Cave"
+    "th": "Ice Cave",
+    "tr": "Buz Mağarası"
    },
    "biomes": [
     "Mountain",
@@ -1869,7 +1940,8 @@
     "ja": "業火",
     "ko": "지옥불",
     "pt": "Inferno",
-    "th": "Inferno"
+    "th": "Inferno",
+    "tr": "Cehennem"
    },
    "biomes": [
     "Forest"
@@ -1892,7 +1964,8 @@
     "ja": "王国のはずれ",
     "ko": "왕국의 가장자리",
     "pt": "Fronteira do Reino",
-    "th": "Kingdom's Edge"
+    "th": "Kingdom's Edge",
+    "tr": "Krallığın Kıyısı"
    },
    "biomes": [
     "Desert"
@@ -1919,7 +1992,8 @@
     "ja": "そびえる山頂",
     "ko": "높은 정상",
     "pt": "Cume Elevado",
-    "th": "Lofty Summit"
+    "th": "Lofty Summit",
+    "tr": "Yüce Zirve"
    },
    "biomes": [
     "Mountain",
@@ -1947,7 +2021,8 @@
     "ja": "失われた塔",
     "ko": "잃어버린 탑",
     "pt": "Torres Perdidas",
-    "th": "หอคอยสาบสูญ"
+    "th": "หอคอยสาบสูญ",
+    "tr": "Kayıp Kuleler"
    },
    "biomes": [
     "Forest",
@@ -1975,7 +2050,8 @@
     "ja": "漂着",
     "ko": "조난지",
     "pt": "Ilhado",
-    "th": "Marooned"
+    "th": "Marooned",
+    "tr": "Mahsur Kalmış"
    },
    "biomes": [
     "Water",
@@ -2003,7 +2079,8 @@
     "ja": "骨髄",
     "ko": "골수",
     "pt": "Medula",
-    "th": "Marrow"
+    "th": "Marrow",
+    "tr": "İlik"
    },
    "biomes": [
     "Grass",
@@ -2031,7 +2108,8 @@
     "ja": "地下広間",
     "ko": "능묘",
     "pt": "Cripta Subterrânea",
-    "th": "Undercroft"
+    "th": "Undercroft",
+    "tr": "Mausoleum"
    },
    "biomes": [
     "Mountain",
@@ -2050,7 +2128,8 @@
       "ja": "ブライトの核",
       "ko": "역병의 핵",
       "pt": "Núcleo da Infestação",
-      "th": "แก่นแห่งไบล์ท"
+      "th": "แก่นแห่งไบล์ท",
+      "tr": "Core of the Blight"
      }
     }
    ],
@@ -2071,7 +2150,8 @@
     "ja": "台地",
     "ko": "메사",
     "pt": "Mesa",
-    "th": "Mesa"
+    "th": "Mesa",
+    "tr": "Yassı Tepe"
    },
    "biomes": [
     "Desert",
@@ -2099,7 +2179,8 @@
     "ja": "メザニン",
     "ko": "중층",
     "pt": "Mezanino",
-    "th": "Mezzanine"
+    "th": "Mezzanine",
+    "tr": "Asma Kat"
    },
    "biomes": [
     "Mountain",
@@ -2128,7 +2209,8 @@
     "ja": "坑道",
     "ko": "갱도",
     "pt": "Poço de Mina",
-    "th": "Mineshaft"
+    "th": "Mineshaft",
+    "tr": "Maden Kuyusu"
    },
    "biomes": [
     "Mountain",
@@ -2158,7 +2240,8 @@
     "ja": "泥沼",
     "ko": "진창",
     "pt": "Lamaçal",
-    "th": "Mire"
+    "th": "Mire",
+    "tr": "Balçık"
    },
    "biomes": [
     "Forest",
@@ -2187,7 +2270,8 @@
     "ja": "石碑",
     "ko": "기념물",
     "pt": "O Monumento",
-    "th": "The Monument"
+    "th": "The Monument",
+    "tr": "Anıt"
    },
    "biomes": [
     "Grass",
@@ -2212,7 +2296,8 @@
     "ja": "霊安場",
     "ko": "시체 안치소",
     "pt": "Mortuário",
-    "th": "Mortuary"
+    "th": "Mortuary",
+    "tr": "Morg"
    },
    "biomes": [
     "Grass",
@@ -2240,7 +2325,8 @@
     "ja": "母祖の広間",
     "ko": "가모장의 전당",
     "pt": "Os Salões Matriarcais",
-    "th": "โถงมาตา"
+    "th": "โถงมาตา",
+    "tr": "Anaerki Salonları"
    },
    "biomes": [
     "Grass",
@@ -2273,7 +2359,8 @@
     "ja": "父祖の広間",
     "ko": "가부장의 전당",
     "pt": "Os Salões Patriarcais",
-    "th": "โถงปิตา"
+    "th": "โถงปิตา",
+    "tr": "Ataerki Salonları"
    },
    "biomes": [
     "Grass",
@@ -2306,7 +2393,8 @@
     "ja": "共同墓地",
     "ko": "매장지",
     "pt": "Necrópole",
-    "th": "Necropolis"
+    "th": "Necropolis",
+    "tr": "Nekropol"
    },
    "biomes": [
     "Forest",
@@ -2335,7 +2423,8 @@
     "ja": "オアシス",
     "ko": "오아시스",
     "pt": "Oásis",
-    "th": "Oasis"
+    "th": "Oasis",
+    "tr": "Vaha"
    },
    "biomes": [
     "Desert",
@@ -2364,7 +2453,8 @@
     "ja": "オルバラの渡り路",
     "ko": "오발라의 교차로",
     "pt": "Travessia de Orbala",
-    "th": "Orbala's Crossing"
+    "th": "Orbala's Crossing",
+    "tr": "Orbala Geçidi"
    },
    "biomes": [
     "Mountain",
@@ -2392,7 +2482,8 @@
     "ja": "豪華な広間",
     "ko": "화려한 석실",
     "pt": "Câmaras Ornadas",
-    "th": "Ornate Chambers"
+    "th": "Ornate Chambers",
+    "tr": "İşlemeli Odalar"
    },
    "biomes": [
     "Mountain",
@@ -2420,7 +2511,8 @@
     "ja": "辺境",
     "ko": "외곽 지역",
     "pt": "Terras Distantes",
-    "th": "Outlands"
+    "th": "Outlands",
+    "tr": "Dış Topraklar"
    },
    "biomes": [
     "FaridunCity"
@@ -2443,7 +2535,8 @@
     "ja": "鬱蒼地",
     "ko": "무성한 땅",
     "pt": "Vegetação Densa",
-    "th": "Overgrown"
+    "th": "Overgrown",
+    "tr": "Sarmaşık Kaplı"
    },
    "biomes": [
     "Forest",
@@ -2472,7 +2565,8 @@
     "ja": "高台",
     "ko": "조망지",
     "pt": "Mirante",
-    "th": "Overlook"
+    "th": "Overlook",
+    "tr": "Gözetleme"
    },
    "biomes": [
     "Grass",
@@ -2502,7 +2596,8 @@
     "ja": "刑務所",
     "ko": "교도소",
     "pt": "Penitenciária",
-    "th": "Penitentiary"
+    "th": "Penitentiary",
+    "tr": "Islahhane"
    },
    "biomes": [
     "Grass",
@@ -2532,7 +2627,8 @@
     "ja": "遺跡発掘場",
     "ko": "구덩이",
     "pt": "Fosso",
-    "th": "Pit"
+    "th": "Pit",
+    "tr": "Çukur"
    },
    "biomes": [
     "Mountain",
@@ -2563,7 +2659,8 @@
     "ja": "大農園",
     "ko": "플랜테이션",
     "pt": "Plantação",
-    "th": "Plantation"
+    "th": "Plantation",
+    "tr": "Plantasyon"
    },
    "biomes": [
     "Grass",
@@ -2592,7 +2689,8 @@
     "ja": "広場",
     "ko": "대광장",
     "pt": "Praça",
-    "th": "Plaza"
+    "th": "Plaza",
+    "tr": "Plaza"
    },
    "biomes": [
     "Grass",
@@ -2622,7 +2720,8 @@
     "ja": "港",
     "ko": "항만",
     "pt": "Porto",
-    "th": "Port"
+    "th": "Port",
+    "tr": "Liman"
    },
    "biomes": [
     "Water",
@@ -2652,7 +2751,8 @@
     "ja": "絶壁",
     "ko": "벼랑",
     "pt": "Precipício",
-    "th": "Precipice"
+    "th": "Precipice",
+    "tr": "Uçurum"
    },
    "biomes": [
     "Mountain",
@@ -2686,7 +2786,8 @@
     "ja": "先人の塔",
     "ko": "선도자 탑",
     "pt": "Torre Precursora",
-    "th": "หอคอยกลุ่มชนก่อนกาล"
+    "th": "หอคอยกลุ่มชนก่อนกาล",
+    "tr": "Öncü Kulesi"
    },
    "biomes": [
     "Mountain",
@@ -2723,7 +2824,8 @@
     "ja": "渓谷",
     "ko": "심곡",
     "pt": "Ravina",
-    "th": "Ravine"
+    "th": "Ravine",
+    "tr": "Vadi"
    },
    "biomes": [
     "Mountain",
@@ -2752,7 +2854,8 @@
     "ja": "焦土",
     "ko": "초토화된 들판",
     "pt": "Campos Arrasados",
-    "th": "Razed Fields"
+    "th": "Razed Fields",
+    "tr": "Yağmalanmış Tarlalar"
    },
    "biomes": [
     "Grass",
@@ -2783,7 +2886,8 @@
     "ja": "貯水池",
     "ko": "저수지",
     "pt": "Reservatório",
-    "th": "Reservoir"
+    "th": "Reservoir",
+    "tr": "Rezervuar"
    },
    "biomes": [
     "Forest",
@@ -2812,7 +2916,8 @@
     "ja": "リバーホールド",
     "ko": "강요새",
     "pt": "Forte do Rio",
-    "th": "Riverhold"
+    "th": "Riverhold",
+    "tr": "Nehir Kalesi"
    },
    "biomes": [
     "Grass",
@@ -2840,7 +2945,8 @@
     "ja": "川辺",
     "ko": "강변",
     "pt": "Ribeirão",
-    "th": "Riverside"
+    "th": "Riverside",
+    "tr": "Nehir Kıyısı"
    },
    "biomes": [
     "Forest",
@@ -2868,7 +2974,8 @@
     "ja": "潮だまり",
     "ko": "바위틈 웅덩이",
     "pt": "Lagoas Rochosas",
-    "th": "Rockpools"
+    "th": "Rockpools",
+    "tr": "Kaya Göletleri"
    },
    "biomes": [
     "Water",
@@ -2897,7 +3004,8 @@
     "ja": "ルゴサ",
     "ko": "루고사",
     "pt": "Rugosa",
-    "th": "Rugosa"
+    "th": "Rugosa",
+    "tr": "Rugosa"
    },
    "biomes": [
     "Water",
@@ -2925,7 +3033,8 @@
     "ja": "断裂",
     "ko": "파열",
     "pt": "Colapso",
-    "th": "Rupture"
+    "th": "Rupture",
+    "tr": "Yarılma"
    },
    "biomes": [
     "Swamp",
@@ -2954,7 +3063,8 @@
     "ja": "錆の窪地",
     "ko": "녹그릇",
     "pt": "Ferrabismo",
-    "th": "Rustbowl"
+    "th": "Rustbowl",
+    "tr": "Pas Çukuru"
    },
    "biomes": [
     "Desert",
@@ -2983,7 +3093,8 @@
     "ja": "聖域",
     "ko": "성역",
     "pt": "Santuário",
-    "th": "Sanctuary"
+    "th": "Sanctuary",
+    "tr": "Mabet"
    },
    "biomes": [
     "Desert",
@@ -3011,7 +3122,8 @@
     "ja": "砂の岬",
     "ko": "모래 구덩이",
     "pt": "Fosso de Areia",
-    "th": "Sandspit"
+    "th": "Sandspit",
+    "tr": "Kumseddi"
    },
    "biomes": [
     "Water",
@@ -3039,7 +3151,8 @@
     "ja": "サバンナ",
     "ko": "사바나",
     "pt": "Savana",
-    "th": "Savannah"
+    "th": "Savannah",
+    "tr": "Savana"
    },
    "biomes": [
     "Grass",
@@ -3069,7 +3182,8 @@
     "ja": "漏出",
     "ko": "누수",
     "pt": "Infiltração",
-    "th": "Seepage"
+    "th": "Seepage",
+    "tr": "Sızıntı"
    },
    "biomes": [
     "Grass",
@@ -3098,7 +3212,8 @@
     "ja": "腐敗",
     "ko": "감염지",
     "pt": "Séptico",
-    "th": "Septic"
+    "th": "Septic",
+    "tr": "Foseptik"
    },
    "biomes": [
     "Grass",
@@ -3126,7 +3241,8 @@
     "ja": "合流点",
     "ko": "합류지",
     "pt": "Confluência",
-    "th": "Confluence"
+    "th": "Confluence",
+    "tr": "Kavşak"
    },
    "biomes": [
     "Desert",
@@ -3154,7 +3270,8 @@
     "ja": "陥没穴",
     "ko": "낙수혈",
     "pt": "Buraco",
-    "th": "Sinkhole"
+    "th": "Sinkhole",
+    "tr": "Obruk"
    },
    "biomes": [
     "Water",
@@ -3182,7 +3299,8 @@
     "ja": "焼結の裂け目",
     "ko": "유황화 균열",
     "pt": "Fenda de Precipitação",
-    "th": "Sinter Rift"
+    "th": "Sinter Rift",
+    "tr": "Sinter Yarığı"
    },
    "biomes": [
     "Mountain",
@@ -3212,7 +3330,8 @@
     "ja": "横断",
     "ko": "절창",
     "pt": "Roça",
-    "th": "Slash"
+    "th": "Slash",
+    "tr": "Kesik"
    },
    "biomes": [
     "Forest",
@@ -3241,7 +3360,8 @@
     "ja": "水面",
     "ko": "미끌",
     "pt": "Viscoso",
-    "th": "Slick"
+    "th": "Slick",
+    "tr": "Kaygan"
    },
    "biomes": [
     "Grass",
@@ -3270,7 +3390,8 @@
     "ja": "降雪",
     "ko": "강설",
     "pt": "Neve",
-    "th": "Snowfall"
+    "th": "Snowfall",
+    "tr": "Kar Yağışı"
    },
    "biomes": [
     "Mountain",
@@ -3298,7 +3419,8 @@
     "ja": "蜘蛛の森",
     "ko": "거미 숲",
     "pt": "Matas das Aranhas",
-    "th": "Spider Woods"
+    "th": "Spider Woods",
+    "tr": "Örümcek Ormanı"
    },
    "biomes": [
     "Forest",
@@ -3327,7 +3449,8 @@
     "ja": "泉",
     "ko": "샘",
     "pt": "Nascente",
-    "th": "Spring"
+    "th": "Spring",
+    "tr": "Pınar"
    },
    "biomes": [
     "Desert",
@@ -3355,7 +3478,8 @@
     "ja": "蒸気泉",
     "ko": "증기 뿜는 샘",
     "pt": "Fontes Vaporizantes",
-    "th": "Steaming Springs"
+    "th": "Steaming Springs",
+    "tr": "Buharlı Kaplıcalar"
    },
    "biomes": [
     "Grass",
@@ -3385,7 +3509,8 @@
     "ja": "草原",
     "ko": "아열대 초원",
     "pt": "Estepe",
-    "th": "Steppe"
+    "th": "Steppe",
+    "tr": "Bozkır"
    },
    "biomes": [
     "Grass",
@@ -3414,7 +3539,8 @@
     "ja": "拠点",
     "ko": "요새",
     "pt": "Fortaleza",
-    "th": "Stronghold"
+    "th": "Stronghold",
+    "tr": "Karargâh"
    },
    "biomes": [
     "Water",
@@ -3442,7 +3568,8 @@
     "ja": "郊外",
     "ko": "지구",
     "pt": "Subúrbio",
-    "th": "Suburb"
+    "th": "Suburb",
+    "tr": "Banliyö"
    },
    "biomes": [
     "Grass",
@@ -3472,7 +3599,8 @@
     "ja": "硫黄の洞窟",
     "ko": "유황 동굴",
     "pt": "Cavernas Sulfúricas",
-    "th": "Sulphuric Caverns"
+    "th": "Sulphuric Caverns",
+    "tr": "Sülfürik Mağaralar"
    },
    "biomes": [
     "Swamp",
@@ -3505,7 +3633,8 @@
     "ja": "汚水溜め",
     "ko": "웅덩이",
     "pt": "Brejo",
-    "th": "Sump"
+    "th": "Sump",
+    "tr": "Lağım Çukuru"
    },
    "biomes": [
     "Swamp",
@@ -3534,7 +3663,8 @@
     "ja": "太陽の神殿",
     "ko": "태양의 사원",
     "pt": "Templo do Sol",
-    "th": "Sun Temple"
+    "th": "Sun Temple",
+    "tr": "Güneş Tapınağı"
    },
    "biomes": [
     "Swamp",
@@ -3562,7 +3692,8 @@
     "ja": "沈む尖塔",
     "ko": "가라앉는 첨탑",
     "pt": "Torre Submersa",
-    "th": "ยอดแหลมที่จม"
+    "th": "ยอดแหลมที่จม",
+    "tr": "Batan Kule"
    },
    "biomes": [
     "Swamp",
@@ -3590,7 +3721,8 @@
     "ja": "群れ",
     "ko": "무리",
     "pt": "Enxame",
-    "th": "Swarm"
+    "th": "Swarm",
+    "tr": "Sürü"
    },
    "biomes": [
     "Grass",
@@ -3618,7 +3750,8 @@
     "ja": "小道",
     "ko": "오솔길",
     "pt": "Trilha",
-    "th": "Trail"
+    "th": "Trail",
+    "tr": "Patika"
    },
    "biomes": [
     "Forest",
@@ -3646,7 +3779,8 @@
     "ja": "塹壕",
     "ko": "참호",
     "pt": "Trincheiras",
-    "th": "Trenches"
+    "th": "Trenches",
+    "tr": "Hendek"
    },
    "biomes": [
     "Forest",
@@ -3675,7 +3809,8 @@
     "ja": "銅の城塞",
     "ko": "구리의 성채",
     "pt": "A Cidadela de Cobre",
-    "th": "ปราการทองแดง"
+    "th": "ปราการทองแดง",
+    "tr": "Bakır Hisar"
    },
    "biomes": [
     "FaridunCity"
@@ -3705,7 +3840,8 @@
     "ja": "鉄の城塞",
     "ko": "철의 성채",
     "pt": "A Cidadela de Ferro",
-    "th": "ปราการเหล็ก"
+    "th": "ปราการเหล็ก",
+    "tr": "Demir Hisar"
    },
    "biomes": [
     "EzomyteCity"
@@ -3735,7 +3871,8 @@
     "ja": "西のエニグマの間",
     "ko": "서쪽 수수께끼 석실",
     "pt": "Câmara Enigma Ocidental",
-    "th": "ห้องอาถรรพ์ตะวันตก"
+    "th": "ห้องอาถรรพ์ตะวันตก",
+    "tr": "Batı Bilmece Odası"
    },
    "biomes": [
     "EzomyteCity"
@@ -3765,7 +3902,8 @@
     "ja": "ヒスイの島",
     "ko": "비취 군도",
     "pt": "As Ilhas Jade",
-    "th": "หมู่เกาะหยก"
+    "th": "หมู่เกาะหยก",
+    "tr": "Yeşim Adaları"
    },
    "biomes": [
     "Water",
@@ -3799,7 +3937,8 @@
     "ja": "石の城塞",
     "ko": "돌의 성채",
     "pt": "A Cidadela de Pedra",
-    "th": "ปราการศิลา"
+    "th": "ปราการศิลา",
+    "tr": "Taş Hisar"
    },
    "biomes": [
     "VaalCity"
@@ -3829,7 +3968,8 @@
     "ja": "東のエニグマの間",
     "ko": "동쪽 수수께끼 석실",
     "pt": "Câmara Enigma Oriental",
-    "th": "ห้องอาถรรพ์ตะวันออก"
+    "th": "ห้องอาถรรพ์ตะวันออก",
+    "tr": "Doğu Bilmece Odası"
    },
    "biomes": [
     "FaridunCity"
@@ -3859,7 +3999,8 @@
     "ja": "難破",
     "ko": "조난자",
     "pt": "Náufrago",
-    "th": "ซากเรืออับปาง"
+    "th": "ซากเรืออับปาง",
+    "tr": "Kazazede"
    },
    "biomes": [
     "Water",
@@ -3887,7 +4028,8 @@
     "ja": "先人の塔",
     "ko": "선도자 탑",
     "pt": "Torre Precursora",
-    "th": "หอคอยกลุ่มชนก่อนกาล"
+    "th": "หอคอยกลุ่มชนก่อนกาล",
+    "tr": "Öncü Kulesi"
    },
    "biomes": [],
    "bosses": [
@@ -3912,7 +4054,8 @@
     "ja": "エゾマイトのメガリス",
     "ko": "에조미어 거석",
     "pt": "Os Megalitos Ezomytas",
-    "th": "มหาศิลาเอโซไมต์"
+    "th": "มหาศิลาเอโซไมต์",
+    "tr": "Ezomit Anıttaşları"
    },
    "biomes": [
     "Grass",
@@ -3937,7 +4080,8 @@
     "ja": "西のゲートウェイ",
     "ko": "서쪽 관문",
     "pt": "Portal Ocidental",
-    "th": "ทางผ่านตะวันตก"
+    "th": "ทางผ่านตะวันตก",
+    "tr": "Batı Geçidi"
    },
    "biomes": [],
    "bosses": [
@@ -3962,7 +4106,8 @@
     "ja": "東のゲートウェイ",
     "ko": "동쪽 관문",
     "pt": "Portal Oriental",
-    "th": "ทางผ่านตะวันออก"
+    "th": "ทางผ่านตะวันออก",
+    "tr": "Doğu Geçidi"
    },
    "biomes": [],
    "bosses": [
@@ -3987,7 +4132,8 @@
     "ja": "静かな洞窟",
     "ko": "고요한 동굴",
     "pt": "A Caverna Silenciosa",
-    "th": "ถ้ำสงัด"
+    "th": "ถ้ำสงัด",
+    "tr": "Sessiz Mağara"
    },
    "biomes": [
     "Mountain",
@@ -4012,7 +4158,8 @@
     "ja": "市街公園",
     "ko": "도시 공원",
     "pt": "Parque Urbano",
-    "th": "Urban Park"
+    "th": "Urban Park",
+    "tr": "Şehir Parkı"
    },
    "biomes": [
     "Grass",
@@ -4041,7 +4188,8 @@
     "ja": "ヴァールの都市",
     "ko": "바알 도시",
     "pt": "Cidade Vaal",
-    "th": "Vaal City"
+    "th": "Vaal City",
+    "tr": "Vaal Şehri"
    },
    "biomes": [
     "Swamp",
@@ -4069,7 +4217,8 @@
     "ja": "工場",
     "ko": "조립 시설",
     "pt": "O Conclave",
-    "th": "The Assembly"
+    "th": "The Assembly",
+    "tr": "Meclis"
    },
    "biomes": [
     "Grass",
@@ -4098,7 +4247,8 @@
     "ja": "鍛冶場",
     "ko": "녹아내린 금고실",
     "pt": "Cofre Derretido",
-    "th": "Molten Vault"
+    "th": "Molten Vault",
+    "tr": "Erimiş Mahzen"
    },
    "biomes": [
     "Mountain",
@@ -4127,7 +4277,8 @@
     "ja": "封印された地下室",
     "ko": "봉인된 금고실",
     "pt": "Cofre Selado",
-    "th": "Sealed Vault"
+    "th": "Sealed Vault",
+    "tr": "Mühürlü Mahzen"
    },
    "biomes": [
     "Mountain"
@@ -4157,7 +4308,8 @@
     "ja": "ヴァールの村",
     "ko": "바알 마을",
     "pt": "Aldeia Vaal",
-    "th": "Vaal Village"
+    "th": "Vaal Village",
+    "tr": "Vaal Köyü"
    },
    "biomes": [
     "Swamp",
@@ -4181,7 +4333,8 @@
     "ja": "気まぐれな島",
     "ko": "다스리기 힘든 섬",
     "pt": "Ilha Desgarrada",
-    "th": "Wayward Isle"
+    "th": "Wayward Isle",
+    "tr": "Başına Buyruk Ada"
    },
    "biomes": [
     "Water",
@@ -4209,7 +4362,8 @@
     "ja": "湿地帯",
     "ko": "습지대",
     "pt": "Pantanal",
-    "th": "Wetlands"
+    "th": "Wetlands",
+    "tr": "Sulak Arazi"
    },
    "biomes": [
     "Swamp",
@@ -4238,7 +4392,8 @@
     "ja": "船着き場",
     "ko": "부두",
     "pt": "Cais",
-    "th": "Wharf"
+    "th": "Wharf",
+    "tr": "İskele"
    },
    "biomes": [
     "Water",
@@ -4268,7 +4423,8 @@
     "ja": "柳",
     "ko": "버드나무",
     "pt": "Salgueiro",
-    "th": "Willow"
+    "th": "Willow",
+    "tr": "Söğüt"
    },
    "biomes": [
     "Forest",
@@ -4297,7 +4453,8 @@
     "ja": "森林地帯",
     "ko": "밀림",
     "pt": "Bosque",
-    "th": "Woodland"
+    "th": "Woodland",
+    "tr": "Ağaçlık"
    },
    "biomes": [
     "Forest",
@@ -4329,7 +4486,8 @@
     "ja": "アロヨ",
     "ko": "마른 하천",
     "pt": "Arroio",
-    "th": "Arroyo"
+    "th": "Arroyo",
+    "tr": "Kuru Vadi"
    },
    "biomes": [],
    "bosses": [
@@ -4357,7 +4515,8 @@
     "ja": "腐臭",
     "ko": "악취",
     "pt": "Fétido",
-    "th": "Fetid"
+    "th": "Fetid",
+    "tr": "Kokuşmuş"
    },
    "biomes": [],
    "bosses": [
@@ -4382,7 +4541,8 @@
     "ja": "ジオード",
     "ko": "정동석",
     "pt": "Geodo",
-    "th": "Geode"
+    "th": "Geode",
+    "tr": "Jeod"
    },
    "biomes": [],
    "bosses": [
@@ -4407,7 +4567,8 @@
     "ja": "テラス",
     "ko": "테라스",
     "pt": "Esplanada",
-    "th": "Terrace"
+    "th": "Terrace",
+    "tr": "Teras"
    },
    "biomes": [],
    "bosses": [

@@ -28,6 +28,15 @@ Chrome — без окна (как у hostile_pages.py). Для каждого �
     немецкая при английском клиенте — «Clearfell»). Сверяется целая латинская фраза (и её части до и после «, » и
     «: »), а не слово внутри неё; слово, которым пользуется сам перевод программы на этот язык («Build»), и
     английское название второй строкой под местным (плитки умений) — не в счёт.
+  * подпись узла на карте дерева, атласа, Восхождения (подсказка кружка, надпись у узла) — с названием этого же
+    узла по его id в таблицах игры языка страницы (names-<язык>, nodes), а не с любым названием игры с тем же
+    английским текстом: «Decay» у узла на французской карте — название самой игры (её французская таблица так и
+    называет узлы decay*), а не карта MapDecay («Déclin») и не камень («Décomposition»). У страницы id узла нет —
+    подпись сверяется с узлами карты, у которых это английское название: она верна, если хоть у одного из них
+    название на языке страницы то же самое (таблица языка оставила английское — это не находка);
+  * строка узла (что он даёт) — текст самой игры на этом языке (planner/static/treestats.<язык>.json,
+    atlasstats.<язык>.json): с названиями игры она не сверяется — английское слово внутри неё написала игра
+    («เมื่อคุณได้รับ Charge …» у узла Conduit тайского клиента), а не программа.
 Что слово стоит не на месте, а нарочно (название плана, имя героя, названия фильтров — их дали люди), сюда не
 попадает: в пробе они латиницей и не совпадают с названиями игры.
 
@@ -101,17 +110,32 @@ ACTIONS = r'''
 '''
 
 # Что видит игрок: текст страницы, подсказки, подписи узлов на картах, значения полей. Список языков в шапке —
-# названия языков на их же языке: не в счёт.
+# названия языков на их же языке: не в счёт. Подпись узла на карте (первая строка подсказки кружка .mn, надпись .mlab
+# у узла) — отдельно (nodes): её сверяют с названием этого же узла (node_names), а не с любым названием игры.
 COLLECT = r'''(() => {
   // английское название второй строкой под местным (плитки умений: .ce) — часть пары «Местное (English)»
   for (const e of document.querySelectorAll('.ce')) if (e.textContent && !/^\(.*\)$/.test(e.textContent)) e.textContent = '(' + e.textContent + ')';
-  const out = {text: document.body ? document.body.innerText : '', attrs: [], svg: [], fields: []};
+  // надписи у узлов на картах: в текст страницы они не идут — они подписи узлов (номер очереди перед названием — не в счёт)
+  const nodes = [];
+  for (const t of document.querySelectorAll('svg text.mlab')) {
+    const own = Array.from(t.childNodes).filter(c => !(c.classList && c.classList.contains('mord'))).map(c => c.textContent).join('').trim();
+    if (own) nodes.push(own);
+    t.textContent = '';
+  }
+  const out = {text: document.body ? document.body.innerText : '', attrs: [], svg: [], fields: [], nodes};
   const lang = el => el.closest('[data-lang], .lgm, .lgl');
   for (const el of document.querySelectorAll('[title], [aria-label], [placeholder]')) {
     if (lang(el)) continue;
     for (const a of ['title', 'aria-label', 'placeholder']) if (el.hasAttribute(a) && el.getAttribute(a)) out.attrs.push(el.getAttribute(a));
   }
-  for (const t of document.querySelectorAll('svg title')) if (t.textContent) out.svg.push(t.textContent);
+  for (const t of document.querySelectorAll('svg title')) {
+    if (!t.textContent) continue;
+    // подсказка узла карты: первая строка — его название, дальше — что он даёт и пометки программы
+    const at = t.parentElement && t.parentElement.classList && t.parentElement.classList.contains('mn') ? t.textContent.indexOf('\n') : -2;
+    if (at === -2) { out.svg.push(t.textContent); continue; }
+    out.nodes.push(at < 0 ? t.textContent : t.textContent.slice(0, at));
+    if (at >= 0) out.svg.push(t.textContent.slice(at + 1));
+  }
   for (const f of document.querySelectorAll('input, textarea')) {
     if (['hidden', 'checkbox', 'radio', 'button', 'submit', 'range', 'number', 'color', 'file'].includes(f.type)) continue;
     if (f.value && f.offsetParent !== null) out.fields.push(f.value);
@@ -273,22 +297,72 @@ def game_names(cat, lang, geos):
             and len(en) >= 4 and RE_WORD.match(en) and en not in own}
 
 
+def node_names(cat, lang, geos):
+    """{английское название узла: {его названия на языке lang по id узла}} — узлы карт geos (дерево героя, атлас,
+    Восхождение); название — из таблиц игры этого языка (names-<язык>, nodes), а где таблица узла не знает —
+    английское (страница его так и покажет). Одно английское название бывает у нескольких узлов, а на языке у них
+    разные: французская таблица называет «Movement Speed while Stealthed» узел criticals19 по-французски, а
+    shadow_stealth16 и AscendancyShadow1Small9 — по-английски. По-английски — {}: английская страница названий не
+    сверяет."""
+    if lang == 'en':
+        return {}
+    nodes = (gamedata.names_pack(cat, lang) or {}).get('nodes') or {}
+    out = {}
+    for geo in geos:
+        for n in (geo or {}).get('nodes') or ():
+            if isinstance(n, list) and len(n) > 4 and isinstance(n[4], str) and n[4]:
+                loc = nodes.get(n[0])
+                out.setdefault(n[4], set()).add(loc if isinstance(loc, str) and loc else n[4])
+    return out
+
+
+def node_lines(planner, lang):
+    """Строки узлов на языке lang — текст самой игры: что даёт узел дерева героя и Восхождения
+    (planner/static/treestats.<язык>.json) и узел атласа (atlasstats.<язык>.json), каждая строка целиком. Английское
+    слово внутри такой строки написала игра: тайский клиент пишет у Conduit «เมื่อคุณได้รับ Charge …», и «Charge»
+    там — не название, которое программа оставила непереведённым. По-английски — пусто: английская страница названий
+    не сверяет."""
+    if lang == 'en':
+        return frozenset()
+    out = set()
+
+    def walk(x):
+        if isinstance(x, str):
+            out.update(s.strip() for s in x.splitlines() if s.strip())
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    for name in ('treestats.%s.json' % lang, 'atlasstats.%s.json' % lang):
+        try:
+            walk(json.loads((Path(planner) / 'static' / name).read_text(encoding='utf-8')))
+        except (OSError, ValueError):
+            continue
+    return frozenset(out)
+
+
 def chunks(res):
-    """Строки вида: (где, строка) — текст страницы по строкам, подсказки, подписи узлов, поля."""
+    """Строки вида: (где, строка) — текст страницы по строкам, подсказки, подписи узлов на картах, поля."""
     for line in (res.get('text') or '').splitlines():
         if line.strip():
             yield 'text', line.strip()
-    for kind in ('attrs', 'svg', 'fields'):
+    for kind in ('attrs', 'svg', 'nodes', 'fields'):
         for s in res.get(kind) or ():
             for line in str(s).splitlines():
                 if line.strip():
                     yield kind, line.strip()
 
 
-def wrong_words(res, lang, names, allow=()):
-    """Слова не на языке lang в собранном с вида res: [{kind: 'cyr' | 'name', word, where, line}]."""
+def wrong_words(res, lang, names, allow=(), nodes=None, game=frozenset()):
+    """Слова не на языке lang в собранном с вида res: [{kind: 'cyr' | 'name', word, where, line}]. nodes — названия
+    узлов по id (node_names): подпись узла на карте (where = 'nodes') сверяется с ними; game — строки узлов, текст
+    самой игры на этом языке (node_lines): такая строка с названиями не сверяется."""
     found = []
     langs = {x['name'] for x in i18n.languages()}
+    nodes = nodes or {}
     for where, line in chunks(res):
         if lang != i18n.SOURCE:
             for m in RE_CYR.finditer(line):
@@ -296,7 +370,7 @@ def wrong_words(res, lang, names, allow=()):
                 if w in langs or any(w in a for a in allow):
                     continue
                 found.append({'kind': 'cyr', 'word': w, 'where': where, 'line': line[:160]})
-        if not names:
+        if line in game or (not names and not (where == 'nodes' and nodes)):
             continue
         # Название из игры — целая латинская фраза (или её часть до / после «, » и «: »: «Ancient Ruin: Ring»), а не
         # слово внутри фразы: «Elemental» в «Elemental Offering» или «Passage» в немецком «Lichtlose Passage» — не оно.
@@ -304,7 +378,20 @@ def wrong_words(res, lang, names, allow=()):
         for m in RE_PHRASE.finditer(bare):
             phrase = m.group()
             for cand in [phrase] + [p for p in re.split(r', |: ', phrase) if p != phrase]:
-                if cand in names and cand not in allow:
+                if cand in allow:
+                    continue
+                if where == 'nodes' and cand in nodes:
+                    # подпись узла: верна, если это название узла на языке страницы — у одного из узлов с этим
+                    # английским названием (таблица языка оставила английское — тоже его название)
+                    if cand in nodes[cand]:
+                        if cand == phrase:
+                            break
+                        continue
+                    found.append({'kind': 'name', 'word': cand, 'want': ' / '.join(sorted(nodes[cand])), 'where': where,
+                                  'line': line[:160]})
+                    if cand == phrase:
+                        break
+                elif cand in names:
                     found.append({'kind': 'name', 'word': cand, 'want': names[cand], 'where': where, 'line': line[:160]})
                     if cand == phrase:
                         break
@@ -364,10 +451,10 @@ def run_client(args, project, planner, cat, geos, client, langs, views):
                 dt.call('Page.removeScriptToEvaluateOnNewDocument', identifier=script)
             script = dt.call('Page.addScriptToEvaluateOnNewDocument',
                              source="try { localStorage.setItem('lang', %s); } catch (e) {}" % json.dumps(lang))['identifier']
-            names = game_names(cat, lang, geos)
+            names, nodes, game = game_names(cat, lang, geos), node_names(cat, lang, geos), node_lines(planner, lang)
             for name, url, kind in views:
                 res = visit(dt, port, url, kind)
-                bad = wrong_words(res, lang, names, args.allow)
+                bad = wrong_words(res, lang, names, args.allow, nodes, game)
                 rows.append({'client': client, 'lang': lang, 'view': name, 'ready': res['ready'],
                              'actionError': res['actionError'], 'chars': len(res.get('text') or ''), 'found': bad})
                 uniq = sorted({(b['kind'], b['word']) for b in bad})
@@ -411,7 +498,8 @@ def main(argv=None):
     else:
         args.out = tempfile.mkdtemp(prefix='langpages-')
     cat = gamedata.load(Path(args.data_root) / 'catalog' / 'data')
-    geos = [json.loads((planner / 'static' / f).read_text(encoding='utf-8')) for f in ('tree.json', 'atlas.json')]
+    # карты: дерево героя (по нему идёт и лог героя), атлас и деревья Восхождения — их узлы подписаны на картах
+    geos = [json.loads((planner / 'static' / f).read_text(encoding='utf-8')) for f in ('tree.json', 'atlas.json', 'ascendancy.json')]
     langs = args.langs.split(',') if args.langs else [x['code'] for x in i18n.languages()]
     views = [v for v in VIEWS if not args.views or v[0] in args.views.split(',')]
     report, total = {'planner': str(planner), 'catalog': cat.get('version'), 'upto': args.upto, 'rows': []}, 0

@@ -574,7 +574,7 @@ class ClientLanguageTest(unittest.TestCase):
     def test_same_item_in_every_language(self):
         mods = [('prefix', 2, 'base_maximum_life', 25), ('suffix', 3, 'base_fire_damage_resistance_%', 6)]
         want = None
-        for lang in ('ru', 'en', 'de', 'fr', 'ja', 'ko', 'th', 'zh-Hant', 'es', 'pt'):
+        for lang in ('ru', 'en', 'de', 'fr', 'ja', 'ko', 'th', 'zh-Hant', 'es', 'pt', 'tr'):
             item = itemcopy.identify(self.cat, itemcopy.parse(self.copy_in(lang, mods)))
             got = (item['lang'], item['cls_id'], item['base_en'], [(m['gen'], m['tier'], m['fam']) for m in item['mods']])
             want = want or ('', 'Body Armour', 'Full Plate', got[3])
@@ -603,14 +603,15 @@ class ClientLanguageTest(unittest.TestCase):
     # имя нераскрытого аффикса в заголовке копии — строка игры UnifiedCraftingCategoryVeiled («Завуалированный»); его
     # узнавание на имени не держится (условие ведущей к заданию 27): здесь оно — для правдивой копии
     VEILED = {'ru': 'Завуалированный', 'en': 'Veiled', 'de': 'Verhüllt', 'es': 'Encriptado', 'fr': 'Crypté', 'ja': 'ヴェール',
-              'ko': '장막', 'pt': 'Oculto', 'th': 'ผนึก', 'zh-Hant': '隱匿'}
+              'ko': '장막', 'pt': 'Oculto', 'th': 'ผนึก', 'zh-Hant': '隱匿', 'tr': 'Gizemli'}
 
     def test_veiled_line_in_every_language(self):
         """Задание 27: нераскрытое очернённое свойство на любом из десяти языков клиента. Кость брошена, свойство не
         раскрыто: заголовок аффикса без ступени, строка без чисел — «Очернённый префикс» / «Очернённый суффикс» (строки
         игры ItemDisplayVeiledPrefix / ItemDisplayVeiledSuffix, каталог: copy). Строка узнаётся строками языка клиента;
         место её стороны помощник крафта читает очернённым (вторая кость не ляжет), обычная строка — нет. Место раскрытия и его кнопку каталог
-        знает на каждом языке (ui: UnveilingUITitle, UnveilingWindowUnveilButton)."""
+        знает на каждом языке (ui: UnveilingUITitle, у турецкого клиента — AbyssWellInteractableText: окно он пишет
+        по-английски; UnveilingWindowUnveilButton)."""
         import craftplan
         for lang, name in self.VEILED.items():
             pack, c = self.cat['lang'][lang], self.cat['lang'][lang]['copy']
@@ -630,7 +631,7 @@ class ClientLanguageTest(unittest.TestCase):
         они идут в статы героя; по имени он находится в каталоге — у него своя картинка, а не рисунок базы."""
         import gamedata
         import itemstats
-        for lang in ('ru', 'en', 'de', 'fr', 'ja', 'ko', 'th', 'zh-Hant', 'es', 'pt'):
+        for lang in ('ru', 'en', 'de', 'fr', 'ja', 'ko', 'th', 'zh-Hant', 'es', 'pt', 'tr'):
             item = itemcopy.identify(self.cat, itemcopy.parse(self.unique_in(lang)))
             self.assertEqual((item['rarity'], item['cls_id'], item['base_en']), ('unique', 'Belt', 'Rawhide Belt'), lang)
             self.assertEqual([m['kind'] for m in item['mods']], ['implicit'] * 2 + ['unique'] * 4, lang)
@@ -639,6 +640,27 @@ class ClientLanguageTest(unittest.TestCase):
             p = itemstats.passport(self.cat, item)
             self.assertEqual((p['stats'].get('str'), p['stats'].get('res_cold')), (43, 11), lang)
             self.assertEqual({x['src'] for x in p['parts']['str'] + p['parts']['res_cold']}, {'unique'}, lang)
+
+    def test_turkish_client(self):
+        """Копия турецкого клиента (игра 1.0): знак процента перед числом — местный процент брони считается процентом, как
+        у русской копии («%40 zırh artışı» на латах — броня +40% самой вещи, а не +40 брони); в имени волшебного предмета с
+        суффиксом база стоит притяжательной формой («… Yakut Yüzüğü» при «Yakut Yüzük») — база всё равно находится."""
+        import itemstats
+        key = 'local_physical_damage_reduction_rating_+%'
+        self.assertTrue(self.cat['lang']['tr']['stats'][key][0].startswith('%#'))
+        for lang in ('ru', 'tr'):
+            item = itemcopy.identify(self.cat, itemcopy.parse(self.copy_in(lang, [('prefix', 3, key, 40)])))
+            self.assertEqual([m['fam'] for m in item['mods']],
+                             ['LocalPhysicalDamageReductionRatingPercent|prefix|' + key], lang)
+            local = itemstats.passport(self.cat, item)['local']
+            self.assertEqual((local['armour']['pct'], local['armour']['flat']), (40, 0), lang)
+        pack, c = self.cat['lang']['tr'], self.cat['lang']['tr']['copy']
+        self.assertEqual((pack['bases']['Ruby Ring'], pack['basesPossessive']['Ruby Ring']), ('Yakut Yüzük', 'Yakut Yüzüğü'))
+        text = '\n'.join(['%s: %s' % (c['class'], next(w for w, cid in pack['classes'].items() if cid == 'Ring')),
+                          '%s: %s' % (c['rarity'], next(w for w, k in c['rarities'].items() if k == 'magic')),
+                          'Isıtılmış Yakut Yüzüğü', '--------', '%s: %d' % (c['ilvl'], 30)])
+        item = itemcopy.identify(self.cat, itemcopy.parse(text))
+        self.assertEqual((item['lang'], item['cls_id'], item['base_en']), ('tr', 'Ring', 'Ruby Ring'))
 
     def test_unique_name_shared_by_two_uniques(self):
         """Одно имя у двух уникальных на языке клиента (по-немецки «Atziris Verachtung»): выбирает база; не выбрала —

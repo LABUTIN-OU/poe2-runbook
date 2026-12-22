@@ -460,6 +460,189 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(out['history'][0]['text'], 'Clearfell · zone 2')
         self.assertEqual(view['step']['name'], 'Клирфелл')          # сами данные расчёта не тронуты
 
+    def test_words_of_a_plan_from_the_catalogue(self):
+        """Слова плана из каталога («HC SSF · DoV · Chaos»: автор пишет по-русски) — на языке страницы, как слова плана,
+        который идёт с программой: слой plan переводит по точному совпадению, откуда бы план ни пришёл. Этап «Общий» и
+        свои статы; внутри строки («уровень камней: от +3») — со строчной по правилу языка."""
+        for x in i18n.languages():
+            code = x['code']
+            if code == i18n.SOURCE:
+                continue
+            n, plan = i18n.Names(code), i18n.table(code)['plan']
+            for word in ('Общий', 'Уровень камней', 'Урон хаосом и чарами'):
+                shown = n.of(word)
+                self.assertEqual(shown, plan[word], code)
+                self.assertFalse(i18n.CYR.search(shown), (code, shown))
+                self.assertEqual(n.of(word[0].lower() + word[1:]), i18n.low(shown, code), (code, word))
+            self.assertEqual(n.of('уровень камней: от +3'), '%s: %s' % (i18n.low(plan['Уровень камней'], code), n.of('от +3')), code)
+            self.assertFalse(i18n.CYR.search(n.of('от +3')), code)
+
+    def test_own_stat_names_are_the_games_words(self):
+        """Свои статы плана из каталога названы словами игры языка страницы (строки свойств, слой stats каталога), а не
+        своим переводом: «Уровень камней» — строка «# к уровню всех камней умений» без числа; «Урон хаосом и чарами» —
+        урон хаосом и урон от чар из строк игры через «и» этого языка."""
+        cur = HERE.parent / 'catalog' / 'data' / 'current.txt'
+        if not cur.is_file():
+            self.skipTest('нет каталога данных игры')
+        ver = cur.read_text(encoding='utf-8').strip()
+        conj = {'en': ' and ', 'de': ' und ', 'es': ' y ', 'fr': ' et ', 'ja': 'と', 'ko': '와 ', 'pt': ' e ', 'th': 'และ', 'tr': ' ve '}
+        flat = lambda s: re.sub(r'\s+', '', s).casefold()      # noqa: E731 — тайский клиент ставит пробелы между словами строки
+        for x in i18n.languages():
+            code = x['code']
+            path = HERE.parent / 'catalog' / 'data' / ver / ('lang-%s.json' % code)
+            if code == i18n.SOURCE or not path.is_file():
+                continue
+            self.assertIn(code, conj, 'союз «и» языка %s' % code)
+            stats, plan = json.loads(path.read_text(encoding='utf-8'))['stats'], i18n.table(code)['plan']
+            self.assertIn(flat(plan['Уровень камней']), flat(stats['all_skill_gem_level_+'][0]), code)
+            chaos, spell = plan['Урон хаосом и чарами'].split(conj[code])
+            self.assertIn(flat(chaos), flat(stats['chaos_damage_+%'][0]), code)
+            self.assertIn(flat(spell), flat(stats['spell_damage_+%'][0]), code)
+
+
+class LangPagesTest(unittest.TestCase):
+    """Проверка языка страниц (lang_pages.py): подпись узла на карте сверяется с названием этого же узла по его id в
+    таблицах игры языка страницы, а не с любым названием игры с тем же английским текстом."""
+
+    @classmethod
+    def setUpClass(cls):
+        import gamedata
+        import lang_pages
+        cls.lp = lang_pages
+        cls.cat = gamedata.load(HERE.parent / 'catalog' / 'data')
+        if not cls.cat:
+            raise unittest.SkipTest('нет каталога данных игры')
+        cls.geos = [json.loads((HERE / 'static' / f).read_text(encoding='utf-8'))
+                    for f in ('tree.json', 'atlas.json', 'ascendancy.json')]
+
+    def found(self, lang, **res):
+        names, nodes = self.lp.game_names(self.cat, lang, self.geos), self.lp.node_names(self.cat, lang, self.geos)
+        return [(f['where'], f['word'], f['want']) for f in self.lp.wrong_words(res, lang, names, (), nodes) if f['kind'] == 'name']
+
+    def test_node_named_in_english_by_the_game_itself(self):
+        """«Decay» у узла на французской карте — название из французской таблицы игры (узлы decay*), а не карта MapDecay
+        («Déclin»); «Movement Speed while Stealthed» — так та же таблица называет shadow_stealth16 и узел Восхождения
+        AscendancyShadow1Small9 (по-французски назван только criticals19). Подпись узла с таким названием — не находка;
+        подпись, у которой таблица языка знает только своё название, — находка с названием этого узла."""
+        nodes = self.lp.node_names(self.cat, 'fr', self.geos)
+        names = self.lp.game_names(self.cat, 'fr', self.geos)
+        same = sorted(en for en, there in nodes.items() if en in there and en in names and self.lp.RE_PHRASE.fullmatch(en))
+        self.assertTrue(same)        # английское название узла, которое у игры на этом языке есть и у другой вещи
+        for en in same:
+            self.assertEqual(self.found('fr', nodes=[en]), [], en)
+        for en in ('Decay', 'Movement Speed while Stealthed'):
+            if en in nodes and en in nodes[en]:
+                self.assertEqual(self.found('fr', nodes=[en]), [], en)
+        own = next(en for en, there in sorted(nodes.items()) if en not in there and len(there) == 1
+                   and self.lp.RE_PHRASE.fullmatch(en))
+        self.assertEqual(self.found('fr', nodes=[own]), [('nodes', own, next(iter(nodes[own])))])
+
+    def test_node_label_on_the_russian_page(self):
+        """Русская страница: английская подпись узла, у которого в таблице игры есть русское название, — находка (так
+        ловилось «Spell Critical Damage»), русское название этого узла — нет. Английская страница названий не сверяет."""
+        nodes = self.lp.node_names(self.cat, 'ru', self.geos)
+        own = next(en for en, there in sorted(nodes.items()) if en not in there and len(there) == 1
+                   and self.lp.RE_PHRASE.fullmatch(en))
+        self.assertEqual(self.found('ru', nodes=[own]), [('nodes', own, next(iter(nodes[own])))])
+        self.assertEqual(self.found('ru', nodes=[next(iter(nodes[own]))]), [])
+        self.assertEqual(self.lp.node_names(self.cat, 'en', self.geos), {})
+
+    def test_node_line_is_the_games_own_text(self):
+        """Строка узла (что он даёт) — текст самой игры на языке страницы (treestats.<язык>.json, atlasstats.<язык>.json):
+        английское слово внутри неё написала игра. Тайский клиент у Conduit пишет «เมื่อคุณได้รับ Charge …», а «Charge» в
+        таблицах игры — ещё и название с тайским переводом: такая строка — не находка. Та же фраза в строке, которой у
+        игры нет, — находка, как была."""
+        names = self.lp.game_names(self.cat, 'th', self.geos)
+        game = self.lp.node_lines(HERE, 'th')
+        lines = sorted(x for x in game if any(m.group() in names for m in self.lp.RE_PHRASE.finditer(x)))
+        if not lines:
+            self.skipTest('в тайских строках узлов нет английских названий')
+        for line in lines:
+            self.assertEqual(self.lp.wrong_words({'svg': [line]}, 'th', names, (), {}, game), [], line)
+        word = next(m.group() for m in self.lp.RE_PHRASE.finditer(lines[0]) if m.group() in names)
+        moved = self.lp.wrong_words({'svg': [lines[0] + ' ·']}, 'th', names, (), {}, game)
+        self.assertIn(word, {f['word'] for f in moved if f['kind'] == 'name'})
+        conduit = (json.loads((HERE / 'static' / 'treestats.th.json').read_text(encoding='utf-8')).get('passive_keystone_conduit')
+                   or [''])[0]
+        if 'Charge' in conduit and 'Charge' in names:
+            self.assertEqual(self.lp.wrong_words({'svg': [conduit]}, 'th', names, (), {}, game), [])
+        self.assertEqual(self.lp.node_lines(HERE, 'en'), frozenset())
+
+
+class PercentTest(unittest.TestCase):
+    """Знак процента у числа — по правилу языка (поле percent файла языка): турецкий клиент пишет его перед числом
+    («%# hareket hızı artışı», «Ateş Direncine %+30»), остальные — за числом."""
+
+    def test_every_language_names_its_percent_rule(self):
+        rules = {x['code']: i18n.percent_rule(x['code']) for x in i18n.languages()}
+        self.assertEqual({c for c, r in rules.items() if r == 'before'}, {'tr'})
+        self.assertEqual({r for c, r in rules.items() if c != 'tr'}, {'after'})
+        for code, rule in rules.items():
+            self.assertEqual(i18n.page(code)['percent'], rule, code)
+
+    def test_number_with_the_sign_first(self):
+        for text, want in (('15%', '%15'), ('от 15%', 'от %15'), ('+25%', '%+25'), ('35–44%', '%35–44'), ('−5%', '%−5'),
+                           ('1\xa0234,5%', '%1\xa0234,5'), ('%15', '%15'), ('нет', 'нет'), (None, None)):
+            self.assertEqual(i18n.pct_first(text), want, text)
+
+    def test_value_in_a_game_line_with_the_sign_first(self):
+        """Строка игры турецкого клиента с местом «%#»: значение встаёт на место вместе со знаком — знак перед числом, один
+        раз; у строки «#%» (как было) — знак за числом."""
+        for name, value, plus, want in (
+                ('%# Büyü Hasarı artışı', 'en az 15%', None, 'en az %15 Büyü Hasarı artışı'),
+                ('Ateş Direncine %#', 'en az 30%', True, 'Ateş Direncine en az %+30'),
+                ('%# hareket hızı artışı', '10 → 30', None, '%10 → 30 hareket hızı artışı'),
+                ('Maksimum cana #', 'en az 100', True, 'Maksimum cana en az +100'),
+                ('#% increased Spell Damage', 'at least 15%', None, 'at least 15% increased Spell Damage'),
+                ('de # % plus', 'au moins 12%', None, 'de au moins 12% plus')):
+            self.assertEqual(i18n.fill(name, value, plus, 'tr'), want, name)
+
+    def test_pattern_value_on_the_turkish_page(self):
+        """«от 15%» плана на турецкой странице — образцом файла языка, знак процента перед числом."""
+        got = i18n.Names('tr').of('от 15%')
+        self.assertIn('%15', got)
+        self.assertNotIn('15%', got)
+        self.assertEqual(i18n.Names('en').of('от 15%'), 'from 15%')
+
+    def test_values_the_code_puts_into_texts(self):
+        """Число со знаком процента, которое код ставит в текст программы («от %s» + «6%», название + «+10%», шанс шага
+        «19%» данными страницы), — по правилу языка; название или строка игры — как есть; записи плана для редактора
+        (plain=False) не трогаются: он сохраняет их обратно в файл."""
+        self.assertEqual(i18n.to(tr('от %s') % '6%', 'en'), 'from 6%')
+        self.assertIn('%6', i18n.to(tr('от %s') % '6%', 'tr'))
+        self.assertEqual([i18n.pct_arg(x, 'tr') for x in ('6%', '+25%', '35–44%', 'Can', '+6% к огню')],
+                         ['%6', '%+25', '%35–44', 'Can', '+6% к огню'])
+        self.assertEqual(i18n.pct_arg('6%', 'de'), '6%')
+        self.assertTrue(i18n.to(i18n.beside('Can', '+10%'), 'tr').endswith('%+10'))
+        names = i18n.Names('tr')
+        self.assertEqual(i18n.render({'odds': '19%', 'id': '19%'}, 'tr', names, plain=True), {'odds': '%19', 'id': '19%'})
+        self.assertEqual(i18n.render({'odds': '19%'}, 'tr', names), {'odds': '19%'})
+        self.assertEqual(i18n.render({'odds': '19%'}, 'en', i18n.Names('en'), plain=True), {'odds': '19%'})
+
+    def test_search_without_letter_case_in_turkish(self):
+        """Поиск без регистра — одной функцией общей части страниц (searchLow): у турецкого строчная I — ı, İ — i; точку
+        над i и ı поиск не различает. Слово вердикта строчными — по языку страницы (toLocaleLowerCase)."""
+        pick = read(HERE / 'static' / 'pick.html')
+        self.assertIn('const searchLow', pick)
+        self.assertIn('const fold = s => searchLow(s)', pick)
+        for name in ('index.html', 'admin.html'):
+            page = read(HERE / 'static' / name)
+            self.assertNotIn('pk.q.toLowerCase()', page, name)
+            self.assertNotIn('pmQuery.trim().toLowerCase()', page, name)
+        self.assertIn('VERDICT[row.verdict].toLocaleLowerCase(I18N.locale || undefined)', read(HERE / 'static' / 'index.html'))
+
+    def test_pages_write_the_percent_by_the_rule(self):
+        """Страницы ставят число со знаком процента одной функцией (pctText из общей части pick.html), подстановка значения
+        в строку игры знает место «%#» (statFill), процентную строку узнаёт pctShape."""
+        pick = read(HERE / 'static' / 'pick.html')
+        for name in ('const pctText', 'const pctFirst', 'const pctShape', 'STAT_PLACE_BEFORE'):
+            self.assertIn(name, pick)
+        index = read(HERE / 'static' / 'index.html')
+        self.assertIn('pctText(Number(n))', index)
+        self.assertNotIn("${p ? p + '%' : ''}", index)
+        admin = read(HERE / 'static' / 'admin.html')
+        self.assertNotIn(".includes('#%')", admin)
+
 
 class CaseTest(unittest.TestCase):
     """Название внутри строки со строчной буквы — одним правилом языка (поле case его файла): у программы (i18n.low) и у
@@ -468,11 +651,12 @@ class CaseTest(unittest.TestCase):
 
     def test_every_language_names_its_rule(self):
         """Файл каждого языка называет своё правило: по-немецки существительное пишут с прописной, в японском, корейском и
-        тайском заглавных букв нет — keep; остальные пишут название внутри строки строчными — lower. Странице правило
-        приходит вместе со словарём (page)."""
+        тайском заглавных букв нет — keep; турецкий клиент пишет название игры внутри строки с прописной («Ateş Direncine»,
+        «Büyü Hasarı»), а строчные I и İ у турецкого свои (ı, i) — keep; остальные пишут название внутри строки строчными —
+        lower. Странице правило приходит вместе со словарём (page)."""
         rules = {x['code']: i18n.table(x['code']).get('case') for x in i18n.languages()}
         self.assertEqual(rules, {'en': 'lower', 'ru': 'lower', 'fr': 'lower', 'es': 'lower', 'pt': 'lower',
-                                 'de': 'keep', 'ja': 'keep', 'ko': 'keep', 'th': 'keep'})
+                                 'de': 'keep', 'ja': 'keep', 'ko': 'keep', 'th': 'keep', 'tr': 'keep'})
         for code, rule in rules.items():
             self.assertEqual((i18n.case_rule(code), i18n.page(code)['case']), (rule, rule), code)
 
@@ -486,7 +670,8 @@ class CaseTest(unittest.TestCase):
                 ('Nível das Habilidades de Lacaios', 'pt', 'nível das habilidades de lacaios'),
                 ("Bouclier d'énergie", 'fr', "bouclier d'énergie"), ('Энергетический щит', 'ru', 'энергетический щит'),
                 ('Energieschild', 'de', 'Energieschild'), ('Stufe der Kreaturen-Fertigkeiten', 'de', 'Stufe der Kreaturen-Fertigkeiten'),
-                ('Strength', 'th', 'Strength'), ('ES', 'ja', 'ES'), ('', 'en', ''), (None, 'en', None)):
+                ('Strength', 'th', 'Strength'), ('ES', 'ja', 'ES'), ('', 'en', ''), (None, 'en', None),
+                ('Işık Yarıçapı', 'tr', 'Işık Yarıçapı'), ('İşlenmemiş Yetenek Taşı', 'tr', 'İşlenmemiş Yetenek Taşı')):
             self.assertEqual(i18n.low(text, lang), want, (text, lang))
 
     def test_word_found_by_its_capital(self):

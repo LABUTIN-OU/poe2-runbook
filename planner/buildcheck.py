@@ -36,6 +36,7 @@ detail?, tab?, goal?, step?, what?, where?}:
 import ascendancy
 import attrneed
 import buildstage
+import coins
 import core
 import craftplan
 import flaskplaces
@@ -772,6 +773,82 @@ def flask_findings(cat, plan):
     return out
 
 
+def coin_findings(cat, plan, zones=None):
+    """Монеты Просперо (работа «Монеты Просперо») — только то, чего в игре не сделать, и одно к сведению:
+      - монет, которых план ждёт к шагу (цели «Монет» периода, что в ходу, со сроком не позже шага), больше, чем ячеек
+        (правило каталога: 2) — замечание у тех, что не влезают, остальные — кнопками той же строки (chip);
+      - монета нужна раньше, чем план берёт узел «Клинок Просперо» (или план узла не берёт вовсе): без узла монету не
+        надеть и не получить (poe2db; узел — правило каталога coinCells);
+      - у цели-монеты нет суффикса из данных игры (название набрано, а не выбрано: «Монеты с таким названием в данных игры
+        нет»);
+      - к сведению: суффикс бывает только на монете с уровня предмета N (таблица свойств игры: SpawnLevel_Override), а
+        боссы с монетой на маршруте до шага цели ниже уровнем — монета из кампании такой не будет (zones — уровни зон,
+        какими их видели забеги; нет — уровни зон из данных игры)."""
+    steps = [s for s in plan.get('steps') or () if isinstance(s, dict) and s.get('id')]
+    if not cat or not steps or not any(coins.is_goal(g) for g in plan.get('goals') or ()):
+        return []
+    idx = {s['id']: i for i, s in enumerate(steps)}
+    slot = {s['id']: s for s in plan.get('slots') or [] if isinstance(s, dict) and s.get('id')}
+    place = (slot.get(coins.ID) or {}).get('name') or coins.NAME
+    what = lambda g: i18n.join(': ', [place, str(g.get('title') or g['id'])])     # noqa: E731
+    sname = lambda pos: steps[pos].get('name') or steps[pos]['id']                  # noqa: E731
+    rule = coins.rule(cat)
+    out = []
+    order = {g.get('id'): k for k, g in enumerate(plan.get('goals') or ()) if isinstance(g, dict)}
+    pers = coins.periods(plan, idx)
+    for start, gs in pers:
+        nxt = [a for a, _g in pers if a > start]
+        end = (min(nxt) - 1) if nxt else len(steps) - 1
+        for pos in range(max(start, 0), end + 1):
+            want = sorted((g for g in gs if g.get('need') in idx and idx[g['need']] <= pos),
+                          key=lambda g: (idx[g['need']], order.get(g['id'], 0)))
+            n = rule['cells']
+            if len(want) <= n:
+                continue
+            base = {'kind': 'coins', 'level': 'bad', 'tab': 'items',
+                    'text': tr('%d %s вместе не надеть: ячеек %d') % (len(want), i18n.plural(len(want), 'монета|монеты|монет'), n),
+                    'where': tr('шаг «%s»') % sname(pos)}
+            for k, g in enumerate(want):
+                rec = dict(base, goal=g['id'], what=what(g))
+                if k < n:
+                    rec['chip'] = True
+                out.append(rec)
+            break
+    opened = coins.open_at(plan, cat)
+    node_en = rule.get('name') or rule['node']
+    node_ru = ((gamedata.names_pack(cat, 'ru') or {}).get('nodes') or {}).get(rule['node']) or node_en
+    node = i18n.NodeName(node_ru, rule['node'], node_en)
+    # с какого уровня зоны боссы маршрута с монетой: уровень зоны шага — что видели забеги, иначе из данных игры
+    bosses = {b.get('id') for b in ((cat.get('coins') or {}).get('bosses') or ()) if isinstance(b, dict)}
+    areas = cat.get('areas') or {}
+    for g in plan.get('goals') or ():
+        if not coins.is_goal(g) or g.get('any'):
+            continue
+        at = idx.get(g.get('need'), idx.get(g.get('use')))
+        if at is not None and (opened is None or at < opened):
+            out.append({'kind': 'coins', 'level': 'bad', 'tab': 'items', 'goal': g['id'], 'what': what(g),
+                        'text': (tr('Монету раньше узла «%s» не надеть: план берёт его на шаге «%s»') % (node, sname(opened))
+                                 if opened is not None else tr('Монету не надеть: план не берёт узел «%s»') % node),
+                        'where': tr('цель к шагу «%s»') % sname(at)})
+        if not coins.goal_family(cat, g.get('fam')):
+            out.append({'kind': 'coins', 'level': 'bad', 'tab': 'items', 'goal': g['id'], 'what': what(g),
+                        'text': tr('Монеты с таким названием в данных игры нет — выберите её из списка')})
+            continue
+        lv = coins.level(cat, g['fam'])
+        if lv and lv > 1 and at is not None:
+            top = 0
+            for s in steps[:at + 1]:
+                code = s.get('zone')
+                rec = areas.get(code) or {}
+                if bosses & set(rec.get('bosses') or ()):
+                    top = max(top, (zones or {}).get(code) or rec.get('level') or 0)
+            if top < lv:
+                out.append({'kind': 'coins', 'level': 'note', 'tab': 'items', 'goal': g['id'], 'what': what(g),
+                            'text': tr('Такая монета бывает только с уровня предмета %d: у боссов с монетой до шага «%s» уровень ниже') % (lv, sname(at)),
+                            'where': tr('по таблице свойств игры')})
+    return out
+
+
 def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=None):
     """Все замечания к плану списком — в порядке: план, выбор, герой, дерево, атрибуты, игра, данные. problems — то,
     что сказала сборка плана (core.norm_plan и остальные): строки. zones — уровни зон, какими их видели забеги
@@ -798,6 +875,7 @@ def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=No
     out += short
     out += hand_findings(cat, plan, tree_lines)
     out += flask_findings(cat, plan)
+    out += coin_findings(cat, plan, zones)
     out += item_skill_findings(cat, plan)
     out += ascendancy_findings(cat, plan)
     out += game_findings(cat, plan, zones)

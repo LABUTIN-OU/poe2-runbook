@@ -9,7 +9,7 @@
       src/uniques/wiki-uniques-<дата>.txt (таблица вики; читается в браузере приложения, запрос — в README сайта);
   падает ли белой база оружия, брони и украшений — каталог игры (bases.json, поле drop); остальных видов
       (обереги, флаконы, плитки, самоцветы, реликвии) — src/uniques/wiki-bases-<дата>.txt;
-  названия уникального и строки свойств на девяти языках — src/uniques/poe2db.json (пишет fetch.py); название, как
+  названия уникального и строки свойств на десяти языках — src/uniques/poe2db.json (пишет fetch.py); название, как
       его пишет игра (английское и на языках клиента), и список уникальных игры — src/uniques/game-names.json (пишет
       names.py из таблиц игры): уникальный игры, которого в таблице вики нет, стоит с пробелом «источник пока не записан»;
   названия баз, классов предметов, Сферы удачи и предзнаменований — языковые слои каталога (таблицы игры);
@@ -26,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(sys.argv[1]).resolve()
 SRC = ROOT / 'work' / 'site' / 'src' / 'uniques'
-LANGS = ['en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th']
+LANGS = ['en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th', 'tr']
 # вид предмета (кнопки страницы) по классу игры; порядок классов — порядок строк внутри вида
 CLASSES = [('weapon', ['Wand', 'Sceptre', 'Staff', 'Warstaff', 'Bow', 'Crossbow', 'Spear', 'One Hand Mace', 'Two Hand Mace', 'Talisman',
                        'One Hand Sword', 'Two Hand Sword', 'One Hand Axe', 'Two Hand Axe', 'Dagger', 'Claw', 'Flail', 'TrapTool']),

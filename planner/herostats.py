@@ -46,6 +46,7 @@ import math
 import re
 
 import buildstage
+import coins
 import flaskplaces
 import gamedata
 import hands
@@ -438,13 +439,18 @@ def hero_keys(plan):
     «как есть» вещь каждого слота лежит в месте с пустой линией. Самоцветы во взятых гнёздах — тоже вещи героя:
     «jewels:<узел>» -> «jewels/<узел>» (at_step: jewels.spots) — их числа идут в итоги героя, как у надетого."""
     keys = plan.get('keys') or {}
-    out = {s['id']: keys.get(s['id']) or worn_key(s['id']) for s in plan.get('slots') or [] if s['id'] != flaskplaces.CHARMS}
+    out = {s['id']: keys.get(s['id']) or worn_key(s['id']) for s in plan.get('slots') or []
+           if s['id'] not in (flaskplaces.CHARMS, coins.ID)}
     for sp in (plan.get('jewels') or {}).get('spots') or ():
         out['%s:%s' % (jewels.ID, sp['node'])] = sp['key']
     if any(s['id'] == flaskplaces.CHARMS for s in plan.get('slots') or []):
         # обереги — по ячейкам: «charms:<N>» -> «charms/<N>» (flaskplaces.cell_key), как самоцветы по гнёздам
         for n in range(1, flaskplaces.MAX_CELLS + 1):
             out['%s:%d' % (flaskplaces.CHARMS, n)] = flaskplaces.cell_key(n)
+    if any(s['id'] == coins.ID for s in plan.get('slots') or []):
+        # монеты Просперо — по ячейкам: «coins:<N>» -> «coins/<N>» (coins.cell_key): префиксы и числа суффиксов — статы героя
+        for n in range(1, coins.CELLS + 1):
+            out['%s:%d' % (coins.ID, n)] = coins.cell_key(n)
     return out
 
 

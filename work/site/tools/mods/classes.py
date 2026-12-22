@@ -8,7 +8,7 @@
 баклер, щиты) суффикса рода нет. Самоцветы — страницы каталога по виду (Jewel_Ruby …): их собирает catalog/build.py из
 данных игры, poe2db здесь не нужен."""
 
-LANGS = ['en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th']
+LANGS = ['en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th', 'tr']
 # пять групп первой страницы и порядок плиток в группе (Макет 4): оружие — сначала одноручное, потом двуручное
 GROUPS = (('weapon', ('Wand', 'Sceptre', 'Dagger', 'One Hand Sword', 'One Hand Mace', 'Spear', 'TrapTool', 'Staff', 'Bow',
                       'Crossbow', 'Warstaff', 'Two Hand Sword', 'Two Hand Mace', 'Talisman')),

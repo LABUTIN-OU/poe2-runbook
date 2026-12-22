@@ -14,6 +14,10 @@ program that has its texts — and site/assets/site.css, from work/site/src.
                                                             the same with the boss pictures of <folder> (pics.py --out)
                                                             instead of src/bosses/pics — a set that may not go into site/
                                                             (the probe's); only with --trial
+    python -X utf8 build_site.py <project> --trial <dir> --clips-address <url>
+                                                            the hit loops of the boss pages from <url> instead of the
+                                                            address in src/bosses/clips/address.txt (a local server for
+                                                            looking at them); only with --trial
     python -X utf8 build_site.py <project> --units          print the pieces of the sample's text a translator of the
                                                             main page has to translate
 
@@ -59,7 +63,9 @@ FOUR SECTIONS are built with the pages, each by its own module, in every languag
 with marks, title, description, the files of assets/ it needs) and those files themselves — text or, for the pictures of
 «Жидкие эмоции» (assets/emo/), «Уникальные предметы» (assets/uniq/), «Свойства» (assets/mods/) and the boss pictures of
 «Боссы» (assets/boss/, from src/bosses/pics — work/site/tools/bosses/pics.py), bytes. All four stand in the header of
-every page."""
+every page. A file a section no longer builds (its retired list — the boss section's clips page, taken away by the
+author's word of 2026-12-20) is removed from site/ by the build; --check counts it as a difference, and a link to it
+stops the build."""
 import html as htmllib
 import json
 import posixpath
@@ -92,6 +98,10 @@ trial = Path(ARGS[ARGS.index('--trial') + 1]).resolve() if '--trial' in ARGS els
 boss_pics = Path(ARGS[ARGS.index('--boss-pics') + 1]).resolve() if '--boss-pics' in ARGS else None
 if boss_pics and not trial:
     raise SystemExit('--boss-pics goes only with --trial <dir>: site/ takes the pictures of src/bosses/pics alone')
+# the hit loops' address of another server (a local one): a trial build only — site/ takes src/bosses/clips/address.txt
+clips_address = ARGS[ARGS.index('--clips-address') + 1] if '--clips-address' in ARGS else None
+if clips_address and not trial:
+    raise SystemExit('--clips-address goes only with --trial <dir>: site/ takes src/bosses/clips/address.txt alone')
 SRC, SITE = project / 'work' / 'site' / 'src', project / 'site'
 OUT = trial or SITE
 SAMPLE = SRC / 'sample'
@@ -423,6 +433,22 @@ def esc(text):
     return htmllib.escape(text, quote=True)
 
 
+def widen_csp(page, extra):
+    """A section page may need one more source in the pages' Content-Security-Policy (the boss pages: the hit loops and
+    their stills from the clips address): {directive: source} — added to that directive, a missing directive is added."""
+    if not extra:
+        return page
+    m = re.search(r'(<meta http-equiv="Content-Security-Policy" content=")([^"]*)(")', page)
+    rules = [r.strip() for r in m.group(2).split(';') if r.strip()]
+    for name, source in sorted(extra.items()):
+        at = next((i for i, r in enumerate(rules) if r.split()[0] == name), None)
+        if at is None:
+            rules.insert(1, '%s %s' % (name, source))
+        elif source not in rules[at].split():
+            rules[at] += ' ' + source
+    return page[:m.start(2)] + '; '.join(rules) + page[m.end(2):]
+
+
 def shell(lang, langs, here, page_id, alt, w, pictures, og):
     """What every page of a language has in common (the header, the head's addresses): the values for layout.html.
     «alt» — the page's address after the language's folder: the same page in other languages is there."""
@@ -505,7 +531,7 @@ def build(langs, donor):
             page_html = fill(layout, v, 'layout.html')
             # a link to a place on this very page is just «#place»: nothing is loaded again
             out[here + 'index.html'] = page_html.replace('href="./#', 'href="#').replace('\r\n', '\n')
-        # the section «Боссы» (work/site/tools/bosses/pages.py): the list, a page per boss, the clips page
+        # the section «Боссы» (work/site/tools/bosses/pages.py): the list, a page per boss, «Карты»
         for sp in section.pages(lang):
             v = shell(lang, langs, sp['here'], sp['page'], sp['alt'], w, pictures, og)
             v.update(title=esc(sp['title']), og_title=esc(sp['og_title']), description=esc(sp['description']),
@@ -515,12 +541,14 @@ def build(langs, donor):
                 '\n<script src="%sassets/%s" defer></script>' % (v['root'], a) for a in sp['assets'])
             body = fill(sp['body'], v, 'bosses: %s' % sp['here'])
             v['body'] = body.replace(' — ', '&nbsp;— ').replace(' – ', '&nbsp;– ')
-            page_html = fill(layout, v, 'layout.html')
+            page_html = widen_csp(fill(layout, v, 'layout.html'), sp.get('csp'))
             out[sp['here'] + 'index.html'] = page_html.replace('href="./#', 'href="#').replace('\r\n', '\n')
             if 'count' in sp and lang['code'] == GENERAL:
                 section_count[0] += 1
                 section_count[1] += sp['count'][0]
                 section_count[2] += sp['count'][0] + sp['count'][1]
+            if sp.get('loops') and lang['code'] == GENERAL:
+                section_loops.append(sp['alt'])
         # the section «Жидкие эмоции» (work/site/tools/emotions/pages.py): the amulet recipes and the jewels page
         for sp in emotions.pages(lang):
             v = shell(lang, langs, sp['here'], sp['page'], sp['alt'], w, pictures, og)
@@ -598,6 +626,8 @@ def lint(pages, langs):
             if full in pages:
                 if frag and frag not in ids[full]:
                     bad.append('%s: %s="%s" — no id «%s» on %s' % (path, attr, url, frag, full))
+            elif full in RETIRED:
+                bad.append('%s: %s="%s" — a page the site no longer has (retired)' % (path, attr, url))
             elif not (SITE / full).is_file() and not (OUT / full).is_file():
                 # update/latest.json and plans/index.json appear with the first release: a link to them may wait
                 if full not in ('update/latest.json', 'plans/index.json'):
@@ -633,12 +663,13 @@ else:
               for x in everyone if lacks(x)]
 # the section «Боссы» goes out in every language of the site at once: a language that lacks one of its words or attack
 # names stops the build (a trial build borrows them from English and says so)
-section = bosses_pages.Section(project, everyone, GENERAL, pics=boss_pics)
+section = bosses_pages.Section(project, everyone, GENERAL, pics=boss_pics, clips=clips_address)
 # site/ takes only a picture set named by a game version (pics.py writes no other into src/bosses/pics; this is the second lock)
 if section.pics and not trial and not re.fullmatch(r'\d+(\.\d+)+', str(section.pics.get('set'))):
     stop('src/bosses/pics holds the set «%s», not named by a game version — not for site/ (pics.py <project>)'
          % section.pics.get('set'))
 section_count = [0, 0, 0]
+section_loops = []                                    # boss pages with hit loops (the general language's addresses)
 for _lang in langs:
     _miss = section.lacks(_lang['code'])
     if _miss and trial:
@@ -679,6 +710,8 @@ if mods.no_pic:
     notes.append('the section «Свойства»: %d picture(s) are not in src/mods/pics — they stand as empty frames '
                  '(work/site/tools/mods/fetch.py: pics, then shrink)' % len(mods.no_pic))
 pages = build(langs, general if trial else None)
+# what a section no longer builds: a link to it stops the build, its old file leaves site/ (below)
+RETIRED = set(section.retired(everyone))
 pages.update(section.assets(langs))
 pages.update(emotions.assets(langs))       # its pictures are bytes: assets/emo/*.webp
 pages.update(uniques.assets(langs))        # and its pictures: assets/uniq/*.webp
@@ -705,11 +738,22 @@ for path, page in pages.items():
         if not check:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(raw(page))
+# the files a section no longer builds leave site/ (a folder they emptied goes too): the hosting must not serve them
+gone = sorted(path for path in RETIRED if path not in pages and (OUT / path).is_file())
+for path in gone:
+    changed.append(path)
+    if not check:
+        (OUT / path).unlink()
+        folder = (OUT / path).parent
+        if folder != OUT and not any(folder.iterdir()):
+            folder.rmdir()
 PICS_DIRS = ('assets/emo/', 'assets/uniq/', 'assets/mods/', 'assets/boss/')   # the pictures of the sections: a line each
 for path, page in sorted(pages.items()):
     if not path.startswith(PICS_DIRS):
         print('%-26s %6d bytes%s' % (path, len(raw(page)), '  <- differs' if path in changed and check else
                                      ('  written' if path in changed else '')))
+for path in gone:
+    print('%-26s %s' % (path, '<- to remove (retired)' if check else 'removed (retired)'))
 for PICS_DIR in PICS_DIRS:
     _pics = [p for p in pages if p.startswith(PICS_DIR)]
     _pics_changed = [p for p in _pics if p in changed]
@@ -728,12 +772,16 @@ print('section «Свойства» (game data %s): %d classes, %d kinds and sid
     mods.version, len(mods.classes), sum(1 for c in mods.classes for k in c['kinds'] for s in 'PS'
                                          if (mods.rows.get(k['page']) or {}).get(s)),
     sum(2 * len(c['kinds']) for c in mods.classes)))
-print('section «Боссы» (game data %s): %d bosses, %d with a page, %d attacks with a number, clips 0 of %d' % (
+print('section «Боссы» (game data %s): %d bosses, %d with a page, %d attacks with a number, %d cards' % (
     section.version, len(section.bosses), section_count[0], section_count[1], section_count[2]))
+print('  hit loops: %s' % ('%d page(s) with frames (%s), address %s' % (len(section_loops), ', '.join(section_loops), section.clips)
+                            if section_loops else 'no frames (%s)' % (
+                                'address %s; no bundle of src/bosses/clips has loops' % section.clips if section.clips else
+                                'no clips address: src/bosses/clips/address.txt is empty')))
 _with_pic = [s for s in section.bosses if section.pics_of(s)]
 print('  boss pictures: %s' % ('%d of %d bosses, set «%s» (%s)' % (
     len(_with_pic), len(section.bosses), section.pics.get('set'), section.pics_dir) if section.pics else
-    'none (src/bosses/pics is empty: frames invite a shot — work/site/tools/bosses/pics.py)'))
+    'none (src/bosses/pics is empty: frames say there is no picture yet — work/site/tools/bosses/pics.py)'))
 _pieces = [b.get('pieces') or {} for b in section.bosses.values()]
 print('  pieces of the bosses\' skills: %d on the pages, %d without a sign of damage, %d with a sign of damage on no page' % (
     sum(p.get('placed', 0) for p in _pieces), sum(p.get('silent', 0) for p in _pieces),

@@ -323,6 +323,9 @@ class ReadyStatsTest(unittest.TestCase):
         # «Ячейки для оберегов» — словами игры (строка num_charm_slots без числа)
         self.assertEqual(cat['lang']['ru']['statNames']['charm_slots'][0], 'Ячейки для оберегов')
         self.assertEqual(cat['lang']['en']['statNames']['charm_slots'][0], 'Charm Slots')
+        # турецкий клиент игры 1.0 своей строки num_charm_slots не пишет (в слое она английская, gameEnglish), а подпись
+        # свойства пояса у него своя (ItemDisplayBeltCharmSlots): название — она, не английская строка
+        self.assertEqual(cat['lang']['tr']['statNames']['charm_slots'][0], 'Tılsım Boşlukları')
         # стат из одной строки игры — сама строка
         self.assertEqual(cat['lang']['ru']['statNames']['flask_gain'][0], '#% увеличение количества получаемых зарядов')
         self.assertTrue(table['flask_secs'].get('less'))
@@ -533,7 +536,7 @@ class FileVersionTest(unittest.TestCase):
         self.assertEqual(planlib.file_version(json.dumps(with_list), ready=frozenset({'res_fire'})), 8)
         with_stat = dict(base, stages=[dict(base['stages'][0], stats={'order': [], 'sum': ['charm_slots'], 'tie': []})])
         self.assertEqual(planlib.file_version(json.dumps(with_stat), ready=frozenset({'res_fire'})), 8)
-        self.assertEqual(planlib.NEWEST, 8)
+        self.assertEqual(planlib.NEWEST, 9)     # 9 — место «Монеты» (работа «Монеты Просперо»)
 
 
 LOG = [

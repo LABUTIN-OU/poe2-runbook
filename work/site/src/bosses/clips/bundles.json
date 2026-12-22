@@ -1,0 +1,1334 @@
+{
+ "game": "1.0.0.5",
+ "models": {
+  "cyclopsspiderboss": {
+   "ao": [
+    "Metadata/Monsters/CyclopsSpiderBoss/CyclopsSpiderBoss.ao"
+   ],
+   "look": "6fe0683f575d",
+   "pages": [
+    "aberration"
+   ]
+  },
+  "shakariremake": {
+   "ao": [
+    "Metadata/Monsters/MarakethSanctumTrial/Boss/Shakari/ShakariRemake.ao"
+   ],
+   "look": "ecdfa0533150",
+   "pages": [
+    "akthi",
+    "karash"
+   ]
+  },
+  "devourerbossduohead": {
+   "ao": [
+    "Metadata/Monsters/MudBurrower/DevourerDuo/DevourerBossDuoHead.ao"
+   ],
+   "look": "fd3e7a1e2e65",
+   "pages": [
+    "anundr"
+   ]
+  },
+  "demonclawboss": {
+   "ao": [
+    "Metadata/Monsters/AtlasBosses/DemonClawBoss/DemonClawBoss.ao"
+   ],
+   "look": "9c656d7820f4",
+   "pages": [
+    "arbiter-of-ash"
+   ]
+  },
+  "arbiterofdivinityboss": {
+   "ao": [
+    "Metadata/Monsters/AtlasBosses/ArbiterOfDivinityBoss/ArbiterOfDivinityBoss.ao"
+   ],
+   "look": "3ad16b6a189e",
+   "pages": [
+    "arbiter-of-divinity"
+   ]
+  },
+  "screecher": {
+   "ao": [
+    "Metadata/Monsters/BansheeRemake/WitchHut/Screecher.ao"
+   ],
+   "look": "755794fa182b",
+   "pages": [
+    "areagne"
+   ]
+  },
+  "dwarvenpipecaster": {
+   "ao": [
+    "Metadata/Monsters/DwarvenPipeCaster/DwarvenPipeCaster.ao"
+   ],
+   "look": "71ac82425e1c",
+   "pages": [
+    "armando",
+    "valentino"
+   ]
+  },
+  "asaladreamboss": {
+   "ao": [
+    "Metadata/Monsters/Asala/AsalaDreamBoss.ao"
+   ],
+   "look": "832ed8255abe",
+   "pages": [
+    "asala"
+   ]
+  },
+  "wifemonster": {
+   "ao": [
+    "Metadata/Monsters/WifeMonster/WifeMonster.ao"
+   ],
+   "look": "b91d40065b7d",
+   "pages": [
+    "asinia",
+    "saphira"
+   ]
+  },
+  "twilightorderoverlordmap": {
+   "ao": [
+    "Metadata/Monsters/TwilightOrder/TwilightOrderExcavationOverlord/TwilightOrderOverlordMAP.ao"
+   ],
+   "look": "dfde0447b848",
+   "pages": [
+    "aurelian"
+   ]
+  },
+  "vampirequeenbossmap": {
+   "ao": [
+    "Metadata/Monsters/WifeMonster/VampireQueenBossMAP.ao"
+   ],
+   "look": "5f60483b8659",
+   "pages": [
+    "avelyne"
+   ]
+  },
+  "forsakenson": {
+   "ao": [
+    "Metadata/Monsters/ForsakenSon/ForsakenSon.ao"
+   ],
+   "look": "5abdac46c5e6",
+   "pages": [
+    "azarian",
+    "hask"
+   ]
+  },
+  "chaosgodowlboss": {
+   "ao": [
+    "Metadata/Monsters/ChaosGodOwlBoss/ChaosGodOwlBoss.ao"
+   ],
+   "look": "79c0e4a98f1c",
+   "pages": [
+    "bahlak"
+   ]
+  },
+  "balbala": {
+   "ao": [
+    "Metadata/Monsters/Balbala/Balbala.ao"
+   ],
+   "look": "4bb390fcb461",
+   "pages": [
+    "balbala",
+    "pirasha"
+   ]
+  },
+  "beastleviathan+beastsphinx+thebeastnervoussystem": {
+   "ao": [
+    "Metadata/Monsters/TheBeast/Phase1/BeastLeviathan.ao",
+    "Metadata/Monsters/TheBeast/Phase2/BeastSphinx.ao",
+    "Metadata/Monsters/TheBeast/Phase3/TheBeastNervousSystem.ao"
+   ],
+   "look": "44f73f23cf20",
+   "pages": [
+    "beast"
+   ]
+  },
+  "carrion-crone": {
+   "ao": [
+    "Metadata/Monsters/Hags/Carrion_Crone.ao"
+   ],
+   "look": "f9cfc6eb347b",
+   "pages": [
+    "beira-of-the-rotten-pack",
+    "gelida",
+    "rael",
+    "riona"
+   ]
+  },
+  "twilightorderexcavationoverlord": {
+   "ao": [
+    "Metadata/Monsters/TwilightOrder/TwilightOrderExcavationOverlord/TwilightOrderExcavationOverlord.ao"
+   ],
+   "look": "5c53ee5005e7",
+   "pages": [
+    "benedictus",
+    "benedictus-first-herald-of-utopia"
+   ]
+  },
+  "blackjawsuperunique": {
+   "ao": [
+    "Metadata/Monsters/BlackJawSuperunique/BlackJawSuperunique.ao"
+   ],
+   "look": "2c11e0a8b829",
+   "pages": [
+    "blackjaw",
+    "oloton"
+   ]
+  },
+  "goblinbeast": {
+   "ao": [
+    "Metadata/Monsters/Goblins/Beast/GoblinBeast.ao"
+   ],
+   "look": "b6becc36cc11",
+   "pages": [
+    "blind-beast",
+    "ravenous-fang"
+   ]
+  },
+  "swollenmiller": {
+   "ao": [
+    "Metadata/Monsters/SwollenMiller/SwollenMiller.ao"
+   ],
+   "look": "bc82457671f7",
+   "pages": [
+    "bloated-miller"
+   ]
+  },
+  "ritualwendigo": {
+   "ao": [
+    "Metadata/Monsters/RitualWendigo/RitualWendigo.ao"
+   ],
+   "look": "e7ca83db9061",
+   "pages": [
+    "bodach"
+   ]
+  },
+  "carnivorousplanteater": {
+   "ao": [
+    "Metadata/Monsters/CarnivorousPlantEater/OldForest/CarnivorousPlantEater.ao"
+   ],
+   "look": "d6fa922b1965",
+   "pages": [
+    "brambleghast",
+    "rootgrasp"
+   ]
+  },
+  "imperialgraveyardknight": {
+   "ao": [
+    "Metadata/Monsters/ImperialGraveyardKnight/ImperialGraveyardKnight.ao"
+   ],
+   "look": "7772599a0166",
+   "pages": [
+    "caelus"
+   ]
+  },
+  "manorgargoyleboss": {
+   "ao": [
+    "Metadata/Monsters/Gargoyle/GargoyleBoss/ManorGargoyleBoss.ao"
+   ],
+   "look": "cc00e2f3d478",
+   "pages": [
+    "candlemass",
+    "meltwax"
+   ]
+  },
+  "captainroth": {
+   "ao": [
+    "Metadata/Monsters/Pirates/CaptainRoth.ao"
+   ],
+   "look": "013b96736dbf",
+   "pages": [
+    "captain-hartlin",
+    "malgor",
+    "torrek-of-the-drowned-fleet"
+   ]
+  },
+  "barnacleparasiticcrab": {
+   "ao": [
+    "Metadata/Monsters/BarnacleParasiticCrab/BarnacleParasiticCrab.ao"
+   ],
+   "look": "9979e13aa869",
+   "pages": [
+    "clawcrunch"
+   ]
+  },
+  "baronphase2": {
+   "ao": [
+    "Metadata/Monsters/Baron/Phase2/BaronPhase2.ao"
+   ],
+   "look": "e046c69b8f1e",
+   "pages": [
+    "count-geonor",
+    "count-geonor-map"
+   ]
+  },
+  "crowbell": {
+   "ao": [
+    "Metadata/Monsters/CrowBell/CrowBell.ao"
+   ],
+   "look": "324d08cf1cd5",
+   "pages": [
+    "crowbell",
+    "black-crow"
+   ]
+  },
+  "rootedguy04variant01": {
+   "ao": [
+    "Metadata/Monsters/RootedGuys/RootedGuy04/RootedGuy04Variant01.ao"
+   ],
+   "look": "ed6acab9d6eb",
+   "pages": [
+    "cultivated-grove"
+   ]
+  },
+  "mudburrowerhead": {
+   "ao": [
+    "Metadata/Monsters/MudBurrower/MudBurrowerHead.ao"
+   ],
+   "look": "894a1a316082",
+   "pages": [
+    "devourer"
+   ]
+  },
+  "sirenmonstera": {
+   "ao": [
+    "Metadata/Monsters/SirenMonster/SirenMonsterA.ao"
+   ],
+   "look": "0aec6751f9f9",
+   "pages": [
+    "diamora",
+    "diamora-song-of-death"
+   ]
+  },
+  "truedoryani": {
+   "ao": [
+    "Metadata/Monsters/Doryani/TrueDoryani/TrueDoryani.ao"
+   ],
+   "look": "b320dbca6431",
+   "pages": [
+    "doryani",
+    "doryani-royal-thaumaturge"
+   ]
+  },
+  "doryanidreamversion": {
+   "ao": [
+    "Metadata/Monsters/Doryani/DoryaniDreamVersion/DoryaniDreamVersion.ao"
+   ],
+   "look": "405ba6ce47f5",
+   "pages": [
+    "doryani-the-prodigium"
+   ]
+  },
+  "crabmech": {
+   "ao": [
+    "Metadata/Monsters/DoryaniMechSuit/CrabMech.ao"
+   ],
+   "look": "e8bf0898b5b4",
+   "pages": [
+    "doryanis-triumph"
+   ]
+  },
+  "husbandmonster": {
+   "ao": [
+    "Metadata/Monsters/HusbandMonster/HusbandMonster.ao"
+   ],
+   "look": "61119c84ddd2",
+   "pages": [
+    "draven",
+    "tycho"
+   ]
+  },
+  "mastodonboss": {
+   "ao": [
+    "Metadata/Monsters/MastodonBoss/MastodonBoss.ao"
+   ],
+   "look": "6fb7db1b56c8",
+   "pages": [
+    "ekbab",
+    "bone-colossus"
+   ]
+  },
+  "guillotineexecutioner": {
+   "ao": [
+    "Metadata/Monsters/GuillotineExecutioner/GuillotineExecutioner.ao"
+   ],
+   "look": "d4127b874848",
+   "pages": [
+    "executioner",
+    "incarnation-of-death"
+   ]
+  },
+  "icyquadrillaboss": {
+   "ao": [
+    "Metadata/Monsters/Quadrilla/IcyQuadrilla/IcyQuadrillaBoss.ao"
+   ],
+   "look": "9bbb4ee26d5d",
+   "pages": [
+    "frostborn-fiend"
+   ]
+  },
+  "baronphase3": {
+   "ao": [
+    "Metadata/Monsters/Baron/Phase3/BaronPhase3.ao"
+   ],
+   "look": "bc0e627e9830",
+   "pages": [
+    "geonor"
+   ]
+  },
+  "bloodwoodhead": {
+   "ao": [
+    "Metadata/Monsters/MudBurrower/BloodWoodHead.ao"
+   ],
+   "look": "1cda3782d80e",
+   "pages": [
+    "gorian"
+   ]
+  },
+  "greatwhiteone": {
+   "ao": [
+    "Metadata/Monsters/GreatWhiteOne/GreatWhiteOne.ao"
+   ],
+   "look": "33f2b905c214",
+   "pages": [
+    "great-white-one"
+   ]
+  },
+  "chaosgodchimera": {
+   "ao": [
+    "Metadata/Monsters/ChaosGodChimera/ChaosGodChimera.ao"
+   ],
+   "look": "bbda8aa92bbf",
+   "pages": [
+    "gressor-kul"
+   ]
+  },
+  "ignagdukbogwitch": {
+   "ao": [
+    "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitch.ao"
+   ],
+   "look": "3abaa63e6e14",
+   "pages": [
+    "ignagduk",
+    "brakka"
+   ]
+  },
+  "ignagdukbogwitch-2": {
+   "ao": [
+    "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitch.ao"
+   ],
+   "look": "2ee1b2325559",
+   "pages": [
+    "elvara",
+    "ignatia"
+   ]
+  },
+  "perennialkinghuman": {
+   "ao": [
+    "Metadata/Monsters/PerennialKing/PerennialKingHuman.ao"
+   ],
+   "look": "aa48fb8b0466",
+   "pages": [
+    "jamanra",
+    "ishtaroth"
+   ]
+  },
+  "perennialkingstage2": {
+   "ao": [
+    "Metadata/Monsters/PerennialKingStage2/PerennialKingStage2.ao"
+   ],
+   "look": "27d24c82d8e5",
+   "pages": [
+    "jamanra-the-abomination",
+    "jamanra-the-abomination-map"
+   ]
+  },
+  "serpentclancasterboss": {
+   "ao": [
+    "Metadata/Monsters/SerpentClanMonster/SerpentClanCasterBoss.ao"
+   ],
+   "look": "b515b1a3ea28",
+   "pages": [
+    "kabala",
+    "manassa"
+   ]
+  },
+  "sunworshipper": {
+   "ao": [
+    "Metadata/Monsters/VaalSunWorshipper/SunWorshipper.ao"
+   ],
+   "look": "0c3e9eca5529",
+   "pages": [
+    "ketzuli",
+    "tonqui"
+   ]
+  },
+  "voodookingboss+voodookingboss3": {
+   "ao": [
+    "Metadata/Monsters/VoodooKing/VoodooKingBoss.ao",
+    "Metadata/Monsters/VoodooKing/VoodooKingBoss3.ao"
+   ],
+   "look": "dda4a0275eae",
+   "pages": [
+    "king-in-the-mists"
+   ]
+  },
+  "goblingiantboss": {
+   "ao": [
+    "Metadata/Monsters/Goblins/GoblinGiantBoss/GoblinGiantBoss.ao"
+   ],
+   "look": "89be71792774",
+   "pages": [
+    "krutog",
+    "brughor"
+   ]
+  },
+  "bitterguyboss": {
+   "ao": [
+    "Metadata/Monsters/BitterGuy/BitterGuyBoss.ao"
+   ],
+   "look": "709ee7b4c791",
+   "pages": [
+    "lachlann-of-endless-lament",
+    "connal"
+   ]
+  },
+  "spearelite": {
+   "ao": [
+    "Metadata/Monsters/Mutewind/BanditWoman/SpearElite.ao"
+   ],
+   "look": "a90d35dae405",
+   "pages": [
+    "lim-the-impaler"
+   ]
+  },
+  "bonecultists-necromancerboss": {
+   "ao": [
+    "Metadata/Monsters/BoneCultists/BoneCultists_Necromancer/BoneCultists_NecromancerBoss.ao"
+   ],
+   "look": "350442780843",
+   "pages": [
+    "lord-of-the-pit"
+   ]
+  },
+  "domerius": {
+   "ao": [
+    "Metadata/Monsters/Domerius/Domerius.ao"
+   ],
+   "look": "0f2ad4061848",
+   "pages": [
+    "lumerius"
+   ]
+  },
+  "saltgolemsulphiteminiboss+saltgolemvolcanicminiboss": {
+   "ao": [
+    "Metadata/Monsters/SaltGolem/Landmark/SaltGolemSulphiteMiniboss.ao",
+    "Metadata/Monsters/SaltGolem/Landmark/SaltGolemVolcanicMiniboss.ao"
+   ],
+   "look": "ae299fc6573c",
+   "pages": [
+    "magmanore"
+   ]
+  },
+  "twilightordertenderizer": {
+   "ao": [
+    "Metadata/Monsters/TwilightOrder/TwilightOrderTenderizer/TwilightOrderTenderizer.ao"
+   ],
+   "look": "90c2089cbe12",
+   "pages": [
+    "magnus",
+    "ultor"
+   ]
+  },
+  "karuichieftain-karuichieftaint1": {
+   "ao": [
+    "Metadata/Monsters/KaruiChieftain/KaruiChieftainT1.ao"
+   ],
+   "look": "4d7db69a024c",
+   "pages": [
+    "manoki"
+   ]
+  },
+  "karuichieftain-karuichieftaint3": {
+   "ao": [
+    "Metadata/Monsters/KaruiChieftain/KaruiChieftainT3.ao"
+   ],
+   "look": "a469766a5c97",
+   "pages": [
+    "manoki-the-defiled"
+   ]
+  },
+  "karuichieftain-karuichieftaint2": {
+   "ao": [
+    "Metadata/Monsters/KaruiChieftain/KaruiChieftainT2.ao"
+   ],
+   "look": "b3e5c6c83a65",
+   "pages": [
+    "manoki-the-fevered"
+   ]
+  },
+  "vaalbloodpriestbossmap": {
+   "ao": [
+    "Metadata/Monsters/VaalMonsters/Living/BloodPriests/VaalBloodPriestBossMAP.ao"
+   ],
+   "look": "e4ce7566f086",
+   "pages": [
+    "maztli"
+   ]
+  },
+  "vaalforgemaster": {
+   "ao": [
+    "Metadata/Monsters/VaalForgeMaster/VaalForgeMaster.ao"
+   ],
+   "look": "6f74ac1fd97a",
+   "pages": [
+    "mektul",
+    "gulzal"
+   ]
+  },
+  "mechaqueenoffilth": {
+   "ao": [
+    "Metadata/Monsters/LeagueIncursionNew/Doctor/MechaQueenOfFilth/MechaQueenOfFilth.ao"
+   ],
+   "look": "c2bf3cbccbd0",
+   "pages": [
+    "micata"
+   ]
+  },
+  "quadrillaw": {
+   "ao": [
+    "Metadata/Monsters/Quadrilla/QuadrillaW.ao"
+   ],
+   "look": "03873dceff9b",
+   "pages": [
+    "mighty-silverfist",
+    "zekoa"
+   ]
+  },
+  "goblinbeastfortspikes": {
+   "ao": [
+    "Metadata/Monsters/Goblins/Beast/GoblinBeastFortSpikes.ao"
+   ],
+   "look": "8fe1baf5adb0",
+   "pages": [
+    "mimbok"
+   ]
+  },
+  "firebeastbossmap": {
+   "ao": [
+    "Metadata/Monsters/Goblins/Beast/FireBeastBoss/FireBeastBossMAP.ao"
+   ],
+   "look": "ab4c386200e5",
+   "pages": [
+    "morvak"
+   ]
+  },
+  "vipernapuatziazmeri": {
+   "ao": [
+    "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatziAzmeri.ao"
+   ],
+   "look": "3b8c9d0cf100",
+   "pages": [
+    "morwyn"
+   ]
+  },
+  "vaalsavageshaman": {
+   "ao": [
+    "Metadata/Monsters/VaalSavage/VaalSavageShaman.ao"
+   ],
+   "look": "4d002617a3b5",
+   "pages": [
+    "narag-of-the-vile-word"
+   ]
+  },
+  "twilightorderhighpriest": {
+   "ao": [
+    "Metadata/Monsters/TwilightOrder/TwilightOrderHighPriest/TwilightOrderHighPriest.ao"
+   ],
+   "look": "dba4212d87d9",
+   "pages": [
+    "nero",
+    "acheron"
+   ]
+  },
+  "largeetchedbeetleboss": {
+   "ao": [
+    "Metadata/Monsters/EtchedBeetles/LargeEtchedBeetleBoss.ao"
+   ],
+   "look": "f9722b10ff82",
+   "pages": [
+    "ninth-treasure-of-keth"
+   ]
+  },
+  "mushroomfunguspurple": {
+   "ao": [
+    "Metadata/Monsters/MushroomFungus/MushroomFungusPurple.ao"
+   ],
+   "look": "e8738c8c292d",
+   "pages": [
+    "noxious-behemoth"
+   ]
+  },
+  "harbourguardboss": {
+   "ao": [
+    "Metadata/Monsters/TwilightOrder/TwilightOrderHarbourGuard/HarbourGuardBoss.ao"
+   ],
+   "look": "b152116f823b",
+   "pages": [
+    "odyg",
+    "raynor"
+   ]
+  },
+  "deliriumdemonphysicalboss": {
+   "ao": [
+    "Metadata/Monsters/LeagueDelirium/Demons/DeliriumDemonPhysicalBoss.ao"
+   ],
+   "look": "01774ca8b6a3",
+   "pages": [
+    "omniphobia"
+   ]
+  },
+  "twilightcountessorder": {
+   "ao": [
+    "Metadata/Monsters/TwilightCountessOrder/TwilightCountessOrder.ao"
+   ],
+   "look": "5eddf0044553",
+   "pages": [
+    "oriana"
+   ]
+  },
+  "knightpaulius": {
+   "ao": [
+    "Metadata/Monsters/EssiePaulius/KnightPaulius.ao"
+   ],
+   "look": "bceb96831e04",
+   "pages": [
+    "paulius"
+   ]
+  },
+  "fallengodminiboss": {
+   "ao": [
+    "Metadata/Monsters/FallenGodMiniboss/FallenGodMiniBoss.ao"
+   ],
+   "look": "40107110afa1",
+   "pages": [
+    "phanos",
+    "remius"
+   ]
+  },
+  "geneticsscientistfemale": {
+   "ao": [
+    "Metadata/Monsters/PrecursorReactorGuardians/GeneticsScientists/GeneticsScientistFemale.ao"
+   ],
+   "look": "cc9b4dfda19c",
+   "pages": [
+    "phya"
+   ]
+  },
+  "geneticsscientistmale": {
+   "ao": [
+    "Metadata/Monsters/PrecursorReactorGuardians/GeneticsScientists/GeneticsScientistMale.ao"
+   ],
+   "look": "799b92589e79",
+   "pages": [
+    "phyx"
+   ]
+  },
+  "precursorcorruptionprocessor2": {
+   "ao": [
+    "Metadata/Monsters/PrecursorReactorGuardians/CorruptionProcessors/PrecursorCorruptionProcessor2.ao"
+   ],
+   "look": "b66f7291f195",
+   "pages": [
+    "precursor-displacer"
+   ]
+  },
+  "precursorcentipede2": {
+   "ao": [
+    "Metadata/Monsters/PrecursorReactorGuardians/Centipedes/PrecursorCentipede2.ao"
+   ],
+   "look": "f73382348517",
+   "pages": [
+    "precursor-extractor"
+   ]
+  },
+  "precursorcorruptionprocessor1": {
+   "ao": [
+    "Metadata/Monsters/PrecursorReactorGuardians/CorruptionProcessors/PrecursorCorruptionProcessor1.ao"
+   ],
+   "look": "9f3c0203c1a9",
+   "pages": [
+    "precursor-refiner"
+   ]
+  },
+  "precursorcentipede1": {
+   "ao": [
+    "Metadata/Monsters/PrecursorReactorGuardians/Centipedes/PrecursorCentipede1.ao"
+   ],
+   "look": "82a4a52bf26a",
+   "pages": [
+    "precursor-separator"
+   ]
+  },
+  "prisonermonsterboss": {
+   "ao": [
+    "Metadata/Monsters/PrisonerMonsterBoss/PrisonerMonsterBoss.ao"
+   ],
+   "look": "ca99d98661d6",
+   "pages": [
+    "prisoner",
+    "shackled-horror"
+   ]
+  },
+  "fountainstatue": {
+   "ao": [
+    "Metadata/Monsters/MinibossFountainStatueMess/FountainStatue.ao"
+   ],
+   "look": "961833a57976",
+   "pages": [
+    "profane-colossus",
+    "heinous-violation"
+   ]
+  },
+  "queenoffilth": {
+   "ao": [
+    "Metadata/Monsters/QueenOfFilth/QueenOfFilth.ao"
+   ],
+   "look": "125fb77a5af1",
+   "pages": [
+    "queen-of-filth",
+    "queen-of-filth-map",
+    "yaota"
+   ]
+  },
+  "cannibaltribeshaman+cannibalvaalsavagegiant": {
+   "ao": [
+    "Metadata/Monsters/VaalSavage/CannibalTribeShaman.ao",
+    "Metadata/Monsters/VaalSavage/CannibalVaalSavageGiant.ao"
+   ],
+   "look": "b246a506764d",
+   "pages": [
+    "ranbu-the-pale-shaman"
+   ]
+  },
+  "rathbreaker": {
+   "ao": [
+    "Metadata/Monsters/HyenaMonster/Rathbreaker.ao"
+   ],
+   "look": "3fbaac9edd25",
+   "pages": [
+    "rathbreaker",
+    "caedron"
+   ]
+  },
+  "saltgolemrattlecage": {
+   "ao": [
+    "Metadata/Monsters/SaltGolem/SaltGolemRattlecage.ao"
+   ],
+   "look": "1efa2b496e98",
+   "pages": [
+    "rattlecage",
+    "rattlecage-the-earthbreaker",
+    "volkhar"
+   ]
+  },
+  "tangmazuboss": {
+   "ao": [
+    "Metadata/Monsters/DeliriumTangmazu/TangmazuBoss.ao"
+   ],
+   "look": "e0bb8eda1039",
+   "pages": [
+    "raven-trickster"
+   ]
+  },
+  "dredgefiend": {
+   "ao": [
+    "Metadata/Monsters/DredgeFiend/DredgeFiend.ao"
+   ],
+   "look": "7531a407218a",
+   "pages": [
+    "rootdredge",
+    "grudgelash"
+   ]
+  },
+  "fungusbehemoth": {
+   "ao": [
+    "Metadata/Monsters/BeehiveBehemoth/FungusBehemoth/FungusBehemoth.ao"
+   ],
+   "look": "024ec12971a1",
+   "pages": [
+    "rotten-druid",
+    "fungus-behemoth"
+   ]
+  },
+  "rudjadreadengineer": {
+   "ao": [
+    "Metadata/Monsters/RudjaDreadEngineer/RudjaDreadEngineer.ao"
+   ],
+   "look": "558a3211b8d6",
+   "pages": [
+    "rudja",
+    "vorrik"
+   ]
+  },
+  "therustking": {
+   "ao": [
+    "Metadata/Monsters/RustKing/TheRustKing.ao"
+   ],
+   "look": "3ff67cc4c294",
+   "pages": [
+    "rust-king",
+    "gozen"
+   ]
+  },
+  "greatwhiteonemap": {
+   "ao": [
+    "Metadata/Monsters/GreatWhiteOne/GreatWhiteOneMAP.ao"
+   ],
+   "look": "8e5813b6c057",
+   "pages": [
+    "sandstrider"
+   ]
+  },
+  "mutantbird2": {
+   "ao": [
+    "Metadata/Monsters/Bird2/MutantBird2.ao"
+   ],
+   "look": "740187e19020",
+   "pages": [
+    "scourge-of-the-skies",
+    "chetza"
+   ]
+  },
+  "captainsandstormmap": {
+   "ao": [
+    "Metadata/Monsters/Pirates/CaptainSandstormMAP.ao"
+   ],
+   "look": "b802b985b151",
+   "pages": [
+    "serath"
+   ]
+  },
+  "gemlingpetminiboss": {
+   "ao": [
+    "Metadata/Monsters/GemlingPetMiniboss/GemlingPetMiniboss.ao"
+   ],
+   "look": "e3c409af2c65",
+   "pages": [
+    "siro",
+    "netor"
+   ]
+  },
+  "blackjawlightningsuperunique": {
+   "ao": [
+    "Metadata/Monsters/BlackJawSuperunique/BlackjawLightning/BlackJawLightningSuperunique.ao"
+   ],
+   "look": "ef0b2e801151",
+   "pages": [
+    "stormgore-the-guardian"
+   ]
+  },
+  "sirenbossmap": {
+   "ao": [
+    "Metadata/Monsters/SirenMonster/SirenBossMap.ao"
+   ],
+   "look": "c71412e36b90",
+   "pages": [
+    "syvora"
+   ]
+  },
+  "karuichieftain-karuichieftaint1+karuichieftain-karuichieftaint2+karuichieftain-karuichieftaint3": {
+   "ao": [
+    "Metadata/Monsters/KaruiChieftain/KaruiChieftainT1.ao",
+    "Metadata/Monsters/KaruiChieftain/KaruiChieftainT2.ao",
+    "Metadata/Monsters/KaruiChieftain/KaruiChieftainT3.ao"
+   ],
+   "look": "8e6b587c0936",
+   "pages": [
+    "tavakai"
+   ]
+  },
+  "karuijadepalaceboss": {
+   "ao": [
+    "Metadata/Monsters/KaruiJadePalaceBoss/KaruiJadePalaceBoss.ao"
+   ],
+   "look": "5cd888ce7df2",
+   "pages": [
+    "tavakai-the-ngakuramakoi"
+   ]
+  },
+  "ezomytereaperboss": {
+   "ao": [
+    "Metadata/Monsters/LeagueExpedition/ReaperBoss/EzomyteReaperBoss.ao"
+   ],
+   "look": "2e1329280641",
+   "pages": [
+    "thariel"
+   ]
+  },
+  "iceowlboss": {
+   "ao": [
+    "Metadata/Monsters/ChaosGodOwlBoss/IceOwl/IceOwlBoss.ao"
+   ],
+   "look": "1ed6e2bb6d50",
+   "pages": [
+    "thraeven"
+   ]
+  },
+  "cyclopsminiboss": {
+   "ao": [
+    "Metadata/Monsters/CyclopsMiniBoss/CyclopsMiniBoss.ao"
+   ],
+   "look": "ddb125699975",
+   "pages": [
+    "thrax",
+    "trividon"
+   ]
+  },
+  "swollenmillermap": {
+   "ao": [
+    "Metadata/Monsters/SwollenMiller/SwollenMillerMAP.ao"
+   ],
+   "look": "daf0175f1d7a",
+   "pages": [
+    "colm",
+    "murtagh",
+    "tierney"
+   ]
+  },
+  "greatsnakeskeletonboss": {
+   "ao": [
+    "Metadata/Monsters/GreatSnakeSkeletonBoss/GreatSnakeSkeletonBoss.ao"
+   ],
+   "look": "f680e1ef05bc",
+   "pages": [
+    "tor-gul",
+    "zar-wali"
+   ]
+  },
+  "twilightorderguardboss": {
+   "ao": [
+    "Metadata/Monsters/TwilightOrder/TwilightOrderSoldiers/TwilightOrderGuardBoss.ao"
+   ],
+   "look": "5a44cfa630a8",
+   "pages": [
+    "torvian",
+    "brakkus"
+   ]
+  },
+  "midwifepregnant": {
+   "ao": [
+    "Metadata/Monsters/MidWifeandBaby/Midwife/MidwifePregnant.ao"
+   ],
+   "look": "d4be4f96b8cd",
+   "pages": [
+    "ursea",
+    "margot"
+   ]
+  },
+  "leaderferaldog": {
+   "ao": [
+    "Metadata/Monsters/LeaderFeralDog/LeaderFeralDog.ao"
+   ],
+   "look": "6c9bccdf6886",
+   "pages": [
+    "vargir-the-feral-mutt"
+   ]
+  },
+  "bloodknightbossmap": {
+   "ao": [
+    "Metadata/Monsters/HusbandMonster/BloodKnightBossMAP.ao"
+   ],
+   "look": "46532e7d40af",
+   "pages": [
+    "varloch"
+   ]
+  },
+  "ratking": {
+   "ao": [
+    "Metadata/Monsters/RatKing/RatKing.ao"
+   ],
+   "look": "695cfea58452",
+   "pages": [
+    "vermin-lord",
+    "rabid-king"
+   ]
+  },
+  "lichboss": {
+   "ao": [
+    "Metadata/Monsters/LeagueAbyss/LichBoss/LichBoss.ao"
+   ],
+   "look": "9d29f032a45b",
+   "pages": [
+    "vessel-of-kulemak"
+   ]
+  },
+  "frozenonebossmap": {
+   "ao": [
+    "Metadata/Monsters/ForsakenSon/FrozenOneBossMAP.ao"
+   ],
+   "look": "dcf1886fe96d",
+   "pages": [
+    "veynar"
+   ]
+  },
+  "vipernapuatzi": {
+   "ao": [
+    "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatzi.ao"
+   ],
+   "look": "0f35798d554c",
+   "pages": [
+    "viper-napuatzi",
+    "viper-napuatzi-map"
+   ]
+  },
+  "itthatreturned": {
+   "ao": [
+    "Metadata/Monsters/Breach/BreachOverseerBoss/ItThatReturned.ao"
+   ],
+   "look": "7eb795d0c8a4",
+   "pages": [
+    "xesht"
+   ]
+  },
+  "chimerawetlandsboss": {
+   "ao": [
+    "Metadata/Monsters/ChimeraWetlandsBoss/ChimeraWetlandsBoss.ao"
+   ],
+   "look": "91284bcc07b4",
+   "pages": [
+    "xyclucian"
+   ]
+  },
+  "fallenyamathewhite": {
+   "ao": [
+    "Metadata/Monsters/FallenYamaTheWhite/FallenYamaTheWhite.ao"
+   ],
+   "look": "f58b07edb527",
+   "pages": [
+    "yama-the-white",
+    "yama-the-white-map"
+   ]
+  },
+  "vaalbloodpriestessbossmap": {
+   "ao": [
+    "Metadata/Monsters/VaalMonsters/Living/BloodPriests/VaalBloodPriestessBossMAP.ao"
+   ],
+   "look": "3aac712e7f59",
+   "pages": [
+    "ytzara"
+   ]
+  },
+  "faridunolrothmap": {
+   "ao": [
+    "Metadata/Monsters/FaridunOlroth/FaridunOlrothMAP.ao"
+   ],
+   "look": "fedc8461f78d",
+   "pages": [
+    "zahmir"
+   ]
+  },
+  "titanboss": {
+   "ao": [
+    "Metadata/Monsters/TitanBoss/TitanBoss.ao"
+   ],
+   "look": "5c85c5e9f19f",
+   "pages": [
+    "zalmarath",
+    "vastweld"
+   ]
+  },
+  "vaalbossstatue": {
+   "ao": [
+    "Metadata/Monsters/VaalBossStatue/VaalBossStatue.ao"
+   ],
+   "look": "0513cf7d724b",
+   "pages": [
+    "zicoatl",
+    "tetzcatl"
+   ]
+  }
+ },
+ "pages": {
+  "aberration": "cyclopsspiderboss",
+  "akthi": "shakariremake",
+  "karash": "shakariremake",
+  "anundr": "devourerbossduohead",
+  "arbiter-of-ash": "demonclawboss",
+  "arbiter-of-divinity": "arbiterofdivinityboss",
+  "areagne": "screecher",
+  "armando": "dwarvenpipecaster",
+  "valentino": "dwarvenpipecaster",
+  "asala": "asaladreamboss",
+  "asinia": "wifemonster",
+  "saphira": "wifemonster",
+  "aurelian": "twilightorderoverlordmap",
+  "avelyne": "vampirequeenbossmap",
+  "azarian": "forsakenson",
+  "hask": "forsakenson",
+  "bahlak": "chaosgodowlboss",
+  "balbala": "balbala",
+  "pirasha": "balbala",
+  "beast": "beastleviathan+beastsphinx+thebeastnervoussystem",
+  "beira-of-the-rotten-pack": "carrion-crone",
+  "gelida": "carrion-crone",
+  "rael": "carrion-crone",
+  "riona": "carrion-crone",
+  "benedictus": "twilightorderexcavationoverlord",
+  "benedictus-first-herald-of-utopia": "twilightorderexcavationoverlord",
+  "blackjaw": "blackjawsuperunique",
+  "oloton": "blackjawsuperunique",
+  "blind-beast": "goblinbeast",
+  "ravenous-fang": "goblinbeast",
+  "bloated-miller": "swollenmiller",
+  "bodach": "ritualwendigo",
+  "brambleghast": "carnivorousplanteater",
+  "rootgrasp": "carnivorousplanteater",
+  "caelus": "imperialgraveyardknight",
+  "candlemass": "manorgargoyleboss",
+  "meltwax": "manorgargoyleboss",
+  "captain-hartlin": "captainroth",
+  "malgor": "captainroth",
+  "torrek-of-the-drowned-fleet": "captainroth",
+  "clawcrunch": "barnacleparasiticcrab",
+  "count-geonor": "baronphase2",
+  "count-geonor-map": "baronphase2",
+  "crowbell": "crowbell",
+  "black-crow": "crowbell",
+  "cultivated-grove": "rootedguy04variant01",
+  "devourer": "mudburrowerhead",
+  "diamora": "sirenmonstera",
+  "diamora-song-of-death": "sirenmonstera",
+  "doryani": "truedoryani",
+  "doryani-royal-thaumaturge": "truedoryani",
+  "doryani-the-prodigium": "doryanidreamversion",
+  "doryanis-triumph": "crabmech",
+  "draven": "husbandmonster",
+  "tycho": "husbandmonster",
+  "ekbab": "mastodonboss",
+  "bone-colossus": "mastodonboss",
+  "executioner": "guillotineexecutioner",
+  "incarnation-of-death": "guillotineexecutioner",
+  "frostborn-fiend": "icyquadrillaboss",
+  "geonor": "baronphase3",
+  "gorian": "bloodwoodhead",
+  "great-white-one": "greatwhiteone",
+  "gressor-kul": "chaosgodchimera",
+  "ignagduk": "ignagdukbogwitch",
+  "brakka": "ignagdukbogwitch",
+  "elvara": "ignagdukbogwitch-2",
+  "ignatia": "ignagdukbogwitch-2",
+  "jamanra": "perennialkinghuman",
+  "ishtaroth": "perennialkinghuman",
+  "jamanra-the-abomination": "perennialkingstage2",
+  "jamanra-the-abomination-map": "perennialkingstage2",
+  "kabala": "serpentclancasterboss",
+  "manassa": "serpentclancasterboss",
+  "ketzuli": "sunworshipper",
+  "tonqui": "sunworshipper",
+  "king-in-the-mists": "voodookingboss+voodookingboss3",
+  "krutog": "goblingiantboss",
+  "brughor": "goblingiantboss",
+  "lachlann-of-endless-lament": "bitterguyboss",
+  "connal": "bitterguyboss",
+  "lim-the-impaler": "spearelite",
+  "lord-of-the-pit": "bonecultists-necromancerboss",
+  "lumerius": "domerius",
+  "magmanore": "saltgolemsulphiteminiboss+saltgolemvolcanicminiboss",
+  "magnus": "twilightordertenderizer",
+  "ultor": "twilightordertenderizer",
+  "manoki": "karuichieftain-karuichieftaint1",
+  "manoki-the-defiled": "karuichieftain-karuichieftaint3",
+  "manoki-the-fevered": "karuichieftain-karuichieftaint2",
+  "maztli": "vaalbloodpriestbossmap",
+  "mektul": "vaalforgemaster",
+  "gulzal": "vaalforgemaster",
+  "micata": "mechaqueenoffilth",
+  "mighty-silverfist": "quadrillaw",
+  "zekoa": "quadrillaw",
+  "mimbok": "goblinbeastfortspikes",
+  "morvak": "firebeastbossmap",
+  "morwyn": "vipernapuatziazmeri",
+  "narag-of-the-vile-word": "vaalsavageshaman",
+  "nero": "twilightorderhighpriest",
+  "acheron": "twilightorderhighpriest",
+  "ninth-treasure-of-keth": "largeetchedbeetleboss",
+  "noxious-behemoth": "mushroomfunguspurple",
+  "odyg": "harbourguardboss",
+  "raynor": "harbourguardboss",
+  "omniphobia": "deliriumdemonphysicalboss",
+  "oriana": "twilightcountessorder",
+  "paulius": "knightpaulius",
+  "phanos": "fallengodminiboss",
+  "remius": "fallengodminiboss",
+  "phya": "geneticsscientistfemale",
+  "phyx": "geneticsscientistmale",
+  "precursor-displacer": "precursorcorruptionprocessor2",
+  "precursor-extractor": "precursorcentipede2",
+  "precursor-refiner": "precursorcorruptionprocessor1",
+  "precursor-separator": "precursorcentipede1",
+  "prisoner": "prisonermonsterboss",
+  "shackled-horror": "prisonermonsterboss",
+  "profane-colossus": "fountainstatue",
+  "heinous-violation": "fountainstatue",
+  "queen-of-filth": "queenoffilth",
+  "queen-of-filth-map": "queenoffilth",
+  "yaota": "queenoffilth",
+  "ranbu-the-pale-shaman": "cannibaltribeshaman+cannibalvaalsavagegiant",
+  "rathbreaker": "rathbreaker",
+  "caedron": "rathbreaker",
+  "rattlecage": "saltgolemrattlecage",
+  "rattlecage-the-earthbreaker": "saltgolemrattlecage",
+  "volkhar": "saltgolemrattlecage",
+  "raven-trickster": "tangmazuboss",
+  "rootdredge": "dredgefiend",
+  "grudgelash": "dredgefiend",
+  "rotten-druid": "fungusbehemoth",
+  "fungus-behemoth": "fungusbehemoth",
+  "rudja": "rudjadreadengineer",
+  "vorrik": "rudjadreadengineer",
+  "rust-king": "therustking",
+  "gozen": "therustking",
+  "sandstrider": "greatwhiteonemap",
+  "scourge-of-the-skies": "mutantbird2",
+  "chetza": "mutantbird2",
+  "serath": "captainsandstormmap",
+  "siro": "gemlingpetminiboss",
+  "netor": "gemlingpetminiboss",
+  "stormgore-the-guardian": "blackjawlightningsuperunique",
+  "syvora": "sirenbossmap",
+  "tavakai": "karuichieftain-karuichieftaint1+karuichieftain-karuichieftaint2+karuichieftain-karuichieftaint3",
+  "tavakai-the-ngakuramakoi": "karuijadepalaceboss",
+  "thariel": "ezomytereaperboss",
+  "thraeven": "iceowlboss",
+  "thrax": "cyclopsminiboss",
+  "trividon": "cyclopsminiboss",
+  "colm": "swollenmillermap",
+  "murtagh": "swollenmillermap",
+  "tierney": "swollenmillermap",
+  "tor-gul": "greatsnakeskeletonboss",
+  "zar-wali": "greatsnakeskeletonboss",
+  "torvian": "twilightorderguardboss",
+  "brakkus": "twilightorderguardboss",
+  "ursea": "midwifepregnant",
+  "margot": "midwifepregnant",
+  "vargir-the-feral-mutt": "leaderferaldog",
+  "varloch": "bloodknightbossmap",
+  "vermin-lord": "ratking",
+  "rabid-king": "ratking",
+  "vessel-of-kulemak": "lichboss",
+  "veynar": "frozenonebossmap",
+  "viper-napuatzi": "vipernapuatzi",
+  "viper-napuatzi-map": "vipernapuatzi",
+  "xesht": "itthatreturned",
+  "xyclucian": "chimerawetlandsboss",
+  "yama-the-white": "fallenyamathewhite",
+  "yama-the-white-map": "fallenyamathewhite",
+  "ytzara": "vaalbloodpriestessbossmap",
+  "zahmir": "faridunolrothmap",
+  "zalmarath": "titanboss",
+  "vastweld": "titanboss",
+  "zicoatl": "vaalbossstatue",
+  "tetzcatl": "vaalbossstatue"
+ }
+}

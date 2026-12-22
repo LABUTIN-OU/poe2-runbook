@@ -1,21 +1,24 @@
 # -*- coding: utf-8 -*-
 """Проверка раздела «Боссы» одной командой — по собранным страницам (пробная сборка или site/), без браузера.
 
-    python -X utf8 work/site/tools/bosses/check.py <проект> <папка сборки> [--boss-pics <папка>]
-    (--boss-pics — та же папка картинок, что у пробной сборки: build_site.py … --trial … --boss-pics <папка>)
+    python -X utf8 work/site/tools/bosses/check.py <проект> <папка сборки> [--boss-pics <папка>] [--clips-address <адрес>]
+    (--boss-pics и --clips-address — те же, что у пробной сборки: build_site.py … --trial … --boss-pics <папка>
+    --clips-address <адрес>)
 
 Что проверяется:
-  1. все страницы всех языков на месте: список, страница каждого босса со страницей, «Ролики»; у страницы свой язык
-     в <html lang>, свой заголовок вкладки и описание, ссылки на ту же страницу на других языках;
+  1. все страницы всех языков на месте: список, страница каждого босса со страницей; у страницы свой язык в <html lang>,
+     свой заголовок вкладки и описание, ссылки на ту же страницу на других языках; страницы «Ролики» нет (убрана словом
+     автора 2026-12-20): ни её адреса, ни её скриптов (assets/clips.js, assets/bosses-<код>.js), ни ссылки на неё;
   2. нет слов чужого языка: на нерусских страницах — кириллицы, на русской, японской, корейской, тайской — латинских
      слов (кроме английского имени босса, помеченного lang="en", названий из файлов игры, какими их пишет клиент этого
-     языка, и PoE2 Runbook, Path of Exile, YouTube, Twitch, тиров карт T1–T16); на неанглийских — английских слов
+     языка, и PoE2 Runbook, Path of Exile, тиров карт T1–T16); на неанглийских — английских слов
      раздела там, где у языка свои;
   3. ссылки списка ведут на страницы, и у каждого босса со страницей есть строка-ссылка;
-  4. числа страницы равны расчёту: число таблицы (и все уровни в data-v) — наибольший удар из сохранённого расчёта,
-     посчитанный здесь заново (сопротивления 0% в кампании и 75% в конце игры, серия — число ударов, урон во времени —
-     в секунду), по правилам записи чисел языка;
-  5. страница без скрипта не пустая: таблица ударов с числами и карточки — в HTML, список боссов — в HTML;
+  4. числа страницы равны расчёту: каждое число карточки (и все уровни в data-v) — под своей подписью (удар, крит, в
+     центре, у края, один удар, серия, в секунду, за попадание, за удар серии, части) — из сохранённого расчёта,
+     посчитанное здесь заново (сопротивления 0% в кампании и 75% в конце игры, крит — бонус расчёта, серия — число
+     ударов), по правилам записи чисел языка;
+  5. страница без скрипта не пустая: карточки ударов с числами — в HTML, список боссов — в HTML;
   6. каждый кусок умений босса с признаком урона — на странице (счёт расчёта, calc.py);
   7. страница «Карты» (если есть maps-<версия>.json): у каждого босса карт расчёта — строка-ссылка; биомы строки —
      биомы её карт в таблице игры (work/bestiary/biomes, если она есть в проекте); на странице биома — столько строк,
@@ -25,8 +28,14 @@
   8. картинки боссов (src/bosses/pics или --boss-pics): у босса с картинкой — она в рамке его страницы (у пары — обе),
      в его строке списка и перед его именем в каждой строке «Карт» и страниц биомов; alt — имя (части) на языке
      страницы; файл в сборке есть и нужного размера (360×360 — рамка, 112×112 — строки). У босса без картинки — рамка
-     с приглашением прислать кадр, пустая миниатюра, в строках «Карт» — пустая рамка на месте картинки (нет картинок
-     у раздела совсем — имя, как прежде).
+     «Кадра пока нет» без ссылки, пустая миниатюра, в строках «Карт» — пустая рамка на месте картинки (нет картинок
+     у раздела совсем — имя, как прежде);
+  9. страница босса — форма макета 3: строка «Версии» — другие страницы связки (src/bosses/clips/bundles.json) по
+     порядку, «Сопротивления» — сопротивления босса из расчёта («нет» — их нет); у каждого удара — карточка (с числом —
+     в «Ударах», без числа — в «Других приёмах»), в каждой карточке все места; рамки — только у связки с index.json при
+     адресе роликов: у петли — <video> на каждую стойку с двумя источниками (AV1, потом H.264) по адресу набора, длина и
+     попадания — из index.json; у удара без своего движения — кадр набора и пояснение; у страницы с рамками в политике —
+     источник роликов; без петель — ни рамки, ни источника.
 Выход: 0 — всё сходится; иначе перечень расхождений (не больше 40 на вид)."""
 import html as htmllib
 import json
@@ -38,7 +47,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import pages as P  # noqa: E402  (правила записи чисел — те же, что у сборки: GROUP, DECIMAL, fmt_int)
 
-ALLOWED_LATIN = {'poe2', 'runbook', 'path', 'of', 'exile', 'youtube', 'twitch', 'grinding', 'gear', 'games'}
+ALLOWED_LATIN = {'poe2', 'runbook', 'path', 'of', 'exile', 'grinding', 'gear', 'games'}
 TAG = re.compile(r'<[^>]+>')
 
 
@@ -53,10 +62,11 @@ def text_of(html):
 def main(argv):
     project, out = Path(argv[0]).resolve(), Path(argv[1]).resolve()
     pics = argv[argv.index('--boss-pics') + 1] if '--boss-pics' in argv else None
+    clips = argv[argv.index('--clips-address') + 1] if '--clips-address' in argv else None
     langs = [{'code': c, 'dir': '' if c == 'en' else c + '/'} for c in
              sorted((p.stem for p in (project / 'planner' / 'lang').glob('*.json') if p.stem != 'raw'),
                     key=lambda c: ({'en': 0, 'ru': 1}.get(c, 2), c))]
-    sec = P.Section(project, [dict(l, name=l['code']) for l in langs], pics=pics)
+    sec = P.Section(project, [dict(l, name=l['code']) for l in langs], pics=pics, clips=clips)
     problems = {}
 
     def bad(kind, text):
@@ -89,7 +99,11 @@ def main(argv):
     for lang in langs:
         code = lang['code']
         base = out / lang['dir'] / 'bosses'
-        expect = ['index.html', 'clips/index.html'] + ['%s/index.html' % s for s, b in sec.bosses.items() if b['page']]
+        expect = ['index.html'] + ['%s/index.html' % s for s, b in sec.bosses.items() if b['page']]
+        # страницы «Ролики» нет: ни адреса, ни её скриптов
+        for gone in [base / 'clips' / 'index.html', out / 'assets' / 'clips.js', out / 'assets' / ('bosses-%s.js' % code)]:
+            if gone.is_file():
+                bad('1 pages', '%s: %s — the clips page is taken away, the file is still there' % (code, gone.relative_to(out)))
         if sec.maps:
             expect += ['maps/index.html'] + ['maps/%s/index.html' % bm['slug'] for bm in sec.maps['biomes']]
         own_words = (sec.words.get(code) or {}).get('words') or {}
@@ -99,6 +113,8 @@ def main(argv):
                 bad('1 pages', '%s: no %s' % (code, path.relative_to(out)))
                 continue
             html = path.read_text(encoding='utf-8')
+            if re.search(r'href="(?:\.\./)*clips/', html):
+                bad('1 pages', '%s: %s — a link to the clips page, which is taken away' % (code, rel))
             tag = re.search(r'<html lang="([^"]+)"', html)
             if not tag or tag.group(1).split('-')[0] != code:
                 bad('1 pages', '%s: %s — <html lang> is %s' % (code, rel, tag and tag.group(1)))
@@ -130,15 +146,14 @@ def main(argv):
                     if own_names.get(k) and own_names[k] != v and len(v) > 6 and ('>%s<' % v) in html:
                         bad('2 language', '%s: %s — English attack name «%s»' % (code, rel, v))
                         break
-            # 5. без скрипта не пусто; 4. числа
+            # 5. без скрипта не пусто; 4. числа; 9. форма страницы босса
             if rel.endswith('index.html') and '/' in rel and not rel.startswith(('clips', 'maps/', 'maps\\')):
                 slug = rel.split('/')[0]
-                rows = re.findall(r'<tr><td class="c-name"><a href="#atk-([^"]+)">.*?<td class="c-num">(.*?)</td>', html, re.S)
-                if not rows:
-                    bad('5 no script', '%s: %s — no attack rows in the HTML' % (code, rel))
-                if '<article class="atk"' not in html:
-                    bad('5 no script', '%s: %s — no attack cards in the HTML' % (code, rel))
-                checked_numbers += check_numbers(sec, code, slug, rows, bad)
+                cards = attack_cards(html)
+                if not any(nums for _key, nums in cards):
+                    bad('5 no script', '%s: %s — no attack cards with numbers in the HTML' % (code, rel))
+                checked_numbers += check_numbers(sec, code, slug, cards, bad)
+                check_page(sec, code, slug, html, bad)
         index = base / 'index.html'
         if index.is_file():
             html = index.read_text(encoding='utf-8')
@@ -236,7 +251,7 @@ def check_maps(project, sec, code, base, bad):
         for rid in brows:
             if rid not in rows_of or bm['id'] not in rows_of[rid]['biomes']:
                 bad('7 maps', '%s: biome %s — row %s is not of this biome' % (code, bm['id'], rid))
-    # страницы боссов карт: две строки биомов и ссылки карт
+    # страницы боссов карт: строка «Биомы» и ссылки карт
     label_bio = sec.w(code, 'r_biomes')
     for slug, b in sec.bosses.items():
         if b['section'] != 'maps' or not b['page']:
@@ -249,12 +264,14 @@ def check_maps(project, sec, code, base, bad):
         if not dl:
             bad('7 maps', '%s: %s — no row «%s»' % (code, slug, label_bio))
             continue
+        # среди сведений шапки («Версии», «Биомы», «Сопротивления» — пункт 9) строка «Биомы» одна
         got = [(htmllib.unescape(k), htmllib.unescape(v)) for k, v in
-               re.findall(r'<dt class="k">([^<]*)</dt><dd class="v">([^<]*)</dd>', dl.group(1))]
-        if [k for k, _ in got] != [label_bio]:
+               re.findall(r'<dt class="k">([^<]*)</dt><dd class="v">(.*?)</dd>', dl.group(1))]
+        bio = [v for k, v in got if k == label_bio]
+        if len(bio) != 1 or '<' in bio[0]:
             bad('7 maps', '%s: %s — rows %s, one row «%s» expected' % (code, slug, [k for k, _ in got], label_bio))
             continue
-        value = got[0][1]
+        value = bio[0]
         ids, located = sec.boss_biomes(slug)
         if ids:
             yes = [by_name.get(n.strip().replace('\u00a0', ' ')) for n in value.split(sep)]
@@ -323,8 +340,8 @@ def check_pics(sec, code, base, out, bad):
             if not shot.group(1) or 'clip-none' in shot.group(2):
                 bad('8 pictures', '%s: %s — the frame has no picture' % (code, slug))
             same('page', slug, imgs(shot.group(2)), '360', path.parent)
-        elif shot.group(1) or 'class="clip-none"' not in shot.group(2) or 'class="clip-send"' not in shot.group(2):
-            bad('8 pictures', '%s: %s — no picture, and the frame does not invite a shot' % (code, slug))
+        elif shot.group(1) or 'class="clip-none"' not in shot.group(2) or '<a ' in shot.group(2):
+            bad('8 pictures', '%s: %s — no picture, and the frame is not «%s» alone' % (code, slug, sec.w(code, 'shot_none')))
     # список боссов: миниатюра каждой строки (строки боссов карт — в <template>)
     index = base / 'index.html'
     if index.is_file():
@@ -372,35 +389,140 @@ def check_pics(sec, code, base, out, bad):
                 bad('8 pictures', '%s: %s — %s: a picture place, and the section has no pictures' % (code, where, slug))
 
 
-def check_numbers(sec, code, slug, rows, bad):
-    """Число таблицы и все уровни в data-v — против расчёта, посчитанного здесь заново."""
+def attack_cards(html):
+    """[(ключ удара, [(ключ подписи, HTML числа)])] — карточки раздела «Удары» по порядку."""
+    sec = re.search(r'<section class="blk atk-sec" id="all".*?</section>', html, re.S)
+    out = []
+    for key, card in re.findall(r'<article class="hc" id="atk-([^"]+)">(.*?)</article>', sec.group(0) if sec else '', re.S):
+        out.append((key, re.findall(r'<div class="hc-num[^"]*" data-k="([^"]+)"><span class="hc-v">(.*?)</span>', card)))
+    return out
+
+
+def expected(a, e, label, res, crit):
+    """Число под подписью label на уровне e — заново по правилам страницы: урон во времени — в секунду, луч — за
+    попадание, части — каждая своя, центр и край, серия из N ударов — один и все N, серия ударов — удар серии и крит,
+    обычный удар — удар и крит. Подписи этого уровня нет (на худшем уровне она была) — наибольшее число уровня."""
+    def taken(types, k=1.0):
+        return sum(hi * k * (1 if t == 'physical' else 1 - res / 100.0) for t, (lo, hi) in types.items())
+    one, hits = taken(e['types']), a.get('hits') or 1
+    top = one
+    if e['how'] == 'dot':
+        rows = {'r_sec': one}
+    elif e['how'] == 'beam':
+        rows = {'r_perhit': one}
+    elif e.get('parts'):
+        rows = {'part_' + p['label']: taken(p['types']) for p in e['parts']}
+    elif e.get('edge'):
+        rows = {'r_centre': one, 'r_edge': taken(e['edge'])}
+    elif hits > 1:
+        rows, top = {'r_one': one, ('r_two' if hits == 2 else 'u_hits_%d' % hits): one * hits}, one * hits
+    elif a.get('per') == 'combo':
+        rows = {'r_combo': one, 'r_crit': taken(e['types'], crit)}
+    else:
+        rows = {'r_hit': one, 'r_crit': taken(e['types'], crit)}
+    return rows.get(label, top)
+
+
+def check_numbers(sec, code, slug, cards, bad):
+    """Каждое число карточек и все его уровни в data-v — против расчёта, посчитанного здесь заново."""
     b = sec.bosses[slug]
     res = 75 if b['section'] in ('pinnacle', 'maps') else 0
+    crit = 1 + sec.head.get('critBonus', 30) / 100.0
     levels = [str(v[0]) for v in sec.variants(code, slug, b)]
     attacks = {a['key']: a for a in b['attacks']}
     n = 0
-    for key, cell in rows:
+    for key, nums in cards:
         a = attacks.get(key)
         if not a:
-            bad('4 numbers', '%s: %s — a row «%s» the calculation does not have' % (code, slug, key))
+            bad('4 numbers', '%s: %s — a card «%s» the calculation does not have' % (code, slug, key))
             continue
-        shown = re.search(r'<b class="num"(?: data-v="([^"]+)")?>([^<]+)</b>', cell)
-        values = shown.group(1).split('|') if shown.group(1) else [shown.group(2)] * len(levels)
-        for L, got in zip(levels, values):
-            e = a['levels'][L]
-            one = sum(hi * (1 if t == 'physical' else 1 - res / 100.0) for t, (lo, hi) in e['types'].items())
-            if e['how'] == 'dot' or e['how'] == 'beam':
-                want = one
-            elif a.get('hits', 1) > 1:
-                want = one * a['hits']
-            else:
-                want = one
-            if got != P.fmt_int(want, code):
-                bad('4 numbers', '%s: %s %s level %s — page %s, calculation %s' % (code, slug, key, L, got, P.fmt_int(want, code)))
-            n += 1
-        if shown.group(2) != values[-1]:
-            bad('4 numbers', '%s: %s %s — shown %s is not the worst level %s' % (code, slug, key, shown.group(2), values[-1]))
+        for label, cell in nums:
+            shown = re.search(r'<b class="num"(?: data-v="([^"]+)")?>([^<]+)</b>', cell)
+            values = shown.group(1).split('|') if shown.group(1) else [shown.group(2)] * len(levels)
+            for L, got in zip(levels, values):
+                want = expected(a, a['levels'][L], label, res, crit)
+                if got != P.fmt_int(want, code):
+                    bad('4 numbers', '%s: %s %s «%s» level %s — page %s, calculation %s' % (
+                        code, slug, key, label, L, got, P.fmt_int(want, code)))
+                n += 1
+            if shown.group(2) != values[-1]:
+                bad('4 numbers', '%s: %s %s «%s» — shown %s is not the worst level %s' % (
+                    code, slug, key, label, shown.group(2), values[-1]))
     return n
+
+
+def check_page(sec, code, slug, html, bad):
+    """9. Шапка и карточки формы макета 3, рамки петель — по набору раздела и адресу роликов."""
+    b = sec.bosses[slug]
+    text = lambda h: re.sub(r'\s+', ' ', htmllib.unescape(re.sub(r'<[^>]+>', '', h))).strip()
+
+    def row(key):
+        m = re.search(r'<div class="row"><dt class="k">%s</dt><dd class="v">(.*?)</dd></div>' % re.escape(
+            htmllib.escape(sec.w(code, key))), html, re.S)
+        return m.group(1) if m else None
+    # «Версии»: другие страницы связки по её порядку
+    model = sec.bundles['models'].get(sec.bundles['pages'].get(slug)) or {}
+    want = [s for s in model.get('pages') or () if s != slug and sec.bosses.get(s, {}).get('page')]
+    got = row('versions')
+    links = re.findall(r'<a class="map-boss[^"]*" href="\.\./([^/"]+)/">', got or '')
+    if links != want:
+        bad('9 page', '%s: %s — «Версии» %s, the bundle %s' % (code, slug, links, want))
+    # «Сопротивления»: словами программы, по порядку огонь, холод, молния, хаос
+    r = b.get('resist') or {}
+    want = ' · '.join('%s %s' % (sec.w(code, 't_' + e), sec.w(code, 'pct', n=('−' if r[e] < 0 else '') + P.fmt_int(abs(r[e]), code)))
+                      for e in ('fire', 'cold', 'lightning', 'chaos') if r.get(e)) or sec.w(code, 'res_none')
+    got = row('resist_h')
+    if got is None or text(got) != text(htmllib.escape(want)):
+        bad('9 page', '%s: %s — «Сопротивления» «%s», expected «%s»' % (code, slug, got and text(got), want))
+    # карточки: каждый удар — своя карточка, в каждой — все места
+    held = [a for a in b['attacks'] if any(e.get('rules') or e.get('doubt') for e in a['levels'].values())]
+    want_ids = ['atk-' + a['key'] for a in b['attacks'] if a not in held]
+    want_ids += ['atk-' + a['key'] for a in held] + [('atk-' if o.get('held') else 'move-') + o['key'] for o in b['others']]
+    cards = re.findall(r'<article class="hc" id="([^"]+)">(.*?)</article>', html, re.S)
+    if sorted(i for i, _ in cards) != sorted(want_ids):
+        bad('9 page', '%s: %s — cards %d, the calculation %d' % (code, slug, len(cards), len(want_ids)))
+    ix = sec.frames_of(slug)
+    slots = 10 if ix else 7
+    for cid, card in cards:
+        n = len(re.findall(r'<(?:div|p|h3|h4|ul) class="(?:hc-frame|hc-line|hc-cap|hc-name|hc-top|hc-nums|hc-def|hc-yes|'
+                           r'hc-hear|hc-lead|hc-x)[" ]', card))
+        if n != slots:
+            bad('9 page', '%s: %s — card %s has %d places, %d expected' % (code, slug, cid, n, slots))
+    # рамки — только у связки с петлями при адресе роликов
+    csp = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)"', html).group(1)
+    if not ix:
+        if 'hc-frame' in html or 'media-src' in csp:
+            bad('9 page', '%s: %s — frames or a media source, and the page has no loops' % (code, slug))
+        return
+    base = '%s%s/%s/' % (sec.clips, ix['game'], ix['bundle'])
+    origin = re.match(r'https?://[^/]+', sec.clips).group(0)
+    if 'media-src %s' % origin not in csp or origin not in re.search(r'img-src ([^;]*)', csp).group(1):
+        bad('9 page', '%s: %s — the policy does not allow %s: %s' % (code, slug, origin, csp))
+    if '<div class="hc-grid loops">' not in html:
+        bad('9 page', '%s: %s — the grid of a page with loops is not marked «loops»' % (code, slug))
+    for cid, card in cards:
+        key = cid.split('-', 1)[1]
+        hit = ix['hits'].get(key) or {}
+        frame = re.search(r'<div class="hc-frame([^"]*)">(.*?)</div><div class="hc-line">', card, re.S)
+        if not frame:
+            bad('9 page', '%s: %s — card %s has no frame' % (code, slug, cid))
+            continue
+        vids = re.findall(r'<video[^>]* data-len="([^"]+)" data-hits="([^"]*)">(.*?)</video>', frame.group(2), re.S)
+        if hit.get('loops'):
+            want = [(P.secs(lp['len']), ' '.join(P.secs(x) for x in lp['hits']),
+                     [(base + ix['files'][k].replace('{file}', lp['file']), t) for k, t in P.SOURCES]) for lp in hit['loops']]
+            got = [(ln, hs, [(s, htmllib.unescape(t)) for s, t in re.findall(r'<source src="([^"]+)" type="([^"]+)">', srcs)])
+                   for ln, hs, srcs in vids]
+            if got != want:
+                bad('9 page', '%s: %s — %s: loops %s, the set %s' % (code, slug, cid, got, want))
+        elif hit.get('silent'):
+            s = hit['silent']
+            still = re.search(r'<img src="([^"]+)"', frame.group(2))
+            if vids or (s.get('still') and (not still or still.group(1) != base + s['still'])) or \
+                    htmllib.escape(sec.w(code, 'silent')) not in frame.group(2):
+                bad('9 page', '%s: %s — %s: no motion of its own, and the frame is not the still with the note' % (code, slug, cid))
+        elif vids or 'none' not in frame.group(1):
+            bad('9 page', '%s: %s — %s is not in the set, and its frame is not empty' % (code, slug, cid))
 
 
 if __name__ == '__main__':

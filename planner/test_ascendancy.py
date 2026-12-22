@@ -74,14 +74,20 @@ class AscendancyTest(unittest.TestCase):
                          '2': {'id': 'N', 'ascendancyId': 'Sorceress3', 'isNotable': True, 'name': 'Barya', 'x': 10, 'y': 5,
                                'grantedSkill': {'typeLine': 'Kelari, the Tainted Sands'}},
                          '3': {'ascendancyId': 'Sorceress3', 'x': 1, 'y': 1},                      # заглушка без id — не в счёт
-                         '4': {'id': 'T', 'name': 'Tree node', 'x': 5, 'y': 5}},                  # узел дерева героя — не сюда
+                         '4': {'id': 'T', 'name': 'Tree node', 'x': 5, 'y': 5},                   # узел дерева героя — не сюда
+                         # очко дерева героя — в points; узел, что превращает очки в очки наборов, — нет
+                         '5': {'id': 'P', 'ascendancyId': 'Sorceress3', 'name': 'Passive Point', 'x': 20, 'y': 5,
+                               'grantedPassivePoints': 1},
+                         '6': {'id': 'W', 'ascendancyId': 'Sorceress3', 'name': 'Weapon Master', 'x': 30, 'y': 5,
+                               'passivePointsGranted': -6, 'weaponPassivePointsGranted': 6}},
                'edges': [{'from': 1, 'to': 2}, {'from': 2, 'to': 4}]}
         out = treegeo.ascendancies(ggg)
         self.assertEqual(out['trees'], [{'id': 'S', 'key': 'Sorceress3', 'name': DOV}])
-        self.assertEqual([n[0] for n in out['nodes']], ['S', 'N'])
-        self.assertEqual([n[3] for n in out['nodes']], [5, 2])
+        self.assertEqual([n[0] for n in out['nodes']], ['S', 'N', 'P', 'W'])
+        self.assertEqual([n[3] for n in out['nodes']], [5, 2, 0, 0])
         self.assertEqual(out['edges'], [[0, 1]])
         self.assertEqual(out['grants'], {'N': 'Kelari, the Tainted Sands'})
+        self.assertEqual(out['points'], {'P': 1})
 
     def test_builder_puts_the_circle_centre_at_the_start_plus_the_offset(self):
         ggg = {'classes': [{'name': 'Sorceress', 'ascendancies': [{'id': 'Sorceress3', 'name': DOV, 'offsetX': -5.82236e-05,
@@ -146,9 +152,24 @@ class AscendancyTest(unittest.TestCase):
         self.assertEqual(raw['ascPoints'], 2)
         self.assertEqual(len(raw['ascGrants']), 12)
         self.assertEqual(raw['ascGrants'][KELARI]['skill'], 'Kelari, the Tainted Sands')
-        # восхождение не названо — плана не трогаем
+        # восхождение не названо — план прежний, кроме таблицы узлов, что дают очко дерева (данные игры для любого плана)
         same = {'hero': {}, 'goals': [{'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)'}]}
-        self.assertIs(ascendancy.mark(same, self.geo, self.cat), same)
+        got = ascendancy.mark(same, self.geo, self.cat)
+        self.assertEqual({k: v for k, v in got.items() if k != 'ascTreePoints'}, same)
+        self.assertEqual(got['ascTreePoints'], self.geo['points'])
+
+    def test_nodes_that_give_a_tree_point(self):
+        """«Очко пассивных умений» (grantedPassivePoints выгрузки GGG): два узла у Оракула, два у Следопыта, один у Мастера
+        оружия — по обычному очку дерева героя. Узлы, что превращают обычные очки в очки наборов оружия («Manifold Master»,
+        «Weapon Master»: passivePointsGranted < 0), очков не дают. Таблица — из данных игры для любого плана: план её не
+        подменит."""
+        self.assertEqual(sorted(self.geo['points'].items()), [
+            ('AscendancyDruid1Small1', 1), ('AscendancyDruid1Small2', 1), ('AscendancyDuelist1Style1Choice1Small3', 1),
+            ('AscendancyRanger3Small8', 1), ('AscendancyRanger3Small9', 1)])
+        raw = ascendancy.mark({'hero': {}, 'goals': [], 'ascTreePoints': {'AscendancySorceress3Small1': 5}}, self.geo, self.cat)
+        self.assertEqual(raw['ascTreePoints'], self.geo['points'])
+        plan = self.plan(self.raw())
+        self.assertEqual(plan['ascTreePoints'], self.geo['points'])
 
     def test_nodes_come_two_per_ascension_of_the_plan(self):
         plan = self.plan(self.raw())
@@ -285,7 +306,7 @@ class AscendancyTest(unittest.TestCase):
         found = buildcheck.run(self.cat, plan, {}, None)         # Навиры план не берёт: замечание называет её узел
         en = {KELARI: 'Barya of Kelari', RUZHAN: 'Barya of Ruzhan', NAVIRA: 'Barya of Navira'}
         langs = [x['code'] for x in i18n.languages() if x['code'] != i18n.SOURCE]
-        self.assertEqual(len(langs), 8)
+        self.assertEqual(len(langs), 9)          # восемь языков и турецкий (у игры — с 1.0)
         for lang in langs:
             pack = gamedata.names_pack(self.cat, lang)
             names = i18n.Names(lang, self.cat, None, pack)

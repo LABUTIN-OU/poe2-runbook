@@ -205,7 +205,8 @@ def bring_front():
 
 # --- язык сообщений и окна Windows -------------------------------------------------------------------------
 
-WIN_LANGS = {0x19: 'ru', 0x09: 'en', 0x07: 'de', 0x0C: 'fr', 0x0A: 'es', 0x16: 'pt', 0x11: 'ja', 0x12: 'ko', 0x1E: 'th'}
+WIN_LANGS = {0x19: 'ru', 0x09: 'en', 0x07: 'de', 0x0C: 'fr', 0x0A: 'es', 0x16: 'pt', 0x11: 'ja', 0x12: 'ko', 0x1E: 'th',
+             0x1F: 'tr'}
 
 
 def message_lang():

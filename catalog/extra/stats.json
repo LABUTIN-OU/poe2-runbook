@@ -50,6 +50,8 @@
   },
   "propIds": {
     "stun_threshold": "stun_threshold_+", "stun_threshold_pct": "stun_threshold_+%",
-    "accuracy_rating_pct": "accuracy_rating_+%", "spirit_pct": "spirit_+%"
+    "accuracy_rating_pct": "accuracy_rating_+%", "spirit_pct": "spirit_+%",
+    "explode_cursed_on_kill_chance":
+      "explode_cursed_enemies_for_25%_life_as_chaos_on_kill_chance_% allies_in_presence_have_explode_cursed_enemies_for_25%_life_as_chaos_on_kill_chance_%"
   }
 }

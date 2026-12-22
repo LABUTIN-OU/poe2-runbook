@@ -184,7 +184,11 @@ def fits(goal, item):
     """Отвечает ли предмет цели-предмету: «любому» — любой; группе игры («Скипетры (Sceptre)»: spec цели —
     gamedata.with_facts) — предмет этого класса и рода по данным игры, на любом языке клиента; уникальному (unique цели)
     — уникальный с этим именем на любом языке клиента (uniqueNames); названному — тот, чья база так называется или
-    одинакова с названной по данным игры (twins цели — gamedata.with_facts)."""
+    одинакова с названной по данным игры (twins цели — gamedata.with_facts). Цель-монета Просперо (место «Монеты») —
+    монета с суффиксом её семейства (coins.fits)."""
+    if goal.get('slot') == 'coins':
+        import coins
+        return coins.fits(goal, item)
     if goal.get('any'):
         return True
     if goal.get('unique'):

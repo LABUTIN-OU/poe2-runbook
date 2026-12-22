@@ -6,7 +6,9 @@
 (catalog/boss_pics.py). Только чтение; разбор форматов — проба work/bestiary/boss-preview-probe (README там же).
 
 .ao (текст): extends, AttachedAnimatedObject { attached_object = "<кость> <объект>" } (кость <root> — корень родителя),
-     client { ClientAnimationController { skeleton } SkinMesh { skin } }, у неподвижных — fixed_mesh.
+     client { ClientAnimationController { skeleton } SkinMesh { skin } }, у неподвижных — fixed_mesh. Строки под skin в
+     SkinMesh: «<часть>Shape = "<x>.mat:0"» — материал части, hide_segments = "<часть>,<часть>" — части этой сетки,
+     которые игра прячет (колокол вороны в боевой стойке: в руки его вешает другая вещь).
 .sm (текст): SkinnedMeshData, Materials (материал + число частей подряд), BoundingBox (min xyz, max xyz).
 .smd версии 3: блок DOLm = u16 ver, u8 уровней детализации, u16 частей, u32 формат, на каждый уровень u32
      треугольников и u32 вершин; частей × (u32 начало, u32 число) в индексах; индексы u16 / u32; вершины (берётся первый
@@ -20,8 +22,9 @@
      анимации версий 7 и 9 (старые навесные вещи) не разобраны — у них поза сборки; записи света (версии 11+, их число
      — байт 7 заголовка); каталог анимаций; данные всех анимаций — один сжатый блок (Oodle). Дорожка: u8 флаг, u32
      кость, u32 масштабов, u32 поворотов, u32 смещений, u32×4, затем ключи (t, xyz), (t, xyzw), (t, xyz).
-.mat (JSON): цвет — параметр графа Albedo… или файл *_colour* / *_clr* в textures; альфа режет дырки только у графа
-     ForceAlphaTest…; слой ForceAddablend — наложенное свечение, не рисуется.
+.mat (JSON): цвет — параметр графа Albedo… или файл *_colour* / *_clr* в textures, нет их — параметр с «colour» в
+     имени (ColourSpecular_TEX графа 2ptSpecGloss: оружие Палача); альфа режет дырки только у графа ForceAlphaTest…;
+     слой ForceAddablend — наложенное свечение, не рисуется.
 Матрицы — строчные (DirectX): v' = v · M, перенос в строке 3. Ось z игры растёт вниз (земля — 0).
 Навесная вещь с attachment_bones (браслеты, юбки, полы) своих анимаций в бою не играет: эти её кости встают по
 одноимённым костям тела (имена — без aux_ / phys_ и _jntBnd), остальные — как в позе сборки относительно них."""
@@ -265,8 +268,9 @@ def geometry(data, at, box, path):
 
 def shape_names(data, shapes, start=0):
     """Имена частей сетки .smd версии 3: после вершин (и других уровней детализации) — длины имён (u32, байты UTF-16)
-    и сами имена подряд («headShape», «spineShape»…), за ними — ещё таблица; по именам .ao подменяет материал части.
-    Таблица ищется с конца файла: допустимые длины, имена — слова из латиницы. Не нашлась — []."""
+    и сами имена подряд («headShape», «spineShape»…), за ними — ещё таблица; по именам .ao подменяет материал части и
+    прячет её. Таблица ищется с конца файла: допустимые длины, имена — слова из латиницы (бывают с «|»: «R_shoulderpad|
+    shoulderpad|shoulderpadShape» у Дориани). Не нашлась — []."""
     if not shapes:
         return []
     last = len(data) - 4 * shapes
@@ -282,7 +286,7 @@ def shape_names(data, shapes, start=0):
         for n in lens:
             names.append(text[k:k + n // 2])
             k += n // 2
-        if all(re.fullmatch(r'[A-Za-z0-9_.\-]+', x) for x in names):
+        if all(re.fullmatch(r'[A-Za-z0-9_.|\-]+', x) for x in names):
             return names
     return []
 
@@ -375,14 +379,17 @@ class Reader:
         self.notes = []          # что при сборке пропущено (для отчёта и правил)
         self.subs = {}           # держимая вещь (.ao строчными) -> её анимация в стойке (файл действий, subanim)
         self.append = None       # добавочный слой стойки тела (append_anim строки Idle)
+        # части, которые сценарий монстра (.ot) где-то показывает (script_shows): их .ao прячет лишь до этого
+        self.shows = {'all': False, 'names': set(), 'subs': set()}
 
     def say(self, depth, text):
         self.log('  ' * depth + text)
 
     def ao_info(self, path, _seen=None):
-        """Сетка, скелет и навесные части .ao — с тем, что он наследует (extends)."""
+        """Сетка, скелет и навесные части .ao — с тем, что он наследует (extends). hide — {сетка .sm строчными: имена её
+        частей, которые .ao прячет (hide_segments)}; ключ None — строка hide_segments до первой skin: все сетки блока."""
         _seen = _seen if _seen is not None else set()
-        info = {'skins': [], 'skeleton': None, 'attach': [], 'fixed': None, 'shared': [], 'shape_mats': {}}
+        info = {'skins': [], 'skeleton': None, 'attach': [], 'fixed': None, 'shared': [], 'shape_mats': {}, 'hide': {}}
         if path.lower() in _seen:
             return info
         _seen.add(path.lower())
@@ -400,6 +407,8 @@ class Reader:
                 info[k] = info[k] or b[k]
             info['attach'] += b['attach']
             info['shape_mats'].update(b['shape_mats'])
+            for sm, names in b['hide'].items():
+                info['hide'].setdefault(sm, set()).update(names)
         # все сетки блока SkinMesh (у костяного змея их семь: руки, грудь, голова, шея, хвост); свои — вместо унаследованных
         skins = re.findall(r'\bskin\s*=\s*"([^"]+)"', t)
         if skins:
@@ -411,6 +420,18 @@ class Reader:
             for name, mat in re.findall(r'^\s*(\w+)\s*=\s*"([^"]+?\.mat)(?::\d+)?"', block.group(1), re.M):
                 if name != 'skin':
                     info['shape_mats'][name] = mat
+            # части сетки, которые игра прячет: «hide_segments = "Bell_ClapperShape,Bell_mainShape"» — строка под skin
+            # (колокол вороны: в боевой стойке его нет, в стойке с колоколом его вешает другая вещь); свои — поверх
+            # унаследованных
+            sm = None
+            for line in block.group(1).splitlines():
+                m = re.match(r'\s*skin\s*=\s*"([^"]+)"', line)
+                if m:
+                    sm = m.group(1).lower()
+                    continue
+                m = re.match(r'\s*hide_segments\s*=\s*"([^"]*)"', line)
+                if m:
+                    info['hide'].setdefault(sm, set()).update(x.strip() for x in m.group(1).split(',') if x.strip())
         for key, pat in (('skeleton', r'\bskeleton\s*=\s*"([^"]+)"'), ('fixed', r'\bfixed_mesh\s*=\s*"([^"]+)"')):
             m = re.search(pat, t)
             if m:
@@ -425,6 +446,54 @@ class Reader:
                 bone, _, obj = a.partition(' ')
                 info['attach'].append((bone, obj.strip()))
         return info
+
+    def script_shows(self, types):
+        """Части, которые сценарий монстра показывает в каком-нибудь состоянии или событии: файлы типа объекта
+        (types — BaseMonsterTypeIndex разновидности и InheritsFrom; .ot, .otc, .ots с тем, что они наследуют), вызовы
+        ShowMeshSegment(s), ShowAttachedMeshSegments, Show…BySubstring и ShowAllMeshSegments. Призрак Лакланна прячет в .ao
+        все части, а с началом боя сценарий показывает их все (ShowAllMeshSegments) — в бою они видны.
+        -> {all: показывает все части тела, names: имена, subs: части имён}."""
+        out = {'all': False, 'names': set(), 'subs': set()}
+        seen = set()
+
+        def read(path):
+            if path.lower() in seen:
+                return
+            seen.add(path.lower())
+            try:
+                t = self.files.text(path)
+            except KeyError:
+                return
+            t = re.sub(r'//[^\n]*', '', t)
+            for fn, args in re.findall(r'\b(Show\w*MeshSegments?\w*)\s*\(([^()]*)\)', t):
+                names = {x.strip() for x in args.split(',') if x.strip()}
+                if fn == 'ShowAllMeshSegments':
+                    out['all'] = True
+                elif fn.endswith('BySubstring'):
+                    out['subs'] |= names
+                else:
+                    out['names'] |= names
+            for m in re.finditer(r'^\s*extends\s+"([^"]+)"', t, re.M):
+                if m.group(1).lower() not in ('metadata/parent', 'nothing'):
+                    read(m.group(1) + path[path.rfind('.'):])
+        for ot in types:
+            for ext in ('.ot', '.otc', '.ots'):
+                read(ot + ext)
+        return out
+
+    def hidden_of(self, info, sm, depth):
+        """Имена частей сетки sm, которые не рисуются: их прячет .ao (hide_segments), а сценарий монстра не показывает
+        ни в каком состоянии (script_shows; ShowAllMeshSegments — части тела)."""
+        hide = info['hide'].get(sm.lower(), set()) | info['hide'].get(None, set())
+        if not hide:
+            return set()
+        if depth == 0 and self.shows['all']:
+            back = set(hide)
+        else:
+            back = {n for n in hide if n in self.shows['names'] or any(s in n for s in self.shows['subs'])}
+        if back:
+            self.notes.append(('hide-lifted', sm, sorted(back)))
+        return hide - back
 
     def sm_info(self, path):
         t = self.files.text(path)
@@ -476,22 +545,34 @@ class Reader:
             return 'cutout'
         return 'opaque'
 
-    def colour_texture(self, mat_path):
-        """Цветная текстура материала или None (эффекты, шум, нет файла)."""
-        j = self._mat(mat_path)
-        if j is None:
-            return None
+    @staticmethod
+    def _param_texture(j, name_re):
+        """Первая текстура .dds (не из Art/particles) параметра графа, чьё имя подходит под name_re, или None."""
         for g in j.get('graphinstances', []):
             for cp in g.get('custom_parameters', []):
-                if re.search(r'albedo|colou?r_tex|diffuse|basecolou?r', cp.get('name', ''), re.I):
+                if re.search(name_re, cp.get('name', ''), re.I):
                     for p in cp.get('parameters', []):
                         path = isinstance(p, dict) and p.get('path') or ''
                         if path.lower().endswith('.dds') and not path.lower().startswith('art/particles'):
                             return path
+        return None
+
+    def colour_texture(self, mat_path):
+        """Цветная текстура материала или None (эффекты, шум, нет файла). По порядку: параметр графа Albedo… / Colour_TEX /
+        Diffuse / BaseColour; файл с цветом по имени в textures; нет их — параметр с «colour» в имени (ColourSpecular_TEX
+        графа 2ptSpecGloss: оружие Палача, колокол вороны)."""
+        j = self._mat(mat_path)
+        if j is None:
+            return None
+        path = self._param_texture(j, r'albedo|colou?r_tex|diffuse|basecolou?r')
+        if path:
+            return path
         names = [x.get('filename', '') for x in j.get('textures', [])]
         names = [n for n in names if n.lower().endswith('.dds')]
         good = [n for n in names if COLOUR.search(n.rsplit('/', 1)[-1]) and not n.lower().startswith('art/particles')]
-        return good[0] if good else None
+        if good:
+            return good[0]
+        return self._param_texture(j, r'colou?r')
 
     def skeleton(self, path, anim=None, add=None):
         """Скелет .ast; anim — дорожки этой анимации (tracks), add — дорожки добавочного слоя (append_anim)."""
@@ -509,15 +590,32 @@ class Reader:
                 out['add'] = ast_tracks(u[b['off']:b['off'] + b['size']], len(r['bones']))
         return out
 
+    def visible(self, mesh, shape_mat, hidden, src, depth):
+        """Сетка без частей, которые .ao прячет (hidden — их имена): (сетка, материалы её частей). У оставшихся частей
+        index — их номера в исходной сетке (для заметок); ничего не спрятано — те же сетка и материалы."""
+        names = mesh.get('names') or []
+        gone = {si for si, name in enumerate(names) if name in hidden and si < len(mesh['ranges'])}
+        if not gone:
+            return mesh, shape_mat
+        for si in sorted(gone):
+            self.say(depth, '  shape %d: %s — hidden by the .ao (hide_segments), skipped' % (si, names[si]))
+            self.notes.append(('shape-hidden', src, si, names[si]))
+        keep = [si for si in range(len(mesh['ranges'])) if si not in gone]
+        mats = [shape_mat[si] if si < len(shape_mat) else (shape_mat[-1] if shape_mat else None) for si in keep]
+        return dict(mesh, ranges=[mesh['ranges'][si] for si in keep], names=[names[si] for si in keep if si < len(names)],
+                    index=keep), mats
+
     def shapes(self, mesh, shape_mat, pos, src, depth):
         out = []
+        index = mesh.get('index')            # номера частей в исходной сетке, если часть её спрятана (visible)
         for si, (st, cnt) in enumerate(mesh['ranges']):
             mat = shape_mat[si] if si < len(shape_mat) else (shape_mat[-1] if shape_mat else None)
             tex = self.colour_texture(mat) if mat else None
             kind = self.material_kind(mat) if mat else 'opaque'
             if not tex or kind == 'blend':
-                self.say(depth, '  shape %d: material %s — %s, skipped' % (si, mat, 'a blend layer' if tex else 'no colour texture'))
-                self.notes.append(('shape-skipped', src, si, 'blend' if tex else 'no-colour'))
+                n = index[si] if index else si
+                self.say(depth, '  shape %d: material %s — %s, skipped' % (n, mat, 'a blend layer' if tex else 'no colour texture'))
+                self.notes.append(('shape-skipped', src, n, 'blend' if tex else 'no-colour'))
                 continue
             if self.glows(mat):
                 self.notes.append(('glow', mat))
@@ -632,7 +730,13 @@ class Reader:
                     shape_mat[si] = info['shape_mats'][m['names'][si]]
                 if hit:
                     self.notes.append(('material-override', sm, len(hit)))
+            # части, которые .ao прячет у этой сетки (hide_segments под её skin), а сценарий не показывает, — по именам
+            # частей; имён нет — заметка
+            hidden = self.hidden_of(info, sm, depth)
+            if hidden and not m.get('names'):
+                self.notes.append(('hide-unread', sm, sorted(hidden)))
             self.say(depth, '  %s: %d vertices' % (sm, len(pos)))
+            m, shape_mat = self.visible(m, shape_mat, hidden, sm, depth)
             out += self.shapes(m, shape_mat, pos, sm, depth)
         used = set()
         for bone, obj in list(info['attach']) + list(extra):

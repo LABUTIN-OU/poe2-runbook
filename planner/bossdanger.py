@@ -483,9 +483,10 @@ def shown(pct):
 
 
 def row_out(data, r, hero, li, st=None):
-    """Строка удара для страницы: {name, unit, pct, cls, why, a, b, lo, types — чем бьёт, больший вклад первым}. Числа
-    урона «по вам» странице не нужно (слова автора после 102): только доля запаса."""
-    return {'name': data.names[r['n']][li], 'unit': r['unit'], 'pct': shown(r['pct']), 'cls': r['cls'], 'why': r['why'], 'a': r['a'], 'b': r['b'], 'lo': shown(r['lo']),
+    """Строка удара для страницы: {key — ключ удара расчёта (по нему страница находит петлю удара: server._clips_of), name,
+    unit, pct, cls, why, a, b, lo, types — чем бьёт, больший вклад первым}. Числа урона «по вам» странице не нужно (слова
+    автора после 102): только доля запаса."""
+    return {'key': r['key'], 'name': data.names[r['n']][li], 'unit': r['unit'], 'pct': shown(r['pct']), 'cls': r['cls'], 'why': r['why'], 'a': r['a'], 'b': r['b'], 'lo': shown(r['lo']),
             'types': types_of(data, r, hero, st)}
 
 

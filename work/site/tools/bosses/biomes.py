@@ -35,7 +35,8 @@ TABLES = ('EndgameMapLocations', 'EndgameMaps', 'EndgameMapBiomes', 'WorldAreas'
 IN_LANGS = ('EndgameMapBiomes', 'EndgameMapContent')
 # папки языков клиента → коды языков программы (порядок — как в catalog/dat_pack.py, LANGS)
 LANGS = {'English': 'en', 'Russian': 'ru', 'German': 'de', 'French': 'fr', 'Spanish': 'es',
-         'Portuguese': 'pt', 'Japanese': 'ja', 'Korean': 'ko', 'Thai': 'th', 'Traditional Chinese': 'zh-Hant'}
+         'Portuguese': 'pt', 'Japanese': 'ja', 'Korean': 'ko', 'Thai': 'th', 'Traditional Chinese': 'zh-Hant',
+         'Turkish': 'tr'}
 
 
 def read_source(folder):

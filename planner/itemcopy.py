@@ -456,14 +456,16 @@ def parse(text):
 
 def find_base(cat, lang, name):
     """База в каталоге по строке названия вещи. У волшебной вещи база стоит внутри имени
-    («Усиленные Грубые поножи тритона»), поэтому ищем самое длинное название базы, входящее в строку."""
-    names = ((cat.get('lang') or {}).get(lang) or {}).get('bases') or {}
+    («Усиленные Грубые поножи тритона»), поэтому ищем самое длинное название базы, входящее в строку. Турецкий клиент
+    в составном имени пишет базу притяжательной формой («Balina Yüzüğü» при «Yüzük»): она — в basesPossessive слоя."""
+    pack = (cat.get('lang') or {}).get(lang) or {}
     text = (name or '').lower()
     best = None
-    for en, local in names.items():
-        low = local.lower()
-        if low and low in text and (best is None or len(low) > len(best[1])):
-            best = (en, low)
+    for names in (pack.get('bases') or {}, pack.get('basesPossessive') or {}):
+        for en, local in names.items():
+            low = local.lower()
+            if low and low in text and (best is None or len(low) > len(best[1])):
+                best = (en, low)
     if best is None:
         return None
     return next((b for b in cat['bases'].values() if b['name'] == best[0]), None)

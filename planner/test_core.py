@@ -967,7 +967,8 @@ class TreeTest(unittest.TestCase):
         # награда «+2 очка» даёт два обычных очка; очки набора оружия в счёт не идут
         t = build(lines + tree_points('20:42:00'), plan=TREE)[1]['tree']
         self.assertEqual(t['free'], 2)
-        # узел, взятый за очко набора оружия (повторный клик по взятому — назначение набору), очков не ест
+        # повторный «взят» уже взятого узла счёт не меняет; узел сверх очков — второй на очке набора оружия: своего очка
+        # не ест (test_weapon_set_point_is_two_nodes_for_one_point)
         extra = lines + tree_points('20:42:00') + [
             tree_click('20:43:00', 'notable1', 'Необузданная мощь'), tree_click('20:43:01', 'cold2', 'Урон от стихий'),
             tree_click('20:43:02', 'cold3', 'Урон от стихий'), tree_click('20:43:03', 'cold3', 'Урон от стихий')]
@@ -1000,6 +1001,73 @@ class TreeTest(unittest.TestCase):
         self.assertEqual(view['atlas']['have'], ['WhiteAzmeriSpiritNotable', 'YellowAzmeriSpiritNotable', 'RedCityNotable1'])
         self.assertNotIn('versions', a)
         self.assertNotIn('names', a)
+
+    def test_weapon_set_point_is_two_nodes_for_one_point(self):
+        """Правило игры (подсказка окна дерева 1.0): «Одно очко умения для набора оружия можно вложить одновременно в два
+        разных пассивных умения» — в наборе I и в наборе II; своих очков очки набора не добавляют. Лог пишет оба узла
+        одинаковой строкой «взят», набора не называет. Узел, взятый, когда свободных очков по счёту нет, — второй на очке
+        набора: своего очка не ест. Свободных очков по счёту никогда не больше, чем в игре; вложил все — ровно как в игре."""
+        free = lambda more: build(more, plan=TREE)[1]['tree']['free']
+        # 3 уровень и книга: 4 очка; два общих узла, потом набор I — «Необузданная мощь», «Урон от стихий» (cold3), набор
+        # II — «Урон от стихий» (cold2), «Урон приспешников» (minion1): 4 узла за 2 очка. В игре свободных очков 0
+        lines = RUN_LINES + [tree_click('20:41:00', 'spells18', 'Урон чарами'),
+                             tree_click('20:41:02', 'intelligence11', 'Характеристика')] + tree_points('20:42:00') + [
+            tree_click('20:43:00', 'notable1', 'Необузданная мощь'), tree_click('20:43:01', 'cold2', 'Урон от стихий'),
+            tree_click('20:43:02', 'cold3', 'Урон от стихий'), tree_click('20:43:03', 'minion1', 'Урон приспешников')]
+        self.assertEqual(free(lines), 0)
+        # новые уровни: в игре 1, потом 2 свободных очка (до правки было 0 и 0 — окно «куда вложить очки» не открывалось)
+        lines += [lvl('20:50:00', 4)]
+        self.assertEqual(free(lines), 1)
+        lines += [lvl('21:00:00', 5)]
+        self.assertEqual(free(lines), 2)
+        # взял общий узел — осталось 1; повторный «взят» уже взятого узла счёт не меняет
+        lines += [tree_click('21:01:00', 'minion2', 'Урон приспешников'), tree_click('21:01:01', 'cold2', 'Урон от стихий')]
+        self.assertEqual(free(lines), 1)
+        # сбросил пару (по узлу из каждого набора) — в игре очко вернулось: 2. Чей узел в каком наборе, лог не говорит:
+        # счёт не больше игры
+        lines += [tree_click('21:02:00', 'cold3', 'Урон от стихий', 'unallocated'),
+                  tree_click('21:02:01', 'minion1', 'Урон приспешников', 'unallocated')]
+        self.assertLessEqual(free(lines), 2)
+        # снова взял пару (1 очко) и общий узел (1 очко): в игре 0 — и по счёту 0
+        lines += [tree_click('21:03:00', 'cold3', 'Урон от стихий'), tree_click('21:03:01', 'minion1', 'Урон приспешников'),
+                  tree_click('21:03:02', 'notable2', 'Узел')]
+        self.assertEqual(free(lines), 0)
+        lines += [lvl('21:10:00', 6)]
+        self.assertEqual(free(lines), 1)
+        # забег начался не с нового героя (узлы, взятые до лога, неизвестны): узел сверх очков — как прежде, счёт не
+        # угадывает
+        self.assertEqual(free(RUN_LINES[3:] + lines[len(RUN_LINES):]), 0)
+
+    def test_ascendancy_node_gives_a_tree_point(self):
+        """Узел восхождения «Очко пассивных умений» (Оракул, Следопыт, Мастер оружия) даёт обычное очко дерева; строки об
+        очке в логе нет — счёт берёт его от взятого узла (plan.ascTreePoints, данные игры). Взят — очко свободно сразу и окно
+        «куда вложить очки» открывается (gainAt); снят — очка нет. Вместе с очками наборов оружия (tree_riders)."""
+        plan = dict(TREE, ascTreePoints={'AscendancyDruid1Small1': 1})
+        oracle = lambda t, did='allocated': tree_click(t, 'AscendancyDruid1Small1', 'Очко пассивных умений', did)   # noqa: E731
+        at = lambda line: core.LogParser().feed(line)[0]['ts']   # noqa: E731
+        tree = lambda more, p=plan: build(more, plan=p)[1]['tree']   # noqa: E731
+        lines = RUN_LINES + [tree_click('20:41:00', 'spells18', 'Урон чарами'),
+                             tree_click('20:41:02', 'intelligence11', 'Характеристика')]
+        self.assertEqual(tree(lines)['free'], 0)
+        lines += [oracle('20:42:00')]
+        t = tree(lines)
+        self.assertEqual((t['free'], t['gainAt']), (1, at(oracle('20:42:00'))))
+        # снял узел — очка нет; время получения очков то же
+        t = tree(lines + [oracle('20:42:30', 'unallocated')])
+        self.assertEqual((t['free'], t['gainAt']), (0, at(oracle('20:42:00'))))
+        # вложил очко — 0; книга и две пары узлов наборов (4 узла за 2 очка) — 0; новый уровень — 1
+        lines += [tree_click('20:43:00', 'notable1', 'Необузданная мощь')]
+        self.assertEqual(tree(lines)['free'], 0)
+        lines += tree_points('20:44:00') + [
+            tree_click('20:44:10', 'cold2', 'Урон от стихий'), tree_click('20:44:11', 'cold3', 'Урон от стихий'),
+            tree_click('20:44:12', 'minion1', 'Урон приспешников'), tree_click('20:44:13', 'minion2', 'Урон приспешников')]
+        self.assertEqual(tree(lines)['free'], 0)
+        lines += [lvl('20:50:00', 4)]
+        self.assertEqual(tree(lines)['free'], 1)
+        # таблицы нет (данных игры нет) — очка узла программа не знает, как прежде
+        self.assertEqual(tree(RUN_LINES + [tree_click('20:41:00', 'spells18', 'Урон чарами'),
+                                           tree_click('20:41:02', 'intelligence11', 'Характеристика'), oracle('20:42:00')],
+                              TREE)['free'], 0)
 
     def test_page_knows_when_new_points_came(self):
         """Очки дерева приходят с новым уровнем и с наградой «+N очков» — их время (gainAt) страница берёт для окна

@@ -14,11 +14,11 @@ INT, SPEED = 'additional_intelligence', 'base_movement_velocity_+%'
 
 NAMES = {
     'ring': {'ru': 'Вихрь горя', 'en': 'Gale Whorl', 'de': 'Sturmwirbel', 'es': 'Espiral de vendaval', 'fr': 'Spirale de tempête',
-             'ja': '疾風の渦', 'ko': '돌풍의 고리', 'pt': 'Espiral do Vendaval', 'th': 'วงพายุ'},
+             'ja': '疾風の渦', 'ko': '돌풍의 고리', 'pt': 'Espiral do Vendaval', 'th': 'วงพายุ', 'tr': 'Fırtına Girdabı'},
     'boots_worn': {'ru': 'Тихий след', 'en': 'Quiet Trail', 'de': 'Stille Spur', 'es': 'Rastro silencioso', 'fr': 'Trace discrète',
-                   'ja': '静かな足跡', 'ko': '고요한 자취', 'pt': 'Rastro Silencioso', 'th': 'รอยเท้าเงียบ'},
+                   'ja': '静かな足跡', 'ko': '고요한 자취', 'pt': 'Rastro Silencioso', 'th': 'รอยเท้าเงียบ', 'tr': 'Sessiz İz'},
     'boots_new': {'ru': 'Быстрый шаг', 'en': 'Swift Stride', 'de': 'Flinker Tritt', 'es': 'Paso veloz', 'fr': 'Pas vif',
-                  'ja': '迅速の歩み', 'ko': '빠른 걸음', 'pt': 'Passo Veloz', 'th': 'ก้าวว่องไว'},
+                  'ja': '迅速の歩み', 'ko': '빠른 걸음', 'pt': 'Passo Veloz', 'th': 'ก้าวว่องไว', 'tr': 'Çevik Adım'},
 }
 # class and base — by their names in the game data; a mod: prefix | suffix, tier, stat, the value as a copy writes it
 ITEMS = {

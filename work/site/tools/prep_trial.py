@@ -29,7 +29,7 @@ with gzip.open(cat / ('log-%s.json.gz' % lang), 'rt', encoding='utf-8') as f:
 HERO = ('Проба' if lang == 'ru' else 'Trial', pack['heroClasses']['Sorceress'])
 FILTER_NAMES = {'ru': 'Фильтр кампании %d', 'en': 'Campaign filter %d', 'de': 'Kampagnenfilter %d', 'es': 'Filtro de campaña %d',
                 'fr': 'Filtre de campagne %d', 'ja': 'キャンペーンフィルター %d', 'ko': '캠페인 필터 %d', 'pt': 'Filtro da campanha %d',
-                'th': 'ฟิลเตอร์แคมเปญ %d'}[lang]
+                'th': 'ฟิลเตอร์แคมเปญ %d', 'tr': 'Kampanya filtresi %d'}[lang]
 STAND = 40                       # the hero entered the last zone this many seconds ago
 
 if trial.exists():

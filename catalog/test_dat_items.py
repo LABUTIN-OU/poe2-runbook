@@ -345,7 +345,9 @@ class SampleTables(unittest.TestCase):
         self.assertEqual((body['art'], body['icon']), ('Art/2DItems/Thing0', 'art-thing0'))
         self.assertEqual(bases['Weapons/OneHandWeapons/Wands/FourWand1']['grants'], ['SkillGemChaosbolt'])
         self.assertNotIn('Gems/SkillGemChaosbolt', bases)                      # не снаряжение (domain undefined)
-        self.assertNotIn('AssassinCoins/AssassinCoin1', bases)
+        # монета Просперо — в каталоге (работа «Монеты Просперо»): раздел игры 40 — меткой domain:40 у её базы (coin_tag)
+        coin = bases['AssassinCoins/AssassinCoin1']
+        self.assertEqual((coin['name'], coin['class'], coin['tags']), ("Prospero's Coin", 'AssassinCoin', ['default', 'domain:40']))
         aug = build.build_augments(self.files['augments.json'], self.files['base_items.json'], {})
         self.assertEqual(aug['RuneFire']['name'], 'Desert Rune')
         self.assertEqual({c: v['vals'] for c, v in aug['RuneFire']['on'].items()},

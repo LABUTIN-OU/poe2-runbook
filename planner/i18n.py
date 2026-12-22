@@ -249,6 +249,38 @@ def bound_after(lang):
 # Место числа со знаком «%»: «#», за ним пробелы (любые: обычный, неразрывный, тонкий — французская типографика «# %»,
 # поправка П6) и «%». Страница — тем же правилом (STAT_PLACE в pick.html).
 _PLACE_PCT = re.compile('#[ \t   -   　]*%')
+# Знак «%» ПЕРЕД числом: так пишет турецкий клиент («%# hareket hızı artışı», «Ateş Direncine %+#») — место числа тогда
+# «%» и «#» за ним (STAT_PLACE_BEFORE в pick.html).
+_PCT_BEFORE = re.compile('%[ \t   -   　]*$')
+# Число со знаком «%» за ним («15%», «+25%», «35–44%», «1 234,5%») — для языка, у которого знак перед числом (pct_first).
+_PCT_AFTER = re.compile('([+\\-\u2212]?\\d(?:[\\d.,\u00a0\u202f]*\\d)?(?:[\u2013-]\\d(?:[\\d.,]*\\d)?)?)[ \u00a0\u202f]?%')
+PERCENTS = ('after', 'before')
+
+
+def percent_rule(lang):
+    """Где язык lang ставит знак процента: after — за числом («15%»), before — перед числом (турецкий: «%15», «%+30» —
+    так пишет клиент игры). Поле percent файла языка; не названо — after."""
+    hit = _tables.get(lang)
+    rule = (hit[1] if hit else table(lang) or {}).get('percent')
+    return rule if rule in PERCENTS else 'after'
+
+
+# Значение, которое целиком — число со знаком процента («6%», «+25%», «35–44%»): его код ставит в переведённый текст.
+_PCT_ARG = re.compile('[+\\-\u2212]?\\d[\\d.,\u00a0\u202f]*(?:[\u2013-]\\d[\\d.,]*)?[ \u00a0\u202f]?%')
+
+
+def pct_arg(value, lang):
+    """Подстановка в текст программы на языке lang: число со знаком процента («6%») на языке, у которого знак перед
+    числом (турецкий: «%6»), — со знаком впереди; прочее (название, строка игры) — как есть."""
+    if isinstance(value, str) and '%' in value and _PCT_ARG.fullmatch(value.strip()) and percent_rule(lang) == 'before':
+        return pct_first(value)
+    return value
+
+
+def pct_first(text):
+    """Числа со знаком «%» за ними — со знаком перед числом: «от 15%» -> «от %15», «+25%» -> «%+25», «35–44%» ->
+    «%35–44». Число без знака и знак уже перед числом — как есть."""
+    return _PCT_AFTER.sub(r'%\1', text) if isinstance(text, str) and '%' in text else text
 
 
 def fill(name, value, plus=None, lang=SOURCE):
@@ -270,6 +302,14 @@ def fill(name, value, plus=None, lang=SOURCE):
     value = signed(value, plus)
     at = name.index('#')
     place = _PLACE_PCT.match(name, at)
+    before = None if place else _PCT_BEFORE.search(name, 0, at)
+    if before:
+        # знак перед числом (турецкий клиент: «%# hareket hızı artışı»): значение — со знаком перед числом, а если знака в
+        # нём нет («10 → 30») — перед первым числом
+        value = pct_first(value)
+        if '%' not in value:
+            value = _FIRST_NUM.sub(lambda m: '%' + m.group(0), value, count=1)
+        return name[:before.start()] + value + name[at + 1:]
     if place and '%' not in value:
         value += '%'
     return name[:at] + value + name[place.end() if place else at + 1:]
@@ -506,7 +546,7 @@ def page(lang):
     tab = table(lang) or {}
     return {'lang': lang, 'source': SOURCE, 'default': DEFAULT, 'name': tab.get('name') or lang,
             'plural': tab.get('plural') or 'slavic', 'quotes': tab.get('quotes') or '',
-            'locale': tab.get('locale') or lang, 'case': case_rule(lang),
+            'locale': tab.get('locale') or lang, 'case': case_rule(lang), 'percent': percent_rule(lang),
             # тексты кода и слова из файлов плана — одним словарём: странице они нужны вместе
             'texts': {} if lang == SOURCE else _words(lang),
             'patterns': [] if lang == SOURCE else tab.get('patterns') or [], 'langs': languages(),
@@ -546,7 +586,8 @@ def to(x, lang, names=None):
     texts = tab.get('texts') or {}
     kind = x.kind
     if kind == 'cat':
-        return ''.join(to(p, lang, names) for p in x.args)
+        # части, сложенные кодом («сопротивление огню» + « » + «+10%»): часть «число%» — по правилу языка (pct_arg)
+        return ''.join(pct_arg(to(p, lang, names), lang) for p in x.args)
     if kind == 'rmod':
         return x.args[0] % to(x.args[1], lang, names)
     tmpl = texts.get(x.key)
@@ -566,15 +607,15 @@ def to(x, lang, names=None):
         if kind == 'mod':
             args = x.args[0]
             if isinstance(args, tuple):
-                args = tuple(to(a, lang, names) for a in args)
+                args = tuple(pct_arg(to(a, lang, names), lang) for a in args)
             elif isinstance(args, dict):
-                args = {k: to(v, lang, names) for k, v in args.items()}
+                args = {k: pct_arg(to(v, lang, names), lang) for k, v in args.items()}
             else:
-                args = to(args, lang, names)
+                args = pct_arg(to(args, lang, names), lang)
             return tmpl % args
         if kind == 'fmt':
-            return tmpl.format(*[to(a, lang, names) for a in x.args[0]],
-                               **{k: to(v, lang, names) for k, v in x.args[1].items()})
+            return tmpl.format(*[pct_arg(to(a, lang, names), lang) for a in x.args[0]],
+                               **{k: pct_arg(to(v, lang, names), lang) for k, v in x.args[1].items()})
     except (TypeError, ValueError, KeyError, IndexError):
         pass
     return str.__str__(x)                         # перевод не подошёл к подстановке: текст как в коде
@@ -608,7 +649,8 @@ def render(obj, lang, names=None, plain=False):
                 return x
             if key in NOTES:
                 return names.whole(x)
-            return names.of(x) if key not in KEEP else x
+            # число со знаком процента целиком («19%» — шанс шага «Крафта») — по правилу языка: по-турецки «%19»
+            return pct_arg(names.of(x), lang) if key not in KEEP else x
         if isinstance(x, dict):
             return {k: walk(v, k) for k, v in x.items()}
         if isinstance(x, (list, tuple)):
@@ -918,14 +960,17 @@ class Names:
             m = rx.fullmatch(s)
             if m:
                 try:
-                    return tmpl.format(*[self.of(g) if g else '' for g in m.groups()])
+                    out = tmpl.format(*[self.of(g) if g else '' for g in m.groups()])
                 except (IndexError, KeyError, ValueError):
                     continue
+                # «от 15%» на языке, у которого знак процента перед числом: «en az %15»
+                return pct_first(out) if percent_rule(self.lang) == 'before' else out
         for rx, tmpl in (self.shapes.get(s[:2]) or []) + (self.shapes.get('') or []):
             m = rx.fullmatch(s)
             if m:
                 try:
-                    return tmpl % tuple(int(g) if kind == 'd' else self.of(g) for g, kind in zip(m.groups(), rx.kinds))
+                    return tmpl % tuple(int(g) if kind == 'd' else pct_arg(self.of(g), self.lang)
+                                        for g, kind in zip(m.groups(), rx.kinds))
                 except (TypeError, ValueError):
                     continue
         return None

@@ -25,6 +25,9 @@ from cdp import Chrome  # noqa: E402
 base, overlay, site, shots, profile = (sys.argv[1].rstrip('/'), Path(sys.argv[2]), Path(sys.argv[3]).resolve(), Path(sys.argv[4]),
                                        sys.argv[5])
 port = int(sys.argv[6]) if len(sys.argv) > 6 else 4759
+# языки программы (planner/lang/*.json, как у build_site.py): столько строк в списке языков «Установки»
+PROGRAM_LANGS = [p.stem for p in (HERE.parents[2] / 'planner' / 'lang').glob('*.json')
+                 if p.stem != 'raw' and re.fullmatch(r'[a-z]{2,3}(-[A-Za-z]{2,4})?', p.stem)]
 project = site.parent
 host = urlsplit(base).netloc
 GOOD = json.loads((site / 'update' / 'latest.example.json').read_text(encoding='utf-8'))
@@ -469,9 +472,10 @@ try:
                    "tall: [...document.querySelectorAll('.troubles summary')].filter(e => e.getBoundingClientRect().height > 72).length,"
                    "blocks: [...document.querySelectorAll('section.blk')].map(s => s.id), langs: document.querySelectorAll('#langs .langs span[lang]').length,"
                    "h1px: parseFloat(getComputedStyle(document.querySelector('h1')).fontSize)})")
-        check('%s install: four first-start troubles, each one line with the answer inside; what it needs, updating, nine languages, removal' % lang,
+        check('%s install: four first-start troubles, each one line with the answer inside; what it needs, updating, every '
+              'language of the program (%d), removal' % (lang, len(PROGRAM_LANGS)),
               st['steps'] == 4 and st['open'] == 0 and st['tall'] == 0 and st['blocks'] == ['first-start', 'needs', 'update', 'langs', 'remove']
-              and st['langs'] == 9 and 44 <= st['h1px'] <= 54, st)
+              and st['langs'] == len(PROGRAM_LANGS) and 44 <= st['h1px'] <= 54, st)
 
     # ---------- ready plans on the main page -----------------------------------------------------------------------------------------
     gone = hide('plans/index.json')

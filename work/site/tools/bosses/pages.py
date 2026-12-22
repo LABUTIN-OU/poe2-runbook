@@ -1,42 +1,108 @@
 # -*- coding: utf-8 -*-
-"""Страницы раздела «Боссы» — для build_site.py: список боссов, страница каждого босса, страница «Ролики» на каждом языке
-сайта; вид и слова — принятого автором макета (макет убран, когда раздел встал в site/, 2026-12-02).
+"""Страницы раздела «Боссы» — для build_site.py: список боссов и страница каждого босса на каждом языке сайта; вид и
+слова — принятого автором макета (макет убран, когда раздел встал в site/, 2026-12-02). Страницы «Ролики» больше нет:
+слово автора 2026-12-20 «Убрать» (петли делаются из файлов игры, звать игроков снимать не нужно); её прежние файлы
+сборка убирает из site/ (retired).
 
 Из чего. Сохранённый расчёт `work/site/src/bosses/calc-<версия>.json` (версию называет `current.txt` рядом; его пишет
 calc.py), слова раздела и ручной слой на языках — `words.<код>.json`, имена ударов по общему правилу — `attacks.<код>.json`.
-Стили и скрипты раздела — `boss.css`, `boss.js` (переключатель уровня), `bosses.js` (поиск), `clips.js` (письмо на
-странице «Ролики») там же; сборка кладёт их в assets/ сайта вместе с `bosses-<код>.js` — именами боссов и ударов для
-письма.
+Стили и скрипты раздела — `boss.css`, `boss.js` (переключатель уровня и петли ударов), `bosses.js` (поиск), `maps.js`
+(«Карты») там же; сборка кладёт их в assets/ сайта.
 
-Всё видно без скрипта: таблица, карточки и числа худшего уровня — в HTML страницы; числа других уровней — в атрибутах
+Страница босса — форма макета 3 (work/bestiary/hit-clips-site-mock/tools/build3.py; слова автора 2026-12-20: «шикарно!
+это то что нужно», «Готова»; каждое решение — work/bestiary/TASK-hit-clips-system-2026-12-20.md). Шапка: имя, место,
+строки «Версии» (другие страницы связки — картинка 40 и имя), «Биомы» (у боссов карт), «Сопротивления» босса словами
+программы. Раздел «Удары»: уровень боя, под ним строка «Герой» (условия расчёта — герой без брони, сопротивления 0% в
+кампании и 75% в конце игры) и сетка карточек в порядке опасности (у боя двух боссов — сетка на каждого, с его именем
+над ней); «Другие приёмы» — такая же сетка. Карточка сверху вниз: рамка с петлёй, полоса времени, строка стоек (только
+у связки с петлями), имя, строка типа урона и перезарядки, числа с подписью, полоса защит «уклонение · блок · кувырок»,
+«✓ …» — что спасает, если это не защита, «Что слышно», пояснение. Места фактов в карточке постоянные: строки сетки общие
+у карточек одного ряда (CSS subgrid), длинное имя не сдвигает числа соседей.
+
+Петли ударов — набор work/bestiary/boss-clips/<версия>/ (договор work/bestiary/boss-clips/CONTRACT.md). В раздел его
+кладёт `pages.py <проект> --take-clips [<папка набора>]`: `src/bosses/clips/bundles.json` (связки всех страниц — строка
+«Версии») и `src/bosses/clips/<связка>/index.json` принятых связок; сами ролики лежат по адресу роликов —
+`src/bosses/clips/address.txt` (только https; пусто — рамок нет ни у кого). Ролик: <адрес><версия>/<связка>/<файл>.
+Рамки — только у связки с index.json и при заданном адресе; тогда странице нужен ещё источник видео и картинок в
+Content-Security-Policy (поле csp страницы; build_site.py дописывает его в политику этой страницы).
+
+Всё видно без скрипта: карточки и числа худшего уровня — в HTML страницы; числа других уровней — в атрибутах
 data-v («|» между уровнями), их показывает переключатель. Числа и порядок по алфавиту — по правилам языка страницы.
 
 Картинки боссов (из моделей игры) — `src/bosses/pics/` (делает pics.py из общего набора снимков): в рамке страницы
-босса, в строке списка боссов и перед именем босса в строках «Карт»; alt — имя босса на языке страницы. Нет картинки —
-рамка зовёт прислать кадр, у строки списка и у имени в строке «Карт» — пустая рамка на месте картинки. Пока в pics/
-ничего нет, страницы и boss.css — прежние байт в байт (стили картинок, pics.css, дописываются к boss.css только вместе
-с картинками)."""
+босса, в строке списка боссов, перед именем босса в строках «Карт» и в строке «Версии»; alt — имя босса на языке
+страницы. Нет картинки — в рамке «Кадра пока нет», у строки списка и у имени в строке «Карт» — пустая рамка на
+месте картинки. Пока в pics/ ничего нет, страницы и boss.css — прежние байт в байт (стили картинок, pics.css, дописываются к
+boss.css только вместе с картинками)."""
 import html as htmllib
 import json
 import re
+import shutil
+import sys
 import unicodedata
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # разделы списка по порядку — те же, что у calc.py; у расчёта версии — только его разделы (в 0.5 — акты 1–4 и
 # интерлюдии, в 1.0 — акты 1–6)
 SECTIONS = ('act1', 'act2', 'act3', 'act4', 'act5', 'act6', 'interludes', 'pinnacle', 'maps')
 TYPES = ('physical', 'fire', 'cold', 'lightning', 'chaos')
 END = ('pinnacle', 'maps')      # конец игры: числа — для сопротивлений 75%; кампания и интерлюдии — для 0%
-ASSETS = ('boss.css', 'boss.js', 'bosses.js', 'clips.js', 'maps.js')
+ASSETS = ('boss.css', 'boss.js', 'bosses.js', 'maps.js')
 # числа по правилам языка (CLDR): разделитель разрядов, десятичный знак; в испанском четырёхзначные не делятся
-GROUP = {'en': ',', 'ru': ' ', 'de': '.', 'es': '.', 'fr': ' ', 'ja': ',', 'ko': ',', 'pt': '.', 'th': ','}
-DECIMAL = {'en': '.', 'ru': ',', 'de': ',', 'es': ',', 'fr': ',', 'ja': '.', 'ko': '.', 'pt': ',', 'th': '.'}
+GROUP = {'en': ',', 'ru': ' ', 'de': '.', 'es': '.', 'fr': ' ', 'ja': ',', 'ko': ',', 'pt': '.', 'th': ',', 'tr': '.'}
+DECIMAL = {'en': '.', 'ru': ',', 'de': ',', 'es': ',', 'fr': ',', 'ja': '.', 'ko': '.', 'pt': ',', 'th': '.', 'tr': ','}
 MIN_GROUP = {'es': 2}
 THAI_LEAD = 'เแโใไ'
+# турецкий алфавит: ç, ğ, ı, ö, ş, ü — свои буквы сразу за c, g, h (ı — перед i), o, s, u; строчные I и İ — ı и i
+TURKISH_LOW = str.maketrans({'I': 'ı', 'İ': 'i'})
+TURKISH_ORDER = str.maketrans({'ç': 'c\uffff', 'ğ': 'g\uffff', 'ı': 'i', 'i': 'i\uffff', 'ö': 'o\uffff', 'ş': 's\uffff',
+                               'ü': 'u\uffff', 'â': 'a', 'î': 'i\uffff', 'û': 'u'})
+
+
+# --- карточка удара: значки (рисунки макета 3), полоса защит, подписи ----------------------------------------------
+_S = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"'
+_F = 'fill="currentColor"'
+TYPE_ICON = {
+    'physical': '<path %s d="M13.5 2.5 6 10M10.8 2.5h2.7v2.7M3.9 8.1l4 4M5.9 10.1 2.5 13.5"/>' % _S,
+    'fire': '<path %s d="M8.2 1.2c.5 2.4 3.9 4.1 3.9 7.6A4.1 4.1 0 0 1 8 13.9a4.1 4.1 0 0 1-4.1-4.1c0-1.9 1.1-3 2-4 '
+            '.1 1.3.7 2.2 1.5 2.5-.2-2.6.1-5 .8-7.1z"/>' % _F,
+    'cold': '<path %s d="M8 1.5v13M2.4 4.75l11.2 6.5M2.4 11.25l11.2-6.5M6.3 2.6 8 4.2l1.7-1.6M6.3 13.4 8 11.8l1.7 1.6"/>' % _S,
+    'lightning': '<path %s d="M9.6 1 3.4 9.1h4.1L6.4 15l6.2-8.3H8.5z"/>' % _F,
+    'chaos': '<path %s d="M8.6 8.3a1.1 1.1 0 1 1-1.4-1.6 2.6 2.6 0 0 1 3.4 3.2 4 4 0 0 1-6.6-1.6 5.3 5.3 0 0 1 8.7-5"/>' % _S,
+}
+# три защиты полосы карточки — порядок «уклонение · блок · кувырок»; слова — def_<ключ> слов раздела
+DEFENCES = (('evade', '<path %s d="M2 12.5c4.5 0 8-2.5 10.5-8M5 14.5c3.8 0 7-1.8 9-5.5M2.5 9.5c2.8-.3 5-1.6 6.6-4"/>' % _S),
+            ('block', '<path %s d="M8 1.8 13.3 3.7V8c0 3.1-2.3 5.3-5.3 6.5C5 13.3 2.7 11.1 2.7 8V3.7z"/>' % _S),
+            ('roll', '<path %s d="M13.2 8.6A5.3 5.3 0 1 1 11.4 4M11.8 1.6l-.2 2.6-2.6.1"/>' % _S))
+SLASH = '<path class="x" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M2.2 13.8 13.8 2.2"/>'
+CHECK = '<path %s d="M3 8.6 6.4 12 13 4.4"/>' % _S
+STOPWATCH = '<circle %s cx="8" cy="9.3" r="5.2"/><path %s d="M6.3 1.6h3.4M8 1.6v2.5M8 9.3V6.6M12.2 4.7l1.1-1.1"/>' % (_S, _S)
+REPEAT = '<path %s d="M3 7.2A5 5 0 0 1 12.4 5M13 8.8A5 5 0 0 1 3.6 11M12.6 2.4v2.8H9.8M3.4 13.6v-2.8h2.8"/>' % _S
+SOUND = '<path %s d="M2 6h2.6L8.4 3v10L4.6 10H2zM11 5.6c1 .9 1 3.9 0 4.8M12.9 3.8c2 1.8 2 6.6 0 8.4"/>' % _S
+# какие из трёх защит работают у вида удара (слова «Спасает» / «Не работает» прежних карточек): strike — все три,
+# roll — только кувырок, area / none / beam — ни одна; у ground и unknown полосы нет
+STRIP = {'strike': (1, 1, 1), 'roll': (0, 0, 1), 'area': (0, 0, 0), 'none': (0, 0, 0), 'beam': (0, 0, 0)}
+SAVERS = ('area', 'none', 'beam', 'ground')     # спасает не защита — строка «✓ <что спасает>»
+# подпись под числом — подпись строки прежней карточки («Удар», «В центре») со строчной буквы там, где так пишут
+# подпись (немецкие существительные — с прописной, у японского, корейского и тайского регистра нет)
+LOWER_CAPTION = ('ru', 'en', 'es', 'fr', 'pt', 'tr')
+# ролик — два источника (договор, п. 4): AV1, потом H.264 (Safari без AV1 берёт второй)
+SOURCES = (('av1', 'video/mp4; codecs="av01.0.05M.08"'), ('h264', 'video/mp4; codecs="avc1.640020"'))
 
 
 def esc(text):
     return htmllib.escape(str(text), quote=True)
+
+
+def svg(inner, cls='ic'):
+    return '<svg class="%s" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">%s</svg>' % (
+        cls, inner)
+
+
+def secs(x):
+    """Секунды петли для data-атрибутов: 2.5, 1.306."""
+    return ('%.3f' % x).rstrip('0').rstrip('.')
 
 
 def cap(text):
@@ -63,7 +129,9 @@ def fmt_dec(x, code):
 def sort_key(name, code):
     """Порядок по алфавиту языка страницы: «ё» как «е»; умлауты и знаки над буквами — как буква без них, испанская
     «ñ» — после «n»; японское — катакана и хирагана вместе; тайское — гласная, что пишется впереди, идёт после
-    согласной (так тайские словари)."""
+    согласной (так тайские словари); турецкое — по турецкому алфавиту (c < ç < d, h < ı < i, s < ş < t)."""
+    if code == 'tr':
+        return name.translate(TURKISH_LOW).lower().translate(TURKISH_ORDER)
     s = name.lower()
     if code == 'ru':
         s = s.replace('ё', 'е')
@@ -86,13 +154,31 @@ class Missing(Exception):
 
 
 class Section:
-    def __init__(self, project, langs, general='en', pics=None):
+    def __init__(self, project, langs, general='en', pics=None, clips=None):
         self.project = Path(project)
         self.src = self.project / 'work' / 'site' / 'src' / 'bosses'
         # картинки боссов (pics.py): свои у раздела — src/bosses/pics; пробная сборка может дать другую папку той же формы
         self.pics_dir = Path(pics).resolve() if pics else self.src / 'pics'
         pi = self.pics_dir / 'index.json'
         self.pics = json.loads(pi.read_text(encoding='utf-8')) if pi.is_file() else None
+        # петли ударов: связки всех страниц (строка «Версии»), index.json принятых связок (рамки) и адрес роликов —
+        # src/bosses/clips (кладёт --take-clips); пробная сборка может дать свой адрес (clips), site/ — только https
+        self.clips_dir = self.src / 'clips'
+        bp = self.clips_dir / 'bundles.json'
+        self.bundles = json.loads(bp.read_text(encoding='utf-8')) if bp.is_file() else {'models': {}, 'pages': {}}
+        self.loops = {}
+        for ip in sorted(self.clips_dir.glob('*/index.json')):
+            ix = json.loads(ip.read_text(encoding='utf-8'))
+            self.loops[ix['bundle']] = ix
+        if clips is None:
+            ap = self.clips_dir / 'address.txt'
+            clips = ap.read_text(encoding='utf-8').strip() if ap.is_file() else ''
+            if clips and not re.fullmatch(r'https://[^\s"\'<>]+', clips):
+                raise SystemExit('src/bosses/clips/address.txt: «%s» — the clips address of site/ is an https address '
+                                 '(or nothing: no frames)' % clips)
+        elif not re.fullmatch(r'https?://[^\s"\'<>]+', clips):
+            raise SystemExit('the clips address «%s» is not an http(s) address' % clips)
+        self.clips = clips + ('/' if clips and not clips.endswith('/') else '')
         version = (self.src / 'current.txt').read_text(encoding='utf-8').strip()
         data = json.loads((self.src / ('calc-%s.json' % version)).read_text(encoding='utf-8'))
         self.version, self.head, self.bosses = version, data['head'], data['bosses']
@@ -301,39 +387,21 @@ class Section:
             return {'rows': [('r_combo', one), ('r_crit', crit)], 'score': one, 'top': one, 'unit': 'u_combo'}
         return {'rows': [('r_hit', one), ('r_crit', crit)], 'score': one, 'top': one, 'unit': None}
 
-    def types_html(self, code, types):
-        order = sorted(types, key=lambda t: -types[t][1])
-        return self.w(code, 'and').join('<span class="t-%s">%s</span>' % (t, esc(self.w(code, 't_' + t))) for t in order)
-
     # --- уровни -----------------------------------------------------------------------------------------------------
     def variants(self, code, slug, b):
-        """[(уровень, подпись кнопки, слово условий)] — по порядку; худший — последний."""
+        """[(уровень, подпись кнопки)] — по порядку; худший — последний (кнопка уровня горит на нём сразу)."""
         lv = b['levels']
         kind, levels = lv['kind'], lv['list']
         if kind == 'tier':
-            return [(L, '<b>T%d</b>' % t, 'T%d' % t) for L, t in zip(levels, lv['tiers'])]
+            return [(L, '<b>T%d</b>' % t) for L, t in zip(levels, lv['tiers'])]
         if len(b['places']) > 1:
-            out = []
-            for p in b['places']:
-                for L in p['levels']:
-                    out.append((L, '<b>%d</b> — %s' % (L, esc(p['name'][code])), self.w(code, 'cond_level', level=L)))
-            return out
+            return [(L, '<b>%d</b> — %s' % (L, esc(p['name'][code]))) for p in b['places'] for L in p['levels']]
         if kind == 'pair':
-            return [(L, '<b>%d</b> — %s' % (L, esc(self.m(code, 'pair.%s.%d' % (slug, i + 1)))),
-                     self.w(code, 'cond_level', level=L)) for i, L in enumerate(levels)]
+            return [(L, '<b>%d</b> — %s' % (L, esc(self.m(code, 'pair.%s.%d' % (slug, i + 1)))))
+                    for i, L in enumerate(levels)]
         if kind == 'interlude':
-            return [(L, '<b>%d</b> — %s' % (L, esc(self.w(code, 'interlude_%d' % (i + 1)))),
-                     self.w(code, 'cond_level', level=L)) for i, L in enumerate(levels)]
-        return [(L, None, None) for L in levels]
-
-    def cond(self, code, b, word):
-        bits = [self.w(code, 'cond_top')]
-        if word:
-            bits.append(word)
-        elif b.get('cond'):
-            bits.append(self.m(code, b['cond']))
-        bits += [self.w(code, 'cond_armour'), self.w(code, 'cond_res', n=self.res(b))]
-        return ' · '.join(bits)
+            return [(L, '<b>%d</b> — %s' % (L, esc(self.w(code, 'interlude_%d' % (i + 1))))) for i, L in enumerate(levels)]
+        return [(L, None) for L in levels]
 
     # --- страницы ---------------------------------------------------------------------------------------------------
     def pages(self, lang):
@@ -342,7 +410,6 @@ class Section:
         for slug, b in self.bosses.items():
             if b['page']:
                 out.append(self.boss_page(lang, slug, b))
-        out.append(self.clips_page(lang))
         if self.maps:
             out.append(self.maps_page(lang, None))
             out += [self.maps_page(lang, bm) for bm in self.maps['biomes']]
@@ -390,10 +457,9 @@ class Section:
         ids = {i for r in rows for i in r['biomes']}
         return [bm['id'] for bm in self.maps['biomes'] if bm['id'] in ids], bool(rows)
 
-    def biome_rows(self, code, slug):
-        """Строка в форме «Спасает / Не работает»: «Биомы — Вода, Океан» (биомы карт босса на атласе); без биома —
-        «Биомы — нет», без карты на атласе — «Биомы — нет на атласе». Строки «Не встречается» нет — слово автора
-        2026-12-03."""
+    def biome_row(self, code, slug):
+        """Строка «Биомы» сведений шапки (биомы карт босса на атласе); без биома — «Биомы — нет», без карты на атласе —
+        «Биомы — нет на атласе». Строки «Не встречается» нет — слово автора 2026-12-03."""
         ids, located = self.boss_biomes(slug)
         if not located:
             value = esc(self.w(code, 'bio_offatlas'))
@@ -401,7 +467,7 @@ class Section:
             value = esc(self.w(code, 'bio_none'))
         else:
             value = esc(self.w(code, 'list_sep').join(self.biome_names(code, ids)))
-        return '<dl class="facts boss-bio">%s</dl>' % self.row(code, 'r_biomes', value)
+        return self.row(code, 'r_biomes', value)
 
     def map_row(self, code, r, up):
         """Строка страницы «Карты»: карта (и её английское название), босс(ы) ссылками — каждый своей строкой, биомы."""
@@ -578,6 +644,14 @@ class Section:
             return '<a class="boss-row" href="%s/" %s>%s</a>' % (slug, data, inner)
         return '<div class="boss-row nopage" %s>%s</div>' % (data, inner)
 
+    def eyebrow(self, code, b):
+        """Строка над именем: «акт 1», «интерлюдия», «верховный босс», «карты» (или своя — из ручного слоя)."""
+        if b.get('eyebrow'):
+            return self.m(code, b['eyebrow'])
+        if b['section'].startswith('act'):
+            return self.w(code, 'eyebrow_act', n=b['section'][3:])
+        return self.w(code, 'eyebrow_' + b['section'])
+
     def boss_page(self, lang, slug, b):
         code = lang['code']
         name = self.boss_name(code, b)
@@ -600,9 +674,7 @@ class Section:
         if len(whos) > 1:
             ranked.sort(key=lambda x: whos.index(x[0].get('monster')) if x[0].get('monster') in whos else 0)
         # шапка
-        eyebrow = self.m(code, b['eyebrow']) if b.get('eyebrow') else (
-            self.w(code, 'eyebrow_act', n=b['section'][3:]) if b['section'].startswith('act')
-            else self.w(code, 'eyebrow_' + b['section']))
+        eyebrow = self.eyebrow(code, b)
         on_maps = self.maps and b['section'] == 'maps'
         # у босса карт «карты» в строке над именем ведут на страницу «Карты»
         crumb = '<a href="../maps/">%s</a>' % esc(eyebrow) if on_maps and not b.get('eyebrow') else esc(eyebrow)
@@ -615,54 +687,49 @@ class Section:
             head.append('<p class="lead">%s</p>' % esc(self.m(code, b['lead'])))
         if on_maps:
             # карты босса — ссылками на свои строки страницы «Карты» (одна ссылка на строку: зал задания и башня без
-            # биома — та же карта), под ними — строка «Биомы»: биомы, где они встречаются
+            # биома — та же карта)
             places = self.boss_map_links(code, b)
             meta = esc(self.w(code, 'meta_maps', places='\x00')).replace('\x00', places)
             head.append('<p class="boss-meta">%s · %s</p>' % (meta, esc(self.w(code, 'meta_game', game=self.game))))
-            head.append(self.biome_rows(code, slug))
         else:
             meta = self.places_line(code, b, row=False) + [self.w(code, 'meta_game', game=self.game)]
             head.append('<p class="boss-meta">%s</p>' % esc(' · '.join(meta)))
-        # кадр: картинка босса во всю высоту рамки (у пары — обе фигуры рядом); нет картинки — рамка зовёт прислать кадр
+        # сведения о боссе строками «подпись — значение» (форма строк «Карт»): другие страницы его связки, биомы его
+        # карт, его сопротивления — отдельного блока сопротивлений над ударами больше нет
+        rows = [self.versions_row(code, slug)]
+        if on_maps:
+            rows.append(self.biome_row(code, slug))
+        rows.append(self.resist_row(code, b))
+        head.append('<dl class="facts boss-bio">%s</dl>' % ''.join(rows))
+        # кадр: картинка босса во всю высоту рамки (у пары — обе фигуры рядом); нет картинки — «Кадра пока нет»
         shot = self.pic(code, slug, b, '360', 180, 'bs', lazy=False)
         if shot:
             head += ['</div>', '<div class="boss-shot pic%s">%s</div>' % (
                 ' two' if len(b['name']['parts']) > 1 else '', shot), '</section>']
         else:
             head += ['</div>', '<div class="boss-shot">', '<p class="clip-none">%s</p>' % esc(self.w(code, 'shot_none')),
-                     '<a class="clip-send" href="../clips/?boss=%s">%s</a>' % (slug, esc(self.w(code, 'send'))),
                      '</div>', '</section>']
         parts = ['\n'.join(head)]
-        if b.get('resist'):
-            g = 'them' if len(b['name']['parts']) > 1 else ('her' if b.get('her') else 'him')
-            rows = []
-            for t in TYPES:
-                v = b['resist'].get(t)
-                if not v:
-                    continue
-                rows.append('<div class="row"><dt class="k"><span class="t-%s">%s</span></dt><dd class="v">%s</dd></div>'
-                            % (t, esc(cap(self.w(code, 't_' + t))),
-                               esc(self.w(code, ('resist_less_' if v > 0 else 'resist_more_') + g, n=abs(v)))))
-            parts.append('<section class="boss-res" id="boss" aria-labelledby="boss-h">\n<h2 id="boss-h">%s</h2>\n'
-                         '<dl class="res-list">%s</dl>\n</section>' % (esc(self.w(code, 'resist_h')), ''.join(rows)))
-        # удары
-        cards = len(ranked) + len(held) + len(b['others'])
+        # удары: уровень боя, под ним «Герой» (условия расчёта), сетка карточек
+        loops = self.frames_of(slug)
         sec = ['<section class="blk atk-sec" id="all" aria-labelledby="all-h">',
-               '<div class="sec-head"><h2 id="all-h">%s</h2><p class="clip-count">%s</p></div>'
-               % (esc(self.w(code, 'attacks_h')), esc(self.w(code, 'clips_count', n=0, m=cards)))]
+               '<h2 id="all-h">%s</h2>' % esc(self.w(code, 'attacks_h'))]
         idx = [str(v[0]) for v in variants]
+        lv = []
         if len(variants) > 1:
             tier = ' tier' if b['levels']['kind'] == 'tier' else ''
             buttons = ''.join('<button type="button" class="ls-btn%s%s" aria-pressed="%s">%s</button>'
                               % (tier, ' on' if i == len(variants) - 1 else '', 'true' if i == len(variants) - 1 else 'false',
-                                 label) for i, (_, label, _) in enumerate(variants))
-            sec.append('<div class="level-switch" id="level-switch" role="group" aria-label="%s" hidden>'
-                       '<span class="ls-label">%s</span>%s</div>' % (esc(self.w(code, 'level_aria')),
-                                                                    esc(self.w(code, 'level')), buttons))
-            conds = [self.cond(code, b, v[2]) for v in variants]
-            sec.append('<p class="atk-cond" data-v="%s">%s</p>' % (esc('|'.join(conds)), esc(conds[-1])))
-        else:
-            sec.append('<p class="atk-cond">%s</p>' % esc(self.cond(code, b, variants[0][2])))
+                                 label) for i, (_, label) in enumerate(variants))
+            lv.append('<div class="level-switch" id="level-switch" role="group" aria-label="%s" hidden>'
+                      '<span class="ls-label">%s</span><span class="ls-btns">%s</span></div>' % (
+                          esc(self.w(code, 'level_aria')), esc(self.w(code, 'level')), buttons))
+        elif b.get('cond'):
+            # ручное условие боя («бой 1 из 4») — на месте уровня: числа страницы — для этого боя
+            lv.append(self.lv_row(code, 'level', esc(self.m(code, b['cond']))))
+        # герой расчёта (не босс): без брони, сопротивления 0% в кампании и 75% в конце игры
+        lv.append(self.lv_row(code, 'hero', esc('%s · %s' % (self.w(code, 'cond_armour'), self.w(code, 'cond_res', n=res)))))
+        sec.append('<div class="lvl">%s</div>' % ''.join(lv))
 
         def num(a, pick):
             """Число со всеми уровнями: показан худший, остальные — в data-v."""
@@ -671,67 +738,47 @@ class Section:
                 return '<b class="num" data-v="%s">%s</b>' % ('|'.join(vals), vals[-1])
             return '<b class="num">%s</b>' % vals[-1]
 
-        rows = []
-        cur_who = None
-        for a, d in ranked:
-            if len(whos) > 1 and a.get('monster') != cur_who:
-                cur_who = a.get('monster')
-                rows.append('<tr class="who"><th colspan="4" scope="rowgroup">%s</th></tr>' % esc(self.who_name(code, b, cur_who)))
-            unit = ('<span class="unit"> %s</span>' % esc(self.w(code, d['unit']))) if d['unit'] else ''
-            rows.append('<tr><td class="c-name"><a href="#atk-%s">%s</a></td><td class="c-type">%s</td>'
-                        '<td class="c-num">%s%s</td><td class="c-av">%s</td></tr>' % (
-                            a['key'], esc(self.name_of(code, a)), self.types_html(code, a['levels'][str(worst)]['types']),
-                            num(a, lambda a, e: self.danger(a, e, res, code)['top']), unit,
-                            esc(self.w(code, 'avoid_%s_yes' % a['avoid']))))
-        sec.append('<table class="atk-table" id="atk-table">\n<thead><tr><th scope="col" class="c-name">%s</th>'
-                   '<th scope="col" class="c-type">%s</th><th scope="col" class="c-num">%s</th>'
-                   '<th scope="col" class="c-av">%s</th></tr></thead>\n<tbody>\n%s\n</tbody>\n</table>' % (
-                       esc(self.w(code, 'th_name')), esc(self.w(code, 'th_type')), esc(self.w(code, 'th_num')),
-                       esc(self.w(code, 'th_av')), '\n'.join(rows)))
-        card_html = []
-        for a, d in ranked:
-            facts = [self.row(code, 'r_damage', self.types_html(code, a['levels'][str(worst)]['types']))]
+        def numbers(a, d):
+            out = []
             for label, _ in d['rows']:
-                # строки карточки — как на худшем уровне; на другом уровне наибольший кусок удара может быть другим
-                # (без центра или частей): тогда в строке — число этого уровня целиком
+                # числа карточки — как на худшем уровне; на другом уровне наибольший кусок удара может быть другим
+                # (без центра или частей): тогда под подписью — число этого уровня целиком
                 def pick(a, e, label=label):
                     rows = dict(self.danger(a, e, res, code)['rows'])
                     return rows.get(label, self.danger(a, e, res, code)['top'])
-                facts.append(self.row(code, label, num(a, pick)))
-            if a.get('rate'):
-                facts.append(self.row(code, 'r_rate', esc(self.w(code, 'rate', n=fmt_dec(a['rate'], code)))))
-            facts += self.avoid_rows(code, a['avoid'])
-            if a.get('cd'):
-                facts.append(self.row(code, 'r_cd', esc(self.w(code, 'cd', n=fmt_dec(a['cd'], code)))))
-            if a.get('hear'):
-                facts.append(self.row(code, 'r_hear', esc(self.m(code, a['hear'])), long=True))
-            card_html.append(self.card(code, slug, b, a, 'atk-' + a['key'], facts))
-        sec.append('<div id="atk-list">\n%s\n</div>' % '\n'.join(card_html))
+                out.append((label, num(a, pick)))
+            return out
+
+        grouped = len(whos) > 1
+        h = 4 if grouped else 3
+        cards, cur_who = [], None
+        for a, d in ranked:
+            if grouped and a.get('monster') != cur_who:
+                if cards:
+                    sec.append(self.grid(cards, loops))
+                    cards = []
+                cur_who = a.get('monster')
+                # бой двух боссов: удары каждого — сеткой под его именем
+                sec.append('<h3 class="hc-who">%s</h3>' % esc(self.who_name(code, b, cur_who)))
+            cards.append(self.card(code, b, a, 'atk-' + a['key'], a['levels'][str(worst)]['types'], numbers(a, d),
+                                   a['avoid'], loops, h))
+        if cards:
+            sec.append(self.grid(cards, loops))
         sec.append('</section>')
         parts.append('\n'.join(sec))
-        # другие приёмы: число под сомнением или урона в данных нет
-        other_html = []
+        # другие приёмы: число под сомнением или урона в данных нет — та же карточка, без чисел
+        other = []
         for a in held:
-            e = a['levels'][str(worst)]
-            facts = [self.row(code, 'r_damage', self.types_html(code, e['types']))] + self.avoid_rows(code, a['avoid'])
-            if a.get('cd'):
-                facts.append(self.row(code, 'r_cd', esc(self.w(code, 'cd', n=fmt_dec(a['cd'], code)))))
-            other_html.append(self.card(code, slug, b, a, 'atk-' + a['key'], facts))
+            other.append(self.card(code, b, a, 'atk-' + a['key'], a['levels'][str(worst)]['types'], [], a['avoid'],
+                                   loops, 3))
         for o in b['others']:
             # удар без числа (под сомнением или числа в данных нет): тип урона, если он известен, и что спасает;
-            # приём ручного слоя без урона: «Урон — в данных игры не найден»
-            if o.get('types'):
-                facts = [self.row(code, 'r_damage', self.types_html(code, o['types']))]
-            else:
-                facts = [self.row(code, 'r_damage', esc(self.w(code, 'notfound')))]
-            if o.get('held'):
-                facts += self.avoid_rows(code, o.get('avoid') or 'unknown')
-            if o.get('cd'):
-                facts.append(self.row(code, 'r_cd', esc(self.w(code, 'cd', n=fmt_dec(o['cd'], code)))))
-            other_html.append(self.card(code, slug, b, o, ('atk-' if o.get('held') else 'move-') + o['key'], facts))
-        if other_html:
-            parts.append('<section class="blk" id="others" aria-labelledby="others-h">\n<h2 id="others-h">%s</h2>\n'
-                         '<div id="other-list">\n%s\n</div>\n</section>' % (esc(self.w(code, 'others_h')), '\n'.join(other_html)))
+            # приём ручного слоя без урона: «Урон: в данных игры не найден»
+            other.append(self.card(code, b, o, ('atk-' if o.get('held') else 'move-') + o['key'], o.get('types'), None,
+                                   (o.get('avoid') or 'unknown') if o.get('held') else None, loops, 3))
+        if other:
+            parts.append('<section class="blk" id="others" aria-labelledby="others-h">\n<h2 id="others-h">%s</h2>\n%s\n'
+                         '</section>' % (esc(self.w(code, 'others_h')), self.grid(other, loops)))
         parts += self.manual_blocks(code, slug, b)
         body = '<div class="wrap page boss">\n%s\n</div>' % '\n\n'.join(parts)
         # место в описании страницы — названия зон или карт через разделитель языка (без «Карты:» — иначе два двоеточия);
@@ -747,11 +794,17 @@ class Section:
         title_name = name
         if self.shared_name(code, slug, name):
             title_name = '%s · %s' % (name, eyebrow)
-        return {'here': lang['dir'] + 'bosses/%s/' % slug, 'page': 'boss', 'alt': 'bosses/%s/' % slug,
+        page = {'here': lang['dir'] + 'bosses/%s/' % slug, 'page': 'boss', 'alt': 'bosses/%s/' % slug,
                 'title': self.w(code, 'boss_title', name=title_name), 'og_title': self.w(code, 'boss_og_title', name=name),
                 'description': description,
                 'body': body, 'assets': ['boss.css', 'boss.js'],
                 'count': (len(ranked), len(held) + len(b['others']))}
+        if loops:
+            # петли и кадры — с адреса роликов: странице нужен этот источник видео и картинок (build_site.py)
+            origin = '{0.scheme}://{0.netloc}'.format(urlsplit(self.clips))
+            page['csp'] = {'media-src': origin, 'img-src': origin}
+            page['loops'] = loops['bundle']
+        return page
 
     def shared_name(self, code, slug, name):
         """Есть ли у другой страницы раздела то же имя босса на этом языке."""
@@ -787,28 +840,163 @@ class Section:
         return '<div class="row%s"><dt class="k">%s</dt><dd class="v">%s</dd></div>' % (
             ' long' if long else '', esc(label), value_html)
 
-    def avoid_rows(self, code, kind):
-        out = [self.row(code, 'r_saves', esc(self.w(code, 'avoid_%s_yes' % kind)))]
-        no = (self.words.get(code) or {}).get('words', {}).get('avoid_%s_no' % kind) or \
-            self.words[self.general]['words'].get('avoid_%s_no' % kind)
-        if no:
-            out.append(self.row(code, 'r_fails', esc(no)))
-        return out
+    def lv_row(self, code, key, value_html):
+        """Строка под уровнем боя — подпись в колонке «Уровень», значение — по вертикали первой кнопки уровня."""
+        return '<div class="hero-line"><span class="ls-label">%s</span><span class="hero-v">%s</span></div>' % (
+            esc(self.w(code, key)), value_html)
 
-    def card(self, code, slug, b, a, anchor, facts):
-        who = ''
-        if a.get('who') is not None and len(self.whos(b)) > 1:
-            who = '<span class="atk-who">%s</span>' % esc(self.who_name(code, b, a.get('monster')))
-        body = ''
-        if a.get('note'):
-            body += '<p class="atk-lead">%s</p>' % esc(self.m(code, a['note']))
-        body += '<dl class="facts">%s</dl>' % ''.join(facts)
-        return ('<article class="atk" id="%s">\n<h3 class="atk-name">%s%s</h3>\n'
-                '<div class="clip-wrap"><div class="atk-clip empty"><p class="clip-none">%s</p>'
-                '<a class="clip-send" href="../clips/?boss=%s&amp;atk=%s">%s</a></div></div>\n'
-                '<div class="atk-body">%s</div>\n</article>' % (
-                    anchor, who, esc(self.name_of(code, a)), esc(self.w(code, 'clip_none')), slug, a['key'],
-                    esc(self.w(code, 'send')), body))
+    # --- шапка: связка, биомы, сопротивления ---------------------------------------------------------------------
+    def versions_row(self, code, slug):
+        """Строка «Версии»: картинка 40 и имя каждой другой страницы связки (одна модель и один вид — bundles.json
+        набора петель), в порядке связки, форма строк «Карт». У версии с тем же именем на этом языке («Граф Жеонор» акта
+        и карт) — где она («карты»): иначе ссылка читалась бы как ссылка на эту же страницу. Нет других — строки нет."""
+        bundle = (self.bundles.get('pages') or {}).get(slug)
+        model = (self.bundles.get('models') or {}).get(bundle) or {}
+        others = [s for s in model.get('pages') or () if s != slug and (self.bosses.get(s) or {}).get('page')]
+        if not others:
+            return ''
+        names = {s: self.boss_name(code, self.bosses[s]) for s in [slug] + others}
+        empty = '<span class="bp none" aria-hidden="true"></span>' if self.has_pics() else ''
+        links = []
+        for s in others:
+            ob = self.bosses[s]
+            tag = ('<span class="bp-tag">%s</span>' % esc(self.eyebrow(code, ob))
+                   if list(names.values()).count(names[s]) > 1 else '')
+            pic = self.pic(code, s, ob, '112', 40, 'bp') or empty
+            if pic:
+                links.append('<a class="map-boss pic" href="../%s/">%s<span class="bp-name">%s%s</span></a>' % (
+                    s, pic, esc(names[s]), tag))
+            else:
+                links.append('<a class="map-boss" href="../%s/">%s%s</a>' % (s, esc(names[s]), tag))
+        return self.row(code, 'versions', ''.join(links))
+
+    def resist_row(self, code, b):
+        """«Сопротивления» босса словами программы: «огонь 90% · холод −30% · молния 45%» — стихии цветом и значком,
+        по порядку огонь, холод, молния, хаос; нет сопротивлений — «нет»."""
+        r = b.get('resist') or {}
+        els = [e for e in ('fire', 'cold', 'lightning', 'chaos') if r.get(e)]
+        value = ' · '.join('<span class="res-chip t-%s">%s%s %s</span>' % (
+            e, svg(TYPE_ICON[e]), esc(self.w(code, 't_' + e)),
+            esc(self.w(code, 'pct', n=('−' if r[e] < 0 else '') + fmt_int(abs(r[e]), code)))) for e in els)
+        return self.row(code, 'resist_h', value or esc(self.w(code, 'res_none')))
+
+    # --- карточки ударов -------------------------------------------------------------------------------------------
+    def frames_of(self, slug):
+        """index.json связки страницы, когда её петли есть в разделе и задан адрес роликов; иначе None — карточки без
+        рамки, полосы времени и строки стоек."""
+        if not self.clips:
+            return None
+        ix = self.loops.get((self.bundles.get('pages') or {}).get(slug))
+        return ix if ix and slug in ix.get('pages', ()) else None
+
+    def grid(self, cards, loops):
+        return '<div class="hc-grid%s">\n%s\n</div>' % (' loops' if loops else '', '\n'.join(cards))
+
+    def caption(self, code, key):
+        """Подпись под числом: «удар», «крит», «в центре», «за три удара»."""
+        text = self.w(code, key)
+        if key.startswith(('part_', 'u_hits_')) or code not in LOWER_CAPTION:
+            return text
+        return (text[:1].translate(TURKISH_LOW) if code == 'tr' else text[:1]).lower() + text[1:]
+
+    def seconds(self, code, n):
+        """«7,5 с» — перезарядка в строке под именем; число и единица не расходятся."""
+        return self.w(code, 'sec', n=n).replace(' ', ' ')
+
+    def frame(self, code, b, key, ix):
+        """Три места карточки над именем на странице с петлями: рамка, полоса времени, строка стоек. Петли удара —
+        стойки по очереди (первая видна сразу); удар без своего движения — притушенный кадр и пояснение в рамке; удара
+        нет в index.json (договор требует каждый) — пустая рамка: место держится."""
+        hit = (ix.get('hits') or {}).get(key) or {}
+        base = '%s%s/%s/' % (self.clips, ix['game'], ix['bundle'])
+        side = (ix.get('frame') or {}).get('side', 480)
+        bar = '<div class="hc-line"><div class="mv-bar"></div></div>'
+        if hit.get('loops'):
+            names = {s['key']: s['names'].get(code) or s['names'].get(self.general) or s['key'] for s in ix['stances']}
+            vids = ''.join('<video%s muted playsinline preload="none" data-len="%s" data-hits="%s">%s</video>' % (
+                ' class="on"' if i == 0 else '', secs(lp['len']), ' '.join(secs(t) for t in lp['hits']),
+                ''.join('<source src="%s" type="%s">' % (esc(base + ix['files'][kind].replace('{file}', lp['file'])), esc(t))
+                        for kind, t in SOURCES)) for i, lp in enumerate(hit['loops']))
+            cap = ' · '.join('<span%s>%s</span>' % (' class="mv-cur"' if i == 0 else '', esc(names[lp['stance']]))
+                             for i, lp in enumerate(hit['loops']))
+            return ['<div class="hc-frame">%s</div>' % vids, bar, '<p class="hc-cap">%s</p>' % cap]
+        silent = hit.get('silent')
+        if silent:
+            img, why = '', self.w(code, 'silent_server')
+            if silent.get('reason') == 'name':
+                part = next((x for x in b['attacks'] + b['others'] if x['key'] == silent.get('part_of')), None)
+                why = self.w(code, 'silent_name', name=self.q(code, self.name_of(code, part))) if part else ''
+                if silent.get('still'):
+                    img = '<img src="%s" width="%d" height="%d" alt="" loading="lazy" decoding="async">' % (
+                        esc(base + silent['still']), side, side)
+            note = esc(self.w(code, 'silent')) + ('<br>' + esc(why) if why else '')
+            return ['<div class="hc-frame still">%s<p class="hc-why">%s</p></div>' % (img, note), bar,
+                    '<p class="hc-cap"></p>']
+        return ['<div class="hc-frame none"><p class="hc-why">%s</p></div>' % esc(self.w(code, 'clip_none')), bar,
+                '<p class="hc-cap"></p>']
+
+    def card(self, code, b, a, anchor, types, nums, avoid, loops, h):
+        """Карточка удара. Места фактов постоянные — каждое место есть в каждой карточке (пустое — пустым элементом), и
+        строки сетки общие у карточек одного ряда (CSS subgrid): имя, числа и защиты стоят на одной высоте. nums — [(ключ
+        подписи, число)], [] — числа нет (под сомнением), None — урона в данных нет; avoid — вид удара по защитам или
+        None (приём ручного слоя: ни полосы, ни «✓»)."""
+        empty = '<div class="hc-x"></div>'
+        out = ['<article class="hc" id="%s">' % anchor]
+        if loops:
+            out += self.frame(code, b, a['key'], loops)
+        out.append('<h%d class="hc-name">%s</h%d>' % (h, esc(self.name_of(code, a)), h))
+        # строка под именем — есть всегда: значки типа урона слева (слово — при наведении), перезарядка справа
+        order = sorted(types, key=lambda t: -types[t][1]) if types else []
+        icons = ''.join('<span class="hc-ty t-%s" title="%s" role="img" aria-label="%s">%s</span>' % (
+            t, esc(self.w(code, 't_' + t)), esc(self.w(code, 't_' + t)), svg(TYPE_ICON[t])) for t in order)
+        timers = ''
+        if a.get('rate'):
+            n = fmt_dec(a['rate'], code)
+            timers += '<span class="hc-cd" title="%s">%s<span aria-hidden="true">≈ %s</span><span class="vh">%s</span></span>' % (
+                esc(self.w(code, 'rate', n=n)), svg(REPEAT), esc(self.seconds(code, n)), esc(self.w(code, 'rate', n=n)))
+        if a.get('cd'):
+            n = fmt_dec(a['cd'], code)
+            timers += '<span class="hc-cd" title="%s">%s<span aria-hidden="true">%s</span><span class="vh">%s</span></span>' % (
+                esc(self.w(code, 'cd', n=n)), svg(STOPWATCH), esc(self.seconds(code, n)), esc(self.w(code, 'cd', n=n)))
+        out.append('<div class="hc-top"><span class="hc-tys">%s</span>%s</div>' % (icons, timers))
+        # числа: точные, крупно, подпись под числом; один тип урона — цвет числа
+        tone = ' t-' + order[0] if len(order) == 1 else ''
+        if nums:
+            out.append('<div class="hc-nums">%s</div>' % ''.join(
+                '<div class="hc-num%s" data-k="%s"><span class="hc-v">%s</span><span class="hc-k">%s</span></div>' % (
+                    tone, k, v, esc(self.caption(code, k))) for k, v in nums))
+        elif nums is None and not types:
+            out.append('<div class="hc-nums"><p class="hc-none">%s</p></div>' % esc(self.w(code, 'dmg_unknown')))
+        else:
+            out.append(empty)
+        # три защиты значком и словом — горят или зачёркнуты по виду удара; у ground и unknown полосы нет
+        strip = STRIP.get(avoid)
+        if strip:
+            lis = []
+            for (k, icon), on in zip(DEFENCES, strip):
+                word = self.w(code, 'def_' + k)
+                state = '%s — %s' % (self.w(code, 'r_saves' if on else 'r_fails'), word)
+                lis.append('<li class="%s" title="%s">%s<span aria-hidden="true">%s</span><span class="vh">%s</span></li>' % (
+                    'on' if on else 'off', esc(state), svg(icon + SLASH), esc(word), esc(state)))
+            out.append('<ul class="hc-def">%s</ul>' % ''.join(lis))
+        else:
+            out.append(empty)
+        # что спасает, если это не защита; не найдено в данных — так и сказано
+        if avoid in SAVERS:
+            out.append('<p class="hc-yes">%s<span class="vh">%s — </span><span>%s</span></p>' % (
+                svg(CHECK), esc(self.w(code, 'r_saves')), esc(self.w(code, 'avoid_%s_yes' % avoid))))
+        elif avoid == 'unknown':
+            out.append('<p class="hc-yes unknown">%s</p>' % esc(self.w(code, 'saves_unknown')))
+        else:
+            out.append(empty)
+        if a.get('hear'):
+            out.append('<p class="hc-hear">%s<span class="vh">%s — </span><span>%s</span></p>' % (
+                svg(SOUND), esc(self.w(code, 'r_hear')), esc(self.m(code, a['hear']))))
+        else:
+            out.append(empty)
+        out.append('<p class="hc-lead">%s</p>' % esc(self.m(code, a['note'])) if a.get('note') else empty)
+        out.append('</article>')
+        return ''.join(out)
 
     def manual_blocks(self, code, slug, b):
         out = []
@@ -837,34 +1025,6 @@ class Section:
                            '<p>%s</p>\n</section>' % (esc(self.m(code, base + '.maps_h')), text))
         return out
 
-    def clips_page(self, lang):
-        code = lang['code']
-        body = '\n'.join([
-            '<div class="wrap page boss clips">',
-            '<section class="boss-head">',
-            '<p class="eyebrow"><a href="../">%s</a> · %s</p>' % (esc(self.w(code, 'bosses')), esc(self.w(code, 'clips_eyebrow'))),
-            '<h1 id="clip-for" data-frame="%s">%s</h1>' % (esc(self.w(code, 'clips_frame')), esc(self.w(code, 'clips_h'))),
-            '</section>',
-            '<dl class="facts clip-steps">',
-            '<div class="row"><dt class="k">%s</dt><dd class="v" id="what-shoot" data-frame="%s">%s</dd></div>' % (
-                esc(self.w(code, 'clips_shoot_k')), esc(self.w(code, 'clips_shoot_frame')), esc(self.w(code, 'clips_shoot'))),
-            '<div class="row"><dt class="k">%s</dt><dd class="v">%s</dd></div>' % (
-                esc(self.w(code, 'clips_how_k')), esc(self.w(code, 'clips_how'))),
-            '<div class="row"><dt class="k">%s</dt><dd class="v" id="what-next" data-frame="%s">%s</dd></div>' % (
-                esc(self.w(code, 'clips_next_k')), esc(self.w(code, 'clips_next_frame')), esc(self.w(code, 'clips_next'))),
-            '</dl>',
-            '<p class="clip-act"><a class="btn" id="mail" href="{{about}}#contact" data-subject="%s" data-body="%s">%s</a></p>' % (
-                esc(self.w(code, 'clips_subject')),
-                esc('|'.join(self.w(code, k) for k in ('clips_body_link', 'clips_body_name', 'clips_body_game'))),
-                esc(self.w(code, 'clips_mail'))),
-            '<p class="clip-addr" id="addr-line" hidden>%s <b id="addr"></b></p>' % esc(self.w(code, 'clips_addr')),
-            '<p class="quiet">%s</p>' % esc(self.w(code, 'clips_consent')),
-            '</div>'])
-        return {'here': lang['dir'] + 'bosses/clips/', 'page': 'clips', 'alt': 'bosses/clips/',
-                'title': self.w(code, 'clips_title'), 'og_title': self.w(code, 'clips_og_title'),
-                'description': self.w(code, 'clips_description'), 'body': body,
-                'assets': ['boss.css', 'bosses-%s.js' % code, 'clips.js']}
-
     # --- файлы раздела в assets/ ------------------------------------------------------------------------------------
     def assets(self, langs):
         out = {}
@@ -875,18 +1035,14 @@ class Section:
         if pics:
             out['assets/boss.css'] += '\n' + (self.src / 'pics.css').read_text(encoding='utf-8').replace('\r\n', '\n')
             out.update(pics)
+        return out
+
+    def retired(self, langs):
+        """Файлы, которые раздел больше не собирает, — сборка убирает их из site/, чтобы хостинг не отдавал старое:
+        страница «Ролики» на каждом языке, её скрипт и имена боссов для её письма (слово автора 2026-12-20 «Убрать»)."""
+        out = ['assets/clips.js']
         for lang in langs:
-            code = lang['code']
-            names = {}
-            for slug, b in self.bosses.items():
-                if not b['page']:
-                    continue
-                items = {a['key']: self.name_of(code, a) for a in b['attacks'] + b['others']}
-                names[slug] = [self.boss_name(code, b), self.en_name(b), items]
-            out['assets/bosses-%s.js' % code] = (
-                '// Имена боссов и ударов (%s) для письма на странице «Ролики»: [имя, английское имя, {ключ удара: имя}].\n'
-                '// Файл собран (work/site/tools/build_site.py) из расчёта раздела; правится там.\n'
-                'window.BOSS_NAMES = %s;\n' % (code, json.dumps(names, ensure_ascii=False, separators=(',', ':'))))
+            out += [lang['dir'] + 'bosses/clips/index.html', 'assets/bosses-%s.js' % lang['code']]
         return out
 
 
@@ -903,3 +1059,127 @@ def plural(n, rule):
     if rule == 'french':
         return 'one' if n in (0, 1) else 'other'
     return 'other'
+
+
+# --- набор петель ударов → раздел ----------------------------------------------------------------------------------
+def check_set(folder, version, calc, codes):
+    """Связки набора, которые раздел может взять: {связка: index.json} и {связка: [почему нет]} — по договору
+    (work/bestiary/boss-clips/CONTRACT.md): формат 1, страницы — как в bundles.json, версия — версия раздела, каждый
+    удар страниц связки записан ровно одним видом, файлы петель и кадров лежат в наборе, у стоек — имена на языках
+    сайта. Приём без числа («Другие приёмы»), которого в index.json нет, — не отказ: его рамка остаётся пустой."""
+    bundles = json.loads((folder / 'bundles.json').read_text(encoding='utf-8'))
+    taken, refused = {}, {}
+    for ip in sorted(folder.glob('*/index.json')):
+        name, why = ip.parent.name, []
+        ix = json.loads(ip.read_text(encoding='utf-8'))
+        model = (bundles.get('models') or {}).get(name)
+        if ix.get('format') != 1:
+            why.append('format %r, not 1' % ix.get('format'))
+        if ix.get('bundle') != name:
+            why.append('bundle «%s» in the folder «%s»' % (ix.get('bundle'), name))
+        if not model:
+            why.append('no bundle «%s» in bundles.json' % name)
+        elif list(ix.get('pages') or ()) != list(model.get('pages') or ()):
+            why.append('pages %s, bundles.json %s' % (ix.get('pages'), model.get('pages')))
+        if ix.get('game') != version:
+            why.append('game %s, the section shows %s' % (ix.get('game'), version))
+        stances = {s.get('key'): s.get('names') or {} for s in ix.get('stances') or ()}
+        for key, names in stances.items():
+            lost = [c for c in codes if not names.get(c)]
+            if lost:
+                why.append('stance «%s» has no name in %s' % (key, ', '.join(lost)))
+        hits, files = ix.get('hits') or {}, ix.get('files') or {}
+        if sorted(files) != ['av1', 'h264'] or not all('{file}' in f for f in files.values()):
+            why.append('files %s' % files)
+        for s in ix.get('pages') or ():
+            b = calc.get(s)
+            if not b:
+                why.append('page %s is not in the calculation' % s)
+                continue
+            lost = [a['key'] for a in b['attacks'] if a['key'] not in hits]
+            if lost:
+                why.append('%s: %d hit(s) not in hits (%s)' % (s, len(lost), ', '.join(lost[:5])))
+        for key, h in sorted(hits.items()):
+            kinds = [k for k in ('loops', 'silent') if k in h]
+            if len(kinds) != 1:
+                why.append('%s: %s' % (key, 'both loops and silent' if kinds else 'neither loops nor silent'))
+                continue
+            for lp in h.get('loops') or ():
+                if lp.get('stance') not in stances:
+                    why.append('%s: stance «%s» is not in stances' % (key, lp.get('stance')))
+                if not lp.get('len') or any(not 0 <= t <= lp['len'] for t in lp.get('hits') or ()):
+                    why.append('%s: len %s, hits %s' % (key, lp.get('len'), lp.get('hits')))
+                for kind, pattern in files.items():
+                    if not (ip.parent / pattern.replace('{file}', str(lp.get('file')))).is_file():
+                        why.append('%s: no file %s' % (key, pattern.replace('{file}', str(lp.get('file')))))
+            silent = h.get('silent') or {}
+            if silent.get('reason') == 'name':
+                if not (hits.get(silent.get('part_of')) or {}).get('loops'):
+                    why.append('%s: part of «%s», which has no loops' % (key, silent.get('part_of')))
+                if not silent.get('still') or not (ip.parent / silent['still']).is_file():
+                    why.append('%s: no still %s' % (key, silent.get('still')))
+            elif 'silent' in h and silent.get('reason') != 'server':
+                why.append('%s: silent for the reason %r' % (key, silent.get('reason')))
+        if why:
+            refused[name] = why
+        else:
+            taken[name] = ix
+    return bundles, taken, refused
+
+
+def take_clips(project, folder=None):
+    """Набор петель → src/bosses/clips: bundles.json всех страниц (строка «Версии») и index.json каждой связки, которую
+    раздел может взять (check_set); прежние связки раздела, которых нет в наборе, убираются; адрес роликов
+    (address.txt) остаётся прежним — нет файла, он заводится пустым. Сами ролики в раздел не идут: их отдаёт адрес
+    роликов, там лежат папки набора как есть (<адрес><версия>/<связка>/<файл>)."""
+    project = Path(project).resolve()
+    src = project / 'work' / 'site' / 'src' / 'bosses'
+    version = (src / 'current.txt').read_text(encoding='utf-8').strip()
+    folder = Path(folder).resolve() if folder else project / 'work' / 'bestiary' / 'boss-clips' / version
+    if not (folder / 'bundles.json').is_file():
+        raise SystemExit('no bundles.json in %s' % folder)
+    calc = json.loads((src / ('calc-%s.json' % version)).read_text(encoding='utf-8'))['bosses']
+    codes = sorted(p.stem for p in (project / 'planner' / 'lang').glob('*.json') if p.stem != 'raw')
+    bundles, taken, refused = check_set(folder, version, calc, codes)
+    pages = {s for s, b in calc.items() if b['page']}
+    out = src / 'clips'
+    out.mkdir(exist_ok=True)
+    for old in sorted(out.iterdir()):
+        if old.is_dir() and old.name not in taken:
+            shutil.rmtree(old)
+            print('removed: clips/%s (no longer in the set)' % old.name)
+
+    def put(path, data):
+        data = data.replace(b'\r\n', b'\n')
+        if not path.is_file() or path.read_bytes() != data:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            print('written: %s' % path.relative_to(src).as_posix())
+
+    put(out / 'bundles.json', (folder / 'bundles.json').read_bytes())
+    for name in taken:
+        put(out / name / 'index.json', (folder / name / 'index.json').read_bytes())
+    if not (out / 'address.txt').is_file():
+        put(out / 'address.txt', b'')
+    if bundles.get('game') != version:
+        print('note: bundles.json names the game %r, the section shows %s (the contract: the version of the set)' % (
+            bundles.get('game'), version))
+    no_bundle = sorted(pages - set(bundles.get('pages') or {}))
+    shared = [m for m in (bundles.get('models') or {}).values() if len(m.get('pages') or ()) > 1]
+    print('set %s: %d bundles of %d pages (%d bundles shared by %d pages — the row «Версии»)%s' % (
+        folder, len(bundles.get('models') or {}), len(bundles.get('pages') or {}), len(shared),
+        sum(len(m['pages']) for m in shared), '; pages without a bundle: %s' % ', '.join(no_bundle) if no_bundle else ''))
+    print('bundles with loops taken: %s' % (', '.join('%s (%s)' % (n, ', '.join(ix['pages'])) for n, ix in taken.items())
+                                           or 'none'))
+    for name, why in refused.items():
+        print('NOT taken: %s — %s' % (name, '; '.join(why[:8])))
+    address = (out / 'address.txt').read_text(encoding='utf-8').strip()
+    print('clips address: %s' % (address or 'none — the pages stand without frames (src/bosses/clips/address.txt)'))
+    return 1 if refused else 0
+
+
+if __name__ == '__main__':
+    if len(sys.argv) >= 3 and sys.argv[2] == '--take-clips':
+        sys.exit(take_clips(sys.argv[1], sys.argv[3] if len(sys.argv) > 3 else None))
+    raise SystemExit('python -X utf8 work/site/tools/bosses/pages.py <project> --take-clips [<set folder>]\n'
+                     '(the pages themselves are built by work/site/tools/build_site.py)')

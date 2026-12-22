@@ -205,11 +205,18 @@ try:
     # --- «Разбор»: the table's left part — steps, bars with the target mark, time in the zone ----------------------------
     if want('time'):
         page('/review', 940, 900, REVIEW_SCALE, "document.querySelector('#rv-tb tbody tr')")
-        box = tab.js("(function(){var t=document.querySelector('#rv-tb').getBoundingClientRect(),"
-                     "c=document.querySelectorAll('#rv-tb thead th'),r=document.querySelectorAll('#rv-tb tbody tr');"
-                     "return {x:t.left+scrollX, y:document.querySelector('#rv-tb tbody').getBoundingClientRect().top+scrollY-32, right:c[2].getBoundingClientRect().right+scrollX,"
-                     "bottom:r[Math.min(7, r.length-1)].getBoundingClientRect().bottom+scrollY,"
-                     "heads:[...c].map(e => e.innerText.trim())}})()")
+        review_box = ("(function(){var t=document.querySelector('#rv-tb').getBoundingClientRect(),"
+                      "c=document.querySelectorAll('#rv-tb thead th'),r=document.querySelectorAll('#rv-tb tbody tr');"
+                      "return {x:t.left+scrollX, y:document.querySelector('#rv-tb tbody').getBoundingClientRect().top+scrollY-32, right:c[2].getBoundingClientRect().right+scrollX,"
+                      "bottom:r[Math.min(7, r.length-1)].getBoundingClientRect().bottom+scrollY,"
+                      "heads:[...c].map(e => e.innerText.trim())}})()")
+        box = tab.js(review_box)
+        # кусок шире рамки (у таблицы «Разбора» с 1.0 больше столбцов, и её левая часть стала шире): снимок — с плотностью
+        # ровно под ширину рамки, как у плиток; на странице он показан не шире половины рамки — вдвое плотнее, как прежде
+        if (box['right'] - box['x'] + 8) * REVIEW_SCALE > REVIEW[0]:
+            tab.size(940, 900, scale=REVIEW[0] / (box['right'] - box['x'] + 8), dark=True)
+            time.sleep(1.0)
+            box = tab.js(review_box)
         print('    review columns:', box['heads'])
         take('time', {'x': box['x'] - 4, 'y': box['y'], 'width': box['right'] - box['x'] + 8, 'height': box['bottom'] - box['y']},
              "[...document.querySelectorAll('#rv-tb tbody tr')].slice(0, 8).map(r => r.innerText.replace(/\\s+/g,' ').trim()).join(' | ')")

@@ -23,7 +23,7 @@ planner/treegeo.py) кладутся как есть, сжатыми:
   {"table", "patch", "rows", "columns": {столбец: [значения по строкам] — если на всех языках одинаков,
                                           или {язык: [значения]} — если различается}}
 и дописывает их в SOURCE.txt (размер, SHA-256, откуда). Языки — коды en, ru, de, fr, es, pt, ja, ko, th,
-zh-Hant. Таблицы нет на языке — программа выгрузки молча подставляет английскую: такой язык здесь
+zh-Hant, tr (турецкий — у игры с 1.0; pathofexile-dat его сам не знает, catalog/dat_fetch.py дописывает). Таблицы нет на языке — программа выгрузки молча подставляет английскую: такой язык здесь
 отбрасывается (у него все тексты совпали бы с английскими).
 """
 import gzip
@@ -34,7 +34,8 @@ import time
 from pathlib import Path
 
 LANGS = {'English': 'en', 'Russian': 'ru', 'German': 'de', 'French': 'fr', 'Spanish': 'es',
-         'Portuguese': 'pt', 'Japanese': 'ja', 'Korean': 'ko', 'Thai': 'th', 'Traditional Chinese': 'zh-Hant'}
+         'Portuguese': 'pt', 'Japanese': 'ja', 'Korean': 'ko', 'Thai': 'th', 'Traditional Chinese': 'zh-Hant',
+         'Turkish': 'tr'}
 
 
 def pack_table(name, by_lang, columns):
