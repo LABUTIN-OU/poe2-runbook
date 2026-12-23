@@ -230,6 +230,44 @@ class TreeValuesTest(unittest.TestCase):
         vals, odd = treegeo.node_values({'a': ['15% increased Armour', 'Grants Skill: X']}, read)
         self.assertEqual((vals, odd), ({'a': [['physical_damage_reduction_rating_+%', 15]]}, {'a': ['Grants Skill: X']}))
 
+    def test_numbers_are_the_numbers_of_the_line(self):
+        """Число узла — число его строки, в тех же единицах, что с надетой вещи: «0.5% в секунду» — 0.5 (у игры 30 в минуту),
+        «1.5% урона чар похищается» — 1.5 (150 сотых процента), «на 2 секунды» — 2 (2000 миллисекунд); условие варианта — на
+        число игры, слово вместо числа («1 second») — тоже число строки."""
+        read = treegeo.stat_reader([
+            {'ids': ['life_regeneration_rate_per_minute_%'], 'lang': {'en': [
+                (['1|#'], 'Regenerate {0}% of maximum Life per second', [('per_minute_to_per_second_2dp_if_required', 1)])]}},
+            {'ids': ['base_life_leech_from_all_spell_damage_permyriad'], 'lang': {'en': [
+                (['1|#'], '{0}% of Spell Damage Leeched as Life', [('divide_by_one_hundred', 1)])]}},
+            {'ids': ['rage_loss_delay_ms_+'], 'lang': {'en': [
+                (['1000'], 'Inherent Rage loss starts {0} second later', [('milliseconds_to_seconds_2dp_if_required', 1)]),
+                (['1|#'], 'Inherent Rage loss starts {0} seconds later', [('milliseconds_to_seconds_2dp_if_required', 1)])]}},
+            {'ids': ['mana_%_lost_per_minute'], 'lang': {'en': [
+                (['#|-1'], 'Lose {0}% of maximum Mana per second', [('per_minute_to_per_second', 1), ('negate', 1)])]}}])
+        self.assertEqual(read('Regenerate 0.5% of maximum Life per second'), [('life_regeneration_rate_per_minute_%', 0.5)])
+        self.assertEqual(read('1.5% of Spell Damage Leeched as Life'), [('base_life_leech_from_all_spell_damage_permyriad', 1.5)])
+        self.assertEqual(read('Inherent Rage loss starts 1 second later'), [('rage_loss_delay_ms_+', 1)])
+        self.assertEqual(read('Inherent Rage loss starts 2 seconds later'), [('rage_loss_delay_ms_+', 2)])
+        self.assertEqual(read('Lose 5% of maximum Mana per second'), [('mana_%_lost_per_minute', -5)])
+
+    def test_tree_file_and_items_speak_one_unit(self):
+        """Стат, чьё число игра пересчитывает, в файле чисел дерева — в тех же единицах, что в каталоге: доли процента и числа
+        «в секунду», а не сотни и тысячи."""
+        import gamedata
+        root = Path(HERE).parent
+        cat = gamedata.load(root / 'catalog' / 'data')
+        path = Path(HERE) / 'static' / 'treevalues.json'
+        if not cat or not path.is_file():
+            self.skipTest('нет каталога или файла чисел дерева')
+        units = cat['stats']['units']
+        got = {}
+        for rows in json.loads(path.read_text(encoding='utf-8')).values():
+            for sid, v in rows if isinstance(rows, list) else ():
+                if sid in units:
+                    got.setdefault(sid, set()).add(abs(v))
+        self.assertTrue(got)
+        self.assertEqual({sid: sorted(v) for sid, v in got.items() if max(v) > 25}, {})
+
     def test_layers_of_the_stat_table_are_game_stats(self):
         """Каждое свойство слоёв таблицы статов каталога есть в описаниях свойств игры (дерево и общие)."""
         root = Path(HERE).parent

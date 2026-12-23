@@ -19,8 +19,11 @@
   — сущности и совершенные сущности вместе, desecrated [{id, name, lvl, side, w, fams, text, lord}].
 Id игры у обычных и очернённых свойств страница не даёт (в 12.2026 его нет; 19.11 он был) — он ищется в mods.json той же
   папки источников по имени, уровню и стороне; при нескольких — по меткам выпадения (spawn_no строки страницы = метки
-  spawn_weights свойства в mods.json), затем по группам, последним — по словам id свойств игры в тексте строки; не
-  нашёлся однозначно — id null, это сказано в выводе.
+  spawn_weights свойства в mods.json), по весу (свойство без веса на этих метках не выпадает) и по тексту строки: верно
+  то, о котором игра пишет то же самое теми же числами (GameText; описания игры — dat/stat_descriptions.csd.gz той же
+  папки, без них — без этой сверки); затем по группам, последним — по словам id свойств игры в тексте строки; не нашёлся
+  однозначно — id null, это сказано в выводе. Для сборщика каталога id выжимки — подсказка: каждую строку он сверяет с
+  таблицей игры сам (catalog/build.py, build_craft).
 --compare — сверка с другой выжимкой как данные: где не сходится, строка и поле (сверка с 0.5.5 покажет, что изменилось
   в весах новой версии).
 
@@ -46,6 +49,7 @@ Id игры у обычных и очернённых свойств стран�
 import argparse
 import hashlib
 import html
+import itertools
 import json
 import re
 import sys
@@ -60,6 +64,7 @@ PARTS = {'normal': ('normal',), 'essence': ('essence', 'perfect_essence'), 'dese
 ATTRS = ('str', 'dex', 'int')
 RE_TAG = re.compile(r'<[^>]+>')
 RE_LORD = re.compile(r'^([a-z]+)_mod$')
+RE_MARK = re.compile(r'\[(?:[^\]|]*\|)?([^\]]*)\]')         # разметка игры: [Spell|Spells] → Spells
 PAUSE = 3.0
 
 
@@ -112,25 +117,137 @@ def words(text):
     return set(re.findall(r'[a-z]+', (text or '').lower()))
 
 
-def find_id(index, mods, name, lvl, sd, fams, spawn=None, text=None, live=False):
+# --- строка страницы и свойство игры: о нём ли она --------------------------------------------------------------------
+
+RE_SIGNED = re.compile(r'-?\d+(?:\.\d+)?')
+
+
+def item_tools():
+    """catalog/dat_items.py — чтец описаний игры: read_descriptions, describe (строка свойства с числами)."""
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import dat_items
+    return dat_items
+
+
+def descriptions(sources):
+    """Описания свойств игры папки источников (dat/stat_descriptions.csd.gz) — для GameText; файла нет — {}."""
+    path = Path(sources) / 'dat' / 'stat_descriptions.csd.gz' if sources else None
+    return item_tools().read_descriptions(path) if path and path.is_file() else {}
+
+
+def ranged(lo, hi):
+    """Строка игры при наименьшем и наибольшем числе — одной строкой, как пишет страница: «43% more» и «49% more» →
+    «(43—49)% more». Слова у них разные — None."""
+    if RE_SIGNED.sub('#', lo) != RE_SIGNED.sub('#', hi):
+        return None
+    pairs = zip(RE_SIGNED.findall(lo), RE_SIGNED.findall(hi))
+
+    def one(_found):
+        a, b = sorted(next(pairs), key=lambda v: abs(float(v)))
+        return a if a == b else '(%s—%s)' % (a, b)
+    return RE_SIGNED.sub(one, lo)
+
+
+def squeezed(text):
+    """Текст для сверки: без разметки игры, пробелов и плюсов. Страница склеивает строки одного свойства без пробела."""
+    return re.sub(r'[\s+]+', '', RE_MARK.sub(r'\1', text or ''))
+
+
+def made_of(text, lines):
+    """Складывается ли text из строк lines — по одному написанию от каждой, в любом порядке."""
+    if not lines:
+        return not text
+    return any(text.startswith(form) and made_of(text[len(form):], lines[:i] + lines[i + 1:])
+               for i, forms in enumerate(lines) for form in forms)
+
+
+class GameText:
+    """Что игра пишет о своём свойстве — для сверки со строкой страницы. Страница называет строку именем, уровнем и
+    стороной, а они те же и у прежнего свойства, оставленного в таблице игры без выпадения, и у соседнего: id по ним —
+    подсказка. Верно то свойство, о котором игра пишет то же самое теми же числами. 1.0: «на (43—49)% больше урона чар,
+    стоящих здоровья» жезла стояло с id прежнего «(74—89)% увеличение…», которого игра уже не даёт; у щитов «длительность
+    ослабления» — с id соседней «силы ослабления» (22.12.2026).
+    mods — mods.json, descs — описания игры (descriptions); описаний нет — сверять не с чем (says — None)."""
+
+    def __init__(self, mods, descs):
+        self.mods, self.descs, self.memo = mods, descs, {}
+
+    def lines(self, mid):
+        """Строки свойства: [[написание]] — первое то, что пишет сама игра при его числах, за ним прочие написания того же
+        описания с теми же числами (страница пишет «+1 Cooldown Uses», игра — «+1 Cooldown Use»). Строки, которой игра на
+        вещи не показывает, здесь нет. None — обработчик числа не знаком: строку не написать."""
+        if mid not in self.memo:
+            self.memo[mid] = self._lines((self.mods.get(mid) or {}).get('stats') or ())
+        return self.memo[mid]
+
+    def _lines(self, stats):
+        describe = item_tools().describe
+        val = {s.get('id'): (s.get('min') or 0, s.get('max') or 0) for s in stats}
+        out, done = [], set()
+        for sid in val:
+            blocks = self.descs.get(sid) or ()
+            if sid in done or not blocks:
+                continue
+            ids, variants = max([b for b in blocks if set(b[0]) <= set(val)] or blocks, key=lambda b: len(b[0]))
+            done.update(ids)
+            ends = [[val.get(i, (0, 0))[n] for i in ids] for n in (0, 1)]
+            told = [describe((ids, variants), v) for v in ends]
+            if None in told:
+                return None
+            if not any(told):
+                continue
+            forms = [ranged(*told)]
+            for v in variants:
+                pair = [describe((ids, [dict(v, conds=[])]), x) for x in ends]
+                forms.append(ranged(*pair) if all(pair) else None)
+            out.append([' '.join(RE_MARK.sub(r'\1', f).split()) for f in dict.fromkeys(forms) if f])
+        return out
+
+    def says(self, mid, text):
+        """О свойстве ли mid строка страницы text: игра пишет те же слова и те же числа — True, другое — False. None —
+        сказать нельзя: нет текста, описаний игры или обработчик числа не знаком."""
+        lines = self.lines(mid) if text and self.descs else None
+        return None if lines is None else made_of(squeezed(text), [[squeezed(f) for f in forms] for forms in lines])
+
+    def counts(self, mid, text):
+        """Те же ли числа у строки страницы text, что пишет игра о свойстве mid, — без слов: сущности страница пишет одну
+        строку на все её исходы («to Strength, Dexterity or Intelligence» — у каждого из трёх). None — как у says."""
+        lines = self.lines(mid) if text and self.descs else None
+        return None if lines is None else any(
+            sorted(RE_SIGNED.findall(text)) == sorted(x for form in pick for x in RE_SIGNED.findall(form))
+            for pick in itertools.product(*lines))
+
+    def said(self, mid):
+        """Как пишет свойство сама игра — для замечаний."""
+        lines = self.lines(mid)
+        return 'строка не прочитана: обработчик числа не знаком' if lines is None else \
+            ' / '.join(forms[0] for forms in lines if forms) or 'строки нет'
+
+
+def find_id(index, mods, name, lvl, sd, fams, spawn=None, text=None, game=None):
     """Id игры по имени, уровню и стороне; при нескольких — по меткам выпадения (spawn_no строки страницы = метки
-    spawn_weights свойства в mods.json), затем по группам (сначала все те же, потом хоть одна общая), последним — по
-    словам: у какого кандидата доля общих слов id его свойств игры и текста строки (от всех их слов) больше — только явный
-    победитель. (id или None, сколько кандидатов осталось)."""
+    spawn_weights свойства в mods.json) и весу на них, по тексту строки (game — GameText: игра пишет о свойстве то же
+    самое), затем по группам (сначала все те же, потом хоть одна общая), последним — по словам: у какого кандидата доля
+    общих слов id его свойств игры и текста строки (от всех их слов) больше — только явный победитель. (id или None,
+    сколько кандидатов осталось)."""
     cands = index.get((name, lvl, sd)) or []
     if len(cands) > 1 and spawn:
         tags = set(spawn)
         same = [c for c in cands if {s.get('tag') for s in (mods.get(c) or {}).get('spawn_weights') or []} == tags]
         cands = same or cands
-    if len(cands) > 1 and spawn and live:
-        # live — строка обычных свойств страницы: она показывает то, что на классе выпадает. Кандидат, у которого ни на
-        # одной метке строки нет веса, — прежнее свойство, оставленное в таблице игры без выпадения (1.0: «увеличение
-        # урона от чар» жезла и посоха — имя, уровень, сторона, метки и группа те же, что у нового «больше урона от
-        # чар», веса 0; по словам текста выигрывало прежнее, и строка получала id и числа свойства, которого в игре нет).
+    if len(cands) > 1 and spawn:
+        # Страница показывает то, что на классе выпадает. Кандидат, у которого ни на одной метке строки нет веса, — прежнее
+        # свойство, оставленное в таблице игры без выпадения (1.0: «увеличение урона от чар» жезла и посоха — имя, уровень,
+        # сторона, метки и группа те же, что у нового «больше урона от чар», веса 0; по словам текста выигрывало прежнее,
+        # и строка получала id и числа свойства, которого в игре нет). До 22.12.2026 так судились только обычные свойства,
+        # а у очернённых правила не было: пять строк фокуса, посоха и жезла получили id прежних свойств.
         tags = set(spawn)
         drops = [c for c in cands if any(s.get('weight') and s.get('tag') in tags
                                          for s in (mods.get(c) or {}).get('spawn_weights') or [])]
         cands = drops or cands
+    if len(cands) > 1 and game is not None:
+        cands = [c for c in cands if game.says(c, text)] or cands
     if len(cands) > 1 and fams:
         exact =[c for c in cands if set((mods.get(c) or {}).get('groups') or ()) == set(fams)]
         cands = exact if len(exact) == 1 else cands
@@ -146,10 +263,11 @@ def find_id(index, mods, name, lvl, sd, fams, spawn=None, text=None, live=False)
     return (cands[0] if len(cands) == 1 else None), len(cands)
 
 
-def digest(slug, text, mods=None):
-    """Выжимка одной страницы: (запись, {normal, essence, desecrated, ids, lost: [(часть, имя, уровень, кандидатов)]})."""
+def digest(slug, text, mods=None, descs=None):
+    """Выжимка одной страницы: (запись, {normal, essence, desecrated, ids, lost: [(часть, имя, уровень, кандидатов)]}).
+    descs — описания игры (descriptions): id строки ищется и по её тексту (find_id)."""
     obj = model(text)
-    index = mod_index(mods)
+    index, game = mod_index(mods), GameText(mods, descs) if mods and descs else None
     out = {'slug': slug, 'url': BASE_URL + slug, 'class': obj['baseitem'].get('cn'), 'attr': attr_of(slug)}
     info = {'ids': 0, 'lost': []}
     for name in ('normal', 'essence', 'desecrated'):
@@ -169,7 +287,7 @@ def digest(slug, text, mods=None):
                     continue
                 label = plain(r.get('Name'))
                 mid, n = find_id(index, mods or {}, label, lvl, sd, fams, r.get('spawn_no'), plain(r.get('str')),
-                                 live=name == 'normal') if mods else (None, 0)
+                                 game) if mods else (None, 0)
                 if mid:
                     info['ids'] += 1
                 else:
@@ -429,6 +547,9 @@ def main(argv=None):
     except (OSError, ValueError) as e:
         print('mods.json не читается (%s): id свойств останутся пустыми' % e)
         mods = None
+    descs = descriptions(args.sources) if mods else {}
+    if mods and not descs:
+        print('описаний игры (dat/stat_descriptions.csd.gz) в %s нет: id свойств ищутся без сверки с текстом игры' % args.sources)
     out = Path(args.out) if args.out else Path(args.sources) / 'poe2db'
     out.mkdir(parents=True, exist_ok=True)
     stamp = None
@@ -438,7 +559,7 @@ def main(argv=None):
         path = pages / ('%s.html' % c)
         try:
             raw = path.read_bytes()
-            parsed[c] = digest(c, raw.decode('utf-8'), mods) + (len(raw), path)
+            parsed[c] = digest(c, raw.decode('utf-8'), mods, descs) + (len(raw), path)
         except (OSError, ValueError) as e:
             print('%s: не разобрана — %s' % (c, e))
             bad += 1
@@ -509,8 +630,8 @@ def main(argv=None):
                     'Таблиц игры (mods.json и base_items.json) в папке нет: чужие строки не определены и не убраны.')
     head += ['Содержимое poe2db — CC BY-NC-SA 3.0. Веса (w) — оценка poe2db, в файлах игры их нет.',
              'Сохранены только поля свойств из скрипта ModsView страницы; сама страница не сохранялась.',
-             'Id игры обычных и очернённых свойств — по mods.json этой папки (имя, уровень, сторона, метки выпадения, группы, слова свойств): %d из %d.'
-             % (ids, rows), '']
+             'Id игры обычных и очернённых свойств — по mods.json этой папки (имя, уровень, сторона, метки и вес выпадения, %sгруппы, '
+             'слова свойств): %d из %d.' % ('текст игры, ' if descs else '', ids, rows), '']
     (out / 'SOURCE.txt').write_text('\n'.join(head + lines) + '\n', encoding='utf-8')
     print('Записано: %s — страниц %d, не разобрано %d' % (out, len(lines), bad))
     if args.compare:

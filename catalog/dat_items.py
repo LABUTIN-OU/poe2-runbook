@@ -35,6 +35,9 @@ base_items.json — {BaseItemTypes.Id: запись}: все строки таб
   флаконы и обереги (FLASK_TABLES, flask_numbers): в properties — life_per_use / mana_per_use (Flasks.LifePerUse /
                    ManaPerUse), duration (Flasks.RecoveryTime — десятые доли секунды), charges_max / charges_per_use
                    (ComponentCharges); у оберега grants_buff — {id, stats, flags} (UtilityFlaskBuffs, BuffDefinitions)
+  оружие (WEAPON_TABLES, weapon_numbers): в properties — physical_damage_min / physical_damage_max (WeaponTypes.DamageMin /
+                   DamageMax), attack_time (Speed — миллисекунд на удар), critical_strike_chance (CritChance — сотые доли
+                   процента), reload_time (ReloadTime — миллисекунды; 0 — ключа нет). Имена полей — как у repoe-fork
 item_classes.json — {ItemClasses.Id: {name: ItemClasses.Name}}, все строки по порядку.
 augments.json — {BaseItemTypes.Id: запись} по строкам SoulCores (SoulCores.BaseItemType), по их порядку.
   type_id          SoulCoreTypes.Id по SoulCores.Type
@@ -59,9 +62,9 @@ uniques.json — {номер строки UniqueStashLayout строкой: за
     Поля нет: сборщик читает его через get, и нет поля — «выпущена». На выгрузке 0.5.5.10 каталог без этого поля тот же:
     из 14 записей не released ни одна не снаряжение с unreleased (test_dat_items). SHAPES['base_items.json'] его ждёт —
     там его надо убрать (work/dat/reports/items-1.0.md).
-  * Размер (inventory_width / height), inherits_from, ward, свойства оружия (урон, скорость атаки, шанс крита,
-    дальность), стопка валюты, описания; у вставок bonded_stats, target, type_name, local у статов; у
-    уникальных id, размер, renamed_version, base_version — сборщик их не читает.
+  * Размер (inventory_width / height), inherits_from, ward, дальность оружия (range), стопка валюты, описания; у вставок
+    bonded_stats, target, type_name, local у статов; у уникальных id, размер, renamed_version, base_version — сборщик их
+    не читает.
 
 Сверено (work/dat/reports/items-1.0.md): поля, которые читает сборщик, у записей, что есть и в 0.5.5.10, и в 1.0.0.2, — с
 выгрузкой repoe-fork 0.5.5.10 (расхождения — перемены игры 1.0), и с poe2db (данные 1.0).
@@ -134,6 +137,13 @@ FLASK_TABLES = {
     'UtilityFlaskBuffs': ('BuffDefinition', 'StatValues'),
     'BuffDefinitions': ('Id', 'Stats', 'GrantedFlags'),
 }
+# Числа оружия (F2 по ресурсу, 2026-12-22): урон базы от и до, время удара в миллисекундах, шанс критического удара в сотых
+# долях процента, время перезарядки самострела. Таблица необязательная: нет её — у баз этих чисел нет, и замечание это
+# говорит. Скрытые свойства базы («30% урона базы — огнём») — в её implicits: их прикладывает сборщик (build.weapon_base).
+WEAPON_TABLES = {
+    'WeaponTypes': ('BaseItemType', 'CritChance', 'Speed', 'DamageMin', 'DamageMax', 'ReloadTime'),
+}
+WEAPON_PROPS = ('physical_damage_min', 'physical_damage_max', 'attack_time', 'critical_strike_chance', 'reload_time')
 FLASK_DOMAIN = 'flask'        # домен баз и свойств флаконов и оберегов (BaseItemTypes.ModDomain, имя — как у repoe-fork)
 FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')       # флакон жизни, флакон маны, оберег (Charms)
 FLASK_PROPS = ('charges_max', 'charges_per_use', 'duration', 'life_per_use', 'mana_per_use')
@@ -196,7 +206,7 @@ def read_table(folder, name):
         else:
             raise ItemsError('%s: не список строк и не таблица столбцов' % path)
         have = set(rows[0]) if rows else set((data.get('columns') or {}) if isinstance(data, dict) else ())
-        miss = [c for c in TABLES.get(name) or FLASK_TABLES.get(name) or () if c not in have]
+        miss = [c for c in TABLES.get(name) or FLASK_TABLES.get(name) or WEAPON_TABLES.get(name) or () if c not in have]
         if rows and not miss:
             return rows
         lost = lost or (path, miss)
@@ -217,8 +227,8 @@ def read_tables(folder):
             out[name] = rows
     if missing:
         raise ItemsError('в %s нет таблиц %s (ни <таблица>.json.gz, ни dat/<таблица>.json.gz)' % (folder, ', '.join(missing)))
-    for name in FLASK_TABLES:
-        # необязательные: чисел флаконов без них нет (items_from_tables называет это замечанием), остальное — как было
+    for name in list(FLASK_TABLES) + list(WEAPON_TABLES):
+        # необязательные: чисел флаконов и оружия без них нет (items_from_tables называет это замечанием), остальное — как было
         rows = read_table(folder, name)
         if rows is not None:
             out[name] = rows
@@ -575,6 +585,48 @@ def flask_numbers(t, bases, ref_row, notes):
         notes.append('числа флаконов и оберегов не взяты: ни одна строка Flasks не нашла своей базы')
 
 
+def weapon_numbers(t, bases, ref_row, notes):
+    """Числа баз оружия — в properties записей bases (WEAPON_TABLES): physical_damage_min / physical_damage_max — урон базы от
+    и до, attack_time — миллисекунд на удар (ударов в секунду — 1000 / attack_time), critical_strike_chance — шанс
+    критического удара в сотых долях процента, reload_time — время перезарядки в миллисекундах (0 — поля нет). Таблицы нет —
+    замечание, чисел нет. Строка с базой, которой нет среди баз, — пропускается; число не целое или вне разумного —
+    ItemsError (столбцы прочитаны со сдвигом)."""
+    lost = [n for n in WEAPON_TABLES if n not in t]
+    if lost:
+        notes.append('урон и скорость атаки баз оружия не взяты: в папке таблиц нет %s' % ', '.join(lost))
+        return
+
+    def number(r, col, lo, hi):
+        v = r[col]
+        if not _int(v) or not lo <= v <= hi:
+            raise ItemsError('WeaponTypes, строка %d, %s: число %r вне %d–%d — столбцы прочитаны со сдвигом' % (
+                r['_index'], col, v, lo, hi))
+        return v
+    done, twice = set(), []
+    for r in t['WeaponTypes']:
+        if r['BaseItemType'] is None:
+            continue
+        bid = ref_row('BaseItemTypes', r['BaseItemType'], 'WeaponTypes, строка %d, BaseItemType' % r['_index'])['Id']
+        b = bases.get(bid)
+        if b is None:
+            continue
+        if bid in done:
+            twice.append(bid)
+            continue
+        lo, hi = number(r, 'DamageMin', 0, 5000), number(r, 'DamageMax', 0, 5000)
+        if lo > hi:
+            raise ItemsError('WeaponTypes, строка %d: урон от %d до %d — столбцы прочитаны со сдвигом' % (r['_index'], lo, hi))
+        b['properties'].update(physical_damage_min=lo, physical_damage_max=hi, attack_time=number(r, 'Speed', 1, 20000),
+                               critical_strike_chance=number(r, 'CritChance', 0, 10000))
+        if number(r, 'ReloadTime', 0, 60000):
+            b['properties']['reload_time'] = r['ReloadTime']
+        done.add(bid)
+    if twice:
+        notes.append('WeaponTypes: у баз %s больше одной строки — взята первая' % ', '.join(twice[:5]))
+    if not done:
+        notes.append('урон и скорость атаки баз оружия не взяты: ни одна строка WeaponTypes не нашла своей базы')
+
+
 # --- сборка файлов -------------------------------------------------------------------------------------------------
 
 def items_from_tables(t, templates, descriptions, ref=None):
@@ -688,6 +740,7 @@ def items_from_tables(t, templates, descriptions, ref=None):
         notes.append('ModDomain %s без имени (в прежнем base_items.json баз с этим номером нет): %d баз, например %s' % (
             dom, n, ', '.join(ids[:3])))
     flask_numbers(t, bases, ref_row, notes)
+    weapon_numbers(t, bases, ref_row, notes)
 
     classes = {r['Id']: {'name': r['Name']} for r in t['ItemClasses'] if isinstance(r['Id'], str) and r['Id']}
 
@@ -858,6 +911,13 @@ def check_items(files):
         if odd:
             out.append('числа флаконов и оберегов не похожи на себя у %d из %d баз (%s) — Flasks / ComponentCharges / '
                        'UtilityFlaskBuffs прочитаны не так' % (len(odd), len(flasks), ', '.join(odd[:3])))
+    # числа оружия (weapon_numbers): есть хоть у одной базы — у оружия с меткой weapon должны быть почти у всех
+    arms = [b for b in gear if 'weapon' in (b.get('tags') or ())]
+    if any('attack_time' in (b.get('properties') or {}) for b in arms):
+        n = sum(1 for b in arms if 'attack_time' in (b.get('properties') or {}))
+        real = sum(1 for b in arms if (b.get('properties') or {}).get('physical_damage_max'))
+        if real * 2 < n:
+            out.append('урона нет у %d из %d баз оружия — WeaponTypes прочитана не так' % (n - real, n))
     if len(uniques) < 100:
         out.append('уникальных %d — меньше 100' % len(uniques))
     elif sum(1 for u in uniques.values() if isinstance(u.get('name'), str) and u['name']
@@ -912,7 +972,9 @@ def base_view(b):
             'skills_granted': list(b.get('skills_granted') or ()),
             'art': (b.get('visual_identity') or {}).get('dds_file') or None,
             # числа флакона и оберега (flask_numbers): у прочих баз — None
-            'flask': {k: p[k] for k in FLASK_PROPS if p.get(k) is not None} or None}
+            'flask': {k: p[k] for k in FLASK_PROPS if p.get(k) is not None} or None,
+            # числа оружия (weapon_numbers): у прочих баз — None
+            'weapon': {k: p[k] for k in WEAPON_PROPS if p.get(k) is not None} or None}
 
 
 def augment_vals(body):

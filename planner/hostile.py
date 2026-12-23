@@ -128,7 +128,7 @@ def base():
     """(маршрут, билд, группы) — каждое поле схемы planguard заполнено верным значением; план собирается
     программой (шаги, цели, слоты, этапы и версии дерева ссылаются друг на друга)."""
     route = {
-        'version': 1, 'id': 'campaign-0.5',
+        'version': 1, 'id': 'campaign-0.5', 'title': 'Маршрут',
         'steps': [
             {'id': 'beach', 'zone': 'G1_1', 'name': 'Берег реки', 'target': '5:30', 'filter': 'none',
              'touch': [{'zone': 'G1_1', 'name': 'Берег'}]},
@@ -158,7 +158,7 @@ def base():
         'stages': [
             {'id': 'start', 'name': 'Начало', 'tree': 'start', 'atlas': 'a1', 'kind': 'int_armour', 'attrs': ['int'],
              'stats': ['life', {'id': 'res_fire', 'cap': 75}, 'own_stat']},
-            {'id': 'later', 'from': 'trial', 'name': 'После восхождения'},
+            {'id': 'later', 'from': 'trial', 'name': 'После восхождения', 'ascendancy': 'asc'},
         ],
         'goals': [
             {'id': 'skill-a', 'kind': 'skill', 'title': 'Умение (Skill)', 'group': 'Навыки', 'need': 'beach', 'use': 'beach',
@@ -179,8 +179,14 @@ def base():
                                                       {'id': 'attr1', 'name': 'Характеристика', 'kind': 'attribute', 'attr': 'int'}],
              'items': [{'id': 'amulet_node', 'name': 'Узел с амулета', 'slot': 'old'}], 'without': 'plain'},
             {'id': 'plain', 'name': 'Без амулета', 'nodes': [{'id': 'spells18', 'name': 'Чары'}]},
+            {'id': 'other', 'name': 'Другое дерево', 'nodes': [{'id': 'spells18', 'name': 'Чары'}]},
         ]},
-        'atlas': {'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'AtlasGenericSmall71', 'name': 'Узел', 'opt': 1}]}]},
+        'atlas': {'attr': 'int', 'phases': [
+            {'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'AtlasGenericSmall71', 'name': 'Узел', 'opt': 1, 'attr': 'int'}],
+             'items': [{'id': 'atlas_node', 'name': 'Узел с предмета'}]}]},
+        'ascendancy': {'attr': 'int', 'phases': [
+            {'id': 'asc', 'name': 'Восхождение', 'nodes': [{'id': 'AscendancySorceress3Small1', 'name': 'Узел', 'attr': 'int'}],
+             'items': [{'id': 'asc_node', 'name': 'Узел с предмета'}]}]},
         'gemLevels': [1, 3, 5],
     }
     return route, build, ['Навыки', 'Боссы', 'Награды', 'Ресурсы']
@@ -226,20 +232,25 @@ def enrich(route, build):
     defs = build.setdefault('statDefs', [])
     if not any(d.get('id') == 'own_stat' for d in defs):
         defs.append(dict(b0['statDefs'][0], id='zz_own_stat'))
-    for key in ('tree', 'atlas'):
+    route.setdefault('title', r0['title'])
+    build.setdefault('title', b0['title'])
+    build.setdefault('hero', {}).setdefault('class', 'Sorceress')
+    build['hero'].setdefault('ascendancy', 'Disciple of Varashta')
+    for key in ('tree', 'atlas', 'ascendancy'):
         sec = build.setdefault(key, {'phases': []})
         sec.setdefault('phases', [])
-        if key == 'tree':
-            sec.setdefault('attr', 'int')
+        sec.setdefault('attr', 'int')
+        own = [n['id'] for ph in sec['phases'] for n in ph.get('nodes') or []][:1]
         for ph in b0[key]['phases']:
             rec = dict(ph, id='zz-' + ph['id'])
             if 'without' in rec:
                 rec['without'] = 'zz-' + rec['without']
             if 'items' in rec:
-                rec['items'] = [dict(x, slot='zz-old') for x in rec['items']]
+                rec['items'] = [dict(x, slot='zz-old') if 'slot' in x else x for x in rec['items']]
+            if key == 'ascendancy' and build['hero']['ascendancy'] != b0['hero']['ascendancy']:
+                # узла образца в другом восхождении нет, и вкладка на нём упала бы: берём первый узел самого плана
+                rec['nodes'] = [dict(rec['nodes'][0], id=x) for x in own]
             sec['phases'].append(rec)
-    build.setdefault('hero', {}).setdefault('class', 'Sorceress')
-    build['hero'].setdefault('ascendancy', 'Disciple of Varashta')
     stages = build.setdefault('stages', [])
     if stages:
         st = stages[0]
@@ -258,7 +269,13 @@ def enrich(route, build):
                     groups[g] = [x for x in (groups.get(g) or []) if x != 'res_cold']
                 groups['sum'] = [x for x in (groups.get('sum') or []) if x != 'res_cold'] + [{'id': 'res_cold', 'cap': 75}]
     else:
-        stages.extend(b0['stages'])
+        stages.extend(moved({k: 'zz-' + v if k in ('tree', 'atlas', 'ascendancy') else v for k, v in s.items()}, ('from',))
+                      for s in b0['stages'])
+    # последний этап ещё раз, но с другой версией дерева: на «Маршруте» у его шага — строка «Перекачать дерево» с названием
+    # этапа. Он полный: на «Этапах» и «Крафте» видно то, что открыто последним
+    stages[-1].setdefault('tree', 'zz-start')
+    stages.append(dict(copy.deepcopy(stages[-1]), id='zz-other', name='Другое дерево', tree='zz-other'))
+    stages[-1]['from'] = route['steps'][-1]['id']
     build.setdefault('gemLevels', [1, 3, 5])
     return route, build
 

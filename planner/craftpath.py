@@ -59,6 +59,7 @@ craftdesk.py). Белая база без своих строк считаетс
 их может очистить предел памяти (gctune.trim) посреди счёта. Сборщик мусора на время счёта выключен — только в его
 границах: прежнее состояние возвращается, параллельные счёты — счётчиком под своим замком (выключение — на весь
 процесс); до включения счёт убирает за собой память своего ядра и подписи предметов (craftcore._SIG)."""
+import bisect
 import copy
 import gc
 import hashlib
@@ -69,9 +70,11 @@ import threading
 import time
 import types
 
+import basepick
 import craftcore
 import craftdesk
 import craftplan
+import gamedata
 
 FLOOR = craftdesk.DEAR_FLOOR    # порог автора: шаг на удачу (кость, Сфера возвышения) — когда его шанс не ниже
 STEPS = 16                      # шагов ядра в одном пути, не больше
@@ -113,46 +116,35 @@ def _pick(pool, rng):
     return pool[-1] if pool else None
 
 
-def _decimals(x):
-    s = ('%r' % float(x)).rstrip('0').rstrip('.')
-    return len(s.split('.')[1]) if '.' in s else 0
-
-
-def roll(rng, rec):
-    """Брошенное число строки с одним числом — равномерно в ступени (у целых — целое, у дробных — с точностью границ);
-    у строки с несколькими числами — None: craftdesk.with_rec пишет своё число только одно, там середина ступени."""
+def _rolls(cat, rec):
+    """Броски ступени строки с одним числом, по возрастанию: по числу на бросок игры (gamedata.rolls); None — строка не
+    такая."""
     st = [x for x in rec.get('st') or () if x[1] is not None and x[2] is not None]
     if len(st) != 1 or not all(isinstance(v, (int, float)) for v in st[0][1:3]):
         return None
-    a, b = sorted((st[0][1], st[0][2]))
-    if float(a).is_integer() and float(b).is_integer():
-        a, b = int(a), int(b)
-        return a + min(int(rng.random() * (b - a + 1)), b - a)
-    return round(a + rng.random() * (b - a), max(_decimals(a), _decimals(b)))
+    return gamedata.rolls(cat, st[0][0], *sorted(st[0][1:3]))
 
 
-def _third(rec, val):
+def roll(rng, rec, cat):
+    """Брошенное число строки с одним числом — любой бросок ступени, поровну (_rolls); у строки с несколькими числами —
+    None: craftdesk.with_rec пишет своё число только одно, там середина ступени."""
+    s = _rolls(cat, rec)
+    return s[min(int(rng.random() * len(s)), len(s) - 1)] if s else None
+
+
+def _third(rec, val, cat):
     """Треть ступени, куда лёг бросок строки с одним числом (0 — низ, 1 — середина, 2 — верх); без броска или у строки с
     несколькими числами — 1."""
-    st = [x for x in rec.get('st') or () if x[1] is not None and x[2] is not None]
-    if val is None or len(st) != 1 or not all(isinstance(v, (int, float)) for v in st[0][1:3]):
+    s = _rolls(cat, rec)
+    if val is None or not s or len(s) < 2:
         return 1
-    a, b = sorted((st[0][1], st[0][2]))
-    if b <= a:
-        return 1
-    span = (b - a + 1) if float(a).is_integer() and float(b).is_integer() else (b - a)
-    return min(THIRDS - 1, max(0, int(THIRDS * (val - a) / float(span))))
+    return min(THIRDS - 1, THIRDS * bisect.bisect_left(s, val) // len(s))
 
 
-def _third_val(rec, t):
+def _third_val(rec, t, cat):
     """Число середины трети t ступени строки с одним числом; None — строка не такая."""
-    st = [x for x in rec.get('st') or () if x[1] is not None and x[2] is not None]
-    if len(st) != 1 or not all(isinstance(v, (int, float)) for v in st[0][1:3]):
-        return None
-    a, b = sorted((st[0][1], st[0][2]))
-    if float(a).is_integer() and float(b).is_integer():
-        return min(int(b), int(a) + int((b - a + 1) * (2 * t + 1) / (2.0 * THIRDS)))
-    return round(a + (b - a) * (2 * t + 1) / (2.0 * THIRDS), max(_decimals(a), _decimals(b)))
+    s = _rolls(cat, rec)
+    return s[min(len(s) - 1, int(len(s) * (2 * t + 1) / (2.0 * THIRDS)))] if s else None
 
 
 def _options(pool, n, rng):
@@ -210,13 +202,13 @@ class State:
             self._canon = cur
         return self._canon
 
-    def thirds(self):
+    def thirds(self, core):
         """Трети бросков строк сущности: от броска зависит слово окна (низкий бросок — окно скажет «продать», где
         высокий ведёт дальше), решение окна помнится по ним."""
-        return tuple(sorted((rec['id'], _third(rec, v)) for rec, how, v in self.added if how == 'crafted'))
+        return tuple(sorted((rec['id'], _third(rec, v, core.cat)) for rec, how, v in self.added if how == 'crafted'))
 
-    def _rep(self, rec, how, v):
-        return _third_val(rec, _third(rec, v)) if how == 'crafted' else None
+    def _rep(self, core, rec, how, v):
+        return _third_val(rec, _third(rec, v, core.cat), core.cat) if how == 'crafted' else None
 
     def canon_mid(self, core):
         """Предмет для слова окна на промежуточном состоянии: строки по порядку записей серединой ступени, строки
@@ -225,7 +217,7 @@ class State:
         if self._mid is None:
             cur = dict(self.base, rarity=self.rarity, advanced=True)
             for rec, how, v in sorted(self.added, key=lambda x: (x[0]['id'], x[1] or '')):
-                val = self._rep(rec, how, v)
+                val = self._rep(core, rec, how, v)
                 new = (craftdesk.with_rec(core.cat, cur, rec, how, val=val) if val is not None
                        else craftdesk.with_rec(core.cat, cur, rec, how))
                 cur = dict(new, rarity=self.rarity, advanced=True) if new is not None else cur
@@ -277,7 +269,7 @@ def _orb(core, s0, side, lvl, rng, rarity):
     pool = [m for x in sides for m in craftplan.pool(page, core.ilvl_of(thing), x, st['taken'], lvl)]
     while pool:
         rec = _pick(pool, rng)
-        got = s0.plus(core, rec, None, roll(rng, rec), rarity)
+        got = s0.plus(core, rec, None, roll(rng, rec, core.cat), rarity)
         if got is not None:
             return got
         pool = [m for m in pool if m is not rec]       # строку не написать — выпадет другая
@@ -313,7 +305,7 @@ def _bone(core, slot, key, s0, s, rng):
     draws = craftplan.reveal_draws(core.cat, page, ilvl, side)[0]
     best = None
     for rec in _options(craftplan.pool(page, ilvl, side, st['taken'], lvl, craftplan.reveal_part(page)), draws, rng):
-        val = roll(rng, rec)
+        val = roll(rng, rec, core.cat)
         new = _with(core, item, rec, 'desecrated', val, 'rare')
         if new is None:
             continue
@@ -348,7 +340,7 @@ def _emotion(core, s0, s, rng):
         rest = s0.rebuilt(core, craftdesk.without(core.cat, s0.base, i), s0.added)
     else:
         rest = s0.rebuilt(core, s0.base, s0.added[:i - n] + s0.added[i - n + 1:])
-    return rest.plus(core, rec, 'crafted', roll(rng, rec), 'rare')
+    return rest.plus(core, rec, 'crafted', roll(rng, rec, core.cat), 'rare')
 
 
 def _clear(core, s0):
@@ -364,7 +356,7 @@ def _play(core, slot, key, s0, s, rng):
     """Исход шага ядра s из состояния s0: (состояние | None — исхода нет, на удачу ли шаг)."""
     act = s['act']
     if act == 'essence':
-        return s0.plus(core, s['rec'], 'crafted', roll(rng, s['rec']), 'rare'), False
+        return s0.plus(core, s['rec'], 'crafted', roll(rng, s['rec'], core.cat), 'rare'), False
     if act == 'clear':
         return _clear(core, s0), False
     if act == 'emotion':
@@ -385,7 +377,7 @@ def _play(core, slot, key, s0, s, rng):
         if s.get('unknown') or (s.get('lord') and s.get('best') is None):
             return None, True               # строки владык без весов: исход не разыграть — путь кончен
         if s.get('lord'):
-            return s0.plus(core, s['best'], 'desecrated', roll(rng, s['best']), 'rare'), True
+            return s0.plus(core, s['best'], 'desecrated', roll(rng, s['best'], core.cat), 'rare'), True
         return _bone(core, slot, key, s0, s, rng), True
     return None, False
 
@@ -472,7 +464,7 @@ def _next(core, slot, key, s0, bar, mkey, clears, ctx=None, first=False):
     """next_step с причиной конца: (шаг | None, причина | None); причины — WHY: corrupted, places, base (условие 3),
     potential, luck, nostep (_window), clears — снятий в пути уже CLEARS."""
     if ctx is not None and STOPS:
-        vk = mkey + (s0.key(), 'window', s0.thirds()) + (('first',) if first else ())
+        vk = mkey + (s0.key(), 'window', s0.thirds(core)) + (('first',) if first else ())
         w = _STEP.get(vk)
         if w is None:
             w = _window(ctx, slot, key, s0, bar, mkey, first)
@@ -858,7 +850,7 @@ def plain_white(core, item):
     if (not item or item.get('rarity') != 'normal' or item.get('corrupted')
             or any(m.get('kind') == 'explicit' for m in item.get('mods') or ())):
         return item
-    white = core.d.white_of(item.get('base_en'), item.get('ilvl') or core.d.ilvl)
+    white = core.d.white_of(basepick.of_item(core.cat, item), item.get('ilvl') or core.d.ilvl)
     return dict(white, advanced=True) if white is not None else item
 
 

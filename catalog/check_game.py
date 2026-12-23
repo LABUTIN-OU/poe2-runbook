@@ -19,6 +19,8 @@
     какой в прохождении нет): его коды, которых в игре больше нет, и зоны сюжета с общим названием без вида в нём.
   ПРАВИЛА РУК — класс предмета, который держат в руках (метки баз), без правила рук (catalog/extra/hands.json): новый
     класс игры — программа о нём скажет «правила рук нет — проверьте в игре»; и правила, которые с данными не сошлись.
+  НАПРАВЛЕНИЯ СВОЙСТВ — свойство строки аффикса, о котором не записано, «больше» или «меньше» лучше герою
+    (catalog/extra/stat-ways.json): без записи программа считает «больше — лучше» — прочитать его строку и внести.
   САМОЦВЕТЫ — правила самоцветов (catalog/extra/jewels.json): строка жидкой эмоции, которой не нашлось среди свойств
     игры, средство или катализатор, которого нет в таблице предметов, правило без источника.
   ФЛАКОНЫ — флаконы и обереги (catalog/extra/flasks.json и таблицы игры): правило класса без источника, узел дерева с
@@ -43,11 +45,13 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'planner'))
 import core  # noqa: E402
 import gamedata  # noqa: E402
 import landmarks as marks_mod  # noqa: E402
 import oldclasses  # noqa: E402
+import statways  # noqa: E402
 
 RE_ENDGAME = re.compile(r'^(G_Endgame|Map)', re.I)
 
@@ -387,6 +391,13 @@ def missing_flasks(w):
     return out
 
 
+def missing_ways(w, ways):
+    """Свойства строк аффиксов без направления — «больше» или «меньше» лучше герою (statways.lost; ways —
+    catalog/extra/stat-ways.json): [{where, what, value}]. Каталога в проверке нет — []."""
+    return [{'where': 'catalog/extra/' + statways.FILE, 'what': 'направление свойства', 'value': n}
+            for n in statways.lost(w.get('cat'), ways)]
+
+
 def missing_waystones(know, w):
     if not w['waystones'] or not isinstance(know, dict):
         return []
@@ -482,6 +493,7 @@ def check(w, knowledge, plans_root=None, plan_ids=None, old=None):
     missing = {'core': missing_core(w), 'template': missing_route(template, w), 'reference': missing_marks(records, w),
                'waystones': missing_waystones(know, w), 'hands': missing_hands(w), 'variants': missing_variants(variants, w),
                'jewels': missing_jewels(w), 'flasks': missing_flasks(w), 'templateStats': missing_stats(template, w, old),
+               'ways': missing_ways(w, statways.read(HERE / 'extra')),
                'plans': {}}
     if plans_root:
         root = Path(plans_root)
@@ -502,7 +514,7 @@ def count_missing(res):
     m = res['missing']
     return (len(m.get('core') or []) + len(m['template']) + len(m['reference']) + len(m['waystones']) + len(m.get('hands') or [])
             + len(m.get('variants') or []) + len(m.get('jewels') or []) + len(m.get('flasks') or [])
-            + len(m.get('templateStats') or [])
+            + len(m.get('templateStats') or []) + len(m.get('ways') or [])
             + sum(len(p['route']) + len(p['links']) + len(p['build']) for p in m['plans'].values()))
 
 
@@ -541,6 +553,9 @@ def text(res, limit=40):
         lines.append('  Путевые камни (knowledge/waystones.json): ' + ', '.join(r['value'] for r in m['waystones']))
     for r in m.get('hands') or []:
         lines.append('  ПРАВИЛА РУК (%s): %s — %s' % (r['where'], r['what'], r['value']))
+    if m.get('ways'):
+        lines.append('  НАПРАВЛЕНИЯ СВОЙСТВ (%s): без записи — %d' % (m['ways'][0]['where'], len(m['ways'])))
+        lines += ['    ' + x for x in cut([r['value'] for r in m['ways']])]
     for r in m.get('jewels') or []:
         lines.append('  САМОЦВЕТЫ (%s): %s — %s' % (r['where'], r['what'], r['value']))
     for r in m.get('flasks') or []:

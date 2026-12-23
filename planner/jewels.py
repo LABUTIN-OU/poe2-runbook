@@ -331,10 +331,10 @@ def lines(cat, lang='ru'):
     words = (((cat or {}).get('lang') or {}).get(lang) or {}).get('stats') or {}
     if not table or not cat.get('mods'):
         return {}
-    return memo(cat, 'lines', (lang, id(words)), lambda: _lines(cat, table, words))
+    return memo(cat, 'lines', (lang, id(words)), lambda: _lines(cat, table, words, lang))
 
 
-def _lines(cat, table, words):
+def _lines(cat, table, words, lang):
     out = {}
     feeds = itemstats.stat_feeds(cat)
     for fam in cat['mods'].values():
@@ -345,7 +345,7 @@ def _lines(cat, table, words):
             mine = feeds.get(sid) or ()
             for line in fam.get('lines') or ():
                 if any(i in mine for i in line.split()):
-                    text = (words.get(line) or [line])[0]
+                    text = gamedata.spelling(cat, lang, line) or (words.get(line) or [line])[0]
                     if text not in out.setdefault(sid, []):
                         out[sid].append(text)
     return out

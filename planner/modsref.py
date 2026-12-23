@@ -30,10 +30,9 @@ liege_side), тексты — Game (shape, name, ui), правила — rules(c
     нельзя (правило limits). Свойства владык (страница: desecrated, lord) — своими строками; на стороне, где они есть по
     уровню предмета, один из трёх вариантов кости — свойство владыки (правило revealLiege, craftplan.liege_side; дополнение
     3). У самоцвета — его очернённые свойства (reveal_part), кость — череп.
-  * Числа — как пишет игра: таблица «в минуту» в строке «в секунду» (регенерация, заряды) — делённой на 60, до сотых, как
-    в копии предмета («0.43-0.48»); таблица «на десять тысяч» (permyriad: похищение) — процентом, делённой на 100;
-    отрицательное — словом игры («снижение»: вариант less слоя языка каталога) без знака. Других единиц на страницах
-    весов нет (проверено по каталогу 1.0.0.3.2-early).
+  * Числа — как пишет игра, и такими их уже держит каталог (регенерация и заряды — в секунду, похищение — процентом:
+    catalog/build.py, «числа свойств: как их пишет игра»): здесь не пересчитывается ничего. Отрицательное — словом игры
+    («снижение»: вариант less слоя языка каталога) без знака.
 
 Третья сторона — «Гнёзда» (задание 7, часть Б, 17.12.2026; макет 9 утверждён автором): что встаёт в гнёзда предмета —
 socket_rows(cat, cls, tags, lang, icons): чистая функция без предмета и без героя (её возьмёт и раздел сайта), строка —
@@ -42,6 +41,7 @@ socket_rows(cat, cls, tags, lang, icons): чистая функция без п�
 таблицы вставок каталога, уже в виде игры (без деления)."""
 import re
 
+import basepick
 import craftdesk
 import craftplan
 import gamedata
@@ -137,16 +137,23 @@ def _less(pairs):
     return bool(pairs) and all(lo <= 0 and hi <= 0 for lo, hi in pairs) and any(lo < 0 or hi < 0 for lo, hi in pairs)
 
 
+def _have(game, rec):
+    """Числа записи по свойствам, как их держит игра, — со знаком: {код: (от, до)}. У «меньше — лучше» в памяти — размер
+    уменьшения (gamedata.turn)."""
+    return {s: gamedata.said_span(game.cat, s, lo, hi) for s, lo, hi in rec.get('st') or ()
+            if isinstance(lo, (int, float)) and isinstance(hi, (int, float))}
+
+
 def values(game, rec):
     """Числа свойства по строкам, как их пишет игра: ['+65–79'], ['21–26%', '+20–25']; два числа в строке — словами строки
-    игры между ними («5–7 до 10–12»); строка без числа — ''. Таблица «в минуту» — в секунду (÷ 60), «на десять тысяч»
-    (permyriad: похищение) — процентом (÷ 100), отрицательное — без знака (слово «наоборот» — в типе строки, shape).
-    Ответ — из памяти (_memo): запись страницы весов не меняется."""
+    игры между ними («5–7 до 10–12»); строка без числа — ''. Числа каталога — уже числа строки (в секунду, процентами:
+    catalog/build.py, said_numbers), здесь не пересчитывается ничего; отрицательное — без знака (слово «наоборот» — в типе
+    строки, shape). Ответ — из памяти (_memo): запись страницы весов не меняется."""
     return _memo(_VALUES, game, rec, _values)
 
 
 def _values(game, rec):
-    have = {s: (lo, hi) for s, lo, hi in rec.get('st') or () if isinstance(lo, (int, float)) and isinstance(hi, (int, float))}
+    have = _have(game, rec)
     fmts, out = rec.get('fmt') or [], []
     for n, key in enumerate(rec.get('lines') or ()):
         got = [(s, have[s]) for s in key.split() if s in have]
@@ -157,10 +164,7 @@ def _values(game, rec):
             continue
         pieces = spell.split('#')
         text = ''
-        for k, (sid, (lo, hi)) in enumerate(got[:len(pieces) - 1]):
-            scale = 60.0 if 'per_minute' in sid else 100.0 if 'permyriad' in sid else None
-            if scale:
-                lo, hi = round(lo / scale, 2), round(hi / scale, 2)
+        for k, (_sid, (lo, hi)) in enumerate(got[:len(pieces) - 1]):
             if less:
                 lo, hi = sorted((abs(lo), abs(hi)))
             if k:
@@ -180,7 +184,7 @@ def shape(game, rec):
 
 
 def _shape(game, rec):
-    have = {s: (lo, hi) for s, lo, hi in rec.get('st') or () if isinstance(lo, (int, float)) and isinstance(hi, (int, float))}
+    have = _have(game, rec)
     if not any(_less([have[s] for s in key.split() if s in have]) for key in rec.get('lines') or ()):
         return game.shape(rec).split(' / ')
     fmts, out = rec.get('fmt') or [], []
@@ -465,9 +469,9 @@ def _insert_line(game, key, nums, plus, fill=None):
       4. Написание без «#» пишется как есть.
       5. Не записать — написания нет, «#» больше, чем элементов расстановки, номер вне nums.
     Справа — только числа статов; между двумя — слова написания между ними («6 до 9»), а если между ними стоит число самого
-    текста — « · ». «+» из fmt (plus) — у «#», что берёт nums[0], и только у неотрицательного числа: при «-20%» тип без «+».
-    Числа каталога у вставок уже в виде игры — без деления «на десять тысяч» и «в минуту» (у «Идола фарисея» — 2%, а не
-    0.02%)."""
+    текста (из fill или в самом написании) — « · ». «+» из fmt (plus) — у «#», что берёт nums[0], и только у
+    неотрицательного числа: при «-20%» тип без «+».
+    Числа каталога — уже числа строки: у «Идола фарисея» — 2%."""
     less = None
     if any(v < 0 for v in nums):
         got = (game.pack.get('less') or {}).get(key)
@@ -499,7 +503,7 @@ def _insert_line(game, key, nums, plus, fill=None):
         if seen:
             text += ' · ' if mark else (gap[1:] if gap.startswith('%') else gap)
         text += sign + _number(v) + ('%' if piece.startswith('%') else '')
-        gap, mark, seen = piece, False, True
+        gap, mark, seen = piece, bool(re.search(r'\d', piece)), True
     return shape, text
 
 
@@ -768,7 +772,7 @@ def block(cat, item, lang=i18n.SOURCE, icons=None):
         return {'dead': 'nodata', 'at': (item or {}).get('at')}
     game = game_of(cat, lang)
     thing = craftplan.copied_item(cat, item) if item else None
-    base = craftplan.base_named(cat, item.get('base_en')) if item and item.get('base_en') else None
+    base = basepick.of_item(cat, item)
     page = craftplan.page_of(cat, base) if base else None
     out = {'at': (item or {}).get('at'), 'rarity': (item or {}).get('rarity'), 'ilvl': (item or {}).get('ilvl'),
            'icon': gamedata.item_icon(cat, item, icons) if item else None, 'dead': _dead(item, thing, base, page),

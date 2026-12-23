@@ -21,6 +21,7 @@ import craftplan  # noqa: E402
 import gamedata  # noqa: E402
 import i18n  # noqa: E402
 import itemcopy  # noqa: E402
+import itemstats  # noqa: E402
 import server  # noqa: E402
 import test_server  # noqa: E402
 
@@ -300,6 +301,182 @@ class EarlyTest(unittest.TestCase):
         self.assertFalse([x for x in findings if x['kind'] == 'luck'])
         # срок программа не меняет
         self.assertEqual({g['id']: g.get('need') for g in plan['goals']}['w-minion-3'], 'clearfell')
+
+
+class OwnLineTest(unittest.TestCase):
+    """Порог стата, который стоит строкой самой вещи (щит, уклонение, броня, дух скипетра, блок), — про итог на предмете:
+    «101–110% увеличение уклонения и энергетического щита» — не 100 щита (Game.gives). На текущих данных игры: у
+    доспехов уклонения и щита веса есть с сборки 1.0.0.46."""
+
+    def setUp(self):
+        self.cat = gamedata.load(server.ROOT / 'catalog' / 'data')
+        if not ((self.cat or {}).get('craft') or {}).get('pages'):
+            self.skipTest('нет каталога с частью о крафте')
+        self.game = craftplan.Game(self.cat)
+
+    def at(self, gear):
+        return {'slots': [{'id': 's', 'name': 's', 'classes': [], 'gear': gear}], 'goals': []}
+
+    def early(self, gear, stat, least, drop):
+        return craftplan.too_early(self.cat, self.at(gear), {'id': 'g', 'slot': 's', 'stat': stat, 'min': least}, drop)
+
+    def test_shield_of_an_armour_is_a_sum(self):
+        """Щит от 100 на доспехе уклонения и щита к картам 6–10 (вещи до 72-го уровня) бывает: база, прибавка и увеличение
+        вместе дают больше. Замечания «раньше, чем бывает» нет ни при каком пороге: одной строкой щит не назвать."""
+        gear = 'Body Armour dex_int_armour'
+        page = self.cat['craft']['pages'].get('Body_Armours_dex_int')
+        period = craftplan._period(self.cat, self.at(gear), 's')
+        if not page or not period:
+            self.skipTest('нет весов доспеха уклонения и щита')
+        most = lambda sid: max(hi for m in page['normal'] if m['lvl'] <= 72 and len(m['st']) <= 2      # noqa: E731
+                               for s, _lo, hi in m['st'] if s == sid)
+        base = max((b.get('props') or {}).get('energy_shield') or 0 for b in period[0][2] if (b.get('level') or 1) <= 72)
+        self.assertGreater((base + most('local_energy_shield')) * (100 + most('local_evasion_and_energy_shield_+%')) / 100, 200)
+        for least in (40, 60, 100, 180, 200):
+            for drop in (45, 60, 72):
+                self.assertIsNone(self.early(gear, 'es', least, drop), (least, drop))
+                self.assertIsNone(self.early(gear, 'evasion', least, drop), (least, drop))
+
+    def test_a_number_of_the_item_itself_is_never_the_threshold(self):
+        """На всех страницах весов: свойство, которое меняет саму вещь (local), стат даёт, но порога не закрывает; число
+        самой строки (дух и щит на амулете) с порогом сверяется, как прежде."""
+        table = (self.cat.get('stats') or {}).get('stats') or {}
+        own = {sid: set(st['local']) for sid, st in table.items() if isinstance(st, dict) and st.get('local')}
+        self.assertTrue({'es', 'armour', 'evasion', 'spirit', 'block'} <= set(own))
+        local = plain = 0
+        for page in self.cat['craft']['pages'].values():
+            for m in page['normal'] + page['desecrated']:
+                for sid, ids in own.items():
+                    first = next((x for x in m.get('st') or () if x[0] in self.game.ids(sid)), None)
+                    if first is None or first[1] is None:
+                        continue
+                    self.assertTrue(self.game.gives(m, sid), (m['id'], sid))
+                    self.assertEqual(self.game.gives(m, sid, first[1]), first[0] not in ids, (m['id'], sid))
+                    local, plain = local + (first[0] in ids), plain + (first[0] not in ids)
+        self.assertGreater(local, 100)
+        self.assertGreater(plain, 10)
+
+    def test_a_line_with_its_own_number_is_still_checked(self):
+        """Уклонение на кольце — число самой строки: старшая ступень раньше своего уровня — замечание, с него — нет."""
+        rings = craftplan._period(self.cat, self.at('Ring'), 's')[0][2]
+        page = craftplan.page_of(self.cat, rings[0], rings)
+        tiers = sorted((self.game.span(m, 'evasion')[0], m['lvl']) for m in page['normal'] if self.game.span(m, 'evasion'))
+        self.assertGreater(len(tiers), 1)
+        (_low, first), (top, last) = tiers[0], tiers[-1]
+        self.assertGreater(last, first)
+        self.assertEqual(self.early('Ring', 'evasion', top, last - 1)['early'], last)
+        self.assertIsNone(self.early('Ring', 'evasion', top, last))
+
+
+class WithBaseTest(unittest.TestCase):
+    """Порог цели к сроку сверяется с тем, что бывает на вещи: собственное свойство базы и одна строка, всё в лучшем
+    броске (craftplan._from_level). Прежде — с меньшим числом одной строки: «сопротивление огню от 40%» на кольце «падало
+    только» с вещей 82-го уровня, а Кольцо с рубином 8-го уровня закрывает такую цель."""
+
+    RING = ('Item Class: Rings\nRarity: Magic\nRuby Ring of the Whelpling\n--------\nRequires: Level 8\n--------\nItem Level: %d\n'
+            '--------\n{ Implicit Modifier — Elemental, Fire, Resistance }\n+%d(20-30)%% to Fire Resistance (implicit)\n--------\n'
+            '{ Suffix Modifier "of the Whelpling" (Tier: 8) — Elemental, Fire, Resistance }\n+%d(6-10)%% to Fire Resistance\n')
+
+    def setUp(self):
+        self.cat = gamedata.load(server.ROOT / 'catalog' / 'data')
+        if not ((self.cat or {}).get('craft') or {}).get('pages') or not self.cat.get('implicits'):
+            self.skipTest('нет каталога с частью о крафте')
+        self.game = craftplan.Game(self.cat)
+
+    def early(self, gear, stat, least, drop, goals=()):
+        at = {'slots': [{'id': 's', 'name': 's', 'classes': [], 'gear': gear}], 'goals': list(goals)}
+        got = craftplan.too_early(self.cat, at, {'id': 'g', 'slot': 's', 'stat': stat, 'min': least}, drop)
+        return got and got['early']
+
+    def tiers(self, gear, stat):
+        """Ступени стата в слоте: (уровень, меньшее число, большее) — у строки из двух чисел их половина (scale)."""
+        bases = craftplan._period(self.cat, {'slots': [{'id': 's', 'gear': gear}]}, 's')[0][2]
+        page, k = craftplan.page_of(self.cat, bases[0], bases), self.game.stats[stat].get('scale', 1)
+        ids = self.game.ids(stat)
+        rows = [(m['lvl'], [x for x in m['st'] if x[0] in ids]) for m in page['normal']]
+        return sorted((lvl, k * sum(x[1] for x in st), k * sum(x[2] for x in st)) for lvl, st in rows if st)
+
+    def test_the_ring_gives_its_own_resistance(self):
+        """Свойство Кольца с рубином и младшая строка вместе — с уровня самого кольца; раньше него — замечание с этим
+        уровнем. Такая вещь цель и правда закрывает: столько у неё стата по копии."""
+        ruby = self.game.base('Ruby Ring')
+        own = self.cat['implicits'][ruby['implicits'][0]]['vals'][0][1]
+        _lvl, _low, roll = next(t for t in self.tiers('Ring', 'res_fire') if t[0] <= ruby['level'])
+        least = own + roll
+        self.assertEqual(self.early('Ring', 'res_fire', least, ruby['level'] - 1), ruby['level'])
+        for drop in (ruby['level'], 30, 60, 81):
+            self.assertIsNone(self.early('Ring', 'res_fire', least, drop), drop)
+        item = itemcopy.identify(self.cat, itemcopy.parse(self.RING % (ruby['level'], own, roll)))
+        self.assertEqual(itemstats.passport(self.cat, item)['stats']['res_fire'], least)
+        # одного свойства базы хватает и без строк
+        self.assertEqual(self.early('Ring', 'res_fire', own, ruby['level'] - 1), ruby['level'])
+
+    def test_a_named_base_counts_only_its_own(self):
+        """Цель названа по базе: Кольцу с сапфиром огонь даёт только строка, холод — и само кольцо."""
+        blue = self.game.base('Sapphire Ring')
+        named = [{'id': 'r', 'slot': 's', 'title': 'Кольцо с сапфиром (Sapphire Ring)'}]
+        own = self.cat['implicits'][blue['implicits'][0]]['vals'][0][1]
+        fire = self.tiers('Ring', 'res_fire')
+        least = own + 10
+        alone = min(lvl for lvl, _low, top in fire if top >= least)
+        self.assertGreater(alone, blue['level'])
+        self.assertEqual(self.early('Ring', 'res_fire', least, blue['level'], named), alone)
+        self.assertIsNone(self.early('Ring', 'res_cold', least, blue['level'], named))
+
+    def test_the_best_roll_of_a_line(self):
+        """Строка дотягивает до порога и лучшим броском: как часто он выпадает, план не судит. На единицу больше — уже
+        следующая ступень. У скипетра и копья своих свойств с этими статами нет; урон «от и до» — среднее."""
+        for gear, stat in (('Sceptre', 'ally_damage'), ('Boots int_armour', 'speed'), ('Spear', 'weapon_elem')):
+            tiers = self.tiers(gear, stat)
+            best = {}
+            for lvl, _low, top in tiers:
+                best[lvl] = max(top, best.get(lvl, 0))
+            levels = sorted(best)
+            self.assertGreater(len(levels), 3, gear)
+            for a, b in zip(levels, levels[1:]):
+                if best[b] > best[a]:
+                    self.assertIsNone(self.early(gear, stat, best[a], a), (gear, best[a], a))
+                    later = self.early(gear, stat, best[a] + 0.5, a)
+                    self.assertTrue(later is None or a < later <= b, (gear, best[a], a, later))
+
+    def test_every_place_against_a_plain_search(self):
+        """Все места весов, статы и пороги: замечание есть, только если перебор «база × строка» порога к сроку не
+        набирает, и называет самый ранний уровень, с которого набирает."""
+        kinds = {(b['class'], next((t for t in b.get('tags') or () if t in gamedata.ARMOUR_KINDS), None))
+                 for b in self.cat['bases'].values() if b.get('name') and craftplan.class_page(self.cat, b)}
+        said = quiet = 0
+        for cls, kind in sorted(kinds, key=str)[::4]:
+            gear = cls + (' ' + kind if kind else '')
+            period = craftplan._period(self.cat, {'slots': [{'id': 's', 'gear': gear}]}, 's')
+            if not period:
+                continue
+            bases = period[0][2]
+            page = craftplan.page_of(self.cat, bases[0], bases)
+            if page is None:
+                continue
+            for stat, rec in self.game.stats.items():
+                ids, k = self.game.ids(stat) - set(rec.get('local') or ()), rec.get('scale', 1)
+                own = [(b.get('level') or 1, sum(k * v[1] for i in b.get('implicits') or ()
+                                                 for s, v in zip(self.cat['implicits'][i]['stats'], self.cat['implicits'][i]['vals'])
+                                                 if s in ids)) for b in bases]
+                rows = [(m['lvl'] if 'essence' not in m else craftplan.drop_of(self.cat, m['essence']), x)
+                        for part in ('normal', 'essence') for m in page[part]
+                        for x in [k * sum(hi for s, _lo, hi in m['st'] if s in ids)] if x]
+                lows = {self.game.span(m, stat)[0] for m in page['normal'] if self.game.span(m, stat)}
+                for least in sorted(x for x in lows if x and x > 0)[::3]:
+                    levels = [max(a, b) for a, x in own for b, y in rows + [(1, 0)] if x + y >= least]
+                    for drop in (12, 45, 72):
+                        got = self.early(gear, stat, least, drop)
+                        if got is not None:
+                            said += 1
+                            self.assertEqual(got, min(levels), (gear, stat, least, drop))
+                            self.assertGreater(got, drop)
+                        else:
+                            quiet += 1
+                            if ids and levels and min(levels) > drop:
+                                self.assertFalse([m for m in page['normal'] if self.game.gives(m, stat, least)], (gear, stat, least, drop))
+        self.assertGreater(said, 100)
+        self.assertGreater(quiet, 100)
 
 
 class CatchTest(unittest.TestCase):

@@ -12,6 +12,7 @@
 import json
 import re
 from pathlib import Path
+import basepick
 import i18n
 import ladders
 from i18n import tr
@@ -55,9 +56,126 @@ def load(root):
         # места флаконов и оберегов (задание 2): их готовые статы — в таблице статов, белые числа баз — свойствами баз
         import flaskplaces
         flaskplaces.prime(cat)
+        turn(cat)
         return cat
     except (OSError, ValueError):
         return None
+
+
+# --- «меньше — лучше» -----------------------------------------------------------------------------------------------
+# У части свойств герою на пользу уменьшение: меньше зарядов флакона за глоток, короче отравление на вас, слабее замедление.
+# Игра держит такое число с минусом («15% уменьшение …» — это −15), а программа всюду, где выбирает, — в окне, в порогах
+# целей, в ступенях «Крафта» — считает «больше — лучше», и польза выходила потерей (2026-12-22). Направление — знание о
+# свойстве игры: оно записано один раз, рядом с таблицей статов (catalog/extra/stat-ways.json; в каталоге — lessBetter части
+# stats), а не в каждом сравнении. Правило: число такого свойства В ПАМЯТИ — размер уменьшения (15), прибавка — с минусом.
+# Файлы каталога держат число игры со знаком; его переворачивают там, где число входит в программу, — загрузка каталога
+# (turn), строка предмета (itemstats.passport), узел дерева (heromodel.node_parts), — и дальше «больше — лучше» верно везде.
+# Обратно, в строку игры, его пишут said_span и worded.
+
+def less_better(cat):
+    """Коды свойств игры, у которых герою на пользу уменьшение (stats.lessBetter каталога)."""
+    ids = ((cat or {}).get('stats') or {}).get('lessBetter')
+    if not ids:
+        return frozenset()
+    got = cat.get('_less_better')
+    if got is None:
+        got = cat['_less_better'] = frozenset(ids)
+    return got
+
+
+def way(cat, gid):
+    """Направление свойства игры gid: −1 — «меньше — лучше» (число в памяти — размер уменьшения), 1 — остальные. Код в
+    обёртке радиуса («radius_notable:base_slow_potency_+%») — то же свойство."""
+    return -1 if str(gid).rsplit(':', 1)[-1] in less_better(cat) else 1
+
+
+def _turned(lo, hi):
+    """Диапазон «от – до» с другим знаком: −25…−15 — это 15…25, и обратно; чего в нём нет (None), того нет."""
+    return [-x if isinstance(x, (int, float)) and x else x for x in (hi, lo)]
+
+
+def turn(cat):
+    """Числа свойств «меньше — лучше» в каталоге, только что прочитанном из файлов, — размером уменьшения: ступени семейств
+    (mods), собственные свойства баз (implicits), записи страниц весов (craft) и самоцветов (jewels) — turn_pages, вставки
+    (augments)."""
+    if not less_better(cat):
+        return
+
+    def vals_of(ids, rec):
+        vals = rec.get('vals') or ()
+        for n, gid in enumerate(ids or ()):
+            if n < len(vals) and way(cat, gid) < 0:
+                vals[n] = _turned(*vals[n])
+    for fam in (cat.get('mods') or {}).values():
+        for m in fam.get('mods') or ():
+            vals_of(fam.get('stats'), m)
+    for rec in (cat.get('implicits') or {}).values():
+        vals_of(rec.get('stats'), rec)
+    turn_pages(cat, (cat.get('craft') or {}).get('pages'))
+    turn_pages(cat, {'jewels': cat.get('jewels')})
+    for a in (cat.get('augments') or {}).values():
+        for body in (a.get('on') or {}).values():
+            # знак числа — у строки (nums): «15% уменьшение …» — −15; vals до 22.12.2026 сборщик писал без знака
+            ids, vals = body.get('stats') or [], body.get('vals') or ()
+            for key, nums in zip(body.get('lines') or (), body.get('nums') or ()):
+                if key in ids and way(cat, key) < 0 and len(nums) == 1 and ids.index(key) < len(vals):
+                    vals[ids.index(key)] = _turned(nums[0], nums[0])[0]
+
+
+def turn_pages(cat, pages):
+    """Страницы весов pages ({страница: {часть: [записи с числами st]}}) с числами игры — такими, какими их держит каталог в
+    памяти: у «меньше — лучше» — размер уменьшения. Правит их на месте и возвращает. Для страниц, которые собрал сборщик
+    (раздел сайта «Свойства»): страницы загруженного каталога уже такие."""
+    for part in (pages or {}).values() if less_better(cat) else ():
+        for rows in part.values() if isinstance(part, dict) else ():
+            for rec in rows if isinstance(rows, list) else ():
+                for x in (rec.get('st') if isinstance(rec, dict) else None) or ():
+                    if way(cat, x[0]) < 0:
+                        x[1:3] = _turned(x[1], x[2])
+    return pages
+
+
+def said_span(cat, gid, lo, hi):
+    """Число ступени из каталога в памяти — каким его держит игра (со знаком): (от, до)."""
+    return tuple(_turned(lo, hi)) if way(cat, gid) < 0 else (lo, hi)
+
+
+def spelling(cat, lang, key, less=None):
+    """Написание строки свойства key на языке lang, с «#» вместо чисел: первое написание клиента, а less — написание
+    уменьшения («#% уменьшение используемого количества зарядов флакона», слой less). less не назван — по направлению
+    свойства: «меньше — лучше» программа называет уменьшением. У такого свойства уменьшение — первым то, что есть и в слое
+    stats: по нему программа узнаёт строку; прибавка — первое написание не из уменьшений: у задержки проклятия по-русски
+    первым стоит «быстрее» — уменьшение. Написания нет — None."""
+    mine = all(way(cat, gid) < 0 for gid in key.split())
+    if less is None:
+        less = mine
+    pack = ((cat or {}).get('lang') or {}).get(lang) or {}
+    got = (pack.get('stats') or {}).get(key)
+    back = (pack.get('less') or {}).get(key) or ()
+    if less:
+        got = mine and [x for x in back if x in (got or ())] or back
+    elif mine:
+        got = [x for x in got or () if x not in back] or got
+    got = got[0] if isinstance(got, (list, tuple)) and got else got
+    return got if isinstance(got, str) and got else None
+
+
+def worded(cat, lang, key, spans):
+    """Строка игры key с числами каталога из памяти — как её пишет клиент языка lang: (написание, [(от, до)]); нет
+    написания — None. spans — [(код свойства, от, до)] по порядку строки. У «меньше — лучше» уменьшение — своим написанием и
+    без минуса («15–25% уменьшение …»), прибавка — обычным. Остальные строки — первым написанием, числа как есть."""
+    pairs = [(lo, hi) for _gid, lo, hi in spans]
+    ways = [way(cat, gid) for gid in key.split()]
+    if max(ways, default=1) < 0:
+        nums = [x for pair in pairs for x in pair]
+        if all(isinstance(x, (int, float)) and x >= 0 for x in nums) and (any(nums) or not nums):
+            text = spelling(cat, lang, key, less=True)
+            if text:
+                return text, pairs
+    if min(ways, default=1) < 0:
+        pairs = [said_span(cat, *x) for x in spans]
+    text = spelling(cat, lang, key, less=False)
+    return (text, pairs) if text else None
 
 
 _LOG_PACKS = {}
@@ -195,6 +313,8 @@ def special_zones(cat):
     не путь героя по кампании и тирам карт. Что сейчас падает и куда герой может войти (режим «Крафт», мера аффиксов
     сравнения) по ним не считают. Признак — данные игры о зоне, не число заходов:
       * город — в нём не падает ничего (у городов интерлюдий уровень 64 — выше окрестных зон);
+      * убежище — то же: уровень у него 65-й, выше всей кампании, а зайти в него может герой любого уровня. Карта, на которой
+        убежище открывают (MapHideout…), — обычная карта;
       * арена со своим постоянным уровнем (own_level): «Увядшая ива» всегда 79-го уровня, цитадели, боссы Бездны;
       * зона внутри другой боевой зоны (side_areas): Глубины бездны, Руины ваал, Храм Атзири — уровень зоны входа и
         на единицу больше;
@@ -208,6 +328,7 @@ def special_zones(cat):
     rooms = {code for code, a in areas.items() if isinstance(a, dict) and not a.get('town')
              and 0 < (a.get('level') or 0) < base and not a.get('links') and not a.get('waypoint')}
     return frozenset({code for code, a in areas.items() if isinstance(a, dict) and a.get('town')}
+                     | {code for code in areas if 'hideout' in code.lower() and not code.startswith('Map')}
                      | own_level(cat) | side_areas(cat) | rooms)
 
 
@@ -277,6 +398,23 @@ def tiers(fam, tags):
     mine = [m for m in fam['mods'] if fits(m, tags)]
     n = len(mine)
     return [dict(m, tier=n - i) for i, m in enumerate(mine)]
+
+
+def rolls(cat, sid, lo, hi):
+    """Броски ступени lo–hi стата sid — последовательность: по одному числу на каждый бросок игры, по возрастанию. Числа
+    каталога — числа строки игры, а бросает игра целое СВОИХ единиц: «5–5.9%» похищения — это 500–590 сотых процента, 91
+    бросок (5, 5.01 … 5.9); «2.1–3 в секунду» — 126–180 в минуту, 55 бросков. Единицы — часть stats каталога, units
+    (catalog/build.py, catalogue_units); стата в них нет — строка пишет число игры как есть: целые от lo до hi."""
+    unit = (((cat or {}).get('stats') or {}).get('units') or {}).get(sid)
+    if not unit:
+        return range(int(lo), int(hi) + 1)
+    memo = cat.setdefault('_rolls', {})
+    if (sid, lo, hi) not in memo:
+        scale, places = unit
+        got = [n / float(scale) for n in range(int(round(lo * scale)), int(round(hi * scale)) + 1)]
+        got = [round(x, places) for x in got] if places is not None else got
+        memo[(sid, lo, hi)] = [int(x) if x == int(x) else x for x in got]
+    return memo[(sid, lo, hi)]
 
 
 def gear_tags(cat, spec):
@@ -392,15 +530,11 @@ def augment_fits(category, cls, tags, among=None):
 
 
 def base_icon(cat, item):
-    """Имя файла картинки базы вещи (art-…) или None. База берётся по английскому имени, которое вещь
-    получила при опознании (itemcopy.identify): оно лежит и в вещах, запомненных раньше."""
-    name = (item or {}).get('base_en')
-    if not cat or not name:
-        return None
-    index = cat.get('_icon_by_base')
-    if index is None:
-        index = cat['_icon_by_base'] = {b['name']: b['icon'] for b in cat['bases'].values() if b.get('icon')}
-    return index.get(name)
+    """Имя файла картинки базы вещи (art-…) или None. База — та, какую вещь получила при опознании (itemcopy.identify).
+    Записи, что разнятся одним рисунком (две «Монеты Просперо»), текст вещи не различает: рисунок — последней из них."""
+    base = basepick.of_item(cat, item)
+    icons = [b['icon'] for _i, b in basepick.rows(cat, (base or {}).get('name')) if b.get('icon') and basepick.alike(b, base)]
+    return icons[-1] if icons else None
 
 
 def _fold(name):
@@ -528,7 +662,8 @@ def affix_lines(cat):
     (2026-12-19)."""
     cache = cat.get('_affix_lines')
     if cache is None:
-        local = {i for s in ((cat.get('stats') or {}).get('stats') or {}).values() if not s.get('own')
+        # «Урон оружия» (weapondmg) строк у готовых статов не отбирает: свой стат из строки оружия остаётся, каким был
+        local = {i for s in ((cat.get('stats') or {}).get('stats') or {}).values() if not s.get('own') and not s.get('weapon')
                  for i in s.get('local') or []}
         cache = {}
 
@@ -561,14 +696,15 @@ def affix_lines(cat):
 def line_text(cat, key, lang='ru'):
     """Текст строки свойства на языке lang («#% увеличение урона хаосом»); нет — по-английски; нет
     и такого — сам ключ. У свойства из нескольких строк одного текста (prop_keys: «На #% больше урона от чар» жезла,
-    посоха и фокуса) — строка игры любой из них на языке lang: своя есть хоть у одной — она."""
+    посоха и фокуса) — строка игры любой из них на языке lang: своя есть хоть у одной — она. У «меньше — лучше» — строка
+    уменьшения («#% уменьшение используемого количества зарядов флакона»): число стата — его размер (spelling)."""
     keys = prop_keys(cat, key) if cat else (key,)
-    for code in (lang, 'en'):
-        stats = ((cat.get('lang') or {}).get(code) or {}).get('stats') or {}
-        for k in keys:
-            shapes = stats.get(k)
-            if shapes:
-                return shapes[0]
+    for less in (None, False):
+        for code in (lang, 'en'):
+            for k in keys:
+                text = spelling(cat, code, k, less)
+                if text:
+                    return text
     return key
 
 
@@ -585,6 +721,13 @@ def is_percent(cat, key):
         if shapes:
             return pct_shape(shapes[0])
     return False
+
+
+def is_flag(cat, key):
+    """Свойство без числа («Физический урон от ударов удачлив»): ни в одном тексте строки, ни на одном языке каталога места
+    числа нет — свойство на вещи есть или его нет."""
+    shapes = [x for pack in (cat.get('lang') or {}).values() for x in (pack.get('stats') or {}).get(key) or ()]
+    return bool(shapes) and not any('#' in x for x in shapes)
 
 
 def plus_stats(cat):
@@ -1011,22 +1154,28 @@ def prop_label(cat, key, lang=i18n.SOURCE):
 
 def _prop_name(text):
     """Название, которое редактор давал своему стату из одной строки (propName страницы «Билд»): строка без «+ # %»,
-    пробелы сжаты, первая буква заглавная, не длиннее 60 знаков."""
+    пробелы сжаты, первая буква заглавная, не длиннее 60 знаков — и без пробела, на который попал обрез: def_prop сверяет
+    название плана без пробелов по краям."""
     t = re.sub(r'\s+', ' ', re.sub(r'[+#%]', ' ', text)).strip()
-    return (t[:1].upper() + t[1:])[:MAX_STAT_NAME]
+    return (t[:1].upper() + t[1:])[:MAX_STAT_NAME].strip()
 
 
 def prop_names(cat, key):
     """Все названия, которые редактор мог дать своему стату из этой одной строки: на каждом языке каталога, с пометкой
-    «на самом предмете» и без неё (страница её убирала, но на каком языке её писали, неизвестно)."""
+    «на самом предмете» и без неё (страница её убирала, но на каком языке её писали, неизвестно). Написание — любое и ещё раз
+    с «#» на месте чисел самого текста, а перенос строки — двумя знаками «\\n»: до 22.12.2026 таблица фраз писала их так, и
+    первым могло стоять другое."""
+    import itemstats
     out = set()
     for code, pack in ((cat or {}).get('lang') or {}).items():
-        shapes = ((pack or {}).get('stats') or {}).get(key)
-        if not shapes or not isinstance(shapes[0], str):
-            continue
-        out.add(_prop_name(shapes[0]))
-        if str(key).startswith('local_'):
-            out.add(_prop_name(shapes[0] + local_mark(code)))
+        for shape in ((pack or {}).get('stats') or {}).get(key) or ():
+            if not isinstance(shape, str):
+                continue
+            seen = shape.replace('\n', '\\n')
+            for text in {shape, seen, itemstats.search_form(shape), itemstats.search_form(seen)}:
+                out.add(_prop_name(text))
+                if str(key).startswith('local_'):
+                    out.add(_prop_name(text + local_mark(code)))
     return out
 
 
@@ -1087,7 +1236,8 @@ def layers_of(ids):
 def prop_record(cat, key):
     """Запись таблицы статов для свойства игры — та же, что у своего стата из этого свойства (layers_of: ids, у «больше» —
     more и above; scale 0.5 у строки «от # до #»: в стат идёт среднее; unit «%» у процентной; own), и line — основной ключ
-    свойства (prop_main): «свойство игры, не стат автора». Свойство из нескольких строк — все его строки."""
+    свойства (prop_main): «свойство игры, не стат автора»; flag — у свойства без числа (is_flag). Свойство из нескольких
+    строк — все его строки."""
     lines = affix_lines(cat)
     keys = [k for k in prop_keys(cat, key) if k in lines] or [key]
     rec = dict(layers_of(i for k in keys for i in lines[k]), own=True)
@@ -1095,6 +1245,8 @@ def prop_record(cat, key):
         rec['scale'] = 0.5
     if is_percent(cat, key):
         rec['unit'] = '%'
+    if is_flag(cat, key):
+        rec['flag'] = True
     rec['line'] = prop_main(cat, key)
     return rec
 
@@ -1251,8 +1403,8 @@ def base_title(cat, en):
 
 
 def base_level(idx, en):
-    """С какого уровня зоны база падает (младшая из записей с таким названием)."""
-    return min([b.get('level') or 1 for b in (idx.get('bases') or {}).get(en) or ()] or [1])
+    """С какого уровня зоны база падает (младшая из тех, что с таким названием падают)."""
+    return min([b.get('level') or 1 for b in basepick.falling((idx.get('bases') or {}).get(en) or [])] or [1])
 
 
 def skill_title(cat, en):
@@ -1341,8 +1493,8 @@ def grant_level(cat, item):
 def item_grants(cat, item, lines=None):
     """Умения, которые даёт предмет: [{skill — английское имя камня, title — «Русское (English)», level — уровень от
     предмета или None}]. Из строки «Дарует умение: Приспешник скелет-воин 9 уровня» в тексте предмета (grant_lines; lines
-    — они, уже найденные), а строки нет — из базы (что она даёт сама, без уровня). Пусто — предмет умений не даёт или
-    каталога нет."""
+    — они, уже найденные), а строки нет — из его базы (basepick.of_item: что она даёт сама, без уровня). Пусто — предмет
+    умений не даёт или каталога нет."""
     if not cat or not isinstance(item, dict):
         return []
     out, seen = [], set()
@@ -1351,17 +1503,16 @@ def item_grants(cat, item, lines=None):
             seen.add(g['skill'])
             out.append({'skill': g['skill'], 'title': skill_title(cat, g['skill']), 'level': g['level']})
     if not out and item.get('base_en'):
-        idx = fact_index(cat)
-        tails = {}
-        for en, g in idx['gems'].items():
-            for t in g.get('keys') or ():
-                tails.setdefault(t, en)
-        for b in idx['bases'].get(item['base_en']) or ():
-            for t in b.get('grants') or ():
-                en = tails.get(t)
-                if en and en not in seen:
-                    seen.add(en)
-                    out.append({'skill': en, 'title': skill_title(cat, en), 'level': None})
+        gives, tails = (basepick.of_item(cat, item) or {}).get('grants') or (), {}
+        if gives:                                       # почти всякая база умений не даёт: таблица камней не нужна
+            for en, g in fact_index(cat)['gems'].items():
+                for t in g.get('keys') or ():
+                    tails.setdefault(t, en)
+        for t in gives:
+            en = tails.get(t)
+            if en and en not in seen:
+                seen.add(en)
+                out.append({'skill': en, 'title': skill_title(cat, en), 'level': None})
     return out
 
 
@@ -1374,7 +1525,8 @@ def group_spec(cat, title):
 
 def named_bases(cat, title, classes=None):
     """Базы из данных игры, которые называет цель-предмет: (точно ли, записи баз).
-      Точно — английская часть названия и есть название базы («Гремящий скипетр (Rattling Sceptre)»): её записи.
+      Точно — английская часть названия и есть название базы («Гремящий скипетр (Rattling Sceptre)»): её записи —
+        падающие (basepick.falling), когда так зовут несколько баз.
       Группа игры — название группы (base_groups: «Скипетры (Sceptre)», «Шлемы · Энергощит (…)»): все базы
         класса (и рода), какие знает клиент (group_bases); скопированный предмет узнаётся по классу и роду
         (slotwear.fits — по полю spec, которое ставит with_facts).
@@ -1399,7 +1551,7 @@ def named_bases(cat, title, classes=None):
         group = None if exact else group_spec(cat, title)
         unique = None if exact or group else unique_named(cat, title)
         if exact:
-            cache[key] = (True, exact)
+            cache[key] = (True, basepick.falling(exact))
         elif unique:
             names = set(unique[1].get('bases') or ())
             cache[key] = (False, [b for b in pool if b['name'] in names]
@@ -1616,7 +1768,8 @@ def with_facts(cat, raw):
       - предмет, название которого игра знает (named_bases): icon — рисунок базы; у общего названия («Ростовой
         щит») — той из баз, что падает к шагу цели (base_at);
       - предмет, названный как база из данных игры: twins — английские названия баз, одинаковых с ней по данным
-        (twins): копию такой базы план узнаёт как названную (itemcopy, slotwear);
+        (twins): копию такой базы план узнаёт как названную (itemcopy, slotwear); namesakes — английские названия других
+        баз, которые клиент зовёт тем же словом (basepick.namesakes): предмет такой базы — не названная;
       - умение, которое база даёт сама: grantBases — английские названия таких баз (надет предмет одной из них —
         умение у героя есть: core.is_given);
       - предмет, названный уникальным предметом игры («Хватка несмертия (Grasp of Undeath)» — unique_named): unique —
@@ -1665,6 +1818,11 @@ def with_facts(cat, raw):
                 g['twins'] = same
             else:
                 g.pop('twins', None)
+            others = [n for n in basepick.namesakes(cat, named[0]['name'], title_names(g.get('title'))[0]) if n not in same] if exact else []
+            if others:
+                g['namesakes'] = others
+            else:
+                g.pop('namesakes', None)
             group = group_spec(cat, g.get('title')) if named and not exact else None
             if group:
                 g['spec'] = group
@@ -1685,11 +1843,11 @@ def with_facts(cat, raw):
             g.pop('unique', None)
             g.pop('uniqueNames', None)
         recs = idx['bases'].get(english(g.get('title'))) or []
-        recs = [b for b in recs if b.get('class') in classes] or recs
+        recs = basepick.falling([b for b in recs if b.get('class') in classes] or recs)
         if not recs:
             continue
         items.append((g, recs))
-        level = max(b.get('level') or 0 for b in recs)
+        level = min(b.get('level') or 1 for b in recs)
         if level > 1:
             g['opens'] = level
         else:
@@ -1722,7 +1880,8 @@ def with_facts(cat, raw):
             g['gemFrom'] = gem['level']
         # базы, которые дают умение сами: пока надет предмет такой базы, умение у героя есть (core.is_given) — как бы ни
         # была названа цель его слота (группа «Скипетры (Sceptre)», «любой»)
-        givers = sorted(n for n, recs in idx['bases'].items() if any(gem['keys'] & set(b.get('grants') or ()) for b in recs))
+        givers = sorted(n for n, recs in idx['bases'].items()
+                        if any(gem['keys'] & set(b.get('grants') or ()) for b in basepick.falling(recs)))
         # и уникальные предметы, которые его дают (их заметка 2026-12-16): умение, которое дают только они, — тоже от
         # предмета
         ugivers = sorted(by_unique.get(english(g.get('title'))) or ()) if gem['level'] < 1 else []
@@ -1900,7 +2059,8 @@ def with_stats(cat, raw, refs=()):
             own_in(d)
     # то, что посчитано по таблице статов, в новом каталоге считается заново; остальное общее
     out = {k: v for k, v in cat.items()
-           if k not in ('_stat_index', '_layer_index', '_stat_feeds', '_carriers', '_kinds', '_own_units', '_kind_stats')}
+           if k not in ('_stat_index', '_layer_index', '_stat_feeds', '_carriers', '_kinds', '_own_units', '_kind_stats',
+                        '_weapon_cats')}
     out['stats'] = dict(cat['stats'], stats=table, order=order)
     out['lang'] = lang
     return out, problems

@@ -221,9 +221,11 @@ def level(cat, fam):
 
 def lines(cat, fam, lang='ru'):
     """Строки свойства с числами всех ступеней словами клиента языка lang («8–10% увеличение силы накладываемого вами яда
-    за каждую имеющуюся у вас тень»): [текст]. Число со знаком «+», если игра его так пишет (fmt семейства); отрицательное —
-    вариантом «меньше» строки, если он есть. Строки без текста в данных — нет."""
+    за каждую имеющуюся у вас тень»): [текст]. Фраза и места чисел в ней — itemstats.game_phrase: числа самого текста («раз
+    в 6 секунд») уже стоят в ней. Число со знаком «+», если игра его так пишет (fmt семейства); отрицательное — фразой
+    «меньше», если она есть. Строки без текста в данных — нет."""
     import gamedata
+    import itemstats
     f = family(cat, fam)
     if not f:
         return []
@@ -231,26 +233,24 @@ def lines(cat, fam, lang='ru'):
     for key, fmt in zip(f.get('lines') or (), f.get('fmt') or [None] * len(f.get('lines') or ())):
         nums = []
         for sid in key.split():
-            if sid in f['stats']:
-                k = f['stats'].index(sid)
-                nums.append((min(m['vals'][k][0] for m in f['mods']), max(m['vals'][k][1] for m in f['mods'])))
-        shapes = None
-        for code in (lang, 'en'):
-            stats = ((cat.get('lang') or {}).get(code) or {}).get('stats') or {}
-            shapes = next((stats[x] for x in gamedata.prop_keys(cat, key) if stats.get(x)), None)
-            if shapes:
-                break
-        if not shapes:
+            k = f['stats'].index(sid) if sid in f['stats'] else None
+            nums.append(None if k is None else gamedata.said_span(
+                cat, sid, min(m['vals'][k][0] for m in f['mods']), max(m['vals'][k][1] for m in f['mods'])))
+        told = [x for x in nums if x]
+        got = itemstats.game_phrase(cat, key, lang, bool(told) and all(hi < 0 for _lo, hi in told))
+        if not got:
             continue
-        neg = bool(nums) and all(hi < 0 for _lo, hi in nums) and len(shapes) > 1
-        text = shapes[1] if neg else shapes[0]
-        for lo, hi in nums:
-            a, b = (abs(hi), abs(lo)) if neg else (lo, hi)
-            num = ('%g' % a) if a == b else '%g–%g' % (a, b)
-            if not neg and a > 0 and str(fmt or '').startswith('+') and not text.lstrip().startswith('+'):
-                num = '+' + num
-            text = text.replace('#', num, 1)
-        out.append(text)
+        phrase, spots, less = got
+        says = {}
+        for spot, num in zip(spots, nums):
+            if not num or not isinstance(spot, int):
+                continue                        # число сказано словами или не названо вовсе
+            a, b = (abs(num[1]), abs(num[0])) if less else num
+            says[spot] = ('%g' % a) if a == b else '%g–%g' % (a, b)
+            if not less and a > 0 and str(fmt or '').startswith('+') and not phrase.lstrip().startswith('+'):
+                says[spot] = '+' + says[spot]
+        first, *rest = phrase.split('#')
+        out.append(first + ''.join(says.get(n, '#') + piece for n, piece in enumerate(rest)))
     return out
 
 

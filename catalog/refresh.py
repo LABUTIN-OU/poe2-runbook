@@ -82,6 +82,7 @@ import dat_items  # noqa: E402 — базы, классы, вставки и у�
 import dat_mods  # noqa: E402 — аффиксы из таблиц игры для раннего каталога
 import dat_world  # noqa: E402 — зоны из таблиц игры для раннего каталога
 import gamedata  # noqa: E402
+import statways  # noqa: E402 — направления свойств: «больше» или «меньше» лучше герою
 
 TREE_URL = 'https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/main/data.json'
 STAGE = Path('work') / 'gameday' / 'stage'      # черновик по умолчанию — внутри папки проекта, в рабочей папке
@@ -883,6 +884,12 @@ def props_without_id(new):
     return sorted((key, gamedata.prop_key_id(key)) for key in gamedata.affix_lines(new) if gamedata.prop_id(new, key) is None)
 
 
+def ways_lost(new):
+    """Свойства нового каталога без направления — «больше» или «меньше» лучше герою (statways.lost): [текст]. Пока
+    строку свойства не прочитали и не внесли в catalog/extra/stat-ways.json, программа считает «больше — лучше»."""
+    return statways.lost(new, statways.read(HERE / 'extra'))
+
+
 def compare(old, new, old_tree=None, new_tree=None, old_atlas=None, new_atlas=None):
     """Что изменилось в данных игры: словарь разделов для отчёта."""
     oa, na = (old or {}).get('areas') or {}, (new or {}).get('areas') or {}
@@ -915,7 +922,7 @@ def compare(old, new, old_tree=None, new_tree=None, old_atlas=None, new_atlas=No
                                  {k: k for k in (new or {}).get('uniques') or {}}),
            'mods': diff_names({k: k for k in (old or {}).get('mods') or {}}, {k: k for k in (new or {}).get('mods') or {}}),
            'jewels': jewel_diff(old, new), 'flasks': flask_diff(old, new),
-           'propIds': prop_moves(old, new), 'propNoId': props_without_id(new)}
+           'propIds': prop_moves(old, new), 'propNoId': props_without_id(new), 'waysLost': ways_lost(new)}
     was = set(builder_notes(old))
     out['notes'] = [(n, n not in was) for n in builder_notes(new)]      # (текст, не было в прежнем каталоге)
     if new_tree is not None:
@@ -1019,6 +1026,10 @@ def report_text(rep):
     lines.append('Свойства без идентификатора: %d%s' % (len(lone), ' (закрепить в catalog/extra/stats.json, propIds)' if lone else ''))
     if lone:
         lines.append('  ' + _few(lone, 30, lambda r: '%s (по правилу — %s)' % r))
+    way = rep.get('waysLost') or []
+    lines.append('Свойства без направления («больше» или «меньше» лучше герою): %d%s' % (
+        len(way), ' — прочитать строку и внести в catalog/extra/stat-ways.json' if way else ''))
+    lines += ['  НОВОЕ — ' + n for n in way[:40]] + (['  … и ещё %d' % (len(way) - 40)] if len(way) > 40 else [])
     jw = rep.get('jewels') or {}
     if jw:
         titles = (('desecrated', 'очернённых'), ('crafted', 'свойств эмоций'), ('corruption', 'зачарований осквернения'),

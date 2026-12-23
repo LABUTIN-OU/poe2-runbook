@@ -12,14 +12,18 @@
 плана, ни от языка клиента.
 
 Свойства, которые меняют саму вещь («+36 к броне» на доспехе, «% увеличение духа» на скипетре), в сумму
-не идут: они уже внутри числа из блока свойств вещи — в сумму идёт оно.
+не идут: они уже внутри числа из блока свойств вещи — в сумму идёт оно. Числа оружия (урон удара, атак в
+секунду) — своей записью паспорта (weapondmg): урон оружия складывается из нескольких строк подсказки разом.
 """
 import math
 import re
 
+import weapondmg
+
 RE_SIGN = re.compile(r'[+\-−]#')
 RE_MINUS = re.compile(r'^[^#]*[-−]#')
 RE_INT = re.compile(r'\d+')
+RE_PLACE = re.compile(r'#|\d+(?:[.,]\d+)?')     # в форме строки: место числа или число самого текста («… в радиусе 3 м»)
 RE_NOTE = re.compile(r'\([^)]*\)')      # пометка в скобках: (augmented)
 RE_COLON = re.compile(r'\s*[:：]\s*')     # «Броня: 358»; в китайском и японском клиенте двоеточие широкое
 RE_LIST = re.compile(r'[,，、]')           # «Уровень 36, 54 Сила»: запятая — и восточная тоже
@@ -30,22 +34,129 @@ SHARED_MAX = 4096                           # паспортов «долей» 
 
 
 def norm(shape):
-    """Форма строки без знака перед числом: «+# к броне» и «# к броне» — одна строка."""
-    return RE_SIGN.sub('#', shape or '').strip()
+    """Форма строки без знака перед числом: «+# к броне» и «# к броне» — одна строка. Перенос строки и пробелы вокруг него —
+    просто пробел: фраза каталога пишет «… Wasting ⏎ grant …» с пробелом после переноса, копия вещи — без него."""
+    return ' '.join(RE_SIGN.sub('#', shape or '').split())
+
+
+# --- строка вещи — фразой игры -------------------------------------------------------------------------------------------
+# Копия вещи отдаёт строку с числами, не разбирая, чьи они: и число свойства, и число самого текста («… в радиусе 3 метров»,
+# «раз в 6 секунд»). Во фразах каталога (слой языка: stats, less) «#» — только место числа свойства, числа самого текста —
+# текстом (catalog/build.py, settle_phrases). Поэтому фразу ищут по форме, где «#» — любое число (search_form), а годится та,
+# чьи числа текста стоят в строке; после этого в числах строки остаются одни числа свойства (own_line).
+
+def search_form(text):
+    """Форма строки для поиска фразы: любое число — «#», плюс перед ним снят, пробелы и переносы — один пробел."""
+    return ' '.join(RE_PLACE.sub('#', (text or '').replace('\\n', '\n')).replace('+#', '#').split())
+
+
+def _told(x):
+    return float(x.replace(',', '.'))
+
+
+def phrases(cat, lang):
+    """Фразы клиента языка lang по форме поиска: {форма: [(ключ строки каталога, {номер числа в строке: число самого текста,
+    как его пишет фраза})]}. Раз на каталог и язык."""
+    cache = cat.setdefault('_line_index', {}).setdefault('phrases', {})
+    if lang not in cache:
+        out = {}
+        for key, shapes in (((cat.get('lang') or {}).get(lang) or {}).get('stats') or {}).items():
+            for sh in shapes:
+                spots = RE_PLACE.findall(sh)
+                out.setdefault(search_form(sh), []).append((key, {n: x for n, x in enumerate(spots) if x != '#'}))
+        cache[lang] = out
+    return cache[lang]
+
+
+def broken(cat, lang):
+    """Фразы языка lang, которые игра пишет не одной строкой: {форма первой строки: [(форма всей фразы, сколько в ней строк)]},
+    длинные впереди; формы — search_form. «Накладываемые поджоги распространяются ⏎ на других врагов, находящихся в радиусе
+    1.5 м …» — одно свойство, а копия вещи отдаёт его двумя строками (собирает их itemcopy.join_lines). Порознь они ничьи
+    или, хуже, похожи на другое свойство: по-японски вторая строка «… урона случайной стихией за каждую руну» — обычное
+    «… урона случайной стихией».
+
+    Нет здесь свойств из двух сообщений, где первое — целая фраза другого свойства: «#% increased Rarity of Items found ⏎
+    Your other Modifiers to Rarity of Items found do not apply». Такие строки читаются порознь, и редкость идёт в счёт.
+    Узнаём их и по английскому тексту — по нему игра и переводит: по-тайски целой фразой выглядит и первая строка «… урона
+    случайной стихией ⏎ за каждую руну». Раз на каталог и язык."""
+    cache = cat.setdefault('_line_index', {}).setdefault('broken', {})
+    if lang not in cache:
+        packs = cat.get('lang') or {}
+        own, en = ((packs.get(x) or {}).get('stats') or {} for x in (lang, 'en'))
+        said, known, out = {sh for shapes in en.values() for sh in shapes}, phrases(cat, lang), {}
+        for key, shapes in own.items():
+            for sh in (x for x in shapes if '\n' in x):
+                head, form = search_form(sh.split('\n')[0]), (search_form(sh), sh.count('\n') + 1)
+                if head in known and any('\n' in x and x.split('\n')[0].strip() in said for x in en.get(key) or ()):
+                    continue
+                if form not in out.setdefault(head, []):
+                    out[head].append(form)
+        cache[lang] = {head: sorted(rows, key=lambda x: -x[1]) for head, rows in out.items()}
+    return cache[lang]
+
+
+def fitting(cat, lang, shape, values):
+    """Фразы игры, которыми написана строка вещи: ([(ключ, числа самого текста)], форма с «#» на каждом числе, все числа строки
+    по порядку). shape и values — из копии (itemcopy.stat_line: «#» — любое число) или уже фразой игры (own_line). Число
+    самого текста сверяется числом («0.5» и «0,5» — одно); числа, которого у строки не дали, — не спорят. Не сошлось ни у
+    одной, а форма такая — у одной-единственной строки каталога: это она, просто игра сменила число текста раньше, чем
+    обновился каталог. Минус перед числом («… за заряд -10%») — знак числа, если фразы с ним самим («-# секунды к
+    задержке …») в игре нет."""
+    left, nums = list(values or ()), []
+
+    def put(m):
+        nums.append(_told(m.group(0)) if m.group(0) != '#' else left.pop(0) if left else None)
+        return '#'
+    full = RE_PLACE.sub(put, shape or '')
+    known, form = phrases(cat, lang), search_form(full)
+    like = known.get(form) or known.get(norm(form)) or []
+    found = [(key, told) for key, told in like
+             if all(nums[n] is None or abs(nums[n] - _told(x)) < 1e-9 for n, x in told.items())]
+    return found or (like if len({key for key, _ in like}) == 1 else []), full, nums
+
+
+def own_line(cat, lang, shape, values, allowed=None):
+    """Строка вещи фразой игры: (форма, числа) — «#» остаётся на местах чисел свойства, число самого текста стоит в форме
+    текстом, и в числах его нет: «Дарует оборону на 4 секунды в размере #% от …», [12]. Годных фраз несколько — фраза
+    строк allowed (опознанное семейство), иначе та, где чисел самого текста меньше. Фразы такой каталог не знает — все числа
+    остаются числами. Второй раз — то же самое."""
+    found, full, nums = fitting(cat, lang, shape, values)
+    if not found:
+        return full, [x for x in nums if x is not None]
+    told = min((t for _k, t in [x for x in found if x[0] in (allowed or ())] or found), key=len)
+    pieces = full.split('#')
+    text = pieces[0] + ''.join(told.get(n, '#') + piece for n, piece in enumerate(pieces[1:]))
+    return text, [x for n, x in enumerate(nums) if n not in told and x is not None]
+
+
+def places(cat, lang, key, shape):
+    """Где во фразе shape числа свойств ключа key — слой языка, places: [место на каждое свойство игры ключа] — номер «#»,
+    число, которое фраза говорит словами («Невозможно заморозить» — 100: строкой), или None — фраза его не называет. Нет
+    записи — i-е свойство в i-м «#»."""
+    cache = cat.setdefault('_line_index', {}).setdefault('places', {})
+    if lang not in cache:
+        cache[lang] = {(k, norm(sh)): spots for k, by in
+                       ((((cat.get('lang') or {}).get(lang) or {}).get('places')) or {}).items() for sh, spots in by.items()}
+    got = cache[lang].get((key, norm(shape)))
+    return got if got is not None else list(range(len(key.split())))
 
 
 def line_index(cat, lang):
-    """Форма строки на языке клиента -> [(ключ строки каталога, знак написания)]. У одного текста бывает
-    несколько ключей (броня доспеха и броня пояса); знак −1 — написание «наоборот» («снижение …»)."""
+    """Форма строки на языке клиента -> [(ключ строки каталога, знак)]. У одного текста бывает несколько ключей (броня
+    доспеха и броня пояса). Знак — с каким число идёт в стат, когда минуса в тексте нет: −1 — написание «наоборот»
+    («снижение …»); минус в тексте (RE_MINUS) его переворачивает: «-10% к сопротивлению» — это −10. Бывает минус и в самих
+    словах игры: «-0.3 секунды к задержке перезарядки щита» — это «раньше на 0.3», число стата +0.3. У такого написания
+    знак здесь уже перевёрнут: минус текста вернёт его. Есть у строки и написание без минуса — знак по нему."""
     cache = cat.setdefault('_line_index', {})
     if lang not in cache:
         pack = (cat.get('lang') or {}).get(lang) or {}
         less = pack.get('less') or {}
         idx = {}
         for key, shapes in (pack.get('stats') or {}).items():
-            minus = set(less.get(key) or ())
-            for sh in shapes:
-                idx.setdefault(norm(sh), []).append((key, -1 if sh in minus else 1))
+            back = set(less.get(key) or ())
+            for sh in sorted(shapes, key=lambda s: bool(RE_MINUS.match(s))):
+                own = bool(RE_MINUS.match(sh))
+                idx.setdefault(norm(sh), []).append((key, -1 if (sh in back) != own else 1))
         cache[lang] = idx
     return cache[lang]
 
@@ -106,18 +217,20 @@ def layer_index(cat):
     return cache
 
 
-def _pick(cands, allowed, by_id, have, layers=None):
+def _pick(cands, allowed, by_id, have, layers=None, arm=False):
     """Ключ строки из нескольких с одним текстом («+# к броне» — броня самой вещи или героя).
     У опознанного аффикса — ключ его семейства. Иначе: если вещь сама несёт это свойство числом
     (have — статы, у которых на вещи есть своё свойство: «Броня: 358»), строка меняет её; потом —
     свойство, которое идёт в стат героя (числом или слоем модели героя: «#% increased Armour» на амулете —
-    броня героя); потом любое."""
+    броня героя); потом любое. arm — предмет — оружие: строка урона и скорости атаки меняет его само (weapondmg)."""
     if allowed:
         for key, sign in cands:
             if key in allowed:
                 return key, sign
 
     def rank(key):
+        if arm and all(i in weapondmg.CHANNELS for i in key.split()):
+            return 3
         best = 0
         for i in key.split():
             for sid, kind in by_id.get(i, ()):
@@ -126,6 +239,31 @@ def _pick(cands, allowed, by_id, have, layers=None):
                 best = max(best, 2)
         return best
     return max(cands, key=lambda c: rank(c[0]))
+
+
+def read_line(cat, lang, shape, values, allowed=None, by_id=None, have=(), layers=None, arm=False):
+    """Строка вещи — ключом каталога и числами его свойств: (ключ, [число | None на каждое свойство игры ключа], знак) или
+    None — такой строки каталог не знает. Число — со знаком: написание «наоборот» («снижение …») и минус в тексте —
+    отрицательное; число, которое фраза говорит словами, — тоже число; None — числа этого свойства в строке нет. Все None —
+    строка без числа («… удачлив»): она на вещи есть, и знак говорит, какая («… неудачлив» — -1). Ключ из нескольких — по
+    _pick (allowed, by_id, have, layers, arm — его)."""
+    idx = line_index(cat, lang)
+    cands = idx.get(norm(shape)) or ()
+    if not cands or allowed and not any(k in allowed for k, _sign in cands):
+        shape, values = own_line(cat, lang, shape, values, allowed)        # предмет не проходил identify: строка как в копии
+        cands = idx.get(norm(shape))
+    if not cands:
+        return None
+    key, sign = _pick(cands, allowed, by_id or {}, have, layers, arm)
+    if RE_MINUS.match(shape):
+        sign = -sign
+    out = []
+    for spot in places(cat, lang, key, shape):
+        if isinstance(spot, str):
+            out.append(_number(_told(spot.lstrip('-')) * (-1 if spot.startswith('-') else 1)))
+        else:
+            out.append(sign * values[spot] if spot is not None and spot < len(values) else None)
+    return key, out, sign
 
 
 def _number(x):
@@ -138,7 +276,8 @@ RE_KIND = re.compile(r'^(.*?)\s*[(（]([^()（）]+)[)）]$')      # «Каче�
 def _props(pack, plain, kinds=None):
     """Блок свойств вещи: числа («Броня: 358»), гнёзда («Гнезда: S S») и требования
     («Требуется: Уровень 36, 54 Сила»). Слова — из слоя языка каталога. У свойства с видом в скобках («Качество (…): +20%»
-    — качество от катализатора) число — в props, а вид, как его пишет клиент, — в kinds (если дан словарь)."""
+    — качество от катализатора) число — в props, а вид, как его пишет клиент, — в kinds (если дан словарь). Числа оружия
+    («Физический урон: 15-38») сюда не идут: их две границы, читает их weapondmg.printed."""
     names, words = pack.get('props') or {}, pack.get('words') or {}
     props, req, sockets = {}, {}, 0
     for p in plain or []:
@@ -147,6 +286,8 @@ def _props(pack, plain, kinds=None):
             continue
         name, rest = cut
         name, rest = name.strip(), rest.strip()
+        if names.get(name) in weapondmg.PROPS:
+            continue
         m = RE_KIND.match(name) if name not in names else None
         if m and m.group(1).strip() in names and p['values']:
             props[names[m.group(1).strip()]] = _number(p['values'][0])
@@ -183,14 +324,19 @@ def passport(cat, item):
     prefix / suffix / implicit / rune / enchant / unique / property / base); props — свойства вещи числом, req —
     требования, sockets — гнёзд всего, runes — из них занято, affixes — сколько префиксов и суффиксов
     на вещи, other — строки, которые ни в один стат не идут (их число), otherLines — они же: [{shape, text, values, src}]
-    (окно сравнения называет их «не в счёт» текстом игры, задание 23).
+    (окно сравнения называет их «не в счёт» текстом игры, задание 23); weapon — у оружия: его числа и прибавки к ним
+    (weapondmg.record; у предмета без строк подсказки — одни прибавки).
+
+    Число свойства «меньше — лучше» (gamedata.way) в статах — размер уменьшения: «15% уменьшение используемого количества
+    зарядов флакона» — 15, а не −15 игры; прибавка — с минусом. Так же его держит каталог в памяти (gamedata.turn).
     """
+    import gamedata
     table = ((cat or {}).get('stats') or {}).get('stats')
     if not table or not item:
         return None
     lang = item.get('lang')
     pack = (cat.get('lang') or {}).get(lang) or {}
-    idx, by_id, layers = line_index(cat, lang), stat_index(cat), layer_index(cat)
+    by_id, layers = stat_index(cat), layer_index(cat)
     parts, other, other_lines = {}, 0, []
     affixes = {'prefix': 0, 'suffix': 0}
     runes = 0
@@ -213,21 +359,25 @@ def passport(cat, item):
         import flaskplaces
         props.update(flaskplaces.item_props(cat, item))
     have = {sid for sid, s in table.items() if s.get('prop') in props}
+    arm = item.get('cls_id') in weapondmg.classes(cat)
+    adds, arm_adds = weapondmg.nothing(), weapondmg.nothing()       # что меняет само оружие: вставки и всё остальное
 
     def line(shape, text, values, src, allowed=None):
         """Одна строка свойства: её числа — в статы героя. False — строка ни в один стат не идёт."""
-        cands = idx.get(norm(shape))
-        if not cands:
+        got = read_line(cat, lang, shape, values, allowed, by_id, have, layers, arm)
+        if got is None:
             return False
-        key, sign = _pick(cands, allowed, by_id, have, layers)
-        if RE_MINUS.match(shape):
-            sign = -sign
+        key, nums, sign = got
+        # число игры -> число стата: у «меньше — лучше» — размер уменьшения
+        nums = [None if v is None else gamedata.way(cat, gid) * v for gid, v in zip(key.split(), nums)]
         hit = False
-        for n, stat_id in enumerate(key.split()):
+        for stat_id, v in zip(key.split(), nums):
+            if arm and v is not None:
+                weapondmg.take(adds if src == 'rune' else arm_adds, stat_id, v)
             for sid, layer, cls in layers.get(stat_id, ()):
                 hit = True
-                if n < len(values):
-                    x = {'stat': sid, 'layer': layer, 'cls': cls, 'v': _number(sign * values[n]), 'src': src, 'text': text}
+                if v is not None:
+                    x = {'stat': sid, 'layer': layer, 'cls': cls, 'v': _number(v), 'src': src, 'text': text}
                     if layer == 'more':
                         x['gid'] = stat_id          # «больше» одного свойства игры складываются, разных — перемножаются
                         if (table.get(sid) or {}).get('above'):
@@ -235,18 +385,25 @@ def passport(cat, item):
                     layered.append(x)
             for sid, field in by_id.get(stat_id, ()):
                 hit = True
-                if n >= len(values):
+                if table[sid].get(weapondmg.KEY):
+                    continue            # урон оружия: строка уже среди прибавок к нему (weapondmg)
+                if v is None:
+                    if field == 'ids' and all(x is None for x in nums) and table[sid].get('unit') != '%':
+                        # строка без числа («Физический урон от ударов удачлив»): она на вещи есть — единица, как в данных
+                        # игры (vals [1, 1]; «неудачлив» — -1). Процентной строке («Невозможно заморозить» вместо «#% шанс…»,
+                        # чьего числа каталог не знает) единица не годится — её, как прежде, не считаем
+                        put(sid, sign, src, text, key)
                     continue
                 if field == 'ids':
                     # scale — у строки из двух чисел («Добавляет от 3 до 9 урона») в стат идёт их среднее
-                    put(sid, sign * values[n] * table[sid].get('scale', 1), src, text, key)
+                    put(sid, v * table[sid].get('scale', 1), src, text, key)
                 else:
                     # Строка меняет саму вещь: она уже внутри числа из блока свойств. Запоминаем её
                     # отдельно — чтобы снять вклад вставки (bare): проценты складываются с процентами
                     # аффиксов, числа — с базой. Процентная строка — «#%», у турецкого клиента «%#».
                     bucket = local.setdefault(sid, {'pct': 0, 'flat': 0, 'rune_pct': 0, 'rune_flat': 0})
                     pct = '#%' in shape or '%#' in shape
-                    bucket[('rune_' if src == 'rune' else '') + ('pct' if pct else 'flat')] += sign * values[n]
+                    bucket[('rune_' if src == 'rune' else '') + ('pct' if pct else 'flat')] += v
         return hit
 
     for m in item.get('mods') or []:
@@ -275,11 +432,18 @@ def passport(cat, item):
     # число самой вещи у стата с пометкой granted («Уровень дарованного умения»), как её свойство
     granted = [sid for sid, s in table.items() if s.get('granted')]
     if granted:
-        import gamedata
         level = gamedata.grant_level(cat, item)
         if level:
             for sid in granted:
                 put(sid, level, 'property', None)
+    rec = weapondmg.of_item(cat, item, pack.get('props') or {}, arm_adds, adds, props.get('quality')) if arm else None
+    if rec:
+        for sid, (value, mine, rune) in weapondmg.values(cat, item, rec).items():
+            if value:
+                put(sid, value, 'property', None)
+            if mine or rune:
+                # сколько урона строки прибавляют белой базе — как «числа» у брони: ими меряют одну строку против другой
+                local[sid] = {'pct': 0, 'flat': mine, 'rune_pct': 0, 'rune_flat': rune}
     for sid, s in table.items():
         if s.get('prop') in props:
             put(sid, props[s['prop']], 'property', None)
@@ -294,6 +458,8 @@ def passport(cat, item):
     if above:
         out['above'] = above
         restat(out, out['stats'])
+    if rec:
+        out[weapondmg.KEY] = rec
     if kinds:
         out['kinds'] = kinds        # вид свойства в скобках, как пишет клиент: качество от катализатора — {quality: «…»}
     return out
@@ -349,11 +515,13 @@ def bare(p):
     до того, как их потратят.
 
     Число из блока свойств игра считает так: (база + числа) × (1 + проценты) × (1 + качество); проценты
-    аффиксов и вставок складываются между собой. Вклад вставки снимается обратным счётом.
+    аффиксов и вставок складываются между собой. Вклад вставки снимается обратным счётом. Урон оружия — по его записи
+    (weapondmg.bare).
     """
     if not p:
         return p
     quality = 1 + (p.get('props') or {}).get('quality', 0) / 100.0
+    arm = weapondmg.bare(p.get(weapondmg.KEY))
     parts = {}
     for sid, ps in (p.get('parts') or {}).items():
         loc = (p.get('local') or {}).get(sid) or {}
@@ -361,7 +529,9 @@ def bare(p):
         for part in ps:
             if part['src'] == 'rune':
                 continue
-            if part['src'] == 'property' and (loc.get('rune_pct') or loc.get('rune_flat')):
+            if part['src'] == 'property' and arm and sid in arm['stats']:
+                part = dict(part, v=weapondmg.shown(arm, arm['stats'][sid]))
+            elif part['src'] == 'property' and (loc.get('rune_pct') or loc.get('rune_flat')):
                 core = part['v'] / (1 + (loc['pct'] + loc['rune_pct']) / 100.0) / quality - loc['rune_flat']
                 part = dict(part, v=_number(round(max(0.0, core) * (1 + loc['pct'] / 100.0) * quality)))
             keep.append(part)
@@ -369,6 +539,8 @@ def bare(p):
             parts[sid] = keep
     out = dict(p, parts=parts, stats={sid: _number(sum(x['v'] for x in ps)) for sid, ps in parts.items()},
                layered=[x for x in p.get('layered') or () if x['src'] != 'rune'])
+    if arm:
+        out[weapondmg.KEY] = arm
     restat(out, out['stats'])
     return out
 
@@ -474,7 +646,10 @@ def rune_parts(cat, item):
                 pos = 0
                 for key in lines:
                     n = len(key.split())
-                    by_line.setdefault(key, []).append((tuple(vals[pos:pos + n]), a['name'], len(lines)))
+                    nums = vals[pos:pos + n]
+                    if gamedata.way(cat, key) < 0:
+                        nums = [abs(x) for x in nums]       # в строке предмета — без минуса: увеличение или уменьшение — словом
+                    by_line.setdefault(key, []).append((tuple(nums), a['name'], len(lines)))
                     pos += n
         cache[(cls, tags)] = by_line
     by_line = cache[(cls, tags)]
@@ -487,6 +662,12 @@ def rune_parts(cat, item):
             keys = [k for k, _sign in idx.get(norm(shape)) or ()]
             cands = [c for k in keys for c in by_line.get(k, ()) if len(c[0]) == len(values)]
             found = _splits(tuple(values), cands, max(sockets, 1)) if values else []
+            if not values:
+                # своего числа в строке нет, только числа самого текста («+1 к броне за единицу силы»): они же — числа
+                # вставки в каталоге (по её английскому тексту); на ином языке чисел в тексте бывает и больше («힘 1당 방어도 +1»)
+                told = {_told(x) for x in RE_PLACE.findall(shape) if x != '#'}
+                cands = sorted({c for k in keys for c in by_line.get(k, ()) if told and all(abs(x) in told for x in c[0])})
+                found = [(c,) for c in cands]
             if not found:
                 out.append({'mod': i, 'line': j, 'vals': tuple(values), 'name': None, 'sure': False, 'exact': False,
                             'kin': None, 'whole': 1})
@@ -520,24 +701,90 @@ def _line_signs(cat):
     return got
 
 
-def game_line(cat, key, v, lang):
-    """Строка игры key с числом v на языке lang — как её пишет игра, без диапазона («50% увеличение урона от чар», «На 54%
-    больше урона от чар», отрицательное — вариантом «меньше», если он есть): своя строка языка у любого ключа свойства
-    (gamedata.prop_keys), нет — английская, нет и её — None. Строка одного числа."""
+def game_phrase(cat, key, lang, below=False, nums=None, own=False):
+    """Фраза, которой игра пишет строку key на языке lang: (фраза с «#» на местах чисел, эти места по свойствам ключа — places,
+    минус сказан словами?) — своя строка языка у любого ключа свойства (gamedata.prop_keys), нет — английская (own — только
+    своя), нет и её — None. below — число отрицательное: фраза «меньше» (less слоя); у строки её нет — обычная, и минус пишет
+    само число.
+
+    nums — числа свойств ключа (число, (от, до) или None — не знаем): фраза — та, что говорит именно их. Написаний у строки
+    бывает несколько, и первым на ином языке стоит то, где число сказано словами: «весь заблокированный урон — маной» (100%),
+    «на одно проклятие меньше» (−1), «заряжает дополнительный болт» (1). Оно годится только своему числу, и его игра так и
+    пишет."""
     import gamedata
-    for code in (lang, 'en'):
-        stats = ((cat.get('lang') or {}).get(code) or {}).get('stats') or {}
-        shapes = next((stats[k] for k in gamedata.prop_keys(cat, key) if stats.get(k)), None)
-        if shapes:
-            break
-    else:
+    for code in ((lang,) if own else (lang, 'en')):
+        pack = (cat.get('lang') or {}).get(code) or {}
+        mine = next((k for k in gamedata.prop_keys(cat, key) if (pack.get('stats') or {}).get(k)), None)
+        if not mine:
+            continue
+        every, less = pack['stats'][mine], (pack.get('less') or {}).get(mine) or []
+
+        def rank(text):
+            """Порядок фраз: без чужого числа словами, со своим знаком, без неназванного числа, та, что программа узнаёт на
+            копии вещи (в stats; одно лишь less — написание прежних данных), со своим числом словами."""
+            wrong = unsaid = worded = 0
+            spots = places(cat, code, mine, text)
+            for spot, x in zip(spots, nums or ()):
+                if x is None:
+                    continue
+                ends = set(x) if isinstance(x, (list, tuple)) else {x}
+                if isinstance(spot, str):
+                    wrong, worded = wrong + (ends != {_told(spot)}), worded + (ends == {_told(spot)})
+                elif '#' not in text and len(spots) == 1 and ends == {1}:
+                    worded += 1             # «дополнительный снаряд» — единица (places такую фразу не записывает)
+                elif spot is None or spot >= text.count('#'):
+                    unsaid += 1
+            return wrong, (text in less) != below, unsaid, text not in every, -worded
+        text = min(less + every if below else every, key=rank)
+        return text, places(cat, code, mine, text), below and text in less
+    return None
+
+
+def write_line(cat, key, nums, lang, say=None, own=False):
+    """Строка игры key с числами её свойств nums (по порядку ключа: число, (от, до) или None — не знаем) на языке lang — какой
+    её пишет игра: (текст, форма, числа). Числа nums — какими их держит каталог в памяти: у «меньше — лучше» — размер
+    уменьшения (gamedata.way). Форма и числа — какими эту строку отдаёт её же копия (itemcopy.stat_line, own_line):
+    прочитанная обратно (read_line), она даёт те же числа с тем же знаком; у диапазона число — ближнее к нулю.
+
+    Минус — словами игры («25% уменьшение …»), а нет у строки таких слов — у самого числа («-20% к сопротивлению …»); «+» —
+    там, где его пишет игра (_line_signs). say(от, до) — как писать число (иначе «20» и «20–30»); у минуса словами — уже без
+    знака. own — только на языке lang (вещь скопирована на нём), иначе, если на нём строки нет, — по-английски. Строки нет
+    или на её «#» числа не хватает — None."""
+    import gamedata
+    spans = [x if x is None else gamedata.said_span(cat, gid, *(x if isinstance(x, (list, tuple)) else (x, x)))
+             for gid, x in zip(key.split(), nums)]
+    ends = [v for x in spans if x is not None for v in x]
+    got = game_phrase(cat, key, lang, bool(ends) and max(ends) <= 0 and min(ends) < 0, spans, own)
+    if got is None:
         return None
-    neg = v < 0 and len(shapes) > 1
-    num = abs(v) if neg else v
-    text = '%g' % num
-    if not neg and num > 0 and _line_signs(cat).get(key) and not shapes[0].lstrip().startswith('+'):
-        text = '+' + text
-    return (shapes[1] if neg else shapes[0]).replace('#', text, 1)
+    phrase, spots, less = got
+    at = {spot: x for spot, x in zip(spots, spans) if isinstance(spot, int) and x is not None}
+    text, *rest = phrase.split('#')
+    shape, values = text, []
+    for n, piece in enumerate(rest):
+        if n not in at:
+            return None
+        lo, hi = (abs(v) for v in at[n]) if less else at[n]
+        num = say(lo, hi) if say else '%g' % lo if lo == hi else '%g–%g' % tuple(sorted((lo, hi)))
+        sign = ''
+        if num.startswith('-'):
+            sign, num = '-', num[1:]
+            if text.endswith('+'):      # «+» стоит в самой фразе
+                text, shape = text[:-1], shape[:-1]
+        elif n == spots[0] and not less and hi > 0 and _line_signs(cat).get(key) and not text.endswith(('+', '-')):
+            sign = '+'
+        text += sign + num + piece
+        shape += sign + '#' + piece
+        values.append(float(min(abs(lo), abs(hi))))
+    return text, shape, values
+
+
+def game_line(cat, key, v, lang):
+    """Строка игры key с числом v на языке lang — как её пишет игра («50% увеличение урона от чар», «На 54% больше урона от
+    чар», отрицательное — фразой «меньше», если она есть): текст write_line, нет его — None. v — число, у строки нескольких —
+    список чисел по её свойствам; (от, до) — диапазон."""
+    got = write_line(cat, key, v if isinstance(v, list) else [v], lang)
+    return got and got[0]
 
 
 def game_parts(cat, parts, lang):

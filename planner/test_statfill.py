@@ -257,13 +257,18 @@ class BoundTest(unittest.TestCase):
         С 2026-12-19 строки свойств — и строки очернения (gamedata.affix_lines): к 24 строкам семейств пришли ещё 10 —
         всего 34, и все они пишутся тем же вторым видом. Тот же день — монеты Просперо Убийцы в каталоге (семейства домена
         игры 40): к строкам семейств пришли ещё 14 («Длительность яда на #% больше», «Каскадные чары с #% шансом…»; строки
-        самой игры, «Сгустки можно собрать с на #%…» — тоже) — 38 и 48 с очернением, все тем же вторым видом."""
+        самой игры, «Сгустки можно собрать с на #%…» — тоже) — 38 и 48 с очернением, все тем же вторым видом. 2026-12-22
+        ушла строка очернения «Вызываемые чары наносят увеличенный на #% урон»: игра 1.0 такого свойства не даёт (на страницах
+        весов стоял прежний id), её место заняла «Invocated Spells deal #% more Damage» — множитель с условием, он среди строк
+        свойств не стоит (gamedata.affix_lines) — 47. С того же дня страницы весов есть у всех классов, что показывает poe2db (52
+        вместо 20): со строками их очернения («Создающие расселины умения с #% шансом…», «Атаки снарядами с #% шансом…») — 52."""
         cat = self.cat
         self.families(cat)
         self.assertEqual(len(self.bound()), 38)
         self.world(cat)
         after = self.bound()
-        self.assertEqual(len(after), 48)
+        self.assertEqual(len(after), 52)
+        self.assertNotIn('damage_+%_with_invocated_spells', after)
         for k in after:
             pct = '#%' in gamedata.line_text(self.cat, k)
             low = self.shown(k, 'ru', gamedata.inline_from('15%' if pct else '15'))
@@ -355,13 +360,13 @@ class PercentSpaceTest(unittest.TestCase):
                     if (gamedata.line_text(self.cat, k, 'fr') or '').startswith(start))
 
     def test_three_french_lines(self):
-        bleed = self.fr('Augmente la durée des saignements vous affectant de # %')
+        bleed = self.fr('Réduit la durée des saignements vous affectant de # %')       # «меньше — лучше»: зовётся уменьшением
         proj = self.fr('Augmente les dégâts des projectiles de # % si ')
         rest = self.fr('Les vestiges peuvent être récupérés # % plus loin')
         tail = ' si vous avez infligé des dégâts instantanés en mêlée dans les huit dernières secondes.'
-        cases = [(bleed, gamedata.inline_from('15%'), 'Augmente la durée des saignements vous affectant de pas moins de 15%.'),
-                 (bleed, gamedata.inline_up_to('7%'), 'Augmente la durée des saignements vous affectant de pas plus de 7%.'),
-                 (bleed, '15%', 'Augmente la durée des saignements vous affectant de 15%.'),
+        cases = [(bleed, gamedata.inline_from('15%'), 'Réduit la durée des saignements vous affectant de pas moins de 15%.'),
+                 (bleed, gamedata.inline_up_to('7%'), 'Réduit la durée des saignements vous affectant de pas plus de 7%.'),
+                 (bleed, '15%', 'Réduit la durée des saignements vous affectant de 15%.'),
                  (proj, gamedata.inline_from('15%'), 'Augmente les dégâts des projectiles de pas moins de 15%' + tail),
                  (proj, gamedata.inline_up_to('7%'), 'Augmente les dégâts des projectiles de pas plus de 7%' + tail),
                  (proj, '15%', 'Augmente les dégâts des projectiles de 15%' + tail),

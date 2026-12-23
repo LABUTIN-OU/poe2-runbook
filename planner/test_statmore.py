@@ -22,6 +22,8 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import buildplan  # noqa: E402
+import craftdesk  # noqa: E402
+import craftplan  # noqa: E402
 import gamedata  # noqa: E402
 import heromodel  # noqa: E402
 import herostats  # noqa: E402
@@ -324,6 +326,24 @@ class MoreTest(unittest.TestCase):
         self.assertEqual(tot(itemstats.passport(base, staff(['50% увеличение урона от чар (rune)']))), 849)
         row = next(r for r in itemstats.view(base, staff())['rows'] if r['id'] == 'own_caster_damage')
         self.assertEqual([(x['v'], x.get('line'), x.get('more')) for x in row['parts']], [(77, 'На 77% больше урона от чар', True)])
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_lord_prefix_of_a_wand_multiplies_1_0(self):
+        """Очернённый гибрид Аманаму жезла («на 33–37% больше урона от чар», «55–64% увеличение урона приспешников»),
+        поставленный на предмет «Крафтом» (craftdesk.with_rec — запись страницы весов, середина ступени): в стат идёт
+        множителем — с рунами 100% (100 + 100) × 1,35 − 100 = 170. До 22.12.2026 на странице стояло прежнее «увеличение
+        55–64%» — оно складывалось: 159,5."""
+        base, _ = gamedata.with_stats(current(), [dict(AUTHOR)], ['own_caster_damage'])
+        page = craftplan.page_of(base, craftplan.Game(base).base('Withered Wand'))
+        rec = next(r for r in page['desecrated'] if WAND in [s[0] for s in r['st']])
+        self.assertEqual(rec['st'], [['minion_damage_+%', 55, 64], [WAND, 33, 37]])
+        text = item_text('Жезлы', 'Редкий', 'Проба', 'Увядший жезл', ilvl=80, extra=[['100% увеличение урона от чар (rune)']],
+                         mods=['{ Суффикс "Проба" (Уровень: 1) }\n+7(5-8) к интеллекту'])
+        bare = itemcopy.identify(base, itemcopy.parse(text))
+        got = itemstats.passport(base, craftdesk.with_rec(base, bare, rec))
+        self.assertEqual(itemstats.passport(base, bare)['stats']['own_caster_damage'], 100)
+        self.assertEqual([(x['layer'], x['v']) for x in got['layered'] if x['stat'] == 'own_caster_damage'], [('more', 35)])
+        self.assertEqual(got['stats']['own_caster_damage'], 170)
 
     def test_refused_with_a_flat_line(self):
         """Строка-множитель в стате со строкой без процентов — отказ словами; «от # до #» — прежний отказ числа чисел;

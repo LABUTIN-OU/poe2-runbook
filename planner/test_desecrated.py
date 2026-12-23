@@ -21,9 +21,11 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import buildplan  # noqa: E402
+import craftplan  # noqa: E402
 import gamedata  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
+import pinned  # noqa: E402
 
 REAL = Path(HERE).parent / 'catalog' / 'data'
 
@@ -125,6 +127,73 @@ class RealTest(unittest.TestCase):
             self.assertEqual(problems, [])
             p = itemstats.passport(cat, itemcopy.parse(text))
             self.assertEqual(p['stats'].get('own_levels'), want, lines)
+
+
+COST, INVOCATED = 'abyss_mod_spell_damage_+%_final_with_spells_that_cost_life', 'abyss_mod_damage_+%_final_with_invocated_spells'
+WAND_MORE = 'wand_mod_all_spell_damage_+%_final'
+# страница весов → новое свойство игры 1.0: владыка и числа
+NEW = {
+    'Foci': {'AbyssModFocusKurgalPrefixInvocationMoreSpellDamage': ('kurgal', [[INVOCATED, 17, 25]])},
+    'Staves': {'AbyssModStaffAmanamuPrefixMoreSpellDamageWithSpellsThatCostLife': ('amanamu', [[COST, 71, 81]])},
+    'Wands': {'AbyssModWandAmanamuPrefixMoreSpellDamageWithSpellsThatCostLife': ('amanamu', [[COST, 43, 49]]),
+              'AbyssModWandAmanamuPrefixHybridMoreSpellAndIncreasedMinionDamage': (
+                  'amanamu', [['minion_damage_+%', 55, 64], [WAND_MORE, 33, 37]]),
+              'AbyssModWandKurgalPrefixInvocatedMoreSpellDamage': ('kurgal', [[INVOCATED, 45, 55]])}}
+# прежние свойства с теми же именем, уровнем и группами: в таблице игры остались, веса у них 0 — игра их не даёт
+OLD = ('AbyssModFocusKurgalPrefixInvocationSpellDamage', 'AbyssModStaffAmanamuPrefixSpellDamageWithSpellsThatCostLife',
+       'AbyssModWandAmanamuPrefixSpellDamageWithSpellsThatCostLife', 'AbyssModWandAmanamuPrefixHybridSpellAndMinionDamage',
+       'AbyssModWandKurgalPrefixInvocatedSpellDamage')
+
+
+@unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+class CastersTest(unittest.TestCase):
+    """Пять очернённых префиксов фокуса, посоха и жезла игры 1.0 — «на N% больше», а не «N% увеличение». До 22.12.2026 на
+    страницах весов стояли прежние свойства (жезл: «74–89% увеличение урона чар, стоящих здоровья» вместо «на 43–49%
+    больше»): копия предмета с новым свойством своей строки не находила, а «Крафт» и «Возможные свойства» показывали то,
+    чего игра не даёт. Числа — данных 1.0.0.5."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = gamedata.load(str(REAL))
+
+    def test_pages_have_what_the_game_gives(self):
+        pages = self.cat['craft']['pages']
+        for slug, want in NEW.items():
+            rows = {r['id']: r for r in pages[slug]['desecrated']}
+            self.assertEqual({i: (rows[i]['lord'], rows[i]['st']) for i in want if i in rows}, want, slug)
+        self.assertEqual([(slug, r['id']) for slug, p in pages.items() for r in p['desecrated'] if r['id'] in OLD], [])
+
+    def test_more_is_not_offered_as_increased(self):
+        """Строки «увеличение» прежних свойств среди строк свойств больше нет — ни стату плана, ни списку; новые: гибрид
+        жезла — множитель той же строки, что у обычного префикса; строка с условием — «more» и в текст, и по id, но без
+        хвоста «_+%_final» программа множителем её не считает — и «увеличением» тоже (её нет среди строк свойств)."""
+        lines = gamedata.affix_lines(self.cat)
+        for key in ('spell_damage_+%_with_spells_that_cost_life', 'damage_+%_with_invocated_spells', COST, INVOCATED):
+            self.assertNotIn(key, lines)
+        for key in (COST, INVOCATED, WAND_MORE):
+            self.assertIn('more', gamedata.line_text(self.cat, key, 'en').split(), key)
+        self.assertIn(WAND_MORE, lines)
+        self.assertTrue(gamedata.is_more(WAND_MORE))
+
+    def test_copied_item_finds_its_property(self):
+        """Копия предмета с новым свойством: программа узнаёт его на странице весов — id игры, очернённое."""
+        def ids(cls, base, *lines):
+            text = '\n--------\n'.join(['Item Class: %s\nRarity: Rare\nDoom Song\n%s' % (cls, base), 'Item Level: 82', '\n'.join(lines)]) + '\n'
+            item = itemcopy.identify(self.cat, itemcopy.parse(text))
+            return [(m['id'], m['how']) for m in craftplan.copied_item(self.cat, item)['mods']]
+        lord = '{ Desecrated Prefix Modifier "%s" (Tier: 1) }'
+        cost, invocated = '%s%% more Spell Damage with Spells that cost Life', 'Invocated Spells deal %s%% more Damage'
+        self.assertEqual(ids('Wands', 'Withered Wand', lord % "Amanamu's", cost % '46(43-49)'),
+                         [('AbyssModWandAmanamuPrefixMoreSpellDamageWithSpellsThatCostLife', 'desecrated')])
+        self.assertEqual(ids('Wands', 'Withered Wand', lord % "Kurgal's", invocated % '50(45-55)'),
+                         [('AbyssModWandKurgalPrefixInvocatedMoreSpellDamage', 'desecrated')])
+        self.assertEqual(ids('Wands', 'Withered Wand', lord % "Amanamu's", '35(33-37)% more Spell Damage',
+                             'Minions deal 60(55-64)% increased Damage'),
+                         [('AbyssModWandAmanamuPrefixHybridMoreSpellAndIncreasedMinionDamage', 'desecrated')])
+        self.assertEqual(ids('Staves', 'Ashen Staff', lord % "Amanamu's", cost % '75(71-81)'),
+                         [('AbyssModStaffAmanamuPrefixMoreSpellDamageWithSpellsThatCostLife', 'desecrated')])
+        self.assertEqual(ids('Foci', 'Twig Focus', lord % "Kurgal's", invocated % '20(17-25)'),
+                         [('AbyssModFocusKurgalPrefixInvocationMoreSpellDamage', 'desecrated')])
 
 
 if __name__ == '__main__':

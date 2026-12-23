@@ -681,6 +681,32 @@ class AppFlaskTest(unittest.TestCase):
             self.assertTrue(app.wear({'forget': 'charms/1'}))
         self.assertNotIn('charms/1', app.run.worn)
 
+    def test_weaker_of_two_charms_outside_the_plan(self):
+        """Обе ячейки заняты оберегами не из плана: окно встаёт на ту, где новый даёт больше (слабее надетый), — в каком
+        порядке их ни надели; обе ячейки остаются на выбор."""
+        app = self.start()
+        ru = app.catalog['lang']['ru']['bases']
+        other = lambda text, base: text.replace('Тающий оберег', ru[base])       # noqa: E731
+        strong, weak = other(THAWING_160, 'Ruby Charm'), other(THAWING_98, 'Sapphire Charm')
+        for n, pair in enumerate(((strong, weak), (weak, strong))):
+            ts = 1000.0 * (n + 1)
+            self.copy(app, BELT_2, ts)
+            self.wear(app)
+            for k in ('charms/1', 'charms/2'):
+                if k in app.run.worn:
+                    with app.cond:
+                        self.assertTrue(app.wear({'forget': k}))
+            for i, text in enumerate(pair):
+                cp = self.copy(app, text, ts + 100 * (i + 1))
+                self.assertEqual((cp['pick'], cp['answer']['kind']), ('charm:%d' % (i + 1), 'notbetter'))     # в плане такого нет
+                self.assertTrue(self.wear(app))
+            cp = self.copy(app, THAWING_160, ts + 500)
+            rows = {r['row']: r['verdict'] for r in cp['rows']}
+            weak_row = 'charm:%d' % (2 - n)
+            self.assertEqual(sorted(rows), ['charm:1', 'charm:2'])
+            self.assertEqual([r for r, v in rows.items() if v == 'better'], [weak_row])
+            self.assertEqual((cp['pick'], cp['answer']['kind']), (weak_row, 'wear'))
+
     def test_group_goal_and_named_charm_on_the_page(self):
         """Пункт 4 на программе: цель «Обереги (Charm)» к «Клирфелл» и «Тающий оберег» к «Грельвуд», надеты Тающий (ячейка 1)
         и Серебряный (ячейка 2) — на «Игре» закрыты обе цели."""

@@ -920,7 +920,7 @@ class DrawTest(PathCase):
         for m in pool:
             st0 = [x for x in m.get('st') or () if x[1] is not None and x[2] is not None]
             for _ in range(20):
-                x = craftpath.roll(rng, m)
+                x = craftpath.roll(rng, m, self.cat)
                 if len(st0) != 1:
                     self.assertIsNone(x)
                     continue
@@ -933,6 +933,21 @@ class DrawTest(PathCase):
             self.assertEqual(len(opts), 3)
             fams = [set(m.get('fams') or ()) for m in opts]
             self.assertFalse(any(a & b for i, a in enumerate(fams) for b in fams[i + 1:]))
+
+    def test_a_roll_is_a_number_the_game_rolls(self):
+        """Число строки, которое игра пересчитывает (похищение «5–5.9%» — это 500–590 сотых процента), бросается её шагом —
+        91 число, а не «5 или 6» и не любая дробь; трети ступени — по этим же броскам. Строка без пересчёта — целые."""
+        rec = {'st': [['base_mana_leech_from_physical_attack_damage_permyriad', 5, 5.9]]}
+        rng = random.Random(7)
+        got = Counter(craftpath.roll(rng, rec, self.cat) for _ in range(9100))
+        self.assertEqual(sorted(got), [round(5 + n / 100.0, 2) for n in range(91)])
+        self.assertLess(max(got.values()), 160)             # поровну: в среднем по 100
+        self.assertEqual([craftpath._third(rec, x, self.cat) for x in (5, 5.3, 5.31, 5.6, 5.61, 5.9, None)], [0, 0, 1, 1, 2, 2, 1])
+        self.assertEqual([craftpath._third_val(rec, t, self.cat) for t in range(3)], [5.15, 5.45, 5.75])
+        life = {'st': [['base_maximum_life', 10, 14]]}
+        self.assertEqual(sorted({craftpath.roll(rng, life, self.cat) for _ in range(200)}), [10, 11, 12, 13, 14])
+        self.assertEqual([craftpath._third(life, x, self.cat) for x in range(10, 15)], [0, 0, 1, 1, 2])
+        self.assertEqual([craftpath._third_val(life, t, self.cat) for t in range(3)], [10, 12, 14])
 
     def test_plain_white_one_count(self):
         """Белая база без своих строк — один счёт на (слот, база, уровень предмета): найденная белая с иной подписью

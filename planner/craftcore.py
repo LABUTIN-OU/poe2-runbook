@@ -32,6 +32,7 @@ T1 и у разных семейств — по числу): тир на мес�
 import copy
 import itertools
 
+import basepick
 import buildstage
 import craftdesk
 import craftplan
@@ -39,8 +40,10 @@ import gamedata
 import herostats
 import itemcopy
 import itemstats
+import weapondmg
 
 EPS = 1e-9
+NODES = 400000                             # шагов перебора раздачи средств нуждам (Core.split)
 SIDES = ('P', 'S')
 ORDER = {1: 'need', 2: 'reserve', 3: 'late'}
 STAGES = {'normal': ('cheap',), 'magic': ('cheap', 'once', 'dear'), 'rare': ('once', 'dear')}
@@ -381,7 +384,7 @@ class Core:
         if got is not None and got[0] is item:
             return got[1]
         thing = craftplan.copied_item(self.cat, item)
-        base = self.game.base(thing['base']) if thing else None
+        base = self.game.base_of(thing)
         page = craftplan.page_of(self.cat, base) if base else None
         out = (thing, page, craftplan.state(self.game, thing, page)) if page else None
         self._parts[id(item)] = (item, out)
@@ -447,11 +450,12 @@ class Core:
 
     def essences(self, item, page, st):
         """Сущности, которые встанут на этот синий (или белый — после Сферы превращения) предмет: у каждого рода —
-        старшая из тех, что герою падают и по уровню героя годятся (ступень средства — старшая из падающих)."""
+        старшая из тех, что герою падают и по уровню героя годятся (ступень средства — старшая из падающих). Сущности, чей исход
+        здесь — один из нескольких, нет: шаг сущностью — «наверняка» (craftplan.sure_essences)."""
         k = self.rule.get('heroLevel') or 0.8
         top = {}
-        for x in page.get('essence') or ():
-            if x.get('removes') or x.get('alloy') or not self.d.falls(x.get('essence')) or st['taken'] & set(x.get('fams') or ()):
+        for x in craftplan.sure_essences(page, st['taken']):
+            if x.get('removes') or x.get('alloy') or not self.d.falls(x.get('essence')):
                 continue
             if self.d.level and int(x['lvl'] * k) > self.d.level:
                 continue
@@ -594,13 +598,14 @@ class Core:
             new['mods'] = mods
         return new
 
-    def white(self, base_en, ilvl, lang='ru'):
-        """Белый предмет базы base_en уровня ilvl, как его пишет клиент (Ctrl+Alt+C): собственное свойство — НИЖНИМ числом
+    def white(self, base, ilvl, lang='ru'):
+        """Белый предмет базы base (запись каталога или английское название) уровня ilvl, как его пишет клиент (Ctrl+Alt+C):
+        собственное свойство — НИЖНИМ числом
         броска (задание 22, п. 3.5: условие «база лучше надетого» обязано быть правдой для любого предмета базы; серединой
         выходило ложное «наверняка» — надетое 21%, новое «25%» при броске 20–30). None — текста не написать."""
-        base = self.game.base(base_en)
+        base = self.game.base(base) if isinstance(base, str) else base
         pack = (self.cat.get('lang') or {}).get(lang) or {}
-        name = (pack.get('bases') or {}).get(base_en)
+        name = (pack.get('bases') or {}).get((base or {}).get('name'))
         cls = next((w for w, cid in (pack.get('classes') or {}).items() if cid == (base or {}).get('class')), None)
         if not base or not name or not cls:
             return None
@@ -608,21 +613,18 @@ class Core:
         # свойства базы, которых нет в выгрузке каталога (дух скипетров), — ручным фактом правил крафта (baseProps)
         own_props = dict(base.get('props') or {}, **((self.rule.get('baseProps') or {}).get(base.get('class')) or {}))
         lines = ['%s: %s' % (props[p], v) for p, v in own_props.items() if p in props and v]
+        lines += weapondmg.lines(pack.get('props') or {}, weapondmg.white_of(base))      # урон оружия и скорость атаки базы
         own = []
         for mid in base.get('implicits') or ():
             rec = (self.cat.get('implicits') or {}).get(mid) or {}
+            vals = dict(zip(rec.get('stats') or (), rec.get('vals') or ()))
             for key in rec.get('lines') or ():
-                spell = (pack.get('stats') or {}).get(key)
-                spell = spell[0] if isinstance(spell, list) and spell else spell
-                if not isinstance(spell, str):
+                said = itemstats.write_line(
+                    self.cat, key, [vals.get(s) or (0, 0) for s in key.split()], lang, own=True,
+                    say=lambda lo, hi: '%g(%g-%g)' % (min(lo, hi, key=abs), lo, hi) if lo != hi else '%g' % lo)
+                if said is None:
                     return None
-                vals = dict(zip(rec.get('stats') or (), rec.get('vals') or ()))
-                text = spell
-                for s in key.split():
-                    lo, hi = vals.get(s) or (0, 0)
-                    low = lo if abs(lo) <= abs(hi) else hi
-                    text = text.replace('#', '%g(%g-%g)' % (low, lo, hi) if lo != hi else '%g' % lo, 1)
-                own.append(text + ' (implicit)')
+                own.append(said[0] + ' (implicit)')
         secs = [['Класс предмета: %s' % cls, 'Редкость: Обычный', name]]
         if lines:
             secs.append(lines)
@@ -633,7 +635,8 @@ class Core:
         if item is None:
             return None
         itemcopy.identify(self.cat, item)
-        return item if item.get('base_en') == base_en else None
+        # база известна и без текста: название, а то и весь текст бывают у двух баз одни
+        return item if basepick.of_item(self.cat, item) is base else itemcopy.on_base(self.cat, item, base)
 
     # --- планка ------------------------------------------------------------------------------------------------------
 
@@ -804,6 +807,9 @@ class Core:
                 sid = self.by_slot(slot, [s for s in g['stats'] if s in touched] or g['stats'])[0]
                 place['vs'], place['tiers'] = self.tier_vs(item, m, bar, sid)
                 place['stat'] = sid
+                part = weapondmg.part_in(self.cat, sid, touched)
+                if part != sid:         # урон оружия: строку зовут её свойством, число — её (craftdesk.place_words)
+                    place['word'], place['wordV'] = part, self.d.mod_value(item, m, part)
                 place['verdict'] = 'loss' if place['vs'] == 'worse' else 'neutral' if place['vs'] == 'same' else 'asset'
             else:
                 # атрибут, на котором держится требование другого надетого, — нужное место, не потеря
@@ -1028,11 +1034,12 @@ class Core:
                 if self.d.falls(t[0]) and self.d.falls(a[0]) and (ilvl is None or max(t[1], a[1]) <= ilvl)]
 
     def steps(self, slot, key, item, bar_item, in_work, *args, **kw):
-        """Шаги предмета (_steps); у страницы с равными весами (самоцветы, page.equal) каждый шаг — с пометкой est: его
-        шанс — оценка (решение автора 2026-12-07, «Да, с пометкой»; слово — craftdesk.estimated)."""
+        """Шаги предмета (_steps); у страницы, чьи веса — оценка (самоцветы, классы без весов poe2db: craftplan.guessed),
+        каждый шаг — с пометкой est: его шанс — оценка (решение автора 2026-12-07, «Да, с пометкой»; слово —
+        craftdesk.estimated)."""
         out = self._steps(slot, key, item, bar_item, in_work, *args, **kw)
         p = self.parts(item) if out else None
-        if p and (p[1] or {}).get('equal'):
+        if p and craftplan.guessed(p[1]):
             for s in out:
                 if s.get('act') != 'emotion':
                     s['est'] = True     # у эмоции est свой: какая из нескольких строк встанет (_emotion_steps)
@@ -1635,7 +1642,7 @@ class Core:
 
     def bone_of(self, thing):
         """Кость для класса предмета (правила bones): (род — jaw | rib | collar, запись) или (None, None)."""
-        cls = (self.game.base(thing['base']) or {}).get('class')
+        cls = (self.game.base_of(thing) or {}).get('class')
         return next(((k, b) for k, b in (self.rule.get('bones') or {}).items() if cls in (b.get('classes') or ())), (None, None))
 
     def _liege_steps(self, slot, key, item, page, st, free, bar_item, in_work, kind, bone, ilvl, open_sides, host=None):
@@ -1813,7 +1820,7 @@ class Core:
             return [(n, lvl) for n, lvl in (rule.get('grades') or {}).get(act) or ()]
         if act == 'bone':
             bone = next((b for b in (rule.get('bones') or {}).values()
-                         if (self.game.base(thing['base']) or {}).get('class') in (b.get('classes') or ())), None)
+                         if (self.game.base_of(thing) or {}).get('class') in (b.get('classes') or ())), None)
             if not bone:
                 return []
             limits = rule.get('boneLimits') or {}
@@ -1842,7 +1849,7 @@ class Core:
         thing, page, st = p
         ilvl = self.ilvl_of(thing)
         cat = self.cat
-        if page.get('equal'):
+        if craftplan.guessed(page):
             # веса страницы — допущение «свойства вида равновероятны» (самоцветы; решение автора 2026-12-07, «Да, с
             # пометкой»): каждый шанс шага от них зависит — «оценка»
             s['est'] = True
@@ -2134,11 +2141,10 @@ class Core:
         if sign not in self._white:
             sb = self.d.slot_base(slot)
             worn = self.worn_of(key)
-            base_en = None
+            base = None
             if sb and not (named and not (sb['fact'] or sb['named'])):
-                base_en = ((sb['base'] or {}).get('name') if (sb['fact'] or sb['named'])
-                           else (worn or {}).get('base_en') or (sb['base'] or {}).get('name'))
-            self._white[sign] = self.white(base_en, self.d.ilvl) if base_en else None
+                base = sb['base'] if (sb['fact'] or sb['named']) else basepick.of_item(self.cat, worn) or sb['base']
+            self._white[sign] = self.white(base, self.d.ilvl) if base else None
         return self._white[sign]
 
     def slot_clean(self, slot, key, named=False):
@@ -2260,7 +2266,7 @@ class Core:
         like, _same, _span = d.like_for_like(self.worn_of(key), slot)
         if like is None:
             sb = d.slot_base(slot)
-            like = self.white(sb['base']['name'], d.ilvl) if sb and sb.get('base') else None
+            like = self.white(sb['base'], d.ilvl) if sb and sb.get('base') else None
         return like
 
     def need_item(self, r, sid):
@@ -2320,7 +2326,12 @@ class Core:
         раскладов: больше закрыто целиком → у закрытых меньше потеря билда (price_d) → меньше гнёзд → меньше средств;
         потом незакрываемые подтягивают остатки без цены. Средство с ценой — только закрытой нужде; потерю другого стата с
         пределом покрывает только его запас и бросок своего свойства новой базы. allowed — номера годных средств (None —
-        все). ({стат: [номер средства]}, {стат: нехватка после}, ключ)."""
+        все). ({стат: [номер средства]}, {стат: нехватка после}, ключ).
+
+        Одиннадцать средств на четыре нужды — миллионы раскладов, поэтому ветвь не идёт дальше, когда ответ это изменить не
+        может: ключ уже хуже найденного (worse), потерю стата с пределом нечем покрыть (ruined), до такой же раздачи перебор уже
+        доходил не хуже (known). Из равных раскладов остаётся тот же, первый. NODES — предел шагов на случай редкого набора:
+        дальше — лучший из найденных."""
         tot, caps = self.d.totals()
         needs = self.d.by_build(list(lacks))
         idx = [i for i in range(len(res)) if (allowed is None or i in allowed) and any(s in res[i]['opts'] for s in needs)]
@@ -2332,15 +2343,48 @@ class Core:
         orbs = {s: 0 for s in needs}       # задание 38: гнёзда, добавленные Сферой астромантии
         cnt = {s: 0 for s in needs}
         loss, room, pick, tail = {}, {}, {}, {}
+        roomy, bar = {}, {}                # сколько запаса свойств ещё принесут средства с номера n; чьё место ещё решает им
         for n in range(len(idx) - 1, -1, -1):
+            r = res[idx[n]]
             for s in needs:
-                tail[(n, s)] = tail.get((n + 1, s), 0) + ((res[idx[n]]['opts'].get(s) or {}).get('gain') or 0)
+                tail[(n, s)] = tail.get((n + 1, s), 0) + ((r['opts'].get(s) or {}).get('gain') or 0)
+            for x in caps:
+                roomy[(n, x)] = roomy.get((n + 1, x), 0) + max([hi - lo for s in needs if s in r['opts']
+                                                                for lo, hi in [r['opts'][s]['room'].get(x) or (0, 0)]] or [0])
+            bar[n] = bar.get(n + 1, frozenset()) | {r['key'] if r['kind'] == 'new' else ('new', r['key'])}
+        seen, steps = {}, [0]
 
-        def spare(s):
-            return max(0, (tot.get(s) or 0) + got.get(s, 0) - caps[s])
+        def spare(s, more=0):
+            return max(0, (tot.get(s) or 0) + got.get(s, 0) + more - caps[s])
+
+        def worse(n, cost, priced):
+            # нужде не хватит и всех оставшихся средств — она останется открытой; цена только растёт
+            left = sum(lacks[s] for s in needs if got[s] + tail.get((n, s), 0) + 2 * EPS < lacks[s])
+            return (round(left, 2), round(cost, 3), priced) > best['key'][:3]
+
+        def ruined(n):
+            return any(v > EPS and s in caps and
+                       v - spare(s, tail.get((n, s), 0)) > room.get(s, 0) + roomy.get((n, s), 0) + 2 * EPS for s, v in loss.items())
+
+        def known(n, cost, worn_at, news, priced):
+            # то же роздано тем же нуждам, те же места заняты: дальше расклады одни и те же, а начало было не хуже
+            sign = (n, tuple(round(got[s], 6) for s in needs), tuple(paid[s] > 0 for s in needs),
+                    frozenset(x for x in worn_at if x in bar[n]),
+                    tuple(sorted((x, round(v, 6)) for x, v in loss.items() if v > EPS)),
+                    tuple(sorted((x, round(v, 6)) for x, v in room.items() if v > EPS)))
+            mine = [x[s] for x in (orbs, sock, cnt) for s in needs] + [news]
+            was = seen.setdefault(sign, [])
+            for c, p, v in was:
+                if c < cost - 5e-4 or (c < cost + 5e-4 and (p < priced or (p == priced and all(a <= b for a, b in zip(v, mine))))):
+                    return True
+            was.append((cost, priced, mine))
+            return False
 
         def go(n, cost, worn_at, news=0, priced=0):
+            steps[0] += 1
             if any(paid[s] and got[s] + tail.get((n, s), 0) < lacks[s] for s in needs):
+                return
+            if best['key'] is not None and (steps[0] > NODES or worse(n, cost, priced)) or ruined(n):
                 return
             if n == len(idx):
                 if any(v - spare(s) > room.get(s, 0) + EPS for s, v in loss.items() if v > EPS and s in caps):
@@ -2356,6 +2400,8 @@ class Core:
                        sum(1 for s in needs if not cnt[s]), news)
                 if best['key'] is None or key < best['key']:
                     best['key'], best['pick'] = key, dict(pick)
+                return
+            if known(n, cost, worn_at, news, priced):
                 return
             i = idx[n]
             r = res[i]

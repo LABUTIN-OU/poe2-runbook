@@ -98,6 +98,57 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(mons['Metadata/Monsters/Baron/BaronBossHumanFormMap']['life'], 297)
 
 
+class SkillLinesTest(unittest.TestCase):
+    """Строки игры о росте умений (часть lines): число, которое меняет уровень камня, — на языке клиента."""
+    CSD = '''description
+\t1 shadow_life
+\t2
+\t\t1|# "Shadow Maximum Life@{0}"
+\t\t# "{0} Life"
+\tlang "Russian"
+\t1
+\t\t1|# "Максимум здоровья теней@{0}"
+description
+\t1 buff_ms
+\t1
+\t\t# "Buff lasts {0} seconds" milliseconds_to_seconds 1
+description
+\t2 low high
+\t1
+\t\t# # "Deals {0} to {1} Damage"
+description
+\t1 added_by_support
+\t1
+\t\t1|# "{0:+d} to Limit"
+description
+\t1 same_at_every_level
+\t1
+\t\t# "{0} Things"
+'''
+
+    def test_stats_that_grow(self):
+        rows = {str(n): {'stats': {'shadow_life': 100 + n, 'same_at_every_level': 3}} for n in range(1, 21)}
+        late = {str(n): {'stats': {'late': 1 if n < 21 else 2}} for n in range(1, 41)}
+        skills = {'Shroud': {'sets': [{'lv': rows}]}, 'Late': {'sets': [{'lv': late}]}, 'Sup': {'sets': [{'lv': rows}]}}
+        gems = {'a': {'type': 'active', 'skills': ['Shroud', 'Gone']}, 'b': {'type': 'active', 'skills': ['Late']}}
+        self.assertEqual(build_damage.grown_stats(skills, gems), {'shadow_life'})
+        self.assertEqual(build_damage.grown_stats(skills, {'s': {'type': 'support', 'skills': ['Sup']}}), set())
+
+    def test_lines_of_the_game(self):
+        import tempfile
+        want = {'shadow_life', 'buff_ms', 'low', 'added_by_support', 'gone'}
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(build_damage.stat_lines(tmp, want), {})         # файлов описаний нет — части нет
+            (Path(tmp) / 'dat').mkdir()
+            for name in build_damage.LINE_FILES:
+                (Path(tmp) / 'dat' / name).write_bytes(gzip.compress(self.CSD.encode('utf-16')))
+            got = build_damage.stat_lines(tmp, want)
+        # вид «имя@число» — первым; миллисекунды — в секундах; строка о двух числах и строка с «+» не годятся
+        self.assertEqual(got['en'], {'shadow_life': ['Shadow Maximum Life@#', 1], 'buff_ms': ['Buff lasts # seconds', 1000]})
+        self.assertEqual(got['ru'], {'shadow_life': ['Максимум здоровья теней@#', 1]})
+        self.assertEqual(build_damage.stat_lines(None, want), {})
+
+
 class IntoTest(unittest.TestCase):
     """Какие таблицы какой части берёт сборка каталога (build_into) — без настоящих таблиц: папки версий пусты, сам
     счёт (build) подменён и только называет, что ему дали."""

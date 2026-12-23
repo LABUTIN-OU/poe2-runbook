@@ -184,7 +184,8 @@ def fits(goal, item):
     """Отвечает ли предмет цели-предмету: «любому» — любой; группе игры («Скипетры (Sceptre)»: spec цели —
     gamedata.with_facts) — предмет этого класса и рода по данным игры, на любом языке клиента; уникальному (unique цели)
     — уникальный с этим именем на любом языке клиента (uniqueNames); названному — тот, чья база так называется или
-    одинакова с названной по данным игры (twins цели — gamedata.with_facts). Цель-монета Просперо (место «Монеты») —
+    одинакова с названной по данным игры (twins цели — gamedata.with_facts), но не другая база, которую клиент зовёт тем же
+    словом (namesakes — оттуда же). Цель-монета Просперо (место «Монеты») —
     монета с суффиксом её семейства (coins.fits)."""
     if goal.get('slot') == 'coins':
         import coins
@@ -196,6 +197,8 @@ def fits(goal, item):
     if goal.get('spec'):
         cls, kind = gamedata.spec_parts(goal['spec'])
         return bool(cls and item.get('cls_id') == cls and (not kind or kind in (item.get('tags') or ())))
+    if item.get('base_en') and item['base_en'] in (goal.get('namesakes') or ()):
+        return False
     ru, en = _names(goal.get('title'))
     return bool((ru and ru in (item.get('base') or '').lower()) or (en and en == item.get('base_en'))
                 or (item.get('base_en') and item['base_en'] in (goal.get('twins') or ())))

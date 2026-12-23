@@ -238,7 +238,7 @@ class SetsTest(CardCase):
 
     def test_items_nothing_can_be_done_with(self):
         """Не опознан, «Верстак» пуст, класса без страницы весов и без гнёзд (колчан) — карточка без списка, причина кодом.
-        Осквернён, уникальный, класса без страницы весов (лук), но гнёзда у класса бывают, — сторон свойств нет (closed —
+        Осквернён, уникальный, класса без страницы весов (топор), но гнёзда у класса бывают, — сторон свойств нет (closed —
         прежняя причина), карточка открыта стороной «Гнёзда» (задание 7, правило 8): осквернённому Сфера астромантии
         гнезда не добавит, вставку он принимает."""
         c = self.cat
@@ -254,17 +254,20 @@ class SetsTest(CardCase):
         self.assertEqual((unique['dead'], unique['closed'], unique['sockets']['add']), (None, 'unique', 1))
         hidden = item_of(c, 'Класс предмета: Шлемы\nРедкость: Редкий\nВенец из золота\n--------\nУровень предмета: 44\n--------\nНеопознано\n')
         self.assertEqual(modsref.block(c, hidden)['dead'], 'unidentified')
-        bow = next(b for b in c['bases'].values() if b.get('class') == 'Bow')
-        self.assertIsNone(craftplan.page_of(c, bow))
-        nodata = modsref.block(c, item_of(c, copy_text(c, 'Луки', 'Редкий', 'Проба', bow['name'], 44)))
+        axe = next(b for b in c['bases'].values() if b.get('class') == 'Two Hand Axe')
+        self.assertIsNone(craftplan.page_of(c, axe))
+        nodata = modsref.block(c, item_of(c, copy_text(c, 'Двуручные топоры', 'Редкий', 'Проба', axe['name'], 44)))
         self.assertEqual((nodata['dead'], nodata['closed'], nodata['sockets']['add']), (None, 'nodata', 2))
+        # в мире 1.0 страница весов есть и у колчана: тот же случай — каталогом без неё
+        c = dict({k: v for k, v in c.items() if not k.startswith('_')}, craft=dict(c['craft'], pages={
+            k: p for k, p in c['craft']['pages'].items() if p.get('class') != 'Quiver'}))
         quiver = next(b for b in c['bases'].values() if b.get('class') == 'Quiver' and craftplan.page_of(c, b) is None)
         bare = modsref.block(c, item_of(c, copy_text(c, 'Колчаны', 'Редкий', 'Проба', quiver['name'], 44)))
         self.assertEqual((bare['dead'], bare['closed'], bare['sockets']), ('nodata', None, None))
 
     def test_numbers_as_the_game_writes_them(self):
-        """Таблица «в минуту» в строке «в секунду» — делённой на 60, до сотых (как в копии: «Регенерация 3.8(3.1-4)»);
-        отрицательное — словом «наоборот» без знака («25% снижение требований…»)."""
+        """Регенерация — в секунду, как в копии («Регенерация 3.8(3.1-4)»): таблица игры держит её в минуту, каталог — уже
+        числом строки; отрицательное — словом «наоборот» без знака («25% снижение требований…»)."""
         b = modsref.block(self.cat, self.helmet())
         regen = row_with(b, 'S', 'здоровья в секунду')
         self.assertTrue(all('.' in v[0] or v[0].replace('–', '').isdigit() for v in now(regen, 44)), now(regen, 44))
@@ -274,16 +277,19 @@ class SetsTest(CardCase):
         self.assertTrue(all('снижение' in s for s in less['shape']))
 
     def test_permyriad_as_percent(self):
-        """Таблица «на десять тысяч» (permyriad: похищение здоровья и маны) — процентом, как пишет игра («6–6.9%», не
-        «600–690%»)."""
+        """Похищение здоровья и маны (у игры — в сотых процента, permyriad) — процентом, как пишет игра: «6–6.9%», не
+        «600–690%» и не «0.06–0.07%». Число каталога — уже число строки, второй раз не делится."""
         game = craftplan.Game(self.cat)
         recs = [m for p in self.cat['craft']['pages'].values() for part in ('normal', 'essence', 'desecrated')
                 for m in p.get(part) or () if any('permyriad' in x[0] for x in m.get('st') or ())]
         self.assertTrue(recs)
         for m in recs:
             sid, lo, hi = next(x for x in m['st'] if 'permyriad' in x[0])
-            want = modsref._number(round(lo / 100.0, 2)) + ('' if lo == hi else '–' + modsref._number(round(hi / 100.0, 2))) + '%'
+            want = modsref._number(lo) + ('' if lo == hi else '–' + modsref._number(hi)) + '%'
             self.assertIn(want, modsref.values(game, m), (m['id'], sid))
+        said = {m['id']: modsref.values(game, m) for m in recs}
+        self.assertEqual({k: said.get(k) for k in ('LifeLeech2', 'ManaLeech2', 'ManaLeechLocal3')},
+                         {'LifeLeech2': ['6–6.9%'], 'ManaLeech2': ['5–5.9%'], 'ManaLeechLocal3': ['6–6.9%']})
 
     def test_lords_from_game_tables(self):
         """Владыки — именем из таблиц игры («Баланс сил: …»); предзнаменование владыки — только там, где оно действует
@@ -669,7 +675,7 @@ class SocketsTest(unittest.TestCase):
     def test_inserts_by_class(self):
         """Что встаёт в гнёзда — по классу и меткам базы (gamedata.augment_fits): посох и жезл — руны, ядра душ, идолы;
         скипетр — 31 идол; шлем — ещё глаза Бездны и сгущённый туман, нательный доспех — глаза; сапоги — «Руна погони
-        Фаррул: 5%», предел 1; лук (страницы весов нет) — тоже; кольцо — гнёзд у класса не бывает."""
+        Фаррул: 5%», предел 1; одноручный топор (страницы весов нет) — тоже; кольцо — гнёзд у класса не бывает."""
         cat = self.cat
         staff = sock_of(cat, 'Rending Staff')
         self.assertEqual((staff['kinds'], self.count(staff, 'core'), self.count(staff, 'idol')), (['rune', 'core', 'idol'], 18, 3))
@@ -680,8 +686,9 @@ class SocketsTest(unittest.TestCase):
         row, chase = fam(sock_of(cat, 'Feathered Sandals'), "Farrul's Rune of the Chase")
         self.assertEqual((row['group'], steps(chase), chase['grades'][0]['limit'], chase['grades'][0]['drop']),
                          ('zone', [(None, ['5%'])], 1, 65))
-        bow = craftplan.base_named(cat, 'Cultist Bow')
-        self.assertIsNone(craftplan.page_of(cat, bow))
+        axe = next(b for b in cat['bases'].values() if b['class'] == 'One Hand Axe')
+        self.assertIsNone(craftplan.page_of(cat, axe))
+        self.assertEqual(sock_of(cat, axe['name'])['kinds'], ['rune', 'core', 'idol'])
         self.assertEqual(sock_of(cat, 'Cultist Bow')['kinds'], ['rune', 'core', 'idol'])
         ring = item_of(cat, copy_text(cat, 'Кольца', 'Редкий', 'Проба', 'Iron Ring', 44))
         self.assertIsNone(modsref.block(cat, ring)['sockets'])

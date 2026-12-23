@@ -650,5 +650,128 @@ class JewelTest(CoreCase):
         self.assertTrue(str(craftdesk.Desk.luck_of(s, 0.25)).startswith('оценка · '))
 
 
+class SplitTest(unittest.TestCase):
+    """Раздача надёжных средств нуждам (Core.split): перебор отсекает ветви, что ответа не меняют, — ответ тот же, что у
+    полного перебора всех раскладов, и из равных — тот же, первый. Без отсечения у героя, чьи доспехи и оружие все на
+    страницах весов, это 11 средств на 4 нужды — два миллиона шагов и 4 с страницы «Крафт» (22.12.2026)."""
+    NEEDS = ('res_fire', 'res_cold', 'res_lightning', 'res_chaos')
+
+    class Fake:
+        """Ядро, от которого раздаче нужны только итоги героя, порядок нужд и цена средства."""
+        def __init__(self, tot, caps):
+            self.d = self
+            self.t = tot, caps
+
+        def totals(self):
+            return self.t
+
+        def by_build(self, lacks):
+            return [s for s in SplitTest.NEEDS if s in lacks]
+
+        def price_d(self, r, sid):
+            return r['opts'][sid]['cost']
+
+    def sample(self, rnd, places):
+        res = []
+        for key in rnd.sample(('helmet/', 'body/', 'gloves/', 'belt/', 'ring1/', 'ring2/'), places):
+            for kind in rnd.sample(('rune', 'swap', 'essence', 'new'), rnd.choice((1, 1, 2))):
+                cost = round(rnd.random(), 2) if kind in ('swap', 'new') and rnd.random() < .8 else 0.0
+                lost = {rnd.choice(self.NEEDS): rnd.choice((4, 9))} if kind in ('swap', 'new') and rnd.random() < .5 else {}
+                own = {rnd.choice(self.NEEDS): (6, 10)} if kind == 'new' and rnd.random() < .5 else {}
+                res.append({'kind': kind, 'key': key, 'orb': kind == 'rune' and rnd.random() < .5,
+                            'opts': {s: {'gain': rnd.choice((4, 11, 11, 14, 14)), 'priced': cost > 0, 'cost': cost, 'loss': lost,
+                                         'room': own} for s in rnd.sample(self.NEEDS, rnd.randint(1, 4))}})
+        rnd.shuffle(res)            # новый предмет места бывает и далеко после руны на прежнем — так их и подаёт программа
+        tot = {s: rnd.choice((0, 30, 74, 82)) for s in self.NEEDS}
+        lacks = {s: rnd.choice((2, 5, 8, 14, 22, 28, 41, 75)) for s in rnd.sample(self.NEEDS, rnd.randint(1, 4))}
+        return self.Fake(tot, {s: 75 for s in self.NEEDS}), res, lacks
+
+    def every(self, core, res, lacks):
+        """Полный перебор: каждому средству — нужда или никакой (None — последним), лучший ключ, из равных — первый."""
+        tot, caps = core.totals()
+        needs = core.by_build(lacks)
+        best = None
+        for pick in itertools.product(*[[s for s in needs if s in r['opts']] + [None] for r in res]):
+            mine = [(r, s) for r, s in zip(res, pick) if s]
+            fresh = {r['key'] for r, _s in mine if r['kind'] == 'new'}
+            if any(r['kind'] != 'new' and r['key'] in fresh for r, _s in mine):
+                continue            # новый предмет и средство на прежнем в том же месте вместе не живут
+            by = {s: [r for r, x in mine if x == s] for s in needs}
+            got = {s: sum(r['opts'][s]['gain'] for r in by[s]) for s in needs}
+            shut = [s for s in needs if got[s] >= lacks[s]]
+            left = [s for s in needs if s not in shut]
+            if any(r['opts'][s]['priced'] for s in left for r in by[s]):
+                continue            # средство с ценой — только закрытой нужде
+            lost, own = {}, {}
+            for r, s in mine:
+                for x, v in r['opts'][s]['loss'].items():
+                    lost[x] = lost.get(x, 0) + v
+                for x, (lo, hi) in r['opts'][s]['room'].items():
+                    own[x] = own.get(x, 0) + hi - lo
+            if any(v > max(0, tot.get(x, 0) + got.get(x, 0) - caps[x]) + own.get(x, 0) for x, v in lost.items()):
+                continue            # потерю другого стата с пределом покрывает только его запас и бросок своего свойства базы
+            hole = lambda group, f: sum(f(r) for s in group for r in by[s])      # noqa: E731
+            orb, sock, one = (lambda r: bool(r['orb'])), (lambda r: r['kind'] in ('rune', 'swap')), (lambda r: 1)
+            key = (sum(lacks[s] for s in left), round(sum(r['opts'][s]['cost'] for r, s in mine), 3),
+                   sum(r['opts'][s]['priced'] for r, s in mine), hole(shut, orb), hole(shut, sock), hole(shut, one),
+                   sum(lacks[s] - got[s] for s in left), hole(left, orb), hole(left, sock), hole(left, one),
+                   max([lacks[s] - got[s] for s in left] + [0]), sum(not by[s] for s in needs), len(fresh))
+            if best is None or key < best[0]:
+                best = key, {s: [i for i, x in enumerate(pick) if x == s] for s in needs}
+        return best
+
+    def test_the_answer_of_the_full_search(self):
+        rnd = random.Random(41)
+        closed = 0
+        for _case in range(400):
+            core, res, lacks = self.sample(rnd, rnd.randint(1, 4))
+            key, pick = self.every(core, res, lacks)
+            got, after, mine = craftcore.Core.split(core, res, lacks)
+            self.assertEqual((got, tuple(mine)), (pick, key), (res, lacks))
+            self.assertEqual(after, {s: lacks[s] - sum(res[i]['opts'][s]['gain'] for i in pick[s]) for s in pick})
+            closed += any(v <= 0 for v in after.values())
+        self.assertGreater(closed, 50)
+
+    def test_what_equal_beginnings_differ_in(self):
+        """Одинаково розданное начало бывает разным для продолжения: место занято (руна на прежнем кольце — нового кольца уже
+        не надеть) или потеряно свойство, которое нечем покрыть. Такое начало другого не заменяет."""
+        def one(kind, key, gains, cost=0.0, loss=None, room=None):
+            return {'kind': kind, 'key': key, 'orb': False, 'opts': {
+                s: {'gain': g, 'priced': cost > 0, 'cost': cost, 'loss': loss or {}, 'room': room or {}} for s, g in gains.items()}}
+        core = self.Fake({'res_cold': 75}, dict.fromkeys(self.NEEDS, 75))
+        rings = [one('rune', 'ring1/', {'res_fire': 14}), one('rune', 'helmet/', {'res_fire': 14}),
+                 one('new', 'ring1/', {'res_lightning': 11}, .5)]
+        got = craftcore.Core.split(core, rings, {'res_fire': 14, 'res_lightning': 11})[0]
+        self.assertEqual(got, {'res_fire': [1], 'res_lightning': [2]})
+        swaps = [one('swap', 'helmet/', {'res_fire': 14}, .5, loss={'res_cold': 9}), one('swap', 'body/', {'res_fire': 14}, .5),
+                 one('new', 'belt/', {'res_lightning': 11}, .3, room={'res_cold': (0, 10)})]
+        got = craftcore.Core.split(core, swaps, {'res_fire': 14, 'res_lightning': 40})[0]
+        self.assertEqual(got, {'res_fire': [1], 'res_lightning': []})
+        for res, lacks in ((rings, {'res_fire': 14, 'res_lightning': 11}), (swaps, {'res_fire': 14, 'res_lightning': 40})):
+            mine = craftcore.Core.split(core, res, lacks)
+            self.assertEqual((mine[0], tuple(mine[2])), self.every(core, res, lacks)[::-1])
+
+    def test_a_full_set_of_gear_is_quick(self):
+        """Средства настоящего героя (зона 33, все предметы): пять рун, сущности на три предмета, три новых — считаются за тысячи
+        шагов, а не за миллионы; кончился предел шагов — ответ всё равно есть."""
+        one = lambda kind, key, gain, cost=0.0, orb=False, only=self.NEEDS[:3]: {      # noqa: E731
+            'kind': kind, 'key': key, 'orb': orb, 'opts': {s: {'gain': gain if s != 'res_chaos' else 4, 'priced': cost > 0, 'cost': cost,
+                                                              'loss': {}, 'room': {}} for s in only}}
+        res = [one('rune', k, 14, orb=True) for k in ('helmet/', 'body/', 'body/', 'gloves/', 'boots/')]
+        res += [one('essence', 'helmet/', 11, only=self.NEEDS), one('essence', 'body/', 11), one('essence', 'amulet/', 11, only=self.NEEDS[1:])]
+        res += [one('new', 'belt/', 11, .64, only=self.NEEDS[1:]), one('new', 'ring1/', 11, .51, only=self.NEEDS[1:]),
+                one('new', 'ring2/', 11, .38, only=self.NEEDS[1:])]
+        core = self.Fake(dict.fromkeys(self.NEEDS, 0), dict.fromkeys(self.NEEDS, 75))
+        lacks = {'res_fire': 8, 'res_cold': 49, 'res_lightning': 57, 'res_chaos': 75}
+        with mock.patch.object(craftcore, 'NODES', 40000):
+            within = craftcore.Core.split(core, res, lacks)
+        full = craftcore.Core.split(core, res, lacks)
+        self.assertEqual(within, full)          # хватило 40 тысяч шагов
+        with mock.patch.object(craftcore, 'NODES', 1):
+            got, after, key = craftcore.Core.split(core, res, lacks)
+        self.assertGreaterEqual(tuple(key), tuple(full[2]))
+        self.assertEqual(sorted(got), sorted(lacks))
+
+
 if __name__ == '__main__':
     unittest.main()

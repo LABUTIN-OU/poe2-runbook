@@ -1343,6 +1343,24 @@ button.sk-h:hover{background:var(--tile)}
 #cmp.cx .cx-st,.cxp .cx-st{color:var(--muted);font-size:13px;margin:0 0 9px}
 /* --lead — цвет линии от предмета к ответу поверх игры (её рисует программа, overlay.py), когда это не цвет рамки:
    тёмную рамку «ПРОДАТЬ» на тёмной игре не видно — у неё линия цветом слова ответа */
+#cmp.cx.a-put{border-color:var(--accent);--lead:var(--accent)}
+#cmp.cx.a-put .cpv{color:var(--accent)}
+/* куда вложить ресурс (cxRes): лучшее место — блоком, остальные — строками «или» */
+.iv{margin:0 0 2px}
+.iv-r{display:grid;grid-template-columns:34px minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:7px 11px;border:1px solid var(--line);border-radius:7px;background:var(--tile)}
+.iv-r > img{width:32px;height:34px;object-fit:contain;filter:brightness(1.35)}
+.iv-n{font-weight:600;line-height:1.25}
+.iv-s{color:var(--muted);font-size:13px;line-height:1.35}
+.iv-s img{width:18px;height:18px;object-fit:contain;vertical-align:-4px;margin-right:3px}
+.iv-e{text-align:right;white-space:nowrap;line-height:1.25}
+.iv-e b{font-weight:700;font-variant-numeric:tabular-nums}
+.iv-e .ok{color:var(--ok)}
+.iv-e span{display:block;color:var(--muted);font-size:13px;line-height:1.35}
+.a-sell .iv-n,.a-sell .iv-e b{color:var(--muted);font-weight:600}
+.iv-o{display:grid;grid-template-columns:34px minmax(0,1fr) auto;column-gap:10px;align-items:baseline;padding:5px 12px 0;color:var(--muted)}
+.iv-o i{font-style:normal;font-size:13px}
+.iv-o b{font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.iv-o small{font-size:13px;margin-left:5px}
 #cmp.cx.a-sell{border-color:var(--line);--lead:var(--muted)}
 #cmp.cx.a-sell .cpv,.cxp.a-sell .cpv{color:var(--muted)}
 #cmp.cx.a-wear{border-color:var(--ok)}
@@ -4194,7 +4212,9 @@ const answerWord = kind => (ANSWER || (ANSWER = {wear: [T('НАДЕТЬ'), 'a-we
   done: [T('ГОТОВО'), 'a-wear'], replace: [T('НА ЗАМЕНУ'), 'a-sell'], noinvest: [T('НЕ ВКЛАДЫВАТЬ'), 'a-sell'],
   wait: [T('ПОКА НЕЧЕМ'), 'a-sell'], unchangeable: [T('НЕ МЕНЯЕТСЯ'), 'a-sell'], worn: [T('НАДЕТО'), 'a-up'],
   // самоцвет (кусок 2): вставить — как «надеть»; гнёзд ещё нет — «позже», приглушённо; это он и вставлен
-  insert: [T('ВСТАВИТЬ'), 'a-wear'], later: [T('ПОЗЖЕ'), 'a-sell'], inserted: [T('ВСТАВЛЕНО'), 'a-up']}))[kind];
+  insert: [T('ВСТАВИТЬ'), 'a-wear'], later: [T('ПОЗЖЕ'), 'a-sell'], inserted: [T('ВСТАВЛЕНО'), 'a-up'],
+  // ресурс: куда его вложить (planner/invest.py); не стоит — «не тратить»; что даст, программа не знает — «не считаю»
+  put: [T('ВЛОЖИТЬ'), 'a-put'], hold: [T('НЕ ТРАТИТЬ'), 'a-sell'], uncounted: [T('НЕ СЧИТАЮ'), 'a-sell']}))[kind];
 // число со знаком: «+20», «−23» (минус — типографский)
 const signed = x => (x > 0 ? '+' : x < 0 ? '−' : '') + Number(Math.abs(x)).toLocaleString(I18N.locale || undefined);
 const cxName = cp => (cp.name && cp.base && cp.name !== cp.base ? `${cp.name} · ${cp.base}` : (cp.name || cp.base || T('предмет')));
@@ -4253,12 +4273,21 @@ function cxLine(ln, dec) {
     return `<div class="prow"><div class="pline${quiet ? ' cx-q' : ln.delta > 0 ? ' c-up' : ' c-dn'}"><span class="pname">${T('база')}${sub}</span>` +
       `<span class="cx-h">${nm(a)} → ${nm(b)}</span><span class="cx-d">${ln.delta > 0 ? '▲' : '▼'}</span></div></div>`;
   }
+  if (ln.flag) {
+    // свойство без числа («Физический урон от ударов удачлив»): на вещи оно есть или его нет — стрелка вместо чисел, как у базы
+    const quiet = ln.minor || !ln.delta || (ln.group === 'tie' && !ln.decides);
+    return `<div class="prow"><div class="pline${quiet ? ' cx-q' : ln.delta > 0 ? ' c-up' : ' c-dn'}${dec && ln.id === dec ? ' cx-dec' : ''}" title="${esc(ln.name || '')}">` +
+      `<span class="pname">${esc(ln.short)}</span><span class="cx-h"></span><span class="cx-d">${ln.delta > 0 ? '▲' : ln.delta < 0 ? '▼' : '='}</span></div></div>`;
+  }
   const u = ln.unit || '', lim = ln.cap != null ? ln.cap : ln.limit, hero = ln.hero !== undefined;
   const val = (x, p) => (x || p ? `${x ? (u === '%' ? pctText(x) : x + u) : ''}${x && p ? ' · ' : ''}${p ? pctText(p) : ''}` : T('нет'));
-  // минус — типографский, как у разницы у края («−5»)
-  const n = x => (typeof x === 'number' && x < 0 ? '−' + Math.abs(x) : x);
+  // минус — типографский, как у разницы у края («−5»); урон оружия (ln.arm) — число программы, а не строки игры: дробь
+  // пишется знаком языка страницы («31,5 → 34,2»)
+  const n = x => (typeof x !== 'number' ? x : ln.arm ? Number(x).toLocaleString(I18N.locale || undefined) : x < 0 ? '−' + Math.abs(x) : x);
   const from = hero ? `${n(ln.hero)} → ${numU(n(ln.heroNew), u)}` : `${val(n(ln.now), ln.pct)} → ${val(n(ln['new']), ln.pctNew)}`;
   const d = hero ? Math.round((ln.heroNew - ln.hero) * 10) / 10 : Math.round((ln['new'] - ln.now) * 10) / 10;
+  // урон оружия — у края процентом: «28,5 → 34,5», «+21%» (числа урона сами по себе игроку ничего не говорят)
+  const edge = ln.rel != null ? (ln.rel ? pctText(signed(ln.rel)) : '=') : d ? signed(d) : '=';
   const quiet = ln.minor || (ln.group === 'tie' && !ln.decides);
   const cls = ln.cls === 'over' ? ' st-over' : quiet || !ln.delta ? ' cx-q' : ln.delta > 0 ? ' c-up' : ' c-dn';
   const subs = [ln.cls === 'floor' ? `${T('цель')} ${T('от')} ${numU(ln.floor, u)}` : '', ln.noRunes ? T('без рун слота') : '',
@@ -4276,7 +4305,7 @@ function cxLine(ln, dec) {
   return `<div class="prow"><div class="pline${cls}${dec && ln.id === dec ? ' cx-dec' : ''}" title="${esc(ln.name || '')}"><span class="pname">${fill ? fillHtml(fill) : esc(ln.short)}` +
     (subs.length ? `<span class="sth">${esc(subs.join(' · '))}</span>` : '') + '</span>' +
     `<span class="cx-h">${fill ? '' : esc(from)}${lim != null ? `<i>${T('из')} ${esc(lim)}</i>` : ''}</span>` +
-    `<span class="cx-d">${d ? signed(d) : '='}</span></div></div>`;
+    `<span class="cx-d">${edge}</span></div></div>`;
 }
 // Строки боссов — той же грамматикой, одна строка — один факт (счёт тира по видам боссов {one, may, safe}:
 // bossdanger.stage_counts; только на шаге карт и когда он меняется): «Убьют с одного удара» — по one, «Могут убить» — по
@@ -4407,13 +4436,32 @@ function cxWorn(cp, a, o) {
   const mk = add || (a.tool && ingParts(a.tool.text)) ? ' cx-mk' : '';
   const block = a.tool || out || a.text ? '<div class="cx-step">' + (a.tool ? `<div class="cx-tool${mk}">${means(a.tool.text, a.tool.icons, null, add)}</div>` : '') +
     (out ? `<div class="cx-out${lab ? ' lab' : ''}">${out}</div>` : a.text ? `<div>${withIcons(a.text, a.textIcons)}</div>` : '') + '</div>' : '';
-  return [cxHead(cp, word) + (o.slot ? `<div class="cx-st">${a.jewel ? T('вставлено') : T('надето')} · ${esc(a.slot || '')}</div>` : '') + block + (o.into || ''), cls];
+  return [cxHead(cp, word) + (o.slot ? `<div class="cx-st">${a.jewel ? T('вставлено') : T('надето')} · ${esc(a.slot || '')}</div>` : '') + cxWhy(a) + block + (o.into || ''), cls];
 }
 // Новая копия ещё считается (задание 36; слова автора 2026-12-04: «при открытии очищайте старое содержимое, отобразите
 // знак загрузки»): прежнего ответа нет — рисунок и имя нового предмета, на месте слова вращающийся знак и «СЧИТАЮ»
 // приглушённо (место и размер слова те же: блок не прыгает, когда придёт ответ); кнопок нет. Окно (cp.pending), карточка
 // слота и «Верстак» (t.pending: рисунок и имя — в шапке «Верстака», cp нет). [html, класс цвета слова]
 const cxWait = cp => [cxHead(cp, T('СЧИТАЮ'), null, true), 'a-wait'];
+// Ответ о скопированном ресурсе: первое место — блоком (картинка, предмет или умение, что он даст), остальные — строками «или».
+// Место строки «или» называет и то, что в него ставится, когда оно не то же, что у первого.
+function cxRes(cp) {
+  const [word, cls] = answerWord(cp.verdict) || answerWord('uncounted'), rows = cp.rows || [], a = rows[0];
+  const pic = (src, own) => src ? `<img src="/icons/${esc(src)}.webp" alt="" data-hide${own ? ` class="${own}"` : ''}>` : '';
+  const add = r => r.add ? `<div class="iv-s">${pic(r.add.icon)}${esc(r.add.name)}</div>` : '';
+  const line = r => r.line ? `<div class="iv-s">${esc(r.line)}</div>` : '';
+  // два стата — в две строки, «оценка · 25%» — в одну
+  const val = r => r.sure === false ? esc(r.value) : esc(r.value || '').split(' · ').join('<br>');
+  const best = !a ? '' : `<div class="iv-r">${pic(a.icon) || '<span></span>'}<div><div class="iv-n">${esc(a.title)}</div><div class="iv-s">${esc(a.sub)}</div>` +
+    `${line(a)}${add(a)}</div><div class="iv-e">${a.value ? `<b${cp.verdict === 'put' ? ' class="ok"' : ''}>${val(a)}</b>` : ''}` +
+    `${a.note ? `<span>${esc(a.note)}</span>` : ''}</div></div>`;
+  const rest = rows.slice(1).map(r => {
+    const what = r.add && (r.name || !a.add || a.add.name !== r.add.name) ? ' ' + r.add.name : '';
+    return `<div class="iv-o"><i>${T('или')}</i><span>${esc([r.name || r.title, r.name ? r.step : r.sub].filter(Boolean).join(' · ') + what)}` +
+      `${r.line ? `<br>${esc(r.line)}` : ''}</span><b>${val(r)}${r.mean ? ` <small>${esc(r.mean)}</small>` : ''}</b></div>`;
+  }).join('');
+  return [cxHead(cp, word) + cxWhy(cp) + (a ? `<div class="iv">${best}${rest}</div>` : ''), cls];
+}
 function craftPage() {
   const $ = id => document.getElementById(id);
   const ESC2 = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
@@ -4679,12 +4727,15 @@ function craftPage() {
       out += ln(`<span class="ing-lab"><span class="mut">${h(T('потом'))}\u00a0</span><span class="ing-in">${mean}</span></span>`, '', '');
       for (const x of af.lines || []) out += ln(h(glue(x.text)), x.odds || '', x.mut ? 'mut' : '');
     }
-    return row(what(u.icon, short(u.base), r.name), out);
+    // средство не стоит тратить (порог F2 по ресурсу): строка приглушена, последней — почему
+    if (u.small) out += ln(h(u.small), '', 'mut');
+    return row(what(u.icon, short(u.base), r.name), out, u.small ? 'dim' : '');
   }
   const slotRows = () => { const s = D.slots || {}; return (s.change || []).concat(s.keep || []); };
   function upgrades() {
-    // «наверняка» сверху, дальше по шансу на экране, при равных — порядок слотов
-    const rows = slotRows().filter(r => r.upgrade).sort((a, b) => (b.upgrade.p - a.upgrade.p) || (a.n - b.n));
+    // «наверняка» сверху, дальше по шансу на экране, при равных — порядок слотов; что не стоит средства (small) — внизу
+    const rows = slotRows().filter(r => r.upgrade).sort((a, b) => (!!a.upgrade.small - !!b.upgrade.small) ||
+      (b.upgrade.p - a.upgrade.p) || (a.n - b.n));
     return `<section class="cr-card cr-list" id="cr-up"><h3>${h(T('Улучшение надетого'))}</h3>` +
       (rows.length ? rows.map(upRow).join('') : `<div class="cr-none">${h(T('Сейчас улучшать нечего'))}</div>`) + '</section>';
   }
@@ -5767,20 +5818,22 @@ function statLine(ln) {
       `<span class="pgap">${ln.delta > 0 ? '<b class="d-up">▲</b>' : '<b class="d-dn">▼</b>'}</span></div></div>`;
   }
   const u = esc(ln.unit || '');
-  // число вещи и её процент к стату героя («12% увеличение максимума ЭЩ» на амулете: модель героя, heromodel.py)
-  const val = (x, p) => x || p ? `${x ? (u === '%' ? pctText(x) : x + u) : ''}${x && p ? ' · ' : ''}${p ? pctText(p) : ''}` : ('<span class="gnone">' + T('нет') + '</span>');
+  // число вещи и её процент к стату героя («12% увеличение максимума ЭЩ» на амулете: модель героя, heromodel.py);
+  // свойство без числа (flag: «Физический урон от ударов удачлив») — галочка: на вещи оно есть
+  const val = (x, p) => ln.flag ? (x ? '<span class="g0">✓</span>' : '<span class="gnone">' + T('нет') + '</span>') : x || p ? `${x ? (u === '%' ? pctText(x) : x + u) : ''}${x && p ? ' · ' : ''}${p ? pctText(p) : ''}` : ('<span class="gnone">' + T('нет') + '</span>');
   // стрелка — разница чисел вещей; когда на вещи есть процент к стату героя (число и процент не сложить) — разница
   // итога героя
-  const diff = (ln.pct || ln.pctNew) && ln.hero !== undefined ? Math.round((ln.heroNew - ln.hero) * 10) / 10
+  const diff = ln.flag ? '' : (ln.pct || ln.pctNew) && ln.hero !== undefined ? Math.round((ln.heroNew - ln.hero) * 10) / 10
     : Math.round((ln['new'] - ln.now) * 10) / 10;
+  const up = ln.flag ? '▲' : '▲ +';
   // мелкая разница (меньше восьмой доли аффикса) не горит: серая стрелка, строка без цвета; так же — строка «если
   // остальное равно», пока решило то, что выше
   const quiet = ln.minor || (ln.group === 'tie' && !ln.decides);
   const mark = ln.cls === 'over' ? (ln.tie ? (ln.decides ? `<b class="${ln.tie > 0 ? 'd-up' : 'd-dn'}">` : '<span class="gnone">') +
       T('сверх') + ` ${ln.tie > 0 ? '▲ +' : '▼ '}${diff}` + (ln.decides ? '</b>' : '</span>') : ('<span class="gnone">' + T('сверх') + '</span>'))
     : !ln.delta ? (ln.now || ln['new'] ? '<span class="gnone">=</span>' : '')
-      : quiet ? `<span class="gnone">${ln.delta > 0 ? '▲ +' : '▼ '}${diff}</span>`
-        : ln.delta > 0 ? `<b class="d-up">▲ +${diff}</b>` : `<b class="d-dn">▼ ${diff}</b>`;
+      : quiet ? `<span class="gnone">${ln.delta > 0 ? up : '▼ '}${diff}</span>`
+        : ln.delta > 0 ? `<b class="d-up">${up}${diff}</b>` : `<b class="d-dn">▼ ${diff}</b>`;
   // noRunes: руны этого слота дают тот же стат, а сравнение идёт без них — число героя здесь меньше,
   // чем в его окне, и это сказано
   // У стата без порога, который модель героя считает иначе суммы (здоровье, ЭЩ, броня, дух…), — итог героя до и после,
@@ -5836,16 +5889,17 @@ function itemLine(ln) {
   // число вещи и её процент к стату героя («12% увеличение максимума ЭЩ» на амулете)
   // свойство игры с одним местом числа: число вещи — на месте числа в названии («41% увеличение урона от чар»), в своей
   // ячейке остаётся процент к стату героя; числа на вещи нет — название как было, с «нет» в ячейке
-  const fill = ln.value ? fillOf(ln.id, ln.short, ln.value + (ln.unit || '')) : null;
-  const mine = fill ? (ln.pct ? pctText(ln.pct) : '')
+  // свойство без числа (flag) — галочка: оно на вещи есть; «сейчас до» и полоски у него нет
+  const fill = ln.value && !ln.flag ? fillOf(ln.id, ln.short, ln.value + (ln.unit || '')) : null;
+  const mine = ln.flag && ln.value ? '<span class="g0">✓</span>' : fill ? (ln.pct ? pctText(ln.pct) : '')
     : ln.value || ln.pct ? `${ln.value ? (u === '%' ? pctText(ln.value) : ln.value + u) : ''}${ln.value && ln.pct ? ' · ' : ''}${ln.pct ? pctText(ln.pct) : ''}`
       : ('<span class="gnone">' + T('нет') + '</span>');
   const cells = '<b class="rk rk-none"></b>' +
     `<span class="ppos${rare ? ' stk' : ''}">${rare ? orderMark(ln) : ''}</span>` +
     `<span class="pname">${fill ? fillHtml(fill) : esc(ln.short)}${hero}</span>` +
     `<span class="pmine">${mine}</span>` +
-    `<span class="pbest">${ln.top ? `<span class="pact">${T('сейчас до')}</span> ${numU(ln.top, u)}` : ''}</span>` +
-    `<span class="pgap">${ln.q != null ? `<span class="pb"><b style="width:${Math.round(100 * ln.q)}%"></b></span>` : ''}</span>`;
+    `<span class="pbest">${ln.top && !ln.flag ? `<span class="pact">${T('сейчас до')}</span> ${numU(ln.top, u)}` : ''}</span>` +
+    `<span class="pgap">${ln.q != null && !ln.flag ? `<span class="pb"><b style="width:${Math.round(100 * ln.q)}%"></b></span>` : ''}</span>`;
   const cls = 'pline' + (ln.missing ? ' st-miss' : ln.cls === 'over' ? ' st-over' : '');
   return `<div class="prow"><div class="${cls}" title="${esc(rare ? orderTip(ln) : ln.name)}">${cells}</div></div>`;
 }
@@ -9002,15 +9056,27 @@ const SLOT_WORD = {better: [T('лучше'), 'b'], same: [T('так же'), 's']
 // Кнопки слота (у колец, рук): картинка надетого, имя слота и слово вердикта; «F2 Надеть» — справа, при любом слове, но
 // яркая только при совете строки «НАДЕТЬ»; при другом — та же кнопка, того же размера, тусклая (cpb-q, задание 49).
 // Предмет записан в другом слоте того же вида, а этот слот занят (twin) — «Надеть» нет: сервер такую запись не сделает.
+// Кнопки выбора места, когда мест у предмета несколько (кольца, руки, ячейки монет и оберегов): картинка надетого, имя
+// места и слово вердикта; выбранное обведено. Одно место — кнопок нет.
+function cxMany(cp, row) {
+  return cp.rows.length > 1 ? cp.rows.map(r => {
+    const ra = r.answer || {}, [w, k] = SLOT_WORD[ra.word] || SLOT_WORD.unknown;
+    const pic = ra.vs && ra.vs[0] && ra.vs[0].icon;
+    return `<button class="mini cps${r.row === row.row ? ' on' : ''}${ra.kind === 'no' ? ' cps-no' : ''}" data-copyrow="${esc(r.row)}">` +
+      (pic ? `<img src="/icons/${esc(pic)}.webp" alt="" data-hide>` : '') + `${esc(r.slotName)} · <span class="cx-v ${k}">${esc(w)}</span></button>`;
+  }).join('') : '';
+}
 function cxSlots(cp, row) {
   if (cp.charm || cp.coin) {
-    // оберег: куда — строка под названием («в пустую ячейку 2», «вместо … · ячейка 2»); другую ячейку выбирают плиткой на
-    // «Игре»; «F2 Надеть» яркая только при «НАДЕТЬ», иначе та же кнопка тусклая (ПОЗЖЕ, НЕ ЛУЧШЕ: F2 всё равно надевает)
+    // оберег и монета: ячейки — теми же кнопками, что два кольца; «F2 Надеть» яркая только при «НАДЕТЬ», иначе та же
+    // кнопка тусклая (ПОЗЖЕ, НЕ ЛУЧШЕ: F2 всё равно надевает)
     const wk = keyOf('wear'), ra = row.answer || {};
     const act = row.verdict === 'worn' || !row.keep ? ''
       : `<button class="cpb${ra.kind === 'wear' ? '' : ' cpb-q'}" data-wear="${esc(row.row)}" data-k="wear"${wk ? ` title="${esc(T('Или {0} в игре', wk))}"` : ''}>` +
         `${wk ? `<kbd class="kk">${esc(wk)}</kbd>` : ''}${T('Надеть')}</button>`;
-    return act ? `<div class="cma">${act}</div>` : '';
+    // три ячейки оберегов кнопками в строку не помещаются — там, как раньше, строка «вместо … · ячейка N» и плитки «Игры»
+    const many = cp.rows.length <= 2 ? cxMany(cp, row) : '';
+    return many || act ? `<div class="cma">${many}${act}</div>` : '';
   }
   if (cp.jewel) {
     // самоцвет: куда — строка под названием; другое гнездо выбирают плиткой на «Игре» (карточка гнезда)
@@ -9020,12 +9086,7 @@ function cxSlots(cp, row) {
         `${wk ? `<kbd class="kk">${esc(wk)}</kbd>` : ''}${T('Вставить')}</button>`;
     return act ? `<div class="cma">${act}</div>` : '';
   }
-  const many = cp.rows.length > 1 ? cp.rows.map(r => {
-    const ra = r.answer || {}, [w, k] = SLOT_WORD[ra.word] || SLOT_WORD.unknown;
-    const pic = ra.vs && ra.vs[0] && ra.vs[0].icon;
-    return `<button class="mini cps${r.row === row.row ? ' on' : ''}${ra.kind === 'no' ? ' cps-no' : ''}" data-copyrow="${esc(r.row)}">` +
-      (pic ? `<img src="/icons/${esc(pic)}.webp" alt="" data-hide>` : '') + `${esc(r.slotName)} · <span class="cx-v ${k}">${esc(w)}</span></button>`;
-  }).join('') : '';
+  const many = cxMany(cp, row);
   const b = row.base, wk = keyOf('wear'), ra = row.answer || {};
   const act = row.verdict === 'worn' || ra.kind === 'no' || ra.twin || !(row.keep || (b && b.to)) ? ''
     : `<button class="cpb${ra.kind === 'wear' ? '' : ' cpb-q'}" data-wear="${esc(row.row)}" data-k="wear"${wk ? ` title="${esc(T('Или {0} в игре', wk))}"` : ''}>` +
@@ -9101,6 +9162,9 @@ function cmpUpdate(v) {
     if (cp.pending) {
       // новая копия ещё считается (задание 36): прежний ответ ушёл сразу — рисунок и имя, «СЧИТАЮ»
       [html, cls] = cxWait(cp);
+      cls = 'cx ' + cls;
+    } else if (cp.res) {
+      [html, cls] = cxRes(cp);
       cls = 'cx ' + cls;
     } else if (cur && a && a.kind !== 'unknown') {
       [html, cls] = a.mode === 'worn' ? cmpWorn(cp, a) : cmpFound(cp, cur, a);

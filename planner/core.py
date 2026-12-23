@@ -2795,6 +2795,12 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     for m in run.marks:
         mark_ts[m['goal']] = m.get('ts') or 0
 
+    def base_gives(g, item):
+        """Даёт ли база предмета умение цели g (grantBases). Одним названием зовут базы с разными умениями (Shrine Sceptre —
+        три ауры; base_id — itemcopy.identify): тогда — умение, которое даёт сам предмет (grants)."""
+        return (item.get('base_en') in (g.get('grantBases') or ())
+                and (not item.get('base_id') or any(x.get('skill') == english_name(g.get('title')) for x in item.get('grants') or ())))
+
     def item_skill(g):
         """Умение цели g, которое сейчас даёт надетый предмет: запись item_skills или None. Узнаётся по английскому
         имени, а у умения, чьи базы известны (grantBases — gamedata.with_facts), ещё и по базе надетого предмета."""
@@ -2809,7 +2815,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         if hit is None and g.get('grantBases'):
             for sid, e in worn_now.items():
                 it = (e or {}).get('item') or {}
-                if sid != shut and it.get('base_en') in g['grantBases']:
+                if sid != shut and base_gives(g, it):
                     return {'level': None, 'slot': sid, 'at': e.get('at') or 0, 'title': g.get('title'), 'ilvl': it.get('ilvl')}
         return hit
 
@@ -3012,11 +3018,12 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         """Цель пришла вместе с другой (поле grantedBy): умение — с вещью, стартовый уровень камня — с умением. Умение,
         которое база даёт сама (grantBases — gamedata.with_facts), у героя есть, пока надет предмет такой базы, в любом
         слоте, кроме закрытой второй руки, — как бы ни была названа цель слота (группа «Скипетры (Sceptre)», «любой»)."""
-        if g.get('grantBases') and any(isinstance(e, dict) and (e.get('item') or {}).get('base_en') in g['grantBases']
-                                       for sid, e in worn_now.items() if sid != shut):
+        own = [e['item'] for sid, e in worn_now.items() if sid != shut and isinstance(e, dict)
+               and (e.get('item') or {}).get('base_en') in (g.get('grantBases') or ())]
+        if any(base_gives(g, it) for it in own):
             return True
         src = goal_by_id.get(g.get('grantedBy'))
-        if src is None or depth > 3:
+        if src is None or depth > 3 or any(slotwear.fits(src, it) for it in own):      # тот самый предмет, но даёт другое
             return False
         # (предмет, названный в двух периодах, — один: надет в любом из них — отмечен или запомнен надетым)
         group = same.get(src['id'], (src['id'],))

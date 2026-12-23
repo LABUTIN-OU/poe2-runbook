@@ -110,8 +110,8 @@ def forget():
     herostats.signature): тот же предмет на каталогах двух миров дал бы один ключ. Проверки мира 0.5.5.10 (DeskCase) и
     парные на данных 1.0 (NewDeskCase) идут в одном прогоне — на входе и выходе каждой проверки памяти чистятся."""
     import craftcore
-    for m in (craftdesk._CHEAP, craftdesk._KEEP_FIRST, craftdesk._DEAR, craftdesk._WHITES, craftdesk._LOCAL, craftdesk._SIGNS,
-              craftpath._PATH, craftpath._STEP, craftcore._SIG):
+    for m in (craftdesk._CHEAP, craftdesk._KEEP_FIRST, craftdesk._DEAR, craftdesk._WHITES, craftdesk._LOCAL, craftpath._PATH,
+              craftpath._STEP, craftcore._SIG):
         m.clear()
     craftpath._NOW['sig'] = None
 
@@ -1314,15 +1314,17 @@ class ZonesTest(unittest.TestCase):
 
     def test_special_zones_by_game_data(self):
         """Признак — данные игры о зоне: город; арена со своим постоянным уровнем; зона внутри другой (Глубины бездны —
-        уровень зоны входа и на единицу больше); комната испытания (зона кампании без перехода и путевой точки). Обычная
-        карта атласа — с базовым уровнем городов карт; зона, которой в данных нет, не отсекается."""
+        уровень зоны входа и на единицу больше); комната испытания (зона кампании без перехода и путевой точки); убежище
+        (его уровень — 65-й, а зайти в него может герой кампании). Обычная карта атласа — с базовым уровнем городов карт,
+        и карта, где убежище открывают, — тоже; зона, которой в данных нет, не отсекается."""
         cat = real()
         if cat is None:
             self.skipTest('нет каталога версии %s' % test_craftplan.VERSION)
         sp = gamedata.special_zones(cat)
-        for code in ('MapUberBoss_Delirium', 'Abyss_Depths1', 'Sanctum_1_Foyer_1', 'IncursionTemple', 'G_Endgame_Town', 'P1_Town'):
+        for code in ('MapUberBoss_Delirium', 'Abyss_Depths1', 'Sanctum_1_Foyer_1', 'IncursionTemple', 'G_Endgame_Town', 'P1_Town',
+                     'HideoutShoreline', 'PlayerAtlasHideout'):
             self.assertIn(code, sp, code)
-        for code in ('MapHive', 'MapSulphuricCaverns', 'G4_11_2', 'P1_3', 'G3_10', 'G1_9'):
+        for code in ('MapHive', 'MapSulphuricCaverns', 'G4_11_2', 'P1_3', 'G3_10', 'G1_9', 'MapHideoutFelled_Claimable'):
             self.assertNotIn(code, sp, code)
         ev = [{'type': 'zone', 'code': 'MapMarrow', 'level': 69}, {'type': 'zone', 'code': 'Abyss_Depths1', 'level': 70},
               {'type': 'zone', 'code': 'MapUberBoss_Delirium', 'level': 79}, {'type': 'zone', 'code': 'G_Endgame_Town', 'level': 65},
@@ -1330,6 +1332,8 @@ class ZonesTest(unittest.TestCase):
         self.assertEqual(gamedata.drop_level(ev, sp), 69)
         self.assertEqual(gamedata.drop_level(ev), 79)                     # без признака — как было
         self.assertEqual(gamedata.drop_level([{'type': 'zone', 'code': 'Nowhere_1', 'level': 12}], sp), 12)
+        home = [{'type': 'zone', 'code': 'G2_5_2', 'level': 22}, {'type': 'zone', 'code': 'HideoutShoreline', 'level': 65}]
+        self.assertEqual(gamedata.drop_level(home, sp), 22)               # из убежища вещи 65-го уровня не падают
         self.assertIsNone(gamedata.drop_level([], sp))
         self.assertEqual(gamedata.special_zones(None), frozenset())
 
@@ -1352,6 +1356,22 @@ class RoundTwoTest(DeskCase):
         d.ilvl, d._reach = 40, None
         self.assertEqual(PAIR.sub('', str(d.later(page, 'minion_level', 2))), 'позже: от +3 — с зоны «Чернолесье»')
         self.assertIn('zone', {c['kind'] for c in d.spots(page, lambda m: d.game.gives(m, 'minion_level', 2), None, 1)})
+
+    def test_the_next_tier_speaks_as_the_line_it_continues(self):
+        """«Искать» назвало ступень процентом — процентом и «позже»: дух скипетра — «от 56%», не «+56». У энергощита шлема число и
+        процент — разные строки одного стата: «позже» сравнивает только строки своего вида."""
+        d = self.desk()
+        page = craftplan.page_of(self.cat, d.game.base('Rattling Sceptre'))
+        rec = min((m for m in page['normal'] if d.game.gives(m, 'spirit')), key=lambda m: m['lvl'])
+        self.assertEqual(str(d.later(page, 'spirit', d.game.gives(rec, 'spirit'), rec)), 'позже: от 56% — с карт T11')
+        page = self.cat['craft']['pages']['Helmets_int']
+        rows = [m for m in page['normal'] if d.game.gives(m, 'es')]
+        d.ilvl, d._reach = 40, None
+        for fmt, want in (('#%', 'позже: от 27% — '), ('+#', 'позже: от +42 — ')):
+            mine = [m for m in rows if m['fmt'][0] == fmt]
+            low = min(mine, key=lambda m: m['lvl'])
+            self.assertEqual({m['id'] for m in d.same_kind(page, 'es', low)}, {m['id'] for m in mine})
+            self.assertTrue(str(d.later(page, 'es', d.game.gives(low, 'es'), low)).startswith(want), fmt)
 
     def test_a_blue_item_with_right_properties_is_a_base(self):
         """Синий предмет, у которого все свойства правильные, — база под слот (ответ автора 29.11): мерка «хуже надетого»

@@ -67,7 +67,7 @@ READY = (
     ('flask_charges', IDS, {'prop': 'flask_charges', 'local': [flasks.CHARGES_INC, flasks.CHARGES_FLAT]}, tr('Заряды')),
     ('flask_gain', IDS, {'ids': [flasks.GAIN_INC], 'unit': '%'}, ('line', flasks.GAIN_INC)),
     ('flask_on_kill', IDS, {'ids': [flasks.ON_KILL], 'unit': '%'}, ('line', flasks.ON_KILL)),
-    ('flask_per_min', IDS, {'ids': [flasks.PER_MINUTE]}, ('line', flasks.PER_MINUTE)),
+    ('flask_per_min', IDS, {'ids': [flasks.PER_SECOND]}, ('line', flasks.PER_SECOND)),
 )
 READY_IDS = tuple(sid for sid, _p, _r, _n in READY)
 # строка подсказки, из которой готовый стат берёт число (copy.flask слоя языка): её текст — «число самого предмета «…»»

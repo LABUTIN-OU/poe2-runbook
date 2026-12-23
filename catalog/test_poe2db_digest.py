@@ -25,6 +25,51 @@ FIXTURE = json.loads(r'''{"page":{"baseitem":{"href":"Wands","cn":"Wand","attr":
 PAGE = '<html><script>var x = 1; new ModsView(' + json.dumps(FIXTURE['page'], ensure_ascii=False) + ');</script></html>'
 
 
+def pair(gid, up, down):
+    """Описание «увеличение / уменьшение» (или «больше / меньше») одного числа — как в stat_descriptions.csd."""
+    return 'description\n\t1 %s\n\t2\n\t\t1|# "%s"\n\t\t#|-1 "%s" negate 1\n' % (gid, up, down)
+
+
+# Описания свойств игры 1.0 в виде самого файла игры (dat/stat_descriptions.csd) — только строки этих проверок
+DESCS = pd.item_tools().parse_descriptions(
+    pair('minion_damage_+%', '[Minion|Minions] deal {0}% increased Damage', '[Minion|Minions] deal {0}% reduced Damage')
+    + pair('spell_damage_+%', '{0}% increased [Spell] Damage', '{0}% reduced [Spell] Damage')
+    + pair('wand_mod_all_spell_damage_+%_final', '{0}% more [Spell] Damage', '{0}% less [Spell] Damage')
+    + pair('spell_damage_+%_with_spells_that_cost_life', '{0}% increased [Spell] Damage with [Spell|Spells] that cost Life',
+           '{0}% reduced [Spell] Damage with [Spell|Spells] that cost Life')
+    + pair('abyss_mod_spell_damage_+%_final_with_spells_that_cost_life', '{0}% more [Spell] Damage with [Spell|Spells] that cost Life',
+           '{0}% less [Spell] Damage with [Spell|Spells] that cost Life')
+    + pair('parry_skill_effect_duration_+%', '{0}% increased [ParriedDebuff|Parried Debuff] Duration',
+           '{0}% reduced [ParriedDebuff|Parried Debuff] Duration')
+    + pair('parried_magnitude_+%', '{0}% increased [ParriedDebuff|Parried Debuff] Magnitude',
+           '{0}% reduced [ParriedDebuff|Parried Debuff] Magnitude')
+    + 'description\n\t1 additional_intelligence\n\t1\n\t\t# "{0:+d} to [Intelligence|Intelligence]"\n'
+    + 'description\n\t1 grenade_uses\n\t2\n\t\t1 "{0:+d} Cooldown Use"\n\t\t2|# "{0:+d} Cooldown Uses"\n'
+    + 'description\n\t1 odd_number\n\t1\n\t\t# "{0} odd" nobody_knows_it 1\n'
+    + 'description\n\t2 fire_min fire_max\n\t1\n\t\t# # "Adds {0} to {1} [Fire] Damage"\n'
+    + 'description\n\t1 only_over_ten\n\t1\n\t\t10|# "{0} over ten"\n')
+
+
+def wand_1_0(groups, weight, *stats):
+    """Очернённый префикс Аманаму жезла — как в mods.json: weight 0 — прежнее свойство, игра его больше не даёт."""
+    return {'name': "Amanamu's", 'required_level': 65, 'generation_type': 'prefix', 'domain': 'desecrated', 'groups': groups,
+            'spawn_weights': [{'tag': 'wand', 'weight': weight}, {'tag': 'default', 'weight': 0},
+                              {'tag': 'amanamu_mod', 'weight': weight}],
+            'stats': [{'id': i, 'min': lo, 'max': hi} for i, lo, hi in stats]}
+
+
+BOTH = ['MinionDamage', 'WeaponCasterDamagePrefix']
+WAND_1_0 = {                               # прежние свойства жезла и новые — числа игры 1.0
+    'AbyssModWandAmanamuPrefixHybridSpellAndMinionDamage': wand_1_0(
+        BOTH, 0, ('minion_damage_+%', 55, 64), ('spell_damage_+%', 55, 64)),
+    'AbyssModWandAmanamuPrefixHybridMoreSpellAndIncreasedMinionDamage': wand_1_0(
+        BOTH, 1, ('minion_damage_+%', 55, 64), ('wand_mod_all_spell_damage_+%_final', 33, 37)),
+    'AbyssModWandAmanamuPrefixSpellDamageWithSpellsThatCostLife': wand_1_0(
+        BOTH[1:], 0, ('spell_damage_+%_with_spells_that_cost_life', 74, 89)),
+    'AbyssModWandAmanamuPrefixMoreSpellDamageWithSpellsThatCostLife': wand_1_0(
+        BOTH[1:], 1, ('abyss_mod_spell_damage_+%_final_with_spells_that_cost_life', 43, 49))}
+
+
 class DigestTest(unittest.TestCase):
     def test_rows_as_in_the_digest_of_19_11(self):
         """Строки выжимки — как 19.11: обычные, сущности (и совершенные — в том же списке), очернённые с владыкой; id
@@ -47,8 +92,8 @@ class DigestTest(unittest.TestCase):
     def test_the_line_takes_the_property_that_drops(self):
         """Игра 1.0 оставила в таблице прежнее свойство без выпадения рядом с новым: имя, уровень, сторона, метки и
         группа те же, веса у прежнего 0 («увеличение урона от чар» жезла — «больше урона от чар», 12.12.2026). Строка
-        обычных свойств берёт то, что выпадает; по словам текста выиграло бы прежнее — и строка получила бы id и числа
-        свойства, которого в игре нет. Без признака live (очернённые) правило не действует."""
+        берёт то, что выпадает; по словам текста выиграло бы прежнее — и строка получила бы id и числа свойства, которого
+        в игре нет. Правило одно у обычных и очернённых строк (до 22.12.2026 у очернённых его не было)."""
         spawn = lambda w: [{'tag': 'wand', 'weight': w}, {'tag': 'default', 'weight': 0}]  # noqa: E731
         same = {'domain': 'item', 'generation_type': 'prefix', 'name': 'Glyphic', 'required_level': 70,
                 'groups': ['WeaponCasterDamagePrefix']}
@@ -57,11 +102,47 @@ class DigestTest(unittest.TestCase):
                                                  spawn_weights=spawn(1))}
         args = (pd.mod_index(mods), mods, 'Glyphic', 70, 'P', ['WeaponCasterDamagePrefix'], ['wand', 'default'],
                 '(47—51)% more Spell Damage')
-        self.assertEqual(pd.find_id(*args, live=True), ('MoreSpellDamageOnWeapon7', 1))
-        self.assertEqual(pd.find_id(*args), ('SpellDamageOnWeapon7', 1))
-        # веса нет ни у одного кандидата — правило никого не убирает
+        self.assertEqual(pd.find_id(*args), ('MoreSpellDamageOnWeapon7', 1))
+        # веса нет ни у одного кандидата — правило никого не убирает: остаются слова, и по ним побеждает прежнее
         mods['MoreSpellDamageOnWeapon7']['spawn_weights'] = spawn(0)
-        self.assertEqual(pd.find_id(*args, live=True), ('SpellDamageOnWeapon7', 1))
+        self.assertEqual(pd.find_id(*args), ('SpellDamageOnWeapon7', 1))
+
+    def test_desecrated_rows_take_the_new_properties(self):
+        """Очернённые строки жезла 1.0: «на N% больше» — с id нового свойства, а не прежнего «увеличения» с теми же именем,
+        уровнем, стороной, метками и группами (так ошиблась выжимка 13.12.2026). Хватает и веса, и текста игры: без
+        описаний решает вес, а где в таблице весов нет — текст."""
+        def row(fams, text):
+            return {'Name': "Amanamu's", 'Level': '65', 'ModGenerationTypeID': '1', 'ModFamilyList': fams, 'DropChance': 1,
+                    'str': text, 'spawn_no': ['wand', 'default', 'amanamu_mod'], 'fossil_no': ['unveiled_mod', 'amanamu_mod']}
+        page = '<script>new ModsView(%s);</script>' % json.dumps({'baseitem': {'href': 'Wands', 'cn': 'Wand'}, 'desecrated': [
+            row(['MinionDamage', 'WeaponCasterDamagePrefix'], '(33<b>—</b>37)% more Spell Damage<br>Minions deal (55—64)% increased Damage'),
+            row(['WeaponCasterDamagePrefix'], '(43—49)% more <span>Spell</span> Damage with Spells that cost Life')]})
+        want = ['AbyssModWandAmanamuPrefixHybridMoreSpellAndIncreasedMinionDamage',
+                'AbyssModWandAmanamuPrefixMoreSpellDamageWithSpellsThatCostLife']
+        bare = json.loads(json.dumps(WAND_1_0))
+        for m in bare.values():
+            for s in m['spawn_weights']:
+                s.pop('weight')
+        for mods, descs in ((WAND_1_0, DESCS), (WAND_1_0, None), (bare, DESCS)):
+            rec, info = pd.digest('Wands', page, mods, descs)
+            self.assertEqual(([r['id'] for r in rec['desecrated']], info['lost']), (want, []))
+            self.assertEqual([r['lord'] for r in rec['desecrated']], ['amanamu', 'amanamu'])
+
+    def test_the_text_of_the_game_decides_between_neighbours(self):
+        """Два свойства щита с одним именем, уровнем, стороной, метками и группой, и оба выпадают: «длительность ослабления»
+        и «сила ослабления». По словам id обе строки уходили одному; решает строка игры."""
+        spawn = ['str_shield', 'str_int_shield', 'shield', 'default', 'ulaman_mod']
+        same = {'domain': 'desecrated', 'generation_type': 'suffix', 'name': 'of Ulaman', 'required_level': 65,
+                'groups': ['ParriedDebuff'], 'spawn_weights': [{'tag': t, 'weight': w} for t, w in zip(spawn, (0, 0, 1, 0, 1))]}
+        mods = {'ParryDuration': dict(same, stats=[{'id': 'parry_skill_effect_duration_+%', 'min': 25, 'max': 35}]),
+                'ParryMagnitude': dict(same, stats=[{'id': 'parried_magnitude_+%', 'min': 20, 'max': 30}])}
+        game = pd.GameText(mods, DESCS)
+        find = lambda text, game: pd.find_id(pd.mod_index(mods), mods, 'of Ulaman', 65, 'S', ['ParriedDebuff'], spawn, text, game)[0]  # noqa: E731
+        duration, magnitude = '(25—35)% increased Parried Debuff Duration', '(20—30)% increased Parried Debuff Magnitude'
+        self.assertEqual([find(duration, game), find(magnitude, game)], ['ParryDuration', 'ParryMagnitude'])
+        self.assertEqual([find(duration, None), find(magnitude, None)], ['ParryMagnitude', 'ParryMagnitude'])     # как было
+        # текст ничей (страница отстала от игры) — сверка никого не убирает, решают прежние признаки
+        self.assertEqual(find('(1—2)% increased Parried Debuff Duration', game), 'ParryMagnitude')
 
     def test_page_without_the_model(self):
         with self.assertRaises(ValueError):
@@ -285,6 +366,61 @@ class EstimateTest(unittest.TestCase):
         self.assertEqual(pd.estimate(pages, {}), {})
         self.assertEqual(pd.line_shape('(20—23)% more Spell Damage'), '#% more Spell Damage')
         self.assertEqual(pd.line_shape('Flasks gain (0.3—0.35) charges per Second'), 'Flasks gain # charges per Second')
+
+
+class GameTextTest(unittest.TestCase):
+    """GameText — пишет ли игра о свойстве то же, что строка страницы: те же слова и те же числа."""
+
+    @staticmethod
+    def game(*stats, descs=DESCS):
+        return pd.GameText({'M': {'stats': [{'id': i, 'min': lo, 'max': hi} for i, lo, hi in stats]}}, descs)
+
+    def test_new_and_retired_property(self):
+        """«На (43—49)% больше…» — о новом свойстве; о прежнем игра пишет «(74—89)% увеличение…»."""
+        game = pd.GameText(WAND_1_0, DESCS)
+        new, old = ('AbyssModWandAmanamuPrefixMoreSpellDamageWithSpellsThatCostLife',
+                    'AbyssModWandAmanamuPrefixSpellDamageWithSpellsThatCostLife')
+        self.assertEqual([game.says(m, '(43—49)% more Spell Damage with Spells that cost Life') for m in (new, old)], [True, False])
+        self.assertEqual([game.said(m) for m in (new, old)], ['(43—49)% more Spell Damage with Spells that cost Life',
+                                                              '(74—89)% increased Spell Damage with Spells that cost Life'])
+        self.assertFalse(game.says(new, '(43—50)% more Spell Damage with Spells that cost Life'))      # число другое
+
+    def test_words_and_numbers_as_the_page_writes_them(self):
+        # строки гибрида страница склеивает без пробела и в своём порядке; у игры порядок свойств другой
+        hybrid = self.game(('minion_damage_+%', 55, 64), ('wand_mod_all_spell_damage_+%_final', 33, 37))
+        self.assertTrue(hybrid.says('M', '(33—37)% more Spell DamageMinions deal (55—64)% increased Damage'))
+        self.assertTrue(hybrid.says('M', 'Minions deal (55—64)% increased Damage(33—37)% more Spell Damage'))
+        self.assertFalse(hybrid.says('M', '(33—37)% more Spell Damage'))                  # строки не все
+        self.assertFalse(hybrid.says('M', '(55—64)% more Spell DamageMinions deal (33—37)% increased Damage'))
+        # знак «+» страница ставит перед скобкой, игра — у каждого числа; одно число — без скобок
+        self.assertTrue(self.game(('additional_intelligence', 5, 8)).says('M', '+(5—8) to Intelligence'))
+        self.assertTrue(self.game(('additional_intelligence', 5, 5)).says('M', '+5 to Intelligence'))
+        # «уменьшение»: числа игры отрицательные, на странице — по величине
+        self.assertTrue(self.game(('spell_damage_+%', -30, -20)).says('M', '(20—30)% reduced Spell Damage'))
+        self.assertFalse(self.game(('spell_damage_+%', -30, -20)).says('M', '(20—30)% increased Spell Damage'))
+        # два числа одного описания; число слова («Use» / «Uses») — любое из написаний того же описания
+        self.assertTrue(self.game(('fire_min', 3, 5), ('fire_max', 8, 9)).says('M', 'Adds (3—5) to (8—9) Fire Damage'))
+        self.assertTrue(self.game(('grenade_uses', 1, 1)).says('M', '+1 Cooldown Uses'))
+        self.assertEqual(self.game(('grenade_uses', 1, 1)).said('M'), '+1 Cooldown Use')
+
+    def test_what_cannot_be_said(self):
+        """Нет текста, описаний или знакомого обработчика числа — «сказать нельзя», а не «другое свойство»."""
+        spell = ('spell_damage_+%', 1, 2)
+        self.assertIsNone(self.game(spell).says('M', ''))
+        self.assertIsNone(self.game(spell, descs={}).says('M', '(1—2)% increased Spell Damage'))
+        self.assertIsNone(self.game(('odd_number', 1, 2)).says('M', '(1—2) odd'))
+        self.assertIn('обработчик числа не знаком', self.game(('odd_number', 1, 2)).said('M'))
+        # строки у свойства нет вовсе (игра на вещи её не пишет) — о нём не может быть и строки страницы
+        for stat in (('nobody_describes_it', 1, 2), ('only_over_ten', 1, 2)):
+            self.assertEqual((self.game(stat).says('M', '(1—2)% increased Spell Damage'), self.game(stat).said('M')), (False, 'строки нет'))
+
+    def test_numbers_of_an_essence(self):
+        """Сущности страница пишет одну строку на все её исходы: слова общие, числа — те же."""
+        one = self.game(('additional_intelligence', 25, 33))
+        line = '+(25—33) to Strength, Dexterity or Intelligence'
+        self.assertEqual((one.says('M', line), one.counts('M', line)), (False, True))
+        self.assertFalse(one.counts('M', '+(25—34) to Strength, Dexterity or Intelligence'))
+        self.assertIsNone(self.game(('odd_number', 1, 2)).counts('M', line))
 
 
 if __name__ == '__main__':

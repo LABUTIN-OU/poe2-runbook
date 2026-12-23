@@ -595,6 +595,66 @@ class FlaskTables(unittest.TestCase):
             self.assertEqual(len(same), 31)
 
 
+class WeaponTables(unittest.TestCase):
+    """Числа баз оружия (F2 по ресурсу, 2026-12-22): WeaponTypes -> properties записи базы полями выгрузки repoe-fork; таблицы
+    нет — замечание, числа вне разумного — отказ."""
+    KNIFE, BOW = 'Metadata/Items/Weapons/OneHandWeapons/Daggers/FourDagger1', 'Metadata/Items/Weapons/TwoHandWeapons/Crossbows/FourCrossbow1'
+
+    def tables(self):
+        return {'BaseItemTypes': rows({'Id': self.KNIFE}, {'Id': self.BOW}, {'Id': 'Metadata/Items/Weapons/Gone'}),
+                'WeaponTypes': rows({'BaseItemType': 0, 'CritChance': 1500, 'Speed': 526, 'DamageMin': 6, 'DamageMax': 14, 'ReloadTime': 0},
+                                    {'BaseItemType': 1, 'CritChance': 500, 'Speed': 625, 'DamageMin': 7, 'DamageMax': 12, 'ReloadTime': 800},
+                                    {'BaseItemType': 2, 'CritChance': 500, 'Speed': 700, 'DamageMin': 1, 'DamageMax': 2, 'ReloadTime': 0})}
+
+    ref_row = FlaskTables.ref_row
+
+    def test_numbers(self):
+        t = self.tables()
+        bases = {self.KNIFE: {'properties': {'armour': None}}, self.BOW: {'properties': {}}}
+        notes = []
+        dat_items.weapon_numbers(t, bases, self.ref_row(t), notes)
+        self.assertEqual(notes, [])
+        self.assertEqual(bases[self.KNIFE]['properties'], {'armour': None, 'physical_damage_min': 6, 'physical_damage_max': 14,
+                                                           'attack_time': 526, 'critical_strike_chance': 1500})
+        self.assertEqual(bases[self.BOW]['properties']['reload_time'], 800)
+        self.assertEqual(dat_items.base_view(dict(bases[self.KNIFE]))['weapon'],
+                         {'physical_damage_min': 6, 'physical_damage_max': 14, 'attack_time': 526, 'critical_strike_chance': 1500})
+        self.assertIsNone(dat_items.base_view({'properties': {}})['weapon'])
+        for col, bad in (('Speed', 0), ('DamageMin', 15), ('DamageMax', 'x'), ('CritChance', -1)):
+            t = self.tables()
+            t['WeaponTypes'][0][col] = bad
+            with self.assertRaises(dat_items.ItemsError, msg=col):
+                dat_items.weapon_numbers(t, {self.KNIFE: {'properties': {}}}, self.ref_row(t), [])
+
+    def test_without_the_table(self):
+        t = self.tables()
+        del t['WeaponTypes']
+        bases, notes = {self.KNIFE: {'properties': {}}}, []
+        dat_items.weapon_numbers(t, bases, self.ref_row(t), notes)
+        self.assertEqual(bases, {self.KNIFE: {'properties': {}}})
+        self.assertEqual(notes, ['урон и скорость атаки баз оружия не взяты: в папке таблиц нет WeaponTypes'])
+        with tempfile.TemporaryDirectory() as tmp:
+            make(tmp)
+            _files, notes = dat_items.items_from_dat(tmp, ref=REF)
+        self.assertIn('урон и скорость атаки баз оружия не взяты: в папке таблиц нет WeaponTypes', notes)
+
+    @unittest.skipUnless((TABLES_1005 / 'WeaponTypes.json.gz').is_file() and (TABLES_1005 / 'it').is_dir() and DESC_1005.is_file(),
+                         'нет таблиц игры 1.0.0.5 (work/dat/1.0.0.5)')
+    def test_real_tables_1005(self):
+        """Таблицы игры 1.0.0.5: урон есть почти у всех баз с меткой weapon; Простой кинжал — 6–14, 1,9 удара в секунду,
+        крит 15% (копия предмета из игры); у самострелов — перезарядка (у «Trarthan Cannon» её в таблице игры нет)."""
+        ref = REPOE_05 / 'base_items.json'
+        files, _notes = dat_items.items_from_dat(TABLES_1005, descriptions=DESC_1005, ref=ref if ref.is_file() else {})
+        self.assertEqual(dat_items.check_items(files), [])
+        items = files['base_items.json']
+        knife = next(b for b in items.values() if b['name'] == 'Simple Dagger')
+        w = build.weapon_base(knife)
+        self.assertEqual((w['dmg'], round(w['aps'], 2), w['crit']), ({'phys': [6, 14]}, 1.9, 15.0))
+        bows = [b for b in items.values() if b['item_class'] == 'Crossbow' and b['properties'].get('attack_time')]
+        self.assertGreater(len(bows), 30)
+        self.assertEqual([b['name'] for b in bows if not b['properties'].get('reload_time')], ['Trarthan Cannon'])
+
+
 @unittest.skipUnless((REPOE_05 / 'base_items.json').is_file(), 'нет выгрузки repoe-fork 0.5.5.10')
 class ReleaseState05(unittest.TestCase):
     def test_catalog_same_without_release_state(self):

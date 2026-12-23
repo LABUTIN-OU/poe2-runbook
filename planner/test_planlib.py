@@ -6,11 +6,16 @@
 
 Запуск: python -m unittest planner.test_planlib
 """
+import contextlib
+import io
 import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -360,6 +365,103 @@ class HeroPlanTest(Lib):
         with self.assertRaises(KeyError):
             with app.editing('nope'):
                 pass
+
+    # --- запись со страницы редактора (POST /api/build, App.save_page) ---
+    def stamp(self, app, pid='witch'):
+        with app.editing(pid):
+            return app.plan_stamp()
+
+    def title(self, pid='witch'):
+        return json.loads((self.plans / pid / 'build.json').read_text(encoding='utf-8'))['title']
+
+    def copies(self, pid='witch'):
+        at = self.root / 'backup' / 'plans' / pid
+        return sorted(p.name for p in at.iterdir()) if at.is_dir() else []
+
+    @staticmethod
+    def answered(body):
+        """Ответ на запись без списка героев: время героя в нём идёт по часам и у двух ответов подряд разное."""
+        ans = json.loads(body)
+        return dict(ans, view={k: v for k, v in ans['view'].items() if k != 'runs'})
+
+    def test_a_page_save_answers_with_the_plan_as_written(self):
+        """Записано — в ответе план, каким он лёг в файлы (то же, что отдаёт чтение), и отпечаток этих файлов: следующую правку
+        страница присылает с ним. Раньше она перечитывала план вторым запросом; он сорвался (22.12.2026) — «Сохранить» горела
+        после записи, а следующую запись программа отклоняла."""
+        app = self.start()
+        stamp = self.stamp(app)
+        for lang, title in (('ru', 'Ведьма 2'), ('en', 'Ведьма 3')):
+            ok, body = app.save_page('witch', {'stamp': stamp, 'title': title}, lang)
+            ans = self.answered(body)
+            with app.editing('witch'):
+                read = self.answered(app.answer({'view': app.build_view(lang)}, lang))
+            self.assertEqual((ok, ans['ok'], ans['plan'], ans['problems']), (True, True, 'witch', []))
+            self.assertEqual((ans['stamp'], ans['view']), (self.stamp(app), read['view']))
+            self.assertIn('runs', json.loads(body)['view'])
+            self.assertNotEqual(ans['stamp'], stamp)
+            self.assertEqual((ans['view']['buildTitle'], self.title()), (title, title))
+            stamp = ans['stamp']
+        self.assertIs(app.book, app.active)         # программа снова смотрит на план героя
+
+    def test_the_same_page_save_again_is_answered_but_not_written(self):
+        """Ответ на запись до страницы не дошёл, и она повторяет ту же запись с прежним отпечатком: ответ — «записано», второй раз
+        не пишется. Другая правка с прежним отпечатком — отказ, как и повтор после чужой записи: они легли бы поверх того, чего
+        страница не видела."""
+        app = self.start()
+        req = {'stamp': self.stamp(app), 'title': 'Ведьма 2'}
+        ok, first = app.save_page('witch', req)
+        kept = self.copies()
+        self.assertEqual((ok, len(kept)), (True, 1))
+        app.save_plan = None            # записать второй раз было бы нечем
+        ok, again = app.save_page('witch', json.loads(json.dumps(req)))
+        del app.save_plan
+        self.assertEqual((ok, self.answered(again)), (True, self.answered(first)))
+        self.assertEqual(self.copies(), kept)
+        ok, body = app.save_page('witch', dict(req, title='Ведьма 3'))
+        self.assertEqual((ok, 'обновите страницу' in json.loads(body)['problems'][0], self.title()), (False, True, 'Ведьма 2'))
+        self.assertTrue(app.save_plan('witch', {'title': 'Чужая правка'})['ok'])
+        self.assertEqual((app.save_page('witch', req)[0], self.title()), (False, 'Чужая правка'))
+
+    def test_a_written_plan_is_never_reported_as_not_written(self):
+        """План записан, а собрать его для страницы не вышло: ответ — «записано» с отпечатком, без плана; страница остаётся со
+        своим. Упавший запрос она приняла бы за «не сохранено»."""
+        app = self.start()
+
+        def broken(lang=None):
+            raise RuntimeError('не собрался')
+        app.build_view = broken
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            ok, body = app.save_page('witch', {'stamp': self.stamp(app), 'title': 'Ведьма 2'})
+        self.assertEqual((ok, json.loads(body)), (True, {'ok': True, 'problems': [], 'plan': 'witch', 'stamp': self.stamp(app)}))
+        self.assertIn('plan view after saving', log.getvalue())
+
+    def test_a_page_saves_over_the_network(self):
+        """Настоящие запросы страницы: записано — 200, прежний отпечаток — 400, плана нет — 404."""
+        app = self.start()
+        httpd = server.ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(app, 0))
+        port = httpd.server_address[1]
+        httpd.RequestHandlerClass = server.make_handler(app, port)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+
+        def send(pid, body):
+            req = urllib.request.Request('http://127.0.0.1:%d/api/build?plan=%s&lang=ru' % (port, pid), method='POST',
+                                         data=json.dumps(body).encode('utf-8'), headers={'Content-Type': 'application/json'})
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, json.loads(r.read().decode('utf-8'))
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, json.loads(e.read().decode('utf-8'))
+        was = self.stamp(app)
+        code, ans = send('witch', {'stamp': was, 'title': 'Ведьма 2'})
+        self.assertEqual((code, ans['ok'], ans.get('stamp'), (ans.get('view') or {}).get('buildTitle')),
+                         (200, True, self.stamp(app), 'Ведьма 2'))
+        code, ans = send('witch', {'stamp': was, 'title': 'Ведьма 3'})
+        self.assertEqual((code, ans['ok'], 'view' in ans, self.title()), (400, False, False, 'Ведьма 2'))
+        code, ans = send('nope', {'stamp': was, 'title': 'Ведьма 3'})
+        self.assertEqual((code, ans['ok']), (404, False))
 
     def test_received_plan_is_only_viewed(self):
         app = self.start()

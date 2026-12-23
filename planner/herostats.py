@@ -45,6 +45,7 @@
 import math
 import re
 
+import basepick
 import buildstage
 import coins
 import flaskplaces
@@ -58,6 +59,7 @@ import jewels
 import limits as limits_mod
 import slotstats
 import slotwear
+import weapondmg
 from i18n import tr
 
 SCARCE_MAX = 3      # стат, который наверняка несут не больше стольких слотов билда, — редкий
@@ -70,6 +72,7 @@ TIE = 0.12          # разница меньше одной восьмой лу
 # предмет выходил «лучше» по базе, а сильный — «так же»: пороги «Поиска», что ищутся по возрастанию числа, на такой мерке
 # не стоят)
 MIXED = 1.35
+ARM_NOTED = 5       # урон оружия другой на столько процентов — уже разница, как бы велик ни был его лучший аффикс
 NEAR = 0.25         # вещи «почти равны»: счёт меньше четверти лучшего аффикса — тогда решает база по плану
 AFFIXES = {'rare': 6, 'magic': 2}      # сколько аффиксов вмещает вещь (префиксы и суффиксы вместе)
 # Сколько в вещь вложено сверх базы — по её редкости: у белой аффиксов нет, у синей один-два, у жёлтой до шести.
@@ -777,18 +780,8 @@ def more_unit(table, sid, slot, ilvl=None):
 # --- свойство самой вещи и её база -------------------------------------------------------------------
 
 def item_base(cat, item):
-    """Запись базы вещи в каталоге — по английскому имени базы и классу (их знает itemcopy.identify).
-    У нескольких записей с одним именем (в данных игры такое бывает) — та, чьи метки совпали с метками
-    вещи. None — базы нет."""
-    name, cls = (item or {}).get('base_en'), (item or {}).get('cls_id')
-    if not name or not cat:
-        return None
-    cache = cat.setdefault('_base_by_name', {})
-    if (name, cls) not in cache:
-        cache[(name, cls)] = [b for b in (cat.get('bases') or {}).values()
-                              if b.get('name') == name and (cls is None or b.get('class') == cls)]
-    found = cache[(name, cls)]
-    return next((b for b in found if b.get('tags') == item.get('tags')), found[0] if found else None)
+    """Запись базы вещи в каталоге (basepick.of_item; базу узнаёт itemcopy.identify). None — базы нет."""
+    return basepick.of_item(cat, item) if cat else None
 
 
 def own_unit(cat, sid, items, ilvl=None):
@@ -808,6 +801,8 @@ def own_unit(cat, sid, items, ilvl=None):
     prop, local = st.get('prop'), set(st.get('local') or ())
     if not prop or not local:
         return None
+    if st.get(weapondmg.KEY):
+        return weapondmg.unit(cat, st, items, ilvl)     # урон оружия: лучший аффикс — тем, сколько урона он прибавит базе
     cache = cat.setdefault('_own_units', {})
     best = 0
     for it in items:
@@ -846,6 +841,12 @@ def base_value(cat, sid, item, base=None, p=None):
     prop = st.get('prop')
     if not prop:
         return None
+    if st.get(weapondmg.KEY):
+        white = weapondmg.white_of(base if base is not None else item_base(cat, item))
+        if white is None:
+            p = p if p is not None else itemstats.passport(cat, item)
+            white = ((p or {}).get(weapondmg.KEY) or {}).get('white')
+        return weapondmg.shown(white, st[weapondmg.KEY]) or None
     value = (((base if base is not None else item_base(cat, item)) or {}).get('props') or {}).get(prop)
     if value:
         return value
@@ -1214,7 +1215,6 @@ def affix_bar(cat, table, want, where, slot, item, ilvl=None):
         mine = (t.get('ids') or []) + (t.get('local') or []) + ((t.get('more') or []) if t.get('above') else [])
         for gid in mine + (sorted(itemstats.stat_feeds(cat).get(w['id']) or ()) if jewel else []):
             by_game.setdefault(gid, w['id'])
-    idx = itemstats.line_index(cat, item.get('lang'))
     tags = item.get('tags') or []
     cells = []
     for m in item.get('mods') or []:
@@ -1227,10 +1227,9 @@ def affix_bar(cat, table, want, where, slot, item, ilvl=None):
             now = [t for t in tiers if ilvl is None or (t['level'] or 0) <= ilvl] or tiers[:1]
             rolled = {}
             for shape, values in zip(m['shapes'], m['values']):
-                key = next((k for k, _ in idx.get(itemstats.norm(shape)) or () if k in fam['lines']), None)
-                for n, gid in enumerate(key.split() if key else ()):
-                    if n < len(values):
-                        rolled[gid] = values[n]
+                got = itemstats.read_line(cat, item.get('lang'), shape, values, fam['lines'])
+                if got and got[0] in fam['lines']:
+                    rolled.update((gid, abs(v)) for gid, v in zip(got[0].split(), got[1]) if v is not None)
             for j, gid in enumerate(fam['stats']):
                 sid = by_game.get(gid)
                 if sid is None or gid not in rolled or not now:
@@ -1316,6 +1315,8 @@ def slot_item(cat, plan, slot, key, worn, extra, ilvl=None, lang='ru', hero=None
               'q': round(min(1.0, v / float(top)), 2) if top and v > 0 else None, 'missing': scarce and not v}
         if pct:
             ln['pct'] = pct
+        if st.get('flag'):
+            ln['flag'] = True           # свойство без числа: на странице — галочка вместо «1 · сейчас до 1»
         ln['name'], ln['short'] = names.get(sid) or (sid, sid)
         over = False
         bound = cap
@@ -1407,7 +1408,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
     (цель «дух скипетра от 120», at_step: floors), а берёт его только одна из двух вещей, решает так же, на своём
     месте в порядке списка, — порогом, а не мерой разницы: 123 против 100 при пороге 120 — это цель плана, которая
     есть и которой не станет. (2) Статы «складываются» — в общий счёт, каждый долей лучшего аффикса; свойство самой
-    вещи (броня доспеха, энергощит тиары) — той же меркой (own_unit). (3) Вещи почти равны — ничто не решило, счёт
+    вещи (броня доспеха, энергощит тиары) — той же меркой (own_unit); рядом с «Уроном оружия» уровень умений и крит —
+    прибавкой к урону героя (hero: worth), а сам он другой на ARM_NOTED процентов — уже разница. (3) Вещи почти равны — ничто не решило, счёт
     меньше NEAR — и базы у них разного рода: лучше та, чья база ближе к роду, который план ждёт в слоте (строка kind:
     want — род по плану, now и new — роды баз надетой и новой вещи, decides — она и решила). (4) Выше всё равно —
     решает «если остальное равно»: её статы и излишек статов с порогом сверх порога (программа стат только
@@ -1562,7 +1564,7 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         raw0 = (p_res or {}).get('_raw')
         if (raw0 is not None and raw0['ref'] is (entry or {}).get('item') and len(raw0['them']) == len(them)
                 and all(x is y for x, y in zip(raw0['them'], them))
-                and all(p_item.get(k) == item.get(k) for k in ('cls_id', 'base_en', 'base', 'tags'))):
+                and all(p_item.get(k) == item.get(k) for k in ('cls_id', 'base_en', 'base_id', 'base', 'tags'))):
             p0 = passport(p_item)
             if p0 is not None and s_new[n_them]:
                 p0 = itemstats.shared(cat, p0, *s_new[n_them][:2])     # родитель того же класса — той же долей, что новая
@@ -1578,6 +1580,9 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         reuse = None            # вставки родителя другие — строки всех статов заново
     pair = [it for it in ((entry or {}).get('item'), item) if it]
     own_units = {}
+    # сколько урона герою даёт единица стата на оружии этого слота (heromodel.context, поле worth: сервер)
+    worth = ((hero or {}).get('worth') or {}).get(slot) or {}
+    arm = next((sid for sid, v in worth.items() if v > 0 and (table.get(sid) or {}).get(weapondmg.KEY)), None)
 
     def own_measure(sid):
         """Мера свойства самой вещи — одна на оба расчёта (без вставок и «как есть»)."""
@@ -1699,6 +1704,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                 for p, _ in arrive:
                     for layer, v in heromodel.item_layers(p, sid).items():
                         lb[layer] = lb.get(layer, 0) + v
+            if st.get(weapondmg.KEY) and weapondmg.seen(a) == weapondmg.seen(b):
+                b = a           # урон оружия, что игрок видит одним числом, — один и тот же
             scarce = rares[sid] if sid in rares else rares.setdefault(sid, is_rare(where, sid, slot))
             # порог автора, который берёт только одна из вещей (из нескольких таких — самый высокий)
             crossed = max((m for m in floors.get(sid, ()) if (a >= m) != (b >= m)), default=None)
@@ -1715,10 +1722,17 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                 cap = tot_now[sid]['cap']        # порог с прибавками к нему (максимум сопротивления) — у героя
             model = tot_now is not None and heromodel.modelled(cat, sid)
             ln = {'id': sid, 'now': _num(a), 'new': _num(b), 'unit': st.get('unit') or '', 'cap': cap}
+            if st.get(weapondmg.KEY):
+                # урон оружия (arm): у края строки — на сколько процентов он другой, по тем же числам, что в строке
+                ln['now'], ln['new'], ln['arm'] = weapondmg.seen(a), weapondmg.seen(b), True
+                if ln['now'] > 0 and ln['new'] > 0:
+                    ln['rel'] = int(round((ln['new'] / float(ln['now']) - 1) * 100))
             pa, pb = la.get(('inc', None), 0), lb.get(('inc', None), 0)
             if pa or pb:
                 ln['pct'], ln['pctNew'] = pa, pb
             ln['name'], ln['short'] = names.get(sid) or (sid, sid)
+            if st.get('flag'):
+                ln['flag'] = True       # свойство без числа: на странице — стрелка вместо «нет → 1»
             # стат, у которого меньше — лучше (время восстановления флакона: less таблицы статов), меряется наоборот
             useful = a - b if st.get('less') else b - a
             over = False
@@ -1769,6 +1783,11 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             # у героя со всех вещей.
             own = _own(st, old, new)
             unit = slot_measure(sid, own_measure(sid) if own else unit_of(where, sid, slot, ilvl))
+            if arm and sid != arm and sid in worth and not scarce and own_measure(arm):
+                # стат, что и сам меняет урон героя (уровень умений, крит): его лучший аффикс — не мера рядом с уроном
+                # оружия, чей лучший аффикс прибавляет герою в разы больше. Мера — прибавкой к урону героя: столько стата, сколько
+                # даёт её лучший аффикс урона оружия (invest.Damage.worth); урона не прибавляет — разницы нет
+                unit = own_measure(arm) * worth[arm] / worth[sid] if worth[sid] > 0 else float('inf')
             if st.get('granted'):
                 unit = 1        # уровень дарованного умения: каждый уровень — разница (у умения ~15% его урона)
             if model and cap is None and ha is not None:
@@ -1788,6 +1807,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             big = unit or max(abs(x) for x in (ha if ha is not None else sums_now.get(sid, 0),
                                                 hb if hb is not None else sums_new.get(sid, 0), a, b))
             ln['d'] = round(useful / big, 2) if big else 0
+            if abs(ln.get('rel') or 0) >= ARM_NOTED and abs(ln['d']) < TIE:
+                ln['d'] = TIE if useful > 0 else -TIE
             if spare:
                 ln['tie'] = round(spare / big, 2) if big else 0
             ln['delta'] = (useful > 0) - (useful < 0)

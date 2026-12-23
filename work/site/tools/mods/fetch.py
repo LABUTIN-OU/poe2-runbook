@@ -199,6 +199,7 @@ def digest():
     src = sources()
     cat_pages = in_catalogue()
     mods = json.loads((src / 'mods.json').read_text(encoding='utf-8'))
+    descs = pd.descriptions(src)            # описания игры: чья строка — по её тексту (poe2db_digest.find_id)
     todo = [p for p in wanted(cat) if p not in cat_pages]
     lost = [p for p in todo if not (cache / (p + '.html')).is_file()]
     if lost:
@@ -210,7 +211,7 @@ def digest():
         if not path.is_file():
             continue
         raw = path.read_bytes()
-        rec, info = pd.digest(page, raw.decode('utf-8'), mods)
+        rec, info = pd.digest(page, raw.decode('utf-8'), mods, descs)
         body = pd.dumps(rec).encode('utf-8')
         (DIGEST / ('%s.json' % page)).write_bytes(body)
         stamp = max(stamp or '', time.strftime('%Y-%m-%d %H:%M', time.localtime(path.stat().st_mtime)))

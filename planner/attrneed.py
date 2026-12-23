@@ -42,6 +42,7 @@ import re
 
 import buildplan
 import ascendancy
+import basepick
 import buildstage
 import core
 import gamedata
@@ -355,15 +356,15 @@ def view_granted(view):
 
 
 def base_need(cat, title, classes):
-    """Требования названной базы вещи: {атрибут: число} (у нескольких баз с одним названием — наибольшее).
+    """Требования названной базы вещи: {атрибут: число} (у нескольких падающих баз с одним названием — наибольшее).
     None — базы с таким названием среди классов слота в данных игры нет."""
-    name, out = english(title), None
-    for b in ((cat or {}).get('bases') or {}).values():
-        if b.get('name') == name and (not classes or b.get('class') in classes) and 'demigods' not in (b.get('tags') or ()):
-            out = out or {}
-            for a, n in (b.get('req') or {}).items():
-                if a != 'level' and n:
-                    out[a] = max(out.get(a, 0), n)
+    out = None
+    for b in basepick.falling([b for _i, b in basepick.rows(cat, english(title)) if (not classes or b.get('class') in classes)
+                               and 'demigods' not in (b.get('tags') or ())]):
+        out = out or {}
+        for a, n in (b.get('req') or {}).items():
+            if a != 'level' and n:
+                out[a] = max(out.get(a, 0), n)
     return out
 
 

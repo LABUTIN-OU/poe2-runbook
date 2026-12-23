@@ -164,6 +164,8 @@
     "data/statdescriptions/stat_descriptions.csd",
     "data/statdescriptions/passive_skill_stat_descriptions.csd",
     "data/statdescriptions/atlas_stat_descriptions.csd",
-    "data/statdescriptions/atlas_variant_stat_descriptions.csd"
+    "data/statdescriptions/atlas_variant_stat_descriptions.csd",
+    "data/statdescriptions/active_skill_gem_stat_descriptions.csd",
+    "data/statdescriptions/skill_stat_descriptions.csd"
   ]
 }

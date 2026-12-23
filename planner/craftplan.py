@@ -28,10 +28,12 @@
 """
 import re
 
+import basepick
 import gamedata
 import herostats
 import i18n
 import itemcopy
+import weapondmg
 from i18n import tr
 
 PARTS = ('normal', 'essence', 'perfect_essence', 'desecrated', 'crafted')
@@ -206,6 +208,16 @@ def base_page(cat, page, tag_sets):
     return view
 
 
+def sure_essences(page, taken=frozenset()):
+    """Строки сущностей страницы, чей исход известен наверняка — один. Где на базе бывает один из нескольких («к силе, ловкости или
+    интеллекту»), какой — решает случай, и такой сущности здесь нет. taken — роды свойств, что на предмете уже стоят."""
+    rows = [r for r in (page or {}).get('essence') or () if not taken & set(r.get('fams') or ())]
+    seen, many = set(), set()
+    for r in rows:
+        (many if r.get('essence') in seen else seen).add(r.get('essence'))
+    return [r for r in rows if r.get('essence') not in many] if many else rows
+
+
 def class_of(page):
     """Страница класса, из которой отобрана page (base_page); сама page — если она не отобранная."""
     return getattr(page, 'whole', page)
@@ -228,6 +240,13 @@ def free_of(cat, page, rarity, st):
     return {s: max(0, n + ((st or {}).get('more') or {}).get(s, 0) - st['used'][s]) for s in SIDES}
 
 
+def guessed(page):
+    """Веса страницы — оценка целиком, и каждый шанс по ней — «оценка» (craftdesk.estimated): у самоцветов — допущение
+    «свойства вида равновероятны» (equal), у класса, которому poe2db не дал ни одного веса, — по весам тех же свойств
+    других классов (est, catalog/build.py class_weights)."""
+    return bool((page or {}).get('equal') or (page or {}).get('est'))
+
+
 def reveal_part(page):
     """Часть страницы весов, из которой очернение (кость, «Сохранившийся череп») даёт варианты: у вещей — обычные свойства
     (normal; свойства владык — отдельно, lord), у самоцвета — свои очернённые свойства (страница: reveal)."""
@@ -244,8 +263,12 @@ class Game:
         self._ids = {}
         self._tier = None
 
-    def base(self, name):
-        return base_named(self.cat, name)
+    def base(self, name, rid=None):
+        return base_named(self.cat, name, rid)
+
+    def base_of(self, thing):
+        """Запись базы предмета в виде для помощника (copied_item)."""
+        return base_named(self.cat, thing.get('base'), thing.get('base_id')) if thing else None
 
     def name(self, en):
         """Название предмета из игры на языке страницы: «Сфера царей (Regal Orb)». Базы снаряжения знает слой языка
@@ -305,9 +328,14 @@ class Game:
         return next(((lo, hi) for s, lo, hi in rec.get('st') or () if s in ids), None)
 
     def gives(self, rec, sid, minimum=None):
-        """Даёт ли свойство стат билда (и не ниже порога, если он задан)."""
-        r = self.span(rec, sid)
-        return r is not None and (minimum is None or (r[0] is not None and r[0] >= minimum))
+        """Даёт ли свойство стат билда (и не ниже порога, если он задан). Порог стата, который стоит строкой самой вещи
+        (щит и броня доспеха, дух скипетра, блок щита), — про итог на предмете: свойство, которое меняет саму вещь (local),
+        даёт ему процент или прибавку к базе, и его число с порогом не сравнивают («101–110% увеличение энергетического
+        щита» — не 100 щита)."""
+        ids = self.ids(sid)
+        r = next(((s, lo) for s, lo, _hi in rec.get('st') or () if s in ids), None)
+        return r is not None and (minimum is None or (r[1] is not None and r[1] >= minimum
+                                                      and r[0] not in ((self.stats.get(sid) or {}).get('local') or ())))
 
     def tier(self, mod_id):
         """Ступень обычного свойства в каталоге: (семейство, ступень) или None."""
@@ -315,17 +343,20 @@ class Game:
             self._tier = {m['id']: (fam, m) for fam in self.cat['mods'].values() for m in fam['mods']}
         return self._tier.get(mod_id)
 
+    def said(self, rec, key):
+        """Строка игры key записи rec на языке страницы: (написание, [(от, до)]) — как её пишет игра (gamedata.worded: у
+        «меньше — лучше» — уменьшением); написания нет — None."""
+        vals = {s: (lo, hi) for s, lo, hi in rec.get('st') or ()}
+        return gamedata.worded(self.cat, self.lang, key, [(s,) + vals[s] for s in key.split() if s in vals])
+
     def text(self, rec):
         """Строка свойства на языке страницы с числами ступени: «27–32% увеличение духа»."""
-        spell_of = self.pack.get('stats') or {}
-        vals = {s: (lo, hi) for s, lo, hi in rec.get('st') or ()}
         fmts, out = rec.get('fmt') or [], []
         for n, key in enumerate(rec.get('lines') or []):
-            spell = spell_of.get(key)
-            spell = spell[0] if isinstance(spell, list) and spell else spell
-            if not isinstance(spell, str) or not spell:
+            said = self.said(rec, key)
+            if said is None:
                 return rec.get('text') or rec.get('id') or ''
-            nums = [vals[s] for s in key.split() if s in vals]
+            spell, nums = said
             pieces = spell.split('#')
             line = pieces[0]
             for k, piece in enumerate(pieces[1:]):
@@ -342,14 +373,12 @@ class Game:
     def shape(self, rec):
         """Тип строки — как игра предлагает её одним вариантом, «N» вместо чисел: «+N к максимуму энергетического щита»,
         «N% увеличение энергетического щита / +N к максимуму здоровья». Ступени одной строки — один тип."""
-        spell_of = self.pack.get('stats') or {}
         fmts, out = rec.get('fmt') or [], []
         for n, key in enumerate(rec.get('lines') or []):
-            spell = spell_of.get(key)
-            spell = spell[0] if isinstance(spell, list) and spell else spell
-            if not isinstance(spell, str) or not spell:
+            said = self.said(rec, key)
+            if said is None:
                 return rec.get('text') or rec.get('id') or ''
-            pieces = spell.split('#')
+            pieces = said[0].split('#')
             line = pieces[0]
             for k, piece in enumerate(pieces[1:]):
                 line += ('+' if k == 0 and n < len(fmts) and str(fmts[n]).startswith('+') else '') + 'N' + piece
@@ -358,15 +387,9 @@ class Game:
 
     def first_num(self, rec):
         """Число первой строки свойства, как его пишет игра: «+61–73», «33–38%», «+31–35%». '' — числа нет."""
-        spell_of = self.pack.get('stats') or {}
         lines = rec.get('lines') or []
-        if not lines:
-            return ''
-        spell = spell_of.get(lines[0])
-        spell = spell[0] if isinstance(spell, list) and spell else spell
-        vals = {s: (lo, hi) for s, lo, hi in rec.get('st') or ()}
-        nums = [vals[s] for s in lines[0].split() if s in vals]
-        if not isinstance(spell, str) or '#' not in spell or not nums:
+        spell, nums = (self.said(rec, lines[0]) if lines else None) or ('', [])
+        if '#' not in spell or not nums:
             return ''
         lo, hi = nums[0]
         fmts = rec.get('fmt') or []
@@ -575,8 +598,8 @@ def state(game, item, page):
                    'st': [[s, v[0], v[1]] for s, v in zip(got[0]['stats'], got[1]['vals'])] if got else [],
                    'lines': got[0].get('lines') or [] if got else [], 'fmt': got[0].get('fmt') or [] if got else [],
                    'text': m.get('text')}
-        # own — строка самого предмета (как в копии, без диапазона броска): ею называют свойство, которое снимают; запись
-        # страницы весов пишет иные числа (регенерация здоровья — в минуту, а строка игры — в секунду)
+        # own — строка самого предмета (как в копии, без диапазона броска): ею называют свойство, которое снимают; у записи
+        # страницы весов — числа ступени, а не брошенное
         own = RANGE.sub('', m['text']) if m.get('text') and m['text'] != '?' else None
         mods.append(dict(rec, how=m.get('how'), own=own))
     # строка «+1 допустимых свойств-префиксов / суффиксов» (ремесленная, самоцвет): мест на той стороне больше на её число
@@ -605,7 +628,8 @@ def side_omen(cat, kind, side, room):
 
 def fit_form(game, page, form):
     """Порог цели — про одно свойство («+3»), только если хоть одна его ступень на этом классе до него дотягивает.
-    Иначе он про сумму на предмете («дух от 120»: база и процент вместе) — тогда свойству порог не ставится."""
+    Иначе он про сумму на предмете («дух от 120», «энергетический щит от 100» на доспехе: база, прибавка и процент
+    вместе — Game.gives) — тогда свойству порог не ставится."""
     reach = page['normal'] + page['desecrated']
     return [e if e.get('min') is None or any(game.gives(m, e['stat'], e['min']) for m in reach)
             else {k: v for k, v in e.items() if k != 'min'} for e in form]
@@ -615,12 +639,13 @@ def fit_form(game, page, form):
 
 
 def _tier(fam, mod, tags):
-    """Ступень семейства, которая стоит на предмете: по диапазонам чисел из копии («28(27-32)»); у свойства с одним
-    числом диапазона в копии нет («+3 к уровню…») — по самому числу; иначе по номеру «Уровень: N»."""
+    """Ступень семейства, которая стоит на предмете: по диапазонам чисел из копии («28(27-32)»; у уменьшения игра пишет
+    диапазон от сильного к слабому: «14(15-10)% уменьшение …»); у свойства с одним числом диапазона в копии нет («+3 к
+    уровню…») — по самому числу; иначе по номеру «Уровень: N»."""
     tiers = gamedata.tiers(fam, tags) if tags else [dict(m, tier=None) for m in fam['mods']]
     spans = lambda t: sorted((float(v[0]), float(v[1])) for v in t.get('vals') or ()        # noqa: E731
                              if v[0] is not None and v[1] is not None)
-    have = sorted((float(lo), float(hi)) for line in mod.get('ranges') or () for lo, hi in line)
+    have = sorted((float(min(lo, hi)), float(max(lo, hi))) for line in mod.get('ranges') or () for lo, hi in line)
     if not have:
         # числа без диапазонов: ступень, у которой каждое число одно и оно же стоит на предмете
         have = sorted((float(x), float(x)) for line in mod.get('values') or () for x in line)
@@ -632,22 +657,10 @@ def _tier(fam, mod, tags):
     return next((t for t in tiers if n and t.get('tier') == n), None)
 
 
-_NAMED = {}
-
-
-def base_named(cat, name):
-    """База каталога по имени — первая с таким именем (как перебор cat['bases']); указатель — раз на набор баз
-    (в модуле: каталог не трогается — его словарь выгружают)."""
-    bases = cat['bases']
-    got = _NAMED.get(id(bases))
-    if got is None or got[0] is not bases:
-        if len(_NAMED) > 8:
-            _NAMED.clear()
-        names = {}
-        for b in bases.values():
-            names.setdefault(b['name'], b)
-        got = _NAMED[id(bases)] = (bases, names)
-    return got[1].get(name)
+def base_named(cat, name, rid=None):
+    """База каталога по английскому имени (basepick.named: rid — номер записи; без него из нескольких с одним именем — та,
+    что падает)."""
+    return basepick.named(cat, name, rid)
 
 
 _BY_ID = {}
@@ -670,12 +683,18 @@ def _records(page):
     return got[1]
 
 
+def _said(shape, phrases):
+    """Строка предмета shape — одна из фраз phrases. Свойство в несколько строк: у фразы каталога после переноса бывает
+    пробел, у копии предмета — нет."""
+    return shape in phrases or ('\n' in shape and ' '.join(shape.split()) in (' '.join(x.split()) for x in phrases))
+
+
 def copied_item(cat, item):
     """Предмет из копии (itemcopy.parse и identify) — в том виде, который читает plan. None — помощнику сказать
     нечего: предмет не опознан, уникален или его базы нет в данных игры."""
     if not item or not item.get('base_en') or not item.get('identified', True) or item.get('rarity') not in ('normal', 'magic', 'rare'):
         return None
-    base = base_named(cat, item['base_en'])
+    base = basepick.of_item(cat, item)
     page = class_page(cat, base)       # свойство самого предмета ищется по всей странице класса (как _records)
     texts = ((cat.get('lang') or {}).get(item.get('lang')) or {}).get('stats') or {}
     mods = []
@@ -700,14 +719,14 @@ def copied_item(cat, item):
             for part in ('essence', 'perfect_essence', 'desecrated', 'crafted'):
                 hit = next((r for r in page.get(part) or () if r.get('lines') and (side is None or r['side'] == side)
                             and len(r['lines']) == len(shapes)
-                            and all(any(sh in texts.get(k, ()) for k in r['lines']) for sh in shapes)), None)
+                            and all(any(_said(sh, texts.get(k, ())) for k in r['lines']) for sh in shapes)), None)
                 if hit:
                     one['id'] = hit['id']
                     one['how'] = one['how'] or ('desecrated' if part == 'desecrated' else 'crafted')
                     break
         mods.append(one)
-    return {'base': item['base_en'], 'ilvl': item.get('ilvl') or 0, 'rarity': item['rarity'],
-            'corrupted': bool(item.get('corrupted')), 'mods': mods}
+    return dict({'base': item['base_en'], 'ilvl': item.get('ilvl') or 0, 'rarity': item['rarity'],
+                 'corrupted': bool(item.get('corrupted')), 'mods': mods}, **basepick.tag(cat, base))
 
 
 # --- весь путь: от белой базы до готового предмета ------------------------------------------------------------------
@@ -758,17 +777,6 @@ def best_bar(cat, game, page, sid, ilvl):
     return int(bar) if bar == int(bar) else int(bar) + 1
 
 
-def _key_of(game, page, form):
-    """Ключ формы на этой странице весов: (запись формы, условие «даёт ключ», сторона или None, с какого уровня
-    предмета бывает или None)."""
-    form = fit_form(game, page, form)
-    key = next((e for e in form if e['role'] == 'key'), form[0])
-    pred = lambda m: game.gives(m, key['stat'], key.get('min'))        # noqa: E731
-    sides = {m['side'] for m in page['normal'] if pred(m)}
-    need = min((m['lvl'] for m in page['normal'] if pred(m)), default=None)
-    return key, pred, (sides.pop() if len(sides) == 1 else None), need
-
-
 # --- слова шага: чем и на что; тир карт -------------------------------------------------------------------------------
 
 MAPS_FROM = 65                                           # с этого уровня зоны — карты (тир 1)
@@ -785,6 +793,8 @@ def _aim(game, s):
     if s.get('label'):
         return s['label']
     mod, sid = s.get('mod'), s.get('stat')
+    if mod and sid:
+        sid = weapondmg.part_for(game.cat, sid, [x[0] for x in mod.get('st') or ()])      # строка оружия — её свойством
     r = game.span(mod, sid) if mod and sid else None
     if r:
         lo, hi = r
@@ -811,13 +821,31 @@ def _tier_of(cat, level):
 
 # --- срок раньше, чем бывает в игре -----------------------------------------------------------------------------------
 
+def _from_level(cat, game, page, bases, sid, minimum):
+    """С какого уровня предметов порог стата бывает на одном предмете: собственное свойство базы («20–30% сопротивления
+    огню» у Кольца с рубином) вместе с одной строкой — обычным свойством или свойством сущности, — всё в лучшем броске.
+    Цель закрывает стат вещи целиком (herostats.gear), поэтому свойство базы — в счёт. None — так его не набрать."""
+    st = game.stats.get(sid) or {}
+    ids, k = game.ids(sid) - set(st.get('local') or ()), st.get('scale', 1)       # scale: «от 3 до 9 урона» — среднее
+    best = lambda rows: k * sum(max(lo, hi) for s, lo, hi in rows if s in ids and lo is not None and hi is not None)  # noqa: E731
+    lines = [(1, 0)] + [(m['lvl'], best(m.get('st') or ())) for m in page['normal']]
+    lines += [(drop_of(cat, m['essence']), best(m.get('st') or ())) for m in page['essence'] if m.get('essence')]
+    table, own = cat.get('implicits') or {}, {}
+    for b in bases:
+        recs = [table.get(x) or {} for x in b.get('implicits') or ()]
+        n = sum(best((s, lo, hi) for s, (lo, hi) in zip(r.get('stats') or (), r.get('vals') or ())) for r in recs)
+        lvl = b.get('level') or 1
+        own[n] = min(own.get(n, lvl), lvl)
+    return min((max(a, b) for n, a in own.items() for b, m in lines if n + m >= minimum), default=None)
+
+
 def too_early(cat, at, goal, drop):
-    """Порог цели по стату, которого к её сроку в игре ещё не бывает: такой ступени свойства на предметах, что к концу
-    шага-срока уже падают (drop — уровень зоны + core.DROP_ABOVE), нет, и сущность, что даёт его наверняка, к сроку
-    тоже не падает. {'early': с какого уровня предметов бывает одно или другое, 'stat', 'min'}; из классов периода —
-    самый ранний. None — к сроку его взять можно (хоть случайным броском: как часто — план не судит, см. начало
-    модуля), уровень зоны к сроку неизвестен (drop None), порог про сумму на предмете («дух от 120»), весов нет или
-    стата на классе не бывает."""
+    """Порог цели по стату, которого к её сроку в игре ещё не бывает: на предметах, что к концу шага-срока уже падают
+    (drop — уровень зоны + core.DROP_ABOVE), его не даёт ни одна строка, ни вместе с собственным свойством базы, ни
+    сущность, что к сроку уже падает. {'early': с какого уровня предметов он бывает (_from_level), 'stat', 'min'}; из
+    классов периода — самый ранний. None — к сроку его взять можно (хоть случайным броском: как часто — план не судит,
+    см. начало модуля), уровень зоны к сроку неизвестен (drop None), порог про сумму на предмете («дух от 120»), весов
+    нет или стата на классе не бывает. Строки разных семейств и вставки в гнёзда вместе не складываются."""
     if drop is None or not (cat or {}).get('craft') or not goal.get('slot') or not goal.get('stat')             or isinstance(goal.get('min'), bool) or not isinstance(goal.get('min'), (int, float)):
         return None
     game = Game(cat)
@@ -832,18 +860,11 @@ def too_early(cat, at, goal, drop):
         entry = fit_form(game, page, [{'stat': goal['stat'], 'role': 'key', 'min': goal['min']}])[0]
         if entry.get('min') is None:
             return None                     # порог про сумму на предмете: одним свойством его не взять
-        sure = [x for x in page['essence'] if game.gives(x, entry['stat'], entry['min'])]
-        if any(falls(cat, x.get('essence'), drop) for x in sure):
-            return None                     # сущность, что к сроку уже падает, даёт его наверняка
-        later = [drop_of(cat, x['essence']) for x in sure if x.get('essence')]
-        need = _key_of(game, page, [entry])[3]
-        if need is not None:
-            start = max(need, min(b.get('level') or 1 for b in bases))
-            if start <= drop:
-                return None                 # такая ступень бывает на предметах, что к сроку уже падают
-            later.append(start)
-        if later and (early is None or min(later) < early['early']):
-            early = {'early': min(later), 'stat': entry['stat'], 'min': entry['min']}
+        start = _from_level(cat, game, page, bases, entry['stat'], entry['min'])
+        if start is not None and start <= drop:
+            return None                     # к сроку бывает: такие предметы или сущность уже падают
+        if start is not None and (early is None or start < early['early']):
+            early = {'early': start, 'stat': entry['stat'], 'min': entry['min']}
     return early
 
 

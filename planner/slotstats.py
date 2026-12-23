@@ -28,6 +28,7 @@ sys.path.insert(0, str(HERE))
 import gamedata  # noqa: E402
 import planfiles  # noqa: E402
 import slotwear  # noqa: E402
+import weapondmg  # noqa: E402
 
 
 def specs_of(raw, cat=None):
@@ -117,6 +118,10 @@ def carriers(cat, specs, ilvl=None):
                 # стат, который база несёт своим свойством (броня силовых перчаток): [уровень базы, число]
                 found['prop'] = sorted([b.get('level') or 0, b['props'][stat['prop']]] for b in mine
                                        if (b.get('props') or {}).get(stat['prop']))
+            if stat.get(weapondmg.KEY):
+                # урон оружия: у базы — средний удар × атак в секунду (weapondmg)
+                found['prop'] = sorted([b.get('level') or 0, v] for b in mine
+                                       for v in [weapondmg.shown(weapondmg.white_of(b), stat[weapondmg.KEY])] if v)
             for fam in cat['mods'].values():
                 own = _own(stat, fam['stats'], more=True)
                 if not own and fam.get('lines') and pct & set(fam['stats']):

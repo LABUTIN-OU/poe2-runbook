@@ -17,8 +17,10 @@
 строк, названия зон, классов и узлов. Сервер программы (server.py папки --planner) — на свободном порту 4771–4779,
 Chrome — без окна (как у hostile_pages.py). Для каждого языка клиента и каждого языка страницы открываются виды:
 «Игра» (раскрыты блоки, шаги, карты дерева), «Разбор» (последний порядок — «Где больше попыток»), список шага поверх
-игры (раскрыт, как под Alt), все вкладки «Редактора» (раскрыты карточки). С вида берётся то, что видит игрок: текст
-страницы, подсказки (title), подписи узлов на картах, значения полей.
+игры (раскрыт, как под Alt), все вкладки «Редактора» (раскрыты карточки; со своей вкладки проверка не уходит). С вида
+берётся то, что видит игрок, — до нажатий и после каждого: текст страницы, подсказки (title), подписи узлов на картах,
+значения полей. Вид читается, когда он нарисован и страница получила всё, что спросила у программы
+(hostile_pages.read_view); не дождались — вид «не готов», а не «чисто».
 
 Слово не на том языке:
   * страница не по-русски — кириллица (кроме названия языка в его списке);
@@ -41,7 +43,8 @@ Chrome — без окна (как у hostile_pages.py). Для каждого �
 попадает: в пробе они латиницей и не совпадают с названиями игры.
 
 Итог — по языку клиента и языку страницы: сколько разных слов не на том языке и первые примеры с видом; подробности —
-в JSON (--out). Код выхода 0 — чисто, 1 — найдены слова не на том языке, 2 — проверка не прошла (сервер, браузер).
+в JSON (--out). Код выхода 0 — чисто, 1 — найдены слова не на том языке, 2 — проверка не прошла: есть неготовые виды,
+порт занят, сервер или Chrome не запустились.
 """
 import argparse
 import json
@@ -69,50 +72,10 @@ VIEWS = ([('play', '/', 'play'), ('craft', '/craft', 'craft'), ('review', '/revi
          + [('admin#' + t, '/admin#' + t, 'admin') for t in TABS])
 TAG = '0.5.5h'
 
-# Что сделать на странице, чтобы показалось всё, что она показывает из плана (как у hostile_pages, без окна
-# «О программе»): ничего не отмечается, не надевается и не правится.
-ACTIONS = r'''
-(async (kind) => {
-  const wait = ms => new Promise(r => setTimeout(r, ms));
-  const SKIP = 'a, [data-fpage], [data-planfile], [data-cxpick], [data-cxrun], [data-cxgone], [data-cxrm], [data-cxyes], ' +
-    '[data-cxadd], [data-cxsame], [data-goal], [data-move], [data-hold], [data-wear], [data-off], [data-set], [data-forget], ' +
-    '[data-copydrop], [data-copyrow], [data-amark], [data-afrom], [data-atlasask], [data-hattr], [data-pendoff], [data-cfgv], ' +
-    '[data-lang], [data-lgt], [data-leave], [data-gamepick], [data-plancopy], [data-cxnew], input, select, textarea';
-  const click = async (sel, max = 40, pause = 40) => {
-    let n = 0;
-    for (const el of Array.from(document.querySelectorAll(sel))) {
-      if (n >= max) break;
-      if (!el.isConnected || el.matches(SKIP) || el.closest('a') || el.disabled) continue;
-      el.click(); n++; await wait(pause);
-    }
-    return n;
-  };
-  if (kind === 'play') {
-    await click('[data-open]', 60);
-    await click('[data-peek]', 25, 60);
-    await click('[data-strip]', 6, 80);
-    await click('[data-map]', 8, 80);
-    await click('[data-skill], [data-jump], [data-atree]', 30);
-    await click('[data-open]', 60);
-  } else if (kind === 'review') {
-    await click('[data-rvo], [data-open], [data-peek]', 40);
-  } else if (kind === 'craft') {
-    await click('[data-crs]', 30);
-  } else if (kind === 'admin') {
-    await click('[data-more], [data-rmore], [data-smore], [data-stopen], [data-treeopen], [data-tver], [data-tkind], [data-tmap]', 400, 15);
-  } else if (kind === 'list' || kind === 'xp') {
-    if (window.ovArm) { window.ovArm(2); await wait(600); }
-    await click('[data-open], [data-peek]', 20);
-  }
-  await wait(500);
-  return true;
-})
-'''
-
 # Что видит игрок: текст страницы, подсказки, подписи узлов на картах, значения полей. Список языков в шапке —
 # названия языков на их же языке: не в счёт. Подпись узла на карте (первая строка подсказки кружка .mn, надпись .mlab
 # у узла) — отдельно (nodes): её сверяют с названием этого же узла (node_names), а не с любым названием игры.
-COLLECT = r'''(() => {
+READ = r'''() => {
   // английское название второй строкой под местным (плитки умений: .ce) — часть пары «Местное (English)»
   for (const e of document.querySelectorAll('.ce')) if (e.textContent && !/^\(.*\)$/.test(e.textContent)) e.textContent = '(' + e.textContent + ')';
   // надписи у узлов на картах: в текст страницы они не идут — они подписи узлов (номер очереди перед названием — не в счёт)
@@ -141,6 +104,47 @@ COLLECT = r'''(() => {
     if (f.value && f.offsetParent !== null) out.fields.push(f.value);
   }
   return out;
+}'''
+
+# Что сделать на странице, чтобы показалось всё, что она показывает из плана (как у hostile_pages, без окна
+# «О программе»): ничего не отмечается, не надевается и не правится. Нажатие убирает раскрытое раньше (плитка раскрыта
+# одна, порядок «Разбора» один), поэтому страница читается до нажатий и после каждого (__look).
+ACTIONS = hp.PRESS + r'''
+  const seen = window.__seen = {text: new Set(), attrs: new Set(), svg: new Set(), nodes: new Set(), fields: new Set()};
+  const read = ''' + READ + r''';
+  window.__look = () => {
+    const now = read();
+    now.text = now.text.split('\n');
+    for (const k in seen) for (const line of now[k]) seen[k].add(line);
+  };
+  window.__look();
+  if (kind === 'play') {
+    await click('[data-open]', 60);
+    await click('[data-peek]', 25, 60);
+    await click('[data-strip]', 6, 80);
+    await click('[data-map]', 8, 80);
+    await click('[data-skill], [data-jump], [data-atree]', 30);
+  } else if (kind === 'review') {
+    await click('[data-rvo], [data-open], [data-peek]', 40);
+  } else if (kind === 'craft') {
+    await click('[data-crs]', 30);
+  } else if (kind === 'admin') {
+    // кнопок, которые уводят на другую вкладку, здесь нет: у каждой вкладки свой вид
+    await trees(15);
+    await click('[data-more], [data-rmore], [data-smore], [data-stopen], [data-sso], [data-tmap]', Infinity, 15);
+  } else if (kind === 'list' || kind === 'xp') {
+    if (window.ovArm) { window.ovArm(2); await wait(600); }
+    await click('[data-open], [data-peek]', 20);
+  }
+  await wait(500);
+  return true;
+})
+'''
+
+# Что собрать с вида: то, что на нём сейчас, и то, что стояло до нажатий и между ними (before).
+COLLECT = '(() => { const now = (' + READ + r''')(), before = Object.assign({}, window.__seen);
+  for (const k in before) before[k] = k === 'text' ? [...before[k]].join('\n') : [...before[k]];
+  return Object.assign(now, {before});
 })()'''
 
 
@@ -151,7 +155,7 @@ def bundled(project):
     (TrialAaN), названия — «Qx N»: их дали люди на сайте игры, и в пробе они не похожи ни на один язык."""
     lib = planlib.scan(project / 'plans')
     if not lib:
-        raise SystemExit('в %s нет плана' % (project / 'plans'))
+        hp.stop('в %s нет плана' % (project / 'plans'))
     rec = lib[0]
     parts = planfiles.read_parts(rec['path'], rec['manifest'])
     route, build = parts['route'], parts['build']
@@ -255,7 +259,7 @@ RE_PAREN = re.compile(r'\([^()]*\)')
 LAT = "A-Za-zÀ-ÖØ-öø-ÿĀ-ſ"
 RE_WORD = re.compile(r"[%s][%s0-9'’\-]*" % (LAT, LAT))
 RE_PHRASE = re.compile(r"[%s][%s0-9'’\-]*(?:(?:, |: | )[%s][%s0-9'’\-]*)*" % (LAT, LAT, LAT, LAT))
-RE_PATH = re.compile(r'\S*[\\/]\S*|\S+\.(?:txt|json|exe|md|ini)\b|https?://\S+')
+RE_PATH = re.compile(r'\S*[\\/]\S*|\S+\.(?:txt|json|exe|md|ini)\b|https?://\S+|\w+_\w+')      # и код: «G_Endgame_Town»
 
 
 def game_names(cat, lang, geos):
@@ -345,15 +349,17 @@ def node_lines(planner, lang):
 
 
 def chunks(res):
-    """Строки вида: (где, строка) — текст страницы по строкам, подсказки, подписи узлов на картах, поля."""
-    for line in (res.get('text') or '').splitlines():
-        if line.strip():
-            yield 'text', line.strip()
-    for kind in ('attrs', 'svg', 'nodes', 'fields'):
-        for s in res.get(kind) or ():
-            for line in str(s).splitlines():
-                if line.strip():
-                    yield kind, line.strip()
+    """Строки вида: (где, строка) — текст страницы по строкам, подсказки, подписи узлов на картах, поля; сначала те, что
+    на нём сейчас, потом те, что стояли до нажатий и между ними (before)."""
+    for state in (res, res.get('before') or {}):
+        for line in (state.get('text') or '').splitlines():
+            if line.strip():
+                yield 'text', line.strip()
+        for kind in ('attrs', 'svg', 'nodes', 'fields'):
+            for s in state.get(kind) or ():
+                for line in str(s).splitlines():
+                    if line.strip():
+                        yield kind, line.strip()
 
 
 def wrong_words(res, lang, names, allow=(), nodes=None, game=frozenset()):
@@ -401,34 +407,10 @@ def wrong_words(res, lang, names, allow=(), nodes=None, game=frozenset()):
 # --- проход ------------------------------------------------------------------------------------------------
 
 def visit(dt, port, url, kind):
-    dt.call('Page.navigate', url='about:blank')
-    dt.pump(0.2)
-    dt.events.clear()
-    dt.call('Page.navigate', url='http://127.0.0.1:%d%s' % (port, url))
-    ok = False
-    # окно поверх игры готово, когда в нём есть текст; у счётчика опыта он бывает коротким: «91% → 100%» и «здесь» —
-    # 15–17 знаков (порог «больше 20» 11.12.2026 дал «страница не готова» на каждом таком шаге), а на картах в зоне не по
-    # камню — одно число, «64%» (core.xp_maps): счётчик готов, когда он нарисован (#xpc)
-    ready = hp.READY if kind in ('play', 'review', 'craft', 'admin') else \
-        "document.readyState === 'complete' && !!document.querySelector('#xpc')" if kind == 'xp' else \
-        "document.readyState === 'complete' && !!document.querySelector('#app') && (document.body.innerText || '').trim().length > 5"
-    for _ in range(80):
-        dt.pump(0.25)
-        try:
-            ok = bool(dt.js(ready, timeout=10))
-        except Exception:     # noqa: BLE001 — страница ещё грузится
-            ok = False
-        if ok:
-            break
-    dt.pump(1.0)
-    err = None
-    try:
-        dt.js('(%s)(%s)' % (ACTIONS.strip(), json.dumps(kind)), timeout=120)
-    except Exception as e:     # noqa: BLE001 — действия не прошли: собираем то, что есть
-        err = str(e)[:300]
-    dt.pump(0.5)
-    res = dt.js(COLLECT) or {}
-    res['ready'], res['actionError'] = ok, err
+    res = hp.read_view(dt, port, url, kind, ACTIONS, COLLECT)
+    if not (res['late'] or (res.get('text') or '').strip()):
+        res['late'] = 'на странице нет текста'       # герой стоит на шаге --upto: показать есть что каждому виду
+    res['ready'] = not res['late']
     return res
 
 
@@ -452,16 +434,17 @@ def run_client(args, project, planner, cat, geos, client, langs, views):
             script = dt.call('Page.addScriptToEvaluateOnNewDocument',
                              source="try { localStorage.setItem('lang', %s); } catch (e) {}" % json.dumps(lang))['identifier']
             names, nodes, game = game_names(cat, lang, geos), node_names(cat, lang, geos), node_lines(planner, lang)
+            hp.forget(dt, port)
             for name, url, kind in views:
                 res = visit(dt, port, url, kind)
                 bad = wrong_words(res, lang, names, args.allow, nodes, game)
-                rows.append({'client': client, 'lang': lang, 'view': name, 'ready': res['ready'],
-                             'actionError': res['actionError'], 'chars': len(res.get('text') or ''), 'found': bad})
+                rows.append({'client': client, 'lang': lang, 'view': name, 'ready': res['ready'], 'late': res['late'],
+                             'chars': len(res.get('text') or ''), 'found': bad})
                 uniq = sorted({(b['kind'], b['word']) for b in bad})
+                words = (['не на том языке: %d — %s' % (len(uniq), ', '.join(w for _, w in uniq[:6]))] if uniq else []) + (
+                    [] if res['ready'] else ['СТРАНИЦА НЕ ГОТОВА: ' + res['late']])
                 print('  клиент %-2s · страница %-2s · %-12s %s' % (
-                    client, lang, name, ('не на том языке: %d — %s' % (len(uniq), ', '.join(w for _, w in uniq[:6]))
-                                         if uniq else 'чисто') + ('' if res['ready'] else ' · СТРАНИЦА НЕ ГОТОВА')),
-                      flush=True)
+                    client, lang, name, ' · '.join(words) or 'чисто'), flush=True)
     finally:
         try:
             chrome.terminate()

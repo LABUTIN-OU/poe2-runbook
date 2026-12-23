@@ -202,6 +202,66 @@ class ShapeTest(unittest.TestCase):
                 self.assertEqual(sorted(set(i18n._FIELD.findall(tmpl))), [str(n) for n in range(groups)], '%s: %s' % (lang['code'], rx))
 
 
+class QuotesTest(unittest.TestCase):
+    """Название в кавычках внутри переведённого текста («… sur l'emplacement « Амулет »…») страница редактора находит сама
+    (showName) и показывает на своём языке: программа прислала его таким, как оно записано в плане."""
+
+    @staticmethod
+    def tables():
+        return [(x['code'], i18n.table(x['code'])) for x in i18n.languages() if x['code'] != i18n.SOURCE]
+
+    def reader(self):
+        """Чем showName находит название в кавычках — выражение из кода страницы."""
+        found = re.findall(r'\.replace\(/(.+)/g, \(all, a, inner, b\) =>', read(HERE / 'static' / 'admin.html'))
+        self.assertEqual(len(found), 1, 'admin.html: место, где ищется название в кавычках, не найдено')
+        return re.compile(found[0])
+
+    def test_page_finds_a_name_between_any_quotes(self):
+        """Кавычки любого языка, пробел между кавычкой и названием — любой или никакого: название найдено без пробелов, а
+        кавычки с пробелами остаются как были."""
+        rx = self.reader()
+        for code, tab in self.tables():
+            a, b = tab['quotes']
+            for gap in ('', ' ', '\u00a0', '\u202f'):
+                text = 'x ' + a + gap + 'Вторая рука' + gap + b + ' y'
+                self.assertEqual([m.groups() for m in rx.finditer(text)], [(a + gap, 'Вторая рука', gap + b)], repr(text))
+            for name in ('Щ', 'Вторая\u00a0рука'):        # одна буква; пробел внутри названия — его собственный
+                self.assertEqual([m.group(2) for m in rx.finditer(a + name + b)], [name], code)
+            # между кавычками одни пробелы — названия нет: искать его внутри ряда пробелов — долгий перебор
+            self.assertEqual([m.group() for m in rx.finditer(a + ' ' * 40 + b)], [], code)
+
+    def test_page_finds_a_name_in_every_text(self):
+        """Каждый текст каждого языка, у которого внутри кавычек стоит подставленное название: страница его находит.
+        22.12.2026: во французском файле у 42 текстов пробел у кавычек был обычным, страница ждала неразрывный, и название
+        оставалось русским — «ce qui existe sur l'emplacement « Амулет »…»."""
+        rx, name = self.reader(), 'Амулет'
+        for code, tab in self.tables():
+            a, b = tab['quotes']
+            place = re.compile(re.escape(a) + r'\s*(?:%s|\{\d\})\s*' + re.escape(b))
+            seen, lost = 0, []
+            for key, text in tab['texts'].items():
+                for m in place.finditer(text):
+                    seen += 1
+                    shown = re.sub(r'%s|\{\d\}', name, m.group())
+                    if [x.group(2) for x in rx.finditer(shown)] != [name]:
+                        lost.append(key)
+            self.assertGreater(seen, 100, code)
+            self.assertEqual(lost, [], '%s: название в кавычках останется русским' % code)
+
+    def test_space_at_the_quotes_is_one_in_a_language(self):
+        """Между кавычкой и словом у языка всегда одно и то же: по-французски — неразрывный пробел, у остальных — ничего.
+        Обычный пробел в этом месте оставляет кавычку одну в конце строки."""
+        for code, tab in self.tables():
+            a, b = tab['quotes']
+            gaps = {}
+            for key, text in list(tab['texts'].items()) + list(tab['plan'].items()):
+                for m in re.finditer('%s(\\s*)|(\\s*)%s' % (re.escape(a), re.escape(b)), text):
+                    gaps.setdefault(m.group(1) if m.group(2) is None else m.group(2), []).append(key)
+            rule = max(gaps, key=lambda g: len(gaps[g]))
+            self.assertNotIn(' ', rule, code)
+            self.assertEqual({g: keys for g, keys in gaps.items() if g != rule}, {}, '%s: у кавычек другой пробел' % code)
+
+
 class TextTest(unittest.TestCase):
     def test_text_is_a_russian_string(self):
         """Текст программы в расчётах — обычная русская строка: сравнения, ключи, JSON не меняются."""

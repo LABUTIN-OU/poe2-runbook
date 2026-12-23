@@ -1723,9 +1723,10 @@ function showName(s) {
   let out = nameWord(text);
   if (out == null) {
     out = nameParts(text);
-    // название в кавычках внутри текста: «получить не позже «Клирфелл»»
+    // название в кавычках внутри текста: «получить не позже «Клирфелл»». Пробел между кавычкой и названием (по-французски
+    // он есть всегда) — часть кавычек, какой бы он ни был: название ищется без него
     if (CYR_RX.test(out)) {
-      out = out.replace(/([«“„「‘]\u00a0?)([^«»“”„「」‘’\u00a0]+)(\u00a0?[»”“」’])/g, (all, a, inner, b) => {
+      out = out.replace(/([«“„「‘]\s*)([^\s«»“”„「」‘’](?:[^«»“”„「」‘’]*[^\s«»“”„「」‘’])?)(\s*[»”“」’])/g, (all, a, inner, b) => {
         const w = CYR_RX.test(inner) ? nameWord(inner) : null;
         return a + (w == null ? nameParts(inner) : w) + b;      // составное («Карты · Господство») — по частям
       });
@@ -1875,7 +1876,8 @@ const ZK = new Set(['zone', 'also', 'tz']);   // поля выбора зоны:
 const NK = new Set(['nb', 'ns', 'nu', 'nc']);       // поля названия цели: предмет слота, умение, камень поддержки, монета
 let NOWZONE = null;             // где герой сейчас: {code, name} — говорит программа, когда открывают выбор зоны
 let LM = {};                    // справочник игры: боссы, задания и награды по зонам — {id: запись}
-let STAMP = null;               // отпечаток файлов плана, какими их прочла страница (load): запись присылает его обратно
+let STAMP = null;               // отпечаток файлов плана, какими их прочла (load) или записала (save) страница: запись присылает его обратно
+let saving = null;              // запись, на которую страница ждёт ответа (save): обещание «записалось ли»; не ждёт — null
 let SAY = null, SAYWAIT = false; // реплики игры для поля «Реплики в логе»: {код строки: «Имя: текст»} (см. loadSay)
 let STATS = null, STATWAIT = false; // тексты свойств игры для поля «Награда в логе»: {коды свойств: текст} (loadStats)
 const badTime = {};          // цели по времени, вписанные не как время: шаг -> что вписано; пока они есть, не сохранить
@@ -2001,6 +2003,7 @@ const statName = id => (statList().find(x => x.id === id) || {name: id}).name;
 const sortStages = () => S.stages.sort((a, b) => stepAt(a.from) - stepAt(b.from));
 const plural = (n, one, few, many) => TN(n, one + '|' + few + '|' + many);
 
+// Прочесть план, который правят, — с этого страница начинает. Записанное она не перечитывает: его приносит ответ записи (save).
 function load() {
   return fetch(planUrl('/api/build')).then(r => r.json().then(d => [r, d])).then(([r, d]) => {
     if (r.status === 404 && PLAN) {
@@ -2009,88 +2012,109 @@ function load() {
       PLAN = '';
       return load();
     }
-    D = d;
-    if (d.planId !== undefined) {
-      PLAN = d.planId;
-      // в адресе плана нет: редактор всегда открывает выбранный (старые ссылки /admin?plan=… — тоже)
-      history.replaceState(null, '', '/admin' + location.hash);
-    }
-    // список героев и планов в шапке: что правится и что есть
-    CTX.edit = PLAN;
-    CTX.data = {plans: d.plans, heroes: d.runs};
-    if (d.stages) {
-      // этап — с чистого листа: всё названо им самим; список статов — группами, свои списки слотов — так же
-      const groups = x => (x && !Array.isArray(x) ? {order: (x.order || []).slice(), sum: (x.sum || []).slice(), tie: (x.tie || []).slice()}
-        : {order: [], sum: (x || []).slice(), tie: []});
-      S = {stages: d.stages.map(s => ({id: s.id, name: s.name, from: s.from || null, tree: s.tree || null, atlas: s.atlas || null,
-        ascendancy: s.ascendancy || null,
-        kind: s.kind || null, attrs: s.attrs ? s.attrs.slice() : [], stats: groups(s.stats),
-        slotStats: Object.fromEntries(Object.entries(s.slotStats || {}).map(([k, v]) => [k, groups(v)]))}))};
-      if (d.goals) {
-        // то, что относится к билду целиком: название, герой (класс и вознесение), свои статы
-        S.title = d.buildTitle || '';
-        S.hero = Object.assign({}, d.hero);
-        S.statDefs = JSON.parse(JSON.stringify(d.statDefs || []));
-        ALIAS = new Set(d.propDefs || []);
-      }
-      if (d.goals && d.treePlan) {
-        // деревья билда: версии дерева героя и атласа; атрибут узла «Характеристика» пишется его id (str / dex /
-        // int), в старых записях — словом («инт»). Атрибута «по умолчанию» у дерева нет: узел без выбора — пустой
-        // (старым узлам, которые опирались на «по умолчанию», программа уже записала его явно)
-        const vers = list => list.map(v => ({id: v.id, name: v.name, nodes: v.nodes.map(n => tnode(n.id, attrId(n.attr), n.opt)),
-          items: (v.items || []).map(x => ({id: x.id, slot: x.slot})),        // узлы с предметов (зачарование амулета)
-          without: v.without || ''}));                                         // запасная версия: пока узлов на амулете нет
-        S.tree = {versions: vers(d.treePlan.tree.versions)};
-        S.atlas = {versions: vers(d.treePlan.atlas.versions)};
-        // восхождение: версии — порядок, в каком узлы берут (по 2 за каждое восхождение плана)
-        S.ascendancy = {versions: vers((d.treePlan.ascendancy || {versions: []}).versions)};
-      }
-      if (d.goals) S.goals = JSON.parse(JSON.stringify(d.goals));     // цели — как в файле, со всеми их полями
-      // Шаги умения предмета или узла восхождения даёт источник: записанные раньше не в счёт и уходят из файла при первом
-      // сохранении билда
-      GR = d.granted || {};
-      if (d.goals) for (const g of S.goals) if (g.kind === 'skill' && GR[g.id]) { delete g.need; delete g.until; }
-      if (d.goals && d.classes) PL = JSON.parse(JSON.stringify(d.slots || []));   // места игры, периоды — из целей
-      // Заметки у цели нет, своей подписи у цели по стату — тоже: заметку страница забега показывала только наведением мыши,
-      // подпись повторяла название стата, которое страница пишет сама. Страница их не держит: при первом сохранении билда
-      // они уходят из файла.
-      if (d.goals) for (const g of S.goals) { delete g.note; if (g.stat) delete g.label; }
-      // Подсказки у целей больше нет: что о цели знает игра, страница забега пишет сама. Подсказка из файла,
-      // записанного раньше, уходит из него при первом сохранении.
-      if (d.goals) for (const g of S.goals) delete g.hint;
-      // Значение цели по стату всегда идёт за числом «от», в виде игры («от +1»), как его показывает страница «Игра»: своего
-      // у цели нет. Записанное раньше иначе («от 1», «+3») уходит из файла при первом сохранении билда.
-      if (d.goals) for (const g of S.goals) if (g.stat && typeof g.min === 'number') g.title = autoTitle(g);
-      if (d.goals && d.route) {
-        S.route = {steps: JSON.parse(JSON.stringify(d.route.steps)), goals: JSON.parse(JSON.stringify(d.route.goals))};
-        for (const g of S.route.goals) delete g.hint;
-        // точку перехода называет её зона: своё название у точки было только повтором названия зоны — страница его
-        // не держит, и при первом сохранении маршрута оно уходит из файла
-        for (const s of S.route.steps) if (s.touch) s.touch = s.touch.map(t => ({zone: t.zone}));
-        // задач (строк текста) у шага нет: всё, что на шаге делают, — его цели. Задачи из файла, записанного раньше,
-        // уходят из него при первом сохранении маршрута
-        for (const s of S.route.steps) delete s.notes;
-      }
-      saved = snap();
-      // отпечаток файлов плана, какими их прочла страница: при записи программа сверяет его с файлами сейчас
-      STAMP = d.stamp || null;
-      LM = {};
-      for (const r of d.landmarks || []) LM[r.id] = r;
-      F = d.findings || [];
-      R = d.rare || null;
-      SV = d.stageView || null;
-      SL = d.stageLimits || null;
-      SP = d.skillSpirit || null;
-      TA = d.treeAttrs || null;
-      checked = saved;
-      fresh.clear();
-      freshSteps.clear();
-      freshSlots.clear();
-      for (const k of Object.keys(badTime)) delete badTime[k];
-      asked = null;
-    }
+    planIn(d);
     render();
   }).catch(() => { $('#app').innerHTML = ('<div class="alert">' + T('Нет связи с программой') + '</div>'); });
+}
+// Ответ программы о плане (load, save) — на страницу: план, каким он лежит в файлах, и что программа о нём посчитала. mine — на
+// странице остаётся её собственный план (savedAs): из ответа берётся только то, чего на ней не правят; edited — и он уже не тот,
+// что записан.
+function planIn(d, mine, edited) {
+  D = d;
+  if (d.planId !== undefined) {
+    PLAN = d.planId;
+    // в адресе плана нет: редактор всегда открывает выбранный (старые ссылки /admin?plan=… — тоже)
+    history.replaceState(null, '', '/admin' + location.hash);
+  }
+  // список героев и планов в шапке: что правится и что есть
+  CTX.edit = PLAN;
+  CTX.data = {plans: d.plans, heroes: d.runs};
+  // места игры, периоды — из целей. На странице остаётся её план (mine) — и периоды её: период без предметов в план не
+  // пишется, а завести, перенести или убрать его могли, пока шла запись
+  if (d.goals && d.classes) {
+    const now = JSON.parse(JSON.stringify(d.slots || []));
+    PL = mine ? now.map(s => { const my = slotOf(s.id); return my ? Object.assign({}, s, {wear: wearOf(my).map(p => perOf(s, p.from) || p)}) : s; }) : now;
+  }
+  // умения предметов и узлов — по плану, какой на странице: правили после записи (edited) — их пересчитает проверка (queueCheck)
+  if (d.stages && !edited) GR = d.granted || {};
+  if (d.stages && !mine) {
+    // этап — с чистого листа: всё названо им самим; список статов — группами, свои списки слотов — так же
+    const groups = x => (x && !Array.isArray(x) ? {order: (x.order || []).slice(), sum: (x.sum || []).slice(), tie: (x.tie || []).slice()}
+      : {order: [], sum: (x || []).slice(), tie: []});
+    S = {stages: d.stages.map(s => ({id: s.id, name: s.name, from: s.from || null, tree: s.tree || null, atlas: s.atlas || null,
+      ascendancy: s.ascendancy || null,
+      kind: s.kind || null, attrs: s.attrs ? s.attrs.slice() : [], stats: groups(s.stats),
+      slotStats: Object.fromEntries(Object.entries(s.slotStats || {}).map(([k, v]) => [k, groups(v)]))}))};
+    if (d.goals) {
+      // то, что относится к билду целиком: название, герой (класс и вознесение), свои статы
+      S.title = d.buildTitle || '';
+      S.hero = Object.assign({}, d.hero);
+      S.statDefs = JSON.parse(JSON.stringify(d.statDefs || []));
+      ALIAS = new Set(d.propDefs || []);
+    }
+    if (d.goals && d.treePlan) {
+      // деревья билда: версии дерева героя и атласа; атрибут узла «Характеристика» пишется его id (str / dex /
+      // int), в старых записях — словом («инт»). Атрибута «по умолчанию» у дерева нет: узел без выбора — пустой
+      // (старым узлам, которые опирались на «по умолчанию», программа уже записала его явно)
+      const vers = list => list.map(v => ({id: v.id, name: v.name, nodes: v.nodes.map(n => tnode(n.id, attrId(n.attr), n.opt)),
+        items: (v.items || []).map(x => ({id: x.id, slot: x.slot})),        // узлы с предметов (зачарование амулета)
+        without: v.without || ''}));                                         // запасная версия: пока узлов на амулете нет
+      S.tree = {versions: vers(d.treePlan.tree.versions)};
+      S.atlas = {versions: vers(d.treePlan.atlas.versions)};
+      // восхождение: версии — порядок, в каком узлы берут (по 2 за каждое восхождение плана)
+      S.ascendancy = {versions: vers((d.treePlan.ascendancy || {versions: []}).versions)};
+    }
+    if (d.goals) S.goals = JSON.parse(JSON.stringify(d.goals));     // цели — как в файле, со всеми их полями
+    // Шаги умения предмета или узла восхождения даёт источник: записанные раньше не в счёт и уходят из файла при первом
+    // сохранении билда
+    if (d.goals) for (const g of S.goals) if (g.kind === 'skill' && GR[g.id]) { delete g.need; delete g.until; }
+    // Заметки у цели нет, своей подписи у цели по стату — тоже: заметку страница забега показывала только наведением мыши,
+    // подпись повторяла название стата, которое страница пишет сама. Страница их не держит: при первом сохранении билда
+    // они уходят из файла.
+    if (d.goals) for (const g of S.goals) { delete g.note; if (g.stat) delete g.label; }
+    // Подсказки у целей больше нет: что о цели знает игра, страница забега пишет сама. Подсказка из файла,
+    // записанного раньше, уходит из него при первом сохранении.
+    if (d.goals) for (const g of S.goals) delete g.hint;
+    // Значение цели по стату всегда идёт за числом «от», в виде игры («от +1»), как его показывает страница «Игра»: своего
+    // у цели нет. Записанное раньше иначе («от 1», «+3») уходит из файла при первом сохранении билда.
+    if (d.goals) for (const g of S.goals) if (g.stat && typeof g.min === 'number') g.title = autoTitle(g);
+    if (d.goals && d.route) {
+      S.route = {steps: JSON.parse(JSON.stringify(d.route.steps)), goals: JSON.parse(JSON.stringify(d.route.goals))};
+      for (const g of S.route.goals) delete g.hint;
+      // точку перехода называет её зона: своё название у точки было только повтором названия зоны — страница его
+      // не держит, и при первом сохранении маршрута оно уходит из файла
+      for (const s of S.route.steps) if (s.touch) s.touch = s.touch.map(t => ({zone: t.zone}));
+      // задач (строк текста) у шага нет: всё, что на шаге делают, — его цели. Задачи из файла, записанного раньше,
+      // уходят из него при первом сохранении маршрута
+      for (const s of S.route.steps) delete s.notes;
+    }
+    saved = snap();
+    // отпечаток файлов плана, какими их прочла страница: при записи программа сверяет его с файлами сейчас
+    STAMP = d.stamp || null;
+    LM = {};
+    for (const r of d.landmarks || []) LM[r.id] = r;
+    F = d.findings || [];
+    R = d.rare || null;
+    SV = d.stageView || null;
+    SL = d.stageLimits || null;
+    SP = d.skillSpirit || null;
+    TA = d.treeAttrs || null;
+    checked = saved;
+    fresh.clear();
+    freshSteps.clear();
+    freshSlots.clear();
+    for (const k of Object.keys(badTime)) delete badTime[k];
+    asked = null;
+  }
+}
+// Запись прошла, а на странице остаётся её план: в файлах лежит plan (snap в миг нажатия), stamp — отпечаток этих файлов.
+function savedAs(plan, stamp) {
+  saved = plan;
+  STAMP = stamp;
+  // записанные цели и шаги больше не новые: id за названием у них не идёт
+  const was = savedS(), route = was.route || {};
+  for (const g of (was.goals || []).concat(route.goals || [])) fresh.delete(g.id);
+  for (const s of route.steps || []) freshSteps.delete(s.id);
 }
 
 // Списки названий из данных игры — подсказки к полям «название»: умения, поддержки, базы вещей по слотам.
@@ -4413,7 +4437,7 @@ function respecOf(sid) {
 }
 function respecRow(st) {
   const r = respecOf(st.id);
-  return r ? ('<div class="due" title="' + T('С этого шага действует этап «{0}» с другой версией дерева: на странице «Игра» это цель шага, отметит программа — когда у героя не останется узлов, которых в новой версии нет', r.stage.name || r.stage.id) + '">' +
+  return r ? ('<div class="due" title="' + esc(T('С этого шага действует этап «{0}» с другой версией дерева: на странице «Игра» это цель шага, отметит программа — когда у героя не останется узлов, которых в новой версии нет', r.stage.name || r.stage.id)) + '">' +
     '<span class="lead">' + T('из этапа') + '</span><div class="duec">' +
     `<button data-goto="stages" title="${T('Открыть этапы')}">${T('Перекачать дерево')} · ${T('снять {0}', r.cut + ' ' + plural(r.cut, 'узел', 'узла', 'узлов'))}</button></div></div>`) : '';
 }
@@ -4590,8 +4614,12 @@ document.addEventListener('auxclick', openFilterPage);      // нажатие к
 // потерять. Поэтому сначала вопрос поверх страницы: сохранить и уйти, отменить правки и уйти, или остаться. Закрыть
 // вкладку молча не даст сам браузер: его собственный вопрос (beforeunload).
 let leaving = false;          // уход уже решён: вопрос браузера не нужен
+// есть что терять: несохранённые правки или запись, на которую программа ещё не ответила
+const unsaved = () => dirty() || !!saving;
 function leaveTo(go) {
-  if (!dirty()) { leaving = true; return go(); }
+  if (!unsaved()) { leaving = true; return go(); }
+  // запись идёт, а на странице опять то, что было до неё (правку вернули руками): спрашивать ли, решит её ответ
+  if (!dirty()) return saving.then(() => leaveTo(go));
   const parts = [...new Set(Object.keys(changedSections()).map(k => (k === 'route' ? T('маршрут') : T('билд'))))].join(', ');
   const box = document.createElement('div');
   box.className = 'leave';
@@ -4610,7 +4638,8 @@ function leaveTo(go) {
     if (b.dataset.leave === 'drop') { close(); leaving = true; return go(); }
     // сохранить: уйти, только если записалось; не записалось — остаёмся, причина — в полосе снизу
     for (const x of box.querySelectorAll('button')) x.disabled = true;
-    save().then(ok => { close(); if (ok) { leaving = true; go(); } });
+    // Окно закрыли, пока шла запись (Esc, нажатие мимо него), — остаться: на странице уже могли править дальше
+    save().then(ok => { const wait = box.isConnected; close(); if (ok && wait && !dirty()) { leaving = true; go(); } });
   });
   document.addEventListener('keydown', key, true);
   document.body.appendChild(box);
@@ -5306,6 +5335,14 @@ function teHover(px, py, W, H) {
 const teChanged = v => JSON.stringify(v) !== JSON.stringify(((savedS()[TE.kind] || {versions: []}).versions).find(x => x.id === v.id) || null);
 // Надпись вкладки версии: название, сколько узлов, точка — есть несохранённое.
 const teChip = v => `${esc(v.name)} · ${v.nodes.length}${teChanged(v) ? ' <b class="mdot">●</b>' : ''}`;
+// Записали, а страница не перерисована (курсор в поле, savedAs): точки у вкладок версий — по записанному.
+function teMarks() {
+  if (tab !== 'tree') return;
+  for (const b of document.querySelectorAll('#app .vtab')) {
+    const v = tePlan().versions.find(x => x.id === b.dataset.tver);
+    if (v) b.innerHTML = teChip(v);
+  }
+}
 // На каких этапах версия действует — словами.
 function teWhere(id) {
   const st = teStages(id);
@@ -5360,7 +5397,7 @@ function teHead() {
     `<span class="lab" title="${T('Версию для этапа выбирают на вкладке «Этапы»')}">${esc(teWhere(cur.id))}</span><span class="fill"></span>` +
     `<button class="${ask ? 'ask' : ''}" data-tact="vdel"` + (busy || lone || backs.length
       ? ` disabled title="${busy ? T('Версия действует на этапе — сначала дайте этапу другую (вкладка «Этапы»)')
-        : backs.length ? T('Версия действует у «{0}», пока узла нет на амулете, — сначала выберите там другую', backs.join('», «'))
+        : backs.length ? esc(T('Версия действует у «{0}», пока узла нет на амулете, — сначала выберите там другую', backs.join('», «')))
         : T('Единственную версию убрать нельзя')}"`
       : (' title="' + T('Удалить версию') + '"')) + `>${ask ? T('точно удалить?') : T('Удалить')}</button></div>`;
   const have = teHave();
@@ -5593,7 +5630,7 @@ function treeTab() {
     .concat(S.ascendancy && (S.hero || {}).ascendancy ? [['ascendancy', T('восхождение')]] : []).map(([k, name]) =>
     `<button class="kind${k === TE.kind ? ' on' : ''}" data-tkind="${k}">${name}</button>`).join('') + '</div>';
   let body;
-  if (!g) body = `<div class="none" style="margin-top:8px">${TE.kind === 'ascendancy' && ASC_ALL ? T('восхождения «{0}» нет в данных дерева игры', (S.hero || {}).ascendancy || '')
+  if (!g) body = `<div class="none" style="margin-top:8px">${TE.kind === 'ascendancy' && ASC_ALL ? esc(T('восхождения «{0}» нет в данных дерева игры', (S.hero || {}).ascendancy || ''))
     : TGBAD[TE.kind] ? (T('нет данных') + ' ') + what + ' (planner/static/' + TE.kind + '.json)' : T('загружаю…')}</div>`;
   else if (!cur) body = `<div class="none" style="margin-top:8px">${T('версий {0} у билда нет', what)}</div>` +
     ('<div class="adds"><button class="add" data-tact="vadd">' + T('Добавить первую версию') + '</button></div>');
@@ -5808,13 +5845,14 @@ function bar() {
   // присланный план — только для просмотра: записывать нечего; внизу — что это за план и как сделать свой на его основе
   const ro = received();
   $('#save').hidden = $('#reset').hidden = ro;
-  // выбор в списке, сделанный клавишами, ещё ждёт (held): сохранить уже можно — сохранение сначала примет его
-  $('#save').disabled = !dirty() && !held;
+  // выбор в списке, сделанный клавишами, ещё ждёт (held): сохранить уже можно — сохранение сначала примет его. Пока запись
+  // идёт (saving), обе кнопки ждут её ответа: правки, сделанные тем временем, остаются на странице
+  $('#save').disabled = !!saving || (!dirty() && !held);
   barAct = (msg && msg.act) || (ro ? {label: T('Сделать свой план на его основе'), mine: true,
     tip: T('«Новый план» на основе этого: целиком, уже ваш — его можно править')} : null);
   $('#msgact').hidden = !barAct;
   if (barAct) { $('#msgact').textContent = barAct.label; $('#msgact').title = barAct.tip || ''; }
-  $('#reset').disabled = !dirty() && !bad.length;
+  $('#reset').disabled = !!saving || (!dirty() && !bad.length);
   $('#msg').className = 'msg' + ((msg && !msg.ok) || (!msg && bad.length) ? ' bad' : '');
   const pi = (D && D.planInfo) || {};
   $('#msg').textContent = msg ? msg.text : ro ? (pi.catalog ? T('План из каталога — только просмотр')
@@ -6240,8 +6278,21 @@ document.addEventListener('input', e => {
   bar();
 });
 
-// Запись правок. Ответ — записалось ли (true / false): уход из редактора ждёт его (leaveTo).
+// Запись правок. Ответ — записалось ли (true / false): уход из редактора ждёт его (leaveTo). Программа отвечает планом, каким он
+// лёг в файлы (view), и отпечатком этих файлов (stamp): записанное страница берёт из ответа. Пока она перечитывала план вторым
+// запросом, а он сорвался (22.12.2026), страница оставалась с прежним: «сохранено» — и горящая «Сохранить», а следующую запись
+// программа отклоняла как чужую. Правки, сделанные, пока шла запись, перечитанный план стирал.
+// Отправить запись. Связь сорвалась — та же запись ещё раз: не дойти могла и она сама, и ответ на неё (план тогда уже записан);
+// повтор программа узнаёт и второй раз не пишет (App.save_page). Связи нет и после повторов — null.
+const PUT_AGAIN = [300, 900];      // через сколько повторять, мс
+const putPlan = (url, body, n = 0) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body})
+  .then(r => r.json())
+  .catch(() => (n < PUT_AGAIN.length ? new Promise(go => setTimeout(go, PUT_AGAIN[n])).then(() => putPlan(url, body, n + 1)) : null));
+// курсор в поле страницы: в нём печатают или выбирают, и перерисовка забрала бы его из-под рук
+const inField = () => { const a = document.activeElement; return !!(a && a.matches && a.matches('#app input, #app select, #app textarea')); };
 function save() {
+  // запись ещё идёт, а сохранить просят снова (уход из редактора): следующая — после неё, с её отпечатком
+  if (saving) return saving.then(ok => (ok && (dirty() || held) ? save() : ok));
   if (held) release();          // выбор в списке, сделанный клавишами и ещё ждущий, — сначала в план
   const bad = Object.keys(badTime);
   if (bad.length) {
@@ -6249,18 +6300,35 @@ function save() {
     render();
     return Promise.resolve(false);
   }
-  $('#save').disabled = true;
+  // записывать нечего — всё уже записано: ответ пришёл, пока спрашивали, уходить ли; выбор в списке ничего не изменил
+  if (!dirty()) { bar(); return Promise.resolve(true); }
   // уходят только разделы, в которых что-то изменилось: файл, которого правка не коснулась, остаётся как был
-  const body = changedSections();
-  return fetch(planUrl('/api/build'), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.assign({stamp: STAMP}, body))})
-    .then(r => r.json())
-    .then(j => {
-      if (!j.ok) { msg = {ok: false, text: (T('не сохранено:') + ' ') + ((j.problems || []).join('; ') || T('программа отказала'))}; render(); return false; }
-      // что записано — по файлам плана: билд, маршрут
-      const where = [...new Set(Object.keys(body).map(k => (k === 'route' ? T('маршрут') : T('билд'))))].join(', ');
-      return load().then(() => { msg = {ok: true, text: (T('сохранено:') + ' ') + where}; render(); return true; });
-    })
-    .catch(() => { msg = {ok: false, text: T('не сохранено: нет связи с программой')}; render(); return false; });
+  const body = changedSections(), sent = snap(), places = JSON.stringify(PL);
+  // страница после записи: курсор в поле — оно остаётся под руками, меняется только то, чего в нём нет
+  const show = () => { if (inField()) { bar(); teMarks(); } else render(); };
+  saving = putPlan(planUrl('/api/build'), JSON.stringify(Object.assign({stamp: STAMP}, body))).then(j => {
+    saving = null;
+    if (!j || !j.ok) {
+      msg = {ok: false, text: !j ? T('не сохранено: нет связи с программой')
+        : (T('не сохранено:') + ' ') + ((j.problems || []).join('; ') || T('программа отказала'))};
+      show();
+      return false;
+    }
+    // Пока программа писала, страницу правили или вошли в её поле — план и поля остаются под руками: записано то, что уходило,
+    // новее него только эти правки. Не трогали — на странице план, каким он лёг в файлы.
+    const view = j.view && j.view.stages ? j.view : null;
+    const edited = snap() !== sent || JSON.stringify(PL) !== places || !!held || Object.keys(badTime).length > 0;
+    const mine = !view || edited || inField();
+    if (view) planIn(view, mine, edited);
+    if (mine) savedAs(sent, j.stamp || null);
+    // что записано — по файлам плана: билд, маршрут
+    const where = [...new Set(Object.keys(body).map(k => (k === 'route' ? T('маршрут') : T('билд'))))].join(', ');
+    msg = {ok: true, text: (T('сохранено:') + ' ') + where + (dirty() || held ? ' · ' + T('есть несохранённые правки') : '')};
+    show();
+    return true;
+  });
+  bar();
+  return saving;
 }
 // В столбце времени Enter и стрелки вверх-вниз переводят к соседнему шагу: цели вписывают подряд.
 document.addEventListener('keydown', e => {
@@ -6363,7 +6431,7 @@ function nameBack(el, pk) {
   leaveField(el);
   bar();
 }
-window.addEventListener('beforeunload', e => { if (dirty() && !leaving) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (unsaved() && !leaving) { e.preventDefault(); e.returnValue = ''; } });
 // Адрес страницы назвал другую вкладку (ссылка вида /admin#tree при уже открытой странице) — открыть её.
 window.addEventListener('hashchange', () => {
   if (OLD_TABS[location.hash.slice(1)]) history.replaceState(null, '', '#' + hashTab());
@@ -6371,7 +6439,7 @@ window.addEventListener('hashchange', () => {
   if (S && t !== tab && TABS.some(x => x[0] === t)) { tab = t; window.scrollTo(0, 0); render(); }
 });
 // язык сменили на другой странице: редактор с несохранёнными правками остаётся как есть
-window.langHold = () => dirty();
+window.langHold = () => unsaved();
 // список героев и планов в шапке: здесь правится выбранный план. Выбор другого плана сперва спрашивает о несохранённых
 // правках (список на это время закрыт), потом редактор открывает выбранный план заново. После действия в списке — данные
 // заново; выбранный план сменился (другой герой, выбор на другой странице) — редактор идёт за ним (follow).
@@ -6384,7 +6452,7 @@ CTX.picked = () => { leaving = true; location.reload(); };
 // (уход к нему спросит о правках). Пока правки не решены, страница остаётся на своём плане: правки — его.
 function follow(plans) {
   if (!plans || !plans.library || !S || !PLAN || plans.current === PLAN || leaving) return;
-  if (!dirty()) { CTX.picked(); return; }
+  if (!unsaved()) { CTX.picked(); return; }
   const title = (ctxPlan(plans.current) || {}).title || plans.current;
   msg = {ok: false, text: T('Герой идёт теперь по «{0}»: правки этого плана ещё не сохранены', title),
     act: {label: T('Перейти к нему'), go: true, tip: T('Открыть выбранный план — редактор сперва спросит о правках')}};

@@ -526,6 +526,56 @@ class BuildTest(unittest.TestCase):
         self.assertTrue(rule['src'] and rule['date'] and rule['note'] and rule['game'])
         self.assertLessEqual(set(rule['flags'].values()), {'n', 'r', 'd'})
 
+    def test_numbers_of_a_weapon_base(self):
+        """Свои числа базы оружия: урон, ударов в секунду, крит, перезарядка. Скрытое свойство базы переводит часть урона в
+        другой вид — вниз до целого (Нож карги: 6–13 и 25% холодом — в копии предмета 4–9 физического и 1–3 холодом);
+        скрытая прибавка добавляет свой вид. Не оружие — None."""
+        mods = {'Cold25': {'stats': [{'id': 'local_weapon_implicit_hidden_%_base_damage_is_cold', 'min': 25, 'max': 25}]},
+                'AllFire': {'stats': [{'id': 'local_weapon_implicit_hidden_%_base_damage_is_fire', 'min': 100, 'max': 100}]},
+                'Bolt': {'stats': [{'id': 'local_weapon_implicit_hidden_added_minimum_lightning_damage', 'min': 1, 'max': 1},
+                                   {'id': 'local_weapon_implicit_hidden_added_maximum_lightning_damage', 'min': 20, 'max': 20}]},
+                'Other': {'stats': [{'id': 'local_attack_speed_+%', 'min': 10, 'max': 10}]}}
+        numbers = {'physical_damage_min': 6, 'physical_damage_max': 13, 'attack_time': 588, 'critical_strike_chance': 1300}
+        base = lambda *own: {'properties': dict(numbers), 'implicits': list(own)}      # noqa: E731
+        self.assertEqual(build.weapon_base(base('Other'), mods), {'dmg': {'phys': [6, 13]}, 'aps': 1.7007, 'crit': 13.0})
+        self.assertEqual(build.weapon_base(base('Cold25'), mods)['dmg'], {'phys': [4, 9], 'cold': [1, 3]})
+        self.assertEqual(build.weapon_base(base('AllFire'), mods)['dmg'], {'fire': [6, 13]})
+        self.assertEqual(build.weapon_base(base('Bolt', 'Gone'), mods)['dmg'], {'phys': [6, 13], 'lightning': [1, 20]})
+        self.assertEqual(build.weapon_base({'properties': dict(numbers, reload_time=800)})['reload'], 0.8)
+        self.assertIsNone(build.weapon_base({'properties': {'armour': None}}))
+        self.assertIsNone(build.weapon_base({}))
+
+    def test_weights_of_a_class_without_estimates(self):
+        """Классу, которому poe2db не дал ни одного веса (в 1.0 — кинжалы), вес ступени — медиана по другим страницам; свойства,
+        которого больше нет нигде, — типичный вес той же ступени этой же страницы. Страницы с весами не меняются."""
+        row = lambda i, lvl, w, side='P', fam=None, **more: dict({'id': i, 'lvl': lvl, 'side': side, 'fams': [fam or i[:-1]],   # noqa: E731
+                                                                   'st': [[(fam or i[:-1]).lower(), 1, 2]], 'w': w}, **more)
+        swords = {'class': 'Sword', 'normal': [row('Phys1', 1, 1000), row('Phys2', 20, 400), row('Fire1', 1, 600, est='typical')]}
+        axes = {'class': 'Axe', 'normal': [row('Phys1', 1, 800), row('Phys2', 20, 200)]}
+        knives = {'class': 'Dagger', 'normal': [row('Phys1', 1, 1), row('Phys2', 20, 1), row('Venom1', 1, 1), row('Venom2', 20, 1)]}
+        pages = {'Swords': swords, 'Axes': axes, 'Daggers': knives}
+        before, notes = json.dumps([swords, axes]), []
+        build.class_weights(pages, notes)
+        self.assertEqual(json.dumps([swords, axes]), before)
+        self.assertEqual([(r['id'], r['w'], r['est']) for r in knives['normal']],
+                         [('Phys1', 900, 'class'), ('Phys2', 300, 'class'), ('Venom1', 900, 'typical'), ('Venom2', 300, 'typical')])
+        self.assertEqual(knives['est'], 'class')
+        self.assertEqual(notes, ['страница весов Daggers: poe2db не дал ни одного веса — вес оценён по другим классам у 2 свойств, '
+                                 'по типичной ступени — у 2'])
+        # оценивать не по чему — флаги остаются
+        alone = {'Daggers': {'class': 'Dagger', 'normal': [row('Phys1', 1, 1)]}}
+        build.class_weights(alone)
+        self.assertEqual((alone['Daggers']['normal'][0]['w'], 'est' in alone['Daggers']), (1, False))
+
+    def test_names_of_the_resources(self):
+        """Ресурсы окна F2, которых «Крафт» к трате не называет: их рисунки нужны шапке окна."""
+        got = build.resource_names({'a': {'name': 'Uncut Skill Gem (Level 9)', 'item_class': 'UncutSkillGemStackable'},
+                                    'b': {'name': 'Uncut Spirit Gem (Level 4)', 'item_class': 'UncutReservationGemStackable'},
+                                    'c': {'name': 'Simple Dagger', 'item_class': 'Dagger'}, 'd': None})
+        self.assertEqual(got[-2:], ['Uncut Skill Gem (Level 9)', 'Uncut Spirit Gem (Level 4)'])
+        self.assertIn('Divine Orb', got)
+        self.assertNotIn('Simple Dagger', got)
+
     def test_zone_flags(self):
         """Уровни зон по прохождению: флаги таблицы зон игры (мягкие столбцы dat-export.json) — у зоны raise (каждый
         поставленный флаг — +1) и enter (флаг входа — только тот, что стоит в чьём-то списке). Нет столбцов, есть один из
@@ -977,6 +1027,20 @@ class CraftGameSetTest(unittest.TestCase):
                           ('Ignite1', 1), ('poe2db:bbbbbbbbbbbb', 50)])
         self.assertEqual(craft['notes'], ['свойств, которых нет в данных игры: 1 (их вес учтён, что они дают — неизвестно)'])
 
+    def test_a_class_without_weights_is_weighed_for_the_program_only(self):
+        """Класс, которому poe2db не дал ни одного веса: каталогу программы (даны базы и семейства) — оценка по другим
+        классам; разделу сайта «Свойства» (одни базы) — как в выжимке, флаг 1: там такой класс без шанса."""
+        digest = self.digest()
+        for row in digest['Gloves_int']['normal']:
+            row['w'] = 1
+        fams = build.build_mods(self.MODS, self.TEXTS, self.FORMATS)
+        page = lambda *given: build.build_craft(digest, self.MODS, self.TEXTS, self.FORMATS, {}, (), *given)['pages']['Gloves_int']  # noqa: E731
+        mine, site = page(self.BASES, fams), page(self.BASES)
+        self.assertEqual(mine['est'], 'class')
+        self.assertEqual([(m['w'], m['est']) for m in mine['normal'] if m['id'] == 'Life1'], [(1000, 'class')])
+        self.assertNotIn('est', site)
+        self.assertEqual({(m['w'], m.get('est')) for m in site['normal']}, {(1, None)})
+
     def test_bases_of_a_page(self):
         """Базы страницы — правило planner/craftplan.class_page: класс, род доспеха, у страницы с bases — только они; база без
         признака n не в счёт, а признака нет вовсе (каталог без catalog/extra/drops.json) — в счёт все."""
@@ -987,6 +1051,149 @@ class CraftGameSetTest(unittest.TestCase):
         bare = {k: {f: v for f, v in b.items() if f != 'drop'} for k, b in self.BASES.items()}
         self.assertEqual(names({'class': 'Gloves', 'attr': 'int'}, bare), ['Silk Gloves', 'Golden Bracers'])
         self.assertEqual(names({'class': 'Boots', 'attr': 'int'}, self.BASES), [])
+
+
+def lord_row(mid, text, name="Amanamu's", side='P', fams=('WeaponCasterDamagePrefix',), lord='amanamu'):
+    """Очернённая строка выжимки poe2db."""
+    return {'id': mid, 'name': name, 'lvl': 65, 'side': side, 'w': 1, 'fams': list(fams), 'text': text, 'lord': lord}
+
+
+class CraftRowOwnerTest(unittest.TestCase):
+    """Чья строка страницы весов (22.12.2026). Id страница poe2db не даёт, его подбирает выжимка — по имени, уровню, стороне и
+    меткам, а они у прежнего свойства, оставленного в таблице игры с весом 0, и у нового одни: пять очернённых строк фокуса,
+    посоха и жезла 1.0 («на N% больше») несли id и числа прежнего «увеличения». Для сборщика id — подсказка: строка
+    принадлежит свойству, о котором игра пишет то же самое теми же числами и которое на базах страницы выпадает; взято другое
+    или не сошёлся текст — это названо замечанием, молча не подменяется ничего. Набор очернённых свойств страницы — ровно
+    таблица игры, как и обычных."""
+
+    WAND = [('wand', 1), ('default', 0), ('amanamu_mod', 1)]
+    MODS = {
+        'OldCost': gmod("Amanamu's", 65, [('cost_+%', 74, 89)], [('wand', 0), ('default', 0), ('amanamu_mod', 0)],
+                        kind='WeaponCasterDamagePrefix', domain='desecrated'),
+        'NewCost': gmod("Amanamu's", 65, [('cost_+%_final', 43, 49)], WAND, kind='WeaponCasterDamagePrefix', domain='desecrated'),
+        'Curse': gmod("Amanamu's", 65, [('curse_+%', 10, 18)], WAND, kind='CurseEffect', domain='desecrated'),
+        'Leech': gmod('of Kurgal', 65, [('leech_+%', 5, 9)], [('wand', 1), ('default', 0), ('kurgal_mod', 1)], 'suffix', 'Leech',
+                      'desecrated'),
+        'StaffOnly': gmod('of Kurgal', 65, [('leech_+%', 20, 29)], [('staff', 1), ('default', 0), ('kurgal_mod', 1)], 'suffix',
+                          'Leech', 'desecrated'),
+        'OldSpell': gmod('Glyphic', 70, [('spell_+%', 105, 119)], [('wand', 0), ('default', 0)], kind='WeaponCasterDamagePrefix'),
+        'NewSpell': gmod('Glyphic', 70, [('spell_+%_final', 47, 51)], [('wand', 1), ('default', 0)], kind='WeaponCasterDamagePrefix'),
+        'EssInt': gmod('Essence', 40, [('int_+', 25, 33)], [('default', 0)], 'suffix', 'Attribute', essence=True),
+    }
+    LINES = {'cost_+%': '{0}% increased [Spell] Damage with [Spell|Spells] that cost Life',
+             'cost_+%_final': '{0}% more [Spell] Damage with [Spell|Spells] that cost Life',
+             'curse_+%': '{0}% increased Curse Magnitudes', 'leech_+%': '{0}% increased Mana Leeched',
+             'spell_+%': '{0}% increased [Spell] Damage', 'spell_+%_final': '{0}% more [Spell] Damage',
+             'int_+': '{0:+d} to [Intelligence]'}
+    TEXTS = {i: [t.replace('{0}', '#')] for i, t in LINES.items()}
+    BASES = {'Weapons/Wands/W1': {'name': 'Withered Wand', 'class': 'Wand', 'tags': ['wand', 'onehand', 'default'], 'drop': 'n'},
+             'Weapons/Staves/S1': {'name': 'Ashen Staff', 'class': 'Staff', 'tags': ['staff', 'twohand', 'default'], 'drop': 'n'}}
+    COST = '(43—49)% more Spell Damage with Spells that cost Life'
+    CURSE, LEECH = '(10—18)% increased Curse Magnitudes', '(5—9)% increased Mana Leeched'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.descs = build.digest_tools().item_tools().parse_descriptions(''.join(
+            'description\n\t1 %s\n\t1\n\t\t# "%s"\n' % x for x in cls.LINES.items()))
+
+    def page(self, rows, part='desecrated', descs=True, bases=True, mods=None):
+        digest = {'Wands': {'slug': 'Wands', 'class': 'Wand', 'attr': None, part: rows}}
+        craft = build.build_craft(digest, mods or self.MODS, self.TEXTS, {}, {}, (), self.BASES if bases else None, None,
+                                  self.descs if descs is True else descs)
+        return craft['pages']['Wands'][part], craft['notes']
+
+    def full(self, *rows):
+        """Строки страницы, где есть всё, что жезлу даёт таблица игры, — набор сходится, замечаний о нём нет."""
+        return list(rows) + [lord_row('Curse', self.CURSE, fams=['CurseEffect']),
+                             lord_row('Leech', self.LEECH, 'of Kurgal', 'S', ['Leech'], 'kurgal')]
+
+    def test_row_takes_the_property_the_game_writes(self):
+        """Id прежнего свойства, а текст и вес — нового: строка — нового, со своими числами; что было и что взято — названо."""
+        rows, notes = self.page(self.full(lord_row('OldCost', self.COST)))
+        self.assertEqual(rows[0], {'id': 'NewCost', 'lvl': 65, 'side': 'P', 'fams': ['WeaponCasterDamagePrefix'],
+                                   'st': [['cost_+%_final', 43, 49]], 'lines': ['cost_+%_final'], 'fmt': ['#'],
+                                   'lord': 'amanamu', 'name': "Amanamu's"})
+        self.assertEqual([r['id'] for r in rows], ['NewCost', 'Curse', 'Leech'])
+        self.assertEqual(notes, [
+            'страница весов Wands: у 1 строк id выжимки — не того свойства, взято то, о котором игра пишет то же и которое на '
+            'странице выпадает: «%s» — NewCost, а не OldCost («(74—89)%% increased Spell Damage with Spells that cost Life», '
+            'не выпадает)' % self.COST])
+        # верный id — ни подмены, ни замечания; обычная строка судится так же
+        rows, notes = self.page(self.full(lord_row('NewCost', self.COST)))
+        self.assertEqual(([r['id'] for r in rows], notes), (['NewCost', 'Curse', 'Leech'], []))
+        plain = {'id': 'OldSpell', 'name': 'Glyphic', 'lvl': 70, 'side': 'P', 'w': 500, 'fams': ['WeaponCasterDamagePrefix'],
+                 'text': '(47—51)% more Spell Damage'}
+        rows, notes = self.page([plain], 'normal')
+        self.assertEqual((rows[0]['id'], rows[0]['st'], rows[0]['w']), ('NewSpell', [['spell_+%_final', 47, 51]], 500))
+        self.assertIn('NewSpell, а не OldSpell', '\n'.join(notes))
+
+    def test_nothing_is_replaced_without_proof(self):
+        """Текста выжимки нет ни у одного свойства с этим именем, уровнем и стороной — id остаётся, а несовпадение названо."""
+        for text in ('(43—50)% more Spell Damage with Spells that cost Life', '(43—49)% more Spell Damage with Spells that cost Mana'):
+            rows, notes = self.page(self.full(lord_row('NewCost', text)))
+            self.assertEqual([r['id'] for r in rows], ['NewCost', 'Curse', 'Leech'])
+            self.assertEqual(notes, ['страница весов Wands: у 1 строк текст выжимки — не тот, что в игре, id оставлен: «%s» — NewCost, '
+                                     'а игра пишет «%s»' % (text, self.COST)])
+
+    def test_two_properties_with_one_line(self):
+        """Строку пишут два свойства, и оба выпадают (булавы: «стоимость умений атак» — у всех и у этого класса): верная
+        подсказка остаётся, неверная — берётся то, чьи группы как у строки, а не решено и ими — id остаётся."""
+        twin = dict(self.MODS, Twin=dict(self.MODS['NewCost'], groups=['Other']))
+        rows = lambda mid, fams, mods: [r['id'] for r in self.page(self.full(lord_row(mid, self.COST, fams=fams)), mods=mods,  # noqa: E731
+                                                                     bases=False)[0]][0]
+        own = ['WeaponCasterDamagePrefix']
+        self.assertEqual([rows('NewCost', own, twin), rows('Twin', own, twin)], ['NewCost', 'Twin'])
+        self.assertEqual([rows('OldCost', own, twin), rows('OldCost', ['Other'], twin)], ['NewCost', 'Twin'])
+        same = dict(self.MODS, Twin=self.MODS['NewCost'])
+        self.assertEqual(rows('OldCost', own, same), 'OldCost')
+        # та же строка у свойства, которого игра не даёт (веса 0) или даёт не этому классу, — берётся то, что выпадает здесь
+        for on in ([('wand', 0), ('default', 0)], [('staff', 1), ('default', 0)]):
+            dead = dict(self.MODS, Dead=dict(self.MODS['NewCost'], spawn_weights=[{'tag': t, 'weight': w} for t, w in on]))
+            self.assertEqual(self.page(self.full(lord_row('Dead', self.COST)), mods=dead)[0][0]['id'], 'NewCost')
+
+    def test_essence_by_its_numbers(self):
+        """Сущность: id даёт сама страница, вес 0 не ошибка (сама не выпадает), слова у неё общие на все исходы; другие числа —
+        замечание."""
+        row = {'id': 'EssInt', 'essence': 'Greater Essence of the Infinite', 'lvl': 40, 'side': 'S', 'fams': ['Attribute'],
+               'text': '+(25—33) to Strength, Dexterity or Intelligence', 'removes': False, 'alloy': False}
+        rows, notes = self.page([row], 'essence')
+        self.assertEqual(([r['id'] for r in rows], [n for n in notes if 'текст' in n or 'id выжимки' in n]), (['EssInt'], []))
+        _, notes = self.page([dict(row, text='+(25—34) to Strength, Dexterity or Intelligence')], 'essence')
+        self.assertIn('страница весов Wands: у 1 строк текст выжимки — не тот, что в игре, id оставлен: «+(25—34) to Strength, '
+                      'Dexterity or Intelligence» — EssInt, а игра пишет «+(25—33) to Intelligence»', notes)
+
+    def test_not_compared_is_said(self):
+        """Описаний игры нет — строки не сверены, и это сказано; сверку не просили (descs не дан) — замечания нет."""
+        rows, notes = self.page(self.full(lord_row('NewCost', self.COST)), descs={})
+        self.assertEqual(([r['id'] for r in rows], notes), (['NewCost', 'Curse', 'Leech'], [
+            'строки страниц весов с текстом игры не сверены: описаний игры (dat/stat_descriptions.csd.gz) нет']))
+        rows, notes = self.page([lord_row('OldCost', self.COST)], descs=None, bases=False)
+        self.assertEqual(([r['id'] for r in rows], notes), (['OldCost'], []))
+
+    def test_lords_of_the_page_are_the_game_table(self):
+        """Строка, что на базах страницы не выпадает (свойство посоха), вторая строка того же свойства и строка без id игры не
+        берутся; свойство, что выпадает, а в выжимке его нет, добавлено — за последней строкой своей стороны и владыки — с теми
+        же полями, что у прочих; что добавлено и отброшено — названо."""
+        rows, notes = self.page([
+            lord_row('NewCost', self.COST), lord_row('Leech', self.LEECH, 'of Kurgal', 'S', ['Leech'], 'kurgal'),
+            lord_row('Leech', self.LEECH, 'of Kurgal', 'S', ['Leech'], 'kurgal'),
+            lord_row('StaffOnly', '(20—29)% increased Mana Leeched', 'of Kurgal', 'S', ['Leech'], 'kurgal'),
+            lord_row('c' * 64, '1% to nothing', 'of Nobody', 'S', ['Odd'], None)])
+        self.assertEqual([r['id'] for r in rows], ['NewCost', 'Curse', 'Leech'])
+        self.assertEqual(rows[1], {'id': 'Curse', 'lvl': 65, 'side': 'P', 'fams': ['CurseEffect'], 'st': [['curse_+%', 10, 18]],
+                                   'lines': ['curse_+%'], 'fmt': ['#'], 'lord': 'amanamu', 'name': "Amanamu's"})
+        self.assertEqual(list(rows[1]), list(rows[0]))
+        self.assertEqual(notes, [
+            'страница весов Wands, очернённые свойства, сверка с таблицей игры: добавлено 1, отброшено 3; добавлены (на базах '
+            'страницы выпадают, в выжимке poe2db их нет): Curse; отброшены (на базах страницы не выпадают или уже есть): Leech, '
+            'StaffOnly, poe2db:cccccccccccc'])
+
+    def test_table_without_desecrated_properties(self):
+        """Раздела desecrated в таблице игры нет вовсе — судить не по чему: страница как в выжимке, и это сказано."""
+        mods = {k: m for k, m in self.MODS.items() if m['domain'] != 'desecrated'}
+        rows, notes = self.page([lord_row('NewCost', self.COST)], mods=mods)
+        self.assertEqual([(r['id'], r['st'], r['text']) for r in rows], [('NewCost', [], self.COST)])
+        self.assertIn('страница весов Wands: раздела desecrated в таблице игры нет — набор очернённых свойств не сверен', notes)
 
 
 # Вырезка описаний свойств игры (dat/stat_descriptions.csd) в её же виде: физ. урон % и болты самострела — как в игре 1.0,
@@ -1455,6 +1662,168 @@ class CsdTextsTest(unittest.TestCase):
             self.assertEqual(build.add_csd_texts({}, {}, tmp), 0)
 
 
+def described(*blocks):
+    """Описания свойств, как их читает сборщик (parse_csd, every), — из коротких записей: (коды, {язык: [варианты строками
+    файла игры]}); первым — основной, английский блок."""
+    names, lines = {code: name for name, code in build.CSD_LANGS.items()}, []
+    for codes, by in blocks:
+        lines += ['description', '\t%d %s' % (len(codes.split()), codes)]
+        for lang, rows in by.items():
+            lines += (['\tlang "%s"' % names[lang]] if lang != 'en' else []) + ['\t%d' % len(rows)] + ['\t\t' + r for r in rows]
+    every = []
+    build.parse_csd('\r\n'.join(lines) + '\r\n', every=every)
+    return every
+
+
+class GamePhrasesTest(unittest.TestCase):
+    """Написания строк свойств — фразами игры (settle_phrases): # — только место числа свойства, число самого текста — текстом,
+    знак — по описанию игры и числам свойств. Прежде # стоял на любом числе, а фраза, общая у увеличения и уменьшения, значила
+    уменьшение (22.12.2026)."""
+
+    def settled(self, every, layers, signs=None, wraps=None):
+        layers = {code: {k: {key: list(v) if isinstance(v, list) else v for key, v in part.items()} for k, part in x.items()}
+                  for code, x in layers.items()}
+        changed = build.settle_phrases(layers, every, signs or {}, wraps)
+        return layers, changed
+
+    def test_a_number_of_the_text_stays_text(self):
+        every = described(
+            ('guard_%', {'en': ['# "Gain [Guard] for 4 seconds equal to {0}% of Damage Blocked"'],
+                         'ru': ['# "Дарует [Guard|оборону] на 4 секунды в размере {0}% от заблокированного урона"']}),
+            ('strikes_once_every_6_sec', {'en': ['# "Your Strikes are Boosted once every 6 seconds"']}),
+            ('spread_radius', {'en': ['# "Ignites spread to Enemies that\\nstay within 1.5 metres for 0.5 seconds"']}))
+        layers, changed = self.settled(every, {
+            'en': {'stats': {'guard_%': ['Gain Guard for # seconds equal to #% of Damage Blocked'],
+                             'strikes_once_every_6_sec': ['Your Strikes are Boosted once every # seconds'],
+                             'spread_radius': ['Ignites spread to Enemies that\nstay within # metres for # seconds']}, 'less': {}},
+            # Exiled Exchange 2 держит число прежней версии — встаёт число игры; у немецкого клиента своего блока нет — английский
+            'ru': {'stats': {'guard_%': ['Дарует оборону на 3 секунды в размере #% от заблокированного урона', 'строка торговли: 5']}},
+            'de': {'stats': {'strikes_once_every_6_sec': ['Your Strikes are Boosted once every # seconds']}}})
+        self.assertEqual(layers['en']['stats'], {
+            'guard_%': ['Gain Guard for 4 seconds equal to #% of Damage Blocked'],
+            'strikes_once_every_6_sec': ['Your Strikes are Boosted once every 6 seconds'],
+            'spread_radius': ['Ignites spread to Enemies that\nstay within 1.5 metres for 0.5 seconds']})
+        # написания, которого у игры нет, правило не трогает
+        self.assertEqual(layers['ru']['stats'], {'guard_%': [
+            'Дарует оборону на 4 секунды в размере #% от заблокированного урона', 'строка торговли: 5']})
+        self.assertEqual(layers['de']['stats'], {'strikes_once_every_6_sec': ['Your Strikes are Boosted once every 6 seconds']})
+        self.assertEqual(changed, {'en': 3, 'ru': 1, 'de': 1})
+        # число свойства стоит в своём # — мест писать незачем; второй раз менять нечего
+        self.assertFalse([x for x in layers.values() if 'places' in x or x.get('less')])
+        self.assertEqual(self.settled(every, layers), (layers, {'en': 0, 'ru': 0, 'de': 0}))
+
+    def test_one_kind_of_a_line_break(self):
+        """Перенос в фразе — настоящий: два знака «\\n» из описания игры видел бы игрок. Фразы, что отличались им одним, — одна."""
+        layers = {'ru': {'stats': {'a_%': ['#% силы\nв бою', '#% удачи', '#% силы\\nв бою'], 'b': ['# раз']}, 'less': {'a_%': ['#% силы\\nв бою']},
+                         'places': {'a_%': {'#% силы\\nв бою': [None]}}}, 'de': {'areas': {}}}
+        build.one_break(layers)
+        self.assertEqual(layers, {
+            'ru': {'stats': {'a_%': ['#% силы\nв бою', '#% удачи'], 'b': ['# раз']}, 'less': {'a_%': ['#% силы\nв бою']},
+                   'places': {'a_%': {'#% силы\nв бою': [None]}}}, 'de': {'areas': {}}})
+        data = Path(build.__file__).resolve().parent / 'data'
+        for ver in ((data / 'current.txt').read_text(encoding='utf-8').strip(), '0.5.5.10'):
+            for path in sorted((data / ver).glob('lang-*.json')):
+                layer = json.loads(path.read_text(encoding='utf-8'))
+                self.assertFalse([k for part in ('stats', 'less', 'places') for k, v in (layer.get(part) or {}).items()
+                                  if any('\\n' in s for s in v)], (ver, path.name))
+
+    def test_where_the_numbers_stand(self):
+        """places: числа статов не по порядку, число, о котором фраза молчит, и одно число о двух статах сразу."""
+        every = described(
+            ('chance_% cap_%', {'en': ['# # "Up to {1}% in total: {0}% increased Chance each second"']}),
+            ('boost dose_%', {'en': ['# # "Once every 2 seconds, gain {1}% of Damage"']}),
+            ('own_% ally_%', {'en': ['1|# 0 "Enemies you kill have {0}% chance to Explode"',
+                                     '0 1|# "Enemies your Allies kill have {1}% chance to Explode"',
+                                     '1|# 1|# "Enemies you or your Allies kill have {0}% chance to Explode"']}))
+        layers, _changed = self.settled(every, {'en': {'stats': {
+            'chance_% cap_%': ['Up to #% in total: #% increased Chance each second'],
+            'boost dose_%': ['Once every # seconds, gain #% of Damage'],
+            'own_% ally_%': ['Enemies you or your Allies kill have #% chance to Explode', 'Enemies you kill have #% chance to Explode']}}})
+        self.assertEqual(layers['en']['stats']['boost dose_%'], ['Once every 2 seconds, gain #% of Damage'])
+        self.assertEqual(layers['en']['places'], {
+            'chance_% cap_%': {'Up to #% in total: #% increased Chance each second': [1, 0]},
+            'boost dose_%': {'Once every 2 seconds, gain #% of Damage': [None, 0]},
+            'own_% ally_%': {'Enemies you or your Allies kill have #% chance to Explode': [0, 0]}})
+
+    def test_a_number_said_in_words(self):
+        """Вариант для одного значения игра пишет словами: 100% — «всегда», число текста рядом — не его. А «1 second later» при
+        «{0} seconds later» — само число свойства: #."""
+        every = described(
+            ('onslaught_on_hit_%', {'en': ['1|99 "{0}% chance to gain Onslaught for 4 seconds on Hit"',
+                                           '100|# "Gain Onslaught for 4 seconds on Hit"']}),
+            ('loss_delay_ms_+', {'en': ['1000 "Rage loss starts 1 second later"',
+                                        '# "Rage loss starts {0} seconds later" milliseconds_to_seconds 1']}),
+            ('daze_%', {'en': ['1|99 "{0}% chance to Daze on Hit"', '100 "Daze for 4 seconds on Hit"']}),
+            ('mode', {'en': ['1 "Radius is Small"', '2 "Radius is Medium"', '-1 "Radius is Tiny"']}))
+        layers, _changed = self.settled(every, {'en': {'stats': {
+            'onslaught_on_hit_%': ['#% chance to gain Onslaught for # seconds on Hit', 'Gain Onslaught for # seconds on Hit'],
+            'loss_delay_ms_+': ['Rage loss starts # seconds later', 'Rage loss starts # second later'],
+            'daze_%': ['#% chance to Daze on Hit', 'Daze for # seconds on Hit'],
+            'mode': ['Radius is Small', 'Radius is Medium', 'Radius is Tiny']}}})
+        self.assertEqual(layers['en']['stats']['onslaught_on_hit_%'], [
+            '#% chance to gain Onslaught for 4 seconds on Hit', 'Gain Onslaught for 4 seconds on Hit'])
+        self.assertEqual(layers['en']['stats']['loss_delay_ms_+'], ['Rage loss starts # seconds later', 'Rage loss starts # second later'])
+        # число текста стоит на том же месте, что число свойства в общей фразе, — но это не оно
+        self.assertEqual(layers['en']['stats']['daze_%'], ['#% chance to Daze on Hit', 'Daze for 4 seconds on Hit'])
+        self.assertEqual(layers['en']['places'], {'onslaught_on_hit_%': {'Gain Onslaught for 4 seconds on Hit': ['100']},
+                                                  'daze_%': {'Daze for 4 seconds on Hit': ['100']},
+                                                  'mode': {'Radius is Medium': ['2'], 'Radius is Tiny': ['-1']}})
+        self.assertFalse(layers['en'].get('less'))      # слова одного значения — не «наоборот»: их число говорит places
+
+    def test_the_sign_is_the_sign_of_the_game(self):
+        """«Наоборот» (less) — фраза, где минуса у отрицательного числа нет. Общая у обоих знаков фраза — минус, только если плюса у
+        стата не бывает. Отметка Exiled Exchange 2 («медленнее» — минус против его английской строки) игре уступает."""
+        both = ['1|# "Вызывает увеличенное на {0}% накопление"', '#|-1 "Вызывает увеличенное на {0}% накопление" negate 1']
+        every = described(
+            ('stun_+%', {'en': ['1|# "{0}% increased Buildup"', '#|-1 "{0}% reduced Buildup" negate 1'], 'ru': both}),
+            ('delay_+%', {'en': ['1|# "{0}% slower Activation"', '#|-1 "{0}% faster Activation" negate 1']}),
+            ('luck', {'en': ['1|# "Chance is Lucky"', '#|-1 "Chance is Unlucky"'],
+                      'ru': ['1|# "Шанс удачлив"', '#|-1 "Шанс неудачлив"']}),
+            ('resist_%', {'en': ['1|# "{0:+d}% to Resistance"', '#|-1 "{0:+d}% to Resistance"']}),
+            ('per_minion_+%', {'en': ['1|# "{0}% increased Damage per Minion"', '#|-1 "{0}% reduced Damage per Minion"']}),
+            ('penalty_+%', {'en': ['-100 "No Penalty"', '#|-1 "{0}% reduced Penalty" negate 1', '1|# "{0}% increased Penalty"']}))
+        layers = {'en': {'stats': {'stun_+%': ['#% increased Buildup', '#% reduced Buildup'],
+                                   'delay_+%': ['#% faster Activation', '#% slower Activation'],
+                                   'luck': ['Chance is Lucky', 'Chance is Unlucky'], 'resist_%': ['#% to Resistance'],
+                                   'per_minion_+%': ['#% increased Damage per Minion', '#% reduced Damage per Minion'],
+                                   'penalty_+%': ['#% increased Penalty', '#% reduced Penalty', 'No Penalty']},
+                         'less': {'delay_+%': ['#% slower Activation'], 'stun_+%': ['#% reduced Buildup'], 'penalty_+%': ['No Penalty']}},
+                  'ru': {'stats': {'stun_+%': ['Вызывает увеличенное на #% накопление'], 'luck': ['Шанс удачлив', 'Шанс неудачлив']},
+                         'less': {'stun_+%': ['Вызывает увеличенное на #% накопление']}}}
+
+        def less(signs):
+            got, _changed = self.settled(every, layers, signs)
+            return got['en'].get('less'), got['ru'].get('less')
+        en = {'stun_+%': ['#% reduced Buildup'], 'delay_+%': ['#% faster Activation'], 'luck': ['Chance is Unlucky'],
+              'penalty_+%': ['#% reduced Penalty'], 'per_minion_+%': ['#% reduced Damage per Minion']}
+        self.assertEqual(less({'stun_+%': {1}}), (en, {'luck': ['Шанс неудачлив']}))
+        self.assertEqual(less({'stun_+%': {1, -1}}), (en, {'luck': ['Шанс неудачлив']}))
+        self.assertEqual(less({'stun_+%': {-1}}), (en, {'stun_+%': ['Вызывает увеличенное на #% накопление'], 'luck': ['Шанс неудачлив']}))
+
+    def test_signs_of_the_numbers(self):
+        """Какого знака бывают числа стата: у свойств игры (mods.json) и у вставок (augment_numbers); ноль — ничего не говорит."""
+        mods = {'a': {'stats': [{'id': 'up', 'min': 5, 'max': 9}, {'id': 'down', 'min': -9, 'max': -5}]},
+                'b': {'stats': [{'id': 'both', 'min': -3, 'max': 4}, {'id': 'none', 'min': 0, 'max': 0}, {'id': 'up', 'min': 0, 'max': 3}]},
+                'c': {}}
+        self.assertEqual(build.stat_signs(mods, [{'vals': {'up': 2, 'rune': -30}}]), {
+            'up': {1}, 'down': {-1}, 'both': {1, -1}, 'rune': {-1}})
+        self.assertEqual(build.stat_signs(None), {})
+
+    def test_the_line_of_a_radius_jewel(self):
+        """Строка радиуса утерянного самоцвета — обёртка языка вокруг строки самого свойства: число и знак — те же."""
+        every = described(('freeze_+%', {'en': ['1|# "{0}% increased Freeze per 5 Rage"', '#|-1 "{0}% reduced Freeze per 5 Rage" negate 1']}))
+        wrap = {'en': {'small': 'Small Passive Skills in Radius also grant {0}'}}
+        head = 'Small Passive Skills in Radius also grant '
+        layers, _changed = self.settled(every, {'en': {
+            'stats': {'radius_small:freeze_+%': [head + '#% increased Freeze per # Rage', head + '#% reduced Freeze per # Rage'],
+                      'radius_notable:freeze_+%': ['Notable: #% increased Freeze per # Rage']},
+            'less': {'radius_small:freeze_+%': [head + '#% reduced Freeze per # Rage']}}}, wraps=wrap)
+        self.assertEqual(layers['en'], {
+            'stats': {'radius_small:freeze_+%': [head + '#% increased Freeze per 5 Rage', head + '#% reduced Freeze per 5 Rage'],
+                      'radius_notable:freeze_+%': ['Notable: #% increased Freeze per # Rage']},      # обёртки нет — не тронута
+            'less': {'radius_small:freeze_+%': [head + '#% reduced Freeze per 5 Rage']}})
+
+
 class JewelTest(unittest.TestCase):
     """Самоцветы: базы и свойства раздела misc — теми же записями, что вещи; строки утерянных в обёртке радиуса; часть
     jewels — очернённые, свойства жидких эмоций, зачарования осквернения, радиус, средства."""
@@ -1909,6 +2278,94 @@ class CraftGameSetRealTest(unittest.TestCase):
 
 @unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
                      'нужны catalog/sources (с dat/)')
+class CraftLordsRealTest(unittest.TestCase):
+    """Очернённые свойства страниц весов на сохранённых источниках: у каждой строки — то свойство, о котором игра пишет то
+    же, что выжимка, и ровно те, что выпадают. 22.12.2026: пять строк трёх страниц стояли с id прежних свойств игры, у
+    которых все веса 0, — «увеличение» вместо «больше», с другими числами."""
+
+    # страница, прежнее свойство → новое и его числа в игре 1.0
+    PAIRS = [
+        ('Foci', 'AbyssModFocusKurgalPrefixInvocationSpellDamage', 'AbyssModFocusKurgalPrefixInvocationMoreSpellDamage',
+         [['abyss_mod_damage_+%_final_with_invocated_spells', 17, 25]]),
+        ('Staves', 'AbyssModStaffAmanamuPrefixSpellDamageWithSpellsThatCostLife',
+         'AbyssModStaffAmanamuPrefixMoreSpellDamageWithSpellsThatCostLife',
+         [['abyss_mod_spell_damage_+%_final_with_spells_that_cost_life', 71, 81]]),
+        ('Wands', 'AbyssModWandAmanamuPrefixSpellDamageWithSpellsThatCostLife',
+         'AbyssModWandAmanamuPrefixMoreSpellDamageWithSpellsThatCostLife',
+         [['abyss_mod_spell_damage_+%_final_with_spells_that_cost_life', 43, 49]]),
+        ('Wands', 'AbyssModWandAmanamuPrefixHybridSpellAndMinionDamage',
+         'AbyssModWandAmanamuPrefixHybridMoreSpellAndIncreasedMinionDamage',
+         [['minion_damage_+%', 55, 64], ['wand_mod_all_spell_damage_+%_final', 33, 37]]),
+        ('Wands', 'AbyssModWandKurgalPrefixInvocatedSpellDamage', 'AbyssModWandKurgalPrefixInvocatedMoreSpellDamage',
+         [['abyss_mod_damage_+%_final_with_invocated_spells', 45, 55]])]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = real_catalogue()
+        folder = build.current(REAL)
+        cls.mods = json.loads((folder / 'mods.json').read_text(encoding='utf-8'))
+        cls.digest = build.read_digest(folder)
+        cls.game = build.digest_tools().GameText(cls.mods, build.digest_tools().descriptions(folder))
+
+    def test_five_pairs_of_1_0(self):
+        pages, notes = self.cat['craft']['pages'], '\n'.join(self.cat['craft']['notes'])
+        everywhere = {r['id'] for p in pages.values() for part in ('normal', 'essence', 'perfect_essence', 'desecrated')
+                      for r in p[part]}
+        for slug, old, new, st in self.PAIRS:
+            rows = [r for r in pages[slug]['desecrated'] if r['id'] == new]
+            self.assertEqual([r['st'] for r in rows], [st], new)
+            self.assertNotIn(old, everywhere)
+            self.assertFalse(any(w['weight'] for w in self.mods[old]['spawn_weights']), old)
+            # id выжимки — ещё прежний: замена названа в замечаниях сборки
+            if any(r['id'] == old for r in self.digest[slug]['desecrated']):
+                self.assertIn('%s, а не %s' % (new, old), notes)
+
+    @staticmethod
+    def drops(m, tags):
+        return next((w['weight'] for w in m['spawn_weights'] if w['tag'] in tags), 0) > 0
+
+    def test_every_row_is_the_line_of_the_page(self):
+        """Каждой очернённой строке выжимки — своё свойство страницы каталога, о котором игра пишет то же теми же числами.
+        Со страницами остальных классов (22.12.2026) пришли ещё два случая: строка свойства, которое на базах страницы не
+        выпадает (таблица игры, lord_set её отбросил), и строка мечей, где poe2db пишет не то, что игра («увеличение» штрафа
+        вместо «уменьшение»), — свойство у неё по таблице игры, а разницу называет сборка."""
+        notes, odd = '\n'.join(self.cat['craft']['notes']), []
+        for slug, page in self.digest.items():
+            bases = build.page_bases(self.cat['craft']['pages'][slug], self.cat['bases'])
+            left = [r['id'] for r in self.cat['craft']['pages'][slug]['desecrated']]
+            for r in page['desecrated']:
+                own = [mid for mid in left if self.game.says(mid, r['text'])]
+                if not own and not any(self.drops(self.mods[r['id']], b['tags']) for b in bases):
+                    continue
+                if not own:
+                    self.assertIn('«%s» — %s, а игра пишет' % (r['text'], r['id']), notes, slug)
+                    own = [r['id']]
+                    odd.append((slug, r['id']))
+                left.remove(r['id'] if r['id'] in own else own[0])
+            self.assertEqual(left, [], slug)
+        self.assertEqual(sorted(odd), [
+            ('One_Hand_Swords', 'AbyssMod1HSwordUlamanSuffixReadyStanceMovementPenaltyReduction'),
+            ('Two_Hand_Swords', 'AbyssMod2HSwordUlamanSuffixReadyStanceMovementPenaltyReduction')])
+
+    def test_every_page_has_what_drops_there(self):
+        """Набор очернённых свойств страницы — ровно таблица игры: первая метка свойства, что есть у падающей базы страницы, —
+        с весом; повторов нет, владыка и имя — того же свойства."""
+        for slug in self.digest:                    # страницы самоцветов собирает своё правило, владык у них нет
+            page = self.cat['craft']['pages'][slug]
+            bases = build.page_bases(page, self.cat['bases'])
+            self.assertTrue(bases, slug)
+            own = sorted(mid for mid, m in self.mods.items() if m.get('domain') == 'desecrated'
+                         and m['generation_type'] in ('prefix', 'suffix') and any(self.drops(m, b['tags']) for b in bases))
+            self.assertEqual(sorted(r['id'] for r in page['desecrated']), own, slug)
+            for r in page['desecrated']:
+                m = self.mods[r['id']]
+                self.assertIn('%s_mod' % r['lord'], [w['tag'] for w in m['spawn_weights'] if w['weight']], r['id'])
+                self.assertEqual((r['name'], r['lvl'], r['side']),
+                                 (m['name'], m['required_level'], m['generation_type'][0].upper()), r['id'])
+
+
+@unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
+                     'нужны catalog/sources (с dat/)')
 class GameLinesRealTest(unittest.TestCase):
     """Строки игры у свойств предметов на сохранённых источниках (задание 3, вторая часть, 16.12.2026): у каждого семейства
     аффиксов, что выпадает на падающих базах, есть строки; у каждой строки страниц весов и у каждого стата свойства
@@ -2118,11 +2575,18 @@ class AugmentNumbersTest(unittest.TestCase):
         'Metadata/Items/SoulCores/RuneSuffix': aug('Rune', 0, '1', All=(['[AllowedModCountChange|+1 Suffix Modifier allowed]'], [
             'local_maximum_suffixes_allowed_+', 'local_maximum_mods_allowed_+']), Buckler=([], [
             'local_maximum_suffixes_allowed_+', 'local_maximum_mods_allowed_+'])),
+        'Metadata/Items/SoulCores/RunePrice': aug('Rune', 0, '1', Ring=(['30% reduced maximum [Mana|Mana]'], ['maximum_mana_+%']),
+                                                 Boots=(['30% increased maximum [Mana|Mana]'], ['maximum_mana_+%']), Helmet=([
+                                                     '-10 Physical Damage taken from [Attack] [Hit|Hits]',
+                                                     'Adds 7 to 11 [Fire|Fire] Damage'], [
+                                                     'physical_attack_damage_taken_+', 'local_minimum_added_fire_damage',
+                                                     'local_maximum_added_fire_damage'])),
     }
     ITEMS = {'Metadata/Items/SoulCores/RuneFire': {'name': 'Desert Rune'}, 'Metadata/Items/SoulCores/IdolTwo': {'name': 'Two Idol'},
              'Metadata/Items/SoulCores/RuneArrow': {'name': 'Arrow Rune'}, 'Metadata/Items/SoulCores/RuneLegacy': {'name': 'Legacy Rune'},
              'Metadata/Items/SoulCores/RuneOdd': {'name': 'Odd Rune'}, 'Metadata/Items/SoulCores/RuneFace': {'name': 'Face Rune'},
-             'Metadata/Items/SoulCores/RuneSuffix': {'name': 'Suffix Rune'}}
+             'Metadata/Items/SoulCores/RuneSuffix': {'name': 'Suffix Rune'},
+             'Metadata/Items/SoulCores/RunePrice': {'name': 'Price Rune'}}
 
     def run_numbers(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2137,6 +2601,16 @@ class AugmentNumbersTest(unittest.TestCase):
         before = json.loads(json.dumps(out))
         lost = build.augment_numbers(out, self.SRC, hands, formats, facts)
         return out, before, lost, hands, facts
+
+    def test_a_price_keeps_its_minus(self):
+        """«30% reduced maximum Mana» — −30 и в vals, не только в nums (22.12.2026): по vals «Крафт» пишет строку вставки и
+        считает её, и цена вставки выходила прибавкой. Минус — и у числа, и у слова; числа рядом с ценой — без него."""
+        out, _before, _lost, _h, _facts = self.run_numbers()
+        on = out['RunePrice']['on']
+        self.assertEqual({k: (r['stats'], r['vals'], r['nums']) for k, r in on.items()}, {
+            'Ring': (['maximum_mana_+%'], [-30], [[-30]]), 'Boots': (['maximum_mana_+%'], [30], [[30]]),
+            'Helmet': (['physical_attack_damage_taken_+', 'local_minimum_added_fire_damage', 'local_maximum_added_fire_damage'],
+                       [-10, 7, 11], [[-10], [7, 11]])})
 
     def test_handlers_of_the_game_description(self):
         _out, _before, _lost, hands, _facts = self.run_numbers()
@@ -2156,10 +2630,12 @@ class AugmentNumbersTest(unittest.TestCase):
         self.assertEqual(on['Arrow Rune', 'Bow']['nums'], [[1]])
         self.assertEqual((on['Legacy Rune', 'Body Armour']['nums'], on['Legacy Rune', 'Body Armour']['fmt']), ([[], [-10]], ['#', '+#']))
         self.assertEqual((on['Legacy Rune', 'Two Hand Mace']['nums'], on['Legacy Rune', 'Two Hand Mace']['fmt']), ([[3]], ['+#%']))
-        # прежние поля — как были; новые — только nums, fmt и text
+        # прежние поля — как были, у чисел vals прибавился знак; новые — только nums, fmt и text
         for (name, cat_name), r in on.items():
             old = before[next(k for k, a in before.items() if a['name'] == name)]['on'][cat_name]
-            self.assertEqual({k: v for k, v in r.items() if k not in ('nums', 'fmt', 'text')}, old)
+            self.assertEqual({k: v for k, v in r.items() if k not in ('nums', 'fmt', 'text', 'vals')},
+                             {k: v for k, v in old.items() if k != 'vals'})
+            self.assertEqual(r['vals'] and [abs(v) for v in r['vals']], old['vals'])
         # text — дословно, без разметки, по строкам lines; строку не сверить или строк нет — весь текст игры категории
         self.assertEqual(on['Two Idol', 'Wand or Staff']['text'],
                          ['25% chance for Spell Skills to fire 2 additional Projectiles', '30% reduced maximum Mana'])
@@ -2577,8 +3053,8 @@ class SocketsRealTest(unittest.TestCase):
     (502 из 503; у «Idol of Silk» на баклере текста игры нет вовсе — строк нет), текст игры у всех 503, правило записи
     строки на языке (augmentFill, augmentOff — Дополнение 5 и «Уточнение 2» к нему), пределы всех 225 вставок, общий
     предел рода у 89, правило безупречной руны. Помощник «Крафта» от этого не меняется: вставки списка зон с пределом —
-    те же 21 (insert_falls смотрит предел после списка зон), vals — прежние; у «Триумфа Серли» и «Идола лисы» строки есть,
-    vals — нет."""
+    те же 21 (insert_falls смотрит предел после списка зон); vals — те же числа, у цены — с минусом (22.12.2026); у «Триумфа
+    Серли» и «Идола лисы» строки есть, vals — нет."""
 
     @classmethod
     def setUpClass(cls):
@@ -2592,9 +3068,10 @@ class SocketsRealTest(unittest.TestCase):
         for k, r in self.on.items():
             if 'nums' in r:
                 self.assertEqual((len(r['nums']), len(r['fmt'])), (len(r['lines']), len(r['lines'])), k)
-                # где прежние vals есть — те же числа текста игры
+                # где vals есть — те же числа текста игры, и знак тот же
                 if r['vals'] is not None:
-                    self.assertEqual(sorted(abs(x) for line in r['nums'] for x in line), sorted(r['vals']), k)
+                    self.assertEqual(sorted(x for line in r['nums'] for x in line), sorted(r['vals']), k)
+        self.assertGreaterEqual(sum(1 for r in self.on.values() if min(r['vals'] or [0]) < 0), 19)
         self.assertEqual(len(self.on) - len(without), 502)
         # стат без описания игры строк у остальных не отнимает (Дополнение 5, п. 3): помощник их по-прежнему не видит
         self.assertEqual({k: (self.on[k]['lines'], self.on[k]['vals']) for k in (("Serle's Triumph", 'All'), ('Fox Idol', 'Body Armour'))}, {
@@ -2637,37 +3114,42 @@ class SocketsRealTest(unittest.TestCase):
                          ([], ['Other Idols socketed in this item gain the benefits of their Bonded modifiers']))
 
     def test_rule_of_writing(self):
-        """Правило К1 (Дополнение 5, «Уточнение 2» к нему, дополнение 3) в 1.0.0.5: ключей augmentFill / augmentOff — en 7/1,
-        ru 7/1, de 28/2, fr 29/2, es 28/2, pt 30/2, zh-Hant 28/2, th 44/2, ja 57/2, ko 57/2, tr 28/2. Вторая сверка — с
-        выгрузкой предметов на языке (tools/augment_fill_check.py дополнения): ни одного другого числа."""
+        """Правило К1 (Дополнение 5, «Уточнение 2» к нему, дополнение 3) в 1.0.0.5: ключей augmentFill / augmentOff — en, ru
+        5/1, de, fr, es, tr 5/2, pt, zh-Hant, th, ja, ko 6/2. С 22.12.2026 # во фразе — только число свойства (settle_phrases):
+        чисел самого текста в расстановке почти нет. Вторая сверка — с выгрузкой предметов на языке
+        (tools/augment_fill_check.py дополнения): ни одного другого числа."""
         lang = self.cat['lang']
         self.assertEqual({k: (len(x['augmentFill']), len(x['augmentOff'])) for k, x in lang.items()}, {
-            'de': (28, 2), 'en': (7, 1), 'es': (28, 2), 'fr': (29, 2), 'ja': (57, 2), 'ko': (57, 2), 'pt': (30, 2), 'ru': (7, 1),
-            'th': (44, 2), 'zh-Hant': (28, 2), 'tr': (28, 2)})
+            'de': (5, 2), 'en': (5, 1), 'es': (5, 2), 'fr': (5, 2), 'ja': (6, 2), 'ko': (6, 2), 'pt': (6, 2), 'ru': (5, 1),
+            'th': (6, 2), 'zh-Hant': (6, 2), 'tr': (5, 2)})
         self.assertTrue(all(x['augmentOff'] == sorted(x['augmentOff']) for x in lang.values()))
         # элемент — целое (номер числа стата в nums) или строка (число самого текста, как в шаблоне игры)
         self.assertTrue(all(isinstance(e, (int, str)) for x in lang.values() for v in x['augmentFill'].values() for e in v))
-        # en и ru: «Барьерная руна защиты» [4, 20, 2], «… симбиоза» [1, 30], «Руна накопления» [20, 32], «Наследие
-        # Олровасары» [20, 120], «Наследие Злобного соцветия» [5, 5] — на «#» число стата, номер 1; «Наследие Живого
-        # побега» и «Наследие Плоскостопов» — у написания из описания игры числа самого текста «200» и «2» — строками
+        # «Барьерная руна защиты» [4, 20, 2], «… симбиоза» [1, 30], «Руна накопления» [20, 32], «Наследие Олровасары» [20, 120],
+        # «Наследие Злобного соцветия» [5, 5] — на «#» число стата, номер 1 — на всех языках
         mine = {'energy_shield_recharge_rate_+%_per_X_maximum_ward': [1], 'gain_guard_%_of_max_ward_for_2s_every_4s': [1],
                 'local_maximum_added_cold_damage_equal_to_total_monster_power_of_enemies_hit_in_past_20_seconds_up_to_X': [1],
                 'local_maximum_added_lightning_damage_equal_to_total_monster_power_of_enemies_hit_in_past_20_seconds_up_to_X': [1],
-                'overgrow_next_plant_skill_after_spending_200_mana': ['200'], 'overkill_damage_%_to_nearby_enemies': [0, '2'],
                 'x%_damage_taken_recouped_as_life_per_5_rage': [1]}
+        for code, x in lang.items():
+            self.assertEqual({k: v for k, v in x['augmentFill'].items() if k != 'number_of_additional_arrows'}, mine, code)
         for code in ('en', 'ru'):
-            self.assertEqual(lang[code]['augmentFill'], mine)
-            # только «Наследие Ронделя де Эзо»: игра пишет строку без числа; «Наследие Мордобоев» — «1 к броне за единицу
-            # силы» без «+», а игра пишет «+1»: число верное, строка пишется (дополнение 3)
+            self.assertNotIn('number_of_additional_arrows', lang[code]['augmentFill'])
+            # только «Наследие Ронделя де Эзо»: игра пишет строку без числа
             self.assertEqual(lang[code]['augmentOff'], ['curse_on_block_enfeeble_chance_%'])
+        # «Наследие Живого побега», «Наследие Плоскостопов», «Наследие Мордобоев»: числа самого текста — во фразе, расстановка
+        # им не нужна, и «+1» — со знаком, как пишет игра
+        said = {'overgrow_next_plant_skill_after_spending_200_mana': 'After spending 200 mana your next Plant skill will be Overgrown',
+                'overkill_damage_%_to_nearby_enemies': 'Deal #% of Overkill damage to enemies within 2 metres of the enemy killed',
+                'gain_armour_equal_to_strength': '+1 to Armour per Strength'}
+        self.assertEqual({k: lang['en']['stats'][k][0] for k in said}, said)
         # «Наследие Альким Эира» у щитов: первым — вариант «весь блокированный урон», а у вставки 30%
         alkem = {code for code, x in lang.items() if 'damage_blocked_%_recouped_as_mana' in x['augmentOff']}
         self.assertEqual(alkem, {'de', 'es', 'fr', 'pt', 'ja', 'ko', 'th', 'zh-Hant', 'tr'})
-        # пример «Уточнения 2»: de «# zu Ausweichwert pro # maximaler Runenschutz», nums [3, 10] — [0, "10"]
-        self.assertEqual(lang['de']['augmentFill']['+_deflection_rating_per_10_maximum_ward'], [0, '10'])
-        # ja «倒した敵1体ごとに…»: своё число японского текста — строкой; «+1» самого текста — со знаком
-        self.assertEqual(lang['ja']['augmentFill']['base_life_gained_on_enemy_death'], ['1', 0])
-        self.assertEqual(lang['de']['augmentFill']['gain_armour_equal_to_strength'], ['+1'])
+        # пример «Уточнения 2» и своё число японского текста («倒した敵1体ごとに…»): стоят во фразе
+        self.assertEqual(lang['de']['stats']['+_deflection_rating_per_10_maximum_ward'][0], '# zu Abwendungswert pro 10 maximalem Runenschutz')
+        self.assertEqual(lang['ja']['stats']['base_life_gained_on_enemy_death'][0], '倒した敵1体ごとに#のライフを獲得する')
+        self.assertEqual(lang['de']['stats']['gain_armour_equal_to_strength'], ['+1 zu Rüstung pro Stärke'])
         # pt «Идол Груста»: шаблон пишет «+10%», а по-английски «10% more» — в fmt «+» нет: блок пишет «10%» (дополнение 3)
         self.assertEqual(lang['pt']['augmentOff'], ['curse_on_block_enfeeble_chance_%', 'damage_blocked_%_recouped_as_mana'])
         # «an additional Arrow» — [1] в «Bow Attacks fire # additional Arrows» — верное число
@@ -2688,8 +3170,8 @@ class SocketsRealTest(unittest.TestCase):
                         bad.append((name, cat_name, line))
             return bad
         self.assertEqual(wrong(en), [])
-        # «Наследие Мордобоев» пишется без «+»: так в первом написании, игра пишет «+1» — допустимо
-        self.assertEqual(rule_line(en, 'gain_armour_equal_to_strength', [1], '+#'), '1 to Armour per Strength')
+        # «Наследие Мордобоев»: «+1» — слова самой игры, и строка — с ним
+        self.assertEqual(rule_line(en, 'gain_armour_equal_to_strength', [1], '+#'), '+1 to Armour per Strength')
         planted = dict(en, augmentFill=dict(en['augmentFill'], **{'gain_guard_%_of_max_ward_for_2s_every_4s': [0]}))
         self.assertEqual(wrong(planted), [('Warding Rune of Protection', 'Armour',
                                            'Every 4 seconds, gain Guard equal to 4% of maximum Runic Ward for 2 seconds')])

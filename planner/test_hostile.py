@@ -6,7 +6,8 @@
 — понятными словами и ничего не записав, — либо принимается и программа его показывает, не падая; запись — только
 внутри библиотеки планов; страницы уходят с Content-Security-Policy и меткой ответа в своих скриптах и стилях.
 
-Сами страницы с такими планами проверяет hostile_pages.py (настоящий браузер на пробной странице).
+Сами страницы с такими планами проверяет hostile_pages.py (настоящий браузер на пробной странице); здесь её нажатиями
+открыты только фразы редактора, внутри которых стоит название из плана (EditorNamesTest).
 
 Запуск: python -m unittest planner.test_hostile
 """
@@ -26,11 +27,31 @@ import hostile  # noqa: E402
 import planguard  # noqa: E402
 import planlib  # noqa: E402
 import server  # noqa: E402
+import test_page_ready as pages  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CATALOG = ROOT / 'catalog' / 'data'
 KNOWLEDGE = ROOT / 'knowledge'
+
+
+def texts(check, path=''):
+    """Текстовые поля схемы check: по набору путей на поле. У поля разного вида (either) хватает одного из видов, у словаря
+    путь кончается точкой: ключ — любой."""
+    kind = getattr(check, 'kind', None)
+    if kind == 'record':
+        for k, c in check.fields.items():
+            yield from texts(c, '%s.%s' % (path, k) if path else k)
+    elif kind == 'items':
+        yield from texts(check.item, path + '[*]')
+    elif kind == 'mapping':
+        yield from texts(check.value, path + '.')
+    elif kind == 'either':
+        found = [p for k in check.kinds for p in texts(k, path)]
+        if found:
+            yield set().union(*found)
+    elif kind == 'text':
+        yield {path}
 
 
 def area(t, level, code, name):
@@ -194,6 +215,65 @@ class AcceptedTest(Library):
             route = planguard.loads(tpl.read_text(encoding='utf-8-sig'), 'маршрут')
             self.assertEqual(planguard.problems(route, json.loads(planlib.empty_build('x', route['id'])),
                                                 planlib.TEMPLATE_GROUPS), [])
+
+
+class SampleTest(unittest.TestCase):
+    def test_every_text_field_is_in_the_sample(self):
+        """В образце заполнено каждое текстовое поле, которое план может принести, — и в маленьком плане, и дописанное в
+        чужой: поля, забытого в нём, не увидела бы ни одна проверка."""
+        for plan in (hostile.base()[:2], hostile.enrich({'steps': [{'id': 'one'}]}, {})):
+            self.assertEqual(planguard.problems(*plan), [])
+            for value, check in zip(plan, (planguard.ROUTE, planguard.BUILD)):
+                have = [hostile.general(path) for path, _, _, kind, _ in hostile.leaves(value, check) if kind.kind == 'text']
+                for paths in texts(check):
+                    with self.subTest(field=min(paths)):
+                        self.assertTrue(any(h == p or p.endswith('.') and h.startswith(p) for h in have for p in paths))
+
+    def test_ascendancy_node_is_the_heros_own(self):
+        """Узел дописанной версии восхождения есть у героя плана: на чужом узле вкладка «Дерево» упала бы."""
+        def nodes(build):
+            return [n['id'] for n in hostile.enrich({'steps': [{'id': 'one'}]}, build)[1]['ascendancy']['phases'][-1]['nodes']]
+        other = {'hero': {'class': 'Shadow', 'ascendancy': 'Assassin'}}
+        taken = {'phases': [{'id': 'own', 'name': 'Свои', 'nodes': [{'id': 'a'}, {'id': 'b'}]}]}
+        self.assertEqual(nodes(dict(other, ascendancy=taken)), ['a'])
+        self.assertEqual(nodes(other), [])
+        self.assertEqual(nodes({}), ['AscendancySorceress3Small1'])
+
+
+class EditorNamesTest(pages.Pages):
+    # фразы программы, внутри которых стоит название из плана: вкладка редактора -> {где фраза: чьё название}
+    PHRASES = {'admin#tree': {'.none': 'восхождение', '[data-tact="vdel"]': 'версия дерева'}, 'admin#route': {'.due': 'этап'}}
+
+    def test_names_inside_phrases_stay_text(self):
+        """Название из присланного плана — текст и там, где оно стоит внутри фразы программы: разметка, которой оно
+        притворилось, на страницу не легла. План длинный и с одним этапом: смену дерева проверка дописывает в него сама и
+        сама до неё доходит."""
+        steps = [{'id': 'step-%d' % n, 'name': 'Шаг'} for n in range(100)]
+        plan = hostile.enrich({'steps': steps}, {'stages': [{'id': 'all', 'name': 'Весь путь'}]})
+        _, data, name, _ = next(p for p in hostile.text_plans(*plan, []) if p[0] == 'dquote')
+        res = self.app.import_plan({'import': data, 'file': name})
+        self.assertTrue(res['ok'], res)
+        self.assertEqual(self.app.bind_plan(res['plan']), (True, []))
+        build = json.loads(data['build'])
+        names = {'восхождение': build['hero']['ascendancy'], 'версия дерева': build['tree']['phases'][0]['name'],
+                 'этап': build['stages'][1]['name']}
+        self.door.close()
+        for view, phrases in self.PHRASES.items():
+            note = """(async kind => {
+              const spots = %s, seen = window.__seen = {}, markup = window.__markup = [];
+              const look = () => {
+                for (const s of spots) for (const el of document.querySelectorAll(s)) (seen[s] = seen[s] || []).push(el.title || el.textContent);
+                for (const el of document.querySelectorAll('[%s], x-zz')) markup.push(el.outerHTML.slice(0, 200));
+              };
+              new MutationObserver(look).observe(document, {childList: true, subtree: true});
+              await (%s)(kind);
+            })""" % (json.dumps(list(phrases)), hostile.MARK, pages.hp.ACTIONS.strip())
+            self.assertFalse(self.look(pages.hp, view, '/' + view, 'admin', actions=note)[1])
+            seen, markup = self.tab.js('[window.__seen, window.__markup]')
+            for spot, whose in phrases.items():
+                with self.subTest(view, spot=spot):
+                    self.assertTrue([x for x in seen.get(spot, []) if names[whose] in x], seen.get(spot))
+            self.assertEqual(markup, [], view)
 
 
 class PathsTest(Library):

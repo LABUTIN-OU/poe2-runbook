@@ -35,6 +35,7 @@
 """
 import itertools
 import re
+import basepick
 import slotwear
 
 from i18n import tr
@@ -255,7 +256,8 @@ def veiled(mod, lang=None):
 RE_HEAD = re.compile(r'^\{\s*(.*?)\s*\}$')
 RE_RANGE = re.compile(r'\(\s*-?\d+(?:[.,]\d+)?\s*[-–—]\s*-?\d+(?:[.,]\d+)?\s*\)')
 RE_NUM = re.compile(r'\d+(?:[.,]\d+)?')
-RE_MARK = re.compile(r'\s*\(([a-z ]+)\)$')
+# пометка игры — одно-два английских слова: «(rune)», «(added rune)»; «Repoussé(e)» и «(exceto para corrida)» — слова свойства
+RE_MARK = re.compile(r'\s*\(([a-z]{3,}(?: [a-z]+)?)\)$')
 
 
 def _after(line, prefixes):
@@ -454,50 +456,121 @@ def parse(text):
 # клиента (слой языка), от базы известны класс и метки; за каждой строкой аффикса находится его
 # семейство в игре. План ссылается на те же семейства, поэтому сравнение не зависит от языка.
 
-def find_base(cat, lang, name):
-    """База в каталоге по строке названия вещи. У волшебной вещи база стоит внутри имени
-    («Усиленные Грубые поножи тритона»), поэтому ищем самое длинное название базы, входящее в строку. Турецкий клиент
-    в составном имени пишет базу притяжательной формой («Balina Yüzüğü» при «Yüzük»): она — в basesPossessive слоя."""
-    pack = (cat.get('lang') or {}).get(lang) or {}
-    text = (name or '').lower()
-    best = None
-    for names in (pack.get('bases') or {}, pack.get('basesPossessive') or {}):
-        for en, local in names.items():
-            low = local.lower()
-            if low and low in text and (best is None or len(low) > len(best[1])):
-                best = (en, low)
-    if best is None:
-        return None
-    return next((b for b in cat['bases'].values() if b['name'] == best[0]), None)
-
-
 def family_of(cat, lang, mod, tags):
     """Семейство аффикса по его строкам на вещи: то же место (префикс / суффикс), столько же строк,
-    каждая строка — одно из написаний своей строки семейства, и на базе с такими метками оно бывает
-    (так различаются «к броне» на доспехе и на поясе). None — такого семейства в каталоге нет.
+    каждая строка — одно из написаний своей строки семейства (itemstats.fitting: с теми же числами самого текста), и на базе
+    с такими метками оно бывает (так различаются «к броне» на доспехе и на поясе). None — такого семейства в каталоге нет.
 
     Строки игра пишет в своём порядке, не в порядке семейства: у тройного аффикса «Верный» на доспехе — сначала броня
     и энергощит числом, потом их процент. Поэтому годится любой порядок строк."""
     import gamedata
-    texts = ((cat.get('lang') or {}).get(lang) or {}).get('stats') or {}
-    shapes = [s.replace('+#', '#') for s in mod['shapes']]
+    import itemstats
+    vals = mod.get('values') or [()] * len(mod['shapes'])
+    fits = [{k for k, _told in itemstats.fitting(cat, lang, sh, vs)[0]} for sh, vs in zip(mod['shapes'], vals)]
+    if not all(fits):
+        return None
     for key, fam in cat['mods'].items():
         lines = fam.get('lines')
-        if not lines or len(lines) != len(shapes) or (mod.get('gen') and fam['gen'] != mod['gen']):
+        if not lines or len(lines) != len(fits) or (mod.get('gen') and fam['gen'] != mod['gen']):
             continue
         for order in itertools.permutations(lines):
-            if all(sh in texts.get(k, ()) for sh, k in zip(shapes, order)) and gamedata.tiers(fam, tags):
+            if all(k in keys for keys, k in zip(fits, order)) and gamedata.tiers(fam, tags):
                 return key
     return None
 
 
+# поля строк свойства (itemcopy.parse): по записи на каждую строку
+LINE_FIELDS = {'shapes': str, 'lines': str, 'values': list, 'ranges': list}
+
+
+def join_lines(cat, item):
+    """Свойство, которое игра пишет не одной строкой, — одной строкой предмета. Копия отдаёт «Накладываемые поджоги
+    распространяются» и «на других врагов, находящихся в радиусе 1.5 м …» двумя строками, а это одно свойство: порознь его
+    не узнают ни семейство аффикса, ни статы. Какие строки вместе, говорит каталог (itemstats.broken: фразы игры с
+    переносом); в тексте и форме между ними остаётся перенос, как во фразе. Соседние строки двух разных свойств остаются
+    двумя: такой фразы в игре нет.
+
+    Строки одного свойства стоят рядом: у аффикса — под одним заголовком; у руны и зачарования заголовка нет, и каждая
+    строка с пометкой лежит отдельным свойством (стоит пометка только в конце — начало свойства лежит в plain); в простой
+    копии — в одной секции plain. Второй раз — то же самое: запись надетого узнаётся так же, как новая копия."""
+    import itemstats
+    lang, heads = item['lang'], itemstats.broken(cat, item['lang'])
+    mods, plain = item.get('mods') or [], item.get('plain') or []
+
+    def size(rows):
+        """Сколько строк rows [(форма, числа, место)] от первой — одно свойство игры. 1 — первая сама по себе."""
+        for form, n in heads.get(itemstats.search_form(rows[0][0]), ()):
+            shape = '\n'.join(sh for sh, _vs, _at in rows[:n])
+            if len({at for _sh, _vs, at in rows[:n]}) == 1 and itemstats.search_form(shape) == form \
+                    and itemstats.fitting(cat, lang, shape, [v for _sh, vs, _at in rows[:n] for v in vs])[0]:
+                return n
+        return 1
+
+    def spans(rows):
+        """Какие строки rows собрать: [(с какой, по какую)] — с конца, чтобы номера прочих не сбились."""
+        out, i = [], 0
+        while i < len(rows):
+            n = size(rows[i:])
+            if n > 1:
+                out.insert(0, (i, i + n))
+            i += n
+        return out
+
+    def glued(parts):
+        return '\n'.join(parts) if isinstance(parts[0], str) else [x for xs in parts for x in xs]
+
+    def sound(m):
+        return isinstance(m, dict) and all(
+            isinstance(m.get(f), list) and len(m[f]) == len(m['shapes']) and all(isinstance(x, kind) for x in m[f])
+            for f, kind in LINE_FIELDS.items())
+
+    def bare(m):
+        """Строка с пометкой, без заголовка: отдельное свойство из одной строки."""
+        return sound(m) and m.get('kind') != 'explicit' and not m.get('name') and len(m['shapes']) == 1
+
+    def told(n, p):
+        """Строка plain: (форма, числа, секция); кривая запись — сама по себе."""
+        good = isinstance(p, dict) and all(isinstance(p.get(f), kind) for f, kind in (('text', str), ('shape', str), ('values', list)))
+        return (p['shape'], p['values'], p.get('sec')) if good else ('', [], (n,))
+
+    for m in filter(sound, mods):
+        for a, b in spans([(sh, vs, None) for sh, vs in zip(m['shapes'], m['values'])]):
+            for f in LINE_FIELDS:
+                m[f][a:b] = [glued(m[f][a:b])]
+    for a, b in spans([(m['shapes'][0], m['values'][0], m['kind']) if bare(m) else ('', [], (n,)) for n, m in enumerate(mods)]):
+        for f in LINE_FIELDS:
+            mods[a][f] = [glued([m[f][0] for m in mods[a:b]])]
+        del mods[a + 1:b]
+    for m in filter(bare, mods):
+        rows = [told(n, p) for n, p in enumerate(plain)]
+        for a, (shape, _vs, at) in enumerate(rows):
+            n = next((n for _form, n in heads.get(itemstats.search_form(shape), ())
+                      if size(rows[a:a + n - 1] + [(m['shapes'][0], m['values'][0], at)]) == n), 0)
+            if n:
+                up = plain[a:a + n - 1]
+                m['lines'] = [glued([p['text'] for p in up] + m['lines'])]
+                m['shapes'] = [glued([p['shape'] for p in up] + m['shapes'])]
+                m['values'] = [glued([p['values'] for p in up] + m['values'])]
+                del plain[a:a + n - 1]
+                break
+    for a, b in spans([told(n, p) for n, p in enumerate(plain)]):
+        plain[a].update(text=glued([p['text'] for p in plain[a:b]]), shape=glued([p['shape'] for p in plain[a:b]]),
+                        values=glued([p['values'] for p in plain[a:b]]),
+                        mark=next((p['mark'] for p in plain[a:b] if p.get('mark')), None))
+        del plain[a + 1:b]
+
+
 def identify(cat, item):
     """Дополняет разобранную вещь сведениями из каталога: cls_id и tags — класс и метки её базы,
-    у каждого аффикса fam — его семейство. Без каталога (или без слоя языка клиента) вещь остаётся
-    как есть: слот ей найдётся по слову «Класс предмета», а сравнить её по статам будет нечем."""
+    у каждого аффикса fam — его семейство, а каждая строка — фразой игры (itemstats.own_line): числа самого текста («… в радиусе
+    3 метров») — текстом, в числах строки остаются числа свойства. Без каталога (или без слоя языка клиента) вещь остаётся
+    как есть: слот ей найдётся по слову «Класс предмета», а сравнить её по статам будет нечем. Одним названием игра зовёт
+    разные базы: какая из них — решает текст вещи (basepick.of_text)."""
     if not cat or not item or item.get('lang') not in (cat.get('lang') or {}):
         return item
     import gamedata
+    # раньше прочего разбора: дальше свойство — одна строка, сколько бы строк ни занимал его текст в игре
+    join_lines(cat, item)
     # строка «Дарует умение» — с умением, которое она даёт (grant; признак «тот же предмет» берёт его вместо текста строки —
     # same_lines); раньше прочего разбора: запись надетого, у которой что-то дальше не разберётся, узнаётся так же
     lines = gamedata.grant_lines(cat, item)
@@ -509,10 +582,19 @@ def identify(cat, item):
             p['grant'] = {'skill': found[i]['skill'], 'off': found[i]['off']}
         else:
             p.pop('grant', None)
-    base = find_base(cat, item['lang'], item.get('base'))
+    return on_base(cat, item, basepick.of_text(cat, item), lines)
+
+
+def on_base(cat, item, base, lines=None):
+    """Разобранный предмет — на базе base (запись каталога; None — базы в каталоге нет): base_en — её английское название,
+    base_id — номер записи, когда так зовут и другую (basepick.tag), cls_id и tags, семейства свойств (fam), умения (grants).
+    lines — строки «Дарует умение» (gamedata.grant_lines), если уже найдены."""
+    import gamedata
+    item.pop('base_id', None)
     if base:
         item['cls_id'], item['tags'] = base['class'], base['tags']
         item['base_en'] = base['name']
+        item.update(basepick.tag(cat, base))
         # свойства базы, которых на самой вещи не написано (штраф скорости доспеха и щита)
         item['own'] = {k: base[k] for k in ('speed',) if base.get(k)}
     else:
@@ -525,6 +607,7 @@ def identify(cat, item):
     for m in item.get('mods') or []:
         m['fam'] = (family_of(cat, item['lang'], m, item['tags'])
                     if item['tags'] and m.get('kind') == 'explicit' else None)
+    game_lines(cat, item)
     game_mods(cat, item)
     # умения, которые даёт предмет, и их уровень — из строки «Дарует умение» (core: умение есть, пока предмет надет)
     grants = gamedata.item_grants(cat, item, lines)
@@ -533,6 +616,22 @@ def identify(cat, item):
     else:
         item.pop('grants', None)
     return item
+
+
+def game_lines(cat, item):
+    """Строки предмета — фразами игры (itemstats.own_line; у опознанного аффикса — фразами его семейства): shape и values
+    каждой строки, у строк простой копии — тоже. Текст строк не меняется: по нему узнают тот же предмет."""
+    import itemstats
+    for m in item.get('mods') or ():
+        shapes, values = m.get('shapes') or [], m.get('values') or []
+        if len(shapes) != len(values):
+            continue
+        fam = (cat.get('mods') or {}).get(m.get('fam')) if m.get('fam') else None
+        own = [itemstats.own_line(cat, item['lang'], sh, vs, (fam or {}).get('lines')) for sh, vs in zip(shapes, values)]
+        m['shapes'], m['values'] = [sh for sh, _vs in own], [vs for _sh, vs in own]
+    for p in item.get('plain') or ():
+        if isinstance(p, dict) and isinstance(p.get('shape'), str):
+            p['shape'], p['values'] = itemstats.own_line(cat, item['lang'], p['shape'], p.get('values') or ())
 
 
 ROW_PARTS = {'crafted': ('crafted',), 'desecrated': ('desecrated',), 'enchant': ('corruption', 'upgraded')}
@@ -588,11 +687,6 @@ def game_mods(cat, item):
 
 # --- вещь и слот ------------------------------------------------------------------------------------
 
-def _ru_name(title):
-    """«Прочный самострел (Sturdy Crossbow)» -> «прочный самострел»: имя базы, как его пишет игра."""
-    return (title or '').split(' (', 1)[0].split(':', 1)[0].strip().lower()
-
-
 def _sign(n):
     return (n > 0) - (n < 0)
 
@@ -636,7 +730,7 @@ def improved(a, b):
       * редкий или уникальный — с тем же именем: имя редкого сферы не меняют (возвышение, хаос, руна);
       * волшебный, ставший волшебным или редким, — все его свойства остались на месте: усиление, царская сфера,
         сущность их только добавляют, а имя волшебного меняется с каждым свойством (у редкого оно новое). База
-        волшебного — по каталогу (base_en): в его названии стоят и слова свойств.
+        волшебного — по каталогу (basepick.same): в его названии стоят и слова свойств.
     Белый — нет: без свойств его не отличить от другого белого той же базы и уровня (2026-12-02: синий скипетр с
     «+2», улучшенный царской сферой, программа считала новым — и надетым позже, чем на деле)."""
     if not (isinstance(a, dict) and isinstance(b, dict)) or a.get('ilvl') != b.get('ilvl'):
@@ -644,7 +738,7 @@ def improved(a, b):
     if a.get('rarity') in ('rare', 'unique'):
         return a.get('rarity') == b.get('rarity') and a.get('name') == b.get('name') and a.get('base') == b.get('base')
     if a.get('rarity') != 'magic' or b.get('rarity') not in ('magic', 'rare') or not b.get('identified', True) \
-            or not a.get('base_en') or a.get('base_en') != b.get('base_en'):
+            or not a.get('base_en') or not basepick.same(a, b):
         return False
 
     def lines(x):
@@ -709,16 +803,12 @@ def compare(plan, view, item, fit=None):
             chain = lad['chain']
             held = lad.get('have') or lad.get('bag')
             now_i = chain.index(held['id']) if held and held['id'] in chain else -1
-            base_text = (item.get('base') or '').lower()
 
             def by_name(gid):
-                # ступень называет базу предмета: её именем, базой, одинаковой с ним по данным игры (twins), или
-                # группой игры, в которую база входит («Скипетры (Sceptre)» — по классу и роду: slotwear.fits)
+                # ступень называет базу предмета: её именем, базой, одинаковой с ней по данным игры, или группой игры, в
+                # которую база входит («Скипетры (Sceptre)»), — то же правило, что у «надето» (slotwear.fits)
                 g = goal_by_id.get(gid) or {}
-                if (g.get('spec') or g.get('unique')) and not g.get('any'):
-                    return slotwear.fits(g, item)
-                ru = _ru_name(g.get('title'))
-                return bool(not g.get('any') and ru and (ru in base_text or (item.get('base_en') or '') in (g.get('twins') or ())))
+                return not g.get('any') and slotwear.fits(g, item)
             named = [i for i, gid in enumerate(chain) if by_name(gid)]
             anys = [i for i, gid in enumerate(chain) if (goal_by_id.get(gid) or {}).get('any')]
             new_i = named[-1] if named else (anys[-1] if anys else None)

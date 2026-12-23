@@ -29,6 +29,7 @@
 import math
 import re
 
+import gamedata
 import hands
 import itemstats
 
@@ -97,7 +98,8 @@ def more_mult(entries):
 def node_parts(cat, values, nodes, src='tree'):
     """Что дают узлы (values — treevalues.json: {id узла: [[код свойства, значение]]}, nodes — id взятых узлов) по
     статам героя и слоям: {стат: {flat, inc, more, capUp — [(число, источник)], from — {класс: [(число, источник)]}}}.
-    Свойство, которое идёт в стат несколькими кодами одного слоя, считается один раз."""
+    Свойство, которое идёт в стат несколькими кодами одного слоя, считается один раз. Числа дерева — числа игры, со знаком:
+    у «меньше — лучше» в стат идёт размер уменьшения (gamedata.way), как со строки предмета."""
     parts = {}
     for nid in nodes or ():
         for gid, v in (values or {}).get(nid) or ():
@@ -105,7 +107,7 @@ def node_parts(cat, values, nodes, src='tree'):
             for sid, layer, cls in _route(cat, gid):
                 if (sid, layer, cls) not in seen:
                     seen.add((sid, layer, cls))
-                    _add(parts, sid, layer, v, src, cls, gid)
+                    _add(parts, sid, layer, gamedata.way(cat, gid) * v, src, cls, gid)
     return parts
 
 

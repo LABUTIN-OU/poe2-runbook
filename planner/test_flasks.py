@@ -194,6 +194,17 @@ class NumbersTest(FlaskCase):
         self.assertIsNone(flasks.of_base(self.cat, 'Iron Ring', {}))
         self.assertIsNone(flasks.numbers(self.cat, self.copy(__import__('test_itemcopy').REAL)))
 
+    def test_charges_per_second(self):
+        """«Получает зарядов в секунду: 0.25» — в секунду и число: у строки предмета, у ступени каталога и у ответа одно."""
+        gain = 'local_flask_gain_X_charges_every_minute'
+        tier = next(m for f in self.cat['mods'].values() if f['stats'] == [gain] for m in f['mods'] if m['vals'][0][1] == 0.25)
+        self.assertEqual(tier['vals'], [[0.25, 0.25]])
+        text = self.cat['lang']['ru']['stats'][gain][0].replace('#', '0.25')
+        item = self.copy(BUILT_RU_LIFE.rstrip('\n') + '\n{ Суффикс "Проба" (Уровень: 1) }\n' + text + '\n')
+        self.assertEqual(flasks.item_stats(self.cat, item)[0][gain], 0.25, text)
+        self.assertEqual(flasks.numbers(self.cat, item)['chargesPerSec'], 0.25)
+        self.assertEqual(flasks.of_base(self.cat, 'Ultimate Life Flask', {gain: 0.25})['chargesPerSec'], 0.25)
+
     def test_disagreement_is_said(self):
         """Игра написала другое число — same False (так узнаётся неверное правило счёта)."""
         got = flasks.numbers(self.cat, self.copy(BUILT_RU_LIFE.replace('1987 (augmented)', '2000 (augmented)')))

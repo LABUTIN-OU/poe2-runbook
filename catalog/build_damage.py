@@ -31,7 +31,10 @@ catalog/data/<версия>/damage.json.gz из таблиц игры одной
   monsters  — {id монстра (полный путь): {name, dmg, life (множители в %), aspd (время атаки, мс), crit (%), spread
               (разброс урона, %), armour, evasion, esLife (% от значения таблицы уровня), res {стихия: [обычный,
               волшебный, редкий, уникальный]}, skills [id умений], mods [[стат, число]]}} — приспешники и боссы;
-  bosses    — {id босса из bosses.json.gz (последняя часть пути): [полные id монстров]}.
+  bosses    — {id босса из bosses.json.gz (последняя часть пути): [полные id монстров]};
+  lines     — {язык клиента: {стат: [строка игры с «#» на месте числа, во сколько раз значение стата больше числа строки]}} —
+              статы умений, которые меняет уровень камня (описания игры: dat/active_skill_gem_stat_descriptions.csd.gz и
+              dat/skill_stat_descriptions.csd.gz папки источников; файлов нет — части нет). «имя@число» — вид игры «имя, число».
 
 Чисел, которые таблицы не дают (уровень приспешника, множитель здоровья по редкости, правила движка), здесь нет:
 они — в planner/herodamage.py с источниками (work/damage/reports/foundation-2026-12-03.md)."""
@@ -50,6 +53,8 @@ TABLES = ('DefaultMonsterStats', 'GrantedEffects', 'GrantedEffectsPerLevel', 'Gr
           'MonsterTypes', 'MonsterResistances', 'Mods')
 ELEMENTS = ('Fire', 'Cold', 'Lightning', 'Chaos')
 RE_SUMMONED = re.compile(r'Summoned|Djinn')
+LINE_FILES = ('active_skill_gem_stat_descriptions.csd.gz', 'skill_stat_descriptions.csd.gz')      # вторая уточняет первую
+GEM_LEVELS = range(1, 21)
 
 
 def load_tables(folder):
@@ -253,6 +258,53 @@ def set_labels(sources):
     return out
 
 
+def grown_stats(skills, gems):
+    """Статы умений, число которых меняет уровень камня (1…20): множество кодов."""
+    out = set()
+    for g in gems.values():
+        for gid in g.get('skills') or () if g.get('type') != 'support' else ():
+            for st in (skills.get(gid) or {}).get('sets') or ():
+                rows = [r.get('stats') or {} for lv, r in (st.get('lv') or {}).items() if int(lv) in GEM_LEVELS]
+                out.update(sid for sid in set().union(*rows) if len({r.get(sid) for r in rows}) > 1)
+    return out
+
+
+def stat_lines(folder, wanted):
+    """{язык: {стат из wanted: [строка игры с «#», делитель]}} по описаниям игры в папке источников folder; {} — файлов нет.
+    Берётся вариант, где число одно — этого стата, а остальных статов описания нет (их условие принимает 0): первым — вид
+    «имя@число», затем строка без знака «+» (с ним игра пишет прибавку поддержки или качества)."""
+    import build as catalog_build
+    found, out = {}, {}
+    for name in LINE_FILES:
+        path = Path(folder or '.') / 'dat' / name
+        if not folder or not path.is_file():
+            return {}
+        every = []
+        catalog_build.parse_csd(gzip.decompress(path.read_bytes()).decode('utf-16'), every=every)
+        for ids, by_lang in every:
+            for n, sid in enumerate(ids):
+                if sid in wanted:
+                    found[sid] = (n, by_lang)
+    for sid, (n, by_lang) in found.items():
+        for lang, forms in by_lang.items():
+            best = None
+            for text, conds, words in forms:
+                span = catalog_build.csd_span(conds[n] if n < len(conds) else '#')
+                scale = catalog_build.csd_scale(catalog_build.csd_hands(words).get(n, ()))
+                marks = re.findall(r'\{(\d*)(:[^}]*)?\}', text)
+                others = [c for k, c in enumerate(conds) if k != n]
+                if (scale is None or span is None or span[1] != float('inf') or '\\n' in text or len(marks) != 1
+                        or int(marks[0][0] or 0) != n or not all(catalog_build.csd_accepts(c, 0) for c in others)):
+                    continue
+                plus = '+' in marks[0][1] or '+{' in text
+                rank = (0 if '@' in text else 1, plus)
+                if best is None or rank < best[0]:
+                    best = (rank, [re.sub(r'\{\d*(:[^}]*)?\}', '#', text), num(scale)])
+            if best and not best[0][1]:
+                out.setdefault(lang, {})[sid] = best[1]
+    return out
+
+
 def build(tables, catalog, extra=None, game=None, sources=None, level_tables=None, boss_tables=None, marks=None):
     """Содержимое файла (dict) и счёт для вывода. tables — папка выгрузки, catalog — папка каталога версии
     (gems.json, bosses.json.gz), extra — catalog/extra/damage.json (ручные связи) или None, sources — папка
@@ -307,10 +359,13 @@ def build(tables, catalog, extra=None, game=None, sources=None, level_tables=Non
                             monsters[mid] = monster(TB, mid)
     body = {'version': FORMAT, 'game': game, 'levels': levels(TL), 'rarity': rarity(TL), 'skills': skills,
             'minions': links, 'monsters': monsters, 'bosses': bosses}
+    lines = stat_lines(sources, grown_stats(skills, gems))
+    if lines:
+        body['lines'] = lines
     for part, key in (('levels', 'levelsGame'), ('bosses', 'bossesGame')):
         if (marks or {}).get(part) and marks[part] != game:
             body[key] = marks[part]
-    count = {'skills': len(skills), 'minions': len(links), 'monsters': len(monsters), 'bosses': len(bosses),
+    count = {'skills': len(skills), 'minions': len(links), 'monsters': len(monsters), 'bosses': len(bosses), 'lines': len(lines.get('en') or ()),
              'missing': missing}
     return body, count
 
@@ -399,8 +454,9 @@ def build_into(project, version, folder, sources=None):
     if early and base and game != base:
         how += ' — ТАБЛИЦ ВЕРСИИ КАМНЕЙ %s НЕТ: умения посчитаны по таблицам патча, умения и призывы без пары пропали' % base
     lost = ', умений камней нет в таблицах — %d' % len(count['missing']) if count['missing'] else ''
-    return ('урон: таблицы %s%s — умений %d%s, призывов со связью %d, монстров %d, боссов %d; %d байт (%d без сжатия)' % (
-        game, how, count['skills'], lost, count['minions'], count['monsters'], count['bosses'], len(data), len(raw)))
+    return ('урон: таблицы %s%s — умений %d%s, призывов со связью %d, монстров %d, боссов %d, строк о росте умений %d; %d байт '
+            '(%d без сжатия)' % (game, how, count['skills'], lost, count['minions'], count['monsters'], count['bosses'],
+                                 count.get('lines') or 0, len(data), len(raw)))
 
 
 def main(argv=None):

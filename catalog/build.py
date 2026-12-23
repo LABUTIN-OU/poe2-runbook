@@ -27,7 +27,8 @@
             которую в папку источников кладут отдельно и с разрешения пользователя; какие свойства на странице — решает
             таблица игры, build_craft), правила валюты и icons — рисунки того, что крафт советует потратить (сферы,
             сущности, руны, предзнаменования, кости);
-  lang    — слой языка: название базы и текст свойства с # вместо чисел, названия зон (areas);
+  lang    — слой языка: название базы, названия зон (areas) и текст свойства: # — на месте числа свойства, число самого
+            текста («раз в 6 секунд») — текстом (settle_phrases);
   log     — что игра пишет в лог, по языкам клиента (log-<язык>.json.gz): реплики по кодам строк, имена NPC,
             системные строки (уровень героя, смерть, награда, очки умений) и тексты свойств (stat: коды свойств ->
             шаблоны) — по ним строка награды находит, какое свойство дала игра;
@@ -49,6 +50,7 @@ import hashlib
 import json
 import os
 import re
+import statistics
 import sys
 import time
 import urllib.request
@@ -295,14 +297,54 @@ def art_names(items):
     return out
 
 
-def build_bases(items, drops=None):
+RE_HIDDEN_PART = re.compile(r'local_weapon_implicit_hidden_%_base_damage_is_(fire|cold|lightning|chaos)')
+RE_HIDDEN_ADD = re.compile(r'local_weapon_implicit_hidden_added_(minimum|maximum)_(fire|cold|lightning|chaos)_damage')
+
+
+def weapon_base(b, mods=None):
+    """Свои числа базы оружия из записи base_items.json (properties, catalog/dat_items.py): {dmg — урон белой базы по видам
+    {phys | fire | cold | lightning | chaos: [от, до]}, aps — ударов в секунду, crit — шанс критического удара в процентах,
+    reload — перезарядка самострела в секундах}. Не оружие или чисел нет (выгрузка без них) — None.
+
+    mods — свойства источника (mods.json): скрытые свойства базы меняют её урон до всех прибавок. «N% урона базы — холодом»
+    делит его (каждая часть — вниз до целого: Нож карги 6–13 и 25% — в копии предмета 4–9 физического и 1–3 холодом),
+    «скрытая прибавка» добавляет свой вид. Вид с нулём в запись не идёт."""
+    p = b.get('properties') or {}
+    lo, hi, time = p.get('physical_damage_min'), p.get('physical_damage_max'), p.get('attack_time')
+    if not time or lo is None or hi is None:
+        return None
+    dmg, moved = {}, 0
+    for mid in b.get('implicits') or ():
+        for s in ((mods or {}).get(mid) or {}).get('stats') or ():
+            part, add = RE_HIDDEN_PART.fullmatch(s['id']), RE_HIDDEN_ADD.fullmatch(s['id'])
+            if part:
+                pct = int(s['min'])
+                moved += pct
+                have = dmg.setdefault(part.group(1), [0, 0])
+                have[0] += lo * pct // 100
+                have[1] += hi * pct // 100
+            elif add:
+                dmg.setdefault(add.group(2), [0, 0])[add.group(1) == 'maximum'] += int(s['min'])
+    left = max(0, 100 - moved)
+    dmg['phys'] = [lo * left // 100, hi * left // 100]
+    out = {'dmg': {t: dmg[t] for t in ('phys', 'fire', 'cold', 'lightning', 'chaos') if dmg.get(t) and dmg[t][1] > 0},
+           'aps': round(1000.0 / time, 4)}
+    if p.get('critical_strike_chance'):
+        out['crit'] = p['critical_strike_chance'] / 100
+    if p.get('reload_time'):
+        out['reload'] = p['reload_time'] / 1000
+    return out
+
+
+def build_bases(items, drops=None, mods=None):
     """Базы снаряжения. id — путь базы в данных игры без общего начала.
 
     Кроме названия, класса, меток и требований: props — свойства базы числом (броня, уклонение,
     энергощит, блок; у базы с разбросом берётся нижнее значение), speed — штраф скорости передвижения
     в процентах (тяжёлый доспех), implicits — id собственных свойств (сами свойства — часть implicits),
     art — рисунок базы (путь в данных игры) и icon — имя файла её картинки (см. catalog/fetch_icons.py),
-    grants — ключи камней умений, которые база даёт сама; flask — свои числа флакона или оберега (flask_base).
+    grants — ключи камней умений, которые база даёт сама; flask — свои числа флакона или оберега (flask_base); weapon —
+    урон и скорость атаки базы оружия (weapon_base; mods — свойства источника, ради скрытых свойств баз).
     Этих полей нет у базы, у которой нет самих свойств.
     drops — правило «падает ли база обычным предметом» (catalog/extra/drops.json: flags по пути базы, src, date): есть —
     у каждой базы поле drop: n — падает, r — только особым путём, d — не падает, «-» — записи нет (вики базу не знает:
@@ -347,6 +389,9 @@ def build_bases(items, drops=None):
         flask = flask_base(b)
         if flask:
             base['flask'] = flask
+        weapon = weapon_base(b, mods)
+        if weapon:
+            base['weapon'] = weapon
         art = ((b.get('visual_identity') or {}).get('dds_file') or '').rsplit('.', 1)[0]
         if art:
             base['art'], base['icon'] = art, icons[art]
@@ -534,7 +579,7 @@ def build_implicits(items, mods, texts):
             m = mods.get(mid)
             if m and mid not in out:
                 ids = [s['id'] for s in m.get('stats') or []]
-                out[mid] = {'stats': ids, 'vals': [[s.get('min'), s.get('max')] for s in m.get('stats') or []],
+                out[mid] = {'stats': ids, 'vals': [said_span(s) for s in m.get('stats') or []],
                             'lines': text_lines(ids, texts, by_stat)}
     return out
 
@@ -550,7 +595,8 @@ def build_augments(augments, items, texts):
     Weapon, Wand or Staff, Sceptre, Helmet …; какая вещь к какой относится — gamedata.augment_fits):
     stats — свойства, vals — их числа из текста (None, если чисел в тексте не столько же, сколько
     свойств), lines — ключи строк слоя языка. Категория, где вставка ничего не даёт, не записывается.
-    Числа каждой строки (nums) и вид числа (fmt) дописывает augment_numbers — после разбора описаний игры.
+    Числа каждой строки (nums), вид числа (fmt) и знак чисел vals дописывает augment_numbers — после разбора описаний
+    игры: здесь у «25% reduced …» известно только 25.
     """
     by_stat = stat_index(texts)
     out = {}
@@ -619,9 +665,11 @@ def augment_numbers(out, augments, handlers, formats=None, facts=None):
     Arrow»), — числом варианта ([1]). fmt — вид числа каждой строки, как у семейств («+#», «#%»), и «+», если его пишет сам
     текст игры (fmt_by_text). text — у КАЖДОЙ категории строки текста игры по-английски дословно (разметка [Ключ|слово]
     снята, переносы — как у игры): по строкам lines, а у категории без lines или со строкой, которую не сверить, — все
-    строки текста игры по порядку таблицы; последний запасной вид строки (Дополнение 2 задания 7). Прежние stats, vals, lines
-    не меняются. В facts (если дан список) — по каждой строке с числами {key, nums, vals — {стат: число игры со знаком, как
-    его пишет английский текст}, codes — коды описания игры, en — его английский вариант (шаблон, условия, обработчики),
+    строки текста игры по порядку таблицы; последний запасной вид строки (Дополнение 2 задания 7). vals получают знак: до
+    22.12.2026 «25% reduced Effect of Non-Damaging Ailments on you» было в них двадцатью пятью — прибавкой, а не ценой.
+    Прежние stats и lines не меняются. В facts (если дан список) — по каждой строке с числами {key, nums, vals — {стат:
+    число игры со знаком, как его пишет английский текст}, codes — коды описания игры, en — его английский вариант (шаблон,
+    условия, обработчики),
     have — статы вставки, fmt — вид числа строки, name, cat} — для augment_fill. Меняет out на месте; -> [(вставка,
     категория, текст игры, почему чисел нет)] — где их взять неоткуда (тогда у категории nums и fmt нет, text — есть)."""
     by_stat = {}
@@ -684,6 +732,9 @@ def augment_numbers(out, augments, handlers, formats=None, facts=None):
                              ' / '.join(k for k, g in zip(row['lines'], got) if g is None)))
             else:
                 row['nums'] = [g[0] for g in got]
+                below = {s for g in got for s, v in g[2].items() if v < 0}
+                if row['vals']:
+                    row['vals'] = [-abs(v) if s in below else v for s, v in zip(row['stats'], row['vals'])]
                 row['fmt'] = [fmt_by_text((formats or {}).get(k, '#'), g[1]) for k, g in zip(row['lines'], got)]
                 if facts is not None:
                     facts.extend({'key': key, 'nums': g[0], 'vals': g[2], 'codes': g[3], 'en': g[4], 'have': tuple(row['stats']),
@@ -735,6 +786,117 @@ def csd_scale(words):
             return None
         k *= CSD_SCALE[base]
     return k
+
+
+# --- числа свойств: как их пишет игра -------------------------------------------------------------------------------
+# Таблицы игры держат число стата в своих единицах: похищение — в десятитысячных долях (500), восстановление — в минуту
+# (126), время — в миллисекундах (300); строка предмета показывает 5%, 2.1 в секунду, 0.3 секунды. Каталог хранит ЧИСЛО
+# СТРОКИ: с ним сверяются копия предмета и цели плана, его пишут пороги «от N» и страницы сайта, — и второго пересчёта нет
+# ни у кого из читателей. Пересчитывает только сборщик и один раз: stat_texts (этим же путём идёт раздел сайта «Свойства»)
+# кладёт числа строки рядом с числами игры (said_numbers), а всякое место, что пишет число в каталог, берёт said_span.
+# Числа игры (min, max) остаются сборщику: по ним игра выбирает вариант строки (shown_lines, mod_texts). Единицы статов
+# каталога — часть stats, units: игра бросает целое СВОИХ единиц (500–590 — 91 бросок: 5, 5.01 … 5.9%), и шаги броска
+# программа считает по ним (planner/gamedata.rolls). Вставки (augments) берут числа прямо из текста игры и сюда не идут.
+
+def item_tools():
+    """catalog/dat_items.py — обработчики чисел описаний игры (HANDLERS): сколько знаков после запятой пишет игра."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import dat_items
+    return dat_items
+
+
+def table_hands(table):
+    """Английские варианты таблицы текстов источников (stat_descriptions.json) видом parse_csd(handlers=…) — у сборки без
+    описаний самой игры (dat/stat_descriptions.csd.gz) обработчики чисел называет она (index_handlers)."""
+    return [(tuple(e.get('ids') or ()), [
+        (v.get('string') or '', [], [w for i, hs in enumerate(v.get('index_handlers') or ()) for h in hs or ()
+                                     for w in (h, str(i + 1))]) for v in e.get('English') or ()]) for e in table or ()]
+
+
+def stat_units(descs):
+    """Единицы статов по описаниям игры (descs — parse_csd(handlers=…): коды и английские варианты с обработчиками):
+    ({стат: (во сколько раз число игры больше числа строки, сколько знаков после запятой пишет игра)}, {стат: почему
+    единиц не назвать}). Стат, чьё число строка не показывает («шанс критического удара чар равен 15%» — число в самом
+    тексте) или пишет как есть, в таблицу не идёт. Знак (negate) — не единицы: каталог хранит число со знаком игры."""
+    hands_of, seen, odd = item_tools().HANDLERS, {}, {}
+    for codes, variants in descs or ():
+        for template, _conds, words in variants:
+            hands, auto = csd_hands(words), 0
+            for m in RE_CSD_NUMBER.finditer(template):
+                if not m.group(0).startswith('{'):
+                    continue
+                n = int(m.group(1)) if m.group(1) else auto
+                auto += 1
+                if n >= len(codes):
+                    continue
+                mine = hands.get(n, ())
+                scale = csd_scale(mine)
+                if scale is None:
+                    odd[codes[n]] = 'пересчёт сборщику не известен: %s' % ' '.join(mine)
+                    continue
+                places = [hands_of[w][1] for w in mine if w in hands_of and hands_of[w][1] is not None]
+                seen.setdefault(codes[n], set()).add((scale, places[-1] if places else None) if scale != 1 else (1, None))
+    for sid, units in seen.items():
+        if len(units) > 1:
+            odd[sid] = 'игра пишет число по-разному: %s' % ', '.join('÷%g' % k for k, _p in sorted(units, key=str))
+    return {sid: next(iter(units)) for sid, units in seen.items() if sid not in odd and units != {(1, None)}}, odd
+
+
+def said_number(v, unit):
+    """Число игры v — числом строки (unit — stat_units): 500 -> 5, 126 -> 2.1; целое — целым."""
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return v
+    x = v / unit[0]
+    x = round(x, unit[1]) if unit[1] is not None else x
+    return int(x) if x == int(x) else x
+
+
+def said_numbers(mods, units, odd=()):
+    """Числа строки — рядом с числами игры: каждому стату свойства (mods — mods.json), чьё число строка пересчитывает, —
+    said: [от, до]. -> {свойство: [замечание]} — где число строки не назвать (стат из odd, число не 0) или границы ступени
+    по числу строки не вернуть (шаги броска по ним — приближённо); пишет их сборка у свойств, что есть в каталоге."""
+    notes = {}
+    for mid, m in mods.items():
+        for s in m.get('stats') or ():
+            sid, lo, hi = s.get('id'), s.get('min'), s.get('max')
+            if sid in units:
+                unit = units[sid]
+                s['said'] = [said_number(lo, unit), said_number(hi, unit)]
+                if lo != hi and any(round(x * unit[0]) != v for x, v in zip(s['said'], (lo, hi))):
+                    notes.setdefault(mid, []).append('%s: границы %s–%s по числам строки %g–%g не вернуть' % (
+                        sid, lo, hi, s['said'][0], s['said'][1]))
+            elif sid in odd and (lo or hi):
+                notes.setdefault(mid, []).append('%s: %s' % (sid, odd[sid]))
+    return notes
+
+
+def said_span(s):
+    """[от, до] стата свойства (запись stats свойства mods.json) числами строки игры (said_numbers); стат, чьё число
+    строка пишет как есть, — его min и max."""
+    return list(s['said']) if s.get('said') else [s.get('min'), s.get('max')]
+
+
+def catalogue_props(cat):
+    """Свойства игры, чьи числа стоят в каталоге: ([(id свойства, его статы)] — семейства, собственные свойства баз,
+    страницы весов, самоцветы, флаконы, путевые камни. Стат утерянного с обёрткой — своим ключом (radius_key)."""
+    out = [(m['id'], fam['stats']) for fam in (cat.get('mods') or {}).values() for m in fam['mods']]
+    out += [(mid, r['stats']) for mid, r in (cat.get('implicits') or {}).items()]
+    rows = [r for page in ((cat.get('craft') or {}).get('pages') or {}).values() for part in page.values()
+            if isinstance(part, list) for r in part]
+    rows += [r for part in (cat.get('jewels') or {}).values() if isinstance(part, list) for r in part]
+    out += [(r['id'], [x[0] for x in r['st']]) for r in rows if isinstance(r, dict) and r.get('st')]
+    for part in ('unique', 'legacy'):
+        out += [(mid, r['stats']) for mid, r in ((cat.get('flasks') or {}).get(part) or {}).items()]
+    out += [(None, fam['stats']) for fam in ((cat.get('waystones') or {}).get('mods') or {}).values()]
+    return out
+
+
+def catalogue_units(cat, units):
+    """Единицы статов, что есть в каталоге (stats.units): {стат: [во сколько раз число игры больше, знаков после запятой]}."""
+    used = {sid for _mid, stats in catalogue_props(cat) for sid in stats}
+    return {sid: list(units[radius_inner(sid)[1]]) for sid in sorted(used) if radius_inner(sid)[1] in units}
 
 
 def csd_span(cond):
@@ -813,8 +975,8 @@ def augment_fill(layers, facts, every):
         return ' '.join(re.sub(r'\+(?=[\d#])', '', text.replace('\\n', '\n')).split())
 
     def parts(template):
-        """(написание из шаблона — все числа «#», написание с числами самого текста — текстом, места чисел по порядку:
-        ('p', номер стата, «+» у числа) или ('l', число, как его пишет шаблон — со знаком «+», если он есть))."""
+        """(форма поиска написания из шаблона — все числа «#»; места чисел по порядку: ('p', номер стата, «+» у числа) или
+        ('l', число, как его пишет шаблон — со знаком «+», если он есть))."""
         if template not in seen:
             t = RE_CSD_MARK.sub(r'\1', template.replace('\\n', '\n'))
             order, auto = [], 0
@@ -825,7 +987,7 @@ def augment_fill(layers, facts, every):
                     auto += 1
                 else:
                     order.append(('l', csd_number(m.group(0)), ('+' if plus else '') + m.group(0)))
-            seen[template] = (norm(placeholders_to_shape(t)), norm(shape(re.sub(r'\{\d*(?::[^}]*)?\}', '#', t))), order)
+            seen[template] = (norm(placeholders_to_shape(t)), order)
         return seen[template]
 
     def variants(codes, lang):
@@ -835,7 +997,7 @@ def augment_fill(layers, facts, every):
     def bones(var):
         """Места чисел варианта по порядку: (номер стата, его обработчики, «+») или ('l', число как в шаблоне)."""
         hands = csd_hands(var[2])
-        return [(n, tuple(hands.get(n, ())), x) if kind == 'p' else ('l', x) for kind, n, x in parts(var[0])[2]]
+        return [(n, tuple(hands.get(n, ())), x) if kind == 'p' else ('l', x) for kind, n, x in parts(var[0])[1]]
 
     def alike(var, codes, span):
         """Принимает ли условие варианта var на каждый стат хоть одно значение того же знака, что у вставки."""
@@ -862,7 +1024,7 @@ def augment_fill(layers, facts, every):
         spell = ((less.get(key) if lessp else stats.get(key)) or [None])[0]
         if not isinstance(spell, str) or not spell:
             return 'написания нет'
-        hands_en, en_order = csd_hands(h_en), parts(t_en)[2]
+        hands_en, en_order = csd_hands(h_en), parts(t_en)[1]
         at = {n for kind, n, _x in en_order if kind == 'p'}
         # номера nums, где числа стата (не числа самого текста), — по местам чисел английского варианта; у варианта словами
         # для одного значения в nums — его значения, все — числа стата
@@ -892,7 +1054,7 @@ def augment_fill(layers, facts, every):
             return 'ни один вариант игры не подходит значению вставки'
         t, cs, hs = chosen
         hands = csd_hands(hs)
-        full, ee2, order = parts(t)
+        full, order = parts(t)
         want = []
         for kind, n, _x in order:
             if kind == 'l':
@@ -910,16 +1072,17 @@ def augment_fill(layers, facts, every):
             exact = {c: csd_span(cs[n] if n < len(cs) else '#') for n, c in enumerate(codes)}
             one = [float(exact[s][0]) for s in key.split() if exact.get(s) and exact[s][0] == exact[s][1]]
             implied = one if len(one) == len(key.split()) else None
-        said, raw = norm(spell), spell.replace('\\n', '\n')
+        # фраза каталога держит числа текста текстом (settle_phrases): с вариантом игры её сверяет форма, где всякое число — «#»
+        said, raw = norm(RE_TEXT_NUMBER.sub('#', spell)), spell.replace('\\n', '\n')
         slots = [(m.group(0), m.start() > 0 and raw[m.start() - 1] == '+') for m in re.finditer(r'#|\d+(?:[.,]\d+)?', raw)]
         holes = any(s == '#' for s, _p in slots)
         if holes and not want and implied is None:
             return 'у «#» нет числа в строке игры'
-        if said not in (full, ee2):
+        if said != full:
             # написание — другой вариант игры: годится только та же строка другой формой слова («for 4 second» вместо
             # «seconds»): те же места чисел по порядку с теми же обработчиками и «+» и условие того же знака значения; у
             # варианта словами для одного значения («an additional Arrow») — вариант с местом числа каждого стата ключа
-            other = next((x for x in found if said in parts(x[0])[:2]), None)
+            other = next((x for x in found if said == parts(x[0])[0]), None)
             if other is None:
                 return 'написания нет среди вариантов игры на этом языке — не сверить'
             mine, theirs = bones(other), bones(chosen)
@@ -988,7 +1151,7 @@ def augment_fill(layers, facts, every):
     return why
 
 
-def build_stats(table, texts):
+def build_stats(table, texts, ways=None):
     """Статы героя, из которых складывается билд (здоровье, сопротивления, дух …): своя таблица
     catalog/extra/stats.json, сверенная с данными игры.
 
@@ -1001,6 +1164,11 @@ def build_stats(table, texts):
     текстов предметов нет; сверяет их planner/test_heromodel.py по описаниям игры.
     propIds — закрепления id свойств игры ({id: ключ строки}: строка, сменившая ключ в новой версии игры, сохраняет
     id, на который ссылаются планы, — planner/gamedata.prop_ids) — переходят как есть.
+    units — единицы статов, чьё число строка игры пересчитывает ({стат: [во сколько раз число игры больше числа строки,
+    знаков после запятой]}), — добавляет сборка: catalogue_units.
+    lessBetter — свойства, у которых герою лучше меньшее число («#% уменьшение используемого количества зарядов флакона»), —
+    из catalog/extra/stat-ways.json (ways: less), те, что в этой версии игры есть. Что с ними делает программа —
+    planner/gamedata.less_better.
     """
     known = set(stat_index(texts))
     stats, missing = {}, []
@@ -1016,6 +1184,9 @@ def build_stats(table, texts):
         out['hero'] = table['hero']
     if isinstance(table.get('propIds'), dict):
         out['propIds'] = dict(table['propIds'])
+    less = sorted(i for i in (ways or {}).get('less') or () if i in known)
+    if less:
+        out['lessBetter'] = less
     return out
 
 
@@ -1475,7 +1646,7 @@ def build_mods(mods, texts, formats=None, jewels=None, flasks=None, coins=None):
                          'fmt': [(formats or {}).get(k, '#') for k in lines or []], 'mods': []}
         fam = fams[key]
         fam['mods'].append({'id': mid, 'name': m.get('name'), 'level': m.get('required_level'),
-                            'vals': [[s.get('min'), s.get('max')] for s in m.get('stats') or []], 'on': on})
+                            'vals': [said_span(s) for s in m.get('stats') or []], 'on': on})
     for fam in fams.values():
         fam['mods'].sort(key=lambda x: (x['level'], x['vals']))
     if jewels:
@@ -1673,7 +1844,8 @@ def jewel_families(mods, texts, formats, info):
             if kind:
                 fams[key]['rad'], fams[key]['inner'] = kind, inner
             fams[key]['mods'] = []
-        fams[key]['mods'].append({'id': mid, 'name': m.get('name'), 'level': m.get('required_level'), 'vals': vals, 'on': on})
+        fams[key]['mods'].append({'id': mid, 'name': m.get('name'), 'level': m.get('required_level'),
+                                  'vals': [said_span(s) for s in m.get('stats') or []], 'on': on})
     for fam in fams.values():
         fam['mods'].sort(key=lambda x: (x['level'], x['vals']))
     return fams
@@ -1720,7 +1892,7 @@ def jewel_row(m, mid, texts, formats, by_stat, kind=None):
     if m.get('generation_type') in ('prefix', 'suffix'):
         row['side'] = 'P' if m['generation_type'] == 'prefix' else 'S'
     row.update({'lvl': m.get('required_level'), 'type': m.get('type'), 'name': m.get('name') or None,
-                'st': [[s['id'], s.get('min'), s.get('max')] for s in m.get('stats') or []],
+                'st': [[s['id']] + said_span(s) for s in m.get('stats') or []],
                 'lines': lines, 'fmt': [(formats or {}).get(k, '#') for k in lines]})
     if kind:
         row['rad'], row['inner'] = kind, inner
@@ -1750,7 +1922,8 @@ def bind_emotions(rows, bases, mods, texts, info, refs, wraps, conds=None):
             vals = [[s.get('min'), s.get('max')] for s in m.get('stats') or []]
             lines = shown_lines(ids, texts, by_stat, vals)
             if lines and (spawns_on(m, info['tags']) or not any(w.get('weight') for w in m.get('spawn_weights') or ())):
-                shown = [[v for s, v in zip(ids, vals) if s in k.split()] for k in lines]      # числа каждой строки
+                told = [said_span(s) for s in m.get('stats') or []]
+                shown = [[v for s, v in zip(ids, told) if s in k.split()] for k in lines]      # числа каждой строки
                 said = [[' '.join(x.split()) for x in sh] for sh in mod_texts(ids, vals, lines, texts, conds)]
                 cands[mid] = (m, lines, shown, said)
     out, notes = [], []
@@ -2098,7 +2271,7 @@ def flask_families(mods, texts, formats, info):
             fams[key] = {'type': m.get('type'), 'gen': m['generation_type'], 'stats': stats, 'lines': lines,
                          'fmt': [(formats or {}).get(k, '#') for k in lines or []], 'local': True, 'mods': []}
         fams[key]['mods'].append({'id': mid, 'name': m.get('name'), 'level': m.get('required_level'),
-                                  'vals': [[s.get('min'), s.get('max')] for s in m.get('stats') or []], 'on': on,
+                                  'vals': [said_span(s) for s in m.get('stats') or []], 'on': on,
                                   'need': list(info['need'])})
     for fam in fams.values():
         fam['mods'].sort(key=lambda x: (x['level'], x['vals']))
@@ -2143,7 +2316,7 @@ def coin_families(mods, texts, formats, info):
                          'fmt': [(formats or {}).get(k, '#') for k in lines or []], 'mods': []}
         level = max(m.get('required_level') or 0, m.get('spawn_level') or 0)
         fams[key]['mods'].append({'id': mid, 'name': m.get('name'), 'level': level,
-                                  'vals': [[s.get('min'), s.get('max')] for s in m.get('stats') or []], 'on': on,
+                                  'vals': [said_span(s) for s in m.get('stats') or []], 'on': on,
                                   'need': list(info['need'])})
     for fam in fams.values():
         fam['mods'].sort(key=lambda x: (x['level'], x['vals']))
@@ -2280,12 +2453,13 @@ def build_flasks(hand, items, mods, texts, info, augments, folder=None):
             continue
         ids = [s['id'] for s in m.get('stats') or []]
         vals = [[s.get('min'), s.get('max')] for s in m.get('stats') or []]
+        told = [said_span(s) for s in m.get('stats') or []]
         if m.get('generation_type') == 'unique':
-            unique[mid] = {'stats': ids, 'vals': vals, 'lines': shown_lines(ids, texts, by_stat, vals)}
+            unique[mid] = {'stats': ids, 'vals': told, 'lines': shown_lines(ids, texts, by_stat, vals)}
         elif m.get('generation_type') in ('prefix', 'suffix') and not any(
                 w.get('weight') for w in m.get('spawn_weights') or ()):
             legacy[mid] = {'gen': m['generation_type'], 'type': m.get('type'), 'name': m.get('name'),
-                           'level': m.get('required_level'), 'stats': ids, 'vals': vals,
+                           'level': m.get('required_level'), 'stats': ids, 'vals': told,
                            'lines': shown_lines(ids, texts, by_stat, vals)}
     # свойства без строки текста (на предмете их не видно: служебные dummy_stat_display_nothing, число 0) — справка, не
     # замечание: так их пишет сама игра
@@ -2355,7 +2529,7 @@ def build_waystones(items, mods, texts, formats=None):
             'fmt': [(formats or {}).get(k, '#') for k in lines],
             'pay': {WAY_PAY[s['id']]: s.get('min') for s in m.get('stats') or [] if s['id'] in WAY_PAY},
             'bands': {}})
-        vals = {s['id']: [s.get('min'), s.get('max')] for s in m.get('stats') or []}
+        vals = {s['id']: said_span(s) for s in m.get('stats') or []}
         band = next((t for t in on if t.startswith('map_key_')), 'any')
         fam['bands'][band] = [vals[s] for s in fam['stats'] if s in vals]
     return {'tiers': tiers, 'mods': fams}
@@ -2542,7 +2716,7 @@ def read_digest(folder):
     return out
 
 
-def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=None, fams=None):
+def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=None, fams=None, descs=None):
     """Крафт: что и с каким весом выпадает на предмете класса, и правила валюты.
 
     pages — имя страницы -> class (класс предмета в данных игры), attr (род доспеха страницы: «int»,
@@ -2550,16 +2724,24 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=No
       normal — обычные: id свойства в игре, lvl — уровень свойства (с такого уровня предмета оно бывает),
                side — P (префикс) или S (суффикс), w — вес (оценка poe2db), fams — группы: два свойства
                одной группы на предмете вместе не бывают; est — вес оценён выжимкой (same / family / typical): poe2db
-               своей оценки свойству ещё не дал (новое в версии игры);
+               своей оценки свойству ещё не дал (новое в версии игры); class — по другим классам (class_weights): poe2db
+               не дал весов всему классу, у такой страницы est и у неё самой;
       essence, perfect_essence — свойства сущностей: то же без веса и essence (название сущности),
                removes (сущность сначала убирает свойство), alloy (сплав);
       desecrated — очернённые свойства «владык»: то же без веса и lord, name.
     У каждого свойства st — его свойства в игре с числами [[id, от, до]], lines и fmt — на какие строки
     текста они ложатся и вид числа (как у семейств части mods); text — текст poe2db там, где строк нет.
     Свойство, у которого poe2db дал хэш вместо id игры, находится по имени, уровню и стороне.
-    bases и fams — базы и семейства свойств каталога (build_bases, build_mods). Даны — обычные свойства каждой страницы
-    сверяются с таблицей игры (game_set): чего в выжимке нет, а на базах страницы оно выпадает, — добавляется с оценкой
-    веса, чего на базах страницы нет — не берётся; сколько и что — замечанием по странице. Не даны — страницы как в выжимке.
+    descs — описания игры (stat_texts: descs). Даны — id строки выжимки только подсказка (страница poe2db его не даёт, его
+    подобрала выжимка): строка принадлежит свойству, о котором игра пишет то же самое теми же числами и которое на базах
+    страницы выпадает (row_mod); взято другое или текст с игрой не сошёлся — замечание по странице (row_notes), молча не
+    подменяется ничего. У сущностей id даёт сама страница, а слова у неё общие на все исходы — сверяются числа; их вес 0 не
+    ошибка: сами они не выпадают. Описаний нет ({}) — замечание, что строки с текстом игры не сверены.
+    bases и fams — базы и семейства свойств каталога (build_bases, build_mods). Даны — набор свойств страницы сверяется с
+    таблицей игры, обычных — с fams (game_set), очернённых — по одним bases (lord_set): чего в выжимке нет, а на базах
+    страницы оно выпадает, — добавляется (обычное — с оценкой веса), чего на базах страницы нет — не берётся; сколько и
+    что — замечанием по странице. Не даны — страницы как в выжимке. Класс, которому poe2db не дал ни одного веса, получает
+    оценку по другим классам (class_weights), только когда даны и bases, и fams.
     rules — правила валюты (catalog/extra/craft.json), как записаны. notes — что не сошлось с данными игры.
     names — английские названия предметов игры: по ним сверяются названия валюты и сущностей."""
     by_stat, by_name = {}, {}
@@ -2571,8 +2753,13 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=No
             by_name.setdefault((m.get('name'), m.get('required_level'), m['generation_type'][0].upper()), []).append(mid)
     names, notes, out = set(names), [], {}
     lost = moved = 0
+    game = digest_tools().GameText(mods, descs) if descs else None
+    if descs is not None and not descs and pages:
+        notes.append('строки страниц весов с текстом игры не сверены: описаний игры (dat/stat_descriptions.csd.gz) нет')
     for slug, page in sorted(pages.items()):
         rec = {'class': page['class'], 'attr': (page.get('attr') or '').lower() or None}
+        mine = page_bases(rec, bases) if bases is not None else []
+        other, odd = [], []                 # строки с id чужого свойства; строки, чей текст с игрой не сошёлся
         for part in CRAFT_PARTS:
             rows = []
             for r in page.get(part) or []:
@@ -2590,6 +2777,16 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=No
                         lost += 1
                         if not isinstance(mid, str) or RE_HASH.fullmatch(mid):
                             mid = 'poe2db:%s' % str(mid)[:12]
+                if game is not None and r.get('text') and mid in mods:
+                    if part in ('normal', 'desecrated'):
+                        hint = mid
+                        mid = row_mod(r, hint, by_name.get((r.get('name'), r['lvl'], r['side'])) or (), game, mine)
+                        if mid != hint:
+                            other.append((r['text'], hint, mid))
+                        elif not game.says(mid, r['text']):
+                            odd.append((r['text'], mid))
+                    elif game.counts(mid, r['text']) is False:
+                        odd.append((r['text'], mid))
                 one = craft_row(mid, r['lvl'], r['side'], [f for f in r.get('fams') or [] if isinstance(f, str)],
                                 mods.get(mid) or {}, texts, by_stat, formats)
                 lines = one['lines']
@@ -2608,12 +2805,19 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=No
                         notes.append('сущности «%s» нет в таблице предметов игры' % r.get('essence'))
                 rows.append(one)
             rec[part] = rows
+        notes += row_notes(slug, other, odd, game, mine)
+        if mine:
+            lost -= lord_set(rec, slug, mine, mods, texts, by_stat, formats, notes)
         if bases is not None and fams is not None:
             # обычные свойства страницы — ровно таблица игры: строки без id игры, что не сошлись, тоже уходят
             lost -= game_set(rec, slug, bases, fams, mods, texts, by_stat, formats, notes)
         out[slug] = rec
     if lost:
         notes.append('свойств, которых нет в данных игры: %d (их вес учтён, что они дают — неизвестно)' % lost)
+    if bases is not None and fams is not None:
+        # без баз и семейств каталога страницы — как в выжимке: раздел сайта «Свойства» даёт одни базы, и класс без весов
+        # poe2db у него — без шанса
+        class_weights(out, notes)
     rules = dict(rules or {})
 
     def check(x):
@@ -2639,13 +2843,93 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=No
 
 
 def craft_row(mid, lvl, side, groups, game, texts, by_stat, formats=None):
-    """Строка страницы весов: id свойства игры, уровень, сторона, группы (groups), его свойства в игре с числами (st —
-    из game, записи свойства в mods.json; {} — свойства в данных игры нет) и строки текста (lines, fmt — как у семейств
-    части mods). Вес и прочее кладёт тот, кто строку собирает."""
-    st = [[s['id'], s.get('min'), s.get('max')] for s in game.get('stats') or []]
+    """Строка страницы весов: id свойства игры, уровень, сторона, группы (groups), его свойства в игре с числами строки
+    (st — из game, записи свойства в mods.json: said_span; {} — свойства в данных игры нет) и строки текста (lines, fmt —
+    как у семейств части mods). Вес и прочее кладёт тот, кто строку собирает."""
+    st = [[s['id']] + said_span(s) for s in game.get('stats') or []]
     lines = text_lines([s[0] for s in st], texts, by_stat) or []
     return {'id': mid, 'lvl': lvl, 'side': side, 'fams': groups, 'st': st, 'lines': lines,
             'fmt': [(formats or {}).get(k, '#') for k in lines]}
+
+
+def row_drops(m, mine):
+    """Выпадает ли свойство m (запись mods.json): хоть на одной из баз страницы mine (page_bases), а баз нет — где-нибудь."""
+    return any(build_fits(m, b.get('tags') or ()) for b in mine) if mine else \
+        any(w.get('weight') for w in m.get('spawn_weights') or ())
+
+
+def row_mod(r, hint, same, game, mine):
+    """Чья строка r выжимки: id свойства игры. hint — id выжимки, same — свойства игры с тем же именем, уровнем и стороной.
+    Строка принадлежит тому, о котором игра пишет то же самое теми же числами (game — poe2db_digest.GameText) и которое на
+    базах страницы mine выпадает (row_drops): имя, уровень, сторона и группы у прежнего свойства, оставленного в таблице
+    игры с весом 0, и у нового — одни. Подсказка прошла — она; прошло одно другое (из нескольких — одно с группами
+    строки) — оно; иначе остаётся подсказка: не доказано ничего, а что не сошлось — скажет row_notes."""
+    fit = lambda c: game.says(c, r['text']) and row_drops(game.mods[c], mine)      # noqa: E731
+    if fit(hint):
+        return hint
+    own = [c for c in same if fit(c)]
+    if len(own) > 1:
+        own = [c for c in own if set(game.mods[c].get('groups') or ()) == set(r.get('fams') or ())]
+    return own[0] if len(own) == 1 else hint
+
+
+def row_notes(slug, other, odd, game, mine):
+    """Замечания сверки строк страницы slug с игрой (build_craft): other — [(текст строки, id выжимки, id взятого
+    свойства)], odd — [(текст строки, id)], где текст с игрой не сошёлся, а другого свойства с таким текстом нет."""
+    def few(rows):
+        return '; '.join(rows[:9]) + ('; и ещё %d' % (len(rows) - 9) if len(rows) > 9 else '')
+    out = []
+    if other:
+        out.append('страница весов %s: у %d строк id выжимки — не того свойства, взято то, о котором игра пишет то же и '
+                   'которое на странице выпадает: %s' % (slug, len(other), few([
+                       '«%s» — %s, а не %s («%s»%s)' % (text, mid, hint, game.said(hint),
+                                                         '' if row_drops(game.mods[hint], mine) else ', не выпадает')
+                       for text, hint, mid in other])))
+    if odd:
+        out.append('страница весов %s: у %d строк текст выжимки — не тот, что в игре, id оставлен: %s' % (slug, len(odd), few([
+            '«%s» — %s, а игра пишет «%s»' % (text, mid, game.said(mid)) for text, mid in odd])))
+    return out
+
+
+def lord_set(rec, slug, mine, mods, texts, by_stat, formats=None, notes=None):
+    """Набор очернённых свойств страницы весов = таблица игры — то же правило, что у обычных (game_set). rec — страница, как
+    её собрал build_craft; правится на месте (desecrated). Строка выжимки, что ни на одной базе страницы (mine — page_bases)
+    не выпадает, и вторая строка того же свойства не берутся: на странице щита poe2db показывает и строки других щитов («сила
+    ослабления» от парирования — у башенных, которые не парируют). Свойство раздела игры desecrated, что на базах страницы
+    выпадает, а в выжимке его нет, добавляется из данных игры — за последней строкой своей стороны и своего владыки, а нет
+    их — в конец; владыка — метка <владыка>_mod его списка выпадения. Сколько и что — замечанием (notes). Раздела desecrated
+    в таблице игры нет вовсе — судить не по чему: страница остаётся как в выжимке, тоже замечанием. -> сколько отброшено
+    строк без id игры (их счёт ведёт build_craft)."""
+    lord_of = digest_tools().RE_LORD
+    every = {mid: m for mid, m in mods.items() if m.get('domain') == 'desecrated' and m.get('generation_type') in ('prefix', 'suffix')}
+    if not every:
+        if rec.get('desecrated') and notes is not None:
+            notes.append('страница весов %s: раздела desecrated в таблице игры нет — набор очернённых свойств не сверен' % slug)
+        return 0
+    own = {mid: m for mid, m in every.items() if row_drops(m, mine)}
+    keep, dropped, have = [], [], set()
+    for r in rec.get('desecrated') or ():
+        (keep if r['id'] in own and r['id'] not in have else dropped).append(r)
+        have.add(r['id'])
+    new = []
+    for mid, m in own.items():
+        if mid in have:
+            continue
+        one = craft_row(mid, m.get('required_level') or 1, 'P' if m['generation_type'] == 'prefix' else 'S',
+                        [g for g in m.get('groups') or () if isinstance(g, str)], m, texts, by_stat, formats)
+        one['lord'] = next((x.group(1) for x in (lord_of.match(w.get('tag') or '') for w in m.get('spawn_weights') or ()) if x), None)
+        one['name'] = m.get('name')
+        new.append(one)
+        at = [i for i, r in enumerate(keep) if (r['side'], r.get('lord')) == (one['side'], one['lord'])]
+        keep.insert(at[-1] + 1 if at else len(keep), one)
+    rec['desecrated'] = keep
+    if (new or dropped) and notes is not None:
+        ids = lambda rs: ', '.join(str(r['id']) for r in rs[:9]) + (' и ещё %d' % (len(rs) - 9) if len(rs) > 9 else '')  # noqa: E731
+        notes.append('страница весов %s, очернённые свойства, сверка с таблицей игры: добавлено %d, отброшено %d%s%s' % (
+            slug, len(new), len(dropped),
+            '; добавлены (на базах страницы выпадают, в выжимке poe2db их нет): %s' % ids(new) if new else '',
+            '; отброшены (на базах страницы не выпадают или уже есть): %s' % ids(dropped) if dropped else ''))
+    return sum(1 for r in dropped if r['id'] not in mods)
 
 
 def page_bases(page, bases):
@@ -2670,7 +2954,8 @@ def page_bases(page, bases):
 
 
 def digest_tools():
-    """catalog/poe2db_digest.py — выжимка poe2db: её оценка веса («типичная ступень») нужна и сборщику (game_set)."""
+    """catalog/poe2db_digest.py — выжимка poe2db: сборщику нужны её оценка веса («типичная ступень», game_set) и сверка строки
+    страницы с текстом игры (GameText, row_mod)."""
     here = str(Path(__file__).resolve().parent)
     if here not in sys.path:
         sys.path.insert(0, here)
@@ -2758,6 +3043,64 @@ def game_set(rec, slug, bases, fams, mods, texts, by_stat, formats=None, notes=N
             '; флаг 1 вместо веса у своих строк — оценка «типичная ступень»: %s' % ids(marked) if marked else '',
             '; отброшены (по таблице игры на базах страницы их нет): %s' % ids(dropped) if dropped else ''))
     return sum(1 for r in dropped if r.get('id') not in mods)
+
+
+def class_weights(pages, notes=None):
+    """Веса класса, которому poe2db не дал ни одного (в 1.0 — кинжалы, мечи, ловушки, башенные щиты, тарчи, гербовые щиты,
+    нательные доспехи трёх атрибутов): у всех его строк флаг 1, и шанс по флагам неверен — старшая ступень падала бы так же
+    часто, как младшая. Вес — оценка по другим классам: медиана весов poe2db того же свойства игры (id) на остальных
+    страницах, est «class»; свойства нет нигде — типичный вес той же ступени по этой же странице (typical_table), est
+    «typical». Страница помечена est: каждый шанс по ней — «оценка» (planner/craftcore.py).
+    Насколько она верна — 22.12.2026, 1.0.0.5: так же предсказаны веса 40 страниц, у которых веса poe2db есть; доля одного
+    набора строк, ушедшая не к тем строкам, — от 0 до 12%, у оружия в среднем 5–8%.
+    pages — собранные страницы (build_craft), правятся на месте; страницы с весами не меняются."""
+    pd = digest_tools()
+    known, bare = {}, []
+    for slug, page in pages.items():
+        rows = page.get('normal') or ()
+        real = [r for r in rows if not r.get('est') and (r.get('w') or 0) > pd.NO_ESTIMATE]
+        for r in real:
+            known.setdefault(r['id'], []).append(r['w'])
+        if rows and not real and not any(r.get('est') for r in rows):
+            bare.append((slug, page))
+    if not known:
+        return
+    for slug, page in bare:
+        rows = page['normal']
+        line = lambda r: (r['side'], tuple(r.get('fams') or ()), tuple(s[0] for s in r.get('st') or ()))  # noqa: E731
+
+        def put(r, est, w):
+            r.pop('w', None)
+            r['est'], r['w'] = est, w       # est перед w — как у строк, что оценила выжимка
+        mine = [r for r in rows if r['id'] in known]
+        for r in mine:
+            put(r, 'class', statistics.median(known[r['id']]))
+        # строки с пометкой est typical_table не считает — ей копии без пометки
+        typical, kin = pd.typical_table([{k: v for k, v in r.items() if k != 'est'} for r in mine], key=lambda r: line(r)[1:]), {}
+        for r in rows:
+            kin.setdefault(line(r), []).append(r)
+        rest = [r for r in rows if r['id'] not in known]
+        for r in rest:
+            tiers = sorted(kin[line(r)], key=lambda x: x['lvl'] or 0)
+            w = typical(r['side'], next(i for i, x in enumerate(tiers) if x is r))
+            if w:
+                put(r, 'typical', w)
+        page['est'] = 'class'
+        if notes is not None:
+            notes.append('страница весов %s: poe2db не дал ни одного веса — вес оценён по другим классам у %d свойств, по '
+                         'типичной ступени — у %d' % (slug, len(mine), len(rest)))
+
+
+UNCUT_CLASSES = ('UncutSkillGemStackable', 'UncutSupportGemStackable', 'UncutReservationGemStackable')
+RESOURCES = ("Blacksmith's Whetstone", "Armourer's Scrap", "Arcanist's Etcher", "Glassblower's Bauble", "Gemcutter's Prism",
+             'Vaal Orb', 'Divine Orb', 'Orb of Chance')
+
+
+def resource_names(items):
+    """Ресурсы окна «куда вложить» (planner/invest.py), которых режим «Крафт» к трате не называет: качество, сферы, чей итог
+    программа не считает, и неогранённые камни всех уровней — их рисунки нужны шапке окна."""
+    uncut = {b.get('name') for b in items.values() if isinstance(b, dict) and b.get('item_class') in UNCUT_CLASSES}
+    return list(RESOURCES) + sorted(n for n in uncut if n)
 
 
 def craft_icons(craft, augments, items, extra=()):
@@ -3259,7 +3602,13 @@ RARITY_STRINGS = {'normal': 'ItemDisplayStringNormal', 'magic': 'ItemDisplayStri
 # Свойства предмета в копии («Броня: 358») и слова требований («Требуется: Уровень 36, 54 Сила»)
 PROP_STRINGS = {'ItemDisplayArmourArmour': 'armour', 'ItemDisplayArmourEvasionRating': 'evasion',
                 'ItemDisplayArmourEnergyShield': 'energy_shield', 'ItemDisplayShieldBlockChance': 'block',
-                'ItemDisplaySpiritValue': 'spirit', 'Quality': 'quality'}
+                'ItemDisplaySpiritValue': 'spirit', 'Quality': 'quality',
+                # оружие: «Физический урон: 15-38», «Атак в секунду: 1.84» (planner/weapondmg.py)
+                'ItemDisplayWeaponPhysicalDamage': 'phys_damage', 'ItemDisplayWeaponElementalDamage': 'elem_damage',
+                'ItemDisplayWeaponFireDamage': 'fire_damage', 'ItemDisplayWeaponColdDamage': 'cold_damage',
+                'ItemDisplayWeaponLightningDamage': 'lightning_damage', 'ItemDisplayWeaponChaosDamage': 'chaos_damage',
+                'ItemDisplayWeaponCriticalStrikeChance': 'crit_chance',
+                'ItemDisplayWeaponAttacksPerSecond': 'attacks_per_second'}
 WORD_STRINGS = {'sockets': 'ItemDisplayStringSockets', 'requires': 'ItemRequirementsLabel', 'level': 'Level',
                 'str': 'SupportGemCountShortStrength', 'dex': 'SupportGemCountShortDexterity',
                 'int': 'SupportGemCountShortIntelligence'}
@@ -3527,6 +3876,259 @@ def merge_layer(game, ee2, extra):
     return out
 
 
+def way_tools():
+    """catalog/statways.py — направления свойств: у каких герою лучше меньшее число (catalog/extra/stat-ways.json). Готовый
+    модуль."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import statways
+    return statways
+
+
+# --- фразы игры: число свойства и число самого текста ----------------------------------------------------------------
+# Копия предмета приходит одними числами: «раз в 6 секунд», «+1% … за каждые 3 камня», — и строка ищется по форме, где
+# каждое число — #. В самой фразе каталога # — ТОЛЬКО место числа свойства, а число, которое игра пишет в тексте, стоит
+# текстом: «раз в 6 секунд», «+1% к максимуму сопротивления огню за каждые # …». Иначе программа берёт первое число строки
+# вместо числа свойства, а в своих строках ставит на место числа текста число свойства («раз в 1 секунд»). Знает это только
+# сборщик — у него описание игры с условиями и всеми языками, — и раскладывает один раз, здесь (settle_phrases): читатели
+# берут # как число свойства, форму поиска из фразы делают сами (planner/itemstats.py: search_form, own_line).
+#
+# Знак — здесь же и по той же причине. «Наоборот» (less) — фраза отрицательного числа, в которой минуса у числа нет. Решает
+# описание игры: вариант с negate или слова, что игра пишет только отрицательному числу («Chance to Block is Unlucky»).
+# Exiled Exchange 2 отмечает минус против СВОЕЙ английской строки, а не против стата игры: «медленнее активация проклятия» у
+# него — минус, у стата curse_delay_+% — плюс. Фразу, которой язык пишет и увеличение, и уменьшение («Вызывает увеличенное
+# на #% накопление оглушения»), текст не различает — различают числа свойств: минус она значит, только если плюса у стата не
+# бывает ни у одного свойства.
+
+NEGATE_WORDS = ('negate', 'divide_by_one_hundred_and_negate')      # как их раскладывает csd_hands
+RE_TEXT_NUMBER = re.compile(r'\d+(?:[.,]\d+)?')
+
+
+def search_form(text):
+    """Форма поиска фразы: все числа — #, без плюса перед числом, пробелы — один. Ею же копия находит строку (по форме, где
+    каждое число — #)."""
+    return ' '.join(RE_TEXT_NUMBER.sub('#', (text or '').replace('\\n', '\n')).replace('+#', '#').split())
+
+
+def csd_phrases(codes, variants):
+    """Варианты описания игры на одном языке (variants — parse_csd(every=…)) — фразами: [(фраза, [на каждый стат описания: номер
+    его # во фразе — целым; число, которое эта фраза говорит без #, — строкой; None — фраза о стате молчит], знак —
+    'negate': число написано без минуса стата; 'words': слова, что игра пишет только отрицательному числу; None — число
+    стоит со своим знаком)].
+
+    # — место числа стата; число самого текста — текстом. Кроме одного случая: вариант ровно для одного значения игра пишет
+    словами, и число стата в них — уже текст: «на 1 секунду позже» при «на {0} секунд позже», «Has 1 Socket». Это число
+    стата, если у общего варианта с тем же порядком чисел на этом месте стоит число этого стата; общего варианта с числом
+    нет — если так же, каждый своим числом, пишут стат хотя бы два таких варианта. Прочие числа — слова игры: «Дарует боевой
+    раж на 4 секунды» при шансе 100."""
+    rows = []
+    for template, conds, words in variants or ():
+        hands, tokens, auto = csd_hands(words), [], 0
+        for m in RE_CSD_NUMBER.finditer(template):
+            if m.group(0).startswith('{'):
+                tokens.append((m.span(), int(m.group(1)) if m.group(1) else auto))
+                auto += 1
+            else:
+                tokens.append((m.span(), m.group(0)))
+        exact = {}
+        for n in range(len(codes)):
+            lo, hi = csd_range(conds[n] if n < len(conds) else '#')
+            if (lo, hi) in ((100, None), (None, -100)):     # «от 100»: шанс, выше которого некуда, — «всегда», «нет»
+                lo = hi = lo or hi
+            if lo is not None and lo == hi and not any(x == n for _s, x in tokens):
+                exact[n] = lo
+        rows.append((template, tokens, hands, exact, conds))
+
+    def told(n, value):
+        """Число, которым игра пишет значение value стата n, — без знака: пересчётом общего варианта."""
+        scale = next((csd_scale([w for w in hands.get(n, ()) if w not in NEGATE_WORDS]) for _t, tokens, hands, _e, _c in rows
+                      if any(x == n for _s, x in tokens)), None)
+        x = abs(value) / (scale or 1)
+        return int(x) if x == int(x) else round(x, 2)
+
+    def own(n, value, place, tokens):
+        """Число текста на месте place — число стата n, у которого вариант принимает ровно value."""
+        if not value or csd_number(tokens[place][1]) != told(n, value):
+            return False
+        shown = [other for _t, other, _h, _e, _c in rows if any(x == n for _s, x in other)]
+        if shown:
+            return any(len(other) == len(tokens) and other[place][1] == n for other in shown)
+        return len({e[n] for _t, other, _h, e, _c in rows if e.get(n) and len(other) == len(tokens)
+                    and isinstance(other[place][1], str) and csd_number(other[place][1]) == abs(e[n])}) > 1
+    out = []
+    for template, tokens, hands, exact, conds in rows:
+        text, at, places, signs, holes = '', 0, {}, set(), 0
+        spans = [csd_range(conds[n] if n < len(conds) else '#') for n in range(len(codes))]
+        for place, ((a, b), x) in enumerate(tokens):
+            stat = x if isinstance(x, int) else next((n for n, v in exact.items() if own(n, v, place, tokens)), None)
+            text += template[at:a] + (template[a:b] if stat is None else
+                                      '+#' if isinstance(x, int) and ':+' in template[a:b] else '#')
+            at = b
+            if stat is not None:
+                places.setdefault(stat, holes)
+                holes += 1
+                if any(w in NEGATE_WORDS for w in hands.get(stat, ())) if isinstance(x, int) else exact[stat] < 0:
+                    signs.add('negate')
+                elif stat < len(spans) and (spans[stat][1] or 0) < 0 and isinstance(x, int) and ':' not in template[a:b]:
+                    signs.add('words')          # «{0}% reduced …» без negate: минус — словами (у «{0:+d}» — у самого числа)
+        if not holes and (None, -1) in spans:
+            signs.add('words')                  # «… is Unlucky» — любому отрицательному; «No …» от -100 — нет: у прочих слова другие
+        for n, (lo, _hi) in enumerate(spans):
+            # одно число о двух статах сразу: «убитые вами или союзниками … с {0}% шансом» — у каждого из них есть и свой
+            # вариант с числом, где остальных статов нет
+            if n not in places and n not in exact and (lo or 0) > 0 and holes == 1 and any(
+                    any(isinstance(x, int) for _s, x in other) and len(when) == len(codes)
+                    and all((csd_range(c) == (0, 0)) == (m != n) for m, c in enumerate(when)) for _t, other, _h, _e, when in rows):
+                places[n] = 0
+        spots = [places[n] if n in places else '%s%g' % ('-' if exact[n] < 0 else '', told(n, exact[n])) if n in exact else None
+                 for n in range(len(codes))]
+        phrase = shape(text + template[at:])
+        if phrase:
+            out.append((phrase, spots, 'negate' if 'negate' in signs else 'words' if signs else None))
+    return out
+
+
+def stat_signs(mods, facts=None):
+    """Какого знака бывает число стата у свойств игры (mods — mods.json) и вставок (facts — augment_numbers: числа со знаком, как
+    их пишет английский текст): {стат: {1, -1}}."""
+    out = {}
+    rows = [(s.get('id'), v) for m in (mods or {}).values() for s in m.get('stats') or () for v in (s.get('min'), s.get('max'))]
+    rows += [(s, v) for f in facts or () for s, v in f['vals'].items()]
+    for sid, v in rows:
+        if isinstance(v, (int, float)) and v:
+            out.setdefault(sid, set()).add(1 if v > 0 else -1)
+    return out
+
+
+def key_phrases(key, every, of_stat, lang, wraps=None):
+    """Фразы строки каталога key на языке lang (csd_phrases) — вариантами описаний игры every ({ключ: [{язык: варианты}]}); места —
+    по статам ключа. Блока этого языка нет — основной, английский: его пишет и клиент. Ключ из части статов описания
+    (add_zero_texts; of_stat — {стат: описание}) — вариантами, чьи условия принимают ноль у недостающих и чисел их не зовут.
+    Строка радиуса утерянного самоцвета — обёртка языка (wraps — radius_wraps) вокруг фраз самой строки."""
+    kind, inner = radius_inner(key)
+    if kind and kind not in (wraps or {}):
+        return []
+    stats, found = inner.split(), every.get(inner)
+    keep = None
+    if not found:
+        codes, by = of_stat.get(stats[0], ((), {})) if stats else ((), {})
+        keep = [n for n, c in enumerate(codes) if c in stats]
+        if [codes[n] for n in keep] != stats:
+            return []
+        gone = [n for n in range(len(codes)) if n not in keep]
+        found = [{code: [v for v in vs if len(v[1]) == len(codes) and all(csd_accepts(v[1][n], 0) for n in gone)
+                         and not any('{%d' % n in v[0] for n in gone)] for code, vs in by.items()}]
+        stats = codes
+    out = []
+    for by in found:
+        out += csd_phrases(stats, by.get(lang) or by.get('en'))
+    if keep is not None:
+        out = [(phrase, [spots[n] for n in keep], sign) for phrase, spots, sign in out]
+    return [(shape(wraps[kind].replace('{0}', phrase)), spots, sign) for phrase, spots, sign in out] if kind else out
+
+
+def plain_spots(spots, phrase):
+    """Места чисел фразы — такие, какими читатель берёт их сам: i-й стат — i-й #, у строки одного стата без # — единица (стат,
+    который фраза описывает при нуле, — его на предмете нет, — читателю не нужен)."""
+    holes = phrase.count('#')
+    if not holes and len(spots) == 1:
+        return spots[0] in ('1', None)
+    return all(x == n if n < holes else x in (None, '0') for n, x in enumerate(spots))
+
+
+def settle_phrases(layers, every, signs, wraps=None):
+    """Написания строк свойств в слоях языка (layers — {язык: слой}) — фразами игры: число самого текста — текстом, # — только
+    место числа свойства, знак — по описанию игры и числам свойств (signs — stat_signs). Меняет stats и less слоя на месте.
+
+    Написание — то же, если совпала форма поиска (search_form) с вариантом описания игры этого языка (every —
+    parse_csd(every=…)): на его месте встаёт фраза игры — и вместо написания из описаний, где всякое число — #, и вместо
+    написания Exiled Exchange 2 с числом прежней версии. Порядок написаний не меняется, повторы уходят. Форма у фраз ключа
+    одна, а числа разные — встают все, сначала та, чьи числа стоят в написании. Написания, которого у игры нет (прежняя
+    версия, строка торговли), правило не трогает: числа и знак у него — как были.
+
+    places слоя — {ключ: {фраза: места чисел по статам ключа (csd_phrases)}} — у фраз, где числа статов не по порядку («Gain # …
+    for # seconds», когда первым написан второй стат) или число сказано словами («Gain Onslaught for 4 seconds on Hit» — это
+    100%): сам читатель этого не увидит. -> {язык: у скольких ключей написания изменились}."""
+    by_key, of_stat = {}, {}
+    for codes, by in every or ():
+        by_key.setdefault(' '.join(codes), []).append(by)
+        for c in codes:
+            of_stat.setdefault(c, (codes, by))
+    changed, worded = {}, set()
+    for lang, layer in sorted(layers.items(), key=lambda x: x[0] != 'en'):
+        stats, less, places = layer.get('stats') or {}, layer.get('less') or {}, {}
+        changed[lang] = 0
+        for key in list(stats):
+            rows = key_phrases(key, by_key, of_stat, lang, (wraps or {}).get(lang))
+            if not rows:
+                continue
+            forms, senses = {}, {}
+            for phrase, spots, sign in rows:
+                mine = forms.setdefault(search_form(phrase), {})
+                # фраза и одного значения, и прочих («при 1000» и «от 1») о числе молчит
+                mine[phrase] = [x if x == y else None for x, y in zip(mine.get(phrase, spots), spots)]
+                senses.setdefault(phrase, set()).add(sign)
+            # фраза и увеличения, и уменьшения: минус — если плюса у числа стата не бывает
+            below = {s for x in radius_inner(key)[1].split() for s in signs.get(x, ())} == {-1}
+            minus = {p for p, has in senses.items() if 'negate' in has and (None not in has or below)
+                     or has == {'words'} and (lang == 'en' or key in worded)}
+            if lang == 'en' and minus:
+                worded.add(key)         # слова отрицательного числа у строки есть: на прочих языках — тоже они, а не опечатка
+
+            def written(p, s):
+                """Фраза p на месте написания s: перенос строки — как в нём; отличаются только пробелы — остаётся оно."""
+                p = p.replace('\\n', '\n') if '\n' in s else p
+                return s if p.split() == s.split() else p
+
+            def settle(spells, was_less):
+                out = []
+                for s in spells:
+                    mine = forms.get(search_form(s))
+                    if mine is None:
+                        out.append((s, was_less(s)))
+                        continue
+                    numbers = RE_TEXT_NUMBER.findall(s)
+                    ranked = sorted(mine, key=lambda p: not numbers or RE_TEXT_NUMBER.findall(p) != numbers)
+                    out += [(written(p, s), p in minus) for p in ranked]
+                return list(dict.fromkeys(out))
+            back = set(less.get(key) or ())
+            new = settle(stats[key], lambda s: s in back)
+            # порядок less — прежний (первым программа пишет отрицательное число), дальше — новое по порядку написаний
+            turned = settle(less.get(key) or (), lambda s: True)
+            minus_new = list(dict.fromkeys([s for s, neg in turned if neg] + [s for s, neg in new if neg]))
+            spells = list(dict.fromkeys(s for s, _neg in new))
+            changed[lang] += spells != stats[key] or minus_new != (less.get(key) or [])
+            stats[key] = spells
+            if minus_new:
+                less[key] = minus_new
+            else:
+                less.pop(key, None)
+            odd = {}
+            for s in spells:
+                spots = next((at for p, at in (forms.get(search_form(s)) or {}).items() if written(p, s) == s), None)
+                if spots and not plain_spots(spots, s):
+                    odd[s] = spots
+            if odd:
+                places[key] = odd
+        if places:
+            layer['places'] = places
+    return changed
+
+
+def one_break(layers):
+    """Перенос строки внутри фраз (layers — {язык: слой}) — один, настоящий: описание игры пишет его двумя знаками «\\n», и так
+    их видел бы игрок на странице. Фразы, что отличались только этим, — одна. Меняет stats, less и places слоя на месте."""
+    def plain(text):
+        return text.replace('\\n', '\n')
+    for layer in layers.values():
+        for part in (layer.get('stats') or {}, layer.get('less') or {}):
+            for key, spells in part.items():
+                part[key] = list(dict.fromkeys(plain(s) for s in spells))
+        for key, spots in (layer.get('places') or {}).items():
+            layer['places'][key] = {plain(s): at for s, at in spots.items()}
+
+
 def number_first(stats, keys):
     """Строка аффикса — всегда с числом: первым в её написаниях должно стоять то, где есть место числа («#»): программа
     пишет строку первым написанием (gamedata.line_text) и по нему же решает, процентная ли она. В файлах Exiled Exchange 2
@@ -3608,21 +4210,27 @@ def stat_texts(folder, mods):
     build_stat_texts), строки описаний самой игры (dat/stat_descriptions.csd.gz — add_csd_texts) и ключи из части статов
     описания для свойств предметов (add_zero_texts; mods — mods.json той же папки). Тот же путь нужен всякому, кто
     собирает страницы весов так же, как каталог (раздел сайта «Свойства», work/site/tools/mods/data.py): иначе строки
-    свойств у него — другие. -> (texts, formats, conds, zero — {ключ: строки на языках для слоя языка}, {grown —
-    ключи с дописанными написаниями игры, more — сколько ключей взято из описаний игры})."""
+    свойств у него — другие. Числа — тоже здесь: каждому стату свойств mods, чьё число игра в строке пересчитывает, пишется
+    said — числа строки (said_numbers); их и берут места, что пишут число в каталог (said_span).
+    -> (texts, formats, conds, zero — {ключ: строки на языках для слоя языка}, {grown — ключи с дописанными написаниями
+    игры, more — сколько ключей взято из описаний игры, units — единицы статов (stat_units), loose — замечания о числах
+    по свойствам (said_numbers), descs — описания игры для сверки строк страниц весов (build_craft); нет их — {}})."""
     formats, conds = {}, {}
-    texts = build_stat_texts(json.loads(read_source('stat_descriptions.json', SOURCES['stat_descriptions.json'], folder)),
-                             formats, conds)
+    table = json.loads(read_source('stat_descriptions.json', SOURCES['stat_descriptions.json'], folder))
+    texts = build_stat_texts(table, formats, conds)
     grown = []
     more = add_csd_texts(texts, formats, folder, grown)
     # ключ описания игры из нескольких статов — и свойству, что несёт часть из них: недостающие — нули (add_zero_texts)
-    variants = []
+    variants, hands = [], []
     csd_file = Path(folder) / 'dat' / 'stat_descriptions.csd.gz' if folder else None
     if csd_file and csd_file.is_file():
         import gzip
-        parse_csd(gzip.decompress(csd_file.read_bytes()).decode('utf-16'), variants=variants)
+        parse_csd(gzip.decompress(csd_file.read_bytes()).decode('utf-16'), variants=variants, handlers=hands)
     zero = add_zero_texts(texts, formats, conds, variants, mods)
-    return texts, formats, conds, zero, {'grown': grown, 'more': more}
+    units, odd = stat_units(hands or table_hands(table))
+    loose = said_numbers(mods, units, odd)
+    return texts, formats, conds, zero, {'grown': grown, 'more': more, 'units': units, 'loose': loose,
+                                         'descs': digest_tools().descriptions(folder)}
 
 
 def build(folder=None, langs=('ru', 'en')):
@@ -3649,6 +4257,7 @@ def build(folder=None, langs=('ru', 'en')):
     extra = json.loads(game.read_text(encoding='utf-8')) if game.is_file() else {}
     table = here / 'stats.json'
     stat_table = json.loads(table.read_text(encoding='utf-8')) if table.is_file() else {}
+    ways = way_tools().read(here)       # направление свойств: у каких герою лучше меньшее число (stat-ways.json)
     craft = here / 'craft.json'
     craft_rules = json.loads(craft.read_text(encoding='utf-8')) if craft.is_file() else {}
     hands = here / 'hands.json'
@@ -3656,7 +4265,7 @@ def build(folder=None, langs=('ru', 'en')):
     # падает ли база обычным предметом — правило с источником (poe2wiki, Cargo «items»): что помощник ищет
     drop_file = here / 'drops.json'
     drops = json.loads(drop_file.read_text(encoding='utf-8')) if drop_file.is_file() else {}
-    bases = build_bases(items, drops)
+    bases = build_bases(items, drops, mods)
     # Самоцветы: метки баз, обёртки строк утерянных (таблица строк игры и таблица торговли Exiled Exchange 2), ручные
     # правила с источниками (catalog/extra/jewels.json). Строки радиуса идут в таблицу текстов до семейств и слоёв языка.
     jewel_file = here / 'jewels.json'
@@ -3680,7 +4289,7 @@ def build(folder=None, langs=('ru', 'en')):
            'gems': build_gems(gems, items, skills), 'rules': build_rules(items, extra),
            'waystones': build_waystones(items, mods, texts, formats),
            'implicits': build_implicits(items, mods, texts), 'augments': build_augments(augments, items, texts),
-           'stats': build_stats(stat_table, texts), 'emotions': build_emotions(items), 'lang': {}}
+           'stats': build_stats(stat_table, texts, ways), 'emotions': build_emotions(items), 'lang': {}}
     # самоцветы: очернённые, ремесленные свойства эмоций, зачарования осквернения, радиус, средства и правила (build_jewels);
     # нет в данных баз самоцветов — части нет
     cat['jewels'] = build_jewels(jewel_hand, items, mods, texts, formats, info, bound, jewel_notes + more) if info['tags'] else {}
@@ -3689,10 +4298,11 @@ def build(folder=None, langs=('ru', 'en')):
     # монеты Просперо: имена суффиксов на языках клиента и боссы, с которых монета падает (build_coins); баз монет нет — нет
     cat['coins'] = build_coins(folder, cat['mods'], coin) or {}
     # Веса свойств — выжимка страниц poe2db в папке источников (этот скрипт её не качает); без неё части нет. Какие свойства
-    # на странице — решает таблица игры (базы и семейства каталога): чего poe2db не показал — с оценкой веса, чужого — нет.
+    # на странице — решает таблица игры (базы и семейства каталога): чего poe2db не показал — с оценкой веса, чужого — нет;
+    # чья строка — текст игры (descs), id выжимки — подсказка.
     digest = read_digest(folder)
     item_names = {b.get('name') for b in items.values() if isinstance(b, dict) and b.get('name')}
-    cat['craft'] = build_craft(digest, mods, texts, formats, craft_rules, item_names, cat['bases'], cat['mods']) \
+    cat['craft'] = build_craft(digest, mods, texts, formats, craft_rules, item_names, cat['bases'], cat['mods'], said['descs']) \
         if digest else {}
     if cat['craft'] and cat['jewels']:
         # страницы весов самоцветов (кусок 3): свойства вида — из данных игры, веса равные (оценка), очернённые и эмоции
@@ -3701,7 +4311,8 @@ def build(folder=None, langs=('ru', 'en')):
         cat['craft']['notes'] = sorted(set(cat['craft']['notes']) | set(jewel_page_notes))
     if cat['craft']:
         # рисунки ресурсов, которые режим «Крафт» называет к трате (значок перед названием)
-        cat['craft']['icons'] = craft_icons(cat['craft'], cat['augments'], items, cat.get('emotions') or {})
+        cat['craft']['icons'] = craft_icons(cat['craft'], cat['augments'], items,
+                                            list(cat.get('emotions') or {}) + resource_names(items))
         # с какого уровня зоны падает каждое средство: режим «Крафт» не называет то, что герою ещё не падает
         cat['craft']['drops'] = craft_drops(cat['craft'], cat['augments'], items)
     # Правила рук: какой класс в какую руку встаёт и с чем он в паре (catalog/extra/hands.json + метки баз)
@@ -3723,6 +4334,12 @@ def build(folder=None, langs=('ru', 'en')):
         if family:
             cat['craft'].setdefault('sockets', {}).update(family=family, familyName=family_names)
         cat['craft']['notes'] = sorted(set(cat['craft']['notes']) | set(notes) | set(zone_notes) | set(limit_notes))
+    # единицы статов, чьё число игра в строке пересчитывает: шаги броска программа считает по ним (planner/gamedata.rolls)
+    cat['stats']['units'] = catalogue_units(cat, said['units'])
+    print('числа свойств: у %d статов каталога игра пишет в строке не своё число — в каталоге число строки: %s' % (
+        len(cat['stats']['units']), ', '.join('%s ÷%g' % (sid, u[0]) for sid, u in cat['stats']['units'].items()) or '—'))
+    for mid in sorted({mid for mid, _stats in catalogue_props(cat) if mid in said['loose']}):
+        print('ЧИСЛА: свойство %s — %s' % (mid, '; '.join(said['loose'][mid])))
     # Тексты лога на всех языках клиента и названия зон — из таблиц игры (catalog/dat_pack.py); без них частей нет.
     cat['log'] = build_log_text(folder)
     # тексты свойств — по ним строка награды в логе находит коды свойств на языке клиента
@@ -3784,6 +4401,16 @@ def build(folder=None, langs=('ru', 'en')):
         hand = json.loads(extra.read_text(encoding='utf-8')) if extra.is_file() else {}
         ee2 = {k: v for k, v in (cat['lang'].get(lang) or {}).items() if k not in hand}
         cat['lang'][lang] = merge_layer(game_layers.get(lang), ee2, hand)
+    # написания строк — фразами игры: число самого текста — текстом, # — только место числа свойства, знак — по описанию
+    # игры (settle_phrases); нет описаний игры — написания остаются, как их дают таблицы
+    if every:
+        turned = settle_phrases(cat['lang'], every, stat_signs(mods, facts),
+                                {lang: radius_wraps(folder, lang) for lang in cat['lang']})
+        print('фразы игры: написаний со своими числами и знаком — ключей по языкам: %s; числа не по порядку или словами: %s' % (
+            ', '.join('%s %d' % x for x in sorted(turned.items())),
+            ', '.join('%s %d' % (lang, len(cat['lang'][lang].get('places') or ())) for lang in sorted(turned))))
+    one_break(cat['lang'])
+    for lang in sorted(cat['lang']):
         number_first(cat['lang'][lang].get('stats'),
                      {key for fam in (cat.get('mods') or {}).values() for key in fam.get('lines') or []})
         # названия зон на этом языке — из таблицы игры: шаг маршрута по зоне называется словами клиента
@@ -3906,6 +4533,8 @@ def main():
             flags.count(x) for x in ('n', 'r', 'd', '-')))
     if cat['stats']['missing']:
         print('В ТАБЛИЦЕ СТАТОВ свойства, которых нет в данных игры: %s' % '; '.join(cat['stats']['missing']))
+    for note in way_tools().lost(cat, way_tools().read()):
+        print('НАПРАВЛЕНИЕ СВОЙСТВА (catalog/extra/stat-ways.json): %s' % note)
     if cat['craft']:
         pages = cat['craft']['pages']
         print('крафт: страниц классов %d, свойств с весом %d, свойств сущностей %d, очернённых %d; по имени найдено %d' % (

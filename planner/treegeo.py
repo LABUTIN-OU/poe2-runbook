@@ -40,9 +40,11 @@ GGG пишет строки только по-английски, перевод
 (<язык>-stats.ndjson против en-stats.ndjson, есть для ru). Строка, которой нет нигде, остаётся английской.
 Страницы «Игра» и «Редактор» берут файл своего языка (подсказки узлов, «куда вложить очки»).
 
-Третий файл — planner/static/treevalues.json: что даёт каждый узел числами игры ({id: [[код свойства, значение]]}) —
-английская строка узнаётся по тем же описаниям свойств, значение — то, что игра хранит в свойстве («15% reduced» —
-−15). По нему модель героя (heromodel.py) складывает дерево и Восхождение со снаряжением.
+Третий файл — planner/static/treevalues.json: что даёт каждый узел числами по кодам свойств игры ({id: [[код свойства,
+значение]]}) — английская строка узнаётся по тем же описаниям свойств, значение — число строки со знаком игры («15%
+reduced» — −15; «Regenerate 0.5% of maximum Life per second» — 0.5, а не 30 в минуту): в тех же единицах, что числа
+каталога и копии предмета (catalog/build.py, said_numbers). По нему модель героя (heromodel.py) складывает дерево и
+Восхождение со снаряжением.
 
 Когда выйдет новая версия игры, GGG выложит новые данные: заменить data.json и запустить заново.
 
@@ -658,11 +660,27 @@ def desc_translator(descs, lang, granted=None, names=None, source='en'):
 
 def stat_reader(descs, source='en'):
     """Свойство узла (текст GGG без разметки, может быть в две строки) -> [(код свойства игры, значение)] по описаниям
-    свойств игры: вариант описания узнаётся по скелету, как в desc_translator; значение — число на экране с обратным
-    обработчиком описания (negate — со знаком минус, divide_by_one_hundred — ×100 …), то есть то самое число, которое
-    игра хранит в свойстве. Свойство, числа которого на экране нет, берёт число из условия варианта («1» у флага).
-    None — свойство не узнано."""
+    свойств игры: вариант описания узнаётся по скелету, как в desc_translator; значение — число на экране со знаком игры
+    (negate — минус): в единицах строки, как у чисел каталога и копии предмета — «0.5% в секунду» складывается с «1.5% в
+    секунду» с доспеха. Условия варианта проверяет число, которое игра хранит в свойстве (обратный обработчик описания:
+    divide_by_one_hundred — ×100, в секунду — ×60). Свойство, числа которого на экране нет, берёт число из условия
+    варианта («1» у флага; «1000» у строки «…на секунду позже» — 1: единица — у вариантов того же описания, что число
+    пишут). None — свойство не узнано."""
     index = {}
+
+    def undo(handlers, i):
+        """Во сколько раз число игры i-го свойства описания больше числа строки (со знаком: negate)."""
+        k = 1.0
+        for name, n in handlers:
+            base = re.sub(r'_\d?dp(_if_required)?$', '', name)
+            if n == i + 1 and base in UNDO:
+                k *= UNDO[base]
+        return k
+
+    def unit(d, i):
+        """То же без знака — по вариантам описания, что число пишут; не пишет ни один — 1 (числа у строки нет)."""
+        return next((abs(undo(h, i)) for _c, t, h in d['lang'][source] if any(n == i for n, _plus in _slots(t)[0])), 1.0)
+
     for d in descs:
         for k, (_, tmpl, _) in enumerate(d['lang'].get(source) or ()):
             marks, skel = _slots(tmpl)
@@ -685,24 +703,23 @@ def stat_reader(descs, source='en'):
             if not ok:
                 continue
             conds, _, handlers = d['lang'][source][k]
-            out = []
+            out, got = [], {}
             for i, sid in enumerate(d['ids']):
                 if i in shown:
-                    v = float(shown[i])
-                    for name, n in handlers:
-                        base = re.sub(r'_\d?dp(_if_required)?$', '', name)
-                        if n == i + 1 and base in UNDO:
-                            v *= UNDO[base]
+                    k_ = undo(handlers, i)
+                    v = float(shown[i]) * k_
+                    said = float(shown[i]) if k_ > 0 else -float(shown[i])
                 else:
                     try:
                         v = float(conds[i]) if i < len(conds) and conds[i] not in ('#', '') and '|' not in conds[i] \
                             and not conds[i].startswith('!') else None
                     except ValueError:
                         v = None
+                    said = round(v / unit(d, i), 4) if v is not None else None
                 if v is not None:
-                    out.append((sid, int(v) if v == int(v) else round(v, 4)))
+                    got[sid] = v
+                    out.append((sid, int(said) if said == int(said) else said))
             # вариант описания подходит, только когда значения проходят его условия (у «increased» и «reduced» — свои)
-            got = dict(out)
             if all(_cond_ok(c, got.get(d['ids'][i])) for i, c in enumerate(conds) if i < len(d['ids'])):
                 return out
         return None
@@ -710,8 +727,8 @@ def stat_reader(descs, source='en'):
 
 
 def node_values(raw, read):
-    """Что даёт каждый узел числами игры: ({id: [[код свойства, значение]]}, {id: [свойства, которых описания не
-    знают]}). Свойство читается целиком, а нет — по строкам (как page_stats)."""
+    """Что даёт каждый узел числами по кодам свойств (stat_reader): ({id: [[код свойства, значение]]}, {id: [свойства,
+    которых описания не знают]}). Свойство читается целиком, а нет — по строкам (как page_stats)."""
     out, odd = {}, {}
     for nid, items in raw.items():
         got = []

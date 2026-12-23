@@ -55,6 +55,7 @@ import time
 from pathlib import Path
 
 import ascendancy
+import basepick
 import buildstage
 import coins
 import core
@@ -72,7 +73,7 @@ from i18n import tr
 RE_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,39}')
 MAX_NAME = 60        # длина названия этапа
 MAX_STAGES = 40      # этапов в одном билде
-MAX_STATS = 60       # статов в списке этапа
+MAX_STATS = 120      # статов в списке этапа — все три группы вместе (в одной — до 60: planguard.STAT_GROUPS)
 MIN_BASES = 10       # род баз, у которого в игре меньше стольких баз, в выбор не идёт
 KEEP_BACKUPS = 20    # сколько прежних версий файла хранить
 SECTIONS = ('title', 'hero', 'statDefs', 'slots', 'stages', 'goals')    # разделы файла билда, которые правит страница
@@ -237,8 +238,10 @@ def stat_parts(cat, sid, lang='ru'):
     def lines(ids):
         want, out = set(ids or ()), []
         for key, shapes in texts.items():
-            if shapes and want.issuperset(key.split()) and shapes[0] not in out:
-                out.append(shapes[0])
+            if shapes and want.issuperset(key.split()):
+                text = gamedata.spelling(cat, lang, key) or shapes[0]      # «меньше — лучше» — уменьшением
+                if text not in out:
+                    out.append(text)
         return out
 
     def keys(ids):
@@ -361,10 +364,9 @@ def gem_facts(cat, lang='ru'):
         return {}
     names = (((cat.get('lang') or {}).get(lang) or {}).get('bases')) or {}
     givers = {}
-    for b in (cat.get('bases') or {}).values():
-        for key in b.get('grants') or ():
-            own = names.get(b.get('name'))
-            givers.setdefault(key, set()).add('%s (%s)' % (own, b['name']) if own else b.get('name'))
+    for en, recs in gamedata.fact_index(cat)['bases'].items():
+        for key in {k for b in basepick.falling(recs) for k in b.get('grants') or ()}:
+            givers.setdefault(key, set()).add('%s (%s)' % (names[en], en) if names.get(en) else en)
     out = {}
     sockets = (((cat.get('rules') or {}).get('gemSockets')) or {}).get('level') or {}
     uniques_by_skill = {}
@@ -439,6 +441,9 @@ def class_bases(cat, lang='ru'):
         if (b['class'], title) in seen:
             continue
         seen.add((b['class'], title))
+        # так зовут несколько баз класса — строка о той, что падает
+        b = basepick.falling([x for _i, x in basepick.rows(cat, b['name']) if x.get('class') == b['class']
+                              and 'demigods' not in (x.get('tags') or ())])[0]
         kinds_ = gamedata.ARMOUR_KINDS & set(b.get('tags') or ())
         gear = '%s %s' % (b['class'], next(iter(kinds_))) if len(kinds_) == 1 else b['class']
         row = {'name': title, 'gear': gear, 'level': b.get('level') or 1, 'icon': b.get('icon')}

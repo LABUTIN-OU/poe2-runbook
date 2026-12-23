@@ -36,6 +36,7 @@ ROUND; правило качества — из каталога (flasks.rules: 
 """
 import math
 
+import basepick
 import itemstats
 
 KINDS = {'LifeFlask': 'life', 'ManaFlask': 'mana', 'UtilityFlask': 'charm'}
@@ -54,12 +55,12 @@ CHARGES_FLAT = 'local_extra_max_charges'
 USED_INC = 'local_charges_used_+%'
 GAIN_INC = 'local_charges_added_+%'
 ON_KILL = 'local_%_chance_to_gain_flask_charge_on_kill'
-PER_MINUTE = 'local_flask_gain_X_charges_every_minute'      # игра пишет его в секунду: «Получает зарядов в секунду: 0.25»
+PER_SECOND = 'local_flask_gain_X_charges_every_minute'      # число — в секунду, как в строке: «Получает зарядов в секунду: 0.25»
 DURATION = 'local_charm_duration_+%'
 GUARD = 'charm_gain_X_guard_for_duration'
 CHARM_LIFE = 'charm_recover_X_life_when_used'
 CHARM_MANA = 'charm_recover_X_mana_when_used'
-KNOWN = ({SPEED, INSTANT_PART, INSTANT_ALL, MINIONS, CHARGES_INC, CHARGES_FLAT, USED_INC, GAIN_INC, ON_KILL, PER_MINUTE,
+KNOWN = ({SPEED, INSTANT_PART, INSTANT_ALL, MINIONS, CHARGES_INC, CHARGES_FLAT, USED_INC, GAIN_INC, ON_KILL, PER_SECOND,
           DURATION, GUARD, CHARM_LIFE, CHARM_MANA}
          | {s for v in AMOUNT.values() for s in v} | set(LOW.values()) | set(COST.values()))
 # Как игра округляет числа подсказки: floor — вниз до целого, round — до ближайшего целого (половина — вверх), None — не
@@ -95,7 +96,7 @@ def find_base(cat, base):
     """Запись базы каталога: запись как есть, или по английскому названию. Нет — None."""
     if isinstance(base, dict):
         return base
-    return next((b for b in ((cat or {}).get('bases') or {}).values() if b.get('name') == base), None)
+    return basepick.named(cat, base)
 
 
 def rule(cat, key):
@@ -106,31 +107,24 @@ def rule(cat, key):
 
 def item_stats(cat, item):
     """Свойства игры на предмете из строк его свойств: ({свойство игры: число}, [ключ строки], ключ строки «когда
-    срабатывает» или None). Строка находит свой ключ по слою языка клиента (itemstats.line_index; у опознанного семейства —
-    его строки); написание «уменьшение» даёт число с минусом; строка без числа («Мгновенное восстановление») — 1.
-    «Получает зарядов в секунду: 0.25» — свойство игры в минуту: число × 60."""
-    idx = itemstats.line_index(cat, item.get('lang'))
+    срабатывает» или None). Строка находит свой ключ по слою языка клиента (itemstats.read_line; у опознанного семейства —
+    его строки); написание «уменьшение» даёт число с минусом; строка без числа («Мгновенное восстановление») — 1. Числа —
+    те, что пишет строка («Получает зарядов в секунду: 0.25» — 0.25): в тех же единицах, что ступени каталога."""
     out, keys, when = {}, [], None
     for m in item.get('mods') or ():
         fam = ((cat.get('mods') or {}).get(m.get('fam')) or {}) if m.get('fam') else {}
         allowed = set(fam.get('lines') or ()) or None
         for shape, values in zip(m.get('shapes') or (), m.get('values') or ()):
-            cands = idx.get(itemstats.norm(shape))
-            if not cands:
+            got = itemstats.read_line(cat, item.get('lang'), shape, values, allowed)
+            if got is None:
                 continue
-            key, sign = itemstats._pick(cands, allowed, {}, set())
-            if itemstats.RE_MINUS.match(shape):
-                sign = -sign
+            key, nums, _sign = got
             keys.append(key)
             if m.get('kind') == 'implicit' and when is None:
                 when = key
-            ids = key.split()
-            for n, sid in enumerate(ids):
-                v = values[n] if n < len(values) else (1 if not values else 0)
-                v = sign * v if values else v
-                if sid == PER_MINUTE and values:
-                    v = v * 60
-                out[sid] = _num(out.get(sid, 0) + v)
+            bare = all(v is None for v in nums)
+            for sid, v in zip(key.split(), nums):
+                out[sid] = _num(out.get(sid, 0) + (v if v is not None else 1 if bare else 0))
     return out, keys, when
 
 
@@ -208,8 +202,8 @@ def of_base(cat, base, stats=None, quality=0, keys=None, when=None):
     for name, sid in (('gain', GAIN_INC), ('onKill', ON_KILL)):
         if get(sid):
             out[name] = get(sid)
-    if get(PER_MINUTE):
-        out['chargesPerSec'] = _num(round(get(PER_MINUTE) / 60.0, 2))
+    if get(PER_SECOND):
+        out['chargesPerSec'] = _num(get(PER_SECOND))
     lost = [k for k in (keys if keys is not None else ()) if not set(k.split()) & KNOWN and k != when]
     if keys is None:
         lost = sorted(s for s in st if s not in KNOWN)

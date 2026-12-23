@@ -98,21 +98,17 @@ def item_stats(cat, item):
     out, lost = {}, []
     if not item:
         return out, lost
-    idx = itemstats.line_index(cat, item.get('lang'))
     by_id, layers = itemstats.stat_index(cat), itemstats.layer_index(cat)
 
     def line(shape, text, values, allowed=None):
-        cands = idx.get(itemstats.norm(shape))
-        if not cands:
+        got = itemstats.read_line(cat, item.get('lang'), shape, values, allowed, by_id, set(), layers)
+        if got is None:
             lost.append(text)
             return
-        key, sign = itemstats._pick(cands, allowed, by_id, set(), layers)
-        if itemstats.RE_MINUS.match(shape):
-            sign = -sign
-        for n, sid in enumerate(key.split()):
-            if sid.startswith('local_') or n >= len(values):
+        for sid, v in zip(got[0].split(), got[1]):
+            if sid.startswith('local_') or v is None:
                 continue
-            out[sid] = out.get(sid, 0) + sign * values[n]
+            out[sid] = out.get(sid, 0) + v
 
     for m in item.get('mods') or []:
         fam = (cat.get('mods') or {}).get(m.get('fam')) if m.get('fam') else None

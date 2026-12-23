@@ -73,6 +73,10 @@ HARMONY_CHAOS = coin('Внутренняя гармония', ['22% от пол�
                      '+9% к сопротивлению хаосу')
 MERCY_LIFE = coin('No Mercy', ['9% увеличение силы накладываемого вами яда за каждую имеющуюся у вас тень'],
                   '5% увеличение максимума здоровья')
+HARMONY_DEX = coin('Внутренняя гармония', ['22% от получаемого урона берется сначала из маны вместо здоровья'], '+19 к ловкости')
+SMITH_CHAOS = coin("Smith's Masterwork", ['64% увеличение энергетического щита от надетого нательного доспеха'], '+5% к сопротивлению хаосу')
+LUCKY_ID = 'physical_damage_is_lucky'
+LUCKY = coin('Weapon Mastery: Conviction', ['Физический урон от ударов удачлив'], '+12 к силе')
 PLAN_CHAOS = coin('A Solid Plan', ['35% увеличение эффективности удержания ресурсов умениями'], '+11% к сопротивлению хаосу')
 
 
@@ -280,6 +284,14 @@ class AppCoinTest(unittest.TestCase):
             self.fail('у плана нет места «Монеты»')
         return app
 
+    def start_with(self, lst):
+        """Программа с планом без целей-монет, где список монет — lst."""
+        doc = json.loads(self.plan.read_text(encoding='utf-8'))
+        doc['stages'][0]['slotStats'][coins.ID] = lst
+        doc['goals'] = [g for g in doc['goals'] if g.get('slot') != coins.ID]
+        self.plan.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        return self.start()
+
     def copy(self, app, text, ts):
         self.assertTrue(app.take_copy(text, ts=ts))
         t0 = time.time()
@@ -343,6 +355,44 @@ class AppCoinTest(unittest.TestCase):
         with app.cond:
             self.assertTrue(app.wear({'forget': 'coins/2'}))
         self.assertNotIn('coins/2', app.run.worn)
+
+    def test_weaker_of_two_coins_outside_the_plan(self):
+        """Обе ячейки — монеты не из плана: окно сразу предлагает ту, где монета слабее, а не первую по номеру. Раньше монета
+        лучше второй и хуже первой получала «ПРОДАТЬ» (слово автора 2026-12-22: «всегда говорит что все плохие»)."""
+        app = self.start()
+        for n, (text, ts) in enumerate(((PLAN_CHAOS, 100.0), (HARMONY_DEX, 200.0)), 1):
+            self.assertEqual(self.copy(app, text, ts)['pick'], 'coin:%d' % n)
+            with app.cond:
+                self.assertTrue(app.wear({'row': 'coin:%d' % n}))
+        cp = self.copy(app, SMITH_CHAOS, 300.0)
+        rows = {r['row']: r['answer']['kind'] for r in cp['rows']}
+        self.assertEqual(rows, {'coin:1': 'sell', 'coin:2': 'wear'})
+        self.assertEqual((cp['pick'], cp['answer']['kind'], cp['answer']['why']), ('coin:2', 'wear', 'лучше надетой'))
+
+    def test_property_without_a_number(self):
+        """«Физический урон от ударов удачлив» — свойство без числа: стоит в списке монет — считается (на монете есть или
+        нет), в строке ответа — пометка flag (страница рисует стрелку, а не «нет → 1»)."""
+        cat = need_coins(self)
+        self.assertTrue(gamedata.is_flag(cat, LUCKY_ID))
+        self.assertFalse(gamedata.is_flag(cat, 'attack_damage_+%'))
+        app = self.start_with({'order': [LUCKY_ID], 'sum': ['res_chaos'], 'tie': []})
+        cp = self.copy(app, LUCKY, 100.0)
+        self.assertEqual((cp['pick'], cp['answer']['kind'], cp['answer']['why']), ('coin:1', 'wear', 'в пустую ячейку 1'))
+        line = next(l for l in cp['rows'][0]['st']['lines'] if l['id'] == LUCKY_ID)
+        self.assertEqual((line['now'], line['new'], line['d'], line.get('flag'), line['group']), (0, 1, 1.0, True, 'order'))
+        self.assertTrue(self.wear(app))
+        # карточка ячейки: у надетой монеты та же пометка (страница рисует галочку вместо «1 · сейчас до 1»)
+        with app.cond:
+            tile = app.view(bosses=False)['coins']['tiles'][0]
+        self.assertEqual([(l['id'], l['value'], l.get('flag')) for l in tile['item']['lines']], [(LUCKY_ID, 1, True)])
+        # монета с числом из «складываются» против удачливого урона из «решают по порядку» — хуже
+        with app.cond:
+            app.copy_pick = None
+        cp = self.copy(app, PLAN_CHAOS, 200.0)
+        row = next(r for r in cp['rows'] if r['row'] == 'coin:1')
+        self.assertEqual((row['answer']['kind'], [l['id'] for l in row['st']['lines']][:1]), ('sell', [LUCKY_ID]))
+        # в паспорте вещи — единица; строку с числом правка не трогает
+        self.assertEqual(itemstats.number(itemstats.passport(app.catalog, itemcopy.identify(app.catalog, itemcopy.parse(LUCKY))), LUCKY_ID), 1)
 
     def test_craft_does_not_see_coins(self):
         app = self.start()

@@ -58,7 +58,15 @@ Area)». Причина: когда страница в фокусе, брауз
     свойства игры, в «Своих статах» нет (пустой раздел говорит, зачем он), в списках этапов они названы строками игры;
     (б) свойство выбрано в общий список этапа (в выдаче — группы «псевдо — суммы свойств игры» и «свойства игры») —
     в файле его id в списке и никакой записи своего стата; (в) свой стат заведён полем раздела и получил вторую строку —
-    в файле запись «own_…» с двумя строками.
+    в файле запись «own_…» с двумя строками;
+  * запись и связь (22.12.2026: план записан, а «Сохранить» горит): после записи странице нечего спрашивать у программы —
+    чтение плана срывается, а «Сохранить» погасла и следующая правка записывается; ответ на запись потерян по дороге —
+    страница повторяет запись, программа узнаёт повтор и второй раз не пишет;
+  * правки, сделанные, пока программа записывает план (стрелка, выбор из списка, своё название с Enter, название, которое ещё
+    набирают, новый период слота), остаются на странице: «Сохранить» горит, следующая запись их записывает; курсор,
+    поставленный в поле в это время, из него не уходит, а что записанное изменило на других вкладках, страница уже знает;
+  * «Сохранить» и сразу «Игра»: уход после записи, без отказа — и когда она кончилась раньше, чем ответили на вопрос; Esc,
+    нажатый, пока записывают по этому вопросу, оставляет в редакторе; правку вернули, пока шла запись, — вопрос после неё.
 
 Итог — строка на случай и «верно N из M»; код выхода 0 — всё верно, 1 — есть ошибки, 2 — проверка не прошла
 (сервер, браузер, на странице не нашлось нужной цели)."""
@@ -90,6 +98,26 @@ MORE_KEYS = ['foci_mod_all_spell_damage_+%_final', 'staff_mod_all_spell_damage_+
 MORE_NOTE = 'увеличение складывается, «больше» умножает итог'
 # страница — по-русски (язык страницы помнит браузер): тексты замечаний сверяются как есть
 RU_PAGE = "try { localStorage.setItem('lang', 'ru'); } catch (e) { }"
+SAVED, UNSAVED = 'сохранено: ', 'есть несохранённые правки'     # слова страницы внизу: запись прошла; есть что записать
+# Связь страницы с программой — в руках проверки (Editor.net). Запрос плана доходит до программы и выполняется, а страница видит:
+# cut — чтение плана сорвалось; deaf — проверка несохранённых правок сорвалась; lose — ответ на запись потерян (столько раз);
+# hold — ответ на запись задержан до go(). Срыв — как у браузера: fetch отклонён с TypeError. Счёт: reads — чтений, posts —
+# записей, got — на сколько из них программа ответила, checks — на сколько проверок правок.
+NET = '''(opt => {
+  const real = window.fetch.bind(window), lost = () => Promise.reject(new TypeError('Failed to fetch'));
+  const N = window.__net = Object.assign({reads: 0, posts: 0, got: 0, checks: 0, wait: [], go: () => { N.hold = false; N.wait.splice(0).forEach(f => f()); }}, opt);
+  window.fetch = (url, o) => {
+    if (String(url).includes('/api/check')) return N.deaf ? lost() : real(url, o).then(r => { N.checks++; return r; });
+    if (!String(url).includes('/api/build')) return real(url, o);
+    if (!o || o.method !== 'POST') { N.reads++; return N.cut ? lost() : real(url, o); }
+    N.posts++;
+    return real(url, o).then(r => r.clone().text().then(() => {
+      N.got++;
+      if (N.lose > 0) { N.lose--; return lost(); }
+      return N.hold ? new Promise(done => N.wait.push(() => done(r))) : r;
+    }));
+  };
+})(%s)'''
 
 
 def J(v):
@@ -232,31 +260,49 @@ class Editor:
             ': x.classList.contains("pk-dead") ? ["dead", x.firstChild ? x.firstChild.textContent : "", tags(x)] '
             ': ["note", x.textContent]); })()' % P(pick)) or []
 
-    def written(self):
-        """«Сохранить» и цели записанного файла билда; нечего сохранять — None; программа отказала — её слова. Ответа нет
-        20 секунд — слова с его следом (trace).
+    def net(self, **opt):
+        """Связь этой страницы с программой — в руках проверки, до следующего открытия страницы (NET)."""
+        self.dt.js(NET % J(opt))
 
-        Конец записи — ответ программы на запрос /api/build: его запись в журнале ресурсов страницы (Resource Timing)
-        появляется, когда ответ пришёл, а программа отвечает, записав файлы плана. Погасшая кнопка концом записи не
-        считается: страница гасит её сразу по нажатию, ещё до ответа, и на занятой машине файл, прочитанный по ней, бывал
-        прежним (2026-12-17: случайные 40 из 41 — «записано []» у мета-умения, «Жезлы» вместо выбранного уникального).
-        Других запросов /api/build, пока ждём, страница не шлёт: перечитывает план она только после ответа. Журнал
-        ресурсов перед нажатием очищается — переполненный новых записей не принимает."""
+    def goals(self):
+        """Цели записанного файла билда."""
+        return json.loads((self.plan_dir / 'build.json').read_text(encoding='utf-8'))['goals']
+
+    def bar(self):
+        """Полоса внизу: (горит ли «Сохранить», слова, отказ ли это)."""
+        return self.dt.js('(() => { const m = %s; return [!%s.disabled, m.textContent, m.classList.contains("bad")]; })()' % (Q('#msg'), Q('#save')))
+
+    def said(self):
+        """Ждать, чем кончилась начатая запись: полоса внизу, когда страница написала «сохранено: …» или отказ; ни того ни
+        другого 20 секунд — None."""
+        for _ in range(80):
+            self.dt.pump(0.25)
+            state = self.bar()
+            if state[2] or state[1].startswith(SAVED):
+                return state
+        return None
+
+    def written(self):
+        """«Сохранить» и цели записанного файла билда; нечего сохранять — None; программа отказала — её слова. План записан, а
+        «Сохранить» горит, или слов о записи нет 20 секунд — так и сказано, со следом записи (trace).
+
+        Конец записи — слова страницы «сохранено: …»: их она пишет по ответу программы, а программа отвечает, записав файлы
+        плана. Погасшая кнопка концом записи не считается: страница гасит её сразу по нажатию, ещё до ответа, и на занятой
+        машине файл, прочитанный по ней, бывал прежним (2026-12-17: случайные 40 из 41 — «записано []» у мета-умения, «Жезлы»
+        вместо выбранного уникального). Правок после нажатия здесь нет — значит, кнопка обязана погаснуть (22.12.2026: план
+        записан, а она горит). Журнал ресурсов перед нажатием очищается — переполненный новых записей не принимает."""
         dt = self.dt
         if dt.js('%s.disabled' % Q('#save')):
             return None
         dt.js('performance.clearResourceTimings()')
         t0 = dt.js('performance.now()')
         self.click(Q('#save'))
-        answered = 'performance.getEntriesByType("resource").some(e => e.name.includes("/api/build") && e.responseEnd > 0)'
-        for _ in range(80):
-            dt.pump(0.25)
-            done, bad, said, back = dt.js('(() => { const m = %s; return [%s.disabled, m.classList.contains("bad"), m.textContent, %s]; })()' % (Q('#msg'), Q('#save'), answered))
-            if bad:
-                return said
-            if done and back:
-                return json.loads((self.plan_dir / 'build.json').read_text(encoding='utf-8'))['goals']
-        return 'ответа на «Сохранить» нет · ' + self.trace(t0)
+        end = self.said()
+        if end is None:
+            return 'ответа на «Сохранить» нет · ' + self.trace(t0)
+        if end[2]:
+            return end[1]
+        return 'записано, а «Сохранить» горит · ' + self.trace(t0) if end[0] else self.goals()
 
     def trace(self, t0=None):
         """След записи, на которую страница не дождалась ответа: запросы /api/build со времени нажатия (t0 — по часам
@@ -312,7 +358,8 @@ class Editor:
 
 
 def run(ed, say, only=None):
-    """Все случаи (only='lich' — только случаи плана как у лича, задание 3; only='coins' — только новая монета Просперо).
+    """Все случаи (only='lich' — только случаи плана как у лича, задание 3; only='coins' — только новая монета Просперо;
+    only='saving' — только запись и связь с программой).
     say(название случая, верно ли, подробности)."""
     dt = ed.dt
 
@@ -775,6 +822,387 @@ def run(ed, say, only=None):
         goals = ed.written()
         wrote = next((g.get('need') for g in goals if g['id'] == gid), None) if isinstance(goals, list) else goals
         say(name, wrote == target[0], 'набрано %r (шаг %r) · сразу «Сохранить» · записано %r' % (target[1][:5], target[0], wrote))
+
+    def rename(pick, text, end='Enter'):
+        """Набрать в поле названия text; end — клавиша, которой ввод закончен (None — курсор остаётся в поле)."""
+        ed.click(P(pick))
+        dt.pump(0.2)
+        ed.type(text)
+        dt.pump(0.2)
+        if end:
+            ed.key(end)
+            dt.pump(0.5)
+
+    def title_of(goals, pick):
+        """Название цели поля pick в записанных целях; записи не вышло — чем она кончилась."""
+        return next((g.get('title') for g in goals if g['id'] == pick.split(':', 1)[1]), None) if isinstance(goals, list) else goals
+
+    def copies():
+        """Копии прежних версий файла билда — по одной на каждую запись; старые программа убирает, поэтому считают новые имена."""
+        return {p.name for p in (ed.plan_dir.parent.parent / 'backup' / 'plans' / ed.plan_dir.name).glob('build.build-*')}
+
+    def answered(n=1):
+        """Ждать, пока программа ответит на n записей этой страницы (ответ задержан — страница его ещё не видела)."""
+        for _ in range(240):
+            if dt.js('window.__net.got') >= n:
+                return
+            dt.pump(0.25)
+        raise RuntimeError('программа не ответила на запись')
+
+    def cut_read_case(name):
+        """План записан, а читать его у программы странице больше нельзя: связь срывается. Записанное она знает из ответа на
+        запись — «Сохранить» погасла, следующую правку программа принимает. Раньше страница перечитывала план отдельным
+        запросом: он сорвался (22.12.2026) — «сохранено», «Сохранить» горит, а следующая запись отклонена."""
+        ed.open('gems')
+        pick = support()
+        ed.net(cut=True)
+        got = []
+        for text in ('мой камень', 'другой камень'):
+            rename(pick, text)
+            got.append(title_of(ed.written(), pick))
+        say(name, got == ['мой камень', 'другой камень'], 'записано: сначала %r, потом %r' % tuple(got))
+
+    def lost_answer_case(name):
+        """Ответ на запись потерян по дороге: план записан, страница этого не знает и повторяет. Программа узнаёт повтор:
+        второй раз не пишет, отвечает «записано» — и следующую правку принимает. Раньше — «не сохранено: нет связи с
+        программой», а следующая запись отклонена."""
+        ed.open('gems')
+        pick = support()
+        ed.net(lose=1)
+        was = copies()
+        rename(pick, 'мой камень')
+        first = title_of(ed.written(), pick)
+        posts, wrote = dt.js('window.__net.posts'), len(copies() - was)
+        rename(pick, 'другой камень')
+        then = title_of(ed.written(), pick)
+        say(name, (first, posts, wrote, then) == ('мой камень', 2, 1, 'другой камень'),
+            'записано %r · запросов записи %d, файл записан раз: %d · следующая правка: %r' % (first, posts, wrote, then))
+
+    def two_supports():
+        """Раскрыть карточку умения из камня, у которого есть сосед ниже и два названных камня поддержки: (стрелка «Ниже», поле
+        его шага, поля камней)."""
+        for i in range(dt.js('document.querySelectorAll("#app [data-more]").length')):
+            more = dt.js('document.querySelectorAll("#app [data-more]")[%d].dataset.more' % i)
+            ed.click(Q('[data-more=%s]' % J(more)))
+            dt.pump(0.2)
+            sups = [p for p, v in ed.names('nu') if v.strip()]
+            down, need = Q('#app [data-mv=%s]' % J(more + ':1')), Q('#app select[data-id=%s][data-f="need"]' % J(more))
+            if len(sups) > 1 and dt.js('(() => { const b = %s; return !!b && !b.disabled && !!%s; })()' % (down, need)):
+                return down, need, sups
+            ed.click(Q('[data-more=%s]' % J(more)))
+            dt.pump(0.1)
+        raise LookupError('в плане нет умения с двумя камнями поддержки и соседом ниже')
+
+    def while_saving_case(name):
+        """Правки, сделанные, пока программа записывает план: стрелка умения, шаг из списка, своё название с Enter и название,
+        которое ещё набирают. Ответ пришёл — они на странице, курсор в поле, внизу «сохранено: … · есть несохранённые
+        правки»; следующая запись их записывает. Раньше их молча стирал план, перечитанный после записи."""
+        ed.open('gems')
+        down, need, (one, two) = (lambda d, n, s: (d, n, s[:2]))(*two_supports())
+        gid = dt.js('%s.dataset.id' % need)
+        order = lambda: [p.split(':', 1)[1] for p, _ in ed.names('ns')]      # noqa: E731
+        now = lambda: (order(), dt.js('%s.value' % need), dict(ed.names('nu')).get(one), dict(ed.names('nu')).get(two))     # noqa: E731
+        rename(one, 'мой камень')
+        ed.net(hold=True)
+        ed.click(Q('#save'))
+        answered()
+        was = order()
+        mate = was[was.index(gid) + 1]
+        ed.click(down)
+        dt.pump(0.4)
+        step = dt.js('(() => { const s = %s, o = [...s.options].map(x => x.value).filter(v => v && v !== s.value); s.value = o[0]; '
+                     's.dispatchEvent(new Event("change", {bubbles: true})); return o[0]; })()' % need)
+        dt.pump(0.4)
+        rename(two, 'второй камень')
+        rename(one, 'третий', end=None)
+        want = now()
+        wait = dt.js('%s.disabled && %s.disabled' % (Q('#save'), Q('#reset')))
+        dt.js('window.__net.go()')
+        end = ed.said()
+        got, inside, first = now(), ed.look(one)['inField'], ed.goals()
+        ed.key('Enter')
+        dt.pump(0.5)
+        goals = ed.written()
+        lower = lambda ids: ids.index(mate) < ids.index(gid)     # noqa: E731
+        wrote = goals
+        if isinstance(goals, list):
+            wrote = (lower([g['id'] for g in goals]), next(g.get('need') for g in goals if g['id'] == gid), title_of(goals, one), title_of(goals, two))
+        done = (True, step, 'третий', 'второй камень')
+        ok = (not lower(was) and (lower(want[0]),) + want[1:] == done and got == want and inside and wait and bool(end) and end[0]
+              and not end[2] and end[1].endswith(UNSAVED) and title_of(first, one) == 'мой камень' and wrote == done)
+        say(name, ok, 'кнопки %s · внизу %r · правки на странице: %s, курсор %s · в файле сначала %r · следующая запись: %s' % (
+            'ждут' if wait else 'НЕ ждут', end, 'все на месте' if got == want else 'БЫЛИ %r, СТАЛИ %r' % (want, got), 'в поле' if inside else 'ВНЕ поля',
+            title_of(first, one), 'все правки' if wrote == done else 'НЕ ВСЕ: %r' % (wrote,)))
+
+    def cursor_while_saving_case(name, version=False):
+        """Курсор, поставленный в поле, пока программа записывает план, остаётся в нём, когда ответ пришёл: набранное дальше
+        ложится в это поле. Раньше страница перерисовывалась, название этапа уходило из-под курсора, и буквы пропадали.
+        version — поле названия версии восхождения: точка «есть несохранённое» у её вкладки гаснет и без перерисовки."""
+        sel = '#app input[data-tname]' if version else '#app input[data-name="0"]'
+        ed.open('tree' if version else 'stages', ready=sel)
+        kind = Q('[data-tkind="ascendancy"]')
+        for _ in range(20 if version else 0):       # дерево ещё дорисовывается — нажатие могло прийтись на прежнюю кнопку
+            ed.click(kind)
+            dt.pump(0.5)
+            if dt.js('%s.classList.contains("on")' % kind):
+                break
+        field, dot = Q(sel), lambda: dt.js('!!%s' % Q('#app .vtab.on .mdot'))
+        ed.click(field)
+        dt.pump(0.2)
+        ed.type('Ъ')
+        ed.key('Tab')
+        dt.pump(0.4)
+        ed.net(hold=True)
+        lit = dot()
+        ed.click(Q('#save'))
+        answered()
+        ed.click(field)
+        dt.pump(0.2)
+        was = dt.js('%s.value' % field)
+        dt.js('window.__net.go()')
+        end, left = ed.said(), dot()
+        ed.type('Ы')
+        ed.key('Tab')
+        dt.pump(0.4)
+        got = dt.js('%s.value' % field)
+        wrote = ed.written()
+        if isinstance(wrote, list):
+            raw = json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))
+            wrote = [x['name'] for x in (raw['ascendancy']['phases'] if version else raw['stages'])]
+        ok = (bool(end) and not end[0] and end[1].startswith(SAVED) and got != was and got.replace('Ы', '', 1) == was
+              and got in wrote and (lit, left) == (version, False))
+        say(name, ok, 'внизу %r · в поле было %r, набрали «Ы»: %r · записано %r%s' % (
+            end, was, got, wrote, ' · точка у вкладки: до записи %s, после — %s' % ('есть' if lit else 'НЕТ', 'ЕСТЬ' if left else 'нет') if version else ''))
+
+    def period_while_saving_case(name):
+        """Период слота, заведённый, пока программа записывает план, остаётся на странице: предмета в нём ещё нет, и в плане
+        его нет — знает о нём только страница. Раньше его стирал план, перечитанный после записи."""
+        ed.open('items')
+        ed.click(Q('[data-smore="weapon"]'))
+        dt.pump(0.3)
+        choose = lambda sel: dt.js('(() => { const s = %s, o = [...s.options].map(x => x.value).filter(v => v && v !== "-" && v !== s.value); '      # noqa: E731
+                                   's.value = o[5]; s.dispatchEvent(new Event("change", {bubbles: true})); return o[5]; })()' % Q(sel))
+        periods = lambda: dt.js('[...document.querySelectorAll(%s)].map(x => x.dataset.cur)' % J('#app select[data-wfrom^="weapon|"]'))      # noqa: E731
+        choose('#app select[data-id][data-f="need"]')
+        dt.pump(0.4)
+        ed.net(hold=True)
+        ed.click(Q('#save'))
+        answered()
+        was, step = periods(), choose('#app select[data-wadd="weapon"]')
+        dt.pump(0.4)
+        want = periods()
+        dt.js('window.__net.go()')
+        end, got = ed.said(), periods()
+        for tab in ('gems', 'items'):        # вкладка нарисована заново
+            ed.click(Q('[data-tab="%s"]' % tab))
+            dt.pump(0.4)
+        then = periods()
+        ok = (step not in was and sorted(want) == sorted(was + [step]) and got == want and then == want and bool(end)
+              and end[1].startswith(SAVED))
+        say(name, ok, 'внизу %r · периоды «Оружия»: были %r, заведён с шага %r · после записи %r · вкладка открыта заново: %r' % (
+            end, was, step, got, then))
+
+    def known_after_saving_case(name):
+        """Записано, а страница под курсором не перерисована: что записанное изменило на других вкладках, она уже знает из
+        ответа на запись, а замечания проверки пересчитаны. В «Оружии», с середины плана, выбран посох: на «Умениях» —
+        умение, которое он даёт, у «Второй руки» — до какого шага её носят, на «Билде» — сколько замечаний. Верно — как на
+        той же странице, открытой заново."""
+        text, bom = buildplan.read_text(ed.orig / 'build.json')
+        late = {'id': 'weapon-late', 'slot': 'weapon', 'use': 'utzaal', 'need': 'utzaal', 'title': 'Жезлы (Wand)'}
+        made = buildplan.render_sections(text, {'goals': json.loads(text)['goals'] + [late]})
+        ed.leave()
+        ed.restore()
+        (ed.plan_dir / 'build.json').write_bytes(('\ufeff' if bom else '').encode('utf-8') + made.encode('utf-8'))
+        for _ in range(80):
+            v = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
+            if any(g.get('id') == late['id'] for g in v.get('goals') or ()):
+                break
+            time.sleep(0.25)
+        else:
+            raise RuntimeError('программа не перечла план с периодом оружия')
+
+        def opened():
+            ed.open('items', restore=False)
+            for slot in ('weapon', 'offhand'):
+                ed.click(Q('[data-smore="%s"]' % slot))
+                dt.pump(0.3)
+
+        opened()
+        ends = lambda: dt.js('[...document.querySelectorAll(%s)].map(x => (x.parentElement.querySelector(".wend") || {}).textContent || "")'      # noqa: E731
+                             % J('#app select[data-wfrom^="offhand|"]'))
+        given = lambda: dt.js('[...document.querySelectorAll("#app .nw-ro[data-sk]")].map(x => x.dataset.sk)')      # noqa: E731
+        count = lambda: dt.js('parseInt(%s.textContent) || 0' % Q('[data-tab="build"] .cnt'))      # noqa: E731
+
+        def known():
+            seen = []
+            for tab, look in (('gems', given), ('items', ends)):
+                ed.click(Q('[data-tab="%s"]' % tab))
+                dt.pump(0.5)
+                seen.append(look())
+            return seen + [count()]
+
+        was, pick = known(), 'nb:' + late['id']
+        ed.net(hold=True, deaf=True)         # пока записи нет, узнать об этом странице неоткуда
+        ed.click(P(pick))
+        dt.pump(0.2)
+        ed.type('Пепельный посох')
+        dt.pump(0.4)
+        ed.click(ed.row(pick, 0))
+        dt.pump(0.6)
+        field = next((p for p, v in ed.names('nb') if '(Ashen Staff)' in v), None)
+        if field is None:
+            return say(name, False, 'посох не выбран: поля предметов %r' % ed.names('nb'))
+        ed.click(Q('#save'))
+        answered()
+        ed.click(P(field))
+        dt.pump(0.2)
+        dt.js('window.__net.deaf = false; window.__net.go()')
+        end, inside = ed.said(), ed.look(field)['inField']
+        for _ in range(60):          # замечания страница спрашивает у программы сама
+            dt.pump(0.25)
+            if dt.js('window.__net.checks'):
+                break
+        dt.pump(0.5)
+        now = count()                # пока вкладку не сменили: смена нарисовала бы страницу заново
+        ed.key('Escape')
+        got = known()[:2] + [now]
+        opened()
+        want = known()
+        say(name, bool(end) and not end[0] and inside and got == want and 'skill-firebolt' in got[0] and 'skill-firebolt' not in was[0],
+            'внизу %r, курсор %s · умения предметов, сроки «Второй руки», замечаний: были %r, стали %r%s' % (
+                end, 'в поле' if inside else 'ВНЕ поля', was, got, '' if got == want else ', а ВЕРНО %r' % want))
+
+    def ask_leave():
+        """«Игра» в шапке: спросил ли редактор о несохранённых правках."""
+        ed.click(Q('#hbar a[data-mode]'))
+        dt.pump(0.3)
+        return dt.js('!!%s' % Q('[data-leave="save"]'))
+
+    def landed(words):
+        """Ждать, чем кончился вопрос об уходе: (адрес страницы, слова внизу) — ушла из редактора или написала words."""
+        where = said = None
+        for _ in range(80):
+            dt.pump(0.25)
+            try:
+                where, said = dt.js('[location.pathname, (%s || {}).textContent || ""]' % Q('#msg'))
+            except Exception:       # страница как раз меняется
+                continue
+            if where != '/admin' or words in said:
+                break
+        return where, said
+
+    def leave_while_saving_case(name, late=False):
+        """«Сохранить», ещё правка и сразу «Игра»: первая запись идёт, редактор спрашивает о правках — «Сохранить» дожидается её,
+        записывает вторую и уходит. late — правок больше нет, а запись кончилась раньше, чем на вопрос ответили: записывать
+        уже нечего, «Сохранить» просто уходит. Раньше вместо ухода — отказ: «не сохранено: План изменился…» и «не сохранено:
+        нечего записывать…»."""
+        ed.open('gems')
+        one, two = two_supports()[2][:2]
+        rename(one, 'мой камень')
+        ed.net(hold=True)
+        ed.click(Q('#save'))
+        answered()
+        if not late:
+            rename(two, 'второй камень')
+        asked = ask_leave()
+        if late:
+            dt.js('window.__net.go()')
+            ed.said()
+        if asked:
+            ed.click(Q('[data-leave="save"]'))
+        dt.pump(0.3)
+        if not late:
+            dt.js('window.__net.go()')
+        where, said = landed('не сохранено')
+        wrote = [title_of(ed.goals(), p) for p in ((one,) if late else (one, two))]
+        say(name, asked and where == '/' and wrote == ['мой камень', 'второй камень'][:len(wrote)], 'вопрос о правках %s · открыта страница %r · записано %r%s' % (
+            'задан' if asked else 'НЕ задан', where, wrote, ' · ' + said if 'не сохранено' in (said or '') else ''))
+
+    def back_while_saving_case(name):
+        """Правку вернули руками, пока программа её записывает, и сразу «Игра»: на странице уже то, что было до неё, а в план
+        ляжет правка. Редактор ждёт ответа и спрашивает; «Сохранить» — и в плане то, что на странице. Раньше он уходил молча,
+        и в плане оставалась правка, которую вернули."""
+        ed.open('gems')
+        need = two_supports()[1]
+        gid, was = dt.js('[%s.dataset.id, %s.value]' % (need, need))
+        other = dt.js('[...%s.options].map(x => x.value).find(v => v && v !== %s)' % (need, J(was)))
+        choose = lambda v: dt.js('(() => { const s = %s; s.value = %s; s.dispatchEvent(new Event("change", {bubbles: true})); })()' % (need, J(v)))      # noqa: E731
+        step = lambda: next(g.get('need') or '' for g in ed.goals() if g['id'] == gid)      # noqa: E731
+        choose(other)
+        dt.pump(0.4)
+        ed.net(hold=True)
+        ed.click(Q('#save'))
+        answered()
+        first = step()
+        choose(was)
+        dt.pump(0.4)
+        early = ask_leave()
+        left = dt.js('location.pathname') != '/admin'
+        asked = False
+        if not left:
+            dt.js('window.__net.go()')
+            for _ in range(60):
+                dt.pump(0.25)
+                asked = dt.js('!!%s' % Q('[data-leave="save"]'))
+                if asked:
+                    break
+        if asked:
+            ed.click(Q('[data-leave="save"]'))
+            landed('не сохранено')
+        where = dt.js('location.pathname')
+        say(name, first == other and not early and asked and where == '/' and step() == was,
+            '%s · открыта страница %r · шаг умения: был %r, записан %r, вернули %r, в плане %r' % (
+                'спросил до ответа' if early else 'ушёл молча' if left else 'спросил после ответа' if asked else 'НЕ спросил',
+                where, was, first, was, step()))
+
+    def stay_while_saving_case(name, esc):
+        """«Игра», на вопрос о правках — «Сохранить», и, пока идёт запись, передумали (esc — вопрос закрыт клавишей) или план
+        за вопросом изменился. Редактор остаётся, а следующая правка записывается. Раньше страница уходила, как только запись
+        кончалась, и всё сделанное за это время пропадало вместе с ней."""
+        ed.open('gems')
+        down, need, (one, two) = (lambda d, n, s: (d, n, s[:2]))(*two_supports())
+        gid = dt.js('%s.dataset.id' % need)
+        place = lambda goals: [g['id'] for g in goals if g.get('kind') == 'skill'].index(gid)     # noqa: E731
+        was = place(ed.goals())
+        rename(one, 'мой камень')
+        ed.net(hold=True)
+        asked = ask_leave()
+        if asked:
+            ed.click(Q('[data-leave="save"]'))
+        answered()
+        if esc:
+            ed.key('Escape')
+        else:
+            dt.js('%s.click()' % down)
+        dt.pump(0.4)
+        closed = not dt.js('!!%s' % Q('.leave'))
+        dt.js('window.__net.go()')
+        where, said = landed(SAVED)
+        try:
+            rename(two, 'второй камень')
+            goals = ed.written()
+        except Exception:           # редактора уже нет
+            goals = None
+        where = dt.js('location.pathname')
+        wrote = (title_of(goals, one), title_of(goals, two), place(goals) > was) if isinstance(goals, list) else goals
+        say(name, asked and closed == esc and where == '/admin' and wrote == ('мой камень', 'второй камень', not esc),
+            'вопрос %s%s · открыта страница %r · внизу %r · в файле после следующей записи: %r' % (
+                'задан' if asked else 'НЕ задан', ', Esc его %s' % ('закрыл' if closed else 'НЕ закрыл') if esc else ', план за ним правили',
+                where, said, wrote))
+
+    def saving_cases():
+        cut_read_case('план записан, чтение срывается: «Сохранить» погасла')
+        lost_answer_case('ответ на запись потерян: повтор, файл записан раз')
+        while_saving_case('правки, пока идёт запись, остаются')
+        cursor_while_saving_case('курсор в поле, пока идёт запись')
+        cursor_while_saving_case('то же в названии версии: точка погасла', version=True)
+        period_while_saving_case('период, заведённый во время записи, остаётся')
+        known_after_saving_case('курсор в поле: другие вкладки знают записанное')
+        leave_while_saving_case('«Сохранить», ещё правка и «Игра»')
+        leave_while_saving_case('«Игра», а запись кончилась до ответа', late=True)
+        back_while_saving_case('правку вернули, пока шла запись, и «Игра»')
+        stay_while_saving_case('«Игра», «Сохранить» и Esc: остаёмся', esc=True)
+        stay_while_saving_case('«Игра», «Сохранить», а план правят: остаёмся', esc=False)
 
     def under(entries, group, kind):
         """Записи вида kind под заголовком group (до следующего заголовка)."""
@@ -1432,6 +1860,9 @@ def run(ed, say, only=None):
         coin_case('новая монета: строка мышью, «Сохранить»', 'mouse')
         coin_case('новая монета: стрелка и Enter, «Сохранить»', 'keys')
         return
+    if only == 'saving':
+        saving_cases()
+        return
     pick_case('камень поддержки: строка мышью', 'gems', support, 'mouse')
     pick_case('камень поддержки: стрелка и Enter', 'gems', support, 'keys')
     pick_case('умение: строка мышью', 'gems', skill, 'mouse')
@@ -1457,6 +1888,7 @@ def run(ed, say, only=None):
     action_case('«Добавить период» буквами: один период')
     save_case('буквы в списке шага и сразу «Сохранить»')
     linked_skill_case('удалено умение, которым отмечалась цель шага')
+    saving_cases()
     own_case('свой список самоцветов: свойство мышью', 'jewels', 'приспеш', 'Приспешники имеют #% увеличение урона', 'mouse',
              kind='Сапфир')
     own_case('свой список слота вещей: свойство стрелкой и Enter', 'body', 'оглуш', '# к порогу оглушения', 'keys')
@@ -1535,9 +1967,10 @@ def main(argv=None):
     ap.add_argument('--keep', action='store_true', help='не удалять пробную папку')
     ap.add_argument('--plan', help='папка плана (plan.json, маршрут, билд), на копии которого идут случаи; по умолчанию — '
                                    'первый план проекта')
-    ap.add_argument('--cases', choices=('all', 'lich', 'coins'), default='all',
+    ap.add_argument('--cases', choices=('all', 'lich', 'coins', 'saving'), default='all',
                     help='lich — только случаи плана как у лича (задание 3: свойство отдельно от стата, в который оно входит); '
-                         'coins — только новая монета Просперо (на копии плана Убийцы: --plan)')
+                         'coins — только новая монета Просперо (на копии плана Убийцы: --plan); saving — только запись и '
+                         'связь с программой')
     args = ap.parse_args(argv)
 
     project, planner = Path(args.project).resolve(), Path(args.planner).resolve()

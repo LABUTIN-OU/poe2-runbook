@@ -12,7 +12,8 @@
       остальных — правилом ведущей (build_pages: набор — таблица игры, веса — poe2db или оценка выжимки) из полей poe2db
       (выжимка каталога у 16 классов «Крафта», выжимка раздела src/mods/poe2db — fetch.py digest — у остальных), собранных
       функцией каталога build_craft (catalog/build.py) с текстами свойств его же функцией stat_texts по источникам
-      каталога (mods.json, stat_descriptions.json, dat/stat_descriptions.csd.gz). Сначала тем же путём собираются страницы
+      каталога (mods.json, stat_descriptions.json, dat/stat_descriptions.csd.gz); чья строка poe2db — решает текст игры, а
+      id выжимки — подсказка (там же: row_mod). Сначала тем же путём собираются страницы
       самого каталога (с его базами и семействами, как в build): не равны его craft.json — стоп (путь сборки раздела
       другой, чем у каталога); страницы «Крафта» раздела выходят равными craft.json — числа раздела и программы одни;
   сущности и сплавы страниц — таблица игры (правило ведущей 17.12.2026, как набор ступеней сфер): выжимка трёх таблиц
@@ -112,9 +113,15 @@ def prior_digest(src):
 # --- набор обычных свойств страницы по таблице игры (дополнение 1; им же сверяет check.py — дополнение 4) ---------------
 def normal_mods(mods, domain='item'):
     """Обычные свойства таблицы игры (mods.json источников): префиксы и суффиксы раздела domain — вещей (item); у
-    самоцветов — misc (так их берёт и каталог: catalog/build.py jewel_families)."""
+    самоцветов — misc (так их берёт и каталог: catalog/build.py jewel_families); очернённые свойства — desecrated."""
     return {mid: m for mid, m in mods.items() if isinstance(m, dict) and m.get('domain') == domain
             and m.get('generation_type') in ('prefix', 'suffix')}
+
+
+def lord_of(m):
+    """Владыка очернённого свойства таблицы игры — ключ LORDS (метка <владыка>_mod его списка выпадения); нет её — None."""
+    tags = {w.get('tag') for w in m.get('spawn_weights') or ()}
+    return next((key for key, _en in LORDS if key + '_mod' in tags), None)
 
 
 def kind_tagsets(white, p):
@@ -216,7 +223,9 @@ def build_pages(game, plan):
       страница, где poe2db не дал ни одного веса, — без шанса (noweights): доли на ней не считаются;
       сущности и сплавы — таблица игры (правило ведущей 17.12.2026: essence_rows по выжимке src/mods/game); у 16 страниц
           «Крафта» — как в каталоге (craft.json — поля poe2db), их набор только сверяется: расхождение правит каталог;
-      очернённые свойства (владыки) — со страницы poe2db как есть.
+      очернённые свойства (владыки) — набор по таблице игры, порядок — как у poe2db (catalog/build.py: row_mod — чья строка:
+          текст, числа и выпадение на базах страницы, id выжимки — подсказка; lord_set — чужие строки не идут, недостающие
+          добавлены); взятое другое, отброшенное и добавленное названо в заметках сборки.
     Поля poe2db — выжимка каталога программы (его 16 страниц) или раздела (src/mods/poe2db). Самоцветы — страницы каталога
     как есть (их собирает catalog/build.py из таблиц игры). Сборка страниц — функцией каталога build_craft; прежде она
     проверяется на самом каталоге: его выжимка, собранная здесь, должна дать его craft.json.
@@ -241,14 +250,23 @@ def build_pages(game, plan):
                          'игры; сначала fetch.py . game --from work/dat/%s; данные не записаны' % ((game.version.split('-')[0],) * 2))
     # тексты свойств — как их готовит сборка каталога (одна функция каталога: таблица текстов, описания игры и ключи из
     # части статов описания — у страниц оружия иначе пусты строки «% увеличения физического урона»)
-    texts, formats, _conds, _zero, _said = cb.stat_texts(str(src), mods)
+    # descs — описания игры, с ними сверяется текст строк poe2db
+    texts, formats, _conds, _zero, said = cb.stat_texts(str(src), mods)
+    descs = said['descs']
     items = json.loads((src / 'base_items.json').read_text(encoding='utf-8'))
     names = {b.get('name') for b in items.values() if isinstance(b, dict) and b.get('name')}
     rules = game.rules
     # 1) путь сборки раздела = путь каталога: выжимка каталога, собранная здесь с базами и семействами каталога (как в
     #    build: набор страницы сверяется с таблицей игры), даёт его craft.json
-    cat_digest = cb.read_digest(str(src))
-    again = cb.build_craft(cat_digest, mods, texts, formats, rules, names, game.cat['bases'], game.cat['mods'])['pages']
+    #    Сборщик отдаёт числа игры; каталог в памяти (и строки modsref) держит у «меньше — лучше» размер уменьшения — turn_pages
+    turned = lambda pages: game.gd.turn_pages(game.cat, pages)          # noqa: E731
+    # страницы, которые есть в выжимке раздела, — раздела (набор — таблица игры, вес без оценки poe2db — флаг 1, «без
+    # шанса»), даже когда они есть и в каталоге: с 22.12.2026 в нём все классы, а у классов без весов poe2db там оценка по
+    # другим классам (catalog/build.py, class_weights) — на сайт она не идёт
+    own = {path.stem for path in (SRC / 'poe2db').glob('*.json')}
+    cat_digest = {name: rec for name, rec in cb.read_digest(str(src)).items() if name not in own}
+    again = turned(cb.build_craft(cat_digest, mods, texts, formats, rules, names, game.cat['bases'], game.cat['mods'],
+                                  descs)['pages'])
     differ = sorted(p for p in cat_digest if again.get(p) != have.get(p))
     if differ:
         raise SystemExit('страницы каталога, собранные путём раздела, не равны craft.json каталога: %s — путь сборки '
@@ -327,7 +345,9 @@ def build_pages(game, plan):
                             # сущности и сплавы — таблица игры; у страниц «Крафта» — как в каталоге (набор только сверяется)
                             'essence': (rec.get('essence') or []) if p['page'] in cat_digest else essence_rows(table, mods, p['cls']),
                             'desecrated': rec.get('desecrated') or []}
-    built = cb.build_craft(ruled, mods, texts, formats, rules, names)
+    # базы даны, семейства — нет: набор очернённых сверяется с таблицей игры, обычные строки уже собраны по ней выше
+    built = cb.build_craft(ruled, mods, texts, formats, rules, names, game.cat['bases'], None, descs)
+    turned(built['pages'])
     # сверка сущностей на каждой странице плана: строки из таблицы игры против строк из полей poe2db (у самоцветов — их
     # страница каталога), обе собраны build_craft
     from_poe, from_game = {}, {}
@@ -339,8 +359,8 @@ def build_pages(game, plan):
         elif p['page'] not in have:
             continue
         from_game[p['page']] = {'class': p['cls'], 'essence': essence_rows(table, mods, p['cls'])}
-    got_poe = cb.build_craft(from_poe, mods, texts, formats)['pages']
-    got_game = cb.build_craft(from_game, mods, texts, formats)['pages']
+    got_poe = turned(cb.build_craft(from_poe, mods, texts, formats)['pages'])
+    got_game = turned(cb.build_craft(from_game, mods, texts, formats)['pages'])
     proof = {}
     for p in plan:
         if p['page'] not in got_game:
