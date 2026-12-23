@@ -1994,6 +1994,8 @@ class App:
                                                     atlas=self.tree_geo('atlas')),
                          'rare': herostats.stage_rare(self.catalog, self.plan, lines, lang),
                          'stageView': herostats.stage_view(self.catalog, self.plan, lines, lang),
+                         # правок нет: и умения предметов — какими они записаны («Отменить правки» вернуло прежний предмет)
+                         'granted': granted.view(self.plan),
                          'treeAttrs': attrneed.versions_attrs(self.plan, lines, geo, self.catalog)}, **self.limits_view(self.catalog, self.plan))
         sections = {k: req[k] for k in keys if k in req}
         more = []

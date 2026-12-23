@@ -12,6 +12,7 @@
   * адрес установщика только https://; размер или SHA-256 скачанного не сходятся, загрузка оборвалась — ничего
     не запускается, недокачанное убрано; «скачал → сверил → запустил» — на подставном установщике, который только
     пишет файл-отметку со своими параметрами;
+  * в «Редакторе» несохранённые правки, и решили остаться — обновление отложено: ничего не запущено, скачанное пригодится;
   * сеть: в запросе только Host, User-Agent: PoE2Runbook/<версия> и Connection — без cookies; не https — отказ; сервер
     с самодельным сертификатом — отказ (проверка сертификата включена);
   * пробный установщик Inno Setup с packaging/update.iss ждёт, пока программа завершится (мьютекс), и после тихой
@@ -22,8 +23,10 @@ Inno Setup 6. Чего нет на компьютере — те проверк�
 Запуск: python -X utf8 -m unittest planner.test_update
 """
 import base64
+import contextlib
 import ctypes
 import http.server
+import io
 import json
 import os
 import shutil
@@ -524,6 +527,168 @@ class InstallTest(UpdaterBase):
         self.assertTrue(self.up.install())
         self.wait_job('run')
         self.assertNotIn(self.up.offer['url'], self.site.asked)
+
+    def test_unsaved_edits_put_the_update_off(self):
+        """В «Редакторе» остались при несохранённых правках (desktop.CloseGuard): скачано, но ничего не запущено, программа
+        работает, «Обновить» снова на месте. В другой раз — запускает скачанное, второй раз не качает."""
+        final = self.data / 'update' / 'PoE2Runbook-Setup-0.5.5.19.exe'
+        asked, told = [], []
+        self.up.free = lambda: asked.append(self.launched[:]) or len(asked) > 1
+        d = self.offer()
+        self.up.changed = lambda: told.append((self.up.job or {}).get('state'))
+        self.assertTrue(self.up.install())
+        for _ in range(3000):
+            if told[-1:] == [None]:
+                break
+            time.sleep(0.02)
+        self.assertEqual(told, ['load', None])          # страницам сказано: «Обновить» — снова
+        self.assertEqual((asked, self.launched, self.quits), ([[]], [], []))
+        self.assertEqual(self.view()['state'], 'offer')
+        self.assertTrue(self.up.brief()['offer'])
+        self.assertEqual(final.read_bytes(), self.BODY)
+        self.installed()
+        self.assertEqual(asked, [[], []])
+        self.assertEqual(self.site.asked.count(d['installer']['url']), 1)
+
+    def installed(self):
+        """«Обновить» — до конца: установщик запущен один раз, программа закрыта."""
+        self.assertTrue(self.up.install())
+        for _ in range(3000):
+            if self.quits or (self.up.job or {}).get('state') in ('fail', None):
+                break
+            time.sleep(0.02)
+        self.assertEqual(((self.up.job or {}).get('state'), len(self.launched), self.quits), ('run', 1, [1]))
+
+    # Что видно снаружи, когда нажали «Обновить», — по порядку: слова журнала, запросы, состояние страниц, запуск, закрытие
+    STEPS = ['load', 'update: downloading', 'PoE2Runbook-Setup-0.5.5.19.exe', 'run', 'launch PoE2Runbook-Setup-0.5.5.19.exe install.log',
+             'update: installer', 'quit']
+
+    def steps(self, folder, **more):
+        """«Обновить» в новой папке загрузки: что произошло, по порядку."""
+        seen, done = [], threading.Event()
+
+        def fetch(url, *a, **k):
+            seen.append(url.rsplit('/', 1)[-1])
+            return self.site.fetch(url, *a, **k)
+        up = update.Updater(OWN, self.data / folder, None, self.key.point, fetch=fetch, quit=lambda: seen.append('quit') or done.set(),
+                            launch=lambda path, log: seen.append('launch %s %s' % (path.name, log.name)),
+                            say=lambda text: seen.append(' '.join(text.split(' ')[:2])),
+                            **{k: (lambda k=k, f=f: seen.append(k) or f()) for k, f in more.items()})
+        up.check()
+        del seen[:]
+        up.changed = lambda: seen.append((up.job or {}).get('state'))
+        self.assertTrue(up.install())
+        self.assertTrue(done.wait(60), seen)
+        return seen
+
+    def test_the_steps_of_an_update(self):
+        """Правок нет — обновление идёт теми же шагами и в том же порядке, что до вопроса о них: этот же список даёт и сборка 51."""
+        self.offer()
+        self.assertEqual(self.steps('a'), self.STEPS)
+
+    def test_the_question_comes_between_the_download_and_the_launch(self):
+        """Спрашивают один раз: скачано — но ничего ещё не запущено. Ответ «можно» остальных шагов не меняет."""
+        self.offer()
+        got = self.steps('b', free=lambda: True)
+        self.assertEqual(got.index('free'), 3)
+        self.assertEqual([x for x in got if x != 'free'], self.STEPS)
+        self.assertEqual(got.count('free'), 1)
+
+    def test_putting_off_is_not_for_good(self):
+        """«Остаться» сколько угодно раз — «Обновить» каждый раз снова на месте, и после следующей проверки тоже. Программу открыли
+        заново — она предлагает ту же версию и ставит уже скачанное."""
+        d = self.offer()
+        self.up.free = lambda: False
+        for n in (1, 2, 3):
+            self.assertTrue(self.up.install(), n)
+            for _ in range(3000):
+                if self.up.job is None:
+                    break
+                time.sleep(0.02)
+            self.assertEqual((self.view()['state'], self.view()['version'], self.up.brief()['offer']), ('offer', '0.5.5.19', True))
+            self.up.check()
+            self.assertEqual(self.view()['state'], 'offer')
+        self.assertEqual((self.launched, self.quits), ([], []))
+        self.up = update.Updater(OWN, self.data / 'update', self.data / 'settings.json', self.key.point, fetch=self.site.fetch,
+                                 launch=lambda path, log: self.launched.append((path, log)), quit=lambda: self.quits.append(1), say=self.lines.append)
+        self.up.tidy()                      # как при запуске программы
+        self.up.check()
+        self.assertEqual(self.view()['state'], 'offer')
+        self.installed()
+        self.assertEqual(self.site.asked.count(d['installer']['url']), 1)
+
+    def test_only_the_signed_installer_is_launched(self):
+        """Уже скачанный установщик сверяется с подписанным файлом заново — и перед загрузкой, и перед самым запуском: вопрос о
+        правках мог висеть долго. Подменили или обрезали — не запущен, убран; в другой раз скачан заново."""
+        d = self.offer()
+        final = self.data / 'update' / 'PoE2Runbook-Setup-0.5.5.19.exe'
+        for n, wrong in enumerate((b'X' * len(self.BODY), self.BODY[:-3], None)):
+            def swap(wrong=wrong):
+                final.unlink()
+                if wrong is not None:
+                    final.write_bytes(wrong)
+                return True
+            with self.subTest(wrong=wrong):
+                self.up.free = swap
+                self.failed('damaged')
+                self.assertEqual(self.site.asked.count(d['installer']['url']), n + 1)
+        final.write_bytes(b'X' * len(self.BODY))            # подложили до нажатия: скачан настоящий
+        self.up.free = lambda: True
+        self.installed()
+        self.assertEqual(final.read_bytes(), self.BODY)
+        self.assertEqual(self.site.asked.count(d['installer']['url']), 4)
+
+    def test_only_the_offered_version_is_launched(self):
+        """Пока вопрос о правках ждал ответа, версию отозвали или вышла новее: прежняя не ставится. Новее — «Обновить» снова, уже на
+        неё, и ставится она."""
+        import hashlib
+        body = b'MZ next version'
+        newer = doc('0.5.5.20', installer={'url': 'https://example.org/dl/PoE2Runbook-Setup-0.5.5.20.exe', 'size': len(body),
+                                           'sha256': hashlib.sha256(body).hexdigest()})
+        for d, new, state in ((doc(OWN), None, 'none'), (newer, body, 'offer')):
+            with self.subTest(d['version']):
+                self.offer()
+
+                def answered():
+                    self.publish(d, body=new)
+                    self.up.check()
+                    return True
+                self.up.free = answered
+                told = []
+                self.up.changed = lambda: told.append((self.up.job or {}).get('state'))
+                self.assertTrue(self.up.install())
+                for _ in range(3000):
+                    if told[-1:] == [None]:
+                        break
+                    time.sleep(0.02)
+                self.assertEqual((told[-1:], self.launched, self.quits, self.view()['state']), ([None], [], [], state))
+        self.up.changed, self.up.free = None, lambda: True
+        self.installed()
+        self.assertEqual([path.name for path, _ in self.launched], ['PoE2Runbook-Setup-0.5.5.20.exe'])
+
+    def test_a_locked_installer_is_not_called_damaged(self):
+        """Перед запуском скачанное прочитать не дали (его держит антивирус): так и сказано — не запустился; файл не тронут, в
+        другой раз ставится он же."""
+        d = self.offer()
+        read, final = self.up._sha256, self.data / 'update' / 'PoE2Runbook-Setup-0.5.5.19.exe'
+
+        def held(path):
+            raise PermissionError(13, 'занят', str(path))
+        self.up.free = lambda: setattr(self.up, '_sha256', held) or True
+        self.assertTrue(self.up.install())
+        self.wait_job('fail', 'run')
+        self.assertEqual((self.up.job['state'], self.up.job['code'], self.launched, final.read_bytes()), ('fail', 'launch', [], self.BODY))
+        self.up.free, self.up._sha256 = (lambda: True), read
+        self.installed()
+        self.assertEqual(self.site.asked.count(d['installer']['url']), 1)
+
+    def test_a_failed_question_does_not_stop_the_update(self):
+        def broken():
+            raise RuntimeError('окна нет')
+        self.up.free = broken
+        self.offer()
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.installed()
 
     def test_one_install_at_a_time(self):
         gate = threading.Event()

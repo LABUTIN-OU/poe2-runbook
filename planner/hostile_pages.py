@@ -12,10 +12,12 @@
 порту 4771–4779; Chrome без окна (DevTools по своему порту, свой временный профиль). Каждый враждебный план
 (hostile.text_plans: в каждом текстовом поле — разметка с обработчиком, закрытие атрибута и тега, ссылки javascript:
 и data:, кавычки… со своим номером) идёт настоящим путём: файл плана → POST /api/plans {import} (библиотека) →
-{use} (план выбран героем). Потом каждый вид: «Игра» (список героев и планов, «Новый план», «Настройки», раскрытые
-цели, шаги, карты дерева и атласа, окна при наведении, окно сравнения скопированного предмета), «Разбор»,
-«Редактор» — все вкладки (карточки, версии дерева), окна поверх игры: список шага (/?ov=list, раскрытый Alt),
-ответ на копию (/?ov=answer), окно дерева (/?ov=tree).
+{use} (план выбран героем). Потом каждый вид (VIEWS): «Игра» (список героев и планов, «Новый план», «Настройки», раскрытые
+цели, каждый шаг ленты с его боями, карты дерева и атласа, окна при наведении, окно сравнения скопированного предмета),
+«Крафт» (слоты, «Возможные свойства»), «Разбор» (каждая часть игры, каждый шаг), «Редактор» — все вкладки, каждая до последней карточки
+(версии дерева), окна поверх игры: список шага (/?ov=list, раскрытый Alt), ответ на копию (/?ov=answer) — предмета и
+ресурса, который вкладывают в надетое, — окно дерева (/?ov=tree), счётчик опыта (/?ov=xp). Герой носит одну вещь. Память
+браузера перед каждым видом пуста: что раскрыто на одном, на другом ничего не закроет.
 
 Что считается провалом:
   * отметка: window.__hit — код из плана выполнился;
@@ -37,14 +39,15 @@
 а сами эти адреса и всё, что не на 127.0.0.1, у страницы закрыты (Network.setBlockedURLs): наружу ничего не уходит.
 
 Итог — строка «0 срабатываний из N» (N — вставок, которые побывали на страницах: поля × виды) и подробности в JSON;
-код выхода 0 — чисто, 1 — есть провалы, 2 — проверка не прошла: есть неготовые виды, порт занят, сервер или Chrome не
-запустились.
+код выхода 0 — чисто, 1 — есть провалы, 2 — проверка не прошла: есть неготовые виды, программа чего-то не посчитала (failures),
+порт занят, сервер или Chrome не запустились, сама проверка оборвалась на ошибке.
 """
 import argparse
 import base64
 import ctypes
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -52,6 +55,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -80,6 +84,12 @@ ITEM = '''Класс предмета: Нательные доспехи
 --------
 +95(85-99) к максимуму здоровья
 +36(28-56) к броне
+'''
+RESOURCE = '''Класс предмета: Валюта
+Редкость: Валюта
+Сфера возвышения
+--------
+Размер стопки: 3/20
 '''
 
 # Сторож страницы — ставится до её собственных скриптов (Page.addScriptToEvaluateOnNewDocument): нарушения политики,
@@ -207,25 +217,29 @@ PRESS = r'''
     '[data-copydrop], [data-copyrow], [data-amark], [data-afrom], [data-atlasask], [data-hattr], [data-pendoff], [data-cfgv], ' +
     '[data-lang], [data-lgt], [data-leave], [data-gamepick], input, select, textarea';
   const tab = () => (document.querySelector('#hbar .tabs .on') || {dataset: {}}).dataset.tab;
-  // нажать каждый элемент по разу. Нажатие перерисовывает страницу и снимает остальные, поэтому следующий ищется заново:
-  // по своим data-* из sel и по счёту среди таких же. Со вкладки редактора вправе увести только кнопки away, и нажимают
-  // их последними: что не раскрыто до них, осталось бы непрочитанным
-  const click = async (sel, max = 40, pause = 40, away = false) => {
-    const did = new Set();
-    let key;
-    const next = () => {
-      const met = {};
-      return Array.from(document.querySelectorAll(sel)).find(el => {
-        const own = el.getAttributeNames().filter(a => sel.includes('[' + a)).map(a => a + '=' + el.getAttribute(a)).join(' ');
-        key = own + ' #' + (met[own] = (met[own] || 0) + 1);
-        return !did.has(key) && !el.matches(SKIP) && !el.closest('a') && !el.disabled && did.add(key);
-      });
-    };
+  const press = async (el, pause) => {
+    el.click();
+    await wait(pause);
+    if (window.__look) window.__look();
+  };
+  // что по sel можно нажать: [[ключ, кнопка], …]. Ключ — свои data-* из sel и счёт среди таких же: по нему кнопку находят
+  // и после перерисовки
+  const found = sel => {
+    const met = {};
+    return Array.from(document.querySelectorAll(sel), el => {
+      const own = el.getAttributeNames().filter(a => sel.includes('[' + a)).map(a => a + '=' + el.getAttribute(a)).join(' ');
+      return [own + ' #' + (met[own] = (met[own] || 0) + 1), el];
+    }).filter(([, el]) => !el.matches(SKIP) && !el.closest('a') && !el.disabled);
+  };
+  // нажать каждую кнопку по разу, кроме did. Нажатие перерисовывает страницу и снимает остальные, поэтому следующая ищется
+  // заново. Со вкладки редактора вправе увести только кнопки away, и нажимают их последними: что не раскрыто до них,
+  // осталось бы непрочитанным
+  const click = async (sel, max = 40, pause = 40, away = false, did = new Set()) => {
     let n = 0;
-    for (let el; n < max && (el = next()); n++) {
-      const at = tab();
-      el.click(); await wait(pause);
-      if (window.__look) window.__look();
+    for (let next; n < max && (next = found(sel).find(([key]) => !did.has(key))); n++) {
+      const [key, el] = next, at = tab();
+      did.add(key);
+      await press(el, pause);
       if (!away && tab() !== at) throw new Error('со вкладки ' + at + ' увело нажатие ' + key);
     }
     return n;
@@ -236,6 +250,90 @@ PRESS = r'''
       await click('[data-tkind="' + kind + '"]', 1, pause);
       await click('[data-tver]', 40, pause);
     }
+  };
+  // карточки вкладки редактора — все, до конца самого длинного плана: раскрыть карточку и всё внутри неё. Нажатие
+  // перерисовывает вкладку со всем, что на ней раскрыто, поэтому открытыми остаются последние восемь. Снизу вверх: свой список
+  // слота открыт с самого начала, и его кнопка его закроет — строки внутри к этому времени раскрыты, а закрывать их уже незачем
+  const cards = async pause => {
+    const sel = '[data-more], [data-rmore], [data-smore], [data-stopen], [data-sso]', all = found(sel).map(([key]) => key);
+    const did = new Set(all), open = [], stands = card => found(sel).some(([key]) => key === card);
+    const one = async (card, max) => {
+      did.delete(card);
+      await click(sel, max, pause, false, did);
+    };
+    for (const card of all.reverse()) {
+      if (!stands(card)) throw new Error('на вкладке ' + tab() + ' пропала карточка ' + card);
+      await one(card, Infinity);
+      const old = open.push(card) > 8 && open.shift();
+      if (old && stands(old)) await one(old, 1);
+    }
+    await click('[data-tmap]', 40, pause);
+  };
+  // «Игра»: лента показывает семь шагов. Отлистать её к началу маршрута и пройти до конца: карточка каждого шага и на
+  // ней каждый бой. Потом — обратно к текущему шагу
+  const steps = async pause => {
+    while (await click('.route > [data-strip]:first-child', 1, pause));
+    do {
+      for (const id of Array.from(document.querySelectorAll('.route > [data-peek]'), b => CSS.escape(b.dataset.peek))) {
+        await click('.route > [data-peek="' + id + '"]', 1, pause);
+        await click('details.bz > summary', Infinity, pause);
+      }
+    } while (await click('.route > [data-strip]:last-child', 1, pause));
+    await click('[data-peek=""]', 1, pause);
+  };
+  // «Крафт»: «ещё N — слабее», «Возможные свойства» каждой стороны предмета, с каждым способом и видом вставок и без него
+  const craft = async pause => {
+    await click('[data-crp], [data-pm="open"]', 2, pause);
+    for (const side of 'PSK') {
+      await click('[data-pms="' + side + '"]', 1, pause);
+      await click('[data-pm="mean"], [data-pm="kind"]', Infinity, pause);
+    }
+  };
+  // «Разбор»: выбор героя и того, с кем его сравнить, каждая часть игры и каждый акт, строка каждого шага, потом каждый порядок
+  const review = async pause => {
+    await click('#rv-hpick, #rv-cmph', 2, pause);
+    await click('#rv-part button:not(#rv-actb)', Infinity, pause);
+    for (let n = 0, acts = 1; n < acts; n++) {
+      await click('#rv-actb', 1, pause);
+      const rows = document.querySelectorAll('#rv-alist button:not(:disabled)');
+      acts = rows.length;
+      if (rows[n]) await press(rows[n], pause);
+    }
+    await click('#rv-part button', 1, pause);       // вся игра
+    await click('tr.rv-st', Infinity, pause);
+    await click('[data-rvo], [data-open], [data-peek]', 40, pause);
+  };
+  const escape = async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await wait(100);
+  };
+  // меню шапки: «Настройки», из них «О программе» и в нём условия files, «Герои и планы», «Новый план»
+  const header = async (...files) => {
+    await click('[data-cfg="toggle"]', 1, 300);
+    const open = document.querySelector('[data-cfgv="about:open"]'), shut = '#abt [data-abt="shut"]';
+    if (open) {
+      await press(open, 700);
+      window.__about = [];
+      for (const name of files) {
+        if (!await click('#abt [data-abt="file:' + name + '"]', 1, 700)) continue;
+        const pre = document.querySelector('#abt pre.abx');
+        if (pre && pre.textContent.length > 200) window.__about.push(name);
+        await click(shut, 1, 200);
+      }
+      await click(shut, 1, 200);
+    }
+    await escape();
+    await click('[data-ctx="toggle"]', 1, 300);
+    await click('[data-cxall]', 1, 200);
+    // «Новый план»: каждая основа (у шаблона кампании свои слова) и что из неё взять
+    await click('[data-cxnew]', 1, 300);
+    const base = () => document.querySelector('#ctxnew [data-nw="base"]');
+    for (let i = 0; base() && i < base().options.length; i++) {
+      base().selectedIndex = i;
+      base().dispatchEvent(new Event('change', {bubbles: true}));
+      await click('#ctxnew [data-nw^="take:"]', 2, 40);
+      if (window.__look) window.__look();
+    }
+    await escape();
   };
 '''
 
@@ -262,63 +360,27 @@ ACTIONS = PRESS + r'''
       await wait(5);
     }
   };
-  const about = async () => {
-    await click('[data-cfg="toggle"]', 1, 300);
-    const o = document.querySelector('[data-cfgv="about:open"]');
-    if (!o) return;
-    o.click(); await wait(700);
-    const shown = [];
-    for (const name of ['LICENSE', 'NOTICE.md', 'THIRD-PARTY.md']) {
-      const b = document.querySelector('#abt [data-abt="file:' + name + '"]');
-      if (!b) continue;
-      b.click(); await wait(700);
-      const pre = document.querySelector('#abt pre.abx');
-      if (pre && pre.textContent.length > 200) shown.push(name);
-      const back = document.querySelector('#abt [data-abt="shut"]');
-      if (back) { back.click(); await wait(200); }
-    }
-    window.__about = shown;
-    const shut = document.querySelector('#abt [data-abt="shut"]');
-    if (shut) { shut.click(); await wait(200); }
-    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await wait(100);
-  };
-  const header = async () => {
-    await about();
-    await click('[data-ctx="toggle"]', 1, 300);
-    await click('[data-cxall]', 1, 200);
-    await click('[data-cxnew]', 1, 300);
-    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await wait(100);
-    await click('[data-ctx="toggle"]', 1, 200);
-    await click('[data-cfg="toggle"]', 1, 300);
-    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await wait(100);
-  };
+  if (!/^(answer|list|tree|xp)$/.test(kind)) await header('LICENSE', 'NOTICE.md', 'THIRD-PARTY.md');
   if (kind === 'play') {
-    await header();
     await click('[data-open]', 60);
-    await click('[data-peek]', 25, 60);
-    await click('[data-strip]', 6, 80);
+    await steps(30);
     await click('[data-map]', 8, 80);
     await click('[data-skill], [data-jump], [data-atree], [data-rvo]', 30);
     await hover();
     await click('[data-open]', 60);
   } else if (kind === 'review') {
-    await header();
-    await click('[data-rvo], [data-open], [data-peek]', 40);
+    await review(30);
     await hover();
   } else if (kind === 'craft') {
-    await header();
-    await click('[data-crs]', 30);
+    await craft(30);
     await hover();
   } else if (kind === 'admin') {
-    await header();
     await trees(30);
-    // шаги, дописанные проверкой (hostile.enrich), стоят в конце маршрута: до них общие нажатия в длинном плане не дошли бы
-    await click('[data-rmore^="zz-"]', 40, 30);
-    await click('[data-more], [data-rmore]:not([data-rmore^="zz-"]), [data-smore], [data-stopen], [data-sso], [data-tmap]', 80, 30);
+    await cards(30);
     await hover();
     await click('[data-treeopen], [data-goto], [data-gostep], [data-gostage]', 10, 80, true);
     await click('[data-plancopy]', 1, 300);
-    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    await escape();
   } else if (kind === 'list' || kind === 'tree' || kind === 'xp') {
     if (window.ovArm) { window.ovArm(2); await wait(600); }
     await click('[data-open], [data-peek]', 20);
@@ -460,6 +522,15 @@ def stop(why):
     raise SystemExit(2)
 
 
+def exit_code(main):
+    """Код выхода проверки main. Оборвалась на ошибке — 2, как всякая, которая не состоялась: единица значит, что найдены ошибки."""
+    try:
+        return main()
+    except Exception:
+        traceback.print_exc()
+        return 2
+
+
 def launch(args, **kw):
     """Запускает программу, которую Windows закроет вместе с проверкой, даже когда проверку оборвали снаружи: иначе её
     сервер и Chrome без окна остались бы работать."""
@@ -546,13 +617,48 @@ def prepare(out, route, build, groups):
     return pid
 
 
+def state(port):
+    """Состояние программы — то, что показывает «Игра»."""
+    with urllib.request.urlopen('http://127.0.0.1:%d/api/view' % port, timeout=60) as r:
+        return json.load(r)
+
+
 def is_own(port, out):
     """С порта отвечает сервер пробной папки out: лог игры у каждой свой."""
     try:
-        with urllib.request.urlopen('http://127.0.0.1:%d/api/view' % port, timeout=60) as r:
-            return Path(json.load(r)['log']['path']) == out / 'logs' / 'Client.txt'
+        return Path(state(port)['log']['path']) == out / 'logs' / 'Client.txt'
     except Exception:
         return False
+
+
+def wait_state(port, ready):
+    """Ждёт состояние программы, о котором ready говорит «да», -> оно или None: не дождались за READY_WAIT секунд."""
+    end = time.monotonic() + READY_WAIT
+    while True:
+        got = ask(state, port)[0]
+        if got and ready(got):
+            return got
+        if time.monotonic() > end:
+            return None
+        time.sleep(0.1)
+
+
+def lay(port, out, text):
+    """Кладёт вещь в «буфер обмена» пробной папки и ждёт, пока программа её возьмёт: страница, открытая раньше, показала бы
+    прошлую. Взяла — показывает не ту, что до этого; по часам не сказать: они идут шагами, и у прошлой вещи бывает то же время.
+    -> состояние программы с этой вещью или None."""
+    def shown(v):
+        return [(v.get(k) or {}).get('at') for k in ('copy', 'way')]
+    was = wait_state(port, shown)
+    (out / 'clip.txt').write_text(text, encoding='utf-8')
+    return was and wait_state(port, lambda v: any(a and a != b for a, b in zip(shown(v), shown(was))))
+
+
+def put_on(port, out, text):
+    """Герой надевает вещь: копия и «Надеть» — в слот, который назвала программа. -> слот или None: надеть её некуда."""
+    got = lay(port, out, text) or stop('программа не взяла вещь: ' + ' '.join(text.split())[:80])
+    pick = (got.get('copy') or {}).get('pick')
+    return pick if pick and post(port, '/api/mark', {'wear': {'row': pick}}).get('ok') else None
 
 
 def start_server(planner, out, port, project):
@@ -624,17 +730,17 @@ def post(port, path, body):
 TABS = ('build', 'tree', 'route', 'stages', 'items', 'gems', 'other')
 VIEWS = ([('play', '/', 'play'), ('craft', '/craft', 'craft'), ('review', '/review', 'review')]
          + [('admin#' + t, '/admin#' + t, 'admin') for t in TABS]
-         + [('ov=list', '/?ov=list', 'list'), ('ov=answer', '/?ov=answer', 'answer'), ('ov=tree', '/?ov=tree', 'tree'),
-            ('ov=xp', '/?ov=xp', 'xp')])
+         + [('ov=list', '/?ov=list', 'list'), ('ov=answer', '/?ov=answer', 'answer'), ('ov=answer:res', '/?ov=answer', 'answer'),
+            ('ov=tree', '/?ov=tree', 'tree'), ('ov=xp', '/?ov=xp', 'xp')])
 # По чему видно, что вид нарисован: это страница ставит, только когда данные пришли и разложены. Признака заглушки
 # («Подключаюсь…», «Загрузка…», длина текста) здесь нет нарочно: заглушек много, и новая прошла бы молча, а пропавший
 # признак сразу даёт «не готов». У списка шага, счётчика опыта и дерева поверх игры признака нет — им бывает нечего
-# показать; они готовы, когда страница разложила состояние.
-MARKS = {'play': '#app > .foot', 'craft': '#app > .cr-card', 'review': '#app > .rv', 'admin': '#app > section',
-         'answer': '#cmp'}
-COPIED = {'play': '#cmp', 'craft': '#cr-table .cr-item'}       # и ответ на скопированный предмет, где вид его показывает
+# показать; они готовы, когда страница разложила состояние. «Разбор» стоит и тогда, когда он не посчитан, — его признак внутри.
+MARKS = {'play': '#app > .foot', 'craft': '#app > .cr-card', 'review': '#app > .rv #rv-tiles > *', 'admin': '#app > section',
+         'answer': '#cmp', 'way': '#way', 'tiles': '#app > .foot', 'menu': '#app > .foot, #app > section'}
+COPIED = {'play': '#cmp', 'tiles': '#cmp', 'craft': '#cr-table .cr-item'}       # и ответ на скопированный предмет, где вид его показывает
 READY_WAIT = 60       # секунд ждать вид: дальше он «не готов», а не «чисто»
-ACTIONS_WAIT = 300    # секунд на все нажатия вида: на «Маршруте» каждое перерисовывает и все карточки, раскрытые до него
+ACTIONS_WAIT = 300    # секунд на все нажатия вида: у длинного плана их сотни, и каждое перерисовывает страницу
 STATE = r'''((marks) => {
   const C = window.__calls, seen = s => Array.from(document.querySelectorAll(s)).some(e => e.getClientRects().length);
   if (!C) return 'счётчик запросов не поставлен';
@@ -669,17 +775,14 @@ def wait_drawn(dt, *marks):
         dt.pump(0.25)
 
 
-def forget(dt, port):
-    """Начинает проход с чистой памятью браузера. Страница помнит раскрытую плитку: щелчок, который открыл её на прошлом
-    наборе или языке, на этом бы её закрыл, и вид был бы прочитан без неё."""
-    dt.call('Storage.clearDataForOrigin', origin='http://127.0.0.1:%d' % port, storageTypes='local_storage')
-
-
-def read_view(dt, port, url, kind, actions, collect, item=False):
-    """Открывает вид с чистой страницы, ждёт, пока он нарисован, раскрывает на нём всё (actions) и собирает (collect).
+def read_view(dt, port, url, kind, actions, collect, item=False, before=1.2, after=0.6):
+    """Открывает вид с чистой страницы и чистой памятью браузера (в ней — раскрытое на прошлом виде: щелчок закрыл бы его,
+    не прочитав), ждёт, пока он нарисован, раскрывает на нём всё (actions) и собирает (collect).
     'late' в собранном — чего вид не дождался: '' — прочитан весь, иначе он не готов и «чисто» о нём не говорится.
-    item — скопирован предмет: на «Игре» и «Крафте» ждать и ответа на него."""
+    item — скопирован предмет: на «Игре» и «Крафте» ждать и ответа на него. before, after — сколько секунд вид ещё стоит до
+    нажатий и после них."""
     dt.call('Page.navigate', url='about:blank')
+    dt.call('Storage.clearDataForOrigin', origin='http://127.0.0.1:%d' % port, storageTypes='local_storage')
     dt.pump(0.2)
     dt.events.clear()
     if not dt.watched:
@@ -692,9 +795,9 @@ def read_view(dt, port, url, kind, actions, collect, item=False):
     late = 'страница не открылась: ' + late if late else wait_drawn(
         dt, *marks, *tab, *([COPIED[kind]] if item and kind in COPIED else []))
     if not late:
-        dt.pump(1.2)
+        dt.pump(before)
         late = ask(dt.js, 'window.__act(() => (%s)(%s))' % (actions.strip(), json.dumps(kind)), ACTIONS_WAIT)[1]
-        dt.pump(0.6)
+        dt.pump(after)
         # нажатия спросили новое — читать, когда пришло и оно (вкладку и окно сравнения они могли сменить и закрыть)
         late = 'раскрыт не весь: ' + late if late else wait_drawn(dt, *marks)
     got, silent = ask(dt.js, collect)
@@ -707,9 +810,14 @@ def read_view(dt, port, url, kind, actions, collect, item=False):
     return dict(got or {}, late=late)
 
 
+def thing(name, n):
+    """Что скопировано, когда открыт вид name: предмет, каждый раз другой (n), или ресурс."""
+    return RESOURCE if name.endswith(':res') else ITEM.format(n=40 + n)
+
+
 def visit(dt, port, name, url, kind, item=None, out=None):
-    if item is not None:
-        (out / 'clip.txt').write_text(item, encoding='utf-8')
+    if item is not None and not lay(port, out, item):
+        return {'late': 'программа не взяла скопированное', 'events': []}
     res = read_view(dt, port, url, kind, ACTIONS, COLLECT, item is not None)
     ex = []
     for ev in dt.events:
@@ -725,6 +833,32 @@ def visit(dt, port, name, url, kind, item=None, out=None):
                 ex.append('%s: %s %s' % (where, (e.get('text') or '')[:200], (e.get('url') or '')[-80:]))
     res['events'] = ex
     return res
+
+
+def chosen(ap, names, among, what='вида'):
+    """Виды (или наборы) из among с названиями names (через запятую; не сказано — все). Название, которого нет, — отказ с
+    кодом 2: прогон без него сказал бы «чисто»."""
+    names = names.split(',') if names else [v[0] for v in among]
+    odd = set(names) - {v[0] for v in among}
+    if odd:
+        ap.error('нет такого %s: %s. Есть: %s' % (what, ', '.join(sorted(odd)), ', '.join(v[0] for v in among)))
+    return [v for v in among if v[0] in names]
+
+
+# Расчёт не удался — страница это место пропускает или пишет «не посчитано», и вид сошёл бы за прочитанный. Программа говорит об
+# этом в своём журнале, по-русски (--lang ru).
+RE_FAILED = re.compile(r'не (?:посчитан|сравн[её]н|сверен|прочитан|переведен|записан|перенес[её]н)|Не удалось|not (?:counted|added|made)|'
+                       r'Ошибка|Traceback|\b(?:failed|error|lost)\b|\w(?:Error|Exception)\b')
+
+
+def failures(out):
+    """Чего программа на пробной папке out не посчитала: строки её журнала."""
+    log = out / 'server.log'
+    lines = log.read_text(encoding='utf-8', errors='replace').splitlines() if log.is_file() else []
+    got = [x.strip()[:300] for x in lines if RE_FAILED.search(x)]
+    for x in sorted(set(got)):
+        print('  ПРОГРАММА НЕ ПОСЧИТАЛА: ' + x, flush=True)
+    return got
 
 
 EMPTY = 'страница пуста'
@@ -754,10 +888,11 @@ def main(argv=None):
     ap.add_argument('--project', default=str(HERE.parent), help='папка проекта: план героя, каталог, справочник')
     ap.add_argument('--no-csp', action='store_true', help='выключить Content-Security-Policy (проверка одних esc)')
     ap.add_argument('--families', help='только эти наборы (через запятую)')
-    ap.add_argument('--views', help='только эти виды (через запятую)')
+    ap.add_argument('--views', help='только эти виды (через запятую): ' + ', '.join(v[0] for v in VIEWS))
     ap.add_argument('--out', help='куда положить пробную папку и отчёт (по умолчанию — временная)')
     ap.add_argument('--keep', action='store_true', help='не удалять пробную папку')
     args = ap.parse_args(argv)
+    views = chosen(ap, args.views, VIEWS)
 
     project, planner = Path(args.project).resolve(), Path(args.planner).resolve()
     out = Path(args.out).resolve() if args.out else Path(tempfile.mkdtemp(prefix='hostile-'))
@@ -765,11 +900,7 @@ def main(argv=None):
     route, build, groups = base_plan(project)
     route, build = hostile.enrich(route, build)
     prepare(out, route, build, groups)
-    plans = hostile.text_plans(route, build, groups)
-    if args.families:
-        want = set(args.families.split(','))
-        plans = [p for p in plans if p[0] in want]
-    views = [v for v in VIEWS if not args.views or v[0] in args.views.split(',')]
+    plans = chosen(ap, args.families, hostile.text_plans(route, build, groups), 'набора')
     port = args.port or free_port()
     server = start_server(planner, out, port, project)
     chrome, ws = start_chrome(out)
@@ -785,12 +916,14 @@ def main(argv=None):
         if args.no_csp:
             dt.call('Page.setBypassCSP', enabled=True)
         dt.call('Emulation.setDeviceMetricsOverride', width=1280, height=900, deviceScaleFactor=1, mobile=False)
+        # надетая вещь: с ней сравнивают скопированную и в неё вкладывают ресурс
+        if not put_on(port, out, ITEM.format(n=40)):
+            print('  вещь не надета, места для неё нет: окну F2 о ресурсе сравнивать не с чем', flush=True)
         # прежде враждебных — план героя как есть: ошибки, которые есть и без чужих данных, — не от плана
         n = 0
-        forget(dt, port)
         for name, url, kind in views:
             n += 1
-            res = visit(dt, port, name, url, kind, ITEM.format(n=40 + n), out)
+            res = visit(dt, port, name, url, kind, thing(name, n), out)
             hits, markup, csp, errors, late = judge(res, not args.no_csp)
             fell = [e for e in errors if e != EMPTY]
             if fell and not late:
@@ -815,10 +948,9 @@ def main(argv=None):
                 print('  %-9s план не выбран: %s' % (family, use), flush=True)
                 continue
             totals['fields'] += len(tags)
-            forget(dt, port)
             for name, url, kind in views:
                 n += 1
-                res = visit(dt, port, name, url, kind, ITEM.format(n=40 + n), out)
+                res = visit(dt, port, name, url, kind, thing(name, n), out)
                 hits, markup, csp, errors, late = judge(res, not args.no_csp)
                 errors = [e for e in errors if (name, e) not in base_errors]
                 net = sum(1 for e in res.get('events') or [] if e.startswith('network:'))
@@ -859,6 +991,7 @@ def main(argv=None):
     for row in report['plans']:
         row['seen'] = len(row.get('seen') or ())
     totals['seenBest'] = max([row['seen'] for row in report['plans']] or [0])
+    report['failures'] = failures(out)
     report['totals'] = totals
     path = out / 'hostile-report.json'
     path.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
@@ -877,8 +1010,8 @@ def main(argv=None):
     print('Видов, которые не нарисовались: %d, пустых: %d. Отчёт: %s' % (totals['notReady'], totals['empty'], path))
     if not args.keep and not args.out:
         shutil.rmtree(out / 'chrome', ignore_errors=True)
-    return 2 if totals['notReady'] else (1 if fails else 0)
+    return 2 if totals['notReady'] or report['failures'] else (1 if fails else 0)
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(exit_code(main))

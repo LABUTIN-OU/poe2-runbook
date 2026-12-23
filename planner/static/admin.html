@@ -509,9 +509,10 @@ html:lang(th) body{font-family:"Segoe UI","Leelawadee UI",Tahoma,system-ui,sans-
 .mode a + a{border-left:1px solid var(--line)}
 .mode a[href]:hover{color:var(--text);background:var(--tile)}
 .mode a.on{color:var(--text);background:#1c2a40;cursor:default}   /* без жирного: ширина переключателя одна в обоих режимах */
-/* Уход из редактора с несохранёнными правками: вопрос поверх страницы — сохранить, отменить правки или остаться. */
-.leave{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
-.leave .box{max-width:460px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+/* Уход из редактора с несохранёнными правками: вопрос поверх страницы — сохранить, отменить правки или остаться. Он — над
+   всем: окно программы закрывают и с открытым списком планов (62), «О программе» (64), «Новым планом» (70). */
+.leave{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.leave .box{outline:none;max-width:460px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
 .leave h3{margin:0 0 6px;font-size:16px;letter-spacing:0;text-transform:none;color:var(--text)}
 .leave p{margin:0 0 14px;color:var(--muted);font-size:14px}
 .leave .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
@@ -1079,9 +1080,9 @@ let barMemo = '';
 // Данные даёт страница: CTX.data = {plans: {library, list, current, ask, inGame}, heroes: [забеги]}; CTX.page — 'play' |
 // 'edit'; CTX.edit — план на странице редактора (выбранный); CTX.after() — после действия (редактор спрашивает данные
 // заново, «Игре» они приходят сами); CTX.before(дело) — перед сменой плана (редактор сперва спрашивает о несохранённых
-// правках); CTX.picked() — план сменён (редактор открывает выбранный план).
+// правках); CTX.picked() — план сменён (редактор открывает выбранный план); CTX.away(дело) — страница уходит по адресу.
 const CTX = {data: null, page: 'play', edit: '', editTitle: '', open: false, all: false, arm: null, msg: null, same: null, busy: false,
-  q: null, after: () => {}, before: go => go(), picked: () => ctxShow(false)};
+  q: null, after: () => {}, before: go => go(), away: go => go(), picked: () => ctxShow(false)};
 const ctxEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 // Адрес ссылки, собранный из данных (код фильтра, имя из плана), — только http или https: javascript:, data: и прочее
 // ссылкой не становятся (пустой адрес). Относительный адрес — от адреса страницы.
@@ -1577,7 +1578,7 @@ function nwCreate() {
       NW.busy = false;
       if (!j.ok) { NW.msg = (j.problems || []).join('; ') || T('программа отказала'); NW.open = true; nwPaint(); return; }
       // новый план — сразу в редактор, на вкладку «Билд»: сначала название, класс и вознесение
-      location.href = '/admin?from=' + encodeURIComponent(base) + '#build';
+      CTX.away(() => { location.href = '/admin?from=' + encodeURIComponent(base) + '#build'; });
     });
   });
 }
@@ -1601,7 +1602,7 @@ document.addEventListener('click', e => {
   else if (v.startsWith('take:')) { NW.take = v.slice(5); nwPaint(); }
 });
 document.addEventListener('keydown', e => {
-  if (!NW.open) return;
+  if (!NW.open || document.querySelector('.leave')) return;       // над окном — вопрос о правках: клавиши — его
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); nwClose(); }
   else if (e.key === 'Enter' && e.target.dataset && e.target.dataset.nw === 'title') { e.preventDefault(); nwCreate(); }
 }, true);
@@ -4610,40 +4611,58 @@ document.addEventListener('click', openFilterPage);
 document.addEventListener('auxclick', openFilterPage);      // нажатие колёсиком — то же самое
 
 // ============================ уход из редактора ============================
-// Уйти из редактора — в «Игру» или сменить язык (страница перезагружается) — с несохранёнными правками значит их
-// потерять. Поэтому сначала вопрос поверх страницы: сохранить и уйти, отменить правки и уйти, или остаться. Закрыть
-// вкладку молча не даст сам браузер: его собственный вопрос (beforeunload).
-let leaving = false;          // уход уже решён: вопрос браузера не нужен
-// есть что терять: несохранённые правки или запись, на которую программа ещё не ответила
-const unsaved = () => dirty() || !!saving;
-function leaveTo(go) {
-  if (!unsaved()) { leaving = true; return go(); }
+// Уйти из редактора — в «Игру», к другому плану, сменить язык (страница перезагружается) — с несохранёнными правками значит
+// их потерять. Поэтому сначала вопрос поверх страницы: сохранить и уйти, отменить правки и уйти, или остаться. Закрыть
+// вкладку молча не даст сам браузер: его собственный вопрос (beforeunload). Окно программы закрывают мимо страницы — оно
+// спрашивает её само (closeGuard).
+let leaving = false;          // страница уже уходит: вопрос браузера не нужен
+// Уйти — вопрос о правках уже решён. Метка ставится здесь, а не с ответом на вопрос: между ними бывает запрос программе
+// (смена плана), и он может не удаться. Страница тогда остаётся вместе с правками, а с меткой браузер закрыл бы её молча.
+// Не ушла и за 5 секунд (загрузку новой остановили клавишей Esc) — правки снова под защитой.
+const away = go => { leaving = true; setTimeout(() => { leaving = false; }, 5000); go(); };
+const misread = () => Object.keys(badTime).length > 0;     // время шага вписано не временем: набранное тоже можно потерять
+// есть что терять: несохранённые правки, выбор, ждущий в списке, или запись, на которую программа ещё не ответила
+const unsaved = () => dirty() || !!held || misread() || !!saving;
+let unask = null;             // вопрос на экране: убрать его, оставшись
+// go — что сделать, когда терять нечего: сразу, после записи или после «Отменить правки»; stay — решили остаться; calm —
+// вопрос появляется сам, может быть, под руками: клавиши и нажатия первых 0,6 с — ещё не ему
+function leaveTo(go, stay = () => {}, calm = false) {
+  if (held) release();        // выбор в списке, сделанный клавишами и ещё ждущий, — сначала в план
+  if (!unsaved()) return go();
   // запись идёт, а на странице опять то, что было до неё (правку вернули руками): спрашивать ли, решит её ответ
-  if (!dirty()) return saving.then(() => leaveTo(go));
-  const parts = [...new Set(Object.keys(changedSections()).map(k => (k === 'route' ? T('маршрут') : T('билд'))))].join(', ');
+  if (!dirty() && !misread()) return saving.then(() => leaveTo(go, stay, calm));
+  if (unask) unask();         // уже спросили, но о другом уходе: вопрос на экране один — о последнем
+  const parts = [...new Set([...Object.keys(changedSections()), ...(misread() ? ['route'] : [])].map(k => (k === 'route' ? T('маршрут') : T('билд'))))].join(', ');
   const box = document.createElement('div');
   box.className = 'leave';
-  box.innerHTML = '<div class="box" role="dialog" aria-modal="true" aria-labelledby="leave-h">' +
+  box.innerHTML = '<div class="box" role="dialog" aria-modal="true" aria-labelledby="leave-h" tabindex="-1">' +
     `<h3 id="leave-h">${T('Есть несохранённые правки')}</h3>` +
     `<p>${esc(T('Изменено: {0}. Сохранить их перед уходом?', parts))}</p>` +
     `<div class="btns"><button class="go" data-leave="save">${T('Сохранить')}</button>` +
     `<button class="drop" data-leave="drop">${T('Отменить правки')}</button>` +
     `<button data-leave="stay">${T('Остаться')}</button></div></div>`;
-  const key = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-  const close = () => { box.remove(); document.removeEventListener('keydown', key, true); };
+  const from = performance.now() + (calm ? 600 : 0), early = () => performance.now() < from;
+  const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!early()) back(); } };
+  const close = () => { box.remove(); document.removeEventListener('keydown', key, true); if (unask === back) unask = null; };
+  const back = () => { close(); stay(); };
+  unask = back;
   box.addEventListener('click', e => {
+    if (early()) return;
     const b = e.target.closest('[data-leave]');
-    if (!b) { if (e.target === box) close(); return; }        // нажатие мимо окна — остаться
-    if (b.dataset.leave === 'stay') return close();
-    if (b.dataset.leave === 'drop') { close(); leaving = true; return go(); }
+    if (!b) { if (e.target === box) back(); return; }        // нажатие мимо окна — остаться
+    if (b.dataset.leave === 'stay') return back();
+    if (b.dataset.leave === 'drop') { close(); return go(); }
     // сохранить: уйти, только если записалось; не записалось — остаёмся, причина — в полосе снизу
     for (const x of box.querySelectorAll('button')) x.disabled = true;
-    // Окно закрыли, пока шла запись (Esc, нажатие мимо него), — остаться: на странице уже могли править дальше
-    save().then(ok => { const wait = box.isConnected; close(); if (ok && wait && !dirty()) { leaving = true; go(); } });
+    save().then(ok => {
+      if (!box.isConnected) return;       // окно закрыли, пока шла запись (Esc, нажатие мимо него), — остались: могли править дальше
+      if (ok && !unsaved()) { close(); go(); } else back();
+    });
   });
   document.addEventListener('keydown', key, true);
   document.body.appendChild(box);
-  box.querySelector('[data-leave="save"]').focus();
+  // пробел и Enter на «Сохранить» ответили бы за игрока, который печатал: вопрос, который появился сам, кнопки не выбирает
+  box.querySelector(calm ? '.box' : '[data-leave="save"]').focus();
 }
 // «Игра» в переключателе режима: с правками на странице — сначала вопрос (нажатие колёсиком открывает «Игру» в
 // новой вкладке — редактор остаётся, спрашивать нечего)
@@ -4651,9 +4670,23 @@ document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[data-mode]');
   if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
   e.preventDefault();
-  leaveTo(() => { location.href = a.getAttribute('href'); });
+  leaveTo(() => away(() => { location.href = a.getAttribute('href'); }));
 });
-window.leaveGuard = leaveTo;
+window.leaveGuard = go => leaveTo(() => away(go));
+// Программу закрывают — крестиком, Alt+F4 или обновлением: браузер об этом страницу не спрашивает, и правки пропадали бы
+// молча. Окно спрашивает её само и повторяет, пока не услышит решение (desktop.CloseGuard): go — закрывать, stay — остаться,
+// wait — вопрос ещё на экране; n — номер вопроса, решение у него одно. Поле, в котором курсор, сперва отдаёт набранное — как
+// при нажатии мимо него. update — программу закроет обновление: страница уходит в «Игру» (установщик запускается не вмиг, и
+// правок за это время не прибавится).
+let closing = {};
+window.closeGuard = (n, update) => {
+  if (closing.n !== n || (closing.said === 'wait' && !unask && !saving && !leaving)) {
+    const now = closing = {n, said: 'wait'};
+    if (document.activeElement) document.activeElement.blur();
+    leaveTo(() => { if (update) away(() => { location.href = '/'; }); else now.said = 'go'; }, () => { now.said = 'stay'; }, !!update);
+  }
+  return closing.said;
+};
 
 // План целиком (вкладка «Билд»): «Сделать копию» (у присланного — «Сделать свой план на его основе») открывает окно
 // «Новый план» с этим планом в основе; кнопка у сообщения внизу — свой план на основе присланного или «Перейти к нему»
@@ -6446,12 +6479,14 @@ window.langHold = () => unsaved();
 CTX.page = 'edit';
 CTX.edit = PLAN;
 CTX.before = go => { ctxShow(false); leaveTo(go); };
+CTX.away = away;
 // открыть выбранный план: страница заново (адрес — тот же /admin#вкладка, поэтому не переход по адресу, а перезагрузка)
-CTX.picked = () => { leaving = true; location.reload(); };
+CTX.picked = () => away(() => location.reload());
 // Выбранный план сменился не здесь: без правок — открыть его; с правками — сказать внизу и дать «Перейти к нему»
-// (уход к нему спросит о правках). Пока правки не решены, страница остаётся на своём плане: правки — его.
+// (уход к нему спросит о правках). Пока правки не решены, страница остаётся на своём плане: правки — его. Меняет план она
+// сама и ответа ещё нет (CTX.busy) — ответ и решит: план откроется или останется прежний.
 function follow(plans) {
-  if (!plans || !plans.library || !S || !PLAN || plans.current === PLAN || leaving) return;
+  if (!plans || !plans.library || !S || !PLAN || plans.current === PLAN || leaving || CTX.busy) return;
   if (!unsaved()) { CTX.picked(); return; }
   const title = (ctxPlan(plans.current) || {}).title || plans.current;
   msg = {ok: false, text: T('Герой идёт теперь по «{0}»: правки этого плана ещё не сохранены', title),

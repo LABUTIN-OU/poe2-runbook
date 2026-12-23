@@ -66,7 +66,13 @@ Area)». Причина: когда страница в фокусе, брауз
     набирают, новый период слота), остаются на странице: «Сохранить» горит, следующая запись их записывает; курсор,
     поставленный в поле в это время, из него не уходит, а что записанное изменило на других вкладках, страница уже знает;
   * «Сохранить» и сразу «Игра»: уход после записи, без отказа — и когда она кончилась раньше, чем ответили на вопрос; Esc,
-    нажатый, пока записывают по этому вопросу, оставляет в редакторе; правку вернули, пока шла запись, — вопрос после неё.
+    нажатый, пока записывают по этому вопросу, оставляет в редакторе; правку вернули, пока шла запись, — вопрос после неё;
+  * уход, который не состоялся (23.12.2026): план в шапке сменить не вышло или новый план не создан, а правки на вопрос
+    велено отменить, — они на странице, и закрыть её молча браузер не даёт; вышло — второго вопроса нет. Окно программы
+    закрывают мимо страницы: оно спрашивает её само (closeGuard), и страница отвечает, закрывать ли, — и с шагом, набранным
+    буквами только что, и с временем шага, вписанным не временем; вопрос — над любым окном страницы. Закроет программу
+    обновление — страница сперва уходит в «Игру», а вопрос, появившийся под руками, Enter не принимает за ответ;
+  * «Отменить правки»: умения, которое давал отменённый предмет, на «Умениях» больше нет.
 
 Итог — строка на случай и «верно N из M»; код выхода 0 — всё верно, 1 — есть ошибки, 2 — проверка не прошла
 (сервер, браузер, на странице не нашлось нужной цели)."""
@@ -84,6 +90,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import buildplan  # noqa: E402
 import hostile_pages as hp  # noqa: E402
+import planlib  # noqa: E402
 
 KEYS = {'Enter': 13, 'Escape': 27, 'Tab': 9, 'ArrowDown': 40, 'Home': 36, 'Backspace': 8}
 UNKNOWN = 'Камня поддержки с таким названием в данных игры нет'
@@ -245,6 +252,16 @@ class Editor:
         return self.dt.js('(() => { const el = %s; if (!el) return []; '
                           'return [...el.parentElement.querySelectorAll(".pk-list .pk-row .pk-n")].map(x => x.textContent); })()' % P(pick)) or []
 
+    def listed(self, pick, before=()):
+        """Выдача поля, когда страница её нарисовала: названия строк. before — выдача, которая стояла там прежде; за 10 секунд не
+        сменилась — None."""
+        for _ in range(40):
+            rows = self.rows(pick)
+            if rows != list(before):
+                return rows
+            self.dt.pump(0.25)
+        return None
+
     def row(self, pick, n):
         return '%s.parentElement.querySelectorAll(".pk-list .pk-row")[%d]' % (P(pick), n)
 
@@ -263,6 +280,22 @@ class Editor:
     def net(self, **opt):
         """Связь этой страницы с программой — в руках проверки, до следующего открытия страницы (NET)."""
         self.dt.js(NET % J(opt))
+
+    def browser_asks(self):
+        """Страницу закрывают (перезагрузка — закрытую вкладку проверка потеряла бы): спросил ли браузер о несохранённых правках.
+        Ответ на его вопрос — остаться."""
+        seen = len(self.dt.events)
+        self.dt.js('window.__here = 1, setTimeout(() => location.reload(), 0), 1')
+        for _ in range(80):
+            self.dt.pump(0.25)
+            now = [ev['method'] for ev in self.dt.events[seen:]]
+            if 'Page.javascriptDialogOpening' in now:
+                self.dt.call('Page.handleJavaScriptDialog', accept=False)
+                self.dt.pump(0.3)
+                return True
+            if 'Page.loadEventFired' in now:
+                return False
+        raise RuntimeError('страница не закрылась, и браузер ни о чём не спросил')
 
     def goals(self):
         """Цели записанного файла билда."""
@@ -355,6 +388,24 @@ class Editor:
             if hit:
                 return hit
         raise LookupError('в плане нет предмета, названного базой игры')
+
+
+def service_names(ed, finds):
+    """Служебные записи игры («[DNT…] …», «Playtest …») в выдаче камней — у полей finds {что это: как найти поле}. -> (найденные,
+    у чьих полей выдача не прочитана). До набора камни в ней есть всегда: пустая не нарисована, и о служебных записях она
+    ничего не говорит. На «[» она сменится — пустой: названий с этим знаком у камней нет."""
+    junk, bare = [], []
+    for what, find in finds.items():
+        ed.open('gems')
+        pick = find()
+        ed.click(P(pick))
+        first = ed.listed(pick)
+        ed.type('[')
+        found = first and ed.listed(pick, first)
+        bare += [what] if found is None else []
+        junk += [n for n in (first or []) + (found or []) if n.startswith('[') or n.startswith('Playtest ')]
+        ed.key('Escape')
+    return junk, bare
 
 
 def run(ed, say, only=None):
@@ -1190,6 +1241,325 @@ def run(ed, say, only=None):
                 'задан' if asked else 'НЕ задан', ', Esc его %s' % ('закрыл' if closed else 'НЕ закрыл') if esc else ', план за ним правили',
                 where, said, wrote))
 
+    def until(what, js):
+        """Ждать, пока выражение js на странице не станет верным; его значение."""
+        for _ in range(120):
+            try:
+                got = dt.js(js)
+            except Exception:       # страница как раз меняется
+                got = None
+            if got:
+                return got
+            dt.pump(0.25)
+        raise LookupError('не дождались: %s' % what)
+
+    def library(body):
+        """Запрос библиотеке планов мимо редактора — как с другой страницы. Ответ программы."""
+        req = urllib.request.Request(ed.base + '/api/plans', data=json.dumps(body).encode('utf-8'), headers={'Content-Type': 'application/json'})
+        return json.loads(urllib.request.urlopen(req, timeout=120).read().decode('utf-8'))
+
+    def copies_of_plan(*titles):
+        """Ещё планы в пробной библиотеке — копии плана героя: их id."""
+        return [planlib.copy(ed.plan_dir.parent, ed.plan_dir.name, t) for t in titles]
+
+    def drop_plans(*ids):
+        """Герой — снова по плану пробы, лишних планов нет."""
+        ed.leave()
+        library({'use': ed.plan_dir.name})
+        for pid in ids:
+            shutil.rmtree(ed.plan_dir.parent / pid, ignore_errors=True)
+
+    def ask_switch(pid, new=False, gone=False):
+        """В шапке: выбрать план pid (new — «Новый план» на его основе; gone — его тем временем убрали), на вопрос о правках —
+        «Отменить правки». Спросил ли редактор."""
+        ed.click(Q('#hbar [data-ctx="toggle"]'))
+        until('список планов', '!!%s' % Q('#ctx [data-cxpick="%s"]' % pid))
+        if new:
+            ed.click(Q('#ctx [data-cxnew]'))
+            until('окно «Новый план»', '!!%s' % Q('#ctxnew [data-nw="base"]'))
+            dt.js('(() => { const s = %s; s.value = %s; s.dispatchEvent(new Event("change", {bubbles: true})); })()' % (Q('#ctxnew [data-nw="base"]'), J(pid)))
+            dt.pump(0.2)
+        if gone:
+            shutil.rmtree(ed.plan_dir.parent / pid)
+        ed.click(Q('#ctxnew [data-nw="create"]' if new else '#ctx [data-cxpick="%s"]' % pid))
+        dt.pump(0.3)
+        if not new and dt.js('!!%s' % Q('#ctx [data-cxyes]')):        # герой в игре — выбор подтверждают
+            ed.click(Q('#ctx [data-cxyes]'))
+            dt.pump(0.3)
+        asked = dt.js('!!%s' % Q('[data-leave="drop"]'))
+        if asked:
+            ed.click(Q('[data-leave="drop"]'))
+        return asked
+
+    def refused_case(name, new=False):
+        """Сменить план не вышло: пока список был открыт, план убрали (new — новый план на его основе не создан). Редактор
+        остался вместе с правками, которые на вопрос велено было отменить: закрыть страницу молча нельзя, герой, ушедший к
+        третьему плану, замечен, правки записываются. Раньше страница считала себя ушедшей: браузер не спрашивал, и правки
+        пропадали с вкладкой."""
+        gone, third = copies_of_plan('Убранный план', 'Третий план')
+        try:
+            ed.open('gems')
+            pick = support()
+            rename(pick, 'мой камень')
+            first = ask_switch(gone, new, gone=True)
+            said = until('отказ программы', '(%s || {}).textContent' % Q('#ctxnew .cxmsg' if new else '#ctx .cxmsg'))
+            ed.key('Escape')
+            dt.pump(0.3)
+            again = ed.browser_asks()
+            library({'use': third})
+            dt.js('dispatchEvent(new Event("focus")), 1')
+            moved = until('слова о смене плана', '%s.textContent.startsWith("Герой идёт теперь по") || %s.disabled' % (Q('#msg'), Q('#save')))
+            note = dt.js('%s.textContent' % Q('#msg'))
+            wrote = title_of(ed.written(), pick)
+            say(name, first and again and moved and 'Третий план' in note and wrote == 'мой камень',
+                'вопрос редактора %s · отказ: %r · закрывают вкладку: браузер %s · герой ушёл к третьему плану: %r · записано %r' % (
+                    'задан' if first else 'НЕ задан', said, 'спрашивает' if again else 'МОЛЧИТ', note, wrote))
+        finally:
+            drop_plans(gone, third)
+
+    def switched_case(name, new=False):
+        """Другой план в шапке (new — «Новый план» на его основе), на вопрос о правках — «Отменить правки»: редактор открывает его,
+        браузер второй раз не спрашивает, а прежний план — каким был."""
+        other, = copies_of_plan('Другой план')
+        before = {p.name for p in ed.plan_dir.parent.iterdir()}
+        try:
+            ed.open('gems')
+            pick = support()
+            was = title_of(ed.goals(), pick)
+            rename(pick, 'мой камень')
+            seen = len(dt.events)
+            asked, twice, now = ask_switch(other, new), False, None
+            for _ in range(120):
+                dt.pump(0.25)
+                if any(ev['method'] == 'Page.javascriptDialogOpening' for ev in dt.events[seen:]):
+                    twice = True
+                    dt.call('Page.handleJavaScriptDialog', accept=True)
+                    break
+                try:
+                    now = dt.js('document.querySelector("#app section") ? CTX.edit : null')
+                except Exception:       # страница как раз меняется
+                    continue
+                if now and now != ed.plan_dir.name:
+                    break
+            made = {p.name for p in ed.plan_dir.parent.iterdir()} - before
+            say(name, asked and not twice and (now in made if new else now == other) and title_of(ed.goals(), pick) == was,
+                'вопрос редактора %s · вопрос браузера %s · в редакторе план %r, выбран %r · в прежнем записано %r' % (
+                    'задан' if asked else 'НЕ задан', 'ЗАДАН' if twice else 'не задан', now, sorted(made) if new else other, title_of(ed.goals(), pick)))
+        finally:
+            drop_plans(other, *({p.name for p in ed.plan_dir.parent.iterdir()} - before))
+
+    def stopped_case(name):
+        """Уход не состоялся: «Игра» ещё не ответила, а загрузку остановили (Esc). Страница осталась вместе с правками, которые на вопрос
+        велено было отменить, — закрыть её молча браузер не даёт, и окну программы она отвечает вопросом."""
+        ed.open('gems')
+        rename(support(), 'мой камень')
+        dt.call('Fetch.enable', patterns=[{'urlPattern': '*', 'resourceType': 'Document', 'requestStage': 'Request'}])
+        try:
+            ed.click(Q('#hbar a[data-mode]'))
+            until('вопрос редактора', '!!%s' % Q('[data-leave="drop"]'))
+            seen = len(dt.events)
+            ed.click(Q('[data-leave="drop"]'))
+            for _ in range(80):
+                if any(ev['method'] == 'Fetch.requestPaused' for ev in dt.events[seen:]):
+                    break
+                dt.pump(0.25)
+            held = any(ev['method'] == 'Fetch.requestPaused' for ev in dt.events[seen:])
+            dt.call('Page.stopLoading')
+        finally:
+            dt.call('Fetch.disable')
+        dt.pump(6)
+        got = [held, dt.js('location.pathname'), ed.browser_asks(), ask(1), boxes()]
+        ed.key('Escape')
+        say(name, got == [True, '/admin', True, 'wait', 1], 'загрузка остановлена, страница, вопрос браузера, ответ окну, вопросов: %r' % got)
+
+    def ask(n, update=0):
+        """Окно программы спрашивает страницу, можно ли закрывать (desktop.CloseGuard): n — номер вопроса; update — закроет
+        обновление."""
+        return dt.js('window.closeGuard ? closeGuard(%d, %d) : "НЕ СПРОСИТЬ"' % (n, update))
+
+    def boxes():
+        """Сколько вопросов о правках на экране."""
+        return dt.js('document.querySelectorAll(".leave").length')
+
+    def played(seen):
+        """Страница ушла в «Игру», и браузер о правках не спросил (seen — сколько его событий было до ухода)."""
+        for _ in range(80):
+            dt.pump(0.25)
+            if any(ev['method'] == 'Page.javascriptDialogOpening' for ev in dt.events[seen:]):
+                dt.call('Page.handleJavaScriptDialog', accept=True)
+                return False
+            try:
+                if dt.js('location.pathname + document.readyState') == '/complete':
+                    return True
+            except Exception:       # страница как раз меняется
+                pass
+        return False
+
+    def window_case(name):
+        """Закрывают окно программы. Браузер об этом страницу не спрашивает — спрашивает окно (desktop.CloseGuard), и повторяет,
+        пока не услышит решение: go — закрывать, stay — остаться, wait — вопрос на экране. Правок нет — go сразу. Есть — вопрос
+        один, сколько ни спрашивай; «Остаться» и Esc — stay, и в другой раз вопрос снова; «Сохранить» — go, когда записано.
+        Шаг, набранный буквами только что (список его ещё держит), — тоже правка. Раньше окно закрывалось молча."""
+        ed.open('gems')
+        pick = support()
+        clean = ask(1)
+        rename(pick, 'мой камень', end=None)        # курсор ещё в поле
+        got = [ask(2), ask(2), boxes()]
+        if boxes():
+            ed.click(Q('[data-leave="stay"]'))
+        got += [ask(2), ask(2), boxes(), ask(3)]
+        ed.key('Escape')
+        got += [ask(3), boxes(), ask(4)]
+        ed.net(hold=True)
+        if boxes():
+            ed.click(Q('[data-leave="save"]'))
+            answered()
+        got.append(ask(4))
+        dt.js('window.__net.go()')
+        end = None
+        for _ in range(80 if boxes() else 1):
+            dt.pump(0.25)
+            end = ask(4)
+            if end != 'wait':
+                break
+        wrote = title_of(ed.goals(), pick)
+        ed.open('gems')
+        need = two_supports()[1]
+        gid, was = dt.js('[%s.dataset.id, %s.value]' % (need, need))
+        opts = [o for o in dt.js('[...%s.options].map(o => [o.value, o.textContent])' % need) if o[0] != was]
+        dt.js('%s.focus()' % need)
+        ed.type(unique_prefix(opts, 3, 5)[1][:5])
+        typed = [ask(1), boxes(), 'билд' in dt.js('(%s || {}).textContent || ""' % Q('.leave p'))]        # что изменено, вопрос называет
+        if boxes():
+            ed.click(Q('[data-leave="drop"]'))
+        typed.append(ask(1))
+        left = next(g.get('need') or '' for g in ed.goals() if g['id'] == gid)
+        want = ['wait', 'wait', 1, 'stay', 'stay', 0, 'wait', 'stay', 0, 'wait', 'wait']
+        say(name, clean == 'go' and got == want and end == 'go' and wrote == 'мой камень' and typed == ['wait', 1, True, 'go'] and left == was,
+            'без правок: %r · с правками: %r%s · записали: %r, в файле %r · шаг буквами: %r, в файле %r' % (
+                clean, got, '' if got == want else ', а ВЕРНО %r' % want, end, wrote, typed, 'прежний' if left == was else left))
+
+    def update_case(name):
+        """Программу закроет обновление: оно скачалось, пока игрок в редакторе. Правок нет — страница сама уходит в «Игру»: установщик
+        запускается не вмиг, а терять там нечего. Есть — вопрос; он появился сам, под руками: нажатие в тот же миг и Esc — ещё не ему, а
+        Enter, нажатый следом, ничего не решает. «Остаться» — stay; «Отменить правки» — «Игра», и браузер второй раз не спрашивает."""
+        ed.open('gems')
+        seen = len(dt.events)
+        first = [ask(1, 1), played(seen)]
+        ed.open('gems')
+        pick = support()
+        was = title_of(ed.goals(), pick)
+        rename(pick, 'мой камень', end=None)        # курсор ещё в поле
+        got = [dt.js('(() => { const said = window.closeGuard ? closeGuard(1, 1) : "НЕ СПРОСИТЬ", b = %s; if (b) { b.click(); document.activeElement.'
+                     'dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true})); } return said; })()' % Q('[data-leave="drop"]')), boxes()]
+        dt.pump(0.8)
+        ed.key('Enter')
+        dt.pump(0.6)
+        got += [ask(1, 1), boxes(), title_of(ed.goals(), pick) == was]
+        if boxes():
+            ed.click(Q('[data-leave="stay"]'))
+        got += [ask(1, 1), boxes(), ask(2, 1)]
+        dt.pump(0.8)
+        seen = len(dt.events)
+        if boxes():
+            ed.click(Q('[data-leave="drop"]'))
+        got += [played(seen), title_of(ed.goals(), pick) == was]
+        want = ['wait', 1, 'wait', 1, True, 'stay', 0, 'wait', True, True]
+        say(name, first == ['wait', True] and got == want, 'без правок: %r · с правками: %r%s' % (first, got, '' if got == want else ', а ВЕРНО %r' % want))
+
+    def misread_case(name):
+        """Время шага вписано не временем («x5:30» — оно не время ни в какой миг набора, и других правок нет): записать его нельзя, но
+        потерять набранное молча — тоже. Окно закрывают — вопрос; «Сохранить» — остаёмся, внизу сказано, что не так; закрывают
+        вкладку — спрашивает браузер. «Отменить правки» — уходить можно."""
+        ed.open('route', ready='#app [data-pt]')
+        field = Q('#app [data-pt]')
+        ed.click(field)
+        dt.js('%s.select()' % field)
+        ed.type('x5:30')
+        got = [ask(1), boxes()]
+        text = dt.js('(%s || {}).textContent || ""' % Q('.leave p'))
+        if boxes():
+            ed.click(Q('[data-leave="save"]'))
+            dt.pump(0.5)
+        got += [boxes(), ask(1)]
+        note, inside = dt.js('%s.textContent' % Q('#msg')), dt.js('%s.value' % field)
+        got.append(ed.browser_asks())
+        if got[-1]:                     # не спросил — страница открылась заново
+            ed.click(Q('#reset'))
+            dt.pump(0.4)
+            got.append(ask(2))
+        say(name, got == ['wait', 1, 0, 'stay', True, 'go'] and 'маршрут' in text and 'это не время' in note and inside == 'x5:30',
+            'окно и вкладка: %r · вопрос: %r · внизу: %r · в поле %r' % (got, text, note, inside))
+
+    def over_case(name):
+        """Окно программы закрывают, а на странице уже открыто другое — список планов, «Новый план», «О программе»: вопрос о
+        правках — над ним (по его кнопке попадает мышь), а Esc убирает только вопрос. Открыт вопрос об уходе в «Игру» — вопрос
+        окна встаёт на его место."""
+        ed.open('gems')
+        rename(support(), 'мой камень')
+        got = []
+        for num, (what, clicks, on) in enumerate((('список планов', ['#hbar [data-ctx="toggle"]'], 'CTX.open'),
+                                 ('«Новый план»', ['#ctx [data-cxnew]'], 'NW.open'),
+                                 ('«О программе»', ['#ctxnew [data-nw="cancel"]', '#hbar [data-cfg="toggle"]', '[data-cfgv="about:open"]'],
+                                  'ABOUT.open'))):
+            for sel in clicks:
+                if what == '«О программе»' and sel.startswith('#hbar') and dt.js('CTX.open'):
+                    ed.key('Escape')            # список планов под «Новым планом» остался открыт — закрыть
+                try:
+                    until('кнопка %s' % sel, '!!%s' % Q(sel))
+                except LookupError as e:        # Esc под вопросом закрыл и само окно
+                    return say(name, False, '%s не открыть: %s' % (what, e))
+                ed.click(Q(sel))
+                dt.pump(0.4)
+            was = dt.js(on)
+            ask(num)
+            top = dt.js('(() => { const b = %s; if (!b) return "вопроса нет"; const r = b.getBoundingClientRect(); const at = document.elementFromPoint('
+                        'r.x + r.width / 2, r.y + r.height / 2); return at === b ? "" : at.id || at.className; })()' % Q('[data-leave="stay"]'))
+            ed.key('Escape')
+            dt.pump(0.3)
+            got.append((what, was, top, boxes(), dt.js(on)))
+        ed.key('Escape')                            # «О программе» — закрыть
+        dt.pump(0.3)
+        ed.click(Q('#hbar a[data-mode]'))
+        until('вопрос об уходе в «Игру»', '!!%s' % Q('.leave'))
+        own = [boxes(), ask(9), boxes()]            # вопрос на экране — один, о последнем уходе
+        ed.key('Escape')
+        own += [ask(9), boxes(), dt.js('location.pathname')]
+        say(name, all(x[1:] == (True, '', 0, True) for x in got) and own == [1, 'wait', 1, 'stay', 0, '/admin'],
+            ' · '.join('%s: %s, после Esc вопросов %s, окно %s' % (w, 'НЕ открыто' if not was else 'сверху вопрос' if not top else 'СВЕРХУ %s' % top,
+                                                               n, 'открыто' if on else 'ЗАКРЫТО') for w, was, top, n, on in got) +
+            ' · поверх вопроса об «Игре»: %r' % own)
+
+    def undone_skill_case(name):
+        """В «Оружии» выбран посох — на «Умениях» умение, которое он даёт; «Отменить правки» — его там снова нет, как на
+        странице, открытой заново. Раньше оно оставалось, пока страницу не откроют снова."""
+        given = lambda: dt.js('[...document.querySelectorAll("#app .nw-ro[data-sk]")].map(x => x.dataset.sk)')      # noqa: E731
+
+        def come(want):
+            """Умения предметов, когда программа ответила о посохе: пока набирали его название, страница спрашивала тоже."""
+            for _ in range(80):
+                if ('skill-firebolt' in given()) == want:
+                    break
+                dt.pump(0.25)
+            return given()
+        ed.open('gems')
+        was = given()
+        ed.click(Q('[data-tab="items"]'))
+        dt.pump(0.4)
+        pick = ed.named_item()
+        ed.click(P(pick))
+        dt.pump(0.2)
+        ed.type('Пепельный посох')
+        dt.pump(0.4)
+        ed.click(ed.row(pick, 0))
+        ed.click(Q('[data-tab="gems"]'))
+        put = come(True)
+        ed.click(Q('#reset'))
+        got = come(False)
+        dt.pump(1)
+        say(name, 'skill-firebolt' in put and 'skill-firebolt' not in was and got == was == given(),
+            'умения предметов: были %r, с посохом %r, правки отменены: %r' % (was, put, got))
+
     def saving_cases():
         cut_read_case('план записан, чтение срывается: «Сохранить» погасла')
         lost_answer_case('ответ на запись потерян: повтор, файл записан раз')
@@ -1203,6 +1573,16 @@ def run(ed, say, only=None):
         back_while_saving_case('правку вернули, пока шла запись, и «Игра»')
         stay_while_saving_case('«Игра», «Сохранить» и Esc: остаёмся', esc=True)
         stay_while_saving_case('«Игра», «Сохранить», а план правят: остаёмся', esc=False)
+        refused_case('план сменить не вышло: правки под защитой')
+        refused_case('новый план не создан: правки под защитой', new=True)
+        switched_case('другой план, «Отменить правки»: один вопрос')
+        switched_case('новый план, «Отменить правки»: один вопрос', new=True)
+        stopped_case('уход остановили: правки снова под защитой')
+        window_case('закрывают окно программы: решает страница')
+        update_case('обновление закроет программу: сперва «Игра»')
+        misread_case('время шага не время: уход спрашивает')
+        over_case('вопрос о правках — над любым окном страницы')
+        undone_skill_case('«Отменить правки»: умения отменённого предмета нет')
 
     def under(entries, group, kind):
         """Записи вида kind под заголовком group (до следующего заголовка)."""
@@ -1943,19 +2323,9 @@ def run(ed, say, only=None):
     say('камень, которого игра не знает: замечание', UNKNOWN not in l0 and UNKNOWN in l1 and UNKNOWN not in l2,
         'до %r · «Средо» и Tab: %r · выбрана строка %r: %r' % (l0, l1, want, l2))
 
-    # выдача без служебных записей игры
-    junk = []
-    for tab, find in (('gems', support), ('gems', skill)):
-        ed.open(tab)
-        pick = find()
-        ed.click(P(pick))
-        dt.pump(0.3)
-        first = ed.rows(pick)[:5]
-        ed.type('[')
-        dt.pump(0.3)
-        junk += [n for n in first + ed.rows(pick) if n.startswith('[') or n.startswith('Playtest ')]
-        ed.key('Escape')
-    say('выдача камней без служебных записей игры', not junk, 'служебных строк: %r' % junk[:4])
+    junk, bare = service_names(ed, {'камень поддержки': support, 'умение': skill})
+    say('выдача камней без служебных записей игры', not junk and not bare,
+        'служебных строк: %r%s' % (junk[:4], ' · выдача не прочитана: ' + ', '.join(bare) if bare else ''))
 
 
 def main(argv=None):

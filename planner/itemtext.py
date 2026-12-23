@@ -1,0 +1,160 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Sergei Labutin
+# Additional terms under GPL-3.0 section 7: see NOTICE.md
+"""Предмет текстом клиента игры — каким его кладёт в буфер Ctrl+Alt+C клиент любого из языков. Для проверок: слова и фразы
+берутся из слоя языка каталога, числа — из записей баз и свойств. Поэтому на всех языках это один и тот же предмет, и новые
+данные игры его не старят. Чего в каталоге нет, о том говорит LookupError."""
+import basepick
+import gamedata
+import itemstats
+import weapondmg
+
+ATTRS = 'local_attribute_requirements_+%'
+RAISE = {'armour': 'local_physical_damage_reduction_rating_+%', 'evasion': 'local_evasion_rating_+%',
+         'energy_shield': 'local_energy_shield_+%'}
+SEP = '\n--------\n'
+
+
+class Client:
+    """Копия предмета, какой её пишет клиент языка lang, — по записи базы: слова и фразы — слой языка каталога."""
+
+    def __init__(self, cat, lang):
+        self.cat, self.lang, self.pack = cat, lang, cat['lang'][lang]
+        self.say, self.words = self.pack['copy'], self.pack['words']
+        self.classes = {cid: w for w, cid in self.pack['classes'].items()}
+        self.rarities = {k: w for w, k in self.say['rarities'].items()}
+        self.props = {k: w for w, k in self.pack['props'].items()}
+
+    def line(self, key, *vals):
+        """Фразы свойства строками игры: [строка, …]."""
+        show = lambda lo, hi: '%g(%g-%g)' % (min(lo, hi, key=abs), lo, hi) if lo != hi else '%g' % lo        # noqa: E731
+        return itemstats.write_line(self.cat, key, list(vals), self.lang, own=True, say=show)[0].split('\n')
+
+    def lines(self, rec, vals):
+        """Все строки записи каталога (lines, stats) с числами vals её свойств."""
+        at = dict(zip(rec['stats'], vals))
+        return [x for key in rec['lines'] for x in self.line(key, *(at.get(s) for s in key.split()))]
+
+    def needs(self, base, level, less):
+        need = base.get('req') or {}
+        out = ['%s %d' % (self.words['level'][0], level)] if level > 1 else []
+        for a in ('str', 'dex', 'int'):
+            n = (need.get(a) or 0) * (100 - less) // 100
+            out += ['%d %s' % (n, self.words[a][0])] if n >= basepick.LEAST_ATTR else []
+        return ['%s: %s' % (self.words['requires'], ', '.join(out))] if out else []
+
+    def numbers(self, base, more):
+        """Свои числа предмета: защита, дух, урон; у флакона и оберега — строки подсказки."""
+        have, say = base.get('props') or {}, self.say.get('flask') or {}
+        out = ['%s: %d' % (self.props[p], v * (100 + more) // 100) for p, v in have.items() if v and p in self.props]
+        if weapondmg.white_of(base):
+            out += weapondmg.lines(self.pack['props'], weapondmg.count(weapondmg.white_of(base), dict(weapondmg.nothing(), pct=more)))
+        for field, nums in (('life', ('flask_life', 'flask_secs')), ('mana', ('flask_mana', 'flask_secs')), ('lasts', ('charm_secs',)),
+                            ('consumes', ('flask_uses', 'flask_charges')), ('has', ('flask_charges',))):
+            if say.get(field) and all(have.get(x) for x in nums):
+                out.append(say[field][-1].format(*('%g' % have[x] for x in nums)))
+        return out
+
+    def skills(self, base):
+        gems = gamedata.fact_index(self.cat)['gems']
+        names = [en for t in base.get('grants') or () for en, g in gems.items() if t in g['keys']][:1]
+        return ['%s: %s 11' % (self.name('Grants Skill'), (self.pack.get('gems') or {}).get(en) or en) for en in names]
+
+    def own(self, base):
+        out = []
+        for mid in base.get('implicits') or ():
+            rec = self.cat['implicits'].get(mid) or {}
+            vals = dict(zip(rec.get('stats') or (), rec.get('vals') or ()))
+            for key in rec.get('lines') or ():
+                spans = [vals.get(s) or (0, 0) for s in key.split()]
+                if any(tuple(x) != (0, 0) for x in spans):          # свойство, чьё число — ноль, клиент не пишет
+                    out += ['{ %s }' % self.say['implicit']] + self.line(key, *spans)
+        return out
+
+    def copy(self, base, rarity='normal', name=None, level=0, less=0, more=0, mods=()):
+        """less — «снижение требований к характеристикам», more — «увеличение» защиты и урона, mods — [(ключ, число)] суффиксов."""
+        mods = list(mods) + ([(ATTRS, less)] if less else [])       # уменьшение — своим размером (gamedata.way)
+        if more:
+            mods += [(RAISE[p], more) for p in base.get('props') or () if p in RAISE] + (
+                [('local_physical_damage_+%', more)] if weapondmg.white_of(base) else [])
+        lines = [x for key, v in mods for x in ['{ %s }' % self.say['suffix'].replace('{0}', 'Zz')] + self.line(key, v)]
+        return self.text(base, rarity, name, [self.skills(base), self.own(base), lines], level=level, less=less, more=more)
+
+    def text(self, base, rarity, name, parts, level=0, less=0, more=0, sockets=0):
+        """Копия целиком: шапка, числа, требования, гнёзда, уровень предмета и свои части parts — [[строка, …], …]."""
+        local, need = self.pack['bases'][base['name']], (base.get('req') or {}).get('level') or 1
+        head = [name or 'Zzyzx', local] if rarity in ('rare', 'unique') else [name or local]
+        rows = [self.head(base['class'], rarity) + head, self.numbers(base, more), self.needs(base, max(need, level), less),
+                ['%s: %s' % (self.words['sockets'], ' '.join('S' * sockets))] if sockets else [],
+                ['%s: %d' % (self.say['ilvl'], max(base.get('level') or 1, 75))]]
+        return SEP.join('\n'.join(r) for r in rows + list(parts) if r) + '\n'
+
+    # --- предмет с настоящими свойствами игры ---------------------------------------------------------------------
+
+    def head(self, cls, rarity):
+        return ['%s: %s' % (self.say['class'], self.classes[cls]), '%s: %s' % (self.say['rarity'], self.rarities[rarity])]
+
+    def name(self, en):
+        """Название из таблиц игры на языке клиента."""
+        return (gamedata.names_pack(self.cat, self.lang)['names'].get(en) if self.lang != 'en' else None) or en
+
+    def affix(self, base, kind, how=None, level=75):
+        """Свойство вида kind (type семейства игры) на базе — заголовок и строки: лучшая ступень предмета уровня level. how —
+        чем дано: crafted (сущность), desecrated (очернение), fractured (расколото)."""
+        for fid, fam in self.cat['mods'].items():
+            tiers = [t for t in gamedata.tiers(fam, base['tags']) if t['level'] <= level] if fam['type'] == kind else ()
+            if tiers:
+                named = (((self.cat.get('coins') or {}).get('names') or {}).get(fid) or {}).get(self.lang)
+                head = self.say[fam['gen']].replace('{0}', '- ' + named if named else tiers[-1]['name'])
+                head = self.say[how].replace('{0}', head) if how else head
+                return ['{ %s %s }' % (head, self.say['tier'].replace('{0}', '%d' % tiers[-1]['tier']))] + self.lines(fam, tiers[-1]['vals'])
+        raise LookupError('в каталоге нет свойства %s для базы %s' % (kind, base['name']))
+
+    def item(self, en, rarity, *kinds, sockets=0, above=(), below=()):
+        """Предмет на базе en. kinds — его свойства по очереди: вид (type семейства игры), пара (вид, чем дано) или
+        prefix | suffix — очернённое, ещё не раскрытое. above — строки над собственным свойством базы: вставки, зачарование;
+        below — под свойствами: осквернён. Волшебный зовётся по базе, своего имени у него нет."""
+        base, lines = basepick.named(self.cat, en), []
+        for k in kinds:
+            lines += self.veiled(k) if k in ('prefix', 'suffix') else self.affix(base, *([k] if isinstance(k, str) else k))
+        name = '%s %s' % (self.rarities[rarity], self.pack['bases'][en]) if rarity == 'magic' else None
+        return self.text(base, rarity, name, [list(above), self.skills(base), self.own(base), lines, list(below)], sockets=sockets)
+
+    def rune(self, en, on):
+        """Строки вставки en на предмете вида on (Armour, Martial Weapon …)."""
+        rec = next((a['on'][on] for a in self.cat['augments'].values() if a['name'] == en and on in a['on']), None)
+        if rec is None:
+            raise LookupError('в каталоге нет вставки %s для %s' % (en, on))
+        return [x + ' (rune)' for x in self.lines(rec, rec['vals'])]
+
+    def veiled(self, gen):
+        """Очернённое свойство, которое ещё не раскрыто: gen — prefix | suffix."""
+        return ['{ %s }' % self.say['desecrated'].replace('{0}', self.say[gen].replace('{0}', 'Zz')),
+                self.say['veiled' + gen.capitalize()]]
+
+    def anoint(self, node):
+        """Зачарование амулета: узел дерева node (номер в таблице зачарований каталога)."""
+        said = self.pack['anoint']
+        return [said['line'].replace('{0}', said['nodes'][node]) + ' (enchant)']
+
+    def unique(self, en, *props):
+        """Уникальный предмет en с его именем в клиенте; props — его свойства: (ключ строки, число или (от, до))."""
+        base = basepick.named(self.cat, self.cat['uniques'][en]['bases'][0])
+        name = next((x for x, ens in (self.pack.get('uniques') or {}).items() if en in ([ens] if isinstance(ens, str) else ens)), en)
+        return self.text(base, 'unique', name, [self.own(base), [x for key, v in props for x in ['{ %s }' % self.say['uniqueMod']]
+                                                                 + self.line(key, v)]])
+
+    def stone(self, tier, *kinds):
+        """Редкий путевой камень тира tier со свойствами kinds (waystones.mods каталога)."""
+        way = self.cat['waystones']
+        rec, lines = way['tiers'][str(tier)], []
+        for m in (way['mods'][k] for k in kinds):
+            lines += ['{ %s }' % self.say[m['gen']].replace('{0}', 'Zz')] + self.lines(m, m['bands'][rec['band']])
+        return SEP.join('\n'.join(r) for r in (self.head('Map', 'rare') + ['Zzyzx', self.pack['bases'].get(rec['name']) or self.name(rec['name'])],
+                                               ['%s: %d' % (self.say['ilvl'], rec['area'])], lines)) + '\n'
+
+    def thing(self, cls, en):
+        """Ресурс en класса cls: сфера, сущность, руна, неогранённый камень."""
+        return SEP.join('\n'.join(r) for r in (self.head(cls, 'currency') + [self.name(en)],
+                                               ['%s: 3/20' % self.name('Stack Size')])) + '\n'

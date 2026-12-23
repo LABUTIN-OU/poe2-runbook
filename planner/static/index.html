@@ -2484,9 +2484,9 @@ let barMemo = '';
 // Данные даёт страница: CTX.data = {plans: {library, list, current, ask, inGame}, heroes: [забеги]}; CTX.page — 'play' |
 // 'edit'; CTX.edit — план на странице редактора (выбранный); CTX.after() — после действия (редактор спрашивает данные
 // заново, «Игре» они приходят сами); CTX.before(дело) — перед сменой плана (редактор сперва спрашивает о несохранённых
-// правках); CTX.picked() — план сменён (редактор открывает выбранный план).
+// правках); CTX.picked() — план сменён (редактор открывает выбранный план); CTX.away(дело) — страница уходит по адресу.
 const CTX = {data: null, page: PAGE_MODE, edit: '', editTitle: '', open: false, all: false, arm: null, msg: null, same: null, busy: false,
-  q: null, after: () => {}, before: go => go(), picked: () => ctxShow(false)};
+  q: null, after: () => {}, before: go => go(), away: go => go(), picked: () => ctxShow(false)};
 const ctxEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 // Адрес ссылки, собранный из данных (код фильтра, имя из плана), — только http или https: javascript:, data: и прочее
 // ссылкой не становятся (пустой адрес). Относительный адрес — от адреса страницы.
@@ -2982,7 +2982,7 @@ function nwCreate() {
       NW.busy = false;
       if (!j.ok) { NW.msg = (j.problems || []).join('; ') || T('программа отказала'); NW.open = true; nwPaint(); return; }
       // новый план — сразу в редактор, на вкладку «Билд»: сначала название, класс и вознесение
-      location.href = '/admin?from=' + encodeURIComponent(base) + '#build';
+      CTX.away(() => { location.href = '/admin?from=' + encodeURIComponent(base) + '#build'; });
     });
   });
 }
@@ -3006,7 +3006,7 @@ document.addEventListener('click', e => {
   else if (v.startsWith('take:')) { NW.take = v.slice(5); nwPaint(); }
 });
 document.addEventListener('keydown', e => {
-  if (!NW.open) return;
+  if (!NW.open || document.querySelector('.leave')) return;       // над окном — вопрос о правках: клавиши — его
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); nwClose(); }
   else if (e.key === 'Enter' && e.target.dataset && e.target.dataset.nw === 'title') { e.preventDefault(); nwCreate(); }
 }, true);

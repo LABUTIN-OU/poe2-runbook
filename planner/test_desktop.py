@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright © 2026 Sergei Labutin
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
-"""Журнал программы (desktop.py): журналы прежних запусков не стираются, в начале каждой строки — день и время.
+"""Окно программы (desktop.py) без самого окна: журналы прежних запусков не стираются, в начале каждой строки — день и время;
+порты; закрытие окна, когда в «Редакторе» несохранённые правки, — страница и Windows Forms подставные.
 
     python -X utf8 -m unittest planner.test_desktop
 """
@@ -11,8 +12,12 @@ import io
 import re
 import sys
 import tempfile
+import threading
+import time
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import desktop  # noqa: E402
@@ -150,6 +155,339 @@ class PortTest(unittest.TestCase):
             desktop.socket.socket = real
         self.assertEqual(tried_normal, [desktop.PORTS[0], desktop.PORTS[1]])
         self.assertTrue(tried and all(p == 0 for p in tried))     # самопроверка просит у системы любой порт
+
+
+EDITOR, PLAY = 'http://127.0.0.1:4727/admin#gems', 'http://127.0.0.1:4727/'
+
+
+class Handlers(list):
+    """Событие Windows Forms: обработчики добавляют через +=."""
+
+    def __iadd__(self, handler):
+        self.append(handler)
+        return self
+
+
+class Win:
+    """Окно pywebview. Страница отзывается (here), а на вопрос отвечает словами says по очереди, последнее повторяет; вместо
+    слова может стоять функция."""
+
+    def __init__(self, url=EDITOR, *says):
+        self.native = types.SimpleNamespace(browser=types.SimpleNamespace(url=url), FormClosing=Handlers(),
+                                            Handle=types.SimpleNamespace(ToInt32=lambda: 7))
+        self.says, self.calls, self.closed, self.here = list(says), [], 0, lambda: 'here'
+
+    @property
+    def asked(self):
+        return sum('closeGuard' in code for code in self.calls)
+
+    @property
+    def questions(self):
+        """Сколько вопросов задано: у каждого свой номер, сколько раз о нём ни спрашивай."""
+        return len({code for code in self.calls if 'closeGuard' in code})
+
+    def evaluate_js(self, code):
+        self.calls.append(code)
+        if 'closeGuard' not in code:
+            return self.here()
+        said = self.says.pop(0) if len(self.says) > 1 else self.says[0]
+        return said() if callable(said) else said
+
+    def close(self, why='UserClosing'):
+        """Окно закрывают, как это делает Windows Forms: ни один обработчик не отменил — окна нет. True — закрылось."""
+        args = types.SimpleNamespace(CloseReason=why, Cancel=False)
+        for handler in self.native.FormClosing:
+            handler(self.native, args)
+        self.closed += not args.Cancel
+        return not args.Cancel
+
+    def destroy(self):
+        self.close()
+
+
+class Queue:
+    """Замок, у которого видно, что в очередь к нему встали."""
+
+    def __init__(self, lock):
+        self.lock, self.waited = lock, threading.Event()
+
+    def __enter__(self):
+        self.waited.set()
+        return self.lock.__enter__()
+
+    def __exit__(self, *e):
+        return self.lock.__exit__(*e)
+
+    def release(self):
+        self.lock.release()
+
+
+class Clock:
+    """Часы, которые идут, только когда ждут."""
+
+    def __init__(self):
+        self.now = 0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class CloseGuardTest(unittest.TestCase):
+    """23.12.2026: крестик окна закрывал «Редактор» с несохранёнными правками молча — вопрос браузера о них звучит только при
+    уходе со страницы, а окно закрывают мимо неё. То же делало обновление. Теперь окно сперва спрашивает страницу."""
+
+    def setUp(self):
+        self.lifted = []
+        patch = mock.patch.object(desktop, 'lift', self.lifted.append)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def guard(self, *says, url=EDITOR):
+        win = Win(url, *says)
+        guard = desktop.CloseGuard(win)
+        guard.attach()
+        return win, guard
+
+    def settled(self, win, guard, asked=1):
+        """Ждать, пока окно спросит страницу (asked раз) и решит, что делать."""
+        end = time.monotonic() + 60
+        while time.monotonic() < end:
+            if win.asked >= asked and not guard.lock.locked() and (win.closed or not guard.sure):
+                return
+            time.sleep(0.01)
+        self.fail('окно так и не решило: спрошено %d, закрыто %d' % (win.asked, win.closed))
+
+    def test_the_run_page_is_closed_at_once(self):
+        """С «Игры» (и пока программа не открыла страницу) терять нечего: окно закрывается сразу, страницу не спрашивают."""
+        for url in (PLAY, None):
+            win, _ = self.guard('stay', url=url)
+            self.assertTrue(win.close())
+            self.assertEqual(win.asked, 0)
+
+    def test_the_editor_without_edits_is_closed(self):
+        win, guard = self.guard('go')
+        self.assertFalse(win.close())           # поток окна ответа не ждёт: закрытие отменено, окно закроет решение
+        self.settled(win, guard)
+        self.assertEqual((win.closed, win.asked, self.lifted), (1, 1, []))
+
+    def test_unsaved_edits_wait_for_the_answer(self):
+        """Вопрос на экране — окно ждёт и показывает его один раз; решили уйти — закрывается."""
+        win, guard = self.guard('wait', 'wait', 'wait', 'go')
+        self.assertFalse(win.close())
+        self.settled(win, guard, 4)
+        self.assertEqual((win.closed, win.asked, win.questions, self.lifted), (1, 4, 1, [7]))
+
+    def test_staying_keeps_the_window_and_asks_again(self):
+        win, guard = self.guard('wait', 'stay', 'wait', 'stay')
+        for asked in (2, 4):
+            self.assertFalse(win.close())
+            self.settled(win, guard, asked)
+            self.assertEqual((win.closed, win.asked, win.questions), (0, asked, asked // 2))
+
+    def test_one_question_for_several_clicks(self):
+        """Крестик ещё раз, пока вопрос на экране: второго вопроса нет, окно с ним выходит вперёд."""
+        hold = threading.Event()
+        win, guard = self.guard('wait', lambda: hold.wait(60) and 'stay')
+        self.assertFalse(win.close())
+        end = time.monotonic() + 60
+        while win.asked < 2 and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertFalse(win.close())
+        while len(self.lifted) < 2 and time.monotonic() < end:
+            time.sleep(0.01)
+        hold.set()
+        self.settled(win, guard, 2)
+        self.assertEqual((win.closed, win.asked, self.lifted), (0, 2, [7, 7]))
+
+    def test_a_hung_page_does_not_hold_the_window(self):
+        """Страница не отзывается — зависла: окно закрывается, как раньше, а вопрос до неё не доходит."""
+        hold = threading.Event()
+        self.addCleanup(hold.set)
+        with mock.patch.multiple(desktop.CloseGuard, WAIT=0.05, SILENT=(0.1, 0.5)):
+            win, guard = self.guard('stay')
+            win.here = lambda: hold.wait(60)
+            self.assertFalse(win.close())
+            end = time.monotonic() + 60
+            while not win.closed and time.monotonic() < end:
+                time.sleep(0.01)
+            self.assertEqual((win.closed, len(win.calls), win.asked), (1, 2, 0))
+
+    def test_how_long_a_page_may_be_silent(self):
+        """Молчит 6 секунд — зависла. Вопрос уже на экране — 30: правки там точно есть. Страница только открывается («не ответила»
+        приходит сразу) — её ждут; компьютер спал — это не молчание."""
+        hung, opening = (None, 3), (None, 0)
+        for says, answer in (([('here', 0), hung, ('wait', 0), ('stay', 0)], False), ([('here', 0), hung, hung], None),
+                             ([hung, ('here', 0), hung, ('go', 0)], True), ([hung, hung], None),
+                             ([opening] * 38 + [('here', 0), ('go', 0)], True), ([opening] * 41, None),
+                             ([('here', 0), ('wait', 0)] + ([hung] * 9 + [('wait', 0)]) * 2 + [('stay', 0)], False),
+                             ([('here', 0), ('wait', 0)] + [hung] * 10, None),
+                             ([('here', 0), ('wait', 0), (None, 8 * 3600), ('wait', 0), ('stay', 0)], False)):
+            guard, clock, left = self.guard('stay')[1], Clock(), list(says)
+
+            def page(code):
+                said, seconds = left.pop(0)
+                clock.now += seconds
+                return said
+            with mock.patch.object(guard, 'page', page), mock.patch.object(desktop, 'time', clock):
+                self.assertIs(guard.ask(), answer, says)
+            self.assertLessEqual(len(left), 1, says)
+
+    def test_a_page_that_failed_does_not_hold_the_window(self):
+        def broken():
+            raise RuntimeError('страница сменилась')
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.multiple(desktop.CloseGuard, WAIT=0.05, SILENT=(0.1, 0.5)):
+            win, guard = self.guard(broken)
+            self.assertFalse(win.close())
+            self.settled(win, guard, 2)
+        self.assertEqual((win.closed, win.asked), (1, 2))
+
+    def test_a_failed_guard_does_not_hold_the_window(self):
+        """Сломалось само ожидание ответа или вопрос о том, какая страница в окне, — окно закрывается, как раньше."""
+        with contextlib.redirect_stderr(io.StringIO()):
+            win, guard = self.guard('stay')
+            with mock.patch.object(guard, 'ask', side_effect=RuntimeError('окна нет')):
+                self.assertFalse(win.close())
+                end = time.monotonic() + 60
+                while not win.closed and time.monotonic() < end:
+                    time.sleep(0.01)
+            self.assertEqual((win.closed, guard.sure, guard.lock.locked()), (1, True, False))
+            win, guard = self.guard('stay')
+            with mock.patch.object(guard, 'editor', side_effect=RuntimeError('окна нет')):
+                self.assertTrue(win.close())
+
+    def test_windows_going_down_is_not_held(self):
+        """Выключение Windows и установщик, который просит освободить файлы: окно закрывается без вопроса."""
+        win, _ = self.guard('stay')
+        self.assertTrue(win.close('WindowsShutDown'))
+        self.assertEqual(win.asked, 0)
+
+    def test_a_decision_to_close_is_final(self):
+        """Обновление уже закрывает программу, а страница в тот же миг ответила крестику «остаться»: решение в силе."""
+        win, guard = self.guard(lambda: setattr(guard, 'sure', True) or 'stay')
+        self.assertFalse(win.close())
+        end = time.monotonic() + 60
+        while (not win.asked or guard.lock.locked()) and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertEqual((guard.sure, win.closed), (True, 0))      # закроет окно обновление
+        self.assertTrue(win.close())
+
+    def test_an_update_waits_for_the_answer_too(self):
+        """Перед установкой обновления: «Остаться» — нельзя; решили — страница уходит в «Игру», и можно. Окно вперёд не выходит —
+        под ним может быть игра."""
+        def played():
+            win.native.browser.url = PLAY
+            return 'wait'
+        for says, free in (((played,), True), (('wait', 'wait', played), True), (('wait', 'stay'), False)):
+            win, guard = self.guard(*says)
+            self.assertIs(guard.free(), free)
+            self.assertEqual((win.closed, win.questions, self.lifted), (0, 1, []))
+            self.assertIn('closeGuard(1, 1)', win.calls[-1])
+        win, guard = self.guard('stay', url=PLAY)
+        self.assertIs(guard.free(), True)                           # с «Игры» — как раньше, страницу не спрашивают
+        self.assertEqual(win.calls, [])
+
+    def test_a_silent_page_puts_the_update_off(self):
+        """Открыто окно «Сохранить как» («Скачать файл плана»), и страница не отвечает; или окна уже нет: Windows выключается.
+        Терять ли что — неизвестно: установщик не запускается, и вопрос до страницы потом не доходит."""
+        hold = threading.Event()
+        self.addCleanup(hold.set)
+        with mock.patch.multiple(desktop.CloseGuard, WAIT=0.05, SILENT=(0.1, 0.5)):
+            for here in (lambda: hold.wait(60), lambda: None):
+                win, guard = self.guard('go')
+                win.here = here
+                self.assertIs(guard.free(), False)
+                self.assertEqual((win.asked, win.closed), (0, 0))
+        win, guard = self.guard('go')
+        guard.sure = True                                           # крестику уже ответили «закрывать»
+        self.assertIs(guard.free(), False)
+        self.assertEqual(win.calls, [])
+
+    def test_one_answer_for_the_cross_and_the_update(self):
+        """Вопрос крестика на экране, а обновление скачалось: «Остаться» — и ему тоже, второй раз не спрашивают."""
+        hold, got = threading.Event(), []
+        win, guard = self.guard('wait', lambda: hold.wait(60) and 'stay', 'go')
+        self.assertFalse(win.close())
+        end = time.monotonic() + 60
+        while win.asked < 2 and time.monotonic() < end:
+            time.sleep(0.01)
+        t = threading.Thread(target=lambda: got.append(guard.free()), daemon=True)
+        with mock.patch.object(guard, 'lock', Queue(guard.lock)) as lock:
+            t.start()
+            self.assertTrue(lock.waited.wait(60))
+            hold.set()
+            t.join(60)
+        self.assertEqual((got, win.closed, win.questions), ([False], 0, 1))
+
+
+class ProgramTest(unittest.TestCase):
+    """Программа целиком, с подставными pywebview и сервером: окно слушает своё закрытие, обновление спрашивает, можно ли закрыть
+    программу, а закрывая её, не спрашивает второй раз."""
+
+    def run_program(self, *more):
+        """Запустить desktop.main; ответ — (окно, с чем заведено обновление)."""
+        win, made = Win(None, 'stay'), {}
+        win.events = types.SimpleNamespace(closing=Handlers(), before_show=Handlers(), closed=Handlers())
+        win.load_url = lambda url: setattr(win.native.browser, 'url', url)
+        view = types.ModuleType('webview')
+        view.settings, view.create_window = {}, lambda *a, **k: win
+
+        def start(boot, **k):
+            for handler in win.events.before_show:
+                handler()
+            boot()
+        view.start = start
+
+        class Updater:
+            def __init__(self, *a, **k):
+                made.update(k)
+                self.also = []
+
+            def start(self):
+                pass
+        app = types.SimpleNamespace(base_catalog={}, _bump=None, plancat_check=None, cond=threading.Condition())
+        fakes = [mock.patch.dict(sys.modules, {'webview': view, 'overlay': None, 'server': types.SimpleNamespace(
+                     prepare=lambda args: (app, None, EDITOR), serve=lambda *a: None)}),
+                 mock.patch.object(sys, 'frozen', True, create=True), mock.patch.object(desktop.update, 'Updater', Updater),
+                 mock.patch.object(desktop.update, 'hold_app_mutex', lambda: None), mock.patch.object(desktop, 'webview2', lambda: '1'),
+                 mock.patch.object(desktop, 'first_instance', lambda data: True), mock.patch.object(desktop, 'seed_plans', lambda *a, **k: []),
+                 mock.patch.object(desktop, 'free_port', lambda *a: 1), mock.patch.object(desktop.i18n, 'CONSOLE', ['ru'])]
+        out, err = sys.stdout, sys.stderr
+        with tempfile.TemporaryDirectory() as tmp:
+            for f in fakes:
+                f.start()
+            try:
+                desktop.main(['--data', tmp] + list(more))
+            finally:
+                log = sys.stdout
+                sys.stdout, sys.stderr = out, err
+                for f in reversed(fakes):
+                    f.stop()
+                log.flush()
+                log.file.close()
+        return win, made
+
+    def test_the_window_asks_before_it_closes(self):
+        win, made = self.run_program()
+        self.assertEqual(win.native.browser.url, EDITOR)
+        self.assertFalse(win.close())                       # редактор: окно ждёт решения страницы
+        guard = made['free'].__self__
+        self.assertIsInstance(guard, desktop.CloseGuard)
+        self.assertIs(guard.win, win)
+        end = time.monotonic() + 60
+        while (not win.asked or guard.lock.locked()) and time.monotonic() < end:
+            time.sleep(0.01)
+        with mock.patch.object(desktop.threading, 'Timer', lambda *a: types.SimpleNamespace(start=lambda: None)):
+            made['quit']()                                  # обновление: о правках уже спросили — окно закрывается сразу
+        self.assertEqual(win.closed, 1)
+
+    def test_the_selftest_closes_without_questions(self):
+        with mock.patch.object(desktop, 'about_check', lambda url: ''), mock.patch.object(desktop, 'plan_check', lambda app: ''), \
+                mock.patch.object(desktop.time, 'sleep', lambda s: None):
+            win, made = self.run_program('--selftest')
+        self.assertEqual((win.closed, made), (1, {}))
 
 
 if __name__ == '__main__':

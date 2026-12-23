@@ -15,10 +15,18 @@
 карте и входит уже в новую её копию: «Разбор» показывает «Где больше попыток»). Строки лога — на языке клиента
 (--client, по умолчанию русский и английский по очереди) и только из данных игры этого языка: шаблоны системных
 строк, названия зон, классов и узлов. Сервер программы (server.py папки --planner) — на свободном порту 4771–4779,
-Chrome — без окна (как у hostile_pages.py). Для каждого языка клиента и каждого языка страницы открываются виды:
-«Игра» (раскрыты блоки, шаги, карты дерева), «Разбор» (последний порядок — «Где больше попыток»), список шага поверх
-игры (раскрыт, как под Alt), все вкладки «Редактора» (раскрыты карточки; со своей вкладки проверка не уходит). С вида
-берётся то, что видит игрок, — до нажатий и после каждого: текст страницы, подсказки (title), подписи узлов на картах,
+Chrome — без окна (как у hostile_pages.py). Для каждого языка клиента и каждого языка страницы открываются виды (SCENES):
+  * «Игра» (раскрыты плитки, карты дерева и каждый шаг ленты с его боями), «Крафт», «Разбор» (каждая часть игры и каждый акт,
+    каждый шаг, каждый порядок), список шага поверх игры (раскрыт, как под Alt), счётчик опыта, все вкладки «Редактора» (раскрыта каждая карточка;
+    со своей вкладки проверка не уходит); меню шапки «Игры» и «Редактора»: «Настройки», «О программе», «Герои и планы»,
+    «Новый план»;
+  * герой взял ещё уровень — окно дерева;
+  * герой надел вещи и копирует по одной (THINGS — обычную, волшебную, редкую, очернённую, расколотую, уникальную, самоцвет,
+    оберег, флакон, монету, ресурсы, путевой камень; текст — каким его пишет клиент, itemtext.py): «Крафт» с предметом — и
+    «Возможные свойства» каждой стороны, окно F2 с предметом и с ресурсом, окно путевого камня;
+  * герой дошёл до карт — их боссы, тиры и поиск карты на «Игре», счёт этих боссов в окне F2;
+  * пришёл новый герой — шапка спрашивает, по какому он плану.
+С вида берётся то, что видит игрок, — до нажатий и после каждого: текст страницы, подсказки (title), подписи узлов на картах,
 значения полей. Вид читается, когда он нарисован и страница получила всё, что спросила у программы
 (hostile_pages.read_view); не дождались — вид «не готов», а не «чисто».
 
@@ -29,7 +37,8 @@ Chrome — без окна (как у hostile_pages.py). Для каждого �
     (данные игры: catalog/data — слой языка и names-<язык>; русская страница так ловит «Spell Critical Damage»,
     немецкая при английском клиенте — «Clearfell»). Сверяется целая латинская фраза (и её части до и после «, » и
     «: »), а не слово внутри неё; слово, которым пользуется сам перевод программы на этот язык («Build»), и
-    английское название второй строкой под местным (плитки умений) — не в счёт.
+    английское название второй строкой под местным (плитки умений, окно F2) или в его подсказке («Возможные свойства») —
+    не в счёт.
   * подпись узла на карте дерева, атласа, Восхождения (подсказка кружка, надпись у узла) — с названием этого же
     узла по его id в таблицах игры языка страницы (names-<язык>, nodes), а не с любым названием игры с тем же
     английским текстом: «Decay» у узла на французской карте — название самой игры (её французская таблица так и
@@ -40,11 +49,13 @@ Chrome — без окна (как у hostile_pages.py). Для каждого �
     atlasstats.<язык>.json): с названиями игры она не сверяется — английское слово внутри неё написала игра
     («เมื่อคุณได้รับ Charge …» у узла Conduit тайского клиента), а не программа.
 Что слово стоит не на месте, а нарочно (название плана, имя героя, названия фильтров — их дали люди), сюда не
-попадает: в пробе они латиницей и не совпадают с названиями игры.
+попадает: в пробе они латиницей и не совпадают с названиями игры. И слова самих вещей — имя волшебного предмета и строки
+свойств из его копии (Trial.own): страница на любом языке показывает их, как написал клиент. Имя уникального предмета — в счёт.
+Несобранная строка — «[object Object]», undefined, {0} — в счёт на любом языке (kind 'broken').
 
 Итог — по языку клиента и языку страницы: сколько разных слов не на том языке и первые примеры с видом; подробности —
 в JSON (--out). Код выхода 0 — чисто, 1 — найдены слова не на том языке, 2 — проверка не прошла: есть неготовые виды,
-порт занят, сервер или Chrome не запустились.
+программа чего-то не посчитала, порт занят, сервер или Chrome не запустились, сама проверка оборвалась на ошибке.
 """
 import argparse
 import json
@@ -61,16 +72,64 @@ import gamedata  # noqa: E402
 import hostile  # noqa: E402
 import hostile_pages as hp  # noqa: E402
 import i18n  # noqa: E402
+import itemtext  # noqa: E402
+import modsref  # noqa: E402
 import planfiles  # noqa: E402
 import planlib  # noqa: E402
 
 HERO = 'Proba'
 RESTART = ('mausoleum', 'keth')      # шаги, где герой прерывает попытку: «Разбор» показывает «Где больше попыток»
-TABS = ('build', 'tree', 'route', 'stages', 'items', 'gems', 'other')
-VIEWS = ([('play', '/', 'play'), ('craft', '/craft', 'craft'), ('review', '/review', 'review'), ('ov=list', '/?ov=list', 'list'),
-          ('ov=xp', '/?ov=xp', 'xp')]
-         + [('admin#' + t, '/admin#' + t, 'admin') for t in TABS])
 TAG = '0.5.5h'
+TABS = ('build', 'tree', 'route', 'stages', 'items', 'gems', 'other')
+# Что герой копирует: имя вида — вещь словами клиента c (itemtext.Client). Предметы разные нарочно: у каждого свои слова
+# «Крафта» и окна F2 — гнёзда и вставка, расколотое, очернённое и нераскрытое, зачарование, осквернение, полный набор свойств;
+# очернённые сандалии хуже надетых — найденный предмет, который не нужен.
+GEAR = {
+    'normal': lambda c: c.item('Vile Robe', 'normal', sockets=2),
+    'magic': lambda c: c.item('Rattling Sceptre', 'magic', 'LocalIncreasedSpiritPercent'),
+    'rare': lambda c: c.item('Full Plate', 'rare', 'IncreasedLife', 'LocalIncreasedArmourAndLife', 'LocalPhysicalDamageReductionRating',
+                             'FireResistance', 'LocalAttributeRequirements', 'LifeRegeneration', sockets=2,
+                             above=c.rune('Glacial Rune', 'Armour')),
+    'crafted': lambda c: c.item('Plate Belt', 'rare', 'IncreasedLife', 'BeltIncreasedCharmDuration', ('FireResistance', 'crafted'),
+                                'BeltReducedFlaskChargesUsed'),
+    'desecrated': lambda c: c.item('Bound Sandals', 'rare', 'MovementVelocity', ('LocalEnergyShield', 'desecrated'), 'ColdResistance', 'suffix'),
+    'fractured': lambda c: c.item('Bound Sandals', 'rare', ('MovementVelocity', 'fractured'), 'LocalEnergyShield', 'IncreasedMana',
+                                  'ColdResistance', 'FireResistance', 'LightningResistance'),
+    'unique': lambda c: c.unique('Blackflame', ('fire_damage_+%', (20, 30)), ('ignite_proliferation_radius_15', 1)),
+    'jewel': lambda c: c.item('Sapphire', 'rare', 'GlobalEnergyShieldPercent', 'IgniteEffect', 'IncreasedCastSpeed', 'FreezeThreshold'),
+    'amulet': lambda c: c.item('Pearlescent Amulet', 'rare', 'EnergyShield', 'GlobalEnergyShieldPercent',
+                               'GlobalIncreaseMinionSpellSkillGemLevel', above=c.anoint(min(c.pack['anoint']['nodes']))),
+    'charm': lambda c: c.item('Thawing Charm', 'magic', 'CharmGuardWhileActive', 'FlaskChargesUsed'),
+    'flask': lambda c: c.item('Ultimate Life Flask', 'magic', 'FlaskIncreasedRecoveryAmount', 'FlaskChargesUsed'),
+    'coin': lambda c: c.item("Prospero's Coin", 'magic', 'Dexterity', 'AssassinCoinOverwhelmingToxicity', below=[c.say['corrupted']]),
+    'dagger': lambda c: c.item('Glass Shank', 'rare', 'LocalPhysicalDamagePercent', 'LocalFireDamage', 'LocalCriticalStrikeChance',
+                               'LocalIncreasedAttackSpeed')}
+ORES = {
+    'exalt': lambda c: c.thing('StackableCurrency', 'Exalted Orb'),
+    'essence': lambda c: c.thing('StackableCurrency', 'Essence of the Body'),
+    'rune': lambda c: c.thing('SoulCore', 'Glacial Rune'),
+    'bone': lambda c: c.thing('StackableCurrency', 'Preserved Rib'),
+    'quality': lambda c: c.thing('StackableCurrency', "Armourer's Scrap"),
+    'links': lambda c: c.thing('StackableCurrency', "Lesser Jeweller's Orb"),
+    'uncut': lambda c: c.thing('UncutSkillGemStackable', 'Uncut Skill Gem (Level 14)'),
+    'omen': lambda c: c.thing('Omen', 'Omen of Whittling')}
+STONE = {'waystone': lambda c: c.stone(4, 'MapMonsterDamageAsFire', 'MapMonsterCritIncrease', 'MapMonsterBleeding')}
+THINGS = {**GEAR, **ORES, **STONE}
+STONE_STAYS = 16      # секунд после копии камня его окно стоит и на «Игре» (WAY_SECONDS страницы — 15)
+# Виды по порядку: (что герой делает до них — метод Trial, [(имя вида, адрес, как раскрывать, что скопировано)]).
+SCENES = (
+    ('', [('play', '/', 'play', None), ('craft', '/craft', 'craft', None), ('review', '/review', 'review', None),
+          ('ov=list', '/?ov=list', 'list', None), ('ov=xp', '/?ov=xp', 'xp', None)]
+     + [('admin#' + t, '/admin#' + t, 'admin', None) for t in TABS]
+     + [('menu', '/', 'menu', None), ('admin:menu', '/admin', 'menu', None)]),
+    ('grow', [('ov=tree', '/?ov=tree', 'tree', None)]),
+    # вид камня — сразу после «Игры»: до следующей десятки видов, и ждать, пока его окно с неё уйдёт, не приходится
+    ('dress', [('play:worn', '/', 'tiles', 'rare'), ('ov=way', '/?ov=way', 'way', 'waystone')]
+     + [v for n in GEAR for v in (('craft:' + n, '/craft', 'craft', n), ('ov=answer:' + n, '/?ov=answer', 'answer', n))]
+     + [('ov=answer:' + n, '/?ov=answer', 'answer', n) for n in ORES]),
+    ('maps', [('play:maps', '/', 'tiles', 'normal'), ('ov=answer:maps', '/?ov=answer', 'answer', 'normal')]),
+    ('another', [('menu:new', '/', 'menu', None)]))
+VIEWS = [v for _, views in SCENES for v in views]
 
 # Что видит игрок: текст страницы, подсказки, подписи узлов на картах, значения полей. Список языков в шапке —
 # названия языков на их же языке: не в счёт. Подпись узла на карте (первая строка подсказки кружка .mn, надпись .mlab
@@ -85,11 +144,14 @@ READ = r'''() => {
     if (own) nodes.push(own);
     t.textContent = '';
   }
-  const out = {text: document.body ? document.body.innerText : '', attrs: [], svg: [], fields: [], nodes};
+  const out = {text: document.body ? document.body.innerText : '', attrs: [], tips: [], svg: [], fields: [], nodes};
   const lang = el => el.closest('[data-lang], .lgm, .lgl');
   for (const el of document.querySelectorAll('[title], [aria-label], [placeholder]')) {
     if (lang(el)) continue;
-    for (const a of ['title', 'aria-label', 'placeholder']) if (el.hasAttribute(a) && el.getAttribute(a)) out.attrs.push(el.getAttribute(a));
+    // подсказка на коротком тексте — вместе с ним: английское название в подсказке местного — такая же пара
+    const own = el.textContent.trim().replace(/\s+/g, ' '), tip = el.getAttribute('title');
+    if (tip && own && own.length < 100) out.tips.push(own + '\t' + tip); else if (tip) out.attrs.push(tip);
+    for (const a of ['aria-label', 'placeholder']) if (el.getAttribute(a)) out.attrs.push(el.getAttribute(a));
   }
   for (const t of document.querySelectorAll('svg title')) {
     if (!t.textContent) continue;
@@ -106,44 +168,49 @@ READ = r'''() => {
   return out;
 }'''
 
-# Что сделать на странице, чтобы показалось всё, что она показывает из плана (как у hostile_pages, без окна
-# «О программе»): ничего не отмечается, не надевается и не правится. Нажатие убирает раскрытое раньше (плитка раскрыта
-# одна, порядок «Разбора» один), поэтому страница читается до нажатий и после каждого (__look).
+# Что сделать на странице, чтобы показалось всё, что она показывает (как у hostile_pages): ничего не отмечается, не
+# надевается и не правится. Нажатие убирает раскрытое раньше (плитка раскрыта одна, порядок «Разбора» один), поэтому страница
+# читается до нажатий и после каждого (__look).
 ACTIONS = hp.PRESS + r'''
-  const seen = window.__seen = {text: new Set(), attrs: new Set(), svg: new Set(), nodes: new Set(), fields: new Set()};
+  const seen = window.__seen = {text: new Set(), attrs: new Set(), tips: new Set(), svg: new Set(), nodes: new Set(), fields: new Set()};
   const read = ''' + READ + r''';
   window.__look = () => {
     const now = read();
-    now.text = now.text.split('\n');
+    // строка — с той, что над ней: одно и то же название стоит то под своим местным, то само по себе
+    const rows = now.text.split('\n').filter(x => x.trim());
+    now.text = rows.map((x, i) => (rows[i - 1] || '') + '\n' + x);
     for (const k in seen) for (const line of now[k]) seen[k].add(line);
   };
   window.__look();
   if (kind === 'play') {
     await click('[data-open]', 60);
-    await click('[data-peek]', 25, 60);
-    await click('[data-strip]', 6, 80);
+    await steps(15);
     await click('[data-map]', 8, 80);
     await click('[data-skill], [data-jump], [data-atree]', 30);
   } else if (kind === 'review') {
-    await click('[data-rvo], [data-open], [data-peek]', 40);
+    await review(15);
   } else if (kind === 'craft') {
-    await click('[data-crs]', 30);
+    await craft(15);
+  } else if (kind === 'menu') {
+    await header();
+  } else if (kind === 'tiles') {
+    await click('[data-open]', Infinity, 15);
+    await click('details.bz > summary', Infinity, 15);
   } else if (kind === 'admin') {
     // кнопок, которые уводят на другую вкладку, здесь нет: у каждой вкладки свой вид
     await trees(15);
-    await click('[data-more], [data-rmore], [data-smore], [data-stopen], [data-sso], [data-tmap]', Infinity, 15);
-  } else if (kind === 'list' || kind === 'xp') {
+    await cards(15);
+  } else if (kind === 'list' || kind === 'tree' || kind === 'xp') {
     if (window.ovArm) { window.ovArm(2); await wait(600); }
     await click('[data-open], [data-peek]', 20);
   }
-  await wait(500);
   return true;
 })
 '''
 
 # Что собрать с вида: то, что на нём сейчас, и то, что стояло до нажатий и между ними (before).
 COLLECT = '(() => { const now = (' + READ + r''')(), before = Object.assign({}, window.__seen);
-  for (const k in before) before[k] = k === 'text' ? [...before[k]].join('\n') : [...before[k]];
+  for (const k in before) before[k] = [...before[k]];
   return Object.assign(now, {before});
 })()'''
 
@@ -251,6 +318,81 @@ def prepare(out, project, cat, client, upto, geo):
     return len(lines)
 
 
+class Trial:
+    """Пробный забег на ходу: дела героя, без которых части видов показать нечего."""
+
+    def __init__(self, port, out, project, words):
+        self.port, self.out, self.project, self.words = port, out, project, words
+        self.log = out / 'logs' / 'Client.txt'
+
+    def thing(self, name):
+        try:
+            return THINGS[name](self.words)
+        except LookupError as e:
+            hp.stop('вещи «%s» в каталоге нет: %s' % (name, e))
+
+    def tell(self, lines, ready, why):
+        """Игра дописала в лог строки lines; программа их прочла, когда ready говорит «да» о её состоянии."""
+        now = time.strftime('%Y/%m/%d %H:%M:%S')
+        with open(self.log, 'a', encoding='utf-8') as f:
+            f.write(''.join(now + x[len(now):] + '\n' for x in lines))
+        if not hp.wait_state(self.port, ready):
+            hp.stop(why)
+
+    def told(self):
+        """Строки лога и номера тех, где герой взял уровень."""
+        lines = self.log.read_text(encoding='utf-8').splitlines()
+        return lines, [i for i, x in enumerate(lines) if ': %s (' % HERO in x]
+
+    def grow(self):
+        """Ещё уровень: есть свободное очко, и окну дерева есть что показать."""
+        lines, levels = self.told()
+        self.tell([re.sub(r'\d+(?=\D*$)', lambda m: str(int(m.group()) + 1), lines[levels[-1]])],
+                  lambda v: (v.get('tree') or {}).get('free'), 'у героя нет свободного очка дерева')
+
+    def dress(self):
+        bare = [name for name in GEAR if not hp.put_on(self.port, self.out, self.thing(name))]
+        if len(bare) == len(GEAR):
+            hp.stop('герой не надел ни одной вещи')
+        print('  не надето, места нет: ' + (', '.join(bare) or '—'), flush=True)
+
+    def maps(self):
+        """Герой дошёл до карт: их боссов, переход на другой тир и поиск карты программа показывает только там. Карт в плане нет —
+        он остаётся, где стоял."""
+        step = next((s['id'] for s in bundled(self.project)[0]['steps'] if isinstance(s.get('level'), int)), None)
+        if not step:
+            print('  карт в плане нет: виды карт — на прежнем шаге', flush=True)
+            return
+        hp.post(self.port, '/api/mark', {'moveTo': step})
+        if not hp.wait_state(self.port, lambda v: (v.get('step') or {}).get('id') == step):
+            hp.stop('шаг карт не стал текущим')
+
+    def another(self):
+        """Новый герой, а планов два: программа спрашивает, по какому он идёт. Скопированное игрок убрал: иначе окно вещи стояло
+        бы на странице ещё минуту, и слова вида зависели бы от скорости машины."""
+        hp.post(self.port, '/api/mark', {'wear': {'drop': True}})
+        route, build, groups, uid = bundled(self.project)
+        hp.post(self.port, '/api/plans', {'import': hostile.bundle(route, build, groups, title='Qx', uid=uid[::-1]), 'file': 'qx.json'})
+        lines, levels = self.told()
+        self.tell([x.replace(HERO, 'Nova') for x in lines[1:levels[0] + 1]],
+                  lambda v: (v.get('plans') or {}).get('ask'), 'программа не спросила о плане нового героя')
+
+    def own(self):
+        """Слова самих вещей: их страница на любом языке показывает, как написал клиент, — имя волшебного предмета и строки
+        свойств (в копии — под своими заголовками «{ … }»), без разброса «(60-79)»."""
+        out = set()
+        for name in GEAR:
+            rows = self.thing(name).splitlines()
+            out |= {rows[2]} if rows[1].endswith(self.words.rarities['magic']) else set()
+            for i, x in enumerate(rows):
+                if x.startswith('{'):
+                    for line in rows[i + 1:]:
+                        if line.startswith(('{', '---')):
+                            break
+                        out.add(RE_SPREAD.sub('', line))
+        return out
+
+
 # --- что считается словом не на том языке -------------------------------------------------------------------
 
 RE_CYR = re.compile(r'[А-Яа-яЁё][А-Яа-яЁё\-]*(?:[  ]+[А-Яа-яЁё][А-Яа-яЁё\-]*)*')
@@ -259,6 +401,9 @@ RE_PAREN = re.compile(r'\([^()]*\)')
 LAT = "A-Za-zÀ-ÖØ-öø-ÿĀ-ſ"
 RE_WORD = re.compile(r"[%s][%s0-9'’\-]*" % (LAT, LAT))
 RE_PHRASE = re.compile(r"[%s][%s0-9'’\-]*(?:(?:, |: | )[%s][%s0-9'’\-]*)*" % (LAT, LAT, LAT, LAT))
+RE_SPREAD = re.compile(r'(?<=\d)\([\d.,-]+\)')                 # разброс числа в строке предмета: «+61(60-79)»
+RE_BROKEN = re.compile(r'\[object \w+\]|\b(?:undefined|NaN)\b|\{\d\}|(?<![\w%])%[sd]\b')      # вместо слова — запись программы
+RE_OPTION = re.compile(r'^(?:\d+\)|[^\d:]+ \d+:) ')                # номер варианта узла атласа: «1) …», «вариант 2: …»
 RE_PATH = re.compile(r'\S*[\\/]\S*|\S+\.(?:txt|json|exe|md|ini)\b|https?://\S+|\w+_\w+')      # и код: «G_Endgame_Town»
 
 
@@ -288,11 +433,12 @@ def game_names(cat, lang, geos):
             out.setdefault(e, loc)
     for en, loc in (pack.get('names') or {}).items():
         out.setdefault(en, loc)
-    # слово, которым пользуется сам перевод программы на этот язык («Build» в немецком и португальском), — не чужое
+    # слово, которым пользуется сам перевод программы на этот язык («Build» в немецком и португальском), — не чужое. Название в
+    # скобках — вторая половина пары «Местное (English)»: словом перевода оно от этого не стало
     own = set()
     tab = i18n.table(lang) or {}
     for text in list((tab.get('texts') or {}).values()) + list((tab.get('plan') or {}).values()):
-        for m in RE_PHRASE.finditer(str(text)):
+        for m in RE_PHRASE.finditer(RE_PAREN.sub(' ', str(text))):
             own.add(m.group())
             own.update(w.group() for w in RE_WORD.finditer(m.group()))
     # местное, которое отличается от английского только знаками («Mana :» во французских строках интерфейса), — то же слово
@@ -349,34 +495,57 @@ def node_lines(planner, lang):
 
 
 def chunks(res):
-    """Строки вида: (где, строка) — текст страницы по строкам, подсказки, подписи узлов на картах, поля; сначала те, что
-    на нём сейчас, потом те, что стояли до нажатий и между ними (before)."""
+    """Строки вида: (где, строка, что над ней) — текст страницы по строкам, подсказки, подписи узлов на картах, поля; сначала те, что
+    на нём сейчас, потом те, что стояли до нажатий и между ними (before). У подсказки на тексте (tips) строка — «текст, табуляция,
+    подсказка». Что над ней — у строк текста."""
     for state in (res, res.get('before') or {}):
-        for line in (state.get('text') or '').splitlines():
-            if line.strip():
-                yield 'text', line.strip()
+        text = state.get('text') or ''
+        if isinstance(text, str):
+            text = [x.strip() for x in text.splitlines() if x.strip()]
+            text = ['\n'.join(x) for x in zip([''] + text, text)]
+        for x in text:
+            over, _, line = x.partition('\n')
+            yield 'text', line.strip(), over.strip()
         for kind in ('attrs', 'svg', 'nodes', 'fields'):
             for s in state.get(kind) or ():
                 for line in str(s).splitlines():
                     if line.strip():
-                        yield kind, line.strip()
+                        yield kind, line.strip(), ''
+        for s in state.get('tips') or ():
+            own, _, tip = s.partition('\t')
+            for line in tip.splitlines():
+                if line.strip():
+                    yield 'tips', own + '\t' + line.strip(), ''
 
 
-def wrong_words(res, lang, names, allow=(), nodes=None, game=frozenset()):
-    """Слова не на языке lang в собранном с вида res: [{kind: 'cyr' | 'name', word, where, line}]. nodes — названия
+def wrong_words(res, lang, names, allow=(), nodes=None, game=frozenset(), own=()):
+    """Слова не на языке lang в собранном с вида res: [{kind: 'cyr' | 'name' | 'broken', word, where, line}]. nodes — названия
     узлов по id (node_names): подпись узла на карте (where = 'nodes') сверяется с ними; game — строки узлов, текст
-    самой игры на этом языке (node_lines): такая строка с названиями не сверяется."""
+    самой игры на этом языке (node_lines): такая строка с названиями не сверяется, и под номером варианта; own — слова самих вещей (Trial.own): они —
+    на языке клиента."""
     found = []
     langs = {x['name'] for x in i18n.languages()}
     nodes = nodes or {}
-    for where, line in chunks(res):
+    own = sorted(own, key=len, reverse=True)
+    for where, line, over in chunks(res):
+        for m in RE_BROKEN.finditer(line):
+            found.append({'kind': 'broken', 'word': m.group(), 'where': where, 'line': line.replace('\t', ' · ')[:160]})
+        if where == 'tips':
+            on, _, line = line.partition('\t')
+            if on in (names.get(line), modsref.of_name(names.get(line), lang)):
+                continue                    # пара «Местное (English)»: английское — в подсказке местного, хоть и в падеже
+            where = 'attrs'
+        if own:
+            line = RE_SPREAD.sub('', line)
+            for x in own:
+                line = line.replace(x, ' ')
         if lang != i18n.SOURCE:
             for m in RE_CYR.finditer(line):
                 w = m.group()
                 if w in langs or any(w in a for a in allow):
                     continue
                 found.append({'kind': 'cyr', 'word': w, 'where': where, 'line': line[:160]})
-        if line in game or (not names and not (where == 'nodes' and nodes)):
+        if line in game or RE_OPTION.sub('', line) in game or (not names and not (where == 'nodes' and nodes)):
             continue
         # Название из игры — целая латинская фраза (или её часть до / после «, » и «: »: «Ancient Ruin: Ring»), а не
         # слово внутри фразы: «Elemental» в «Elemental Offering» или «Passage» в немецком «Lichtlose Passage» — не оно.
@@ -384,8 +553,8 @@ def wrong_words(res, lang, names, allow=(), nodes=None, game=frozenset()):
         for m in RE_PHRASE.finditer(bare):
             phrase = m.group()
             for cand in [phrase] + [p for p in re.split(r', |: ', phrase) if p != phrase]:
-                if cand in allow:
-                    continue
+                if cand in allow or over and line.startswith(cand) and names.get(cand) == over:
+                    continue                # разрешено или стоит второй строкой под своим местным названием
                 if where == 'nodes' and cand in nodes:
                     # подпись узла: верна, если это название узла на языке страницы — у одного из узлов с этим
                     # английским названием (таблица языка оставила английское — тоже его название)
@@ -406,8 +575,13 @@ def wrong_words(res, lang, names, allow=(), nodes=None, game=frozenset()):
 
 # --- проход ------------------------------------------------------------------------------------------------
 
-def visit(dt, port, url, kind):
-    res = hp.read_view(dt, port, url, kind, ACTIONS, COLLECT)
+def visit(dt, port, url, kind, item=None, out=None):
+    """Вид; item — что герой скопировал перед ним. Вид вещи не отстаивает пауз: перерисовывают его только ответы программы, а их
+    он дожидается."""
+    if item is not None and not hp.lay(port, out, item):
+        return {'late': 'программа не взяла скопированное', 'ready': False}
+    pauses = {'before': 0, 'after': 0} if item is not None else {}
+    res = hp.read_view(dt, port, url, kind, ACTIONS, COLLECT, item is not None, **pauses)
     if not (res['late'] or (res.get('text') or '').strip()):
         res['late'] = 'на странице нет текста'       # герой стоит на шаге --upto: показать есть что каждому виду
     res['ready'] = not res['late']
@@ -427,24 +601,34 @@ def run_client(args, project, planner, cat, geos, client, langs, views):
             dt.call(domain + '.enable')
         dt.call('Network.setBlockedURLs', urls=['*/api/open*', '*/api/game*', 'https://*', 'http://localhost*', 'ws://*'])
         dt.call('Emulation.setDeviceMetricsOverride', width=1280, height=900, deviceScaleFactor=1, mobile=False)
-        script = None
-        for lang in langs:
-            if script:
-                dt.call('Page.removeScriptToEvaluateOnNewDocument', identifier=script)
-            script = dt.call('Page.addScriptToEvaluateOnNewDocument',
-                             source="try { localStorage.setItem('lang', %s); } catch (e) {}" % json.dumps(lang))['identifier']
-            names, nodes, game = game_names(cat, lang, geos), node_names(cat, lang, geos), node_lines(planner, lang)
-            hp.forget(dt, port)
-            for name, url, kind in views:
-                res = visit(dt, port, url, kind)
-                bad = wrong_words(res, lang, names, args.allow, nodes, game)
-                rows.append({'client': client, 'lang': lang, 'view': name, 'ready': res['ready'], 'late': res['late'],
-                             'chars': len(res.get('text') or ''), 'found': bad})
-                uniq = sorted({(b['kind'], b['word']) for b in bad})
-                words = (['не на том языке: %d — %s' % (len(uniq), ', '.join(w for _, w in uniq[:6]))] if uniq else []) + (
-                    [] if res['ready'] else ['СТРАНИЦА НЕ ГОТОВА: ' + res['late']])
-                print('  клиент %-2s · страница %-2s · %-12s %s' % (
-                    client, lang, name, ' · '.join(words) or 'чисто'), flush=True)
+        trial = Trial(port, out, project, itemtext.Client(cat, client))
+        own = trial.own()
+        words = {lang: (game_names(cat, lang, geos), node_names(cat, lang, geos), node_lines(planner, lang)) for lang in langs}
+        script, stone = None, 0
+        for deed, scene in SCENES:
+            scene = [v for v in scene if v[0] in views]
+            if scene and deed:
+                getattr(trial, deed)()
+            for lang in langs if scene else ():
+                if script:
+                    dt.call('Page.removeScriptToEvaluateOnNewDocument', identifier=script)
+                script = dt.call('Page.addScriptToEvaluateOnNewDocument',
+                                 source="try { localStorage.setItem('lang', %s); } catch (e) {}" % json.dumps(lang))['identifier']
+                names, nodes, game = words[lang]
+                for name, url, kind, thing in scene:
+                    if url == '/':
+                        time.sleep(max(0, stone - time.monotonic()))        # иначе слова вида зависели бы от скорости машины
+                    res = visit(dt, port, url, kind, thing and trial.thing(thing), out)
+                    if thing == 'waystone':
+                        stone = time.monotonic() + STONE_STAYS
+                    bad = wrong_words(res, lang, names, args.allow, nodes, game, own if thing else ())
+                    rows.append({'client': client, 'lang': lang, 'view': name, 'ready': res['ready'], 'late': res['late'],
+                                 'chars': len(res.get('text') or ''), 'found': bad})
+                    uniq = sorted({(b['kind'], b['word']) for b in bad})
+                    said = (['не на том языке: %d — %s' % (len(uniq), ', '.join(w for _, w in uniq[:6]))] if uniq else []) + (
+                        [] if res['ready'] else ['СТРАНИЦА НЕ ГОТОВА: ' + res['late']])
+                    print('  клиент %-2s · страница %-2s · %-20s %s' % (
+                        client, lang, name, ' · '.join(said) or 'чисто'), flush=True)
     finally:
         try:
             chrome.terminate()
@@ -473,6 +657,7 @@ def main(argv=None):
     ap.add_argument('--out', help='куда положить пробные папки и отчёт (по умолчанию — временная папка)')
     ap.add_argument('--allow', default='', help='слова, которые не в счёт (через |)')
     args = ap.parse_args(argv)
+    views = {v[0] for v in hp.chosen(ap, args.views, VIEWS)}
     args.allow = tuple(x for x in args.allow.split('|') if x)
     project, planner = Path(args.project).resolve(), Path(args.planner).resolve()
     args.data_root = str(Path(args.data_root).resolve() if args.data_root else project)
@@ -483,12 +668,13 @@ def main(argv=None):
     cat = gamedata.load(Path(args.data_root) / 'catalog' / 'data')
     # карты: дерево героя (по нему идёт и лог героя), атлас и деревья Восхождения — их узлы подписаны на картах
     geos = [json.loads((planner / 'static' / f).read_text(encoding='utf-8')) for f in ('tree.json', 'atlas.json', 'ascendancy.json')]
-    langs = args.langs.split(',') if args.langs else [x['code'] for x in i18n.languages()]
-    views = [v for v in VIEWS if not args.views or v[0] in args.views.split(',')]
-    report, total = {'planner': str(planner), 'catalog': cat.get('version'), 'upto': args.upto, 'rows': []}, 0
-    for client in args.client.split(','):
+    codes = [(x['code'],) for x in i18n.languages()]
+    langs, clients = ([x for x, in hp.chosen(ap, names, codes, 'языка')] for names in (args.langs, args.client))
+    report, total = {'planner': str(planner), 'catalog': cat.get('version'), 'upto': args.upto, 'rows': [], 'failures': []}, 0
+    for client in clients:
         rows, n, folder = run_client(args, project, planner, cat, geos, client, langs, views)
         report['rows'] += rows
+        report['failures'] += hp.failures(folder)
         print('клиент %s: строк лога %d, пробная папка %s' % (client, n, folder), flush=True)
     summary = {}
     for r in report['rows']:
@@ -508,8 +694,8 @@ def main(argv=None):
     path.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
     not_ready = sum(s['notReady'] for s in summary.values())
     print('Всего разных слов не на том языке: %d; видов, которые не нарисовались: %d. Отчёт: %s' % (total, not_ready, path))
-    return 2 if not_ready else (1 if total else 0)
+    return 2 if not_ready or report['failures'] else (1 if total else 0)
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(hp.exit_code(main))

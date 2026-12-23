@@ -25,13 +25,10 @@ import craftplan  # noqa: E402
 import gamedata  # noqa: E402
 import herostats  # noqa: E402
 import itemcopy  # noqa: E402
-import itemstats  # noqa: E402
 import slotwear  # noqa: E402
-import weapondmg  # noqa: E402
+from itemtext import Client  # noqa: E402
 
-LIFE, RES, ATTRS = 'base_maximum_life', 'base_fire_damage_resistance_%', 'local_attribute_requirements_+%'
-RAISE = {'armour': 'local_physical_damage_reduction_rating_+%', 'evasion': 'local_evasion_rating_+%',
-         'energy_shield': 'local_energy_shield_+%'}
+LIFE, RES = 'base_maximum_life', 'base_fire_damage_resistance_%'
 
 
 def catalogue():
@@ -44,67 +41,6 @@ def urgencies(view):
         own = {(view['id'], view['urgency'])} if view.get('id') and view.get('urgency') else set()
         return own.union(*(urgencies(x) for x in view.values()))
     return set().union(*(urgencies(x) for x in view)) if isinstance(view, (list, tuple)) else set()
-
-
-class Client:
-    """Копия предмета, какой её пишет клиент языка lang, — по записи базы: слова и фразы — слой языка каталога."""
-
-    def __init__(self, cat, lang):
-        self.cat, self.lang, self.pack = cat, lang, cat['lang'][lang]
-        self.say, self.words = self.pack['copy'], self.pack['words']
-        self.classes = {cid: w for w, cid in self.pack['classes'].items()}
-        self.rarities = {k: w for w, k in self.say['rarities'].items()}
-        self.props = {k: w for w, k in self.pack['props'].items()}
-
-    def line(self, key, *vals):
-        """Фразы свойства строками игры: [строка, …]."""
-        show = lambda lo, hi: '%g(%g-%g)' % (min(lo, hi, key=abs), lo, hi) if lo != hi else '%g' % lo        # noqa: E731
-        return itemstats.write_line(self.cat, key, list(vals), self.lang, own=True, say=show)[0].split('\n')
-
-    def needs(self, base, level, less):
-        need = base.get('req') or {}
-        out = ['%s %d' % (self.words['level'][0], level)] if level > 1 else []
-        for a in ('str', 'dex', 'int'):
-            n = (need.get(a) or 0) * (100 - less) // 100
-            out += ['%d %s' % (n, self.words[a][0])] if n >= basepick.LEAST_ATTR else []
-        return ['%s: %s' % (self.words['requires'], ', '.join(out))] if out else []
-
-    def numbers(self, base, more):
-        out = ['%s: %d' % (self.props[p], v * (100 + more) // 100) for p, v in (base.get('props') or {}).items() if v and p in self.props]
-        if weapondmg.white_of(base):
-            out += weapondmg.lines(self.pack['props'], weapondmg.count(weapondmg.white_of(base), dict(weapondmg.nothing(), pct=more)))
-        return out
-
-    def skills(self, base):
-        gems = gamedata.fact_index(self.cat)['gems']
-        names = [en for t in base.get('grants') or () for en, g in gems.items() if t in g['keys']][:1]
-        head = 'Grants Skill' if self.lang == 'en' else gamedata.names_pack(self.cat, self.lang)['names']['Grants Skill']
-        return ['%s: %s 11' % (head, (self.pack.get('gems') or {}).get(en) or en) for en in names]
-
-    def own(self, base):
-        out = []
-        for mid in base.get('implicits') or ():
-            rec = self.cat['implicits'].get(mid) or {}
-            vals = dict(zip(rec.get('stats') or (), rec.get('vals') or ()))
-            for key in rec.get('lines') or ():
-                spans = [vals.get(s) or (0, 0) for s in key.split()]
-                if any(tuple(x) != (0, 0) for x in spans):          # свойство, чьё число — ноль, клиент не пишет
-                    out += ['{ %s }' % self.say['implicit']] + self.line(key, *spans)
-        return out
-
-    def copy(self, base, rarity='normal', name=None, level=0, less=0, more=0, mods=()):
-        """less — «снижение требований к характеристикам», more — «увеличение» защиты и урона, mods — [(ключ, число)] суффиксов."""
-        local, need = self.pack['bases'][base['name']], (base.get('req') or {}).get('level') or 1
-        mods = list(mods) + ([(ATTRS, less)] if less else [])       # уменьшение — своим размером (gamedata.way)
-        if more:
-            mods += [(RAISE[p], more) for p in base.get('props') or () if p in RAISE] + (
-                [('local_physical_damage_+%', more)] if weapondmg.white_of(base) else [])
-        rows = [['%s: %s' % (self.say['class'], self.classes[base['class']]), '%s: %s' % (self.say['rarity'], self.rarities[rarity])]
-                + ([name or 'Zzyzx', local] if rarity in ('rare', 'unique') else [name or local]),
-                self.numbers(base, more), self.needs(base, max(need, level), less),
-                ['%s: %d' % (self.say['ilvl'], max(base.get('level') or 1, 75))], self.skills(base), self.own(base),
-                [x for key, v in mods for x in ['{ %s }' % self.say['suffix'].replace('{0}', 'Zz')] + self.line(key, v)]]
-        return '\n--------\n'.join('\n'.join(r) for r in rows if r) + '\n'
 
 
 class NamesakesTest(unittest.TestCase):

@@ -24,7 +24,7 @@
     «Проверять обновления»); «Обновить» скачивает установщик, сверяет его с подписанным файлом, запускает и закрывает
     программу — установщик дожидается её выхода (мьютекс update.APP_MUTEX) и открывает уже новую; с тем же
     расписанием и под той же настройкой — каталог одобренных планов (plancat.py);
-  * закрыли окно — программа закончила работу.
+  * закрыли окно — программа закончила работу; в «Редакторе» несохранённые правки — сперва вопрос о них (CloseGuard).
 
 Для проверок: --data <папка> (вместо %APPDATA%\\PoE2 Runbook), --selftest (окно не показывается: страница
 загрузилась и сказала статус — код выхода 0); остальные параметры уходят серверу как есть (--log, --clip-file…).
@@ -42,6 +42,7 @@ import time
 import traceback
 import webbrowser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -175,6 +176,17 @@ def first_instance(data):
     return ctypes.get_last_error() != 183     # ERROR_ALREADY_EXISTS
 
 
+def lift(hwnd):
+    """Окно — вперёд (и из свёрнутого)."""
+    from ctypes import wintypes as w
+    u = ctypes.WinDLL('user32', use_last_error=True)
+    u.ShowWindow.argtypes, u.SetForegroundWindow.argtypes = [w.HWND, ctypes.c_int], [w.HWND]
+    u.IsIconic.argtypes = [w.HWND]
+    if u.IsIconic(hwnd):
+        u.ShowWindow(hwnd, 9)          # SW_RESTORE: каким было — обычным или на весь экран
+    u.SetForegroundWindow(hwnd)
+
+
 def bring_front():
     """Окно уже работающей программы — вперёд (и из свёрнутого)."""
     if sys.platform != 'win32':
@@ -182,8 +194,6 @@ def bring_front():
     from ctypes import wintypes as w
     u = ctypes.WinDLL('user32', use_last_error=True)
     u.FindWindowExW.argtypes, u.FindWindowExW.restype = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR], w.HWND
-    u.ShowWindow.argtypes, u.SetForegroundWindow.argtypes = [w.HWND, ctypes.c_int], [w.HWND]
-    u.IsIconic.argtypes = [w.HWND]
     u.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
     wins = gamepaths.windows()
     me = os.path.normcase(os.path.abspath(sys.executable))
@@ -197,10 +207,122 @@ def bring_front():
             continue
         exe = wins.exe(hwnd) if wins else None
         if exe and os.path.normcase(os.path.abspath(exe)) == me:      # не окно проводника с тем же названием
-            if u.IsIconic(hwnd):
-                u.ShowWindow(hwnd, 9)          # SW_RESTORE
-            u.SetForegroundWindow(hwnd)
+            lift(hwnd)
             return
+
+
+# --- закрытие окна ------------------------------------------------------------------------------------------
+
+class CloseGuard:
+    """Закрывают окно, а в «Редакторе» несохранённые правки. Крестик, Alt+F4 и «Закрыть окно» на панели задач закрывают окно мимо
+    страницы: вопрос браузера о правках (beforeunload) не звучит, и до сборки 52 они пропадали молча. Теперь окно с
+    «Редактором» сперва спрашивает страницу (closeGuard в admin.html). Терять нечего — закрывается сразу. Есть что —
+    страница задаёт тот же вопрос, что при уходе в «Игру», а окно ждёт ответа. Страница зависла — закрывается, как раньше.
+    Windows выключается или установщик просит освободить файлы — закрывается без вопроса: их держать нельзя.
+    То же перед обновлением (free): установщик запускают, когда программу уже можно закрыть."""
+
+    WAIT = 3            # сколько секунд ждать одного ответа страницы
+    SILENT = 6, 30      # сколько секунд она молчит, если зависла: ещё не спрошена · вопрос уже на экране
+
+    def __init__(self, win):
+        self.win = win
+        self.sure = False                   # закрытие решено — больше не спрашивать
+        self.lock = threading.Lock()        # вопрос — один: крестика или обновления
+        self.asks = self.stays = 0          # вопросов задано; сколько раз крестику ответили «остаться»
+
+    def attach(self):
+        """До показа окна: слушать его закрытие. Событие самой Windows Forms — в нём есть и причина закрытия."""
+        self.win.native.FormClosing += self.on_closing
+
+    def on_closing(self, _, args):
+        """Окно закрывают. Ответа страницы здесь не ждут — это поток самого окна, и он нужен ей для ответа: закрытие
+        отменяется, а закроет окно cross, когда можно."""
+        try:
+            if self.sure or str(args.CloseReason) == 'WindowsShutDown' or not self.editor():
+                return
+            args.Cancel = True
+        except Exception:
+            traceback.print_exc()           # спросить не вышло — окно закрывается, как раньше
+            return
+        threading.Thread(target=self.cross, daemon=True).start()
+
+    def editor(self):
+        """В окне — «Редактор»: несохранённые правки бывают только там."""
+        return urlsplit(str(self.win.native.browser.url or '')).path == '/admin'
+
+    def page(self, code):
+        """Ответ страницы на code; None — не ответила: занята, сменяется, зависла, или окна уже нет."""
+        said = []
+
+        def call():
+            try:
+                said.append(self.win.evaluate_js(code))
+            except Exception as e:
+                print('close: the page gave no answer: %s' % e)
+        t = threading.Thread(target=call, daemon=True)
+        t.start()
+        t.join(self.WAIT)
+        return said[0] if said else None
+
+    def ask(self, update=False):
+        """Можно ли закрывать: True — терять нечего или о правках решили; False — остаются (так ответили или запись не прошла);
+        None — страница молчит. Пока вопрос на экране, ждёт. Закрывают сами — вопрос показать: свёрнутое окно закрывают и с
+        панели задач. Закрывает обновление (update) — страница, когда можно, уходит в «Игру»: терять там нечего."""
+        self.asks += 1
+        question = 'window.closeGuard ? closeGuard(%d, %d) : "go"' % (self.asks, update)
+        code = '"here"'                     # сперва — отвечает ли она вообще: вопрос, дошедший до неё потом, никто бы не слушал
+        shown, silent, waits = update, 0, 0
+        while self.editor():
+            start = time.monotonic()
+            said = self.page(code)
+            if said in ('go', 'stay'):
+                return said == 'go'
+            if said == 'here':
+                code, silent = question, 0
+                continue
+            if said == 'wait':
+                silent, waits = 0, waits + 1
+                if not shown:
+                    shown = True
+                    self.show()
+            time.sleep(0.15 if waits < 200 else 0.5)
+            if said != 'wait':              # молчит или ещё открывается (тогда «не ответила» приходит сразу)
+                silent += min(time.monotonic() - start, self.WAIT)      # компьютер спал — это не молчание
+                if silent >= self.SILENT[waits > 0]:
+                    return None
+        return True
+
+    def show(self):
+        try:
+            lift(self.win.native.Handle.ToInt32())
+        except Exception:
+            traceback.print_exc()
+
+    def cross(self):
+        """Окно хотели закрыть: закрыть его, когда можно. Страница зависла — закрывается, как раньше."""
+        if not self.lock.acquire(blocking=False):
+            return self.show()              # вопрос уже на экране
+        sure = True
+        try:
+            sure = self.ask() is not False
+        except Exception:
+            traceback.print_exc()
+        finally:
+            if sure:
+                self.sure = True            # только «решено»: решение закрыть, принятое обновлением, «остаться» не отменяет
+            else:
+                self.stays += 1
+            self.lock.release()
+        if sure:
+            self.win.destroy()
+
+    def free(self):
+        """Программу закроет обновление (update.Updater): можно ли сейчас. Остались (хотя бы крестику, пока его вопрос был на
+        экране), окно уже закрывают или страница молчит (открыто окно «Сохранить как») — нельзя: обновление отложено. Вперёд
+        окно не выходит — под ним может быть игра."""
+        stays = self.stays
+        with self.lock:
+            return not self.sure and self.stays == stays and self.ask(update=True) is True
 
 
 # --- язык сообщений и окна Windows -------------------------------------------------------------------------
@@ -404,6 +526,7 @@ def main(argv=None):
     place = {'x': geo['x'], 'y': geo['y']} if on_screen(geo) else {}
     win = webview.create_window('%s %s' % (APP, version), html=SPLASH, min_size=(760, 520), background_color='#15120e',
                                 hidden=own.selftest, text_select=True, **size, **place)
+    guard = CloseGuard(win)
     dialog = getattr(getattr(webview, 'FileDialog', None), 'FOLDER', None) or getattr(webview, 'FOLDER_DIALOG', 20)
     result = {'code': 0, 'update': False}
 
@@ -487,7 +610,7 @@ def main(argv=None):
     def quit_for_update():
         """Установщик новой версии запущен: окно запоминает своё место и закрывается, программа завершается —
         установщик ждёт её выхода, ставит новую версию и открывает её. Не завершилась за 10 секунд — завершаем."""
-        result['update'] = True
+        result['update'] = guard.sure = True
         remember_window()
         threading.Timer(10, lambda: os._exit(0)).start()
         try:
@@ -501,7 +624,7 @@ def main(argv=None):
         «Обновить» на страницах. Только у собранной программы: из исходников обновлять нечего."""
         made = (app.base_catalog or {}).get('version')
         upd = update.Updater(version, data / 'update', data / 'settings.json', update.embedded_key(),
-                             quit=quit_for_update, urgent=lambda: appversion.newer(app.game_tag, made))
+                             quit=quit_for_update, urgent=lambda: appversion.newer(app.game_tag, made), free=guard.free)
         upd.changed = app._bump
         upd.also.append(app.plancat_check)          # каталог одобренных планов — с тем же расписанием и настройкой
         app.updater = upd
@@ -557,6 +680,7 @@ def main(argv=None):
 
     if not own.selftest:
         win.events.closing += remember_window
+        win.events.before_show += guard.attach
     win.events.closed += after_close
     webview.settings['ALLOW_DOWNLOADS'] = True             # «Скачать файл плана» — в папку «Загрузки»
     webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER'] = True

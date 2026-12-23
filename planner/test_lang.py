@@ -32,9 +32,9 @@ from i18n import tr  # noqa: E402
 PAGES = ('index.html', 'admin.html')
 # общие части страниц (их ставит в страницу сервер, server.page_body): тексты в их коде — такие же тексты страниц
 CODE = PAGES + ('pick.html',)
-# модули без текстов программы: сам слой языка и его проверка; проверочные инструменты (враждебные планы, язык страниц —
-# их данные и отчёт; в программу они не входят)
-SKIP = ('i18n.py', 'langscan.py', 'hostile.py', 'hostile_pages.py', 'lang_pages.py', 'edit_pages.py')
+# модули без текстов программы: сам слой языка и его проверка; проверочные инструменты (враждебные планы, язык страниц, копии
+# предметов — их данные и отчёт; в программу они не входят)
+SKIP = ('i18n.py', 'langscan.py', 'hostile.py', 'hostile_pages.py', 'lang_pages.py', 'edit_pages.py', 'itemtext.py')
 
 
 def modules():
@@ -619,9 +619,10 @@ class LangPagesTest(unittest.TestCase):
             self.skipTest('в тайских строках узлов нет английских названий')
         for line in lines:
             self.assertEqual(self.lp.wrong_words({'svg': [line]}, 'th', names, (), {}, game), [], line)
-        word = next(m.group() for m in self.lp.RE_PHRASE.finditer(lines[0]) if m.group() in names)
-        moved = self.lp.wrong_words({'svg': [lines[0] + ' ·']}, 'th', names, (), {}, game)
-        self.assertIn(word, {f['word'] for f in moved if f['kind'] == 'name'})
+        # строка, которой у игры нет. «Greater|…/…» не годится: для проверки это путь, и названий в нём она не ищет
+        words = lambda x, *known: [f['word'] for f in self.lp.wrong_words({'svg': [x]}, 'th', names, (), {}, *known)]    # noqa: E731
+        line = next(x for x in lines if words(x))
+        self.assertIn(words(line)[0], words(line + ' ·', game))
         conduit = (json.loads((HERE / 'static' / 'treestats.th.json').read_text(encoding='utf-8')).get('passive_keystone_conduit')
                    or [''])[0]
         if 'Charge' in conduit and 'Charge' in names:

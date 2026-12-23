@@ -602,7 +602,7 @@ class ServerTest(unittest.TestCase):
         # и пределы статов по этапам и цена духа умений (limits.py, задание 2)
         self.assertEqual(self.app.check_page({}), {'findings': view['findings'], 'rare': view['rare'], 'treeAttrs': view['treeAttrs'],
                                                    'stageView': view['stageView'], 'stageLimits': view['stageLimits'],
-                                                   'skillSpirit': view['skillSpirit']})
+                                                   'skillSpirit': view['skillSpirit'], 'granted': view['granted']})
         # правка страницы, ещё не записанная: назван класс — замечания о герое нет; файл не тронут
         before = self.build.read_bytes()
         found = self.app.check_build({'hero': {'class': 'Sorceress'}})
@@ -626,6 +626,13 @@ class ServerTest(unittest.TestCase):
         after = self.app.check_page({'goals': wand})['rare']
         self.assertNotEqual(after, view['rare'])
         self.assertEqual(self.build.read_bytes(), before)
+        # предмет с умением: пока он на странице, ответ его называет; «Отменить правки» — запрос без правок, и умения опять такие,
+        # какими записаны (до 23.12.2026 о них в этом ответе не было ни слова, и на «Умениях» оставалось умение отменённого)
+        name = 'Пепельный посох (Ashen Staff)'
+        staff = json.loads(tb.GOALS_BUILD)['goals'] + [{'id': 'weapon-staff', 'slot': 'weapon', 'title': name}]
+        self.assertIn(name, [g['by'] for g in self.app.check_page({'goals': staff})['granted'].values()])
+        self.assertEqual(self.app.check_page({})['granted'], view['granted'])
+        self.assertNotIn(name, [g['by'] for g in view['granted'].values()])
 
 
 class OddLineLanguageTest(unittest.TestCase):

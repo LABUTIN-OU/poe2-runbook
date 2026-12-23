@@ -369,10 +369,12 @@ class Updater:
     version — своя версия ('0.5.5.18'); folder — куда качать (<папка данных>\\update); settings_path — settings.json
     (настройка «Проверять обновления»); point — открытый ключ подписи (X‖Y). Для проверок подменяются: fetch(url,
     limit, timeout, sink=None, progress=None) — запрос (как get); launch(путь, журнал) — запуск установщика;
-    quit() — закрыть программу; urgent() — игра новее программы (проверять чаще); clock; say — строка в журнал."""
+    quit() — закрыть программу; free() — можно ли закрыть её сейчас: спрашивается перед запуском установщика (False —
+    обновление отложено: в «Редакторе» остались при несохранённых правках); urgent() — игра новее программы (проверять чаще); clock;
+    say — строка в журнал."""
 
     def __init__(self, version, folder, settings_path=None, point=None, fetch=None, launch=None, quit=None,
-                 urgent=None, clock=time.time, say=None):
+                 urgent=None, clock=time.time, say=None, free=None):
         # что ещё спросить у сайта при каждой проверке и под той же настройкой — каталог одобренных планов
         # (App.plancat_check): функции без аргументов; их неудача не влияет на проверку обновлений
         self.also = []
@@ -385,6 +387,7 @@ class Updater:
                                get(url, self.agent, limit, timeout, sink, progress))
         self.launch = launch or start_installer
         self.quit = quit or (lambda: None)
+        self.free = free or (lambda: True)
         self.urgent = urgent or (lambda: False)
         self.clock = clock
         self.say = say or (lambda text: print(text, flush=True))
@@ -575,6 +578,22 @@ class Updater:
             if code == 'error':
                 traceback.print_exc()
             return self._fail(code, '%s: %s' % (type(e).__name__, e))
+        try:
+            free = self.free()
+        except Exception:
+            traceback.print_exc()
+            free = True                     # не спросили — обновляется, как всегда
+        with self.lock:
+            # пока ждали ответа, версию могли отозвать или выпустить новее: ставится та, что предлагается сейчас
+            now = self.offer is not None and self.offer['sha256'] == offer['sha256']
+            if not free or not now:
+                self.job = None             # отложено: «Обновить» снова на месте, скачанный установщик пригодится (_ready)
+        if not free or not now:
+            self.say('update: put off, %s' % ('the program stays open' if not free else 'version %s is no longer offered' % offer['version']))
+            return self._changed()
+        # и установщик всё это время лежал на диске: запускается только тот, что назван в подписанном файле
+        if not self._ready(final, offer):
+            return self._fail('launch' if final.exists() else 'damaged', 'the installer on the disk is locked or not the signed one')
         with self.lock:
             self.job = dict(self.job, state='run', done=offer['size'])
         self._changed()
