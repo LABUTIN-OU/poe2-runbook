@@ -51,7 +51,7 @@ import gamedata
 import ladders
 import planfiles
 import planguard
-from i18n import tr
+from i18n import Raw, tr
 
 FORMAT = 'poe2-runbook-plan'
 NEWEST = 9      # самая новая версия файла плана, которую программа читает (file_version)
@@ -495,7 +495,7 @@ def replace(root, pid, data, file_name='', now=None, backup_dir=None, extra=None
         raise ValueError(tr('плана «%s» нет') % pid)
     m = dict(rec['manifest'])
     if not isinstance(m.get('received'), dict):
-        raise ValueError(tr('план «%s» — ваш: присланный файл его не заменяет') % summary(rec)['title'])
+        raise ValueError(tr('план «%s» — ваш: присланный файл его не заменяет') % Raw(summary(rec)['title']))
     paths = planfiles.part_paths(path, m)
     if set(paths) != {'route', 'build'}:
         raise ValueError(tr('у плана нет маршрута или билда'))

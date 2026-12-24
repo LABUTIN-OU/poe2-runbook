@@ -1390,7 +1390,7 @@ class Desk:
                         'room': {x: (lo, hi) for x, (lo, hi, _v) in span.items() if hi > lo and x in caps},
                         'priced': bool(lost), 'lost': lost, 'ess': ess, 'page': page, 'worn': itemstats._number(-d),
                         'span': span,
-                        'base': self.game.name(sb['item']['base_en']) if same and sb['item'].get('base_en') else None})
+                        'base': self.game.item_base(sb['item']) if same and sb['item'].get('base_en') else None})
         return out
 
     def _res_needs(self, lacks):
@@ -1899,7 +1899,7 @@ class Desk:
             for o in own_need:
                 share *= (o['hi'] - o['min'] + 1) / float(o['hi'] - o['lo'] + 1)
             out.append({'slot': slot, 'name': s.get('name') or slot, 'essence': ess, 'floor': floor, 'worn': gone,
-                        'base': self.game.name(sb['item']['base_en']) if same and sb['item'].get('base_en') else None,
+                        'base': self.game.item_base(sb['item']) if same and sb['item'].get('base_en') else None,
                         'page': page, 'lo': ess[1] - gone + more if ess else None,
                         'hi': ess[2] - gone + (top - low) if ess else None,
                         'gain': gain, 'own': own, 'ownNeed': own_need, 'share': share, 'n': n})
@@ -2478,9 +2478,9 @@ class Desk:
         row['facts'] = facts
         row['group'] = 'change' if change else 'keep'
         if fact or named:
-            row['base'] = self.game.name(base['name'])
+            row['base'] = self.game.base_name(base)
         elif change and nb_named:
-            row['base'] = self.game.name(nb['base']['name'])
+            row['base'] = self.game.base_name(nb['base'])
         # «до N» строки (рост слота) — тоже ступень, что строка называет (задание 17, правило Б): место — где она ложится
         grow = next((f for f in facts if f['kind'] == 'grow'), None)
         up = self.tier_from(page, grow['stat'], hi=grow['top']) if grow else None
@@ -3238,7 +3238,7 @@ class Desk:
         same = not named and all(abs(got[b]['total'] - r['total']) < 1e-9 for b in order)
         base = recs[best]
         if named or not same:
-            out.update(base=self.game.name(base['name']), icon=self.base_icon(base))
+            out.update(base=self.game.base_name(base), icon=self.base_icon(base))
         if not r['white'] and r['total'] < 0.001:
             # искать нечего: строка — о том, что надето (база и рисунок надетого), как было
             return dict(out, state='nothing', p=r['total'], base=self.worn_base(worn) if worn is not None else None,
@@ -3422,7 +3422,7 @@ class Desk:
             if found:
                 return self.unique_name(found[0])
             return item.get('name') or item.get('base')
-        return (self.game.name(item['base_en']) if item.get('base_en') else None) or item.get('base')
+        return (self.game.item_base(item) if item.get('base_en') else None) or item.get('base')
 
     def unique_name(self, en):
         """Имя уникального на языке страницы — «Местное (English)», как у баз (i18n.game_name); местного имени в слое
@@ -4521,7 +4521,7 @@ class Desk:
         g = self.craft_gate(slot)
         if g is None:
             return None
-        return self.with_later(slot, {'base': self.game.name(g[2]['name']), 'icon': self.base_icon(g[2]), 'pending': True})
+        return self.with_later(slot, {'base': self.game.base_name(g[2]), 'icon': self.base_icon(g[2]), 'pending': True})
 
     def craft_line(self, slot):
         """Задание 47: строка «под крафт» слота — когда белому предмету шапки «Поиска» (craft_gate) ступень пути что-то
@@ -4543,7 +4543,7 @@ class Desk:
             r = h               # К2(121): путь не больше шанса синих сфер — у окна их слово, у строки — его число
         if r is None:
             return None
-        line = {'base': self.game.name(base['name']), 'icon': self.base_icon(base)}
+        line = {'base': self.game.base_name(base), 'icon': self.base_icon(base)}
         if r.get('wait'):
             return self.with_later(slot, dict(line, pending=True))
         t = (self.hold_step(white, r).get('tools') or [{}])[0]

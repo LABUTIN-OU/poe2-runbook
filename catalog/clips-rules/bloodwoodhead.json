@@ -1,0 +1,47 @@
+{
+ "bundle": "bloodwoodhead",
+ "accepted": {"date": "2026-12-23", "game": "1.0.0.5"},
+ "about": "Гориан, Ползучая земля: голова червя, стойка одна (имени у неё нет — строка стоек пустая). Тело стоит в земле, видно около трети модели. Удары разобраны по файлам игры 1.0.0.5: MudBurrowerHeadBoss.act, события и melee_data BloodWoodHead.ao.",
+ "stances": [{"key": "main", "names": {}}],
+ "share": 100,
+ "trail": {"mask": "Art/particles/lib/jav/textures/Trail/trail_2_3_BC7.dds", "power": 2.0, "color": [0.86, 0.73, 0.6], "strength": 0.75,
+  "why": "слой melee_main его Cleave.trl: бурая пыль полосами, не сплошная светлая дуга вороны"},
+ "hits": {
+  "epic-burrow": {"clips": ["submerge_emerge_01"], "events": ["geotrigger"], "why": "Урон — выход из-под земли (geotrigger 3,0 с); contact 1,2 с — нырок, урона не даёт."},
+  "vomit": {"clips": ["rvota"], "events": ["vomit"], "why": "Рвота — вторая половина bite_vomit_01: своего действия у удара нет, события vomit 3,7…4,75 с."},
+  "goop": {"clips": ["spit_epic_01"], "why": "Тело играет только SpellProjectileUpward; остальные части — вылетевшие сгустки и толчок от них."},
+  "melee-mud-burrower-cleave": {"clips": [["attack_01", "attack_02"]], "why": "Взмах слева и взмах справа — подряд в одной петле."},
+  "spam": {"clips": [["submerge_dive_01_01", "_under", "emerge_01"]], "why": "Submerge, перемещение под землёй, Emerge — так комментарий файла действий и называет этот приём."}
+ },
+ "parts": {"rvota": ["bite_vomit_01", 3.2, null]},
+ "effects": {"hits": {
+  "spit_01": [{"event": "contact", "skill": "MPAMudBurrowerBloodProj", "land": ["GAMudBurrowerBloodProj"]}],
+  "acid_spray_01": [{"event": "contact", "skill": "MPAMudBurrowerSprayProj", "land": ["GAMudBurrowerSpraySmallImpact"]}],
+  "spit_epic_01": [
+   {"event": "contact", "skill": "MPAMudBurrowerGoopSmallBall", "land": ["GAMudBurrowerGoopSmallImpact"]},
+   {"event": "finalproj", "skill": "MPAMudBurrowerGoopBigBall", "land": ["MudBurrowerGoopExplode"]}],
+  "bite_vomit_01": [
+   {"event": "contact", "skill": "GAMudBurrowerHeadSlam", "mark": true},
+   {"event": "vomit", "skill": "MPAMudBurrowerVomitProj", "land": ["GAMudBurrowerSpraySmallImpact"],
+     "pool": {"skill": "CGEMudBurrowerVomit", "object": "Metadata/Effects/Spells/monsters_effects/Act1_FOUR/MudBurrower/acidic_ground.ao"}}],
+  "submerge_emerge_01": [{"event": "geotrigger", "skill": "MudBurrowerEpicBurrowTriggerGA", "mark": true}],
+  "emerge_01": [{"at": 0.0, "misc": "MudBurrowerSubmergedEmerge",
+    "why": "Выход после ухода под землю — так объект и назван в таблице игры. Мгновение — по записи боя на 1.0: камни вылетают вместе с началом выхода, тело показывается уже за ними."}]},
+  "packs": {"acid_spray_01": [{"from": "addPoisonGlow", "to": "removePoisonGlow", "pack": "Metadata/Effects/Spells/monsters_effects/Act1_FOUR/MudBurrower/poisonGlow.epk"}]},
+  "glow": [
+   {"material": "Metadata/Effects/Spells/monsters_effects/Act1_FOUR/MudBurrower/mat/spit_epic_pass0.mat", "graph": "Glow_Sphere_1pt_TexFinal.fxgraph", "part": 0.33,
+    "why": "Свечение шеи и пасти перед ударом: доля снята с записи боя на 1.0 — по одним файлам игры светит в несколько раз ярче."},
+   {"material": "Metadata/Effects/Spells/monsters_effects/Act1_FOUR/MudBurrower/mat/boss_mortar/mortarObject_R.mat", "part": 0.12,
+    "why": "Кровавый шар в полёте: доля снята с записи боя на 1.0 — по одним файлам игры светит в несколько раз ярче."},
+   {"material": "Metadata/Effects/Spells/monsters_effects/Act3_FOUR/Chimera/mat/poison_spray_mortar/mortarObject_goop_R.mat", "part": 0.2,
+    "why": "Мелкие сгустки слизи в полёте: доля снята с записи боя на 1.0 — по одним файлам игры светит в несколько раз ярче."},
+   {"material": "Metadata/Effects/Spells/monsters_effects/Act1_FOUR/MudBurrower/mat/boss_mortar_goop/mainObject_goop_R.mat", "part": 0.2,
+    "why": "Большой сгусток слизи в полёте: доля снята с записи боя на 1.0 — по одним файлам игры светит в несколько раз ярче."},
+   {"material": "Metadata/Effects/Spells/monsters_effects/Act1_FOUR/MudBurrower/mat/spit_prj/mainObject_spit_R.mat", "part": 0.2,
+    "why": "Брызги слизи в полёте: доля снята с записи боя на 1.0 — по одним файлам игры светит в несколько раз ярче."}
+  ],
+  "dark": [
+   {"bone": "aux_head_jntBnd", "why": "Собственный источник на теле: в файле он горит всегда, а на записи боя на 1.0 его нет. В красной фазе цвет и сила света на земле сходятся с одной лампой на голове, в жёлтой земля от него была бы красной."}
+  ]
+ }
+}

@@ -22,10 +22,12 @@
 
 «Хотя бы одно нужное среди нескольких» считается точно, перебором групп (all_miss). Какой шаг делать, решает ядро
 (craftcore.py); здесь — чем считать шанс: набор ступеней (pool), очернение (reveal), ловля на белой базе (catch). Те же
-ступени говорят проверке билда, какого порога цели к её сроку в игре ещё не бывает (too_early). Как часто порог
+данные говорят проверке билда, какого порога цели к её сроку в игре ещё не бывает (too_early, Total). Как часто порог
 выпадает к сроку, план не судит (решение автора программы 2026-12-02): норму выпадения предметов игра не открывает и
 меняет на сервере без обновления, а игра у каждого автора своя — срок остаётся на совести автора плана.
 """
+import bisect
+import math
 import re
 
 import basepick
@@ -33,6 +35,7 @@ import gamedata
 import herostats
 import i18n
 import itemcopy
+import itemstats
 import weapondmg
 from i18n import tr
 
@@ -72,6 +75,24 @@ def drop_of(cat, name):
         if grade in grades and (lesser + of + kind) in table:
             return grades[grade]
     return lv
+
+
+def got_from(cat, name):
+    """С какого уровня зоны средство name у игрока уже бывает: падает само (drop_of) или сделано из младшей ступени.
+    Верстак «три в одну» (правило bench: стоит с зоны zone) поднимает руну и сущность на ступень — Малая, обычная, Большая;
+    безупречную руну, которая сама не падает (dropCeiling 0), делают из большой (правило sockets.made). inf — никак."""
+    law, table = rules(cat), drops(cat)
+    bench, made = law.get('bench') or {}, (law.get('sockets') or {}).get('made') or {}
+    never = (law.get('dropCeiling') or {}).get(name) == 0
+    level = math.inf if never else drop_of(cat, name)
+    grades = bench.get('grades') or ()
+    for below, grade in zip(grades, grades[1:]):
+        lower = below + name[len(grade):]
+        if name.startswith(grade) and lower in table:
+            level = min(level, max(bench['zone'], got_from(cat, lower)))
+    if never and made and name.startswith(made['to'] + ' '):
+        level = min(level, max(drop_of(cat, made['by']), got_from(cat, made['from'] + name[len(made['to']):])))
+    return level
 
 
 def falls(cat, name, drop):
@@ -135,13 +156,14 @@ class BasePage(dict):
 
 def _store(cat):
     """Память отбора — у самого каталога (как _drops и _any_whites «Крафта»): указатель ступеней (id -> ступень),
-    отобранные страницы по наборам меток и по набору убранных строк, наборы меток баз строки слота. Новый каталог — новая
-    память, прежняя уходит вместе с ним (память уровня модуля держала бы страницы каждого прочитанного каталога)."""
+    отобранные страницы по наборам меток и по набору убранных строк, наборы меток баз строки слота, вставки и порча класса
+    (extras). Новый каталог — новая память, прежняя уходит вместе с ним (память уровня модуля держала бы страницы каждого
+    прочитанного каталога)."""
     got = cat.get('_base_pages')
     if got is None:
         mods = cat.get('mods')
         index = {m['id']: m for fam in mods.values() for m in fam.get('mods') or ()} if isinstance(mods, dict) else {}
-        got = cat['_base_pages'] = {'index': index, 'views': {}, 'one': {}, 'among': {}}
+        got = cat['_base_pages'] = {'index': index, 'views': {}, 'one': {}, 'among': {}, 'extras': {}}
     return got
 
 
@@ -271,12 +293,24 @@ class Game:
         return base_named(self.cat, thing.get('base'), thing.get('base_id')) if thing else None
 
     def name(self, en):
-        """Название предмета из игры на языке страницы: «Сфера царей (Regal Orb)». Базы снаряжения знает слой языка
-        каталога, валюту (сферы, сущности, кости) на любом языке — таблицы игры этого языка (names-<язык>)."""
-        local = (self.pack.get('bases') or {}).get(en)
+        """Название предмета из игры на языке страницы: «Сфера царей (Regal Orb)». Базы снаряжения и камни знает слой языка
+        каталога, валюту (сферы, сущности, кости) на любом языке — таблицы игры этого языка (names-<язык>). Камень — только из
+        слоя: в тех таблицах под его словом бывает другая вещь — «Decay» и камень «Тлен», и узел дерева «Разложение»."""
+        local = (self.pack.get('bases') or {}).get(en) or (self.pack.get('gems') or {}).get(en)
         if not local and self.lang != 'en':
             local = ((gamedata.names_pack(self.cat, self.lang) or {}).get('names') or {}).get(en)
         return i18n.game_name(local, en, self.lang)
+
+    def base_name(self, base):
+        """То же — записи базы base (из каталога) её собственным именем: записи с одним английским названием клиент зовёт и по-разному
+        (basepick.own_name)."""
+        local = basepick.own_name(self.cat, self.lang, base)
+        return i18n.game_name(local, base['name'], self.lang) if local else self.name(base['name'])
+
+    def item_base(self, item):
+        """То же — базы опознанного предмета item: имя, что стоит на нём самом (basepick.name_on)."""
+        local = basepick.name_on(self.cat, self.lang, item)
+        return i18n.game_name(local, item['base_en'], self.lang) if local else self.name(item['base_en'])
 
     def ui(self, key):
         """Слово интерфейса игры (слой языка каталога ui — таблица строк игры ClientStrings; задание 27: место раскрытия
@@ -627,11 +661,11 @@ def side_omen(cat, kind, side, room):
 
 
 def fit_form(game, page, form):
-    """Порог цели — про одно свойство («+3»), только если хоть одна его ступень на этом классе до него дотягивает.
+    """Порог цели — про одно свойство («+3»), только если хоть одна его обычная ступень на этом классе до него дотягивает.
     Иначе он про сумму на предмете («дух от 120», «энергетический щит от 100» на доспехе: база, прибавка и процент
-    вместе — Game.gives) — тогда свойству порог не ставится."""
-    reach = page['normal'] + page['desecrated']
-    return [e if e.get('min') is None or any(game.gives(m, e['stat'], e['min']) for m in reach)
+    вместе — Game.gives) — тогда свойству порог не ставится. Осквернённая строка и сущность — не мерка: порога, который
+    дают только они, проверка срока не судит."""
+    return [e if e.get('min') is None or any(game.gives(m, e['stat'], e['min']) for m in page['normal'])
             else {k: v for k, v in e.items() if k != 'min'} for e in form]
 
 
@@ -734,7 +768,8 @@ def copied_item(cat, item):
 
 def _period(cat, at, slot_id, chain=(), goals=()):
     """Что носят в слоте на шаге at: [(класс, род, базы-кандидаты, название цели)] по странице весов; названная
-    цель-база периода (chain) — кандидаты её базы, иначе все базы класса и рода. Награды и runeforged — не в счёт."""
+    цель-база периода (chain) — кандидаты её базы, иначе все базы класса и рода. Награды, сделанные рунами и те, которых в
+    игре не получить (basepick.choice), — не в счёт."""
     slot = next((s for s in at.get('slots') or [] if s.get('id') == slot_id), None)
     if slot is None:
         return []
@@ -759,9 +794,9 @@ def _period(cat, at, slot_id, chain=(), goals=()):
             return [(cls, kind, bases, None if exact else g.get('title'))]
     out = []
     for cls, kind in parts:
-        bases = [b for b in cat['bases'].values() if b.get('class') == cls and b.get('name')
-                 and (kind is None or kind in (b.get('tags') or ()))
-                 and not {'demigods', 'runeforged'} & set(b.get('tags') or ())]
+        bases = basepick.choice([b for b in cat['bases'].values() if b.get('class') == cls and b.get('name')
+                                 and (kind is None or kind in (b.get('tags') or ()))
+                                 and 'demigods' not in (b.get('tags') or ()) and not basepick.made(b)])
         if bases:
             out.append((cls, kind, bases, None))
     return out
@@ -821,32 +856,180 @@ def _tier_of(cat, level):
 
 # --- срок раньше, чем бывает в игре -----------------------------------------------------------------------------------
 
+# собственные свойства баз о гнёздах: предел класса больше; гнёзд ровно столько; вставки — как в предмете другого класса
+SOCKETS_MORE, SOCKETS_HERE = 'local_item_max_sockets_+', 'local_has_X_sockets'
+SOCKETS_AS = {'local_item_benefit_socketable_as_if_%s' % c.lower(): c for c in ('Helmet', 'Gloves', 'Boots')}
+
+
+def best_lines(rows, places):
+    """Наибольшая сумма строк на одном предмете. rows — [(число, сторона, роды, ремесленная ли)], places — мест (префиксов,
+    суффиксов): из рода игры на предмете одна строка, ремесленная (сущность, сплав) — тоже одна."""
+    best = {}
+    for v, *key in rows:
+        best[tuple(key)] = max(v, best.get(tuple(key), 0))
+    rows = sorted(((v,) + key for key, v in best.items()), key=lambda r: -r[0])
+
+    def go(n, left, taken, crafted):
+        top = 0
+        for j in range(n, len(rows)):
+            v, side, fams, made = rows[j]
+            if v * sum(left.values()) <= top:
+                break                   # дальше строки не больше этой: лучшего набора из них уже не собрать
+            if left[side] > 0 and not fams & taken and not (made and crafted):
+                top = max(top, v + go(j + 1, dict(left, **{side: left[side] - 1}), taken | fams, made or crafted))
+        return top
+    return go(0, dict(zip(SIDES, places)), frozenset(), False)
+
+
+def extras(cat, cls, tags, other=None):
+    """Что бывает на предмете класса cls с метками tags сверх строк: (вставки, зачарования порчи). Вставка — (с какого
+    уровня, название, [числа по категориям, что к предмету подходят]), зачарование — (усилено ли, числа); числа —
+    [(свойство игры, от, до)], строка вставки без числа («Нельзя …») — единица, как у свойств игры. other — класс, как в
+    котором вставки действуют и здесь (SOCKETS_AS)."""
+    memo = _store(cat)['extras']
+    if (cls, tags, other) not in memo:
+        inserts = []
+        for a in (cat.get('augments') or {}).values():
+            fit = []
+            for category, body in (a.get('on') or {}).items():
+                if not (gamedata.augment_fits(category, cls, tags, a['on'])
+                        or other and gamedata.augment_fits(category, other, ('armour',), a['on'])):
+                    continue
+                if body.get('vals'):
+                    fit.append([(s, v, v) for s, v in zip(body.get('stats') or (), body['vals'])])
+                else:
+                    # чисел по свойствам нет — числа строк: их сборщик взял из текста вставки
+                    fit.append([(s, gamedata.way(cat, s) * v, gamedata.way(cat, s) * v)
+                                for key, nums in zip(body.get('lines') or (), body.get('nums') or ())
+                                for s, v in zip(key.split(), nums or [1])])
+            if fit and a.get('name'):
+                inserts.append((got_from(cat, a['name']), a['name'], fit))
+        spoiled = [(bool(r.get('up')), r['st']) for r in (cat.get('craft') or {}).get('corrupted') or ()
+                   if gamedata.fits(r, tags)]
+        memo[cls, tags, other] = inserts, spoiled
+    return memo[cls, tags, other]
+
+
+class Total:
+    """Сколько числа бывает на одном предмете баз bases (страница весов page) — всё, что игра пускает на предмет вместе, в
+    лучшем броске (решение автора программы 2026-12-23: строки и вставки складывать): собственное свойство базы, строки
+    (best_lines), вставки в гнёзда, порча, качество бижутерии и освящение (правило raise). Число — свойства игры ids: на
+    предмете они складываются; k — доля строки в стате («от 3 до 9 урона» — среднее).
+
+    Это предел сверху: проверка говорит только о невозможном, и сомнение — в пользу «бывает». Средство — с самого раннего
+    уровня, когда оно есть (got_from), мешают ли способы друг другу — не проверяется. Не в счёт: уникальные предметы — их
+    чисел в каталоге нет; Forgemark — механика лиги; и то, что по данным 1.0 не меняет ни одного ответа (замер —
+    work/craft/reports/early-sum-2026-12-23): усиление вставок, расплавы, второе зачарование, лишние места и гнёзда,
+    кузница рун."""
+
+    def __init__(self, cat, page, bases, ids, k=1):
+        law, table = rules(cat), cat.get('implicits') or {}
+        vaal, part = law.get('corrupt') or {}, (cat.get('craft') or {}).get('sockets') or {}
+        self.k, self.limit, self.family = k, part.get('limit') or {}, part.get('family') or {}
+        self.vaal = got_from(cat, vaal['by']) if vaal.get('by') else math.inf
+        self.upgrade = max(self.vaal, vaal.get('upgrade') or math.inf)          # усиленные зачарования
+        cls = bases[0]['class']
+        # во сколько раз ещё больше бывают строки и свойство базы: (с какого уровня, само число, качество поверх него)
+        self.raises = [(max(r.get('zone') or 1, got_from(cat, r['by']) if r.get('by') else 1),
+                        1 + r.get('roll', 0) / 100, 1 + r.get('quality', 0) / 100)
+                       for r in law.get('raise') or () if cls in (r.get('classes') or (cls,))]
+
+        def nums(rows):
+            return tuple(max(lo, hi) for s, lo, hi in rows or () if s in ids and lo is not None and hi is not None)
+        # строки: (с какого уровня, числа, сторона, роды, ремесленная ли); у сущности и сплава уровень — самого средства
+        self.lines = [(got_from(cat, m[tool]) if tool else m['lvl'], v, m['side'],
+                       frozenset(m.get('fams') or (m['id'],)), bool(tool))
+                      for name in PARTS for tool in [OUTCOME_OF.get(name)] for m in page.get(name) or ()
+                      if not tool or m.get(tool) for v in [nums(m.get('st'))] if sum(v) > 0]
+        self.hosts, self.inserts, corrupted = {}, {}, {}
+        for b in bases:
+            own = [(s, lo, hi) for x in b.get('implicits') or () for r in [table.get(x) or {}]
+                   for s, (lo, hi) in zip(r.get('stats') or (), r.get('vals') or ())]
+            of = lambda sid: sum(hi or 0 for s, _lo, hi in own if s == sid)                       # noqa: E731
+            tags = frozenset(b.get('tags') or ())
+            most = (part.get('max') or {}).get(cls) or 0
+            other = next((c for sid, c in SOCKETS_AS.items() if of(sid)), None)
+            if (tags, other) not in self.inserts:
+                inserts, spoiled = extras(cat, cls, tags, other)
+                self.inserts[tags, other] = [(level, v, name) for level, name, fit in inserts
+                                             for v in [max(self._sum(nums(r)) for r in fit)] if v > 0]
+                corrupted[tags] = tuple((start, max((self._sum(nums(r)) for up, r in spoiled if up is which), default=0))
+                                        for start, which in ((self.vaal, False), (self.upgrade, True)))
+            places = tuple(max(0, room(cat, page, 'rare') + sum(of(s) for s, x in MORE_PLACES.items() if x == side))
+                           for side in SIDES)
+            spots = max(most + of(SOCKETS_MORE), of(SOCKETS_HERE), 1 if other else 0)
+            host = (nums(own), places, spots, vaal.get('socket', 0) if most else 0, corrupted[tags], (tags, other))
+            self.hosts[host] = min(self.hosts.get(host, math.inf), b.get('level') or 1)
+
+    def _sum(self, nums, roll=1, quality=1):
+        """Число стата от чисел строки, поднятых в roll раз и качеством — в quality: игра округляет каждое, половину roll —
+        вверх, качество — вниз; дробное число — без округления."""
+        def up(x):
+            whole = float(x).is_integer()
+            return max(x, math.floor(math.floor(x * roll + .5 + EPS) * quality + EPS) if whole else x * roll * quality)
+        return self.k * sum(nums if roll == quality == 1 else map(up, nums))
+
+    def _fill(self, rows, spots):
+        """Сумма лучших вставок в spots гнёзд: rows — [(число, название)]; вставка с пределом («Limited to: 1») — столько
+        раз, вставки рода с общим пределом — вместе."""
+        total, used = 0, {}
+        for v, name in sorted(rows, reverse=True):
+            key = self.family.get(name, name)
+            n = min(spots, self.limit[name] - used.get(key, 0)) if name in self.limit else spots
+            if n > 0:
+                total, spots, used[key] = total + v * n, spots - n, used.get(key, 0) + n
+        return total
+
+    def levels(self):
+        """Уровни, на которых число может вырасти."""
+        have = {r[0] for rows in [self.lines, self.raises, *self.inserts.values()] for r in rows} | {self.vaal, self.upgrade}
+        return {x for x in have | set(self.hosts.values()) if x != math.inf}
+
+    def most(self, level):
+        """Наибольшее число на одном предмете там, где падают предметы уровня level; −inf — ни одной базы такого уровня."""
+        times = [math.prod(x) for x in zip(*[r[1:] for r in self.raises if r[0] <= level])]
+        rows = [(self._sum(v, *times), side, fams, made) for start, v, side, fams, made in self.lines if start <= level]
+        lines, out = {}, -math.inf
+        for (own, places, spots, more, corrupted, key), base in self.hosts.items():
+            if base > level:
+                continue
+            if places not in lines:
+                lines[places] = best_lines(rows, places)
+            fit = [(v, name) for start, v, name in self.inserts[key] if start <= level]
+            sockets = self._fill(fit, spots)
+            # порча даёт одно из двух: зачарование или гнездо сверх предела
+            vaal = [v for start, v in corrupted if start <= level] + [self._fill(fit, spots + more) - sockets]
+            out = max(out, self._sum(own, *times) + lines[places] + sockets + (max(vaal) if self.vaal <= level else 0))
+        return out
+
+
 def _from_level(cat, game, page, bases, sid, minimum):
-    """С какого уровня предметов порог стата бывает на одном предмете: собственное свойство базы («20–30% сопротивления
-    огню» у Кольца с рубином) вместе с одной строкой — обычным свойством или свойством сущности, — всё в лучшем броске.
-    Цель закрывает стат вещи целиком (herostats.gear), поэтому свойство базы — в счёт. None — так его не набрать."""
+    """С какого уровня предметов порог стата бывает на одном предмете (Total); None — так его не набрать. Цель закрывает
+    стат вещи целиком (herostats.gear), поэтому в счёт идёт весь предмет. Стат с «больше» (above): сумма и каждое «больше»
+    взяты лучшими порознь — это не меньше того, что бывает."""
     st = game.stats.get(sid) or {}
-    ids, k = game.ids(sid) - set(st.get('local') or ()), st.get('scale', 1)       # scale: «от 3 до 9 урона» — среднее
-    best = lambda rows: k * sum(max(lo, hi) for s, lo, hi in rows if s in ids and lo is not None and hi is not None)  # noqa: E731
-    lines = [(1, 0)] + [(m['lvl'], best(m.get('st') or ())) for m in page['normal']]
-    lines += [(drop_of(cat, m['essence']), best(m.get('st') or ())) for m in page['essence'] if m.get('essence')]
-    table, own = cat.get('implicits') or {}, {}
-    for b in bases:
-        recs = [table.get(x) or {} for x in b.get('implicits') or ()]
-        n = sum(best((s, lo, hi) for s, (lo, hi) in zip(r.get('stats') or (), r.get('vals') or ())) for r in recs)
-        lvl = b.get('level') or 1
-        own[n] = min(own.get(n, lvl), lvl)
-    return min((max(a, b) for n, a in own.items() for b, m in lines if n + m >= minimum), default=None)
+    more = list(st.get('more') or ()) if st.get('above') else []
+    parts = [Total(cat, page, bases, set(st.get('ids') or ()), st.get('scale', 1))]    # scale: «от 3 до 9 урона» — среднее
+    parts += [Total(cat, page, bases, {x}) for x in more]
+
+    def reached(level):
+        got = [p.most(level) for p in parts]
+        if more and got[0] > -math.inf:
+            got[0] = itemstats.above_value(got[0], dict(zip(more, got[1:])))
+        return got[0] >= minimum - EPS
+    steps = sorted(set().union(*(p.levels() for p in parts)))
+    n = bisect.bisect_left(steps, True, key=reached)            # выше уровень — больше средств: итог не убывает
+    return steps[n] if n < len(steps) else None
 
 
 def too_early(cat, at, goal, drop):
-    """Порог цели по стату, которого к её сроку в игре ещё не бывает: на предметах, что к концу шага-срока уже падают
-    (drop — уровень зоны + core.DROP_ABOVE), его не даёт ни одна строка, ни вместе с собственным свойством базы, ни
-    сущность, что к сроку уже падает. {'early': с какого уровня предметов он бывает (_from_level), 'stat', 'min'}; из
-    классов периода — самый ранний. None — к сроку его взять можно (хоть случайным броском: как часто — план не судит,
-    см. начало модуля), уровень зоны к сроку неизвестен (drop None), порог про сумму на предмете («дух от 120»), весов
-    нет или стата на классе не бывает. Строки разных семейств и вставки в гнёзда вместе не складываются."""
-    if drop is None or not (cat or {}).get('craft') or not goal.get('slot') or not goal.get('stat')             or isinstance(goal.get('min'), bool) or not isinstance(goal.get('min'), (int, float)):
+    """Порог цели по стату, которого к её сроку в игре ещё не бывает: на предмете, что к концу шага-срока уже можно собрать
+    (drop — уровень зоны + core.DROP_ABOVE), его не набрать ничем вместе (Total). {'early': с какого уровня предметов он
+    бывает (_from_level), 'stat', 'min'}; из классов периода — самый ранний. None — к сроку его взять можно (хоть
+    случайным броском: как часто — план не судит, см. начало модуля), уровень зоны к сроку неизвестен (drop None),
+    порог про сумму на предмете («дух от 120»), весов нет или стата на классе не бывает."""
+    if (drop is None or not (cat or {}).get('craft') or not goal.get('slot') or not goal.get('stat')
+            or isinstance(goal.get('min'), bool) or not isinstance(goal.get('min'), (int, float))):
         return None
     game = Game(cat)
     line = goal.get('use')
@@ -862,7 +1045,7 @@ def too_early(cat, at, goal, drop):
             return None                     # порог про сумму на предмете: одним свойством его не взять
         start = _from_level(cat, game, page, bases, entry['stat'], entry['min'])
         if start is not None and start <= drop:
-            return None                     # к сроку бывает: такие предметы или сущность уже падают
+            return None                     # к сроку бывает: всё, из чего он складывается, уже есть
         if start is not None and (early is None or start < early['early']):
             early = {'early': start, 'stat': entry['stat'], 'min': entry['min']}
     return early

@@ -592,7 +592,7 @@
  "BatDamage": "ค้างคาว",
  "Sparknado": "พายุหมุนประกาย",
  "ClusterBurst": "ระเบิดลูกปราย",
- "LightStrike": "ฟาดแสง",
+ "LightStrike": "ฟ้าผ่า",
  "MastodonNecroMeteor": "ดาวตก",
  "ExplodingBall": "บอลระเบิด",
  "CyborgDoubleSlam": "ทุบพื้นสองครั้ง",
@@ -881,5 +881,7 @@
  "WallingSlam": "ทุบสร้างกำแพง",
  "WhirlingBlade": "ใบมีดหมุน",
  "WindowShardStorm": "พายุเศษแก้ว",
- "WorldSplitter": "ผ่าโลก"
+ "WorldSplitter": "ผ่าโลก",
+ "LavaSlam": "ทุบพื้นด้วยลาวา",
+ "ProjNova": "โพรเจกไทล์กระจาย"
 }

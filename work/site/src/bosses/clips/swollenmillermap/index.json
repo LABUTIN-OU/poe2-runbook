@@ -1,0 +1,148 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "swollenmillermap",
+ "pages": [
+  "colm",
+  "murtagh",
+  "tierney"
+ ],
+ "accepted": {
+  "date": "2026-12-23",
+  "game": "1.0.0.5"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "body-slam": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-bump",
+     "len": 1.2,
+     "hits": [
+      0.511,
+      0.677
+     ]
+    }
+   ]
+  },
+  "charge": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-charge_start_01",
+     "len": 3.633,
+     "hits": [
+      2.815
+     ]
+    }
+   ]
+  },
+  "combo": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-lift",
+     "len": 2.133,
+     "hits": [
+      0.939
+     ]
+    }
+   ]
+  },
+  "melee-backhand": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_03",
+     "len": 1.5,
+     "hits": [
+      0.704
+     ]
+    }
+   ]
+  },
+  "melee-combo": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01",
+     "len": 3.733,
+     "hits": [
+      1.22
+     ]
+    }
+   ]
+  },
+  "melee-slap": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_02",
+     "len": 1.5,
+     "hits": [
+      0.612
+     ]
+    }
+   ]
+  },
+  "melee-trample-combo": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-combo_01",
+     "len": 3.2,
+     "hits": [
+      1.028,
+      1.94
+     ]
+    }
+   ]
+  },
+  "slam": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-slam_01",
+     "len": 3.0,
+     "hits": [
+      1.803
+     ]
+    }
+   ]
+  }
+ }
+}

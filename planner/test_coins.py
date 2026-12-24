@@ -77,6 +77,12 @@ HARMONY_DEX = coin('Внутренняя гармония', ['22% от полу�
 SMITH_CHAOS = coin("Smith's Masterwork", ['64% увеличение энергетического щита от надетого нательного доспеха'], '+5% к сопротивлению хаосу')
 LUCKY_ID = 'physical_damage_is_lucky'
 LUCKY = coin('Weapon Mastery: Conviction', ['Физический урон от ударов удачлив'], '+12 к силе')
+LUCKY_DEX = coin('Weapon Mastery: Conviction', ['Физический урон от ударов удачлив'], '+19 к ловкости')
+LUCKY_CHAOS = coin('Weapon Mastery: Conviction', ['Физический урон от ударов удачлив'], '+9% к сопротивлению хаосу')
+ATTACK_KEY = 'attack_damage_+%'
+HARMONY_ATTACK = coin('Внутренняя гармония', ['22% от получаемого урона берется сначала из маны вместо здоровья'],
+                      '18(15-20)% увеличение урона от атак')
+SPLASH_ID = 'melee_splash'
 PLAN_CHAOS = coin('A Solid Plan', ['35% увеличение эффективности удержания ресурсов умениями'], '+11% к сопротивлению хаосу')
 
 
@@ -116,8 +122,8 @@ class CatalogueTest(unittest.TestCase):
         self.assertEqual(coins.lines(cat, MERCY, 'ru'), ['8–10% увеличение силы накладываемого вами яда за каждую имеющуюся у вас тень'])
         self.assertEqual(coins.lines(cat, TOX, 'en'), ['Targets can be affected by +1 of your Poisons at the same time',
                                                        '20% less Poison Duration'])
-        # одно имя — три свойства: три строки выбора
-        smith = [o for o in coins.options(cat, 'ru') if o['name'] == "Smith's Masterwork"]
+        # одно имя — три свойства: три строки выбора (русское имя клиент получил в 1.0.1)
+        smith = [o for o in coins.options(cat, 'ru') if o['name'] == 'Шедевр кузнеца']
         self.assertEqual(len(smith), 3)
         self.assertIn(SMITH_ES, [o['fam'] for o in smith])
 
@@ -284,13 +290,32 @@ class AppCoinTest(unittest.TestCase):
             self.fail('у плана нет места «Монеты»')
         return app
 
-    def start_with(self, lst):
-        """Программа с планом без целей-монет, где список монет — lst."""
+    def start_with(self, lst, goals=()):
+        """Программа с планом, где список монет — lst, а цели-монеты — goals: [(id, семейство, к какому шагу)]."""
+        cat = need_coins(self)
         doc = json.loads(self.plan.read_text(encoding='utf-8'))
         doc['stages'][0]['slotStats'][coins.ID] = lst
-        doc['goals'] = [g for g in doc['goals'] if g.get('slot') != coins.ID]
+        doc['goals'] = [g for g in doc['goals'] if g.get('slot') != coins.ID] + [
+            {'id': gid, 'slot': coins.ID, 'fam': fam, 'title': coins.title(cat, fam), 'need': need} for gid, fam, need in goals]
         self.plan.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
         return self.start()
+
+    def answers(self, app, text, ts, **on):
+        """Что окно говорит о монете каждой ячейке: {N: (вид ответа, причина)}, и вся копия. on — что надеть сперва:
+        c1, c2 — копии монет ячеек 1 и 2 (None — ячейка пуста)."""
+        for n, name in ((1, 'c1'), (2, 'c2')):
+            if name in on:
+                with app.cond:
+                    app.wear({'forget': coins.cell_key(n)})
+        for n, name in ((1, 'c1'), (2, 'c2')):
+            if on.get(name):
+                self.copy(app, on[name], ts + n)
+                with app.cond:
+                    self.assertTrue(app.wear({'row': 'coin:%d' % n}))
+        with app.cond:
+            app.copy_pick = None
+        cp = self.copy(app, text, ts + 9)
+        return {r['cell']['n']: (r['answer']['kind'], r['answer']['why']) for r in cp['rows']}, cp
 
     def copy(self, app, text, ts):
         self.assertTrue(app.take_copy(text, ts=ts))
@@ -393,6 +418,108 @@ class AppCoinTest(unittest.TestCase):
         self.assertEqual((row['answer']['kind'], [l['id'] for l in row['st']['lines']][:1]), ('sell', [LUCKY_ID]))
         # в паспорте вещи — единица; строку с числом правка не трогает
         self.assertEqual(itemstats.number(itemstats.passport(app.catalog, itemcopy.identify(app.catalog, itemcopy.parse(LUCKY))), LUCKY_ID), 1)
+
+    def test_second_coin_with_a_property_without_a_number(self):
+        """Случай 2026-12-24: в ячейке 1 — монета с «Физический урон от ударов удачлив», в ячейке 2 — с уроном от атак.
+        Вторая такая же героя не усиливает: ячейке 2 — «не лучше надетой», а не «лучше надетой»."""
+        cat = need_coins(self)
+        attack = gamedata.prop_id(cat, ATTACK_KEY)
+        app = self.start_with({'order': [LUCKY_ID], 'sum': [attack, 'res_chaos'], 'tie': []})
+
+        def line(cp, n, sid=LUCKY_ID):
+            row = next(r for r in cp['rows'] if r['cell']['n'] == n)
+            return next((ln for ln in row['st']['lines'] if ln['id'] == sid), None)
+        # обе ячейки пусты — «надеть», в любую
+        got, cp = self.answers(app, LUCKY_DEX, 100.0)
+        self.assertEqual(got, {1: ('wear', 'в пустую ячейку 1'), 2: ('wear', 'в пустую ячейку 2')})
+        # сам случай: урон от атак уйдёт, а удачливый урон у героя уже есть
+        got, cp = self.answers(app, LUCKY_DEX, 200.0, c1=LUCKY, c2=HARMONY_ATTACK)
+        self.assertEqual((cp['pick'], got), ('coin:1', {1: ('sell', 'такая же в ячейке 1 лучше'), 2: ('sell', 'не лучше надетой')}))
+        self.assertEqual((line(cp, 2)['now'], line(cp, 2)['new'], line(cp, 2)['delta'], line(cp, 2)['flag']), (0, 1, 0, True))
+        self.assertEqual((line(cp, 2)['cap'], 'hero' in line(cp, 2), line(cp, 2, attack)['delta']), (None, False, -1))
+        # в пустую ячейку вторую не зовут: ничего нового в ней нет; есть сопротивление хаосу — зовут
+        got, cp = self.answers(app, LUCKY_DEX, 300.0, c2=None)
+        self.assertEqual(got, {1: ('sell', 'такая же в ячейке 1 лучше'), 2: ('sell', 'такая же в ячейке 1 лучше')})
+        got, cp = self.answers(app, LUCKY_CHAOS, 400.0)
+        self.assertEqual(got, {1: ('wear', 'лучше надетой'), 2: ('wear', 'в пустую ячейку 2')})
+        # единственная монета с этим свойством меняется на обычную — свойство считается потерей
+        got, cp = self.answers(app, HARMONY_ATTACK, 500.0, c1=LUCKY, c2=PLAN_CHAOS)
+        self.assertEqual((got[1], line(cp, 1)['delta'], line(cp, 1)['d']), (('sell', 'не лучше надетой'), -1, -1.0))
+        # свойство на обеих монетах — одну можно сменить на урон
+        got, cp = self.answers(app, HARMONY_ATTACK, 600.0, c1=LUCKY, c2=LUCKY_DEX)
+        self.assertEqual((got, line(cp, 2)['delta']), ({1: ('wear', 'лучше надетой'), 2: ('wear', 'лучше надетой')}, 0))
+
+    def test_goal_closed_by_the_other_cell(self):
+        """Цель плана, которую закрыла монета в ячейке 1, для второй такой же — не «цель плана»: ячейка 2 меряет её списком,
+        монету другой цели она не вытесняет, даже если её цель — к шагу раньше."""
+        cat = need_coins(self)
+        attack = gamedata.prop_id(cat, ATTACK_KEY)
+        fam = next(k for k, f in cat['mods'].items() if k.endswith('|40') and SPLASH_ID in (f.get('lines') or ()))
+        name, said = coins.name(cat, fam, 'ru'), coins.lines(cat, fam, 'ru')
+        splash, again = coin(name, said, '+12 к силе'), coin(name, said, '+19 к ловкости')
+        app = self.start_with({'order': [SPLASH_ID], 'sum': [attack], 'tie': []},
+                              [('c-splash', fam, 'clearfell'), ('c-mercy', MERCY, 'grelwood')])
+        # цель ещё не закрыта — «цель плана» в обеих ячейках, вместо монет не из плана
+        got, cp = self.answers(app, again, 100.0, c1=HARMONY_DEX, c2=HARMONY_ATTACK)
+        self.assertEqual(got, {1: ('wear', 'цель плана'), 2: ('wear', 'цель плана')})
+        # закрыта ячейкой 1: ячейка 2 с монетой не из плана — мера списка; пустая — у героя это уже есть
+        got, cp = self.answers(app, again, 200.0, c1=splash, c2=HARMONY_ATTACK)
+        self.assertEqual(got, {1: ('sell', 'такая же в ячейке 1 лучше'), 2: ('sell', 'не лучше надетой')})
+        with app.cond:
+            self.assertEqual(app.view(bosses=False)['coins']['fit'], {'c-splash': 1})
+        got, cp = self.answers(app, again, 300.0, c2=None)
+        self.assertEqual(got[2], ('sell', 'такая же в ячейке 1 лучше'))
+        # в ячейке 2 — монета цели к шагу позже: «нужна раньше» — только у цели, которая ещё не закрыта
+        got, cp = self.answers(app, again, 400.0, c2=MERCY_LIFE)
+        self.assertEqual(got[2], ('sell', 'ячейки заняты монетами плана'))
+        got, cp = self.answers(app, again, 500.0, c1=HARMONY_DEX, c2=MERCY_LIFE)
+        self.assertEqual((got[1], got[2][0]), (('wear', 'цель плана'), 'wear'))
+        self.assertIn('нужна раньше', got[2][1])
+
+    def test_second_coin_with_a_number_still_adds_up(self):
+        """Суффикс с числом («+1 ваших ядов») складывается: вторую такую же монету закрытой цели окно по-прежнему зовёт в
+        пустую ячейку — просто не «целью плана». Две цели с этим суффиксом — обе «цель плана»."""
+        app = self.start_with({'order': ['res_chaos'], 'sum': [], 'tie': []}, [('c-tox', TOX, 'clearfell')])
+        got, cp = self.answers(app, TOX_STR, 100.0, c1=TOX_DEX)
+        self.assertEqual(got, {1: ('sell', 'такая же в ячейке 1 лучше'), 2: ('wear', 'в пустую ячейку 2')})
+        # числа двух монет складываются и в сравнении: 9% к сопротивлению хаосу рядом с 11% другой монеты — прибавка
+        got, cp = self.answers(app, HARMONY_CHAOS, 200.0, c1=PLAN_CHAOS)
+        row = next(r for r in cp['rows'] if r['cell']['n'] == 2)
+        self.assertEqual([(ln['id'], ln['hero'], ln['heroNew'], ln['delta']) for ln in row['st']['lines']],
+                         [('res_chaos', 11, 20, 1)])
+        self.assertEqual(got[2], ('wear', 'в пустую ячейку 2'))
+
+    def test_two_goals_with_one_suffix(self):
+        app = self.start_with({'order': ['res_chaos'], 'sum': [], 'tie': []},
+                              [('c-tox', TOX, 'clearfell'), ('c-tox-2', TOX, 'grelwood')])
+        got, cp = self.answers(app, TOX_STR, 100.0, c1=TOX_DEX)
+        self.assertEqual(got[2], ('wear', 'цель плана · в пустую ячейку 2'))
+
+    def test_every_coin_property_without_a_number(self):
+        """Правило — у каждого суффикса монет без числа, какой есть в данных игры (в 1.0.1 к ним добавилась «Огромная
+        форма», has_hulking_form: игра прямо пишет, что она не складывается)."""
+        cat = need_coins(self)
+        fams = [(k, f['lines'][0]) for k, f in cat['mods'].items() if k.endswith('|40') and f.get('gen') == 'suffix'
+                and len(f.get('lines') or ()) == 1 and gamedata.is_flag(cat, f['lines'][0])]
+        self.assertIn(LUCKY_ID, [key for _fam, key in fams])
+        hulking = [key for key in gamedata.affix_lines(cat) if key == 'has_hulking_form']
+        self.assertEqual(hulking, [key for _fam, key in fams if key == 'has_hulking_form'])
+        attack = gamedata.prop_id(cat, ATTACK_KEY)
+        ids = {key: gamedata.prop_id(cat, key) for _fam, key in fams}
+        table, problems = gamedata.with_stats(cat, None, [attack] + list(ids.values()))
+        self.assertEqual(problems, [])
+        read = lambda text: itemcopy.identify(table, itemcopy.parse(text))       # noqa: E731
+        for fam, key in fams:
+            sid = ids[key]
+            plan = {'slots': [{'id': coins.ID, 'name': 'Монеты', 'gear': coins.CLASS}],
+                    'lists': {coins.ID: {'order': [{'id': sid}], 'sum': [{'id': attack}], 'tie': []}}}
+            new = read(coin(coins.name(table, fam, 'ru'), coins.lines(table, fam, 'ru'), '+19 к ловкости'))
+            for first, want in ((LUCKY if key != LUCKY_ID else HARMONY_DEX, ('better', 1)),
+                                (coin(coins.name(table, fam, 'ru'), coins.lines(table, fam, 'ru'), '+12 к силе'), ('worse', 0))):
+                worn = {'coins/1': {'at': 1.0, 'item': read(first)}, 'coins/2': {'at': 1.0, 'item': read(HARMONY_ATTACK)}}
+                st = herostats.compare(table, plan, coins.ID, 'coins/2', new, worn, {}, 79)
+                ln = next(x for x in st['lines'] if x['id'] == sid)
+                self.assertEqual((st['verdict'], ln['delta']), want, key)
 
     def test_craft_does_not_see_coins(self):
         app = self.start()

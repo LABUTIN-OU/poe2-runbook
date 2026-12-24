@@ -121,6 +121,17 @@ class ReadTest(unittest.TestCase):
         self.assertIsNone(waystone.read(CAT, itemcopy.parse(armour)))
         self.assertIsNone(waystone.read(None, itemcopy.parse(stone([]))))
 
+    def test_tier_on_any_client(self):
+        """Слово клиента в скобках стоит и до числа, и после него, а скобки бывают широкие; вокруг названия — слова свойств. Каталог
+        этого названия не знает — тир говорят скобки. Вещь другого класса — не камень, как бы её ни звали."""
+        for lang, word, name in (('de', 'Wegsteine', 'Wegstein (Level 4)'), ('ko', '경로석', '경로석 (4등급)'), ('zh-Hant', '換界石', '換界石（階級 4）')):
+            for bases in ({'Waystone (Tier 4)': name}, {}):
+                for said in (name, 'Qq %s zz (10)' % name if bases else 'Qq %s zz' % name):
+                    # слово класса не узнано (None) — камень только тот, чьё название известно
+                    for cls, tier in (('Map', 4), ('Ring', None), (None, 4 if bases else None)):
+                        cat = dict(CAT, lang={lang: {'bases': bases, 'classes': {word: cls} if cls else {}}})
+                        self.assertEqual(waystone.tier_of(cat, {'cls': word, 'base': said, 'lang': lang}), tier, (said, cls, bases))
+
 
 LIFE = 'На 10% больше здоровья монстров'
 PEN = 'Урон монстров пробивает %d%% сопротивлений стихиям'

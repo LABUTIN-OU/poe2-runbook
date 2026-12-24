@@ -218,9 +218,9 @@ class GrantLineTest(Lines, unittest.TestCase):
 
     def test_every_client_language_and_both_forms(self):
         """Подписи и названия камней — из данных игры языка клиента. Обычная форма узнаётся на всех языках; форма «в левой
-        руке» — где её подпись начинается с обычной (de, es, ru, th — off: True). У pt, ja, ko, zh-Hant, tr она
-        начинается иначе — строки не узнаёт и item_grants (признак — по тексту, как прежде); у fr подписи этой формы в данных
-        нет."""
+        руке» — где её подпись начинается с обычной (de, es, fr, ru, th — off: True). У pt, ja, ko, zh-Hant, tr она
+        начинается иначе — строки не узнаёт и item_grants (признак — по тексту, как прежде). Французскую подпись этой
+        формы игра дописала в 1.0.1."""
         names = {}
         for lang in ['en'] + sorted(self.cat.get('namePacks') or ()):
             pack = (gamedata.names_pack(self.cat, lang) or {}).get('names') or {}
@@ -246,7 +246,7 @@ class GrantLineTest(Lines, unittest.TestCase):
             if got[0]:
                 self.assertEqual(got[1], mark('%s: %s 3' % (off, sw))[1], lang)
                 self.assertNotEqual(got[1], low[1], lang)          # другая форма подписи — другая строка
-        self.assertEqual(names, {'en': True, 'de': True, 'es': True, 'fr': None, 'ja': False, 'ko': False, 'pt': False,
+        self.assertEqual(names, {'en': True, 'de': True, 'es': True, 'fr': True, 'ja': False, 'ko': False, 'pt': False,
                                  'ru': True, 'th': True, 'zh-Hant': False, 'tr': False})
 
 

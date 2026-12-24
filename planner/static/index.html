@@ -2519,7 +2519,7 @@ function appBar() {
   const lab = ctxLabel() || {text: (mem && mem[cur + 'Text']) || '', ask: false};
   const tip = lab.ask ? T('Новый герой: по какому плану он идёт? Выберите план в списке') : T('Герои и планы');
   const btn = open => `<button class="ctxb${lab.ask ? ' need' : ''}${open ? ' on' : ''}" data-ctx="toggle" aria-haspopup="dialog" ` +
-    `aria-expanded="${open}" title="${ctxEsc(tip)}"><span class="ctxt">${ctxEsc(lab.text || T('Герои и планы'))}</span>` +
+    `aria-expanded="${open}" title="${ctxEsc(tip)}"><span class="ctxt" translate="no">${ctxEsc(lab.text || T('Герои и планы'))}</span>` +
     `<span class="ctxc" aria-hidden="true">▾</span></button>`;
   // обновление программы (updParts) — только в живом ряду: в запомненном для первого кадра оно могло устареть
   const row = (open, lg, st, up) => btn(open) + (up ? updParts() : '') +
@@ -2944,7 +2944,7 @@ function ctxNewOpen(base, take) {
 function nwPaint(first) {
   let box = document.getElementById('ctxnew');
   if (!NW.open) { if (box) box.remove(); return; }
-  if (!box) { box = document.createElement('div'); box.id = 'ctxnew'; document.body.appendChild(box); }
+  if (!box) { box = document.createElement('div'); box.id = 'ctxnew'; box.setAttribute('translate', 'no'); document.body.appendChild(box); }
   const p = CTX.data.plans, list = (p.list || []).slice().sort((a, b) => a.title.localeCompare(b.title, I18N.locale));
   const tpl = NW.base === 'template';
   const opt = (v, name) => `<option value="${ctxEsc(v)}"${v === NW.base ? ' selected' : ''}>${ctxEsc(name)}</option>`;
@@ -6276,13 +6276,15 @@ function planWhen(pl) {
   if (pl.urgency === 'due') return {cls: ' due', text: T('к концу шага')};
   return pl.needName ? {cls: ' ahead', text: (pl.act ? pl.act + ' · ' : '') + pl.needName} : null;
 }
-// Картинка камня поддержки лежит рядом со страницей: «sup-» и английское имя без ранга (I, II…),
-// строчными, пробелы — дефисы. У рангов одного камня картинка общая. Нет файла — место без картинки.
+// Картинка камня поддержки лежит рядом со страницей. Файл называет программа (gemIcon: gamedata.with_facts); названию, которого игра
+// не знает, и камням из списка игры (en) — по английскому имени: «sup-» и имя без ранга (I, II…), строчными, пробелы — дефисы.
+// У рангов одного камня картинка общая. Нет файла — место без картинки.
 function supIcon(g) {
-  const slug = (splitName(g.title)[1] || '').replace(/\s+[IVX]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const slug = (splitName(g.title)[1] || g.en || '').replace(/\s+[IVX]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   // камень умения в гнезде мета-умения («Путы времени» в «Богохульстве») — значок умения
-  return slug
-    ? `<img class="gi" src="/icons/${g.skillGem ? 'skill' : 'sup'}-${esc(slug)}.webp" alt="" width="26" height="26" data-hide>`
+  const file = g.gemIcon || (slug && (g.skillGem ? 'skill-' : 'sup-') + slug);
+  return file
+    ? `<img class="gi" src="/icons/${esc(file)}.webp" alt="" width="26" height="26" data-hide>`
     : '<span class="gi"></span>';
 }
 function skillRow(r) {
@@ -6558,10 +6560,11 @@ function skillTile(r) {
     state = `<span class="gnone">${b.next ? T('нет') : T('позже')}</span>`;
   }
   // Картинка умения лежит рядом со страницей: «skill-» и английское имя строчными через дефисы — так её
-  // называет каталог данных игры, и картинки всех камней скачаны по нему заранее (catalog/fetch_icons.py).
-  // У названия без английского имени — под именем цели. Нет файла — плитка остаётся без картинки.
+  // называет каталог данных игры, и картинки всех камней скачаны по нему заранее (catalog/fetch_icons.py): имя файла
+  // даёт программа (gemIcon). Названию, которого игра не знает, — по имени в скобках, а нет его — под именем цели.
+  // Нет файла — плитка остаётся без картинки.
   const slug = (splitName(g.title)[1] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  const icon = slug ? 'skill-' + slug : r.id.startsWith('skill:') ? r.id.slice(6) : r.id;
+  const icon = g.gemIcon || (slug ? 'skill-' + slug : r.id.startsWith('skill:') ? r.id.slice(6) : r.id);
   return `<button class="${cls}" data-skill="${esc(r.id)}" aria-expanded="${open}">` +
     `<img class="si" src="/icons/${esc(icon)}.webp" alt="" width="40" height="40" data-hide>` +
     `<span class="stx"><span class="dn">${esc(tileName(g.title))}</span><span class="stl">${state}</span>` +
@@ -6607,7 +6610,7 @@ function iskRow(r) {
   const cells = `<span class="sn">${twoLine(x.title)}</span>` +
     `<span class="pmine">${x.level ? `<span class="pact">${T('ур.')}</span> <b class="tr">${esc(x.level)}</b>` : ''}</span>` +
     `<span class="slab cs">${esc(x.node ? T('от восхождения: {0}', x.node) : T('от предмета: {0}', x.slotName))} · ${esc(T('нет в плане'))}</span>`;
-  const place = name => `<span class="gcol">${supIcon({title: name})}<span class="g0">✓</span></span><span class="sn">${twoLine(name)}</span>`;
+  const place = name => `<span class="gcol">${supIcon({title: name, en: name})}<span class="g0">✓</span></span><span class="sn">${twoLine(name)}</span>`;
   const slots = x.supports.map(s => `<button class="ssl u-done" data-sock="${esc(x.skill)}" data-sup="${esc(s)}" data-k="${k}:${esc(s)}" ` +
     `title="${T('Стоит. Нажмите, когда вынете')}">${place(s)}</button>`);
   while (slots.length < SUPPORT_SLOTS) slots.push('<div class="ssl empty"></div>');
@@ -7033,9 +7036,14 @@ function treeMapSvg(v, W, H, pop, popNums) {
   const aPlan = new Map(ascV ? (ascV.nodes || []).map(n => [n.id, n]) : []), aHave = new Set(ascV ? ascV.have || [] : []);
   const aNext = ascV ? ascV.next || [] : [];
   const inAsc = n => !atlas && !!g.asc && g.asc.has(n[0]);
-  // что даёт узел — строки игры на языке страницы, в подсказке узла (как в редакторе); файл берётся один раз
+  // что даёт узел — строки игры на языке страницы, в подсказке узла (как в редакторе); файл берётся один раз. Запись узла
+  // дерева — сами строки, узла атласа — {text: строки, opts: варианты}: у узла с выбором варианты идут за строками
   if (atlas) needAtlasLines(); else needNodeLines();
-  const said = id => ((atlas ? atlasLines : nodeLines) || {})[atlas ? id : faceOf(id)] || [];
+  const said = id => {
+    const raw = ((atlas ? atlasLines : nodeLines) || {})[atlas ? id : faceOf(id)] || [];
+    const st = Array.isArray(raw) ? {text: raw} : raw, opts = st.opts || [];
+    return (st.text || []).concat(opts.length ? [T('на выбор:')] : [], opts.map((x, j) => `${j + 1}) ${x}`));
+  };
   // Старты, которые взяты сами, — как взятые узлы: старт класса героя (с него растёт его дерево), корни деревьев
   // атласа, старт восхождения — когда герой уже прошёл первое восхождение
   const own = atlas ? undefined : home !== undefined ? home : ascV && ascHome && g.at.has(ascHome) ? g.at.get(ascHome) : undefined;
@@ -8118,7 +8126,7 @@ function bzFightBody(where, x, d, shots, stand, clips, id) {
     bzMvData.delete(id);
     if (bzMvData.size >= 40) bzMvData.delete(bzMvData.keys().next().value);
     bzMvData.set(id, mv);
-    return `<div class="bz-mv" data-bzmv="${esc(id)}"><div class="bz-top mv-top"><div class="mv-col">${bzShot(shots || [], stand)}` +
+    return `<div class="bz-mv" data-bzmv="${esc(id)}"><div class="bz-top mv-top"><div class="mv-col">${bzShot(shots || [], stand, true)}` +
       `<div class="mv-line"><div class="mv-bar"></div></div><p class="mv-cap"></p></div>` +
       `<div class="bz-top-r">${head}<p class="mv-note"></p></div></div>${rows}</div>`;
   }
@@ -8253,15 +8261,15 @@ document.addEventListener('click', e => {
 // Кадр босса в развёрнутых ударах (слова автора 2026-12-19: «чтобы если забыл босса и не можешь вспомнить увидеть
 // чуть больше деталей»): картинки 512 рядом со значками. Пара и тройка — все фигуры в одном кадре, каждая по своей
 // рамке, одной высоты (правка ведущей 2026-12-19); как они стоят — stand от программы (shot_stand), его нет — каждая
-// в своей доле кадра
-function bzShot(shots, stand) {
+// в своей доле кадра. square — у боя есть петли: кадр квадратный, как ролик, и у группы (фигуры те же, на нижнем крае)
+function bzShot(shots, stand, square) {
   const img = (s, at) => `<img src="/icons/boss-${esc(s)}-512.webp" alt="" data-hide${at || ''}>`;
   if (stand && stand.length === shots.length) {
     // кадр группы — той же ширины, высота — по фигурам (h — их высота в долях ширины кадра), как у одного босса: верх
     // фигуры — у верхнего края кадра, ноги — у нижнего (правка ведущей после дополнения 1)
-    return `<div class="bz-shot grp" style="aspect-ratio:100/${+stand[0].h}">` + shots.map((s, i) => {
+    return `<div class="bz-shot grp" style="aspect-ratio:100/${square ? 100 : +stand[0].h}">` + shots.map((s, i) => {
       const f = stand[i];
-      return `<span class="bz-fig" style="left:${+f.x}%;width:${+f.w}%">` +
+      return `<span class="bz-fig" style="left:${+f.x}%;width:${+f.w}%${square ? `;height:${+f.h}%` : ''}">` +
         img(s, ` style="left:${+f.ix}%;top:${+f.iy}%;width:${+f.iw}%;height:${+f.ih}%"`) + '</span>';
     }).join('') + '</div>';
   }
@@ -8908,13 +8916,14 @@ function needNodeLines() {
     .then(d => { nodeLines = d || {}; if (!V) return; drawMap(); if (OV) ovRender(V); else if (ptsOpen) ptsUpdate(V); })
     .catch(() => { nodeLines = {}; });
 }
-// То же для узлов атласа (atlasstats.<язык>.json) — для подсказок карты атласа.
+// То же для узлов атласа, но запись — {text: [строки], opts: [варианты узла с выбором]}: для подсказок карты атласа. Файл
+// своего языка есть и у английского (atlasstats.en.json), общий — atlasstats.json — русский.
 let atlasLines = null, atlasLinesAsked = false;
 function needAtlasLines() {
   if (atlasLinesAsked) return;
   atlasLinesAsked = true;
   const get = url => fetch(url).then(r => (r.ok ? r.json() : null), () => null);
-  (I18N.lang === 'en' ? get('/atlasstats.json') : get('/atlasstats.' + I18N.lang + '.json').then(d => d || get('/atlasstats.json')))
+  get('/atlasstats.' + I18N.lang + '.json').then(d => d || get('/atlasstats.json'))
     .then(d => { atlasLines = d || {}; if (V) drawMap(); })
     .catch(() => { atlasLines = {}; });
 }

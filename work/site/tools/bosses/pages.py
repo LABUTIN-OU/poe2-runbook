@@ -22,7 +22,8 @@ calc.py), слова раздела и ручной слой на языках �
 Петли ударов — набор work/bestiary/boss-clips/<версия>/ (договор work/bestiary/boss-clips/CONTRACT.md). В раздел его
 кладёт `pages.py <проект> --take-clips [<папка набора>]`: `src/bosses/clips/bundles.json` (связки всех страниц — строка
 «Версии») и `src/bosses/clips/<связка>/index.json` принятых связок; сами ролики лежат по адресу роликов —
-`src/bosses/clips/address.txt` (только https; пусто — рамок нет ни у кого). Ролик: <адрес><версия>/<связка>/<файл>.
+`src/bosses/clips/address.txt` (только https; пусто — рамок нет ни у кого). Ролик: <адрес><версия>/<связка>/<файл>
+(clips_base).
 Рамки — только у связки с index.json и при заданном адресе; тогда странице нужен ещё источник видео и картинок в
 Content-Security-Policy (поле csp страницы; build_site.py дописывает его в политику этой страницы).
 
@@ -80,9 +81,9 @@ CHECK = '<path %s d="M3 8.6 6.4 12 13 4.4"/>' % _S
 STOPWATCH = '<circle %s cx="8" cy="9.3" r="5.2"/><path %s d="M6.3 1.6h3.4M8 1.6v2.5M8 9.3V6.6M12.2 4.7l1.1-1.1"/>' % (_S, _S)
 REPEAT = '<path %s d="M3 7.2A5 5 0 0 1 12.4 5M13 8.8A5 5 0 0 1 3.6 11M12.6 2.4v2.8H9.8M3.4 13.6v-2.8h2.8"/>' % _S
 SOUND = '<path %s d="M2 6h2.6L8.4 3v10L4.6 10H2zM11 5.6c1 .9 1 3.9 0 4.8M12.9 3.8c2 1.8 2 6.6 0 8.4"/>' % _S
-# какие из трёх защит работают у вида удара (слова «Спасает» / «Не работает» прежних карточек): strike — все три,
-# roll — только кувырок, area / none / beam — ни одна; у ground и unknown полосы нет
-STRIP = {'strike': (1, 1, 1), 'roll': (0, 0, 1), 'area': (0, 0, 0), 'none': (0, 0, 0), 'beam': (0, 0, 0)}
+# ответ защиты в расчёте ('def' удара: calc.py, defences) → вид значка и слово состояния: спасает — горит, не работает —
+# зачёркнут, в данных игры не найдено — имя с вопросом. Нет ни одного ответа (и у урона во времени) — полосы нет
+ANSWERS = {1: ('on', 'r_saves'), 0: ('off', 'r_fails'), None: ('ask', 'r_unknown')}
 SAVERS = ('area', 'none', 'beam', 'ground')     # спасает не защита — строка «✓ <что спасает>»
 # подпись под числом — подпись строки прежней карточки («Удар», «В центре») со строчной буквы там, где так пишут
 # подпись (немецкие существительные — с прописной, у японского, корейского и тайского регистра нет)
@@ -182,6 +183,9 @@ class Section:
         version = (self.src / 'current.txt').read_text(encoding='utf-8').strip()
         data = json.loads((self.src / ('calc-%s.json' % version)).read_text(encoding='utf-8'))
         self.version, self.head, self.bosses = version, data['head'], data['bosses']
+        if any('avoid' in a and 'def' not in a for b in self.bosses.values() for a in b['attacks'] + b['others']):
+            raise SystemExit('calc-%s.json is of the old form, without the answers of the three defences: run calc.py '
+                             'once more' % version)
         self.game = '.'.join(version.split('.')[:3])            # «игра 0.5.5» — из версии данных
         self.crit = 1 + self.head.get('critBonus', 30) / 100.0
         self.general = general
@@ -439,15 +443,16 @@ class Section:
 
     def boss_map_links(self, code, b):
         """«Кораллы», «Горный хребет»… — ссылки на строки страницы «Карты», по одной на строку; места босса, которых на
-        странице нет, — просто названием."""
+        странице нет, — просто названием. Две карты, названные клиентом на этом языке одинаково («Пустошь» 1.0.1),
+        — одно слово: босс у них один, а повтор в строке читается как ошибка."""
         out, seen = [], set()
         for p in b['places']:
             r = self.zone_row.get(p['zone'])
             key = r['slug'] if r else p['zone']
-            if key in seen:
-                continue
-            seen.add(key)
             name = esc(r['name'][code] if r else p['name'][code])
+            if key in seen or name in seen:
+                continue
+            seen |= {key, name}
             out.append('<a href="../maps/#%s">%s</a>' % (r['slug'], name) if r else name)
         return esc(self.w(code, 'list_sep')).join(out)
 
@@ -848,11 +853,10 @@ class Section:
     # --- шапка: связка, биомы, сопротивления ---------------------------------------------------------------------
     def versions_row(self, code, slug):
         """Строка «Версии»: картинка 40 и имя каждой другой страницы связки (одна модель и один вид — bundles.json
-        набора петель), в порядке связки, форма строк «Карт». У версии с тем же именем на этом языке («Граф Жеонор» акта
+        набора петель), в порядке связки, за ними — страницы связок того же тела и тех же ударов с другим видом
+        (kin: Гориан и Пожиратель), форма строк «Карт». У версии с тем же именем на этом языке («Граф Жеонор» акта
         и карт) — где она («карты»): иначе ссылка читалась бы как ссылка на эту же страницу. Нет других — строки нет."""
-        bundle = (self.bundles.get('pages') or {}).get(slug)
-        model = (self.bundles.get('models') or {}).get(bundle) or {}
-        others = [s for s in model.get('pages') or () if s != slug and (self.bosses.get(s) or {}).get('page')]
+        others = [s for s in versions(self.bundles, slug) if (self.bosses.get(s) or {}).get('page')]
         if not others:
             return ''
         names = {s: self.boss_name(code, self.bosses[s]) for s in [slug] + others}
@@ -890,7 +894,8 @@ class Section:
         return ix if ix and slug in ix.get('pages', ()) else None
 
     def grid(self, cards, loops):
-        return '<div class="hc-grid%s">\n%s\n</div>' % (' loops' if loops else '', '\n'.join(cards))
+        kind = ' loops' + (' one' if unnamed(loops) else '') if loops else ''
+        return '<div class="hc-grid%s">\n%s\n</div>' % (kind, '\n'.join(cards))
 
     def caption(self, code, key):
         """Подпись под числом: «удар», «крит», «в центре», «за три удара»."""
@@ -904,21 +909,21 @@ class Section:
         return self.w(code, 'sec', n=n).replace(' ', ' ')
 
     def frame(self, code, b, key, ix):
-        """Три места карточки над именем на странице с петлями: рамка, полоса времени, строка стоек. Петли удара —
-        стойки по очереди (первая видна сразу); удар без своего движения — притушенный кадр и пояснение в рамке; удара
+        """Три места карточки над именем на странице с петлями: рамка, полоса времени, строка стоек (стойка одна и без
+        имени — строка пуста у всех карточек). Петли удара — стойки по очереди (первая видна сразу); удар без своего движения — притушенный кадр и пояснение в рамке; удара
         нет в index.json (договор требует каждый) — пустая рамка: место держится."""
         hit = (ix.get('hits') or {}).get(key) or {}
-        base = '%s%s/%s/' % (self.clips, ix['game'], ix['bundle'])
+        base = clips_base(self.clips, ix)
         side = (ix.get('frame') or {}).get('side', 480)
         bar = '<div class="hc-line"><div class="mv-bar"></div></div>'
         if hit.get('loops'):
-            names = {s['key']: s['names'].get(code) or s['names'].get(self.general) or s['key'] for s in ix['stances']}
+            names = {s['key']: s['names'].get(code) or s['names'].get(self.general) or '' for s in ix['stances']}
             vids = ''.join('<video%s muted playsinline preload="none" data-len="%s" data-hits="%s">%s</video>' % (
                 ' class="on"' if i == 0 else '', secs(lp['len']), ' '.join(secs(t) for t in lp['hits']),
                 ''.join('<source src="%s" type="%s">' % (esc(base + ix['files'][kind].replace('{file}', lp['file'])), esc(t))
                         for kind, t in SOURCES)) for i, lp in enumerate(hit['loops']))
             cap = ' · '.join('<span%s>%s</span>' % (' class="mv-cur"' if i == 0 else '', esc(names[lp['stance']]))
-                             for i, lp in enumerate(hit['loops']))
+                             for i, lp in enumerate(hit['loops'])) if not unnamed(ix) else ''
             return ['<div class="hc-frame">%s</div>' % vids, bar, '<p class="hc-cap">%s</p>' % cap]
         silent = hit.get('silent')
         if silent:
@@ -938,8 +943,8 @@ class Section:
     def card(self, code, b, a, anchor, types, nums, avoid, loops, h):
         """Карточка удара. Места фактов постоянные — каждое место есть в каждой карточке (пустое — пустым элементом), и
         строки сетки общие у карточек одного ряда (CSS subgrid): имя, числа и защиты стоят на одной высоте. nums — [(ключ
-        подписи, число)], [] — числа нет (под сомнением), None — урона в данных нет; avoid — вид удара по защитам или
-        None (приём ручного слоя: ни полосы, ни «✓»)."""
+        подписи, число)], [] — числа нет (под сомнением), None — урона в данных нет; avoid — вид удара (строка «✓ <что
+        спасает>») или None (приём ручного слоя: ни полосы, ни «✓»)."""
         empty = '<div class="hc-x"></div>'
         out = ['<article class="hc" id="%s">' % anchor]
         if loops:
@@ -969,15 +974,18 @@ class Section:
             out.append('<div class="hc-nums"><p class="hc-none">%s</p></div>' % esc(self.w(code, 'dmg_unknown')))
         else:
             out.append(empty)
-        # три защиты значком и словом — горят или зачёркнуты по виду удара; у ground и unknown полосы нет
-        strip = STRIP.get(avoid)
-        if strip:
+        # три защиты значком и словом — всегда все три, на своих местах; ответ у каждой свой
+        answers = a.get('def') or ()
+        known = any(x is not None for x in answers)
+        if known:
             lis = []
-            for (k, icon), on in zip(DEFENCES, strip):
+            for (k, icon), x in zip(DEFENCES, answers):
+                cls, said = ANSWERS[x]
                 word = self.w(code, 'def_' + k)
-                state = '%s — %s' % (self.w(code, 'r_saves' if on else 'r_fails'), word)
+                state = '%s — %s' % (self.w(code, said), word)
                 lis.append('<li class="%s" title="%s">%s<span aria-hidden="true">%s</span><span class="vh">%s</span></li>' % (
-                    'on' if on else 'off', esc(state), svg(icon + SLASH), esc(word), esc(state)))
+                    cls, esc(state), svg(icon if x is None else icon + SLASH),
+                    esc(self.w(code, 'def_ask', name=word) if x is None else word), esc(state)))
             out.append('<ul class="hc-def">%s</ul>' % ''.join(lis))
         else:
             out.append(empty)
@@ -985,7 +993,7 @@ class Section:
         if avoid in SAVERS:
             out.append('<p class="hc-yes">%s<span class="vh">%s — </span><span>%s</span></p>' % (
                 svg(CHECK), esc(self.w(code, 'r_saves')), esc(self.w(code, 'avoid_%s_yes' % avoid))))
-        elif avoid == 'unknown':
+        elif avoid == 'unknown' and not known:
             out.append('<p class="hc-yes unknown">%s</p>' % esc(self.w(code, 'saves_unknown')))
         else:
             out.append(empty)
@@ -1062,11 +1070,33 @@ def plural(n, rule):
 
 
 # --- набор петель ударов → раздел ----------------------------------------------------------------------------------
+def clips_base(address, ix):
+    """Где лежат ролики связки: <адрес><версия>/<связка>/. Версия — folder из index.json (договор, п. 2: после патча те же файлы
+    остаются в папке версии, с которой их выложили), а нет его — версия набора."""
+    return '%s%s/%s/' % (address, ix.get('folder') or ix['game'], ix['bundle'])
+
+
+def versions(bundles, slug):
+    """Другие страницы того же босса: своей связки по порядку, потом связок того же тела с другим видом (kin)."""
+    models = bundles.get('models') or {}
+    name = (bundles.get('pages') or {}).get(slug)
+    out = []
+    for n in [name] + list((models.get(name) or {}).get('kin') or ()):
+        out += [s for s in (models.get(n) or {}).get('pages') or () if s != slug and s not in out]
+    return out
+
+
+def unnamed(ix):
+    """Стойка у связки одна, и имени у неё нет (договор: пусто на всех языках) — строки стоек карточкам не нужно."""
+    st = ix.get('stances') or []
+    return len(st) == 1 and not any((st[0].get('names') or {}).values())
+
+
 def check_set(folder, version, calc, codes):
     """Связки набора, которые раздел может взять: {связка: index.json} и {связка: [почему нет]} — по договору
     (work/bestiary/boss-clips/CONTRACT.md): формат 1, страницы — как в bundles.json, версия — версия раздела, каждый
     удар страниц связки записан ровно одним видом, файлы петель и кадров лежат в наборе, у стоек — имена на языках
-    сайта. Приём без числа («Другие приёмы»), которого в index.json нет, — не отказ: его рамка остаётся пустой."""
+    сайта (единственная стойка может быть без имени — тогда пусто на всех языках). Приём без числа («Другие приёмы»), которого в index.json нет, — не отказ: его рамка остаётся пустой."""
     bundles = json.loads((folder / 'bundles.json').read_text(encoding='utf-8'))
     taken, refused = {}, {}
     for ip in sorted(folder.glob('*/index.json')):
@@ -1083,10 +1113,12 @@ def check_set(folder, version, calc, codes):
             why.append('pages %s, bundles.json %s' % (ix.get('pages'), model.get('pages')))
         if ix.get('game') != version:
             why.append('game %s, the section shows %s' % (ix.get('game'), version))
+        if 'folder' in ix and not re.fullmatch(r'\d+(?:\.\d+)+', str(ix['folder'])):
+            why.append('folder %r is not a version' % ix['folder'])
         stances = {s.get('key'): s.get('names') or {} for s in ix.get('stances') or ()}
         for key, names in stances.items():
             lost = [c for c in codes if not names.get(c)]
-            if lost:
+            if lost and not unnamed(ix):
                 why.append('stance «%s» has no name in %s' % (key, ', '.join(lost)))
         hits, files = ix.get('hits') or {}, ix.get('files') or {}
         if sorted(files) != ['av1', 'h264'] or not all('{file}' in f for f in files.values()):

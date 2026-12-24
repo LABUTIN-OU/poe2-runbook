@@ -7,12 +7,15 @@
 где текст двух баз один и тот же — той, что падает.
 Запуск: python -m unittest planner.test_basepick"""
 import copy
+import json
 import os
 import re
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -21,11 +24,19 @@ import basepick  # noqa: E402
 import buildplan  # noqa: E402
 import core  # noqa: E402
 import craftcore  # noqa: E402
+import craftdesk  # noqa: E402
 import craftplan  # noqa: E402
 import gamedata  # noqa: E402
+import hands  # noqa: E402
 import herostats  # noqa: E402
+import i18n  # noqa: E402
+import invest  # noqa: E402
 import itemcopy  # noqa: E402
+import modsref  # noqa: E402
+import planlib  # noqa: E402
+import server  # noqa: E402
 import slotwear  # noqa: E402
+import test_invest  # noqa: E402
 from itemtext import Client  # noqa: E402
 
 LIFE, RES = 'base_maximum_life', 'base_fire_damage_resistance_%'
@@ -41,6 +52,31 @@ def urgencies(view):
         own = {(view['id'], view['urgency'])} if view.get('id') and view.get('urgency') else set()
         return own.union(*(urgencies(x) for x in view.values()))
     return set().union(*(urgencies(x) for x in view)) if isinstance(view, (list, tuple)) else set()
+
+
+class FallsTest(unittest.TestCase):
+    """Что из баз игрок может получить (признак drop каталога) — одно правило на всю программу."""
+    BASES = [{'name': name, 'drop': drop, 'tags': tags} for name, drop, tags in (
+        ('A', 'd', []), ('B', '-', []), ('C', 'r', []), ('D', 'n', []), ('Runeforged D', 'n', ['runeforged']), ('Runeforged Morning Star', 'n', []))]
+
+    def names(self, recs):
+        return [b['name'] for b in recs]
+
+    def test_order_of_the_marks(self):
+        # падает, особым путём, источники не знают, не получить; каталог без признаков — как «источники не знают»
+        self.assertEqual(self.names(sorted(self.BASES[:4], key=basepick.rank)), ['D', 'C', 'B', 'A'])
+        self.assertEqual([basepick.real(b) for b in self.BASES[:4]], [False, True, True, True])
+        self.assertEqual((basepick.rank({}), basepick.real({})), (basepick.rank({'drop': '-'}), True))
+        self.assertEqual([basepick.made(b) for b in self.BASES], [False, False, False, False, True, True])
+
+    def test_what_is_offered(self):
+        self.assertEqual(self.names(basepick.obtainable(self.BASES)), ['B', 'C', 'D', 'Runeforged D', 'Runeforged Morning Star'])
+        self.assertEqual(self.names(basepick.choice(self.BASES)), ['B', 'C', 'D'])
+        self.assertEqual(self.names(basepick.falling(self.BASES)), ['D', 'Runeforged D', 'Runeforged Morning Star'])
+        # выбирать не из чего — остаётся то, что есть: узнать названное в плане программа должна всегда
+        self.assertEqual(self.names(basepick.choice(self.BASES[4:])), ['Runeforged D', 'Runeforged Morning Star'])
+        self.assertEqual([self.names(rule(self.BASES[:1])) for rule in (basepick.obtainable, basepick.choice, basepick.falling)], [['A']] * 3)
+        self.assertEqual([rule([]) for rule in (basepick.obtainable, basepick.choice, basepick.falling)], [[]] * 3)
 
 
 class NamesakesTest(unittest.TestCase):
@@ -71,7 +107,7 @@ class NamesakesTest(unittest.TestCase):
         got = basepick.of_item(self.cat, item)
         if got is not base:
             self.assertEqual((client.lang, base['name'], write(got)), (client.lang, base['name'], text))
-            self.assertLessEqual(basepick.FALLS.get(got.get('drop'), 3), basepick.FALLS.get(base.get('drop'), 3), (client.lang, base['name']))
+            self.assertLessEqual(basepick.rank(got), basepick.rank(base), (client.lang, base['name']))
         self.assertEqual((item['cls_id'], item['base_en'], item['tags']), (got['class'], got['name'], got['tags']))
         self.assertEqual(item['cls_id'], base['class'], (client.lang, base['name']))
         return item
@@ -92,7 +128,7 @@ class NamesakesTest(unittest.TestCase):
         """Базы, чьё название на языке lang — не их одних: [[записи с одним названием], …]."""
         by = {}
         for b in self.cat['bases'].values():
-            local = self.cat['lang'][lang]['bases'].get(b['name'])
+            local = basepick.own_name(self.cat, lang, b)
             if local:
                 by.setdefault(local.lower(), []).append(b)
         return [bs for bs in by.values() if len(bs) > 1]
@@ -109,7 +145,7 @@ class NamesakesTest(unittest.TestCase):
                 for base in bases:
                     need, form = (base.get('req') or {}).get('level') or 1, forms.get(base['name'])
                     both = [(LIFE, 40), (RES, 21)]
-                    ways = [lambda b: client.copy(b, 'magic', name='Qq %s zz' % pack['bases'][b['name']], mods=both[:1]),
+                    ways = [lambda b: client.copy(b, 'magic', name='Qq %s zz' % basepick.own_name(self.cat, lang, b), mods=both[:1]),
                             lambda b: client.copy(b, 'rare', level=top, mods=both),
                             lambda b: client.copy(b, 'rare', level=need + 20, mods=both),
                             lambda b: client.copy(b, 'rare', level=need + 5, less=35),
@@ -130,7 +166,7 @@ class NamesakesTest(unittest.TestCase):
         for lang, tail, other, field in cases:
             with self.subTest(lang=lang, base=tail):
                 client, pair = Client(self.cat, lang), (self.rec(tail), self.rec(other))
-                if len({client.pack['bases'][b['name']].lower() for b in pair}) > 1:
+                if len({basepick.own_name(self.cat, lang, b).lower() for b in pair}) > 1:
                     self.skipTest('патч дал им разные названия')
                 self.assertNotEqual(pair[0].get(field), pair[1].get(field))
                 for b in pair:
@@ -229,8 +265,10 @@ class NamesakesTest(unittest.TestCase):
                         self.assertEqual(got.get('base_en'), b['name'], '%s %s' % (word, b['name']))
             if not recs:        # сама валюта — не база
                 self.assertEqual(basepick.called(self.cat, 'en', name), [], name)
-        for b in list(mine.values())[:40]:      # баз такого класса в имени нет — самое длинное название, чьё бы ни было
-            self.assertIn(b['name'], {x['name'] for x in basepick.called(self.cat, 'en', client.pack['bases'][b['name']], 'Zz')})
+        for b in list(mine.values())[:40]:      # класс не узнан — самое длинное название, чьё бы ни было; узнан, а баз его в имени нет — нет и базы
+            name = client.pack['bases'][b['name']]
+            self.assertIn(b['name'], {x['name'] for x in basepick.called(self.cat, 'en', name)})
+            self.assertEqual(basepick.called(self.cat, 'en', name, 'Zz'), [], name)
         if not seen:
             self.skipTest('таких имён в каталоге нет')
 
@@ -295,7 +333,7 @@ class NamesakesTest(unittest.TestCase):
                        'title': '%s (%s)' % (self.cat['lang']['ru']['bases'][mine['name']], mine['name'])}]}), self.cat)
         self.assertEqual(problems, [])
         goal = next(g for g in plan['goals'] if g['id'] == 'g')
-        self.assertIn(other['name'], goal['namesakes'])
+        self.assertNotIn(other['name'], goal['baseNames'])
         view = {'holders': [{'id': 'weapon', 'slot': 'weapon', 'base': {'chain': ['g']}}]}
         for lang in ('ru', 'en', 'ja'):
             client = Client(self.cat, lang)
@@ -304,6 +342,257 @@ class NamesakesTest(unittest.TestCase):
                 self.assertEqual(slotwear.fits(goal, item), fits, (lang, b['name']))
                 row = itemcopy.compare(plan, view, item)['rows'][0]
                 self.assertEqual((row['base']['byName'], row['base']['to']), (fits, 'g' if fits else None), (lang, b['name']))
+
+
+def two_names():
+    """Каталог, где базу зовут по-разному: «Храмовый скипетр» падает, «Скипетр святыни» стоит под уникальным предметом. По-немецки имя одно,
+    на турецком другое имя длиннее, чем строчными."""
+    base = {'name': 'Shrine Sceptre', 'class': 'Sceptre', 'level': 26, 'req': {'level': 26}, 'tags': ['sceptre'], 'icon': 'a'}
+    return {'bases': {'S6': dict(base, drop='n', grants=['PurityOfFire']), 'SU': dict(base, drop='d', grants=['ImpurityGem']),
+                      'R1': {'name': 'Iron Ring', 'class': 'Ring', 'level': 1, 'drop': 'n', 'tags': ['ring']},
+                      'R2': {'name': 'Iron Ring', 'class': 'Ring', 'level': 9, 'drop': 'd', 'tags': ['ring']}},
+            'gems': {'PurityOfFire': {'name': 'Purity of Fire', 'level': 0}, 'ImpurityGem': {'name': 'Impurity', 'level': 0}},
+            'uniques': {'Palm of the Dreamer': {'class': 'Sceptre', 'bases': ['Shrine Sceptre'], 'grants': [{'skill': 'Impurity', 'level': None}]},
+                        'Sacred Flame': {'class': 'Sceptre', 'bases': ['Shrine Sceptre'], 'grants': [{'skill': 'Purity of Fire', 'level': None}]},
+                        'Guiding Palm': {'class': 'Sceptre', 'bases': ['Shrine Sceptre']}, 'Zz': {'class': 'Jewel'}},
+            'lang': {'en': {'bases': {'Shrine Sceptre': 'Shrine Sceptre', 'Iron Ring': 'Iron Ring'}},
+                     'ru': {'bases': {'Shrine Sceptre': 'Храмовый скипетр', 'Iron Ring': 'Железное кольцо'},
+                            'basesOther': {'Shrine Sceptre': {'Скипетр святыни': ['SU'], 'Скипетра святыни': []}},
+                            'uniques': {'Длань Спящего': 'Palm of the Dreamer', 'Священное пламя': 'Sacred Flame', 'Зз': 'Zz'}},
+                     'de': {'bases': {'Shrine Sceptre': 'Schreinzepter', 'Iron Ring': 'Eisenring'}},
+                     'pt': {'bases': {'Shrine Sceptre': 'Cetro do Altar', 'Iron Ring': 'Anel de Ferro'},
+                            'basesOther': {'Shrine Sceptre': {'Cetro do Santuário': ['SU']}}},
+                     'tr': {'bases': {'Shrine Sceptre': 'Mabet Septeri', 'Iron Ring': 'İyi Yüzük'},
+                            'basesOther': {'Iron Ring': {'İİ Yüzük': ['R2']}}}}}
+
+
+class OtherNamesTest(unittest.TestCase):
+    """У одной английской базы местных имён бывает несколько: план зовёт её именем падающей, предмет в руках — тем, что на нём стоит,
+    а узнаётся она по каждому."""
+
+    def test_names_of_a_base_and_of_a_record(self):
+        cat = two_names()
+        ru, falls, under = cat['lang']['ru'], cat['bases']['S6'], cat['bases']['SU']
+        self.assertEqual(basepick.names(ru, 'Shrine Sceptre'), ['Храмовый скипетр', 'Скипетр святыни', 'Скипетра святыни'])
+        self.assertEqual([basepick.names(cat['lang'][lang], en) for lang, en in (('de', 'Shrine Sceptre'), ('ru', 'Iron Ring'), ('ru', 'Zz'))],
+                         [['Schreinzepter'], ['Железное кольцо'], []])
+        for lang, want in (('ru', ('Храмовый скипетр', 'Скипетр святыни')), ('pt', ('Cetro do Altar', 'Cetro do Santuário')),
+                           ('de', ('Schreinzepter',) * 2), ('en', ('Shrine Sceptre',) * 2), ('zz', (None, None))):
+            self.assertEqual((basepick.own_name(cat, lang, falls), basepick.own_name(cat, lang, under)), want, lang)
+        self.assertEqual((basepick.own_name(cat, 'ru', None), basepick.own_name(None, 'ru', falls)), (None, None))
+
+    def test_name_that_stands_on_the_item(self):
+        """Копия с клиента того же языка — слово самой копии, с другого — имя записи предмета; записи не видно — имя падающей."""
+        cat = two_names()
+        item = lambda lang, base, **kw: dict({'lang': lang, 'base': base, 'base_en': 'Shrine Sceptre', 'cls_id': 'Sceptre'}, **kw)      # noqa: E731
+        for x, want in ((item('ru', 'Скипетр святыни'), 'Скипетр святыни'), (item('ru', 'Крепкий Храмовый  Скипетр кита'), 'Храмовый скипетр'),
+                        (item('ru', 'Скипетр святыни', base_id='S6'), 'Скипетр святыни'), (item('ru', 'Крепость Скипетра святыни', base_id='SU'), 'Скипетр святыни'),
+                        (item('de', 'Schreinzepter', base_id='SU'), 'Скипетр святыни'), (item('de', 'Schreinzepter', base_id='S6'), 'Храмовый скипетр'),
+                        (item('de', 'Schreinzepter'), 'Храмовый скипетр'), (item('de', None), 'Храмовый скипетр'),
+                        ({'lang': 'ru', 'base': 'Кольцо', 'base_en': 'Iron Ring'}, 'Железное кольцо'), ({'lang': 'ru', 'base': 'Сфера'}, None), (None, None)):
+            self.assertEqual(basepick.name_on(cat, 'ru', x), want, x)
+        self.assertEqual([basepick.name_on(cat, lang, item('ru', 'Скипетр святыни', base_id='SU')) for lang in ('pt', 'de', 'en', 'zz')],
+                         ['Cetro do Santuário', 'Schreinzepter', 'Shrine Sceptre', None])
+        # слово копии — слово её языка: в другом языке им зовётся другая запись той же базы
+        cat['lang']['es'] = {'bases': {'Shrine Sceptre': 'Cetro do Santuário'}, 'basesOther': {'Shrine Sceptre': {'Cetro do Altar': ['SU']}}}
+        self.assertEqual([basepick.name_on(cat, lang, item('pt', 'Cetro do Santuário', base_id='SU')) for lang in ('pt', 'es')], ['Cetro do Santuário', 'Cetro do Altar'])
+        # одно имя базы стоит внутри другого её имени — на предмете то, что длиннее
+        cat['lang']['ru']['basesOther']['Iron Ring'] = {'Кованое Железное кольцо': ['zz']}
+        for text, want in (('Кованое Железное кольцо кита', 'Кованое Железное кольцо'), ('Тонкое Железное кольцо', 'Железное кольцо')):
+            self.assertEqual(basepick.name_on(cat, 'ru', {'lang': 'ru', 'base': text, 'base_en': 'Iron Ring'}), want)
+
+    def test_a_plan_written_with_the_other_name(self):
+        """Прежняя программа писала в план имя записи, что не падает: название показано нынешним, слова автора и чужие названия — как
+        записаны. Без пары — так же, если этим именем не зовут сейчас другую базу."""
+        cat = two_names()
+        now = lambda t: gamedata.title_now(cat, t, item=True)                       # noqa: E731
+        for title, want in (('Скипетр святыни (Shrine Sceptre)', 'Храмовый скипетр (Shrine Sceptre)'),
+                            ('Скипетр святыни (Shrine Sceptre): с духом', 'Храмовый скипетр (Shrine Sceptre): с духом'),
+                            (' скипетр святыни (Shrine Sceptre) ', 'Храмовый скипетр (Shrine Sceptre)'),
+                            ('Скипетр святыни', 'Храмовый скипетр'), ('Скипетр святыни (с духом)', 'Храмовый скипетр (с духом)'),
+                            ('Скипетр святыни: с духом', 'Храмовый скипетр: с духом'), ('Cetro do Santuário (Shrine Sceptre)', 'Cetro do Altar (Shrine Sceptre)'),
+                            # строчными имя длиннее: «İ» — два знака
+                            ('İİ Yüzük (Iron Ring): söz', 'İyi Yüzük (Iron Ring): söz')):
+            self.assertEqual(now(title), want, title)
+        for title in ('Храмовый скипетр (Shrine Sceptre)', 'Скипетр с духом (Shrine Sceptre)', 'Скипетра святыни (Shrine Sceptre)', 'Shrine Sceptre',
+                      'Скипетр святыни (Iron Ring)', 'любой', 'Мой скипетр святыни', '', None):
+            self.assertEqual(now(title), title, title)
+        self.assertEqual(gamedata.title_now(cat, 'Скипетр святыни (Shrine Sceptre)'), 'Скипетр святыни (Shrine Sceptre)')          # цель-умение
+        self.assertEqual(gamedata.title_now(None, 'Скипетр святыни (Shrine Sceptre)', item=True), 'Скипетр святыни (Shrine Sceptre)')
+        cat['lang']['ru']['bases']['Iron Ring'] = 'Скипетр святыни'
+        self.assertEqual([now(t) for t in ('Скипетр святыни', 'Скипетр святыни (Shrine Sceptre)')], ['Скипетр святыни', 'Храмовый скипетр (Shrine Sceptre)'])
+
+    def test_a_base_is_found_by_any_name(self):
+        """Название, набранное в редакторе, находит базу любым из её имён; и список баз знает другие имена — на языке плана и страницы."""
+        cat = two_names()
+        for title in ('Скипетр святыни (Shrine Sceptre)', 'Скипетр святыни', 'Храмовый скипетр', 'cetro do santuário'):
+            self.assertEqual({b['name'] for b in gamedata.named_bases(cat, title)[1]}, {'Shrine Sceptre'}, title)
+        also = lambda shown: {r['name']: r.get('also') for v in buildplan.class_bases(cat, shown=shown).values() for r in v}            # noqa: E731
+        self.assertEqual(also('ru'), {'Храмовый скипетр (Shrine Sceptre)': ['Скипетр святыни', 'Скипетра святыни'], 'Железное кольцо (Iron Ring)': None})
+        self.assertEqual(also('pt'), {'Храмовый скипетр (Shrine Sceptre)': ['Скипетр святыни', 'Скипетра святыни', 'Cetro do Santuário'],
+                                      'Железное кольцо (Iron Ring)': None})
+        self.assertEqual(also('tr')['Железное кольцо (Iron Ring)'], ['İİ Yüzük'])
+        mine, former = {'title': 'Храмовый скипетр (Shrine Sceptre)'}, {'title': 'Скипетр святыни (Shrine Sceptre): с духом'}
+        self.assertTrue(slotwear.same_base(mine, former) and slotwear.same_base(former, mine))
+        self.assertFalse(slotwear.same_base(mine, {'title': 'Скипетр святыни (Iron Ring)'}))
+
+    def test_base_under_a_unique(self):
+        """Уникальный предмет стоит на той записи базы, что сама даёт его умение: у «Длани Спящего» это не падающая."""
+        cat = two_names()
+        self.assertEqual([gamedata.unique_base(cat, en) for en in ('Palm of the Dreamer', 'Sacred Flame', 'Guiding Palm', 'Zz', 'Yy')],
+                         [cat['bases'][x] if x else None for x in ('SU', 'S6', 'S6', None, None)])
+        for shown, want in (('ru', ('Скипетр святыни (Shrine Sceptre)', 'Храмовый скипетр (Shrine Sceptre)')), ('en', ('Shrine Sceptre',) * 2),
+                            ('pt', ('Cetro do Santuário (Shrine Sceptre)', 'Cetro do Altar (Shrine Sceptre)'))):
+            rows = {r['name']: r['base'] for v in buildplan.class_uniques(cat, shown=shown).values() for r in v}
+            self.assertEqual(rows, {'Длань Спящего (Palm of the Dreamer)': want[0], 'Священное пламя (Sacred Flame)': want[1], 'Зз (Zz)': None}, shown)
+
+    def test_page_of_another_language(self):
+        """Имя другой записи без пары (база надетого предмета) — именем той же записи на языке страницы, а своего у неё нет — именем базы."""
+        cat = two_names()
+        for lang, want in (('pt', ['Cetro do Altar', 'Cetro do Santuário']), ('de', ['Schreinzepter'] * 2), ('en', ['Shrine Sceptre'] * 2)):
+            names = i18n.Names(lang, cat)
+            self.assertEqual([names.of(x) for x in ('Храмовый скипетр', 'Скипетр святыни')], want, lang)
+
+    def test_the_game_itself(self):
+        """Настоящий каталог: предмет с каждым из имён узнаётся своей базой и зовётся тем, что на нём стоит, а на странице другого языка —
+        именем своей записи; план с каждым из имён показан и понят так же, как с нынешним."""
+        cat = catalogue()
+        if not cat or not any((p.get('basesOther') for p in (cat.get('lang') or {}).values())):
+            self.skipTest('баз с несколькими именами в каталоге нет')
+        itemcopy.use_catalog(cat)
+        facts = lambda title, cls: gamedata.with_facts(cat, {'steps': [{'id': 'a'}], 'slots': [{'id': 's', 'name': 'Место', 'wear': [{'classes': [cls]}]}],   # noqa: E731
+                                                             'goals': [{'id': 'g', 'slot': 's', 'title': title}]})['goals'][0]
+        # что программа знает о цели, кроме самих слов
+        known = lambda title, cls: {k: v for k, v in facts(title, cls).items() if k != 'title'}                                          # noqa: E731
+        seen = 0
+        for lang, pack in cat['lang'].items():
+            for en, more in (pack.get('basesOther') or {}).items():
+                client = Client(cat, lang) if lang in cat['lang'] else None
+                for rid, base in basepick.rows(cat, en):
+                    if base['class'] not in client.classes:
+                        continue
+                    own = next((x for x, ids in more.items() if rid in ids), pack['bases'][en])
+                    item = itemcopy.identify(cat, itemcopy.parse(client.copy(base)))
+                    self.assertEqual((item['base'], item['base_en']), (own, en), lang)
+                    self.assertEqual({x: basepick.name_on(cat, x, item) for x in cat['lang']},
+                                     {x: own if x == lang else basepick.own_name(cat, x, basepick.of_item(cat, item)) for x in cat['lang']}, (lang, own))
+                    title = '%s (%s)' % (pack['bases'][en], en)
+                    goal = facts(title, base['class'])
+                    self.assertTrue(slotwear.fits(goal, item), (lang, own))
+                    for more_ in ('', ': слово'):
+                        former = '%s (%s)%s' % (own, en, more_)
+                        self.assertEqual(gamedata.title_now(cat, former, item=True), title + more_, lang)
+                        # набрано в редакторе, ещё не переписано: понято так же
+                        self.assertEqual(known(former, base['class']), known(title + more_, base['class']), (lang, former))
+                    seen += 1
+        self.assertGreater(seen, 0)
+
+
+    def test_every_page_says_what_stands_on_the_item(self):
+        """Где назван предмет в руках — «Крафт», окно ресурса, возможные свойства, строка рук, — стоит имя с него самого, а не имя падающей
+        записи; на странице другого языка — имя той же записи."""
+        cat, seen = catalogue(), 0
+        if not cat or not cat.get('craft'):
+            self.skipTest('каталог данных игры не собран')
+        itemcopy.use_catalog(cat)
+        for lang, pack in cat['lang'].items():
+            for en, more in (pack.get('basesOther') or {}).items():
+                for own, rid in ((x, ids[0]) for x, ids in more.items() if ids and lang != 'zh-Hant'):          # страниц на китайском нет
+                    base = cat['bases'][rid]
+                    item = itemcopy.identify(cat, itemcopy.parse(Client(cat, lang).copy(base)))
+                    for page in (lang, 'ru', 'pt'):
+                        want, game = own if page == lang else basepick.own_name(cat, page, base), craftplan.Game(cat, page)
+                        desk, window = types.SimpleNamespace(cat=cat, game=game), mock.MagicMock(cat=cat, lang=page)
+                        pair = i18n.game_name(want, en, page)
+                        self.assertEqual((str(game.base_name(base)), str(craftdesk.Desk.worn_base(desk, item))), (pair, pair), (page, own))
+                        self.assertEqual(modsref.block(cat, item, page)['base'], want, (page, own))
+                        self.assertEqual(invest.Words.item_row(window, {'item': item, 'slot': 's', 'key': 's', 'sure': True})['title'], want, (page, own))
+                        seen += 1
+                    self.assertEqual(hands.item_name(cat, item), basepick.name_on(cat, 'ru', item), own)
+        self.assertGreater(seen, 0)
+        for x, want in (({'base': 'Булава', 'cls_id': 'One Hand Mace'}, 'Булава'), ({'rarity': 'unique', 'name': 'Гибель', 'base_en': 'Zz'}, 'Гибель')):
+            self.assertEqual(hands.item_name(cat, x), want)
+
+
+class OtherNamesPlanTest(unittest.TestCase):
+    """Билд, записанный прежней программой с именем записи, что не падает: «Скипетр святыни (Shrine Sceptre): с духом»."""
+    ROUTE = {'id': 'r', 'steps': [{'id': 'riverbank', 'zone': 'G1_1', 'name': 'Берег реки'}, {'id': 'clearfell', 'zone': 'G1_2', 'name': 'Клирфелл'}]}
+    STAGES = [{'id': 'start', 'name': 'Кампания', 'kind': 'dex_int_armour', 'attrs': [], 'stats': {'order': ['life'], 'sum': [], 'tie': []}}]
+
+    def setUp(self):
+        self.cat = catalogue()
+        ru = ((self.cat or {}).get('lang') or {}).get('ru') or {}
+        self.en = next((en for en, more in (ru.get('basesOther') or {}).items() if any(more.values())), None)
+        if not self.en or not self.cat.get('stats'):
+            self.skipTest('баз с несколькими русскими именами в каталоге нет')
+        self.now, self.former = ru['bases'][self.en], next(x for x, ids in ru['basesOther'][self.en].items() if ids)
+        self.bases = {basepick.own_name(self.cat, 'ru', b): b for _i, b in basepick.rows(self.cat, self.en)}
+        itemcopy.use_catalog(self.cat)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.enterContext(mock.patch('time.time', lambda: 1797794000.0))            # две программы отвечают в один и тот же миг
+
+    def start(self, name):
+        """Программа с планом, где база записана именем name; план лежит в своей папке."""
+        root = self.root / str(len(list(self.root.iterdir())))
+        root.mkdir()
+        goals = [{'id': 'base', 'slot': 'weapon', 'title': '%s (%s): с духом' % (name, self.en), 'need': 'clearfell'}]
+        for file, data in (('plan.json', {'version': 2, 'route': 'route.json', 'build': 'build.json'}), ('route.json', self.ROUTE)):
+            (root / file).write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.file = root / 'build.json'
+        self.file.write_text(buildplan.render_sections(planlib.empty_build('проба', 'r'), {'stages': self.STAGES, 'goals': goals}), encoding='utf-8')
+        (root / 'Client.txt').write_text(test_invest.LOG, encoding='utf-8')
+        app = server.App(root / 'Client.txt', root / 'plan.json', root / 'runs', backup_dir=root / 'backup')
+        with app.cond:
+            app.load_plan()
+            app.poll_log(initial=True)
+            app.attach_run()
+        self.assertIsNone(app.plan_error)
+        return app
+
+    def same(self, a, b, what):
+        """Ответы двух программ равны во всём, кроме отпечатка файлов и папки плана."""
+        def clean(x):
+            if isinstance(x, dict):
+                return {k: clean(v) for k, v in x.items() if k != 'stamp'}
+            return [clean(v) for v in x] if isinstance(x, (list, tuple)) else here.sub('', str(x)) if isinstance(x, (str, Path)) else x
+        here = re.compile(re.escape(str(self.root)) + r'.\d+')
+        a, b = clean(a), clean(b)
+        self.assertEqual({k: (a.get(k), b.get(k)) for k in {*a, *b} if a.get(k) != b.get(k)}, {}, what)
+
+    def test_the_plan_works_like_one_written_today(self):
+        old, new = self.start(self.former), self.start(self.now)
+        old_file, before = self.root / '0' / 'build.json', (self.root / '0' / 'build.json').read_bytes()
+        title = '%s (%s): с духом' % (self.now, self.en)
+        self.assertIn(self.former, before.decode('utf-8'))
+        for app in (old, new):
+            self.assertEqual([g['title'] for g in app.plan['goals'] if g['id'] == 'base'], [title])
+            self.assertEqual([g['title'] for g in app.plan_parts()['build']['goals']], [title])
+        for lang in ('ru', 'pt'):
+            self.same(json.loads(old.view_json(lang)), json.loads(new.view_json(lang)), lang)
+            self.same(old.build_view(lang), new.build_view(lang), lang)
+        self.assertNotIn(self.former, json.dumps(old.view_json('ru'), ensure_ascii=False))
+        self.assertEqual(old_file.read_bytes(), before)                  # файл плана от этого не переписан
+        # предмет с любым из имён — это база плана, и в обоих планах одинаково
+        for name, base in self.bases.items():
+            text, rows = Client(self.cat, 'ru').copy(base), []
+            for app in (old, new):
+                self.assertTrue(app.take_copy(text, ts=100.0), name)
+                rows.append(app.view()['copy']['rows'])
+                row = next(r for r in rows[-1] if r['slot'] == 'weapon')
+                self.assertEqual((row['base']['to'], row['base']['byName']), ('base', True), name)
+                self.assertTrue(app.wear({'row': row['row']}), name)
+                worn = [h['base']['have'] for h in json.loads(app.view_json('ru'))['holders'] if h['id'] == row['row']]
+                self.assertEqual([(g['title'], g['urgency']) for g in worn], [(title, 'done')], name)
+            # совет о крафте считается в фоне: после надевания одна программа его уже знает, другая ещё нет
+            self.same(*({r['row']: dict(r, answer=None, craftLine=None) for r in x} for x in rows), name)
+        # записывает цели автор — в файле нынешнее имя
+        with old.cond:
+            ok, problems = old.save_build({'goals': old.plan_parts()['build']['goals']})
+        self.assertTrue(ok, problems)
+        self.assertIn(title, old_file.read_text(encoding='utf-8'))
+        self.assertNotIn(self.former, old_file.read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

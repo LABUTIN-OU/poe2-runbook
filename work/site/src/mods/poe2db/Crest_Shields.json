@@ -5,6 +5,182 @@
 "attr": null,
 "normal": [
 {
+"id": "Strength1",
+"name": "of the Brute",
+"lvl": 1,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(5—8) to Strength"
+},
+{
+"id": "Strength2",
+"name": "of the Wrestler",
+"lvl": 11,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(9—12) to Strength"
+},
+{
+"id": "Strength3",
+"name": "of the Bear",
+"lvl": 22,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(13—16) to Strength"
+},
+{
+"id": "Strength4",
+"name": "of the Lion",
+"lvl": 33,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(17—20) to Strength"
+},
+{
+"id": "Strength5",
+"name": "of the Gorilla",
+"lvl": 44,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(21—24) to Strength"
+},
+{
+"id": "Strength6",
+"name": "of the Goliath",
+"lvl": 55,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(25—27) to Strength"
+},
+{
+"id": "Strength7",
+"name": "of the Leviathan",
+"lvl": 66,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(28—30) to Strength"
+},
+{
+"id": "Strength8",
+"name": "of the Titan",
+"lvl": 74,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(31—33) to Strength"
+},
+{
+"id": "Intelligence1",
+"name": "of the Pupil",
+"lvl": 1,
+"side": "S",
+"w": 1,
+"fams": [
+"Intelligence"
+],
+"text": "+(5—8) to Intelligence"
+},
+{
+"id": "Intelligence2",
+"name": "of the Student",
+"lvl": 11,
+"side": "S",
+"w": 1,
+"fams": [
+"Intelligence"
+],
+"text": "+(9—12) to Intelligence"
+},
+{
+"id": "Intelligence3",
+"name": "of the Prodigy",
+"lvl": 22,
+"side": "S",
+"w": 1,
+"fams": [
+"Intelligence"
+],
+"text": "+(13—16) to Intelligence"
+},
+{
+"id": "Intelligence4",
+"name": "of the Augur",
+"lvl": 33,
+"side": "S",
+"w": 1,
+"fams": [
+"Intelligence"
+],
+"text": "+(17—20) to Intelligence"
+},
+{
+"id": "Intelligence5",
+"name": "of the Philosopher",
+"lvl": 44,
+"side": "S",
+"w": 1,
+"fams": [
+"Intelligence"
+],
+"text": "+(21—24) to Intelligence"
+},
+{
+"id": "Intelligence6",
+"name": "of the Sage",
+"lvl": 55,
+"side": "S",
+"w": 1,
+"fams": [
+"Intelligence"
+],
+"text": "+(25—27) to Intelligence"
+},
+{
+"id": "Intelligence7",
+"name": "of the Savant",
+"lvl": 66,
+"side": "S",
+"w": 1,
+"fams": [
+"Intelligence"
+],
+"text": "+(28—30) to Intelligence"
+},
+{
+"id": "Intelligence8",
+"name": "of the Virtuoso",
+"lvl": 74,
+"side": "S",
+"w": 1,
+"fams": [
+"Intelligence"
+],
+"text": "+(31—33) to Intelligence"
+},
+{
 "id": "FireResist1",
 "name": "of the Whelpling",
 "lvl": 1,
@@ -522,48 +698,158 @@
 "text": "+(180—199) to maximum Life"
 },
 {
-"id": "LocalIncreasedPhysicalDamageReductionRatingPercent8_",
-"name": "Impenetrable",
-"lvl": 75,
+"id": "LocalBaseArmourAndEnergyShield1",
+"name": "Blessed",
+"lvl": 1,
 "side": "P",
 "w": 1,
 "fams": [
-"DefencesPercent"
+"BaseLocalDefences"
 ],
-"text": "(101—110)% increased Armour"
+"text": "+(9—16) to Armour+(5—8) to maximum Energy Shield"
 },
 {
-"id": "LocalIncreasedEvasionRatingPercent8",
-"name": "Illusion's",
-"lvl": 75,
+"id": "LocalBaseArmourAndEnergyShield2_",
+"name": "Anointed",
+"lvl": 16,
 "side": "P",
 "w": 1,
 "fams": [
-"DefencesPercent"
+"BaseLocalDefences"
 ],
-"text": "(101—110)% increased Evasion Rating"
+"text": "+(17—46) to Armour+(9—15) to maximum Energy Shield"
 },
 {
-"id": "LocalIncreasedEnergyShieldPercent8",
-"name": "Unfaltering",
-"lvl": 75,
+"id": "LocalBaseArmourAndEnergyShield3",
+"name": "Sanctified",
+"lvl": 33,
 "side": "P",
 "w": 1,
 "fams": [
-"DefencesPercent"
+"BaseLocalDefences"
 ],
-"text": "(101—110)% increased Energy Shield"
+"text": "+(47—71) to Armour+(16—21) to maximum Energy Shield"
 },
 {
-"id": "LocalIncreasedArmourAndEvasion8",
-"name": "Victor's",
-"lvl": 75,
+"id": "LocalBaseArmourAndEnergyShield4",
+"name": "Hallowed",
+"lvl": 46,
+"side": "P",
+"w": 1,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(72—85) to Armour+(22—25) to maximum Energy Shield"
+},
+{
+"id": "LocalBaseArmourAndEnergyShield5",
+"name": "Beatified",
+"lvl": 54,
+"side": "P",
+"w": 1,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(86—102) to Armour+(26—29) to maximum Energy Shield"
+},
+{
+"id": "LocalBaseArmourAndEnergyShield6",
+"name": "Consecrated",
+"lvl": 60,
+"side": "P",
+"w": 1,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(103—127) to Armour+(30—36) to maximum Energy Shield"
+},
+{
+"id": "LocalBaseArmourAndEnergyShield7",
+"name": "Saintly",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(128—149) to Armour+(37—42) to maximum Energy Shield"
+},
+{
+"id": "LocalIncreasedArmourAndEnergyShield1",
+"name": "Infixed",
+"lvl": 2,
 "side": "P",
 "w": 1,
 "fams": [
 "DefencesPercent"
 ],
-"text": "(101—110)% increased Armour and Evasion"
+"text": "(15—26)% increased Armour and Energy Shield"
+},
+{
+"id": "LocalIncreasedArmourAndEnergyShield2",
+"name": "Ingrained",
+"lvl": 16,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(27—42)% increased Armour and Energy Shield"
+},
+{
+"id": "LocalIncreasedArmourAndEnergyShield3",
+"name": "Instilled",
+"lvl": 33,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(43—55)% increased Armour and Energy Shield"
+},
+{
+"id": "LocalIncreasedArmourAndEnergyShield4",
+"name": "Infused",
+"lvl": 46,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(56—67)% increased Armour and Energy Shield"
+},
+{
+"id": "LocalIncreasedArmourAndEnergyShield5",
+"name": "Inculcated",
+"lvl": 54,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(68—79)% increased Armour and Energy Shield"
+},
+{
+"id": "LocalIncreasedArmourAndEnergyShield6",
+"name": "Interpolated",
+"lvl": 60,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(80—91)% increased Armour and Energy Shield"
+},
+{
+"id": "LocalIncreasedArmourAndEnergyShield7",
+"name": "Inspired",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(92—100)% increased Armour and Energy Shield"
 },
 {
 "id": "LocalIncreasedArmourAndEnergyShield8",
@@ -577,15 +863,70 @@
 "text": "(101—110)% increased Armour and Energy Shield"
 },
 {
-"id": "LocalIncreasedEvasionAndEnergyShield8",
-"name": "Incorporeal",
-"lvl": 75,
+"id": "LocalArmourAndEnergyShieldAndStunThreshold1",
+"name": "Defender's",
+"lvl": 10,
 "side": "P",
 "w": 1,
 "fams": [
-"DefencesPercent"
+"DefencesPercentAndStunThreshold"
 ],
-"text": "(101—110)% increased Evasion and Energy Shield"
+"text": "(6—13)% increased Armour and Energy Shield+(8—13) to Stun Threshold"
+},
+{
+"id": "LocalArmourAndEnergyShieldAndStunThreshold2",
+"name": "Protector's",
+"lvl": 19,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercentAndStunThreshold"
+],
+"text": "(14—20)% increased Armour and Energy Shield+(14—24) to Stun Threshold"
+},
+{
+"id": "LocalArmourAndEnergyShieldAndStunThreshold3",
+"name": "Keeper's",
+"lvl": 38,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercentAndStunThreshold"
+],
+"text": "(21—26)% increased Armour and Energy Shield+(25—40) to Stun Threshold"
+},
+{
+"id": "LocalArmourAndEnergyShieldAndStunThreshold4",
+"name": "Guardian's",
+"lvl": 48,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercentAndStunThreshold"
+],
+"text": "(27—32)% increased Armour and Energy Shield+(41—63) to Stun Threshold"
+},
+{
+"id": "LocalArmourAndEnergyShieldAndStunThreshold5",
+"name": "Warden's",
+"lvl": 63,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercentAndStunThreshold"
+],
+"text": "(33—38)% increased Armour and Energy Shield+(64—94) to Stun Threshold"
+},
+{
+"id": "LocalArmourAndEnergyShieldAndStunThreshold6",
+"name": "Sentinel's",
+"lvl": 74,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercentAndStunThreshold"
+],
+"text": "(39—42)% increased Armour and Energy Shield+(95—136) to Stun Threshold"
 },
 {
 "id": "ReducedLocalAttributeRequirements1",
@@ -1015,6 +1356,105 @@
 "MaximumResistances"
 ],
 "text": "+2% to all Maximum Elemental Resistances"
+},
+{
+"id": "EnergyShieldRechargeRate4",
+"name": "of Buffering",
+"lvl": 48,
+"side": "S",
+"w": 1,
+"fams": [
+"EnergyShieldRegeneration"
+],
+"text": "(16—19)% increased Energy Shield Recharge Rate"
+},
+{
+"id": "EnergyShieldRechargeRate5______",
+"name": "of Ardour",
+"lvl": 66,
+"side": "S",
+"w": 1,
+"fams": [
+"EnergyShieldRegeneration"
+],
+"text": "(20—23)% increased Energy Shield Recharge Rate"
+},
+{
+"id": "EnergyShieldRechargeRate6",
+"name": "of Suffusion",
+"lvl": 81,
+"side": "S",
+"w": 1,
+"fams": [
+"EnergyShieldRegeneration"
+],
+"text": "(24—27)% increased Energy Shield Recharge Rate"
+},
+{
+"id": "ArmourAppliesToElementalDamage1",
+"name": "of Covering",
+"lvl": 1,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(14—19)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "ArmourAppliesToElementalDamage2",
+"name": "of Sheathing",
+"lvl": 16,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(20—25)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "ArmourAppliesToElementalDamage3",
+"name": "of Lining",
+"lvl": 36,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(26—31)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "ArmourAppliesToElementalDamage4",
+"name": "of Padding",
+"lvl": 48,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(32—37)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "ArmourAppliesToElementalDamage5",
+"name": "of Furring",
+"lvl": 66,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(38—43)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "ArmourAppliesToElementalDamage6",
+"name": "of Thermokryptance",
+"lvl": 81,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(44—50)% of Armour also applies to Elemental Damage"
 }
 ],
 "essence": [

@@ -592,7 +592,7 @@
  "BatDamage": "Chauves-souris",
  "Sparknado": "Tornade d’étincelles",
  "ClusterBurst": "Explosions en grappe",
- "LightStrike": "Frappe de lumière",
+ "LightStrike": "Frappe de foudre",
  "MastodonNecroMeteor": "Comète",
  "ExplodingBall": "Boule explosive",
  "CyborgDoubleSlam": "Double frappe au sol",
@@ -881,5 +881,7 @@
  "WallingSlam": "Frappe érigeant des murs",
  "WhirlingBlade": "Lame tournoyante",
  "WindowShardStorm": "Tempête d’éclats de verre",
- "WorldSplitter": "Fracture du monde"
+ "WorldSplitter": "Fracture du monde",
+ "LavaSlam": "Frappe au sol de lave",
+ "ProjNova": "Nova de projectiles"
 }

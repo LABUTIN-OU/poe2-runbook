@@ -592,7 +592,7 @@
  "BatDamage": "コウモリ",
  "Sparknado": "火花の竜巻",
  "ClusterBurst": "散らばる爆発",
- "LightStrike": "光の一撃",
+ "LightStrike": "落雷",
  "MastodonNecroMeteor": "コメット",
  "ExplodingBall": "爆発する球",
  "CyborgDoubleSlam": "二連叩きつけ",
@@ -881,5 +881,7 @@
  "WallingSlam": "壁を生む一撃",
  "WhirlingBlade": "回転する刃",
  "WindowShardStorm": "ガラス片の嵐",
- "WorldSplitter": "世界を裂く一撃"
+ "WorldSplitter": "世界を裂く一撃",
+ "LavaSlam": "溶岩の叩きつけ",
+ "ProjNova": "投射物のノヴァ"
 }

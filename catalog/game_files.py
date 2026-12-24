@@ -120,16 +120,18 @@ class Files:
         high = self.dir / '_.index.high.bin'
         self.high = read_index(self.oodle.unbundle(high.read_bytes())) if high.is_file() else ([], np.zeros(0, REC))
         self.cache = OrderedDict()
+        self.keys = {}               # хэши каждого индекса подряд: поиск прямо по полю записей копирует его целиком
 
     def stamp(self):
         """Размер и время записи индекса пакетов — по ним видно, та ли это установка игры."""
         st = (self.dir / '_.index.bin').stat()
         return {'size': st.st_size, 'mtime': int(st.st_mtime)}
 
-    @staticmethod
-    def _find(index, h):
+    def _find(self, index, h):
         names, recs = index
-        i = int(np.searchsorted(recs['h'], h))
+        if id(recs) not in self.keys:
+            self.keys[id(recs)] = np.ascontiguousarray(recs['h'])
+        i = int(np.searchsorted(self.keys[id(recs)], np.uint64(h)))
         if i < len(recs) and int(recs['h'][i]) == h:
             r = recs[i]
             return names[int(r['b'])], int(r['o']), int(r['s'])
@@ -171,19 +173,23 @@ class Files:
             raw = raw[3:]
         return raw.decode('utf-8')
 
-    def image(self, path):
-        """Текстура (.dds) как картинка Pillow: полная — из HighQ, нет её — малая из заголовка (.header) основного индекса."""
+    def dds(self, path):
+        """Текстура (.dds) байтами: полная — из HighQ, нет её — малая из заголовка (.header) основного индекса."""
         try:
             raw = self.get(path, high_first=True)
             if raw[:4] == b'DDS ':
-                return open_dds(raw)
+                return raw
         except KeyError:
             pass
         raw = self.get(path + '.header')
         at = raw.find(b'DDS ')
         if at < 0:
             raise KeyError(path)
-        return open_dds(raw[at:])
+        return raw[at:]
+
+    def image(self, path):
+        """Текстура (.dds) как картинка Pillow."""
+        return open_dds(self.dds(path))
 
 
 def open_dds(raw):

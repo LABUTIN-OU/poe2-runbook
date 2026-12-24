@@ -1,0 +1,128 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "bonecultists-necromancerboss",
+ "pages": [
+  "lord-of-the-pit"
+ ],
+ "accepted": {
+  "date": "2026-12-24",
+  "game": "1.0.1.2.2"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "cluster-burst": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-spell_cast_right_float_01-rest",
+     "len": 2.533,
+     "hits": [
+      0.977
+     ]
+    }
+   ]
+  },
+  "exploding-ball": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-spell_aoe_bullet_hell_01",
+     "len": 11.133,
+     "hits": [
+      2.5,
+      3.0,
+      3.5,
+      4.0,
+      4.5,
+      5.0,
+      5.5,
+      6.0,
+      6.5,
+      7.0,
+      7.5,
+      8.0,
+      8.5,
+      9.0,
+      9.962
+     ]
+    }
+   ]
+  },
+  "light-strike": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-spell_aoe_storm_calls_01",
+     "len": 4.5,
+     "hits": [
+      3.571
+     ]
+    }
+   ]
+  },
+  "mastodon-necro-meteor": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-spell_aoe_meteor_01",
+     "len": 4.2,
+     "hits": [
+      2.537,
+      3.011,
+      3.523
+     ]
+    }
+   ]
+  },
+  "storm": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-spell_aoe_bonestorm_01-rest",
+     "len": 6.2,
+     "hits": [
+      3.385,
+      3.872,
+      4.376,
+      4.868,
+      5.351
+     ]
+    }
+   ]
+  }
+ }
+}

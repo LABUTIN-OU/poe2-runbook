@@ -352,8 +352,8 @@ def item_name(cat, x):
     if (x.get('rarity') or '').lower() == 'unique' and x.get('name'):
         return x['name']
     # у волшебного предмета строка базы — его полное имя («Принуждающий Скипетр стоика деспота»): база — из данных игры
-    local = ((((cat or {}).get('lang') or {}).get('ru') or {}).get('bases') or {}).get(x.get('base_en'))
-    return local or x.get('base') or x.get('name') or class_word(cat, x.get('cls_id'))
+    import basepick
+    return basepick.name_on(cat, 'ru', x) or x.get('base') or x.get('name') or class_word(cat, x.get('cls_id'))
 
 
 def class_word(cat, cls):

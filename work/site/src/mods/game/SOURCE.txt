@@ -3,3 +3,5 @@
 
 essences-1.0.0.5.json
     из work/dat/1.0.0.5 без загрузки, 2026-12-17 07:51 (там — таблицы из установленного клиента: work/dat/tools/steam_tables.py (pathofexile-dat 16.0.1, схема dat-schema от 1797289730, SHA-256 dcb5091a2ce1b23fd54658c2ae78b588c7cb502151581e567002657edbe18643); 2026-12-17 03:57); строк: EssenceTargetItemCategories 51, Essences 95, EssenceMods 180; 40242 байт, SHA-256 ebfb09a6c4573584f9cba61be7eb97e06bcd00c32ab9e976b59018753b2f4741
+essences-1.0.1.2.2.json
+    из work/dat/1.0.1.2.2 без загрузки, 2026-12-24 09:04 (там — таблицы из установленного клиента: work/dat/tools/steam_tables.py (pathofexile-dat 16.0.1, схема dat-schema от 1797446060, SHA-256 b7b9b258b4eab7631890c5d75814ca0b4b25aaea7470f6549ee0fbad80e0006c); 2026-12-24 08:57); строк: EssenceTargetItemCategories 51, Essences 97, EssenceMods 182; 40758 байт, SHA-256 abe248bb7d12fa7b14b72b1e36b4764fd51c2b91a63df53e8aa128828aab8c52

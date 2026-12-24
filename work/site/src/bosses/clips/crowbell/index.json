@@ -1,6 +1,6 @@
 {
  "format": 1,
- "game": "1.0.0.5",
+ "game": "1.0.1.2.2",
  "bundle": "crowbell",
  "pages": [
   "crowbell",
@@ -134,6 +134,7 @@
      "file": "bell-bell_combo_01",
      "len": 4.0,
      "hits": [
+      0.798,
       1.804
      ]
     }
@@ -166,7 +167,10 @@
      "stance": "rage",
      "file": "rage-enraged_attack_combo_01",
      "len": 2.5,
-     "hits": []
+     "hits": [
+      0.82,
+      1.441
+     ]
     }
    ]
   },

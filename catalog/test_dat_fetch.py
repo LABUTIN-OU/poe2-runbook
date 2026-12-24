@@ -806,6 +806,28 @@ class FetchFlowTest(unittest.TestCase):
         note = (self.proj / 'catalog' / 'sources' / '9.9.9.1' / 'dat' / 'SOURCE.txt').read_text(encoding='utf-8')
         self.assertIn('принято вручную (--accept-width): Characters, WorldAreas', note)
 
+    def test_a_width_checked_before_does_not_stop_the_export(self):
+        """Схема отстаёт у таблицы, чья ширина строки проверена раньше (MapPins: width в dat-export.json), — выгрузка идёт, а
+        запись называет обе ширины. Ширина стала другой — отказ, как у любой таблицы: столбцы могли сдвинуться."""
+        width = next(t['width'] for t in SPEC['tables'] if t['name'] == 'MapPins')
+        code, out = self.run_main(self.args(), wide={'MapPins': width + 8})
+        self.assertEqual(code, refresh.NOT_YET, out)
+        self.assertIn('MapPins: в файле %d байт в строке, по схеме 16' % (width + 8), out)
+        code, out = self.run_main(self.args(), wide={'MapPins': width, 'Characters': 24})
+        self.assertEqual(code, refresh.NOT_YET, out)                       # у другой таблицы ширина не проверена
+        self.assertIn('--accept-width Characters', out)
+        self.assertNotIn('MapPins: в файле', out)
+        code, out = self.run_main(self.args(), wide={'MapPins': width})
+        self.assertEqual(code, refresh.OK, out)
+        dest = self.proj / 'catalog' / 'sources' / '9.9.9.1' / 'dat'
+        n = len(SPEC['tables'])
+        said = ('у %d из %d таблиц; проверено раньше (dat-export.json, width): MapPins — в файле %d байт, по схеме 16'
+                % (n - 1, n, width))
+        self.assertIn('совпала с файлом игры ' + said, (dest / 'SOURCE.txt').read_text(encoding='utf-8'))
+        self.assertIn('ширина строк: совпала ' + said, out)
+        packed = json.loads(gzip.decompress((dest / 'MapPins.json.gz').read_bytes()).decode('utf-8'))
+        self.assertEqual((sorted(packed['columns']['Name']), packed['rows']), (['en', 'ru', 'tr'], 10))
+
     def test_broken_tables_leave_dest_untouched(self):
         dest = self.proj / 'catalog' / 'sources' / '9.9.9.1' / 'dat'
         real = table_rows

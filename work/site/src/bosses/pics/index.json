@@ -1,6 +1,6 @@
 {
- "set": "1.0.0.5",
- "game": "1.0.0.5",
+ "set": "1.0.1.2.2",
+ "game": "1.0.1.2.2",
  "sizes": [
   "360",
   "112"
@@ -411,6 +411,9 @@
   ],
   "sandstrider": [
    "sandstrider"
+  ],
+  "ravaging-blightfiend": [
+   "ravaging-blightfiend"
   ],
   "karash": [
    "karash"

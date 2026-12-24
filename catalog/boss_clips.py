@@ -43,8 +43,8 @@
    1,5 роста общей стойки между leave_ground и hit_ground (дальности в файлах нет — условно).
 4. Камера — одна на связку: держит 97 % кадров всех ударов всех стоек (образец — каждый 3-й кадр каждой петли без
    перемещения, каждая 6-я вершина); снимок — Blender (catalog/boss_clips_blend.py) по 60 кадров, перед каждым
-   запуском — идёт ли игра: идёт — 2 потока, нет — 12. Ролики — ffmpeg: AV1 (libsvtav1 -preset 5 -crf 30) и H.264
-   (libx264 -preset slow -crf 20), фон рамки впечатан, как его рисует браузер.
+   запуском — идёт ли игра: идёт — 2 потока, нет — 12. Ролики — ffmpeg: AV1 и H.264 (настройки — AV1, AV1_MORE, H264),
+   фон рамки впечатан, как его рисует браузер.
 5. Проверки (правила, не имена) — петли нет, причина в отчёте и в manifest.json: анимации нет в скелете или поза не
    прочиталась, часть модели не собралась или встала в стороне от тела, вершины улетели, части меняются по ходу петли,
    фигура пустая или тёмная, петля короче 0,3 с. Лучше без петли, чем неверная; удар, у которого не осталось ни одной
@@ -86,7 +86,8 @@ import game_files  # noqa: E402
 
 Refused = boss_model.Refused
 FORMAT = 1                  # формат index.json (договор)
-RECIPE = 1                  # вид петли (прогон пробы out-v3); другой номер — каждая петля переснимается
+RECIPE = 2                  # вид петли; другой номер — каждая петля переснимается. 1 — прогон пробы out-v3; 2 — в
+                            # ролике каждый снятый кадр (на 1 каждый шестой повторялся), 64 пробы на точку
 FPS = 30                    # кадров в секунду: ключи анимаций игры — номера кадров при 30 к/с
 SIDE = 480                  # сторона ролика
 PITCH, YAW = 40.0, 200.0    # камера: наклон сверху и поворот, градусы
@@ -100,11 +101,21 @@ LEAP_SHARE = 1.5            # наскок: дальность — стольк�
 TRAIL_SEG = 0.1             # сколько живёт кусок следа, с (segment_duration слоя дуги в .trl игры)
 TRAIL_SUB = 8               # выборок следа на кадр
 TRAIL_ACROSS = 7            # точек поперёк ленты (между костями группы — по ломаной)
+TRAIL_FINE = 25             # … у следа с текстурой игры: по столбцам её рисунка
 TRAIL_ALPHA = ([0.0, 0.143, 0.286, 0.429, 0.571, 0.714, 1.0], [0.18, 1.0, 0.42, 0.23, 0.16, 0.1, 0.0])  # color_a дуги
 HIT_NAMES = ('contact', 'smash', 'hit_ground')  # события попадания (и всё, что начинается с geotrigger)
 HIT_MERGE = 0.15            # попадания ближе — одно, с
+WINDOW = 0.1                # попадание удара в упор — середина его окна урона, но не позже стольких секунд от начала
+UNDER = '_under'            # звено цепочки правила: тело уходит под пол и едет под ним
+SINK, HIDE = 0.3, 0.5       # … столько секунд уходит и столько его не видно
+CLOSE = 10                  # отрезок правила замыкается в петлю: столько последних кадров поза переходит в начало
+AFTER = 100000.0            # время ключей этого перехода в дорожках анимации (после всех её кадров)
+SUNK = 0.05                 # общая стойка ниже пола больше чем на такую долю роста — босс стоит в земле
+DIVE = 0.25                 # … или петля уходит под пол глубже такой доли роста — ныряет
+GROUND = 1                  # как снято то, что под полом (его не видно); другой номер — такие петли переснимаются
 MIN_LEN = 0.3               # петля короче — не петля, с
 REF_STEP, REF_VERTS = 3, 6  # образец камеры: каждый 3-й кадр петли, каждая 6-я вершина
+REF_SEEN = 40               # … у петли с полом кадр в счёт, когда над полом столько её вершин
 HALF = math.tan(math.atan(18.0 / 50.0))     # полуширина кадра на единицу глубины (объектив 50 мм, кадр 36 мм)
 X_IN, Y_TOP, Y_BOT = 0.92, 0.94, 0.94       # поля кадра: доля полукадра по сторонам, сверху, снизу
 SHARE = 97                  # камера держит столько процентов кадров всех ударов (вершина наскока может коснуться края)
@@ -116,8 +127,16 @@ LANGS = ('ru', 'en', 'de', 'es', 'fr', 'pt', 'ja', 'ko', 'th', 'tr')     # яз�
 SECTIONS = ['act1', 'act2', 'act3', 'act4', 'interlude', 'act5', 'act6', 'maps', 'pinnacle']   # порядок страниц связки
 GENERIC_WORDS = {'ga', 'gs', 'eaa', 'trigger', 'tc', 'dtt', 'melee'}    # слова Id частей, которые ничего не называют
 SKIP_EVENT_TYPES = ('SoundEventType', 'HapticEventType', 'FadeFloat', 'TimelineParameterEventType', 'PoiseEventType')
-AV1 = ['-c:v', 'libsvtav1', '-preset', '5', '-crf', '30', '-g', '300']
-H264 = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '20']
+AV1 = ['-c:v', 'libsvtav1', '-preset', '2', '-crf', '24', '-g', '300']
+AV1_MORE = 'enable-variance-boost=1:tune=0'      # иначе сжатие замыливает то, из чего состоят эффекты: брызги, лучи, пыль на тёмном
+H264 = ['-c:v', 'libx264', '-preset', 'veryslow', '-tune', 'film', '-crf', '18']
+# цвета названы в самом ролике: без этого браузер читает AV1 по другой таблице, чем он записан, и красное светлеет
+# Оси игры левые: z вниз, а правая рука модели лицом к −y — со стороны −x. Blender и эффекты считают в правых, поэтому всё в папке
+# работы (кадры тела, кадры с эффектами, check-*.png) — зеркальное; лицом его поворачивает сжатие. С записью боя сверять ролик
+MIRROR = 'hflip'
+COLOR = (MIRROR + ',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,'
+         'setparams=colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1:range=tv')
+CODING = {'av1': ' '.join(AV1[1:] + [AV1_MORE]), 'h264': ' '.join(H264[1:]), 'color': COLOR}      # в manifest.json: сжато иначе — ролики заново
 FILES = {'av1': '{file}.av1.mp4', 'h264': '{file}.h264.mp4'}
 RULES = HERE / 'clips-rules'
 SET_ROOT = ROOT / 'work' / 'bestiary' / 'boss-clips'
@@ -154,7 +173,7 @@ class Game:
     """Файлы игры (game_files.Files или такой же объект с get / text / image / oodle), таблицы клиента и расчёт сайта."""
 
     def __init__(self, files, dat, calc):
-        self.files = files
+        self.files, self.dat, self.calc_file = files, dat, calc
         self.tables = boss_pics.Tables(dat)
         self.mv = self.tables.mv
         body = json.loads(Path(calc).read_text(encoding='utf-8'))
@@ -174,8 +193,32 @@ class Game:
         return self._t['ge']
 
 
+def as_text(raw):
+    """Текст файла игры: UTF-16 (с меткой или без) или UTF-8."""
+    if raw[:2] == b'\xff\xfe':
+        return raw[2:].decode('utf-16-le')
+    if len(raw) > 1 and raw[1] == 0:
+        return raw.decode('utf-16-le')
+    return (raw[3:] if raw[:3] == b'\xef\xbb\xbf' else raw).decode('utf-8')
+
+
+def dust_in(text):
+    """Цвет пыли в настройках зоны (.env) или None."""
+    try:
+        dust = (json.loads(text[text.index('{'):]).get('area') or {}).get('dust_color')
+    except ValueError:
+        return None
+    return [float(x) for x in dust] if dust else None
+
+
+def print_of(path, data):
+    """Отпечаток файла игры — sha256 его байтов. Из настроек зоны (.env) петли берут один цвет пыли — в отпечатке только он: свет,
+    туман и звуки зон патчи правят часто (1.0.1 — Кровавый лес), а петля от этого та же."""
+    return sha(canon(dust_in(as_text(data)))) if path.lower().endswith('.env') else sha(data)
+
+
 class Recorder:
-    """Файлы игры с записью прочитанного: {путь: sha256 байтов} — отпечаток петли для пересборки. shared — общий кэш
+    """Файлы игры с записью прочитанного: {путь: отпечаток (print_of)} — отпечаток петли для пересборки. shared — общий кэш
     отпечатков (и байтов скелетов и .ao) между петлями; touch — записать файл, уже прочитанный раньше (кэш скелетов)."""
 
     KEEP = ('.ast', '.ao')
@@ -192,7 +235,7 @@ class Recorder:
         data = self.files.get(path, high_first)
         key = (path, high_first)
         if key not in self.shared['sha']:
-            self.shared['sha'][key] = sha(data)
+            self.shared['sha'][key] = print_of(path, data)
             if path.lower().endswith(self.KEEP):
                 self.shared['raw'][path] = data
         self.read[path] = self.shared['sha'][key]
@@ -206,27 +249,24 @@ class Recorder:
             self.get(path)
 
     def text(self, path):
-        raw = self.get(path)
-        if raw[:2] == b'\xff\xfe':
-            return raw[2:].decode('utf-16-le')
-        if len(raw) > 1 and raw[1] == 0:
-            return raw.decode('utf-16-le')
-        if raw[:3] == b'\xef\xbb\xbf':
-            raw = raw[3:]
-        return raw.decode('utf-8')
+        return as_text(self.get(path))
 
-    def image(self, path):
+    def dds(self, path):
+        """Текстура байтами: полная, а нет её — малая из заголовка (как Files.dds)."""
         try:
             raw = self.get(path, high_first=True)
             if raw[:4] == b'DDS ':
-                return game_files.open_dds(raw)
+                return raw
         except KeyError:
             pass
         raw = self.get(path + '.header')
         at = raw.find(b'DDS ')
         if at < 0:
             raise KeyError(path)
-        return game_files.open_dds(raw[at:])
+        return raw[at:]
+
+    def image(self, path):
+        return game_files.open_dds(self.dds(path))
 
     def touch_image(self, path):
         """Прочитать текстуру, как image, но без разбора картинки — только запись в отпечаток."""
@@ -339,9 +379,18 @@ def word_in(word, piece):
 
 
 def load_rules(name, folder=RULES):
-    """Правило связки (catalog/clips-rules/<связка>.json) или {} — правила нет."""
+    """Правило связки (catalog/clips-rules/<связка>.json) или {} — правила нет. like — связка с тем же скелетом и теми же
+    ударами: чего в этом правиле нет, берётся из её правила, кроме accepted (принимают каждую связку отдельно)."""
     p = Path(folder) / ('%s.json' % name)
-    return json.loads(p.read_text(encoding='utf-8')) if p.is_file() else {}
+    if not p.is_file():
+        return {}
+    rules = json.loads(p.read_text(encoding='utf-8'))
+    if rules.get('like'):
+        base = json.loads((Path(folder) / ('%s.json' % rules['like'])).read_text(encoding='utf-8'))
+        if base.get('like'):
+            raise Refused('правило %s берётся из %s, а оно само — из %s' % (name, rules['like'], base['like']))
+        rules = dict({k: v for k, v in base.items() if k != 'accepted'}, **rules)
+    return rules
 
 
 def stances_of(rules):
@@ -357,6 +406,31 @@ def stances_of(rules):
     return st
 
 
+def hit_fixes(rules, stances):
+    """Поправки правила по ударам: {ключ удара: {clips: [[звено цепочки, …], …], stance, events: [имена событий],
+    after: секунды}}. clips — петли удара вместо действий его частей: имя анимации, отрезка игры (view_of) или отрезка
+    правила (parts) либо цепочка имён; звено «_under» — тело уходит под пол и едет под ним. Отрезок правила в конце
+    цепочки — хвост: босс уже в покое, а его удар на полу ещё бьёт; конец хвоста переходит в начало петли. events —
+    какие события анимаций считать попаданиями этого удара (у двух ударов может быть одна петля и разные мгновения),
+    after — через сколько секунд после них он достаёт (объект на полу бьёт не сразу)."""
+    keys = {s['key'] for s in stances}
+    plain = next(s['key'] for s in stances if not s.get('word'))
+    out = {}
+    for key, fix in (rules.get('hits') or {}).items():
+        unknown = set(fix) - {'clips', 'stance', 'events', 'after', 'why'}
+        if unknown:
+            raise Refused('правило: у удара %s неизвестные поля %s' % (key, ', '.join(sorted(unknown))))
+        if 'after' in fix and not (fix.get('events') and float(fix['after']) > 0):
+            raise Refused('правило: у удара %s after — секунды после его events' % key)
+        if fix.get('stance', plain) not in keys:
+            raise Refused('правило: у удара %s нет такой стойки — %s' % (key, fix['stance']))
+        clips = [[c] if isinstance(c, str) else list(c) for c in fix.get('clips') or []]
+        if any(not c or UNDER in (c[0], c[-1]) for c in clips):
+            raise Refused('правило: цепочка удара %s должна начинаться и кончаться анимацией' % key)
+        out[key] = {'clips': clips, 'stance': fix.get('stance', plain), 'events': fix.get('events'), 'after': fix.get('after')}
+    return out
+
+
 def stance_by_word(piece, stances):
     for s in stances:
         if s.get('word') and word_in(s['word'], piece):
@@ -364,32 +438,55 @@ def stance_by_word(piece, stances):
     return None
 
 
-def plan_variety(game, vid, attacks, stances):
+def moving(game, pieces, acts):
+    """Части удара, которые двигают тело: [(часть, действие)] — у части есть действие, и оно есть в файле действий.
+    Часть с «Trigger» в Id запускает другая часть, само тело её не играет: она в счёт, только если других нет."""
+    an = game.table('Animation')
+    out = []
+    for p in pieces:
+        g = game.ge.get(p)
+        if g and g.get('Animation') is not None and acts.get(an[g['Animation']]['Id']):
+            out.append((p, an[g['Animation']]['Id']))
+    return [x for x in out if 'Trigger' not in x[0]] or out
+
+
+def swings(game, piece):
+    """Бьёт ли часть в упор (умение melee): урон такой части идёт по окнам melee_data её анимации. У остальных
+    (по области, рывок, прыжок, снаряды) — по событиям contact, smash, geotrigger."""
+    g = game.ge.get(piece) or {}
+    return g.get('ActiveSkill') is not None and game.table('ActiveSkills')[g['ActiveSkill']].get('Id') == 'melee'
+
+
+def plan_variety(game, vid, attacks, stances, fixes=None):
     """Разбор ударов одной разновидности -> (петли {ключ: петля}, удары без своего движения [ключ удара], отказы
     [(ключ удара, часть, почему)], текст файла действий). Петля: {key, stance, act, seq: [[анимация, повторы]],
     action, effect, hits: [ключи ударов]}. Удар без петель, у которого часть не разобралась (отказ), — не «без своего
-    движения»: в index.json ему записи нет (связка остаётся без index.json, причина — отказ)."""
+    движения»: в index.json ему записи нет (связка остаётся без index.json, причина — отказ). fixes — поправки правила
+    (hit_fixes): удар с clips берёт петли из них."""
     v = game.mv[vid]
     act_path = (v.get('ACTFiles') or [None])[0]
     if not act_path:
         raise Refused('у разновидности %s нет файла действий (ACTFiles)' % vid)
     text = game.files.text(act_path)
     acts = parse_act(text)
-    ge, an = game.ge, game.table('Animation')
     by_block = {s['act']: s for s in stances}
     plain = next(s for s in stances if not s.get('word'))
     loops, silent, refused = {}, [], []
     for a in attacks:
         got = False
         bad = len(refused)
-        for p in a['pieces']:
-            g = ge.get(p)
-            if not g or g.get('Animation') is None:
-                continue                      # часть без действия: запускающая, в области, по земле — тело не двигает
-            action = an[g['Animation']]['Id']
-            rows = acts.get(action) or {}
-            if not rows:
-                continue                      # действия нет в файле действий: тело его не играет
+        fix = (fixes or {}).get(a['key']) or {}
+        for chain in fix.get('clips') or []:
+            st = next(s for s in stances if s['key'] == fix['stance'])
+            key = '%s-%s' % (st['key'], '-'.join(c for c in chain if c != UNDER))
+            lp = loops.setdefault(key, {'key': key, 'stance': st['key'], 'act': st['act'], 'seq': [[c, 1] for c in chain],
+                                        'action': None, 'effect': None, 'hits': [], 'melee': False})
+            if a['key'] not in lp['hits']:
+                lp['hits'].append(a['key'])
+            lp['melee'] |= any(swings(game, p) for p in a['pieces'])
+            got = True
+        for p, action in [] if got else moving(game, a['pieces'], acts):
+            rows = acts[action]
             st = stance_by_word(p, stances)
             if st is not None:
                 block = st['act'] if st['act'] in rows else ('common' if 'common' in rows else None)
@@ -427,9 +524,10 @@ def plan_variety(game, vid, attacks, stances):
                         seq.append([got_row[0].split(',')[0].strip(), rep])
             key = '%s-%s' % (st['key'], clip)
             lp = loops.setdefault(key, {'key': key, 'stance': st['key'], 'act': block, 'seq': seq, 'action': action,
-                                        'effect': eff, 'hits': []})
+                                        'effect': eff, 'hits': [], 'melee': False})
             if a['key'] not in lp['hits']:
                 lp['hits'].append(a['key'])
+            lp['melee'] |= swings(game, p)
             got = True
         if not got and len(refused) == bad:
             silent.append(a['key'])
@@ -504,6 +602,7 @@ def plan_bundle(game, name, pages, rules):
     те же части (pieces) в расчёте и тот же разбор (те же петли или «без своего движения»); вещи стоек, броня, оружие и
     бег (у разбега) — одни на всех страницах. Иначе связку не собрать честно — Refused с причиной."""
     stances = stances_of(rules)
+    fixes = hit_fixes(rules, stances)
     if not pages:
         raise Refused('у связки нет страниц')
     union, first_page = [], {}
@@ -517,6 +616,9 @@ def plan_bundle(game, name, pages, rules):
             if sorted(was['pieces']) != sorted(a['pieces']):
                 raise Refused('ключ %s на страницах %s и %s — разные части (pieces): общий ключ должен значить одно и '
                               'то же' % (a['key'], first_page[a['key']], p))
+    extra = set(fixes) - set(first_page)
+    if extra:
+        raise Refused('правило: ударов %s у связки нет' % ', '.join(sorted(extra)))
     pages_plan, vids = [], []
     for p in pages:
         attacks = game.calc[p]['attacks']
@@ -524,7 +626,7 @@ def plan_bundle(game, name, pages, rules):
         if len(mons) != 1 or mons[0] not in game.mv:
             raise Refused('удары страницы %s — у %d монстров: связка петель — одна модель одного монстра' % (p, len(mons)))
         vids.append(mons[0])
-        loops, silent, refused, text = plan_variety(game, mons[0], attacks, stances)
+        loops, silent, refused, text = plan_variety(game, mons[0], attacks, stances, fixes)
         attach = {}
         for s in stances:
             if s.get('state'):
@@ -554,6 +656,7 @@ def plan_bundle(game, name, pages, rules):
                 raise Refused('петля %s на страницах связки разная' % k)
             loops.setdefault(k, dict(lp, hits=[]))
             loops[k]['hits'] += [h for h in lp['hits'] if h not in loops[k]['hits']]
+            loops[k]['melee'] |= lp['melee']
         silent += [h for h in pp['silent'] if h not in silent]
         refused += [r for r in pp['refused'] if r not in refused]
     charge = charge_speed(game, first['text'], union)
@@ -568,9 +671,57 @@ def plan_bundle(game, name, pages, rules):
         lp['attach'] = [list(x) for x in first['attach'].get(lp['stance'], [])]
         ordered.append(lp)
     skin, weapons = first['gear']
+    signs = {}
+    for event, clip in sorted((e, c) for e, c in plays_of(game.files, game.mv[first['vid']]) if c):
+        signs.setdefault(clip, []).append(event)
+    more = {}                                     # новые поля — только у связок, где они есть: прежние не переснимать
+    if rules.get('size'):
+        sizes = {float(game.mv[v].get('ModelSizeMultiplier') or 100) / 100.0 for v in vids}
+        if len(sizes) > 1:
+            raise Refused('рост (ModelSizeMultiplier) у страниц связки разный: %s' % ', '.join('%.2f' % x for x in sorted(sizes)))
+        more['size'] = sizes.pop()
+    holds = holds_of(rules)
+    if holds:
+        more['holds'] = holds
+    late = {k: float(v['after']) for k, v in fixes.items() if v.get('after')}
+    if late:
+        more['late'] = late
     return {'name': name, 'pages': list(pages), 'vids': vids, 'variety': game.mv[first['vid']], 'stances': stances,
             'loops': ordered, 'silent_keys': sorted(silent), 'refused': refused, 'attacks': union,
-            'act_text': first['text'], 'skin': skin, 'weapons': [list(x) for x in weapons], 'charge': charge}
+            'act_text': first['text'], 'skin': skin, 'weapons': [list(x) for x in weapons], 'charge': charge,
+            'parts': {k: list(v) for k, v in (rules.get('parts') or {}).items()},
+            'marks': {k: list(v['events']) for k, v in fixes.items() if v.get('events')},
+            'share': rules.get('share', SHARE), 'zones': rules.get('zones') or {}, 'trail': trail_look(rules), 'signs': signs,
+            'ribbons': bool(rules.get('effects')) and not rules.get('trail'), **more}      # следы рисуют эффекты по их файлам, а не съёмка
+
+
+def holds_of(rules):
+    """Места ударов из effects.places, которые обязан видеть кадр (hold — радиус на полу): [[x, y, радиус]] от босса, вперёд — −y."""
+    places = (rules.get('effects') or {}).get('places') or {}
+    return [[float(x[0]), float(x[1]), float(p['hold'])] for _n, p in sorted(places.items()) if p.get('hold') for x in p['at']]
+
+
+def trail_look(rules):
+    """Вид следов связки из правила: trail {mask — текстура следа из .trl игры (вдоль — возраст куска, поперёк — ширина
+    ленты), power — степень (Alpha Power материала), color — цвет 0…1, strength — непрозрачность}; нет поля — общий
+    светлый след (ворона)."""
+    t = rules.get('trail')
+    if t is None:
+        return None
+    unknown = set(t) - {'mask', 'power', 'color', 'strength', 'why'}
+    if unknown or not t.get('mask') or len(t.get('color') or ()) != 3:
+        raise Refused('правило: trail — нужны mask и color из трёх чисел%s' % (
+            ', а поля %s неизвестны' % ', '.join(sorted(unknown)) if unknown else ''))
+    return {'mask': t['mask'], 'power': float(t.get('power', 1.0)), 'color': [float(x) for x in t['color']],
+            'strength': float(t.get('strength', 0.75))}
+
+
+def trail_of(plan, body, loop):
+    """Вид следов этой петли: правило связки, если в её анимациях есть следы, иначе None."""
+    if not plan.get('trail'):
+        return None
+    clips = [c for c, _r in loop['seq'] if c != UNDER]
+    return plan['trail'] if any(e.get('type') == 'TrailsEffectEventType' for c in clips for e in body.events(c)) else None
 
 
 # ---------- события анимаций тела (.ao)
@@ -595,6 +746,112 @@ def bone_groups(text):
     return {g: names.split() for g, names in re.findall(r'bone_group = "(\S+) (?:true|false) ([^"]+)"', text)}
 
 
+def ao_chain(files, path, seen=None):
+    """Тексты .ao от дальнего предка до самого файла (extends): события, отрезки и группы костей предка — тоже его."""
+    seen = set() if seen is None else seen
+    if path.lower() in seen:
+        return []
+    seen.add(path.lower())
+    try:
+        text = files.text(path)
+    except KeyError:
+        return []
+    out = []
+    for base in re.findall(r'^\s*extends\s+"([^"]+)"', re.sub(r"'\[.*?\]'", "''", text, flags=re.S), re.M):
+        if base.lower() not in ('metadata/parent', 'metadata/fmtparent', 'nothing'):
+            out += ao_chain(files, base if base.lower().endswith('.ao') else base + '.ao', seen)
+    return out + [text]
+
+
+def ao_views(text):
+    """Отрезки анимаций .ao (view_of): {имя: (анимация, с, по | None — мс, {типы событий, которых у отрезка нет})}."""
+    out = {}
+    flat = re.sub(r"'\[.*?\]'", "''", text, flags=re.S)
+    for m in re.finditer(r'view_of\s*=\s*"([^"]+)"((?:\s*view_(?!of\b)\w+\s*=\s*(?:"[^"]*"|[^\s"]+))*)', flat):
+        props = {}
+        for k, v in re.findall(r'view_(\w+)\s*=\s*("[^"]*"|[^\s"]+)', m.group(2)):
+            props.setdefault(k, []).append(v.strip('"'))
+        if props.get('name'):
+            out[props['name'][0]] = (m.group(1), float((props.get('begin') or [0])[0]),
+                                     float(props['end'][0]) if props.get('end') else None,
+                                     {x if x.endswith('Type') else x + 'Type' for x in props.get('exclude_event') or []})
+    return out
+
+
+def ao_melee(text):
+    """Окна урона ударов в упор (melee_data → damage_patterns → key_frames): {анимация: [(начало, конец) — доли её
+    длины]}. Урон идёт от первого ключа (область ещё пустая) до последнего (вся)."""
+    out = {}
+    for m in re.finditer(r"animations\s*=\s*'(\[.*?\])'", text, re.S):
+        try:
+            arr = json.loads(m.group(1))
+        except ValueError:
+            continue
+        for a in arr:
+            for p in ((a.get('melee_data') or {}).get('damage_patterns') or []) if isinstance(a, dict) else []:
+                if p.get('key_frames'):
+                    out.setdefault(a.get('name'), []).append((float(p['key_frames'][0][0]), float(p['key_frames'][-1][0])))
+    return out
+
+
+class Body:
+    """Анимации тела связки с тем, что наследует его .ao: события, окна урона, группы костей и отрезки — view_of игры и
+    parts правила ({имя: [анимация или отрезок, с, по | null] — секунды}). Имя в цепочке петли — анимация скелета,
+    отрезок или «_under»."""
+
+    def __init__(self, files, ao, parts=None):
+        self.raw, self.melee, self.groups, self.views = {}, {}, {}, {}
+        for text in ao_chain(files, ao):
+            for clip, evs in ao_events(text).items():
+                have = self.raw.setdefault(clip, [])
+                have += [e for e in evs if e not in have] if have else evs
+            for clip, w in ao_melee(text).items():
+                have = self.melee.setdefault(clip, [])
+                have += [x for x in w if x not in have]
+            self.groups.update(bone_groups(text))
+            for name, (clip, t0, t1, skip) in ao_views(text).items():
+                self.views[name] = (clip, t0 * FPS / 1000.0, None if t1 is None else t1 * FPS / 1000.0, skip)
+        self.parts = {}
+        for name, (clip, t0, t1) in (parts or {}).items():
+            base, shift, end, skip = self.views.get(clip) or (clip, 0.0, None, set())
+            self.views[name] = (base, shift + (t0 or 0.0) * FPS, end if t1 is None else shift + t1 * FPS, skip)
+            self.parts[name] = [clip, t0, t1]
+
+    def span(self, clip):
+        """Имя -> (анимация скелета, с кадра, по кадр | None — до конца)."""
+        return self.views[clip][:3] if clip in self.views else (clip, 0.0, None)
+
+    def names(self, seq):
+        """Имена цепочки и анимации скелета, из которых они взяты (для отпечатка .ao)."""
+        clips = {c for c, _r in seq if c != UNDER}
+        return clips | {self.span(c)[0] for c in clips}
+
+    def events(self, clip):
+        """События имени, время — от его начала, с: у отрезка — события его анимации в его окне (без исключённых типов)
+        и свои."""
+        if clip not in self.views:
+            return self.raw.get(clip, [])
+        base, a, b, skip = self.views[clip]
+        lo, hi = a / FPS, float('inf') if b is None else b / FPS
+        out = []
+        for e in self.raw.get(base, []):
+            t = float(e.get('time', 0.0))
+            if e.get('type') in skip or not lo <= t < hi:
+                continue
+            e = dict(e, time=t - lo)
+            if 'end_time' in e:
+                e['end_time'] = min(float(e['end_time']), hi) - lo
+            out.append(e)
+        return out + [e for e in self.raw.get(clip, []) if e.get('type') not in skip]
+
+    def windows(self, clip, full):
+        """Мгновения попадания ударов в упор от начала имени, с: середина окна урона, но не позже WINDOW от его начала.
+        full — длина анимации скелета в кадрах."""
+        base, a, b = self.span(clip)
+        ts = [t0 * full / FPS + min((t1 - t0) * full / FPS / 2, WINDOW) for t0, t1 in self.melee.get(base, [])]
+        return [round(t - a / FPS, 3) for t in ts if a / FPS <= t and (b is None or t < b / FPS)]
+
+
 def is_hit(name):
     return name in HIT_NAMES or name.startswith('geotrigger')
 
@@ -611,29 +868,35 @@ def frame_list(lengths, seq):
     return out
 
 
-def hit_moments(seq, lengths, events):
+def hit_moments(seq, lengths, events, windows=None, names=None):
     """Моменты попадания от начала петли, с: события попадания каждой анимации цепочки (в её длине), ближе 0,15 с —
-    одно; по три знака."""
+    одно; по три знака. windows — {анимация: [мгновения окон урона]}: окно, у которого рядом (ближе 0,15 с) есть
+    событие попадания, — оно же. names — считать попаданиями только события с этими именами (поправка правила)."""
     out, at = [], 0
     for n, (clip, rep) in enumerate(seq):
         last = n == len(seq) - 1
         for _r in range(rep):
             k = lengths[clip] + (1 if (last and len(seq) > 1) else 0)
+            mine = []
             for e in events.get(clip, []):
                 t = round(float(e.get('time', 0.0)), 3)
-                if is_hit(e.get('name') or '') and t * FPS < k:
-                    out.append(at / FPS + t)
+                name = e.get('name') or ''
+                if (name in names if names else is_hit(name)) and t * FPS < k:
+                    mine.append(t)
+            mine += [t for t in (() if names else (windows or {}).get(clip, []))
+                     if t * FPS < k and all(abs(t - x) >= HIT_MERGE for x in mine)]
+            out += [at / FPS + t for t in mine]
             at += k
     merged = []
     for t in sorted(out):
-        if not merged or t - merged[-1] >= HIT_MERGE:
+        if not merged or t - merged[-1] >= HIT_MERGE - 0.002:      # игра ставит события и ровно через 0,15 с
             merged.append(t)
     return [round(t, 3) for t in merged]
 
 
 class Motion:
     """Перемещение тела в петле: записи MoveEventType анимаций, разбег (скорость бега на анимацию), наскок (отрыв и
-    касание) и рост общей стойки."""
+    касание), рост общей стойки и подкоп (dives — [(с, по)] петли, когда тела нет над полом: ставит выгрузка)."""
 
     def __init__(self, events, charge=None, height=0.0):
         self.moves = {}
@@ -652,10 +915,12 @@ class Motion:
                 self.leaps[clip] = (names['leave_ground'], names['hit_ground'])
         self.charge = charge or {}
         self.height = height
+        self.dives = []
 
     def root_at(self, seg, T):
         """Сдвиг тела (оси Blender) в мгновение T петли: записи перемещения — линейно по своему окну; бег разбега — со
-        скоростью charge; наскок — LEAP_SHARE роста между отрывом и касанием. Вперёд — −y игры (туда смотрит модель)."""
+        скоростью charge; наскок — LEAP_SHARE роста между отрывом и касанием; подкоп — столько же, пока тела не видно
+        (плавно). Вперёд — −y игры (туда смотрит модель)."""
         off = np.zeros(3)
         ends = [s for s, _c in seg[1:]] + [float('inf')]
         for (s0, clip), s1 in zip(seg, ends):
@@ -670,6 +935,9 @@ class Motion:
                 a, b = s0 + span[0], s0 + span[1]
                 k = 1.0 if T >= b else 0.0 if T <= a else (T - a) / (b - a)
                 off += np.array([0.0, -1.0, 0.0]) * LEAP_SHARE * self.height * k
+        for a, b in self.dives:
+            k = 1.0 if T >= b else 0.0 if T <= a else (T - a) / (b - a)
+            off += np.array([0.0, -1.0, 0.0]) * LEAP_SHARE * self.height * (k * k * (3 - 2 * k))
         return off * [1, -1, -1]
 
 
@@ -678,19 +946,23 @@ class Motion:
 def model_tree(reader, ao, seen=None, depth=0, skin_sm=None):
     """Из чего собирается модель .ao (без поз): сетки (у тела с бронёй — сетка брони) и их материалы с цветными
     текстурами, подмены материалов частей, части, которые не рисуются (.ao прячет, сценарий не показывает), навесные
-    вещи (их модели — так же), неподвижная сетка."""
+    вещи (их модели — так же), неподвижная сетка. Имени самого .ao здесь нет: он только обёртка, и одну модель босса
+    акта и босса карт игра держит в двух таких файлах; по имени названа лишь вещь без сетки — свет, частицы (thing)."""
     seen = set() if seen is None else seen
     if ao.lower() in seen:
-        return {'ao': ao, 'loop': True}
+        return {'loop': True}
     seen.add(ao.lower())
     info = reader.ao_info(ao)
     drawn = [skin_sm] if skin_sm else info['skins']
     attach = []
     for bone, obj in info['attach']:
         attach.append([bone, model_tree(reader, obj, seen, depth + 1) if obj.lower().endswith('.ao') else obj])
-    return {'ao': ao, 'skins': [sm_tree(reader, sm) for sm in drawn], 'fixed': info['fixed'],
-            'shape_mats': {k: [m, reader.colour_texture(m)] for k, m in sorted(info['shape_mats'].items())},
-            'hidden': {sm: sorted(reader.hidden_of(info, sm, depth)) for sm in drawn}, 'attach': attach}
+    out = {'skins': [sm_tree(reader, sm) for sm in drawn], 'fixed': info['fixed'],
+           'shape_mats': {k: [m, reader.colour_texture(m)] for k, m in sorted(info['shape_mats'].items())},
+           'hidden': {sm: sorted(reader.hidden_of(info, sm, depth)) for sm in drawn}, 'attach': attach}
+    if not drawn and not info['fixed'] and not attach:
+        out['thing'] = ao.lower()
+    return out
 
 
 def sm_tree(reader, sm):
@@ -723,21 +995,68 @@ def variety_look(game, vid):
     ao = (v.get('AOFiles') or [None])[0]
     reader.shows = reader.script_shows([x for x in [v.get('BaseMonsterTypeIndex') or v.get('Id')]
                                         + list(v.get('InheritsFrom') or []) if x])
-    return {'model': model_tree(reader, ao, skin_sm=armour_of(game, v)) if ao else None,
+    return {'model': model_tree(reader, ao, skin_sm=armour_of(game, v)) if ao else None, 'skeleton': skeleton_of(reader, ao),
             'weapons': [[bone, model_tree(reader, obj, depth=1) if obj.lower().endswith('.ao') else obj]
                         for bone, obj in weapons_of(game, v)],
             'scale': v.get('ModelSizeMultiplier'), 'stance': combat_stance(game.files, v)}
 
 
+def skeleton_of(reader, ao):
+    return (reader.ao_info(ao).get('skeleton') or '').lower() if ao else ''
+
+
+def motions(files, aos, clips):
+    """Отпечаток того, что у моделей aos показывают анимации clips: события (без их номеров и без звука), окна урона,
+    отрезки и кости следов."""
+    out = []
+    for ao in aos:
+        body = Body(files, ao)
+        for clip in sorted(clips):
+            events = [{k: v for k, v in e.items() if k != 'id'} for e in body.events(clip) if e.get('type') not in SKIP_EVENT_TYPES]
+            out.append([clip, list(body.span(clip)), sorted(canon(e) for e in events), body.melee.get(body.span(clip)[0]) or [],
+                        {g: body.groups.get(g) for g in sorted({e.get('bone_group') or '' for e in events})}])
+    return sha(canon(out))
+
+
+def hit_clips(game, slug):
+    """Анимации петель страницы (стойка одна, без правила связки)."""
+    attacks, out = game.calc[slug]['attacks'], set()
+    for vid in dict.fromkeys(a['monster'] for a in attacks):
+        if (game.mv.get(vid) or {}).get('AOFiles'):
+            loops = plan_variety(game, vid, [a for a in attacks if a['monster'] == vid], stances_of({}), {})[0]
+            out |= {c for lp in loops.values() for c, _r in lp['seq'] if c != UNDER}
+    return out
+
+
+def same_model(game, group):
+    """Страницы одного вида {слаг: модели} -> [такие же группы]: файлов .ao у вида несколько — вместе остаются те, у кого
+    анимации ударов показывают одно и то же (у Аурелиана нет красной метки, которая есть у Бенедикта: петли разные)."""
+    if len(set(group.values())) < 2:
+        return [group]
+    clips, own, out = set(), [], {}
+    for slug in group:
+        try:
+            clips |= hit_clips(game, slug)
+        except (Refused, KeyError):
+            own.append(slug)                      # ударов не разобрать — и сравнивать нечего
+    prints = {aos: motions(game.files, aos, clips) for aos in set(group.values())}
+    for slug, aos in group.items():
+        out.setdefault((prints[aos], aos if slug in own else ''), {})[slug] = aos
+    return list(out.values())
+
+
 def bundles(game, log=None):
-    """Связки всех страниц боссов сайта (формат договора): {"game", "models": {связка: {ao, look, pages}},
-    "pages": {слаг: связка}} и страницы без модели. Связка — страницы с одними моделями тела и одним видом
-    (variety_look: модель, материалы, навешенные части, масштаб, стойка в бою); удары связку не делят (договор,
+    """Связки всех страниц боссов сайта (формат договора): {"game", "models": {связка: {ao, look, pages[, kin]}},
+    "pages": {слаг: связка}} и страницы без модели. Связка — страницы с одним видом (variety_look: модель, материалы,
+    навешенные части, масштаб, стойка в бою) и одними движениями ударов (same_model); удары связку не делят (договор,
     поправка ведущей 2026-12-20: у Графа Жеонора акта и карт ударов 24 и 25 — одна связка). look — первые 12 знаков
-    SHA-256 вида. Имя — по файлу модели (основа имени, при совпадении — с папкой; вторая связка той же модели — «-2»),
-    порядок страниц — кампания по актам, карты, вершинные; внутри — по слагу."""
-    looks = {}
-    by_models, no_model = {}, []
+    SHA-256 вида. Имя — по файлу модели первой страницы (основа имени, при совпадении — с папкой; вторая связка той же
+    модели — «-2»), порядок страниц — кампания по актам, карты, вершинные; внутри — по слагу. kin — связки с тем же
+    скелетом и ровно теми же ударами, но другим видом (Гориан — Пожиратель и Анундр): снимают и выпускают их вместе,
+    на сайте они — версии друг друга."""
+    looks, kinds = {}, {}
+    groups, no_model = {}, []
+    reader = boss_model.Reader(game.files)
     keep, game_files.KEEP = game_files.KEEP, max(game_files.KEEP, 64)     # тексты сотен моделей: пакеты не перечитывать
     try:
         for slug, b in game.calc.items():
@@ -761,19 +1080,33 @@ def bundles(game, log=None):
                 if looks[vid] not in descr:
                     descr.append(looks[vid])
             look = sha(canon(sorted(descr)))[:12]
-            by_models.setdefault((tuple(sorted(aos)), look), []).append(slug)
+            groups.setdefault(look, {})[slug] = tuple(sorted(aos))
+            kinds[slug] = canon([sorted({skeleton_of(reader, ao) for ao in aos}), sorted({a['key'] for a in b['attacks']})])
+        found = [(look, g) for look, group in groups.items() for g in same_model(game, group)]
     finally:
         game_files.KEEP = keep
-    models, pages = name_groups(by_models, {s: b.get('section') for s, b in game.calc.items()})
+    models, pages = name_groups(found, {s: b.get('section') for s, b in game.calc.items()})
+    kin_of(models, pages, kinds)
     return {'game': game.version, 'models': models, 'pages': pages}, no_model
 
 
-def name_groups(by_models, sections):
-    """{(модели, вид): [слаги по порядку расчёта]} -> (связки {имя: {ao, look, pages}}, {слаг: имя}). Имя — основа
-    файла модели строчными (знаки — «-»); основа есть у двух разных моделей — с папкой модели; несколько моделей —
-    через «+»; вторая связка той же модели — «-2» (по первому слагу связки). Страницы — по SECTIONS, внутри по слагу."""
+def kin_of(models, pages, kinds):
+    """Вписать kin — родственные связки: у их страниц одно и то же kinds (скелет и набор ударов). Порядок — как у связок."""
+    kin = {}
+    for slug, name in pages.items():
+        kin.setdefault(kinds[slug], set()).add(name)
+    for names in kin.values():
+        for name in names if len(names) > 1 else ():
+            models[name]['kin'] = [n for n in models if n != name and (n in names or n in models[name].get('kin', ()))]
+
+
+def name_groups(groups, sections):
+    """[(вид, {слаг: модели} по порядку расчёта)] -> (связки {имя: {ao, look, pages}}, {слаг: имя}). Имя — основа файла
+    модели первой страницы строчными (знаки — «-»); основа есть у двух разных моделей — с папкой модели; несколько
+    моделей у страницы — через «+»; вторая связка той же модели — «-2» (по первому слагу связки). Страницы — по SECTIONS,
+    внутри по слагу; ao — модели страниц в том же порядке."""
     stems = {}
-    for key in {k for k, _l in by_models}:
+    for key in {aos for _look, group in groups for aos in group.values()}:
         for ao in key:
             s = Path(ao).stem.lower()
             stems[s] = stems.get(s, 0) + 1
@@ -785,14 +1118,14 @@ def name_groups(by_models, sections):
 
     order = {s: i for i, s in enumerate(SECTIONS)}
     models, pages = {}, {}
-    for (key, look), slugs in sorted(by_models.items(), key=lambda kv: kv[1][0]):
-        model = base = '+'.join(name(ao) for ao in key)
+    for look, group in sorted(groups, key=lambda g: next(iter(g[1]))):
+        slugs = sorted(group, key=lambda s: (order.get(sections.get(s), 99), s))
+        model = base = '+'.join(name(ao) for ao in group[slugs[0]])
         n = 2
         while model in models:
             model = '%s-%d' % (base, n)
             n += 1
-        slugs = sorted(slugs, key=lambda s: (order.get(sections.get(s), 99), s))
-        models[model] = {'ao': list(key), 'look': look, 'pages': slugs}
+        models[model] = {'ao': list(dict.fromkeys(ao for s in slugs for ao in group[s])), 'look': look, 'pages': slugs}
         for s in slugs:
             pages[s] = model
     return models, pages
@@ -813,8 +1146,21 @@ def extras(plan, loop):
     return [tuple(x) for x in plan['weapons']] + [tuple(x) for x in loop['attach']]
 
 
-def lengths_of(rd, skeleton, seq):
-    """Длина каждой анимации цепочки в кадрах (последний ключ); анимации нет в скелете или она не 30 к/с — Refused."""
+def lengths_of(rd, skeleton, seq, body=None):
+    """Длина каждого звена цепочки в кадрах: анимация — её последний ключ, отрезок (body) — его часть, «_under» — SINK и
+    HIDE; анимации нет в скелете или она не 30 к/с — Refused."""
+    if body is not None:
+        full = lengths_of(rd, skeleton, [[body.span(c)[0], r] for c, r in seq if c != UNDER])
+        out = {}
+        for clip, _r in seq:
+            if clip == UNDER:
+                out[clip] = int(round((SINK + HIDE) * FPS))
+                continue
+            base, a, b = body.span(clip)
+            out[clip] = int(round(min(full[base] if b is None else b, full[base]) - a))
+            if out[clip] < 1:
+                raise Refused('отрезок %s пустой: %s с кадра %.1f, а кадров %d' % (clip, base, a, full[base]))
+        return out
     sk0 = rd.skeleton(skeleton)
     names = {x['name']: x for x in sk0['anims']}
     out = {}
@@ -831,34 +1177,64 @@ def lengths_of(rd, skeleton, seq):
     return out
 
 
+def body_of(files, plan):
+    return Body(files, plan['variety']['AOFiles'][0], plan.get('parts'))
+
+
 def stance_height(game, plan, shared):
-    """Рост общей стойки (Idle общего блока, без вещей стоек): от 0,5-й до 99,5-й доли высот вершин — мера наскока."""
+    """Рост общей стойки над полом — мера наскока и подкопа."""
+    lo, hi = stance_box(game, plan, shared)
+    return hi if sunk(lo, hi) else hi - lo
+
+
+def sunk(lo, hi):
+    """Стоит ли босс в земле: общая стойка уходит ниже пола больше чем на долю SUNK её роста."""
+    return hi > 0 and lo < -SUNK * (hi - lo)
+
+
+def stance_box(game, plan, shared):
+    """Низ и верх общей стойки (Idle общего блока, без вещей стоек): 0,5-я и 99,5-я доли высот вершин."""
     acts = parse_act(plan['act_text'])
     idle = ((acts.get('Idle') or {}).get('common') or (None, None))[0]
     if not idle:
-        return 0.0
+        return 0.0, 0.0
     _rec, rd = reader_for(game, plan, shared)
     ao = plan['variety']['AOFiles'][0]
     with smooth_keys(shared.setdefault('smd', {})):
         parts = rd.parts_of(ao, idle.split(',')[0].strip(), 0.0, skin_sm=plan['skin'],
                             extra=[tuple(x) for x in plan['weapons']])
     if not parts:
-        return 0.0
-    pos = np.concatenate([p['pos'][np.unique(p['faces'])] for p in parts]) * [1, -1, -1]
-    return float(np.percentile(pos[:, 2], 99.5) - np.percentile(pos[:, 2], 0.5))
+        return 0.0, 0.0
+    pos = np.concatenate([p['pos'][np.unique(p['faces'])] for p in parts]) * [1, -1, -1] * plan.get('size', 1.0)
+    return float(np.percentile(pos[:, 2], 0.5)), float(np.percentile(pos[:, 2], 99.5))
 
 
-def loop_plan(plan, loop, height):
-    """Разбор петли для отпечатка: всё, что решает её вид, кроме файлов игры."""
+def loop_plan(plan, loop, height, trail=None, effects=None):
+    """Разбор петли для отпечатка: всё, что решает её вид, кроме файлов игры. effects — эффекты удара (boss_fx.facts)."""
     clips = {c for c, _r in loop['seq']}
     acts = parse_act(plan['act_text'])
     run = (acts.get('Charge') or {})
     runs = {r[0].split(',')[0].strip() for r in run.values()}
-    return {'recipe': RECIPE, 'side': SIDE, 'fps': FPS, 'pitch': PITCH, 'yaw': YAW, 'light': LIGHT,
-            'options': list(OPTIONS), 'stance': loop['stance'], 'act': loop['act'], 'seq': loop['seq'],
-            'attach': loop['attach'], 'skin': plan['skin'], 'weapons': plan['weapons'],
-            'charge': round(plan['charge'], 3) if clips & runs else None,
-            'height': round(height, 1), 'leap': LEAP_SHARE}
+    out = {'recipe': RECIPE, 'side': SIDE, 'fps': FPS, 'pitch': PITCH, 'yaw': YAW, 'light': LIGHT,
+           'options': list(OPTIONS), 'stance': loop['stance'], 'act': loop['act'], 'seq': loop['seq'],
+           'attach': loop['attach'], 'skin': plan['skin'], 'weapons': plan['weapons'],
+           'charge': round(plan['charge'], 3) if clips & runs else None,
+           'height': round(height, 1), 'leap': LEAP_SHARE}
+    parts = {c: plan['parts'][c] for c in sorted(clips) if c in (plan.get('parts') or {})}
+    if parts:                                     # новые поля — только у петель, где они есть: прежние не переснимать
+        out.update(parts=parts, close=CLOSE)
+    if plan.get('size'):
+        out['size'] = plan['size']
+    if UNDER in clips:
+        out['under'] = [SINK, HIDE]
+    signs = {c: plan['signs'][c] for c in sorted(clips) if c in (plan.get('signs') or {})}
+    if signs:
+        out['signs'] = signs
+    if trail:
+        out['trail'] = trail
+    if effects:
+        out['effects'] = effects
+    return out
 
 
 def ast_print(rec, path, used):
@@ -900,9 +1276,9 @@ def ao_print(rec, path, clips):
     return sha(canon({'model': model, 'events': {c: events.get(c, []) for c in sorted(clips)}}))
 
 
-def prints_of(rec, rd, loop):
+def prints_of(rec, rd, loop, body):
     """{путь: отпечаток} файлов игры, прочитанных петлёй."""
-    clips = {c for c, _r in loop['seq']}
+    clips = body.names(loop['seq'])
     out = {}
     for path, digest in sorted(rec.read.items()):
         low = path.lower()
@@ -917,25 +1293,61 @@ def prints_of(rec, rd, loop):
 
 def probe(game, plan, loop, shared, files=None):
     """Отпечаток петли без выгрузки кадров: те же файлы, что читает выгрузка (модель в первом кадре каждой анимации
-    цепочки, скелет с её анимациями, текстуры частей). -> ({путь: отпечаток}, части первого кадра, заметки разбора)."""
+    цепочки, скелет с её анимациями, текстуры частей). -> ({путь: отпечаток}, части первого кадра, заметки разбора,
+    моменты попадания — moments_of: в снимок они не входят и считаются заново при каждом запуске)."""
     rec, rd = reader_for(game, plan, shared, files)
     ao = plan['variety']['AOFiles'][0]
+    body = body_of(rec, plan)
     with smooth_keys(shared.setdefault('smd', {})):
         info = rd.ao_info(ao)
-        lengths_of(rd, info['skeleton'], loop['seq'])
+        lengths = lengths_of(rd, info['skeleton'], loop['seq'], body)
         first = None
         for clip, _r in loop['seq']:
-            parts = rd.parts_of(ao, clip, 0.0, skin_sm=plan['skin'], extra=extras(plan, loop))
+            if clip == UNDER:
+                continue
+            base, a, _b = body.span(clip)
+            parts = rd.parts_of(ao, base, a, skin_sm=plan['skin'], extra=extras(plan, loop))
             first = first or parts
             for tex in dict.fromkeys(p['texture'] for p in parts):
                 rec.touch_image(tex)
-    return prints_of(rec, rd, loop), first, list(rd.notes)
+        if trail_of(plan, body, loop):
+            rec.touch_image(plan['trail']['mask'])
+        marks = moments_of(rd, info['skeleton'], plan, loop, lengths, body)
+    return prints_of(rec, rd, loop, body), first, list(rd.notes), marks
 
 
-def trails_geometry(rd, skeleton, frames, lengths, trails, groups, motion):
+def moments_of(rd, skeleton, plan, loop, lengths, body):
+    """Моменты попадания петли: {'hits': [с], 'by_hit': {ключ удара: [с]} — у ударов, которым правило назвало события}."""
+    clips = [c for c, _r in loop['seq'] if c != UNDER]
+    events = {c: body.events(c) for c in clips}
+    full = lengths_of(rd, skeleton, [[body.span(c)[0], 1] for c in clips])
+    windows = {c: body.windows(c, full[body.span(c)[0]]) for c in clips} if loop.get('melee') else {}
+    out = {'hits': hit_moments(loop['seq'], lengths, events, windows)}
+    by_hit = {h: hit_moments(loop['seq'], lengths, events, None, plan['marks'][h]) for h in loop['hits']
+              if h in (plan.get('marks') or {})}
+    for h, late in (plan.get('late') or {}).items():
+        by_hit.update({h: [round(t + late, 3) for t in by_hit[h]]} if h in by_hit else {})
+        if by_hit.get(h) and by_hit[h][-1] * FPS >= len(frame_list(lengths, loop['seq'])):
+            raise Refused('правило: удар %s достаёт на %.2f с, а петля уже кончилась' % (h, by_hit[h][-1]))
+    return dict(out, by_hit=by_hit) if by_hit else out
+
+
+def mask_at(mask, across, age):
+    """Непрозрачность следа по его текстуре: across — поперёк ленты, age — возраст куска, оба 0…1 (между точками — по
+    прямой)."""
+    h, w = mask.shape
+    y, x = min(max(across, 0.0), 1.0) * (h - 1), min(max(age, 0.0), 1.0) * (w - 1)
+    y0, x0 = min(int(y), h - 2), min(int(x), w - 2)
+    fy, fx = y - y0, x - x0
+    top = mask[y0, x0] * (1 - fx) + mask[y0, x0 + 1] * fx
+    low = mask[y0 + 1, x0] * (1 - fx) + mask[y0 + 1, x0 + 1] * fx
+    return float(top * (1 - fy) + low * fy)
+
+
+def trails_geometry(rd, skeleton, frames, lengths, trails, groups, motion, body, look=None, mask=None, size=1.0):
     """Ленты следов: для каждого кадра петли — куски следа за последние TRAIL_SEG с по точкам костей группы (оси
-    Blender), прозрачность по возрасту (кривая color_a дуги игры) и к краям ленты. -> вершины, альфа,
-    четырёхугольники и смещения по кадрам."""
+    Blender), прозрачность по возрасту (кривая color_a дуги игры) и к краям ленты; с look (trail_of) — по текстуре
+    следа mask. -> вершины, альфа, четырёхугольники и смещения по кадрам."""
     seg = [(n / FPS, clip) for n, (clip, t) in enumerate(frames) if t == 0.0]
     items = []
     for s0, clip in seg:
@@ -945,17 +1357,18 @@ def trails_geometry(rd, skeleton, frames, lengths, trails, groups, motion):
                 items.append((s0 + ts, s0 + te, clip, s0, bones))
     samples = []
     for st, en, clip, s0, bones in items:
-        sk = rd.skeleton(skeleton, clip)
+        base_clip, shift, _end = body.span(clip)
+        sk = rd.skeleton(skeleton, base_clip)
         names = [b['name'] for b in sk['bones']]
         idx = [names.index(b) for b in bones if b in names]
         pts = []
         n = int(round((en - st) * FPS * TRAIL_SUB)) + 1
         for k in range(n):
             tt = st + k / (FPS * TRAIL_SUB)
-            W = boss_model.world(sk, min((tt - s0) * FPS, lengths[clip]))
-            poly = np.array([W[i][3, :3] for i in idx]) * [1, -1, -1] + motion.root_at(seg, tt)
+            W = boss_model.world(sk, shift + min((tt - s0) * FPS, lengths[clip]))
+            poly = np.array([W[i][3, :3] for i in idx]) * [size, -size, -size] + motion.root_at(seg, tt)
             seglen = np.r_[0, np.cumsum(np.linalg.norm(np.diff(poly, axis=0), axis=1))]
-            u = np.linspace(0, seglen[-1], TRAIL_ACROSS)
+            u = np.linspace(0, seglen[-1], TRAIL_FINE if look else TRAIL_ACROSS)
             pts.append((tt, np.stack([np.interp(u, seglen, poly[:, c]) for c in range(3)], 1)))
         samples.append(pts)
     V, A, Fq, voff, foff = [], [], [], [0], [0]
@@ -972,7 +1385,8 @@ def trails_geometry(rd, skeleton, frames, lengths, trails, groups, motion):
                 a = float(np.interp((T - tt) / TRAIL_SEG, *TRAIL_ALPHA))
                 for j in range(k):
                     V.append(p[j])
-                    A.append(0.75 * a * np.sin(np.pi * j / (k - 1)) ** 1.5)
+                    A.append(look['strength'] * mask_at(mask, j / (k - 1), (T - tt) / TRAIL_SEG) if look else
+                             0.75 * a * np.sin(np.pi * j / (k - 1)) ** 1.5)
                     nv += 1
             for r in range(len(vis) - 1):
                 for j in range(k - 1):
@@ -984,36 +1398,171 @@ def trails_geometry(rd, skeleton, frames, lengths, trails, groups, motion):
             np.array(Fq, dtype=np.int64).reshape(-1, 4), np.array(voff), np.array(foff))
 
 
-def export(game, plan, loop, folder, shared, height, log=print):
+def under_floor(pos, height, in_ground):
+    """Что петле делать с полом: (cut — то, что ниже пола, не видно; hidden — по кадрам, над полом нет ничего).
+    cut — босс стоит в земле (in_ground) или петля уходит под пол глубже DIVE его роста."""
+    lo, hi = pos[..., 2].min(1), pos[..., 2].max(1)
+    cut = bool(in_ground or (height > 0 and float(lo.min()) < -DIVE * height))
+    return cut, (hi <= 0) if cut else np.zeros(len(pos), bool)
+
+
+def dives_of(hidden):
+    """Промежутки [(первый, последний кадр)], когда тела не видно посреди петли: было, пропало и снова вышло."""
+    out, start = [], None
+    for i, h in enumerate(hidden):
+        if h and start is None:
+            start = i
+        if not h and start is not None:
+            if start > 0 and i - start > 1:
+                out.append((start, i - 1))
+            start = None
+    return out
+
+
+def seen_frames(pos, cut):
+    """Два кадра для проверки фигуры: первый и средний; у петли, где тело уходит под пол, — первый и ближайший к середине
+    из тех, где над полом больше половины того, что бывает видно."""
+    mid = len(pos) // 2
+    if not cut:
+        return [0, mid]
+    share = (pos[..., 2] > 0).mean(1)
+    good = np.flatnonzero(share >= share.max() / 2)
+    return [int(good[0]), int(good[np.argmin(abs(good - mid))])]
+
+
+def plays_of(files, variety):
+    """Объекты, которые монстр ставит по событиям анимаций (его .ot): {(событие, анимация | None): [объект]}."""
+    out, seen = {}, set()
+
+    def up(path):
+        if path.lower() in seen:
+            return
+        seen.add(path.lower())
+        try:
+            text = files.text(path + '.ot')
+        except KeyError:
+            return
+        for base in re.findall(r'^\s*extends\s+"([^"]+)"', text, re.M):
+            up(base)
+        for name, what in re.findall(r'on_event_(\w+)\s*=\s*\{([^{}]*)\}', text):
+            event, _x, clip = name.partition('_for_')
+            for obj in re.findall(r"PlayEffect\(\s*'([^']+)'", what):
+                out.setdefault((event, clip or None), []).append(obj)
+    if variety.get('BaseMonsterTypeIndex'):
+        up(variety['BaseMonsterTypeIndex'])
+    return out
+
+
+def arrive(dives, signs):
+    """Подкопы, которые кончаются раньше выхода: знак на земле (объект по событию анимации) стоит там, откуда тело выйдет, —
+    к нему оно уже доехало. dives — [(с, по)], signs — мгновения знаков."""
+    return [(a, min([s for s in signs if a + 0.2 < s < b] or [b])) for a, b in dives]
+
+
+def signs_of(plan, seg, body):
+    """Мгновения петли, когда монстр ставит на землю объект по событию анимации (plan signs)."""
+    signs = plan.get('signs') or {}
+    return [s0 + float(e.get('time') or 0.0) for s0, clip in seg if clip != UNDER for e in body.events(clip)
+            if e.get('name') in signs.get(body.span(clip)[0], ())]
+
+
+def closed(sk, a, end, n, to=None, start=0.0):
+    """Скелет с ещё n ключами в дорожках его анимации, со времени AFTER: последние n кадров отрезка a…end, кость за
+    костью переходящие в движение перед его началом, — отрезок становится петлёй без скачка. to, start — скелет с другой
+    анимацией и её кадр: петля начинается с них."""
+    tracks, to, a = {}, to or sk, a if to is None else start
+    for i, tr in sk['tracks'].items():
+        new = []
+        for keys, goal, size in zip(tr, to['tracks'].get(i) or (None,) * 3, (3, 4, 3)):         # масштаб, поворот, смещение
+            if keys is None or goal is None:
+                new.append(keys)
+                continue
+            rows = []
+            for j in range(n):
+                w = (j + 1) / (n + 1)
+                w = w * w * (3 - 2 * w)
+                x, y = smooth(keys, end - n + j, size), smooth(goal, max(a - n + j, 0.0), size)
+                if size == 4 and float(x @ y) < 0:
+                    y = -y
+                v = x * (1 - w) + y * w
+                rows.append(np.r_[AFTER + j, v / np.linalg.norm(v) if size == 4 else v])
+            new.append(np.concatenate([keys[:, :1 + size], np.array(rows, dtype=np.float32)]))
+        tracks[i] = tuple(new)
+    return dict(sk, tracks=tracks)
+
+
+def turn_of(rd, skeleton, loop, lengths, body):
+    """Петля кончается отрезком правила — его последние кадры переходят в её начало: (скелет с ключами перехода, анимация
+    отрезка, сколько кадров) или (None, None, 0). Отрезок сам себе петля — переход короткий, CLOSE; хвост цепочки (босс в покое
+    после удара) — две трети хвоста: в игре он успел бы уплыть, а петле надо вернуться."""
+    seq = loop['seq']
+    if seq[-1][0] not in body.parts:
+        return None, None, 0
+    name, a, _b = body.span(seq[-1][0])
+    if len(seq) == 1 and seq[0][1] == 1:
+        n = lengths[seq[0][0]]
+        turn = min(CLOSE, n // 3)
+        return closed(rd.skeleton(skeleton, name), a, a + n, turn), name, turn
+    n = lengths[seq[-1][0]] + 1
+    turn = n * 2 // 3
+    first, start, _e = body.span(seq[0][0])
+    return closed(rd.skeleton(skeleton, name), a, a + n, turn, rd.skeleton(skeleton, first), start), name, turn
+
+
+def export(game, plan, loop, folder, shared, height, log=print, in_ground=False):
     """Кадры петли -> <folder>/anim.npz и tex<N>.png для boss_clips_blend.py. -> {frames, lengths, notes, parts — части
-    первого кадра, prints, travel, trails, pulse, hits}. Не собрать честно — Refused."""
+    первого кадра, prints, travel, trails, pulse, marks, cut}. in_ground — общая стойка босса стоит в земле. Не собрать
+    честно — Refused."""
     folder.mkdir(parents=True, exist_ok=True)
     rec, rd = reader_for(game, plan, shared)
     ao = plan['variety']['AOFiles'][0]
-    text = rec.text(ao)
-    events = ao_events(text)
-    groups = bone_groups(text)
-    clips = [c for c, _r in loop['seq']]
+    body = body_of(rec, plan)
+    groups = body.groups
+    clips = [c for c, _r in loop['seq'] if c != UNDER]
+    events = {c: body.events(c) for c in clips}
     acts = parse_act(plan['act_text'])
     runs = {r[0].split(',')[0].strip() for r in (acts.get('Charge') or {}).values()}
     motion = Motion({c: events.get(c, []) for c in clips},
                     {c: plan['charge'] for c in clips if c in runs}, height)
     trails = {}
-    for c in clips:
+    for c in () if plan.get('ribbons') else clips:
         for e in events.get(c, []):
             if e.get('type') == 'TrailsEffectEventType':
                 t0 = float(e['time'])
                 trails.setdefault(c, []).append((t0, float(e.get('end_time', t0 + 0.2)), e.get('bone_group') or ''))
     with smooth_keys(shared.setdefault('smd', {})):
         info = rd.ao_info(ao)
-        lengths = lengths_of(rd, info['skeleton'], loop['seq'])
+        lengths = lengths_of(rd, info['skeleton'], loop['seq'], body)
+        marks = moments_of(rd, info['skeleton'], plan, loop, lengths, body)
         frames = frame_list(lengths, loop['seq'])
         if len(frames) < MIN_LEN * FPS:
             raise Refused('петля короче %.1f с (%d кадров)' % (MIN_LEN, len(frames)))
         base = maps = None
         P, U, F, M, texs = [], [], [], [], []
-        for clip, t in frames:
-            parts = rd.parts_of(ao, clip, t, skin_sm=plan['skin'], extra=extras(plan, loop))
+
+        def pose(clip, t, n=-1):
+            name, a, _b = body.span(clip)
+            at = AFTER + n - (len(frames) - turn) if turn and n >= len(frames) - turn else a + t
+            return rd.parts_of(ao, name, at, skin_sm=plan['skin'], extra=extras(plan, loop))
+
+        back, name, turn = turn_of(rd, info['skeleton'], loop, lengths, body)      # отрезок правила: столько последних кадров — переход в начало
+        if turn:
+            rd.cache = dict(rd.cache)             # дорожки с переходом — только этой выгрузке
+            rd.cache[(info['skeleton'], name, None)] = back
+
+        def points(parts):
+            return np.concatenate([p['pos'][u] for p, u in zip(parts, maps)]) * [1, -1, -1] * plan.get('size', 1.0)
+        before = None
+        for n, (clip, t) in enumerate(frames):
+            if clip == UNDER:                     # уходит вниз с той позы, на которой кончилась прошлая анимация
+                if t == 0:
+                    held = points(pose(before, float(lengths[before])))
+                    depth = float(held[:, 2].max()) * 1.05 + 1.0
+                k = min((t + 1) / (SINK * FPS), 1.0)
+                P.append(held - [0.0, 0.0, depth * k * k])
+                continue
+            before = clip
+            parts = pose(clip, t, n)
             if base is None:
                 base, maps, off = parts, [], 0
                 for p in parts:
@@ -1032,8 +1581,10 @@ def export(game, plan, loop, folder, shared, height, log=print):
                     raise Refused('у модели нет частей с цветной текстурой')
             elif len(parts) != len(base) or any(len(a['faces']) != len(b['faces']) for a, b in zip(parts, base)):
                 raise Refused('части модели меняются по ходу петли (%s, кадр %.0f)' % (clip, t))
-            P.append(np.concatenate([p['pos'][u] for p, u in zip(parts, maps)]) * [1, -1, -1])
+            P.append(points(parts))
         seg = [(n / FPS, clip) for n, (clip, t) in enumerate(frames) if t == 0.0]
+        cut, hidden = under_floor(np.stack(P), height, in_ground)
+        motion.dives = arrive([(i / FPS, (j + 1) / FPS) for i, j in dives_of(hidden)], signs_of(plan, seg, body))
         root = np.array([motion.root_at(seg, n / FPS) for n in range(len(frames))])
         pos = np.stack([p + r for p, r in zip(P, root)]).astype(np.float32)
         names = []
@@ -1042,9 +1593,12 @@ def export(game, plan, loop, folder, shared, height, log=print):
                 im = rec.image(tex)
             except (KeyError, NotImplementedError, OSError, ValueError):
                 raise Refused('текстура не прочиталась: %s' % tex) from None
-            im.save(folder / ('tex%d.png' % i))
+            boss_model.colour_of(im, tex, base).save(folder / ('tex%d.png' % i))
             names.append('tex%d.png' % i)
-        tv, ta, tf, tv_off, tf_off = trails_geometry(rd, info['skeleton'], frames, lengths, trails, groups, motion)
+        look = trail_of(plan, body, loop)
+        mask = np.asarray(rec.image(look['mask']).convert('L'), dtype=np.float64) / 255.0 if look else None
+        tv, ta, tf, tv_off, tf_off = trails_geometry(rd, info['skeleton'], frames, lengths, trails, groups, motion, body,
+                                                     look, mask ** look['power'] if look else None, plan.get('size', 1.0))
     # метка «нельзя заблокировать» (unblockable.epk): с какого мгновения петли идёт красная пульсация по краям тела
     pulse = []
     for s0, clip in seg:
@@ -1054,13 +1608,16 @@ def export(game, plan, loop, folder, shared, height, log=print):
     np.savez(folder / 'anim.npz', frames=pos, uv=np.concatenate(U) * [1, -1], faces=np.concatenate(F),
              mats=np.concatenate(M), textures=np.array(names), cutout=np.array([cc for _t, cc in texs]),
              pulse=np.array(sorted(pulse), dtype=np.float64), fps=np.array(FPS),
-             tv=tv, ta=ta, tf=tf, tv_off=tv_off, tf_off=tf_off, root=root.astype(np.float32))
+             tv=tv, ta=ta, tf=tf, tv_off=tv_off, tf_off=tf_off, root=root.astype(np.float32),
+             cut=np.array(cut), look=np.array(seen_frames(np.stack(P), cut)),
+             **({'tcol': np.array(look['color'])} if look else {}))
     travel = float(np.linalg.norm(root[-1])) if len(root) else 0.0
-    log('  %s: %d frames %s, travel %.0f, trails %d quads, pulse %s' % (
-        loop['key'], len(frames), loop['seq'], travel, len(tf), ', '.join('%.2f' % x for x in sorted(pulse)) or '-'))
+    log('  %s: %d frames %s, travel %.0f, trails %d quads, pulse %s%s' % (
+        loop['key'], len(frames), loop['seq'], travel, len(tf), ', '.join('%.2f' % x for x in sorted(pulse)) or '-',
+        ', cut at the floor, hidden %s' % (['%.2f-%.2f' % x for x in motion.dives] or '-') if cut else ''))
     return {'frames': len(frames), 'lengths': lengths, 'notes': list(rd.notes), 'parts': base,
-            'prints': prints_of(rec, rd, loop), 'travel': travel, 'trails': int(len(tf)), 'pulse': sorted(pulse),
-            'hits': hit_moments(loop['seq'], lengths, events), 'events': {c: events.get(c, []) for c in clips}}
+            'prints': prints_of(rec, rd, loop, body), 'travel': travel, 'trails': int(len(tf)), 'pulse': sorted(pulse),
+            'marks': marks, 'events': events, 'cut': cut}
 
 
 def verdict(notes, parts, loop):
@@ -1118,21 +1675,45 @@ def camera_axes(pitch=PITCH, yaw=YAW):
     return back, fwd, right, up
 
 
+def zones_of(plan, body):
+    """Места ударов на полу, которые камера связки держит в кадре: вспышка шире оружия, что ударило в землю. Поле zones
+    правила: {анимация: {имя события или файл объекта: радиус}}, и места с hold (holds_of) -> [круг на полу, 48×3, в осях кадров от
+    места монстра]."""
+    out, a, size = [], np.arange(48) * 2 * math.pi / 48, plan.get('size', 1.0)
+    for clip, spots in sorted(plan['zones'].items()):
+        for name, radius in sorted(spots.items()):
+            at = [e.get('position') or e.get('offset') for e in body.raw.get(clip, [])
+                  if name in (e.get('name'), str(e.get('ao_type') or '').rsplit('/', 1)[-1])]
+            at = [p for p in at if p]
+            if not at:
+                raise Refused('правило: в кадре держат место «%s» анимации %s, а его в игре нет' % (name, clip))
+            out += [np.stack([p[0] * size + radius * np.cos(a), -(p[1] * size + radius * np.sin(a)), np.zeros(48)], 1) for p in at]
+    return out + [np.stack([x + r * np.cos(a), -(y + r * np.sin(a)), np.zeros(48)], 1) for x, y, r in plan.get('holds') or []]
+
+
 def ref_poses(anim_paths):
-    """Образец камеры: каждый REF_STEP-й кадр каждой петли без перемещения тела, каждая REF_VERTS-я вершина."""
+    """Образец камеры: каждый REF_STEP-й кадр каждой петли без перемещения тела, каждая REF_VERTS-я вершина; у петель,
+    где то, что под полом, не видно, — только вершины над полом (их меньше REF_SEEN — кадр не в счёт)."""
     poses = []
     for path in anim_paths:
         d = np.load(path)
         f, root = d['frames'], d['root']
+        cut = 'cut' in d.files and bool(d['cut'])
         for n in range(0, len(f), REF_STEP):
-            poses.append((f[n] - root[n])[::REF_VERTS])
+            p = (f[n] - root[n])[::REF_VERTS]
+            if cut:
+                p = p[p[:, 2] > 0]
+                if len(p) < REF_SEEN:
+                    continue
+            poses.append(p)
     return poses
 
 
-def fit_camera(poses, pitch=PITCH, yaw=YAW):
+def fit_camera(poses, pitch=PITCH, yaw=YAW, share=SHARE):
     """Камера связки по образцу (позы — кадры всех ударов): перспектива на самом снимке; по сторонам — 3-я и 97-я доля
     рамок поз, сверху — 97-я, снизу — целиком (ноги на полу); поля X_IN / Y_TOP / Y_BOT. Камера сдвигается и отходит,
-    пока рамка не встанет в поля. -> {look, dist, size}."""
+    пока рамка не встанет в поля. share — другая доля вместо 97 (поле share правила: 100 — в поля встаёт каждый кадр
+    целиком, с кончиками лап). -> {look, dist, size}."""
     back, fwd, right, up = camera_axes(pitch, yaw)
     pts = [p[::2].astype(np.float64) for p in poses]
     lo = np.min([np.percentile(f, 0.5, axis=0) for f in pts], axis=0)
@@ -1140,7 +1721,8 @@ def fit_camera(poses, pitch=PITCH, yaw=YAW):
     look = (lo + hi) / 2
     size = float(np.max(hi - lo))
     dist = size * 2.0
-    edge = 100 - SHARE
+    tip_x, tip_y = (0.5, 0.1) if share < 100 else (0.0, 0.0)      # сколько процентов точек позы не в счёт: кончики
+    edge = 100 - share
 
     def extents(look, dist):
         cam = look + back * dist
@@ -1149,10 +1731,10 @@ def fit_camera(poses, pitch=PITCH, yaw=YAW):
             d = f - cam
             z = d @ fwd
             x, y = (d @ right) / z / HALF, (d @ up) / z / HALF
-            xs.append((np.percentile(x, 0.5), np.percentile(x, 99.5)))
-            ys.append((np.percentile(y, 0.1), np.percentile(y, 99.9)))
+            xs.append((np.percentile(x, tip_x), np.percentile(x, 100 - tip_x)))
+            ys.append((np.percentile(y, tip_y), np.percentile(y, 100 - tip_y)))
         xs, ys = np.array(xs), np.array(ys)
-        return np.percentile(xs[:, 0], edge), np.percentile(xs[:, 1], SHARE), ys[:, 0].min(), np.percentile(ys[:, 1], SHARE)
+        return np.percentile(xs[:, 0], edge), np.percentile(xs[:, 1], share), ys[:, 0].min(), np.percentile(ys[:, 1], share)
 
     for _ in range(8):
         x0, x1, y0, y1 = extents(look, dist)
@@ -1185,12 +1767,21 @@ def anim_stamp(path):
     return h.hexdigest()
 
 
+def frames_stamp(folder, camera_path):
+    """Отпечаток снимка: сценарий съёмки, камера, поза каждого кадра и картинки тела. Другой — кадры в папке не от него."""
+    with np.load(Path(folder, 'anim.npz')) as d:
+        skins = [Path(folder, str(n)) for n in d['textures']] if 'textures' in d.files else []
+    return sha((HERE / 'boss_clips_blend.py').read_bytes() + Path(camera_path).read_bytes()
+               + anim_stamp(Path(folder, 'anim.npz')).encode() + b''.join(p.read_bytes() for p in skins))
+
+
 def render(folder, frames_dir, total, camera_path, blender=boss_pics.BLENDER, log=print, check=True, stop=None):
     """Кадры петли Blender'ом по CHUNK за запуск; перед каждым запуском — идёт ли игра (потоки). Продолжение после
-    обрыва: отпечаток снимка (камера и anim.npz) тот же, что у кадров в папке, — готовые куски не переснимаются."""
+    обрыва: отпечаток снимка (сценарий съёмки, камера и anim.npz) тот же, что у кадров в папке, — готовые куски не
+    переснимаются."""
     t0 = time.time()
     total = total if stop is None else min(total, stop)
-    stamp = sha(Path(camera_path).read_bytes() + anim_stamp(Path(folder, 'anim.npz')).encode())
+    stamp = frames_stamp(folder, camera_path)
     mark = Path(frames_dir) / 'stamp.txt'
     if not mark.is_file() or mark.read_text(encoding='utf-8') != stamp:
         if Path(frames_dir).is_dir():
@@ -1230,11 +1821,11 @@ def background(side=SIDE):
 def encode(frames_dir, bg_png, out_base, threads, log=print):
     """Ролики петли: AV1 и H.264 (фон впечатан, yuv420p, без звука, +faststart) -> {кодек: путь}."""
     out = {}
-    for codec, args in (('av1', AV1 + ['-svtav1-params', 'lp=%d' % threads]), ('h264', H264 + ['-threads', str(threads)])):
+    for codec, args in (('av1', AV1 + ['-svtav1-params', '%s:lp=%d' % (AV1_MORE, threads)]), ('h264', H264 + ['-threads', str(threads)])):
         target = Path('%s.%s.mp4' % (out_base, codec))
-        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-loop', '1', '-i', str(bg_png), '-framerate', str(FPS),
-                        '-i', str(frames_dir / 'f%04d.png'), '-filter_complex',
-                        '[0][1]overlay=shortest=1:format=rgb,format=yuv420p', '-r', str(FPS)] + args
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-loop', '1', '-i', str(bg_png),
+                        '-framerate', str(FPS), '-i', str(frames_dir / 'f%04d.png'), '-filter_complex',
+                        '[0][1]overlay=shortest=1:format=rgb,' + COLOR, '-r', str(FPS)] + args
                        + ['-an', '-movflags', '+faststart', str(target)], check=True)
         out[codec] = target
     return out
@@ -1262,7 +1853,7 @@ def still(frame_png, bg, target):
     fr = np.asarray(Image.open(frame_png).convert('RGBA'), float)
     a = fr[..., 3:4] / 255.0
     img = fr[..., :3] * a + bg * (1 - a)
-    Image.fromarray(np.round(img).astype(np.uint8)).save(target, quality=90)
+    Image.fromarray(np.round(img).astype(np.uint8)).transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(target, quality=90)      # как MIRROR
 
 
 # ---------- удары без своего движения, index.json
@@ -1317,7 +1908,8 @@ def index_of(game, plan, loops_done, links, stills, rules):
             continue
         for h in lp['hits']:
             hits.setdefault(h, {'loops': []})['loops'].append(
-                {'stance': lp['stance'], 'file': lp['key'], 'len': rec['len'], 'hits': rec['hits']})
+                {'stance': lp['stance'], 'file': lp['key'], 'len': rec['len'],
+                 'hits': (rec.get('by_hit') or {}).get(h, rec['hits'])})
     for v in hits.values():
         v['loops'].sort(key=lambda x: order[x['stance']])
     for key, link in links.items():
@@ -1362,10 +1954,24 @@ def base_manifest(set_root, version, name):
     return {}, None
 
 
+def shelf(base, was, done, stills):
+    """Версия, в папке которой ролики и кадры связки уже лежат на сервере, или None. base и was — manifest.json и index.json прежнего
+    набора (нет index.json — его не выкладывали), done и stills — нынешние. После патча у нетронутой связки меняется только номер
+    версии: те же файлы остаются на прежнем месте, выкладывать надо одни переснятые. Другой хоть один файл — вся связка в своей папке."""
+    if not was:
+        return None
+    loops, frames = base.get('loops') or {}, base.get('stills') or {}
+    same = all((loops.get(k) or {}).get(c) == rec[c] for k, rec in done.items() for c in FILES) and all(
+        (frames.get(n) or {}).get('sha') == rec['sha'] for n, rec in stills.items())
+    return was.get('folder') or was['game'] if same else None
+
+
 def same_loop(base, key, entry, folder):
     """Петля в прежнем наборе та же: разбор и отпечатки файлов игры совпали, оба ролика на месте и те же байты."""
     old = (base.get('loops') or {}).get(key)
     if not old or folder is None or old.get('plan') != entry['plan'] or old.get('inputs') != entry['inputs']:
+        return False
+    if old.get('ground', GROUND) != GROUND or old.get('fx') != entry.get('fx'):
         return False
     for codec, pat in FILES.items():
         p = folder / pat.format(file=key)
@@ -1380,10 +1986,27 @@ def changed_inputs(base, key, entry):
     if not old:
         return ['нет в наборе']
     out = []
-    if old.get('plan') != entry['plan']:
+    if old.get('plan') != entry['plan'] or old.get('ground', GROUND) != GROUND:
         out.append('разбор')
-    a, b = old.get('inputs') or {}, entry['inputs']
-    out += sorted(p for p in set(a) | set(b) if a.get(p) != b.get(p))
+    for name in ('inputs', 'fx'):
+        a, b = old.get(name) or {}, entry.get(name) or {}
+        out += sorted(p for p in set(a) | set(b) if a.get(p) != b.get(p))
+    return out
+
+
+def prints_now(files, old):
+    """Отпечатки тех же файлов игры сейчас: {путь: sha256 или None — файла больше нет}. Эффекты петли читают файлы один
+    из другого, поэтому новый файл появляется в списке только вместе с переменой прежнего — хватает прежнего списка."""
+    rec, out = Recorder(files), {}
+    for path in old:
+        try:
+            if path.lower().endswith('.dds'):
+                rec.dds(path)
+            else:
+                rec.get(path)
+        except KeyError:
+            pass
+        out[path] = rec.read.get(path)
     return out
 
 
@@ -1410,25 +2033,48 @@ def build(game, name, models, set_root, work, args, rules_dir=RULES, log=print, 
         report['refused']['%s/%s' % (hit, piece)] = why
     out_dir = Path(set_root) / game.version / name
     shared = {}
-    height = stance_height(game, plan, shared) if plan['loops'] else 0.0
+    box = stance_box(game, plan, shared) if plan['loops'] else (0.0, 0.0)
+    in_ground = sunk(*box)
+    height = box[1] if in_ground else box[1] - box[0]
     base, base_dir = base_manifest(set_root, game.version, name)
+    body = body_of(game.files, plan)
+    own = rules.get('effects')
+    if own:
+        import boss_fx
     entries = {}
     t0 = time.time()
     for lp in list(plan['loops']):
         try:
-            prints, _parts, _notes = probe(game, plan, lp, shared)
+            prints, _parts, _notes, marks = probe(game, plan, lp, shared)
         except (Refused, KeyError, ValueError) as e:
             report['refused'][lp['key']] = str(e)
             log('  %s: refused — %s' % (lp['key'], e))
             plan['loops'].remove(lp)
             continue
-        entries[lp['key']] = {'plan': sha(canon(loop_plan(plan, lp, height))), 'inputs': prints}
+        look = trail_of(plan, body, lp)
+        try:
+            fx = boss_fx.facts(game, plan, lp, body, rules) if own else None
+        except KeyError as e:
+            report['refused'][lp['key']] = 'правило эффектов называет то, чего нет в игре: %s' % e
+            log('  %s: refused — effects: no %s in the game' % (lp['key'], e))
+            plan['loops'].remove(lp)
+            continue
+        entries[lp['key']] = {'plan': sha(canon(loop_plan(plan, lp, height, look, fx))), 'inputs': prints, 'marks': marks}
+        if own:
+            entries[lp['key']]['fx'] = prints_now(game.files, ((base.get('loops') or {}).get(lp['key']) or {}).get('fx') or {})
     log('%s: %d loops, %d silent; prints in %.0f s; base %s' % (
         name, len(plan['loops']), len(plan['silent_keys']), time.time() - t0, base_dir or '-'))
     keys = [lp['key'] for lp in plan['loops']]
     stale = [k for k in keys if args.force or not same_loop(base, k, entries[k], base_dir)]
     for k in stale:
         report['stale'][k] = changed_inputs(base, k, entries[k]) or ['нет роликов']
+    for what, now, then in (('доля кадров камеры', plan['share'], base.get('share', SHARE)),
+                            ('места ударов в кадре', [plan['zones'], plan.get('holds') or []], [base.get('zones') or {}, base.get('holds') or []]),
+                            ('сжатие', CODING, base.get('coding'))):
+        if base.get('loops') and now != then:     # другой кадр или другое сжатие — все петли (готовые кадры в папке работы годятся)
+            for k in keys:
+                report['stale'].setdefault(k, []).append(what)
+            stale = list(keys)
     report['plan'] = {'loops': keys, 'silent': plan['silent_keys']}
     if args.dry:
         log('%s: would re-shoot %d of %d: %s' % (name, len(stale), len(keys), ', '.join(stale) or '-'))
@@ -1442,7 +2088,7 @@ def build(game, name, models, set_root, work, args, rules_dir=RULES, log=print, 
     if stale:
         for lp in plan['loops']:
             try:
-                exported[lp['key']] = export(game, plan, lp, wdir / lp['key'], shared, height, log)
+                exported[lp['key']] = export(game, plan, lp, wdir / lp['key'], shared, height, log, in_ground)
             except Refused as e:
                 report['refused'][lp['key']] = str(e)
                 log('  %s: refused — %s' % (lp['key'], e))
@@ -1450,7 +2096,7 @@ def build(game, name, models, set_root, work, args, rules_dir=RULES, log=print, 
             if ex['prints'] != entries[k]['inputs']:
                 log('  %s: WARNING files read by the export differ from the probe: %s' % (
                     k, sorted(set(ex['prints']) ^ set(entries[k]['inputs']))[:6]))
-        new = fit_camera(ref_poses([wdir / k / 'anim.npz' for k in keys if k in exported]))
+        new = fit_camera(ref_poses([wdir / k / 'anim.npz' for k in keys if k in exported]) + zones_of(plan, body), share=plan['share'])
         if camera_moved(camera, new):
             if camera and set(stale) != set(keys):
                 log('  camera moved — every loop of the bundle is re-shot')
@@ -1464,6 +2110,7 @@ def build(game, name, models, set_root, work, args, rules_dir=RULES, log=print, 
     bg_png = wdir / '_bg.png'
     Image.fromarray(np.round(bg).astype(np.uint8)).save(bg_png)
     was = Path(work) / 'was' / name
+    shot = {}                                     # снятые кадры тела: {петля: яркость фигуры}
     for k in keys:
         lp = next(x for x in plan['loops'] if x['key'] == k)
         old = (base.get('loops') or {}).get(k) or {}
@@ -1474,7 +2121,8 @@ def build(game, name, models, set_root, work, args, rules_dir=RULES, log=print, 
                 report['carried'].append(k)
             else:
                 report['kept'].append(k)
-            done[k] = dict(old, plan=entries[k]['plan'], inputs=entries[k]['inputs'])
+            done[k] = dict({x: v for x, v in old.items() if x != 'by_hit'}, plan=entries[k]['plan'],
+                           inputs=entries[k]['inputs'], **entries[k]['marks'])
             continue
         ex = exported.get(k)
         if ex is None:
@@ -1497,8 +2145,16 @@ def build(game, name, models, set_root, work, args, rules_dir=RULES, log=print, 
             report['refused'][k] = why
             log('  %s: refused — %s' % (k, why))
             continue
+        shot[k] = lum
+    painted = {}
+    if own and shot:                              # снаряды, пыль, камни, слизь — поверх готовых кадров тела
+        job = boss_fx.Job(name, pages, rules, wdir, game.dat, game.calc_file, getattr(args, 'game', None), getattr(args, 'oodle', None), files)
+        painted = boss_fx.paint(job, list(shot), log=log, plans={k: entries[k]['plan'] for k in shot})
+        report['effects'] = {k: {'said': v['said'], 'skipped': v['skipped']} for k, v in painted.items()}
+    for k, lum in shot.items():
+        ex, old = exported[k], (base.get('loops') or {}).get(k) or {}
         threads = FFMPEG_GAME if game_running() else FFMPEG_FREE
-        made = encode(frames_dir, bg_png, wdir / k / k, threads, log)
+        made = encode(wdir / k / (boss_fx.FRAMES if own else 'frames'), bg_png, wdir / k / k, threads, log)
         bad = []
         for codec, path in made.items():
             got = probe_video(path)
@@ -1517,13 +2173,16 @@ def build(game, name, models, set_root, work, args, rules_dir=RULES, log=print, 
                 shutil.copyfile(target, was / target.name)
             shutil.copyfile(path, target)
         done[k] = {'plan': entries[k]['plan'], 'inputs': entries[k]['inputs'], 'frames': ex['frames'],
-                   'len': round(ex['frames'] / FPS, 3), 'hits': ex['hits'], 'lum': round(lum, 3),
+                   'len': round(ex['frames'] / FPS, 3), **ex['marks'], 'lum': round(lum, 3),
                    'travel': round(ex['travel'], 1), 'trails': ex['trails'], 'pulse': ex['pulse'],
                    'av1': sha(made['av1'].read_bytes()), 'h264': sha(made['h264'].read_bytes())}
+        if ex['cut']:
+            done[k]['ground'] = GROUND
+        if own:                                   # то, что прочитано и телом, уже есть в inputs
+            done[k]['fx'] = {p: s for p, s in sorted(painted[k]['files'].items()) if p not in entries[k]['inputs']}
         report['rendered'].append(k)
     # удары без своего движения: по названию — кадр still из первого кадра первой петли удара, частью которого он назван
-    text = game.files.text(plan['variety']['AOFiles'][0])
-    events = ao_events(text)
+    events = {c: body.events(c) for lp in plan['loops'] for c, _r in lp['seq'] if c != UNDER}
     links = silent_links(plan, events, (rules.get('fixes') or {}).get('silent'))
     stills, still_rec = {}, {}
     for key, link in links.items():
@@ -1545,7 +2204,7 @@ def build(game, name, models, set_root, work, args, rules_dir=RULES, log=print, 
             if not src_png.is_file():
                 if first not in exported:
                     lp = next(x for x in plan['loops'] if x['key'] == first)
-                    exported[first] = export(game, plan, lp, wdir / first, shared, height, log)
+                    exported[first] = export(game, plan, lp, wdir / first, shared, height, log, in_ground)
                 render(wdir / first, wdir / first / 'frames', 1, cam_path, args.blender, log, check=False, stop=1)
             if target.is_file():
                 was.mkdir(parents=True, exist_ok=True)
@@ -1559,6 +2218,10 @@ def build(game, name, models, set_root, work, args, rules_dir=RULES, log=print, 
     if index and acc.get('game') != game.version and report['rendered']:
         index, why = None, 'петли изменились после принятия на %s — нужен лист и слово автора' % acc.get('game')
     idx = out_dir / 'index.json'
+    prev = base_dir / 'index.json' if base_dir is not None else None
+    folder = shelf(base, json.loads(prev.read_text(encoding='utf-8')) if prev is not None and prev.is_file() else None, done, still_rec)
+    if index and folder and folder != game.version:
+        index['folder'] = folder
     if idx.is_file() and (report['rendered'] or not index):
         was.mkdir(parents=True, exist_ok=True)           # для листа «было / стало»
         shutil.copyfile(idx, was / 'index.json')
@@ -1577,9 +2240,11 @@ def build(game, name, models, set_root, work, args, rules_dir=RULES, log=print, 
             log('  %s: no longer part of the bundle — moved to %s' % (p.name, was))
     stamp = getattr(game.files, 'stamp', None)
     write_json(out_dir / 'manifest.json', {
-        'format': 1, 'game': game.version, 'bundle': name, 'recipe': RECIPE, 'pages': plan['pages'],
+        'format': 1, 'game': game.version, 'bundle': name, 'recipe': RECIPE, 'coding': CODING, 'pages': plan['pages'],
         'game_index': stamp() if stamp else None, 'camera': camera, 'loops': {k: done[k] for k in keys if k in done},
-        'stills': still_rec, 'refused': {k: v for k, v in report['refused'].items()}})
+        'stills': still_rec, 'refused': {k: v for k, v in report['refused'].items()},
+        **({'share': plan['share']} if plan['share'] != SHARE else {}), **({'zones': plan['zones']} if plan['zones'] else {}),
+        **({'holds': plan['holds']} if plan.get('holds') else {})})
     report['loops'] = {k: {x: done[k].get(x) for x in ('frames', 'len', 'hits', 'lum', 'travel', 'trails', 'pulse')}
                        for k in keys if k in done}
     report['camera'] = camera

@@ -4,7 +4,8 @@
 Откуда таблицы. `fetch.py` выгружает их из файлов игры инструментами каталога программы (`catalog/dat_fetch.py`:
 pathofexile-dat, схема poe-tool-dev) в `work/bestiary/gamedata/<версия игры>/<Таблица>.json.gz` — массив строк, ссылка
 на строку другой таблицы = её номер, список ссылок = список номеров. Таблицы в открытый репозиторий не идут (как
-`catalog/sources`): там только сохранённый расчёт `work/site/src/bosses/calc-<версия>.json`.
+`catalog/sources`): там только сохранённый расчёт `work/site/src/bosses/calc-<версия>.json`. Рядом с ними —
+`UnblockableMarks.json.gz`: красные метки «нельзя заблокировать» из файлов анимаций клиента, её пишет `marks.py`.
 
 Имена на языках клиента берутся у каталога программы, ничего не перекачивая: `catalog/sources/<версия>/dat/
 MonsterVarieties.json.gz` и `NPCTextAudio.json.gz` (столбцы по языкам), `world_areas.json` (зона → её боссы),
@@ -17,6 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent                       # work/site/tools/bosses
 ROOT = HERE.parents[3]                                       # корень проекта
+MARKS = 'UnblockableMarks.json.gz'                           # красные метки «нельзя заблокировать» (marks.py)
 
 
 def gamedata_dir(root, version):
@@ -35,11 +37,13 @@ def catalog_path(root, kind, version, name):
 
 
 class Tables:
-    """Таблицы одной версии игры. table(имя) — список строк (словари) выгрузки pathofexile-dat."""
+    """Таблицы одной версии игры. table(имя) — список строк (словари) выгрузки pathofexile-dat. marks=False — без
+    красных меток (mark отвечает «нет»)."""
 
-    def __init__(self, version, root=ROOT):
+    def __init__(self, version, root=ROOT, marks=True):
         self.version = version
         self.root = Path(root)
+        self.marks = marks
         self.folder = gamedata_dir(root, version)
         if not (self.folder / 'MonsterVarieties.json.gz').is_file():
             raise SystemExit('нет таблиц игры %s в %s: их выгружает work/site/tools/bosses/fetch.py' % (
@@ -190,6 +194,51 @@ class Tables:
                                             'ActorLevel')} for r in self._effect_levels().get(index, [])],
             'sets': [self.stat_set(s) for s in sets],
         }
+
+    def mark(self, mid, effect_id):
+        """Красная метка «нельзя заблокировать» на анимации, из которой бьёт умение этого монстра (marks.py, RULES.md
+        «Красная метка»): True — стоит, False — нет или анимации в файлах нет (shown), None — стоит не во всех стойках,
+        и его ли она, файлы не говорят."""
+        return self._red(mid)['monsters'][mid].get(effect_id, {'own': False})['own'] if self.marks else False
+
+    # из чего calc.py доказывает, что красной вспышки у удара нет; без таблицы меток (marks=False) не доказано ничего
+    def shown(self, mid, effect_id):
+        """Анимация умения (или его запуска) есть в файлах, и красной метки в ней нет."""
+        return self.marks and self.mark(mid, effect_id) is False and effect_id in self._red(mid)['seen'][mid]
+
+    def no_red(self, mid):
+        """У монстра нет ни одного следа красных приёмов: ни метки, ни стата (marks.py, clean)."""
+        return self.marks and mid in self._red(mid)['clean']
+
+    def red_clips(self, mid, effect_id=None):
+        """Всё с красной меткой у тела монстра — анимации и вещи, которые они ведут; или те анимации, что играет умение."""
+        if not self.marks:
+            return set()
+        red = self._red(mid)
+        if effect_id is None:
+            return set(red['marks'][mid])
+        rows = red['monsters'][mid].get(effect_id, {'rows': {}})['rows']
+        return {clip for block in rows.values() for clip, at, _hit in block if at}
+
+    def _red(self, mid):
+        """Таблица красных меток (её пишет marks.py). Нет её, этого монстра в ней или она прежнего вида — стоп."""
+        redo = 'python -X utf8 work/site/tools/bosses/marks.py <проект> --version %s' % self.version
+        if 'marks' not in self._cache:
+            path = self.folder / MARKS
+            if not path.is_file():
+                raise SystemExit('нет красных меток «нельзя заблокировать» (%s): без них сайт обещал бы блок там, где '
+                                 'игра его не даёт. Прочесть из установленной игры: %s' % (path, redo))
+            with gzip.open(path, 'rt', encoding='utf-8') as f:
+                red = json.load(f)
+            if not {'seen', 'marks', 'clean'} <= set(red):
+                raise SystemExit('%s — прежнего вида, без списка известных анимаций. Заново: %s' % (path, redo))
+            red['seen'] = {m: set(sids) for m, sids in red['seen'].items()}
+            self._cache['marks'] = red
+        red = self._cache['marks']
+        if mid not in red['monsters']:
+            raise SystemExit('монстра %s нет среди красных меток (%s): список боссов новее её. Заново: %s' % (
+                mid, MARKS, redo))
+        return red
 
     def mod(self, index):
         m = self.table('Mods')[index]

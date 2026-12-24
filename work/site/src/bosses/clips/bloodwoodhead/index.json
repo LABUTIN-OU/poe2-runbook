@@ -1,0 +1,176 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "bloodwoodhead",
+ "pages": [
+  "gorian"
+ ],
+ "accepted": {
+  "date": "2026-12-23",
+  "game": "1.0.0.5"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "blood-proj": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-spit_01",
+     "len": 1.5,
+     "hits": [
+      0.646
+     ]
+    }
+   ]
+  },
+  "epic-burrow": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-submerge_emerge_01",
+     "len": 4.5,
+     "hits": [
+      3.0
+     ]
+    }
+   ]
+  },
+  "goop": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-spit_epic_01",
+     "len": 3.5,
+     "hits": [
+      2.038,
+      2.188,
+      2.352,
+      2.53
+     ]
+    }
+   ]
+  },
+  "melee-mud-burrower-bite": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-bite_01",
+     "len": 1.5,
+     "hits": [
+      0.598
+     ]
+    }
+   ]
+  },
+  "melee-mud-burrower-cleave": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01-attack_02",
+     "len": 4.033,
+     "hits": [
+      1.173,
+      3.169
+     ]
+    }
+   ]
+  },
+  "slam": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-bite_vomit_01",
+     "len": 5.667,
+     "hits": [
+      2.098
+     ]
+    }
+   ]
+  },
+  "spam": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-submerge_dive_01_01-emerge_01",
+     "len": 2.5,
+     "hits": [
+      1.685
+     ]
+    }
+   ]
+  },
+  "spray": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-acid_spray_01",
+     "len": 3.5,
+     "hits": [
+      0.91,
+      1.075,
+      1.24,
+      1.405,
+      1.57,
+      1.735,
+      1.9,
+      2.065,
+      2.23,
+      2.395
+     ]
+    }
+   ]
+  },
+  "vomit": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-rvota",
+     "len": 2.467,
+     "hits": [
+      0.497,
+      0.65,
+      0.8,
+      0.95,
+      1.1,
+      1.25,
+      1.4,
+      1.55
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -22,7 +22,8 @@
    нет), дописываются в её список языков при запуске; их таблиц после выгрузки нет — отказ.
 5. Ширина строки каждой таблицы по схеме = ширине строки в файле игры. Нет — схема ещё не догнала патч: pathofexile-dat
    этого не замечает и читает столбцы со сдвигом. Код 4 и какие таблицы — повторить позже (dat-schema правят от часа до
-   суток после выхода); --accept-width ТАБЛИЦА[,…] — принять, посмотрев глазами.
+   суток после выхода); --accept-width ТАБЛИЦА[,…] — принять, посмотрев глазами. Ширина, проверенная раньше, записана у
+   таблицы в dat-export.json (width): ровно она проходит сама, другая — тот же отказ.
 6. catalog/dat_pack.py -> <dest> (по умолчанию catalog/sources/<версия патча>/dat; запись — dat/SOURCE.txt), проверки:
    refresh.check_dat (вид значений, опоры) и связи зон (catalog/dat_world.py: по ним catalog/refresh.py --early собирает
    ранний каталог). Не прошло — отказ, <dest> не тронут.
@@ -527,6 +528,20 @@ def check_widths(files_dir, widths):
     return out
 
 
+def known_widths(spec):
+    """{таблица: ширина строки в файле игры, проверенная глазами раньше} — ключ width в dat-export.json: схема отстаёт от
+    игры, а нужные столбцы читаются верно (новые столбцы — в конце строки)."""
+    return {t['name']: t['width'] for t in spec['tables'] if t.get('width')}
+
+
+def split_widths(shifted, known, accept):
+    """Несовпавшие ширины строк (check_widths) — по трём кучам: (проверены раньше — known_widths, приняты вызовом —
+    --accept-width, остальные — отказ)."""
+    checked = [s for s in shifted if s[1] is not None and s[1] == known.get(s[0])]
+    taken = [s for s in shifted if s not in checked and s[0] in accept]
+    return checked, taken, [s for s in shifted if s not in checked and s not in taken]
+
+
 def config_for(patch, spec, soft=None, steam=None):
     """config.json программы выгрузки: таблицы и файлы из dat-export.json и сами файлы таблиц (для сверки ширины); soft —
     мягкие столбцы, которые схема знает (soft_known): только они идут в запрос. steam — папка установленного клиента:
@@ -748,9 +763,10 @@ def fetch(args, root, timing):
         raise Refused('pathofexile-dat не выгрузил таблицы на языке %s: дописать язык в его список не вышло (строка '
                       '«Extra languages» в %s)' % (', '.join(lost), work / 'export.log'))
     accept = {x for x in (args.accept_width or '').split(',') if x}
-    shifted = check_widths(export / 'files', widths)
-    taken = [s for s in shifted if s[0] in accept]
-    shifted = [s for s in shifted if s[0] not in accept]
+    checked, taken, shifted = split_widths(check_widths(export / 'files', widths), known_widths(spec), accept)
+    odd = len(checked) + len(taken)
+    checked_note = '; проверено раньше (dat-export.json, width): %s' % ', '.join(
+        '%s — в файле %d байт, по схеме %d' % s for s in checked) if checked else ''
     timing['widths'] = time.time() - t
     if shifted:
         raise Refused('Схема dat-schema ещё не догнала патч %s: ширина строки в файле игры не та, что в схеме — столбцы '
@@ -758,8 +774,9 @@ def fetch(args, root, timing):
                       'принять, посмотрев глазами: --accept-width %s' % (
                           patch, '\n  '.join('%s: в файле %s байт в строке, по схеме %d' % (n, h if h is not None else '?', w)
                                              for n, h, w in shifted), ','.join(s[0] for s in shifted)), NOT_YET)
-    say('== ширина строк: совпала у %d из %d таблиц%s' % (
-        len(widths) - len(taken), len(widths), '; принято вручную: %s' % ', '.join(n for n, _, _ in taken) if taken else ''))
+    say('== ширина строк: совпала у %d из %d таблиц%s%s' % (
+        len(widths) - odd, len(widths), '; принято вручную: %s' % ', '.join(n for n, _, _ in taken) if taken else '',
+        checked_note))
     flatten_files(export / 'files', spec.get('files') or [])
     t = time.time()
     pack = work / 'pack'
@@ -782,10 +799,10 @@ def fetch(args, root, timing):
             'Версия патча: %s.' % ('; '.join(['%s — %s' % kv for kv in answers.items()] + notes)),
             'Программа выгрузки: %s, Node.js %s.' % (', '.join('%s %s' % kv for kv in sorted(versions.items())),
                                                      'свой (--node)' if args.node else NODE_VERSION),
-            'Схема таблиц: %s%s; ширина строки по схеме совпала с файлом игры у %d из %d таблиц%s.' % (
+            'Схема таблиц: %s%s; ширина строки по схеме совпала с файлом игры у %d из %d таблиц%s%s.' % (
                 schema_note(schema, body), ' (из сохранённого файла, без загрузки)' if getattr(args, 'schema', None) else '',
-                len(widths) - len(taken), len(widths),
-                '; принято вручную (--accept-width): %s' % ', '.join(n for n, _, _ in taken) if taken else ''),
+                len(widths) - odd, len(widths),
+                '; принято вручную (--accept-width): %s' % ', '.join(n for n, _, _ in taken) if taken else '', checked_note),
             'Скачано с %s: индекс %d байт, пакетов %d, всего %d байт.' % (CDN % patch, got['index'], bundles, got['cdn'])]
     if steam is not None:
         head[0] = 'Таблицы игры %s из установленного клиента Steam, без загрузки (catalog/dat_fetch.py --steam), %s.' % (

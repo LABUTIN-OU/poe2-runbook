@@ -1,0 +1,457 @@
+{
+ "bundle": "bonecultists-necromancerboss",
+ "accepted": {"date": "2026-12-24", "game": "1.0.1.2.2"},
+ "about": "Повелитель Ямы (карты). Стойка одна, имени у неё нет: босс всё время висит над полом. Удары разобраны по файлам игры 1.0.0.5: BoneCultists_NecromancerBoss.act, события BoneCultists_NecromancerBoss.ao, строки умений разновидности BoneCultist_NecromancerBossMAPSOLO.",
+ "stances": [
+  {
+   "key": "main",
+   "names": {}
+  }
+ ],
+ "share": 100,
+ "size": true,
+ "parts": {
+  "rest": [
+   "idle_float_01",
+   0,
+   1.0
+  ]
+ },
+ "hits": {
+  "light-strike": {
+   "clips": [
+    "spell_aoe_storm_calls_01"
+   ],
+   "events": [
+    "lightning_storm"
+   ],
+   "why": "Своего действия у удара нет: его запускает сценарий EGBoneCultistStormCall. Метки под молнии ставят SONecroLightningMarker и GTNecroLightningMarker, их действие — Revive, то есть spell_aoe_storm_calls_01; молнии падают по событию lightning_storm."
+  },
+  "storm": {
+   "clips": [
+    [
+     "spell_aoe_bonestorm_01",
+     "rest"
+    ]
+   ],
+   "events": [
+    "spawn"
+   ],
+   "why": "Действие SpellAreaOfEffectChaos у GTBoneStormSingle, SOBoneStorm и GSBoneStorm. Прежний запуск GTBoneStorm через HeavyStrike — анимация взрывающегося шара: костяных бурь в ней нет ни в событиях, ни на записи боя. Буря бьёт по событию contact своего объекта, через 1,058 с после того, как встала (spawn): последняя — когда движение босса уже кончилось, поэтому дальше секунда покоя.",
+   "after": 1.058
+  },
+  "exploding-ball": {
+   "clips": [
+    "spell_aoe_bullet_hell_01"
+   ],
+   "events": [
+    "geo_proj",
+    "geo_proj2",
+    "explode"
+   ],
+   "why": "Шар бьёт сам и волнами снарядов: волны идут по событиям geo_proj и geo_proj2 раз в полсекунды, в конце шар лопается (explode)."
+  },
+  "mastodon-necro-meteor": {
+   "events": [
+    "meteor",
+    "meteor2",
+    "meteor3"
+   ],
+   "after": 0.208,
+   "why": "Событие contact ставит только метки, кометы падают по событиям meteor, meteor2, meteor3 и касаются земли через 0,208 с (contact объекта necromancer_meteor_drop_01)."
+  },
+  "cluster-burst": {
+   "clips": [
+    [
+     "spell_cast_right_float_01",
+     "rest"
+    ]
+   ],
+   "events": [
+    "contact"
+   ],
+   "after": 0.15,
+   "why": "Искра вылетает из руки по событию contact, первая вспышка на полу — через 0,14–0,17 с (запись боя, 12,9 и 15,9 с), остальные четыре — ещё через 0,4 с: движение босса к этому времени кончается, поэтому дальше секунда покоя."
+  }
+ },
+ "effects": {
+  "acts": true,
+  "worn": true,
+  "floor": {
+   "times": 1,
+   "why": "Своё сияние того, что лежит на полу, по файлам совпало с записью боя: звезда метки молнии на 7,8 с — 343/481/408 тысячных, по файлам 296/469/395, с общей мерой было бы 561/721/651."
+  },
+  "dust": {
+   "times": 8,
+   "why": "Дым взрыва кометы на записи боя 45,45–45,6 с светло-серый (≈130, 145, 150 из 255); с обычной яркостью он темнее земли."
+  },
+  "shade": [
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act2_FOUR/MastadonBoss/mat/necromancer_meteor_explosion/meteor_trail.mat",
+    "part": 0.1,
+    "why": "Лента пламени за кометой на записи жёлтая. Свет съёмки ярче света арены, и серый рисунок ленты в нём белел бы."
+   },
+   {
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/rock_lavac.mat",
+    "part": 0.1,
+    "gloss": 0.05,
+    "why": "Три камня вокруг босса, пока он зовёт кометы: на записи 18,2–19,6 и 43–44,5 с они тёмно-бурые с золотыми прожилками, а свет и блик съёмки красили их в серый."
+   },
+   {
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/trail_dark.mat",
+    "part": 0.1,
+    "why": "Тёмная подкладка пламени на руках во время каста шара. На записи 65,2–65,8 и 71–72,9 с у предплечий только белые язычки: свет съёмки ярче света арены, и подкладка выходила серыми лоскутами."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act2_FOUR/MastadonBoss/mat/necromancer_meteor_explosion/meteor_R.mat",
+    "part": 0.2,
+    "why": "Камни взрыва на записи 45,25–45,33 с почти чёрные с рыжими трещинами."
+   },
+   {
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/EngravedConstructc.mat",
+    "part": 0.08,
+    "gloss": 0.1,
+    "why": "Рога и рёбра костяной бури на записи 52,1 с, тысячные: рёбра на свету 103/101/68 и 81/80/67, основания рогов 50/42/23–149/115/48, рога 9/10/11–29/34/36; здесь выходит 115/66/26, 92/61/42 и 21/19/19. В полном свете съёмки рёбра золотые, а рога серые, как пыль."
+   },
+   {
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/bones.mat",
+    "part": 0.14,
+    "gloss": 0.2,
+    "why": "Обломки рёбер, что кружат над кольцом бури: на записи 50,2–50,5 с почти чёрные с узкой светлой кромкой, в полном свете съёмки — рыжие."
+   }
+  ],
+  "bright": [
+   {
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/nuke_Base_add_01.mat",
+    "times": 2,
+    "why": "Середина только что вышедшего шара на записи 22,7–23,9 с — 0,73–0,98 у середины экрана, 88,8–90,7 с — 0,73 с поправкой на затемнение края; по файлам 0,5. У ждущего шара яркость та же, что по файлам."
+   },
+   {
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/aoe_ring.mat",
+    "times": 2.5,
+    "why": "Штрихи кольца, бегущего от взрыва шара, на записи 96,50–96,67 с во столько раз ярче, чем по файлам."
+   },
+   {
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/black_ringfire_multi.mat",
+    "times": 1.2,
+    "why": "Белые завитки вспышки «Россыпи взрывов» на записи 13,29 с — 108/174/148 тысячных, по файлам 90/165/133."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act2_FOUR/MastadonBoss/mat/necromancer_meteor_explosion/meteorc.mat",
+    "times": 1.5,
+    "why": "Глыба кометы на записи 44,97 с: середина 253/254/137, корка 250/172/80 — 254/245/118, сияние под ней 253/210/96 из 255; по файлам темнее в полтора раза."
+   },
+   {
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/plated_ring_add.mat",
+    "times": 1.6,
+    "why": "Огненное кольцо костяной бури на записи 50,63–51,38 с: его свет над полом 680–1110 тысячных, по файлам под дымом 510–710."
+   }
+  ],
+  "groups": [
+   {
+    "group": "grp_l_forearm",
+    "bones": [
+     "L_elbow_jntBnd",
+     "L_wrist_jntBnd"
+    ],
+    "why": "длинные молнии каста шара файл сажает на эту группу костей, а в объекте босса её нет; на записи боя (66,3; 66,46; 68,33) их концы — у предплечий, от локтя до кисти"
+   },
+   {
+    "group": "grp_r_forearm",
+    "bones": [
+     "R_elbow_jntBnd",
+     "R_wrist_jntBnd"
+    ],
+    "why": "длинные молнии каста шара файл сажает на эту группу костей, а в объекте босса её нет; на записи боя (66,3; 66,46; 68,33) их концы — у предплечий, от локтя до кисти"
+   }
+  ],
+  "veil": [
+   {
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/alpha_base.mat",
+    "rgb": [0.005, 0.012, 0.011],
+    "why": "Чёрная по файлам скорлупа шара на пяти кадрах записи 23,9–28,5 с тёмно-зелёная: самые тёмные её места — 5/12/11 тысячных. Закрывает она на них столько же диска, сколько у нас."
+   },
+   {
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/onact/death_volatile/alpha_base.mat",
+    "rgb": [0.005, 0.012, 0.011],
+    "why": "Чёрная по файлам скорлупа шара на пяти кадрах записи 23,9–28,5 с тёмно-зелёная: самые тёмные её места — 5/12/11 тысячных. Закрывает она на них столько же диска, сколько у нас."
+   }
+  ],
+  "away": [
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act2_FOUR/MastadonBoss/mat/necromancer_meteor_explosion/meteorc.mat",
+    "units": 8000,
+    "why": "На записи 44,95–45,07 с глыба кометы раскалена почти добела вся, тёмные только тонкие трещины. В её графе место точки на карте смешано с местом в модели: у арены посреди карты светится всё, что видит зритель, а у съёмки, где начало карты под боссом, — один край."
+   }
+  ],
+  "unseen": [
+   {
+    "file": "Metadata/Effects/Spells/monsters_effects/Act2_FOUR/MastadonBoss/pet/necromancer_ball_explode.pet",
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/alpha_base.mat",
+    "why": "Чёрных слоёв взрыва шара на записи 30,59–30,71 и 96,46–96,63 с не видно."
+   },
+   {
+    "file": "Metadata/Effects/Spells/monsters_effects/Act2_FOUR/MastadonBoss/pet/necromancer_ball_explode.pet",
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/impact.mat",
+    "why": "То же: на записи на месте шара сразу белая вспышка."
+   },
+   {
+    "file": "Metadata/Effects/Spells/monsters_effects/Act2_FOUR/MastadonBoss/pet/necromancer_ball_idle_ptEmit.pet",
+    "material": "Art/particles/monster_particles/Act2_FOUR/MastadonBoss/textures/onact/death_volatile/alpha_base.mat",
+    "after": "stop",
+    "why": "Чёрная скорлупа вокруг шара на записи исчезает вместе с ним: на первом же кадре взрыва (30,59 и 96,46 с) её нет."
+   }
+  ],
+  "places": {
+   "strikes": {
+    "at": [
+     [-115, -76, 0.0],
+     [63, -129, 0.0],
+     [-247, -30, 0.06],
+     [-61, -255, 0.06],
+     [-257, -205, 0.1],
+     [112, -342, 0.11],
+     [-29, -413, 0.14],
+     [-296, -326, 0.16],
+     [216, -424, 0.18],
+     [-71, -554, 0.22],
+     [82, -599, 0.24],
+     [-368, -513, 0.26],
+     [-273, -641, 0.29],
+     [-13, -704, 0.29],
+     [-166, -704, 0.3],
+     [79, -811, 0.35]
+    ],
+    "hold": 71,
+    "why": "Места выбирает сервер. На записи меток 14 вокруг игрока или 30–40 по всей арене (5,2–8,4, 32,5–35,2 и 76,3–80,1 с), до соседней 85–140 единиц; появляются волной от босса за 0,35 с, молнии бьют в том же порядке. Радиус метки с рунами 39, с кольцом чёрточек 71."
+   },
+   "storms": {
+    "at": [
+     [-39, -209],
+     [-94, -301],
+     [-66, -402],
+     [10, -339],
+     [27, -233]
+    ],
+    "hold": 430,
+    "why": "Каждую бурю сервер ставит под игроком: на записи 48,6–51,6 с следующая встаёт в 40–340 единицах от прежней. Радиус огненного кольца к удару 190, волна от удара расходится до 440–480 и там гаснет (мерено по готовым кадрам): места подобраны так, чтобы и она осталась в кадре, и босса ничто не закрывало."
+   },
+   "comets": {
+    "at": [
+     [-124, -561],
+     [169, -312],
+     [-265, -202]
+    ],
+    "hold": 205,
+    "why": "Места выбирает сервер. На записи 17–20,5 с меток три, появляются разом, до соседней 430–465 единиц, от босса 280–720; первая комета падает на самую дальнюю. Огненное кольцо взрыва к 45,35 с — радиусом 205."
+   },
+   "ball": {
+    "at": [
+     [-7, -370]
+    ],
+    "hold": 245,
+    "why": "На записи шар встаёт в 350–600 единицах от босса (22,7, 64,2 и 88,5 с). Радиус кольца искр 245."
+   },
+   "aim": {
+    "at": [
+     [-20, -205]
+    ],
+    "why": "Куда уходит искра: середина вспышек."
+   },
+   "bursts": {
+    "at": [
+     [-20, -205, 0.15],
+     [95, -150, 0.25],
+     [-110, -235, 0.35],
+     [60, -285, 0.45],
+     [-75, -130, 0.55]
+    ],
+    "hold": 60,
+    "why": "Места выбирает сервер. На записи 12,9–13,5 и 15,9–16,5 с вспышек пять, по одной каждые 0,1 с, в 120–290 единицах перед боссом и до 140 в стороны."
+   }
+  },
+  "hits": {
+   "spell_aoe_storm_calls_01": [
+    {
+     "event": "contact",
+     "object": "MastodonLightningMarker",
+     "places": "strikes",
+     "until": "lightning_storm",
+     "end": "fadeout",
+     "why": "Метка стоит, пока на неё не упадёт молния."
+    },
+    {
+     "event": "lightning_storm",
+     "misc": "MastodonNecroLightning",
+     "places": "strikes",
+     "why": "Молнии падают по событию lightning_storm, на те же места."
+    }
+   ],
+   "spell_aoe_bonestorm_01": [
+    {
+     "event": "spawn",
+     "object": "BoneStorm",
+     "places": "storms",
+     "take": "turn",
+     "why": "Каждое событие spawn ставит одну бурю."
+    }
+   ],
+   "spell_aoe_meteor_01": [
+    {
+     "event": "contact",
+     "object": "MastodonFirestormMarker",
+     "places": "comets",
+     "take": [0],
+     "turn": -12.5,
+     "until": "meteor",
+     "after": 0.208,
+     "appear": 0.35,
+     "why": "На записи 42,70–43,1 с сначала видно только огненное кольцо, золотой узор проступает за 0,3–0,4 с; узор повёрнут от босса к месту метки (шесть меток, 17,2 и 42,9 с); с ударом кометы (её contact, 0,208 с после события босса) метка пропадает разом: на 45,13 с узора уже нет."
+    },
+    {
+     "event": "contact",
+     "object": "MastodonFirestormMarker",
+     "places": "comets",
+     "take": [1],
+     "turn": 28.4,
+     "until": "meteor2",
+     "after": 0.208,
+     "appear": 0.35,
+     "why": "На записи 42,70–43,1 с сначала видно только огненное кольцо, золотой узор проступает за 0,3–0,4 с; узор повёрнут от босса к месту метки (шесть меток, 17,2 и 42,9 с); с ударом кометы (её contact, 0,208 с после события босса) метка пропадает разом: на 45,13 с узора уже нет."
+    },
+    {
+     "event": "contact",
+     "object": "MastodonFirestormMarker",
+     "places": "comets",
+     "take": [2],
+     "turn": -52.7,
+     "until": "meteor3",
+     "after": 0.208,
+     "appear": 0.35,
+     "why": "На записи 42,70–43,1 с сначала видно только огненное кольцо, золотой узор проступает за 0,3–0,4 с; узор повёрнут от босса к месту метки (шесть меток, 17,2 и 42,9 с); с ударом кометы (её contact, 0,208 с после события босса) метка пропадает разом: на 45,13 с узора уже нет."
+    },
+    {
+     "event": "meteor",
+     "misc": "MastodonNecroBossMeteor",
+     "places": "comets",
+     "take": [0],
+     "turn": 55,
+     "tilt": 23,
+     "then": "Metadata/Effects/Spells/monsters_effects/Act2_FOUR/MastadonBoss/ao/necromancer_meteor_explosion.ao",
+     "light": {
+      "bone": "meteor_trl",
+      "rgb": [1, 0.25, 0.05],
+      "radius": 775,
+      "until": "contact",
+      "why": "На записи земля у падающей кометы краснеет в 1,8–2,5 раза на 220–280 единицах, после удара сразу гаснет."
+     },
+     "why": "На записи все кометы летят с верхнего левого угла экрана."
+    },
+    {
+     "event": "meteor2",
+     "misc": "MastodonNecroBossMeteor",
+     "places": "comets",
+     "take": [1],
+     "turn": 55,
+     "tilt": 23,
+     "then": "Metadata/Effects/Spells/monsters_effects/Act2_FOUR/MastadonBoss/ao/necromancer_meteor_explosion.ao",
+     "light": {
+      "bone": "meteor_trl",
+      "rgb": [1, 0.25, 0.05],
+      "radius": 775,
+      "until": "contact",
+      "why": "На записи земля у падающей кометы краснеет в 1,8–2,5 раза на 220–280 единицах, после удара сразу гаснет."
+     },
+     "why": "На записи все кометы летят с верхнего левого угла экрана."
+    },
+    {
+     "event": "meteor3",
+     "misc": "MastodonNecroBossMeteor",
+     "places": "comets",
+     "take": [2],
+     "turn": 55,
+     "tilt": 23,
+     "then": "Metadata/Effects/Spells/monsters_effects/Act2_FOUR/MastadonBoss/ao/necromancer_meteor_explosion.ao",
+     "light": {
+      "bone": "meteor_trl",
+      "rgb": [1, 0.25, 0.05],
+      "radius": 775,
+      "until": "contact",
+      "why": "На записи земля у падающей кометы краснеет в 1,8–2,5 раза на 220–280 единицах, после удара сразу гаснет."
+     },
+     "why": "На записи все кометы летят с верхнего левого угла экрана."
+    }
+   ],
+   "spell_aoe_bullet_hell_01": [
+    {
+     "event": "contact",
+     "misc": "MastodonNecroBossBallExplode",
+     "places": "ball",
+     "clips": [
+      "emerge_01",
+      "idle_01"
+     ],
+     "until": "explode",
+     "end": "death_01",
+     "why": "Шар стоит до события explode и лопается.",
+     "light": {
+      "bone": "ptEmit",
+      "rgb": [0.57, 1.5, 1.36],
+      "radius": 260,
+      "until": "death_01",
+      "why": "На записи 88,8–94 с земля вокруг шара зеленеет: у вышедшего в 2,4 раза, у ждущего в 1,5 раза до 440 единиц от него. Источника в файлах нет — в игре пол освещает само сияние."
+     }
+    },
+    {
+     "event": "geo_proj",
+     "projectile": "Metadata/Projectiles/MastodonNecroBossBall",
+     "places": "ball",
+     "ring": 9,
+     "turn": 0,
+     "why": "На записи 23–30,5 с каждая волна — девять лучей через 40°, соседние волны повёрнуты на полшага."
+    },
+    {
+     "event": "geo_proj2",
+     "projectile": "Metadata/Projectiles/MastodonNecroBossBall",
+     "places": "ball",
+     "ring": 9,
+     "turn": 20,
+     "why": "На записи 23–30,5 с каждая волна — девять лучей через 40°, соседние волны повёрнуты на полшага."
+    },
+    {
+     "event": "geo_proj",
+     "misc": "MastodonNecroBossBallExplode",
+     "places": "ball",
+     "clips": [
+      "pulse_01"
+     ],
+     "why": "На записи с каждой волной от шара бежит кольцо искр."
+    },
+    {
+     "event": "geo_proj2",
+     "misc": "MastodonNecroBossBallExplode",
+     "places": "ball",
+     "clips": [
+      "pulse_01"
+     ],
+     "why": "На записи с каждой волной от шара бежит кольцо искр."
+    }
+   ],
+   "spell_cast_right_float_01": [
+    {
+     "event": "contact",
+     "projectile": "Metadata/Projectiles/NecroCultistKineticBlast",
+     "places": "aim",
+     "why": "Искра из руки к полу."
+    },
+    {
+     "event": "contact",
+     "misc": "ClusterBurstNecroCultistSmall",
+     "places": "bursts",
+     "size": 0.35,
+     "why": "Размер задаёт сервер: на записи 12,9–13,5 с кольцо искр вспышки 55–60 единиц радиусом, вся она 110–126 шириной, в файлах 175 радиусом."
+    }
+   ]
+  }
+ }
+}

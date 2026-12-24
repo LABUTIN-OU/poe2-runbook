@@ -225,11 +225,13 @@ class CopyLang:
 
 
 _LANGS = [CopyLang(k, v) for k, v in BUILTIN.items()]
+_CAT = None         # каталог данных игры (use_catalog): им same_item узнаёт строку, которую клиент перевёл заново
 
 
 def use_catalog(cat):
     """Подписи копии всех языков клиента из каталога (слой языка, поле copy). Нет их — встроенные ru и en."""
-    global _LANGS
+    global _LANGS, _CAT
+    _CAT = cat
     packs = (cat or {}).get('lang') or {}
     specs = [CopyLang(lang, p['copy'], p.get('classes')) for lang, p in packs.items() if (p.get('copy') or {}).get('class')]
     _LANGS = specs or [CopyLang(k, v) for k, v in BUILTIN.items()]
@@ -582,18 +584,23 @@ def identify(cat, item):
             p['grant'] = {'skill': found[i]['skill'], 'off': found[i]['off']}
         else:
             p.pop('grant', None)
-    return on_base(cat, item, basepick.of_text(cat, item), lines)
+    # запись надетого, чью базу клиент с тех пор назвал иначе: английское имя базы лежит в ней самой
+    return on_base(cat, item, basepick.of_text(cat, item) or basepick.of_item(cat, item), lines)
 
 
 def on_base(cat, item, base, lines=None):
     """Разобранный предмет — на базе base (запись каталога; None — базы в каталоге нет): base_en — её английское название,
     base_id — номер записи, когда так зовут и другую (basepick.tag), cls_id и tags, семейства свойств (fam), умения (grants).
+    base_local — как базу волшебного предмета зовёт клиент: строка base у него — имя вместе со словами свойств.
     lines — строки «Дарует умение» (gamedata.grant_lines), если уже найдены."""
     import gamedata
-    item.pop('base_id', None)
+    for k in ('base_id', 'base_local'):
+        item.pop(k, None)
     if base:
         item['cls_id'], item['tags'] = base['class'], base['tags']
         item['base_en'] = base['name']
+        if item.get('rarity') == 'magic':
+            item['base_local'] = basepick.name_in(cat, item, base)
         item.update(basepick.tag(cat, base))
         # свойства базы, которых на самой вещи не написано (штраф скорости доспеха и щита)
         item['own'] = {k: base[k] for k in ('speed',) if base.get(k)}
@@ -605,8 +612,15 @@ def on_base(cat, item, base, lines=None):
         item['cls_id'] = cls
         item['tags'] = gamedata.gear_tags(cat, cls) if cls else None
     for m in item.get('mods') or []:
+        was = m.get('fam')
         m['fam'] = (family_of(cat, item['lang'], m, item['tags'])
                     if item['tags'] and m.get('kind') == 'explicit' else None)
+        if m['fam'] is None and was and m.get('kind') == 'explicit':
+            # запись, сделанная до обновления игры: её строку нынешний каталог не узнал, а семейство в ней названо; anew —
+            # у свойства теперь другие числа, и с числами копии её строку не сверить (_same_line)
+            m['fam'] = gamedata.family_now(cat, was)
+            if m['fam'] and m['fam'] != was:
+                m['anew'] = True
     game_lines(cat, item)
     game_mods(cat, item)
     # умения, которые даёт предмет, и их уровень — из строки «Дарует умение» (core: умение есть, пока предмет надет)
@@ -711,17 +725,113 @@ def same_lines(item):
     return out
 
 
+def bare_line(line):
+    """Строка свойства без границ ступени: «+12(8-12)% к сопротивлению огню» — «+12% к сопротивлению огню»."""
+    return ' '.join(RE_RANGE.sub('', line or '').split())
+
+
+def _numbers(line):
+    """Числа строки без границ ступени, по возрастанию: в строке, переведённой заново, порядок слов бывает другой."""
+    return sorted(float(n.replace(',', '.')) for n in RE_NUM.findall(RE_RANGE.sub('', line or '')))
+
+
+def _phrase(item, m, i):
+    """Какие свойства игры говорит i-я строка свойства m: ключи её фразы в слое языка предмета. Пусто — фразы каталог
+    не знает."""
+    import itemstats
+    if not _CAT:
+        return set()
+    try:
+        return {k for k, _told in itemstats.fitting(_CAT, item.get('lang'), m['shapes'][i], m['values'][i])[0]}
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return set()
+
+
+def _same_line(a, m, i, b, n, j):
+    """Одно ли говорят i-я строка свойства m предмета a и j-я строка свойства n предмета b: True — одно (границы
+    ступени не в счёт), False — разное, None — по словам не видно: числа те же, а фразы одного из них каталог не знает,
+    или обновление игры дало этому свойству другие числа."""
+    x, y = m['lines'][i], n['lines'][j]
+    if bare_line(x) == bare_line(y):
+        return True
+    if i == j and (m.get('anew') or n.get('anew')) and m.get('fam') == n.get('fam'):
+        return None
+    if _numbers(x) != _numbers(y):
+        return False
+    if i == j and m.get('fam') and n.get('fam'):
+        return m['fam'] == n['fam']
+    u, v = _phrase(a, m, i), _phrase(b, n, j)
+    return bool(u & v) if u and v else None
+
+
+def _same_base(a, b):
+    """Одна ли база у двух предметов: по каталогу (название базы клиент переводит заново), без него — по словам."""
+    return bool(a.get('base_en')) and basepick.same(a, b) or a.get('base') == b.get('base')
+
+
+def _own_facts(item):
+    """Что копия говорит о самом предмете вне свойств: дарованное умение (same_lines), качество, гнёзда, числа прочих
+    строк. Того, что игра считает по нынешней базе, здесь нет: «Требуется», броня, урон оружия, шанс блока; слов без
+    чисел (легенда, подсказка) — тоже."""
+    import itemstats
+    pack = ((_CAT or {}).get('lang') or {}).get(item.get('lang')) or {}
+    words, props = pack.get('words') or {}, pack.get('props') or {}
+    out = []
+    for p in same_lines(item):
+        if not isinstance(p, str):
+            out.append(p)
+            continue
+        name, rest = (itemstats.RE_COLON.split(p, maxsplit=1) + [''])[:2]
+        if name.strip() == words.get('requires') or props.get(name.strip(), 'quality') != 'quality':
+            continue
+        if name.strip() == words.get('sockets'):
+            out.append(len(rest.split()))
+        elif _numbers(p):
+            out.append(_numbers(p))
+    return out
+
+
+def _renewed(a, b):
+    """b — копия того же предмета, что a, у обновлённого клиента. В самом предмете игра хранит базу, уровень, свойства и
+    их числа, прочее клиент берёт из своих нынешних таблиц: границы ступеней, названия, слова строк, числа базы
+    (обновление 1.0.1 сдвинуло границы 94 ступеней, перевело заново 60 строк русского клиента и 90 имён монет, понизило
+    требования 28 нагрудников). Поэтому сверяются редкость, уровень предмета, база, осквернение, дарованное умение,
+    качество, гнёзда и свойства по порядку — без границ. Строку, чьих прежних слов каталог не знает, принимают, когда предмет
+    узнан по остальному: у редкого и уникального — по имени, у волшебного — по другому его свойству (его имя составлено из
+    имён свойств, поэтому не в счёт, зато в счёт номер ступени). Имя редкого клиент тоже переводит заново: иное имя — тот
+    же предмет, когда совпали три аффикса."""
+    if (any(a.get(k) != b.get(k) for k in ('lang', 'rarity', 'ilvl')) or bool(a.get('corrupted')) != bool(b.get('corrupted'))
+            or not (a.get('identified', True) and b.get('identified', True)) or not _same_base(a, b)):
+        return False
+    old, new = ([m for m in x.get('mods') or () if isinstance(m, dict)] for x in (a, b))
+    if len(old) != len(new) or any(len(m.get('lines') or ()) != len(n.get('lines') or ()) for m, n in zip(old, new)):
+        return False
+    if _own_facts(a) != _own_facts(b):
+        return False
+    said = [[_same_line(a, m, i, b, n, i) for i in range(len(m.get('lines') or ()))] for m, n in zip(old, new)]
+    if any(False in x for x in said):
+        return False
+    sure = sum(m.get('kind') == 'explicit' and None not in x for m, x in zip(old, said))
+    doubt = any(None in x for x in said)
+    if a.get('rarity') in ('rare', 'unique'):
+        return a.get('name') == b.get('name') or (a['rarity'] == 'rare' and sure >= 3)
+    if a.get('rarity') == 'magic':
+        return bool(a.get('base_en')) and sure >= 1 and all(m.get('tier') == n.get('tier') for m, n in zip(old, new))
+    return bool(a.get('base_en')) and not doubt
+
+
 def same_item(a, b):
     """Один и тот же предмет: совпал текст из игры — имя, база, редкость, уровень предмета и все строки свойств; строка
     дарованного умения — без уровня и приписки предела (same_lines). Как программа разобрала текст (вид свойства, пометки,
     числа после записи в файл), не в счёт: запись в памяти надетого могла быть сделана прежней версией разбора (свойство
     уникального до 2026-11-23 читалось «прочим»); строку умения в записи разбор узнаёт заново, когда забег читается
-    (server.attach_run: identify)."""
+    (server.attach_run: identify). Обновлённый клиент пишет тот же предмет иначе — его узнаёт _renewed, а запись берёт
+    новую копию (server.fresh_grants)."""
     def text(x):
         return [x.get('name'), x.get('base'), x.get('rarity'), x.get('ilvl'), bool(x.get('corrupted')),
                 x.get('identified', True), [list(m.get('lines') or ()) for m in x.get('mods') or [] if isinstance(m, dict)],
                 same_lines(x)]
-    return isinstance(a, dict) and isinstance(b, dict) and text(a) == text(b)
+    return isinstance(a, dict) and isinstance(b, dict) and (text(a) == text(b) or _renewed(a, b))
 
 
 def improved(a, b):
@@ -736,20 +846,22 @@ def improved(a, b):
     if not (isinstance(a, dict) and isinstance(b, dict)) or a.get('ilvl') != b.get('ilvl'):
         return False
     if a.get('rarity') in ('rare', 'unique'):
-        return a.get('rarity') == b.get('rarity') and a.get('name') == b.get('name') and a.get('base') == b.get('base')
+        return a.get('rarity') == b.get('rarity') and a.get('name') == b.get('name') and _same_base(a, b)
     if a.get('rarity') != 'magic' or b.get('rarity') not in ('magic', 'rare') or not b.get('identified', True) \
             or not a.get('base_en') or not basepick.same(a, b):
         return False
 
     def lines(x):
-        return [ln for m in x.get('mods') or [] if isinstance(m, dict) and m.get('kind') == 'explicit' for ln in m.get('lines') or ()]
+        return [(m, i) for m in x.get('mods') or [] if isinstance(m, dict) and m.get('kind') == 'explicit'
+                for i in range(len(m.get('lines') or ()))]
     old, rest = lines(a), lines(b)
     if not old:
         return False
-    for ln in old:
-        if ln not in rest:
+    for m, i in old:
+        at = next((k for k, (n, j) in enumerate(rest) if _same_line(a, m, i, b, n, j)), None)
+        if at is None:
             return False
-        rest.remove(ln)
+        del rest[at]
     return True
 
 

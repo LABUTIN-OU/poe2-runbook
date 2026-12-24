@@ -405,6 +405,8 @@ class NamedBaseTest(unittest.TestCase):
         # точное название — сама база; приписка автора делу не мешает
         self.assertEqual(self.names('Гремящий скипетр (Rattling Sceptre)'), (True, ['Rattling Sceptre']))
         self.assertEqual(self.names('Гербовый щит с эмблемой (Emblem Crest Shield): жёлтый', self.hand), (True, ['Emblem Crest Shield']))
+        # английское без пары — тоже: так его набирают руками, и редактор называет ту же одну базу
+        self.assertEqual(self.names('Splintered Tower Shield'), (True, ['Splintered Tower Shield']))
         # общее название — все базы, в чьём названии оно есть; вариант, который делают (runeforged), и база наград
         # (demigods) — не находки; базы чужих классов — не в счёт
         self.assertEqual(self.names('Ростовой щит (Tower Shield)', self.hand),
@@ -730,9 +732,11 @@ class TwinBaseTest(unittest.TestCase):
                 'h/sky': tiara('Skycrown Tiara'), 'h/magus': tiara('Magus Tiara'),
                 'h/dnt': tiara('[DNT] Placeholder Tiara'),                       # такой же, но клиент её не знает
                 'h/rune': tiara('Runeforged Magus Tiara', tags=['int_armour', 'helmet', 'armour', 'default', 'runeforged']),
+                'h/rune-sky': tiara('Runeforged Skycrown Tiara', tags=['int_armour', 'helmet', 'armour', 'default', 'runeforged']),
                 'h/jade': tiara('Jade Tiara', 50),
             },
             'lang': {'ru': {'bases': {'Skycrown Tiara': 'Тиара небес', 'Magus Tiara': 'Тиара волшебника',
+                                      'Runeforged Skycrown Tiara': 'Руннокованая тиара небес',
                                       'Runeforged Magus Tiara': 'Руннокованая тиара волшебника', 'Jade Tiara': 'Нефритовая тиара'}}},
         }
 
@@ -748,17 +752,22 @@ class TwinBaseTest(unittest.TestCase):
     def test_the_plan_knows_the_twin(self):
         raw = {'slots': [{'id': 'helmet', 'wear': [{'classes': ['Helmet'], 'kind': 'int_armour'}]}],
                'goals': [{'id': 'sky', 'slot': 'helmet', 'title': 'Тиара небес (Skycrown Tiara)'},
+                         {'id': 'forged', 'slot': 'helmet', 'title': 'Руннокованая тиара небес (Runeforged Skycrown Tiara)'},
                          {'id': 'jade', 'slot': 'helmet', 'title': 'Нефритовая тиара (Jade Tiara)', 'twins': ['old']},
                          {'id': 'es', 'slot': 'helmet', 'part': 'es', 'stat': 'es', 'min': 300, 'title': 'от 300'}]}
         got = {g['id']: g for g in gamedata.with_facts(self.cat, raw)['goals']}
         # справка игры у цели: какие базы ей одинаковы; у базы без таковых поля нет (старое снимается), у части — нет
         self.assertEqual((got['sky'].get('twins'), 'twins' in got['jade'], 'twins' in got['es']), (['Magus Tiara'], False, False))
+        # и какие базы ей отвечают: она сама, одинаковая с ней, сделанные из них рунами; руннокованой — руннокованые
+        self.assertEqual([got[x].get('baseNames') for x in ('sky', 'forged', 'jade', 'es')],
+                         [['Skycrown Tiara', 'Runeforged Skycrown Tiara', 'Magus Tiara', 'Runeforged Magus Tiara'],
+                          ['Runeforged Skycrown Tiara', 'Runeforged Magus Tiara'], ['Jade Tiara'], None])
         magus = {'base': 'Тиара волшебника', 'base_en': 'Magus Tiara'}
         jade = {'base': 'Нефритовая тиара', 'base_en': 'Jade Tiara'}
         # копия «Тиары волшебника» отвечает цели «Тиара небес»; другая база — нет
         self.assertTrue(slotwear.fits(got['sky'], magus))
         self.assertFalse(slotwear.fits(got['sky'], jade))
-        self.assertFalse(slotwear.fits(dict(got['sky'], twins=[]), magus))
+        self.assertFalse(slotwear.fits(got['jade'], magus))
         # цели, названные одинаковыми базами, — одна база (тот же предмет в двух периодах), в обе стороны
         twin = {'title': 'Тиара волшебника (Magus Tiara)', 'twins': ['Skycrown Tiara']}
         self.assertTrue(slotwear.same_base(got['sky'], twin) and slotwear.same_base(twin, got['sky']))

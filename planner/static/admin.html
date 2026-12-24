@@ -640,7 +640,7 @@ html:lang(th) body{font-family:"Segoe UI","Leelawadee UI",Tahoma,system-ui,sans-
 </head>
 <body>
 <div class="hbar" id="hbar"><div class="abar"><span class="aname"></span></div><div class="in"><nav class="tabs"></nav></div></div>
-<div id="ctxbg" hidden></div><div id="ctx" role="dialog" tabindex="-1" hidden></div>
+<div id="ctxbg" hidden></div><div id="ctx" role="dialog" tabindex="-1" translate="no" hidden></div>
 <div id="app"><div class="lab" data-t>Загрузка…</div></div>
 <div class="bar"><div class="in">
   <button class="go" id="save" disabled data-t>Сохранить</button>
@@ -1115,7 +1115,7 @@ function appBar() {
   const lab = ctxLabel() || {text: (mem && mem[cur + 'Text']) || '', ask: false};
   const tip = lab.ask ? T('Новый герой: по какому плану он идёт? Выберите план в списке') : T('Герои и планы');
   const btn = open => `<button class="ctxb${lab.ask ? ' need' : ''}${open ? ' on' : ''}" data-ctx="toggle" aria-haspopup="dialog" ` +
-    `aria-expanded="${open}" title="${ctxEsc(tip)}"><span class="ctxt">${ctxEsc(lab.text || T('Герои и планы'))}</span>` +
+    `aria-expanded="${open}" title="${ctxEsc(tip)}"><span class="ctxt" translate="no">${ctxEsc(lab.text || T('Герои и планы'))}</span>` +
     `<span class="ctxc" aria-hidden="true">▾</span></button>`;
   // обновление программы (updParts) — только в живом ряду: в запомненном для первого кадра оно могло устареть
   const row = (open, lg, st, up) => btn(open) + (up ? updParts() : '') +
@@ -1540,7 +1540,7 @@ function ctxNewOpen(base, take) {
 function nwPaint(first) {
   let box = document.getElementById('ctxnew');
   if (!NW.open) { if (box) box.remove(); return; }
-  if (!box) { box = document.createElement('div'); box.id = 'ctxnew'; document.body.appendChild(box); }
+  if (!box) { box = document.createElement('div'); box.id = 'ctxnew'; box.setAttribute('translate', 'no'); document.body.appendChild(box); }
   const p = CTX.data.plans, list = (p.list || []).slice().sort((a, b) => a.title.localeCompare(b.title, I18N.locale));
   const tpl = NW.base === 'template';
   const opt = (v, name) => `<option value="${ctxEsc(v)}"${v === NW.base ? ' selected' : ''}>${ctxEsc(name)}</option>`;
@@ -1660,10 +1660,17 @@ function nameWord(s) {
   return hit;
 }
 // Название из игры на языке страницы по английскому: на другом языке игры — «Местное (English)», если программа
-// прислала его название на этом языке (gameNames), иначе английское.
-const gameShown = en => {
-  const local = window.gameNames ? window.gameNames() : null;
-  return local && local[en] ? local[en] + ' (' + en + ')' : en;
+// прислала его название на этом языке (gameNames), иначе английское. ru — русская половина пары: у вещи, чьё английское слово
+// занял камень без перевода («Decay»), ключ — вся пара.
+const gameShown = (en, ru) => {
+  const local = window.gameNames ? window.gameNames() : null, hit = local && (local[ru + ' (' + en + ')'] || local[en]);
+  return hit ? hit + ' (' + en + ')' : en;
+};
+// Название, которого не перевёл и русский клиент игры, план пишет без пары («Blazing Glare»); на языке страницы своё имя у него
+// бывает — его прислала программа (bareNames).
+const bareShown = s => {
+  const b = window.bareNames ? window.bareNames() : null, one = x => (typeof b[x] === 'string' ? b[x] : x);
+  return b ? (s in b ? one(s) : s.split(', ').map(one).join(', ')) : s;       // перечень — каждое название само
 };
 // Пары «Русское (English)» внутри строки -> «English» (на другом языке игры — «Местное (English)»).
 function namePairs(s) {
@@ -1677,12 +1684,15 @@ function namePairs(s) {
     const edges = nameEdges(s.slice(0, m.index)).map(e => [e[0], e.index + e[0].length]);
     const inside = nameEdges(en).map(e => e[0]);
     while (edges.length && inside.includes(edges[edges.length - 1][0])) inside.splice(inside.indexOf(edges.pop()[0]), 1);
-    const start = edges.length ? edges[edges.length - 1][1] : 0, ru = s.slice(start, m.index);
-    if (!CYR_RX.test(ru) || ru !== ru.trim()) continue;
+    let start = edges.length ? edges[edges.length - 1][1] : 0;
+    // перечень: «Greatwolf's Bane, Кратер (Crater)» — имена без русских букв перед парой к ней не относятся
+    if (!en.includes(', ')) start += /^(?:[^,А-Яа-яЁё]+, +)*/.exec(s.slice(start, m.index))[0].length;
+    const ru = s.slice(start, m.index);
+    if (ru !== en && (!CYR_RX.test(ru) || ru !== ru.trim())) continue;
     // число в русской части, которого нет в английской, — не перевод, а уточнение автора
     const digits = en.match(/\d+/g) || [];
     if ((ru.match(/\d+/g) || []).some(d => !digits.includes(d))) continue;
-    out.push(s.slice(m.index + m[0].length, end), gameShown(en));
+    out.push(s.slice(m.index + m[0].length, end), gameShown(en, ru));
     end = start;
   }
   out.push(s.slice(0, end));
@@ -1700,8 +1710,8 @@ function namePart(s, whole) {
     }
   }
   if (hit == null && s.includes(', ')) {
-    const items = s.split(', '), found = items.map(x => (CYR_RX.test(x) ? nameWord(x.trim()) : null));
-    if (found.some(f => f != null)) hit = items.map((x, k) => (found[k] != null ? found[k] : x)).join(', ');
+    const items = s.split(', '), found = items.map(x => (CYR_RX.test(x) ? nameWord(x.trim()) : bareShown(x)));
+    if (found.some((f, k) => f != null && f !== items[k])) hit = items.map((x, k) => (found[k] != null ? found[k] : x)).join(', ');
   }
   return hit;
 }
@@ -1709,19 +1719,21 @@ function namePart(s, whole) {
 function nameParts(text) {
   const parts = namePairs(text).split(NAME_SPLIT);
   for (let n = 0; n < parts.length; n += 2) {
-    if (!CYR_RX.test(parts[n])) continue;
+    if (!CYR_RX.test(parts[n])) { const t = parts[n].trim(); if (t) parts[n] = parts[n].replace(t, () => bareShown(t)); continue; }
     const w = namePart(parts[n].trim(), parts.length === 1);
     if (w != null) parts[n] = parts[n].replace(parts[n].trim(), w);
   }
   return parts.join('');
 }
 function showName(s) {
-  if (I18N.lang === I18N.source || typeof s !== 'string' || !CYR_RX.test(s)) return s;
+  // нет букв, русских и английских, — менять нечего: строка из одних пробелов ниже удвоилась бы, а страница следит за каждой своей переменой
+  if (I18N.lang === I18N.source || typeof s !== 'string' || !(CYR_RX.test(s) || LATIN_RX.test(s))) return s;
   if (window.zoneWords) window.zoneWords();       // данные плана сменились — память показанных названий сбрасывается
   const known = nameCache.get(s);
   if (known !== undefined) return known;
   const text = s.trim(), lead = s.slice(0, s.length - s.trimStart().length), tail = s.slice(s.trimEnd().length);
-  let out = nameWord(text);
+  // без русских букв — только по частям: название без пары (bareNames) и одно слово дважды («Crater (Crater)»)
+  let out = CYR_RX.test(text) ? nameWord(text) : null;
   if (out == null) {
     out = nameParts(text);
     // название в кавычках внутри текста: «получить не позже «Клирфелл»». Пробел между кавычкой и названием (по-французски
@@ -1741,18 +1753,20 @@ function showName(s) {
 // набранное, а поле, которого не касались, остаётся в плане как было.
 const NAME_INPUTS = 'input[data-f="title"], input[data-sl], input[data-rf="name"], input[data-pick^="zone:"], input[data-pick^="also:"], input[data-pick^="tz:"]';
 const localText = s => Q(showName(s));
+const asSaid = el => { const t = el.closest('[translate]'); return !!t && t.getAttribute('translate') === 'no'; };
 function localNode(n) {
   if (n.nodeType === 3) {
     const p = n.parentNode;
     if (!p || p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE' || p.nodeName === 'TEXTAREA') return;
-    // translate="no" — название, которое дал не план, а человек на сайте игры (название фильтра): не переводится
-    if (p.closest && p.closest('[translate="no"]')) return;
+    // translate="no" — название, которое дал не план, а человек на сайте игры (название фильтра), и слова, которые программа прислала
+    // уже на языке страницы (герои, планы, отказы): не переводится
+    if (p.closest && asSaid(p)) return;
     const t = localText(n.nodeValue);
     if (t !== n.nodeValue) n.nodeValue = t;
     return;
   }
   if (n.nodeType !== 1) return;
-  if (n.closest('[translate="no"]')) return;
+  if (asSaid(n)) return;
   for (const a of ['title', 'placeholder', 'aria-label']) {
     if (!n.hasAttribute(a)) continue;
     const v = n.getAttribute(a), t = localText(v);
@@ -2193,9 +2207,15 @@ function nameItems(pk) {
   const g = goal(pk.i);
   if (!g) return [];
   const words = searchLow(pk.q).split(/\s+/).filter(Boolean);
-  // слова ищутся и в названии, как оно записано в плане («Русское (English)»), и в названии на языке страницы
-  const hit = t => { const s = searchLow(I18N.lang === I18N.source ? t : t + ' ' + showName(t)); return words.every(w => s.includes(w)); };
+  // слова ищутся и в названии, как оно записано в плане («Русское (English)»), и в названии на языке страницы, а у базы — и в
+  // других её именах (also: тем же английским названием игра зовёт и запись, что не падает); по ним найдена — имя рядом
+  const has = s => words.every(w => searchLow(s).includes(w));
+  const both = t => I18N.lang === I18N.source ? t : t + ' ' + showName(t), hit = t => has(both(t));
+  const hitBase = r => has([both(r.name)].concat(r.also || []).join(' '));
+  const alias = r => { const found = hit(r.name) ? [] : r.also.filter(has); return found.length ? ' · ' + found.join(' · ') : ''; };
   const drop = r => (r.level > 1 ? ' ' + dropWords(r.level) : '');
+  // база и группа, которых в игре не получить (gone), из плана узнаются, но не предлагаются
+  const offered = list => (list || []).filter(r => !r.gone);
   let rows = [], extra = [];
   const taken = [];
   if (pk.kind === 'nc') {
@@ -2214,16 +2234,16 @@ function nameItems(pk) {
     const used = new Set(S.goals.filter(x => x.slot === g.slot && !x.part && x !== g && (x.use || '') === (g.use || '')).map(x => x.title));
     const kind = per && per.kind;
     for (const cls of mine) {
-      const own = (D.classGroups || {})[cls] || [];
+      const own = offered((D.classGroups || {})[cls]);
       for (const r of own.filter(x => x.spec === cls).concat(own.filter(x => kind && x.spec === cls + ' ' + kind), own.filter(x => x.spec !== cls && !(kind && x.spec === cls + ' ' + kind)))) {
         if (!hit(r.name)) continue;
         const row = {name: r.name, sub: T('{0} — подойдёт любая', baseCount(r.n))};
         if (used.has(r.name)) taken.push(Object.assign(row, {why: T('уже в этом периоде')})); else rows.push(row);
       }
     }
-    for (const r of basesOf([...mine])) {
-      if (!hit(r.name)) continue;
-      const row = {name: r.name, sub: className(gearParts(r.gear)[0]) + drop(r)};
+    for (const r of offered(basesOf([...mine]))) {
+      if (!hitBase(r)) continue;
+      const row = {name: r.name, sub: className(gearParts(r.gear)[0]) + drop(r) + alias(r)};
       if (used.has(r.name)) taken.push(Object.assign(row, {why: T('уже в этом периоде')})); else rows.push(row);
     }
     // уникальные предметы классов периода — своей группой (их заметка 2026-12-16): база и что предмет даёт
@@ -2236,8 +2256,8 @@ function nameItems(pk) {
     const may = new Set(slotClasses(sl));
     if (words.length) for (const cls of Object.keys(D.classBases || {})) {
       if (mine.has(cls) || (may.size && !may.has(cls))) continue;
-      for (const r of (D.classGroups || {})[cls] || []) if (hit(r.name)) extra.push({name: r.name, cls, sub: T('{0} — подойдёт любая', baseCount(r.n))});
-      for (const r of D.classBases[cls]) if (hit(r.name)) extra.push({name: r.name, cls, sub: className(cls) + drop(r)});
+      for (const r of offered((D.classGroups || {})[cls])) if (hit(r.name)) extra.push({name: r.name, cls, sub: T('{0} — подойдёт любая', baseCount(r.n))});
+      for (const r of offered(D.classBases[cls])) if (hitBase(r)) extra.push({name: r.name, cls, sub: className(cls) + drop(r) + alias(r)});
     }
   } else {
     const skill = pk.kind === 'ns';
@@ -2910,7 +2930,7 @@ function heroSection() {
   // убрать план — в списке планов шапки (у плана, по которому не идёт живой герой): здесь всегда выбранный план героя
   const acts = !lib ? '' : '<div class="cacts pacts">' +
     `<button data-plancopy title="${esc(T('Новый план на основе этого: этот остаётся как есть'))}">${info.received ? T('Сделать свой план на его основе') : T('Сделать копию')}</button>` +
-    `<a class="btn" href="/api/plan-file?plan=${encodeURIComponent(PLAN)}" download data-planfile title="${esc(T('Файл плана — чтобы отдать его другому игроку. В нём план, как он записан: несохранённых правок в нём нет'))}">${T('Скачать файл плана')}</a></div>`;
+    `<a class="btn" href="${esc(planUrl('/api/plan-file'))}" download data-planfile title="${esc(T('Файл плана — чтобы отдать его другому игроку. В нём план, как он записан: несохранённых правок в нём нет'))}">${T('Скачать файл плана')}</a></div>`;
   return ('<section><h2>' + T('Название и герой') + '</h2>') +
     par(T('Название'), `<input class="name wide" data-btitle value="${esc(S.title || '')}" placeholder="${T('название билда')}" maxlength="80">`) +
     (from ? par(T('Откуда'), `<div class="was-list">${esc(from)}</div>`) : '') +
@@ -3061,8 +3081,8 @@ const isLevel = g => g.kind === 'gem' && g.part === 'level';
 const tail = sk => (sk.id.startsWith('skill-') ? sk.id.slice(6) : sk.id);
 const levelId = (sk, n) => 'gem' + n + '-' + tail(sk);
 const slug = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-// английское имя из названия вида «Русское (English)» — по нему называется id новой цели
-const engOf = title => { const m = /\(([^()]*)\)[^()]*$/.exec(title || ''); return m ? m[1] : ''; };
+// английское имя из названия вида «Русское (English)» — по нему называется id новой цели; без пары имя английское и само («Blazing Glare»)
+const engOf = title => { const m = /\(([^()]*)\)[^()]*$/.exec(title || ''); return m ? m[1] : CYR_RX.test(title || '') ? '' : title || ''; };
 const lastOf = pred => { let last = null; for (const g of S.goals) if (pred(g)) last = g; return last; };
 // Порядок замен — тот же, что у программы (ladders.order): цели одного носителя (период слота, умение с камнями
 // поддержки) встают на свои же места списка. У слота — порядок маршрута: ступени части (стат периода, предметы периода)
@@ -3179,7 +3199,7 @@ function addSupport(sk, rung) {
   if (rung) {
     if (!rung.part) {
       const used = new Set(kids(sk.id).map(g => g.part));
-      let p = slug(engOf(rung.title).replace(/\s+[IVX]+$/, '')) || 'socket', n = 2;
+      let p = slug(engOf(rung.title).replace(/\s+[IVX]+$/, '')).slice(0, 36).replace(/-+$/, '') || 'socket', n = 2;     // не длиннее 40 — с номером
       const base = p;
       while (used.has(p)) p = base + '-' + n++;
       rung.part = p;
@@ -3383,11 +3403,13 @@ function giverOf(sk) {
 }
 // С какого уровня камня умение начинается: из данных игры; игра не знает — что назвал автор.
 const gemStart = sk => { const f = gemFact(sk); return f && f.level >= 1 ? f.level : sk.gemFrom || null; };
-// база предмета слота: {name, gear — класс и род базы, level — с какого уровня зоны падает}
+// база предмета слота: {name, gear — класс и род базы, level — с какого уровня зоны падает, gone — в игре её не получить}
 const baseFact = (g, sl) => { const en = engExact(g.title); return (sl && slotBases(sl).find(x => engExact(x.name) === en)) || null; };
 // Название, которое входит в названия нескольких баз («Ростовой щит»): базы слота, которые оно называет. Так же их
 // находит программа (gamedata.named_bases): по ним она узнаёт скопированный предмет, берёт рисунок цели и образец
-// для проверки фильтра. Вариант, который делают, а не находят (made), не в счёт, пока есть обычные.
+// для проверки фильтра. Вариант, который делают, а не находят (made), и база, которой в игре не получить (gone), не в счёт,
+// пока есть обычные (foundOf — как basepick.choice).
+const foundOf = rows => { const plain = rows.filter(x => !x.made), from = plain.length ? plain : rows, real = from.filter(x => !x.gone); return real.length ? real : from; };
 const localName = t => String(t || '').split(' (')[0].split(':')[0].trim().toLowerCase();
 // Группа баз из данных игры, которую называет предмет: «Скипетры (Sceptre)» — любая база класса, «Шлемы · Энергощит
 // (Helmet · Energy Shield)» — любая база класса этого рода. Группы и их названия даёт программа (gamedata.base_groups),
@@ -3406,15 +3428,11 @@ function familyOf(g, sl) {
   const grp = groupOf(g);
   if (grp) {
     // группа игры: базы её класса (и рода) среди баз слота — так же их находит программа (gamedata.named_bases)
-    const rows = slotBases(sl).filter(x => { const [c, k] = gearParts(x.gear); return c === grp.cls && (!grp.kind || k === grp.kind); });
-    const made = rows.filter(x => !x.made);
-    return made.length ? made : rows;
+    return foundOf(slotBases(sl).filter(x => { const [c, k] = gearParts(x.gear); return c === grp.cls && (!grp.kind || k === grp.kind); }));
   }
-  // название базы на любом языке: русская часть «Русское (English)» или английская
-  const both = x => [localName(x.name), engExact(x.name).toLowerCase()];
-  const rows = slotBases(sl).filter(x => both(x).some(n => n.includes(local)));
-  const found = rows.filter(x => !x.made);
-  return found.length ? found : rows;
+  // название базы на любом языке: русская часть «Русское (English)» или английская; и другие её имена (also)
+  const both = x => [localName(x.name), engExact(x.name).toLowerCase()].concat((x.also || []).map(n => n.toLowerCase()));
+  return foundOf(slotBases(sl).filter(x => both(x).some(n => n.includes(local))));
 }
 const baseCount = n => n + ' ' + plural(n, 'база', 'базы', 'баз');
 const familyText = rows => baseCount(rows.length);
@@ -3498,7 +3516,7 @@ function skillFactRow(sk) {
   if (!f) return ('<div class="fact none">' + T('умения с таким названием в данных игры нет') + '</div>') + own;
   if (f.level >= 1) return `<div class="fact">${T('камень умения · с {0} уровня камня', f.level)}</div>` + capFact(f, f.level) + metaFact(sk);
   // базы и уникальные предметы, которые дают умение; предмет плана, от которого умение приходит само (granted.py), — им
-  const bases = (f.bases || []).concat(f.uniques || []), gv = GR[sk.id];
+  const bases = (f.bases || []).filter(t => !(f.gone || []).includes(t)).concat(f.uniques || []), gv = GR[sk.id];
   const line = giver ? (T('умение даёт предмет плана —') + ' ') + goalLabel(giver.id)
     : gv && gv.kind === 'item' && gv.by ? (T('умение даёт предмет плана —') + ' ') + showName(gv.by)
     : bases.length ? (T('умение даёт предмет:') + ' ') + bases.slice(0, 3).join(', ') + (bases.length > 3 ? ' ' + T('и ещё {0}', bases.length - 3) : '') + (' ' + T('— в плане такого предмета нет'))
@@ -3827,7 +3845,7 @@ function baseDetail(g, o) {
     // название — база из игры: класс, род базы и уровень зоны говорит игра; у названия не из игры («любой»,
     // «жёлтый щит») такой справки нет — что это за предмет, говорит период слота (его классы и род базы)
     (f ? cardRow(T('Из игры'), T('Что о базе знает игра. Это справка: автор её не выбирает'),
-        `<div class="fact">${esc(className(cls) + (kindName ? ' · ' + kindName : '') + (f.level > 1 ? ' ' + dropWords(f.level) : ''))}</div>` +
+        `<div class="fact">${esc(className(cls) + (kindName ? ' · ' + kindName : '') + (f.level > 1 && !f.gone ? ' ' + dropWords(f.level) : ''))}</div>` +
         // оберег: когда он срабатывает — строка его неявного свойства
         (f.when ? `<div class="fact">${esc(f.when)}</div>` : '')) : '') +
     // общее название нескольких баз («Ростовой щит»): сколько их и что подойдёт любая
@@ -4077,12 +4095,16 @@ window.zoneWords = () => {
       const m = / \(([^()]+)\)$/.exec(o.title || ''), en = m ? m[1] : o.title;
       if (o.title && CYR_RX.test(o.title) && !zoneMap.has(o.title)) zoneMap.set(o.title, o.name && o.name !== en ? o.name + ' (' + en + ')' : en);
     }
+    // вариант награды с выбором — строка свойства игры («30% увеличение восстановления маны от флаконов»): на языке
+    // страницы его прислала программа (here)
+    for (const r of D.landmarks || []) for (const o of r.options || []) if (o.here && !zoneMap.has(o.title)) zoneMap.set(o.title, o.here);
     nameCache.clear();
   }
   return zoneMap;
 };
 // названия из игры на языке страницы (не русском и не английском) — их прислала программа вместе с планом
 window.gameNames = () => (D && D.gameNames) || null;
+window.bareNames = () => (D && D.bareNames) || null;
 // Название зоны в плане — словами игры на языке программы (ru — из таблиц игры), а нет их — как её называл лог или
 // шаг плана (own), иначе английское название данных игры. Так редактор называет новый шаг.
 const zoneWord = a => a.ru || a.own || a.name;

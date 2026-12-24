@@ -33,8 +33,8 @@
             системные строки (уровень героя, смерть, награда, очки умений) и тексты свойств (stat: коды свойств ->
             шаблоны) — по ним строка награды находит, какое свойство дала игра;
   names   — названия из игры на её языках по английскому названию (names-<язык>.json.gz): предметы, монстры,
-            NPC, задания, зоны, узлы дерева — так страница на этом языке показывает пары «Русское (English)» плана,
-            а русская страница — узлы деревьев и названия, которые план записал не по-русски.
+            NPC, задания, зоны, узлы дерева, метки карты мира, механики — так страница на этом языке показывает пары
+            «Русское (English)» плана, а русская страница — узлы деревьев и названия, которые план записал не по-русски.
 
 Запуск: python -I catalog/build.py [--fetch] [--sources ПАПКА] [--out ПАПКА] [--lang ru en]
   --fetch    скачать исходные файлы в ПАПКА/<версия данных игры>/ (рядом ложится SOURCE.txt: откуда,
@@ -58,6 +58,7 @@ from pathlib import Path
 
 # вопросы к готовому каталогу (бывает ли аффикс на базе, его ступени) — те же, что у плеера
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'planner'))
+import basepick  # noqa: E402
 from gamedata import ARMOUR_KINDS, AUGMENT_ON, augment_fits, fits, tiers  # noqa: E402,F401
 
 REPOE ='https://raw.githubusercontent.com/repoe-fork/poe2/master/'
@@ -347,8 +348,9 @@ def build_bases(items, drops=None, mods=None):
     урон и скорость атаки базы оружия (weapon_base; mods — свойства источника, ради скрытых свойств баз).
     Этих полей нет у базы, у которой нет самих свойств.
     drops — правило «падает ли база обычным предметом» (catalog/extra/drops.json: flags по пути базы, src, date): есть —
-    у каждой базы поле drop: n — падает, r — только особым путём, d — не падает, «-» — записи нет (вики базу не знает:
-    не выпущена). Помощник ищет только базы с n (planner/craftdesk.py, Desk.searchable).
+    у каждой базы поле drop: n — падает, r — только особым путём, d — не падает, «-» — источники базы не знают. Чего не
+    получить самого по себе, говорит и сама игра (lone_marks). Помощник ищет только базы с n (planner/craftdesk.py,
+    Desk.searchable), а базы с d программа не предлагает (planner/basepick.py, real).
     """
     out = {}
     icons = art_names(items)
@@ -399,7 +401,28 @@ def build_bases(items, drops=None, mods=None):
         if drops:
             base['drop'] = flags.get(key) or '-'
         out[key] = base
+    if drops:
+        lone_marks(out)
     return out
+
+
+RE_FOR_UNIQUE = re.compile(r'Unique\d*$')          # путь базы, заведённой для уникального предмета
+RE_PRIZE = re.compile(r'Demigods?\d*$')            # путь базы-награды; у прежних есть и метка demigods
+
+
+def lone_marks(bases):
+    """Базы, которых не получить самих по себе, — признак d по признакам самой игры, что бы ни говорил источник: заготовка (название
+    «[DNT] …», «не переводить»); награда гонки (метка demigods, путь «…Demigod»); база, заведённая для уникального предмета (путь
+    «…Unique<N>»: пост GGG называет и такие — фильтр пишут и для уникальных); сделанная рунами (basepick.MADE) — если не получить ни одну базу, из которой её делают."""
+    marks = collections.defaultdict(set)
+    for key, b in bases.items():
+        if str(b['name']).startswith('[DNT') or 'demigods' in b['tags'] or RE_PRIZE.search(key) or RE_FOR_UNIQUE.search(key):
+            b['drop'] = 'd'
+        marks[b['name']].add(b['drop'])
+    for b in bases.values():
+        plain = next((b['name'][len(word):] for word in basepick.MADE if str(b['name']).startswith(word)), None)
+        if plain and marks.get(plain) == {'d'}:
+            b['drop'] = 'd'
 
 
 RE_ICON_ART = re.compile(r'/gen/image/([A-Za-z0-9_=-]+)/')
@@ -429,6 +452,46 @@ def add_unique_name(names, local, en):
         names[local] = en
     elif en not in ([have] if isinstance(have, str) else have):
         names[local] = ([have] if isinstance(have, str) else have) + [en]
+
+
+def add_card_uniques(uniques, langs, digest, bases, words):
+    """Уникальное снаряжение, которого игра не внесла в свой список (UniqueStashLayout — вкладка уникальных тайника), а
+    карточка poe2db и название у игры есть: «The Master's Reach» (1.0) и «Goldshaper» — по заметкам GGG к 1.0.1 он начал
+    падать, а строки списка у него нет. Без этого его не назвать в плане и не узнать по копии.
+
+    Берётся карточка, которой в uniques нет ни по имени, ни по рисунку, если её база — база каталога (bases) класса, у
+    которого в списке игры уникальные уже есть (плитки и реликвии игра держит на своих вкладках — сюда они не идут), а
+    название есть в таблице названий игры (words — Words: Text2). class — как у других уникальных на базах этого класса;
+    названия на языках клиента — той же строки Words (langs — ответ build_uniques, меняется на месте, как и uniques).
+    Ответ — добавленные названия."""
+    cards = (digest or {}).get('cards') or {}
+    cols = (words or {}).get('columns') or {}
+    shown = cols.get('Text2') if isinstance(cols.get('Text2'), dict) else {}
+    class_of = {b['name']: b['class'] for b in bases.values() if b.get('name') and b.get('class')}
+    kinds = {}
+    for u in uniques.values():
+        for base in u.get('bases') or ():
+            if base in class_of:
+                kinds.setdefault(class_of[base], []).append(u.get('class'))
+    arts = {(u.get('art') or '').lower() for u in uniques.values()}
+    icons = {u.get('icon') for u in uniques.values()}
+    slug = lambda s: RE_SLUG.sub('-', s.lower()).strip('-')             # noqa: E731
+    added = []
+    for name, card in sorted(cards.items()):
+        art, base = (card or {}).get('art') or '', (card or {}).get('base')
+        kind = kinds.get(class_of.get(base))
+        row = next((i for i, w in enumerate(shown.get('en') or ()) if plain_name(w or '') == name), None)
+        if name in uniques or not art or art.lower() in arts or not kind or row is None:
+            continue
+        icon = 'uniq-' + slug(art.rsplit('/', 1)[-1])
+        uniques[name] = {'class': max(sorted(set(kind)), key=kind.count), 'art': art, 'bases': [base],
+                         'icon': icon if icon not in icons else 'uniq-' + slug('-'.join(art.split('/')[2:]))}
+        for lang in sorted(shown):
+            local = plain_name(shown[lang][row] or '') if lang != 'en' and row < len(shown[lang] or ()) else ''
+            if local and local != name:
+                add_unique_name(langs.setdefault(lang, {}), local, name)
+        added.append(name)
+    return added
 
 
 def add_unique_grants(uniques, digest):
@@ -493,7 +556,11 @@ def build_uniques(table, items_by_lang, words=None):
     Text2 — название, как его показывает клиент на своём языке). Уникальных, новых в версии игры, в таблицах Exiled
     Exchange 2 нет неделями — их имя на языке клиента есть только здесь. Строка берётся по внутреннему слову и только
     та, чьё английское название — имя этого уникального (таблицы могут быть разных версий игры). Где источника два,
-    они совпадают (1.0.0.2: 435 из 435 на каждом языке). Название, равное английскому (тайский клиент), слоя не даёт."""
+    они совпадают (1.0.0.2: 435 из 435 на каждом языке). Название, равное английскому (тайский клиент), слоя не даёт.
+    Источники разошлись — клиент новее: 1.0.1 перевела «Pale Sovereign's Demand», а в Exiled Exchange 2 он ещё по-английски.
+    Программа называет уникальный первым из его имён, поэтому прежнее имя уходит в конец: по нему узнаётся старая копия.
+    Прежнее английское имя в слой не идёт: копию с ним узнают и так (gamedata.find_unique), а рядом с местным оно
+    значило бы, что клиент сам пишет эту вещь по-английски, — и проверка языка страниц (lang_pages) его бы пропускала."""
     slug = lambda s: RE_SLUG.sub('-', s.lower()).strip('-')
     out, by_art, by_word, word_of = {}, {}, {}, {}
     for key in sorted(table, key=lambda k: int(k) if str(k).isdigit() else 0):
@@ -547,12 +614,17 @@ def build_uniques(table, items_by_lang, words=None):
         for lang in sorted(shown):
             if lang == 'en' or not shown[lang]:
                 continue
-            names = langs.get(lang) or {}
+            names, now = langs.get(lang) or {}, {}
             for en, word in word_of.items():
                 i = next((r for r in rows_of.get(word) or () if plain_name(shown['en'][r] or '') == en), None)
                 local = plain_name(shown[lang][i] or '') if i is not None else ''
                 if local and local != en:
                     add_unique_name(names, local, en)
+                    now[en] = local
+            for old in [x for x, ens in names.items() if any(now.get(en, x) != x for en in ([ens] if isinstance(ens, str) else ens))]:
+                ens = names.pop(old)
+                if ens != old:
+                    names[old] = ens
             if names:
                 langs[lang] = names
     return out, langs
@@ -880,11 +952,13 @@ def said_span(s):
 
 def catalogue_props(cat):
     """Свойства игры, чьи числа стоят в каталоге: ([(id свойства, его статы)] — семейства, собственные свойства баз,
-    страницы весов, самоцветы, флаконы, путевые камни. Стат утерянного с обёрткой — своим ключом (radius_key)."""
+    страницы весов, зачарования порчи, самоцветы, флаконы, путевые камни. Стат утерянного с обёрткой — своим ключом
+    (radius_key)."""
     out = [(m['id'], fam['stats']) for fam in (cat.get('mods') or {}).values() for m in fam['mods']]
     out += [(mid, r['stats']) for mid, r in (cat.get('implicits') or {}).items()]
     rows = [r for page in ((cat.get('craft') or {}).get('pages') or {}).values() for part in page.values()
             if isinstance(part, list) for r in part]
+    rows += (cat.get('craft') or {}).get('corrupted') or []
     rows += [r for part in (cat.get('jewels') or {}).values() if isinstance(part, list) for r in part]
     out += [(r['id'], [x[0] for x in r['st']]) for r in rows if isinstance(r, dict) and r.get('st')]
     for part in ('unique', 'legacy'):
@@ -2839,6 +2913,8 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=No
     made = (rules.get('sockets') or {}).get('made') if isinstance(rules.get('sockets'), dict) else None
     if isinstance(made, dict):
         check(made.get('by'))
+    # чем портят снаряжение и чем ещё поднимают его числа (corrupt, raise)
+    check(finishers(rules))
     return {'pages': out, 'rules': rules, 'notes': sorted(set(notes)), 'matched': moved}
 
 
@@ -3150,14 +3226,21 @@ def craft_icons(craft, augments, items, extra=()):
     return {name: {'art': art, 'icon': icon[art]} for name, art in sorted(art_of.items())}
 
 
+def finishers(rules):
+    """Чем доводят готовый предмет — средства правил corrupt и raise (craftplan.too_early): английские названия."""
+    rows = [rules.get('corrupt')] + list(rules.get('raise') or ())
+    return [r['by'] for r in rows if isinstance(r, dict) and isinstance(r.get('by'), str)]
+
+
 def craft_drops(craft, augments, items):
     """С какого уровня зоны падает то, что режим «Крафт» называет к трате: английское название -> уровень. Названия —
     те же, что у рисунков (craft_icons: сферы, кости, предзнаменования правил, сущности страниц весов, вставки), и
-    предзнаменования владык; уровень — drop_level таблицы игры, не ниже ручного пола правил (dropFloor: где таблица пишет
+    предзнаменования владык, и то, чем доводят готовый предмет (finishers);
+    уровень — drop_level таблицы игры, не ниже ручного пола правил (dropFloor: где таблица пишет
     1, а игра ограничивает иначе — предзнаменования Бездны падают с 65-го). Названия, которого в таблице нет, здесь нет."""
     rules = (craft or {}).get('rules') or {}
     floor = {k: v for k, v in (rules.get('dropFloor') or {}).items() if isinstance(v, int)}
-    names = set(floor) | set(((rules.get('liegeOmens') or {}).get('names')) or ())
+    names = set(floor) | set(((rules.get('liegeOmens') or {}).get('names')) or ()) | set(finishers(rules))
 
     def walk(x):
         if isinstance(x, str):
@@ -3182,6 +3265,23 @@ def craft_drops(craft, augments, items):
             lv = b.get('drop_level') if isinstance(b.get('drop_level'), int) else 1
             out[b['name']] = max(min(out.get(b['name'], lv), lv), floor.get(b['name'], 1))
     return dict(sorted(out.items()))
+
+
+def craft_corrupted(mods):
+    """Зачарования порчи — свойства, которые Сфера ваал добавляет снаряжению сверх строк (таблица свойств игры: раздел
+    item, вид corrupted), и они же, усиленные Сферой жертвоприношения (up: Corruption… → CorruptionUpgrade…):
+    [{id, on: [[метка, вес]], st: [[стат, от, до]][, up]}] по алфавиту; числа — как в строке игры (said_span), на какой
+    базе бывает — planner/gamedata.fits. Без веса — не здесь: таких игра не даёт."""
+    out = []
+    for mid, m in sorted(mods.items()):
+        if m.get('domain') != 'item' or m.get('generation_type') != 'corrupted':
+            continue
+        for key, up in ((mid, False), (mid.replace('Corruption', 'CorruptionUpgrade', 1), True)):
+            on = [[w['tag'], w['weight']] for w in (mods.get(key) or {}).get('spawn_weights') or ()]
+            if any(w for _tag, w in on):
+                row = {'id': key, 'on': on, 'st': [[s['id']] + said_span(s) for s in mods[key].get('stats') or []]}
+                out.append(dict(row, up=True) if up else row)
+    return out
 
 
 def craft_sockets(craft, bases, hands):
@@ -3734,10 +3834,140 @@ def recipe_nodes(folder):
                    if isinstance(r, int) and not isinstance(r, bool) and 0 <= r < len(graph) and graph[r]})
 
 
+def gem_names(gems, names, granted=()):
+    """Названия камней на одном языке клиента: ({English: местное}, {English: [другие местные]}). gems — камни каталога
+    {код: запись}, names — {путь предмета игры: название на этом языке}, granted — коды умений, которые дают базы предметов.
+
+    Имя в игре — у кода камня, а план и страницы знают камень по английскому названию, и одно английское бывает у нескольких
+    записей: у камня поддержки «Кратер (Crater)» и у умения, которое он вызывает (его игра не перевела); у камня поддержки и умения
+    посоха «Unleash». Имя даёт запись, которую видит игрок: камень, который огранивают (level), за ним — умение восхождения или
+    предмета; из таких — переведённая; из равных — последняя. Раньше побеждала просто последняя, и «Кратер» был «Crater (Crater)»
+    (23.12.2026). Имена остальных записей — вторым словарём (gemsOther слоя языка): клиент пишет их в строке «Дарует умение»
+    предмета, и по ним умение только узнают (planner/gamedata.py, grant_lines)."""
+    best, every = {}, {}
+    for path, local in names.items():
+        gid = path.rsplit('/', 1)[-1]
+        gem, local = gems.get(gid) or {}, plain_name(local)
+        en = gem.get('name')
+        if not en or not local:
+            continue
+        rank = (bool(gem.get('level')), bool(gem.get('ascendancy')) or gid in granted, local != en)
+        if en not in best or rank >= best[en][0]:
+            best[en] = (rank, local)
+        every.setdefault(en, set()).add(local)
+    main = {en: local for en, (_rank, local) in best.items()}
+    return main, {en: sorted(got - {main[en], en}) for en, got in sorted(every.items()) if got - {main[en], en}}
+
+
+def base_names(bases, names):
+    """Названия баз на одном языке клиента: ({English: местное}, {English: притяжательная форма}, {English: {другое местное: [записи]}}).
+    bases — базы каталога {путь: запись}, names — {путь предмета игры: название на этом языке}.
+
+    Имя в игре — у записи, а план и страницы знают базу по английскому названию, и записей с ним бывает несколько, с разными местными
+    именами: Shrine Sceptre падает «Храмовым скипетром», а «Скипетр святыни» — запись под один уникальный предмет, её не находят. Имя
+    даёт запись, что падает (basepick.falling); у базы, сделанной из другой («Runeforged …», сама она не падает), — сделанная из
+    падающей: её путь — путь той базы и «Verisium». Имён всё ещё несколько — самое частое, из равных — первой записи: её уровень и
+    картинку показывает плитка (basepick.named). До 24.12.2026 побеждала просто последняя запись.
+    Притяжательная форма (турецкий: «… Yüzüğü» в имени волшебного предмета) — где она другая. Имена остальных записей — третьим
+    словарём (basesOther слоя языка), каждое — со своими записями: по имени предмет узнают, по записи зовут его самого
+    (planner/basepick.py: names, own_name). Своя притяжательная форма у такой записи — там же, с пустым списком: одна она не имя."""
+    by_key, ids = {base_key(p): n for p, n in names.items()}, {}
+    local = {rid: plain_name(by_key.get(base_key(rid))) for rid in bases}
+    for rid, b in bases.items():
+        if local[rid]:
+            ids.setdefault(b['name'], []).append(rid)
+
+    def shown(en):
+        """Записи, чьим именем зовут базу en."""
+        own = [b['id'] for b in basepick.falling([dict(bases[rid], id=rid) for rid in ids.get(en) or ()])]
+        plain = next((en[len(m):] for m in basepick.MADE if en.startswith(m)), None)
+        if plain and len(own) > 1:
+            made = tuple(rid + 'Verisium' for rid in shown(plain))
+            own = [rid for rid in own if rid.startswith(made)] or own
+        return own
+
+    main, forms, other = {}, {}, {}
+    for en, recs in ids.items():
+        main[en] = collections.Counter(local[rid] for rid in shown(en)).most_common(1)[0][0]
+        said = {rid: possessive_name(by_key[base_key(rid)]) for rid in recs}
+        form = next((said[rid] for rid in recs if local[rid] == main[en] and said[rid] not in (None, main[en])), None)
+        if form:
+            forms[en] = form
+        rest = {}
+        for rid in recs:
+            if local[rid] != main[en]:
+                rest.setdefault(local[rid], []).append(rid)
+        for word in said.values():
+            if word not in (None, main[en], form):
+                rest.setdefault(word, [])
+        if rest:
+            other[en] = rest
+    return main, forms, other
+
+
+def one_base_name(names, layers):
+    """Таблица названий (build_names) зовёт базу тем же именем, что слой языка: у базы с несколькими именами таблица считает голоса
+    записей и падающую от прочих не отличает, а страница и сайт читают то слой, то таблицу. names — {язык: {names, nodes}}, layers —
+    {язык: слой}. Другую вещь с тем же английским названием не трогает: её имени среди имён базы нет."""
+    for lang, pack in names.items():
+        layer = layers.get(lang) or {}
+        for en, other in (layer.get('basesOther') or {}).items():
+            if pack['names'].get(en) in other:
+                pack['names'][en] = layer['bases'][en]
+
+
+def name_item_skills(cat, folder, skills):
+    """Умения, которые дают предметы, — именами, какими их пишет клиент на самом предмете. У умения в игре два имени: камня
+    (BaseItemTypes) и самого умения (ActiveSkills), и на части языков они разные: «Lightless Stalker» и «Бессветный охотник». В строке узла
+    дерева клиент пишет имя камня, а в строке предмета «Дарует умение» — имя умения (23.12.2026: 14 строк дерева GGG из 14 и 15 строк
+    предметов сайта торговли из 15, где эти имена разные). До этой правки каталог знал только имена камней, и такую строку в копии
+    предмета программа не узнавала: по-французски у 55 умений из 214.
+
+    Умение, которое игрок видит только на предмете (его не огранивают, его не даёт восхождение), зовётся в слое языка (gems) именем
+    умения, если клиент его перевёл. Слово, занятое камнем поддержки или уникальным предметом («Requiem»), остаётся за ними, а имя
+    умения — в gemsOther: по нему умение узнают и зовут там, где известно, что это умение (planner/gamedata.py: grant_lines, skill_twins).
+    По-русски уникальный предмет слова не занимает: план пишет русское имя каждого. Прежнее имя и имена остальных умений предметов —
+    тоже в gemsOther. Связь — по коду: active_skill.id первого умения камня (skills.json). Возвращает, сколько камней умений предметов
+    с кодом; нет таблицы ActiveSkills или кодов в источниках — 0, имена остаются, как были."""
+    tab, gems = read_dat(folder, 'ActiveSkills'), cat['gems']
+    at = {str(x): n for n, x in enumerate(tab['columns']['Id'])} if tab else {}
+    bases = {str(t) for b in cat['bases'].values() for t in b.get('grants') or ()}
+    uniques = {x.get('skill') for u in cat['uniques'].values() for x in u.get('grants') or () if isinstance(x, dict)}
+    rows = {}                                   # английское название -> строки ActiveSkills его записей
+    for gid, g in gems.items():
+        if g.get('type') != 'support' and (gid in bases or g.get('name') in uniques):
+            rec = (skills or {}).get(next(iter(g.get('skills') or ()), None)) or {}
+            n = at.get((rec.get('active_skill') or {}).get('id'))
+            if n is not None:
+                rows.setdefault(g['name'], []).append(n)
+    taken = {g.get('name') for g in gems.values() if g.get('level') or g.get('ascendancy') or g.get('type') == 'support'}
+    english = dat_column(tab, 'DisplayedName', 'en') if rows else None
+    for lang, layer in cat['lang'].items() if rows else ():
+        local, names = dat_column(tab, 'DisplayedName', lang), layer.get('gems')
+        if not local or not names:
+            continue
+        other = dict(layer.get('gemsOther') or {})
+        for en in sorted(rows):
+            said = [(plain_name(local[n]), plain_name(english[n])) for n in rows[en]]
+            said = [(x, x != word) for x, word in said if x and '{' not in x]
+            free = en not in taken and (lang == 'ru' or en not in cat['uniques'])
+            new = [x for x, translated in said if translated and free]
+            was, now = names.get(en), max(new, key=new.count) if new else names.get(en)
+            if now:
+                names[en] = now
+            more = ({x for x, _t in said} | {was} | set(other.get(en) or ())) - {now, en, None}
+            if more:
+                other[en] = sorted(more)
+        if other:
+            layer['gemsOther'] = {en: other[en] for en in sorted(other)}
+    return sum(len(x) for x in rows.values())
+
+
 def build_client_layers(folder, cat, descs, negated, anoint_nodes, extra_keys=()):
     """Слой языка клиента из таблиц самой игры — для каждого из её языков: {язык: слой}.
 
-    bases / gems — английское название -> на языке клиента (BaseItemTypes); stats / less — написания строк свойств
+    bases / gems — английское название -> на языке клиента (BaseItemTypes; у одноимённых записей — base_names и gem_names,
+    имена остальных — basesOther и gemsOther: по ним предмет узнают); stats / less — написания строк свойств
     по ключу каталога (описания свойств игры); classes — класс предмета словом клиента -> класс игры (ItemClasses);
     heroClasses — класс и вознесение героя: имя из данных дерева -> слово клиента (Characters, Ascendancy);
     anoint — строка «Активирует {0}» и названия узлов (PassiveSkills) для тех узлов, что зачаровываются;
@@ -3755,25 +3985,16 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes, extra_keys=()
         return {}
     col = lambda t, c, lang: dat_column(tabs[t], c, lang) or dat_column(tabs[t], c, 'en')
     langs = sorted(set(tabs['ClientStrings']['columns']['Text']))
-    base_path = {base_key(path): b['name'] for path, b in cat['bases'].items()}
     keep = item_text_keys(cat) | set(extra_keys or ())
     by_desc = {' '.join(ids): by for ids, by in descs}       # описание свойства игры по ключу строки
-    gem_name = {gid: g.get('name') for gid, g in cat['gems'].items()}
+    granted = {str(t) for b in cat['bases'].values() for t in b.get('grants') or ()}     # умения, которые дают базы предметов
     out = {}
     ui_en = dict(zip(tabs['ClientStrings']['columns']['Id'], col('ClientStrings', 'Text', 'en')))
     for lang in langs:
         ui = dict(zip(tabs['ClientStrings']['columns']['Id'], col('ClientStrings', 'Text', lang)))
         names = dict(zip(tabs['BaseItemTypes']['columns']['Id'], col('BaseItemTypes', 'Name', lang)))
-        by_key = {base_key(p): n for p, n in names.items()}
-        bases = {en: plain_name(by_key[k]) for k, en in base_path.items() if plain_name(by_key.get(k))}
-        # притяжательная форма базы (турецкий: «… Yüzüğü» в имени волшебного предмета) — где она другая
-        possessive = {en: possessive_name(by_key.get(k)) for k, en in base_path.items()
-                      if possessive_name(by_key.get(k)) and possessive_name(by_key.get(k)) != bases.get(en)}
-        gems = {}
-        for path, local in names.items():
-            gid = path.rsplit('/', 1)[-1]
-            if gid in gem_name and gem_name[gid] and plain_name(local):
-                gems[gem_name[gid]] = plain_name(local)
+        bases, possessive, bases_other = base_names(cat['bases'], names)
+        gems, gems_other = gem_names(cat['gems'], names, granted)
         stats, less, english = {}, {}, set()
         for ids, by in descs:
             key = ' '.join(ids)
@@ -3852,18 +4073,43 @@ def build_client_layers(folder, cat, descs, negated, anoint_nodes, extra_keys=()
             out[lang]['gameEnglish'] = sorted(english)
         if possessive:
             out[lang]['basesPossessive'] = possessive
+        if bases_other:
+            out[lang]['basesOther'] = bases_other
+        if gems_other:
+            out[lang]['gemsOther'] = gems_other
     return out
 
 
-def merge_layer(game, ee2, extra):
+def words_behind(mine, theirs, mine_en, theirs_en):
+    """Отстали ли слова Exiled Exchange 2 от клиента: mine — его написания строки свойства, theirs — клиента этой версии игры,
+    mine_en и theirs_en — английские того же ключа. Да — когда английскую строку оба пишут одинаково (описание одно и то
+    же), а первого написания mine клиент на этом языке не пишет. Английские разные — описания разные («Players have …» у
+    строки карты), и сравнивать нечего. Числа текста и скобки разметки игры («Критические удары]») словами не считаются."""
+    said = lambda forms: {search_form(re.sub(r'[\[\]]', '', x)) for x in forms or ()}      # noqa: E731
+    return bool(mine and theirs) and not said(mine[:1]) & said(theirs) and bool(said((mine_en or ())[:1]) & said(theirs_en))
+
+
+def merge_layer(game, ee2, extra, english=None):
     """Слой языка: таблицы игры, поверх — Exiled Exchange 2 (написания свойств складываются, названия — игры: их
-    пишет сам клиент), поверх — слова, которые ведём сами (catalog/extra/lang-<язык>.json; словари дополняют)."""
+    пишет сам клиент), поверх — слова, которые ведём сами (catalog/extra/lang-<язык>.json; словари дополняют).
+
+    Порядок написаний важен: первым программа пишет строку. Первым стоит Exiled Exchange 2, а где его слова отстали от клиента
+    (words_behind) — клиент: игра 1.0.1 перевела 32 строки, которые русский клиент 1.0 писал по-английски, и поправила ещё
+    9, а выгрузка Exiled Exchange 2 тогда была от 1.0. Прежнее написание остаётся последним — по нему узнаётся старая копия.
+    У клиента своей строки этого языка нет (gameEnglish) — перевод Exiled Exchange 2 остаётся первым. english — английские
+    слои (игры, Exiled Exchange 2) до слияния; без них порядок прежний."""
     out = dict(game or {})
+    bare = set(out.get('gameEnglish') or ())
     for k, v in (ee2 or {}).items():
         if k in ('stats', 'less') and isinstance(out.get(k), dict):
             merged = {key: list(sh) for key, sh in v.items()}
+            theirs_en, mine_en = ((layer or {}).get(k) or {} for layer in english or ({}, {}))
             for key, sh in out[k].items():
-                merged[key] = merged.get(key, []) + [x for x in sh if x not in merged.get(key, [])]
+                mine = merged.get(key, [])
+                if key not in bare and words_behind(mine, sh, mine_en.get(key), theirs_en.get(key)):
+                    merged[key] = list(sh) + [x for x in mine if x not in sh]
+                else:
+                    merged[key] = mine + [x for x in sh if x not in mine]
             out[k] = merged
         elif k in ('bases', 'gems') and isinstance(out.get(k), dict):
             out[k] = dict(v, **out[k])
@@ -4147,6 +4393,21 @@ def number_first(stats, keys):
     return sorted(moved)
 
 
+def ranged_lines(craft):
+    """Строки страниц «Крафта», у которых число бывает разным («(21—27)% …»): у сущностей и владык свойства в семейства
+    аффиксов (mods.json) не входят, а строка с диапазоном пишется с числом так же (number_first). В игре 1.0.1 у
+    «Критические удары этим оружием оскверняют» первым стоит случай 100%, а сущность даёт 21—27%. Строка с одним
+    постоянным числом сюда не идёт: её написание без числа — сам текст игры."""
+    out = set()
+    for page in ((craft or {}).get('pages') or {}).values():
+        for rows in page.values():
+            for r in rows if isinstance(rows, list) else ():
+                if isinstance(r, dict):
+                    ranged = {gid for gid, lo, hi in r.get('st') or () if lo is not None and hi is not None and lo != hi}
+                    out.update(key for key in r.get('lines') or () if ranged & set(key.split()))
+    return out
+
+
 def build_area_names(folder):
     """Названия зон по языкам из таблицы игры WorldAreas: {язык: {код зоны: название}}."""
     tab = read_dat(folder, 'WorldAreas')
@@ -4159,10 +4420,23 @@ def build_area_names(folder):
 
 
 # Таблицы игры, в которых названо то, что план называет парой «Русское (English)»: предметы, монстры и боссы,
-# NPC, задания, зоны, узлы деревьев, классы; короткие строки интерфейса игры — механики и метки карты мира.
+# NPC, задания, зоны, узлы деревьев, классы; короткие строки интерфейса игры — механики.
 NAME_TABLES = (('BaseItemTypes', 'Name'), ('MonsterVarieties', 'Name'), ('NPCs', 'Name'), ('NPCs', 'ShortName'),
                ('Quest', 'Name'), ('WorldAreas', 'Name'), ('PassiveSkills', 'Name'), ('Characters', 'Name'),
                ('Ascendancy', 'Name'), ('ItemClasses', 'Name'), ('ClientStrings', 'Text'))
+# Метки карты мира (MapPins) — после них: только названия, которых таблицы выше на этом языке не дали («Dread Crab»,
+# «Golden Tomb»). Метка бывает названа не так, как сама зона, босс или предмет («Abyss»: по-французски «Les Abysses», а метка —
+# «Abysse»), и её голос менял бы их названия на всех страницах.
+PIN_TABLES = (('MapPins', 'Name'),)
+# Механики и Восхождение: этих названий нет ни в таблицах выше, ни у меток. Игра держит их строками там, где рядом лежат «Test»,
+# «Power», «Maximum» и товары магазина, поэтому берутся не таблицы целиком, а строки по Id — последними, после меток: прежнего
+# названия они не меняют. Ларец — по имени самого сундука: у термина Strongbox по-португальски множественное число
+# («Caixas-forte»). Восхождение по-турецки — по метке магазина: раздел окна персонажа клиент там не перевёл, а в остальных
+# окнах пишет «Yükseliş».
+NAME_ROWS = {('Chests', 'Name'): ('Metadata/Chests/StrongBoxes/BasicStrongbox',),
+             ('KeywordPopups', 'Term'): ('ContainsBreach', 'ContainsDelirium', 'ContainsExpedition', 'RogueExile'),
+             ('PassiveSkillStatCategories', 'Name'): ('Ascendancy',),
+             ('ShopTag', 'Name'): ('AscendancyTheme',)}
 RE_UI_NAME = re.compile(r"[A-Z][A-Za-z '’,:-]*")
 
 
@@ -4172,20 +4446,26 @@ def build_names(folder):
     есть: план записывает название так, как его назвал автор (узел дерева он мог взять на карте английским),
     а русская страница показывает название игры — по id узла и по английскому названию. Одно английское название
     у нескольких записей с разным переводом — берётся самый частый перевод. Из строк интерфейса — только короткие,
-    похожие на названия. nodes — по id узла (PassiveSkills.Id: так узлы названы в данных деревьев героя и атласа)."""
-    tabs = {t: read_dat(folder, t) for t, _ in NAME_TABLES}
+    похожие на названия. Метки карты мира (PIN_TABLES) дополняют: их голоса — только там, где у остальных таблиц на
+    этом языке названия нет, а строки механик (NAME_ROWS) — где нет и у меток. nodes — по id узла (PassiveSkills.Id: так узлы
+    названы в данных деревьев героя и атласа)."""
+    tables = NAME_TABLES + PIN_TABLES + tuple(NAME_ROWS)
+    tabs = {t: read_dat(folder, t) for t, _ in tables}
     langs = set()
     for t, c in NAME_TABLES:
         if tabs.get(t) and isinstance(tabs[t]['columns'].get(c), dict):
             langs |= set(tabs[t]['columns'][c])
     out = {}
     for lang in sorted(langs - {'en'}):
-        votes = {}
-        for t, c in NAME_TABLES:
-            tab = tabs.get(t)
+        votes, pins, rows = {}, {}, {}
+        for t, c in tables:
+            tab, ids = tabs.get(t), NAME_ROWS.get((t, c))
             en_col, loc_col = (dat_column(tab, c, 'en'), dat_column(tab, c, lang)) if tab else (None, None)
             if not en_col or not loc_col:
                 continue
+            if ids:
+                at = [k for k, rid in enumerate(tab['columns']['Id']) if rid in ids]
+                en_col, loc_col = [en_col[k] for k in at], [loc_col[k] for k in at]
             for en, loc in zip(en_col, loc_col):
                 if not isinstance(en, str) or not isinstance(loc, str) or '[' in en or '{' in en:
                     continue
@@ -4194,7 +4474,8 @@ def build_names(folder):
                     continue
                 if t == 'ClientStrings' and (len(en) > 40 or not RE_UI_NAME.fullmatch(en)):
                     continue
-                votes.setdefault(en, collections.Counter())[loc] += 1
+                (rows if ids else pins if (t, c) in PIN_TABLES else votes).setdefault(en, collections.Counter())[loc] += 1
+        votes = {**rows, **pins, **votes}
         nodes = {}
         ps = tabs.get('PassiveSkills')
         if ps and dat_column(ps, 'Name', lang):
@@ -4315,6 +4596,8 @@ def build(folder=None, langs=('ru', 'en')):
                                             list(cat.get('emotions') or {}) + resource_names(items))
         # с какого уровня зоны падает каждое средство: режим «Крафт» не называет то, что герою ещё не падает
         cat['craft']['drops'] = craft_drops(cat['craft'], cat['augments'], items)
+        # зачарования порчи: что Сфера ваал может добавить снаряжению (planner/craftplan.Total)
+        cat['craft']['corrupted'] = craft_corrupted(mods)
     # Правила рук: какой класс в какую руку встаёт и с чем он в паре (catalog/extra/hands.json + метки баз)
     cat['hands'] = build_hands(hand_rules, cat['bases'], mods, folder)
     # гнёзда, что добавляет Сфера астромантии: предел по классам — из ручного правила, меток баз и правил рук
@@ -4396,11 +4679,13 @@ def build(folder=None, langs=('ru', 'en')):
     anoint_nodes = sorted(set(anoint_nodes) | set(recipe_nodes(folder)))
     # строки всех свойств предметов — на всех языках клиента, даже без страницы весов в каталоге (item_prop_keys)
     game_layers = build_client_layers(folder, cat, descs, negated, anoint_nodes, item_prop_keys(mods, texts)) if descs else {}
+    english = (game_layers.get('en'), cat['lang'].get('en'))        # до слияния: по ним видно, где слова EE2 отстали
     for lang in sorted(set(cat['lang']) | set(game_layers)):
         extra = Path(__file__).resolve().parent / 'extra' / ('lang-%s.json' % lang)
         hand = json.loads(extra.read_text(encoding='utf-8')) if extra.is_file() else {}
         ee2 = {k: v for k, v in (cat['lang'].get(lang) or {}).items() if k not in hand}
-        cat['lang'][lang] = merge_layer(game_layers.get(lang), ee2, hand)
+        cat['lang'][lang] = merge_layer(game_layers.get(lang), ee2, hand, english)
+    one_base_name(cat['names'], cat['lang'])
     # написания строк — фразами игры: число самого текста — текстом, # — только место числа свойства, знак — по описанию
     # игры (settle_phrases); нет описаний игры — написания остаются, как их дают таблицы
     if every:
@@ -4410,9 +4695,9 @@ def build(folder=None, langs=('ru', 'en')):
             ', '.join('%s %d' % x for x in sorted(turned.items())),
             ', '.join('%s %d' % (lang, len(cat['lang'][lang].get('places') or ())) for lang in sorted(turned))))
     one_break(cat['lang'])
+    affixes = {key for fam in (cat.get('mods') or {}).values() for key in fam.get('lines') or []} | ranged_lines(cat.get('craft'))
     for lang in sorted(cat['lang']):
-        number_first(cat['lang'][lang].get('stats'),
-                     {key for fam in (cat.get('mods') or {}).values() for key in fam.get('lines') or []})
+        number_first(cat['lang'][lang].get('stats'), affixes)
         # названия зон на этом языке — из таблицы игры: шаг маршрута по зоне называется словами клиента
         if area_names.get(lang):
             cat['lang'][lang]['areas'] = {c: n for c, n in area_names[lang].items() if c in cat['areas']}
@@ -4443,11 +4728,15 @@ def build(folder=None, langs=('ru', 'en')):
                 text = optional_source('%s-items.ndjson' % lang, EE2 + sub + '/items.ndjson', folder)
                 if text:
                     items_by_lang[lang] = text
-        cat['uniques'], unique_names = build_uniques(json.loads(table), items_by_lang, read_dat(folder, 'Words'))
+        words = read_dat(folder, 'Words')
+        cat['uniques'], unique_names = build_uniques(json.loads(table), items_by_lang, words)
         # какие умения даёт уникальный предмет: выжимка карточек poe2db в папке источников (catalog/unique_grants.py)
         grants_file = Path(folder) / 'uniques-grants.json' if folder else None
         if grants_file and grants_file.is_file():
             digest = json.loads(grants_file.read_text(encoding='utf-8'))
+            added = add_card_uniques(cat['uniques'], unique_names, digest, cat['bases'], words)
+            if added:
+                print('уникальные, которых нет в списке игры, — по карточкам poe2db: %s' % ', '.join(added))
             lost = add_unique_grants(cat['uniques'], digest)
             print('умения уникальных: у %d предметов%s' % (sum(1 for u in cat['uniques'].values() if u.get('grants')),
                   ('; нет в каталоге: ' + ', '.join(lost)) if lost else ''))
@@ -4458,6 +4747,8 @@ def build(folder=None, langs=('ru', 'en')):
         for lang, names in unique_names.items():
             if lang in cat['lang'] and names:
                 cat['lang'][lang]['uniques'] = names
+    named = name_item_skills(cat, folder, skills)
+    print('умения предметов: имена из таблицы умений игры — у %d камней' % named)
     return cat
 
 

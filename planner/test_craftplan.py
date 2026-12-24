@@ -7,7 +7,9 @@
 окна сравнения — test_craftdesk.py.
 
 Запуск: python -X utf8 -m unittest planner.test_craftplan"""
+import itertools
 import json
+import math
 import os
 import re
 import sys
@@ -266,35 +268,39 @@ class EarlyTest(unittest.TestCase):
             self.tmp.cleanup()
 
     def test_only_what_the_game_cannot_give_by_the_deadline(self):
-        """«+3» скипетру к «Клирфеллу» бывает только с карт, «+2» шлему — только к «Утцаалю», урон союзников от 75% к
-        «Утцаалю» — только с карт: замечания с шагом, откуда бывает. «+2» скипетру к «Утцаалю» (зона 43, ступень с
-        ур. предмета 25), «+3» скипетру, «+2» шлему и урон союзников к «Картам 6–10» к сроку бывают — замечаний нет,
-        как бы редко они ни выпадали (прежде здесь была цена в белых базах — ≈49, ≈46, ≈35). Не замечание и «+1», дух
-        от 120 (сумма на предмете), цель без срока и стат, которого на сапогах нет."""
+        """«+3» скипетру к «Клирфеллу» бывает только с карт, «+2» шлему — только к «Утцаалю»: замечания с шагом, откуда
+        бывает. «+2» скипетру к «Утцаалю» (зона 43, ступень с ур. предмета 25), «+3» скипетру, «+2» шлему и урон
+        союзников к «Картам 6–10» к сроку бывают — замечаний нет, как бы редко они ни выпадали (прежде здесь была цена в
+        белых базах — ≈49, ≈46, ≈35). Нет его и у урона союзников от 75% к «Утцаалю»: одна строка столько даёт только в
+        картах, а с идолом в гнезде набирается раньше. Не замечание и «+1», дух от 120 (сумма на предмете), цель без срока и
+        стат, которого на сапогах нет."""
         import buildcheck
         import herostats
         cat, plan = self.app.catalog, self.app.plan
         found = {f['goal']: f for f in buildcheck.stat_findings(cat, plan, 'ru', PATH_ZONES)}
         self.assertEqual({g: (f['kind'], f['level']) for g, f in found.items()},
-                         {'w-minion-3': ('game', 'bad'), 'h-minion-2': ('game', 'bad'), 'w-ally-u': ('game', 'bad')})
+                         {'w-minion-3': ('game', 'bad'), 'h-minion-2': ('game', 'bad')})
         f = found['w-minion-3']
         self.assertEqual((f['tab'], f['what'], str(f['where'])), ('items', 'уровень умений приспешников от +3', 'не позже «Клирфелл»'))
         self.assertEqual(PAIR.sub('', str(f['text'])),
-                         'Так рано не получить: уровень умений приспешников от +3 падает только с шага «Карты 6–10»')
+                         'Так рано не получить: уровень умений приспешников от +3 бывает только с шага «Карты 6–10»')
         self.assertEqual(PAIR.sub('', str(found['h-minion-2']['text'])),
-                         'Так рано не получить: уровень умений приспешников от +2 падает только с шага «Утцааль»')
-        self.assertEqual(PAIR.sub('', str(found['w-ally-u']['text'])),
-                         'Так рано не получить: урон союзников в присутствии от 75% падает только с шага «Карты 6–10»')
+                         'Так рано не получить: уровень умений приспешников от +2 бывает только с шага «Утцааль»')
         # ступень бывает к сроку — шанс не считается вовсе: too_early молчит, как бы мал он ни был
         pos = {s['id']: k for k, s in enumerate(plan['steps'])}
         goal = {g['id']: g for g in plan['goals']}
         at = herostats.at_step(cat, plan, pos['utzaal'])
         self.assertIsNone(craftplan.too_early(cat, at, goal['w-minion-2u'], 43 + 2))
-        self.assertEqual(craftplan.too_early(cat, at, goal['w-ally-u'], 43 + 2)['early'] > 45, True)
+        # одна строка 75% к сроку не даёт, строка и идол вместе — дают
+        page = craftplan.page_of(cat, next(b for b in cat['bases'].values() if b.get('name') and b['class'] == 'Sceptre'))
+        self.assertLess(max(m['st'][0][2] for m in page['normal']
+                            if m['lvl'] <= 45 and m['st'][0][0] == 'allies_in_presence_damage_+%'), 75)
+        self.assertIsNone(craftplan.too_early(cat, at, goal['w-ally-u'], 43 + 2))
+        self.assertGreater(craftplan.too_early(cat, at, goal['w-ally-u'], 5)['early'], 5)
         self.assertIsNone(craftplan.too_early(cat, at, goal['w-ally-u'], None))      # уровень зоны к сроку неизвестен
         # уровень зоны к шагу только по данным игры (герои там не были) — к сведению, как у game_findings
         rough = {f['goal']: f['level'] for f in buildcheck.stat_findings(cat, plan, 'ru')}
-        self.assertEqual(rough, {'w-minion-3': 'note', 'h-minion-2': 'note', 'w-ally-u': 'note'})
+        self.assertEqual(rough, {'w-minion-3': 'note', 'h-minion-2': 'note'})
         # то же — в проверке страницы «Билд» (уровни зон — по логу героя); замечаний «на удачу» нет вовсе
         findings = self.app.build_view('ru')['findings']
         self.assertEqual({x['goal']: x['kind'] for x in findings if x['kind'] == 'game'}, {g: 'game' for g in found})
@@ -356,22 +362,31 @@ class OwnLineTest(unittest.TestCase):
         self.assertGreater(local, 100)
         self.assertGreater(plain, 10)
 
+    def test_only_an_ordinary_line_makes_a_threshold(self):
+        """Судим порог, до которого дотягивает обычная ступень. Который дают одни осквернённые строки или сущность — нет."""
+        line = lambda v: {'st': [['additional_dexterity', v, v + 3]]}                       # noqa: E731
+        page = {'normal': [line(5), line(9)], 'desecrated': [line(20)], 'essence': [line(30)]}
+        least = lambda x: craftplan.fit_form(self.game, page, [{'stat': 'dex', 'min': x}])[0].get('min')      # noqa: E731
+        self.assertEqual([least(x) for x in (5, 9, 10, 20, 30)], [5, 9, None, None, None])
+
     def test_a_line_with_its_own_number_is_still_checked(self):
-        """Уклонение на кольце — число самой строки: старшая ступень раньше своего уровня — замечание, с него — нет."""
+        """Уклонение на кольце — число самих строк: число старшей ступени раньше, чем его набрать, — замечание, с уровня
+        этой ступени — нет."""
         rings = craftplan._period(self.cat, self.at('Ring'), 's')[0][2]
         page = craftplan.page_of(self.cat, rings[0], rings)
         tiers = sorted((self.game.span(m, 'evasion')[0], m['lvl']) for m in page['normal'] if self.game.span(m, 'evasion'))
         self.assertGreater(len(tiers), 1)
         (_low, first), (top, last) = tiers[0], tiers[-1]
         self.assertGreater(last, first)
-        self.assertEqual(self.early('Ring', 'evasion', top, last - 1)['early'], last)
+        self.assertGreater(self.early('Ring', 'evasion', top, first)['early'], first)
+        self.assertLessEqual(self.early('Ring', 'evasion', top, first)['early'], last)
         self.assertIsNone(self.early('Ring', 'evasion', top, last))
 
 
 class WithBaseTest(unittest.TestCase):
-    """Порог цели к сроку сверяется с тем, что бывает на вещи: собственное свойство базы и одна строка, всё в лучшем
-    броске (craftplan._from_level). Прежде — с меньшим числом одной строки: «сопротивление огню от 40%» на кольце «падало
-    только» с вещей 82-го уровня, а Кольцо с рубином 8-го уровня закрывает такую цель."""
+    """Порог цели к сроку сверяется с тем, что бывает на вещи целиком, всё в лучшем броске (craftplan.Total). Прежде — с
+    меньшим числом одной строки: «сопротивление огню от 40%» на кольце «падало только» с вещей 82-го уровня, а Кольцо с
+    рубином 8-го уровня закрывает такую цель."""
 
     RING = ('Item Class: Rings\nRarity: Magic\nRuby Ring of the Whelpling\n--------\nRequires: Level 8\n--------\nItem Level: %d\n'
             '--------\n{ Implicit Modifier — Elemental, Fire, Resistance }\n+%d(20-30)%% to Fire Resistance (implicit)\n--------\n'
@@ -412,20 +427,20 @@ class WithBaseTest(unittest.TestCase):
         self.assertEqual(self.early('Ring', 'res_fire', own, ruby['level'] - 1), ruby['level'])
 
     def test_a_named_base_counts_only_its_own(self):
-        """Цель названа по базе: Кольцу с сапфиром огонь даёт только строка, холод — и само кольцо."""
+        """Цель названа по базе: Кольцу с сапфиром огонь дают только строки, холод — и само кольцо."""
         blue = self.game.base('Sapphire Ring')
         named = [{'id': 'r', 'slot': 's', 'title': 'Кольцо с сапфиром (Sapphire Ring)'}]
         own = self.cat['implicits'][blue['implicits'][0]]['vals'][0][1]
         fire = self.tiers('Ring', 'res_fire')
         least = own + 10
-        alone = min(lvl for lvl, _low, top in fire if top >= least)
-        self.assertGreater(alone, blue['level'])
-        self.assertEqual(self.early('Ring', 'res_fire', least, blue['level'], named), alone)
+        self.assertLess(max(top for lvl, _low, top in fire if lvl <= blue['level']), least)
+        self.assertGreater(self.early('Ring', 'res_fire', least, blue['level'], named), blue['level'])
         self.assertIsNone(self.early('Ring', 'res_cold', least, blue['level'], named))
+        self.assertIsNone(self.early('Ring', 'res_fire', least, blue['level']))      # любое кольцо: есть и с рубином
 
     def test_the_best_roll_of_a_line(self):
-        """Строка дотягивает до порога и лучшим броском: как часто он выпадает, план не судит. На единицу больше — уже
-        следующая ступень. У скипетра и копья своих свойств с этими статами нет; урон «от и до» — среднее."""
+        """Строка дотягивает до порога и лучшим броском: как часто он выпадает, план не судит. На единицу больше — не позже
+        следующей ступени. У скипетра и копья своих свойств с этими статами нет; урон «от и до» — среднее."""
         for gear, stat in (('Sceptre', 'ally_damage'), ('Boots int_armour', 'speed'), ('Spear', 'weapon_elem')):
             tiers = self.tiers(gear, stat)
             best = {}
@@ -439,44 +454,257 @@ class WithBaseTest(unittest.TestCase):
                     later = self.early(gear, stat, best[a] + 0.5, a)
                     self.assertTrue(later is None or a < later <= b, (gear, best[a], a, later))
 
+    def test_a_kind_of_armour_is_any_of_them(self):
+        """Слот «Сапоги» без рода доспеха: порог бывает, когда он бывает хоть на одном роде. Страница весов у каждого рода
+        своя, а проверка считает по одной — первого рода со всеми базами класса: на данных игры ответ тот же. Разошёлся —
+        считать каждый род по его странице."""
+        kind = lambda b: next((t for t in b['tags'] if t in gamedata.ARMOUR_KINDS), None)      # noqa: E731
+        checked = 0
+        for gear in ('Body Armour', 'Boots', 'Gloves', 'Helmet'):
+            bases = craftplan._period(self.cat, {'slots': [{'id': 's', 'gear': gear}]}, 's')[0][2]
+            same = {}
+            for b in bases:
+                same.setdefault(kind(b), []).append(b)
+            pages = [(craftplan.page_of(self.cat, rows[0], rows), rows) for rows in same.values()]
+            self.assertGreater(len(pages), 3)
+            for stat in ('str', 'res_fire', 'life', 'mana', 'speed'):
+                for _lvl, low, top in self.tiers(gear, stat):
+                    got = self.early(gear, stat, low, 0)
+                    if got is not None:
+                        every = [craftplan._from_level(self.cat, self.game, page, rows, stat, low) for page, rows in pages if page]
+                        self.assertEqual(got, min(x for x in every if x is not None), (gear, stat, low))
+                        checked += 1
+        self.assertGreater(checked, 50)
+
+    def plain(self, page, bases, ids, k, level):
+        """Наибольшее число стата на предмете к уровню level — перебором: база × наборы строк × вставки × порча. Правила
+        записаны здесь заново, числами; из модуля — только уровни средств (got_from: проверены TotalTest)."""
+        cat, sockets, cls = self.cat, self.cat['craft']['sockets'], bases[0]['class']
+        roll = (1.1 if cls in ('Ring', 'Amulet') and level >= 46 else 1) * (1.22 if level >= 80 else 1)
+        quality = 1 + ({'Ring': .75, 'Amulet': .5, 'Body Armour': .3}.get(cls, 0) if level >= 65 else 0)
+
+        def num(rows, raised=False):
+            """Число стата от строк; raised — после множителей: половину игра округляет вверх, качество — вниз."""
+            best = [max(a, b) for s, a, b in rows if s in ids and a is not None]
+            if raised:
+                whole = lambda x: math.floor(round(math.floor(round(x * roll + .5, 6)) * quality, 6))      # noqa: E731
+                best = [x * roll * quality if x % 1 else whole(x) for x in best]
+            return k * sum(best)
+
+        def numbers(on):
+            if on['vals']:
+                return [(s, x, x) for s, x in zip(on['stats'], on['vals'])]
+            return [(s, x, x) for key, n in zip(on['lines'] or (), on.get('nums') or ()) for s, x in zip(key.split(), n or [1])]
+
+        def together(names, n):
+            """Встают ли вставки names вместе в n гнёзд: у каждой свой предел, у рода — один на всех."""
+            return all(names.count(x) <= sockets['limit'].get(x, n) for x in names) and all(
+                sum(sockets['family'].get(x) == f for x in names) <= 1 for f in set(sockets['family'].values()))
+
+        def fill(fit, n):
+            return max(sum(v for v, _x in c) for c in itertools.combinations_with_replacement(fit, n)
+                       if together([x for _v, x in c if x], n))
+        rows = {}
+        for part, tool in (('normal', None), ('essence', 'essence'), ('desecrated', None), ('crafted', 'emotion')):
+            for m in page.get(part) or ():
+                v = num(m['st'], True)
+                if v > 0 and (craftplan.got_from(cat, m[tool]) if tool else m['lvl']) <= level:
+                    key = m['side'], tuple(m['fams']) or (m['id'],), tool is not None
+                    rows[key] = max(v, rows.get(key, 0))
+
+        def lines(left):
+            return max(sum(rows[x] for x in c) for n in range(sum(left) + 1) for c in itertools.combinations(rows, n)
+                       if sum(x[0] == 'P' for x in c) <= left[0] and sum(x[0] == 'S' for x in c) <= left[1]
+                       and sum(x[2] for x in c) <= 1 and len({f for x in c for f in x[1]}) == sum(len(x[1]) for x in c))
+        sets, best = {}, -math.inf
+        unlike = {json.dumps([b.get('implicits'), sorted(b['tags'])]): b for b in bases if (b.get('level') or 1) <= level}
+        for b in unlike.values():
+            own = [(s, *v) for i in b.get('implicits') or () for r in [cat['implicits'][i]]
+                   for s, v in zip(r['stats'], r['vals'])]
+            has = {s: hi for s, _lo, hi in own}
+            left = tuple(max(0, 3 + has.get('local_maximum_%s_allowed_+' % x, 0)) for x in ('prefixes', 'suffixes'))
+            if left not in sets:
+                sets[left] = lines(left)
+            like = [c for c in ('Helmet', 'Gloves', 'Boots') if has.get('local_item_benefit_socketable_as_if_' + c.lower())]
+            most = sockets['max'].get(cls, 0)
+            spots = max(most + has.get('local_item_max_sockets_+', 0), has.get('local_has_X_sockets', 0), len(like))
+            fit = []
+            for a in cat['augments'].values():
+                v = max([num(numbers(on)) for c, on in a['on'].items() if gamedata.augment_fits(c, cls, b['tags'], a['on'])
+                         or any(gamedata.augment_fits(c, x, ['armour'], a['on']) for x in like)] or [0])
+                if v > 0 and craftplan.got_from(cat, a['name']) <= level:
+                    fit.append((v, a['name']))
+            fit = sorted(fit, reverse=True)[:8] + [(0, '')]
+            spoil = [0]
+            if level >= 35:
+                spoil += [num(r['st']) for r in cat['craft']['corrupted']
+                          if gamedata.fits(r, b['tags']) and (level >= 65 or not r.get('up'))]
+                spoil += [fill(fit, spots + (most > 0)) - fill(fit, spots)]
+            best = max(best, num(own, True) + sets[left] + fill(fit, spots) + max(spoil))
+        return best
+
     def test_every_place_against_a_plain_search(self):
-        """Все места весов, статы и пороги: замечание есть, только если перебор «база × строка» порога к сроку не
-        набирает, и называет самый ранний уровень, с которого набирает."""
-        kinds = {(b['class'], next((t for t in b.get('tags') or () if t in gamedata.ARMOUR_KINDS), None))
-                 for b in self.cat['bases'].values() if b.get('name') and craftplan.class_page(self.cat, b)}
-        said = quiet = 0
-        for cls, kind in sorted(kinds, key=str)[::4]:
-            gear = cls + (' ' + kind if kind else '')
+        """Места весов, статы, уровни: столько же, сколько даёт полный перебор, и не меньше, чем база с одной строкой
+        (прежний счёт) — строже прежнего проверка не станет."""
+        if not self.cat['craft'].get('corrupted'):
+            self.skipTest('каталог без зачарований порчи')
+        kind = lambda b: next((' ' + t for t in b.get('tags') or () if t in gamedata.ARMOUR_KINDS), '')      # noqa: E731
+        gears = sorted({b['class'] + kind(b) for b in self.cat['bases'].values()
+                        if b.get('name') and craftplan.class_page(self.cat, b)})
+        checked = 0
+        for n, gear in enumerate(gears):
             period = craftplan._period(self.cat, {'slots': [{'id': 's', 'gear': gear}]}, 's')
-            if not period:
+            page = period and craftplan.page_of(self.cat, period[0][2][0], period[0][2])
+            if not page:
                 continue
-            bases = period[0][2]
-            page = craftplan.page_of(self.cat, bases[0], bases)
-            if page is None:
-                continue
-            for stat, rec in self.game.stats.items():
-                ids, k = self.game.ids(stat) - set(rec.get('local') or ()), rec.get('scale', 1)
-                own = [(b.get('level') or 1, sum(k * v[1] for i in b.get('implicits') or ()
-                                                 for s, v in zip(self.cat['implicits'][i]['stats'], self.cat['implicits'][i]['vals'])
-                                                 if s in ids)) for b in bases]
-                rows = [(m['lvl'] if 'essence' not in m else craftplan.drop_of(self.cat, m['essence']), x)
-                        for part in ('normal', 'essence') for m in page[part]
-                        for x in [k * sum(hi for s, _lo, hi in m['st'] if s in ids)] if x]
-                lows = {self.game.span(m, stat)[0] for m in page['normal'] if self.game.span(m, stat)}
-                for least in sorted(x for x in lows if x and x > 0)[::3]:
-                    levels = [max(a, b) for a, x in own for b, y in rows + [(1, 0)] if x + y >= least]
-                    for drop in (12, 45, 72):
-                        got = self.early(gear, stat, least, drop)
-                        if got is not None:
-                            said += 1
-                            self.assertEqual(got, min(levels), (gear, stat, least, drop))
-                            self.assertGreater(got, drop)
-                        else:
-                            quiet += 1
-                            if ids and levels and min(levels) > drop:
-                                self.assertFalse([m for m in page['normal'] if self.game.gives(m, stat, least)], (gear, stat, least, drop))
-        self.assertGreater(said, 100)
-        self.assertGreater(quiet, 100)
+            bases, props = period[0][2], {x[0] for m in page['normal'] + page['desecrated'] for x in m['st']}
+            stats = [s for s, st in sorted(self.game.stats.items()) if not st.get('above') and props & set(st.get('ids') or ())]
+            for stat in stats[n % 5::5]:
+                st = self.game.stats[stat]
+                ids, k = set(st['ids']), st.get('scale', 1)
+                total = craftplan.Total(self.cat, page, bases, ids, k)
+                for level in (12, 24, 38, 50, 66, 81):
+                    got = total.most(level)
+                    self.assertAlmostEqual(got, self.plain(page, bases, ids, k, level), 6, (gear, stat, level))
+                    here = [b for b in bases if (b.get('level') or 1) <= level]
+                    if not here:                                  # такой базы ещё нет — нет и предмета: стат бывает с её уровня
+                        self.assertEqual(got, -math.inf, (gear, stat, level))
+                        continue
+                    own = max(sum(k * v[1] for i in b.get('implicits') or () for r in [self.cat['implicits'][i]]
+                                  for s, v in zip(r['stats'], r['vals']) if s in ids) for b in here)
+                    one = max([k * sum(x[2] for x in m['st'] if x[0] in ids)
+                               for m in page['normal'] if m['lvl'] <= level] or [0])
+                    self.assertGreaterEqual(got + 1e-9, max(own, one), (gear, stat, level))
+                    checked += 1
+        self.assertGreater(checked, 300)
+
+
+class TotalTest(unittest.TestCase):
+    """Что игра складывает на одном предмете (craftplan.Total, решение автора программы 2026-12-23) — по правилу за раз, на
+    каталоге из нескольких строк."""
+
+    def total(self, normal=(), essence=(), cls='Boots', implicits=None, bases=None, augments=(), rules=None, drops=None,
+              corrupted=(), limit=None, family=None, k=1):
+        """Предмет класса cls: строки (уровень, число, сторона, роды[, сущность]), свойства баз {имя: {свойство: число}},
+        вставки (имя, категория, число), зачарования порчи — числа, усиленные — вторыми в паре."""
+        def line(m):
+            lvl, v, side, fams = m[:4]
+            return {'id': 'x', 'lvl': lvl, 'side': side, 'fams': list(fams), 'st': [['x', v, v]], 'essence': (m + (None,))[4]}
+        cat = {'implicits': {n: {'stats': list(s), 'vals': [[v, v] for v in s.values()]} for n, s in (implicits or {}).items()},
+               'augments': {n: {'name': n, 'on': {c: {'stats': ['x'], 'vals': [v]}}} for n, c, v in augments},
+               'craft': {'rules': dict({'slots': {'rare': 3}}, **(rules or {})), 'drops': drops or {},
+                         'sockets': {'max': {'Boots': 1, 'Body Armour': 2}, 'limit': limit or {}, 'family': family or {}},
+                         'corrupted': [{'id': 'c', 'on': [['default', 1]], 'st': [['x', v, v]], 'up': up}
+                                       for one in corrupted for up, v in enumerate(one if isinstance(one, tuple) else (one,))]}}
+        plain = {'class': cls, 'name': 'База', 'level': 1, 'tags': ['default', 'armour'], 'implicits': []}
+        page = {'normal': [line(m) for m in normal], 'essence': [line(m) for m in essence]}
+        return craftplan.Total(cat, page, [dict(plain, **b) for b in bases or [{}]], {'x'}, k)
+
+    def test_lines_of_different_groups_add_up(self):
+        t = self.total([(1, 10, 'P', 'A'), (20, 15, 'P', 'A'), (1, 7, 'S', 'B'), (30, 5, 'S', 'C')])
+        self.assertEqual([t.most(x) for x in (1, 19, 20, 30)], [17, 17, 22, 27])      # из ступеней рода — одна, лучшая
+        self.assertEqual(t.levels(), {1, 20, 30})
+        # строка двух родов не встаёт рядом со строкой одного из них
+        self.assertEqual(self.total([(1, 10, 'P', 'A'), (1, 9, 'P', 'B'), (1, 12, 'P', 'AB')]).most(1), 19)
+        self.assertEqual(self.total([(1, 10, 'P', 'A'), (1, 20, 'P', 'AB'), (1, 9, 'P', 'B')]).most(1), 20)
+        # мест на стороне — три; строка без рода игры — сама себе род
+        five = [(1, v, 'P', chr(65 + v)) for v in range(1, 6)]
+        self.assertEqual(self.total(five + [(1, 100, 'S', '')]).most(1), 3 + 4 + 5 + 100)
+
+    def test_one_crafted_line(self):
+        """Сущность и сплав — ремесленная строка, она на предмете одна; уровень — самой сущности."""
+        drops = {'Essence of A': 12, 'Essence of B': 5}
+
+        def most(a):
+            made = [(1, a, 'P', 'A', 'Essence of A'), (1, 20, 'S', 'B', 'Essence of B')]
+            return [self.total([(1, 10, 'P', 'A')], made, drops=drops).most(x) for x in (1, 5, 12)]
+        self.assertEqual(most(25), [10, 30, 30])
+        self.assertEqual(most(45), [10, 30, 45])
+
+    def test_own_property_and_places_of_the_base(self):
+        """Свойство базы — в счёт с её уровня; «+1 допустимых префиксов» и «−3 суффикса» — места на сторонах."""
+        lines = [(1, 10, 'P', 'A'), (1, 9, 'P', 'B'), (1, 8, 'P', 'C'), (1, 7, 'P', 'D'), (1, 6, 'S', 'E')]
+        t = self.total(lines, implicits={'own': {'x': 25}}, bases=[{}, {'level': 8, 'implicits': ['own']}])
+        self.assertEqual([t.most(x) for x in (0, 1, 8)], [-math.inf, 33, 58])
+        places = {'local_maximum_prefixes_allowed_+': 1, 'local_maximum_suffixes_allowed_+': -3}
+        self.assertEqual(self.total(lines, implicits={'dusk': places}, bases=[{'implicits': ['dusk']}]).most(1), 34)
+
+    def test_inserts_fill_the_sockets(self):
+        """Вставок — по гнёздам класса; «Limited to: 1» — одна, вставки рода с общим пределом — одна на всех."""
+        kit = dict(augments=[('Руна', 'Armour', 10), ('Ядро', 'Armour', 14), ('Память 1', 'Armour', 12),
+                             ('Память 2', 'Armour', 11), ('Клинок', 'Martial Weapon', 99)],
+                   drops={'Руна': 5, 'Ядро': 35, 'Память 1': 40, 'Память 2': 40, 'Клинок': 1},
+                   limit={'Ядро': 1, 'Память 1': 1, 'Память 2': 1}, family={'Память 1': 'Память', 'Память 2': 'Память'})
+
+        def most(cls, own=None):
+            base = dict(implicits={'own': own}, bases=[{'implicits': ['own']}]) if own else {}
+            return [self.total(cls=cls, **kit, **base).most(x) for x in (1, 5, 35, 40)]
+        self.assertEqual(most('Boots'), [0, 10, 14, 14])
+        self.assertEqual(most('Body Armour'), [0, 20, 24, 26])
+        self.assertEqual(most('Ring'), [0, 0, 0, 0])
+        # у базы предел гнёзд выше; гнёзд ровно столько; вставки действуют как в шлеме
+        self.assertEqual(most('Boots', {'local_item_max_sockets_+': 2}), [0, 30, 34, 36])
+        self.assertEqual(most('Boots', {'local_has_X_sockets': 3}), [0, 30, 34, 36])
+        self.assertEqual(most('Ring', {'local_item_benefit_socketable_as_if_helmet': 1}), [0, 10, 14, 14])
+
+    def test_corruption_gives_an_enchantment_or_a_socket(self):
+        kit = dict(augments=[('Руна', 'Armour', 10)], drops={'Vaal Orb': 35, 'Руна': 5})
+        rules = {'corrupt': {'by': 'Vaal Orb', 'socket': 1}}
+        most = lambda **more: [self.total(rules=rules, **kit, **more).most(x) for x in (34, 35)]      # noqa: E731
+        self.assertEqual(most(corrupted=[4, 7]), [10, 20])                  # ещё гнездо лучше зачарования
+        self.assertEqual(most(corrupted=[4, 13]), [10, 23])                 # зачарование лучше гнезда; вместе — нет
+        self.assertEqual(most(corrupted=[4, 13], cls='Ring'), [0, 13])      # предмету без гнёзд порча гнезда не даёт
+        self.assertEqual(most(cls='Ring'), [0, 0])
+        self.assertEqual(self.total(corrupted=[4, 13], **kit).most(80), 10)      # правила нет — порчи нет
+        # усиленные зачарования — со своего уровня; правило о них молчит — не в счёт
+        t = self.total(corrupted=[(4, 9), (6, 8)], cls='Ring', rules={'corrupt': dict(rules['corrupt'], upgrade=65)}, **kit)
+        self.assertEqual([t.most(x) for x in (34, 35, 64, 65)], [0, 6, 6, 9])
+        self.assertTrue({35, 65} <= t.levels())
+        self.assertEqual(self.total(corrupted=[(4, 9)], cls='Ring', rules=rules, **kit).most(80), 4)
+
+    def test_quality_of_jewellery_and_sanctification(self):
+        """Правило raise поднимает строки и свойство базы, вставки и зачарования — нет. Округляет игра каждое число: половину
+        множителя самого числа (roll) — вверх, качество — вниз; дробное число остаётся дробным."""
+        kit = dict(rules={'raise': [{'zone': 65, 'classes': ['Ring'], 'quality': 75}, {'by': 'Omen', 'roll': 22}],
+                          'corrupt': {'by': 'Vaal Orb', 'socket': 1}},
+                   drops={'Omen': 80, 'Vaal Orb': 35, 'Руна': 1}, augments=[('Руна', 'Armour', 10)])
+
+        def most(v=3, **more):
+            t = self.total([(1, v, 'P', 'A')], implicits={'own': {'x': 4}}, bases=[{'implicits': ['own']}], **kit, **more)
+            return [t.most(x) for x in (1, 64, 65, 80)]
+        self.assertEqual(most(cls='Ring', corrupted=[2]), [7, 9, 5 + 7 + 2, 7 + 8 + 2])      # 3 · 1,22 = 3,66 → 4; 4 · 1,75 = 7
+        self.assertEqual(most(), [17, 27, 27, 4 + 5 + 20])
+        self.assertEqual(most(2)[3], 2 + 5 + 20)                                             # 2 · 1,22 = 2,44 → 2
+        self.assertAlmostEqual(most(2.5)[3], 2.5 * 1.22 + 5 + 20)
+        self.assertEqual(self.total([(1, 3, 'P', 'A')], cls='Ring', k=.5, **kit).most(65), 2.5)      # половина от целых
+
+    def test_means_made_of_a_lower_grade(self):
+        """Верстак: три малых — обычная, три обычных — большая, с зоны, где он стоит; безупречную руну делают из большой."""
+        rules = {'bench': {'in': 3, 'out': 1, 'zone': 22, 'grades': ['Lesser ', '', 'Greater ']},
+                 'dropCeiling': {'Perfect Mind Rune': 0, 'Vision Rune': 0, 'Greater Mind Rune': 72},
+                 'sockets': {'made': {'by': 'Masterwork Rune', 'from': 'Greater', 'to': 'Perfect'}}}
+        cat = {'craft': {'rules': rules, 'drops': {
+            'Lesser Mind Rune': 5, 'Mind Rune': 31, 'Greater Mind Rune': 52, 'Perfect Mind Rune': 65, 'Masterwork Rune': 37,
+            'Lesser Late Rune': 25, 'Late Rune': 40, 'Greater Lone Rune': 50, 'Vision Rune': 41, 'Primate Idol': 35}}}
+        got = lambda *names: [craftplan.got_from(cat, n) for n in names]                        # noqa: E731
+        mind = [x + 'Mind Rune' for x in ('Lesser ', '', 'Greater ', 'Perfect ')]
+        self.assertEqual(got(*mind), [5, 22, 22, 37])
+        self.assertEqual(got('Late Rune', 'Greater Lone Rune', 'Primate Idol', 'Vision Rune'), [25, 50, 35, math.inf])
+        del rules['bench'], rules['sockets']                        # правил нет — только выпадение
+        self.assertEqual(got(*mind), [5, 31, 52, math.inf])
+
+    def test_the_level_of_a_threshold(self):
+        """Порог — с самого раннего уровня, где предмет его набирает; не набирает никогда — None. «Больше» — отдельно от
+        суммы."""
+        def early(st, least):
+            lines = [(1, 'x', 'A', 10), (20, 'x', 'B', 10), (40, 'y', 'C', 50)]
+            page = {'normal': [{'id': s, 'lvl': lvl, 'side': 'P', 'fams': [f], 'st': [[s, v, v]]} for lvl, s, f, v in lines]}
+            game = type('Game', (), {'stats': {'st': st}})
+            base = {'class': 'Ring', 'tags': [], 'level': 3}
+            return craftplan._from_level({'craft': {'rules': {'slots': {'rare': 3}}}}, game, page, [base], 'st', least)
+        self.assertEqual([early({'ids': ['x']}, n) for n in (0, 10, 10.5, 20, 21)], [3, 3, 20, 20, None])
+        above = {'ids': ['x'], 'more': ['y'], 'above': 100}
+        self.assertEqual([early(above, n) for n in (20, 21, 80, 81)], [20, 40, 40, None])      # (100 + 20) × 1,5 − 100
 
 
 class CatchTest(unittest.TestCase):

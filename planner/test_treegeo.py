@@ -55,6 +55,18 @@ class EdgesTest(unittest.TestCase):
                                  ('spells18', 'witch595')])
         self.assertEqual(geo['starts'], {'witch595': [7, 7, 15]})
 
+    def test_quest_rewards_are_not_nodes(self):
+        """С 1.0.1 выгрузка GGG называет узлами награды заданий (isFree, без значка и связей, с местом у стартов классов): на
+        карту, в строки и числа узлов они не идут. Узел восхождения без цены (тоже isFree) остаётся."""
+        data = copy.deepcopy(NEW)
+        data['nodes'].update({
+            '55625': {'id': 'QuestFlagRewardPassiveGemcrustSkullUsed', 'skill': 55625, 'name': 'Gemcrust Skull', 'icon': '',
+                      'isFree': True, 'stats': ['+40 to [Spirit|Spirit]'], 'x': 50, 'y': 50, 'out': [], 'in': []},
+            '8415': {'id': 'AscendancyWitch2Free', 'skill': 8415, 'name': 'Sanguimancy', 'ascendancyId': 'Witch2', 'isFree': True,
+                     'stats': ['Grants Skill: Life Remnants'], 'x': 900, 'y': 900, 'out': [], 'in': []}})
+        self.assertEqual(treegeo.build(copy.deepcopy(data)), treegeo.build(copy.deepcopy(NEW)))
+        self.assertEqual(treegeo.stats(data), {'AscendancyWitch2Free': ['Grants Skill: Life Remnants']})
+
     def test_the_old_export_reads_as_before(self):
         """Прежний вид: список edges берётся как есть — геометрия та же, что из вида 1.0."""
         old = old_shape(NEW)

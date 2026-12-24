@@ -743,6 +743,13 @@ class ForestTest(unittest.TestCase):
             ('AtlasGenericStart', 'Atlas', 'Атлас'), ('AtlasRitualStart', 'Ritual', 'Ритуал'), ('AtlasBreachStart', 'Breach', 'Разлом'),
             ('AtlasDeliriumStart', 'Delirium', 'Делириум'), ('AtlasAbyssStart', 'Abyss', 'Бездна'),
             ('AtlasIncursionStart_', 'Incursion', 'Храм'), ('AtlasExpeditionStart', 'Expedition', 'Экспедиция')])
+        # на других языках — слова клиента (CurrencyExchangeCategories, код строки = код дерева): до 23.12.2026 «Ritual»,
+        # «Delirium» и «Incursion» стояли по-английски на всех языках; по-немецки клиент сам пишет Ritual, Delirium и Expedition
+        self.assertEqual({lang: raw['treesLang'][lang] for lang in ('en', 'de', 'fr', 'tr')}, {
+            'en': ['Atlas', 'Ritual', 'Breach', 'Delirium', 'Abyss', "Atziri's Temple", 'Expedition'],
+            'de': ['Atlas', 'Ritual', 'Riss', 'Delirium', 'Abgrund', 'Atziris Tempel', 'Expedition'],
+            'fr': ['Atlas', 'Rituel', 'Brèche', 'Délire', 'Abysse', "Temple d'Atziri", 'Expédition'],
+            'tr': ['Atlas', 'Ritüel', 'Yarık', 'Hezeyan', 'Uçurum', "Atziri'nin Tapınağı", 'Keşif']})
         self.assertEqual((len(raw['nodes']), sum(1 for n in raw['nodes'] if n[3] == 5)), (281, 7))     # узлов и корней графа
         # названия — PassiveSkills.Name по-русски (catalog/sources/1.0.0.2-early/dat/PassiveSkills.json.gz): узел, новый в 1.0,
         # и узел дерева Делириума, оставшийся с 0.5.5
@@ -999,6 +1006,30 @@ class AtlasLangTest(unittest.TestCase):
         names = atlasgeo.tree_names(trees, ui)
         self.assertEqual((names['ja'], names['en'], names['de']), (['ブリーチ', 'Ritual'], ['Breach', 'Ritual'], ['Breach', 'Ritual']))
         self.assertNotIn('ru', names)                     # по-русски — названия карточек, как были
+
+    def test_tree_names_by_code(self):
+        """Название дерева механики — по коду дерева из таблицы игры: оно важнее одинокой строки интерфейса; языка или дерева
+        там нет — прежний путь. Таблица читается из папки источников; без неё — прежние названия."""
+        import atlasgeo
+        import gzip
+        import tempfile
+        ui = {'columns': {'Id': ['A', 'B'], 'Text': {'en': ['Breach', 'Atlas'], 'ru': ['Разлом', 'Атлас'],
+                                                    'de': ['Breach', 'Atlas'], 'ja': ['ブリーチ', 'アトラス']}}}
+        trees = [{'id': 'r0', 'key': 'Atlas', 'name': 'Атлас'}, {'id': 'r1', 'key': 'Breach', 'name': 'Разлом'},
+                 {'id': 'r2', 'key': 'Incursion', 'name': 'Храм'}]
+        tab = {'table': atlasgeo.TREE_TABLE, 'rows': 3, 'columns': {'Id': ['Currency', 'Incursion', 'Breach'], 'Name': {
+            'en': ['Currency', "Atziri's Temple", 'Breach'], 'ru': ['Валюта', 'Храм Атзири', 'Разлом'],
+            'de': ['Währung', 'Atziris Tempel', '[Breach|Riss]'], 'ja': ['カレンシー', '', None]}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(atlasgeo.read_trees(tmp), {})
+            (Path(tmp) / 'dat').mkdir()
+            (Path(tmp) / 'dat' / (atlasgeo.TREE_TABLE + '.json.gz')).write_bytes(gzip.compress(json.dumps(tab).encode('utf-8')))
+            own = atlasgeo.read_trees(tmp)
+        names = atlasgeo.tree_names(trees, ui, own)
+        self.assertEqual((names['en'], names['de'], names['ja']), (
+            ['Atlas', 'Breach', "Atziri's Temple"], ['Atlas', 'Riss', 'Atziris Tempel'], ['アトラス', 'ブリーチ', 'Incursion']))
+        self.assertEqual(atlasgeo.tree_names(trees, ui, {}), atlasgeo.tree_names(trees, ui))
+        self.assertNotIn('ru', names)
 
     def test_saved_atlas_descriptions(self):
         """На сохранённых источниках каталога: строка ключевого узла и условие — словами игры."""

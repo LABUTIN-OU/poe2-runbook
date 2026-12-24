@@ -505,7 +505,7 @@ class WriteTest(unittest.TestCase):
             'Critically Hit'])
         self.assertEqual(said(FAR, 'de'), [
             'Projektile verursachen 0% mehr Trefferschaden bei Zielen in den ersten 3.5 Metern ihrer Bewegung und skalieren hoch bis '
-            'zu 7–10% nach einer zurückgelegten Distanz von 7 Metern'])
+            'zu 9–10% nach einer zurückgelegten Distanz von 7 Metern'])
         for lang in self.cat['lang']:
             for name in self.cat['mods']:
                 self.assertFalse([x for x in coins.lines(self.cat, name, lang) if '#' in x], (lang, name))

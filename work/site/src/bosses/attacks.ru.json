@@ -592,7 +592,7 @@
  "BatDamage": "Летучие мыши",
  "Sparknado": "Смерч искр",
  "ClusterBurst": "Россыпь взрывов",
- "LightStrike": "Удар света",
+ "LightStrike": "Удар молнии",
  "MastodonNecroMeteor": "Комета",
  "ExplodingBall": "Взрывающийся шар",
  "CyborgDoubleSlam": "Двойной удар по земле",
@@ -881,5 +881,7 @@
  "WallingSlam": "Удар со стенами",
  "WhirlingBlade": "Вращающийся клинок",
  "WindowShardStorm": "Буря осколков стекла",
- "WorldSplitter": "Раскол мира"
+ "WorldSplitter": "Раскол мира",
+ "LavaSlam": "Удар по земле лавой",
+ "ProjNova": "Кольцо снарядов"
 }

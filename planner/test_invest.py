@@ -128,6 +128,23 @@ class ReadTest(unittest.TestCase):
                     seen += 1
         self.assertGreater(seen, 20)
 
+    def test_a_name_left_in_english(self):
+        """Название, которое клиент оставил английским, значит само себя — и когда его не перевёл ни один клиент. Двумя английскими
+        именами названо то, чего программа не считает, — берётся первое. Пробел в названии бывает двойным и неразрывным."""
+        packs = {'ru': {'names': {'Divine Orb': 'Божественная сфера'}}, 'th': {'names': {'Storm Rune': 'Zz', 'Corrupt': 'Vv', 'Ruin': 'Vv'}}}
+        with mock.patch.object(gamedata, 'names_pack', lambda cat, lang: packs.get(lang)):
+            cat = {k: v for k, v in self.cat.items() if k != '_names_back'}
+            for name, want in (('Regal Orb', ('Regal Orb', 'regal')), ('Regal\u00a0 Orb', ('Regal Orb', 'regal')), ('Divine Orb', ('Divine Orb', 'other')),
+                               ('Zz', ('Storm Rune', 'rune')), ('Storm Rune', (None, 'other')), ('Qq', (None, 'other')), ('Vv', ('Corrupt', 'other'))):
+                got = invest.read(cat, {'cls_id': 'StackableCurrency', 'name': name, 'lang': 'th'})
+                self.assertEqual((got['en'], got['kind']), want, name)
+
+    def test_level_in_the_title(self):
+        """Уровень неогранённого камня в шапке — раз и сразу за словом, где бы клиент его ни писал: «미가공 스킬 젬 (9레벨)»."""
+        for lang in self.cat['lang']:
+            title = str(invest.title_of(craftplan.Game(self.cat, lang), resource(self.cat, 'Uncut Skill Gem (Level 9)', 9)))
+            self.assertRegex(title, r'^Uncut Skill Gem \(Level 9\)$' if lang == 'en' else r'^[^\d()（）]+ 9 \(Uncut Skill Gem\)$', lang)
+
     def test_the_picture_of_every_resource(self):
         """У каждого ресурса, чьё действие программа знает, и у неогранённых камней рисунок лежит в папке программы."""
         icons = {p.stem for p in (Path(HERE) / 'static' / 'icons').glob('*.webp')}
@@ -442,6 +459,15 @@ class ItemsTest(HeroCase):
         for en in ('Divine Orb', 'Vaal Orb', 'Orb of Chance'):
             got = self.ask(en)
             self.assertEqual((got['verdict'], got['why'], got['rows']), ('uncounted', 'что даст этот ресурс, программа не считает', []))
+
+    def test_one_name_of_two_resources(self):
+        """Клиент зовёт одним словом две руны, и копия не говорит, какая это: ответ называет обе, а не судит по первой."""
+        self.wear(self.dagger())
+        h, view = self.hero()
+        res = dict(resource(self.cat, 'Storm Rune'), en=None, kind='other', both=['Storm Rune', 'Iron Rune'])
+        got = i18n.render(invest.answer(h.d, res, view, h.hin), 'ru', self.app.names('ru'), plain=True)
+        self.assertEqual((got['verdict'], got['rows']), ('uncounted', []))
+        self.assertRegex(got['why'], r'^так называются несколько ресурсов: .+ \(Storm Rune\), .+ \(Iron Rune\) — какой это, по копии не видно$')
 
 
 class WhitesTest(HeroCase):
@@ -1285,6 +1311,55 @@ class SkillsTest(HeroCase):
         self.assertEqual((got[:2], got[3]['need']), (('hold', 'spirit'), takes))
         self.assertEqual(self.ways('Uncut Spirit Gem (Level 8)', 8, self.holder(self.JAGGED, 1, have=False), spirit=takes)[0], 'put')
 
+    @classmethod
+    def monster(cls, title, level, first=7, **kw):
+        """Плитка умения, в чьём камне сидит монстр: с какого уровня его огранивают, каталог не знает (у шаблона 0) — это
+        начальная ступень плитки (first; None — план её не назвал)."""
+        h = cls.holder(title, level, **kw)
+        h['parts'][0]['rungs'] = [{'title': str(n), 'start': n == first} for n in range(first or 7, 21)]
+        return h
+
+    SPECTRE, BOAR = 'Призрак: Заряженный подвижник (Spectre: Powered Zealot)', 'Компаньон: Свирепый хряк (Companion: Diretusk Boar)'
+
+    def test_an_uncut_skill_gem_raises_a_gem_with_a_monster(self):
+        """Камень, в котором уже сидит монстр, поднимают тем же неогранённым камнем умения (ответ разработчиков игры о
+        призраках, 05.04.2025); нового огранивают с уровня, который назвал план."""
+        name, ask = 'Spectre: {0}', lambda n, h: self.ways('Uncut Skill Gem (Level %d)' % n, n, h)
+        self.assertEqual(ask(9, self.monster(self.SPECTRE, 7))[:3], ('put', 'next', [(name, 7, 9)]))
+        self.assertEqual(ask(9, self.monster(self.SPECTRE, 9))[:3], ('hold', 'levels', []))
+        bare = self.monster(self.SPECTRE, 7)
+        bare['parts'][0]['have'] = None         # ступень не отмечена — уровень начальный
+        self.assertEqual(ask(9, bare)[:3], ('put', 'next', [(name, 7, 9)]))
+        new = self.monster(self.SPECTRE, 7, have=False)
+        self.assertEqual(ask(9, new)[:3], ('put', 'next', [(name, None, 9)]))
+        self.assertEqual(ask(7, new)[:3], ('put', 'next', [(name, None, 7)]))
+        self.assertEqual(ask(6, new)[:3], ('hold', 'none', []))
+        # сколько духа займёт призрак, этот план не говорит: по начальной цене шаблона о нехватке не судят
+        self.assertEqual(self.ways('Uncut Skill Gem (Level 9)', 9, new, spirit=0)[:3], ('put', 'next', [(name, None, 9)]))
+        self.assertEqual(self.ways('Uncut Spirit Gem (Level 8)', 8, self.monster(self.SPECTRE, 7))[:3], ('hold', 'none', []))
+
+    def test_a_gem_with_a_monster_among_the_others(self):
+        """Место среди остальных — по тем же правилам: чего нет — раньше, старшая ступень первой; потом уровни порядком плана."""
+        young = next(g['name'] for g in self.cat['gems'].values()
+                     if g.get('type') != 'support' and g.get('level') == 1 and not g.get('spirit') and g['name'] != 'Viper Strike')
+        hs = self.holder(young, 1, have=False), self.monster(self.BOAR, 7, have=False), self.monster(self.SPECTRE, 7), self.holder(self.VIPER, 3)
+        self.assertEqual(self.ways('Uncut Skill Gem (Level 9)', 9, *hs)[2], [('Companion: {0}', None, 9), (young, None, 9), ('Spectre: {0}', 7, 9)])
+        self.assertEqual(self.ways('Uncut Skill Gem (Level 9)', 9, *hs[2:])[2], [('Spectre: {0}', 7, 9), ('Viper Strike', 3, 9)])
+        self.assertEqual(self.ways('Uncut Skill Gem (Level 6)', 6, *hs)[2], [(young, None, 6), ('Viper Strike', 3, 6)])
+
+    def test_the_plan_is_asked_only_about_a_gem_with_a_monster(self):
+        """План не назвал, с какого уровня огранивают, или назвал не числом — о таком камне молчим; умение предмета с лесенкой в
+        плане (скелет-воин скипетра, в каталоге тоже 0) камнем по-прежнему не поднять."""
+        for h in (self.monster(self.SPECTRE, 7, first=None), self.monster('Приспешник скелет-воин (Skeletal Warrior)', 1, first=1)):
+            self.assertEqual(self.ways('Uncut Skill Gem (Level 9)', 9, h)[:3], ('hold', 'none', []))
+        for bad in ('семь', '', None, '7²'):
+            h = self.monster(self.SPECTRE, 7)
+            h['parts'][0]['rungs'] = [{'title': bad, 'start': True}]
+            self.assertEqual(self.ways('Uncut Skill Gem (Level 9)', 9, h)[:3], ('hold', 'none', []), bad)
+        h = self.monster(self.SPECTRE, 7)
+        h['base']['have']['fromNode'] = True
+        self.assertEqual(self.ways('Uncut Skill Gem (Level 9)', 9, h)[:3], ('hold', 'none', []))
+
     def test_a_skill_of_an_item_takes_no_gem(self):
         """Умение предмета или узла Восхождения камнем не поднять."""
         h = self.holder(self.VIPER, 3)
@@ -1346,6 +1421,138 @@ class SkillsTest(HeroCase):
         got = words.page(words.i.answer())
         self.assertEqual(str(got['why']), 'камень 10 уровня падает с зоны %d — держать незачем' % table['10'])
         self.assertGreater(table['10'], 33)
+
+
+# Камни, в которых сидит монстр: имя камня в каталоге -> название умения в плане
+MONSTERS = {'Spectre: {0}': 'Призрак: Заряженный подвижник (Spectre: Powered Zealot)',
+            'Companion: {0}': 'Компаньон: Свирепый хряк (Companion: Diretusk Boar)',
+            'Soul Crystal: {0}': 'Кристалл души: Роа-шипоспин (Soul Crystal: Bramble Rhoa)'}
+SUPS = ('Цепь I (Chain I)', 'Жестокость II (Brutality II)', 'Сборище (Muster)')
+SPIRIT = ({'spiritCost': 55}, {}, {})      # сколько духа займёт монстр: у призрака план это говорит, у остальных — нет
+
+
+class MonsterGemTest(HeroCase):
+    """Камень, в котором сидит монстр: «Призрак», «Компаньон», «Кристалл души». Каталог знает только шаблон его имени
+    («Spectre: {0}»), кто внутри — говорит план. Окно зовёт такое умение, как его плитка на «Игре»."""
+    goals = GOALS + [g for n, title in enumerate(MONSTERS.values()) for g in (
+        [{'id': 'skill-monster-%d' % n, 'kind': 'skill', 'group': 'Навыки', 'title': title, 'gemFrom': 7, **SPIRIT[n]}]
+        + [{'id': 'support-%d-%d' % (n, k), 'kind': 'support', 'group': 'Навыки', 'title': sup, 'for': 'skill-monster-%d' % n}
+           for k, sup in enumerate(SUPS)])]
+    LANGS = [x['code'] for x in i18n.languages()]
+
+    def setUp(self):
+        super().setUp()
+        self.wear(self.dagger())
+        self.orb3 = self.cat['rules']['gemSockets']['orbs']['3']
+
+    def shown(self, x, lang):
+        """Как страница получает x на языке lang: название из плана — тем же правилом, что на плитке умения."""
+        return i18n.render(x, lang, self.app.names(lang), plain=True)
+
+    def rows(self, h, lang, en, level, title):
+        """Строки ответа герою h, у которого стоит умение title, а его камни поддержки ждут гнёзд."""
+        hold = SkillsTest.monster(title, 7, n=1, sups=[(None, s) for s in SUPS[:2]])
+        w = invest.Words(invest.Invest(h, resource(self.cat, en, level), {'holders': [hold]}))
+        return self.shown(w.page(w.i.answer()), lang)['rows']
+
+    def named(self, rows, names, msg):
+        """Строки rows называют умения names: целиком и по частям — имя, под ним английское и ступень."""
+        self.assertEqual([r['name'] for r in rows], names, msg)
+        for r, name in zip(rows, names):
+            local, en = invest.split_name(name)
+            self.assertEqual((r['title'], r['sub']), (local, ' · '.join(x for x in (en, r['step']) if x)), msg)
+
+    def test_the_program_calls_them_as_their_tiles(self):
+        """Весь путь: умения отмечены, скопированы сфера златокузнеца, камень поддержки и камень умения — на каждом языке строки
+        ответа называют умения, как плитки того же состояния."""
+        app = self.app
+        for gid in ['skill-monster-%d' % n for n in range(len(MONSTERS))] + ['skill-shroud', 'gem9-shroud', 'gem9-viper']:
+            self.assertTrue(app.mark(gid, 2), gid)
+        self.assertGreater(len(self.LANGS), 9)
+        with app.cond:
+            for n, (cls, name) in enumerate((('Валюта', 'Малая сфера златокузнеца'),
+                                             ('Неогранённые камни поддержки', 'Неогранённый камень поддержки (уровень 1)'),
+                                             ('Неогранённые камни умений', 'Неогранённый камень умения (уровень 9)'))):
+                self.assertTrue(app.take_copy(stack(cls, name), ts=300.0 + n))
+                for lang in self.LANGS:
+                    v = json.loads(app.view_json(lang))
+                    tiles = [r['base']['have']['title'] for r in v['holders'] if r['id'].startswith('skill:skill-monster-')]
+                    self.assertEqual(tiles, [self.shown(t, lang) for t in MONSTERS.values()], lang)
+                    self.assertEqual(v['copy']['verdict'], 'put', (lang, name))
+                    self.named(v['copy']['rows'], tiles, (lang, name))
+                    self.assertNotIn('{0}', json.dumps(v, ensure_ascii=False), (lang, name))
+            self.assertEqual({r['step'] for r in v['copy']['rows']}, {'7\u00a0→\u00a09'})
+
+    def test_every_such_gem_on_every_language(self):
+        """Все камни каталога с местом для имени, а не только три сегодняшних."""
+        ru = self.cat['lang']['ru']['gems']
+        every = sorted({g['name'] for g in self.cat['gems'].values() if '{' in (g.get('name') or '')})
+        self.assertLessEqual(set(MONSTERS), set(every))
+        seen = {}
+        for lang in self.LANGS:
+            h = invest.Hero(self.desk(lang), self.app._dmg[1]['hin'])
+            for tpl in every:
+                title = '%s (%s)' % (ru[tpl].replace('{0}', 'Заряженный подвижник'), tpl.replace('{0}', 'Powered Zealot'))
+                for en, level in ((self.orb3, None), ('Uncut Support Gem (Level 1)', 1), ('Uncut Skill Gem (Level 9)', 9)):
+                    self.named(self.rows(h, lang, en, level, title), [self.shown(title, lang)], (lang, tpl, en))
+                self.assertIn('Powered Zealot', self.shown(title, lang))
+                seen[lang, tpl] = self.rows(h, lang, self.orb3, None, title)[0]
+        en = 'Spectre: Powered Zealot'
+        self.assertEqual({lang: (seen[lang, 'Spectre: {0}']['title'], seen[lang, 'Spectre: {0}']['sub']) for lang in ('ru', 'en', 'de', 'fr', 'th')},
+                         {'ru': ('Призрак: Заряженный подвижник', en), 'en': (en, ''), 'de': ('Schemen: Angetriebener Eiferer', en),
+                          'fr': ('Spectre: Zélote chargé', en), 'th': ('สเปคเตอร์: Powered Zealot', en)})
+
+    def test_the_spirit_of_a_monster_is_the_number_of_the_plan(self):
+        """Сколько духа займёт монстр, данные игры не знают (у шаблона «Spectre: {0}» — лишь начальная цена): число — из плана
+        («Дух» умения). В плане его нет — о духе нового умения ни слова, как на его плитке."""
+        def ask(en, level, spirit, *ids):
+            h, view = self.hero()
+            h.now = dict(h.now, spirit=spirit)
+            rows = [r for r in view['holders'] if r['id'] in ['skill:skill-' + x for x in ids]]
+            self.assertEqual(len(rows), len(ids))
+            a = invest.Invest(h, resource(self.cat, en, level), {'holders': rows}).answer()
+            return a['verdict'], a['reason'], a.get('need'), [o['skill']['gem']['name'] for o in a['opts']]
+        base = next(g for g in self.cat['gems'].values() if g.get('name') == 'Spectre: {0}')['spirit'][0]
+        self.assertNotEqual(base, 55)
+        skill, spirit = ('Uncut Skill Gem (Level 9)', 9), ('Uncut Spirit Gem (Level 4)', 4)
+        self.assertEqual(ask(*skill, 54, 'monster-0'), ('hold', 'spirit', 55, ['Spectre: {0}']))
+        self.assertEqual(ask(*skill, 55, 'monster-0'), ('put', 'next', None, ['Spectre: {0}']))
+        self.assertEqual(ask(*skill, 0, 'monster-1'), ('put', 'next', None, ['Companion: {0}']))
+        # взятый призрак занимает своё: умению за 30 духа остаётся то, что сверх 55
+        self.assertTrue(self.app.mark('skill-monster-0', 2))
+        self.assertEqual(ask(*spirit, 84, 'monster-0', 'jagged'), ('hold', 'spirit', 30, ['Jagged Edge']))
+        self.assertEqual(ask(*spirit, 85, 'monster-0', 'jagged'), ('put', 'next', None, ['Jagged Edge']))
+
+    def test_the_spirit_is_counted_as_the_limit_of_the_step(self):
+        """Дух монстра F2 считает так же, как предел духа шага (limits.py): каждый призрак — свою цену, компаньон и кристалл —
+        одну. От шага число не зависит: призрака берут и раньше, чем его ждёт план."""
+        goals = {g['id']: g for g in self.app.plan['goals']}
+        for n in range(len(MONSTERS)):
+            goals['skill-monster-%d' % n].update(spiritCost=55 + n, minions=2)
+        self.assertTrue(self.app.mark('skill-monster-0', 2))
+        h, view = self.hero()
+        inv = invest.Invest(h, resource(self.cat, 'Uncut Skill Gem (Level 9)', 9), view)
+        got = {s['row']['id'][len('skill:'):]: inv.takes(s, 9) for s in inv.skills() if '{0}' in s['gem']['name']}
+        self.assertEqual(list(got.values()), [110, 56, 57])
+        step = {p['goal']: p['spirit'] for p in h.d.at['limitsNow']['spirit']['parts']}
+        self.assertEqual(got, {k: v for k, v in step.items() if k in got})
+
+    def test_a_title_without_a_pair(self):
+        """В плане — только английское имя: плитка пишет его на любом языке как есть, окно — тоже."""
+        title = 'Spectre: Powered Zealot'
+        for lang in ('ru', 'en', 'de'):
+            h = invest.Hero(self.desk(lang), self.app._dmg[1]['hin'])
+            self.named(self.rows(h, lang, 'Uncut Support Gem (Level 1)', 1, title), [title], lang)
+            self.assertEqual(self.shown(title, lang), title)
+
+    def test_ordinary_gems_keep_the_name_of_the_game(self):
+        """У обычного умения и у камня поддержки имя — из данных игры, какими бы словами его ни записал план."""
+        for lang in self.LANGS:
+            h, game = invest.Hero(self.desk(lang), self.app._dmg[1]['hin']), craftplan.Game(self.cat, lang)
+            row = self.rows(h, lang, self.orb3, None, 'Моя гадюка (Viper Strike)')[0]
+            self.assertEqual((row['name'], row['add']['name']), (game.name('Viper Strike'), '+ ' + game.name('Brutality II')), lang)
+            if lang == 'ru':
+                self.assertEqual((row['title'], row['sub'], row['add']['name']), ('Удар гадюки', 'Viper Strike', '+ Жестокость II (Brutality II)'))
 
 
 class WordsTest(HeroCase):

@@ -1,11 +1,11 @@
 {
  "format": "poe2-runbook-plans",
  "v": 1,
- "updated": "2026-12-19",
+ "updated": "2026-12-24",
  "plans": [
   {
    "uid": "20dad323fb10",
-   "version": 1,
+   "version": 2,
    "title": {
     "ru": "HC SSF · DoV · Chaos",
     "en": "HC SSF · DoV · Chaos"
@@ -14,7 +14,7 @@
     "name": "Sergei Labutin",
     "url": "https://poe2.labutin.gg"
    },
-   "game": "1.0.0",
+   "game": "1.0.1",
    "class": "Sorceress",
    "ascendancy": "Disciple of Varashta",
    "tags": [
@@ -29,14 +29,50 @@
     "en": "Sorceress, Disciple of Varashta, chaos damage, for HC SSF: from the first zone through Acts 1–6 to T15+ maps — route, skills, passive tree and items."
    },
    "changed": {
-    "ru": "Первая версия. Нужна программа 1.0.0.30 или новее.",
-    "en": "The first version. Needs program 1.0.0.30 or newer."
+    "ru": "План проверен на данных игры 1.0.1. Шаги, цели и предметы прежние.",
+    "en": "Checked against game data 1.0.1. Steps, goals and items are unchanged."
    },
-   "published": "2026-12-19",
+   "published": "2026-12-24",
    "file": {
-    "url": "https://poe2.labutin.gg/plans/20dad323fb10/1.plan",
+    "url": "https://poe2.labutin.gg/plans/20dad323fb10/2.plan",
     "size": 54708,
     "sha256": "6cac641ed30c040d6ad70249fd42ccbbc5889fed6cd7aa2e0a1af5525dffe934"
+   }
+  },
+  {
+   "uid": "5a1dba8c1aaf",
+   "version": 1,
+   "title": {
+    "ru": "HC SSF · Assassin · Poison",
+    "en": "HC SSF · Assassin · Poison"
+   },
+   "author": {
+    "name": "Sergei Labutin",
+    "url": "https://poe2.labutin.gg"
+   },
+   "game": "1.0.1",
+   "class": "Shadow",
+   "ascendancy": "Assassin",
+   "tags": [
+    "hc",
+    "ssf"
+   ],
+   "langs": [
+    "ru"
+   ],
+   "summary": {
+    "ru": "Тень, Убийца, яд и два кинжала, для HC SSF: от первой зоны через акты 1–6 до карт T15+ — маршрут, умения, дерево, предметы и монеты Просперо.",
+    "en": "Shadow, Assassin, poison with two daggers, for HC SSF: from the first zone through Acts 1–6 to T15+ maps — route, skills, passive tree, items and Prospero's Coins."
+   },
+   "changed": {
+    "ru": "Первая версия. Нужна программа 1.0.1.2 или новее.",
+    "en": "The first version. Needs program 1.0.1.2 or newer."
+   },
+   "published": "2026-12-24",
+   "file": {
+    "url": "https://poe2.labutin.gg/plans/5a1dba8c1aaf/1.plan",
+    "size": 65128,
+    "sha256": "4d9c1639cc7a220a85bcf5346255b9cd43ed4957c64544550fb12f36809dbb55"
    }
   }
  ]

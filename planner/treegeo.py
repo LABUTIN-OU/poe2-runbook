@@ -25,7 +25,8 @@ planner/static/tree.json, страница читает его один раз.
 
 Не входят: деревья восхождения (у них свои очки и своё место), «мастерства» — украшения в центре
 групп, которые взять нельзя, — и узлы только для зачарования («Господство»): связей у них нет, они есть
-лишь в anoint.
+лишь в anoint. Не входят и награды заданий («Gemcrust Skull», «Tattoo of Ngamahu»: quest_reward) — их выгрузка GGG
+называет узлами с 1.0.1: очками их не берут, связей у них нет.
 
 Второй файл — planner/static/treestats.json: что даёт каждый узел ({id: [строки]}, текст GGG,
 по-английски, без разметки), вместе с узлами восхождения. Страница берёт его, когда открывают правку
@@ -81,6 +82,13 @@ def kind_of(n):
     return SMALL
 
 
+def quest_reward(n):
+    """Награда задания, а не узел дерева: с 1.0.1 выгрузка GGG ставит постоянные награды кампании («Gemcrust Skull» — +40 к
+    духу) кольцом у стартов классов — узлами без значка и связей с пометкой isFree. Очками их не берут, их даёт
+    задание. У узлов восхождения isFree — другое (узел без цены на дереве восхождения), они остаются."""
+    return bool(n.get('isFree')) and not n.get('ascendancyId')
+
+
 def clean(name):
     """Название узла без разметки ссылок: у гнезда самоцвета GGG пишет «[Jewel] Socket»."""
     return RE_MARK1.sub(r'\1', RE_MARK.sub(r'\2', str(name or ''))).strip()
@@ -124,7 +132,7 @@ def build(data):
     for key, n in raw.items():
         if not isinstance(n, dict) or not n.get('id') or 'x' not in n or 'y' not in n:
             continue
-        if n.get('ascendancyId') or n.get('isMastery'):
+        if n.get('ascendancyId') or n.get('isMastery') or quest_reward(n):
             continue
         # Узел только для зачарования (у него есть рецепт, а связей нет — «Господство»): очками дерева его не взять,
         # путь к нему не ведёт. В игре он виден на своём месте, когда амулет его даёт, — на карту он идёт скрытым
@@ -337,7 +345,7 @@ def raw_stats(data):
     for n in data['nodes'].values():
         if not isinstance(n, dict) or not n.get('id') or 'x' not in n or 'y' not in n:
             continue
-        if n.get('isMastery'):
+        if n.get('isMastery') or quest_reward(n):
             continue
         items = [plain(s).strip() for s in n.get('stats') or []]
         items = [s for s in items if s.strip()]

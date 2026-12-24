@@ -343,7 +343,7 @@ def export(parts, files, folder, ground=GROUND, glow=False, body=None):
         base += len(used)
     if not P:
         raise boss_model.Refused('над землёй у модели ничего нет')
-    pos = np.concatenate(P) * [1, -1, -1]          # z игры растёт вниз -> Blender z вверх (поворот, не зеркало)
+    pos = np.concatenate(P) * [1, -1, -1]          # z игры растёт вниз -> Blender z вверх; оси игры левые, и снимок выходит зеркальным (fit)
     uv = np.concatenate(U) * [1, -1]               # v DirectX -> v Blender (текстуры повторяются)
     faces = np.concatenate(F)
     mats = np.concatenate(M)
@@ -354,7 +354,7 @@ def export(parts, files, folder, ground=GROUND, glow=False, body=None):
         except (KeyError, NotImplementedError, OSError, ValueError):
             raise boss_model.Refused('текстура не прочиталась: %s' % t) from None
         name = 'tex%d.png' % i
-        im.save(folder / name)
+        boss_model.colour_of(im, t, parts).save(folder / name)
         names.append(name)
         e, k = '', 0.0
         if g:
@@ -435,7 +435,8 @@ def fit(png, side=SET_SIDE, box=None):
     """Снимок -> квадрат side×side: модель целиком, по центру, ноги на нижнем крае; box — рамка тела на снимке (кадр по
     телу): квадрат по ней, ноги тела на нижнем крае, вещь в руках уходит за край. (картинка, яркость видимых точек)."""
     from PIL import Image
-    im = Image.open(png).convert('RGBA')
+    im = Image.open(png).convert('RGBA').transpose(Image.Transpose.FLIP_LEFT_RIGHT)      # правая рука — правая: см. export
+    box = (im.width - box[2], box[1], im.width - box[0], box[3]) if box else None
     a = np.asarray(im)[:, :, 3]
     ys, xs = np.nonzero(a > 10)
     if not len(xs):

@@ -2911,6 +2911,114 @@ class SocketTest(unittest.TestCase):
         self.assertEqual((skill_holder(view, 'pres')['persistent'], skill_holder(view, 'djinn')['persistent']), (True, False))
 
 
+# Умение, взятое раньше плана: «Укус» план надевает на «Окраинах Вастири», а камень бывает и раньше. levels — предел уровня
+# врагов по уровням камня, gemLevels — с какого уровня героя камень этого уровня носят.
+EARLY = dict(SOCKS, gemLevels=[1, 2, 4, 40], goals=[
+    {'id': 'strike', 'group': 'Навыки', 'kind': 'skill', 'title': 'Удар', 'need': 'riverbank', 'sockets': ORBS},
+    {'id': 'skill-bite', 'group': 'Навыки', 'kind': 'skill', 'title': 'Укус', 'need': 'vastiri', 'gemFrom': 1, 'sockets': ORBS,
+     'enemyCap': {'kind': 'curse', 'levels': [1, 1, 30, 0]}},
+    {'id': 'venom-1', 'group': 'Навыки', 'kind': 'support', 'for': 'skill-bite', 'part': 'venom', 'title': 'Яд I', 'supLevel': 1},
+    {'id': 'venom-2', 'group': 'Навыки', 'kind': 'support', 'for': 'skill-bite', 'part': 'venom', 'title': 'Яд II', 'supLevel': 4,
+     'opens': 45},
+    {'id': 'fast', 'group': 'Навыки', 'kind': 'support', 'for': 'skill-bite', 'title': 'Недуг', 'supLevel': 1},
+    {'id': 'call', 'group': 'Навыки', 'kind': 'support', 'for': 'skill-bite', 'title': 'Зов', 'need': 'vastiri', 'supLevel': 1},
+])
+
+
+class TakenEarlyTest(unittest.TestCase):
+    """Умение, которое игрок взял раньше шага «Надеть», — в ходу с этой минуты, как любое взятое (их заметка 2026-12-23:
+    «умение не от оружия не имеет кнопок для создания дырок, вероятно когда беру раньше графика»)."""
+
+    def state(self, marks, holes=None, lines=ACT1):
+        view = build_socks(lines, marks, holes, plan=EARLY)
+        # чего у героя нет — «позже», отдельно от того, что в ходу; взятого там не бывает
+        self.assertFalse([r['id'] for st in view['stash'] for r in st['rows'] if r['base']['have']])
+        return view, skill_holder(view, 'skill-bite')
+
+    def test_skill_the_hero_does_not_have_waits_for_its_step(self):
+        view, row = self.state([('strike', 2)])
+        self.assertIsNone(row)
+        row = holder(view, 'skill:skill-bite')
+        self.assertEqual((row['stash'], row['socks'], row['caps'], row['state']), (True, None, [], 'early'))
+
+    def test_skill_taken_before_its_step_has_sockets(self):
+        view, row = self.state([('strike', 2), ('skill-bite', 2)])
+        self.assertEqual((view['step']['id'], row['stash'], row['base']['have']['urgency']), ('clearfell', False, 'done'))
+        self.assertEqual(cols(row), ['o1', 'o2', 'x3+:cur-orb1', 'x4+:cur-orb2', 'x5+:cur-orb3'])
+        # сколько гнёзд открыто, говорит игрок; камней больше двух — гнёзд столько же
+        self.assertEqual(cols(self.state([('skill-bite', 2)], {'skill-bite': 4})[1]), ['o1', 'o2', 'o3<', 'o4<', 'x5+:cur-orb3'])
+        row = self.state([('skill-bite', 2), ('venom-1', 2), ('fast', 2), ('call', 2)])[1]
+        self.assertEqual((row['socks']['n'], row['socks']['line'], cols(row)[2]), (3, 3, 'o3'))
+        # порядок — плана, а не того, когда взяли
+        self.assertEqual([r['id'] for r in view['holders'] if not r['slot']], ['skill:strike', 'skill:skill-bite'])
+
+    def test_its_gems_are_in_play_with_it(self):
+        row = self.state([('skill-bite', 2)])[1]
+        # без своего срока камень поддержки нужен, как только он бывает; свой шаг «Вставить» остаётся за планом
+        self.assertEqual([(x['id'], x['urgency']) for p in row['parts'] if p['key'] != 'level' for x in p['rungs']],
+                         [('venom-1', 'seek'), ('venom-2', 'early'), ('fast', 'seek'), ('call', 'early')])
+        # уровень камня растёт с героем: на 2-м уровне героя — до 2, на 4-м — до 3
+        level = part(row, 'level')
+        self.assertEqual((level['have']['title'], level['top']['title'], level['gap']), ('1', '2', 1))
+        level = part(self.state([('skill-bite', 2)], lines=ACT1 + [lvl('20:12:00', 3), lvl('20:13:00', 4)])[1], 'level')
+        self.assertEqual((level['have']['title'], level['top']['title'], level['gap']), ('1', '3', 2))
+        # и предел уровня врагов считается: здесь враги 2 уровня, камень 1 уровня действует до 1-го
+        self.assertEqual([(c['goal'], c['cap'], c['zone'], c['dead'], c['to']) for c in row['caps']], [('skill-bite', 1, 2, True, 3)])
+
+    def test_its_own_step_changes_nothing(self):
+        """Забег дошёл до шага «Надеть»: у взятого раньше ничего не прыгает — те же гнёзда, камни и уровень."""
+        marks = [('strike', 2), ('skill-bite', 2), ('venom-1', 2)]
+        before, after = (self.state(marks, {'skill-bite': 4}, lines)[1] for lines in (ACT1, ACT2))
+        same = lambda row: (row['id'], cols(row), row['stash'], row['base']['have']['id'],  # noqa: E731
+                            [(p['key'], p['have'] and p['have']['id']) for p in row['parts']], part(row, 'level')['top']['title'])
+        self.assertEqual(same(before), same(after))
+
+    def test_skill_put_back_waits_again(self):
+        view, row = self.state([('skill-bite', 2), ('skill-bite', 0)])
+        self.assertIsNone(row)
+        self.assertEqual(holder(view, 'skill:skill-bite')['state'], 'early')
+
+    def test_found_is_taken(self):
+        """Карточка шага впереди отмечала умение «нашёл» (статус 1): это то же «взял» — и до своего шага, и на нём (там такое
+        умение пропадало со страницы)."""
+        for lines in (ACT1, ACT2):
+            view, row = self.state([('skill-bite', 1), ('fast', 1)], lines=lines)
+            self.assertEqual((row['base']['have']['id'], part(row, 'fast')['have']['id'], row['socks']['n']), ('skill-bite', 'fast', 2))
+            # с умением пришёл и его первый уровень камня
+            self.assertEqual(part(row, 'level')['have']['title'], '1')
+        # и нажатие на карточке шага впереди теперь отмечает «взял»: «нашёл» у умений нет
+        view, _ = self.state([])
+        self.assertEqual([(g['id'], g['urgency'], g['find']) for g in view['cards'][2]['goals']],
+                         [('skill-bite', 'early', False), ('call', 'early', False)])
+
+    def test_skill_given_by_a_worn_item_is_in_play(self):
+        """Умение, которое даёт предмет другой цели (grantedBy): предмет уже надет, а шаг умения впереди — оно в ходу. Предмет,
+        который только отмечен «нашёл», ничего не даёт; цель слота — всегда предмет, как бы ни назвали её вид."""
+        plan = dict(EARLY, slots=[{'id': 'weapon', 'name': 'Оружие'}], goals=[
+            {'id': 'sceptre', 'slot': 'weapon', 'kind': 'skill', 'title': 'Скипетр', 'need': 'riverbank'},
+            {'id': 'warrior', 'group': 'Навыки', 'kind': 'skill', 'title': 'Скелет-воин', 'grantedBy': 'sceptre',
+             'need': 'vastiri', 'sockets': ORBS},
+            {'id': 'gasp', 'group': 'Навыки', 'kind': 'support', 'for': 'warrior', 'title': 'Последний вздох', 'supLevel': 1}])
+        for marks in ([], [('sceptre', 1)]):
+            view = build_socks(ACT1, marks, plan=plan)
+            self.assertEqual((skill_holder(view, 'warrior'), holder(view, 'skill:warrior')['state']), (None, 'early'))
+        row = skill_holder(build_socks(ACT1, [('sceptre', 2)], plan=plan), 'warrior')
+        self.assertEqual((row['base']['have']['id'], row['base']['have']['locked'], part(row, 'gasp')['next']['urgency']), ('warrior', True, 'seek'))
+        self.assertEqual(cols(row), ['o1', 'o2', 'x3+:cur-orb1', 'x4+:cur-orb2', 'x5+:cur-orb3'])
+
+    def test_skill_of_a_node_taken_early_is_in_play(self):
+        """Умение узла восхождения (fromNode): узел уже взят, а шаг умения впереди — оно в ходу. Рукой его не отмечают."""
+        plan = dict(KITS, goals=[
+            {'id': 'sands', 'group': 'Навыки', 'kind': 'skill', 'title': 'Пески', 'need': 'next', 'fromNode': 'AscendancySorceress3Small1',
+             'sockets': {'by': 'hero', 'at': {'3': 36, '4': 64, '5': 90}}}])
+        view = build_socks(TRIAL, [('sands', 2)], plan=plan)
+        self.assertEqual((skill_holder(view, 'sands'), holder(view, 'skill:sands')['state']), (None, 'early'))
+        view = build_socks(TRIAL + [ascend('23:30:00')], [], plan=plan)
+        row = skill_holder(view, 'sands')
+        self.assertEqual((view['step']['id'], row['base']['have']['id'], cols(row)),
+                         ('after', 'sands', ['o1', 'o2', 'x3:36', 'x4:64', 'x5:90']))
+
+
 # Носители и части: в слоте лежит база и живут аффиксы, у умения — поддержка и уровень камня.
 # У части есть уровни (тир аффикса, уровень камня) — лесенка целей с общим ключом part.
 PARTS = {
@@ -4091,6 +4199,13 @@ class FactTest(unittest.TestCase):
         # что нужно раньше — только пока этого нет: реликвия взята — о ней не говорят
         self.assertEqual(self.fact('medal', [('relic-a', 2)]), 'где: Галерея (The Galleria) · награду выдают в городе: Лагерь Клирфелл · '
                                                                'сначала: Реликвия В (Relic C)')
+
+    def test_a_base_that_is_not_in_the_game(self):
+        """Базу цели в игре не получить (gone — считает gamedata.with_facts): строка под целью так и говорит, пока предмета нет."""
+        goal = {'id': 'boots', 'slot': 'weapon', 'title': 'Сапоги', 'need': 'clearfell'}
+        self.assertEqual(self.fact('boots', goals=[dict(goal, gone=True)]), 'Не получить: эта база не падает ни на одном шаге маршрута')
+        self.assertIsNone(self.fact('boots', [('boots', 2)], [dict(goal, gone=True)]))             # уже надета
+        self.assertIsNone(self.fact('boots', goals=[goal]))
 
     def test_records_waiting_for_each_other_do_not_loop(self):
         goals = [{'id': 'a', 'kind': 'quest', 'group': 'Награды', 'title': 'А', 'need': 'clearfell', 'needs': [{'id': 'b', 'title': 'Б'}]},

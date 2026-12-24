@@ -68,7 +68,7 @@ import jewels
 import places
 import slotwear
 import treeplan
-from i18n import tr
+from i18n import game_name, tr
 
 RE_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,39}')
 MAX_NAME = 60        # длина названия этапа
@@ -334,7 +334,7 @@ RE_SERVICE_GEM = re.compile(r'\[|Playtest ')
 
 def gem_choices(cat, lang='ru'):
     """Камни из данных игры — названия для умений и поддержек: {'skills': [...], 'supports': [...]},
-    запись — {name: «Русское (English)», level: уровень камня из данных}. У умения это стартовый уровень
+    запись — {name: «Русское (English)», а не переведённое игрой — «English» (gamedata.pair), level: уровень камня из данных}. У умения это стартовый уровень
     камня (ниже такое умение не сделать), у поддержки — ранг камня поддержки. Только камни, у которых
     в данных есть название на языке игрока: остальные (умения восхождения) называют рукой. Служебные записи
     игры (RE_SERVICE_GEM) пропускаются."""
@@ -345,7 +345,7 @@ def gem_choices(cat, lang='ru'):
         if not own or RE_SERVICE_GEM.match(g['name']):
             continue
         part = found['supports' if g.get('type') == 'support' else 'skills']
-        title, lv = '%s (%s)' % (own, g['name']), g.get('level') or 0
+        title, lv = gamedata.pair(own, g['name']), g.get('level') or 0
         # одно название у нескольких записей игры (умение оружия и его камень): берём уровень камня
         part[title] = max(part.get(title, 0), lv)
     return {k: [{'name': t, 'level': lv} for t, lv in sorted(v.items())] for k, v in found.items()}
@@ -354,7 +354,8 @@ def gem_choices(cat, lang='ru'):
 def gem_facts(cat, lang='ru'):
     """Справка игры об умениях для страницы «Билд»: английское имя камня умения -> {level — с какого уровня
     камня умение делают (0 — камня не делают: умение предмета или восхождения), bases — базы предметов,
-    которые дают это умение сами («Русское (English)»), sockets — у умения восхождения: с какого уровня героя
+    которые дают это умение сами («Русское (English)»), gone — какие из них не называть: в игре их не получить
+    (gamedata.giver_names), sockets — у умения восхождения: с какого уровня героя
     открыто 3-е, 4-е, 5-е гнездо поддержки, ascendancy — умение даёт восхождение, persistent — умение постоянное
     (метка игры), accepts — у мета-умения: английские имена камней умений, которые игра даёт вставить в его гнёзда,
     enemyCap — предел уровня врагов по уровням камня (проклятия, «Морозная бомба», «Гроза»), uniques — уникальные
@@ -366,7 +367,7 @@ def gem_facts(cat, lang='ru'):
     givers = {}
     for en, recs in gamedata.fact_index(cat)['bases'].items():
         for key in {k for b in basepick.falling(recs) for k in b.get('grants') or ()}:
-            givers.setdefault(key, set()).add('%s (%s)' % (names[en], en) if names.get(en) else en)
+            givers.setdefault(key, set()).add(en)
     out = {}
     sockets = (((cat.get('rules') or {}).get('gemSockets')) or {}).get('level') or {}
     uniques_by_skill = {}
@@ -388,17 +389,22 @@ def gem_facts(cat, lang='ru'):
         # уникальные предметы, которые дают это умение (каталог uniques[имя].grants) — «Русское (English)»
         if rec['level'] < 1 and uniques_by_skill.get(name):
             out[name]['uniques'] = uniques_by_skill[name]
-        bases = sorted(set().union(*[givers.get(k, set()) for k in rec['keys']]))
-        if bases:
-            out[name]['bases'] = bases
+        mine = set().union(*[givers.get(k, set()) for k in rec['keys']])
+        if mine:
+            say = lambda ens: sorted(gamedata.pair(names.get(en), en) for en in ens)   # noqa: E731
+            out[name]['bases'] = say(mine)
+            gone = mine - set(gamedata.giver_names(cat, mine, out[name].get('uniques')))
+            if gone:
+                out[name]['gone'] = say(gone)
     return out
 
 
-def class_uniques(cat, lang='ru'):
+def class_uniques(cat, lang='ru', shown=None):
     """Уникальные предметы по классам — для списка названий слота (их заметка 2026-12-16: «умения уникальных предметов
-    сами в план не приходят»): {класс: [{name — «Русское (English)», base — база «Русское (English)» (первая из баз
-    уникального; не знаем — None), grants — [{name — умение «Русское (English)», level — уровень своего умения
-    предмета или None}]}]}; внутри класса — по названию. Только те, чьё имя есть на языке игрока."""
+    сами в план не приходят»): {класс: [{name — «Русское (English)», base — база, на которой он стоит, именем с самого
+    предмета (gamedata.unique_base, basepick.own_name; не знаем — None), grants — [{name — умение «Русское (English)»,
+    level — уровень своего умения предмета или None}]}]}; внутри класса — по названию. Только те, чьё имя есть на языке
+    игрока. Базу страница только показывает: она на языке страницы (shown; не назван — на языке названий)."""
     if not cat:
         return {}
     pack = ((cat.get('lang') or {}).get(lang) or {})
@@ -406,8 +412,8 @@ def class_uniques(cat, lang='ru'):
     for local, en in (pack.get('uniques') or {}).items():
         for e in ([en] if isinstance(en, str) else en or ()):
             names.setdefault(e, local)
-    bases, gems = pack.get('bases') or {}, pack.get('gems') or {}
-    own = lambda en, table: '%s (%s)' % (table[en], en) if table.get(en) else en          # noqa: E731
+    gems, shown = pack.get('gems') or {}, shown or lang
+    own = lambda en, table: gamedata.pair(table.get(en), en)          # noqa: E731
     out = {}
     # класс уникального в таблице — вкладка тайника («Flask», «Charm»), а не класс предмета игры: класс — у его базы
     classes = {b.get('class') for b in (cat.get('bases') or {}).values()}
@@ -417,27 +423,33 @@ def class_uniques(cat, lang='ru'):
             continue
         base = (u.get('bases') or [None])[0]
         cls = u['class'] if u['class'] in classes else base_class.get(base) or u['class']
+        local = basepick.own_name(cat, shown, gamedata.unique_base(cat, en)) if base else None
         out.setdefault(cls, []).append({
-            'name': '%s (%s)' % (names[en], en), 'base': own(base, bases) if base else None,
+            'name': gamedata.pair(names[en], en), 'base': game_name(local or base, base, shown) if base else None,
             'grants': [{'name': own(x['skill'], gems), 'level': x.get('level')} for x in u.get('grants') or ()
                        if isinstance(x, dict) and x.get('skill')]})
     return {cls: sorted(rows, key=lambda r: r['name']) for cls, rows in out.items()}
 
 
-def class_bases(cat, lang='ru'):
+def class_bases(cat, lang='ru', shown=None):
     """Базы вещей из данных игры по классам предметов — названия для вещей слота: {класс: [{name: «Русское
     (English)», gear: описание базы («Sceptre», «Helmet int_armour»), level: с какого уровня зоны падает,
-    icon: рисунок, made: вариант, который делают из базы, — только у таких}]}; внутри класса — по уровню и названию."""
+    icon: рисунок, when: когда срабатывает, — только у оберега, made: вариант, который делают из базы, — только у
+    таких, gone: базы в игре не получить (basepick.real) — только у таких: в плане страница её узнаёт, но не предлагает,
+    also: другие имена базы в игре (basepick.names) — только где они есть: поиск находит её и по ним}]}; внутри
+    класса — по уровню и названию. Название страница пишет в план: оно на языке плана (lang); строку оберега она только
+    показывает: та — на языке страницы (shown; не назван — на языке названий), и другие имена — на обоих."""
+    shown = shown or lang
     cache = cat.setdefault('_class_bases', {}) if isinstance(cat, dict) else {}
-    if lang in cache:
-        return cache[lang]
+    if (lang, shown) in cache:
+        return cache[lang, shown]
     names = (((cat or {}).get('lang') or {}).get(lang) or {}).get('bases') or {}
     out, seen = {}, set()
     for b in ((cat or {}).get('bases') or {}).values():
         own = names.get(b.get('name'))
         if not b.get('class') or not own or 'demigods' in (b.get('tags') or ()):
             continue
-        title = '%s (%s)' % (own, b['name'])
+        title = gamedata.pair(own, b['name'])
         if (b['class'], title) in seen:
             continue
         seen.add((b['class'], title))
@@ -447,15 +459,20 @@ def class_bases(cat, lang='ru'):
         kinds_ = gamedata.ARMOUR_KINDS & set(b.get('tags') or ())
         gear = '%s %s' % (b['class'], next(iter(kinds_))) if len(kinds_) == 1 else b['class']
         row = {'name': title, 'gear': gear, 'level': b.get('level') or 1, 'icon': b.get('icon')}
-        when = flaskplaces.when_text(cat, b, lang)
+        when = flaskplaces.when_text(cat, b, shown)
         if when:
             row['when'] = when      # оберег: когда срабатывает — строка его неявного свойства (карточка цели: «Из игры»)
-        if 'runeforged' in (b.get('tags') or ()):
+        if basepick.made(b):
             row['made'] = True      # вариант, который делают из базы, а не находят (gamedata.named_bases)
+        if not basepick.real(b):
+            row['gone'] = True
+        also = list(dict.fromkeys(x for lg in (lang, shown) for x in basepick.names(cat['lang'].get(lg) or {}, b['name'])[1:]))
+        if also:
+            row['also'] = also
         out.setdefault(b['class'], []).append(row)
     for rows in out.values():
         rows.sort(key=lambda r: (r['level'], r['name']))
-    cache[lang] = out
+    cache[lang, shown] = out
     return out
 
 
@@ -550,9 +567,9 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
         'goals': mine,
         'slots': slots,
         'classes': item_classes(cat, lang),
-        'classBases': class_bases(cat),
+        'classBases': class_bases(cat, shown=lang),
         # уникальные предметы по классам: в списке названий слота — своей группой (что дают — умения)
-        'classUniques': class_uniques(cat),
+        'classUniques': class_uniques(cat, shown=lang),
         # группы баз из данных игры: любая база класса и любая база класса одного рода — {класс: [{name, spec, n}]}
         'classGroups': gamedata.base_groups(cat)['rows'],
         # места флаконов и оберегов (flaskplaces): у оберегов — откуда ячейки по плану (строка «Ячейки» карточки)

@@ -68,8 +68,7 @@ class CopyTest(unittest.TestCase):
         self.assertIn('fractured', how('fractured'))
 
     def test_resources_and_waystone(self):
-        """Клиенты — те, на которых идёт проверка языка: имён путевых камней в слое языка у остальных нет."""
-        for lang in ('ru', 'en'):
+        for lang in self.cat['lang']:
             kinds = {name: invest.read(self.cat, self.read(name, lang))['kind'] for name in lp.ORES}
             self.assertEqual(len(set(kinds.values())), len(kinds), kinds)
             self.assertEqual([n for n, kind in kinds.items() if kind == 'other'], ['omen'])     # что даёт знамение, программа не считает

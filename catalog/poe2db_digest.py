@@ -13,7 +13,8 @@
   baseitem.cn — класс предмета в данных игры; списки normal, essence, perfect_essence, desecrated (и другие — не берутся);
   у строки Name, Level, ModGenerationTypeID (1 — префикс P, 2 — суффикс S), ModFamilyList (группы), DropChance (вес —
   оценка poe2db, в файлах игры его нет), str (текст строки, HTML); у сущностей ещё Code (id свойства игры), reqlvl,
-  Removes, IsAlloy; у очернённых — метка владыки (<владыка>_mod).
+  Removes, IsAlloy; у очернённых — метка владыки (<владыка>_mod). С 1.0.1 (24.12.2026) Code на страницах нет: id строки
+  сущности даёт таблица игры (essence_ids; ключ --essences).
 Выжимка (как 19.11): slug, url, class, attr (род доспеха из имени страницы: «int» → Int, «str_int» → StrInt; нет — null),
   normal [{id, name, lvl, side, w, fams, text}], essence [{essence, slug, id, lvl, side, fams, text, req, removes, alloy}]
   — сущности и совершенные сущности вместе, desecrated [{id, name, lvl, side, w, fams, text, lord}].
@@ -26,6 +27,11 @@ Id игры у обычных и очернённых свойств стран�
   таблицей игры сам (catalog/build.py, build_craft).
 --compare — сверка с другой выжимкой как данные: где не сходится, строка и поле (сверка с 0.5.5 покажет, что изменилось
   в весах новой версии).
+
+--essences ФАЙЛ — таблицы игры сущностей и сплавов: выжимка раздела сайта «Свойства»
+  (work/site/src/mods/game/essences-<версия>.json, её пишет work/site/tools/mods/fetch.py game --from work/dat/<версия>).
+  Без ключа — файл той же версии, что папка --sources (без «-early»), если он есть. Строки сущностей, у которых страница
+  не дала Code, без него остаются с id null — это сказано в выводе.
 
 --estimate ПАПКА — оценка веса свойствам, которым poe2db своей оценки ещё не дал (estimate): на странице у них w = 1 — это
   флаг таблицы игры «бывает на предмете» (в файлах игры веса только 0 и 1), так стоят все свойства, новые в версии игры.
@@ -60,9 +66,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 BASE_URL = 'https://poe2db.tw/us/'
+ESSENCES = ROOT / 'work' / 'site' / 'src' / 'mods' / 'game'       # essences-<версия>.json — таблицы игры сущностей
 PARTS = {'normal': ('normal',), 'essence': ('essence', 'perfect_essence'), 'desecrated': ('desecrated',)}
 ATTRS = ('str', 'dex', 'int')
 RE_TAG = re.compile(r'<[^>]+>')
+RE_SPAN = re.compile(r'\((-?\d+(?:\.\d+)?)—(-?\d+(?:\.\d+)?)\)')       # промежуток чисел: «(10—20)»
 RE_LORD = re.compile(r'^([a-z]+)_mod$')
 RE_MARK = re.compile(r'\[(?:[^\]|]*\|)?([^\]]*)\]')         # разметка игры: [Spell|Spells] → Spells
 PAUSE = 3.0
@@ -82,6 +90,13 @@ def model(text):
 def plain(value):
     """Текст строки страницы без разметки: теги убираются (перенос строки — тоже, как в выжимке 19.11)."""
     return html.unescape(RE_TAG.sub('', value or '')).strip()
+
+
+def in_order(text):
+    """Промежутки чисел строки — от меньшего к большему: «(10—20)% reduced Cast Speed», «(-300—-200) to Accuracy Rating».
+    Так poe2db писал их до 1.0.1; с 1.0.1 (24.12.2026) строка с отрицательным числом игры стоит на странице наоборот —
+    «(20—10)% reduced»: по тексту она тогда не сходилась со своим же свойством (GameText.says)."""
+    return RE_SPAN.sub(lambda m: '(%s—%s)' % tuple(sorted(m.groups(), key=float)), text)
 
 
 def side(row):
@@ -263,13 +278,50 @@ def find_id(index, mods, name, lvl, sd, fams, spawn=None, text=None, game=None):
     return (cands[0] if len(cands) == 1 else None), len(cands)
 
 
-def digest(slug, text, mods=None, descs=None):
+def essence_mods(table):
+    """Что дают сущности и сплавы по таблицам игры: (название, Id класса предметов) -> [id свойства] — Mod и исходы
+    (OutcomeMods) строк EssenceMods, в их порядке. table — выжимка раздела сайта «Свойства» (essences-<версия>.json);
+    None — {}."""
+    if not table:
+        return {}
+    names, out = [e['BaseItemType']['Name'] for e in table['Essences']], {}
+    for r in table['EssenceMods']:
+        ids = [m for m in [r['Mod']] + list(r['OutcomeMods'] or ()) if m]
+        for cls in table['EssenceTargetItemCategories'][r['TargetItemCategory']]['ItemClasses']:
+            have = out.setdefault((names[r['Essence']], cls), [])
+            have += [m for m in ids if m not in have]
+    return out
+
+
+def essence_ids(rows, cls, mods, table):
+    """Id игры строкам сущностей, у которых страница его не дала (id — None): свойства этой сущности на классе cls по таблице
+    игры (table — essence_mods) той же стороны и того же уровня. Их столько же, сколько строк у сущности, — по порядку:
+    страница пишет исходы в порядке таблицы («Lesser Essence of Enhancement» — шесть строк одной группы); иначе — те, чьи
+    группы те же. Не сошлось число — id остаётся None. Проверено на 48 страницах 1.0.0, где Code ещё был: 2351 строка из
+    2351. Строки меняются на месте; ответ — сколько id найдено."""
+    groups, found = {}, 0
+    for r in rows:
+        if r['id'] is None:
+            groups.setdefault((r['essence'], r['side'], r['lvl'], tuple(r['fams'])), []).append(r)
+    for (name, sd, lvl, fams), mine in groups.items():
+        cands = [m for m in table.get((name, cls)) or () if (mods.get(m) or {}).get('required_level') == lvl
+                 and ((mods.get(m) or {}).get('generation_type') or '')[:1].upper() == sd]
+        if len(cands) != len(mine):
+            cands = [m for m in cands if set(mods[m].get('groups') or ()) == set(fams)]
+        if len(cands) == len(mine):
+            for r, m in zip(mine, cands):
+                r['id'], found = m, found + 1
+    return found
+
+
+def digest(slug, text, mods=None, descs=None, essences=None):
     """Выжимка одной страницы: (запись, {normal, essence, desecrated, ids, lost: [(часть, имя, уровень, кандидатов)]}).
-    descs — описания игры (descriptions): id строки ищется и по её тексту (find_id)."""
+    descs — описания игры (descriptions): id строки ищется и по её тексту (find_id). essences — таблица игры сущностей
+    (essence_mods): id строк, у которых страница его не дала (essence_ids)."""
     obj = model(text)
     index, game = mod_index(mods), GameText(mods, descs) if mods and descs else None
     out = {'slug': slug, 'url': BASE_URL + slug, 'class': obj['baseitem'].get('cn'), 'attr': attr_of(slug)}
-    info = {'ids': 0, 'lost': []}
+    info = {'ids': 0, 'lost': [], 'noCode': 0}
     for name in ('normal', 'essence', 'desecrated'):
         rows = []
         for part in PARTS[name]:
@@ -281,24 +333,27 @@ def digest(slug, text, mods=None, descs=None):
                     link = r.get('Name') or ''
                     href = re.search(r'href="([^"]+)"', link)
                     rows.append({'essence': plain(link), 'slug': href.group(1) if href else None, 'id': r.get('Code'),
-                                 'lvl': lvl, 'side': sd, 'fams': fams, 'text': plain(r.get('str')),
+                                 'lvl': lvl, 'side': sd, 'fams': fams, 'text': in_order(plain(r.get('str'))),
                                  'req': num(r.get('reqlvl')), 'removes': bool(r.get('Removes')),
                                  'alloy': bool(r.get('IsAlloy'))})
                     continue
-                label = plain(r.get('Name'))
-                mid, n = find_id(index, mods or {}, label, lvl, sd, fams, r.get('spawn_no'), plain(r.get('str')),
+                label, line = plain(r.get('Name')), in_order(plain(r.get('str')))
+                mid, n = find_id(index, mods or {}, label, lvl, sd, fams, r.get('spawn_no'), line,
                                  game) if mods else (None, 0)
                 if mid:
                     info['ids'] += 1
                 else:
                     info['lost'].append((name, label, lvl, n))
                 row = {'id': mid, 'name': label, 'lvl': lvl, 'side': sd, 'w': num(r.get('DropChance')), 'fams': fams,
-                       'text': plain(r.get('str'))}
+                       'text': line}
                 if name == 'desecrated':
                     tags = list(r.get('spawn_no') or []) + list(r.get('fossil_no') or [])
                     lord = next((m.group(1) for m in map(RE_LORD.match, tags) if m and m.group(1) != 'unveiled'), None)
                     row['lord'] = lord
                 rows.append(row)
+        if name == 'essence':
+            essence_ids(rows, out['class'], mods or {}, essences or {})
+            info['noCode'] = sum(1 for r in rows if r['id'] is None)
         out[name] = rows
         info[name] = len(rows)
     return out, info
@@ -527,6 +582,8 @@ def main(argv=None):
     ap.add_argument('--sources', help='папка источников версии (catalog/sources/<версия>): её mods.json — id свойств')
     ap.add_argument('--out', help='куда писать выжимку (по умолчанию <sources>/poe2db)')
     ap.add_argument('--compare', help='папка другой выжимки — сверка как данных')
+    ap.add_argument('--essences', help='таблицы игры сущностей (essences-<версия>.json раздела сайта «Свойства»): id строк, '
+                    'у которых страница его не дала (по умолчанию — файл версии папки --sources)')
     ap.add_argument('--estimate', help='папка выжимки прежней версии: по ней — оценка веса свойствам без оценки poe2db')
     ap.add_argument('--classes', help='страницы через запятую (по умолчанию — как в прежней выжимке или в --pages)')
     ap.add_argument('--note', help='строка в SOURCE.txt: чьё согласие и когда')
@@ -550,6 +607,16 @@ def main(argv=None):
     descs = descriptions(args.sources) if mods else {}
     if mods and not descs:
         print('описаний игры (dat/stat_descriptions.csd.gz) в %s нет: id свойств ищутся без сверки с текстом игры' % args.sources)
+    version = Path(args.sources).name
+    tables = Path(args.essences) if args.essences else ESSENCES / ('essences-%s.json' % (
+        version[:-len('-early')] if version.endswith('-early') else version))
+    try:
+        essences = essence_mods(json.loads(tables.read_text(encoding='utf-8')))
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
+        if args.essences:
+            print('таблицы сущностей не читаются (%s): %s' % (tables, e))
+            return 2
+        essences = {}
     out = Path(args.out) if args.out else Path(args.sources) / 'poe2db'
     out.mkdir(parents=True, exist_ok=True)
     stamp = None
@@ -559,7 +626,7 @@ def main(argv=None):
         path = pages / ('%s.html' % c)
         try:
             raw = path.read_bytes()
-            parsed[c] = digest(c, raw.decode('utf-8'), mods, descs) + (len(raw), path)
+            parsed[c] = digest(c, raw.decode('utf-8'), mods, descs, essences) + (len(raw), path)
         except (OSError, ValueError) as e:
             print('%s: не разобрана — %s' % (c, e))
             bad += 1
@@ -598,6 +665,8 @@ def main(argv=None):
             c, info['normal'], info['essence'], info['desecrated'], info['ids'], info['normal'] + info['desecrated'],
             '' if not info['lost'] else ' — без id: ' + '; '.join('%s «%s» %s (кандидатов %d)' % x for x in info['lost'][:6])
             + (' …' if len(info['lost']) > 6 else '')))
+        if info['noCode']:
+            print('    у %d строк сущностей нет id игры: на странице кода нет, таблица игры (--essences) их не назвала' % info['noCode'])
         if guessed.get(c):
             g = guessed[c]
             done = g['same'] + g['family'] + g['typical']

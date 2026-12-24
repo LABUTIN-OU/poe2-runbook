@@ -2236,6 +2236,20 @@
 "alloy": false
 },
 {
+"essence": "Bloodbound Essence",
+"slug": "Bloodbound_Essence",
+"id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+"lvl": 63,
+"side": "S",
+"fams": [
+"CorruptedBloodFromAmbush"
+],
+"text": "Critical Hits with this weapon inflicts Corrupted Blood onHit equal to (21—27)% of Damage Dealt",
+"req": 50,
+"removes": true,
+"alloy": false
+},
+{
 "essence": "Protective Alloy",
 "slug": "Protective_Alloy",
 "id": "AlloyMaximumRunicWardWeapon1",

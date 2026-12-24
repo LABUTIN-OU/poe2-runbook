@@ -61,7 +61,6 @@ UNCUT = {'UncutSkillGemStackable': 'skill', 'UncutSupportGemStackable': 'support
 # качество: чему его прибавляет (классы предметов — по меткам баз). Источник: описания poe2db (Improves the quality of …)
 QUALITY = {"Blacksmith's Whetstone": 'weapon', "Armourer's Scrap": 'armour', "Arcanist's Etcher": 'caster'}
 MAX_QUALITY = 20
-RE_LEVEL = re.compile(r'\((?:\D*\s)?(\d+)\)\s*$')
 RE_FLAT = re.compile(r'^attack_(minimum|maximum)_added_(physical|fire|cold|lightning|chaos)_damage$')
 RE_BUFF_FLAT = re.compile(r'^skill_buff_grants_(?:\w+?_)??(melee_)?attack_(minimum|maximum)_added_'
                           r'(physical|fire|cold|lightning|chaos)_damage$')
@@ -95,14 +94,34 @@ DEFENCE = ('life', 'es', 'armour', 'evasion', 'res_fire', 'res_cold', 'res_light
 # --- что за ресурс ---------------------------------------------------------------------------------------------------
 
 def _back(cat, lang):
-    """{название на языке клиента: [английские]} — обратный ход таблицы названий игры; раз на каталог и язык."""
+    """{название на языке клиента: [английские]} — обратный ход таблицы названий игры; раз на каталог и язык. Название, которое
+    игра на этом языке оставила английским, в таблице не стоит (в тайском клиенте — «Exalted Orb») — оно значит само себя:
+    английские названия — ресурсы, чьё действие программа знает, и всё, что игра называет на другом языке (русском)."""
     memo = cat.setdefault('_names_back', {})
     if lang not in memo:
-        out = {}
-        for en, local in ((gamedata.names_pack(cat, lang) or {}).get('names') or {}).items():
-            out.setdefault(local, []).append(en)
+        names = lambda x: (gamedata.names_pack(cat, x) or {}).get('names') or {}        # noqa: E731
+        mine, out = names(lang), {}
+        for en, local in mine.items():
+            out.setdefault(basepick.spaced(local), []).append(en)
+        for en in {**_known(cat), **names(i18n.SOURCE)}:
+            if en not in mine:
+                out.setdefault(en, []).append(en)
         memo[lang] = out
     return memo[lang]
+
+
+def _titles(cat, lang):
+    """Как плитки «Игры» пишут название из плана на языке lang (i18n.Names); раз на каталог и язык."""
+    memo = cat.setdefault('_plan_titles', {})
+    if lang not in memo:
+        memo[lang] = i18n.Names(lang, cat, None, gamedata.names_pack(cat, lang))
+    return memo[lang]
+
+
+def with_monster(gem):
+    """Камень, в котором сидит монстр. Каталог даёт ему только шаблон игры («Spectre: {0}», «Companion: {0}», «Soul Crystal:
+    {0}») и уровень 0: кто внутри и с какого уровня такой камень огранивают, знает план."""
+    return '{0}' in (gem.get('name') or '')
 
 
 def _known(cat):
@@ -139,21 +158,43 @@ def _known(cat):
     return out
 
 
+def _told(cat, item, ens):
+    """Какие из вставок ens, что клиент зовёт одним словом, описывает копия: те, чьих строк действия в ней больше, а не хватает
+    меньше (по-корейски «분해의 수호하는 룬» — и руна атак, и руна приспешников). Ни одной строки нет — все: копия не говорит."""
+    form = lambda x: itemstats.norm(itemstats.search_form(x))        # noqa: E731
+    said = [form(ln) for p in item.get('plain') or () if isinstance(p, dict) for ln in str(p.get('text') or '').split('\n')]
+    shapes = ((cat.get('lang') or {}).get(item.get('lang')) or {}).get('stats') or {}
+    seen = dict.fromkeys(ens, (0, 0))
+    for a in (cat.get('augments') or {}).values():
+        if a.get('name') in seen:
+            keys = {key for on in (a.get('on') or {}).values() for key in on.get('lines') or ()}
+            here = sum(any(basepick.whole(row, form(ln)) for sh in shapes.get(key) or () for ln in sh.split('\n') for row in said) for key in keys)
+            seen[a['name']] = (here, here - len(keys)) if here else (0, 0)
+    return [en for en in ens if seen[en] == max(seen.values())]
+
+
 def read(cat, item):
     """Ресурс из разобранной копии (itemcopy.parse и identify): {en, name, kind, arg, level, cls, at}; None — копия не
     ресурс (вещь, монета Просперо, путевой камень). kind 'other' — ресурс, действия которого программа не знает; arg —
-    уточнение вида: наименьший уровень свойства сферы, сколько гнёзд у сферы златокузнеца, чему качество."""
+    уточнение вида: наименьший уровень свойства сферы, сколько гнёзд у сферы златокузнеца, чему качество. both — названия
+    нескольких ресурсов, что клиент зовёт одним словом, когда копия не говорит, который из них это (en тогда None)."""
     if not cat or not item or item.get('cls_id') not in RESOURCES:
         return None
-    name = item.get('name') or item.get('base') or ''
+    name = basepick.spaced(item.get('name') or item.get('base'))
     ens = [name] if item.get('lang') == 'en' else _back(cat, item.get('lang')).get(name) or []
     known = _known(cat)
-    en = next((x for x in ens if x in known), ens[0] if ens else None)
+    mine = [x for x in ens if x in known]
+    if len(mine) > 1:
+        mine = _told(cat, item, mine)
+    # названо и то, чего программа не считает: из нескольких его английских имён — первое
+    en = None if len(mine) > 1 else (mine or ens or [None])[0]
     kind, arg = known.get(en) or ('other', None)
     out = {'en': en, 'name': name, 'kind': kind, 'arg': arg, 'level': None, 'cls': item['cls_id'], 'at': item.get('at')}
+    if len(mine) > 1:
+        out['both'] = mine
     if item['cls_id'] in UNCUT:
-        m = RE_LEVEL.search(en or name)
-        out.update(kind='uncut', arg=UNCUT[item['cls_id']], level=int(m.group(1)) if m else None)
+        said = basepick.RE_STEP.findall(en or name)
+        out.update(kind='uncut', arg=UNCUT[item['cls_id']], level=int(said[-1]) if said else None)
     return out
 
 
@@ -1210,7 +1251,9 @@ class Invest:
 
     def skills(self):
         """Умения плана, которым камень даёт уровень или гнездо: порядком плана [{row — держатель «Игры», have — стоит ли у
-        героя, key, gem — камень каталога, level, own — уровень даёт камень, а не предмет и не Восхождение}]."""
+        героя, title — название из плана, key, gem — камень каталога, level, first — с какого уровня камень огранивают (0 —
+        неизвестно; у камня с монстром это начальная ступень плитки), own — уровень даёт камень, а не предмет и не
+        Восхождение}]."""
         index, out = heroinput.gem_index(self.h.gems), []
         for r in self.view.get('holders') or ():
             base = r.get('base') or {}
@@ -1221,11 +1264,15 @@ class Invest:
             gem = self.h.gems.get(key) or {}
             if not gem:
                 continue
-            level = [int(p['have']['title']) for p in r.get('parts') or () if (p.get('have') or {}).get('part') == 'level'
+            parts, first = r.get('parts') or (), gem.get('level') or 0
+            level = [int(p['have']['title']) for p in parts if (p.get('have') or {}).get('part') == 'level'
                      and str(p['have'].get('title')).isdigit()]
-            out.append({'row': r, 'have': bool(base.get('have')), 'key': key, 'gem': gem,
-                        'level': max(level + [gem.get('level') or 1]),
-                        'own': bool(gem.get('level')) and not any(goal.get(f) for f in ('fromItem', 'fromNode', 'grantedBy'))})
+            if with_monster(gem):
+                first = next((int(x['title']) for p in parts for x in p.get('rungs') or ()
+                              if x.get('start') and str(x.get('title')).isdecimal()), 0)
+            out.append({'row': r, 'have': bool(base.get('have')), 'title': goal['title'], 'key': key, 'gem': gem,
+                        'level': max(level + [first or 1]), 'first': first,
+                        'own': bool(first) and not any(goal.get(f) for f in ('fromItem', 'fromNode', 'grantedBy'))})
         return out
 
     def supports_of(self, s):
@@ -1248,23 +1295,22 @@ class Invest:
         if kind == 'support':
             return self.cut_support(n)
         rules, news, ups, mine = self.cat.get('rules') or {}, [], [], self.skills()
-        free = (self.h.now.get('spirit') or 0) - sum(self.spirit_of(s['gem'], s['level']) for s in mine if s['have'])
+        free = (self.h.now.get('spirit') or 0) - sum(self.takes(s, s['level']) for s in mine if s['have'])
         fit = [s for s in mine if s['own'] and (s['gem']['level'] in SPIRIT_TIERS) == (kind == 'spirit')]
         for s in fit:
-            tier = s['gem']['level']
-            if tier > n or s['have'] and s['level'] >= n:
+            if s['first'] > n or s['have'] and s['level'] >= n:
                 continue
             need = attrneed.gem_need(rules, s['gem'].get('req'), n) or {}
             lack = {a: v for a, v in need.items() if (self.h.now.get(a) or 0) < v}
             o = {'skill': s, 'to': n, 'sure': True, 'lack': lack}
             if not s['have']:
-                takes = self.spirit_of(s['gem'], n)
+                takes = self.takes(s, n)
                 news.append(dict(o, spirit=takes if takes > free else 0))
             else:
                 ups.append(dict(o, **self.level_up(s, n)))
         # атрибута может не хватить лишь по счёту программы: что дают узлы дерева на выбор, она знает не всегда — ответа это не
         # меняет, строка называет, сколько нужно. Умение, на которое нет духа, не заработает: оно — после уровней стоящих
-        news.sort(key=lambda o: -o['skill']['gem']['level'])
+        news.sort(key=lambda o: -o['skill']['first'])
         late = [o for o in news if o['spirit']]
         hero, opts = (rules.get('gemHero') or [])[n - 1:n], ([o for o in news if not o['spirit']] + ups + late)[:1 + MORE]
         if not opts:
@@ -1304,6 +1350,19 @@ class Invest:
                 if x and y and round(x, 1) != round(y, 1) and (best is None or abs(y / x - 1) > abs(best[2] / best[1] - 1)):
                     best = (text, x, y)
         return best
+
+    def takes(self, s, n):
+        """Сколько духа занимает умение s на уровне камня n. Цену умения с монстром задаёт монстр, и знает её план: «Дух» умения,
+        тот же счёт, что в пределе духа шага (limits.Prep.cost). У шаблона в каталоге — лишь начальная: план молчит — взятому
+        считаем её, а о новом не говорим (0), как и его плитка."""
+        if with_monster(s['gem']):
+            goal = next((g for g in self.d.plan.get('goals') or () if s['row'].get('id') == 'skill:%s' % g.get('id')), {})
+            if goal.get('spiritCost') is not None:
+                many = steplimits.MANY in ((s['gem'].get('reserve') or {}).get('types') or ())
+                return goal['spiritCost'] * (many and goal.get('minions') or 1)
+            if not s['have']:
+                return 0
+        return self.spirit_of(s['gem'], n)
 
     def spirit_of(self, gem, level):
         """Сколько духа занимает умение камня такого уровня; 0 — не занимает."""
@@ -1495,7 +1554,10 @@ class Words:
     def page(self, ans):
         """Окно ответа ans (Invest.answer); первая строка — лучшее место, остальные — «или»."""
         if uncounted(self.h, ans):
-            return {'verdict': 'uncounted', 'why': tr('что даст этот ресурс, программа не считает'), 'rows': []}
+            both = [self.game.name(en) for en in self.i.res.get('both') or ()]
+            return {'verdict': 'uncounted', 'rows': [],
+                    'why': tr('так называются несколько ресурсов: %s — какой это, по копии не видно') % i18n.join(', ', both) if both
+                    else tr('что даст этот ресурс, программа не считает')}
         rows = [self.skill_row(o) if o.get('skill') else self.item_row(o) for o in ans['opts']]
         if self.i.res['kind'] == 'rune' and any(r['add'] for r in rows):
             # строку «или» без добавки читают «и там то же, что в первой»: где ни сферы, ни замены не нужно, так и сказано
@@ -1507,8 +1569,7 @@ class Words:
 
     def item_row(self, o):
         item, slot = o['item'], self.d.place_name(o['slot'], o['key'])
-        pack = (self.cat.get('lang') or {}).get(self.lang) or {}
-        base = (pack.get('bases') or {}).get(item.get('base_en')) or item.get('base_en') or item.get('base')
+        base = basepick.name_on(self.cat, self.lang, item) or item.get('base_en') or item.get('base')
         own = item.get('rarity') in ('rare', 'unique') and not o.get('new') and item.get('name')
         row = {'icon': self.d.base_icon(basepick.of_item(self.cat, item)), 'title': i18n.Raw(item['name']) if own else base,
                'sub': tr('%s · новая белая база') % slot if o.get('new') else slot, 'add': None, 'sure': o['sure']}
@@ -1557,9 +1618,16 @@ class Words:
             return self.h.zones(1.0, self.h.defence(tot))
         return 0.5
 
+    def skill_name(self, s):
+        """Имя умения на языке страницы — из данных игры; у камня с монстром — название из плана, как на его плитке: «Призрак:
+        Заряженный подвижник (Spectre: Powered Zealot)»."""
+        if not with_monster(s['gem']):
+            return self.game.name(s['gem']['name'])
+        return i18n.Raw(s['title'] if self.lang == i18n.SOURCE else _titles(self.cat, self.lang).of(s['title']))
+
     def skill_row(self, o):
         s = o['skill']
-        name = self.game.name(s['gem']['name'])
+        name = self.skill_name(s)
         local, en = split_name(name)
         step = '' if not o.get('to') else '%d\u00a0→\u00a0%d' % (s['level'], o['to']) if s['have'] else tr('новое · %d уровень') % o['to']
         icon = s['gem'].get('icon')
@@ -1702,7 +1770,8 @@ def title_of(game, res):
     if not res.get('level') or game.lang == 'en':
         return name
     local, _en = str(name)[:-len(' (%s)' % res['en'])] if str(name).endswith(' (%s)' % res['en']) else str(name), res['en']
-    return i18n.Raw('%s %d (%s)' % (RE_LEVEL.sub('', local).strip(), res['level'], RE_LEVEL.sub('', res['en']).strip()))
+    bare = lambda x: basepick.spaced(basepick.RE_STEP.sub('', x))        # noqa: E731
+    return i18n.Raw('%s %d (%s)' % (bare(local), res['level'], bare(res['en'])))
 
 
 def light(game, icons, res):

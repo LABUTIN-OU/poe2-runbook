@@ -12,8 +12,9 @@
 
 Название, которое показывает игра, — столбец Text2 таблицы Words; Text — внутреннее слово (у 12 уникальных 1.0 оно
 другое: «Kingsguard» показывается как «The Biting Gale»). В файл идут уникальные из списка игры (UniqueStashLayout —
-вкладка уникальных в тайнике) и те, что названы в таблице вики (плитки, реликвии в этот список не входят): английское
-название → внутреннее слово, вкладка тайника и названия на языках клиента. Файл нужен data.py и check.py там, где
+вкладка уникальных в тайнике), те, что названы в таблице вики (плитки, реликвии в этот список не входят), и те, у кого есть
+карточка poe2db (src/uniques/poe2db.json): в 1.0.1 начал падать Goldshaper, а в свой список игра его не внесла и таблица вики
+старше, — у таких отметка card. Английское название → внутреннее слово, вкладка тайника и названия на языках клиента. Файл нужен data.py и check.py там, где
 таблиц игры нет (открытый репозиторий)."""
 import gzip
 import json
@@ -68,22 +69,29 @@ def main():
         for line in wiki[-1].read_text(encoding='utf-8').splitlines():
             if line.strip() and not line.startswith('#'):
                 named.add(line.split('|', 1)[0])
+    cards = SRC / 'poe2db.json'
+    shown = {c['name'] for c in json.loads(cards.read_text(encoding='utf-8'))['langs']['en']} if cards.is_file() else set()
     out = {}
     for n, word in enumerate(words):
-        if word['Wordlist'] != 6 or not (n in stash or word['Text'] in named or word['Text2'] in named):
+        listed = n in stash or word['Text'] in named or word['Text2'] in named
+        if word['Wordlist'] != 6 or not (listed or word['Text2'] in shown):
             continue
         english = word['Text2']
         rec = out.setdefault(english, {'text': word['Text'], 'stash': stash.get(n, ''),
                                        'names': {code: local[code][n]['Text2'] for code in LANGS}})
         if n in stash and not rec['stash']:
             rec['stash'] = stash[n]
+        if not listed:
+            rec['card'] = True
     text = json.dumps({'about': 'Названия уникальных предметов, как их пишет игра (таблица Words, столбец Text2 — то, что видно в '
                                 'клиенте; text — внутреннее слово), вкладка тайника (stash; пусто — предмета нет во вкладке '
-                                'уникальных) и названия на языках клиента. Пишет work/site/tools/uniques/names.py; руками не править.',
+                                'уникальных), card — предмета нет ни там, ни в вики, есть карточка poe2db, и названия на языках '
+                                'клиента. Пишет work/site/tools/uniques/names.py; руками не править.',
                        'version': version, 'uniques': dict(sorted(out.items()))}, ensure_ascii=False, indent=1)
     (SRC / 'game-names.json').write_text(text, encoding='utf-8', newline='\n')
-    print('уникальных %d (во вкладке тайника %d, только в вики %d); внутреннее слово другое у %d → %s' % (
-        len(out), sum(1 for r in out.values() if r['stash']), sum(1 for r in out.values() if not r['stash']),
+    print('уникальных %d (во вкладке тайника %d, только в вики %d, только на карточке poe2db %d); внутреннее слово другое у %d → %s' % (
+        len(out), sum(1 for r in out.values() if r['stash']), sum(1 for r in out.values() if not r['stash'] and not r.get('card')),
+        sum(1 for r in out.values() if r.get('card')),
         sum(1 for k, r in out.items() if r['text'] != k), SRC / 'game-names.json'))
 
 

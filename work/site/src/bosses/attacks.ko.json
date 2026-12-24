@@ -592,7 +592,7 @@
  "BatDamage": "박쥐 떼",
  "Sparknado": "전기불꽃 회오리",
  "ClusterBurst": "집속 폭발",
- "LightStrike": "빛의 타격",
+ "LightStrike": "번개 타격",
  "MastodonNecroMeteor": "혜성",
  "ExplodingBall": "폭발하는 구체",
  "CyborgDoubleSlam": "이중 강타",
@@ -881,5 +881,7 @@
  "WallingSlam": "벽 세우기 강타",
  "WhirlingBlade": "회전하는 칼날",
  "WindowShardStorm": "유리 파편 폭풍",
- "WorldSplitter": "세계 가르기"
+ "WorldSplitter": "세계 가르기",
+ "LavaSlam": "용암 강타",
+ "ProjNova": "투사체 고리"
 }

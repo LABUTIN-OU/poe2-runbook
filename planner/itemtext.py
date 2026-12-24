@@ -83,7 +83,7 @@ class Client:
 
     def text(self, base, rarity, name, parts, level=0, less=0, more=0, sockets=0):
         """Копия целиком: шапка, числа, требования, гнёзда, уровень предмета и свои части parts — [[строка, …], …]."""
-        local, need = self.pack['bases'][base['name']], (base.get('req') or {}).get('level') or 1
+        local, need = basepick.own_name(self.cat, self.lang, base), (base.get('req') or {}).get('level') or 1
         head = [name or 'Zzyzx', local] if rarity in ('rare', 'unique') else [name or local]
         rows = [self.head(base['class'], rarity) + head, self.numbers(base, more), self.needs(base, max(need, level), less),
                 ['%s: %s' % (self.words['sockets'], ' '.join('S' * sockets))] if sockets else [],
@@ -97,7 +97,7 @@ class Client:
 
     def name(self, en):
         """Название из таблиц игры на языке клиента."""
-        return (gamedata.names_pack(self.cat, self.lang)['names'].get(en) if self.lang != 'en' else None) or en
+        return gamedata.client_name(self.cat, self.lang, en)
 
     def affix(self, base, kind, how=None, level=75):
         """Свойство вида kind (type семейства игры) на базе — заголовок и строки: лучшая ступень предмета уровня level. how —
@@ -118,7 +118,7 @@ class Client:
         base, lines = basepick.named(self.cat, en), []
         for k in kinds:
             lines += self.veiled(k) if k in ('prefix', 'suffix') else self.affix(base, *([k] if isinstance(k, str) else k))
-        name = '%s %s' % (self.rarities[rarity], self.pack['bases'][en]) if rarity == 'magic' else None
+        name = '%s %s' % (self.rarities[rarity], basepick.own_name(self.cat, self.lang, base)) if rarity == 'magic' else None
         return self.text(base, rarity, name, [list(above), self.skills(base), self.own(base), lines, list(below)], sockets=sockets)
 
     def rune(self, en, on):
@@ -145,16 +145,20 @@ class Client:
         return self.text(base, 'unique', name, [self.own(base), [x for key, v in props for x in ['{ %s }' % self.say['uniqueMod']]
                                                                  + self.line(key, v)]])
 
-    def stone(self, tier, *kinds):
-        """Редкий путевой камень тира tier со свойствами kinds (waystones.mods каталога)."""
+    def stone(self, tier, *kinds, rarity='rare', name='{0}'):
+        """Путевой камень тира tier со свойствами kinds (waystones.mods каталога): редкий, а rarity magic — волшебный, у которого слова
+        свойств стоят вокруг названия камня (name: «Qq {0} zz»)."""
         way = self.cat['waystones']
         rec, lines = way['tiers'][str(tier)], []
         for m in (way['mods'][k] for k in kinds):
             lines += ['{ %s }' % self.say[m['gen']].replace('{0}', 'Zz')] + self.lines(m, m['bands'][rec['band']])
-        return SEP.join('\n'.join(r) for r in (self.head('Map', 'rare') + ['Zzyzx', self.pack['bases'].get(rec['name']) or self.name(rec['name'])],
-                                               ['%s: %d' % (self.say['ilvl'], rec['area'])], lines)) + '\n'
+        head = ['Zzyzx'] * (rarity == 'rare') + [name.replace('{0}', self.name(rec['name']))]
+        return SEP.join('\n'.join(r) for r in (self.head('Map', rarity) + head, ['%s: %d' % (self.say['ilvl'], rec['area'])], lines) if r) + '\n'
 
     def thing(self, cls, en):
-        """Ресурс en класса cls: сфера, сущность, руна, неогранённый камень."""
+        """Ресурс en класса cls: сфера, сущность, руна, неогранённый камень. У вставки — и строки «на чём: что даст» (те, чьи числа
+        каталог называет по свойствам: vals)."""
+        on = next((a.get('on') or {} for a in self.cat['augments'].values() if a['name'] == en), {}) if cls == 'SoulCore' else {}
+        does = ['%s: %s' % (self.name(at), x) for at, rec in on.items() if rec.get('vals') for x in self.lines(rec, rec['vals'])]
         return SEP.join('\n'.join(r) for r in (self.head(cls, 'currency') + [self.name(en)],
-                                               ['%s: 3/20' % self.name('Stack Size')])) + '\n'
+                                               ['%s: 3/20' % self.name('Stack Size')], does) if r) + '\n'

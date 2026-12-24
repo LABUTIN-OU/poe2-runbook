@@ -9,7 +9,7 @@
 "name": "of the Mongoose",
 "lvl": 1,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Dexterity"
 ],
@@ -20,7 +20,7 @@
 "name": "of the Lynx",
 "lvl": 11,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Dexterity"
 ],
@@ -31,7 +31,7 @@
 "name": "of the Fox",
 "lvl": 22,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Dexterity"
 ],
@@ -42,7 +42,7 @@
 "name": "of the Falcon",
 "lvl": 33,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Dexterity"
 ],
@@ -53,7 +53,7 @@
 "name": "of the Panther",
 "lvl": 44,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Dexterity"
 ],
@@ -64,7 +64,7 @@
 "name": "of the Leopard",
 "lvl": 55,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Dexterity"
 ],
@@ -75,7 +75,7 @@
 "name": "of the Jaguar",
 "lvl": 66,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Dexterity"
 ],
@@ -86,7 +86,7 @@
 "name": "of the Phantom",
 "lvl": 74,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Dexterity"
 ],
@@ -97,7 +97,7 @@
 "name": "of the Pupil",
 "lvl": 1,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Intelligence"
 ],
@@ -108,7 +108,7 @@
 "name": "of the Student",
 "lvl": 11,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Intelligence"
 ],
@@ -119,7 +119,7 @@
 "name": "of the Prodigy",
 "lvl": 22,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Intelligence"
 ],
@@ -130,7 +130,7 @@
 "name": "of the Augur",
 "lvl": 33,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Intelligence"
 ],
@@ -141,7 +141,7 @@
 "name": "of the Philosopher",
 "lvl": 44,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Intelligence"
 ],
@@ -152,7 +152,7 @@
 "name": "of the Sage",
 "lvl": 55,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Intelligence"
 ],
@@ -163,7 +163,7 @@
 "name": "of the Savant",
 "lvl": 66,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Intelligence"
 ],
@@ -174,7 +174,7 @@
 "name": "of the Virtuoso",
 "lvl": 74,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "Intelligence"
 ],
@@ -185,7 +185,7 @@
 "name": "of the Worthy",
 "lvl": 24,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalAttributeRequirements"
 ],
@@ -196,7 +196,7 @@
 "name": "of the Apt",
 "lvl": 32,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalAttributeRequirements"
 ],
@@ -207,7 +207,7 @@
 "name": "of the Talented",
 "lvl": 40,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalAttributeRequirements"
 ],
@@ -218,7 +218,7 @@
 "name": "of the Skilled",
 "lvl": 52,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalAttributeRequirements"
 ],
@@ -229,7 +229,7 @@
 "name": "of the Proficient",
 "lvl": 60,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalAttributeRequirements"
 ],
@@ -240,7 +240,7 @@
 "name": "Glinting",
 "lvl": 1,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "PhysicalDamage"
 ],
@@ -251,7 +251,7 @@
 "name": "Burnished",
 "lvl": 8,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "PhysicalDamage"
 ],
@@ -262,7 +262,7 @@
 "name": "Polished",
 "lvl": 16,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "PhysicalDamage"
 ],
@@ -273,7 +273,7 @@
 "name": "Honed",
 "lvl": 33,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "PhysicalDamage"
 ],
@@ -284,7 +284,7 @@
 "name": "Gleaming",
 "lvl": 46,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "PhysicalDamage"
 ],
@@ -295,7 +295,7 @@
 "name": "Annealed",
 "lvl": 54,
 "side": "P",
-"w": 1,
+"w": 600,
 "fams": [
 "PhysicalDamage"
 ],
@@ -306,7 +306,7 @@
 "name": "Razor-sharp",
 "lvl": 60,
 "side": "P",
-"w": 1,
+"w": 400,
 "fams": [
 "PhysicalDamage"
 ],
@@ -317,7 +317,7 @@
 "name": "Tempered",
 "lvl": 65,
 "side": "P",
-"w": 1,
+"w": 200,
 "fams": [
 "PhysicalDamage"
 ],
@@ -328,7 +328,7 @@
 "name": "Flaring",
 "lvl": 75,
 "side": "P",
-"w": 1,
+"w": 100,
 "fams": [
 "PhysicalDamage"
 ],
@@ -339,7 +339,7 @@
 "name": "Heated",
 "lvl": 1,
 "side": "P",
-"w": 1,
+"w": 900,
 "fams": [
 "FireDamage"
 ],
@@ -350,7 +350,7 @@
 "name": "Smouldering",
 "lvl": 8,
 "side": "P",
-"w": 1,
+"w": 900,
 "fams": [
 "FireDamage"
 ],
@@ -361,7 +361,7 @@
 "name": "Smoking",
 "lvl": 16,
 "side": "P",
-"w": 1,
+"w": 900,
 "fams": [
 "FireDamage"
 ],
@@ -372,7 +372,7 @@
 "name": "Burning",
 "lvl": 33,
 "side": "P",
-"w": 1,
+"w": 900,
 "fams": [
 "FireDamage"
 ],
@@ -383,7 +383,7 @@
 "name": "Flaming",
 "lvl": 46,
 "side": "P",
-"w": 1,
+"w": 900,
 "fams": [
 "FireDamage"
 ],
@@ -394,7 +394,7 @@
 "name": "Scorching",
 "lvl": 54,
 "side": "P",
-"w": 1,
+"w": 900,
 "fams": [
 "FireDamage"
 ],
@@ -405,7 +405,7 @@
 "name": "Incinerating",
 "lvl": 60,
 "side": "P",
-"w": 1,
+"w": 540,
 "fams": [
 "FireDamage"
 ],
@@ -416,7 +416,7 @@
 "name": "Blasting",
 "lvl": 65,
 "side": "P",
-"w": 1,
+"w": 360,
 "fams": [
 "FireDamage"
 ],
@@ -427,7 +427,7 @@
 "name": "Cremating",
 "lvl": 75,
 "side": "P",
-"w": 1,
+"w": 225,
 "fams": [
 "FireDamage"
 ],
@@ -438,7 +438,7 @@
 "name": "Carbonising",
 "lvl": 81,
 "side": "P",
-"w": 1,
+"w": 90,
 "fams": [
 "FireDamage"
 ],
@@ -449,7 +449,7 @@
 "name": "Frosted",
 "lvl": 1,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "ColdDamage"
 ],
@@ -460,7 +460,7 @@
 "name": "Chilled",
 "lvl": 8,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "ColdDamage"
 ],
@@ -471,7 +471,7 @@
 "name": "Icy",
 "lvl": 16,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "ColdDamage"
 ],
@@ -482,7 +482,7 @@
 "name": "Frigid",
 "lvl": 33,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "ColdDamage"
 ],
@@ -493,7 +493,7 @@
 "name": "Freezing",
 "lvl": 46,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "ColdDamage"
 ],
@@ -504,7 +504,7 @@
 "name": "Frozen",
 "lvl": 54,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "ColdDamage"
 ],
@@ -515,7 +515,7 @@
 "name": "Glaciated",
 "lvl": 60,
 "side": "P",
-"w": 1,
+"w": 480,
 "fams": [
 "ColdDamage"
 ],
@@ -526,7 +526,7 @@
 "name": "Polar",
 "lvl": 65,
 "side": "P",
-"w": 1,
+"w": 320,
 "fams": [
 "ColdDamage"
 ],
@@ -537,7 +537,7 @@
 "name": "Entombing",
 "lvl": 75,
 "side": "P",
-"w": 1,
+"w": 200,
 "fams": [
 "ColdDamage"
 ],
@@ -548,7 +548,7 @@
 "name": "Crystalising",
 "lvl": 81,
 "side": "P",
-"w": 1,
+"w": 80,
 "fams": [
 "ColdDamage"
 ],
@@ -559,7 +559,7 @@
 "name": "Humming",
 "lvl": 1,
 "side": "P",
-"w": 1,
+"w": 1100,
 "fams": [
 "LightningDamage"
 ],
@@ -570,7 +570,7 @@
 "name": "Buzzing",
 "lvl": 8,
 "side": "P",
-"w": 1,
+"w": 1100,
 "fams": [
 "LightningDamage"
 ],
@@ -581,7 +581,7 @@
 "name": "Snapping",
 "lvl": 16,
 "side": "P",
-"w": 1,
+"w": 1100,
 "fams": [
 "LightningDamage"
 ],
@@ -592,7 +592,7 @@
 "name": "Crackling",
 "lvl": 33,
 "side": "P",
-"w": 1,
+"w": 1100,
 "fams": [
 "LightningDamage"
 ],
@@ -603,7 +603,7 @@
 "name": "Sparking",
 "lvl": 46,
 "side": "P",
-"w": 1,
+"w": 1100,
 "fams": [
 "LightningDamage"
 ],
@@ -614,7 +614,7 @@
 "name": "Arcing",
 "lvl": 54,
 "side": "P",
-"w": 1,
+"w": 1100,
 "fams": [
 "LightningDamage"
 ],
@@ -625,7 +625,7 @@
 "name": "Shocking",
 "lvl": 60,
 "side": "P",
-"w": 1,
+"w": 660,
 "fams": [
 "LightningDamage"
 ],
@@ -636,7 +636,7 @@
 "name": "Discharging",
 "lvl": 65,
 "side": "P",
-"w": 1,
+"w": 440,
 "fams": [
 "LightningDamage"
 ],
@@ -647,7 +647,7 @@
 "name": "Electrocuting",
 "lvl": 75,
 "side": "P",
-"w": 1,
+"w": 275,
 "fams": [
 "LightningDamage"
 ],
@@ -658,7 +658,7 @@
 "name": "Vapourising",
 "lvl": 81,
 "side": "P",
-"w": 1,
+"w": 110,
 "fams": [
 "LightningDamage"
 ],
@@ -669,7 +669,7 @@
 "name": "Heavy",
 "lvl": 1,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalPhysicalDamagePercent"
 ],
@@ -680,7 +680,7 @@
 "name": "Serrated",
 "lvl": 8,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalPhysicalDamagePercent"
 ],
@@ -691,7 +691,7 @@
 "name": "Wicked",
 "lvl": 16,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalPhysicalDamagePercent"
 ],
@@ -702,7 +702,7 @@
 "name": "Vicious",
 "lvl": 33,
 "side": "P",
-"w": 1,
+"w": 400,
 "fams": [
 "LocalPhysicalDamagePercent"
 ],
@@ -713,7 +713,7 @@
 "name": "Bloodthirsty",
 "lvl": 46,
 "side": "P",
-"w": 1,
+"w": 200,
 "fams": [
 "LocalPhysicalDamagePercent"
 ],
@@ -724,7 +724,7 @@
 "name": "Cruel",
 "lvl": 60,
 "side": "P",
-"w": 1,
+"w": 100,
 "fams": [
 "LocalPhysicalDamagePercent"
 ],
@@ -735,7 +735,7 @@
 "name": "Tyrannical",
 "lvl": 75,
 "side": "P",
-"w": 1,
+"w": 50,
 "fams": [
 "LocalPhysicalDamagePercent"
 ],
@@ -746,7 +746,7 @@
 "name": "Merciless",
 "lvl": 82,
 "side": "P",
-"w": 1,
+"w": 25,
 "fams": [
 "LocalPhysicalDamagePercent"
 ],
@@ -757,7 +757,7 @@
 "name": "Squire's",
 "lvl": 8,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
 ],
@@ -768,7 +768,7 @@
 "name": "Journeyman's",
 "lvl": 14,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
 ],
@@ -779,7 +779,7 @@
 "name": "Reaver's",
 "lvl": 23,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
 ],
@@ -790,7 +790,7 @@
 "name": "Mercenary's",
 "lvl": 38,
 "side": "P",
-"w": 1,
+"w": 1000,
 "fams": [
 "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
 ],
@@ -801,7 +801,7 @@
 "name": "Champion's",
 "lvl": 54,
 "side": "P",
-"w": 1,
+"w": 600,
 "fams": [
 "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
 ],
@@ -812,7 +812,7 @@
 "name": "Conqueror's",
 "lvl": 65,
 "side": "P",
-"w": 1,
+"w": 400,
 "fams": [
 "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
 ],
@@ -823,7 +823,7 @@
 "name": "Emperor's",
 "lvl": 70,
 "side": "P",
-"w": 1,
+"w": 200,
 "fams": [
 "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
 ],
@@ -834,7 +834,7 @@
 "name": "Dictator's",
 "lvl": 81,
 "side": "P",
-"w": 1,
+"w": 100,
 "fams": [
 "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
 ],
@@ -845,7 +845,7 @@
 "name": "of Dueling",
 "lvl": 18,
 "side": "S",
-"w": 1,
+"w": 375,
 "fams": [
 "IncreaseSocketedGemLevel"
 ],
@@ -856,7 +856,7 @@
 "name": "of Conflict",
 "lvl": 36,
 "side": "S",
-"w": 1,
+"w": 250,
 "fams": [
 "IncreaseSocketedGemLevel"
 ],
@@ -867,7 +867,7 @@
 "name": "of Battle",
 "lvl": 55,
 "side": "S",
-"w": 1,
+"w": 125,
 "fams": [
 "IncreaseSocketedGemLevel"
 ],
@@ -878,7 +878,7 @@
 "name": "of War",
 "lvl": 81,
 "side": "S",
-"w": 1,
+"w": 50,
 "fams": [
 "IncreaseSocketedGemLevel"
 ],
@@ -889,7 +889,7 @@
 "name": "of the Locust",
 "lvl": 21,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LifeLeech"
 ],
@@ -900,7 +900,7 @@
 "name": "of the Remora",
 "lvl": 38,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LifeLeech"
 ],
@@ -911,7 +911,7 @@
 "name": "of the Lamprey",
 "lvl": 54,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LifeLeech"
 ],
@@ -922,7 +922,7 @@
 "name": "of the Vampire",
 "lvl": 65,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LifeLeech"
 ],
@@ -933,7 +933,7 @@
 "name": "of the Parched",
 "lvl": 21,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "ManaLeech"
 ],
@@ -944,7 +944,7 @@
 "name": "of the Arid",
 "lvl": 38,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "ManaLeech"
 ],
@@ -955,7 +955,7 @@
 "name": "of the Drought",
 "lvl": 54,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "ManaLeech"
 ],
@@ -966,7 +966,7 @@
 "name": "of the Desperate",
 "lvl": 65,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "ManaLeech"
 ],
@@ -977,7 +977,7 @@
 "name": "of Success",
 "lvl": 1,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "LifeGainedFromEnemyDeath"
 ],
@@ -988,7 +988,7 @@
 "name": "of Victory",
 "lvl": 11,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "LifeGainedFromEnemyDeath"
 ],
@@ -999,7 +999,7 @@
 "name": "of Triumph",
 "lvl": 22,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "LifeGainedFromEnemyDeath"
 ],
@@ -1010,7 +1010,7 @@
 "name": "of Conquest",
 "lvl": 33,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "LifeGainedFromEnemyDeath"
 ],
@@ -1021,7 +1021,7 @@
 "name": "of Vanquishing",
 "lvl": 44,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "LifeGainedFromEnemyDeath"
 ],
@@ -1032,7 +1032,7 @@
 "name": "of Valour",
 "lvl": 55,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "LifeGainedFromEnemyDeath"
 ],
@@ -1043,7 +1043,7 @@
 "name": "of Glory",
 "lvl": 66,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "LifeGainedFromEnemyDeath"
 ],
@@ -1054,7 +1054,7 @@
 "name": "of Legend",
 "lvl": 77,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "LifeGainedFromEnemyDeath"
 ],
@@ -1065,7 +1065,7 @@
 "name": "of Absorption",
 "lvl": 1,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "ManaGainedFromEnemyDeath"
 ],
@@ -1076,7 +1076,7 @@
 "name": "of Osmosis",
 "lvl": 12,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "ManaGainedFromEnemyDeath"
 ],
@@ -1087,7 +1087,7 @@
 "name": "of Infusion",
 "lvl": 23,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "ManaGainedFromEnemyDeath"
 ],
@@ -1098,7 +1098,7 @@
 "name": "of Enveloping",
 "lvl": 34,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "ManaGainedFromEnemyDeath"
 ],
@@ -1109,7 +1109,7 @@
 "name": "of Consumption",
 "lvl": 45,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "ManaGainedFromEnemyDeath"
 ],
@@ -1120,7 +1120,7 @@
 "name": "of Siphoning",
 "lvl": 56,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "ManaGainedFromEnemyDeath"
 ],
@@ -1131,7 +1131,7 @@
 "name": "of Devouring",
 "lvl": 67,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "ManaGainedFromEnemyDeath"
 ],
@@ -1142,7 +1142,7 @@
 "name": "of Assimilation",
 "lvl": 78,
 "side": "S",
-"w": 1,
+"w": 750,
 "fams": [
 "ManaGainedFromEnemyDeath"
 ],
@@ -1153,7 +1153,7 @@
 "name": "of Rejuvenation",
 "lvl": 8,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LifeGainPerTarget"
 ],
@@ -1164,7 +1164,7 @@
 "name": "of Restoration",
 "lvl": 20,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LifeGainPerTarget"
 ],
@@ -1175,7 +1175,7 @@
 "name": "of Regrowth",
 "lvl": 30,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LifeGainPerTarget"
 ],
@@ -1186,7 +1186,7 @@
 "name": "of Nourishment",
 "lvl": 40,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LifeGainPerTarget"
 ],
@@ -1197,7 +1197,7 @@
 "name": "of Skill",
 "lvl": 1,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "IncreasedAttackSpeed"
 ],
@@ -1208,7 +1208,7 @@
 "name": "of Ease",
 "lvl": 11,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "IncreasedAttackSpeed"
 ],
@@ -1219,7 +1219,7 @@
 "name": "of Mastery",
 "lvl": 22,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "IncreasedAttackSpeed"
 ],
@@ -1230,7 +1230,7 @@
 "name": "of Renown",
 "lvl": 30,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "IncreasedAttackSpeed"
 ],
@@ -1241,7 +1241,7 @@
 "name": "of Acclaim",
 "lvl": 37,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "IncreasedAttackSpeed"
 ],
@@ -1252,7 +1252,7 @@
 "name": "of Fame",
 "lvl": 45,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "IncreasedAttackSpeed"
 ],
@@ -1263,7 +1263,7 @@
 "name": "of Infamy",
 "lvl": 60,
 "side": "S",
-"w": 1,
+"w": 200,
 "fams": [
 "IncreasedAttackSpeed"
 ],
@@ -1274,7 +1274,7 @@
 "name": "of Celebration",
 "lvl": 77,
 "side": "S",
-"w": 1,
+"w": 100,
 "fams": [
 "IncreasedAttackSpeed"
 ],
@@ -1285,7 +1285,7 @@
 "name": "Precise",
 "lvl": 8,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "IncreasedAccuracy"
 ],
@@ -1296,7 +1296,7 @@
 "name": "Reliable",
 "lvl": 13,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "IncreasedAccuracy"
 ],
@@ -1307,7 +1307,7 @@
 "name": "Focused",
 "lvl": 18,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "IncreasedAccuracy"
 ],
@@ -1318,7 +1318,7 @@
 "name": "Deliberate",
 "lvl": 26,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "IncreasedAccuracy"
 ],
@@ -1329,7 +1329,7 @@
 "name": "Consistent",
 "lvl": 36,
 "side": "P",
-"w": 1,
+"w": 800,
 "fams": [
 "IncreasedAccuracy"
 ],
@@ -1340,7 +1340,7 @@
 "name": "Steady",
 "lvl": 48,
 "side": "P",
-"w": 1,
+"w": 600,
 "fams": [
 "IncreasedAccuracy"
 ],
@@ -1351,7 +1351,7 @@
 "name": "Hunter's",
 "lvl": 58,
 "side": "P",
-"w": 1,
+"w": 600,
 "fams": [
 "IncreasedAccuracy"
 ],
@@ -1362,7 +1362,7 @@
 "name": "Ranger's",
 "lvl": 67,
 "side": "P",
-"w": 1,
+"w": 300,
 "fams": [
 "IncreasedAccuracy"
 ],
@@ -1373,7 +1373,7 @@
 "name": "Amazon's",
 "lvl": 76,
 "side": "P",
-"w": 1,
+"w": 200,
 "fams": [
 "IncreasedAccuracy"
 ],
@@ -1384,7 +1384,7 @@
 "name": "of Menace",
 "lvl": 1,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "CriticalStrikeChanceIncrease"
 ],
@@ -1395,7 +1395,7 @@
 "name": "of Havoc",
 "lvl": 20,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "CriticalStrikeChanceIncrease"
 ],
@@ -1406,7 +1406,7 @@
 "name": "of Disaster",
 "lvl": 30,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "CriticalStrikeChanceIncrease"
 ],
@@ -1417,7 +1417,7 @@
 "name": "of Calamity",
 "lvl": 44,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "CriticalStrikeChanceIncrease"
 ],
@@ -1428,7 +1428,7 @@
 "name": "of Ruin",
 "lvl": 59,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "CriticalStrikeChanceIncrease"
 ],
@@ -1439,7 +1439,7 @@
 "name": "of Unmaking",
 "lvl": 73,
 "side": "S",
-"w": 1,
+"w": 250,
 "fams": [
 "CriticalStrikeChanceIncrease"
 ],
@@ -1450,7 +1450,7 @@
 "name": "of Ire",
 "lvl": 8,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "CriticalStrikeMultiplier"
 ],
@@ -1461,7 +1461,7 @@
 "name": "of Anger",
 "lvl": 21,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "CriticalStrikeMultiplier"
 ],
@@ -1472,7 +1472,7 @@
 "name": "of Rage",
 "lvl": 30,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "CriticalStrikeMultiplier"
 ],
@@ -1483,7 +1483,7 @@
 "name": "of Fury",
 "lvl": 44,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "CriticalStrikeMultiplier"
 ],
@@ -1494,7 +1494,7 @@
 "name": "of Ferocity",
 "lvl": 59,
 "side": "S",
-"w": 1,
+"w": 250,
 "fams": [
 "CriticalStrikeMultiplier"
 ],
@@ -1505,7 +1505,7 @@
 "name": "of Destruction",
 "lvl": 73,
 "side": "S",
-"w": 1,
+"w": 125,
 "fams": [
 "CriticalStrikeMultiplier"
 ],
@@ -1516,7 +1516,7 @@
 "name": "of Shining",
 "lvl": 8,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LightRadiusAndAccuracy"
 ],
@@ -1527,7 +1527,7 @@
 "name": "of Light",
 "lvl": 15,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LightRadiusAndAccuracy"
 ],
@@ -1538,7 +1538,7 @@
 "name": "of Radiance",
 "lvl": 30,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "LightRadiusAndAccuracy"
 ],
@@ -1549,7 +1549,7 @@
 "name": "of the Pugilist",
 "lvl": 5,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "StunDamageIncrease"
 ],
@@ -1560,7 +1560,7 @@
 "name": "of the Brawler",
 "lvl": 20,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "StunDamageIncrease"
 ],
@@ -1571,7 +1571,7 @@
 "name": "of the Boxer",
 "lvl": 30,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "StunDamageIncrease"
 ],
@@ -1582,7 +1582,7 @@
 "name": "of the Combatant",
 "lvl": 44,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "StunDamageIncrease"
 ],
@@ -1593,7 +1593,7 @@
 "name": "of the Gladiator",
 "lvl": 58,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "StunDamageIncrease"
 ],
@@ -1604,7 +1604,7 @@
 "name": "of the Champion",
 "lvl": 74,
 "side": "S",
-"w": 1,
+"w": 1000,
 "fams": [
 "StunDamageIncrease"
 ],
@@ -1615,7 +1615,7 @@
 "name": "Catalysing",
 "lvl": 4,
 "side": "P",
-"w": 1,
+"w": 500,
 "fams": [
 "IncreasedWeaponElementalDamagePercent"
 ],
@@ -1626,7 +1626,7 @@
 "name": "Infusing",
 "lvl": 16,
 "side": "P",
-"w": 1,
+"w": 500,
 "fams": [
 "IncreasedWeaponElementalDamagePercent"
 ],
@@ -1637,7 +1637,7 @@
 "name": "Empowering",
 "lvl": 33,
 "side": "P",
-"w": 1,
+"w": 500,
 "fams": [
 "IncreasedWeaponElementalDamagePercent"
 ],
@@ -1648,7 +1648,7 @@
 "name": "Unleashed",
 "lvl": 46,
 "side": "P",
-"w": 1,
+"w": 500,
 "fams": [
 "IncreasedWeaponElementalDamagePercent"
 ],
@@ -1659,7 +1659,7 @@
 "name": "Overpowering",
 "lvl": 60,
 "side": "P",
-"w": 1,
+"w": 500,
 "fams": [
 "IncreasedWeaponElementalDamagePercent"
 ],
@@ -1670,7 +1670,7 @@
 "name": "Devastating",
 "lvl": 81,
 "side": "P",
-"w": 1,
+"w": 500,
 "fams": [
 "IncreasedWeaponElementalDamagePercent"
 ],
@@ -1681,7 +1681,7 @@
 "name": "of Slow Demise",
 "lvl": 55,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "AilmentEffect"
 ],
@@ -1692,7 +1692,7 @@
 "name": "of Degeneration",
 "lvl": 70,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "AilmentEffect"
 ],
@@ -1703,7 +1703,7 @@
 "name": "of Nightfall",
 "lvl": 55,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "AdditionalShadeLimit"
 ],
@@ -1714,7 +1714,7 @@
 "name": "of Dusk",
 "lvl": 50,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "MaximumDarkness"
 ],
@@ -1725,7 +1725,7 @@
 "name": "of the Eclipse",
 "lvl": 75,
 "side": "S",
-"w": 1,
+"w": 500,
 "fams": [
 "MaximumDarkness"
 ],
@@ -2276,6 +2276,20 @@
 ],
 "text": "Mark of the Abyssal Lord",
 "req": 0,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Bloodbound Essence",
+"slug": "Bloodbound_Essence",
+"id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+"lvl": 63,
+"side": "S",
+"fams": [
+"CorruptedBloodFromAmbush"
+],
+"text": "Critical Hits with this weapon inflicts Corrupted Blood onHit equal to (21—27)% of Damage Dealt",
+"req": 50,
 "removes": true,
 "alloy": false
 },

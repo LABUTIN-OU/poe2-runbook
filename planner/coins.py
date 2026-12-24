@@ -211,6 +211,18 @@ def title_parts(text):
     return (m.group('ru'), m.group('en')) if m and m.group('ru') else (text or '', text or '')
 
 
+def goal_now(cat, g):
+    """Цель-монета словами этой версии игры: семейство суффикса — нынешнее (gamedata.family_now), название — как монету
+    зовёт клиент теперь («Stone Skin» до 1.0.1 — «Каменная кожа (Stone Skin)»). Название, записанное своими словами,
+    остаётся; менять нечего — та же цель."""
+    import gamedata
+    fam = gamedata.family_now(cat, g.get('fam'))
+    if not goal_family(cat, fam):
+        return g
+    now = title(cat, fam) if title_parts(g.get('title'))[1] == name(cat, fam, 'en') else g.get('title')
+    return g if (fam, now) == (g.get('fam'), g.get('title')) else dict(g, fam=fam, title=now)
+
+
 def level(cat, fam):
     """С какого уровня предмета монета с этим суффиксом бывает вообще — уровень её первой ступени (у 18 суффиксов 1.0.0.5
     это 75–79: catalog/build.py, coin_families); нет семейства — None."""

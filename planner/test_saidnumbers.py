@@ -43,11 +43,12 @@ OLD = {
 NEW = dict(OLD, **{
     'BeltFlaskChargeGeneration1': [0.3, 0.35], 'BeltFlaskChargeGeneration5': [0.57, 0.62],
     'FlaskFillChargesPerMinute3': [0.25, 0.25],
-    'AssassinCoinWeaponMasteryDetermination2': [1, 1], 'AssassinCoinSundertheFlesh1': [1.5, 3],
-    'AssassinCoinVitalitySiphon1': [5, 7.5], 'AssassinCoinNavirasOasis1': [1, 1],
+    # 1.0.1 подняла числа монет: было 1.5–3, 5–7.5 и 0.3
+    'AssassinCoinWeaponMasteryDetermination2': [1, 1], 'AssassinCoinSundertheFlesh1': [2.5, 3.5],
+    'AssassinCoinVitalitySiphon1': [7, 8], 'AssassinCoinNavirasOasis1': [1, 1],
     'AssassinCoinTheFourthTeachingBaseRechargeTime1': [0.3, 0.3],
-    # 20 в минуту — 0.333… в секунду: игра пишет один знак (обработчик per_minute_to_per_second), «0.3%»
-    'AssassinCoinSoullessFormManaRecoveryBasedOnLife1': [0.3, 0.3],
+    # 30 в минуту — 0.5 в секунду (обработчик per_minute_to_per_second); до 1.0.1 — 20 в минуту, «0.3%»
+    'AssassinCoinSoullessFormManaRecoveryBasedOnLife1': [0.5, 0.5],
 })
 
 

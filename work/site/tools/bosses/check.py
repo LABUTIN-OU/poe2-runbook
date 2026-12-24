@@ -241,9 +241,11 @@ def check_maps(project, sec, code, base, bad):
         _, brows = page_rows(path)
         want = sum(1 for r in sec.maps['maps'] if bm['id'] in r['biomes'])
         if table is not None:
-            # карты биома в таблице игры среди карт страницы (башни по биомам — одна строка: у каждой зоны свой биом)
-            codes = {c for r in sec.maps['maps'] if r['kind'] != 'offatlas' for c in r['codes']}
-            in_table = sum(1 for c in codes if bm['id'] in table.get(c, []))
+            # карты биома в таблице игры среди карт страницы. Зоны одной строки — одна карта: башни (у каждой зоны свой
+            # биом) и пары зон, которые клиент назвал одинаково на всех языках (1.0.1: «Lofty Summit», «Sandspit»,
+            # «Riverhold»), — maps.py складывает их в одну строку
+            in_table = sum(1 for r in sec.maps['maps'] if r['kind'] != 'offatlas'
+                           and any(bm['id'] in table.get(c, []) for c in r['codes']))
             if in_table != want:
                 bad('7 maps', '%s: biome %s — %d rows in the data, %d maps in the game table' % (code, bm['id'], want, in_table))
         if len(brows) != want:
@@ -260,6 +262,10 @@ def check_maps(project, sec, code, base, bad):
         if not path.is_file():
             continue
         html = path.read_text(encoding='utf-8')
+        links = [htmllib.unescape(x) for x in re.findall(r'<a href="\.\./maps/#[^"]*">([^<]*)</a>', html)]
+        twice = sorted({x for x in links if links.count(x) > 1})
+        if twice:                                   # одноимённые карты в строке «Карты» — одним словом
+            bad('7 maps', '%s: %s — a map named twice: %s' % (code, slug, twice))
         dl = re.search(r'<dl class="facts boss-bio">(.*?)</dl>', html, re.S)
         if not dl:
             bad('7 maps', '%s: %s — no row «%s»' % (code, slug, label_bio))
@@ -460,9 +466,10 @@ def check_page(sec, code, slug, html, bad):
         m = re.search(r'<div class="row"><dt class="k">%s</dt><dd class="v">(.*?)</dd></div>' % re.escape(
             htmllib.escape(sec.w(code, key))), html, re.S)
         return m.group(1) if m else None
-    # «Версии»: другие страницы связки по её порядку
+    # «Версии»: другие страницы связки по её порядку, потом связок того же тела с другим видом
     model = sec.bundles['models'].get(sec.bundles['pages'].get(slug)) or {}
-    want = [s for s in model.get('pages') or () if s != slug and sec.bosses.get(s, {}).get('page')]
+    same = list(model.get('pages') or ()) + [s for n in model.get('kin') or () for s in sec.bundles['models'][n]['pages']]
+    want = [s for s in same if s != slug and sec.bosses.get(s, {}).get('page')]
     got = row('versions')
     links = re.findall(r'<a class="map-boss[^"]*" href="\.\./([^/"]+)/">', got or '')
     if links != want:
@@ -494,12 +501,15 @@ def check_page(sec, code, slug, html, bad):
         if 'hc-frame' in html or 'media-src' in csp:
             bad('9 page', '%s: %s — frames or a media source, and the page has no loops' % (code, slug))
         return
-    base = '%s%s/%s/' % (sec.clips, ix['game'], ix['bundle'])
+    base = P.clips_base(sec.clips, ix)
     origin = re.match(r'https?://[^/]+', sec.clips).group(0)
     if 'media-src %s' % origin not in csp or origin not in re.search(r'img-src ([^;]*)', csp).group(1):
         bad('9 page', '%s: %s — the policy does not allow %s: %s' % (code, slug, origin, csp))
-    if '<div class="hc-grid loops">' not in html:
-        bad('9 page', '%s: %s — the grid of a page with loops is not marked «loops»' % (code, slug))
+    if '<div class="hc-grid loops%s">' % (' one' if P.unnamed(ix) else '') not in html:
+        bad('9 page', '%s: %s — the grid of a page with loops is not marked «loops»%s' % (
+            code, slug, ' «one»' if P.unnamed(ix) else ''))
+    if P.unnamed(ix) and re.search(r'<p class="hc-cap">[^<]', html.replace('<p class="hc-cap"></p>', '')):
+        bad('9 page', '%s: %s — the only stance has no name, and a card names it' % (code, slug))
     for cid, card in cards:
         key = cid.split('-', 1)[1]
         hit = ix['hits'].get(key) or {}

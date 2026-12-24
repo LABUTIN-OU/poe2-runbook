@@ -368,6 +368,73 @@ class EstimateTest(unittest.TestCase):
         self.assertEqual(pd.line_shape('Flasks gain (0.3—0.35) charges per Second'), 'Flasks gain # charges per Second')
 
 
+class EssenceIdsTest(unittest.TestCase):
+    """С 1.0.1 (24.12.2026) страница не пишет у сущностей Code — id свойства игры: его даёт таблица игры."""
+
+    @staticmethod
+    def mod(side, lvl, *groups):
+        return {'generation_type': side, 'required_level': lvl, 'groups': list(groups)}
+
+    TABLE = {'EssenceTargetItemCategories': [{'Id': 'Rings', 'ItemClasses': ['Ring', 'Amulet']}, {'Id': 'Body', 'ItemClasses': ['Body Armour']}],
+             'Essences': [{'BaseItemType': {'Name': 'Lesser Essence of the Infinite', 'Tags': []}, 'Tier': 0},
+                          {'BaseItemType': {'Name': 'Essence of the Abyss', 'Tags': []}, 'Tier': 1}],
+             'EssenceMods': [{'Essence': 0, 'TargetItemCategory': 0, 'Mod': None, 'OutcomeMods': ['Str2', 'Dex2', 'Int2']},
+                             {'Essence': 0, 'TargetItemCategory': 1, 'Mod': 'Str3', 'OutcomeMods': []},
+                             {'Essence': 1, 'TargetItemCategory': 0, 'Mod': None, 'OutcomeMods': ['AbyssP', 'AbyssS']}]}
+
+    def rows(self, *rows):
+        return [{'essence': e, 'side': sd, 'lvl': lvl, 'fams': fams, 'id': mid} for e, sd, lvl, fams, mid in rows]
+
+    def test_ids_from_the_game_table(self):
+        m = self.mod
+        mods = {'Str2': m('suffix', 11, 'Strength'), 'Dex2': m('suffix', 11, 'Dexterity'), 'Int2': m('suffix', 11, 'Intelligence'),
+                'Str3': m('suffix', 22, 'Strength'), 'AbyssP': m('prefix', 1, 'Abyss'), 'AbyssS': m('suffix', 1, 'Abyss')}
+        table = pd.essence_mods(self.TABLE)
+        self.assertEqual(table[('Lesser Essence of the Infinite', 'Amulet')], ['Str2', 'Dex2', 'Int2'])
+        inf, abyss = 'Lesser Essence of the Infinite', 'Essence of the Abyss'
+        rows = self.rows((inf, 'S', 11, ['Dexterity'], None), (inf, 'S', 11, ['Strength'], None), (abyss, 'P', 1, ['Abyss'], None),
+                         (abyss, 'S', 1, ['Abyss'], None), (inf, 'S', 11, ['Intelligence'], 'FromThePage'), (inf, 'S', 12, ['Strength'], None))
+        self.assertEqual(pd.essence_ids(rows, 'Ring', mods, table), 4)
+        # исход — по группе, сторона и уровень — свои; id со страницы не трогается; уровня нет в таблице — id нет
+        self.assertEqual([r['id'] for r in rows], ['Dex2', 'Str2', 'AbyssP', 'AbyssS', 'FromThePage', None])
+        self.assertEqual(pd.essence_ids(self.rows((inf, 'S', 11, ['Strength'], None)), 'Body Armour', mods, table), 0)
+
+    def test_outcomes_of_one_group_go_in_the_order_of_the_table(self):
+        """«Lesser Essence of Enhancement»: шесть исходов одной группы — страница пишет их в порядке таблицы игры."""
+        m = self.mod
+        mods = {i: m('prefix', 16, 'DefencesPercent') for i in ('Armour2', 'Evasion2', 'Shield2')}
+        table = {('Enhancement', 'Body Armour'): ['Armour2', 'Evasion2', 'Shield2']}
+        rows = self.rows(*[('Enhancement', 'P', 16, ['DefencesPercent'], None)] * 3)
+        self.assertEqual(pd.essence_ids(rows, 'Body Armour', mods, table), 3)
+        self.assertEqual([r['id'] for r in rows], ['Armour2', 'Evasion2', 'Shield2'])
+        rows = self.rows(*[('Enhancement', 'P', 16, ['DefencesPercent'], None)] * 2)      # строк не столько, сколько исходов
+        self.assertEqual((pd.essence_ids(rows, 'Body Armour', mods, table), [r['id'] for r in rows]), (0, [None, None]))
+
+    def test_no_table_no_ids(self):
+        self.assertEqual(pd.essence_mods(None), {})
+        rows = self.rows(('X', 'P', 1, [], None))
+        self.assertEqual((pd.essence_ids(rows, 'Ring', {}, {}), rows[0]['id']), (0, None))
+
+
+class InOrderTest(unittest.TestCase):
+    def test_ranges_go_from_the_smaller_number(self):
+        """С 1.0.1 poe2db пишет «уменьшение» от большего к меньшему — выжимка держит прежний порядок, порядок игры."""
+        self.assertEqual(pd.in_order('(20—10)% reduced Cast Speed'), '(10—20)% reduced Cast Speed')
+        self.assertEqual(pd.in_order('(13—-13)% reduced Skill Effect Duration'), '(-13—13)% reduced Skill Effect Duration')
+        for same in ('(10—20)% reduced Cast Speed', '(-300—-200) to Accuracy Rating', 'Adds (3—5) to (8—9) Fire Damage', '+5 to Strength',
+                     '(0.3—0.35) charges', ''):
+            self.assertEqual(pd.in_order(same), same)
+
+    def test_the_page_line_is_read_in_order(self):
+        page = json.loads(json.dumps(FIXTURE['page']))
+        turned = '<span class="mod-value">(20<span class="ndash">—</span>10)</span>% reduced Attribute Requirements'
+        for part in ('normal', 'essence', 'desecrated'):
+            page[part][0]['str'] = turned
+        rec, _ = pd.digest('Wands', '<script>new ModsView(' + json.dumps(page, ensure_ascii=False) + ');</script>')
+        self.assertEqual([rec[part][0]['text'] for part in ('normal', 'essence', 'desecrated')],
+                         ['(10—20)% reduced Attribute Requirements'] * 3)
+
+
 class GameTextTest(unittest.TestCase):
     """GameText — пишет ли игра о свойстве то же, что строка страницы: те же слова и те же числа."""
 

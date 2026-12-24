@@ -151,12 +151,15 @@ class Game:
                     table.setdefault(one, local)
             self.local_unique[lang] = table
 
-    def base_name(self, lang, english):
+    def base_name(self, lang, english, key=None):
         """Название предмета на языке клиента: слой каталога (базы оружия, брони, украшений), иначе пакет названий
-        (валюта, обереги, флаконы, плитки, реликвии); нет ни там, ни там — клиент пишет по-английски."""
+        (валюта, обереги, флаконы, плитки, реликвии); нет ни там, ни там — клиент пишет по-английски. key — запись базы:
+        у записей с одним английским названием имя бывает своё («Скипетр святыни» под «Дланью Спящего» и «Храмовый
+        скипетр», который падает, — basesOther слоя), и на предмете стоит имя его записи."""
         if lang == 'en':
             return english
-        return (self.layer[lang].get('bases') or {}).get(english) or self.pack[lang].get(english) or english
+        own = next((x for x, ids in ((self.layer[lang].get('basesOther') or {}).get(english) or {}).items() if key in ids), None)
+        return own or (self.layer[lang].get('bases') or {}).get(english) or self.pack[lang].get(english) or english
 
     def name(self, lang, english):
         """Название игры на языке: пакет названий каталога, для английского — как есть."""
@@ -223,13 +226,14 @@ class Names:
         return ((self.known.get(english) or {}).get('names') or {}).get(lang)
 
     def unlisted(self, wiki):
-        """Уникальные из вкладки тайника игры, которых в таблице вики нет ни одной строкой (даже убранной)."""
+        """Уникальные из вкладки тайника игры или только с карточкой poe2db (card), которых в таблице вики нет ни одной
+        строкой (даже убранной)."""
         listed = {self.of(w['en']) for w in wiki}
-        return [english for english, rec in self.known.items() if rec['stash'] and english not in listed]
+        return [english for english, rec in self.known.items() if (rec['stash'] or rec.get('card')) and english not in listed]
 
 
 HIDDEN = re.compile(r'[(]Hidden[)]|^local ')
-RANDOM = re.compile(r'\[[^\]]*\]|^Random [0-9]')
+RANDOM = re.compile(r'\[[^\]]*\]|^Random [0-9]|(?<![A-Za-z])Passive Skill(?![A-Za-z])')
 
 
 def broken(text, pattern, glue=' ', joined=()):
@@ -275,7 +279,8 @@ def split_lines(card, en_card=None, glue=' ', marks=()):
     """Строки карточки: [свойства самой базы], [что добавляет уникальный], есть ли случайные свойства.
     Умение без уровня в строке даёт база («Дарует умение: Перелив энергии»), с уровнем — сам уникальный.
     Служебные строки poe2db — не текст игры — не берутся: «(Hidden)» молча, а заглушка случайного свойства
-    («[Custom Desecrated prefix]», «Random 3 Unique Ring Modifiers») оставляет отметку: часть свойств случайна.
+    («[Custom Desecrated prefix]», «Random 3 Unique Ring Modifiers», «Allocates Passive Skill» — на всех языках
+    по-английски на месте случайного узла дерева) оставляет отметку: часть свойств случайна.
     Отметка «Осквернено» — последняя строка предмета."""
     own, lines, random = [], [], False
     like = en_card if en_card and len(en_card['implicit']) == len(card['implicit']) and len(en_card['lines']) == len(card['lines']) else None
@@ -433,7 +438,7 @@ def main():
             continue
         key = base['key']
         if way != 'source':
-            record = bases.setdefault(key, {'en': base['en'], 'name': {l: game.base_name(l, base['en']) for l in LANGS}, 'cls': base['cls'],
+            record = bases.setdefault(key, {'en': base['en'], 'name': {l: game.base_name(l, base['en'], key) for l in LANGS}, 'cls': base['cls'],
                                             'kind': KIND_OF[base['cls']], 'level': base['level'], 'white': base['white'],
                                             'icon': base['icon'], 'own': {}})
             if base['icon'] and base['art']:
@@ -453,7 +458,7 @@ def main():
         if icon and art:
             need_pics[icon] = art                           # у какой картинки какой путь в игре: по нему её качает fetch.py
         uniques.append({'en': game_name, 'slug': slug(game_name), 'name': local, 'icon': icon, 'base': key, 'base_en': base['en'],
-                        'base_name': {l: game.base_name(l, base['en']) if base['en'] else '' for l in LANGS}, 'cls': base['cls'],
+                        'base_name': {l: game.base_name(l, base['en'], key) if base['en'] else '' for l in LANGS}, 'cls': base['cls'],
                         'kind': KIND_OF[kind_cls], 'rank': CLASS_RANK[kind_cls], 'way': way, 'source': source, 'level': row['level'],
                         'random': random, 'lines': lines, **({'wiki': name} if name != game_name and name not in unlisted else {})})
     for record in bases.values():

@@ -13,6 +13,7 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import basepick  # noqa: E402
 import buildcheck  # noqa: E402
 import core  # noqa: E402
 import gamedata  # noqa: E402
@@ -92,10 +93,12 @@ class ItemSkillTest(unittest.TestCase):
         # скипетров, что дают умение сами: в 1.0 — 7 (было 8: Pious Sceptre стал Chronal Sceptre с Transience — таблицы
         # игры 1.0.0.2, work/dat/reports/items-1.0.md)
         self.assertEqual(len(sk['grantBases']), 7)
-        self.assertEqual(sk['grantTitles'][0], 'Гремящий скипетр (Rattling Sceptre)')
+        # узнаёт программа все семь, а игроку называет одну: остальных шести в игре не найти (признак drop каталога, 2026-12-24)
+        self.assertEqual([n for n in sk['grantBases'] if any(basepick.real(b) for _at, b in basepick.rows(self.cat, n))], ['Rattling Sceptre'])
         # и уникальные скипетры, которые его дают (карточки poe2db, их заметка 2026-12-16), — после баз
         self.assertEqual(sk['grantUniques'], ['Hand of Weeping Black', 'The Dark Defiler'])
-        self.assertEqual(sk['grantTitles'][7:], ['Рука Чёрного Плача (Hand of Weeping Black)', 'Тёмный осквернитель (The Dark Defiler)'])
+        self.assertEqual(sk['grantTitles'], ['Гремящий скипетр (Rattling Sceptre)', 'Рука Чёрного Плача (Hand of Weeping Black)',
+                                             'Тёмный осквернитель (The Dark Defiler)'])
         # умение с камнем — не такое
         raw = gamedata.with_facts(self.cat, {'steps': STEPS, 'goals': [{'id': 'x', 'kind': 'skill', 'title': 'Искра (Spark)'}]})
         self.assertNotIn('fromItem', raw['goals'][0])
@@ -215,6 +218,20 @@ class ItemSkillTest(unittest.TestCase):
         row = next(r for r in v['holders'] if r['id'] == 'skill:' + gid)
         return [('o' if c['open'] else 'x') + str(c['n']) + {'close': '<', 'open': '+'}.get(c['click'], '')
                 + ((':%s' % c['skill']) if c.get('skill') else '') for c in row['socks']['cols']]
+
+    def test_item_worn_before_its_step_gives_its_skill_at_once(self):
+        """Скипетр надет раньше плана — его умение в ходу сразу, с гнёздами; снят — снова ждёт своего шага."""
+        plan = self.plan()
+        sup = lambda row: next(p for p in row['parts'] if p['key'] == 'sup')['have']     # noqa: E731
+        v = self.view(plan, zones=1, worn={'offhand/': {'item': self.item(RATTLING), 'at': 200}}, marks=[('sup', 2, 250)])
+        self.assertEqual((v['step']['id'], v['stash']), ('start', []))
+        self.assertEqual(self.socks(v), ['o1', 'o2', 'x3+', 'x4+', 'x5+'])
+        row = next(r for r in v['holders'] if r['id'] == 'skill:sk')
+        self.assertEqual((row['base']['have']['itemLevel'], sup(row)['id']), (9, 'sup'))
+        # отметка рукой умения предмету не замена
+        v = self.view(plan, zones=1, marks=[('sk', 2, 150)])
+        self.assertEqual([r['id'] for st in v['stash'] for r in st['rows']], ['skill:sk'])
+        self.assertFalse([r for r in v['holders'] if r['id'] == 'skill:sk'])
 
     def test_item_skill_sockets_follow_its_level_and_the_item(self):
         """«логика следовала игре»: гнёзда умения предмета сразу — по уровню умения (таблица игры GrantedSkillSocketNumbers:

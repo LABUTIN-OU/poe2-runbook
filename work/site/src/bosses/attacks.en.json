@@ -592,7 +592,7 @@
  "BatDamage": "Bats",
  "Sparknado": "Sparknado",
  "ClusterBurst": "Cluster Burst",
- "LightStrike": "Light Strike",
+ "LightStrike": "Lightning Strike",
  "MastodonNecroMeteor": "Comet",
  "ExplodingBall": "Exploding Ball",
  "CyborgDoubleSlam": "Double Slam",
@@ -881,5 +881,7 @@
  "WallingSlam": "Walling Slam",
  "WhirlingBlade": "Whirling Blade",
  "WindowShardStorm": "Glass Shard Storm",
- "WorldSplitter": "World Splitter"
+ "WorldSplitter": "World Splitter",
+ "LavaSlam": "Lava Slam",
+ "ProjNova": "Projectile Nova"
 }

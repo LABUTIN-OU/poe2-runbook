@@ -104,6 +104,8 @@
 .page .hc-cap{min-height:26px;max-width:none;margin:0;padding:6px 14px 0;color:var(--muted);font-size:13px;line-height:20px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-cap .mv-cur{color:var(--ink);font-weight:600}
+/* стойка у босса одна и имени у неё нет: строки стоек нет ни у одной карточки страницы */
+.page .hc-grid.one .hc-cap{min-height:0;padding:0}
 .page .hc-name{margin:0;padding:13px 14px 0;font-size:19px;line-height:1.25;letter-spacing:-.01em}
 .page .hc-grid:not(.loops) .hc-name{padding-top:14px}
 /* строка под именем — есть всегда: значки типа урона слева (слово — при наведении), перезарядка справа */
@@ -127,6 +129,7 @@
 .hc-def li.off{border-color:rgba(255,255,255,.07);color:var(--faint);text-decoration:line-through;
   text-decoration-color:rgba(255,255,255,.35)}
 .hc-def li.off .x{color:#e1463c}
+.hc-def li.ask{border-style:dashed;color:var(--muted)}
 .page .hc-yes,.page .hc-hear,.page .hc-lead{display:flex;align-items:flex-start;gap:7px;max-width:none;margin:0;
   padding:9px 14px 0;font-size:14px;line-height:1.4}
 .hc-yes .ic,.hc-hear .ic{margin-top:2px}

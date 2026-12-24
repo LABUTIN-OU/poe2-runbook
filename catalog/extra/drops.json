@@ -3,7 +3,7 @@
  "src": "poe2wiki, таблица Cargo «items» (поля metadata_id, drop_enabled, is_drop_restricted; rarity_id=\"normal\"): 915 записей, после снятия дублей — 904; сняты ведущей сессией крафта через браузер программы",
  "date": "2026-12-03",
  "game": "0.5.5.10",
- "note": "Падает ли база обычным предметом. В файлах игры такого признака нет (проверка ведущей 03.12.2026: BaseItemTypes, метки баз, таблицы, что называют базы) — источник вики. Ключ — путь базы в данных игры без «Metadata/Items/» (как в bases.json). n — падает обычным предметом; r — только особым путём (вики: «Drop restricted»); d — не падает (вики: «Drop disabled»: база только уникальных предметов или не выпущена). Базы, которой здесь нет, вики не знает: она не выпущена — считается, что не падает. catalog/build.py пишет признак базе полем drop (нет записи — «-»); что искать — только базы с n (planner/craftdesk.py, Desk.searchable). На каждую версию игры таблицу перечитывают (порядок дня выхода версии — catalog/refresh.py); game — версия игры, под которую она снята. Блок more — признаки баз, которых в таблице вики нет, из другого источника (свой src и date у каждого блока); при пересъёмке таблицы вики блок more переносят как есть, на новую версию игры перечитывают его источник.",
+ "note": "Падает ли база обычным предметом. В файлах игры такого признака нет (проверка ведущей 03.12.2026: BaseItemTypes, метки баз, таблицы, что называют базы) — источник вики. Ключ — путь базы в данных игры без «Metadata/Items/» (как в bases.json). n — падает обычным предметом; r — только особым путём (вики: «Drop restricted»); d — не падает (вики: «Drop disabled»: база только уникальных предметов или не выпущена). Базы, которой здесь нет, источники не знают. catalog/build.py пишет признак базе полем drop (нет записи — «-») и сам ставит d тому, что игра называет негодным: заготовке «[DNT] …», награде гонки (метка demigods или путь «…Demigod»), базе уникального предмета (путь «…Unique<N>») и сделанной рунами из базы с d. Что искать — только базы с n (planner/craftdesk.py, Desk.searchable); базы с d программа не предлагает и не считает (planner/basepick.py, real). На каждую версию игры таблицу перечитывают (порядок дня выхода версии — catalog/refresh.py); game — версия игры, под которую она снята. Блок more — признаки баз, которых в таблице вики нет, из другого источника (свой src и date у каждого блока); при пересъёмке таблицы вики блок more переносят как есть, на новую версию игры перечитывают его источник. Блоки post и fix — правки признака поверх таблицы вики: flags уже исправлены, а в set — что было, что стало и почему.",
  "flags": {
   "Amulets/FourAmulet1": "n",
   "Amulets/FourAmulet10": "n",
@@ -35,7 +35,7 @@
   "Armours/BodyArmours/FourBodyDex12": "n",
   "Armours/BodyArmours/FourBodyDex13": "n",
   "Armours/BodyArmours/FourBodyDex14": "n",
-  "Armours/BodyArmours/FourBodyDex15": "d",
+  "Armours/BodyArmours/FourBodyDex15": "n",
   "Armours/BodyArmours/FourBodyDex2": "n",
   "Armours/BodyArmours/FourBodyDex2Cruel": "d",
   "Armours/BodyArmours/FourBodyDex3": "n",
@@ -58,7 +58,7 @@
   "Armours/BodyArmours/FourBodyDexInt11": "n",
   "Armours/BodyArmours/FourBodyDexInt12": "n",
   "Armours/BodyArmours/FourBodyDexInt13": "n",
-  "Armours/BodyArmours/FourBodyDexInt1Cruel": "n",
+  "Armours/BodyArmours/FourBodyDexInt1Cruel": "d",
   "Armours/BodyArmours/FourBodyDexInt2": "n",
   "Armours/BodyArmours/FourBodyDexInt2Cruel": "d",
   "Armours/BodyArmours/FourBodyDexInt2Endgame": "n",
@@ -73,6 +73,7 @@
   "Armours/BodyArmours/FourBodyDexInt6Cruel": "d",
   "Armours/BodyArmours/FourBodyDexInt6Endgame": "n",
   "Armours/BodyArmours/FourBodyDexInt7": "n",
+  "Armours/BodyArmours/FourBodyDexInt8": "n",
   "Armours/BodyArmours/FourBodyDexInt8Endgame": "n",
   "Armours/BodyArmours/FourBodyDexInt9": "n",
   "Armours/BodyArmours/FourBodyDexIntUnique1": "d",
@@ -80,7 +81,7 @@
   "Armours/BodyArmours/FourBodyInt10": "n",
   "Armours/BodyArmours/FourBodyInt10Endgame": "n",
   "Armours/BodyArmours/FourBodyInt11": "n",
-  "Armours/BodyArmours/FourBodyInt12": "d",
+  "Armours/BodyArmours/FourBodyInt12": "n",
   "Armours/BodyArmours/FourBodyInt13": "n",
   "Armours/BodyArmours/FourBodyInt14": "n",
   "Armours/BodyArmours/FourBodyInt15": "n",
@@ -390,7 +391,7 @@
   "Armours/Helmets/FourHelmetDemigod": "d",
   "Armours/Helmets/FourHelmetDex1": "n",
   "Armours/Helmets/FourHelmetDex10": "n",
-  "Armours/Helmets/FourHelmetDex11": "d",
+  "Armours/Helmets/FourHelmetDex11": "n",
   "Armours/Helmets/FourHelmetDex1Cruel": "d",
   "Armours/Helmets/FourHelmetDex2": "n",
   "Armours/Helmets/FourHelmetDex2Cruel": "d",
@@ -682,28 +683,28 @@
   "Weapons/OneHandWeapons/Daggers/FourDagger8Endgame": "n",
   "Weapons/OneHandWeapons/Daggers/FourDagger9": "n",
   "Weapons/OneHandWeapons/Daggers/FourDagger9Endgame": "n",
-  "Weapons/OneHandWeapons/Flails/FourFlail1": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail10": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail11": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail12": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail13": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail2": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail3": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail4": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail5": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail6": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail7": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail8": "r",
-  "Weapons/OneHandWeapons/Flails/FourFlail9": "r",
+  "Weapons/OneHandWeapons/Flails/FourFlail1": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail10": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail11": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail12": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail13": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail2": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail3": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail4": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail5": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail6": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail7": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail8": "d",
+  "Weapons/OneHandWeapons/Flails/FourFlail9": "d",
   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe1": "d",
   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe10": "d",
   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe11": "d",
   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe12": "d",
-  "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe13": "r",
+  "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe13": "d",
   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe2": "d",
   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe3": "d",
   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe4": "d",
-  "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe5": "r",
+  "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe5": "d",
   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe6": "d",
   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe7": "d",
   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe8": "d",
@@ -738,7 +739,7 @@
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear1": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear10": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear10Endgame": "n",
-  "Weapons/OneHandWeapons/OneHandSpears/FourSpear11": "d",
+  "Weapons/OneHandWeapons/OneHandSpears/FourSpear11": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear12": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear12Endgame": "n",
   "Weapons/OneHandWeapons/OneHandSpears/FourSpear13": "n",
@@ -788,17 +789,27 @@
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword8": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword9": "n",
   "Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword9Endgame": "n",
+  "Weapons/OneHandWeapons/OneHandSwords/StormBladeOneHand": "d",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre1": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre10": "n",
+  "Weapons/OneHandWeapons/Sceptres/FourSceptre11": "d",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre12": "n",
+  "Weapons/OneHandWeapons/Sceptres/FourSceptre13": "d",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre2": "n",
+  "Weapons/OneHandWeapons/Sceptres/FourSceptre3": "d",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre4": "n",
+  "Weapons/OneHandWeapons/Sceptres/FourSceptre5": "d",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre6a": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre6b": "n",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre6c": "n",
+  "Weapons/OneHandWeapons/Sceptres/FourSceptre7": "d",
   "Weapons/OneHandWeapons/Sceptres/FourSceptre8": "n",
+  "Weapons/OneHandWeapons/Sceptres/FourSceptre9": "d",
   "Weapons/OneHandWeapons/Sceptres/FourSceptreUnique1": "d",
   "Weapons/OneHandWeapons/Wands/FourWand1": "n",
+  "Weapons/OneHandWeapons/Wands/FourWand10": "d",
+  "Weapons/OneHandWeapons/Wands/FourWand11": "d",
+  "Weapons/OneHandWeapons/Wands/FourWand12": "d",
   "Weapons/OneHandWeapons/Wands/FourWand13": "n",
   "Weapons/OneHandWeapons/Wands/FourWand2": "n",
   "Weapons/OneHandWeapons/Wands/FourWand3": "n",
@@ -811,6 +822,7 @@
   "Weapons/OneHandWeapons/Wands/FourWand9b": "n",
   "Weapons/OneHandWeapons/Wands/FourWandUnique1": "d",
   "Weapons/OneHandWeapons/Wands/FourWandUnique2": "d",
+  "Weapons/TwoHandWeapon/FishingRods/FishingRod1": "d",
   "Weapons/TwoHandWeapons/Bows/FourBow1": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow10": "n",
   "Weapons/TwoHandWeapons/Bows/FourBow10Endgame": "n",
@@ -877,7 +889,7 @@
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff11": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff11Endgame": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff12": "n",
-  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff13": "d",
+  "Weapons/TwoHandWeapons/Staves/FourQuarterstaff13": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff2": "n",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff2Cruel": "d",
   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff2Endgame": "n",
@@ -904,6 +916,7 @@
   "Weapons/TwoHandWeapons/Staves/FourStaff10": "n",
   "Weapons/TwoHandWeapons/Staves/FourStaff11": "n",
   "Weapons/TwoHandWeapons/Staves/FourStaff12": "n",
+  "Weapons/TwoHandWeapons/Staves/FourStaff13": "d",
   "Weapons/TwoHandWeapons/Staves/FourStaff14": "d",
   "Weapons/TwoHandWeapons/Staves/FourStaff2": "n",
   "Weapons/TwoHandWeapons/Staves/FourStaff3": "n",
@@ -912,6 +925,7 @@
   "Weapons/TwoHandWeapons/Staves/FourStaff6": "n",
   "Weapons/TwoHandWeapons/Staves/FourStaff7": "n",
   "Weapons/TwoHandWeapons/Staves/FourStaff8": "n",
+  "Weapons/TwoHandWeapons/Staves/FourStaff9": "d",
   "Weapons/TwoHandWeapons/Staves/FourStaffUnique1": "d",
   "Weapons/TwoHandWeapons/Staves/FourStaffUnique3": "d",
   "Weapons/TwoHandWeapons/Staves/FourStaffUnique4": "d",
@@ -963,9 +977,9 @@
   "Weapons/TwoHandWeapons/Traps/FourTrap9": "n",
   "Weapons/TwoHandWeapons/Traps/FourTrap9Endgame": "n",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe1": "d",
-  "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe10": "r",
-  "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe11": "r",
-  "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe12": "r",
+  "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe10": "d",
+  "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe11": "d",
+  "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe12": "d",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe13": "d",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe2": "d",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe3": "d",
@@ -973,7 +987,7 @@
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe5": "d",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe6": "d",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe7": "d",
-  "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe8": "r",
+  "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe8": "d",
   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe9": "d",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace1": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace10": "n",
@@ -1003,7 +1017,7 @@
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMace9": "n",
   "Weapons/TwoHandWeapons/TwoHandMaces/FourTwoHandMaceUnique1": "d",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword1": "n",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword10": "r",
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword10": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword10Endgame": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword11": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword12": "n",
@@ -1030,7 +1044,8 @@
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword9": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSwordUnique1": "n",
   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSwordUnique2": "n",
-  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSwordUnique3": "n"
+  "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSwordUnique3": "n",
+  "Weapons/TwoHandWeapons/TwoHandSwords/StormBladeTwoHand": "d"
  },
  "more": [
   {
@@ -1045,11 +1060,20 @@
     "Jewels/JewelRadiusDiamond": "r",
     "Jewels/JewelTimeless": "d"
    }
+  },
+  {
+   "src": "Заметки GGG 1.0.1 (https://pathofexile2.com/community/post/24252), раздел «Conquerors of Wraeclast Improvements»: «Added two new Amulets: Enriched Crimson Amulet, Enriched Bloodstone Amulet». Откуда они берутся, не пишут ни заметки, ни таблицы клиента 1.0.1.2.2, ни страницы poe2db.tw/us/Enriched_Crimson_Amulet и Enriched_Bloodstone_Amulet (прочитаны 2026-12-24: DropLevel 65, источника нет). Прочие амулеты лиг (Dusk, Twisted, Lament …) в таблице вики — r; так и эти: в списках баз они есть, искать их белыми программа не советует. Уточнить, когда страница появится в вики.",
+   "date": "2026-12-24",
+   "game": "1.0.1",
+   "flags": {
+    "Amulets/FourAmuletVampire1": "r",
+    "Amulets/FourAmuletVampire2": "r"
+   }
   }
  ],
  "post": {
   "src": "https://pathofexile2.com/community/post/1420 — пост GGG «Full Release Item Filter Information» от 2026-12-11T00:21:42+00:00; списки сняты 2026-12-11 10:09:34 +0200 (work/after-release/ggg-1.0-item-lists.json)",
-  "date": "2026-12-12",
+  "date": "2026-12-24",
   "game": "1.0.0",
   "note": "Правки признака на день выхода 1.0, пока вики не обновилась (work/after-release/drops_from_post.py): убранные базы — d, новые — n. set — ключ базы: [было в снимке вики («-» — записи не было), стало, название, почему]. Когда снимок вики кладут заново под новую версию игры, этот блок убирают.",
   "table": "catalog/sources/1.0.0.2/dat",
@@ -1083,6 +1107,12 @@
     "n",
     "Belted Coat",
     "появилась в игре (была «Mail Coat»)"
+   ],
+   "Armours/BodyArmours/FourBodyDex15": [
+    "d",
+    "n",
+    "Adorned Coat",
+    "есть в игре под новым названием (была «Armoured Vest»)"
    ],
    "Armours/BodyArmours/FourBodyDex6Cruel": [
     "n",
@@ -1126,6 +1156,12 @@
     "Assassin Garb",
     "появилась в игре"
    ],
+   "Armours/BodyArmours/FourBodyDexInt1Cruel": [
+    "n",
+    "d",
+    "Ascetic Garb",
+    "название теперь относится к базе основного ряда FourBodyDexInt8 (до 1.0 не падала)"
+   ],
    "Armours/BodyArmours/FourBodyDexInt4Cruel": [
     "n",
     "d",
@@ -1144,6 +1180,12 @@
     "Hawker's Jacket",
     "убрана из игры"
    ],
+   "Armours/BodyArmours/FourBodyDexInt8": [
+    "-",
+    "n",
+    "Ascetic Garb",
+    "падает вместо убранной записи FourBodyDexInt1Cruel"
+   ],
    "Armours/BodyArmours/FourBodyDexInt9": [
     "-",
     "n",
@@ -1155,6 +1197,12 @@
     "n",
     "Imperial Robe",
     "появилась в игре"
+   ],
+   "Armours/BodyArmours/FourBodyInt12": [
+    "d",
+    "n",
+    "Scholar's Raiment",
+    "есть в игре под новым названием (была «Plated Raiment»)"
    ],
    "Armours/BodyArmours/FourBodyInt13": [
     "d",
@@ -1666,6 +1714,12 @@
     "Covert Hood",
     "появилась в игре"
    ],
+   "Armours/Helmets/FourHelmetDex11": [
+    "d",
+    "n",
+    "Plumed Cap",
+    "есть в игре под новым названием (была «Armoured Cap»)"
+   ],
    "Armours/Helmets/FourHelmetDex4Cruel": [
     "n",
     "d",
@@ -2134,6 +2188,12 @@
     "Structured Hammer",
     "убрана из игры"
    ],
+   "Weapons/OneHandWeapons/OneHandSpears/FourSpear11": [
+    "d",
+    "n",
+    "Bladed Spear",
+    "есть в игре под новым названием (была «Sword Spear»)"
+   ],
    "Weapons/OneHandWeapons/OneHandSpears/FourSpear12": [
     "d",
     "n",
@@ -2446,6 +2506,12 @@
     "Graceful Quarterstaff",
     "появилась в игре"
    ],
+   "Weapons/TwoHandWeapons/Staves/FourQuarterstaff13": [
+    "d",
+    "n",
+    "Aeonic Quarterstaff",
+    "есть в игре под новым названием (была «Wyrm Quarterstaff»)"
+   ],
    "Weapons/TwoHandWeapons/Staves/FourQuarterstaff5Cruel": [
     "n",
     "d",
@@ -2674,6 +2740,12 @@
     "Corroded Longsword",
     "появилась в игре"
    ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword10": [
+    "r",
+    "n",
+    "Chieftain Sword",
+    "есть в игре под новым названием (была «Ancient Greatblade»)"
+   ],
    "Weapons/TwoHandWeapons/TwoHandSwords/FourTwoHandSword10Endgame": [
     "-",
     "n",
@@ -2835,6 +2907,212 @@
     "n",
     "Primordial Blade",
     "появилась в игре (новая запись таблицы игры)"
+   ]
+  }
+ },
+ "fix": {
+  "src": "poe2wiki, прочитано 2026-12-24 через поиск: страницы Axe и Claw (классы ещё не вышли, в игре их нет), Chain Flail (в игре нет), Splintered Flail и Icicle Flail (попадали к игрокам из-за ошибки игры); для невышедших баз — таблица вики этого файла (снимок 2026-12-03) и новые базы поста GGG 1420: ни там, ни там их нет",
+  "date": "2026-12-24",
+  "game": "1.0.1",
+  "note": "Правки, которых нет в посте GGG. set — как у блока post: ключ базы: [было, стало, название, почему]. Кладут новый снимок таблицы вики — каждую правку сверить с ним: вышел класс или база — правку убрать.",
+  "set": {
+   "Weapons/OneHandWeapons/Flails/FourFlail1": [
+    "r",
+    "d",
+    "Splintered Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail10": [
+    "r",
+    "d",
+    "Icicle Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail11": [
+    "r",
+    "d",
+    "Tearing Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail12": [
+    "r",
+    "d",
+    "Great Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail13": [
+    "r",
+    "d",
+    "Abyssal Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail2": [
+    "r",
+    "d",
+    "Chain Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail3": [
+    "r",
+    "d",
+    "Holy Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail4": [
+    "r",
+    "d",
+    "Iron Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail5": [
+    "r",
+    "d",
+    "Twin Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail6": [
+    "r",
+    "d",
+    "Slender Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail7": [
+    "r",
+    "d",
+    "Stone Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail8": [
+    "r",
+    "d",
+    "Ring Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/Flails/FourFlail9": [
+    "r",
+    "d",
+    "Guarded Flail",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe13": [
+    "r",
+    "d",
+    "Dread Hatchet",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/OneHandAxes/FourOneHandAxe5": [
+    "r",
+    "d",
+    "Bandit Hatchet",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/OneHandWeapons/OneHandSwords/StormBladeOneHand": [
+    "-",
+    "d",
+    "Energy Blade",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/OneHandWeapons/Sceptres/FourSceptre11": [
+    "-",
+    "d",
+    "Aromatic Sceptre",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/OneHandWeapons/Sceptres/FourSceptre13": [
+    "-",
+    "d",
+    "Hallowed Sceptre",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/OneHandWeapons/Sceptres/FourSceptre3": [
+    "-",
+    "d",
+    "Lupine Sceptre",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/OneHandWeapons/Sceptres/FourSceptre5": [
+    "-",
+    "d",
+    "Ochre Sceptre",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/OneHandWeapons/Sceptres/FourSceptre7": [
+    "-",
+    "d",
+    "Devouring Sceptre",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/OneHandWeapons/Sceptres/FourSceptre9": [
+    "-",
+    "d",
+    "Devotional Sceptre",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/OneHandWeapons/Wands/FourWand10": [
+    "-",
+    "d",
+    "Torture Wand",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/OneHandWeapons/Wands/FourWand11": [
+    "-",
+    "d",
+    "Critical Wand",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/OneHandWeapons/Wands/FourWand12": [
+    "-",
+    "d",
+    "Primordial Wand",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/TwoHandWeapon/FishingRods/FishingRod1": [
+    "-",
+    "d",
+    "Fishing Rod",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/TwoHandWeapons/Staves/FourStaff13": [
+    "-",
+    "d",
+    "Dark Staff",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/TwoHandWeapons/Staves/FourStaff9": [
+    "-",
+    "d",
+    "Icicle Staff",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe10": [
+    "r",
+    "d",
+    "Ember Greataxe",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe11": [
+    "r",
+    "d",
+    "Ceremonial Halberd",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe12": [
+    "r",
+    "d",
+    "Monument Greataxe",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandAxes/FourTwoHandAxe8": [
+    "r",
+    "d",
+    "Jagged Greataxe",
+    "класс в игру ещё не вышел: вики держала базу с пометкой «Drop restricted»"
+   ],
+   "Weapons/TwoHandWeapons/TwoHandSwords/StormBladeTwoHand": [
+    "-",
+    "d",
+    "Energy Blade",
+    "в игре её нет: базы не знают ни таблица вики, ни список новых баз поста GGG"
    ]
   }
  }

@@ -10,12 +10,14 @@
   предмет босса — не в таблице сферы; предмет на базе, что белой не падает, — не в таблице сферы;
   строки «Даёт» вместе со свойствами базы слева — ровно строки карточки poe2db на этом языке (без служебных);
   название — как пишет игра на этом языке (нет его в файле названий — как на карточке); база — с карточки poe2db, если
-  та называет другую, чем вики; подпись «уровень предмета от N» — там и только там, где уровень вики выше уровня базы;
+  та называет другую, чем вики; имя базы, которую игра зовёт несколькими (basesOther слоя языка), — то, что на карточке poe2db
+  этого языка; подпись «уровень предмета от N» — там и только там, где уровень вики выше уровня базы;
   у каждой картинки и у каждой ссылки на босса есть файл в сборке;
   под заголовком стоит одна строка «N предметов · игра X.Y.Z»: число — по источникам, версия игры — та, по данным
   которой раздел собран (src/uniques/current.txt, первые три числа), словами этого языка.
 Ключ --plant <имя> портит страницу в памяти (swap — две строки свойств меняются предметами, way — предмет босса
-переносится в таблицу сферы, game — из строки под заголовком убирается версия игры) и ждёт, что проверка это поймает."""
+переносится в таблицу сферы, game — из строки под заголовком убирается версия игры, base — база зовётся другим её именем)
+и ждёт, что проверка это поймает."""
 import html
 import json
 import re
@@ -31,6 +33,7 @@ import data as source  # noqa: E402  читает те же файлы-исто�
 LANGS = source.LANGS
 JOINS = {}                       # разрывы строк внутри свойства: тот же разбор, что у data.py
 BASE_OWN = {}                    # строки самой базы по карточкам poe2db: {база: {язык: строки}}
+BASE_NAMES = {}                  # базы, которые игра зовёт несколькими именами: {язык: {база: {имя}}}
 SOURCE_GLUE = []                 # склейки слов в самом тексте карточки poe2db: называются в конце, расхождением не считаются
 DIRS = {lang: ('' if lang == 'en' else lang + '/') for lang in LANGS}
 
@@ -42,6 +45,8 @@ def text_of(fragment):
 def expected():
     """{slug: {en, way, need, page}} — по вики, названиям игры, каталогу и файлу баз; плюс карточки poe2db."""
     game = source.Game()
+    BASE_NAMES.update({lang: {en: {layer['bases'][en], *more} for en, more in (layer.get('basesOther') or {}).items()}
+                       for lang, layer in game.layer.items()})
     _, wiki = source.read_wiki()
     wiki_bases = source.read_wiki_bases()
     names = source.Names(json.loads((SRC / 'sources.json').read_text(encoding='utf-8')).get('wiki_names') or {})
@@ -93,7 +98,8 @@ def expected():
 
 
 def rows_of(page):
-    """Строки страницы: {slug: {table, name, english, lines, base_own, notes}} и повторы."""
+    """Строки страницы: {slug: {table, name, english, base, lines, base_own, notes}} и повторы. base — имя базы: у таблиц белых
+    предметов — в клетке слева, у таблицы источников — подписью под предметом."""
     found, twice = {}, []
     for table, way in (('t-orb', 'orb'), ('t-drop', 'drop'), ('t-src', 'source')):
         m = re.search(r'<table[^>]*id="%s">(.*?)</table>' % table, page, re.S)
@@ -101,15 +107,18 @@ def rows_of(page):
             raise SystemExit('на странице нет таблицы %s' % table)
         for body in re.findall(r'<tbody[^>]*>(.*?)</tbody>', m.group(1), re.S):
             own = [text_of(x) for x in re.findall(r'<span class="uq-own">(.*?)</span>(?=<span class="uq-own">|</span>)', body, re.S)]
+            white = re.search(r'<span class="uq-bn"><span class="map-name">(.*?)</span>', body, re.S)
             for slug, row in re.findall(r'<tr data-u="([^"]+)"[^>]*>(.*?)</tr>', body, re.S):
                 item = re.search(r'<td class="c-item">(.*?)</td>', row, re.S).group(1)
                 gives = re.search(r'<td class="c-gives">(.*?)</td>', row, re.S).group(1)
                 name = re.search(r'<span class="map-name">(.*?)</span>', item, re.S)
                 english = re.search(r'<span class="map-en"[^>]*>(.*?)</span>', item, re.S)
+                base = white or re.search(r'<span class="uq-note">(.*?)</span>', item, re.S)
                 lines = [(text_of(x), 'uq-gap' in cls) for cls, x in re.findall(r'<span class="(st[^"]*)">(.*?)</span>(?=<span class="st|$)', gives, re.S)]
                 if slug in found:
                     twice.append(slug)
                 found[slug] = {'way': way, 'name': text_of(name.group(1)), 'english': text_of(english.group(1)) if english else '',
+                               'base': text_of(base.group(1)) if base else '',
                                'lines': [t for t, gap in lines if not gap], 'states': [t for t, gap in lines if gap], 'own': own,
                                'need': re.findall(r'<span class="uq-need">(.*?)</span>', item, re.S)}
     return found, twice
@@ -131,6 +140,11 @@ def check_lang(lang, want, cards, words, plant, game, names):
         moved = re.sub(r'<td class="c-from"[^>]*>.*?</td>', '', row, flags=re.S)
         page = page.replace(row, '', 1)
         page = re.sub(r'(<table[^>]*id="t-orb">.*?<tbody[^>]*>)(.*?)(</tbody>)', lambda m: m.group(1) + m.group(2) + moved + m.group(3), page, count=1, flags=re.S)
+    several = BASE_NAMES.get(lang) or {}
+    if plant == 'base':
+        for names_ in several.values():
+            a, b = sorted(names_)[:2]
+            page = page.replace('>%s<' % html.escape(a), '>\x00<').replace('>%s<' % html.escape(b), '>%s<' % html.escape(a)).replace('\x00', html.escape(b))
     found, twice = rows_of(page)
     bad = ['%s: «%s» стоит на странице дважды' % (lang, s) for s in twice]
     bad += ['%s: нет на странице: %s' % (lang, want[s]['en']) for s in sorted(set(want) - set(found))]
@@ -160,6 +174,9 @@ def check_lang(lang, want, cards, words, plant, game, names):
             said = text_of(names.local(lang, exp['en']) or card['name'])      # пробелы — как их читает text_of
             if lang != 'en' and row['name'] != said:
                 bad.append('%s: «%s» назван «%s», а в игре — «%s»' % (lang, exp['en'], row['name'], said))
+            # база с несколькими именами: какое стоит на самом предмете, говорит его карточка
+            if card.get('base') in several.get(exp['base'], ()) and row['base'] != text_of(card['base']):
+                bad.append('%s: «%s»: база названа «%s», а на предмете — «%s»' % (lang, exp['en'], row['base'], card['base']))
             # строки карточки — тем же разбором, что и у data.py: служебные не берутся, повтор показан один раз,
             # свойство в две строки делится по английской карточке, отметка «Осквернено» — последняя строка
             en_card = cards['en'].get(exp['page'])

@@ -1,5 +1,5 @@
 {
-  "about": "Направление каждого свойства игры, которое бывает строкой аффикса (planner/gamedata.affix_lines): что лучше герою — больше или меньше. less — «меньше — лучше», и что при этом уменьшается: число такого свойства программа считает размером уменьшения (gamedata.turn, itemstats.passport, heromodel.node_parts), а пишет строкой уменьшения игры; в файлах каталога числа остаются числами игры, со знаком. more — «больше — лучше». why — почему спорное свойство стоит в more. Решает смысл свойства, а не знак его числа: «длительность яда на 20% меньше» — хуже. Коды свойств «…_-%» и «…_less» уже держат уменьшение положительным числом. Свойство новой версии игры, которого здесь нет, называют сборка каталога (build.py), отчёт refresh.py и check_game.py (catalog/statways.py): прочитать его строку в игре и внести сюда. Прочитаны все строки 0.5.5.10 и 1.0.0.5 и очернённые свойства остальных классов (2026-12-22).",
+  "about": "Направление каждого свойства игры, которое бывает строкой аффикса (planner/gamedata.affix_lines): что лучше герою — больше или меньше. less — «меньше — лучше», и что при этом уменьшается: число такого свойства программа считает размером уменьшения (gamedata.turn, itemstats.passport, heromodel.node_parts), а пишет строкой уменьшения игры; в файлах каталога числа остаются числами игры, со знаком. more — «больше — лучше». why — почему спорное свойство стоит в more. Решает смысл свойства, а не знак его числа: «длительность яда на 20% меньше» — хуже. Коды свойств «…_-%» и «…_less» уже держат уменьшение положительным числом. Свойство новой версии игры, которого здесь нет, называют сборка каталога (build.py), отчёт refresh.py и check_game.py (catalog/statways.py): прочитать его строку в игре и внести сюда. Прочитаны все строки 0.5.5.10, 1.0.0.5 и 1.0.1 и очернённые свойства остальных классов (2026-12-22).",
   "less": {
     "flask_charges_used_+%": "глоток флакона берёт меньше зарядов",
     "charm_charges_used_+%": "оберег берёт меньше зарядов",
@@ -29,7 +29,8 @@
     "base_skill_cost_life_instead_of_mana_%": "доля цены умений здоровьем вместо маны: в список её вносит только билд, которому она нужна",
     "spells_cost_life_instead_of_mana_%": "доля цены чар здоровьем вместо маны: в список её вносит только билд, которому она нужна",
     "surrounded_area_of_effect_+%": "область, враги в которой окружают героя: шире — условие «в окружении» выполняется легче",
-    "trap_duration_+%": "сколько лежит ловушка: дольше — лучше; у суффикса Каргала число 0, и строка о нём молчит"
+    "trap_duration_+%": "сколько лежит ловушка: дольше — лучше; у суффикса Каргала число 0, и строка о нём молчит",
+    "base_mana_cost_+_with_non_channelling_spells_%_maximum_mana": "чары дороже на долю максимума маны: цена свойства монеты Pyromantic Pact; в список её вносит только билд, которому она нужна"
   },
   "more": [
     "%_chance_for_crossbow_reload_to_be_instant",
@@ -159,6 +160,7 @@
     "base_life_regeneration_rate_per_minute",
     "base_lightning_damage_can_electrocute",
     "base_lightning_damage_resistance_%",
+    "base_mana_cost_+_with_non_channelling_spells_%_maximum_mana",
     "base_mana_cost_efficiency_+%",
     "base_mana_cost_efficiency_+%_of_channelling_skills",
     "base_mana_gained_on_enemy_death",
@@ -365,6 +367,7 @@
     "grenade_skill_damage_+%",
     "grenade_skill_duration_+%",
     "grenade_skill_number_of_additional_projectiles",
+    "has_hulking_form",
     "hazard_area_of_effect_+%",
     "hazard_damage_+%",
     "hazard_hit_damage_immobilisation_multiplier_+%",
@@ -493,6 +496,7 @@
     "non_skill_base_all_damage_%_to_gain_as_chaos",
     "non_skill_base_all_damage_%_to_gain_as_cold",
     "non_skill_base_all_damage_%_to_gain_as_fire",
+    "non_skill_base_all_damage_%_to_gain_as_fire_with_non_channelling_spells_per_100_current_mana",
     "non_skill_base_all_damage_%_to_gain_as_lightning",
     "non_skill_base_all_damage_%_to_gain_as_physical",
     "non_skill_base_physical_damage_%_to_gain_as_random_element",
@@ -561,6 +565,7 @@
     "sand_disk_movement_speed_+%",
     "shade_duration_+%",
     "shade_maximum_life_+%",
+    "shade_takes_%_damage_before_you",
     "shapeshift_form_stats_effect_+%",
     "share_combo_across_weapon_sets_and_weapon_types",
     "shield_armour_evasion_energy_shield_+%",

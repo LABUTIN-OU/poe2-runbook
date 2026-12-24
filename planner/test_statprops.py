@@ -140,8 +140,9 @@ class TableTest(unittest.TestCase):
         self.line('chaos_damage_+%')
         lines = gamedata.affix_lines(self.cat)
         pick = lambda fits: next((k for k in lines if fits(k) and gamedata.prop_id(self.cat, k)), None)   # noqa: E731
-        # процентная строка, строка «от # до #» (в стат — среднее) и строка без «%»
-        keys = ['chaos_damage_+%', pick(lambda k: len(lines[k]) == 2), pick(lambda k: not gamedata.is_percent(self.cat, k))]
+        # процентная строка, строка «от # до #» (в стат — среднее), строка без «%» и свойство без числа
+        keys = ['chaos_damage_+%', pick(lambda k: len(lines[k]) == 2), pick(lambda k: not gamedata.is_percent(self.cat, k)),
+                pick(lambda k: gamedata.is_flag(self.cat, k))]
         self.assertTrue(all(keys), keys)
         recs = []
         for key in keys:
@@ -151,8 +152,9 @@ class TableTest(unittest.TestCase):
             self.assertEqual(prop, dict(own, line=key), key)
             self.assertEqual(prop, gamedata.prop_record(self.cat, key))
             recs.append(prop)
-        self.assertEqual([r.get('unit') for r in recs[:1]] + [r.get('scale') for r in recs[1:2]] + [r.get('unit') for r in recs[2:]],
+        self.assertEqual([r.get('unit') for r in recs[:1]] + [r.get('scale') for r in recs[1:2]] + [r.get('unit') for r in recs[2:3]],
                          ['%', 0.5, None])
+        self.assertEqual([r.get('flag') for r in recs], [None, None, None, True])
 
     def test_name_is_the_game_line(self):
         sid = self.line('chaos_damage_+%')

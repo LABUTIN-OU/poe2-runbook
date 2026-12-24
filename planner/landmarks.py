@@ -218,7 +218,15 @@ def render(marks, game=None, eol='\n'):
     return eol.join(head + body)
 
 
-def describe(marks):
+def describe(marks, shown=None):
     """Справочник для страницы редактора плана: записи как в файле; по зоне записи видно, какие из них
-    предлагать шагу первыми."""
-    return [dict(rec) for rec in (marks or {}).values()]
+    предлагать шагу первыми. shown — как показать строку на языке страницы (i18n.Names.of; по-русски его нет). Вариант
+    награды назван строкой свойства игры («30% увеличение восстановления маны от флаконов»), а страница таких строк не
+    знает: вариант приходит ей и на её языке (here) — тем же текстом, что на «Игре»."""
+    out = []
+    for rec in (marks or {}).values():
+        rec = dict(rec)
+        if shown and rec.get('options'):
+            rec['options'] = [dict(o, here=shown(o['title'])) for o in rec['options']]
+        out.append(rec)
+    return out

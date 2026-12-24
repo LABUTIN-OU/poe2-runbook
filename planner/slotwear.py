@@ -183,10 +183,11 @@ def _names(title):
 def fits(goal, item):
     """Отвечает ли предмет цели-предмету: «любому» — любой; группе игры («Скипетры (Sceptre)»: spec цели —
     gamedata.with_facts) — предмет этого класса и рода по данным игры, на любом языке клиента; уникальному (unique цели)
-    — уникальный с этим именем на любом языке клиента (uniqueNames); названному — тот, чья база так называется или
-    одинакова с названной по данным игры (twins цели — gamedata.with_facts), но не другая база, которую клиент зовёт тем же
-    словом (namesakes — оттуда же). Цель-монета Просперо (место «Монеты») —
-    монета с суффиксом её семейства (coins.fits)."""
+    — уникальный с этим именем на любом языке клиента (uniqueNames); названному базой игры («Короткий меч (Shortsword)») —
+    предмет одной из баз, которые ей отвечают (baseNames — оттуда же). Прочее название («Ростовой щит») ищется в названии
+    базы предмета, без слов свойств волшебного (base_local — itemcopy.on_base): «Рыцарский Доспех героя» — не «Рыцарский
+    доспех»; на клиенте, где такого слова нет ни у одной базы, отвечают базы, которые оно называет (family — оттуда же).
+    Цель-монета Просперо (место «Монеты») — монета с суффиксом её семейства (coins.fits)."""
     if goal.get('slot') == 'coins':
         import coins
         return coins.fits(goal, item)
@@ -197,17 +198,21 @@ def fits(goal, item):
     if goal.get('spec'):
         cls, kind = gamedata.spec_parts(goal['spec'])
         return bool(cls and item.get('cls_id') == cls and (not kind or kind in (item.get('tags') or ())))
-    if item.get('base_en') and item['base_en'] in (goal.get('namesakes') or ()):
-        return False
+    if goal.get('baseNames'):
+        return item.get('base_en') in goal['baseNames']
     ru, en = _names(goal.get('title'))
-    return bool((ru and ru in (item.get('base') or '').lower()) or (en and en == item.get('base_en'))
-                or (item.get('base_en') and item['base_en'] in (goal.get('twins') or ())))
+    en = en or str(goal.get('title') or '').strip()        # без пары — база, которую английской оставил и русский клиент (gamedata.pair)
+    if (ru and ru in (item.get('base_local') or item.get('base') or '').lower()) or (en and en == item.get('base_en')):
+        return True
+    fam = goal.get('family') or {}
+    return item.get('lang') not in fam.get('said', ()) and item.get('base_en') in fam.get('bases', ())
 
 
 def same_base(a, b):
-    """Называют ли две цели-предмета одну базу: одним названием или базами, одинаковыми по данным игры (twins)."""
+    """Называют ли две цели-предмета одну базу: одним названием (английское одно — и база одна, каким бы её именем ни записали русскую
+    половину) или базами, одинаковыми по данным игры (twins)."""
     na, nb = _names(a.get('title')), _names(b.get('title'))
-    return bool(na[0]) and (na == nb or (nb[1] and nb[1] in (a.get('twins') or ()))
+    return bool(na[0]) and (na == nb or (nb[1] and (nb[1] == na[1] or nb[1] in (a.get('twins') or ())))
                             or (na[1] and na[1] in (b.get('twins') or ())))
 
 

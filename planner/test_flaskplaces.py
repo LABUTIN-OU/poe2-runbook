@@ -18,11 +18,13 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import buildcheck  # noqa: E402
+import buildplan  # noqa: E402
 import flasks  # noqa: E402
 import core  # noqa: E402
 import flaskplaces  # noqa: E402
 import gamedata  # noqa: E402
 import herostats  # noqa: E402
+import i18n  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
 import places  # noqa: E402
@@ -398,6 +400,30 @@ CHARM_GOALS = [
 ]
 
 
+class CharmLineTest(unittest.TestCase):
+    def test_editor_shows_when_a_charm_works_in_the_page_language(self):
+        """Вкладка «Предметы»: название оберега — пара «Русское (English)» на любой странице (его пишут в план), а строка
+        «когда срабатывает» только показана — строкой игры на языке страницы. 23.12.2026 на всех девяти языках стояла
+        русская."""
+        cat, cls = catalogue(), flaskplaces.CLASS[flaskplaces.CHARMS]
+        rows = lambda lang: buildplan.describe_goals(cat, {}, {}, lang=lang)['classBases'][cls]      # noqa: E731
+        ru = rows('ru')
+        self.assertGreater(len(ru), 10)
+        self.assertEqual({r['name']: r['when'] for r in ru}['Тающий оберег (Thawing Charm)'], 'Используется, когда вы получаете заморозку')
+        for x in i18n.languages():
+            code = x['code']
+            if code == i18n.SOURCE:
+                continue
+            got = rows(code)
+            self.assertEqual([dict(r, when='') for r in got], [dict(r, when='') for r in ru], code)
+            stats = cat['lang'][code]['stats']
+            for r in got:
+                key = cat['implicits'][flasks.find_base(cat, gamedata.english(r['name']))['implicits'][0]]['lines'][0]
+                self.assertEqual(r['when'], (stats.get(key) or cat['lang']['en']['stats'][key])[0], (code, r['name']))
+                self.assertFalse(i18n.CYR.search(r['when']), (code, r['when']))
+        self.assertEqual(rows('ru'), ru)          # русская страница после других — снова со своей строкой
+
+
 class PlanCellsTest(unittest.TestCase):
     def test_periods_cells_and_limit(self):
         cat = need_flasks(self)
@@ -706,6 +732,60 @@ class AppFlaskTest(unittest.TestCase):
             self.assertEqual(sorted(rows), ['charm:1', 'charm:2'])
             self.assertEqual([r for r, v in rows.items() if v == 'better'], [weak_row])
             self.assertEqual((cp['pick'], cp['answer']['kind']), (weak_row, 'wear'))
+
+    def answers(self, goals, first, second, new):
+        """Что окно говорит об обереге new каждой ячейке, когда надеты first (ячейка 1) и second (ячейка 2; None — пусто):
+        {N: (вид ответа, причина)} и строка окна. goals — цели-обереги плана вместо обычных (None — обычные)."""
+        self.runs = Path(self.tmp.name) / ('runs-%d' % len(os.listdir(self.tmp.name)))      # свой забег на случай
+        if goals is not None:
+            data = json.loads(self.plan.read_text(encoding='utf-8'))
+            data['goals'] = [g for g in data['goals'] if g.get('slot') != 'charms'] + [
+                {'id': gid, 'slot': 'charms', 'title': title, 'need': need} for gid, title, need in goals]
+            self.plan.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        app = self.start()
+        for ts, text, row in ((100.0, BELT_2, None), (200.0, first, 'charm:1'), (300.0, second, 'charm:2')):
+            if text:
+                cp = self.copy(app, text, ts)
+                with app.cond:
+                    self.assertTrue(app.wear({'row': row or cp['pick']}))
+        with app.cond:
+            app.copy_pick = None
+        cp = self.copy(app, new, 400.0)
+        return {r['cell']['n']: (r['answer']['kind'], r['answer']['why']) for r in cp['rows']}, cp['pick']
+
+    def ruby(self, text):
+        """Тот же оберег другой базы — «Оберег с рубином»: целью плана он не назван."""
+        ru = need_flasks(self)['lang']['ru']['bases']
+        return text.replace(ru['Thawing Charm'], ru['Ruby Charm'])
+
+    def test_goal_closed_by_the_other_cell(self):
+        """Цель «Тающий оберег» закрыл оберег в ячейке 1: второму такому ячейка 2 не «не из плана» и не «нужен раньше» — плану
+        он не нужен. То же правило, что у монет (test_coins)."""
+        ruby, same = self.ruby, ('notbetter', 'такой же в ячейке 1 лучше')
+        # слабее надетого: в ячейке 2 — не из плана, потом — оберег плана к шагу позже
+        for second in (ruby(THAWING_98), STONE):
+            self.assertEqual(self.answers(None, THAWING_160, second, THAWING_98), ({1: same, 2: same}, 'charm:1'))
+        # лучше надетого: его ячейка — «лучше надетого»; рядом с оберегом не из плана — мера списка, оберег плана не вытесняет
+        better, worse = ('wear', 'лучше надетого'), ('notbetter', 'не лучше надетого')
+        self.assertEqual(self.answers(None, THAWING_98, ruby(THAWING_98), THAWING_160), ({1: better, 2: better}, 'charm:1'))
+        self.assertEqual(self.answers(None, THAWING_98, ruby(THAWING_160), THAWING_160), ({1: better, 2: worse}, 'charm:1'))
+        self.assertEqual(self.answers(None, THAWING_98, STONE, THAWING_160),
+                         ({1: better, 2: ('later', 'пустой ячейки нет')}, 'charm:1'))
+        # в пустую ячейку второй такой же — по-прежнему «надеть»
+        self.assertEqual(self.answers(None, THAWING_160, None, THAWING_98),
+                         ({1: same, 2: ('wear', 'в пустую ячейку 2')}, 'charm:1'))
+
+    def test_group_goal_closed_by_another_charm(self):
+        """Цель «Обереги (Charm)» закрыл Серебряный в ячейке 1. Тающий ей тоже подходит, но она уже закрыта: оберег не из
+        плана в ячейке 2 он меняет по мере списка, а оберег другой цели — никогда."""
+        ruby, group = self.ruby, [('p-any', 'Обереги (Charm)', 'clearfell')]
+        got, pick = self.answers(group, SILVER, ruby(THAWING_98), THAWING_160)
+        self.assertEqual((pick, got[2]), ('charm:2', ('wear', 'лучше надетого')))
+        got, pick = self.answers(group, SILVER, ruby(THAWING_160), THAWING_98)
+        self.assertEqual((pick, got[2]), ('charm:2', ('notbetter', 'не лучше надетого')))
+        both = group + [('g-thaw', 'Тающий оберег (Thawing Charm)', 'grelwood')]
+        got, pick = self.answers(both, SILVER, THAWING_98, ruby(THAWING_160))
+        self.assertEqual(got, {n: ('later', 'пустой ячейки нет') for n in (1, 2)})
 
     def test_group_goal_and_named_charm_on_the_page(self):
         """Пункт 4 на программе: цель «Обереги (Charm)» к «Клирфелл» и «Тающий оберег» к «Грельвуд», надеты Тающий (ячейка 1)

@@ -36,6 +36,7 @@ TABLES_10 = ROOT / 'work' / 'dat' / '1.0.0.2'
 LANG_10 = ROOT / 'catalog' / 'sources' / '1.0.0.2-early'
 REPOE_05 = ROOT / 'catalog' / 'sources' / '0.5.5.10'
 GGG = ROOT / 'treedata' / 'ggg' / 'data.json'
+HERO_TABLES = [p for p in sorted((ROOT / 'work' / 'dat').glob('*')) if (p / dat_atlas.HERO_GRAPH).is_file()]
 OLD_GEO = ROOT / 'planner' / 'static' / 'atlas.json'
 ORBITS = [1, 12, 24, 24, 72, 72, 72, 24, 72, 144]
 
@@ -556,13 +557,17 @@ class RealTables10(unittest.TestCase):
             same += 1
         self.assertGreaterEqual(same, 572)
 
-    @unittest.skipUnless(GGG.is_file() and (TABLES_10 / dat_atlas.HERO_GRAPH).is_file(), 'нет выгрузки GGG дерева героя')
+
+@unittest.skipUnless(GGG.is_file() and HERO_TABLES, 'нет выгрузки GGG или графа дерева героя')
+class HeroTreeTest(unittest.TestCase):
     def test_geometry_on_the_hero_tree(self):
         """Разбор .psg и формулы planner/atlasgeo.py на дереве героя дают координаты и центры дуг GGG: все узлы, все дуги,
         кроме двух полуокружностей (хорда = диаметр: центр — середина хорды, GGG считает его в 32-битных числах)."""
-        hero = dat_atlas.read_psg(TABLES_10 / dat_atlas.HERO_GRAPH)
         ggg = json.loads(GGG.read_text(encoding='utf-8'))
-        r = dat_atlas.hero_check(hero, ggg)
+        # GGG обновляет выгрузку не с каждым обновлением игры, а узлы сдвигаются: граф нужен той версии, с которой она снята
+        checks = {t: dat_atlas.hero_check(dat_atlas.read_psg(t / dat_atlas.HERO_GRAPH), ggg) for t in HERO_TABLES}
+        tables = min(checks, key=lambda t: sum(len(checks[t][k]) for k in ('node_bad', 'link_bad', 'group_bad', 'only_ggg')))
+        hero, r = dat_atlas.read_psg(tables / dat_atlas.HERO_GRAPH), checks[tables]
         self.assertGreater(r['nodes'], 5000)
         self.assertEqual((r['node_bad'], r['link_bad'], r['group_bad'], r['only_ggg']), ([], [], [], []))
         self.assertGreater(r['arcs'], 1900)
@@ -570,7 +575,7 @@ class RealTables10(unittest.TestCase):
         for a, b, orbit, ours, theirs, chord, diameter in r['arc_bad']:
             self.assertEqual(chord, diameter)
             self.assertLess(math.dist(ours, theirs), 0.2)
-        p = dat_atlas.hero_pipeline(hero, dat_atlas.read_tables(TABLES_10, art=False), ggg)
+        p = dat_atlas.hero_pipeline(hero, dat_atlas.read_tables(tables, art=False), ggg)
         self.assertEqual((p['node_bad'], p['arc_bad']), ([], []))
         self.assertGreater(p['nodes'], 5000)
         # радиусы repoe-fork (прежний Atlas.min.json) дерево героя не дают

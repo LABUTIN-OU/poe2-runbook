@@ -23,7 +23,9 @@
      — байт 7 заголовка); каталог анимаций; данные всех анимаций — один сжатый блок (Oodle). Дорожка: u8 флаг, u32
      кость, u32 масштабов, u32 поворотов, u32 смещений, u32×4, затем ключи (t, xyz), (t, xyzw), (t, xyz).
 .mat (JSON): цвет — параметр графа Albedo… или файл *_colour* / *_clr* в textures, нет их — параметр с «colour» в
-     имени (ColourSpecular_TEX графа 2ptSpecGloss: оружие Палача); альфа режет дырки только у графа ForceAlphaTest…;
+     имени (ColourSpecular_TEX графа 2ptSpecGloss: оружие Палача, юбка мельника; там две картинки рядом, цвет — левая
+     половина: узел SampleTextureAtlas2); альфа режет дырки только у графа ForceAlphaTest…, и то
+     если граф поверхности берёт непрозрачность из неё, а не ставит сам (…SpecMaskOpaque…: там альфа — блеск);
      слой ForceAddablend — наложенное свечение, не рисуется.
 Матрицы — строчные (DirectX): v' = v · M, перенос в строке 3. Ось z игры растёт вниз (земля — 0).
 Навесная вещь с attachment_bones (браслеты, юбки, полы) своих анимаций в бою не играет: эти её кости встают по
@@ -37,6 +39,24 @@ import numpy as np
 
 class Refused(Exception):
     """Модель не собрать честно — картинки у босса не будет; текст — причина для отчёта."""
+
+
+PLAIN = 0.042                    # блеск всего, что не железо: 4 % света (с ошибкой сжатия картинки), его даёт сама съёмка
+
+
+def colour_of(im, tex, parts):
+    """Цветная картинка частей parts из файла tex. У двойной (Reader.halved) цвет — левая половина, а блеск сверх обычного
+    — из правой: у железа своего цвета нет, видно только то, что оно отражает. Вещь вся чёрная (гильотина Палача) — её
+    вид целиком в блеске."""
+    from PIL import Image
+    if not any(p['texture'] == tex and p.get('half') for p in parts):
+        return im
+    a = np.asarray(im.convert('RGBA'), dtype=np.float32) / 255
+    wide = a.shape[1] // 2
+    skin, shine = (np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4) for x in (a[:, :wide, :3], a[:, wide:2 * wide, :3]))
+    c = np.minimum(skin + (shine if np.median(skin.max(2)) < np.median(shine.max(2)) / 4 else np.maximum(shine - PLAIN, 0)), 1)
+    c = np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+    return Image.fromarray((np.concatenate([c, a[:, :wide, 3:]], 2) * 255 + 0.5).astype(np.uint8))
 
 
 # ---------- скелет и анимации (.ast)
@@ -72,17 +92,25 @@ def ast_parents(bl):
     return par
 
 
-def ast_directory(d):
-    """(кости, каталог анимаций [{name, base, tracks, fps, flags, off, size}], где начинается сжатый блок данных)."""
+def ast_directory(d, old=False):
+    """(кости, каталог анимаций [{name, base, tracks, fps, flags, off, size}], где начинается сжатый блок данных).
+    old — разобрать и анимации версий 9 и 10 (заголовок короче на два и на один байт): картинки боссов сняты без них."""
     r = ast_bones(d)
     off = r['end']
-    for _ in range(d[7] if r['ver'] >= 11 else 0):        # записи света: u32 длина имени, 14 f32, имя
-        (ln,) = struct.unpack_from('<I', d, off)
-        off += 4 + 56 + ln
+    for _ in range(d[7] if r['ver'] >= 10 else 0):        # записи света: u16 длина имени, ещё 58 байт, имя
+        (ln,) = struct.unpack_from('<H', d, off)
+        off += 60 + ln
     out = []
-    if r['ver'] < 11:                    # анимации версий 7 и 9 не разобраны: только поза сборки
+    if r['ver'] < (9 if old and not (r['ver'] == 9 and d[7]) else 11):      # анимации версии 7 не разобраны: только поза сборки
         return r, out, off
-    for _ in range(r['nanim']):
+    for _ in range(r['nanim'] if r['ver'] < 11 else 0):
+        head = r['ver'] - 4
+        tracks, _z, fps, flags = d[off:off + 4]
+        doff, dsz = struct.unpack_from('<II', d, off + head)
+        name = d[off + head + 8:off + head + 8 + d[off + head - 1]].decode('ascii')
+        out.append({'name': name, 'base': '', 'tracks': tracks, 'fps': fps, 'flags': flags, 'off': doff, 'size': dsz})
+        off += head + 8 + len(name)
+    for _ in range(r['nanim'] if r['ver'] >= 11 else 0):
         tracks, _z, fps, flags, has_base, ln, bln = d[off:off + 7]
         doff, dsz = struct.unpack_from('<II', d, off + 7)
         name = d[off + 15:off + 15 + ln].decode('ascii')
@@ -92,14 +120,15 @@ def ast_directory(d):
     return r, out, off
 
 
-def ast_tracks(blob, nbones):
-    """Дорожки одной анимации: {кость: (масштабы, повороты, смещения)} — ключи numpy (t, значения)."""
+def ast_tracks(blob, nbones, numbers=8):
+    """Дорожки одной анимации: {кость: (масштабы, повороты, смещения)} — ключи numpy (t, значения). numbers — сколько
+    чисел в заголовке дорожки: в версии 9 — семь."""
     off, out = 0, {}
     while off < len(blob):
         flag = blob[off]
-        c = struct.unpack_from('<8I', blob, off + 1)
+        c = struct.unpack_from('<%dI' % numbers, blob, off + 1)
         bone = c[0]
-        off += 33
+        off += 1 + 4 * numbers
         if flag:
             # запись с флагом после дорожек костей (видели в конце стойки Титана): дальше не кости — стоп
             if len(out) >= nbones * 0.9:
@@ -292,7 +321,7 @@ def shape_names(data, shapes, start=0):
 
 
 def smd(data, path='', box=None):
-    """Сетка с костями (.smd версии 3 или 1); у версии 3 — и имена частей (names)."""
+    """Сетка с костями (.smd версии 3 или 1) и имена её частей (names): у версии 1 они стоят перед самой сеткой."""
     at = data.find(b'DOLm')
     if data[0] == 3 and at >= 0:
         m = geometry(data, at, box, path)
@@ -301,11 +330,16 @@ def smd(data, path='', box=None):
     if data[0] == 1:
         (tris, verts, _u, shapes, slen) = struct.unpack_from('<IIBHI', data, 1)
         off = 16 + 24
-        starts = [struct.unpack_from('<II', data, off + 8 * i)[1] for i in range(shapes)]
-        off += 8 * shapes + slen
-        ends = starts[1:] + [tris]
+        lens, starts = zip(*(struct.unpack_from('<II', data, off + 8 * i) for i in range(shapes))) if shapes else ((), ())
+        off += 8 * shapes
+        names, k = [], off
+        for n in lens:
+            names.append(data[k:k + n].decode('utf-16-le', 'replace'))
+            k += n
+        off += slen
+        ends = [*starts[1:], tris]
         ranges = [(3 * s, 3 * (e - s)) for s, e in zip(starts, ends)]
-        return buffers(data, off, tris, verts, ranges, OLD_VERTEX, box, path)
+        return dict(buffers(data, off, tris, verts, ranges, OLD_VERTEX, box, path), names=names)
     raise ValueError('unknown .smd version %d in %s' % (data[0], path))
 
 
@@ -381,6 +415,9 @@ class Reader:
         self.append = None       # добавочный слой стойки тела (append_anim строки Idle)
         # части, которые сценарий монстра (.ot) где-то показывает (script_shows): их .ao прячет лишь до этого
         self.shows = {'all': False, 'names': set(), 'subs': set()}
+        self.opacity = {}        # граф материала -> откуда он берёт непрозрачность (opacity_of)
+        self.pairs = {}          # граф материала -> его параметры, где в одном файле две картинки рядом (pairs_of)
+        self.old_clips = False   # читать и анимации прежних версий .ast (ast_directory): их просят эффекты ударов
 
     def say(self, depth, text):
         self.log('  ' * depth + text)
@@ -542,8 +579,49 @@ class Reader:
         if 'addablend' in graphs or 'alphablend' in graphs or 'additive' in graphs:
             return 'blend'
         if 'alphatest' in graphs:
-            return 'cutout'
+            return 'opaque' if self.solid(j) else 'cutout'
         return 'opaque'
+
+    def solid(self, j):
+        """Непрозрачность материала j — число, а не альфа текстуры. Граф поверхности сам кладёт её в AlbedoColor.w; у одних это
+        альфа картинки (DielectricSpecGloss), у других — единица, а альфа картинки там сила блеска (SpecGlossSpecMaskOpaque: пила
+        Раздувшегося мельника — с дырками от неё оставалась тень). Следующие графы цепочки передают её дальше или ставят свою."""
+        last, graphs = None, [g.get('parent', '') for g in j.get('graphinstances', [])]
+        for g in graphs:
+            last = self.opacity_of(g) or last
+        if last == 'number' and hasattr(self.files, 'touch'):
+            for g in graphs:         # в отпечаток петли графы идут, только когда меняют вид: остальным петлям они ничего нового
+                self.files.touch(g)  # не говорят, а с лишней записью инструмент переснял бы их все
+        return last == 'number'
+
+    def opacity_of(self, graph):
+        """Откуда граф берёт непрозрачность: 'number' — число, 'picture' — картинка или расчёт, None — не трогает."""
+        if graph not in self.opacity:
+            try:
+                links = json.loads(getattr(self.files, 'files', self.files).text(graph)).get('links', [])
+            except (KeyError, ValueError, UnicodeDecodeError):
+                links = []
+            kinds = {x['src'].get('type') for x in links
+                     if x['dst'].get('type') == 'AlbedoColor' and 'w' in (x['dst'].get('swizzle') or 'xyzw')} - {'InputAlbedoColor'}
+            self.opacity[graph] = ('number' if kinds <= {'ConstantPixel', 'ConstantFloat', 'One'} else 'picture') if kinds else None
+        return self.opacity[graph]
+
+    def pairs_of(self, graph):
+        """Параметры графа, где в одном файле две картинки рядом — слева цвет, справа блеск (узел SampleTextureAtlas2)."""
+        if graph not in self.pairs:
+            try:
+                nodes = json.loads(getattr(self.files, 'files', self.files).text(graph)).get('nodes', [])
+            except (KeyError, ValueError, UnicodeDecodeError):
+                nodes = []
+            self.pairs[graph] = {n.get('custom_parameter') for n in nodes if n.get('type') == 'SampleTextureAtlas2'}
+        return self.pairs[graph]
+
+    def halved(self, mat_path):
+        """Цвет материала — левая половина его картинки: развёртка модели ложится на неё одну."""
+        path = self.colour_texture(mat_path)
+        return path is not None and any(
+            cp.get('name') in self.pairs_of(g['parent']) for g in self._mat(mat_path).get('graphinstances', []) for cp in g.get('custom_parameters', [])
+            if any(isinstance(p, dict) and p.get('path') == path for p in cp.get('parameters', [])))
 
     @staticmethod
     def _param_texture(j, name_re):
@@ -577,13 +655,13 @@ class Reader:
     def skeleton(self, path, anim=None, add=None):
         """Скелет .ast; anim — дорожки этой анимации (tracks), add — дорожки добавочного слоя (append_anim)."""
         d = self.files.get(path)
-        r, al, base = ast_directory(d)
+        r, al, base = ast_directory(d, self.old_clips)
         out = {'bones': r['bones'], 'parents': ast_parents(r['bones']), 'anims': al, 'tracks': None, 'anim': None,
                'add': None}
         if anim and al:
             u = self.files.oodle.unbundle(d[base:])
             a = next(x for x in al if x['name'] == anim)
-            out['tracks'] = ast_tracks(u[a['off']:a['off'] + a['size']], len(r['bones']))
+            out['tracks'] = ast_tracks(u[a['off']:a['off'] + a['size']], len(r['bones']), 7 if r['ver'] == 9 else 8)
             out['anim'] = a
             b = next((x for x in al if x['name'] == add), None) if add else None
             if b is not None:
@@ -619,8 +697,8 @@ class Reader:
                 continue
             if self.glows(mat):
                 self.notes.append(('glow', mat))
-            out.append({'pos': pos, 'uv': mesh['uv'], 'faces': mesh['tri'][st // 3:(st + cnt) // 3], 'texture': tex,
-                        'cutout': kind == 'cutout', 'from': src, 'depth': depth, 'glow': self.glow_of(mat)})
+            out.append({'pos': pos, 'raw': mesh['pos'], 'uv': mesh['uv'], 'faces': mesh['tri'][st // 3:(st + cnt) // 3], 'texture': tex,
+                        'cutout': kind == 'cutout', 'from': src, 'depth': depth, 'glow': self.glow_of(mat), 'half': self.halved(mat)})
         return out
 
     def fixed_parts(self, fmt_path, W, depth=0):
@@ -662,7 +740,7 @@ class Reader:
 
     def parts_of(self, ao_path, anim=None, frame=0.0, parent_world=None, depth=0, skin_sm=None, extra=(), pick=None,
                  body=None):
-        """Части .ao и его навесных частей: [{pos (в позе, пространство игры), uv, faces, texture, cutout, from}].
+        """Части .ao и его навесных частей: [{pos (в позе, пространство игры), raw (как в файле сетки), uv, faces, texture, cutout, from}].
         skin_sm — .sm вместо своего (MonsterArmour разновидности); extra — [(кость, объект)] ещё держимые вещи;
         pick — функция выбора анимации стойки по списку анимаций скелета (по умолчанию idle_name); body — {имя кости:
         мировая матрица} того, на ком вещь висит: кости из attachment_bones вещи встают по ним."""

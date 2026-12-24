@@ -592,7 +592,7 @@
  "BatDamage": "Fledermäuse",
  "Sparknado": "Funkenwirbel",
  "ClusterBurst": "Streuexplosionen",
- "LightStrike": "Lichtschlag",
+ "LightStrike": "Blitzeinschlag",
  "MastodonNecroMeteor": "Komet",
  "ExplodingBall": "Explodierende Kugel",
  "CyborgDoubleSlam": "Doppelter Bodenschlag",
@@ -881,5 +881,7 @@
  "WallingSlam": "Schlag mit Mauern",
  "WhirlingBlade": "Wirbelnde Klinge",
  "WindowShardStorm": "Glassplittersturm",
- "WorldSplitter": "Weltenspalter"
+ "WorldSplitter": "Weltenspalter",
+ "LavaSlam": "Lava-Bodenschlag",
+ "ProjNova": "Projektilnova"
 }

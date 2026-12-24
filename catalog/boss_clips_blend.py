@@ -9,7 +9,8 @@
 
 <папка> — anim.npz петли (boss_clips.export: frames — кадры × вершины × 3 в осях Blender; uv, faces, mats, textures,
 cutout; pulse — начала метки «нельзя заблокировать», с; tv / ta / tf и смещения tv_off / tf_off — ленты следов по
-кадрам; root — перемещение тела по кадрам) и текстуры tex<N>.png. <камера.json> — {look, dist, size}: камера связки,
+кадрам; root — перемещение тела по кадрам; cut — то, что ниже пола, не видно; look — два кадра для check) и текстуры
+tex<N>.png. <камера.json> — {look, dist, size}: камера связки,
 одна на все её петли (boss_clips.fit_camera — кадр по всем ударам). Вид — принятый автором прогон пробы out-v3:
 Cycles на процессоре, 16 лучей на точку, шумодав; камера сверху под <наклон> (40°), поворот 200°; свет — как у
 картинок боссов, ярче пробы в <свет> раз; фон прозрачный (рамку впечатывает boss_clips.encode).
@@ -18,9 +19,11 @@ Cycles на процессоре, 16 лучей на точку, шумодав;
 - follow: камера едет за перемещением тела (root), пятно пола — за камерой, сетка стоит на месте (пол бежит);
 - метка «нельзя заблокировать» (unblockable.epk игры: проход skin_pulse_01_R1 по всей модели) — красное свечение по
   краям силуэта (френель × рваный шум), 1 с с начала метки, сила — полуволна синуса, край от тонкого к широкому;
-- следы взмахов — лента на кадр, светлая полупрозрачная (прозрачность — атрибут вершин), тени не даёт.
+- следы взмахов — лента на кадр, светлая полупрозрачная (прозрачность — атрибут вершин), тени не даёт;
+- cut: у босса, который стоит в земле или ныряет, всё, что ниже пола, прозрачно (и тени не даёт) — пол бледный и сам
+  его не закрывает.
 Кадры — <папка кадров>/f0000.png … (с <с кадра> до <до кадра>, не включая). check — в конце ещё два снимка одной
-фигуры (без пола и следов, 160 × 160): <папка>/check-0.png (первый кадр) и check-1.png (средний) — по ним
+фигуры (без пола и следов, 160 × 160): <папка>/check-0.png и check-1.png (кадры look, без него — первый и средний) — по ним
 boss_clips.py проверяет, что фигура не пустая и не тёмная. В конце — строка RENDERED."""
 import json
 import math
@@ -51,7 +54,30 @@ PULSE = d['pulse']
 FPS = float(d['fps'])
 ROOT = d['root']
 TV, TA, TF, TV_OFF, TF_OFF = d['tv'], d['ta'], d['tf'], d['tv_off'], d['tf_off']
+CUT = 'cut' in d.files and bool(d['cut'])
+LOOK = [int(x) for x in d['look']] if 'look' in d.files else [0, len(frames) // 2]
+TRAIL_COLOR = [float(x) for x in d['tcol']] if 'tcol' in d.files else (0.86, 0.82, 0.74)
 PULSE_NODES = []
+
+
+def cut_at_floor(nt):
+    """Материал виден только выше пола: перед выходом — смесь с прозрачным по высоте точки."""
+    out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+    was = out.inputs['Surface'].links[0].from_socket
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+    xyz = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(geo.outputs['Position'], xyz.inputs['Vector'])
+    up = nt.nodes.new('ShaderNodeMath')
+    up.operation = 'GREATER_THAN'
+    nt.links.new(xyz.outputs['Z'], up.inputs[0])
+    up.inputs[1].default_value = 0.0
+    clear = nt.nodes.new('ShaderNodeBsdfTransparent')
+    mix = nt.nodes.new('ShaderNodeMixShader')
+    nt.links.new(up.outputs[0], mix.inputs['Fac'])
+    nt.links.new(clear.outputs[0], mix.inputs[1])
+    nt.links.new(was, mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs['Surface'])
+
 
 for ob in list(bpy.data.objects):
     bpy.data.objects.remove(ob, do_unlink=True)
@@ -118,6 +144,8 @@ for i, name in enumerate(textures):
         nt.links.new(em.outputs[0], add.inputs[1])
         nt.links.new(add.outputs[0], out.inputs['Surface'])
         PULSE_NODES.append((pw, mul))
+    if CUT:
+        cut_at_floor(nt)
     me.materials.append(m)
 
 # камера связки (boss_clips.fit_camera): цель, отстояние, размер кадра по всем ударам
@@ -131,6 +159,8 @@ g = size * 6
 ground.from_pydata([(-g, -g, 0), (g, -g, 0), (g, g, 0), (-g, g, 0)], [], [(0, 1, 2, 3)])
 gob = bpy.data.objects.new('ground', ground)
 gob.location = (float(centre.x), float(centre.y), 0.0)
+if CUT:                                 # босс стоит в земле у края кадра, вперёд бьёт дальше: пятно — между ним и целью
+    gob.location = (float(centre.x) / 2, float(centre.y) / 2, 0.0)
 FLOOR_FADE = None
 gob.is_shadow_catcher = 'floor' not in OPTS
 bpy.context.scene.collection.objects.link(gob)
@@ -173,11 +203,14 @@ if 'floor' in OPTS:
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
-scene.cycles.samples = 16
+scene.cycles.samples = 64                # на 16 пробах полупрозрачный пол рябил точками
 scene.cycles.use_denoising = True
+if CUT:
+    scene.cycles.transparent_max_bounces = 128      # под полом много прозрачных слоёв: на 8-м луч гас чёрной точкой
 scene.render.threads_mode = 'FIXED'
 scene.render.threads = threads
 scene.render.film_transparent = True
+scene.render.use_persistent_data = True  # текстуры и материалы между кадрами не собираются заново: кадр тот же, быстрее
 scene.render.resolution_x = side
 scene.render.resolution_y = side
 scene.view_settings.view_transform = 'Standard'
@@ -219,7 +252,7 @@ if len(TF):
     at = tnt.nodes.new('ShaderNodeAttribute')
     at.attribute_name = 'alpha'
     tem = tnt.nodes.new('ShaderNodeEmission')
-    tem.inputs['Color'].default_value = (0.86, 0.82, 0.74, 1.0)
+    tem.inputs['Color'].default_value = (*TRAIL_COLOR, 1.0)
     tem.inputs['Strength'].default_value = 1.0
     ttr = tnt.nodes.new('ShaderNodeBsdfTransparent')
     tmx = tnt.nodes.new('ShaderNodeMixShader')
@@ -227,6 +260,8 @@ if len(TF):
     tnt.links.new(ttr.outputs[0], tmx.inputs[1])
     tnt.links.new(tem.outputs[0], tmx.inputs[2])
     tnt.links.new(tmx.outputs[0], tout.inputs['Surface'])
+    if CUT:
+        cut_at_floor(tnt)
     trail_ob = bpy.data.objects.new('trail', bpy.data.meshes.new('trail0'))
     trail_ob.visible_shadow = False
     bpy.context.scene.collection.objects.link(trail_ob)
@@ -289,7 +324,7 @@ if CHECK:
         trail_ob.hide_render = True
     scene.render.resolution_x = scene.render.resolution_y = CHECK_SIDE
     scene.cycles.samples = 8
-    for n, i in enumerate((0, len(frames) // 2)):
+    for n, i in enumerate(LOOK):
         pose(i)
         for pw, mul in PULSE_NODES:
             mul.inputs[1].default_value = 0.0

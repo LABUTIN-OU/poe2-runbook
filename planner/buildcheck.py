@@ -245,7 +245,8 @@ def step_reach(cat, steps, zones=None):
 
 
 def game_findings(cat, plan, zones=None):
-    """Цели, чей шаг раньше, чем игра вообще может это дать: неогранённый камень нужного уровня (умения, духа,
+    """Цели, которых игра не даст. Предмет, чьей базы в игре не получить (gone — gamedata.with_facts), — каким бы ни был его шаг.
+    И цели, чей шаг раньше, чем игра вообще может это дать: неогранённый камень нужного уровня (умения, духа,
     поддержки, уровня камня) или база предмета падают только в зонах старше, чем герой видит к концу шага. Такой
     срок не выполнить без вины игрока: страница забега горела бы опозданием. Камень и вещь с редкого чудовища
     бывают на два уровня выше зоны (core.DROP_ABOVE); камень уровня выше нужного тоже годится (из него делают и
@@ -277,9 +278,14 @@ def game_findings(cat, plan, zones=None):
         return ('spirit', tr('неогранённый камень духа %d уровня')) if gem.get('type') == 'spirit' \
             else ('skill', tr('неогранённый камень умения %d уровня'))
 
+    never = tr('Не получить: %s не падает ни на одном шаге маршрута')
     out = []
     for g in goals.values():
         need = at.get(g.get('need'))
+        if g.get('gone'):
+            out.append({'kind': 'game', 'level': 'bad', 'tab': 'items', 'goal': g['id'], 'what': str(g.get('title') or g['id']),
+                        'where': _step_words(g, name(need)) if need is not None else None, 'text': never % tr('эта база')})
+            continue
         if need is None:
             continue
         sk = goals.get(g.get('for')) if g.get('for') else None
@@ -312,7 +318,7 @@ def game_findings(cat, plan, zones=None):
         if sk is not None:
             title = i18n.join(' → ', [title, sk.get('title') or sk['id']])
         text = (tr('Так рано не получить: %s падает только с шага «%s»') % (what, name(k)) if k is not None
-                else tr('Не получить: %s не падает ни на одном шаге маршрута') % what)
+                else never % what)
         found = {'kind': 'game', 'level': 'bad', 'tab': 'items' if g.get('slot') else 'gems', 'goal': g['id'],
                  'what': title, 'where': _step_words(g, name(need)), 'text': text}
         if not reach[need][1]:
@@ -378,8 +384,8 @@ def ascension_findings(cat, plan, zones=None):
 
 
 def stat_findings(cat, plan, lang='ru', zones=None):
-    """Цели по стату, чей порог к сроку в игре ещё не бывает (craftplan.too_early): на предметах, что к концу
-    шага-срока уже падают, его не набрать ни строкой, ни сущностью вместе с собственным свойством базы — замечание
+    """Цели по стату, чей порог к сроку в игре ещё не бывает (craftplan.too_early): на предмете, что к концу
+    шага-срока уже можно собрать, его не набрать ничем вместе — свойством базы, строками, вставками, порчей — замечание
     «Раньше, чем бывает в игре» (kind game) с шагом, откуда он бывает. Что к сроку бывает, хоть случайным броском, —
     не замечание: как часто оно выпадает, программа не знает (норма выпадения закрыта и меняется без обновления
     игры), и игра у каждого автора своя — срок на его совести (решение автора программы 2026-12-02). Уровни зон к шагу
@@ -421,8 +427,8 @@ def stat_findings(cat, plan, lang='ru', zones=None):
             what = i18n.StatValue(stat, gamedata.inline_title(g, g['title']), what, gamedata.prop_plus(cat, g['stat']))
         found = {'kind': 'game', 'level': 'bad', 'tab': 'items', 'goal': g['id'],
                  'what': what, 'where': _step_words(g, name(pos)),
-                 'text': tr('Так рано не получить: %s падает только с шага «%s»') % (aim, name(k)) if k is not None
-                 else tr('Не получить: %s не падает ни на одном шаге маршрута') % aim}
+                 'text': tr('Так рано не получить: %s бывает только с шага «%s»') % (aim, name(k)) if k is not None
+                 else tr('Не получить: %s не бывает ни на одном шаге маршрута') % aim}
         if not reach[pos][1]:
             # уровень зон к этому шагу — только по данным игры (младший): настоящий может быть выше — к сведению
             found.update(level='note', detail=tr('уровень зон — по данным игры: герои здесь ещё не были, настоящий бывает выше'))
@@ -479,7 +485,7 @@ def item_skill_findings(cat, plan):
     for sk in skills:
         maybe = next(((s, g) for s in slots for g in goals if g.get('slot') == s['id'] and not g.get('part')
                       and gives(sk, s, g)), None)
-        who = [t.split(' (')[0] for t in sk.get('grantTitles') or ()]
+        who = [i18n.ItemName.short(t) for t in sk.get('grantTitles') or ()]
         givers = i18n.join(', ', who[:2]) + (tr(' и ещё %d') % (len(who) - 2) if len(who) > 2 else '')
         if maybe is not None:
             slot, g = maybe

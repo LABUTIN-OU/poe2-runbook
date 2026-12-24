@@ -592,7 +592,7 @@
  "BatDamage": "Yarasalar",
  "Sparknado": "Kıvılcım Hortumu",
  "ClusterBurst": "Dağınık Patlamalar",
- "LightStrike": "Işık Darbesi",
+ "LightStrike": "Yıldırım Darbesi",
  "MastodonNecroMeteor": "Kuyruklu Yıldız",
  "ExplodingBall": "Patlayan Küre",
  "CyborgDoubleSlam": "Çifte Çarpma",
@@ -881,5 +881,7 @@
  "WallingSlam": "Duvarlı Çarpma",
  "WhirlingBlade": "Dönen Bıçak",
  "WindowShardStorm": "Cam Parçası Fırtınası",
- "WorldSplitter": "Dünyayı Yarma"
+ "WorldSplitter": "Dünyayı Yarma",
+ "LavaSlam": "Lavlı Çarpma",
+ "ProjNova": "Atış Novası"
 }

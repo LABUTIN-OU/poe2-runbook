@@ -15,6 +15,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -199,6 +200,73 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(plan['silent_keys'], ['charge', 'mystery', 'ring'])
         self.assertEqual([(h, p) for h, p, _w in plan['refused']], [('spin', 'GolemSpin')])
 
+    def test_trigger_piece_is_not_played(self):
+        """Часть с «Trigger» в Id запускает другая часть: тело её действия не играет — петли у него нет; когда других
+        частей с действием нет, она в счёт (иначе удар остался бы без петли)."""
+        game = FakeGame()
+        game.ge['GolemSlamTrigger'] = dict(game.ge['GolemMeleeSwipe'], Id='GolemSlamTrigger')
+        acts = bc.parse_act(ACT)
+        self.assertEqual(bc.moving(game, ['GolemSlamWave', 'GolemSlamTrigger'], acts), [('GolemSlamWave', 'HeavyStrike')])
+        self.assertEqual(bc.moving(game, ['GolemSlamTrigger', 'GolemNothing'], acts), [('GolemSlamTrigger', 'Melee')])
+
+    def test_hit_fixes_of_the_rule(self):
+        """Поправка правила: петли удара — названные анимации (цепочкой — подряд), действия его частей не в счёт; без
+        слова стойки — общая; событиями попадания удара считаются только названные."""
+        rules = dict(RULES, hits={'combo': {'clips': [['attack_01', 'slam_01'], 'spin_a'], 'events': ['ring']},
+                                  'mystery': {'clips': ['idle_01'], 'stance': 'rage'}})
+        plan = plan_of(rules=rules)
+        loops = {lp['key']: lp for lp in plan['loops']}
+        self.assertNotIn('bell-bell_combo_01', loops)
+        self.assertEqual(loops['calm-attack_01-slam_01']['seq'], [['attack_01', 1], ['slam_01', 1]])
+        self.assertEqual((loops['calm-spin_a']['hits'], loops['rage-idle_01']['hits']), (['combo'], ['mystery']))
+        self.assertEqual(plan['marks'], {'combo': ['ring']})
+        self.assertNotIn('mystery', plan['silent_keys'])
+
+    def test_bad_hit_fix_is_refused(self):
+        """Правило с опечаткой не проходит молча: неизвестное поле, чужая стойка, цепочка, которая начинается или
+        кончается уходом под пол."""
+        for fix in ({'clip': ['attack_01']}, {'clips': ['attack_01'], 'stance': 'furious'},
+                    {'clips': [['attack_01', bc.UNDER]]}, {'clips': [[bc.UNDER, 'attack_01']]}):
+            with self.assertRaisesRegex(boss_model.Refused, 'combo'):
+                plan_of(rules=dict(RULES, hits={'combo': fix}))
+
+    def test_hit_that_lands_later(self):
+        """after правила — секунды после событий удара: без events или не больше нуля — отказ; нет поля — и в разборе его нет."""
+        fix = lambda **more: dict(RULES, hits={'combo': more})
+        self.assertNotIn('late', plan_of())
+        self.assertNotIn('late', plan_of(rules=fix(events=['ring'])))
+        self.assertEqual(plan_of(rules=fix(events=['ring'], after=0.5))['late'], {'combo': 0.5})
+        for bad in ({'after': 0.5}, {'events': ['ring'], 'after': 0}, {'events': ['ring'], 'after': -1}):
+            with self.assertRaisesRegex(boss_model.Refused, 'combo'):
+                plan_of(rules=fix(**bad))
+
+    def test_size_of_the_boss(self):
+        """size правила: рост босса из его строки в игре; у страниц связки он разный — отказ; нет поля — и в разборе его нет."""
+        game, rules = FakeGame(), dict(RULES, size=True)
+        self.assertNotIn('size', plan_of(game))
+        self.assertEqual(plan_of(game, rules)['size'], 1.0)
+        for v in game.mv.values():
+            v['ModelSizeMultiplier'] = 127
+        self.assertEqual(plan_of(game, rules)['size'], 1.27)
+        game.mv['Metadata/Monsters/Golem/Golem1']['ModelSizeMultiplier'] = 100
+        with self.assertRaisesRegex(boss_model.Refused, 'рост'):
+            plan_of(game, rules)
+
+    def test_held_places(self):
+        """Места ударов из effects.places с hold — их круги обязан видеть кадр; без hold — нет."""
+        self.assertNotIn('holds', plan_of())
+        places = {'б': {'at': [[30, -40, 0.5]], 'hold': 60, 'why': '…'}, 'а': {'at': [[10, -20], [0, 5]], 'hold': 71, 'why': '…'}, 'в': {'at': [[1, 1]], 'why': '…'}}
+        self.assertEqual(plan_of(rules=dict(RULES, effects={'places': places}))['holds'], [[10.0, -20.0, 71.0], [0.0, 5.0, 71.0], [30.0, -40.0, 60.0]])
+
+    def test_trail_rule(self):
+        """Вид следов: текстура и цвет обязательны, неизвестное поле — отказ; нет поля — общий след."""
+        self.assertIsNone(plan_of()['trail'])
+        look = bc.trail_look({'trail': {'mask': 't.dds', 'color': [1, 0.5, 0], 'why': 'x'}})
+        self.assertEqual(look, {'mask': 't.dds', 'power': 1.0, 'color': [1.0, 0.5, 0.0], 'strength': 0.75})
+        for bad in ({'mask': 't.dds'}, {'color': [1, 1, 1]}, {'mask': 't.dds', 'color': [1, 1, 1], 'colour': 1}):
+            with self.assertRaises(boss_model.Refused):
+                bc.trail_look({'trail': bad})
+
     def test_charge_speed(self):
         """Разбег: бег файла действий × (1 + base_movement_velocity_+% / 100) — у вороны +45 стоит на части другого удара."""
         self.assertAlmostEqual(plan_of()['charge'], 600.0)
@@ -261,6 +329,20 @@ class SilentTest(unittest.TestCase):
         self.assertEqual(bc.silent_links(plan, events)['ring'], {'reason': 'server'})
 
 
+class Bones:
+    """Как boss_model.Reader у скелета из одной кости: каждый кадр анимации она отъезжает на единицу от своего начала."""
+
+    def __init__(self, clips):
+        self.clips = clips                        # {анимация: (последний кадр, начало)}
+
+    def skeleton(self, path, clip=None):
+        last, x = self.clips.get(clip, (0, 0.0))
+        t = np.arange(last + 1, dtype=np.float32)
+        still = np.tile(np.float32([0, 0, 0, 1]), (len(t), 1))
+        return {'anims': [{'name': k, 'fps': 30} for k in self.clips], 'bones': ['b'],
+                'tracks': {0: (None, np.c_[t, still], np.c_[t, x + t, 0 * t, 0 * t].astype(np.float32))} if clip else {}}
+
+
 class TimeTest(unittest.TestCase):
     def test_frames_of_a_chain(self):
         """Одиночная петля не повторяет первый кадр; у цепочки последняя анимация доигрывает свой последний кадр."""
@@ -277,6 +359,52 @@ class TimeTest(unittest.TestCase):
                         {'name': 'hit_ground', 'time': 1.30}]}
         self.assertEqual(bc.hit_moments([['s', 1], ['r', 3], ['e', 1]], {'s': 65, 'r': 24, 'e': 90}, events), [5.005])
         self.assertEqual(bc.hit_moments([['a', 1]], {'a': 70}, events), [0.803, 1.267])
+
+    def test_hit_moments_by_windows(self):
+        """Удар в упор: попадание — окно урона анимации; рядом (ближе 0,15 с) с событием — одно; события ровно через
+        0,15 с — разные; с названными именами — только они, без окон."""
+        events = {'a': [{'name': 'contact', 'time': 0.5}, {'name': 'vomit', 'time': 1.1}, {'name': 'vomit', 'time': 1.25}]}
+        self.assertEqual(bc.hit_moments([['a', 1]], {'a': 60}, events, {'a': [0.6, 0.9]}), [0.5, 0.9])
+        self.assertEqual(bc.hit_moments([['a', 1]], {'a': 60}, events, {'a': [0.6]}, ['vomit']), [1.1, 1.25])
+        self.assertEqual(bc.hit_moments([['a', 1]], {'a': 60}, {}, {'a': [2.5]}), [])
+
+    def test_dive_moves_under_the_floor(self):
+        """Подкоп: пока тела не видно, оно проезжает столько же, сколько наскок (1,5 роста), — плавно; до и после стоит."""
+        m = bc.Motion({}, {}, height=200.0)
+        m.dives = [(1.0, 2.0)]
+        got = [round(float(m.root_at([(0.0, 'a')], t)[1]), 1) for t in (0.5, 1.0, 1.25, 1.5, 2.0, 3.0)]
+        self.assertEqual(got, [0.0, 0.0, 46.9, 150.0, 300.0, 300.0])
+
+    def test_under_the_floor(self):
+        """Пол: босс стоит в земле или петля уходит под неё глубже четверти роста — то, что ниже, не видно; промежуток
+        подкопа — тело было, пропало и вышло снова (в начале и в конце петли — не подкоп)."""
+        up, deep = np.array([[0, 0, 5.0], [0, 0, 100.0]]), np.array([[0, 0, -90.0], [0, 0, -30.0]])
+        pos = np.stack([up, deep, deep, up])
+        cut, hidden = bc.under_floor(pos, 100.0, False)
+        self.assertEqual((cut, hidden.tolist()), (True, [False, True, True, False]))
+        self.assertEqual(bc.dives_of(hidden), [(1, 2)])
+        self.assertEqual(bc.dives_of([True, True, False, True, True]), [])
+        shallow = np.stack([up, up - [0, 0, 20.0]])
+        self.assertFalse(bc.under_floor(shallow, 100.0, False)[0])
+        self.assertTrue(bc.under_floor(shallow, 100.0, True)[0])
+        self.assertTrue(bc.sunk(-60.0, 100.0))
+        self.assertFalse(bc.sunk(-2.0, 100.0))
+
+    def test_closing_goes_bone_by_bone(self):
+        """Отрезок правила замыкается костями: переход начинается с его последних кадров и кончается движением перед
+        его началом; повороты остаются единичными; прочие ключи дорожки — прежние."""
+        t = np.arange(0, 61, dtype=np.float32)
+        turn = np.stack([np.sin(t / 60), 0 * t, 0 * t, np.cos(t / 60)], 1)
+        tracks = {0: (None, np.c_[t, turn].astype(np.float32), np.c_[t, t, 0 * t, 0 * t].astype(np.float32))}
+        out = bc.closed({'tracks': tracks, 'bones': ['b']}, 20.0, 60.0, 10)
+        sc, ro, po = out['tracks'][0]
+        self.assertIsNone(sc)
+        self.assertEqual((len(po), out['bones']), (71, ['b']))
+        self.assertTrue(np.allclose(po[:61], tracks[0][2]))
+        x = [float(bc.smooth(po, bc.AFTER + j, 3)[0]) for j in range(10)]
+        self.assertLess(abs(x[0] - 50), 3)              # кадр 50 — первый в переходе: почти тот же
+        self.assertLess(abs(x[-1] - 19), 3)             # последний — почти кадр 19, перед началом отрезка
+        self.assertTrue(np.allclose(np.linalg.norm(ro[61:, 1:5], axis=1), 1.0, atol=1e-5))
 
     def test_root_motion(self):
         """Перемещение: запись MoveEventType — линейно по своему окну; разбег — бег на анимациях бега; наскок —
@@ -301,6 +429,74 @@ class EventsTest(unittest.TestCase):
         ev = bc.ao_events(text)
         self.assertEqual([e.get('name') or e.get('type') for e in ev['attack_01']], ['contact', 'TrailsEffectEventType'])
         self.assertEqual(bc.bone_groups(text), {'R_hand_FX': ['finger_2', 'finger_1', 'wrist']})
+
+
+class BodyTest(unittest.TestCase):
+    AO = ('version 2\nextends "Metadata/Monsters/Base"\nClientAnimationController\n{\n\tskeleton = "rig.ast"\n'
+          "\tanimations = '[{\"name\": \"slam\", \"events\": [{\"time\": 1.0, \"name\": \"contact\"}, {\"time\": 2.5, "
+          "\"name\": \"vomit\"}, {\"time\": 2.4, \"end_time\": 9.0, \"type\": \"TrailsEffectEventType\"}]}]'\n"
+          '\tview_of = "slam"\n\tview_name = "slam_short"\n\tview_begin = 500\n\tview_end = 1500\n}\n')
+    BASE = ("ClientAnimationController\n{\n\tanimations = '[{\"name\": \"slam\", \"events\": [{\"time\": 0.2, \"name\": "
+            "\"smash\"}]}]'\n}\n")
+
+    def body(self, parts=None):
+        return bc.Body(TextFiles({'m.ao': self.AO, 'Metadata/Monsters/Base.ao': self.BASE}), 'm.ao', parts)
+
+    def test_events_of_the_parent_file(self):
+        """События тела — и те, что записаны в файле, от которого наследует его .ao."""
+        self.assertEqual(sorted(e['time'] for e in self.body().events('slam') if e.get('name')), [0.2, 1.0, 2.5])
+
+    def test_views_and_rule_parts(self):
+        """Отрезок анимации (view_of игры или parts правила): события его окна со временем от его начала; конец следа —
+        не позже конца отрезка."""
+        b = self.body({'tail': ['slam', 2.0, None]})
+        self.assertEqual(b.span('slam_short'), ('slam', 15.0, 45.0))
+        self.assertEqual([(e['name'], e['time']) for e in b.events('slam_short')], [('contact', 0.5)])
+        self.assertEqual(b.span('tail'), ('slam', 60.0, None))
+        self.assertEqual([round(e['time'], 3) for e in b.events('tail')], [0.5, 0.4])
+        self.assertEqual(b.names([['tail', 1], [bc.UNDER, 1]]), {'tail', 'slam'})
+
+    def test_window_middle(self):
+        """Окно урона -> мгновение: середина окна, но не позже 0,1 с от его начала; у отрезка — от его начала."""
+        b = self.body({'tail': ['slam', 2.0, None]})
+        b.melee = {'slam': [(0.25, 0.30), (0.75, 1.0)]}
+        self.assertEqual(b.windows('slam', 120), [1.1, 3.1])
+        self.assertEqual(b.windows('tail', 120), [1.1])
+
+    def test_hit_that_lands_later(self):
+        """after правила: объект на полу бьёт через столько секунд после события; удар за концом петли — отказ."""
+        loop = {'seq': [['slam', 1]], 'hits': ['wave']}
+
+        def got(**late):
+            plan = dict({'marks': {'wave': ['vomit']}}, **({'late': late} if late else {}))
+            return bc.moments_of(Bones({'slam': (120, 0.0)}), 'rig.ast', plan, loop, {'slam': 120}, self.body())['by_hit']
+        self.assertEqual([got(), got(wave=1.058), got(other=1.0)], [{'wave': [2.5]}, {'wave': [3.558]}, {'wave': [2.5]}])
+        with self.assertRaisesRegex(bc.Refused, 'wave'):
+            got(wave=1.6)
+
+    def test_resting_tail(self):
+        """Отрезок правила в конце цепочки — хвост: босс в покое, и две трети хвоста он переходит в первую позу петли. Отрезок,
+        который сам себе петля, замыкается коротко; без отрезка перехода нет."""
+        rd, body = Bones({'slam': (60, 0.0), 'idle': (120, 500.0)}), self.body({'rest': ['idle', 0, 1.0]})
+
+        def turned(*seq):
+            seq = [[c, 1] for c in seq]
+            lengths = bc.lengths_of(rd, 'rig.ast', seq, body)
+            back, name, n = bc.turn_of(rd, 'rig.ast', {'seq': seq}, lengths, body)
+            return name, n, [round(float(bc.smooth(back['tracks'][0][2], bc.AFTER + j, 3)[0]), 1) for j in range(n)]
+        name, n, x = turned('slam', 'rest')
+        self.assertEqual((name, n), ('idle', 20))
+        self.assertTrue(abs(x[0] - 511) < 5 and abs(x[-1]) < 5 and all(b < a for a, b in zip(x, x[1:])))
+        name, n, x = turned('rest')
+        self.assertEqual((name, n), ('idle', bc.CLOSE))
+        self.assertTrue(all(500 <= v <= 530 for v in x))
+        self.assertEqual(turned('slam', 'slam_short'), (None, 0, []))
+
+    def test_only_melee_uses_windows(self):
+        """Окна урона — только у умения «в упор» (melee): у удара по области или снаряда в той же анимации их нет."""
+        game = types.SimpleNamespace(ge={'A': {'ActiveSkill': 0}, 'B': {'ActiveSkill': 1}, 'C': {}},
+                                     table=lambda name: [{'Id': 'melee'}, {'Id': 'geometry_attack'}])
+        self.assertEqual([bc.swings(game, p) for p in 'ABCD'], [True, False, False, False])
 
 
 class CameraTest(unittest.TestCase):
@@ -330,6 +526,60 @@ class CameraTest(unittest.TestCase):
             inside += bool((np.abs(x) <= 1.0).mean() > 0.99 and (np.abs(y) <= 1.0).mean() > 0.99)
         self.assertGreaterEqual(inside, 39)
 
+    def test_places_of_the_hits(self):
+        """Место удара на полу камера держит в кадре целиком: круг точек вокруг записи события (или объекта, который оно ставит);
+        чего в анимации нет, того правило назвать не может."""
+        body = types.SimpleNamespace(raw={'slam_01': [{'name': 'contact', 'position': [10.0, -200.0, 0.0]}, {'name': 'step'},
+                                                      {'ao_type': 'Metadata/x/hit.ao', 'offset': [0.0, 50.0, 0.0]}]})
+        one, two = bc.zones_of({'zones': {'slam_01': {'contact': 140, 'hit.ao': 20}}}, body)
+        self.assertEqual(one.shape, (48, 3))
+        np.testing.assert_allclose(one.mean(0), [10.0, 200.0, 0.0], atol=1e-6)
+        np.testing.assert_allclose(np.linalg.norm(one - one.mean(0), axis=1), 140.0)
+        np.testing.assert_allclose(two.mean(0), [0.0, -50.0, 0.0], atol=1e-6)
+        self.assertEqual(bc.zones_of({'zones': {}}, body), [])
+        for lost in ({'slam_01': {'нет': 5}}, {'slam_01': {'step': 5}}, {'slam_09': {'contact': 5}}):
+            with self.assertRaises(bc.Refused):
+                bc.zones_of({'zones': lost}, body)
+
+    def test_places_the_rule_holds(self):
+        """Круги hold — по полу арены, их размер босса не касается; места из записей его анимаций растут вместе с ним."""
+        body = types.SimpleNamespace(raw={'slam_01': [{'name': 'contact', 'position': [10.0, -200.0, 0.0]}]})
+        own, held = bc.zones_of({'zones': {'slam_01': {'contact': 140}}, 'holds': [[30.0, -40.0, 60.0]], 'size': 2.0}, body)
+        np.testing.assert_allclose(own.mean(0), [20.0, 400.0, 0.0], atol=1e-6)
+        np.testing.assert_allclose(held.mean(0), [30.0, 40.0, 0.0], atol=1e-6)
+        np.testing.assert_allclose(np.linalg.norm(held - held.mean(0), axis=1), 60.0)
+
+    def test_whole_share_keeps_every_tip(self):
+        """Доля 100 в правиле: в поля встаёт каждая точка каждой позы, и та одна, что далеко в стороне."""
+        poses = self.poses()
+        for p in poses:
+            p[0] = p[1]                               # точка-«кончик лапы» — среди прочих
+        poses[3][2] = [0.0, 0.0, 520.0]
+        cam = bc.fit_camera(poses, share=100)
+        back, fwd, right, up = bc.camera_axes()
+        pos = np.array(cam['look']) + back * cam['dist']
+        for p in poses:
+            d = p[::2].astype(np.float64) - pos
+            z = d @ fwd
+            self.assertLessEqual(float(np.abs((d @ right) / z / bc.HALF).max()), 0.95)
+            self.assertLessEqual(float(np.abs((d @ up) / z / bc.HALF).max()), 0.96)
+
+    def test_poses_above_the_floor(self):
+        """В образец камеры у петли с полом идёт только то, что над ним; кадр, где над полом почти ничего, — не в счёт."""
+        tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
+        try:
+            n = bc.REF_VERTS * 100
+            up = np.c_[np.zeros((n, 2)), np.linspace(-50, 50, n)]
+            pos = np.stack([up, up, up, up - [0, 0, 100.0]]).astype(np.float32)
+            np.savez(tmp / 'cut.npz', frames=pos, root=np.zeros((4, 3)), cut=np.array(True))
+            np.savez(tmp / 'old.npz', frames=pos, root=np.zeros((4, 3)))
+            got = bc.ref_poses([tmp / 'cut.npz'])
+            self.assertEqual([len(p) for p in got], [50])
+            self.assertTrue((got[0][:, 2] > 0).all())
+            self.assertEqual([len(p) for p in bc.ref_poses([tmp / 'old.npz'])], [100, 100])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_camera_moved(self):
         cam = {'look': [0.0, 0.0, 100.0], 'dist': 1000.0, 'size': 400.0}
         self.assertFalse(bc.camera_moved(cam, dict(cam, look=[1.0, 0.0, 100.0])))
@@ -347,7 +597,7 @@ class RebuildTest(unittest.TestCase):
     def put(self, version, loops):
         folder = self.tmp / version / 'golem'
         folder.mkdir(parents=True)
-        man = {'loops': {}}
+        man = {'loops': {}, 'coding': bc.CODING}
         for key, inputs in loops.items():
             entry = {'plan': 'p', 'inputs': inputs}
             for codec, pat in bc.FILES.items():
@@ -372,6 +622,71 @@ class RebuildTest(unittest.TestCase):
         (folder / 'calm-a.h264.mp4').write_bytes(b'other')
         self.assertFalse(bc.same_loop(base, 'calm-a', {'plan': 'p', 'inputs': {'x.ao': '1', 'x.dds': '2'}}, where))
 
+    def test_frames_stamp(self):
+        """Готовые кадры прерванной съёмки годятся, только пока те же сценарий съёмки, камера и поза каждого кадра."""
+        tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
+        try:
+            script, cam, anim = tmp / 'boss_clips_blend.py', tmp / 'camera.json', tmp / 'anim.npz'
+            script.write_text('samples = 64', encoding='utf-8')
+            cam.write_text('{}', encoding='utf-8')
+            np.savez(anim, frames=np.zeros((2, 3, 3)))
+            with mock.patch.object(bc, 'HERE', tmp):
+                seen = [bc.frames_stamp(tmp, cam)]
+                self.assertEqual(bc.frames_stamp(tmp, cam), seen[0])
+                script.write_text('samples = 16', encoding='utf-8')
+                seen.append(bc.frames_stamp(tmp, cam))
+                cam.write_text('{"dist": 1}', encoding='utf-8')
+                seen.append(bc.frames_stamp(tmp, cam))
+                np.savez(anim, frames=np.ones((2, 3, 3)))
+                seen.append(bc.frames_stamp(tmp, cam))
+                (tmp / 'tex0.png').write_bytes(b'whole')
+                np.savez(anim, frames=np.ones((2, 3, 3)), textures=np.array(['tex0.png']))
+                seen.append(bc.frames_stamp(tmp, cam))
+                (tmp / 'tex0.png').write_bytes(b'half')           # та же поза в другой картинке — другие кадры
+                seen.append(bc.frames_stamp(tmp, cam))
+            self.assertEqual(len(set(seen)), 6)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_kept_loop_takes_new_marks_and_share_reshoots(self):
+        """Повторная сборка: моменты попадания считаются заново и у петли, которую не переснимают (в снимок они не
+        входят); другая доля кадров камеры в правиле — другой кадр, переснимать всё; набор сжат другими настройками
+        (или до того, как их стали записывать) — ролики заново."""
+        plan = plan_of()
+        loops = [dict(lp) for lp in plan['loops'][:2]]
+        body = types.SimpleNamespace(events=lambda clip: [], spans={})
+        entry = {lp['key']: bc.sha(bc.canon(bc.loop_plan(plan, lp, 100.0))) for lp in loops}
+        folder = self.put('9.9.9', {lp['key']: {} for lp in loops})
+        man = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        for k, rec in man['loops'].items():
+            rec.update(plan=entry[k], len=2.0, hits=[0.5], by_hit={'old': [0.1]})
+        man['camera'] = {'look': [0, 0, 0], 'dist': 1.0, 'size': 1.0}
+        bc.write_json(folder / 'manifest.json', man)
+        args = types.SimpleNamespace(force=False, dry=False, blender='')
+
+        def run(share, zones=None, **more):
+            with mock.patch.multiple(
+                    bc, plan_bundle=lambda *a: dict(plan, loops=[dict(x) for x in loops], share=share, zones=zones or {}, refused=[], **more),
+                    stance_box=lambda *a: (0.0, 100.0), body_of=lambda *a: body, background=lambda: np.zeros((4, 4, 3)),
+                    probe=lambda *a: ({}, [], [], {'hits': [0.7, 1.2]}), silent_links=lambda *a: {},
+                    export=mock.Mock(side_effect=boss_model.Refused('снимать не просили')),
+                    fit_camera=lambda *a, **k: man['camera'], index_of=lambda *a: (None, 'проверка')):
+                return bc.build(FakeGame(), 'golem', {'golem': {'pages': ['golem-act']}}, self.tmp, self.tmp / 'work',
+                                args, log=lambda s: None)
+        report = run(bc.SHARE)
+        self.assertEqual((report['stale'], sorted(report['kept'])), ({}, sorted(entry)))
+        now = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual([(r['hits'], 'by_hit' in r) for r in now['loops'].values()], [([0.7, 1.2], False)] * 2)
+        self.assertFalse({'share', 'zones', 'holds'} & set(now))
+        self.assertEqual(now['coding'], bc.CODING)
+        args.dry = True
+        self.assertEqual(run(100)['stale'], {k: ['доля кадров камеры'] for k in entry})
+        self.assertEqual(run(bc.SHARE, {'slam': {'contact': 90}})['stale'], {k: ['места ударов в кадре'] for k in entry})
+        self.assertEqual(run(bc.SHARE, holds=[[10.0, -20.0, 71.0]])['stale'], {k: ['места ударов в кадре'] for k in entry})
+        for other in ({'coding': dict(bc.CODING, av1='libsvtav1 -preset 5 -crf 30')}, {}):
+            bc.write_json(folder / 'manifest.json', dict({k: v for k, v in now.items() if k != 'coding'}, **other))
+            self.assertEqual(run(bc.SHARE)['stale'], {k: ['сжатие'] for k in entry})
+
     def test_previous_version_set(self):
         """Набора этой версии ещё нет — сверка с самой поздней прежней версией (ролики берутся оттуда)."""
         self.put('9.9.7', {'a': {}})
@@ -379,6 +694,17 @@ class RebuildTest(unittest.TestCase):
         self.put('9.10.1', {'a': {}})
         self.assertEqual(bc.base_manifest(self.tmp, '9.9.9', 'golem')[1], newer)
         self.assertEqual(bc.base_manifest(self.tmp, '9.9.9', 'other'), ({}, None))
+
+    def test_files_already_on_the_server(self):
+        """Набор новой версии с теми же роликами называет папку, где они уже выложены; другой хоть один файл или прежний набор без
+        index.json — связка целиком в папке своей версии."""
+        loops, stills, was = {'a': {'av1': '1', 'h264': '2'}}, {'still-a.webp': {'from': '2', 'sha': '3'}}, {'game': '9.9.7'}
+        base = {'loops': loops, 'stills': stills}
+        self.assertEqual(bc.shelf(base, was, loops, stills), '9.9.7')
+        self.assertEqual(bc.shelf(base, {'game': '9.9.8', 'folder': '9.9.7'}, loops, stills), '9.9.7')
+        for case in ((base, None, loops, stills), (base, was, {'a': {'av1': '1', 'h264': '9'}}, stills), (base, was, dict(loops, b=loops['a']), stills),
+                     (base, was, loops, {'still-a.webp': {'sha': '9'}}), ({}, was, loops, {})):
+            self.assertIsNone(bc.shelf(*case))
 
     def test_ao_print_is_per_loop(self):
         """Отпечаток .ao для петли: события чужой анимации его не меняют, а свои и сам файл — меняют."""
@@ -394,6 +720,19 @@ class RebuildTest(unittest.TestCase):
         self.assertEqual(ao_print(text(0.5, 0.9)), base)
         self.assertNotEqual(ao_print(text(0.6, 0.7)), base)
         self.assertNotEqual(ao_print(text(0.5, 0.7, 'skeleton = "rig2.ast"')), base)
+
+    def test_graph_of_the_opacity_in_the_print(self):
+        """Граф материала идёт в отпечаток петли, только если меняет вид: непрозрачность ставит он, а не альфа текстуры. Иначе
+        от одной новой проверки инструмент переснял бы все принятые петли."""
+        def link(kind):
+            return json.dumps({'links': [{'src': {'type': kind}, 'dst': {'type': 'AlbedoColor', 'swizzle': 'w'}}]})
+        texts = {'AlphaTest.fxgraph': '{}', 'Skin.fxgraph': link('SampleTexture'), 'Steel.fxgraph': link('ConstantPixel')}
+        for name in ('Skin', 'Steel'):
+            texts[name + '.mat'] = json.dumps({'graphinstances': [{'parent': 'AlphaTest.fxgraph'}, {'parent': name + '.fxgraph'}]})
+        for name, kind, extra in (('Skin', 'cutout', []), ('Steel', 'opaque', ['AlphaTest.fxgraph', 'Steel.fxgraph'])):
+            rec = bc.Recorder(TextFiles(texts))
+            self.assertEqual(boss_model.Reader(rec).material_kind(name + '.mat'), kind)
+            self.assertEqual(sorted(rec.read), sorted(extra + [name + '.mat']))
 
     def test_recorder(self):
         """Запись прочитанного: путь -> SHA-256 байтов; touch — файл, уже прочитанный другой петлёй (общий кэш)."""
@@ -434,6 +773,22 @@ class IndexTest(unittest.TestCase):
         self.assertEqual(set(idx['stances'][0]['names']), set(bc.LANGS))
         self.assertEqual((idx['format'], idx['game'], idx['accepted']), (1, '9.9.9', RULES['accepted']))
 
+    def test_marks_by_hit(self):
+        """Одна петля у двух ударов: у того, которому правило назвало события, — свои моменты попадания."""
+        plan = dict(self.plan, attacks=[a for a in self.plan['attacks'] if a['key'] != 'spin'])
+        done = dict(self.done, **{'calm-attack_01': {'len': 2.0, 'hits': [0.5], 'by_hit': {'swipe': [1.5]}}})
+        idx, _why = bc.index_of(self.game, plan, done, self.links(), {}, RULES)
+        self.assertEqual([x['hits'] for x in idx['hits']['swipe']['loops']], [[1.5], [0.5]])
+
+    def test_one_stance_without_a_name(self):
+        """Стойка одна, и имени у неё нет: index.json пишется, имена — пустые на всех языках (строка стоек пустая)."""
+        rules = {'stances': [{'key': 'main', 'names': {}}], 'accepted': RULES['accepted']}
+        plan = plan_of(FakeGame(attacks=[a for a in ATTACKS if a['key'] in ('swipe', 'mystery')]), rules)
+        done = {lp['key']: {'len': 2.0, 'hits': [0.5]} for lp in plan['loops']}
+        idx, why = bc.index_of(self.game, plan, done, bc.silent_links(plan, {}), {}, rules)
+        self.assertIsNone(why)
+        self.assertEqual(idx['stances'], [{'key': 'main', 'names': {lang: '' for lang in bc.LANGS}}])
+
     def test_no_index(self):
         """index.json нет: удар остался без петель (отказ части или петли), связка не принята, у стойки нет имён на
         всех языках."""
@@ -463,18 +818,52 @@ class LookTest(unittest.TestCase):
         self.assertIsNone(bc.combat_stance(files, {'ACTFiles': ['a.act']}))
 
     def test_bundle_names_and_order(self):
-        """Имя связки — основа файла модели; та же основа у двух моделей — с папкой; вторая связка той же модели — «-2»;
-        страницы — кампания по актам, карты, вершинные."""
-        groups = {(('M/Crow/CrowBell.ao',), 'aaa'): ['crowbell', 'black-crow'],
-                  (('M/Witch/Witch.ao',), 'bbb'): ['ignagduk', 'brakka'],
-                  (('M/Witch/Witch.ao',), 'ccc'): ['elvara', 'ignatia'],
-                  (('M/A/Golem.ao',), 'ddd'): ['golem-a'], (('M/B/Golem.ao',), 'eee'): ['golem-b']}
+        """Имя связки — основа файла модели первой страницы; та же основа у двух моделей — с папкой; вторая связка той же
+        модели — «-2»; страницы — кампания по актам, карты, вершинные; одна модель в двух файлах .ao — одна связка."""
+        crow, witch = ('M/Crow/CrowBell.ao',), ('M/Witch/Witch.ao',)
+        groups = [('aaa', {'crowbell': crow, 'black-crow': crow}), ('bbb', {'ignagduk': witch, 'brakka': witch}),
+                  ('ccc', {'elvara': witch, 'ignatia': witch}), ('ddd', {'golem-a': ('M/A/Golem.ao',)}),
+                  ('eee', {'golem-b': ('M/B/Golem.ao',)}), ('fff', {'anundr': ('M/Worm/Duo.ao',), 'devourer': ('M/Worm/Head.ao',)})]
         sections = {'crowbell': 'act1', 'black-crow': 'maps', 'ignagduk': 'act3', 'brakka': 'maps', 'elvara': 'maps',
-                    'ignatia': 'maps', 'golem-a': 'pinnacle', 'golem-b': 'act2'}
+                    'ignatia': 'maps', 'golem-a': 'pinnacle', 'golem-b': 'act2', 'devourer': 'act1', 'anundr': 'maps'}
         models, pages = bc.name_groups(groups, sections)
         self.assertEqual(models['crowbell']['pages'], ['crowbell', 'black-crow'])
         self.assertEqual((models['witch']['pages'], models['witch-2']['pages']), (['elvara', 'ignatia'], ['ignagduk', 'brakka']))
         self.assertEqual((pages['golem-a'], pages['golem-b']), ('a-golem', 'b-golem'))
+        self.assertEqual(models['head'], {'ao': ['M/Worm/Head.ao', 'M/Worm/Duo.ao'], 'look': 'fff', 'pages': ['devourer', 'anundr']})
+
+    def test_kin(self):
+        """Родня — связки, у страниц которых один скелет и ровно те же удары; больше ни у кого поля kin нет."""
+        models = {n: {} for n in ('crow', 'head', 'blood', 'witch')}
+        bc.kin_of(models, {'a': 'crow', 'b': 'head', 'c': 'head', 'd': 'blood', 'e': 'witch'},
+                  {'a': 'x', 'b': 'y', 'c': 'y', 'd': 'y', 'e': 'z'})
+        self.assertEqual(models, {'crow': {}, 'head': {'kin': ['blood']}, 'blood': {'kin': ['head']}, 'witch': {}})
+
+    def test_wrapper_name_is_not_the_look(self):
+        """Одно тело в двух обёртках .ao — один вид; вещь без сетки (свет, частицы) в виде названа по имени."""
+        class Reader:
+            def __init__(self, things):
+                self.things = things
+
+            def ao_info(self, ao):
+                return {'skins': [], 'fixed': None if 'Glow' in ao else 'body.fmt', 'shape_mats': {},
+                        'attach': [] if 'Glow' in ao else [('head', self.things)]}
+        a, b, c = (bc.model_tree(Reader(t), ao) for t, ao in (('Glow1.ao', 'A.ao'), ('Glow1.ao', 'B.ao'), ('Glow2.ao', 'A.ao')))
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+
+    def test_rule_like(self):
+        """like: чего в правиле нет, берётся у родни; приём (accepted) — нет; цепочка из двух like — отказ."""
+        tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
+        try:
+            for name, rule in (('a', {'share': 100, 'about': 'a', 'accepted': 'да'}), ('b', {'like': 'a', 'about': 'b'}), ('c', {'like': 'b'})):
+                (tmp / (name + '.json')).write_text(json.dumps(rule), encoding='utf-8')
+            self.assertEqual(bc.load_rules('b', tmp), {'share': 100, 'about': 'b', 'like': 'a'})
+            self.assertEqual(bc.load_rules('d', tmp), {})
+            with self.assertRaises(bc.Refused):
+                bc.load_rules('c', tmp)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class FrameTest(unittest.TestCase):
@@ -484,6 +873,96 @@ class FrameTest(unittest.TestCase):
         self.assertEqual([int(round(x)) for x in bg[0, 0]], [0x1b, 0x1e, 0x21])
         centre = np.array(bc.BG) * 0.93 + np.array(bc.GLOW[0]) * 0.07
         self.assertTrue(np.allclose(bg[240, 240], centre, atol=0.3))
+
+
+class EncodeTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'нет ffmpeg')
+    def test_every_frame_once(self):
+        """В ролике каждый снятый кадр ровно один раз и по порядку: у фона та же частота кадров, что у петли (с частотой
+        ffmpeg по умолчанию, 25, каждый шестой кадр повторялся, а соседний терялся)."""
+        import subprocess
+        from PIL import Image
+        tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
+        try:
+            Image.new('RGB', (64, 64), (27, 30, 33)).save(tmp / 'bg.png')
+            (tmp / 'frames').mkdir()
+            for i in range(20):
+                Image.new('RGBA', (64, 64), (10 * i + 20,) * 3 + (255,)).save(tmp / 'frames' / ('f%04d.png' % i))
+            made = bc.encode(tmp / 'frames', tmp / 'bg.png', tmp / 'loop', 2, lambda s: None)
+            for codec, path in made.items():
+                r = subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', str(path), '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+                                   capture_output=True, check=True)
+                level = np.frombuffer(r.stdout, np.uint8).reshape(-1, 64, 64).mean((1, 2))
+                self.assertEqual(len(level), 20, codec)
+                self.assertTrue((np.diff(level) > 5).all(), '%s: %s' % (codec, level.round().tolist()))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'нет ffmpeg')
+    def test_right_hand_is_right(self):
+        """Оси игры левые, кадры в папке работы зеркальные: и ролик, и неподвижный кадр поворачивают их лицом."""
+        import subprocess
+        from PIL import Image
+        tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
+        try:
+            Image.new('RGB', (64, 64), (27, 30, 33)).save(tmp / 'bg.png')
+            (tmp / 'frames').mkdir()
+            im = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
+            im.paste((230, 230, 230, 255), (0, 0, 20, 64))         # светлое — слева
+            for i in range(4):
+                im.save(tmp / 'frames' / ('f%04d.png' % i))
+            for codec, path in bc.encode(tmp / 'frames', tmp / 'bg.png', tmp / 'loop', 2, lambda s: None).items():
+                r = subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', str(path), '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+                                   capture_output=True, check=True)
+                level = np.frombuffer(r.stdout, np.uint8).reshape(-1, 64, 64).mean((0, 1))
+                self.assertTrue(level[50:].min() > 180 > 60 > level[:38].max(), '%s: %s' % (codec, level.round().tolist()))
+            bc.still(tmp / 'frames' / 'f0000.png', np.zeros((64, 64, 3)) + 30.0, tmp / 'still.webp')
+            level = np.asarray(Image.open(tmp / 'still.webp').convert('L'), float).mean(0)
+            self.assertTrue(level[50:].min() > 180 > 60 > level[:38].max())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'нет ffmpeg')
+    def test_colours_are_named_in_the_clip(self):
+        """Ролик сам говорит, по какой таблице читать его цвета, и по ней выходит то, что снято: без пометки браузер
+        читал AV1 по другой таблице, и красное становилось светлее (зелёный канал +12)."""
+        import subprocess
+        from PIL import Image
+        tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
+        red = (165, 57, 59)
+        try:
+            Image.new('RGB', (64, 64), (27, 30, 33)).save(tmp / 'bg.png')
+            (tmp / 'frames').mkdir()
+            for i in range(6):
+                Image.new('RGBA', (64, 64), red + (255,)).save(tmp / 'frames' / ('f%04d.png' % i))
+            for codec, path in bc.encode(tmp / 'frames', tmp / 'bg.png', tmp / 'loop', 2, lambda s: None).items():
+                r = subprocess.run(['ffprobe', '-v', 'error', '-of', 'json', '-show_entries',
+                                    'stream=color_range,color_space,color_transfer,color_primaries', str(path)],
+                                   capture_output=True, text=True, check=True)
+                self.assertEqual(json.loads(r.stdout)['streams'], [{'color_range': 'tv', 'color_space': 'bt709',
+                                 'color_transfer': 'iec61966-2-1', 'color_primaries': 'bt709'}], codec)
+                r = subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', str(path), '-vf', 'scale=in_color_matrix=bt709', '-f',
+                                    'rawvideo', '-pix_fmt', 'rgb24', '-'], capture_output=True, check=True)
+                got = np.frombuffer(r.stdout, np.uint8).reshape(-1, 3).mean(0)
+                self.assertTrue((np.abs(got - red) < 3).all(), '%s: %s' % (codec, got.round(1).tolist()))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class FindTest(unittest.TestCase):
+    def test_file_by_hash(self):
+        """Поиск файла игры в индексе: по хэшу пути, и у хэшей больше половины диапазона; нет файла — None."""
+        recs = np.zeros(4, game_files.REC)
+        recs['h'] = np.array([3, 7, 2 ** 63 + 5, 2 ** 64 - 1], dtype=np.uint64)
+        recs['b'], recs['o'], recs['s'] = [0, 1, 0, 1], [10, 20, 30, 40], [1, 2, 3, 4]
+        files = game_files.Files.__new__(game_files.Files)
+        files.keys = {}
+        index = (['first', 'second'], recs)
+        self.assertEqual(files._find(index, 7), ('second', 20, 2))
+        self.assertEqual(files._find(index, 2 ** 63 + 5), ('first', 30, 3))
+        self.assertEqual(files._find(index, 2 ** 64 - 1), ('second', 40, 4))
+        self.assertIsNone(files._find(index, 8))
+        self.assertIsNone(files._find((['x'], recs[:0]), 7))
 
 
 DAT = boss_pics.dat_dir(ROOT)
@@ -584,8 +1063,122 @@ class CrowTest(unittest.TestCase):
 
 
 @unittest.skipUnless(REAL, 'нет установленной игры, библиотеки Oodle, таблиц клиента или расчёта сайта')
+class GorianTest(unittest.TestCase):
+    """Связка Гориана из установленной игры: стойка одна, босс стоит в земле, часть ударов — по поправкам правила."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.game = bc.Game(game_files.Files(), DAT, CALC)
+        pages = json.loads((SET / 'bundles.json').read_text(encoding='utf-8'))['models']['bloodwoodhead']['pages']
+        cls.plan = bc.plan_bundle(cls.game, 'bloodwoodhead', pages, bc.load_rules('bloodwoodhead'))
+
+    def marks(self, key):
+        lp = next(x for x in self.plan['loops'] if x['key'] == key)
+        return lp['hits'], bc.probe(self.game, self.plan, lp, self.shared)[3]
+
+    def test_plan_and_marks(self):
+        """9 ударов — 9 петель, без движения нет. Моменты: оба взмаха и укус — по окнам урона; у подкопа — выход из
+        земли, а не нырок; у рвоты — её восемь событий, у удара по земле в той же анимации — сам удар."""
+        self.assertEqual([lp['key'] for lp in self.plan['loops']], [
+            'main-acid_spray_01', 'main-attack_01-attack_02', 'main-bite_01', 'main-bite_vomit_01', 'main-rvota',
+            'main-spit_01', 'main-spit_epic_01', 'main-submerge_dive_01_01-emerge_01', 'main-submerge_emerge_01'])
+        self.assertEqual((self.plan['silent_keys'], self.plan['refused']), ([], []))
+        self.shared = {}
+        want = {'main-attack_01-attack_02': (['melee-mud-burrower-cleave'], {'hits': [1.173, 3.169]}),
+                'main-bite_01': (['melee-mud-burrower-bite'], {'hits': [0.598]}),
+                'main-bite_vomit_01': (['slam'], {'hits': [2.098]}),
+                'main-submerge_emerge_01': (['epic-burrow'], {'hits': [1.2, 3.0], 'by_hit': {'epic-burrow': [3.0]}})}
+        for key, w in want.items():
+            self.assertEqual(self.marks(key), w, key)
+        self.assertEqual(self.marks('main-rvota')[1]['by_hit'],
+                         {'vomit': [0.497, 0.65, 0.8, 0.95, 1.1, 1.25, 1.4, 1.55]})
+
+    def test_stands_in_the_ground(self):
+        """Общая стойка уходит под пол — всё, что ниже, у его петель не видно (у вороны не так)."""
+        self.assertTrue(bc.sunk(*bc.stance_box(self.game, self.plan, {})))
+
+
+@unittest.skipUnless(REAL, 'нет установленной игры, библиотеки Oodle, таблиц клиента или расчёта сайта')
+class MillerTest(unittest.TestCase):
+    """Связка Раздувшегося мельника из установленной игры: у двух ударов своего действия нет — их моменты нашли события."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.game = bc.Game(game_files.Files(), DAT, CALC)
+        cls.models = json.loads((SET / 'bundles.json').read_text(encoding='utf-8'))['models']
+        cls.plan = bc.plan_bundle(cls.game, 'swollenmiller', cls.models['swollenmiller']['pages'], bc.load_rules('swollenmiller'))
+
+    def test_plan_and_marks(self):
+        self.assertEqual((self.plan['silent_keys'], self.plan['refused']), ([], []))
+        shared, got = {}, {}
+        for lp in self.plan['loops']:
+            m = bc.probe(self.game, self.plan, lp, shared)[3]
+            got[lp['key']] = lp['hits'], sorted(m['by_hit'].values()) if 'by_hit' in m else [m['hits']]
+        self.assertEqual(got, {
+            'main-attack_01': (['melee-combo'], [[1.22]]), 'main-attack_02': (['melee-slap'], [[0.612]]),
+            'main-attack_03': (['melee-backhand'], [[0.704]]), 'main-bump': (['body-slam'], [[0.511, 0.677]]),
+            'main-charge_start_01': (['charge'], [[2.815]]), 'main-combo_01': (['melee-trample-combo'], [[1.028, 1.94]]),
+            'main-lift': (['combo'], [[0.939]]), 'main-slam_01': (['slam'], [[1.803]])})
+
+    def test_saw_is_solid(self):
+        """У пилы альфа текстуры — блеск: дырок от неё нет, а лохмотья одежды альфа режет."""
+        reader = boss_model.Reader(self.game.files)
+        names = ('SwollenMillerweaponM2c', 'SwollenMillerM2c', 'SwollenMillerM2Beardc')
+        self.assertEqual([reader.material_kind('Art/Textures/Monsters/LumberjackZombies/%s.mat' % n) for n in names],
+                         ['opaque', 'cutout', 'cutout'])
+
+    def test_bosses_of_the_maps_hit_the_same_way(self):
+        """Тьерни, Мёртаг и Кольм бьют тем же: другое у них — размер и числа."""
+        pages = self.models['swollenmillermap']['pages']
+        self.assertEqual(sorted(pages), ['colm', 'murtagh', 'tierney'])
+        maps = bc.plan_bundle(self.game, 'swollenmillermap', pages, bc.load_rules('swollenmillermap'))
+        self.assertEqual([(lp['key'], lp['hits']) for lp in maps['loops']], [(lp['key'], lp['hits']) for lp in self.plan['loops']])
+        self.assertEqual((maps['zones'], maps['ribbons'], maps['silent_keys']), (self.plan['zones'], True, []))
+
+
+@unittest.skipUnless(REAL, 'нет установленной игры, библиотеки Oodle, таблиц клиента или расчёта сайта')
+class PitTest(unittest.TestCase):
+    """Связка Повелителя Ямы из установленной игры: бьёт он тем, что возникает на полу арены, — поэтому удары достают позже
+    событий его тела, а у двух петель есть хвост покоя."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.game = bc.Game(game_files.Files(), DAT, CALC)
+        cls.models = json.loads((SET / 'bundles.json').read_text(encoding='utf-8'))['models']
+        name = 'bonecultists-necromancerboss'
+        cls.plan = bc.plan_bundle(cls.game, name, cls.models[name]['pages'], bc.load_rules(name))
+
+    def test_plan_and_marks(self):
+        self.assertEqual((self.plan['silent_keys'], self.plan['refused'], self.plan['size']), ([], [], 1.27))
+        shared, got = {}, {}
+        for lp in self.plan['loops']:
+            _rec, _i, _n, m = bc.probe(self.game, self.plan, lp, shared)
+            got[lp['key']] = m['by_hit']
+        self.assertEqual(got, {
+            'main-spell_aoe_bonestorm_01-rest': {'storm': [3.385, 3.872, 4.376, 4.868, 5.351]},
+            'main-spell_aoe_bullet_hell_01': {'exploding-ball': [2.5 + k / 2 for k in range(14)] + [9.962]},
+            'main-spell_aoe_meteor_01': {'mastodon-necro-meteor': [2.537, 3.011, 3.523]},
+            'main-spell_aoe_storm_calls_01': {'light-strike': [3.571]},
+            'main-spell_cast_right_float_01-rest': {'cluster-burst': [0.977]}})
+
+    def test_tail_of_a_chain_comes_back(self):
+        """Хвост покоя: последняя поза петли — почти первая, и между соседними кадрами перехода нет скачка."""
+        lp = next(x for x in self.plan['loops'] if x['key'].endswith('float_01-rest'))
+        rec, rd = bc.reader_for(self.game, self.plan, {})
+        ao, body = self.plan['variety']['AOFiles'][0], bc.body_of(rec, self.plan)
+        skeleton = rd.ao_info(ao)['skeleton']
+        lengths = bc.lengths_of(rd, skeleton, lp['seq'], body)
+        back, _name, n = bc.turn_of(rd, skeleton, lp, lengths, body)
+        first = boss_model.world(rd.skeleton(skeleton, lp['seq'][0][0]), 0.0)
+        at = [np.array([m[3, :3] for m in boss_model.world(back, bc.AFTER + j)]) for j in range(n)]
+        start = np.array([m[3, :3] for m in first])
+        self.assertLess(float(np.linalg.norm(at[-1] - start, axis=1).max()), 1.0)
+        self.assertLess(max(float(np.linalg.norm(b - a, axis=1).max()) for a, b in zip(at, at[1:])), 5.0)
+
+
+@unittest.skipUnless(REAL, 'нет установленной игры, библиотеки Oodle, таблиц клиента или расчёта сайта')
 class RealLookTest(unittest.TestCase):
-    """Вид связки на настоящих моделях (на 1.0.0.5 он делит страницы ровно как картинки сайта: 120 связок)."""
+    """Вид связки на настоящих моделях (на 1.0.0.5 — 117 связок у 180 страниц)."""
 
     @classmethod
     def setUpClass(cls):
@@ -608,13 +1201,21 @@ class RealLookTest(unittest.TestCase):
         self.assertEqual(self.look('VaalStatueBoss'), self.look('VaalStatueBossMAP2'))
 
     def test_crow_bundle_in_the_set(self):
-        """bundles.json набора: 180 страниц, 120 связок; crowbell — акт 1 и карты; у Графа Жеонора акта и карт одна
-        связка (ударов 24 и 25 — удары связку не делят)."""
+        """bundles.json набора: каждая страница расчёта с моделью — в одной связке; crowbell — акт 1 и карты; у Графа Жеонора акта и карт одна
+        связка (ударов 24 и 25 — удары связку не делят). Пожиратель и Анундр — одна модель в двух файлах, Гориан им
+        родня; Аурелиан и Бенедикт — тоже одна, но красная метка есть не у обоих: петли разные."""
         path = SET / 'bundles.json'
         if not path.is_file():
             self.skipTest('нет bundles.json набора')
         data = json.loads(path.read_text(encoding='utf-8'))
-        self.assertEqual((len(data['pages']), len(data['models']), data['game']), (180, 120, self.game.version))
+        with_model = lambda b: any((self.game.mv.get(a['monster']) or {}).get('AOFiles') for a in b['attacks'])
+        want = {s for s, b in self.game.calc.items() if b.get('page') and with_model(b)}
+        self.assertEqual((set(data['pages']), data['game']), (want, self.game.version))
+        self.assertEqual({p: m for m, d in data['models'].items() for p in d['pages']}, data['pages'])
+        self.assertEqual(data['models']['mudburrowerhead']['pages'], ['devourer', 'anundr'])
+        self.assertEqual((data['models']['mudburrowerhead']['kin'], data['models']['bloodwoodhead']['kin']), (['bloodwoodhead'], ['mudburrowerhead']))
+        self.assertNotEqual(data['pages']['aurelian'], data['pages']['benedictus'])
+        self.assertIn(data['pages']['benedictus'], data['models'][data['pages']['aurelian']]['kin'])
         self.assertEqual(data['models']['crowbell']['pages'], ['crowbell', 'black-crow'])
         self.assertEqual(data['pages']['count-geonor'], data['pages']['count-geonor-map'])
 

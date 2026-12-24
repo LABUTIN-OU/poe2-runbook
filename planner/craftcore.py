@@ -605,7 +605,7 @@ class Core:
         выходило ложное «наверняка» — надетое 21%, новое «25%» при броске 20–30). None — текста не написать."""
         base = self.game.base(base) if isinstance(base, str) else base
         pack = (self.cat.get('lang') or {}).get(lang) or {}
-        name = (pack.get('bases') or {}).get((base or {}).get('name'))
+        name = basepick.own_name(self.cat, lang, base)
         cls = next((w for w, cid in (pack.get('classes') or {}).items() if cid == (base or {}).get('class')), None)
         if not base or not name or not cls:
             return None

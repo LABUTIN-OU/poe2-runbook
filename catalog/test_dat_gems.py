@@ -50,9 +50,9 @@ def sample():
                                                        'Buff'))),
         'GemTags': rows(*({'Id': s} for s in ('intelligence', 'grants_active_skill', 'minion', 'support', 'spell'))),
         'GrantedEffectLabels': rows({'Id': 'MinionInfo'}, {'Id': 'Explosion'}),
-        'ActiveSkills': rows({'Icon_DDSFile': 'Art/2DArt/SkillIcons/Bolt.dds', 'ActiveSkillTypes': [0]},
-                             {'Icon_DDSFile': 'Art/2DArt/SkillIcons/SkelSniper.dds', 'ActiveSkillTypes': [1, 2, 3, 4]},
-                             {'Icon_DDSFile': 'Art/2DArt/SkillIcons/Aura.dds', 'ActiveSkillTypes': [5, 2, 3]}),
+        'ActiveSkills': rows({'Id': 'bolt', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/Bolt.dds', 'ActiveSkillTypes': [0]},
+                             {'Id': 'sniper', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/SkelSniper.dds', 'ActiveSkillTypes': [1, 2, 3, 4]},
+                             {'Id': 'aura', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/Aura.dds', 'ActiveSkillTypes': [5, 2, 3]}),
         'GrantedEffectStatSets': rows(
             {'Id': 'BoltPlayer', 'Label': None, 'ImplicitStats': [3], 'ConstantStats': [4], 'ConstantStatsValues': [7]},
             {'Id': 'BoltExplosionPlayer', 'Label': 1, 'ImplicitStats': [], 'ConstantStats': [], 'ConstantStatsValues': []},
@@ -152,7 +152,7 @@ class SampleTables(unittest.TestCase):
         self.assertEqual(s['SummonSniperPlayer']['static'], {})
         self.assertEqual((s['AuraPlayer']['static'], s['AuraPlayer']['per_level']), ({'reservations': {'spirit': 30}}, {}))
         self.assertEqual((s['BoltPlayer']['static'], s['BoltPlayer']['per_level']), ({}, {}))
-        self.assertEqual(s['AuraPlayer']['active_skill'], {'types': ['Buff', 'HasReservation', 'Persistent']})
+        self.assertEqual(s['AuraPlayer']['active_skill'], {'id': 'aura', 'types': ['Buff', 'HasReservation', 'Persistent']})
         self.assertNotIn('active_skill', s['SupportBigPlayer'])
         bolt = s['BoltPlayer']['stat_sets']
         self.assertEqual([x['id'] for x in bolt], ['BoltPlayer', 'BoltExplosionPlayer'])

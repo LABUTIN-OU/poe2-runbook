@@ -1,6 +1,6 @@
 {
  "about": "Базы вне каталога игры, на которых стоят уникальные предметы: выжимка из catalog/sources/<версия>/base_items.json (в открытый репозиторий сырая таблица не идёт). Пишет data.py; руками не править.",
- "version": "1.0.0.5-early",
+ "version": "1.0.1.2.2-early",
  "bases": {
   "AbyssAugment": [
    "Metadata/Items/TowerAugment/AbyssAugment",
@@ -32,17 +32,6 @@
     "drop_level": 65,
     "visual_identity": {
      "dds_file": "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletDelirium.dds"
-    }
-   }
-  ],
-  "FourBodyDexInt8": [
-   "Metadata/Items/Armours/BodyArmours/FourBodyDexInt8",
-   {
-    "name": "Ascetic Garb",
-    "item_class": "Body Armour",
-    "drop_level": 51,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Armours/BodyArmours/Basetypes/BodyDexInt08.dds"
     }
    }
   ],
@@ -178,17 +167,6 @@
     }
    }
   ],
-  "FourDaggerUnique1": [
-   "Metadata/Items/Weapons/OneHandWeapons/Daggers/FourDaggerUnique1",
-   {
-    "name": "Winged Dagger",
-    "item_class": "Dagger",
-    "drop_level": 61,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Weapons/OneHandWeapons/Daggers/Basetypes/Dagger13.dds"
-    }
-   }
-  ],
   "FourFlaskLife7": [
    "Metadata/Items/Flasks/FourFlaskLife7",
    {
@@ -241,39 +219,6 @@
     "drop_level": 60,
     "visual_identity": {
      "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana09.dds"
-    }
-   }
-  ],
-  "FourFlaskManaUnique1": [
-   "Metadata/Items/Flasks/FourFlaskManaUnique1",
-   {
-    "name": "Anemic Flask",
-    "item_class": "ManaFlask",
-    "drop_level": 60,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Flasks/Basetypes/FlaskMana09.dds"
-    }
-   }
-  ],
-  "FourGlovesStrIntUnique1": [
-   "Metadata/Items/Armours/Gloves/FourGlovesStrIntUnique1",
-   {
-    "name": "Tethering Bands",
-    "item_class": "Gloves",
-    "drop_level": 65,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Armours/Gloves/Basetypes/GlovesIntStr04.dds"
-    }
-   }
-  ],
-  "FourStaffUnique5": [
-   "Metadata/Items/Weapons/TwoHandWeapons/Staves/FourStaffUnique5",
-   {
-    "name": "Rotwood Oar",
-    "item_class": "Staff",
-    "drop_level": 65,
-    "visual_identity": {
-     "dds_file": "Art/2DItems/Weapons/TwoHandWeapons/Staves/Basetypes/Staff07.dds"
     }
    }
   ],

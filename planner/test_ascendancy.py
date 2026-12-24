@@ -155,16 +155,17 @@ class AscendancyTest(unittest.TestCase):
         # восхождение не названо — план прежний, кроме таблицы узлов, что дают очко дерева (данные игры для любого плана)
         same = {'hero': {}, 'goals': [{'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)'}]}
         got = ascendancy.mark(same, self.geo, self.cat)
-        self.assertEqual({k: v for k, v in got.items() if k != 'ascTreePoints'}, same)
+        self.assertEqual({k: v for k, v in got.items() if k not in ('ascTreePoints', 'ascGone')}, same)
         self.assertEqual(got['ascTreePoints'], self.geo['points'])
 
     def test_nodes_that_give_a_tree_point(self):
         """«Очко пассивных умений» (grantedPassivePoints выгрузки GGG): два узла у Оракула, два у Следопыта, один у Мастера
-        оружия — по обычному очку дерева героя. Узлы, что превращают обычные очки в очки наборов оружия («Manifold Master»,
+        оружия — по обычному очку дерева героя; у Следопыта ещё оба варианта «Path Seeker» — по четыре (узел с выбором с 1.0.1). Узлы, что превращают обычные очки в очки наборов оружия («Manifold Master»,
         «Weapon Master»: passivePointsGranted < 0), очков не дают. Таблица — из данных игры для любого плана: план её не
         подменит."""
         self.assertEqual(sorted(self.geo['points'].items()), [
             ('AscendancyDruid1Small1', 1), ('AscendancyDruid1Small2', 1), ('AscendancyDuelist1Style1Choice1Small3', 1),
+            ('AscendancyRanger3Notable8_1', 4), ('AscendancyRanger3Notable8_3', 4),
             ('AscendancyRanger3Small8', 1), ('AscendancyRanger3Small9', 1)])
         raw = ascendancy.mark({'hero': {}, 'goals': [], 'ascTreePoints': {'AscendancySorceress3Small1': 5}}, self.geo, self.cat)
         self.assertEqual(raw['ascTreePoints'], self.geo['points'])

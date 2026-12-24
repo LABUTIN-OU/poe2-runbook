@@ -51,12 +51,22 @@ def read(address, binary=False):
     return body if binary else body.decode('utf-8', 'replace')
 
 
+SPAN = re.compile(r'\((-?\d+(?:[.,]\d+)?)—(-?\d+(?:[.,]\d+)?)\)')
+
+
+def in_order(text):
+    """Промежутки чисел строки — от меньшего к большему: «(10—20)% reduced», «(-300—-200) to Accuracy Rating». Так poe2db
+    писал их до 1.0.1; с 1.0.1 (24.12.2026) строка с отрицательным числом игры стоит на странице наоборот — «(20—10)%
+    reduced». То же правило у страниц весов — catalog/poe2db_digest.py, in_order."""
+    return SPAN.sub(lambda m: '(%s—%s)' % tuple(sorted(m.groups(), key=lambda v: float(v.replace(',', '.')))), text)
+
+
 def text_of(fragment):
     """Текст куска разметки. Разрыв строки внутри одного свойства (<br>) остаётся разрывом: одно свойство игры бывает
     в две строки — как их показать, решает data.py."""
     fragment = re.sub(r'<span class="ndash">[^<]*</span>', '—', fragment)
     fragment = re.sub(r'<br\s*/?>', '\n', fragment)
-    plain = html.unescape(re.sub(r'<[^>]+>', '', fragment))
+    plain = in_order(html.unescape(re.sub(r'<[^>]+>', '', fragment)))
     return '\n'.join(part for part in (re.sub(r'\s+', ' ', x).strip() for x in plain.split('\n')) if part)
 
 

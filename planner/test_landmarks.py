@@ -4,15 +4,21 @@
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
 """Справочник игры: боссы, задания и награды по зонам; план ссылается на его записи и говорит только своё.
 Запуск: python -m unittest planner.test_landmarks"""
+import gzip
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = Path(HERE).parent
 sys.path.insert(0, HERE)
+import gamedata  # noqa: E402
+import i18n  # noqa: E402
+import itemstats  # noqa: E402
 import landmarks  # noqa: E402
 import planfiles  # noqa: E402
 import routeplan  # noqa: E402
@@ -243,6 +249,79 @@ class ChoiceTest(unittest.TestCase):
                                     'Справочник игры: у записи «blank» варианты записаны не так — нужно хотя бы два, у каждого название'])
 
 
+class OptionWordsTest(unittest.TestCase):
+    """Вариант награды назван строкой свойства игры. Редактор таких строк не знает: на языке страницы вариант присылает ему
+    программа — рядом с названием, как название зоны (here)."""
+
+    def test_an_option_goes_to_the_editor_in_the_page_language_too(self):
+        book = with_choice()
+        got = {r['id']: r for r in landmarks.describe(book, lambda s: 'de: ' + s)}
+        self.assertEqual([(o['title'], o['here'], o['reward']) for o in got['tattoo-una']['options']],
+                         [('+5 к ловкости', 'de: +5 к ловкости', 'additional_dexterity'),
+                          ('+5% к сопротивлению молнии', 'de: +5% к сопротивлению молнии', 'base_lightning_damage_resistance_%')])
+        # остальное — как в файле, и сам справочник не тронут: его читают все страницы
+        self.assertEqual({k: v for k, v in got['tattoo-una'].items() if k != 'options'}, {k: v for k, v in CHOICE.items() if k != 'options'})
+        self.assertEqual(got['boss-beira'], book['boss-beira'])
+        self.assertFalse(any('here' in o for o in CHOICE['options']))
+        self.assertEqual(landmarks.describe(book), list(book.values()))       # по-русски — записи как в файле
+
+    def test_every_option_is_the_games_line_in_every_language(self):
+        """Каждый вариант справочника на каждом языке — без русского и со строкой игры его свойства (reward), какой её пишет
+        единственный писатель строк (itemstats.write_line). У «Медальона» и «Урока Ракиаты» свойств несколько: строка
+        reward — одна из них. 23.12.2026 варианты в редакторе были русскими на всех языках."""
+        cat = gamedata.load(ROOT / 'catalog' / 'data')
+        book = landmarks.load(ROOT / 'knowledge' / 'landmarks.json')[0]
+        if not cat or not cat.get('stats') or not book:
+            self.skipTest('нет каталога данных игры или справочника')
+        seen = 0
+        for x in i18n.languages():
+            code = x['code']
+            if code == i18n.SOURCE:
+                continue
+            stats = tuple((gamedata.log_pack(cat, c) or {}).get('stat') or {} for c in (i18n.SOURCE, code))
+            names = i18n.Names(code, cat, {}, gamedata.names_pack(cat, code), stats)
+            for rec in landmarks.describe(book, names.of):
+                for o in rec.get('options') or ():
+                    seen += 1
+                    self.assertFalse(i18n.CYR.search(o['here']), (code, rec['id'], o['here']))
+                    # число свойства — то, с которым русская строка игры стоит в названии варианта
+                    num = next(int(n) for n in re.findall(r'\d+', o['title'])
+                               if (itemstats.game_line(cat, o['reward'], int(n), i18n.SOURCE) or '?') in o['title'])
+                    self.assertIn(itemstats.game_line(cat, o['reward'], num, code), o['here'], (code, rec['id']))
+        self.assertGreater(seen, 100)
+
+
+# Записи о боссах, которые названы не именем монстра, а меткой карты мира: местом или событием в зоне. «Безумный мясник» —
+# такая же метка; имени монстра (Harano, the Meat Carver) у него в файле ударов нет, там стоит название из справочника
+BY_MAP_MARK = {'boss-dread-crab', 'boss-dryadic-ritual', 'boss-crop-circle', 'boss-forward-command-tents', 'boss-orok-campfire',
+               'boss-narags-hut', 'boss-toxic-bloom', 'boss-beast-pen', 'boss-magma-twins', 'boss-mad-butcher'}
+
+
+class BossNamesTest(unittest.TestCase):
+    def test_a_boss_is_named_as_the_game_names_it(self):
+        """Имя босса в справочнике — его имя в таблицах игры, по-русски и по-английски: по английскому имени программа находит
+        местное, и с другим именем босс остаётся английским на всех языках. 23.12.2026 трое были названы подписью карты мира:
+        «Rudja, Dread Engineer», «Diamora, Song of Death», «Tavakai, Tukohama Chieftain»."""
+        cat = gamedata.load(ROOT / 'catalog' / 'data')
+        path = Path((cat or {}).get('dir') or ROOT) / 'bosses.json.gz'
+        book, game, _ = landmarks.load(ROOT / 'knowledge' / 'landmarks.json')
+        if not path.is_file() or game != cat['version']:
+            self.skipTest('нет ударов боссов в каталоге или справочник — другой версии игры')
+        hits = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
+        ru, en = hits['langs'].index('ru'), hits['langs'].index('en')
+        there = {b['key']: '%s (%s)' % (b['name'][ru], b['name'][en]) for b in hits['bosses'].values()}
+        mine = {rid: rec['title'].split('): ')[0].rstrip(')') + ')' for rid, rec in book.items() if rec.get('kind') == 'boss' and rid in there}
+        self.assertGreater(len(mine), 70)
+        self.assertEqual({rid: (t, there[rid]) for rid, t in mine.items() if t != there[rid] and rid not in BY_MAP_MARK}, {})
+        # местное имя находится на каждом языке, где у игры оно своё
+        for code in ('de', 'ja', 'ko', 'th'):
+            names = i18n.Names(code, cat, {}, gamedata.names_pack(cat, code))
+            at = hits['langs'].index(code)
+            for rid in ('boss-rudja', 'boss-diamora', 'boss-tavakai'):
+                b = next(b for b in hits['bosses'].values() if b['key'] == rid)
+                self.assertTrue(names.of(book[rid]['title']).startswith('%s (%s)' % (b['name'][at], b['name'][en])), (code, rid))
+
+
 # Механика — одна запись на механику игры; zones — где её показывает карта мира кампании
 ABYSS = {'id': 'mech-abyss', 'kind': 'mechanic', 'zones': ['G1_2', 'G2_5_1'], 'title': 'Бездна (Abyss)', 'group': 'Механики'}
 
@@ -416,6 +495,24 @@ class ServerTest(unittest.TestCase):
         ok, problems = self.app.save_build({'route': {'steps': d['route']['steps'], 'goals': goals}})
         self.assertEqual((ok, self.route.read_bytes() == saved), (False, True))
         self.assertIn('в плане он не правится', problems[0])
+
+    def test_editor_gets_the_options_in_the_page_language(self):
+        """Редактору варианты наград приходят и на языке страницы — тем же текстом, что показывает «Игра»."""
+        if not self.app.catalog or not self.app.catalog.get('stats'):
+            self.skipTest('каталог данных игры не собран')
+        text = json.loads(self.MARKS)
+        text['landmarks'].append(CHOICE)
+        self.marks.write_text(json.dumps(text, ensure_ascii=False), encoding='utf-8')
+        os.utime(self.marks, (4102444800, 4102444800))
+        with self.app.cond:
+            self.assertTrue(self.app.load_plan())
+        options = lambda lang: self.app.build_view(lang)['landmarks'][-1]['options']      # noqa: E731
+        for code in ('en', 'de', 'tr'):
+            got = options(code)
+            self.assertEqual([o['title'] for o in got], [o['title'] for o in CHOICE['options']])
+            self.assertEqual([o['here'] for o in got], [self.app.names(code).of(o['title']) for o in got])
+            self.assertFalse(any(i18n.CYR.search(o['here']) for o in got), got)
+        self.assertEqual(options('ru'), CHOICE['options'])
 
     def test_reference_is_reread_and_its_troubles_are_shown(self):
         if not self.app.catalog or not self.app.catalog.get('stats'):

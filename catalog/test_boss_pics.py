@@ -202,6 +202,53 @@ class ColourTest(unittest.TestCase):
         self.assertIsNone(reader.colour_texture('no-such.mat'))
 
 
+    def test_two_pictures_in_one_file(self):
+        """Граф 2ptSpecGloss читает ColourSpecular_TEX узлом SampleTextureAtlas2: слева цвет, справа блеск. Модели достаётся
+        левая половина (юбка Раздувшегося мельника, оружие Палача); обычная картинка идёт целиком."""
+        from PIL import Image
+        graph = json.dumps({'nodes': [{'type': 'SampleTextureAtlas2', 'custom_parameter': 'ColourSpecular_TEX'},
+                                      {'type': 'SampleTexture', 'custom_parameter': 'Albedo_TEX'}]})
+        both = ('ColourSpecular_TEX', 'A/Skirt_ColourSpecular.dds')
+        texts = {'skirt.mat': material(both), 'body.mat': material(both, ('Albedo_TEX', 'A/Body_albedo.dds'))}
+        reader = boss_model.Reader(TextFiles(dict(texts, **{'Metadata/Materials/2ptSpecGloss.fxgraph': graph})))
+        self.assertEqual([reader.halved(m) for m in ('skirt.mat', 'body.mat', 'no-such.mat')], [True, False, False])
+        self.assertFalse(boss_model.Reader(TextFiles(texts)).halved('skirt.mat'))           # графа нет — картинка целиком
+        im = Image.new('RGB', (8, 4), (200, 0, 0))
+        im.paste((57, 57, 57), (4, 0, 8, 4))                              # обычный блеск: цвета он не меняет
+        im.paste((0, 0, 0), (0, 0, 4, 1))
+        im.paste((57, 188, 57), (4, 0, 8, 1))                             # железо: своего цвета нет, виден блеск
+        parts = [{'texture': 'A/Skirt_ColourSpecular.dds', 'half': True}, {'texture': 'A/Body_albedo.dds', 'half': False}]
+        left = boss_model.colour_of(im, 'A/Skirt_ColourSpecular.dds', parts)
+        self.assertEqual((left.size, sorted(left.getcolors())), ((4, 4), [(4, (0, 181, 0, 255)), (12, (200, 0, 0, 255))]))
+        im.paste((0, 0, 0), (0, 0, 4, 4))                                 # вся вещь чёрная — её вид целиком в блеске
+        self.assertEqual(sorted(boss_model.colour_of(im, 'A/Skirt_ColourSpecular.dds', parts).getcolors()),
+                         [(4, (57, 188, 57, 255)), (12, (57, 57, 57, 255))])
+        self.assertIs(boss_model.colour_of(im, 'A/Body_albedo.dds', parts), im)
+
+
+class HolesTest(unittest.TestCase):
+    """Альфа текстуры режет дырки, только если из неё берёт непрозрачность сам граф материала."""
+
+    @staticmethod
+    def graph(*into):
+        return json.dumps({'links': [{'src': {'type': kind, 'variable': 'output'},
+                                      'dst': {'type': 'AlbedoColor', 'variable': 'input', 'swizzle': part}} for kind, part in into]})
+
+    def test_holes_only_by_the_graph(self):
+        """Пила Раздувшегося мельника: проверка альфы у материала есть, а граф ставит непрозрачность числом — альфа
+        текстуры там блеск. Следующий граф цепочки передаёт её дальше (Tint) или считает свою (Fade)."""
+        texts = {'G/ForceAlphaTest.fxgraph': self.graph(), 'G/Tint.fxgraph': self.graph(('InputAlbedoColor', 'w')),
+                 'G/Skin.fxgraph': self.graph(('Saturate', 'xyz'), ('SampleTexture', 'w')),
+                 'G/Steel.fxgraph': self.graph(('Saturate', 'xyz'), ('ConstantPixel', 'w')),
+                 'G/Fade.fxgraph': self.graph(('Multiply', 'w')),
+                 'G/Whole.fxgraph': json.dumps({'links': [{'src': {'type': 'SampleTexture'}, 'dst': {'type': 'AlbedoColor'}}]})}
+        for graphs, kind in (('ForceAlphaTest Skin', 'cutout'), ('ForceAlphaTest Steel', 'opaque'),
+                             ('ForceAlphaTest Steel Tint', 'opaque'), ('ForceAlphaTest Steel Fade', 'cutout'),
+                             ('ForceAlphaTest Whole', 'cutout'), ('ForceAlphaTest Lost', 'cutout'), ('Skin', 'opaque')):
+            texts['x.mat'] = json.dumps({'graphinstances': [{'parent': 'G/%s.fxgraph' % g} for g in graphs.split()]})
+            self.assertEqual(boss_model.Reader(TextFiles(texts)).material_kind('x.mat'), kind, graphs)
+
+
 class HiddenPartsTest(unittest.TestCase):
     def test_hide_segments_of_a_mesh(self):
         """hide_segments — строка под skin в SkinMesh: прячет части этой сетки (у вороны — колокол); свои — поверх
@@ -229,7 +276,8 @@ class HiddenPartsTest(unittest.TestCase):
             'bell.mat': material(('ColourSpecular_TEX', 'A/bell_ColourSpecular_DXT1.dds')),
             'body.mat': material(('Albedo_TEX', 'A/bellcrow_body_colour_DXT1.dds')),
             'shadow.mat': material(('Shadow_TEX', 'A/shadow.dds'))}))
-        mesh = {'ranges': [(0, 3), (3, 3), (6, 3), (9, 3)], 'uv': np.zeros((3, 2)), 'tri': np.array([[0, 1, 2]] * 4),
+        mesh = {'pos': np.zeros((3, 3)), 'ranges': [(0, 3), (3, 3), (6, 3), (9, 3)], 'uv': np.zeros((3, 2)),
+                'tri': np.array([[0, 1, 2]] * 4),
                 'names': ['Bell_ClapperShape', 'Bell_mainShape', 'bodyShape', 'shadowShape']}
         mats = ['bell.mat', 'bell.mat', 'body.mat', 'shadow.mat']
         pos = np.zeros((3, 3))
@@ -482,6 +530,25 @@ class PictureTest(unittest.TestCase):
         self.assertGreater(grey(pic).any(1).sum(), 100)                     # по телу — во всю высоту
         self.assertTrue(b[111].any() and b[0].any())                        # ноги внизу; посох ушёл за верхний край
 
+    def test_right_hand_is_right(self):
+        """Оси игры левые, снимок из Blender зеркальный: картинка поворачивает его лицом — и целиком, и в кадре по телу."""
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            im = Image.new('RGBA', (720, 900), (0, 0, 0, 0))
+            im.paste((60, 60, 60, 255), (300, 600, 380, 800))              # тело
+            im.paste((230, 230, 230, 255), (300, 600, 320, 800))           # светлый бок — слева
+            im.paste((230, 30, 30, 255), (500, 400, 520, 420))             # вещь — далеко справа
+            im.save(Path(tmp) / 'r.png')
+            for box in (None, [300, 600, 380, 800]):
+                pic = np.asarray(boss_pics.fit(Path(tmp) / 'r.png', 112, box=box)[0]).astype(int)
+                x = lambda on: np.nonzero(on)[1].mean()
+                light, dark = x((pic[:, :, :3].min(2) > 200) & (pic[:, :, 3] > 200)), x((pic[:, :, :3].max(2) < 90) & (pic[:, :, 3] > 200))
+                self.assertGreater(light, dark, box)
+                if box is None:
+                    self.assertLess(x((pic[:, :, 0] > 200) & (pic[:, :, 1] < 60) & (pic[:, :, 3] > 200)), dark)
+                else:
+                    self.assertAlmostEqual((light + dark) / 2, 56, delta=20)      # рамка тела перевёрнута вместе со снимком
+
     def test_unique_notes(self):
         """Заметки без повторов — и со списками внутри (кадр по телу называет вещи в руках)."""
         got = boss_pics.unique_notes([('glow', 'a.mat'), ('glow', 'a.mat'), ('body-frame', ('W.ao',)),
@@ -522,6 +589,14 @@ class RealModelsTest(unittest.TestCase):
     def model(self, slug):
         parts, reader, idle, _held = boss_pics.assemble(self.files, self.tables, self.tables.variety(self.recs[slug]))
         return parts, reader, idle
+
+    def test_right_bones_are_at_minus_x(self):
+        """Почему картинку поворачивают: модель смотрит в −y, z вниз, а правые кости у неё со стороны −x — оси игры левые."""
+        sk = boss_model.Reader(self.files).skeleton('Art/Models/MONSTERS/BoneCultists/BoneCultists_Necromancer/rig.ast')
+        at = {b['name'].lower(): W[3, 0] for b, W in zip(sk['bones'], boss_model.world(sk))}
+        pairs = [(at[n], at[n.replace('_l_', '_r_')]) for n in at if '_l_' in n and n.replace('_l_', '_r_') in at]
+        self.assertGreater(len(pairs), 10)
+        self.assertTrue(all(left > right for left, right in pairs))
 
     def test_bone_snake_all_meshes(self):
         """Костяной змей (Тор Гул): все семь сеток SkinMesh (у пробы — только первая рука); хвост — под землёй."""

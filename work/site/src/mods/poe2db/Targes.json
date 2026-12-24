@@ -5,6 +5,182 @@
 "attr": null,
 "normal": [
 {
+"id": "Strength1",
+"name": "of the Brute",
+"lvl": 1,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(5—8) to Strength"
+},
+{
+"id": "Strength2",
+"name": "of the Wrestler",
+"lvl": 11,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(9—12) to Strength"
+},
+{
+"id": "Strength3",
+"name": "of the Bear",
+"lvl": 22,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(13—16) to Strength"
+},
+{
+"id": "Strength4",
+"name": "of the Lion",
+"lvl": 33,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(17—20) to Strength"
+},
+{
+"id": "Strength5",
+"name": "of the Gorilla",
+"lvl": 44,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(21—24) to Strength"
+},
+{
+"id": "Strength6",
+"name": "of the Goliath",
+"lvl": 55,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(25—27) to Strength"
+},
+{
+"id": "Strength7",
+"name": "of the Leviathan",
+"lvl": 66,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(28—30) to Strength"
+},
+{
+"id": "Strength8",
+"name": "of the Titan",
+"lvl": 74,
+"side": "S",
+"w": 1,
+"fams": [
+"Strength"
+],
+"text": "+(31—33) to Strength"
+},
+{
+"id": "Dexterity1",
+"name": "of the Mongoose",
+"lvl": 1,
+"side": "S",
+"w": 1,
+"fams": [
+"Dexterity"
+],
+"text": "+(5—8) to Dexterity"
+},
+{
+"id": "Dexterity2",
+"name": "of the Lynx",
+"lvl": 11,
+"side": "S",
+"w": 1,
+"fams": [
+"Dexterity"
+],
+"text": "+(9—12) to Dexterity"
+},
+{
+"id": "Dexterity3",
+"name": "of the Fox",
+"lvl": 22,
+"side": "S",
+"w": 1,
+"fams": [
+"Dexterity"
+],
+"text": "+(13—16) to Dexterity"
+},
+{
+"id": "Dexterity4",
+"name": "of the Falcon",
+"lvl": 33,
+"side": "S",
+"w": 1,
+"fams": [
+"Dexterity"
+],
+"text": "+(17—20) to Dexterity"
+},
+{
+"id": "Dexterity5",
+"name": "of the Panther",
+"lvl": 44,
+"side": "S",
+"w": 1,
+"fams": [
+"Dexterity"
+],
+"text": "+(21—24) to Dexterity"
+},
+{
+"id": "Dexterity6",
+"name": "of the Leopard",
+"lvl": 55,
+"side": "S",
+"w": 1,
+"fams": [
+"Dexterity"
+],
+"text": "+(25—27) to Dexterity"
+},
+{
+"id": "Dexterity7",
+"name": "of the Jaguar",
+"lvl": 66,
+"side": "S",
+"w": 1,
+"fams": [
+"Dexterity"
+],
+"text": "+(28—30) to Dexterity"
+},
+{
+"id": "Dexterity8",
+"name": "of the Phantom",
+"lvl": 74,
+"side": "S",
+"w": 1,
+"fams": [
+"Dexterity"
+],
+"text": "+(31—33) to Dexterity"
+},
+{
 "id": "FireResist1",
 "name": "of the Whelpling",
 "lvl": 1,
@@ -456,37 +632,158 @@
 "text": "+(180—199) to maximum Life"
 },
 {
-"id": "LocalIncreasedPhysicalDamageReductionRatingPercent8_",
-"name": "Impenetrable",
-"lvl": 75,
+"id": "LocalBaseArmourAndEvasionRating1",
+"name": "Supple",
+"lvl": 1,
 "side": "P",
 "w": 1,
 "fams": [
-"DefencesPercent"
+"BaseLocalDefences"
 ],
-"text": "(101—110)% increased Armour"
+"text": "+(9—16) to Armour+(6—10) to Evasion Rating"
 },
 {
-"id": "LocalIncreasedEvasionRatingPercent8",
-"name": "Illusion's",
-"lvl": 75,
+"id": "LocalBaseArmourAndEvasionRating2",
+"name": "Pliant",
+"lvl": 16,
 "side": "P",
 "w": 1,
 "fams": [
-"DefencesPercent"
+"BaseLocalDefences"
 ],
-"text": "(101—110)% increased Evasion Rating"
+"text": "+(17—46) to Armour+(11—41) to Evasion Rating"
 },
 {
-"id": "LocalIncreasedEnergyShieldPercent8",
-"name": "Unfaltering",
-"lvl": 75,
+"id": "LocalBaseArmourAndEvasionRating3",
+"name": "Flexible",
+"lvl": 33,
+"side": "P",
+"w": 1,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(47—71) to Armour+(42—64) to Evasion Rating"
+},
+{
+"id": "LocalBaseArmourAndEvasionRating4",
+"name": "Durable",
+"lvl": 46,
+"side": "P",
+"w": 1,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(72—85) to Armour+(65—78) to Evasion Rating"
+},
+{
+"id": "LocalBaseArmourAndEvasionRating5",
+"name": "Sturdy",
+"lvl": 54,
+"side": "P",
+"w": 1,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(86—102) to Armour+(79—94) to Evasion Rating"
+},
+{
+"id": "LocalBaseArmourAndEvasionRating6_",
+"name": "Resilient",
+"lvl": 60,
+"side": "P",
+"w": 1,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(103—127) to Armour+(95—119) to Evasion Rating"
+},
+{
+"id": "LocalBaseArmourAndEvasionRating7",
+"name": "Adaptable",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"BaseLocalDefences"
+],
+"text": "+(128—149) to Armour+(120—141) to Evasion Rating"
+},
+{
+"id": "LocalIncreasedArmourAndEvasion1",
+"name": "Scrapper's",
+"lvl": 2,
 "side": "P",
 "w": 1,
 "fams": [
 "DefencesPercent"
 ],
-"text": "(101—110)% increased Energy Shield"
+"text": "(15—26)% increased Armour and Evasion"
+},
+{
+"id": "LocalIncreasedArmourAndEvasion2",
+"name": "Brawler's",
+"lvl": 16,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(27—42)% increased Armour and Evasion"
+},
+{
+"id": "LocalIncreasedArmourAndEvasion3",
+"name": "Fencer's",
+"lvl": 33,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(43—55)% increased Armour and Evasion"
+},
+{
+"id": "LocalIncreasedArmourAndEvasion4",
+"name": "Gladiator's",
+"lvl": 46,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(56—67)% increased Armour and Evasion"
+},
+{
+"id": "LocalIncreasedArmourAndEvasion5",
+"name": "Duelist's",
+"lvl": 54,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(68—79)% increased Armour and Evasion"
+},
+{
+"id": "LocalIncreasedArmourAndEvasion6",
+"name": "Hero's",
+"lvl": 60,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(80—91)% increased Armour and Evasion"
+},
+{
+"id": "LocalIncreasedArmourAndEvasion7",
+"name": "Legend's",
+"lvl": 65,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercent"
+],
+"text": "(92—100)% increased Armour and Evasion"
 },
 {
 "id": "LocalIncreasedArmourAndEvasion8",
@@ -500,26 +797,70 @@
 "text": "(101—110)% increased Armour and Evasion"
 },
 {
-"id": "LocalIncreasedArmourAndEnergyShield8",
-"name": "Interpermeated",
-"lvl": 75,
+"id": "LocalArmourAndEvasionAndStunThreshold1",
+"name": "Captain's",
+"lvl": 10,
 "side": "P",
 "w": 1,
 "fams": [
-"DefencesPercent"
+"DefencesPercentAndStunThreshold"
 ],
-"text": "(101—110)% increased Armour and Energy Shield"
+"text": "(6—13)% increased Armour and Evasion+(8—13) to Stun Threshold"
 },
 {
-"id": "LocalIncreasedEvasionAndEnergyShield8",
-"name": "Incorporeal",
-"lvl": 75,
+"id": "LocalArmourAndEvasionAndStunThreshold2",
+"name": "Commander's",
+"lvl": 19,
 "side": "P",
 "w": 1,
 "fams": [
-"DefencesPercent"
+"DefencesPercentAndStunThreshold"
 ],
-"text": "(101—110)% increased Evasion and Energy Shield"
+"text": "(14—20)% increased Armour and Evasion+(14—24) to Stun Threshold"
+},
+{
+"id": "LocalArmourAndEvasionAndStunThreshold3",
+"name": "Magnate's",
+"lvl": 38,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercentAndStunThreshold"
+],
+"text": "(21—26)% increased Armour and Evasion+(25—40) to Stun Threshold"
+},
+{
+"id": "LocalArmourAndEvasionAndStunThreshold4",
+"name": "Marshal's",
+"lvl": 48,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercentAndStunThreshold"
+],
+"text": "(27—32)% increased Armour and Evasion+(41—63) to Stun Threshold"
+},
+{
+"id": "LocalArmourAndEvasionAndStunThreshold5",
+"name": "General's",
+"lvl": 63,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercentAndStunThreshold"
+],
+"text": "(33—38)% increased Armour and Evasion+(64—94) to Stun Threshold"
+},
+{
+"id": "LocalArmourAndEvasionAndStunThreshold6",
+"name": "Warlord's",
+"lvl": 74,
+"side": "P",
+"w": 1,
+"fams": [
+"DefencesPercentAndStunThreshold"
+],
+"text": "(39—42)% increased Armour and Evasion+(95—136) to Stun Threshold"
 },
 {
 "id": "ReducedLocalAttributeRequirements1",
@@ -797,6 +1138,61 @@
 "text": "(25—30)% increased Block chance"
 },
 {
+"id": "ReducedExtraDamageFromCrits1___",
+"name": "of Dulling",
+"lvl": 33,
+"side": "S",
+"w": 1,
+"fams": [
+"ReducedExtraDamageFromCrits"
+],
+"text": "Hits against you have (21—27)% reduced Critical Damage Bonus"
+},
+{
+"id": "ReducedExtraDamageFromCrits2__",
+"name": "of Deadening",
+"lvl": 45,
+"side": "S",
+"w": 1,
+"fams": [
+"ReducedExtraDamageFromCrits"
+],
+"text": "Hits against you have (28—34)% reduced Critical Damage Bonus"
+},
+{
+"id": "ReducedExtraDamageFromCrits3",
+"name": "of Interference",
+"lvl": 58,
+"side": "S",
+"w": 1,
+"fams": [
+"ReducedExtraDamageFromCrits"
+],
+"text": "Hits against you have (35—41)% reduced Critical Damage Bonus"
+},
+{
+"id": "ReducedExtraDamageFromCrits4__",
+"name": "of Obstruction",
+"lvl": 69,
+"side": "S",
+"w": 1,
+"fams": [
+"ReducedExtraDamageFromCrits"
+],
+"text": "Hits against you have (42—47)% reduced Critical Damage Bonus"
+},
+{
+"id": "ReducedExtraDamageFromCrits5",
+"name": "of the Bastion",
+"lvl": 81,
+"side": "S",
+"w": 1,
+"fams": [
+"ReducedExtraDamageFromCrits"
+],
+"text": "Hits against you have (48—54)% reduced Critical Damage Bonus"
+},
+{
 "id": "MaximumFireResist1",
 "name": "of the Bushfire",
 "lvl": 68,
@@ -949,6 +1345,138 @@
 "MaximumResistances"
 ],
 "text": "+2% to all Maximum Elemental Resistances"
+},
+{
+"id": "ArmourAppliesToElementalDamage1",
+"name": "of Covering",
+"lvl": 1,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(14—19)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "ArmourAppliesToElementalDamage2",
+"name": "of Sheathing",
+"lvl": 16,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(20—25)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "ArmourAppliesToElementalDamage3",
+"name": "of Lining",
+"lvl": 36,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(26—31)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "ArmourAppliesToElementalDamage4",
+"name": "of Padding",
+"lvl": 48,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(32—37)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "ArmourAppliesToElementalDamage5",
+"name": "of Furring",
+"lvl": 66,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(38—43)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "ArmourAppliesToElementalDamage6",
+"name": "of Thermokryptance",
+"lvl": 81,
+"side": "S",
+"w": 1,
+"fams": [
+"ArmourAppliesToElementalDamage"
+],
+"text": "+(44—50)% of Armour also applies to Elemental Damage"
+},
+{
+"id": "EvasionGrantsDeflection1",
+"name": "of Deflecting",
+"lvl": 1,
+"side": "S",
+"w": 1,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (8—11)% of Evasion Rating"
+},
+{
+"id": "EvasionGrantsDeflection2",
+"name": "of Bending",
+"lvl": 16,
+"side": "S",
+"w": 1,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (12—14)% of Evasion Rating"
+},
+{
+"id": "EvasionGrantsDeflection3",
+"name": "of Curvation",
+"lvl": 36,
+"side": "S",
+"w": 1,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (15—17)% of Evasion Rating"
+},
+{
+"id": "EvasionGrantsDeflection4",
+"name": "of Diversion",
+"lvl": 48,
+"side": "S",
+"w": 1,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (18—20)% of Evasion Rating"
+},
+{
+"id": "EvasionGrantsDeflection5",
+"name": "of Flexure",
+"lvl": 66,
+"side": "S",
+"w": 1,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (21—23)% of Evasion Rating"
+},
+{
+"id": "EvasionGrantsDeflection6",
+"name": "of Warping",
+"lvl": 81,
+"side": "S",
+"w": 1,
+"fams": [
+"EvasionAppliesToDeflection"
+],
+"text": "Gain Deflection Rating equal to (24—26)% of Evasion Rating"
 }
 ],
 "essence": [
@@ -1737,18 +2265,6 @@
 "lord": "kurgal"
 },
 {
-"id": "AbyssModShieldKurgalSuffixEnergyShieldRechargeRateBlockedRecently",
-"name": "of Kurgal",
-"lvl": 65,
-"side": "S",
-"w": 1,
-"fams": [
-"EnergyShieldRechargeRateIfBlockedRecently"
-],
-"text": "(40—50)% increased Energy Shield Recharge Rate if you've Blocked Recently",
-"lord": "kurgal"
-},
-{
 "id": "AbyssModShieldKurgalSuffixFlatManaGainedOnBlock",
 "name": "of Kurgal",
 "lvl": 65,
@@ -1785,18 +2301,6 @@
 "lord": "kurgal"
 },
 {
-"id": "AbyssModBodyShieldKurgalSuffixElementalEnergyShieldRecoup",
-"name": "of Kurgal",
-"lvl": 65,
-"side": "S",
-"w": 1,
-"fams": [
-"ElementalDamageTakenRecoupedAsEnergyShield"
-],
-"text": "(10—20)% of Elemental Damage taken Recouped as Energy Shield",
-"lord": "kurgal"
-},
-{
 "id": "AbyssModArmourJewelleryUlamanSuffixLightningChaosResistance",
 "name": "of Ulaman",
 "lvl": 65,
@@ -1822,7 +2326,7 @@
 "lord": "ulaman"
 },
 {
-"id": "AbyssModShieldUlamanSuffixParryDebuffMagnitude",
+"id": "AbyssModShieldUlamanSuffixParryDebuffDuration",
 "name": "of Ulaman",
 "lvl": 65,
 "side": "S",

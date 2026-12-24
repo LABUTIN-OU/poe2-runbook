@@ -12,6 +12,10 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import coins  # noqa: E402
+import flaskplaces  # noqa: E402
+import gamedata  # noqa: E402
+import heromodel  # noqa: E402
 import herostats  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
@@ -655,6 +659,125 @@ class HeroTest(Base):
         self.wear('boots', boots('30% повышение скорости передвижения', '+20% к сопротивлению холоду'))
         self.assertEqual(herostats.gear(self.cat, self.worn), {'boots/': {'speed': 30, 'res_cold': 20}})
         self.assertEqual(herostats.gear(None, self.worn), {})
+
+
+LUCKY = 'Физический урон от ударов удачлив'
+RADIUS = 'Улучшает радиус до большого'
+
+
+def ring(*lines):
+    return text('Кольца', 'Железное кольцо', *lines)
+
+
+class OnceTest(Base):
+    """Свойство без числа (flag таблицы статов) у героя есть или его нет: второй предмет с ним ничего не прибавляет, а
+    потеря — только когда уходит последний. Случай 2026-12-24: монета с «Физический урон от ударов удачлив» в ячейке 1, такую
+    же в ячейку 2 окно звало «лучше надетой» — вместо монеты с уроном. Правило — у всех мест и у любого такого свойства."""
+    LIST = {'order': [{'id': 'lucky'}], 'sum': [{'id': 'life'}], 'tie': []}
+
+    def setUp(self):
+        super().setUp()
+        self.cat['bases']['Rings/R'] = {'name': 'Iron Ring', 'class': 'Ring', 'tags': ['ring', 'default'], 'level': 1, 'req': {}}
+        ru = self.cat['lang']['ru']
+        ru['bases']['Iron Ring'] = 'Железное кольцо'
+        ru['stats']['lucky'] = [LUCKY]
+        self.cat['mods']['Lucky|suffix|lucky'] = test_itemstats.fam('Lucky', 'suffix', ['lucky'], [(1, [[1, 1]], ['ring'])])
+        self.cat['mods']['RingLife|prefix|life'] = test_itemstats.fam('RingLife', 'prefix', ['life'], [(1, [[10, 50]], ['ring'])])
+        # запись свойства в таблице статов — та, что делает программа для плана, который на него ссылается
+        self.cat, problems = gamedata.with_stats(self.cat, None, ['lucky'])
+        self.assertEqual((problems, self.cat['stats']['stats']['lucky'].get('flag')), ([], True))
+
+    def plan(self, lst=None, slots=('ring1', 'ring2')):
+        lst = lst or self.LIST
+        return dict(PLAN, slots=PLAN['slots'] + [{'id': s, 'name': s, 'gear': 'Ring'} for s in slots],
+                    lists={s: lst for s in slots})
+
+    def ask(self, slot, txt, on, plan=None, key=None, extra=None, hero=None):
+        """Сравнение предмета txt для слота; on — что надето: {место памяти: текст}."""
+        worn = {k: {'at': 1.0, 'item': self.item(t)} for k, t in on.items()}
+        return herostats.compare(self.cat, plan or self.plan(), slot, key or slot + '/', self.item(txt), worn, extra or {}, 70,
+                                 hero=hero)
+
+    def line(self, st, sid='lucky'):
+        return next(ln for ln in st['lines'] if ln['id'] == sid)
+
+    def test_the_second_one_gives_nothing(self):
+        """На первом кольце удачливый урон, на втором здоровье: второе такое же удачливое — потеря здоровья, а не обмен."""
+        st = self.ask('ring2', ring(LUCKY), {'ring1/': ring(LUCKY), 'ring2/': ring('+40 к максимуму здоровья')})
+        ln = self.line(st)
+        self.assertEqual((ln['now'], ln['new'], ln['delta'], ln['d'], ln['flag']), (0, 1, 0, 0, True))
+        self.assertEqual((st['verdict'], st['up'], st['down'], st['by']['id']), ('worse', 0, 1, 'life'))
+        # на первом такого нет — прибавка, и она решает первой, как прежде
+        st = self.ask('ring2', ring(LUCKY), {'ring1/': ring('+10 к максимуму здоровья'), 'ring2/': ring('+40 к максимуму здоровья')})
+        self.assertEqual((st['verdict'], self.line(st)['delta'], self.line(st).get('decides')), ('better', 1, True))
+        # оба места пусты — тоже прибавка
+        for slot in ('ring1', 'ring2'):
+            st = self.ask(slot, ring(LUCKY), {})
+            self.assertEqual((st['verdict'], st['up'], self.line(st)['d']), ('better', 1, 1.0), slot)
+
+    def test_a_loss_only_when_the_last_one_goes(self):
+        new = ring('+40 к максимуму здоровья')
+        # единственное кольцо с этим свойством меняется на обычное — потеря, она решает первой
+        st = self.ask('ring1', new, {'ring1/': ring(LUCKY), 'ring2/': ring('+10 к максимуму здоровья')})
+        self.assertEqual((st['verdict'], self.line(st)['delta'], self.line(st)['d']), ('worse', -1, -1.0))
+        # свойство на обоих кольцах: одно можно сменить без потери
+        for slot in ('ring1', 'ring2'):
+            st = self.ask(slot, new, {'ring1/': ring(LUCKY), 'ring2/': ring(LUCKY)})
+            self.assertEqual((st['verdict'], self.line(st)['now'], self.line(st)['new'], self.line(st)['delta']),
+                             ('better', 1, 0, 0), slot)
+
+    def test_the_rule_is_the_same_in_every_place(self):
+        """Кольца, монеты, обереги, самоцветы: второе место того же вида — тот же ответ."""
+        jewels = dict(self.plan(slots=('jewels',)), jewels={'spots': [{'node': 'a', 'key': 'jewels/a', 'n': 1},
+                                                                     {'node': 'b', 'key': 'jewels/b', 'n': 2}]})
+        for slot, plan, first, second in (('ring2', self.plan(), 'ring1/', 'ring2/'),
+                                          (coins.ID, self.plan(slots=(coins.ID,)), 'coins/1', 'coins/2'),
+                                          (flaskplaces.CHARMS, self.plan(slots=(flaskplaces.CHARMS,)), 'charms/1', 'charms/2'),
+                                          ('jewels', jewels, 'jewels/a', 'jewels/b')):
+            life = ring('+40 к максимуму здоровья')
+            st = self.ask(slot, ring(LUCKY), {first: ring(LUCKY), second: life}, plan, key=second)
+            self.assertEqual((st['verdict'], self.line(st)['delta']), ('worse', 0), slot)
+            st = self.ask(slot, ring(LUCKY), {first: life, second: life}, plan, key=second)
+            self.assertEqual((st['verdict'], self.line(st)['delta']), ('better', 1), slot)
+
+    def test_what_the_hero_has_without_items(self):
+        """Свойство даёт узел дерева (модель героя) или прочее (extra без модели) — предмет с ним ничего не прибавляет и
+        ничего не уносит."""
+        tree = heromodel.context(self.cat, {'n1': [['lucky', 1]]}, ['n1'], level=70)
+        bare = heromodel.context(self.cat, {}, [], level=70)
+        life = {'ring1/': ring('+40 к максимуму здоровья')}
+        for has, none in (({'hero': tree}, {'hero': bare}), ({'extra': {'lucky': 1}}, {'extra': {}})):
+            self.assertEqual(self.line(self.ask('ring1', ring(LUCKY), life, **has))['delta'], 0)
+            self.assertEqual(self.line(self.ask('ring1', ring(LUCKY), life, **none))['delta'], 1)
+            back = {'ring1/': ring(LUCKY)}
+            self.assertEqual(self.line(self.ask('ring1', life['ring1/'], back, **has))['delta'], 0)
+            self.assertEqual(self.line(self.ask('ring1', life['ring1/'], back, **none))['delta'], -1)
+
+    def test_numbers_still_add_up(self):
+        """Здоровье второго кольца складывается со здоровьем первого — как прежде."""
+        st = self.ask('ring2', ring('+40 к максимуму здоровья'), {'ring1/': ring('+40 к максимуму здоровья')})
+        self.assertEqual((st['verdict'], self.line(st, 'life')['new'], self.line(st, 'life')['delta']), ('better', 40, 1))
+
+    def test_a_limit_in_the_plan_does_not_make_it_a_number(self):
+        """Порог, записанный у такого свойства в списке плана, ничего не меняет: чисел героя «1 из 1» и излишка «сверх» нет
+        (излишек решал бы «если остальное равно» в пользу второго такого же)."""
+        plan = self.plan({'order': [{'id': 'lucky', 'cap': 1}], 'sum': [{'id': 'life'}], 'tie': []})
+        st = self.ask('ring2', ring(LUCKY), {'ring1/': ring(LUCKY), 'ring2/': ring('+5 к силе')}, plan)
+        ln = self.line(st)
+        self.assertEqual((st['verdict'], st['tie'], ln['cap'], ln['delta']), ('same', 0, None, 0))
+        for k in ('hero', 'heroNew', 'limit', 'tie'):
+            self.assertNotIn(k, ln)
+
+    def test_own_property_of_the_item_counts_on_each(self):
+        """Свойство самого предмета (строки игры «local_…»: радиус самоцвета) у каждого предмета своё — считается у каждого."""
+        self.cat['stats']['stats']['radius'] = {'ids': ['local_jewel_display_radius_change'], 'flag': True}
+        self.cat['lang']['ru']['stats']['local_jewel_display_radius_change'] = [RADIUS]
+        self.cat['mods']['Radius|prefix|local_jewel_display_radius_change'] = test_itemstats.fam(
+            'Radius', 'prefix', ['local_jewel_display_radius_change'], [(1, [[1, 1]], ['ring'])])
+        self.cat.pop('_stat_index', None)
+        plan = self.plan({'order': [{'id': 'radius'}], 'sum': [], 'tie': []})
+        st = self.ask('ring2', ring(RADIUS), {'ring1/': ring(RADIUS)}, plan)
+        self.assertEqual((st['verdict'], self.line(st, 'radius')['delta']), ('better', 1))
 
 
 ADVANCED = '''Класс предмета: Сапоги

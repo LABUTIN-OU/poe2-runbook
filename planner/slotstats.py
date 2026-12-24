@@ -25,6 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import basepick  # noqa: E402
 import gamedata  # noqa: E402
 import planfiles  # noqa: E402
 import slotwear  # noqa: E402
@@ -97,7 +98,7 @@ def carriers(cat, specs, ilvl=None):
             continue
         described[slot_id] = described.get(slot_id, 0) + 1
         tags = sorted({t for ts in sets for t in ts})
-        mine = [b for b in cat['bases'].values() if b['class'] == cls and (want is None or want in b['tags'])]
+        mine = basepick.obtainable([b for b in cat['bases'].values() if b['class'] == cls and (want is None or want in b['tags'])])
         for sid, stat in table.items():
             found = {'affix': [], 'implicit': [], 'rune': [], 'base': [], 'prop': [], 'inc': []}
             pct = set(stat.get('inc') or ())

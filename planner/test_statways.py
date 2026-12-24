@@ -585,7 +585,7 @@ class CoinTest(test_coins.AppCoinTest):
 
     def test_words(self):
         cat = test_coins.need_coins(self)
-        for key, want in (('SlowPotency|suffix|base_slow_potency_+%|40', '25–40% ослабление влияния замедления от отрицательных эффектов на вас'),
+        for key, want in (('SlowPotency|suffix|base_slow_potency_+%|40', '35–50% ослабление влияния замедления от отрицательных эффектов на вас'),
                           ('AssassinCoinApexoftheMoment|suffix|%s|40' % APEX, 'Враги в вашем присутствии  замедляются на 10%'),
                           (test_coins.TOX, 'Длительность яда на 20% меньше')):
             self.assertEqual(coins.lines(cat, key)[-1], want)
@@ -594,7 +594,7 @@ class CoinTest(test_coins.AppCoinTest):
         ids = {'order': [], 'sum': ['movement_speed_penalty_while_performing_action', 'global_item_attribute_requirements', 'base_slow_potency'],
                'tie': []}
         app = self.start_with(ids)
-        for n, (what, num) in enumerate(((self.WALK, 12), (self.SLOW, 25)), 1):         # 12 из 15 и 25 из 40
+        for n, (what, num) in enumerate(((self.WALK, 12), (self.SLOW, 25)), 1):         # 12 из 15 и 25 из 50 (монета, найденная до 1.0.1)
             self.assertEqual(self.copy(app, self.coin(what, num), 100.0 * n)['answer']['kind'], 'wear')
             with app.cond:
                 self.assertTrue(app.wear({'row': 'coin:%d' % n}))

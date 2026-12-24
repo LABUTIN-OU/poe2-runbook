@@ -15,17 +15,35 @@ Quarterstaff. Бывает это и по-английски, то есть на
   - опознанный предмет (of_item) — та же запись: у названия на несколько записей её номер лежит в предмете (base_id —
     itemcopy.identify), у прочих предметов этого поля нет;
   - одно английское название, без предмета (named), — база, которая с ним падает.
+
+В имени предмета название базы ищут целиком (whole): кусок чужого слова — не она. «Ring» есть и в немецком «Geringere Essenz»,
+и в английском «Orb of Scouring», а «Olta» (удочка) — в турецком «Yoltaşı» (путевой камень).
+
+Имя волшебного предмета сложено из базы и слов его свойств, и слово вместе с базой даёт чужое название: «Рыцарский Доспех героя» —
+Доспех героя (Heroic Armour), а не Рыцарский доспех (Knight Armour). Какие слова — от свойств, говорит сама копия (_around).
+
+И наоборот, одну английскую базу клиент зовёт по-разному: Shrine Sceptre падает «Храмовым скипетром», а уникальная «Длань
+Спящего» стоит на «Скипетре святыни». Слой языка каталога держит имя падающей записи (bases) и имена остальных (basesOther:
+{English: {имя: [записи]}}; catalog/build.py, base_names). Узнают базу по любому из них (names), план зовёт её именем падающей, а
+запись и предмет в руках — их собственным (own_name, name_in, name_on).
 """
+import re
+import unicodedata
+
 import itemstats
 import weapondmg
 
-FALLS = {'n': 0, 'r': 1, 'd': 2}        # признак каталога drop: падает, только особым путём, не падает; нет записи — последним
+# признак каталога drop (catalog/build.py): падает, только особым путём, источники базы не знают («-», и без признака — тоже),
+# не получить вовсе
+FALLS = {'n': 0, 'r': 1, '-': 2, 'd': 3}
 PICTURE = ('art', 'icon')
 ATTRS = ('str', 'dex', 'int')
-MADE = ('Runeforged ', 'Runemastered ')   # как игра зовёт базу, сделанную из другой
+MADE = ('Runeforged ', 'Runemastered ', "Runefather's ")    # как игра зовёт базу, сделанную рунами из другой, — по ступеням
 LEAST_ATTR = 8                          # меньшее требование к характеристике подсказка не пишет
 ATTR_PCT = 'local_attribute_requirements_+%'
 CRIT, CRIT_PCT = 'local_critical_strike_chance', 'local_critical_strike_chance_+%'
+# число ступени в названии («Путевой камень (Ур. 4)»): слово клиента — по любую сторону («(4등급)»), скобки бывают и широкие («（階級 4）»)
+RE_STEP = re.compile(r'[(（][^()（）\d]*(\d+)[^()（）\d]*[)）]')
 
 _ROWS = {}      # записи по названию: раз на таблицу баз — в модуле: словарь каталога выгружают, лишнего в нём не держат
 _LOCAL = {}     # названия языка клиента: раз на слой языка
@@ -55,13 +73,40 @@ def rows(cat, en):
     return _memo(_ROWS, table, make).get(en) or []
 
 
+def rank(base):
+    """Насколько легко базу найти: место её признака drop в FALLS, меньше — легче."""
+    return FALLS.get(base.get('drop'), FALLS['-'])
+
+
+def real(base):
+    """Можно ли базу получить. Нельзя — о которой это известно (d): её в игре нет или она только у уникального предмета.
+    Такую программа не предлагает и не считает; но если игрок держит её в руках или её назвал план — узнаёт."""
+    return rank(base) < FALLS['d']
+
+
+def made(base):
+    """Сделана ли база рунами из другой (MADE): сама она не падает."""
+    return 'runeforged' in (base.get('tags') or ()) or str(base.get('name') or '').startswith(MADE)
+
+
+def obtainable(recs):
+    """Из баз — те, какие можно получить (real); нет ни одной (класс ещё не вышел) — все."""
+    return [b for b in recs if real(b)] or list(recs)
+
+
+def choice(recs):
+    """Из баз, которые подходят одинаково (группа игры, общее название), — те, что найдёт игрок: какие можно получить (obtainable)
+    и не сделанные рунами; есть только сделанные — они."""
+    return obtainable([b for b in recs if not made(b)] or recs)
+
+
 def falling(recs):
-    """Из записей с одним названием — те, что с ним находят: падающие, а нет таких — падающие особым путём, а нет и их —
-    все. Каталог без признака drop — все."""
+    """Из записей с одним названием — те, что с ним находят: падающие, а нет таких — падающие особым путём, дальше — о каких
+    источники молчат, и последними — которых не получить. Каталог без признака drop — все."""
     if len(recs) < 2:
         return recs
-    best = min(FALLS.get(b.get('drop'), 3) for b in recs)
-    return [b for b in recs if FALLS.get(b.get('drop'), 3) == best]
+    best = min(rank(b) for b in recs)
+    return [b for b in recs if rank(b) == best]
 
 
 def named(cat, en, rid=None):
@@ -109,50 +154,105 @@ def of_item(cat, item):
     return next((b for b in recs if b.get('tags') == item.get('tags')), falling(recs)[0] if recs else None)
 
 
-def called(cat, lang, name, cls=None):
-    """Базы, которыми названа строка name на языке клиента lang: записи всех баз с самым длинным названием, что в неё
-    входит. У волшебного предмета база стоит внутри имени («Усиленные Грубые поножи тритона»); турецкий клиент в составном
-    имени пишет её притяжательной формой («Balina Yüzüğü» при «Yüzük») — слой языка, basesPossessive.
-    cls — класс из строки «Класс предмета»: слово свойства вместе с базой складывается и в чужое название («Sanguine Iron
-    Ring» — кольцо Iron Ring, а не валюта Sanguine Iron; «Heavy Crown Mace» — булава Crown Mace, а не шлем Heavy Crown),
-    поэтому самое длинное — из названий баз этого класса. Нет такого или класс не известен — самое длинное из всех: не база
-    (валюта) — пусто."""
+def names(pack, en):
+    """Все имена базы en в слое языка pack: первым — имя падающей, за ним — остальных её записей. Пусто — на этом языке базы не
+    знают."""
+    main = (pack.get('bases') or {}).get(en)
+    return ([main] if main else []) + list((pack.get('basesOther') or {}).get(en) or ())
+
+
+def own_name(cat, lang, base):
+    """Имя записи base на языке lang — её собственное, когда клиент зовёт её не как падающую. None — на этом языке его нет."""
+    pack, en = ((cat or {}).get('lang') or {}).get(lang) or {}, (base or {}).get('name')
+    for name, ids in ((pack.get('basesOther') or {}).get(en) or {}).items():
+        if any(i in ids for i, b in rows(cat, en) if b is base):
+            return name
+    return (pack.get('bases') or {}).get(en)
+
+
+def name_on(cat, lang, item):
+    """Имя базы, что стоит на самом предмете (опознан: itemcopy.identify), на языке lang: копия с клиента этого же языка — какое в ней
+    написано (name_in), с другого — имя записи предмета (own_name). None — на этом языке базы не знают."""
+    pack, en = ((cat or {}).get('lang') or {}).get(lang) or {}, (item or {}).get('base_en')
+    base = of_item(cat, item) if (pack.get('basesOther') or {}).get(en) else None
+    own = name_in(cat, item, base) if base and item.get('lang') == lang else own_name(cat, lang, base)
+    return own or (pack.get('bases') or {}).get(en)
+
+
+def spaced(text):
+    """Название с простыми пробелами, как в каталоге: клиент пишет и двойной («Pürüzlü  Uzun Kılıç»), и неразрывный."""
+    return ' '.join((text or '').split())
+
+
+def _joined(a, b):
+    """Одно ли слово знаки a и b, что стоят рядом: буквы, знаки над ними и цифры. Иероглифы пишут без пробелов, и слово
+    свойства китайский клиент ставит к базе вплотную, своё («健壯之戒指») и оставленное английским («of Blood戒指»), — рядом с
+    иероглифом слово всегда кончается."""
+    return all(unicodedata.category(x)[0] in 'LMN' and 'IDEOGRAPH' not in unicodedata.name(x, '') for x in (a, b))
+
+
+def whole(text, name):
+    """Стоит ли в строке text название name целиком, а не куском чужого слова."""
+    at = text.find(name) if name else -1
+    while at >= 0:
+        end = at + len(name)
+        if not (at and _joined(text[at - 1], name[0])) and not (end < len(text) and _joined(name[-1], text[end])):
+            return True
+        at = text.find(name, at + 1)
+    return False
+
+
+def called(cat, lang, name, cls=None, words=None):
+    """Базы, которыми названа строка name на языке клиента lang: записи всех баз с названием, что стоит в ней целиком (whole).
+    У волшебного предмета база стоит внутри имени («Усиленные Грубые поножи тритона»); турецкий клиент в составном имени пишет
+    её притяжательной формой («Balina Yüzüğü» при «Yüzük») — слой языка, basesPossessive. words — слова свойств в этой строке,
+    None — неизвестны (_around). Нашлось несколько названий — верное из них первое по порядку:
+      - кроме него, в строке ровно слова words;
+      - стоит буква в букву: слово свойства со своей базой складываются в «Рыцарский Доспех», а база зовётся «Рыцарский доспех»;
+      - самое длинное.
+    cls — класс из строки «Класс предмета», и он важнее похожего названия: базы — только этого класса. «Sanguine Iron Ring» —
+    кольцо Iron Ring, а не валюта Sanguine Iron; «Heavy Crown Mace» — булава Crown Mace, а не шлем Heavy Crown, а камень умения
+    «Кольцо льда» — вовсе не кольцо. Базы этого класса в строке нет — пусто: класс предмета уже известен (itemcopy.on_base).
+    Класс не узнан (None) — верное из всех названий; не база (валюта) — пусто."""
     pack = ((cat or {}).get('lang') or {}).get(lang) or {}
-    text = (name or '').lower()
+    said = spaced(name)
+    text, hits = said.lower(), []
     if not text or not pack.get('bases'):
         return []
-    longest = None
-    for local, ens in _words(pack).items():
-        if local in text:
+    for local, (ens, spelt) in _words(cat, lang).items():
+        if local in text and whole(text, local):
             found = [b for en in ens for _i, b in rows(cat, en)]
             if cls is None or any(b.get('class') == cls for b in found):
-                return found
-            longest = found if longest is None else longest
-    return longest or []
+                hits.append((_order(said, spelt, words), found))
+    return min(hits, key=lambda x: x[0])[1] if hits else []
 
 
-def _words(pack):
-    """{название строчными: [английские названия]} одного языка клиента, самые длинные — первыми."""
+def _order(said, name, words):
+    """Порядок названий name, что стоят в строке said, — чем меньше, тем вернее (called): кроме него, в ней ровно слова свойств words
+    (None — неизвестны); стоит буква в букву; самое длинное."""
+    return words is None or _letters(said) != _letters(name, *words), not whole(said, name), -len(name.lower())
+
+
+def _letters(*parts):
+    """Буквы строк parts, без порядка и пробелов: слова свойств каждый клиент ставит по-своему — до базы, после, вплотную."""
+    return sorted(''.join(''.join(parts).lower().split()))
+
+
+def _words(cat, lang):
+    """{название строчными: ([английские названия], как оно пишется)} одного языка клиента, самые длинные — первыми: имена падающих
+    баз, остальных записей (basesOther) и притяжательные (basesPossessive)."""
+    pack = cat['lang'][lang]
+
     def make():
-        out = {}
-        for names in (pack['bases'], pack.get('basesPossessive') or {}):
-            for en, local in names.items():
-                if local:
-                    ens = out.setdefault(local.lower(), [])
-                    if en not in ens:
-                        ens.append(en)
+        out, other = {}, pack.get('basesOther') or {}
+        for en, local in [*pack['bases'].items(), *((en, x) for en in other for x in other[en]),
+                          *(pack.get('basesPossessive') or {}).items()]:
+            if local:
+                ens, _spelt = out.setdefault(spaced(local).lower(), ([], spaced(local)))
+                if en not in ens:
+                    ens.append(en)
         return dict(sorted(out.items(), key=lambda x: -len(x[0])))
     return _memo(_LOCAL, pack['bases'], make)
-
-
-def namesakes(cat, en, local):
-    """Другие базы, которые клиент зовёт тем же словом local (строчными), что и базу en, — на том языке, где оно ей
-    название, — и сделанные из них: английские названия. План называет базу этим словом, а предмет — на другой."""
-    out = []
-    for pack in ((cat or {}).get('lang') or {}).values():
-        if isinstance(pack, dict) and (((pack.get('bases') or {}).get(en)) or '').lower() == (local or '').lower() != '':
-            out += [x for x in _words(pack).get(local.lower(), ()) if x != en and x not in out and rows(cat, x)]
-    return out + [made + x for x in out for made in MADE if rows(cat, made + x)]
 
 
 def _class(cat, item):
@@ -160,14 +260,34 @@ def _class(cat, item):
     return ((((cat.get('lang') or {}).get(item.get('lang')) or {}).get('classes')) or {}).get(item.get('cls'))
 
 
+def _around(item):
+    """Слова свойств вокруг названия базы: они стоят в имени волшебного предмета, и подробная копия называет каждое («Префикс
+    "Рыцарский"»). У белого, редкого и уникального их нет — база названа своей строкой. None — неизвестны: копия волшебного
+    предмета простая (Ctrl+C), о словах молчит."""
+    if item.get('rarity') != 'magic':
+        return []
+    return [m.get('name') or '' for m in item.get('mods') or () if m.get('gen')] or None
+
+
 def of_text(cat, item):
     """База предмета из копии (itemcopy.parse) — запись каталога или None. Названием зовут несколько баз — та, которой не
     противоречит текст предмета (_Text.against); не различить — та, что падает, потом — первая по каталогу."""
-    found = called(cat, item.get('lang'), item.get('base'), _class(cat, item))
+    found = called(cat, item.get('lang'), item.get('base'), _class(cat, item), _around(item))
     if len(found) < 2:
         return found[0] if found else None
     text = _Text(cat, item, found)
     return min(found, key=text.against)
+
+
+def name_in(cat, item, base):
+    """Имя базы base на самом предмете item — на языке его клиента и без слов свойств: из имён базы — то, что в его строке стоит, а
+    стоят несколько — верное по тому же порядку, что в called. Ни одного (турецкая притяжательная форма) — имя записи base."""
+    import gamedata
+    lang, said, words = item['lang'], spaced(item.get('base')), _around(item)
+    pack, en = cat['lang'].get(lang) or {}, base['name']
+    own = [(pack.get('bases') or {}).get(en), *(x for x, ids in ((pack.get('basesOther') or {}).get(en) or {}).items() if ids)]
+    here = [x for x in own if x and whole(said.lower(), x.lower())]
+    return min(here, key=lambda x: _order(said, x, words)) if here else own_name(cat, lang, base) or gamedata.client_name(cat, lang, en)
 
 
 def _form(line):
@@ -284,4 +404,4 @@ class _Text:
                 self.unique and base['name'] not in ((found or (None, {}))[1].get('bases') or ()),
                 odd, self._far(base),
                 (self.item.get('ilvl') or 100) < (base.get('level') or 1),
-                0 if self.unique else FALLS.get(base.get('drop'), 3))
+                0 if self.unique else rank(base))

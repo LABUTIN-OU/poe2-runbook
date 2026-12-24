@@ -33,7 +33,7 @@ PLAN = {
               {'id': 'tomb', 'zone': 'G1_9', 'name': 'Супружеская гробница'},
               {'id': 'maps-65', 'level': 65, 'name': 'Карты 1–5'},
               {'id': 'maps-70', 'level': 70, 'name': 'Карты 6–10'}],
-    'goals': [{'id': 'boss-rudja', 'kind': 'boss', 'title': 'Руджа, инженер ужаса (Rudja, Dread Engineer)', 'need': 'mine',
+    'goals': [{'id': 'boss-rudja', 'kind': 'boss', 'title': 'Руджа, инженер ужаса (Rudja, the Dread Engineer)', 'need': 'mine',
                'must': True},
               {'id': 'boss-asinia', 'kind': 'boss', 'title': 'Азиния (Asinia)', 'need': 'tomb', 'must': True},
               {'id': 'boss-unknown', 'kind': 'boss', 'title': 'Кто-то', 'need': 'tomb'}],

@@ -44,7 +44,8 @@
 варианты выбора — они известны только по-русски (карточки poe2db, а с 1.0 — catalog/dat_atlas.py по таблицам игры) —
 тем же описанием с русского; вариант из нескольких свойств записан одной строкой через « · » — он переводится по частям.
 В atlas.json для них же: condsLang — условия узлов строками интерфейса игры (ClientStrings AtlasPassive… и с 1.0
-AtlasEnterUniqueMap… — «Требуется войти в …»), treesLang — названия деревьев; по-русски — conds и trees как были.
+AtlasEnterUniqueMap… — «Требуется войти в …»), treesLang — названия деревьев (read_trees, tree_names); по-русски —
+conds и trees как были.
 
 После патча: python -I catalog/build.py --fetch …, затем этот скрипт.
 Запуск: python planner/atlasgeo.py [Atlas.min.json] [atlas.json] [atlasstats.json] [atlas-ru.json]
@@ -211,6 +212,9 @@ RE_BRACE = re.compile(r'\{\{|\}\}|\{[^{}]*\}')
 # Строки интерфейса игры с условиями узлов (ClientStrings): «Требует …» и «Действует на области N+ уровня» — AtlasPassive…;
 # в 1.0 узлы уникальных карт требуют войти в карту — «Requires entering a Moment of Zen.» — AtlasEnterUniqueMap…
 COND_ROWS = ('AtlasPassive', 'AtlasEnterUniqueMap')
+# Названия деревьев механик — категории обмена валюты: код строки тот же, что у дерева (AtlasPassiveSkillSubTrees.Id), и на
+# каждом языке клиента она переведена. Дерево Incursion клиент этим словом не зовёт: у него это храм Атзири
+TREE_TABLE = 'CurrencyExchangeCategories'
 # Вариант выбора из нескольких свойств в карточке узла — одной строкой, части через « · » (catalog/dat_atlas.py): у каждой
 # части своё описание игры, поэтому целиком строка не переводится — переводится по частям
 OPTION_SEP = ' · '
@@ -249,10 +253,23 @@ def read_texts(base):
     return descs, conds, ui
 
 
-def tree_names(trees, ui):
-    """Названия деревьев атласа на языках страниц, кроме русского: {язык: [название по порядку trees]}. Русское
-    название (atlas-ru.json) ищется среди строк интерфейса игры с тем же английским словом (key); не нашлось —
-    английское слово."""
+def read_trees(base):
+    """Названия деревьев атласа словами клиента: {код дерева: {язык: название}} — таблица TREE_TABLE из папки версии
+    источников каталога. Таблицы там нет (выгрузки до 23.12.2026) — {}."""
+    import gzip
+    path = Path(base) / 'dat' / (TREE_TABLE + '.json.gz')
+    if not path.is_file():
+        return {}
+    cols = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))['columns']
+    langs = cols['Name'] if isinstance(cols['Name'], dict) else {'en': cols['Name']}
+    return {rid: {lang: ui_template(vals[k]) for lang, vals in langs.items() if isinstance(vals[k], str) and vals[k].strip()}
+            for k, rid in enumerate(cols['Id'])}
+
+
+def tree_names(trees, ui, own=None):
+    """Названия деревьев атласа на языках страниц, кроме русского: {язык: [название по порядку trees]}. Сначала —
+    название по коду дерева (own — read_trees). Нет его (основное дерево, прежние выгрузки) — русское название
+    (atlas-ru.json) ищется среди строк интерфейса игры с тем же английским словом (key); не нашлось — английское слово."""
     texts = ((ui or {}).get('columns') or {}).get('Text') or {}
     ru, en = texts.get('ru') or [], texts.get('en') or []
     at = {}
@@ -268,7 +285,7 @@ def tree_names(trees, ui):
         for t in trees:
             k = at.get((t['name'], str(t['key']).lower()))
             local = ui_template(vals[k]) if k is not None and k < len(vals) and isinstance(vals[k], str) else ''
-            names.append(local or t['key'])
+            names.append(((own or {}).get(t['key']) or {}).get(lang) or local or t['key'])
         out[lang] = names
     return out
 
@@ -382,7 +399,7 @@ def main(argv):
     # тексты на языках страниц: описания свойств атласа и строки интерфейса игры из той же папки источников
     descs, cond_rows, ui = read_texts(src.parent)
     if descs:
-        geo['condsLang'], geo['treesLang'] = {}, tree_names(geo['trees'], ui)
+        geo['condsLang'], geo['treesLang'] = {}, tree_names(geo['trees'], ui, read_trees(src.parent))
         for lang in PAGE_LANGS:
             if lang != 'ru':
                 tr = treegeo.desc_translator(cond_rows, lang, source='ru')

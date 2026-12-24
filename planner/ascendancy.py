@@ -26,6 +26,7 @@ import buildstage
 import core
 import gamedata
 import i18n
+import oldnodes
 import treeplan
 
 POINTS = 2           # очков за одно восхождение, если в каталоге правила нет
@@ -75,7 +76,9 @@ def mark(raw, geo, cat=None):
     # правило игры для любого плана — чьё восхождение у героя, говорит лог, а не план. Строки об этом очке в логе нет,
     # счёт свободных очков берёт его от взятого узла (core.derive).
     # (всегда из данных игры: план своей таблицы не подсунет)
-    raw = dict(raw, ascTreePoints={k: v for k, v in ((geo or {}).get('points') or {}).items() if core.is_int(v) and v > 0})
+    raw = dict(raw, ascTreePoints={k: v for k, v in ((geo or {}).get('points') or {}).items() if core.is_int(v) and v > 0},
+               # узлы, которых в этой версии игры больше нет: взятые раньше, они сняты самой игрой (oldnodes)
+               ascGone=oldnodes.gone(cat, geo))
     one = tree_of(raw, geo)
     if one is None:
         return raw

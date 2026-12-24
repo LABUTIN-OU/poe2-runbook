@@ -16,6 +16,7 @@
   * русский язык — язык кода: для него данные страницы не меняются вовсе.
 
 Запуск: python -X utf8 -m unittest planner.test_lang"""
+import copy
 import io
 import json
 import re
@@ -262,6 +263,17 @@ class QuotesTest(unittest.TestCase):
             self.assertEqual({g: keys for g, keys in gaps.items() if g != rule}, {}, '%s: у кавычек другой пробел' % code)
 
 
+class RewardOptionTest(unittest.TestCase):
+    """Вариант награды с выбором назван в справочнике строкой свойства игры по-русски; на языке страницы его присылает
+    программа (landmarks.describe, here), а страница показывает его в любой строке, где он стоит (showName)."""
+
+    def test_page_takes_the_text_the_program_sent(self):
+        html = read(HERE / 'static' / 'admin.html')
+        words = html[html.index('window.zoneWords = () => {'):html.index('window.gameNames = ')]
+        self.assertRegex(words, r'for \(const r of D\.landmarks \|\| \[\]\) for \(const o of r\.options \|\| \[\]\) '
+                                r'if \(o\.here && !zoneMap\.has\(o\.title\)\) zoneMap\.set\(o\.title, o\.here\);')
+
+
 class TextTest(unittest.TestCase):
     def test_text_is_a_russian_string(self):
         """Текст программы в расчётах — обычная русская строка: сравнения, ключи, JSON не меняются."""
@@ -444,6 +456,95 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(n.game_names(view), {'Frost Bomb': 'Frostbombe'})
         self.assertEqual(i18n.Names('en', cat, None, pack).game_names(view), {})
 
+    def test_short_name_of_an_item_remembers_its_english_one(self):
+        """Короткое имя предмета (ItemName) — русская половина пары. По-русски оно и стоит, а на другом языке выходит имя самого предмета, даже
+        если его русское слово носит база («Длинный пояс») или служебная запись игры («Железная хватка»); нет местного имени —
+        английское. Слово автора плана, совпавшее с именем предмета («Бездна» — и шлем Abyssus), остаётся как записано."""
+        ru = dict(self.CAT['lang']['ru'], bases={'Rattling Sceptre': 'Гремящий скипетр', 'Long Belt': 'Длинный пояс'},
+                  gems={'[DNT-UNUSED] Iron Grip': 'Железная хватка'}, uniques={'Бездна': 'Abyssus', 'Рука Чёрного Плача': 'Hand of Weeping Black'})
+        de = {'bases': {'Rattling Sceptre': 'Rasselndes Zepter', 'Long Belt': 'Langer Gürtel'}, 'uniques': {
+            'Hand der Triefenden Schwärze': 'Hand of Weeping Black', 'Kopfjäger': 'Headhunter', 'Eisengriff': 'Irongrasp',
+            'Kelch': ['First Cup', 'Second Cup'], 'Abgrundhelm': 'Abyssus'}}
+        cat = {'lang': dict(self.CAT['lang'], ru=ru, de=de), 'areas': self.CAT['areas'], 'uniques': dict.fromkeys(
+            ('Hand of Weeping Black', 'Headhunter', 'Irongrasp', 'First Cup', 'Second Cup', 'Abyssus', "Seske's Spoon"), {})}
+        there, english = i18n.Names('de', cat), i18n.Names('en', cat)
+        for title, local, en in (
+                ('Рука Чёрного Плача (Hand of Weeping Black)', 'Hand der Triefenden Schwärze', 'Hand of Weeping Black'),
+                ('Длинный пояс (Headhunter)', 'Kopfjäger', 'Headhunter'), ('Железная хватка (Irongrasp)', 'Eisengriff', 'Irongrasp'),
+                ('Чаша (Second Cup)', 'Kelch', 'Second Cup'), ('Бездна (Abyssus)', 'Abgrundhelm', 'Abyssus'),
+                ("Ложка Сеске (Seske's Spoon)", "Seske's Spoon", "Seske's Spoon"), ('Abyssus', 'Abgrundhelm', 'Abyssus'),
+                ('Гремящий скипетр (Rattling Sceptre)', 'Rasselndes Zepter', 'Rattling Sceptre')):
+            name = copy.deepcopy(i18n.ItemName.short(title))
+            self.assertEqual((name, i18n.to(name, 'ru')), (title.split(' (')[0],) * 2)
+            self.assertEqual((i18n.to(name, 'de', there), i18n.to(name, 'en', english), i18n.to(name, 'de')), (local, en, en), title)
+            self.assertEqual(i18n.render({'x': [name]}, 'de', there), {'x': [local]})
+        line = tr('даёт предмет: %s') % (i18n.join(', ', [i18n.ItemName.short(t) for t in (
+            'Гремящий скипетр (Rattling Sceptre)', 'Рука Чёрного Плача (Hand of Weeping Black)')]) + tr(' и ещё %d') % 1)
+        self.assertEqual((line, i18n.to(line, 'en', english)), ('даёт предмет: Гремящий скипетр, Рука Чёрного Плача и ещё 1',
+                                                                'given by: Rattling Sceptre, Hand of Weeping Black and 1 more'))
+        self.assertEqual((there.of('Бездна'), english.of('Бездна')), ('Бездна', 'Бездна'))
+
+    def uniques(self):
+        """Настоящий каталог и каждый язык страницы, кроме языка кода: (каталог, [(язык, Names, {English: имя уникального на этом языке, а
+        нет его — английское})])."""
+        import gamedata
+        cat, out = gamedata.load(HERE.parent / 'catalog' / 'data'), []
+        if not cat:
+            self.skipTest('нет каталога данных игры')
+        self.assertGreater(len(cat['uniques']), 400)
+        for code in [x['code'] for x in i18n.languages() if x['code'] != i18n.SOURCE]:
+            want = {en: en for en in cat['uniques']}
+            for name, ens in ((cat['lang'].get(code) or {}).get('uniques') or {}).items():
+                want.update({en: name for en in ([ens] if isinstance(ens, str) else ens)})
+            out.append((code, i18n.Names(code, cat, {}, gamedata.names_pack(cat, code)), want))
+        self.assertGreater(len(out), 8)
+        return cat, out
+
+    def test_every_unique_item_on_every_page(self):
+        """Короткое имя каждого уникального предмета каталога — местное или английское: ни русской буквы, ни служебной записи игры."""
+        import gamedata
+        cat, pages = self.uniques()
+        for code, names, want in pages:
+            for en, name in want.items():
+                shown = i18n.to(i18n.ItemName.short(gamedata.unique_title(cat, en)), code, names)
+                self.assertEqual(shown, name, (code, en))
+                self.assertFalse(i18n.CYR.search(shown) or '[' in shown, (code, en, shown))
+
+    def test_item_that_gives_a_skill_is_named_in_the_page_language(self):
+        """Обе строки, где предмет, который даёт умение, назван без пары, — какими их складывает программа: цель на «Игре» («даёт предмет: …») и
+        проверка плана («даёт, если это: …», «даёт: …»). План — все умения, которые дают только предметы: ни на одном языке нет русских
+        букв, а уникальный назван своим именем (24.12.2026: он оставался русским у 124 умений из 140, на всех девяти языках)."""
+        import buildcheck
+        import buildplan
+        import core
+        import gamedata
+        cat, pages = self.uniques()
+        steps = [{'id': 'a', 'zone': 'G1_1', 'name': 'Берег реки'}, {'id': 'b', 'zone': 'G1_2', 'name': 'Клирфелл'}]
+        every = sorted({b['class'] for b in cat['bases'].values() if b.get('class')})
+        skills = [en for en, f in buildplan.gem_facts(cat).items() if f['level'] < 1 and (f.get('bases') or f.get('uniques'))]
+        plan, problems = core.norm_plan(gamedata.with_facts(cat, {
+            'title': 'проба', 'steps': steps, 'slots': [{'id': 'weapon', 'name': 'Оружие', 'wear': [{'classes': every}]}],
+            'goals': [{'id': 'any', 'slot': 'weapon', 'title': 'любой', 'any': True, 'need': 'a'}] + [
+                {'id': 's%d' % n, 'kind': 'skill', 'title': gamedata.skill_title(cat, en), 'need': 'a'} for n, en in enumerate(skills)]}), cat)
+        self.assertEqual(problems, [])
+        run = core.Run('r', 100)
+        run.events = [{'type': 'zone', 'ts': 100 + n, 'code': s['zone'], 'level': 1, 'name': s['zone'], 'seed': 1} for n, s in enumerate(steps)]
+        goals = {g['id']: g for g in plan['goals'] if g.get('fromItem') and g.get('grantTitles')}
+        facts = {g['id']: g['fact'] for c in core.derive(plan, run, 1000)['cards'] for g in c['goals'] if g['id'] in goals and g.get('fact')}
+        checks = {f['goal']: f['detail'] for f in buildcheck.item_skill_findings(cat, plan)}
+        self.assertEqual((set(facts), set(checks)), (set(goals), set(goals)))
+        for lines, word in ((facts, 'даёт предмет: '), (checks, 'даёт, если это: '), (checks, 'даёт: ')):
+            self.assertGreater(sum(word in x for x in lines.values()), 20, word)
+        for lines in (facts, checks):
+            for gid, line in lines.items():
+                first = goals[gid]['grantTitles'][:2]
+                self.assertIn(', '.join(t.split(' (')[0] for t in first), line)
+                for code, names, want in pages:
+                    shown = i18n.to(line, code, names)
+                    self.assertFalse(i18n.CYR.search(shown), (code, goals[gid]['title'], shown))
+                    for unique in [u for u in (gamedata.unique_named(cat, t) for t in first) if u]:
+                        self.assertIn(want[unique[0]], shown, (code, goals[gid]['title']))
+
     def test_zone_named_by_a_client_of_another_language(self):
         """Лог нерусского клиента называет зону по-своему, а план — словами игры по-русски: шаг плана «Клирфелл» всё равно
         показывается на языке страницы. Раньше название из лога вытесняло русское — и шаг оставался русским."""
@@ -453,6 +554,40 @@ class NamesTest(unittest.TestCase):
             self.assertEqual(i18n.Names('en', cat, client).of('Клирфелл'), 'Clearfell', client)
             self.assertEqual(i18n.Names('de', cat, client).of('Клирфелл'), 'Lichtfall', client)
             self.assertEqual(i18n.Names('de', cat, client).of('Клирфелл · дерево'), 'Lichtfall · Baum', client)
+
+    def test_label_with_a_threshold_is_translated_whole(self):
+        """Подпись из слов плана с порогом переводится целиком, с какого бы слова ни начиналась. 23.12.2026: «урон союзников
+        в присутствии: от 75%» узнавал своей шаблон программы «урон %s», и переводилось одно слово — «damage союзников в
+        присутствии: from 75%», хотя перевод у подписи есть. Здесь каждая подпись — с порогом, перед стрелкой и в кавычках,
+        на каждом языке."""
+        labels = [k for k in i18n.table(i18n.DEFAULT)['plan'] if len(k) < 70 and not re.search(r': | → | · | — |; |[«»#%]', k)]
+        self.assertTrue({'урон союзников в присутствии', 'до рычага'} <= set(labels))
+        for x in i18n.languages():
+            code = x['code']
+            if code == i18n.SOURCE:
+                continue
+            n, tab = i18n.Names(code), i18n.table(code)
+            for word in labels:
+                shown = n.of(word)
+                self.assertFalse(i18n.CYR.search(shown), (code, word, shown))
+                self.assertEqual(n.of(word + ': от 75%'), '%s: %s' % (shown, n.of('от 75%')), (code, word))
+                self.assertEqual(n.of(word + ' → Шлем'), '%s → %s' % (shown, n.of('Шлем')), (code, word))
+                self.assertIn('%s: %s' % (shown, n.of('от 75%')), n.of('слот «%s: от 75%%»' % word), (code, word))
+                if ', ' not in word:
+                    # в кавычках внутри чужого текста: он остаётся как записан, подпись — на языке страницы
+                    self.assertTrue(n.of('моё «%s: от 75%%»' % word).startswith('моё «%s: ' % shown), (code, word))
+
+    def test_program_text_is_still_read_by_its_template(self):
+        """Текст программы, который дошёл обычной строкой, читается по своему шаблону и с чужим словом внутри: по частям
+        русского осталось бы больше."""
+        n = i18n.Names('en')
+        for ru, en in (('урон +5–7%', 'damage +5–7%'), ('с шага «Моя стоянка»', 'from step “Моя стоянка”'),
+                       ('Награда: Мой меч', 'Reward: Мой меч'), ('Клирфелл · зона 2', 'Клирфелл · zone 2')):
+            self.assertEqual(n.of(ru), en)
+        # из двух прочтений — где меньше русского; поровну — строка целиком; не узнана целиком — по частям
+        less = i18n.Names._less_russian
+        self.assertEqual((less('damage союзников', 'damage of allies'), less('от Мой', 'Мой от'), less(None, 'Мой'), less('', 'Мой')),
+                         ('damage of allies', 'от Мой', 'Мой', ''))
 
     def test_author_note_whole_or_as_written(self):
         """Заметка автора переводится только целиком — если её перевод есть среди слов плана в файле языка; нет перевода —

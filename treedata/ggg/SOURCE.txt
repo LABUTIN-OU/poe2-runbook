@@ -1,7 +1,7 @@
 Path of Exile 2 passive skill tree data, published by Grinding Gear Games.
-Source: https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/main/data.json
+Source: local file data.json
 Repository: https://github.com/grindinggear/poe2-skilltree-export
-Fetched: 2026-12-11 17:02
-Size: 5332408 bytes
-SHA-256: 765bcfa6f95d7361d8f0dbd820a38b32fe0a02ecf616bfbac75eba4b8e0f5966
-Tree: Default, nodes: 5593, edges: 6612
+Fetched: 2026-12-24 06:53
+Size: 5366995 bytes
+SHA-256: 568b170cc9eccdefd9a83aef051d8e047eafca1badd6016e0e77e22a839e4e9b
+Tree: Default, nodes: 5630, edges: 6638

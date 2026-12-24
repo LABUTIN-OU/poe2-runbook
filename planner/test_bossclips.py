@@ -345,7 +345,8 @@ class ProgramSetTest(unittest.TestCase):
 
     def check_bundle(self, folder, data):
         """Связка набора программы: в папке ровно index.json, петли вида CLIP_KIND и кадры still; сервер берёт каждую
-        петлю и каждый удар index.json; имена стоек — на всех языках файла ударов; страницы связки есть в файле ударов; у
+        петлю и каждый удар index.json; имена стоек — на всех языках файла ударов
+        (у единственной стойки имени может не быть вовсе: строка стоек пустая); страницы связки есть в файле ударов; у
         каждой страницы все её удары — в hits, записи hits — ровно объединение ударов страниц (договор, п. 1.1 и п. 2: у
         страниц связки удары могут быть разные); удар «по названию» — часть удара с петлями."""
         name = folder.name
@@ -364,7 +365,8 @@ class ProgramSetTest(unittest.TestCase):
                          sum(len(r.get('loops') or ()) for r in raw['hits'].values()), name)
         self.assertEqual(sorted(idx['stances']), sorted(s['key'] for s in raw['stances']), name)
         for s in raw['stances']:
-            self.assertTrue(all(s['names'].get(lg) for lg in data.langs), (name, s['key']))
+            named = [bool(s['names'].get(lg)) for lg in data.langs]
+            self.assertTrue(all(named) or (len(raw['stances']) == 1 and not any(named)), (name, s['key']))
         pages = [p for p in idx['pages'] if p in data.bosses]
         self.assertEqual(pages, idx['pages'], name)
         have = set()

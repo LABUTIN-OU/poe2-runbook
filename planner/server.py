@@ -65,6 +65,7 @@ import limits  # noqa: E402
 import logtext  # noqa: E402
 import modsref  # noqa: E402
 import oldclasses  # noqa: E402
+import oldnodes  # noqa: E402
 import buildcheck  # noqa: E402
 import planfiles  # noqa: E402
 import planlib  # noqa: E402
@@ -786,6 +787,8 @@ class App:
                 build = places.upgrade(self.base_catalog, build, steps)
                 # камни поддержки прежнего файла (по срокам) — в порядке, в каком их показывали, без сроков (ladders.upgrade)
                 build = ladders.upgrade(build, steps)
+                # умение уникального предмета, записанное прежней программой несколькими целями, — одной (granted.upgrade)
+                build = granted.upgrade(self.base_catalog, build, parts.get('route'))
                 raw, more = planfiles.compose(raw, parts.get('route'), build, self.marks)
                 notes += more
             else:
@@ -796,6 +799,10 @@ class App:
             # свойство игры из нескольких строк (жезл, посох, фокус) план называет одним id — любой id его строк значит его
             # целиком (gamedata.same_stats)
             raw = gamedata.same_stats(self.base_catalog, raw)
+            # названия камней и вещей, которых прежняя программа не знала по-русски («Crater (Crater)»), — нынешние
+            raw = gamedata.titles_now(self.base_catalog, raw)
+            # узлы деревьев, которых в этой версии игры больше нет, — узлами, что их заменили
+            raw = oldnodes.upgrade(self.base_catalog, raw, self.tree_geo)
             # свои статы билда и свойства игры, на которые план ссылается, встают в таблицу статов каталога — до проверки
             # плана: этапы и цели на них ссылаются
             cat, more = gamedata.with_stats(self.base_catalog, raw.get('statDefs') if isinstance(raw, dict) else None,
@@ -1110,7 +1117,7 @@ class App:
                  if (r['current'] or r['fate'] == 'alive') and self.plan_of(r['id']) == pid]
         if users:
             return False, [tr('по этому плану идёт герой: %s — сначала дайте ему другой план или скажите «Нет героя»')
-                           % ', '.join(users)]
+                           % i18n.Raw(', '.join(users))]
         try:
             planlib.remove(self.plans_dir, pid, self.backup_dir / 'removed')
         except (OSError, ValueError) as e:
@@ -1603,7 +1610,9 @@ class App:
                               potentAtlas=anoint.potent_atlas(self.tree_geo('atlas'), lang))
         if parts.get('route') is not None:
             view.update(routeplan.describe(self.catalog, parts['route'], self.zone_names()))
-            view['landmarks'] = landmarks.describe(self.marks)      # справочник игры: что предлагать шагу
+            # справочник игры: что предлагать шагу; варианты наград — и на языке страницы (here)
+            names = self.names(lang)
+            view['landmarks'] = landmarks.describe(self.marks, names.of if names else None)
             # из чего выбирать фильтр шага: фильтры игры (filter_names) с названиями из игры, а не знает их игра — с теми,
             # что записали шаги маршрута (plan_filters)
             view['gameFilters'] = [dict(rec, id=fid) for fid, rec in
@@ -1654,7 +1663,8 @@ class App:
         # Редактор показывает названия сам (пары «Русское (English)» из плана и списков выбора, зоны). Зона в плане
         # названа словами игры на языке программы (ru — из таблиц игры; этим словом редактор и называет новый шаг), лог
         # героя называл её так же (own: App.game_words), а зону, которую лог не называл, план — названием шага; на другом
-        # языке игры к ним — название зоны на этом языке (here) и названия из игры на этом языке (gameNames).
+        # языке игры к ним — название зоны на этом языке (here), названия из игры на этом языке (gameNames) и названия, что стоят
+        # в плане без пары, потому что их не перевёл и русский клиент (bareNames).
         packs = (self.catalog or {}).get('lang') or {}
         ru = (packs.get(i18n.SOURCE) or {}).get('areas') or {}
         there = ((packs.get(lang) or {}).get('areas') or {}) if lang not in ('en', i18n.SOURCE) else {}
@@ -1666,7 +1676,7 @@ class App:
             if a.get('code') in self.variants:
                 a['variant'] = self.variants[a['code']]      # зона с одним названием: какая она (мирная, боевая…)
         if lang not in ('en', i18n.SOURCE):
-            view['gameNames'] = self.names(lang).game_names(view)
+            view['gameNames'], view['bareNames'] = self.names(lang).game_names(view), self.names(lang).bare
         return dict(view, problems=list(self.plan_problems), error=self.plan_error)
 
     def zones_seen(self):
@@ -1935,11 +1945,20 @@ class App:
             if new is not parts.get('build'):
                 parts['oldGems'] = {'goals': new.get('goals') != (parts.get('build') or {}).get('goals')}
                 parts['build'] = new
+            # Умение уникального предмета, которое прежняя программа записала несколькими целями, — одной, со всеми его камнями
+            # (granted.upgrade). Метки old… нет: файл ради этого не переписывается, одной целью оно встаёт в него, когда автор
+            # сам записывает цели.
+            parts['build'] = granted.upgrade(self.base_catalog, parts.get('build'), parts.get('route'))
             # Этапы прежнего вида (файл ещё не переписан) — уже переведёнными, как их видит программа (upgraded);
             # oldStages: при записи любого раздела билда этапы переписываются тоже.
             if self._stages_up is not None and isinstance(parts.get('build'), dict) and not buildstage.clean(
                     parts['build'].get('stages')):
                 parts['build'], parts['oldStages'] = dict(parts['build'], stages=self._stages_up), True
+            # Названия камней и вещей — нынешние (load_plan). Метки old… нет: файл ради этого не переписывается, новое название
+            # встаёт в него, только когда автор сам записывает цели.
+            parts['build'] = gamedata.titles_now(self.base_catalog, parts.get('build'))
+            # и узлы деревьев, которых в этой версии игры больше нет (oldnodes): тоже без метки
+            parts['build'] = oldnodes.upgrade(self.base_catalog, parts.get('build'), self.tree_geo)
             return parts
         except (OSError, ValueError):
             return None
@@ -2705,7 +2724,8 @@ class App:
                                      if isinstance(k, str) and isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 40}
             # камни поддержки, которые игрок вставил в умение от предмета, когда умения нет в плане: [{ts, skill, support}]
             socks = saved.get('sockets')
-            run.sockets = [x for x in (socks if isinstance(socks, list) else ())
+            run.sockets = [dict(x, support=gamedata.title_now(self.catalog, x['support']))
+                           for x in (socks if isinstance(socks, list) else ())
                            if isinstance(x, dict) and isinstance(x.get('skill'), str) and isinstance(x.get('support'), str)
                            and isinstance(x.get('ts'), (int, float)) and not isinstance(x.get('ts'), bool)]
         except (OSError, ValueError, AttributeError):
@@ -3416,20 +3436,29 @@ class App:
 
     def fresh_grants(self, item):
         """Задание 8: записи надетого, где лежит этот же предмет (itemcopy.same_item — строка дарованного умения в нём без
-        уровня и приписки предела), а текст строк у копии item другой (игра сменила уровень умения), берут свежий предмет —
-        копию; время, когда его надели (at), прежнее. Строки те же — ничего не меняется. Все пути копии (клавиша, Ctrl+Alt+C,
-        буфер, файл копии пробы) идут через take_copy. -> переменилась ли запись."""
-        texts = [p.get('text') for p in item.get('plain') or () if isinstance(p, dict)]
-        fresh = False
+        уровня и приписки предела), а текст у копии item другой (игра сменила уровень умения; обновлённый клиент пишет
+        другие границы, названия и слова), берут свежий предмет — копию; время, когда его надели (at), прежнее. Текст тот
+        же — ничего не меняется. Все пути копии (клавиша, Ctrl+Alt+C, буфер, файл копии пробы) идут через take_copy.
+        Переменились слова самого предмета (herostats.signature) — состояние, посчитанное с прежней записью, считается
+        заново до ответа окна: ответ о крафте надетого узнаёт его в этом состоянии по словам. Так бывает раз на
+        предмет, после обновления игры; уровень умения подписи не меняет — его состояние ждёт ухода ответа (fresh_due).
+        -> переменилась ли запись."""
+        def said(x):
+            return [x.get('name'), x.get('base'), [m.get('lines') for m in x.get('mods') or () if isinstance(m, dict)],
+                    [p.get('text') for p in x.get('plain') or () if isinstance(p, dict)]]
+        fresh = reworded = False
         for spot, entry in list(self.run.worn.items()):
             had = (entry or {}).get('item')
             if not itemcopy.same_item(had, item):
                 continue
-            if [p.get('text') for p in had.get('plain') or () if isinstance(p, dict)] == texts:
+            if said(had) == said(item):
                 continue
+            reworded = reworded or herostats.signature(had) != herostats.signature(item)
             # новая запись, а не правка прежней: состояние, посчитанное до копии, держит свою
             self.run.worn[spot] = dict(entry, item=json.loads(json.dumps(item, ensure_ascii=False)))
             fresh = True
+        if reworded:
+            self._bump()
         return fresh
 
     def fresh_due(self):
@@ -5019,6 +5048,8 @@ class App:
           * оберег из плана: пустая ячейка — НАДЕТЬ «в пустую ячейку N»; иначе ячейка с оберегом не из плана — НАДЕТЬ вместо
             него; иначе нужен раньше самого позднего надетого — НАДЕТЬ вместо того; иначе ПОЗЖЕ «пустой ячейки нет · откроет
             …» (F2 тусклая, «вместо» — самый поздний);
+          * его цель уже закрыл оберег в другой ячейке M (spare) — плану второй не нужен: такой же базы и не хуже —
+            НЕ ЛУЧШЕ «такой же в ячейке M лучше»; иначе вместо оберега не из плана — мера списка, вместо оберега плана — ПОЗЖЕ;
           * у периода целей-оберегов нет — мера списка, как у самоцветов: пустая ячейка, иначе самый слабый надетый."""
         cat = self.catalog
         plan, worn, extra, ilvl = ctx['plan'], ctx['worn'], ctx['extra'], ctx['ilvl']
@@ -5066,6 +5097,9 @@ class App:
                 except (KeyError, TypeError, ValueError, AttributeError) as e:
                     i18n.say(tr('Требования предмета не сверены: %s') % e, flush=True)
         same_base = lambda e: bool(e) and (e.get('item') or {}).get('base_en') == item.get('base_en')    # noqa: E731
+        # ячейки с оберегом такой же базы, который новый не лучше
+        twins = [r['cell']['n'] for r in rows if r['cell'].get('n') and r.get('verdict') != 'better'
+                 and same_base(cells.get(r['cell']['n']))]
         for row in rows:
             n = row['cell'].get('n')
             entry = cells.get(n) if n else None
@@ -5086,6 +5120,7 @@ class App:
             ans['offs'] = [o for o in offs if not (o.get('kind') in ('text', 'gone') and o.get('line') in when)]
             v = row['verdict']
             ans['word'] = 'empty' if row.get('empty') else v
+            spare = mine is not None and fit.get(mine['id'], n) != n        # цель закрыта оберегом в другой ячейке
             if row['cell'].get('later'):
                 ans.update(kind='later', why=i18n.join(' · ', [x for x in (tr('ячеек ещё нет'), self._cell_opener(worn, ctx.get('gained'), pos)) if x]))
             elif v == 'worn':
@@ -5099,12 +5134,14 @@ class App:
                 ans.update(kind='notbetter', why=tr('такого оберега в плане нет'))
             elif entry is None:
                 ans.update(kind='wear', why=tr('в пустую ячейку %d') % n)
-            elif not goals:
+            elif spare and twins:
+                ans.update(kind='notbetter', why=tr('такой же в ячейке %d лучше') % twins[0])
+            elif not goals or (spare and holder.get(n) is None):
                 ans.update(kind='wear' if v == 'better' else 'notbetter',
                            why=tr('лучше надетого') if v == 'better' else tr('не лучше надетого'))
             elif holder.get(n) is None:
                 ans.update(kind='wear', why=tr('надетый в ячейке %d — не из плана') % n)
-            elif need(mine) < need(by_id.get(holder[n])):
+            elif not spare and need(mine) < need(by_id.get(holder[n])):
                 step = (self.plan.get('steps') or [])[need(mine)] if need(mine) < len(idx) else None
                 ans.update(kind='wear', why=tr('нужен раньше: к шагу «%s»') % ((step or {}).get('name') or (step or {}).get('id') or ''))
             else:
@@ -5248,9 +5285,14 @@ class App:
             ячейке N лучше»;
           * монета — цель периода: пустая ячейка — НАДЕТЬ «цель плана · в пустую ячейку N»; ячейка с монетой не из плана —
             НАДЕТЬ «цель плана» вместо неё; нужна раньше цели, что в ячейке, — НАДЕТЬ вместо той; иначе ПОЗЖЕ (тускло);
+          * цель уже закрыла монета в другой ячейке — плану вторая такая же не нужна: для остальных ячеек она — как монета
+            не из плана;
           * монета не из плана: ячейка под целью плана — не её; ячейки обе под целями — ПРОДАТЬ «ячейки заняты монетами
             плана»; пустая ячейка — НАДЕТЬ «в пустую ячейку N», если в монете есть что-то из списка, иначе ПРОДАТЬ «в ней
-            нет ничего из списка монет»; монета не из плана в ячейке — мера списка: «лучше надетой» / «не лучше надетой»."""
+            нет ничего из списка монет»; монета не из плана в ячейке — мера списка: «лучше надетой» / «не лучше надетой»;
+          * суффикс без числа («Физический урон от ударов удачлив») от второй такой же монеты герою ничего не прибавляет
+            (herostats.one_is_enough), и в пустую ячейку её не зовут — ПРОДАТЬ «такая же в ячейке M лучше»; суффикс с числом
+            складывается."""
         cat = self.catalog
         plan, worn, extra, ilvl = ctx['plan'], ctx['worn'], ctx['extra'], ctx['ilvl']
         hero, lims, icons, pos = ctx['hero'], ctx['lims'], ctx['icons'], ctx.get('pos')
@@ -5294,6 +5336,11 @@ class App:
         own = {' '.join(itemcopy.RE_RANGE.sub('', ln).split()) for m in item.get('mods') or ()
                if isinstance(m, dict) and m.get('gen') == 'suffix' for ln in m.get('lines') or ()}
         all_held = bool(rows) and all(r['cell'].get('n') and holder.get(r['cell']['n']) for r in rows)
+        # суффикс без чисел: ячейки с монетой такого же, которую новая не лучше, — вторая рядом с ней ничего не прибавит
+        keys = (coins.family(cat, fam) or {}).get('lines') or ()
+        twins = [r['cell']['n'] for r in rows if r['cell'].get('n') and r.get('verdict') != 'better'
+                 and coins.fam_of((cells.get(r['cell']['n']) or {}).get('item')) == fam
+                 ] if keys and all(gamedata.is_flag(cat, k) for k in keys) else []
         for row in rows:
             n = row['cell'].get('n')
             entry = cells.get(n) if n else None
@@ -5311,8 +5358,10 @@ class App:
             if st is None:
                 continue
             offs, ans['same'] = self._offs(item, st, [entry['item']] if entry and entry.get('item') else [], lang)
+            # цель, которую закрыла монета в другой ячейке, для этой ячейки — не причина
+            aim = mine if mine is not None and fit.get(mine['id'], n) == n else None
             # монета — цель плана: строки её суффикса и есть причина («цель плана»), в «не в счёт» их нет (макет, лист 3)
-            ans['offs'] = [o for o in offs if not (mine is not None and o.get('kind') == 'text' and o.get('line') in own)]
+            ans['offs'] = [o for o in offs if not (aim is not None and o.get('kind') == 'text' and o.get('line') in own)]
             v = row['verdict']
             ans['word'] = 'empty' if row.get('empty') else v
             same_fam = bool(entry and fam and coins.fam_of(entry.get('item')) == fam)
@@ -5323,13 +5372,13 @@ class App:
                     ans.update(kind='wear', why=tr('лучше надетой'))
                 else:
                     ans.update(kind='sell', why=tr('такая же в ячейке %d лучше') % n)
-            elif mine is not None:
+            elif aim is not None:
                 if entry is None:
                     ans.update(kind='wear', why=i18n.join(' · ', [tr('цель плана'), tr('в пустую ячейку %d##монета') % n]))
                 elif holder.get(n) is None:
                     ans.update(kind='wear', why=tr('цель плана'))
-                elif need(mine) < need(by_id.get(holder[n])):
-                    step = (self.plan.get('steps') or [])[need(mine)] if need(mine) < len(idx) else None
+                elif need(aim) < need(by_id.get(holder[n])):
+                    step = (self.plan.get('steps') or [])[need(aim)] if need(aim) < len(idx) else None
                     ans.update(kind='wear', why=tr('нужна раньше: к шагу «%s»') % ((step or {}).get('name') or (step or {}).get('id') or ''))
                 else:
                     ans.update(kind='later', why=tr('ячейки заняты монетами плана'), dim=True)
@@ -5338,15 +5387,19 @@ class App:
             elif holder.get(n):
                 ans.update(kind='sell', why=tr('ячейка %d — под монетой плана') % n)
             elif entry is None:
-                if v == 'better':
+                # план это ищет — целью или свойством списка, — но у героя оно уже есть
+                known = mine is not None or any(ln.get('flag') and ln.get('new') for ln in st['lines'])
+                if v == 'better' or (known and not twins):
                     ans.update(kind='wear', why=tr('в пустую ячейку %d##монета') % n)
+                elif known:
+                    ans.update(kind='sell', why=tr('такая же в ячейке %d лучше') % twins[0])
                 else:
                     ans.update(kind='sell', why=tr('в ней нет ничего из списка монет'))
             else:
                 ans.update(kind='wear' if v == 'better' else 'sell',
                            why=tr('лучше надетой') if v == 'better' else tr('не лучше надетой'))
             # «решает …» — только где решила мера списка (та же монета или монета не из плана); у цели плана решает цель
-            if ans['kind'] == 'wear' and st and (same_fam or mine is None):
+            if ans['kind'] == 'wear' and st and (same_fam or aim is None):
                 self._decided(ans, st, lang)
         # строка по умолчанию: та же монета — её ячейка; та же по суффиксу — её; пустая (меньший номер); из ячеек с монетой
         # не из плана — та, где новая даёт больше (самая слабая надетая, как у двух колец); у цели при занятых — ячейка самой
@@ -7326,7 +7379,7 @@ def make_handler(app, port):
                     try:
                         data, name = app.plan_file(self._plan())
                     except (OSError, ValueError) as e:
-                        return self._send(404, str(e), 'text/plain; charset=utf-8')
+                        return self._send(404, str(i18n.to(e, lang, app.names(lang))), 'text/plain; charset=utf-8')
                 body = json.dumps(data, ensure_ascii=False, indent=1).encode('utf-8')
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json; charset=utf-8')

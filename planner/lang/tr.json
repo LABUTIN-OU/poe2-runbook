@@ -154,7 +154,7 @@
   "Приспешники имеют повышение шанса критического удара": "Minyonların Artırılmış Kritik Vuruş Şansı",
   "Увеличение бонуса к критическому урону приспешников": "Minyonların Artırılmış Kritik Hasar Bonusu",
   "5% увеличение количества получаемого опыта; остальные шесть столбов — со знаком минус": "%5 artırılmış deneyim kazanımı; diğer altı sütun eksi işaretli",
-  "Элзара, повелитель кобр (Elzarah, the Cobra Lord): Бария Джинна (Djinn Barya) на третье восхождение": "Elzarah, Kobra Efendisi (Elzarah, the Cobra Lord): üçüncü Yükseliş için Djinn Baryası (Djinn Barya)",
+  "Элзара, повелитель кобр (Elzarah, the Cobra Lord): Бария Джинна (Djinn Barya) на третье восхождение": "Elzarah, Kobra Efendisi (Elzarah, the Cobra Lord): üçüncü Yükseliş için Cin Baryası (Djinn Barya)",
   "Суффикс «+3 к уровню всех камней умений приспешников» бывает с уровня предмета 55, «+4» — с 78. Сфера превращения (Orb of Transmutation), затем Сфера усиления (Orb of Augmentation) на белый Гремящий скипетр (Rattling Sceptre); суффикс не выпал — базу выбросить.": "“Tüm Minyon Yeteneklerinin Seviyesine +3” son eki Eşya Seviyesi 55'ten itibaren çıkar, “+4” ise 78'den. Normal bir Tıkırdayan Septer (Rattling Sceptre) üzerine Dönüşüm Küresi (Orb of Transmutation), ardından Takviye Küresi (Orb of Augmentation); son ek çıkmazsa tabanı at.",
   "Большая сущность повеления (Greater Essence of Command) делает синий скипетр жёлтым с префиксом «Союзники в вашем присутствии наносят увеличенный на 75–89% урон». Ставить на скипетр, где уже есть уровень приспешников. Дальше — Сохранившаяся челюсть (Preserved Jawbone): свойство на выбор из трёх у Колодца душ (The Well of Souls).": "Üstün Emir Özü (Greater Essence of Command) büyülü bir Septeri “Yakınındaki Müttefikler %75–89 artırılmış Hasar verir” ön ekiyle nadir yapar. Zaten minyon seviyesi olan bir Septere kullan. Ardından Korunmuş Çene Kemiği (Preserved Jawbone): Ruhlar Çukuru (The Well of Souls) başında üç seçenekten istediğin bir değiştirici.",
   "Суффикс «+2 к уровню всех камней умений приспешников» бывает с уровня предмета 41. Сфера превращения (Orb of Transmutation), затем Сфера усиления (Orb of Augmentation) на белый шлем с энергощитом; дальше — любая Большая сущность и Сохранившееся ребро (Preserved Rib).": "“Tüm Minyon Yeteneklerinin Seviyesine +2” son eki Eşya Seviyesi 41'den itibaren çıkar. Enerji Kalkanlı normal bir Başlık üzerine Dönüşüm Küresi (Orb of Transmutation), ardından Takviye Küresi (Orb of Augmentation); sonra herhangi bir Üstün Öz ve Korunmuş Kaburga (Preserved Rib).",
@@ -175,7 +175,7 @@
   "Общий": "Genel",
   "Уровень камней": "Level of all Skills",
   "Урон хаосом и чарами": "Kaos Hasarı ve Büyü Hasarı",
-  "Монеты": "Coin"
+  "Монеты": "Sikke"
  },
  "texts": {
   "Карты": "Haritalar",
@@ -396,6 +396,8 @@
   "уровень зон — по данным игры: герои здесь ещё не были, настоящий бывает выше": "bölge seviyeleri oyun verilerine göre: buraya henüz hiçbir karakter gelmedi, gerçek seviye daha yüksek olabilir",
   "Так рано не получить: %s падает только с шага «%s»": "Bu kadar erken elde edilemez: %s yalnızca “%s” adımından itibaren düşer",
   "Не получить: %s не падает ни на одном шаге маршрута": "Elde edilemez: %s rotanın hiçbir adımında düşmez",
+  "Так рано не получить: %s бывает только с шага «%s»": "Bu kadar erken elde edilemez: %s yalnızca “%s” adımından itibaren mümkün",
+  "Не получить: %s не бывает ни на одном шаге маршрута": "Elde edilemez: %s rotanın hiçbir adımında mümkün değil",
   "Нет данных о требованиях камней: %s — их атрибуты не проверены": "Taş gereksinimleri hakkında veri yok: %s — nitelikleri kontrol edilmedi",
   "свои статы: нужен список не длиннее %d": "özel statlar: en fazla %d öğelik bir liste gerekli",
   "свой стат: id — латинские буквы, цифры, подчёркивание": "özel stat: id — Latin harfleri, rakamlar, alt çizgi",
@@ -2578,7 +2580,7 @@
   "Монета не сравнена: %s": "Sikke karşılaştırılmadı: %s",
   "Монету не надеть: план не берёт узел «%s»": "Sikke kuşanılamaz: plan “%s” nodunu almıyor",
   "Монету раньше узла «%s» не надеть: план берёт его на шаге «%s»": "“%s” nodundan önce sikke kuşanılamaz: plan onu “%s” adımında alıyor",
-  "Монеты": "Coin",
+  "Монеты": "Sikke",
   "Монеты не посчитаны: %s": "Sikkeler hesaplanmadı: %s",
   "Монеты периода: их носят вместе, каждая в своей ячейке. У каждой — к концу какого шага она должна быть надета": "Dönemin sikkeleri: birlikte kuşanılırlar, her biri kendi boşluğunda. Her birinin, sonuna kadar kuşanılmış olması gereken bir adımı vardır",
   "Монеты с таким названием в данных игры нет — выберите её из списка": "Oyun verilerinde bu adda bir sikke yok — listeden seç",
@@ -2648,6 +2650,7 @@
   "умениям плана гнёзд хватает": "plandaki yeteneklerin yuvaları yeterli",
   "урон %s": "hasar %s",
   "что даст этот ресурс, программа не считает": "program bu kaynağın ne kazandırdığını hesaplamıyor",
+  "так называются несколько ресурсов: %s — какой это, по копии не видно": "bu adı birden fazla kaynak taşıyor: %s — hangisi olduğu kopyadan anlaşılmıyor",
   "качество %d → %d%%": "kalite %d → %%%d",
   "мало: в среднем прибавки нет": "az: ortalamada kazanç yok",
   "заметно усилит": "belirgin güçlenme",

@@ -779,7 +779,7 @@ def block(cat, item, lang=i18n.SOURCE, icons=None):
            'closed': None, 'sockets': None}
     if item:
         local, en = named(game, (base or {}).get('name') or item.get('base_en'))
-        out['base'] = local or item.get('base') or item.get('name')
+        out['base'] = basepick.name_on(cat, lang, item) or local or item.get('base') or item.get('name')
         out['baseEn'] = en
     # сторона «Гнёзда» — и у предмета без сторон свойств: нет страницы весов, осквернён (вставку принимает, гнезда сфера
     # не добавит), уникальный; не опознанный и пустой стол — как прежде

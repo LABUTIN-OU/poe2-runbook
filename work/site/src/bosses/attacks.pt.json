@@ -592,7 +592,7 @@
  "BatDamage": "Morcegos",
  "Sparknado": "Tornado de Faíscas",
  "ClusterBurst": "Explosões Espalhadas",
- "LightStrike": "Golpe de Luz",
+ "LightStrike": "Golpe Relampejante",
  "MastodonNecroMeteor": "Cometa",
  "ExplodingBall": "Esfera Explosiva",
  "CyborgDoubleSlam": "Pancada Dupla no Chão",
@@ -881,5 +881,7 @@
  "WallingSlam": "Pancada com Paredes",
  "WhirlingBlade": "Lâmina Giratória",
  "WindowShardStorm": "Tempestade de Estilhaços de Vidro",
- "WorldSplitter": "Fratura do Mundo"
+ "WorldSplitter": "Fratura do Mundo",
+ "LavaSlam": "Pancada de Lava",
+ "ProjNova": "Nova de Projéteis"
 }

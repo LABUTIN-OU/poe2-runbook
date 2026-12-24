@@ -25,7 +25,7 @@ import json
 import math
 import re
 
-from i18n import tr
+from i18n import join, tr
 
 MAX_DEPTH = 12          # уровней вложенности в части плана (у настоящего плана их шесть)
 MAX_SAY = 6             # замечаний в отказе: остальные — числом
@@ -345,5 +345,5 @@ def problems(route, build, groups=None):
 
 def verdict(found):
     """Отказ одной строкой: первые замечания и сколько ещё."""
-    head = '; '.join(found[:MAX_SAY])
+    head = join('; ', found[:MAX_SAY])
     return head if len(found) <= MAX_SAY else tr('%s (и ещё замечаний: %d)') % (head, len(found) - MAX_SAY)

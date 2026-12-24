@@ -7,9 +7,11 @@
                                                                                выжимке каталога, ни в выжимке раздела →
                                                                                <папка> (вне проекта); --as: страницу A
                                                                                взять по адресу B (другое имя у poe2db)
-    python -I -X utf8 work/site/tools/mods/fetch.py <проект> digest --cache <папка>   выжимка страниц папки →
+    python -I -X utf8 work/site/tools/mods/fetch.py <проект> digest --cache <папка> [--note "согласие автора …"]
+                                                                               выжимка страниц папки →
                                                                                src/mods/poe2db/<страница>.json и SOURCE.txt
-                                                                               (в сеть не ходит)
+                                                                               (в сеть не ходит); --note — чьё согласие
+                                                                               на эти страницы
     python -I -X utf8 work/site/tools/mods/fetch.py <проект> pics [--yes]      картинки, которых нет ни у раздела, ни у
                                                                                программы → src/mods/orig/
     python -I -X utf8 work/site/tools/mods/fetch.py <проект> shrink            картинки страниц → src/mods/pics/
@@ -190,7 +192,9 @@ def digest():
     """Выжимка скачанных страниц → src/mods/poe2db: поля свойств, как их даёт poe2db (функция каталога digest: вес —
     оценка poe2db, у свойства без оценки — флаг 1), и SOURCE.txt. Ни «чужих» строк, ни оценки здесь нет: набор обычных
     свойств страницы раздел берёт из таблицы игры, вес без оценки poe2db оценивает data.py (правило ведущей,
-    дополнение 1 к заданию 2)."""
+    дополнение 1 к заданию 2). Страница, которая в выжимке раздела уже есть, обновляется и тогда, когда она есть у
+    каталога (с 22.12.2026 у него все классы): data.py берёт её у раздела. Id свойств у сущностей, у которых страница
+    его не дала (poe2db с 1.0.1), — по таблице игры (src/mods/game: сначала команда game)."""
     if '--cache' not in sys.argv:
         raise SystemExit('нужна --cache <папка> со страницами <имя>.html')
     cache = Path(arg('--cache')).resolve()
@@ -200,7 +204,10 @@ def digest():
     cat_pages = in_catalogue()
     mods = json.loads((src / 'mods.json').read_text(encoding='utf-8'))
     descs = pd.descriptions(src)            # описания игры: чья строка — по её тексту (poe2db_digest.find_id)
-    todo = [p for p in wanted(cat) if p not in cat_pages]
+    own = {p.stem for p in DIGEST.glob('*.json')}
+    tables = GAME / ('essences-%s.json' % re.sub(r'-early$', '', src.name))
+    essences = pd.essence_mods(json.loads(tables.read_text(encoding='utf-8'))) if tables.is_file() else {}
+    todo = [p for p in wanted(cat) if p not in cat_pages or p in own]
     lost = [p for p in todo if not (cache / (p + '.html')).is_file()]
     if lost:
         print('нет скачанных страниц: %s — их класс стоит на сайте без свойств, пока страницы нет' % ', '.join(lost))
@@ -211,7 +218,7 @@ def digest():
         if not path.is_file():
             continue
         raw = path.read_bytes()
-        rec, info = pd.digest(page, raw.decode('utf-8'), mods, descs)
+        rec, info = pd.digest(page, raw.decode('utf-8'), mods, descs, essences)
         body = pd.dumps(rec).encode('utf-8')
         (DIGEST / ('%s.json' % page)).write_bytes(body)
         stamp = max(stamp or '', time.strftime('%Y-%m-%d %H:%M', time.localtime(path.stat().st_mtime)))
@@ -226,8 +233,8 @@ def digest():
             '' if not info['lost'] else ' — без id: ' + '; '.join('%s «%s» %s (кандидатов %d)' % x for x in info['lost'][:6])))
     head = ['Выжимка poe2db.tw для раздела сайта «Свойства» (work/site/tools/mods/fetch.py digest — функция '
             'catalog/poe2db_digest.py digest); страницы от %s.' % (stamp or '?'),
-            CONSENT + '.',
-            'Страницы, которые есть в выжимке каталога программы (%s, %d), здесь не повторяются: их поля раздел берёт оттуда.'
+            arg('--note', CONSENT) + '.',
+            'Остальные страницы раздела — из выжимки каталога программы (%s, %d); страница, что есть и там и здесь, берётся отсюда.'
             % ((src / 'poe2db').relative_to(ROOT).as_posix(), len(cat_pages)),
             'Поля — как их даёт poe2db: w — оценка poe2db, w = 1 — флаг таблицы игры «бывает на предмете» (poe2db своей оценки '
             'не дал). Ни «чужие» строки, ни оценка веса здесь не применяются: набор обычных свойств страницы раздела — по '

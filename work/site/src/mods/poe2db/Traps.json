@@ -1702,6 +1702,20 @@
 "alloy": false
 },
 {
+"essence": "Lesser Essence of Battle",
+"slug": "Lesser_Essence_of_Battle",
+"id": "LocalIncreasedAccuracy3",
+"lvl": 18,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(61—84) to Accuracy Rating",
+"req": 14,
+"removes": false,
+"alloy": false
+},
+{
 "essence": "Lesser Essence of Haste",
 "slug": "Lesser_Essence_of_Haste",
 "id": "LocalIncreasedAttackSpeed2",
@@ -1768,6 +1782,20 @@
 ],
 "text": "Adds (1—4) to (73—81) Lightning Damage",
 "req": 36,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Battle",
+"slug": "Essence_of_Battle",
+"id": "LocalIncreasedAccuracy5",
+"lvl": 36,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(124—167) to Accuracy Rating",
+"req": 28,
 "removes": false,
 "alloy": false
 },
@@ -1842,6 +1870,34 @@
 "alloy": false
 },
 {
+"essence": "Greater Essence of Battle",
+"slug": "Greater_Essence_of_Battle",
+"id": "LocalIncreasedAccuracy7",
+"lvl": 58,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(237—346) to Accuracy Rating",
+"req": 46,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Battle",
+"slug": "Greater_Essence_of_Battle",
+"id": "IncreasedAccuracy7",
+"lvl": 58,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(237—346) to Accuracy Rating",
+"req": 46,
+"removes": false,
+"alloy": false
+},
+{
 "essence": "Greater Essence of Haste",
 "slug": "Greater_Essence_of_Haste",
 "id": "LocalIncreasedAttackSpeed4",
@@ -1852,6 +1908,48 @@
 ],
 "text": "(14—16)% increased Attack Speed",
 "req": 24,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Lesser Essence of Seeking",
+"slug": "Lesser_Essence_of_Seeking",
+"id": "LocalIncreasedCriticalStrikeChance2",
+"lvl": 20,
+"side": "S",
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(17—26)% increased Critical Hit Chance",
+"req": 16,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Essence of Seeking",
+"slug": "Essence_of_Seeking",
+"id": "LocalIncreasedCriticalStrikeChance3",
+"lvl": 30,
+"side": "S",
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(27—36)% increased Critical Hit Chance",
+"req": 24,
+"removes": false,
+"alloy": false
+},
+{
+"essence": "Greater Essence of Seeking",
+"slug": "Greater_Essence_of_Seeking",
+"id": "LocalIncreasedCriticalStrikeChance4",
+"lvl": 44,
+"side": "S",
+"fams": [
+"CriticalStrikeChanceIncrease"
+],
+"text": "(37—46)% increased Critical Hit Chance",
+"req": 35,
 "removes": false,
 "alloy": false
 },
@@ -1924,6 +2022,106 @@
 "req": 57,
 "removes": true,
 "alloy": false
+},
+{
+"essence": "Perfect Essence of Haste",
+"slug": "Perfect_Essence_of_Haste",
+"id": "EssenceOnslaughtonKill1",
+"lvl": 72,
+"side": "S",
+"fams": [
+"Onslaught"
+],
+"text": "(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"req": 57,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Bloodbound Essence",
+"slug": "Bloodbound_Essence",
+"id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+"lvl": 63,
+"side": "S",
+"fams": [
+"CorruptedBloodFromAmbush"
+],
+"text": "Critical Hits with this weapon inflicts Corrupted Blood onHit equal to (21—27)% of Damage Dealt",
+"req": 50,
+"removes": true,
+"alloy": false
+},
+{
+"essence": "Protective Alloy",
+"slug": "Protective_Alloy",
+"id": "AlloyMaximumRunicWardWeapon1",
+"lvl": 25,
+"side": "S",
+"fams": [
+"BaseRunicWard"
+],
+"text": "+(51—74) to maximum Runic Ward",
+"req": 20,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Prismatic Alloy",
+"slug": "Prismatic_Alloy",
+"id": "AlloyAilmentMagnitude1",
+"lvl": 45,
+"side": "S",
+"fams": [
+"AilmentEffect"
+],
+"text": "(20—30)% increased Magnitude of Ailments you inflict",
+"req": 36,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Sovereign Alloy",
+"slug": "Sovereign_Alloy",
+"id": "AlloyEffectOfSocketedAugments1",
+"lvl": 65,
+"side": "S",
+"fams": [
+"SoulCore"
+],
+"text": "(20—30)% increased effect of Socketed Augment Items",
+"req": 52,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Celestial Alloy",
+"slug": "Celestial_Alloy",
+"id": "AlloyAccuracyCritChanceHybrid1",
+"lvl": 65,
+"side": "P",
+"fams": [
+"IncreasedAccuracy"
+],
+"text": "+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"req": 52,
+"removes": true,
+"alloy": true
+},
+{
+"essence": "Transcendent Alloy",
+"slug": "Transcendent_Alloy",
+"id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+"lvl": 65,
+"side": "S",
+"fams": [
+"Strength",
+"Dexterity",
+"Intelligence"
+],
+"text": "(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"req": 52,
+"removes": true,
+"alloy": true
 }
 ],
 "desecrated": [
@@ -1984,7 +2182,7 @@
 "fams": [
 "TrapAdditionalCooldown"
 ],
-"text": "Skills which Throw Traps have +1 Cooldown Uses",
+"text": "Skills which Throw Traps have +1 Cooldown uses",
 "lord": "kurgal"
 },
 {

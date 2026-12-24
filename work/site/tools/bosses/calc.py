@@ -2,10 +2,13 @@
 """Расчёт ударов всех боссов раздела «Боссы»: таблицы игры одной версии → сохранённый расчёт этой версии.
 
     python -X utf8 work/site/tools/bosses/calc.py <проект> [--version 0.5.5.10] [--report <файл>] [--out <файл>]
+                                                           [--no-marks]
 
 --out — проба: расчёт в этот файл; current.txt (версия, которую показывает сайт) и slugs.json не трогаются.
+--no-marks — только с --out: без красных меток «нельзя заблокировать» (версия игры, клиента которой уже нет).
 
-Читает таблицы игры (`work/bestiary/gamedata/<версия>/`, их выгружает fetch.py), имена на языках клиента из
+Читает таблицы игры (`work/bestiary/gamedata/<версия>/`, их выгружает fetch.py; красные метки «нельзя заблокировать»
+туда же пишет marks.py — без них расчёт останавливается), имена на языках клиента из
 каталога программы (`catalog/sources/<версия>`, `catalog/data/<версия>`), список боссов справочника программы
 (`knowledge/landmarks.json`, записи вида boss) и ручной слой `work/site/src/bosses/manual.json`. Пишет сохранённый
 расчёт `work/site/src/bosses/calc-<версия>.json` — из него и только из него собираются страницы (build_site.py);
@@ -342,16 +345,19 @@ def avoid_of(keys, how):
 
 
 # --- что спасает: только факты из файлов игры ------------------------------------------------------------------------
-# Строгость обещания: «нельзя избежать» < «выход из области» < «кувырок» < «уклонение, блок, кувырок». У удара из
-# нескольких кусков обещание — самое строгое из их фактов; «уклонение, блок, кувырок» — только если факт есть у каждого
-# куска с уроном (вид melee или снаряд). Факта нет — «в данных игры не найдено» (RULES.md, «Что спасает»).
+# Два ответа. Вид удара ('avoid', group_avoid): спасает ли кувырок и откуда выйти; строгость — «нельзя избежать» < «выход
+# из области» < «кувырок» < удар вблизи или снаряд, у удара из нескольких кусков — самый строгий из их фактов. И три защиты
+# ('def', defences): уклонение, блок, кувырок — у каждой своё «да», «нет» или «не найдено» (RULES.md, «Что спасает»).
 STRICT = {'none': 0, 'area': 1, 'roll': 2, 'strike': 3}
-NONE_FLAGS = {'base_skill_cannot_be_avoided_by_dodge_roll_or_evaded_or_blocked',
-              'base_skill_cannot_be_avoided_by_dodge_roll_or_blocked'}
+NO_EVADE = 'base_skill_cannot_be_avoided_by_dodge_roll_or_evaded_or_blocked'
+NONE_FLAGS = {NO_EVADE, 'base_skill_cannot_be_avoided_by_dodge_roll_or_blocked'}
+NO_BLOCK = 'base_cannot_be_blocked'
+ALWAYS_HIT = 'global_always_hit'        # у игры — «Нельзя уклониться»
 # «кувырок»: флаг 0.5 и флаг 1.0 «кувырок избегает всего урона умения» (у Тракса, Сайро, Зверя — часто вместе с первым)
 ROLL_FLAGS = {'base_skill_can_be_avoided_by_dodge_roll', 'dodge_roll_can_avoid_all_damage'}
 PROJECTILE_KINDS = {'monster_spark', 'ball_lightning', 'viper_napuatzi_lightning_spear'}
 MELEE_KINDS = {'melee', 'blade_flurry'}
+CHARGE_KINDS = {'shield_charge', 'table_charge'}
 
 
 def set_keys(x):
@@ -366,33 +372,102 @@ def set_keys(x):
     return keys
 
 
-def fact_of(keys, kind):
-    """Факт из файлов игры о том, что спасает от куска: 'none' | 'roll' | 'area' | 'strike' | None (фактов нет)."""
+def fact_of(keys, kind, mark=False):
+    """Факт из файлов игры о том, что спасает от куска: 'none' | 'roll' | 'area' | 'strike' | None (фактов нет).
+    mark — красная метка игры «нельзя заблокировать» на анимации, из которой бьёт кусок (marks.py): True — стоит,
+    False — нет, None — стоит не во всех стойках, и его ли она, файлы не говорят."""
     if keys & NONE_FLAGS:
         return 'none'
     if keys & ROLL_FLAGS:
         return 'roll'
     if 'is_area_damage' in keys:
         return 'area'
-    projectile = 'base_is_projectile' in keys or 'projectile' in (kind or '') or kind in PROJECTILE_KINDS
-    if kind in MELEE_KINDS or projectile:
-        # удар вблизи или снаряд: уклонение, блок, кувырок; блок не берёт — обещается только кувырок
-        return 'roll' if 'base_cannot_be_blocked' in keys else 'strike'
+    if kind in MELEE_KINDS or is_projectile(keys, kind):
+        # удар вблизи или снаряд: кувырок спасает; 'roll' — уклонение и блок не спасают (стат или метка)
+        return 'roll' if no_block(keys, mark) else 'strike'
     return None
 
 
+def is_projectile(keys, kind):
+    return 'base_is_projectile' in keys or 'projectile' in (kind or '') or kind in PROJECTILE_KINDS
+
+
+def own_animation(x):
+    """Бьёт из своей анимации: удар вблизи, рывок, снаряд. У остальных урон на место ставит событие чужой анимации, а своя у
+    них записана для вида («Буря костей» Азинии — анимация «Отложенных взрывов»): без метки в ней ничего не доказано."""
+    return x['skill'] in MELEE_KINDS | CHARGE_KINDS or is_projectile(set_keys(x), x['skill'])
+
+
+def no_block(keys, mark):
+    """Красный приём: стат «блок не берёт» или красная метка игры на анимации — у игры это одно и то же (RULES.md)."""
+    return bool(mark) or NO_BLOCK in keys
+
+
 def group_avoid(pieces):
-    """Обещание удара: самое строгое из фактов ВСЕХ его кусков (флаг запуска удара — тоже факт: «Подрыв трупа»
-    помечен «нельзя избежать» на запуске, а урон наносят куски с флагом области); «уклонение, блок, кувырок» — только
-    если факт есть у каждого куска с уроном. pieces — [(умение, есть ли урон)]."""
-    facts = [fact_of(set_keys(x), x['skill']) for x, dmg in pieces]
+    """Вид удара: самое строгое из фактов ВСЕХ его кусков (флаг запуска удара — тоже факт: «Подрыв трупа» помечен «нельзя
+    избежать» на запуске, а урон наносят куски с флагом области; так же метка на замахе запуска — и у того, что он
+    пускает); 'strike' — только если факт есть у каждого куска с уроном. pieces — [(умение, урон, метка)]: урон — чем
+    считается его число ('hit' или 'dot'), True — числа нет, но признак урона есть, False — урона нет."""
+    facts = [fact_of(set_keys(x), x['skill'], mark) for x, dmg, mark in pieces]
     known = [f for f in facts if f]
     if not known:
         return 'unknown'
     best = min(known, key=lambda f: STRICT[f])
-    if best == 'strike' and any(dmg and not fact_of(set_keys(x), x['skill']) for x, dmg in pieces):
-        return 'unknown'
+    if best == 'strike':
+        if any(dmg and not f for (_x, dmg, _mark), f in zip(pieces, facts)):
+            return 'unknown'
+        if any(no_block(set_keys(x), mark) for x, dmg, mark in pieces):
+            return 'roll'
     return best
+
+
+# кувырок — по виду удара; у 'unknown' ответа нет
+ROLL = {'strike': 1, 'roll': 1, 'area': 0, 'beam': 0, 'none': 0}
+
+
+def settled(T, mid, cards):
+    """Сходится ли счёт красных меток у тела: каждая помеченная анимация — у красного удара, и у каждого удара, которому блок
+    запретил стат, метка видна. Сходится — вспышек, о которых файлы молчат, у этого монстра нет. cards — его удары с уроном,
+    каждый — список умений."""
+    clips, blind = set(), False
+    for pieces in cards:
+        keys = set().union(*map(set_keys, pieces))
+        shown = any(T.mark(mid, x['id']) for x in pieces)
+        if shown or keys & (NONE_FLAGS | {NO_BLOCK}):
+            clips |= set().union(*(T.red_clips(mid, x['id']) for x in pieces))
+        blind |= NO_BLOCK in keys and not shown
+    return not blind and T.red_clips(mid) <= clips
+
+
+def no_flash(T, mid, pieces, even):
+    """Доказано ли, что красной вспышки у удара этого монстра нет (RULES.md, «Красная метка»): у монстра ни следа красных
+    приёмов — или ни один кусок не помечен и не под вопросом, и либо все куски бьют из своих анимаций и метки в них нет,
+    либо анимация хоть одного известна и счёт меток тела сходится (even — settled)."""
+    if T.no_red(mid):
+        return True
+    known = [T.shown(mid, x['id']) for x in pieces]
+    if any(T.mark(mid, x['id']) is not False for x in pieces) or not any(known):
+        return False
+    return even or all(known) and all(map(own_animation, pieces))
+
+
+def defences(avoid, pieces, clear):
+    """Ответы трёх защит [уклонение, блок, кувырок]: 1 — спасает, 0 — нет, None — в данных игры не найдено. None вместо
+    списка — урон во времени: от него спасает только уход из зоны.
+    С версии игры 0.3.0 уклонение и блок работают от любого попадания, и по области тоже, кроме приёмов с красной вспышкой
+    (RULES.md). clear — доказано ли, что вспышки у удара нет: не доказано — ни обещания, ни отказа. Запрет любого куска
+    снимает защиту со всего удара. pieces — как у group_avoid."""
+    if avoid == 'ground':
+        return None
+    keys = [set_keys(x) for x, _dmg, _mark in pieces]
+    red = any(no_block(k, mark) for k, (_x, _dmg, mark) in zip(keys, pieces))
+    # попадание: у умения тип Hit (нет ни одного типа — его число считается ударом), и число — не урон во времени
+    hits = [k for k, (x, dmg, _mark) in zip(keys, pieces)
+            if dmg and dmg != 'dot' and ('Hit' in x['types'] if x.get('types') else dmg == 'hit')]
+    works = 1 if clear and hits else None
+    evade = 0 if red or any(ALWAYS_HIT in k for k in hits) or any(NO_EVADE in k for k in keys) else works
+    block = 0 if red or any(k & NONE_FLAGS for k in keys) else works
+    return [evade, block, ROLL.get(avoid)]
 
 
 # признак урона у куска без числа: множитель атаки, стат урона, флаг области (а не «урона нет» в самом умении);
@@ -573,7 +648,8 @@ def attacks_of(T, row, manual):
     Формы одного босса (одно английское имя у нескольких разновидностей) — один набор ударов; пара разных боссов —
     удары каждого отдельно (ключ с номером монстра).
     Каждый кусок босса — в ударе, в «Других приёмах» или без признака урона (запуск, призыв, перемещение, стойка):
-    счёт — {'placed', 'silent', 'unplaced'}; кусок с признаком урона, не попавший никуда, — ошибка (check.py)."""
+    счёт — {'placed', 'silent', 'unplaced'}; кусок с признаком урона, не попавший никуда, — ошибка (check.py).
+    'marked' счёта — удары, обещание которых сменила красная метка: [(ключ, без метки, с меткой)]."""
     monsters = []
     for mid in row['ids']:
         try:
@@ -581,7 +657,7 @@ def attacks_of(T, row, manual):
         except KeyError:
             continue
     if not monsters:
-        return [], [], [], {'placed': 0, 'silent': 0, 'unplaced': []}
+        return [], [], [], {'placed': 0, 'silent': 0, 'unplaced': [], 'marked': []}
     levels = row['levels']['list']
     worst = levels[-1]
     en = {}
@@ -590,8 +666,13 @@ def attacks_of(T, row, manual):
     groups, order = {}, []
     hand_attacks, hand_others = [], []
     forms = row.get('forms')
+    marks = {}                  # (чей, кусок) -> красные метки: у форм одного босса файлы действий свои
+    owners = []                 # [(монстр, чей)]
     for mon in monsters:
         who = en[T.catalog_name(mon.id, 'en')] if len(en) > 1 and not forms else None
+        owners.append((mon, who))
+        for x in mon.effects:
+            marks.setdefault((who, x['id']), set()).add(T.mark(mon.id, x['id']))
         hand = (manual.get('monsters') or {}).get(mon.id)
         if hand and hand.get('same_as'):
             # та же разновидность под другим именем (карта): тот же набор умений — тот же ручной слой
@@ -631,7 +712,26 @@ def attacks_of(T, row, manual):
                 order.remove(gk)
                 break
     attacks, others, doubtful = [], [], []
-    count = {'placed': 0, 'silent': 0, 'unplaced': []}
+    count = {'placed': 0, 'silent': 0, 'unplaced': [], 'marked': []}
+
+    def mark_of(who, x):
+        """Метка куска — самая строгая у форм: есть хоть у одной — есть; неясна хоть у одной — неясна."""
+        got = marks[(who, x['id'])]
+        return True if True in got else None if None in got else False
+
+    # счёт красных меток каждого тела — по всем его ударам с уроном
+    cards = [(who, {x['id'] for _, x in pieces}) for _h, pieces, who in hand_attacks + hand_others] + \
+        [(g['who'], {x['id'] for _, x in g['pieces']}) for g in groups.values()]
+    even = {}
+    for mon, who in owners:
+        mine = [[x for x in mon.effects if x['id'] in ids] for whose, ids in cards if whose == who]
+        even[mon.id] = settled(T, mon.id, [xs for xs in mine if any(damage_sign(x) or mon.piece(x, worst) for x in xs)])
+
+    def clear_of(who, pieces):
+        """Доказано ли, что красной вспышки у удара нет, — у каждой формы босса, у которой он есть."""
+        ids = {x['id'] for _, x in pieces}
+        mine = [(mon.id, [x for x in mon.effects if x['id'] in ids]) for mon, whose in owners if whose == who]
+        return all(no_flash(T, mid, xs, even[mid]) for mid, xs in mine if xs)
 
     def build(pieces, key, name, who, hand=None):
         """Удар из кусков: числа на каждом уровне. Нет ни одного куска с числом: есть признак урона — удар без числа
@@ -639,14 +739,16 @@ def attacks_of(T, row, manual):
         hand = hand or {}
         cd = max([cooldown(x) for _, x in pieces] or [0])
         cd = hand.get('cd', cd)
-        dmg = [(x, mon.piece(x, worst) is not None or damage_sign(x)) for mon, x in pieces]
+        dmg = [(x, (mon.piece(x, worst) or {}).get('how') or damage_sign(x), mark_of(who, x)) for mon, x in pieces]
         avoid = hand.get('avoid') or group_avoid(dmg)
+        plain = hand.get('avoid') or group_avoid([(x, d, False) for x, d, _ in dmg])      # то же без красных меток
+        clear = clear_of(who, pieces)
         # луч — если кусок, давший число, — луч (в серии ударов с одним лучом остальные удары лучом не становятся)
         beam_ids = {x['id'] for _, x in pieces if is_beam([x])}
         def unknown():
             # число не считается ни на одном куске (или не на каждом уровне), а признак урона есть: удар без числа
             out = {'key': key, 'name': name, 'monster': pieces[0][0].id, 'pieces': [x['id'] for _, x in pieces],
-                   'avoid': avoid, 'cd': cd, 'unknown': True}
+                   'avoid': avoid, 'def': defences(avoid, dmg, clear), 'cd': cd, 'unknown': True}
             if who is not None:
                 out['who'] = who
             if not hand:
@@ -656,7 +758,11 @@ def attacks_of(T, row, manual):
             return out
 
         if not any(mon.piece(x, worst) for mon, x in pieces):
-            return unknown() if any(d for _, d in dmg) else None
+            if not any(d for _, d, _ in dmg):
+                return None
+            if avoid != plain:
+                count['marked'].append((key, plain, avoid))
+            return unknown()
         by_level, last = {}, None
         for lv in levels:
             parts = []
@@ -699,10 +805,12 @@ def attacks_of(T, row, manual):
         how = by_level[str(worst)]['how']
         if how == 'dot' and not hand.get('avoid'):
             avoid = 'ground'
-        elif how == 'beam' and not hand.get('avoid') and avoid != 'roll':
+        elif how == 'beam' and not hand.get('avoid') and plain != 'roll':
             avoid = 'beam'
+        elif avoid != plain:
+            count['marked'].append((key, plain, avoid))
         out = {'key': key, 'name': name, 'monster': pieces[0][0].id, 'pieces': [x['id'] for _, x in pieces],
-               'avoid': avoid, 'cd': cd, 'levels': by_level}
+               'avoid': avoid, 'def': defences(avoid, dmg, clear), 'cd': cd, 'levels': by_level}
         if who is not None:
             out['who'] = who
         for k in ('hits', 'per', 'rate', 'note', 'hear'):
@@ -801,7 +909,9 @@ def main(argv):
         version = version[:-len('-early')]          # ранний каталог: таблицы игры — той же версии
     # --out <файл>: проба — расчёт в этот файл; раздел не переключается (current.txt), адреса страниц не дописываются
     trial = Path(argv[argv.index('--out') + 1]).resolve() if '--out' in argv else None
-    T = Tables(version, root)
+    if '--no-marks' in argv and not trial:
+        raise SystemExit('--no-marks — только с --out: сайт без красных меток обещал бы блок там, где игра его не даёт')
+    T = Tables(version, root, marks='--no-marks' not in argv)
     src = root / 'work' / 'site' / 'src' / 'bosses'
     manual = json.loads((src / 'manual.json').read_text(encoding='utf-8'))
     langs = program_languages(root)
@@ -811,7 +921,7 @@ def main(argv):
     slugs = json.loads(slugs_path.read_text(encoding='utf-8')) if slugs_path.is_file() else {}
     taken = set(slugs.values())
     bosses, sections = {}, {s: [] for s in SECTIONS}
-    report = {'pages': 0, 'no_page': [], 'attacks': 0, 'doubtful': {}, 'rules': {}, 'game_names': 0}
+    report = {'pages': 0, 'no_page': [], 'attacks': 0, 'doubtful': {}, 'rules': {}, 'game_names': 0, 'marked': []}
     for row in rows:
         if not row['names'] and row.get('title'):
             row['names'] = []
@@ -876,6 +986,7 @@ def main(argv):
                                          sorted({x for e in d['levels'].values() for x in e['doubt']})) for d in doubtful]
         report['placed'] = report.get('placed', 0) + count['placed']
         report['silent'] = report.get('silent', 0) + count['silent']
+        report['marked'] += [(slug,) + m for m in count['marked']]
         if count['unplaced']:
             report.setdefault('unplaced', {})[slug] = count['unplaced']
         ruled = [a['key'] for a in attacks if any(e['rules'] for e in a['levels'].values())]
@@ -905,6 +1016,16 @@ def main(argv):
           'of damage on no page' % (report['placed'], report['silent'], sum(len(v) for v in report.get('unplaced', {}).values())))
     for slug, ids in sorted(report.get('unplaced', {}).items()):
         print('  NOT PLACED %s: %s' % (slug, ', '.join(ids)))
+    # красная метка сменила вид удара (strike → roll), а стата base_cannot_be_blocked нет: список каждой версии — отсюда
+    print('red mark, no stat: %d attacks changed' % len(report['marked']) if T.marks else 'red marks: NOT READ (--no-marks)')
+    for slug, key, was, now in sorted(report['marked']):
+        print('  %s %s: %s -> %s' % (slug, key, was, now))
+    cards = [a['def'] for b in bosses.values() for a in b['attacks'] + b['others'] if 'def' in a]
+    said = [d for d in cards if d and d != [None] * 3]
+    print('defences, attacks (saves / fails / not found): %s; no answer at all %d, damage over time %d' % (
+        ', '.join('%s %s' % (name, ' / '.join(str(sum(d[i] is x for d in said)) for x in (1, 0, None)))
+                  for i, name in enumerate(('evasion', 'block', 'dodge roll'))),
+        cards.count([None] * 3), cards.count(None)))
     if '--report' in argv:
         Path(argv[argv.index('--report') + 1]).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
     return 0
@@ -913,7 +1034,7 @@ def main(argv):
 def held(d, row):
     """Удар без числа — в «Другие приёмы»: тип урона, если он посчитан (число под сомнением), иначе тип не найден."""
     out = {'key': d['key'], 'name': d['name'], 'monster': d['monster'], 'pieces': d['pieces'], 'cd': d['cd'],
-           'avoid': d['avoid'], 'held': True}
+           'avoid': d['avoid'], 'def': d['def'], 'held': True}
     if d.get('unknown'):
         out['unknown'] = True
     else:

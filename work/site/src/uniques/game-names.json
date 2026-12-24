@@ -1,6 +1,6 @@
 {
- "about": "Названия уникальных предметов, как их пишет игра (таблица Words, столбец Text2 — то, что видно в клиенте; text — внутреннее слово), вкладка тайника (stash; пусто — предмета нет во вкладке уникальных) и названия на языках клиента. Пишет work/site/tools/uniques/names.py; руками не править.",
- "version": "1.0.0.5",
+ "about": "Названия уникальных предметов, как их пишет игра (таблица Words, столбец Text2 — то, что видно в клиенте; text — внутреннее слово), вкладка тайника (stash; пусто — предмета нет во вкладке уникальных), card — предмета нет ни там, ни в вики, есть карточка poe2db, и названия на языках клиента. Пишет work/site/tools/uniques/names.py; руками не править.",
+ "version": "1.0.1.2.2",
  "uniques": {
   "Ab Aeterno": {
    "text": "Ab Aeterno",
@@ -1065,6 +1065,21 @@
     "pt": "Artimanha de Cadiro",
     "th": "Cadiro's Gambit",
     "tr": "Cadiro'nun Oyunu"
+   }
+  },
+  "Caged Mammoth": {
+   "text": "Caged Mammoth",
+   "stash": "Gloves",
+   "names": {
+    "ru": "Caged Mammoth",
+    "de": "Gefangenes Mammut",
+    "es": "Mamut enjaulado",
+    "fr": "Caged Mammoth",
+    "ja": "檻に入れられたマンモス",
+    "ko": "감금된 매머드",
+    "pt": "Mamute Enjaulado",
+    "th": "Caged Mammoth",
+    "tr": "Caged Mammoth"
    }
   },
   "Calgyra's Arc": {
@@ -2792,6 +2807,22 @@
     "tr": "Yaldızlı Kenar"
    }
   },
+  "Goldshaper": {
+   "text": "Goldshaper",
+   "stash": "",
+   "names": {
+    "ru": "Златотворец",
+    "de": "Goldformer",
+    "es": "Forjador de oro",
+    "fr": "Façonne-or",
+    "ja": "ゴールドシェイパー",
+    "ko": "금을 빚는 자",
+    "pt": "Aurimante",
+    "th": "Goldshaper",
+    "tr": "Altınbiçen"
+   },
+   "card": true
+  },
   "Goregirdle": {
    "text": "Goregirdle",
    "stash": "Belt",
@@ -2834,7 +2865,7 @@
     "ko": "불사의 손아귀",
     "pt": "Aperto da Morte-viva",
     "th": "Grasp of Undeath",
-    "tr": "Güçsüzleştirme Değneği"
+    "tr": "Hortlaklığın Kavrayışı"
    }
   },
   "Gravebind": {
@@ -4401,7 +4432,7 @@
    "text": "Pale Sovereign's Demand",
    "stash": "Jewel",
    "names": {
-    "ru": "Pale Sovereign's Demand",
+    "ru": "Наказ Бледного владыки",
     "de": "Forderung der Blassen Herrscherin",
     "es": "Exigencia del Soberano pálido",
     "fr": "Exigence de la Souveraine pâle",
@@ -4409,7 +4440,7 @@
     "ko": "창백한 군주의 요구",
     "pt": "Exigência do Soberano Pálido",
     "th": "Pale Sovereign's Demand",
-    "tr": "Pale Sovereign's Demand"
+    "tr": "Solgun Hükümdarın Talebi"
    }
   },
   "Palm of the Dreamer": {
@@ -5319,7 +5350,7 @@
     "ru": "Ложка Сеске",
     "de": "Seskes Löffel",
     "es": "Cuchara de Seske",
-    "fr": "Seske's Spoon",
+    "fr": "Cuillère de Seske",
     "ja": "セスケのスプーン",
     "ko": "세스케의 숟가락",
     "pt": "Colher de Seske",
@@ -5489,7 +5520,7 @@
     "ko": "은 늑대 가보",
     "pt": "Relíquia dos Lobos de Prata",
     "th": "Silver Wolves Heirloom",
-    "tr": "Gümüş Kurtlar Aile Yadigârı"
+    "tr": "Gümüş Kurtlar Yadigârı"
    }
   },
   "Silverthorne": {
@@ -5624,7 +5655,7 @@
     "ko": "솔레라이의 광휘",
     "pt": "Esplendor de Solerai",
     "th": "Solerai's Radiance",
-    "tr": "Solerai'nin Işıltısı"
+    "tr": "Solerai'ın Işıltısı"
    }
   },
   "Solus Ipse": {
@@ -7109,7 +7140,7 @@
     "ko": "우레걸음",
     "pt": "Trovejador",
     "th": "Thunderstep",
-    "tr": "Yıldırım Adımı"
+    "tr": "Gürleyen Adım"
    }
   },
   "Tidebreaker": {
@@ -7904,7 +7935,7 @@
     "ko": "잘라틀의 노여움",
     "pt": "Ira de Zalatl",
     "th": "Zalatl's Ire",
-    "tr": "Zalatl's Ire"
+    "tr": "Zalatl'ın Gazabı"
    }
   },
   "Zerphi's Genesis": {

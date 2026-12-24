@@ -674,13 +674,13 @@ class SocketsTest(unittest.TestCase):
 
     def test_inserts_by_class(self):
         """Что встаёт в гнёзда — по классу и меткам базы (gamedata.augment_fits): посох и жезл — руны, ядра душ, идолы;
-        скипетр — 31 идол; шлем — ещё глаза Бездны и сгущённый туман, нательный доспех — глаза; сапоги — «Руна погони
+        скипетр — 32 идола (с 1.0.1 — и Bat Idol); шлем — ещё глаза Бездны и сгущённый туман, нательный доспех — глаза; сапоги — «Руна погони
         Фаррул: 5%», предел 1; одноручный топор (страницы весов нет) — тоже; кольцо — гнёзд у класса не бывает."""
         cat = self.cat
         staff = sock_of(cat, 'Rending Staff')
         self.assertEqual((staff['kinds'], self.count(staff, 'core'), self.count(staff, 'idol')), (['rune', 'core', 'idol'], 18, 3))
         self.assertEqual(sock_of(cat, 'Withered Wand')['kinds'], ['rune', 'core', 'idol'])
-        self.assertEqual(self.count(sock_of(cat, 'Wrath Sceptre'), 'idol'), 31)
+        self.assertEqual(self.count(sock_of(cat, 'Wrath Sceptre'), 'idol'), 32)
         self.assertEqual(sock_of(cat, 'Gold Circlet')['kinds'], ['rune', 'core', 'idol', 'eye', 'mist'])
         self.assertEqual(sock_of(cat, 'Silk Robe')['kinds'], ['rune', 'core', 'idol', 'eye'])
         row, chase = fam(sock_of(cat, 'Feathered Sandals'), "Farrul's Rune of the Chase")

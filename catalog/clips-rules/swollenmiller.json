@@ -1,0 +1,100 @@
+{
+ "bundle": "swollenmiller",
+ "accepted": {"date": "2026-12-23", "game": "1.0.0.5"},
+ "about": "Раздувшийся мельник (акт 1). Стойка одна, имени у неё нет. Удары разобраны по файлам игры 1.0.0.5: SwollenMiller.act, события SwollenMiller.ao. У боссов карт (связка swollenmillermap) та же модель и те же удары. Всплеск под шагом разбега (SwollenMillerChargeFootstep ставит emerge.ao — жёлтую слизь копателя) не рисуем: на записи боя земля под ногами чистая.",
+ "stances": [
+  {
+   "key": "main",
+   "names": {}
+  }
+ ],
+ "share": 100,
+ "hits": {
+  "combo": {
+   "clips": [
+    "lift"
+   ],
+   "events": [
+    "damage"
+   ],
+   "why": "Своего действия у удара нет: по событиям это вторая половина attack_01 — пила вырывается из земли (damage 2,54 с)."
+  },
+  "body-slam": {
+   "clips": [
+    "bump"
+   ],
+   "events": [
+    "pushback"
+   ],
+   "why": "Своего действия у удара нет: по событиям это толчок телом на первом шаге combo_01 (pushback 0,81 и 0,98 с), только у него и есть отбрасывание."
+  },
+  "charge": {
+   "events": [
+    "swipe"
+   ],
+   "why": "Мгновение удара — взмах пилой в конце разбега (событие swipe в charge_end_01)."
+  }
+ },
+ "parts": {
+  "lift": [
+   "attack_01",
+   1.6,
+   null
+  ],
+  "bump": [
+   "combo_01",
+   0.3,
+   1.5
+  ]
+ },
+ "zones": {
+  "slam_01": {
+   "contact": 150
+  },
+  "attack_01": {
+   "attack_01.ao": 200
+  }
+ },
+ "effects": {
+  "acts": true,
+  "hits": {
+   "slam_01": [
+    {
+     "event": "contact",
+     "skill": "SwollenMillerSlam",
+     "mark": true
+    }
+   ]
+  },
+  "glow": [
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act1_FOUR/SwollenMiller/mat/slamCascade/grd_trl.mat",
+    "part": 0.25,
+    "why": "Борозда на записи боя тлеет слабо и только у переднего края: видны бурая земля и искры в трещинах, а не светлая полоса."
+   }
+  ],
+  "dark": [
+   {
+    "bone": "head_jntBnd",
+    "why": "Голубого света над головой на записи боя нет: земля в двух шагах от босса не синее, чем поодаль (28,3 с: синего к красному 0,8–1,3 против 1,9–2,5)."
+   }
+  ],
+  "dust": {
+   "times": 8,
+   "why": "Поднятая ударом пыль на записи боя раза в три светлее земли рядом (57,9–58,3 с): светлая земля берега реки. С обычной яркостью она темнее пола и читается как грязь."
+  },
+  "shade": [
+   {
+    "material": "Art/particles/monster_particles/Gallows/Act1/SwollenMiller/charge/Rock_colour.mat",
+    "part": 0.3,
+    "why": "Камни из-под пилы: на записи боя они серые, раза в три светлее земли рядом, а в полном свете съёмки горели бы белым."
+   }
+  ],
+  "unseen": [
+   {
+    "file": "Metadata/Particles/monster_effects/Gallows/Act1/SwollenMiller/charge/step.pet",
+    "why": "Нитки грязи и чёрные крупинки под ногой: на записи боя у шагающего босса земля под ногами чистая (они темнее её), а на ровном полу съёмки торчат проволокой."
+   }
+  ]
+ }
+}

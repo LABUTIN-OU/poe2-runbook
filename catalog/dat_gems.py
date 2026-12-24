@@ -21,8 +21,9 @@ skill_gems.json — {путь камня: запись}: строка табли
                               GemEffects.GrantedEffect -> GrantedEffects.ActiveSkill
 skills.json — {GrantedEffects.Id: запись}: все строки GrantedEffects (и умения монстров: ярлыки наборов статов умений
 приспешников читает build_damage), ключи по sorted().
-  active_skill.types          ActiveSkillType.Id по ActiveSkills.ActiveSkillTypes (GrantedEffects.ActiveSkill; нет
-                              умения — нет active_skill: так у камней поддержки)
+  active_skill.id, types      ActiveSkills.Id и ActiveSkillType.Id по ActiveSkills.ActiveSkillTypes
+                              (GrantedEffects.ActiveSkill; нет умения — нет active_skill: так у камней поддержки). По id
+                              сборщик знает имя умения на языках клиента (build.name_item_skills)
   support_gem                 у поддержки (GrantedEffects.IsSupport) — какие умения она поддерживает: allowed_types и
                               excluded_types — ActiveSkillType.Id по AllowedActiveSkillTypes и ExcludedActiveSkillTypes,
                               как в таблице: выражение в обратной польской записи (AND, OR, NOT — тоже строки
@@ -93,7 +94,7 @@ TABLES = {
     'GrantedEffectStatSets': ('Id', 'Label', 'ImplicitStats', 'ConstantStats', 'ConstantStatsValues'),
     'GrantedEffectStatSetsPerLevel': ('StatSet', 'GemLevel', 'AdditionalStats', 'AdditionalStatsValues'),
     'GrantedEffectLabels': ('Id',),
-    'ActiveSkills': ('Icon_DDSFile', 'ActiveSkillTypes'),
+    'ActiveSkills': ('Id', 'Icon_DDSFile', 'ActiveSkillTypes'),
     'ActiveSkillType': ('Id',),
     'Stats': ('Id',),
 }
@@ -267,9 +268,8 @@ def gems_from_tables(t):
         rec = {}
         if r['ActiveSkill'] is not None:
             act = ref('ActiveSkills', r['ActiveSkill'], where + ', ActiveSkill')
-            rec['active_skill'] = {'types': [x['Id'] for x in refs('ActiveSkillType', act['ActiveSkillTypes'],
-                                                                     'ActiveSkills, строка %d, ActiveSkillTypes'
-                                                                     % act['_index'])]}
+            rec['active_skill'] = {'id': act['Id'], 'types': [x['Id'] for x in refs(
+                'ActiveSkillType', act['ActiveSkillTypes'], 'ActiveSkills, строка %d, ActiveSkillTypes' % act['_index'])]}
         if r['IsSupport']:
             rec['support_gem'] = {
                 name: [x['Id'] for x in refs('ActiveSkillType', r[col] or [], where + ', ' + col)] or None

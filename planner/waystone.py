@@ -11,7 +11,7 @@
 игрок. Ответ — одно слово и строки свойств, опасные сверху, у каждой её очки. Рядом — справка о тире:
 не теряется ли на нём опыт и какого уровня неогранённые камни умений с него падают.
 
-Вещь узнаётся по данным игры (каталог, часть waystones): тир — по названию базы на языке клиента,
+Вещь узнаётся по данным игры (каталог, часть waystones): тир — по названию камня на языке клиента,
 аффикс — по строке текста, за которой стоит его семейство в игре. Строка, которой в каталоге нет
 (осквернённый аффикс, зачарование Делириума, новый патч), показывается как неопознанная и никогда —
 как безопасная.
@@ -40,7 +40,9 @@
 import json
 import re
 from pathlib import Path
+import basepick
 import core
+import gamedata
 from i18n import tr
 
 # ступени опасности по возрастанию и сумма очков, с которой каждая начинается, если база знаний молчит
@@ -48,7 +50,7 @@ LEVELS = ('easy', 'fair', 'hard', 'deadly')
 LEVEL_FROM = {'fair': 2, 'hard': 5, 'deadly': 8}
 # пометки в конце строки, с которыми строка — аффикс, даже если она стоит отдельной секцией
 MOD_MARKS = ('desecrated', 'fractured', 'crafted')
-RE_TIER = re.compile(r'\(\D*?(\d+)\)\s*$')
+MAP = 'Map'         # класс игры: путевой камень
 RE_SIGN = re.compile(r'[+\-−]#')
 # Доля уровней неогранённых камней умений в зоне: нижний, средний, верхний из тех, что там падают
 GEM_SHARE = (tr('чаще'), tr('реже'), tr('редко'))
@@ -133,24 +135,20 @@ def hero_traits(know, taken):
 
 
 def tier_of(cat, item):
-    """Тир путевого камня по названию базы на языке клиента; None — это не путевой камень."""
+    """Тир путевого камня; None — это не путевой камень. Камень ли это, говорит класс предмета, а тир — название, каким его зовёт
+    клиент (gamedata.client_name), целиком внутри имени: у волшебного камня вокруг стоят слова свойств («Wegstein (Level 4) des
+    Wüstlings»). Такого названия каталог не знает — число в скобках. Слово класса не узнано — камень тот, чьё название известно."""
     tiers = ((cat or {}).get('waystones') or {}).get('tiers') or {}
-    pack = ((cat or {}).get('lang') or {}).get(item.get('lang')) or {}
-    names = pack.get('bases') or {}
-    text = ' '.join(x for x in (item.get('name'), item.get('base')) if x).lower()
-    best = None
+    lang = item.get('lang')
+    cls = ((((cat or {}).get('lang') or {}).get(lang) or {}).get('classes') or {}).get(item.get('cls'))
+    if not tiers or cls not in (MAP, None):
+        return None
+    text = basepick.spaced('%s %s' % (item.get('name') or '', item.get('base') or '')).lower()
     for n, t in tiers.items():
-        local = (names.get(t['name']) or '').lower()
-        if local and local in text and (best is None or len(local) > best[1]):
-            best = (n, len(local))
-    if best:
-        return int(best[0])
-    # названия в слое языка нет: класс предмета говорит «путевой камень», тир — число в скобках
-    if (pack.get('classes') or {}).get(item.get('cls')) == 'Map':
-        m = RE_TIER.search(item.get('base') or '')
-        if m and m.group(1) in tiers:
-            return int(m.group(1))
-    return None
+        if basepick.whole(text, basepick.spaced(gamedata.client_name(cat, lang, t['name'])).lower()):
+            return int(n)
+    said = [n for n in basepick.RE_STEP.findall(text) if n in tiers] if cls == MAP else []
+    return int(said[-1]) if said else None
 
 
 def index(cat, lang):
