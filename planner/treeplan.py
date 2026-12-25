@@ -20,11 +20,13 @@ atlasgeo.py). Отличий два: деревьев в атласе неско
 """
 import copy
 import json
+import math
 import os
 import re
 import shutil
 import time
 from pathlib import Path
+import i18n
 from i18n import tr
 
 ATTRS = ('str', 'dex', 'int')                 # что можно выбрать в узле «Характеристика»
@@ -34,6 +36,7 @@ ATTR_WORDS = {'str': 'str', 'strength': 'str', 'сила': 'str', 'сил': 'str
               'int': 'int', 'intelligence': 'int', 'инт': 'int', 'интеллект': 'int'}
 KINDS = {1: 'attribute', 2: 'notable', 3: 'keystone', 4: 'socket'}   # вид узла в tree.json -> поле kind
 ATTRIBUTE, START = 1, 5
+KEYSTONE, SOCKET = 3, 4       # дерево героя: ключевой узел и гнездо самоцвета
 CHOICE = 3           # в атласе узел вида 3 — узел с выбором: взяв его, выбирают один из вариантов
 MAX_NODES = 700      # столько узлов в одной версии не бывает: у героя очков около ста двадцати, в атласе 530 узлов
 MAX_VERSIONS = 40    # версий дерева в одном плане
@@ -121,12 +124,13 @@ def load_geo(path):
     ru = geo.get('ru') or {}
     return {'kind': {n[0]: n[3] for n in geo['nodes']}, 'name': {n[0]: ru.get(n[4]) or n[4] for n in geo['nodes']},
             'en': {n[0]: n[4] for n in geo['nodes']},      # как узел назван в данных игры
-            'near': near, 'forest': bool(geo.get('trees')),
+            'near': near, 'at': {n[0]: (n[1], n[2]) for n in geo['nodes']}, 'forest': bool(geo.get('trees')),
             # лес (атлас, восхождения): деревья и в каком из них узел; восхождение — какое умение даёт узел
             'trees': geo.get('trees') or [], 'treeOf': {n[0]: n[5] for n in geo['nodes'] if len(n) > 5},
             'grants': geo.get('grants') or {}, 'parents': geo.get('parents') or {},
             # восхождение: узлы, что дают обычные очки дерева героя ({id: N}, grantedPassivePoints выгрузки GGG)
             'points': geo.get('points') or {},
+            'free': geo.get('free') or [],                     # восхождение: узлы, которые очка не стоят
             # с какими атрибутами начинает класс узла старта: {id узла: [сила, ловкость, интеллект]} (дерево героя)
             'starts': geo.get('starts') or {},
             # классы героя: {имя: {base: [сила, ловкость, интеллект], start: id узла старта, ascendancies: [{id, name,
@@ -177,27 +181,52 @@ def check(versions, tree, geo):
     return (out if not problems else {}), problems
 
 
-def _nodes(vid, raw, geo, problems):
+def _said(geo, nid, names=None):
+    """Как назвать узел в отказе — названием игры на языке страницы (i18n.NodeName), а узел, которого в дереве нет, — как его записал
+    план. names — {id: название на языке кода}. Код («jewel_slot1969») автор не видел."""
+    en = (geo.get('en') or {}).get(nid) if isinstance(nid, str) else None
+    name = ((names or {}).get(nid) or (geo.get('name') or {}).get(nid)) if isinstance(nid, str) else None
+    return i18n.NodeName(name or en or str(nid), nid, en)
+
+
+def loose_nodes(ids, geo, roots):
+    """Узлы версии дерева героя (ids) без пути от старта (roots), которые берёт самоцвет: путь им не нужен, если все они в его
+    радиусе (geo['loose'], jewels.loose) вокруг одного ключевого узла — такой самоцвет у героя один. Не сходится — пусто: это
+    разрыв, в игре такую версию не пройти. Так же считает страница (admin.html, teLoose)."""
+    if not geo.get('loose'):
+        return set()
+    held, queue = set(), [x for x in ids if geo['near'].get(x, set()) & roots]
+    while queue:
+        x = queue.pop()
+        if x not in held:
+            held.add(x)
+            queue += geo['near'][x] & ids
+    left, at = ids - held, geo['at']
+    ring = any(all(math.dist(at[k], at[x]) <= geo['loose'] for x in left) for k, kind in geo['kind'].items() if kind == KEYSTONE)
+    return left if ring else set()
+
+
+def _nodes(vid, raw, geo, problems, names=None):
     """Узлы одной версии: [{id, attr?, opt?}] или None, если с ними что-то не так (замечание — в problems).
     attr — атрибут узла «Характеристика» дерева героя; opt — номер выбранного варианта у узла атласа с
     выбором (сколько вариантов у узла, говорит geo['opts'], если они известны)."""
     if len(raw) > MAX_NODES:
         problems.append(tr('версия «%s»: узлов больше %d') % (vid, MAX_NODES))
         return None
-    nodes, seen, mine = [], set(), set()
+    nodes, seen, mine, loose = [], set(), set(), None
     for n in raw:
         nid = n.get('id') if isinstance(n, dict) else None
         kind = geo['kind'].get(nid) if isinstance(nid, str) else None
         if kind is None or kind == START:
-            problems.append(tr('версия «%s»: узла «%s» нет в дереве') % (vid, nid))
+            problems.append(tr('версия «%s»: узла «%s» нет в дереве') % (vid, _said(geo, nid, names)))
             return None
         if nid in seen:
-            problems.append(tr('версия «%s»: узел «%s» записан дважды') % (vid, nid))
+            problems.append(tr('версия «%s»: узел «%s» записан дважды') % (vid, _said(geo, nid, names)))
             return None
         attr = n.get('attr')
         if attr is not None and (attr not in ATTRS or kind != ATTRIBUTE):
             problems.append(tr('версия «%s», узел «%s»: атрибут бывает только str, dex или int и только '
-                            'у узла «Характеристика»') % (vid, nid))
+                            'у узла «Характеристика»') % (vid, _said(geo, nid, names)))
             return None
         opt = n.get('opt')
         if opt is not None:
@@ -205,7 +234,7 @@ def _nodes(vid, raw, geo, problems):
             if (isinstance(opt, bool) or not isinstance(opt, int) or opt < 1 or kind != CHOICE or not geo.get('forest')
                     or (top is not None and opt > top)):
                 problems.append(tr('версия «%s», узел «%s»: вариант — это номер с единицы%s, и только у узла атласа '
-                                'с выбором') % (vid, nid, tr(' до %d') % top if top else ''))
+                                'с выбором') % (vid, _said(geo, nid, names), tr(' до %d') % top if top else ''))
                 return None
         # Порядок должен проходиться в игре: узел примыкает к взятому раньше или к старту класса. Старт в игре
         # взят всегда: новая ветка растёт от него в любой момент, не только первым узлом. Старт версии — тот,
@@ -216,9 +245,15 @@ def _nodes(vid, raw, geo, problems):
         if not seen:
             mine = roots
         by_root = bool(roots) and bool(geo.get('forest') or roots & mine)
+        if not by_root and not any(x in seen for x in near):
+            # без пути узлы берёт только самоцвет, а он стоит во взятом гнезде
+            if loose is None and any(geo['kind'].get(x) == SOCKET for x in seen):
+                ids = {x['id'] for x in raw if isinstance(x, dict) and isinstance(x.get('id'), str) and x['id'] in geo['kind']}
+                loose = loose_nodes(ids, geo, mine)
+            by_root = nid in (loose or ())
         if not (by_root or any(x in seen for x in near)):
             problems.append(tr('версия «%s»: узел «%s» стоит раньше своих соседей — такой порядок '
-                            'в игре не пройти') % (vid, nid))
+                            'в игре не пройти') % (vid, _said(geo, nid, names)))
             return None
         seen.add(nid)
         rec = {'id': nid, 'attr': attr} if attr else {'id': nid}
@@ -231,47 +266,48 @@ def _nodes(vid, raw, geo, problems):
 MAX_ITEMS = 8        # узлов с предметов у одной версии
 
 
-def _items(vid, raw, nodes, geo, slots, problems):
+def _items(vid, raw, nodes, geo, slots, problems, names=None):
     """Узлы версии, которые дают предметы (зачарование амулета): [{id, slot}] или None, если с ними что-то не так
     (замечание — в problems). Узел — из тех, что берут зачарованием (карта дерева, раздел anoint); в пути версии его
-    нет — очко на него не тратят; слот — слот билда (slots — их id; None — не проверять); на одном предмете один
-    узел: новое зачарование заменяет прежнее."""
+    нет — очко на него не тратят; слот — слот билда (slots — {id: название} или только их id; None — не проверять); на одном
+    предмете один узел: новое зачарование заменяет прежнее."""
     if raw is None:
         return []
     if not isinstance(raw, list) or len(raw) > MAX_ITEMS:
         problems.append(tr('версия «%s»: узлы с предметов записаны не так') % vid)
         return None
     known = ((geo or {}).get('anoint') or {}).get('nodes') or {}
+    word = lambda s: (slots.get(s) if isinstance(slots, dict) else None) or s        # noqa: E731
     path = {n['id'] for n in nodes}
     out, seen, per = [], set(), {}
     for x in raw:
         nid = x.get('id') if isinstance(x, dict) else None
         slot = x.get('slot') if isinstance(x, dict) else None
         if not isinstance(nid, str) or nid not in known:
-            problems.append(tr('версия «%s»: узел «%s» зачарованием не берут') % (vid, nid))
+            problems.append(tr('версия «%s»: узел «%s» зачарованием не берут') % (vid, _said(geo or {}, nid, names)))
             return None
         if nid in seen:
-            problems.append(tr('версия «%s»: узел «%s» с предмета записан дважды') % (vid, nid))
+            problems.append(tr('версия «%s»: узел «%s» с предмета записан дважды') % (vid, _said(geo, nid, names)))
             return None
         if nid in path:
-            problems.append(tr('версия «%s»: узел «%s» и в пути версии, и с предмета — оставьте одно') % (vid, nid))
+            problems.append(tr('версия «%s»: узел «%s» и в пути версии, и с предмета — оставьте одно') % (vid, _said(geo, nid, names)))
             return None
         if not isinstance(slot, str) or (slots is not None and slot not in slots):
-            problems.append(tr('версия «%s», узел «%s»: в билде нет слота «%s»') % (vid, nid, slot))
+            problems.append(tr('версия «%s», узел «%s»: в билде нет слота «%s»') % (vid, _said(geo, nid, names), word(slot)))
             return None
         per[slot] = per.get(slot, 0) + 1
         if per[slot] > 1:
-            problems.append(tr('версия «%s»: на предмете один узел — в слоте «%s» их больше') % (vid, slot))
+            problems.append(tr('версия «%s»: на предмете один узел — в слоте «%s» их больше') % (vid, word(slot)))
             return None
         seen.add(nid)
         out.append({'id': nid, 'slot': slot})
     return out
 
 
-def _without(out, ids, problems):
+def _without(out, ids, problems, was=None):
     """Запасная версия (поле without): действует вместо версии, пока узлов, которые та берёт с предметов, на надетых
     предметах нет (core.derive). Бывает только у версии с такими узлами; это другая версия того же набора; по цепочке
-    запасных круга нет. None или пустое — запасной нет: версия действует и без узла на предмете."""
+    запасных круга нет. None или пустое — запасной нет: версия действует и без узла на предмете. was — {id версии: прежнее название}."""
     names = {r['id']: r['name'] for r in out}
     nxt = {}
     for r in out:
@@ -280,7 +316,7 @@ def _without(out, ids, problems):
             r.pop('without', None)
             continue
         if not isinstance(w, str) or w == r['id'] or w not in ids:
-            problems.append(tr('версия «%s»: запасной версии «%s» нет') % (r['name'], w))
+            problems.append(tr('версия «%s»: запасной версии «%s» нет') % (r['name'], names.get(w) or (was or {}).get(w) or w))
         elif not r.get('items'):
             problems.append(tr('версия «%s»: запасная версия нужна только версии с узлами с амулета') % r['name'])
         else:
@@ -295,13 +331,14 @@ def _without(out, ids, problems):
             break
 
 
-def check_all(versions, used, geo, slots=None):
+def check_all(versions, used, geo, slots=None, names=None, was=None):
     """Проверяет ПОЛНЫЙ набор версий — так страница присылает дерево, когда версии создают, удаляют или
     переименовывают. Версий сколько угодно, у каждой своё имя. used — {id версии: [названия этапов билда,
-    которые её назвали]}: такую версию из набора убрать нельзя — сначала этапу дают другую. slots — id слотов
-    билда: к ним привязаны узлы с предметов (items). Возвращает (версии в присланном порядке:
+    которые её назвали]}: такую версию из набора убрать нельзя — сначала этапу дают другую. slots — слоты
+    билда ({id: название} или только id): к ним привязаны узлы с предметов (items). names и was — как назвать в отказе узел и
+    версию: {id узла: название} и {id версии: прежнее название}. Возвращает (версии в присланном порядке:
     [{id, name, nodes, items?}], замечания); items — только если страница их прислала."""
-    problems, out = [], []
+    problems, out, was = [], [], was or {}
     if not isinstance(versions, list) or not versions:
         return [], [tr('нет ни одной версии дерева')]
     if len(versions) > MAX_VERSIONS:
@@ -321,20 +358,21 @@ def check_all(versions, used, geo, slots=None):
         ids.add(vid)
         name = v.get('name').strip() if isinstance(v.get('name'), str) else ''
         if not name or len(name) > MAX_NAME:
-            problems.append(tr('версия «%s»: нужно название не длиннее %d знаков') % (vid, MAX_NAME))
+            where = tr('версия «%s»') % (name or was.get(vid) or tr('без названия'))
+            problems.append(tr('%s: нужно название не длиннее %d знаков') % (where, MAX_NAME))
             continue
-        nodes = _nodes(name, v['nodes'], geo, problems)
-        items = _items(name, v.get('items'), nodes, geo, slots, problems) if nodes is not None else None
+        nodes = _nodes(name, v['nodes'], geo, problems, names)
+        items = _items(name, v.get('items'), nodes, geo, slots, problems, names) if nodes is not None else None
         if nodes is not None and items is not None:
             rec = dict({'id': vid, 'name': name, 'nodes': nodes}, **({'items': items} if 'items' in v else {}))
             if 'without' in v:
                 rec['without'] = v['without']
             out.append(rec)
-    _without(out, ids, problems)
+    _without(out, ids, problems, was)
     for vid, stages in (used or {}).items():
         if vid not in ids:
-            problems.append(tr('версию «%s» убрать нельзя: она действует на этапе «%s» — сначала дайте этапу '
-                            'другую (вкладка «Этапы»)') % (vid, '», «'.join(stages)))
+            problems.append(tr('версию «%s» убрать нельзя: она действует на этапе %s — сначала дайте этапу '
+                            'другую (вкладка «Этапы»)') % (was.get(vid) or vid, i18n.quoted(stages)))
     if problems:
         return [], problems
     return out, []

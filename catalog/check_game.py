@@ -13,8 +13,9 @@
     шаги маршрута (шаблон knowledge/campaign.json и маршрут каждого плана) на зонах, которых нет (zone, also, touch);
     записи справочника (knowledge/landmarks.json) на таких зонах, их реплики (коды строк лога) и награды (коды свойств);
     цели плана: камни умений и поддержки, базы и уникальные предметы (было в прежних данных, в новых нет), реплики,
-    статы; узлы версий дерева и атласа и узлы целей (node); класс и восхождение героя; классы предметов слотов;
-    семейства аффиксов путевых камней в knowledge/waystones.json.
+    статы; узлы версий дерева, атласа и восхождения и узлы целей (node); класс и восхождение героя; классы предметов
+    слотов; семейства аффиксов путевых камней в knowledge/waystones.json. Узел, который игра заменила другим
+    (planner/oldnodes.py), программа переводит сама — он не в счёт.
   ЗОНЫ С ОДНИМ НАЗВАНИЕМ — справочник knowledge/area-variants.json (какая из зон с одним названием мирная, какая боевая,
     какой в прохождении нет): его коды, которых в игре больше нет, и зоны сюжета с общим названием без вида в нём.
   ПРАВИЛА РУК — класс предмета, который держат в руках (метки баз), без правила рук (catalog/extra/hands.json): новый
@@ -51,7 +52,9 @@ import core  # noqa: E402
 import gamedata  # noqa: E402
 import landmarks as marks_mod  # noqa: E402
 import oldclasses  # noqa: E402
+import oldnodes  # noqa: E402
 import statways  # noqa: E402
+import treeplan  # noqa: E402
 
 RE_ENDGAME = re.compile(r'^(G_Endgame|Map)', re.I)
 
@@ -63,8 +66,8 @@ def say(text=''):
 # --- данные игры ----------------------------------------------------------------------------------------------------
 
 def read_geo(path):
-    """Файл карты дерева страницы (tree.json / atlas.json): {ids, names: {id: название}, classes: {класс: [вознес.]}}
-    или None, если файла нет."""
+    """Файл карты дерева страницы (tree.json, atlas.json, ascendancy.json): {ids, names: {id: название}, classes: {класс:
+    [вознес.]}} или None, если файла нет."""
     try:
         geo = json.loads(Path(path).read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -77,6 +80,18 @@ def read_geo(path):
                                       {a.get('id') for a in c.get('ascendancies') or [] if a.get('id')})
     anoint = set(((geo.get('anoint') or {}).get('nodes') or {}))
     return {'ids': set(names) | anoint, 'names': names, 'classes': classes}
+
+
+def read_plan_trees(static_dir):
+    """Карты деревьев, как их читает сама программа (treeplan.load_geo), — для узлов, которые обновление заменило
+    (planner/oldnodes.py): {раздел билда: данные}; файла нет — раздела нет."""
+    out = {}
+    for key in oldnodes.SECTIONS if static_dir else ():
+        try:
+            out[key] = treeplan.load_geo(Path(static_dir) / (key + '.json'))
+        except (OSError, ValueError, KeyError, IndexError, TypeError):
+            pass
+    return out
 
 
 def load_catalog(path):
@@ -126,6 +141,8 @@ def world(catalog_root, static_dir):
         'waystones': set(((cat.get('waystones') or {}).get('mods') or {})),
         'tree': read_geo(Path(static_dir) / 'tree.json') if static_dir else None,
         'atlas': read_geo(Path(static_dir) / 'atlas.json') if static_dir else None,
+        'ascendancy': read_geo(Path(static_dir) / 'ascendancy.json') if static_dir else None,
+        'geo': read_plan_trees(static_dir),
     }
 
 
@@ -242,17 +259,20 @@ def missing_build(build, w, old=None):
                     out.append({'where': where, 'what': 'реплика', 'value': code})
         node = g.get('node')
         if isinstance(node, str):
-            geo = w['atlas'] if node.startswith(core.ATLAS_NODE) else w['tree']
+            geo = (w['atlas'] if node.startswith(core.ATLAS_NODE)
+                   else w.get('ascendancy') if node.startswith(core.ASCENDANCY_NODE) else w['tree'])
             if geo is not None and node not in geo['ids']:
                 out.append({'where': where, 'what': 'узел цели', 'value': node})
-    for key, geo in (('tree', w['tree']), ('atlas', w['atlas'])):
+    # восхождения — все разом: узел чужого восхождения в игре есть, о нём скажет «Проверка билда»
+    for key, word in (('tree', 'дерева'), ('atlas', 'атласа'), ('ascendancy', 'восхождения')):
+        geo = w.get(key)
         if geo is None:
             continue
         for v in ((build.get(key) or {}).get('phases') or []):
             ids = [n.get('id') for n in v.get('nodes') or [] if isinstance(n, dict)]
             lost = [i for i in ids if i not in geo['ids']]
             if lost:
-                out.append({'where': '%s:%s' % (key, v.get('id')), 'what': 'узлы %s' % ('дерева' if key == 'tree' else 'атласа'),
+                out.append({'where': '%s:%s' % (key, v.get('id')), 'what': 'узлы ' + word,
                             'value': '%d из %d (%s)' % (len(lost), len(ids), ', '.join(lost[:5]) + (' …' if len(lost) > 5 else ''))})
     hero = build.get('hero') or {}
     if w['tree'] is not None and hero.get('class'):
@@ -503,6 +523,8 @@ def check(w, knowledge, plans_root=None, plan_ids=None, old=None):
             # классы прежней версии игры (Shield 0.5.5 — три класса щитов 1.0) — так, как план читает программа
             # (planner/oldclasses.py): иначе слот и группа, которые программа переводит сама, названы пропавшими
             build = oldclasses.upgrade(w.get('cat'), build, (route or {}).get('steps'))
+            # узлы, которые обновление заменило другими, — тоже так, как их читает программа (planner/oldnodes.py)
+            build = oldnodes.upgrade(w.get('cat'), build, (w.get('geo') or {}).get)
             # статы маршрута («даёт герою» его целей) — вместе с билдом: свой стат билда маршрут называет тоже
             missing['plans'][pid] = {'route': missing_route(route, w), 'links': missing_route_goals(route, records),
                                      'build': missing_build(build, w, old) + missing_stats(route, w, old, (build or {}).get('statDefs'))}
@@ -606,7 +628,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='План, шаблон и справочник против данных игры')
     root = HERE.parent
     ap.add_argument('--catalog', default=str(root / 'catalog' / 'data'), help='папка каталога (catalog/data или черновик)')
-    ap.add_argument('--static', default=str(root / 'planner' / 'static'), help='где tree.json и atlas.json')
+    ap.add_argument('--static', default=str(root / 'planner' / 'static'), help='где tree.json, atlas.json и ascendancy.json')
     ap.add_argument('--old-catalog', help='прежние данные для сравнения (что появилось, что пропало)')
     ap.add_argument('--old-static', help='прежние tree.json и atlas.json')
     ap.add_argument('--knowledge', default=str(root / 'knowledge'))

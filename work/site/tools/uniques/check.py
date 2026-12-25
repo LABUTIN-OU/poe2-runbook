@@ -93,7 +93,8 @@ def expected():
         if source.slug(english) in want or (not known and not picture(english, cards['en'].get(page) if page else None)):
             continue
         card = cards['en'].get(page) if page else None
-        want[source.slug(english)] = {'en': english, 'way': 'source', 'need': None, 'page': page, 'base': (card or {}).get('base') or ''}
+        want[source.slug(english)] = {'en': english, 'way': 'source', 'need': None, 'page': page,
+                                      'base': (card or {}).get('base') or game.unique_base(english)}
     return want, cards, names
 
 

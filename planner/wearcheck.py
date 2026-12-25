@@ -42,9 +42,9 @@ import attrneed
 import buildplan
 import core
 import hands
+import gamedata
 import i18n
 import itemstats
-import treegeo
 from i18n import tr
 
 ATTRS = ('str', 'dex', 'int')
@@ -103,12 +103,9 @@ def tree_state(lines, geo, events, version=None, default=None, picks=None, cls=N
     named += [{'id': i} for i in extra or () if i not in main and i not in asc]
     gives = attrneed.tree_gives(named, lines)
     base, src = attrneed.class_base({'hero': {'class': cls}}, geo, [{'id': i} for i in main])
-    kinds = (geo or {}).get('kind') or {}
     notes = []
     if src is None:
         notes.append(tr('класс героя не назван ни логом, ни билдом и по дереву не найден — его атрибуты не посчитаны'))
-    if any(kinds.get(i) == treegeo.SOCKET for i in main):
-        notes.append(tr('самоцвет в гнезде дерева не учтён'))
     for node, line in gives['odd']:
         notes.append(tr('узел дерева не учтён: %s') % line)
     return {'base': base, 'flat': gives['flat'], 'inc': gives['inc'], 'ease': gives['ease'], 'nodes': count,
@@ -261,7 +258,7 @@ def hero_state(cat, plan, view, events, worn, places, lines, geo, version=None, 
     mine = []               # (место, название, требования, что даёт, класс)
     for (place, it, p), s in zip(got, shares):
         gives = itemstats.shared(cat, p, *s[:2]) if s else p
-        mine.append((place, it.get('base') or it.get('name') or place,
+        mine.append((place, gamedata.base_word(cat, it) or it.get('base') or it.get('name') or place,
                      {a: n for a, n in p['req'].items() if a in ATTRS and n},
                      {a: gives['stats'].get(a, 0) for a in ATTRS}, it.get('cls_id')))
     tree = tree_state(lines, geo, events, version, default, picks, cls or (plan.get('hero') or {}).get('class'), extra)

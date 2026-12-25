@@ -626,6 +626,45 @@ class CheckGameTest(unittest.TestCase):
         self.assertEqual(found[('hero', 'восхождение')], 'Chronomancer')
         self.assertEqual(found[('slot:weapon', 'класс предметов')], 'Crossbow')
 
+    def test_ascendancy_nodes(self):
+        """Узел восхождения, который игра убрала без замены, назван — как узел дерева и атласа; данных о восхождениях в
+        проверке нет — о них ни слова."""
+        ids = ['AscendancySorceress1Small1', 'AscendancySorceress1Gone']
+        build = {'hero': {'class': 'Sorceress', 'ascendancy': 'Stormweaver'},
+                 'ascendancy': {'phases': [{'id': 'main', 'nodes': [{'id': i} for i in ids]}, {'id': 'late', 'nodes': [{'id': ids[0]}]}]},
+                 'goals': [{'id': 'kept', 'title': 'x', 'node': ids[0]}, {'id': 'lost', 'title': 'y', 'node': ids[1]}]}
+        w = dict(world(), ascendancy={'ids': {ids[0], 'AscendancyWitch1Small1'}, 'names': {}, 'classes': {}})
+        self.assertEqual(check_game.missing_build(build, w),
+                         [{'where': 'lost', 'what': 'узел цели', 'value': ids[1]},
+                          {'where': 'ascendancy:main', 'what': 'узлы восхождения', 'value': '1 из 2 (%s)' % ids[1]}])
+        self.assertEqual(check_game.missing_build(build, world()), [])
+        self.assertIn('    ascendancy:main: нет — узлы восхождения 1 из 2 (%s)' % ids[1], check_game.text({
+            'version': 'v', 'old': None, 'reference_game': 'v', 'new': {'zones': [], 'bosses': [], 'classes': [], 'variants': []},
+            'missing': {'template': [], 'reference': [], 'waystones': [],
+                        'plans': {'p': {'route': [], 'links': [], 'build': check_game.missing_build(build, w)}}}}))
+
+    @unittest.skipUnless(HAVE_DATA, 'нужен catalog/data')
+    def test_real_nodes_of_a_plan(self):
+        """План на настоящих данных: узел, который обновление заменило другим (правило каталога nodesBefore), программа
+        переводит сама — он не «пропавший»; названы только узлы без замены, у всех трёх разделов."""
+        w = check_game.world(DATA, ROOT / 'planner' / 'static')
+        rule = ((w['cat'].get('rules') or {}).get('nodesBefore')) or {}
+        if not rule or w['ascendancy'] is None:
+            self.skipTest('каталог данных игры без правила nodesBefore или деревья не собраны')
+        was, now = next((a, b) for a, b in rule.items() if b in w['ascendancy']['ids'])
+        self.assertNotIn(was, w['ascendancy']['ids'])
+        some = {key: sorted(w[key]['ids'])[0] for key in ('tree', 'atlas', 'ascendancy')}
+        build = {key: {'phases': [{'id': 'v', 'nodes': [{'id': some[key]}, {'id': key + 'Gone'}] + (
+            [{'id': was}] if key == 'ascendancy' else [])}]} for key in some}
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp) / 'p'
+            plan.mkdir()
+            for name, body in (('plan.json', {'route': 'route.json', 'build': 'build.json'}), ('route.json', {'steps': []}), ('build.json', build)):
+                (plan / name).write_text(json.dumps(body), encoding='utf-8')
+            res = check_game.check(w, ROOT / 'knowledge', Path(tmp), None, w)
+        self.assertEqual({r['where']: r['value'] for r in res['missing']['plans']['p']['build']},
+                         {'tree:v': '1 из 2 (treeGone)', 'atlas:v': '1 из 2 (atlasGone)', 'ascendancy:v': '1 из 3 (ascendancyGone)'})
+
     def test_build_stage_stats_of_both_shapes(self):
         """Статы этапов: список прежнего вида и группы нового, свои списки слотов — стат, которого в данных игры нет,
         назван с этапом и слотом; свой стат билда и стат из данных — нет."""

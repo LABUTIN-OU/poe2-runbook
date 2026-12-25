@@ -33,8 +33,8 @@
 В коде:
     from i18n import tr           tr('с шага «%s»') % name       tr('Шаг {0} из {1}').format(a, b)
     i18n.plural(n, 'шаг|шага|шагов')                              i18n.join(', ', названия)
-    raise ValueError(tr('это не файл плана')) … except ValueError as e: tr('план не добавлен: %s') % e — отказ подставляют самим
-    исключением: на другом языке его слова переводятся (Fault), а str(e) остался бы русским.
+    raise ValueError(tr('это не файл плана')) … except (OSError, ValueError) as e: tr('план не добавлен: %s') % faults.why(e, 'plan not
+    added') — что бы ни сломалось, странице об этом говорят слова программы (faults.py), а не Windows и не Python.
 Один и тот же русский текст с разным переводом различают пометкой после «##»: tr('цель##время') по-русски
 даёт «цель», а ключ перевода у него свой. (Имя tr, а не привычное _: в модулях _ — переменная «не нужно».)
 """
@@ -65,8 +65,8 @@ class Raw(str):
 
 
 class Fault(str):
-    """Отказ на языке страницы — исключение, подставленное в текст программы (tr('план не добавлен: %s') % e): строка — его слова
-    на этом языке (said), а на месте %r (журнал) — запись самого исключения, как и по-русски."""
+    """Исключение, подставленное в строку журнала (tr('Крафт не посчитан: %s') % e): строка — его слова на языке журнала (said), а на
+    месте %r — запись самого исключения, как и по-русски. Странице об исключении говорит faults.why."""
     __slots__ = ('fault',)
 
     def __new__(cls, words, fault):
@@ -85,8 +85,14 @@ def said(e):
     return own if isinstance(own, Text) and str(e) == str.__str__(own) else Raw(e)
 
 
+def logged(e):
+    """Слова исключения e для строки журнала, которая написана по-английски: «plan … not added: this is not a plan file»."""
+    return str.__str__(to(said(e), 'en'))
+
+
 class Thing(str):
-    """Название, о котором программа знает, что это: kind — 'skill' (умение) или 'node' (узел дерева). Одним английским словом игра зовёт и
+    """Название, о котором программа знает, что это: kind — 'skill' (умение), 'node' (узел дерева) или 'coin' (монета Просперо:
+    «Far Shot» французский клиент оставил английским, а узел с этим словом перевёл). Одним английским словом игра зовёт и
     камень поддержки, и умение предмета, и узел, а на языке страницы их имена бывают разными: «Unleash» — камень тайский клиент не
     перевёл, а умение посоха перевёл. Без пометки слово принадлежит камню (Names.game)."""
     __slots__ = ('kind',)
@@ -120,17 +126,20 @@ class NodeName(str):
 
 class ItemName(str):
     """Короткое имя предмета — «Рука Чёрного Плача» — в строке, где предметы стоят без пары («даёт предмет: …»: core.goal_fact,
-    buildcheck.item_skill_findings). en — его английское имя: по одному русскому слову вещь не узнать — «Бездна» и шлем
-    Abyssus, и сама Бездна (Abyss). На страницу на другом языке выходит именем предмета в игре на нём: Names.item."""
-    __slots__ = ('en',)
+    buildcheck.item_skill_findings) или где он из копии (gamedata.item_words). en — его английское имя: по одному русскому слову вещь
+    не узнать — «Бездна» и шлем Abyssus, и сама Бездна (Abyss). rec — номер записи базы, когда этим именем зовут не её одну
+    (basepick.tag). own — (язык клиента, строка): предмет, который клиент назвал одной строкой со словами свойств («Скипетр стоика
+    деспота»), — на странице этого языка он так и зовётся. gem — это огранённый камень: его слово бывает и именем другой вещи. На
+    страницу на другом языке выходит именем предмета в игре на нём: Names.item."""
+    __slots__ = ('en', 'rec', 'own', 'gem')
 
-    def __new__(cls, value, en=None):
+    def __new__(cls, value, en=None, rec=None, own=None, gem=False):
         self = str.__new__(cls, value)
-        self.en = en or str.__str__(self)
+        self.en, self.rec, self.own, self.gem = en or str.__str__(self), rec, own, gem
         return self
 
     def __reduce__(self):
-        return (ItemName, (str.__str__(self), self.en))
+        return (ItemName, (str.__str__(self), self.en, self.rec, self.own, self.gem))
 
     @classmethod
     def short(cls, title):
@@ -195,6 +204,16 @@ def _node_line(value, nid, at, count, en):
     self = str.__new__(NodeLine, value)
     self.nid, self.at, self.count, self.en = nid, at, count, en
     return self
+
+
+def find_node_line(en, nid=None):
+    """Строка узла (NodeLine) по её английскому тексту: узла nid, если она у него есть, а нет — первого узла, у которого она есть
+    (правило таблицы статов называет строку без узла: «Maximum Life is 1»). Ни у одного узла такой строки нет — текст как дан."""
+    own = node_lines('en')
+    for i in ([nid] if nid in own else []) + list(own):
+        if isinstance(own[i], list) and en in own[i]:
+            return NodeLine(en, i, own[i].index(en), len(own[i]))
+    return en
 
 
 class Text(str):
@@ -462,6 +481,12 @@ def join(sep, items):
     return Text(str.__str__(sep).join(items), None, tuple(parts), 'cat')
 
 
+def quoted(names):
+    """Перечень названий, каждое — в кавычках языка страницы: «Инфекция (Contagion)», «Кратер (Crater)». Склеенный строкой, он терял
+    запятую и кавычки между названиями."""
+    return join(', ', [tr('«%s»##свой стат') % n for n in names])
+
+
 # --- число: какая форма слова у числа n ------------------------------------------------------------
 # Правило называет файл языка (поле plural); формы в ключе и в переводе идут в порядке правила.
 
@@ -600,11 +625,19 @@ def low(text, lang):
     return _WORD.sub(_low_word, text)
 
 
+def quote_gap(tab):
+    """Что язык ставит внутри кавычек: по-французски — неразрывный пробел, на остальных — ничего. Сказано его же переводом «%s»
+    (tab — table языка)."""
+    m = re.match(r'\S(\s*)%s', (tab.get('texts') or {}).get('«%s»##свой стат') or '')
+    return m.group(1) if m else ''
+
+
 def page(lang):
     """Что нужно странице, чтобы говорить на языке lang: его тексты и список языков для переключателя."""
     tab = table(lang) or {}
     return {'lang': lang, 'source': SOURCE, 'default': DEFAULT, 'name': tab.get('name') or lang,
             'plural': tab.get('plural') or 'slavic', 'quotes': tab.get('quotes') or '',
+            'quoteGap': quote_gap(tab),
             'locale': tab.get('locale') or lang, 'case': case_rule(lang), 'percent': percent_rule(lang),
             # тексты кода и слова из файлов плана — одним словарём: странице они нужны вместе
             'texts': {} if lang == SOURCE else _words(lang),
@@ -733,8 +766,15 @@ _PAIR = re.compile(r' \(([^()]*)\)')
 _LATIN = re.compile('[A-Za-z]')
 _EDGE = re.compile(r': | → | · | — |(?<=\)), |; ')
 _SPLIT = re.compile(r'(: | → | · | — )')
-# Имена в перечне, которые английскими оставил и русский клиент: «Greatwolf's Bane, Кратер (Crater)» — к паре они не относятся.
-_BEFORE = re.compile('(?:[^,А-Яа-яЁё]+, +)*')
+# Имена перед парой, которые английскими оставил и русский клиент: «Greatwolf's Bane, Кратер (Crater)», «Blazing Glare / Кратер
+# (Crater)» — к паре они не относятся.
+_BEFORE = re.compile('(?:[^,А-Яа-яЁё]+(?:, +| [/+] | (?:и|или|вместо|с) ))*')
+_UNION = re.compile('(?<=[^\\sА-Яа-яЁё] )(?:и|или|вместо)(?= [^\\sА-Яа-яЁё])')      # союз между двумя названиями — слово программы
+_LIST = re.compile('(, | [/+] )')                      # знак между названиями перечня
+# Между двумя парами подряд — знак или слово: «Кратер (Crater) / Возмездие (Retribution)», «… вместо Возмездие (…)». Русская половина
+# второй пары начинается после него: названия игры — с прописной, а перед названием со строчной («кольца») — только союз.
+_JOIN = re.compile(r'[^\w(]*(?:(?:[а-яё]+\s+)+(?=[А-ЯЁ])|(?:и|или|вместо|с)\s+)?')
+_OPENS = re.compile('.*[«“]', re.S)                    # кавычка перед названием — не его часть: «к шагу «Кратер (Crater)»»
 _DIGITS = re.compile(r'\d+')
 _TAIL = re.compile(r'(.+?) \(([^()]+)\)')              # «Оружие (скипетры)»: слово и уточнение в скобках
 _QUOTED = re.compile('([«“])([^«»“”]+)([»”])')         # название в кавычках внутри текста
@@ -803,6 +843,7 @@ class Names:
         так же без пары: названием на языке страницы из каталога, а нет его — английским;
       * камень, который игра на этом языке оставила английским, — английским, даже если тем же словом зовётся другая вещь
         (kept); название без пары, которое английским оставил русский клиент («Blazing Glare»), — именем этого языка (bare);
+      * уникальный предмет — своим именем, даже если его английское слово носит и другая вещь игры (twins);
       * составная строка («уровень камня: 3 → Инфекция (Contagion)») — по частям;
       * название, о котором известно, что это (Thing), — умением или узлом: thing;
       * название узла дерева, которое помнит свой id (NodeName), — по id: node;
@@ -812,7 +853,7 @@ class Names:
     (gamedata.names_pack)."""
 
     def __init__(self, lang, cat=None, zones=None, pack=None, stats=None):
-        self.lang = lang
+        self.lang, self.cat = lang, cat
         # узлы деревьев на этом языке по id (таблицы игры); по-английски — английское название из данных дерева
         self.nodes = ((pack or {}).get('nodes') or {}) if lang != 'en' else {}
         # Тексты свойств игры (строка награды, вариант награды с выбором): описания свойств из файлов игры — русские
@@ -849,6 +890,19 @@ class Names:
         if lang != 'en' and cat:
             import gamedata        # здесь: gamedata сама стоит на этом модуле
             self.kept, self.skills = gamedata.kept_gems(cat, lang, pack), gamedata.skill_twins(cat, lang)
+        # Уникальный предмет — именем этого языка, как база. Английское слово, которое носит и другая вещь игры («Briarpatch» — и
+        # предмет, и умение), — отдельно: {(русское имя предмета, English): его имя на этом языке}. По русской половине пары
+        # «Терновники (Briarpatch)» — предмет, «Колючие кусты (Briarpatch)» — умение; половина одна на двоих («Быстрина (Riptide)») —
+        # пара читается предметом: умение и узел помнят, что они такое, сами (Thing, NodeName).
+        self.twins = {}
+        for ru, ens in (src.get('uniques') or {}).items() if lang != 'en' else ():
+            for en in ([ens] if isinstance(ens, str) else ens):
+                loc = self.uniques.get(en)
+                if loc and (en in self.kept or self.local.get(en, loc) != loc):
+                    self.twins[ru, en] = loc
+                elif loc and loc != en:
+                    self.local[en] = loc
+        self.shared = {en for _ru, en in self.twins}
         for part in ('bases', 'gems', 'heroClasses'):
             for en, ru in (src.get(part) or {}).items():
                 if isinstance(ru, str) and ru != en:
@@ -858,22 +912,35 @@ class Names:
             for ru, ids in more.items():
                 there = (own.get('basesOther') or {}).get(en) or {}
                 self.exact.setdefault(ru, next((x for x, at in there.items() if set(at) & set(ids)), None) or self.local.get(en) or en)
-        # Камень и база, которых не перевёл и русский клиент: в плане они стоят без пары (gamedata.pair), а на этом языке своё имя у
-        # них бывает: {English: «Местное (English)»}. Служебные записи игры («[DNT] …») в планах не встречаются.
+        # Камень, база, уникальный предмет и монета Просперо, которых не перевёл и русский клиент: в плане они стоят без пары
+        # (gamedata.pair, coins.title), а на этом языке своё имя у них бывает: {English: «Местное (English)»}. Служебные записи игры
+        # («[DNT] …») в планах не встречаются.
         self.bare = {}
-        for part in ('gems', 'bases') if lang != 'en' else ():
-            for en, ru in (src.get(part) or {}).items():
-                loc = (own.get(part) or {}).get(en)
+        coin_names = [by for by in (((cat or {}).get('coins') or {}).get('names') or {}).values() if by.get('en')]
+        self.coins = {by['en']: by.get(lang) or by['en'] for by in reversed(coin_names)} if lang != 'en' else {}      # thing
+        whole = {en: en for en in self.uniques if (src.get('uniques') or {}).get(en) == en}
+        for said, there in (*((src.get(part) or {}, own.get(part) or {}) for part in ('gems', 'bases')), (whole, self.uniques),
+                            ({by['en']: by.get('ru') or by['en'] for by in coin_names},
+                             {by['en']: by.get(lang) for by in coin_names})) if lang != 'en' else ():
+            for en, ru in said.items():
+                loc = there.get(en)
                 if ru == en and '[' not in en and isinstance(loc, str) and loc not in ('', en):
                     self.bare.setdefault(en, '%s (%s)' % (loc, en))
+        # союзы этого языка между названиями перечня: русские к этому месту переведены (_pairs)
+        self.unions = re.compile('( (?:%s) )' % '|'.join(re.escape(self.texts.get(w, w)) for w in ('и', 'или', 'вместо')))
         # Классы предметов: слово клиента («Сапоги») и название из таблицы классов игры («Обувь») -> по-английски
-        # класс игры, на другом языке — слово клиента этого языка («Stiefel»).
+        # класс игры, а где его id — не слово («CrestShield»), слово клиента (codes: gamedata.class_codes); на другом языке —
+        # слово клиента этого языка («Stiefel»).
+        codes = {}
+        if cat:
+            import gamedata        # здесь: gamedata сама стоит на этом модуле
+            codes = gamedata.class_codes(cat, every=lang == 'en')
         words = {}
         for word, cid in (own.get('classes') or {}).items():
             words.setdefault(cid, word)
         for cid, word in (own.get('classNames') or {}).items():
             words.setdefault(cid, word)
-        cls = (lambda cid: cid) if lang == 'en' else (lambda cid: words.get(cid) or cid)
+        cls = (lambda cid: codes.get(cid) or cid) if lang == 'en' else (lambda cid: words.get(cid) or codes.get(cid) or cid)
         if lang != 'en':
             # Группа баз («Helmet · Energy Shield»: gamedata.base_groups) называется классом игры («Helmet») и статами
             # защиты («Energy Shield») — их слова на этом языке
@@ -881,6 +948,8 @@ class Names:
             for cid, word in words.items():
                 if isinstance(cid, str) and word and word != cid:
                     self.local.setdefault(cid, word)
+                    if codes.get(cid, word) != word:
+                        self.local.setdefault(codes[cid], word)
             for sid, pair in (eng.get('statNames') or {}).items():
                 there = (own.get('statNames') or {}).get(sid)
                 for n, word in enumerate(pair if isinstance(pair, list) else ()):
@@ -946,7 +1015,10 @@ class Names:
     def game(self, en, ru=None):
         """Название из игры, записанное в плане парой, на языке страницы: по-английски — английское, на другом
         языке — «Местное (English)», если игра называет его иначе, а нет — английское. ru — русская половина пары: по ней камень
-        без перевода на этом языке (kept) отличается от другой вещи с тем же английским словом."""
+        без перевода на этом языке (kept) и уникальный предмет (twins) отличаются от другой вещи с тем же английским словом."""
+        if (ru, en) in self.twins:
+            loc = self.twins[ru, en]
+            return en if loc == en else '%s (%s)' % (loc, en)
         if en in self.kept and ru in (None, en, self.kept[en]):
             return en
         loc = self._lookup(en)
@@ -954,18 +1026,18 @@ class Names:
 
     def thing(self, x):
         """Название, о котором известно, что это (Thing): умение, чьё слово занял камень поддержки, — своим именем (skills), узел — именем
-        из таблиц игры, даже когда камень с тем же словом остался английским (kept). Остальное — как обычная строка."""
+        из таблиц игры, даже когда камень с тем же словом остался английским (kept); слово, которое носит и уникальный предмет (twins),
+        у них — их собственное. Остальное — как обычная строка."""
         s = str.__str__(x)
         key = (x.kind, s)
         hit = self.cache.get(key)
         if hit is None:
-            found = self._found(s)
-            # «Охват (Overreach) или Перевес (Leverage)»: где начинается второе имя, не видно — такое название читается как обычная строка
-            for start, stop, _ru, en in found if all(a[0] >= b[1] for a, b in zip(found, found[1:])) else ():
-                own = self.skills.get(en) if x.kind == 'skill' else self._lookup(en)
-                if own:
-                    s = '%s%s (%s)%s' % (s[:start], own, en, s[stop:])
-            hit = self.of(s)
+            def own(en, ru):
+                if x.kind == 'coin' and en in self.coins:
+                    return self.coins[en]
+                return self.skills.get(en) if x.kind == 'skill' and (ru, en) not in self.twins else self._lookup(en)
+            # «Охват (Overreach) или Перевес (Leverage)» — каждое название само
+            hit = self.of(self._pairs(s, own) if any(own(en, ru) for _a, _b, ru, en in self._found(s)) else s)
             self.cache[key] = hit
         return hit
 
@@ -976,13 +1048,28 @@ class Names:
         return loc if isinstance(loc, str) and loc else x.en
 
     def item(self, x):
-        """Короткое имя предмета (ItemName) на языке страницы: уникальный — по английскому имени, база — как база без пары."""
-        return self.uniques.get(x.en) or self.of(str.__str__(x))
+        """Короткое имя предмета (ItemName) на языке страницы: строка клиента этого языка — сама она; уникальный — по английскому имени,
+        база — именем своей записи (basepick), путевой камень — именем из таблиц игры; а чего игра на этом языке не назвала — английским."""
+        if x.own and x.own[0] == self.lang:
+            return x.own[1]
+        if x.gem:
+            import gamedata        # здесь: gamedata сама стоит на этом модуле
+            return gamedata.gem_name(self.cat, self.lang, x.en)
+        pack, hit = ((self.cat or {}).get('lang') or {}).get(self.lang) or {}, self.uniques.get(x.en)
+        if not hit and x.rec is not None and x.en in (pack.get('basesOther') or {}):
+            import basepick        # здесь: basepick стоит на модулях, которые стоят на этом
+            hit = basepick.own_name(self.cat, self.lang, basepick.named(self.cat, x.en, x.rec))
+        hit = hit or (pack.get('bases') or {}).get(x.en) or self._lookup(x.en)
+        if not hit:
+            hit = self.of(str.__str__(x))
+            hit = x.en if CYR.search(hit) else hit
+        return hit
 
     def game_names(self, data):
         """Названия из игры, записанные парами «Русское (English)» где-нибудь в data: {English: на языке страницы}
         — для страницы, которая показывает пары сама (редактор плана). Только те, что игра называет иначе. Слово камня, который игра
-        на этом языке не перевела (kept), остаётся английским; у другой вещи с тем же словом ключ — вся пара."""
+        на этом языке не перевела (kept), остаётся английским; у другой вещи с тем же словом ключ — вся пара. Уникальный предмет,
+        чьё слово носит и другая вещь (twins), — тоже по всей паре; имя, что и там английское, — оно само."""
         found = {}
 
         def walk(x):
@@ -990,6 +1077,9 @@ class Names:
                 if '(' in x:
                     for m in _PAIR.finditer(x):
                         en = m.group(1)
+                        if en in self.shared:
+                            found.update({'%s (%s)' % (ru, e): self.twins[ru, e] for _a, _b, ru, e in self._found(x)
+                                          if (ru, e) in self.twins})
                         if en in self.kept:
                             found.update({'%s (%s)' % (ru, e): self._lookup(e) for _a, _b, ru, e in self._found(x)
                                           if e == en and ru not in (en, self.kept[en])})
@@ -1117,8 +1207,13 @@ class Names:
             while edges and edges[-1][0] in inside:
                 inside.remove(edges.pop()[0])
             start = edges[-1][1] if edges else 0
+            for p in _PAIR.finditer(s, 0, m.start()):
+                if p.end() > start and _LATIN.search(p.group(1)) and not CYR.search(p.group(1)):
+                    start = _JOIN.match(s, p.end(), m.start()).end()                # перед парой стоит другая — их разделяет _JOIN
             if ', ' not in en:
                 start = _BEFORE.match(s, start, m.start()).end()
+            opens = _OPENS.match(s, start, m.start())
+            start = opens.end() if opens else start
             ru = s[start:m.start()]
             if ru != en and (not CYR.search(ru) or ru != ru.strip()):
                 continue
@@ -1128,15 +1223,27 @@ class Names:
             out.append((start, m.end(), ru, en))
         return out
 
-    def _pairs(self, s):
-        """Пары «Русское (English)» внутри строки -> «English» (на другом языке игры — «Местное (English)»: game)."""
+    def _pairs(self, s, own=None):
+        """Пары «Русское (English)» внутри строки -> «English» (на другом языке игры — «Местное (English)»: game). own — своё местное
+        имя пары, если известно, что это (thing); нет его — как обычная пара."""
         out, end = [], len(s)
         for start, stop, ru, en in self._found(s):
-            out.append(s[stop:end])
-            out.append(self.game(en, ru))
+            between = s[stop:end]
+            word = between.strip() if out else ''                 # союз между двумя названиями («и», «вместо») — слово программы
+            out.append(between.replace(word, self.texts[word]) if CYR.search(word) and word in self.texts else between)
+            loc = own(en, ru) if own else None
+            out.append(self.game(en, ru) if not loc else en if loc == en else '%s (%s)' % (loc, en))
             end = start
         out.append(s[:end])
-        return ''.join(reversed(out))
+        return _UNION.sub(lambda m: self.texts.get(m.group(), m.group()), ''.join(reversed(out)))
+
+    def _pieces(self, s):
+        """Перечень без русских букв по названиям: [название, знак или союз, название, …]. Название, в котором знак есть и сам, — одно."""
+        for rx in (_LIST, self.unions) if s not in self.bare else ():
+            got = rx.split(s)
+            if len(got) > 1:
+                return [y for n, x in enumerate(got) for y in ([x] if n % 2 else self._pieces(x))]
+        return [s]
 
     def _part(self, s, whole=False):
         """Часть составной строки на языке страницы: слово программы или название; «Оружие (скипетры)» —
@@ -1176,12 +1283,16 @@ class Names:
     def _parts(self, text):
         """Составная строка по частям: пары «Русское (English)», затем части между « · », «: », « → », « — »."""
         parts = _SPLIT.split(self._pairs(text))
+        n = 0
+        while self.bare and n + 2 < len(parts):               # «Weapon Mastery: Ruin» — одно название, а не слово и его значение
+            both = ''.join(parts[n:n + 3])
+            if not CYR.search(both) and any(parts[n + 1] in x and x in self.bare for x in self._pieces(both.strip())):
+                parts[n:n + 3] = [both]
+            n += 2
         for n in range(0, len(parts), 2):
-            if parts[n].strip() in self.bare:
-                parts[n] = parts[n].replace(parts[n].strip(), self.bare[parts[n].strip()], 1)
-            elif not CYR.search(parts[n]):
-                if self.bare and ', ' in parts[n]:        # перечень: каждое название само
-                    parts[n] = ', '.join(self.bare.get(x, x) for x in parts[n].split(', '))
+            if not CYR.search(parts[n]):
+                if self.bare and parts[n].strip():        # перечень: каждое название само
+                    parts[n] = parts[n].replace(parts[n].strip(), ''.join(self.bare.get(x, x) for x in self._pieces(parts[n].strip())), 1)
             else:
                 hit = self._part(parts[n].strip(), whole=len(parts) == 1)
                 if hit is not None:

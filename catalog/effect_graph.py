@@ -221,6 +221,16 @@ def quat_rows(q):
     return np.concatenate([quat_rotate(np.tile(e, (n, 1)), q) for e in np.eye(3)], 1)
 
 
+def quat_of(rows):
+    """Обратное к quat_rows: строки 3×3 — куда поворот переводит оси → кватернион (x, y, z, w), w ≥ 0."""
+    m = np.asarray(rows, float).reshape(3, 3).T
+    k = np.array([[m[0, 0] - m[1, 1] - m[2, 2], 0, 0, 0], [m[0, 1] + m[1, 0], m[1, 1] - m[0, 0] - m[2, 2], 0, 0],
+                  [m[0, 2] + m[2, 0], m[1, 2] + m[2, 1], m[2, 2] - m[0, 0] - m[1, 1], 0],
+                  [m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1], m[0, 0] + m[1, 1] + m[2, 2]]])
+    q = np.linalg.eigh(k)[1][:, -1]
+    return -q if q[3] < 0 else q
+
+
 def unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12)
 
@@ -361,7 +371,8 @@ simple([
     ('Sqrt', 'input', lambda a: np.sqrt(np.maximum(a, 0.0))), ('Power', 'base exp', _pow),
     ('Dummy', 'in_value:N', lambda a: a), ('FieldDummy', 'in_value:3', lambda a: a), ('DummyBool DummyUInt', 'in_value', lambda a: a),
     ('Clamp', 'input iMin iMax', lambda x, a, b: np.minimum(np.maximum(x, a), b)),
-    ('Normalize3', 'input:3', unit), ('Length3', 'vec:3', lambda v: {'len': np.linalg.norm(v, axis=1, keepdims=True)}),
+    ('Normalize3', 'input:3', unit), ('Normalize4', 'input:4', unit), ('Multiply3x3', 'a:9 b:9', lambda a, b: (a.reshape(-1, 3, 3) @ b.reshape(-1, 3, 3)).reshape(-1, 9)),
+    ('Length3', 'vec:3', lambda v: {'len': np.linalg.norm(v, axis=1, keepdims=True)}),
     ('DotProduct3', 'a:3 b:3', lambda a, b: (a * b).sum(1, keepdims=True)), ('CrossProduct3', 'a:3 b:3', np.cross),
     ('Luminance', 'input:3', lambda c: {'lum': (_wide(c, 3) * LUMA).sum(1, keepdims=True)}),
     ('GrayScale', 'in_color:3', lambda c: np.repeat((_wide(c, 3) * [[0.222, 0.707, 0.071]]).sum(1, keepdims=True), 3, 1)),
@@ -412,6 +423,7 @@ simple([
     ('BitcastUIntToFloat', 'input', lambda a: a), ('Float2ToCoords', 'input:2', lambda a: {'x': a[:, :1], 'y': a[:, -1:]}),
     ('Float3ToCoords', 'input:3', lambda a: {'x': a[:, :1], 'y': _wide(a, 3)[:, 1:2], 'z': a[:, -1:]}),
     ('RgbToHsv', 'RGB:3', lambda c: {'HSV': rgb_hsv(_wide(c, 3))}), ('HsvToRgb', 'HSV:3', lambda c: {'RGB': hsv_rgb(_wide(c, 3))}),
+    ('ArcTan2', 'input:2', lambda a: np.arctan2(_wide(a, 2)[:, 1:2], _wide(a, 2)[:, :1])),
     ('RemapHueInput', 'hue saturation brightness color_map:3', lambda h, s, b, c: turn_hue(h, s, b, _wide(c, 3))),
     ('Vibrance', 'val color:3', lambda v, c: {'emission': np.power(np.clip(3 * v * v - 2 * v ** 3, 0, 1), 1.0 / (c + 1e-6))}),
     ('Rotate', 'angle in_uv:2', lambda a, u: {'out_uv': turn2(a, _wide(u, 2))}),
@@ -534,7 +546,8 @@ source('ConstantBool ConstantPixelBool')(_const(1, bool))
 for _names, _v in (('Zero ZeroUInt', 0.0), ('One OneUInt', 1.0), ('Two TwoUInt', 2.0), ('Half', 0.5), ('Pi', math.pi), ('Tau', 2 * math.pi), ('Epsilon', EPS)):
     source(_names)((lambda v: lambda run, node: V(UNI, np.full((1, 1), v, run.dtype)))(_v))
 source('True')(lambda run, node: V(UNI, np.ones((1, 1), bool)))
-source('False IsTool IsBlendModePremultipliedAlphaBlend')(lambda run, node: V(UNI, np.zeros((1, 1), bool)))
+source('False IsTool')(lambda run, node: V(UNI, np.zeros((1, 1), bool)))
+source('IsBlendModePremultipliedAlphaBlend')(lambda run, node: V(UNI, np.full((1, 1), getattr(run.env, 'mode', None) == 'PremultipliedAlphaBlend')))
 source('Spline5 SplineGrayscale SplineColour')(lambda run, node: node['curves'])
 source('InputTexture')(lambda run, node: {'out_texture': node['params'][0]})
 source('FieldConst')(lambda run, node: V(UNI, np.array([[float(number(node, 0)), 0.0, 0.0]], run.dtype)))
@@ -580,7 +593,25 @@ def _single(v):
     return v.a.flat[0] if v.d == UNI and v.a.size == 1 else None
 
 
-@lazy('SelectFloat SelectFloat2 SelectFloat3 SelectFloat4 SelectBool SelectUInt')
+SINCE = {n: 3 for n in ('SelectFloat4x4', 'SelectInt', 'Decompose4x4', 'AttachedBindTransform', 'SampleAlbedoTexture', 'SampleNormalTexture', 'SceneCollidersLineOfSight', 'EpkFloat', 'DynamicBool', 'DefineGroupSize16', 'Normalize4', 'Multiply3x3', 'VertexDeform',
+                           'FixZPrepassPrecision', 'SceneColliderCollisionPlane')}      # узлы, разобранные позже: связки с меньшим recipe сняты без них
+
+
+@lazy('SelectFloat4x4')
+def _select_matrix(run, inst, key, k):
+    return run.arg(inst, key, 'b' if _single(run.arg(inst, key, 'condition', 1)) else 'a', None)
+
+
+@lazy('Decompose4x4')
+def _decompose(run, inst, key, k):
+    m = run.arg(inst, key, 'input', None)
+    rows = np.asarray(m.a, float).reshape(-1, 4, 4)
+    size = np.linalg.norm(rows[:, :3, :3], axis=2)
+    turn = rows[:, :3, :3] / np.maximum(size, 1e-12)[:, :, None]
+    return {'scale': V(m.d, size.astype(run.dtype)), 'position': V(m.d, rows[:, 3, :3].astype(run.dtype)), 'rotation_quat': V(m.d, np.array([quat_of(r) for r in turn], run.dtype))}
+
+
+@lazy('SelectFloat SelectFloat2 SelectFloat3 SelectFloat4 SelectBool SelectUInt SelectInt')
 def _select(run, inst, key, k):
     c = run.arg(inst, key, 'condition', 1)
     one = _single(c)
@@ -661,15 +692,34 @@ def _spline(run, inst, key, k):
     return V(time.d, _curve(run, curves, time.a, None))
 
 
+EMPTY = 'пусто'                                  # картинка, которую никто не назвал
+
+
+def _picture(run, p):
+    """Картинка по записи p. Ни граф, ни материал её не назвали — чёрная: на записи боя свечение статуи Зикоатля гаснет ровно тогда, когда при
+    чёрном шуме; названная, но не прочитанная — None, а у связок с recipe 1 — и неназванная."""
+    return run.env.texture(p.get('path'), p.get('srgb', False)) if p.get('path') or run.lib.recipe == 1 else EMPTY
+
+
 def _texture_param(run, inst, key):
-    p = inst.param(key)[0]
-    return run.env.texture(p.get('path'), p.get('srgb', False))
+    return _picture(run, inst.param(key)[0])
 
 
-def _look(run, tex, uv, d, lod=None):
-    if tex is None:                              # текстуры нет — серое поле
-        return V(UNI, np.full((1, 4), 0.5, run.dtype))
-    return V(d, run.env.sample(run, tex, _wide(uv, 2), d, lod))
+EDGES = {'SamplerLinearWrapClampWrap': (False, True), 'SamplerLinearClamp': (True, True), 'SamplerLinearClampNoBias': (True, True), 'SamplerPointClamp': (True, True)}
+
+
+def _edges(run, inst, key):
+    """По каким осям за краем рисунка тянется его крайняя точка: (u, v); None — рисунок повторяется. Кольцо волны на земле
+    читает одну полосу рисунка, а с повтором лучи тянулись бы из самой его середины. Правила с recipe 1 сняты с повтором."""
+    names = [p['value'] for p in inst.param(key) if isinstance(p, dict) and isinstance(p.get('value'), str)]
+    edges = EDGES.get(names[0]) if names else None
+    return edges if edges and run.lib.recipe > 1 else None
+
+
+def _look(run, tex, uv, d, lod=None, edges=None):
+    if tex is None or tex is EMPTY:              # не прочиталась — серое поле
+        return V(UNI, np.full((1, 4), 0.5 if tex is None else 0.0, run.dtype))
+    return V(d, run.env.sample(run, tex, _wide(uv, 2), d, lod, *([edges] if edges else [])))
 
 
 def _rgba(v):
@@ -679,13 +729,13 @@ def _rgba(v):
 @lazy('SampleTexture')
 def _sample(run, inst, key, k):
     uv = run.arg(inst, key, 'uv', 2)
-    return _rgba(_look(run, _texture_param(run, inst, key), uv.a, uv.d))
+    return _rgba(_look(run, _texture_param(run, inst, key), uv.a, uv.d, None, _edges(run, inst, key)))
 
 
 @lazy('SampleTextureLod')
 def _sample_level(run, inst, key, k):
     uv = run.arg(inst, key, 'uv', 2)
-    return _rgba(_look(run, _texture_param(run, inst, key), uv.a, uv.d, _single(run.arg(inst, key, 'lod', 1))))
+    return _rgba(_look(run, _texture_param(run, inst, key), uv.a, uv.d, _single(run.arg(inst, key, 'lod', 1)), _edges(run, inst, key)))
 
 
 @lazy('SampleTextureAtlas2')
@@ -702,7 +752,7 @@ def _sample_input(run, inst, key, k):
     p = run.raw(inst, key, 'in_texture')
     uv = run.arg(inst, key, 'uv', 2)
     lod = _single(run.arg(inst, key, 'lod', 1)) if key[0].endswith('Lod') else None
-    return _rgba(_look(run, run.env.texture(p.get('path'), p.get('srgb', False)), uv.a, uv.d, lod))
+    return _rgba(_look(run, _picture(run, p), uv.a, uv.d, lod, _edges(run, inst, key)))
 
 
 def _ripple(run, uv, speed, freq, amount):
@@ -873,10 +923,16 @@ def _time(run, node):
     return run.uniform(run.env.time)
 
 
-@source('TimelineFloat DynamicFloat')
+@source('TimelineFloat DynamicFloat EpkFloat')
 def _timeline(run, node):
-    """Величина, которой управляет анимация (или сама игра): пока её никто не меняет — значение из графа."""
+    """Величина, которой управляет анимация (добавка к телу, сама игра): пока её никто не меняет — значение из графа."""
     return run.uniform(run.env.lines.get(node.get('line'), node.get('dynamic', 0.0)))
+
+
+@source('DynamicBool')
+def _switch(run, node):
+    """То же, но «да» или «нет». В файлах 1.0.1 такой узел один — выключатель для отладки (debug_MakeOrphan), в игре он выключен."""
+    return V(UNI, np.full((1, 1), bool(run.env.lines.get(node.get('line'), node.get('dynamic', 0.0)))))
 
 
 @op('SetRandomSeed', 'in_connection seed')
@@ -996,6 +1052,54 @@ def _box_face(run, n, d, center, size, rot):
     return out
 
 
+@op('ClosestPointOnBox', 'in_point:3 box_center:3 box_size:3 box_rot_quat:4')
+def _box_near(run, n, p, center, size, rot):
+    """Точка на поверхности коробки, ближайшая к данной, нормаль её грани и внутри ли коробки сама данная точка."""
+    p, center, size, rot = _even(_wide(p, 3), center, _wide(size, 3), rot)
+    half = np.abs(size) * 0.5
+    local = quat_rotate(p - center, quat_conj(rot))
+    inside = (np.abs(local) + 1e-3 < half).all(1, keepdims=True)
+    held = np.clip(local, -half, half)
+    side = np.where(held < 0, -1.0, 1.0)
+    faces = np.repeat(held[:, None], 3, 1)                  # три грани, что смотрят в сторону точки
+    faces[:, range(3), range(3)] = side * half
+    far = ((faces - local[:, None]) ** 2).sum(2)
+    row = np.arange(len(p))
+    ax = np.where((far[:, 2] < far[:, 1]) & (far[:, 2] < far[:, 0]), 2, np.where(far[:, 1] < far[:, 0], 1, 0))
+    nrm = np.zeros_like(held)
+    nrm[row, ax] = side[row, ax]
+    return {'output': quat_rotate(faces[row, ax], rot) + center, 'normal': quat_rotate(nrm, rot), 'inside_box': inside}
+
+
+@op('ComputePointImpulse', 'center_of_mass:3 hit_point:3 impulse:3 inverse_mass')
+def _point_blow(run, n, center, hit, impulse, im):
+    """Толчок в точку тела: к середине тела — скорость, поперёк — вращение; в самую середину — одна скорость."""
+    center, hit, impulse, im = _even(_wide(center, 3), _wide(hit, 3), _wide(impulse, 3), im)
+    arm = center - hit
+    dist = np.linalg.norm(arm, axis=1, keepdims=True)
+    arm = arm / np.maximum(dist, 1e-3)
+    push = impulse * im * 1e4
+    along = (arm * push).sum(1, keepdims=True)
+    mid = dist < 1e-3
+    return {'velocity': np.where(mid, push, np.maximum(along, 0.0) * arm),
+            'angular_velocity': np.where(mid, 0.0, np.cross(push - along * arm, arm) / np.maximum(dist, 1e-3))}
+
+
+@lazy('FadeByTime')
+def _fade_by_time(run, inst, key, k):
+    """Прежний узел проявления: непрозрачность набирается за fadein секунд, держится active и сходит за fadeout (0 — не сходит).
+    Счёт — от начала самого объекта."""
+    active, out, begin, cut = [float(x) for x in ((inst.param(key)[0].get('value') or []) + [0.0] * 4)[:4]]
+    v = run.arg(inst, key, 'in_albedo', 4)
+    t = max(float(run.env.t1), 0.0)
+    a = _wide(v.a, 4).copy()
+    shown = min(t / begin, 1.0) if begin > 0 else 1.0
+    a[:, 3] = a[:, 3] - 0.49 + shown * cut if str(getattr(run.env, 'mode', '')).startswith('AlphaTest') else a[:, 3] * shown
+    if out > 0:
+        a[:, 3] -= min(max((t - active - begin) / out, 0.0), 1.0)
+    return {'out_albedo': V(v.d, a)}
+
+
 # ---------- земля: ровный пол z = 0
 
 op('TerrainHeightMap', 'world_pos:3')(lambda run, n, p: {'projected_world_pos': np.concatenate([_wide(p, 3)[:, :2], _wide(p, 3)[:, :1] * 0 - getattr(run.env, 'above', 0.0)], 1)})
@@ -1003,7 +1107,9 @@ source('TerrainHeightUpDir')(lambda run, node: {'up_dir': run.uniform([0.0, 0.0,
 source('TerrainHeightMapNormal')(lambda run, node: {'world_normal': run.uniform([0.0, 0.0, -1.0])})
 source('TileGroundVelocity')(lambda run, node: {'velocity': run.uniform([0.0, 0.0, 0.0]), 'height_threshold': run.uniform(0.0)})
 source('SceneColliders')(lambda run, node: {'walkability': run.uniform(1e4), 'projectile': run.uniform(1e4)})      # до ближайшей стены: пол съёмки пуст
+source('SceneColliderCollisionPlane')(lambda run, node: {'plane': run.uniform([0.0, 0.0, 1.0, 0.0]), 'collision': run.uniform(0.0), 'valid': run.uniform(0.0)})
 source('SubSceneToWorld')(lambda run, node: {'transform': run.uniform([1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])})
+op('SampleGlobalWind', 'world_pos:3 decay_height')(lambda run, n, p, h: {'wind': _wide(p, 3) * 0})        # ветра на полу съёмки нет
 source('GetGroundTBN')(lambda run, node: {'tbn_basis': run.uniform([1.0, 0, 0, 0, -1.0, 0, 0, 0, -1.0])})
 op('TileGroundUVs', 'world_pos:3')(lambda run, n, p: {'uv': _wide(p, 3)[:, :2] * run.dtype(1 / 250.0)})
 
@@ -1051,9 +1157,24 @@ source('CameraForwardDirection')(lambda run, node: {'dir': run.uniform(run.env.c
 source('CameraRightDirection')(lambda run, node: {'dir': run.uniform(-run.env.camera.right)})      # оси игры левые: см. MIRROR в boss_clips.py
 source('CameraUpDirection')(lambda run, node: {'dir': run.uniform(run.env.camera.up)})
 source('ModelOrigin')(lambda run, node: {'model_origin': run.uniform(run.env.origin), 'scale': run.uniform(run.env.scale)})
-source('ObjectTransform')(lambda run, node: run.uniform([run.env.scale, 0, 0, 0, 0, run.env.scale, 0, 0, 0, 0, run.env.scale, 0, *run.env.origin, 1.0]))
+def _turned(run):
+    """Поворот предмета: строки — его оси в мире. Кто стоит прямо (частицы, само тело), поворота не называет; связки с recipe 1 сняты без него."""
+    rows = getattr(run.env, 'rows', None) if run.lib.recipe > 1 else None
+    return np.eye(3) if rows is None else np.asarray(rows, float)
+
+
+def _sized(run):
+    """Во сколько раз предмет больше своей сетки по каждой своей оси: его размер, а у луча ещё и растяжка до цели."""
+    grow = getattr(run.env, 'grow', None)
+    return run.env.scale * (np.ones(3) if grow is None else np.asarray(grow, float))
+
+
+source('ObjectTransform')(lambda run, node: run.uniform([x for row in _turned(run) * _sized(run)[:, None] for x in (*row, 0.0)] + [*run.env.origin, 1.0]))
+source('SceneCollidersLineOfSight')(lambda run, node: run.uniform(1.0))      # на полу съёмки стен нет: частицу от испускателя ничто не заслоняет
+source('AttachedBindTransform')(lambda run, node: run.uniform(np.eye(4).ravel()))      # точки тела и так в его осях, в позе сборки
 source('StartTime')(lambda run, node: run.uniform(run.env.time - run.env.t1))
-source('ModelTransformDecompose')(lambda run, node: {'rotation': run.uniform([1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0]), 'scale': run.uniform([1.0] * 3), 'translation': run.uniform(run.env.origin)})
+source('ModelTransformDecompose')(lambda run, node: {'rotation': run.uniform(_turned(run).ravel()), 'scale': run.uniform(_sized(run) if run.lib.recipe > 1 else [1.0] * 3),
+                                                              'translation': run.uniform(run.env.origin)})
 op('ViewDir', 'world_pos:3')(lambda run, n, p: {'world_view_dir': unit(p - np.array([run.env.camera.pos], run.dtype))})
 op('Project', 'world_pos:3')(lambda run, n, p: {'projected_pos': run.env.camera.project(p)})
 op('FresnelFactor', 'world_pos:3 world_normal:3')(lambda run, n, p, m: {'fresnel_factor': (lambda c: np.clip(number(n, 0) + (1 - number(n, 0)) * np.power(np.clip(1 - c, 0, 1), 5), 1e-5, 1 - 1e-5))(
@@ -1201,6 +1322,16 @@ class Graph:
             elif k[0] == 'OutputVertexFade' and k in self.links:        # что вершины передают точкам: пишется, когда они уже на месте
                 self.writes.setdefault('VertexOutput_Final', []).append(k)
         self.free = [k for k in self.nodes if not k[2] and k in self.links and k[0] in ('WriteParticleData', 'RecordCollision')]
+        self.loops = {k: self._loop(k, n) for k, n in self.nodes.items() if k[0] == '<Group>' and any(s.get('name') == '<loop_count>' for s in n.get('input_slots') or [])}
+
+    def _loop(self, key, node):
+        """Рамка, которую граф проходит несколько раз: (её величины, что меняются от круга к кругу; узлы внутри, вместе с вложенными рамками)."""
+        names, inside, more = {'%s_%d' % key[:2]}, set(), True
+        while more:
+            more = {k for k, n in self.nodes.items() if n.get('group_id') in names and k not in inside}
+            inside |= more
+            names |= {'%s_%d' % k[:2] for k in more if k[0] == '<Group>'}
+        return [s['name'] for s in node['input_slots'] if s.get('loop')], inside
 
     @staticmethod
     def key(d):
@@ -1255,7 +1386,7 @@ class Inst:
         c = self.const.get(key)
         if c is None:
             t = key[0]
-            c = t in STEADY or (not key[2] and (t in OPS or split_kind(t)[0] in OPS or t in LAZY or t == '<Group>') and t not in NEVER)
+            c = t in STEADY or (not key[2] and key not in self.graph.loops and (t in OPS or split_kind(t)[0] in OPS or t in LAZY or t == '<Group>') and t not in NEVER)
             if c and t not in STEADY:
                 c = key not in _seen and all(self.is_const(s, _seen + (key,)) for ls in (self.graph.links.get(key) or {}).values() for _w, s, _v, _z in ls)
             self.const[key] = c
@@ -1266,7 +1397,7 @@ STEADY = {'ConstantFloat', 'ConstantPixel', 'ConstantVertex', 'ConstantInt', 'Co
           'ConstantFloat3', 'ConstantPixel3', 'ConstantVertex3', 'ConstantFloat4', 'ConstantPixel4', 'ConstantVertex4', 'ConstantBool', 'ConstantPixelBool', 'Zero', 'ZeroUInt', 'One', 'OneUInt', 'Two',
           'TwoUInt', 'Half', 'Pi', 'Tau', 'Epsilon', 'True', 'False', 'IsTool', 'NodeIDHash', 'GraphIDHash', 'TerrainHeightUpDir',
           'TerrainHeightMapNormal', 'Spline5', 'SplineGrayscale', 'SplineColour'}
-NEVER = {'SetRandomSeed', 'RecordCollision', 'WriteParticleData', 'ReadParticleGroupAtOffset', 'ReadParticleGroupAtIndex', 'SampleTexture',
+NEVER = {'FadeByTime', 'SetRandomSeed', 'RecordCollision', 'WriteParticleData', 'ReadParticleGroupAtOffset', 'ReadParticleGroupAtIndex', 'SampleTexture',
          'UniqueRandomValue', 'SampleMotionVecFlipbookLooping2', 'ParallaxDecal', 'SampleTextureAtlas2', 'SampleInputTexture', 'SampleInputTextureLod', 'SampleTextureLod', 'MuddleTex', 'FieldSample', 'SampleFlipbookOnce2', 'SampleMotionVecFlipbookOnce2',
          'DepthDistance', 'DepthProjection', 'Project', 'ViewDir', 'FresnelFactor', 'Transform4', 'BroadcastParticleGroup1Float4AtIndex',
          'BroadcastParticleGroup1UInt4AtIndex', 'BroadcastParticleGroup1Float4AtOffset', 'BroadcastParticleGroupFloat4Sum'}
@@ -1278,6 +1409,15 @@ DUST = 0.078                                    # яркость поднято�
 STONE = 0.024                                   # яркость комьев и плит: на записи верх плиты почти как земля рядом (0,8–1,4), грани камней на
                                                 # свету втрое светлее её; здесь — между ними, примерно вдвое светлее пола
 SOIL = 0.133                                    # яркость самой земли под огнями босса: средняя у той же грязи, чей рельеф RELIEF
+
+
+def _as_is(part):
+    """Снять со всех картинок материала (part — его запись или её часть) пометку sRGB."""
+    for p in part.values() if isinstance(part, dict) else part:
+        if isinstance(p, dict) and p.get('srgb') and str(p.get('path', '')).lower().endswith('.dds'):
+            p['srgb'] = False
+        elif isinstance(p, (dict, list)):
+            _as_is(p)
 
 
 class Library:
@@ -1293,9 +1433,12 @@ class Library:
         self.shade = {}                       # материал → доля света съёмки, которая ему достаётся (effects.shade правила)
         self.matt = {}                        # материал → доля блика, которая ему достаётся (gloss записей effects.shade)
         self.bright = {}                      # материал → во сколько раз он на записи боя ярче (effects.bright правила)
+        self.raw = frozenset()                # материалы, чьи картинки берутся как есть, без пересчёта из sRGB (effects.raw правила)
+        self.dim = {}                         # материал тела → (доля света съёмки, пока он светит сам, и что ведёт его свечение) (effects.dim правила)
         self.veil = {}                        # материал → дымка, которой он на записи боя затянут (effects.veil правила)
         self.away = {}                        # материал → сколько единиц от начала карты до арены (effects.away правила)
         self.over = None                      # во сколько раз ярче своё сияние того, что лежит на полу (effects.floor правила); None — OVER
+        self.recipe = 1                       # как рисуется связка (recipe правила, boss_fx.RECIPES)
         self.above = 0.0                      # на сколько над полом съёмки ложится то, что игра кладёт на землю (TerrainHeightMap)
         self.ground = (0.0125, 0.0135, 0.0165)     # пол съёмки (под трещинами и следами на нём)
         self.relief = RELIEF
@@ -1317,6 +1460,8 @@ class Library:
     def material(self, path, start=100):
         text = self.files.text(path)
         j = json.loads(text[text.index('{'):])
+        if path in self.raw:
+            _as_is(j)
         return [Inst(self.graph(g['parent']), g.get('custom_parameters'), start + i) for i, g in enumerate(j.get('graphinstances') or [])]
 
     def engine(self, *names):
@@ -1379,8 +1524,10 @@ class Run:
 
     def value(self, inst, key, var, sw=''):
         """Величина на связи: выход var узла key, составляющие sw."""
-        if key[0] == '<Group>' or (key[0] == 'FieldGroup' and var[:4] != 'out_'):
+        if key[0] == '<Group>' or (key[0] == 'FieldGroup' and var[:4] != 'out_') or (key[0] == 'VertexDeform' and var[:9] != 'deformed_'):
             here = self.field.get((inst.order, key))
+            if here is None and key in inst.graph.loops and var in inst.graph.loops[key][0]:
+                here = self.loop(inst, key)
             if here is not None and var in here:
                 v = here[var]
             else:
@@ -1408,6 +1555,28 @@ class Run:
                 return V(v.d, np.concatenate([v.a[:, i:i + 1] if i < k else np.zeros((len(v.a), 1), v.a.dtype) for i in idx], 1))
             return V(v.d, v.a[:, idx[0]:idx[0] + 1] if len(idx) == 1 else v.a[:, idx])
         return v
+
+    def loop(self, inst, key):
+        """Рамка с повторами: каждый круг считает её величины заново по прошлым, все разом."""
+        mk = (inst.order, key)
+        now = self.memo.get(mk)
+        if now is not None:
+            return now
+        (names, inside), links = inst.graph.loops[key], inst.graph.links.get(key, {})
+        first = {n: [l for l in links.get(n, []) if l[1] not in inside] for n in names}
+        again = {n: [l for l in links.get(n, []) if l[1] in inside] for n in names}
+        times = int(self.arg(inst, key, '<loop_count>', 1).a.max())
+        now = {n: self.gather(inst, first[n], None) if first[n] else self.uniform(0.0) for n in names}
+        try:
+            for i in range(times):
+                self.field[mk] = {**now, '<loop_index>': self.uniform(i)}
+                self.memo = {k: v for k, v in self.memo.items() if k[0] != inst.order or k[1] not in inside}
+                now = {n: self.gather(inst, again[n], None) if again[n] else now[n] for n in names}
+        finally:
+            self.field.pop(mk, None)
+            self.memo = {k: v for k, v in self.memo.items() if k[0] != inst.order or k[1] not in inside}
+        self.memo[mk] = now
+        return now
 
     def gather(self, inst, links, k, base=None):
         """Вход узла: одна связь целиком или вектор, собранный по составляющим."""
@@ -1449,6 +1618,8 @@ class Run:
         if r is not None:
             return r
         t = key[0]
+        if SINCE.get(t, 1) > self.lib.recipe:
+            raise NoNode(t)
         if key[2] and t.startswith('Input'):
             r = self.held.get(mk)
             if r is None:

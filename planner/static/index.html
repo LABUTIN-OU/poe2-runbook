@@ -632,6 +632,7 @@ button.pk-row.bz-fr{display:grid;padding:5px 10px;font-size:13px}
 .cr-row .nm{display:flex;flex-direction:column;min-width:0;padding-top:1px}
 .cr-row .nm b{overflow-wrap:break-word;line-height:1.3;font-size:15px;font-weight:700}
 .cr-row .nm small{color:var(--muted);font-size:12px;line-height:1.35;margin-top:1px}
+.cr-row .nm small.own{color:var(--text)}
 .cr-row.dim{opacity:.6}
 .cr-ls{display:grid;grid-template-columns:23px minmax(0,1fr) auto;row-gap:3px;align-content:start;font-size:14px;line-height:1.4;
   font-variant-numeric:tabular-nums;padding-top:1px}
@@ -809,6 +810,10 @@ button.pline:hover{filter:brightness(1.15)}
 .cpr.v-worse{color:var(--over-text)}
 .cpr.v-same{color:var(--muted)}
 .cpe{color:var(--muted)}
+/* слова о рунной ковке с именем кованой базы шире окна над игрой: переносятся, а не режутся его краем */
+.cpf{white-space:normal}
+/* и пометка, которой рядом нет места, — своей строкой: столбиком справа на неё указывала бы стрелка этих слов */
+.cpc:has(.cpf){flex-wrap:wrap;row-gap:0}
 .cpn{flex:1;min-width:120px;font-weight:600;overflow-wrap:anywhere}
 .cpnote{display:block;font-size:12px;font-weight:400;color:var(--due-text)}
 /* паспорт вещи: её статы суммой, одной строкой под шапкой копии */
@@ -1237,7 +1242,7 @@ button.sk-h:hover{background:var(--tile)}
 .pth{display:flex;align-items:center;gap:10px}
 .pth .ptt{font-size:13px;font-weight:600;color:var(--muted)}
 .pth .pshut{margin-left:auto}
-.ptb{display:flex;align-items:flex-start;gap:12px;margin-top:4px}
+.ptb{display:flex;align-items:flex-start;gap:12px;margin:4px 0 8px}
 .ptl{flex:1;min-width:0}
 .ptn{display:grid;grid-template-columns:18px minmax(0,1fr);column-gap:6px;margin-bottom:7px}
 .ptn:last-child{margin-bottom:0}
@@ -1314,9 +1319,9 @@ button.sk-h:hover{background:var(--tile)}
 #cmp.cx .mini.cps .cx-v.w,.cxp .mini.cps .cx-v.w{color:var(--over-text)}
 #cmp.cx .mini.cps .cx-v.b,.cxp .mini.cps .cx-v.b{color:var(--ok)}
 #cmp.cx .mini.cps .cx-v.s,.cxp .mini.cps .cx-v.s{color:var(--muted)}
-#cmp.cx .cx-vs,.cxp .cx-vs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--muted);font-size:13px;margin:0 0 7px}
-#cmp.cx .cx-vs img,.cxp .cx-vs img{width:20px;height:20px;object-fit:contain;filter:brightness(1.35)}
-#cmp.cx .cx-vs b,.cxp .cx-vs b{color:var(--text);font-weight:600}
+#cmp .cx-vs,.cxp .cx-vs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--muted);font-size:13px;margin:0 0 7px}
+#cmp .cx-vs img,.cxp .cx-vs img{width:20px;height:20px;object-fit:contain;filter:brightness(1.35)}
+#cmp .cx-vs b,.cxp .cx-vs b{color:var(--text);font-weight:600}
 #cmp.cx .plist.cmp .pline,.cxp .plist.cmp .pline{grid-template-columns:minmax(0,1fr) auto 52px;column-gap:10px;align-items:center;padding:6px 10px}
 #cmp.cx .plist.cmp .pline > .pname,.cxp .plist.cmp .pline > .pname{grid-column:1;grid-row:1}
 #cmp.cx .pname .sth,.cxp .pname .sth{display:inline;margin-left:7px}
@@ -1329,6 +1334,8 @@ button.sk-h:hover{background:var(--tile)}
 #cmp.cx .cx-off,.cxp .cx-off{display:grid;grid-template-columns:minmax(0,1fr) 52px;column-gap:10px;padding:3px 10px 0;color:var(--muted);font-size:13px}
 #cmp.cx .cx-off .cx-d,.cxp .cx-off .cx-d{grid-column:2;font-weight:400;color:var(--muted)}
 #cmp.cx .cx-off.cx-re,.cxp .cx-off.cx-re{padding-left:24px}
+/* сразу под «вместо …» строк о герое нет: край общий с ней, а не с их рамкой */
+#cmp.cx .cx-goes,.cxp .cx-goes{margin-left:-10px}
 #cmp.cx .cx-step,.cxp .cx-step{margin:0 0 8px;padding:7px 11px 8px;border-radius:7px;border:1px solid var(--line);background:var(--tile)}
 #cmp.cx .cx-tool,.cxp .cx-tool{font-weight:600}
 #cmp.cx .cx-tool .cr-ri,.cxp .cx-tool .cr-ri{width:22px;height:22px;vertical-align:-6px;margin-right:5px}
@@ -2074,8 +2081,10 @@ function TN(n, key) {
   const rule = PLURALS[own === undefined ? 'slavic' : I18N.plural] || PLURALS.one_other;
   return forms[Math.min(rule(n), forms.length - 1)];
 }
-// Кавычки языка: по-английски «ёлочки» вокруг названий заменяются на “лапки” — одним местом, перед выводом.
-const Q = s => (I18N.quotes && I18N.quotes !== '«»' ? String(s).replace(/«/g, I18N.quotes[0]).replace(/»/g, I18N.quotes[1]) : s);
+// Кавычки языка: по-английски «ёлочки» вокруг названий заменяются на “лапки” — одним местом, перед выводом. По-французски
+// внутри кавычек стоит неразрывный пробел (quoteGap): где страница собрала строку из частей, его ещё нет.
+const Q = s => (I18N.quotes && I18N.quotes !== '«»' ? String(s).replace(/«/g, I18N.quotes[0]).replace(/»/g, I18N.quotes[1])
+  : I18N.quoteGap ? String(s).replace(/«(?!\s)/g, '«' + I18N.quoteGap).replace(/(?<!\s)»/g, I18N.quoteGap + '»') : s);
 // Название со строчной буквы внутри строки («сейчас: вторая рука», «уровень умений приспешников: от +1») — по правилу
 // языка из его файла (поле case), тому же, что у программы (i18n.low): lower — слова строчными, кроме сокращения («ES»),
 // слова с цифрой («T13») и одной заглавной буквы внутри названия (номер «I»); keep — как есть: по-немецки существительное
@@ -2141,6 +2150,10 @@ function loadLang() {
       for (const el of document.querySelectorAll('[data-t]')) el.textContent = T(el.textContent.trim());
     });
 }
+// Данные программы, без которых показать нечего. Программа не ответила (занята, перезапускается) — тот же вопрос снова, пока не
+// ответит, как и о языке (loadLang); lost — сказать об этом на странице. null — ответила, что таких данных нет.
+const askData = (url, lost) => fetch(url).then(r => (r.ok ? r.json() : null))
+  .catch(() => { if (lost) lost(); return new Promise(done => setTimeout(() => done(askData(url, lost)), 2000)); });
 function setLang(code) {
   try { localStorage.setItem(LANG_KEY, code); } catch (err) { /* без памяти браузера выбор живёт до перезагрузки */ }
   location.reload();
@@ -2306,11 +2319,11 @@ function updLoad() {
       UPD.data = d;
       try { localStorage.setItem(UPD_KEY, JSON.stringify({lang: I18N.lang, text: (d.can && d.notice) || ''})); } catch (err) { /* без памяти браузера */ }
     }
-    if (JSON.stringify(UPD.data) !== was) {
+    if (JSON.stringify(UPD.data) !== was) HAND.free(() => {
       ctxBar();
       if (ABOUT.open) abtPaint();
       if (updLine() !== line) dispatchEvent(new Event('resize'));    // высота шапки сменилась — отступы страниц под неё
-    }
+    });
     const busy = UPD.data && (UPD.data.state === 'load' || UPD.data.state === 'run');
     UPD.timer = setTimeout(updLoad, busy ? 1000 : 60000);
   });
@@ -2361,7 +2374,7 @@ document.addEventListener('click', e => {
 const ABOUT = {open: false, data: null, file: '', text: null, top: 0, memo: ''};
 const GGG_LINE = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.";
 function abtLoad() {
-  fetch('/api/about').then(r => (r.ok ? r.json() : null)).catch(() => null).then(d => { if (d) ABOUT.data = d; abtPaint(); });
+  fetch('/api/about').then(r => (r.ok ? r.json() : null)).catch(() => null).then(d => { if (d) ABOUT.data = d; HAND.free(abtPaint); });
 }
 function abtShow(open) {
   if (ABOUT.open === open) return;
@@ -2375,7 +2388,7 @@ function abtFile(name) {
   Object.assign(ABOUT, {top: body ? body.scrollTop : 0, file: name, text: null});
   abtPaint(0);
   fetch('/api/legal?file=' + encodeURIComponent(name)).then(r => (r.ok ? r.text() : '')).catch(() => '')
-    .then(t => { if (ABOUT.open && ABOUT.file === name) { ABOUT.text = t; abtPaint(0); } });
+    .then(t => { if (ABOUT.open && ABOUT.file === name) { ABOUT.text = t; HAND.free(() => abtPaint(0)); } });
 }
 function abtBack() {
   if (ABOUT.file) { Object.assign(ABOUT, {file: '', text: null}); abtPaint(ABOUT.top); return; }
@@ -2484,9 +2497,10 @@ let barMemo = '';
 // Данные даёт страница: CTX.data = {plans: {library, list, current, ask, inGame}, heroes: [забеги]}; CTX.page — 'play' |
 // 'edit'; CTX.edit — план на странице редактора (выбранный); CTX.after() — после действия (редактор спрашивает данные
 // заново, «Игре» они приходят сами); CTX.before(дело) — перед сменой плана (редактор сперва спрашивает о несохранённых
-// правках); CTX.picked() — план сменён (редактор открывает выбранный план); CTX.away(дело) — страница уходит по адресу.
+// правках); CTX.picked() — план сменён (редактор открывает выбранный план); CTX.away(дело) — страница уходит по адресу;
+// CTX.hold(да или нет) — программа меняет план: правок в редакторе в это время не принимают.
 const CTX = {data: null, page: PAGE_MODE, edit: '', editTitle: '', open: false, all: false, arm: null, msg: null, same: null, busy: false,
-  q: null, after: () => {}, before: go => go(), away: go => go(), picked: () => ctxShow(false)};
+  q: null, after: () => {}, before: go => go(), away: go => go(), hold: () => {}, picked: () => ctxShow(false)};
 const ctxEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 // Адрес ссылки, собранный из данных (код фильтра, имя из плана), — только http или https: javascript:, data: и прочее
 // ссылкой не становятся (пустой адрес). Относительный адрес — от адреса страницы.
@@ -2535,6 +2549,7 @@ function appBar() {
 }
 // Первый ряд шапки заново — когда изменились герой, план или открыт ли список (вся страница при этом не рисуется)
 function ctxBar() {
+  if (HAND.busy(ctxBar)) return;
   const a = document.querySelector('#hbar .abar');
   if (!a) return;
   const n = a.nextElementSibling;           // строка объявления (updLine) рисуется вместе с первым рядом
@@ -2576,11 +2591,13 @@ function ctxPanel() {
     const act = r.current ? `<span class="runnow">${T('сейчас')}</span>`
       : r.fate === 'dead' ? `<span class="runl" title="${ctxEsc(T('погиб'))}">${end !== born ? born + ' – ' + end : born}</span>`
         : r.fate === 'gone' ? (r.byHand ? `<span class="runl">${T('нет героя')}</span>` +
-            `<button class="mini" data-cxgone="${ctxEsc(r.id)}:off" title="${ctxEsc(T('Герой есть: снова предлагать его'))}">${T('вернуть')}</button>`
+            `<button class="mini" data-cxgone="${ctxEsc(r.id)}:off" data-me="gone:${ctxEsc(r.id)}" ` +
+              `title="${ctxEsc(T('Герой есть: снова предлагать его'))}">${T('вернуть')}</button>`
           : `<span class="runl">${T('удалён')}</span>`)
           : `<button class="mini${ctxArmed('run:' + r.id) ? ' arm' : ''}" data-cxrun="${ctxEsc(r.id)}" title="${ctxEsc(T('«Играю им» — после входа этим героем в игру'))}">` +
             `${ctxArmed('run:' + r.id) ? T('Точно?') : T('Играю им')}</button>` +
-            `<button class="mini rm${ctxArmed('gone:' + r.id) ? ' arm' : ''}" data-cxgone="${ctxEsc(r.id)}:on" title="${ctxEsc(T('Героя больше нет — погиб или удалён: не предлагать его'))}">` +
+            `<button class="mini rm${ctxArmed('gone:' + r.id) ? ' arm' : ''}" data-cxgone="${ctxEsc(r.id)}:on" data-me="gone:${ctxEsc(r.id)}" ` +
+              `title="${ctxEsc(T('Героя больше нет — погиб или удалён: не предлагать его'))}">` +
             `${ctxArmed('gone:' + r.id) ? T('Точно?') : T('Нет героя')}</button>`;
     const plan = lib ? `<span class="runp">${ctxEsc(r.plan ? ctxTitle(r.plan) : T('план убран'))}</span>` : '';
     const gone = r.fate === 'dead' || r.fate === 'gone';
@@ -2623,7 +2640,7 @@ function ctxPanel() {
     // герой в игре: выбор этого плана ждёт ответа — вопрос прямо под строкой
     return row + (CTX.q !== x.id ? '' : `<div class="cxq"><span>${T('{0} в игре: шаг, цели и фильтр шага станут по плану «{1}». Сменить?',
       ctxEsc(ctxHero() || T('герой')), ctxEsc(x.title))}</span><span class="runa"><button class="mini go" data-cxyes="${ctxEsc(x.id)}">${T('Сменить')}</button>` +
-      `<button class="mini" data-cxno>${T('Отмена')}</button></span></div>`);
+      `<button class="mini" data-cxno data-next="cxpick=${ctxEsc(x.id)}">${T('Отмена')}</button></span></div>`);
   };
   const list = (p.list || []).slice().sort((a, b) => a.title.localeCompare(b.title, I18N.locale));
   h += `<div class="cxs"><div class="cxh"><h3${ask ? ' class="need"' : ''}>${ask ? T('Новый герой — по какому плану?') : T('Планы')}</h3></div>` +
@@ -2660,6 +2677,7 @@ function ctxPlace() {
 // Содержимое списка — заново, только когда оно изменилось; прокрутка списка остаётся на месте
 let ctxMemo = '';
 function ctxPaint() {
+  if (HAND.busy(ctxPaint)) return;
   const box = document.getElementById('ctx'), bg = document.getElementById('ctxbg');
   if (!box) return;
   box.hidden = bg.hidden = !CTX.open;
@@ -2698,6 +2716,8 @@ function ctxPost(url, body) {
     .catch(() => ({ok: false, problems: [T('нет связи с программой')]}))
     .finally(() => { CTX.busy = false; });
 }
+// Запрос, после которого страница уйдёт к другому плану (не вышло — останется, со своими правками)
+const ctxLeave = (url, body) => { CTX.hold(true); return ctxPost(url, body).then(j => { if (!j.ok) CTX.hold(false); return j; }); };
 function ctxDone(j, text, close) {
   CTX.msg = j.ok ? (text ? {ok: true, text} : null) : {ok: false, text: (j.problems || []).join('; ') || T('программа отказала')};
   if (j.ok && close) ctxShow(false);
@@ -2708,7 +2728,7 @@ function ctxDone(j, text, close) {
 // (CTX.before; список на это время закрыт), потом открывает выбранный план (CTX.picked). Не вышло — список с причиной.
 function ctxPick(id) {
   CTX.q = null;
-  CTX.before(() => ctxPost('/api/plans', {use: id}).then(j => {
+  CTX.before(() => ctxLeave('/api/plans', {use: id}).then(j => {
     if (!j.ok) { if (!CTX.open) ctxShow(true); ctxDone(j); return; }
     CTX.picked();
   }));
@@ -2955,6 +2975,7 @@ function nwPaint(first) {
   const who = ctxHero();
   const note = p.inGame ? `<p class="nwnote">${T('{0} в игре — шаг, цели и фильтр шага станут по новому плану', ctxEsc(who))}</p>`
     : `<p class="nwhint">${who ? T('{0} пойдёт по новому плану', ctxEsc(who)) : T('По новому плану пойдёт первый герой')}</p>`;
+  const was = document.activeElement, typed = box.contains(was) && was.dataset.nw === 'title' ? [was.selectionStart, was.selectionEnd] : null;
   box.innerHTML = Q('<div class="nwbox" role="dialog" aria-modal="true" aria-labelledby="nw-h">' +
     `<h3 id="nw-h">${T('Новый план')}</h3>` +
     `<label class="nwrow"><span class="lab">${T('Название')}</span><input data-nw="title" maxlength="80" value="${ctxEsc(nwTitle())}"></label>` +
@@ -2965,7 +2986,8 @@ function nwPaint(first) {
     (NW.msg ? `<p class="cxmsg">${ctxEsc(NW.msg)}</p>` : '') +
     `<div class="nwbtns"><button class="mini go" data-nw="create"${NW.busy ? ' disabled' : ''}>${T('Создать')}</button>` +
     `<button class="mini" data-nw="cancel">${T('Отмена')}</button></div></div>`);
-  if (first) { const i = box.querySelector('[data-nw="title"]'); i.focus(); i.select(); }
+  const name = box.querySelector('[data-nw="title"]');
+  if (first) { name.focus(); name.select(); } else if (typed) { name.focus({preventScroll: true}); name.setSelectionRange(...typed); }
 }
 function nwClose() { NW.open = false; nwPaint(); }
 function nwCreate() {
@@ -2978,9 +3000,9 @@ function nwCreate() {
   nwClose();
   CTX.before(() => {
     NW.busy = true;
-    ctxPost('/api/plans', {create: {title, base, take: base === 'template' ? 'route' : NW.take}}).then(j => {
+    ctxLeave('/api/plans', {create: {title, base, take: base === 'template' ? 'route' : NW.take}}).then(j => {
       NW.busy = false;
-      if (!j.ok) { NW.msg = (j.problems || []).join('; ') || T('программа отказала'); NW.open = true; nwPaint(); return; }
+      if (!j.ok) { NW.msg = (j.problems || []).join('; ') || T('программа отказала'); NW.open = true; HAND.free(nwPaint); return; }
       // новый план — сразу в редактор, на вкладку «Билд»: сначала название, класс и вознесение
       CTX.away(() => { location.href = '/admin?from=' + encodeURIComponent(base) + '#build'; });
     });
@@ -2993,7 +3015,7 @@ document.addEventListener('change', e => {
   if (!NW.open || !e.target.dataset || e.target.dataset.nw !== 'base') return;
   NW.base = e.target.value;
   if (NW.base === 'template') NW.take = 'route';
-  nwPaint();
+  HAND.free(nwPaint);        // выбор, сделанный клавишами, приходит и тогда, когда уже жмут кнопку окна (KEYED)
 });
 document.addEventListener('click', e => {
   if (!NW.open || !e.target.closest) return;
@@ -3013,7 +3035,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('resize', () => { if (CTX.open) ctxPlace(); });
 // язык сменили на другой странице (редактор плана, страница забега) — эта идёт следом
 window.addEventListener('storage', e => {
-  if (e.key === LANG_KEY && e.newValue && e.newValue !== I18N.lang && !(window.langHold && window.langHold())) location.reload();
+  if (e.key === LANG_KEY && e.newValue && e.newValue !== I18N.lang && !(window.langHold && window.langHold())) CTX.away(() => location.reload());
 });
 
 // --- Время по месту и графики отставания: общее для режима «Разбор» и плиток времени «Игры» ------------------------------
@@ -3369,6 +3391,7 @@ function reviewPage() {
     const meta = el('div', 'rv-hmeta'), list = el('div', 'rv-hlist');
     meta.id = 'rv-hmeta';
     list.id = 'rv-hlist';
+    list.setAttribute('role', 'listbox');
     list.hidden = true;
     who.append(pick, meta, list);
     const part = el('div', 'rv-chips rv-parts');
@@ -3445,6 +3468,7 @@ function reviewPage() {
       const sel = many ? on.has(r.id) : r.id === on;
       const b = el('button', 'rv-hrow' + (sel ? ' rv-on' : '')), name = el('span');
       b.type = 'button';
+      b.dataset.me = 'run:' + r.id;       // имена data-me — для курсора клавиатуры (CURSOR)
       b.setAttribute('role', 'option');
       b.setAttribute('aria-selected', String(sel));
       b.disabled = many && !sel && on.size >= BASES;
@@ -3487,6 +3511,7 @@ function reviewPage() {
     while (box.children.length > 1) box.lastChild.remove();
     const plan = el('button', '', T('целями плана'));
     plan.type = 'button';
+    plan.dataset.me = 'cmp:plan';
     plan.setAttribute('aria-pressed', String(!b));
     plan.addEventListener('click', () => { S.list = null; if (S.bases.length) { S.bases = []; remember(); load(); } else lists(); });
     const other = el('button', '', (!b ? T('другим героем') : group ? T('{0} героями', b.n) : T('героем {0}', stamp(b) + ' · ' + nameOf(b) + ' ' + b.level)) + ' ▾');
@@ -3535,6 +3560,7 @@ function reviewPage() {
     const chip = (id, name, secs, title) => {
       const b = el('button', '', name);
       b.type = 'button';
+      b.dataset.me = 'part:' + id;
       b.setAttribute('aria-pressed', String(S.part === id));
       if (secs !== undefined) b.append(el('span', 'cnt', secs ? words(secs) : '—'));
       if (title) b.title = title;
@@ -3558,6 +3584,7 @@ function reviewPage() {
     for (const a of (h && h.acts) || []) {
       const on = !!act && a.k === act.k, r = el('button', 'rv-arow' + (on ? ' rv-on' : ''));
       r.type = 'button';
+      r.dataset.me = 'act:' + a.k;
       r.setAttribute('role', 'option');
       r.setAttribute('aria-selected', String(on));
       r.disabled = !a.s;
@@ -3616,6 +3643,7 @@ function reviewPage() {
     if (pts.some(p => p.d != null)) {
       t1.classList.add('rv-graph');
       t1.tabIndex = 0;
+      t1.dataset.me = 'lag';
       const m = spark(pts, 84, 34);
       m.classList.add('rv-mini');
       t1.append(m);
@@ -3647,6 +3675,7 @@ function reviewPage() {
     if (D.again && D.again.rows.length) {
       const all = el('span', 'rv-all', T('по всем героям'));
       all.tabIndex = 0;
+      all.dataset.me = 'again';
       const show = () => popAgain(all), hide = () => { $('rv-pop').hidden = true; };
       all.addEventListener('pointerenter', show);
       all.addEventListener('pointerleave', hide);
@@ -3814,6 +3843,7 @@ function reviewPage() {
               cell(clock(all(s)), x ? clock(all(x)) : '—'), cell(s.g ? clock(s.g) : '—', '', 'rv-g'),
               el('td', 'rv-n rv-d' + tone(d, ref(s)), d == null ? '' : signed(d)));
     tr.tabIndex = 0;
+    tr.dataset.me = 'step:' + s.id;
     tr.setAttribute('aria-expanded', String(S.open.has(s.id)));
     const flip = () => { if (S.open.has(s.id)) S.open.delete(s.id); else S.open.add(s.id); drawRows(); };
     tr.addEventListener('click', flip);
@@ -3937,6 +3967,7 @@ function reviewPage() {
             r.addEventListener('blur', hide);
           }
           r.tabIndex = 0;
+          r.dataset.me = 'acts:' + a;
           r.setAttribute('aria-expanded', String(!S.shut.has(a)));
           const flip = () => { if (S.shut.has(a)) S.shut.delete(a); else S.shut.add(a); drawRows(); };
           r.addEventListener('click', flip);
@@ -4023,6 +4054,8 @@ function reviewPage() {
     $('rv-body').hidden = !v || !v.steps.length;
   }
   function draw() {
+    if (HAND.busy(draw)) return;
+    CURSOR.before();
     document.title = T('Разбор') + ' — PoE2 Runbook';
     if (D.pick == null) {
       $('app').textContent = '';
@@ -4328,6 +4361,13 @@ function cxBoss(x) {
 const cxOff = o => (o.anoint ? `<div class="cx-off"><span>${esc(T('уйдёт: зачарование «{0}»', o.anoint.name))}</span><span class="cx-d"></span></div>` +
     ((o.anoint.recipe || []).length ? `<div class="cx-off cx-re"><span>${T('заново:')} ${o.anoint.recipe.map(esc).join(' → ')}</span><span class="cx-d"></span></div>` : '')
   : `<div class="cx-off"><span>${esc(o.text)}</span><span class="cx-d">${o.kind === 'stat' ? esc(numU(signed(o.diff), o.unit || '')) : ''}</span></div>`);
+// «Надеть» снимает не только то, что названо «вместо …»: с поясом, у которого ячеек меньше, уходит оберег лишней ячейки, с
+// амулетом — его зачарование. Какой копия ни станет, они уйдут, поэтому сказано о них при любом ответе: и при «ПОПРОБОВАТЬ»,
+// где остальных строк нет, и под кнопкой переноса (cxInto); прежнему виду («?» — сравнить не с чем) — goesLine
+function cxGoes(ra) {
+  const gone = (ra.offs || []).filter(o => o.cell || o.anoint);
+  return gone.length ? `<div class="cx-goes">${gone.map(cxOff).join('')}</div>` : '';
+}
 // шаг (верный: сущность; у белого — Сфера превращения, потом сущность) — строками средства с картинкой и строкой исхода;
 // задание 24: у «ОСТАВИТЬ» со Сферой усиления первой — шаги по номерам, под ней — почему хуже не станет; у «ПОПРОБОВАТЬ» —
 // подпись «если выпадет» и строки шанса грамматикой «Поиска»
@@ -4368,6 +4408,12 @@ function wearLine(row) {
     (w.notes && w.notes.length ? ' ' + w.notes.join('; ') + '.' : '');
   return `<div class="cpw w-${esc(w.state)}" title="${esc(tip)}">${w.lines.map(l => `<span>${esc(l)}</span>`).join('')}</div>`;
 }
+// Оберег, что уйдёт с надетым поясом, — прежним видом: той же строкой под шапкой, что и вещь, уходящая из другой руки (о
+// зачаровании амулета здесь говорит anointLine)
+function goesLine(row) {
+  const gone = ((row.answer || {}).offs || []).filter(o => o.cell);
+  return gone.length ? `<div class="cpw">${gone.map(o => `<span>${esc(o.text)}</span>`).join('')}</div>` : '';
+}
 // Проверка надевания и «Не хватит» — одной строкой под причиной, слова прежние: слово проверки первым, за ним числа через
 // точку; «НЕ НАДЕТЬ» — красная, как до задания 23, «ОСТОРОЖНО» и «Не хватит» — янтарные (поправка К2 ведущей); подсказка с
 // атрибутами героя — та же, что у прежней строки (wearLine)
@@ -4399,9 +4445,9 @@ function cxBlock(cp, a, ra, o) {
   const [word, cls] = answerWord(a.kind) || ['?', 'a-sell'], row = o.row;
   if (a.kind === 'try') {
     // «ПОПРОБОВАТЬ N%» (задание 24): шаг — синие сферы и строки «если выпадет»; строк о герое нет — у предмета ещё нет
-    // будущих чисел (что после шага — ответит следующая копия)
+    // будущих чисел (что после шага — ответит следующая копия); что снимет «Надеть», от них не зависит — сказано (cxGoes)
     return [cxHead(cp, word, a.oddsText) + cxWhy(a) + (ra.kind === 'try' && ra.step ? cxStep(ra.step) : '') + (o.slots || '') +
-      (row ? cxVs(ra.vs) : ''), cls];
+      (row ? cxVs(ra.vs) + cxGoes(ra) : ''), cls];
   }
   const step = ra.kind === 'keep' && ra.step;
   if (!row) return [cxHead(cp, word) + cxWhy(a) + (o.wear || '') + (step ? cxStep(step) : ''), cls];
@@ -4434,9 +4480,12 @@ function cxWorn(cp, a, o) {
     `<b${r.mut ? ' class="mut"' : ''}>${cxOdds(r.odds)}</b>`).join('');
   // средство из нескольких ингредиентов — строкой на ингредиент (задание 41, means); есть «＋» — отступ под колонку «＋»
   const mk = add || (a.tool && ingParts(a.tool.text)) ? ' cx-mk' : '';
+  // из надетого рунами куют базу плана — рядом с местом: это о самом предмете, а не причина слова
+  const own = (cp && cp.rows || []).find(r => r.row === a.row), forge = own && own.base && own.base.forge;
   const block = a.tool || out || a.text ? '<div class="cx-step">' + (a.tool ? `<div class="cx-tool${mk}">${means(a.tool.text, a.tool.icons, null, add)}</div>` : '') +
     (out ? `<div class="cx-out${lab ? ' lab' : ''}">${out}</div>` : a.text ? `<div>${withIcons(a.text, a.textIcons)}</div>` : '') + '</div>' : '';
-  return [cxHead(cp, word) + (o.slot ? `<div class="cx-st">${a.jewel ? T('вставлено') : T('надето')} · ${esc(a.slot || '')}</div>` : '') + cxWhy(a) + block + (o.into || ''), cls];
+  return [cxHead(cp, word) + (o.slot ? `<div class="cx-st">${a.jewel ? T('вставлено') : T('надето')} · ${esc(a.slotName || '')}${forge ? ' · ' + esc(forge) : ''}</div>` : '') +
+    cxWhy(a) + block + (o.into || ''), cls];
 }
 // Новая копия ещё считается (задание 36; слова автора 2026-12-04: «при открытии очищайте старое содержимое, отобразите
 // знак загрузки»): прежнего ответа нет — рисунок и имя нового предмета, на месте слова вращающийся знак и «СЧИТАЮ»
@@ -4553,10 +4602,11 @@ function craftPage() {
     }).join('');
   }
   // левая колонка строки — над чем (задание 19): рисунок и название предмета, под ним слот серым; у «любой базы» место
-  // рисунка пустое, название на той же вертикали; длинное название (рунные базы) переносится целиком
-  function what(icon, name, slot) {
+  // рисунка пустое, название на той же вертикали; длинное название (рунные базы) переносится целиком. own — чем предмет
+  // отличается от других с тем же названием («+20–25% к сопротивлению холоду»), — сразу под названием
+  function what(icon, name, slot, own) {
     return `<span class="w">${pic(icon, 'cr-bi') || '<span class="cr-bi"></span>'}<span class="nm">` +
-      (name ? `<b>${h(name)}</b>` : '') + `<small>${h(slot)}</small></span></span>`;
+      (name ? `<b>${h(name)}</b>` : '') + (own ? `<small class="own">${h(glue(own))}</small>` : '') + `<small>${h(slot)}</small></span></span>`;
   }
   const row = (left, lines, cls) => `<div class="cr-row${cls ? ' ' + cls : ''}">${left}<div class="cr-ls">${lines}</div></div>`;
 
@@ -4679,7 +4729,7 @@ function craftPage() {
     // белая база под крафт (задание 47) — последней строкой
     out.push(craftRow(f.craft));
     // рисунок — только у названной базы: по нему её узнают на полу; у «любой базы» место рисунка пустое
-    return row(what(f.base ? f.icon : null, f.base ? short(f.base) : T('любая база'), r.name), out.join(''));
+    return row(what(f.base ? f.icon : null, f.base ? short(f.base) : T('любая база'), r.name, f.own), out.join(''));
   }
   // искать нечего — внизу приглушённо: рисунок и база надетого (у уникального — его имя), одна серая строка с причиной. Есть
   // строка «белая база под крафт» (задание 47) — она последней, и строка слота не приглушается: искать есть что
@@ -5144,7 +5194,7 @@ function craftPage() {
     if (!m) return '';
     const head = `<section class="cr-card%s" id="cr-pm"><div class="cr-head"><h3>${h(T('Возможные свойства'))}</h3>`;
     const shut = (state, open) => head.replace('%s', ' shut') + `<span class="pm-st">${h(state)}</span>` +
-      (open ? `<button type="button" class="mini" data-pm="open">${h(T('Показать'))}</button>` : '') + '</div></section>';
+      (open ? `<button type="button" class="mini" data-pm="open" data-me="pm">${h(T('Показать'))}</button>` : '') + '</div></section>';
     if (m.dead) return shut([m.base, PM_DEAD[m.dead]].filter(Boolean).join(' · '), false);
     if (m.at !== pmAt) {
       pmAt = m.at;
@@ -5164,7 +5214,7 @@ function craftPage() {
     // шапка — как у «Верстака»: рисунок, база предмета (английское название — в подсказке), редкость, уровень, надет ли
     const t = D.table && D.table.at === m.at ? D.table : null;
     const meta = [RARITY[m.rarity] || '', m.ilvl ? T('ур. предмета {0}', m.ilvl) : '', t && t.worn ? (t.jewel ? T('вставлен') : T('надет')) : ago(m.at)].filter(Boolean).join(' · ');
-    return head.replace('%s', '') + `<button type="button" class="mini" data-pm="shut">${h(T('Скрыть'))}</button></div>` +
+    return head.replace('%s', '') + `<button type="button" class="mini" data-pm="shut" data-me="pm">${h(T('Скрыть'))}</button></div>` +
       `<div class="cr-item">${pic(m.icon, 'cr-ii')}<div class="cr-in"><b${m.baseEn && m.baseEn !== m.base ? ` title="${h(m.baseEn)}"` : ''}>${h(m.base)}</b>` +
       `<span>${h(meta)}</span></div></div><div class="pm-f" id="pm-f">${pmBar(m)}</div>` +
       (m.closed ? `<div class="pm-why">${h(PM_DEAD[m.closed])}</div>` : '') +
@@ -5182,6 +5232,8 @@ function craftPage() {
     ctxPaint();
   }
   function draw() {
+    if (HAND.busy(draw)) return;
+    CURSOR.before();
     document.title = T('Крафт') + ' — PoE2 Runbook';
     if (D) CTX.data = {plans: D.plans, heroes: D.runs};
     bar();
@@ -5269,11 +5321,7 @@ try { openHolder = localStorage.getItem('openHolder') || null; } catch (err) { /
 let openSkill = null;    // умение, раскрытое под плитками (id его строки), или null
 try { openSkill = localStorage.getItem('openSkill') || null; } catch (err) { /* останется закрытым */ }
 // Уровень камня выбирают в выпадающем списке прямо на месте уровня (их просьба 2026-12-16: «комбо бокс прямо где
-// уровень»). Страница перерисовывается целиком на каждую строку лога, и открытый список закрывался бы под рукой: пока
-// список в фокусе, перерисовка ждёт (renderLate) и случается, когда выбор сделан или фокус ушёл.
-let renderLate = false;
-// Окно программы не в фокусе (игрок в игре) — не ждёт: иначе страница стояла бы, пока по ней снова не нажмут.
-const lvFocused = () => { const a = document.activeElement; return document.hasFocus() && !!(a && a.matches && a.matches('select.lvs')); };
+// уровень»). Страница перерисовывается целиком на каждую строку лога; открытый список под рукой она не закрывает — ждёт (HAND).
 // Нажатие на плитку вещи или умения: та же плитка — карточка закрывается (вернётся null), другая — показывает её.
 function cardSwitch(card, now, id) {
   return now === id ? null : id;
@@ -5662,7 +5710,7 @@ function copyHead(cp, row) {
 }
 function copyMore(cp, row) {
   const st = row.st, blind = row.verdict === 'unknown';
-  return wearLine(row) + (blind ? '' : runeLine(st) + shareLine(st)) + anointLine(cp, row) +
+  return wearLine(row) + goesLine(row) + (blind ? '' : runeLine(st) + shareLine(st)) + anointLine(cp, row) +
     // при сравнении по статам статы билда стоят строками ниже (одинаковые на обеих вещах не показаны
     // вовсе) — под шапкой остаётся только то, чего билд не ведёт
     statChips(cp.stats, st ? new Set(st.lines.map(l => l.id).concat(st.same || [])) : null);
@@ -5679,8 +5727,9 @@ function copyTop(cp, row, pop) {
   // В слоте ничего нет: любая вещь лучше пустого места, счёт строк тут ни к чему — пишем, почему «лучше».
   const cnt = blind ? '' : row.empty ? `<span class="cpe">${T('слот пуст')}</span>`
     : (row.up ? `<b class="d-up">▲${row.up}</b>` : '') + (row.down ? `<b class="d-dn">▼${row.down}</b>` : '');
-  // план называет базы слота по именам, а базы этой вещи среди них нет
-  const base = b && b.named && !b.to ? ('<span class="cpe">' + T('база не из плана') + '</span>') : '';
+  // план называет базы слота по именам, а базы этой вещи среди них нет; из неё рунами куют базу плана — так и сказано
+  const base = b && b.forge ? `<span class="cpe cpf">${esc(b.forge)}</span>`
+    : b && b.named && !b.to ? ('<span class="cpe">' + T('база не из плана') + '</span>') : '';
   // слот отмечен занятым, а что в нём надето, программа не видела: сравнить не с чем, пока надетую
   // вещь не скопируют и не запомнят
   const lost = row.lost ? ('<span class="cpe">' + T('надетое не запомнено') + '</span>') : '';
@@ -5821,9 +5870,10 @@ function statLine(ln) {
   // число вещи и её процент к стату героя («12% увеличение максимума ЭЩ» на амулете: модель героя, heromodel.py);
   // свойство без числа (flag: «Физический урон от ударов удачлив») — галочка: на вещи оно есть
   const val = (x, p) => ln.flag ? (x ? '<span class="g0">✓</span>' : '<span class="gnone">' + T('нет') + '</span>') : x || p ? `${x ? (u === '%' ? pctText(x) : x + u) : ''}${x && p ? ' · ' : ''}${p ? pctText(p) : ''}` : ('<span class="gnone">' + T('нет') + '</span>');
-  // стрелка — разница чисел вещей; когда на вещи есть процент к стату героя (число и процент не сложить) — разница
-  // итога героя
-  const diff = ln.flag ? '' : (ln.pct || ln.pctNew) && ln.hero !== undefined ? Math.round((ln.heroNew - ln.hero) * 10) / 10
+  // стрелка — разница чисел вещей; когда на вещи есть процент к стату героя (число и процент не сложить) или стат герою дают
+  // не только эти числа (byHero: узел «+1 к уклонению за каждые 1 энергетического щита на надетом шлеме», монета «на 24%
+  // больше брони от надетого нательного доспеха») — разница итога героя
+  const diff = ln.flag ? '' : (ln.pct || ln.pctNew || ln.byHero) && ln.hero !== undefined ? Math.round((ln.heroNew - ln.hero) * 10) / 10
     : Math.round((ln['new'] - ln.now) * 10) / 10;
   const up = ln.flag ? '▲' : '▲ +';
   // мелкая разница (меньше восьмой доли аффикса) не горит: серая стрелка, строка без цвета; так же — строка «если
@@ -5890,10 +5940,11 @@ function itemLine(ln) {
   // свойство игры с одним местом числа: число вещи — на месте числа в названии («41% увеличение урона от чар»), в своей
   // ячейке остаётся процент к стату героя; числа на вещи нет — название как было, с «нет» в ячейке
   // свойство без числа (flag) — галочка: оно на вещи есть; «сейчас до» и полоски у него нет
+  // числа стата на вещи нет, а герою она его даёт (byHero: щит шлема при «Маске уловки» — уклонение): сколько — под названием
   const fill = ln.value && !ln.flag ? fillOf(ln.id, ln.short, ln.value + (ln.unit || '')) : null;
   const mine = ln.flag && ln.value ? '<span class="g0">✓</span>' : fill ? (ln.pct ? pctText(ln.pct) : '')
     : ln.value || ln.pct ? `${ln.value ? (u === '%' ? pctText(ln.value) : ln.value + u) : ''}${ln.value && ln.pct ? ' · ' : ''}${ln.pct ? pctText(ln.pct) : ''}`
-      : ('<span class="gnone">' + T('нет') + '</span>');
+      : ln.byHero ? '' : ('<span class="gnone">' + T('нет') + '</span>');
   const cells = '<b class="rk rk-none"></b>' +
     `<span class="ppos${rare ? ' stk' : ''}">${rare ? orderMark(ln) : ''}</span>` +
     `<span class="pname">${fill ? fillHtml(fill) : esc(ln.short)}${hero}</span>` +
@@ -5944,7 +5995,7 @@ function wornLine(r, how, label) {
   const w = r.item;
   if (!w) return '';
   const name = w.name && w.base && w.name !== w.base ? `${w.name} · ${w.base}` : (w.name || w.base || T('предмет'));
-  const forget = how === 'name' ? '' : `<button class="mini rm" data-forget="${esc(r.wornKey)}" data-k="forget" ` +
+  const forget = how === 'name' ? '' : `<button class="mini rm" data-forget="${esc(r.wornKey)}" data-of="${esc(name)}" data-k="forget" ` +
     `title="${T('Забыть предмет: слот останется пустым')}">${T('Снять')}</button>`;
   return `<div class="wl"><span class="wlk">${esc(label || T('надето'))}</span>` +
     `<span class="wln">${esc(name)}</span>${forget}</div>` +
@@ -6125,7 +6176,8 @@ function jewelCard(t) {
   const it = t.item;
   const name = it ? (it.name && it.base && it.name !== it.base ? `${it.name} · ${it.base}` : (it.name || it.base || T('предмет'))) : '';
   const worn = it ? `<div class="wl"><span class="wlk">${esc(T('Гнездо {0}', t.n))}</span><span class="wln">${esc(name)}</span>` +
-      `<button class="mini rm" data-forget="${esc(t.key)}" data-k="forget" title="${T('Забыть самоцвет: гнездо останется пустым')}">${T('Вынуть')}</button></div>` +
+      `<button class="mini rm" data-forget="${esc(t.key)}" data-of="${esc(name)}" data-k="forget" ` +
+        `title="${T('Забыть самоцвет: гнездо останется пустым')}">${T('Вынуть')}</button></div>` +
       statChips(it.stats, new Set((it.lines || []).map(l => l.id)), ' wlp') +
       ((it.lines || []).length ? `<div class="plist">${it.lines.map(itemLine).join('')}</div>` : '')
     : `<div class="wl"><span class="wlk">${esc(T('Гнездо {0}', t.n))}</span><span class="wln">${T('гнездо пусто')}</span></div>`;
@@ -6167,7 +6219,8 @@ function charmCard(t) {
   const it = t.item;
   const name = it ? (it.name && it.base && it.name !== it.base ? `${it.name} · ${it.base}` : (it.name || it.base || T('предмет'))) : '';
   const worn = it ? `<div class="wl"><span class="wlk">${esc(T('Ячейка {0}', t.n))}</span><span class="wln">${esc(name)}</span>` +
-      `<button class="mini rm" data-forget="${esc(t.key)}" data-k="forget" title="${T('Забыть оберег: ячейка останется пустой')}">${T('Снять')}</button></div>` +
+      `<button class="mini rm" data-forget="${esc(t.key)}" data-of="${esc(name)}" data-k="forget" ` +
+        `title="${T('Забыть оберег: ячейка останется пустой')}">${T('Снять')}</button></div>` +
       statChips(it.stats, new Set((it.lines || []).map(l => l.id)), ' wlp') +
       ((it.lines || []).length ? `<div class="plist">${it.lines.map(itemLine).join('')}</div>` : '')
     : `<div class="wl"><span class="wlk">${esc(T('Ячейка {0}', t.n))}</span><span class="wln">${esc(t.open ? T('ячейка пуста') : t.why || T('закрыта##ячейка'))}</span></div>`;
@@ -6213,7 +6266,8 @@ function coinCard(t) {
   const it = t.item;
   const name = it ? (it.name && it.base && it.name !== it.base ? `${it.name} · ${it.base}` : (it.name || it.base || T('предмет'))) : '';
   const worn = it ? `<div class="wl"><span class="wlk">${esc(T('Ячейка {0}', t.n))}</span><span class="wln">${esc(name)}</span>` +
-      `<button class="mini rm" data-forget="${esc(t.key)}" data-k="forget" title="${T('Забыть монету: ячейка останется пустой')}">${T('Снять')}</button></div>` +
+      `<button class="mini rm" data-forget="${esc(t.key)}" data-of="${esc(name)}" data-k="forget" ` +
+        `title="${T('Забыть монету: ячейка останется пустой')}">${T('Снять')}</button></div>` +
       statChips(it.stats, new Set((it.lines || []).map(l => l.id)), ' wlp') +
       ((it.lines || []).length ? `<div class="plist">${it.lines.map(itemLine).join('')}</div>` : '')
     : `<div class="wl"><span class="wlk">${esc(T('Ячейка {0}', t.n))}</span><span class="wln">${esc(t.open ? T('ячейка пуста##монета') : t.why || T('закрыта##ячейка'))}</span></div>`;
@@ -6250,8 +6304,9 @@ function doll(v, rows) {
 // скрывает: действие с данными (снять предмет) названо словом.
 function cardShut(card, copy) {
   return copy
-    ? `<button class="mini dclose" data-copydrop data-k="copydrop" aria-label="${T('Убрать сравнение')}" title="${T('Убрать сравнение')}">✕</button>`
-    : `<button class="mini dclose" data-shut="${card}" aria-label="${T('Закрыть')}" title="${T('Закрыть')}">✕</button>`;
+    ? `<button class="mini dclose" data-copydrop data-k="copydrop" data-me="shut:${card}" aria-label="${T('Убрать сравнение')}" title="${T('Убрать сравнение')}">✕</button>`
+    : `<button class="mini dclose" data-shut="${card}" data-me="shut:${card}" ` +
+      `data-next="${card === 'skill' ? 'skill=' + esc(openSkill) : 'open=' + esc(openHolder)}" aria-label="${T('Закрыть')}" title="${T('Закрыть')}">✕</button>`;
 }
 // Открытая карточка надетой вещи (слота)
 function itemCard(r) {
@@ -6417,7 +6472,8 @@ function sockHead(col, s, sid, at, k) {
       : col.skill ? T('{0}-е гнездо есть у умения с {1}-го уровня', col.n, col.skill)
       : col.click === 'close' ? T('{0}-е гнездо есть · нажмите, если его нет', col.n) : T('{0}-е гнездо есть', col.n);
     return col.click === 'close' && sid
-      ? `<button class="sk-h" style="${at}" data-holes="${esc(sid)}" data-n="${col.n - 1}" data-k="${k}:holes" title="${esc(tip)}">${pic}</button>`
+      ? `<button class="sk-h" style="${at}" data-holes="${esc(sid)}" data-n="${col.n - 1}" data-k="${k}:holes" data-me="${k}:hole${col.n}" ` +
+        `title="${esc(tip)}">${pic}</button>`
       : `<div class="sk-h" style="${at}" title="${esc(tip)}">${pic}</div>`;
   }
   if (s.by === 'hero') {
@@ -6427,7 +6483,7 @@ function sockHead(col, s, sid, at, k) {
   if (!col.n || !col.orb) return `<div class="sk-h sk-shut" style="${at}"></div>`;
   const icon = col.orb.icon && (V.icons || []).includes(col.orb.icon)
     ? `<img class="sk-o" src="/icons/${esc(col.orb.icon)}.webp" alt="" data-hide>` : '<span class="sk-p sk-none"></span>';
-  return `<button class="sk-h sk-shut" style="${at}" data-holes="${esc(sid)}" data-n="${col.n}" data-k="${k}:holes" ` +
+  return `<button class="sk-h sk-shut" style="${at}" data-holes="${esc(sid)}" data-n="${col.n}" data-k="${k}:holes" data-me="${k}:hole${col.n}" ` +
     `title="${esc(T('{0}-е гнездо делает {1} · нажмите, когда откроете', col.n, col.orb.name || ''))}">${icon}</button>`;
 }
 // Камень гнезда: i — его место в столбце, hi — место стоящего (−1 — не стоит ни один).
@@ -6459,10 +6515,11 @@ function sockRung(p, x, i, hi, shut, at, k, caps) {
     .filter(Boolean).join('\n');
   const base = `class="ssl sk-r ${cls}${shut ? ' sk-shut' : ''}" style="${at}" title="${esc(tip)}"`;
   if (x.noSkill || (on && !drop && !byHand(p.have))) return `<div ${base}>${inner}</div>`;
-  if (drop) return `<button ${base} data-off="${esc(x.id)}" data-on="1" data-k="${k}:off:${esc(x.id)}">${inner}</button>`;
-  if (on) return `<button ${base} data-goal="${esc(x.id)}" data-status="0" data-k="${k}:${esc(p.key)}">${inner}</button>`;
+  const me = ` data-me="${k}:gem:${esc(x.id)}"`;       // стоит, вынут или ещё нет — камень тот же (CURSOR)
+  if (drop) return `<button ${base}${me} data-off="${esc(x.id)}" data-on="1" data-k="${k}:off:${esc(x.id)}">${inner}</button>`;
+  if (on) return `<button ${base}${me} data-goal="${esc(x.id)}" data-status="0" data-k="${k}:${esc(p.key)}">${inner}</button>`;
   // ставит гнездо на этот камень: отметки камней ниже по столбцу снимаются (как выбор уровня камня)
-  return `<button ${base} data-set="${esc(x.id)}" data-chain="${esc(p.chain.join(','))}" data-start="" data-k="${k}:${esc(p.key)}:${esc(x.id)}">${inner}</button>`;
+  return `<button ${base}${me} data-set="${esc(x.id)}" data-chain="${esc(p.chain.join(','))}" data-start="" data-k="${k}:${esc(p.key)}:${esc(x.id)}">${inner}</button>`;
 }
 
 // Умения плитками, как слоты в схеме: картинка, название, уровень камня и разрыв до актуального,
@@ -6612,7 +6669,7 @@ function iskRow(r) {
     `<span class="slab cs">${esc(x.node ? T('от восхождения: {0}', x.node) : T('от предмета: {0}', x.slotName))} · ${esc(T('нет в плане'))}</span>`;
   const place = name => `<span class="gcol">${supIcon({title: name, en: name})}<span class="g0">✓</span></span><span class="sn">${twoLine(name)}</span>`;
   const slots = x.supports.map(s => `<button class="ssl u-done" data-sock="${esc(x.skill)}" data-sup="${esc(s)}" data-k="${k}:${esc(s)}" ` +
-    `title="${T('Стоит. Нажмите, когда вынете')}">${place(s)}</button>`);
+    `data-next="sockadd=${esc(x.skill)}" title="${T('Стоит. Нажмите, когда вынете')}">${place(s)}</button>`);
   while (slots.length < SUPPORT_SLOTS) slots.push('<div class="ssl empty"></div>');
   return `<div class="skc"><div class="prow"><div class="pline skl in-step">${cells}</div></div>` +
     `<div class="sslots">${slots.join('')}</div>${x.supports.length < SUPPORT_SLOTS ? iskAdd(x) : ''}</div>`;
@@ -6624,23 +6681,32 @@ const iskList = x => {
 };
 function iskAdd(x) {
   if (!iskPick || iskPick.skill !== x.skill) {
-    return `<div class="isk-row"><button class="isk-add" data-sockadd="${esc(x.skill)}">${T('Вставить камень поддержки')}</button></div>`;
+    return `<div class="isk-row"><button class="isk-add" data-sockadd="${esc(x.skill)}" data-me="isk:${esc(x.skill)}">${T('Вставить камень поддержки')}</button></div>`;
   }
-  return `<div class="isk-row"><input class="isk-q" data-sockq="${esc(x.skill)}" placeholder="${esc(T('название камня поддержки'))}" ` +
+  return `<div class="isk-row"><input class="isk-q" data-sockq="${esc(x.skill)}" data-me="isk:${esc(x.skill)}" placeholder="${esc(T('название камня поддержки'))}" ` +
     `value="${esc(iskPick.q)}" autocomplete="off" spellcheck="false"><div class="isk-l">${iskRows(x)}</div></div>`;
 }
 function iskRows(x) {
   if (!SUPPORTS) return `<span class="gnone">${T('камни загружаются…')}</span>`;
   const list = iskList(x);
-  return list.map((r, n) => `<button class="${n === iskPick.hi ? 'hi' : ''}" data-sockpick="${esc(x.skill)}" data-sup="${esc(r.name)}" data-k="isk:${esc(r.name)}">${esc(r.shown || r.name)}</button>`).join('')
+  return list.map((r, n) => `<button class="${n === iskPick.hi ? 'hi' : ''}" data-sockpick="${esc(x.skill)}" data-sup="${esc(r.name)}" data-k="isk:${esc(r.name)}" ` +
+    `data-next="me=isk:${esc(x.skill)}">${esc(r.shown || r.name)}</button>`).join('')
     || `<span class="gnone">${T('такого камня нет')}</span>`;
 }
-// Поле выбора камня: страница перерисовывается целиком на каждой строке лога — поле встаёт на место с набранным и с
-// курсором в нём; набор меняет только выдачу.
-function iskFocus() {
+// Поле выбора камня: открыли (fresh) — курсор в нём. Страница перерисовывается целиком на каждой строке лога — поле встаёт на место
+// с набранным, и курсор — если он в нём был (typing; ушли клавишей Tab — остаётся там, куда ушли): сразу, а пока окно не впереди
+// (играют) — когда к нему вернутся. Набор меняет только выдачу.
+const iskTyping = () => !!document.activeElement && document.activeElement.classList.contains('isk-q');
+function iskFocus(typing) {
   const el = iskPick && document.querySelector('.isk-q');
-  if (el && document.activeElement !== el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  if (!el) return;
+  if (typing) iskPick.typing = true;
+  if (!document.hasFocus() || !(iskPick.fresh || iskPick.typing)) return;
+  if (document.activeElement !== el) el.focus({preventScroll: !iskPick.fresh});
+  el.setSelectionRange(el.value.length, el.value.length);
+  iskPick.fresh = iskPick.typing = false;
 }
+window.addEventListener('focus', () => iskFocus());
 document.addEventListener('input', e => {
   const el = e.target.closest && e.target.closest('.isk-q');
   if (!el || !iskPick) return;
@@ -6796,7 +6862,7 @@ function geoIndex(g) {
   g.hid = new Set(g.hidden || []);   // скрытые узлы дерева (treegeo): в игре их видно, когда их открыли
   return g;
 }
-fetch(langUrl('/tree.json')).then(r => r.ok ? r.json() : null).then(g => {
+askData(langUrl('/tree.json')).then(g => {
   if (!g || !g.nodes) return;
   treeGeo = geoIndex(g);
   treeBase = g;
@@ -6804,13 +6870,13 @@ fetch(langUrl('/tree.json')).then(r => r.ok ? r.json() : null).then(g => {
   render();
 }).catch(() => { /* без файла геометрии карты нет, строка «Дерево» работает */ });
 // деревья восхождений: на карту дерева идёт восхождение героя (ascInTree)
-fetch(langUrl('/ascendancy.json')).then(r => r.ok ? r.json() : null).then(g => {
+askData(langUrl('/ascendancy.json')).then(g => {
   if (!g || !g.nodes || !g.trees) return;
   ascAll = g;
   ascOn = null;
   render();
 }).catch(() => { /* без файла восхождение — только строкой под картой */ });
-fetch(langUrl('/atlas.json')).then(r => r.ok ? r.json() : null).then(g => {
+askData(langUrl('/atlas.json')).then(g => {
   if (!g || !g.nodes || !g.trees) return;
   atlasGeo = geoIndex(g);
   render();
@@ -6854,7 +6920,7 @@ function needAtlasOpts(t) {
   if (atlasOptsAsked || !t || !(t.plan || []).some(n => n.opt)) return;
   atlasOptsAsked = true;
   // файл своего языка (atlasstats.<язык>.json), нет его — общий
-  const get = url => fetch(url).then(r => (r.ok ? r.json() : null), () => null);
+  const get = url => askData(url);
   get('/atlasstats.' + I18N.lang + '.json').then(d => d || get('/atlasstats.json'))
     .then(d => { atlasOpts = d; if (V) render(); }).catch(() => { /* останется номер */ });
 }
@@ -7288,8 +7354,8 @@ function nextChips(queue, free, extra, late, kind) {
 // под очередью — откуда узел, он сам и что он значит для плана. Очко на такой узел не тратится.
 // Узел, который план берёт с предмета, а на предмете его ещё нет (todo), — «на амулет» и чем зачаровать; срока у него
 // нет, жёлтым и красным он не горит: эмоции падают по удаче.
-const amuFrom = a => (a.state === 'todo' ? (a.amulet ? T('на амулет') : T('на предмет «{0}»', a.slot))
-  : a.amulet ? T('с амулета') : T('с предмета «{0}»', a.slot));
+const amuFrom = a => (a.state === 'todo' ? (a.amulet ? T('на амулет') : T('на предмет «{0}»', a.slotName))
+  : a.amulet ? T('с амулета') : T('с предмета «{0}»', a.slotName));
 // Часть «Амулет» под картой: по узлу — его плашка (нажатие ставит карту на узел, если у него есть место на дереве), под
 // ней по строке на мысль, подпись слева: «рецепт» — три эмоции по порядку (со значками, когда они есть), «эмоции» —
 // с какой зоны их найти, «дерево» — на какую версию дерево перейдёт, когда узел будет на амулете. Узел с другого
@@ -7300,7 +7366,7 @@ function amuRows(t) {
     const facts = [];
     const fact = (label, value, tip) => facts.push(`<div class="tfact"${tip ? ` title="${esc(tip)}"` : ''}>` +
       `<span class="tfl">${esc(label)}</span><span class="tfv">${value}</span></div>`);
-    if (!a.amulet) fact(T('предмет'), esc(a.slot));
+    if (!a.amulet) fact(T('предмет'), esc(a.slotName));
     if (a.state === 'todo') {
       const icon = i => ((a.icons || [])[i] ? `<img class="emi" src="/icons/${esc(a.icons[i])}.webp" alt="" data-hide>` : '');
       if (a.recipe.length) fact(T('рецепт'), a.recipe.map((r, i) => icon(i) + esc(r)).join('<span class="tarr">→</span>'));
@@ -7352,9 +7418,9 @@ function treeBlock(v) {
   const drop = t.extra ? `<div class="tpts drop"><b>${t.extra}</b>${T('снять')}</div>` : '';
   // Восхождение — в этом же блоке, как в игре: его дерево в центре карты, его очки — своей плиткой, «что брать» — своей
   // строкой. Название строки — кнопка: карта показывает дерево героя или восхождение. Сама карта смотрит на восхождение,
-  // пока у него есть свободные очки и план говорит, что брать (игрок только что прошёл испытание), — иначе на дерево.
+  // пока план говорит, что брать сейчас (игрок только что прошёл испытание), — иначе на дерево.
   const a = v.ascendancy && (v.ascendancy.nodes || []).length ? v.ascendancy : null;
-  const ascNow = !!(a && a.free && (a.next || []).length);
+  const ascNow = !!(a && (a.next || []).length);
   mapViews.tree.asc = !!a && (mapViews.tree.pick ? mapViews.tree.pick === 'asc' : ascNow);
   // название части: у героя с восхождением — кнопка (карта одна: показать дерево или восхождение)
   const lab = (k, name) => (a ? `<button class="tblkh${(k === 'asc') === mapViews.tree.asc ? ' on' : ''}" data-tfocus="${k}" ` +
@@ -7366,6 +7432,7 @@ function treeBlock(v) {
     `title="${esc(T('Показать на карте'))}">${esc(n.name)}` +
     (n.partOf ? `<span class="twhen">${esc(T('часть умения «{0}»', tileName(n.partOf)))}</span>`
       : n.skill ? `<span class="twhen">${esc(T('умение «{0}»', tileName(n.skill)))}</span>` : '') +
+    (n.free ? `<span class="twhen">${T('бесплатно')}</span>` : '') +      // очка не стоит: вариант узла выбора
     (nowA.has(n.id) ? '' : `<span class="twhen">${esc(T('{0}-е восхождение', n.ascend))}</span>`) + '</span>').join('<span class="tarr">→</span>')
     : ('<span class="tnode big done">' + T('✓ восхождение собрано') + '</span>');
   const out = a ? (a.extra || []).length : 0;
@@ -7424,9 +7491,10 @@ const atlasOf = (v, names, id, map) => {
 };
 function atlasQuestion(v) {
   const t = v.atlas;
-  const opts = (t.offers || []).map(o => `<button class="mini${o.on ? ' on' : ''}" data-afrom="${esc(o.run)}" data-k="afrom"` +
+  const opts = (t.offers || []).map(o => `<button class="mini${o.on ? ' on' : ''}" data-afrom="${esc(o.run)}" data-k="afrom" data-next="atlasask="` +
     ` title="${esc(T('последний клик по атласу — {0}', dayTime(o.last)))}">${esc(atlasOf(v, o.names, o.run))} · ${o.nodes} ${plural(o.nodes, 'узел', 'узла', 'узлов')}</button>`);
-  opts.push(`<button class="mini${t.from === '' ? ' on' : ''}" data-afrom="" data-k="afrom" title="${esc(T('Атласа ещё не было: новая лига или первый герой в ней'))}">${T('новый')}</button>`);
+  opts.push(`<button class="mini${t.from === '' ? ' on' : ''}" data-afrom="" data-k="afrom" data-next="atlasask=" ` +
+    `title="${esc(T('Атласа ещё не было: новая лига или первый герой в ней'))}">${T('новый')}</button>`);
   return `<div class="tsubb"><div class="tsubh" title="${esc(T('Атлас общий у героев одной лиги, а лига в лог не пишется. Чей атлас продолжает этот герой?'))}">${T('Атлас уже открыт?')}</div>` +
     `<div class="tnext">${opts.join('')}</div></div>`;
 }
@@ -7538,7 +7606,7 @@ function statusLine(v) {
     : L.problem ? L.problem
       : L.found === false ? T('игра не найдена — запустите её')
         : !L.ok ? (T('лог игры не найден:') + ' ') + L.path
-          : L.error ? (T('лог не читается — ошибка программы:') + ' ') + L.error
+          : L.error ? T('лог не читается: {0}', L.error)
             : late;
   const vtext = bad || !ver.program ? '' : T('программа {0}', ver.program) + (ver.game ? ' · ' + T('игра {0}', ver.game) : '');
   const pick = live && L.pick === true && (L.problem || !L.ok)
@@ -7684,9 +7752,9 @@ function routeStrip(v) {
   if (!r.length) return '';
   const from = stripFrom == null ? stripHome(v) : Math.max(0, Math.min(stripFrom, r.length - 1));
   const to = Math.min(r.length, from + STRIP);
-  const dots = (at, tip) => `<button class="rdots" data-strip="${at}" title="${tip}">…</button>`;
+  const dots = (at, tip, me, end) => `<button class="rdots" data-strip="${at}" data-me="strip:${me}" data-next="peek=${esc(end.id)}" title="${tip}">…</button>`;
   let h = '<div class="route">';
-  if (from > 0) h += dots(Math.max(0, from - STRIP), T('Шаги раньше')) + '<span class="rarr">›</span>';
+  if (from > 0) h += dots(Math.max(0, from - STRIP), T('Шаги раньше'), 'back', r[0]) + '<span class="rarr">›</span>';
   for (let i = from; i < to; i++) {
     const s = r[i];
     // дальняя веха: между ней и предыдущим шагом в плане есть ещё не записанные зоны — многоточие тут не кнопка
@@ -7695,14 +7763,16 @@ function routeStrip(v) {
     h += `<button class="rs r-${s.state}${showId === s.id ? ' r-peek' : ''}" data-peek="${esc(s.id)}" title="${T('Посмотреть шаг')}">${esc(s.name)}</button>`;
     if (i < to - 1) h += '<span class="rarr">›</span>';
   }
-  if (to < r.length) h += '<span class="rarr">›</span>' + dots(to, T('Шаги дальше'));
+  if (to < r.length) h += '<span class="rarr">›</span>' + dots(to, T('Шаги дальше'), 'on', r[r.length - 1]);
   return h + '</div>';
 }
 
 
 // Шаг по событию наступает сам. Испытание даёт два очка Восхождения, поэтому первое восхождение —
-// первый взятый узел, второе (после испытания Хаоса) — третий, дальше пятый и седьмой.
-const ascNode = ev => ({ascend: T('первый'), ascend2: T('третий'), ascend3: T('пятый'), ascend4: T('седьмой')}[ev] || T('новый'));
+// первый взятый узел, второе (после испытания Хаоса) — третий, дальше пятый и седьмой. У восхождения с бесплатными узлами
+// (вариант узла выбора очка не стоит) счёт сдвигается, поэтому дальше первого — просто новый узел.
+const ascNode = ev => ev !== 'ascend' && (((V || {}).ascendancy || {}).nodes || []).some(n => n.free) ? T('новый')
+  : ({ascend: T('первый'), ascend2: T('третий'), ascend3: T('пятый'), ascend4: T('седьмой')}[ev] || T('новый'));
 
 // Плашка без нажатия — как у цели, которую отмечает сам лог: вид (подпись сверху), название, состояние.
 // Так выглядят точка перехода, смена фильтра и смена вещей: всё, что на шаге надо сделать,
@@ -7864,7 +7934,7 @@ function missedBlock(v) {
 // героя полосой (полная длина — 100%: что это за число, — в подсказке слова уровня). На шаге карт — «Боссы карт T<N>»:
 // сколько боссов тира какого вида и выбор карты по названию (кто её босс, видно до входа). Плашка босса по-прежнему
 // отмечает его нажатием: удары раскрывает своя строка под плашками.
-const bzOpen = new Set();      // раскрытые строки: 'g:<цель>', 'z:<босс зоны>', 't:<шаг карт>' — пока открыта страница
+const bzOpen = new Set();      // раскрытые строки: 'g:<цель>', 'z:<босс зоны>', 'zs' — складка «Боссы зоны», 't:<шаг карт>' — пока открыта страница
 const bzNum = x => Number(Math.round(x)).toLocaleString(I18N.locale || undefined);
 // название из игры без английского в скобках (как в «Крафте»); полное — в подсказке
 const bzShort = s => String(s == null ? '' : s).replace(/ \([^()]*[A-Za-z][^()]*\)(?=$|[\s,.;:»”“’」]|—|\+|→)/g, '');
@@ -8327,7 +8397,7 @@ function bzFold(id, label, x, who) {
   const head = `<summary><span class="ar">▸</span><span class="sh">${esc(label)}</span>${pics}` +
     `${bzWhoCell(who, rest)}</summary>`;
   if (!open) return `<details class="sec plan bz" data-bz="${esc(id)}">${head}</details>`;
-  const where = x.map ? T('карта «{0}» · T{1} · уровень босса {2}', x.map.name, x.map.tier, x.level)
+  const where = x.map ? bzWhere(x.map.name, x.map.tier, x.level, x.map.content)
     : T('уровень босса {0}', x.level) + (x.cond ? ' · ' + x.cond : '');
   const body = bzFightBody(where, x, d, x.shots, x.stand, x.clips, id) + bzSites(x.sites);
   return `<details class="sec plan bz" data-bz="${esc(id)}" open>${head}<div class="bz-body" style="${bzCols(d.rows)}">${body}</div></details>`;
@@ -8340,7 +8410,20 @@ function bzGoals(bosses) {
 }
 // босс зоны, где герой сейчас, которого нет среди боссов шага (карта, зона вне плана): виден, пока герой там; в списке
 // поверх игры — только на карте эндгейма (x.goal, ovRows), босса зоны кампании там нет: он читался как цель
-const bzZone = () => ((V.bz && V.bz.zone) || []).map(x => bzFold('z:' + x.key, x.map ? T('Босс карты') : T('Босс зоны'), x, x.name)).join('');
+// Боссов в зоне больше трёх (храм Атзири — 14, по одному в комнате) — одной складкой в форме «Боссы карт T<N>»: слово
+// уровня — худшего босса, счёт — по худшему удару каждого; раскрыта — те же строки. Босс карты, откуда вошли, — своей строкой
+const BZ_ZONE_ROWS = 3, BZ_WORDS = ['easy', 'fair', 'hard', 'deadly'];
+function bzZone() {
+  const list = (V.bz && V.bz.zone) || [], own = list.filter(x => !x.map), told = own.filter(x => x.danger);
+  const rows = xs => xs.map(x => bzFold('z:' + x.key, x.map ? T('Босс карты') : T('Босс зоны'), x, x.name)).join('');
+  if (own.length <= BZ_ZONE_ROWS || !told.length || !(V.bz && V.bz.hero)) return rows(list);
+  const c = {one: 0, may: 0, safe: 0}, id = 'zs', open = bzOpen.has(id);
+  told.forEach(x => { c[x.danger.c.one ? 'one' : x.danger.c.may ? 'may' : 'safe']++; });
+  const lv = BZ_WORDS[Math.max(...told.map(x => BZ_WORDS.indexOf(x.danger.lv)))];
+  return `<details class="sec plan bz" data-bz="${id}"${open ? ' open' : ''}><summary><span class="ar">▸</span><span class="sh">${esc(T('Боссы зоны'))}</span>` +
+    bzLevel(lv, bzTip(told.some(x => x.danger.chaos), false, bzPool()), c) + `<span class="bz-cnt">${bzKinds(c, told.length, {bosses: true})}</span></summary>` +
+    (open ? `<div class="bz-body">${rows(own)}</div>` : '') + '</details>' + rows(list.filter(x => x.map));
+}
 // Поле «Карта или босс» — на общем списке выбора (PICK, planner/static/pick.html). Слова автора 2026-12-03: «человек
 // может точно не помнить… перебирая варианты или проматывая список»; после сборки 92 — «когда нашел и нажимаешь еще раз
 // открывается полный список без учета введенного названия», «нет кнопки удалить все… крестик справа внутри поля»; после
@@ -8354,8 +8437,12 @@ const bzPick = new Map();      // id шага карт -> выбранная к�
 // карта подходит под запрос: каждое его слово — в названии или имени босса (на языке страницы и по-английски) или в биомах
 // одноимённых; скобки и запятые названия одноимённой («Засушливые равнины (Пустыня)») — не часть слов
 const bzHit = (r, q) => PICK.hit(PICK.words(String(q).replace(/[(),]/g, ' ')), r.map, r.mapEn, r.boss, r.bossEn, r.biomes);
-// название карты в поле: у одноимённых — с биомами в скобках, как в строке
-const bzMapName = r => r.map + (r.biomes && r.biomes.length ? ' (' + r.biomes.join(', ') + ')' : '');
+// название карты в поле: у одноимённых — с биомами в скобках, как в строке; у боссов одного контента карт (маяки ваал —
+// шесть боссов, у каждого своя строка) — с именем босса
+const bzMapName = r => r.map + (r.biomes && r.biomes.length ? ' (' + r.biomes.join(', ') + ')' : r.twin ? ' (' + r.boss + ')' : '');
+// где бой: карта — со словом «карта»; контент карты (Разлом, маяки ваал…) — своим названием
+const bzWhere = (name, tier, level, content) => (content ? name + ' · T' + tier + ' · ' + T('уровень босса {0}', level)
+  : T('карта «{0}» · T{1} · уровень босса {2}', name, tier, level));
 const bzTierData = ref => { const t = V && V.bz && V.bz.tiers && V.bz.tiers[ref]; return t ? t.danger : null; };
 const bzPicked = (d, ref) => (d && bzPick.has(ref) ? d.maps.find(r => bzMapName(r) === bzPick.get(ref)) || null : null);
 // строка карты — в списке и под полем одна и та же: уровень и состав ударов · название (у одноимённых карт — биомы
@@ -8461,11 +8548,13 @@ function bzFetch(t) {
     if (!x || !x.sig) { setTimeout(() => bzAsk.delete(t.sig), 5000); return; }
     bzFights.set(x.sig, x);
     while (bzFights.size > 3) bzFights.delete(bzFights.keys().next().value);
-    document.querySelectorAll('.bz-res[data-bzref]').forEach(res => {
-      const ref = res.dataset.bzref, tt = bzTierOf(ref);
-      if (tt && tt.sig === x.sig && bzPick.has(ref)) res.innerHTML = Q(bzFound(tt, ref));
+    HAND.free(() => {
+      document.querySelectorAll('.bz-res[data-bzref]').forEach(res => {
+        const ref = res.dataset.bzref, tt = bzTierOf(ref);
+        if (tt && tt.sig === x.sig && bzPick.has(ref)) res.innerHTML = Q(bzFound(tt, ref));
+      });
+      bzMvPaint();
     });
-    bzMvPaint();
   });
 }
 // выбор сменился: под полем — на месте, без перерисовки страницы (нажатие мышью в другом её месте не теряется)
@@ -8510,7 +8599,7 @@ function bztFetch(sig) {
     bztGot.set(x.sig, x);
     while (bztGot.size > 3) bztGot.delete(bztGot.keys().next().value);
     // на месте, без перерисовки страницы (поле «Карта или босс» в работе не теряется)
-    document.querySelectorAll('details[data-bztt]').forEach(el => { el.outerHTML = Q(bzTiers(el.dataset.bztt)); });
+    HAND.free(() => document.querySelectorAll('details[data-bztt]').forEach(el => { el.outerHTML = Q(bzTiers(el.dataset.bztt)); }));
   });
 }
 // риск следующего тира против тира шага — по «убьёт» (с одного удара); их нет ни там, ни там — по «может убить»
@@ -8727,7 +8816,7 @@ const WAY_ORDER = {one: 0, may: 1, safe: 2};
 function wayMap(d, r) {
   const rows = r.keys.flatMap(s => wayData.hits[s] || []).sort((a, b) => (WAY_ORDER[a.cls] - WAY_ORDER[b.cls]) || (b.pct - a.pct));
   const fight = {rows, m: r.m, resist: r.resist};
-  const where = T('карта «{0}» · T{1} · уровень босса {2}', r.map, d.tier, d.level);
+  const where = bzWhere(r.map, d.tier, d.level, r.content);
   return `<div class="bz-fr">${bzMapCells(r, bzTip(d.chaos, true, d.hero.pool))}</div><div class="wz-fb" style="${bzCols(rows, true)}">` +
     `${bzFightBody(where, null, fight, r.shots, r.stand, r.clips, 'w:' + bzMapName(r))}${bzSites(r.sites)}</div>`;
 }
@@ -8774,7 +8863,7 @@ function wayFetch(w) {
     if (x && x.sig) wayData = x;
     // не дошло или счёт уже другой — спросить снова со следующим состоянием (не сразу: без круга запросов)
     if (!x || x.sig !== d.sig) { wayAsk = ''; return; }
-    if (wayOpen && V && V.way) { wayDrawn = ''; wayUpdate(V); popPlace(); }
+    HAND.free(() => { if (wayOpen && V && V.way) { wayDrawn = ''; wayUpdate(V); popPlace(); } });
   });
 }
 // окно оставлено нажатием (или набором в поле): само не закроется
@@ -8854,7 +8943,7 @@ function wayUpdate(v) {
     if (left() > 0) {
       wayOpen = true;
       popOpen.way = Date.now();
-      wayTimer = setTimeout(() => { wayClose(); popPlace(); }, left() * 1000);
+      wayTimer = setTimeout(() => HAND.free(() => { if (!wayPin) { wayClose(); popPlace(); } }), left() * 1000);
     }
   }
   if (!wayOpen) return;
@@ -8911,9 +9000,9 @@ let nodeLines = null, nodeLinesAsked = false;
 function needNodeLines() {
   if (nodeLinesAsked) return;
   nodeLinesAsked = true;
-  const get = url => fetch(url).then(r => (r.ok ? r.json() : null), () => null);
+  const get = url => askData(url);
   (I18N.lang === 'en' ? get('/treestats.json') : get('/treestats.' + I18N.lang + '.json').then(d => d || get('/treestats.json')))
-    .then(d => { nodeLines = d || {}; if (!V) return; drawMap(); if (OV) ovRender(V); else if (ptsOpen) ptsUpdate(V); })
+    .then(d => { nodeLines = d || {}; HAND.free(() => { if (!V) return; drawMap(); if (OV) ovRender(V); else if (ptsOpen) ptsUpdate(V); }); })
     .catch(() => { nodeLines = {}; });
 }
 // То же для узлов атласа, но запись — {text: [строки], opts: [варианты узла с выбором]}: для подсказок карты атласа. Файл
@@ -8922,9 +9011,9 @@ let atlasLines = null, atlasLinesAsked = false;
 function needAtlasLines() {
   if (atlasLinesAsked) return;
   atlasLinesAsked = true;
-  const get = url => fetch(url).then(r => (r.ok ? r.json() : null), () => null);
+  const get = url => askData(url);
   get('/atlasstats.' + I18N.lang + '.json').then(d => d || get('/atlasstats.json'))
-    .then(d => { atlasLines = d || {}; if (V) drawMap(); })
+    .then(d => { atlasLines = d || {}; HAND.free(() => { if (V) drawMap(); }); })
     .catch(() => { atlasLines = {}; });
 }
 function ptsClose() {
@@ -9016,7 +9105,7 @@ function ptsUpdate(v) {
     if (!took.length) { ptsClose(); return; }
     if (ptsDoneAt === null) {
       ptsDoneAt = Date.now();
-      if (!ptsPin) ptsTimer = setTimeout(() => { ptsClose(); popPlace(); }, PTS_CHECK_SECONDS * 1000);
+      if (!ptsPin) ptsTimer = setTimeout(() => HAND.free(() => { if (!ptsPin) { ptsClose(); popPlace(); } }), PTS_CHECK_SECONDS * 1000);
     }
   } else if (ptsDoneAt !== null) {
     // очко вернули (узел сняли) — снова есть что брать: окно опять ждёт, пока очки не потратят
@@ -9150,13 +9239,15 @@ function cmpWorn(cp, a) {
   const [html, cls] = cxWorn(cp, a, {slot: true, into: cxInto(cp, a)});
   return [html, 'cx ' + cls];
 }
-// кнопка переноса надетого: «Надеть второй такой же в Кольцо 1» / «Надеть в Оружие» — у окна и карточки слота
+// кнопка переноса надетого: «Надеть второй такой же в Кольцо 1» / «Надеть в Оружие» — у окна и карточки слота; под ней —
+// «вместо …»: предмет той руки «Надеть» снимет (у пустого места строки нет)
 function cxInto(cp, a) {
   const wk = keyOf('wear'), key = a.into && a.into === cp.pick && wk;
-  return !a.into ? '' : a.intoKind === 'twin'
+  const ra = (cp.rows.find(r => r.row === a.into) || {}).answer || {};
+  return !a.into ? '' : (a.intoKind === 'twin'
     ? `<div class="cma"><button class="mini cps" data-wear="${esc(a.into)}">${esc(T('Надеть второй такой же в {0}', a.intoName || ''))}</button></div>`
     : `<div class="cma"><button class="cpb" data-wear="${esc(a.into)}"${key ? ' data-k="wear"' : ''}>` +
-      `${key ? `<kbd class="kk">${esc(wk)}</kbd>` : ''}${esc(T('Надеть в {0}', a.intoName || ''))}</button></div>`;
+      `${key ? `<kbd class="kk">${esc(wk)}</kbd>` : ''}${esc(T('Надеть в {0}', a.intoName || ''))}</button></div>`) + cxVs(ra.vs) + cxGoes(ra);
 }
 function cmpUpdate(v) {
   const box = $('#cmp');
@@ -9178,7 +9269,10 @@ function cmpUpdate(v) {
     } else if (cur && a && a.kind !== 'unknown') {
       [html, cls] = a.mode === 'worn' ? cmpWorn(cp, a) : cmpFound(cp, cur, a);
     } else if (cur) {
-      html = copyTop(cp, cur, true) + wearLine(cur) +
+      // ответа нет, а «Надеть» есть: о том, что она снимет, сказано и здесь (неопознанный предмет в память не идёт — никого
+      // не сменит); в карточке места прежний предмет стоит рядом сам
+      const swap = cur.keep && cur.verdict !== 'worn';
+      html = copyTop(cp, cur, true) + (swap ? cxVs((cur.answer || {}).vs) : '') + wearLine(cur) + goesLine(cur) + (swap ? anointLine(cp, cur) : '') +
         (cur.st ? `<div class="plist cmp">${cmpLines(cur.st)}${bzCmp(cur)}</div>` : '') + craftLine(cur);
       cls = 'v-' + cur.verdict + (wearStop(cur) ? ' w-' + cur.wear.state : '');
     } else {
@@ -9187,14 +9281,14 @@ function cmpUpdate(v) {
         `<span class="cpnote">${esc(cp.note || '')}</span></span></div>` + passLine(cp);
       cls = 'v-unknown';
     }
-    html = shutBtn('data-copydrop data-k="copydrop"', T('Убрать сравнение')) + html;
+    html = shutBtn('data-copydrop data-k="copydrop" data-me="shut:cmp"', T('Убрать сравнение')) + html;
     until = cp.until || 0;
     life = COPY_BAR_SECONDS;
   } else if (!cp && w && cmpShown !== null && w.at >= cmpShown && now - w.at < WORE_POP_SECONDS && 'w' + w.at !== cmpGone) {
     // «Надеть» — кнопкой или клавишей в игре: окно ещё немного говорит, что запомнено
     key = 'w' + w.at;
     cmpAt = cmpShown;
-    html = shutBtn('data-cmpclose', T('Закрыть')) +
+    html = shutBtn('data-cmpclose data-me="shut:cmp"', T('Закрыть')) +
       `<div class="cph wore"><span class="cpv">${w.jewel ? T('ВСТАВЛЕНО') : VERDICT.worn}</span><span class="cpn">${esc(w.name || T('предмет из буфера'))}</span></div>`;
     cls = 'v-better';
     until = w.at + WORE_POP_SECONDS;
@@ -9207,7 +9301,7 @@ function cmpUpdate(v) {
     cmpDrawn = '';
     popOpen.cmp = Date.now();
     clearTimeout(cmpTimer);
-    cmpTimer = key[0] === 'w' ? setTimeout(() => { if (V) { cmpUpdate(V); popPlace(); } }, (until - now) * 1000 + 50) : null;
+    cmpTimer = key[0] === 'w' ? setTimeout(() => HAND.free(() => { if (V) { cmpUpdate(V); popPlace(); } }), (until - now) * 1000 + 50) : null;
   }
   html += '<div class="wyb"><i></i></div>';
   box.className = cls;
@@ -9900,9 +9994,10 @@ if (OV) {
 function render() {
   const v = V;
   if (!v) return;
-  if (OV) { ovRender(v); return; }
-  if (lvFocused()) { renderLate = true; return; }
-  renderLate = false;
+  if (OV) { ovRender(v); return; }       // у окон поверх игры своей мыши нет: нажимает программа (ovClick) — ждать нечего
+  if (HAND.busy(redraw)) return;
+  if (KEYED.busy(redraw)) return;        // уровень камня выбирают клавишами: страница ждёт, пока они стихнут
+  CURSOR.before();
   // вкладка называется именем плана: «HC SSF · DoV — PoE2 Runbook» (в самом названии плана бывает « · »)
   const tabName = (v.planTitle ? v.planTitle + ' — ' : '') + TOOL;
   if (document.title !== tabName) document.title = tabName;
@@ -9980,13 +10075,16 @@ function render() {
   const arriving = !peek && pend && pendOff !== v.pending.at ? pend : null;
   const shown = peek ? (v.cards || []).find(c => c.id === peek) : arriving;
   showId = shown ? shown.id : null;
-  const goBtn = pend ? `<button class="mini go" data-move="${esc(pend.id)}" data-k="move">${T('Сменить шаг ·')} <span id="t-pend"></span></button>` : '';
+  // куда курсору (CURSOR), когда кнопки не станет: шаг в полоске, а не «Шаг пройден», который встанет на её место
+  const home = v.step ? ` data-next="peek=${esc(v.step.id)}"` : '';
+  const goBtn = pend ? `<button class="mini go" data-move="${esc(pend.id)}" data-k="move" data-me="go" data-of="${esc(pend.id)}" ` +
+    `data-next="peek=${esc(pend.id)}">${T('Сменить шаг ·')} <span id="t-pend"></span></button>` : '';
   // та же кнопка под карточкой, когда карточка новой карты убрана или смотрят другой шаг
   const pendLine = !v.pending ? ''
     : `<p class="sub pend">${T('Вы на карте «{0}»', esc(pend ? pend.name : v.pending.name))} ${goBtn || (T('шаг сменится через') + ' <span id="t-pend"></span>')}` +
-      `${pend ? (' <button class="mini" data-pendoff="show">' + T('показать её') + '</button>') : ''}</p>`;
+      `${pend ? (' <button class="mini" data-pendoff="show" data-me="pend">' + T('показать её') + '</button>') : ''}</p>`;
   h += `<div class="panel" id="s-route"><div class="ptitle"><span>${T('Маршрут')}` +
-    `${stripFrom != null ? `<button class="mini" data-strip="">${T('к текущему')}</button>` : ''}</span>` +
+    `${stripFrom != null ? `<button class="mini" data-strip="" data-me="strip:home"${home}>${T('к текущему')}</button>` : ''}</span>` +
     `<span>${v.pos != null ? (T('шаг') + ' ') + (v.pos + 1) + (' ' + T('из') + ' ') + v.route.length : ''}</span></div>`;
   h += routeStrip(v);
 
@@ -9995,14 +10093,15 @@ function render() {
     // игрок уже стоит на этой карте. Рамка сплошная, цвета акцента, — в отличие от просмотра чужого шага.
     h += `<div class="pstep peeking here"><div class="sthead"><span><span class="stpre">${T('Вы на карте')}</span>` +
       `<span class="stname">${esc(shown.name)}</span></span><span class="stmeta">${goBtn} ` +
-      `<button class="mini" data-pendoff="hide">${T('к текущему')}</button></span></div>` +
+      `<button class="mini" data-pendoff="hide" data-me="pend">${T('к текущему')}</button></span></div>` +
       `${stepBody(Object.assign({}, shown, {state: 'current'}), false)}</div>`;
     h += lateBlock(v) + missedBlock(v);
   } else if (shown) {
     h += `<div class="pstep peeking"><div class="sthead"><span><span class="stpre">${T('Просмотр шага')}</span>` +
       `<span class="stname">${esc(shown.name)}</span></span><span class="stmeta">` +
-      `<button class="mini" data-peek="">${T('к текущему')}</button> ` +
-      `<button class="mini" data-move="${esc(shown.id)}" data-k="move" title="${T('Если страница ошиблась с шагом')}">${T('сделать текущим')}</button>` +
+      `<button class="mini" data-peek="" data-me="peek"${home}>${T('к текущему')}</button> ` +
+      `<button class="mini" data-move="${esc(shown.id)}" data-k="move" data-me="make" data-next="peek=${esc(shown.id)}" ` +
+        `title="${T('Если страница ошиблась с шагом')}">${T('сделать текущим')}</button>` +
       `</span></div>${stepBody(shown, true)}${pendLine}</div>`;
     h += lateBlock(v) + missedBlock(v);
   } else if (s && !v.beyond) {
@@ -10034,7 +10133,8 @@ function render() {
     else if (stepAllId !== s.id) { stepAllId = s.id; stepAllAt = Date.now(); }
     const glow = all ? ` style="animation-delay:-${Date.now() - stepAllAt}ms"` : '';
     const doneBtn = nxt ? `<span class="stmeta${fresh < NX_FADE ? ' fresh' : ''}"${fresh < NX_FADE ? ` style="animation-delay:-${fresh}ms"` : ''}>` +
-      `<button class="mini go nx${all ? ' all' : ''}" data-move="${esc(nxt.id)}" data-k="move"${glow} ` +
+      `<button class="mini go nx${all ? ' all' : ''}" data-move="${esc(nxt.id)}" data-k="move" data-me="nx" data-of="${esc(nxt.id)}" ` +
+        `data-next="peek=${esc(nxt.id)}"${glow} ` +
       `title="${esc(nxtTip)}"><span class="nxb" aria-hidden="true"></span>${T('Шаг пройден')}` +
       `<span class="nxn"> → ${esc(nxt.name)}</span></button></span>` : '';
     h += `<div class="pstep"><div class="sthead"><span class="stname">${esc(s.name)}</span>${doneBtn}</div>`;
@@ -10084,9 +10184,8 @@ function render() {
   h += `<p class="foot">${esc(v.planTitle)}</p>`;
   // поле выбора (список карт блока боссов): страница перерисовывается на каждой строке лога — поле встаёт на место
   // с набранным, курсором и открытым списком
-  const pk = PICK.keep();
+  const pk = PICK.keep(), typing = iskTyping();
   $('#app').innerHTML = Q(h);
-  PICK.back(pk);
   bzMvPaint();  // выбранный удар боя — его петля в новом кадре, с того же места
   CTX.data = {plans: v.plans, heroes: v.runs};
   $('#hbar').innerHTML = Q(appBar() + `<div class="in">${sectionNav()}</div>`);
@@ -10094,6 +10193,7 @@ function render() {
   headPad();
   navSpy();
   tick();
+  PICK.back(pk);  // после часов: пока их плитки пусты, поле стоит выше, и браузер вёл бы страницу за ним
   wayUpdate(v);
   ptsUpdate(v);
   cmpUpdate(v);
@@ -10101,7 +10201,7 @@ function render() {
   popPlace();
   tilePop(v);  // окно плитки времени, над которой стоит курсор, — с новыми числами
   drawMap();   // карта дерева рисуется в уже вставленный блок: ей нужна его ширина
-  iskFocus();  // поле выбора камня поддержки у умения не из плана — с курсором, как было
+  iskFocus(typing);  // поле выбора камня поддержки у умения не из плана — с курсором, если он в нём был
 }
 
 function tick() {
@@ -10134,6 +10234,8 @@ function busySel(el) {
 function busyApply() {
   for (const p of PEND.values()) if (p.sel) document.querySelectorAll(p.sel).forEach(e => e.classList.add('busy'));
 }
+// страница, которая ждала, пока отпустят кнопку мыши (HAND): нажатия, что ещё без ответа, остаются на ней «нажатыми»
+const redraw = () => { render(); busyApply(); };
 function busyDone(key, p) {
   if (PEND.get(key) !== p) return;
   PEND.delete(key);
@@ -10142,7 +10244,8 @@ function busyDone(key, p) {
 }
 function send(body, el) {
   const key = el.dataset.k || JSON.stringify(body), now = Date.now();
-  if (lock[key] && now - lock[key] < 700) return;
+  if (el.tagName !== 'SELECT' && lock[key] && now - lock[key] < 700) return;       // выбор в списке — не двойное нажатие
+  CURSOR.sent(el);
   lock[key] = now;
   const p = {el, sel: busySel(el), back: false};
   PEND.set(key, p);
@@ -10277,7 +10380,7 @@ document.addEventListener('click', e => {
   // строка выдачи вставляет камень, нажатие на вставленный камень — «вынул»
   const iskA = e.target.closest('[data-sockadd]');
   if (iskA) {
-    iskPick = {skill: iskA.dataset.sockadd, q: '', hi: 0};
+    iskPick = {skill: iskA.dataset.sockadd, q: '', hi: 0, fresh: true};
     if (!SUPPORTS) {
       fetch(langUrl('/api/supports')).then(r => r.json()).then(d => { SUPPORTS = d.supports || []; render(); }).catch(() => { SUPPORTS = []; render(); });
     }
@@ -10402,8 +10505,8 @@ document.addEventListener('click', e => {
 // Уровень камня выбран в списке: лесенка встаёт на эту ступень одним запросом, отметки выше снимаются. Стартовый уровень
 // камня приходит вместе с камнем — отметки у него нет, поэтому «до него» значит «снять все». «нет» у взятого умения снимает
 // и сам камень; уровень у невзятого заодно его берёт. Камень умения в гнезде мета-умения — свой уровень (gemLevel: лог
-// его не пишет — говорит игрок; предел уровня врагов, core.cap_rows). После выбора фокус уходит — отложенная перерисовка
-// случается.
+// его не пишет — говорит игрок; предел уровня врагов, core.cap_rows). После выбора мышью фокус из списка уходит; выбирают
+// клавишами — остаётся (CURSOR), а выбор приходит сюда один раз, когда клавиши стихли (KEYED).
 document.addEventListener('change', e => {
   const s = e.target.closest && e.target.closest('select.lvs');
   if (!s) return;
@@ -10416,10 +10519,7 @@ document.addEventListener('change', e => {
     if (s.value && d.take) body.take = {goal: d.take, status: Number(d.takeStatus)};
     send({set: body}, s);
   }
-  s.blur();
-});
-document.addEventListener('focusout', e => {
-  if (renderLate && e.target.matches && e.target.matches('select.lvs')) setTimeout(() => { if (renderLate && !lvFocused()) render(); }, 0);
+  if (!CURSOR.keys) s.blur();
 });
 // Карту дерева таскают мышью: окно сдвигается и перестаёт само следовать за следующими узлами
 // (вернуть — кнопкой «к следующим»). При движении перерисовывается только карта, не вся страница.

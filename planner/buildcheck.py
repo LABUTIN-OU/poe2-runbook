@@ -8,7 +8,8 @@
 несохранёнными правками): так автор видит, что не так, ещё до записи. Замечание — {kind, level, text,
 detail?, tab?, goal?, step?, what?, where?}:
 
-  kind   — о чём оно: plan — план записан не так (то, что помешает его сохранить или прочитать);
+  kind   — о чём оно: plan — план записан не так (то, что помешает его сохранить или прочитать; камни поддержки одной
+           категории сразу в двух гнёздах умения — support_findings);
            route — шаг маршрута, который не наступит сам (зона повторяется в соседних шагах);
            hero — класс и вознесение; tree — дерево; attr — не хватает атрибута камню или вещи (attrneed);
            game — шаг цели раньше, чем игра вообще может это дать (камень нужного уровня, база ещё не падают;
@@ -33,8 +34,11 @@ detail?, tab?, goal?, step?, what?, where?}:
 Чего здесь нет: забега. Проверяется план — то, что автор написал, а не то, что надето на герое сейчас
 (это дело страницы маршрута: wearcheck).
 """
+import re
+
 import ascendancy
 import attrneed
+import basepick
 import buildstage
 import coins
 import core
@@ -51,11 +55,12 @@ import treeplan
 from i18n import tr
 
 MAX_SHOWN = 6       # сколько названий перечислять в одном замечании
+RE_RANK = re.compile(r' [IVX]+$')      # ступень камня поддержки в английском имени: «Chain II»
 
 
 def _list(names):
     names = list(names)
-    return ', '.join('«%s»' % n for n in names[:MAX_SHOWN]) + (tr(' и ещё %d') % (len(names) - MAX_SHOWN) if len(names) > MAX_SHOWN else '')
+    return i18n.quoted(names[:MAX_SHOWN]) + (tr(' и ещё %d') % (len(names) - MAX_SHOWN) if len(names) > MAX_SHOWN else '')
 
 
 def _step_words(g, name):
@@ -94,7 +99,7 @@ def tree_findings(plan, tree_lines, geo, atlas=None, cat=None):
     """Дерево героя: растёт ли каждая версия, названная этапом, от старта класса билда; узлы
     «Характеристика» без назначенного атрибута; узлы, которые расчёт атрибутов не понимает (название узла и его строка —
     на языке страницы: attrneed.tree_gives; cat — каталог, по нему узел назван по-русски); версии,
-    которые не назвал ни один этап; этап без дерева. Атлас (atlas — его данные, treeplan.load_geo): узлы с выбором
+    которые не назвал ни один этап; этап без дерева; узлы, которых в игре нет (lost версии — oldnodes.real). Атлас (atlas — его данные, treeplan.load_geo): узлы с выбором
     без выбранного варианта в версии, которую назвал этап, — несделанный выбор. tab замечания о версии —
     «tree:<tree или atlas>:<id версии>»: страница откроет вкладку «Дерево» на этой версии."""
     classes = (geo or {}).get('classes') or {}
@@ -125,6 +130,10 @@ def tree_findings(plan, tree_lines, geo, atlas=None, cat=None):
                         'text': tr('Версию дерева «%s» не назвал ни один этап — она нигде не действует') % name})
             continue
         nodes = ph.get('nodes') or []
+        gone = (ph.get('lost') or {}).get('gone')
+        if gone:
+            out.append({'kind': 'tree', 'level': 'bad', 'tab': 'tree:tree:' + ph['id'],
+                        'text': tr('Дерево «%s»: узлов, которых нет в игре, — %d') % (name, gone)})
         start = attrneed.class_start(nodes, geo)
         if want and nodes and start != want:
             out.append({'kind': 'tree', 'level': 'bad', 'tab': 'tree:tree:' + ph['id'],
@@ -146,6 +155,10 @@ def tree_findings(plan, tree_lines, geo, atlas=None, cat=None):
             out.append({'kind': 'tree', 'level': 'note', 'tab': 'stages',
                         'text': tr('Версию атласа «%s» не назвал ни один этап — она нигде не действует') % name})
             continue
+        gone = (ph.get('lost') or {}).get('gone')
+        if gone:
+            out.append({'kind': 'tree', 'level': 'bad', 'tab': 'tree:atlas:' + ph['id'],
+                        'text': tr('Атлас «%s»: узлов, которых нет в игре, — %d') % (name, gone)})
         # узел с выбором без варианта: что брать, план не говорит (на вкладке «Дерево» — «узлов без выбранного варианта»)
         blank = sum(1 for n in ph.get('nodes') or () if isinstance(n, dict) and kinds.get(n.get('id')) == treeplan.CHOICE
                     and not n.get('opt'))
@@ -305,7 +318,9 @@ def game_findings(cat, plan, zones=None):
             key, words = skill_table(sk)
             what, zone = words % int(g['title']), gem_zone(uncut.get(key), int(g['title']))
         elif g.get('slot') and not g.get('part') and core.is_int(g.get('opens')) and g['opens'] > 1:
-            what, zone = tr('эта база'), g['opens']
+            # сделанная рунами сама не падает: раньше времени не найти базу, из которой её куют
+            base = gamedata.item_base(cat, g.get('title')) or gamedata.english(g.get('title'))
+            what, zone = tr('база для рунной ковки') if basepick.made({'name': base}) else tr('эта база'), g['opens']
         if what is None or zone is None:
             continue
         k = first(zone)
@@ -501,12 +516,14 @@ def item_skill_findings(cat, plan):
 
 def ascendancy_findings(cat, plan):
     """Восхождение (ascendancy.py). Версия — порядок, в каком узлы берут: первые два — на первом восхождении плана,
-    следующие два — на втором; поэтому узлов в ней не больше, чем очков восхождения в игре всего (ascPoints × 4).
+    следующие два — на втором; поэтому узлов в ней не больше, чем очков восхождения в игре всего (ascPoints × 4); узлы,
+    которые очка не стоят (ascFree), в этот счёт не идут.
     Этап, у которого есть шаг после шага первого восхождения плана, версию восхождения называет (у билда версии есть,
     этапы нового вида — с чистого листа): не назвал — несделанный выбор. Этап, который кончается самим шагом восхождения,
     не называет: узлы берут в конце этого шага, их называет следующий этап. Умение, которое даёт узел (fromNode —
     ascendancy.mark), идёт за узлом: шаги «Надеть» и «Снять» у него — от узла (granted.py: пометка given); узла план не
-    берёт вовсе — замечание. Версии есть, а восхождение героя не названо — тоже замечание."""
+    берёт вовсе — замечание. Версии есть, а восхождение героя не названо — тоже замечание. Узлы, которых герой не возьмёт (lost
+    версии — oldnodes.real), — сколько их и почему."""
     phases = [ph for ph in (plan.get('ascendancy') or {}).get('phases') or [] if isinstance(ph, dict) and ph.get('id')]
     skills = [g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('kind') == 'skill' and g.get('fromNode')]
     if not phases and not skills:
@@ -517,9 +534,14 @@ def ascendancy_findings(cat, plan):
     if phases and not (plan.get('hero') or {}).get('ascendancy'):
         out.append({'kind': 'asc', 'level': 'bad', 'tab': 'build',
                     'text': tr('Версии восхождения есть, а восхождение героя не названо')})
-    top = each * core.ASCENSIONS
+    top, free = each * core.ASCENSIONS, set(plan.get('ascFree') or ())
     for ph in phases:
-        cnt = len([n for n in ph.get('nodes') or [] if isinstance(n, dict)])
+        lost, name = ph.get('lost') or {}, ph.get('name') or ph['id']
+        for text, n in ((tr('Восхождение «%s»: узлов другого восхождения — %d'), lost.get('alien')),
+                        (tr('Восхождение «%s»: узлов, которых нет в игре, — %d'), lost.get('gone'))):
+            if n:
+                out.append({'kind': 'asc', 'level': 'bad', 'tab': 'tree:ascendancy:' + ph['id'], 'text': text % (name, n)})
+        cnt = len([n for n in ph.get('nodes') or [] if isinstance(n, dict) and n.get('id') not in free])
         if cnt > top:
             out.append({'kind': 'asc', 'level': 'bad', 'tab': 'tree:ascendancy:' + ph['id'],
                         'text': tr('Восхождение «%s»: узлов %d, а очков восхождения в игре всего %d — по %d за каждое из %d')
@@ -575,6 +597,62 @@ def name_findings(cat, plan):
     return out
 
 
+def support_findings(cat, plan):
+    """Камни поддержки одной категории сразу в двух гнёздах одного умения: второй игра не вставит
+    (ItemDescriptionSupportSkillGem, ItemErrorSupportGemFamilyLimitReached). Категорий игры (SupportGems.Family) в каталоге
+    нет — узнаём то, что видно по имени: один и тот же камень и ступени одного камня («Цепь I» и «Цепь II»), они всегда одной
+    категории.
+
+    Судим только о невозможном — о том, чего план ждёт в обоих гнёздах разом. Камни одного гнезда сменяют друг друга в
+    порядке плана: камень стоит со своего «Вставить» до «Вставить» следующего; камень без срока, за которым записан следующий
+    без срока, к приходу такого же в другое гнездо может быть уже вынут — о нём молчим. На шаге «Снять» и на шаге следующего
+    камня гнездо уже свободно от прежнего: переставить камень из гнезда в гнездо можно на одном шаге."""
+    known = {g.get('name') for g in ((cat or {}).get('gems') or {}).values() if isinstance(g, dict) and g.get('type') == 'support'}
+    steps = [s for s in plan.get('steps') or [] if isinstance(s, dict) and s.get('id')]
+    idx = slotwear.step_index(steps)
+    goals = [g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')]
+    skills = {g['id']: g for g in goals if g.get('kind') == 'skill'}
+    sockets = {}                        # умение -> его гнёзда по порядку плана, как их нумерует редактор: {гнездо: [камни]}
+    for g in ladders.order(goals, steps) if known else ():
+        if g.get('kind') == 'support' and g.get('for') in skills:
+            sockets.setdefault(g['for'], {}).setdefault(g.get('part') or '#' + g['id'], []).append(g)
+
+    def until(g, end):
+        return min(end, idx[g['until']] - 1) if g.get('until') in idx else end
+
+    def stands(chain, end):
+        # (камень, категория, с какого шага, по какой) — когда он в гнезде наверняка; без срока — к концу своего времени
+        for g, after in zip(chain, chain[1:] + [None]):
+            name, lo, hi = gamedata.english(g.get('title')), idx.get(g.get('need')), until(g, end)
+            if after is not None:
+                hi = min(hi, idx[after['need']] - 1 if after.get('need') in idx else -1 if lo is None else lo)
+            lo = hi if lo is None else lo
+            if 0 <= lo <= hi and name in known and not g.get('skillGem'):
+                yield g, RE_RANK.sub('', name), lo, hi
+    out = []
+    for sid, chains in sockets.items():
+        end = until(skills[sid], max(len(steps) - 1, 0))
+        seen = []                       # что уже стоит в гнёздах раньше этого
+        for n, chain in enumerate(chains.values(), 1):
+            mine = list(stands(chain, end))
+            for g, cat_name, lo, hi in mine:
+                hit = next(((m, was, max(lo, a), min(hi, b)) for m, was, same, a, b in seen
+                            if same == cat_name and max(lo, a) <= min(hi, b)), None)
+                if hit is None:
+                    continue
+                m, was, a, b = hit
+                found = {'kind': 'plan', 'level': 'bad', 'tab': 'gems', 'goal': g['id'],
+                         'what': i18n.join(' → ', [str(g['title']), str(skills[sid].get('title') or sid)]),
+                         'text': tr('Камень поддержки этой категории в умении уже есть — «{0}» в гнезде {1}: второй игра вставить не даст'
+                                    ).format(str(was['title']), m)}
+                if b < end:             # не до конца умения: на каких шагах камни стоят вместе
+                    name = [s.get('name') or s['id'] for s in steps[a:b + 1]]
+                    found['where'] = tr('шаг «%s»') % name[0] if a == b else tr('шаги «%s» — «%s»') % (name[0], name[-1])
+                out.append(found)
+            seen += [(n, g, name, lo, hi) for g, name, lo, hi in mine]
+    return out
+
+
 def _goal_classes(cat, g, classes):
     """Классы, которые цель-предмет слота допускает: «любое» — классы её периода; названная база, семейство баз или
     группа игры («Скипетры (Sceptre)») — классы этих баз среди классов периода (gamedata.named_bases); название, какого
@@ -588,7 +666,7 @@ def _goal_classes(cat, g, classes):
     return out or list(classes)
 
 
-def hand_findings(cat, plan, tree_lines=None):
+def hand_findings(cat, plan, tree_lines=None, geo=None):
     """Руки в плане — только то, чего в игре не надеть (проверка судит лишь невозможное; их решение 2026-12-02):
       - периоды основной и второй руки идут в одно время, а ни один класс второй руки не встаёт ни при одном классе
         основной — в эти шаги вторая рука не наденется вовсе: «Оружие [Самострелы] и Вторая рука [Щиты] вместе не
@@ -614,6 +692,7 @@ def hand_findings(cat, plan, tree_lines=None):
     if main not in slot or off not in slot:
         return []
     nodes_of = hands.exception_nodes(cat, tree_lines)
+    node_words = hands.node_words(cat, geo, nodes_of, treeplan.face(geo, plan.get('hero')))
     name = {s['id']: s.get('name') or s['id'] for s in steps if isinstance(s, dict) and s.get('id')}
     order = sorted(idx, key=idx.get)
     word = lambda c: herostats.class_word(cat, c)        # noqa: E731
@@ -631,7 +710,7 @@ def hand_findings(cat, plan, tree_lines=None):
                 taken.update(n.get('id') for n in ph.get('nodes') or () if isinstance(n, dict))
         on = frozenset(eid for eid, ids in nodes_of.items() if taken & set(ids))
         if on not in made:
-            made[on] = hands.Rules(cat, roles, set(on))
+            made[on] = hands.Rules(cat, roles, set(on), node_words)
         return made[on]
 
     def span(p):
@@ -879,7 +958,7 @@ def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=No
         f['level'] = 'bad'
         f['where'] = (tr('с этапа «%s»') % f['later']) if f.get('later') else _step_words(by_id.get(f['goal']), f['stepName'])
     out += short
-    out += hand_findings(cat, plan, tree_lines)
+    out += hand_findings(cat, plan, tree_lines, geo)
     out += flask_findings(cat, plan)
     out += coin_findings(cat, plan, zones)
     out += item_skill_findings(cat, plan)
@@ -888,6 +967,7 @@ def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=No
     out += ascension_findings(cat, plan, zones)
     out += stat_findings(cat, plan, lang, zones)
     out += name_findings(cat, plan)
+    out += support_findings(cat, plan)
     if unknown:
         out.append({'kind': 'data', 'level': 'note', 'tab': 'gems',
                     'text': tr('Нет данных о требованиях камней: %s — их атрибуты не проверены') % _list(u['what'] for u in unknown)})

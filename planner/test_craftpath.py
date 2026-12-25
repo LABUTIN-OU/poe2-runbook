@@ -334,6 +334,59 @@ class MemoryTest(PathCase):
         self.assertTrue(all(k[0] == sig for k in craftpath._STEP))
         self.assertGreaterEqual(len(craftpath._STEP), mine)
 
+    def test_a_spent_desk_gives_its_memory_back_in_parts(self):
+        """release: Desk прошлого состояния отдаёт растущие памяти — свои, своего ядра и ядра копии с мерой окна — частями, между
+        ними pause. Она прервала — остальное уходит в другой раз. Это кэши: ответ после них тот же."""
+        class Stop(Exception):
+            pass
+        with self.app.cond:
+            self.app.view('ru')
+            kw = dict(self.app._desk_kw['ru'], icons=set(), grow={})
+            d = craftdesk.Desk(*self.app._desk_args['ru'], lang='ru', **kw)
+        key, _worn, _bar, white = self.slot(d.core, 'helmet')
+        found = d.as_found(dict({k: d.window[k] for k in ('plan', 'worn', 'extra', 'limits')}, slot='helmet', key=key, base=None, sig='мера'))
+
+        def answers():
+            craftdesk._CHEAP.clear()
+            return [{k: x.plain_word('helmet', key, white)[k] for k in ('kind', 'p')} for x in (d, found)]
+
+        def held():
+            own = [getattr(d, n) for n in craftpath.DESK_MEMO]
+            return [len(m) for m in own + [getattr(x.core, n) for x in (d, found) for n in ('_gain', '_tot', '_sure', '_vs', '_clear')]]
+        want, had, calls, drain = answers(), sum(held()), [], craftpath.DRAIN
+        self.assertGreater(min(sum(held()[6:11]), sum(held()[11:]), sum(held()[:6])), 64)
+
+        def pause():
+            calls.append(sum(held()))
+            if len(calls) == 2:
+                raise Stop
+        craftpath.DRAIN = 0.0                   # часть — 64 записи
+        try:
+            with self.assertRaises(Stop):
+                craftpath.release(d, pause)
+            self.assertTrue(had > calls[0] > calls[1] > 0, (had, calls))
+            craftpath.release(d, lambda: calls.append(sum(held())))
+        finally:
+            craftpath.DRAIN = drain
+        self.assertGreater(len(calls), 3)
+        self.assertEqual(sum(held()), 0)
+        self.assertEqual(answers(), want)
+
+    def test_purge_keeps_the_other_measures_of_the_same_state(self):
+        """Подпись меры окна (Desk.as_found) — пара: подпись состояния и подпись меры. Решения всех мер одного состояния живут вместе,
+        решения прежнего состояния уходят, какой бы мерой их ни приняли."""
+        self.addCleanup(craftpath._STEP.clear)
+        self.addCleanup(craftpath._NOW.update, sig=craftpath._NOW['sig'])
+        craftpath._STEP.clear()
+        craftpath._STEP.update({('a', 'helmet'): 1, (('a', 'мера 1'), 'helmet'): 2, (('a', 'мера 2'), 'helmet'): 3,
+                                ('b', 'helmet'): 4, (('b', 'мера 1'), 'helmet'): 5})
+        craftpath._NOW['sig'] = 'b'
+        craftpath._purge(('a', 'мера 1'))
+        self.assertEqual(sorted(craftpath._STEP.values()), [1, 2, 3])
+        craftpath._purge('a')
+        craftpath._purge(('a', 'мера 2'))
+        self.assertEqual(sorted(craftpath._STEP.values()), [1, 2, 3])
+
     def test_step_limit(self):
         """Записей памяти решений больше STEP_MAX — очистка перед записью: и у шага ядра, и у решения окна."""
         core = self.core()
@@ -500,6 +553,54 @@ class TickTest(PathCase):
             craftpath.chance(core, 'helmet', key, white, bar)
             self.assertFalse(gc.isenabled())
         finally:
+            (gc.enable if on else gc.disable)()
+
+    def test_the_words_of_the_warm_up_share_the_pause(self):
+        """quiet — та же граница у слов прогрева (App._warm_run): внутри сборщик выключен и после вложенного счёта пути, снаружи
+        — как был, и после сбоя тоже."""
+        core = self.core()
+        key, _worn, bar, white = self.slot(core, 'helmet')
+        on = gc.isenabled()
+        try:
+            for was in (True, False):
+                (gc.enable if was else gc.disable)()
+                with craftpath.quiet():
+                    self.assertEqual((gc.isenabled(), craftpath.busy()), (False, True))
+                    craftpath.chance(core, 'helmet', key, white, bar)
+                    self.assertFalse(gc.isenabled())
+                self.assertEqual((gc.isenabled(), craftpath.busy()), (was, False))
+                with self.assertRaises(ValueError), craftpath.quiet():
+                    raise ValueError
+                self.assertEqual((gc.isenabled(), craftpath.busy()), (was, False))
+        finally:
+            (gc.enable if on else gc.disable)()
+
+    def test_the_debt_of_the_pause_is_paid_when_asked(self):
+        """debt — много ли молодых объектов оставили счёты без сборок, tidy — полная уборка, и долга нет. Мало объектов или
+        сборщик выключен (идёт счёт) — ничего."""
+        on, runs = gc.isenabled(), []
+
+        def seen(phase, info):
+            if phase == 'start':
+                runs.append(info['generation'])
+        gc.callbacks.append(seen)
+        try:
+            gc.enable()
+            gc.collect()
+            self.assertFalse(craftpath.debt())
+            with craftpath.quiet():
+                young = [[n] for n in range(craftpath.DEBT + 1000)]
+                del runs[:]
+                self.assertFalse(craftpath.debt())
+                craftpath.tidy()
+                self.assertEqual(runs, [])
+            self.assertTrue(craftpath.debt())
+            craftpath.tidy()
+            self.assertEqual(runs[-1], 2)
+            self.assertFalse(craftpath.debt())
+            self.assertEqual(len(young), craftpath.DEBT + 1000)
+        finally:
+            gc.callbacks.remove(seen)
             (gc.enable if on else gc.disable)()
 
     def test_same_numbers_without_pause(self):

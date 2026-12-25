@@ -15,6 +15,9 @@ Unbreakable и Unbreaking): тогда узел — тот из них, что �
 который вёл только к нему. Узел в середине пути в очереди остаётся: ведёт ли путь от узла с предмета, в игре
 не проверено, а лишнее очко безопаснее пути, который оборвётся.
 """
+import gamedata
+import i18n
+
 SMALL, START = 0, 5            # виды узлов на карте (treegeo): малый, старт класса
 
 _CACHE = {}
@@ -133,15 +136,11 @@ def spare(order, had, taken, geo):
 
 
 def emotion_names(cat, geo, lang):
-    """Эмоции карты дерева (id GGG, «LiquidEnvy») названиями предметов на языке lang («Жидкая зависть»).
-    Название ищется среди баз каталога: id — то же английское название без пробелов."""
-    bases = (((cat or {}).get('lang') or {}).get(lang) or {}).get('bases') or {}
-    english = {en.replace(' ', ''): en for en in bases}
-    out = []
-    for e in ((geo or {}).get('anoint') or {}).get('emotions') or []:
-        en = english.get(e)
-        out.append(bases.get(en) or en or e)
-    return out
+    """Эмоции карты дерева (id GGG, «LiquidEnvy») названиями предметов на языке lang («Жидкая зависть»): id — английское
+    название без пробелов, а названия эмоций знает каталог (emotions); на языке lang его даёт gamedata.client_name."""
+    english = {en.replace(' ', ''): en for en in (cat or {}).get('emotions') or {}}
+    return [gamedata.client_name(cat, lang, english[e]) if e in english else e
+            for e in ((geo or {}).get('anoint') or {}).get('emotions') or []]
 
 
 def emotion_drops(cat, geo):
@@ -224,16 +223,16 @@ def choices(cat, geo, lang):
 POTENT_ATLAS = 'AtlasDeliriumNotable17'
 
 
-def potent_atlas(geo, lang):
-    """Тот узел атласа: {id, name} — название из карты атласа на языке lang; в данных атласа его нет — None."""
-    name = ((geo or {}).get('name' if lang == 'ru' else 'en') or {}).get(POTENT_ATLAS)
-    return {'id': POTENT_ATLAS, 'name': name} if name else None
+def potent_atlas(geo):
+    """Тот узел атласа: {id, name} — название узла, на языке страницы его ставит вывод (i18n.NodeName); в данных атласа его нет — None."""
+    ru, en = (((geo or {}).get(k) or {}).get(POTENT_ATLAS) for k in ('name', 'en'))
+    return {'id': POTENT_ATLAS, 'name': i18n.NodeName(ru or en, POTENT_ATLAS, en)} if ru or en else None
 
 
 def view(found, tree, skip, cat, geo, lang, slot_names=None, amulets=()):
     """Строки блока «Дерево» об узлах с предметов. found — worn_nodes, tree — дерево в состоянии страницы
     (core.derive; items — узлы, которые версия берёт с предметов), skip — spare. Строка: id (узел на карте;
-    None — места нет или узел не узнать), name, slot, amulet и state: item — по плану и уже на предмете;
+    None — места нет или узел не узнать), name, slotName, amulet и state: item — по плану и уже на предмете;
     todo — по плану, на предмете ещё нет (recipe — чем зачаровать); out — нет в плане дерева; plan — в пути
     версии, очко не нужно (saves — сколько очков сберегает); path — в пути, но путь идёт через него (очко
     нужно); took — уже взят очком."""
@@ -257,7 +256,7 @@ def view(found, tree, skip, cat, geo, lang, slot_names=None, amulets=()):
                  else 'plan' if nid in skip else 'path') if nid else 'out'
         row = {'id': nid if nid in kinds else None,
                'name': name_of(cat, geo, nid, lang, a['name']) if nid else a['name'],
-               'slot': (slot_names or {}).get(a['key'].split('/')[0]) or a['key'], 'amulet': a['amulet'],
+               'slotName': (slot_names or {}).get(a['key'].split('/')[0]) or a['key'], 'amulet': a['amulet'],
                'state': state}
         if nid and state != 'took':
             row['node'] = nid       # узел на надетом предмете: его атрибуты идут герою (у взятого очком — уже идут)
@@ -268,7 +267,7 @@ def view(found, tree, skip, cat, geo, lang, slot_names=None, amulets=()):
         if nid in got or nid in taken:
             continue
         row = {'id': nid if nid in kinds else None, 'name': name_of(cat, geo, nid, lang, x.get('name') or nid),
-               'slot': (slot_names or {}).get(x.get('slot')) or x.get('slot'), 'amulet': x.get('slot') in amulets,
+               'slotName': (slot_names or {}).get(x.get('slot')) or x.get('slot'), 'amulet': x.get('slot') in amulets,
                'state': 'todo', 'recipe': recipe(cat, geo, nid, lang), 'icons': recipe_icons(cat, geo, nid)}
         if then.get(nid):
             row['then'] = then[nid]

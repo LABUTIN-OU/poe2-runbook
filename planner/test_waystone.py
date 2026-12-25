@@ -4,6 +4,8 @@
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
 """Путевой камень из буфера: разбор копии и ответ — ступень опасности по сумме очков свойств.
 Запуск: python -m unittest planner.test_waystone"""
+import contextlib
+import io
 import json
 import os
 import sys
@@ -17,6 +19,7 @@ import gamedata  # noqa: E402
 import itemcopy  # noqa: E402
 import pinned  # noqa: E402
 import waystone  # noqa: E402
+from test_refusals import held  # noqa: E402
 
 # Маленький каталог того же вида, что собирает catalog/build.py
 CAT = {
@@ -262,9 +265,13 @@ class KnowledgeTest(unittest.TestCase):
     def test_file_is_checked_against_the_game(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'waystones.json'
-            self.assertEqual(waystone.load_knowledge(path)[0], None)
+            # файл назван одним именем: в пути к нему — имя пользователя
+            self.assertEqual(waystone.load_knowledge(path), (None, ['Путевые камни: нет файла базы знаний waystones.json']))
             path.write_text('{', encoding='utf-8')
-            self.assertIn('не прочитана', waystone.load_knowledge(path)[1][0])
+            self.assertEqual(waystone.load_knowledge(path), (None, ['Путевые камни: база знаний не прочитана: ошибка в строке 1, знак 2']))
+            with held(path), contextlib.redirect_stdout(io.StringIO()):        # файл есть, но занят: не «нет файла»
+                self.assertEqual(waystone.load_knowledge(path), (None, ['Путевые камни: база знаний не прочитана: нет доступа к «waystones.json» — '
+                                                                        'занято другой программой или не хватает прав']))
             path.write_text(json.dumps({
                 'levels': {'about': 'x', 'fair': 3, 'hard': 6},
                 'traits': {'about': 'x', 'ci': {'node': 'keystone_ci', 'name': 'Иммунитет'}},

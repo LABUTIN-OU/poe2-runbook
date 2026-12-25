@@ -46,7 +46,7 @@ def graph(nodes, links=()):
 def answer(g, key, values=None, env=None, lib=None):
     """Ответ одного узла графа g со значениями материала values."""
     inst = G.Inst(g, values, 1)
-    return G.Run(lib or types.SimpleNamespace(skip=lambda *a: None), [inst], {}, env or X.Env()).node(inst, key)
+    return G.Run(lib or types.SimpleNamespace(skip=lambda *a: None, recipe=2), [inst], {}, env or X.Env()).node(inst, key)
 
 
 def paint_of(meta, stage='Texturing', **colours):
@@ -63,7 +63,7 @@ def paint_of(meta, stage='Texturing', **colours):
 def shop(**materials):
     """Библиотека из готовых графов: материал — список графов."""
     said = []
-    return types.SimpleNamespace(gain={}, shade={}, matt={}, bright={}, veil={}, away={}, over=None, above=0.0, said=said, skip=lambda inst, why: said.append(why),
+    return types.SimpleNamespace(recipe=1, gain={}, shade={}, matt={}, bright={}, veil={}, dim={}, away={}, over=None, above=0.0, said=said, skipped={}, skip=lambda inst, why: said.append(why),
                                  material=lambda path, start=100: [G.Inst(g, None, start + k) for k, g in enumerate(materials[path])])
 
 
@@ -71,6 +71,39 @@ SHINE = {'overriden_blend_mode': 'Additive', 'lighting_disabled': True}
 
 
 class GraphTest(unittest.TestCase):
+    def test_picture_that_nobody_named(self):
+        """Картинку не назвали ни граф, ни материал — она чёрная; назвали, но она не прочиталась — серая. Связкам с recipe 1 серая и
+        неназванная: так они сняты."""
+        key, env = ('SampleInputTexture', 0, ''), X.Env()
+        env.texture = lambda path, srgb: None
+        for recipe, named, seen in ((2, None, 0.0), (2, 'нет.dds', 0.5), (1, None, 0.5), (1, 'нет.dds', 0.5)):
+            g = graph([('InputTexture', 0, '', {'parameters': [{'srgb': False}], 'custom_parameter': 'Шум'}), key + ({'parameters': [{}]},)],
+                      [(('InputTexture', 0, 'out_texture'), ('SampleInputTexture', 0, 'in_texture', ''))])
+            out = answer(g, key, [{'name': 'Шум', 'parameters': [{'path': named}]}] if named else None, env, types.SimpleNamespace(skip=lambda *a: None, recipe=recipe))
+            self.assertEqual(out['color'].a.tolist(), [[seen] * 4])
+
+    def test_graph_asks_how_the_layer_is_laid(self):
+        """Мягкий край умножает сам цвет только там, где он уже умножен на непрозрачность."""
+        env, key = X.Env(), ('IsBlendModePremultipliedAlphaBlend', 0, '')
+        for mode, yes in ((None, False), ('AlphaBlend', False), ('PremultipliedAlphaBlend', True)):
+            env.mode = mode
+            self.assertEqual(bool(answer(graph([key + ({},)]), key, None, env).a[0, 0]), yes)
+
+    def test_turned_thing_knows_its_axes(self):
+        """Предмет повёрнут — графы видят его поворот: свет трубки луча считается вдоль неё самой. Кто стоит прямо, поворота не называет."""
+        env, rows = X.Env(), [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
+        read = lambda name: answer(graph([(name, 0, '', {})]), (name, 0, ''), None, env)
+        self.assertEqual(read('ModelTransformDecompose')['rotation'].a.tolist(), [[1, 0, 0, 0, 1, 0, 0, 0, 1]])
+        env.rows, env.origin, env.scale = np.array(rows), (5.0, 6.0, 7.0), 2.0
+        self.assertEqual(read('ModelTransformDecompose')['rotation'].a.reshape(3, 3).tolist(), rows)
+        self.assertEqual(read('ObjectTransform').a.reshape(4, 4).tolist(), [[0, 2, 0, 0], [-2, 0, 0, 0], [0, 0, 2, 0], [5, 6, 7, 1]])
+        env.grow = np.array([1.0, 0.25, 1.0])                                                       # луч втрое-вчетверо короче, чем в файле
+        self.assertEqual(read('ObjectTransform').a.reshape(4, 4).tolist(), [[0, 2, 0, 0], [-0.5, 0, 0, 0], [0, 0, 2, 0], [5, 6, 7, 1]])
+        self.assertEqual(read('ModelTransformDecompose')['scale'].a.tolist(), [[2.0, 0.5, 2.0]])      # на эту меру игра умножает рисунок луча
+        was = answer(graph([('ModelTransformDecompose', 0, '', {})]), ('ModelTransformDecompose', 0, ''), None, env, types.SimpleNamespace(skip=lambda *a: None, recipe=1))
+        self.assertEqual(was['rotation'].a.reshape(3, 3).tolist(), np.eye(3).tolist())             # связки с recipe 1 сняты без поворота
+        self.assertEqual(was['scale'].a.tolist(), [[1.0, 1.0, 1.0]])
+
     def test_empty_parameter_is_zero(self):
         """Параметр не назван — число графа; назван пустым — ноль: файлы игры нулей не пишут."""
         g = graph([('ConstantFloat', 0, '', {'parameters': [{'value': 5.0}], 'custom_parameter': 'Сила'})])
@@ -130,11 +163,25 @@ class GraphTest(unittest.TestCase):
         picture = [np.tile(np.array([[[0.8, 0.3, 0.6, 0.2]]], np.float32), (4, 4, 1))]
         env.texture = lambda path, srgb: asked.append((path, srgb)) or picture
         env.sample = lambda run, tex, uv, d, lod=None: np.tile(tex[0][0, 0], (len(uv), 1))
-        lib = types.SimpleNamespace(relief='земля.dds', skip=lambda *a: None)
+        lib = types.SimpleNamespace(recipe=1, relief='земля.dds', skip=lambda *a: None)
         got = answer(g, ('SampleTileGroundNormalTexture', 0, ''), env=env, lib=lib)
         self.assertEqual(asked, [('земля.dds', False)])
         np.testing.assert_allclose(got['normal'].a[0], [0.8, 0.3], atol=1e-6)
         self.assertAlmostEqual(float(got['ambient_occlusion'].a[0, 0]), 0.6, places=5)
+
+    def test_picture_held_at_its_edge(self):
+        """Где игра не повторяет рисунок, за краем стоит его крайняя точка: кольцу волны иначе достались бы лучи из середины. Какие оси
+        держать, говорит имя выборки в узле графа; связкам с recipe 1 рисунок повторяется всегда."""
+        img = np.repeat(np.linspace(0.0, 1.0, 8, dtype=np.float32)[:, None, None], 4, 2) * np.ones((1, 8, 1), np.float32)      # темно сверху, светло снизу
+        spot = np.array([[0.5, -0.4], [0.5, 1.4], [0.5, 0.5]])
+        np.testing.assert_allclose(D.bilinear(img, spot, (False, True))[:, 0], [0.0, 1.0, 0.5], atol=1e-6)
+        self.assertGreater(D.bilinear(img, spot)[0, 0], 0.5)
+        across = np.array([[-0.3, 0.0625], [1.3, 0.0625]])
+        np.testing.assert_allclose(D.bilinear(img.transpose(1, 0, 2), across, (True, False))[:, 0], [0.0, 1.0], atol=1e-6)
+        named = lambda name: G.Inst(graph([('SampleTexture', 0, '', {'parameters': [{'path': 'a.dds'}, {'value': name}]})]), None, 1)
+        run = lambda recipe: types.SimpleNamespace(lib=types.SimpleNamespace(recipe=recipe))
+        self.assertEqual([G._edges(run(2), named(n), ('SampleTexture', 0, '')) for n in ('SamplerLinearWrapClampWrap', 'SamplerLinearClamp', 'SamplerLinearWrap')], [(False, True), (True, True), None])
+        self.assertIsNone(G._edges(run(1), named('SamplerLinearClamp'), ('SampleTexture', 0, '')))
 
     def test_two_pictures_in_one_file(self):
         """SampleTextureAtlas2: rgba0 — левая половина файла, rgba1 — та же точка правой; картинка повторяется в своей половине."""
@@ -197,12 +244,30 @@ class GraphTest(unittest.TestCase):
         self.assertAlmostEqual(edge([0.0, 1.0, 0.0]), 0.0)                                        # торец, видимый сбоку
         self.assertAlmostEqual(edge([0.6, 0.0, -0.8]), 0.4)
 
+    def test_nodes_of_the_statue(self):
+        """Узлы лучей и искр статуи: угол, ближайшая точка коробки, толчок в точку тела, прежнее проявление, ветер."""
+        near = G._box_near(None, None, np.array([[3.0, 0.2, 0.0], [0.4, 0.0, 0.1]]), np.zeros((1, 3)), np.array([[2.0, 2.0, 2.0]]), np.array([[0.0, 0.0, 0.0, 1.0]]))
+        np.testing.assert_allclose(near['output'], [[1.0, 0.2, 0.0], [1.0, 0.0, 0.1]])
+        np.testing.assert_allclose(near['normal'], [[1.0, 0.0, 0.0]] * 2)
+        self.assertEqual(near['inside_box'].ravel().tolist(), [False, True])
+        blow = G._point_blow(None, None, np.zeros((1, 3)), np.array([[0.0, 0.0, 0.0], [-2.0, 0.0, 0.0]]), np.array([[1e-4, 2e-4, 0.0]]), np.array([[1.0]]))
+        np.testing.assert_allclose(blow['velocity'], [[1.0, 2.0, 0.0], [1.0, 0.0, 0.0]], atol=1e-9)
+        np.testing.assert_allclose(blow['angular_velocity'], [[0.0, 0.0, 0.0], [0.0, 0.0, -1.0]], atol=1e-9)      # поперёк плеча — вращение
+        g = graph([('ConstantFloat4', 0, '', {'parameters': [{'value': [1.0, 0.0, 0.0, 0.8]}]}), ('FadeByTime', 0, 'Texturing', {'parameters': [{'value': [2.0, 1.0, 0.5, 0.0]}]})],
+                  [(('ConstantFloat4', 0, 'output'), ('FadeByTime', 0, 'in_albedo', 'Texturing'))])
+
+        def shown(t):
+            env = X.Env()
+            env.t1 = t
+            return round(float(answer(g, ('FadeByTime', 0, 'Texturing'), env=env)['out_albedo'].a[0, 3]), 6)
+        self.assertEqual([shown(t) for t in (0.0, 0.25, 1.0, 2.5, 3.0, 9.0)], [0.0, 0.4, 0.8, 0.8, 0.3, -0.2])      # набирает, держит, сходит
+
     def test_own_random_numbers(self):
         """Свои случайные числа узла: у каждой частицы — свои, при повторе — те же, у вещи — одно на всю."""
         g = graph([('UniqueRandomValue', 0, '', {}), ('UniqueRandomValue', 1, '', {}), ('ObjectSeed', 0, '', {})])
         env = X.Env()
         env.seed = 0.37
-        run = G.Run(types.SimpleNamespace(skip=lambda *a: None), [G.Inst(g, None, 1)], {'@seed': G.V(G.PART, np.array([[0.1], [0.2], [0.1]]))}, env)
+        run = G.Run(types.SimpleNamespace(recipe=1, skip=lambda *a: None), [G.Inst(g, None, 1)], {'@seed': G.V(G.PART, np.array([[0.1], [0.2], [0.1]]))}, env)
         a, b = (run.node(run.insts[0], ('UniqueRandomValue', i, '')).a for i in (0, 1))
         self.assertEqual(a.shape, (3, 3))
         np.testing.assert_array_equal(a[0], a[2])
@@ -232,6 +297,79 @@ class GraphTest(unittest.TestCase):
         self.assertTrue(inst.dead)
         self.assertEqual(lib.skipped, {('проба', 'НеизвестныйУзел'): 1})
         self.assertNotIn('AlbedoColor', run.state)
+
+
+    def known(self, nodes, links, key, env=None, recipe=3):
+        """Ответ узла в связке с этим recipe."""
+        return answer(graph(nodes, links), key, None, env, types.SimpleNamespace(skip=lambda *a: None, recipe=recipe))
+
+    def test_turn_and_back(self):
+        """Поворот строками — обратно в четвёрку чисел: тот же, и на пол-оборота тоже."""
+        for q in ([0.1, -0.2, 0.3, 0.9], [0.0, 0.0, 1.0, 0.0], [0.5, 0.5, -0.5, -0.5], [1.0, 0.0, 0.0, 0.0]):
+            q = np.array(q) / np.linalg.norm(q)
+            got = G.quat_of(G.quat_rows(q[None]))
+            self.assertGreaterEqual(got[3], 0.0)
+            self.assertAlmostEqual(abs(float(got @ q)), 1.0, places=9)
+
+    def test_nodes_of_the_reaper(self):
+        """Матрица раскладывается на место, размер и поворот, матрицы перемножаются, целое выбирается по условию; стен на полу съёмки нет."""
+        env = X.Env()
+        env.origin, env.scale, env.rows = (5.0, 6.0, -7.0), 2.0, [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]      # четверть оборота
+        got = self.known([('ObjectTransform', 0, '', {}), ('Decompose4x4', 0, '', {})], [(('ObjectTransform', 0, 'output'), ('Decompose4x4', 0, 'input', ''))], ('Decompose4x4', 0, ''), env)
+        np.testing.assert_allclose(got['position'].a, [[5.0, 6.0, -7.0]])
+        np.testing.assert_allclose(got['scale'].a, [[2.0, 2.0, 2.0]])
+        np.testing.assert_allclose(G.quat_rows(got['rotation_quat'].a)[0], np.ravel(env.rows), atol=1e-6)
+        twice = self.known([('ModelTransformDecompose', 0, '', {}), ('Multiply3x3', 0, '', {})],
+                           [(('ModelTransformDecompose', 0, 'rotation'), ('Multiply3x3', 0, k, '')) for k in 'ab'], ('Multiply3x3', 0, ''), env)
+        np.testing.assert_allclose(twice.a, [[-1, 0, 0, 0, -1, 0, 0, 0, 1]], atol=1e-6)
+        for on, want in ((True, 8), (False, 3)):
+            pick = [('ConstantBool', 0, '', {'parameters': [{'value': on}]})] + [('ConstantInt', i, '', {'parameters': [{'value': v}]}) for i, v in enumerate((3, 8))]
+            links = [(('ConstantBool', 0, 'output'), ('SelectInt', 0, 'condition', ''))] + [(('ConstantInt', i, 'output'), ('SelectInt', 0, k, '')) for i, k in enumerate('ab')]
+            self.assertEqual(int(self.known(pick + [('SelectInt', 0, '', {})], links, ('SelectInt', 0, '')).a[0, 0]), want)
+        self.assertEqual(float(self.known([('SceneCollidersLineOfSight', 0, '', {})], [], ('SceneCollidersLineOfSight', 0, '')).a[0, 0]), 1.0)
+        self.assertEqual(float(self.known([('SceneColliderCollisionPlane', 0, '', {})], [], ('SceneColliderCollisionPlane', 0, ''))['collision'].a[0, 0]), 0.0)
+
+    def test_node_known_since(self):
+        """Узел, разобранный позже, — только связкам с новым recipe: у снятых раньше граф с ним по-прежнему пропущен, и картинка та же."""
+        nodes = [('ConstantFloat4', 0, '', {'parameters': [{'value': [0.0, 3.0, 0.0, 4.0]}]}), ('Normalize4', 0, '', {})]
+        links = [(('ConstantFloat4', 0, 'output'), ('Normalize4', 0, 'input', ''))]
+        np.testing.assert_allclose(self.known(nodes, links, ('Normalize4', 0, '')).a, [[0.0, 0.6, 0.0, 0.8]], atol=1e-6)
+        with self.assertRaises(G.NoNode):
+            self.known(nodes, links, ('Normalize4', 0, ''), recipe=2)
+        self.assertEqual({n for n in G.SINCE if not (n in G.OPS or n in G.SOURCES or n in G.LAZY or n in D.DrawEnv.nodes)}, set())
+
+    def test_frame_with_repeats(self):
+        """Рамка с повторами: её величина идёт по кругу через узлы внутри столько раз, сколько сказано, и номер круга внутри известен."""
+        own = {'group_id': '<Group>_0'}
+        nodes = [('<Group>', 0, '', {'input_slots': [{'name': '<loop_count>'}, {'name': 'сумма', 'loop': True}]}), ('ConstantInt', 0, '', {'parameters': [{'value': 4}]}),
+                 ('ConstantFloat', 0, '', {'parameters': [{'value': 1.0}]}), ('MultiplyConst', 0, '', {'parameters': [{'value': 2.0}], **own}), ('Add', 0, '', dict(own)),
+                 ('AddConst', 0, '', {'parameters': [{'value': 0.5}]})]
+        links = [(('ConstantInt', 0, 'output'), ('<Group>', 0, '<loop_count>', '')), (('ConstantFloat', 0, 'output'), ('<Group>', 0, 'сумма', '')),
+                 (('<Group>', 0, 'сумма'), ('MultiplyConst', 0, 'a', '')), (('MultiplyConst', 0, 'output'), ('Add', 0, 'a', '')), (('<Group>', 0, '<loop_index>'), ('Add', 0, 'b', '')),
+                 (('Add', 0, 'output'), ('<Group>', 0, 'сумма', '')), (('<Group>', 0, 'сумма'), ('AddConst', 0, 'a', ''))]
+        self.assertAlmostEqual(float(self.known(nodes, links, ('AddConst', 0, '')).a[0, 0]), 27.5)       # 1 → 2+0 → 4+1 → 10+2 → 24+3
+
+    def test_switches_of_the_animation(self):
+        """Величина добавки к телу и выключатель берут своё у анимации, а пока её нет — из графа."""
+        env = X.Env()
+        env.lines = {'сила': 0.7, 'вкл': 1.0}
+        one = lambda t, name, v: self.known([(t, 0, '', {'custom_dynamic': [{'name': name, 'default_parameter': {'value': v}}]})], [], (t, 0, ''), env).a[0, 0]
+        self.assertAlmostEqual(float(one('EpkFloat', 'сила', 0.2)), 0.7)
+        self.assertAlmostEqual(float(one('EpkFloat', 'другая', 0.2)), 0.2)
+        self.assertEqual([bool(one('DynamicBool', *a)) for a in (('вкл', 0.0), ('другой', 0.0), ('другой', 1.0))], [True, False, True])
+
+    def test_vertex_that_moves(self):
+        """VertexDeform: вершина уходит туда, куда её ведёт группа, а нормаль наклоняется вслед за соседними точками."""
+        nodes = [('VertexDeform', 0, '', {}), ('ConstantFloat3', 0, '', {'parameters': [{'value': [2.0, 0.0, 5.0]}]}), ('ModelTransformDecompose', 0, '', {}),
+                 ('CoordsToFloat3', 0, '', {'group_id': 'VertexDeform_0'}), ('Add3', 0, '', {'group_id': 'VertexDeform_0'})]
+        links = [(('ConstantFloat3', 0, 'output'), ('VertexDeform', 0, 'vertex_world_pos', '')), (('ModelTransformDecompose', 0, 'rotation'), ('VertexDeform', 0, 'model_tbn_basis', '')),
+                 (('VertexDeform', 0, 'in_world_pos'), ('Add3', 0, 'a', '')), (('CoordsToFloat3', 0, 'output'), ('Add3', 0, 'b', '')), (('Add3', 0, 'output'), ('VertexDeform', 0, 'out_world_pos', ''))]
+        g = graph(nodes, links)
+        g.links[('CoordsToFloat3', 0, '')] = {'z': [('', ('VertexDeform', 0, ''), 'in_world_pos', 'x')]}      # z растёт вместе с x: плоскость встаёт под 45°
+        got = answer(g, ('VertexDeform', 0, ''), None, D.DrawEnv(None, None), types.SimpleNamespace(skip=lambda *a: None, recipe=3))
+        np.testing.assert_allclose(got['deformed_world_pos'].a, [[2.0, 0.0, 7.0]], atol=1e-5)
+        axes = got['deformed_tbn_basis'].a.reshape(3, 3)
+        np.testing.assert_allclose(axes, [[math.sqrt(0.5), 0, math.sqrt(0.5)], [0, 1, 0], [-math.sqrt(0.5), 0, math.sqrt(0.5)]], atol=1e-3)
 
 
 class CountTest(unittest.TestCase):
@@ -277,8 +415,11 @@ class CountTest(unittest.TestCase):
 
 class PassMeshTest(unittest.TestCase):
     def test_pass_has_its_own_mesh(self):
-        """overwrite_mesh — да или нет: при «да» проход рисует свою сетку particle_mesh, при «нет» — сетку испускателя."""
-        ems = [{'particle_mesh': 'общая', 'update_material': 'a/б.mat', 'render_passes': [{'overwrite_mesh': False}, {'overwrite_mesh': True, 'particle_mesh': 'своя'}, {}]}]
+        """overwrite_mesh — да или нет: при «да» проход рисует свою сетку particle_mesh, при «нет» — сетку испускателя. Проход без материала
+        не рисует ничего, испускатель из одних таких — тоже."""
+        look = {'render_material': 'м.mat'}
+        ems = [{'particle_mesh': 'общая', 'update_material': 'a/б.mat', 'render_passes': [dict(look, overwrite_mesh=False), dict(look, overwrite_mesh=True, particle_mesh='своя'), look, {'render_material': ''}]},
+               {'update_material': 'a/в.mat', 'render_passes': [{'render_material': ''}, {}]}]
         kit = types.SimpleNamespace(pet=lambda p: ems, mesh=lambda m: m, lib=None, textures=types.SimpleNamespace(get=None))
         old = X.Emitter, D.Pass
         X.Emitter, D.Pass = lambda *a: types.SimpleNamespace(), lambda lib, em, p, mesh: mesh
@@ -354,22 +495,43 @@ class EndlessTest(unittest.TestCase):
 class StretchTest(unittest.TestCase):
     """Испускатель нового формата с пометкой scale_emitter_duration идёт столько, сколько событие, которое его включило."""
 
-    def made(self, whole=None, **more):
+    def made(self, whole=None, recipe=1, **more):
         em = {'emitter_duration_min': 1.5, 'emitter_duration_max': 1.5, 'particle_duration_min': 0.2, 'particle_duration_max': 0.4, 'count_tye': 'PPS', 'update_material': 'ход',
               'particles_per_second': {'points': [{'time': 0.0, 'value': 10.0, 'type': 'Linear'}, {'time': 1.0, 'value': 10.0, 'type': 'Linear'}], 'variance': 0.0}, **more}
-        lib = types.SimpleNamespace(engine=lambda *names: [], material=lambda path: [], skip=lambda *a: None)
+        lib = types.SimpleNamespace(recipe=recipe, engine=lambda *names: [], material=lambda path: [], skip=lambda *a: None)
         return X.Emitter(lib, em, lambda t: X.Place(bones=[[0.0, 0.0, 0.0]]), 0.0, 5, whole=whole)
 
     def test_as_long_as_its_event(self):
-        """Растянутый рожает в секунду столько же, сколько и нерастянутый; без пометки и у события без конца всё по файлу."""
+        """Растянутый рожает в секунду столько же, сколько и нерастянутый; без пометки и у события без конца всё по файлу. Частицы живут своё всегда."""
         both = {'scale_emitter_duration': True, 'scale_particle_duration': True}
         for more, whole, long, life in (({}, None, 1.5, 0.4), ({}, 6.0, 1.5, 0.4), (both, None, 1.5, 0.4), ({'scale_emitter_duration': True}, 6.0, 6.0, 0.4),
-                                        ({'scale_particle_duration': True}, 6.0, 1.5, 1.6), (both, 6.0, 6.0, 1.6)):
+                                        ({'scale_particle_duration': True}, 6.0, 1.5, 0.4), (both, 6.0, 6.0, 0.4)):
             e = self.made(whole, **more)
             self.assertAlmostEqual(e.duration, long)
             self.assertAlmostEqual(e.life[1], life)
             self.assertAlmostEqual(e.spawned(long), 10 * long, places=3)
             self.assertGreaterEqual(e.count, 10 * long)
+
+
+    def test_pauses(self):
+        """Испускатель с паузами: то работает, то молчит, каждый раз наугад от и до; у связок, снятых раньше, — без пауз, как снято."""
+        gap = {'interval': {'min_active': 0.2, 'max_active': 0.4, 'min_pause': 0.5, 'max_pause': 1.0}}
+        old, e = self.made(**gap), self.made(recipe=3, **gap)
+        steps = [(k / 30, (k + 1) / 30) for k in range(900)]
+        self.assertTrue(all(old.works(a, b) for a, b in steps))
+        on = np.array([e.works(a, b) for a, b in steps])
+        self.assertTrue(on[0])
+        turns = np.flatnonzero(np.diff(on.astype(int)))
+        long = np.diff(np.concatenate([[-1], turns])) / 30                     # работа, пауза, работа…
+        self.assertTrue(((long[0::2] > 0.16) & (long[0::2] < 0.47)).all() and ((long[1::2] > 0.43) & (long[1::2] < 1.04)).all())
+        self.assertEqual([e.works(a, b) for a, b in steps[:50]], on[:50].tolist())        # назад по времени — то же самое
+
+    def test_word_for_the_count(self):
+        """Как считать частицы, в новых файлах игры записано без опечатки (count_type), в старых — с ней; счёт выражением — отказ, а не догадка."""
+        self.assertEqual([X.kind_of(em) for em in ({'count_type': 'PPS'}, {'count_tye': 'Fixed'}, {})], ['PPS', 'Fixed', None])
+        e = self.made(count_tye=None, count_type='PPS')
+        self.assertAlmostEqual(e.spawned(1.5), 15.0, places=3)
+        self.assertRaises(ValueError, self.made, count_tye=None, count_type='Expression', particles_count_expr='2 * x')
 
 
 class LockTest(unittest.TestCase):
@@ -677,7 +839,7 @@ class ClockTest(unittest.TestCase):
         th.every = {'start': [{'type': 'ParticleEffectEventType', 'filename': 'a.pet', 'time': 0.0}, {'type': 'StandardEventType', 'name': 'contact', 'time': 0.4}],
                     'idle': [{'type': 'ParticleEffectEventType', 'filename': 'b.pet', 'time': 0.0}, {'type': 'ParticleEffectEventType', 'filename': 'c.pet', 'time': 0.1, 'end_time': 0.3}]}
         th.size, th.lift, th.lamps, th.burns, th.groups, th.sockets = 1.0, 0.0, [], {}, {}, {}
-        th.where = lambda group, t, spans: np.array([[10.0, 0.0, 0.0]])
+        th.where = lambda group, t, spans, reach=None: np.array([[10.0, 0.0, 0.0]])
         for k, v in more.items():
             setattr(th, k, v)
         return th
@@ -691,6 +853,13 @@ class ClockTest(unittest.TestCase):
         self.assertEqual(th.spans(['idle']), [('idle', 0.0, 0.5)])
         self.assertRaises(ValueError, th.spans, ['blank'])
 
+    def test_view_longer_than_its_animation(self):
+        """Отрезок с событиями позже конца своей анимации длится до названного конца: кости уже стоят, а извержения идут. Без таких событий
+        конец отрезка — конец анимации."""
+        th = self.thing(views={'вся': ('start', 0.0, 4500.0, ()), 'пустая': ('start', 0.0, 4500.0, ()), 'часть': ('start', 500.0, 800.0, ())})
+        th.every = dict(th.every, вся=[{'type': 'ParticleEffectEventType', 'filename': 'a.pet', 'time': 4.0}], пустая=[{'type': 'ParticleEffectEventType', 'filename': 'a.pet', 'time': 0.9}])
+        self.assertEqual([th.track(k) for k in ('вся', 'пустая', 'часть')], [('start', 0.0, 4.5), ('start', 0.0, 1.0), ('start', 0.5, 0.30000000000000004)])
+
     def test_events_of_a_repeated_span(self):
         """Событие из самого начала повторённого отрезка — одно на все круги, остальные — на каждом; конец отрезка кончает всё."""
         th = self.thing()
@@ -703,7 +872,7 @@ class ClockTest(unittest.TestCase):
 
     def show(self, th):
         mesh = dict(D.CARD, place=np.arange(len(D.CARD['pos'])))
-        th.posed, th.fires = (lambda m, x, spans: m['pos']), (lambda: {})
+        th.posed, th.fires = (lambda m, x, spans, reach=None: m['pos']), (lambda: {})
         kit = types.SimpleNamespace(thing=lambda p: th, dress=lambda p: [(mesh, 'м')], pet=lambda p: [], old=lambda p: [], lib=shop(м=[paint_of(SHINE)]))
         return F.Show(kit)
 
@@ -717,6 +886,27 @@ class ClockTest(unittest.TestCase):
         self.assertEqual([round(state(t)['fade'], 3) for t in (1.0, 1.25, 2.0)], [0.0, 0.5, 1.0])
         self.assertEqual((state(2.0)['scale'], state(2.0)['origin'].tolist()), (6.0, [50.0, 0.0, 0.0]))
         self.assertAlmostEqual(state(1.5)['lines'][G.SHARE], 0.5)
+
+    def test_bones_fade_the_picture(self):
+        """Четвёртая дорожка кости — сдвиг рисунка и непрозрачность: так проступают линии от стен к шару у статуи ваал. Между ключами — прямо,
+        после последнего — как в нём; точка сетки берёт среднее своих костей по весам. Первые связки (recipe 1) сняты без неё."""
+        row = lambda bone, keys: bytes(1) + struct.pack('<8I', bone, 0, 0, 0, 0, 0, len(keys), 0) + np.array(keys, '<f4').tobytes()
+        tints = {}
+        self.assertEqual(F.boss_model.ast_tracks(row(0, []) + row(1, [[0, 0, 0, 0], [30, 0.5, -1, 1]]), 2, tints=tints), {0: (None, None, None), 1: (None, None, None)})
+        self.assertEqual({b: k.tolist() for b, k in tints.items()}, {1: [[0, 0, 0, 0], [30, 0.5, -1, 1]]})
+        th = self.thing(_clip=lambda clip: ({'bones': [{'name': 'a'}, {'name': 'b'}], 'tints': tints if clip == 'start' else {}}, 30.0, 45.0))
+        mesh = dict(D.CARD, bones=np.array([[0, 1]] * 4), weights=np.array([[1.0, 0.0], [0.0, 1.0], [2.0, 2.0], [0.0, 3.0]]))
+        got = th.tint(mesh, 0.5, th.spans())
+        np.testing.assert_allclose(got['colour'], [[1, 1, 1, 1], [1, 1, 1, 0.5], [1, 1, 1, 0.75], [1, 1, 1, 0.5]])
+        np.testing.assert_allclose(got['uv'] - mesh['uv'], [[0, 0], [0.25, -0.5], [0.125, -0.25], [0.25, -0.5]])
+        self.assertEqual(th.tint(mesh, 1.2, th.spans()), {})                                                       # в idle кости рисунка не трогают
+        show = self.show(th)
+        show.kit.dress = lambda p: [(dict(mesh, place=np.arange(4)), 'м')]
+        for recipe, seen in ((1, None), (2, [1.0, 0.0, 0.5, 0.0])):                                                 # в первый миг вторая кость ещё не видна
+            show.items, show.kit.lib.recipe = [], recipe
+            show.stay('метка.ao', np.zeros(3), 1.0, th.spans())
+            snap = show.items[0][2][1](1.0)
+            self.assertEqual(snap['colour'][:, 3].tolist() if 'colour' in snap else None, seen)
 
     def test_same_things_share_their_casts(self):
         """Одинаково летящих сколько угодно, а частицы нового формата считаются на первых из них; повторы их события — внутри одного счёта."""
@@ -842,6 +1032,33 @@ class LightTest(unittest.TestCase):
         self.assertEqual([len(lamps()), len(lamps('head')), len(lamps('jaw')), len(lamps('head', 'jaw'))], [2, 1, 1, 0])
         self.assertRaises(KeyError, lamps, 'tail')
 
+    def test_lamp_switched_on_by_the_scenario(self):
+        """effects.lamps: источник, который в бою включает сценарий, горит в названном состоянии весь круг; один объект, прикреплённый
+        дважды, включается один раз; место — точка на кости. Нет такого источника или состояния — отказ."""
+        block = 'Lights { light = "point" bone_name = "камень" state = "off" colour = "0.003 0 0" radius = 150 state = "on" colour = "3 0 0" radius = 150 } '
+        kit = types.SimpleNamespace(files=types.SimpleNamespace(text=lambda p: 'client { ' + block * 2 + '}'))
+        W = np.eye(4)
+        W[3, :3] = [5.0, 0.0, -100.0]
+        spans = [(0.0, 2.0, 'анимация', lambda t: [W], 0.0)]
+        lamps = lambda fight, sockets=None, name='камень': F.lamps_on(kit, 'босс.ao', spans, [name], lambda t: np.zeros(3), 2.0, (), 1.0, fight, sockets)
+        shine = lambda found: [x is not None and round(float(x[1][0]), 3) for x in (l.at(0.5) for l in found)]
+        self.assertEqual(shine(lamps({})), [0.003, 0.003])
+        self.assertEqual(shine(lamps({'камень': 'on'})), [3.0, 0.003])
+        socket = lamps({'камень': 'on'}, {'камень': ('jaw', [0.0, -50.0, 0.0])}, 'jaw')
+        self.assertEqual(shine(socket), [3.0, False])
+        np.testing.assert_allclose(socket[0].at(0.5)[0], [5.0, -50.0, -100.0])
+        self.assertRaises(KeyError, lamps, {'хвост': 'on'})
+        self.assertRaises(KeyError, lamps, {'камень': 'нет такого'})
+
+    def test_halo_of_a_shining_body(self):
+        """Отсвет раскалённого тела: сила идёт по ломаной от включения, вне своего времени его нет."""
+        h = L.Halo(lambda t: np.array([0.0, t, -50.0]), [2.0, 0.5, 0.0], 80, [[0, 0], [0.5, 1], [1.5, 0]], 1.0, 3.0)
+        self.assertEqual([h.at(t) for t in (0.5, 1.0, 2.5, 3.5)], [None] * 4)
+        at, rgb, radius = h.at(1.25)
+        np.testing.assert_allclose(at, [0.0, 1.25, -50.0])
+        np.testing.assert_allclose(rgb, [1.0, 0.25, 0.0])
+        self.assertEqual(radius, 80.0)
+
     def test_shine_needs_a_facing_side(self):
         lamp = [(np.array([0.0, 0.0, -100.0]), np.array([0.5, 0.5, 0.5]), 300.0)]
         up, down = np.array([[0.0, 0.0, -1.0]], np.float32), np.array([[0.0, 0.0, 1.0]], np.float32)
@@ -897,7 +1114,7 @@ class DrawTest(unittest.TestCase):
         cam = D.Camera([0.0, 0.0, 0.0], 100 / D.HALF)
         picture = np.full((side * side, 3), 0.2)
         cam.picture = picture
-        env = types.SimpleNamespace(camera=cam)
+        env = types.SimpleNamespace(camera=cam, blow=0.0)
         spot = np.array([[0.0, 0.0, 0.0]])
         def smear(way):
             args = {'world_pos': G.V(G.PIX, spot), 'world_blur_vec': G.V(G.PIX, np.array([way], float))}
@@ -909,6 +1126,65 @@ class DrawTest(unittest.TestCase):
         picture[(x > min(u, side / 2) + 2) & (x < max(u, side / 2) - 2)] = 1.0            # яркая полоса на пути, но не в самой точке
         self.assertGreater(smear([60, 0, 0])[0], 0.4)
         np.testing.assert_allclose(smear([0, 0, 0]), 0.2, atol=1e-6)
+
+    def test_blow_of_a_hit(self):
+        """Размытие в миг удара идёт тремя шагами, сдвинутыми от точки экрана к точке: раскалённое рассыпается белыми точками — доля их
+        видна цветом, остальной свет идёт только в сияние."""
+        hot = lambda r: np.where((r > 0.30) & (r < 0.34), 40.0, 0.0) * np.ones((1, 3))      # узкая раскалённая полоса на пути
+        white, spare = D._blow(hot, 3, 1.0)
+        steps = [(i + (g + 0.5) / D.GRAINS) / 3 for g in range(D.GRAINS) for i in range(3)]
+        hits = sum(0.30 < r < 0.34 for r in steps)
+        self.assertEqual(hits, 1)                              # одна точка экрана из восьми
+        np.testing.assert_allclose(white, 1 / D.GRAINS, atol=1e-6)
+        np.testing.assert_allclose(white + spare, 40.0 * (5 / 6) / 1.5 / D.GRAINS, rtol=1e-6)
+        np.testing.assert_allclose(D._blow(lambda r: np.full((2, 3), 0.25), 3, 1.0)[0], 0.25, atol=1e-6)        # ровное место прежнее
+        np.testing.assert_allclose(D._blow(lambda r: np.full((2, 3), 0.25), 3, 2.0)[0], 0.5, atol=1e-6)         # effects.bright правила
+
+    def test_blow_takes_everything_opaque(self):
+        """Размывается весь непрозрачный кадр: и искры, что легли позже размытия, и свет ярче белого, но не то, что за телом; прозрачные
+        слои ложатся сверху. У связок с recipe 1 такого слоя нет."""
+        side = 4
+        fr = D.Frame(np.full((side * side, 3), 0.1, np.float32), np.full(side * side, 10.0), types.SimpleNamespace(), side, 1.0, None)
+        fr.extra = np.zeros((side * side, 3), np.float32)
+        fr.extra[7] = 5.0                                      # раскалённая прожилка тела
+        took = []
+
+        def shade(em, snap, camera, *a):
+            took.append(camera.picture.copy())
+            return {'pix': np.array([5]), 'z': np.array([9.0]), 'front': np.array([9.0]), 'rgb': np.array([[0.6, 0.6, 0.6]], np.float32), 'a': np.ones(1, np.float32), 'extra': np.array([[2.0, 0, 0]], np.float32)}
+        fr.add([types.SimpleNamespace(smears=True, order=D.FIRST, shade=shade)], None, None)
+        self.assertEqual((took, fr.soft), ([], []))            # ждёт, пока нарисуют остальное
+        spark = {'pix': np.array([1, 2]), 'z': np.array([1.0, 99.0]), 'front': np.array([1.0, 99.0]), 'rgb': np.ones((2, 3), np.float32), 'a': np.ones(2, np.float32), 'extra': np.full((2, 3), 3.0, np.float32), 'order': 5}
+        smoke = {'pix': np.array([5]), 'z': np.array([1.0]), 'front': np.array([1.0]), 'rgb': np.zeros((1, 3), np.float32), 'a': np.full(1, 0.5, np.float32), 'order': 5}
+        fr.soft += [spark, smoke]
+        fr.sparks.append(spark)
+        fr.finish()
+        np.testing.assert_allclose(took[0][[0, 1, 2, 7]].mean(1), [0.1, 4.0, 0.1, 5.1], rtol=1e-6)
+        np.testing.assert_allclose((fr.colour[5], fr.extra[5]), ([0.3, 0.3, 0.3], [1.0, 0.0, 0.0]), rtol=1e-6)    # дым лёг сверху
+        blur = graph([('WorldspaceMotionBlur', 0, '', {})])
+        blur.meta['overriden_blend_mode'] = 'GBufferSurfaces'
+        lib, card = shop(м=[blur]), {'pos': D.CARD['pos'], 'uv': D.CARD['uv'], 'nrm': D.CARD['nrm'], 'tan': D.CARD['tan'], 'tri': D.CARD['tri'], 'cuts': None}
+        self.assertEqual([D.Skin(lib, card, 'м').smears, D.Skin(lib, card, 'м').mode], [False, 'GBufferSurfaces'])
+        lib.recipe = 2
+        self.assertEqual([D.Skin(lib, card, 'м').smears, D.Skin(lib, card, 'м').mode, D.Skin(lib, card, 'м').order], [True, 'AlphaBlend', D.FIRST])
+        trail = D.Ribbon(lib, {'material': 'м'}, 1)             # смаз за взмахом — лента, а не вспышка
+        self.assertEqual([trail.smears, trail.mode], [False, 'GBufferSurfaces'])
+
+    def test_folded_trail_covers_itself(self):
+        """Лента, сложенная вдвое: куски в одной точке закрывают друг друга — непрозрачность не больше единицы, а край остаётся краем."""
+        blur = graph([('WorldspaceMotionBlur', 0, '', {})])
+        blur.meta['overriden_blend_mode'] = 'GBufferSurfaces'
+        lib, wide = shop(м=[blur]), 2 * D.FINE
+        whole, half = [y * wide + x for y in range(D.FINE) for x in range(D.FINE)], [D.FINE + y * wide for y in range(D.FINE)]
+        pix = np.array(whole * 3 + half * 2)                    # левая точка кадра накрыта трижды, у правой — одна кромка, дважды
+        f = {'pix': pix, 'z': np.ones(len(pix)), 'front': np.ones(len(pix)), 'rgb': np.full((len(pix), 3), 0.5), 'glow': np.zeros((len(pix), 3)), 'a': np.ones(len(pix))}
+        for recipe, a in ((1, [3.0, 2.0 / D.FINE]), (2, [1.0, 1.0 / D.FINE])):
+            lib.recipe = recipe
+            trail = D.Ribbon(lib, {'material': 'м'}, 1)
+            trail._band, trail.earth, trail.solid = (lambda *_: f), False, lambda: False
+            got = trail.shade(None, None, types.SimpleNamespace(picture=None), 2, np.ones(4), 1.0, None)
+            np.testing.assert_allclose(got['a'], a, atol=1e-5)
+            np.testing.assert_allclose(got['rgb'], 0.5)
 
     def test_only_the_facing_side(self):
         """Изнанку сеток игра не рисует: полые сетки у неё двойные, вторая сторона — отдельные треугольники. Волне нужны обе: по
@@ -984,7 +1260,7 @@ class DrawTest(unittest.TestCase):
         x, y, step = 2 * F.SCALE, 2 * F.SCALE, big / 2 / (D.WIDE[0] * D.BENT * big / 400)      # точка кадра (2, 2); сдвиг на полкадра
         at = np.array([(y + b) * big + x + a for b in range(F.SCALE) for a in range(F.SCALE)])
         fr.moves.append((at, np.ones(len(at)), np.array([[step * (1 if i % 2 else -1), 0, 0, 0] for i in range(len(at))], np.float32), 1))
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(F, 'glare', lambda c, calm, half: np.zeros_like(c)):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(F, 'glare', lambda c, calm, half, width, top=None: np.zeros_like(calm)):
             scene.save(fr, np.zeros((side, side, 3)), Path(d) / 'a.png')
             got = np.asarray(Image.open(Path(d) / 'a.png')).astype(int)[..., 0]
         self.assertEqual(int(got[2, 2]), int(round(float(D.to_srgb(np.array([0.5]))[0]) * 255)))
@@ -1089,7 +1365,7 @@ class DrawTest(unittest.TestCase):
         line = lambda side: np.arange(100, 400) * side + 250                                                    # линия в одну точку
         for grain, pix, want in ((0.1, even, [(True, 480)]), (2.0, even, [(True, 480), (False, 480)]), (0.1, line, [(True, 480), (False, 480), (False, 960), (False, 1920)])):
             p, asked = D.Pass.__new__(D.Pass), []
-            p.mode, p.cut = 'AlphaBlend', None
+            p.mode, p.cut, p.lib = 'AlphaBlend', None, types.SimpleNamespace(recipe=1)
 
             def points(run, env, full, pos, scr, tri, owner, camera, side, coarse, *a, **k):
                 asked.append((coarse, side))
@@ -1117,6 +1393,19 @@ class DrawTest(unittest.TestCase):
             share = f['part'] if mode == 'AlphaTest' else f['a']
             self.assertAlmostEqual(float(share.sum()) * 4, 300 * 0.7, delta=25, msg=mode)
             self.assertLess(float(share.max()), 0.95)
+
+    def test_hot_thread_in_a_wide_tube(self):
+        """Трубка луча видна вся, а светится в ней нить у́же точки: тонкость такого слоя — по раскалённому, иначе нить рвётся в пунктир.
+        Ровное раскалённое пятно и нить не ярче белого чаще не считаются; у связок с recipe 1 — как было."""
+        side, p = 100, D.Pass.__new__(D.Pass)
+        pix = (np.arange(20, 80)[:, None] * side + np.arange(20, 80)).ravel()
+        for recipe, mode, light, wide, want in ((2, 'AlphaBlend', 8.0, 1, True), (1, 'AlphaBlend', 8.0, 1, False), (2, 'AlphaBlend', 0.5, 1, False),
+                                                (2, 'AlphaBlend', 8.0, 20, False), (2, 'Additive', 8.0, 1, True)):
+            p.mode, p.cut, p.lib = mode, None, types.SimpleNamespace(recipe=recipe)
+            glow = np.zeros((len(pix), 3), np.float32)
+            glow[np.abs(pix % side - 50) < wide / 2] = light
+            f = {'pix': pix, 'a': np.full(len(pix), 0.2, np.float32), 'rgb': np.zeros_like(glow), 'glow': glow}
+            self.assertEqual(p._thin(f, side), want, (recipe, mode, light, wide))
 
     def test_thin_bright_line_is_white_only_in_its_width(self):
         """Линия впятеро ярче белого и у́же точки кадра видна не ярче, чем белая той же ширины: на экране игры каждая точка срезана до
@@ -1275,15 +1564,15 @@ class DrawTest(unittest.TestCase):
         side, own = 240, lambda name: graph([('OutCustomDepth', 0, '', {}), ('ConstantPixel', 1, '', {'custom_parameter': name, 'parameters': [{'value': 0.15}]})])
         snap = {'pos': np.zeros((1, 3)), 'size': np.array([[400.0, 400.0]]), 'angle': np.zeros(1), 'chance': np.zeros(1), 'colour': np.ones((1, 4)), 't': 0.0, 'start': 0.0}
         low = []
-        for more, shift in (([], 0.0), ([own('DepthChange')], 15.0), ([own('Иначе')], 0.0)):
+        for recipe, more, shift in ((1, [], 0.0), (1, [own('DepthChange')], 15.0), (2, [own('- Z Bias')], 15.0), (1, [own('- Z Bias')], 0.0)):
             lib = shop(дым=[paint_of(SHINE, EmissiveColor=(1, 1, 1, 1)), *more])
-            lib.skipped = {}
+            lib.skipped, lib.recipe = {}, recipe
             s = D.Swarm(lib, D.CARD, 'дым')
             f = s.shade(None, snap, self.cam, side, self.cam.floor_depth(side).ravel(), 1.0, None)
             np.testing.assert_allclose((f['z'] - f['front']) * self.cam.ray_length(f['pix'], side), shift / self.cam.lean, atol=0.01)
             low.append(self.cam.points(f['pix'], f['z'], side)[:, 2].max())
         self.assertEqual(sum(why == 'OutCustomDepth' for _path, why in lib.skipped), 1)
-        np.testing.assert_allclose(low, [0.0, 15 / self.cam.lean * math.sin(math.radians(40)), 0.0], atol=3.0)
+        np.testing.assert_allclose(low, [0.0] + [15 / self.cam.lean * math.sin(math.radians(40))] * 2 + [0.0], atol=3.0)
         snap['axes'] = np.stack([self.cam.right, -self.cam.up, self.cam.forward])[None]       # та же картинка, но держит её не взгляд, а своя плоскость
         f = D.Swarm(shop(дым=[paint_of(SHINE, EmissiveColor=(1, 1, 1, 1)), own('DepthChange')]), D.CARD, 'дым').shade(None, snap, self.cam, side, self.cam.floor_depth(side).ravel(), 1.0, None)
         np.testing.assert_allclose((f['z'] - f['front']) * self.cam.ray_length(f['pix'], side), 15.0, atol=0.01)
@@ -1306,7 +1595,7 @@ class DrawTest(unittest.TestCase):
             was, env.toward = gap(top), 15.0
             self.assertAlmostEqual(gap(top - cam.forward * 15.0), was + 15.0, delta=0.1)
         self.assertAlmostEqual(D.Camera([0.0, 0.0, 0.0], 500.0, pitch=D.TILT).lean, 1.0)
-        lib = types.SimpleNamespace(engine=lambda *names: [], material=lambda path: [], gain={}, shade={}, bright={}, veil={}, away={}, over=None, above=0.0)
+        lib = types.SimpleNamespace(recipe=1, engine=lambda *names: [], material=lambda path: [], gain={}, shade={}, bright={}, veil={}, away={}, over=None, above=0.0)
         for face, want in (('Camera', cam.lean), ('Velocity_Camera', cam.lean), (None, 1.0)):
             self.assertEqual(D.Pass(lib, {}, {'render_material': 'дым', 'face_lock': face}, None).slant(cam), want)
 
@@ -1345,10 +1634,10 @@ class DrawTest(unittest.TestCase):
             np.testing.assert_allclose(got, [want] * 3, atol=1e-4)
 
     def test_hidden_part_of_a_layer_does_not_shine(self):
-        """Где цвет уже умножен, непрозрачность ниже нуля значит «этого куска нет»: так молния гаснет отрезками. Ровно ноль светится —
-        на этом держится прибавление света."""
+        """Где цвет уже умножен, непрозрачность ниже нуля значит «этого куска нет»: так молния гаснет отрезками. Ровно ноль у прибавления света
+        светится, а у PremultipliedAlphaBlend — нет: иначе лучи Зикоатля были бы досками, а на записи боя это молнии."""
         for mode in D.OWN:
-            for alpha, want in ((0.0, 0.3), (-0.0005, 0.3), (-0.2, 0.2)):
+            for alpha, want in ((0.0, 0.3), (-0.0005, 0.3), (-0.2, 0.2)) if mode not in D.LEAST else ((0.0, 0.2), (0.002, 0.2), (-0.2, 0.2), (0.01, 0.298)):
                 got = self.on_the_floor(0.2, D.LOW * 2, mode=mode, plain=(0.1, 0.1, 0.1, alpha))
                 np.testing.assert_allclose(got, [want] * 3, atol=1e-4, err_msg='%s %s' % (mode, alpha))
 
@@ -1427,6 +1716,65 @@ class DrawTest(unittest.TestCase):
             seen.append(round(float(fr.colour[64 * 28 + 32, 1]) - 0.2, 3))
         self.assertEqual(seen, [0.0, 0.65, 0.65, 0.0])          # 0,4 + (1,4 − 0,4) · 0,25
         self.assertFalse(self.skin(тело=[paint_of({}, AlbedoColor=(1, 1, 1, 1))])[0].ever())
+
+    def test_glow_of_a_pass_over_the_body(self):
+        """Отдельный проход рисует тело поверх себя: его свет — в меру непрозрачности, свет под ним — в остальную; у складываемого оба целы;
+        без своего способа он закрывает прежнее целиком. Незнакомый способ — пропуск с причиной."""
+        def seen(way, share, over=True):
+            own = paint_of({}, EmissiveColor=(0.0, 0.2, 0.0, 0.0))
+            wave = paint_of({'overriden_blend_mode': way} if way else {}, AlbedoColor=(1, 1, 1, share), EmissiveColor=(0.0, 0.6, 0.0, 0.0))
+            skin, snap = self.skin([(0.0, 1.0, 'волна', over)], тело=[own], волна=[wave])
+            fr = self.body_frame(64, skin, snap)
+            fr.glow([(skin, snap)])
+            return round(float(fr.colour[64 * 28 + 32, 1]) - 0.2, 4), dict(skin.lib.skipped)
+        self.assertEqual(seen('AlphaBlend', 0.25)[0], 0.3)      # 0,2 · 0,75 + 0,6 · 0,25
+        self.assertEqual(seen('AlphaBlend', 0.0)[0], 0.2)
+        self.assertEqual(seen('Additive', 0.25)[0], 0.35)
+        self.assertEqual(seen('PremultipliedAlphaBlend', 0.25)[0], 0.75)
+        self.assertEqual(seen(None, 0.25)[0], 0.6)
+        self.assertEqual(seen('AlphaBlend', 0.25, False)[0], 0.6)               # дописано к материалу тела
+        light, why = seen('Multiplicitive', 0.25)
+        self.assertEqual((light, list(why)), (0.2, [('тело', 'проход поверх тела: способ Multiplicitive')]))
+
+    def dimmed(self, part=0.25, by='pack', share=1.0, value=1.0, lamp=None, light=0.0):
+        """Цвет кадра там, где часть тела светит и свет съёмки на ней убавлен: (зелёный, красный)."""
+        own = paint_of({}, EmissiveColor=(0.0, light, 0.0, 0.0))
+        wave = paint_of({'overriden_blend_mode': 'AlphaBlend'}, AlbedoColor=(1, 1, 1, share), EmissiveColor=(0.0, 0.0, 0.0, 0.0))
+        skin, snap = self.skin([(0.0, 1.0, 'волна', True)] if by == 'pack' else (), тело=[own], волна=[wave])
+        skin.lib.dim = {'тело': (part, by)}
+        fr = self.body_frame(64, skin, snap)
+        if lamp is not None:
+            fr.colour = fr.colour + lamp
+            fr.lamp = np.full_like(fr.colour, lamp)
+        fr.glow([(skin, dict(snap, lines={'glow': value}))])
+        return [round(float(v), 4) for v in fr.colour[64 * 28 + 32, [1, 0]]]
+
+    def test_studio_light_gives_way_to_the_glow(self):
+        """effects.dim: проход поверх тела убавляет свет съёмки, пока он плотнее половины — целиком; величина анимации — в меру себя.
+        Своего света тела и света ламп это не трогает."""
+        self.assertEqual(self.dimmed(), [0.05, 0.05])           # 0,2 · 0,25
+        self.assertEqual(self.dimmed(share=0.5), [0.05, 0.05])
+        self.assertEqual(self.dimmed(share=0.25), [0.125, 0.125])
+        self.assertEqual(self.dimmed(by='glow'), [0.05, 0.05])
+        self.assertEqual(self.dimmed(by='glow', value=0.5), [0.125, 0.125])
+        self.assertEqual(self.dimmed(by='glow', value=0.0), [0.2, 0.2])
+        self.assertEqual(self.dimmed(by='glow', light=0.3), [0.35, 0.05])
+        self.assertEqual(self.dimmed(by='glow', lamp=0.1), [0.15, 0.15])
+
+    def test_hollow_body_shines_once(self):
+        """Полая сетка хранит обе стороны: с front светит только повёрнутая к камере, без него — обе, как было. bright — во сколько раз."""
+        def seen(front, turned=False, bright=None):
+            skin, snap = self.skin(тело=[paint_of({}, EmissiveColor=(0.0, 0.1, 0.0, 0.0))])
+            tri = skin.mesh['tri'][:, ::-1] if turned else skin.mesh['tri']
+            mesh = dict(skin.mesh, tri=tri if turned else np.concatenate([tri, tri[:, ::-1]]))
+            skin.lib.bright = bright or {}
+            both = D.Glow(skin.lib, mesh, 'тело', (), 0, front)
+            fr = self.body_frame(64, both, snap)
+            fr.glow([(both, snap)])
+            return round(float(fr.colour[64 * 28 + 32, 1]) - 0.2, 4)
+        self.assertEqual((seen(False), seen(True)), (0.2, 0.1))
+        self.assertEqual(seen(True, bright={'тело': 3.0}), 0.3)
+        self.assertEqual({seen(True, True), round(seen(True) - seen(True, True), 4)}, {0.0, 0.1})
 
     def test_material_that_takes_its_colour_away(self):
         """Где материал гасит свой цвет, темнеет и готовый кадр; сквозь дыру (AlphaTest) не светится ничего."""
@@ -1509,7 +1857,7 @@ class DrawTest(unittest.TestCase):
         env.texture = lambda path, srgb: [np.zeros((4, 4, 4), np.float32)]
         env.sample = lambda run, tex, uv, d, lod: np.zeros((len(uv), 4))
         inst = G.Inst(g, None, 1)
-        r = G.Run(run(skip=lambda *a: None), [inst], {}, env)
+        r = G.Run(run(recipe=1, skip=lambda *a: None), [inst], {}, env)
         r.phase = G.PIX
         links = inst.graph.links[('ParallaxDecal', 0, '')]
         links['in_world_pos'] = [('', ('Точка', 0, ''), 'x', '')]
@@ -1563,6 +1911,26 @@ class DrawTest(unittest.TestCase):
         look(0.0, normal=[0.6, 0.0, -0.8], index=1.5)
         self.assertGreater(abs(asked[-1][0] - 0.5), 0.02)
 
+    def test_cloud_scatters_the_lamp(self):
+        """Клуб рассеивает свет источника во все стороны: та его сторона, что отвёрнута от вспышки, вдвое темнее, а не чёрная. У камня
+        она остаётся тёмной; связкам с recipe 1 рисунок повторяется прежним."""
+        side, (cam, floor) = 200, self.flat()
+        snap = {'pos': np.array([[1.0, 1.0, -5.0]]), 'size': np.array([[60.0, 60.0]]), 'angle': np.array([0.3]), 'chance': np.zeros(1), 'colour': np.ones((1, 4)), 't': 0.0, 'start': 0.0}
+
+        def light(recipe, mode, lamps):
+            lib = shop(клуб=[paint_of({'overriden_blend_mode': mode}, AlbedoColor=(0.5, 0.5, 0.5, 1))])
+            lib.recipe, cam.lamps = recipe, lamps
+            return float(D.Swarm(lib, D.CARD, 'клуб').shade(None, snap, cam, side, floor, 1.0, None)['rgb'][:, 0].max())
+        at = lambda z: [(np.array([1.0, 1.0, z]), np.array([1.0, 0.0, 0.0]), 300.0)]
+        got = {k: [light(*k, at(z)) - light(*k, []) for z in (-45.0, 35.0)] for k in ((1, 'AlphaBlend'), (2, 'AlphaBlend'), (2, 'AlphaTest'))}      # вспышка со стороны камеры и за клубом
+        cam.lamps = ()
+        front, behind = got[2, 'AlphaBlend']
+        self.assertAlmostEqual(behind / front, (D.CLOUD - 1.0) / (D.CLOUD + 1.0), places=2)
+        self.assertAlmostEqual(front, got[1, 'AlphaBlend'][0], places=3)
+        for k in ((1, 'AlphaBlend'), (2, 'AlphaTest')):
+            self.assertGreater(got[k][0], 0.1)
+            self.assertAlmostEqual(got[k][1], 0.0, places=4)
+
     def test_ground_under_the_lamp(self):
         """Огонь босса освещает землю её цветом, и только в пятне света; тело — его собственным."""
         side = 32
@@ -1606,8 +1974,20 @@ class DrawTest(unittest.TestCase):
         thing = {'local': local, 'rows': rows, 'origin': at, 'scale': 2.0, 'nrm': D.CARD['nrm'] @ rows, 'tan': D.CARD['tan']}
         got = lambda lib, **more: self.placed(D.Skin(lib, D.CARD, 'м'), dict(thing, **more))
         np.testing.assert_allclose(got(self.moved_to('Animation'))['pos'], np.tile(own * 2 @ rows + at, (4, 1)), atol=1e-6)
+        long = np.array([1.0, 0.25, 1.0])                       # луч растянут: вместе с сеткой растянут и сдвиг, что дал граф
+        np.testing.assert_allclose(got(self.moved_to('Animation'), local=(D.CARD['pos'] * long) @ rows, grow=tuple(long))['pos'], np.tile((own * long) * 2 @ rows + at, (4, 1)), atol=1e-6)
         np.testing.assert_allclose(got(self.moved_to('Animation'), rows=None)['pos'], np.tile(own, (4, 1)), atol=1e-6)
         np.testing.assert_allclose(got(shop(м=[paint_of(SHINE)]))['pos'], local * 2 + at, atol=1e-6)      # ничего не двигает — стоит как стоял
+
+    def test_points_of_a_mesh_have_their_own_colour(self):
+        """colour снимка — один на всю сетку или свой у каждой точки (его дают кости: Thing.tint); без него сетка белая и видна вся."""
+        got, own = [], np.array([[1.0, 1.0, 1.0, a] for a in (0.0, 0.25, 0.5, 1.0)])
+        snap = {'local': D.CARD['pos'], 'origin': np.zeros(3), 'scale': 1.0, 't': 0.0, 'start': 0.0}
+        with mock.patch.object(D.Skin, '_cover', lambda skin, run, env, full, *_rest, **_more: got.append(full('VertexColor', 4).astype(float))):
+            for more in ({}, {'colour': (0.5, 1.0, 1.0, 0.25)}, {'colour': own}):
+                D.Skin(shop(м=[paint_of(SHINE)]), D.CARD, 'м').shade(None, dict(snap, **more), self.cam, 64, None, 1.0, None)
+        for seen, wanted in zip(got, (np.ones((4, 4)), np.tile([0.5, 1.0, 1.0, 0.25], (4, 1)), own)):
+            np.testing.assert_allclose(seen, wanted, atol=1e-6)
 
     def test_a_particle_with_its_own_matrix(self):
         """Частица версий 2–4: сдвиг — в осях самой сетки, потом матрица и место; нормали — обратной матрицей, у сеток по движению — той
@@ -1657,6 +2037,10 @@ class DrawTest(unittest.TestCase):
         self.assertEqual([turned('Camera_Fixed'), turned('None'), turned('Camera_Z')], [True, False, False])
         self.assertIn('face_camera_fixed', asked[0])
         self.assertEqual(lib.skipped, {('м', 'face_lock Camera_Z'): 1})
+        del asked[:]                                                        # на пол, вдоль скорости и вдоль пути — не к камере: у пола они тают своим лучом
+        self.assertEqual([turned(k) for k in ('Z', 'Velocity', 'Along_Fixed', 'Along_Camera')], [False, False, False, True])
+        self.assertEqual([names[1:] for names in asked], [('face_z', 'render_transform'), ('face_velocity', 'render_transform'), ('face_along_fixed', 'render_transform'), ('face_along_camera',)])
+        self.assertEqual(len(lib.skipped), 1)
 
     def on_the_floor(self, floor, height=0.0, stand=False, more=None, mode='AlphaBlend', over=None, veil=None, above=0.0, **colours):
         """Цвет середины квадрата, лежащего на полу (или на высоте height, или торчащего): stand — ребром, more — ещё один такой же повыше."""
@@ -1761,7 +2145,7 @@ class DrawTest(unittest.TestCase):
         big = side * F.SCALE
         fr = D.Frame(np.zeros((big * big, 3)), np.zeros(big * big), None, big, 1.0, None)
         fr.colour[0] = 40.0
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(F, 'glare', lambda c, calm, half: np.zeros_like(c)):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(F, 'glare', lambda c, calm, half, width, top=None: np.zeros_like(calm)):
             scene.save(fr, np.zeros((side, side, 3)), Path(d) / 'a.png')
             got = np.asarray(Image.open(Path(d) / 'a.png'))
         self.assertEqual(int(got[0, 0, 0]), int(round(float(D.to_srgb(np.array([1.0 / F.SCALE ** 2]))[0]) * 255)))
@@ -1776,6 +2160,139 @@ class DrawTest(unittest.TestCase):
         g = F.glare(lit, calm, 540.0)[..., 0]
         self.assertGreater(g[16, 16], g[16, 17])
         self.assertGreater(g[16, 17], 0.0)
+
+    def test_wide_glow(self):
+        """Сияние recipe 2 — шире прежнего, а света в нём столько же; яркое берётся с крупного кадра: сведённая искра светила бы слабее."""
+        side, half = 120, 540.0
+        calm, lit = np.zeros((side, side, 3)), np.zeros((side, side, 3))
+        lit[60, 60] = 40.0
+        near, wide = (F.glare(lit, calm, half, F.WIDTH[n])[..., 0] for n in (1, 2))
+        self.assertGreater(near[60, 60], wide[60, 60] * 10)
+        self.assertGreater(wide[60, 80], near[60, 80] * 10)
+        spread = lambda g: float(np.sqrt((g[60] * (np.arange(side) - 60) ** 2).sum() / g[60].sum()))
+        self.assertGreater(spread(wide), spread(near) * 3)
+        big = np.zeros((side * 2, side * 2, 3))
+        big[120, 120] = 40.0                                   # та же яркость на четверти точки
+        np.testing.assert_allclose(F.glare(big, calm, half, F.WIDTH[2]), F.glare(lit, calm, half, F.WIDTH[2]) / 4, atol=1e-9)
+
+    def test_glow_after_the_wave(self):
+        """recipe 2: светится то, что вышло после волны удара, вместе со светом ярче белого; точка и после волны не ярче белого."""
+        side, took = 8, []
+        scene = F.Scene.__new__(F.Scene)
+        scene.side, scene.dist, scene.recipe = side, 200 / D.HALF, 2
+        big, cam = side * F.SCALE, D.Camera([0.0, 0.0, 0.0], 200 / D.HALF)
+        fr = D.Frame(np.zeros((big * big, 3), np.float32), np.full(big * big, 1e9), cam, big, 1.0, None)
+        fr.colour[:big] = 9.0                                  # раскалённая верхняя строка
+        fr.extra = np.zeros((big * big, 3), np.float32)
+        fr.extra[:big] = 1.0
+        step = 4 / (D.WIDE[1] * D.BENT * big / 400)            # волна берёт цвет четырьмя строками выше
+        at = np.arange(big) + 4 * big
+        fr.moves.append((at, np.ones(big), np.tile(np.float32([0, -step, 0, 0]), (big, 1)), 1))
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(F, 'glare', lambda c, calm, half, width, top=None: took.append((c, width)) or np.zeros_like(calm)):
+            scene.save(fr, np.zeros((side, side, 3)), Path(d) / 'a.png')
+            from PIL import Image
+            got = np.asarray(Image.open(Path(d) / 'a.png')).astype(int)[..., 0]
+        (light, width), = took
+        self.assertEqual((len(light), width), (big, F.WIDTH[2]))
+        np.testing.assert_allclose(light[[0, 1, 4, 5], 3, 0], [10.0, 0.0, 10.0, 0.0], atol=1e-4)
+        half_white = int(round(float(D.to_srgb(np.array([0.5]))[0]) * 255))      # строка — половина точки кадра петли
+        self.assertEqual((int(got[0, 3]), int(got[2, 3])), (half_white, half_white))
+
+
+    def test_trail_no_longer_than_its_way(self):
+        """trail_length: быстрый взмах тащит за собой короткую дугу, а не весь путь за свой срок; медленный кончается по сроку. Снятым раньше — только срок."""
+        layer = {'material': 'лента', 'segment_duration': '0.5', 'trail_length': '100', 'duration_length_ratio': '1'}
+        for recipe, speed, want in ((3, 1000.0, 0.1), (3, 100.0, 0.5), (2, 1000.0, 0.5)):
+            lib = shop(лента=[paint_of(SHINE, EmissiveColor=(1, 1, 1, 1))])
+            lib.recipe = recipe
+            when, gone = D.Trail(lib, dict(layer), 3).knots(lambda t: np.array([speed * t, 0.0, 0.0]), 0.5, 1.0)
+            self.assertAlmostEqual(when[0], 1.0)
+            self.assertAlmostEqual(1.0 - when[-1], want, delta=0.005)
+            self.assertEqual(gone is None, recipe < 3)
+            if gone is not None:
+                self.assertAlmostEqual(gone[-1], min(1.0, speed * 0.5 / 100), delta=0.03)
+                self.assertTrue((np.diff(gone) >= 0).all())
+
+    def test_faces_of_the_engine(self):
+        """Повороты частиц, у которых в движке свой граф: он и берётся, а ставит ли он вершины сам — видно по нему; снятым раньше — никакого."""
+        own = types.SimpleNamespace(writes={'': [('VertexPosition', 0, '')]})
+        lib = types.SimpleNamespace(recipe=3, ENGINE='движок/', graph=lambda path: own if path.endswith('face_camera_z.fxgraph') else types.SimpleNamespace(writes={}))
+        self.assertEqual(D.face_graph(lib, 'Camera_Z'), ('face_camera_z', True))
+        self.assertEqual(D.face_graph(lib, 'Z_Fixed'), ('face_z_fixed', False))
+        self.assertEqual(D.face_graph(lib, 'Velocity_Camera'), (D.FACING['Velocity_Camera'], True))
+        self.assertIsNone(D.face_graph(lib, 'Кубарем'))
+        lib.recipe = 2
+        self.assertIsNone(D.face_graph(lib, 'Camera_Z'))
+
+    def test_share_of_a_layer_without_light(self):
+        """Слой без освещения светит своим цветом: доля из effects.glow убавляет и его — но только у recipe 3."""
+        side, (cam, floor) = 200, self.flat()
+        snap = {'pos': np.array([[1.0, 1.0, -5.0]]), 'size': np.array([[80.0, 60.0]]), 'angle': np.array([0.3]), 'chance': np.zeros(1), 'colour': np.ones((1, 4)), 't': 0.0, 'start': 0.0}
+
+        def seen(recipe, part):
+            lib = shop(молния=[paint_of({'overriden_blend_mode': 'AlphaBlend', 'lighting_disabled': True}, AlbedoColor=(0.8, 0.4, 0.2, 1), EmissiveColor=(0.2, 0.2, 0.2, 0))])
+            lib.recipe, lib.gain = recipe, {('молния', ''): part}
+            f = D.Swarm(lib, D.CARD, 'молния').shade(None, snap, cam, side, floor, 1.0, None)
+            return np.array([float(np.max(f[k])) for k in ('rgb', 'glow')])
+        np.testing.assert_allclose(seen(2, 0.5) / seen(2, 1.0), [1.0, 0.5], rtol=1e-5)
+        np.testing.assert_allclose(seen(3, 0.5) / seen(3, 1.0), [0.5, 0.5], rtol=1e-5)
+        np.testing.assert_allclose(seen(3, 1.0), seen(2, 1.0), rtol=1e-6)
+
+    def test_no_more_than_opaque(self):
+        """Непрозрачность выше единицы сделала бы свет под слоем отрицательным — у recipe 3 она срезана."""
+        got = []
+        for recipe in (2, 3):
+            cam = D.Camera([0.0, 0.0, 0.0], 200 / D.HALF)
+            fr = D.Frame(np.full((64, 3), 0.5), np.full(64, 1e9), cam, 8, 1.0, None)
+            f = {'pix': np.array([9]), 'z': np.array([10.0]), 'front': np.array([10.0]), 'rgb': np.array([[0.1, 0.1, 0.1]]), 'glow': np.zeros((1, 3)), 'a': np.array([1.5])}
+            p = types.SimpleNamespace(shade=lambda *a, f=f: dict(f), lib=types.SimpleNamespace(recipe=recipe), mode='AlphaBlend', order=5, bends=False, smears=False, lit=False, cut=None, solid=lambda: False)
+            fr.add([p], None, {'t': 0.0, 'start': 0.0})
+            fr.finish()
+            got.append(round(float(fr.colour[9, 0]), 4))
+        self.assertEqual(got, [-0.1, 0.1])                      # 0,5 · (1 − 1,5) + 0,15 — и ровно цвет слоя
+
+    def test_pass_by_itself(self):
+        """Проход StandAlone — тело ещё раз поверх себя одним этим материалом: свечения самого тела в нём нет, а порог, которым
+        вырезан рисунок тела, его полупрозрачность не режет."""
+        own = paint_of({'overriden_blend_mode': 'AlphaTest'}, AlbedoColor=(1, 1, 1, 1), EmissiveColor=(0.0, 0.2, 0.0, 0.0))
+        for over, want in ((True, 0.2), (D.ALONE, 0.05)):
+            shade = paint_of({'overriden_blend_mode': 'AlphaBlend'}, AlbedoColor=(0, 0, 0, 0.25), EmissiveColor=(0.0, 0.0, 0.0, 0.0))
+            skin, snap = self.skin([(0.0, 1.0, 'тень', over)], тело=[own], тень=[shade])
+            self.assertGreater(skin.holes, 0.25)
+            fr = self.body_frame(64, skin, snap)
+            fr.glow([(skin, snap)])
+            got = float(fr.colour[64 * 28 + 32, 1])
+            if over == D.ALONE:
+                self.assertAlmostEqual(got, (0.2 + 0.2) * 0.75, places=3)       # кадр и свет тела — на три четверти под тенью
+            self.assertAlmostEqual(skin.holes, (skin.cut or D.TEST) / 255.0)     # порог тела — на месте
+
+    def test_long_blur_is_smooth(self):
+        """long не даёт размытию быть длиннее, чем на записи боя, step — расставить копии гребёнкой."""
+        side, x0 = 240, 200
+        cam = D.Camera([0.0, 0.0, 0.0], 500 / D.HALF)
+        light, move = np.zeros((side, side, 3), np.float32), np.zeros((side, side, 4), np.float32)
+        light[120, x0] = 1.0
+        move[..., 2] = 3.0
+        far = lambda **more: np.flatnonzero(D.bend(light, move, cam, **more)[120, :, 0] > 0)
+        whole, short, even = far(), far(long=1.5), far(long=1.5, step=1.0)
+        self.assertAlmostEqual((x0 - short[0]) / (x0 - whole[0]), 0.5, delta=0.03)
+        self.assertGreater(int(np.diff(short).max()), 1)                       # пятнадцать копий порознь
+        self.assertEqual(int(np.diff(even).max()), 1)                          # сплошная полоса
+
+    def test_glow_with_a_ceiling(self):
+        """Сияние recipe 3 у́же, чем у recipe 2, и с потолком: втрое ярче — уже не сильнее; оттенок остаётся."""
+        side, half = 120, 540.0
+        calm = np.zeros((side, side, 3))
+
+        def halo(v, n):
+            lit = calm.copy()
+            lit[60, 60] = np.array([0.5, 0.5, 2.0]) * v
+            return F.glare(lit, calm, half, F.WIDTH[n], F.TOP[n])
+        spread = lambda g: float(np.sqrt((g[60, :, 2] * (np.arange(side) - 60) ** 2).sum() / g[60, :, 2].sum()))
+        self.assertLess(spread(halo(10, 3)), spread(halo(10, 2)) * 0.8)
+        np.testing.assert_allclose(halo(10, 3), halo(30, 3), rtol=1e-6)
+        self.assertGreater(halo(30, 2)[60, 60, 2], halo(10, 2)[60, 60, 2] * 1.2)
+        np.testing.assert_allclose(halo(30, 3)[60, 64, 2] / halo(30, 3)[60, 64, 0], 4.0, rtol=1e-6)
 
 
 class Row(dict):
@@ -1803,6 +2320,35 @@ def tables():
 
 
 class RuleTest(unittest.TestCase):
+    def test_pictures_taken_as_they_are(self):
+        """effects.raw: у названного материала картинки берутся без пересчёта из sRGB, у остальных — как помечены; в отпечаток поле входит, только
+        когда оно есть; материал, которого в игре нет, и запись без причины — ошибка."""
+        mat = {'graphinstances': [{'parent': 'g.fxgraph', 'custom_parameters': [{'name': 'Рисунок', 'parameters': [{'path': 'a.dds', 'srgb': True, 'format': 'BC1'}, {}]},
+                                                                                {'name': 'Цвет', 'parameters': [{'value': [1.0, 0.5, 0.2], 'srgb': True}]}]}]}
+        lib = G.Library(types.SimpleNamespace(text=lambda path: json.dumps(mat if path.endswith('.mat') else {'nodes': [], 'links': []})))
+        lib.raw = frozenset(['луч.mat'])
+        marks = lambda path: [[p.get('srgb') for p in v] for v in lib.material(path)[0].values.values()]
+        self.assertEqual((marks('луч.mat'), marks('шар.mat')), ([[False, None], [True]], [[True, None], [True]]))
+        one = {'material': 'луч.mat', 'why': 'на записи ярче'}
+        files = types.SimpleNamespace(text=lambda path: path if path == 'луч.mat' else '')
+        self.assertEqual((F.raw_of(files, {}), F.raw_of(files, {'raw': [one]})), ([], ['луч.mat']))
+        for bad in ({'material': 'луч.mat'}, dict(one, material='нет.mat'), dict(one, times=2)):
+            self.assertRaises(KeyError, F.raw_of, files, {'raw': [bad]})
+
+    def test_dust_of_a_place_from_the_calculation(self):
+        """Стражей храма Атзири своими боссами не называет ни одно место: пыль — у места из расчёта; серая там — та же, что
+        без настроек; место, которое называет босса само, важнее."""
+        g = tables()
+        g.table('Environments').append(Row(Base_ENVFile='серая.env'))
+        g.table('WorldAreas').extend([Row(Id='храм', Environment=1), Row(Id='шахта', Environment=2), Row(Id='лес', Environment=0)])
+        text = g.files.text
+        g.files.text = lambda path: '1 {"area": {"dust_color": [0.5, 0.5, 0.5]}}' if path == 'серая.env' else text(path)
+        g.calc = {k: {'places': [{'zone': z} for z in zones]} for k, zones in
+                  (('страж', ['лес', 'храм']), ('шахтёр', ['шахта', 'храм']), ('никто', ['нет такого']), ('без мест', []))}
+        place = lambda who, *pages: F.zone_path(g, {'variety': {'_index': who}, 'pages': list(pages)})
+        self.assertEqual([place(7, k) for k in ('страж', 'шахтёр', 'никто', 'без мест')], ['с пылью.env', None, None, None])
+        self.assertEqual((place(5, 'шахтёр'), place(7)), ('с пылью.env', None))
+
     def test_numbers_from_the_tables(self):
         g = tables()
         ball = F.shot_of(g, {'event': 'contact', 'skill': 'Шар', 'land': ['Удар'], 'pool': {'skill': 'Лужа', 'object': 'лужа.ao'}})
@@ -1838,7 +2384,7 @@ class RuleTest(unittest.TestCase):
     def test_facts(self):
         """Отпечаток петли видит числа таблиц: другая скорость снаряда — другая петля; чужая анимация её не трогает."""
         g, plan = tables(), {'variety': {'_index': 5}}
-        body = types.SimpleNamespace(span=lambda c: ({'rvota': 'bite'}.get(c, c), 0, 1))
+        body = types.SimpleNamespace(groups={}, span=lambda c: ({'rvota': 'bite'}.get(c, c), 0, 1))
         rules = {'effects': {'hits': {'bite': [{'event': 'vomit', 'skill': 'Шар'}], 'other': [{'event': 'x', 'misc': 'Выход'}]},
                              'packs': {'bite': [{'from': 'a', 'to': 'b', 'pack': 'x.epk'}]}}}
         loop = {'seq': [('rvota', 1), (bc.UNDER, 1)]}
@@ -1858,7 +2404,7 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(F.glow_of(files, {}), {})
         for bad in (dict(one, prat=1), dict(one, part=1.0), dict(one, part=0), dict(two, graph='Глаза.fxgraph')):
             self.assertRaises(KeyError, F.glow_of, files, {'glow': [bad]})
-        g, body = tables(), types.SimpleNamespace(span=lambda c: (c, 0, 1))
+        g, body = tables(), types.SimpleNamespace(groups={}, span=lambda c: (c, 0, 1))
         zones, g.files = g.files, types.SimpleNamespace(text=lambda p: files.text(p) if p.endswith('.mat') else zones.text(p))
         plan, loop = {'variety': {'_index': 5}}, {'seq': [('bite', 1)]}
         hits = {'hits': {'bite': [{'event': 'vomit', 'skill': 'Шар'}]}}
@@ -1904,6 +2450,75 @@ class RuleTest(unittest.TestCase):
         self.assertEqual([F.bright_of(files, {}), F.bright_of(files, {'bright': [one]})], [{}, {'a.mat': 2.4}])
         for bad in ({'material': 'a.mat', 'times': 2.4}, dict(one, part=1), dict(one, times=1), dict(one, times=11), dict(one, material='нет.mat')):
             self.assertRaises(KeyError, F.bright_of, files, {'bright': [bad]})
+
+    def test_dimmed_studio_light_of_the_rule(self):
+        """effects.dim: до какой доли убывает свет съёмки и что его ведёт; ошибка — отказ, другое число — другая петля, другие слова — нет."""
+        one = {'material': 'a.mat', 'part': 0.1, 'by': 'glow', 'why': 'запись боя'}
+        files, said = self.told([{}, {'dim': [one]}, {'dim': [dict(one, part=0.2)]}, {'dim': [dict(one, by='pack')]}, {'dim': [dict(one, why='…')]}])
+        self.assertNotIn('dim', json.loads(said[0]))
+        self.assertEqual((len(set(said)), said[1]), (4, said[4]))
+        self.assertEqual([F.dim_of(files, {}), F.dim_of(files, {'dim': [one]})], [{}, {'a.mat': (0.1, 'glow')}])
+        for bad in ({'material': 'a.mat', 'part': 0.1, 'by': 'glow'}, dict(one, part=1), dict(one, part=-0.1), dict(one, by=''), dict(one, material='нет.mat'), dict(one, times=2)):
+            self.assertRaises(KeyError, F.dim_of, files, {'dim': [bad]})
+        self.assertRaises(KeyError, F.dim_of, files, {'dim': [one, one]})
+
+    def test_recipe_of_the_rule(self):
+        """effects.recipe: каким рисованием снята связка; без него — прежним, и паспорт петли прежний; другого номера нет — отказ."""
+        _files, said = self.told([{}, {'recipe': 1}, {'recipe': 2}])
+        self.assertEqual((said[0] == said[1], json.loads(said[0])['recipe'], json.loads(said[2])['recipe']), (True, 1, 2))
+        for bad in (0, 4, '2', None):
+            self.assertRaises(KeyError, F.recipe_of, {'recipe': bad})
+
+    def test_flash_of_a_hit(self):
+        """light записи с misc: вспышка раскалённого в точке удара — свой цвет, высота up и ломаная силы; у снарядов и без ломаной — отказ."""
+        g = tables()
+        light = {'rgb': [35, 47, 240], 'radius': 120, 'up': 25, 'line': [[0, 0], [0.02, 1], [0.085, 0]], 'why': 'запись боя'}
+        out = F.shot_of(g, {'event': 'x', 'misc': 'Выход', 'light': light})
+        self.assertEqual((out['land'], out['light']), (['выход.ao'], {k: v for k, v in light.items() if k != 'why'}))
+        lamp = F.lamp_of(out['light'], lambda t: np.array([1.0, 2.0, -25.0]), 3.0, 3.085)
+        self.assertEqual([lamp.at(t) is None for t in (2.99, 3.0, 3.02, 3.09)], [True, True, False, True])
+        np.testing.assert_allclose(lamp.at(3.02)[1], [35.0, 47.0, 240.0])
+        for bad in ({k: v for k, v in light.items() if k != 'line'}, dict(light, bone='кость'), dict(light, until='x')):
+            self.assertRaises(KeyError, F.shot_of, g, {'event': 'x', 'misc': 'Выход', 'light': bad})
+        self.assertRaises(KeyError, F.shot_of, g, {'event': 'contact', 'skill': 'Шар', 'light': light})
+
+    def test_lamps_of_the_fight_in_the_rule(self):
+        """effects.lamps: в каком состоянии горит источник, который включает сценарий босса."""
+        one = {'bone': 'core', 'state': 'on', 'why': 'сценарий'}
+        _files, said = self.told([{}, {'lamps': [one]}, {'lamps': [dict(one, state='off')]}, {'lamps': [dict(one, why='…')]}])
+        self.assertNotIn('lamps', json.loads(said[0]))
+        self.assertEqual((len(set(said)), said[1]), (3, said[3]))
+        self.assertEqual([F.states_of({}), F.states_of({'lamps': [one]})], [{}, {'core': 'on'}])
+        for bad in ({'bone': 'core', 'state': 'on'}, dict(one, bone=''), dict(one, rgb=[1, 0, 0])):
+            self.assertRaises(KeyError, F.states_of, {'lamps': [bad]})
+
+    def test_halo_of_the_rule(self):
+        """effects.halo: отсвет добавки к телу; ошибка — отказ, другое число — другая петля, другие слова — нет."""
+        one = {'pack': 'a.mat', 'group': 'gem', 'by': [0, -85, 85], 'rgb': [40, 1.4, 0.6], 'radius': 60, 'line': [[0, 0], [0.5, 1], [2, 0]], 'why': 'запись боя'}
+        files, said = self.told([{}, {'halo': [one]}, {'halo': [dict(one, radius=70)]}, {'halo': [dict(one, why='…')]}])
+        self.assertNotIn('halo', json.loads(said[0]))
+        self.assertEqual((len(set(said)), said[1]), (3, said[3]))
+        self.assertEqual([F.halo_of(files, {}), F.halo_of(files, {'halo': [one]})], [[], [{k: v for k, v in one.items() if k != 'why'}]])
+        for bad in ({k: v for k, v in one.items() if k != 'why'}, dict(one, pack='нет.mat'), dict(one, by=[0, 1]), dict(one, rgb=[1, 0]), dict(one, radius=0), dict(one, line=[[0, 1]]),
+                    dict(one, line=[[0, 0], [0, 1]]), dict(one, line=[[1, 0], [0, 1]]), dict(one, line=[[0, 0], [1, 1.5]]), dict(one, up=3)):
+            self.assertRaises(KeyError, F.halo_of, files, {'halo': [bad]})
+
+    def test_carried_of_the_rule(self):
+        """effects.carried: ношеное боссом стоит на записи не там, где по файлу, или светит вокруг; ошибка — отказ, другое число — другая петля,
+        другие слова — нет."""
+        glow = {'bone': 'root', 'rgb': [2, 1, 1], 'radius': 300, 'line': [[0, 0], [1, 1]], 'why': 'запись боя'}
+        one = {'object': 'a.mat', 'by': [0, -66], 'why': 'запись боя'}
+        both = dict(one, light=glow)
+        files, said = self.told([{}, {'carried': [one]}, {'carried': [dict(one, by=[0, -60])]}, {'carried': [both]}, {'carried': [dict(one, why='…')]},
+                                 {'carried': [dict(one, light=dict(glow, why='…'))]}])
+        self.assertNotIn('carried', json.loads(said[0]))
+        self.assertEqual((len(set(said)), said[1], said[3]), (4, said[4], said[5]))
+        lit = {k: v for k, v in glow.items() if k != 'why'}
+        self.assertEqual([F.carried_of(files, own) for own in ({}, {'carried': [one]}, {'carried': [both]}, {'carried': [{k: v for k, v in both.items() if k != 'by'}]})],
+                         [{}, {'a.mat': {'by': [0.0, -66.0]}}, {'a.mat': {'by': [0.0, -66.0], 'light': lit}}, {'a.mat': {'light': lit}}])
+        for bad in ([{'object': 'a.mat', 'by': [0, -66]}], [{'object': 'a.mat', 'why': '…'}], [dict(one, object='нет.ao')], [dict(one, by=[0, 0])], [dict(one, by=[1, 2, 3])],
+                    [dict(one, up=3)], [dict(one, light=dict(glow, rgb=[1]))], [dict(one, light={k: v for k, v in glow.items() if k != 'bone'})], [one, one]):
+            self.assertRaises(KeyError, F.carried_of, files, {'carried': bad})
 
     def test_veil_of_the_rule(self):
         """effects.veil: дымка на чёрном слое; ошибка — отказ, другой цвет — другая петля, другие слова — нет."""
@@ -2003,13 +2618,122 @@ class RuleTest(unittest.TestCase):
         """Объект при боссе идёт до конца движения; Stretch растягивает его анимацию ровно на это время."""
         got = []
         thing = types.SimpleNamespace(spans=lambda clips=None, until=None: [(clips[0], 0.0, 1.0 if until is None else until)])
-        show = types.SimpleNamespace(kit=types.SimpleNamespace(thing=lambda p: thing), play=lambda path, place, t, spans, size, pace: got.append((path, place(0)[0].tolist(), t, spans, size, round(pace, 3))))
+        show = types.SimpleNamespace(kit=types.SimpleNamespace(thing=lambda p: thing), play=lambda path, place, t, spans, size, pace, ember=None: got.append((path, place(0)[0].tolist(), t, spans, size, round(pace, 3), *[ember] * bool(ember))))
         e = {'filename': 'лавка.ao', 'animation': 'onact', 'time': 0.5, 'end_time': 4.5, 'offset': {'translation': [0.0, -50.0, 0.0]}}
         F.carry(show, e, lambda t: np.array([1.0, 0.0, 0.0]), 0.5, 4.5, 2.0)
         F.carry(show, dict(e, speed_type='Stretch'), lambda t: np.zeros(3), 0.5, 4.5, 1.0)
         self.assertEqual(got[0], ('лавка.ao', [1.0, -100.0, 0.0], 0.5, [('onact', 0.0, 1.0)], 2.0, 1.0))
         self.assertEqual(got[1][5], 0.25)
+        F.carry(show, e, lambda t: np.array([1.0, 0.0, 0.0]), 0.5, 4.5, 2.0, by=[3.0, -10.0], light={'rgb': 'свет'})
+        self.assertEqual(got[2][1], [7.0, -120.0, 0.0])
+        self.assertEqual((len(got[0]), got[2][6]), (6, {'rgb': 'свет'}))
         self.assertRaises(ValueError, F.carry, show, dict(e, **{'from': {'parent_bone': 'hand'}}), lambda t: np.zeros(3), 0.5, 4.5, 1.0)
+
+    def test_object_dropped_from_a_bone(self):
+        """Объект без конца на кости — пыль из-под ладони — остаётся там, где кость была в этот миг: босс уходит, а пыль стоит. Смещение —
+        в осях кости, масштаб — свой."""
+        got = []
+        thing = types.SimpleNamespace(spans=lambda clips=None, until=None: [(clips and clips[0], 0.0, 1.0)])
+        show = types.SimpleNamespace(kit=types.SimpleNamespace(thing=lambda p: thing), play=lambda path, place, t, spans, size, pace, ember=None: got.append((np.round(place(9.0)[0], 6).tolist(), t, spans, size, pace)))
+        W = np.eye(4)
+        W[:3, :3], W[3, :3] = [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], [100.0, 0.0, -30.0]      # ось x кости смотрит вдоль y
+        e = {'filename': 'шаг.ao', 'time': 0.5, 'from': {'parent_bone': 'ладонь'}, 'offset': {'translation': [50.0, 0.0, 0.0], 'scale': [1.5, 1.5, 1.5]}}
+        F.carry(show, e, lambda t: np.array([0.0, -10.0 * t, 0.0]), 0.5, 4.5, 2.0, lambda bone, t: W)
+        self.assertEqual(got, [([200.0, 95.0, -60.0], 0.5, [(None, 0.0, 1.0)], 3.0, 1.0)])
+        for bad in (dict(e, offset={'scale': [1.0, 2.0, 1.0]}), dict(e, offset={'rotation': [0, 0, 0, 1]}), dict(e, end_time=2.0)):
+            self.assertRaises(ValueError, F.carry, show, bad, lambda t: np.zeros(3), 0.5, 4.5, 1.0, lambda bone, t: W)
+
+    WAYS = {'путь': [[[0.0, 10.0, -100.0, 0.0], [1.0, 10.0, -300.0, 40.0]], [[0.5, -10.0, -100.0, 0.0], [1.5, -10.0, -300.0, 0.0]]], 'в точку': [[[0.0, 5.0, 5.0, 0.0], [2.0, 5.0, 5.0, 0.0]]]}
+    BEAMS = {'MiscBeams': [Row(Id='Луч', MiscAnimated=0)], 'MiscAnimated': [Row(Id='Луч', AOFile='луч.ao'), Row(Id='Искры', AOFile='искры.ao')]}
+
+    def beams(self):
+        have = {'искры.ao', 'сам.ao'}
+        return types.SimpleNamespace(table=lambda k: self.BEAMS[k], files=types.SimpleNamespace(text=lambda p: {x: '…' for x in have}[p]))
+
+    def test_record_of_a_beam(self):
+        """Луч тянется от места, пути или кости к другому; одна цель годится всем; предмет едет своим путём. Лишнее поле, неизвестное имя,
+        файл, которого нет, — отказ."""
+        g, groups = self.beams(), {'пасть 1', 'пасть 2'}
+        spots = {'стена': {'at': [[0, -900], [50, -900, 0.24]], 'high': 120, 'why': '…'}}
+        read = lambda what: F.shot_of(g, what, spots, self.WAYS, groups)
+        got = read({'event': 'x', 'beam': 'Луч', 'from': 'стена', 'to': 'пасть 1', 'clips': ['start'], 'until': 'blast', 'after': 0.24, 'end': 'end', 'why': '…'})
+        self.assertEqual((got['path'], got['until'], got['after'], got['end']), ('луч.ao', 'blast', 0.24, 'end'))
+        self.assertEqual(got['rays'], [[['место', 0.0, -900.0, 0.0, 120.0], ['кость', 'пасть 1']], [['место', 50.0, -900.0, 0.24, 120.0], ['кость', 'пасть 1']]])
+        pair = read({'at': 1.6, 'beam': 'Луч', 'from': ['пасть 1', 'пасть 2'], 'to': 'путь', 'long': 0.9})
+        self.assertEqual([r[0][1] for r in pair['rays']], ['пасть 1', 'пасть 2'])
+        self.assertEqual([r[1][1] for r in pair['rays']], self.WAYS['путь'])
+        self.assertEqual((pair['at'], pair['long'], pair['event']), (1.6, 0.9, None))
+        self.assertEqual(read({'event': 'x', 'misc': 'Искры', 'way': 'путь'})['ways'], self.WAYS['путь'])
+        self.assertEqual(read({'event': 'x', 'ao': 'сам.ao', 'way': 'путь', 'size': 0.5})['path'], 'сам.ao')
+        self.assertEqual(read({'event': 'x', 'ao': 'сам.ao', 'places': 'стена'})['path'], 'сам.ao')
+        beam = {'event': 'x', 'beam': 'Луч', 'from': 'пасть 1', 'to': 'стена'}
+        for bad in (beam, dict(beam, to='в точку', beam='Нет'), dict(beam, to='нет'), dict(beam, to='в точку', size=2), dict(beam, to='в точку', after=1), dict(beam, to='в точку', until='y', long=1),
+                    dict(beam, to='в точку', way='путь'), {'event': 'x', 'beam': 'Луч', 'to': 'путь'}, {'event': 'x', 'way': 'путь'}, {'event': 'x', 'ao': 'нет.ao', 'way': 'путь'},
+                    {'event': 'x', 'ao': 'сам.ao', 'misc': 'Искры', 'way': 'путь'}):
+            self.assertRaises(KeyError, read, bad)
+        self.assertEqual(F.ways_of({'ways': {'w': {'at': [[[0, 1, 2, 3], [1, 1, 2, 3]]], 'why': '…'}}}), {'w': [[[0.0, 1.0, 2.0, 3.0], [1.0, 1.0, 2.0, 3.0]]]})
+        for bad in ({'at': []}, {'at': [[[0, 1, 2, 3]]], 'why': '…'}, {'at': [[[1, 0, 0, 0], [0, 0, 0, 0]]], 'why': '…'}, {'at': [[[0, 0, 0], [1, 0, 0]]], 'why': '…'}, {'at': [[[0, 1, 2, 3], [1, 1, 2, 3]]], 'why': ''}):
+            self.assertRaises(KeyError, F.ways_of, {'ways': {'w': bad}})
+
+    def pulled(self, what, hits, events=(), blade=None):
+        """Что stretch просит нарисовать: [(файл, начало, отрезки, концы луча или место предмета в мгновения t, t + 0.5)]."""
+        out, self.lit, thing = [], [], types.SimpleNamespace(spans=lambda clips=None, until=None, end=None: (tuple(clips or ()), None if until is None else round(until, 3), end))
+        at = lambda f, t: [np.round(f(x), 3).tolist() for x in (t, t + 0.5)]
+        show = types.SimpleNamespace(kit=types.SimpleNamespace(thing=lambda p: thing), ray=lambda path, a, b, t, spans, light: (self.lit.append(light), out.append((path, round(t, 3), spans, at(a, t), at(b, t)))),
+                                     play=lambda path, place, t, spans, size, ember: (self.lit.append(ember), out.append((path, round(t, 3), spans, at(lambda x: place(x)[0], t), size))))
+        F.stretch(show, what, hits, list(events), np.array([1.0, 0.0, 0.0]), 10.0, blade)
+        return out
+
+    def test_beams_follow_their_ends(self):
+        """Концы луча идут сами: кость — за боссом, путь — по своим часам от события, место — на своей высоте. Длится, сколько назвало правило,
+        до события или пока не кончится путь; опоздание места сдвигает начало, но не конец."""
+        g, spots = self.beams(), {'стена': {'at': [[0, -900, 0.25]], 'high': 120, 'why': '…'}}
+        read = lambda what: F.shot_of(g, what, spots, self.WAYS, {'пасть 1'})
+        blade = lambda group, t: np.array([[0.0, 0.0, 0.0], [t, 0.0, -5.0]])                # луч выходит из последней кости группы
+        (path, t, spans, a, b), second = self.pulled(read({'event': 'x', 'beam': 'Луч', 'from': 'пасть 1', 'to': 'путь'} | {'from': ['пасть 1', 'пасть 1']}), [{'time': 2.0}], blade=blade)
+        self.assertEqual((path, t, spans), ('луч.ao', 12.0, ((), 1.0, None)))
+        self.assertEqual((a, b), ([[12.0, 0.0, -5.0], [12.5, 0.0, -5.0]], [[11.0, -100.0, 0.0], [11.0, -200.0, -20.0]]))
+        self.assertEqual((second[1], second[2]), (12.5, ((), 1.0, None)))                                             # второй путь начинается на полсекунды позже
+        (_p, t, spans, a, _b), = self.pulled(read({'event': 'x', 'beam': 'Луч', 'from': 'стена', 'to': 'пасть 1', 'clips': ['start'], 'until': 'blast', 'after': 0.1, 'end': 'end'}),
+                                             [{'time': 1.0}], [{'name': 'blast', 'time': 2.0}], blade)
+        self.assertEqual((t, spans, a[0]), (11.25, (('start',), 0.85, 'end'), [1.0, -900.0, -120.0]))
+        (path, t, spans, at, size), _other = self.pulled(read({'event': 'x', 'misc': 'Искры', 'way': 'путь', 'long': 3.0, 'size': 0.5}), [{'time': 0.0}])
+        self.assertEqual((path, t, spans, at, size), ('искры.ao', 10.0, ((), 3.0, None), [[11.0, -100.0, 0.0], [11.0, -200.0, -20.0]], 0.5))
+        self.assertRaises(KeyError, self.pulled, read({'event': 'x', 'beam': 'Луч', 'from': 'пасть 1', 'to': 'в точку', 'until': 'нет'}), [{'time': 1.0}], [], blade)
+
+    def test_a_beam_is_stretched_whole(self):
+        """Игра растягивает луч целиком, с костями и сеткой: и короткий, и длинный кончается ровно у цели и не заходит за своё начало. Длина
+        в файле — до дальней кости или точки сетки; у кого её не видно — отказ."""
+        at = lambda y: np.array([[1.0, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [3.0, y, 5.0, 1]])
+        th, mesh = F.Thing.__new__(F.Thing), {'pos': np.array([[2.0, 0.0, 1.0], [2.0, -290.0, 1.0], [2.0, -310.0, 1.0], [2.0, -600.0, 1.0]])}
+        th.path, th.far, th.bones, th.kit = 'луч.ao', None, {'начало': at(0.0), 'кольцо': at(-35.0), 'конец': at(-600.0)}, types.SimpleNamespace(dress=lambda p: [])
+        self.assertEqual(th.long, 600.0)
+        for reach in (111.0, 600.0, 1200.0):
+            pose = th._pulled(th.bones, reach)
+            self.assertEqual([round(float(W[3, 1]), 6) for W in pose.values()], [0.0, round(-35 * reach / 600, 6), -reach])
+            self.assertEqual({(float(W[3, 0]), float(W[3, 2])) for W in pose.values()}, {(3.0, 5.0)})      # поперёк не меняется
+            who, half = np.array([[0], [0], [2], [2]]), np.ones((4, 1))
+            y = F.boss_model.skin(mesh['pos'], who, half, list(th.bones.values()), list(pose.values()))[:, 1]
+            np.testing.assert_allclose(y, mesh['pos'][:, 1] * reach / 600, atol=1e-6)
+        th.far, th.kit = None, types.SimpleNamespace(dress=lambda p: [({'pos': mesh['pos'] * 1.5}, 'м')])
+        self.assertEqual(th.long, 900.0)
+        show = F.Show(types.SimpleNamespace(thing=lambda p: types.SimpleNamespace(long=35.0)))
+        self.assertRaises(ValueError, show.ray, 'луч.ao', lambda t: np.zeros(3), lambda t: np.ones(3), 0.0, [('idle', 0.0, 1.0)])
+
+    def test_light_of_a_beam(self):
+        """Поле light: луч светит по всей длине, предмет — от своей кости, up — выше неё; line — ломаная силы. Чего поле не знает — отказ."""
+        g = self.beams()
+        read = lambda what: F.shot_of(g, dict({'event': 'x'}, **what), {}, self.WAYS, {'пасть 1'})
+        light = {'rgb': [4, 8, 40], 'radius': 200, 'why': 'запись боя'}
+        beam, sparks = {'beam': 'Луч', 'from': 'пасть 1', 'to': 'в точку', 'light': light}, {'misc': 'Искры', 'way': 'путь', 'light': dict(light, bone='искра', up=60, line=[[0, 0], [1, 1]])}
+        blade = lambda group, t: np.array([[0.0, 0.0, -100.0]])
+        self.pulled(read(beam), [{'time': 0.0}], blade=blade)
+        self.assertEqual(self.lit, [{'rgb': [4, 8, 40], 'radius': 200}])
+        self.pulled(read(sparks), [{'time': 0.0}])
+        self.assertEqual(self.lit, [{'bone': 'искра', 'rgb': [4, 8, 40], 'radius': 200, 'up': 60, 'line': [[0, 0], [1, 1]]}] * 2)
+        for bad in (dict(light, bone='искра'), dict(light, up=5), dict(light, radius=0), dict(light, rgb=[1, 2]), dict(light, line=[[0, 1]]), dict(light, line=[[1, 0], [0, 1]]), {'rgb': [1, 1, 1], 'radius': 5}):
+            self.assertRaises(KeyError, read, dict(beam, light=bad))
+        self.assertRaises(KeyError, read, dict(sparks, light=light))                                                 # предмету нужна кость
 
     def test_light_of_the_rule(self):
         """effects.shade: доля света съёмки для материала; ошибка в записи — отказ, другое число — другая петля."""
@@ -2058,7 +2782,7 @@ class RuleTest(unittest.TestCase):
         self.assertEqual([F.dark_of({}), F.dark_of({'dark': [one]})], [set(), {'head'}])
         for bad in ({'bone': 'head'}, dict(one, part=0), dict(one, bone='')):
             self.assertRaises(KeyError, F.dark_of, {'dark': [bad]})
-        plan, loop, body = {'variety': {'_index': 5}}, {'seq': [('bite', 1)]}, types.SimpleNamespace(span=lambda c: (c, 0, 1))
+        plan, loop, body = {'variety': {'_index': 5}}, {'seq': [('bite', 1)]}, types.SimpleNamespace(groups={}, span=lambda c: (c, 0, 1))
         hits = {'hits': {'bite': [{'event': 'vomit', 'skill': 'Шар'}]}}
         said = [bc.canon(F.facts(tables(), plan, loop, body, {'effects': dict(hits, **more)})) for more in ({}, {'dark': [one]}, {'dark': [dict(one, why='…')]})]
         self.assertNotIn('dark', json.loads(said[0]))
@@ -2077,7 +2801,7 @@ class RuleTest(unittest.TestCase):
         """Свечение берёт точки тела до костей; если части тела не те, что в снимке, — отказ, а не свет мимо глаз."""
         part = {'texture': 't.dds', 'from': 'x.sm', 'raw': np.arange(15.0).reshape(5, 3), 'faces': np.array([[0, 1, 3]])}
         reader = types.SimpleNamespace(parts_of=lambda *a, **k: [part], sm_info=lambda sm: (None, [('тело.mat', 1)], None), colour_texture=lambda mat: 't.dds')
-        kit, body = types.SimpleNamespace(reader=reader), types.SimpleNamespace(span=lambda c: (c, 0, 1))
+        kit, body = types.SimpleNamespace(reader=reader, lib=types.SimpleNamespace(recipe=1)), types.SimpleNamespace(groups={}, span=lambda c: (c, 0, 1))
         plan = {'variety': {'AOFiles': ['x.ao']}, 'skin': None}
         with tempfile.TemporaryDirectory() as d, mock.patch.object(bc, 'extras', lambda plan, loop: []):
             def got(points):
@@ -2092,8 +2816,77 @@ class RuleTest(unittest.TestCase):
         """Добавка к материалу тела — из RenderPasses; метку «нельзя заблокировать» рисует сама съёмка."""
         text = 'version 1\nRenderPasses {\n"passes": [{"type": "Append", "filename": "свет.mat"}, {"type": "Replace", "filename": "x.mat"}]\n}\n'
         files = types.SimpleNamespace(text=lambda p: text)
-        self.assertEqual(F.packs_of(files, 'fx/glow.epk'), ['свет.mat'])
+        self.assertEqual(F.packs_of(files, 'fx/glow.epk'), [('свет.mat', False)])
         self.assertEqual(F.packs_of(files, 'fx/Unblockable.epk'), [])
+        for main, over in ((True, False), (False, True)):          # отдельный проход — тело ещё раз поверх себя
+            text = 'RenderPasses {\n"passes": [{"type": "Append", "is_main": %s, "filename": "волна.mat"}]\n}\n' % str(main).lower()
+            self.assertEqual(F.packs_of(files, 'fx/pulse.epk'), [('волна.mat', over)])
+        text = 'RenderPasses {\n"passes": [{"type": "StandAlone", "filename": "тень.mat"}]\n}\n'
+        self.assertEqual(F.packs_of(files, 'fx/тень.epk'), [('тень.mat', D.ALONE)])          # тоже поверх, но одним своим материалом
+
+
+    SCENE = """actions {
+    on_spawned_alive = { AddEffectPack( 'fx/плащ.epk', 1 ); }
+    create_state_appear_1 = { if( x ) { AddEffectPack( 'fx/голова.epk', 0 ); } Call( Надеть ); }
+    Надеть = { AddEffectPack( 'fx/тело.epk', 0 ); }
+    create_state_die_1 = { AddEffectPack( 'fx/смерть.epk', 0 ); }
+}"""
+
+    def test_what_he_wears_all_fight(self):
+        """effects.worn: true — что сценарий включает живому, имя — что в состоянии с этим именем, и в функции, которую оно зовёт; ничего — отказ."""
+        texts = {'монстр.ot': self.SCENE, 'fx/плащ.epk': 'AttachedObject "root" "ao/плащ.ao"\n', 'fx/голова.epk': '\tAttachedObject "head" "ao/голова.ao"\n',
+                 'fx/тело.epk': 'ParticleEffect "*grp_*" "pet/тело.pet"\n'}
+        files, kind = types.SimpleNamespace(text=texts.__getitem__), {'BaseMonsterTypeIndex': 'монстр'}
+        self.assertEqual(F.base_packs(files, kind, True), ['fx/плащ.epk'])
+        self.assertEqual(F.base_packs(files, kind, 'appear'), ['fx/голова.epk', 'fx/тело.epk'])
+        self.assertEqual((F.worn_of(files, kind), F.worn_of(files, kind, 'appear')), ([('root', 'ao/плащ.ao')], [('head', 'ao/голова.ao')]))
+        self.assertRaises(KeyError, F.base_packs, files, kind, 'спит')
+
+    def test_strewn_over_the_body(self):
+        """Частицы добавки — у каждой группы костей, чьё имя подходит; с limit — у стольких наугад, и при повторе у тех же. Вспышку метки рисует съёмка."""
+        text = 'version 1\nParticleEffect "*grp_*" "искры.pet"\nTrailEffect "grp_a, grp_b" "след.trl"\nParticleEffect "grp_*" "молния.pet" "limit" 1 2\n'
+        files, groups = types.SimpleNamespace(text=lambda p: text), {k: [] for k in ('grp_a', 'grp_b', 'up_grp_c', 'лезвие')}
+        got = F.strewn_of(files, 'fx/тело.epk', groups, 5)
+        self.assertEqual([g for f, g in got if f == 'искры.pet'], ['grp_a', 'grp_b', 'up_grp_c'])
+        self.assertEqual([g for f, g in got if f == 'след.trl'], ['grp_a', 'grp_b'])
+        counts = {len([1 for f, _g in F.strewn_of(files, 'fx/тело.epk', groups, seed) if f == 'молния.pet']) for seed in range(20)}
+        self.assertLessEqual(counts, {1, 2})
+        self.assertEqual(got, F.strewn_of(files, 'fx/тело.epk', groups, 5))
+        self.assertEqual(F.strewn_of(files, 'fx/Unblockable.epk', groups), [])
+
+    def test_trails_of_held_things(self):
+        """Постоянный след вещи (continuous_effect) идёт за точками её сетки; нет таких точек — он назван среди пропущенного."""
+        kit = types.SimpleNamespace(files=types.SimpleNamespace(get=lambda p: p), reader=types.SimpleNamespace(ao_info=lambda ao: {'fixed': 'коса.fmt'}), lib=types.SimpleNamespace(skipped={}))
+        text = 'TrailsEffects\n{\n\tcontinuous_effect = "blade след.trl"\n\tcontinuous_effect = "hilt дым.trl"\n}\n'
+        with mock.patch.object(bc, 'ao_chain', lambda files, ao: [text]), mock.patch.object(F.boss_model, 'fmt_groups', lambda data, path: {'blade': np.eye(3)}):
+            (bone, points, file), = F.trailing_of(kit, [('R_hand', 'коса.ao')])
+        self.assertEqual((bone, points.tolist(), file), ('R_hand', np.eye(3).tolist(), 'след.trl'))
+        self.assertEqual(len(kit.lib.skipped), 1)
+
+    def test_round_of_the_loop(self):
+        """Петля идёт по кругу: до её начала — конец прошлого круга, после конца — начало следующего, и путь за круг у них свой."""
+        roots = np.array([[0.0, -10.0 * k, 0.0] for k in range(30)])
+        scene = types.SimpleNamespace(fps=30, cut=False)
+        sk = {'bones': [{'name': 'root'}]}
+        with mock.patch.object(F.boss_model, 'world', lambda sk, t: [np.diag([1.0, 1.0, 1.0, 1.0 + t])]):
+            at = F.round_of(scene, roots, [(0.0, 'бег')], lambda s0, clip, t: (sk, (sk, t)), 1.0)
+            order, W, spot = at(0.5)
+            self.assertEqual((order, round(float(W[0][3, 3]), 6)), ({'root': 0}, 1.5))
+            np.testing.assert_allclose(spot, [0.0, -150.0, 0.0], atol=1e-9)
+            np.testing.assert_allclose(at(-0.5)[2], [0.0, 150.0, 0.0], atol=1e-9)
+            np.testing.assert_allclose(at(1.5)[2], [0.0, -450.0, 0.0], atol=1e-9)
+            self.assertAlmostEqual(float(at(-0.25)[1][0][3, 3]), 1.75)
+
+    def test_material_of_a_thing_in_hand(self):
+        """Неподвижная вещь (коса) светит своим материалом; у связок, снятых раньше, её в свечении тела не было."""
+        part = {'texture': 'к.dds', 'from': 'коса.fmt', 'mat': 'коса.mat', 'raw': np.arange(9.0).reshape(3, 3), 'faces': np.array([[0, 1, 2]])}
+        reader = types.SimpleNamespace(parts_of=lambda *a, **k: [part], sm_info=lambda sm: (None, [], None), colour_texture=lambda mat: 'к.dds')
+        body, plan = types.SimpleNamespace(groups={}, span=lambda c: (c, 0, 1)), {'variety': {'AOFiles': ['x.ao']}, 'skin': None}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bc, 'extras', lambda plan, loop: []):
+            np.savez(Path(d) / 'anim.npz', frames=np.zeros((2, 3, 3)), faces=np.array([[0, 1, 2]]), mats=np.array([0]), uv=np.zeros((3, 2)))
+            for recipe, want in ((2, []), (3, ['коса.mat'])):
+                kit = types.SimpleNamespace(reader=reader, lib=types.SimpleNamespace(recipe=recipe))
+                self.assertEqual([mat for _who, _mesh, mat in F.skins_on(kit, plan, body, {'seq': [('bite', 1)]}, types.SimpleNamespace(folder=Path(d)))], want)
 
 
 class Dots:
@@ -2112,11 +2905,12 @@ class Dots:
 
 class PaintTest(unittest.TestCase):
     def test_snapshots_on_disk(self):
-        """Снимки частиц в файлах — те же, что в памяти: считают одни процессы, рисуют другие."""
+        """Снимки частиц в файлах — те же, что в памяти: считают одни процессы, рисуют другие. Счёт знает камеру петли."""
         e = Dots()
         show = types.SimpleNamespace(sources=lambda fps: [(e, 2)], worn=set())
-        scene = types.SimpleNamespace(fps=30.0, count=20)
+        scene = types.SimpleNamespace(fps=30.0, count=20, camera=lambda i: 'камера кадра %d' % i)
         plain = F.Shots(show, scene)
+        self.assertEqual(e.camera, 'камера кадра 0')
         want = [plain.get(e, k) for k in range(8)]
         self.assertEqual(want[0], {'time': 2 / 30.0})
         self.assertIsNone(want[5])
@@ -2127,12 +2921,27 @@ class PaintTest(unittest.TestCase):
 
     def test_born_but_not_shown_yet(self):
         """Частицы видны со второго кадра игры после рождения (по записи боя): на кадре петли в самый миг удара их ещё нет."""
-        scene, got = types.SimpleNamespace(fps=30.0, count=20), {}
+        scene, got = types.SimpleNamespace(fps=30.0, count=20, camera=lambda i: None), {}
         for start, first in ((0.0, 0), (0.01, 1), (0.04, 2), (0.05, 2)):
             e = Dots(start)
             shots = F.Shots(types.SimpleNamespace(sources=lambda fps, e=e, first=first: [(e, first)], worn=set()), scene)
             got[start] = [shots.get(e, k) is not None for k in range(2)]
         self.assertEqual(got, {0.0: [False, True], 0.01: [False, True], 0.04: [True, True], 0.05: [False, True]})
+
+    def test_splash_starts_at_the_nearest_frame(self):
+        """Всплеск считается от своего нуля и ложится на кадры целиком: recipe 1 начинает его со следующего кадра, 2 — с ближайшего."""
+        lib = types.SimpleNamespace(recipe=1)
+        show = F.Show(types.SimpleNamespace(lib=lib))
+        starts = [16.02 / 30, 21.3 / 30, 25.05 / 30, 25.5 / 30, 1.0]
+        self.assertEqual([show.frame(t, 30.0) for t in starts], [17, 22, 26, 26, 30])
+        lib.recipe = 2
+        self.assertEqual([show.frame(t, 30.0) for t in starts], [16, 21, 25, 26, 30])
+        show.items = [('всплеск', 16.02 / 30, (types.SimpleNamespace(ems=['искры']), None))]
+        scene, asked = types.SimpleNamespace(count=30, fps=30.0), []
+        shots = types.SimpleNamespace(get=lambda e, k: asked.append(k))
+        for i in (15, 16, 17):
+            F.todo(show, scene, i, shots)
+        self.assertEqual(asked, [0, 1])
 
     def test_leftovers_fade(self):
         """То, что осталось от удара, видно в начале следующего круга и гаснет."""
@@ -2577,6 +3386,110 @@ class PitEffectsTest(unittest.TestCase):
             show.stay(path, np.zeros(3), 0.0, self.kit.thing(path).spans())
             self.assertGreater(len(show.items), count, name)
         self.assertEqual({k for k in self.kit.lib.skipped if k[1] == 'mesh'}, set())
+
+
+class ReaperEffectsTest(unittest.TestCase):
+    """Удары Тариэля, Наваждения теней, из установленной игры: свет и следы держатся на нём весь бой, лучи расходятся веером."""
+
+    PLACE = 'Metadata/Effects/Spells/monsters_effects/Act4_FOUR/Verona/'
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            cls.files = game_files.Files()
+            game = bc.Game(cls.files, boss_pics.dat_dir(), boss_pics.calc_path())
+        except (OSError, KeyError, RuntimeError, SystemExit, StopIteration) as e:
+            raise unittest.SkipTest('нет игры или её таблиц: %s' % e)
+        name = 'ezomytereaperboss'
+        cls.rules = bc.load_rules(name)
+        cls.game, cls.plan = game, bc.plan_bundle(game, name, ['thariel'], cls.rules)
+        cls.body = bc.body_of(cls.files, cls.plan)
+        cls.kit = F.Kit(cls.files, lambda s: None)
+
+    def loop(self, start):
+        return next(x for x in self.plan['loops'] if x['key'].startswith('main-' + start))
+
+    def staged(self, start):
+        """Петля, расставленная как при съёмке, но без кадров тела: (Show, [(файл, когда, где, поворот)] объектов на полу)."""
+        lp, seen, stay = self.loop(start), [], F.Show.stay
+        skeleton = self.kit.reader.ao_info(self.plan['variety']['AOFiles'][0])['skeleton']
+        n = len(bc.frame_list(bc.lengths_of(self.kit.reader, skeleton, lp['seq'], self.body), lp['seq']))
+        scene = types.SimpleNamespace(fps=30, cut=False, root=np.zeros((n, 3)), frames=np.zeros((n, 1, 3)), count=n)
+
+        def spy(show, path, pos, t, spans, rot=(0.0, 0.0, 0.0, 1.0), *a, **k):
+            seen.append((path.rsplit('/', 1)[-1], round(t, 2), pos, rot))
+            return stay(show, path, pos, t, spans, rot, *a, **k)
+        with mock.patch.object(F, 'skins_on', lambda *a: []), mock.patch.object(F.Show, 'stay', spy):
+            return F.stage(self.kit, self.game, self.plan, self.body, lp, scene, self.rules), seen
+
+    def test_rule_names_real_animations(self):
+        known = {self.body.span(c)[0] for lp in self.plan['loops'] for c, _r in lp['seq']}
+        self.assertEqual((set(self.rules['effects']['hits']) | set(self.rules['zones'])) - known, set())
+        self.assertEqual(len(bc.zones_of(self.plan, self.body)), 1 + 4)      # серп каждого взмаха — целиком в кадре
+
+    def test_rays_go_in_a_fan(self):
+        """«Двойной удар»: пять лучей из-под кос, каждый смотрит от босса на свою точку — веер вперёд с шагом 45°."""
+        _show, seen = self.staged('vorana_dualstrike')
+        rays = [(t, pos, rot) for name, t, pos, rot in seen if name == 'Dualstrike_lightning_fwd.ao']
+        self.assertEqual([t for t, _p, _r in rays], [0.75] * 5)
+        way = [G.quat_rows(np.array([rot]))[0].reshape(3, 3)[1] * -1 for _t, _p, rot in rays]      # куда смотрит его −y
+        for (_t, pos, _rot), w in zip(rays, way):
+            np.testing.assert_allclose(w[:2], np.asarray(pos)[:2] / np.linalg.norm(np.asarray(pos)[:2]), atol=1e-6)
+        self.assertEqual(sorted(round(math.degrees(math.atan2(w[0], -w[1]))) for w in way), [-90, -45, 0, 45, 90])
+
+    def test_what_he_wears_all_fight(self):
+        """Молнии и дым по телу, огни у головы и след за обеими косами — в каждой петле, а не только в ударах."""
+        held = F.trailing_of(self.kit, self.kit.reader.ao_info(self.plan['variety']['AOFiles'][0])['attach'])
+        self.assertEqual([(len(points) > 1, file) for _bone, points, file in held], [(True, self.PLACE + 'trl/ambient/weapon_trl.trl')] * 2)
+        self.assertEqual(len({bone for bone, *_r in held}), 2)
+        for start in ('attack_01', 'dash_01'):
+            show, _seen = self.staged(start)
+            always = [s for s in show.said if s.startswith('всё время')]
+            self.assertEqual((sum('weapon_trl.trl' in s for s in always), sum('ambient_FXs.epk × 20' in s for s in always), sum('head_FX.ao' in s for s in always)), (2, 1, 1), start)
+
+    def test_every_node_is_known(self):
+        """Граф с незнакомым узлом пропускается целиком — и слой пропадает молча: у эффектов Тариэля таких нет."""
+        graphs, seen = {}, set()
+
+        def walk(path):
+            if path in seen:
+                return
+            seen.add(path)
+            try:
+                text = self.files.text(path)
+            except KeyError:
+                return
+            if path.endswith('.mat'):
+                for inst in self.kit.lib.material(path):
+                    graphs[inst.graph.path] = inst.graph
+            for q in re.findall(r'["\']([^"\'\n]+\.(?:mat|pet|trl|epk|ao))["\']', text):
+                walk(q)
+        for file in ('ao/Dualstrike_lightning_fwd.ao', 'ao/beam.ao', 'ao/onact_melee_swipes.ao', 'ao/head_FX.ao', 'trl/ambient/weapon_trl.trl', 'epk/ambient_FXs.epk',
+                     'epk/onact_lightning_cyclone.epk', 'epk/onact_lightning_weapon.epk', 'epk/onact_chaos.epk', 'epk/onact_shadow_skin.epk'):
+            self.assertIn(self.PLACE + file, self.files_named(self.PLACE + file))
+            walk(self.PLACE + file)
+        self.assertGreater(len(graphs), 40)
+        lost = {}
+        for path, g in graphs.items():
+            todo, far = [src for outs in g.writes.values() for k in outs for links in g.links[k].values() for _w, src, *_r in links], set()
+            while todo:
+                k = todo.pop()
+                if k not in far:
+                    far.add(k)
+                    todo += [src for links in g.links.get(k, {}).values() for _w, src, *_r in links]
+            known = lambda t: any(x in where for x in (t, G.split_kind(t)[0]) for where in (G.OPS, G.SOURCES, G.LAZY, D.DrawEnv.nodes))
+            strange = {k[0] for k in far if not k[0].startswith(('Input', '<Group>', 'FieldGroup')) and not known(k[0])} - {'AttachedObjectTransform'}      # за выключенным SelectFloat4x4
+            if strange:
+                lost[path] = strange
+        self.assertEqual(lost, {})
+
+    def files_named(self, path):
+        """Файл с этим путём в игре есть — вернуть его имя; нет — ничего: опечатка в списке проверки не пройдёт молча."""
+        try:
+            self.files.text(path)
+        except KeyError:
+            return []
+        return [path]
 
 
 if __name__ == '__main__':

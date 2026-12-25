@@ -461,6 +461,12 @@ class GuideTest(unittest.TestCase):
         self.assertEqual(level({'Z1': 1, 'Z2': 10, 'Z3': 30}),
                          [('sk', 'bad', False), ('mu', 'bad', False), ('lv', 'bad', False), ('sh', 'bad', False)])
         self.assertEqual(level({'Z1': 1, 'Z2': 10}), [('sk', 'bad', False), ('mu', 'note', True), ('lv', 'note', True), ('sh', 'note', True)])
+        # сделанная рунами сама не падает: opens у неё — уровень базы, из которой её куют, о ней и слова
+        plan['goals'] = [{'id': 'fo', 'slot': 'off', 'title': 'Руннокованый щит (Runeforged Shield)', 'opens': 40, 'need': 'c'},
+                         {'id': 'fn', 'slot': 'off', 'title': 'Руннокованый щит (Runeforged Shield)', 'opens': 80, 'need': 'c'}]
+        self.assertEqual([(x[0], x[1], x[4]) for x in got()], [
+            ('fo', 'items', 'Так рано не получить: база для рунной ковки падает только с шага «Карты»'),
+            ('fn', 'items', 'Не получить: база для рунной ковки не падает ни на одном шаге маршрута')])
 
     def test_ascensions_follow_the_game_rules(self):
         """Восхождения по правилам игры: номер считает программа по маршруту; ступень N дают испытания не младше её
@@ -599,10 +605,10 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(sorted(view['treeAttrs']), sorted(ph['id'] for ph in self.app.plan['tree']['phases']))
         for per in view['treeAttrs'].values():
             self.assertEqual(sorted(per['total']), ['dex', 'int', 'str'])
-        # и пределы статов по этапам и цена духа умений (limits.py, задание 2)
+        # и пределы статов по этапам и цена духа умений (limits.py, задание 2), и что игра пускает в руки по этому плану (places)
         self.assertEqual(self.app.check_page({}), {'findings': view['findings'], 'rare': view['rare'], 'treeAttrs': view['treeAttrs'],
                                                    'stageView': view['stageView'], 'stageLimits': view['stageLimits'],
-                                                   'skillSpirit': view['skillSpirit'], 'granted': view['granted']})
+                                                   'skillSpirit': view['skillSpirit'], 'granted': view['granted'], 'hands': view['hands']})
         # правка страницы, ещё не записанная: назван класс — замечания о герое нет; файл не тронут
         before = self.build.read_bytes()
         found = self.app.check_build({'hero': {'class': 'Sorceress'}})

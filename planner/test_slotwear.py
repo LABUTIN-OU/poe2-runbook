@@ -552,9 +552,40 @@ class NamedBaseTest(unittest.TestCase):
                 self.assertEqual((WornTest.goal(view, 'g')['urgency'] == 'done', base['byName'], base['to']),
                                  (own, own, 'g' if own else None), (lang, en))
 
+    def test_base_to_be_forged(self):
+        """Цель — база, сделанная рунами: обычная, из которой её куют, цели не отвечает, но сравнение знает, кто она (forge), пока герой
+        до этой ступени не дошёл. Уникальный и осквернённый предмет не куют."""
+        plan, problems = core.norm_plan(gamedata.with_facts(self.cat, {
+            'title': 'проба', 'steps': STEPS[:1], 'slots': [{'id': 's', 'name': 'Место', 'wear': [{'classes': ['Sword']}]}], 'goals': [
+                {'id': 'any', 'slot': 's', 'title': 'любой', 'any': True, 'need': 'start'},
+                {'id': 'low', 'slot': 's', 'title': 'Руннокованый короткий меч (Runeforged Shortsword): с уроном', 'need': 'start'},
+                {'id': 'top', 'slot': 's', 'title': 'Руннокованый обугленный короткий меч (Runeforged Charred Shortsword)', 'need': 'start'}]}),
+            self.cat)
+        self.assertEqual(problems, [])
+        self.assertEqual([g.get('forgeFrom') for g in plan['goals']], [None, ['Shortsword'], ['Charred Shortsword']])
+        both, words = {'Shortsword', 'Charred Shortsword'}, 'база для рунной ковки'
+        for lang in self.cat['lang']:
+            for worn, own in ((None, both), ('Shortsword', both), ('Runeforged Shortsword', {'Charred Shortsword'}),
+                              ('Runeforged Charred Shortsword', set())):
+                run = core.Run('r', 100)
+                run.events = [{'type': 'zone', 'ts': 100, 'code': 'G1_1', 'level': 1, 'name': 'Берег', 'seed': 1}]
+                run.worn = {'s/': {'item': self.item(worn, lang), 'at': 150}} if worn else {}
+                view = core.derive(plan, run, 1000)
+                for en in [x for x in self.NAMES if 'Shortsword' in x]:
+                    for more in ({}, {'rarity': 'unique'}, {'corrupted': True}):
+                        base = itemcopy.compare(plan, view, dict(self.item(en, lang), **more))['rows'][0]['base']
+                        self.assertEqual((base['forge'], base['forgeFrom']), (words, [en]) if en in own and not more else (None, None),
+                                         (lang, worn, en, more))
+        # находка сама закрывает ступень выше кованой — ковать её незачем
+        plan['goals'].append(dict(plan['goals'][0], id='own', title='Короткий меч (Shortsword)', any=False, baseNames=['Shortsword']))
+        view = core.derive(plan, core.Run('r', 100), 1000)
+        base = [itemcopy.compare(plan, view, self.item(en))['rows'][0]['base'] for en in ('Shortsword', 'Charred Shortsword')]
+        self.assertEqual([(b['to'], b['forge']) for b in base], [('own', None), ('any', words)])
+
     def test_every_general_name_of_the_game(self):
         """Настоящий каталог: общее русское название — конец имени, один у двух и больше баз класса («ростовой щит»). На русском
-        клиенте ему отвечают базы с этими словами, на каждом другом — они же и сделанные из них рунами."""
+        клиенте ему отвечают базы с этими словами, на каждом другом — они же и сделанные из них рунами. Слово класса («перчатки»)
+        называет весь класс."""
         cat = gamedata.load(Path(HERE).parent / 'catalog' / 'data')
         if not cat or not cat.get('lang') or not cat.get('bases'):
             self.skipTest('каталог данных игры не собран')
@@ -567,17 +598,18 @@ class NamedBaseTest(unittest.TestCase):
             goals = gamedata.with_facts(cat, {'slots': [{'id': 's', 'wear': [{'classes': [cls]}]}], 'goals': [
                 {'id': x, 'slot': 's', 'title': x} for x in sorted(set(ends)) if ends.count(x) > 1 and len(x) > 2]})['goals']
             for goal in goals:
-                own = {en for en, x in names.items() if goal['title'] in x}
+                own = set(names) if gamedata.group_spec(cat, goal['title']) else {en for en, x in names.items() if goal['title'] in x}
                 self.assertTrue(own, goal['title'])
                 for lang, pack in cat['lang'].items():
-                    got = {en for en in names if slotwear.fits(goal, {'base': pack['bases'].get(en, en), 'base_en': en, 'lang': lang})}
+                    got = {en for en in names if slotwear.fits(goal, {'base': pack['bases'].get(en, en), 'base_en': en, 'cls_id': cls, 'lang': lang})}
                     made = {en for x in own for en in gamedata.bases_for(cat, {'name': x, 'class': cls})}
                     self.assertEqual(got, own if lang == 'ru' else made & set(names), (lang, goal['title']))
                 seen += len(own)
         self.assertGreater(seen, 0)
 
     def test_every_base_of_the_game(self):
-        """Настоящий каталог: цель названа каждой базой — ей отвечают ровно её базы, и на всех языках клиента одни и те же.
+        """Настоящий каталог: цель названа каждой базой — ей отвечают ровно её базы, и на всех языках клиента одни и те же. Простой
+        отвечает и то, что из неё куют под чужим именем: чья база кованая, говорит её путь («Runeforged Elegant Focus» — из Attuned Focus).
         Сделанную рунами игра держит под номером со словом Verisium, а в имени перед базой — слово ступени: новой ступени в
         данных нужно слово в basepick.MADE. Заготовка разработчиков («[DNT…] …») — не в счёт."""
         words = [''] + [word.strip() for word in basepick.MADE]
@@ -594,6 +626,11 @@ class NamedBaseTest(unittest.TestCase):
                 self.assertIn(word, words, rid)
                 made.setdefault(plain, set()).add(en)
                 step[en] = (plain, words.index(word))
+            forged = {}                         # кованая, какую можно получить -> названия баз, на чей путь похож её путь
+            for rid, b in cat['bases'].items():
+                own = cat['bases'].get(rid.split('Verisium')[0]) if 'Verisium' in rid and b['class'] == cls and b['drop'] != 'd' else None
+                if own:
+                    forged.setdefault(b['name'], set()).add(own['name'])
             named = [en for en, (_rid, b) in bases.items() if 'demigods' not in b['tags']]
             goals = gamedata.with_facts(cat, {'slots': [{'id': 's', 'wear': [{'classes': [cls]}]}], 'goals': [
                 {'id': en, 'slot': 's', 'title': gamedata.pair(cat['lang']['ru']['bases'].get(en), en)} for en in named]})['goals']
@@ -603,6 +640,8 @@ class NamedBaseTest(unittest.TestCase):
                 plain, least = step[goal['id']]
                 own = set(bases) if goal['id'] == cls else {
                     en for same in (plain, *gamedata.twins(cat, plain)) for en in made[same] if step[en][1] >= least}
+                if goal['id'] != cls and not least:
+                    own |= {en for en, x in forged.items() if x & {plain, *gamedata.twins(cat, plain)}}
                 for lang, lot in items.items():
                     self.assertEqual({it['base_en'] for it in lot if slotwear.fits(goal, it)}, own, (lang, goal['title']))
                 seen += len(own) - 1

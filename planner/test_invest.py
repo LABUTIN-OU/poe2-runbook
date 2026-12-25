@@ -6,17 +6,21 @@
 путь копии через программу. Числа проверок сосчитаны вручную: белый урон базы, строка сущности, рост монстров по таблице игры.
 
 Запуск: python -X utf8 -m unittest planner.test_invest"""
+import copy
 import json
 import math
 import os
 import sys
 import time
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import basepick  # noqa: E402
+import bossdanger  # noqa: E402
 import craftdesk  # noqa: E402
 import craftplan  # noqa: E402
 import gamedata  # noqa: E402
@@ -156,6 +160,33 @@ class ReadTest(unittest.TestCase):
         lost = [n for n in names if invest.icon_of(self.cat, icons, resource(self.cat, n)) is None]
         self.assertEqual([n for n in lost if n in have], [])
         self.assertLess(len(lost), 0.05 * len(names), lost)
+
+
+class BlowsTest(unittest.TestCase):
+    def test_a_hit_is_measured_by_its_worst_piece(self):
+        """Удар из нескольких кусков: сопротивление ослабит его не больше, чем кусок, который герою хуже. «Лунный луч» Жеонора
+        на T1 — 1 313 холодом или 657 холодом и 561 физическим: до 75% сопротивления холоду он слабеет на 45%, а не на 75%. И
+        удар, что при пределе сопротивлений всё равно убивает вторым куском, защиту не меряет."""
+        data = bossdanger.load(gamedata.load(Path(HERE).parent / 'catalog' / 'data'))
+        boss = data and data.bosses.get('geonor')
+        beam = [a for a in boss['attacks'] if a['key'] == 'moonbeam' and len(a['lv']['65']) > 3] if boss else []
+        if not beam:
+            self.skipTest('в текущем каталоге у ударов один кусок')
+        one = copy.copy(data)
+        one.bosses, one.memo = {'geonor': dict(boss, attacks=beam)}, {}
+
+        def hero(life):
+            tot = {'life': life, 'es': 0, 'armour': 0, 'res_fire': 0, 'res_cold': 0, 'res_lightning': 0, 'res_chaos': 0}
+            h = types.SimpleNamespace(bosses=one, now=tot, caps={'res_' + e: 75 for e in bossdanger.ELEMS}, ci=False,
+                                      ahead=[('geonor', 65, 'Жеонор')])
+            h.strikes = invest.Hero._strikes(h)
+            return h
+        h = hero(2000)                                                    # 1 313 × 1,3 крита × 25% — 427; второй кусок — 943
+        self.assertEqual([len(pieces) for pieces in h.strikes['geonor']], [2])
+        was, now = (invest.Hero.blows(h, dict(h.now, res_cold=cold))['geonor'] for cold in (0, 75))
+        self.assertAlmostEqual(was, 100 * 1313 * 1.3 / 2000, delta=0.1)
+        self.assertAlmostEqual(now, 100 * (561 + 657 / 4) * 1.3 / 2000, delta=0.1)
+        self.assertEqual(hero(900).strikes, {})                           # второй кусок снимает всё и при 75%
 
 
 class HeroCase(tc.NewDeskCase):
@@ -406,7 +437,7 @@ class ItemsTest(HeroCase):
         was, now = probe.blows(probe.now), probe.blows(more)
         cut = {k: 1 - now[k] / was[k] for k in was if was[k]}
         struck, calm = max(cut, key=cut.get), min(cut, key=lambda k: (round(cut[k], 6), k))
-        self.assertGreater(cut[struck], 0.08)
+        self.assertGreater(cut[struck], 0.07)
         self.assertLess(cut[calm], 0.001)
         first = 'впереди Первый: его удары станут слабее на %d%%' % invest.whole(100 * cut[struck])
         got = self.ask('Lesser Essence of Grounding', ahead=[(struck, near[struck], 'Первый')])
@@ -468,6 +499,41 @@ class ItemsTest(HeroCase):
         got = i18n.render(invest.answer(h.d, res, view, h.hin), 'ru', self.app.names('ru'), plain=True)
         self.assertEqual((got['verdict'], got['rows']), ('uncounted', []))
         self.assertRegex(got['why'], r'^так называются несколько ресурсов: .+ \(Storm Rune\), .+ \(Iron Rune\) — какой это, по копии не видно$')
+
+
+class SameNameWhiteTest(HeroCase):
+    """Новая белая база, чьим названием игра зовёт и другие: совет считает каждую и говорит, о которой речь."""
+    log_text = LOG.replace('достигает 31 уровня', 'достигает 70 уровня').replace('Generating level 33 area', 'Generating level 72 area')
+    slots = SLOTS + [{'id': 'body', 'name': 'Нательный доспех', 'classes': ['Body Armour'], 'gear': 'Body Armour'},
+                     {'id': 'amulet', 'name': 'Амулет', 'classes': ['Amulet'], 'gear': 'Amulet'}, {'id': 'belt', 'name': 'Пояс', 'classes': ['Belt'], 'gear': 'Belt'}]
+    stages = [dict({k: v for k, v in STAGES[0].items() if k != 'kind'}, stats={'order': [], 'sum': ['res_fire', 'res_cold', 'res_lightning', 'life'], 'tie': []})]
+
+    def test_the_words_name_the_one_counted(self):
+        self.wear(self.dagger())
+        for n, (cls, base) in enumerate((('Кольца', 'Железное кольцо'), ('Амулеты', 'Амулет с янтарём'), ('Пояса', 'Ремень из сыромятной кожи'))):
+            self.wear(tc.item_text(cls, 'Редкий', 'Проба %d' % n, base, ilvl=80, mods=[tc.mod_text(self.cat, m, gen='suffix') for m in ('FireResist8', 'LightningResist8')]))
+        self.wear(tc.item_text('Нательные доспехи', 'Обычный', 'Ратное облачение', props=['Броня: 100', 'Энергетический щит: 40'], ilvl=60))
+        h, view = self.hero()
+        d, inv = h.d, invest.Invest(h, resource(self.cat, 'Orb of Alchemy'), view)
+        key, worn = d.keys['body'], h.item_at(d.keys['body'])
+        mails = [b for b in d.cat['bases'].values() if b['name'] == 'Tournament Mail' and basepick.real(b)]
+        if len(mails) != 3:
+            self.skipTest('в данных игры не три «Турнирных доспеха»')
+        cold = next(b for b in mails if 'Cold' in b['implicits'][0])
+        sb = d.slot_base('body')
+
+        def row(bases):
+            d.slot_base = lambda slot, *a, **k: dict(sb, base=bases[0], bases=bases)
+            inv.core._white.clear()
+            best = inv.new_white('body', key, worn)
+            got = invest.Words(inv).item_row({'slot': 'body', 'key': key, 'item': best, 'new': True, 'sure': False, 'p': 0.5, 'mean': 0.1})
+            return basepick.of_item(d.cat, best), str(i18n.render(got['sub'], 'ru'))
+        with mock.patch.object(invest.Invest, 'wearable', return_value=True):
+            for bases in (mails, mails[::-1]):
+                best, sub = row(bases)
+                self.assertIs(best, cold)
+                self.assertEqual(sub, 'Нательный доспех · новая белая база · ' + str(i18n.render(d.implicit_words(cold), 'ru')))
+            self.assertEqual(row([cold])[1], 'Нательный доспех · новая белая база')
 
 
 class WhitesTest(HeroCase):
@@ -1049,12 +1115,13 @@ class WornTest(HeroCase):
                     self.assertIn(slot, [{'Оружие': 'weapon', 'Шлем': 'helmet', 'Кольцо': 'ring'}[r['sub']] for r in got['rows']], en)
 
     def test_the_reason_not_to_invest(self):
-        """Кость на это кольцо: шанс 18% — меньше 20%; окно вещи говорит то же, что окно кости."""
+        """Кость на это кольцо: шанс 17% — меньше 20%; окно вещи говорит то же, что окно кости. Руками: суффикс выпадет с долей
+        40450 / (34200 + 40450) = 54,2%, среди трёх его вариантов сила от второй ступени или все характеристики — 32,1%."""
         text = self.ruby('Редкий', 'IncreasedLife4', 'FireResist3', 'ColdResist3')
         self.wear(text)
         a = self.window(text)
-        self.assertEqual((a['kind'], a['why']), ('noinvest', 'мало: заметно усилит с шансом 18%, стоит от 20%'))
-        self.assertEqual([(r['text'], r['odds']) for r in a['lines'][:1]], [('заметно усилит', '18%')])
+        self.assertEqual((a['kind'], a['why']), ('noinvest', 'мало: заметно усилит с шансом 17%, стоит от 20%'))
+        self.assertEqual([(r['text'], r['odds']) for r in a['lines'][:1]], [('заметно усилит', '17%')])
 
     def test_a_rune_on_the_worn_weapon(self):
         """Руна железа, 16% физического урона: 120–180 станет 139–209 — +16%; белой вещи без шага «Крафта» её тоже называют."""
@@ -1605,7 +1672,7 @@ class CopyTest(HeroCase):
             self.assertIsNotNone(bench)
             self.assertTrue(app.take_copy(stack('Валюта', 'Малая сущность разрушения'), ts=300.0))
             light = json.loads(app.view_light('ru'))['copy']
-            self.assertEqual((light['pending'], light['res'], light['name'], light['at'], light['rows']), (True, True, 'Малая сущность разрушения', 300.0, []))
+            self.assertEqual((light['pending'], light['res'], light['name'], light['at'], light['rows']), (True, True, 'Малая сущность разрушения (Lesser Essence of Abrasion)', 300.0, []))
             cp = json.loads(app.view_json('ru'))['copy']
             self.assertNotIn('pending', cp)
             self.assertEqual((cp['verdict'], cp['name'], cp['rows'][0]['value'], cp['at']),

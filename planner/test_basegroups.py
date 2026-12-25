@@ -25,7 +25,8 @@ import slotstats  # noqa: E402
 import slotwear  # noqa: E402
 
 SCEPTRES = 'Скипетры (Sceptre)'
-CREST = 'Гербовые щиты (CrestShield)'      # игра 1.0: гербовые щиты — свой класс, у его баз один род (str_int_armour)
+CREST = 'Гербовые щиты (Crest Shield)'     # игра 1.0: гербовые щиты — свой класс, у его баз один род (str_int_armour)
+CREST_CODE = 'Гербовые щиты (CrestShield)'  # так группу писала программа до 1.0.1.3 — кодом игры; в файле плана она так и стоит
 STEPS = [{'id': 'start', 'zone': 'G1_1', 'name': 'Берег'}, {'id': 'trial', 'zone': 'G1_2', 'name': 'Испытание'},
          {'id': 'after', 'zone': 'G1_4', 'name': 'После вознесения'}]
 
@@ -76,7 +77,7 @@ class BaseGroupTest(unittest.TestCase):
         self.assertEqual(len(rows['Body Armour']), 7)
         # щиты 1.0 — три класса, у баз каждого один род (таблицы игры 1.0.0.2: род базы — класс): только группа класса
         self.assertEqual([[r['name'] for r in rows[c]] for c in ('TowerShield', 'Targe', 'CrestShield')],
-                         [['Ростовые щиты (TowerShield)'], ['Тарджеты (Targe)'], [CREST]])
+                         [['Ростовые щиты (Tower Shield)'], ['Тарджеты (Targe)'], [CREST]])
         # названия не повторяются и читаются обратно в своё описание базы
         names = [r['name'] for rs in rows.values() for r in rs]
         self.assertEqual(len(names), len(set(names)))
@@ -89,22 +90,23 @@ class BaseGroupTest(unittest.TestCase):
         exact, recs = gamedata.named_bases(self.cat, SCEPTRES, ['Sceptre', 'CrestShield'])
         self.assertFalse(exact)
         self.assertEqual({b['name'] for b in recs}, found(self.cat, 'Sceptre'))
-        # группа класса гербовых щитов — те же базы, что называет общее название «Гербовый щит (Crest Shield)», но по
-        # данным игры
+        # группа класса гербовых щитов — словом клиента или кодом игры — и общее название «Гербовый щит (Crest Shield)»: одни и те же базы
         crest = {b['name'] for b in gamedata.named_bases(self.cat, CREST, ['CrestShield'])[1]}
         self.assertTrue(crest and all('Crest Shield' in n for n in crest))
-        self.assertEqual(crest, {b['name'] for b in gamedata.named_bases(self.cat, 'Гербовый щит (Crest Shield)', ['CrestShield'])[1]})
+        for title in (CREST_CODE, 'Гербовый щит (Crest Shield)'):
+            self.assertEqual(crest, {b['name'] for b in gamedata.named_bases(self.cat, title, ['CrestShield'])[1]}, title)
         # группа класса, которого слот не носит, — пусто; база осталась базой, общее название — общим
         self.assertEqual(gamedata.named_bases(self.cat, SCEPTRES, ['CrestShield']), (False, []))
         self.assertEqual(gamedata.named_bases(self.cat, 'Гремящий скипетр (Rattling Sceptre)')[0], True)
-        self.assertIsNone(gamedata.group_spec(self.cat, 'Гербовый щит (Crest Shield)'))
+        self.assertEqual({t: gamedata.group_spec(self.cat, t) for t in (CREST, CREST_CODE, 'Гербовый щит (Crest Shield)')},
+                         dict.fromkeys((CREST, CREST_CODE, 'Гербовый щит (Crest Shield)'), 'CrestShield'))
         self.assertIsNone(gamedata.group_spec(self.cat, 'любой'))
         # «Перчатки (Gloves)» — группа всех перчаток (класс игры — Gloves), а не только тех, в чьём названии есть слово
         # «перчатки»; варианты,
         # которые делают из базы (runeforged), — не находки
         gloves = {b['name'] for b in gamedata.named_bases(self.cat, 'Перчатки (Gloves)', ['Gloves'])[1]}
         self.assertEqual(gloves, found(self.cat, 'Gloves'))
-        self.assertGreater(len(gloves), len(gamedata.named_bases(self.cat, 'Перчатки', ['Gloves'])[1]))
+        self.assertGreater(len(gloves), sum('перчатки' in self.cat['lang']['ru']['bases'].get(n, '').lower() for n in gloves))
 
     def test_plan_reads_a_group_goal(self):
         raw = gamedata.with_facts(self.cat, self.plan())
@@ -189,7 +191,7 @@ class BaseGroupTest(unittest.TestCase):
                          '%s · %s / %s (Body Armour · Armour / Energy Shield)' % (
                              herostats_word(self.cat, 'Body Armour', 'de'), stat_word(self.cat, 'armour', 'de'),
                              stat_word(self.cat, 'es', 'de')))
-        self.assertEqual(de.game('CrestShield'), '%s (CrestShield)' % herostats_word(self.cat, 'CrestShield', 'de'))
+        self.assertEqual(de.game('Crest Shield'), '%s (Crest Shield)' % herostats_word(self.cat, 'CrestShield', 'de'))
         self.assertEqual(de.game('Sceptre'), '%s (Sceptre)' % herostats_word(self.cat, 'Sceptre', 'de'))
         self.assertEqual(i18n.Names('en', self.cat).game('Sceptre'), 'Sceptre')
         # страница «Билд» получает группы вместе с базами по классам

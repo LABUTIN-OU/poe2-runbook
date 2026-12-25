@@ -9,6 +9,7 @@
 import gzip
 import json
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -70,6 +71,20 @@ class MarkNamesTest(unittest.TestCase):
             for lang in self.langs:
                 names = i18n.Names(lang, self.cat, {}, gamedata.names_pack(self.cat, lang))
                 self.assertIn(names.game(en), {'%s (%s)' % (loc, en) for loc in self.marks[en][lang]}, lang)
+
+
+    def test_three_names_the_check_doubted(self):
+        """«Обрывок карты», «Передовой командный пункт» и «Алтарь» — слова русского клиента, менять их не нужно. Проверка страниц
+        24.12.2026 сочла их ошибкой: у предмета и у заставки зоны русские слова другие («Оборванный кусок карты», «Передовой
+        командный шатёр»), а одна строка интерфейса зовёт алтарь «Святыней». Метка карты мира и справка игры пишут так."""
+        self.assertEqual([self.marks[en]['ru'] for en in ('Torn Map Piece', 'Forward Command Tents')],
+                         [{'Обрывок карты'}, {'Передовой командный пункт'}])
+        dat = ROOT / 'catalog' / 'sources' / self.cat['version'] / 'dat' / 'KeywordPopups.json.gz'
+        term = json.loads(gzip.decompress(dat.read_bytes()).decode('utf-8'))['columns']['Term']
+        self.assertEqual({ru for en, ru in zip(term['en'], term['ru']) if en == 'Shrine'}, {'Алтарь'})
+        said = {m.group(0) for rec in self.book.values() for m in re.finditer(r'[А-ЯЁ][^()«»:,]* \((?:Torn Map Piece|Forward Command Tents|Shrine)\)',
+                                                                              rec['title'])}
+        self.assertEqual(said, {'Обрывок карты (Torn Map Piece)', 'Передовой командный пункт (Forward Command Tents)', 'Алтарь (Shrine)'})
 
 
 class ReferenceNamesTest(unittest.TestCase):

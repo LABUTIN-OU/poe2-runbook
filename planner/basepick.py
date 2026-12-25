@@ -39,6 +39,7 @@ FALLS = {'n': 0, 'r': 1, '-': 2, 'd': 3}
 PICTURE = ('art', 'icon')
 ATTRS = ('str', 'dex', 'int')
 MADE = ('Runeforged ', 'Runemastered ', "Runefather's ")    # как игра зовёт базу, сделанную рунами из другой, — по ступеням
+RE_FORGED = re.compile(r'Verisium[^/]*$')   # путь такой базы — путь той, из которой её куют, и этот хвост
 LEAST_ATTR = 8                          # меньшее требование к характеристике подсказка не пишет
 ATTR_PCT = 'local_attribute_requirements_+%'
 CRIT, CRIT_PCT = 'local_critical_strike_chance', 'local_critical_strike_chance_+%'
@@ -47,6 +48,7 @@ RE_STEP = re.compile(r'[(（][^()（）\d]*(\d+)[^()（）\d]*[)）]')
 
 _ROWS = {}      # записи по названию: раз на таблицу баз — в модуле: словарь каталога выгружают, лишнего в нём не держат
 _LOCAL = {}     # названия языка клиента: раз на слой языка
+_FORGED = {}    # что из чего сделано рунами: раз на таблицу баз
 
 
 def _memo(store, table, make):
@@ -87,6 +89,35 @@ def real(base):
 def made(base):
     """Сделана ли база рунами из другой (MADE): сама она не падает."""
     return 'runeforged' in (base.get('tags') or ()) or str(base.get('name') or '').startswith(MADE)
+
+
+def _forged(cat):
+    """Базы, сделанные рунами (made), и те, из которых их куют: ({id записи кованой: запись её базы}, {название базы: названия кованых, какие
+    из неё можно получить}). Путь кованой — путь её базы и «Verisium…» (RE_FORGED); названию верить нельзя: «Runeforged Attuned Focus»
+    куют из Radiant Focus."""
+    table = (cat or {}).get('bases') or {}
+
+    def make():
+        origin, made_of = {}, {}
+        for rid, b in table.items():
+            own = table.get(RE_FORGED.sub('', rid)) if isinstance(b, dict) and made(b) else None
+            if own is not None and own is not b:
+                origin[id(b)] = own
+                if real(b):
+                    made_of.setdefault(own.get('name'), {})[b['name']] = None
+        return origin, {name: list(names) for name, names in made_of.items()}
+    return _memo(_FORGED, table, make)
+
+
+def plain(cat, base):
+    """Какую базу находят, чтобы получить base: сделанную рунами на земле не найти — находят ту, из которой её куют. Обычная — она сама;
+    кованая, чьей базы в каталоге нет, — тоже."""
+    return _forged(cat)[0].get(id(base)) or base
+
+
+def forged(cat, en):
+    """Названия баз, которые можно сковать из базы с английским названием en, — по порядку каталога."""
+    return _forged(cat)[1].get(en) or []
 
 
 def obtainable(recs):

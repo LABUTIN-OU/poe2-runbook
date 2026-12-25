@@ -23,19 +23,24 @@
     башни Предтеч — пять зон по биомам с одним названием и одними боссами — одна строка, биомы — всех пяти («одно
       название» — на каждом языке клиента: в 1.0 английский пишет у новых карт название старой, а другие языки — своё);
     цитадели и их залы загадок (MapUberBoss_*Citadel*) и «Колония улья» (ChayulaLeague_TowerBoss) — места боссов
-      городских биомов; у Колонии боссы без страниц на сайте — имена без ссылки;
+      городских биомов; боссы Колонии в расчёте до 1.0.1 без страниц — имена без ссылки;
+    места босса карт из расчёта (зона строки раздела maps), какой бы ни была их зона: с 1.0.1 — карты и замки
+      завоевателей (Conquerors_*), арены боссов экспедиции (ExpeditionSubArea_*Boss);
     уникальные карты с боссом (MapUnique*): босс назван в файлах игры (WorldAreas.Bosses) — «Изгой», «Башня Предтеч»
       (начальная), Западные и Восточные ворота — или обещан описанием карты (её свойство зоны, PROMISED ниже) —
       «Мегалиты эзомитов», «Безмолвная пещера»: у этих двух строка «босс в данных игры не найден»;
   нет на атласе — карты, которые сайт называет местом босса карт, но которых нет в EndgameMapLocations («Арройо», «Жеода»,
     «Терраса»); вариант карты с тем же названием и теми же боссами (зал задания, башня без биома) — та же строка, не новая;
-  не в списке — арены верховных боссов (они в списке боссов, раздел «Верховные боссы»), убежища, экспедиции, Делириум,
-    город атласа, монастырь и крепость улья, руины ваал, места на атласе без боя, уникальные карты без босса.
+  не в списке — арены верховных боссов (они в списке боссов, раздел «Верховные боссы»), убежища, экспедиции без босса,
+    Делириум, город атласа, монастырь и крепость улья, руины ваал, места на атласе без боя, уникальные карты без босса.
 Босс зоны — заглушка файлов игры («[DNT-UNUSED] …»), боссов нет вовсе или босс только обещан описанием карты: строка
 карты «босс в данных игры не найден». Босс карт сайта без страницы (в расчёте page false — ударов в данных нет; в 1.0 —
 Core of the Blight) — имя без ссылки, как у боссов Колонии.
 
-Порядок биомов — шесть обычных (в порядке таблицы игры), потом океан и остров, потом города; Ориат без карт не показан."""
+Порядок биомов — шесть обычных (в порядке таблицы игры), потом океан и остров, потом города; Ориат без карт не показан.
+Биомы замков (1.0: KaruiCastle, MarakethCastle, EzomyteCastle) игрок видит под именем обычного биома («Трава», «Пустыня»,
+«Лес» — на каждом языке клиента): карта замка — в нём, второй «Травы» в списке нет (biomes.same_biomes); какой в
+какой — `same` записи."""
 import gzip
 import json
 import re
@@ -44,7 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamedata import catalog_path  # noqa: E402
-from biomes import read_source  # noqa: E402
+from biomes import read_source, same_biomes  # noqa: E402
 
 # уникальные карты, чей босс обещан описанием карты, а не назван в файлах: зона → её свойство зоны (WorldAreas.AreaMods,
 # каталог catalog/sources/<версия>/world_areas.json; статы display_map_megalith_contains_bossrush,
@@ -157,21 +162,24 @@ def build(root, version=None):
             return named, None
         return [], ('placeholder' if ids else 'empty')
 
+    castles = same_biomes(located, names)
     biome_ids = [b['id'] for b in located['biomes']]
     lacking = [b for b in ORDER if b not in biome_ids]
     if lacking:
         raise SystemExit('в таблице биомов нет %s: порядок биомов устарел' % lacking)
 
     def ordered(ids):
+        ids = {castles.get(b, b) for b in ids}
         return [b for b in ORDER if b in ids]
 
     rows, left = [], {}
     by_key = {}
     for code, biomes in located['maps'].items():
-        if code.startswith(SKIP) and code not in CITY_BOSS:
+        own = code in on_site or code in CITY_BOSS        # место босса карт — по расчёту или по правилу города
+        if code.startswith(SKIP) and not own:
             left.setdefault('not a map with a boss of its own', []).append(code)
             continue
-        if not code.startswith('Map') and code not in CITY_BOSS:
+        if not code.startswith('Map') and not own:
             left.setdefault('other', []).append(code)
             continue
         bosses, none = bosses_of(code)
@@ -242,7 +250,8 @@ def build(root, version=None):
             'source': 'карта → биомы: %s; названия биомов: %s; названия карт и боссы зон — каталог программы %s; '
                       'боссы со страницей — расчёт сайта calc-%s.json'
                       % (located.get('source', '?'), names.get('source', '?'), version, version),
-            'unique': unique, 'biomes': biomes, 'maps': rows, 'left': {k: sorted(v) for k, v in sorted(left.items())}}
+            'unique': unique, 'biomes': biomes, 'same': castles, 'maps': rows,
+            'left': {k: sorted(v) for k, v in sorted(left.items())}}
 
 
 def main(argv):

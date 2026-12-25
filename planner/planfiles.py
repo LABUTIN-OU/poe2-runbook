@@ -33,6 +33,7 @@ core.norm_plan, как и прежде. План одним файлом (без
 import json
 from pathlib import Path
 
+import faults
 import landmarks as marksmod
 import slotwear
 from i18n import tr
@@ -61,17 +62,23 @@ def part_paths(plan_path, raw):
     return out
 
 
+def read(path, word, name):
+    """Читает файл плана path. word — чей он («маршрута»), name — как назван странице. Нет его, он занят или в нём не JSON — ошибка
+    с этим именем."""
+    try:
+        return json.loads(path.read_text(encoding='utf-8-sig'))
+    except FileNotFoundError:
+        raise ValueError(tr('нет файла %s: %s') % (word, name))
+    except (OSError, ValueError) as e:
+        raise ValueError(tr('файл %s не читается (%s): %s') % (word, name, faults.why(e, 'plan file %s' % path)))
+
+
 def read_parts(plan_path, raw):
-    """Читает части плана с диска: {часть: словарь}. Нет файла или в нём не JSON — ошибка с именем части."""
+    """Читает части плана с диска: {часть: словарь}. Часть не прочлась (read) или записана не так — ошибка с её именем."""
     names = {'route': tr('маршрута'), 'build': tr('билда')}
     out = {}
     for part, path in part_paths(plan_path, raw).items():
-        try:
-            out[part] = json.loads(path.read_text(encoding='utf-8-sig'))
-        except OSError:
-            raise ValueError(tr('нет файла %s: %s') % (names[part], raw[part]))
-        except ValueError as e:
-            raise ValueError(tr('файл %s не читается (%s): %s') % (names[part], raw[part], e))
+        out[part] = read(path, names[part], raw[part])
         if not isinstance(out[part], dict):
             raise ValueError(tr('файл %s — не словарь: %s') % (names[part], raw[part]))
     return out

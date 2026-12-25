@@ -55,7 +55,8 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(path.read_bytes(), self.data, 'пересобрать: python -X utf8 catalog/build_bosses.py')
 
     def test_content(self):
-        """Все боссы и удары расчёта; имена на всех языках сайта; у удара — числа на каждом уровне расчёта."""
+        """Все боссы и удары расчёта; имена на всех языках сайта; у удара — числа на каждом уровне расчёта, а у удара из
+        нескольких кусков четвёртым — остальные куски в том же виде."""
         calc = json.loads((SRC / ('calc-%s.json' % self.body['game'])).read_text(encoding='utf-8'))
         self.assertEqual(set(self.body['bosses']), set(calc['bosses']))
         self.assertEqual(self.count['attacks'] + self.count['held'], sum(len(b['attacks']) for b in calc['bosses'].values()))
@@ -66,9 +67,10 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(len(b['name']), len(langs), slug)
             for a in b['attacks']:
                 self.assertTrue(a['lv'], (slug, a['key']))
-                self.assertTrue(all(how in ('hit', 'dot', 'beam') for how, _hi, _lo in a['lv'].values()), (slug, a['key']))
+                self.assertTrue(all(len(e) == 3 or len(e) == 4 and e[3] for e in a['lv'].values()), (slug, a['key']))
                 # низ разброса — по тем же типам, не больше верха
-                for how, hi, lo in a['lv'].values():
+                for how, hi, lo in [x for e in a['lv'].values() for x in [e[:3]] + (e[3] if len(e) > 3 else [])]:
+                    self.assertIn(how, ('hit', 'dot', 'beam'), (slug, a['key']))
                     self.assertEqual(set(lo), set(hi), (slug, a['key']))
                     self.assertTrue(all(0 <= lo[t] <= hi[t] for t in hi), (slug, a['key']))
         self.assertEqual(self.body['version'], 2)
@@ -91,7 +93,7 @@ class BuildTest(unittest.TestCase):
         tz = self.body['bosses']['tetzcatl']
         self.assertEqual(tz['resist'], {'cold': 45, 'fire': 45, 'lightning': -15})
         slam = next(a for a in tz['attacks'] if a['key'] == 'triangle-slam')['lv']['65']
-        self.assertEqual(slam, ['hit', {'lightning': 1957.2, 'physical': 2509.3}, {'lightning': 1304.8, 'physical': 1672.8}])
+        self.assertEqual(slam, ['hit', {'lightning': 630.5, 'physical': 808.3}, {'lightning': 420.3, 'physical': 538.9}])
         self.assertTrue(any(b.get('resist') == {} for b in self.body['bosses'].values()))
         self.assertTrue(any('resist' not in b for b in self.body['bosses'].values()))
 

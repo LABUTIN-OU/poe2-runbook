@@ -211,7 +211,7 @@ class SpareTest(unittest.TestCase):
         self.assertEqual([(r['id'], r['name'], r['state'], r.get('saves')) for r in rows],
                          [('a', 'A', 'plan', 2), ('b', 'B', 'path', None), ('c', 'C', 'took', None),
                           ('d', 'D', 'out', None), (None, 'E', 'out', None)])
-        self.assertEqual([(r['slot'], r['amulet']) for r in rows[2:4]], [('Амулет', True), ('Нательный доспех', False)])
+        self.assertEqual([(r['slotName'], r['amulet']) for r in rows[2:4]], [('Амулет', True), ('Нательный доспех', False)])
 
 
 class QueueTest(unittest.TestCase):
@@ -328,7 +328,7 @@ class AppTest(AppBase):
         self.assertNotIn('anoint', cp['rows'][0])                  # в слоте ничего не надето — терять нечего
         self.assertTrue(app.wear({'row': 'slot:amulet:'}))
         t = app.view()['tree']
-        self.assertEqual(t['anoint'], [{'id': 'minion_offence15', 'name': 'Разбивающая сила', 'slot': 'Амулет',
+        self.assertEqual(t['anoint'], [{'id': 'minion_offence15', 'name': 'Разбивающая сила', 'slotName': 'Амулет',
                                         'amulet': True, 'state': 'out', 'node': 'minion_offence15'}])
         self.assertNotIn('skip', t)
         self.assertEqual(app.view('en')['tree']['anoint'][0]['name'], 'Splintering Force')
@@ -394,7 +394,7 @@ class AppTest(AppBase):
         app = self.start(self.path_to('minion_offence15')[:-3])
         self.wear(app, 'Господство')
         t = app.view()['tree']
-        self.assertEqual(t['anoint'], [{'id': 'DeliriumAnoint_Dominion', 'name': 'Господство', 'slot': 'Амулет',
+        self.assertEqual(t['anoint'], [{'id': 'DeliriumAnoint_Dominion', 'name': 'Господство', 'slotName': 'Амулет',
                                         'amulet': True, 'state': 'out', 'node': 'DeliriumAnoint_Dominion'}])
 
 
@@ -491,7 +491,7 @@ class PlanItemsTest(AppBase):
         self.assertEqual(app.build_view()['treePlan']['tree']['versions'][0]['items'], [{'id': 'minion_offence15', 'slot': 'amulet'}])
         # на амулете узла ещё нет: «на амулет», рецепт и значки его эмоций по порядку
         t = app.view()['tree']
-        self.assertEqual(t['anoint'], [{'id': 'minion_offence15', 'name': 'Разбивающая сила', 'slot': 'Амулет', 'amulet': True,
+        self.assertEqual(t['anoint'], [{'id': 'minion_offence15', 'name': 'Разбивающая сила', 'slotName': 'Амулет', 'amulet': True,
                                         'state': 'todo', 'recipe': ['Жидкая зависть', 'Жидкая паранойя', 'Разбавленная жидкая вина'],
                                         'icons': ['cur-distilledenvy', 'cur-distilledparanoia', 'cur-diluteddistilledguilt']}])
         # надел амулет с этим узлом: «по плану»; очередь и счёт дерева прежние — в пути версии узла нет

@@ -37,6 +37,7 @@ import buildstage
 import craftdesk
 import craftplan
 import gamedata
+import heromodel
 import herostats
 import itemcopy
 import itemstats
@@ -151,20 +152,70 @@ class Core:
         self.prep = dict(d.prep, lean=True, slot={})
         # «слабее базы, что падает сейчас» — прямое сравнение: разница баз не стирается (задание 16, правило 4)
         self.prep_direct = dict(d.prep, lean=True, direct=True, slot=self.prep['slot'])
+        # сравнение окна у найденного предмета (Desk.for_found): билд другой — и память места своя (номера статов списка)
+        self.prep_seen = dict(d.prep, lean=True, slot={}) if getattr(d, 'gauge', None) else None
         self._ess = memo.setdefault('ess', {})          # лучшая сущность предмета — на состояние
         self._white = {}
         _SIG.clear()            # подписи предметов — на счёт этого ядра
         self._parts = {}        # предмет -> состояние для крафта (parts): по самому предмету, как кэш паспортов счёта
-        # свойства игры, через которые строка даёт стат этапа (таблица статов): строку без них не меряют
-        ids_of = lambda sid: {i for v in (d.table.get(sid) or {}).values()                                    # noqa: E731
-                              for x in (v.values() if isinstance(v, dict) else [v]) if isinstance(x, list) for i in x if isinstance(i, str)}
-        self.ids = {sid: ids_of(sid) for sid in self.want}
-        # и свойства статов, которые модель героя превращает в стат этапа (слой convert: «5% здоровья превращается в ЭЩ»):
-        # строка с ними меняет итоги героя по стату этапа — мера её видит (задание 22, п. 3.5: префикс здоровья у героя
-        # автора меняет ответ по энергощиту)
-        conv = [sid for sid, rec in ((d.hero or {}).get('fixed') or {}).items()
-                if isinstance(rec, dict) and any(to in self.want for to in (rec.get('convert') or {}))]
-        self.reach = set().union(*self.ids.values(), *(ids_of(sid) for sid in conv)) if self.ids else set()
+        # стат этапа строка предмета даёт и через другой стат (sources): модель героя превращает его в стат этапа (слой convert:
+        # «5% здоровья превращается в ЭЩ»; задание 22, п. 3.5: префикс здоровья у героя автора меняет ответ по энергощиту)
+        # или считает от его числа на надетом предмете (слой byItem: щит шлема даёт уклонение — на предметах своих классов)
+        self._fed, self._src, self._ids_on, self._reach_on, self._moves = {}, {}, {}, {}, {}
+        self._turned = heromodel.turned(d.hero)
+        for sid, rows in heromodel.feeds(d.cat, d.hero, [(d.passport(it), it.get('cls_id')) for _k, it in d.items()]).items():
+            self._fed[sid] = [(of, on) for of, on, _rule, _v in rows if of in d.table]
+        # свойства игры, через которые строка даёт стат этапа (таблица статов), — на предмете любого класса
+        self.reach = self.reach_on(None)
+
+    # --- через какие статы предмета приходит стат героя ----------------------------------------------------------------
+
+    def sources(self, sid, cls=None):
+        """Статы, строка с которыми на предмете класса cls (None — любого) меняет стат sid героя (heromodel.sources): без стата,
+        которого надетое герою не даёт (Desk.no_gear)."""
+        got = self._src.get((sid, cls))
+        if got is None:
+            got = self._src[(sid, cls)] = heromodel.sources(sid, self._fed, self._turned, cls, self.d.no_gear)
+        return got
+
+    def ids_on(self, sid, cls=None):
+        """Свойства игры, строка с которыми на предмете класса cls меняет стат sid героя (sources)."""
+        got = self._ids_on.get((sid, cls))
+        if got is None:
+            got = self._ids_on[(sid, cls)] = set().union(
+                *(itemstats.game_ids(self.d.table.get(s)) for s in self.sources(sid, cls)))
+        return got
+
+    def reach_on(self, cls):
+        """Свойства игры, строка с которыми на предмете класса cls даёт хоть один стат этапа: строку без них не меряют."""
+        got = self._reach_on.get(cls)
+        if got is None:
+            got = self._reach_on[cls] = set().union(*(self.ids_on(sid, cls) for sid in self.want))
+        return got
+
+    def moves(self, slot, cls):
+        """Статы, строка с которыми на предмете класса cls меняет хоть один стат списка слота: свойство предмета, что не трогает
+        ни одного из них, ему ничего не даёт."""
+        got = self._moves.get((slot, cls))
+        if got is None:
+            got = self._moves[(slot, cls)] = set().union(*(self.sources(sid, cls) for sid in self.want_of(slot)))
+        return got
+
+    def line_stat(self, slot, stats, touched, cls):
+        """Стат, которым зовут строку предмета и сверяют её с планкой: из статов, ради которых она нужна (stats, непусто), —
+        важнейший, что она несёт сама (touched — статы, что она трогает); ни одного — её стат, через который важнейший из них
+        приходит (щит шлема при «Маске уловки» — «энергетический щит»)."""
+        own = self.by_slot(slot, [s for s in stats if s in touched])
+        if own:
+            return own[0]
+        stats = self.by_slot(slot, stats)
+        return next((x for s in stats for x in self.d.by_build(self.sources(s, cls)) if x in touched), stats[0])
+
+    def carrier(self, sid, gids):
+        """Стат, которым зовут в тексте строку со свойствами игры gids, что даёт стат sid: он сам, когда она его несёт, иначе —
+        тот, через который он приходит (line_stat — то же, когда известны статы строки)."""
+        has = lambda s: not itemstats.game_ids(self.d.table.get(s)).isdisjoint(gids)      # noqa: E731
+        return sid if has(sid) else next((s for s in self.d.by_build(self.sources(sid)) if has(s)), sid)
 
     def plan_moot(self):
         """Статы, которые план отменяет узлом дерева (правило moot) в версии дерева шага или дальше: {стат: {id,
@@ -282,11 +333,12 @@ class Core:
                 self._tot[sign] = {sid: t.get('total') for sid, t in d.hero_totals(pairs).items()}
         return self._tot[sign]
 
-    def cmp(self, slot, key, new, ref, direct=False, parent=None):
+    def cmp(self, slot, key, new, ref, direct=False, parent=None, seen=None):
         """new против ref мерой сравнения; герой — в ref (None — слот пуст). direct — без ответа «при одной защите баз».
         parent — предмет, с которым new сравнивали бы так же (он без строки, у пользы строки — сама планка): строки
-        статов, где они дают одно и то же, — из его сравнения (herostats.compare prior); ответ тот же."""
-        mem = dict(self.d.worn)
+        статов, где они дают одно и то же, — из его сравнения (herostats.compare prior); ответ тот же. seen — мера окна
+        (Desk.for_found: gauge) вместо меры крафта."""
+        mem = dict(seen['worn'] if seen else self.d.worn)
         for k, it in self.world.items():
             if k != key:
                 mem[k] = {'item': it}
@@ -304,14 +356,25 @@ class Core:
         prior = None
         if parent is not None and parent is not new and ref is not None:
             # сравнение родителя — с этой же планкой (строки родителя считаны против неё самой)
-            sign = (slot, key, sig(parent), id(ref), direct)
+            sign = (slot, key, sig(parent), id(ref), direct, bool(seen))
             got = self._pres.get(sign)
             if got is None or got[1] is not ref:
-                got = self._pres[sign] = (parent, ref, self.cmp(slot, key, parent, ref, direct))
+                got = self._pres[sign] = (parent, ref, self.cmp(slot, key, parent, ref, direct, seen=seen))
             prior = (got[2], got[0])
+        if seen:
+            return herostats.compare(self.cat, seen['plan'], slot, key, new, mem, seen['extra'], self.d.ilvl, self.d.lang,
+                                     base=seen['base'] if seen['base'] and self.is_mine(slot, key, ref) else None,
+                                     hero=self.d.hero, limits=seen['limits'], prep=self.prep_seen, prior=prior,
+                                     **({'gone': list(gone)} if gone else {}))
         return herostats.compare(self.cat, self.at, slot, key, new, mem, self.d.extra, self.d.ilvl, self.d.lang,
                                  hero=self.d.hero, limits=self.limits, prep=self.prep_direct if direct else self.prep,
                                  prior=prior, **({'gone': list(gone)} if gone else {}))
+
+    def is_mine(self, slot, key, x):
+        """x — надетое на месте key, как есть или после его верного шага: база, которую план зовёт по имени, решает только
+        против него (у чистой базы самого найденного предмета база та же)."""
+        worn = self.worn_of(key)
+        return x is not None and worn is not None and (self.current(key, x) or sig(x) == sig(self.sure(slot, key, worn)[0]))
 
     def current(self, key, x):
         """x — то, что на месте key сейчас (надетое в мире расчёта; None — место пусто, как сейчас)."""
@@ -393,10 +456,61 @@ class Core:
     def ilvl_of(self, thing):
         return thing.get('ilvl') or self.d.ilvl
 
+    def asks(self, item):
+        """Уровень героя, которого предмет уже требует: его строка «Требуется» (копия из игры) и уровень базы (предмет,
+        собранный программой, строки не несёт)."""
+        p = self.parts(item)
+        base = (self.game.base_of(p[0]) or {}) if p else {}
+        return max((self.d.passport(item) or {}).get('req', {}).get('level') or 0, base.get('level') or 0)
+
+    def early(self, item, rec, level=None):
+        """Рано ли герою ступень rec на предмете item: свойство требует уровня героя (правило heroLevel), и с этим предмет
+        станет герою не по уровню — а сейчас он не таков. Так бывает у вещи прошлого, более высокого героя: её уровень
+        даёт ступени, до которых новый не дорос. В наборе такая ступень остаётся (выпасть может), а герою сейчас не даёт
+        ничего. Предмету, который сам требует больше, чем уровень героя (база), его требования не в укор: ступени, что его
+        не поднимают, — в счёт (правило автора о базе «не по уровню»). level — уровень героя (по умолчанию нынешний); не
+        известен — не рано."""
+        level = level or self.d.grade_at or self.d.level
+        need = int((rec.get('lvl') or 0) * (self.rule.get('heroLevel') or 0.8))
+        return bool(level) and need > level and need > self.asks(item)
+
+    def early_share(self, item, side=None, min_lvl=0):
+        """Доля набора предмета (сторона side или обе, порог ступени средства min_lvl), что герою рано (early), — с такой
+        строкой предмет сейчас не надеть. 0 — у предмета, что падает герою там, где он играет."""
+        recs = self.pool(item, side, min_lvl)
+        return craftplan.chance(recs, lambda m: self.early(item, m))
+
+    def ripens(self, item):
+        """Уровни героя, на которых у предмета прибавляются ступени, что сейчас ему рано (early), — по возрастанию."""
+        p = self.parts(item)
+        if not p or not self.d.level:
+            return []
+        thing, page, _st = p
+        recs = self.pool(item, None) + [m for m in page.get('desecrated') or () if (m.get('lvl') or 0) <= self.ilvl_of(thing)]
+        return sorted({int(m['lvl'] * (self.rule.get('heroLevel') or 0.8)) for m in recs if self.early(item, m)})
+
+    def by_grade(self, item, grades, step):
+        """Шаг старшей из ступеней средства grades (младшая первой), у которой есть шанс: step(ступень) — шаг, None —
+        шанса нет, False — нет и у младших. На предмете, где выпадают и ступени не по уровню герою (early), старшее средство
+        кладёт их чаще — тогда лучший из шагов всех ступеней порядком rank_key."""
+        early, got = None, []
+        for grade in reversed(grades):
+            s = step(grade)
+            if s:
+                early = self.early_share(item) > EPS if early is None else early
+                if not early:
+                    return s
+                got.append(s)
+            elif s is False:
+                early = self.early_share(item) > EPS if early is None else early
+                if not early:
+                    break
+        return min(got, key=self.rank_key) if got else None
+
     def line(self, slot, key, item, rec, how=None):
         """Строка rec на предмете item (число посередине ступени): исход gain; None — строку не написать. Строка, чьи
-        свойства не идут ни в один стат этапа, — исход 0 без сравнения."""
-        if not {x[0] for x in rec.get('st') or ()} & self.reach:
+        свойства не идут ни в один стат этапа, и строка, до которой герой не дорос (early), — исход 0 без сравнения."""
+        if not {x[0] for x in rec.get('st') or ()} & self.reach_on(item.get('cls_id')) or self.early(item, rec):
             return {'cls': 0, 'value': (0,), 'amount': 0.0, 'stats': [], 'new': None}
         new = craftdesk.with_rec(self.cat, item, rec, how)
         if new is None:
@@ -435,14 +549,14 @@ class Core:
             return any(g['cls'] for _rec, g in self._side[sign])
         if sign not in self._worthy:
             self._worthy[sign] = any((self.line(slot, key, item, m) or {}).get('cls')
-                                     for _r, m in self.ranked(self.pool(item, side), slot))
+                                     for _r, m in self.ranked(self.pool(item, side), slot, item.get('cls_id')))
         return self._worthy[sign]
 
-    def ranked(self, recs, slot=None):
-        """Строки, что могут дать стат из списка слота (по таблице статов), — по самому важному из них, старшие ступени
-        первыми: [(ранг стата, запись)]."""
-        want = self.want_of(slot) if slot is not None else self.want
-        tagged = ((next((n for n, s in enumerate(want) if ids & self.ids[s]), None), m)
+    def ranked(self, recs, slot=None, cls=None):
+        """Строки, что могут дать стат из списка слота на предмете класса cls (ids_on), — по самому важному из них, старшие
+        ступени первыми: [(ранг стата, запись)]."""
+        want = [self.ids_on(s, cls) for s in (self.want_of(slot) if slot is not None else self.want)]
+        tagged = ((next((n for n, got in enumerate(want) if ids & got), None), m)
                   for m, ids in ((m, {x[0] for x in m.get('st') or ()}) for m in recs))
         return sorted(((r, m) for r, m in tagged if r is not None), key=lambda x: (x[0], -(x[1].get('lvl') or 0)))
 
@@ -503,7 +617,7 @@ class Core:
             return None
         best = None
         for x in self.essences(item, page, st):
-            if not {s[0] for s in x.get('st') or ()} & self.reach:
+            if not {s[0] for s in x.get('st') or ()} & self.reach_on(item.get('cls_id')):
                 continue                    # строка ни в один стат этапа не идёт — пользы нет
             new = self.after_essence(item, x)
             if new is None:
@@ -598,11 +712,12 @@ class Core:
             new['mods'] = mods
         return new
 
-    def white(self, base, ilvl, lang='ru'):
+    def white(self, base, ilvl, lang='ru', cells=None):
         """Белый предмет базы base (запись каталога или английское название) уровня ilvl, как его пишет клиент (Ctrl+Alt+C):
         собственное свойство — НИЖНИМ числом
         броска (задание 22, п. 3.5: условие «база лучше надетого» обязано быть правдой для любого предмета базы; серединой
-        выходило ложное «наверняка» — надетое 21%, новое «25%» при броске 20–30). None — текста не написать."""
+        выходило ложное «наверняка» — надетое 21%, новое «25%» при броске 20–30). cells — ячеек для оберегов у пояса: их
+        число — бросок самого пояса, у базы каталога его нет. None — текста не написать."""
         base = self.game.base(base) if isinstance(base, str) else base
         pack = (self.cat.get('lang') or {}).get(lang) or {}
         name = basepick.own_name(self.cat, lang, base)
@@ -615,13 +730,16 @@ class Core:
         lines = ['%s: %s' % (props[p], v) for p, v in own_props.items() if p in props and v]
         lines += weapondmg.lines(pack.get('props') or {}, weapondmg.white_of(base))      # урон оружия и скорость атаки базы
         own = []
-        for mid in base.get('implicits') or ():
-            rec = (self.cat.get('implicits') or {}).get(mid) or {}
+        recs = [(self.cat.get('implicits') or {}).get(mid) or {} for mid in base.get('implicits') or ()]
+        sid = craftdesk.CHARM_SLOTS
+        if cells and not any(sid in (rec.get('stats') or ()) for rec in recs):
+            recs.append({'stats': [sid], 'vals': [[cells, cells]], 'lines': [sid]})
+        for rec in recs:
             vals = dict(zip(rec.get('stats') or (), rec.get('vals') or ()))
             for key in rec.get('lines') or ():
                 said = itemstats.write_line(
                     self.cat, key, [vals.get(s) or (0, 0) for s in key.split()], lang, own=True,
-                    say=lambda lo, hi: '%g(%g-%g)' % (min(lo, hi, key=abs), lo, hi) if lo != hi else '%g' % lo)
+                    say=lambda _n, lo, hi: '%g(%g-%g)' % (min(lo, hi, key=abs), lo, hi) if lo != hi else '%g' % lo)
                 if said is None:
                     return None
                 own.append(said[0] + ' (implicit)')
@@ -680,14 +798,18 @@ class Core:
         return self._clear[sign]
 
     def _judge(self, sign, slot, key, new, ref, direct, parent):
-        """Одно сравнение new против ref — ответ (versus) и «явно лучше» (clearly) разом."""
+        """Одно сравнение new против ref — ответ (versus) и «явно лучше» (clearly) разом. У найденного предмета, которого окно
+        меряет не так, как крафт (Desk.for_found), — сравнением окна: удача шага и всего пути — то, что окно потом назовёт
+        «ЛУЧШЕ». Прямое сравнение (direct: слабее ли база той, что падает сейчас) и польза строк (gain) — мерой крафта."""
         if ref is None:
             g = self.gain(slot, key, new, None)
             self._vs[sign] = 'better' if g['cls'] else 'same'
             self._clear[sign] = self._vs[sign] == 'better'      # лучше пустого места — явно
             return
-        res = (self.cmp(slot, key, new, ref, direct) if parent is None else
-               self.cmp(slot, key, new, ref, direct, parent))
+        found = None if direct else getattr(self.d, 'gauge', None)
+        seen = found if found and (found['slot'], found['key']) == (slot, key) else None
+        res = (self.cmp(slot, key, new, ref, direct, seen=seen) if parent is None else
+               self.cmp(slot, key, new, ref, direct, parent, seen))
         self._vs[sign] = res['verdict'] if res else 'same'
         self._clear[sign] = self._vs[sign] == 'better' and clear_of(res)
 
@@ -763,8 +885,13 @@ class Core:
         return ('stronger' if v > ov + EPS else 'same' if abs(v - ov) <= EPS else 'worse'), {'tier': t, 'barTier': ot, 'v': v,
                                                                                          'barV': ov, 'by': 'number'}
 
+    def line_words(self, item, i):
+        """Свойство i предмета, как его зовёт шаг, что его снимает: строкой на языке страницы, без пределов броска."""
+        said = itemcopy.lines_on(self.cat, item, self.game.lang)
+        return craftplan.RANGE.sub('', ' / '.join(map(said, item['mods'][i].get('lines') or ())))
+
     def places(self, slot, key, item, bar=None):
-        """Шесть мест: {P: [место ×3], S: [место ×3]}; место — {state — line | free, side, text, cls (порядок того, что
+        """Шесть мест: {P: [место ×3], S: [место ×3]}; место — {state — line | free, side, text (на языке страницы), cls (порядок того, что
         герой теряет без строки), kind — rare | need | reserve | late | junk | unknown | free, vs — против планки (tier_vs),
         verdict — asset | neutral | loss, worthy — стоящая ли сторона, index}. None — мест у предмета нет."""
         if not item or item.get('rarity') not in ('normal', 'magic', 'rare') or not item.get('advanced', True):
@@ -774,24 +901,25 @@ class Core:
         room = {s: craftplan.room(self.cat, p[1] if p else None, 'rare') + ((p[2].get('more') or {}).get(s, 0) if p else 0)
                 for s in SIDES}
         out = {'P': [], 'S': []}
-        worn = self.worn_of(key)
-        want = set(self.want_of(slot))
+        worn, cls = self.worn_of(key), item.get('cls_id')
+        moves = self.moves(slot, cls)
         nums = herostats.order_numbers(self.d.where, self.at, slot)
         # атрибут: требование другого надетого проверяют только у надетого предмета (у находки — «не оценено»)
         away = None if worn is not None and herostats.signature(worn) == herostats.signature(item) else {}
+        said = itemcopy.lines_on(self.cat, item, self.game.lang)
         for i, m in enumerate(item.get('mods') or ()):
             if m.get('kind') != 'explicit' or m.get('gen') not in ('prefix', 'suffix'):
                 continue
             side = 'P' if m['gen'] == 'prefix' else 'S'
             if itemcopy.veiled(m, item.get('lang')):
                 # нераскрытое очернённое свойство (задание 27): место занято, строки ещё нет — «ждёт раскрытия», не потеря
-                out[side].append({'state': 'line', 'side': side, 'text': ' / '.join(m.get('lines') or ()), 'cls': 0,
+                out[side].append({'state': 'line', 'side': side, 'text': ' / '.join(map(said, m.get('lines') or ())), 'cls': 0,
                                   'kind': 'veiled', 'index': i, 'how': 'desecrated', 'vs': None, 'verdict': 'veiled',
                                   'worthy': self.worthy(slot, key, item, side)})
                 continue
             touched = self.d._touched(item, m)
-            # строка, что не трогает ни одного стата из списка слота, ничего ему не даёт — без сравнения
-            g = (self.gain(slot, key, item, craftdesk.without(self.cat, item, i)) if touched & want else
+            # строка, что не меняет ни одного стата из списка слота, ничего ему не даёт — без сравнения
+            g = (self.gain(slot, key, item, craftdesk.without(self.cat, item, i)) if touched & moves else
                  {'cls': 0, 'value': (0,), 'amount': 0.0, 'stats': []})
             # атрибут мусором не называют: держится на нём требование другого надетого — «нужное», иначе «не оценено»
             attrs = touched & set(craftdesk.ATTRS)
@@ -799,12 +927,12 @@ class Core:
                     if g['cls'] == 1 else [])
             kind = ('unknown' if not touched else self.d._attr_kind(key, item, m, attrs, away) if attrs else 'junk') if not g['cls'] else (
                 'rare' if rare else ORDER[g['cls']] if g['cls'] in (2, 3) else 'need')
-            place = {'state': 'line', 'side': side, 'text': ' / '.join(m.get('lines') or ()), 'cls': g['cls'], 'kind': kind,
+            place = {'state': 'line', 'side': side, 'text': ' / '.join(map(said, m.get('lines') or ())), 'cls': g['cls'], 'kind': kind,
                      'index': i, 'how': m.get('how'), 'worthy': self.worthy(slot, key, item, side)}
             if rare:
                 place['n'] = min(rare)          # номер стата в «решают по порядку» (на странице — вместо «редкий»)
             if g['cls']:
-                sid = self.by_slot(slot, [s for s in g['stats'] if s in touched] or g['stats'])[0]
+                sid = self.line_stat(slot, g['stats'], touched, cls)
                 place['vs'], place['tiers'] = self.tier_vs(item, m, bar, sid)
                 place['stat'] = sid
                 part = weapondmg.part_in(self.cat, sid, touched)
@@ -876,7 +1004,7 @@ class Core:
         ли хоть одна (старшая ступень свойства годна). clear — «явно лучше» (задание 44: цель редкого шага находки). [запись]."""
         groups = {}
         for rec in self.pool(item, side, min_lvl, part):        # part — часть страницы весов (pool)
-            if {x[0] for x in rec.get('st') or ()} & self.reach:
+            if {x[0] for x in rec.get('st') or ()} & self.reach_on(item.get('cls_id')) and not self.early(item, rec):
                 groups.setdefault((tuple(rec.get('fams') or ()), tuple(x[0] for x in rec.get('st') or ())), []).append(rec)
 
         # предмет без строки (после той же сущности) — родитель сравнений строк подъёма (cmp parent)
@@ -922,16 +1050,16 @@ class Core:
         нет."""
         if not item or item.get('rarity') not in ('normal', 'magic', 'rare') or not item.get('advanced', True):
             return []
-        want = set(self.want_of(slot))
-        out = []
+        cls = item.get('cls_id')
+        moves, out = self.moves(slot, cls), []
         for i, m in enumerate(item.get('mods') or ()):
             if m.get('kind') != 'explicit' or m.get('gen') not in ('prefix', 'suffix'):
                 continue
             touched = self.d._touched(item, m)
-            # строка, что не трогает ни одного стата из списка слота, ничего ему не даёт — без сравнения
-            g = (self.gain(slot, key, item, craftdesk.without(self.cat, item, i)) if touched & want else
+            # строка, что не меняет ни одного стата из списка слота, ничего ему не даёт — без сравнения
+            g = (self.gain(slot, key, item, craftdesk.without(self.cat, item, i)) if touched & moves else
                  {'cls': 0, 'value': (0,), 'amount': 0.0, 'stats': []})
-            sid = self.by_slot(slot, [s for s in g['stats'] if s in touched] or g['stats'])[0] if g['cls'] else None
+            sid = self.line_stat(slot, g['stats'], touched, cls) if g['cls'] else None
             out.append((i, m, 'P' if m['gen'] == 'prefix' else 'S', g, sid, touched))
         return out
 
@@ -963,7 +1091,7 @@ class Core:
         if b['what'] == 'clean' and bar is b['item']:
             bar = self.clean(item)
         have = self.stands(slot, key, item, bar)
-        want = self.want_of(slot)
+        want, cls = self.want_of(slot), item.get('cls_id')
         found = []
         for side in sides:
             if not self.worthy(slot, key, item, side):
@@ -971,10 +1099,11 @@ class Core:
             for rec, g in self.side_lines(slot, key, item, side, min_lvl):
                 if not g['cls'] or g.get('new') is None:
                     continue
-                sid = self.by_slot(slot, [x for x in g['stats'] if x in want] or g['stats'])[0]
-                vs, _t = self.tier_vs(g['new'], g['new']['mods'][-1], bar, sid)
+                new = g['new']
+                sid = self.line_stat(slot, g['stats'], self.d._touched(new, new['mods'][-1]), cls)
+                vs, _t = self.tier_vs(new, new['mods'][-1], bar, sid)
                 if vs in ('stronger', 'absent') and sid not in have:
-                    found.append((side, rec, g, sid))
+                    found.append((side, rec, g, self.by_slot(slot, g['stats'])[0]))     # стат, ради которого строка
         # по классу важности (раздел 10, поправка 2): редкий стат слота → класс 1 → запас → отменяемое; шанс — любая
         rare = [x for x in found if x[2]['cls'] == 1 and herostats.is_rare(self.d.where, x[3], slot)]
         top = next((s for s in want if any(x[3] == s for x in rare)), None)
@@ -1087,7 +1216,8 @@ class Core:
         elif rarity == 'normal':
             # ловля: Сфера превращения, легло на другую сторону — Сфера усиления (старшие ступени, что падают)
             pairs = self.catch_pairs(ilvl)
-            for pair in reversed(pairs):
+
+            def caught(pair):
                 (t_name, t_lvl), (a_name, a_lvl) = self.keep_senior(page, ilvl, frozenset(), pairs, pair,
                                                                     lambda g: (g[0][1], g[1][1]))
                 # цель — что эти ступени могут дать (у базы — место сильнее планки); старшая пара с шансом больше нуля
@@ -1102,21 +1232,22 @@ class Core:
                 if not in_work:
                     aims = {s: self.keep_aim(slot, key, item, aims[s], first) for s in SIDES}
                 if had and not any(aims[s] for s in SIDES):
-                    break
+                    return False
                 ids = {rec['id'] for s in SIDES for rec, _g in aims[s]}
-                if ids:
-                    hit = lambda m: m['id'] in ids          # noqa: E731
-                    # по сторонам — одна формула с «Слотами» (craftplan.catch_both, поправка 9 ведущей)
-                    p = craftplan.catch_both(page, ilvl, hit, t_lvl, a_lvl)[1]
-                    if p <= EPS:
-                        continue
-                    aim = aims['P'] + aims['S']
-                    top, mean, tier = self._top(aim)
-                    out.append({'act': 'catch', 'stage': price_of(self.rule, 'transmute'), 'side': None,
-                                'tool': [t_name, a_name], 'p': p, 'aim': aim, 'top': top, 'tier': tier, 'mean': mean,
-                                'sure': False,
-                                'lvl': min(t_lvl, a_lvl)})
-                    break
+                hit = lambda m: m['id'] in ids          # noqa: E731
+                # по сторонам — одна формула с «Слотами» (craftplan.catch_both, поправка 9 ведущей)
+                p = craftplan.catch_both(page, ilvl, hit, t_lvl, a_lvl, lambda m: self.early(item, m))[1] if ids else 0.0
+                if p <= EPS:
+                    return None
+                aim = aims['P'] + aims['S']
+                top, mean, tier = self._top(aim)
+                return {'act': 'catch', 'stage': price_of(self.rule, 'transmute'), 'side': None,
+                        'tool': [t_name, a_name], 'p': p, 'aim': aim, 'top': top, 'tier': tier, 'mean': mean,
+                        'sure': False,
+                        'lvl': min(t_lvl, a_lvl)}
+            got = self.by_grade(item, pairs, caught)
+            if got:
+                out.append(got)
         if rarity == 'magic' and in_work and raw:
             return self._raw_magic(slot, key, item, ess, bar_item, page, st, free, ilvl)
         if rarity == 'magic':
@@ -1129,7 +1260,8 @@ class Core:
             for s in SIDES:
                 if free[s] <= 0 or s == dear_side:
                     continue
-                for grade in reversed(augs):
+
+                def added(grade, s=s):
                     a_name, a_lvl = self.keep_senior(page, ilvl, st['taken'], augs, grade)
                     base = {} if in_work else self.base_aim(slot, key, item, bar_item, open_sides, a_lvl)
                     aim = self.aim(slot, key, item, s, bar_item, True, a_lvl) if in_work else (base.get(s) or [])
@@ -1137,16 +1269,13 @@ class Core:
                         # поправка 5 ведущей: и у синего в работе — исход шага получает от того же ответа не «Продать»
                         aim = self.keep_aim(slot, key, item, aim, first)
                         if not aim:
-                            break           # цели отсеяны (поправка 5): у младших ступеней их нет тем более
-                    ids = {rec['id'] for rec, _g in aim}
-                    p = craftplan.chance(craftplan.pool(page, ilvl, s, st['taken'], a_lvl), lambda m: m['id'] in ids) if ids else 0.0
-                    if p > EPS:
-                        top, mean, tier = self._top(aim)
-                        out.append({'act': 'augment', 'stage': price_of(self.rule, 'augment'), 'side': s, 'tool': [a_name],
-                                    'p': p, 'aim': aim, 'top': top, 'tier': tier, 'mean': mean, 'sure': False, 'lvl': a_lvl})
-                        if first:
-                            return out
-                        break
+                            return False    # цели отсеяны (поправка 5): у младших ступеней их нет тем более
+                    return self._augment(page, ilvl, st, s, a_name, a_lvl, aim)
+                got = self.by_grade(item, augs, added)
+                if got:
+                    out.append(got)
+                    if first:
+                        return out
             out += [] if first else sure_steps
         if rarity == 'rare' and floor is not None and not in_work and not first:
             # задание 34, шаг 2 (лёгкий режим, Desk._dear): раскрытие и снятие редкому шагу находки не нужны — _dear
@@ -1172,6 +1301,16 @@ class Core:
             out += self._emotion_steps(slot, key, item, thing, page, st, bar_item, in_work)
         return out
 
+    def _augment(self, page, ilvl, st, s, a_name, a_lvl, aim):
+        """Шаг Сферой усиления a_name (порог ступени a_lvl) на сторону s синего с целью aim. None — шанса нет."""
+        ids = {rec['id'] for rec, _g in aim}
+        p = craftplan.chance(craftplan.pool(page, ilvl, s, st['taken'], a_lvl), lambda m: m['id'] in ids) if ids else 0.0
+        if p <= EPS:
+            return None
+        top, mean, tier = self._top(aim)
+        return {'act': 'augment', 'stage': price_of(self.rule, 'augment'), 'side': s, 'tool': [a_name],
+                'p': p, 'aim': aim, 'top': top, 'tier': tier, 'mean': mean, 'sure': False, 'lvl': a_lvl}
+
     def _raw_magic(self, slot, key, item, ess, bar_item, page, st, free, ilvl):
         """Шаг синего в работе для модуля пути (steps raw — решение ведущей 05.12, вариант «а»; интерфейс третьей сессии):
         без отсева keep_aim — его ответ окна о пути не знает, и синий с одной-двумя строками против сильного надетого
@@ -1185,16 +1324,13 @@ class Core:
         for s in SIDES:
             if free[s] <= 0:
                 continue
-            for grade in reversed(augs):
+
+            def added(grade, s=s):
                 a_name, a_lvl = self.keep_senior(page, ilvl, st['taken'], augs, grade)
-                aim = self.aim(slot, key, item, s, bar_item, True, a_lvl)
-                ids = {rec['id'] for rec, _g in aim}
-                p = craftplan.chance(craftplan.pool(page, ilvl, s, st['taken'], a_lvl), lambda m: m['id'] in ids) if ids else 0.0
-                if p > EPS:
-                    top, mean, tier = self._top(aim)
-                    out.append({'act': 'augment', 'stage': price_of(self.rule, 'augment'), 'side': s, 'tool': [a_name],
-                                'p': p, 'aim': aim, 'top': top, 'tier': tier, 'mean': mean, 'sure': False, 'lvl': a_lvl})
-                    break
+                return self._augment(page, ilvl, st, s, a_name, a_lvl, self.aim(slot, key, item, s, bar_item, True, a_lvl))
+            got = self.by_grade(item, augs, added)
+            if got:
+                out.append(got)
         if out:
             return out
         if ess:
@@ -1274,7 +1410,7 @@ class Core:
         return [{'act': 'clear', 'stage': price_of(rule, 'clear'), 'side': 'P' if m.get('gen') == 'prefix' else 'S',
                  'tool': [light, annul], 'p': best['p'], 'aim': [], 'top': best['top'], 'tier': best.get('tier') or 0,
                  'mean': best['mean'], 'sure': True,
-                 'remove': craftplan.RANGE.sub('', ' / '.join(m.get('lines') or ())), 'then': best}]
+                 'remove': self.line_words(item, i), 'then': best}]
 
     def emotions_of(self, page, st):
         """Жидкие эмоции жёлтого самоцвета (страница весов: crafted — ремесленные строки эмоций на этой базе), что герою
@@ -1355,8 +1491,7 @@ class Core:
             out.append({'act': 'emotion', 'stage': price_of(self.rule, 'emotion'), 'side': best[1]['side'],
                         'tool': [name], 'p': 1.0 if sure else p, 'aim': [(rec, g) for _k, rec, _i, _n, g in band],
                         'top': top[0] or None, 'tier': top[1], 'mean': mean, 'sure': sure, 'rec': best[1],
-                        'new': best[3], 'remove': [craftplan.RANGE.sub('', ' / '.join(item['mods'][i].get('lines') or ()))
-                                                   for i in sorted({o[2] for o in outs})],
+                        'new': best[3], 'remove': [self.line_words(item, i) for i in sorted({o[2] for o in outs})],
                         'est': len(lines) > 1,
                         'by': [(c[0], self.by_slot(slot, sorted(stats)), q, c[1]) for c, (stats, q) in sorted(by.items())],
                         'pTop': by[top][1] if top in by else p})
@@ -1472,7 +1607,7 @@ class Core:
         i, m = len(mods) - 1, mods[-1]
         side = 'P' if m['gen'] == 'prefix' else 'S'
         touched = self.d._touched(x, m)
-        if touched & set(self.want_of(slot)) and self.gain(slot, key, x, craftdesk.without(self.cat, x, i))['cls']:
+        if touched & self.moves(slot, x.get('cls_id')) and self.gain(slot, key, x, craftdesk.without(self.cat, x, i))['cls']:
             return False
         attrs = touched & set(craftdesk.ATTRS)
         worn = self.worn_of(key)
@@ -1858,16 +1993,11 @@ class Core:
         side = s.get('side')
         omen = len([t for t in s['tool'] if t]) > 1 and s['act'] in ('bone', 'exalt')
 
-        def odds(pred, lvl, with_omen=True):
+        def odds(pred, lvl, with_omen=True, level=None):
             if s['act'] == 'augment':
                 return craftplan.chance(craftplan.pool(page, ilvl, side, st['taken'], lvl), pred)
             if s['act'] == 'catch':
-                every = craftplan.pool(page, ilvl, None, frozenset(), lvl)
-                q = craftplan.chance(every, pred)
-                for x in SIDES:
-                    miss = craftplan.chance(every, lambda m, x=x: m['side'] == x and not pred(m))
-                    q += miss * craftplan.chance(craftplan.pool(page, ilvl, craftplan.other_side(x), frozenset(), lvl), pred)
-                return q
+                return craftplan.catch_both(page, ilvl, pred, lvl, lvl, lambda m: self.early(item, m, level))[1]
             if s['act'] == 'exalt':
                 if side and (with_omen and omen or len(open_sides) == 1):
                     return craftplan.chance(craftplan.pool(page, ilvl, side, st['taken'], lvl), pred)
@@ -1924,8 +2054,21 @@ class Core:
             # задание 45: ступень с порогом выше уровня предмета ему не подойдёт никогда — «позже» её нет
             up = next(((n, lv) for n, lv in fam[at + 1:] if not self.d.falls(n) and lv <= ilvl), None)
             if up:
-                s['later'] = {'name': up[0], 'p': odds(first, up[1]), 'drop': craftplan.drop_of(cat, up[0])}
+                drop = craftplan.drop_of(cat, up[0])
+                then = self.grown(item, [rec for rec, _g in s['aim'] if first(rec)], drop) or first
+                s['later'] = {'name': up[0], 'p': odds(then, up[1], level=max(drop, self.d.level or 0)), 'drop': drop}
         return s
+
+    def grown(self, item, recs, level):
+        """Цель recs, когда герой дорастёт до level: у предмета со ступенями не по уровню (early) к ней прибавятся старшие
+        ступени тех же свойств. Условие на запись; None — таких ступеней у предмета нет, цель та же."""
+        if self.early_share(item) <= EPS:
+            return None
+        kind = lambda m: (tuple(m.get('fams') or ()), m.get('side'), tuple(x[0] for x in m.get('st') or ()))     # noqa: E731
+        least = {}
+        for m in recs:
+            least[kind(m)] = min(m['lvl'], least.get(kind(m), m['lvl']))
+        return lambda m: kind(m) in least and m['lvl'] >= least[kind(m)] and not self.early(item, m, max(level, self.d.level or 0))
 
     def after_item(self, item, s):
         """Предмет после удачного шага (для пути «дальше»): сущность и удача — их строка (у удачи — лучшая строка цели),
@@ -2065,13 +2208,15 @@ class Core:
                 steps = self._magic_sure(slot, key, item, self.essence(slot, key, item), bar_item, True)
         out['places'] = places
         rank = {sid: n for n, sid in enumerate(self.want_of(slot))}
+        cls = item.get('cls_id')
 
         def weight(pl):
-            # место без стата — по самому важному стату полезной строки его стороны (строка даёт только статы, что трогает)
+            # место со статом — по самому важному, что от него приходит (sources); без стата — по самому важному стату
+            # полезной строки его стороны (строка даёт только статы, что меняет)
             if pl.get('stat'):
-                return rank.get(pl['stat'], len(rank))
+                return next((n for sid, n in rank.items() if pl['stat'] in self.sources(sid, cls)), len(rank))
             best = len(rank)
-            for r, m in self.ranked(self.pool(item, pl['side']), slot):
+            for r, m in self.ranked(self.pool(item, pl['side']), slot, cls):
                 if r >= best:
                     break
                 g = self.line(slot, key, item, m)
@@ -2514,7 +2659,7 @@ class Core:
         """Нужно ли место part этого предмета (None — свободное гнездо) стату выше места me по списку слота (levels): вставка,
         что герою падает и по уровню годится, даёт на нём пользу такому стату. Перебор — только вставок со статом выше, до
         первой годной."""
-        ids = set().union(*(self.ids.get(sid) or set() for sid, lv in self.levels(slot).items() if lv < me))
+        ids = set().union(*(self.ids_on(sid, item.get('cls_id')) for sid, lv in self.levels(slot).items() if lv < me))
         if not ids:
             return False
         sign = ('rune_above', slot, key, sig(item), (part or {}).get('mod'), (part or {}).get('line'), me)

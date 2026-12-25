@@ -13,6 +13,7 @@
 """
 import ast
 import contextlib
+import copy
 import functools
 import io
 import itertools
@@ -32,18 +33,28 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import about  # noqa: E402
+import anoint  # noqa: E402
+import buildplan  # noqa: E402
 import clip  # noqa: E402
 import core  # noqa: E402
+import craftdesk  # noqa: E402
 import edit_pages as ep  # noqa: E402
+import flaskplaces  # noqa: E402
 import gamedata  # noqa: E402
 import hostile  # noqa: E402
 import hostile_pages as hp  # noqa: E402
+import i18n  # noqa: E402
+import itemcopy  # noqa: E402
+import itemstats  # noqa: E402
 import itemtext  # noqa: E402
+import jewels  # noqa: E402
+import landmarks  # noqa: E402
 import lang_pages as lp  # noqa: E402
 import plancat  # noqa: E402
 import planguard  # noqa: E402
 import planlib  # noqa: E402
 import server  # noqa: E402
+import treeplan  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / 'catalog' / 'data'
@@ -51,11 +62,16 @@ CATALOG = ROOT / 'catalog' / 'data'
 VIEWS = [(hp,) + v for v in hp.VIEWS] + [(lp,) + v[:3] for v in {
     v[2]: v for v in reversed(lp.VIEWS) if v[2] != 'admin' or v[0] == 'admin#other'}.values()]
 KINDS = list({(v[0], v[3]): v for v in VIEWS}.values())
-# откуда вид берёт то, что показывает: «Разбор» и редактор — запросом, остальные — потоком событий
-DATA = {'review': '/api/review', 'admin': '/api/build', 'edit': '/api/build'}
+# откуда страница берёт то, что показывает: «Разбор» и редактор — запросом, остальные — потоком событий
+DATA = {'/review': '/api/review', '/admin': '/api/build'}
 # вместо долгих сборов проверок: текст, который видит игрок, сколько карт нарисовано, какие условия открыты
 SEEN = "({text: document.body.innerText, maps: document.querySelectorAll('.mbox svg').length, about: window.__about})"
 STUB = r'Подключаюсь|Загрузка|загружаю'
+
+
+def data(url):
+    """Запрос, без ответа на который странице по адресу url показать нечего."""
+    return DATA.get(re.split('[?#]', url)[0], '/api/events')
 
 
 class Door:
@@ -145,6 +161,7 @@ class Pages(unittest.TestCase):
                                    out / 'archive', out / 'config.ini', plans_dir=out / 'plans')
         app.settings_path = out / 'settings.json'
         app.plancat.fetch = plancat.offline         # как сервер проверок (--offline): наружу ничего не уходит
+        app.warm = True                             # как в программе (main): строки «под крафт» досчитает прогрев
         with app.cond:
             app.load_plan()
             app.load_know()
@@ -155,7 +172,7 @@ class Pages(unittest.TestCase):
         # «буфер обмена» проверок — файл; когда программа в него заглянет, решает тест (Door: on)
         cls.watcher = clip.Watcher(clip.FileClipboard(out / 'clip.txt'), app.take_copy)
         cls.door = Door()
-        httpd = server.ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(app, 0))
+        httpd = cls.httpd = server.PageServer(('127.0.0.1', 0), server.make_handler(app, 0))
         cls.port = httpd.server_address[1]
         httpd.RequestHandlerClass = cls.door.guard(server.make_handler(app, cls.port))
         httpd.handle_error = lambda *a: None        # страница ушла, не дождавшись ответа за дверью, — так и задумано
@@ -213,8 +230,9 @@ class ReadyTest(Pages):
         self.app.way['at'] += 3600          # окно путевого камня закрывается само, а его очередь — не первая
         for mod, name, url, kind in VIEWS:
             with self.subTest(mod.__name__, view=name):
-                self.door.close(DATA.get(kind, '/api/events'))
+                self.door.close(data(url))
                 res, late = self.look(mod, name, url, kind)
+                self.assertTrue(self.door.came.is_set(), 'страница берёт своё не из %s: поправьте DATA' % data(url))
                 self.assertFalse(late)
                 self.assertTrue(res['text'].strip())
                 self.assertNotRegex(res['text'], STUB)
@@ -223,7 +241,7 @@ class ReadyTest(Pages):
         """Ответа программы нет — вид не готов, что бы ни стояло на его месте: заглушка или пустое окно."""
         for mod, name, url, kind in KINDS:
             with self.subTest(mod.__name__, view=name):
-                self.door.close(DATA.get(kind, '/api/events'))
+                self.door.close(data(url))
                 self.assertTrue(self.look(mod, name, url, kind, wait=0.3, opens=False)[1])
 
     def test_state_without_a_page_is_not_ready(self):
@@ -573,6 +591,14 @@ class ReadyTest(Pages):
             self.door.close()
             self.assertTrue(self.look(lp, 'ov=list', '/?ov=list', 'list')[1])
 
+    def test_points_window_has_room_at_the_bottom(self):
+        """Окно новых очков дерева: ни карта, ни список узлов не стоят на его нижней рамке."""
+        self.door.close()
+        gaps = """(() => { const b = document.querySelector('#pts'), end = b.getBoundingClientRect().bottom - parseFloat(getComputedStyle(b).borderBottomWidth);
+          return Object.assign(%s, {gaps: [...b.querySelectorAll('.ptl, .ptm')].map(x => Math.round(end - x.getBoundingClientRect().bottom))}); })()""" % SEEN
+        res, late = self.look(hp, 'ov=tree', '/?ov=tree', 'tree', collect=gaps)
+        self.assertEqual((late, len(res['gaps'])), ('', 2))
+        self.assertGreaterEqual(min(res['gaps']), 8)
 
     # --- места, которые раскрывают нажатия ---
     # Что было на странице, пока шли действия проверки (%s): дополняется после каждой перемены страницы и каждого нажатия.
@@ -642,13 +668,17 @@ class ReadyTest(Pages):
             self.assertEqual({'Вся игра', 'Кампания', 'Карты', *met['act']} - set(met['on']), set(), mod.__name__)
 
     def test_review_that_was_not_counted_is_not_ready(self):
-        """Расчёт «Разбора» не удался: на странице слова об этом, а самого разбора нет."""
+        """Расчёт «Разбора» не удался: на странице слова об этом, а самого разбора нет. Слова исключения — в журнале, строкой, которую проверка
+        считает сбоем."""
         self.door.close()
-        with mock.patch.object(self.app, 'review_of', side_effect=ValueError('странный лог')):
+        with mock.patch.object(self.app, 'review_of', side_effect=ValueError('strange log')):
             for mod in (hp, lp):
-                res, late = self.look(mod, 'review', '/review', 'review', wait=1)
+                with contextlib.redirect_stdout(io.StringIO()) as journal:
+                    res, late = self.look(mod, 'review', '/review', 'review', wait=1)
                 self.assertIn('нет #app > .rv', late, mod.__name__)
-                self.assertIn('Разбор не посчитан', res['text'])
+                self.assertRegex(res['text'], 'Разбор не посчитан.*: ошибка программы — подробности в журнале программы')
+                self.assertNotIn('strange log', res['text'])
+                self.assertTrue([x for x in journal.getvalue().splitlines() if 'ValueError: strange log' in x and hp.RE_FAILED.search(x)])
 
     def test_windows_under_the_mouse(self):
         """Окна, которые открывает мышь: плитки времени «Игры», график, строки и полосы «Разбора». Открыто каждое, слова его прочитаны."""
@@ -814,6 +844,16 @@ class ReadyTest(Pages):
         for host, error in (('127.0.0.1', None), ('localhost', 'net::ERR_NAME_NOT_RESOLVED')):
             self.assertEqual(self.tab.call('Page.navigate', url='http://%s:%d/craft' % (host, self.port)).get('errorText'), error)
 
+    def test_page_opens_after_a_busy_moment(self):
+        """Полсекунды сервер никого не принимал, а страница сменилась: соединения прежней ещё стоят в очереди, и новая открыта."""
+        self.door.close()
+        self.assertEqual(self.look(hp, 'play', '/', 'play')[1], '')
+        free, take = threading.Event(), self.httpd.get_request
+        with mock.patch.object(self.httpd, 'get_request', lambda: free.wait(30) and take()):
+            self.tab.js("for (let i = 0; i < 12; i++) fetch('/api/plans?' + i).catch(() => 0); 0")
+            threading.Timer(0.5, free.set).start()
+            self.assertEqual(self.look(hp, 'craft', '/craft', 'craft')[1], '')
+
     def test_page_that_fell_is_not_ready(self):
         """Проверка языка: страница бросила ошибку посреди чтения — чего-то она не показала."""
         fall = "(async () => { setTimeout(() => { throw new TypeError('упала'); }); await window.__calm(0); })"
@@ -956,6 +996,165 @@ class LongPlanTest(Pages):
         self.assertEqual([x for x in every['met'] if x.startswith('route ') and x not in some['met']], [])
         self.assertGreater(len(every['card']), 25)
         self.assertLess(len(some['card']), len(every['card']) / 2)
+
+
+class NamesTest(Pages):
+    """«Редактор» зовёт вещь именем на языке страницы везде, где о ней говорит, а не только в её собственном поле."""
+
+    @classmethod
+    def plan(cls):
+        """Умение и камень к нему; предметы, у защиты которых нет своего названия в игре: базой, одним русским словом и вовсе без защиты."""
+        route, build, groups = super().plan()
+        for g in build['goals']:
+            g['title'] = {'skill-a': 'Искра (Spark)', 'sup-a': 'Жестокость I (Brutality I)'}.get(g['id'], g['title'])
+        build['slots'].append({'id': 'helmet', 'name': 'Шлем', 'classes': ['Helmets']})
+        for gid, slot, title in (('visage', 'helmet', 'Великолепный лик (Grand Visage)'), ('visage-ru', 'helmet', 'Великолепный лик'),
+                                 ('garment', 'body', 'Одеяние (Garment)')):
+            build['goals'].append({'id': gid, 'slot': slot, 'title': title, 'need': 'maps'})
+        return route, build, groups
+
+    def test_names_on_every_page(self):
+        """«Камень → умение» в сроках шага и защита в карточке предмета."""
+        self.door.close()
+        real, level = self.app.build_view, {'id': 'gem5-a', 'kind': 'gem', 'part': 'level', 'title': '5', 'for': 'skill-a', 'need': 'clearfell'}
+
+        def dated(*a):                      # сроки у самих камней — в плане прежнего вида: его могли прислать
+            got = real(*a)
+            return dict(got, goals=[dict(g, any=False, need='clearfell') if g['id'] == 'sup-a' else g for g in got['goals']] + [level])
+        self.enterContext(mock.patch.object(self.app, 'build_view', dated))
+        for lang in ('ru', 'de', 'ja', 'en'):
+            pack, rows = self.app.catalog['lang'][lang], {}
+            pair = lambda en, bare=('en',): pack['gems'].get(en, en) + ('' if lang in bare else ' (%s)' % en)        # noqa: E731, B023
+            spark, brutality = pair('Spark', ('en', 'ru')), pair('Brutality I')
+            script = self.tab.call('Page.addScriptToEvaluateOnNewDocument', source="localStorage.setItem('lang', '%s')" % lang)['identifier']
+            try:
+                for tab in ('route', 'items'):
+                    res, late = self.look(lp, 'admin#' + tab, '/admin#' + tab, 'admin', actions=lp.ACTIONS, collect=lp.COLLECT)
+                    self.assertFalse(late)
+                    rows[tab] = {line for _, line, _ in lp.chunks(res)}
+            finally:
+                self.tab.call('Page.removeScriptToEvaluateOnNewDocument', identifier=script)
+                self.tab.js("localStorage.removeItem('lang')")
+            level5 = '%s 5' % i18n.to(i18n.tr('уровень камня'), lang)
+            self.assertEqual(sorted(x for x in rows['route'] if ' → ' in x and '	' not in x), sorted('%s → %s' % (x, spark) for x in (brutality, level5)))
+            guard = ' / '.join(pack['statNames'][k][1] for k in ('armour', 'evasion', 'es'))
+            said = sorted((x for x in rows['items'] if guard in x), key=len)
+            self.assertEqual(len(said), 2, (lang, guard, said))
+            self.assertTrue(said[0].endswith(' · ' + guard) and said[1].startswith(said[0] + ' · '), said)      # базой и русским словом
+            body = next(c['name'] for c in buildplan.item_classes(self.app.catalog, lang) if c['id'] == 'Body Armour')
+            self.assertIn(body + ('' if lang == 'en' else ' (Body Armour)'), rows['items'])         # защиты нет — и слов о ней нет
+            self.assertEqual([x for tab in rows.values() for x in tab if 'int_armour' in x], [], lang)
+
+
+class TakenOffTest(Pages):
+    """«Надеть» снимает не одну прежнюю вещь места: с поясом, у которого ячеек меньше, уходит оберег, с амулетом — его
+    зачарование, а предмет, переложенный в другую руку, снимает то, что было в ней. Кнопка есть при любом ответе, и всё, что
+    она снимет, названо рядом с ней — и в окне, и в карточке места."""
+    BOXES = """Array.from(document.querySelectorAll('[data-wear]')).filter(b => b.getClientRects().length)
+      .map(b => [b.dataset.wear, b.closest('#cmp') ? 'окно' : 'карточка', (b.closest('#cmp, .dopen') || b).innerText])"""
+
+    @classmethod
+    def plan(cls):
+        route, build, groups = super().plan()
+        build['goals'] += [{'id': 'own-' + x, 'slot': x, 'title': 'любой', 'any': True} for x in ('belt', 'amulet')] + [
+            {'id': 'sceptre', 'slot': 'weapon', 'title': 'Гремящий скипетр (Rattling Sceptre)'},
+            {'id': 'thawing', 'slot': 'charms', 'title': 'Тающий оберег (Thawing Charm)'},
+            {'id': 'silver', 'slot': 'charms', 'title': 'Серебряный оберег (Silver Charm)'}]
+        return route, build, groups
+
+    def setUp(self):
+        super().setUp()
+        self.door.close()
+        # путь крафта на слова о снятом не влияет, а считается секундами
+        self.enterContext(mock.patch.object(craftdesk.Desk, 'path_rung', lambda *a: None))
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.words = itemtext.Client(self.app.catalog, 'ru')
+        self.belt, self.less, self.amulet, self.charm, self.other, self.sceptre = (lp.THINGS[x](self.words).replace('Zzyzx', 'Прежнее') for x in (
+            'crafted', 'belt-less', 'amulet', 'charm', 'charm-other', 'magic'))
+        self.plain = self.words.item('Pearlescent Amulet', 'rare', 'FireResistance').replace('Zzyzx', 'Прежнее')
+        self.assertFalse(self.look(hp, 'play', '/', 'play')[1])
+
+    def wait(self, where, name):
+        """Кнопки «Надеть» вещи name, когда они нарисованы там, где ждут (where): [(место, где кнопка, слова рядом с ней)]."""
+        end = time.monotonic() + 60
+        while True:
+            boxes = self.tab.js(self.BOXES)
+            if boxes and all(x[1] == where and name in x[2] for x in boxes):
+                return boxes
+            self.assertLess(time.monotonic(), end, boxes)
+            self.tab.pump(.05)
+
+    def dress(self, **worn):
+        """На герое — только вещи worn: место (belt, charms_2) — текст предмета."""
+        cat = self.app.catalog
+        with self.app.cond:
+            self.app.run.worn = {'%s/%s' % tuple((k + '_').split('_')[:2]): {'at': 1000.0, 'item': itemcopy.identify(cat, itemcopy.parse(text))}
+                                 for k, text in worn.items()}
+            self.app._bump()
+
+    def taken(self, row):
+        """{место: слова} — чего на герое не станет, когда «Надеть» нажмут: название вещи и узла её зачарования. Герой прежний."""
+        app, cat = self.app, self.app.catalog
+        with app.cond:
+            run, mine = copy.deepcopy(vars(app.run)), (app.copied, app.copy_until, app.wore)
+            self.assertTrue(app.wear({'row': row}))
+            left = [x['item'] for x in app.run.worn.values()]
+            vars(app.run).update(run)
+            app.copied, app.copy_until, app.wore = mine
+            app.save_run()
+            app._bump()
+            return {k: [str(gamedata.item_title(cat, x['item']))] + [a['name'] for a in anoint.describe(cat, app.tree_geo('tree'), x['item'], 'ru')]
+                    for k, x in run['worn'].items() if not any(itemcopy.same_item(x['item'], y) for y in left)}
+
+    def check(self, text, name, tile, *needs):
+        """Скопирована вещь name: у каждой её кнопки «Надеть» — в окне, потом в карточке места tile — названо всё, что она
+        снимет, а среди снятого — места needs."""
+        with self.app.cond:
+            self.app.copy_pick = None
+            self.assertTrue(self.app.take_copy(text))
+            self.app.copy_until = time.time() + 3600
+        for where in ('окно', 'карточка'):
+            for row, _, words in self.wait(where, name):
+                gone = self.taken(row)
+                self.assertLessEqual(set(needs), set(gone))
+                for x in sum(gone.values(), []):
+                    self.assertIn(x, words, where)
+            # карточка раскрылась — окно ей уступает, закрылась — вернулось: открыто всегда одно
+            self.tab.js("document.querySelector('[data-open=\"%s\"]').click()" % tile)
+
+    def test_every_answer(self):
+        """Какое слово окно ни скажет, пояс называет и прежний пояс, и оберег лишней ячейки, амулет — прежний и его узел."""
+        count = server.App._answer_rows
+        kinds = [x for x in self.tab.js('CX_FOUND') if x not in ('no', 'insert', 'inserted', 'later')]     # кнопки нет; самоцвет; оберег, монета
+        for worn, text, tile, needs in (({'belt': self.belt, 'charms_1': self.charm, 'charms_2': self.other}, self.less, 'slot:belt:', ('belt/', 'charms/2')),
+                                        ({'amulet': self.amulet}, self.plain, 'slot:amulet:', ('amulet/',))):
+            self.dress(**worn)
+            for kind in kinds:
+                def answer(app, cp, *a, kind=kind, **k):
+                    count(app, cp, *a, **k)
+                    for row in cp['rows']:
+                        row['answer'].update(kind=kind, why='Qz', odds=.2, oddsText='20%', step={'tools': [], 'lines': [], 'out': None}, after=None)
+                with self.subTest(tile, answer=kind), mock.patch.object(server.App, '_answer_rows', answer):
+                    self.check(text.replace('Прежнее', 'Проба ' + kind), 'Проба ' + kind, tile, *needs)
+
+    def test_no_answer(self):
+        """Ответа нет — он не посчитан или надетый пояс не запомнен, — а «Надеть» есть: что она снимет, сказано и тогда."""
+        for worn, text, name, tile, needs in (
+                ({'belt': self.belt, 'charms_1': self.charm, 'charms_2': self.other}, self.less, 'Пояс без ответа', 'slot:belt:', ('belt/', 'charms/2')),
+                ({'amulet': self.amulet}, self.plain, 'Амулет без ответа', 'slot:amulet:', ('amulet/',))):
+            self.dress(**worn)
+            with self.subTest('не посчитан', tile=tile), mock.patch.object(server.App, '_answer_rows', side_effect=KeyError('qz')):
+                self.check(text.replace('Прежнее', name), name, tile, *needs)
+        self.dress(charms_1=self.charm, charms_2=self.other)
+        with self.app.cond:
+            self.app._put('own-belt', 2)
+        with self.subTest('не запомнен'):
+            self.check(self.less.replace('Прежнее', 'Не запомнен'), 'Не запомнен', 'slot:belt:', 'charms/2')
+
+    def test_other_hand(self):
+        """Скипетр во второй руке, а план ждёт его в основной: под «Надеть в Оружие» назван жезл, который уйдёт."""
+        self.dress(weapon=self.words.item('Withered Wand', 'rare', 'IncreasedMana').replace('Zzyzx', 'Прежний жезл'), offhand=self.sceptre)
+        self.check(self.sceptre, 'Гремящий скипетр', 'slot:weapon:', 'weapon/')
 
 
 class EditTest(Pages):
@@ -1161,8 +1360,8 @@ class RunTest(unittest.TestCase):
         if not any(Path(c).is_file() for c in hp.CHROMES) or not (CATALOG / 'current.txt').is_file():
             raise unittest.SkipTest('нет Chrome, Edge или каталога данных игры')
 
-    def run_check(self, mod, views, *args, goals=()):
-        """Виды views проверкой mod на маленьком плане (goals — ещё его цели) -> (код выхода, [собранное с вида], вывод проверки); page в
+    def run_check(self, mod, views, *args, goals=(), edit=lambda route, build: None):
+        """Виды views проверкой mod на маленьком плане (goals — ещё его цели, edit — что в нём ещё поправить) -> (код выхода, [собранное с вида], вывод проверки); page в
         собранном — текст страницы после проверки, step — шаг, на котором стоит герой, пока вид открыт, ask — программа не знает, какой
         план его."""
         route, build, groups = Pages.plan()
@@ -1170,10 +1369,11 @@ class RunTest(unittest.TestCase):
         tree = json.loads((hp.HERE / 'static' / 'tree.json').read_text(encoding='utf-8'))['nodes']
         build['tree']['phases'] = [{'id': 'start', 'name': 'Старт', 'nodes': [{'id': n[0], 'name': n[4]} for n in tree[:40]]}]
         build['hero'] = {'class': 'Sorceress'}
+        edit(route, build)
         got, real, start, said = [], mod.visit, hp.start_server, io.StringIO()
 
-        def visit(dt, port, *a):
-            got.append(real(dt, port, *a))
+        def visit(dt, port, *a, **more):
+            got.append(real(dt, port, *a, **more))
             now = hp.state(port)
             got[-1].update(page=dt.js('document.body.innerText'), step=now['step']['id'], ask=now['plans'].get('ask'))
             return got[-1]
@@ -1191,7 +1391,7 @@ class RunTest(unittest.TestCase):
         words = {'review': (r'погиб\w* .*\bна шаге', 'дольше героев', 'свой план — «план проверки»'),
                  'menu': ('новый план', '(?m)^удалён$', r'(?s)планы.*точно\?', r'сменить\?', 'план «план проверки» у вас уже есть'),
                  'ov=tree': ('очк',), 'play:worn': ('чёрное пламя|blackflame', 'без предмета'), 'ov=way': ('t4', 'ничего не нашлось'),
-                 'craft:rare': ('zzyzx', 'to maximum life', 'сферы\nсущности\nочернение'), 'ov=answer:rare': ('zzyzx',),
+                 'craft:rare': ('zzyzx', 'к максимуму здоровья', 'сферы\nсущности\nочернение'), 'ov=answer:rare': ('zzyzx',),
                  'craft:unique': ('чёрное пламя|blackflame',), 'ov=answer:exalt': ('exalted orb',),
                  'craft:ring': ('ждёт раскрытия', 'дальше: колодец душ'), 'ov=answer:quiver': ('колчаны наденутся только с: луки',),
                  'ov=answer:core': (r'здоровье \+\d',), 'ov=answer:storm': (r'молния \+\d+%',),
@@ -1238,6 +1438,55 @@ class RunTest(unittest.TestCase):
             for gone in {'play': ['убрать сравнение'], 'ov=gem': ['сфера бурь']}.get(view.partition(':')[0], ()):
                 self.assertNotIn(gone, text, view)          # окно жезла со страницы убрано; до Сферы бурь герой не дошёл
 
+    def test_hero_with_ascendancy(self):
+        """Узлы восхождения из плана герой взял. Снял — «Игра» зовёт потратить их очки, ячейки монет закрыты, и окно F2 говорит, что их откроет. Взял
+        снова — монета надета, а о другой и о такой же окно говорит по ячейкам."""
+        def assassin(route, build):
+            route['goals'].append({'id': 'asc-1', 'ref': 'ascendancy', 'need': 'clearfell'})
+            build['hero'] = {'class': 'Shadow', 'ascendancy': 'Assassin'}
+            build['ascendancy'] = {'phases': [{'id': 'asc', 'name': 'Восхождение', 'nodes': [{'id': x, 'name': x} for x in HeroTest.NODES]}]}
+            build['stages'][0]['ascendancy'] = 'asc'
+            build['goals'] += [{'id': 'coin-%d' % i, 'slot': 'coins', 'fam': fam, 'title': title} for i, (fam, title) in enumerate(HeroTest.COINS)]
+        words = {'play:free': (r'2\s*очка восхождения', 'закрыта'), 'ov=answer:coin-shut': ('ячейки откроет узел',),
+                 'play:worn': (r'ячейка 1\s*чрезвычайная токсичность', r'ячейка 2\s*пусто'),
+                 'ov=answer:coin': (r'надето\W+ячейка 1',), 'ov=answer:coin-other': ('цель плана · в пустую ячейку 2',),
+                 'ov=answer:coin-same': ('такая же в ячейке 1 лучше',)}
+        code, got, said = self.run_check(lp, list(words), '--data-root', str(ROOT), '--client', 'en', '--langs', 'ru', '--upto', 'clearfell',
+                                         edit=assassin)
+        self.assertNotEqual(code, 2, said)
+        for (view, needs), res in zip(words.items(), got, strict=True):
+            text = '\n'.join(x for _, x, *_ in lp.chunks(res)).casefold()
+            for need in needs:
+                self.assertRegex(text, need, view)
+            self.assertEqual(bool(re.search('откроет (узел )?«клинок просперо»', text)), view in ('play:free', 'ov=answer:coin-shut'), view)
+
+    def test_hero_with_a_jewel_and_charms(self):
+        """Гнезда под самоцвет и ячеек оберегов у героя нет — окно F2 говорит, когда они будут. Есть — «Игра» показывает вставленный самоцвет и
+        надетый оберег, а о других самоцветах, оберегах и о поясе с одной ячейкой окно говорит по гнёздам и ячейкам."""
+        def deep(route, build):
+            start = build['tree']['phases'][0]
+            holes = [n for n in start['nodes'] if jewels.is_socket(n['id'])]            # гнёзда у плана — со второго этапа
+            build['tree']['phases'] = [dict(start, nodes=[n for n in start['nodes'] if n not in holes]), {'id': 'deep', 'name': 'Глубже', 'nodes': holes}]
+            build['stages'][1]['tree'] = 'deep'
+            build['goals'] += [{'id': 'charm-%d' % i, 'slot': 'charms', 'title': title, 'need': 'clearfell'} for i, title in enumerate((
+                'Тающий оберег (Thawing Charm)', 'Серебряный оберег (Silver Charm)', 'Оберег противоядия (Antidote Charm)'))]
+        words = {'ov=answer:jewel-shut': ('гнёзд ещё нет · первое по плану — шаг «после восхождения»',),
+                 'ov=answer:charm-shut': ('ячеек ещё нет',),
+                 # строка плитки; «гнездо 1 · …» — подсказка гнезда на карте дерева
+                 'play:worn': (r'гнездо 1\s*zzyzx', 'гнездо 1 · zzyzx', 'вынуть', r'ячейка 1\s*тающий оберег', 'снять', r'ячейка 2\s*пусто', 'ячейка пуста'),
+                 'ov=answer:jewel': (r'вставлено\W+гнездо 1',), 'ov=answer:charm': (r'надето\W+ячейка 1',),
+                 'ov=answer:jewel-other': ('вставленн',), 'ov=answer:charm-other': ('в пустую ячейку 2',),
+                 'ov=answer:charm-same': ('такой же в ячейке 1 лучше',), 'ov=answer:jewel-free': ('в пустое гнездо 2',),
+                 'ov=answer:charm-full': ('пустой ячейки нет',), 'ov=answer:belt-less': (r'уйдёт: .* · ячейка 2',),
+                 'play:maps': (r'гнездо 2\s*пусто', 'гнездо пусто', r'ячейка 2\s*(silver charm|серебряный оберег)')}
+        code, got, said = self.run_check(lp, list(words), '--data-root', str(ROOT), '--client', 'en', '--langs', 'ru', '--upto', 'clearfell',
+                                         edit=deep)
+        self.assertNotEqual(code, 2, said)
+        for (view, needs), res in zip(words.items(), got, strict=True):
+            text = '\n'.join(x for _, x, *_ in lp.chunks(res)).casefold()
+            for need in needs:
+                self.assertRegex(text, need, view)
+
     def test_hostile_check_goes_to_the_maps(self):
         """«Игра» на шаге карт — их боссы, поиск карты, атлас — и при враждебном плане; на остальных видах герой там, где стоял. Карт в плане
         нет — вид открыт на прежнем шаге."""
@@ -1257,8 +1506,8 @@ class RunTest(unittest.TestCase):
         на этом языке, на другом или в другой сцене — десятки видов."""
         self.assertIn('const WAY_SECONDS = %d;' % (lp.STONE_STAYS - 1), (hp.HERE / 'static' / 'index.html').read_text(encoding='utf-8'))
         order = [v for _, scene in lp.SCENES for v in scene + scene]        # два языка подряд
-        stones = [i for i, v in enumerate(order) if v[3] == 'waystone']
-        self.assertEqual(len(stones), 2)
+        stones = [i for i, v in enumerate(order) if v[3] in lp.STONE]
+        self.assertEqual(len(stones), 2 * len(lp.STONE))
         for i in stones:
             self.assertNotIn('/', [v[1] for v in order[i + 1:i + 31]])
 
@@ -1290,6 +1539,294 @@ class RunTest(unittest.TestCase):
             self.assertTrue(res['page'].startswith('Проба · qzqz\n'), res['page'][:200])      # название плана переписано
         self.assertEqual(got[0]['unsaved'], [])
         self.assertGreater(len(got[1]['seen']), 60)
+
+
+class HeroTest(unittest.TestCase):
+    """Герой проверок и его план: узлы восхождения он берёт там, где их берёт план, а план — для этой версии игры. Сервер, Chrome и страница —
+    подставные."""
+    NODES = ('AscendancyShadow1Small6_', 'AscendancyShadow1Notable5', 'AscendancyShadow1Small1', 'AscendancyShadow1Notable1')
+    COINS = (('AssassinCoinOverwhelmingToxicity|suffix|number_of_additional_poison_stacks pathfinder_poison_duration_+%_final|40',
+              'Чрезвычайная токсичность (Overwhelming Toxicity)'), ('MeleeSplash|suffix|melee_splash|40', 'Weapon Mastery: Ruin'))
+
+    @classmethod
+    def setUpClass(cls):
+        know = ROOT / 'knowledge'
+        if not (CATALOG / 'current.txt').is_file() or not (know / planlib.TEMPLATE).is_file():
+            raise unittest.SkipTest('каталог данных игры не собран')
+        cls.cat, cls.marks = gamedata.load(CATALOG), landmarks.load(know / 'landmarks.json')[0]
+        cls.camp = json.loads((know / planlib.TEMPLATE).read_text(encoding='utf-8-sig'))
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.steps = [s['id'] for s in self.camp['steps']]
+        self.trials = [self.steps.index(g['need']) for g in self.camp['goals'] if g.get('ref') == 'ascendancy']
+
+    def build(self, start=None):
+        """Билд Убийцы на маршруте шаблона: восхождение назвал этап с шага start (None — первый)."""
+        return {'version': 2, 'title': 'План проверки', 'routeId': self.camp['id'], 'hero': {'class': 'Shadow', 'ascendancy': 'Assassin'},
+                'slots': [], 'goals': [], 'stages': [{'id': 'start', 'name': 'Начало'}, dict({'id': 'asc', 'name': 'Потом', 'ascendancy': 'asc'},
+                                                                                             **({'from': start} if start else {}))][not start:],
+                'ascendancy': {'phases': [{'id': 'asc', 'name': 'Восхождение', 'nodes': [{'id': x, 'name': x} for x in self.NODES]}]}}
+
+    def check(self, mod, *args, project=None, visit=lambda *a: {'text': 'Маршрут', 'late': '', 'ready': True},
+              post=lambda *a: {'ok': True, 'plan': 'x'}):
+        """Проверка mod на плане папки project, вид один -> (пробная папка глазами сервера — прочитанное read, вывод проверки)."""
+        got, out = [], io.StringIO()
+
+        def server(planner, out, *a):
+            pid = json.loads((out / 'runs' / 'plans.json').read_text(encoding='utf-8'))[-1]['plan']
+            got.append([(out / 'logs' / 'Client.txt').read_text(encoding='utf-8')]
+                       + [(out / 'plans' / pid / x).read_text(encoding='utf-8') for x in ('route.json', 'build.json')])
+            return mock.Mock()
+        with mock.patch.object(mod, 'visit', visit), contextlib.redirect_stdout(out), \
+                mock.patch.multiple(hp, start_server=server, DevTools=mock.DEFAULT, put_on=mock.DEFAULT, start_chrome=lambda out: (mock.Mock(), ''),
+                                    post=post):
+            self.assertEqual(mod.main(['--project', str(project or self.root), '--out', str(self.root / 'out' / mod.__name__), '--port', '1',
+                                       '--views', 'play', *args]), 0, out.getvalue())
+        return got[-1], out.getvalue()
+
+    def test_nodes_are_taken_where_the_plan_takes_them(self):
+        """За испытание — по узлу на очко; этап назвал восхождение позже испытания — узлы берут с него, а не раньше."""
+        geo = treeplan.load_geo(hp.HERE / 'static' / 'ascendancy.json')
+        first, second = self.trials[:2]
+        for start, at in ((None, first), (self.steps[first + 1], first + 1)):
+            self.assertEqual(lp.ascents(self.cat, self.camp, self.build(start), self.marks, geo),
+                             {at: list(self.NODES[:2]), second: list(self.NODES[2:])}, start)
+        self.assertEqual(lp.ascents(self.cat, self.camp, {'goals': []}, self.marks, geo), {})        # в плане их нет
+
+    def test_hero_takes_the_ascendancy_nodes(self):
+        """Лог героя: узлы восхождения взяты по порядку плана и названы словами клиента, а уровни дальше клиент пишет по восхождению."""
+        planlib.add(self.root / 'plans', hostile.bundle(self.camp, self.build(), [], title='План', uid='0a0b0c0d0e0f'))
+        with mock.patch.object(lp, 'Trial', wraps=lp.Trial) as made:
+            (log, *_), _ = self.check(lp, '--data-root', str(ROOT), '--client', 'ru', '--langs', 'ru', '--upto', self.steps[self.trials[1] + 2])
+        self.assertIn('Гнездо для самоцвета', {name for x, name in made.call_args.args[-1].items() if jewels.is_socket(x)})      # и гнёзда — его словами
+        mine = [x for x in log.splitlines() if core.ASCENDANCY_NODE in x or ': %s (' % lp.HERO in x]
+        at = [i for i, x in enumerate(mine) if core.ASCENDANCY_NODE in x]
+        self.assertEqual([re.search(r'skill id: (\w+), name: (.+)', mine[i]).groups() for i in at],
+                         [(x, gamedata.names_pack(self.cat, 'ru')['nodes'][x]) for x in self.NODES])
+        self.assertEqual([at[1] - at[0], at[3] - at[2]], [1, 1])
+        self.assertGreater(at[2] - at[1], 1)                        # между испытаниями герой рос
+        self.assertEqual({'Тень' if '(Тень)' in x else x for x in mine[:at[0]]}, {'Тень'})
+        self.assertEqual({'Убийца' if '(Убийца)' in x else x for x in mine[at[1] + 1:at[2]]}, {'Убийца'})
+
+    def test_every_language_finds_the_same_thing_copied(self):
+        """Дела сцены герой делает раз, а виды её открыты на одном языке страницы за другим. Скопированная вещь стоит на страницах ещё минуту: вид,
+        перед которым ничего не копируют, показал бы её только со второго языка, и его слова зависели бы от того, с какого языка начали."""
+        planlib.add(self.root / 'plans', hostile.bundle(self.camp, self.build(), [], title='План', uid='0a0b0c0d0e0f'))
+        scenes = [(deed, [v for v in scene if not v[1].startswith('/admin')]) for deed, scene in lp.SCENES]    # «Редактор» скопированного не показывает
+        held, seen = [None], []
+
+        def visit(dt, port, url, kind, item, out, **more):
+            held[0] = item or held[0]
+            seen.append(held[0])
+            return {'text': '42', 'late': '', 'ready': True}
+
+        def post(port, path, deed, *a):
+            if (deed.get('wear') or {}).get('drop'):
+                held[0] = None
+            return {'ok': True, 'plan': 'x'}
+        idle = dict({deed: lambda self: None for deed, _ in scenes if deed}, gives=lambda self: {}, jammed=lambda self, kind: contextlib.nullcontext())
+        with mock.patch.multiple(lp.Trial, **idle), mock.patch.multiple(lp, STONE_STAYS=0, missed=lambda *a: ''):
+            self.check(lp, '--data-root', str(ROOT), '--client', 'ru', '--langs', 'ru,en', '--views',
+                       ','.join(v[0] for _, scene in scenes for v in scene), visit=visit, post=post)
+        rows = json.loads((self.root / 'out' / lp.__name__ / 'lang-report.json').read_text(encoding='utf-8'))['rows']
+        first, second = ([(r['view'], x) for r, x in zip(rows, seen, strict=True) if r['lang'] == lang] for lang in ('ru', 'en'))
+        self.assertIn('play:free', dict(first))
+        self.assertEqual(first, second)
+        # «Игра», перед которой ничего не копируют, — без ответа о прошлой вещи: иначе слова вида зависели бы и от скорости машины
+        plain = {v[0] for _, scene in scenes for v in scene if v[1] == '/' and not v[3]}
+        self.assertEqual({k: x for k, x in first if k in plain}, dict.fromkeys(plain))
+
+    def test_nodes_that_the_program_did_not_show_stop_the_check(self):
+        """Герой взял узлы восхождения или снял их, а программа показывает прежнее — взятое или ячейки монет: проверка не состоялась."""
+        line = '2026/12/24 10:00:00 1 a [INFO Client 1] Successfully %s passive skill id: %s, name: Qz'
+        both, one = list(self.NODES[:2]), list(self.NODES[:1])
+        for nodes, on, have, cells, ok in ((both, True, both, 2, True), (both, True, both, 0, False), (both, True, one, 2, False), (both, True, both, None, True),
+                                           (both, False, [], 0, True), (both, False, [], 2, False), (both, False, one, 0, False), (one, True, one, 0, True),
+                                           (one, True, one, 2, False), ([], True, [], 0, True)):
+            (self.root / 'logs').mkdir(exist_ok=True)
+            hero = lp.Trial(0, self.root, self.root, mock.Mock(cat=self.cat))
+            hero.log.write_text(''.join(line % ('allocated', x) + '\n' for x in ['spells18'] + nodes), encoding='utf-8')
+            state = {'ascendancy': {'have': have}, 'coins': None if cells is None else {'open': cells}}
+            with self.subTest(on=on, have=have, cells=cells), mock.patch.object(hp, 'wait_state', lambda port, ready: ready(state)), \
+                    contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(io.StringIO()):
+                with contextlib.nullcontext() if ok else self.assertRaises(SystemExit):
+                    self.assertEqual(hero.climb(on), on and nodes == both)          # -> открыты ли ячейки монет
+                self.assertEqual([x.split(' Successfully ')[1].split(',')[0] for x in hero.log.read_text(encoding='utf-8').splitlines()[len(nodes) + 1:]],
+                                 ['%s passive skill id: %s' % ('allocated' if on else 'unallocated', x) for x in nodes])
+                self.assertEqual('ячейки монет открыты' in said.getvalue(), ok and on and nodes == both)
+
+    def test_hero_has_as_many_sockets_as_the_views_need(self):
+        """Гнёзд под самоцвет у героя столько, сколько нужно видам: сначала те, что назвал план, по его порядку, потом — первые на дереве, а лишние
+        сняты. Программа показывает другие или на дереве их столько нет — проверка не состоялась."""
+        nodes = {'spells18': 'Qz', 'jewel_slot1': 'Гнездо А', 'jewel_slot2': 'Гнездо Б', 'voices_jewel_slot3': 'Гнездо В'}
+        plan = {'voices_jewel_slot3': 1, 'jewel_slot2': 2}
+        for named, had, n, want in ((plan, [], 1, ['+voices_jewel_slot3']), (plan, ['voices_jewel_slot3'], 2, ['+jewel_slot2']),
+                                    (plan, ['voices_jewel_slot3', 'jewel_slot2'], 3, ['+jewel_slot1']), (plan, [], 0, []),
+                                    (plan, ['jewel_slot1', 'jewel_slot2'], 1, ['-jewel_slot1', '-jewel_slot2', '+voices_jewel_slot3']),
+                                    (plan, ['jewel_slot2'], 0, ['-jewel_slot2']), ({}, [], 2, ['+jewel_slot1', '+jewel_slot2']), ({}, [], 4, None)):
+            (self.root / 'logs').mkdir(exist_ok=True)
+            hero = lp.Trial(0, self.root, self.root, None, nodes)
+            hero.log.write_text('2026/12/24 10:00:00 1 a [INFO Client 1] : Qz\n', encoding='utf-8')
+
+            def taken():
+                rows = [re.fullmatch(r'\S+ \S+ 1 a \[INFO Client 1\] Successfully (un)?allocated passive skill id: (\w+), name: (.+)', x)
+                        for x in hero.log.read_text(encoding='utf-8').splitlines()[1:]]
+                self.assertEqual([x[3] for x in rows], [nodes[x[2]] for x in rows])
+                return [('-' if x[1] else '+') + x[2] for x in rows]
+
+            def state(*a, did=True):
+                have = set(had)
+                for x in taken() if did else ():
+                    (have.discard if x[0] == '-' else have.add)(x[1:])
+                return {'jewels': {'numbers': named, 'tiles': [{'node': x} for x in have]} if named or have else None}
+            for did in (True, False):           # did — программа прочла лог
+                ok = want is not None and (did or not want)
+                with self.subTest(had=had, n=n, did=did), mock.patch.multiple(hp, state=functools.partial(state, did=False), wait_state=lambda port, ready:
+                                                                              ready(state(did=did))), \
+                        contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    with contextlib.nullcontext() if ok else self.assertRaises(SystemExit) as stop:
+                        hero.holes(n)
+                    self.assertEqual((ok or stop.exception.code, taken()[:len(want or ())]), (ok or 2, want or []))
+
+    def test_second_charm_takes_the_last_cell(self):
+        """Второй оберег надевают на пояс, который уже на герое; видов с надетым не просили — сначала герой одевается. Не надет — проверка не
+        состоялась."""
+        for dressed, worn, did in ((True, True, [('holes', 2), ('cells', 2, 2)]), (False, True, ['dress', ('holes', 2), ('cells', 2, 2)]), (True, False, None)):
+            hero, done = lp.Trial(0, self.root, self.root, None), []
+            hero.dressed = dressed
+            with self.subTest(dressed=dressed, worn=worn), mock.patch.multiple(
+                    lp.Trial, thing=lambda self, name: name, dress=lambda self: done.append('dress'), holes=lambda self, n: done.append(('holes', n)),
+                    cells=lambda self, *a: done.append(('cells', *a))), \
+                    mock.patch.object(hp, 'put_on', lambda port, out, text: worn and text == 'charm-other'), contextlib.redirect_stderr(io.StringIO()):
+                with contextlib.nullcontext() if worn else self.assertRaises(SystemExit) as stop:
+                    hero.fill()
+                self.assertEqual(done if worn else stop.exception.code, did or 2)
+
+    def test_charm_cells_are_those_the_views_need(self):
+        """Виды рассчитаны на число ячеек для оберегов: без пояса их нет, с поясом две и занята одна, потом заняты обе. У героя их другое число —
+        проверка не состоялась."""
+        for have, need in (((0, 0), (0, 0)), (None, (0, 0)), ((1, 0), (0, 0)), ((2, 1), (2, 1)), ((3, 1), (2, 1)), ((2, 1), (2, 2)), ((2, 2), (2, 2))):
+            state = {'charms': have and {'open': have[0], 'tiles': [{'item': {'base': 'Qz'} if i < have[1] else None} for i in range(3)]}}
+            with self.subTest(have=have, need=need), mock.patch.multiple(hp, state=lambda *a: state, wait_state=lambda port, ready: ready(state)), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                ok = (have or (0, 0)) == need
+                with contextlib.nullcontext() if ok else self.assertRaises(SystemExit) as stop:
+                    lp.Trial(0, self.root, self.root, None).cells(*need)
+                self.assertEqual(ok or stop.exception.code, ok or 2)
+        asked = []
+        with mock.patch.multiple(lp.Trial, thing=lambda self, name: name, climb=lambda self, on: True, holes=lambda self, n: None,
+                                 cells=lambda self, *a: asked.append(a)), mock.patch.object(hp, 'put_on', lambda *a: True):
+            hero = lp.Trial(0, self.root, self.root, None)
+            for deed in ('shed', 'dress', 'fill'):
+                getattr(hero, deed)()
+        self.assertEqual(asked, [(0, 0), (2, 1), (2, 2)])
+
+    def test_only_the_belt_opens_charm_cells(self):
+        """Сколько у героя ячеек для оберегов, говорит пояс проверки: узлов, которые открывают их сами, он не берёт, хоть в плане они и есть."""
+        build = dict(self.build(), tree={'phases': [{'id': 'start', 'nodes': [{'id': x} for x in ('spells18', 'charms8', 'spells19')]}]})
+        with mock.patch.object(flaskplaces, 'cell_nodes', lambda cat: [{'id': 'charms8'}, {'id': self.NODES[1]}]):
+            log = lp.trial_log(self.cat, self.camp, build, 'ru', self.steps[self.trials[0]], (), {self.trials[0]: self.NODES[:3]})
+        self.assertEqual(re.findall(r'skill id: (\w+)', '\n'.join(log)), ['spells18', 'spells19', self.NODES[0], self.NODES[2]])
+
+    def test_things_are_read_on_every_client(self):
+        """Всё, что герой надевает и сравнивает с надетым, программа узнаёт на языке любого клиента игры. Ячейки оберегов она читает с пояса: у
+        надетого их две, у найденного — одна."""
+        itemcopy.use_catalog(self.cat)              # подписи копии на всех языках клиента: программа берёт их так же
+        self.addCleanup(itemcopy.use_catalog, None)
+        cells = {'crafted': 2, 'belt-less': 1}
+        for client in (x['code'] for x in lp.i18n.languages()):
+            words = itemtext.Client(self.cat, client)
+            for name in (*lp.GEAR, *lp.FOUND, *lp.BESIDE, *lp.FULL):
+                item = itemcopy.identify(self.cat, itemcopy.parse(lp.THINGS[name](words)))
+                self.assertTrue(item.get('base_en'), (client, name))
+                if name in cells:
+                    self.assertEqual(itemstats.passport(self.cat, item)['stats'].get(flaskplaces.CELLS), cells[name], (client, name))
+
+    def test_hero_grows_on_every_client(self):
+        """Ещё уровень герою пробы даёт строка его же лога — на языке любого клиента игры: корейский пишет класс сразу за именем."""
+        (self.root / 'logs').mkdir()
+        hero = lp.Trial(0, self.root, self.root, None)
+        for client in (x['code'] for x in lp.i18n.languages()):
+            words = gamedata.log_msgs(self.cat)[client]['LevelUp']
+            before, after = ('1 a [INFO Client 1] : ' + words.format(lp.HERO, 'Qz', n) for n in (41, 42))
+            hero.log.write_text('2026/12/24 10:00:00 %s\n2026/12/24 10:00:09 1 a [INFO Client 1] : Qz\n' % before, encoding='utf-8')
+            with self.subTest(client), mock.patch.object(hp, 'wait_state', lambda *a: True):
+                hero.grow()
+                self.assertEqual(hero.log.read_text(encoding='utf-8').splitlines()[-1][20:], after)
+
+    def test_a_copied_thing_changes_the_file_once(self):
+        """Вещь «в буфер обмена» пробы кладут одной записью: сторож программы смотрит время и размер файла, потом читает его, и вещь,
+        положенную в два приёма, изредка брал дважды — ответ о прежней вещи сходил за ответ о новой. Глаз смотрит без передышки: за одну
+        вещь файл меняется раз. После длинной вещи от неё ничего не остаётся."""
+        clips, seen, done = clip.FileClipboard(self.root / 'clip.txt'), [], threading.Event()
+
+        def look():
+            while not done.is_set():
+                now = clips.seq()
+                if now not in seen[-1:]:
+                    seen.append(now)
+        with mock.patch.object(hp, 'wait_state', lambda *a: True):
+            hp.lay(0, self.root, hp.ITEM.format(n=1000))
+            eye = threading.Thread(target=look)
+            eye.start()
+            try:
+                for i in range(60):
+                    hp.lay(0, self.root, hp.ITEM.format(n=1001 + i))
+                    time.sleep(0.005)
+            finally:
+                done.set()
+                eye.join()
+            self.assertLessEqual(len(seen), 61)
+            for text in (hp.ITEM.format(n=1), hp.GEM, hp.RESOURCE, hp.JEWEL):
+                hp.lay(0, self.root, text)
+                self.assertEqual(clips.text().rstrip(), text.rstrip())
+                self.assertEqual(itemcopy.parse(clips.text()), itemcopy.parse(text))
+        # файл есть и до первой вещи: появись он вместе с ней, её взяли бы дважды
+        (self.root / 'clip.txt').unlink()
+        was = []
+        with mock.patch.multiple(hp, answers=lambda *a: False, is_own=lambda *a: True, launch=lambda cmd, stdout, **k: stdout.close() or was.append(clips.seq()) or mock.Mock()), \
+                mock.patch.object(hp.urllib.request, 'urlopen'):
+            hp.start_server(hp.HERE, self.root, 1, self.root)
+        self.assertEqual([x[1] for x in was], [seen[0][1]])
+
+    def test_plan_of_the_former_game(self):
+        """План написан для прежней версии игры: его целей в справочнике нет, и «Редактор» такой маршрут не запишет. Проверка чужими планами берёт
+        его билд на маршруте шаблона: сроки — по его шагам, фильтры шагов — прежние, остальное — знак в знак. Сам план не тронут; верный берут
+        как есть. Проверка языка читает слова автора, и подмены там нет."""
+        new, kept = self.steps[:3], {'id': 'gone', 'name': 'Шаг, которого нет', 'zone': 'G1_1', 'filter': 'TrialAa1', 'filterName': 'Qx 1'}
+        steps = [dict(s, filter='TrialAa2', filterName='Qx 2') if s['id'] == new[1] else s for s in self.camp['steps'][:3]]
+        old = {'version': 1, 'id': 'campaign-old', 'title': 'Маршрут', 'steps': [*steps[:2], dict(kept, **{'filter': 'none'}), steps[2]],
+               'goals': [{'id': 'boss-qz', 'ref': 'boss-qz', 'need': new[0]}]}
+        text = json.dumps(dict(self.build(), routeId='campaign-old', goals=[
+            {'id': 'a', 'kind': 'skill', 'title': 'Искра (Spark)', 'need': 'gone', 'until': new[2]}, {'id': 'b', 'kind': 'gem', 'part': 'level', 'title': '3',
+             'for': 'a', 'need': new[0]}]), ensure_ascii=False).replace('"title": "3"', '"title":   "3"') + '\r\n\r\n'
+        folder = self.root / 'plans' / 'qz'
+        folder.mkdir(parents=True)
+        (self.root / 'knowledge').mkdir()
+        for name in ('landmarks.json', planlib.TEMPLATE):
+            (self.root / 'knowledge' / name).write_bytes((ROOT / 'knowledge' / name).read_bytes())
+        for name, words in (('plan.json', json.dumps({'version': 2, 'uid': '0a0b0c0d0e0f', 'route': 'route.json', 'build': 'build.json'})),
+                            ('route.json', json.dumps(old, ensure_ascii=False)), ('build.json', text)):
+            (folder / name).write_bytes(words.encode('utf-8'))
+        was = {p.name: p.read_bytes() for p in folder.iterdir()}
+        now = hp.for_this_game(self.root, self.root)
+        self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, was)
+        got = (now / 'plans' / 'qz' / 'build.json').read_bytes().decode('utf-8')
+        self.assertEqual(got, text.replace('"need": "gone"', '"need": "%s"' % new[1]).replace('campaign-old', self.camp['id']))
+        self.assertEqual(json.loads((now / 'plans' / 'qz' / 'route.json').read_text(encoding='utf-8')),
+                         dict(self.camp, steps=[dict(s, filter='TrialAa2', filterName='Qx 2') if s['id'] == new[1] else s for s in self.camp['steps']]))
+        self.assertEqual(hp.for_this_game(now, self.root), now)             # справочника рядом нет — судить не по чему
+        (now / 'knowledge').mkdir()
+        for name in ('landmarks.json', planlib.TEMPLATE):
+            (now / 'knowledge' / name).write_bytes((ROOT / 'knowledge' / name).read_bytes())
+        self.assertEqual(hp.for_this_game(now, self.root), now)             # этот — уже для неё
+        for mod, args, odd in ((hp, ('--families', 'img'), 0), (lp, ('--data-root', str(ROOT), '--client', 'ru', '--langs', 'ru', '--upto', new[2]), 1)):
+            with self.subTest(mod.__name__), mock.patch.object(hp, 'state', lambda *a: {'step': {'id': 'x'}, 'plans': {'current': 'x'}}):
+                (_, route, build), said = self.check(mod, *args)
+                self.assertEqual(len(landmarks.resolve(json.loads(route)['goals'], self.marks)[1]), odd)
+                self.assertLessEqual({g['need'] for g in json.loads(build)['goals'] if g.get('need')}, {s['id'] for s in json.loads(route)['steps']})
+                self.assertEqual('написан для прежней версии игры' in said, not odd)
 
 
 def one_by_one(answers, asked=lambda: None):
@@ -1487,27 +2024,22 @@ class VerdictTest(unittest.TestCase):
             self.assertEqual([f for f in found if f['kind'] == 'latin'], [], lang)
 
     def test_words_of_the_item_itself(self):
-        """Имя волшебного предмета и строки его свойств на странице любого языка — как написал клиент: они не в счёт, и с разбросом
-        числа, и без него. Слова программы рядом с ними — в счёт."""
-        own = ('+33 к максимуму здоровья', '+33 к максимуму здоровья и маны', 'Волшебный Гремящий скипетр')
-        text = ['+33(33-41) к максимуму здоровья и маны', 'schon da: +33 к максимуму здоровья', 'Волшебный Гремящий скипетр', 'надето · Пояс',
-                '+33 к максимуму здоровья · пояс']
-        self.assertEqual([f['word'] for f in lp.wrong_words({'text': '\n'.join(text)}, 'de', {}, own=own)], ['надето', 'Пояс', 'пояс'])
-        self.assertEqual(len(lp.wrong_words({'text': text[0]}, 'de', {})), 1)
+        """Имя предмета и строка его свойства, с разбросом числа и без него, словами клиента — в счёт. Название записи плана, которое отказ
+        пишет, как оно записано, — нет."""
+        text = ['Волшебный Гремящий скипетр', 'schon da: +33 к максимуму здоровья', '+33(33-41) к максимуму здоровья', 'Schritt „Серый лес“ fehlt']
+        self.assertEqual([f['word'] for f in lp.wrong_words({'text': '\n'.join(text)}, 'de', {}, own={'Серый лес'})],
+                         ['Волшебный Гремящий скипетр', 'к максимуму здоровья', 'к максимуму здоровья'])
 
-    def test_every_copied_thing_has_its_own_words(self):
-        """Свои слова — у каждой вещи, которую проверка копирует: и у той, что на герое, и у найденной."""
-        trial, long, above = lp.Trial(0, Path(), Path(), itemtext.Client(gamedata.load(CATALOG), 'ru')), 0, 0
-        own = trial.own()
-        for name in (*lp.GEAR, *lp.FOUND):
-            for block in re.findall(r'^\{.*\n((?:(?!\{|---).*\n?)+)', trial.thing(name), re.M):       # строки одного свойства
-                lines = [lp.RE_SPREAD.sub('', x) for x in block.splitlines()]
-                long += len(lines) > 1
-                self.assertEqual([x for x in lines if x not in own], [], name)
-            runes = [lp.RE_SPREAD.sub('', x.rpartition(' (')[0]) for x in trial.thing(name).splitlines() if x.endswith((' (rune)', ' (enchant)'))]
-            self.assertEqual([x for x in runes if x not in own], [], name)      # вставка и зачарование стоят выше свойств, без заголовка
-            above += len(runes)
-        self.assertGreater(min(long, above), 0)         # среди свойств есть и двухстрочные
+    def test_words_of_every_copied_thing(self):
+        """Проверка узнаёт на чужой странице любые слова вещей, которые копирует: имя волшебной, строку свойства, вставки и зачарования."""
+        words, lines = itemtext.Client(gamedata.load(CATALOG), 'ru'), 0
+        for name in (*lp.GEAR, *lp.FOUND, *lp.BESIDE, *lp.FULL):
+            rows = lp.THINGS[name](words).splitlines()
+            for line in ([rows[2]] if rows[1].endswith(words.rarities['magic']) else []) + [b for a, b in zip(rows, rows[1:]) if a.startswith('{')] + [
+                    x for x in rows if x.endswith((' (rune)', ' (enchant)'))]:
+                lines += 1
+                self.assertTrue(lp.wrong_words({'text': line}, 'de', {}), (name, line))
+        self.assertGreater(lines, 40)
 
     def test_english_name_in_the_tooltip(self):
         """Английское название в подсказке местного — пара «Местное (English)»: не в счёт. В подсказке другого слова — в счёт."""
@@ -1784,13 +2316,16 @@ class VerdictTest(unittest.TestCase):
             self.assertEqual(self.run_check(lp, (*args[:-1], 'admin#other'), [{'text': 'Route', 'fields': [word]}])[0], 1)
 
     def test_stone_is_waited_out(self):
-        """После вида камня карты следующая «Игра» ждёт, пока окно камня с неё уйдёт. Остальным видам ждать нечего."""
+        """После вида камня карты, любого, следующая «Игра» ждёт, пока окно камня с неё уйдёт. Остальным видам ждать нечего."""
         self.need_plan()
-        slept, args = [], ('--client', 'ru', '--langs', 'ru', '--project', str(ROOT), '--views', 'play:worn,ov=way,craft:normal,play:maps')
-        with mock.patch.multiple(lp.Trial, dress=mock.DEFAULT, maps=mock.DEFAULT), \
-                mock.patch.multiple(lp.time, sleep=slept.append, monotonic=lambda: 100.0):
-            self.assertEqual(self.run_check(lp, args, [{}])[0], 0)
-        self.assertEqual(slept, [0, lp.STONE_STAYS])
+        stones = [v[0] for _, scene in lp.SCENES for v in scene if v[3] in lp.STONE]
+        self.assertEqual(len(stones), len(lp.STONE))
+        for stone in stones:
+            slept, args = [], ('--client', 'ru', '--langs', 'ru', '--project', str(ROOT), '--views', 'play:worn,%s,craft:normal,play:maps' % stone)
+            with mock.patch.multiple(lp.Trial, dress=mock.DEFAULT, maps=mock.DEFAULT), \
+                    mock.patch.multiple(lp.time, sleep=slept.append, monotonic=lambda: 100.0):
+                self.assertEqual(self.run_check(lp, args, [{}])[0], 0)
+            self.assertEqual(slept, [0, lp.STONE_STAYS], stone)
 
     def test_hero_that_was_refused(self):
         """Программа не приняла хоть одно из того, что герой взял, — умение плана, его камень поддержки, камень в умение жезла: на видах этого
@@ -1841,21 +2376,20 @@ class VerdictTest(unittest.TestCase):
             self.assertIn('герой не взял', said.getvalue())
 
     def test_name_of_a_worn_thing(self):
-        """Имя надетой вещи стоит и на «Игре» с умениями: не в счёт. Пока герой ничего не надел, взяться ему неоткуда: в счёт."""
+        """Имя надетой вещи словами клиента — в счёт на любом виде: на «Игре», на ней же с умениями и на «Крафте»."""
         self.need_plan()
-        own = lp.Trial(0, Path(), Path(), itemtext.Client(gamedata.load(CATALOG), 'ru')).own()
-        text, step = 'Route\n' + next(x for x in own if x.startswith('Волшебный')), lp.bundled(ROOT)[0]['steps'][0]['id']
+        step = lp.bundled(ROOT)[0]['steps'][0]['id']
         with mock.patch.object(hp, 'state', return_value={'plans': {'current': 'x'}, 'step': {'id': step}, 'holders': []}):
-            for view, code in (('play:skills', 0), ('play', 1)):
+            for view in ('play', 'play:skills', 'craft'):
                 args = ('--client', 'ru', '--langs', 'de', '--project', str(ROOT), '--views', view)
-                self.assertEqual(self.run_check(lp, args, [{'text': text}])[0], code, view)
+                self.assertEqual(self.run_check(lp, args, [{'text': 'Route\nВолшебный Гремящий скипетр'}])[0], 1, view)
 
     def test_trial_plan_is_the_authors_text(self):
         """Билд пробы — файл автора знак в знак: записанный иначе «Редактор» не запишет."""
         self.need_plan()
         born = '2026/12/23 10:00:00 1 a [DEBUG Client 1] Generating level 1 area "G1_1" with seed 1'
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(lp, 'trial_log', lambda *a: [born]):
-            lp.prepare(Path(tmp), ROOT, {}, 'ru', '', {})
+            lp.prepare(Path(tmp), ROOT, {}, 'ru', '', (), {})
             plan = json.loads(Path(tmp, 'runs', 'plans.json').read_text(encoding='utf-8'))[-1]['plan']     # по нему идёт герой пробы
             got = Path(tmp, 'plans', plan, 'build.json').read_bytes()
         self.assertEqual(got, planlib.scan(ROOT / 'plans')[0]['path'].with_name('build.json').read_bytes())
@@ -1871,14 +2405,24 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual([f['word'] for f in lp.wrong_words({'svg': ['1) Strongboxes · 5']}, 'tr', names, game=game)], ['Strongboxes'])
 
     def test_item_that_was_not_put_on_stops_the_check(self):
-        """Герой не надел ничего — программа не приняла «Надеть» или не назвала слота: виды с надетым показали бы пустое место."""
-        for pick, ok in (('slot:body:0', False), (None, True)):
-            with self.subTest(pick), mock.patch.multiple(hp, create=True, lay=lambda *a: {'copy': {'pick': pick}},
-                                                         post=lambda *a: {'ok': ok}), \
-                    mock.patch.object(lp.Trial, 'thing', lambda *a: 'вещь'), contextlib.redirect_stderr(io.StringIO()):
-                with self.assertRaises(SystemExit) as e:
-                    lp.Trial(0, Path('x'), None, None).dress()
-                self.assertEqual(e.exception.code, 2)
+        """Герой не надел хоть чего-то — программа не назвала вещи слота или не приняла «Надеть»: виды с надетым показали бы пустое место.
+        Монете места нет, пока узел с её ячейками не взят, — это не ошибка."""
+        every = set(lp.GEAR)
+        for cells, nowhere, refused, bare in ((True, every, (), every), (True, (), every, every), (True, {'charm'}, (), {'charm'}), (True, {'coin'}, (), {'coin'}),
+                                              (False, {'coin'}, {'jewel'}, {'jewel'}), (False, {'coin'}, (), ()), (True, (), (), ())):
+            with self.subTest(cells=cells, bare=bare), mock.patch.multiple(
+                    hp, create=True, lay=lambda port, out, text: {'copy': {'pick': None if text in nowhere else text}},
+                    post=lambda port, path, deed: {'ok': deed['wear']['row'] not in refused}), \
+                    mock.patch.multiple(lp.Trial, thing=lambda self, name: name, climb=mock.Mock(return_value=cells), holes=mock.DEFAULT,
+                                        cells=mock.DEFAULT) as hero, contextlib.redirect_stderr(io.StringIO()) as said:
+                trial = lp.Trial(0, Path('x'), None, None)
+                with self.assertRaises(SystemExit) if bare else contextlib.nullcontext() as stop:
+                    trial.dress()
+                self.assertEqual((trial.dressed, hero['cells'].call_count), (not bare, not bare))
+                self.assertEqual(set(said.getvalue().strip().rpartition(': ')[2].split(', ')) - {''}, set(bare))
+                self.assertEqual(stop and stop.exception.code, 2 if bare else None)
+                lp.Trial.climb.assert_called_once_with(True)        # монете нужна открытая ячейка,
+                hero['holes'].assert_called_once_with(1)            # самоцвету — гнездо
 
     def test_thing_gone_from_the_game_stops_the_check(self):
         """Вещи из списка в каталоге новой версии игры нет: проверка не состоялась (код 2), а не «найдены слова»."""

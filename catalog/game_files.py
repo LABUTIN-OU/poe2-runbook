@@ -24,7 +24,7 @@ import numpy as np
 
 GAME = Path(r'C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2')
 OODLE = Path(r'C:\Program Files (x86)\Steam\steamapps\common\XCOM-Chimera-Squad\Binaries\Win64\oo2core_8_win64.dll')
-KEEP = 8                    # сколько распакованных пакетов держать (пакет — до десятков МБ)
+KEEP = 512                  # сколько распакованных блоков держать (блок — 256 КБ): соседние мелкие файлы лежат в одном
 REC = np.dtype([('h', '<u8'), ('b', '<u4'), ('o', '<u4'), ('s', '<u4')])
 # форматы DXGI с sRGB, которые Pillow не открывает, -> те же биты как UNORM (числа остаются в sRGB — так и нужно картинке)
 SRGB = {72: 71, 75: 74, 78: 77, 99: 98, 29: 28, 91: 87, 93: 88}
@@ -61,6 +61,14 @@ class Oodle:
             off += cs
             pos += raw
         return out.raw[:usize]
+
+    def block(self, data, size):
+        """Один блок Oodle -> его size байт."""
+        out = ctypes.create_string_buffer(size + 64)
+        n = self.dec(ctypes.create_string_buffer(data, len(data)), len(data), out, size, 1, 0, 0, None, 0, None, None, None, 0, 3)
+        if n != size:
+            raise ValueError('block: %d of %d bytes' % (n, size))
+        return ctypes.string_at(out, size)
 
 
 def murmur64a(data, seed=0x1337B33F):
@@ -119,7 +127,8 @@ class Files:
         self.main = read_index(self.oodle.unbundle((self.dir / '_.index.bin').read_bytes()))
         high = self.dir / '_.index.high.bin'
         self.high = read_index(self.oodle.unbundle(high.read_bytes())) if high.is_file() else ([], np.zeros(0, REC))
-        self.cache = OrderedDict()
+        self.cache = OrderedDict()   # (пакет, номер блока) -> распакованный блок
+        self.heads = {}              # пакет -> (файл, распакованный размер, размер блока, где в файле начинается каждый блок)
         self.keys = {}               # хэши каждого индекса подряд: поиск прямо по полю записей копирует его целиком
 
     def stamp(self):
@@ -137,15 +146,47 @@ class Files:
             return names[int(r['b'])], int(r['o']), int(r['s'])
         return None
 
-    def _bundle(self, name):
-        if name in self.cache:
-            self.cache.move_to_end(name)
-            return self.cache[name]
-        data = self.oodle.unbundle((self.dir / (name + '.bundle.bin')).read_bytes())
-        self.cache[name] = data
-        while len(self.cache) > KEEP:
-            self.cache.popitem(last=False)
-        return data
+    def _head(self, name):
+        if name not in self.heads:
+            path = self.dir / (name + '.bundle.bin')
+            with open(path, 'rb') as f:
+                first = f.read(60)
+                (_usize, _total, head) = struct.unpack_from('<III', first, 0)
+                (_enc, _unk, usize, _tps, count, gran) = struct.unpack_from('<IIQQII', first, 12)
+                if head != 48 + 4 * count:
+                    raise ValueError('not a bundle header (head %d, blocks %d)' % (head, count))
+                sizes = struct.unpack('<%dI' % count, f.read(4 * count))
+            self.heads[name] = path, usize, gran, [60 + 4 * count + int(x) for x in np.cumsum((0,) + sizes, dtype=np.int64)]
+        return self.heads[name]
+
+    def _part(self, name, o, s):
+        """Байты распакованного пакета с места o, s штук. Распаковываются только блоки, где они лежат: пакет бывает больше
+        100 МБ, а файл в нём — в несколько КБ. Держатся крайние блоки запроса: в них лежат и соседние файлы."""
+        path, usize, gran, at = self._head(name)
+        end = min(o + s, usize)
+        if o >= end:
+            return b''
+        first, last, parts, f = o // gran, (end - 1) // gran, [], None
+        try:
+            for i in range(first, last + 1):
+                part = self.cache.get((name, i))
+                if part is None:
+                    f = f or open(path, 'rb')
+                    f.seek(at[i])
+                    part = self.oodle.block(f.read(at[i + 1] - at[i]), min(gran, usize - gran * i))
+                    if i in (first, last):
+                        self.cache[name, i] = part
+                        while len(self.cache) > KEEP:
+                            self.cache.popitem(last=False)
+                else:
+                    self.cache.move_to_end((name, i))
+                parts.append(part)
+        finally:
+            if f:
+                f.close()
+        parts[-1] = parts[-1][:end - last * gran]
+        parts[0] = parts[0][o - first * gran:]
+        return b''.join(parts)
 
     def has(self, path):
         h = path_hash(path)
@@ -158,8 +199,7 @@ class Files:
         for index in order:
             got = self._find(index, h)
             if got:
-                name, o, s = got
-                return self._bundle(name)[o:o + s]
+                return self._part(*got)
         raise KeyError(path)
 
     def text(self, path):

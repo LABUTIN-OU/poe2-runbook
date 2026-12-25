@@ -18,7 +18,7 @@ import ladders
 from i18n import tr
 
 PARTS = ('areas', 'bases', 'mods')
-RE_TOWN = re.compile(r'town|hideout', re.I)     # город и убежище — по коду зоны, как в core.is_town
+RE_TOWN = re.compile(r'(?<!Delirium_Act\d)town|hideout', re.I)     # город и убежище — по коду зоны, как в core.is_town
 # метки рода доспеха: у «чистой» базы такая одна
 ARMOUR_KINDS = {'str_armour', 'dex_armour', 'int_armour', 'str_dex_armour', 'str_int_armour', 'dex_int_armour',
                 'str_dex_int_armour'}
@@ -235,6 +235,27 @@ def names_pack(cat, lang):
     return _NAME_PACKS[key]
 
 
+# Записи игры не для игроков: пометка разработчиков в названии — «[DNT] Ship», «[DNT-UNUSED] Vahi Loa», «Playtest …» (DNT — «не
+# переводить»: и на языке игрока у них то же английское имя), — и сцены самой программы игры в таблице зон: вход и выбор героя, «текущий
+# город», карты мира, заготовки и съёмки. Уровня у таких зон прежде не было, а с 1.0 он первый, как у «Речного берега (The Riverbank)».
+RE_SERVICE = re.compile(r'\[|Playtest ')
+RE_SCENE = re.compile(r'G_login|CharacterSelect|CurrentTown|BlackTest|(?:Design|Programming)(?:_\w+)?|\w+Filming|\w+_(?:WorldMap|TownMap\w*)')
+
+
+def service_area(code, name):
+    """Зона таблицы игры, в которую игрок не попадает, — служебная: в списках выбора её нет."""
+    return bool(RE_SERVICE.match(name or '') or RE_SCENE.fullmatch(code or ''))
+
+
+def node_name(cat, nid, stored=None, en=None):
+    """Название узла дерева, которое помнит id (i18n.NodeName): по-русски — из таблиц игры (names-ru), на странице на другом языке —
+    из таблиц её языка. en — английское название из данных дерева; его не дали — английская половина записанного в плане (stored)."""
+    ru = ((names_pack(cat, i18n.SOURCE) or {}).get('nodes') or {}).get(nid) if cat else None
+    half = title_names(stored)[1] if stored else ''
+    en = en or half or (stored if stored and not i18n.CYR.search(stored) else None) or nid
+    return i18n.NodeName(ru or stored or en, nid, en)
+
+
 def client_name(cat, lang, en):
     """Как клиент языка lang зовёт предмет игры en: базы знает слой языка каталога, прочее — таблицы названий игры. Перевода
     нет — en: такое название игра на этом языке оставила английским."""
@@ -269,11 +290,13 @@ def side_areas(cat):
     своего города (в данных игры пусто и то и другое). В них входят из боевой зоны (провал Бездны, маяк ваал) и
     возвращаются в ту же её копию: Глубины бездны, Руины ваал и Храм Атзири; на картах — и арены боссов Бездны. Их уровень
     — уровень зоны входа и на единицу больше. Города и убежища не в счёт; служебные зоны без уровня (экран героев, карта
-    мира) — тоже."""
+    мира) — тоже. У «Руин ваал» на картах своя запись, IncursionHubEndgame, и город у неё вписан, как у любой карты; но
+    входят в неё с карты и возвращаются в ту же копию карты: двойник «…Endgame» такой зоны — тоже зона внутри другой."""
     areas = (cat or {}).get('areas') or {}
-    return frozenset(code for code, a in areas.items()
-                     if isinstance(a, dict) and not a.get('town') and not a.get('parent') and not a.get('links')
-                     and (a.get('level') or 0) > 0 and not RE_TOWN.search(code))
+    own = {code for code, a in areas.items()
+           if isinstance(a, dict) and not a.get('town') and not a.get('parent') and not a.get('links')
+           and (a.get('level') or 0) > 0 and not RE_TOWN.search(code)}
+    return frozenset(own | {code + 'Endgame' for code in own if code + 'Endgame' in areas})
 
 
 def waystone_tiers(cat):
@@ -551,22 +574,9 @@ def _fold(name):
 def unique_named(cat, title):
     """Уникальный предмет, которым названа цель слота (их заметка 2026-12-16: «умения уникальных предметов сами в план не
     приходят»): «Хватка несмертия (Grasp of Undeath)» — по английскому имени в скобках, а без скобок — по имени на любом
-    языке клиента. (английское имя, запись каталога) или None."""
-    uniques = (cat or {}).get('uniques') or {}
-    if not uniques or not isinstance(title, str) or not title.strip():
-        return None
-    _, en = title_names(title)
-    if en in uniques:
-        return en, uniques[en]
-    if not en:
-        for pack in ((cat.get('lang') or {}).values()):
-            hit = ((pack or {}).get('uniques') or {}).get(title.strip()) if isinstance(pack, dict) else None
-            for name in ([hit] if isinstance(hit, str) else hit or ()):
-                if name in uniques:
-                    return name, uniques[name]
-        if title.strip() in uniques:
-            return title.strip(), uniques[title.strip()]
-    return None
+    языке клиента (item_named). (английское имя, запись каталога) или None."""
+    kind, name = item_named(cat, title)
+    return (name, cat['uniques'][name]) if kind == 'unique' else None
 
 
 def pair(local, en):
@@ -631,6 +641,115 @@ def item_icon(cat, item, have=None):
     if base:
         names.append(base)
     return next((n for n in names if have is None or n in have), None)
+
+
+def base_word(cat, item):
+    """База предмета — именем её записи: на русской странице по-русски, на другой — на её языке (i18n.ItemName, basepick). Каталог базы
+    не знает — None."""
+    en = (item or {}).get('base_en')
+    if not cat or not en:
+        return None
+    return i18n.ItemName(basepick.name_on(cat, i18n.SOURCE, item) or en, en, item.get('base_id'))
+
+
+def english_name(cat, lang, line):
+    """Вещь игры по строке клиента языка lang: её английское имя из таблиц названий (names_pack); None — такой нет, или клиент зовёт так
+    разные."""
+    memo = cat.setdefault('_english', {})
+    if lang not in memo:
+        back = {}
+        for en, local in ((names_pack(cat, i18n.SOURCE if lang == 'en' else lang) or {}).get('names') or {}).items():
+            word = _fold(en if lang == 'en' else local)
+            back[word] = en if back.get(word, en) == en else None
+        memo[lang] = back               # готовой: каталог один на все запросы
+    return memo[lang].get(_fold(line))
+
+
+GEMS = {'Active Skill Gem': False, 'Support Skill Gem': True}       # класс огранённого камня -> камень ли поддержки
+
+
+def find_gem(cat, item):
+    """Огранённый камень из копии: английское имя — «Spark», а с монстром внутри — «Spectre: Powered Zealot». None — это не камень, или
+    клиент зовёт так не один камень (по-немецки «Wiederbewaffnung I» — и Rearm I, и Rearm II): какой, по строке не узнать."""
+    support, lang, line = GEMS.get((item or {}).get('cls_id')), (item or {}).get('lang'), _fold((item or {}).get('base') or '')
+    if not cat or support is None or not line:
+        return None
+    own = ((cat.get('lang') or {}).get(lang) or {}).get('gems') or {}
+    memo = cat.setdefault('_gem_lines', {})
+    if (lang, support) not in memo:
+        lines = {}
+        for g in (cat.get('gems') or {}).values():
+            if g.get('name') and (g.get('type') == 'support') == support:
+                same = lines.setdefault(_fold(own.get(g['name']) or g['name']), {})
+                same[g['name']] = max(same.get(g['name'], 0), g.get('level') or 0)
+        memo[lang, support] = lines
+    same = memo[lang, support].get(line) or {}
+    found = [en for en, level in same.items() if level] or list(same)       # уровень 0 — умение предмета: камня такого не огранивают
+    if found:
+        return found[0] if len(found) == 1 else None
+    for en, local in own.items():
+        head, hole, tail = _fold(local).partition('{0}')
+        if hole and line.startswith(head) and line.endswith(tail):
+            inner = line[len(head):len(line) - len(tail)]
+            monster = english_name(cat, lang, inner) or english_name(cat, 'en', inner)      # тайский клиент зовёт монстров по-английски
+            return en.replace('{0}', monster) if monster else None
+    return None
+
+
+def gem_name(cat, lang, en):
+    """Огранённый камень en, как его зовёт клиент языка lang; с монстром внутри — по шаблону игры и имени монстра."""
+    own = (((cat or {}).get('lang') or {}).get(lang) or {}).get('gems') or {}
+    for t, local in own.items() if en not in own else ():
+        head, hole, tail = t.partition('{0}')
+        if hole and en.startswith(head) and en.endswith(tail):
+            return local.replace('{0}', client_name(cat, lang, en[len(head):len(en) - len(tail)]))
+    return own.get(en) or en
+
+
+def thing_word(cat, item):
+    """Вещь, которую не носят (баз её класса в каталоге нет), — именем в игре, как base_word: огранённый камень, реликвия, плитка. None — имени
+    игра не знает: у волшебной и редкой вещи оно сложено из слов свойств."""
+    line, lang = (item or {}).get('base'), (item or {}).get('lang')
+    if not cat or not line or not item.get('cls_id') or item.get('tags'):
+        return None
+    if item['cls_id'] in GEMS:
+        en = find_gem(cat, item)
+        return i18n.ItemName(gem_name(cat, i18n.SOURCE, en), en, gem=True) if en else None
+    en = english_name(cat, lang, line)
+    return i18n.ItemName(client_name(cat, i18n.SOURCE, en), en) if en else None
+
+
+def item_words(cat, item):
+    """Как назвать на странице предмет из копии или из памяти надетого: (имя, база) — словами языка страницы, а не клиента игрока; язык
+    ставит вывод (i18n). Уникальный — своим именем в игре (find_unique), база — именем своей записи (base_word), вещь, которую не
+    носят, — своим (thing_word). Имя редкого игра складывает из случайных слов: оно остаётся, каким его написал клиент. У предмета с
+    одной строкой (обычный, волшебный, неопознанный) имя и база — одно: на странице языка клиента — его строка со словами свойств, на
+    другой — база. Чего каталог не знает — как в копии."""
+    name, line = (item or {}).get('name'), (item or {}).get('base')
+    base = base_word(cat, item) or thing_word(cat, item)
+    if base is not None and name == line:
+        lang = item.get('lang')
+        name = base = i18n.ItemName(line if lang == i18n.SOURCE else base, base.en, base.rec, (lang, line), base.gem)
+    elif name and name != line:
+        known = find_unique(cat, item.get('lang'), name, item.get('base_en')) if item.get('rarity') == 'unique' else None
+        name = i18n.ItemName.short(unique_title(cat, known[0])) if known else i18n.Raw(name)
+    return name, line if base is None else base
+
+
+def item_title(cat, item):
+    """Предмет одним словом — для списка надетого и строк «уйдёт: …»: имя, а нет его — база (item_words)."""
+    name, base = item_words(cat, item)
+    return name or base
+
+
+def item_class(cat, item):
+    """Класс предмета из копии — словом игры, которое страница покажет на своём языке (herostats.class_word); класса каталог не знает —
+    словом клиента."""
+    cls = (item or {}).get('cls_id')
+    if not cat or not cls:
+        return (item or {}).get('cls')
+    import herostats        # здесь: herostats сама стоит на этом модуле
+    return herostats.class_word(cat, cls)
 
 
 def num(x):
@@ -814,7 +933,7 @@ def stat_defs(cat, raw):
             continue
         sid = d['id']
         name = d.get('name').strip() if isinstance(d.get('name'), str) else ''
-        where = tr('свой стат «%s»') % (name or sid)
+        where = tr('свой стат «%s»') % (name or tr('без названия'))
         if sid in ids or sid in table:
             problems.append(tr('%s: id «%s» уже занят%s') % (where, sid, tr(' готовым статом') if sid in table else ''))
             continue
@@ -1334,7 +1453,58 @@ def title_names(title):
     игры английского нет. Так же название читает узнавание скопированного предмета (slotwear._names)."""
     t = title if isinstance(title, str) else ''
     m = _TITLE_EN.match(t)
-    return t.split(' (', 1)[0].split(':', 1)[0].strip().lower(), (m.group(1).strip() if m else '')
+    return _own_words(t).lower(), (m.group(1).strip() if m else '')
+
+
+def _own_words(title):
+    """Слова названия до скобки и двоеточия, как записаны: «Короткий меч (Shortsword): с огнём» -> «Короткий меч»."""
+    return title.split(' (', 1)[0].split(':', 1)[0].strip()
+
+
+def _item_index(cat):
+    """Слова, которыми игра называет вещь слота, — без регистра (_fold): {слово: ('base', английское название базы) | ('group',
+    описание базы группы — base_groups) | ('unique', английское имя уникального)}. База — по английскому названию; группа — ещё по
+    слову класса у клиента любого языка («Сапоги», «Boots», «Stiefel»); уникальный — по имени на любом языке."""
+    if cat.get('_item_words') is None:
+        uniques, out = cat.get('uniques') or {}, {}
+        for pack in (cat.get('lang') or {}).values():
+            for local, en in (((pack or {}).get('uniques') or {}).items() if isinstance(pack, dict) else ()):
+                name = next((x for x in ([en] if isinstance(en, str) else en or ()) if x in uniques), None)
+                if name:
+                    out.setdefault(_fold(local), ('unique', name))
+        out.update((_fold(en), ('unique', en)) for en in uniques)
+        out.update((word, ('group', spec)) for word, spec in base_groups(cat)['words'].items())
+        out.update((_fold(b['name']), ('base', b['name'])) for b in (cat.get('bases') or {}).values() if b.get('name'))
+        cat['_item_words'] = out
+    return cat['_item_words']
+
+
+def item_named(cat, title):
+    """Что игра зовёт названием цели-предмета: ('base', английское название) — одна база, ('group', описание базы) — группа игры
+    (base_groups), ('unique', английское имя) — уникальный предмет; (None, None) — ничто из этого: общее название нескольких баз
+    (family) или слова не из игры. Решает имя в скобке — «Короткий меч (Shortsword)»; нет его, или игра такого не знает, — слова до
+    скобки или двоеточия: «Shortsword», «Сапоги». Остальное — приписка автора, она ничего не меняет: «Короткий меч (Shortsword): с
+    огнём», «Shortsword: с огнём», «Сапоги (жёлтые)». Регистр не важен: названия вписывают и руками. Важен он там, где имя
+    уникального — ещё и слово из названий баз: «Защитник» — щит (Dionadair), «защитник» — и «Почтенный защитник»."""
+    if not cat or not isinstance(title, str):
+        return None, None
+    memo = cat.setdefault('_item_named', {})
+    if title not in memo:
+        local, en = title_names(title)
+        words = _item_index(cat)
+        said = next((words[w] for w in (_fold(en), _fold(local)) if w in words), (None, None))
+        if said[0] == 'unique' and _fold(en) not in words:
+            packs = [cat, *(p for p in (cat.get('lang') or {}).values() if isinstance(p, dict))]
+            if not any(_own_words(title) in (p.get('uniques') or {}) for p in packs) and family(cat, title):
+                said = None, None
+        memo[title] = said
+    return memo[title]
+
+
+def item_base(cat, title):
+    """Английское название базы, которую цель-предмет называет точно (item_named); None — не одну базу."""
+    kind, name = item_named(cat, title)
+    return name if kind == 'base' else None
 
 
 def slot_classes(slot):
@@ -1368,17 +1538,47 @@ def group_bases(cat, cls, kind=None):
     return basepick.choice(_class_pool(cat, cls, kind))
 
 
+def class_codes(cat, every=False):
+    """Классы предметов, чей id в данных игры — не слово, и их английское слово: {«CrestShield»: «Crest Shield», «AssassinCoin»:
+    «Coin», «UtilityFlask»: «Charm», «Warstaff»: «Quarterstaff»}. Слово — английского клиента («Item Class: Crest Shields») в
+    единственном числе, как id остальных классов («Sceptre»). Id — само слово, когда клиент пишет его же, во множественном числе
+    («Body Armours», «Staves», «Foci»). Только классы, у которых есть базы: остальных планы не называют. every — и они
+    («SmallRelic»: «Small Relic»): окно F2 говорит о такой вещи «класс не из плана» (itemcopy.compare)."""
+    if not cat:
+        return {}
+    memo = '_class_words' if every else '_class_codes'
+    if cat.get(memo) is None:
+        said = {}
+        for word, cid in ((((cat.get('lang') or {}).get('en') or {}).get('classes')) or {}).items():
+            said.setdefault(cid, word)
+        out = {}
+        for cid in sorted(said if every else {b.get('class') for b in (cat.get('bases') or {}).values() if b.get('class')}):
+            word = said.get(cid)
+            if not word or word.lower().startswith(cid.lower()[:-2]):
+                continue
+            for many, one in (('staves', 'staff'), ('ies', 'y'), ('ches', 'ch'), ('s', '')):
+                if word.endswith(many) and not word.endswith('ss'):
+                    word = word[:-len(many)] + one
+                    break
+            out[cid] = word
+        cat[memo] = out
+    return cat[memo]
+
+
 def base_groups(cat):
     """Группы баз, которые даёт сама игра, — что цель-предмет может назвать вместо одной базы: любая база класса
     («Скипетры (Sceptre)») и, у класса с базами разных родов (доспехи), любая база класса этого рода («Шлемы ·
     Энергощит (Helmet · Energy Shield)»). Название — словами игры, парой «Русское (English)», как у баз: класс —
-    словом клиента из строки «Класс предмета» и классом игры по-английски (так класс назван и в карточке слота
-    редактора: «Скипетры (Sceptre)»), род — как базы защиты этапа (buildplan.kinds). Ни одна группа не заводится
+    словом клиента из строки «Класс предмета» и классом игры по-английски, а где его id — не слово, словом английского
+    клиента (class_codes; так класс назван и в карточке слота редактора: «Скипетры (Sceptre)», «Гербовые щиты (Crest
+    Shield)»), род — как базы защиты этапа (buildplan.kinds). Ни одна группа не заводится
     руками: новый класс или род в данных игры — новая группа. {'rows': {класс: [{name, spec — описание базы
     («Sceptre», «Helmet int_armour»), n — сколько баз, gone — ни одной из них не получить (basepick.real: класс ещё не вышел,
-    «Цепы (Flail)»): такую группу узнают, но не предлагают}]}, 'spec': {английская часть названия: описание базы}}."""
+    «Цепы (Flail)»): такую группу узнают, но не предлагают}]}, 'words': {слово без регистра (_fold): описание базы}} — чем группу
+    называют в плане (item_named): обе половины её названия, код игры — так её писала прежняя программа («CrestShield»: план с
+    ней читается, group_now) — и слово класса у клиента любого языка («Boots», «Stiefel»)."""
     if not cat:
-        return {'rows': {}, 'spec': {}}
+        return {'rows': {}, 'words': {}}
     if cat.get('_groups') is not None:
         return cat['_groups']
     import buildplan        # здесь: роды баз и их названия — у страницы «Билд», а она сама стоит на этом модуле
@@ -1390,16 +1590,16 @@ def base_groups(cat):
     for cid, word in (ru.get('classNames') or {}).items():
         words.setdefault(cid, word)
     kinds = {lang: {k['id']: k['label'] for k in buildplan.kinds(cat, lang)} for lang in ('ru', 'en')}
-    rows, spec = {}, {}
-    names = {b.get('name') for b in (cat.get('bases') or {}).values()}
-    import flaskplaces      # здесь: места флаконов стоят на этом модуле
+    rows, said = {}, {}
+    names, codes = {b.get('name') for b in (cat.get('bases') or {}).values()}, class_codes(cat)
 
     def row(name, desc, bases):
         rec = {'name': name, 'spec': desc, 'n': len({b['name'] for b in bases})}
         return rec if any(basepick.real(b) for b in bases) else dict(rec, gone=True)
     for cls in sorted({b.get('class') for b in (cat.get('bases') or {}).values() if b.get('class')}):
-        # у классов флаконов и оберегов id игры — не слово («LifeFlask»): английская часть — слово клиента («Life Flask»)
-        en, word = flaskplaces.GROUP_EN.get(cls, cls), words.get(cls)
+        en, word = codes.get(cls, cls), words.get(cls)
+        if en in names:
+            en = cls        # слово клиента занято базой («Fishing Rod») — остаётся id: группу с ним не предлагают (gone)
         # класс, который назван так же, как база, группой не назвать: название читалось бы как эта база
         everyone = _class_pool(cat, cls) if word and en not in names else []
         if not everyone:
@@ -1412,8 +1612,14 @@ def base_groups(cat):
                            '%s %s' % (cls, k), group_bases(cat, cls, k)))
         rows[cls] = out
         for r in out:
-            spec[title_names(r['name'])[1]] = r['spec']
-    cat['_groups'] = {'rows': rows, 'spec': spec}
+            local, key = title_names(r['name'])
+            for x in filter(None, (key, local, cls + key[len(en):])):
+                said.setdefault(_fold(x), r['spec'])
+    for pack in packs.values():
+        for x, cls in (((pack or {}).get('classes') or {}).items() if isinstance(pack, dict) else ()):
+            if cls in rows:
+                said.setdefault(_fold(x), cls)
+    cat['_groups'] = {'rows': rows, 'words': said}
     return cat['_groups']
 
 
@@ -1456,7 +1662,7 @@ def title_now(cat, title, item=False):
             known, now = any(g.get('name') == en for g in ((cat or {}).get('gems') or {}).values()), skill_title(cat, en)
         return now + more if known else title
     if item or not cat:
-        return base_now(cat, title) if item else title
+        return group_now(cat, base_now(cat, title)) if item else title
     m, more = _NAMED.match(en), ''
     if m:
         former = (((cat.get('lang') or {}).get('ru') or {}).get('gemsOther') or {}).get(m.group(2)) or ()
@@ -1481,6 +1687,37 @@ def base_now(cat, title):
                 own = text.split(' (', 1)[0].split(':', 1)[0].rstrip()          # само имя, буква в букву: у строчных длина бывает другой
                 return title if now else p['bases'][base] + text[len(own):]
     return title
+
+
+def group_now(cat, title):
+    """Название предмета title — группа класса («любая база»), чьё английское слово прежняя программа писала кодом игры, — со словом
+    клиента: «Гербовые щиты (CrestShield)» → «Гербовые щиты (Crest Shield)», «… (CrestShield · Armour / Energy Shield): жёлтый» — так же.
+    Меняется одно это слово; всё прочее — как записано."""
+    m = re.search(r' \(([^()·]+?)(?= ·|\))', title)
+    word = class_codes(cat).get(m.group(1)) if m else None
+    if not word or not any('(%s' % word in r['name'] for r in base_groups(cat)['rows'].get(m.group(1)) or ()):
+        return title        # такой группы нет: это имя какой-то вещи
+    return title[:m.start(1)] + word + title[m.end(1):]
+
+
+# Классы, чью группу программа до 1.0.1.3 писала кодом игры и только так узнаёт: слова флаконов и оберегов она знала.
+CODED = ('AssassinCoin', 'CrestShield', 'FishingRod', 'TowerShield', 'TrapTool', 'Warstaff')
+
+
+def groups_stored(cat, goals):
+    """Цели билда, какими они ложатся в файл плана: группа класса — с кодом игры в скобках, «Гербовые щиты (CrestShield)», — обратно
+    group_now. Так план читает и прежняя программа (слова «Crest Shield» она не знает, и цель перестала бы узнавать вещь), а запись, в
+    которой ничего не правили, остаётся в файле знак в знак. Менять нечего — те же цели."""
+    back = {word: cls for cls, word in class_codes(cat).items() if cls in CODED}
+    rows, out = base_groups(cat)['rows'], []
+    for g in goals:
+        title = g.get('title') if isinstance(g, dict) and g.get('slot') and not g.get('part') else None
+        m = re.search(r' \(([^()·]+?)(?= ·|\))', title) if isinstance(title, str) else None
+        cls = back.get(m.group(1)) if m else None
+        if cls and any('(' + m.group(1) in r['name'] for r in rows.get(cls) or ()):
+            g = dict(g, title=title[:m.start(1)] + cls + title[m.end(1):])
+        out.append(g)
+    return out if any(a is not b for a, b in zip(out, goals)) else goals
 
 
 def family_now(cat, key):
@@ -1672,10 +1909,10 @@ def giver_names(cat, givers, others=()):
 
 
 def group_spec(cat, title):
-    """Описание базы группы, которую называет цель-предмет (base_groups): «Скипетры (Sceptre)» -> «Sceptre»,
-    «Шлемы · Энергощит (Helmet · Energy Shield)» -> «Helmet int_armour»; не группа игры — None."""
-    en = title_names(title)[1]
-    return base_groups(cat)['spec'].get(en) if en and cat else None
+    """Описание базы группы, которую называет цель-предмет (base_groups, item_named): «Скипетры (Sceptre)» -> «Sceptre»,
+    «Шлемы · Энергощит (Helmet · Energy Shield)» -> «Helmet int_armour», «Сапоги» -> «Boots»; не группа игры — None."""
+    kind, spec = item_named(cat, title)
+    return spec if kind == 'group' else None
 
 
 def _worn_bases(cat, classes):
@@ -1704,8 +1941,8 @@ def family(cat, title, classes=None):
 
 
 def named_bases(cat, title, classes=None):
-    """Базы из данных игры, которые называет цель-предмет: (точно ли, записи баз).
-      Точно — английская часть названия (или оно всё, когда пары нет) и есть название базы («Гремящий скипетр
+    """Базы из данных игры, которые называет цель-предмет: (точно ли, записи баз). Чем названа — говорит item_named.
+      Точно — английская часть названия (или слова до приписки, когда пары нет) и есть название базы («Гремящий скипетр
         (Rattling Sceptre)»), предмет другой базы такой цели не отвечает (bases_for): её записи —
         падающие (basepick.falling), когда так зовут несколько баз.
       Группа игры — название группы (base_groups: «Скипетры (Sceptre)», «Шлемы · Энергощит (…)»): базы
@@ -1724,26 +1961,51 @@ def named_bases(cat, title, classes=None):
     key = (title if isinstance(title, str) else '', tuple(classes or ()))
     cache = cat.setdefault('_named', {})
     if key not in cache:
-        en = title_names(title)[1]
-        if not en and isinstance(title, str):
-            en = title.strip()      # без пары — английское: так стоит база, которую английской оставил и русский клиент (pair)
+        said, name = item_named(cat, title)
         pool = _worn_bases(cat, classes)
-        exact = [b for b in pool if en and b['name'] == en]
-        group = None if exact else group_spec(cat, title)
-        unique = None if exact or group else unique_named(cat, title)
+        exact = [b for b in pool if said == 'base' and b['name'] == name]
         if exact:
             cache[key] = (True, basepick.falling(exact))
-        elif unique:
-            names = set(unique[1].get('bases') or ())
-            cache[key] = (False, [b for b in pool if b['name'] in names]
-                          or [b for b in pool if b.get('class') == unique[1].get('class')])
-        elif group:
-            cls, kind = spec_parts(group)
+        elif said == 'unique':
+            own = cat['uniques'][name]
+            names = set(own.get('bases') or ())
+            cache[key] = (False, [b for b in pool if b['name'] in names] or [b for b in pool if b.get('class') == own.get('class')])
+        elif said == 'group':
+            cls, kind = spec_parts(name)
             cache[key] = (False, [b for b in group_bases(cat, cls, kind) if not classes or b.get('class') in classes])
         else:
             names = {b['name'] for said in family(cat, title, classes).values() for b in said}
             cache[key] = (False, basepick.choice([b for b in pool if b['name'] in names]))
     return cache[key]
+
+
+def item_reading(cat, title, classes=None):
+    """Что программа понимает под названием предмета — для страницы редактора: сама она названия не разбирает.
+      {'base': английское название} — одна база;
+      {'unique': английское имя} — уникальный предмет;
+      {'n': сколько баз, 'cls': их класс, 'kind': их род} — подойдёт любая из них (класс и род — когда они у всех одни);
+        'group': True — это группа игры; 'guard' — их защита, когда у рода названия нет (buildplan.own_guard);
+      {} — игра такого названия не знает.
+    classes — как у named_bases."""
+    exact, recs = named_bases(cat, title, classes)
+    said, name = item_named(cat, title)
+    if exact or said == 'unique':
+        return {'base' if exact else 'unique': name}
+    if not recs:
+        return {}
+    out = {'n': len({b['name'] for b in recs})}
+    if said == 'group':
+        out['group'] = True
+    kinds = [ARMOUR_KINDS & set(b.get('tags') or ()) for b in recs]
+    if len({b.get('class') for b in recs}) == 1:
+        out['cls'] = recs[0]['class']
+        if len(kinds[0]) == 1 and all(k == kinds[0] for k in kinds):
+            import buildplan        # здесь: она сама стоит на этом модуле
+            out['kind'] = next(iter(kinds[0]))
+            guard = buildplan.own_guard(cat, out['kind'], recs)
+            if guard is not None:
+                out['guard'] = guard
+    return out
 
 
 _TWIN_SKIP = ('name', 'art', 'icon')
@@ -1775,14 +2037,25 @@ def twins(cat, en):
 def bases_for(cat, base):
     """Какие базы отвечают цели, названной базой base (запись каталога), — их английские названия: она сама, одинаковые с ней
     (twins) и те, что сделаны из них рунами, — ступенью выше названной (basepick.MADE): «Короткому мечу» отвечает и
-    руннокованый, а руннокованому простой — нет. Другая база с похожим названием не отвечает: «Обугленный короткий меч» — не
-    «Короткий меч». «Кольцо (Ring)» — любое кольцо: так игра зовёт весь класс, а сама эта база не падает."""
+    руннокованый, а руннокованому простой — нет; и под другим именем — тоже: из «Attuned Focus» куют «Runeforged Elegant Focus»
+    (basepick.forged). Другая база с похожим названием не отвечает: «Обугленный короткий меч» — не «Короткий меч». «Кольцо (Ring)» — любое кольцо: так игра зовёт весь класс, а сама эта база не падает."""
     name, words = base['name'], ('', *basepick.MADE)
     if name == base.get('class'):
         return sorted({b['name'] for b in cat['bases'].values() if b.get('class') == name and b.get('name')})
     step = max(i for i, word in enumerate(words) if name.startswith(word))
     plain = name[len(words[step]):]
-    return [word + en for en in (plain, *twins(cat, plain)) for word in words[step:] if basepick.rows(cat, word + en)]
+    own = (plain, *twins(cat, plain))
+    out = [word + en for en in own for word in words[step:] if basepick.rows(cat, word + en)]
+    return out if step else list(dict.fromkeys(out + [en for x in own for en in basepick.forged(cat, x)]))
+
+
+def forged_from(cat, names):
+    """Из каких баз куют базы с английскими названиями names — названия обычных (basepick.plain); кованая, какой не получить, не в счёт:
+    одно название бывает у двух записей. Пусто — среди names есть обычная: ищут её саму."""
+    recs = [b for en in names for _i, b in basepick.rows(cat, en)]
+    if not all(map(basepick.made, recs)):
+        return []
+    return sorted({basepick.plain(cat, b)['name'] for b in recs if basepick.real(b)} - set(names))
 
 
 def unique_base(cat, name):
@@ -1810,7 +2083,8 @@ def ground_base(cat, goal, classes, level):
     """Какая база цели-предмета может лежать на земле в зоне такого уровня — по названию цели: (знает ли игра
     название, запись базы или None). Точное название — эта база, если здесь она уже падает; общее — старшая из
     падающих здесь (base_at). База, которой не получить (basepick.real), на земле не лежит — кроме базы уникального предмета,
-    который цель и называет. Игра названия не знает (и у цели по стату, и у «любого») — (False, None)."""
+    который цель и называет; сделанная рунами — тоже: ищут ту, из которой её куют (basepick.plain). Игра названия не знает (и у
+    цели по стату, и у «любого») — (False, None)."""
     if not isinstance(goal, dict) or not goal.get('slot') or goal.get('part') or goal.get('any'):
         return False, None
     exact, recs = named_bases(cat, goal.get('title'), classes)
@@ -1818,7 +2092,7 @@ def ground_base(cat, goal, classes, level):
         return False, None
     if exact or not unique_named(cat, goal.get('title')):
         recs = [b for b in recs if basepick.real(b)]
-    return True, base_at(recs, level)
+    return True, base_at([b for b in recs if not basepick.made(b)] or [basepick.plain(cat, b) for b in recs], level)
 
 
 def filter_class(cat, cls):
@@ -1967,7 +2241,8 @@ def with_facts(cat, raw):
       - умение, названное как камень умения из данных игры: gemFrom — уровень камня, с которого его делают;
       - умение, которое даёт сама база предмета, когда предмет с такой базой есть в плане: grantedBy — эта цель
         (она закроется сама, когда предмет наденут);
-      - предмет, названный как база из данных игры: opens — уровень зоны, с которого база падает (1 — не пишется);
+      - предмет, названный как база из данных игры: opens — уровень зоны, с которого база падает (1 — не пишется), у базы,
+        сделанной рунами, — с которого падает та, из которой её куют (basepick.plain);
         у камня умения и камня поддержки — с которого падает неогранённый камень его уровня (uncut_zone; не у умения
         от предмета плана); у названия, которого игра не знает, — как записано;
       - предмет, название которого игра знает (named_bases): icon — рисунок базы; у общего названия («Ростовой
@@ -1978,6 +2253,8 @@ def with_facts(cat, raw):
         (bases_for; по ним узнаётся надетый на любом языке клиента — slotwear.fits), twins — из них одинаковые с названной;
       - предмет с общим названием нескольких баз (family): family — {said: языки клиента, где это слово есть: там предмет
         узнаётся по нему; bases: английские названия баз для прочих языков} (slotwear.fits);
+      - предмет, чью базу делают рунами: forgeFrom — английские названия обычных баз, из которых её куют (forged_from): находку на
+        такой базе окно F2 узнаёт по нему (slotwear.forges);
       - умение, которое база даёт сама: grantBases — английские названия таких баз (надет предмет одной из них —
         умение у героя есть: core.is_given);
       - предмет, названный уникальным предметом игры («Хватка несмертия (Grasp of Undeath)» — unique_named): unique —
@@ -2057,19 +2334,25 @@ def with_facts(cat, raw):
                 g['family'] = {'said': sorted(said), 'bases': sorted({en for b in own for en in bases_for(cat, b)})}
             else:
                 g.pop('family', None)
+            source = forged_from(cat, g.get('baseNames') or (g.get('family') or {}).get('bases') or ())
+            if source:
+                g['forgeFrom'] = source
+            else:
+                g.pop('forgeFrom', None)
         else:
             g.pop('baseNames', None)
             g.pop('family', None)
+            g.pop('forgeFrom', None)
             g.pop('spec', None)
             g.pop('unique', None)
             g.pop('uniqueNames', None)
             g.pop('gone', None)
-        recs = idx['bases'].get(english(g.get('title'))) or []
+        recs = idx['bases'].get(item_base(cat, g.get('title'))) or []
         recs = basepick.falling([b for b in recs if b.get('class') in classes] or recs)
         if not recs:
             continue
         items.append((g, recs))
-        level = min(b.get('level') or 1 for b in recs)
+        level = min(basepick.plain(cat, b).get('level') or 1 for b in recs)
         if level > 1 and not g.get('gone'):
             g['opens'] = level
         else:

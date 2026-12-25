@@ -124,6 +124,30 @@ class AboutServerTest(unittest.TestCase):
         app = self.start()
         self.assertEqual(app.settings_view()['about'], {'name': 'PoE2 Runbook', 'author': 'Sergei Labutin', 'year': 2026})
 
+    def test_the_editor_does_not_open_while_the_program_is_closing(self):
+        """Программу закрывает обновление, и о правках окно уже спросило: вместо «Редактора» — «Игра». Остальное открывается как всегда;
+        передумали — «Редактор» снова на месте."""
+        app = self.start()
+        httpd = ThreadingHTTPServer(('127.0.0.1', 0), BaseHTTPRequestHandler)
+        port = httpd.server_port
+        httpd.RequestHandlerClass = server.make_handler(app, port)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+
+        def get(path):
+            c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+            c.request('GET', path, headers={'Host': '127.0.0.1:%d' % port})
+            r = c.getresponse()
+            out = (r.status, r.getheader('Location'), 'data-tab' in r.read().decode('utf-8'))
+            c.close()
+            return out
+        self.assertEqual(get('/admin')[:2], (200, None))
+        app.updater = type('Up', (), {'on': False, 'closing': True})()
+        self.assertEqual((get('/admin'), get('/admin?plan=x'), get('/')[0], get('/review')[0]), ((302, '/', False), (302, '/', False), 200, 200))
+        app.updater.closing = False
+        self.assertEqual(get('/admin')[:2], (200, None))
+
     def test_http(self):
         app = self.start()
         opened = []

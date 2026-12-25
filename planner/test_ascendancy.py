@@ -152,11 +152,12 @@ class AscendancyTest(unittest.TestCase):
         self.assertEqual(raw['ascPoints'], 2)
         self.assertEqual(len(raw['ascGrants']), 12)
         self.assertEqual(raw['ascGrants'][KELARI]['skill'], 'Kelari, the Tainted Sands')
-        # восхождение не названо — план прежний, кроме таблицы узлов, что дают очко дерева (данные игры для любого плана)
+        # восхождение не названо — план прежний, кроме таблиц узлов, что дают очко дерева и что своего очка не стоят (данные
+        # игры для любого плана)
         same = {'hero': {}, 'goals': [{'id': 'k', 'kind': 'skill', 'title': 'Келари (Kelari)'}]}
         got = ascendancy.mark(same, self.geo, self.cat)
-        self.assertEqual({k: v for k, v in got.items() if k not in ('ascTreePoints', 'ascGone')}, same)
-        self.assertEqual(got['ascTreePoints'], self.geo['points'])
+        self.assertEqual({k: v for k, v in got.items() if k not in ('ascTreePoints', 'ascFree', 'ascGone')}, same)
+        self.assertEqual((got['ascTreePoints'], got['ascFree']), (self.geo['points'], self.geo['free']))
 
     def test_nodes_that_give_a_tree_point(self):
         """«Очко пассивных умений» (grantedPassivePoints выгрузки GGG): два узла у Оракула, два у Следопыта, один у Мастера
@@ -171,6 +172,96 @@ class AscendancyTest(unittest.TestCase):
         self.assertEqual(raw['ascTreePoints'], self.geo['points'])
         plan = self.plan(self.raw())
         self.assertEqual(plan['ascTreePoints'], self.geo['points'])
+
+    # --- узлы, которые очка не стоят ----------------------------------------------------------------------------------
+    def of(self, cls, hero, nodes, goals=()):
+        return self.plan(dict(self.raw(goals, nodes=nodes), hero={'class': cls, 'ascendancy': hero}))
+
+    def test_nodes_that_cost_no_point(self):
+        """Вариант узла выбора (isMultipleChoiceOption выгрузки GGG) и узел, который игра называет бесплатным (isFree), очка
+        восхождения не стоят; сам узел выбора стоит. Таблица — из данных игры для любого плана: план её не подменит."""
+        ggg = {'classes': [{'name': 'Ranger', 'ascendancies': [{'id': 'Ranger3', 'name': 'Pathfinder'}]}],
+               'nodes': {'1': {'id': 'S', 'ascendancyId': 'Ranger3', 'isAscendancyStart': True, 'name': 'Pathfinder', 'x': 0, 'y': 0},
+                         '2': {'id': 'C', 'ascendancyId': 'Ranger3', 'isNotable': True, 'isMultipleChoice': True, 'name': 'Choice',
+                               'x': 10, 'y': 0},
+                         '3': {'id': 'O', 'ascendancyId': 'Ranger3', 'isMultipleChoiceOption': True, 'name': 'Option', 'x': 20, 'y': 0},
+                         '4': {'id': 'F', 'ascendancyId': 'Ranger3', 'isNotable': True, 'isFree': True, 'name': 'Gift', 'x': 0, 'y': 9}},
+               'edges': [{'from': 1, 'to': 2}, {'from': 2, 'to': 3}, {'from': 1, 'to': 4}]}
+        self.assertEqual(treegeo.ascendancies(ggg)['free'], ['O', 'F'])
+        self.assertEqual(sorted(self.geo['en'][nid] for nid in self.geo['free']), [
+            'Karui Artefacts', 'Maraketh Artefacts', 'Path of the Sorceress', 'Path of the Warrior', 'Sacred Unity', 'Sanguimancy',
+            "Smith's Masterwork", 'Vaal Artefacts', 'Weapon Mastery: Bombardment', 'Weapon Mastery: Consideration',
+            'Weapon Mastery: Conviction', 'Weapon Mastery: Determination', 'Weapon Mastery: Malice', 'Weapon Mastery: Pinpoint',
+            'Weapon Mastery: Ruin'])
+        raw = ascendancy.mark({'hero': {}, 'goals': [], 'ascFree': [KELARI, DECEPTION]}, self.geo, self.cat)
+        self.assertEqual((raw['ascFree'], self.plan(self.raw())['ascFree']), (self.geo['free'], self.geo['free']))
+
+    def test_a_chosen_way_takes_no_point(self):
+        """Следопыт: «Искательница путей» — второй узел за очко, её вариант — третий узел того же восхождения; второе
+        восхождение берёт четвёртый и пятый. «Игра» считает так же: свободные очки, что взять, номер восхождения узла."""
+        order = ['AscendancyRanger3' + x for x in ('Small8', 'Notable8_Choice_', 'Notable8_1', 'Small9', 'Notable9')]
+        plan = self.of('Ranger', 'Pathfinder', order)
+        self.assertEqual([ascendancy.taken_at(plan, p, 2) for p in range(5)], [[], [], order[:3], order, order])
+        self.assertEqual(core.asc_numbers(order, plan['ascFree']), [1, 1, 1, 2, 2])
+        self.assertEqual(core.asc_numbers(order), [1, 1, 2, 2, 3])               # бесплатных узлов нет — по два подряд
+
+        def asc(ascends, took):
+            events = [{'type': 'ascend', 'n': i + 1, 'ts': 250 + i} for i in range(ascends)] + [
+                {'type': 'passive', 'op': 'take', 'id': nid, 'ts': 260 + i} for i, nid in enumerate(order[:took])]
+            a = self.view(plan, events)['ascendancy']
+            return a['points'], a['free'], a['next']
+        self.assertEqual([asc(*x) for x in ((0, 0), (1, 0), (1, 1), (1, 2), (1, 3), (2, 3), (2, 4), (2, 5))], [
+            (0, 0, []), (2, 2, order[:3]), (2, 1, order[1:3]), (2, 0, order[2:3]), (2, 0, []), (4, 2, order[3:]), (4, 1, order[4:]),
+            (4, 0, [])])
+        rows = self.view(plan)['ascendancy']['nodes']
+        self.assertEqual([(r['ascend'], r.get('free')) for r in rows], [(1, None), (1, None), (1, True), (2, None), (2, None)])
+
+    def test_a_skill_after_a_free_node_comes_with_its_ascension(self):
+        """«Кровомантия» Мага крови очка не стоит: «Господство крови» — третий узел версии, но второй за очко, и его умение
+        приходит с первым восхождением; «Обескровливание» — со вторым."""
+        order = ['AscendancyWitch2' + x for x in ('Notable3', 'Small9', 'Notable9', 'Small4_', 'Notable4')]
+        goals = [{'id': 'd', 'kind': 'skill', 'title': 'Подчинение (Dominate)', 'need': 'after'},
+                 {'id': 'e', 'kind': 'skill', 'title': 'Обескровливание (Exsanguinate)', 'need': 'after'}]
+        by = {g['id']: g for g in self.of('Witch', 'Blood Mage', order, goals)['goals']}
+        self.assertEqual((by['d']['need'], by['e']['need']), ('after', 'trial2'))
+
+    def test_free_nodes_are_no_points_for_the_plan_check(self):
+        """Мастер оружия: восемь узлов за очки и вариант «Традиций боя» — девять узлов на восемь очков, замечания нет; девятый
+        узел за очко — лишний, и в числе узлов бесплатный не считан."""
+        nine = ['AscendancyDuelist1' + x for x in (
+            'Style1Choice1Small3', 'ThreeWeaponSetsNode_', 'Style1Choice1Small2', 'StyleSelection1', 'Style1Choice2Small1',
+            'StyleSelection3', 'Style3Choice2Notable1', 'Style1Choice2Small2', 'Style3Choice2Notable3')]
+
+        def over(nodes):
+            plan = self.of('Duelist', 'Master at Arms', nodes)
+            return [f['text'] for f in buildcheck.ascendancy_findings(self.cat, plan) if 'очков восхождения' in f['text']]
+        self.assertEqual(over(nine), [])
+        self.assertEqual(over(nine + ['AscendancyDuelist1Style1Choice1Small1']),
+                         ['Восхождение «Восхождение»: узлов 9, а очков восхождения в игре всего 8 — по 2 за каждое из 4'])
+
+    def test_the_program_reads_the_log_by_the_same_rule(self):
+        """Путь целиком: журнал игры → программа → «Игра». Вариант «Искательницы путей», взятый третьим, — не второе восхождение."""
+        import tempfile
+        import server
+        import test_core as tc
+        order = ['AscendancyRanger3' + x for x in ('Small8', 'Notable8_Choice_', 'Notable8_1', 'Small9', 'Notable9')]
+        raw = dict(self.raw(nodes=order), hero={'class': 'Ranger', 'ascendancy': 'Pathfinder'})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'plan.json').write_text(json.dumps(raw, ensure_ascii=False), encoding='utf-8')
+
+            def asc(took):
+                lines = tc.zone('20:00:00', 1, 'G1_1', 'Берег') + tc.zone('20:10:00', 2, 'G1_2', 'Испытание') + [
+                    tc.ascend('20:20:0%d' % i, nid) for i, nid in enumerate(order[:took])]
+                (root / 'Client.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+                app = server.App(root / 'Client.txt', root / 'plan.json', root / ('runs%d' % took), backup_dir=root / 'backup')
+                with app.cond:
+                    app.load_plan()
+                    app.poll_log(initial=True)
+                    app.attach_run()
+                    a = app.view(bosses=False)['ascendancy']
+                return [e['n'] for e in app.run.events if e['type'] == 'ascend'], a['points'], a['free'], a['next']
+            self.assertEqual([asc(3), asc(5)], [([1], 2, 0, []), ([1, 2], 4, 0, [])])
 
     def test_nodes_come_two_per_ascension_of_the_plan(self):
         plan = self.plan(self.raw())

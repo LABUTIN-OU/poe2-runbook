@@ -313,6 +313,7 @@ class GrantServerTest(unittest.TestCase):
         """Случай 1: в записи «9 уровня (Макс. уровень 12)», копия «12 уровня» — надет; в записи level 12 и строка игры,
         время прежнее; «Игра» — умение 12-го уровня сразу; «Верстак» — надетый; файл забега — после ответа окна."""
         at = self.wear('weapon', STAFF9, 100.0)
+        before = time.monotonic()
         self.assertTrue(self.app.take_copy(STAFF12, ts=200.0))
         rec = self.app.run.worn['weapon/']
         self.assertEqual((rec['at'], self.level('weapon')), (at, [12]))
@@ -325,6 +326,8 @@ class GrantServerTest(unittest.TestCase):
             self.assertEqual((table['worn'], table['verdict']), (True, 'worn'))
         # файл забега: пока ответ окна не ушёл — прежняя запись; потом — свежая, один раз
         self.assertEqual(self.saved('weapon')['item']['grants'][0]['level'], 9)
+        self.assertGreaterEqual(self.app._copy_mono, before)        # отсчёт начала сама копия
+        self.app._copy_mono = time.monotonic()                      # проверки выше на занятой машине идут дольше PATH_QUIET
         self.assertFalse(self.app.fresh_due())
         self.quiet()
         self.assertTrue(self.app.fresh_due())

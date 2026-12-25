@@ -75,7 +75,7 @@ class FileTest(unittest.TestCase):
 
     def test_what_is_wrong_in_the_file_is_said(self):
         self.assertEqual(self.load('{ не json')[0], {})
-        self.assertIn('Справочник игры не читается', self.load('{ не json')[2][0])
+        self.assertRegex(self.load('{ не json')[2][0], r'^Справочник игры не читается \([^()]+\): ошибка в строке 1, знак 3$')
         self.assertEqual(self.load('{"things": []}')[2], ['Справочник игры записан не так: нужен список landmarks'])
         bad = json.loads(MARKS)
         bad['landmarks'] += [{'id': 'boss-miller', 'title': 'Дубль'}, {'id': 'no-name'}, {'title': 'Без id'},
@@ -377,7 +377,7 @@ class MechanicTest(unittest.TestCase):
         self.assertEqual(check([{'id': 'abyss-x', 'ref': 'boss-miller', 'need': 'clearfell'}])[1],
                          ['цель шага «Раздувшийся мельник (The Bloated Miller)»: ссылка ref — id механики или восхождения из справочника игры'])
         self.assertEqual(check([{'id': 'abyss-x', 'ref': 'mech-nothing', 'need': 'clearfell'}])[1],
-                         ['цель шага «abyss-x»: ссылка ref — id механики или восхождения из справочника игры',
+                         ['новая цель: ссылка ref — id механики или восхождения из справочника игры',        # названия у неё нет
                           'цель шага «abyss-x»: такой записи нет в справочнике игры'])
         # факт игры (зоны, название) на ссылке не правится
         self.assertEqual(check([{'id': 'abyss-x', 'ref': 'mech-abyss', 'need': 'clearfell', 'zones': ['G1_1']}])[1],

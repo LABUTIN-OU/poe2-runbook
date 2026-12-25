@@ -33,11 +33,13 @@ import re
 
 import buildplan
 import core
+import gamedata
 import landmarks as marksmod
 from i18n import tr
 
 RE_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
 RE_ZONE = re.compile(r'[A-Za-z0-9_]{1,60}')         # код зоны, как его пишет лог игры
+MAX_NAME = 80        # длина названия шага
 MAX_STEPS = 400
 MAX_GOALS = 600
 MAX_TOUCH = 12       # точек перехода у одного шага
@@ -55,8 +57,8 @@ GOAL_KINDS = ('boss', 'quest')
 def areas(cat, route, heard=None):
     """Зоны игры — выбор для шага и для точки перехода: [{code, name, own, act, level, town, waypoint}].
     name — английское название из данных игры; own — название на языке игрока, если оно известно: так зону
-    называл лог игры (heard: {код: название}) или так назван шаг маршрута с этой зоной. По порядку актов
-    и уровня."""
+    называл лог игры (heard: {код: название}) или так назван шаг маршрута с этой зоной. service — сцена самой игры или заготовка
+    (gamedata.service_area): по коду страница её узнаёт, а в списках не предлагает. По порядку актов и уровня."""
     own = dict(heard or {})
     for s in (route or {}).get('steps') or []:
         if isinstance(s, dict) and s.get('zone') and s.get('name'):
@@ -64,8 +66,9 @@ def areas(cat, route, heard=None):
         for t in (s.get('touch') or []) if isinstance(s, dict) else []:
             if isinstance(t, dict) and t.get('zone') and t.get('name'):
                 own.setdefault(t['zone'], t['name'])
-    out = [{'code': code, 'name': a.get('name') or code, 'own': own.get(code), 'act': a.get('act'), 'level': a.get('level'),
-            'town': bool(a.get('town')), 'waypoint': bool(a.get('waypoint'))}
+    out = [dict({'code': code, 'name': a.get('name') or code, 'own': own.get(code), 'act': a.get('act'), 'level': a.get('level'),
+                 'town': bool(a.get('town')), 'waypoint': bool(a.get('waypoint'))},
+                **({'service': True} if gamedata.service_area(code, a.get('name')) else {}))
            for code, a in ((cat or {}).get('areas') or {}).items()]
     return sorted(out, key=lambda a: (a['act'] or 0, a['level'] or 0, a['code']))
 
@@ -98,7 +101,7 @@ def check_steps(raw, route, problems, filters=None):
         problems.append(tr('шаги маршрута: нужен непустой список не длиннее %d') % MAX_STEPS)
         return []
     old = {s['id']: s for s in (route or {}).get('steps') or [] if isinstance(s, dict) and s.get('id')}
-    out, ids = [], set()
+    out, ids, before = [], set(), None
     for s in raw:
         if not (isinstance(s, dict) and isinstance(s.get('id'), str) and RE_ID.fullmatch(s['id'])):
             problems.append(tr('шаг: id — латинские буквы, цифры, дефис'))
@@ -110,7 +113,11 @@ def check_steps(raw, route, problems, filters=None):
         ids.add(sid)
         was, rec = old.get(sid) or {}, {'id': sid}
         name = s.get('name').strip() if isinstance(s.get('name'), str) else ''
-        where = tr('шаг «%s»') % (name or sid)
+        # Название стёрли — шаг зовётся прежним; у нового шага его ещё нет — местом в маршруте: кода шага автор не видел
+        said = name or was.get('name')
+        where = (tr('шаг «%s»') % said if said else tr('новый шаг после «%s»') % before if before
+                 else tr('новый шаг в начале маршрута'))
+        before = said or before
         for key, val in s.items():
             if key in ('id', 'notes'):
                 # задачи шага (notes) больше не пишутся: страница прежнего вида их присылает — их просто нет
@@ -118,10 +125,8 @@ def check_steps(raw, route, problems, filters=None):
             if key in was and was[key] == val:
                 rec[key] = val
             elif key == 'name':
-                if not name or len(name) > 80:
-                    problems.append(tr('шаг «%s»: нужно название не длиннее 80 знаков') % sid)
-                else:
-                    rec[key] = name
+                if name and len(name) <= MAX_NAME:
+                    rec[key] = name            # чего нет или что длиннее — сказано ниже
             elif key == 'zone':
                 if val in (None, ''):
                     continue
@@ -186,8 +191,8 @@ def check_steps(raw, route, problems, filters=None):
                     rec[key] = touch
             else:
                 problems.append(tr('%s: поле «%s» со страницы не правится') % (where, key))
-        if 'name' not in rec and not any(p.startswith(tr('шаг «%s»: нужно название') % sid) for p in problems):
-            problems.append(tr('шаг «%s»: нужно название не длиннее 80 знаков') % sid)
+        if 'name' not in rec:
+            problems.append(tr('%s: нужно название не длиннее %d знаков') % (where, MAX_NAME))
         # название фильтра шага — из игры: так его увидят игроки, у которых этого фильтра ещё нет; игра его
         # не знает (фильтра нет на этой машине) — остаётся прежнее, записанное у того же фильтра
         rec.pop('filterName', None)
@@ -207,7 +212,7 @@ def check_steps(raw, route, problems, filters=None):
 
 
 def check_goals(raw, route, steps, taken, problems, stats=None, marks=None):
-    """Проверяет присланные цели шага и возвращает записи для файла. steps — id шагов нового маршрута;
+    """Проверяет присланные цели шага и возвращает записи для файла. steps — шаги нового маршрута: {id: название} (или только их id);
     taken — id целей билда: цели шага такой id дать нельзя; stats — статы героя из данных игры (их id):
     по ним сверяется, что награда даёт герою; marks — справочник игры ({id: запись}): цель без своего
     названия — ссылка на его запись (по ref, без него — по своему id), и план говорит о ней только своё (шаг,
@@ -232,7 +237,10 @@ def check_goals(raw, route, steps, taken, problems, stats=None, marks=None):
         key = g['ref'] if 'title' not in g and isinstance(g.get('ref'), str) else gid
         ref = (marks or {}).get(key) if 'title' not in g else None
         name = g.get('title').strip() if isinstance(g.get('title'), str) else (ref or {}).get('title') or ''
-        where = tr('цель шага «%s»') % (name or gid)
+        # без названия — прежним, а новая — шагом, на котором стоит: кода цели автор не видел
+        said = name or was.get('title')
+        step = steps.get(g.get('need')) if isinstance(steps, dict) and isinstance(g.get('need'), str) else None
+        where = tr('цель шага «%s»') % said if said else tr('новая цель шага «%s»') % step if step else tr('новая цель')
         for field, val in g.items():
             if field == 'id' or (field in was and was[field] == val):
                 rec[field] = val
@@ -319,7 +327,7 @@ def check_goals(raw, route, steps, taken, problems, stats=None, marks=None):
             else:
                 problems.append(tr('%s: поле «%s» со страницы не правится') % (where, field))
         if ref is None and not rec.get('title'):
-            problems.append(tr('цель шага «%s»: нужно название') % gid if 'title' in g or marks is None
+            problems.append(tr('%s: нужно название') % where if 'title' in g or marks is None
                             else tr('цель шага «%s»: такой записи нет в справочнике игры') % gid)
         elif not rec.get('need'):
             problems.append(tr('%s: не назван её шаг') % where)
@@ -335,7 +343,7 @@ def check(raw, route, taken, problems, stats=None, marks=None, filters=None):
         problems.append(tr('маршрут: нужны шаги и их цели'))
         return {}
     steps = check_steps(raw['steps'], route, problems, filters)
-    goals = check_goals(raw['goals'], route, {s['id'] for s in steps}, set(taken or ()), problems, stats, marks)
+    goals = check_goals(raw['goals'], route, {s['id']: s.get('name') for s in steps}, set(taken or ()), problems, stats, marks)
     return {'steps': steps, 'goals': goals}
 
 

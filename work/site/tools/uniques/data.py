@@ -203,6 +203,11 @@ class Game:
                     'icon': 'art-' + art.rsplit('/', 1)[-1].lower() if art else '', 'art': art, 'known': flag is not None}
         return None
 
+    def unique_base(self, english):
+        """База уникального в каталоге программы (английское название) — для тех, у кого её не назвали ни вики, ни карточка
+        poe2db: каталог знает её и из ручной таблицы с источниками (catalog/extra/uniques.json). Не знает — ''."""
+        return ((self.uniques.get(english) or {}).get('bases') or [''])[0]
+
 
 class Names:
     """Названия уникальных, как их пишет игра: src/uniques/game-names.json (пишет names.py из таблиц игры). Нет файла —
@@ -348,14 +353,14 @@ def main():
     joins = continuations(cards)
     base_own = own_lines_of_bases(cards, joins)
     # уникальные игры, которых в вики нет: как их получить, неизвестно — стоят в таблице источников строкой «источник
-    # пока не записан» (wiki — псевдострока: пустой текст «откуда», база — с карточки poe2db, если она есть)
+    # пока не записан» (wiki — псевдострока: пустой текст «откуда», база — с карточки poe2db, а не назвала она — из каталога)
     unlisted = names_of.unlisted(wiki)
     taken = set()
     for name in names + unlisted:
         if name in unlisted:
             game_name = name
             page = page_of.get(name) or by_plain.get(plain(name)) or by_plain.get(plain(names_of.known[name]['text']))
-            card_base = (cards['en'].get(page) or {}).get('base') if page else ''
+            card_base = ((cards['en'].get(page) or {}).get('base') if page else '') or game.unique_base(name)
             rows = [{'en': name, 'tail': '?:' + card_base if card_base else '', 'level': None, 'restricted': True, 'live': True, 'text': ''}]
         else:
             game_name = names_of.of(name)

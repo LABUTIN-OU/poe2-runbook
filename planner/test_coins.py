@@ -28,6 +28,7 @@ import gamedata  # noqa: E402
 import herostats  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
+import itemtext  # noqa: E402
 import places  # noqa: E402
 import server  # noqa: E402
 import slotwear  # noqa: E402
@@ -419,6 +420,88 @@ class AppCoinTest(unittest.TestCase):
         # в паспорте вещи — единица; строку с числом правка не трогает
         self.assertEqual(itemstats.number(itemstats.passport(app.catalog, itemcopy.identify(app.catalog, itemcopy.parse(LUCKY))), LUCKY_ID), 1)
 
+    def test_a_coin_that_reads_the_worn_body_armour(self):
+        """Монета «Получает дополнительный максимум здоровья в размере 35% от энергетического щита на надетом нательном доспехе» — та
+        же строка игры, что у узла восхождения: прибавка — от щита надетого доспеха, целым (94 × 35% = 32), и меняется с ним. Здоровья
+        в списке монет нет — строка названа в «не в счёт» словами игры, а не числом здоровья."""
+        cat = need_coins(self)
+        fam = next((k for k, f in cat['mods'].items() if k.endswith('|40') and 'gain_%_life_from_body_es' in (f.get('lines') or ())), None)
+        if fam is None:
+            self.skipTest('такой монеты в данных игры нет')
+        said = 'Получает дополнительный максимум здоровья в размере 35% от энергетического щита на надетом нательном доспехе'
+        blood = coin(coins.name(cat, fam, 'ru'), [said], '+12 к силе')
+
+        def body(es):
+            return '\n'.join(['Класс предмета: Нательные доспехи', 'Редкость: Редкий', 'Проба', 'Плащ подпольщика', '--------',
+                              'Энергетический щит: %d' % es, '--------', 'Уровень предмета: 60', '--------',
+                              '{ Префикс "Здоровый" (Уровень: 1) — Здоровье }', '+20(10-29) к максимуму здоровья', ''])
+        app = self.start_with({'order': [], 'sum': ['life', 'res_chaos'], 'tie': []})
+        for ts, es, gain in ((90.0, 94, 32), (190.0, 200, 70)):
+            self.copy(app, body(es), ts)
+            with app.cond:
+                self.assertTrue(app.wear({'row': 'slot:body:'}))
+            cp = self.copy(app, blood, ts + 10)
+            life = next(ln for ln in cp['rows'][0]['st']['lines'] if ln['id'] == 'life')
+            self.assertEqual((life['heroNew'] - life['hero'], life['now'], life['new'], life['byHero'], cp['answer']['kind']),
+                             (gain, 0, 0, True, 'wear'))
+            self.assertNotIn(said, [o.get('line') for o in cp['rows'][0]['answer']['offs']])
+        app = self.start_with({'order': [], 'sum': ['res_chaos'], 'tie': []})
+        offs = self.copy(app, blood, 400.0)['rows'][0]['answer']['offs']
+        self.assertEqual([(o['kind'], str(o['text'])) for o in offs], [('stat', 'не в счёт: сила'), ('text', 'не в счёт: ' + said)])
+
+    def test_a_coin_that_raises_the_armour_of_the_worn_body(self):
+        """Монеты «На 24% больше брони от надетого нательного доспеха» и «80% увеличение брони от …»: своего числа брони на монете
+        нет — разница строки показана числом героя (byHero), а не «+0». План держит в списке само свойство монеты — оно в
+        строке о герое, и среди «не в счёт» его нет."""
+        cat = need_coins(self)
+        base = next(v for k, v in cat['lang']['ru']['bases'].items() if k == 'Rusted Cuirass')
+        body = '\n'.join(['Класс предмета: Нательные доспехи', 'Редкость: Редкий', 'Проба', base[0] if isinstance(base, list) else base,
+                          '--------', 'Броня: 1000', '--------', 'Энергетический щит: 200', '--------', 'Уровень предмета: 60', '--------',
+                          '{ Префикс "Здоровый" (Уровень: 1) — Здоровье }', '+20(10-29) к максимуму здоровья', ''])
+        for gid, sid in (('ascendancy_titan_damage_reduction_rating_from_body_armour_+%_final', 'armour'), ('body_armour_+%', 'armour'),
+                         ('gain_%_life_from_body_es', 'life')):
+            fam = next((k for k, f in cat['mods'].items() if k.endswith('|40') and gid in (f.get('lines') or ())), None)
+            if fam is None:
+                self.skipTest('монеты с %s в данных игры нет' % gid)
+            v = cat['mods'][fam]['mods'][-1]['vals'][0][1]
+            said = cat['lang']['ru']['stats'][gid][0].replace('#', str(v)).replace('  ', ' ')
+            text = coin(coins.name(cat, fam, 'ru'), [said], '+12 к силе')
+            for lst in ([sid, 'res_chaos'], [gamedata.prop_id(cat, gid), 'res_chaos']):
+                app = self.start_with({'order': [], 'sum': lst, 'tie': []})
+                self.copy(app, body, 90.0)
+                with app.cond:
+                    self.assertTrue(app.wear({'row': 'slot:body:'}))
+                row = self.copy(app, text, 100.0)['rows'][0]
+                self.assertEqual((row['answer']['kind'], [str(o['text']) for o in row['answer']['offs']]), ('wear', ['не в счёт: сила']),
+                                 (gid, lst))
+                if lst[0] != sid:
+                    continue
+                ln = next(ln for ln in row['st']['lines'] if ln['id'] == sid)
+                gain = ln['heroNew'] - ln['hero']
+                self.assertEqual((ln['now'], ln['new'], gain, ln['byHero']), (0, 0, 10 * v if sid == 'armour' else 2 * v, True), gid)
+                # надели — плитка и карточка монеты говорят то же: сколько у героя с ней и без неё, и свойство работает на билд
+                self.assertTrue(self.wear(app))
+                with app.cond:
+                    item = app.view(bosses=False)['coins']['tiles'][0]['item']
+                self.assertEqual([(x['id'], x['hero'] - x['without'], x['byHero']) for x in item['lines']], [(sid, gain, True)], gid)
+                self.assertEqual([c['stat'] for c in item['bar'] if c['q']], [sid], gid)
+                with app.cond:
+                    app.wear({'forget': coins.cell_key(1)})
+
+    def test_a_line_of_several_stats_is_told_apart(self):
+        """Префикс «10% увеличение глобальной брони, уклонения и энергетического щита» — строка на три стата. В списке одна броня —
+        остальные два названы «не в счёт»; в списке сама строка — она учтена вся, и «не в счёт» о ней нет."""
+        cat, gid = need_coins(self), 'global_armour_evasion_energy_shield_+%'
+        if not any(k.endswith('|40') and gid in (f.get('lines') or ()) for k, f in cat['mods'].items()):
+            self.skipTest('монеты с такой строкой в данных игры нет')
+        said = cat['lang']['ru']['stats'][gid][0].replace('#', '10')
+        text = coin(coins.name(cat, MERCY, 'ru'), ['+12% к сопротивлению хаосу'], said)
+        got = []
+        for sid in ('armour', gamedata.prop_id(cat, gid)):
+            row = self.copy(self.start_with({'order': [], 'sum': [sid], 'tie': []}), text, 100.0)['rows'][0]
+            got.append(sorted(str(o['text']) for o in row['answer']['offs'] if 'хаос' not in str(o['text'])))
+        self.assertEqual(got, [['не в счёт: уклонение', 'не в счёт: энергетический щит'], []])
+
     def test_second_coin_with_a_property_without_a_number(self):
         """Случай 2026-12-24: в ячейке 1 — монета с «Физический урон от ударов удачлив», в ячейке 2 — с уроном от атак.
         Вторая такая же героя не усиливает: ячейке 2 — «не лучше надетой», а не «лучше надетой»."""
@@ -538,6 +621,34 @@ class AppCoinTest(unittest.TestCase):
         if (app.catalog or {}).get('craft'):
             self.copy(app, HARMONY_CHAOS, 200.0)
             self.assertEqual(app.craft_view('ru')['table'].get('none'), 'осквернён — изменить нельзя')
+
+
+    def test_craft_counts_the_worn_coins_as_the_window_does(self):
+        """Надетая монета даёт сопротивление хаосу: окно считает её среди остальных вещей героя, а крафт считал кольцо так, будто
+        монеты нет, — итоги героя у одного и того же кольца были разные. Место монеты крафту по-прежнему не нужно."""
+        doc = json.loads(self.plan.read_text(encoding='utf-8'))
+        doc['stages'][0]['stats']['sum'] = ['res_fire', 'res_chaos']
+        self.plan.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        app = self.start()
+        self.copy(app, HARMONY_CHAOS, 100.0)
+        self.assertTrue(self.wear(app))
+        client = itemtext.Client(app.catalog, 'ru')
+        self.copy(app, client.item('Amethyst Ring', 'magic', 'ChaosResistance'), 200.0)
+        self.assertTrue(self.wear(app))
+        self.copy(app, client.item('Iron Ring', 'magic', 'FireResistance'), 300.0)
+        with app.cond:
+            app.view(bosses=False)
+            ctx, desk, item = app._copy_ctx['ru'], app.desk_for('ru'), app.copied
+        slot, key = next((s, k) for s, k in sorted(desk.keys.items()) if s.startswith('ring') and k in desk.worn)
+        win = herostats.compare(ctx['cat'], ctx['plan'], slot, key, item, ctx['worn'], ctx['extra'], ctx['ilvl'], hero=ctx['hero'],
+                                limits=ctx['lims'])
+        res = desk.core.cmp(slot, key, item, desk.worn[key]['item'])
+        show = lambda st: [(ln.get('id'), ln.get('hero'), ln.get('heroNew'), ln.get('d')) for ln in st['lines']]     # noqa: E731
+        chaos = next(ln for ln in win['lines'] if ln.get('id') == 'res_chaos')
+        self.assertEqual(chaos['heroNew'], 9)           # без кольца остаётся монета
+        self.assertEqual(show(res), show(win))
+        self.assertEqual([k for k in desk.keys if str(k).startswith(coins.ID)], ['coins:1'])
+        self.assertNotIn(coins.ID, [s['id'] for s in desk.at.get('slots') or ()])
 
 
 NOT_FOUND = 'цель «%s»: монеты с таким названием в данных игры нет — выберите её из списка'

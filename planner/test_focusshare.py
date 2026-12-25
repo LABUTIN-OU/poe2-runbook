@@ -206,6 +206,14 @@ class FocusTest(unittest.TestCase):
         ln = next(x for x in card['lines'] if x['id'] == 'res_fire')
         self.assertEqual(ln['value'], 40)
 
+    def test_staff_card_is_silent_about_the_focus(self):
+        """Без посоха фокус даёт герою щит целиком, при нём — половиной. На карточке посоха строки щита нет: щит не его."""
+        plan = dict(self.PLAN, stats=[{'id': 'es'}])
+        keys = herostats.hero_keys(plan)
+        got = {slot: [(x['id'], x['value'], x['hero'], x['without']) for x in
+                      herostats.slot_item(self.cat, plan, slot, keys[slot], self.worn(), {}, hero={})['lines']] for slot in ('weapon', 'offhand')}
+        self.assertEqual(got, {'weapon': [], 'offhand': [('es', 176, 88, 0)]})
+
 
 if __name__ == '__main__':
     unittest.main()

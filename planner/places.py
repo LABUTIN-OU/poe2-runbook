@@ -52,13 +52,43 @@ HAND = {'weapon': hands_rules.MAIN, 'offhand': hands_rules.OFF}
 RE_KIND = re.compile(r'^(?:str|dex|int)(?:_(?:dex|int))?_armour$')      # род базы защиты среди меток базы
 
 
-def takes(cat, pid):
-    """Классы предметов, которые игра пускает в место pid (по порядку таблицы рук); без каталога — пусто."""
+def takes(cat, pid, on=()):
+    """Классы предметов, которые игра пускает в место pid (по порядку таблицы рук); on — исключения рук, с которыми она
+    пускает больше («Кровь гиганта» — двуручные топоры, булавы и мечи и во вторую руку); без каталога — пусто."""
     if pid in ONE:
         return [ONE[pid]]
-    hand = HAND.get(pid)
-    rules = (((cat or {}).get('hands') or {}).get('classes')) or {}
-    return [cls for cls, rule in rules.items() if hand in ((rule or {}).get('hands') or ())]
+    return hands_rules.Rules(cat, active=on).classes_in(HAND.get(pid))
+
+
+def exceptions(cat, raw):
+    """Исключения рук, узлы которых план берёт: {id} — по всем версиям дерева и Восхождения: место у плана одно на весь
+    забег, как и список того, что игра в него пускает. Встанет ли предмет на своём шаге — free_hand и проверка билда. Узлы
+    исключений сервер кладёт в каталог (_handNodes), без них исключений нет."""
+    nodes_of = (cat or {}).get('_handNodes') or {}
+    taken = {n.get('id') for key in ('tree', 'ascendancy') if isinstance((raw or {}).get(key), dict)
+             for ph in raw[key].get('phases') or () if isinstance(ph, dict)
+             for n in ph.get('nodes') or () if isinstance(n, dict)} if nodes_of else set()
+    return {eid for eid, ids in nodes_of.items() if taken & set(ids)}
+
+
+def hand_takes(cat, plan):
+    """Что игра пускает в руки по этому плану — для редактора: {on — исключения рук, узлы которых план берёт, takes — {место:
+    классы}}. Узел взяли или убрали на странице — новый ответ приходит с проверкой плана (server.check_page)."""
+    on = exceptions(cat, plan)
+    return {'on': sorted(on), 'takes': {pid: takes(cat, pid, on) for pid in HAND}}
+
+
+def widened(plan, rules):
+    """План, в руки которого идёт и то, что пускают исключения самого героя (rules — hands.Rules): узел взял он, а план о нём
+    молчит, или свойство даёт надетый предмет. Добавить нечего — тот же план."""
+    out, more = [], False
+    for s in plan.get('slots') or ():
+        if isinstance(s, dict) and s.get('id') in HAND and isinstance(s.get('takes'), list):
+            add = [c for c in rules.classes_in(HAND[s['id']]) if c not in s['takes']]
+            if add:
+                s, more = dict(s, takes=s['takes'] + add), True
+        out.append(s)
+    return dict(plan, slots=out) if more else plan
 
 
 def authored(plan):
@@ -71,6 +101,12 @@ def ids_of(build):
     if authored(build):
         return {s['id'] for s in build['slots'] if isinstance(s, dict) and isinstance(s.get('id'), str)}
     return set(IDS) | set(OPTIONAL)
+
+
+def named_ids(build):
+    """То же с названиями: {id слота: как он называется} — слотов автора (прежний вид), иначе мест игры."""
+    own = {s['id']: s.get('name') for s in (build or {}).get('slots') or [] if isinstance(s, dict) and isinstance(s.get('id'), str)}
+    return {sid: own.get(sid) or NAMES.get(sid) or sid for sid in ids_of(build)}
 
 
 def _kind(base):
@@ -104,14 +140,14 @@ def _line(g, idx):
     return g['use'] if g.get('use') in idx else None
 
 
-def derive(cat, goals, steps, extra=()):
+def derive(cat, goals, steps, extra=(), on=()):
     """Места игры с периодами, выведенными из целей плана: [{id, name, takes, hand?, place, wear}]. extra — места из
-    OPTIONAL, которые плану нужны (apply), — после мест пояса."""
+    OPTIONAL, которые плану нужны (apply), — после мест пояса; on — исключения рук плана (exceptions)."""
     idx = slotwear.step_index(steps)
     goals = [g for g in goals or () if isinstance(g, dict)]
     out = []
     for pid in IDS + tuple(p for p in OPTIONAL if p in extra):
-        take = takes(cat, pid)
+        take = takes(cat, pid, on)
         mine = [g for g in goals if g.get('slot') == pid]
         lines = [None]
         for g in mine:
@@ -149,7 +185,7 @@ def apply(cat, raw):
     if not isinstance(raw, dict) or authored(raw) or not (((cat or {}).get('hands') or {}).get('classes')):
         return raw
     extra = tuple(pid for pid, want in OPTIONAL.items() if want(raw, cat))
-    return dict(raw, slots=free_hand(cat, raw, derive(cat, raw.get('goals'), raw.get('steps'), extra)))
+    return dict(raw, slots=free_hand(cat, raw, derive(cat, raw.get('goals'), raw.get('steps'), extra, exceptions(cat, raw))))
 
 
 def free_hand(cat, raw, slots):
@@ -184,6 +220,11 @@ def free_hand(cat, raw, slots):
             made[on] = hands_rules.Rules(cat, roles, set(on))
         return made[on]
 
+    def why(rl, fit, cls):
+        # узел исключения — его названием: «нужен узел «Царь дикой природы (Lord of the Wilds)»»
+        rl.names = rl.names or hands_rules.node_words(cat, None, nodes_of)
+        return (hands_rules.words(rl, fit, cls) or {}).get('why')
+
     def start(p):
         return idx[p['from']] if p.get('from') in idx else 0
 
@@ -200,7 +241,7 @@ def free_hand(cat, raw, slots):
                 continue
             fit = rl.fit(hands_rules.OFF, p['classes'][0], {hands_rules.MAIN: m['classes'][0]})
             p['until'] = order[at - 1]
-            p['cut'] = {'at': order[at], 'why': (hands_rules.words(rl, fit, p['classes'][0]) or {}).get('why')}
+            p['cut'] = {'at': order[at], 'why': why(rl, fit, p['classes'][0])}
             break
     return [dict(s, wear=wear) if s is off else s for s in slots]
 
@@ -247,9 +288,10 @@ def _slug(text):
     return re.sub(r'[^a-z0-9]+', '-', (text or '').lower()).strip('-')
 
 
-def wishes(cat, slots, goals, steps, where):
+def wishes(cat, slots, goals, steps, where, on=()):
     """Цели-группы, которые сохраняют то, что период записанного слота говорил о классе и роде, когда его цели-предметы
-    класса не называют: [(место, цель)]. Период, где цель-предмет класс называет, ничего не добавляет."""
+    класса не называют: [(место, цель)]. Период, где цель-предмет класс называет, ничего не добавляет. on — исключения рук
+    плана (exceptions)."""
     idx = slotwear.step_index(steps)
     ids = {g.get('id') for g in goals or () if isinstance(g, dict)}
     out = []
@@ -257,7 +299,7 @@ def wishes(cat, slots, goals, steps, where):
         pid = where.get(s.get('id')) if isinstance(s, dict) else None
         if not pid:
             continue
-        take = takes(cat, pid)
+        take = takes(cat, pid, on)
         for per in slotwear.periods(s, goals or [], idx):
             items = [g for g in goals or () if isinstance(g, dict) and g.get('slot') == s['id'] and not g.get('part')
                      and _line(g, idx) == per['from']]
@@ -304,7 +346,7 @@ def upgrade(cat, build, steps):
     slots = [s for s in build['slots'] if isinstance(s, dict) and s.get('id')]
     goals = [g for g in build.get('goals') or []]
     where = mapping(cat, slots)
-    added = wishes(cat, slots, goals, steps, where)
+    added = wishes(cat, slots, goals, steps, where, exceptions(cat, build))
     out = []
     for g in goals:
         if isinstance(g, dict) and g.get('slot') in where:

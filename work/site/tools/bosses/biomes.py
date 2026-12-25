@@ -141,6 +141,19 @@ def build(root, version):
     return located, names, adjacent, dropped
 
 
+def same_biomes(located, names):
+    """{биом: биом выше по таблице, который игрок видит под тем же именем} — на каждом языке клиента (names-<версия>.json).
+    С 1.0 это биомы замков: KaruiCastle — «Трава», MarakethCastle — «Пустыня», EzomyteCastle — «Лес». Кто пишет биомы
+    игроку (maps.py, catalog/build_bosses.py), кладёт карту замка в обычный биом: второй «Травы» в списке нет."""
+    langs, first, same = sorted(names.get('biomes') or ()), {}, {}
+    for b in located['biomes']:
+        called = tuple(names['biomes'][c].get(b['id']) for c in langs)
+        if called and None not in called:
+            if first.setdefault(called, b['id']) != b['id']:
+                same[b['id']] = first[called]
+    return same
+
+
 def main(argv):
     if '--version' not in argv:
         print(__doc__)

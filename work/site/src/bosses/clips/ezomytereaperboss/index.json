@@ -1,0 +1,160 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "ezomytereaperboss",
+ "pages": [
+  "thariel"
+ ],
+ "accepted": {
+  "date": "2026-12-25",
+  "game": "1.0.1.2.2"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "combo-attack": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_04",
+     "len": 1.667,
+     "hits": [
+      0.91
+     ]
+    }
+   ]
+  },
+  "combo-slash": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_04",
+     "len": 1.667,
+     "hits": [
+      0.882
+     ]
+    }
+   ]
+  },
+  "combo-whirl": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_04",
+     "len": 1.667,
+     "hits": [
+      0.342,
+      0.515
+     ]
+    }
+   ]
+  },
+  "cyclone": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-vorana_cyclone_01",
+     "len": 3.667,
+     "hits": [
+      1.37,
+      1.668,
+      1.995,
+      2.332,
+      2.625,
+      2.9
+     ]
+    }
+   ]
+  },
+  "dash": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-dash_01",
+     "len": 1.5,
+     "hits": [
+      0.794
+     ]
+    }
+   ]
+  },
+  "dual-strike": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-vorana_dualstrike_01",
+     "len": 2.667,
+     "hits": [
+      0.75
+     ]
+    }
+   ]
+  },
+  "lightning-strike": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-vorana_dualstrike_01",
+     "len": 2.667,
+     "hits": [
+      1.25
+     ]
+    }
+   ]
+  },
+  "melee": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01",
+     "len": 0.933,
+     "hits": [
+      0.383
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-attack_03",
+     "len": 1.667,
+     "hits": [
+      0.358,
+      0.532,
+      0.771
+     ]
+    }
+   ]
+  }
+ }
+}

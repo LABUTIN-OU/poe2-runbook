@@ -2,16 +2,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright © 2026 Sergei Labutin
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
-"""Отказы программы на языке страницы. Отказ, подставленный в другой текст (tr('план не добавлен: %s') % e), выходит целиком на
-языке страницы, сколько бы раз он ни был вложен, а слова Windows и Python, название плана и имя файла — как записаны. До 23.12.2026
-хвост такого отказа на девяти языках оставался русским: «Plan nicht hinzugefügt: это не файл плана».
+"""Отказы программы на языке страницы. Отказ, подставленный в другой текст, выходит целиком на языке страницы, сколько бы раз он ни был
+вложен; название плана и имя файла — как записаны. До 23.12.2026 хвост такого отказа на девяти языках оставался русским: «Plan nicht
+hinzugefügt: это не файл плана», а до 25.12.2026 в нём стояли слова Windows и Python: «Expecting value: line 1 column 12», «[Errno 13]
+Permission denied: 'C:\\Users\\x\\…». Теперь о них говорит программа (faults.why), а сами они — в журнале.
 
 Запуск: python -m unittest planner.test_refusals
 """
+import ast
 import contextlib
+import ctypes
 import io
 import json
+import os
 import re
+import shutil
 import sys
 import threading
 import unittest
@@ -23,20 +28,51 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import buildcheck  # noqa: E402
+import buildplan  # noqa: E402
+import desktop  # noqa: E402
+import faults  # noqa: E402
 import i18n  # noqa: E402
+import planfiles  # noqa: E402
 import planguard  # noqa: E402
 import planlib  # noqa: E402
 import server  # noqa: E402
 from i18n import tr  # noqa: E402
+from test_desktop import FullDisk  # noqa: E402
 from test_planlib import ROUTE, Lib, build, text  # noqa: E402
 
 LANGS = [x['code'] for x in i18n.languages()]
 OTHERS = [x for x in LANGS if x != i18n.SOURCE]
-WINDOWS = OSError(13, 'Отказано в доступе', 'C:\\Планы\\Ведьма.json')       # так отказывает русская Windows
-try:
-    json.loads('{')
-except ValueError as err:
-    NOT_JSON = str(err)                                                     # что говорит о такой части плана Python
+HOME = 'C:\\Users\\Player\\Планы\\'       # имя папки из списка release/export.py (PLACEHOLDER_USERS): другое остановит выгрузку исходников
+WINDOWS = OSError(13, 'Отказано в доступе', HOME + 'Ведьма.json')             # так отказывает русская Windows
+NOT_JSON = tr('ошибка в строке {0}, знак {1}').format(1, 2)                   # что говорит программа о части плана «{»
+BUSY = tr('нет доступа к «%s» — занято другой программой или не хватает прав')
+UNREAD = tr('План не прочитан, показан прежний: %s')
+BROKEN = tr('ошибка программы — подробности в журнале программы')
+SYSTEM = tr('Windows ответила ошибкой — подробности в журнале программы')
+
+
+def caught(call, *args):
+    """Исключение, каким его поднял Python."""
+    try:
+        call(*args)
+    except Exception as e:      # noqa: BLE001
+        return e
+    raise AssertionError('исключения не было')
+
+
+@contextlib.contextmanager
+def held(path):
+    """Файл держит другая программа: открыт так, что, пока она его не отпустит, его не прочесть и не записать."""
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.CreateFileW.restype = ctypes.c_void_p
+    h = k.CreateFileW(str(path), 0x80000000, 0, None, 3, 0, None)       # чтение, без FILE_SHARE_*, файл уже есть
+    if h == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        yield
+    finally:
+        k.CloseHandle(ctypes.c_void_p(h))
 
 
 class FaultTest(unittest.TestCase):
@@ -65,12 +101,13 @@ class FaultTest(unittest.TestCase):
                     self.assertNotRegex(i18n.to(got, lang), i18n.CYR, lang)
 
     def test_words_that_are_not_the_programs(self):
-        """Слова Windows и Python, строка без tr и исключение, которое говорит о себе иначе, чем его текст, — как раньше, на любом языке."""
+        """Строка журнала: слова Windows и Python, строка без tr и исключение, которое говорит о себе иначе, чем его текст, — как есть, на
+        любом языке."""
         class Own(ValueError):
             def __str__(self):
                 return 'своими словами'
         inner = tr('это не файл плана')
-        for e in (WINDOWS, ValueError(NOT_JSON), ValueError('это не файл плана'), ValueError(), ValueError(7), ValueError(inner, 7),
+        for e in (WINDOWS, caught(json.loads, '{'), ValueError('это не файл плана'), ValueError(), ValueError(7), ValueError(inner, 7),
                   KeyError('goals'), KeyError(inner), Own(inner)):
             for lang in LANGS:
                 head = i18n.to(tr('план не добавлен: %s'), lang)
@@ -92,6 +129,122 @@ class FaultTest(unittest.TestCase):
                 i18n.say(tr('Ошибка в цикле чтения: %r') % e)
                 i18n.say(tr('План не перенесён в библиотеку: %s') % e)
             self.assertEqual(out.getvalue().splitlines(), want)
+
+
+class WhyTest(unittest.TestCase):
+    """Что случилось — словами программы (faults.why), а слова Windows и Python — в журнале."""
+
+    def why(self, e, what='plan not saved'):
+        """(слова для страницы, строки журнала)"""
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            got = faults.why(e, what)
+        return got, out.getvalue().splitlines()
+
+    def test_the_programs_own_refusal(self):
+        t = tr('плана «%s» нет') % 'dov'
+        for kind in (ValueError, OSError, RuntimeError, planguard.Refused):
+            self.assertEqual(self.why(kind(t)), (t, []))
+
+    def test_a_file_that_is_written_wrong(self):
+        """О таком файле странице сказано всё: где ошибка и какая; журналу добавить нечего."""
+        for e, want in ((caught(json.loads, '{\n "steps": ]'), 'ошибка в строке 2, знак 11'), (caught(json.loads, ''), 'ошибка в строке 1, знак 1'),
+                        (caught(b'\xcf\xeb\xe0\xed'.decode, 'utf-8'), 'файл записан не в UTF-8'),
+                        (caught(json.loads, '{"a": 1%s}' % ('0' * 5000)), 'слишком длинное число')):
+            self.assertEqual(self.why(e), (want, []))
+
+    def test_what_windows_said(self):
+        """Файл назван одним именем: в пути к нему — имя пользователя. Пишут сначала в «….tmp»: о нём автор не знает."""
+        busy = 'нет доступа к «%s» — занято другой программой или не хватает прав'
+        for e, want in ((WINDOWS, busy % 'Ведьма.json'), (PermissionError(13, 'Permission denied', HOME + 'build.json.tmp'), busy % 'build.json'),
+                        (PermissionError(13, 'Permission denied', HOME + 'x.tmp', None, HOME + 'plan.json'), busy % 'plan.json'),
+                        (PermissionError(13, 'Permission denied', Path(HOME) / 'dov'), busy % 'dov'),
+                        (FileNotFoundError(2, 'No such file or directory', HOME + 'route.json'), 'нет файла или папки «route.json»'),
+                        (OSError(28, 'No space left on device', HOME + 'build.json.tmp'), 'на диске нет места'),
+                        (PermissionError(13, 'Permission denied'), str(SYSTEM)), (FileNotFoundError(2, 'No such file or directory'), str(SYSTEM)),
+                        (OSError(22, 'Invalid argument', HOME + 'a?.json'), str(SYSTEM)), (OSError('Ведьма'), str(SYSTEM)),
+                        (shutil.Error([(HOME + 'a', HOME + 'b', 'Access is denied')]), str(SYSTEM))):
+            got, journal = self.why(e.with_traceback(None))
+            self.assertEqual((got, journal), (want, ['plan not saved: %s: %s' % (type(e).__name__, e)]))
+
+    @unittest.skipUnless(os.name == 'nt', 'коды Windows')
+    def test_the_codes_of_windows(self):
+        for code, want in ((112, 'на диске нет места'), (39, 'на диске нет места'), (32, 'нет доступа к «plan.json» — занято другой программой или не '
+                           'хватает прав'), (5, 'нет доступа к «plan.json» — занято другой программой или не хватает прав'), (1224, str(SYSTEM))):
+            self.assertEqual(self.why(OSError(None, 'x', HOME + 'plan.json', code))[0], want, code)
+
+    def test_a_fault_of_the_program(self):
+        """Слов Python на странице нет, а журнал говорит, что это было и где."""
+        inner = tr('это не файл плана')
+        for e in (KeyError('goals'), KeyError(inner), TypeError("'NoneType' object is not subscriptable"), ValueError('это не файл плана'), ValueError(),
+                  UnicodeEncodeError('utf-8', '\ud800', 0, 1, 'surrogates not allowed')):
+            self.assertEqual(self.why(e), (BROKEN, ['plan not saved: %s: %s' % (type(e).__name__, e)]))
+        got, journal = self.why(caught(lambda: [][7]), 'review not counted')
+        self.assertEqual(got, BROKEN)
+        self.assertRegex(journal[0], r'^review not counted: IndexError: list index out of range \(test_refusals\.py:\d+ <lambda> < test_refusals\.py:\d+ caught\)$')
+        # кадры самого Python места не занимают: видно, кто в программе читал файл
+        self.assertRegex(faults.place(caught(planfiles.read_parts, HERE / 'plan.json', {'route': 'no\\such.json'})),
+                         r'^planfiles\.py:\d+ read < planfiles\.py:\d+ read_parts < ')
+        self.assertEqual(self.why(WINDOWS, None)[1], [])                    # журнал об этом уже знает
+        self.assertEqual(self.why(KeyError('goals'), None), (BROKEN, []))
+
+    def test_on_every_language(self):
+        """На любом языке страницы — ни слова Windows, ни пути, ни русских слов, кроме имени файла."""
+        for e in (WINDOWS, caught(json.loads, '{'), OSError('Ведьма'), OSError(28, 'No space left on device', HOME + 'Ведьма.json'), KeyError('goals'),
+                  FileNotFoundError(2, 'No such file or directory', HOME + 'Ведьма.json'), caught(json.loads, '1' * 5000), caught(b'\xcf'.decode, 'utf-8')):
+            seen = {lang: i18n.to(tr('план не записан: %s') % self.why(e)[0], lang) for lang in LANGS}
+            self.assertEqual(len(set(seen.values())), len(LANGS), seen)
+            for lang, said in seen.items():
+                self.assertNotRegex(said, r'Errno|denied|Отказано|Expecting|column|Player|Error|goals|device|codec', lang)
+                if lang != i18n.SOURCE:
+                    self.assertNotRegex(said.replace('Ведьма.json', ''), i18n.CYR, lang)
+
+
+# Где слова исключения остаются вне журнала, и почему: всё остальное говорит странице faults.why.
+KEPT = {'clipset.wanted': 'инструмент сборки: отвечает в консоль', 'desktop.about_check': 'самопроверка сборки: ответ — в журнале',
+        'desktop.plan_check': 'самопроверка сборки: ответ — в журнале', 'planlib.put_back': 'само исключение — его поднимут, когда остальные файлы на месте',
+        'server.App._plan_print': 'само исключение — тому, кто спросил об отпечатке',
+        'server.App.tick': 'признак «та же ошибка»: о ней уже сказано', 'server.Commands._apply': 'само исключение — тому, кто ждёт команду',
+        'update.Updater._install': 'журнал: странице — слова по коду'}
+TO_JOURNAL = {'say', 'print', 'logged'}
+FIELDS = {'code', 'detail', 'errno', 'args', 'reason'}         # поля исключения, а не его слова
+
+
+def loose_words():
+    """Где в программе имя из «except … as имя» уходит не в журнал и не в faults.why: {модуль.функция: [строки]}. Проверка вида (isinstance),
+    чтение поля и «raise … from» — не слова."""
+    out = {}
+    for path in sorted(HERE.glob('*.py')):
+        if path.name.startswith(('test_', 'hostile')) or path.name.endswith('_pages.py'):
+            continue
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        up = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
+        for h in ast.walk(tree):
+            for x in ast.walk(h) if isinstance(h, ast.ExceptHandler) and h.name else ():
+                if not (isinstance(x, ast.Name) and x.id == h.name and isinstance(x.ctx, ast.Load)):
+                    continue
+                n, safe = x, False
+                while n is not h and not safe:
+                    q = up[n]
+                    name = ast.unparse(q.func) if isinstance(q, ast.Call) and n is not q.func else ''
+                    safe = name in ('faults.why', 'isinstance', 'getattr') or name.rpartition('.')[2] in TO_JOURNAL or (
+                        isinstance(q, ast.Attribute) and q.attr in FIELDS) or (isinstance(q, ast.Raise) and (n is q.cause or n is x))
+                    n = q
+                if not safe:
+                    place = []
+                    while n in up:
+                        n = up[n]
+                        if isinstance(n, (ast.FunctionDef, ast.ClassDef)):
+                            place.insert(0, n.name)
+                    out.setdefault('.'.join([path.stem] + place), []).append(x.lineno)
+    return out
+
+
+class SourceTest(unittest.TestCase):
+    def test_no_words_of_an_exception_reach_the_page(self):
+        """Новый отказ говорит о своём исключении через faults.why — а не «%s» % e, str(e) или type(e).__name__."""
+        found = loose_words()
+        self.assertEqual({k: v for k, v in found.items() if k not in KEPT}, {}, 'слова этого исключения — faults.why(e, …)')
+        self.assertEqual([k for k in KEPT if k not in found], [], 'этих мест больше нет: уберите их из KEPT')
 
 
 def spoiled(real):
@@ -183,12 +336,11 @@ class ServerTest(Lib):
                 self.check(tr('план не поставлен: %s') % unread, '/api/plancat', {'get': 'fresh01'})
         with mock.patch.object(planlib, 'copy', spoiled(planlib.copy)):
             self.check(tr('план не создан: %s') % unread, '/api/plans', {'create': {'title': 'N', 'base': 'dov', 'take': 'all'}})
-        # то же о плане героя — на «Игре»
-        (self.plans / 'dov' / 'route.json').write_text('{', encoding='utf-8')
-        with self.app.cond:
-            self.app.load_plan()
-            for lang in LANGS:
-                self.assertEqual(json.loads(self.app.view_json(lang))['planError'], i18n.to(unread, lang), lang)
+        # то же о плане героя — на «Игре»; оглавление названо так же, как часть
+        for name, whose in (('route.json', tr('маршрута')), ('plan.json', tr('плана'))):
+            (self.plans / 'dov' / name).write_text('{', encoding='utf-8')
+            self.assertEqual(self.turns(), (1, []))
+            self.told(UNREAD % (tr('файл %s не читается (%s): %s') % (whose, name, NOT_JSON)))
 
     def test_the_other_refusals(self):
         nope = tr('плана «%s» нет') % 'nope'
@@ -200,7 +352,8 @@ class ServerTest(Lib):
         self.check(broken % tr('у маршрута нет шагов'), '/api/check', {'route': {'steps': 7}}, plan='mine')
         with self.app.cond, self.app.editing('odd'):
             stamp = self.app.plan_stamp()
-        self.check(odd('hero'), '/api/build', {'hero': {'class': 'Witch'}, 'stamp': stamp}, plan='odd')
+        # класс героя пишется и в такой файл (buildplan.splice_value), а слоты прежнего вида, которые уходят той же записью, — нет
+        self.check(odd('slots'), '/api/build', {'hero': {'class': 'Witch'}, 'stamp': stamp}, plan='odd')
         # план убрали, пока его убирали
         with mock.patch.object(planlib, 'remove', mock.Mock(side_effect=ValueError(tr('плана «%s» нет') % 'odd'))):
             self.check(tr('план не убран: %s') % (tr('плана «%s» нет') % 'odd'), '/api/plans', {'remove': 'odd'})
@@ -208,12 +361,103 @@ class ServerTest(Lib):
         self.check(nope, '/api/plan-file', None, plan='nope')
 
     def test_windows_says_no(self):
-        """Слова самой Windows стоят в отказе, как она их сказала, — на любом языке страницы, даже если они совпали с названием из
-        игры."""
-        for e in (WINDOWS, OSError('Ведьма')):
+        """Диск не дал: странице — что случилось и имя файла, журналу — слова Windows с путём. На каждый запрос — одна строка."""
+        busy = BUSY % i18n.Raw('Ведьма.json')
+        for e, why in ((WINDOWS, busy), (OSError('Ведьма'), SYSTEM)):
             with mock.patch.object(planlib, 'copy', mock.Mock(side_effect=e)):
+                self.check(tr('копия не сделана: %s') % why, '/api/plans', {'copy': 'dov'}, author='Ведьма.json' if why is busy else '')
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.ask('/api/plans', {'copy': 'dov'}, 'de')
+            self.assertEqual([x.partition(' (')[0] for x in out.getvalue().splitlines()], ['plan dov: not copied: %s: %s' % (type(e).__name__, e)])
+
+    def test_the_check_that_broke(self):
+        """Проверка правок упала: автору — что это ошибка программы, а не плана; что именно и где — в журнале."""
+        with mock.patch.object(buildcheck, 'run', side_effect=TypeError("'NoneType' object is not subscriptable")):
+            self.check(tr('план с такими правками не собирается: %s') % BROKEN, '/api/check', {'title': 'N'}, plan='mine')
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.ask('/api/check', {'title': 'N'}, 'en', plan='mine')
+        self.assertRegex(out.getvalue(), r"with the edits: not put together: TypeError: 'NoneType' object is not subscriptable \(server\.py:\d+ check_page < ")
+
+    def told(self, want):
+        """Что «Игра» говорит о файлах плана — на каждом языке."""
+        for lang in LANGS:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(json.loads(self.app.view_json(lang))['planError'], want and i18n.to(want, lang), lang)
+
+    def turns(self, n=3):
+        """n проходов цикла чтения: (сколько раз разбудили страницу, строки журнала)"""
+        seen = self.app.version
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            for _ in range(n):
+                self.app.tick()
+        return self.app.version - seen, out.getvalue().splitlines()
+
+    def test_a_file_held_by_another_program(self):
+        """Файл плана изменился, а прочесть его нельзя: сказано это один раз — и странице, и журналу. Отпустили — план прочитан сам, даже
+        если файл вернулся прежним."""
+        dov = self.plans / 'dov'
+        self.turns()
+        for name in ('plan.json', 'route.json', 'build.json'):
+            was = (dov / name).stat()
+            os.utime(dov / name, (4102444800, 4102444800))
+            with self.subTest(file=name), held(dov / name):
+                woken, journal = self.turns()
+                self.assertEqual((woken, [re.sub(r' \(.*', '', x) for x in journal]),
+                                 (1, ["plan %s: PermissionError: [Errno 13] Permission denied: '%s'" % (dov / 'plan.json', str(dov / name).replace('\\', '\\\\'))]))
+                self.told(UNREAD % (BUSY % name))
+                if name != 'plan.json':         # части вернутся прежними, оглавление — новым
+                    os.utime(dov / name, ns=(was.st_atime_ns, was.st_mtime_ns))
+            self.assertEqual(self.turns(), (1, []))
+            self.told(None)
+        # держат файл, который с тех пор не менялся: программе он и не нужен
+        with held(dov / 'route.json'):
+            self.assertEqual(self.turns(), (0, []))
+
+    def test_a_plan_folder_that_went_away(self):
+        """Папку плана унесли и вернули: сказано, какого файла нет, — без пути к папке программы, — а потом план снова на месте."""
+        self.turns()
+        os.rename(self.plans / 'dov', self.plans / 'dov-away')
+        self.assertEqual(self.turns(), (1, []))
+        self.told(tr('Файл плана не найден: %s') % 'plans/dov/plan.json')
+        os.rename(self.plans / 'dov-away', self.plans / 'dov')
+        self.assertEqual(self.turns(), (1, []))
+        self.told(None)
+
+    def test_a_save_while_a_file_is_held(self):
+        """Файл плана не прочесть: запись говорит об этом, а не «план изменился — обновите страницу», и правки не пропадают. Отпустили — та же
+        запись проходит."""
+        folder = self.plans / 'mine'
+        with self.app.cond, self.app.editing('mine'):
+            stamp = self.app.plan_stamp()
+        for name in ('plan.json', 'route.json', 'build.json'):
+            with held(folder / name):
+                self.check(tr('план не записан: %s') % (BUSY % name), '/api/build', {'title': 'Zz', 'stamp': stamp}, plan='mine')
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.ask('/api/build', {'title': 'Zz', 'stamp': stamp}, 'de', plan='mine')
+            self.assertRegex(out.getvalue(), r'^plan .*plan\.json: not saved: PermissionError: .*\n$')
+        self.assertEqual(self.ask('/api/build', {'title': 'Zz', 'stamp': stamp}, 'ru', plan='mine'), '')
+        self.assertEqual(json.loads((folder / 'build.json').read_text(encoding='utf-8'))['title'], 'Zz')
+
+    def test_a_disk_without_room(self):
+        """Места нет ни для новой версии присланного плана, ни для строки журнала: прежний план — на месте целиком, странице сказано почему."""
+        self.assertEqual(self.ask('/api/plans', {'import': self.good, 'file': 'x.plan'}, 'ru'), '')
+        pid = next(r['id'] for r in planlib.scan(self.plans) if r['manifest']['uid'] == 'fresh01')
+        files = lambda: {p.name: p.read_bytes() for p in (self.plans / pid).iterdir()}      # noqa: E731
+        was, real = files(), buildplan.write_text
+        new = dict(self.good, route=self.good['route'].replace('"title"', '"title" '), build=self.good['build'] + ' ')
+
+        def full(path, *a, **k):
+            if Path(path).name == 'build.json':
+                raise OSError(28, 'No space left on device', str(path) + '.tmp')
+            return real(path, *a, **k)
+        entry = {'uid': 'fresh01', 'version': 2, 'author': {'name': 'A'}, 'sha256': ''}
+        for said, path, body in ((tr('план не добавлен: %s'), '/api/plans', {'import': new, 'replace': pid}),
+                                 (tr('план не поставлен: %s'), '/api/plancat', {'get': 'fresh01'})):
+            with mock.patch.multiple(self.app.plancat, entry=lambda uid: entry, load=lambda e: new), mock.patch.object(buildplan, 'write_text', full), \
+                    contextlib.redirect_stdout(desktop.Stamped(FullDisk())):
                 for lang in LANGS:
-                    self.assertEqual(self.ask('/api/plans', {'copy': 'dov'}, lang), i18n.to(tr('копия не сделана: %s'), lang) % e)
+                    self.assertEqual(self.ask(path, body, lang), i18n.to(said % tr('на диске нет места'), lang))
+                    self.assertEqual(files(), was, (path, lang))
 
 
 class PageTest(unittest.TestCase):

@@ -25,6 +25,11 @@ TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # one connection for many files. Under HTTP/1.0 every picture opened its own, and a walk over the boss pages in six
+    # browsers used up all 16 384 free ports of the machine in two minutes: nothing else could connect (2026-12-25)
+    protocol_version = 'HTTP/1.1'
+    disable_nagle_algorithm = True          # headers and body go out separately: without this a kept connection waits
+
     def __init__(self, *args, **kw):
         super().__init__(*args, directory=str(root), **kw)
 
@@ -87,4 +92,5 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 print('site %s on http://127.0.0.1:%d/%s' % (root, port, ' (overlay %s)' % overlay if overlay else ''), flush=True)
+ThreadingHTTPServer.request_queue_size = 128        # several browsers at once; the default is 5
 ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()

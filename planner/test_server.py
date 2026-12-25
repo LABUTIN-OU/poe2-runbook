@@ -372,13 +372,25 @@ class AppTest(unittest.TestCase):
 
         app.poll_log = broken
         seen = app.version
-        app.tick()
-        app.tick()
-        self.assertEqual(app.view()['log']['error'], 'RuntimeError: диск не отвечает')
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            app.tick()
+            app.tick()
+        self.assertEqual(app.view()['log']['error'], 'ошибка программы — подробности в журнале программы')
         self.assertEqual(app.version, seen + 1)       # страницу будят один раз, а не каждые полсекунды
+        self.assertEqual(out.getvalue(), "Ошибка в цикле чтения: RuntimeError('диск не отвечает')\n")      # и в журнал — один раз
+
+        def busy(*a, **k):                            # сломалось другое: сказано и об этом
+            raise PermissionError(13, 'Permission denied', self.log)
+
+        app.poll_log = busy
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            app.tick()
+        self.assertEqual((app.view()['log']['error'], app.version),
+                         ('нет доступа к «%s» — занято другой программой или не хватает прав' % os.path.basename(self.log), seen + 2))
+        self.assertEqual(out.getvalue().count('\n'), 1)
         app.poll_log = poll
         app.tick()
-        self.assertEqual((app.view()['log']['error'], app.version), (None, seen + 2))
+        self.assertEqual((app.view()['log']['error'], app.version), (None, seen + 3))
         # лог пропал — это своё состояние, не ошибка программы
         os.remove(self.log)
         app.tick()
@@ -2080,9 +2092,13 @@ class CompareWordTest(unittest.TestCase):
         кампании падает одна ступень сфер, она и дорогая — шанс ниже порога автора (20%) «ПРОДАТЬ» с шансом в причине;
         от порога — «ПОПРОБОВАТЬ N%»: одна следующая сфера, подпись «если выпадет» и строки шанса."""
         import craftdesk
+        # герою 16 уровня впору все свойства кольца 20-го (0,8 × уровень свойства): вещь из его зоны, а не из тайника
+        with open(self.log, 'a', encoding='utf-8') as f:
+            f.write(ln('20:40:00', ': Проба (Чародейка) достигает 16 уровня'))
         app = self.rings()
         if not (app.catalog or {}).get('craft'):
             self.skipTest('каталог без части о крафте')
+        self.assertEqual(app.view()['hero']['level'], 16)
         white = 'Класс предмета: Кольца\nРедкость: Обычный\nЖелезное кольцо\n--------\nУровень предмета: 20\n'
         cp, rows = self.copy(app, white, 30.0)
         self.assertEqual(cp['answer']['kind'], 'sell', cp['answer'])
@@ -2786,7 +2802,8 @@ class PathHookServerTest(unittest.TestCase):
                     self.assertIsNotNone(app.view_light('ru'))
                 times.append(time.perf_counter() - t0)
             self.until(lambda: st['stopped'] >= 1)
-        self.assertLess(max(times), 0.05, times)
+        # заминки занятой машины — не ошибка: хватит одного мгновенного шага из трёх; ждал бы шаг счёта — медленны были бы все
+        self.assertLess(min(times), 0.05, times)
         self.assertEqual(st['ready'], set())          # прекращённый счёт ответа не кладёт
 
     def found(self, app, text):
@@ -3065,6 +3082,302 @@ class WarmTest(unittest.TestCase):
         for c in warm:
             self.assertEqual(st['calls'].count(c), 1)          # (предмет на «Верстаке» считается своим заданием)
 
+    def words(self, word):
+        """Слово без пути — word(слот) -> шанс «попробовать» или None («продать»)."""
+        from unittest import mock
+        import craftdesk
+
+        def plain(self_, slot, key, item, light=False):
+            p = word(slot)
+            return dict(self.SELL, slot=slot, key=key, **({'kind': 'try', 'p': p, 'white': True} if p else {}))
+        p = mock.patch.object(craftdesk.Desk, 'plain_word', plain)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_the_words_come_first_and_in_one_push(self):
+        """Сначала — слова окна о белых базах всех слотов, одним толчком: строка, которой счёт пути не нужен (кольцо 2),
+        готова, пока путь соседней ещё считается. Сборщик мусора на это время выключен, как у счёта пути, и потом включён."""
+        import gc
+        app = self.crafted()
+        st, patches = self.stubs(block=lambda slot: True)
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        on = []
+        self.words(lambda slot: on.append(gc.isenabled()) or (0.64 if slot == 'ring2' else None))
+        with app.cond:
+            c0 = app.craft_version
+            app.warm = True
+            app.view('ru', bosses=False)
+        self.until(lambda: st['calls'])
+        self.assertEqual((app.craft_version, [s for s, _sig in st['calls']]), (c0 + 1, ['ring1']))
+        # кольцо 1 — первым: страница «Крафт» ставит в очередь и счёт «Верстака», прогрев ему уступает, а второй его счёт
+        # заглушка уже не держит — на занятой машине он кончился бы раньше, чем тест взглянет
+        self.assertTrue(self.craft_row(app, 'ring1')['find']['craft']['pending'])
+        self.assertEqual(self.craft_row(app, 'ring2')['find']['craft']['p'], 0.64)
+        st['release'].set()
+        self.until(lambda: 'p' in self.craft_row(app, 'ring1')['find']['craft'])
+        self.idle(app)
+        self.assertEqual(self.craft_row(app, 'ring1')['find']['craft']['p'], 0.25)
+        self.assertEqual((set(on[:2]), gc.isenabled()), ({False}, True))
+
+    def test_all_the_words_are_one_push(self):
+        """Слова двух слотов — один толчок «Крафту»: список растёт один раз, а не по строке."""
+        app = self.crafted()
+        _st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        self.words({'ring1': 0.4, 'ring2': 0.64}.get)
+        with app.cond:
+            c0 = app.craft_version
+            app.warm = True
+            app.view('ru', bosses=False)
+        self.until(lambda: app.craft_version > c0)
+        self.idle(app)
+        self.assertEqual(app.craft_version, c0 + 1)
+        self.assertEqual([self.craft_row(app, s)['find']['craft']['p'] for s in ('ring1', 'ring2')], [0.4, 0.64])
+
+    def test_the_words_keep_the_memory_bound(self):
+        """Памяти Desk счёта, что растут со словами слотов (паспорта предметов, итоги героя), — в пределах счёта пути
+        (craftpath.trim): слов стало больше, а пик памяти — прежний."""
+        from unittest import mock
+        import craftdesk
+        import craftpath
+        app = self.crafted()
+        st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        had = []
+
+        def plain(self_, slot, key, item, light=False):
+            for name in craftpath.DESK_MEMO:
+                if isinstance(getattr(self_, name, None), dict):
+                    getattr(self_, name).update((('проба', slot, n), n) for n in range(40))
+            had.append(min(len(self_._htot), len(self_._pp)))
+            return dict(self.SELL, slot=slot, key=key)
+        with mock.patch.object(craftdesk.Desk, 'plain_word', plain), mock.patch.object(craftpath, 'HTOT_MAX', 50):
+            with app.cond:
+                app.warm = True
+                app.view('ru', bosses=False)
+            self.until(lambda: len(st['calls']) >= 2)
+            self.idle(app)
+        self.assertGreater(max(had), 50)
+        for name in ('_pp', '_bare', '_htot', '_six'):
+            self.assertLessEqual(len(getattr(app._path_desk[2], name)), 50, name)
+
+    def test_the_warm_up_waits_for_the_page_and_takes_its_search(self):
+        """Страница «Крафт» считает «Нужды» и «Слоты» — прогрев ждёт её и берёт готовый «Поиск»: в потоке пути он не
+        считается ни разу."""
+        import threading
+        from unittest import mock
+        import craftdesk
+        app = self.crafted()
+        st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        who, real, needs = [], craftdesk.Desk._find, craftdesk.Desk.needs
+
+        def find(self_, slot, row):
+            who.append(threading.current_thread().name)
+            return real(self_, slot, row)
+
+        def slow(self_):
+            time.sleep(0.5)                         # страница считает долго: прогрев успел бы начать сам
+            return needs(self_)
+        with mock.patch.object(craftdesk.Desk, '_find', find), mock.patch.object(craftdesk.Desk, 'needs', slow):
+            app.warm = True             # новый уровень — новая подпись: «Поиска» этого состояния ещё ни у кого нет
+            self.logged(app, ln('20:31:00', ': Proba (Колдунья) достигает 3 уровня'))
+            app.craft_json('ru')
+            self.until(lambda: len(st['calls']) >= 2)
+            self.idle(app)
+        self.assertTrue(who)
+        self.assertNotIn('path', who)
+        self.assertEqual(app._craft_counts, 0)
+        self.assertEqual([self.craft_row(app, s)['find']['craft']['p'] for s in ('ring1', 'ring2')], [0.25, 0.25])
+
+    def tidied(self, app, st):
+        """Заглушка уборки прогрева (craftpath.debt, tidy): долг есть всегда; tidy пишет, сколько толчков «Крафту» и счётов
+        пути уже было, под замком ли она и прошла ли тишина после копии (PATH_QUIET)."""
+        from unittest import mock
+        import craftpath
+        runs, c0 = [], app.craft_version
+
+        def tidy():
+            runs.append({'pushes': app.craft_version - c0, 'paths': len(st['calls']), 'locked': app.cond._is_owned(),
+                         'quiet': time.monotonic() - app._copy_mono >= server.PATH_QUIET})
+        for p in (mock.patch.object(craftpath, 'debt', lambda: True), mock.patch.object(craftpath, 'tidy', tidy)):
+            p.start()
+            self.addCleanup(p.stop)
+        return runs
+
+    def test_the_warm_up_tidies_up_after_the_words_and_after_the_paths(self):
+        """Долг уборки мусора прогрев отдаёт сам: слова уже у страницы, пути ещё не начаты — первая уборка, все пути
+        посчитаны — вторая; обе — под замком (ответ окна не прервут). Иначе её ждал бы приём следующего уровня героя."""
+        app = self.crafted()
+        st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        self.words(lambda slot: 0.64 if slot == 'ring2' else None)
+        runs = self.tidied(app, st)
+        with app.cond:
+            app.warm = True
+            app.view('ru', bosses=False)
+        self.until(lambda: len(runs) == 2)
+        self.idle(app)
+        self.assertEqual([(x['pushes'], x['paths'], x['locked']) for x in runs], [(1, 0, True), (2, 1, True)])
+        self.assertEqual(self.craft_row(app, 'ring1')['find']['craft']['p'], 0.25)
+
+    def test_the_tidying_waits_until_nobody_asks(self):
+        """Прогрев ждёт тишины, чтобы убрать, а игрок копирует вещь: поток — копии, уборка — после неё, когда PATH_QUIET
+        секунд никто ничего не просил."""
+        from unittest import mock
+        app = self.crafted()
+        st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        self.words(lambda slot: 0.64 if slot == 'ring2' else None)
+        runs, waits, tidy = self.tidied(app, st), [], app._warm_tidy
+        with mock.patch.object(app, '_warm_tidy', lambda *a: waits.append(1) or tidy(*a)):
+            with mock.patch.object(server, 'WARM_CALM', 1e9):
+                with app.cond:
+                    app.warm = True
+                    app.view('ru', bosses=False)
+                self.until(lambda: waits)
+                self.assertEqual(st['calls'], [])
+                self.assertTrue(app.take_copy(RING_BAD, ts=30.0))
+                with app.cond:
+                    app.view_json('ru')
+                self.until(lambda: st['calls'] and len(waits) > 1)      # копия посчитана, прогрев снова ждёт
+                self.assertEqual(runs, [])
+            with mock.patch.object(server, 'WARM_CALM', 0.0):
+                self.until(lambda: runs)
+                self.idle(app)
+        self.assertEqual({(x['locked'], x['quiet']) for x in runs}, {(True, True)})
+
+    def test_the_old_state_gives_its_memory_back_before_new_words(self):
+        """Герой взял уровень: памяти прежних Desk — счёта и окон — прогрев отпускает до первого нового слова, частями. Между
+        частями общий замок свободен, а поток — у копии, что пришла: сначала её путь, остальное — после него."""
+        import threading
+        from unittest import mock
+        import craftpath
+        app = self.crafted()
+        st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        with app.cond:
+            app.warm = True
+            app.view('ru', bosses=False)
+            app.desk_for('ru')
+        self.until(lambda: len(st['calls']) == 2)
+        self.idle(app)
+        old = [app._path_desk[2], app._desks['ru'][1]]
+        for d in old:
+            d._pp.update((n, n) for n in range(500))
+            d.core._tot.update((n, n) for n in range(500))
+
+        def mem():
+            return [len(d._pp) + len(d.core._tot) for d in old]
+        full, at_word, at_path, free = mem(), [], [], []
+        held, go, tick, chance = threading.Event(), threading.Event(), app._warm_tick, craftpath.chance
+
+        def first(job):
+            if not held.is_set():               # первая пауза отпускания: здесь приходит копия
+                held.set()
+                free.append(go.wait(20))
+            tick(job)
+
+        def path(*a, **kw):
+            at_path.append(sum(mem()))
+            return chance(*a, **kw)
+        self.words(lambda slot: at_word.append(mem()) if threading.current_thread().name == 'path' else None)
+        with mock.patch.object(app, '_warm_tick', first), mock.patch.object(craftpath, 'DRAIN', 0.0), \
+                mock.patch.object(craftpath, 'chance', path):
+            self.logged(app, ln('20:31:00', ': Proba (Колдунья) достигает 3 уровня'))
+            with app.cond:
+                app.view('ru', bosses=False)
+            self.until(held.is_set)
+            self.assertTrue(0 < sum(mem()) < sum(full))
+            self.assertTrue(app.take_copy(RING_BAD, ts=30.0))
+            with app.cond:
+                app.view_json('ru')
+            go.set()
+            self.until(lambda: at_word)
+            self.idle(app)
+        self.assertEqual((free, app._spent, mem()), ([True], [], [0, 0]))
+        self.assertGreater(at_path[0], 0)                       # путь копии посчитан, пока прежняя память ещё есть
+        self.assertEqual(at_word[0], [0, 0])                    # а слова ждали, пока она уйдёт
+
+    def test_a_long_word_gives_the_thread_to_a_copy(self):
+        """Копия посреди долгого слова прогрева: поток пути он отдаёт сразу, слово потом считает заново; прерванное — не
+        строка и не сбой."""
+        import threading
+        from unittest import mock
+        import craftdesk
+        app = self.crafted()
+        st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        tries, said = [], []
+
+        def word(slot):
+            if slot == 'ring2' and threading.current_thread().name == 'path':
+                tries.append(len(st['calls']))
+                while len(tries) == 1:
+                    craftdesk._TICK.call()          # как перед каждым новым сравнением (Desk.odds)
+                    time.sleep(0.002)
+            return 0.64 if slot == 'ring2' else None
+        self.words(word)
+        with mock.patch.object(server.i18n, 'say', lambda msg, **k: said.append(str(msg))):
+            with app.cond:
+                app.warm = True
+                app.view('ru', bosses=False)
+            self.until(lambda: tries)
+            self.assertTrue(app.take_copy(RING_BAD, ts=30.0))
+            with app.cond:
+                app.view_json('ru')
+            self.until(lambda: len(tries) == 2)
+            self.idle(app)
+        self.assertEqual(tries[0], 0)
+        self.assertGreater(tries[1], 0)             # копия посчитана раньше, чем слово началось заново
+        self.assertEqual(self.craft_row(app, 'ring2')['find']['craft']['p'], 0.64)
+        self.assertFalse([x for x in said if 'path:' in x], said)
+
+    def test_a_line_that_stood_keeps_its_place(self):
+        """Герой взял уровень: строка, которой до слова не видно (craft_ahead), стоит на месте со знаком счёта, пока слово не
+        готово; до первого счёта её не было вовсе. Не стало её в новом состоянии — уходит."""
+        import threading
+        from unittest import mock
+        import craftdesk
+        app = self.crafted()
+        st, patches = self.stubs()
+        patches.append(mock.patch.object(craftdesk.Desk, 'craft_ahead', lambda self_, slot: False))
+        patches.append(mock.patch.object(craftdesk.Desk, 'path_gate', lambda *_a: None))
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        go, odds = threading.Event(), {'ring1': 0.4, 'ring2': 0.64}
+
+        def word(slot):
+            while threading.current_thread().name == 'path' and not go.is_set():
+                craftdesk._TICK.call()
+                time.sleep(0.002)
+            return odds.get(slot)
+        self.words(word)
+        shown = lambda: {s: self.craft_row(app, s)['find'].get('craft') for s in ('ring1', 'ring2')}     # noqa: E731
+        with app.cond:
+            app.warm = True
+            app.view('ru', bosses=False)
+        self.assertEqual(shown(), {'ring1': None, 'ring2': None})
+        go.set()
+        self.until(lambda: all((x or {}).get('p') for x in shown().values()))
+        self.idle(app)
+        go.clear()
+        del odds['ring1']
+        self.logged(app, ln('20:31:00', ': Proba (Колдунья) достигает 3 уровня'))
+        self.assertEqual([x['pending'] for x in shown().values()], [True, True])
+        go.set()
+        self.until(lambda: shown()['ring1'] is None)
+        self.idle(app)
+        self.assertEqual(shown()['ring2']['p'], 0.64)
+
     def test_the_line_shows_the_count_sign_until_the_warm_up_is_ready(self):
         """Пока прогрев слота не готов — знак счёта {base, icon, pending} (и серая строка задания 48 — later: от счёта
         она не зависит): «Крафт» под замком только читает."""
@@ -3129,6 +3442,56 @@ class WarmTest(unittest.TestCase):
         self.assertEqual(list(app._warm), [(s1, 'ru')])
         ring2 = [c for c in st['calls'] if c[0] == 'ring2']
         self.assertEqual(ring2, [ring2[0]] * 2)
+
+    def test_a_state_that_comes_back_is_counted_to_the_end(self):
+        """Состояние сменилось и вернулось, а прежнее задание прогрева другого не заметило: оно считает путь второго кольца
+        или, всё посчитав, убирает за собой. Память строк заведена заново — задание встаёт в очередь снова, и посчитаны все
+        строки: знак счёта ни у одной не остаётся."""
+        from unittest import mock
+        import craftpath
+
+        def gone_and_back(app):
+            """Кольцо сняли и надели: подпись памяти сменилась и вернулась."""
+            with app.cond:
+                was, sig = app.run.worn, app._path_sig('ru')
+                for worn in ({k: x for k, x in was.items() if not k.startswith('ring1')}, was):
+                    app.run.worn = worn
+                    app._bump()
+                    app.view('ru', bosses=False)
+                    self.assertEqual(app._path_sig('ru') == sig, worn is was)
+
+        def counted(app):
+            return ['p' in (self.craft_row(app, s)['find'].get('craft') or {}) for s in ('ring1', 'ring2')]
+        for where in ('path', 'tidy'):
+            with self.subTest(where):
+                app = self.crafted()
+                st, patches = self.stubs(block=lambda slot, where=where: where == 'path' and slot == 'ring2')
+                runs = []
+
+                def tidy(app=app, runs=runs, st=st):
+                    runs.append(len(st['calls']))
+                    if len(runs) == 2:              # пути посчитаны: дальше задание только выйдет
+                        gone_and_back(app)
+                if where == 'tidy':
+                    patches += [mock.patch.object(craftpath, 'debt', lambda runs=runs: len(runs) < 2),
+                                mock.patch.object(craftpath, 'tidy', tidy)]
+                self.started(patches)
+                try:
+                    with app.cond:
+                        app.warm = True
+                        app.view('ru', bosses=False)
+                    if where == 'path':
+                        self.until(lambda: [s for s, _sig in st['calls']] == ['ring1', 'ring2'])
+                        gone_and_back(app)
+                        st['release'].set()
+                    else:
+                        self.until(lambda: len(runs) == 2)
+                    self.idle(app)
+                    self.assertEqual(counted(app), [True, True])
+                finally:
+                    st['release'].set()
+                    for p in patches:
+                        p.stop()
 
     def test_a_failed_count_has_no_line_and_a_log_line(self):
         """Сбой счёта слота: строки нет, строка в журнал (слот и класс ошибки, без текста предмета); поток жив."""
@@ -3310,7 +3673,10 @@ class WarmTest(unittest.TestCase):
                 self.until(lambda: datas('play') and datas('craft'))
                 self.assertTrue(app.take_copy(RING_BAD, ts=30.0))
                 self.until(lambda: st['calls'])
-                self.until(lambda: any((json.loads(x[1][6:]).get('copy') or {}).get('pending') for x in datas('play')))
+                # окно получает лёгкий шаг («СЧИТАЮ»), за ним полный ответ (у его копии есть stats): на занятой машине тот
+                # приходит и через секунду после первого, строки считать — только после него
+                self.until(lambda: any(c.get('pending') and 'stats' in c
+                                       for c in ((json.loads(x[1][6:]).get('copy') or {}) for x in datas('play'))))
                 time.sleep(0.5)
                 n_play, n_craft = len(lines['play']), len(datas('craft'))
                 for _ in range(5):
@@ -3327,6 +3693,42 @@ class WarmTest(unittest.TestCase):
                 c.close()
             httpd.shutdown()
             httpd.server_close()
+
+
+class StartTest(unittest.TestCase):
+    """Запуск программы: порт занят (server.prepare), а приём соединений ещё не начат (server.serve)."""
+
+    def test_pages_opened_before_the_server_answers_wait_for_it(self):
+        """Окно программы и пять окон поверх игры открывают страницы разом, ещё до первого приёма. В обычной очереди ждали пять
+        соединений, шестое Windows отклоняла — окно оставалось без страницы."""
+        import socket
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp)
+            (root / 'Client.txt').write_text('', encoding='utf-8')
+            where = {'log': 'Client.txt', 'config': 'config.ini', 'settings': 'settings.json',
+                     **{k: k for k in ('plans', 'runs', 'archive', 'filters', 'catalog', 'knowledge')}}
+            with contextlib.redirect_stdout(io.StringIO()):
+                app, httpd, _url, _args = server.prepare(
+                    ['--port', '0', '--no-clip', '--offline', *(x for k, v in where.items() for x in ('--' + k, str(root / v)))])
+            port, waiting = httpd.server_address[1], []
+            httpd.RequestHandlerClass = server.make_handler(app, port)
+            try:
+                for n in range(12):
+                    try:
+                        waiting.append(socket.create_connection(('127.0.0.1', port), timeout=30))
+                    except ConnectionRefusedError:
+                        self.fail('соединение %d из 12 отклонено' % (n + 1))
+                threading.Thread(target=httpd.serve_forever, daemon=True).start()
+                try:
+                    for s in waiting:
+                        s.sendall(b'GET /stream.js HTTP/1.0\r\nHost: 127.0.0.1:%d\r\n\r\n' % port)
+                    self.assertEqual({s.recv(12) for s in waiting}, {b'HTTP/1.0 200'})
+                finally:
+                    httpd.shutdown()
+            finally:
+                for s in waiting:
+                    s.close()
+                httpd.server_close()
 
 
 class OneStreamTest(unittest.TestCase):

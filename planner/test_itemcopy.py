@@ -403,6 +403,40 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(core.norm_plan(bad)[1], ['Слот «ring2»: classes — список классов предметов, как их пишет игра'])
 
 
+class ForgeAnswerTest(unittest.TestCase):
+    """Ответ окна о базе, из которой рунами куют базу плана (forge_answers): продать её окно не советует."""
+    WORDS = 'база для рунной ковки'
+
+    def said(self, kind, why, worn=None, **base):
+        row = {'key': 'body/', 'base': dict({'forge': self.WORDS, 'forgeFrom': ['Full Plate']}, **base), 'answer': {'kind': kind, 'why': why, 'odds': 0.2}}
+        itemcopy.forge_answers({'rows': [row, {'key': 'x', 'base': None, 'answer': None}]}, {'body/': {'item': worn}} if worn else {})
+        self.assertEqual(row['answer']['odds'], 0.2)
+        return row['answer']['kind'], row['answer']['why']
+
+    def test_words(self):
+        for kind, why, want in (
+                ('sell', 'не лучше надетого · шанс синими сферами 1,2%', ('keep', self.WORDS + ' · не лучше надетого')),
+                ('sell', 'не лучше надетого — ни сейчас, ни с сущностью', ('keep', self.WORDS + ' · не лучше надетого')),
+                ('sell', 'на этом слоте ничего не ищем', ('keep', self.WORDS)),
+                ('keep', 'лучше надетого · надеть пока нельзя', ('keep', self.WORDS + ' · лучше надетого · надеть пока нельзя')),
+                ('wear', 'слот пуст', ('wear', self.WORDS + ' · слот пуст')),
+                ('try', 'сейчас не лучше надетого', ('try', self.WORDS + ' · сейчас не лучше надетого')),
+                ('keep', None, ('keep', self.WORDS)),       # причины нет — сказано хоть, кто этот предмет
+                # надетый — блок о надетом, рука «нельзя», сравнить не с чем: ответ не о находке
+                ('worn', None, ('worn', None)), ('no', 'правило рук', ('no', 'правило рук')), ('unknown', None, ('unknown', None))):
+            self.assertEqual(self.said(kind, why), want)
+            self.assertEqual(self.said(kind, why, forge=None), (kind, why))         # обычная находка — ответ прежний
+
+    def test_the_worn_one_is_forged(self):
+        """Надетое само на такой базе: куют его, а вторая не лучше его не нужна — «ПРОДАТЬ» остаётся. Уникальное, осквернённое и
+        другую базу не куют — нужна находка."""
+        sell = ('sell', 'не лучше надетого')
+        for worn, want in (({'base_en': 'Full Plate', 'rarity': 'rare'}, sell), ({'base_en': 'Full Plate', 'rarity': 'rare', 'corrupted': True}, None),
+                           ({'base_en': 'Full Plate', 'rarity': 'unique'}, None), ({'base_en': 'Plate Vest', 'rarity': 'rare'}, None)):
+            self.assertEqual(self.said(*sell, worn=worn), want or ('keep', self.WORDS + ' · не лучше надетого'), worn)
+            self.assertEqual(self.said('wear', 'лучше надетого', worn=worn), ('wear', self.WORDS + ' · лучше надетого'))
+
+
 # --- каталог данных игры: вещь из буфера на идентификаторах игры ------------------------------------
 
 def fam(kind, gen, stat, fmt, tiers_, lines=None):

@@ -154,6 +154,17 @@ class SetsTest(CardCase):
         self.assertEqual(rows[-1]['shape'], life['shape'])
         self.assertEqual([r for r in rows if r['busy']], [life])
 
+    def test_busy_line_in_the_language_of_the_page(self):
+        """Строка занятой группы — на языке страницы: копию русского клиента английская страница показывает строкой игры по-английски."""
+        def busy(lang):
+            block = modsref.block(self.cat, self.helmet(), lang)
+            return {s: [r['busy'] for r in rows_of(block, s) if r['busy']] for s in craftplan.SIDES}
+        ru, en, ja = busy('ru'), busy('en'), busy('ja')
+        self.assertEqual((ru['P'], en['P']), (['+45 к максимуму здоровья'], ['+45 to maximum Life']))
+        self.assertEqual([len(x['S']) for x in (ru, en, ja)], [3] * 3)
+        for lang, got in (('en', en), ('ja', ja)):
+            self.assertFalse(re.search('[А-яЁё]', ' '.join(got['P'] + got['S'])), lang)
+
     def test_item_level_splits_now_and_higher(self):
         """Ступени не выше уровня предмета — «что выпадет» (лучшее первым), выше — «выше» с уровнем; свойство без единой
         ступени по уровню — недоступное, после доступных."""

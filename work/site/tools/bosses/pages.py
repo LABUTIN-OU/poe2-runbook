@@ -17,7 +17,9 @@ calc.py), слова раздела и ручной слой на языках �
 над ней); «Другие приёмы» — такая же сетка. Карточка сверху вниз: рамка с петлёй, полоса времени, строка стоек (только
 у связки с петлями), имя, строка типа урона и перезарядки, числа с подписью, полоса защит «уклонение · блок · кувырок»,
 «✓ …» — что спасает, если это не защита, «Что слышно», пояснение. Места фактов в карточке постоянные: строки сетки общие
-у карточек одного ряда (CSS subgrid), длинное имя не сдвигает числа соседей.
+у карточек одного ряда (CSS subgrid), длинное имя не сдвигает числа соседей. Удар из кусков: число — самого больного герою
+страницы из тех, что читаются одинаково; кусок другого вида, который герою с 75% сопротивления больнее показанного, — ещё
+строка в месте чисел: свои значки типа и под ними свои числа (lines).
 
 Петли ударов — набор work/bestiary/boss-clips/<версия>/ (договор work/bestiary/boss-clips/CONTRACT.md). В раздел его
 кладёт `pages.py <проект> --take-clips [<папка набора>]`: `src/bosses/clips/bundles.json` (связки всех страниц — строка
@@ -30,11 +32,18 @@ Content-Security-Policy (поле csp страницы; build_site.py допис
 Всё видно без скрипта: карточки и числа худшего уровня — в HTML страницы; числа других уровней — в атрибутах
 data-v («|» между уровнями), их показывает переключатель. Числа и порядок по алфавиту — по правилам языка страницы.
 
-Картинки боссов (из моделей игры) — `src/bosses/pics/` (делает pics.py из общего набора снимков): в рамке страницы
-босса, в строке списка боссов, перед именем босса в строках «Карт» и в строке «Версии»; alt — имя босса на языке
-страницы. Нет картинки — в рамке «Кадра пока нет», у строки списка и у имени в строке «Карт» — пустая рамка на
-месте картинки. Пока в pics/ ничего нет, страницы и boss.css — прежние байт в байт (стили картинок, pics.css, дописываются к
-boss.css только вместе с картинками)."""
+Список боссов и страница «Карты» — карточками (второй макет, слово автора 2026-12-25 «Да, делаем»; что не так было с первым
+и почему — work/bestiary/boss-list-cards-mock/README.md). Правило карточки удара: у каждого факта одно постоянное место и
+свой вид — значок, цвет или рисунок, а не серая строка; строки у карточек одного ряда общие (subgrid). Карточка босса
+(boss_card): рамка с картинкой на подсветке его стихии, имя, где он; урон и сильнейший удар, сопротивления и уровень.
+Карточка карты (map_card) — те же места, а вместо сопротивлений и уровня — биомы рисунками игры, название подсказкой
+(biome_icon); так же в строке «Биомы» страницы босса. Слово под рисунком — только в отборе над картами (biome_tile). Рисунок
+биома — везде ссылка на его карты и их боссов. Для какого героя посчитан сильнейший удар — строкой «Герой» у заголовка раздела.
+
+Картинки боссов (из моделей игры) — `src/bosses/pics/` (делает pics.py из общего набора снимков): в рамке страницы босса и в
+рамке карточки (360), перед именем в строке «Версии» (112); alt — имя босса на языке страницы. Нет картинки — в рамке «Кадра
+пока нет», в строке «Версии» — пустая рамка на месте картинки. Пока в pics/ ничего нет, стилей картинок (pics.css) в boss.css
+нет: они дописываются к нему только вместе с картинками. Рисунки биомов — `src/bosses/biomes/` (делает biome_pics.py)."""
 import html as htmllib
 import json
 import re
@@ -45,10 +54,14 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 # разделы списка по порядку — те же, что у calc.py; у расчёта версии — только его разделы (в 0.5 — акты 1–4 и
-# интерлюдии, в 1.0 — акты 1–6)
-SECTIONS = ('act1', 'act2', 'act3', 'act4', 'act5', 'act6', 'interludes', 'pinnacle', 'maps')
+# интерлюдии, в 1.0 — акты 1–6, испытания, храм)
+SECTIONS = ('act1', 'act2', 'act3', 'act4', 'act5', 'act6', 'interludes', 'trials', 'temple', 'pinnacle', 'maps', 'content')
 TYPES = ('physical', 'fire', 'cold', 'lightning', 'chaos')
-END = ('pinnacle', 'maps')      # конец игры: числа — для сопротивлений 75%; кампания и интерлюдии — для 0%
+# сопротивления героя в числах: 75% в конце игры, 0% до него. Конец игры — разделы END; у босса, чей уровень задаёт ключ
+# испытания или герой (kind range), — уровни карт, с MAPS_FROM (T1)
+END = ('pinnacle', 'maps', 'content')
+MAPS_FROM = 65
+MORE_BY = 1.1           # вторая строка чисел — когда её куски больнее первой больше чем на десятую (lines)
 ASSETS = ('boss.css', 'boss.js', 'bosses.js', 'maps.js')
 # числа по правилам языка (CLDR): разделитель разрядов, десятичный знак; в испанском четырёхзначные не делятся
 GROUP = {'en': ',', 'ru': ' ', 'de': '.', 'es': '.', 'fr': ' ', 'ja': ',', 'ko': ',', 'pt': '.', 'th': ',', 'tr': '.'}
@@ -80,6 +93,10 @@ SLASH = '<path class="x" fill="none" stroke="currentColor" stroke-width="1.8" st
 CHECK = '<path %s d="M3 8.6 6.4 12 13 4.4"/>' % _S
 STOPWATCH = '<circle %s cx="8" cy="9.3" r="5.2"/><path %s d="M6.3 1.6h3.4M8 1.6v2.5M8 9.3V6.6M12.2 4.7l1.1-1.1"/>' % (_S, _S)
 REPEAT = '<path %s d="M3 7.2A5 5 0 0 1 12.4 5M13 8.8A5 5 0 0 1 3.6 11M12.6 2.4v2.8H9.8M3.4 13.6v-2.8h2.8"/>' % _S
+ELEMENT = .15                    # доля урона, с которой стихия босса видна в рамке его карточки
+PIN = '<path %s d="M8 14.3S3.3 9.7 3.3 6.4a4.7 4.7 0 0 1 9.4 0C12.7 9.7 8 14.3 8 14.3z"/><circle %s cx="8" cy="6.4" r="1.6"/>' % (_S, _S)
+SKULL = ('<path %s d="M8 1.9C4.7 1.9 2.6 4 2.6 6.8c0 1.8.8 3 2 3.8v2c0 .6.4 1 1 1h4.8c.6 0 1-.4 1-1v-2c1.2-.8 2-2 2-3.8 0-2.8-2.1-4.9-5.4-4.9zM6.9 '
+         '13.4v-1.5M9.1 13.4v-1.5"/><circle %s cx="5.9" cy="7.2" r="1.2"/><circle %s cx="10.1" cy="7.2" r="1.2"/>') % (_S, _F, _F)
 SOUND = '<path %s d="M2 6h2.6L8.4 3v10L4.6 10H2zM11 5.6c1 .9 1 3.9 0 4.8M12.9 3.8c2 1.8 2 6.6 0 8.4"/>' % _S
 # ответ защиты в расчёте ('def' удара: calc.py, defences) → вид значка и слово состояния: спасает — горит, не работает —
 # зачёркнут, в данных игры не найдено — имя с вопросом. Нет ни одного ответа (и у урона во времени) — полосы нет
@@ -108,6 +125,16 @@ def secs(x):
 
 def cap(text):
     return text[:1].upper() + text[1:]
+
+
+def type_order(types):
+    """Типы урона по доле в ударе: больший — первым."""
+    return tuple(sorted(types, key=lambda t: -types[t][1]))
+
+
+def face(e):
+    """Как кусок удара читается на карточке: чем бьёт и значки типов урона по порядку."""
+    return e['how'], type_order(e['types'])
 
 
 def fmt_int(n, code):
@@ -186,6 +213,14 @@ class Section:
         if any('avoid' in a and 'def' not in a for b in self.bosses.values() for a in b['attacks'] + b['others']):
             raise SystemExit('calc-%s.json is of the old form, without the answers of the three defences: run calc.py '
                              'once more' % version)
+        # зона и её двойник для задания (первый Симулякр — Delirium_Act1Town_Quest) — одно место: страница называет его
+        # один раз. Карты сводит сама строка мест (boss_map_links): там зона — ссылка на строку «Карт»
+        for b in self.bosses.values():
+            if b['section'] != 'maps':
+                one = {}
+                for p in b['places']:
+                    one.setdefault(json.dumps([p['name'], p.get('levels')], sort_keys=True), p)
+                b['places'] = list(one.values())
         self.game = '.'.join(version.split('.')[:3])            # «игра 0.5.5» — из версии данных
         self.crit = 1 + self.head.get('critBonus', 30) / 100.0
         self.general = general
@@ -223,7 +258,7 @@ class Section:
 
     # --- картинки боссов -------------------------------------------------------------------------------------------
     def has_pics(self):
-        """Есть ли у раздела картинки (тогда у каждого имени в строках «Карт» — место картинки)."""
+        """Есть ли у раздела картинки (тогда у каждого имени в строке «Версии» — место картинки)."""
         if not hasattr(self, '_has_pics'):
             self._has_pics = any(self.pics_of(s) for s in self.bosses)
         return self._has_pics
@@ -248,14 +283,15 @@ class Section:
             for n, p in zip(names, b['name']['parts']))
 
     def pic_files(self):
-        """{путь в assets: байты}: картинки, что стоят на страницах — 360 у боссов со страницей, 112 у всех."""
+        """{путь в assets: байты}: картинки боссов обоих размеров и рисунки биомов."""
         out = {}
         for slug, b in self.bosses.items():
             for size in ('360', '112'):
-                if size == '360' and not b['page']:
-                    continue
                 for n in self.pics_of(slug, size):
                     out['assets/boss/%s/%s.webp' % (size, n)] = (self.pics_dir / size / (n + '.webp')).read_bytes()
+        if self.maps:
+            for p in sorted((self.src / 'biomes').glob('*.webp')):
+                out['assets/boss/biome/%s' % p.name] = p.read_bytes()
         return out
 
     # --- чего языку не хватает --------------------------------------------------------------------------------------
@@ -359,8 +395,8 @@ class Section:
         return self.boss_name('en', b)
 
     # --- числа ------------------------------------------------------------------------------------------------------
-    def res(self, b):
-        return 75 if b['section'] in END else 0
+    def res(self, b, level):
+        return 75 if b['section'] in END or b['levels']['kind'] == 'range' and level >= MAPS_FROM else 0
 
     def taken(self, types, res, k=1.0):
         return sum(hi * k * (1 if t == 'physical' else 1 - res / 100.0) for t, (lo, hi) in types.items())
@@ -391,6 +427,49 @@ class Section:
             return {'rows': [('r_combo', one), ('r_crit', crit)], 'score': one, 'top': one, 'unit': 'u_combo'}
         return {'rows': [('r_hit', one), ('r_crit', crit)], 'score': one, 'top': one, 'unit': None}
 
+    # --- второй кусок удара -----------------------------------------------------------------------------------------
+    @staticmethod
+    def piece(e, who):
+        """Число уровня e у куска who — (умение, чем бьёт); None — число самого уровня. Записанный кусок есть на каждом
+        уровне (calc.py): первым числом или за ним, в more."""
+        if who is None or (e.get('from'), e['how']) == who:
+            return e
+        return next(p for p in e['more'] if (p['from'], p['how']) == who)
+
+    def strongest(self, a, e, line, res, code):
+        """Самый больной герою с сопротивлением res кусок строки line на уровне e — его danger(); поровну — первый. line —
+        [(кусок, свой ли)]: серия и комбинация ручного слоя — о числе самого удара (свой), а не о куске рядом с ним."""
+        return max((self.danger(a if own else {}, self.piece(e, who), res, code) for who, own in line),
+                   key=lambda d: d['score'])
+
+    def lines(self, a, b, levels, code):
+        """Строки чисел карточки — одна или две; строка — куски, которые на худшем уровне читаются одинаково (face), а число
+        её на каждом уровне — самого больного из них (strongest). Первая — та, где число худшего уровня. Вторая — другого
+        вида, если она хоть на одном уровне больнее первой больше чем на десятую герою с 75% сопротивления или герою
+        страницы: по мере порядка карточек (danger: земля — за 3 с, луч — за 6 попаданий) или самим числом (попадание рядом
+        с уроном в секунду). Таких видов несколько — тот, рядом с которым прочие прибавляют меньше всего. Вторая не нужна —
+        в строке и число самого уровня (None): на лёгком уровне больше бывает кусок с другими значками."""
+        at = [a['levels'][L] for L in levels]
+        fights = [(e, res) for e, L in zip(at, levels) for res in {75, self.res(b, int(L))}]
+        rows = {}
+        for i, p in enumerate([at[-1]] + at[-1].get('more', [])):
+            rows.setdefault(face(p), []).append(((p.get('from'), p['how']) if at[-1].get('more') else None, not i))
+        first, *rest = rows.values()
+
+        def over(line, *told):
+            """Во сколько раз строка line больнее строк told — на том уровне и по той мере, где больше всего."""
+            out = 0
+            for e, res in fights:
+                d, have = self.strongest(a, e, line, res, code), [self.strongest(a, e, x, res, code) for x in told]
+                out = max([out] + [d[k] / max(h[k] for h in have) for k in ('score', 'top')])
+            return out
+        worse = [x for x in rest if over(x, first) > MORE_BY]
+        if not worse:
+            return [[(None, True)] + first]
+        left = lambda x: round(max([1] + [over(y, first, x) for y in rest if y is not x]), 2)
+        pain = lambda x, res: self.strongest(a, at[-1], x, res, code)['score']
+        return [first, min(worse, key=lambda x: (left(x), -pain(x, 75), -pain(x, 0)))]
+
     # --- уровни -----------------------------------------------------------------------------------------------------
     def variants(self, code, slug, b):
         """[(уровень, подпись кнопки)] — по порядку; худший — последний (кнопка уровня горит на нём сразу)."""
@@ -398,6 +477,8 @@ class Section:
         kind, levels = lv['kind'], lv['list']
         if kind == 'tier':
             return [(L, '<b>T%d</b>' % t) for L, t in zip(levels, lv['tiers'])]
+        if kind == 'range' and len(levels) > 1:
+            return [(L, '<b>%d</b>' % L) for L in levels]
         if len(b['places']) > 1:
             return [(L, '<b>%d</b> — %s' % (L, esc(p['name'][code]))) for p in b['places'] for L in p['levels']]
         if kind == 'pair':
@@ -419,30 +500,26 @@ class Section:
             out += [self.maps_page(lang, bm) for bm in self.maps['biomes']]
         return out
 
-    def places_line(self, code, b, row=True):
+    def places_line(self, code, b):
+        """Где босс — строкой под его именем: зоны акта или арена с уровнем; у босса карт — его карты."""
         if b['section'] == 'maps':
-            names = self.w(code, 'list_sep').join(p['name'][code] for p in b['places'])
-            return [self.w(code, 'row_maps' if row else 'meta_maps', places=names)]
+            # одна карта в данных бывает несколько раз (башня Предтеч — по разу на биом): имя пишется один раз
+            names = self.w(code, 'list_sep').join(dict.fromkeys(p['name'][code] for p in b['places']))
+            return [self.w(code, 'meta_maps', places=names)]
         out = []
         for p in b['places']:
             lv = p.get('levels') or []
             level = '%d–%d' % (min(lv), max(lv)) if len(set(lv)) > 1 else (str(lv[0]) if lv else '')
             name = p['name'][code]
-            if row:
-                out.append(self.w(code, 'row_level', place=name, level=level))
-            elif b['section'] == 'pinnacle':
+            if b['section'] == 'pinnacle':
                 out.append(self.w(code, 'meta_arena', place=self.q(code, name), level=level))
             else:
                 out.append(self.w(code, 'meta_zone', place=name, level=level))
         return out
 
     # --- карты и биомы ---------------------------------------------------------------------------------------------
-    def biome_names(self, code, ids):
-        """Названия биомов для строки «А, Б, В»: название из двух слов («Город эзомитов») не рвётся между строками."""
-        return [self.biome_by_id[i]['name'][code].replace(' ', '\u00a0') for i in ids if i in self.biome_by_id]
-
     def boss_map_links(self, code, b):
-        """«Кораллы», «Горный хребет»… — ссылки на строки страницы «Карты», по одной на строку; места босса, которых на
+        """«Кораллы», «Горный хребет»… — ссылки на карточки страницы «Карты», по одной на карту; места босса, которых на
         странице нет, — просто названием. Две карты, названные клиентом на этом языке одинаково («Пустошь» 1.0.1),
         — одно слово: босс у них один, а повтор в строке читается как ошибка."""
         out, seen = [], set()
@@ -471,62 +548,84 @@ class Section:
         elif not ids:
             value = esc(self.w(code, 'bio_none'))
         else:
-            value = esc(self.w(code, 'list_sep').join(self.biome_names(code, ids)))
+            value = '<span class="bios">%s</span>' % ''.join(self.biome_icon(code, bm, '../maps/%s/' % bm['slug'])
+                                                             for bm in map(self.biome_by_id.get, ids))
         return self.row(code, 'r_biomes', value)
 
-    def map_row(self, code, r, up):
-        """Строка страницы «Карты»: карта (и её английское название), босс(ы) ссылками — каждый своей строкой, биомы."""
+    def map_card(self, code, r, up, here=None):
+        """Карточка страницы «Карты» — места карточки босса: рамка с боссом (боссов два — обе фигуры), карта, кто на ней,
+        урон и сильнейший удар, а вместо сопротивлений и уровня — биомы карты рисунками. Босс один — вся карточка ведёт на
+        его страницу: ссылка с его имени накрывает её (.all в boss.css); два — своя ссылка у каждой фигуры и у каждого
+        имени, числа — по всем боссам карты. Биом поверх карточки — ссылка на его карты; here — биом открытой страницы: его
+        карты уже здесь, поэтому его рисунок ведёт туда же, куда вся карточка."""
         name = r['name'][code]
-        cell = '<span class="map-name">%s</span>' % esc(name)
-        if code != 'en' and name != r['name']['en']:
-            # английское название — только если клиент языка пишет карту по-своему (у тайского многие — по-английски)
-            cell += '<span class="map-en" lang="en">%s</span>' % esc(r['name']['en'])
-        if r['kind'] == 'unique':
-            cell += '<span class="map-tag">%s</span>' % esc(self.maps['unique'][code])
-        bosses, search = [], []
-        # картинка босса — прямо перед именем, внутри ссылки (как в программе); имя переносится в своей колонке. Когда
-        # у раздела есть картинки, место картинки есть у каждого имени: у босса без картинки — пустая рамка, как пустая
-        # миниатюра списка боссов (пробел виден, имена колонки — в одну линию)
-        empty = '<span class="bp none" aria-hidden="true"></span>' if self.has_pics() else ''
+        paged = [x for x in r['bosses'] if 'slug' in x]
+        one = len(paged) == 1 and len(r['bosses']) == 1
+        figures, names, search, met = [], [], [], []
         for x in r['bosses']:
-            if 'slug' in x:
-                ob = self.bosses[x['slug']]
-                bn = self.boss_name(code, ob)
-                pic = self.pic(code, x['slug'], ob, '112', 40, 'bp') or empty
-                if pic:
-                    bosses.append('<a class="map-boss pic" href="%s%s/">%s<span class="bp-name">%s</span></a>' % (
-                        up, x['slug'], pic, esc(bn)))
-                else:
-                    bosses.append('<a class="map-boss" href="%s%s/">%s</a>' % (up, x['slug'], esc(bn)))
-                search += [bn, self.en_name(ob)]
-            elif empty:
-                bosses.append('<span class="map-boss off pic">%s<span class="bp-name">%s</span></span>' % (
-                    empty, esc(x['name'][code])))
-                search += [x['name'][code], x['name']['en']]
-            else:
-                bosses.append('<span class="map-boss off">%s</span>' % esc(x['name'][code]))
-                search += [x['name'][code], x['name']['en']]
-        if r['bosses'] and not any('slug' in x for x in r['bosses']):
-            bosses.append('<span class="map-note">%s</span>' % esc(self.w(code, 'nopage')))
-        if not r['bosses']:
-            bosses.append('<span class="map-note">%s</span>' % esc(self.w(code, 'noboss')))
+            # у босса без страницы адреса в строке карты нет, но картинка у него бывает — берётся по имени
+            slug = x.get('slug') or self.pageless().get(x['name']['en'])
+            ob = self.bosses.get(slug)
+            bn = self.boss_name(code, ob) if ob else x['name'][code]
+            search += [bn, self.en_name(ob) if ob else x['name']['en']]
+            href = '%s%s/' % (up, slug) if 'slug' in x else ''
+            pics = self.pic(code, slug, ob, '360', 180, 'bt') if ob else ''
+            for img in re.findall('<img [^>]*>', pics):
+                figures.append('<a href="%s" tabindex="-1">%s</a>' % (href, img) if href and not one else img)
+            names.append(self.where_line(SKULL, '<a class="bc-boss%s" href="%s">%s</a>' % (' all' if one else '', href, esc(bn))
+                                         if href else esc(bn)))
+            if ob:
+                met.append(self.blows(slug, ob))
+        # фигур нет: босса карты нет в данных игры — это и написано в рамке; босс есть, а картинки нет — «Кадра пока нет»
+        order, top, kinds, els = self.merge(met)
+        tag = '<span class="bc-tag">%s</span>' % esc(self.maps['unique'][code]) if r['kind'] == 'unique' else ''
+        inner = '<span class="bc-pic%s">%s%s</span>' % (
+            {0: ' none', 1: '', 2: ' two'}.get(len(figures), ' three'),
+            ''.join(figures) or esc(self.w(code, 'shot_none' if r['bosses'] else 'noboss')), tag)
+        # английское название — только если клиент языка пишет карту по-своему (у тайского многие — по-английски)
+        inner += self.card_id(code, name, r['name']['en'] if name != r['name']['en'] else '')
+        inner += '<span class="bc-where">%s</span>' % ''.join(names)
+        alone = '%s%s/' % (up, paged[0]['slug']) if one else ''
+        inner += self.stats(code, [self.cell_types(code, order, alone), self.cell_top(code, top, kinds)]) if top else (
+            '<span class="bc-st"><span class="bc-note">%s</span></span>' % esc(self.w(code, 'nopage')) if r['bosses']
+            else '<span class="bc-st"></span>')
         if r['kind'] == 'offatlas':
-            bio = '<span class="map-note">%s</span>' % esc(self.w(code, 'bio_offatlas'))
+            bio = '<span class="bc-note">%s</span>' % esc(self.w(code, 'bio_offatlas'))
         elif r['biomes']:
-            bio = esc(self.w(code, 'list_sep').join(self.biome_names(code, r['biomes'])))
+            # клавиша Tab идёт по картам, а не по биомам каждой: те же ссылки — в отборе над картами
+            bio = ''.join(self.biome_icon(code, bm, alone if bm is here else '%smaps/%s/' % (up, bm['slug']), bm is here, tab=False)
+                          for bm in map(self.biome_by_id.get, r['biomes']))
         else:
-            bio = '<span class="map-note">%s</span>' % esc(self.w(code, 'nobiome'))
-        return ('<tr id="%s" data-name="%s" data-en="%s" data-boss="%s"><td class="c-map">%s</td>'
-                '<td class="c-boss">%s</td><td class="c-bio">%s</td></tr>' % (
-                    r['slug'], esc(name), esc(r['name']['en']), esc('|'.join(search)), cell, ''.join(bosses), bio))
+            bio = '<span class="bc-note">%s</span>' % esc(self.w(code, 'nobiome'))
+        inner += '<span class="bc-bios">%s</span>' % bio
+        data = 'id="%s" data-name="%s" data-en="%s" data-boss="%s"' % (
+            r['slug'], esc(name), esc(r['name']['en']), esc('|'.join(search)))
+        cls = 'bc map el-%s' % els[0] + (' fl-%s' % els[1] if len(els) == 2 and len(figures) == 2 else '')
+        return '<div class="%s%s" %s>%s</div>' % (cls, '' if paged else ' nopage', data, inner)
 
-    def map_table(self, code, rows, up, tid):
-        head = '<thead><tr><th scope="col" class="c-map">%s</th><th scope="col" class="c-boss">%s</th>' \
-               '<th scope="col" class="c-bio">%s</th></tr></thead>' % (
-                   esc(self.w(code, 'th_map')), esc(self.w(code, 'th_boss')), esc(self.w(code, 'th_biomes')))
+    def biome_tile(self, code, bm, href, extra=''):
+        """Отбор над картами: биом рисунком самой игры и словом под ним — ссылка на страницу биома."""
+        return '<a class="bio" href="%s"%s><img src="{{root}}assets/boss/biome/%s.webp" width="60" height="60" alt=""><span>%s</span></a>' % (
+            href, extra, bm['slug'], esc(bm['name'][code]))
+
+    def biome_icon(self, code, bm, href='', own=False, tab=True):
+        """Биом в карточке карты и на странице босса: только рисунок, название — подсказкой (автор 2026-12-25: «достаточно иконки
+        и тултипа при наведении»); href — ссылка на страницу биома («быстрого перехода нажать и увидеть всех боссов этого
+        биома»). own — биом открытой страницы: href тогда — куда ведёт вся карточка. tab=False — клавиша Tab его минует."""
+        name, tag = esc(bm['name'][code]), 'a' if href else 'span'
+        return ('<%s class="bio%s"%s%s title="%s"><img src="{{root}}assets/boss/biome/%s.webp" width="60" height="60" alt="%s" '
+                'loading="lazy"></%s>') % (tag, ' own' if own else '', ' href="%s"' % href if href else '',
+                                           ' tabindex="-1"' if href and not tab else '', name, bm['slug'], name, tag)
+
+    def pageless(self):
+        """{английское имя: адрес} боссов, у которых страницы нет."""
+        if not hasattr(self, '_pageless'):
+            self._pageless = {self.en_name(b): s for s, b in self.bosses.items() if not b['page']}
+        return self._pageless
+
+    def map_cards(self, code, rows, up, here=None):
         rows = sorted(rows, key=lambda r: (sort_key(r['name'][code], code), r['name']['en']))
-        return '<table class="map-table" id="%s">\n%s\n<tbody>\n%s\n</tbody>\n</table>' % (
-            tid, head, '\n'.join(self.map_row(code, r, up) for r in rows))
+        return '<div class="bc-grid">\n%s\n</div>' % '\n'.join(self.map_card(code, r, up, here) for r in rows)
 
     def maps_page(self, lang, bm):
         """Страница «Карты» (bm — None) или та же страница одного биома (свой адрес: ею делятся, её находит поиск)."""
@@ -534,17 +633,15 @@ class Section:
         up = '../../' if bm else '../'                       # отсюда до списка боссов
         rows = [r for r in self.maps['maps'] if r['kind'] != 'offatlas' and (bm is None or bm['id'] in r['biomes'])]
         off = [r for r in self.maps['maps'] if r['kind'] == 'offatlas'] if bm is None else []
-        n = len(rows) + len(off)                             # число под заголовком = числу строк страницы
+        n = len(rows) + len(off)                             # число под заголовком = числу карточек страницы
         count = self.w(code, 'mcount_' + plural(n, self.plural[code]), n=fmt_int(n, code), game=self.game)
         if bm:
             count = '%s · %s' % (bm['name'][code], count)
-        pills = ['<a class="ls-btn%s" href="%s"%s>%s</a>' % (
-            '' if bm else ' on', '../' if bm else './', '' if bm else ' aria-current="page"', esc(self.w(code, 'biome_all')))]
-        for x in self.maps['biomes']:
-            cur = bm is not None and x['id'] == bm['id']
-            href = ('../%s/' if bm else '%s/') % x['slug']
-            pills.append('<a class="ls-btn%s" href="%s"%s>%s</a>' % (
-                ' on' if cur else '', './' if cur else href, ' aria-current="page"' if cur else '', esc(x['name'][code])))
+        def tile(x, cur, href):
+            return self.biome_tile(code, x, './' if cur else href, ' aria-current="page"' if cur else '')
+        pills = [tile({'slug': 'all', 'name': {code: self.w(code, 'biome_all')}}, bm is None, '../')]
+        pills += [tile(x, bm is not None and x['id'] == bm['id'], ('../%s/' if bm else '%s/') % x['slug'])
+                  for x in self.maps['biomes']]
         body = ['<div class="wrap page boss maps">',
                 '<section class="boss-index-head">',
                 '<p class="eyebrow"><a href="%s">%s</a></p>' % (up, esc(self.w(code, 'bosses'))),
@@ -553,14 +650,14 @@ class Section:
                 % (esc(count), esc(self.w(code, 'mfound')), esc(count)),
                 '<input class="boss-search" id="q" type="search" placeholder="%s" aria-label="%s" autocomplete="off" hidden>'
                 % (esc(self.w(code, 'maps_search')), esc(self.w(code, 'maps_search'))),
-                '<nav class="level-switch biome-switch" aria-label="%s"><span class="ls-label">%s</span>%s</nav>'
-                % (esc(self.w(code, 'biome')), esc(self.w(code, 'biome')), ''.join(pills)),
+                '<nav class="biome-switch" aria-label="%s">%s</nav>' % (esc(self.w(code, 'biome')), ''.join(pills)),
+                '<div class="maps-for">%s%s</div>' % (self.lv_row(code, 'level', '<b>T16</b>'), self.hero_line(code, 75)),
                 '</section>',
-                '<section class="map-sec" id="list">', self.map_table(code, rows, up, 'maps'), '</section>']
+                '<section class="map-sec" id="list">', self.map_cards(code, rows, up, bm), '</section>']
         if off:
             body += ['<section class="map-sec" id="offatlas" aria-labelledby="offatlas-h">',
                      '<h2 id="offatlas-h">%s</h2>' % esc(self.w(code, 'offatlas_h')),
-                     self.map_table(code, off, up, 'maps-off'), '</section>']
+                     self.map_cards(code, off, up), '</section>']
         body += ['<p class="quiet found" id="none" hidden>%s</p>' % esc(self.w(code, 'none')), '</div>']
         if bm:
             biome = self.q(code, bm['name'][code])
@@ -580,26 +677,30 @@ class Section:
         form = plural(total, self.plural[code])
         toc, secs, more = [], [], []
         for sid in SECTIONS:
-            slugs = list(self.head_sections().get(sid, ()))
+            slugs = self.section_slugs(code, sid)
             if not slugs:
                 continue
             title = self.w(code, 'sec_act', n=sid[3:]) if sid.startswith('act') else self.w(code, 'sec_' + sid)
-            if sid == 'maps':
-                slugs.sort(key=lambda s: sort_key(self.boss_name(code, self.bosses[s]), code))
-            rows = [self.index_row(code, s, self.bosses[s]) for s in slugs]
+            cards = [self.boss_card(code, s, self.bosses[s]) for s in slugs]
             if sid == 'maps' and self.maps:
-                # боссы карт — на странице «Карты» (строка — карта); здесь их находит только поиск: строки — в <template>
+                # боссы карт — на странице «Карты» (карточка — карта); здесь их находит только поиск: карточки — в <template>
                 toc.append('<li><a href="maps/">%s</a></li>' % esc(title))
-                more = rows
+                more = cards
+                # на месте прежнего раздела — куда он переехал: разделы на странице идут в том же порядке, что и ссылки
+                link = '<a href="maps/">%s</a>' % esc(self.q(code, title))
+                tiles = ''.join(self.biome_tile(code, x, 'maps/%s/' % x['slug']) for x in self.maps['biomes'])
+                secs.append('<section class="boss-sec" id="maps">\n<h2>%s</h2>\n<p class="maps-moved">%s</p>\n'
+                            '<nav class="biome-switch" aria-label="%s">%s</nav>\n</section>' % (
+                                esc(title), esc(self.w(code, 'maps_moved', link='\x00')).replace('\x00', link),
+                                esc(self.w(code, 'biome')), tiles))
                 continue
             toc.append('<li><a href="#%s">%s</a></li>' % (sid, esc(title)))
-            secs.append('<section class="boss-sec" id="%s">\n<h2>%s</h2>\n<div class="boss-list">\n%s\n</div>\n</section>'
-                        % (sid, esc(title), '\n'.join(rows)))
+            res = {self.res(self.bosses[s], self.variants(code, s, self.bosses[s])[-1][0]) for s in slugs}
+            if len(res) != 1:
+                raise SystemExit('section %s: the hero of its numbers is not one and the same: %s' % (sid, sorted(res)))
+            secs.append('<section class="boss-sec" id="%s">\n<div class="sec-h"><h2>%s</h2>%s</div>\n<div class="bc-grid">\n%s\n</div>\n</section>'
+                        % (sid, esc(title), self.hero_line(code, res.pop()), '\n'.join(cards)))
         if more:
-            # на месте прежнего раздела — куда он переехал
-            link = '<a href="maps/">%s</a>' % esc(self.q(code, self.w(code, 'sec_maps')))
-            secs.append('<section class="boss-sec" id="maps">\n<h2>%s</h2>\n<p class="maps-moved">%s</p>\n</section>' % (
-                esc(self.w(code, 'sec_maps')), esc(self.w(code, 'maps_moved', link='\x00')).replace('\x00', link)))
             secs.append('<template id="more">\n%s\n</template>' % '\n'.join(more))
         count = self.w(code, 'count_' + form, n=fmt_int(total, code), game=self.game)
         body = '\n'.join([
@@ -613,7 +714,9 @@ class Section:
             '<ul class="toc boss-toc" id="toc">%s</ul>' % ''.join(toc),
             '</section>',
             '<div id="sections">\n%s\n</div>' % '\n'.join(secs),
-            '<div class="boss-list found-list" id="results" hidden></div>',
+            '<div id="results" hidden>%s</div>' % ''.join(
+                '<div class="found-sec" data-res="%d" hidden>%s<div class="bc-grid"></div></div>' % (r, self.hero_line(code, r))
+                for r in (0, 75)),
             '<p class="quiet found" id="none" hidden>%s</p>' % esc(self.w(code, 'none')),
             '</div>'])
         return {'here': lang['dir'] + 'bosses/', 'page': 'bosses', 'alt': 'bosses/',
@@ -626,31 +729,140 @@ class Section:
             self._sections = {s['id']: list(s['bosses']) for s in self.head['sections']}
         return self._sections
 
-    def index_row(self, code, slug, b):
-        name = self.boss_name(code, b)
-        en = self.en_name(b)
-        places = self.places_line(code, b)
-        sub = ''
-        if code != 'en':
-            sub += '<span class="boss-en-s" lang="en">%s</span>' % esc(en)
-        if not b['page']:
-            sub += '<span class="boss-nopage">%s</span>' % esc(self.w(code, 'nopage'))
-        # миниатюра: картинка босса (у пары — обе) в той же рамке; нет картинки — рамка пустая, как была
-        pic = self.pic(code, slug, b, '112', 48, 'bt')
-        thumb = '<span class="boss-thumb%s" aria-hidden="true">%s</span>' % (
-            (' pic two' if len(b['name']['parts']) > 1 else ' pic') if pic else '', pic)
-        inner = ('%s<span class="boss-txt">'
-                 '<span class="boss-name">%s</span>%s%s</span>' % (
-                     thumb, esc(name), '<span class="boss-sub">%s</span>' % sub if sub else '',
-                     ''.join('<span class="boss-place">%s</span>' % esc(p) for p in places)))
-        data = 'data-name="%s" data-en="%s" data-place="%s"' % (esc(name), esc(en), esc(' '.join(
-            p['name'][code] for p in b['places'])))
+    def section_slugs(self, code, sid):
+        """Боссы раздела по порядку списка: раздела «Карты» — по имени на этом языке, остальных — как в расчёте."""
+        slugs = list(self.head_sections().get(sid, ()))
+        if sid == 'maps':
+            slugs.sort(key=lambda s: sort_key(self.boss_name(code, self.bosses[s]), code))
+        return slugs
+
+    def list_place(self, code, slug):
+        """Место босса в списке раздела на этом языке: одно на всех страницах — в этом порядке стоят версии босса."""
+        if not hasattr(self, '_list_place'):
+            self._list_place = {}
+        if code not in self._list_place:
+            self._list_place[code] = {s: n for n, s in enumerate(
+                [s for sid in SECTIONS for s in self.section_slugs(code, sid)])}
+        return self._list_place[code].get(slug, len(self.bosses))
+
+    def boss_card(self, code, slug, b):
+        """Карточка босса в списке. Места фактов постоянные, как у карточки удара: рамка с боссом (подсветка — его стихия),
+        имя, где он, урон | сильнейший удар, сопротивления | уровень. Строки ряда общие (CSS subgrid)."""
+        name, en = self.boss_name(code, b), self.en_name(b)
+        order, top, kinds, el = self.blows(slug, b)
+        where = ''.join(self.where_line(PIN, esc(x)) for x in dict.fromkeys(self.where_names(code, b)))
+        inner = self.card_frame(code, slug, b) + self.card_id(code, name, en if code != 'en' else '')
+        inner += '<span class="bc-where">%s</span>' % where
+        first = [self.cell_types(code, order), self.cell_top(code, top, kinds)] if top else [
+            '<span class="bc-note">%s</span>' % esc(self.w(code, 'nopage'))]
+        inner += self.stats(code, first + [self.cell_resist(code, b), self.cell_level(code, b)])
+        data = 'data-name="%s" data-en="%s" data-place="%s" data-res="%d"' % (esc(name), esc(en), esc(' '.join(
+            dict.fromkeys(p['name'][code] for p in b['places']))), self.res(b, self.variants(code, slug, b)[-1][0]))
+        cls = 'bc el-%s' % el
         if b['page']:
-            return '<a class="boss-row" href="%s/" %s>%s</a>' % (slug, data, inner)
-        return '<div class="boss-row nopage" %s>%s</div>' % (data, inner)
+            return '<a class="%s" href="%s/" %s>%s</a>' % (cls, slug, data, inner)
+        return '<div class="%s nopage" %s>%s</div>' % (cls, data, inner)
+
+    def where_names(self, code, b):
+        """Где босс: зоны акта, арена; у босса карт — его карты одной строкой."""
+        names = [p['name'][code] for p in b['places']]
+        return [self.w(code, 'list_sep').join(dict.fromkeys(names))] if b['section'] == 'maps' else names
+
+    def where_line(self, icon, html):
+        return '<span class="bc-line">%s<span>%s</span></span>' % (svg(icon), html)
+
+    def card_id(self, code, name, en):
+        return '<span class="bc-id"><span class="bc-name">%s</span>%s</span>' % (
+            esc(name), '<span class="bc-en" lang="en">%s</span>' % esc(en) if en else '')
+
+    def blows(self, slug, b):
+        """(типы урона всех ударов босса — в порядке TYPES, его сильнейший удар, типы этого удара, стихия рамки). Удар —
+        один: у серии — один из серии, у удара с центром и краем — центр. Число и значки — те, что на карточках ударов его
+        страницы (lines, худший уровень): у удара из двух строк — каждая строка отдельно. Стихия рамки — главный нефизический
+        урон босса, если он заметен (ELEMENT), иначе — физический. От языка не зависит: считается один раз."""
+        if not hasattr(self, '_blows'):
+            self._blows = {}
+        if slug not in self._blows:
+            code = self.general
+            idx = [str(v[0]) for v in self.variants(code, slug, b)]
+            res = self.res(b, int(idx[-1]))
+            weight, top, rest = {}, (0, ()), (0, ())        # rest — урон в секунду: он — у босса без единого удара
+            for a in b['attacks']:
+                if any(e.get('rules') or e.get('doubt') for e in a['levels'].values()):
+                    continue                                # число под сомнением — на странице босса его тоже нет
+                e = a['levels'][idx[-1]]
+                for line in self.lines(a, b, idx, code):
+                    p = self.piece(e, line[0][0])           # чем бьёт и типы урона у всех кусков строки одни (face)
+                    for k, v in p['types'].items():
+                        weight[k] = weight.get(k, 0) + v[1]
+                    one = self.strongest(a, e, line, res, code)['rows'][0][1], type_order(p['types'])
+                    if p['how'] == 'dot':
+                        rest = max(rest, one, key=lambda x: x[0])
+                    else:                                   # попадание луча — тоже удар
+                        top = max(top, one, key=lambda x: x[0])
+            n, kinds = top if top[0] else rest
+            el = max(weight, key=lambda k: (k != 'physical', weight[k]), default='physical')
+            if weight.get(el, 0) < ELEMENT * sum(weight.values()):
+                el = 'physical'
+            self._blows[slug] = [k for k in TYPES if k in weight], n, kinds, el
+        return self._blows[slug]
+
+    def merge(self, met):
+        """То же по всем боссам карты: типы — каждый по разу, удар — самый сильный, стихии рамки — у каждого своя."""
+        order = [k for k in TYPES if any(k in m[0] for m in met)]
+        top = max(met, key=lambda x: x[1]) if met else ((), 0, (), '')
+        return order, top[1], top[2], [m[3] for m in met] or ['physical']
+
+    def stats(self, code, cells):
+        return '<span class="bc-st">%s</span>' % ''.join(cells)
+
+    def cell(self, code, key, html, cls='', href=''):
+        tag = 'a' if href else 'span'
+        return '<%s class="bc-c"%s><span class="bc-v%s">%s</span><span class="hc-k">%s</span></%s>' % (
+            tag, ' href="%s" tabindex="-1"' % href if href else '', cls, html, esc(self.caption(code, key)), tag)
+
+    def cell_types(self, code, order, href=''):
+        """Чем бьёт. href — у карточки, которую накрывает одна ссылка (.all): место лежит поверх неё, чтобы у значков осталась
+        подсказка, и ведёт туда же."""
+        return self.cell(code, 'c_damage', ''.join('<span class="hc-ty t-%s" title="%s" role="img" aria-label="%s">%s</span>' % (
+            k, esc(self.w(code, 't_' + k)), esc(self.w(code, 't_' + k)), svg(TYPE_ICON[k])) for k in order), href=href)
+
+    def cell_top(self, code, top, kinds):
+        return self.cell(code, 'c_top', '<b class="num">%s</b>' % fmt_int(top, code), ' t-' + kinds[0] if len(kinds) == 1 else '')
+
+    def cell_resist(self, code, b):
+        r = b.get('resist') or {}
+        chips = ''.join('<span class="res-chip t-%s" title="%s">%s<span class="vh">%s </span>%s</span>' % (
+            e, esc(self.w(code, 't_' + e)), svg(TYPE_ICON[e]), esc(self.w(code, 't_' + e)),
+            esc(self.w(code, 'pct', n=('−' if r[e] < 0 else '') + fmt_int(abs(r[e]), code))))
+            for e in ('fire', 'cold', 'lightning', 'chaos') if r.get(e))
+        return self.cell(code, 'resist_h', chips or '<span class="bc-no">%s</span>' % esc(self.w(code, 'res_none')), ' low')
+
+    def cell_level(self, code, b):
+        """Уровень босса; уровней несколько — от и до: до — ярче, удар в карточке — на нём."""
+        lv = b['levels']
+        if lv['kind'] == 'tier':
+            low, high = 'T%d' % min(lv['tiers']), 'T%d' % max(lv['tiers'])
+        else:
+            low, high = str(min(lv['list'])), str(max(lv['list']))
+        text = high if low == high else '<span class="bc-lo">%s–</span>%s' % (low, high)
+        return self.cell(code, 'level', '<b class="num">%s</b>' % text, ' low')
+
+    def card_frame(self, code, slug, b):
+        """Рамка карточки с картинкой босса (у пары — обе фигуры рядом); нет картинки — «Кадра пока нет», как на его
+        странице."""
+        pic = self.pic(code, slug, b, '360', 180, 'bt')
+        if not pic:
+            return '<span class="bc-pic none" aria-hidden="true">%s</span>' % esc(self.w(code, 'shot_none'))
+        return '<span class="bc-pic%s" aria-hidden="true">%s</span>' % (
+            ' two' if len(b['name']['parts']) > 1 else '', pic)
+
+    def hero_line(self, code, res):
+        """«Герой — без брони · сопротивления 0%» — для кого посчитан сильнейший удар; та же строка, что на странице босса."""
+        return self.lv_row(code, 'hero', esc('%s · %s' % (self.w(code, 'cond_armour'), self.w(code, 'cond_res', n=res))))
 
     def eyebrow(self, code, b):
-        """Строка над именем: «акт 1», «интерлюдия», «верховный босс», «карты» (или своя — из ручного слоя)."""
+        """Строка над именем: «акт 1», «Испытание Восхождения», «верховный босс», «карты» (или своя — из ручного слоя)."""
         if b.get('eyebrow'):
             return self.m(code, b['eyebrow'])
         if b['section'].startswith('act'):
@@ -660,9 +872,9 @@ class Section:
     def boss_page(self, lang, slug, b):
         code = lang['code']
         name = self.boss_name(code, b)
-        res = self.res(b)
         variants = self.variants(code, slug, b)
         worst = variants[-1][0]
+        res = self.res(b, worst)
         # удары: число — у тех, у кого оно не под сомнением; прочие — в «Другие приёмы» с типом урона, без числа
         shown, held = [], []
         for a in b['attacks']:
@@ -670,35 +882,20 @@ class Section:
                 held.append(a)
             else:
                 shown.append(a)
+        idx = [str(v[0]) for v in variants]
         ranked = []
         for a in shown:
-            d = self.danger(a, a['levels'][str(worst)], res, code)
-            ranked.append((a, d))
-        ranked.sort(key=lambda x: -x[1]['score'])
+            # порядок — по опасности: у карточки из двух строк — по той, что больнее
+            lines, e = self.lines(a, b, idx, code), a['levels'][str(worst)]
+            ranked.append((a, lines, max(self.strongest(a, e, x, res, code)['score'] for x in lines)))
+        ranked.sort(key=lambda x: -x[2])
         whos = self.whos(b)
         if len(whos) > 1:
             ranked.sort(key=lambda x: whos.index(x[0].get('monster')) if x[0].get('monster') in whos else 0)
         # шапка
         eyebrow = self.eyebrow(code, b)
         on_maps = self.maps and b['section'] == 'maps'
-        # у босса карт «карты» в строке над именем ведут на страницу «Карты»
-        crumb = '<a href="../maps/">%s</a>' % esc(eyebrow) if on_maps and not b.get('eyebrow') else esc(eyebrow)
-        head = ['<section class="boss-head">', '<div class="boss-id">',
-                '<p class="eyebrow"><a href="../">%s</a> · %s</p>' % (esc(self.w(code, 'bosses')), crumb),
-                '<h1>%s</h1>' % esc(name)]
-        if code != 'en':
-            head.append('<p class="boss-en" lang="en">%s</p>' % esc(self.en_name(b)))
-        if b.get('lead'):
-            head.append('<p class="lead">%s</p>' % esc(self.m(code, b['lead'])))
-        if on_maps:
-            # карты босса — ссылками на свои строки страницы «Карты» (одна ссылка на строку: зал задания и башня без
-            # биома — та же карта)
-            places = self.boss_map_links(code, b)
-            meta = esc(self.w(code, 'meta_maps', places='\x00')).replace('\x00', places)
-            head.append('<p class="boss-meta">%s · %s</p>' % (meta, esc(self.w(code, 'meta_game', game=self.game))))
-        else:
-            meta = self.places_line(code, b, row=False) + [self.w(code, 'meta_game', game=self.game)]
-            head.append('<p class="boss-meta">%s</p>' % esc(' · '.join(meta)))
+        head = ['<section class="boss-head">', '<div class="boss-id">', self.top(code, slug)]
         # сведения о боссе строками «подпись — значение» (форма строк «Карт»): другие страницы его связки, биомы его
         # карт, его сопротивления — отдельного блока сопротивлений над ударами больше нет
         rows = [self.versions_row(code, slug)]
@@ -719,10 +916,9 @@ class Section:
         loops = self.frames_of(slug)
         sec = ['<section class="blk atk-sec" id="all" aria-labelledby="all-h">',
                '<h2 id="all-h">%s</h2>' % esc(self.w(code, 'attacks_h'))]
-        idx = [str(v[0]) for v in variants]
         lv = []
         if len(variants) > 1:
-            tier = ' tier' if b['levels']['kind'] == 'tier' else ''
+            tier = ' tier' if b['levels']['kind'] in ('tier', 'range') else ''       # подпись — одно число: кнопки малые
             buttons = ''.join('<button type="button" class="ls-btn%s%s" aria-pressed="%s">%s</button>'
                               % (tier, ' on' if i == len(variants) - 1 else '', 'true' if i == len(variants) - 1 else 'false',
                                  label) for i, (_, label) in enumerate(variants))
@@ -732,32 +928,31 @@ class Section:
         elif b.get('cond'):
             # ручное условие боя («бой 1 из 4») — на месте уровня: числа страницы — для этого боя
             lv.append(self.lv_row(code, 'level', esc(self.m(code, b['cond']))))
-        # герой расчёта (не босс): без брони, сопротивления 0% в кампании и 75% в конце игры
-        lv.append(self.lv_row(code, 'hero', esc('%s · %s' % (self.w(code, 'cond_armour'), self.w(code, 'cond_res', n=res)))))
+        # герой расчёта (не босс): без брони, сопротивления 0% в кампании и 75% в конце игры; у босса на оба случая
+        # (испытание с 45 до 80 уровня) строка меняется вместе с числами
+        heroes = [esc('%s · %s' % (self.w(code, 'cond_armour'), self.w(code, 'cond_res', n=self.res(b, L)))) for L, _ in variants]
+        lv.append(self.lv_row(code, 'hero', heroes[-1] if len(set(heroes)) == 1 else
+                              '<span data-v="%s">%s</span>' % ('|'.join(heroes), heroes[-1])))
         sec.append('<div class="lvl">%s</div>' % ''.join(lv))
 
-        def num(a, pick):
+        def num(vals):
             """Число со всеми уровнями: показан худший, остальные — в data-v."""
-            vals = [fmt_int(pick(a, a['levels'][L]), code) for L in idx]
+            vals = [fmt_int(v, code) for v in vals]
             if len(set(vals)) > 1:
                 return '<b class="num" data-v="%s">%s</b>' % ('|'.join(vals), vals[-1])
             return '<b class="num">%s</b>' % vals[-1]
 
-        def numbers(a, d):
-            out = []
-            for label, _ in d['rows']:
-                # числа карточки — как на худшем уровне; на другом уровне наибольший кусок удара может быть другим
-                # (без центра или частей): тогда под подписью — число этого уровня целиком
-                def pick(a, e, label=label):
-                    rows = dict(self.danger(a, e, res, code)['rows'])
-                    return rows.get(label, self.danger(a, e, res, code)['top'])
-                out.append((label, num(a, pick)))
-            return out
+        def numbers(a, line):
+            """Числа строки карточки (lines) — [(подпись, число)]."""
+            at = [self.strongest(a, a['levels'][L], line, self.res(b, int(L)), code) for L in idx]
+            # подписи — как на худшем уровне; на другом уровне наибольший кусок удара может быть другим (без центра или
+            # частей): тогда под подписью — число этого уровня целиком
+            return [(label, num([dict(d['rows']).get(label, d['top']) for d in at])) for label, _ in at[-1]['rows']]
 
         grouped = len(whos) > 1
         h = 4 if grouped else 3
         cards, cur_who = [], None
-        for a, d in ranked:
+        for a, lines, _score in ranked:
             if grouped and a.get('monster') != cur_who:
                 if cards:
                     sec.append(self.grid(cards, loops))
@@ -765,8 +960,18 @@ class Section:
                 cur_who = a.get('monster')
                 # бой двух боссов: удары каждого — сеткой под его именем
                 sec.append('<h3 class="hc-who">%s</h3>' % esc(self.who_name(code, b, cur_who)))
-            cards.append(self.card(code, b, a, 'atk-' + a['key'], a['levels'][str(worst)]['types'], numbers(a, d),
-                                   a['avoid'], loops, h))
+            e = a['levels'][str(worst)]
+            second, avoid = None, a['avoid']
+            if len(lines) > 1:
+                p = self.piece(e, lines[1][0][0])
+                second = (p['types'], numbers(a, lines[1]))
+                # полоса защит — о попадании. Под ним урон в секунду — ни одна не спасает: говорим, откуда уйти; само оно
+                # стоит под уроном в секунду — полоса его (calc.py, blow)
+                if p['how'] == 'dot' and avoid not in SAVERS:
+                    avoid = 'ground'
+                elif p['how'] != 'dot' and a.get('blow'):
+                    a = dict(a, **{'def': a['blow']})
+            cards.append(self.card(code, b, a, 'atk-' + a['key'], e['types'], numbers(a, lines[0]), avoid, loops, h, second))
         if cards:
             sec.append(self.grid(cards, loops))
         sec.append('</section>')
@@ -795,10 +1000,12 @@ class Section:
             description = self.w(code, 'boss_description', name=name, place=place, game=self.game)
             if len(description) <= 200:
                 break
-        # у одноимённых страниц (босс акта и он же на картах) заголовок вкладки — с разделом
-        title_name = name
-        if self.shared_name(code, slug, name):
-            title_name = '%s · %s' % (name, eyebrow)
+        # у одноимённых страниц (босс акта и он же на картах) заголовок вкладки — с разделом; раздел один и тот же (два
+        # Караша, оба на картах) — с местом
+        title_name, others = name, self.same_name(code, slug, name)
+        if others:
+            title_name = '%s · %s' % (name, names[0] if any(self.eyebrow(code, self.bosses[s]) == eyebrow for s in others)
+                                      else eyebrow)
         page = {'here': lang['dir'] + 'bosses/%s/' % slug, 'page': 'boss', 'alt': 'bosses/%s/' % slug,
                 'title': self.w(code, 'boss_title', name=title_name), 'og_title': self.w(code, 'boss_og_title', name=name),
                 'description': description,
@@ -811,8 +1018,8 @@ class Section:
             page['loops'] = loops['bundle']
         return page
 
-    def shared_name(self, code, slug, name):
-        """Есть ли у другой страницы раздела то же имя босса на этом языке."""
+    def same_name(self, code, slug, name):
+        """Другие страницы раздела с тем же именем босса на этом языке."""
         key = 'names:' + code
         if not hasattr(self, '_names_by_lang'):
             self._names_by_lang = {}
@@ -822,7 +1029,7 @@ class Section:
                 if b['page']:
                     seen.setdefault(self.boss_name(code, b), []).append(s)
             self._names_by_lang[key] = seen
-        return len(self._names_by_lang[key].get(name, [])) > 1
+        return [s for s in self._names_by_lang[key].get(name, ()) if s != slug]
 
     def whos(self, b):
         """Монстры пары, чьи удары на странице, — в порядке имени босса («Золин и Зелина»: сначала Золин)."""
@@ -851,27 +1058,81 @@ class Section:
             esc(self.w(code, key)), value_html)
 
     # --- шапка: связка, биомы, сопротивления ---------------------------------------------------------------------
+    def top_lines(self, code, b):
+        """Строки над сведениями — [(тег, класс, html)]: раздел, имя, английское имя, вводка, карты или зоны."""
+        eyebrow = self.eyebrow(code, b)
+        on_maps = self.maps and b['section'] == 'maps'
+        # у босса карт «карты» в строке над именем ведут на страницу «Карты»
+        crumb = '<a href="../maps/">%s</a>' % esc(eyebrow) if on_maps and not b.get('eyebrow') else esc(eyebrow)
+        out = [('p', 'eyebrow', '<a href="../">%s</a> · %s' % (esc(self.w(code, 'bosses')), crumb)),
+               ('h1', 'boss-h', esc(self.boss_name(code, b)))]
+        if code != 'en':
+            out.append(('p', 'boss-en', esc(self.en_name(b))))
+        if b.get('lead'):
+            out.append(('p', 'lead', esc(self.m(code, b['lead']))))
+        if on_maps:
+            # карты босса — ссылками на свои строки страницы «Карты» (одна ссылка на строку: зал задания и башня без
+            # биома — та же карта)
+            places = self.boss_map_links(code, b)
+            meta = esc(self.w(code, 'meta_maps', places='\x00')).replace('\x00', places)
+            out.append(('p', 'boss-meta', '%s · %s' % (meta, esc(self.w(code, 'meta_game', game=self.game)))))
+        else:
+            meta = self.places_line(code, b) + [self.w(code, 'meta_game', game=self.game)]
+            out.append(('p', 'boss-meta', esc(' · '.join(meta))))
+        return out
+
+    def top(self, code, slug):
+        """Строки над сведениями. У босса с версиями в той же клетке стоят невидимые строки остальных версий (.boss-room,
+        текст — из data-t, в тексте страницы его нет): клетка у всех версий одной высоты, по самой высокой, и список
+        версий под ней при переходе не съезжает, даже когда имя одной версии в две строки, а другой — в одну."""
+        en = ' lang="en"'
+        now = ''.join('<%s class="%s"%s>%s</%s>' % (tag, kind, en if kind == 'boss-en' else '', html, tag)
+                      for tag, kind, html in self.top_lines(code, self.bosses[slug]))
+        room = ''
+        for s in self.same_boss(code, slug):
+            if s != slug:
+                room += '<div class="boss-room" aria-hidden="true">%s</div>' % ''.join(
+                    '<p class="%s"%s data-t="%s"></p>' % (kind, en if kind == 'boss-en' else '', re.sub(r'<[^>]+>', '', html))
+                    for _tag, kind, html in self.top_lines(code, self.bosses[s]))
+        return '<div class="boss-top"><div>%s</div>%s</div>' % (now, room) if room else now
+
+    def same_boss(self, code, slug):
+        """Страницы этого босса вместе с этой, порядком списка боссов; версия одна — пусто."""
+        same = [s for s in versions(self.bundles, slug) if (self.bosses.get(s) or {}).get('page')]
+        return sorted(same, key=lambda s: self.list_place(code, s)) if len(same) > 1 else []
+
+    def place_names(self, code, b):
+        """Места босса словами, html без ссылок: карты — как в строке «Карты» его страницы, зоны — без уровней."""
+        if b['section'] == 'maps':
+            return re.sub(r'<[^>]+>', '', self.boss_map_links(code, b))
+        return esc(self.w(code, 'list_sep').join(dict.fromkeys(p['name'][code] for p in b['places'])))
+
     def versions_row(self, code, slug):
-        """Строка «Версии»: картинка 40 и имя каждой другой страницы связки (одна модель и один вид — bundles.json
-        набора петель), в порядке связки, за ними — страницы связок того же тела и тех же ударов с другим видом
-        (kin: Гориан и Пожиратель), форма строк «Карт». У версии с тем же именем на этом языке («Граф Жеонор» акта
-        и карт) — где она («карты»): иначе ссылка читалась бы как ссылка на эту же страницу. Нет других — строки нет."""
-        others = [s for s in versions(self.bundles, slug) if (self.bosses.get(s) or {}).get('page')]
-        if not others:
+        """Строка «Версии»: картинка 40 и имя каждой страницы этого босса (своя связка — одна модель и один вид,
+        bundles.json набора петель, — и связки того же тела и тех же ударов с другим видом, kin: Гориан и Пожиратель),
+        форма строк «Карт». Открытая страница — в том же списке, не ссылкой и с отметкой, порядок у всех страниц босса
+        один — порядок списка боссов: при переходе список стоит на месте, меняется только отметка (слово автора
+        2026-12-25). У версий с одним именем на этом языке («Граф Жеонор» акта и карт) — где она («карты»), а
+        совпало и это («Караш, Живущая в дюнах» двух разных карт) — сами места. Версия одна — строки нет."""
+        same = self.same_boss(code, slug)
+        if not same:
             return ''
-        names = {s: self.boss_name(code, self.bosses[s]) for s in [slug] + others}
+        names = {s: self.boss_name(code, self.bosses[s]) for s in same}
+        twins = lambda rows, s: list(rows.values()).count(rows[s]) > 1
+        where = {s: esc(self.eyebrow(code, self.bosses[s])) if twins(names, s) else '' for s in same}
+        rows = {s: (names[s], where[s]) for s in same}
+        where = {s: self.place_names(code, self.bosses[s]) if twins(rows, s) else where[s] for s in same}
         empty = '<span class="bp none" aria-hidden="true"></span>' if self.has_pics() else ''
         links = []
-        for s in others:
+        for s in same:
             ob = self.bosses[s]
-            tag = ('<span class="bp-tag">%s</span>' % esc(self.eyebrow(code, ob))
-                   if list(names.values()).count(names[s]) > 1 else '')
+            tag = '<span class="bp-tag">%s</span>' % where[s] if where[s] else ''
+            name = '<span class="bp-own">%s</span>' % esc(names[s]) if tag else esc(names[s])
             pic = self.pic(code, s, ob, '112', 40, 'bp') or empty
-            if pic:
-                links.append('<a class="map-boss pic" href="../%s/">%s<span class="bp-name">%s%s</span></a>' % (
-                    s, pic, esc(names[s]), tag))
-            else:
-                links.append('<a class="map-boss" href="../%s/">%s%s</a>' % (s, esc(names[s]), tag))
+            inner = '%s<span class="bp-name">%s%s</span>' % (pic, name, tag) if pic else name + tag
+            kind = 'map-boss' + (' pic' if pic else '')
+            links.append('<span class="%s on" aria-current="page">%s</span>' % (kind, inner) if s == slug else
+                         '<a class="%s" href="../%s/">%s</a>' % (kind, s, inner))
         return self.row(code, 'versions', ''.join(links))
 
     def resist_row(self, code, b):
@@ -940,20 +1201,29 @@ class Section:
         return ['<div class="hc-frame none"><p class="hc-why">%s</p></div>' % esc(self.w(code, 'clip_none')), bar,
                 '<p class="hc-cap"></p>']
 
-    def card(self, code, b, a, anchor, types, nums, avoid, loops, h):
+    def icons(self, code, types):
+        """Значки типов урона, больший первым (слово — при наведении)."""
+        return ''.join('<span class="hc-ty t-%s" title="%s" role="img" aria-label="%s">%s</span>' % (
+            t, esc(self.w(code, 't_' + t)), esc(self.w(code, 't_' + t)), svg(TYPE_ICON[t])) for t in type_order(types or {}))
+
+    def figures(self, code, types, nums):
+        """Числа строки карточки: точные, крупно, подпись под числом; один тип урона — цвет числа."""
+        tone = ' t-' + next(iter(types)) if len(types or ()) == 1 else ''
+        return ''.join('<div class="hc-num%s" data-k="%s"><span class="hc-v">%s</span><span class="hc-k">%s</span></div>' % (
+            tone, k, v, esc(self.caption(code, k))) for k, v in nums)
+
+    def card(self, code, b, a, anchor, types, nums, avoid, loops, h, second=None):
         """Карточка удара. Места фактов постоянные — каждое место есть в каждой карточке (пустое — пустым элементом), и
         строки сетки общие у карточек одного ряда (CSS subgrid): имя, числа и защиты стоят на одной высоте. nums — [(ключ
         подписи, число)], [] — числа нет (под сомнением), None — урона в данных нет; avoid — вид удара (строка «✓ <что
-        спасает>») или None (приём ручного слоя: ни полосы, ни «✓»)."""
+        спасает>») или None (приём ручного слоя: ни полосы, ни «✓»); second — вторая строка чисел (lines): (типы урона,
+        числа) или None."""
         empty = '<div class="hc-x"></div>'
         out = ['<article class="hc" id="%s">' % anchor]
         if loops:
             out += self.frame(code, b, a['key'], loops)
         out.append('<h%d class="hc-name">%s</h%d>' % (h, esc(self.name_of(code, a)), h))
         # строка под именем — есть всегда: значки типа урона слева (слово — при наведении), перезарядка справа
-        order = sorted(types, key=lambda t: -types[t][1]) if types else []
-        icons = ''.join('<span class="hc-ty t-%s" title="%s" role="img" aria-label="%s">%s</span>' % (
-            t, esc(self.w(code, 't_' + t)), esc(self.w(code, 't_' + t)), svg(TYPE_ICON[t])) for t in order)
         timers = ''
         if a.get('rate'):
             n = fmt_dec(a['rate'], code)
@@ -963,13 +1233,12 @@ class Section:
             n = fmt_dec(a['cd'], code)
             timers += '<span class="hc-cd" title="%s">%s<span aria-hidden="true">%s</span><span class="vh">%s</span></span>' % (
                 esc(self.w(code, 'cd', n=n)), svg(STOPWATCH), esc(self.seconds(code, n)), esc(self.w(code, 'cd', n=n)))
-        out.append('<div class="hc-top"><span class="hc-tys">%s</span>%s</div>' % (icons, timers))
-        # числа: точные, крупно, подпись под числом; один тип урона — цвет числа
-        tone = ' t-' + order[0] if len(order) == 1 else ''
+        out.append('<div class="hc-top"><span class="hc-tys">%s</span>%s</div>' % (self.icons(code, types), timers))
         if nums:
-            out.append('<div class="hc-nums">%s</div>' % ''.join(
-                '<div class="hc-num%s" data-k="%s"><span class="hc-v">%s</span><span class="hc-k">%s</span></div>' % (
-                    tone, k, v, esc(self.caption(code, k))) for k, v in nums))
+            # второй кусок — строкой под первым: свои значки типа и свои числа
+            more = '<div class="hc-more"><span class="hc-tys">%s</span>%s</div>' % (
+                self.icons(code, second[0]), self.figures(code, *second)) if second else ''
+            out.append('<div class="hc-nums">%s%s</div>' % (self.figures(code, types, nums), more))
         elif nums is None and not types:
             out.append('<div class="hc-nums"><p class="hc-none">%s</p></div>' % esc(self.w(code, 'dmg_unknown')))
         else:
@@ -1077,12 +1346,12 @@ def clips_base(address, ix):
 
 
 def versions(bundles, slug):
-    """Другие страницы того же босса: своей связки по порядку, потом связок того же тела с другим видом (kin)."""
+    """Страницы того же босса вместе с этой: своей связки, потом связок того же тела с другим видом (kin)."""
     models = bundles.get('models') or {}
     name = (bundles.get('pages') or {}).get(slug)
     out = []
     for n in [name] + list((models.get(name) or {}).get('kin') or ()):
-        out += [s for s in (models.get(n) or {}).get('pages') or () if s != slug and s not in out]
+        out += [s for s in (models.get(n) or {}).get('pages') or () if s not in out]
     return out
 
 

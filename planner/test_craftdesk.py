@@ -8,9 +8,12 @@
 по-русски.
 
 Запуск: python -X utf8 -m unittest planner.test_craftdesk"""
+import contextlib
 import copy
 import functools
 import gc
+import io
+import itertools
 import json
 import os
 import random
@@ -25,10 +28,12 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pinned  # noqa: E402
+import basepick  # noqa: E402
 import craftdesk  # noqa: E402
 import craftpath  # noqa: E402
 import craftplan  # noqa: E402
 import gamedata  # noqa: E402
+import heromodel  # noqa: E402
 import herostats  # noqa: E402
 import i18n  # noqa: E402
 import itemcopy  # noqa: E402
@@ -127,6 +132,12 @@ def ring_text(base, own, rarity='Обычный', mods=(), name=None):
 
 
 class WordsTest(unittest.TestCase):
+    def test_roll_range_is_cut_whole(self):
+        """Предел броска снимается со строки копии целиком — и с минусом, и с дробью через запятую: одно правило на все места."""
+        for text, want in (('-17(-20--15)% к скорости', '-17% к скорости'), ('8,5(6,1-9) здоровья', '8,5 здоровья'), ('от 3(2-5) до 9(7–10)', 'от 3 до 9')):
+            for rule in (craftdesk.RANGE, craftplan.RANGE):
+                self.assertEqual(rule.sub('', text), want)
+
     def test_ratio_and_odds_in_words(self):
         """Отношение — словами, а не «×»; шанс — процентом (заход 5, В: «во всех случаях можно использовать проценты»): от 10%
         целым, ниже — с одним знаком, ниже 0,1% — «меньше 0,1%»; шаг на удачу — не выше 99%."""
@@ -661,6 +672,14 @@ class DeskTest(DeskCase):
                         hole['why'])
         stop, _ = line(robe('Редкий', 'Сумрачный покров', [mod_text(c, 'IncreasedSpirit7', 55)], extra=[['Осквернено']]))
         self.assertIn(stop['kind'], ('stop', 'next', 'hole'))
+
+    def test_a_craft_page_that_was_not_counted(self):
+        """Счёт «Крафта» упал: странице — слова программы, а журналу — что это было и где."""
+        with self.app.cond, mock.patch.object(craftdesk.Desk, 'needs', side_effect=KeyError('goals')), \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            data = self.app.craft_view('ru')
+        self.assertEqual(data['error'], 'ошибка программы — подробности в журнале программы')
+        self.assertRegex(said.getvalue(), r"^craft not computed: KeyError: 'goals' \(server\.py:\d+ craft_view\)\n$")
 
     def test_on_the_table_a_found_item_better_than_worn(self):
         """На столе — последний скопированный предмет (задание 31: найденный — ответ окна, found). Синий с духом лучше
@@ -1875,11 +1894,6 @@ class RoundFourFixTest(DeskCase):
                              '{ Суффикс "Проба" (Уровень: 1) }\n+22(21-24) к интеллекту')
         item = itemcopy.parse(text)
         itemcopy.identify(self.cat, item)
-        thing = craftplan.copied_item(self.cat, item)
-        page = craftplan.page_of(self.cat, craftplan.Game(self.cat).base(thing['base']))
-        st = craftplan.state(craftplan.Game(self.cat), thing, page)
-        regen = next(m for m in st['mods'] if m.get('how') == 'desecrated')
-        self.assertEqual(regen['own'], 'Регенерация 8 здоровья в секунду')
         d = self.served()
         key = d.keys['helmet']
         clear = next(s for s in d.core.steps('helmet', key, item, d.worn[key]['item'], True) if s['act'] == 'clear')
@@ -3999,7 +4013,7 @@ class OrbSocketTest(DeskCase):
                             continue
                         body = d2._rune_body(a['name'], worn)
                         if not body or not set(body.get('stats') or ()) & set().union(
-                                *(d2.core.ids.get(x) or set() for x in order)):
+                                *(d2.core.ids_on(x, worn.get('cls_id')) for x in order)):
                             continue
                         other = craftdesk.rune_swap(d2.cat, worn, None, body)
                         if other is None:
@@ -4510,8 +4524,256 @@ class PathHookTest(DeskCase):
             self.assertEqual((h['kind'], calls), (h0['kind'], []))
 
 
+class FoundMeasureTest(DeskCase):
+    """Найденный предмет крафт судит сравнением окна (Desk.for_found): порог автора и база, которую план зовёт по имени. Раньше
+    слово и шанс крафта обещали предмет, который окно потом звало «ХУЖЕ», — мера крафта надетого их не знает."""
+    slot = 'body'
+    ROW = {'now': 'база плана', 'new': 'любая', 'delta': -1}
+
+    def found(self, d):
+        """(найденный, надетый, порог): по мере крафта лучше надетого, а с порогом автора на стате, что есть только у надетого, окно
+        зовёт его «хуже»."""
+        key, was = d.keys[self.slot], d.window
+        worn = d.worn[key]['item']
+        have = d.bare(d.passport(worn))['stats']
+        for it in PathHookTest.items(self, d, self.slot, 12, 40):
+            if d.core.versus(self.slot, key, it, worn) != 'better':
+                continue
+            mine = d.bare(d.passport(it))['stats']
+            for sid, v in sorted(have.items()):
+                floor = {'stat': sid, 'min': v, 'goal': 'проба'}
+                if v and not mine.get(sid) and self.window(d, [floor])(it) == 'worse':
+                    d.window = was
+                    return it, worn, floor
+        self.fail('такого предмета нет')
+
+    def window(self, d, floors=(), base=None):
+        """Окно, где у места стоят пороги floors: ответ сравнения окна о предмете."""
+        key = d.keys[self.slot]
+        w = d.window = dict(d.window, plan=dict(d.window['plan'], floors={key: list(floors)}))
+        return lambda it: herostats.compare(d.cat, w['plan'], self.slot, key, it, w['worn'], w['extra'], d.ilvl, base=base,
+                                            hero=d.hero, limits=w['limits'])['verdict']
+
+    def steps(self, core, key, item, worn, said):
+        """Каждый исход пути крафта судит то же сравнение, что шапка окна. Сколько исходов сверено."""
+        n = 0
+        for t in craftpath.trace(core, self.slot, key, item, worn, runs=6):
+            for m in t['moves']:
+                if m.get('item') is not None and m.get('vs'):
+                    self.assertEqual(m['vs'], said(m['item']))
+                    n += 1
+        return n
+
+    def test_a_threshold_of_the_author(self):
+        """Порог автора у надетого есть, у находки нет: окно — «хуже», и крафт судит её и всё, что из неё выйдет, так же. Целью крафта
+        порог не становится: польза строк — прежняя, надетому — прежний Desk."""
+        d = self.served()
+        key = d.keys[self.slot]
+        it, worn, floor = self.found(d)
+        self.assertIs(d.for_found(self.slot, key, it, None, 'better'), d)       # порога нет — мера одна
+        self.assertIsNot(d.for_found(self.slot, key, it, None, 'worse'), d)     # окно ответило иначе, чем крафт, — мера окна
+        said = self.window(d, [floor])
+        self.assertEqual((said(it), d.core.versus(self.slot, key, it, worn)), ('worse', 'better'))
+        f = d.for_found(self.slot, key, it, None, 'worse')
+        self.assertEqual(f.core.versus(self.slot, key, it, worn), 'worse')
+        self.assertIs(d.for_found(self.slot, key, it, None, 'worse'), f)        # на меру — одна копия
+        self.assertIs(d.for_found(self.slot, key, worn, None, 'worn'), d)
+        for side in ('P', 'S'):
+            self.assertEqual([(r['id'], g['cls'], g['value']) for r, g in f.core.side_lines(self.slot, key, it, side)],
+                             [(r['id'], g['cls'], g['value']) for r, g in d.core.side_lines(self.slot, key, it, side)])
+        white = d.white_of(d.slot_base(self.slot)['base']['name'])
+        self.assertGreater(self.steps(d.for_found(self.slot, key, white).core, key, white, worn, said), 0)
+
+    def test_a_base_the_plan_names(self):
+        """План зовёт по имени базу надетого, у находки — другая: базу крафт не меняет, и что бы на ней ни вышло, окно скажет «хуже» —
+        обещать нечего."""
+        d = self.served()
+        key = d.keys[self.slot]
+        it, worn, _floor = self.found(d)
+        said = self.window(d, base=self.ROW)
+        self.assertEqual(said(it), 'worse')
+        f = d.for_found(self.slot, key, it, self.ROW, 'worse')
+        self.assertEqual((f.core.versus(self.slot, key, it, worn), d.core.versus(self.slot, key, it, worn)), ('worse', 'better'))
+        self.assertEqual(craftpath.chance(f.core, self.slot, key, it, worn)['p'], 0.0)
+        self.assertFalse(f.hold_word(self.slot, key, it).get('path'))
+        # чистая база самой находки против неё же — без строки о базе: база у них одна
+        white = f.white_of(it['base_en'], it.get('ilvl'))
+        self.assertEqual(f.core.versus(self.slot, key, it, white), d.core.versus(self.slot, key, it, white))
+
+    def test_the_count_keeps_the_measure_of_the_window(self):
+        """Счёт пути идёт в своём потоке на своём Desk: мера окна — в задании, живо ли оно, сервер узнаёт по подписи самого Desk, а
+        готовый ответ окно находит под тем же ключом. Копия Desk живёт дольше задания: уступает она нынешнему."""
+        d, other = self.served(), self.served()
+        key = d.keys[self.slot]
+        _it, worn, floor = self.found(d)
+        self.window(d, [floor])
+        self.window(other, [floor])
+        white = d.white_of(d.slot_base(self.slot)['base']['name'])
+        f = d.for_found(self.slot, key, white)
+        with mock.patch.object(craftdesk.Desk, 'room_of', lambda *_a: (0, (0, 0))):
+            self.assertTrue(f.path_rung(self.slot, key, white, {'kind': 'sell'}).get('wait'))
+            job = d.path_due[(self.slot, key, craftdesk.craftcore.sig(white))]
+            self.assertEqual((job['fail'][0], job['gauge']), (d.memo_sig(), f.gauge))
+            for at in (1, 2):
+                other.pause = lambda at=at: at
+                g = other.as_found(job['gauge'])
+                self.assertEqual(g.pause(), at)
+            got = craftpath.chance(g.core, self.slot, key, white, worn)
+            self.assertEqual(craftpath.known(f.core, self.slot, key, white, worn), got)
+            self.assertIsNone(craftpath.known(d.core, self.slot, key, white, worn))     # мера надетого — другой ответ
+            f.path_failed.add(job['fail'])
+            self.assertIsNone(f.path_rung(self.slot, key, white, {'kind': 'sell'}))
+
+    def test_the_search_line_and_the_window_count_once(self):
+        """Строка «белая база под крафт» обещает то, что окно скажет о найденной такой базе (задание 47): та же мера и тот же счёт. Порог
+        автора, которого у базы нет, меняет их вместе, и посчитанное для страницы окно говорит сразу."""
+        d = self.served()
+        key = d.keys[self.slot]
+        _it, worn, floor = self.found(d)
+        self.window(d, [floor])
+        with mock.patch.object(craftdesk.Desk, 'room_of', lambda *_a: (0, (0, 0))), mock.patch.object(craftpath, 'N_MAX', 60):
+            _key, white, _base = d.craft_gate(self.slot)
+            self.assertTrue(d.craft_line(self.slot)['pending'])
+            w = d.for_white(self.slot, key, white)
+            self.assertIsNot(w, d)
+            got = craftpath.chance(w.core, self.slot, key, white, worn)
+            line, h = d.craft_line(self.slot) or {}, None
+            mine = json.loads(json.dumps(white))        # найденная база — тот же предмет, написанный игрой
+            said = 'worse' if w.core.versus(self.slot, key, mine, worn) == 'worse' else 'same'
+            f = d.for_found(self.slot, key, mine, None, said)
+            self.assertIs(f, w)
+            self.assertEqual(craftpath.known(f.core, self.slot, key, mine, worn), got)
+            h = f.hold_word(self.slot, key, mine)
+            self.assertEqual(line.get('p'), h['p'] if h['kind'] == 'try' else None)
+            self.assertNotEqual(got['p'], craftpath.chance(d.core, self.slot, key, white, worn)['p'])
+
+    def test_the_state_signature_knows_the_thresholds_and_the_bases_of_the_plan(self):
+        """Порог автора и база, до которой герой дошёл, — в подписи состояния: по ней живут посчитанные строки «под крафт», и после правки
+        плана старый шанс не остаётся."""
+        a, b, c = self.served(), self.served(), self.served()
+        self.assertEqual(a.memo_sig(), b.memo_sig())
+        key = b.keys[self.slot]
+        b._msig = None
+        b.window = dict(b.window, plan=dict(b.window['plan'], floors={key: [{'stat': 'es', 'min': 900, 'goal': 'проба'}]}))
+        slot, row = next((s, h) for s, h in sorted(c.holders.items()) if (h.get('base') or {}).get('chain'))
+        c.holders = dict(c.holders, **{slot: dict(row, base=dict(row['base'], have={'id': 'другая', 'title': 'другая'}))})
+        self.assertEqual(len({a.memo_sig(), b.memo_sig(), c.memo_sig()}), 3)
+
+    def test_the_search_line_knows_the_base_the_plan_names(self):
+        """Герой дошёл до второй базы лесенки плана: белую первой окно и после любого крафта зовёт «хуже» — строка «белая база под
+        крафт» её не обещает. Что план говорит о базе, решает одно место (itemcopy.base_row) — у окна и у строки."""
+        d = self.served()
+        key = d.keys[self.slot]
+        worn = d.worn[key]['item']
+        have = craftdesk.basepick.of_item(d.cat, worn)
+        low = next(b for b in d.cat['bases'].values() if b.get('class') == have['class'] and b['name'] != have['name']
+                   and d.game.base(b['name']) is b and d.white_of(b) is not None)
+        goals = [{'id': i, 'slot': self.slot, 'title': str(d.game.base_name(b))} for i, b in (('low', low), ('top', have))]
+        held = {'id': 'top', 'title': goals[1]['title']}
+        d.plan = dict(d.plan, goals=goals)
+        d.holders = dict(d.holders, **{self.slot: dict(d.holders.get(self.slot) or {}, base={'chain': ['low', 'top'], 'have': held,
+                                                                                              'bag': None})})
+        view = {'holders': [{'id': 'slot:' + self.slot, 'slot': self.slot, 'line': None, 'base': d.holders[self.slot]['base']}]}
+        for b, delta in ((low, -1), (have, 0)):
+            white = d.white_of(b)
+            row = next(r for r in itemcopy.compare(d.plan, view, white)['rows'] if r['slot'] == self.slot)
+            self.assertEqual(row['base']['delta'], delta)
+            self.assertEqual(itemcopy.base_row(d.holders[self.slot]['base'], goals, white), row['base'])
+            f = d.for_white(self.slot, key, white)
+            if delta:
+                self.assertEqual(f.gauge['base'], row['base'])
+                rich = next(x for x in PathHookTest.items(self, d, self.slot, 12, 40)
+                            if d.core.versus(self.slot, key, x, worn) == 'better')
+                self.assertEqual(f.core.versus(self.slot, key, rich, worn), 'worse')
+            else:
+                self.assertIs(f, d)
+
+    def test_the_two_measures_do_not_share_a_parent(self):
+        """Сравнение предмета, с которого шагают, ядро помнит: строки, которых шаг не изменил, берутся из него. У меры окна оно своё:
+        порог автора на стате списка превращает обычную строку в решающую."""
+        d = self.served()
+        key = d.keys[self.slot]
+        worn = d.worn[key]['item']
+        have = d.bare(d.passport(worn))['stats']
+        white = d.white_of(d.slot_base(self.slot)['base']['name'])
+        mine = d.bare(d.passport(white))['stats']
+        sid = next(x['id'] for x, _g in herostats.slot_seq(d.at, self.slot) if have.get(x['id'], 0) > mine.get(x['id'], 0))
+        said = self.window(d, [{'stat': sid, 'min': have[sid], 'goal': 'проба'}])
+        core = d.for_found(self.slot, key, white).core
+        seen, n, other = core.d.gauge, 0, 0
+        show = lambda st: (st['verdict'], [(ln['id'], ln['cls']) for ln in st['lines']])        # noqa: E731
+        for t in craftpath.trace(core, self.slot, key, white, worn, runs=6):
+            was = white
+            for m in t['moves']:
+                x = m.get('item')
+                if x is None or x is was:
+                    continue
+                core._pres.clear()
+                mine = show(core.cmp(self.slot, key, x, worn, parent=was))
+                got = show(core.cmp(self.slot, key, x, worn, parent=was, seen=seen))
+                self.assertEqual(got, show(core.cmp(self.slot, key, x, worn, seen=seen)))
+                self.assertEqual(got[0], said(x))
+                n, other, was = n + 1, other + (mine != got), x
+        self.assertGreater(n, 0)
+        self.assertGreater(other, 0)
+
+    def test_another_answer_of_the_window_is_enough(self):
+        """Окно ответило не так, как крафт, а ни порогов, ни ячеек, ни названной базы нет (здесь — другой порядок статов): крафт всё равно
+        берёт меру окна. Ответа окна под рукой нет (строка «под крафт», «Верстак») — сравнение окна считается тут же."""
+        d = self.served()
+        key = d.keys[self.slot]
+        worn, plan = d.worn[key]['item'], d.window['plan']
+        lst = plan['lists'][self.slot]
+        said = self.window(d)
+        d.window = dict(d.window, plan=dict(d.window['plan'], lists=dict(plan['lists'], **{
+            self.slot: dict(lst, order=[{'id': 'es'}], sum=[x for x in lst['order'] + lst['sum'] if x['id'] != 'es'])})))
+        w = d.window
+        n = 0
+        for it in PathHookTest.items(self, d, self.slot, 12, 40):
+            verdict = herostats.compare(d.cat, w['plan'], self.slot, key, it, w['worn'], w['extra'], d.ilvl, hero=d.hero,
+                                        limits=w['limits'])['verdict']
+            if verdict == d.core.versus(self.slot, key, it, worn):
+                continue
+            n += 1
+            f = d.for_found(self.slot, key, it)
+            self.assertIsNot(f, d)
+            self.assertIs(f, d.for_found(self.slot, key, it, None, verdict))
+            self.assertEqual(f.core.versus(self.slot, key, it, worn), verdict)
+        self.assertGreater(n, 0)
+
+    def test_a_pair_of_hands_has_its_own_copy(self):
+        """Двуручное меряют против пары, одноручное того же места — против него одного: порог у них один, а копии с мерой окна разные —
+        иначе ответ о втором считался бы против того, что было у первого."""
+        d = self.served()
+        key = d.keys[self.slot]
+        it, _worn, floor = self.found(d)
+        self.window(d, [floor])
+        other = next(k for k in sorted(d.worn) if k != key)
+        for first in (0, 1):
+            d._gauges.clear()
+            d._gone.clear()
+            pick = [lambda: d.for_found(self.slot, key, it, None, 'worse'),
+                    lambda: d.for_gone([other]).for_found(self.slot, key, it, None, 'worse')]
+            got = {i: pick[i]() for i in ((0, 1) if not first else (1, 0))}
+            self.assertEqual((got[0].core.gone, got[1].core.gone), ((), (other,)))
+            self.assertEqual((pick[0]() is got[0], pick[1]() is got[1]), (True, True))
+
+    def test_a_path_without_steps_is_no_advice(self):
+        """Предохранитель: путь с шансом 1 без первого шага (предмет лучше планки как есть) — не «ПОПРОБОВАТЬ»; слово окна остаётся, а
+        окну с таким путём показать нечего — пустой список шагов, не сбой."""
+        d = self.served()
+        key = d.keys[self.slot]
+        white = d.white_of('Vile Robe')
+        word = d.plain_word(self.slot, key, white)
+        with mock.patch.object(craftdesk.Desk, 'room_of', lambda *_a: (0, (0, 0))), \
+                mock.patch.object(craftpath, 'known', lambda *_a: {'p': 1.0, 'cheap': None, 'luck': 0, 'first': None}):
+            self.assertIsNone(d.path_rung(self.slot, key, white, dict(word)))
+            self.assertEqual(d.hold_word(self.slot, key, white)['why'], word['why'])
+        self.assertEqual(d.path_tools(white, {'kind': 'try', 'p': 1.0, 'path': {'p': 1.0, 'first': None}}), [])
+
+
 class CraftLineTest(DeskCase):
-    """Задание 47: строка «Поиска» «под крафт» (Desk.craft_line) — белый предмет базы шапки «Поиска» слота (у слота без
+    """Задание 47: строка «Поиска» «под крафт» (Desk.craft_line) — слово окна о белом предмете базы шапки «Поиска» слота (у слота без
     названной базы — лучшая по шансу, что «Поиск» выбрал; уровень выпадения героя), когда ему ступень пути что-то даёт;
     ответ модуля пути из памяти — заглушка craftpath.known; надетому некуда расти — заглушка room_of."""
 
@@ -4557,8 +4819,8 @@ class CraftLineTest(DeskCase):
         d, a, _b, _p, _c = self.line(None, slot='weapon')
         sb = d.slot_base('weapon')
         self.assertFalse(sb['fact'] or sb['named'])
-        self.assertEqual(d.craft_gate('weapon')[2]['name'], d._find_best['weapon'])
-        self.assertEqual(self.ru(a['base']), self.ru(d.game.name(d._find_best['weapon'])))
+        self.assertIs(d.craft_gate('weapon')[2], d._find_best['weapon'])
+        self.assertEqual(self.ru(a['base']), self.ru(d.game.base_name(d._find_best['weapon'])))
 
     def test_the_line_waits_for_its_count(self):
         """Ответа модуля нет — {base, icon, pending} (знак счёта на месте числа), задание счёта — в path_due; слово без
@@ -4582,26 +4844,116 @@ class CraftLineTest(DeskCase):
         self.assertNotIn('pending', a)
         self.assertTrue(pend['pending'])          # знак счёта — без ответа модуля: его ставит страница до прогрева
 
-    def test_no_line_without_the_conditions_or_the_chance(self):
-        """Строки нет: шанс пути 0, слово без пути — «оставить» (условие 1), надетому есть куда расти (условие 2 —
-        «Поиск» тогда не считается); у «Поиска» «наверняка», «ничего не ищем», «уникальный предмет» — тоже."""
+    def test_no_line_when_the_window_has_nothing_to_advise(self):
+        """Строки нет, когда окно о белой базе скажет «ПРОДАТЬ»: шанс пути 0; пути нет (надетому есть куда расти), а слово
+        без него — «продать». Нет её и у вещи, что пригодится только с другого уровня героя (ripe): «наверняка» о ней сейчас
+        неправда. У «Поиска» «наверняка», «ничего не ищем», «уникальный предмет» — ни строки, ни знака счёта."""
         some = {'p': 0.3, 'cheap': True, 'first': {}}
-        for kw in ({'answer': {'p': 0.0, 'cheap': True, 'first': {}}}, {'answer': some, 'word': {'kind': 'keep'}}):
-            _d, a, _b, _p, _c = self.line(**kw)
-            self.assertIsNone(a, kw)
-        d, a, _b, pend, _c = self.line(some, room=1)
-        self.assertEqual((a, pend), (None, None))
-        self.assertNotIn('body', d.__dict__.get('_finds', {}))
+        self.assertIsNone(self.line({'p': 0.0, 'cheap': True, 'first': {}})[1])
+        _d, a, _b, _p, calls = self.line(some, room=1)
+        self.assertEqual((a, calls['known']), (None, 0))
+        with mock.patch.object(craftdesk.Desk, 'ripe', lambda self_, s, k, it, h: dict(h, kind='keep', ripe=80)):
+            self.assertIsNone(self.line(some)[1])
         for state in ('sure', 'unique', 'none'):
             with mock.patch.object(craftdesk.Desk, 'find_of', lambda self_, s, row=None, st=state: {'state': st}):
                 _d, a, _b, pend, _c = self.line(some)
             self.assertEqual((a, pend), (None, None), state)
 
+    def test_the_line_stands_whenever_the_window_advises(self):
+        """Лучшие белые базы — тоже (слова автора 25.12: «Да, показывать»): окно скажет «ПОПРОБОВАТЬ» с любым шансом —
+        строка с его числом, «ОСТАВИТЬ» — «наверняка»; есть ли надетому куда расти (без этого у базы нет пути), строке
+        всё равно. Счёт пути этим словам не нужен — ни знака счёта, ни задания."""
+        for room in (0, 1):
+            for p in (0.21, 0.64, 1.0):
+                d, a, _b, _p, calls = self.line(None, room=room, word=dict(self.SELL, kind='try', p=p, white=True))
+                self.assertEqual((a['p'], self.ru(a['odds'])), (p, self.ru(craftdesk.luck_words(p))))
+                self.assertEqual((a.get('pending'), calls['known'], d.path_due), (None, 0, {}))
+            keep = dict(self.SELL, kind='keep', got=dict(self.SELL['got'], keep=True))
+            _d, a, _b, _p, calls = self.line(None, room=room, word=keep)
+            self.assertEqual((a['p'], self.ru(a['odds']), a.get('pending'), calls['known']), (1.0, 'наверняка', None, 0))
+
+    def test_every_line_is_the_word_of_the_window(self):
+        """Без заглушек: у каждого слота с белой базой число, слова и первое средство строки — те же, что скажет окно о такой
+        найденной базе (надетому здесь ещё есть куда расти — строк до 25.12 не было ни одной)."""
+        d, n = self.served(), 0
+        for slot in ('weapon', 'helmet', 'body'):
+            key, white, _base = d.craft_gate(slot)
+            self.assertIsNone(d.worn_full(slot, key), slot)
+            w = self.served().for_white(slot, key, white)
+            h, a = w.hold_word(slot, key, white), d.craft_line(slot)
+            self.assertEqual((h['kind'], a['p'], self.ru(a['odds'])), ('try', h['p'], self.ru(craftdesk.try_words(h))), slot)
+            self.assertEqual(self.ru(a['first']), self.ru(w.hold_step(white, h)['tools'][0]['tool']), slot)
+            n += 1
+        self.assertEqual(n, 3)
+
+    def test_a_base_the_window_tells_to_wear_has_no_line(self):
+        """Белая база сама лучше надетого — окно скажет «НАДЕТЬ»: ни строки, ни знака счёта."""
+        wear = mock.Mock(core=mock.Mock(versus=lambda *_a: 'better'))
+        with mock.patch.object(craftdesk.Desk, 'for_white', lambda *_a: wear):
+            d = self.served()
+            self.assertEqual((d.craft_gate('body'), d.craft_pending('body', True), d.craft_line('body')), (None, None, None))
+
+    def test_the_count_sign_stands_only_for_a_line_to_come(self):
+        """Место строки не прыгает. Знак счёта — когда видно, что строка будет (craft_ahead): ступень пути возможна или
+        хватает шанса самой находки — любого, а пока падает одна ступень сферы (кампания) — от DEAR_FLOOR. Не видно — нет ни
+        строки, ни знака счёта, пока слово не готово; строка стояла до смены состояния (stood) — знак счёта на её месте."""
+        orbs = [(('Orb of Transmutation', 0), ('Orb of Augmentation', 0)),
+                (('Greater Orb of Transmutation', 44), ('Greater Orb of Augmentation', 44))]
+        for drops, p, room, ahead in ((1, 0.19, 1, False), (1, 0.2, 1, True), (2, 0.002, 1, True), (2, 0.0, 1, False),
+                                      (1, 0.0, 0, True)):
+            def find_of(self_, s, row=None, p=p):
+                self_._find_best[s] = self_.game.base('Vile Robe')
+                return {'state': 'odds' if p else 'nothing', 'p': p}
+            with mock.patch.object(craftdesk.Desk, 'find_of', find_of), \
+                    mock.patch.object(craftdesk.craftcore.Core, 'catch_pairs', lambda self_, n=drops: orbs[:n]), \
+                    mock.patch.object(craftdesk.Desk, 'room_of', lambda self_, s, k, it, r=room: (r, (r, 0))):
+                d = self.served()
+                self.assertEqual((d.craft_ahead('body'), d.craft_pending('body') is not None), (ahead, ahead), (drops, p, room))
+                self.assertTrue(d.craft_pending('body', True)['pending'])
+
+    def test_the_search_of_the_page_is_not_counted_twice(self):
+        """Прогрев берёт «Поиск», белые базы и серые строки у Desk страницы (take_search) — сам «Поиск» не считает, а строки
+        выходят те же."""
+        page, own, warm = self.served(), self.served(), self.served()
+        page.slots()
+        self.assertEqual(page.memo_sig(), warm.memo_sig())
+        want = [i18n.render(own.craft_line(s), 'ru') for s in ('weapon', 'helmet', 'body')]
+        warm.take_search(page)
+        with mock.patch.object(craftdesk.Desk, '_find', side_effect=AssertionError('«Поиск» считается второй раз')):
+            got = [i18n.render(warm.craft_line(s), 'ru') for s in ('weapon', 'helmet', 'body')]
+            self.assertTrue(warm.craft_pending('body')['pending'])
+        self.assertEqual(got, want)
+        self.assertTrue(all(x['later'] for x in got if x.get('later')))
+
+    def test_a_long_word_gives_way_between_comparisons(self):
+        """Слово о белой базе — десятки сравнений исходов: перед каждым новым счёт зовёт tick (ticking); прерванный им счёт в
+        памяти не остаётся и потом даёт тот же ответ. Вне ticking никого не зовут."""
+        class Stop(Exception):
+            pass
+        d, n = self.served(), []
+        key, white, _base = d.craft_gate('body')
+
+        def tick():
+            n.append(1)
+            if len(n) == 5:
+                raise Stop
+        craftdesk._CHEAP.clear()
+        with self.assertRaises(Stop), craftdesk.ticking(tick):
+            d.plain_word('body', key, white)
+        self.assertEqual((len(n), len(craftdesk._CHEAP)), (5, 0))
+        more = []
+        with craftdesk.ticking(lambda: more.append(1)):
+            a = d.plain_word('body', key, white)
+        self.assertGreater(len(more), 5)
+        craftdesk._CHEAP.clear()
+        self.assertEqual(self.served().plain_word('body', key, white)['p'], a['p'])
+        self.assertEqual(len(n), 5)
+
     def test_a_slot_where_nothing_beats_the_worn_gets_the_line(self):
         """«Лучше надетого сейчас не найти» (nothing) — главный случай автора («больше ни одна вещь не будет
         рекомендована?»): строка «под крафт» есть — белый предмет базы, что «Поиск» поставил первой."""
         def find_of(self_, s, row=None):
-            self_._find_best[s] = 'Vile Robe'
+            self_._find_best[s] = self_.game.base('Vile Robe')
             return {'state': 'nothing'}
         with mock.patch.object(craftdesk.Desk, 'find_of', find_of):
             d, a, _b, pend, _c = self.line(None)
@@ -4639,7 +4991,9 @@ class CraftLineTest(DeskCase):
             d = self.served()
             d.slots()
             self.assertTrue({'weapon', 'helmet', 'body'} <= set(d._craft_gates))
-            with mock.patch.object(craftdesk.Desk, 'path_gate', side_effect=AssertionError('счёт под замком')):
+            self.assertEqual(set(d._craft_ahead), {s for s, g in d._craft_gates.items() if g is not None})
+            with mock.patch.object(craftdesk.Desk, 'path_gate', side_effect=AssertionError('счёт под замком')), \
+                    mock.patch.object(craftdesk.Desk, 'for_white', side_effect=AssertionError('счёт под замком')):
                 self.assertIsNotNone(d.craft_pending('body'))
 
 
@@ -5566,7 +5920,7 @@ class KeepOrSellTest(DeskCase):
         свёрнутых «Нужд»); сравнения с надетым на странице нет — оно в окне."""
         html = (Path(server.__file__).resolve().parent / 'static' / 'index.html').read_text(encoding='utf-8')
         self.assertIn('table() + mods() + upgrades() + search() + needs()', html)
-        self.assertIn('function what(icon, name, slot)', html)
+        self.assertIn('function what(icon, name, slot, own)', html)
         self.assertNotIn('-webkit-line-clamp', html)                           # задание 19, ответ ведущей 1
         self.assertIn('.cr-row{display:grid;grid-template-columns:var(--crw) minmax(0,1fr);', html)
         self.assertIn('.cr-ls{display:grid;grid-template-columns:23px minmax(0,1fr) auto;', html)
@@ -6478,6 +6832,262 @@ class ChaosInoculationLogTest(DeskCase):
         self.assertEqual((d.hero or {}).get('becomes'), {'life': 1})
 
 
+# «Маска уловки» — +1 к уклонению за каждые 1 энергетического щита на надетом шлеме; «Призрачный барьер» — +1 к максимуму
+# энергетического щита за каждые 12 уклонения на надетом нательном доспехе (узлы дерева, данные игры 1.0)
+MASK, BARRIER = 'evasion_and_energy_shield25', 'evasion_and_energy_shield11'
+
+
+class ItemNumberDesk(NewDeskCase):
+    """Герой, чьи узлы дают стат от числа на надетом предмете: узлы взяты строками лога, надеты шлем (уклонение 253, щит 81) и
+    нательный доспех (270 и 94). Код узлов по именам не знает: их строки — в данных игры (treevalues.json), правило — в
+    таблице статов каталога (byItem). Тестов здесь нет."""
+    stages = [dict(STAGES[0], kind='dex_armour')]           # род баз этапа — уклонение: оно в списке статов само, щита в нём нет
+    nodes = (MASK, BARRIER)
+
+    def setUp(self):
+        self.log_text = LOG + ''.join('2026/11/11 21:06:00 1 a [INFO Client 1] Successfully allocated passive skill id: %s, name: Узел\n'
+                                      % n for n in self.nodes)
+        super().setUp()
+        self.wear(self.mask(253, 81))
+        self.wear(item_text('Нательные доспехи', 'Редкий', 'Проба', 'Плащ подпольщика', mods=[mod_text(self.cat, 'IncreasedLife5')],
+                            props=['Уклонение: 270', 'Энергетический щит: 94']))
+
+    def mask(self, ev, es):
+        props = [s % n for s, n in (('Уклонение: %d', ev), ('Энергетический щит: %d', es)) if n]
+        return item_text('Шлемы', 'Редкий', 'Проба %d-%d' % (ev, es), 'Маска тени', props=props, mods=[mod_text(self.cat, 'IncreasedLife5')])
+
+    def tiara(self, es, *mods):
+        return item_text('Шлемы', 'Редкий', 'Проба %d' % es, 'Тиара волшебника', props=['Энергетический щит: %d' % es], ilvl=80,
+                         mods=[mod_text(self.cat, m) for m in mods])
+
+    def desk_of(self, **hero):
+        """Тот же «Крафт», где у того, что герой имеет не с надетого (heromodel.context), другие поля hero."""
+        with self.app.cond:
+            self.app.view('ru')
+            args = self.app._desk_args['ru']
+            return craftdesk.Desk(*[dict(a, **hero) if isinstance(a, dict) and 'fixed' in a else a for a in args], lang='ru')
+
+    def plain(self):
+        """Тот же «Крафт» без строк «от числа на надетом предмете»."""
+        fixed = self.served().hero['fixed']
+        return self.desk_of(fixed={sid: dict(rec, byItem={}) for sid, rec in fixed.items()})
+
+
+class ItemNumberLogTest(ItemNumberDesk):
+    """Путь программы целиком: числа героя — те же в «Крафте», в окне сравнения и в опасности боссов, а со сменой предмета
+    прибавка меняется сама."""
+
+    def test_the_hero_numbers_everywhere(self):
+        """Уклонение героя — 7 без снаряжения + 253 + 270 + 81 от щита шлема = 611; щит — 81 + 94 + 22 от уклонения доспеха
+        (270 / 12, целым) = 197. Шлем на один щит, 171: уклонение 448, щит 287."""
+        d = self.served()
+        tot = d.totals()[0]
+        self.assertEqual((tot['evasion'], tot['es']), (611, 197))
+        view = self.app.view()
+        if view.get('bz'):
+            self.assertEqual(view['bz']['hero']['es'], 197)                     # опасность боссов — теми же числами
+        self.assertTrue(self.app.take_copy(self.mask(0, 171), ts=200.0))
+        row = self.app.view()['copy']['rows'][0]
+        ev = next(ln for ln in row['st']['lines'] if ln['id'] == 'evasion')
+        self.assertEqual((ev['now'], ev['new'], ev['hero'], ev['heroNew'], ev['byHero']), (253, 0, 611, 448, True))
+        d = self.served()
+        swap = d.totals(swap={row['key']: self.app.copied})[0]
+        self.assertEqual((swap['evasion'], swap['es'], d.core.tot(row['key'], self.app.copied)['evasion']), (448, 287, 448))
+
+    def test_craft_follows_the_shield_of_the_helmet(self):
+        """Энергощита этот план не ищет, а уклонение ищет: свойства щита на шлеме меняют уклонение героя — «Крафт» их меряет
+        (reach); у героя без «Маски уловки» — нет."""
+        es = {'local_energy_shield', 'local_energy_shield_+%'}
+        self.assertTrue(es <= self.served().core.reach)
+        without = self.plain()
+        self.assertFalse(es & without.core.reach)
+        self.assertEqual(without.totals()[0]['evasion'], 530)
+
+    def test_totals_from_the_last_set_are_the_whole_ones(self):
+        """«Крафт» считает итоги от прошлого набора — только статы, где два шлема разные: с узлом разный щит — это и разное
+        уклонение. Числа — те же, что у полного счёта."""
+        d = self.served()
+        key = d.keys['helmet']
+        rest = [(d.passport(e['item']), e['item'].get('cls_id')) for k, e in d.worn.items() if k != key]
+        items = [itemcopy.identify(self.cat, itemcopy.parse(self.mask(ev, es))) for ev, es in ((253, 81), (253, 171), (0, 171), (0, 60), (90, 60))]
+        got = []
+        for it in items:
+            pairs = rest + [(d.passport(it), 'Helmet')]
+            tot = d.hero_totals(pairs)
+            self.assertEqual(tot, heromodel.totals(self.cat, d.hero, pairs, detail=False))
+            got.append(tot['evasion']['total'])
+        self.assertEqual(got, [611, 701, 448, 337, 427])
+
+
+class ItemNumberCraftTest(ItemNumberDesk):
+    """«Крафт» героя с «Маской уловки», чей план ищет одно уклонение: щит шлема — его уклонение, и строки щита на шлеме ценны,
+    как строки уклонения; зовут их собой — «энергетический щит», и с планкой сверяют щитом."""
+    stages = [dict(STAGES[0], kind='dex_armour', stats=['evasion'])]
+    FLAT, PCT = 'LocalIncreasedEnergyShield9', 'LocalIncreasedEnergyShieldPercent7_'
+
+    def found(self, text):
+        self.assertTrue(self.app.take_copy(text, ts=300.0))
+        return self.app.copied
+
+    def test_a_shield_line_is_a_wanted_line_on_the_helmet_only(self):
+        """Шлем с двумя строками щита и свободным префиксом (уклонение 697 против 611): место стоящее — и до, и после счёта
+        всех строк стороны; строки — нужные; ответ — «Дальше», на щит. Без узла: место не стоящее, строки — мусор."""
+        item = self.found(self.tiara(420, self.FLAT, self.PCT))
+        d = self.served()
+        key, core = d.keys['helmet'], d.core
+        lines = lambda c: [(pl['kind'], pl.get('stat')) for pl in c.places('helmet', key, item)['P'] if pl['state'] == 'line']  # noqa: E731
+        self.assertEqual((core.sources('evasion', 'Helmet'), core.sources('evasion', 'Gloves')), (['evasion', 'es'], ['evasion']))
+        self.assertTrue(core.worthy('helmet', key, item, 'P'))
+        self.assertTrue(any(g['cls'] for _r, g in core.side_lines('helmet', key, item, 'P')))
+        self.assertTrue(core.worthy('helmet', key, item, 'P'))
+        self.assertEqual([(k != 'junk', s) for k, s in lines(core)], [(True, 'es')] * 2)
+        got = d.answer('helmet', key, item)
+        why = str(i18n.render(got['why'], 'ru'))
+        self.assertEqual((got['kind'], 'энергетический щит' in why, 'уклонение' in why), ('next', True, False), why)
+        d = self.plain()
+        self.assertFalse(d.core.worthy('helmet', key, item, 'P'))
+        self.assertEqual(lines(d.core), [('junk', None)] * 2)
+
+    def test_the_search_looks_for_a_shield_helmet(self):
+        """«Поиск» слота: у героя с узлом тиара со щитом бывает лучше надетой маски, и условие названо щитом; без узла среди тиар
+        искать нечего — уклонения на них не бывает."""
+        self.wear(self.mask(150, 20))
+        got = i18n.render(self.served().find_of('helmet'), 'ru')
+        cond = [x['text'] for x in got['lines'] if x['kind'] == 'cond']
+        self.assertEqual((got['state'], len(cond), 'энергетический щит от' in str(cond), 'уклонение' in str(cond),
+                          [x['kind'] for x in got['grey']][-1]), ('odds', 1, True, False, 'top'), got)
+        self.assertEqual(self.plain().find_of('helmet')['state'], 'nothing')
+
+    def test_the_essence_and_the_path_know_the_shield(self):
+        """Синяя тиара с одной строкой щита: верный шаг — сущность на щит, названная щитом, — и в ответе, и в шагах «Верстака»; а
+        мера пути строк (craftpath) видит щит и считает, что такой шлем обгонит надетый, — без узла ни то ни другое."""
+        text = item_text('Шлемы', 'Волшебный', 'Проба 163', 'Тиара волшебника', props=['Энергетический щит: 163'], ilvl=80,
+                         mods=[mod_text(self.cat, self.FLAT)])
+        item = self.found(text)
+        rec = next(m for m in self.served().slot_base('helmet')['page']['normal'] if m['id'] == 'LocalIncreasedEnergyShieldPercent5')
+        for d, sees in ((self.served(), True), (self.plain(), False)):
+            key, core = d.keys['helmet'], d.core
+            new = craftdesk.with_rec(self.cat, item, rec, None)
+            worn = d.worn[key]['item']
+            self.assertEqual((craftpath._gain(core, 'helmet', key, item, rec, new)['cls'] == 1,
+                              craftpath.potential(core, 'helmet', key, item, worn)), (sees, sees))
+        d = self.served()
+        got = i18n.render(d.answer('helmet', d.keys['helmet'], item), 'ru')
+        self.assertIn('ущность улучшения', got['answer'])
+        self.assertIn('энергетический щит', got['why'])
+        self.assertNotIn('случайное', got['why'])
+        key, core = d.keys['helmet'], d.core
+        _tools, out = d.sure_rows(core.sure('helmet', key, item)[1], item)
+        self.assertIn('энергетический щит', str(i18n.render(out['text'], 'ru')))
+
+    def test_the_line_is_measured_against_the_same_line_of_the_worn_one(self):
+        """На надетом — та же строка щита тиром выше: у найденного она слабее надетой, а не «на надетом нет»."""
+        self.wear(self.tiara(420, self.FLAT, self.PCT))
+        item = self.found(self.tiara(160, 'LocalIncreasedEnergyShield5'))
+        d = self.served()
+        key = d.keys['helmet']
+        pl = d.core.places('helmet', key, item, d.worn[key]['item'])['P'][0]
+        self.assertEqual((pl['stat'], pl['vs'], pl['verdict']), ('es', 'worse', 'loss'))
+        self.assertGreater(pl['tiers']['barV'], pl['tiers']['v'])
+
+    def test_a_line_through_another_stat_is_named_by_itself(self):
+        """Так же — стат, который модель героя превращает в стат этапа: половина здоровья — в уклонение, и строка здоровья —
+        нужная, под своим именем."""
+        fixed = copy.deepcopy(self.served().hero['fixed'])
+        fixed.setdefault('life', {})['convert'] = {'evasion': [(50, 'проба')]}
+        d = self.desk_of(fixed=fixed)
+        key = d.keys['body']
+        item = d.worn[key]['item']
+        self.assertEqual(d.core.sources('evasion', 'Body Armour'), ['evasion', 'life'])
+        self.assertEqual([(pl['kind'] != 'junk', pl.get('stat')) for pl in d.core.places('body', key, item)['P'] if pl['state'] == 'line'],
+                         [(True, 'life')])
+        self.assertEqual([(pl['kind'], pl.get('stat')) for pl in self.served().core.places('body', key, item)['P'] if pl['state'] == 'line'],
+                         [('junk', None)])
+
+
+class ItemNumberLossTest(ItemNumberDesk):
+    """План ищет уклонение, потом здоровье: чем найденный шлем хуже надетого, называют по важности того, что от строки приходит, —
+    слабый щит (это уклонение) раньше слабого здоровья, хотя на предмете он ниже."""
+    stages = [dict(STAGES[0], kind='dex_armour', stats=['evasion', 'life'])]
+
+    def test_the_weaker_shield_is_named_first(self):
+        self.wear(self.tiara(420, 'IncreasedLife7', 'LocalIncreasedEnergyShield9', 'LocalIncreasedEnergyShieldPercent7_'))
+        new = self.tiara(330, 'IncreasedLife2', 'LocalIncreasedEnergyShield5', 'LocalIncreasedEnergyShieldPercent5')
+        self.assertTrue(self.app.take_copy(new, ts=300.0))
+        d = self.served()
+        got = d.core.answer('helmet', d.keys['helmet'], self.app.copied)
+        self.assertEqual([[(pl['stat'], pl['vs']) for pl in x] for x in (got['places']['P'], got['losses'])],
+                         [[('life', 'worse'), ('es', 'worse'), ('es', 'worse')], [('es', 'worse'), ('es', 'worse'), ('life', 'worse')]])
+
+
+class NoSpiritFromGearTest(ItemNumberDesk):
+    """Узел «Вы не можете получать дух от снаряжения» (его дух — от щита и уклонения надетого нательного доспеха): духа на вещах
+    не ищут ни «Нужды», ни строка слота, ни карточка надетого; прибавляет его руна, что поднимает защиту доспеха."""
+    nodes = ('AscendancyMonk2Notable1_',)
+    stages = [dict(STAGES[0], kind='dex_armour', stats=['spirit'])]
+    goals = GOALS[:-1] + [dict(GOALS[-1], spiritCost=35)]
+
+    def test_spirit_is_not_sought_on_gear(self):
+        self.wear(item_text('Нательные доспехи', 'Редкий', 'Проба', 'Плащ подпольщика', mods=[mod_text(self.cat, 'IncreasedLife5')],
+                            props=['Уклонение: 270', 'Энергетический щит: 94'], extra=[['Гнезда: S']]))
+        self.wear(amulet_text([mod_text(self.cat, 'IncreasedLife5')]))
+        d = self.served()
+        key = d.keys['body']
+        body = d.worn[key]['item']
+        self.assertEqual((d.totals()[0]['spirit'], d.totals()[1]['spirit'], d.no_gear), (24, 35, {'spirit'}))
+        row = next(r for r in d.needs() if r['id'] == 'spirit')
+        self.assertEqual((row['state'], row['lack'], row['fixes'], row['rest'], row['others']), ('open', 11, [], [], []))
+        self.assertEqual((d._runes('spirit', 'Body Armour', body.get('tags')), d.new_item_ways('spirit', 11), d.carried('spirit', 'amulet')),
+                         ([], [], {}))
+        self.assertIsNone(d.key_of('body', 'Body Armour', d.slot_base('body')['page'], body, d.ilvl))
+        self.assertEqual((d.core.sources('spirit', 'Amulet'), d.core.sources('spirit', 'Body Armour')), ([], ['es', 'evasion']))
+        card = lambda hero, slot='body': [  # noqa: E731
+            tuple(ln.get(k) for k in ('id', 'hero', 'without', 'byHero', 'missing')) + (ln['top'] is None,)
+            for ln in herostats.slot_item(self.cat, d.at, slot, d.keys[slot], d.worn, d.extra, d.ilvl, hero=hero)['lines'] if ln['id'] == 'spirit']
+        plain = dict(d.hero, notFromGear=set(), fixed={sid: dict(rec, byItem={}) for sid, rec in d.hero['fixed'].items()})
+        self.assertEqual((card(d.hero), card(d.hero, 'amulet')), ([('spirit', 24, 0, True, False, True)], []))      # даёт доспех — щитом и уклонением
+        for slot in ('body', 'amulet'):
+            self.assertEqual([(r[0], r[3], r[4], r[5]) for r in card(plain, slot)], [('spirit', None, True, False)], slot)
+        # ниже предела сказано, сколько из этого даёт доспех
+        low = herostats.slot_item(self.cat, d.at, 'body', key, d.worn, d.extra, d.ilvl, hero=d.hero, limits={'spirit': {'value': 60}})
+        self.assertEqual([(ln['hero'], ln['limit'], ln['without'], ln['cls']) for ln in low['lines'] if ln['id'] == 'spirit'],
+                         [(24, 60, 0, 'scarce')])
+        # руна в гнездо доспеха: защита выше — духа больше
+        sid, _name, _item, was, then = d.grow_rune_of(key, body, {})
+        self.assertEqual((sid, was, then > was), ('spirit', 24, True))
+        # тот же герой, которому вещи дух дают: дух — ключ нательного доспеха
+        d = self.desk_of(notFromGear=set())
+        self.assertEqual(d.key_of('body', 'Body Armour', d.slot_base('body')['page'], body, d.ilvl)['stat'], 'spirit')
+        self.assertTrue(d.carried('spirit', 'amulet').get('affix'))
+
+    def test_spirit_on_the_worn_amulet_is_worth_nothing(self):
+        """Дух на надетом амулете: на предмете число есть, герою оно ничего не даёт — строка тихая, лучшего нет, и отрезок аффикса
+        пустой. Тому же герою без узла — редкий стат слота."""
+        self.wear(amulet_text([mod_text(self.cat, 'IncreasedLife5'), mod_text(self.cat, 'IncreasedSpirit3')]))
+        d = self.served()
+
+        def card(hero):
+            it = herostats.slot_item(self.cat, d.at, 'amulet', d.keys['amulet'], d.worn, d.extra, d.ilvl, hero=hero)
+            return ([(ln['value'], ln['hero'] - ln['without'], ln['cls'], ln['top'] is None) for ln in it['lines'] if ln['id'] == 'spirit'],
+                    [c['rare'] for c in it['bar'] if c['stat'] == 'spirit'])
+        value = card(d.hero)[0][0][0]
+        self.assertGreater(value, 0)
+        self.assertEqual(card(d.hero), ([(value, 0, 'over', True)], []))
+        self.assertEqual(card(dict(d.hero, notFromGear=set())), ([(value, value, 'scarce', False)], [True]))
+
+    def test_what_gear_does_not_give_has_no_rune_and_no_essence(self):
+        """Стат, которого вещи герою не дают, ни рунами, ни сущностями не закрывают (рун и сущностей на дух в игре сейчас нет — правило
+        то же, на сопротивлении огню)."""
+        d = self.served()
+        body = d.worn[d.keys['body']]['item']
+        blue = itemcopy.identify(self.cat, itemcopy.parse(item_text('Нательные доспехи', 'Волшебный', 'Плащ подпольщика', props=['Уклонение: 150'],
+                                                                    mods=[mod_text(self.cat, 'IncreasedLife5')])))
+        ask = lambda: (bool(d._runes('res_fire', 'Body Armour', body.get('tags'))), bool(d._essences('res_fire', blue)))  # noqa: E731
+        self.assertEqual(ask(), (True, True))
+        d.no_gear = frozenset(['res_fire'])
+        self.assertEqual(ask(), (False, False))
+
+
 class FindPauseTest(DeskCase):
     """Задание 22, п. Б: счёт «Поиска» уступает окну сравнения. Сервер считает «Крафт» вне замка (App.craft_json), но
     интерпретатор у потоков один; Desk.pause — вызов сервера App._find_pause: ждёт, пока замок держит другой поток (окно
@@ -6622,6 +7232,155 @@ class FindRollableTest(DeskCase):
                     seen += 1
                     self.assertTrue(any(m['st'][0][1] <= thr <= m['st'][0][2] for m in g), (slot, g[0]['id'], thr))
         self.assertGreater(seen, 0)
+
+
+class SameNameFindTest(NewDeskCase):
+    """Одним названием игра зовёт и разные базы: «Турнирный доспех» — три, с сопротивлением огню, холоду или молнии. «Поиск»
+    считает каждую: шапка — о лучшей из них и говорит, о которой, а остальные стоят среди других баз."""
+    MAIL = 'Турнирный доспех (Tournament Mail)'
+    FULL = {'res_fire': 'FireResist8', 'res_cold': 'ColdResist8', 'res_lightning': 'LightningResist8'}
+    slots = [dict(s, gear='Body Armour') if s['id'] == 'body' else s for s in SLOTS]
+    stages = [dict({k: v for k, v in STAGES[0].items() if k != 'kind'},
+                   stats={'order': [], 'sum': ['res_fire', 'res_cold', 'res_lightning', 'life'], 'tie': []})]
+
+    def setUp(self):
+        super().setUp()
+        # доспехов под этот слот полсотни; проверке хватит этих — и счёт короче
+        some, every = ('Tournament Mail', 'Dastard Armour', 'Altar Robe', 'Arcane Raiment', 'Ironclad Vestments'), craftdesk.Desk.searchable
+        self.enterContext(mock.patch.object(craftdesk.Desk, 'searchable', lambda d, bases: [
+            b for b in every(d, bases) if b['class'] != 'Body Armour' or b['name'] in some]))
+
+    def mails(self, d):
+        got = [b for b in d.cat['bases'].values() if b['name'] == 'Tournament Mail' and basepick.real(b)]
+        if len(got) != 3:
+            self.skipTest('в данных игры не три «Турнирных доспеха»')
+        return {sid: next(b for b in got if word in b['implicits'][0])
+                for sid, word in (('res_fire', 'Fire'), ('res_cold', 'Cold'), ('res_lightning', 'Lightning'))}
+
+    def lacking(self, *want):
+        """Герой, которому не хватает только сопротивлений want: остальных — с запасом на прочих предметах."""
+        for n, (cls, base) in enumerate((('Кольца', 'Железное кольцо'), ('Амулеты', 'Амулет с янтарём'), ('Пояса', 'Ремень из сыромятной кожи'),
+                                         ('Сапоги', 'Сандалии с обмотками'))):
+            self.wear(item_text(cls, 'Редкий', 'Проба %d' % n, base, ilvl=80,
+                                mods=[mod_text(self.cat, m, gen='suffix') for sid, m in self.FULL.items() if sid not in want]))
+        return self.served()
+
+    def direct(self, d, base):
+        """Исход базы тем же счётом, взятый прямо."""
+        key = d.keys['body']
+        return d.found('body', key, d.worn[key]['item'], d.white_of(base), craftplan.page_of(d.cat, base))
+
+    def test_the_best_of_the_name_is_sought(self):
+        """Не хватает одного сопротивления — шапка о том «Турнирном доспехе», который его даёт, со своим шансом (под названием —
+        чем он отличается); два других — первой строкой других баз, со своим. Так у каждого из трёх, где бы в данных он ни стоял."""
+        for sid in self.FULL:
+            with self.subTest(sid=sid):
+                d = self.lacking(sid)
+                mails = self.mails(d)
+                r = {k: self.direct(d, b) for k, b in mails.items()}
+                own = {k: words(d.implicit_words(b)) for k, b in mails.items()}
+                rest = [k for k in self.FULL if k != sid]
+                self.assertTrue(all(r[sid]['total'] > 2 * r[k]['total'] for k in rest))
+                f = d.find_of('body')
+                self.assertEqual((words(f['base']), words(f['own'])), (self.MAIL, own[sid]))
+                self.assertEqual((f['state'], round(f['p'], 9)), ('sure' if r[sid]['white'] else 'odds', round(r[sid]['total'], 9)))
+                self.assertEqual([g for g in f['grey'] if g['kind'] == 'own'], [])          # сказано у названия — второй раз не говорится
+                other = next(g for g in f['grey'] if g['kind'] == 'other')
+                name, what = words(other['names'][0]).split(', ')
+                self.assertEqual((name, words(other['odds'])), (self.MAIL, words(craftdesk.luck_words(r[rest[0]]['total']))))
+                self.assertEqual(what, words(craftdesk.either_words([d.implicit_words(mails[k]) for k in rest])))
+                self.assertFalse(any(self.MAIL in words(n) for g in f['grey'] if g['kind'] == 'other' for n in g['names'][1:]))
+                self.assertEqual(words(d.seek_row('body', change=False)['text']).split(' · ')[:2], [self.MAIL, own[sid]])
+                self.assertEqual(d.find_sure('body'), r[sid]['white'])
+
+    def test_the_order_of_the_data_does_not_matter(self):
+        d = self.lacking('res_cold')
+        mails, every, got = list(self.mails(d).values()), d.cat['bases'], []
+        ids = [rid for rid, b in every.items() if any(b is m for m in mails)]
+        for turn in itertools.permutations(ids):
+            order = [turn[ids.index(rid)] if rid in ids else rid for rid in every]
+            with mock.patch.dict(d.cat, bases={rid: every[rid] for rid in order}):
+                f = self.served().find_of('body')
+            got.append((f['state'], f['p'], words(f['base']), words(f['own']), [(x['kind'], words(x.get('text') or '')) for x in f['lines']]))
+        self.assertEqual(len(got), 6)
+        self.assertEqual(got, got[:1] * 6)
+
+    def test_one_answer_is_one_row(self):
+        """Ответ у одноимённых баз один — и строка одна, без слов об отличии: сопротивлений герою хватает; три «Храмовых
+        скипетра» отличает только аура, о которой строка не судит."""
+        f = self.lacking().find_of('body')
+        self.assertNotIn('own', f)
+        self.assertEqual([g for g in f['grey'] if g['kind'] == 'own'], [])
+        self.assertFalse(any(', ' in words(n) for g in f['grey'] if g['kind'] == 'other' for n in g['names']))
+        self.wear(item_text('Скипетры', 'Обычный', 'Гремящий скипетр', props=['Дух: 100'], ilvl=10))
+        d = self.served()
+        shrines = [b for b in d.cat['bases'].values() if b['name'] == 'Shrine Sceptre' and basepick.real(b)]
+        real_base = d.slot_base('weapon')
+        with mock.patch.object(d, 'slot_base', return_value=dict(real_base, base=shrines[0], bases=shrines, named=True)):
+            self.assertEqual(d.sought(d.slot_base('weapon')), shrines)
+            f = d.find_of('weapon')
+        self.assertGreater(len(shrines), 1)
+        self.assertNotIn('own', f)
+
+    def test_any_base_is_each_of_the_name(self):
+        """«Любая база» — когда годится каждая: герою без огня — только «Турнирный доспех» с огнём."""
+        d = self.lacking('res_fire')
+        key, sb = d.keys['body'], d.slot_base('body')
+        fits = lambda bases: d.any_base('body', key, d.worn[key]['item'], d.core, dict(sb, bases=bases))         # noqa: E731
+        mails = self.mails(d)
+        with mock.patch.object(d.core, 'sure', lambda slot, key, item, *a, **k: (item, [])):      # о самой базе, без верных шагов
+            self.assertTrue(fits([mails['res_fire']]))
+            self.assertFalse(fits(list(mails.values())))
+
+    def test_the_craft_row_takes_the_same_base(self):
+        """Белый предмет «под крафт» — та же база, что в шапке. Чем она отличается, говорит шапка, а когда шапка о другом
+        («лучше надетого сейчас не найти») — само название."""
+        d = self.lacking('res_cold')
+        f, base = d.find_of('body'), self.mails(d)['res_cold']
+        with mock.patch.object(d, 'path_gate', return_value={}), mock.patch.object(d, 'worn_full', return_value={}):     # условия пути — не об этом
+            _key, white, got = d.craft_gate('body')
+            self.assertIs(got, base)
+            self.assertIs(basepick.of_item(d.cat, white), base)
+            self.assertEqual(words(d.craft_pending('body')['base']), self.MAIL)
+            with mock.patch.object(d, 'find_of', return_value=dict(f, state='nothing')):
+                self.assertEqual(words(d.craft_pending('body')['base']), self.MAIL + ', ' + words(f['own']))
+
+    def test_every_language(self):
+        self.lacking('res_cold')
+        for lang in self.cat['lang']:
+            d = self.served(lang)
+            f = d.find_of('body')
+            say = lambda x: str(i18n.render(x, lang))                                                             # noqa: E731
+            own, base = say(f['own']), say(f['base'])
+            other = next(g for g in f['grey'] if g['kind'] == 'other')
+            texts = [own, base, say(other['names'][0]), say(d.seek_row('body', change=False)['text'])]
+            self.assertEqual(own, say(d.implicit_words(self.mails(d)['res_cold'])), lang)
+            self.assertTrue(texts[2].startswith(base + ', '), (lang, texts[2]))
+            self.assertIn(own, texts[3], lang)
+            self.assertFalse([t for t in texts if re.search(r'%[sd(]|%%', t)], (lang, texts))
+            if lang != 'ru':
+                self.assertFalse(re.search('[а-яё]', ' '.join(texts), re.I), (lang, texts))
+        # страница пишет это под названием базы
+        html = (Path(craftdesk.__file__).resolve().parent / 'static' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn("f.base ? short(f.base) : T('любая база'), r.name, f.own)", html)
+        self.assertIn('(own ? `<small class="own">${h(glue(own))}</small>`', html)
+
+
+class SameNameGuardTest(NewDeskCase):
+    """«Украшенный баклер» — два, с уклонением 124 и 148: собственное свойство одно, отличает их сама защита."""
+    log_text = LOG.replace('Generating level 72 area', 'Generating level 66 area').replace('достигает 70 уровня', 'достигает 66 уровня')
+    slots = SLOTS + [{'id': 'offhand', 'name': 'Вторая рука', 'classes': ['Buckler'], 'gear': 'Buckler'}]
+    stages = [dict(STAGES[0], kind='dex_armour', stats={'order': [], 'sum': ['evasion', 'res_fire', 'res_cold', 'res_lightning', 'life'], 'tie': []})]
+
+    def test_the_stronger_one_says_its_number(self):
+        low, high = sorted((b for b in self.cat['bases'].values() if b['name'] == 'Ornate Buckler' and basepick.real(b)), key=lambda b: b['props']['evasion'])
+        self.wear(item_text('Баклеры', 'Обычный', 'Украшенный баклер', props=['Уклонение: %d' % low['props']['evasion']], ilvl=60))
+        d = self.served()
+        f = d.find_of('offhand')
+        said = 'уклонение базы %d' % high['props']['evasion']
+        self.assertEqual((words(f['base']), words(f['own'])), ('Украшенный баклер (Ornate Buckler)', said))
+        self.assertEqual([g for g in f['grey'] if g['kind'] in ('own', 'fact')], [])
+        self.assertEqual(words(d.seek_row('offhand', change=False)['text']), 'Украшенный баклер (Ornate Buckler) · ' + said)
 
 
 class LiegeDearTest(DeskCase):

@@ -529,7 +529,7 @@ class Hero(Damage):
     # --- защита ---
 
     def _strikes(self):
-        """Удары боссов впереди, по которым меряют защиту: {ключ: [(вид, попаданий, урон по типам)]} — TOP сильнейших по
+        """Удары боссов впереди, по которым меряют защиту: {ключ: [куски удара (bossdanger.threats)]} — TOP сильнейших по
         нынешнему герою. Удара, что убьёт и при пределе сопротивлений, здесь нет: вещи от него не спасут, от него уходят.
         Набор один на все исходы, иначе прибавка здоровья сменила бы его."""
         hero = bossdanger.hero_of(self.now, self.caps, ci=self.ci)
@@ -537,11 +537,11 @@ class Hero(Damage):
         out = {}
         for key, level, _name in self.ahead if hero else ():
             boss = self.bosses.bosses.get(key)
-            rows = [r for r in bossdanger.rows_of(self.bosses, boss, level, hero)
-                    if bossdanger.value(self.bosses, r['how'], r['hits'], r['types'], full) < hero['pool']] if boss else []
-            rows.sort(key=lambda r: -r['pct'])
+            rows = [r['pieces'] for r in bossdanger.rows_of(self.bosses, boss, level, hero)
+                    if bossdanger.heaviest(self.bosses, r['pieces'], full) < hero['pool']] if boss else []
+            rows.sort(key=lambda pieces: -bossdanger.heaviest(self.bosses, pieces, hero))
             if rows:
-                out[key] = [(r['how'], r['hits'], r['types']) for r in rows[:TOP]]
+                out[key] = rows[:TOP]
         return out
 
     def blows(self, tot):
@@ -549,7 +549,7 @@ class Hero(Damage):
         hero = bossdanger.hero_of(tot, getattr(tot, 'caps', self.caps), ci=self.ci)
         if not hero:
             return {}
-        return {key: 100.0 * sum(bossdanger.value(self.bosses, how, n, types, hero) for how, n, types in rows)
+        return {key: 100.0 * sum(bossdanger.heaviest(self.bosses, pieces, hero) for pieces in rows)
                 / len(rows) / hero['pool'] for key, rows in self.strikes.items()}
 
     def danger(self, tot):
@@ -630,7 +630,8 @@ class Hero(Damage):
         """Чьи требования атрибутов лишатся своего с предметом new на месте key: {атрибут: сколько нужно} — камень, вставка или другой
         предмет перестанут работать. Другой базе требования прежней вещи не помеха."""
         old, out = self.item_at(key), {}
-        gone = (old.get('base') or old.get('name')) if old and not basepick.same(new, old) else None
+        # тем же именем, что у требований надетого (wearcheck.hero_state)
+        gone = (gamedata.base_word(self.cat, old) or old.get('base') or old.get('name')) if old and not basepick.same(new, old) else None
         for a, asks in self.held.items():
             if tot[a] < self.now[a]:
                 need = max([n for n, what in asks if tot[a] < n <= self.now[a] and (what is None or what != gone)] or [0])
@@ -1020,7 +1021,7 @@ class Invest:
                 return best
             else:
                 top = eff['zones']
-        for base in self.d.one_each(sb.get('bases'), min(self.d.ilvl, self.level)):
+        for base in self.d.drops_at(sb.get('bases'), min(self.d.ilvl, self.level)):
             white = self.d.white_of(base)
             eff = self.h.effect(slot, key, white, worn) if white else None
             if eff and self.wearable(white, eff) and (top is None or eff['zones'] > top + SOME):
@@ -1571,8 +1572,9 @@ class Words:
         item, slot = o['item'], self.d.place_name(o['slot'], o['key'])
         base = basepick.name_on(self.cat, self.lang, item) or item.get('base_en') or item.get('base')
         own = item.get('rarity') in ('rare', 'unique') and not o.get('new') and item.get('name')
+        sub, twin = tr('%s · новая белая база') % slot if o.get('new') else slot, self.twin(o)
         row = {'icon': self.d.base_icon(basepick.of_item(self.cat, item)), 'title': i18n.Raw(item['name']) if own else base,
-               'sub': tr('%s · новая белая база') % slot if o.get('new') else slot, 'add': None, 'sure': o['sure']}
+               'sub': i18n.join(' · ', [sub, twin]) if twin else sub, 'add': None, 'sure': o['sure']}
         adds = [o['add']] if o.get('add') else [self.i.rule['items']['socket']] if o.get('orb') else []
         if adds:
             row['add'] = {'icon': self.d.res_icon(adds[0]), 'name': '+ ' + self.game.name(adds[0])}
@@ -1582,6 +1584,17 @@ class Words:
         row['note'] = self.note(o) or tr('наверняка')
         row['mean'] = None if o['sure'] else span(100 * o['mean'], 100 * o['mean'])        # строке «или»: чем места сравнили
         return row
+
+    def twin(self, o):
+        """Чем новая белая база места o отличается от одноимённых, что дали бы герою другое («+20–25% к сопротивлению холоду»,
+        Desk.twin_words). None — таких нет."""
+        base = basepick.of_item(self.d.cat, o['item']) if o.get('new') else None
+        if base is None:
+            return None
+        zones = lambda white: self.h.effect(o['slot'], o['key'], white, self.h.item_at(o['key']))['zones']         # noqa: E731
+        rest = [b for b in self.d.drops_at((self.d.slot_base(o['slot']) or {}).get('bases'), self.d.ilvl) if b['name'] == base['name']
+                and b is not base and abs(zones(self.d.white_of(b)) - zones(o['item'])) > SOME]
+        return (self.d.twin_words([base], rest) or (None, None))[1] if rest else None
 
     def note(self, o):
         """Под прибавкой: у качества — от какого до какого она (сколько даёт один камень, игра не пишет), у шага на удачу —
@@ -1625,13 +1638,21 @@ class Words:
             return self.game.name(s['gem']['name'])
         return i18n.Raw(s['title'] if self.lang == i18n.SOURCE else _titles(self.cat, self.lang).of(s['title']))
 
+    def skill_icon(self, s):
+        """Картинка умения — та же, что на его плитке. О камне с монстром каталог знает общую картинку шаблона («Spectre:
+        {0}»), а плитка берёт картинку самого монстра — файл по его английскому названию; такого файла нет — остаётся общая."""
+        icon = s['gem'].get('icon')
+        if with_monster(s['gem']):
+            own = 'skill-' + re.sub(r'[^a-z0-9]+', '-', heroinput.english(s['title']).lower()).strip('-')
+            icon = own if own in self.d.icons else icon
+        return icon if icon in self.d.icons else None
+
     def skill_row(self, o):
         s = o['skill']
         name = self.skill_name(s)
         local, en = split_name(name)
         step = '' if not o.get('to') else '%d\u00a0→\u00a0%d' % (s['level'], o['to']) if s['have'] else tr('новое · %d уровень') % o['to']
-        icon = s['gem'].get('icon')
-        row = {'icon': icon if icon in self.d.icons else None, 'title': local, 'name': name, 'add': None, 'sure': True,
+        row = {'icon': self.skill_icon(s), 'title': local, 'name': name, 'add': None, 'sure': True,
                'sub': i18n.join(' · ', [x for x in (en, step) if x]), 'step': step, 'line': None, 'value': '', 'note': ''}
         sup = o.get('support')
         if sup:

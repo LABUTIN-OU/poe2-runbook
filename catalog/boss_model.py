@@ -14,7 +14,10 @@
      треугольников и u32 вершин; частей × (u32 начало, u32 число) в индексах; индексы u16 / u32; вершины (берётся первый
      уровень). Вершина: позиция f32×3, дальше по битам формата: 0x08 нормаль i8×4, 0x10 касательная i8×4, 0x20
      развёртка f16×2, 0x04 кости u8×4 + веса u8×4; 0x200 байтов не добавляет; 0x01 / 0x02 / 0x40 — по 4 байта после
-     весов. Версия 1 (старые предметы) — свой заголовок, вершина 32 байта.
+     весов. Версии 1 и 2 (старые предметы) — свой заголовок, вершина 32 байта; у версии 2 перед частями ещё одно u32.
+     Хвост после сетки — физика (physics_of): u32×8 (вид 4, 0, шаров, пар, 0, точек ткани, номеров, закреплённых); шар =
+     f32×3 центр, f32 радиус, u32 кость, u32 длина имени, имя UTF-16; пара шаров — капсула; точка ткани = f32×3, u32×4 кости,
+     f32×4 веса; номера точек треугольников и закреплённые — u32. У версии 3 перед хвостом имена частей.
 .fmt версии 9: заголовок + DOLm (вершина без костей), после вершин — имена частей и пути материалов в UTF-16; версии 7
      и 8 (старое оружие) — без DOLm: fmt_old.
 .ast (версии 7, 9, 11, 12): u8 версия, u8 костей, u8 ?, u8 анимаций, u32 0; кость = u8 брат, u8 сын, f32[16]
@@ -29,8 +32,12 @@
      слой ForceAddablend — наложенное свечение, не рисуется.
 Матрицы — строчные (DirectX): v' = v · M, перенос в строке 3. Ось z игры растёт вниз (земля — 0).
 Навесная вещь с attachment_bones (браслеты, юбки, полы) своих анимаций в бою не играет: эти её кости встают по
-одноимённым костям тела (имена — без aux_ / phys_ и _jntBnd), остальные — как в позе сборки относительно них."""
+одноимённым костям тела (имена — без aux_ / phys_ и _jntBnd), остальные — как в позе сборки относительно них.
+Вещь с attachment_groups (плащ Медведя, полы Олрота) — то же через группы костей (bone_group): кости группы тела и группы
+вещи стоят парами по порядку. Тянет ли её физика к своей анимации, говорит animation_force_factor (pulled): тянет — остальные
+кости по анимации; нет — ткань падает под своей тяжестью и ложится на капсулы тела (settle, fall)."""
 import json
+import math
 import re
 import struct
 
@@ -120,9 +127,10 @@ def ast_directory(d, old=False):
     return r, out, off
 
 
-def ast_tracks(blob, nbones, numbers=8):
+def ast_tracks(blob, nbones, numbers=8, tints=None):
     """Дорожки одной анимации: {кость: (масштабы, повороты, смещения)} — ключи numpy (t, значения). numbers — сколько
-    чисел в заголовке дорожки: в версии 9 — семь."""
+    чисел в заголовке дорожки: в версии 9 — семь. В tints (словарь) складывает четвёртую дорожку костей, у кого она есть:
+    (t, сдвиг рисунка u и v, непрозрачность) — так объекты эффектов проявляются и гаснут (boss_fx.Thing.tint)."""
     off, out = 0, {}
     while off < len(blob):
         flag = blob[off]
@@ -143,7 +151,9 @@ def ast_tracks(blob, nbones, numbers=8):
         off += 20 * nr
         po = np.frombuffer(blob, '<f4', npos * 4, off).reshape(npos, 4) if npos else None
         off += 16 * npos
-        off += 16 * c[6]                 # ключи (t, xyz) после смещений (риг Пираски)
+        if tints is not None and c[6]:
+            tints[bone] = np.frombuffer(blob, '<f4', c[6] * 4, off).reshape(c[6], 4)
+        off += 16 * c[6]
         if bone >= nbones:
             raise ValueError('bone %d out of %d' % (bone, nbones))
         out[bone] = (sc, ro, po)
@@ -255,6 +265,53 @@ def layout(fmt):
     return lay, stride
 
 
+def hang(sk, m, W_bind, W_pose, parent_world, cone):
+    """Цепочки физических костей (phys_…) навесной вещи висят: игра роняет их силой тяжести, а в позе сборки они торчат
+    вдоль руки (цепи Стенора). Каждая кость от начала цепочки к концу поворачивается к отвесу, но не дальше, чем на
+    cone радиан от места, где её ставит предыдущая (enclosure_angle вещи). m — сетка: у концевой кости направление — к её
+    точкам. -> мировые матрицы костей (в том же пространстве, что W_pose)."""
+    up = parent_world if parent_world is not None else np.eye(4)
+    was = [w @ up for w in W_pose]
+    now, parents, bones = list(was), sk['parents'], sk['bones']
+    kids = {}
+    for i, p in enumerate(parents):
+        kids.setdefault(p, []).append(i)
+    main = m['bones'][np.arange(len(m['bones'])), m['weights'].argmax(1)]
+    for i in range(len(bones)):
+        p = parents[i]
+        if p >= 0:
+            now[i] = was[i] @ np.linalg.inv(was[p]) @ now[p]
+        if not bones[i]['name'].startswith('phys_'):
+            continue
+        at = now[i][3, :3]
+        if kids.get(i):
+            tail = np.mean([was[k][3, :3] for k in kids[i]], 0)
+        else:
+            pts = m['pos'][main == i]
+            if not len(pts):
+                continue
+            tail = (np.append(pts.mean(0), 1.0) @ np.linalg.inv(W_bind[i]) @ was[i])[:3]
+        way = (np.append(tail, 1.0) @ np.linalg.inv(was[i]) @ now[i])[:3] - at
+        size = np.linalg.norm(way)
+        if size < 1e-3:
+            continue
+        way = way / size
+        turn = min(math.acos(min(max(float(way[2]), -1.0), 1.0)), cone)       # отвес — ось z игры (вниз)
+        axis = np.cross(way, [0.0, 0.0, 1.0])
+        n = np.linalg.norm(axis)
+        if n < 1e-6 or turn < 1e-3:
+            continue
+        k = axis / n
+        K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+        R = np.eye(4)
+        R[:3, :3] = (np.eye(3) + math.sin(turn) * K + (1 - math.cos(turn)) * K @ K).T        # векторы — строками
+        there, back = np.eye(4), np.eye(4)
+        there[3, :3], back[3, :3] = -at, at
+        now[i] = now[i] @ there @ R @ back
+    out = np.linalg.inv(up)
+    return [w @ out for w in now]
+
+
 def buffers(data, off, tris, verts, ranges, fmt, box, path):
     n = tris * 3
     if verts > 0xFFFF:
@@ -321,15 +378,16 @@ def shape_names(data, shapes, start=0):
 
 
 def smd(data, path='', box=None):
-    """Сетка с костями (.smd версии 3 или 1) и имена её частей (names): у версии 1 они стоят перед самой сеткой."""
+    """Сетка с костями (.smd версий 3, 2 и 1) и имена её частей (names): у старых версий они стоят перед самой сеткой, а у
+    версии 2 перед записями частей есть ещё одно число (юбка Олрота)."""
     at = data.find(b'DOLm')
     if data[0] == 3 and at >= 0:
         m = geometry(data, at, box, path)
         m['names'] = shape_names(data, len(m['ranges']), m['end'])
         return m
-    if data[0] == 1:
+    if data[0] in (1, 2):
         (tris, verts, _u, shapes, slen) = struct.unpack_from('<IIBHI', data, 1)
-        off = 16 + 24
+        off = 16 + 24 + (4 if data[0] == 2 else 0)
         lens, starts = zip(*(struct.unpack_from('<II', data, off + 8 * i) for i in range(shapes))) if shapes else ((), ())
         off += 8 * shapes
         names, k = [], off
@@ -375,9 +433,10 @@ def _fmt_old_scan(data, path, tris, verts, lo, hi, size):
         if ((pos < lo - 1) | (pos > hi + 1)).any() or not np.isfinite(uv).all() or np.abs(uv).max() > 64:
             continue
         tail = data[end:].decode('utf-16-le', 'replace')
+        told = tail[2:] if len(tail) > 2 and struct.unpack_from('<I', data, end)[0] == len(tail) - 2 else ''      # сколько букв, имя части, материал
         return {'pos': pos, 'uv': uv, 'tri': idx.reshape(-1, 3), 'ranges': [(0, tris * 3)],
                 'bones': np.zeros((verts, 4), np.int64), 'weights': np.zeros((verts, 4)), 'skinned': False, 'end': end,
-                'mats': re.findall(r'[A-Za-z0-9_ /.\-]+\.mat', tail)}
+                'names': [told.split('\0')[0]] if told else None, 'mats': re.findall(r'[A-Za-z0-9_ /.\-]+\.mat', tail)}
     raise ValueError('%s: old fixed mesh version %d: layout not found' % (path, data[0]))
 
 
@@ -390,9 +449,49 @@ def fmt_mesh(data, path=''):
             return fmt_old(data, path)
         raise ValueError('%s: fixed mesh version %d not read yet' % (path, data[0]))
     m = geometry(data, at, None, path)
-    tail = data[m['end']:].decode('utf-16-le', 'replace')
-    m['mats'] = re.findall(r'[A-Za-z0-9_ /.\-]+\.mat', tail)
+    told = fmt_tail(data) if data[0] == 9 else None
+    if told and len(told[0]) == len(m['ranges']):
+        m['names'], m['mats'] = [n for n, _mat in told[0]], [mat for _n, mat in told[0]]
+    else:
+        tail = data[m['end']:].decode('utf-16-le', 'replace')
+        m['mats'] = re.findall(r'[A-Za-z0-9_ /.\-]+\.mat', tail)
     return m
+
+
+def fmt_tail(data):
+    """Хвост неподвижной сетки версии 9: ([(имя части, её материал)], {группа: точки (n, 3)}) — строки кончаются вместе с файлом, перед ними —
+    сколько в них букв, точки групп, сами группы (у косы — handle и blade, по лезвию идёт её след) и части. Не разобрался — None."""
+    parts, groups, points = struct.unpack_from('<HBH', data, 1)
+    for n in range(1, min(len(data) // 2, 1 << 16)):
+        at = len(data) - 4 - 2 * n
+        spots = at - 12 * points
+        head = spots - 6 * groups - 8 * parts
+        if head < 0:
+            break
+        if struct.unpack_from('<I', data, at)[0] != n:
+            continue
+        text = data[at + 4:].decode('utf-16-le', 'replace')
+        rows = [struct.unpack_from('<II', data, head + 8 * k) for k in range(parts)]
+        sets = [struct.unpack_from('<BBI', data, spots - 6 * (groups - k)) for k in range(groups)]
+        starts = [o for r in rows for o in r] + [o for _f, _c, o in sets]
+        if len(text) != n or text[-1] != '\0' or sum(c for _f, c, _o in sets) != points or any(o >= n or o and '\0' not in text[o - 1:o + 1] for o in starts):
+            continue
+        word = lambda o: text[o:text.index('\0', o)]
+        xyz, own = np.frombuffer(data, '<f4', 3 * points, spots).reshape(-1, 3).astype(float), {}
+        for _f, c, o in sets:
+            own[word(o)], xyz = xyz[:c], xyz[c:]
+        return [(word(a), word(b)) for a, b in rows], own
+    return None
+
+
+def fmt_groups(data, path=''):
+    """Группы точек неподвижной сетки: {имя: точки (n, 3)}; групп нет или версия другая — {}."""
+    if data[0] != 9 or not data[3]:
+        return {}
+    tail = fmt_tail(data)
+    if tail is None:
+        raise ValueError('%s: группы точек не нашлись' % path)
+    return tail[1]
 
 
 # ---------- текстовые файлы и сборка
@@ -415,9 +514,10 @@ class Reader:
         self.append = None       # добавочный слой стойки тела (append_anim строки Idle)
         # части, которые сценарий монстра (.ot) где-то показывает (script_shows): их .ao прячет лишь до этого
         self.shows = {'all': False, 'names': set(), 'subs': set()}
-        self.opacity = {}        # граф материала -> откуда он берёт непрозрачность (opacity_of)
+        self.opacity = {}        # граф материала -> его связи и узлы: откуда он берёт непрозрачность (opacity_of)
         self.pairs = {}          # граф материала -> его параметры, где в одном файле две картинки рядом (pairs_of)
         self.old_clips = False   # читать и анимации прежних версий .ast (ast_directory): их просят эффекты ударов
+        self.cloths = None       # список — складывать сюда навесные вещи с тканью: по ним её двигает boss_sway
 
     def say(self, depth, text):
         self.log('  ' * depth + text)
@@ -426,7 +526,7 @@ class Reader:
         """Сетка, скелет и навесные части .ao — с тем, что он наследует (extends). hide — {сетка .sm строчными: имена её
         частей, которые .ao прячет (hide_segments)}; ключ None — строка hide_segments до первой skin: все сетки блока."""
         _seen = _seen if _seen is not None else set()
-        info = {'skins': [], 'skeleton': None, 'attach': [], 'fixed': None, 'shared': [], 'shape_mats': {}, 'hide': {}}
+        info = {'skins': [], 'skeleton': None, 'attach': [], 'fixed': None, 'shared': [], 'over': None, 'physics': {}, 'shape_mats': {}, 'hide': {}, 'groups': {}, 'by_group': None}
         if path.lower() in _seen:
             return info
         _seen.add(path.lower())
@@ -440,10 +540,12 @@ class Reader:
             if base.lower() in ('metadata/parent', 'nothing'):
                 continue
             b = self.ao_info(base if base.lower().endswith('.ao') else base + '.ao', _seen)
-            for k in ('skins', 'skeleton', 'fixed', 'shared'):
+            for k in ('skins', 'skeleton', 'fixed', 'shared', 'over', 'by_group'):
                 info[k] = info[k] or b[k]
             info['attach'] += b['attach']
             info['shape_mats'].update(b['shape_mats'])
+            info['physics'].update(b['physics'])
+            info['groups'].update(b['groups'])
             for sm, names in b['hide'].items():
                 info['hide'].setdefault(sm, set()).update(names)
         # все сетки блока SkinMesh (у костяного змея их семь: руки, грудь, голова, шея, хвост); свои — вместо унаследованных
@@ -452,9 +554,11 @@ class Reader:
             info['skins'] = skins
         # подмена материала части сетки: «spineShape = "…/SULPHITERattlecagec.mat:0"» в блоке SkinMesh (свои — поверх
         # унаследованных): так разновидность одной модели получает свою текстуру
+        for body in re.findall(r'\bFixedMesh\s*\{(.*?)\}', t, re.S):          # у неподвижной вещи — так же: косы Тариэля сняты с чужой сетки
+            info['shape_mats'].update(re.findall(r'^\s*([^\s="]+)\s*=\s*"([^"]+?\.mat)(?::\d+)?"', body, re.M))
         block = re.search(r'\bSkinMesh\s*\{(.*?)\}', t, re.S)
         if block:
-            for name, mat in re.findall(r'^\s*(\w+)\s*=\s*"([^"]+?\.mat)(?::\d+)?"', block.group(1), re.M):
+            for name, mat in re.findall(r'^\s*([^\s="]+)\s*=\s*"([^"]+?\.mat)(?::\d+)?"', block.group(1), re.M):      # имя бывает и «armour_laserBeam|beam|beamShape»
                 if name != 'skin':
                     info['shape_mats'][name] = mat
             # части сетки, которые игра прячет: «hide_segments = "Bell_ClapperShape,Bell_mainShape"» — строка под skin
@@ -477,6 +581,21 @@ class Reader:
         m = re.search(r'\battachment_bones\s*=\s*"([^"]*)"', t)
         if m:
             info['shared'] = m.group(1).split()
+        # то же через группы костей: «attachment_groups = "<группа тела> <своя группа>"» — кости двух групп стоят парами по
+        # порядку, имена бывают разные (плащ Медведя: chest_jntBnd тела ведёт его корень)
+        for name, bones in re.findall(r'\bbone_group\s*=\s*"(\S+) (?:true|false) ([^"]+)"', t):
+            info['groups'][name] = bones.split()
+        m = re.search(r'\battachment_groups\s*=\s*"(\S+) (\S+)"', t)
+        if m:
+            info['by_group'] = m.groups()
+        block = re.search(r'\bClientAnimationController\s*\{(.*?)\}', t, re.S)
+        if block:
+            info['physics'].update({k: float(v) for k, v in re.findall(r'^\s*(\w+)\s*=\s*(-?\d+(?:\.\d+)?)\s*$', block.group(1), re.M)})
+            info['physics'].update({k: 0.0 for k in re.findall(r'^\s*(enable_collisions)\s*=\s*"?false', block.group(1), re.M | re.I)})
+        # вещь сама называет кость тела, на которой висит (перья на поясе Атзири: в списке тела — корень, у вещи — spine_2_jntBnd)
+        m = re.search(r'\battach_bone_override\s*=\s*"([^"]+)"', t)
+        if m:
+            info['over'] = m.group(1)
         block = re.search(r'^AttachedAnimatedObject\s*\{(.*?)^\}', t, re.M | re.S)
         if block:
             for a in re.findall(r'attached_object\s*=\s*"([^"]+)"', block.group(1)):
@@ -586,25 +705,61 @@ class Reader:
         """Непрозрачность материала j — число, а не альфа текстуры. Граф поверхности сам кладёт её в AlbedoColor.w; у одних это
         альфа картинки (DielectricSpecGloss), у других — единица, а альфа картинки там сила блеска (SpecGlossSpecMaskOpaque: пила
         Раздувшегося мельника — с дырками от неё оставалась тень). Следующие графы цепочки передают её дальше или ставят свою."""
-        last, graphs = None, [g.get('parent', '') for g in j.get('graphinstances', [])]
-        for g in graphs:
-            last = self.opacity_of(g) or last
+        last, graphs = None, [(g.get('parent', ''), g.get('custom_parameters') or ()) for g in j.get('graphinstances', [])]
+        for g, params in graphs:
+            last = self.opacity_of(g, params) or last
         if last == 'number' and hasattr(self.files, 'touch'):
-            for g in graphs:         # в отпечаток петли графы идут, только когда меняют вид: остальным петлям они ничего нового
-                self.files.touch(g)  # не говорят, а с лишней записью инструмент переснял бы их все
+            for g, _params in graphs:  # в отпечаток петли графы идут, только когда меняют вид: остальным петлям они ничего нового
+                self.files.touch(g)    # не говорят, а с лишней записью инструмент переснял бы их все
         return last == 'number'
 
-    def opacity_of(self, graph):
-        """Откуда граф берёт непрозрачность: 'number' — число, 'picture' — картинка или расчёт, None — не трогает."""
+    def opacity_of(self, graph, params=()):
+        """Откуда граф берёт непрозрачность: 'number' — число, 'picture' — картинка или расчёт, None — не трогает. Идём от
+        AlbedoColor.w назад: умножить прежнюю на число (и на число с линейки времени) — рисунка в ней от этого нет; у графа с
+        выбором идёт ветка, которую называют параметры материала (params — его custom_parameters). Камень в руках Менмека
+        гаснет, только когда босс умирает: от альфы картинки вместо него оставалась пустая рамка."""
         if graph not in self.opacity:
             try:
-                links = json.loads(getattr(self.files, 'files', self.files).text(graph)).get('links', [])
+                j = json.loads(getattr(self.files, 'files', self.files).text(graph))
             except (KeyError, ValueError, UnicodeDecodeError):
-                links = []
-            kinds = {x['src'].get('type') for x in links
-                     if x['dst'].get('type') == 'AlbedoColor' and 'w' in (x['dst'].get('swizzle') or 'xyzw')} - {'InputAlbedoColor'}
-            self.opacity[graph] = ('number' if kinds <= {'ConstantPixel', 'ConstantFloat', 'One'} else 'picture') if kinds else None
-        return self.opacity[graph]
+                j = {}
+            into = {}
+            for x in j.get('links', []):
+                into.setdefault((x['dst'].get('type'), x['dst'].get('index')), []).append(x)
+            self.opacity[graph] = (into, {(n.get('type'), n.get('index')): n for n in j.get('nodes', [])})
+        into, nodes = self.opacity[graph]
+        given = {x.get('name'): (x.get('parameters') or [{}])[0] for x in params}
+
+        def source(node, slot=None):
+            x = next((x for x in into.get(node, []) if slot is None or x['dst'].get('variable') == slot), None)
+            return x and (x['src'].get('type'), x['src'].get('index'))
+
+        def count(node):
+            n = nodes.get(node) or {}
+            p = given.get(n.get('custom_parameter')) if n.get('custom_parameter') in given else (n.get('parameters') or [{}])[0]
+            return (p or {}).get('value', 0) if node and node[0] == 'ConstantUInt' else None
+
+        def kind(node, deep=0):
+            t = node[0] if node and deep < 40 else ''
+            if t == 'InputAlbedoColor':
+                return None
+            if t in ('ConstantPixel', 'ConstantFloat', 'One', 'TimelineFloat'):
+                return 'number'
+            if t in ('Saturate', 'Dummy', 'Dummy3', 'MultiplyIndirectLight'):
+                return kind(source(node, 'in_albedo' if t == 'MultiplyIndirectLight' else None), deep + 1)
+            if t in ('Multiply', 'SelectFloat3'):
+                two = [source(node, 'a'), source(node, 'b')]
+                if t == 'SelectFloat3':
+                    test = source(node, 'condition')
+                    x, y = (count(source(test, k)) for k in 'ab') if test and test[0] == 'EqualsUInt' else (None, None)
+                    two = two if x is None or y is None else two[int(x == y):][:1]
+                got = {kind(n, deep + 1) for n in two}
+                return got.pop() if len(got) == 1 else None if got == {None, 'number'} and t == 'Multiply' else 'picture'
+            return 'picture'
+
+        got = {kind((x['src'].get('type'), x['src'].get('index'))) for node, xs in into.items() if node[0] == 'AlbedoColor'
+               for x in xs if 'w' in (x['dst'].get('swizzle') or 'xyzw')} - {None}
+        return 'picture' if 'picture' in got else 'number' if got else None
 
     def pairs_of(self, graph):
         """Параметры графа, где в одном файле две картинки рядом — слева цвет, справа блеск (узел SampleTextureAtlas2)."""
@@ -624,21 +779,24 @@ class Reader:
             if any(isinstance(p, dict) and p.get('path') == path for p in cp.get('parameters', [])))
 
     @staticmethod
-    def _param_texture(j, name_re):
-        """Первая текстура .dds (не из Art/particles) параметра графа, чьё имя подходит под name_re, или None."""
+    def _param_texture(j, name_re, beside=None):
+        """Первая текстура .dds (не из Art/particles) параметра графа, чьё имя подходит под name_re, или None. beside — папка
+        Art/particles, из которой картинка всё же годится."""
         for g in j.get('graphinstances', []):
             for cp in g.get('custom_parameters', []):
                 if re.search(name_re, cp.get('name', ''), re.I):
                     for p in cp.get('parameters', []):
                         path = isinstance(p, dict) and p.get('path') or ''
-                        if path.lower().endswith('.dds') and not path.lower().startswith('art/particles'):
+                        if path.lower().endswith('.dds') and (not path.lower().startswith('art/particles')
+                                                             or path.rsplit('/', 1)[0].lower() == beside):
                             return path
         return None
 
     def colour_texture(self, mat_path):
         """Цветная текстура материала или None (эффекты, шум, нет файла). По порядку: параметр графа Albedo… / Colour_TEX /
         Diffuse / BaseColour; файл с цветом по имени в textures; нет их — параметр с «colour» в имени (ColourSpecular_TEX
-        графа 2ptSpecGloss: оружие Палача, колокол вороны)."""
+        графа 2ptSpecGloss: оружие Палача, колокол вороны); нет и его — Albedo… из Art/particles, если картинка лежит в одной
+        папке с самим материалом: так собран Косис, у него там всё, и тело, и мечи. Общий шум лежит в других папках."""
         j = self._mat(mat_path)
         if j is None:
             return None
@@ -650,18 +808,19 @@ class Reader:
         good = [n for n in names if COLOUR.search(n.rsplit('/', 1)[-1]) and not n.lower().startswith('art/particles')]
         if good:
             return good[0]
-        return self._param_texture(j, r'colou?r')
+        return self._param_texture(j, r'colou?r') or self._param_texture(
+            j, r'albedo|colou?r_tex|diffuse|basecolou?r', mat_path.rsplit('/', 1)[0].lower())
 
     def skeleton(self, path, anim=None, add=None):
         """Скелет .ast; anim — дорожки этой анимации (tracks), add — дорожки добавочного слоя (append_anim)."""
         d = self.files.get(path)
         r, al, base = ast_directory(d, self.old_clips)
         out = {'bones': r['bones'], 'parents': ast_parents(r['bones']), 'anims': al, 'tracks': None, 'anim': None,
-               'add': None}
+               'add': None, 'tints': {}}
         if anim and al:
             u = self.files.oodle.unbundle(d[base:])
             a = next(x for x in al if x['name'] == anim)
-            out['tracks'] = ast_tracks(u[a['off']:a['off'] + a['size']], len(r['bones']), 7 if r['ver'] == 9 else 8)
+            out['tracks'] = ast_tracks(u[a['off']:a['off'] + a['size']], len(r['bones']), 7 if r['ver'] == 9 else 8, out['tints'])
             out['anim'] = a
             b = next((x for x in al if x['name'] == add), None) if add else None
             if b is not None:
@@ -698,31 +857,30 @@ class Reader:
             if self.glows(mat):
                 self.notes.append(('glow', mat))
             out.append({'pos': pos, 'raw': mesh['pos'], 'uv': mesh['uv'], 'faces': mesh['tri'][st // 3:(st + cnt) // 3], 'texture': tex,
-                        'cutout': kind == 'cutout', 'from': src, 'depth': depth, 'glow': self.glow_of(mat), 'half': self.halved(mat)})
+                        'cutout': kind == 'cutout', 'from': src, 'depth': depth, 'glow': self.glow_of(mat), 'half': self.halved(mat), 'mat': mat})
         return out
 
-    def fixed_parts(self, fmt_path, W, depth=0):
+    def fixed_parts(self, fmt_path, W, depth=0, other=None):
+        """Части неподвижной сетки; other — {имя части: материал}, которым её покрыл сам .ao (FixedMesh)."""
         m = fmt_mesh(self.files.get(fmt_path), fmt_path)
+        if other and m.get('names'):                            # без своей картинки цвета (молот царского колосса) остаётся прежний
+            m['mats'] = [other[n] if n in other and self.colour_texture(other[n]) else mat for n, mat in zip(m['names'], m['mats'])]
         pos = transform(m['pos'], W) if W is not None else m['pos']
         self.say(depth, '%s: fixed mesh, %d vertices' % (fmt_path, len(pos)))
         return self.shapes(m, m['mats'], pos, fmt_path, depth)
 
     @staticmethod
     def follow(sk, info, body, parent_world, W_bind):
-        """Кости навесной вещи, что встают по телу: из attachment_bones — по одноимённым костям тела (bone_key); кости, что висят
-        прямо на корне вещи (физика: браслеты Бодаха), — на ближайшей из них так же, как в позе сборки. {номер: мировая
-        матрица в осях вещи} или None — общих костей нет."""
+        """Кости навесной вещи, что встают по телу: из attachment_bones — парами с её же группой (paired); кости, что висят
+        прямо на корне вещи (физика: браслеты Бодаха), — на ближайшей из них, кроме самого корня, так же, как в позе
+        сборки. {номер: мировая матрица в осях вещи} или None — общих костей нет."""
         back = np.linalg.inv(parent_world) if parent_world is not None else np.eye(4)
-        # кость вещи и кость тела — одна и та же, если имена равны без приставок aux_ / phys_ / phys_skinned_ и конца
-        # _jntBnd: юбку Черночелюста тело ведёт костями aux_L_skirt_01…, у самой юбки они — phys_L_skirt_01_jntBnd…
-        own = {}
-        for i, b in enumerate(sk['bones']):
-            own.setdefault(bone_key(b['name']), i)
-        fixed = {own[bone_key(n)]: body[n] @ back for n in info['shared'] if bone_key(n) in own and n in body}
+        fixed = {i: body[n] @ back for i, n in paired(sk, info, body).items()}
         if not fixed:
             return None
         par = sk['parents']
-        anchors = list(fixed)
+        anchors = [i for i in fixed if par[i] >= 0] or list(fixed)      # корень вещи — опора, только когда другой нет: складки
+        # мантии Вруна висят у своих ног, а не ровно под поясом, и закреплена её ткань за бёдра
         at = np.array([W_bind[j][3, :3] for j in anchors])
         for i in range(len(sk['bones'])):
             if i in fixed or par[i] < 0 or par[par[i]] >= 0:
@@ -730,6 +888,43 @@ class Reader:
             j = anchors[int(np.argmin(((at - W_bind[i][3, :3]) ** 2).sum(1)))]
             fixed[i] = W_bind[i] @ np.linalg.inv(W_bind[j]) @ fixed[j]
         return fixed
+
+    def balls(self, skins, W_bind, glob):
+        """Капсулы тела в его позе: шары из хвоста сеток, парами по связкам; шар без связки — сам по себе."""
+        out = []
+        for sm in skins:
+            path, _mats, box = self.sm_info(sm)
+            data = self.files.get(path)
+            ph = physics_of(data, smd(data, path, box))
+            if not ph:
+                continue
+            at = [(np.append(c, 1.0) @ np.linalg.inv(W_bind[b]) @ glob[b])[:3] for c, _r, b in ph['balls']]
+            size = [r for _c, r, _b in ph['balls']]
+            pairs = ph['links'] + [(i, i) for i in range(len(at)) if not any(i in x for x in ph['links'])]
+            out += [(at[i], size[i], at[j], size[j]) for i, j in pairs]
+        return out
+
+    @staticmethod
+    def led(sk, info, body, parent_world):
+        """Кости вещи, что ведёт группа костей тела (attachment_groups): {номер: мировая матрица в осях вещи} или {}. Остальные
+        строятся от них и от корня вещи: он и так стоит на кости тела, полы юбки висят на нём, а не идут за бедром."""
+        back = np.linalg.inv(parent_world) if parent_world is not None else np.eye(4)
+        own = {}
+        for i, b in enumerate(sk['bones']):
+            own.setdefault(b['name'], i)
+        return {own[mine]: body[his] @ back for his, mine in grouped(info, body) if mine in own and his in body}
+
+    def own_bone(self, obj):
+        """Кость тела, которую вещь называет сама (attach_bone_override), или None. Читается мимо отпечатка петли: вещь,
+        которую рисуют, запишет себя сама, а свет и частицы без сетки петле ничего нового не говорят."""
+        if not obj.lower().endswith('.ao'):
+            return None
+        files = self.files
+        self.files = getattr(files, 'files', files)
+        try:
+            return self.ao_info(obj)['over']
+        finally:
+            self.files = files
 
     def held_parts(self, obj, W, depth=0, body=None):
         """Навесная или держимая вещь: .ao (своя сетка и скелет; анимация — из строки стойки файла действий, если она
@@ -749,12 +944,13 @@ class Reader:
         skins = [skin_sm] if skin_sm else info['skins']
         if not skins:
             if info['fixed']:
-                return self.fixed_parts(info['fixed'], parent_world, depth)
+                return self.fixed_parts(info['fixed'], parent_world, depth, info['shape_mats'])
             self.say(depth, '%s: no skin mesh — skipped' % ao_path)
             self.notes.append(('no-mesh', ao_path))
             return out
         sk = None
         W_bind = W_pose = None
+        swing = info['physics'].get('enclosure_angle', 0) if body and ao_path.lower() in HANGS else 0
         if info['skeleton']:
             sk0 = self.skeleton(info['skeleton'])
             names = [x['name'] for x in sk0['anims']]
@@ -767,7 +963,11 @@ class Reader:
                 sk, a = sk0, None
             W_bind = world(sk)
             fixed = self.follow(sk, info, body, parent_world, W_bind) if body and info['shared'] else None
-            if fixed:
+            led = self.led(sk, info, body, parent_world) if body else {}
+            drape = bool(led) and not pulled(info)
+            if led:
+                W_pose = world(sk, None if drape or not sk['tracks'] else frame, led)
+            elif fixed:
                 # вещь с костями тела своих анимаций в бою не играет: кости тела — по телу, остальные — как в позе сборки
                 W_pose = world(sk, None, fixed)
             else:
@@ -785,6 +985,13 @@ class Reader:
                 continue
             if sk is not None:
                 nb = len(sk['bones'])
+                if drape and m['bones'].max() < nb:
+                    cloth = physics_of(self.files.get(smd_path), m)
+                    if cloth and len(cloth['tri']):
+                        W_anim = world(sk, frame, led) if sk['tracks'] else None
+                        W_pose, drape = settle(sk, cloth, W_bind, W_pose, W_anim, parent_world, body, info['physics'].get('animation_force_factor', 0.0)), False
+                if swing and m['bones'].max() < nb:
+                    W_pose, swing = hang(sk, m, W_bind, W_pose, parent_world, swing), 0
                 if m['bones'].max() < nb:
                     pos = skin(m['pos'], m['bones'], m['weights'], W_bind, W_pose)
                     reach = np.abs(m['pos']).max() * 20 + 100
@@ -815,7 +1022,14 @@ class Reader:
                 self.notes.append(('hide-unread', sm, sorted(hidden)))
             self.say(depth, '  %s: %d vertices' % (sm, len(pos)))
             m, shape_mat = self.visible(m, shape_mat, hidden, sm, depth)
-            out += self.shapes(m, shape_mat, pos, sm, depth)
+            got = self.shapes(m, shape_mat, pos, sm, depth)
+            out += got
+            if self.cloths is not None and got and body is not None and sk is not None and m['bones'].max() < len(sk['bones']):
+                whole = smd(self.files.get(smd_path), smd_path, box)
+                cloth = physics_of(self.files.get(smd_path), whole)
+                if cloth and len(cloth['tri']):
+                    self.cloths.append({'key': (ao_path.lower(), sm.lower()), 'cloth': cloth, 'sk': sk, 'mesh': m, 'bind': W_bind, 'pose': W_pose,
+                                        'up': parent_world, 'balls': body.balls(), 'told': dict(info['physics']), 'parts': got})
         used = set()
         for bone, obj in list(info['attach']) + list(extra):
             if sk is None:
@@ -826,6 +1040,9 @@ class Reader:
             names = [b['name'] for b in sk['bones']]
             if bone == '<root>':
                 bone = names[0]
+            over = self.own_bone(obj)
+            if over in names:
+                bone = over
             if bone not in names:
                 # кости оружия у части ригов названы иначе: aux_R_Weapon_attachment …
                 alt = sorted((n for n in names if bone.lower() in n.lower()), key=lambda n: (n.endswith('_02'), len(n)))
@@ -838,7 +1055,7 @@ class Reader:
             glob = [w @ parent_world for w in W_pose] if parent_world is not None else W_pose
             Wp = glob[names.index(bone)]
             try:
-                got = self.held_parts(obj, Wp, depth + 1, dict(zip(names, glob)))
+                got = self.held_parts(obj, Wp, depth + 1, Body(zip(names, glob), info['groups'], lambda: self.balls(skins, W_bind, glob)))
                 if depth == 0:
                     for p in got:
                         p['attach'] = (bone, obj)       # вещь верхнего уровня: кость и объект (для кадра по телу)
@@ -847,6 +1064,168 @@ class Reader:
                 self.say(depth, '  attachment %s failed: %s' % (obj, e))
                 self.notes.append(('attach-failed', obj, str(e)))
         return out
+
+
+# служебные кости риги: стоят в начале координат, и по ним ничего не встаёт (доля анимации в физике ткани). Без этого пояс
+# Чёрнозева с бусинами вставал у его ног
+TECHNICAL = ('aux_animation_control_ratio',)
+# навесные вещи, которые игра роняет физикой, а в позе сборки они торчат вбок: цепи на руках Стенора, рукав Вандрота. Правило
+# для всех (вещь без притяжения к анимации и с большим enclosure_angle) хуже: волосы Ареагны закрывают лицо, голова волка
+# Бейры переворачивается, плащ Паулия проходит сквозь ногу
+HANGS = ('metadata/monsters/colossussentinels/colossussentinel_02/attachments/chains.ao',
+         'metadata/monsters/leagueabyss/blackblood/doomboss/attachments/abyssdoomboss/adblsleeve.ao')
+
+
+class Body(dict):
+    """Кости того, на ком висит вещь: {имя: мировая матрица}; groups — его группы костей ({имя: [кости]}); balls() — капсулы,
+    сквозь которые ткань не проходит: [(a, радиус, b, радиус)] в мировых осях."""
+    def __init__(self, bones, groups=None, balls=None):
+        super().__init__(bones)
+        self.groups = groups or {}
+        self.balls = balls or (lambda: [])
+
+
+def paired(sk, info, body):
+    """{номер кости вещи: кость тела} из attachment_bones = "<кости тела…> <своя группа>": кости тела и кости группы
+    стоят парами по порядку. Имена часто разные: кандалы Замурованной ярости — L_elbow_b_Twist_jntBnd на
+    L_elbow_b_Twist_jntBnd_2 тела, корень юбки — на hip_jntBnd. Слова, которых у тела нет, пары не занимают (у Тривиана перед
+    костями лишнее «child_attach false»). Группы нет или она другой длины — кость та же, если имена равны без приставок
+    aux_ / phys_ / phys_skinned_ и конца _jntBnd (юбка Черночелюста: aux_L_skirt_01 и phys_L_skirt_01_jntBnd)."""
+    own, keys = {}, {}
+    for i, b in enumerate(sk['bones']):
+        own.setdefault(b['name'], i)
+        keys.setdefault(bone_key(b['name']), i)
+    his, group = info['shared'][:-1], info.get('groups', {}).get(info['shared'][-1])
+    if group and len(group) != len(his):
+        his = [n for n in his if n in body]
+    if group and len(group) == len(his):
+        return {own[g]: n for n, g in zip(his, group) if g in own and n in body and n not in TECHNICAL}
+    return {keys[bone_key(n)]: n for n in info['shared'] if bone_key(n) in keys and n in body and n not in TECHNICAL}
+
+
+def grouped(info, body):
+    """Пары (кость тела, кость вещи) у вещи, что крепится группой (attachment_groups), или []."""
+    if not info.get('by_group'):
+        return []
+    his, mine = info['by_group']
+    return list(zip(getattr(body, 'groups', {}).get(his) or [], info['groups'].get(mine) or []))
+
+
+def pulled(info):
+    """Держит ли физика вещь у её анимации. animation_force_factor — сколько ускорения на единицу отхода: у плаща Медведя
+    100, у ветвей Древокорня 10 — анимация и видна; у юбки Олрота 1 — слабее тяжести, полы висят, как в позе сборки, хотя
+    анимация разводит их в стороны. Без строки — держит."""
+    return info['physics'].get('animation_force_factor', 10.0) >= 5.0
+
+
+def physics_of(data, m):
+    """Физика в хвосте .smd: шары тела, что не пускают ткань, с парами-капсулами, и сама ткань — точки, треугольники и номера
+    закреплённых точек. -> {balls: [(центр, радиус, кость)], links: [(шар, шар)], pos, bones, weights, tri, pins} или None:
+    хвоста нет, вид не тот или в нём есть формы, которых мы не читаем."""
+    k = m['end']
+    if data[0] == 3 and m.get('names'):
+        k += 4 + 4 * len(m['names']) + sum(2 * len(x) for x in m['names'])        # у версии 3 имена частей — перед физикой
+    if len(data) < k + 32:
+        return None
+    kind, x, balls, links, y, verts, idx, pins = struct.unpack_from('<8I', data, k)
+    if kind != 4 or x or y:
+        return None
+    k += 32
+    out = {'balls': [], 'links': []}
+    for _ in range(balls):
+        if len(data) < k + 24:
+            return None
+        cx, cy, cz, r, bone, ln = struct.unpack_from('<4f2I', data, k)
+        out['balls'].append((np.array([cx, cy, cz]), r, bone))
+        k += 24 + ln
+    if len(data) != k + 8 * links + 44 * verts + 4 * (idx + pins) or idx % 3:
+        return None
+    out['links'] = [struct.unpack_from('<2I', data, k + 8 * i) for i in range(links)]
+    k += 8 * links
+    v = np.frombuffer(data, np.dtype([('pos', '<3f4'), ('bones', '<4u4'), ('weights', '<4f4')]), verts, k)
+    k += 44 * verts
+    out.update(pos=v['pos'].astype(float), bones=v['bones'].astype(int), weights=v['weights'].astype(float),
+               tri=np.frombuffer(data, '<u4', idx, k).reshape(-1, 3).astype(int), pins=np.frombuffer(data, '<u4', pins, k + 4 * idx).astype(int))
+    return out
+
+
+def fall(x, tri, pins, rest, balls, pull=0.0, target=None, steps=360):
+    """Ткань под своей тяжестью: x — точки (z вниз), rest — они же в позе сборки (длины нитей), pins стоят, balls —
+    [(a, ra, b, rb)] капсулы, внутрь которых ткани нельзя; pull и target — тяга к анимации. Под землю ткань не уходит. ->
+    точки, когда всё улеглось."""
+    sides = np.unique(np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1), axis=0)
+    over, far = {}, set()
+    for t in tri:
+        for i in range(3):
+            key = tuple(sorted((t[i], t[(i + 1) % 3])))
+            if key in over:
+                far.add(tuple(sorted((over[key], t[(i + 2) % 3]))))              # точки через общую сторону: ткань не складывается
+            over[key] = t[(i + 2) % 3]
+    pairs = [(sides, 1.0, False), (np.array(sorted(far)).reshape(-1, 2), 0.2, True)]
+    pairs = [(p, np.linalg.norm(rest[p[:, 0]] - rest[p[:, 1]], axis=1), k, one) for p, k, one in pairs if len(p)]
+    free = np.ones(len(x))
+    free[pins] = 0.0
+    held, x, was, dt = x.copy(), x.copy(), x.copy(), 1 / 60
+    for _ in range(steps):
+        push = np.zeros_like(x) if target is None else pull * (target - x)
+        push[:, 2] += 981.0                                                      # тяжесть: единица игры — около сантиметра
+        x, was = x + ((x - was) * 0.97 + push * dt * dt) * free[:, None], x
+        for _i in range(16):
+            for p, size, k, one in pairs:
+                d = x[p[:, 1]] - x[p[:, 0]]
+                n = np.maximum(np.linalg.norm(d, axis=1), 1e-6)
+                off = (n - size) / n * k
+                if one:
+                    off = np.minimum(off, 0.0)
+                w = free[p[:, 0]] + free[p[:, 1]]
+                step = d * (off / np.maximum(w, 1.0))[:, None]
+                move, count = np.zeros_like(x), np.zeros(len(x))
+                np.add.at(move, p[:, 0], step)
+                np.add.at(move, p[:, 1], -step)
+                np.add.at(count, p.ravel(), 1.0)
+                x = x + move * (free * 1.4 / np.maximum(count, 1.0))[:, None]
+            for a, ra, b, rb in balls:
+                ab = b - a
+                s = np.clip(((x - a) @ ab) / max(float(ab @ ab), 1e-6), 0.0, 1.0)
+                d = x - (a + s[:, None] * ab)
+                n = np.maximum(np.linalg.norm(d, axis=1), 1e-6)
+                x = x + d * (np.maximum(ra + s * (rb - ra) + 1.0 - n, 0.0) / n * free)[:, None]
+            x[:, 2] = np.where(free > 0, np.minimum(x[:, 2], -1.0), x[:, 2])       # земля — z игры 0
+        x[pins] = held[pins]
+    return x
+
+
+def settle(sk, cloth, W_bind, W_pose, W_anim, parent_world, body, pull):
+    """Вещь из ткани ложится на тело (fall), и её физические кости (phys_…) встают по ткани: каждая ведёт себя, как ближайший к
+    ней в позе сборки треугольник. -> мировые матрицы костей (в том же пространстве, что W_pose)."""
+    up = parent_world if parent_world is not None else np.eye(4)
+    rest, tri = cloth['pos'], cloth['tri']
+    at = lambda W: transform(skin(rest, cloth['bones'], cloth['weights'], W_bind, W), up)
+    x = fall(at(W_pose), tri, cloth['pins'], rest, body.balls(), pull, at(W_anim) if W_anim is not None else None)
+    return cling(sk, cloth, W_bind, W_pose, transform(x, np.linalg.inv(up)))
+
+
+def cling(sk, cloth, W_bind, W_pose, x):
+    """Физические кости (phys_…) вещи — по ткани x (её точки в осях вещи): каждая ведёт себя, как ближайший к ней в позе сборки
+    треугольник. -> мировые матрицы костей вещи."""
+    rest, tri = cloth['pos'], cloth['tri']
+
+    def frame(p):
+        a, b, c = p[tri[:, 0]], p[tri[:, 1]], p[tri[:, 2]]
+        n = np.cross(b - a, c - a)
+        n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
+        e = (b - a) / np.maximum(np.linalg.norm(b - a, axis=1), 1e-9)[:, None]
+        return (a + b + c) / 3, np.stack([e, np.cross(n, e), n], axis=1)         # строки — оси треугольника
+    (c0, f0), (c1, f1) = frame(rest), frame(x)
+    out = list(W_pose)
+    for i, b in enumerate(sk['bones']):
+        if b['name'].startswith('phys_'):
+            j = int(np.argmin(((c0 - W_bind[i][3, :3]) ** 2).sum(1)))
+            turn = np.eye(4)
+            turn[:3, :3] = f0[j].T @ f1[j]
+            turn[3, :3] = c1[j] - c0[j] @ turn[:3, :3]
+            out[i] = W_bind[i] @ turn
+    return out
 
 
 def bone_key(name):

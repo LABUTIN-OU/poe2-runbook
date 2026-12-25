@@ -183,14 +183,17 @@ class RealNames(unittest.TestCase):
                 self.assertEqual(i18n.to(i18n.Thing(title, other), lang, shown), plain)
 
     def test_two_names_in_one_title(self):
-        """«Охват (Overreach) или Перевес (Leverage)»: начала второго имени не видно, и узел или умение с таким названием читается, как
-        обычная строка, — оба имени на месте. Через запятую имена стоят порознь, и каждое — своё."""
-        for title in ('Охват (Overreach) или Перевес (Leverage)', 'Охват (Overreach) / Перевес (Leverage)', 'Кратер (Crater) + Инфекция (Contagion)'):
-            for lang, kind in itertools.product(LANGS, ('node', 'skill')):
+        """«Охват (Overreach) или Перевес (Leverage)»: второе имя начинается после знака или союза между ними, и каждое — своё: сам по себе
+        и вдвоём узел или умение зовётся одинаково. Знак остаётся на месте, союз — слово программы на языке страницы."""
+        for (one, two), sign in itertools.product((('Охват (Overreach)', 'Перевес (Leverage)'), ('Кратер (Crater)', 'Инфекция (Contagion)'),
+                                                   ('Призрак: Заряженный подвижник (Spectre: Powered Zealot)', 'Кратер (Crater)')),
+                                                  (' / ', ' + ', ' или ', ' и ', ' вместо ', ', ')):
+            for lang, kind in itertools.product(LANGS, ('node', 'skill', None)):
                 shown = names_of(lang)
-                got = i18n.to(i18n.Thing(title, kind), lang, shown)
-                self.assertEqual(got, i18n.to(title, lang, shown), (lang, kind))
-                self.assertEqual([en for en in re.findall(r'\(([^()]*)\)', title) if en not in got], [], (lang, got))
+                show = lambda s: i18n.to(i18n.Thing(s, kind) if kind else s, lang, shown)          # noqa: E731,B023
+                word = ' %s ' % shown.texts[sign.strip()] if i18n.CYR.search(sign) and lang != i18n.SOURCE else sign
+                tight = (lambda s: s.replace(' ', '')) if lang in ('ja', 'th') else str       # союз там пишут без пробелов
+                self.assertEqual(tight(show(one + sign + two)), tight(show(one) + word + show(two)), (lang, kind, sign))
         self.assertEqual(i18n.to(i18n.Thing('Проводник (Conduit), Охват (Overreach)', 'node'), 'fr', names_of('fr')),
                          'Conducteur de Charges (Conduit), Atteinte (Overreach)')
 
@@ -210,7 +213,9 @@ class RealNames(unittest.TestCase):
                 continue
             shown = names_of(lang)
             other = {en for en, t in titles.items() if shown.thing(i18n.Thing(t, 'skill')) != shown.of(t)}
-            self.assertEqual(other, set(shown.skills), lang)
+            # и слово, которое в плане стоит за уникальным предметом с тем же русским именем: «Праздные руки (Idle Hands)»
+            shared = {en for ru, en in shown.twins if titles.get(en) == '%s (%s)' % (ru, en)}
+            self.assertEqual(other, set(shown.skills) | shared, lang)
             self.assertLessEqual(other, {g['name'] for g in CAT['gems'].values() if g.get('type') == 'support'} | set(CAT['uniques']), lang)
         self.assertIn('Unleash', names_of('th').skills)
 
@@ -680,9 +685,9 @@ class PageScriptTest(unittest.TestCase):
         for line in ("if (ru !== en && (!CYR_RX.test(ru) || ru !== ru.trim())) continue;",            # одно слово дважды — тоже пара
                      "local[ru + ' (' + en + ')'] || local[en]",                                       # вещь, чьё слово занял камень
                      "parts[n] = parts[n].replace(t, () => bareShown(t))",                              # название без пары
-                     "return b ? (s in b ? one(s) : s.split(', ').map(one).join(', ')) : s;",           # и в перечне
+                     "for (const rx of bareOwn(s) == null ? [/(, | [/+] )/, new RegExp('( (?:' + own + ') )')] : []) {",     # и в перечне
                      "found = items.map(x => (CYR_RX.test(x) ? nameWord(x.trim()) : bareShown(x)));",   # и рядом со словом без пары
-                     "if (!en.includes(', ')) start += /^(?:[^,А-Яа-яЁё]+, +)*/.exec(s.slice(start, m.index))[0].length;",
+                     "if (!en.includes(', ')) start += /^%s/.exec(s.slice(start, m.index))[0].length;" % i18n._BEFORE.pattern,
                      "return m ? m[1] : CYR_RX.test(title || '') ? '' : title || ''; };",               # id новой цели
                      "|| !(CYR_RX.test(s) || LATIN_RX.test(s))) return s;",                             # пробелы — не название
                      "window.bareNames = () => (D && D.bareNames) || null;"):

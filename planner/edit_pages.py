@@ -72,12 +72,37 @@ Area)». Причина: когда страница в фокусе, брауз
     закрывают мимо страницы: оно спрашивает её само (closeGuard), и страница отвечает, закрывать ли, — и с шагом, набранным
     буквами только что, и с временем шага, вписанным не временем; вопрос — над любым окном страницы. Закроет программу
     обновление — страница сперва уходит в «Игру», а вопрос, появившийся под руками, Enter не принимает за ответ;
-  * «Отменить правки»: умения, которое давал отменённый предмет, на «Умениях» больше нет.
+  * название предмета, вписанное руками (25.12.2026): база с припиской — одна база, слово класса на любом языке — весь класс,
+    общее слово — все базы с ним, слова не из игры — ни одной; в карточке «Из игры» и под пустым списком — ровно то, что
+    понимает программа (gamedata.item_reading), и после «Сохранить» с новым открытием — то же. Ответ программы задержался —
+    карточка дописывается сама, а спрашивает страница не о каждой букве; потерялся — спрашивает следующая буква или перерисовка;
+  * первый щелчок после правки поля (25.12.2026): кнопку мыши держат, как рука (HELD), и страница за это время не собирается
+    заново — щелчок доходит до «⋯», «Удалить», вкладки, этапа, шага, версии, открытый список остаётся под рукой, и выбор в нём
+    записан, хотя номер новой цели сменился вместе с названием; курсор в следующем поле — там, куда щёлкнули, и в числе.
+    Щелчок, которым вернулись в окно, и щелчок в «Настройках», пока программа отвечает на прошлый, — тоже. Кнопку отпустили
+    там, где странице не видно, — она всё равно собирается заново;
+  * курсор остаётся на месте (25.12.2026): время шага вписано — клавишей Tab до его «⋯», Enter раскрывает шаг, и Tab идёт дальше
+    внутрь него; из поля названия с открытым списком Tab идёт сразу к следующему полю. И нажатие сразу после правки — о своей
+    строке: этап, которому клавишами сменили шаг, переехал — защита записана ему; у «даёт герою» стёрли число — «×» той же строки
+    следующую не трогает;
+  * «Отменить правки»: умения, которое давал отменённый предмет, на «Умениях» больше нет;
+  * «Дерево» (24.12.2026): восхождение героя сменили, а узлы в версии отмечены для прежнего — вкладка открывается, карточка
+    версии и «Проверка билда» говорят, сколько таких узлов, узел нового восхождения отмечается на карте и записывается, а
+    «убрать» убирает прежние; в версии дерева героя узел, которого в игре больше нет, и ветка за ним — счёт того и другого, и
+    одно нажатие на место разрыва возвращает путь;
+  * правила игры в чужом билде (25.12.2026), план — Мастера оружия: вариант узла выбора очка не стоит, и восемь узлов с ним — «8 из 8»;
+    узлы, которые самоцвет даёт без пути, — не разрыв, версия записывается с ними; ключевой узел «Кровь гиганта» взят на карте — и
+    двуручное предлагают во вторую руку; имя стата в списке этапа по буквам не рвётся;
+  * программа не ответила, пока редактор открывался, — план и карта дерева открываются сами, когда она ответит;
+  * план в шапке меняется не вмиг — правок страница в это время не берёт;
+  * по-французски внутри кавычек «» всюду стоит неразрывный пробел.
 
 Итог — строка на случай и «верно N из M»; код выхода 0 — всё верно, 1 — есть ошибки, 2 — проверка не прошла
 (сервер, браузер, на странице не нашлось нужной цели)."""
 import argparse
+import contextlib
 import json
+import math
 import re
 import shutil
 import sys
@@ -89,12 +114,16 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import buildplan  # noqa: E402
+import gamedata  # noqa: E402
 import hostile_pages as hp  # noqa: E402
+import places  # noqa: E402
 import planlib  # noqa: E402
+import treeplan  # noqa: E402
 
-KEYS = {'Enter': 13, 'Escape': 27, 'Tab': 9, 'ArrowDown': 40, 'Home': 36, 'Backspace': 8}
+KEYS = {'Enter': 13, 'Escape': 27, 'Tab': 9, 'ArrowDown': 40, 'Home': 36, 'End': 35, 'Backspace': 8, 'Delete': 46}
 UNKNOWN = 'Камня поддержки с таким названием в данных игры нет'
 ANY = 'подойдёт любая'          # строка группы баз в выдаче и строка «Из игры» предмета, названного группой
+UNNAMED = 'базы с таким названием в данных игры нет'          # под пустым списком: названия игра не знает
 G_PROPS = 'свойства игры'                       # группа свойств игры в выдаче поля статов этапа и своего списка слота
 G_STATS = 'псевдо — суммы свойств игры'         # группа статов (готовые и свои) в той же выдаче
 G_SLOT_DEAD = 'уже в списке слота'              # группа свойств, которые список слота уже считает
@@ -105,16 +134,24 @@ MORE_KEYS = ['foci_mod_all_spell_damage_+%_final', 'staff_mod_all_spell_damage_+
 MORE_NOTE = 'увеличение складывается, «больше» умножает итог'
 # страница — по-русски (язык страницы помнит браузер): тексты замечаний сверяются как есть
 RU_PAGE = "try { localStorage.setItem('lang', 'ru'); } catch (e) { }"
+FR_PAGE = RU_PAGE.replace("'ru'", "'fr'")
+DE_PAGE = RU_PAGE.replace("'ru'", "'de'")
+HELD = 0.08         # столько секунд рука держит кнопку мыши: щелчок без этого не видел бы, что страница собралась заново под ней
 SAVED, UNSAVED = 'сохранено: ', 'есть несохранённые правки'     # слова страницы внизу: запись прошла; есть что записать
 # Связь страницы с программой — в руках проверки (Editor.net). Запрос плана доходит до программы и выполняется, а страница видит:
-# cut — чтение плана сорвалось; deaf — проверка несохранённых правок сорвалась; lose — ответ на запись потерян (столько раз);
+# cut — чтение плана сорвалось; deaf — проверка несохранённых правок сорвалась; mute — ответ о названиях задержан до go(), dumb —
+# сорвался (asked — сколько раз о них спрошено); lose — ответ на запись потерян (столько раз);
 # hold — ответ на запись задержан до go(). Срыв — как у браузера: fetch отклонён с TypeError. Счёт: reads — чтений, posts —
 # записей, got — на сколько из них программа ответила, checks — на сколько проверок правок.
 NET = '''(opt => {
   const real = window.fetch.bind(window), lost = () => Promise.reject(new TypeError('Failed to fetch'));
-  const N = window.__net = Object.assign({reads: 0, posts: 0, got: 0, checks: 0, wait: [], go: () => { N.hold = false; N.wait.splice(0).forEach(f => f()); }}, opt);
+  const N = window.__net = Object.assign({reads: 0, posts: 0, got: 0, checks: 0, asked: 0, wait: [], go: () => { N.hold = N.mute = false; N.wait.splice(0).forEach(f => f()); }}, opt);
   window.fetch = (url, o) => {
     if (String(url).includes('/api/check')) return N.deaf ? lost() : real(url, o).then(r => { N.checks++; return r; });
+    if (String(url).includes('/api/named')) {
+      N.asked++;
+      return N.dumb ? lost() : real(url, o).then(r => (N.mute ? new Promise(done => N.wait.push(() => done(r))) : r));
+    }
     if (!String(url).includes('/api/build')) return real(url, o);
     if (!o || o.method !== 'POST') { N.reads++; return N.cut ? lost() : real(url, o); }
     N.posts++;
@@ -125,6 +162,58 @@ NET = '''(opt => {
     }));
   };
 })(%s)'''
+
+
+# Программа не отвечает на первые запросы страницы, пока та открывается: на чтение плана — дважды, на карту дерева — раз. __late —
+# что стояло на странице, когда она спрашивала план: [первый раз, второй, третий].
+LATE = '''(() => {
+  const real = window.fetch.bind(window), left = {'/api/build': 2, '/tree.json': 1}, seen = window.__late = [];
+  window.fetch = (url, o) => {
+    const key = Object.keys(left).find(k => String(url).includes(k) && (!o || o.method !== 'POST'));
+    if (key === '/api/build') seen.push((document.querySelector('#app .alert') || {}).textContent || '');
+    return key && left[key]-- > 0 ? Promise.reject(new TypeError('Failed to fetch')) : real(url, o);
+  };
+})()'''
+# План в шапке меняется не вмиг: запрос смены ждёт __go()
+SLOW_SWITCH = '''(() => {
+  const real = window.fetch.bind(window);
+  window.fetch = (url, o) => (String(url).includes('/api/plans') && o && o.method === 'POST'
+    ? new Promise(done => { window.__go = () => done(real(url, o)); }) : real(url, o));
+})()'''
+# Кавычки «» на странице, в подсказках и в пустых полях: [сколько с пробелом внутри, [слитные — кусками строк]]
+QUOTES = r'''(() => {
+  const glued = [], look = s => {
+    for (const m of s.matchAll(/«(?!\s)|(?<!\s)»/g)) glued.push(s.slice(Math.max(0, m.index - 40), m.index + 12));
+    return (s.match(/\s»/g) || []).length;
+  };
+  let fine = 0;
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) if (!n.parentElement.closest('script, style')) fine += look(n.nodeValue);
+  for (const el of document.querySelectorAll('[title], [placeholder], [aria-label]'))
+    for (const a of ['title', 'placeholder', 'aria-label']) if (el.hasAttribute(a)) fine += look(el.getAttribute(a));
+  return [fine, glued];
+})()'''
+
+# «Дерево» и руки чужого билда: у Мастера оружия вариант узла «Традиции боя» — «Артефакты ваал» — очка не стоит
+ARMS = {'class': 'Duelist', 'ascendancy': 'Master at Arms'}
+OPTION = 'AscendancyDuelist1Style3Choice3Notable1'
+TOO_MANY = 'больше, чем очков восхождения в игре'
+LOOSE = 'узлов без пути: {0} — их берут только с самоцветом «{1}»'
+# Имена статов этапа, у которых слово стоит на двух строках, и ряд «Духа»: предел и слоты за его именем — [слова, ряд]
+TORN = r'''(() => {
+  const torn = [];
+  for (const b of document.querySelectorAll('.stt .sname')) {
+    const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    for (let t; (t = w.nextNode());) for (const m of t.data.matchAll(/\S+/g)) {
+      const r = document.createRange();
+      r.setStart(t, m.index);
+      r.setEnd(t, m.index + m[0].length);
+      if (new Set([...r.getClientRects()].filter(x => x.width).map(x => Math.round(x.top))).size > 1) torn.push(m[0]);
+    }
+  }
+  const row = [...document.querySelectorAll('.stt')].find(x => (x.querySelector('.sname') || {textContent: ''}).textContent.includes('Дух'));
+  return [torn, row && row.querySelector('.slim') && row.querySelector('.swhere') ? row.textContent : null];
+})()'''
 
 
 def J(v):
@@ -154,9 +243,10 @@ def stage_lists(stages):
 class Editor:
     """Редактор пробной страницы: настоящие нажатия и то, что видно на странице."""
 
-    def __init__(self, dt, port, plan_dir, orig, log=None):
+    def __init__(self, dt, port, plan_dir, orig, log=None, data=None):
         self.dt, self.base, self.plan_dir, self.orig = dt, 'http://127.0.0.1:%d' % port, plan_dir, orig
         self.log = log          # журнал пробного сервера: его конец — в след записи, на которую нет ответа
+        self.data, self.cat = data, None        # папка каталога; сам каталог читается, когда понадобится (shown)
 
     # --- страница ---
     def restore(self):
@@ -194,7 +284,7 @@ class Editor:
         """Редактор заново на вкладке tab, план — исходный. Несохранённое прошлого случая сначала отменяется: иначе
         браузер спросил бы, уходить ли со страницы. ready — селектор, по которому видно, что вкладка нарисована (у вкладки
         «Билд» строк с «⋯» нет). restore=False — план не возвращается к исходному (случай сам подготовил файл)."""
-        dt = self.dt
+        dt, seen = self.dt, len(self.dt.events)
         self.leave()
         if restore and self.restore():
             self.reread()
@@ -208,21 +298,64 @@ class Editor:
             except Exception:
                 pass
         else:
-            raise RuntimeError('редактор не открылся: вкладка %s' % tab)
+            raise RuntimeError('редактор не открылся: вкладка %s · %s' % (tab, self.scene(seen)))
         dt.pump(0.3)
         if not dt.js('document.hasFocus()'):
             raise RuntimeError('страница не в фокусе — проверка ничего бы не показала')
 
+    def scene(self, seen):
+        """Что на странице, которая не открылась: seen — сколько событий её браузера было до перехода."""
+        if any(ev['method'] == 'Page.javascriptDialogOpening' for ev in self.dt.events[seen:]):
+            return 'браузер спрашивает, уходить ли с прежней страницы'
+        try:
+            return 'адрес %r, на странице %r, внизу %r, ответов программы: %r' % tuple(self.dt.js(
+                '[location.pathname + location.hash, (%s || document.body || {innerText: ""}).innerText.slice(0, 160), (%s || {}).textContent || "", '
+                'performance.getEntriesByType("resource").map(e => [e.name.replace(location.origin, "").slice(0, 40), e.responseStatus, Math.round(e.responseEnd)])]'
+                % (Q('#app'), Q('#msg')), timeout=10))
+        except Exception as e:
+            return 'страница не ответила: %s: %s' % (type(e).__name__, e)
+
+    @contextlib.contextmanager
+    def early(self, source):
+        """Пока открыт этот блок, каждая новая страница сначала выполняет source — раньше своего кода."""
+        key = self.dt.call('Page.addScriptToEvaluateOnNewDocument', source=source)['identifier']
+        try:
+            yield
+        finally:
+            self.dt.call('Page.removeScriptToEvaluateOnNewDocument', identifier=key)
+
     # --- настоящий ввод ---
-    def click(self, el_js):
-        r = self.dt.js('(() => { const el = %s; if (!el) return null; el.scrollIntoView({block: "center"}); '
-                       'const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()' % el_js)
-        if not r:
-            raise LookupError('нет элемента: %s' % el_js)
-        x, y = r
+    def press_at(self, x, y):
+        """Нажать кнопку мыши и держать её HELD секунд."""
         self.dt.call('Input.dispatchMouseEvent', type='mouseMoved', x=x, y=y)
         self.dt.call('Input.dispatchMouseEvent', type='mousePressed', x=x, y=y, button='left', buttons=1, clickCount=1)
+        self.dt.pump(HELD)
+
+    def click_at(self, x, y, held=lambda: None):
+        """Щелчок. held — что случается, пока кнопка нажата."""
+        self.press_at(x, y)
+        held()
         self.dt.call('Input.dispatchMouseEvent', type='mouseReleased', x=x, y=y, button='left', buttons=0, clickCount=1)
+
+    def drag(self, a, b):
+        """Потянуть мышью из точки a в точку b."""
+        at = lambda k: {'x': a[0] + (b[0] - a[0]) * k, 'y': a[1] + (b[1] - a[1]) * k, 'button': 'left'}       # noqa: E731
+        self.dt.call('Input.dispatchMouseEvent', type='mouseMoved', x=a[0], y=a[1])
+        self.dt.call('Input.dispatchMouseEvent', type='mousePressed', buttons=1, clickCount=1, **at(0))
+        for k in (0.3, 0.7, 1):
+            self.dt.call('Input.dispatchMouseEvent', type='mouseMoved', buttons=1, **at(k))
+        self.dt.call('Input.dispatchMouseEvent', type='mouseReleased', buttons=0, clickCount=1, **at(1))
+
+    def spot(self, el_js):
+        """Элемент — на экран; где он: [левый край, середина по ширине, середина по высоте]."""
+        r = self.dt.js('(() => { const el = %s; if (!el) return null; el.scrollIntoView({block: "center"}); '
+                       'const b = el.getBoundingClientRect(); return [b.left, b.left + b.width / 2, b.top + b.height / 2]; })()' % el_js)
+        if not r:
+            raise LookupError('нет элемента: %s' % el_js)
+        return r
+
+    def click(self, el_js, held=lambda: None):
+        self.click_at(*self.spot(el_js)[1:], held=held)
 
     def type(self, text):
         for ch in text:
@@ -297,6 +430,15 @@ class Editor:
                 return False
         raise RuntimeError('страница не закрылась, и браузер ни о чём не спросил')
 
+    def shown(self, title):
+        """Название предмета из файла плана — каким его пишет страница. Группу класса программа кладёт в файл с кодом игры,
+        «Боевые посохи (Warstaff)»: так её читает и программа до 1.0.1.3 (gamedata.groups_stored), а на странице стоит слово
+        клиента, «Боевые посохи (Quarterstaff)». Всё прочее — как записано."""
+        if not isinstance(title, str) or not self.data:
+            return title
+        self.cat = self.cat or gamedata.load(self.data)
+        return gamedata.group_now(self.cat, title)
+
     def goals(self):
         """Цели записанного файла билда."""
         return json.loads((self.plan_dir / 'build.json').read_text(encoding='utf-8'))['goals']
@@ -307,8 +449,8 @@ class Editor:
 
     def said(self):
         """Ждать, чем кончилась начатая запись: полоса внизу, когда страница написала «сохранено: …» или отказ; ни того ни
-        другого 20 секунд — None."""
-        for _ in range(80):
+        другого минуту — None: на занятой машине запись шла и полминуты."""
+        for _ in range(240):
             self.dt.pump(0.25)
             state = self.bar()
             if state[2] or state[1].startswith(SAVED):
@@ -317,7 +459,7 @@ class Editor:
 
     def written(self):
         """«Сохранить» и цели записанного файла билда; нечего сохранять — None; программа отказала — её слова. План записан, а
-        «Сохранить» горит, или слов о записи нет 20 секунд — так и сказано, со следом записи (trace).
+        «Сохранить» горит, или слов о записи нет минуту — так и сказано, со следом записи (trace).
 
         Конец записи — слова страницы «сохранено: …»: их она пишет по ответу программы, а программа отвечает, записав файлы
         плана. Погасшая кнопка концом записи не считается: страница гасит её сразу по нажатию, ещё до ответа, и на занятой
@@ -410,7 +552,7 @@ def service_names(ed, finds):
 
 def run(ed, say, only=None):
     """Все случаи (only='lich' — только случаи плана как у лича, задание 3; only='coins' — только новая монета Просперо;
-    only='saving' — только запись и связь с программой).
+    only='press' — только первый щелчок после правки поля и курсор; only='saving' — только запись и связь с программой).
     say(название случая, верно ли, подробности)."""
     dt = ed.dt
 
@@ -466,7 +608,7 @@ def run(ed, say, only=None):
                      else next((g.get('title') for g in goals if g.get('title') == want), None))
         else:
             wrote = goals
-        ok = f0 == want and f1 == want and wrote == want and not st['inField'] and not st['panels']
+        ok = f0 == want and f1 == want and (wrote == want or ed.shown(wrote) == want) and not st['inField'] and not st['panels']
         say(name, ok, 'было %r · набрано %r · выбрано %r · в поле сразу %r, потом %r · курсор %s · открытых выдач %d · записано %r'
             % (was, q, want, f0, f1, 'в поле' if st['inField'] else 'вне поля', st['panels'], wrote))
 
@@ -853,6 +995,104 @@ def run(ed, say, only=None):
         view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=120).read().decode('utf-8'))
         given = sorted(v.get('title') for v in (view.get('granted') or {}).values() if v.get('by') == want)
         say(name, wrote == want and bool(given), 'выбран %r · записано %r · умения от него: %r' % (want, wrote, given))
+
+    # --- названия, вписанные руками ---
+    def new_item(slot):
+        """«Добавить предмет» в место slot: поле названия нового предмета."""
+        ed.click(Q('[data-smore=%s]' % J(slot)))
+        dt.pump(0.3)
+        was = {p for p, _ in ed.names('nb')}
+        ed.click(Q('[data-add^="base:%s"]' % slot))
+        dt.pump(0.4)
+        return next(p for p, _ in ed.names('nb') if p not in was)
+
+    def item_card(title):
+        """Предмет, чьё поле показывает title: (поле, строки «Из игры» его карточки); свёрнутая карточка раскрывается."""
+        pick = next(p for p, v in ed.names('nb') if v == title)
+        gid = pick.split(':', 1)[1]
+        if not dt.js('!!%s' % Q('select[data-id=%s][data-f="from"]' % J(gid))):
+            ed.click(Q('[data-more=%s]' % J(gid)))
+            dt.pump(0.3)
+        return pick, dt.js('[...%s.closest(".g").querySelectorAll(".fact")].map(x => x.textContent)' % P(pick))
+
+    def as_said(facts, said):
+        """Говорит ли карточка то же, что понимает программа (said — gamedata.item_reading)."""
+        text = ' '.join(facts)
+        if said.get('n'):
+            return ANY in text and re.search(r'(?<!\d)%d баз' % said['n'], text) is not None
+        return bool(facts) and ANY not in text if said.get('base') else not facts
+
+    def hand_case(name, slot, titles):
+        """Названия руками одно за другим в новый предмет места slot: карточка и слова под пустым списком — то, что понимает
+        программа. Последнее записывается: после нового открытия карточка говорит то же."""
+        ed.cat = ed.cat or gamedata.load(ed.data)
+        takes = places.takes(ed.cat, slot)
+        ed.open('items')
+        pick, bad, seen = new_item(slot), [], []
+        for title in titles:
+            said = gamedata.item_reading(ed.cat, title, takes)
+            ed.click(P(pick))
+            dt.pump(0.2)
+            ed.type(title)
+            dt.pump(0.4)
+            listed = ed.entries(pick)
+            note = '' if any(x[0] == 'row' for x in listed) else ' '.join(x[1] for x in listed)
+            ed.key('Enter')
+            dt.pump(0.5)
+            pick, facts = item_card(title)
+            told = (str(said['n']) in note if said.get('n') else 'Из игры' in note if said else UNNAMED in note) if note else True
+            seen.append('%r — %s' % (title, facts or 'не из игры'))
+            if not as_said(facts, said) or not told:
+                bad.append('%r: программа %r, карточка %r, под списком %r' % (title, said, facts, note))
+        wrote = title_of(ed.written(), pick)
+        ed.open('items', restore=False)
+        ed.click(Q('[data-smore=%s]' % J(slot)))
+        dt.pump(0.3)
+        again = item_card(titles[-1])[1]
+        say(name, not bad and wrote == titles[-1] and as_said(again, said), '; '.join(bad) or '%s · записано %r · после нового открытия %r'
+            % ('; '.join(seen), wrote, again))
+
+    def slow_name_case(name):
+        """Ответ о названии задержался: страница не говорит, что такого в игре нет, спрашивает не о каждой букве, а карточку
+        дописывает сама. Ответ потерян — спрашивает следующая буква, а букв больше нет — перерисовка."""
+        ed.open('items')
+        pick = new_item('boots')
+        ed.net(mute=True)
+        ed.click(P(pick))
+        dt.pump(0.2)
+        ed.type('Сапоги (Boots): жёлтые')
+        dt.pump(0.4)
+        note = ' '.join(x[1] for x in ed.entries(pick))
+        ed.key('Enter')
+        dt.pump(0.4)
+        pick, before = item_card('Сапоги (Boots): жёлтые')
+        dt.js('window.__net.go()')
+        dt.pump(0.6)
+        after, asked = item_card('Сапоги (Boots): жёлтые')[1], dt.js('window.__net.asked')
+        lost = []
+        for title, more in (('Stiefe', 'l'), ('Bottes', '')):            # спрашивает следующая буква; букв больше нет — перерисовка
+            dt.js('window.__net.dumb = true')
+            ed.click(P(pick))
+            dt.pump(0.2)
+            ed.type(title)
+            dt.pump(0.4)
+            dt.js('window.__net.dumb = false')
+            if more:
+                ed.type(more)
+                dt.pump(0.4)
+            ed.key('Enter')
+            dt.pump(0.6)
+            pick, facts = item_card(title + more)
+            lost.append(' '.join(facts))
+        ok = UNNAMED not in note and not before and ANY in ' '.join(after) and asked <= 3 and all(ANY in x for x in lost)
+        say(name, ok, 'пока ответа нет: под списком %r, в карточке %r · ответ пришёл: %r, спрошено раз: %s · после потерянного ответа: %r'
+            % (note, before, after, asked, lost))
+
+    def hand_cases():
+        hand_case('название руками: сапоги', 'boots', ('жёлтые сапоги', 'Boots', 'Stiefel: gelb', 'Сапоги (жёлтые)'))
+        hand_case('название руками: оружие', 'weapon', ('Короткий меч (Shortsword): с огнём', 'Короткий меч: с огнём', 'какой-то меч',
+                                                       'Пепел (Ashrend): с жизнью', 'Shortsword: fire'))
+        slow_name_case('название руками: ответ программы задержался, потерялся')
 
     def save_case(name):
         """Буквы в списке шага — и сразу «Сохранить» мышью, не дожидаясь, пока клавиши стихнут: сохранение принимает выбор,
@@ -1369,8 +1609,13 @@ def run(ed, say, only=None):
             dt.call('Fetch.disable')
         dt.pump(6)
         got = [held, dt.js('location.pathname'), ed.browser_asks(), ask(1), boxes()]
-        ed.key('Escape')
-        say(name, got == [True, '/admin', True, 'wait', 1], 'загрузка остановлена, страница, вопрос браузера, ответ окну, вопросов: %r' % got)
+        if got[1:4] == ['/admin', True, 'wait']:
+            ed.key('Escape')
+            dt.pump(0.3)
+            rename(support(), 'другой камень')
+            got.append(title_of(ed.written(), support()))
+        say(name, got == [True, '/admin', True, 'wait', 1, 'другой камень'],
+            'загрузка остановлена, страница, вопрос браузера, ответ окну, вопросов, записана правка: %r' % got)
 
     def ask(n, update=0):
         """Окно программы спрашивает страницу, можно ли закрывать (desktop.CloseGuard): n — номер вопроса; update — закроет
@@ -1402,7 +1647,12 @@ def run(ed, say, only=None):
         Шаг, набранный буквами только что (список его ещё держит), — тоже правка. Раньше окно закрывалось молча."""
         ed.open('gems')
         pick = support()
+        field = dt.js('%s.value' % P(pick))
         clean = ask(1)
+        rename(pick, 'мой камень')                  # окно вот-вот закроется: правки уже не принимаются
+        late = [dt.js('%s.value' % P(pick)) == field, dt.js('%s.disabled' % Q('#save'))]
+        ed.open('gems')                             # закрывают в другой раз
+        pick = support()
         rename(pick, 'мой камень', end=None)        # курсор ещё в поле
         got = [ask(2), ask(2), boxes()]
         if boxes():
@@ -1435,9 +1685,9 @@ def run(ed, say, only=None):
         typed.append(ask(1))
         left = next(g.get('need') or '' for g in ed.goals() if g['id'] == gid)
         want = ['wait', 'wait', 1, 'stay', 'stay', 0, 'wait', 'stay', 0, 'wait', 'wait']
-        say(name, clean == 'go' and got == want and end == 'go' and wrote == 'мой камень' and typed == ['wait', 1, True, 'go'] and left == was,
-            'без правок: %r · с правками: %r%s · записали: %r, в файле %r · шаг буквами: %r, в файле %r' % (
-                clean, got, '' if got == want else ', а ВЕРНО %r' % want, end, wrote, typed, 'прежний' if left == was else left))
+        say(name, clean == 'go' and late == [True, True] and got == want and end == 'go' and wrote == 'мой камень' and typed == ['wait', 1, True, 'go'] and left == was,
+            'без правок: %r, правка вдогонку не принята: %r · с правками: %r%s · записали: %r, в файле %r · шаг буквами: %r, в файле %r' % (
+                clean, late, got, '' if got == want else ', а ВЕРНО %r' % want, end, wrote, typed, 'прежний' if left == was else left))
 
     def update_case(name):
         """Программу закроет обновление: оно скачалось, пока игрок в редакторе. Правок нет — страница сама уходит в «Игру»: установщик
@@ -1560,6 +1810,396 @@ def run(ed, say, only=None):
         say(name, 'skill-firebolt' in put and 'skill-firebolt' not in was and got == was == given(),
             'умения предметов: были %r, с посохом %r, правки отменены: %r' % (was, put, got))
 
+    def versions(kind):
+        """Версии дерева kind в записанном файле: [[узлы по порядку]]."""
+        build = json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))
+        return [[n['id'] for n in ph['nodes']] for ph in (build.get(kind) or {}).get('phases') or ()]
+
+    def asc_ids(title):
+        """Узлы дерева восхождения title — из данных страницы."""
+        geo = json.loads(urllib.request.urlopen(ed.base + '/ascendancy.json', timeout=60).read().decode('utf-8'))
+        k = next(i for i, t in enumerate(geo['trees']) if t['name'] == title)
+        return {n[0] for n in geo['nodes'] if n[5] == k}
+
+    def todo():
+        """Что в карточке версии дерева не так: «узлов …: N»."""
+        return dt.js('[...document.querySelectorAll("#app .medit .msum .todo")].map(x => x.textContent)')
+
+    def tree_tab(kind):
+        """Перейти на «Дерево», к дереву kind: карта нарисована. Пока приходят данные деревьев, вкладка перерисовывается, и нажатие между
+        двумя рисовками пропадает, — поэтому сперва дождаться всех."""
+        ed.click(Q('[data-tab="tree"]'))
+        until('данные деревьев', '["/tree.json", "/atlas.json", "/ascendancy.json", "/api/view"].every(x => '
+              'performance.getEntriesByType("resource").some(e => e.name.includes(x) && e.responseEnd > 0))')
+        for _ in range(8):
+            dt.pump(0.5)
+            if dt.js('%s.classList.contains("on") && !!%s' % (Q('[data-tkind="%s"]' % kind), Q('#app .mn'))):
+                return
+            ed.click(Q('[data-tkind="%s"]' % kind))
+        raise LookupError('не открылось дерево %s' % kind)
+
+    def ascendancy_case(name, do='node'):
+        """Восхождение героя сменили, а узлы в версиях отмечены для прежнего. «Проверка билда» говорит о них, «Дерево» открывается, карточка
+        версии — сколько таких узлов. do — что дальше: node — узел нового восхождения отмечен на карте и записан вместе с героем,
+        прежних в файле нет; copy — «Добавить версию»: в новой их нет, а запись убирает их и из прежней, которой не касались;
+        drop — восхождение записали, дерево открыли потом, «убрать» убирает их. Раньше вкладка не открывалась вовсе, а проверка
+        молчала."""
+        ed.open('build', ready='#app [data-hero="ascendancy"]')
+        old = versions('ascendancy')
+        to = dt.js('(() => { const s = %s; s.focus(); s.value = [...s.options].map(o => o.value).find(v => v && v !== s.value); '
+                   's.dispatchEvent(new Event("change", {bubbles: true})); return s.value; })()' % Q('[data-hero="ascendancy"]'))
+        told = until('замечание проверки', '[...document.querySelectorAll("#checkbody .crow")].map(x => x.textContent).find(t => t.includes("узлов другого восхождения"))')
+        kept = None
+        if do == 'drop':
+            kept = isinstance(ed.written(), list) and versions('ascendancy') == old      # герой записан, узлы ещё в плане
+            ed.open('tree', ready='#app .mn', restore=False)
+        tree_tab('ascendancy')
+        was = todo()
+        if do != 'node':
+            ed.click(Q('#app [data-tact="%s"]' % {'drop': 'own', 'copy': 'vadd'}[do]))
+        else:
+            # узлы карты, которые видны целиком: первый, что отметится нажатием
+            spots = dt.js('(() => { const r = %s.getBoundingClientRect(); return [...document.querySelectorAll("#tmap .mn.rest")].map(x => x.getBoundingClientRect())'
+                          '.map(b => [b.left + b.width / 2, b.top + b.height / 2]).filter(p => p[0] > r.left && p[0] < r.right && p[1] > r.top && p[1] < r.bottom - 30); })()'
+                          % Q('#tmap .mbox'))
+            for x, y in spots:
+                ed.click_at(x, y)
+                dt.pump(0.2)
+                if dt.js('!!%s' % Q('#tmap .mn.ed')):
+                    break
+        dt.pump(0.3)
+        left = todo()
+        if do != 'copy':
+            goals = ed.written()
+        else:                       # курсор — в названии версии, пока план записывают: на странице остаётся её план, и в нём то же, что в файле
+            ed.net(hold=True)
+            ed.click(Q('#save'))
+            answered()
+            ed.click(Q('#app [data-tname]'))
+            dt.js('window.__net.go()')
+            end = ed.said()
+            goals = ed.goals() if end and not end[2] else repr(end)
+            ed.click(Q('#app [data-tver]'))
+            dt.pump(0.3)
+            left += todo()
+        new, mine = versions('ascendancy'), asc_ids(to)
+        ok = {'node': bool(new and new[0]), 'drop': new[:1] == [[]], 'copy': len(new) == len(old) + 1}[do] and all(set(v) <= mine for v in new)
+        say(name, old and old[0] and was == ['узлов другого восхождения: %d' % len(old[0])] and told.count('— %d' % len(old[0])) and kept in (None, True)
+            and left == [] and isinstance(goals, list) and ok,
+            'проверка: %r · карточка: %r, потом %r · в файле было %r, стало %r%s' % (
+                told, was, left, [len(v) for v in old], [len(v) for v in new], '' if isinstance(goals, list) else ' · ' + str(goals)))
+
+    def tap_node(file, have, nid):
+        """Нажать на узел nid карты — как автор: карту к нему перетащить, приблизить кнопкой «+» (середина карты стоит) и нажать. Где он на
+        экране, говорят узлы версии have: их места в дереве (file) известны."""
+        places = {n[0]: n[1:3] for n in json.loads((HERE / 'static' / file).read_text(encoding='utf-8'))['nodes']}
+        middle = '(() => { const m = %s; m.scrollIntoView({block: "center"}); const b = m.getBoundingClientRect(); ' % Q('#tmap .mbox')
+        mid, size, dots = dt.js(middle + 'return [[b.left + b.width / 2, b.top + b.height / 2], [b.width, b.height], [...document.querySelectorAll("#tmap .mn.ed")]'
+                                '.map(x => x.getBoundingClientRect()).map(c => [c.left + c.width / 2, c.top + c.height / 2])]; })()')
+        side = lambda pts, k: (min(p[k] for p in pts), max(p[k] for p in pts))      # noqa: E731
+        (x0, x1), (y0, _) = (side([places[x] for x in have], k) for k in (0, 1))
+        scale = (side(dots, 0)[1] - side(dots, 0)[0]) / (x1 - x0)
+        far = [side(dots, k)[0] + (places[nid][k] - (x0, y0)[k]) * scale - mid[k] for k in (0, 1)]
+        while max(map(abs, far)) > 5:               # узел бывает и за краем карты: к нему — не дальше трети карты за раз
+            step = [max(-size[k] / 3, min(size[k] / 3, far[k])) for k in (0, 1)]
+            ed.drag([mid[k] + step[k] for k in (0, 1)], mid)
+            far = [far[k] - step[k] for k in (0, 1)]
+        while scale < 0.085:
+            ed.click(Q('#tmap [data-tmap="in"]'))
+            scale *= 1.35
+        ed.click_at(*dt.js(middle + 'return [b.left + b.width / 2, b.top + b.height / 2]; })()'))
+        dt.pump(0.4)
+
+    def gone_node_case(name):
+        """В версии дерева героя — узел, которого в игре больше нет (план прежней версии игры), а за ним ветка: карточка говорит, сколько
+        узлов пропало и к скольким нет пути; нажатие на узел в разрыве — и путь снова есть, версия записывается."""
+        geo = treeplan.load_geo(HERE / 'static' / 'tree.json')
+        order = versions('tree')[0]
+        starts = {nid for nid, kind in geo['kind'].items() if kind == treeplan.START}
+        near = lambda nid, got: [x for x in order if x not in got and x in geo['near'][nid]]       # noqa: E731
+
+        def cut_off(gap):
+            """Сколько узлов версии без узла gap не достать от старта."""
+            got, queue = {gap}, list(starts)
+            while queue:
+                new = near(queue.pop(), got)
+                got.update(new)
+                queue += new
+            return len(order) - len(got)
+        # «Характеристика» — не годится: у возвращённой карточка ещё спросит атрибут
+        gap, lost = next((x, n) for x, n in ((x, cut_off(x)) for x in order if geo['kind'].get(x) != treeplan.ATTRIBUTE) if 0 < n < 12)
+        path = ed.plan_dir / 'build.json'
+        build = json.loads(path.read_text(encoding='utf-8'))
+        # версия — одна: в плане прежней версии игры порядок узлов других может быть непроходим, а записываются все вместе
+        one = build['tree']['phases'][0]
+        build['tree']['phases'] = [{k: v for k, v in one.items() if k != 'without'}]
+        for st in build.get('stages') or ():
+            if st.get('tree'):
+                st['tree'] = one['id']
+        one['nodes'][order.index(gap)] = {'id': 'NoSuchNode77', 'name': 'Пропавший узел'}
+        ed.leave()
+        ed.restore()
+        path.write_text(json.dumps(build, ensure_ascii=False, indent=2), encoding='utf-8')
+        for _ in range(80):             # версии страница берёт из файла, а замечания — о плане, который программа перечитывает в своём цикле
+            view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=60).read().decode('utf-8'))
+            told = [f['text'] for f in view['findings'] if f['text'].startswith('Дерево «') and 'нет в игре' in f['text']]
+            if told:
+                break
+            time.sleep(0.25)
+        ed.open('tree', ready='#app .mn', restore=False)
+        was = todo()
+        tap_node('tree.json', [x for x in order if x != gap], gap)
+        left, goals = todo(), ed.written()
+        new = versions('tree')[0]
+        say(name, len(told) == 1 and was == ['узлов, которых нет в игре: 1', 'узлов, к которым нет пути: %d' % lost] and left == []
+            and isinstance(goals, list) and sorted(new) == sorted(order),
+            'проверка: %r · карточка: %r, потом %r · узлов в файле: %d из %d%s' % (
+                told, was, left, len(new), len(order), '' if isinstance(goals, list) else ' · ' + str(goals)))
+
+    # --- «Дерево»: план Мастера оружия ---
+    def arms(kind):
+        """Дерево героя (kind tree) или восхождение Мастера оружия (ascendancy) из данных страницы и узел его старта."""
+        geo = treeplan.load_geo(HERE / 'static' / (kind + '.json'))
+        if kind == 'tree':
+            return geo, geo['classes'][ARMS['class']]['start']
+        geo = treeplan.one_tree(geo, ARMS['ascendancy'])
+        return geo, geo['root']
+
+    def way_to(geo, start, goal):
+        """Кратчайший путь по дереву от старта: узлы по порядку, последний — goal."""
+        back, queue = {start: None}, [start]
+        for x in queue:
+            new = [y for y in sorted(geo['near'][x]) if y not in back and geo['kind'][y] != treeplan.START]
+            back.update(dict.fromkeys(new, x))
+            queue += new
+        out = [goal]
+        while back[out[-1]] != start:
+            out.append(back[out[-1]])
+        return out[::-1]
+
+    def beside(geo, taken, fits):
+        """Первый узел рядом с уже взятыми, который подходит."""
+        return next(y for x in taken for y in sorted(geo['near'][x]) if y not in taken and geo['kind'][y] != treeplan.START and fits(y))
+
+    def arms_plan(mark, tab='tree', **versions_):
+        """План — Мастеру оружия: версия дерева (tree) и версия восхождения (ascendancy) у него одна, узлы в ней — по порядку. Редактор открыт на
+        вкладке tab, когда программа план перечла (первый этап называется mark)."""
+        path = ed.plan_dir / 'build.json'
+        ed.leave()
+        ed.restore()
+        build = json.loads(path.read_text(encoding='utf-8'))
+        build['hero'] = dict(ARMS)
+        for kind in ('tree', 'ascendancy'):
+            geo, one = arms(kind)[0], build[kind]['phases'][0]
+            nodes = [{'id': x, 'attr': 'str'} if kind == 'tree' and geo['kind'][x] == treeplan.ATTRIBUTE else {'id': x} for x in versions_.get(kind, ())]
+            build[kind]['phases'] = [dict({k: v for k, v in one.items() if k != 'without'}, nodes=treeplan.records(nodes, {}, geo))]
+            for st in build['stages']:
+                if st.get(kind):
+                    st[kind] = one['id']
+        build['stages'][0].update({'name': mark}, **versions_.get('stage', {}))
+        path.write_text(json.dumps(build, ensure_ascii=False, indent=2), encoding='utf-8')
+        for _ in range(80):
+            view = json.loads(urllib.request.urlopen(ed.base + '/api/build?lang=ru', timeout=60).read().decode('utf-8'))
+            if view['stages'][0]['name'] == mark:
+                break
+            time.sleep(0.25)
+        ed.open(tab, ready={'tree': '#app .mn'}.get(tab), restore=False)
+
+    def version_card():
+        """Строки карточки версии дерева — счёт её узлов."""
+        return dt.js('[...document.querySelectorAll("#app .medit .msum")].map(x => x.textContent)')
+
+    def free_node_case(name):
+        """Вариант узла выбора очка не стоит: восемь узлов за очки и вариант — «8 узлов из 8», вариант назван бесплатным, на кнопке версии тоже 8.
+        Ещё один узел за очко — «больше, чем очков»."""
+        geo, root = arms('ascendancy')
+        row = way_to(geo, root, OPTION)
+        while len(row) < 10:
+            row.append(beside(geo, [root] + row, lambda x: x not in geo.get('free', ())))
+        more = row.pop()
+        arms_plan('Проба выбора', ascendancy=row)
+        tree_tab('ascendancy')
+        was, button = version_card(), dt.js('%s.textContent' % Q('#app [data-tver]'))
+        tap_node('ascendancy.json', row, more)
+        now = version_card()
+        say(name, was[0].startswith('8 узлов из 8') and TOO_MANY not in was[0] and ' '.join(was).count('бесплатно') == 1 and button.endswith('· 8')
+            and now[0].startswith('9 узлов из 8') and TOO_MANY in now[0], 'кнопка версии: %r · карточка: %r · ещё узел: %r' % (button, was, now[:1]))
+
+    def jewel_nodes_case(name):
+        """Узлы вокруг ключевого, которые берёт самоцвет «Из ничего (From Nothing)»: пути к ним нет, и он им не нужен. Карточка говорит, чем их берут,
+        правка версии их не роняет, план записывается. По-немецки кавычки другие, а фраза с названием внутри — целая."""
+        geo, start = arms('tree')
+        here = {kind: [x for x, k in geo['kind'].items() if k == kind and x not in geo['hidden']] for kind in (0, treeplan.KEYSTONE, treeplan.SOCKET)}
+        order = min((way_to(geo, start, x) for x in here[treeplan.SOCKET]), key=len)                     # ближнее гнездо самоцвета
+        far = max(here[treeplan.KEYSTONE], key=lambda x: min(math.dist(geo['at'][x], geo['at'][y]) for y in order))
+        loose = sorted(here[0], key=lambda y: math.dist(geo['at'][far], geo['at'][y]))[:2]                 # узлы вокруг дальнего ключевого
+        more = beside(geo, order, lambda x: geo['kind'][x] == 0 and x not in geo['hidden'])
+        arms_plan('Проба самоцвета', tree=order + loose)
+        was, bad = version_card(), todo()
+        tap_node('tree.json', order + loose, more)
+        goals, new = ed.written(), versions('tree')[0]
+        with ed.early(DE_PAGE):
+            ed.open('tree', ready='#app .mn', restore=False)
+            said = version_card()
+            ed.leave()
+        card = lambda text, jewel: re.escape(text).replace(r'\{0\}', '2').replace(r'\{1\}', jewel)      # noqa: E731
+        ru = any(re.fullmatch(card(LOOSE, r'Из ничего \(From Nothing\)'), x) for x in was)
+        de = any(re.fullmatch(card(json.loads((HERE / 'lang/de.json').read_text(encoding='utf-8'))['texts'][LOOSE], r'[^(„“]+ \(From Nothing\)'), x) for x in said)
+        say(name, bad == [] and ru and de and isinstance(goals, list) and new == order + loose + [more],
+            'карточка: %r%s · по-немецки: %r · в файле узлов %d из %d%s' % (was, ' · не так: %r' % bad if bad else '', said, len(new), len(order) + 3,
+                                                                       '' if isinstance(goals, list) else ' · ' + str(goals)))
+
+    def two_handed_case(name):
+        """«Кровь гиганта (Giant's Blood)» взята на карте — и на «Предметах» во вторую руку предлагают двуручное, ещё до записи плана; снята —
+        не предлагают. Правила рук и названия говорит программа, и ответ её приходит, когда уже печатают: в списке — то, что набрано."""
+        geo, start = arms('tree')
+        order = way_to(geo, start, next(x for x, title in geo['en'].items() if title == "Giant's Blood"))
+        arms_plan('Проба второй руки', tree=order[:-1])
+        tree_tab('tree')
+        swords, one = 'Двуручные мечи', ['Двуручные мечи (Two Hand Sword)']
+
+        def shown():
+            """Что в списке под полем предмета, пока в поле — набранное."""
+            text = dt.js('%s.value' % P(pick))
+            return ed.rows(pick) if text == swords else 'в поле %r' % text
+
+        def typed(want):
+            """Набрать «Двуручные мечи» в предмете второй руки: что в списке, когда программа ответила (ждать — want)."""
+            if not dt.js('!!' + P(pick)):
+                ed.click(Q('[data-smore="offhand"]'))
+                dt.pump(0.3)
+            ed.click(P(pick))
+            dt.pump(0.3)
+            ed.type(swords)
+            for _ in range(40):
+                dt.pump(0.25)
+                if shown() == want:
+                    break
+            return shown()
+
+        def turn(have):
+            """Название — какое было; нажать «Кровь гиганта» на карте: взять её или снять (have — узлы на карте сейчас) — и снова на «Предметы»."""
+            ed.key('Escape')
+            ed.click(Q('[data-tab="tree"]'))
+            until('карта дерева', '!!' + Q('#app .mn.ed'))
+            ed.click(Q('#tmap [data-tmap="fit"]'))              # узлы версии — на экране: по ним находят место узла
+            dt.pump(0.5)
+            tap_node('tree.json', have, order[-1])
+            ed.click(Q('[data-tab="items"]'))
+            dt.pump(0.4)
+
+        ed.click(Q('[data-tab="items"]'))
+        dt.pump(0.6)
+        pick = new_item('offhand')
+        ed.net()
+        got = [typed([])]
+        asked = dt.js('window.__net.mute = true, window.__net.asked')
+        turn(order[:-1])
+        for _ in range(40):                                     # правила рук программа назвала до набора, о названиях ответит — после
+            if dt.js('window.__net.asked') > asked:
+                break
+            dt.pump(0.25)
+        got.append(typed(one))
+        dt.js('window.__net.go()')
+        dt.pump(0.6)
+        got.append(shown())
+        title, kept = None, False
+        if got[-1] == one:                                      # не предложили — дальше и смотреть нечего
+            ed.click(ed.row(pick, 0))
+            dt.pump(0.5)
+            pick = next(p for p, v in ed.names('nb') if v == one[0])            # предмет назван — и поле его зовётся по названию
+            title = title_of(ed.written(), pick)
+            kept = versions('tree')[0] == order
+            for have, want in ((order, []), (None, []), (order[:-1], one)):     # набирают сразу: и о правилах рук ответят, когда уже печатают
+                if have is None:                                # правки отменили и узел сняли снова — раньше, чем проверка ответила
+                    ed.key('Escape')
+                    dt.js('window.__net.deaf = true')
+                    ed.click(Q('#reset'))
+                    dt.pump(0.3)
+                turn(have or order)
+                dt.js('window.__net.deaf = false')
+                got.append(typed(want))
+        ed.key('Escape')                                        # набранное в поле не остаётся: следующий случай отменяет правки, не отпуская поля
+        when = ('без узла', 'узел взят', 'ответ о названиях пришёл', 'узел снят', 'правки отменили, снят снова', 'взят снова')
+        say(name, got == [[], one, one, [], [], one] and title == one[0] and kept,
+            '%s · записано %r' % (' · '.join('%s: %s' % (w, x[:3]) for w, x in zip(when, got)), title))
+
+    def stat_name_case(name):
+        """Имя стата в списке этапа не рвётся по буквам, как бы тесно ни было ряду: место уступают слова о слотах."""
+        arms_plan('Проба статов', tab='stages', stage={'stats': {'order': ['spirit', 'speed'], 'sum': ['life', 'armour', 'evasion'], 'tie': ['mana']}})
+        torn, seen = {}, None
+        for width in (1000, 700):
+            dt.call('Emulation.setDeviceMetricsOverride', width=width, height=1300, deviceScaleFactor=1, mobile=False)
+            dt.pump(0.4)
+            torn[width], seen = dt.js(TORN)
+        dt.call('Emulation.setDeviceMetricsOverride', width=1000, height=1300, deviceScaleFactor=1, mobile=False)
+        say(name, seen and not any(torn.values()), 'ряд: %r · разорвано: %r' % (seen, torn))
+
+    def late_program_case(name):
+        """Программа не ответила, пока редактор открывался (занята, перезапускается): страница говорит об этом и открывает план сама, как только
+        та ответит, — и карту дерева тоже. Раньше слова «Нет связи с программой» стояли, пока страницу не обновят."""
+        with ed.early(LATE):
+            try:
+                ed.open('tree', ready='#app .mn')
+            except RuntimeError as e:
+                return say(name, False, str(e))
+        seen, nodes = dt.js('window.__late'), dt.js('document.querySelectorAll("#app .mn.ed").length')
+        say(name, seen == ['', 'Нет связи с программой', 'Нет связи с программой'] and nodes, 'план спрошен %d раза, на странице стояло %r · узлов версии на карте %d' % (
+            len(seen), seen, nodes))
+
+    def slow_switch_case(name):
+        """Правок нет, в шапке выбран другой план, а программа меняет его не вмиг: правок страница в это время не берёт — вместе с ней они
+        и пропали бы. Другой план открывается без вопроса браузера, прежний — каким был."""
+        other, = copies_of_plan('Другой план')
+        try:
+            ed.open('gems')
+            pick = support()
+            was, field = title_of(ed.goals(), pick), dt.js('%s.value' % P(pick))
+            dt.js(SLOW_SWITCH)
+            asked = ask_switch(other)
+            until('запрос о смене плана', '!!window.__go')
+            rename(pick, 'мой камень')
+            got = [asked, dt.js('%s.value' % P(pick)) == field, dt.js('%s.disabled' % Q('#save'))]
+            seen = len(dt.events)
+            dt.js('window.__go(), 1')
+            now = until('другой план', 'document.querySelector("#app section") && CTX.edit !== %s ? CTX.edit : null' % J(ed.plan_dir.name))
+            twice = any(ev['method'] == 'Page.javascriptDialogOpening' for ev in dt.events[seen:])
+            rename(support(), 'мой камень')             # новая страница правки берёт
+            then = dt.js('%s.disabled' % Q('#save'))
+            say(name, got == [False, True, True] and now == other and not twice and not then and title_of(ed.goals(), pick) == was,
+                'вопрос редактора, поле прежнее, «Сохранить» погашена: %r · открыт план %r%s · правка в нём %s' % (
+                    got, now, ', браузер СПРОСИЛ' if twice else '', 'НЕ принята' if then else 'принята'))
+        finally:
+            drop_plans(other)
+
+    def french_quotes_case(name):
+        """По-французски внутри кавычек «» стоит неразрывный пробел — и там, где страница собрала строку из частей («Niveau de « Peau »»)."""
+        glued, fine, langs = [], 0, set()
+        with ed.early(FR_PAGE):
+            for tab in ('build', 'tree', 'route', 'stages', 'items', 'gems', 'other'):
+                ed.open(tab, ready='#app .mn' if tab == 'tree' else '#app section')
+                n, bad = dt.js(QUOTES)
+                fine, glued = fine + n, glued + ['%s: %s' % (tab, x) for x in bad]
+                langs.add(dt.js('document.documentElement.lang'))
+            ed.leave()
+            dt.call('Page.navigate', url=ed.base + '/')
+            until('«Игра»', 'document.readyState === "complete" && document.body.innerText.length > 300')
+            dt.pump(1)
+            n, bad = dt.js(QUOTES)
+            fine, glued = fine + n, glued + ['«Игра»: %s' % x for x in bad]
+        say(name, langs == {'fr'} and fine > 20 and not glued, 'язык страницы %s · с пробелом %d, слитных %d%s' % (
+            '/'.join(sorted(langs)), fine, len(glued), ': %r' % glued[:4] if glued else ''))
+
+    def tree_cases():
+        ascendancy_case('сменили восхождение и сразу «Дерево»: узел нового')
+        ascendancy_case('сменили восхождение, дерево потом: «убрать»', do='drop')
+        ascendancy_case('сменили восхождение, «Добавить версию»: запись', do='copy')
+        gone_node_case('узла больше нет в игре, за ним ветка: один щелчок')
+        free_node_case('вариант узла выбора очка не стоит')
+        jewel_nodes_case('узлы самоцвета без пути: запись')
+        two_handed_case('«Кровь гиганта» на карте: двуручное во вторую руку')
+        stat_name_case('имя стата этапа не рвётся по буквам')
+
     def saving_cases():
         cut_read_case('план записан, чтение срывается: «Сохранить» погасла')
         lost_answer_case('ответ на запись потерян: повтор, файл записан раз')
@@ -1583,6 +2223,8 @@ def run(ed, say, only=None):
         misread_case('время шага не время: уход спрашивает')
         over_case('вопрос о правках — над любым окном страницы')
         undone_skill_case('«Отменить правки»: умения отменённого предмета нет')
+        late_program_case('программа ответила не сразу: план открылся сам')
+        slow_switch_case('план меняется не вмиг: правок страница не берёт')
 
     def under(entries, group, kind):
         """Записи вида kind под заголовком group (до следующего заголовка)."""
@@ -1984,7 +2626,7 @@ def run(ed, say, only=None):
     BUNDLE = {'id': 'chaos_spell_skill_gem_level', 'name': 'Уровень камней хаоса',
               'lines': ['chaos_spell_skill_gem_level_+', 'spell_skill_gem_level_+']}
     SPELL, CHAOS = '# к уровню всех камней умений чар', '# к уровню всех камней умений чар хаоса'
-    IN_BUNDLE = 'входит в «Уровень камней хаоса»'
+    IN_BUNDLE = re.compile(r'входит в (?:«[^»]*», )*«Уровень камней хаоса»')      # свойство считает не один стат списка — названы все
     sid_of = lambda x: x.get('id') if isinstance(x, dict) else x      # noqa: E731
 
     def list_ids(lst):
@@ -2068,7 +2710,7 @@ def run(ed, say, only=None):
         now = file_now()
         ids = list_ids(next(s for s in now['stages'] if s['id'] == sid).get('stats'))
         bundle = next((d for d in now.get('statDefs') or [] if d.get('id') == BUNDLE['id']), None)
-        ok = any(IN_BUNDLE in g for g in tags) and 'spell_skill_gem_level' in ids and BUNDLE['id'] in ids and bundle == BUNDLE and SPELL in names
+        ok = any(map(IN_BUNDLE.match, tags)) and 'spell_skill_gem_level' in ids and BUNDLE['id'] in ids and bundle == BUNDLE and SPELL in names
         say(name, ok, '%s · пометка %r · в списке этапа %r · в файле: список %r, связка %s' % (
             'мышью' if how == 'mouse' else 'стрелкой и Enter', tags, names[-3:], ids, 'как была' if bundle == BUNDLE else 'ИЗМЕНЕНА: %r' % bundle))
 
@@ -2094,7 +2736,7 @@ def run(ed, say, only=None):
         names2 = stat_names('0')
         ed.open('build', ready='#app [data-pick^="new:"]', restore=False)
         own1 = dt.js('[...document.querySelectorAll("#app [data-sdn]")].map(el => el.value)') or []
-        ok = (any(IN_BUNDLE in g for g in tags) and len(alias) == 1 and alias[0]['id'] in ids and BUNDLE['id'] in ids
+        ok = (any(map(IN_BUNDLE.match, tags)) and len(alias) == 1 and alias[0]['id'] in ids and BUNDLE['id'] in ids
               and bundle == BUNDLE and CHAOS in names1 and CHAOS in names2 and own1 == own0)
         say(name, ok, 'пометка %r · в списке этапа %r · в файле: запись %r, в списке %r, связка %s · после нового открытия: '
             'в списке %r, «Свои статы» %r → %r' % (tags, names1[-3:], alias, ids, 'как была' if bundle == BUNDLE else 'ИЗМЕНЕНА',
@@ -2137,7 +2779,7 @@ def run(ed, say, only=None):
         e2 = ed.entries(pick)
         dead = [x[1] for x in under(e2, G_SLOT_DEAD, 'dead')]
         ed.key('Escape')
-        ok = any(IN_BUNDLE in g for g in tags) and ids == [BUNDLE['id'], 'spell_skill_gem_level'] and SPELL in names and SPELL in dead
+        ok = any(map(IN_BUNDLE.match, tags)) and ids == [BUNDLE['id'], 'spell_skill_gem_level'] and SPELL in names and SPELL in dead
         say(name, ok, 'пометка %r · в своём списке слота %r · в файле %r · второй раз: без выбора %r' % (tags, names, ids, dead))
 
     def lich_cases():
@@ -2223,6 +2865,224 @@ def run(ed, say, only=None):
             want['title'], st['field'], 'в поле' if st['inField'] else 'вне поля', st['panels'],
             [(g.get('title'), (g.get('fam') or '')[:32]) for g in new], len(before), 'как были' if kept == before else 'ИЗМЕНЕНЫ: %r' % kept))
 
+    MY_ITEM, STEP = 'Короткий меч (Shortsword)', 'select[data-id=%s][data-f="need"]'
+
+    def fill(field, text):
+        """Набрать text поверх того, что стоит в поле field."""
+        ed.click(field)
+        dt.pump(0.2)
+        dt.js('document.activeElement.select()')
+        ed.type(text)
+        dt.pump(0.2)
+
+    def press_cases():
+        """Первый щелчок по странице сразу после правки поля. Курсор уходит из поля уже по нажатию, и страница собиралась заново
+        под нажатой кнопкой: элемент на этом месте становился другим, и браузер щелчка не засчитывал (HAND в pick.html)."""
+        def case(name, tab, field, text, target, got, ready=None, prep=lambda: None, kept=True):
+            """field, target, got — функции от того, что приготовил prep: поле, куда щёлкнули и что от этого стало на странице;
+            kept — осталась ли после щелчка правка, которую есть чем сохранить."""
+            ed.open(tab, ready=ready)
+            it = prep()
+            there = lambda: dt.js('(() => { try { return !!(%s); } catch (e) { return false; } })()' % got(it))      # noqa: E731
+            fill(field(it), text)
+            before = there()
+            ed.click(target(it))
+            dt.pump(0.4)
+            came, lit = there(), ed.bar()[0]
+            say('первый щелчок: ' + name, came and not before and lit == kept, 'вписано %r · щелчок %s · «Сохранить» %s' % (
+                text, 'НЕ ВИДЕН: это есть и до него' if before else 'дошёл' if came else 'ПРОПАЛ', 'горит' if lit else 'не горит'))
+
+        def old_item():
+            return ed.named_item().split(':', 1)[1]
+
+        def new_card():
+            """Новый предмет, его карточка раскрыта: её «Удалить»."""
+            pick = new_item('weapon')
+            ed.click(Q('[data-more=%s]' % J(pick.split(':', 1)[1])))
+            dt.pump(0.3)
+            return pick.split(':', 1)[1]
+
+        def numbers():
+            ed.click(Q('#app section [data-smore]'))
+            dt.pump(0.3)
+            return dt.js('[...document.querySelectorAll(\'#app input[type="number"][data-f="min"]\')].map(x => x.dataset.id)')
+
+        pick, more = (lambda gid: P('nb:' + gid)), (lambda gid: Q('[data-more=%s]' % J(gid)))     # noqa: E731
+        opened = lambda gid: '!!%s' % Q('#app select[data-id=%s][data-f="from"]' % J(gid))        # noqa: E731
+        case('название предмета → «⋯»', 'items', pick, 'мой меч', more, opened, prep=old_item)
+        case('название предмета → вкладка', 'items', pick, 'мой меч', lambda it: Q('[data-tab="gems"]'),
+             lambda it: '%s.classList.contains("on")' % Q('[data-tab="gems"]'), prep=old_item)
+        # номер новой цели сменился вместе с названием: кнопка удаляет её же
+        case('новый предмет → «Удалить»', 'items', pick, MY_ITEM, lambda gid: Q('[data-rm=%s]' % J(gid)),
+             lambda gid: '![...document.querySelectorAll(\'[data-pick^="nb:"]\')].some(x => x.value === %s)' % J(MY_ITEM), prep=new_card, kept=False)
+        case('название этапа → база защиты', 'stages', lambda it: Q('#app [data-name]'), 'мой этап',
+             lambda it: '[...document.querySelectorAll("#app [data-kind]:not(.on)")].find(x => window.__kind = x.dataset.kind)',
+             lambda it: '%s.classList.contains("on")' % "document.querySelector('#app [data-kind=\"' + window.__kind + '\"]')", ready='#app [data-name]')
+        case('название плана → вкладка', 'build', lambda it: Q('#app [data-btitle]'), 'мой план', lambda it: Q('[data-tab="items"]'),
+             lambda it: '%s.classList.contains("on")' % Q('[data-tab="items"]'), ready='#app [data-btitle]')
+        case('время шага → «⋯» шага', 'route', lambda it: Q('#app input[data-pt]'), '7:30', lambda it: Q('#app [data-rmore]'),
+             lambda it: Q('#app .rstep.open [data-rmore]'), ready='#app input[data-pt]')
+        case('название версии → дерево атласа', 'tree', lambda it: Q('#app input[data-tname]'), 'моя версия', lambda it: Q('#app [data-tkind="atlas"]'),
+             lambda it: '%s.classList.contains("on")' % Q('#app [data-tkind="atlas"]'), ready='#app input[data-tname]')
+
+        # открытый список остаётся под рукой, и выбранное в нём — о той же цели, хотя её номер уже новый
+        ed.open('items')
+        gid, listed = new_item('weapon').split(':', 1)[1], 'document.querySelector("select:open")'
+        fill(pick(gid), MY_ITEM)
+        ed.click(Q(STEP % J(gid)))
+        dt.pump(0.6)
+        mine = dt.js('(() => { const s = %s; return s && [s.dataset.id, s.options[3].value, s.options[3].textContent]; })()' % listed)
+        for key in ('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'):
+            ed.key(key)
+        dt.pump(0.6)
+        after, goals = dt.js('!!' + listed), ed.written()
+        new = next((g for g in goals if g.get('title') == MY_ITEM), {}) if isinstance(goals, list) else {'не записано': goals}
+        say('первый щелчок: новый предмет → список шага', bool(mine) and mine[0] != gid and not after and new.get('need') == mine[1],
+            'список через 0,6 с %s · выбран шаг %r · записано %r' % ('открыт' if mine else 'ЗАКРЫТ', mine and mine[2], new))
+
+        # курсор — там, куда щёлкнули: в конце следующего числа и в названии другого этапа
+        ed.open('items')
+        a, b = numbers()[:2]
+        field = lambda gid: Q('#app input[data-id=%s][data-f="min"]' % J(gid))       # noqa: E731
+        was = dt.js(field(b) + '.value')
+        fill(field(a), '7')
+        left, _, y = ed.spot(field(b))
+        ed.click_at(left + 14, y)
+        dt.pump(0.3)
+        ed.type('9')
+        dt.pump(0.2)
+        now = dt.js(field(b) + '.value')
+        dt.js('document.activeElement.blur()')          # «Отменить правки» нажмёт код: курсор из поля, как мышь, он не уведёт
+        dt.pump(0.3)
+        ed.open('stages', ready='#app [data-name]')
+        names = 'document.querySelectorAll("#app [data-name]")[%d]'
+        fill(names % 0, 'мой этап')
+        ed.click(names % 1)
+        dt.pump(0.3)
+        ed.type('щ')
+        dt.pump(0.2)
+        second = dt.js((names % 1) + '.value')
+        dt.js('document.activeElement.blur()')
+        dt.pump(0.3)
+        say('первый щелчок: в следующее поле', now == was + '9' and 'щ' in second, 'в числе было %r, после щелчка в его конец и «9» — %r · в названии этапа, '
+            'куда щёлкнули и нажали «щ», — %r' % (was, now, second))
+
+        # окно снова в фокусе — страница спрашивает планы и собирает шапку заново; и «Настройки», пока идёт ответ
+        ed.open('items')
+        dt.js('''(real => { window.__got = 0; window.fetch = (...a) => real(...a).then(r => { setTimeout(() => window.__got++, 30); return r; });
+                 return 1; })(window.fetch.bind(window))''')
+        wait = '''new Promise(done => { const n = window.__got;
+                  const t = setInterval(() => { if (window.__got > n) { clearInterval(t); done(1); } }, 10); %s; })'''
+        ed.click(Q('[data-cfg="toggle"]'), held=lambda: dt.js(wait % 'window.dispatchEvent(new Event("focus"))'))
+        dt.pump(0.5)
+        shown = dt.js('!!document.querySelector(".setp")')
+        if shown:
+            ed.click(Q('[data-cfgv="time:hide"]'), held=lambda: dt.js(wait % 'setLoad()'))
+            dt.pump(0.3)
+        hidden = shown and dt.js('%s.classList.contains("on")' % Q('[data-cfgv="time:hide"]'))
+        dt.js('localStorage.removeItem("timeHidden")')
+        say('первый щелчок: шапка, пока программа отвечает', shown and hidden, 'вернулись в окно щелчком по «Настройки»: окно %s · выбор в нём, пока идёт '
+            'ответ: %s' % ('открыто' if shown else 'НЕ ОТКРЫЛОСЬ', 'сделан' if hidden else 'ПРОПАЛ'))
+
+        # кнопку отпустили там, где странице не видно: мышь вернулась без неё — страница собрана заново, новое название — в шапке
+        ed.open('items')
+        gid = old_item()
+        fill(pick(gid), 'мой меч')
+        _, x, y = ed.spot(more(gid))
+        dt.js('window.__more = %s' % more(gid))
+        ed.press_at(x, y)
+        kept = dt.js('window.__more.isConnected')
+        dt.call('Input.dispatchMouseEvent', type='mouseMoved', x=x + 30, y=y + 40, buttons=0)
+        dt.pump(0.4)
+        drawn = not dt.js('window.__more.isConnected')
+        dt.call('Input.dispatchMouseEvent', type='mouseReleased', x=x + 30, y=y + 40, button='left', buttons=0, clickCount=1)
+        say('первый щелчок: кнопку отпустили мимо страницы', kept and drawn, 'пока держали, страница %s · мышь вернулась без кнопки — %s' % (
+            'прежняя' if kept else 'СОБРАЛАСЬ ЗАНОВО', 'собрана заново' if drawn else 'СТОИТ'))
+
+    def cursor_cases():
+        """Курсор остаётся на месте, когда страница собирается заново (CURSOR в pick.html), и нажатие, пришедшее раньше этого, —
+        о своей строке (renumber). Прежде после времени шага и Tab курсора не было нигде, следующий Tab начинал с верха вкладки, а
+        защита этапа, который только что переехал в ряду, доставалась соседнему."""
+        here = 'document.activeElement'
+        who = lambda: dt.js('(e => e === document.body ? "нигде" : e.tagName.toLowerCase() + " " + JSON.stringify(e.dataset))(%s)' % here)     # noqa: E731
+
+        def tab_to(el, most):
+            """Клавишей Tab — до элемента, не больше most нажатий."""
+            for _ in range(most):
+                ed.key('Tab')
+                dt.pump(0.15)
+                if dt.js('%s === %s' % (here, el)):
+                    return True
+            return False
+
+        # время шага вписано: Tab — до его «⋯», Enter раскрывает шаг, Tab идёт дальше внутрь него
+        ed.open('route', ready='#app input[data-pt]')
+        sid = dt.js('document.querySelectorAll("#app input[data-pt]")[1].dataset.pt')
+        more = Q('#app [data-rmore=%s]' % J(sid))
+        fill(Q('#app input[data-pt=%s]' % J(sid)), '7:30')
+        came = tab_to(more, 3)
+        ed.key('Enter')
+        dt.pump(0.3)
+        stays, opened = dt.js('%s === %s' % (here, more)), dt.js('!!' + Q('#app .rstep.open [data-rmore=%s]' % J(sid)))
+        ed.key('Tab')
+        dt.pump(0.2)
+        inside, time_ = dt.js('!!%s.closest(".rstep.open")' % here), dt.js(Q('#app input[data-pt=%s]' % J(sid)) + '.value')
+        say('курсор: время шага, Tab, Enter на «⋯»', came and stays and opened and inside and time_ == '7:30',
+            'до «⋯» %s · шаг %s · курсор %s · потом Tab: %s · время %s' % ('дошёл' if came else 'НЕ ДОШЁЛ', 'раскрыт' if opened else 'НЕ РАСКРЫТ',
+                                                                        'на ней же' if stays else 'УШЁЛ', who(), time_))
+
+        # поле названия открыло список, а он длиннее своего окна: Tab — сразу к следующему полю, а не в список
+        ed.open('items')
+        gid = ed.named_item().split(':', 1)[1]
+        ed.click(P('nb:' + gid))
+        dt.pump(0.3)
+        long = dt.js('(l => !!l && l.scrollHeight > l.clientHeight + 9)(document.getElementById("pk-open"))')
+        ed.key('Tab')
+        dt.pump(0.2)
+        say('курсор: Tab из названия с открытым списком', long and dt.js('%s.dataset.id === %s && %s.dataset.f !== "title"' % (here, J(gid), here)),
+            'список %s · курсор: %s' % ('с прокруткой' if long else 'БЕЗ ПРОКРУТКИ', who()))
+
+        # этапу клавишами сменили шаг начала, он уехал в ряду, и сразу нажали защиту в нём же — она записана ему, а не соседнему
+        ed.open('stages', ready='#app select[data-from]')
+        kinds = lambda: {s['id']: s.get('kind') for s in json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8-sig'))['stages']}     # noqa: E731
+        order = lambda: dt.js('[...document.querySelectorAll("#app .stage")].map(x => x.dataset.anchor.slice(6))')      # noqa: E731
+        was, row, me = kinds(), order(), dt.js('document.querySelector("#app select[data-from]").closest(".stage").dataset.anchor.slice(6)')
+        dt.js(Q('#app select[data-from]') + '.focus()')
+        ed.key('End')
+        card = Q('#app .stage[data-anchor=%s]' % J('stage:' + me))
+        want = dt.js('[...%s.querySelectorAll("[data-kind]")].find(b => !b.classList.contains("on")).dataset.kind.split(":")[1]' % card)
+        ed.click('[...%s.querySelectorAll("[data-kind]")].find(b => !b.classList.contains("on"))' % card)
+        dt.pump(0.4)
+        moved, goals = order(), ed.written()
+        now = kinds()
+        say('своя строка: этап переехал, и сразу его защита', isinstance(goals, list) and moved != row and now == dict(was, **{me: want}),
+            'этапы %s → %s · защита этапа «%s» → %s · записано %r' % (row, moved, me, want, now if isinstance(goals, list) else goals))
+
+        # «даёт герою»: стёрли число и сразу «×» той же строки — следующая остаётся
+        ed.open('route', ready='#app [data-rmore]')
+        rows = '[...document.querySelectorAll("#app [data-gs]")].map(s => s.value)'
+        found = dt.js('''(() => { const all = q => [...document.querySelectorAll('#app ' + q)];
+          for (const st of all('[data-rmore]').map(b => b.dataset.rmore)) {
+            all('[data-rmore]').find(b => b.dataset.rmore === st).click();
+            for (const g of all('.rstep.open [data-more]').map(b => b.dataset.more)) {
+              all('[data-more]').find(b => b.dataset.more === g).click();
+              if (all('[data-ga]').length) { while (all('[data-gs]').length < 3) all('[data-ga]')[0].click(); return true; }
+              all('[data-more]').find(b => b.dataset.more === g).click();
+            }
+            all('[data-rmore]').find(b => b.dataset.rmore === st).click();
+          }
+          return false; })()''')
+        dt.pump(0.6)        # слова фраз и статов страница спрашивает, раскрывая карточки
+        three = dt.js(rows)
+        ed.click(Q('#app [data-gn]'))
+        dt.js('document.activeElement.select()')
+        ed.key('Delete')
+        dt.pump(0.2)
+        ed.click(Q('#app [data-gx]'))
+        dt.pump(0.4)
+        left = dt.js(rows)
+        say('своя строка: «даёт герою», число и «×»', found and len(three) >= 3 and left == three[1:], 'было %r · осталось %r' % (three, left))
+
     support = lambda: ed.skill_with_support()[1]     # noqa: E731
     skill = lambda: next(p for p, v in ed.names('ns') if v.strip())      # noqa: E731
 
@@ -2243,6 +3103,17 @@ def run(ed, say, only=None):
     if only == 'saving':
         saving_cases()
         return
+    if only == 'names':
+        hand_cases()
+        return
+    if only == 'press':
+        press_cases()
+        cursor_cases()
+        return
+    if only == 'tree':
+        tree_cases()
+        french_quotes_case('по-французски: внутри кавычек всюду пробел')
+        return
     pick_case('камень поддержки: строка мышью', 'gems', support, 'mouse')
     pick_case('камень поддержки: стрелка и Enter', 'gems', support, 'keys')
     pick_case('умение: строка мышью', 'gems', skill, 'mouse')
@@ -2262,6 +3133,9 @@ def run(ed, say, only=None):
     auto_skill_case('умение предмета: само, стрелка записывает его в план')
     meta_case('мета-умение: «Гнёзда», проклятия первой группой, «Путы времени» в гнезде')
     unique_case('уникальный предмет: группа в выдаче, название в файле, умения сами')
+    hand_cases()
+    press_cases()
+    cursor_cases()
     coin_case('новая монета: строка мышью, «Сохранить»', 'mouse')
     coin_case('новая монета: стрелка и Enter, «Сохранить»', 'keys')
     order_case('шаг цели по стату буквами: строка на месте')
@@ -2269,6 +3143,8 @@ def run(ed, say, only=None):
     save_case('буквы в списке шага и сразу «Сохранить»')
     linked_skill_case('удалено умение, которым отмечалась цель шага')
     saving_cases()
+    tree_cases()
+    french_quotes_case('по-французски: внутри кавычек всюду пробел')
     own_case('свой список самоцветов: свойство мышью', 'jewels', 'приспеш', 'Приспешники имеют #% увеличение урона', 'mouse',
              kind='Сапфир')
     own_case('свой список слота вещей: свойство стрелкой и Enter', 'body', 'оглуш', '# к порогу оглушения', 'keys')
@@ -2305,21 +3181,27 @@ def run(ed, say, only=None):
     pick = support()
     gid = pick.split(':', 1)[1]
     line = lambda: dt.js('(%s || {}).textContent || ""' % Q('[data-fnd=%s]' % J(gid)))      # noqa: E731
+
+    def told(want):
+        """Строка замечания, когда программа ответила о правке: есть в ней UNKNOWN (want) или уже нет; минуту не дождались — какая есть."""
+        for _ in range(240):
+            dt.pump(0.25)
+            if (UNKNOWN in line()) == want:
+                break
+        return line()
     l0 = line()
     ed.click(P(pick))
     dt.pump(0.2)
     ed.type('Средо')
     ed.key('Tab')
-    dt.pump(2.5)
-    l1 = line()
+    l1 = told(True)
     ed.click(P(pick))
     dt.pump(0.2)
     want, q = another(pick)
     ed.type(q)
     dt.pump(0.3)
     ed.click(ed.row(pick, ed.rows(pick).index(want)))
-    dt.pump(2.5)
-    l2 = line()
+    l2 = told(False)
     say('камень, которого игра не знает: замечание', UNKNOWN not in l0 and UNKNOWN in l1 and UNKNOWN not in l2,
         'до %r · «Средо» и Tab: %r · выбрана строка %r: %r' % (l0, l1, want, l2))
 
@@ -2337,10 +3219,11 @@ def main(argv=None):
     ap.add_argument('--keep', action='store_true', help='не удалять пробную папку')
     ap.add_argument('--plan', help='папка плана (plan.json, маршрут, билд), на копии которого идут случаи; по умолчанию — '
                                    'первый план проекта')
-    ap.add_argument('--cases', choices=('all', 'lich', 'coins', 'saving'), default='all',
+    ap.add_argument('--cases', choices=('all', 'lich', 'coins', 'names', 'press', 'saving', 'tree'), default='all',
                     help='lich — только случаи плана как у лича (задание 3: свойство отдельно от стата, в который оно входит); '
-                         'coins — только новая монета Просперо (на копии плана Убийцы: --plan); saving — только запись и '
-                         'связь с программой')
+                         'coins — только новая монета Просперо (на копии плана Убийцы: --plan); names — только названия '
+                         'предметов, вписанные руками; press — только первый щелчок после правки поля и курсор; saving — только запись и '
+                         'связь с программой; tree — только «Дерево» и французские кавычки')
     args = ap.parse_args(argv)
 
     project, planner = Path(args.project).resolve(), Path(args.planner).resolve()
@@ -2382,7 +3265,7 @@ def main(argv=None):
         dt.call('Emulation.setDeviceMetricsOverride', width=1000, height=1300, deviceScaleFactor=1, mobile=False)
         # страница — как окно программы, в котором работает игрок: в фокусе
         dt.call('Emulation.setFocusEmulationEnabled', enabled=True)
-        ed = Editor(dt, port, plan_dir, orig, log=out / 'server.log')
+        ed = Editor(dt, port, plan_dir, orig, log=out / 'server.log', data=project / 'catalog' / 'data')
         run(ed, say, only=None if args.cases == 'all' else args.cases)
         errors = [((ev.get('params') or {}).get('exceptionDetails') or {}) for ev in dt.events if ev['method'] == 'Runtime.exceptionThrown']
         say('ошибок JavaScript на странице нет', not errors,

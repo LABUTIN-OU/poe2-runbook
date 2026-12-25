@@ -28,7 +28,7 @@ class Client:
 
     def line(self, key, *vals):
         """Фразы свойства строками игры: [строка, …]."""
-        show = lambda lo, hi: '%g(%g-%g)' % (min(lo, hi, key=abs), lo, hi) if lo != hi else '%g' % lo        # noqa: E731
+        show = lambda _n, lo, hi: '%g(%g-%g)' % (min(lo, hi, key=abs), lo, hi) if lo != hi else '%g' % lo    # noqa: E731
         return itemstats.write_line(self.cat, key, list(vals), self.lang, own=True, say=show)[0].split('\n')
 
     def lines(self, rec, vals):
@@ -81,13 +81,13 @@ class Client:
         lines = [x for key, v in mods for x in ['{ %s }' % self.say['suffix'].replace('{0}', 'Zz')] + self.line(key, v)]
         return self.text(base, rarity, name, [self.skills(base), self.own(base), lines], level=level, less=less, more=more)
 
-    def text(self, base, rarity, name, parts, level=0, less=0, more=0, sockets=0):
+    def text(self, base, rarity, name, parts, level=0, less=0, more=0, sockets=0, ilvl=75):
         """Копия целиком: шапка, числа, требования, гнёзда, уровень предмета и свои части parts — [[строка, …], …]."""
         local, need = basepick.own_name(self.cat, self.lang, base), (base.get('req') or {}).get('level') or 1
         head = [name or 'Zzyzx', local] if rarity in ('rare', 'unique') else [name or local]
         rows = [self.head(base['class'], rarity) + head, self.numbers(base, more), self.needs(base, max(need, level), less),
                 ['%s: %s' % (self.words['sockets'], ' '.join('S' * sockets))] if sockets else [],
-                ['%s: %d' % (self.say['ilvl'], max(base.get('level') or 1, 75))]]
+                ['%s: %d' % (self.say['ilvl'], max(base.get('level') or 1, ilvl))]]
         return SEP.join('\n'.join(r) for r in rows + list(parts) if r) + '\n'
 
     # --- предмет с настоящими свойствами игры ---------------------------------------------------------------------
@@ -111,15 +111,15 @@ class Client:
                 return ['{ %s %s }' % (head, self.say['tier'].replace('{0}', '%d' % tiers[-1]['tier']))] + self.lines(fam, tiers[-1]['vals'])
         raise LookupError('в каталоге нет свойства %s для базы %s' % (kind, base['name']))
 
-    def item(self, en, rarity, *kinds, sockets=0, above=(), below=()):
+    def item(self, en, rarity, *kinds, sockets=0, above=(), below=(), ilvl=75):
         """Предмет на базе en. kinds — его свойства по очереди: вид (type семейства игры), пара (вид, чем дано) или
         prefix | suffix — очернённое, ещё не раскрытое. above — строки над собственным свойством базы: вставки, зачарование;
-        below — под свойствами: осквернён. Волшебный зовётся по базе, своего имени у него нет."""
+        below — под свойствами: осквернён. Волшебный зовётся по базе, своего имени у него нет. ilvl — уровень предмета."""
         base, lines = basepick.named(self.cat, en), []
         for k in kinds:
-            lines += self.veiled(k) if k in ('prefix', 'suffix') else self.affix(base, *([k] if isinstance(k, str) else k))
+            lines += self.veiled(k) if k in ('prefix', 'suffix') else self.affix(base, *([k] if isinstance(k, str) else k), level=ilvl)
         name = '%s %s' % (self.rarities[rarity], basepick.own_name(self.cat, self.lang, base)) if rarity == 'magic' else None
-        return self.text(base, rarity, name, [list(above), self.skills(base), self.own(base), lines, list(below)], sockets=sockets)
+        return self.text(base, rarity, name, [list(above), self.skills(base), self.own(base), lines, list(below)], sockets=sockets, ilvl=ilvl)
 
     def rune(self, en, on):
         """Строки вставки en на предмете вида on (Armour, Martial Weapon …)."""
@@ -145,13 +145,15 @@ class Client:
         return self.text(base, 'unique', name, [self.own(base), [x for key, v in props for x in ['{ %s }' % self.say['uniqueMod']]
                                                                  + self.line(key, v)]])
 
-    def stone(self, tier, *kinds, rarity='rare', name='{0}'):
+    def stone(self, tier, *kinds, rarity='rare', name='{0}', odd=()):
         """Путевой камень тира tier со свойствами kinds (waystones.mods каталога): редкий, а rarity magic — волшебный, у которого слова
-        свойств стоят вокруг названия камня (name: «Qq {0} zz»)."""
+        свойств стоят вокруг названия камня (name: «Qq {0} zz»). odd — строки игры, которых среди свойств камней нет: [(ключ, число)]."""
         way = self.cat['waystones']
         rec, lines = way['tiers'][str(tier)], []
         for m in (way['mods'][k] for k in kinds):
             lines += ['{ %s }' % self.say[m['gen']].replace('{0}', 'Zz')] + self.lines(m, m['bands'][rec['band']])
+        for key, v in odd:
+            lines += ['{ %s }' % self.say['suffix'].replace('{0}', 'Zz')] + self.line(key, v)
         head = ['Zzyzx'] * (rarity == 'rare') + [name.replace('{0}', self.name(rec['name']))]
         return SEP.join('\n'.join(r) for r in (self.head('Map', rarity) + head, ['%s: %d' % (self.say['ilvl'], rec['area'])], lines) if r) + '\n'
 

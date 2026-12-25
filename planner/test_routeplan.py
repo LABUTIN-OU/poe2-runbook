@@ -114,7 +114,7 @@ class StepCheckTest(unittest.TestCase):
         self.assertEqual(self.check([])[1], ['шаги маршрута: нужен непустой список не длиннее 400'])
         self.assertEqual(bad(id='Берег'), ['шаг: id — латинские буквы, цифры, дефис'])
         self.assertEqual(bad(id='clearfell'), ['шаг «clearfell» прислан дважды'])
-        self.assertEqual(bad(name=' '), ['шаг «riverbank»: нужно название не длиннее 80 знаков'])
+        self.assertEqual(bad(name=' '), ['шаг «Берег реки»: нужно название не длиннее 80 знаков'])           # прежним названием, а не кодом
         self.assertEqual(bad(zone='G1 1'), ['шаг «Берег реки»: зона — её код из лога игры (G1_2)',
                                             'шаг «Берег реки»: шаг узнаётся по одному из трёх — зона, событие или уровень зоны'])
         self.assertEqual(bad(event='boss'), ['шаг «Берег реки»: событие бывает только ascend, ascend2, ascend3, ascend4',
@@ -181,7 +181,7 @@ class GoalCheckTest(unittest.TestCase):
         self.assertEqual(bad(id='Босс'), ['цель шага: id — латинские буквы, цифры, дефис'])
         self.assertEqual(bad(id='hero-7'), ['цель шага «hero-7»: такой id уже есть'])
         self.assertEqual(bad(id='skill-bomb'), ['цель шага «skill-bomb»: такой id уже есть у цели билда'])
-        self.assertEqual(bad(title=''), ['цель шага «boss-miller»: нужно название'])
+        self.assertEqual(bad(title=''), ['цель шага «Раздувшийся мельник (The Bloated Miller)»: нужно название'])
         self.assertEqual(bad(need='nowhere'), ['цель шага «Раздувшийся мельник (The Bloated Miller)»: шага «nowhere» в маршруте нет',
                                                'цель шага «Раздувшийся мельник (The Bloated Miller)»: не назван её шаг'])
         self.assertEqual(bad(kind='skill'), ['цель шага «Раздувшийся мельник (The Bloated Miller)»: цель шага — босс, задание или награда'])

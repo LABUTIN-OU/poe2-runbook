@@ -5,12 +5,15 @@
                                                            [--no-marks]
 
 --out — проба: расчёт в этот файл; current.txt (версия, которую показывает сайт) и slugs.json не трогаются.
---no-marks — только с --out: без красных меток «нельзя заблокировать» (версия игры, клиента которой уже нет).
+--no-marks — только с --out: без красных меток «нельзя заблокировать» и без ударов невидимых помощников (версия игры,
+клиента которой уже нет).
 
-Читает таблицы игры (`work/bestiary/gamedata/<версия>/`, их выгружает fetch.py; красные метки «нельзя заблокировать»
-туда же пишет marks.py — без них расчёт останавливается), имена на языках клиента из
+Читает таблицы игры (`work/bestiary/gamedata/<версия>/`, их выгружает fetch.py; красные метки «нельзя заблокировать» и
+невидимых помощников туда же пишет marks.py — без них расчёт останавливается), имена на языках клиента из
 каталога программы (`catalog/sources/<версия>`, `catalog/data/<версия>`), список боссов справочника программы
-(`knowledge/landmarks.json`, записи вида boss) и ручной слой `work/site/src/bosses/manual.json`. Пишет сохранённый
+(`knowledge/landmarks.json`, записи вида boss), зоны и метки зон той же версии (`work/dat/<версия>/`) и ручной слой
+`work/site/src/bosses/manual.json`. Кто в разделе — RULES.md, «Кто в разделе»; боссов файлов игры, которых раздел не
+взял и о которых ручной слой не говорит почему, расчёт перечисляет в конце (NOT IN THE SECTION, unlisted). Пишет сохранённый
 расчёт `work/site/src/bosses/calc-<версия>.json` — из него и только из него собираются страницы (build_site.py);
 таблица адресов `work/site/src/bosses/slugs.json` только дополняется: адрес страницы, раз выданный боссу, не меняется.
 Ручной слой расчёт не трогает.
@@ -23,14 +26,21 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import biomes  # noqa: E402
 from gamedata import Tables, catalog_path  # noqa: E402
 
 SPELL_CONST = 3.885209          # множитель урона чар монстров (тот же у PoB и poe2db; сверено до единицы)
 CRIT_BONUS = 30                 # «Critical Damage Bonus +30%» монстров (poe2db)
-# разделы списка: акты кампании (в 0.5 — 1–4 и интерлюдии; в 1.0 — 1–6, интерлюдий нет), вершинные, карты. Раздел без
-# боссов в расчёт версии не пишется
-SECTIONS = ('act1', 'act2', 'act3', 'act4', 'act5', 'act6', 'interludes', 'pinnacle', 'maps')
+# разделы списка: акты кампании (в 0.5 — 1–4 и интерлюдии; в 1.0 — 1–6, интерлюдий нет), испытания Восхождения, храм
+# Атзири, вершинные, карты, контент карт (боссы без своей зоны: Разлом, маяки ваал…). Раздел без боссов в расчёт версии
+# не пишется
+SECTIONS = ('act1', 'act2', 'act3', 'act4', 'act5', 'act6', 'interludes', 'trials', 'temple', 'pinnacle', 'maps', 'content')
 INTERLUDE_ZONES = ('P1_', 'P2_', 'P3_')     # зоны интерлюдий 0.5 (в таблице зон игры у них акт 6)
+LEVEL_STEP = 5                  # уровень боя задаёт ключ или герой: край, каждый пятый уровень, край (ladder)
+# названия контента карт, которых нет в EndgameMapContent: id контента → строка клиента (ClientStrings)
+CONTENT_STRINGS = {'CorruptedNexus': 'EndgameMapContentNameNexus', 'Cleansed': 'EndgameMapContentNameSanctified'}
+# пометка раздела в адресе страницы, когда имя (и до запятой, и полное) уже занято; прочие разделы — зона босса
+SLUG_MARK = {'maps': 'map', 'content': 'map', 'pinnacle': 'pinnacle'}
 TYPES = ('physical', 'fire', 'cold', 'lightning', 'chaos')
 
 SPELL_KEY = re.compile(r'^spell_(minimum|maximum)_base_(physical|fire|cold|lightning|chaos)_damage$')
@@ -41,6 +51,13 @@ CONV_OTHER = re.compile(r'^non_skill_base_(physical|fire|cold|lightning)_damage_
 # (безопасная сторона, RULES.md, правило 8): {id куска: (множитель в десятитысячных, откуда он)}
 LARGER_READING = {
     'MPACountessDreamBossWindowShardStormProj': (3000, 'poe2db 11.12.2026: Attack Damage 130%; таблица 1.0.0.2: -6500'),
+}
+# сила чар и урона в секунду — одна у всех монстров: множитель урона разновидности — только у атак (RULES.md, правило 1)
+SPELL_STRENGTH = 0.67
+# чары, которых ни одна запись боя не застала на герое, а прежнее число — смертельное: пока не измерены — большее из двух
+# чтений, как у удара неясного вида (правило 1): {id умения: что известно}
+UNMEASURED = {
+    'GSYamaTimeFreezeSlam': 'Белый Яма, «Удар с остановкой времени»: шесть боёв 1.0, герой каждый раз в безопасном кольце (25.12.2026)',
 }
 # «…% урона как дополнительный урон <типа>» (1.0: active_skill_base_all_damage_%_to_gain_as_fire у Тракса) — удар больше
 GAIN_SKILL = re.compile(r'^active_skill_base_(all|physical|fire|cold|lightning)_damage_%_to_gain_as_(fire|cold|lightning|chaos)$')
@@ -67,6 +84,12 @@ IGNORE = {
     # порча крови после попадания (как corrupted_blood_… выше — следствие попадания, а не его сила)
     'dodge_roll_can_avoid_all_damage', 'base_life_leech_from_physical_attack_damage_permyriad_vs_bleeding_enemies',
     'inflict_%_of_damage_as_corrupted_blood_on_hit',
+    # 1.0.1, новые боссы раздела: урон по тотемам (мод Августа и Тиберия) — не по герою; хаос не снимает двойной
+    # энергощит самого босса (Косис); наименьшая сила шока — следствие попадания; номер картинки попадания (Бледный Ангел);
+    # «вблизи слабее» у снаряда Утреда — число удара наибольшее, издалека
+    'damage_vs_tiki_totems_+%', 'base_chaos_damage_does_not_damage_energy_shield_extra_hard',
+    'shock_minimum_damage_taken_increase_%', 'damage_hit_effect_index',
+    'monster_reverse_point_blank_damage_-%_at_minimum_range',
 }
 # виды умений-атак (ActiveSkills): урон — от урона монстра его уровня
 ATTACK_KINDS = {
@@ -100,17 +123,21 @@ VARIANT = {'Triggered', 'Trigger', 'Near', 'Far', 'Medium', 'Left', 'Right', 'Ra
            'Backward', 'Backwards', 'Mid', 'Long', 'Short'}
 
 
-def stem(effect_id, own):
+def stem(effect_id, own, called=()):
     """Слова id умения без пометки вида (GS, GA, EAA…), без имени босса (own — слова его id), без пометок варианта и
-    номеров: «GSWifeMonsterDelayedBlastLarge» → «DelayedBlast». Пусто — значит, в id нет ничего, кроме этого."""
+    номеров: «GSWifeMonsterDelayedBlastLarge» → «DelayedBlast». Пусто — значит, в id нет ничего, кроме этого.
+    called — слова имени, которых в id монстра нет, и в начале, и в конце (ручной слой, words): умения Чолотля зовутся
+    «BlackJaw…», умения Валена — «TwilightExecutioner…»."""
     words = TOKEN.findall(effect_id)
     if words and words[0].isupper() and len(words[0]) >= 2:
         words = words[1:]
     # пометка фазы «P2», «P1» (LumeriusBossP2FireDonut…, BeastP1Denial… в 1.0) — номер, а не слово приёма; иначе все
     # приёмы фазы сливались бы в один стебель «P»
     words = [w for i, w in enumerate(words) if not (w == 'P' and i + 1 < len(words) and words[i + 1].isdigit())]
-    while words and (words[0] in GENERIC or any(_kin(words[0], w) for w in own)):
+    while words and (words[0] in GENERIC or words[0] in called or any(_kin(words[0], w) for w in own)):
         words = words[1:]
+    while len(words) > 1 and words[-1] in called:
+        words = words[:-1]
     kept = [w for w in words if w not in VARIANT and not w.isdigit() and w not in GENERIC]
     return ''.join(kept) or ''.join(w for w in words if not w.isdigit()) or effect_id
 
@@ -216,30 +243,46 @@ class Monster:
         # чужие варианты общего умения (у MeleeAtAnimationSpeedBoss «ComboTEMP40…180» с множителями 40–180%): в число
         # не идут. Дополнительный набор со своим уроном чар — вторая часть того же умения (снаряд и его вторичный
         # снаряд): наибольшая из частей.
-        if not x['sets']:
-            return None
-        best = self._set_damage(x, x['sets'][0], level)
-        for s in x['sets'][1:]:
-            row = level_row(s, level)
-            if not row or not any(k and (SPELL_KEY.match(k) or DOT_KEY.match(k)) for k in row['float']):
-                continue
+        best = None
+        for s in self._own_sets(x, level):
             got = self._set_damage(x, s, level)
             if got and (best is None or total(got['types']) > total(best['types'])):
                 best = got
         return best
 
+    def parts(self, x, level):
+        """Всё, чем умение ранит на уровне level: у каждого набора статов — попадание и урон в секунду порознь (удар и
+        горящая земля после него). Из них piece берёт одно число удара, hidden — то, что герою может быть больнее."""
+        got = [self._set_damage_one(x, s, level, how) for s in self._own_sets(x, level) for how in ('hit', 'dot')]
+        return [p for p in got if p]
+
+    @staticmethod
+    def _own_sets(x, level):
+        """Наборы статов, чей урон — урон самого умения: главный и дополнительные со своим уроном чар."""
+        return x['sets'][:1] + [s for s in x['sets'][1:] if any(
+            k and (SPELL_KEY.match(k) or DOT_KEY.match(k)) for k in (level_row(s, level) or {}).get('float', ()))]
+
     def _set_damage(self, x, s, level):
         """Урон набора статов. Атака, у которой в том же наборе урон во времени (удар и горящая земля после него: у
         poe2db у такого куска оба числа — «Attack Damage …» и «Deals … per second»), — большее из удара и урона в
         секунду, как между кусками одного удара (RULES.md, правило 7)."""
-        got = self._set_damage_one(x, s, level, False)
+        got = self._set_damage_one(x, s, level)
         if got and got['how'] == 'dot' and is_attack(x):
-            hit = self._set_damage_one(x, s, level, True)
+            hit = self._set_damage_one(x, s, level, 'hit')
             if hit and total(hit['types']) > total(got['types']):
                 return hit
         return got
 
-    def _set_damage_one(self, x, s, level, as_hit):
+    def _set_damage_one(self, x, s, level, only=None):
+        """Урон набора статов; only — одно попадание ('hit') или один урон в секунду ('dot'). Чары бьют или атака, файлы не
+        говорят (тип «атака», а число попадания — чар) — большее из двух чтений (RULES.md, правило 1)."""
+        got = self._read_set(x, s, level, only)
+        if got and got['spell'] and got['how'] == 'hit' and (is_attack(x) or x['id'] in UNMEASURED):
+            return max(got, self._read_set(x, s, level, only, own=True), key=lambda p: total(p['types']))
+        return got
+
+    def _read_set(self, x, s, level, only=None, own=False):
+        """Одно чтение набора: сила чар и урона в секунду — SPELL_STRENGTH; own — множитель монстра, как у атаки."""
         row = level_row(s, level)
         if row is None:
             return None
@@ -248,24 +291,25 @@ class Monster:
         stats = dict(s['constant'])
         stats.update(row['additional'])
         floats = row['float']
-        spell = {k: v for k, v in floats.items() if k and SPELL_KEY.match(k)}
-        dot = {} if as_hit else {k: v for k, v in floats.items() if k and DOT_KEY.match(k)}
+        spell = {} if only == 'dot' else {k: v for k, v in floats.items() if k and SPELL_KEY.match(k)}
+        dot = {} if only == 'hit' else {k: v for k, v in floats.items() if k and DOT_KEY.match(k)}
         if keys & NO_DAMAGE and not spell and not dot:
             return None
         doubt, rules = list(self.mod_doubt), []
         types, how = {}, 'hit'
+        strength = self.mult if own else SPELL_STRENGTH
         if spell:
-            f = spell_factor(s, level) * self.mult
+            f = spell_factor(s, level) * strength
             for k, v in spell.items():
                 m = SPELL_KEY.match(k)
                 types.setdefault(m.group(2), [0.0, 0.0])[0 if m.group(1) == 'minimum' else 1] = v * f
         elif dot:
-            f = spell_factor(s, level) * self.mult / 0.06 / 60.0
+            f = spell_factor(s, level) * strength / 0.06 / 60.0
             for k, v in dot.items():
                 t = DOT_KEY.match(k).group(1)
                 types[t] = [v * f, v * f]
             how = 'dot'
-        elif is_attack(x):
+        elif only != 'dot' and is_attack(x):
             base = self.T.monster_stats(level)['Damage'] * self.mult
             mult = row['baseMultiplier'] or 0
             if x['id'] in LARGER_READING:
@@ -297,6 +341,9 @@ class Monster:
                 centre = 1 + v / 100.0
             elif 'damage' in k or 'convert' in k or 'gain_as' in k:
                 doubt.append(k)
+        if how == 'dot':
+            # перевод урона, «урон как дополнительный» и «больнее в центре» — только у попаданий (RULES.md, «Формулы»)
+            conv_skill, conv_other, gain, centre = {}, {}, {}, None
         if self.increased:
             final *= 1 + self.increased / 100.0
         types = {t: [lo * final, hi * final] for t, (lo, hi) in types.items()}
@@ -319,19 +366,17 @@ class Monster:
             cur = moved.setdefault(dst, [0.0, 0.0])
             cur[0] += lo
             cur[1] += hi
-        extra_bonus = 0.0
-        if moved:
-            # прибавка по уровню монстра — той части, что стала стихией (MoreElementalDamage) или хаосом (MoreChaosDamage).
-            # Игра её не подтверждает и не опровергает; считается с ней — безопасная сторона, решение автора 2026-12-01
-            # (RULES.md, правило 2)
-            ms = self.T.monster_stats(level)
-            for t, (lo, hi) in moved.items():
-                more = (ms['MoreChaosDamage'] if t == 'chaos' else ms['MoreElementalDamage']) / 100.0
-                if more:
-                    types[t] = [types[t][0] + lo * more, types[t][1] + hi * more]
-                    extra_bonus += hi * more
+        # прибавка по уровню монстра к стихиям (MoreElementalDamage) и хаосу (MoreChaosDamage) — ко всему такому урону, каким бы он
+        # ни был сначала (RULES.md, правило 2); у атаки он весь — из физического, а чтение множителем монстра — прежнее число
+        extra_bonus, ms = 0.0, self.T.monster_stats(level)
+        for t, (lo, hi) in (moved if own else {t: v for t, v in types.items() if t != 'physical'}).items():
+            more = (ms['MoreChaosDamage'] if t == 'chaos' else ms['MoreElementalDamage']) / 100.0
+            if more:
+                types[t] = [types[t][0] + lo * more, types[t][1] + hi * more]
+                extra_bonus += hi * more
         out = {'types': {t: [round(lo, 2), round(hi, 2)] for t, (lo, hi) in types.items() if hi > 0}, 'how': how,
-               'avoid': avoid_of(keys, how), 'doubt': sorted(set(doubt)), 'rules': rules, 'extra': round(extra_bonus, 2)}
+               'avoid': avoid_of(keys, how), 'doubt': sorted(set(doubt)), 'rules': rules, 'extra': round(extra_bonus, 2),
+               'part': (self.id, x['id'], x['sets'].index(s), how), 'spell': bool(spell)}
         if centre:
             out['centre'] = round(centre, 4)
         return out if out['types'] else None
@@ -475,7 +520,8 @@ def defences(avoid, pieces, clear):
 NOT_SIGN = IGNORE - {'is_area_damage', 'armour_break_physical_damage_%_dealt_as_armour_break'}
 
 
-# виды умений без урона — названный список: смена стойки, призыв, перемещение, превращение, появление
+# виды умений без урона — названный список: смена стойки, призыв, перемещение, превращение, появление. move_daemon сам не
+# бьёт, но выпускает помощника, который бьёт своим умением (helped)
 NO_DAMAGE_KINDS = {'change_to_stance1', 'change_to_stance2', 'change_to_stance3', 'change_to_stance4',
                    'change_to_stance5', 'summon_specific_monsters_on_target', 'summon_specific_monsters_in_front',
                    'summon_specific_monsters_on_self', 'move_daemon', 'transform', 'spawn_object', 'walk_emerge',
@@ -513,6 +559,29 @@ def total(types):
     return sum(hi for lo, hi in types.values())
 
 
+def biggest(parts):
+    """Кусок, который даёт число удара: наибольший; у удара «больнее в центре» — по центру."""
+    return max(parts, key=lambda p: total(p['types']) * p.get('centre', 1), default=None)
+
+
+def covers(a, b):
+    """Кусок a не слабее куска b ни для какого героя: бьёт так же, и каждого типа урона в нём не меньше — и у низа разброса,
+    и у верха."""
+    return a['how'] == b['how'] and all(t in a['types'] and a['types'][t][0] >= lo and a['types'][t][1] >= hi
+                                        for t, (lo, hi) in b['types'].items())
+
+
+def hidden(best, parts):
+    """Куски, которых за числом удара best не видно, а какому-то герою они больнее: все, кого не перекрывает другой
+    (covers). Удар на 5 856 холодом герою с 75% сопротивления — 1 464, а кусок на 2 928 холодом и 2 928 физическим — 3 660.
+    parts — [(кусок, его число)]; ответ — какие куски."""
+    out = []
+    for i, p in parts:
+        if not any(covers(q, p) for q in [best] + [q for _i, q in out]):
+            out = [(j, q) for j, q in out if not covers(p, q)] + [(i, p)]
+    return [i for i, _p in out]
+
+
 def cooldown(x):
     pl = x['perLevel']
     ms = max((r['Cooldown'] or 0) for r in pl) if pl else 0
@@ -533,8 +602,58 @@ def program_languages(root):
     return sorted(codes, key=lambda c: (order.get(c, 2), c))
 
 
+def ladder(low, high):
+    """Уровни боя от low до high — там, где уровень задаёт ключ испытания или уровень героя: оба края и каждый пятый
+    уровень между ними."""
+    return [low] + list(range(low // LEVEL_STEP * LEVEL_STEP + LEVEL_STEP, high, LEVEL_STEP)) + [high] * (high > low)
+
+
+def grown(low, flags):
+    """Уровни зоны кампании, которую по ходу сюжета поднимают флаги заданий: младший low и на сколько поднимает каждый
+    флаг (flags — zone_facts). Порядок заданий выбирает игрок, поэтому возможен любой набор флагов."""
+    levels = {low}
+    for up in flags:
+        levels |= {x + up for x in levels}
+    return sorted(levels)
+
+
+def content_names(T, root, langs):
+    """{id контента карты: {язык: название}} словами клиента: значок узла атласа (EndgameMapContent.Name — из файла
+    биомов версии, а нет его ещё — из тех же таблиц, что читает biomes.py) и строки клиента (CONTENT_STRINGS)."""
+    path = Path(root) / 'work' / 'bestiary' / 'biomes' / ('names-%s.json' % T.version)
+    if path.is_file():
+        names = json.loads(path.read_text(encoding='utf-8'))
+    else:
+        names = biomes.build(root, T.version)[1]
+    out = {i: {l: (names['content'].get(l) or {}).get(i) or en for l in langs} for i, en in names['content']['en'].items()}
+    strings = T.catalog_table('ClientStrings')
+    at = {x: i for i, x in enumerate(strings['Id'])}
+    for key, sid in CONTENT_STRINGS.items():
+        if sid in at:
+            # «[CorruptedNexus|Средоточие Порчи]» — слово игры со своим id: на экране только текст
+            out[key] = {l: re.sub(r'\[[^\[\]|]*\|([^\[\]]*)\]', r'\1', strings['Text'][l][at[sid]]) for l in langs}
+    return out
+
+
+def by_name(ids, names):
+    """[[id одного имени]] по порядку: разновидности с одним именем на английском и русском — формы одного босса.
+    Заглушки файлов игры («[DNT-UNUSED] …») не берутся."""
+    out = {}
+    for mid in ids:
+        n = names.get(mid) or {}
+        if not n.get('ru') or n['ru'].startswith('[') or 'DNT' in (n.get('en') or ''):
+            continue
+        out.setdefault((n['ru'], n['en']), []).append(mid)
+    return list(out.values())
+
+
 def boss_list(T, manual, langs, root):
-    """Строки списка: раздел, ключ (id записи справочника или монстра), id монстров, место(а), уровни."""
+    """Строки списка: раздел, ключ (id записи справочника или монстра), id монстров, место(а), уровни.
+
+    Кто попадает в список (RULES.md, «Кто в разделе»): записи справочника вида boss; боссы зон, которых игра называет в
+    таблице зон (WorldAreas.Bosses), — все зоны, кроме названных в ручном слое с причиной (zones → drop); боссы, которых
+    ни одна зона не называет, — поимённо из ручного слоя (placed), с доказательством. Кого список не взял, говорит
+    unlisted."""
     mv = T.catalog_table('MonsterVarieties')
     names = {mid: {l: mv['Name'][l][i] for l in langs} for i, mid in enumerate(mv['Id'])}
     areas = T.world_areas()
@@ -547,6 +666,14 @@ def boss_list(T, manual, langs, root):
             if l != 'en':
                 out[l] = zone_names[l].get(code) or out['en']
         return out
+
+    facts, rules, more = T.zone_facts() or {}, manual.get('zones') or {}, []
+
+    def by_story(code):
+        """Уровни боя в зоне кампании: растёт по ходу сюжета — каждый возможный, на своём уровне и бьёт босс; не растёт —
+        один."""
+        level, flags = (areas.get(code) or {}).get('area_level'), (facts.get(code) or {}).get('flags')
+        return {'kind': 'range', 'list': grown(level, flags)} if flags else {'kind': 'fixed', 'list': [level]}
 
     marks = json.loads((Path(root) / 'knowledge' / 'landmarks.json').read_text(encoding='utf-8'))['landmarks']
     lm = manual.get('landmarks') or {}
@@ -565,7 +692,7 @@ def boss_list(T, manual, langs, root):
         elif r['zone'].startswith(INTERLUDE_ZONES):
             lv = {'kind': 'interlude', 'list': [level, level + 4, level + 8]}
         else:
-            lv = {'kind': 'fixed', 'list': [level]}
+            lv = by_story(r['zone'])
         if r['zone'].startswith(INTERLUDE_ZONES):
             section = 'interludes'
         elif isinstance(a.get('act'), int) and 'act%d' % a['act'] in SECTIONS:
@@ -595,14 +722,82 @@ def boss_list(T, manual, langs, root):
             place['event'] = {'ru': ru, 'en': en}
         rows.append(row)
         by_mark[r['id']] = row
+
+    tiers = json.loads(T.catalog('data', 'waystones.json').read_text(encoding='utf-8'))['tiers']
+    tier_levels = [(int(t), x['area']) for t, x in sorted(tiers.items(), key=lambda kv: int(kv[0]))]
+
+    def levels_of_tiers():
+        return {'kind': 'tier', 'list': [lv for _, lv in tier_levels], 'tiers': [t for t, _ in tier_levels]}
+
+    def act_of(code):
+        act = (areas.get(code) or {}).get('act')
+        return 'act%d' % act if isinstance(act, int) and 'act%d' % act in SECTIONS else None
+
+    def kind_of(code):
+        """Раздел и уровни зоны вне кампании, арен с меткой и карт Map…: место на атласе у зоны-карты — карта (тиры, как у
+        цитаделей); прочая зона конца игры со своим уровнем выше карт — арена вершинного босса."""
+        f, level = facts.get(code) or {}, (areas.get(code) or {}).get('area_level') or 0
+        if f.get('atlas') and f['map'] and not f['unique']:
+            return 'maps', levels_of_tiers()
+        if level > tier_levels[0][1]:
+            return 'pinnacle', {'kind': 'fixed', 'list': [level]}
+        return None, None
+
+    def add(ids, codes=(), section=None, levels=None, content=None, forms=False):
+        """Строка босса ids: зоны codes (несколько — места одной строки) или контент карты content; раздел и уровни —
+        названные ручным слоем или по первой зоне."""
+        code = codes[0] if codes else None
+        a, rule = areas.get(code) or {}, rules.get(code) or {}
+        section, span = section or rule.get('section'), levels or rule.get('levels')
+        if content or section == 'maps':
+            section, lv = section or 'content', levels_of_tiers()
+        elif section == 'pinnacle':
+            lv = {'kind': 'fixed', 'list': [a.get('area_level')]}
+        elif span:
+            lv = {'kind': 'range', 'list': ladder(*span)}
+        elif act_of(code):
+            section, lv = section or act_of(code), by_story(code)
+        else:
+            section, lv = kind_of(code)
+        if section not in SECTIONS or not lv:
+            raise SystemExit('босс %s: зона %s (акт %r) — раздел %r, уровни %r: правила для неё нет (RULES.md, «Кто в '
+                             'разделе»)' % (ids[0], code, a.get('act'), section, lv))
+        places = [{'zone': 'content:' + content, 'name': contents[content]}] if content else \
+            [{'zone': c, 'name': zone(c)} for c in codes]
+        if section != 'maps':
+            for place in places:
+                place['levels'] = list(lv['list'])
+        more.append({'key': ids[0], 'section': section, 'ids': list(ids), 'places': places, 'levels': lv,
+                     'sort': 0 if section in ('maps', 'content') else lv['list'][0], 'forms': forms or len(ids) > 1})
+
+    # боссы зон, которых игра называет в таблице зон, а записи справочника у них нет; кого ручной слой ставит в эту зону
+    # сам (со своим уровнем — Мастер испытаний), того берёт он
+    placed = (manual.get('placed') or ()) if facts else ()
+    shown, own = {i for r in rows for i in r['ids']}, {(c, i) for x in placed for c in x.get('zones') or () for i in x['ids']}
+    for code, a in sorted(areas.items()):
+        if not facts or code.startswith('Map') or 'pinnacle_boss' in T.zone_tags(code) or (rules.get(code) or {}).get('drop'):
+            continue
+        for ids in by_name([i for i in a.get('bosses') or () if (code, i) not in own], names):
+            if act_of(code) and shown & set(ids) or not (act_of(code) or (rules.get(code) or {}).get('section') or kind_of(code)[0]):
+                continue                            # стоит в строке справочника; или зона, которой правило не знает (unlisted)
+            add(ids, [code])
+    # боссы, которых ни одна зона не называет: поимённо, с доказательством (ручной слой)
+    contents = content_names(T, root, langs) if any(x.get('content') for x in placed) else {}
+    for x in placed:
+        ids, codes = [i for i in x['ids'] if names.get(i) and T.variety(i)], [c for c in x.get('zones') or () if c in areas]
+        if not ids or not (codes or x.get('content') in contents):
+            continue                                # версия игры без этого монстра, зоны или контента
+        for one in ([ids] if x.get('forms') else [[i] for i in ids]):
+            add(one, codes, x.get('section'), x.get('levels'), x.get('content'), bool(x.get('forms')))
+
+    rows += [r for r in more if r['section'] not in ('pinnacle', 'maps', 'content')]
     for code, a in sorted(areas.items()):
         if 'pinnacle_boss' in T.zone_tags(code):
             for b in a.get('bosses') or []:
                 rows.append({'key': b, 'section': 'pinnacle', 'ids': [b], 'sort': a.get('area_level') or 0,
                              'places': [{'zone': code, 'name': zone(code), 'levels': [a.get('area_level')]}],
                              'levels': {'kind': 'fixed', 'list': [a.get('area_level')]}})
-    tiers = json.loads(T.catalog('data', 'waystones.json').read_text(encoding='utf-8'))['tiers']
-    tier_levels = [(int(t), x['area']) for t, x in sorted(tiers.items(), key=lambda kv: int(kv[0]))]
+    rows += [r for r in more if r['section'] == 'pinnacle']
     maps, order = {}, []
     for code, a in sorted(areas.items()):
         if not code.startswith('Map') or 'pinnacle_boss' in T.zone_tags(code):
@@ -622,13 +817,42 @@ def boss_list(T, manual, langs, root):
     for key in order:
         m = maps[key]
         rows.append({'key': m['ids'][0], 'section': 'maps', 'ids': m['ids'], 'sort': 0, 'forms': True,
-                     'places': [{'zone': z, 'name': zone(z)} for z in m['zones']],
-                     'levels': {'kind': 'tier', 'list': [lv for _, lv in tier_levels],
-                                'tiers': [t for t, _ in tier_levels]}})
+                     'places': [{'zone': z, 'name': zone(z)} for z in m['zones']], 'levels': levels_of_tiers()})
+    # карта лиги с боссом того же имени, что у другой карты («Караш»), — своя строка: монстр другой, удары не смешиваются
+    rows += [r for r in more if r['section'] in ('maps', 'content')]
+    taken = set()
     for r in rows:
         r['ids'] = list(dict.fromkeys(r['ids']))
         r['names'] = [dict(names[i], id=i) for i in r['ids'] if names.get(i)]
+        if r['key'] in taken:                       # тот же монстр ещё в одном разделе (Олрот: гробница и карта) — своя строка
+            r['key'] += '@' + r['places'][0]['zone']
+        taken.add(r['key'])
     return rows
+
+
+def unlisted(T, rows, manual):
+    """Кого список не взял и почему не сказано: ([id монстров с полосой здоровья босса (MonsterVarieties.BossHealthBar)],
+    [(зона, её боссы из WorldAreas.Bosses, которых в этой зоне раздел не показывает)]). Намеренно не взятые — в ручном
+    слое с причиной: монстры — left (ids — поимённо; like — правило id, с same — только если босс с тем же английским
+    именем на странице есть), зоны — zones → drop. Оба списка пусты — раздел полон: каждый босс файлов игры либо на
+    странице, либо назван с причиной. Севиры в разделе не было весь 1.0, и никто об этом не говорил — для этого список."""
+    mv = T.catalog_table('MonsterVarieties')
+    english = dict(zip(mv['Id'], mv['Name']['en']))
+    shown = {i for r in rows for i in r['ids']}
+    called = {english.get(i) for i in shown}
+    left = manual.get('left') or ()
+    known = {i for x in left for i in x.get('ids') or ()}
+    rules = [(re.compile(x['like']), bool(x.get('same'))) for x in left if x.get('like')]
+
+    def told(mid):
+        return mid in known or any(rx.search(mid) and (not same or english.get(mid) in called) for rx, same in rules)
+
+    bars = [r['Id'] for r in T.table('MonsterVarieties') if r.get('BossHealthBar') and r['Id'] not in shown and not told(r['Id'])]
+    at = {(p['zone'], i) for r in rows for p in r['places'] for i in r['ids']}
+    drop = {c for c, x in (manual.get('zones') or {}).items() if x.get('drop')}
+    zones = [(code, [i for i in a.get('bosses') or () if (code, i) not in at and not told(i)])
+             for code, a in sorted(T.world_areas().items()) if code not in drop]
+    return bars, [(code, ids) for code, ids in zones if ids]
 
 
 def slug_of(en):
@@ -640,6 +864,57 @@ def slug_of(en):
 
 
 # --- удары босса ---------------------------------------------------------------------------------------------------
+def helped(T, mon, level, dead=()):
+    """Удары невидимых помощников босса: {id умения: (умение, [умения босса, которые помощника выпускают])}. Умение вида
+    move_daemon само не бьёт: оно выпускает помощника — отдельного монстра, и урон наносит его умение; помощник бывает и у
+    помощника (золотая лава повелителей кузни). Атака помощника считается силой босса (RULES.md, правило 9): кусок — от
+    того же Monster. dead — приёмы, которых в игре нет (gone_of): их запуски никого не выпускают."""
+    out = {}
+
+    def send(effect, start, path):
+        mid = T.helper(effect)
+        if mid is None or mid in path:
+            return
+        for e in dict.fromkeys((T.variety(mid) or {}).get('GrantedEffects') or ()):
+            x = T.effect(e) if e is not None else None
+            if x and x['skill'] == 'move_daemon':
+                send(x['id'], start, path + (mid,))
+            elif x and (mon.piece(x, level) or damage_sign(x)):
+                starts = out.setdefault(x['id'], (x, []))[1]
+                if start not in starts:
+                    starts.append(start)
+
+    for x in mon.effects:
+        if x['skill'] == 'move_daemon' and x['id'] not in dead:
+            send(x['id'], x['id'], ())
+    return out
+
+
+def is_launch(x):
+    """Запуск приёма: играет анимацию босса, а урон ставит другое умение."""
+    return (x['skill'] or '').startswith('empty_action') or x['skill'] in ('geometry_trigger', 'move_daemon')
+
+
+def gone_of(T, mon, manual):
+    """Приёмы, которых в игре больше нет (ручной слой, gone; RULES.md, «Удары, которых в игре нет»): (их куски у этого
+    монстра, [записи, которым файлы игры больше не верны]). Запись держится, пока действия запуска нет в файле действий
+    монстра: вернула его игра — удар снова на странице, и расчёт об этом говорит."""
+    dead, back, own = set(), [], {x['id'] for x in mon.effects}
+    for x in (manual.get('gone') or ()) if T.marks else ():
+        if mon.id in x['ids']:
+            if all(e not in own or T.unplayed(mon.id, e) for e in x['launch']):
+                dead.update(own & set(x['pieces']))
+            else:
+                back.append(x)
+    return dead, back
+
+
+def scene_of(mon, manual):
+    """Помощники, которых ставит сама сцена боя этого босса (ручной слой, scene; RULES.md, «Помощники, которых ставит сцена
+    боя»): ни одна таблица игры не связывает их с умением босса, поэтому связь, удары и записи боёв названы поимённо."""
+    return [x for x in manual.get('scene') or () if mon.id in x['ids']]
+
+
 def attacks_of(T, row, manual):
     """Удары строки списка на каждом её уровне: ([удары с числом], [приёмы без урона из ручного слоя],
     [удары без числа — число под сомнением или в данных его нет], счёт кусков). Ручной слой (manual['monsters'][id])
@@ -647,8 +922,14 @@ def attacks_of(T, row, manual):
     куски с одним стеблем id (stem) — один удар, его число — наибольший кусок, сумм нет.
     Формы одного босса (одно английское имя у нескольких разновидностей) — один набор ударов; пара разных боссов —
     удары каждого отдельно (ключ с номером монстра).
+    Умения невидимых помощников (helped) — такие же куски; запуск, у приёма которого своего урона нет, стоит в ударе,
+    который он наносит: у него анимация, красная метка и перезарядка. Помощник, которого ставит сцена боя (scene_of), — отдельный
+    монстр: бьёт своей силой, а его удары и их имена собраны в ручном слое.
     Каждый кусок босса — в ударе, в «Других приёмах» или без признака урона (запуск, призыв, перемещение, стойка):
-    счёт — {'placed', 'silent', 'unplaced'}; кусок с признаком урона, не попавший никуда, — ошибка (check.py).
+    счёт — {'placed', 'silent', 'unplaced'}; кусок с признаком урона, не попавший никуда, — ошибка (check.py). 'gone' счёта —
+    куски приёмов, которых в игре нет (gone_of), 'back' — такие приёмы, которые игра вернула, 'mute' — удары на странице, у
+    запуска которых действия в файлах тоже нет: [(ключ, [запуски])], смотреть на записях боёв. 'lost' — удары помощников сцены,
+    которых по таблицам этой версии не собрать: [(помощник, [чего нет])] — на страницу они не идут (check.py — ошибка).
     'marked' счёта — удары, обещание которых сменила красная метка: [(ключ, без метки, с меткой)]."""
     monsters = []
     for mid in row['ids']:
@@ -657,7 +938,8 @@ def attacks_of(T, row, manual):
         except KeyError:
             continue
     if not monsters:
-        return [], [], [], {'placed': 0, 'silent': 0, 'unplaced': [], 'marked': []}
+        return [], [], [], {'placed': 0, 'silent': 0, 'unplaced': [], 'marked': [], 'gone': [], 'back': [], 'mute': [],
+                            'lost': []}
     levels = row['levels']['list']
     worst = levels[-1]
     en = {}
@@ -668,18 +950,63 @@ def attacks_of(T, row, manual):
     forms = row.get('forms')
     marks = {}                  # (чей, кусок) -> красные метки: у форм одного босса файлы действий свои
     owners = []                 # [(монстр, чей)]
+    links = {}                  # (чей, умение помощника) -> запуски: какими умениями босс выпускает помощника
+    aids = []                   # [(чей, монстр, умение помощника)] — после своих ударов: свои от них не зависят
+    placed = {}                 # (чей, умение помощника сцены) -> помощник: бьёт он сам, своим телом и своей силой
+    gone, back, lost, unsaid = [], [], [], []
+
+    def hurts(pieces):
+        return any(m.piece(x, worst) or damage_sign(x) for m, x in pieces)
+
+    def dealt(pieces, lv):
+        """Чем бьёт удар на этом уровне — по куску, который даёт число: попаданием или уроном в секунду, какими типами."""
+        best = biggest([p for p in (m.piece(x, lv) for m, x in pieces) if p])
+        return best and (best['how'], set(best['types']))
+
+    def one_move(who, a, b):
+        """Могут ли куски помощника (a) быть одним ударом с кусками b, раз слова их id сошлись. Нужно и то, и другое:
+        - помощника выпускает этот самый приём: у повелителей кузни «Раскол» и волны лавы (умение помощника тоже зовётся
+          Sunder, а выпускает его боевой клич) — разные удары;
+        - бьёт он тем же, чем приём, на каждом уровне. Число удара — наибольший кусок, и молния помощника вытеснила бы
+          физическую «Обсидиановую бурю» Яманры-Чудовища: герою с сопротивлением молнии она казалась бы безопасной."""
+        ids = {x['id'] for _m, x in (*a, *b)}
+        sent = {s for i in ids for s in links.get((who, i), ())}
+        if not (sent & ids or all((who, x['id']) in links for _m, x in b)):
+            return False
+        return not hurts(b) or all(dealt(a, lv) == dealt(b, lv) for lv in levels)
+
+    def put(who, mon, x, aid=False):
+        """Кусок — в группу своего стебля; aid — кусок помощника."""
+        key = stem(x['id'], mon.own, (manual.get('words') or {}).get(mon.id) or ())
+        while aid and (who, key) in groups and not one_move(who, [(mon, x)], groups[who, key]['pieces']):
+            key += 'Daemon'                 # слова те же, что у другого удара, а удар — свой
+        gk = (who, key)
+        if gk not in groups:
+            groups[gk] = {'stem': key, 'pieces': [], 'who': who}
+            order.append(gk)
+        if not any(x['id'] == y['id'] and m.mult == mon.mult for m, y in groups[gk]['pieces']):
+            groups[gk]['pieces'].append((mon, x))
+
     for mon in monsters:
         who = en[T.catalog_name(mon.id, 'en')] if len(en) > 1 and not forms else None
         owners.append((mon, who))
+        dead, returned = gone_of(T, mon, manual)
+        back += [x for x in returned if x not in back]
+        gone += [x['id'] for x in mon.effects if x['id'] in dead and x['id'] not in gone]
         for x in mon.effects:
             marks.setdefault((who, x['id']), set()).add(T.mark(mon.id, x['id']))
+        ids = {x['id']: x for x in mon.effects}
+        sent = {sid: xs for sid, xs in helped(T, mon, worst, dead).items() if sid not in ids}     # есть и у босса — уже собран
+        for sid, (x, starts) in sent.items():
+            links.setdefault((who, sid), []).extend(s for s in starts if s not in links.get((who, sid), ()))
+            marks.setdefault((who, sid), set()).update(T.mark(mon.id, s) for s in starts)     # метка — на анимации запуска
+            ids[sid] = x
         hand = (manual.get('monsters') or {}).get(mon.id)
         if hand and hand.get('same_as'):
             # та же разновидность под другим именем (карта): тот же набор умений — тот же ручной слой
             hand = (manual.get('monsters') or {}).get(hand['same_as'])
         named = set()
         if hand:
-            ids = {x['id']: x for x in mon.effects}
             for h in hand.get('attacks') or []:
                 hand_attacks.append((h, [(mon, ids[p]) for p in h['pieces'] if p in ids], who))
                 named.update(h['pieces'])
@@ -687,57 +1014,132 @@ def attacks_of(T, row, manual):
                 hand_others.append((h, [(mon, ids[p]) for p in h['pieces'] if p in ids], who))
                 named.update(h['pieces'])
         for x in mon.effects:
-            if x['id'] in named:
-                continue          # кусок, который ручной слой уже собрал в удар или приём
-            key = stem(x['id'], mon.own)
-            gk = (who, key)
-            if gk not in groups:
-                groups[gk] = {'stem': key, 'pieces': [], 'who': who}
-                order.append(gk)
-            if not any(x['id'] == y['id'] and m.mult == mon.mult for m, y in groups[gk]['pieces']):
-                groups[gk]['pieces'].append((mon, x))
-    # приём с более длинным стеблем, начало которого — стебель другого приёма того же монстра («EpicThrustProj» у
-    # «EpicThrust», «SwordSlamCascade» у «SwordSlam»), — часть того же удара
+            if x['id'] not in named and x['id'] not in dead:      # named — кусок, который ручной слой уже собрал сам
+                put(who, mon, x)
+        aids += [(who, mon, x) for sid, (x, _starts) in sent.items() if sid not in named]
+
     def words_of(st):
         return TOKEN.findall(st)
-    for gk in sorted(order, key=lambda k: -len(words_of(k[1]))):
-        w = words_of(gk[1])
-        for n in range(len(w) - 1, 0, -1):
-            head = (gk[0], ''.join(w[:n]))
-            if head in groups and head != gk:
-                for mp in groups[gk]['pieces']:
-                    if mp not in groups[head]['pieces']:
-                        groups[head]['pieces'].append(mp)
-                del groups[gk]
-                order.remove(gk)
-                break
+
+    def fold(keys, fits):
+        """Приём с более длинным стеблем, начало которого — стебель другого приёма того же монстра («EpicThrustProj» у
+        «EpicThrust», «SwordSlamCascade» у «SwordSlam»), — часть того же удара."""
+        for gk in sorted(keys, key=lambda k: -len(words_of(k[1]))):
+            w = words_of(gk[1])
+            for n in range(len(w) - 1, 0, -1):
+                head = (gk[0], ''.join(w[:n]))
+                if head in groups and head != gk and fits(gk[0], groups[gk]['pieces'], groups[head]['pieces']):
+                    for mp in groups[gk]['pieces']:
+                        if mp not in groups[head]['pieces']:
+                            groups[head]['pieces'].append(mp)
+                    del groups[gk]
+                    order.remove(gk)
+                    break
+
+    fold(order, lambda *_: True)
+    mine = set(order)               # свои удары собраны так, как если бы помощников не было; дальше — куски помощников
+    for who, mon, x in aids:
+        put(who, mon, x, aid=True)
+    fold([gk for gk in order if gk not in mine], one_move)
+    # помощники, которых ставит сцена боя: каждый удар — отдельная карточка, прежних ударов она не касается
+    for mon, who in owners:
+        own = {x['id'] for x in mon.effects}
+        for s in scene_of(mon, manual):
+            aid = Monster(T, s['who']) if T.variety(s['who']) else None
+            skills = {x['id']: x for x in aid.effects} if aid else {}
+            for h in s['hits']:
+                starts, gk = h.get('launch') or [], (who, h['name'])
+                lack = [p for p in h['pieces'] if p not in skills] + [p for p in starts if p not in own]
+                if lack:
+                    lost.append((s['who'], lack))       # игра изменилась: удар проверить заново, а не показать прежним
+                    continue
+                if gk in groups and 'body' not in groups[gk] or any(
+                        p in own or (who, p) in links and (who, p) not in placed for p in h['pieces']):
+                    raise SystemExit('manual.json, scene: «%s» у %s — удар с этим именем или этим умением у босса уже есть' % (
+                        h['name'], mon.id))
+                if gk not in groups:
+                    groups[gk] = {'stem': h['name'], 'pieces': [], 'who': who, 'body': mon.id,
+                                  'called': s['who'] if h.get('called') else None}
+                    order.append(gk)
+                for p in h['pieces']:
+                    if not any(p == x['id'] and m.id == aid.id for m, x in groups[gk]['pieces']):
+                        groups[gk]['pieces'].append((aid, skills[p]))
+                    placed[(who, p)] = aid
+                    links.setdefault((who, p), []).extend(e for e in starts if e not in links.get((who, p), ()))
+                    # метка — на анимации запуска и на теле самого помощника
+                    marks.setdefault((who, p), {T.mark(aid.id, p)}).update(T.mark(mon.id, e) for e in starts)
+            named = {p for h in s['hits'] for p in h['pieces']} | set(s.get('not') or ())
+            unsaid += [p for p, x in skills.items() if p not in named and p not in unsaid
+                       and (aid.piece(x, worst) or damage_sign(x))]
+    # запуск помощника, у приёма которого своего урона нет, — кусок удара, который помощник наносит
+    if links:
+        home = {(gk[0], x['id']): gk for gk in order for _m, x in groups[gk]['pieces']}
+        idle = {gk for gk in order if not hurts(groups[gk]['pieces'])}
+        moved = set()
+        for (who, sid), starts in links.items():
+            for s in starts:
+                at = home.get((who, s))
+                if at in idle and at != home[(who, sid)]:
+                    to = groups[home[(who, sid)]]['pieces']
+                    to += [mp for mp in groups[at]['pieces'] if mp[1]['id'] == s and mp not in to]
+                    moved.add((at, s))
+        for at, s in moved:
+            groups[at]['pieces'] = [mp for mp in groups[at]['pieces'] if mp[1]['id'] != s]
+        for gk in [gk for gk in order if not groups[gk]['pieces']]:
+            order.remove(gk)
+            del groups[gk]
     attacks, others, doubtful = [], [], []
-    count = {'placed': 0, 'silent': 0, 'unplaced': [], 'marked': []}
+    # unsaid — умение помощника сцены с признаком урона, о котором ручной слой молчит: та же ошибка, что кусок босса без места
+    count = {'placed': 0, 'silent': 0, 'unplaced': unsaid, 'marked': [], 'gone': gone, 'back': back, 'mute': [], 'lost': lost}
 
     def mark_of(who, x):
         """Метка куска — самая строгая у форм: есть хоть у одной — есть; неясна хоть у одной — неясна."""
         got = marks[(who, x['id'])]
         return True if True in got else None if None in got else False
 
+    def shown_by(who, pieces):
+        """Умения самого босса, по анимациям которых игрок видит удар: его куски, а у кусков помощника — их запуски."""
+        ids = {x['id'] for _, x in pieces}
+        return ids | {s for i in ids for s in links.get((who, i), ())}
+
     # счёт красных меток каждого тела — по всем его ударам с уроном
-    cards = [(who, {x['id'] for _, x in pieces}) for _h, pieces, who in hand_attacks + hand_others] + \
-        [(g['who'], {x['id'] for _, x in g['pieces']}) for g in groups.values()]
+    cards = [(who, pieces) for _h, pieces, who in hand_attacks + hand_others] + \
+        [(g['who'], g['pieces']) for g in groups.values()]
+    cards = [(who, shown_by(who, pieces), any((who, x['id']) in links for _, x in pieces)) for who, pieces in cards]
     even = {}
     for mon, who in owners:
-        mine = [[x for x in mon.effects if x['id'] in ids] for whose, ids in cards if whose == who]
-        even[mon.id] = settled(T, mon.id, [xs for xs in mine if any(damage_sign(x) or mon.piece(x, worst) for x in xs)])
+        mine = [([x for x in mon.effects if x['id'] in ids], aided) for whose, ids, aided in cards if whose == who]
+        even[mon.id] = settled(T, mon.id, [xs for xs, aided in mine if xs and (
+            aided or any(damage_sign(x) or mon.piece(x, worst) for x in xs))])
+    for aid in placed.values():
+        even[aid.id] = settled(T, aid.id, [[x] for x in aid.effects if damage_sign(x) or aid.piece(x, worst)])
 
     def clear_of(who, pieces):
-        """Доказано ли, что красной вспышки у удара нет, — у каждой формы босса, у которой он есть."""
-        ids = {x['id'] for _, x in pieces}
+        """Доказано ли, что красной вспышки у удара нет, — у каждой формы босса, у которой он есть. У помощника сцены — и на его
+        собственном теле, а не найдено, какой приём босса его ставит, — доказано, только когда помощник бьёт из своей
+        анимации или у босса нет ни следа красных приёмов."""
+        ids = shown_by(who, pieces)
         mine = [(mon.id, [x for x in mon.effects if x['id'] in ids]) for mon, whose in owners if whose == who]
+        for m, x in pieces:
+            if placed.get((who, x['id'])) is not None:
+                if not no_flash(T, m.id, [x], even[m.id]):
+                    return False
+                if not links[(who, x['id'])] and not T.shown(m.id, x['id']) and not all(T.no_red(mid) for mid, _xs in mine):
+                    return False
         return all(no_flash(T, mid, xs, even[mid]) for mid, xs in mine if xs)
 
-    def build(pieces, key, name, who, hand=None):
+    def build(pieces, key, name, who, hand=None, group=None):
         """Удар из кусков: числа на каждом уровне. Нет ни одного куска с числом: есть признак урона — удар без числа
-        (unknown), нет — None (приём без урона)."""
-        hand = hand or {}
+        (unknown), нет — None (приём без урона). group — удар помощника сцены: чьё это тело на странице (body — босса) и чьим
+        именем он зовётся (called)."""
+        hand, group = hand or {}, group or {}
         cd = max([cooldown(x) for _, x in pieces] or [0])
+        sent = {x['id']: links[(who, x['id'])] for _, x in pieces if (who, x['id']) in links}
+        if sent and not any(mon.piece(x, worst) or damage_sign(x) for mon, x in pieces if x['id'] not in sent):
+            # бьют одни помощники, а выпускают их разные приёмы: перезарядка — наименьшая из их запусков (без неё — нет)
+            starts = {s for ids in sent.values() for s in ids}
+            if starts:                      # запуска не найдено — перезарядка самого помощника
+                cd = min(cooldown(x) for mon, whose in owners if whose == who for x in mon.effects if x['id'] in starts)
         cd = hand.get('cd', cd)
         dmg = [(x, (mon.piece(x, worst) or {}).get('how') or damage_sign(x), mark_of(who, x)) for mon, x in pieces]
         avoid = hand.get('avoid') or group_avoid(dmg)
@@ -745,17 +1147,32 @@ def attacks_of(T, row, manual):
         clear = clear_of(who, pieces)
         # луч — если кусок, давший число, — луч (в серии ударов с одним лучом остальные удары лучом не становятся)
         beam_ids = {x['id'] for _, x in pieces if is_beam([x])}
-        def unknown():
-            # число не считается ни на одном куске (или не на каждом уровне), а признак урона есть: удар без числа
-            out = {'key': key, 'name': name, 'monster': pieces[0][0].id, 'pieces': [x['id'] for _, x in pieces],
-                   'avoid': avoid, 'def': defences(avoid, dmg, clear), 'cd': cd, 'unknown': True}
+
+        def told(out):
+            """Чей это удар и как он зовётся: чем бьёт помощник -> какими умениями босс его выпускает (helpers), факты ручного
+            слоя, помощники сцены (scene: умение -> кто бьёт), имя помощника в клиенте (called) или умения игрока (game)."""
             if who is not None:
                 out['who'] = who
-            if not hand:
+            if sent:
+                out['helpers'] = sent
+            for k in ('hits', 'per', 'rate', 'note', 'hear') if 'levels' in out else ():
+                if k in hand:
+                    out[k] = hand[k]
+            if group:
+                out['scene'] = {x['id']: m.id for m, x in pieces if placed.get((who, x['id'])) is not None}
+                if group['called']:
+                    out['called'] = group['called']
+            elif not hand:
                 game = game_name([x for _, x in pieces])
                 if game:
                     out['game'] = game
             return out
+
+        def unknown():
+            # число не считается ни на одном куске (или не на каждом уровне), а признак урона есть: удар без числа
+            return told({'key': key, 'name': name, 'monster': group.get('body') or pieces[0][0].id,
+                         'pieces': [x['id'] for _, x in pieces], 'avoid': avoid, 'def': defences(avoid, dmg, clear), 'cd': cd,
+                         'unknown': True})
 
         if not any(mon.piece(x, worst) for mon, x in pieces):
             if not any(d for _, d, _ in dmg):
@@ -763,7 +1180,26 @@ def attacks_of(T, row, manual):
             if avoid != plain:
                 count['marked'].append((key, plain, avoid))
             return unknown()
-        by_level, last = {}, None
+        by_level, seen = {}, []
+
+        def number(p):
+            """Число куска: урон по типам, чем бьёт и, если больнее в центре, — урон у края."""
+            how = hand.get('how', p['how'])
+            if not hand and p['from'] in beam_ids and how == 'hit':
+                how = 'beam'          # луч: число — за попадание (сколько попаданий, в файлах нет)
+            out = {'types': p['types'], 'how': how}
+            if p.get('centre'):
+                # удар больнее в центре: наибольший — в центре, у края — без прибавки
+                out['edge'] = p['types']
+                out['types'] = {t: [lo * p['centre'], hi * p['centre']] for t, (lo, hi) in p['types'].items()}
+            return out
+
+        def neat(e):
+            for k in ('types', 'edge'):
+                if k in e:
+                    e[k] = {t: [round(lo, 2), round(hi, 2)] for t, (lo, hi) in e[k].items()}
+            return e
+
         for lv in levels:
             parts = []
             for mon, x in pieces:
@@ -773,19 +1209,15 @@ def attacks_of(T, row, manual):
                     parts.append(p)
             if not parts:
                 return unknown()
-            best = max(parts, key=lambda p: total(p['types']) * p.get('centre', 1))
-            how = hand.get('how', best['how'])
-            if not hand and best['from'] in beam_ids and how == 'hit':
-                how = 'beam'          # луч: число — за попадание (сколько попаданий, в файлах нет)
-            entry = {'types': best['types'], 'how': how,
+            best = biggest(parts)
+            shown = number(best)
+            entry = {'types': shown['types'], 'how': shown['how'],
                      'doubt': sorted({d for p in parts for d in p['doubt']}), 'rules': []}
             if best.get('extra'):
-                # сколько в числе удара прибавки к урону, ставшему стихией или хаосом (правило 2, для отчёта)
+                # сколько в числе удара прибавки уровня к стихиям и хаосу (правило 2, для отчёта)
                 entry['bonus'] = round(best['extra'] * best.get('centre', 1), 1)
-            if best.get('centre'):
-                # удар больнее в центре: наибольший — в центре, у края — без прибавки
-                entry['edge'] = best['types']
-                entry['types'] = {t: [lo * best['centre'], hi * best['centre']] for t, (lo, hi) in best['types'].items()}
+            if 'edge' in shown:
+                entry['edge'] = shown['edge']
             if hand.get('edge'):
                 pe = [p for p in parts if p['from'] in hand['edge']]
                 if pe:
@@ -797,30 +1229,33 @@ def attacks_of(T, row, manual):
                     if pp:
                         entry['parts'].append({'label': part['label'],
                                                'types': max(pp, key=lambda p: total(p['types']))['types']})
-            for k in ('types', 'edge'):
-                if k in entry:
-                    entry[k] = {t: [round(lo, 2), round(hi, 2)] for t, (lo, hi) in entry[k].items()}
-            by_level[str(lv)] = entry
-            last = best
-        how = by_level[str(worst)]['how']
+            by_level[str(lv)] = neat(entry)
+            seen.append((entry, best['part'], [(q['part'], neat(dict(number(dict(q, **{'from': x['id']})), **{'from': x['id']})))
+                                               for mon, x in pieces for q in mon.parts(x, lv)]))
+        # куски, которых за числом не видно (hidden): понадобился хоть на одном уровне — записан на каждом, и названо, чьё
+        # число показано: на одном уровне больше один кусок, на другом — другой, а строка карточки — всегда один и тот же
+        kept = {i for entry, _best, whole in seen for i in hidden(entry, whole)}
+        if kept:
+            kept |= {best for _entry, best, _whole in seen}
+            for entry, best, whole in seen:
+                entry['from'] = best[1]
+                entry['more'] = [p for i, p in whole if i in kept and i != best]
+        how, blow = by_level[str(worst)]['how'], None
         if how == 'dot' and not hand.get('avoid'):
+            struck = {p['from'] for p in by_level[str(worst)].get('more', ()) if p['how'] != 'dot'}
+            if struck:                      # число — урон в секунду, а рядом с ним и само попадание
+                blow = defences(avoid, [(x, 'hit' if x['id'] in struck else d, mark) for x, d, mark in dmg], clear)
             avoid = 'ground'
         elif how == 'beam' and not hand.get('avoid') and plain != 'roll':
             avoid = 'beam'
         elif avoid != plain:
             count['marked'].append((key, plain, avoid))
-        out = {'key': key, 'name': name, 'monster': pieces[0][0].id, 'pieces': [x['id'] for _, x in pieces],
-               'avoid': avoid, 'def': defences(avoid, dmg, clear), 'cd': cd, 'levels': by_level}
-        if who is not None:
-            out['who'] = who
-        for k in ('hits', 'per', 'rate', 'note', 'hear'):
-            if k in hand:
-                out[k] = hand[k]
-        if not hand:
-            game = game_name([x for _, x in pieces])
-            if game:
-                out['game'] = game
-        return out
+        out = {'key': key, 'name': name, 'monster': group.get('body') or pieces[0][0].id,
+               'pieces': [x['id'] for _, x in pieces], 'avoid': avoid, 'def': defences(avoid, dmg, clear), 'cd': cd,
+               'levels': by_level}
+        if blow:
+            out['blow'] = blow                  # три защиты попадания, которое записано рядом с уроном в секунду
+        return told(out)
 
     def tally(pieces, shown):
         for mon, x in pieces:
@@ -855,7 +1290,7 @@ def attacks_of(T, row, manual):
         used[key] = n + 1
         if n:
             key = '%s-%d' % (key, n + 1)
-        a = build(g['pieces'], key, g['stem'], g['who'])
+        a = build(g['pieces'], key, g['stem'], g['who'], group=g if 'body' in g else None)
         tally(g['pieces'], bool(a))
         if not a:
             continue
@@ -863,6 +1298,11 @@ def attacks_of(T, row, manual):
             doubtful.append(a)
             continue
         attacks.append(a)
+    for a in attacks + doubtful:
+        mute = sorted({x['id'] for mon, who in owners if who == a.get('who') for x in mon.effects
+                       if x['id'] in a['pieces'] and is_launch(x) and T.unplayed(mon.id, x['id'])})
+        if mute:
+            count['mute'].append((a['key'], mute))
     return attacks, others, doubtful, count
 
 
@@ -931,7 +1371,7 @@ def main(argv):
         if row['key'] not in slugs:
             # до запятой; занято — полное имя; и оно занято (тот же босс на картах) — с пометкой раздела
             full = re.sub(r'[^a-z0-9]+', '-', re.sub(r'^the\s+', '', en_name, flags=re.I).replace("'", '').lower()).strip('-')
-            tries = [slug_of(en_name), full, full + '-' + {'maps': 'map', 'pinnacle': 'pinnacle'}.get(
+            tries = [slug_of(en_name), full, full + '-' + SLUG_MARK.get(
                 row['section'], row['places'][0]['zone'].lower().replace('_', '-'))]
             s = next((t for t in tries if t and t not in taken), None)
             n = 2
@@ -947,6 +1387,8 @@ def main(argv):
                 names_of = game_names(root, version, langs, a['game'])
                 if names_of:
                     a['gameNames'] = names_of
+            if a.get('called'):         # удар помощника сцены зовётся именем этого помощника в клиенте
+                a['gameNames'] = {code: T.catalog_name(a['called'], code) for code in langs}
         hand = {}
         for mid in row['ids']:
             hand.update((manual.get('monsters') or {}).get(mid, {}).get('boss') or {})
@@ -960,6 +1402,8 @@ def main(argv):
              'others': others + [held(d, row) for d in doubtful],
              'pieces': {'placed': count['placed'], 'silent': count['silent'], 'unplaced': count['unplaced']},
              'sort': row['sort']}
+        if count['gone']:
+            b['pieces']['gone'] = count['gone']     # куски приёмов, которых в игре нет: на странице их нет намеренно
         b.update({k: v for k, v in hand.items() if k in ('cond', 'lead', 'her', 'stages', 'eyebrow', 'maps')})
         if set(row['ids']) & set(manual.get('her') or ()):
             b['her'] = True
@@ -987,6 +1431,17 @@ def main(argv):
         report['placed'] = report.get('placed', 0) + count['placed']
         report['silent'] = report.get('silent', 0) + count['silent']
         report['marked'] += [(slug,) + m for m in count['marked']]
+        report.setdefault('helpers', {}).update({'%s %s' % (slug, a['key']): a['helpers'] for a in attacks + doubtful
+                                                 if a.get('helpers') and not a.get('scene')})
+        report.setdefault('scene', {}).update({'%s %s' % (slug, a['key']): (a['scene'], a['helpers'])
+                                               for a in attacks + doubtful if a.get('scene')})
+        if count['lost']:
+            report.setdefault('lost', {})[slug] = count['lost']
+        if count['gone']:
+            report.setdefault('gone', {})[slug] = count['gone']
+        if count['back']:
+            report.setdefault('back', {})[slug] = [x['pieces'] for x in count['back']]
+        report.setdefault('mute', []).extend((slug,) + m for m in count['mute'])
         if count['unplaced']:
             report.setdefault('unplaced', {})[slug] = count['unplaced']
         ruled = [a['key'] for a in attacks if any(e['rules'] for e in a['levels'].values())]
@@ -1016,6 +1471,32 @@ def main(argv):
           'of damage on no page' % (report['placed'], report['silent'], sum(len(v) for v in report.get('unplaced', {}).values())))
     for slug, ids in sorted(report.get('unplaced', {}).items()):
         print('  NOT PLACED %s: %s' % (slug, ', '.join(ids)))
+    # удары, у которых рядом с числом записаны другие куски (hidden): какой хуже, решают сопротивления и броня героя
+    kept = [slug for slug, b in bosses.items() for a in b['attacks'] if any('more' in e for e in a['levels'].values())]
+    print('a piece that some hero takes harder than the number shown: %d attacks at %d bosses' % (len(kept), len(set(kept))))
+    if T.marks:
+        print('hits of invisible helpers: %d attacks' % len(report['helpers']))
+        for name, sent in sorted(report['helpers'].items()):
+            print('  %s: %s' % (name, '; '.join('%s <- %s' % (sid, ', '.join(starts)) for sid, starts in sent.items())))
+        for slug, ids in sorted(report.get('gone', {}).items()):
+            print('  not in the game any more (manual.json, gone) %s: %s' % (slug, ', '.join(ids)))
+        # тех же улик файлов, что у снятых приёмов, мало: смотреть на записях боёв (RULES.md, «Удары, которых в игре нет»)
+        print('launch without its action in the boss files, still on the page: %d attacks' % len(report['mute']))
+        for slug, key, ids in sorted(report['mute']):
+            print('  %s %s: %s' % (slug, key, ', '.join(ids)))
+        for slug, lists in sorted(report.get('back', {}).items()):
+            print('  BACK IN THE GAME %s: %s — the files no longer say it is gone, the attack is on the page again: check '
+                  'manual.json, gone' % (slug, '; '.join(', '.join(x) for x in lists)))
+    else:
+        print('hits of invisible helpers: NOT READ (--no-marks)')
+    print('hits of helpers the scene of the fight places (manual.json, scene): %d attacks' % len(report['scene']))
+    for name, (beings, sent) in sorted(report['scene'].items()):
+        print('  %s: %s' % (name, '; '.join('%s of %s <- %s' % (sid, mid.rsplit('/', 1)[-1], ', '.join(sent[sid]) or 'launch not found')
+                                            for sid, mid in beings.items())))
+    for slug, lacks in sorted(report.get('lost', {}).items()):
+        for mid, lack in lacks:
+            print('  LOST %s: %s — these tables have no %s: check the fight again (manual.json, scene)' % (
+                slug, mid, ', '.join(lack)))
     # красная метка сменила вид удара (strike → roll), а стата base_cannot_be_blocked нет: список каждой версии — отсюда
     print('red mark, no stat: %d attacks changed' % len(report['marked']) if T.marks else 'red marks: NOT READ (--no-marks)')
     for slug, key, was, now in sorted(report['marked']):
@@ -1026,6 +1507,18 @@ def main(argv):
         ', '.join('%s %s' % (name, ' / '.join(str(sum(d[i] is x for d in said)) for x in (1, 0, None)))
                   for i, name in enumerate(('evasion', 'block', 'dodge roll'))),
         cards.count([None] * 3), cards.count(None)))
+    # босс файлов игры, которого нет ни в разделе, ни в ручном слое с причиной (work/dat версии нет — зон не проверить)
+    if T.zone_facts():
+        bars, zones = unlisted(T, rows, manual)
+        print('whole section: %d monsters with a boss life bar and %d zones with a boss — neither shown nor explained in '
+              'manual.json' % (len(bars), len(zones)))
+        for mid in bars:
+            print('  NOT IN THE SECTION %s' % mid)
+        for zone, ids in zones:
+            print('  NOT IN THE SECTION, zone %s: %s' % (zone, ', '.join(ids)))
+        report['unlisted'] = {'bars': bars, 'zones': zones}
+    else:
+        print('whole section: NOT CHECKED — no game tables of zones in work/dat/%s' % version)
     if '--report' in argv:
         Path(argv[argv.index('--report') + 1]).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
     return 0

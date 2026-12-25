@@ -21,11 +21,13 @@
 (допущение craft.json); веса свойств — оценка poe2db. Тексты программы — tr, названия игры — на языке страницы.
 """
 import bisect
+import contextlib
 import copy
 import hashlib
 import json
 import math
 import re
+import threading
 
 import basepick
 import coins
@@ -35,6 +37,7 @@ import gamedata
 import heromodel
 import herostats
 import i18n
+import itemcopy
 import itemstats
 import jewels
 import limits as steplimits
@@ -54,7 +57,7 @@ DEAR_FLOOR = 0.20
 RAISED = 1.5            # правило игрока: голая база против предмета без аффиксов на защиту — «как минимум в 1,5»
 # средство «посильнее» для строки «позже»: удач больше в столько раз или промахов во столько раз меньше (порог помощника)
 STRONGER = 1.25
-RANGE = re.compile(r'\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)')     # диапазон броска в строке копии: «52(51-55)%»
+RANGE = itemcopy.RE_RANGE     # диапазон броска в строке копии: «52(51-55)%»
 CHARM_SLOTS = 'local_charm_slots'       # свойство игры: ячейки оберегов пояса (его неявное свойство)
 _NOT_OWN = lambda x: x['src'] not in ('property', 'base')      # noqa: E731 — строки свойств, не число самой вещи и её базы
 
@@ -321,6 +324,22 @@ def merged(names):
     return list(names)
 
 
+# чем уступает долгий счёт шанса (Desk.odds) в этом потоке: вызов перед каждым новым сравнением исхода (ticking)
+_TICK = threading.local()
+
+
+@contextlib.contextmanager
+def ticking(tick):
+    """Счёт шансов этого потока внутри зовёт tick перед каждым новым сравнением (Desk.odds): там он уступает окнам или
+    прерывает счёт своим исключением — недосчитанное в памяти не остаётся. Так прогрев строк «под крафт» отдаёт поток
+    пути копии (App._warm_line)."""
+    _TICK.call = tick
+    try:
+        yield
+    finally:
+        _TICK.call = None
+
+
 # белые базы «Поиска» (задание 22): (id каталога, база, уровень предметов) -> предмет; каталог не меняется
 _WHITES = {}
 # дешёвый путь предмета в руках (задание 24, поправка К1): (подпись того, от чего зависит ответ, слот, место, уходящие места,
@@ -499,7 +518,7 @@ class Desk:
 
     def __init__(self, cat, plan, at, worn, hero, extra, ilvl, level, levels=None, pos=None, tree_lines=None,
                  lang=i18n.SOURCE, icons=None, holders=None, grow=None, taken=None, played=None, hands=None, no_return=None,
-                 weigh=None):
+                 weigh=None, window=None):
         self.icons = set(icons or ())
         # мера ответа F2 о ресурсе для советов надетому (server: App._weigh): Desk -> invest.measure; None — советы её порога не
         # держат (на картах — тоже: порог для кампании)
@@ -507,6 +526,9 @@ class Desk:
         # зоны без возврата (server: knowledge/no-return.json) — не места ловли (задание 17, правило Г)
         self.no_return = frozenset(no_return or ())
         self.holders = dict(holders or {})
+        # чем меряет окно сравнения (server: _copy_ctx) — {plan, worn, extra, limits}; gauge — мера окна у копии Desk для
+        # найденного предмета (for_found), копии — по их мерам
+        self.window, self.gauge, self._gauges = window, None, {}
         self._rows = {}
         # пороги автора («от N» со сроком) — тревоги «Игры», в меру крафта не идут (задание 9); окно решает с ними само
         self.cat, self.plan, self.at, self.worn, self.hero = cat, plan or {}, dict(at, floors={}), worn or {}, hero
@@ -527,9 +549,9 @@ class Desk:
         self.game = craftplan.Game(cat, lang)
         self.table = ((cat.get('stats') or {}).get('stats') or {})
         self.order = (cat.get('stats') or {}).get('order') or list(self.table)
-        self.keys = herostats.hero_keys(at)
         # монеты Просперо: надетые в ячейках «coins/<N>» — вещи героя (их статы в итогах, как на «Игре»), места крафта у них
-        # нет (в билде крафта нет слота «Монеты», server: coins.strip) — ключ «coins:<N>» только для items()
+        # нет (в билде крафта нет слота «Монеты», server: coins.strip) — ключ «coins:<N>» только у надетых, для items()
+        self.keys = {s: k for s, k in herostats.hero_keys(at).items() if coins.cell_of(k) is None}
         for k in worn or ():
             n = coins.cell_of(k)
             if n:
@@ -539,6 +561,9 @@ class Desk:
         jw = at.get('jewels') if isinstance(at.get('jewels'), dict) else None
         self.slot_places = {jewels.ID: [sp['key'] for sp in jw['spots']]} if jw and jw.get('spots') else {}
         self.where = herostats.carriers(cat, at)
+        # статы, которых надетое герою не даёт (узел: «Вы не можете получать дух от снаряжения»; модель героя его чисел с
+        # вещей не берёт): на предметах их не ищут
+        self.no_gear = frozenset((hero or {}).get('notFromGear') or ())
         self.names = herostats._names(cat, lang)
         # имена статов каталога в винительном, где он другой (слой языка каталога; задание 12, поправка 1): goal_name
         self.acc = ((cat.get('lang') or {}).get(lang) or {}).get('statNamesAcc') or {}
@@ -568,6 +593,8 @@ class Desk:
         # места, чьи вещи уходят вместе с предметом (строка руки swap — поправка 5 ведущей): у копии Desk.for_gone; копии —
         # по набору мест
         self.gone, self._gone = (), {}
+        # уровень героя для ступеней случайных свойств (Core.early), когда он не нынешний, и счета с ним по уровням (for_level)
+        self.grade_at, self._elder = None, {}
         self.want = self.core.want
         # зоны испытаний Восхождения: уровень у них — по герою, базы там не ловят
         self.trials = {z for g in self.plan.get('goals') or [] if isinstance(g, dict) and g.get('kind') == 'ascension'
@@ -591,11 +618,12 @@ class Desk:
         self.path_failed = set()
         self._find_sure = {}    # К4: слот -> «наверняка» строки «Поиска» (find_sure)
         # задание 47: условия 2–3 ступени пути — (слот, место, подпись предмета) -> надетый (планка) или None; база шапки
-        # «Поиска» (English) — слот -> имя; белый предмет этой базы под крафт — слот -> (место, предмет, база) или None;
+        # «Поиска» — слот -> запись; белый предмет этой базы под крафт — слот -> (место, предмет, база) или None;
         # его слово без пути (лёгкий режим) — слот -> слово
         self._gates = {}
         self._find_best = {}
         self._craft_gates = {}
+        self._craft_ahead = {}      # слот -> видно ли до счёта, что строка «под крафт» будет (craft_ahead)
         self._craft_words = {}
         self._craft_laters = {}     # задание 48: слот -> серая строка «позже» строки «под крафт» (craft_later) или None
         # К2(121): (слот, место, подпись предмета) -> шанс пути, что не больше точного шанса синих сфер (у окна — их слово)
@@ -711,7 +739,8 @@ class Desk:
     def _totals_from_last(self, pairs):
         """Итоги на пары от последнего посчитанного набора с тем же остальным (все пары, кроме последней) и другим
         последним предметом того же класса: пересчёт только статов, где вклад двух последних предметов разный
-        (stat_changes); остальные статы те же (задание 16, скорость). Нет такого набора, превращение статов — целиком."""
+        (stat_changes; и статов, которые герой получает от чисел этого предмета — heromodel.feeds); остальные статы те же
+        (задание 16, скорость). Нет такого набора, превращение статов — целиком."""
         if not pairs:
             return heromodel.totals(self.cat, self.hero, pairs, detail=False)
         rest, (p_new, c_new) = pairs[:-1], pairs[-1]
@@ -719,7 +748,7 @@ class Desk:
         last = self._hlast.get(pre)
         tot = None
         if last is not None and last[1] == c_new and all(x is p for x, (p, _c) in zip(last[3], rest)):
-            diff = herostats.stat_changes(last[0], p_new)
+            diff = herostats.stat_changes(last[0], p_new, heromodel.feeds(self.cat, self.hero, pairs), c_new)
             if diff is not None:
                 part = heromodel.totals(self.cat, self.hero, pairs, detail=False, only=diff, index=self.stat_index)
                 if set(part) <= diff:
@@ -812,9 +841,16 @@ class Desk:
         («не закрывать»). {стат: {id, name}}."""
         return self.core.voided
 
+    def carried(self, sid, slot):
+        """Откуда на предмете слота берётся стат sid (herostats.carriers: affix, prop, implicit…). Пусто — слот его не несёт или
+        надетое его герою не даёт (no_gear)."""
+        return {} if sid in self.no_gear else (self.where.get(sid) or {}).get(slot) or {}
+
     def _runes(self, sid, cls, tags):
         """Что в гнездо даёт стат наверняка: [(название, число, уровень героя)] — руны, без них ядра душ; только то,
         что падает (insert_falls: зонная вставка, без ограничения числа — задание 38, 2а)."""
+        if sid in self.no_gear:
+            return []
         ids = set((self.table.get(sid) or {}).get('ids') or ())
         found = {'Rune': [], 'SoulCore': []}
         for a in (self.cat.get('augments') or {}).values():
@@ -973,7 +1009,7 @@ class Desk:
             body = self._rune_body(a['name'], item)
             if not body:
                 continue
-            hits = [s for s in grow if set(body.get('stats') or ()) & (core.ids.get(s) or set())]
+            hits = [s for s in grow if set(body.get('stats') or ()) & core.ids_on(s, item.get('cls_id'))]
             if not hits:
                 continue
             new = rune_swap(self.cat, item, None, body)
@@ -1108,7 +1144,7 @@ class Desk:
     def _essences(self, sid, item):
         """Сущности на синий, что дают стат наверняка: [(название, от, до, уровень свойства)]. Требование уровня
         героя — 0,8 × уровень свойства (heroLevel); уровня предмета сущность не требует (в игре не проверено)."""
-        if item.get('rarity') != 'magic' or item.get('corrupted'):
+        if item.get('rarity') != 'magic' or item.get('corrupted') or sid in self.no_gear:
             return []
         thing = craftplan.copied_item(self.cat, item)
         base = self.game.base_of(thing)
@@ -1143,8 +1179,11 @@ class Desk:
     def worded(self, sid, rec):
         """Каким статом назвать в тексте то, что строка rec (запись страницы весов) даёт стату sid. «Урон оружия» собран из
         нескольких свойств вещи (weapondmg.measured): меряют им, а строку зовут её свойством — «скорость атаки от 5%», а не
-        «урон оружия от 5%». Остальные — сам стат."""
-        return weapondmg.part_for(self.cat, sid, [x[0] for x in (rec or {}).get('st') or ()])
+        «урон оружия от 5%». Стат, что приходит герою через другой стат предмета (Core.sources), — тем, что в строке:
+        «энергетический щит от +30», а не «уклонение». Остальные — сам стат."""
+        ids = [x[0] for x in (rec or {}).get('st') or ()]
+        part = weapondmg.part_for(self.cat, sid, ids)
+        return part if part != sid else self.core.carrier(sid, ids)
 
     def worded_all(self, sids, rec):
         return list(dict.fromkeys(self.worded(sid, rec) for sid in sids))
@@ -1360,7 +1399,7 @@ class Desk:
         out = []
         for n, s in enumerate(self.at.get('slots') or []):
             slot = s['id']
-            found = (self.where.get(sid) or {}).get(slot) or {}
+            found = self.carried(sid, slot)
             sb = self.slot_base(slot) if (found.get('affix') or found.get('implicit')) else None
             if not sb or not herostats.may_carry(self.where, sid, slot, sb['cls']):
                 continue
@@ -1852,7 +1891,7 @@ class Desk:
         out = []
         for n, s in enumerate(self.at.get('slots') or []):
             slot = s['id']
-            found = (self.where.get(sid) or {}).get(slot) or {}
+            found = self.carried(sid, slot)
             sb = self.slot_base(slot) if slot not in exclude and (found.get('affix') or found.get('implicit')) else None
             if not sb or not herostats.may_carry(self.where, sid, slot, sb['cls']):
                 continue
@@ -2109,7 +2148,7 @@ class Desk:
         """Ключ слота — первый стат верхней группы его списка («решают по порядку»), какой этот класс несёт (у плана без
         списков — первый редкий стат билда): {stat, min — порог (target), top — потолок, worn — число надетого, can — лучше
         надетого бывает}. None — нет."""
-        rare = [sid for sid in self.core.want_of(slot) if herostats.may_carry(self.where, sid, slot, cls)
+        rare = [sid for sid in self.core.want_of(slot) if sid not in self.no_gear and herostats.may_carry(self.where, sid, slot, cls)
                 and herostats.is_rare(self.where, sid, slot)
                 and any(self.game.gives(m, sid) for m in page['normal'])]
         if not rare:
@@ -2396,8 +2435,8 @@ class Desk:
         item = (self.worn.get(key) or {}).get('item')
         chain = ((holder or {}).get('base') or {}).get('chain') or ()
         row = {'slot': slot, 'name': s.get('name') or slot, 'cells': None,
-               'worn': ({'name': item.get('name'), 'base': item.get('base'), 'ilvl': item.get('ilvl'),
-                         'rarity': item.get('rarity')} if item else None),
+               'worn': (dict(zip(('name', 'base'), gamedata.item_words(self.cat, item)), ilvl=item.get('ilvl'),
+                             rarity=item.get('rarity')) if item else None),
                'group': 'keep', 'facts': [], 'base': None, 'where': None, 'steps': [],
                'next': None, 'blind': slot in self.blind,
                'unique': bool(item and item.get('rarity') == 'unique'), 'corrupted': bool(item and item.get('corrupted'))}
@@ -2532,11 +2571,8 @@ class Desk:
             return False
         # белая база уровня ilvl — одна и та же на весь каталог: собранную помнит каталог (как _line_index), отдаётся копия
         whites = self.cat.setdefault('_any_whites', {})
-        seen = set()
-        for b in sorted(sb['bases'], key=lambda b: ((b.get('level') or 1), b['name'])):
-            if (b.get('level') or 1) > self.ilvl or b['name'] in seen:
-                continue
-            seen.add(b['name'])
+        every = sorted(self.drops_at(sb['bases'], self.ilvl), key=lambda b: b.get('level') or 1)
+        for b in every:
             k = (basepick.key(self.cat, b), self.ilvl)
             if k not in whites:
                 whites[k] = core.white(b, self.ilvl)
@@ -2548,7 +2584,7 @@ class Desk:
                 continue
             if core.versus(slot, key, core.sure(slot, key, white)[0], worn) != 'better':
                 return False
-        return bool(seen)
+        return bool(every)
 
     def place_low(self, sb, item, nb, facts, worn_base=False):
         """Ниже какого уровня зона или тир — не место строки слота (задание 17: место должно давать то, что строка
@@ -2674,7 +2710,7 @@ class Desk:
         """Рост слота без своей цели, когда надетое ничего нужного не держит: первый стат билда, который класс
         несёт, — потолок против надетого («сопротивление огню до 35% · на надетом нет»). None — расти некуда."""
         for sid in self.core.want_of(slot):
-            found = (self.where.get(sid) or {}).get(slot) or {}
+            found = self.carried(sid, slot)
             spans = [r for m in page['normal'] if m['lvl'] <= level for r in [self.game.span(m, sid)] if r and r[1] is not None]
             if not found.get('affix') or not herostats.may_carry(self.where, sid, slot, cls) or not spans:
                 continue
@@ -2707,20 +2743,21 @@ class Desk:
     pause = None
 
     @staticmethod
-    def one_each(bases, level):
-        """Базы набора, что падают на уровне level, — по одной на название, по алфавиту."""
-        out = {}
-        for b in bases or ():
-            if (b.get('level') or 1) <= level:
-                out.setdefault(b['name'], b)
-        return [out[n] for n in sorted(out)]
+    def drops_at(bases, level):
+        """Базы набора, что падают на уровне level, по алфавиту. Одним названием игра зовёт и разные базы: «Турнирный доспех» —
+        три, с сопротивлением огню, холоду или молнии, — здесь каждая, первой та, у которой защита выше."""
+        return sorted((b for b in bases or () if (b.get('level') or 1) <= level),
+                      key=lambda b: (b['name'], -sum((b.get('props') or {}).values())))
 
     def sought(self, sb):
-        """Базы, что перебирает «Поиск» слота sb (slot_base): названная планом или защитой — она одна; иначе — базы класса,
-        что падают герою."""
-        return [sb['base']] if sb['fact'] or sb['named'] else self.one_each(sb['bases'], self.ilvl or 0)
+        """Базы, что перебирает «Поиск» слота sb (slot_base): названная планом или защитой и те, что падают под тем же
+        названием; иначе — все базы класса, что падают герою."""
+        every = self.drops_at(sb['bases'], self.ilvl or 0)
+        if not (sb['fact'] or sb['named']):
+            return every
+        return [sb['base']] + [b for b in every if b['name'] == sb['base']['name'] and b is not sb['base']]
 
-    def white_of(self, base, ilvl=None):
+    def white_of(self, base, ilvl=None, cells=None):
         """Белая база base (запись каталога или английское название) уровня ilvl (по умолчанию — уровня предметов, что падают герою; Core.white: собственное
         свойство — нижним числом), из памяти на всё время работы: тот же каталог и уровень — тот же предмет. None — текста
         базы не написать."""
@@ -2728,12 +2765,12 @@ class Desk:
         base = self.game.base(base) if isinstance(base, str) else base
         if base is None:
             return None
-        k = (id(self.cat), basepick.key(self.cat, base), ilvl)
+        k = (id(self.cat), basepick.key(self.cat, base), ilvl, cells)
         got = _WHITES.get(k, _NONE)         # одной операцией (задание 34, шаг 2: память чистят и другие потоки)
         if got is _NONE:
             if len(_WHITES) > 4096:
                 _WHITES.clear()
-            got = _WHITES[k] = self.core.white(base, ilvl)
+            got = _WHITES[k] = self.core.white(base, ilvl, cells=cells)
         return got
 
     def found(self, slot, key, worn, white, page):
@@ -2771,13 +2808,15 @@ class Desk:
         core, cat = self.core, self.cat
         ilvl = ilvl or self.ilvl
         test = ok or (lambda it: core.versus(slot, key, it, worn) == 'better')
-        memo = {}
+        memo, tick = {}, getattr(_TICK, 'call', None)
 
         def vs(it):
             if it is None:
                 return False
             sign = craftcore.sig(it)
             if sign not in memo:
+                if tick is not None:
+                    tick()
                 memo[sign] = test(it)
             return memo[sign]
 
@@ -2800,16 +2839,24 @@ class Desk:
                 one[m['id']] = mk(blue, m)
             return one[m['id']]
 
-        weight, kinds = {}, {}
+        weight, kinds, early = {}, {}, {}
         for side in sides:
             pool = craftplan.pool(page, ilvl, side, taken, lvl)
             weight[side] = float(sum(m['w'] for m in pool))
+            # ступень, до которой герой не дорос (Core.early), выпасть может — в весе она есть, — но удачи с ней нет
+            fit = [m for m in pool if not core.early(start, m)]
+            early[side] = sum(m['w'] for m in pool) - sum(m['w'] for m in fit)
             groups = {}
-            for m in pool:
+            for m in fit:
                 groups.setdefault((tuple(m.get('fams') or ()), tuple(x[0] for x in m.get('st') or ())), []).append(m)
             for g in groups.values():
                 g.sort(key=lambda m: (m.get('lvl') or 0, ((m.get('st') or [[None, 0]])[0][1] or 0)))
             kinds[side] = list(groups.values())
+        # белый: на другую сторону легла ступень не по уровню — удачное свойство поможет, только если выпало первым
+        # (Сферой превращения, по весам обеих сторон): дальше игрок сферу не тратит. Доля удачи свойства, что остаётся
+        whole = sum(weight.values())
+        safe = {x: 1.0 - (early[craftplan.other_side(x)] / weight[craftplan.other_side(x)] * (1.0 - weight[x] / whole)
+                          if len(sides) == 2 and early[craftplan.other_side(x)] > 0 else 0.0) for x in sides}
         frac, singles, rest, mass = {}, [], {x: [] for x in sides}, {x: 0.0 for x in sides}
         for side in sides:
             w = weight[side]
@@ -2855,7 +2902,7 @@ class Desk:
                 share = sum(m['w'] / w * frac[m['id']] for m in g) if w else 0.0
                 mass[side] += share
                 if share > 0:
-                    singles.append((share, side, g, thr, first))
+                    singles.append((share * safe[side], side, g, thr, first))
                 if left:
                     rest[side].append(left)
         q = {m['id']: m['w'] / weight[side] * (1.0 - frac.get(m['id'], 0.0)) for side in sides for left in rest[side] for m in left}
@@ -2909,7 +2956,7 @@ class Desk:
                     if lost:
                         singles[n_s] = (share - lost, side, g, thr, first)
             a, b = mass['P'], mass['S']
-            total = a + b - a * b + extra - sum(cells.values())
+            total = a * safe['P'] + b * safe['S'] - a * b + extra - sum(cells.values())
         else:
             a, b = (mass['P'], 0.0) if sides[0] == 'P' else (0.0, mass['S'])
             total = mass[sides[0]]
@@ -3066,12 +3113,12 @@ class Desk:
         if val is not None and len(st) == 1:
             st = [[st[0][0], val, val]]
         want = list(self.core.want_of(slot) or ()) + [x for x in self.core.want if x not in self.core.want_of(slot)]
-        owner = self.stat_owner()
+        owner, reach = self.stat_owner(), self.core.reach_on((page or {}).get('class'))
         fmts = [str(f) for f in rec.get('fmt') or ()]
         parts = []
         for j, (line, lo, _hi) in enumerate(st):
             sids = [x for x in want if x in owner.get(line, ())]
-            if not sids and line in self.core.reach:
+            if not sids and line in reach:
                 sids = [x for x in self.table if x in owner.get(line, ())]
             if not sids or not isinstance(lo, (int, float)):
                 continue
@@ -3176,6 +3223,25 @@ class Desk:
             lines.append({'kind': 'rest', 'odds': estimated(luck_words(r['extra'] - shown_m), est), 'p': r['extra'] - shown_m})
         return lines, conds
 
+    def told(self, slot, r):
+        """Исход r (found) — тем, что строка «Поиска» о нём говорит: у одноимённых баз с одним ответом строка одна."""
+        lines = () if r['white'] else self.odds_lines(slot, r['page'], r)[0]
+        return (r['white'], str(luck_words(r['total']))) + tuple(
+            tuple(str(x.get(k)) for k in ('kind', 'text', 'a', 'b', 'odds')) for x in lines)
+
+    def twin_words(self, bases, rest):
+        """Чем базы bases отличаются от rest, которые игра зовёт так же: ('own', слова) — собственным свойством («+20–25% к
+        сопротивлению холоду»), ('fact', слова) — при том же свойстве защитой («уклонение базы 148»). None — нечем."""
+        own = list(dict.fromkeys(self.implicit_words(b) for b in bases))
+        if all(own) and not set(own) & {self.implicit_words(b) for b in rest}:
+            return 'own', either_words(own)
+        for sid, st in self.table.items():
+            num = [(b.get('props') or {}).get(st.get('prop')) or 0 for b in bases]
+            if num[0] and len(set(num)) == 1 and num[0] not in [(b.get('props') or {}).get(st['prop']) for b in rest]:
+                return 'fact', self._fact_words(dict({'kind': 'base', 'ok': True, 'new': num[0],
+                                                      'name': self.stat_name(sid, short=True)}, **self.said(sid, True)))
+        return None
+
     def find_at(self):
         """Место строки заголовка «Поиска» (задание 22, п. 4.9): где падают предметы того уровня, что падают герою сейчас
         (как place называет его). None — места нет."""
@@ -3185,7 +3251,8 @@ class Desk:
     def find_of(self, slot, row=None):
         """«Поиск экипировки» строки слота (задание 22): {state — sure | odds | nothing | none | unique, empty — слот пуст
         или надетое не запомнено (blind), base, icon — что искать (None — «любая база»), p — общий шанс показанной базы
-        (порядок списка), lines — справа по порядку: {kind: head — «лучше надетого, если на нём», odds} | {kind: cond,
+        (порядок списка), own — чем названная база отличается от одноимённых, чей ответ другой (twin_words), — нет таких,
+        нет и поля, lines — справа по порядку: {kind: head — «лучше надетого, если на нём», odds} | {kind: cond,
         text, odds, p} | {kind: pair, a, b, odds, p} | {kind: rest — «другие сочетания», odds} | {kind: sure}, grey — серым:
         {kind: own | fact | later | top | charms, text} | {kind: other, names, more, odds | sure} | {kind: any, odds}}.
         Считается раз на Desk (на состояние). Окно читает его только у надетого: строка «искать» (seek_row, задание 33, А)."""
@@ -3210,8 +3277,10 @@ class Desk:
         if not sb or not sb.get('base'):
             return {'state': 'none'}
         named = bool(sb['fact'] or sb['named'])
-        memo, got, recs = {}, {}, {b['name']: b for b in self.sought(sb)}
-        for base_en, base in recs.items():
+        # got — (название, ответ) -> (исход, базы): одноимённые базы с одним ответом — одна строка, с разными — каждая своя
+        memo, got, sought = {}, {}, self.sought(sb)
+        names = [b['name'] for b in sought]
+        for base in sought:
             white = self.white_of(base)
             if white is None:
                 continue
@@ -3226,19 +3295,27 @@ class Desk:
                 if self.pause is not None:
                     self.pause()
                 memo[sign] = dict(self.found(slot, key, worn, white, page), page=page)
-            got[base_en] = memo[sign]
+            r = memo[sign]
+            got.setdefault((base['name'], self.told(slot, r) if names.count(base['name']) > 1 else None), (r, []))[1].append(base)
         out = {'empty': worn is None, 'blind': slot in self.blind, 'base': None, 'icon': None}
         if not got:
             return dict(out, state='nothing')
         worn_base = (worn or {}).get('base_en')
-        order = sorted(got, key=lambda b: (-round(got[b]['total'], 6), b != worn_base, b))
-        best = order[0]
-        self._find_best[slot] = best        # задание 47: база шапки «Поиска» — белая база строки «под крафт»
-        r = got[best]
-        same = not named and all(abs(got[b]['total'] - r['total']) < 1e-9 for b in order)
-        base = recs[best]
+        order = sorted(got, key=lambda k: (-round(got[k][0]['total'], 6), k[0] != worn_base, k[0]))
+
+        def differ(keys):
+            """Чем базы строк keys, одного названия, отличаются от остальных с этим названием (twin_words). None — других нет."""
+            rest = [b for k in order if k[0] == keys[0][0] and k not in keys for b in got[k][1]]
+            return self.twin_words([b for k in keys for b in got[k][1]], rest) if rest else None
+
+        r, bases = got[order[0]]
+        base = bases[0]
+        self._find_best[slot] = base        # задание 47: база шапки «Поиска» — белая база строки «под крафт»
+        same = not named and all(abs(got[k][0]['total'] - r['total']) < 1e-9 for k in order)
+        twin = None
         if named or not same:
-            out.update(base=self.game.base_name(base), icon=self.base_icon(base))
+            twin = differ(order[:1])
+            out.update({'own': twin[1]} if twin else {}, base=self.game.base_name(base), icon=self.base_icon(base))
         if not r['white'] and r['total'] < 0.001:
             # искать нечего: строка — о том, что надето (база и рисунок надетого), как было
             return dict(out, state='nothing', p=r['total'], base=self.worn_base(worn) if worn is not None else None,
@@ -3246,10 +3323,11 @@ class Desk:
         lines, grey = [], []
         if r['white']:
             lines.append({'kind': 'sure'})
-            words = self.implicit_words(base)
+            # чем база отличается от одноимённых, сказано у её названия (own) — второй раз не говорится
+            words = None if twin and twin[0] == 'own' else either_words(list(dict.fromkeys(self.implicit_words(b) for b in bases)))
             if words:
                 grey.append({'kind': 'own', 'text': tr('собственное свойство: %s') % words})
-            if sb['fact'] and best == sb['base']['name']:
+            if sb['fact'] and any(b is sb['base'] for b in bases) and not (twin and twin[0] == 'fact'):
                 fw = self._fact_words(dict(sb['fact'], kind='base'))
                 if fw:
                     grey.append({'kind': 'fact', 'text': fw})
@@ -3261,7 +3339,7 @@ class Desk:
         if not named and not same:
             groups = []
             for b in order[1:]:
-                t = got[b]
+                t = got[b][0]
                 word = tr('наверняка') if t['white'] else estimated(luck_words(t['total']), craftplan.guessed(t.get('page')))
                 if groups and str(groups[-1]['word']) == str(word):
                     groups[-1]['bases'].append(b)
@@ -3269,7 +3347,11 @@ class Desk:
                     groups.append({'word': word, 'bases': [b], 'p': t['total'], 'sure': t['white']})
             groups = [g for g in groups if g['sure'] or g['p'] >= 0.001]
             for n, g in enumerate(groups):
-                names_ = [self.game.name(b) for b in g['bases']]
+                names_ = []
+                for name in dict.fromkeys(k[0] for k in g['bases']):
+                    keys = [k for k in g['bases'] if k[0] == name]
+                    x, name = differ(keys), self.game.base_name(got[keys[0]][1][0])
+                    names_.append(i18n.join(', ', [name, x[1]]) if x else name)
                 if n == len(groups) - 1 and order[-1] in g['bases'] and len(order) - 1 - sum(len(x['bases']) for x in groups[:-1]) == len(g['bases']):
                     grey.append(dict({'kind': 'any'}, **({'sure': True} if g['sure'] else {'odds': g['word']})))
                 else:
@@ -3279,7 +3361,9 @@ class Desk:
             first = next((c for c in (conds if not r['white'] else ())), None)
             sid = None
             if first is not None and first['thr'] is not None:
-                sid = next((s for s in self.core.want_of(slot) or self.core.want if self.game.gives(first['rec'], s)), None)
+                ids = [x[0] for x in first['rec'].get('st') or ()]
+                sid = next((s for s in (self.core.carrier(x, ids) for x in self.core.want_of(slot) or self.core.want)
+                            if self.game.gives(first['rec'], s)), None)
             if sid is not None:
                 page = r['page']
                 low = first['thr']
@@ -3333,6 +3417,7 @@ class Desk:
             if 'find' not in r:
                 r['find'] = self.find_of(r['slot'], r)      # «Поиск экипировки» (задание 22) — только страница
                 if self.craft_gate(r['slot']) is not None:  # задание 47: белая база шапки «Поиска» под крафт
+                    self.craft_ahead(r['slot'])             # будет ли у неё строка — видно ли это до счёта слова
                     self.craft_later(r['slot'])             # задание 48: её серая строка «позже» — тем же счётом
         return {'change': [r for r in rows if r['group'] == 'change'], 'keep': [r for r in rows if r['group'] == 'keep']}
 
@@ -3507,13 +3592,7 @@ class Desk:
         """Свойства игры, которые таблица статов знает (ids, local, слои модели героя): строку с ними мера сравнения ценит;
         строку без них — нет (её не оценивают)."""
         if self._reach_all is None:
-            reach = set()
-            for st in self.table.values():
-                for v in st.values():
-                    for x in (v.values() if isinstance(v, dict) else [v]):
-                        if isinstance(x, list):
-                            reach |= {i for i in x if isinstance(i, str)}
-            self._reach_all = reach
+            self._reach_all = set().union(*(itemstats.game_ids(st) for st in self.table.values()))
         return self._reach_all
 
     def pick_list(self, slot, key, s, item, core=None):
@@ -3606,12 +3685,8 @@ class Desk:
         if getattr(self, '_owner', None) is None:
             out = {}
             for sid, st in self.table.items():
-                for v in st.values():
-                    for x in (v.values() if isinstance(v, dict) else [v]):
-                        if isinstance(x, list):
-                            for i in x:
-                                if isinstance(i, str):
-                                    out.setdefault(i, set()).add(sid)
+                for i in itemstats.game_ids(st):
+                    out.setdefault(i, set()).add(sid)
             self._owner = out
         return self._owner
 
@@ -3839,6 +3914,56 @@ class Desk:
         """«Продать» и одна причина-факт."""
         return {'kind': kind, 'hold': 'sell', 'tag': tr('Крафт'), 'answer': tr('Продать'), 'why': why}
 
+    def for_found(self, slot, key, item, base=None, verdict=None):
+        """Тот же счёт для найденного предмета, когда окно меряет его против надетого не так, как крафт: у окна — пороги автора
+        этого места, «Ячейки для оберегов» пояса и база, которую план зовёт по имени (base — строка окна, itemcopy.compare), а
+        крафт надетого их не знает: порог — не цель (задание 9), ячеек и базы крафт не меняет. Копия Desk (as_found), чьё
+        ядро говорит «лучше» сравнением окна (craftcore.Core._judge): «ОСТАВИТЬ», «ПОПРОБОВАТЬ N%» и шанс пути обещают то, что
+        окно потом подтвердит. Мера та же или это надетый предмет — сам Desk. verdict — ответ окна о предмете, как он есть:
+        разошёлся с ответом крафта — мера окна, какой бы ни была причина; None — окно его ещё не спрашивали."""
+        w = self.window
+        worn = (self.worn.get(key) or {}).get('item')
+        if self.gauge or not w or worn is None or not item or herostats.signature(worn) == herostats.signature(item):
+            return self
+        plan = jewels.with_slot(w['plan']) if slot in self.slot_places else w['plan']
+        floors = (plan.get('floors') or {}).get(key) or []
+        base = base if (base or {}).get('delta') else None
+        seq = herostats.slot_seq(plan, slot)
+        mine = {x['id'] for x, _g in herostats.slot_seq(self.at, slot)}
+        a, b = (self.bare(self.passport(x) or herostats.EMPTY)['stats'] for x in (item, worn))
+        got = {'slot': slot, 'key': key, 'plan': plan, 'worn': w['worn'], 'extra': w['extra'], 'limits': w['limits'], 'base': base}
+        if not (floors or base or any(a.get(x['id'], 0) != b.get(x['id'], 0) for x, _g in seq if x['id'] not in mine)):
+            said = verdict or (self.core.cmp(slot, key, item, worn, seen=got) or {}).get('verdict')
+            if said not in ('better', 'same', 'worse') or self.core.versus(slot, key, item, worn) == said:
+                return self
+        blob = json.dumps([slot, key, seq, floors, w['extra'], w['limits'], base and [base.get(x) for x in ('now', 'new', 'delta')]],
+                          sort_keys=True, default=str, ensure_ascii=False)
+        return self.as_found(dict(got, sig=hashlib.md5(blob.encode('utf-8')).hexdigest()))
+
+    def for_white(self, slot, key, white):
+        """Desk, которым окно ответит о белой базе white слота, когда герой её найдёт: шанс строки «под крафт» и слово окна о
+        найденной базе — одни (craft_line)."""
+        base = itemcopy.base_row((self.holders.get(slot) or {}).get('base'), self.plan.get('goals'), white)
+        return self.for_found(slot, key, white, base)
+
+    def as_found(self, found):
+        """Копия Desk с мерой окна found (for_found): ядро, памяти и подпись — свои (ответы зависят от меры), паспорта и итоги
+        героя — общие. Счёт пути строит её в своём потоке по мере из задания (path_rung): ключ ответа — тот же."""
+        k = (self.memo_sig(), self.gone, found['sig'])      # против пары (for_gone) — своя копия
+        got = self._gauges.get(k)
+        if got is None:
+            got = copy.copy(self)
+            got.gauge, got._msig = found, (self.memo_sig(), found['sig'])
+            for name in ('_rows', '_grown', '_order', '_gone', '_gauges', '_elder', '_gates', '_beaten'):
+                if hasattr(got, name):
+                    setattr(got, name, {})         # ответы и копии этих памятей — другой меры
+            got.prep = {'passport': got.passport, 'bare': got.bare, 'totals': got.hero_totals}
+            got._memo = self._memo.setdefault(('found', found['sig']) + self.gone, {}) if self._memo is not None else None
+            got.core = craftcore.Core(got, self._taken, memo=got._memo, gone=self.gone)
+            self._gauges[k] = got
+        got.pause = self.pause          # копия живёт дольше задания счёта: уступает она нынешнему
+        return got
+
     def for_gone(self, gone):
         """Тот же счёт, когда вместе с предметом слота уходит вещь другой руки (строка руки swap: двуручное в основную;
         поправка 5 ведущей): копия Desk, чьё ядро меряет предмет против ПАРЫ (craftcore.Core gone), и дыры — без ушедшего.
@@ -3849,11 +3974,46 @@ class Desk:
         got = self._gone.get(gone)
         if got is None:
             got = copy.copy(self)
-            got.gone, got._rows, got._grown, got._order = gone, {}, {}, {}
+            got.gone, got._rows, got._grown, got._order, got._elder = gone, {}, {}, {}, {}
             memo = self._memo.setdefault(('gone',) + gone, {}) if self._memo is not None else None
             got.core = craftcore.Core(got, self._taken, memo=memo, gone=gone)
             self._gone[gone] = got
         return got
+
+    def for_level(self, level):
+        """Тот же счёт, когда герой дорастёт до ступеней случайных свойств уровня level (Core.early): надетое, средства и
+        сущности — нынешние. Сравнения предметов и верные шаги от этих ступеней не зависят — их память общая с этим счётом."""
+        got = self._elder.get(level)
+        if got is None:
+            got = copy.copy(self)
+            got.grade_at, got._msig, got._elder, got._gone = level, '%s@%d' % (self.memo_sig(), level), {}, {}
+            got._rows, got._grown, got._order, got._gates, got._beaten, got.path_due, got._memo = {}, {}, {}, {}, {}, {}, None
+            same = {k: getattr(self.core, '_' + k) for k in ('gain', 'tot', 'vs', 'clear', 'pres', 'sure', 'ess', 'bar')}
+            got.core = craftcore.Core(got, self._taken, memo={'core': same}, gone=self.gone)
+            self._elder[level] = got
+        return got
+
+    def ripe(self, slot, key, item, h):
+        """Слово «продать» (h) — только из-за уровня героя? Вещь прошлого, более высокого героя даёт ступени, до которых
+        нынешний не дорос (Core.early): сейчас тратить на неё нечего, но уровень — не довод продавать (правило автора:
+        «когда-то же я дойду»). Наименьший уровень героя, с которого та же мера с этими ступенями скажет «оставить» или
+        «попробовать» с шансом от DEAR_FLOOR (не будет такого — с любым): слово тогда — «оставить», причина — того ответа, by —
+        с какого уровня. None — не поможет и с ними."""
+        need = self.core.ripens(item) if h['kind'] == 'sell' and h['got'].get('weak') is None else None
+        if not need:
+            return None
+        word = lambda n: self.for_level(need[n]).plain_word(slot, key, item, light=True)      # noqa: E731
+        good = lambda w: w['kind'] == 'keep' or w.get('dear') or (w['p'] or 0.0) >= DEAR_FLOOR - EPS     # noqa: E731
+        top = word(-1)
+        if top['kind'] == 'sell':
+            return None
+        fits = good if good(top) else lambda w: w['kind'] != 'sell'
+        lo, hi = 0, len(need) - 1       # чем выше герой, тем больше ступеней ему по уровню: ответ с уровнем не хуже
+        while lo < hi:
+            mid = (lo + hi) // 2
+            lo, hi = (lo, mid) if fits(word(mid)) else (mid + 1, hi)
+        return dict(h, kind='keep', ripe=need[hi], why=word(hi)['why'], part=None,
+                    by=tr('с %d уровня героя (сейчас %d)') % (need[hi], self.level))
 
     def keep_answer(self, kind, why, rows):
         """«Оставить»: первой строкой — зачем, дальше — строки шага."""
@@ -3944,11 +4104,15 @@ class Desk:
         """Подпись того, от чего зависит ответ дешёвого пути (пункт 1 ответа ведущей к заданию 24): этап (at), надетое,
         герой (дерево, уровень, награды), остальное (extra), уровень героя и того, что падает (сущности и чистая база слота),
         взятые узлы, слоты «вслепую», язык. Память дешёвого пути (_CHEAP) живёт между состояниями, пока подпись та же:
-        строка лога её не меняет."""
+        строка лога её не меняет. Найденное меряет окно (for_found) — в подписи и пороги автора, и базы, что план зовёт
+        по имени. У копии с мерой окна (as_found) — пара: подпись Desk и подпись меры."""
         if self._msig is None:
             worn = sorted((k, herostats.signature(x.get('item')) if x.get('item') else None) for k, x in self.worn.items())
+            bases = [(s, h['base'].get('chain'), (h['base'].get('have') or h['base'].get('bag') or {}).get('id'))
+                     for s, h in sorted(self.holders.items()) if h.get('base')]
+            found = [((self.window or {}).get('plan') or {}).get('floors'), bases]
             blob = json.dumps([self.at, worn, self.hero, self.extra, self.level, self.ilvl, sorted(self._taken or ()),
-                               sorted(self.blind), self.lang], sort_keys=True, default=str, ensure_ascii=False)
+                               sorted(self.blind), self.lang, found], sort_keys=True, default=str, ensure_ascii=False)
             self._msig = hashlib.md5(blob.encode('utf-8')).hexdigest()
         return self._msig
 
@@ -3970,7 +4134,7 @@ class Desk:
                 return None
             cur = it
             for x in core.essences(src, p[1], p[2]):
-                if {q[0] for q in x.get('st') or ()} & core.reach:
+                if {q[0] for q in x.get('st') or ()} & core.reach_on(src.get('cls_id')):
                     cur = core.after_essence(cur, x) or cur
             return cur if cur is not it else None
 
@@ -4044,12 +4208,7 @@ class Desk:
         не меньше чем на GRADE_SAVES и не меньше чем на долю GRADE_CUT; дорогой ещё нужен шанс от DEAR_FLOOR.
         {r — счёт выбранной ступени, p, tool — имя её сферы, lvl, dear — выбрана дорогая, low — дешёвых нет, а шанс дорогой
         больше нуля и ниже DEAR_FLOOR («ПРОДАТЬ», шанс в причине), grades — [(имя, порог, p)]}."""
-        if side is None:
-            drop = [t for t, _a in self.core.catch_pairs()] or [('Orb of Transmutation', 0)]
-        else:
-            drop = list(self.core.senior('augment')) or [('Orb of Augmentation', 0)]
-        dear = drop[-1][0]
-        cands = [g for g in drop if g[1] <= ilvl] or drop[:1]
+        cands, dear = self.grade_drops(side, ilvl)
 
         def count(n, lv):
             r = self.start_odds(slot, key, worn, item, page, ilvl, side, taken, lv)
@@ -4084,6 +4243,15 @@ class Desk:
         return {'r': r, 'p': p, 'tool': n, 'lvl': lv, 'dear': n == dear,
                 'low': n == dear and len(got) == 1 and 0 < p < DEAR_FLOOR - EPS, 'grades': [g[:3] for g in got]}
 
+    def grade_drops(self, side, ilvl):
+        """Ступени синей сферы для предмета уровня ilvl (grade_odds): (что падают герою и порогом не выше уровня предмета —
+        [(имя, порог)] по возрастанию, имя дорогой — старшей из падающих). side None — белый: пары Сферы превращения."""
+        if side is None:
+            drop = [t for t, _a in self.core.catch_pairs()] or [('Orb of Transmutation', 0)]
+        else:
+            drop = list(self.core.senior('augment')) or [('Orb of Augmentation', 0)]
+        return [g for g in drop if g[1] <= ilvl] or drop[:1], drop[-1][0]
+
     @staticmethod
     def grade_wins(p0, p1, dear):
         """Берётся ли ступень выше выбранной (grade_odds): шанс p1 больше нуля, против выбранной (шанс p0)
@@ -4113,7 +4281,7 @@ class Desk:
         worn = (self.worn.get(key) or {}).get('item')
         steps = self.core.sure(slot, key, item)[1]
         fams = {f for st in steps if st.get('act') == 'essence' for f in st['rec'].get('fams') or ()}
-        if not fams or worn is None:
+        if worn is None or not (fams or self.core.early_share(item) > EPS):
             return 1.0
         ok = self.cheap_ok(slot, key, worn)[0]
         blue = dict(item, rarity='magic')
@@ -4123,7 +4291,9 @@ class Desk:
             total += sum(m['w'] for m in pool)
             groups = {}
             for m in pool:
-                if fams & set(m.get('fams') or ()):
+                if self.core.early(item, m):
+                    lost += m['w']          # с этой строкой предмет герою не по уровню — и сущность не поможет
+                elif fams & set(m.get('fams') or ()):
                     groups.setdefault((tuple(m.get('fams') or ()), tuple(x[0] for x in m.get('st') or ())), []).append(m)
             for g in groups.values():
                 g.sort(key=lambda m: (m.get('lvl') or 0, ((m.get('st') or [[None, 0]])[0][1] or 0)))
@@ -4278,13 +4448,14 @@ class Desk:
             part = tr('синими сферами лучше не станет')
         return i18n.join(' · ', [tr('не лучше надетого'), part]), part
 
-    def hold_word(self, slot, key, item):
-        """Слово найденного предмета, что не лучше надетого как есть: слово окна без ступени пути (plain_word) и
+    def hold_word(self, slot, key, item, h=None):
+        """Слово найденного предмета, что не лучше надетого как есть: слово окна без ступени пути (plain_word). «Продать» —
+        только из-за уровня героя — «оставить» до уровня (ripe; раньше пути: сферы сейчас на вещь не тратят). Иначе —
         ступень пути (задание 34, шаг 2: path_rung) — «ПОПРОБОВАТЬ P%» полным крафтом. Готового ответа модуля пути
         нет — слово без ступени с отметкой wait (задание счёта — в path_due): окно говорит «СЧИТАЮ», пока путь
         считается (сервер)."""
-        h = self.plain_word(slot, key, item)
-        h = self.path_rung(slot, key, item, h) or h
+        h = h or self.plain_word(slot, key, item)
+        h = self.ripe(slot, key, item, h) or self.path_rung(slot, key, item, h) or h
         if h.get('p') is not None and self.est_item(item):
             h = dict(h, est=True)
         if slot in self.slot_places and h.get('why'):
@@ -4391,6 +4562,12 @@ class Desk:
                 base = self.game.base_of(thing)
                 page = craftplan.page_of(self.cat, base) if base else None
                 c1 = self.transmute_odds(slot, key, item, page, thing.get('ilvl') or self.ilvl) if page else 1.0
+                if c1 < DEAR_FLOOR - EPS and len(self.core.catch_pairs()) < 2:
+                    # ступени, что герою рано, оставили от верного пути меньше порога редкой сферы — как у дешёвого пути
+                    # (grade_odds: low): сейчас сферу не тратят
+                    part = tr('шанс синими сферами %s') % luck_words(c1)
+                    out.update(why=i18n.join(' · ', [tr('не лучше надетого'), part]), part=part)
+                    return out
                 if c1 < 1.0 - EPS:
                     out.update(kind='try', p=c1, white=True,
                                why=tr('сейчас не лучше надетого · синими сферами и сущностью может стать лучше'))
@@ -4443,20 +4620,23 @@ class Desk:
             worn = self._gates[(slot, key, sig)] = self.path_gate(slot, key, item)
         if worn is None:
             return None         # условия 2–3 не выполнены
-        fail = (self.memo_sig(), slot, key, sig)
+        # у меры окна (for_found) первой — подпись самого Desk: по ней сервер знает, живо ли задание
+        fail = ((self._msig[0], slot, key, (sig, self._msig[1])) if self.gauge else (self.memo_sig(), slot, key, sig))
         if fail in self.path_failed:
             return None         # счёт упал — слово без ступени (сервер записал строку в журнал)
         got = known(core, slot, key, item, worn)
         if got is None:
             self.path_due[(slot, key, craftcore.sig(item))] = {'slot': slot, 'key': key, 'item': item, 'bar': worn,
-                                                                 'fail': fail}
+                                                                 'fail': fail, 'gauge': self.gauge}
             return dict(h, wait=True)
         p = got.get('p') or 0.0
         if h['kind'] == 'try' and p <= (h.get('p') or 0.0) + EPS:
             self._beaten[(slot, key, craftcore.sig(item))] = p
             return None         # К2(121), К4(122): путь не больше точного шанса синих сфер (и 0) — их слово целиком
-        if p <= EPS:
-            return None         # раздел 1в: порога на P нет — число видно, решает игрок; P = 0 — «ПРОДАТЬ»
+        if p <= EPS or got.get('first') is None:
+            # раздел 1в: порога на P нет — число видно, решает игрок; P = 0 — «ПРОДАТЬ». Пути без первого шага не советуют:
+            # предмет, что лучше планки как есть, сюда не приходит — его окно назвало «ЛУЧШЕ»
+            return None
         return dict(h, kind='try', p=p, path=got, dear=None, white=False,
                     why=tr('сейчас не лучше надетого · полным крафтом может стать лучше'))
 
@@ -4491,9 +4671,10 @@ class Desk:
     def craft_gate(self, slot):
         """Задание 47: белый предмет под крафт — базы, что стоит в шапке строки «Поиска» слота (у слота с базой по плану
         или защите — slot_base; без названной базы — лучшая по шансу, что «Поиск» выбрал), уровнем выпадения героя
-        (white_of: без качества и гнёзд), когда ему ступень пути возможна без слова и счёта: строка «Поиска» с шансом
-        или «лучше надетого сейчас не найти» (odds, nothing; у «ничего не ищем», «уникальный предмет», «наверняка» —
-        строки нет), условие 2 — раньше «Поиска», условие 3 (path_gate). Раз на Desk (_craft_gates; Desk.slots считает его вместе со строками «Поиска»). Модуль пути без
+        (white_of: без качества и гнёзд). Нужна строка «Поиска» с шансом или «лучше надетого сейчас не найти» (odds, nothing;
+        у «ничего не ищем», «уникальный предмет», «наверняка» — строки нет), и сам он не лучше надетого: о таком окно
+        скажет «НАДЕТЬ». Есть ли строка, решает слово окна о нём (craft_line); видно ли это до счёта — craft_ahead. Раз на
+        Desk (_craft_gates; Desk.slots считает его вместе со строками «Поиска»: под замком — только память). Модуль пути без
         ответа из памяти (сборка до 4) — строки нет. (место, предмет, база) или None."""
         got = self._craft_gates.get(slot, _NONE)
         if got is not _NONE:
@@ -4502,54 +4683,87 @@ class Desk:
         got = None
         key = self.keys.get(slot) if getattr(craftpath, 'known', None) is not None else None
         worn = (self.worn.get(key) or {}).get('item')
-        if (worn is not None and worn.get('rarity') in ('normal', 'magic', 'rare') and not self.nothing_sought(slot)
-                and self.worn_full(slot, key) is not None):
+        if worn is not None and worn.get('rarity') in ('normal', 'magic', 'rare') and not self.nothing_sought(slot):
             f = self.find_of(slot, self.row_of(slot)) or {}
-            best = self._find_best.get(slot)
-            if f.get('state') in ('odds', 'nothing') and best:
-                base = next((b for b in self.sought(self.slot_base(slot)) if b['name'] == best), None) or self.game.base(best)
+            base = self._find_best.get(slot)
+            if f.get('state') in ('odds', 'nothing') and base:
                 white = self.white_of(base)
-                if white is not None and self.path_gate(slot, key, white) is not None:
+                if white is not None and self.charm_slots(worn):
+                    # пояс — с ячейками надетого: меньше «Поиск» не зовёт (строка charms), а окно их считает
+                    white = self.white_of(base, cells=self.charm_slots(worn))
+                if white is not None and self.for_white(slot, key, white).core.versus(slot, key, white, worn) != 'better':
                     got = (key, white, base)
         self._craft_gates[slot] = got
         return got
 
-    def craft_pending(self, slot):
-        """Задание 47: строка «под крафт», пока её счёт не готов — {base, icon, pending: True}, когда ступень пути белой
-        базе шапки «Поиска» возможна (craft_gate); иначе None. Под замком — только память (craft_gate посчитан вместе со
-        строками «Поиска»). Задание 48: и с серой строкой later (with_later), когда она есть."""
+    def craft_ahead(self, slot):
+        """Будет ли у белой базы слота (craft_gate) строка «под крафт» — видно ли это до слова окна (его считает прогрев):
+        ступень пути возможна (path_gate), или хватает шанса самой находки — у дешёвого пути удач не меньше (cheap_ok: и
+        «лучше надетого», и «оставить»), а порог дорогой сферы тот же (grade_odds: low). Не видно — строка придёт вместе со
+        словом. Раз на Desk, вместе с craft_gate."""
+        got = self._craft_ahead.get(slot)
+        if got is None:
+            g, got = self.craft_gate(slot), False
+            if g is not None:
+                key, white, _base = g
+                p = (self.find_of(slot) or {}).get('p') or 0.0
+                drop, dear = self.grade_drops(None, white.get('ilvl') or self.ilvl)
+                floor = DEAR_FLOOR - EPS if len(drop) == 1 and drop[0][0] == dear else 0.0
+                got = p > 0 and p >= floor or (self.worn_full(slot, key) is not None
+                                               and self.for_white(slot, key, white).path_gate(slot, key, white) is not None)
+            self._craft_ahead[slot] = got
+        return got
+
+    def craft_pending(self, slot, stood=False):
+        """Задание 47: строка «под крафт», пока её счёт не готов — {base, icon, pending: True}: видно, что она будет
+        (craft_ahead), или она стояла до смены состояния (stood — App._warm_was): место строки не прыгает. Иначе None. Под
+        замком — только память (craft_gate и craft_ahead посчитаны вместе со строками «Поиска»). Задание 48: и с серой
+        строкой later (with_later), когда она есть."""
         g = self.craft_gate(slot)
-        if g is None:
+        if g is None or not (stood or self.craft_ahead(slot)):
             return None
-        return self.with_later(slot, {'base': self.game.base_name(g[2]), 'icon': self.base_icon(g[2]), 'pending': True})
+        return self.with_later(slot, {'base': self.craft_name(slot, g[2]), 'icon': self.base_icon(g[2]), 'pending': True})
+
+    def take_search(self, other):
+        """«Поиск» и белые базы под крафт, что другой Desk того же состояния (memo_sig одна) уже посчитал: прогрев берёт их
+        у страницы (App._warm_page), второй раз они не считаются."""
+        for name in ('_finds', '_find_best', '_craft_gates', '_craft_ahead', '_craft_laters'):
+            mine = self.__dict__.setdefault(name, {})
+            for slot, x in list(other.__dict__.get(name, {}).items()):
+                mine.setdefault(slot, x)
+
+    def craft_name(self, slot, base):
+        """Название базы строки «под крафт». Чем она отличается от одноимённых, говорит шапка «Поиска»; шапка о другом («лучше
+        надетого сейчас не найти») — говорит само название."""
+        f = self.find_of(slot) or {}
+        name = self.game.base_name(base)
+        return i18n.join(', ', [name, f['own']]) if f.get('own') and f.get('state') == 'nothing' else name
 
     def craft_line(self, slot):
-        """Задание 47: строка «под крафт» слота — когда белому предмету шапки «Поиска» (craft_gate) ступень пути что-то
-        даёт: слово без пути (plain_word — полное, то же, что у окна; раз на Desk) — «продать» или «попробовать» синими
-        сферами ниже 20% (условие 1), шанс пути больше нуля (path_rung). {base, icon, odds, p, first, firstIcons} —
-        готово: число и первое средство — того же слова, что скажет окно (hold_step): ступени пути или, когда путь не
-        больше точного шанса синих сфер (К2(121)), — синих сфер; {base, icon, pending: True} — ответа модуля нет (задание
-        — в path_due: его считает прогрев); None — строки нет. Задание 48: у готовой и у знака счёта — серая строка later
-        (with_later), когда она есть."""
+        """Задание 47: строка «под крафт» слота — то, что окно скажет о найденной белой базе шапки «Поиска» (craft_gate; его
+        слово — hold_word его же мерой: for_white). «ПОПРОБОВАТЬ N%» — {base, icon, odds, p, first, firstIcons}: его число
+        и первое средство (hold_step); «ОСТАВИТЬ» — «наверняка» (p 1.0); {base, icon, pending: True} — ответа модуля пути
+        ещё нет (задание — в path_due: его считает прогрев). Окну нечего советовать («ПРОДАТЬ») или вещь станет полезной
+        только с другого уровня героя (ripe) — None, строки нет. Слово без пути — раз на Desk (_craft_words). Задание 48: у
+        готовой и у знака счёта — серая строка later (with_later), когда она есть."""
         g = self.craft_gate(slot)
         if g is None:
             return None
         key, white, base = g
+        d = self.for_white(slot, key, white)
         h = self._craft_words.get(slot)
         if h is None:
-            h = self._craft_words[slot] = self.plain_word(slot, key, white)
-        r = self.path_rung(slot, key, white, h)
-        if r is None and (slot, key, craftcore.sig(white)) in self._beaten:
-            r = h               # К2(121): путь не больше шанса синих сфер — у окна их слово, у строки — его число
-        if r is None:
-            return None
-        line = {'base': self.game.base_name(base), 'icon': self.base_icon(base)}
-        if r.get('wait'):
+            h = self._craft_words[slot] = d.plain_word(slot, key, white)
+        h = d.hold_word(slot, key, white, h)
+        line = {'base': self.craft_name(slot, base), 'icon': self.base_icon(base)}
+        if h.get('wait'):
             return self.with_later(slot, dict(line, pending=True))
-        t = (self.hold_step(white, r).get('tools') or [{}])[0]
-        return self.with_later(slot, dict(line, odds=estimated(luck_words(r['p']), self.est_item(white)), p=r['p'],
-                                          first=t.get('tool'),
-                                          firstIcons=t.get('icons') or []))
+        if h['kind'] not in ('keep', 'try') or h.get('ripe'):
+            return None
+        t = (d.hold_step(white, h).get('tools') or [{}])[0]
+        sure = h['kind'] == 'keep'
+        return self.with_later(slot, dict(line, odds=tr('наверняка') if sure else try_words(h), p=1.0 if sure else h['p'],
+                                          first=t.get('tool'), firstIcons=t.get('icons') or []))
 
     def with_later(self, slot, line):
         """Задание 48: строка «под крафт» (craft_line, craft_pending) с её серой строкой — полем later (craft_later);
@@ -4642,6 +4856,8 @@ class Desk:
         if core.base_weak(slot, key, item, x, core.bar(slot, key, item)) is not None:
             return None
         w2 = core.sure(slot, key, worn)[0] or worn
+        # случайное свойство Сферы царей — до шага: ступень не по уровню герою (Core.early) отнимает у предмета и удачу шага
+        kept = 1.0 - core.early_share(x) if regal else 1.0
         # К3 ведущей: нераскрытое очернённое свойство — первым шаг раскрытия ядра. Кость уже в предмете: цель без host
         # (надетому та же строка стоила бы своей кости), планка — надетое после его верного шага; шаг бесплатный — порога
         # нет: любой известный шанс больше нуля (Core.reveal_step; строки владык без шанса — не шаг)
@@ -4661,9 +4877,9 @@ class Desk:
             # по pTop
             got = [s for s in steps
                    if s['act'] in ('bone', 'exalt') and not s.get('unknown') and (not s.get('lord') or s.get('certain'))
-                   and not s.get('reveal') and (s.get('p') or 0.0) >= DEAR_FLOOR]
+                   and not s.get('reveal') and (s.get('p') or 0.0) * kept >= DEAR_FLOOR]
             return [q for q in (core.detail(dict(s), slot, key, x) for s in got)
-                    if (q.get('pTop', q.get('p')) or 0.0) >= DEAR_FLOOR]
+                    if (q.get('pTop', q.get('p')) or 0.0) * kept >= DEAR_FLOOR]
         floor = DEAR_FLOOR if light else None
         steps = core.steps(slot, key, x, w2, False, host=w2, floor=floor)
         cands = passed(steps)
@@ -4688,7 +4904,7 @@ class Desk:
                tr('сейчас не лучше надетого · Сферой царей и Сферой возвышения может стать лучше') if regal else
                tr('сейчас не лучше надетого · костью может стать лучше') if bone else
                tr('сейчас не лучше надетого · Сферой возвышения может стать лучше'))
-        return {'p': s.get('pTop', s['p']), 'step': s, 'item': x, 'sure': [] if regal else list(sure or ()), 'regal': regal,
+        return {'p': s.get('pTop', s['p']) * kept, 'step': s, 'item': x, 'sure': [] if regal else list(sure or ()), 'regal': regal,
                 'why': why,
                 'slot': slot, 'key': key}
 
@@ -4762,6 +4978,8 @@ class Desk:
         около K» (K — luck пути, округлённое; меньше 2 — строки нет). [{tool, icons, lines}]"""
         path = h['path']
         s = path.get('first') or {}
+        if not s:
+            return []
         if s.get('cheap'):
             names = s['tool'] if isinstance(s.get('tool'), (list, tuple)) else [s.get('tool')]
             t = dict(self.tool_rows([x for x in names if x][:1])[0], lines=[])
@@ -4884,8 +5102,8 @@ class Desk:
         клеток — из шагов ответа. У «надеть» шагов ответа нет — путь ядра от самого предмета; у «продать», «нельзя» и
         дешёвого пути (синие сферы: шаги стола, не ядра) — ничего."""
         kind = found.get('kind')
-        if kind not in ('wear', 'keep', 'try'):
-            return
+        if kind not in ('wear', 'keep', 'try') or found.get('ripe'):
+            return                      # ripe: вещь не по уровню герою — сейчас с ней ничего не делают
         h = self.hold_word(slot, key, item) if kind in ('keep', 'try') and found.get('step') else None
         if h is not None and h['kind'] == 'try' and not h.get('dear') and not h.get('white'):
             return
@@ -4998,7 +5216,7 @@ class Desk:
                     tools.append({'tool': self.game.name(names[-1]), 'icons': self.icons_of(names[-1:])})
             elif st.get('act') == 'essence':
                 g = st.get('gain') or {}
-                sid = (self.by_build(list(g.get('stats') or ())) or [None])[0]
+                sid = (self.worded_all(self.by_build(list(g.get('stats') or ())), st['rec']) or [None])[0]
                 row = self.step_row({'act': 'essence', 'stat': sid, 'side': st['rec'].get('side'), 'p': 1.0,
                                      'uses': [st['name']], 'mod': st['rec'], 'how': 'crafted', 'sure': True})
                 tools.append({'tool': row['tool'], 'icons': row['icons']})
@@ -5078,7 +5296,7 @@ class Desk:
             h = self.hold_word(slot, key, item)
             if h['kind'] == 'keep':
                 return self.keep_answer('next', i18n.join(' · ', [h['why'], h['by']]) if h.get('by') else h['why'],
-                                        self.keep_rows(slot, key, item, h['got']))
+                                        self.keep_rows(slot, key, item, h['got']) if not h.get('ripe') else [])
             if h['kind'] == 'try':
                 return self.try_answer(item, h)
             return self.sell('no', h['why'])
@@ -5382,7 +5600,11 @@ class Desk:
         key = self.row_key(pick)
         worn = (self.worn.get(key) or {}).get('item')
         is_worn = worn is not None and herostats.signature(worn) == herostats.signature(item)
-        out = {'name': item.get('name'), 'base': item.get('base'), 'rarity': item.get('rarity'), 'ilvl': item.get('ilvl'),
+        d = self.for_found(slot, key, item, pick.get('base'), pick.get('verdict'))
+        if d is not self:
+            return d.table_card(item, [pick], view_rows, found, own)        # мера окна — и у «Верстака» найденного предмета
+        name, base = gamedata.item_words(self.cat, item)
+        out = {'name': name, 'base': base, 'rarity': item.get('rarity'), 'ilvl': item.get('ilvl'),
                'at': item.get('at'), 'slot': slot, 'slotName': self.place_name(slot, key), 'worn': is_worn,
                'icon': gamedata.item_icon(self.cat, item, self.icons), **({'jewel': True} if slot in self.slot_places else {})}
         no = hand.get('state') == 'no'
@@ -5392,6 +5614,7 @@ class Desk:
         # со статом списка — server._jewel_rows), не «пустой слот — лучше»
         many = slot in self.slot_places and pick.get('verdict') in ('better', 'same', 'worse', 'worn')
         verdict = pick['verdict'] if many else 'unknown' if no else 'worn' if is_worn else 'better' if worn is None and not self.gone else (
+            self.core.versus(slot, key, item, worn) if self.gauge else
             (herostats.compare(self.cat, self.at, slot, key, item, self.worn, self.extra, self.ilvl, self.lang,
                                hero=self.hero, limits=self.at.get('limits'), prep=self.prep,
                                **({'gone': list(self.gone)} if self.gone else {})) or {}).get('verdict'))
@@ -5561,7 +5784,7 @@ class Desk:
         столе»."""
         if s['act'] == 'essence':
             g = s['aim'][0][1] if s.get('aim') else {}
-            sid = self.by_build(g.get('stats') or [])[0] if g.get('stats') else None
+            sid = self.worded(self.by_build(g['stats'])[0], s.get('rec')) if g.get('stats') else None
             return craftplan._aim(self.game, {'mod': s.get('rec'), 'stat': sid})
         if s['act'] == 'transmute':
             return tr('синий предмет')
@@ -6224,8 +6447,10 @@ class Desk:
         f = self.find_of(slot, row)
         if not f:
             return None
+        # одноимённая база отвечает иначе — за названием то, чем эта отличается
+        base = i18n.join(' · ', [f['base'], f['own']]) if f.get('own') else f.get('base')
         if f.get('state') == 'sure':
-            return {'label': tr('искать'), 'text': i18n.join(' · ', [x for x in (f.get('base'), tr('любой предмет этой базы')) if x]),
+            return {'label': tr('искать'), 'text': i18n.join(' · ', [x for x in (base, tr('любой предмет этой базы')) if x]),
                     'odds': tr('наверняка')}
         if f.get('state') != 'odds':
             return None
@@ -6234,7 +6459,6 @@ class Desk:
         conds = [x for x in lines if x['kind'] in ('cond', 'pair', 'rest')]
         first = next((x for x in conds if x['kind'] in ('cond', 'pair')), None)
         what = (first['text'] if first['kind'] == 'cond' else tr('%s и %s') % (first['a'], first['b'])) if first else None
-        base = f.get('base')
         if head is None or not (base or what):
             return None
         # К1(33): каждое число строки — на странице «Поиск» рядом с теми же словами

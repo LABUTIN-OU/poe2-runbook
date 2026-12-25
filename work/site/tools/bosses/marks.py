@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Красные метки «нельзя заблокировать» у умений боссов: файлы установленной игры → таблица, которую читает calc.py.
+"""Красные метки «нельзя заблокировать» у умений боссов и их невидимые помощники: файлы установленной игры → две таблицы,
+которые читает calc.py.
 
-    python -X utf8 work/site/tools/bosses/marks.py <проект> [--version В] [--out <файл>] [--other-client]
+    python -X utf8 work/site/tools/bosses/marks.py <проект> [--version В] [--out <папка>] [--other-client]
 
 Справка игры (KeywordPopups, «Block»): «Some Skills used by Bosses cannot be blocked. These are indicated by a red glow
 and audio cue during the windup of the Skill». Свечение и звук включает событие анимации с файлом из папки MARKER
@@ -15,9 +16,15 @@ and audio cue during the windup of the Skill». Свечение и звук в�
 обещает и не отрицает уклонение и блок.
 Имён умений здесь нет: у новой версии игры список получается заново из её файлов.
 
+Помощники. Умение вида move_daemon само не бьёт: оно выпускает невидимого помощника, и урон наносит его умение. Кого оно
+выпускает, говорит таблица MoveDaemon, а её ключ — первый столбец, без имени в схеме: в work/dat его нет, он читается из
+файла клиента. Рядом — чего тело босса сыграть не может: умения, действия которых нет в его файле .act (доказательство
+для приёмов, которых в игре больше нет, — ручной слой, gone).
+
 Нужны таблицы клиента work/dat/<В>/ (их читает work/dat/tools/steam_tables.py) и та же установка игры, из которой они
 взяты; другая — стоп (--other-client — поправка игры, в которой таблицы те же: HOTFIX.txt папки таблиц). Ничего не
-качает. Пишет work/bestiary/gamedata/<В>/UnblockableMarks.json.gz (--out — проба). Правила — RULES.md, «Красная метка»."""
+качает. Пишет в work/bestiary/gamedata/<В>/ UnblockableMarks.json.gz и Helpers.json.gz (--out — проба: в эту папку).
+Правила — RULES.md, «Красная метка» и «Удары невидимых помощников»."""
 import gzip
 import json
 import re
@@ -29,10 +36,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import calc  # noqa: E402  (список боссов и вид удара — те же, что у расчёта)
 from biomes import read_source  # noqa: E402
-from gamedata import MARKS, Tables, gamedata_dir  # noqa: E402
+from gamedata import HELPERS, MARKS, Tables, gamedata_dir  # noqa: E402
 
 MARKER = 'metadata/effects/spells/unblockable_marker/'     # папка метки: свечение со звуком и одно свечение
 TRIGGERS = 'data/balance/geometrytrigger.datc64'           # запуски: какое умение пускает умение вида geometry_trigger
+DAEMONS = 'data/balance/movedaemon.datc64'                 # какого помощника выпускает умение вида move_daemon
 NO_PARENT = {'metadata/parent', 'metadata/fmtparent', 'nothing'}      # корни .ao: своих событий у них нет
 # рывок (calc.CHARGE_KINDS) играет три действия подряд
 CHARGE = ('ChargeStart', 'Charge', 'ChargeEnd')
@@ -225,18 +233,27 @@ def collect(client, monsters, skills):
     return out, seen, sorted(set(held), key=str)
 
 
-def launch_table(raw, seen):
-    """{номер запуска: строка GrantedEffects, которую он пускает}. Номер — первый столбец файла, он же SkillID умения вида
-    geometry_trigger (в схеме столбец без имени, в work/dat его нет); второй — сама ссылка. Она есть и в work/dat (seen):
-    столбец файла сверяется с ней, не сошёлся — файл устроен иначе, стоп."""
+def launch_table(raw, seen, at=4, path=TRIGGERS):
+    """{номер запуска: строка таблицы, на которую он ссылается}: у geometry_trigger — GrantedEffects, что он пускает, у
+    move_daemon — MonsterVarieties, кого он выпускает. Номер — первый столбец файла, он же SkillID умения-запуска (в схеме
+    столбец без имени, в work/dat его нет); ссылка — с байта at. Она есть и в work/dat (seen): столбец файла сверяется с
+    ней, не сошёлся — файл устроен иначе, стоп."""
     count = int.from_bytes(raw[:4], 'little')
     width = (raw.index(b'\xbb' * 8) - 4) // max(count, 1)
     rows = [raw[4 + i * width:4 + (i + 1) * width] for i in range(count)]
     numbers = [int.from_bytes(r[:4], 'little') for r in rows]
-    refs = [None if r[4:12] == b'\xfe' * 8 else int.from_bytes(r[4:12], 'little') for r in rows]
+    refs = [None if r[at:at + 8] == b'\xfe' * 8 else int.from_bytes(r[at:at + 8], 'little') for r in rows]
     if refs != seen or len(set(numbers)) != count:
-        raise SystemExit('%s устроен не так, как раньше: кто кого пускает, не прочесть — стоп' % TRIGGERS)
+        raise SystemExit('%s устроен не так, как раньше: кто кого пускает, не прочесть — стоп' % path)
     return {n: r for n, r in zip(numbers, refs) if r is not None}
+
+
+def unplayed(client, monsters, skills):
+    """{монстр: {умение: его действие}} — действия, которых нет в файле действий монстра: сыграть их его тело не может.
+    Само по себе это ещё не «приёма нет»: приём может играть другое тело босса (волк графа Жеонора) или пускать событие
+    чужой анимации («Буря костей» Азинии)."""
+    return {mid: {sid: action for sid, _kind, action in skills(mid) if action and action not in client.acts(act)}
+            for mid, (act, _body) in monsters.items()}
 
 
 def by_launch(found, seen, launch):
@@ -339,17 +356,25 @@ def main(argv):
         raise SystemExit('игра на диске не та, из которой взяты таблицы %s (%s): сначала steam_tables.py; таблицы в ней '
                          'те же — ключ --other-client' % (folder, other))
     sizes = read_source(folder)[0]
-    varieties = {r['Id']: r for r in client_table(folder, sizes, 'MonsterVarieties')}
+    beings = client_table(folder, sizes, 'MonsterVarieties')
+    varieties = {r['Id']: r for r in beings}
     actions = [r['Id'] for r in client_table(folder, sizes, 'Animation')]
     granted = client_table(folder, sizes, 'GrantedEffects')
     action_of = {r['Id']: actions[r['Animation']] if r['Animation'] is not None else None for r in granted}
     launched = launch_table(files.get(TRIGGERS), [r['GrantedEffect'] for r in client_table(folder, sizes, 'GeometryTrigger')])
     starts = {r['Id']: granted[launched[r['SkillID']]]['Id'] for r in granted if r['SkillID'] in launched}
+    kinds = [r['Id'] for r in client_table(folder, sizes, 'ActiveSkills')]
+    sent = launch_table(files.get(DAEMONS), [r['MonsterVarietiesKeys'] for r in client_table(folder, sizes, 'MoveDaemon')],
+                        24, DAEMONS)
+    helpers = {r['Id']: beings[sent[r['SkillID']]]['Id'] for r in granted if r['ActiveSkill'] is not None
+               and kinds[r['ActiveSkill']] == 'move_daemon' and r['SkillID'] in sent}
 
     T = Tables(version, root)
     manual = json.loads((root / 'work' / 'site' / 'src' / 'bosses' / 'manual.json').read_text(encoding='utf-8'))
-    ids = dict.fromkeys(mid for row in calc.boss_list(T, manual, calc.program_languages(root), root)
-                        for mid in row['ids'] if T.variety(mid))
+    bosses = dict.fromkeys(mid for row in calc.boss_list(T, manual, calc.program_languages(root), root)
+                           for mid in row['ids'] if T.variety(mid))
+    # помощник, которого ставит сцена боя, бьёт из своего тела: метка бывает и на нём
+    ids = {**bosses, **dict.fromkeys(s['who'] for s in manual.get('scene') or () if T.variety(s['who']))}
     monsters = {}
     for mid in ids:
         v = varieties[mid]
@@ -370,11 +395,15 @@ def main(argv):
 
     body = {'game': version, 'client': files.stamp(), 'marker': MARKER, 'monsters': found,
             'marks': red, 'seen': {mid: sorted(sids) for mid, sids in seen.items()}, 'clean': empty}
-    out = Path(argv[argv.index('--out') + 1]).resolve() if '--out' in argv else gamedata_dir(root, version) / MARKS
-    raw = json.dumps(body, ensure_ascii=False, separators=(',', ':'), sort_keys=True).encode('utf-8')
-    with open(out, 'wb') as fh:
-        with gzip.GzipFile(filename=MARKS[:-3], mode='wb', fileobj=fh, mtime=0, compresslevel=9) as gz:
-            gz.write(raw)
+    aids = {'game': version, 'client': files.stamp(), 'helpers': helpers,
+            'unplayed': unplayed(client, {mid: monsters[mid] for mid in bosses}, skills.get)}
+    out = Path(argv[argv.index('--out') + 1]).resolve() if '--out' in argv else gamedata_dir(root, version)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, data in ((MARKS, body), (HELPERS, aids)):
+        raw = json.dumps(data, ensure_ascii=False, separators=(',', ':'), sort_keys=True).encode('utf-8')
+        with open(out / name, 'wb') as fh:
+            with gzip.GzipFile(filename=name[:-3], mode='wb', fileobj=fh, mtime=0, compresslevel=9) as gz:
+                gz.write(raw)
 
     # отчёт: только то, от чего зависит обещание «блок» (вид — удар вблизи или снаряд, без других фактов)
     strike = {(mid, x['id']) for mid in ids for x in effects[mid]
@@ -404,7 +433,11 @@ def main(argv):
              and not actions_of(client.acts(monsters[mid][0]), kind, action)]
     print('снаряды и удары вблизи, у которых нет ни своей анимации, ни записи о запуске: %d; из них у босса есть анимации с '
           'меткой — проверить не по чему: %d' % (len(alone), sum(bool(red[mid]) for mid in alone)))
-    print('таблица: %s' % out)
+    ours = [x['id'] for mid in bosses for x in effects[mid] if x['skill'] == 'move_daemon']
+    print('невидимые помощники: умений, которые их выпускают, — %d (у боссов раздела %d, без строки в таблице игры %d); '
+          'умений, действия которых у босса нет, — %d' % (len(helpers), len(ours), sum(e not in helpers for e in ours),
+                                                          sum(map(len, aids['unplayed'].values()))))
+    print('таблицы: %s, %s' % (out / MARKS, out / HELPERS))
     return 0
 
 

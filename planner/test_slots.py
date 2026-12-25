@@ -98,8 +98,8 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(bad(0, id='Оружие'), ['слот: id — латинские буквы, цифры, дефис',
                                                'слот «Оружие» не убрать: в нём есть цели (2), первая — «Гремящий скипетр (Rattling Sceptre)»; сначала уберите их'])
         self.assertEqual(bad(1, id='weapon'), ['слот «weapon»: такой id уже есть'])
-        self.assertEqual(bad(0, name=' '), ['слот «weapon»: нужно название'])
-        self.assertEqual(bad(0, name='х' * 61), ['слот «%s»: название — текст не длиннее 60 знаков' % ('х' * 61), 'слот «weapon»: нужно название'])
+        self.assertEqual(bad(0, name=' '), ['слот «Оружие»: нужно название'])                    # прежним названием, а не кодом
+        self.assertEqual(bad(0, name='х' * 61), ['слот «%s»: название — текст не длиннее 60 знаков' % ('х' * 61), 'слот «%s»: нужно название' % ('х' * 61)])
         self.assertEqual(bad(0, classes=[]), ['слот «Оружие»: классы предметов — список без повторов, хотя бы один класс'])
         self.assertEqual(bad(0, classes=['Sceptre', 'Sceptre']), ['слот «Оружие»: классы предметов — список без повторов, хотя бы один класс'])
         self.assertEqual(bad(0, classes=['Sceptre', 'Wand']), ['слот «Оружие»: класса предметов «Wand» нет в данных игры'])

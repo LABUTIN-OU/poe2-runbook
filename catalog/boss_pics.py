@@ -32,8 +32,10 @@
 2. Поза — стойка в бою: Idle общего блока файла действий разновидности (ACTFiles; блоки stance — стойки до боя и
    особые), у держимых вещей — их анимация из той же строки (subanim), добавочный слой строки (append_anim) — поверх
    (у Дориани стойка — неподвижная заготовка, позу даёт слой). Нет такой анимации у скелета — по названию. Навесная
-   вещь с костями тела (attachment_bones: браслеты, юбки) встаёт по позе тела, а не по своей анимации.
-3. Над землёй: что модель держит под землёй (z игры > 0), не рисуется — как и в игре (черви, выходящие из земли).
+   вещь с костями тела (attachment_bones: браслеты, юбки) встаёт по позе тела, а не по своей анимации; вещь, что крепится
+   группой костей (attachment_groups: плащ Медведя, полы Олрота), — тоже, а ткань её ложится на тело.
+3. Над землёй: что модель держит под землёй (z игры > 0), не рисуется — как и в игре (черви, выходящие из земли). Вся под
+   землёй — следующая стойка той же строки Idle (Ануб, пиньята: закопан, потом на земле).
    Вещь в руках (оружие: навешено на кость оружия или само так названо, или оружие разновидности) раздувает кадр так,
    что тело без неё меньше двух третей его стороны (посох ведьм-болотниц в два их роста) — кадр строится по телу, вещь
    уходит за край. Части сетки берут материал, который им назначает .ao (Сульфирокс — сернистый, не как Магманор).
@@ -252,10 +254,45 @@ def act_idle(text):
     return idle, subs, add.group(1) if add else None
 
 
+def act_idles(text):
+    """Все стойки строки Idle общего блока по порядку: у кого их несколько, какая сейчас — решает состояние (Ануб: под
+    землёй, на земле, на хвосте)."""
+    m = re.search(r'(?<![\w@])Idle\s*=\s*"([^"]*)"', act_block(text)[0])
+    return [x for x in (y.strip() for y in m.group(1).split(',')) if x and not x.startswith('@')] if m else []
+
+
 # ---------- модель разновидности
 
+def above(parts, ground=GROUND):
+    """Есть ли у модели над землёй хоть что-то: то, что целиком ниже, снимок не рисует."""
+    return any((p['pos'][:, 2][p['faces']] <= ground).any() for p in parts)
+
+
 def assemble(files, tables, variety, log=None):
-    """Части разновидности в позе стойки: (части, reader — с заметками о пропущенном, анимация, держимые вещи)."""
+    """Части разновидности в позе стойки: (части, reader — с заметками о пропущенном, анимация, держимые вещи). В первой
+    стойке босс весь под землёй — берётся следующая из той же строки (у Ануба первая — закопан)."""
+    first = None
+    for idle in [None] + _idles(files, variety)[1:]:
+        got = _assemble(files, tables, variety, log, idle)
+        first = first or got
+        if above(got[0]):
+            return got
+    return first
+
+
+def _idles(files, variety):
+    for act in variety.get('ACTFiles') or []:
+        try:
+            got = act_idles(files.text(act))
+        except KeyError:
+            continue
+        if got:
+            return got
+    return []
+
+
+def _assemble(files, tables, variety, log, stand):
+    """То же в одной стойке: stand — её имя, None — первая из файла действий."""
     reader = boss_model.Reader(files, log)
     ao = (variety.get('AOFiles') or [None])[0]
     if not ao:
@@ -277,6 +314,7 @@ def assemble(files, tables, variety, log=None):
             continue
         if idle:
             break
+    idle = stand or idle
     reader.subs, reader.append = subs, add
     # части, которые .ao прячет, а сценарий монстра где-то показывает (у призрака Лакланна — все с началом боя), рисуются
     reader.shows = reader.script_shows([x for x in [variety.get('BaseMonsterTypeIndex') or variety.get('Id')]
@@ -543,6 +581,11 @@ def unique_notes(notes):
     return out
 
 
+# картинки, которых набор не ставит, хотя модель собирается: {Id разновидности: почему}
+HELD_BACK = {'Metadata/Monsters/LeagueIncursionNew/AtziriBossPhaseOne':
+             'модель почти без одежды: на открытый сайт — только по слову автора'}
+
+
 def shoot(vid, files, tables, folder, blender=BLENDER, light=LIGHT, log=None):
     """Снимок одной разновидности: {id, ok, why, ao, idle, lum, seconds, parts, cut, notes, pic — картинка 512 или
     None}. Тёмный снимок у модели, чьё свечение можно нарисовать, — второй снимок со свечением."""
@@ -551,6 +594,8 @@ def shoot(vid, files, tables, folder, blender=BLENDER, light=LIGHT, log=None):
     v = tables.mv[vid]
     row = {'id': vid, 'ok': False, 'why': '', 'ao': (v.get('AOFiles') or [None])[0], 'pic': None}
     try:
+        if vid in HELD_BACK:
+            raise boss_model.Refused(HELD_BACK[vid])
         parts, reader, idle, hand = assemble(files, tables, v, log)
         row.update(idle=idle, held=[o for _b, o in hand], parts=len(parts))
         body = body_frame(parts)

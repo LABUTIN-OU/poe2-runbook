@@ -45,6 +45,7 @@ import coins  # noqa: E402
 import core  # noqa: E402
 import craftdesk  # noqa: E402
 import flaskplaces  # noqa: E402
+import faults  # noqa: E402
 import filtereval  # noqa: E402
 import gamedata  # noqa: E402
 import gamepaths  # noqa: E402
@@ -347,6 +348,15 @@ COPY_HOLD = 15.0
 # задание 47: задание пути без копии (прогрев строк «под крафт») молчит столько секунд после новой копии — её лёгкий и
 # тяжёлый шаг окна идут без него
 PATH_QUIET = 1.0
+# строки «под крафт» уже у страницы: столько секунд подряд никто ничего не просит — прогрев отдаёт долг уборки мусора
+WARM_CALM = 1.0
+
+
+class PathYield(Exception):
+    """Прогрев строк «под крафт» прерван посреди счёта: поток пути нужен заданию с копией, или подпись памяти сменилась
+    (App._warm_line)."""
+
+
 # копия у игры по F2 дольше стольких секунд, команда ввода ждала общий замок или держала его дольше — строка в журнал
 # программы: где ждали и кто держал замок (Commands, lock_holder)
 SLOW_STEP = 0.5
@@ -428,6 +438,8 @@ class App:
         self.catalog = self.base_catalog
         # подписи копии предмета на всех языках клиента — из таблицы строк игры в каталоге
         itemcopy.use_catalog(self.base_catalog)
+        # чем игра называет вещи слотов: словарь собран до первого вопроса редактора (item_readings идёт без замка)
+        gamedata.item_reading(self.base_catalog, '')
         # Зоны с собственным уровнем (узлы механик, арены боссов): этап карт они не открывают
         self.own_level = gamedata.own_level(self.catalog)
         # Зоны внутри другой боевой зоны (Глубины бездны, Руины ваал): заход в них — часть зоны, откуда вошли (core.with_host)
@@ -518,12 +530,18 @@ class App:
         self._path_failed = set()
         self._path_ms = {}
         self._path_desk = None
+        # Desk прошлых состояний, не больше двух — окон и счёта пути: их памяти отпускает прогрев (_warm_drop)
+        self._spent = []
         # задание 47: прогрев строк «под крафт» — (подпись памяти, язык) -> {слот: строка или None}; толчок только
         # «Крафту» — свой счётчик (craft_version: поток «Крафта» будит и он, поток «Игры» — нет); warm — прогрев включён
         # (prepare: программа; App тестов — выключен, пока тест его не включит)
         self._warm = {}
         self.craft_version = 0
         self.warm = False
+        # у каких слотов строка «под крафт» стояла до смены подписи: язык -> слоты (_craft_lines: место не прыгает); сколько
+        # счётов страницы «Крафт» идёт (craft_json) — прогрев их ждёт (_warm_page)
+        self._warm_was = {}
+        self._craft_counts = 0
         # опасность боссов (bossdanger.py): посчитанное по признаку того, от чего оно зависит (числа героя, уровень боя,
         # надетое) — состояние меняется на каждую строку лога, а числа героя и удары — редко
         self._bz_mem = {}
@@ -632,7 +650,7 @@ class App:
         self._fcache_key = None
         self._fcache = None
         self._fnames = (False, {})    # фильтры игры с названиями: (отметка фильтров, {id: {name, inGame}}); False — ещё не читали
-        self.parser = core.LogParser()
+        self.parser = core.LogParser(free=self.asc_free())
         self.run = core.Run()
         # Все забеги из лога по порядку (id -> Run); текущий — self.run. Забег начинает новый герой,
         # а вернуться к прежнему герою можно только словом игрока: в логе нет имени вошедшего.
@@ -660,6 +678,7 @@ class App:
         self.load_run_plans()
         self.log_ok = False
         self.loop_error = None   # что сломалось в цикле чтения: пока он падает, «лог читается» было бы неправдой
+        self._loop_fault = None  # само исключение словами Python: пока оно то же, журнал и страница о нём уже знают
         self.last_log_ts = None
         self.game_tag = None     # версия игры у игрока, как её называет лог при каждом запуске игры («0.5.5h»)
         self._pos = 0
@@ -754,13 +773,18 @@ class App:
         try:
             stamp = self._plan_stamp()
         except OSError:
-            changed = self.plan_error is None
-            self.plan_error = tr('Файл плана не найден: %s') % self.plan_path
-            return changed
+            # plans/<id>/plan.json: в полном пути стоит имя пользователя
+            return self._plan_away(tr('Файл плана не найден: %s') % i18n.Raw('/'.join(self.plan_path.parts[-3:])))
         if stamp == self._plan_mtime:
             return False
+        busy = self._plan_print()[1]
+        if busy is not None:
+            said = tr('План не прочитан, показан прежний: %s') % faults.why(busy, None)
+            if said != self.plan_error:
+                faults.why(busy, 'plan %s' % self.plan_path)        # в журнал — один раз, а не каждые полсекунды
+            return self._plan_away(said)
         try:
-            raw = json.loads(self.plan_path.read_text(encoding='utf-8-sig'))
+            raw = planfiles.read(self.plan_path, tr('плана'), self.plan_path.name)
             notes = []
             # узлы исключений рук (hand_nodes) — в каталог: по ним места игры видят, когда вторая рука по плану свободна
             # (places.free_hand), так же, как проверка билда
@@ -803,6 +827,8 @@ class App:
             raw = gamedata.titles_now(self.base_catalog, raw)
             # узлы деревьев, которых в этой версии игры больше нет, — узлами, что их заменили
             raw = oldnodes.upgrade(self.base_catalog, raw, self.tree_geo)
+            # узлы, которых герой не возьмёт (в игре их нет, или они другого восхождения), — дальше план идёт без них
+            raw = oldnodes.real(raw, self.tree_geo)
             # свои статы билда и свойства игры, на которые план ссылается, встают в таблицу статов каталога — до проверки
             # плана: этапы и цели на них ссылаются
             cat, more = gamedata.with_stats(self.base_catalog, raw.get('statDefs') if isinstance(raw, dict) else None,
@@ -840,11 +866,8 @@ class App:
                           if stats and k != logtext.POINTS and k not in stats})
             if odd:
                 self.plan_problems.append(tr('Наград с такими кодами нет в данных игры: %s') % ', '.join(odd))
-        except (ValueError, OSError) as e:
-            self.plan_error = tr('План не прочитан, показан прежний: %s') % e
         except Exception as e:   # noqa: BLE001 — план не того вида, что ждёт программа: страница живёт, о плане сказано
-            self.plan_error = tr('План не прочитан, показан прежний: %s') % type(e).__name__
-            i18n.say('plan %s: %r' % (self.plan_path, e), flush=True)
+            self.plan_error = tr('План не прочитан, показан прежний: %s') % faults.why(e, 'plan %s' % self.plan_path)
         if self.plan_error is None and self._stages_up is not None:
             self.write_upgraded()
         # отметка времени — уже с учётом частей, названных в только что прочитанном оглавлении
@@ -853,6 +876,12 @@ class App:
         except OSError:
             self._plan_mtime = None
         return True
+
+    def _plan_away(self, said):
+        """Файлов плана не прочесть: их нет, или их держит другая программа. Вернутся — план прочтётся, даже если вернулись
+        прежними. said — что сказать; True — страница этого ещё не знает."""
+        fresh, self.plan_error, self._plan_mtime = said != self.plan_error, said, None
+        return fresh
 
     # --- библиотека планов --------------------------------------------------
 
@@ -1055,7 +1084,7 @@ class App:
         try:
             pid = planlib.copy(self.plans_dir, src, title)
         except (OSError, ValueError) as e:
-            return None, [tr('копия не сделана: %s') % e]
+            return None, [tr('копия не сделана: %s') % faults.why(e, 'plan %s: not copied' % src)]
         self._bump()
         return pid, []
 
@@ -1070,12 +1099,14 @@ class App:
         if not (req.get('file') is None or isinstance(req.get('file'), str)) or not (
                 req.get('replace') in (None, '', False) or isinstance(req.get('replace'), str)):
             return {'ok': False, 'problems': [tr('план не добавлен: %s') % tr('это не файл плана')]}
+        pid = kept = None
         try:
             planlib.parse_bundle(data)
             if req.get('replace'):
                 pid = str(req['replace'])
                 if planlib.manifest_path(self.plans_dir, pid) is None:
                     raise ValueError(tr('плана «%s» нет') % '?')
+                kept = planlib.files(self.plans_dir, pid)
                 planlib.replace(self.plans_dir, pid, data, req.get('file'), backup_dir=self.backup_dir / 'plans' / pid)
                 fresh = False
             else:
@@ -1090,18 +1121,34 @@ class App:
                 pid = planlib.add(self.plans_dir, data, req.get('file'), uid=uid)
                 fresh = True
         except (OSError, ValueError, TypeError) as e:
-            return {'ok': False, 'problems': [tr('план не добавлен: %s') % e]}
+            back = self._plan_back(pid, kept)       # сначала прежний план на место, потом слова
+            return {'ok': False, 'problems': [tr('план не добавлен: %s') % faults.why(e, 'plan not added')] + back}
         book = self.book_for(pid)
         if book is None or book.error:
             why = book.error if book is not None else tr('план не читается')
             if fresh:
                 shutil.rmtree(self.plans_dir / pid, ignore_errors=True)
                 self.books.pop(pid, None)
-            return {'ok': False, 'problems': [tr('план не добавлен: %s') % why]}
+            return {'ok': False, 'problems': [tr('план не добавлен: %s') % why] + self._plan_back(pid, kept)}
         if book is self.active:
             self.load_plan()
         self._bump()
         return {'ok': True, 'plan': pid, 'title': book.plan.get('title') or pid}
+
+    def _plan_back(self, pid, kept):
+        """Новая версия плана pid не встала или не читается — прежняя на место, байт в байт (kept — planlib.files до установки;
+        None — плана до неё не было). -> замечания: пусто — прежняя на месте; диск её не пустил — почему и где её копия (их
+        делает planlib.replace)."""
+        if kept is None:
+            return []
+        try:
+            planlib.put_back(kept)
+        except OSError as e:
+            i18n.say('plan %s: the previous version was not put back (%r)' % (pid, e), flush=True)
+            return [tr('прежнюю версию плана вернуть не удалось: {0}. Её копия — в папке backup/plans/{1}').format(faults.why(e, None), pid)]
+        finally:
+            self.book_for(pid)
+        return []
 
     def remove_plan(self, pid):
         """Убирает план из библиотеки (папка — в backup/removed). Нельзя убрать последний план и план, по которому
@@ -1121,7 +1168,7 @@ class App:
         try:
             planlib.remove(self.plans_dir, pid, self.backup_dir / 'removed')
         except (OSError, ValueError) as e:
-            return False, [tr('план не убран: %s') % e]
+            return False, [tr('план не убран: %s') % faults.why(e, 'plan %s: not removed' % pid)]
         self.books.pop(pid, None)
         if self.active.id == pid:
             # убран выбранный план (его герой погиб или его нет): выбран план, который теперь числится за героем
@@ -1148,7 +1195,7 @@ class App:
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
             os.replace(tmp, path)
         except (OSError, ValueError) as e:
-            return {'ok': False, 'problems': [tr('файл плана не записан: %s') % e]}
+            return {'ok': False, 'problems': [tr('файл плана не записан: %s') % faults.why(e, 'plan %s: its file not written' % pid)]}
         return {'ok': True, 'path': i18n.Raw(str(path))}
 
     # --- каталог одобренных планов (plancat.py) --------------------------------
@@ -1201,7 +1248,7 @@ class App:
                 planlib.set_catalog(self.plans_dir, p['id'], self.plancat_record(e))
                 done = True
             except (OSError, ValueError) as x:
-                i18n.say('plan catalogue: %s not marked: %s' % (p['id'], x), flush=True)
+                i18n.say('plan catalogue: %s not marked: %s' % (p['id'], i18n.logged(x)), flush=True)
         return done
 
     def net_allowed(self):
@@ -1323,31 +1370,26 @@ class App:
                 state = self.plancat_state(e, p)[0]         # пока файл качался, библиотека могла измениться
                 if state not in ('new', 'update'):
                     return no(self.PLANCAT_NO[state])
-                record, old = self.plancat_record(e), None
+                record, pid, old = self.plancat_record(e), None, None
                 try:
                     if p is None:
                         pid = planlib.add(self.plans_dir, data, '', uid=uid, extra={'catalog': record})
                     else:
                         pid = p['id']
-                        rec = next(r for r in planlib.scan(self.plans_dir) if r['id'] == pid)
-                        old = (planlib.bundle(self.plans_dir, pid),
-                               {k: rec['manifest'][k] for k in ('received', 'catalog') if k in rec['manifest']})
+                        old = planlib.files(self.plans_dir, pid)
                         planlib.replace(self.plans_dir, pid, data, '', backup_dir=self.backup_dir / 'plans' / pid,
                                         extra={'catalog': record})
-                except (OSError, ValueError, TypeError, StopIteration) as x:
-                    return no(tr('план не поставлен: %s') % x)
+                except (OSError, ValueError, TypeError) as x:
+                    back = self._plan_back(pid, old)
+                    return {'ok': False, 'problems': [tr('план не поставлен: %s') % faults.why(x, 'plan %s: not set' % uid)] + back}
                 book = self.book_for(pid)
                 if book is None or book.error:
                     why = book.error if book is not None else tr('план не читается')
                     if old is None:
                         shutil.rmtree(self.plans_dir / pid, ignore_errors=True)
                         self.books.pop(pid, None)
-                    else:
-                        # новая версия не читается — прежняя на место, как была (та же запись каталога)
-                        planlib.replace(self.plans_dir, pid, old[0], '', backup_dir=self.backup_dir / 'plans' / pid,
-                                        extra=old[1])
-                        self.book_for(pid)
-                    return no(tr('план не поставлен: %s') % why)
+                    # новая версия не читается — прежняя на место, как была (и та же запись каталога)
+                    return {'ok': False, 'problems': [tr('план не поставлен: %s') % why] + self._plan_back(pid, old)}
                 if book is self.active:
                     self.load_plan()
                     if self.run.id in self.runs:
@@ -1384,10 +1426,16 @@ class App:
                 geo = treeplan.load_geo(path)
                 if kind == 'atlas':
                     geo['opts'] = self.atlas_options()
+                if kind == 'tree':
+                    geo['loose'] = (jewels.loose(self.base_catalog) or {}).get('radius')
                 self._geo[kind] = (mtime, geo)
         except (OSError, ValueError, KeyError, IndexError):
             self._geo.pop(kind, None)
         return self._geo.get(kind, (None, None))[1]
+
+    def asc_free(self):
+        """Узлы восхождения, которые очка не стоят (данные дерева): разбор лога не принимает их за новое восхождение."""
+        return (self.tree_geo('ascendancy') or {}).get('free') or ()
 
     def atlas_options(self):
         """Сколько вариантов у каждого узла атласа с выбором: {id узла: число} — из текстов узлов
@@ -1470,19 +1518,7 @@ class App:
     def hand_names(self, nodes):
         """Как назвать исключение рук в словах «нужен узел «…»»: {id: «Русское (English)»} — по первому узлу, который его
         даёт (русское — таблицы игры, английское — данные дерева)."""
-        geo = self.tree_geo('tree') or {}
-        en = dict(geo.get('en') or {}, **(geo.get('faces') or {}))
-        pack = gamedata.names_pack(self.catalog, i18n.SOURCE) or {}
-        ru = pack.get('nodes') or {}
-        back = {v: k for k, v in (pack.get('names') or {}).items()}
-        swap = self.hero_face()         # узел, который у класса героя другой, — названием своей замены
-        out = {}
-        for eid, ids in nodes.items():
-            first = swap.get(ids[0], ids[0]) if ids else None
-            loc = ru.get(first) if ids else None
-            eng = (en.get(first) or back.get(loc)) if ids else None
-            out[eid] = '%s (%s)' % (loc, eng) if loc and eng and loc != eng else (loc or eng or eid)
-        return out
+        return hands.node_words(self.catalog, self.tree_geo('tree'), nodes, self.hero_face())
 
     def hand_fit(self, v, item, rules):
         """Правило рук для строк копии (itemcopy.compare, fit): слот -> {state, why, line, gone — слот, чей предмет
@@ -1571,13 +1607,13 @@ class App:
         """То, что у героя не с надетого, для модели стата (heromodel.context): взятые узлы дерева и Восхождения (и
         узлов с надетых предметов — зачарование амулета), их числа, награды из лога, уровень героя, его атрибуты
         (wearcheck) и из чего они (attr_parts: сумма числом и повышение), штраф сопротивлений за акты и статы, которые
-        взятое дерево обнуляет («Maximum Life is 1»)."""
+        взятое дерево обнуляет («Maximum Life is 1») или не берёт с надетого («Cannot gain Spirit from Equipment»)."""
         nodes = self.hero_nodes(v, events)
-        void = herostats.version_voids(herostats.void_rules(self.catalog), {'nodes': [{'id': n} for n in nodes]},
-                                       self.tree_lines())
+        void, no_gear = (herostats.version_voids(rules(self.catalog), {'nodes': [{'id': n} for n in nodes]}, self.tree_lines())
+                         for rules in (herostats.void_rules, herostats.no_gear_rules))
         return heromodel.context(self.catalog, self.tree_values(), nodes, events, (v.get('hero') or {}).get('level'),
                                  attrs, herostats.res_penalty(events), voided=void, given=v.get('gainedHand'),
-                                 attr_parts=attr_parts)
+                                 attr_parts=attr_parts, not_from_gear=no_gear)
 
     def gem_levels(self):
         """Уровни камней умений, которые программа знает по забегу: {id умения: уровень} — самая высокая ступень «уровень
@@ -1607,7 +1643,7 @@ class App:
         view['stamp'] = self.plan_stamp()
         # из чего выбирать узел с амулета в версии дерева: узлы зачарования и их рецепты (anoint.py) и слоты амулета
         view['anoint'] = dict(anoint.choices(self.catalog, geo, lang), slots=sorted(anoint.amulet_slots(self.catalog, self.plan)),
-                              potentAtlas=anoint.potent_atlas(self.tree_geo('atlas'), lang))
+                              potentAtlas=anoint.potent_atlas(self.tree_geo('atlas')))
         if parts.get('route') is not None:
             view.update(routeplan.describe(self.catalog, parts['route'], self.zone_names()))
             # справочник игры: что предлагать шагу; варианты наград — и на языке страницы (here)
@@ -1701,6 +1737,13 @@ class App:
                     heard[e['id']] = e['name']
         return heard
 
+    @staticmethod
+    def with_hero(build, req):
+        """Билд с героем, которого прислал тот же запрос: восхождение сменили и узлы нового отметили одной правкой — сверять их
+        нужно с новым. Героя запрос не прислал — билд как есть."""
+        hero = req.get('hero') if isinstance(req, dict) else None
+        return dict(build or {}, hero=hero) if isinstance(hero, dict) else build
+
     def tree_section(self, kind, raw, build, users):
         """Раздел дерева (kind: 'tree' — героя, 'atlas' — атласа) для файла билда из того, что прислала страница
         «Билд»: {versions: полный набор версий [{id, name, nodes}]}. Атрибут каждого узла «Характеристика»
@@ -1721,15 +1764,17 @@ class App:
             return None, [tr('%s: нужен набор версий') % (tr('атлас') if kind == 'atlas' else tr('дерево'))]
         tree = build.get(kind) if isinstance((build or {}).get(kind), dict) else {}
         # узлы с предметов (зачарование амулета) привязаны к местам игры (в файле прежнего вида — к слотам билда)
-        slots = places.ids_of(build or {})
-        versions, problems = treeplan.check_all(raw.get('versions'), users, geo, slots if kind == 'tree' else None)
+        slots = places.named_ids(build or {})
+        # название нового узла — слово русского клиента: его и записывает план, на каком бы языке ни шла игра (лог). У атласа оно
+        # стоит в самих данных дерева, у дерева героя и восхождений — в таблицах игры
+        said = (gamedata.names_pack(self.catalog, i18n.SOURCE) or {}).get('nodes') or {}
+        game = {nid: w if i18n.CYR.search(w) else said.get(nid) for nid, w in geo['name'].items()}
+        game = {nid: w for nid, w in game.items() if w}
+        names = treeplan.known_names(tree, dict(self.heard_names(), **game))
+        versions, problems = treeplan.check_all(raw.get('versions'), users, geo, slots if kind == 'tree' else None, dict(names, **game),
+                                                {ph['id']: ph['name'] for ph in tree.get('phases') or [] if ph.get('id') and ph.get('name')})
         if problems:
             return None, problems
-        names = treeplan.known_names(tree, self.heard_names())
-        if kind == 'ascendancy':
-            # названия узлов восхождения — словами клиента игры (её таблицы, names-<язык>), как в плане записано
-            ru = (gamedata.names_pack(self.catalog, i18n.SOURCE) or {}).get('nodes') or {}
-            names = dict({nid: ru[nid] for nid in geo['kind'] if nid in ru}, **names)
         for v in versions:
             for x in v.get('items') or []:
                 names.setdefault(x['id'], anoint.name_of(self.catalog, geo, x['id'], i18n.SOURCE, x['id']))
@@ -1859,6 +1904,11 @@ class App:
         редактора получает его вместе с планом и присылает при записи: не совпал — файлы изменились после того, как
         страница их прочла (запись из другой вкладки, правка программой), и такая запись затёрла бы те правки целиком.
         None — файлы не читаются."""
+        return self._plan_print()[0]
+
+    def _plan_print(self):
+        """(отпечаток файлов плана — plan_stamp, исключение — когда файл на месте, но не открывается: его держит другая программа
+        или не хватает прав). О файле, которого нет или который записан не так, говорит чтение плана: здесь — (None, None)."""
         h = hashlib.sha1()
         try:
             raw = json.loads(self.plan_path.read_text(encoding='utf-8-sig'))
@@ -1866,9 +1916,11 @@ class App:
                                         if planfiles.is_manifest(raw) else [])
             for p in paths:
                 h.update(Path(p).read_bytes())
-        except (OSError, ValueError, TypeError):
-            return None
-        return h.hexdigest()[:16]
+        except (FileNotFoundError, ValueError, TypeError):
+            return None, None
+        except OSError as e:
+            return None, e
+        return h.hexdigest()[:16], None
 
     def upgraded(self, plan, cat):
         """План с этапами нового вида (buildstage: с чистого листа, список статов группами): (план, этапы для файла —
@@ -1976,6 +2028,7 @@ class App:
         composed = dict(composed, filters=self.plan_filters(composed))     # названия фильтров — из игры (load_plan)
         composed = gamedata.same_stats(self.base_catalog, composed)        # свойство — одним id (load_plan)
         cat, more = gamedata.with_stats(self.base_catalog, composed.get('statDefs'), gamedata.stat_refs(composed))
+        composed = oldnodes.real(composed, self.tree_geo)                  # как в load_plan
         composed = granted.add(self.base_catalog, composed, self.tree_geo('ascendancy'))     # как в load_plan
         composed = gamedata.with_facts(self.base_catalog, composed)
         composed = ascendancy.mark(composed, self.tree_geo('ascendancy'), self.base_catalog)
@@ -1998,11 +2051,20 @@ class App:
         """Замечания проверки гайда к плану, каким он станет с присланными разделами (check_page)."""
         return self.check_page(req, lang)['findings']
 
+    def item_readings(self, ask, on=()):
+        """Что программа понимает под названиями предметов ask — [[место, название]] (gamedata.item_reading): редактор спрашивает,
+        пока название печатают; on — исключения рук плана на странице (places.exceptions; их называет проверка плана: с «Кровью
+        гиганта» двуручный меч — предмет и второй руки). Замок не нужен: ответ — из данных игры, а проверка плана держит замок
+        дольше, чем пишется слово. Места такого в игре нет — {}."""
+        takes = {slot: places.takes(self.base_catalog, slot, on) for slot, _title in ask}
+        return [gamedata.item_reading(self.base_catalog, title, takes[slot]) if takes[slot] else {} for slot, title in ask]
+
     def check_page(self, req, lang=i18n.SOURCE):
         """Проверка гайда для страницы «Билд»: {findings — замечания (buildcheck) к плану, каким он станет
         с присланными разделами; rare — какие статы на каком этапе такого плана редкие
         (herostats.stage_rare); treeAttrs — атрибуты героя с каждой версией дерева такого плана
-        (attrneed.versions_attrs); обоих нет, если план не собрался}. Разделы — те же, что при записи, но ничего
+        (attrneed.versions_attrs); hands — что игра пускает в руки по такому плану (places.hand_takes); их нет, если план
+        не собрался}. Разделы — те же, что при записи, но ничего
         не пишется и не проверяется построчно: план собирается так же, как из файлов, и всё, что в нём
         не сходится, уходит в замечания."""
         geo, lines = self.tree_geo('tree'), self.tree_lines()
@@ -2015,6 +2077,7 @@ class App:
                          'stageView': herostats.stage_view(self.catalog, self.plan, lines, lang),
                          # правок нет: и умения предметов — какими они записаны («Отменить правки» вернуло прежний предмет)
                          'granted': granted.view(self.plan),
+                         'hands': places.hand_takes(self.catalog, self.plan),
                          'treeAttrs': attrneed.versions_attrs(self.plan, lines, geo, self.catalog)}, **self.limits_view(self.catalog, self.plan))
         sections = {k: req[k] for k in keys if k in req}
         more = []
@@ -2023,7 +2086,8 @@ class App:
             # не прошло — дерево остаётся прежним, а почему, сказано замечанием
             for kind in buildplan.TREES:
                 if kind in sections:
-                    new, found = self.tree_section(kind, sections.pop(kind), parts['build'], self.tree_users(kind, req))
+                    new, found = self.tree_section(kind, sections.pop(kind), self.with_hero(parts['build'], req),
+                                                   self.tree_users(kind, req))
                     more += found
                     if new is not None:
                         sections[kind] = new
@@ -2040,9 +2104,11 @@ class App:
                          'stageView': herostats.stage_view(cat, plan, lines, lang),
                          # умения предметов и узлов восхождения такого плана: правка предмета или узла их меняет (granted)
                          'granted': granted.view(plan),
+                         'hands': places.hand_takes(cat, plan),
                          'treeAttrs': attrneed.versions_attrs(plan, lines, geo, cat)}, **self.limits_view(cat, plan))
         except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
-            return {'findings': [{'kind': 'plan', 'level': 'bad', 'text': tr('план с такими правками не собирается: %s') % e}]}
+            why = faults.why(e, 'plan %s with the edits: not put together' % self.plan_path)
+            return {'findings': [{'kind': 'plan', 'level': 'bad', 'text': tr('план с такими правками не собирается: %s') % why}]}
 
     def save_build(self, req):
         """Правка плана со страницы «Билд»: присланные разделы билда (название, герой, свои статы, слоты,
@@ -2078,7 +2144,7 @@ class App:
             if not parts:
                 problems.append(tr('деревья правятся только у плана из частей (маршрут, билд)'))
                 break
-            new, found = self.tree_section(kind, req[kind], parts['build'], self.tree_users(kind, req))
+            new, found = self.tree_section(kind, req[kind], self.with_hero(parts['build'], req), self.tree_users(kind, req))
             problems += found
             if new is not None:
                 trees[kind] = new
@@ -2161,6 +2227,8 @@ class App:
             if mine or trees:
                 path = self.tree_file()
                 text, bom = buildplan.read_text(path)
+                if isinstance(mine.get('goals'), list):
+                    mine['goals'] = gamedata.groups_stored(self.base_catalog, mine['goals'])
                 new = buildplan.render_sections(text, mine)
                 if parts and parts.get('oldGems'):
                     new = buildplan.splice_value(new, 'version', ladders.GEMS_BY_PLAN)
@@ -2176,7 +2244,7 @@ class App:
             for path, text, bom, tag in writes:
                 buildplan.write_text(path, text, bom, self.book_backup(), tag)
         except (OSError, ValueError, AttributeError, TypeError, KeyError) as e:
-            return False, [tr('план не записан: %s') % e]
+            return False, [tr('план не записан: %s') % faults.why(e, 'plan %s: not saved' % self.plan_path)]
         if self.load_plan():
             self._bump()
         return True, []
@@ -2208,9 +2276,11 @@ class App:
         mark = hashlib.sha1(json.dumps(req).encode('utf-8')).hexdigest()
         with self.cond:
             with self.editing(pid) as book:
-                now = self.plan_stamp()
+                now, busy = self._plan_print()
             if book.page_save == (mark, now):
                 res = {'ok': True, 'problems': [], 'plan': book.id}
+            elif busy is not None:      # менял ли их кто-то, не узнать: сказать, что мешает, а не «обновите страницу»
+                res = {'ok': False, 'problems': [tr('план не записан: %s') % faults.why(busy, 'plan %s: not saved' % book.path)]}
             elif req.get('stamp') != now:
                 res = {'ok': False, 'problems': [tr('План изменился после того, как эта страница его открыла '
                                                    '(запись из другой вкладки или программой): обновите '
@@ -2264,7 +2334,7 @@ class App:
                     pid = planlib.create(self.plans_dir, title, planlib.route_only(text), planlib.empty_build(title, route_id),
                                          groups, {'uid': info['uid'] or '', 'title': info['title'], 'take': 'route'})
         except (OSError, ValueError, KeyError) as e:
-            return {'ok': False, 'problems': [tr('план не создан: %s') % e]}
+            return {'ok': False, 'problems': [tr('план не создан: %s') % faults.why(e, 'plan not made')]}
         book = self.book_for(pid)
         if book is None or book.error:
             shutil.rmtree(self.plans_dir / pid, ignore_errors=True)
@@ -2350,7 +2420,7 @@ class App:
         if self._pos:
             self.replay()
         else:
-            self.parser = core.LogParser(core.heard_ids(self.plan) if self.plan else (), self.log_text)
+            self.parser = core.LogParser(core.heard_ids(self.plan) if self.plan else (), self.log_text, self.asc_free())
         return True
 
     def detect_client_lang(self):
@@ -2408,7 +2478,7 @@ class App:
             # Файл лога начат заново (его удалили): читаем сначала, а забег в памяти остаётся как есть.
             self._pos, self._buf = 0, b''
             self.game_tag = None
-            self.parser = core.LogParser(core.heard_ids(self.plan), self.log_text)
+            self.parser = core.LogParser(core.heard_ids(self.plan), self.log_text, self.asc_free())
         if size == self._pos:
             # лог затих: список фильтров аккаунта, если он только что пришёл, — целиком (план перечитает его сам: список
             # входит в отметку фильтров, _filters_stamp)
@@ -2444,7 +2514,7 @@ class App:
         """
         self._pos, self._buf = 0, b''
         self.game_tag = None
-        self.parser = core.LogParser(core.heard_ids(self.plan), self.log_text)
+        self.parser = core.LogParser(core.heard_ids(self.plan), self.log_text, self.asc_free())
         self.run = core.Run()
         self.runs, self._asc, self._sums, self.session_ts = {}, {}, {}, None
         self._zone_tags, self._played = {}, (None, None)
@@ -3271,7 +3341,7 @@ class App:
         except Exception as e:   # noqa: BLE001 — странный лог давнего героя не должен ронять страницу
             out['hero'] = out['base'] = None
             out['bases'] = []
-            out['error'] = '%s: %s' % (type(e).__name__, e)
+            out['error'] = faults.why(e, 'review not counted')
         return out
 
     # --- отметки ----------------------------------------------------------
@@ -3691,7 +3761,7 @@ class App:
                 for spot in out:
                     del self.run.worn[spot]
                 self.run.worn[keep] = {'at': old['at'] if again else time.time(), 'item': self.copied}
-                self.wore = {'run': self.run.id, 'row': row, 'at': time.time(), 'name': self.copied.get('name')}
+                self.wore = {'run': self.run.id, 'row': row, 'at': time.time(), 'name': self.copied_name()}
                 self.copied = None
                 self.save_run()
                 self._bump()
@@ -3704,7 +3774,7 @@ class App:
                 for spot in out:
                     del self.run.worn[spot]
                 self.run.worn[keep] = {'at': old['at'] if again else time.time(), 'item': self.copied}
-                self.wore = {'run': self.run.id, 'row': row, 'at': time.time(), 'name': self.copied.get('name'), 'jewel': True}
+                self.wore = {'run': self.run.id, 'row': row, 'at': time.time(), 'name': self.copied_name(), 'jewel': True}
                 self.copied = None
                 self.save_run()
                 self._bump()
@@ -3723,7 +3793,7 @@ class App:
             for spot in cmp_row.get('cellsGone') or ():
                 self.run.worn.pop(spot, None)
             changed = True
-        self.wore = {'run': self.run.id, 'row': row, 'at': time.time(), 'name': self.copied.get('name')} if changed else None
+        self.wore = {'run': self.run.id, 'row': row, 'at': time.time(), 'name': self.copied_name()} if changed else None
         self.copied = None
         if changed:
             self.save_run()
@@ -4048,7 +4118,7 @@ class App:
         if v['jewels'] is not None:
             # гнездо сняли после вставки: самоцвет не в счёте, запись забыта — строка журнала (новые сверху, как у core)
             gone = [{'ts': g['ts'], 'kind': 'mark', 'text': tr('Гнездо %d снято: «%s» больше не в счёте') % (g['n'] or 0, g['name'])}
-                    for g in jewels.gone(self.run.worn, self.run.events, v['jewels']['numbers'])]
+                    for g in jewels.gone(self.run.worn, self.run.events, v['jewels']['numbers'], cat)]
             if gone:
                 v['history'] = sorted(list(v.get('history') or []) + gone, key=lambda x: -(x.get('ts') or 0))[:14]
         for r in itemcopy.slot_rows(v):
@@ -4094,7 +4164,9 @@ class App:
                                # зоны без возврата — не места ловли (задание 17, правило Г)
                                'no_return': self.no_return,
                                # советы надетому держат порог ответа F2 о ресурсе
-                               'weigh': self._weigh(v, lang)}
+                               'weigh': self._weigh(v, lang),
+                               # чем меряет окно сравнения: найденный предмет крафт судит той же мерой (Desk.for_found)
+                               'window': {'plan': arm_plan, 'worn': worn, 'extra': extra, 'limits': lims}}
         self._warm_want(lang)           # задание 47: новая подпись памяти — прогрев строк «под крафт»
         # окно сравнения и «Верстак» найденного предмета (задание 31): ответ о копии считает одна функция (_copy_rows);
         # «Верстак» зовёт её и тогда, когда окно ушло, а предмет лежит на столе (craft_view, _desk_row)
@@ -4207,9 +4279,9 @@ class App:
                     w['state'] = 'drop'
                 row['wear'] = w
         # Строка о крафте под строками сравнения (craftdesk): один ответ — следующий шаг, нехватка стата с пределом, если
-        # предмет надеть, или достойна ли белая база синих сфер. Цель крафта — лучше надетого; ответ окна — с пределами
-        # шага (крафт меряет с ними же, задание 10); числа автора плана (срок, «от N») сюда не идут: это тревоги, они на
-        # «Игре».
+        # предмет надеть, или достойна ли белая база синих сфер. Цель крафта — лучше надетого — сравнением самого окна
+        # (Desk.for_found: пороги автора, ячейки пояса, база, которую план зовёт по имени); целями числа автора плана (срок,
+        # «от N») не становятся: это тревоги, они на «Игре».
         desk = (desk or self.desk_for(lang)) if seen else None     # desk — Desk craft_json до установки (К3(122))
         # Ответ «оставить или продать» — о предмете, не о руке: у руки, куда он не встанет, он есть, только когда годной
         # руки у предмета нет вовсе (щит при двуручном: другого места у щита нет)
@@ -4226,11 +4298,13 @@ class App:
                     # флакон: крафта флаконов нет до задания 3
                     row['craftLine'] = None
                 elif no:
-                    row['craftLine'] = desk.answer(row['slot'], row.get('key'), item, row.get('verdict'), unwearable=True)
+                    row['craftLine'] = self._found_desk(desk, row, item).answer(row['slot'], row.get('key'), item, row.get('verdict'),
+                                                                                unwearable=True)
                 elif gone:
-                    row['craftLine'] = desk.answer(row['slot'], row.get('key'), item, row.get('verdict'), gone=gone)
+                    row['craftLine'] = self._found_desk(desk, row, item, gone).answer(row['slot'], row.get('key'), item,
+                                                                                      row.get('verdict'), gone=gone)
                 else:
-                    row['craftLine'] = desk.answer(row['slot'], row.get('key'), item, row.get('verdict'))
+                    row['craftLine'] = self._found_desk(desk, row, item).answer(row['slot'], row.get('key'), item, row.get('verdict'))
             except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
                 row['craftLine'] = None
                 i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
@@ -4250,9 +4324,14 @@ class App:
             self._answer_rows(cp, plan, worn, extra, ilvl, lang, hero, lims, desk, gone_of, icons, item=item,
                               keep_after=keep_after, cat=cat)
         except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+            # ответа нет, а «Надеть» в окне есть: о том, что она снимет, оно говорит и тогда (о предмете другой руки — строка
+            # проверки надевания, об обереге лишней ячейки — _cells_after)
             for row in cp['rows']:
-                row['answer'] = None
+                old = (worn.get(row.get('key')) or {}).get('item')
+                row['answer'] = {'kind': 'unknown', 'word': 'unknown', 'offs': [],
+                                 'vs': [{'name': gamedata.item_title(cat, old), 'icon': gamedata.item_icon(cat, old, icons)}] if old else []}
             i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
+        itemcopy.forge_answers(cp, worn)    # из этой базы рунами куют базу плана: продать её окно не советует
         try:
             self._cells_after(cp, item, worn, extra, hero, gone_of, icons)
         except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
@@ -4328,7 +4407,7 @@ class App:
             vs = []
             for x in ([entry] if entry else []) + [worn.get(g) for g in gone]:
                 if x and x.get('item'):
-                    vs.append({'name': x['item'].get('name') or x['item'].get('base'),
+                    vs.append({'name': gamedata.item_title(cat, x['item']),
                                'icon': gamedata.item_icon(cat, x['item'], icons)})
             ans = {'kind': 'unknown', 'word': 'unknown', 'why': None, 'vs': vs, 'hole': None, 'step': None, 'after': None,
                    'offs': [], 'same': [], 'twin': bool(twins) and self._twin_blocks(row, twins)}
@@ -4391,8 +4470,23 @@ class App:
                 ans.update(kind='sell', why=tr('на этом слоте ничего не ищем'))
                 continue
             # задание 24: слово найденного предмета — одна мера с блоком о крафте (Desk.hold_word): «оставить» (верный путь;
-            # у белого — только наверняка), «попробовать N%» (шанс синих сфер), «продать» с причиной
-            self._hold_answer(ans, row, d, key, item, st, at, worn, extra, ilvl, lang, hero, lims, gone, keep_after, cat)
+            # у белого — только наверняка), «попробовать N%» (шанс синих сфер), «продать» с причиной. Мера — та же, что у
+            # шапки (Desk.for_found). Счёт не вышел — слово одного сравнения: окно отвечает всегда, а «продать» не советует
+            try:
+                self._hold_answer(ans, row, self._found_desk(d, row, item), key, item, st, at, worn, extra, ilvl, lang, hero, lims,
+                                  gone, keep_after, cat)
+            except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+                keep_after.pop(row['row'], None)
+                row['st'] = st
+                ans.update(kind='notbetter', why=tr('хуже надетого') if verdict == 'worse' else tr('не лучше надетого'), step=None,
+                           after=None)
+                i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
+
+    @staticmethod
+    def _found_desk(desk, row, item, gone=()):
+        """Desk, который меряет предмет item строки окна row так же, как её шапка: против пары, если вместе с надетым уходит вещь
+        другой руки (gone), и мерой окна, где она не та, что у крафта (Desk.for_found)."""
+        return desk.for_gone(gone).for_found(row['slot'], row.get('key'), item, row.get('base'), row.get('verdict'))
 
     def _hold_answer(self, ans, row, d, key, item, st, at, worn, extra, ilvl, lang, hero, lims, gone, keep_after, cat=None):
         """Слово найденного предмета, что не лучше надетого (задание 24; одна мера с блоком о крафте — Desk.hold_word):
@@ -4409,6 +4503,11 @@ class App:
             # вторая часть причины дешёвого пути (занятая сторона, «синими сферами лучше не станет»)
             ans['weak'] = d.weak_words(row['slot'], item, got['weak']) if got.get('weak') is not None else None
             ans.update(kind='sell', why=h['why'], part=h['part'])
+            return
+        if h.get('ripe'):
+            # вещь прошлого, более высокого героя: сейчас крафтить незачем, а с уровня ripe — есть (Desk.ripe): шага нет,
+            # строки о герое — обычные
+            ans.update(kind='keep', why=h['why'], by=h['by'], ripe=h['ripe'])
             return
         step = d.hold_step(item, h)
         if h['kind'] == 'try':
@@ -4495,6 +4594,9 @@ class App:
         unit = ln.get('unit') or ''
         a, b = (ln.get('hero'), ln.get('heroNew')) if ln.get('hero') is not None else (ln.get('now'), ln.get('new'))
         value = '%s \u2192 %s%s' % (num(a), num(b), unit)
+        if ln.get('flag'):
+            # свойство без числа («Физический урон от ударов удачлив»): оно есть или его нет, а не «0 → 1»
+            value = tr('нет → есть') if b else tr('есть → нет')
         if by.get('own') and gamedata.prop_one(self.catalog, by['id']):
             # свойство игры: значение — на месте числа её строки, а не после «#»
             ans['by'] = tr('решает {0}').format(i18n.beside(i18n.PropName(short, name), value))
@@ -4537,7 +4639,7 @@ class App:
                 lines[0]['label'] = ''
             # intoKind: twin — второй такой же предмет в пустой слот того же вида (тихая кнопка: в начале игры кольцо одно,
             # нажатие по привычке не должно записать второе, которого нет; поправка К3), move — рука, куда его перекладывают
-            return {'mode': 'worn', 'kind': word, 'why': small, 'row': here['row'], 'slot': here.get('slotName'),
+            return {'mode': 'worn', 'kind': word, 'why': small, 'row': here['row'], 'slotName': here.get('slotName'),
                     'into': into, 'intoName': by_row[into].get('slotName') if into else None,
                     'intoKind': ('move' if there is not None else 'twin') if into else None,
                     'tool': {'text': step.get('tool'), 'icons': step.get('icons') or []} if step else None,
@@ -4561,7 +4663,7 @@ class App:
             both = len(known) > 1 and len(wear) == len(known) and not any(x.get('empty') for x, _ in wear)
             return {'mode': 'found', 'kind': 'wear', 'row': r['row'],
                     'why': tr('лучше обоих надетых') if both else a['why'], 'by': a.get('by')}
-        keep = [(r, a) for r, a in known if a['kind'] == 'keep']
+        keep = [(r, a) for r, a in known if a['kind'] == 'keep' and not a.get('ripe')]
         if keep:
             r, a = next(((r, a) for r, a in keep if r is pick), keep[0])
             return {'mode': 'found', 'kind': 'keep', 'row': r['row'], 'why': a['why'], 'by': a.get('by')}
@@ -4569,6 +4671,11 @@ class App:
         # двух слотов, где у обоих «попробовать» синими сферами, — «…ни одного из надетых…»; редкий шаг хоть у одной строки
         # (задание 29, К2 ведущей) — причина выбранной строки
         tries = [(r, a) for r, a in known if a['kind'] == 'try']
+        ripe = [(r, a) for r, a in known if a.get('ripe')]
+        if ripe and all(a.get('path') and a['odds'] < craftdesk.DEAR_FLOOR for _, a in tries):
+            # вещь не по уровню герою (Desk.ripe): сначала то, что можно сделать сейчас, кроме малого шанса полного крафта
+            r, a = min(ripe, key=lambda x: (x[1]['ripe'], x[0] is not pick))
+            return {'mode': 'found', 'kind': 'keep', 'row': r['row'], 'why': a['why'], 'by': a['by']}
         if tries:
             r, a = next(((r, a) for r, a in tries if r is pick), max(tries, key=lambda x: x[1].get('odds') or 0))
             both = len(known) > 1 and len(tries) == len(known) and not any(x.get('dear') for _, x in tries)
@@ -4631,12 +4738,28 @@ class App:
         out.update(jewels.live(self.run.worn, self.run.events, jewels.spots(self.plan, main)))
         return out
 
+    def _copy_head(self, item):
+        """Шапка предмета из копии — одна у окон «Игры» и «Верстака», у лёгкого шага и у полного ответа: {at, name, base, cls, rarity,
+        ilvl}; имя, база и класс — словами языка страницы, а не клиента (gamedata.item_words, item_class)."""
+        name, base = gamedata.item_words(self.catalog, item)
+        return {'at': item.get('at'), 'name': name, 'base': base, 'cls': gamedata.item_class(self.catalog, item),
+                'rarity': item.get('rarity'), 'ilvl': item.get('ilvl')}
+
+    def copied_name(self):
+        """Имя скопированного предмета на языке страницы — слово «НАДЕТО» окна (wore)."""
+        return gamedata.item_words(self.catalog, self.copied)[0]
+
+    def _res_name(self, res, lang):
+        """Название скопированного ресурса, пока ответ о нём считается, — то же, что будет в шапке ответа (invest.title_of): на языке
+        страницы. Окон этого языка ещё не открывали (Desk нет) — английское имя из данных игры или строка клиента."""
+        desk = (self._desks.get(lang) or (None, None))[1]
+        return invest.title_of(desk.game, res) if desk is not None else res.get('en') or i18n.Raw(res['name'])
+
     def _jewel_copy(self, item):
         """Окно на копию самоцвета: строка на каждое взятое героем гнездо — {row: 'jewel:<узел>', slot, slotName — «Гнездо
         N», jewel: {node, n}}; гнёзд у героя ещё нет — одна строка {row: 'jewel:', jewel: {later: True}}. Ответ строк и
         слово окна считает _jewel_rows (из _copy_rows)."""
-        out = {'at': item.get('at'), 'name': item.get('name'), 'base': item.get('base'), 'cls': item.get('cls'),
-               'rarity': item.get('rarity'), 'ilvl': item.get('ilvl'), 'rows': [], 'pick': None, 'note': None, 'jewel': True}
+        out = dict(self._copy_head(item), rows=[], pick=None, note=None, jewel=True)
         if 'tags' in item and not item.get('tags'):
             out['note'] = tr('база «%s» не найдена в данных игры') % item.get('base')
             return out
@@ -4704,7 +4827,8 @@ class App:
             # ответ о крафте у строки гнезда (как у вещей: строка о крафте окна, ответ надетого, «Верстак») — по тому же
             # вердикту строки, что у окна: у пустого гнезда — после правила пустого гнезда
             try:
-                row['craftLine'] = desk.answer(jewels.ID, key, item, row['verdict']) if desk is not None and not later else None
+                row['craftLine'] = (self._found_desk(desk, row, item).answer(jewels.ID, key, item, row['verdict'])
+                                    if desk is not None and not later else None)
             except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
                 row['craftLine'] = None
                 i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
@@ -4717,7 +4841,7 @@ class App:
                    'offs': [], 'same': [], 'twin': False}
             row['answer'] = ans
             if entry and entry.get('item'):
-                ans['vs'] = [{'name': entry['item'].get('name') or entry['item'].get('base'),
+                ans['vs'] = [{'name': gamedata.item_title(cat, entry['item']),
                               'icon': gamedata.item_icon(cat, entry['item'], icons),
                               'place': tr('гнездо %d##самоцвет') % row['jewel']['n']}]
             if st is None:
@@ -4753,8 +4877,8 @@ class App:
         if kind == 'notbetter' and not row['jewel'].get('later') and row.get('st') is not None and desk is not None:
             # кусок 3: не лучше выбранного места — слово крафта той же мерой, что у вещей (Desk.hold_word)
             try:
-                self._hold_answer(a, row, desk, row['key'], item, row['st'], at, worn, extra, ilvl, lang, hero, lims, (),
-                                  keep_after)
+                self._hold_answer(a, row, self._found_desk(desk, row, item), row['key'], item, row['st'], at, worn, extra, ilvl, lang,
+                                  hero, lims, (), keep_after)
             except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
                 i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
             if a['kind'] in ('keep', 'try', 'sell'):
@@ -4857,19 +4981,41 @@ class App:
             b = itemstats.bare(p)
             got = {(sid, ''): v for sid, v in (b.get('stats') or {}).items() if v}
             above = set(b.get('above') or ())
+            loose = [ln for ln in p.get('otherLines') or () if ln.get('src') != 'rune']
+            told = set()
+            # строка, которую план держит в списке ею самой («80% увеличение брони от надетого нательного доспеха»), — уже в строках о
+            # герое: статом, который она ему даёт, «не в счёт» её не зовут
+            own = {sid for sid in shown if (table.get(sid) or {}).get('own')}
+            counted = {y.get('text') for sid in own for y in (p.get('parts') or {}).get(sid) or ()}
+            counted |= {y.get('text') for y in b.get('layered') or () if y['stat'] in own}
             for x in b.get('layered') or ():
                 # «больше» стата с «больше» (above) уже внутри его числа у вещи (itemstats.above_value) — второй строкой не идёт
-                if x['stat'] in table and x.get('v') and not (x['layer'] == 'more' and x['stat'] in above):
-                    k = (x['stat'], x['layer'])
-                    got[k] = got.get(k, 0) + x['v']
-            loose = [ln for ln in p.get('otherLines') or () if ln.get('src') != 'rune']
+                if x['stat'] not in table or not x.get('v') or (x['layer'] == 'more' and x['stat'] in above):
+                    continue
+                if x['stat'] not in shown and x.get('text') in counted:
+                    continue
+                if x['layer'] in ('byItem', 'fromMore'):
+                    # «здоровье в размере 35% от щита нательного доспеха», «на 20% больше брони от него»: число строки — не число
+                    # стата; нет строки стата о герое — строка предмета словами игры
+                    gid = x.get('gid') or x['cls']
+                    if x['stat'] not in shown and gid not in told:
+                        told.add(gid)
+                        loose.append({'shape': gid, 'text': x['text'], 'values': [x['v']]})
+                    continue
+                k = (x['stat'], x['layer'])
+                got[k] = got.get(k, 0) + x['v']
             for m in it.get('mods') or ():
                 if isinstance(m, dict) and m.get('kind') == 'rune':
                     loose += [{'shape': sh_, 'text': tx, 'values': list(vs)}
                               for sh_, tx, vs in zip(m.get('shapes') or (), m.get('lines') or (), m.get('values') or ())]
-            by = {}
+            by, on = {}, itemcopy.lines_on(cat, it, lang)
             for ln in loose:
-                by.setdefault(itemstats.norm(ln['shape']), []).append(ln)
+                shape = ln['shape']
+                if it.get('lang') != lang and shape not in told:
+                    # надетое и находка — копии клиентов разных языков: та же ли это строка, говорят её слова на языке страницы
+                    here = itemcopy.stat_line(on(ln['text']))
+                    shape = itemstats.own_line(cat, lang, here['shape'], here['values'])[0]
+                by.setdefault(itemstats.norm(shape), []).append(dict(ln, on=on))
             return got, by
         a, la = parts(item)
         b, lb = {}, {}
@@ -4881,12 +5027,19 @@ class App:
                 lb.setdefault(k, []).extend(ls)
         out, eq = [], []
 
+        def told(kind, ls):
+            # строка предмета: line — текстом копии, как в подсказке игры: без пределов броска, что дописывает подробная копия
+            # («10(8-11)%»), — по нему её узнают дальше (зачарование, оберег, монета); text — она же на языке страницы
+            for x in ls:
+                t = ' '.join(itemcopy.RE_RANGE.sub('', x['text']).split())
+                here = x['on'](t)
+                yield {'kind': kind, 'line': t, 'text': tr('не в счёт: %s') % here if kind == 'text' else tr('уйдёт: %s') % here}
+
         def said(it, sid):
-            # стат флакона из одной строки игры («#% увеличение количества получаемых зарядов»): строки предмета, как их
-            # пишет игра, — без пределов броска
+            # стат флакона из одной строки игры («#% увеличение количества получаемых зарядов»): строки предмета
             p = itemstats.passport(cat, it) or {}
-            return [' '.join(itemcopy.RE_RANGE.sub('', x['text']).split()) for x in (p.get('parts') or {}).get(sid) or ()
-                    if x.get('text')]
+            on = itemcopy.lines_on(cat, it, lang)
+            return [{'text': x['text'], 'on': on} for x in (p.get('parts') or {}).get(sid) or () if x.get('text')]
         for k in list(a) + [k for k in b if k not in a]:
             sid = k[0]
             if sid in shown:
@@ -4896,8 +5049,8 @@ class App:
                 eq.append(sid)
                 continue
             if sid in flaskplaces.READY_IDS and '#' in str((names.get(sid) or (sid,))[0]) and not k[1]:
-                out += [{'kind': 'text', 'line': t, 'text': tr('не в счёт: %s') % t} for t in said(item, sid)]
-                out += [{'kind': 'gone', 'line': t, 'text': tr('уйдёт: %s') % t} for w in worn_items for t in said(w, sid)]
+                out += told('text', said(item, sid))
+                out += told('gone', [x for w in worn_items for x in said(w, sid)])
                 continue
             d = x - y
             name = (names.get(sid) or (sid, sid))[0]
@@ -4912,20 +5065,15 @@ class App:
                         'diff': int(d) if float(d).is_integer() else round(d, 2),
                         'unit': '%' if k[1] else (table.get(sid) or {}).get('unit') or ''})
 
-        # текст — как в подсказке игры: без пределов броска, что дописывает подробная копия («10(8-11)%»)
-        def bare(text):
-            return ' '.join(itemcopy.RE_RANGE.sub('', text).split())
         for k, ls in la.items():
             if [x['values'] for x in ls] == [x['values'] for x in lb.get(k, [])]:
                 eq.append(k)
                 continue
-            out += [{'kind': 'text', 'line': bare(x['text']), 'text': tr('не в счёт: %s') % bare(x['text'])} for x in ls]
+            out += told('text', ls)
         for k, ls in lb.items():
-            if k in la:
-                if [x['values'] for x in ls] != [x['values'] for x in la[k]]:
-                    out += [{'kind': 'gone', 'line': bare(x['text']), 'text': tr('уйдёт: %s') % bare(x['text'])} for x in ls]
+            if k in la and [x['values'] for x in ls] == [x['values'] for x in la[k]]:
                 continue
-            out += [{'kind': 'gone', 'line': bare(x['text']), 'text': tr('уйдёт: %s') % bare(x['text'])} for x in ls]
+            out += told('gone', ls)
         # задание 35, Д: строка зачарования надетого амулета («уйдёт: Активирует …») — с меткой: имя узла и рецепт на
         # языке страницы (anoint.describe); вид пишет «уйдёт: зачарование «узел»» и «заново: …»; метки нет — как было
         geo = self.tree_geo('tree')
@@ -4942,11 +5090,12 @@ class App:
 
     # --- флаконы и обереги (работа «Флаконы и обереги», задание 2): обереги — по ячейкам героя ---------------------------
 
-    def _craft_plan(self):
+    def _craft_plan(self, rules=None):
         """План, каким его видит «Крафт» до задания 3: без мест флаконов и оберегов (предмет такого класса на «Верстаке» —
-        как до их мест: «класс не из плана»)."""
-        return dict(self.plan, slots=[s for s in self.plan.get('slots') or []
-                                      if s.get('id') not in flaskplaces.IDS and s.get('id') != coins.ID])
+        как до их мест: «класс не из плана»). rules — правила рук героя: в руки идёт и то, что пускают его исключения."""
+        plan = places.widened(self.plan, rules) if rules else self.plan
+        return dict(plan, slots=[s for s in plan.get('slots') or []
+                                 if s.get('id') not in flaskplaces.IDS and s.get('id') != coins.ID])
 
     def _nothing_sought(self, at, slot):
         """В действующем списке места флакона нет ни одного стата, который флакон несёт: «на этом слоте ничего не ищем»."""
@@ -5026,8 +5175,7 @@ class App:
     def _charm_copy(self, item):
         """Окно на копию оберега: строка на каждую ячейку {row: 'charm:<N>', slot: 'charms', slotName — «Ячейка N», cell: {n}};
         какие из них открыты и ответ строк — _charm_rows (из _copy_rows: ячейки героя знает модель героя)."""
-        out = {'at': item.get('at'), 'name': item.get('name'), 'base': item.get('base'), 'cls': item.get('cls'),
-               'rarity': item.get('rarity'), 'ilvl': item.get('ilvl'), 'rows': [], 'pick': None, 'note': None, 'charm': True}
+        out = dict(self._copy_head(item), rows=[], pick=None, note=None, charm=True)
         if 'tags' in item and not item.get('tags'):
             out['note'] = tr('база «%s» не найдена в данных игры') % item.get('base')
             return out
@@ -5107,7 +5255,7 @@ class App:
                    'offs': [], 'same': [], 'twin': False}
             row['answer'] = ans
             if entry and entry.get('item'):
-                ans['vs'] = [{'name': entry['item'].get('name') or entry['item'].get('base'),
+                ans['vs'] = [{'name': gamedata.item_title(cat, entry['item']),
                               'icon': gamedata.item_icon(cat, entry['item'], icons), 'place': tr('ячейка %d') % n}]
             st = row.get('st')
             if st is None:
@@ -5183,8 +5331,8 @@ class App:
 
     def _cells_after(self, cp, item, worn, extra, hero, gone_of, icons):
         """Вещь меняет ячейки оберегов (пояс с одной ячейкой вместо двух): у строки, после «Надеть» которой ячеек станет
-        меньше, чем занято, — «уйдёт: <оберег> · ячейка N» первыми строками «не в счёт / уйдёт», cellsGone — места памяти
-        этих оберегов (App.wear их забывает: обереги лишних ячеек падают в инвентарь)."""
+        меньше, чем занято, — «уйдёт: <оберег> · ячейка N» первыми строками «не в счёт / уйдёт» (их окно показывает при любом
+        ответе), cellsGone — места памяти этих оберегов (App.wear их забывает: обереги лишних ячеек падают в инвентарь)."""
         cells = flaskplaces.worn_cells(worn)
         if not cells or not self._charm_slot():
             return
@@ -5202,7 +5350,7 @@ class App:
             ans = row.get('answer')
             if isinstance(ans, dict):
                 ans['offs'] = [{'kind': 'gone', 'line': None, 'cell': n,
-                                'text': tr('уйдёт: %s · ячейка %d') % (e['item'].get('name') or e['item'].get('base'), n)}
+                                'text': tr('уйдёт: %s · ячейка %d') % (gamedata.item_title(self.catalog, e['item']), n)}
                                for n, e in gone] + list(ans.get('offs') or [])
 
     def _charm_view(self, v, plan, worn, extra, ilvl, lang, hero, lims, icons, pos):
@@ -5259,12 +5407,10 @@ class App:
         ответ строк — _coin_rows. Имя окна — имя монеты в игре (её суффикс), база — «Монета Просперо»."""
         cat = self.catalog
         fam = coins.fam_of(item)
-        name = (coins.name(cat, fam, lang) if fam else None) or item.get('name')
+        out = dict(self._copy_head(item), rows=[], pick=None, note=None, coin=True)
+        out['name'] = (coins.name(cat, fam, lang) if fam else None) or out['name']
         # база — словом языка страницы («Монета Просперо»): у волшебного предмета строка названия — имя целиком
-        base = ((((cat.get('lang') or {}).get(lang) or {}).get('bases') or {}).get(item.get('base_en'))
-                or item.get('base_en') or item.get('base'))
-        out = {'at': item.get('at'), 'name': name, 'base': base, 'cls': item.get('cls'),
-               'rarity': item.get('rarity'), 'ilvl': item.get('ilvl'), 'rows': [], 'pick': None, 'note': None, 'coin': True}
+        out['base'] = gamedata.base_word(cat, item) or out['base']
         if 'tags' in item and not item.get('tags'):
             out['note'] = tr('база «%s» не найдена в данных игры') % item.get('base')
             return out
@@ -5349,7 +5495,7 @@ class App:
             row['answer'] = ans
             if entry and entry.get('item'):
                 ef = coins.fam_of(entry['item'])
-                ans['vs'] = [{'name': (coins.name(cat, ef, lang) if ef else None) or entry['item'].get('name'),
+                ans['vs'] = [{'name': (coins.name(cat, ef, lang) if ef else None) or gamedata.item_title(cat, entry['item']),
                               'icon': gamedata.item_icon(cat, entry['item'], icons), 'place': tr('ячейка %d') % n}]
             st = row.get('st')
             if row['cell'].get('later'):
@@ -5477,7 +5623,8 @@ class App:
         """Насколько боссы опасны герою (bossdanger.py): блок «Боссы» карточки шага, список поверх игры, окно сравнения.
 
         v['bz'] = {hero — {life, es, pool} или None (модели героя нет), goals — {id цели-босса: бой}, zone — [бой босса
-        зоны, где герой, которого нет среди боссов шага; на карте эндгейма у боя goal: True — там босс всегда цель],
+        зоны, где герой, которого нет среди боссов шага; zone — код зоны этого боя; на карте эндгейма у боя goal: True —
+        там босс всегда цель],
         tiers — {id шага карт: «Боссы карт T<N>»: {tier, level, sig —
         признак счёта (бои карт тира страница берёт по нему отдельно: /api/bz, bz_view), danger}}, game, powerful}; None —
         файла ударов в каталоге нет. Бой — _bz_fight. Строка окна сравнения на шаге карт получает bz — {tier, before,
@@ -5521,15 +5668,19 @@ class App:
             out['goals'][gid] = fight([x[0]], x[1], x[2]) if x else None
         # босс зоны, где герой сейчас, которого нет среди боссов шага (карта, зона вне плана): виден, пока герой там
         cur = v.get('zone') or {}
-        code = cur.get('code')
-        if code and not cur.get('town') and (areas.get(code) or {}).get('bosses'):
-            here = set()
-            for c in [v.get('step')] + [x for x in v.get('cards') or [] if v.get('pending') and x.get('id') == v['pending'].get('id')]:
-                for g in (c or {}).get('bosses') or []:
-                    if data.by_key.get(g.get('id')):
-                        here.add(data.by_key[g['id']])
-            slugs = [s for s in data.zone_bosses(code, areas[code]['bosses']) if s not in here]
-            level = cur.get('level') or seen.get(code)
+        code, inner = cur.get('code'), cur.get('side')
+        # уровень зоны code; у зоны внутри другой он свой (Глубины бездны — на единицу выше карты, арены Бездны — 79), а
+        # код — зоны входа: её уровень — по логу
+        level = inner and seen.get(code) or cur.get('level') or seen.get(code)
+        here = set()
+        for c in [v.get('step')] + [x for x in v.get('cards') or [] if v.get('pending') and x.get('id') == v['pending'].get('id')]:
+            for g in (c or {}).get('bosses') or []:
+                if data.by_key.get(g.get('id')):
+                    here.add(data.by_key[g['id']])
+
+        def bosses_at(code, level):
+            # босса зоны называет таблица зон игры; кого она не называет (комнаты храма Атзири…), ставит расчёт (zone_bosses)
+            slugs = [s for s in data.zone_bosses(code, (areas.get(code) or {}).get('bosses')) if s not in here]
             if slugs and all(data.bosses[s]['section'] == 'maps' for s in slugs):
                 groups = [slugs]          # пара боссов одной карты — одна строка, удары вместе
             else:
@@ -5538,15 +5689,23 @@ class App:
             # босс — всегда цель, без него карта не закрыта, а без закрытых карт кончаются путевые камни. Список поверх
             # игры показывает такого босса строкой цели (goal); босса зоны кампании вне плана — нет: там цели решает план.
             # Слова автора 2026-12-08: «на картах, босс всегда "цель", иначе карта не засчитается закрытой… нужно строго
-            # разделять карты эндгейма и компании».
-            goal = core.is_endgame(code)
+            # разделять карты эндгейма и компании». Карта или арена, чей код не «Map…» (завоеватели, экспедиция, Колония
+            # улья, арена Севиры), — по расчёту: он ставит сюда босса карт или вершинного.
+            goal = core.is_endgame(code) or all(data.bosses[s]['section'] in ('maps', 'pinnacle')
+                                                and any(p['zone'] == code for p in data.bosses[s]['places']) for s in slugs)
+            rows = []
             for group in groups:
                 b = data.bosses[group[0]]
                 lv = bossdanger.pick_level(next((p['levels'] for p in b['places'] if p['zone'] == code), b['levels']), level)
-                f = fight(group, lv, code)
-                if goal:
-                    f['goal'] = True
-                out['zone'].append(f)
+                rows.append(dict(fight(group, lv, code), zone=code, **({'goal': True} if goal else {})))
+            return rows
+
+        if code and not cur.get('town'):
+            # Зона внутри другой (core.placed) для маршрута — зона входа, а боссы в ней свои: у храма Атзири — боссы его
+            # комнат, у арен Бездны — Тасгул и Вандрот. От зоны входа остаётся только цель — босс карты: её ещё
+            # закрывать. Своих боссов нет (Глубины бездны) — боссы зоны входа, как и были
+            own = bosses_at(inner, cur.get('level')) if inner else []
+            out['zone'] = own + [f for f in bosses_at(code, level) if f.get('goal') or not own]
         # шаги карт: «Боссы карт T<N>» — тир карты, где герой сейчас; вне карты — последней карты этого шага по логу; не
         # было — младший тир шага. Пока герой в кампании, строки тира нет: «убьют 85 из 85» ему ничего не говорит
         start = core.endgame_from(steps)
@@ -5554,7 +5713,7 @@ class App:
         reached = start is not None and pos is not None and pos >= start
         stages = [(i, s) for i, s in enumerate(steps) if core.is_int(s.get('level'))] if reached else []
         map_levels = sorted(tiers.values()) or list(range(65, 81))
-        here_lv = cur.get('level') if code and str(code).startswith('Map') and not cur.get('town') else None
+        here_lv = level if code and str(code).startswith('Map') and not cur.get('town') else None
         maps_seen = [e['level'] for e in self.run.events
                      if e.get('type') == 'zone' and str(e.get('code') or '').startswith('Map') and e.get('level')]
         for j, (i, s) in enumerate(stages):
@@ -5626,19 +5785,25 @@ class App:
 
     def _goal_fights(self, v, data):
         """Боссы карточек шагов: (уровни зон по логу, {id цели: (слаг, уровень боя, зона шага) или None — ударов босса в данных
-        нет}). Уровень боя — по логу, если в зоне босса герой уже был, иначе по правилам расчёта."""
+        нет}). Уровень боя — по логу, если в зоне босса герой уже был, иначе по правилам расчёта; в зону кампании, которая
+        растёт по ходу сюжета (zone_rule), герой ещё придёт или вернётся — с уровнем, какой ей даст игра."""
         seen = {}
         for e in self.run.events:
             if e.get('type') == 'zone' and e.get('level'):
                 seen[e['code']] = e['level']
         areas = (self.catalog or {}).get('areas') or {}
         shift = bossdanger.interlude_shift(seen, {c: a.get('level') for c, a in areas.items()})
-        zone_of = {s.get('id'): s.get('zone') for s in self.plan.get('steps') or []}
-        out = {}
-        for c in v.get('cards') or []:
+        steps, cur = self.plan.get('steps') or [], v.get('zone') or {}
+        been, out = core.been_in(self.run.events), {}
+        for k, c in enumerate(v.get('cards') or []):
+            def ahead(code, k=k):
+                here = code in (cur.get('code'), cur.get('side'))       # герой в ней: уровень назвал лог
+                return None if here else core.fight_zone_level(steps, v['pos'], k, code, self.zone_levels, self.zone_rule, been)
+            zone = steps[k].get('zone')
             for g in c.get('bosses') or []:
-                slug, zone = data.by_key.get(g.get('id')), zone_of.get(c.get('id'))
-                out[g['id']] = (slug, bossdanger.fight_level(data.bosses[slug], zone, seen, shift), zone) if slug is not None else None
+                slug = data.by_key.get(g.get('id'))
+                out[g['id']] = (slug, bossdanger.fight_level(data.bosses[slug], zone, seen, shift, g['status'] != 2 and ahead), zone) \
+                    if slug is not None else None
         return seen, out
 
     def _measure_of(self, v, lang):
@@ -5692,7 +5857,7 @@ class App:
             if order.get(c.get('id'), -1) >= pos and not core.is_int((steps.get(c.get('id')) or {}).get('level')):
                 campaign.update(g.get('id') for g in c.get('bosses') or [])
         # зона боя — по её монстрам берутся монстры боя (у варианта босса для каждой карты свой id): у цели — зона её
-        # шага, у боя зоны — зона, где герой
+        # шага, у боя зоны — своя (zone строки: _boss_view)
         zone_of = {}
         for c in v.get('cards') or []:
             for g in c.get('bosses') or []:
@@ -5701,9 +5866,8 @@ class App:
             if f is not None:
                 f['time'] = (self._fight_time(data, bzd, prep, f, lang, ahead=gid in campaign, zone=zone_of.get(gid))
                              if prep else None)
-        here = (v.get('zone') or {}).get('code')
         for f in bz.get('zone') or []:
-            f['time'] = self._fight_time(data, bzd, prep, f, lang, zone=here) if prep else None
+            f['time'] = self._fight_time(data, bzd, prep, f, lang, zone=f.get('zone')) if prep else None
         if prep is None:
             return
         levels = tuple((sid, t.get('tier'), t.get('level')) for sid, t in (bz.get('tiers') or {}).items()
@@ -5854,7 +6018,7 @@ class App:
     def _fight_time(self, data, bzd, prep, f, lang, ahead=False, zone=None):
         """time боя: {best: {name, seconds, from}, top: [до трёх], usual, ratio, ahead} или None — урона нет или босса
         нет в данных урона. Бой — по монстрам его зоны (_fight_zones; zone — зона шага цели или зона героя). usual и
-        ratio — у боя карты: медиана лучшей атаки по боссам карт на его уровне и отношение к ней; ahead — у босса шага
+        ratio — у боя карты и контента карты: медиана лучшей атаки по боссам карт на его уровне и отношение к ней; ahead — у босса шага
         кампании (ahead=True): {levels, name, seconds, from, what} у героя через два уровня по плану, если бой короче
         хотя бы на 5%, иначе None."""
         if not f or not isinstance(f.get('level'), int) or f.get('key') not in bzd.bosses:
@@ -5868,7 +6032,7 @@ class App:
         got = herodamage.fight_time(attacks, lambda a: self._attack_label(a, lang)) if attacks else None
         if got:
             got = {'best': got['best'], 'top': got['top'], 'usual': None, 'ratio': None, 'ahead': None}
-            if all(bzd.bosses[s]['section'] == 'maps' for s in slugs):
+            if all(bzd.bosses[s]['section'] in ('maps', 'content') for s in slugs):
                 usual = self._tier_usual(data, bzd, prep, level)
                 if usual:
                     got['usual'], got['ratio'] = usual, got['best']['seconds'] / usual
@@ -6071,7 +6235,7 @@ class App:
         каждого своя), pics — картинки боссов боя (страница ставит их перед именем: /icons/boss-<имя>.webp), shots —
         те из них, у которых есть картинка 512 (кадр в развёрнутых ударах: /icons/boss-<имя>-512.webp), stand — как
         пара и тройка стоят в этом кадре (shot_stand; у одной фигуры — None), clips — петли ударов боя (_clips_of; нет
-        — None), map — {name, tier} у босса карты, danger — счёт bossdanger.block с единицами словами сайта или None —
+        — None), map — {name, tier} у босса карты, у босса контента карт — название контента и content: True, danger — счёт bossdanger.block с единицами словами сайта или None —
         «данных об ударах нет»}. Один и тот же для босса карты, где герой, и для карты, найденной в поле «Карта или
         босс», — числа одни и те же."""
         if len(slugs) > 1 and all(data.bosses[s]['section'] == 'maps' for s in slugs):
@@ -6088,9 +6252,11 @@ class App:
                'pics': self._pics(slugs), 'shots': shots, 'stand': self._stand(shots),
                'clips': self._clips_of(data, slugs, li),
                'danger': self._bz_danger(data, hero, li, slugs, level)}
-        if all(b['section'] == 'maps' for b in bs):
+        if all(b['section'] in ('maps', 'content') for b in bs):
             place = next((p for p in one['places'] if p['zone'] == zone), one['places'][0] if one['places'] else None)
             out['map'] = {'name': i18n.Raw(place['name'][li]) if place else '', 'tier': self._bz_tiers()[1](level)}
+            if one['section'] == 'content':
+                out['map']['content'] = True
         return out
 
     def _bz_danger(self, data, hero, li, slugs, level):
@@ -6111,7 +6277,8 @@ class App:
     def bz_view(self, lang, level):
         """Бои карт тира для карты, найденной в поле «Карта или босс» блока боссов (/api/bz?level=; слова автора
         2026-12-03: «открывая босса я хочу видеть тоже самое что показывается когда я вхожу на карту по текущему боссу»):
-        {sig, level, maps — [{map, biomes?, fight — тот же бой, что у «Босса карты» (_bz_fight), на уровне тира}]}. Страница
+        {sig, level, maps — [{map, biomes?, twin? и boss (одноимённые строки контента карт), fight — тот же бой, что у
+        «Босса карты» (_bz_fight), на уровне тира}]}. Страница
         находит карту по названию, как поле, и рисует её бой тем же видом. Их много, а смотрят одну, — поэтому отдельно от
         состояния. Чисел героя нет или на уровне нет боссов карт — {sig: None}."""
         last = self._bz_last.get(lang)
@@ -6128,7 +6295,8 @@ class App:
                 # название карты — как в строке поля (у карты нескольких зон — то же, что у всех её зон)
                 f['map']['name'] = i18n.Raw(m['map'])
                 maps.append(dict({'map': i18n.Raw(m['map'])},
-                                 **({'biomes': [i18n.Raw(x) for x in m['biomes']]} if 'biomes' in m else {}), fight=f))
+                                 **({'biomes': [i18n.Raw(x) for x in m['biomes']]} if 'biomes' in m else {}),
+                                 **({'twin': True, 'boss': i18n.Raw(m['boss'])} if m.get('twin') else {}), fight=f))
             self._bz_mem[key] = {'sig': self._bz_sig(hk, level, li, data), 'level': level, 'maps': maps} if got else None
         got = self._bz_mem[key]
         if not got:
@@ -6284,7 +6452,8 @@ class App:
                     # самоцвет на «Верстаке» (кусок 3): места — гнёзда героя, расчёт — тот же, что у окна (_jewel_rows)
                     cand = self._jewel_copy(self.desk)
                 else:
-                    cand = itemcopy.compare(self._craft_plan(), v, self.desk, self.hand_fit(v, self.desk, self.hand_rules())) or {}
+                    rules = self.hand_rules()
+                    cand = itemcopy.compare(self._craft_plan(rules), v, self.desk, self.hand_fit(v, self.desk, rules)) or {}
                     if coins.is_coin(self.desk) and self.desk.get('corrupted') and self._coin_slot():
                         # монета Просперо — место плана, но не крафта: «Верстак» говорит, почему (не «класс не из плана»)
                         cand['note'] = tr('осквернён — изменить нельзя')
@@ -6312,14 +6481,13 @@ class App:
                     # готовности и при сбое счёта — толчок «Крафту»
                     self._path_want(lang, due, table=None if self.copied is self.desk else self.desk)
                 elif out['table'] is None:
-                    out['table'] = {'name': self.desk.get('name'), 'base': self.desk.get('base'), 'none': cand.get('note') or True}
+                    out['table'] = {**{k: self._copy_head(self.desk)[k] for k in ('name', 'base')}, 'none': cand.get('note') or True}
                 elif 'found' in out['table'] and win.get('wear') is not None:
                     # поправка ведущей к договору данных: проверка надевания той же строки, что дала found (row.wear:
                     # state, lines, hero, notes) — строка «НЕ НАДЕТЬ / ОСТОРОЖНО · атрибуты» в блоке «Верстака»
                     out['table']['wear'] = win['wear']
         except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
-            out['error'] = str(e)
-            i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
+            out['error'] = faults.why(e, 'craft not computed')
         return out
 
     # --- счёт пути (задание 34, шаг 2) --------------------------------------------------------------------------------
@@ -6350,9 +6518,7 @@ class App:
 
     def _table_wait(self, item):
         """«Верстак» в «СЧИТАЮ», пока путь считается: шапка предмета и t.pending — как у лёгкого шага (craft_light)."""
-        return {'pending': True, 'name': item.get('name'), 'base': item.get('base'), 'rarity': item.get('rarity'),
-                'ilvl': item.get('ilvl'), 'icon': gamedata.item_icon(self.catalog, item, set(self.icon_names())),
-                'at': item.get('at')}
+        return dict(self._copy_head(item), pending=True, icon=gamedata.item_icon(self.catalog, item, set(self.icon_names())))
 
     def _path_live(self, job):
         """Задание счёта ещё о нынешней копии (у задания без копии — копии нет) и о нынешней подписи памяти
@@ -6446,10 +6612,11 @@ class App:
         """Desk.pause Desk счёта пути (его зовёт слово окна на каждом состоянии пути): ввод несут (копию, клавишу, кнопку
         — команда в очереди) или копия уже сменилась — счёт уступает интерпретатор на 50 мс, окна отдают лёгкий шаг;
         прекратит счёт ближайший tick. Задание
-        без копии уступает и задания с копией, и любую копию PATH_QUIET секунд после неё (задание 47)."""
+        без копии уступает и задания с копией, и любую копию PATH_QUIET секунд после неё (задание 47); прогрев — ещё и счёту
+        страницы «Крафт» (_warm_page)."""
         if job['at'] is None:
             wait = (self.input_coming() or any(j['at'] is not None for j in list(self._path_jobs.values()))
-                    or time.monotonic() - self._copy_mono < PATH_QUIET)
+                    or time.monotonic() - self._copy_mono < PATH_QUIET or job.get('warm') and self._craft_counts > 0)
         else:
             wait = (self.input_coming() or (self.copied or {}).get('at') != job['at']
                     or self._path_sigs.get(job['lang'], job['fail'][0]) != job['fail'][0])
@@ -6486,6 +6653,8 @@ class App:
         desk = self._count_desk(job)
         if desk is None:
             return
+        if job.get('gauge'):
+            desk = desk.as_found(job['gauge'])      # мера окна у найденного предмета — та, с которой задание поставлено
         t0 = time.perf_counter()
         try:
             out = craftpath.chance(desk.core, job['slot'], job['key'], job['item'], job['bar'],
@@ -6540,6 +6709,9 @@ class App:
             if desk.memo_sig() != job['fail'][0]:
                 return None
             desk.path_failed = self._path_failed
+            if got is not None:
+                with self.cond:
+                    self._spent = self._spent[-1:] + [got[2]]
             self._path_desk = got = (job['fail'][0], job['lang'], desk)
         got[2].pause = lambda: self._path_yield(job)
         return got[2]
@@ -6564,71 +6736,167 @@ class App:
         sig = self._path_sig(lang)
         if sig is None or (sig, lang) in self._warm:
             return
+        for k, old in self._warm.items():
+            if k[1] == lang:            # не досчитанные слоты — как были до того
+                self._warm_was[lang] = ({x for x, line in old.items() if line is not None}
+                                        | {x for x in self._warm_was.get(lang, ()) if x not in old})
         self._warm = {k: x for k, x in self._warm.items() if k[1] != lang}
         self._warm[(sig, lang)] = {}
+        was = self._desks.get(lang)
+        self._spent = [was[1]] if was and was[0] != self.state_version else []      # Desk окон прошлого состояния
         job = {'warm': True, 'slot': None, 'key': None, 'item': None, 'bar': None, 'fail': (sig, None, None, None),
                'state': self.state_version, 'lang': lang, 'at': None}
         k = (sig, lang, None, None, None, None)
         with self._path_cv:
-            if k not in self._path_jobs and k != self._path_running:
-                self._path_jobs[k] = job
+            # и когда задание этой подписи ещё идёт (_path_running): подпись ушла и вернулась, память строк заведена заново, а
+            # оно часть слотов уже прошло или уходит. Лишнее задание по готовым слотам выходит сразу
+            self._path_jobs.setdefault(k, job)
             if self._path_thread is None:
                 self._path_thread = threading.Thread(target=self._path_loop, name='path', daemon=True)
                 self._path_thread.start()
             self._path_cv.notify()
 
     def _warm_run(self, job, craftpath):
-        """Задание 47: прогрев строк «под крафт» — на Desk счёта (_count_desk), по слотам: строка слота
-        (Desk.craft_line — условия и слово без пути; ответа модуля нет — craftpath.chance с tick) — в _warm; толчок
-        «Крафту», когда строка была возможна (craft_gate: страница показывала знак счёта). Уступил заданию с копией —
-        задание снова в очередь, посчитанные слоты снова не считаются; подпись сменилась — прекращено (прогрев новой
-        подписи ставит view); сбой слота — строки нет, строка в журнал (слот, класс ошибки — без текста предмета)."""
-        sig, lang = job['fail'][0], job['lang']
+        """Задание 47: прогрев строк «под крафт» — на Desk счёта (_count_desk), в _warm. Сначала — слова окна о белых базах
+        всех слотов (большинству строк счёт пути не нужен), одним толчком «Крафту»: список встаёт сразу. Потом — пути, чьего
+        ответа у модуля нет, толчок после каждого. После слов и после путей — уборка за собой (_warm_tidy). Уступил заданию
+        с копией — задание снова в очередь, посчитанные слоты снова не считаются; подпись сменилась — прекращено (прогрев
+        новой подписи ставит view)."""
         desk = self._count_desk(job)
         if desk is None:
             return
-        for s in desk.at.get('slots') or ():
-            slot = s.get('id')
+        news = False                                    # странице есть что показать
+        for paths in (False, True):
+            for s in desk.at.get('slots') or ():
+                try:
+                    with craftpath.quiet():             # сборка мусора ответам окна не мешает, как у счёта пути
+                        news = self._warm_slot(job, desk, s.get('id'), paths, craftpath) or news
+                        if paths and news:              # число готово — странице сразу, до уборки памяти
+                            self._craft_bump()
+                            news = False
+                        craftpath.trim(desk)
+                except PathYield:
+                    return self._warm_again(job, news)
+            if news:
+                self._craft_bump()
+                news = False
+            if not self._warm_tidy(job, craftpath):
+                return self._warm_again(job, news)
+
+    def _warm_tidy(self, job, craftpath):
+        """Пока шли слова и пути, сборка мусора стояла (craftpath.quiet). Её долг прогрев отдаёт сам, в тихий миг: строки у
+        страницы, WARM_CALM секунд никто ничего не просил, ответ окна не считается (уборка — под замком). Иначе его платил
+        бы приём следующего уровня героя (замер: 0,3–0,75 с под замком вместо 0,2). -> False — поток нужен копии или подпись
+        сменилась."""
+        with self.cond:
+            if not craftpath.debt():
+                return True
+        calm = time.monotonic()
+        while not self._path_stop(job):
             with self.cond:
-                done = self._warm.get((sig, lang))
-                if done is None or not self._path_live(job):
-                    return
-                if slot in done:
-                    continue
-            if self._path_stop(job):
-                break                               # задание с копией — первым
+                now = time.monotonic()
+                if self.input_coming() or self._craft_counts or now - self._copy_mono < PATH_QUIET:
+                    calm = now
+                elif now - calm >= WARM_CALM:
+                    craftpath.tidy()
+                    return True
+            time.sleep(0.02)
+        return False
+
+    def _warm_slot(self, job, desk, slot, paths, craftpath):
+        """Строка «под крафт» одного слота — в _warm: слово окна о его белой базе (Desk.craft_line), а с paths — и счёт пути,
+        когда ответа модуля нет (craftpath.chance с tick). Сбой — строки нет, строка в журнал (слот, класс ошибки — без текста
+        предмета). Поток нужен копии или подпись сменилась — PathYield. -> меняется ли что-то у страницы: строка есть или
+        стоял знак счёта."""
+        sig, lang = job['fail'][0], job['lang']
+        self._warm_page(job, desk)
+        self._warm_drop(job, craftpath)
+        with self.cond:
+            done = self._warm.get((sig, lang))
+            if done is None or not self._path_live(job):
+                raise PathYield
+            if slot in done:
+                return False
+            stood = slot in self._warm_was.get(lang, ())
+        try:
+            line = self._warm_line(job, desk, slot)
+            if line is not None and line.get('pending'):
+                if not paths:
+                    return False                        # путь — после слов всех слотов
+                key, white, _base = desk.craft_gate(slot)
+                worn = (desk.worn.get(key) or {}).get('item')
+                core = desk.for_white(slot, key, white).core
+                if craftpath.chance(core, slot, key, white, worn, tick=lambda: self._path_stop(job)) is None:
+                    raise PathYield
+                line = self._warm_line(job, desk, slot)
+        except PathYield:
+            raise
+        except Exception as e:                          # noqa: BLE001 — сбой слота: строки нет, прогрев идёт дальше
+            line = None
+            i18n.say('path: not counted (%s, %s)' % (slot, type(e).__name__), flush=True)
+        with self.cond:
+            done = self._warm.get((sig, lang))
+            if done is None or not self._path_live(job):
+                raise PathYield
+            done[slot] = None if (line or {}).get('pending') else line
+            return done[slot] is not None or desk.craft_pending(slot, stood) is not None
+
+    def _warm_page(self, job, desk):
+        """Страница «Крафт» считает «Нужды» и «Слоты» (craft_json) — прогрев ждёт: интерпретатор у потоков один, а её
+        «Поиск» того же состояния он берёт себе готовым (Desk.take_search)."""
+        while self._craft_counts and not self._path_stop(job):
+            time.sleep(0.02)
+        with self.cond:
+            _state, page, ready = self._desks.get(job['lang']) or (None, None, False)
+        if ready and page.memo_sig() == job['fail'][0]:
+            desk.take_search(page)
+
+    def _warm_tick(self, job):
+        """Прогрев уступает окнам (_path_yield), а заданию с копией отдаёт поток сразу — PathYield."""
+        if self._path_stop(job):
+            raise PathYield
+
+    def _warm_drop(self, job, craftpath):
+        """Памяти Desk прошлых состояний — окон (_warm_want) и счёта (_count_desk) — уходят до новых слов, частями
+        (craftpath.release): памяти двух состояний вместе не живут, а уборке (_warm_tidy) разбирать их не приходится. Часть — под
+        замком, как всё с Desk окон; между частями замок свободен — тому, кто его ждёт. Прервали — остальное в другой раз."""
+        def tick():
+            self.cond.release()
             try:
-                line = desk.craft_line(slot)
-                if line is not None and line.get('pending'):
-                    key, white, _base = desk.craft_gate(slot)
-                    worn = (desk.worn.get(key) or {}).get('item')
-                    if craftpath.chance(desk.core, slot, key, white, worn, tick=lambda: self._path_stop(job)) is None:
-                        break                       # прекращён: уступил копии или подпись сменилась
-                    line = desk.craft_line(slot)
-            except Exception as e:                  # noqa: BLE001 — сбой слота: строки нет, прогрев идёт дальше
-                line = None
-                i18n.say('path: not counted (%s, %s)' % (slot, type(e).__name__), flush=True)
-            with self.cond:
-                done = self._warm.get((sig, lang))
-                if done is None or not self._path_live(job):
-                    return
-                done[slot] = None if (line or {}).get('pending') else line
-                if desk.craft_gate(slot) is not None:
-                    self._craft_bump()
-        else:
-            return
+                time.sleep(0.001)
+                self._warm_tick(job)
+            finally:
+                self.cond.acquire()
+        with self.cond:
+            while self._spent:
+                desk = self._spent[-1]
+                craftpath.release(desk, tick)
+                self._spent = [d for d in self._spent if d is not desk]
+
+    def _warm_line(self, job, desk, slot):
+        """Строка «под крафт» слота (Desk.craft_line) в потоке пути: слово окна считается до полутора секунд, и перед каждым
+        его сравнением прогрев уступает (_warm_tick)."""
+        self._warm_tick(job)
+        with craftdesk.ticking(lambda: self._warm_tick(job)):
+            return desk.craft_line(slot)
+
+    def _warm_again(self, job, news):
+        """Прогрев прерван: пока его подпись нынешняя, посчитанное — странице (news), а задание — снова в очередь."""
+        sig, lang = job['fail'][0], job['lang']
         with self.cond:
             live = self._path_live(job) and (sig, lang) in self._warm
         if live:
+            if news:
+                self._craft_bump()
             with self._path_cv:
-                self._path_jobs.setdefault((sig, lang, None, None, None, None), job)     # снова в очередь
+                self._path_jobs.setdefault((sig, lang, None, None, None, None), job)
 
     def _craft_lines(self, desk, slots, lang):
         """Задание 47: строка «под крафт» в записи «Поиска» слота — поле craft, свежей копией строки (строки Desk не
         меняются): посчитанная прогревом (_warm этой подписи и языка: строка или None — строки нет), иначе — знак счёта
-        ({base, icon, pending}), когда белой базе шапки «Поиска» ступень пути возможна (Desk.craft_pending). Строка руки,
-        куда ничего не встанет (none), — без неё. Под замком: только память."""
-        done = self._warm.get((desk.memo_sig(), lang)) or {}
+        ({base, icon, pending}), когда видно, что она будет, или она стояла до смены состояния (Desk.craft_pending). Строка
+        руки, куда ничего не встанет (none), — без неё. Под замком: только память."""
+        done, was = self._warm.get((desk.memo_sig(), lang)) or {}, self._warm_was.get(lang, ())
         out = {}
         for group, rows in (slots or {}).items():
             new = []
@@ -6636,7 +6904,7 @@ class App:
                 slot, f = r.get('slot'), r.get('find')
                 c = None
                 if f is not None and slot and not r.get('none'):
-                    c = done[slot] if slot in done else desk.craft_pending(slot)
+                    c = done[slot] if slot in done else desk.craft_pending(slot, slot in was)
                 new.append(dict(r, find=dict(f, craft=c)) if c is not None else r)
             out[group] = new
         return out
@@ -6693,20 +6961,25 @@ class App:
                     self._craft = (sign, self._craft_text(lang, v))
                     return self._craft[1]
                 kw = dict(self._desk_kw.get(lang, {}), grow={})
-            desk = craftdesk.Desk(*args, lang=lang, **kw)
-            desk.pause = self._find_pause           # «Поиск» уступает тому, кто держит замок (окну сравнения)
-            desk.path_failed = self._path_failed    # задание 34, шаг 2
-            self._table_first(lang, v, desk)        # К3(122): «Верстак» — до счёта «Нужд» и «Слотов» страницы
+                self._craft_counts += 1             # прогрев ждёт этот счёт и берёт его «Поиск» (_warm_page)
             try:
-                desk.needs()
-                desk.slots([r for r in itemcopy.slot_rows(v) if r['slot'] not in flaskplaces.IDS])
-            except Exception as e:          # переменилось состояние, пока считали, — посчитается снова под замком
-                i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
-                continue
-            with self.cond:
-                if self.state_version == state:
-                    self._desks[lang] = (state, desk, True)
-                    self._grow_mem = ((state, lang), kw['grow'])
+                desk = craftdesk.Desk(*args, lang=lang, **kw)
+                desk.pause = self._find_pause           # «Поиск» уступает тому, кто держит замок (окну сравнения)
+                desk.path_failed = self._path_failed    # задание 34, шаг 2
+                self._table_first(lang, v, desk)        # К3(122): «Верстак» — до счёта «Нужд» и «Слотов» страницы
+                try:
+                    desk.needs()
+                    desk.slots([r for r in itemcopy.slot_rows(v) if r['slot'] not in flaskplaces.IDS])
+                except Exception as e:      # переменилось состояние, пока считали, — посчитается снова под замком
+                    i18n.say(tr('Крафт не посчитан: %s') % e, flush=True)
+                    continue
+                with self.cond:
+                    if self.state_version == state:
+                        self._desks[lang] = (state, desk, True)
+                        self._grow_mem = ((state, lang), kw['grow'])
+            finally:
+                with self.cond:
+                    self._craft_counts -= 1
         with self.cond:
             self._input_gate()
             sign = (self.version, self.craft_version, lang, (self.desk or {}).get('at'))
@@ -6724,7 +6997,8 @@ class App:
                     or not self._desk_args.get(lang)):
                 return
             try:
-                cand = itemcopy.compare(self._craft_plan(), v, self.desk, self.hand_fit(v, self.desk, self.hand_rules())) or {}
+                rules = self.hand_rules()
+                cand = itemcopy.compare(self._craft_plan(rules), v, self.desk, self.hand_fit(v, self.desk, rules)) or {}
                 self._desk_row(v, cand, lang, desk)
             except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError):
                 return                      # «Верстак» посчитает craft_view, как прежде
@@ -6866,7 +7140,7 @@ class App:
         res = (self.copied or {}).get('res')
         if res:
             # ресурс: места для него — ниже, когда посчитаны боссы и урон героя (_res_view)
-            v['copy'] = {'res': True, 'at': res['at'], 'until': self.copy_until, 'name': self.copied.get('name'), 'rows': []}
+            v['copy'] = {'res': True, 'at': res['at'], 'until': self.copy_until, 'name': self._res_name(res, lang), 'rows': []}
         elif self.copied and jewels.is_jewel(self.copied) and self._jewel_slot():
             # самоцвет: места — взятые героем гнёзда (кусок 2 «Самоцветы»); гнёзд нет — одна строка «позже»
             v['copy'] = self._jewel_copy(self.copied)
@@ -6877,7 +7151,8 @@ class App:
             # монета Просперо: места — две ячейки узла «Клинок Просперо»; узла у героя нет — одна строка «позже»
             v['copy'] = self._coin_copy(self.copied, lang)
         else:
-            v['copy'] = itemcopy.compare(self.plan, v, self.copied, self.hand_fit(v, self.copied, rules)) if self.copied else None
+            v['copy'] = (itemcopy.compare(places.widened(self.plan, rules), v, self.copied, self.hand_fit(v, self.copied, rules))
+                         if self.copied else None)
         if v['copy'] is not None and not res:
             # паспорт вещи: всё, что на ней есть, суммой по статам героя (аффиксы, гибриды, руны, свойства)
             v['copy']['stats'] = itemstats.view(self.catalog, self.copied, lang)
@@ -7062,15 +7337,15 @@ class App:
         slotName}; pick нет."""
         item = self.copied
         if item.get('res'):
-            light = {'pending': True, 'res': True, 'at': item['at'], 'until': self.copy_until, 'name': item.get('name'), 'rows': [],
+            light = {'pending': True, 'res': True, 'at': item['at'], 'until': self.copy_until, 'name': self._res_name(item['res'], lang), 'rows': [],
                      'icon': invest.icon_of(self.catalog, set(self.icon_names()), item['res'])}
             return i18n.render(light, lang, self.names(lang), plain=True)
         try:
-            rows = (itemcopy.compare(self.plan, state, item) or {}).get('rows') or []
+            rows = (itemcopy.compare(places.widened(self.plan, self.hand_rules()), state, item) or {}).get('rows') or []
         except (KeyError, TypeError, ValueError, AttributeError, IndexError):
             rows = []
-        light = {'pending': True, 'at': item.get('at'), 'until': self.copy_until, 'name': item.get('name'),
-                 'base': item.get('base'), 'rarity': item.get('rarity'),
+        head = self._copy_head(item)
+        light = {'pending': True, 'at': head['at'], 'until': self.copy_until, 'name': head['name'], 'base': head['base'], 'rarity': head['rarity'],
                  'icon': gamedata.item_icon(self.catalog, item, set(self.icon_names())),
                  'rows': [{'row': r['row'], 'slot': r['slot'], 'slotName': r['slotName']} for r in rows]}
         return i18n.render(light, lang, self.names(lang), plain=True)
@@ -7108,9 +7383,8 @@ class App:
             worn = self.copied is None and (self.wore or {}).get('at', 0) >= (item.get('at') or 0)
             names = set(self.icon_names())
             made[key] = self._join(head, [('table', i18n.render(
-                {'pending': True, 'name': item.get('name'), 'base': item.get('base'), 'rarity': item.get('rarity'),
-                 'ilvl': item.get('ilvl'), 'icon': gamedata.item_icon(self.catalog, item, names),
-                 'at': item.get('at'), 'worn': worn, 'jewel': bool(worn and (self.wore or {}).get('jewel'))},
+                dict(self._copy_head(item), pending=True, icon=gamedata.item_icon(self.catalog, item, names),
+                     worn=worn, jewel=bool(worn and (self.wore or {}).get('jewel'))),
                 lang, self.names(lang), plain=True)),
                 # возможные свойства нового предмета — сразу: счёт лёгкий (наборы страницы весов), ждать пути не нужно;
                 # сторона «Гнёзда» — с героем последнего посчитанного состояния (новый Desk здесь не строится)
@@ -7141,14 +7415,15 @@ class App:
                 changed = self.expire_copy() or changed
                 changed = self.fresh_due() or changed
                 if self.loop_error:
-                    self.loop_error, changed = None, True     # проход снова удался
+                    self.loop_error = self._loop_fault = None     # проход снова удался
+                    changed = True
                 if changed:
                     self._bump()
         except Exception as e:  # цикл не должен умирать из-за одной ошибки
             text = '%s: %s' % (type(e).__name__, e)
-            if text != self.loop_error:
+            if text != self._loop_fault:
                 i18n.say(tr('Ошибка в цикле чтения: %r') % e, flush=True)
-                self.loop_error = text
+                self._loop_fault, self.loop_error = text, faults.why(e, None)
                 self._bump()
 
     def loop(self):
@@ -7195,6 +7470,12 @@ def with_nonce(body, nonce):
 def no_constant(name):
     """NaN и Infinity в теле запроса — не JSON: страница таких чисел не шлёт."""
     raise ValueError(name)
+
+
+class PageServer(ThreadingHTTPServer):
+    """Сервер страниц. Соединения, которых он ещё не принял, ждут в длинной очереди: в обычной места на пять, шестое Windows
+    отклоняет, и страница «не открывалась» (net::ERR_CONNECTION_REFUSED). При запуске окна открывают страницы все разом."""
+    request_queue_size = 128
 
 
 def make_handler(app, port):
@@ -7257,6 +7538,14 @@ def make_handler(app, port):
             self.end_headers()
             self.wfile.write(data)
 
+        def _to_play(self):
+            """Вместо этой страницы — «Игра»."""
+            self.send_response(302)
+            self.send_header('Location', '/')
+            self.send_header('Content-Length', '0')
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+
         def _script(self, name):
             """Фоновый скрипт страниц (static/<name>, SharedWorker) — с самого сервера, со своей строгой политикой."""
             try:
@@ -7304,10 +7593,14 @@ def make_handler(app, port):
                 # '/admin' — страница «Билд»: правка разделов билда, которые не видны на карте дерева;
                 # '/review' — режим «Разбор», '/craft' — режим «Крафт»: та же страница, что «Игра» (шапка у них общая),
                 # какой режим показать, она узнаёт по своему адресу
+                if path == '/admin' and getattr(app.updater, 'closing', False):
+                    # программу закрывает обновление, и окно «Редактор» о правках уже не спросит: открывается «Игра»
+                    return self._to_play()
                 try:
                     body = page_body('admin.html' if path == '/admin' else 'index.html')
                 except OSError:
-                    return self._send(500, tr('Нет файла страницы'), 'text/plain; charset=utf-8')
+                    # у адреса страницы языка нет (его выбирает она сама) — язык клиента игры
+                    return self._send(500, i18n.to(tr('Нет файла страницы'), app.page_lang('auto')), 'text/plain; charset=utf-8')
                 return self._page(body)
             if path == '/stream.js':
                 # общий поток событий всех окон (SharedWorker): один поток /api/events на все окна программы — у движка
@@ -7379,7 +7672,8 @@ def make_handler(app, port):
                     try:
                         data, name = app.plan_file(self._plan())
                     except (OSError, ValueError) as e:
-                        return self._send(404, str(i18n.to(e, lang, app.names(lang))), 'text/plain; charset=utf-8')
+                        why = faults.why(e, 'plan file not given')
+                        return self._send(404, str(i18n.to(why, lang, app.names(lang))), 'text/plain; charset=utf-8')
                 body = json.dumps(data, ensure_ascii=False, indent=1).encode('utf-8')
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -7568,7 +7862,7 @@ def make_handler(app, port):
                 return self._send(403, 'forbidden', 'text/plain; charset=utf-8')
             path, lang = self.path.split('?', 1)[0], self._lang()
             if path not in ('/api/mark', '/api/build', '/api/check', '/api/open', '/api/plans', '/api/game', '/api/update',
-                            '/api/plancat'):
+                            '/api/plancat', '/api/named'):
                 return self._send(404, 'not found', 'text/plain; charset=utf-8')
             try:
                 n = int(self.headers.get('Content-Length') or 0)
@@ -7635,6 +7929,13 @@ def make_handler(app, port):
                     app.open_boss(req.get('key'), lang) if req.get('page') == 'boss' else \
                     app.open_author(req.get('uid')) if req.get('page') == 'author' else False
                 return self._send(200 if ok else 400, json.dumps({'ok': bool(ok)}), 'application/json')
+            if path == '/api/named':
+                # что значат названия предметов, которые сейчас печатают в редакторе (App.item_readings — без замка)
+                ask, on = req.get('ask'), req.get('on', [])
+                if (not isinstance(ask, list) or not all(isinstance(x, list) and len(x) == 2 and all(isinstance(v, str) for v in x) for x in ask)
+                        or not isinstance(on, list) or not all(isinstance(v, str) for v in on)):
+                    return self._send(400, '{"ok": false}', 'application/json')
+                return self._send(200, json.dumps({'named': app.item_readings(ask, on)}, ensure_ascii=False), 'application/json; charset=utf-8')
             if path == '/api/check':
                 # проверка гайда: те же разделы, что при записи, но ничего не пишется — только замечания
                 # и то, что страница показывает по плану «как сейчас на ней» (редкие статы этапов)
@@ -7827,7 +8128,7 @@ def prepare(argv=None):
             app.archive_filter(loads[-1])
 
     try:
-        httpd = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(app, args.port))
+        httpd = PageServer(('127.0.0.1', args.port), make_handler(app, args.port))
     except OSError as e:
         i18n.say(tr('Порт %d занят: возможно, программа уже запущена. (%s)') % (args.port, e), flush=True)
         return None
@@ -8035,7 +8336,7 @@ def serve(app, httpd, url, args):
         try:
             source = clip.WinClipboard(game_dir=app.game_dir)
         except OSError as e:
-            app.clip = tr('Буфер обмена не читается: %s') % e
+            app.clip = tr('Буфер обмена не читается: %s') % faults.why(e, 'clipboard')
     app.clip_source = source
     watcher = None
     if source is not None:

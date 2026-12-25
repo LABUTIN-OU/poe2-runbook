@@ -1,8 +1,8 @@
-// Страница «Карты» раздела «Боссы»: поиск. Все карты уже в HTML — строками таблицы по алфавиту; биом — свой адрес
-// (кнопки — ссылки), скрипт только ищет. Поиск — по названию карты на языке страницы, английскому названию и именам
-// боссов; строки, где нет совпадения, прячутся. Enter открывает босса первой найденной карты; запрос хранится в адресе
-// (?q=), остаётся после «Назад» и при переходе к другому биому. Собирается в assets/maps.js; правится в
-// work/site/src/bosses/maps.js.
+// Страница «Карты» раздела «Боссы»: поиск. Все карты уже в HTML — карточками по алфавиту; биом — свой адрес (рисунки над
+// картами и в карточках — ссылки), скрипт только ищет. Поиск — по названию карты на языке страницы, английскому названию и
+// именам боссов; карточки, где нет совпадения, прячутся. Enter открывает босса первой найденной карты; запрос хранится в
+// адресе (?q=), остаётся после «Назад» и при переходе к другому биому в отборе; биом в карточке открывает все его карты.
+// Собирается в assets/maps.js; правится в work/site/src/bosses/maps.js.
 (function () {
   'use strict';
   function $(id) { return document.getElementById(id); }
@@ -14,9 +14,9 @@
   var rows = [], pills = [];
 
   function collect() {
-    [].forEach.call(document.querySelectorAll('.map-table tbody tr'), function (tr) {
-      rows.push({el: tr, text: norm([tr.getAttribute('data-name'), tr.getAttribute('data-en'),
-                                     tr.getAttribute('data-boss')].join('|'))});
+    [].forEach.call(document.querySelectorAll('.bc.map'), function (el) {
+      rows.push({el: el, text: norm([el.getAttribute('data-name'), el.getAttribute('data-en'),
+                                     el.getAttribute('data-boss')].join('|'))});
     });
     [].forEach.call(document.querySelectorAll('.biome-switch a'), function (a) {
       pills.push({el: a, href: a.getAttribute('href')});
@@ -32,9 +32,9 @@
       r.el.hidden = !!q && r.text.indexOf(q) < 0;
       if (!r.el.hidden) shown++;
     });
-    // таблица, где ничего не нашлось, прячется вместе с заголовком своей части
+    // часть, где ничего не нашлось, прячется вместе со своим заголовком
     [].forEach.call(document.querySelectorAll('.map-sec'), function (sec) {
-      sec.hidden = !sec.querySelector('tbody tr:not([hidden])');
+      sec.hidden = !sec.querySelector('.bc.map:not([hidden])');
     });
     // другой биом — с тем же запросом
     pills.forEach(function (p) { p.el.setAttribute('href', p.href + search); });
@@ -55,13 +55,16 @@
     input.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') return;
       var first = null;
-      rows.some(function (r) { first = !r.el.hidden && r.el.querySelector('a.map-boss'); return !!first; });
+      rows.some(function (r) {
+        first = !r.el.hidden && r.el.querySelector('a.bc-boss');
+        return !!first;
+      });
       if (first) {
         e.preventDefault();
         location.href = first.getAttribute('href');
       }
     });
-    // страница, восстановленная кнопкой «Назад» из памяти браузера: строки — по тому, что в поле
+    // страница, восстановленная кнопкой «Назад» из памяти браузера: карточки — по тому, что в поле
     window.addEventListener('pageshow', function (e) { if (e.persisted) filter(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

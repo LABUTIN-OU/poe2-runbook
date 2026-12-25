@@ -483,6 +483,42 @@ class XpTest(unittest.TestCase):
         self.assertEqual(core.xp_ahead(act1, 1, ZONE_LEVELS, True, rule, frozenset(['G1_7'])),
                          {'id': 'tomb', 'level': 8, 'then': {'id': 'mausoleum', 'level': 9}})
 
+    def test_level_of_a_boss_zone_ahead(self):
+        # уровень боя у босса впереди (fight_zone_level): то же правило игры, а всё неизвестное — в сторону худшего. До
+        # 25.12.2026 удары двадцати боссов актов 2, 4 и 6 считались на младшем уровне их зоны: в 94 из 122 входов их
+        # забегов зона была выше
+        import gamedata
+        rule = gamedata.zone_rule({'areas': ZONE_TABLE})
+        steps = [{'id': 'badlands', 'zone': 'G2_5_1'}, {'id': 'pits', 'zone': 'G2_5_2'}, {'id': 'keth', 'zone': 'G2_4_1'},
+                 {'id': 'lost', 'zone': 'G2_4_2'}, {'id': 'shrines', 'zone': 'G2_4_3'},
+                 {'id': 'titans', 'zone': 'G2_6', 'touch': [{'zone': 'G2_7'}]}, {'id': 'grotto', 'zone': 'G2_7'},
+                 {'id': 'deshar', 'zone': 'G2_8'}]
+
+        def fight(code, pos, been=(), plan=steps):
+            k = next(i for i, s in enumerate(plan) if code in [s.get('zone')] + (s.get('also') or []))
+            return core.fight_zone_level(plan, pos, k, code, ZONE_LEVELS, rule, frozenset(been))
+        pits, keth = ['G2_5_1', 'G2_5_2'], ['G2_4_1', 'G2_4_2', 'G2_4_3']
+        # с начала акта — по порядку плана: ямы первыми (22), Кет после них (23), Грот после обеих веток (27)
+        self.assertEqual([fight(c, None) for c in ('G2_5_2', 'G2_4_1', 'G2_4_3', 'G2_7')], [22, 23, 25, 27])
+        self.assertEqual([fight(c, 2, pits + ['G2_4_1']) for c in ('G2_4_3', 'G2_7')], [25, 27])
+        # пошёл не по плану — уровень за ним: в Гроте уже был — Кет на единицу выше; ушёл из ям, не убив босса, и побывал
+        # в ветке Кет — вернётся к боссу ям на зону выше
+        self.assertEqual(fight('G2_4_1', 1, pits + ['G2_7']), 24)
+        self.assertEqual(fight('G2_5_2', 4, pits + keth), 25)
+        # зоны веток, которых в плане нет, — неизвестно, были ли: худший уровень; счётчик опыта такой флаг не считает
+        alone = [{'id': 'keth', 'zone': 'G2_4_1'}, {'id': 'maps', 'level': 65}]
+        self.assertEqual((fight('G2_4_1', None, plan=alone), core.step_zone_level(alone, None, 0, ZONE_LEVELS, rule)), (25, 21))
+        # обе гробницы — один шаг: какая первая, план не говорит, — у обеих 9; своими шагами — 8 и 9
+        both = [{'id': 'tombs', 'zone': 'G1_8', 'also': ['G1_9']}]
+        self.assertEqual([fight(c, None, plan=both) for c in ('G1_8', 'G1_9')], [9, 9])
+        order = [{'id': 'tomb', 'zone': 'G1_9'}, {'id': 'mausoleum', 'zone': 'G1_8'}]
+        self.assertEqual([fight(c, None, plan=order) for c in ('G1_9', 'G1_8')], [8, 9])
+        # текущий шаг герой пройдёт раньше следующих, хотя в его зону ещё не вошёл (шаг сменили кнопкой)
+        self.assertEqual(fight('G1_8', 0, plan=order), 9)
+        # зона не растёт или правила нет (каталог старше) — None: уровень скажет расчёт
+        self.assertIsNone(fight('G2_8', None))
+        self.assertIsNone(core.fight_zone_level(steps, None, 2, 'G2_4_1', ZONE_LEVELS, {}))
+
     def test_the_game_keeps_a_zone_for_a_while(self):
         # зону, из которой вышли меньше 10 минут назад, игра отдаёт ту же — с уровнем, с каким создала (их лог, 41 зона с
         # флагами: 94% возвратов до 10 минут — та же зона); дальше — новая по правилу
@@ -905,6 +941,17 @@ class ParserTest(unittest.TestCase):
         self.assertEqual([(e['type'], e['n']) for e in ascends(second)], [('ascend', 2)])
         self.assertEqual(ascends(parser.feed(node('20:07:54', 'Notable16'))), [])
         self.assertEqual([e['n'] for e in ascends(parser.feed(node('23:00:00', 'Small1')))], [3])
+
+    def test_a_node_that_costs_no_point_is_no_new_ascension(self):
+        # Вариант узла выбора («Искательница путей» Следопыта) очка не стоит: взятый третьим, он — тот же первый поход, а
+        # третий узел за очко — второй. Взят раньше платных — вознесение уже было.
+        free = 'Notable8_1'
+
+        def ns(*names):
+            parser = core.LogParser(free=['AscendancyRanger3' + free])
+            return [[e['n'] for e in ascends(parser.feed(ascend('08:00:0%d' % i, 'AscendancyRanger3' + x)))] for i, x in enumerate(names)]
+        self.assertEqual(ns('Small8', 'Notable8_Choice_', free, 'Small9', 'Notable9', 'Small1'), [[1], [], [], [2], [], [3]])
+        self.assertEqual(ns(free, 'Small8', 'Notable8_Choice_', 'Small9'), [[1], [], [], [2]])
 
 
 def tree_click(t, node, name, did='allocated'):
@@ -4399,8 +4446,10 @@ class SideAreaTest(unittest.TestCase):
         view = core.derive(plan, run, ts)
         self.assertEqual((view['step']['id'], view['beyond'], view['onStep'], view['time']['out']),
                          ('tangle', False, True, False))
-        # своё название и уровень зона сохраняет: шапка говорит, где герой на самом деле
+        # своё название и уровень зона сохраняет: шапка говорит, где герой на самом деле; и свой код — рядом с кодом зоны входа
         self.assertEqual((view['zone']['name'], view['zone']['level']), ('Глубины Бездны', 7))
+        self.assertEqual((view['zone']['code'], view['zone']['side']), ('G1_6', 'Abyss_Depths2'))
+        self.assertNotIn('side', core.derive(plan, hosted(RUN_LINES), ts)['zone'])
         spans = core.step_spans(plan, run.events, run.hold, run.started, view['posLog'], ts)
         last = spans['pieces'][-1]
         self.assertEqual((last['step'], last['kind'], last['name'], last['dur']), (5, 'zone', 'Глубины Бездны', 240))
@@ -4464,9 +4513,13 @@ class SideAreaTest(unittest.TestCase):
                          'G1_1': {'level': 1, 'town': False, 'parent': 'G1_town', 'links': ['G1_town']},
                          'Abyss_Depths2': {'level': 22, 'town': False, 'parent': None, 'links': []},
                          'IncursionHub': {'level': 2, 'town': False, 'parent': None, 'links': []},
+                         # «Руины ваал» на картах: город вписан, как у карты и у «Колодца душ», а входят в них с карты
+                         'IncursionHubEndgame': {'level': 65, 'town': False, 'parent': 'G_Endgame_Town', 'links': []},
+                         'MapSteppe': {'level': 65, 'town': False, 'parent': 'G_Endgame_Town', 'links': []},
+                         'Abyss_Pinnacle': {'level': 79, 'town': False, 'parent': 'G_Endgame_Town', 'links': []},
                          'HideoutShoreline': {'level': 65, 'town': False, 'parent': None, 'links': []},
                          'G1_WorldMap': {'level': 0, 'town': False, 'parent': None, 'links': []}}}
-        self.assertEqual(gamedata.side_areas(cat), {'Abyss_Depths2', 'IncursionHub'})
+        self.assertEqual(gamedata.side_areas(cat), {'Abyss_Depths2', 'IncursionHub', 'IncursionHubEndgame'})
         self.assertEqual(gamedata.side_areas(None), frozenset())
 
 

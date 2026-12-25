@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -366,6 +367,178 @@ class EstimateTest(unittest.TestCase):
         self.assertEqual(pd.estimate(pages, {}), {})
         self.assertEqual(pd.line_shape('(20—23)% more Spell Damage'), '#% more Spell Damage')
         self.assertEqual(pd.line_shape('Flasks gain (0.3—0.35) charges per Second'), 'Flasks gain # charges per Second')
+
+
+def class_page(slug, cls, rows):
+    """Страница класса poe2db из строк (имя, уровень, сторона, вес, группа, текст): поля скрипта ModsView — как у FIXTURE."""
+    shown = [{'Name': name, 'Level': str(lvl), 'ModGenerationTypeID': '1' if sd == 'P' else '2', 'ModFamilyList': [fam],
+              'DropChance': str(w), 'str': text, 'spawn_no': ['default'], 'fossil_no': []} for name, lvl, sd, w, fam, text in rows]
+    return '<html><script>new ModsView(%s);</script></html>' % json.dumps(dict(
+        FIXTURE['page'], baseitem={'href': slug, 'cn': cls, 'attr': []}, normal=shown, essence=[], perfect_essence=[],
+        desecrated=[]), ensure_ascii=False)
+
+
+class TuneTest(unittest.TestCase):
+    """Частота, которую сменила GGG, а poe2db ещё не показывает (tune, CHANGES; игра 1.0.1: «скорость сотворения чар» колец и
+    амулетов ×1,25, урон стихий и хаоса колец ×1,5, регенерация здоровья ×0,8): вес — прежний, умноженный, с пометкой ggg.
+    Считается всегда от веса до поправки: ни повтор, ни прежняя выжимка второй раз его не умножают."""
+    GAME = '1.0.1.2.2-early'
+    CAST = ('of Talent', 1, 'S', 1, 'IncreasedCastSpeed', '(6—8)% increased Cast Speed')
+    FIRE = ('Searing', 8, 'P', 500, 'FireDamagePercentage', '(12—14)% increased Fire Damage')
+    COLD = ('Bitter', 8, 'P', 500, 'ColdDamagePercentage', '(12—14)% increased Cold Damage')
+    REGEN = ('of the Newt', 1, 'S', 1000, 'LifeRegeneration', '(1—2) Life Regeneration per second')
+    STR = ('of the Brute', 1, 'S', 1000, 'Strength', '+(5—8) to Strength')
+
+    @staticmethod
+    def rows(*rows, **more):
+        return {'normal': [dict({'id': n, 'name': n, 'lvl': lvl, 'side': sd, 'w': w, 'fams': [fam], 'text': text}, **more)
+                           for n, lvl, sd, w, fam, text in rows]}
+
+    def pages(self):
+        """Выжимка до поправки: у «скорости сотворения чар» poe2db веса не дал — стоит оценка «типичная ступень»."""
+        pages = {'Rings': self.rows(self.CAST, self.FIRE, self.COLD, self.REGEN, self.STR),
+                 'Amulets': self.rows(self.REGEN, self.FIRE), 'Gloves_int': self.rows(self.REGEN)}
+        pages['Rings']['normal'][0].update(w=1000, est='typical')
+        return pages
+
+    def test_the_former_weight_times_what_ggg_said(self):
+        pages, before = self.pages(), self.pages()
+        said = pd.tune(pages, self.GAME)
+        cast, fire, cold, regen, strength = pages['Rings']['normal']
+        self.assertEqual({k: cast[k] for k in ('w', 'est', 'was', 'wasEst')},
+                         {'w': 1250, 'est': 'ggg', 'was': 1000, 'wasEst': 'typical'})
+        for row, w, was in ((fire, 750, 500), (cold, 750, 500), (regen, 800, 1000), (pages['Amulets']['normal'][0], 800, 1000)):
+            self.assertEqual((row['w'], row['est'], row['was'], 'wasEst' in row), (w, 'ggg', was, False), row['name'])
+        # остальное как было: другое свойство кольца; урон огнём на амулете и регенерация на перчатках — их GGG не меняла
+        self.assertEqual(strength, before['Rings']['normal'][4])
+        self.assertEqual((pages['Amulets']['normal'][1], pages['Gloves_int']),
+                         (before['Amulets']['normal'][1], before['Gloves_int']))
+        self.assertEqual([(x['page'], x['rows'], x['flags'], x['fresh']) for x in said],
+                         [('Rings', 1, 0, False), ('Rings', 2, 0, False), ('Rings', 1, 0, False), ('Amulets', 1, 0, False)])
+        # повтор считает от прежнего веса: ничего не меняется
+        done = json.dumps(pages, ensure_ascii=False)
+        self.assertEqual([x['rows'] for x in pd.tune(pages, self.GAME)], [1, 2, 1, 1])
+        self.assertEqual(json.dumps(pages, ensure_ascii=False), done)
+        # без поправки строка — та же, что до неё
+        self.assertEqual([pd.untuned(r) for r in pages['Rings']['normal']], before['Rings']['normal'])
+
+    def test_new_weights_of_poe2db_stay(self):
+        """poe2db перечитал игру — хоть одна строка записи показывает другой вес: остаются его числа, у всей записи на этой
+        странице; остальные записи поправляются. Прежде веса не было вовсе (was — None) — новый любой."""
+        pages = self.pages()
+        pages['Rings']['normal'][1]['w'] = 740
+        pages['Rings']['normal'][0] = self.rows(self.CAST[:3] + (1250,) + self.CAST[4:])['normal'][0]
+        before = json.loads(json.dumps(pages))
+        said = pd.tune(pages, self.GAME)
+        self.assertEqual(pages['Rings']['normal'][:3], before['Rings']['normal'][:3])
+        self.assertEqual([(r['w'], r.get('est')) for r in pages['Rings']['normal'][3:]], [(800, 'ggg'), (1000, None)])
+        self.assertEqual([(x['page'], x['rows'], x['fresh']) for x in said],
+                         [('Rings', 0, True), ('Rings', 0, True), ('Rings', 1, False), ('Amulets', 1, False)])
+
+    def test_a_digest_of_an_older_game_is_not_about_it(self):
+        for game, count in (('0.5.5.10', 0), ('1.0.0.5', 0), ('1.0.1', 4), ('1.0.1.2.2', 4), ('1.0.2-early', 4)):
+            pages = self.pages()
+            self.assertEqual(len(pd.tune(pages, game)), count, game)
+            self.assertEqual(pages == self.pages(), not count, game)
+
+    def test_a_flag_is_not_a_weight(self):
+        """Вместо веса флаг 1, и его ничем не оценили: умножать нечего — строка остаётся, отчёт её называет."""
+        pages = {'Rings': self.rows(self.CAST)}
+        said = pd.tune(pages, self.GAME)
+        self.assertEqual(pages, {'Rings': self.rows(self.CAST)})
+        self.assertEqual([(x['rows'], x['flags'], x['fresh']) for x in said], [(0, 1, False)])
+        self.assertIsNone(pd.tuned_head(said))
+
+    def test_the_former_digest_is_not_multiplied_again(self):
+        """Прежняя выжимка уже с поправкой, а новая страница веса не дала: оценка берёт вес до поправки — тот же текст и та же
+        группа, — и поправка умножает его один раз."""
+        old = self.pages()
+        pd.tune(old, self.GAME)
+        flag = lambda row, text=None: row[:3] + (1, row[4], text or row[5])          # noqa: E731
+        new = {'Rings': self.rows(flag(self.CAST), flag(self.FIRE, '(12—14)% more Fire Damage'), flag(self.REGEN), self.STR)}
+        pd.estimate(new, old)
+        self.assertEqual([(r['w'], r.get('est')) for r in new['Rings']['normal']],
+                         [(1000, 'same'), (500, 'family'), (1000, 'same'), (1000, None)])
+        pd.tune(new, self.GAME)
+        self.assertEqual([(r['w'], r.get('was'), r.get('wasEst')) for r in new['Rings']['normal']],
+                         [(1250, 1000, 'same'), (750, 500, 'family'), (800, 1000, 'same'), (1000, None, None)])
+
+    def test_estimates_of_other_rows_do_not_see_it(self):
+        """Типичная ступень страницы и признак «вес дал poe2db» — по весу до поправки: она о своих свойствах, а не об остальных."""
+        pages = self.pages()
+        rows = pages['Rings']['normal']
+        look = lambda: ([pd.rated(r) for r in rows], [pd.typical_table(rows)(sd, i) for sd in 'PS' for i in range(2)])  # noqa: E731
+        before = look()
+        pd.tune(pages, self.GAME)
+        self.assertEqual(look(), before)
+        self.assertEqual(before, ([False, True, True, True, True], [500, 500, 1000, 1000]))
+
+    def test_a_ready_digest_and_the_pages_give_the_same(self):
+        """Поправить готовую выжимку (--tune) и снять её со страниц заново — один и тот же результат, до байта и вместе с
+        SOURCE.txt: суммы файлов, сколько строк поправлено, что сказала GGG. Повтор ничего не меняет."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pages = Path(tmp) / 'pages'
+            pages.mkdir()
+            (pages / 'Rings.html').write_text(class_page('Rings', 'Ring', [self.CAST, self.FIRE, self.REGEN, self.STR]), encoding='utf-8')
+            (pages / 'Gloves_int.html').write_text(class_page('Gloves_int', 'Gloves', [self.REGEN]), encoding='utf-8')
+            files = {}
+            for way in ('whole', 'ready'):
+                src = Path(tmp) / way / '1.0.1.9'
+                src.mkdir(parents=True)
+                args = ['--pages', str(pages), '--sources', str(src), '--estimate', str(Path(tmp) / 'prior'),
+                        '--classes', 'Gloves_int,Rings']
+                if way == 'whole':
+                    self.assertEqual(pd.main(args), 0)
+                else:
+                    with mock.patch.object(pd, 'CHANGES', ()):
+                        self.assertEqual(pd.main(args), 0)
+                    rows = json.loads((src / 'poe2db' / 'Rings.json').read_text(encoding='utf-8'))['normal']
+                    self.assertEqual([(r['w'], r.get('est')) for r in rows], [(1000, 'typical'), (500, None), (1000, None), (1000, None)])
+                    self.assertNotIn(pd.TUNED_HEAD, (src / 'poe2db' / 'SOURCE.txt').read_text(encoding='utf-8'))
+                    self.assertEqual(pd.main(['--tune', '--sources', str(src)]), 0)
+                files[way] = {p.name: p.read_bytes() for p in (src / 'poe2db').iterdir()}
+            self.assertEqual(sorted(files['whole']), ['Gloves_int.json', 'Rings.json', 'SOURCE.txt'])
+            self.assertEqual(files['ready'], files['whole'])
+            rows = json.loads(files['whole']['Rings.json'])['normal']
+            self.assertEqual([(r['w'], r.get('est')) for r in rows], [(1250, 'ggg'), (750, 'ggg'), (800, 'ggg'), (1000, None)])
+            text = files['whole']['SOURCE.txt'].decode('utf-8')
+            self.assertIn(hashlib.sha256(files['whole']['Rings.json']).hexdigest(), text)
+            self.assertIn('ЧАСТОТА ПО СЛОВАМ GGG: у 3 строк', text)
+            self.assertIn('скорость сотворения чар на кольцах и амулетах — чаще на 25%: ×1.25, группы IncreasedCastSpeed (Rings: 1)', text)
+            self.assertEqual([x.split(';')[-1].strip() for x in text.splitlines() if 'частота поправлена' in x],
+                             ['частота поправлена по словам GGG у 3'])
+            self.assertEqual(pd.main(['--tune', '--sources', str(src)]), 0)
+            self.assertEqual({p.name: p.read_bytes() for p in (src / 'poe2db').iterdir()}, files['whole'])
+
+    def test_the_command_says_what_it_needs(self):
+        for args in ([], ['--tune'], ['--tune', '--sources', 'x', '--pages', 'y']):
+            with mock.patch('sys.stderr'), self.assertRaises(SystemExit) as stop:
+                pd.main(args)
+            self.assertEqual(stop.exception.code, 2, args)
+
+
+SOURCES = pd.ROOT / 'catalog' / 'sources'
+
+
+@unittest.skipUnless((SOURCES / 'current.txt').is_file(), 'нужны catalog/sources')
+class TunedSourcesTest(unittest.TestCase):
+    def test_the_digest_of_the_installed_game_is_tuned(self):
+        """Выжимка версии, на которой стоит программа (ранняя и полная папки): частоту, которую сменила GGG, в ней видно —
+        поправка внесена (ещё раз ничего не меняет) или poe2db уже дал свои новые веса. Снята новая выжимка без неё или
+        прибавлена запись CHANGES, а --tune не запущена, — здесь и упадёт."""
+        name = (SOURCES / 'current.txt').read_text(encoding='utf-8').strip()
+        name = Path(name).name
+        folders = [SOURCES / n / 'poe2db' for n in {name, name[:-len('-early')] if name.endswith('-early') else name + '-early'}]
+        folders = [f for f in folders if f.is_dir()]
+        self.assertTrue(folders)
+        for folder in folders:
+            pages = {p: json.loads((folder / ('%s.json' % p)).read_text(encoding='utf-8')) for c in pd.CHANGES for p in c['pages']}
+            before = json.dumps(pages, ensure_ascii=False)
+            said = pd.tune(pages, folder.parent.name)
+            self.assertEqual(json.dumps(pages, ensure_ascii=False), before, folder)
+            self.assertEqual([(x['page'], x['change']['fams']) for x in said if x['flags'] or not (x['rows'] or x['fresh'])], [], folder)
+            self.assertEqual(len(said), sum(len(c['pages']) for c in pd.CHANGES
+                                            if pd.version_key(folder.parent.name) >= pd.version_key(c['since'])), folder)
 
 
 class EssenceIdsTest(unittest.TestCase):

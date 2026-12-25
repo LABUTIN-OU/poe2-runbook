@@ -15,11 +15,14 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bossdanger  # noqa: E402
+import gamedata  # noqa: E402
 import pinned  # noqa: E402
 import server  # noqa: E402
 
 # числа боёв — на данных 0.5.5.10 (окно игры автора): каталог этой версии по её папке (pinned), нет её — пропуск
 CATALOG = pinned.root(Path(__file__).resolve().parent.parent)
+# боссы, которых до 1.0.1 в разделе не было (арена Севиры, храм Атзири, контент карт), — в текущем каталоге
+NOW = Path(__file__).resolve().parent.parent / 'catalog' / 'data'
 
 
 def area(t, level, code, name):
@@ -71,11 +74,11 @@ class BossViewTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def start(self, log, desk=None):
+    def start(self, log, desk=None, catalog=CATALOG):
         self.log.write_text(log, encoding='utf-8')
-        if CATALOG is None:
+        if catalog is None:
             self.skipTest('нет каталога 0.5.5.10 (catalog/data/0.5.5.10)')
-        app = server.App(self.log, self.plan, self.runs, catalog_dir=CATALOG)
+        app = server.App(self.log, self.plan, self.runs, catalog_dir=catalog)
         with app.cond:
             app.load_plan()
             app.poll_log(initial=True)
@@ -183,6 +186,167 @@ class BossViewTest(unittest.TestCase):
         z = v['bz']['zone']
         self.assertEqual([(x['key'], x.get('goal')) for x in z], [('arbiter-of-ash', True)])
         self.assertIsNone(z[0].get('map'))
+
+    def now(self):
+        """Программа на текущем каталоге, герой на карте; боссов 1.0.1 в нём нет — пропуск."""
+        app = self.start(area('20:00:00', 65, 'MapRugosa', 'Кораллы'), Desk(WEAK), NOW)
+        if 'sevira' not in bossdanger.load(app.catalog).bosses:
+            self.skipTest('в текущем каталоге нет боссов 1.0.1')
+        return app
+
+    def rows_at(self, app, code, level):
+        """Строки «Босс зоны», когда герой в зоне code."""
+        v = dict(app.view(), zone={'code': code, 'level': level})
+        app._boss_view(v, 'ru')
+        return v['bz']['zone']
+
+    def test_boss_of_a_conquerors_place(self):
+        """Код карт и арен 1.0 — не всегда «Map…»: на арене Севиры и на картах завоевателей, экспедиции и Колонии улья босс —
+        такая же цель, у босса карты — её название и тир. Правило — по расчёту: он ставит туда вершинного или босса карт."""
+        app = self.now()
+        with app.cond:
+            z = self.rows_at(app, 'Conquerors_Castle_Vampire_Arena', 80)
+            self.assertEqual([(x['key'], x['name'], x['level'], x.get('goal'), x.get('map')) for x in z],
+                             [('sevira', 'Севира, суверен Сайласа', 80, True, None)])
+            self.assertEqual((z[0]['danger']['m'], z[0]['sites']), (9, [{'key': 'sevira', 'name': 'Севира, суверен Сайласа'}]))
+            for code in ('Conquerors_FaridunGates_Endgame', 'Conquerors_Castle_Karui', 'ExpeditionSubArea_UhtredBoss', 'ChayulaLeague_TowerBoss'):
+                z = self.rows_at(app, code, 70)
+                self.assertEqual([(x['level'], x.get('goal'), x['map']['tier']) for x in z], [(70, True, 6)], code)
+
+    def test_boss_the_zone_table_does_not_name(self):
+        """Босс, которого таблица зон игры не называет, виден там, где стоит: второй босс зоны кампании, комнаты храма Атзири.
+        Это не карта: цели (goal) нет, решает план."""
+        app = self.now()
+        with app.cond:
+            z = self.rows_at(app, 'G2_5_2', 23)
+            self.assertEqual([(x['key'], x.get('goal'), x.get('map')) for x in z][1:], [('iktab', None, None)])
+            z = self.rows_at(app, 'IncursionTemple', 72)
+            self.assertEqual((len(z), {x['level'] for x in z}, {x.get('goal') for x in z}), (14, {75}, {None}))
+            self.assertIn('Атзири, Красная царица', [x['name'] for x in z])
+            self.assertEqual(self.rows_at(app, 'G1_town', 1), [])
+
+    def walk(self, *zones):
+        """Герой прошёл зоны zones — [(код, уровень)] — по строкам лога, как их пишет игра: первая зона, до которой программа
+        дошла чтением лога, и каждая следующая — новыми строками. Строки «Босс зоны» последней."""
+        app = self.now()
+        with app.cond:
+            for n, (code, level) in enumerate(zones):
+                with open(self.log, 'a', encoding='utf-8') as f:
+                    f.write(area('20:%02d:00' % (n + 1), level, code, code))
+                app.poll_log()
+            return app, app.view()
+
+    def test_level_of_a_boss_in_a_growing_zone(self):
+        """Зона босса растёт по ходу сюжета. Герой в ней — бой на её уровне; ещё придёт — на том, с каким игра её создаст: по
+        плану и по тому, где герой уже был; босс убит — на том, на котором бились. До 25.12.2026 удары таких боссов
+        считались на младшем уровне: в «Гроте Титанов» 27 уровня — на 22-м."""
+        route = [('badlands', 'G2_5_1'), ('pits', 'G2_5_2'), ('keth', 'G2_4_1'), ('city', 'G2_4_2'), ('shrines', 'G2_4_3'),
+                 ('titans', 'G2_6'), ('grotto', 'G2_7'), ('deshar', 'G2_8'), ('asala', 'G6_2'), ('doryani', 'G6_3')]
+        boss = {'boss-ekbab': 'pits', 'boss-kabala': 'keth', 'boss-azarian': 'shrines', 'boss-zalmarath': 'grotto',
+                'boss-asala-the-divine-sekhema': 'asala', 'boss-doryani-the-prodigium': 'doryani'}
+        self.plan.write_text(json.dumps(dict(PLAN, steps=[{'id': i, 'zone': z, 'name': i} for i, z in route], goals=[
+            {'id': g, 'kind': 'boss', 'title': g, 'need': s} for g, s in boss.items()]), ensure_ascii=False), encoding='utf-8')
+
+        if not (gamedata.load(NOW)['areas'].get('G2_7') or {}).get('raise'):
+            self.skipTest('в текущем каталоге нет флагов зон')
+        levels = lambda v: [v['bz']['goals'][g]['level'] for g in boss]      # noqa: E731
+        # по плану: ямы первыми (22), Грот последним (27); третьего сна («Сон Тавакаи») в плане нет — был ли там герой,
+        # неизвестно: +1
+        self.assertEqual(levels(self.walk(('G2_5_1', 21))[1]), [22, 23, 25, 27, 62, 63])
+        # свернул в Грот раньше ветки Кет: он сам — на уровне лога; ямы, где босс остался, и Кет — на два выше: в Гроте
+        # герой был, и босса Грота он, уходя, убьёт
+        aside = ('G2_5_1', 21), ('G2_5_2', 22), ('G2_6', 23), ('G2_7', 23)
+        app, v = self.walk(*aside)
+        self.assertEqual(levels(v)[:4], [24, 25, 27, 23])
+        hits = bossdanger.load(app.catalog).bosses['zalmarath']['attacks']
+        self.assertEqual({r['key'] for r in v['bz']['goals']['boss-zalmarath']['danger']['rows']}, {a['key'] for a in hits})
+        # вернулся в ямы — их уровень снова из лога
+        self.assertEqual(levels(self.walk(*aside, ('G2_5_2', 22))[1])[0], 22)
+        # босс убит — уровень того боя, сколько бы зона ни выросла потом
+        app, v = self.walk(('G2_5_1', 21), ('G2_5_2', 22), ('G2_4_1', 23), ('G2_4_2', 24))
+        self.assertEqual(levels(v)[:2], [23, 23])
+        with app.cond:
+            app.mark('boss-ekbab', 2)
+            self.assertEqual(levels(app.view())[:2], [22, 23])
+
+    def test_zone_inside_another_has_bosses_of_its_own(self):
+        """Для маршрута зона внутри другой — зона входа (core.placed), и блок показывал в храме Атзири босса карты, с которой
+        туда вошли, а боссов самого храма — нет. Свои боссы такой зоны — на месте; от зоны входа остаётся только цель:
+        босс карты. Уровень зоны внутри — свой, а босс карты и «Боссы карт T<N>» — на уровне карты."""
+        rows = lambda v: [(x['key'], x['level'], x['zone'], x.get('goal')) for x in v['bz']['zone']]      # noqa: E731
+        syvora = ('syvora', 70, 'MapRugosa', True)
+        # с карты — через «Руины ваал» карт (IncursionHubEndgame), как в их логе: и там босс карты остаётся целью
+        app, v = self.walk(('MapRugosa', 70), ('IncursionHubEndgame', 71))
+        self.assertEqual((v['zone']['code'], v['zone']['side'], rows(v)), ('MapRugosa', 'IncursionHubEndgame', [syvora]))
+        app, v = self.walk(('MapRugosa', 70), ('IncursionHubEndgame', 71), ('IncursionTemple', 71))
+        self.assertEqual((v['zone']['code'], v['zone']['side'], v['zone']['level']), ('MapRugosa', 'IncursionTemple', 71))
+        got = rows(v)
+        temple = {s for s, b in bossdanger.load(app.catalog).bosses.items() if b['section'] == 'temple'}
+        self.assertEqual((len(got), {x[0] for x in got[:-1]}, {x[1:] for x in got[:-1]}, got[-1]),
+                         (15, temple, {(75, 'IncursionTemple', None)}, syvora))
+        # арены Бездны: Тасгул и Вандрот — цели, как любой вершинный босс у себя
+        for code, key in (('Abyss_Boss1', 'tasgul'), ('Abyss_Boss2', 'vandroth')):
+            got = rows(self.walk(('MapRugosa', 70), ('Abyss_Depths2', 71), (code, 79))[1])
+            self.assertEqual(got, [(key, 79, code, True), syvora])
+        # своих боссов нет — боссы зоны входа, как и были
+        app, v = self.walk(('MapRugosa', 70), ('Abyss_Depths2', 71))
+        self.assertEqual(rows(v), [syvora])
+        with app.cond:
+            app.move_to('maps-70')
+            tier = app.view()['bz']['tiers']['maps-70']
+        self.assertEqual((tier['tier'], tier['level']), (6, 70))
+        # вход из кампании: её босс вне плана — не цель, в храме его строки нет
+        got = rows(self.walk(('G1_6', 6), ('IncursionHub', 6), ('IncursionTemple', 6))[1])
+        self.assertEqual({x[2] for x in got}, {'IncursionTemple'})
+        self.assertEqual([x[0] for x in rows(self.walk(('G1_6', 6), ('Abyss_Depths1', 6))[1])], ['rotten-druid'])
+
+    def test_every_zone_shows_its_bosses_by_the_log(self):
+        """Каждая зона, где стоит босс, показывает его, как бы программа ни числила саму зону: герой входит в неё с карты
+        строками лога. Храм Атзири и арены Бездны программа считала картой, откуда вошли, а Симулякр обмана — городом
+        (в коде зоны — «Town»): восемнадцать боссов раздела «Игра» не показывала нигде."""
+        self.plan.write_text(json.dumps(dict(PLAN, goals=[]), ensure_ascii=False), encoding='utf-8')
+        app = self.now()
+        data, areas = bossdanger.load(app.catalog), app.catalog['areas']
+        near = {c: set(data.zone_bosses(c, a.get('bosses'))) for c, a in areas.items()}
+        near = {c: s for c, s in near.items() if s}
+        self.assertGreater(len(near), 250)
+        self.assertLessEqual({'IncursionTemple', 'Abyss_Boss1', 'Abyss_Boss2', 'Delirium_Act1Town', 'Delirium_Act1Town_Quest',
+                              'Conquerors_Castle_Vampire_Arena'}, set(near))
+        lost = {}
+        for n, code in enumerate(sorted(near)):
+            host, at = 'MapSteppe' if code == 'MapRugosa' else 'MapRugosa', lambda s: '21:%02d:%02d' % divmod(n * 10 + s, 60)  # noqa: E731,B023
+            with open(self.log, 'a', encoding='utf-8') as f:
+                f.write(area(at(0), 70, host, host) + area(at(5), areas[code]['level'], code, code))
+            with app.cond:
+                app.poll_log()
+                zone = app.view()['bz']['zone']
+            shown = {s for x in zone if x['zone'] == code for s in [x['key']] + [y['key'] for y in x['sites']]}
+            if shown != near[code]:
+                lost[code] = sorted(near[code] ^ shown)
+        self.assertEqual(lost, {})
+
+    def test_content_boss_in_the_search(self):
+        """Босс контента карт — в том же поле «Карта или босс»: где — название контента и тир, без слова «карта» (content), у
+        одноимённых строк — имя босса (twin). Страница узнаёт бой строки по её названию: в списке тира и в боях тира (/api/bz)
+        названия те же и все разные."""
+        app = self.now()
+        with app.cond:
+            app.move_to('maps-65')
+            tier = app.view()['bz']['tiers']['maps-65']
+            fights = app.bz_view('ru', 65)
+        title = lambda r: (r['map'], tuple(r.get('biomes') or ()), r['boss'] if r.get('twin') else '')      # noqa: E731
+        names = [title(m) for m in tier['danger']['maps']]
+        self.assertEqual((len(names), len(set(names)), fights['sig']), (len(fights['maps']), len(names), tier['sig']))
+        self.assertEqual(sorted(names), sorted(title(m) for m in fights['maps']))
+        found = {title(m): m['fight'] for m in fights['maps']}
+        colossus = found[('Маяки ваал', (), 'Царский колосс')]
+        self.assertEqual((colossus['key'], colossus['level'], colossus['map']),
+                         ('royal-colossus-map', 65, {'name': 'Маяки ваал', 'tier': 1, 'content': True}))
+        self.assertEqual(found[('Бездна', (), '')]['key'], 'igrulog')
+        self.assertEqual(sum(1 for f in found.values() if f['map'].get('content')), 16)
+        row = next(m for m in tier['danger']['maps'] if m.get('twin'))
+        self.assertTrue(all(isinstance(row[k], server.i18n.Raw) for k in ('map', 'boss')))
+        self.assertTrue(all(isinstance(m['boss'], server.i18n.Raw) for m in fights['maps'] if m.get('twin')))
 
     def test_found_map_is_the_map_boss(self):
         """Карта, найденная в поле «Карта или босс» (bz_view, /api/bz), — тот же бой, что «Босс карты», когда герой на ней:

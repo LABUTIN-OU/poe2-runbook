@@ -42,7 +42,10 @@ import re
 from pathlib import Path
 import basepick
 import core
+import faults
 import gamedata
+import i18n
+import itemcopy
 from i18n import tr
 
 # ступени опасности по возрастанию и сумма очков, с которой каждая начинается, если база знаний молчит
@@ -96,15 +99,16 @@ def load_knowledge(path, cat=None):
     """
     try:
         raw = json.loads(Path(path).read_text(encoding='utf-8-sig'))
-    except OSError:
-        return None, [tr('Путевые камни: нет файла базы знаний %s') % path]
-    except ValueError as e:
-        return None, [tr('Путевые камни: база знаний не прочитана: %s') % e]
+    except FileNotFoundError:
+        return None, [tr('Путевые камни: нет файла базы знаний %s') % Path(path).name]
+    except (OSError, ValueError) as e:
+        return None, [tr('Путевые камни: база знаний не прочитана: %s') % faults.why(e, 'waystones: %s' % path)]
     mods = raw.get('mods') if isinstance(raw, dict) else None
     if not isinstance(mods, dict):
         return None, [tr('Путевые камни: в базе знаний нет списка mods')]
     problems, clean = [], {}
-    traits = {k: {'node': t['node'], 'name': t.get('name') or k}
+    # черта — узел дерева: на другом языке страница зовёт его именем узла (i18n.NodeName)
+    traits = {k: {'node': t['node'], 'name': i18n.NodeName(t.get('name') or k, t['node'], gamedata.title_names(t.get('name'))[1] or None)}
               for k, t in (raw.get('traits') if isinstance(raw.get('traits'), dict) else {}).items()
               if isinstance(t, dict) and isinstance(t.get('node'), str)}
     for fam, k in mods.items():
@@ -213,8 +217,17 @@ def read(cat, item):
             add(fam, no, p['text'], p['values'])
     blind = not item.get('identified', True)
     dark = not blind and not rows and item.get('rarity') in ('magic', 'rare')
-    return {'tier': tier, 'area': t['area'], 'band': t['band'], 'name': item.get('name'),
+    return {'tier': tier, 'area': t['area'], 'band': t['band'], 'name': said_name(cat, item, t['name']),
             'lang': item.get('lang'), 'mods': rows, 'blind': blind, 'dark': dark}
+
+
+def said_name(cat, item, en):
+    """Имя камня для страницы: en — английское имя его тира («Waystone (Tier 5)»). Как у вещей (gamedata.item_words): имя редкого — как его
+    написал клиент; одна строка — на странице языка клиента как есть, со словами свойств, на другой — имя камня этого тира."""
+    name, lang = item.get('name'), item.get('lang')
+    if not name or name != item.get('base'):
+        return i18n.Raw(name) if name else name
+    return i18n.ItemName(name if lang == i18n.SOURCE else gamedata.client_name(cat, i18n.SOURCE, en) or en, en, None, (lang, name))
 
 
 # Свойства, которые меняют размер удара босса, и что каждое значит в счёте ударов (bossdanger.stone_parts): урон монстров,
@@ -380,10 +393,12 @@ def judge(cat, know, stone, hero_level=None, traits=(), lang=None, more=None, he
     kmods = (know or {}).get('mods') or {}
     names = (know or {}).get('traits') or {}
     singles = hit_mods(cat, stone)[1] if more is not None else {}
+    # неопознанное свойство зовётся своей строкой — на языке страницы, если такую строку игра знает
+    said = lambda text: ' / '.join(itemcopy.line_on(cat or {}, stone.get('lang'), x, lang) if lang else x for x in text.split(' / '))    # noqa: E731
     rows = []
     for m in stone['mods']:
         k = kmods.get(m['fam']) if m['fam'] else None
-        label, tpl = labels.get(m['fam']) or (m['text'], '')
+        label, tpl = labels.get(m['fam']) or (said(m['text']), '')
         row = {'fam': m['fam'], 'label': label, 'text': m['text'],
                'val': tpl.replace('#', _num(m['value'])) if tpl and m['value'] is not None else '', 'note': None}
         if not k:

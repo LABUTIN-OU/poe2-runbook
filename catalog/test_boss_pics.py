@@ -10,8 +10,11 @@ import json
 import struct
 import sys
 import tempfile
+import types
 import unittest
+from collections import OrderedDict
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -61,6 +64,69 @@ class ActTest(unittest.TestCase):
         self.assertEqual(boss_pics.act_idle('animated_object "a"\n{\n\tstance stance2\n\t{\n\t\tIdle = "x";\n\t}\n}\n'),
                          (None, {}, None))
         self.assertEqual(boss_pics.act_idle('animated_object "a"\n{\n\tIdle = "@Run";\n}\n')[0], None)
+
+    def test_all_idles_of_the_line(self):
+        """Стоек в строке бывает несколько (Ануб): по порядку, без ссылок на другие строки и без блоков stance."""
+        act = 'animated_object "a"\n{\n\tIdle = "burrow_idle_01, idle_01,@Run,tail_idle_01";\n\tstance s\n\t{\n\t\tIdle = "x";\n\t}\n}\n'
+        self.assertEqual(boss_pics.act_idles(act), ['burrow_idle_01', 'idle_01', 'tail_idle_01'])
+        self.assertEqual(boss_pics.act_idles('animated_object "a"\n{\n\tRun = "run_01";\n}\n'), [])
+
+    def test_next_idle_when_the_first_is_under_the_ground(self):
+        """Первая стойка вся под землёй — берётся следующая из той же строки; под землёй все — первая (и отказ, как раньше)."""
+        def at(z):
+            return [{'pos': np.array([[0, 0, z], [1, 0, z], [0, 1, z]], float), 'faces': np.array([[0, 1, 2]])}]
+        depth, real = {None: 300, 'b': 250, 'c': -80}, boss_pics._assemble
+        try:
+            boss_pics._assemble = lambda files, tables, variety, log, stand: (at(depth[stand]), None, stand or 'a', [])
+            files = TextFiles({'x.act': 'animated_object "a"\n{\n\tIdle = "a,b,c";\n}\n'})
+            self.assertEqual(boss_pics.assemble(files, None, {'ACTFiles': ['x.act']})[2], 'c')
+            depth['c'] = 90
+            self.assertEqual(boss_pics.assemble(files, None, {'ACTFiles': ['x.act']})[2], 'a')
+            depth[None] = -5
+            self.assertEqual(boss_pics.assemble(files, None, {'ACTFiles': ['no.act']})[2], 'a')
+        finally:
+            boss_pics._assemble = real
+
+
+class BundleTest(unittest.TestCase):
+    """Чтение файла из пакета игры: распаковываются только блоки, где он лежит."""
+
+    def files(self, data, gran, folder):
+        """Файлы игры с одним пакетом п: «сжатый» блок — те же байты задом наперёд."""
+        blocks = [data[i:i + gran][::-1] for i in range(0, len(data), gran)]
+        head = struct.pack('<III', len(data), 0, 48 + 4 * len(blocks)) + struct.pack('<IIQQII', 0, 0, len(data), 0, len(blocks), gran) + bytes(16)
+        (Path(folder) / 'п.bundle.bin').write_bytes(head + struct.pack('<%dI' % len(blocks), *map(len, blocks)) + b''.join(blocks))
+        f, self.read = game_files.Files.__new__(game_files.Files), []
+
+        def block(part, size):
+            self.read.append(size)
+            return part[::-1]
+        f.dir, f.oodle, f.cache, f.heads = Path(folder), types.SimpleNamespace(block=block), OrderedDict(), {}
+        return f
+
+    def test_only_the_needed_blocks(self):
+        """Кусок через край блоков собирается из них, последний блок короче; соседний файл того же блока — без новой распаковки."""
+        data = bytes(range(256)) * 4 + b'end'
+        with tempfile.TemporaryDirectory() as d:
+            f = self.files(data, 100, d)
+            self.assertEqual(f._part('п', 250, 120), data[250:370])
+            self.assertEqual(self.read, [100, 100])
+            self.assertEqual(f._part('п', 210, 30), data[210:240])
+            self.assertEqual(self.read, [100, 100])
+            self.assertEqual(f._part('п', 1000, 27), data[1000:])
+            self.assertEqual(self.read[2:], [27])
+            for o, s in ((0, 1027), (99, 2), (100, 100), (1020, 50), (1027, 5), (5, 0)):
+                self.assertEqual(f._part('п', o, s), data[o:o + s], (o, s))
+
+    def test_keeps_the_edge_blocks_only(self):
+        """Держатся крайние блоки запроса, и не больше KEEP: большая текстура не вытесняет мелкие файлы."""
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(game_files, 'KEEP', 3):
+            f = self.files(bytes(1000), 100, d)
+            f._part('п', 0, 1000)
+            self.assertEqual(list(f.cache), [('п', 0), ('п', 9)])
+            for i in (3, 4, 0, 5):
+                f._part('п', i * 100, 10)
+            self.assertEqual(list(f.cache), [('п', 4), ('п', 0), ('п', 5)])
 
 
 class FormatTest(unittest.TestCase):
@@ -130,13 +196,13 @@ class ShapeMaterialTest(unittest.TestCase):
             texts = {'M/Base.ao': 'version 3\nclient\n{\n\tSkinMesh\n\t{\n\t\tskin = "A/Body.sm"\n'
                                    '\t\t\theadShape = "A/Base.mat:0"\n\t}\n}\n',
                      'M/Variant.ao': 'version 3\nextends "M/Base"\nclient\n{\n\tSkinMesh\n\t{\n'
-                                      '\t\t\tspineShape = "A/Sulphite.mat:0"\n\t}\n}\n'}
+                                      '\t\t\tspineShape = "A/Sulphite.mat:0"\n\t\t\tknee_L|blade|bladeShape = "A/Blade.mat:0"\n\t}\n}\n'}
 
             def text(self, path):
                 return self.texts[path]
         info = boss_model.Reader(Files()).ao_info('M/Variant.ao')
         self.assertEqual(info['skins'], ['A/Body.sm'])
-        self.assertEqual(info['shape_mats'], {'headShape': 'A/Base.mat', 'spineShape': 'A/Sulphite.mat'})
+        self.assertEqual(info['shape_mats'], {'headShape': 'A/Base.mat', 'spineShape': 'A/Sulphite.mat', 'knee_L|blade|bladeShape': 'A/Blade.mat'})
 
     def test_names_with_bars(self):
         """Имя части бывает с «|» (у Дориани «R_shoulderpad|shoulderpad|shoulderpadShape»): таблица всё равно читается —
@@ -180,6 +246,74 @@ CROW_AO = ('version 3\nextends "Metadata/Parent"\n\nclient\n{\n\tSkinMesh\n\t{\n
            '\t\t\thide_segments = "Bell_ClapperShape,Bell_mainShape"\n\t}\n}\n')
 
 
+class FixedThingTest(unittest.TestCase):
+    """Неподвижная вещь (коса): имена и материалы частей и группы точек — в хвосте её сетки, а покрывает её свой .ao."""
+
+    @staticmethod
+    def mesh(parts, groups):
+        """Начало и хвост сетки .fmt версии 9: части [(имя, материал)], группы [(имя, точки)]."""
+        text, at = '', {}
+        for w in [w for row in parts for w in row] + [g for g, _p in groups]:
+            if w not in at:
+                at[w] = len(text)
+                text += w + '\0'
+        points = [p for _g, ps in groups for p in ps]
+        return (bytes([9]) + struct.pack('<HBH', len(parts), len(groups), len(points)) + b'\7' * 40
+                + b''.join(struct.pack('<II', at[a], at[b]) for a, b in parts) + b''.join(struct.pack('<BBI', 0, len(ps), at[g]) for g, ps in groups)
+                + np.array(points, '<f4').tobytes() + struct.pack('<I', len(text)) + text.encode('utf-16-le'))
+
+    def test_parts_and_groups(self):
+        """У каждой части — свой материал, у каждой группы — свои точки (по лезвию косы идёт след); групп нет — пусто,
+        а группы без хвоста — отказ."""
+        parts = [('bladeShape', 'Art/Blade.mat'), ('handleShape', 'Art/Wood.mat')]
+        data = self.mesh(parts, [('handle', [(0, 0, 0)]), ('blade', [(1, 2, 3), (4, 5, 6)])])
+        rows, groups = boss_model.fmt_tail(data)
+        self.assertEqual(rows, parts)
+        self.assertEqual({k: v.tolist() for k, v in groups.items()}, {'handle': [[0, 0, 0]], 'blade': [[1, 2, 3], [4, 5, 6]]})
+        self.assertEqual(boss_model.fmt_groups(data)['blade'].tolist(), [[1, 2, 3], [4, 5, 6]])
+        self.assertEqual(boss_model.fmt_groups(self.mesh(parts, [])), {})
+        self.assertIsNone(boss_model.fmt_tail(data[:-2]))
+        with self.assertRaises(ValueError):
+            boss_model.fmt_groups(data[:-2], 'x.fmt')
+
+    def test_material_of_the_thing(self):
+        """Косы Тариэля сняты с сетки другого босса, а .ao покрывает их своим материалом (FixedMesh): он и берётся. Без
+        картинки цвета он — слой эффекта, и часть остаётся в материале сетки."""
+        class Files(TextFiles):
+            def get(self, path):
+                return b''
+        texts = {'scythe.ao': 'version 3\nclient\n{\n\tFixedMesh\n\t{\n\t\tfixed_mesh = "scythe.fmt"\n'
+                              '\t\t\tbladeShape = "A/Own.mat:0"\n\t\t\thandleShape = "A/Glow.mat:0"\n\t}\n}\n',
+                 'A/Own.mat': material(('Albedo_TEX', 'A/Own_albedo.dds')), 'A/Glow.mat': material()}
+        reader = boss_model.Reader(Files(texts))
+        info = reader.ao_info('scythe.ao')
+        self.assertEqual((info['fixed'], info['shape_mats']), ('scythe.fmt', {'bladeShape': 'A/Own.mat', 'handleShape': 'A/Glow.mat'}))
+        mesh = {'pos': np.zeros((1, 3)), 'names': ['bladeShape', 'handleShape'], 'mats': ['B/Other.mat', 'B/Wood.mat']}
+        with mock.patch.object(boss_model, 'fmt_mesh', lambda data, path: dict(mesh)), \
+                mock.patch.object(boss_model.Reader, 'shapes', lambda self, m, mats, *a: mats):
+            self.assertEqual(reader.fixed_parts('scythe.fmt', None), ['B/Other.mat', 'B/Wood.mat'])
+            self.assertEqual(reader.fixed_parts('scythe.fmt', None, 0, info['shape_mats']), ['A/Own.mat', 'B/Wood.mat'])
+
+    def test_bones_follow_the_cloth(self):
+        """Физическая кость ведёт себя, как ближайший к ней треугольник ткани: он повернулся и отъехал — и она; остальные — как были."""
+        rest = np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0], [100, 0, 0], [110, 0, 0], [100, 10, 0]], float)
+        turn = np.array([[0.0, 1, 0], [-1, 0, 0], [0, 0, 1]])
+        x = rest.copy()
+        x[3:] = (rest[3:] - rest[3]) @ turn + [100, 50, 0]
+
+        def at(*p):
+            W = np.eye(4)
+            W[3, :3] = p
+            return W
+        bind = [at(0, 0, 0), at(2, 2, 0), at(103, 3, 0), at(103, 3, 0)]
+        sk = {'bones': [{'name': n} for n in ('root', 'phys_near', 'phys_far', 'far')]}
+        got = boss_model.cling(sk, {'pos': rest, 'tri': np.array([[0, 1, 2], [3, 4, 5]])}, bind, bind, x)
+        for i in (0, 1, 3):
+            np.testing.assert_allclose(got[i], bind[i], atol=1e-9)
+        np.testing.assert_allclose(got[2][3, :3], [97, 53, 0], atol=1e-9)
+        np.testing.assert_allclose(got[2][:3, :3], turn, atol=1e-9)
+
+
 class ColourTest(unittest.TestCase):
     def test_colour_specular_after_the_old_rules(self):
         """Цвет в параметре ColourSpecular_TEX (граф 2ptSpecGloss: оружие Палача, колокол вороны) узнаётся — после
@@ -200,6 +334,19 @@ class ColourTest(unittest.TestCase):
         self.assertEqual(reader.colour_texture('named.mat'), 'A/Body_colour.dds')
         self.assertIsNone(reader.colour_texture('fx.mat'))
         self.assertIsNone(reader.colour_texture('no-such.mat'))
+
+    def test_colour_beside_the_material_of_effects(self):
+        """Косис собран из материалов папки эффектов: картинка Albedo… из той же папки, что материал, — его раскраска;
+        картинка из другой папки эффектов — шум, как и раньше."""
+        own, noise = 'Art/particles/boss/mat/Skin_colour.dds', 'Art/particles/FXLib/Noise_BC7.dds'
+        reader = boss_model.Reader(TextFiles({
+            'Art/particles/boss/mat/Skin.mat': material(('AlbedoTransparency_TEX', own)),
+            'Art/particles/boss/mat/Mist.mat': material(('AlbedoTransparency_TEX', noise)),
+            'Art/Textures/Cloak.mat': material(('AlbedoTransparency_TEX', own)),
+        }))
+        self.assertEqual(reader.colour_texture('Art/particles/boss/mat/Skin.mat'), own)
+        self.assertIsNone(reader.colour_texture('Art/particles/boss/mat/Mist.mat'))
+        self.assertIsNone(reader.colour_texture('Art/Textures/Cloak.mat'))
 
 
     def test_two_pictures_in_one_file(self):
@@ -247,6 +394,30 @@ class HolesTest(unittest.TestCase):
                              ('ForceAlphaTest Whole', 'cutout'), ('ForceAlphaTest Lost', 'cutout'), ('Skin', 'opaque')):
             texts['x.mat'] = json.dumps({'graphinstances': [{'parent': 'G/%s.fxgraph' % g} for g in graphs.split()]})
             self.assertEqual(boss_model.Reader(TextFiles(texts)).material_kind('x.mat'), kind, graphs)
+
+    def test_opacity_through_the_graph(self):
+        """Камень в руках Менмека: один граф умножает непрозрачность на число с линейки времени — рисунка в ней от этого
+        нет; другой переставляет каналы и трогает её, только когда об этом просит материал."""
+        def graph(links, **values):
+            ends = [[dict(zip(('type', 'index', 'variable', 'swizzle'), (x.split() + [None] * 4)[:4])) for x in line.split(' > ')]
+                    for line in links.split(', ')]
+            return json.dumps({'links': [{'src': a, 'dst': b} for a, b in ends],
+                               'nodes': [dict({'type': 'ConstantUInt', 'index': k}, **v) for k, v in values.items()]})
+        dim = 'InputAlbedoColor 0 > Multiply 0 a, %s 0 > Multiply 0 b, Multiply 0 > AlbedoColor 0 input w'
+        pick = ('InputAlbedoColor 0 > SelectFloat3 0 a, SampleTexture 0 > SelectFloat3 0 b, ConstantUInt to > EqualsUInt 0 a, '
+                'ConstantUInt alpha > EqualsUInt 0 b, EqualsUInt 0 > SelectFloat3 0 condition, SelectFloat3 0 > Saturate 0 input, '
+                'Saturate 0 > AlbedoColor 0 input w')
+        texts = {'G/ForceAlphaTest.fxgraph': self.graph(), 'G/Steel.fxgraph': self.graph(('ConstantPixel', 'w')),
+                 'G/Skin.fxgraph': self.graph(('SampleTexture', 'w')), 'G/Dim.fxgraph': graph(dim % 'TimelineFloat'),
+                 'G/Specks.fxgraph': graph(dim % 'SampleTexture'),
+                 'G/Pick.fxgraph': graph(pick, to={'custom_parameter': 'To Channel'}, alpha={'parameters': [{'value': 1}]})}
+        for graphs, channel, kind in (('Steel Dim', None, 'opaque'), ('Skin Dim', None, 'cutout'), ('Steel Specks', None, 'cutout'),
+                                      ('Steel Pick', None, 'opaque'), ('Steel Pick', 2, 'opaque'), ('Steel Pick', 1, 'cutout'),
+                                      ('Skin Pick', 2, 'cutout')):
+            asked = [{'name': 'To Channel', 'parameters': [{'value': channel}]}] if channel else []
+            texts['x.mat'] = json.dumps({'graphinstances': [{'parent': 'G/%s.fxgraph' % g, 'custom_parameters': asked}
+                                                            for g in ['ForceAlphaTest'] + graphs.split()]})
+            self.assertEqual(boss_model.Reader(TextFiles(texts)).material_kind('x.mat'), kind, (graphs, channel))
 
 
 class HiddenPartsTest(unittest.TestCase):
@@ -345,6 +516,139 @@ class PoseTest(unittest.TestCase):
         at[3, :3] = [0, 0, -100]
         W = boss_model.world(sk, None, {0: at})
         self.assertEqual(W[1][3, :3].tolist(), [10, 0, -100])
+
+    def test_bone_and_physics_named_by_the_thing(self):
+        """Навесная вещь сама называет кость тела, на которой висит (attach_bone_override), и числа своей физики; и то и другое
+        наследуется (extends), своё — поверх."""
+        reader = boss_model.Reader(TextFiles({
+            'M/Base.ao': 'version 3\nBaseAnimationEvents\n{\n\tattach_bone_override = "spine_2_jntBnd"\n}\n\nclient\n{\n'
+                         '\tClientAnimationController\n\t{\n\t\tskeleton = "A/rig.ast"\n\t\tenclosure_angle = 1.200\n\t}\n}\n',
+            'M/Feathers.ao': 'version 3\nextends "M/Base"\n\nclient\n{\n\tClientAnimationController\n\t{\n'
+                             '\t\tenclosure_angle = 0.250\n\t\tbend_stiffness = 0.000\n\t}\n}\n'}))
+        base, own = reader.ao_info('M/Base.ao'), reader.ao_info('M/Feathers.ao')
+        self.assertEqual((base['over'], base['physics']), ('spine_2_jntBnd', {'enclosure_angle': 1.2}))
+        self.assertEqual((own['over'], own['physics']), ('spine_2_jntBnd', {'enclosure_angle': 0.25, 'bend_stiffness': 0.0}))
+
+    def test_technical_bone_leads_nothing(self):
+        """Служебная кость тела стоит в начале координат: кости вещи на неё не опираются (бусины пояса Чёрнозева вставали у
+        его ног)."""
+        def at(*xyz):
+            m = np.eye(4)
+            m[3, :3] = xyz
+            return m
+        names = ['root_jntBnd', 'aux_animation_control_ratio', 'hip_jntBnd', 'phys_bead_jntBnd']
+        sk = {'bones': [{'name': n} for n in names], 'parents': [-1, 0, 0, 0]}
+        bind = [at(0, 0, 0), at(0, 0, 0), at(0, 0, 40), at(10, 0, 0)]              # бусина в сборке ближе к служебной кости
+        body = {'aux_animation_control_ratio': at(0, 0, 0), 'hip_jntBnd': at(0, 0, -100)}
+        info = {'shared': ['aux_animation_control_ratio', 'hip_jntBnd']}
+        fixed = boss_model.Reader.follow(sk, info, body, None, bind)
+        self.assertEqual(fixed[3][3, :3].round(6).tolist(), [10, 0, -140])
+
+    def test_bones_of_a_thing_paired_by_order(self):
+        """attachment_bones = "<кости тела…> <своя группа>": кости стоят парами по порядку, имена бывают разные (кандалы
+        Замурованной ярости висели в воздухе); слова, которых у тела нет, пары не занимают; группы нет — кость та же по имени."""
+        def at(*xyz):
+            m = np.eye(4)
+            m[3, :3] = xyz
+            return m
+        reader = boss_model.Reader(TextFiles({
+            'M/Shackles.ao': 'version 3\nclient\n{\n\tClientAnimationController\n\t{\n'
+                             '\t\tattachment_bones = "root_jntBnd L_elbow_Twist_jntBnd_2 child_attach "\n\t}\n\tBoneGroups\n\t{\n'
+                             '\t\tbone_group = "child_attach false root_jntBnd L_elbow_Twist_jntBnd"\n\t}\n}\n',
+            'M/Skirt.ao': 'version 3\nclient\n{\n\tClientAnimationController\n\t{\n'
+                          '\t\tattachment_bones = "child_attach false hip_jntBnd spine_1_jntBnd child_attach"\n\t}\n\tBoneGroups\n\t{\n'
+                          '\t\tbone_group = "child_attach false root_jntBnd torso_spine_jntBnd"\n\t}\n}\n'}))
+        body = {'root_jntBnd': at(0, 0, 0), 'hip_jntBnd': at(0, 0, -90), 'spine_1_jntBnd': at(0, 0, -110),
+                'L_elbow_Twist_jntBnd_1': at(60, 0, -120), 'L_elbow_Twist_jntBnd_2': at(70, 0, -110)}
+        sk = {'bones': [{'name': n} for n in ('root_jntBnd', 'L_elbow_Twist_jntBnd', 'phys_skinned_1_jntBnd')], 'parents': [-1, 0, 0]}
+        info = reader.ao_info('M/Shackles.ao')
+        self.assertEqual(boss_model.paired(sk, info, body), {0: 'root_jntBnd', 1: 'L_elbow_Twist_jntBnd_2'})
+        fixed = boss_model.Reader.follow(sk, info, body, None, [at(0, 0, 0), at(66, 0, -150), at(66, 0, -140)])
+        self.assertEqual(fixed[1][3, :3].tolist(), [70, 0, -110])
+        self.assertEqual(fixed[2][3, :3].tolist(), [70, 0, -100])                 # звено цепи — на своей руке, а не у ног
+        near = boss_model.Reader.follow(sk, info, body, None, [at(0, 0, 0), at(66, 0, -150), at(10, 0, -10)])
+        self.assertEqual(near[2][3, :3].round(6).tolist(), [14, 0, 30])              # и то, что в сборке ближе к корню вещи
+        skirt = {'bones': [{'name': n} for n in ('root_jntBnd', 'torso_spine_jntBnd')], 'parents': [-1, 0]}
+        self.assertEqual(boss_model.paired(skirt, reader.ao_info('M/Skirt.ao'), body), {0: 'hip_jntBnd', 1: 'spine_1_jntBnd'})
+        named = {'bones': [{'name': n} for n in ('root_jntBnd', 'phys_hip_jntBnd')], 'parents': [-1, 0]}
+        self.assertEqual(boss_model.paired(named, {'shared': ['hip_jntBnd', 'spine_1_jntBnd']}, body), {1: 'hip_jntBnd'})
+
+    def test_thing_led_by_a_group_of_bones(self):
+        """Вещь крепится группой костей (attachment_groups): кости двух групп стоят парами по порядку, имена бывают разные;
+        группы тела и вещи бывают у родителя (extends). Нет такой группы у тела — вещь стоит по-старому."""
+        reader = boss_model.Reader(TextFiles({
+            'M/Boss.ao': 'version 3\nclient\n{\n\tBoneGroups\n\t{\n\t\tbone_group = "cloak_bone_group true chest_jntBnd neck_jntBnd "\n\t}\n}\n',
+            'M/Map.ao': 'version 3\nextends "M/Boss"\n',
+            'M/Cloak.ao': 'version 3\nclient\n{\n\tClientAnimationController\n\t{\n\t\tattachment_groups = "cloak_bone_group own_group"\n'
+                          '\t\tanimation_force_factor = 100.000\n\t}\n\tBoneGroups\n\t{\n\t\tbone_group = "own_group false root_jntBnd neck_jntBnd "\n\t}\n}\n'}))
+        info = reader.ao_info('M/Cloak.ao')
+        self.assertEqual(info['by_group'], ('cloak_bone_group', 'own_group'))
+        chest, neck = np.eye(4), np.eye(4)
+        chest[3, :3], neck[3, :3] = (0, 0, -100), (0, -5, -130)
+        body = boss_model.Body({'chest_jntBnd': chest, 'neck_jntBnd': neck}, reader.ao_info('M/Map.ao')['groups'])
+        sk = {'bones': [{'name': n} for n in ('root_jntBnd', 'neck_jntBnd', 'phys_1_jntBnd')], 'parents': [-1, 0, 1]}
+        led = boss_model.Reader.led(sk, info, body, chest)
+        self.assertEqual(sorted(led), [0, 1])                                    # физическая кость строится от своей
+        self.assertEqual((led[0][3, :3].tolist(), led[1][3, :3].tolist()), ([0, 0, 0], [0, -5, -30]))
+        self.assertEqual(boss_model.Reader.led(sk, info, boss_model.Body({'chest_jntBnd': chest}), chest), {})
+        self.assertTrue(boss_model.pulled(info))
+        self.assertFalse(boss_model.pulled({'physics': {'animation_force_factor': 1.0}}))
+        self.assertTrue(boss_model.pulled({'physics': {}}))
+
+    def test_physics_after_the_mesh(self):
+        """Физика в хвосте .smd: шары тела с парами-капсулами (имя шара — UTF-16) и ткань; у версии 3 перед ней имена частей.
+        Непонятный хвост — None, а не догадка."""
+        ball = lambda x, y, z, r, bone, name: struct.pack('<4f2I', x, y, z, r, bone, 2 * len(name)) + name.encode('utf-16-le')
+        body = struct.pack('<8I', 4, 0, 2, 1, 0, 0, 0, 0) + ball(1, 2, 3, 12.5, 4, 'thigh') + ball(1, 2, 30, 15, 6, 'knee') + struct.pack('<2I', 1, 0)
+        names = ['pantsShape', 'x']
+        head = struct.pack('<I2I', 0, 20, 2) + ''.join(names).encode('utf-16-le')
+        got = boss_model.physics_of(b'\x03' + b'mesh' + head + body, {'end': 5, 'names': names})
+        self.assertEqual([(c.tolist(), r, b) for c, r, b in got['balls']], [([1, 2, 3], 12.5, 4), ([1, 2, 30], 15.0, 6)])
+        self.assertEqual((got['links'], len(got['pos']), len(got['tri'])), ([(1, 0)], 0, 0))
+        cloth = struct.pack('<8I', 4, 0, 0, 0, 0, 3, 3, 1) + b''.join(struct.pack('<3f4I4f', x, 0, z, 5, 7, 0, 0, 0.5, 0.5, 0, 0) for x, z in ((0, 0), (10, 0), (0, 10))) + struct.pack('<4I', 0, 1, 2, 1)
+        got = boss_model.physics_of(b'\x02' + cloth, {'end': 1, 'names': ['skirt']})
+        self.assertEqual((got['pos'].tolist(), got['tri'].tolist(), got['pins'].tolist()), ([[0, 0, 0], [10, 0, 0], [0, 0, 10]], [[0, 1, 2]], [1]))
+        self.assertEqual((got['bones'][0].tolist(), got['weights'][2].tolist()), ([5, 7, 0, 0], [0.5, 0.5, 0, 0]))
+        for bad in (cloth + b'\0', cloth[:-4], struct.pack('<8I', 4, 1, 0, 0, 0, 0, 0, 0), b''):
+            self.assertIsNone(boss_model.physics_of(b'\x02' + bad, {'end': 1, 'names': []}))
+
+    def test_cloth_falls_and_lies_on_the_leg(self):
+        """Полотно закреплено верхним краем: падает до отвеса, не тянется, ложится на ногу снаружи и не уходит под землю."""
+        side = 6
+        rest = np.array([[x * 10.0, 0, z * 10.0] for z in range(side) for x in range(side)])
+        tri = np.array([t for z in range(side - 1) for x in range(side - 1) for i in [z * side + x]
+                        for t in ((i, i + 1, i + side), (i + 1, i + side + 1, i + side))])
+        pins = np.arange(side)
+        out = rest.copy()
+        out[:, 1], out[:, 2] = rest[:, 2], 0.0                                   # поднято ветром вбок
+        out[:, 2] -= 60.0
+        x = boss_model.fall(out, tri, pins, rest, [])
+        self.assertTrue(np.allclose(x[pins], out[pins]))
+        self.assertLess(np.abs(x[-side:, 1]).max(), 6.0)                         # отвес
+        size = lambda p: np.linalg.norm(p[tri[:, 0]] - p[tri[:, 1]], axis=1)
+        self.assertLess(np.abs(size(x) / size(rest) - 1).max(), 0.12)
+        leg = (np.array([25.0, 0.0, -70.0]), 14.0, np.array([25.0, 6.0, 0.0]), 14.0)
+        y = boss_model.fall(out, tri, pins, rest, [leg])
+        a, r, b, _r = leg
+        s = np.clip((y - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+        self.assertGreater(np.linalg.norm(y - (a + s[:, None] * (b - a)), axis=1)[side:].min(), r - 0.5)
+        out[:, 2] += 40.0
+        self.assertLessEqual(boss_model.fall(out, tri, pins, rest, [])[:, 2].max(), -0.9)
+
+    def test_chain_hangs_within_its_cone(self):
+        """Цепь, собранная вдоль руки, висит: первое звено отклоняется не дальше cone, следующие — от него, до отвеса; длины
+        звеньев прежние, кость без phys_ стоит."""
+        def at(x):
+            m = np.eye(4)
+            m[3, 0] = x
+            return m
+        sk = {'bones': [{'name': n} for n in ('root_jntBnd', 'phys_1', 'phys_2', 'phys_3')], 'parents': [-1, 0, 1, 2]}
+        rest = [at(0), at(10), at(20), at(30)]
+        mesh = {'pos': np.array([[45.0, 0, 0]]), 'bones': np.array([[3, 0, 0, 0]]), 'weights': np.array([[1.0, 0, 0, 0]])}
+        got = [w[3, :3] for w in boss_model.hang(sk, mesh, rest, rest, None, 1.2)]
+        self.assertEqual((got[0].tolist(), got[1].tolist()), ([0, 0, 0], [10, 0, 0]))
+        self.assertTrue(np.allclose(got[2] - got[1], [10 * np.cos(1.2), 0, 10 * np.sin(1.2)]))
+        self.assertTrue(np.allclose(got[3] - got[2], [0, 0, 10]))
 
     def test_bone_names_of_body_and_thing(self):
         self.assertEqual(boss_model.bone_key('aux_L_skirt_01'), 'L_skirt_01')
@@ -549,6 +853,14 @@ class PictureTest(unittest.TestCase):
                 else:
                     self.assertAlmostEqual((light + dark) / 2, 56, delta=20)      # рамка тела перевёрнута вместе со снимком
 
+    def test_held_back_picture(self):
+        """Картинка, которую набор не ставит по решению, а не из-за сборки: модель не собирается вовсе, причина — в строке."""
+        vid, why = next(iter(boss_pics.HELD_BACK.items()))
+        tables = types.SimpleNamespace(mv={vid: {'AOFiles': ['M/A.ao']}})
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(boss_pics, 'assemble', side_effect=AssertionError):
+            row = boss_pics.shoot(vid, None, tables, Path(tmp) / 'x')
+        self.assertEqual((row['ok'], row['why'], row['pic']), (False, why, None))
+
     def test_unique_notes(self):
         """Заметки без повторов — и со списками внутри (кадр по телу называет вещи в руках)."""
         got = boss_pics.unique_notes([('glow', 'a.mat'), ('glow', 'a.mat'), ('body-frame', ('W.ao',)),
@@ -621,6 +933,26 @@ class RealModelsTest(unittest.TestCase):
         self.assertTrue(((spear.min(0) < body.max(0)) & (spear.max(0) > body.min(0))).all())
         self.assertIsNone(boss_pics.verdict(reader, 1.0, parts=parts))
 
+    def test_things_on_the_bones_they_name(self):
+        """Посох Гнилого друида — в его руке, а не над ней (кость называет сама вещь); пояс Чёрнозева — на поясе, а не у ног
+        (служебная кость не в счёт)."""
+        parts, _reader, _idle = self.model('rotten-druid')
+        staff = np.concatenate([p['pos'][np.unique(p['faces'])] for p in parts if 'Staff' in p['from']])
+        body = np.concatenate([p['pos'][np.unique(p['faces'])] for p in parts if p['depth'] == 0])
+        self.assertLess(abs(staff[:, 2].mean() - body[:, 2].mean()), 60)
+        parts, _reader, _idle = self.model('blackjaw')
+        skirt = np.concatenate([p['pos'][np.unique(p['faces'])] for p in parts if 'BlackJawSkirt' in p['from']])
+        body = np.concatenate([p['pos'][np.unique(p['faces'])] for p in parts if p['depth'] == 0])
+        away = np.array([np.sqrt(((body - q) ** 2).sum(1).min()) for q in skirt[::max(1, len(skirt) // 300)]])
+        self.assertGreater((away < 8).mean(), 0.6)
+
+    def test_gem_fades_only_at_death(self):
+        """Шар в руках Менмека — целый, как у Зикоатля: своим материалом он гаснет, только когда босс умирает."""
+        parts, _reader, _idle = self.model('menmek') if 'menmek' in self.recs else (None, None, None)
+        if parts is None:
+            self.skipTest('в списке боссов ещё нет Менмека')
+        self.assertEqual([p['texture'] for p in parts if p['cutout'] and 'VaalBossStatue' in p['texture']], [])
+
     def test_bangles_follow_the_arms(self):
         """Бодах: браслеты (attachment_bones) встают по рукам тела, а не по своей анимации с масштабом ×27 (у пробы — доска
         на полмодели)."""
@@ -678,6 +1010,54 @@ class RealModelsTest(unittest.TestCase):
         parts, reader, _idle = self.model('beira-of-the-rotten-pack')
         self.assertFalse([n for n in reader.notes if n[0] == 'attach-failed'])
         self.assertTrue(any(p['from'].endswith('ForestHagSickle.fmt') for p in parts))
+
+    def test_bosses_that_had_no_picture(self):
+        """Косис (материалы из папки эффектов), Олрот (юбка — .smd версии 2) и Ануб (первая стойка под землёй) собираются."""
+        def built(vid):
+            parts, reader, idle, _h = boss_pics.assemble(self.files, self.tables, self.tables.mv['Metadata/Monsters/' + vid])
+            self.assertFalse([n for n in reader.notes if n[0] in ('attach-failed', 'shape-skipped')], vid)
+            self.assertTrue(boss_pics.above(parts), vid)
+            return parts, idle
+        parts, _idle = built('LeagueDelirium/DeliriumDemonBossFinal')
+        self.assertEqual(len(parts), 5)
+        parts, _idle = built('LeagueExpeditionNew/Olroth/Olroth')
+        skirt = [p for p in parts if p['from'].endswith('JamanratheGreat_Skirt.sm')]
+        self.assertTrue(skirt)
+        self.assertLess(max(np.ptp(p['pos'][:, 2]) for p in skirt), 160)
+        self.assertEqual(built('LeagueIncursionNew/Garrison/ShakariPinata')[1], 'idle_01')
+
+    def test_hood_sits_on_the_head(self):
+        """Плащи Медведя и Тиберия крепятся группой костей: голова плаща стоит там, где голова тела (раньше капюшон сползал
+        набок и закрывал лицо)."""
+        for vid in ('Metadata/Monsters/LeagueExpeditionNew/Medved/MedvedBoss',
+                    'Metadata/Monsters/TwilightOrderSoldiers/TwilightOrderGuardBoss'):
+            seen, real = [], boss_model.skin
+            with mock.patch.object(boss_model, 'skin', lambda pos, bones, w, a, b: seen.append((len(b), b)) or real(pos, bones, w, a, b)):
+                parts, reader, _idle, _h = boss_pics.assemble(self.files, self.tables, self.tables.mv[vid])
+            cloak = next(p['attach'][1] for p in parts if 'cloak' in p.get('attach', ('', ''))[1].lower())
+            names = lambda ao: [b['name'] for b in reader.skeleton(reader.ao_info(ao)['skeleton'])['bones']]
+            mine, his = names(cloak), names(self.tables.mv[vid]['AOFiles'][0])
+            body = next(w for n, w in seen if n == len(his))
+            pose = next(w for n, w in seen if n == len(mine))
+            chest = body[his.index('chest_jntBnd')]
+            for bone in ('head_jntBnd', 'neck_jntBnd', 'L_shoulder_jntBnd'):
+                self.assertTrue(np.allclose(pose[mine.index(bone)] @ chest, body[his.index(bone)], atol=0.01), (vid, bone))
+
+    def test_skirt_lies_over_the_legs(self):
+        """Олрот: полы юбки — ткань по данным игры (сетка физики, закреплённые точки, капсулы ног): ни одна точка не внутри ног
+        и не под землёй."""
+        seen, real = [], boss_model.fall
+        with mock.patch.object(boss_model, 'fall', lambda x, tri, pins, rest, balls, *a, **k: seen.append((real(x, tri, pins, rest, balls, *a, **k), pins, balls)) or seen[-1][0]):
+            boss_pics.assemble(self.files, self.tables, self.tables.mv['Metadata/Monsters/LeagueExpeditionNew/Olroth/Olroth'])
+        self.assertTrue(any(len(x) == 66 for x, _p, _b in seen))
+        for x, pins, balls in seen:
+            self.assertEqual(len(balls), 6)
+            free = np.setdiff1d(np.arange(len(x)), pins)
+            self.assertLess(x[free, 2].max(), 0.0)
+            for a, ra, b, rb in balls:
+                s = np.clip((x - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+                deep = ra + s * (rb - ra) - np.linalg.norm(x - (a + s[:, None] * (b - a)), axis=1)
+                self.assertLess(deep[free].max(), 0.5)
 
     def test_executioner_holds_the_guillotine(self):
         """Палач и Воплощение Смерти: гильотина (часть GuillotineWeaponShape, цвет — в ColourSpecular_TEX) на снимке;

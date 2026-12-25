@@ -47,7 +47,7 @@ for c in ('TowerShield', 'Targe', 'CrestShield', 'Buckler', 'Focus', 'Quiver'):
 # что каждое исключение добавляет к матрице
 EXTRA = {
     'giants-blood': {(m, o) for m in ('Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword')
-                     for o in ('TowerShield', 'Targe', 'CrestShield', 'Buckler', 'Focus', m, m.replace('Two', 'One'))}
+                     for o in ('TowerShield', 'Targe', 'CrestShield', 'Buckler', 'Focus', 'Sceptre', m, m.replace('Two', 'One'))}
                     | {(m.replace('Two', 'One'), m) for m in ('Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword')},
     'lord-of-the-wilds': {('Talisman', 'Sceptre')},
     'instruments-of-power': {('Staff', 'Focus')},
@@ -154,6 +154,31 @@ class FitTest(unittest.TestCase):
         big = {'base': 'Большая булава', 'cls_id': 'Two Hand Mace', 'tags': ['mace', 'twohand']}
         self.assertEqual(gb.fit('off', big, {'main': mace})['state'], 'ok')
         self.assertEqual(self.rules.fit('off', big, {'main': mace})['state'], 'no')
+
+    def test_giants_blood_gives_the_two_handed_a_pair(self):
+        """«Кровь гиганта»: двуручный меч — в обеих руках, и скипетр рядом с двуручным. Без узла названо, какой узел нужен;
+        где узел не поможет (жезл в основной, пустая рука, меч рядом с булавой), сказано прежнее."""
+        sword = {'base': 'Меч Утреда', 'cls_id': 'Two Hand Sword', 'tags': ['sword', 'twohand']}
+        other = dict(sword, base='Другой меч')
+        mace = {'base': 'Большая булава', 'cls_id': 'Two Hand Mace', 'tags': ['mace', 'twohand']}
+        gb = hands.Rules(CAT, active={'giants-blood'})
+        for off in (other, SCEPTRE):
+            self.assertEqual(gb.fit('off', off, {'main': sword})['state'], 'ok', off['base'])
+        self.assertEqual(self.said('off', other, {'main': sword})[:2], ('no', 'нужен узел «giants-blood»'))
+        self.assertEqual(self.said('off', other, {'main': WAND})[:2], ('no', 'Двуручные мечи во вторую руку не надеть'))
+        self.assertEqual(self.said('off', other, {})[:2], ('no', 'Двуручные мечи во вторую руку не надеть'))
+        self.assertEqual(self.said('off', other, {'main': mace})[:2], ('no', 'Двуручные мечи во вторую руку не надеть'))
+        self.assertEqual(gb.fit('off', other, {'main': mace})['state'], 'no')
+        # двуручное рядом со скипетром в основной руке узел не даёт: оружие ради второй руки не снимают
+        self.assertEqual(gb.fit('off', other, {'main': SCEPTRE})['state'], 'no')
+
+    def test_classes_of_a_hand(self):
+        """Что игра пускает в руку: с «Кровью гиганта» во вторую — ещё двуручные топоры, булавы и мечи."""
+        big = {'Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword'}
+        gb = hands.Rules(CAT, active={'giants-blood'})
+        self.assertEqual(set(gb.classes_in(hands.OFF)) - set(self.rules.classes_in(hands.OFF)), big)
+        self.assertEqual(gb.classes_in(hands.MAIN), self.rules.classes_in(hands.MAIN))
+        self.assertEqual(self.rules.classes_in(hands.OFF), [c for c, r in CAT['hands']['classes'].items() if 'off' in r['hands']])
 
     def test_class_without_rule_is_not_silently_allowed(self):
         blade = {'base': 'Клинок', 'cls_id': 'Blade', 'tags': ['blade', 'onehand']}

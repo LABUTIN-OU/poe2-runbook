@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pinned  # noqa: E402
 import buildplan  # noqa: E402
 import core  # noqa: E402
+import gamedata  # noqa: E402
 import server  # noqa: E402
 import treegeo  # noqa: E402
 import treeplan  # noqa: E402
@@ -38,6 +39,14 @@ TREE = {'attr': 'инт', 'phases': [
 # Этапы билда: они говорят, какая версия дерева с какого шага действует.
 STAGES = [{'id': 'start', 'name': 'Старт', 'tree': 'start', 'attrs': [], 'stats': {'order': [], 'sum': [], 'tie': []}},
           {'id': 'late', 'from': 'clearfell', 'name': 'Поздно', 'tree': 'maps', 'attrs': [], 'stats': {'order': [], 'sum': [], 'tie': []}}]
+
+
+def with_ring(geo):
+    """То же дерево с гнездом самоцвета (от «Характеристики») и двумя ключевыми узлами поодаль; у первого — near, edge и out цепочкой."""
+    n = len(geo['nodes'])
+    return {'nodes': geo['nodes'] + [['sock', -200, -300, 4, 'Jewel Socket'], ['key', 3000, 0, 3, 'Keystone'], ['key2', 6000, 0, 3, 'Far Keystone'],
+                                     ['near', 3100, 0, 0, 'Life'], ['edge', 3900, 0, 0, 'Fire'], ['out', 4100, 0, 0, 'Cold'], ['far', 6100, 0, 0, 'Chaos']],
+            'edges': geo['edges'] + [[2, n], [n + 3, n + 4], [n + 4, n + 5]]}
 
 
 def build_text(tree, eol='\n', stages=None):
@@ -75,15 +84,16 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.bad([{'id': 'a'}], vid='nope'), ['версии «nope» в плане нет'])
         self.assertEqual(self.bad([{'id': 'a'}, {'id': 'q'}]), ['версия «start»: узла «q» нет в дереве'])
         # старт класса — не узел плана
-        self.assertEqual(self.bad([{'id': 'start'}]), ['версия «start»: узла «start» нет в дереве'])
-        self.assertEqual(self.bad([{'id': 'a'}, {'id': 'a'}]), ['версия «start»: узел «a» записан дважды'])
+        # узел — названием, а не кодом из файла: кода автор не видел
+        self.assertEqual(self.bad([{'id': 'start'}]), ['версия «start»: узла «Start» нет в дереве'])
+        self.assertEqual(self.bad([{'id': 'a'}, {'id': 'a'}]), ['версия «start»: узел «Spell Damage» записан дважды'])
         self.assertIn('атрибут бывает только str, dex или int', self.bad([{'id': 'a'}, {'id': 'b', 'attr': 'wis'}])[0])
         self.assertIn('только у узла «Характеристика»', self.bad([{'id': 'a', 'attr': 'str'}])[0])
         # порядок, который в игре не пройти: c примыкает к b и d, а они ещё не взяты
         self.assertEqual(self.bad([{'id': 'a'}, {'id': 'c'}, {'id': 'b'}]),
-                         ['версия «start»: узел «c» стоит раньше своих соседей — такой порядок в игре не пройти'])
+                         ['версия «start»: узел «Raw Power» стоит раньше своих соседей — такой порядок в игре не пройти'])
         # первый узел должен примыкать к старту класса
-        self.assertIn('узел «b» стоит раньше своих соседей', self.bad([{'id': 'b'}])[0])
+        self.assertIn('узел «Attribute» стоит раньше своих соседей', self.bad([{'id': 'b'}])[0])
         # одна плохая версия — не записывается ни одна
         clean, problems = treeplan.check([{'id': 'start', 'nodes': [{'id': 'a'}]}, {'id': 'maps', 'nodes': [{'id': 'q'}]}],
                                          TREE, self.geo)
@@ -114,7 +124,7 @@ class CheckTest(unittest.TestCase):
         self.assertIn('прислана дважды', bad(base, dict(base, name='Копия'))[0])
         # узлы версии проверяются так же, как при правке одной версии; в замечании — её название
         self.assertEqual(bad(base, {'id': 'v2', 'name': 'К боссу', 'nodes': [{'id': 'a'}, {'id': 'c'}]}),
-                         ['версия «К боссу»: узел «c» стоит раньше своих соседей — такой порядок в игре не пройти'])
+                         ['версия «К боссу»: узел «Raw Power» стоит раньше своих соседей — такой порядок в игре не пройти'])
 
     def test_full_set_replaces_the_versions_of_the_plan(self):
         tree = {'attr': 'инт', 'phases': [
@@ -238,10 +248,9 @@ class FileTest(unittest.TestCase):
         self.assertFalse([n['id'] for ph in tree['phases'] for n in ph['nodes'] if n['id'] not in geo['kind']])
         versions = [{'id': ph['id'], 'nodes': [{'id': n['id']} for n in ph['nodes']]} for ph in tree['phases']]
         _clean, problems = treeplan.check(versions, tree, geo)
-        self.assertEqual(problems, [
-            'версия «djinn»: узел «jewel_slot1969» стоит раньше своих соседей — такой порядок в игре не пройти',
-            'версия «maps»: узел «jewel_slot1972» стоит раньше своих соседей — такой порядок в игре не пройти',
-            'версия «maps-dominion»: узел «jewel_slot1972» стоит раньше своих соседей — такой порядок в игре не пройти'])
+        self.assertEqual(problems, ['версия «%s»: узел «Jewel Socket» стоит раньше своих соседей — такой порядок в игре не пройти' % v
+                                    for v in ('djinn', 'maps', 'maps-dominion')])
+        self.assertEqual([p.args[0][1].nid for p in problems], ['jewel_slot1969', 'jewel_slot1972', 'jewel_slot1972'])
 
 class GeoTest(unittest.TestCase):
     def test_node_stats_come_without_markup(self):
@@ -315,6 +324,19 @@ class GeoTest(unittest.TestCase):
         self.assertEqual(counts, (2, 3))
         # разметка GGG снимается и в английских строках: «Grants Skill: <underline>{…}»
         self.assertEqual(treegeo.plain('Grants Skill: <underline>{Temper Weapon}'), 'Grants Skill: Temper Weapon')
+
+    def test_a_number_written_in_the_line_picks_the_description(self):
+        """У двух описаний игры один скелет: «… за каждые 6 уклонения …» — число в самом тексте, «… за каждые {0} …» — число
+        свойства. Строка узла со своим числом переводится своим описанием (узел «Призрачный барьер» с 12 на девяти языках писал
+        6); число в тексте может стоять и у перевода."""
+        csd = ('description\r\n\t1 es_+_per_6_evasion\r\n\t1\r\n\t\t# "{0:+d} to Energy Shield per 6 Evasion"\r\n'
+               '\tlang "Russian"\r\n\t1\r\n\t\t# "{0:+d} к щиту за каждые 6 уклонения"\r\n'
+               'description\r\n\t1 es_+1_per_x_evasion\r\n\t1\r\n\t\t# "+1 to Energy Shield per {0} Evasion"\r\n'
+               '\tlang "Russian"\r\n\t1\r\n\t\t# "+1 к щиту за каждые {0} уклонения"\r\n')
+        ru = treegeo.desc_translator(treegeo.parse_descriptions(csd), 'ru')
+        self.assertEqual([ru('+1 to Energy Shield per 12 Evasion'), ru('+2 to Energy Shield per 6 Evasion')],
+                         [['+1 к щиту за каждые 12 уклонения'], ['+2 к щиту за каждые 6 уклонения']])
+        self.assertIsNone(ru('+2 to Energy Shield per 12 Evasion'))
 
     def test_saved_game_descriptions(self):
         """На сохранённых источниках каталога: строки ключевого узла и обычные — словами игры."""
@@ -472,7 +494,7 @@ class ServerTest(unittest.TestCase):
         ok, problems = self.app.save_build({'tree': {'versions': [
             {'id': 'start', 'name': 'Начало', 'nodes': []},
             {'id': 'v2', 'name': 'К мельнику', 'nodes': []}]}})
-        self.assertEqual((ok, problems), (False, ['версию «maps» убрать нельзя: она действует на этапе «Поздно» — '
+        self.assertEqual((ok, problems), (False, ['версию «Карты» убрать нельзя: она действует на этапе «Поздно» — '
                                                   'сначала дайте этапу другую (вкладка «Этапы»)']))
         self.assertEqual(self.build.read_bytes(), before)
         # этап тем же запросом переведён на другую версию — прежнюю можно убрать, а новую этап называет сразу
@@ -500,15 +522,31 @@ class ServerTest(unittest.TestCase):
         before = self.build.read_bytes()
         ok, problems = self.app.save_build({'tree': {'versions': [START, {'id': 'maps', 'name': 'Карты', 'nodes': [{'id': 'a'}, {'id': 'c'}]}]}})
         self.assertFalse(ok)
-        self.assertIn('узел «c» стоит раньше своих соседей', problems[0])
+        self.assertIn('узел «Raw Power» стоит раньше своих соседей', problems[0])
         self.assertEqual(self.build.read_bytes(), before)
         self.assertFalse((Path(self.tmp.name) / 'backup').exists())
         self.assertEqual(self.app.save_build({'tree': {}}), (False, ['нет ни одной версии дерева']))
         self.assertEqual(self.app.save_build({'tree': 'не набор'}), (False, ['дерево: нужен набор версий']))
         # проверка гайда с несохранённым деревом: плохая версия — замечанием, ничего не пишется
         found = self.app.check_build({'tree': {'versions': [START, {'id': 'maps', 'name': 'Карты', 'nodes': [{'id': 'a'}, {'id': 'c'}]}]}})
-        self.assertIn('узел «c» стоит раньше своих соседей', ' '.join(f['text'] for f in found if f['kind'] == 'plan'))
+        self.assertIn('узел «Raw Power» стоит раньше своих соседей', ' '.join(f['text'] for f in found if f['kind'] == 'plan'))
         self.assertEqual(self.build.read_bytes(), before)
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_version_with_the_nodes_of_a_jewel_is_saved(self):
+        """Уникальный самоцвет, с которым узлы вокруг ключевого берут без пути, называет каталог игры: странице — радиус и название, записи —
+        радиус. Версия с такими узлами записывается; гнезда для самоцвета нет — отказ, файл не тронут."""
+        path = Path(self.tmp.name) / 'ring.json'
+        path.write_text(json.dumps(with_ring(GEO)), encoding='utf-8')
+        self.app.tree_path = path
+        self.assertEqual(self.app.build_view()['loose'], {'r': 1000, 'by': 'Из ничего (From Nothing)'})
+        nodes = [{'id': 'a'}, {'id': 'b', 'attr': 'str'}, {'id': 'sock'}, {'id': 'near'}, {'id': 'edge'}]
+        save = lambda nodes: self.app.save_build({'tree': {'versions': [START, {'id': 'maps', 'name': 'Карты', 'nodes': nodes}]}})     # noqa: E731
+        self.assertEqual(save(nodes), (True, []))
+        self.assertEqual([n['id'] for n in json.loads(self.build.read_text(encoding='utf-8'))['tree']['phases'][1]['nodes']], ['a', 'b', 'sock', 'near', 'edge'])
+        text = self.build.read_bytes()
+        ok, problems = save(nodes[:2] + nodes[3:])
+        self.assertEqual((ok, ['соседей' in x for x in problems], self.build.read_bytes()), (False, [True], text))
 
     def test_atlas_is_saved_as_a_section_of_its_own(self):
         """Дерево атласа — второй раздел того же файла билда. Сначала его в файле нет: первая запись
@@ -528,10 +566,11 @@ class ServerTest(unittest.TestCase):
         after = json.loads(text)
         self.assertEqual(list(after), ['version', 'title', 'stages', 'tree', 'atlas', 'goals'])
         # первая версия атласа встала на первый этап; второй этап и версии дерева героя не тронуты
+        said = (gamedata.names_pack(self.app.catalog, 'ru') or {}).get('nodes') or {}
         self.assertEqual(after['stages'], [dict(STAGES[0], atlas='a1'), STAGES[1]])
         self.assertEqual(after['atlas'], {'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': [
             {'id': 'AtlasBreachSmall1', 'name': 'Объём крови улья'},                          # русское имя — из слоя ru
-            {'id': 'AtlasGenericSmall1', 'name': 'Essence Chance'},                           # перевода нет — английское
+            {'id': 'AtlasGenericSmall1', 'name': said.get('AtlasGenericSmall1') or 'Essence Chance'},      # из таблиц игры; нет и там — английское
             {'id': 'AtlasGenericNotable1', 'name': 'Растущая угроза', 'kind': 'notable'}]}]})
         rest = lambda d: {k: v for k, v in d.items() if k not in ('atlas', 'stages', 'version')}       # noqa: E731
         self.assertEqual(rest(after), rest(json.loads(before)))                               # дерево героя и цели целы
@@ -579,12 +618,12 @@ class ServerTest(unittest.TestCase):
             {'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'AtlasGenericSmall1', 'opt': 1}]}, {'id': 'v2', 'name': 'Дальше', 'nodes': []}]}})
         self.assertEqual((ok, 'только у узла атласа с выбором' in problems[0]), (False, True))
         # узел чужого дерева без пути от своего корня — отказ; узел дерева героя в атлас не идёт
-        self.assertIn('узел «AtlasGenericNotable1» стоит раньше своих соседей',
+        self.assertIn('узел «Растущая угроза» стоит раньше своих соседей',
                       self.app.save_build({'atlas': {'versions': [{'id': 'a1', 'name': 'Атлас', 'from': None,
                                                                    'nodes': [{'id': 'AtlasGenericNotable1'}]}]}})[1][0])
         self.assertEqual(self.app.save_build({'atlas': {'versions': [{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'a'}]},
                                                                     {'id': 'v2', 'name': 'Дальше', 'nodes': []}]}})[1],
-                         ['версия «Атлас»: узла «a» нет в дереве'])
+                         ['версия «Атлас»: узла «Урон чарами» нет в дереве'])            # каким его назвал план в дереве героя
 
 
 # Маленький атлас: два дерева со своими корнями. Основное: корень — малый — значимый — узел с выбором;
@@ -666,10 +705,33 @@ class ForestTest(unittest.TestCase):
         self.assertEqual(problems('a', 'b', 'f'), [])
         self.assertEqual(problems('f', 'a', 'd', 'c'), [])
         # чужой старт не держит узел ни после своих узлов, ни перед ними
-        self.assertEqual(problems('a', 'z'), ['версия «start»: узел «z» стоит раньше своих соседей — такой порядок в игре не пройти'])
-        self.assertEqual(problems('z', 'a'), ['версия «start»: узел «a» стоит раньше своих соседей — такой порядок в игре не пройти'])
+        self.assertEqual(problems('a', 'z'), ['версия «start»: узел «Axe Damage» стоит раньше своих соседей — такой порядок в игре не пройти'])
+        self.assertEqual(problems('z', 'a'), ['версия «start»: узел «Spell Damage» стоит раньше своих соседей — такой порядок в игре не пройти'])
         # от старта растёт ветка, а не любой узел: c не примыкает ни к старту, ни к взятым
-        self.assertEqual(problems('a', 'f', 'c'), ['версия «start»: узел «c» стоит раньше своих соседей — такой порядок в игре не пройти'])
+        self.assertEqual(problems('a', 'f', 'c'), ['версия «start»: узел «Raw Power» стоит раньше своих соседей — такой порядок в игре не пройти'])
+
+    def test_nodes_a_jewel_gives_without_a_path(self):
+        """Уникальный самоцвет даёт узлы без пути — в радиусе вокруг одного ключевого узла (geo['loose']). Порядок версии такие
+        узлы не держат, если гнездо для самоцвета уже взято; у разрыва, который самоцвет не объясняет, отказ прежний."""
+        path = Path(self.tmp.name) / 'tree.json'
+        path.write_text(json.dumps(with_ring(GEO)), encoding='utf-8')
+        geo = treeplan.load_geo(path)
+
+        def problems(*order, loose=1000):
+            return treeplan.check([{'id': 'start', 'nodes': [{'id': x} for x in order]}], TREE, dict(geo, loose=loose))[1]
+
+        def gap(name):
+            return ['версия «start»: узел «%s» стоит раньше своих соседей — такой порядок в игре не пройти' % name]
+        road = ('a', 'b', 'sock')
+        self.assertEqual(problems(*road, 'near'), [])
+        self.assertEqual(problems(*road, 'edge', 'near', 'c'), [])                      # порядок между ними любой, путь идёт дальше
+        self.assertEqual(problems(*road, 'near', loose=None), gap('Life'))              # такого самоцвета в игре нет
+        self.assertEqual(problems('a', 'b', 'near', 'sock'), gap('Life'))               # гнездо ещё не взято
+        self.assertEqual(problems('a', 'b', 'near'), gap('Life'))
+        self.assertEqual(problems(*road, 'near', 'edge', 'out'), gap('Life'))           # от таких узлов путь не растёт
+        self.assertEqual(problems(*road, 'near', 'far'), gap('Life'))                   # два круга, а самоцвет один
+        self.assertEqual(treeplan.loose_nodes({*road, 'near', 'edge'}, dict(geo, loose=1000), {'start'}), {'near', 'edge'})
+        self.assertEqual(treeplan.loose_nodes({*road, 'near', 'far'}, dict(geo, loose=1000), {'start'}), set())
 
     def test_new_section_goes_after_the_tree_or_to_the_end(self):
         atlas = {'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'AtlasGenericSmall1', 'name': 'Essence Chance'}]}]}

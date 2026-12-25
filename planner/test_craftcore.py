@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import craftcore  # noqa: E402
 import craftdesk  # noqa: E402
 import craftplan  # noqa: E402
+import itemstats  # noqa: E402
 import test_craftdesk  # noqa: E402
 from test_craftdesk import item_text, mod_text, ring_text  # noqa: E402
 
@@ -52,13 +53,13 @@ def sceptre(mods, spirit, ilvl=70):
 class CoreCase(test_craftdesk.DeskCase):
     """Герой DeskCase; ядро — над Desk, как его строит сервер. taken — узлы, которые герой взял."""
 
-    def core(self, taken=()):
-        """Ядро Desk, как его строит сервер, — с узлами, которые герой взял (свой кэш: исходы зависят от taken)."""
+    def core(self, taken=(), lang='ru'):
+        """Ядро Desk, как его строит сервер странице языка lang, — с узлами, которые герой взял (свой кэш: исходы зависят от taken)."""
         with self.app.cond:
-            self.app.view('ru')
-            kw = dict(self.app._desk_kw['ru'], icons=set(), taken=list(taken))
+            self.app.view(lang)
+            kw = dict(self.app._desk_kw[lang], icons=set(), taken=list(taken))
             kw.pop('grow', None)
-            return craftdesk.Desk(*self.app._desk_args['ru'], lang='ru', **kw).core
+            return craftdesk.Desk(*self.app._desk_args[lang], lang=lang, **kw).core
 
     def item(self, text):
         self.assertTrue(self.app.take_copy(text, ts=200.0), text)
@@ -634,6 +635,19 @@ class JewelTest(CoreCase):
         steps = self.core().answer('jewel', 'jewel/', room).get('steps') or ()
         self.assertFalse([s for s in steps if s['act'] == 'emotion'])
         self.assertTrue([s for s in steps if s['act'] in ('bone', 'exalt')])
+
+    def test_emotion_names_what_goes_in_the_language_of_the_page(self):
+        """Свойства, что снимет эмоция, — строками игры на языке страницы, без пределов броска: копия русского клиента, страница — и
+        русская, и английская."""
+        c, junk = self.cat, ('JewelSpellDamage', 'JewelCurseArea')
+        item = self.worn_jewel(jewel([mod_text(c, x) for x in (*junk, 'JewelCastSpeed', 'JewelMinionResistances')]))
+
+        def line(mod, lang):
+            fam, tier = next((f, m) for f in c['mods'].values() for m in f['mods'] if m['id'] == mod)
+            return itemstats.game_line(c, fam['lines'][0], sum(tier['vals'][0]) // 2, lang)
+        for lang in ('ru', 'en'):
+            steps = self.core(lang=lang).answer('jewel', 'jewel/', item)['steps']
+            self.assertEqual(sorted(next(s for s in steps if s['act'] == 'emotion')['remove']), sorted(line(x, lang) for x in junk), lang)
 
     def test_every_step_chance_is_an_estimate(self):
         """Фаза Б: веса страницы самоцвета — допущение «свойства вида равновероятны»: у каждого шага (кроме эмоции — у неё

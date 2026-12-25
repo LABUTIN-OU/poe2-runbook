@@ -1,0 +1,184 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "statueboss-vaalbossstatue",
+ "pages": [
+  "menmek"
+ ],
+ "accepted": {
+  "date": "2026-12-25",
+  "game": "1.0.1.2.2"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "ball-lasers": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-combo_laser_01-rest",
+     "len": 4.633,
+     "hits": [
+      2.673
+     ]
+    }
+   ]
+  },
+  "concentrated-blast": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-six_lasers_focus_explosion_01",
+     "len": 5.467,
+     "hits": [
+      3.921
+     ]
+    }
+   ]
+  },
+  "foot-step-stomps": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-run_01",
+     "len": 1.867,
+     "hits": [
+      0.301,
+      1.186
+     ]
+    }
+   ]
+  },
+  "laser-impacts": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-six_lasers_focus_explosion_01",
+     "len": 5.467,
+     "hits": [
+      1.171
+     ]
+    }
+   ]
+  },
+  "melee-at-animation-speed-do-not-face-target": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01",
+     "len": 1.6,
+     "hits": [
+      0.733
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-attack_02",
+     "len": 1.6,
+     "hits": [
+      0.733,
+      0.888
+     ]
+    }
+   ]
+  },
+  "rectangle-cascades": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-triangle_slam_01",
+     "len": 6.5,
+     "hits": [
+      5.071,
+      5.271,
+      5.471,
+      5.671,
+      5.871
+     ]
+    }
+   ]
+  },
+  "snake-barrage": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-snake_barrage_01",
+     "len": 2.8,
+     "hits": [
+      0.534,
+      0.71,
+      1.002,
+      1.203,
+      1.375
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-snake_barrage_bwd_01",
+     "len": 1.867,
+     "hits": [
+      0.567,
+      0.868,
+      1.204
+     ]
+    }
+   ]
+  },
+  "triangle-slam": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-triangle_slam_01",
+     "len": 6.5,
+     "hits": [
+      4.87
+     ]
+    }
+   ]
+  },
+  "wall-to-ball-lasers": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-walls_to_ball_laser_01",
+     "len": 2.8,
+     "hits": [
+      1.688
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -46,6 +46,7 @@ import time
 from pathlib import Path
 
 import buildplan
+import faults
 import flaskplaces
 import gamedata
 import ladders
@@ -434,7 +435,7 @@ def parse_bundle(data):
         except planguard.Refused:
             raise
         except ValueError as e:
-            raise ValueError(tr('часть «%s» файла плана не читается: %s') % (word, e))
+            raise ValueError(tr('часть «%s» файла плана не читается: %s') % (word, faults.why(e, 'plan file, part %s' % part)))
         if not isinstance(obj, dict):
             raise ValueError(tr('часть «%s» файла плана записана не так') % word)
         texts[part], parsed[part] = text, obj
@@ -512,6 +513,36 @@ def replace(root, pid, data, file_name='', now=None, backup_dir=None, extra=None
     return pid
 
 
+def files(root, pid):
+    """Файлы плана pid, какими они лежат: [(путь, байты)] — оглавление, маршрут, билд. Снимок перед установкой новой версии."""
+    path = manifest_path(root, pid)
+    rec = next((r for r in scan(root) if r['id'] == pid), None)
+    if path is None or rec is None:
+        raise ValueError(tr('плана «%s» нет') % pid)
+    paths = [path] + list(planfiles.part_paths(path, rec['manifest']).values())
+    for p in paths:
+        inside(root, p)
+    return [(p, p.read_bytes()) for p in paths]
+
+
+def put_back(kept):
+    """Возвращает план к снимку kept (files): новая версия не встала или не читается. Байты — те же, приём плана
+    (parse_bundle) их заново не судит: эта версия уже стояла. Файл, который не изменился, не трогает; не дался один —
+    возвращает остальные, а потом говорит о нём (OSError)."""
+    refused = None
+    for path, raw in kept:
+        tmp = path.with_name(path.name + '.tmp')
+        try:
+            if not path.is_file() or path.read_bytes() != raw:
+                tmp.write_bytes(raw)
+                os.replace(tmp, path)
+            tmp.unlink(missing_ok=True)         # файл новой версии, который не встал на место
+        except OSError as e:
+            refused = refused or e
+    if refused is not None:
+        raise refused
+
+
 def remove(root, pid, trash, now=None):
     """Убирает план из библиотеки: папка уходит в trash (<id>-<время>), назад её можно вернуть руками."""
     path = manifest_path(root, pid)
@@ -519,7 +550,11 @@ def remove(root, pid, trash, now=None):
         raise ValueError(tr('плана «%s» нет') % pid)
     trash = Path(trash)
     trash.mkdir(parents=True, exist_ok=True)
-    dest = trash / ('%s-%s' % (pid, time.strftime('%Y%m%d-%H%M%S', time.localtime(now))))
+    name = '%s-%s' % (pid, time.strftime('%Y%m%d-%H%M%S', time.localtime(now)))
+    dest, n = trash / name, 1
+    while dest.exists():        # план с тем же id убрали в ту же секунду: move положил бы этот внутрь прежнего, а третий — отказ
+        n += 1
+        dest = trash / ('%s-%d' % (name, n))
     shutil.move(str(path.parent), str(dest))
     return dest
 

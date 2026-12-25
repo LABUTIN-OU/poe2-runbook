@@ -99,6 +99,43 @@ class PlacesTest(unittest.TestCase):
         # основная рука, с которой вторую можно носить, период не обрезает
         self.assertNotIn('cut', plan([(None, ['Wand']), ('ascension', ['Sceptre'])], [(None, ['Focus'])])[0])
 
+    def test_the_node_an_off_hand_needs_is_named(self):
+        """Скипетр во второй руке, а оружие дальше — талисман: причина называет узел «Царь дикой природы», а не его запись."""
+        cat = dict(CAT, _handNodes={'lord-of-the-wilds': ['passive_keystone_lord_of_the_wilds']})
+        raw = {'steps': STEPS, 'slots': [], 'goals': [
+            {'id': 'w1', 'slot': 'weapon', 'title': 'Жезлы (Wand)'},
+            {'id': 'w2', 'slot': 'weapon', 'title': 'Талисманы (Talisman)', 'use': 'maps'},
+            {'id': 'o1', 'slot': 'offhand', 'title': 'Скипетры (Sceptre)'}]}
+        off = next(s for s in places.apply(cat, raw)['slots'] if s['id'] == 'offhand')
+        self.assertEqual(off['wear'][0]['cut'], {'at': 'maps', 'why': 'нужен узел «Царь дикой природы (Lord of the Wilds)»'})
+
+    def test_two_handed_in_the_off_hand_with_the_node(self):
+        """«Кровь гиганта» в плане: игра пускает во вторую руку двуручные топоры, булавы и мечи — место их принимает, цель
+        даёт период; плана без узла это не касается."""
+        node = 'passive_keystone_giants_blood'
+        cat, big = dict(CAT, _handNodes={'giants-blood': [node]}), ['Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword']
+
+        def off(tree, cat=cat):
+            raw = {'steps': STEPS, 'slots': [], 'goals': [
+                {'id': 'w', 'slot': 'weapon', 'title': 'Двуручные мечи (Two Hand Sword)'},
+                {'id': 'o', 'slot': 'offhand', 'title': 'Двуручные мечи (Two Hand Sword)'}],
+                'tree': {'phases': [{'id': 't', 'nodes': [{'id': n} for n in tree]}]}}
+            return places.apply(cat, raw), next(s for s in places.apply(cat, raw)['slots'] if s['id'] == 'offhand')
+        plain, slot = off(['jewel_slot1'])
+        self.assertEqual((slot['takes'], places.hand_takes(cat, plain)['on']), (places.takes(CAT, 'offhand'), []))
+        self.assertEqual(off([node], CAT)[1]['takes'], slot['takes'])              # каталог узлов исключений не знает — как прежде
+        giant, slot = off([node])
+        self.assertEqual(sorted(set(slot['takes']) - set(places.takes(CAT, 'offhand'))), big)
+        self.assertEqual([p['classes'] for p in slot['wear']], [['Two Hand Sword']])
+        self.assertEqual(places.hand_takes(cat, giant), {'on': ['giants-blood'], 'takes': {
+            'weapon': places.takes(CAT, 'weapon'), 'offhand': slot['takes']}})
+        # узел взял герой, а план о нём молчит: место шире для ответа о вещи, сам план прежний
+        wide = places.widened(plain, hands.Rules(cat, active={'giants-blood'}))
+        self.assertEqual(set(next(s for s in wide['slots'] if s['id'] == 'offhand')['takes']), set(slot['takes']))
+        self.assertEqual(off(['jewel_slot1'])[0], plain)
+        for plan, on in ((giant, {'giants-blood'}), (plain, ())):
+            self.assertIs(places.widened(plan, hands.Rules(cat, active=on)), plan)
+
     def test_play_page_says_the_off_hand_is_free(self):
         """«Игра»: после шага, с которого в основной руке по плану двуручное, вторая рука свободна — без предмета плана
         (скипетр не ждёт «пока оружие двуручное»), с причиной; со своим следующим периодом — снова по плану; проверка

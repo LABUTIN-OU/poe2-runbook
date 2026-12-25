@@ -259,8 +259,25 @@ class QuotesTest(unittest.TestCase):
                 for m in re.finditer('%s(\\s*)|(\\s*)%s' % (re.escape(a), re.escape(b)), text):
                     gaps.setdefault(m.group(1) if m.group(2) is None else m.group(2), []).append(key)
             rule = max(gaps, key=lambda g: len(gaps[g]))
+            self.assertEqual(i18n.page(code)['quoteGap'], rule, code)      # его же страница ставит в строках, которые собирает из частей (Q)
             self.assertNotIn(' ', rule, code)
             self.assertEqual({g: keys for g, keys in gaps.items() if g != rule}, {}, '%s: у кавычек другой пробел' % code)
+
+
+    def test_pages_put_the_space_at_the_quotes(self):
+        """Строка, собранная из частей («' + название + '»): внутри кавычек встаёт пробел языка, а где он уже стоит — второго нет.
+        Выражения взяты из кода обеих страниц."""
+        gap = i18n.page('fr')['quoteGap']
+        self.assertEqual(gap, '\u00a0')
+        for name in PAGES:
+            found = re.findall(r"I18N\.quoteGap \? String\(s\)\.replace\(/(.+?)/g, '«' \+ I18N\.quoteGap\)\.replace\(/(.+?)/g, I18N\.quoteGap \+ '»'\)",
+                               read(HERE / 'static' / name))
+            self.assertEqual(len(found), 1, name)
+            put = lambda s: re.sub(found[0][1], gap + '»', re.sub(found[0][0], '«' + gap, s))       # noqa: E731
+            want = 'Niveau de «%sPeau%s» · «%sCuir%s»' % ((gap,) * 4)
+            for s in ('Niveau de «Peau» · «Cuir»', 'Niveau de «%sPeau» · «Cuir%s»' % (gap, gap), want):
+                self.assertEqual(put(s), want, name)
+            self.assertEqual(put(put(want)), want, name)
 
 
 class RewardOptionTest(unittest.TestCase):

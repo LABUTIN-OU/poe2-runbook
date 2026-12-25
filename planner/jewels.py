@@ -57,6 +57,13 @@ def is_jewel(item):
     return isinstance(item, dict) and item.get('cls_id') == CLASS
 
 
+def loose(cat):
+    """Самоцвет, с которым узлы дерева берут без пути — в его радиусе вокруг одного ключевого узла: {unique — английское
+    название, radius — единиц дерева} (правило jewels.rules.loose каталога, с источником). Правила нет — None."""
+    r = (((cat or {}).get('jewels') or {}).get('rules') or {}).get('loose')
+    return r if isinstance(r, dict) and r.get('unique') and r.get('radius') else None
+
+
 def affix_room(cat, rarity):
     """Сколько свойств вмещает самоцвет этой редкости — префиксы и суффиксы вместе: правило класса каталога
     (jewels.rules.slots, с источником; жёлтый 2 + 2, синий 1 + 1). Правила нет — None (полоски нет)."""
@@ -171,9 +178,9 @@ def live(worn, events, places):
     return out
 
 
-def gone(worn, events, nums):
-    """Самоцветы, чьё гнездо сняли после вставки: [{ts — когда сняли, n — номер гнезда, name}] — строки журнала страницы;
-    в счёт они больше не идут (live)."""
+def gone(worn, events, nums, cat=None):
+    """Самоцветы, чьё гнездо сняли после вставки: [{ts — когда сняли, n — номер гнезда, name — имя на языке страницы
+    (gamedata.item_words: cat — каталог)}] — строки журнала страницы; в счёт они больше не идут (live)."""
     when = drops(events)
     out = []
     for key, entry in (worn or {}).items():
@@ -182,8 +189,7 @@ def gone(worn, events, nums):
             continue
         after = [t for t in when.get(nid, ()) if t > (entry.get('at') or 0)]
         if after:
-            it = entry['item']
-            out.append({'ts': min(after), 'n': nums.get(nid), 'node': nid, 'name': it.get('name') or it.get('base') or ''})
+            out.append({'ts': min(after), 'n': nums.get(nid), 'node': nid, 'name': gamedata.item_title(cat, entry['item']) or ''})
     return sorted(out, key=lambda x: x['ts'])
 
 
@@ -306,14 +312,15 @@ def memo(cat, name, key, make):
     """Счёт name по данным игры каталога — один на набор данных, а не на объект каталога: каталог со своими статами плана
     (gamedata.with_stats) собирается заново на каждую проверку плана в редакторе, а данные игры в нём те же. Ключ —
     объекты данных игры (bases, mods, implicits, augments; запись держит их — id не переиспользуется), версия каталога,
-    таблица статов в том, что считают slotstats.carriers и _found (ids, local, inc, слои more, capUp, from, convert, base,
-    prop: свой стат автора её меняет), и key."""
+    таблица статов в том, что считают slotstats.carriers и _found (ids, local, inc, слои more, capUp, from, fromMore, convert,
+    byItem, base, prop: свой стат автора её меняет), и key."""
     parts = tuple((cat or {}).get(k) for k in ('bases', 'mods', 'implicits', 'augments'))
     table = (((cat or {}).get('stats') or {}).get('stats') or {})
     by_cls = lambda d: tuple(sorted((c, tuple(v or ())) for c, v in (d or {}).items()))        # noqa: E731
     sig = (name, tuple(id(p) for p in parts), (cat or {}).get('version'),
            tuple((sid, tuple(st.get('ids') or ()), tuple(st.get('local') or ()), tuple(st.get('inc') or ()),
-                  tuple(st.get('more') or ()), tuple(st.get('capUp') or ()), by_cls(st.get('from')), by_cls(st.get('convert')),
+                  tuple(st.get('more') or ()), tuple(st.get('capUp') or ()), by_cls(st.get('from')), by_cls(st.get('fromMore')),
+                  by_cls(st.get('convert')), tuple(st.get('byItem') or ()),
                   st.get('base'), st.get('prop')) for sid, st in sorted(table.items()) if isinstance(st, dict)), key)
     hit = _MEMO.get(sig)
     if hit is None:

@@ -7,6 +7,8 @@
 файла плана, «Проверка», окно на копию флакона и оберега и «Надеть» — кнопкой и клавишей игры.
 Копии — собраны из строк самой игры (русский клиент) по образцу копий вещей; настоящих копий флаконов пока нет (задание 1).
 Запуск: python -X utf8 -m unittest planner.test_flaskplaces"""
+import contextlib
+import io
 import json
 import os
 import sys
@@ -14,6 +16,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -21,12 +24,16 @@ import buildcheck  # noqa: E402
 import buildplan  # noqa: E402
 import flasks  # noqa: E402
 import core  # noqa: E402
+import craftdesk  # noqa: E402
+import craftpath  # noqa: E402
+import craftplan  # noqa: E402
 import flaskplaces  # noqa: E402
 import gamedata  # noqa: E402
 import herostats  # noqa: E402
 import i18n  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
+import itemtext  # noqa: E402
 import places  # noqa: E402
 import planlib  # noqa: E402
 import server  # noqa: E402
@@ -657,6 +664,26 @@ class AppFlaskTest(unittest.TestCase):
         self.assertEqual(held['flask-life']['state'], 'done')         # цель-группа «Флаконы жизни» закрыта надетым
         self.assertEqual(held['flask-mana']['state'], 'done')
 
+    def test_lines_of_a_flask_in_the_language_of_the_page(self):
+        """Свойство флакона, которого план не ищет, окно зовёт строкой игры на языке страницы: и «не в счёт» у найденного, и «уйдёт» у
+        надетого. Флаконы — немецкого клиента, страницы — русская и английская."""
+        app = self.start()
+        with app.cond:
+            words = itemtext.Client(app.catalog, 'de')
+        plain, low = (words.item('Ultimate Life Flask', 'magic', kind) for kind in ('FlaskIncreasedRecoveryAmount', 'FlaskIncreasedRecoveryOnLowLife'))
+        said = low.splitlines()[-1]
+        value = itemcopy.stat_line(said)['values'][0]
+        self.assertEqual(itemcopy.RE_RANGE.sub('', said), itemstats.game_line(app.catalog, flasks.LOW['life'], value, 'de'))
+        for i, (worn, found, word) in enumerate(((plain, low, i18n.tr('не в счёт: %s')), (low, plain, i18n.tr('уйдёт: %s')))):
+            self.copy(app, worn, 100.0 + 200.0 * i)
+            self.assertTrue(self.wear(app))
+            self.copy(app, found, 200.0 + 200.0 * i)
+            for lang in ('ru', 'en'):
+                with app.cond:
+                    rows = json.loads(app.view_json(lang))['copy']['rows']
+                line = itemstats.game_line(app.catalog, flasks.LOW['life'], value, lang)
+                self.assertIn(i18n.to(word % line, lang), [o['text'] for o in rows[0]['answer']['offs']])
+
     def test_charms_cells_and_belt(self):
         app = self.start()
         # ячеек ещё нет: «ПОЗЖЕ», надеть некуда
@@ -706,6 +733,21 @@ class AppFlaskTest(unittest.TestCase):
         with app.cond:
             self.assertTrue(app.wear({'forget': 'charms/1'}))
         self.assertNotIn('charms/1', app.run.worn)
+
+    def test_what_goes_is_named_without_an_answer(self):
+        """Ответ окна не посчитан, а «Надеть» в нём есть: прежний пояс и оберег, что уйдёт с ним, названы и тогда."""
+        app = self.start()
+        for i, text in enumerate((BELT_2, THAWING_160, SILVER)):
+            self.copy(app, text, 100.0 * (i + 1))
+            self.assertTrue(self.wear(app))
+        with mock.patch.object(app, '_answer_rows', side_effect=KeyError('act')), contextlib.redirect_stdout(io.StringIO()):
+            cp = self.copy(app, BELT_1, 500.0)
+            self.assertEqual((cp['answer']['kind'], cp['rows'][0]['keep']), ('unknown', True))
+            answer = cp['rows'][0]['answer'] or {}
+            self.assertEqual([x['name'] for x in answer.get('vs') or ()], ['Мрачная петля'])
+            self.assertEqual([(o['cell'], o['text']) for o in answer.get('offs') or ()], [(2, 'уйдёт: Стойкий Серебряный оберег запаса · ячейка 2')])
+            self.assertTrue(self.wear(app))
+        self.assertEqual(sorted(app.run.worn), ['belt/', 'charms/1'])
 
     def test_weaker_of_two_charms_outside_the_plan(self):
         """Обе ячейки заняты оберегами не из плана: окно встаёт на ту, где новый даёт больше (слабее надетый), — в каком
@@ -980,6 +1022,140 @@ class AppFlaskTest(unittest.TestCase):
         got, said = self.window_counts(app, 'ManaFlask', 32, 90)
         self.assertEqual(got, set(), said)
         self.assertIn('Colossal Mana Flask', said)
+
+    def test_a_belt_without_cells_always_gets_an_answer(self):
+        """Надет пояс с огнём 23% и двумя ячейками оберегов, найден «Длинный ремень» с огнём 36% и без ячеек: окно ячейки
+        считает — «так же», продать. Крафт ячеек не знал, звал находку лучшей как есть, и путь без единого шага ронял счёт:
+        «Крафт не посчитан: 'act'», ответа в окне не было. «Верстак» говорит то же слово, что окно."""
+        app = self.start()
+        self.copy(app, BELT_2, 100.0)
+        self.assertTrue(self.wear(app))
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            cp = self.copy(app, itemtext.Client(app.catalog, 'ru').item('Long Belt', 'rare', 'FireResistance'), 1000.0)
+        self.assertEqual((cp['rows'][0]['verdict'], cp['answer']['kind'], cp['rows'][0]['answer']['kind']), ('same', 'sell', 'sell'))
+        self.assertNotIn('Крафт не посчитан', said.getvalue())
+        with app.cond:
+            table = app.craft_view('ru')['table']
+        self.assertEqual((table['verdict'], (table.get('found') or {}).get('kind')), ('same', 'sell'))
+
+    @staticmethod
+    def belt(app, rarity, cells, *kinds, base='Linen Belt', ilvl=75):
+        """Пояс базы base с cells ячейками — строкой игры: в данных игры у базы её нет."""
+        parts = itemtext.Client(app.catalog, 'ru').item(base, rarity, *kinds).split(itemtext.SEP)
+        parts[2] += '\n{ Собственное свойство — Оберег }\nИмеет %d(1-2) %s для оберегов' % (cells, 'ячейку' if cells == 1 else 'ячейки')
+        return itemtext.SEP.join(parts).replace('Уровень предмета: 75', 'Уровень предмета: %d' % ilvl)
+
+    def belts(self, lst, worn=2, found=1, floor=None):
+        """Надет синий пояс с огнём 36% и worn ячейками, найден белый той же базы с found; lst — список слота пояса, floor —
+        порог автора на ячейках. (копия окна, Desk, счёт окна, место, найденный, надетый). Герой в зоне, где падают сферы под
+        свойства этого уровня."""
+        doc = json.loads(self.plan.read_text(encoding='utf-8'))
+        doc['stages'][0]['slotStats']['belt'] = lst
+        if floor:
+            doc['goals'].append({'id': 'cells', 'slot': 'belt', 'stat': 'charm_slots', 'min': floor, 'title': 'Ячейки пояса',
+                                 'need': 'clearfell'})
+        self.plan.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        with open(self.log, 'a', encoding='utf-8') as fh:
+            fh.write('2026/11/11 20:20:55 1 a [DEBUG Client 1] Generating level 60 area "G1_4" with seed 6\n'
+                     '2026/11/11 20:20:56 1 a [INFO Client 1] [SCENE] Set Source [Грельвуд]\n')
+        app = self.app = self.start()
+        self.copy(app, self.belt(app, 'magic', worn, 'FireResistance'), 100.0)
+        self.assertTrue(self.wear(app))
+        cp = self.copy(app, self.belt(app, 'normal', found), 1000.0)
+        with app.cond:
+            app.view(bosses=False)
+            d, key = app.desk_for('ru'), herostats.hero_keys(app._copy_ctx['ru']['plan'])['belt']
+            return cp, d, app._copy_ctx['ru'], key, app.copied, d.worn[key]['item']
+
+    def test_a_belt_with_fewer_cells_is_not_promised_by_craft(self):
+        """План ставит ячейки оберегов у пояса первыми, надет пояс с двумя. Ячейку крафт поясу не даёт — такой строки нет ни в одном
+        наборе пояса, — поэтому белый пояс с одной окно и после любого крафта зовёт «хуже». Раньше оно обещало его:
+        «ПОПРОБОВАТЬ N%», — мера крафта ячеек не знает."""
+        cp, d, _ctx, key, item, worn = self.belts({'order': ['charm_slots'], 'sum': ['life', 'res_fire', 'res_cold', 'res_lightning'],
+                                                   'tie': []})
+        self.assertEqual((cp['rows'][0]['verdict'], cp['answer']['kind']), ('worse', 'sell'))
+        page = craftplan.page_of(d.cat, d.game.base('Linen Belt'))
+        lines = [m for side in ('P', 'S') for m in craftplan.pool(page, 100, side, frozenset(), 0) + craftplan.desecration_lines(
+            page, 100, side, frozenset())]
+        self.assertTrue(lines)
+        self.assertFalse([m for m in lines if any(x[0] == 'charm_slots' or 'charm_slot' in str(m.get('id')).lower() for x in m['st'])])
+        found = d.for_found('belt', key, item, None, 'worse')
+        self.assertEqual(craftpath.chance(found.core, 'belt', key, item, worn)['p'], 0.0)
+        self.assertGreater(craftpath.chance(d.core, 'belt', key, item, worn)['p'], 0.0)
+
+    def test_every_step_of_the_path_is_judged_as_the_window_does(self):
+        """Ячейки — в общем счёте с огнём: пояс с одной крафт ещё может поднять выше надетого, но каждый исход пути судит то же
+        сравнение, что шапка окна, а ячейка у предмета остаётся на каждом шаге."""
+        _cp, d, ctx, key, item, worn = self.belts({'order': [], 'sum': ['charm_slots', 'life', 'res_fire', 'res_cold', 'res_lightning'],
+                                                 'tie': []})
+        found = d.for_found('belt', key, item, None, 'worse')
+        self.assertIsNot(found, d)
+        seen = 0
+        for t in craftpath.trace(found.core, 'belt', key, item, worn, runs=12):
+            for m in t['moves']:
+                if m.get('item') is None or not m.get('vs'):
+                    continue
+                st = herostats.compare(ctx['cat'], ctx['plan'], 'belt', key, m['item'], ctx['worn'], ctx['extra'], ctx['ilvl'],
+                                       hero=ctx['hero'], limits=ctx['lims'])
+                self.assertEqual(m['vs'], st['verdict'])
+                self.assertEqual(itemstats.passport(ctx['cat'], m['item'])['stats'].get('charm_slots'), 1)
+                seen += 1
+        self.assertGreater(seen, 0)
+
+    def test_the_search_line_is_about_a_belt_with_the_worn_cells(self):
+        """«Поиск» зовёт пояс, где ячеек не меньше, чем у надетого, — о таком и его строка «белая база под крафт». Шанс у неё и у окна о
+        найденном таком поясе один: счёт прогрева окно говорит сразу. Белый пояс с одной ячейкой — другой предмет: «продать»."""
+        lst = {'order': ['charm_slots'], 'sum': ['life', 'res_fire', 'res_cold', 'res_lightning'], 'tie': []}
+        counted = []
+        real = craftpath.chance
+
+        def chance(core, slot, key, item, bar, tick=None):
+            counted.append((slot, itemstats.passport(core.cat, item)['stats'].get('charm_slots')))
+            return real(core, slot, key, item, bar, tick)
+        with mock.patch.object(craftdesk.Desk, 'room_of', lambda *_a: (0, (0, 0))), mock.patch.object(craftpath, 'N_MAX', 60), \
+                mock.patch.object(craftpath, 'chance', chance):
+            _cp, d, _ctx, key, _item, _worn = self.belts(lst, floor=2)
+            app = self.app
+            with app.cond:
+                app.warm = True
+                app.view(bosses=False)
+            until = time.time() + 60
+            while 'belt' not in next(iter(app._warm.values()), {}) and time.time() < until:
+                time.sleep(0.02)
+            line = next(iter(app._warm.values()))['belt']
+            self.assertEqual([c for c in counted if c[0] == 'belt' and c[1] == 2], [('belt', 2)])
+            self.assertGreater(line['p'], 0.0)
+            base = d.craft_gate('belt')[2]['name']
+            self.assertIsNot(d.for_white('belt', key, d.craft_gate('belt')[1]), d)      # порог автора: мера — окна
+            cp = self.copy(app, self.belt(app, 'normal', 2, base=base, ilvl=d.ilvl), 2000.0)
+            self.assertFalse(cp.get('pending'))
+            self.assertEqual((cp['answer']['kind'], cp['answer']['odds']), ('try', line['p']))
+            # «Верстак» — то же слово и число: и пока копия в окне, и когда её минута вышла, а пояс остался на столе
+            for gone in (False, True):
+                with app.cond:
+                    if gone:
+                        self.assertTrue(app.expire_copy(now=app.copy_until + 1))
+                        app._bump(copy=True)
+                    table = app.craft_view('ru', app.view('ru', bosses=False))['table']
+                self.assertFalse(table.get('pending'), gone)
+                self.assertEqual((table['found']['kind'], table['found']['odds']), ('try', line['p']), gone)
+            self.assertEqual(len([c for c in counted if c == ('belt', 2)]), 1)
+            cp = self.copy(app, self.belt(app, 'normal', 1, base=base, ilvl=d.ilvl), 3000.0)
+            self.assertEqual((cp['rows'][0]['verdict'], cp['answer']['kind']), ('worse', 'sell'))
+
+    def test_the_window_answers_when_the_craft_count_fails(self):
+        """Счёт крафта упал — окно всё равно отвечает: словом своего сравнения, без совета продать."""
+        app = self.start()
+        self.copy(app, BELT_2, 100.0)
+        self.assertTrue(self.wear(app))
+        with mock.patch.object(craftdesk.Desk, 'hold_word', side_effect=KeyError('act')), contextlib.redirect_stdout(io.StringIO()) as said:
+            cp = self.copy(app, BELT_1, 200.0)
+        verdict = cp['rows'][0]['verdict']
+        self.assertIn(verdict, ('same', 'worse'))
+        self.assertEqual((cp['answer']['kind'], cp['answer']['why']),
+                         ('notbetter', 'хуже надетого' if verdict == 'worse' else 'не лучше надетого'))
+        self.assertIn("Крафт не посчитан: 'act'", said.getvalue())
 
     def test_craft_does_not_see_flask_places(self):
         """«Крафт» до задания 3 мест флаконов не знает: в его билде их нет, предмет на «Верстаке» — как прежде."""

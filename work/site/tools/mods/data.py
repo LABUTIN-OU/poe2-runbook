@@ -219,7 +219,8 @@ def build_pages(game, plan):
           класса и рода защиты (gamedata.fits — решает первая метка свойства, что есть у базы); строки poe2db, которых
           по таблице на классе нет, — чужие;
       вес — оценка poe2db, где она есть; у строки с флагом и у строки, которой на странице poe2db нет, — оценка выжимки
-          (catalog/poe2db_digest.py estimate: same / family / typical) с пометкой est;
+          (catalog/poe2db_digest.py estimate: same / family / typical) с пометкой est; последней — поправка частоты по
+          словам GGG (там же: tune, est ggg), и она здесь считается от веса до поправки — как у «Крафта»;
       страница, где poe2db не дал ни одного веса, — без шанса (noweights): доли на ней не считаются;
       сущности и сплавы — таблица игры (правило ведущей 17.12.2026: essence_rows по выжимке src/mods/game); у 16 страниц
           «Крафта» — как в каталоге (craft.json — поля poe2db), их набор только сверяется: расхождение правит каталог;
@@ -302,8 +303,7 @@ def build_pages(game, plan):
             lost.append(p['page'])
             continue
         game_set = game_set_of(game.gd, item_mods, kind_tagsets(white, p))
-        rated = {r['id']: r['w'] for r in rec.get('normal') or () if r.get('id') and not r.get('est')
-                 and isinstance(r.get('w'), (int, float)) and r['w'] > pd.NO_ESTIMATE}
+        rated = {r['id']: pd.untuned(r)['w'] for r in rec.get('normal') or () if r.get('id') and pd.rated(r)}
         listed = {r['id'] for r in rec.get('normal') or () if r.get('id')}
         rows = []
         for mid in game_set:
@@ -338,6 +338,9 @@ def build_pages(game, plan):
             got = pd.estimate({p['page']: {'normal': rows}}, {p['page']: old}).get(p['page']) or {}
             for k in ('same', 'family', 'typical'):
                 info[k] = got.get(k, 0)
+        tuned = sum(x['rows'] for x in pd.tune({p['page']: {'normal': rows}}, game.version))
+        if tuned:
+            info[pd.TUNED] = tuned
         info['none'] = sum(1 for r in rows if r['w'] == pd.NO_ESTIMATE)
         report[p['page']] = info
         ruled[p['page']] = {'slug': p['page'], 'url': rec.get('url'), 'class': p['cls'], 'attr': pd.attr_of(p['page']),
@@ -675,12 +678,13 @@ def main():
         ', '.join(lost) or 'нет'))
     print('сборка страниц каталога путём раздела: %d из %d равны craft.json' % (n_cat, n_cat))
     print('набор обычных свойств — по таблице игры; вес: poe2db %d ступеней, оценка выжимки %d (тот же текст %d, та же группа '
-          '%d, типичная ступень %d), без оценки %d; строк poe2db не по таблице игры (чужих) %d, ступеней таблицы игры, которых '
-          'на странице poe2db нет, %d' % (
+          '%d, типичная ступень %d), без оценки %d; из них с частотой по словам GGG %d; строк poe2db не по таблице игры (чужих) '
+          '%d, ступеней таблицы игры, которых на странице poe2db нет, %d' % (
               sum(r['poe2db'] for r in report.values()), sum(r['same'] + r['family'] + r['typical'] for r in report.values()),
               sum(r['same'] for r in report.values()), sum(r['family'] for r in report.values()),
               sum(r['typical'] for r in report.values()), sum(r['none'] for r in report.values()),
-              sum(r['foreign'] for r in report.values()), sum(r['unlisted'] for r in report.values())))
+              sum(r.get('ggg', 0) for r in report.values()), sum(r['foreign'] for r in report.values()),
+              sum(r['unlisted'] for r in report.values())))
     say_essences(proof, game.version)
     print('страницы без шанса (%d): %s' % (len(noweights), ', '.join(noweights)))
     print('страниц, равных странице «Крафта» программы целиком: %d из %d' % (sum(1 for d in diff.values() if d['same']), len(diff)))

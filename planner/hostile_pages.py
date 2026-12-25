@@ -7,7 +7,7 @@
     python -X utf8 planner/hostile_pages.py [--port 4771] [--no-csp] [--planner <папка>] [--families img,dquote]
 
 Что делает. Пробная папка (временная): библиотека с одним своим планом героя «Проба» (план проекта с вымышленными
-кодами и названиями фильтров, к нему hostile.enrich дописывает записи, в которых заполнено каждое поле схемы), лог (до «Пробы»
+кодами и названиями фильтров; написан для прежней версии игры — на маршруте этой, for_this_game; к нему hostile.enrich дописывает записи, в которых заполнено каждое поле схемы), лог (до «Пробы»
 играли ещё двумя), фильтры, настройки игры, «буфер обмена» — файл. Сервер программы (server.py этой папки или --planner) на свободном
 порту 4771–4779; Chrome без окна (DevTools по своему порту, свой временный профиль). Каждый враждебный план
 (hostile.text_plans: в каждом текстовом поле — разметка с обработчиком, закрытие атрибута и тега, ссылки javascript:
@@ -17,7 +17,7 @@
 шаге карт (их боссы и тиры, поиск карты, атлас), «Крафт» (слоты, «Возможные свойства» и поиск свойства), «Разбор» (каждая часть игры,
 каждый шаг, окна под мышью; рядом с другими героями и о том, кто погиб), «Редактор» — все вкладки, каждая до последней карточки,
 окна поверх игры: список шага (/?ov=list, раскрытый Alt), ответ на копию (/?ov=answer) — предмета, ресурса, который вкладывают в
-надетое, и камня, который вставляют в умение, — окно дерева (/?ov=tree), счётчик опыта (/?ov=xp). Последним — «Редактор» в правке, на
+надетое, камня, который вставляют в умение, и самоцвета, о котором ответ говорит шагом плана, — окно дерева (/?ov=tree), счётчик опыта (/?ov=xp). Последним — «Редактор» в правке, на
 своей копии этого плана (Mine): по вкладкам подряд испробованы кнопка, список и поле каждого вида, меню узлов на картах, запись.
 Враждебный план программа вправе не записать, план героя — нет. Герой носит одну вещь и огранил два умения (SKILLS). Память браузера
 перед каждым видом пуста: что раскрыто на одном, на другом ничего не закроет. Чего проверка искала и не встретила ни на одном виде,
@@ -67,8 +67,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import buildplan  # noqa: E402
 import core  # noqa: E402
 import hostile  # noqa: E402
+import landmarks  # noqa: E402
+import planfiles  # noqa: E402
 import planlib  # noqa: E402
 
 PORTS = range(4771, 4780)
@@ -103,6 +106,18 @@ GEM = '''Класс предмета: Неогранённые камни под
 --------
 Размер стопки: 3/20
 '''
+# Гнёзд у героя ещё нет: ответ называет шаг плана, к которому первое из них откроется
+JEWEL = '''Класс предмета: Самоцветы
+Редкость: Редкий
+Колючий осколок
+Сапфир
+--------
+Уровень предмета: 75
+--------
+{ Префикс "Shimmering" (Уровень: 1) }
+12(12-18)% увеличение максимума энергетического щита
+'''
+CLIP = 1 << 14              # байт в файле копии — всегда столько (clip_in); самая длинная вещь проверок — сотни байт
 # Умение с его камнем поддержки: чей это призрак, данные игры не говорят, и окно F2 называет его словами плана. И умение, которое план
 # уже снял, а герой нет. Камень программа узнаёт по названию в скобках — во враждебном плане оно остаётся
 SPECTRE = 'Spectre: Proba'
@@ -241,9 +256,9 @@ WATCH = r'''
 
 # Как нажимать — начало действий обеих проверок (ACTIONS здесь и в lang_pages.py). Кнопки «отметить», «надеть», «убрать», ссылки
 # и выбор героя / плана не нажимаются (OUT); план правит один tryout, и только свою копию (Mine). После каждого нажатия страницу
-# читает __look, если проверка его поставила.
+# читает __look, если проверка его поставила. give — что дала с собой проверка: готовые правки и файлы (read_view).
 PRESS = r'''
-(async (kind) => {
+(async (kind, give) => {
   const wait = window.__calm;
   const OUT = 'a, [data-fpage], [data-planfile], [data-cxpick], [data-cxrun], [data-cxgone], [data-cxrm], [data-cxyes], ' +
     '[data-cxadd], [data-cxsame], [data-goal], [data-move], [data-hold], [data-wear], [data-off], [data-set], [data-forget], ' +
@@ -251,7 +266,8 @@ PRESS = r'''
     '[data-lang], [data-lgt], [data-leave], [data-gamepick]';
   const SKIP = OUT + ', input, select, textarea';
   const tab = () => (document.querySelector('#hbar .tabs .on') || {dataset: {}}).dataset.tab;
-  const look = el => { if (window.__look) window.__look(el); };
+  // parts — строки, которые страница поставила в el подряд («не сохранено: …; …»): каждую прочитать отдельно
+  const look = (el, parts) => { if (window.__look) window.__look(el, parts); };
   const press = async (el, pause) => {
     el.click();
     await wait(pause);
@@ -395,6 +411,16 @@ PRESS = r'''
   const escape = async () => {
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await wait(100);
   };
+  // файл, который отдал игрок, — в список планов: так же его отдаёт кнопка «Добавить план из файла»
+  const hand = async (text, pause) => {
+    const file = Object.assign(document.createElement('input'), {type: 'file', id: 'ctxfile', hidden: true}), box = new DataTransfer();
+    document.body.append(file);
+    box.items.add(new File([text], 'qx.json'));
+    file.files = box.files;
+    file.dispatchEvent(new Event('change', {bubbles: true}));
+    await wait(pause);
+    file.remove();
+  };
   // меню шапки: «Настройки», из них «О программе» и в нём условия files, «Герои и планы», «Новый план»
   const header = async (...files) => {
     await click('[data-cfg="toggle"]', 1, 300);
@@ -421,17 +447,10 @@ PRESS = r'''
     // файлы, которые отдал игрок: не план — отказ, страницы и самой программы; присланный план, который уже есть, — вопрос, заменить
     // ли его (свой план программа добавила бы ещё одним без вопроса)
     const got = plans.list.find(p => p.received);
-    const file = Object.assign(document.createElement('input'), {type: 'file', id: 'ctxfile', hidden: true});
-    document.body.append(file);
     for (const text of ['qzqz', '{}', ...(got ? [await (await fetch('/api/plan-file?plan=' + encodeURIComponent(got.id))).text()] : [])]) {
-      const box = new DataTransfer();
-      box.items.add(new File([text], 'qx.json'));
-      file.files = box.files;
-      file.dispatchEvent(new Event('change', {bubbles: true}));
-      await wait(200);
+      await hand(text, 200);
       look();
     }
-    file.remove();
     for (const el of every('[data-cxsame="cancel"]')) await press(el, 40);
     // «Новый план»: каждая основа (у шаблона кампании свои слова) и что из неё взять
     await click('[data-cxnew]', 1, 300);
@@ -919,7 +938,6 @@ def base_plan(project):
     lib = planlib.scan(project / 'plans')
     if not lib:
         return hostile.base()
-    import planfiles
     rec = lib[0]
     parts = planfiles.read_parts(rec['path'], rec['manifest'])
     route, build = parts['route'], parts['build']
@@ -930,6 +948,41 @@ def base_plan(project):
         if 'filterName' in s:
             s['filterName'] = 'Фильтр %s' % s.get('filter', '')[-1:]
     return route, build, list(rec['manifest'].get('groups') or [])
+
+
+def for_this_game(project, out):
+    """Папка проекта, чей первый план верен для этой версии игры, — сама project или копия в out. План, написанный для прежней версии,
+    называет цели, которых в справочнике игры уже нет, и «Редактор» такой маршрут не запишет: вид «не готов», а виновата не страница.
+    Билд у копии — прежний, а маршрут — шаблон кампании этой версии, с которого начинают и новый план. Шаг, которого в нём нет, билду
+    заменяет ближайший прежний, который есть; фильтр шага — от плана: в шаблоне фильтров нет. Слова маршрута автора при этом не
+    показаны: здесь на их месте всё равно враждебные, а проверке языка (lang_pages) нужны его — она берёт план как есть."""
+    lib, know = planlib.scan(project / 'plans')[:1], project / 'knowledge'
+    marks = landmarks.load(know / 'landmarks.json')[0]
+    if not (lib and marks and (know / planlib.TEMPLATE).is_file()):
+        return project
+    src, parts = lib[0]['path'].parent, planfiles.part_paths(lib[0]['path'], lib[0]['manifest'])
+    old, new = (json.loads(p.read_text(encoding='utf-8-sig')) for p in (parts['route'], know / planlib.TEMPLATE))
+    odd = landmarks.resolve(old.get('goals'), marks)[1]
+    if not odd:
+        return project
+    steps = {s['id']: s for s in new['steps']}
+    near, at = {}, new['steps'][0]['id']
+    for s in old['steps']:
+        if s['id'] in steps:
+            at = s['id']
+            steps[at].update({k: s[k] for k in ('filter', 'filterName') if k in s})
+        near[s['id']] = at
+    build = re.sub(r'("(?:need|from|use|until)": *)"([^"]+)"', lambda m: '%s"%s"' % (m[1], near.get(m[2], m[2])),
+                   buildplan.read_text(parts['build'])[0])
+    build = re.sub(r'("routeId": *)"[^"]*"', lambda m: '%s"%s"' % (m[1], new['id']), build)
+    now = Path(tempfile.mkdtemp(prefix='plan-', dir=out))
+    to = now / 'plans' / src.name
+    shutil.copytree(src, to)
+    for part, words in (('route', json.dumps(new, ensure_ascii=False, indent=2)), ('build', build)):
+        (to / parts[part].relative_to(src.resolve())).write_text(words, encoding='utf-8', newline='')
+    print('  план «%s» написан для прежней версии игры (замечаний справочника к маршруту: %d): его билд — на маршруте %s' % (
+        src.name, len(odd), new['id']), flush=True)
+    return now
 
 
 def with_skills(route, build):
@@ -1035,6 +1088,20 @@ def first_map(route):
     return next((s['id'] for s in route['steps'] if isinstance(s.get('level'), int)), None)
 
 
+def clip_in(out, text):
+    """Кладёт текст в файл, который программа пробы читает вместо буфера обмена: одной записью поверх прежней, хвост — пустые строки.
+    Сторож программы смотрит время и размер файла, потом читает. Файл, который сперва опустошали, потом наполняли, он изредка
+    брал дважды, и второе взятие прежней вещи сходило у lay за новую: ответ программы был не о той."""
+    data = text.encode('utf-8')
+    if len(data) > CLIP:
+        stop('скопированное длиннее %d байт: %s' % (CLIP, ' '.join(text.split())[:80]))
+    file = os.open(out / 'clip.txt', os.O_WRONLY | os.O_CREAT | os.O_BINARY)
+    try:
+        os.write(file, data.ljust(CLIP, b'\n'))
+    finally:
+        os.close(file)
+
+
 def lay(port, out, text):
     """Кладёт вещь в «буфер обмена» пробной папки и ждёт, пока программа её возьмёт: страница, открытая раньше, показала бы
     прошлую. Взяла — показывает не ту, что до этого; по часам не сказать: они идут шагами, и у прошлой вещи бывает то же время.
@@ -1042,7 +1109,7 @@ def lay(port, out, text):
     def shown(v):
         return [(v.get(k) or {}).get('at') for k in ('copy', 'way')]
     was = wait_state(port, shown)
-    (out / 'clip.txt').write_text(text, encoding='utf-8')
+    clip_in(out, text)
     return was and wait_state(port, lambda v: any(a and a != b for a, b in zip(shown(v), shown(was))))
 
 
@@ -1067,6 +1134,7 @@ def start_server(planner, out, port, project):
         cmd += ['--catalog', str(project / 'catalog' / 'data')]
     if (project / 'knowledge').is_dir():
         cmd += ['--knowledge', str(project / 'knowledge')]
+    clip_in(out, '')            # появись файл вместе с первой вещью, её взяли бы дважды
     log = open(out / 'server.log', 'w', encoding='utf-8')
     proc = launch(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=str(out))
     for _ in range(120):
@@ -1125,7 +1193,8 @@ TABS = ('build', 'tree', 'route', 'stages', 'items', 'gems', 'other')
 VIEWS = ([('play', '/', 'play'), ('play:maps', '/', 'tiles'), ('craft', '/craft', 'craft'), ('review', '/review', 'review')]
          + [('admin#' + t, '/admin#' + t, 'admin') for t in TABS]
          + [('ov=list', '/?ov=list', 'list'), ('ov=answer', '/?ov=answer', 'answer'), ('ov=answer:res', '/?ov=answer', 'answer'),
-            ('ov=answer:gem', '/?ov=answer', 'answer'), ('ov=tree', '/?ov=tree', 'tree'), ('ov=xp', '/?ov=xp', 'xp')]
+            ('ov=answer:gem', '/?ov=answer', 'answer'), ('ov=answer:jewel', '/?ov=answer', 'answer'),
+            ('ov=tree', '/?ov=tree', 'tree'), ('ov=xp', '/?ov=xp', 'xp')]
          + [('edit', '/admin#build', 'edit')])
 # По чему видно, что вид нарисован: это страница ставит, только когда данные пришли и разложены. Признака заглушки
 # («Подключаюсь…», «Загрузка…», длина текста) здесь нет нарочно: заглушек много, и новая прошла бы молча, а пропавший
@@ -1133,7 +1202,7 @@ VIEWS = ([('play', '/', 'play'), ('play:maps', '/', 'tiles'), ('craft', '/craft'
 # показать; они готовы, когда страница разложила состояние. «Разбор» стоит и тогда, когда он не посчитан, — его признак внутри.
 MARKS = {'play': '#app > .foot', 'craft': '#app > .cr-card', 'review': '#app > .rv #rv-tiles > *', 'admin': '#app > section',
          'edit': '#app:not(.ro) > section', 'answer': '#cmp', 'way': '#way', 'tiles': '#app > .foot', 'skills': '#app > .foot',
-         'menu': '#app > .foot, #app > section'}
+         'menu': '#app > .foot, #app > section', 'files': '#app > .foot, #app > section', 'refuse': '#app:not(.ro) > section'}
 COPIED = {'play': '#cmp', 'tiles': '#cmp', 'craft': '#cr-table .cr-item'}       # и ответ на скопированный предмет, где вид его показывает
 READY_WAIT = 60       # секунд ждать вид: дальше он «не готов», а не «чисто»
 ACTIONS_WAIT = 600    # секунд на все нажатия вида: у длинного плана их сотни, и каждое перерисовывает страницу
@@ -1181,12 +1250,12 @@ def wait_drawn(dt, *marks):
         dt.pump(0.25)
 
 
-def read_view(dt, port, url, kind, actions, collect, item=False, before=1.2, after=0.6):
+def read_view(dt, port, url, kind, actions, collect, item=False, before=1.2, after=0.6, give=None):
     """Открывает вид с чистой страницы и чистой памятью браузера (в ней — раскрытое на прошлом виде: щелчок закрыл бы его,
     не прочитав), ждёт, пока он нарисован, раскрывает на нём всё (actions) и собирает (collect).
     'late' в собранном — чего вид не дождался: '' — прочитан весь, иначе он не готов и «чисто» о нём не говорится.
     item — скопирован предмет: на «Игре» и «Крафте» ждать и ответа на него. before, after — сколько секунд вид ещё стоит до
-    нажатий и после них."""
+    нажатий и после них; give — что взять с собой действиям вида: им это второй аргумент."""
     dt.call('Page.navigate', url='about:blank')
     dt.call('Storage.clearDataForOrigin', origin='http://127.0.0.1:%d' % port, storageTypes='local_storage')
     dt.pump(0.2)
@@ -1195,14 +1264,14 @@ def read_view(dt, port, url, kind, actions, collect, item=False, before=1.2, aft
         dt.call('Page.addScriptToEvaluateOnNewDocument', source=WATCH)
         dt.watched = True
     marks = [MARKS[kind]] if kind in MARKS else []
-    tab = ['#hbar .tabs .on[data-tab="%s"]' % url.partition('#')[2]] if kind in ('admin', 'edit') else []
+    tab = ['#hbar .tabs .on[data-tab="%s"]' % url.partition('#')[2]] if kind in ('admin', 'edit', 'refuse') else []
     went, silent = ask(dt.call, 'Page.navigate', url='http://127.0.0.1:%d%s' % (port, url))
     late = silent or went.get('errorText')
     late = 'страница не открылась: ' + late if late else wait_drawn(
         dt, *marks, *tab, *([COPIED[kind]] if item and kind in COPIED else []))
     if not late:
         dt.pump(before)
-        late = ask(dt.js, 'window.__act(() => (%s)(%s))' % (actions.strip(), json.dumps(kind)), ACTIONS_WAIT)[1]
+        late = ask(dt.js, 'window.__act(() => (%s)(%s, %s))' % (actions.strip(), json.dumps(kind), json.dumps(give)), ACTIONS_WAIT)[1]
         dt.pump(after)
         # нажатия спросили новое — читать, когда пришло и оно (вкладку и окно сравнения они могли сменить и закрыть)
         late = 'раскрыт не весь: ' + late if late else wait_drawn(dt, *marks)
@@ -1217,8 +1286,8 @@ def read_view(dt, port, url, kind, actions, collect, item=False, before=1.2, aft
 
 
 def thing(name, n):
-    """Что скопировано, когда открыт вид name: предмет, каждый раз другой (n), ресурс или камень."""
-    return {'ov=answer:res': RESOURCE, 'ov=answer:gem': GEM}.get(name) or ITEM.format(n=40 + n)
+    """Что скопировано, когда открыт вид name: предмет, каждый раз другой (n), ресурс, камень или самоцвет."""
+    return {'ov=answer:res': RESOURCE, 'ov=answer:gem': GEM, 'ov=answer:jewel': JEWEL}.get(name) or ITEM.format(n=40 + n)
 
 
 class Mine:
@@ -1303,8 +1372,9 @@ RE_NO_PICTURE = re.compile(r"\bFileNotFoundError: .*[\\/]icons[\\/]+[^\\/]+\.web
 BROKE, TRACE = 'Exception occurred during processing of request from', 'Traceback (most recent call last):'
 
 
-def failures(out):
-    """Чего программа на пробной папке out не посчитала: строки её журнала. Страница бросила качать видео удара, потому что
+def failures(out, meant=()):
+    """Чего программа на пробной папке out не посчитала: строки её журнала — кроме тех, где есть слова meant: такой сбой проверка
+    устроила сама. Страница бросила качать видео удара, потому что
     на нём уже другой удар, — не ошибка программы, а записано оно как ошибка: BROKE, TRACE и последней строкой RE_LEFT. Бросила она
     запрос картинки, которой нет, — ответ «нет» не дошёл, и перед тем записано и оно: ещё один TRACE и RE_NO_PICTURE. Брошенные
     разом пишут вперемешку, и строка одного может начаться внутри чужой: поэтому они сочтены, а не вычеркнуты по порядку."""
@@ -1313,7 +1383,7 @@ def failures(out):
     text, left = RE_LEFT.subn('', text.replace(BROKE, ''))
     text, bare = RE_NO_PICTURE.subn('', text)
     lines = text.replace(TRACE, '').splitlines() + [TRACE] * (text.count(TRACE) - left - bare)
-    got = [x.strip()[:300] for x in lines if RE_FAILED.search(x)]
+    got = [x.strip()[:300] for x in lines if RE_FAILED.search(x) and not any(w in x for w in meant)]
     for x in sorted(set(got)):
         print('  ПРОГРАММА НЕ ПОСЧИТАЛА: ' + x, flush=True)
     return got
@@ -1355,7 +1425,7 @@ def main(argv=None):
     project, planner = Path(args.project).resolve(), Path(args.planner).resolve()
     out = Path(args.out).resolve() if args.out else Path(tempfile.mkdtemp(prefix='hostile-'))
     out.mkdir(parents=True, exist_ok=True)
-    route, build, groups = base_plan(project)
+    route, build, groups = base_plan(for_this_game(project, out))
     route, build = hostile.enrich(route, build)
     build = with_skills(route, build)
     prepare(out, route, build, groups)
@@ -1406,7 +1476,7 @@ def main(argv=None):
             report['baseline'].append({'view': name, 'csp': csp, 'errors': errors, 'late': late})
             if late:
                 totals['notReady'] += 1
-                print('  %-9s %-14s СТРАНИЦА НЕ ГОТОВА: %s' % ('свой план', name, late), flush=True)
+                print('  %-9s %-15s СТРАНИЦА НЕ ГОТОВА: %s' % ('свой план', name, late), flush=True)
         base_errors = {(b['view'], e) for b in report['baseline'] for e in b['errors']}
         for family, data, file_name, tags in plans:
             mine.leave()
@@ -1451,7 +1521,7 @@ def main(argv=None):
                 words = (['ПРОВАЛ ' + json.dumps({'hit': hits, 'markup': markup[:2], 'csp': csp[:2],
                                                   'errors': errors[:2]}, ensure_ascii=False)[:600]] if bad else []) + (
                     ['СТРАНИЦА НЕ ГОТОВА: ' + late] if late else [])
-                print('  %-9s %-14s %s' % (family, name, ' · '.join(words) or ('чисто' if res.get('text') else 'пусто')),
+                print('  %-9s %-15s %s' % (family, name, ' · '.join(words) or ('чисто' if res.get('text') else 'пусто')),
                       flush=True)
     finally:
         try:

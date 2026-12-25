@@ -148,7 +148,8 @@ def node_windows(cat, raw, geo):
         return {}
     each = ascendancy.points_each(cat)
     asc = ascendancy.ascensions(raw)
-    taken = [set(ascendancy.taken_at(raw, k, each, asc)) for k in range(len(steps))]
+    # план здесь ещё без справки игры (ascendancy.mark — позже): бесплатные узлы — из данных дерева
+    taken = [set(ascendancy.taken_at(raw, k, each, asc, one.get('free') or ())) for k in range(len(steps))]
     names = (ascendancy.mark(dict(raw, goals=[]), geo, cat).get('ascGrants') or {})
     out = {}
     for nid, en in one['grants'].items():

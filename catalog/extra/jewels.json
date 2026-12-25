@@ -16,6 +16,11 @@
   "max": 20,
   "src": "рук.: Maxroll «How to Craft» (обновлён 2026-06-18) — качество самоцвета катализатором до 20%; в игре не сверено"
  },
+ "loose": {
+  "unique": "From Nothing",
+  "radius": 1000,
+  "src": "игра 1.0.1: строка предмета «Passives in Radius of <ключевое умение> can be Allocated without being connected to your tree», «Radius: Small», «Limited to: 1»; свойство JewelUniqueAllocateDisconnectedPassivesAroundKeystone (mods.json 1.0.1.2.2): local_jewel_effect_base_radius 1000"
+ },
  "vaal": {
   "outcomes": [
    {

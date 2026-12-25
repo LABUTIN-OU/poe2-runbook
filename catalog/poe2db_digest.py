@@ -7,6 +7,7 @@
 
     python -I -X utf8 catalog/poe2db_digest.py --pages ПАПКА --sources catalog/sources/<версия> [--out ПАПКА]
         [--compare ПАПКА] [--estimate ПАПКА] [--classes Wands,Staves,…] [--note «согласие: …»]
+    python -I -X utf8 catalog/poe2db_digest.py --tune --sources catalog/sources/<версия>
     python -I -X utf8 catalog/poe2db_digest.py --pages ПАПКА --fetch [--yes]        — загрузка страниц
 
 Страница — https://poe2db.tw/us/<Класс>; данные — объект скрипта страницы `new ModsView({...})`:
@@ -47,6 +48,12 @@ Id игры у обычных и очернённых свойств стран�
   которой на другой странице есть оценка poe2db, — так уходили и свои строки (задание 3 работы «База знаний модификаций
   крафта»). Набор свойств страницы каталога всё равно решает таблица игры: сборщик (catalog/build.py, game_set) добавит
   то, чего на странице poe2db нет, и не возьмёт чужое.
+
+--tune — поправить готовую выжимку папки --sources по словам GGG, без страниц. GGG называет в заметках, на сколько чаще или
+  реже стало свойство, а poe2db показывает прежние веса, пока не перечитает игру. До этого вес такой строки — прежний,
+  умноженный по словам GGG (таблица CHANGES, функция tune): est «ggg», рядом прежний вес (was) и его пометка (wasEst), а что
+  и по каким словам — в SOURCE.txt. Новая выжимка поправляет себя сама, после --estimate. Считается всегда от прежнего веса —
+  дважды не умножается; дал poe2db свойству новый вес — остаётся его число.
 
 Загрузка: без --fetch команда ничего не качает. --fetch без --yes говорит, что откуда и куда скачает; --fetch --yes качает
 по одной странице с паузой, печатает размер каждой и сумму. Запускает тот, в чьём окне автор дал согласие.
@@ -373,8 +380,36 @@ def _median(values):
     return values[len(values) // 2] if values else None
 
 
+TUNED = 'ggg'              # est строки, чей вес — прежний, умноженный по словам GGG (tune)
+# Частота, которую сменила GGG, а poe2db ещё не перечитал: since — с какой версии игры; pages — страницы весов; fams — группы
+# свойств; by — во сколько раз чаще; was — вес poe2db до изменения, один у всех ступеней (None: своего веса poe2db не давал);
+# said — что сказано в заметках GGG к этой версии. К строке подходит одна запись: сменит GGG её частоту ещё раз — правится она.
+CHANGES = (
+    {'since': '1.0.1', 'pages': ('Rings', 'Amulets'), 'fams': ('IncreasedCastSpeed',), 'by': 1.25, 'was': None,
+     'said': 'скорость сотворения чар на кольцах и амулетах — чаще на 25%'},
+    {'since': '1.0.1', 'pages': ('Rings',), 'by': 1.5, 'was': 500,
+     'fams': ('FireDamagePercentage', 'ColdDamagePercentage', 'LightningDamagePercentage', 'IncreasedChaosDamage'),
+     'said': 'увеличение урона огнём, холодом, молнией и хаосом на кольцах — чаще примерно на 50%'},
+    {'since': '1.0.1', 'pages': ('Rings', 'Amulets'), 'fams': ('LifeRegeneration',), 'by': 0.8, 'was': 1000,
+     'said': 'регенерация здоровья на кольцах и амулетах — реже на 20%'})
+
+
+def untuned(r):
+    """Строка без поправки частоты (tune): вес и пометка est — какими их дали страница poe2db и оценка выжимки. Поправки на
+    строке нет — она сама."""
+    if r.get('est') != TUNED:
+        return r
+    out = {k: v for k, v in r.items() if k not in ('est', 'was', 'wasEst')}
+    out['w'] = r['was']
+    if r.get('wasEst'):
+        out['est'] = r['wasEst']
+    return out
+
+
 def rated(r):
-    """Вес строки — оценка poe2db: число больше флага 1 и не оценка выжимки (est)."""
+    """Вес строки — оценка poe2db: число больше флага 1 и не оценка выжимки (est). Поправка частоты (tune) этого не меняет:
+    решает строка до неё — своим весом её считают через untuned."""
+    r = untuned(r)
     return isinstance(r.get('w'), (int, float)) and r['w'] > NO_ESTIMATE and not r.get('est')
 
 
@@ -383,7 +418,9 @@ def typical_table(rows, key=None):
     сборщик каталога оценивает ступень, которую добавил из таблицы игры, — catalog/build.py game_set). Строки свойств
     страницы — по key (по умолчанию группы и текст строки без чисел), ступени строки — по уровню; медиана весов poe2db
     (rated) на той же ступени той же стороны; ступени глубже известных — медиана самой глубокой известной; нет и её —
-    медиана всех весов стороны. -> функция (сторона, ступень с 0) -> вес или None."""
+    медиана всех весов стороны. Поправка частоты (tune) в счёт не идёт: она о своих свойствах, а не об остальных.
+    -> функция (сторона, ступень с 0) -> вес или None."""
+    rows = [untuned(r) for r in rows]
     key = key or (lambda r: (tuple(r.get('fams') or ()), line_shape(r.get('text'))))
     groups, by_rank = {}, {}
     for r in rows:
@@ -435,6 +472,7 @@ def own_ids(rec, mods, items):
 
 def estimate(pages, old, own=None):
     """Оценка веса свойствам без оценки poe2db (см. --estimate). pages и old — {страница: выжимка}; правит pages на месте.
+    Веса old — до поправки частоты (untuned): иначе она пришла бы и с прежним весом, и ещё раз сама (tune).
     own — {страница: {id}}: что по таблице игры выпадает на классе страницы (own_ids); у страницы, о которой own молчит
     (own нет, страницы в нём нет или там None), чужих строк не определить.
     -> {страница: {same, family, typical[, foreign[, foreignRated]]}} — сколько строк чем оценено, сколько чужих строк
@@ -442,7 +480,7 @@ def estimate(pages, old, own=None):
     report = {}
     for slug, rec in sorted(pages.items()):
         rows = rec.get('normal') or []
-        before = (old.get(slug) or {}).get('normal') or []
+        before = [untuned(r) for r in (old.get(slug) or {}).get('normal') or ()]
         mine = (own or {}).get(slug)
         if mine is not None:
             # Чужие строки: страница класса показывает и свойства других классов (на странице колец — «Flammability
@@ -505,6 +543,100 @@ def estimate(pages, old, own=None):
                     continue
                 r['w'] = w
                 count[r['est']] += 1
+    return report
+
+
+def tune(pages, version):
+    """Поправка частоты по словам GGG (CHANGES, см. --tune) — последней, после оценок (estimate); правит pages ({страница:
+    выжимка}) на месте. Вес строки = вес до поправки × by (целое), est — TUNED, прежний вес и его пометка — was и wasEst.
+    Считается всегда от веса до поправки: повтор ничего не меняет. Показывает страница хоть у одной строки записи не тот вес
+    poe2db, что был до изменения (was), — poe2db игру перечитал: остаются его числа. Строка с флагом вместо веса (её ничем не
+    оценили) не поправляется: умножать нечего.
+    version — версия игры выжимки (имя папки источников); старше записи (since) — запись не о ней.
+    -> [{change — запись, page, rows — сколько строк поправлено, flags — сколько осталось с флагом, fresh — у poe2db уже новые
+    веса}] — по страницам записи, где её свойства есть."""
+    out = []
+    for change in CHANGES:
+        if version_key(version) < version_key(change['since']):
+            continue
+        for slug in change['pages']:
+            rows = [r for r in (pages.get(slug) or {}).get('normal') or () if set(r.get('fams') or ()) & set(change['fams'])]
+            if not rows:
+                continue
+            fresh = any(untuned(r)['w'] != change['was'] for r in rows if rated(r))
+            done = {'change': change, 'page': slug, 'rows': 0, 'flags': 0, 'fresh': fresh}
+            out.append(done)
+            for r in () if fresh else rows:
+                w, est = untuned(r).get('w') or 0, untuned(r).get('est')
+                if w <= NO_ESTIMATE:
+                    done['flags'] += 1
+                    continue
+                r.update(w=int(round(w * change['by'])), est=TUNED, was=w)
+                if est:
+                    r['wasEst'] = est
+                done['rows'] += 1
+    return out
+
+
+TUNED_HEAD = 'ЧАСТОТА ПО СЛОВАМ GGG:'                       # запись о поправке в SOURCE.txt: строка сверху
+TUNED_TAIL = '; частота поправлена по словам GGG у %d'      # и хвост строки файла
+
+
+def tuned_head(report):
+    """Строка SOURCE.txt о поправке частоты (report — ответ tune); поправлять было нечего — None."""
+    done = [x for x in report if x['rows']]
+    said = []
+    for change in CHANGES:
+        mine = ['%s: %d' % (x['page'], x['rows']) for x in done if x['change'] is change]
+        if mine:
+            said.append('%s: ×%g, группы %s (%s)' % (change['said'], change['by'], ', '.join(change['fams']), ', '.join(mine)))
+    if not said:
+        return None
+    return ('%s у %d строк вес (w) — прежний, умноженный по словам GGG (поле est: %s; прежний вес — was, а его пометка, если он '
+            'сам был оценкой, — wasEst): заметки GGG к игре %s называют новую частоту, а poe2db её ещё не показывает. Что '
+            'сменилось: %s. Новая выжимка считает поправку заново от веса poe2db, а даст poe2db новые веса — возьмёт их '
+            '(catalog/poe2db_digest.py: CHANGES, tune).' % (
+                TUNED_HEAD, sum(x['rows'] for x in done), TUNED, ', '.join(sorted({x['change']['since'] for x in done})),
+                '; '.join(said)))
+
+
+def say_tuned(report):
+    """Вывод поправки частоты: что поправлено, где у poe2db уже новые веса, где умножать нечего."""
+    for x in report:
+        print('частота по словам GGG, %s: %s: %s%s' % (
+            x['page'], x['change']['said'], 'у poe2db уже новые веса, остаются они' if x['fresh'] else '×%g у %d строк' % (
+                x['change']['by'], x['rows']),
+            '; у %d вместо веса флаг — умножать нечего, нужна оценка (--estimate)' % x['flags'] if x['flags'] else ''))
+
+
+def tune_ready(folder, version):
+    """Поправка частоты в готовой выжимке folder (<источники>/poe2db), без страниц: поправленные файлы и их строки в SOURCE.txt
+    (байты, SHA-256, сколько строк поправлено) и запись о поправке там же. -> отчёт tune."""
+    folder = Path(folder)
+    slugs = sorted({p for c in CHANGES for p in c['pages'] if (folder / ('%s.json' % p)).is_file()})
+    pages = {p: json.loads((folder / ('%s.json' % p)).read_text(encoding='utf-8')) for p in slugs}
+    report = tune(pages, version)
+    with open(folder / 'SOURCE.txt', encoding='utf-8', newline='') as f:
+        text = f.read()
+    end = '\r\n' if '\r\n' in text else '\n'
+    lines = text.split(end)
+    head = tuned_head(report)
+    lines = [x for x in lines if not x.startswith(TUNED_HEAD)]
+    if head:
+        # за строкой об оценке этого инструмента, а нет её — перед первой пустой строкой: дальше идут файлы
+        at = next((i + 1 for i, x in enumerate(lines) if x.startswith('ВНИМАНИЕ:')), lines.index(''))
+        lines.insert(at, head)
+    for p in slugs:
+        n = sum(x['rows'] for x in report if x['page'] == p)
+        body = dumps(pages[p]).encode('utf-8')
+        at = lines.index('%s.json' % p) + 1
+        said = re.sub(re.escape(TUNED_TAIL).replace('%d', r'\d+'), '', lines[at])
+        said = re.sub(r'выжимка \d+ байт, SHA-256 [0-9a-f]{64}', lambda m: 'выжимка %d байт, SHA-256 %s' % (
+            len(body), hashlib.sha256(body).hexdigest()), said)
+        lines[at] = said + (TUNED_TAIL % n if n else '')
+        (folder / ('%s.json' % p)).write_bytes(body)
+    with open(folder / 'SOURCE.txt', 'w', encoding='utf-8', newline='') as f:
+        f.write(end.join(lines))
     return report
 
 
@@ -578,18 +710,29 @@ def main(argv=None):
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('--pages', required=True, help='папка страниц <Класс>.html (вне проекта)')
+    ap.add_argument('--pages', help='папка страниц <Класс>.html (вне проекта)')
     ap.add_argument('--sources', help='папка источников версии (catalog/sources/<версия>): её mods.json — id свойств')
     ap.add_argument('--out', help='куда писать выжимку (по умолчанию <sources>/poe2db)')
     ap.add_argument('--compare', help='папка другой выжимки — сверка как данных')
     ap.add_argument('--essences', help='таблицы игры сущностей (essences-<версия>.json раздела сайта «Свойства»): id строк, '
                     'у которых страница его не дала (по умолчанию — файл версии папки --sources)')
     ap.add_argument('--estimate', help='папка выжимки прежней версии: по ней — оценка веса свойствам без оценки poe2db')
+    ap.add_argument('--tune', action='store_true', help='поправить частоту в готовой выжимке папки --sources по словам GGG '
+                    '(CHANGES), без страниц')
     ap.add_argument('--classes', help='страницы через запятую (по умолчанию — как в прежней выжимке или в --pages)')
     ap.add_argument('--note', help='строка в SOURCE.txt: чьё согласие и когда')
     ap.add_argument('--fetch', action='store_true', help='скачать страницы (без --yes — только сказать что)')
     ap.add_argument('--yes', action='store_true', help='с --fetch: качать')
     args = ap.parse_args(argv)
+    if args.tune:
+        if not args.sources or args.pages:
+            ap.error('--tune — одна, с --sources: она правит готовую выжимку без страниц')
+        report = tune_ready(Path(args.sources) / 'poe2db', Path(args.sources).name)
+        say_tuned(report)
+        print('Поправлено строк: %d' % sum(x['rows'] for x in report))
+        return 0
+    if not args.pages:
+        ap.error('нужна --pages (папка страниц) или --tune')
     pages = Path(args.pages)
     classes = [c for c in (args.classes or '').split(',') if c] or known_classes(args.sources) \
         or sorted(p.stem for p in pages.glob('*.html'))
@@ -649,6 +792,7 @@ def main(argv=None):
             for c in sorted(c for c, ids_ in own.items() if ids_ is None):
                 print('%s: класса «%s» нет среди баз base_items.json — чужие строки не определить' % (c, parsed[c][0].get('class')))
         guessed = estimate({c: v[0] for c, v in parsed.items()}, prior, own)
+    tuned = tune({c: v[0] for c, v in parsed.items()}, version)
     for c in classes:
         if c not in parsed:
             continue
@@ -677,6 +821,8 @@ def main(argv=None):
                           'выпадают) убрано %d%s' % (done, g['same'], g['family'], g['typical'], g.get('foreign', 0), rated_out))
             print('    вес оценён у %d строк: тот же текст %d, та же группа %d, типичная ступень %d; чужих строк убрано %d%s' % (
                 done, g['same'], g['family'], g['typical'], g.get('foreign', 0), rated_out))
+        n = sum(x['rows'] for x in tuned if x['page'] == c)
+        lines[-1] += TUNED_TAIL % n if n else ''
         if args.compare:
             try:
                 theirs = json.loads((Path(args.compare) / ('%s.json' % c)).read_text(encoding='utf-8'))
@@ -693,6 +839,9 @@ def main(argv=None):
                     'типичный вес ступени на странице): poe2db своей оценки новым свойствам ещё не дал, на странице у них '
                     'флаг таблицы игры 1. Когда poe2db даст оценки — выжимку снять заново.' % (
                         sum(g['same'] + g['family'] + g['typical'] for g in guessed.values()), args.estimate))
+    say_tuned(tuned)
+    if tuned_head(tuned):
+        head.append(tuned_head(tuned))
     if args.estimate:
         head.append('Чужие строки — по таблице игры этой папки (mods.json, base_items.json): строка, что на классе страницы '
                     'не выпадает, из выжимки убрана; своя строка с флагом оценена.' if own else

@@ -550,6 +550,38 @@ class InstallTest(UpdaterBase):
         self.assertEqual(asked, [[], []])
         self.assertEqual(self.site.asked.count(d['installer']['url']), 1)
 
+    def test_the_editor_stays_shut_while_the_update_closes_the_program(self):
+        """closing — «Редактор» не открывается (server.do_GET): с вопроса о правках до самого выхода. Решили остаться или установщик не
+        запустился — открывается снова."""
+        d, seen = self.offer(), []
+        self.up.changed = lambda: seen.append(((self.up.job or {}).get('state'), self.up.closing))
+        self.up.free = lambda: seen.append(('спросили', self.up.closing))      # None — остаться
+        self.assertFalse(self.up.closing)
+        self.assertTrue(self.up.install())
+        self.settled(seen, None)
+        self.assertEqual(seen, [('load', False), ('спросили', True), (None, False)])
+        self.up.free = lambda: True
+
+        def broken(path, log):
+            raise OSError('не запустился')
+        run, self.up.launch = self.up.launch, broken
+        del seen[:]
+        self.assertTrue(self.up.install())
+        self.settled(seen, 'fail')
+        self.assertEqual((seen[-1], self.up.closing), (('fail', False), False))
+        self.up.launch = run
+        self.installed()
+        self.assertTrue(self.up.closing)
+        self.assertEqual(self.site.asked.count(d['installer']['url']), 1)
+
+    def settled(self, seen, state):
+        """Дождаться, пока страницам скажут о состоянии state."""
+        for _ in range(3000):
+            if seen and seen[-1][0] == state:
+                return
+            time.sleep(0.02)
+        self.fail('не дождались %r: %r' % (state, seen))
+
     def installed(self):
         """«Обновить» — до конца: установщик запущен один раз, программа закрыта."""
         self.assertTrue(self.up.install())

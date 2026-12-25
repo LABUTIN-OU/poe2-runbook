@@ -7,6 +7,9 @@
 Факты игры (проверено 2026-12-02):
   * у каждого восхождения своё маленькое дерево (данные GGG: узлы с ascendancyId, старт — isAscendancyStart) и свои очки:
     по 2 за каждое из четырёх восхождений, всего 8 (rules.ascendPoints каталога; руководства maxroll, poe2wiki);
+  * вариант узла выбора («Традиции боя» Мастера оружия, «Искательница путей» Следопыта) и узел, который игра называет
+    бесплатным, очка не стоят (free дерева; сверено с героями 1.0.1 25.12.2026: девять узлов на восемь очков); сам узел
+    выбора очко стоит;
   * какое восхождение у героя, называет билд (hero.ascendancy) — план его не меняет;
   * узел может давать умение (grantedSkill выгрузки GGG: у «Ученицы Варашты» — три джинна и по три команды каждому):
     умение есть у героя, пока узел взят; его уровень и гнёзда — от уровня героя (poe2wiki «List of passive skills
@@ -16,7 +19,8 @@
 
 План: раздел ascendancy файла билда — версии (как у атласа), этап называет версию. Порядок версии — порядок, в каком
 узлы берут: первые два — на первом восхождении плана, следующие два — на втором и так далее (восхождения плана —
-записи справочника вида ascension на шагах маршрута, номер считает core.norm_plan).
+записи справочника вида ascension на шагах маршрута, номер считает core.norm_plan); бесплатный узел — сверх двух, на том
+же восхождении, что узел перед ним (core.asc_numbers).
 
 Умение, которое даёт узел, — цель-умение «по старинке»; программа узнаёт его по имени (mark) и дальше ведёт само:
 в игре оно есть, когда узел взят (core.derive), проверка плана (buildcheck.ascendancy_findings) говорит, если к
@@ -77,6 +81,7 @@ def mark(raw, geo, cat=None):
     # счёт свободных очков берёт его от взятого узла (core.derive).
     # (всегда из данных игры: план своей таблицы не подсунет)
     raw = dict(raw, ascTreePoints={k: v for k, v in ((geo or {}).get('points') or {}).items() if core.is_int(v) and v > 0},
+               ascFree=list((geo or {}).get('free') or ()),        # узлы, которые очка восхождения не стоят
                # узлы, которых в этой версии игры больше нет: взятые раньше, они сняты самой игрой (oldnodes)
                ascGone=oldnodes.gone(cat, geo))
     one = tree_of(raw, geo)
@@ -121,14 +126,18 @@ def ascensions(plan):
                   if isinstance(g, dict) and g.get('kind') == 'ascension' and g.get('need') in idx)
 
 
-def taken_at(plan, pos, each=POINTS, asc=None):
-    """Узлы восхождения, которые план берёт к концу шага pos: первые each × K узлов версии этапа этого шага, где K —
-    восхождений плана не позже шага (asc — ascensions(plan), чтобы не считать заново). Порядок — как в версии."""
+def taken_at(plan, pos, each=POINTS, asc=None, free=None):
+    """Узлы восхождения, которые план берёт к концу шага pos: узлы версии этапа этого шага, чьё восхождение
+    (core.asc_numbers: по each платных узлов, бесплатные — сверх них) не позже K-го, где K — восхождений плана не позже шага
+    (asc — ascensions(plan), чтобы не считать заново). Порядок — как в версии. free — бесплатные узлы: None — из справки
+    плана (mark); план без справки называет их сам."""
     ver = buildstage.version(plan, 'ascendancy', pos)
     if ver is None:
         return []
     k = sum(1 for p in (ascensions(plan) if asc is None else asc) if p <= pos)
-    return [n['id'] for n in ver.get('nodes') or [] if isinstance(n, dict) and n.get('id')][:each * k]
+    ids = [n['id'] for n in ver.get('nodes') or [] if isinstance(n, dict) and n.get('id')]
+    free = (plan.get('ascFree') or ()) if free is None else free
+    return [nid for nid, no in zip(ids, core.asc_numbers(ids, free, each)) if no <= k]
 
 
 def first_at(plan, nid, start=0, each=POINTS):

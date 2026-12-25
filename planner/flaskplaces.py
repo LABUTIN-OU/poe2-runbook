@@ -30,9 +30,6 @@ LIFE, CHARMS, MANA = 'flask-life', 'charms', 'flask-mana'
 IDS = (LIFE, CHARMS, MANA)                  # порядок пояса игры: флакон жизни · обереги · флакон маны
 FLASKS = (LIFE, MANA)                       # места одного предмета
 CLASS = {LIFE: 'LifeFlask', CHARMS: 'UtilityFlask', MANA: 'ManaFlask'}
-# английская часть названия группы класса («Флаконы жизни (Life Flask)», «Обереги (Charm)»): id класса игры — не слово,
-# слово — клиента («Item Class: Life Flasks», «Charms»), в единственном числе, как у групп остальных классов («Sceptre»)
-GROUP_EN = {'LifeFlask': 'Life Flask', 'ManaFlask': 'Mana Flask', 'UtilityFlask': 'Charm'}
 # Названия мест — словами клиента; на другие языки их переводит слой plan языковых файлов (как названия мест игры).
 NAMES = {LIFE: 'Флакон жизни', CHARMS: 'Обереги', MANA: 'Флакон маны'}
 CELL = CHARMS + '/'                         # память оберега: «charms/<N>»

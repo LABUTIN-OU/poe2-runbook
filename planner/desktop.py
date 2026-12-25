@@ -30,6 +30,7 @@
 загрузилась и сказала статус — код выхода 0); остальные параметры уходят серверу как есть (--log, --clip-file…).
 """
 import argparse
+import contextlib
 import ctypes
 import hashlib
 import json
@@ -48,6 +49,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import appsettings  # noqa: E402
 import appversion  # noqa: E402
+import faults  # noqa: E402
 import gamepaths  # noqa: E402
 import i18n  # noqa: E402
 import logtext  # noqa: E402
@@ -113,7 +115,7 @@ def seed_plans(data, src=None, template=None, lang='en'):
             added.append(planlib.add(plans, plan, '', uid=plan['uid'] or None,
                                      extra={'received': {'file': '', 'at': planlib.stamp_text(), 'by': 'program'}}))
         except (OSError, ValueError) as e:
-            print('plan %s not added: %s' % (rec['id'], e))
+            print('plan %s not added: %s' % (rec['id'], i18n.logged(e)))
     if not added:
         path = Path(template) if template else BUNDLE / 'knowledge' / planlib.TEMPLATE
         try:
@@ -123,7 +125,7 @@ def seed_plans(data, src=None, template=None, lang='en'):
             added.append(planlib.create(plans, title, text, planlib.empty_build(title, route_id),
                                         planlib.TEMPLATE_GROUPS, {'template': 'campaign'}))
         except (OSError, ValueError, AttributeError) as e:
-            print('plan from the campaign template not made: %s' % e)
+            print('plan from the campaign template not made: %s' % i18n.logged(e))
     return added
 
 
@@ -391,7 +393,8 @@ LOGS_KEPT = 5               # журналов прежних запусков �
 
 class Stamped:
     """Журнал программы: в начале каждой строки — день и время. По ним строку журнала сопоставляют с тем, что игрок
-    видел на экране (снимок экрана, «около трёх часов дня»). Пустые строки остаются пустыми."""
+    видел на экране (снимок экрана, «около трёх часов дня»). Пустые строки остаются пустыми. Не пишется сам журнал (на диске
+    нет места) — программа работает дальше: строку пишут и посреди отказа, до того как вернуть на место прежний план."""
 
     def __init__(self, file):
         self.file, self.fresh, self.lock = file, True, threading.Lock()
@@ -411,11 +414,13 @@ class Stamped:
                         out.append(time.strftime('%m-%d %H:%M:%S  '))
                         self.fresh = False
                     out.append(part)
-            self.file.write(''.join(out))
+            with contextlib.suppress(OSError):
+                self.file.write(''.join(out))
         return len(text)
 
     def flush(self):
-        self.file.flush()
+        with contextlib.suppress(OSError):
+            self.file.flush()
 
     def fileno(self):
         return self.file.fileno()
@@ -634,7 +639,7 @@ def main(argv=None):
         try:
             ready = server.prepare(args)
             if ready is None:
-                raise RuntimeError('port %d is busy' % port)
+                raise RuntimeError(tr('порт %d занят другой программой') % port)
             app = ready[0]
             app.picker = pick_folder
             if getattr(sys, 'frozen', False) and not own.selftest:
@@ -656,7 +661,7 @@ def main(argv=None):
             traceback.print_exc()
             result['code'] = 1
             if not own.selftest:
-                ask(i18n.to(tr('Программа не запустилась: %s') % e, lang))
+                ask(i18n.to(tr('Программа не запустилась: %s') % faults.why(e, None), lang))
             win.destroy()
             return
         if own.selftest:

@@ -142,7 +142,7 @@ class FilesTest(unittest.TestCase):
         app = self.start()
         self.write('builds/hero.json', '{ это не json', when=4102444800)
         self.assertTrue(app.load_plan())
-        self.assertIn('файл билда не читается', app.plan_error)
+        self.assertEqual(app.plan_error, 'План не прочитан, показан прежний: файл билда не читается (builds/hero.json): ошибка в строке 1, знак 3')
         self.assertEqual(app.view()['planTitle'], 'Герой')        # показан прежний план
         (self.root / 'builds' / 'hero.json').unlink()
         self.assertTrue(app.load_plan())

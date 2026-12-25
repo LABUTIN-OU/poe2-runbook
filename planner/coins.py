@@ -286,10 +286,11 @@ def options(cat, lang='ru'):
 
 def strip(at_plan):
     """Билд на шаге без места «Монеты» и его списка — для того, что монет не знает («Крафт»: монета осквернена, изменить её
-    нельзя). Сам билд не меняется."""
+    нельзя). Надетые монеты — по-прежнему вещи героя (coinCells: herostats.hero_keys), как у окна сравнения. Сам билд не
+    меняется."""
     if not isinstance(at_plan, dict) or not any(isinstance(s, dict) and s.get('id') == ID for s in at_plan.get('slots') or ()):
         return at_plan
-    out = dict(at_plan)
+    out = dict(at_plan, coinCells=True)
     out['slots'] = [s for s in at_plan.get('slots') or [] if not (isinstance(s, dict) and s.get('id') == ID)]
     if isinstance(at_plan.get('keys'), dict):
         out['keys'] = {k: v for k, v in at_plan['keys'].items() if k != ID}

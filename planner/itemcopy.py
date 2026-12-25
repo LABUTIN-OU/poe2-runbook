@@ -37,6 +37,7 @@ import itertools
 import re
 import basepick
 import slotwear
+import i18n
 
 from i18n import tr
 
@@ -170,6 +171,10 @@ class CopyLang:
         self.unidentified = labels.get('unidentified') or None
         self.corrupted = labels.get('corrupted') or None
         self.twice = labels.get('twice') or None
+        # у китайского клиента слово внутри «Дважды осквернено» в таблице игры — ссылкой («雙重 [Corrupted]»): в строке
+        # предмета она — английским словом или словом клиента
+        self.marks = frozenset(x for x in (self.corrupted, self.twice, self.corrupted and self.twice and self.twice.replace(
+            BUILTIN['en']['corrupted'], self.corrupted)) if x)
         # «Вы не можете использовать этот предмет, …» — строка начинается с первой части фразы
         cannot = re.split(r'[.,，。、]', labels.get('cannot') or '', maxsplit=1)[0].strip()
         self.cannot = cannot or None
@@ -218,10 +223,9 @@ class CopyLang:
         return None
 
     def is_corrupted(self, line):
-        if line in (self.corrupted, self.twice):
-            return True
-        # «Дважды осквернено» и подобное: слово «осквернено» в короткой строке
-        return bool(self.corrupted) and self.corrupted in line and len(line) <= len(self.corrupted) + 12
+        """Строка — пометка игры «Осквернено» или «Дважды осквернено»: целиком. Само слово бывает и в короткой строке свойства
+        («타락한 상태에서 개조 가능» — «Можно изменять, несмотря на осквернение»): она — не пометка, а свойство предмета."""
+        return line in self.marks
 
 
 _LANGS = [CopyLang(k, v) for k, v in BUILTIN.items()]
@@ -258,6 +262,10 @@ def veiled(mod, lang=None):
 RE_HEAD = re.compile(r'^\{\s*(.*?)\s*\}$')
 RE_RANGE = re.compile(r'\(\s*-?\d+(?:[.,]\d+)?\s*[-–—]\s*-?\d+(?:[.,]\d+)?\s*\)')
 RE_NUM = re.compile(r'\d+(?:[.,]\d+)?')
+# число строки копии и предел его броска; первой — скобка с пределом, перед которой числа нет
+RE_COUNT = re.compile(RE_RANGE.pattern + r'|([-+]?)(\d+(?:[.,]\d+)?)(?:\(\s*(-?\d+(?:[.,]\d+)?)\s*[-–—]\s*(-?\d+(?:[.,]\d+)?)\s*\))?')
+RE_PERCENT = re.compile(r'#\s*%|%\s*#')
+RE_MORE = re.compile(r'#% (?:more|increased)\b')         # английская фраза игры
 # пометка игры — одно-два английских слова: «(rune)», «(added rune)»; «Repoussé(e)» и «(exceto para corrida)» — слова свойства
 RE_MARK = re.compile(r'\s*\(([a-z]{3,}(?: [a-z]+)?)\)$')
 
@@ -298,6 +306,122 @@ def stat_line(line):
         ranges.append((num(lo), num(hi)))
     return {'text': text, 'mark': mark, 'shape': RE_NUM.sub('#', bare),
             'values': [num(n) for n in RE_NUM.findall(bare)], 'ranges': ranges}
+
+
+def line_on(cat, said, text, lang, keys=(), here=()):
+    """Строка свойства text, как её написал клиент языка said, — на странице языка lang: строкой игры с теми же числами и
+    пределами броска (itemstats.read_line, write_line). Не свойства, но строки игры: нераскрытое очернённое («Очернённый
+    суффикс», veiled) и зачарование амулета («Активирует <узел>») — её же словами на lang. Язык тот же, каталог такой строки
+    не знает или её не написать — она сама.
+
+    Одними словами клиент пишет и разные свойства, а другой язык зовёт их по-разному. Чья строка, решают по порядку: строки
+    игры (ключи каталога) этого самого свойства — keys, и тогда только они; «+» у числа («+30 к духу» предмета и «30 к духу»
+    узла); строки, какие бывают на этом предмете, — here (своего числа, local_…, на другом быть не может); какие бывают на
+    предметах вообще (itemstats.item_lines)."""
+    if not said or said == lang:
+        return text
+    theirs, ours = ((cat.get('lang') or {}).get(x) or {} for x in (said, lang))
+    words = theirs.get('copy') or {}
+    hidden = next((k for k in ('veiledPrefix', 'veiledSuffix') if words.get(k) and _norm(words[k]) == _norm(text)), None)
+    if hidden:
+        return (ours.get('copy') or {}).get(hidden) or text
+    a, b = theirs.get('anoint') or {}, ours.get('anoint') or {}
+    head, _, tail = (a.get('line') or '').partition('{0}')
+    if (head or tail) and b.get('line') and text.startswith(head) and text.endswith(tail):
+        name = text[len(head):len(text) - len(tail)].strip()
+        names = {(b.get('nodes') or {}).get(k) for k, v in (a.get('nodes') or {}).items() if v.strip() == name}
+        if len(names) == 1 and None not in names:           # узлы одного имени на lang зовутся по-разному: который это, строка не говорит
+            return b['line'].replace('{0}', names.pop().strip())
+    import itemstats
+    line = stat_line(text)
+    marks, signs, worn = _marks(line['text']), itemstats.line_signs(cat), itemstats.item_lines(cat)
+    like = {}                                               # ключ строки -> какие числа копии — слова её фразы («каждую 1 секунду»)
+    for key, told in itemstats.fitting(cat, said, line['shape'], line['values'])[0]:
+        if key not in like or len(told) < len(like[key]):
+            like[key] = told
+    plus = any(own for own, _roll in marks)
+    like = sorted(({k: v for k, v in like.items() if k in keys} or like).items(), key=lambda x: (
+        signs.get(x[0], plus) != plus, x[0] not in here, bool(here) and x[0].startswith('local_'), x[0] not in worn))
+    for one in (False, True):               # «дополнительный снаряд» — один: другой язык пишет его числом
+        for key, told in like:
+            got = _line_of(cat, said, line, lang, key, told, marks, one)
+            if got:
+                return got
+    return text
+
+
+def _line_of(cat, said, line, lang, key, told, marks, one=False):
+    """Строка копии line (stat_line) клиента said как строка игры key — на языке lang, или None: такой её не написать. told —
+    какие числа копии стоят в самой фразе (itemstats.fitting), marks — «+» и пределы броска чисел (_marks). one — у фразы без
+    числа число — единица."""
+    import gamedata
+    import itemstats
+    if any(abs(line['values'][n] - float(x.replace(',', '.'))) > 1e-9 for n, x in told.items()):
+        return None                         # игра сменила число самой фразы раньше каталога: на lang стояло бы прежнее
+    got = itemstats.read_line(cat, said, line['shape'], line['values'], allowed=(key,))
+    if not got or got[0] != key:
+        return None
+    # число игры -> число стата, как в паспорте предмета: у «меньше — лучше» — размер уменьшения
+    nums = [None if v is None else gamedata.way(cat, gid) * v for gid, v in zip(key.split(), got[1])]
+    if one:
+        if nums != [None]:
+            return None
+        nums = [got[2]]
+    if one or None in nums:
+        # числа, что решает, какой фразой писать строку, клиент не назвал: годится, если этой самой её с такими числами и пишут
+        back = itemstats.write_line(cat, key, nums, said, own=True)
+        again = stat_line(back[0]) if back else None
+        if not again or itemstats.norm(again['shape']) != itemstats.norm(line['shape']) or again['values'] != line['values']:
+            return None
+    form = itemstats.own_line(cat, said, line['shape'], line['values'], (key,))[0]
+    theirs, ours, english = ((((cat.get('lang') or {}).get(x) or {}).get('stats') or {}).get(key) or () for x in (said, lang, 'en'))
+    if {itemstats.norm(form)} <= set(map(itemstats.norm, ours or english)) <= set(map(itemstats.norm, theirs)):
+        return ' '.join(line['text'].split())       # своих слов у языка lang нет: они те же
+    mine, spots = [x for n, x in enumerate(marks) if n not in told], itemstats.places(cat, said, key, form)
+    more = any(map(RE_MORE.search, english))
+
+    def say(n, lo, _hi):
+        """Число n-го свойства — как в копии: с пределом его броска («62(62-85)», знак предела — как у числа) и с «+»: у нуля
+        игра пишет его тоже («+0(0-30)»), а есть ли он у строки, о которой каталог молчит, говорит сама копия. Но не у «#%
+        more» и «#% increased»: у них «+» — слово языка копии («+10% de dano» — «на 10% больше»)."""
+        spot = spots[n] if n < len(spots) else None
+        own, roll = mine[spot] if isinstance(spot, int) and spot < len(mine) else (False, None)
+        turn, signs = -1 if lo < 0 else 1, itemstats.line_signs(cat)
+        plus = n == 0 and lo == 0 and signs[key] if key in signs else own and lo >= 0 and not more
+        return ('+' if plus else '') + '%g' % lo + ('(%g-%g)' % tuple(turn * x + 0.0 for x in roll) if roll else '')
+    here = itemstats.write_line(cat, key, nums, lang, say=say)
+    if not here or one and RE_PERCENT.search(here[1]):      # «на 1% больше» клиент не говорил
+        return None
+    return ' '.join(here[0].split())        # фраза каталога держит и перенос строки, у предмета она одной строкой
+
+
+def _marks(text):
+    """Числа строки копии по порядку (они же values у stat_line): [(стоит ли у числа «+», предел его броска (от, до) или None)].
+    Предел — того же знака, что число без минуса: «-30(-30--20)» — (30, 20); минус при пределах без него — слово самой фразы:
+    «ㅤ-5(5-4)%» у португальского клиента."""
+    out = []
+    for sign, num, lo, hi in RE_COUNT.findall(text):
+        if num:                             # иначе — предел, перед которым числа нет: stat_line его тоже не считает
+            lo, hi = (float(x.replace(',', '.')) if x else None for x in (lo, hi))
+            turn = -1 if sign == '-' and lo is not None and min(lo, hi) < 0 else 1
+            out.append((sign == '+', None if lo is None else (turn * lo, turn * hi)))
+    return out
+
+
+def lines_on(cat, item, lang):
+    """Строки свойств предмета item (itemcopy.parse и identify) — на языке страницы lang: функция от строки его копии, с пределами
+    броска или без них (line_on). Чья строка, говорит сам предмет: семейство её свойства, а нет его — что на таком предмете бывает."""
+    said = (item or {}).get('lang')
+    if not said or said == lang:
+        return lambda text: text
+    import itemstats
+    bare = lambda text: ' '.join(RE_RANGE.sub('', text).split())                                                       # noqa: E731
+    fams = {bare(text): m.get('fam') for m in item.get('mods') or () for text in m.get('lines') or ()}
+
+    def on(text):
+        fam = (cat.get('mods') or {}).get(fams.get(bare(text))) or {}
+        return line_on(cat, said, text, lang, fam.get('lines') or (), itemstats.lines_here(cat, item))
+    return on
 
 
 def _mod_head(inner, spec=None):
@@ -870,13 +994,49 @@ def slot_rows(view):
     return [r for r in view.get('holders') or [] if r.get('slot')]
 
 
+def base_row(lad, goals, item):
+    """Что план говорит о базе предмета item слоту с лесенкой баз lad (строка слота «Игры»: chain, have, bag): now — ступень,
+    на которой герой, new — какая база у предмета, to — её цель, delta — выше она надетой (1), ниже (-1) или 0. goals — цели
+    плана списком или по id. None — лесенки у слота нет. Одно место для окна (compare) и строки «под крафт» (Desk.for_white)."""
+    if not lad or not lad.get('chain'):
+        return None
+    import gamedata
+    goal_by_id = goals if isinstance(goals, dict) else {g['id']: g for g in goals or ()}
+    chain = lad['chain']
+    held = lad.get('have') or lad.get('bag')
+    now_i = chain.index(held['id']) if held and held['id'] in chain else -1
+
+    def by_name(gid):
+        # ступень называет базу предмета: её именем, базой, одинаковой с ней по данным игры, или группой игры, в
+        # которую база входит («Скипетры (Sceptre)»), — то же правило, что у «надето» (slotwear.fits)
+        g = goal_by_id.get(gid) or {}
+        return not g.get('any') and slotwear.fits(g, item)
+    named = [i for i, gid in enumerate(chain) if by_name(gid)]
+    anys = [i for i, gid in enumerate(chain) if (goal_by_id.get(gid) or {}).get('any')]
+    new_i = named[-1] if named else (anys[-1] if anys else None)
+    ahead = [goal_by_id.get(gid) or {} for gid in chain[max(now_i, -1 if new_i is None else new_i) + 1:]]
+    made = [g for g in ahead if slotwear.forges(g, item)]
+    return {'chain': chain, 'now': held['title'] if held else None,
+            'new': goal_by_id[chain[new_i]].get('title') if new_i is not None else gamedata.item_words(_CAT, item)[1],
+            'to': chain[new_i] if new_i is not None else None,
+            'delta': _sign(new_i - now_i) if new_i is not None and now_i >= 0 else 0,
+            # базы в плане названы (самострелы по именам), а не «любая вещь»: тогда о базе есть
+            # что сказать — она лучше, хуже или её в плане нет вовсе (to пусто)
+            'named': any(not (goal_by_id.get(gid) or {}).get('any') for gid in chain),
+            # план называет в этой строке именно базу предмета (а не «любое»)
+            'byName': bool(named),
+            'forge': slotwear.forge_words(made[-1], item) if made else None,
+            'forgeFrom': made[-1]['forgeFrom'] if made else None}
+
+
 def compare(plan, view, item, fit=None):
     """Куда идёт вещь из буфера: по строке на каждый слот-кандидат (у кольца их два). Чистая функция.
 
     В строке — слот, его линия (шаг, с которого в слоте носят то, что сейчас) и что план говорит о базе вещи (base):
     что лежит в слоте сейчас (now), какая база у вещи (new), знак разницы (delta), цель, которую отметит «надеть» (to),
     и названы ли базы в плане по именам (named: самострелы — да, «любой шлем» — нет). held — база слота отмечена
-    надетой. Чем вещь лучше надетой, здесь не решается: это считает herostats.compare по статам билда, и программа
+    надетой. forge — словами: из этой вещи рунами куют базу плана, до которой герой ещё не дошёл (slotwear.forges), forgeFrom — базы, из
+    которых её куют. Чем вещь лучше надетой, здесь не решается: это считает herostats.compare по статам билда, и программа
     добавляет ответ к строке (server._stats_view).
 
     Вещь идёт в слот, если её класс носят в нём в любом из периодов: надеть её можно всегда, даже раньше периода по
@@ -884,21 +1044,35 @@ def compare(plan, view, item, fit=None):
 
     fit — правило рук (слот -> ответ hands.Rules.fit или None): у строки руки он в hand. Строка руки, куда предмет с
     тем, что в другой руке, не встанет (no), остаётся на своём месте, но по умолчанию не выбирается.
+
+    Имя, база и класс — словами языка страницы, а не клиента (gamedata.item_words, item_class).
     """
     if not item:
         return None
-    out = {'at': item.get('at'), 'name': item.get('name'), 'base': item.get('base'), 'cls': item.get('cls'),
+    import gamedata
+    (own_name, own_base), cls = gamedata.item_words(_CAT, item), gamedata.item_class(_CAT, item)
+    out = {'at': item.get('at'), 'name': own_name, 'base': own_base, 'cls': cls,
            'rarity': item.get('rarity'), 'ilvl': item.get('ilvl'), 'rows': [], 'pick': None, 'note': None}
     # Вещь опознана по каталогу (identify): класс — идентификатор игры. Без каталога — слово клиента.
     by_id = 'tags' in item
     if by_id and not item.get('tags'):
-        out['note'] = tr('база «%s» не найдена в данных игры') % item.get('base')
+        # баз этого класса в каталоге нет: класс — не экипировка (огранённые камни, реликвии, плитки) или его не знает и игра;
+        # путевой камень, до которого дошло сюда, — такой, чьего уровня программа не узнала
+        cid = item.get('cls_id')
+        if cid == 'Active Skill Gem':
+            out['note'] = tr('камень умения: с надетым не сравнивается')
+        elif cid == 'Support Skill Gem':
+            out['note'] = tr('камень поддержки: с надетым не сравнивается')
+        elif cid and cid != 'Map':
+            out['note'] = tr('класс «%s» не из плана') % cls
+        else:
+            out['note'] = tr('база «%s» не найдена в данных игры') % item.get('base')
         return out
     # класс вещи: идентификатор игры (из каталога) и слово клиента — план может называть любой из них
     names = {item.get('cls_id'), item.get('cls')} - {None} if by_id else {item.get('cls')}
     slots = [s for s in plan.get('slots') or [] if names & set(_classes(s))]
     if not slots:
-        out['note'] = tr('класс «%s» не из плана') % item.get('cls')
+        out['note'] = tr('класс «%s» не из плана') % cls
         return out
     if not item.get('identified', True):
         out['note'] = tr('предмет не опознан')
@@ -908,38 +1082,35 @@ def compare(plan, view, item, fit=None):
     for r in slot_rows(view):
         if r['slot'] not in slot_ids:
             continue
-        line = r.get('line')
-        base, held = None, None
         lad = r.get('base')
-        if lad and lad.get('chain'):
-            chain = lad['chain']
-            held = lad.get('have') or lad.get('bag')
-            now_i = chain.index(held['id']) if held and held['id'] in chain else -1
-
-            def by_name(gid):
-                # ступень называет базу предмета: её именем, базой, одинаковой с ней по данным игры, или группой игры, в
-                # которую база входит («Скипетры (Sceptre)»), — то же правило, что у «надето» (slotwear.fits)
-                g = goal_by_id.get(gid) or {}
-                return not g.get('any') and slotwear.fits(g, item)
-            named = [i for i, gid in enumerate(chain) if by_name(gid)]
-            anys = [i for i, gid in enumerate(chain) if (goal_by_id.get(gid) or {}).get('any')]
-            new_i = named[-1] if named else (anys[-1] if anys else None)
-            base = {'chain': chain, 'now': held['title'] if held else None,
-                    'new': goal_by_id[chain[new_i]].get('title') if new_i is not None else item.get('base'),
-                    'to': chain[new_i] if new_i is not None else None,
-                    'delta': _sign(new_i - now_i) if new_i is not None and now_i >= 0 else 0,
-                    # базы в плане названы (самострелы по именам), а не «любая вещь»: тогда о базе есть
-                    # что сказать — она лучше, хуже или её в плане нет вовсе (to пусто)
-                    'named': any(not (goal_by_id.get(gid) or {}).get('any') for gid in chain),
-                    # план называет в этой строке именно базу предмета (а не «любое»)
-                    'byName': bool(named)}
-        out['rows'].append({'row': r['id'], 'slot': r['slot'], 'slotName': slot_name[r['slot']], 'line': line,
-                            'base': base, 'held': held is not None, 'hand': fit(r['slot']) if fit else None})
+        base = base_row(lad, goal_by_id, item)
+        out['rows'].append({'row': r['id'], 'slot': r['slot'], 'slotName': slot_name[r['slot']], 'line': r.get('line'),
+                            'base': base, 'held': base is not None and bool(lad.get('have') or lad.get('bag')),
+                            'hand': fit(r['slot']) if fit else None})
     if not out['rows']:
-        out['note'] = tr('в плане сейчас нет слота под «%s»') % item.get('cls')
+        out['note'] = tr('в плане сейчас нет слота под «%s»') % cls
         return out
     out['pick'] = next((r['row'] for r in out['rows'] if (r['hand'] or {}).get('state') != 'no'), out['rows'][0]['row'])
     return out
+
+
+def forge_answers(cp, worn):
+    """Ответ окна о базе для рунной ковки (forge строки — compare). Продать её окно не советует: из неё куют базу плана — «ОСТАВИТЬ ·
+    база для рунной ковки · не лучше надетого» (почему её не поправить сферами — причина продать, и при «оставить» её нет). Надетое
+    само на такой базе — куют его, вторая не лучше его не нужна: ответ прежний. «Надеть», «оставить», «попробовать» остаются, их
+    причина начинается с того же: кто этот предмет для плана. worn — память надетого (_copy_rows)."""
+    for row in cp.get('rows') or ():
+        base, ans = row.get('base') or {}, row.get('answer') or {}
+        if not base.get('forge') or ans.get('kind') not in ('wear', 'keep', 'try', 'sell'):
+            continue
+        why = [ans['why']] if ans.get('why') else []
+        if ans['kind'] == 'sell':
+            if slotwear.forges(base, (worn.get(row.get('key')) or {}).get('item') or {}):
+                continue
+            # «на этом слоте ничего не ищем» — о свойствах, а базу план здесь ищет
+            why = [] if ans.get('why') == tr('на этом слоте ничего не ищем') else [tr('не лучше надетого')]
+            ans['kind'] = 'keep'
+        ans['why'] = i18n.join(' · ', [base['forge']] + why)
 
 
 def wear_marks(cmp_view, row_id):

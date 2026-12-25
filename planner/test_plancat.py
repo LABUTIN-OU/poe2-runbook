@@ -8,18 +8,22 @@
 
 Запуск: python -m unittest planner.test_plancat
 """
+import contextlib
 import hashlib
+import io
 import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import desktop  # noqa: E402
 import plancat  # noqa: E402
+import planfiles  # noqa: E402
 import planlib  # noqa: E402
 import signed  # noqa: E402
 import update  # noqa: E402
@@ -339,6 +343,93 @@ class ProgramTest(Lib):
         self.assertEqual((self.rows(app)['witch01']['state'], self.rows(app)['witch01']['have']), ('older', 2))
         self.assertEqual(app.plancat_get('witch01')['problems'], ['в каталоге версия старее поставленной — не ставится'])
         self.assertEqual({p['id']: p for p in app.library()}['vedma']['catalog']['version'], 2)
+
+    def second_versions(self):
+        """Два плана из каталога и их вторые версии (другое название, другой маршрут): одну ставит «Обновить», другую — присланный
+        файл («Заменить этим файлом»). -> [(слова отказа, папка плана, установка второй версии)]"""
+        titles = {'witch01': 'Ведьма', 'witch02': 'Колдунья'}
+        steps = [dict(s, name=s['name'] + ' 2') for s in ROUTE['steps']]
+        second = {uid: plan_file(uid, title + ' 2', steps=steps) for uid, title in titles.items()}
+        self.catalog(*[self.offer(uid, 1, plan_file(uid, title)) for uid, title in titles.items()])
+        app = self.app = self.start()
+        app.plancat_check()
+        pid = {uid: app.plancat_get(uid)['plan'] for uid in titles}
+        self.catalog(*[self.offer(uid, 2, body) for uid, body in second.items()])
+        app.plancat_check()
+        send = {'import': json.loads(second['witch02']), 'file': 'w.plan.json', 'replace': pid['witch02']}
+        return [('план не поставлен', self.plans / pid['witch01'], lambda: app.plancat_get('witch01')),
+                ('план не добавлен', self.plans / pid['witch02'], lambda: app.import_plan(send))]
+
+    @staticmethod
+    def files(folder):
+        return {p.name: p.read_bytes() for p in folder.iterdir()}
+
+    def shown(self, folder):
+        """Что программа держит в памяти об этом плане: (ошибка чтения, название, первый шаг)."""
+        book = self.app.books[folder.name]
+        return book.error, book.plan['title'], book.plan['steps'][0]['name']
+
+    BUSY = 'нет доступа к «%s» — занято другой программой или не хватает прав'
+
+    def unread(self, folder, before):
+        """Вторая версия легла, а прочитать её нельзя (файл занят)."""
+        read = planfiles.read_parts
+
+        def parts(path, raw):
+            if Path(path).parent == folder and self.files(folder)['build.json'] != before['build.json']:
+                raise PermissionError(13, 'Permission denied', str(folder / 'build.json'))
+            return read(path, raw)
+        return mock.patch.object(planfiles, 'read_parts', side_effect=parts)
+
+    def test_unreadable_version_leaves_the_previous(self):
+        for word, folder, put in self.second_versions():
+            with self.subTest(word):
+                before, shown = self.files(folder), self.shown(folder)
+                with self.unread(folder, before), contextlib.redirect_stdout(io.StringIO()):
+                    res = put()
+                self.assertEqual((res['ok'], len(res['problems'])), (False, 1))
+                self.assertRegex(res['problems'][0], '^%s: .*: %s$' % (word, self.BUSY % 'build.json'))
+                self.assertEqual((self.files(folder), self.shown(folder)), (before, shown))
+                self.assertTrue(put()['ok'])                    # файл освободился — та же версия встаёт
+                self.assertNotEqual(self.files(folder)['route.json'], before['route.json'])
+
+    def test_half_installed_version_leaves_the_previous(self):
+        """Маршрут второй версии лёг, а файл билда занят: первая — на месте целиком, а не маршрут одной с билдом другой."""
+        move = os.replace
+        for word, folder, put in self.second_versions():
+            with self.subTest(word):
+                before, shown, stuck = self.files(folder), self.shown(folder), []
+
+                def busy(src, dst, *a, **k):
+                    if Path(dst) == folder / 'build.json' and not stuck:
+                        stuck.append(self.files(folder)['route.json'] != before['route.json'])
+                        raise PermissionError(13, 'Permission denied', str(src), None, str(dst))
+                    return move(src, dst, *a, **k)
+                with mock.patch.object(os, 'replace', side_effect=busy), contextlib.redirect_stdout(io.StringIO()):
+                    res = put()
+                self.assertEqual((res['ok'], res['problems'], stuck), (False, ['%s: %s' % (word, self.BUSY % 'build.json')], [True]))
+                self.assertEqual((self.files(folder), self.shown(folder)), (before, shown))
+
+    def test_page_hears_when_the_disk_refuses_the_previous(self):
+        """Вторая версия не читается, а прежнюю диск назад не пускает: ответ страница получает и тут — обе причины и где копия."""
+        move = os.replace
+        for word, folder, put in self.second_versions():
+            with self.subTest(word):
+                before = self.files(folder)
+
+                def refuse(src, dst, *a, **k):
+                    if Path(dst).parent == folder and self.files(folder)['plan.json'] != before['plan.json']:
+                        raise PermissionError(13, 'Permission denied', str(src), None, str(dst))
+                    return move(src, dst, *a, **k)
+                with self.unread(folder, before), mock.patch.object(os, 'replace', side_effect=refuse), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    res = put()
+                self.assertFalse(res['ok'])
+                self.assertRegex(res['problems'][0], '^%s: .*: %s$' % (word, self.BUSY % 'build.json'))
+                self.assertEqual(res['problems'][1:], ['прежнюю версию плана вернуть не удалось: %s. Её копия — в папке '
+                                                       'backup/plans/%s' % (self.BUSY % 'plan.json', folder.name)])
+                kept = self.files(self.root / 'backup' / 'plans' / folder.name).values()
+                self.assertTrue(before['route.json'] in kept and before['build.json'] in kept)
 
     def test_setting_decides_the_automatic_request(self):
         """Список планов в редакторе спрашивает каталог сам, только пока «Проверять обновления» включено; «Спросить

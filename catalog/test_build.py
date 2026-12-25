@@ -319,6 +319,45 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(build.add_card_uniques(uniques, langs, {'cards': cards}, bases, words), [])
         self.assertEqual(build.add_card_uniques({}, {}, None, {}, None), [])
 
+    def test_bases_nobody_names(self):
+        """Базы уникальных, которых не назвал ни один источник сборки, — из ручной таблицы (catalog/extra/uniques.json): только
+        в пустое место, только с источником (src) и только база каталога; что не взято — замечанием. Уникальный без базы, о
+        котором таблица молчит, — тоже: новая версия игры принесла такой."""
+        bases = {'S1': {'name': 'Temporal Blade'}, 'W1': {'name': 'Bone Wand'}, 'W2': {'name': 'Galvanic Wand'}}
+        uniques = {n: {'class': 'X', 'bases': list(have)} for n, have in (
+            ('Requiem', ()), ('Named', ('Galvanic Wand',)), ('No Source', ()), ('Odd Base', ()), ('Heirloom', ()), ('Silent', ()),
+            ('Came Back', ('Bone Wand',)))}
+        hand = {'bases': {'Requiem': {'base': 'Temporal Blade', 'src': 'таблицы игры'},
+                          'Named': {'base': 'Bone Wand', 'src': 'вики'}, 'No Source': {'base': 'Bone Wand'},
+                          'Odd Base': {'base': 'Bone Wnad', 'src': 'вики'}, 'Gone': {'base': 'Bone Wand', 'src': 'вики'}},
+                'none': {'Heirloom': 'в игре его нет', 'Came Back': 'в игре его нет'}}
+        given, notes = build.add_known_bases(uniques, hand, bases)
+        self.assertEqual(given, ['Requiem'])
+        self.assertEqual({n: u['bases'] for n, u in uniques.items()}, {
+            'Requiem': ['Temporal Blade'], 'Named': ['Galvanic Wand'], 'No Source': [], 'Odd Base': [], 'Heirloom': [], 'Silent': [],
+            'Came Back': ['Bone Wand']})
+        self.assertEqual(notes, [
+            '«Gone»: такого уникального в каталоге нет — запись не нужна',
+            '«Named»: базу уже называет источник (Galvanic Wand), в таблице — Bone Wand: запись пора убрать',
+            '«No Source»: база «Bone Wand» не взята — нет источника (src)',
+            '«Odd Base»: база «Bone Wnad» не взята — такой базы в каталоге нет',
+            '«Came Back»: база нашлась (Bone Wand) — из none его пора убрать',
+            '«No Source»: базу не называет ни один источник — найти её или записать в none',
+            '«Odd Base»: базу не называет ни один источник — найти её или записать в none',
+            '«Silent»: базу не называет ни один источник — найти её или записать в none'])
+        # таблицы нет — базы как у источников, а каждый без базы назван
+        self.assertEqual(build.add_known_bases({'A': {'bases': []}, 'B': {'bases': ['Bone Wand']}}, None, bases),
+                         ([], ['«A»: базу не называет ни один источник — найти её или записать в none']))
+
+    def test_the_table_of_unique_bases(self):
+        """Ручная таблица баз уникальных: у каждой записи база и источник, у каждого «базы нет» — что известно; один уникальный
+        не стоит и там и там."""
+        hand = json.loads((Path(build.__file__).resolve().parent / 'extra' / 'uniques.json').read_text(encoding='utf-8'))
+        self.assertTrue(hand['about'] and hand['date'] and hand['game'])
+        self.assertEqual([n for n, row in hand['bases'].items() if not (row.get('base') and row.get('src'))], [])
+        self.assertEqual([n for n, why in hand['none'].items() if not why], [])
+        self.assertFalse(set(hand['bases']) & set(hand['none']))
+
     def test_unique_cells(self):
         """Ячейки оберегов уникальных (флаконы и обереги, задание 2, дополнение 1) — числа английских карточек poe2db:
         неявное свойство пояса «Has (1—3) Charm Slots», свои ячейки «Has +2 Charm Slots», ячейки героя «+(1—3) Charm
@@ -553,31 +592,37 @@ class BuildTest(unittest.TestCase):
 
     def test_a_base_that_cannot_be_had_by_itself(self):
         """База, которой не получить самой по себе, — признак d по данным самой игры, что бы ни говорил источник: запись
-        разработки, награда гонки, база уникального предмета; сделанная рунами — если не получить и простой. Без правила
-        признака нет ни у одной."""
+        разработки, награда гонки, база уникального предмета. Сделанная рунами сама не падает: доспех — r, пока можно получить
+        базу, из которой его куют (по пути; нет такой — по названию), иначе d; оружие на такой базе бывает только уникальным — d. Без
+        правила признака нет ни у одной."""
         prop = {'armour': None, 'energy_shield': None, 'evasion': None, 'block': None, 'movement_speed': None}
         base = lambda name, *tags: {'name': name, 'item_class': 'Boots', 'domain': 'item', 'release_state': 'released',    # noqa: E731
                                     'tags': ['boots', *tags], 'drop_level': 8, 'implicits': [], 'properties': prop}
+        forged = lambda name: base(name, 'runeforged', 'armour')      # noqa: E731
         want = {'Dex1': (base('Suede Boots'), 'n'), 'Dex2': (base('Lost Boots'), 'd'),
                 'DexUnique1': (base('Featherweight Boots'), 'd'), 'DexUnique': (base('Temporal Boots'), 'd'),
                 'Uniquely1': (base('Uniquely Boots'), 'n'), 'Dex3': (base('[DNT-UNUSED] Unused Boots'), 'd'),
                 'Race1': (base('Golden Greaves', 'demigods'), 'd'), 'Dex4Demigod': (base('Golden Boots'), 'd'),
-                'Dex1Verisium1': (base('Runeforged Suede Boots', 'runeforged'), 'n'),
-                'Dex2Verisium1': (base('Runeforged Lost Boots', 'runeforged'), 'd'),
-                'Dex2Verisium2': (base('Runemastered Lost Boots', 'runeforged'), 'd'),
-                # название общее у двух баз, и одна падает — сделать из неё есть что
-                'Dex5': (base('Shared Boots'), 'n'), 'Dex5Unique1': (base('Shared Boots'), 'd'),
-                'Dex5Verisium1': (base('Runeforged Shared Boots', 'runeforged'), 'n')}
+                'Dex1Verisium': (forged('Runeforged Suede Boots'), 'r'), 'Dex1Verisium2': (forged('Runemastered Suede Boots'), 'r'),
+                'Dex1VerisiumUnique1': (forged('Runemastered Suede Boots'), 'd'),
+                'Dex2Verisium1': (forged('Runeforged Lost Boots'), 'd'), 'Dex2Verisium2': (forged('Runemastered Lost Boots'), 'd'),
+                # название общее у трёх баз: куют каждую из своей
+                'Dex5': (base('Shared Boots'), 'n'), 'Dex5Unique1': (base('Shared Boots'), 'd'), 'Dex6': (base('Shared Boots'), 'd'),
+                'Dex5Verisium': (forged('Runeforged Shared Boots'), 'r'), 'Dex6Verisium': (forged('Runeforged Shared Boots'), 'd'),
+                # путь другой — по названию
+                'OwnVerisium1': (forged('Runeforged Suede Boots'), 'r'), 'OwnVerisium2': (forged('Runeforged Lost Boots'), 'd'),
+                'OwnVerisium3': (forged('Runeforged Unknown Boots'), 'd'),
+                # не доспех: такая база — у уникального предмета
+                'Bow1': (base('Crude Bow'), 'n'), 'BowVerisium1': (base('Runeforged Crude Bow', 'runeforged'), 'd')}
         items = {'Metadata/Items/Boots/' + k: b for k, (b, _drop) in want.items()}
-        flags = {'Boots/' + k: 'n' for k in want if k != 'Dex2'}
-        got = build.build_bases(items, {'flags': dict(flags, **{'Boots/Dex2': 'd'})})
+        got = build.build_bases(items, {'flags': {'Boots/' + k: 'd' if k in ('Dex2', 'Dex6') else 'n' for k in want}})
         self.assertEqual({k: got['Boots/' + k]['drop'] for k in want}, {k: drop for k, (_b, drop) in want.items()})
         self.assertFalse([k for k, b in build.build_bases(items).items() if 'drop' in b])
 
     def test_edits_of_the_drop_table(self):
         """Правки признаков поверх таблиц: пост GGG (post) и то, чего в нём нет (fix) — с источником и датой. Запись — было,
-        стало, название, почему: «было» — признак таблицы, «стало» — то, что читает сборщик; одну базу двумя правками не
-        правят."""
+        стало, название, почему: «было» — признак таблицы, «стало» — то, что читает сборщик («-» — записи в таблице нет: источники
+        расходятся); одну базу двумя правками не правят."""
         rule = json.loads((Path(build.__file__).resolve().parent / 'extra' / 'drops.json').read_text(encoding='utf-8'))
         table = dict({k: v for block in rule['more'] for k, v in block['flags'].items()}, **rule['flags'])
         seen = set()
@@ -585,8 +630,8 @@ class BuildTest(unittest.TestCase):
             block = rule[name]
             self.assertTrue(block['src'] and block['date'] and block['game'] and block['note'] and block['set'], name)
             for key, (was, became, title, why) in block['set'].items():
-                self.assertTrue(was in 'nrd-' and became in 'nrd' and was != became and title and why, (name, key))
-                self.assertEqual(table.get(key), became, (name, key))
+                self.assertTrue(was in 'nrd-' and became in 'nrd-' and was != became and title and why, (name, key))
+                self.assertEqual(table.get(key, '-'), became, (name, key))
             self.assertFalse(seen & set(block['set']))
             seen |= set(block['set'])
 
@@ -626,6 +671,12 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(knives['est'], 'class')
         self.assertEqual(notes, ['страница весов Daggers: poe2db не дал ни одного веса — вес оценён по другим классам у 2 свойств, '
                                  'по типичной ступени — у 2'])
+        # частоту строки сменила GGG (est ggg, catalog/poe2db_digest.py tune) — классу без весов идёт вес до поправки
+        tuned = [row('Phys1', 1, 1250, est='ggg', was=1000), row('Phys2', 20, 400), row('Fire1', 1, 750, est='ggg', was=600, wasEst='typical')]
+        bare = {'class': 'Dagger', 'normal': [row('Phys1', 1, 1), row('Phys2', 20, 1), row('Fire1', 1, 1)]}
+        build.class_weights({'Rings': {'class': 'Ring', 'normal': tuned}, 'Daggers': bare})
+        self.assertEqual([(r['id'], r['w'], r['est']) for r in bare['normal']],
+                         [('Phys1', 1000, 'class'), ('Phys2', 400, 'class'), ('Fire1', 1000, 'typical')])
         # оценивать не по чему — флаги остаются
         alone = {'Daggers': {'class': 'Dagger', 'normal': [row('Phys1', 1, 1)]}}
         build.class_weights(alone)
@@ -1041,7 +1092,7 @@ class CraftGameSetTest(unittest.TestCase):
         'Armours/Gloves/G3': {'name': 'Rawhide Gloves', 'class': 'Gloves', 'tags': ['str_armour', 'gloves', 'armour', 'default'],
                               'drop': 'n'},
         'Armours/Boots/B1': {'name': 'Old Boots', 'class': 'Boots', 'tags': ['int_armour', 'boots', 'armour', 'default'],
-                             'drop': 'r'},
+                             'drop': 'd'},
     }
 
     @staticmethod
@@ -1091,6 +1142,30 @@ class CraftGameSetTest(unittest.TestCase):
             'флаг 1 вместо веса у своих строк — оценка «типичная ступень»: Mana1; отброшены (по таблице игры на базах '
             'страницы их нет): Ignite1, poe2db:bbbbbbbbbbbb'])
 
+    def test_the_frequency_changed_by_ggg(self):
+        """Вес, умноженный по словам GGG (est ggg, catalog/poe2db_digest.py tune), идёт в страницу как есть; прежний вес и его
+        пометка (was, wasEst) остаются выжимке. Оценки других строк страницы — те же, что без поправки: типичная ступень
+        считается по весу до неё."""
+        fams = build.build_mods(self.MODS, self.TEXTS, self.FORMATS)
+        page = lambda digest, *given: build.build_craft(digest, self.MODS, self.TEXTS, self.FORMATS, {}, (), *given)       # noqa: E731
+        plain, digest = page(self.digest(), self.BASES, fams), self.digest()
+        rows = {r['id']: r for r in digest['Gloves_int']['normal']}
+        rows['Res1'].update(w=800, est='ggg', was=1000)
+        rows['Mana1'].update(w=1250, est='ggg', was=1000, wasEst='typical')
+        for given in ((self.BASES, fams), ()):          # каталог программы и раздел сайта «Свойства»
+            craft = page(digest, *given)
+            got = craft['pages']['Gloves_int']['normal']
+            self.assertEqual([(m['id'], m['w'], m['est']) for m in got if m.get('est') == 'ggg'],
+                             [('Mana1', 1250, 'ggg'), ('Res1', 800, 'ggg')])
+            self.assertEqual([m['id'] for m in got if 'was' in m or 'wasEst' in m], [])
+            self.assertIn('страница весов Gloves_int: у 2 свойств частоту сменила GGG, а poe2db её ещё не показывает — вес прежний, '
+                          'умноженный по словам GGG (catalog/poe2db_digest.py, CHANGES)', craft['notes'])
+            if given:
+                other = lambda c: [(m['id'], m['w'], m.get('est')) for m in c['pages']['Gloves_int']['normal']         # noqa: E731
+                                   if m['id'] not in ('Mana1', 'Res1')]
+                self.assertEqual(other(craft), other(plain))
+        self.assertFalse([n for n in plain['notes'] if 'GGG' in n])
+
     def test_without_the_game_data_the_page_is_the_digest(self):
         """Без баз и семейств каталога (так страницы собирает и раздел сайта «Свойства») — страницы как в выжимке."""
         craft = build.build_craft(self.digest(), self.MODS, self.TEXTS, self.FORMATS, {}, ())
@@ -1123,6 +1198,10 @@ class CraftGameSetTest(unittest.TestCase):
         bare = {k: {f: v for f, v in b.items() if f != 'drop'} for k, b in self.BASES.items()}
         self.assertEqual(names({'class': 'Gloves', 'attr': 'int'}, bare), ['Silk Gloves', 'Golden Bracers'])
         self.assertEqual(names({'class': 'Boots', 'attr': 'int'}, self.BASES), [])
+        # не падает ни одна — те, что получают особым путём; каких не получить — никогда
+        rare = {k: dict(b, drop='r' if b['name'] == 'Silk Gloves' else b.get('drop')) for k, b in self.BASES.items()}
+        self.assertEqual(names({'class': 'Gloves', 'attr': 'int'}, rare), ['Silk Gloves'])
+        self.assertEqual(names({'class': 'Gloves', 'attr': None}, rare), ['Rawhide Gloves'])
 
 
 class CraftFinishTest(unittest.TestCase):
@@ -2665,6 +2744,21 @@ class BaseNamesRealTest(unittest.TestCase):
 
 @unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
                      'нужны catalog/sources (с dat/)')
+class UniqueBasesRealTest(unittest.TestCase):
+    def test_every_unique_has_a_base(self):
+        """База есть у каждого уникального предмета, кроме тех, о ком таблица catalog/extra/uniques.json говорит, что её не
+        называет никто; запись таблицы, которую уже называет источник, — лишняя."""
+        cat = real_catalogue()
+        hand = json.loads((Path(build.__file__).resolve().parent / 'extra' / 'uniques.json').read_text(encoding='utf-8'))
+        known = {b['name'] for b in cat['bases'].values()}
+        uniques = cat['uniques']
+        self.assertEqual(sorted(n for n, u in uniques.items() if not u.get('bases')), sorted(hand['none']))
+        self.assertEqual({n: uniques[n]['bases'] for n in hand['bases']}, {n: [row['base']] for n, row in hand['bases'].items()})
+        self.assertEqual({n: u['bases'] for n, u in uniques.items() if set(u.get('bases') or ()) - known}, {})
+
+
+@unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
+                     'нужны catalog/sources (с dat/)')
 class GemNamesRealTest(unittest.TestCase):
     """Имена камней на сохранённых источниках проекта — против таблицы предметов самой игры (BaseItemTypes), по коду камня."""
 
@@ -2772,13 +2866,14 @@ class CraftGameSetRealTest(unittest.TestCase):
         tiers = [m for fam in self.fams.values() for m in fam['mods']]
         found = {}
         for b in self.bases.values():
-            page = craftplan.class_page(cat, b) if b.get('drop') == 'n' else None
+            page = craftplan.class_page(cat, b) if b.get('drop') in ('n', 'r') else None
             if page is not None:
-                found.setdefault(id(page), []).append(b)
+                found.setdefault(id(page), {}).setdefault(b['drop'], []).append(b)
         self.assertTrue(pages)
         for slug, page in pages.items():
-            mine = found.get(id(page)) or []
-            self.assertTrue(mine, slug)                       # у каждой страницы poe2db есть падающая база
+            mine = found.get(id(page)) or {}
+            mine = mine.get('n') or mine.get('r')
+            self.assertTrue(mine, slug)                       # у каждой страницы poe2db есть падающая база, а нет — особым путём
             self.assertEqual([b['name'] for b in build.page_bases(page, self.bases)], [b['name'] for b in mine], slug)
             own = {m['id'] for m in tiers if any(gamedata.fits(m, b['tags']) for b in mine)}
             have = [m['id'] for m in page['normal']]
@@ -2800,12 +2895,27 @@ class CraftGameSetRealTest(unittest.TestCase):
 
     def test_no_own_line_keeps_the_flag(self):
         """Своя строка с флагом 1 вместо веса получает оценку (дополнение 1 к заданию 3): на страницах poe2db нет ни одной
-        строки с весом 1; «скорость сотворения чар» колец (5 ступеней) и амулетов (6) — с оценкой «типичная ступень»."""
+        строки с весом 1. «Скорость сотворения чар» колец (5 ступеней) и амулетов (6): оценка «типичная ступень», с 1.0.1 ещё и
+        умноженная по словам GGG (est ggg; test_the_frequency_ggg_changed)."""
         pages = self.craft['pages']
         self.assertEqual([(slug, m['id']) for slug, p in pages.items() for m in p['normal'] if m['w'] <= 1], [])
         cast = {slug: [m['est'] for m in pages[slug]['normal'] if m['id'].startswith('CastSpeedJewellery')]
                 for slug in ('Rings', 'Amulets')}
-        self.assertEqual(cast, {'Rings': ['typical'] * 5, 'Amulets': ['typical'] * 6})
+        self.assertEqual(cast, {'Rings': ['ggg'] * 5, 'Amulets': ['ggg'] * 6})
+
+    def test_the_frequency_ggg_changed(self):
+        """Частоту свойств, которую сменила GGG (catalog/poe2db_digest.py CHANGES), в страницах видно: ни у одной строки записи
+        нет прежнего веса — он умножен (est ggg) или poe2db уже дал новый."""
+        pd = build.digest_tools()
+        for change in pd.CHANGES:
+            for slug in change['pages']:
+                rows = [m for m in self.craft['pages'][slug]['normal'] if set(m['fams']) & set(change['fams'])]
+                self.assertTrue(rows, (slug, change['fams']))
+                self.assertEqual([(m['id'], m['w'], m.get('est')) for m in rows
+                                  if m.get('est') != 'ggg' and (m.get('est') or m['w'] == change['was'])], [], slug)
+                if change['was']:
+                    self.assertEqual([(m['id'], m['w']) for m in rows if m.get('est') == 'ggg'
+                                      and m['w'] != round(change['was'] * change['by'])], [], slug)
 
 
 @unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),

@@ -200,9 +200,12 @@ def ascendancies(data):
                 пассивных умений» Оракула, Следопыта, Мастера оружия). Строки об этом очке в логе игры нет. Узлы, что
                 превращают обычные очки в очки наборов оружия (passivePointsGranted < 0: «Manifold Master», «Weapon
                 Master»), сюда не идут — своих очков они не дают
+        free:   [id узла] — узлы, которые очка восхождения не стоят: вариант узла выбора (isMultipleChoiceOption:
+                «Традиции боя» Мастера оружия, «Искательница путей» Следопыта) и узел, который игра называет
+                бесплатным (isFree: мастерства оружия, «Кровомантия»)
 
-    Узел выбора и его варианты (isMultipleChoice / isMultipleChoiceOption) — обычные значимые узлы: вариант
-    примыкает к узлу выбора. Узлов без id (заглушки выгрузки) нет; восхождение без узлов (Abyssal Lich) — тоже."""
+    Вариант примыкает к своему узлу выбора (isMultipleChoice); сам узел выбора очко стоит. Узлов без id (заглушки выгрузки)
+    нет; восхождение без узлов (Abyssal Lich) — тоже."""
     raw = data['nodes']
     asc = {a['id']: a for c in data.get('classes') or [] for a in c.get('ascendancies') or []
            if isinstance(a, dict) and a.get('id')}
@@ -263,7 +266,9 @@ def ascendancies(data):
                 parents[n[0]] = nodes[up[0]][0]
     points = {keep[k]['id']: keep[k]['grantedPassivePoints'] for k in order
               if isinstance(keep[k].get('grantedPassivePoints'), int) and keep[k]['grantedPassivePoints'] > 0}
-    return {'trees': trees, 'nodes': nodes, 'edges': edges, 'grants': grants, 'parents': parents, 'points': points}
+    free = [keep[k]['id'] for k in order if keep[k].get('isMultipleChoiceOption') or keep[k].get('isFree')]
+    return {'trees': trees, 'nodes': nodes, 'edges': edges, 'grants': grants, 'parents': parents, 'points': points,
+            'free': free}
 
 
 def anoints(raw, keep):
@@ -545,8 +550,8 @@ def ui_descriptions(base):
 
 
 def _slots(template):
-    """Места чисел шаблона по порядку: [(номер свойства или None — число в самом тексте, формат)] и скелет: шаблон,
-    где каждое число — «#» (знак перед местом входит в место), в одну строку, строчными."""
+    """Места чисел шаблона по порядку: [(номер свойства, формат) или (None, число, написанное в самом тексте)] и скелет:
+    шаблон, где каждое число — «#» (знак перед местом входит в место), в одну строку, строчными."""
     marks, out, last, auto = [], [], 0, 0
     for m in RE_SLOTS.finditer(template):
         if m.group(0).lstrip('+-').startswith('{'):
@@ -555,11 +560,27 @@ def _slots(template):
                 auto = idx + 1
             marks.append((idx, m.group(2) or ''))
         else:
-            marks.append((None, ''))
+            marks.append((None, m.group(0)))
         out += [template[last:m.start()], '#']
         last = m.end()
     out.append(template[last:])
     return marks, ' '.join(''.join(out).split()).lower()
+
+
+def _shown(marks, nums):
+    """Числа строки (nums) по местам шаблона (marks — _slots): {номер свойства: число на экране}. None — строка не этого
+    шаблона: чисел другое количество, у одного свойства два разных или число, написанное в самом шаблоне, у строки другое
+    («за каждые 12 уклонения» и «за каждые 6» — разные свойства игры с одним скелетом)."""
+    if len(marks) != len(nums):
+        return None
+    out = {}
+    for (idx, own), num in zip(marks, nums):
+        if idx is None:
+            if own.lstrip('+') != num.lstrip('+'):
+                return None
+        elif out.setdefault(idx, num) != num:
+            return None
+    return out
 
 
 def _cond_ok(cond, value):
@@ -647,13 +668,8 @@ def desc_translator(descs, lang, granted=None, names=None, source='en'):
         skel = ' '.join(RE_NUM.sub('#', text).split()).lower()
         nums = RE_NUM.findall(text)
         for d, k, marks in index.get(skel, ()):
-            if len(marks) != len(nums):
-                continue
-            shown, ok = {}, True
-            for (idx, _), num in zip(marks, nums):
-                if idx is not None:
-                    ok = ok and shown.setdefault(idx, num) == num
-            if not ok:
+            shown = _shown(marks, nums)
+            if shown is None:
                 continue
             row = pick(d, k, shown)
             if row is None:
@@ -673,7 +689,8 @@ def stat_reader(descs, source='en'):
     секунду» с доспеха. Условия варианта проверяет число, которое игра хранит в свойстве (обратный обработчик описания:
     divide_by_one_hundred — ×100, в секунду — ×60). Свойство, числа которого на экране нет, берёт число из условия
     варианта («1» у флага; «1000» у строки «…на секунду позже» — 1: единица — у вариантов того же описания, что число
-    пишут). None — свойство не узнано."""
+    пишут). Строка без единого числа об одном свойстве («Evasion Rating from Equipped Helmet, Gloves and Boots is
+    doubled»), чьё условие — «от 1», — признак: 1. None — свойство не узнано."""
     index = {}
 
     def undo(handlers, i):
@@ -702,13 +719,8 @@ def stat_reader(descs, source='en'):
         # у узла дерева свойство всегда героя: такие описания пробуются первыми
         cands = sorted(index.get(skel, ()), key=lambda c: any(i.startswith('local_') for i in c[0]['ids']))
         for d, k, marks in cands:
-            if len(marks) != len(nums):
-                continue
-            shown, ok = {}, True
-            for (idx, _), num in zip(marks, nums):
-                if idx is not None:
-                    ok = ok and shown.setdefault(idx, num) == num
-            if not ok:
+            shown = _shown(marks, nums)
+            if shown is None:
                 continue
             conds, _, handlers = d['lang'][source][k]
             out, got = [], {}
@@ -718,9 +730,11 @@ def stat_reader(descs, source='en'):
                     v = float(shown[i]) * k_
                     said = float(shown[i]) if k_ > 0 else -float(shown[i])
                 else:
+                    cond = conds[i] if i < len(conds) else ''
+                    if not nums and len(d['ids']) == 1 and cond.endswith('|#'):
+                        cond = cond[:-2]                # признак: наименьшее число, с которым игра пишет эту строку
                     try:
-                        v = float(conds[i]) if i < len(conds) and conds[i] not in ('#', '') and '|' not in conds[i] \
-                            and not conds[i].startswith('!') else None
+                        v = float(cond) if cond not in ('#', '') and '|' not in cond and not cond.startswith('!') else None
                     except ValueError:
                         v = None
                     said = round(v / unit(d, i), 4) if v is not None else None

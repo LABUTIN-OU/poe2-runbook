@@ -28,7 +28,6 @@
 """
 import bisect
 import math
-import re
 
 import basepick
 import gamedata
@@ -48,7 +47,7 @@ ROOM = {'rare': 3}
 # стоит, на этой стороне мест больше на её число (кусок 3 работы «Самоцветы», правило 1)
 MORE_PLACES = {'local_maximum_prefixes_allowed_+': 'P', 'local_maximum_suffixes_allowed_+': 'S'}
 # диапазон броска в строке копии («8(6.1-9)»): у подписи свойства самого предмета его нет — «Регенерация 8 здоровья в секунду»
-RANGE = re.compile(r'\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)')
+RANGE = itemcopy.RE_RANGE
 
 
 def rules(cat):
@@ -580,15 +579,16 @@ def side_share(page, ilvl, side, taken, min_lvl, open_sides):
     return weights.get(side, 0.0) / total if total > EPS else 0.0
 
 
-def catch_both(page, ilvl, pred, t_lvl, a_lvl):
+def catch_both(page, ilvl, pred, t_lvl, a_lvl, early=None):
     """Шанс поймать строку pred на белой базе, когда цели на обеих сторонах: Сфера превращения попала; легла мимо на
     сторону — Сфера усиления на другую сторону. Одна формула на «Слоты» (catch) и шаг ловли «На столе» (Core.steps;
-    поправка 9 ведущей). (шанс превращения, итог, доля превращений мимо — после них нужна Сфера усиления)."""
+    поправка 9 ведущей). early(запись) — ступень герою рано (Core.early): легла первой — предмет не по уровню, вторую
+    сферу на него не тратят. (шанс превращения, итог, доля превращений мимо — после них нужна Сфера усиления)."""
     every = pool(page, ilvl, None, frozenset(), t_lvl)
     p_t = chance(every, pred)
     p, miss = p_t, 0.0
     for s in SIDES:
-        m_s = chance(every, lambda m, s=s: m['side'] == s and not pred(m))
+        m_s = chance(every, lambda m, s=s: m['side'] == s and not pred(m) and not (early is not None and early(m)))
         miss += m_s
         p += m_s * chance(pool(page, ilvl, other_side(s), frozenset(), a_lvl), pred)
     return p_t, p, miss
@@ -632,10 +632,7 @@ def state(game, item, page):
                    'st': [[s, v[0], v[1]] for s, v in zip(got[0]['stats'], got[1]['vals'])] if got else [],
                    'lines': got[0].get('lines') or [] if got else [], 'fmt': got[0].get('fmt') or [] if got else [],
                    'text': m.get('text')}
-        # own — строка самого предмета (как в копии, без диапазона броска): ею называют свойство, которое снимают; у записи
-        # страницы весов — числа ступени, а не брошенное
-        own = RANGE.sub('', m['text']) if m.get('text') and m['text'] != '?' else None
-        mods.append(dict(rec, how=m.get('how'), own=own))
+        mods.append(dict(rec, how=m.get('how')))
     # строка «+1 допустимых свойств-префиксов / суффиксов» (ремесленная, самоцвет): мест на той стороне больше на её число
     more = {s: 0 for s in SIDES}
     for m in mods:
@@ -740,9 +737,9 @@ def copied_item(cat, item):
         if veil:
             # нераскрытое очернённое свойство (задание 27): место своей стороны занято очернённым, строки ещё нет
             mods.append({'id': None, 'side': side or ('P' if veil == 'prefix' else 'S'), 'how': 'desecrated',
-                         'text': ' / '.join(m.get('lines') or ())})
+                         'text': ' / '.join(m.get('lines') or ()), 'lines': m.get('lines') or ()})
             continue
-        one = {'id': None, 'side': side, 'how': m.get('how'), 'text': ' / '.join(m.get('lines') or ())}
+        one = {'id': None, 'side': side, 'how': m.get('how'), 'text': ' / '.join(m.get('lines') or ()), 'lines': m.get('lines') or ()}
         fam = cat['mods'].get(m.get('fam')) if m.get('fam') else None
         tier = _tier(fam, m, item.get('tags')) if fam else None
         if tier:

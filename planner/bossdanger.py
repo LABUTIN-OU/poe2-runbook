@@ -27,6 +27,9 @@
   уровень          — СМЕРТЕЛЬНО: есть удар «убьёт»; ТЯЖЕЛО: есть «может убить»; СНОСНО: самый сильный (число строки) от
                      половины здоровья и энергощита; ЛЕГКО — меньше. Тир: СМЕРТЕЛЬНО — боссов с «убьёт» половина и
                      больше; ТЯЖЕЛО — есть босс с «убьёт» или «может убить»; дальше — по уровням боссов;
+  удар из кусков   — у части ударов каталог держит несколько кусков (большой — холодом, второй — наполовину физический;
+                     удар и горящая земля после него): какой герою хуже, решают его сопротивления и броня. Строка удара —
+                     одна, её числа — худшего куска для этого героя: сначала по виду, потом по проценту (worst_piece);
   строки           — «убьёт», «может убить», «не убьёт», внутри — по убыванию процента; у строки — чем бьёт (типы урона,
                      больший вклад первым.
 
@@ -88,6 +91,16 @@ class Data:
             for m in b.get('ids') or ():
                 self.by_monster.setdefault(m, []).append(s)
         self.maps = [s for s, b in self.bosses.items() if b['section'] == 'maps']
+        # боссы контента карт (Разлом, маяки ваал, Делириум…): на карте они сверх её босса — в счёт боссов тира не идут,
+        # но в поиске «Карта или босс» есть (content_rows)
+        self.content = [s for s, b in self.bosses.items() if b['section'] == 'content']
+        # зона -> боссы, которых туда ставит расчёт; ключ записи — id монстра (у записи справочника бой показывает цель
+        # плана)
+        self.placed_at = {}
+        for s, b in self.bosses.items():
+            if '/' in b['key']:
+                for p in b['places']:
+                    self.placed_at.setdefault(p['zone'], []).append(s)
         # биомы карт (таблицы игры EndgameMapBiomes / EndgameMapLocations): [{id, name по языкам}], код зоны -> [id]
         self.biomes = body.get('biomes') or []
         # название значка узла атласа «мощный босс карты» по языкам (EndgameMapContent.Name) или None
@@ -115,7 +128,8 @@ class Data:
     def zone_bosses(self, zone, monsters):
         """Боссы зоны: monsters — id монстров зоны из каталога (areas.json, bosses). Монстр, который есть у нескольких
         записей расчёта (босс акта и он же на карте), — запись, у которой эта зона среди мест; иначе — та, что накрывает
-        больше монстров зоны (пара). Запись, чьих монстров целиком накрывает другая запись зоны, — не отдельно."""
+        больше монстров зоны (пара). Запись, чьих монстров целиком накрывает другая запись зоны, — не отдельно. После них —
+        боссы, которых в эту зону ставит расчёт, а таблица зон игры не называет (комнаты храма Атзири, второй босс зоны)."""
         out = []
         ms = [m for m in monsters or () if m in self.by_monster]
         for m in ms:
@@ -126,6 +140,7 @@ class Data:
             for s in pick:
                 if s not in out:
                     out.append(s)
+        out += [s for s in self.placed_at.get(zone, ()) if s not in out]
         return [s for s in out if not any(o != s and set(self.bosses[s]['ids']) < set(self.bosses[o]['ids']) for o in out)]
 
 
@@ -237,8 +252,10 @@ def through(how, other, chaos, hero):
 
 
 def threats(data, boss, level):
-    """Удары босса на уровне боя, готовые к счёту: [(how, сколько попаданий, per, [(тип, верх разброса)], удар)] — раз на
-    босса и уровень (память в data). Низ разброса — low."""
+    """Удары босса на уровне боя, готовые к счёту: [(удар, [кусок])] — раз на босса и уровень (память в data). Кусок — (how,
+    сколько попаданий, per, [(тип, верх разброса)], [(тип, низ)] или None — низа в файле нет: каталог формата 1). Первый —
+    число страницы сайта, серия и комбинация — о нём; остальные — куски того же удара, которые какому-то герою больнее
+    него (calc.py, hidden)."""
     key = (id(boss), level)
     got = data.memo.get(key)
     if got is None or got[0] is not boss:
@@ -247,15 +264,11 @@ def threats(data, boss, level):
         for a in boss['attacks']:
             e = a['lv'].get(lv)
             if e:
-                out.append((e[0], a.get('hits') or 1, a.get('per'), sorted(e[1].items()), a))
+                first = (e[0], a.get('hits') or 1, a.get('per'), sorted(e[1].items()), sorted(e[2].items()) if len(e) > 2 else None)
+                out.append((a, [first] + [(how, 1, None, sorted(hi.items()), sorted(lo.items()))
+                                          for how, hi, lo in (e[3] if len(e) > 3 else ())]))
         got = data.memo[key] = (boss, out)
     return got[1]
-
-
-def low(a, level):
-    """Низ разброса удара a на уровне: [(тип, низ)]; в файле его нет (каталог формата 1) — None."""
-    e = a['lv'].get(str(level))
-    return sorted(e[2].items()) if e and len(e) > 2 else None
 
 
 def crit_of(data, st=None):
@@ -342,20 +355,31 @@ def kind(data, how, n, per, types, lows, hero, st=None):
     return out
 
 
+def worst_piece(data, pieces, hero, st=None):
+    """Худший для героя кусок удара (threats): (кусок, его вид — kind). Порядок — тот же, что у строк: сначала вид («убьёт»,
+    «может убить», «не убьёт»), потом процент; поровну — первый, число страницы сайта."""
+    return min(((p, kind(data, *p, hero, st)) for p in pieces), key=lambda x: (KINDS.index(x[1]['cls']), -x[1]['hi']))
+
+
+def heaviest(data, pieces, hero, st=None):
+    """Сколько удар снимает со здоровья и энергощита героя наибольшим из кусков (value): мера «станет ли удар слабее»."""
+    return max(value(data, how, n, types, hero, st) for how, n, _per, types, _lows in pieces)
+
+
 def rows_of(data, boss, level, hero, st=None):
     """Удары босса против героя на уровне боя: [{key, n — номер имени, how, unit, value — число строки по герою, pct —
-    доля от здоровья и энергощита, cls, why, a, b, lo — слабейшее в процентах, o, c, hits, types — для type_split}]:
-    «убьёт», «может убить», «не убьёт», внутри — по убыванию процента. st — свойства путевого камня (stone_parts). Низа
-    разброса в файле нет — [] (вид удара не выдумываем)."""
+    доля от здоровья и энергощита, cls, why, a, b, lo — слабейшее в процентах, o, c, hits, types — для type_split, pieces —
+    все куски удара}]: «убьёт», «может убить», «не убьёт», внутри — по убыванию процента. Удар — одна строка, сколько бы
+    кусков у него ни было: её числа — худшего для этого героя (worst_piece). st — свойства путевого камня (stone_parts).
+    Низа разброса в файле нет — [] (вид удара не выдумываем)."""
     pool, rows = hero['pool'], []
-    for how, n, per, types, a in threats(data, boss, level):
-        lows = low(a, level)
-        if lows is None:
+    for a, pieces in threats(data, boss, level):
+        if pieces[0][4] is None:
             return []
-        k = kind(data, how, n, per, types, lows, hero, st)
+        (how, n, per, types, _lows), k = worst_piece(data, pieces, hero, st)
         rows.append({'key': a['key'], 'n': a['n'], 'how': how, 'unit': unit_of(how, n, per), 'value': k['hi'],
                      'pct': k['hi'] / pool * 100, 'lo': k['lo'] / pool * 100, 'cls': k['cls'], 'why': k['why'],
-                     'a': k['a'], 'b': k['b'], 'o': k['o'], 'c': k['c'], 'hits': n, 'types': types})
+                     'a': k['a'], 'b': k['b'], 'o': k['o'], 'c': k['c'], 'hits': n, 'types': types, 'pieces': pieces})
     rows.sort(key=lambda r: (KINDS.index(r['cls']), -r['pct']))
     return rows
 
@@ -399,12 +423,11 @@ def level_of(rows):
 
 
 def counts_of(data, boss, level, hero, st=None):
-    """Сколько ударов босса какого вида (то же, что tally строк rows_of, без самих строк)."""
+    """Сколько ударов босса какого вида (то же, что tally строк rows_of, без самих строк): удар — один раз, по худшему куску."""
     out = {k: 0 for k in KINDS}
-    for how, n, per, types, a in threats(data, boss, level):
-        lows = low(a, level)
-        if lows is not None:
-            out[kind(data, how, n, per, types, lows, hero, st)['cls']] += 1
+    for _a, pieces in threats(data, boss, level):
+        if pieces[0][4] is not None:
+            out[worst_piece(data, pieces, hero, st)[1]['cls']] += 1
     return out
 
 
@@ -423,16 +446,21 @@ def pick_level(cands, level):
     return next((c for c in cands if c >= level), cands[-1])
 
 
-def fight_level(boss, zone, seen, interludes=None):
+def fight_level(boss, zone, seen, interludes=None, ahead=None):
     """Уровень боя. zone — код зоны шага босса (его место среди мест босса; нет — первое место); seen — {код зоны:
-    уровень по логу этого забега}. Зона уже была — её уровень из лога. Не была: пара Дрейвен — Азиния — худший (вторая
-    из пары на 1 выше); интерлюдия — её прибавка по логу, если в её зонах герой уже был, иначе +4 за каждую другую уже
-    начатую (interludes — {'P1': прибавка по логу, …}); прочее — уровень расчёта."""
+    уровень по логу этого забега}. Растущая зона кампании, в которую герой ещё придёт, — уровень по правилу игры (ahead —
+    функция: код зоны -> уровень или None; core.fight_zone_level). Прочие: зона уже была — её уровень из лога. Не была:
+    пара Дрейвен — Азиния — худший (вторая из пары на 1 выше); интерлюдия — её прибавка по логу, если в её зонах герой
+    уже был, иначе +4 за каждую другую уже начатую (interludes — {'P1': прибавка по логу, …}); бой с выбором уровня (карты,
+    испытания, храм, растущая зона) — наибольший; прочее — уровень расчёта."""
     place = next((p for p in boss['places'] if p['zone'] == zone), None) if zone else None
     if place is None and boss['places']:
         place = boss['places'][0]
     cands = (place or {}).get('levels') or boss['levels']
     code = (place or {}).get('zone')
+    grown = ahead(code) if ahead and boss['kind'] in ('pair', 'range') else None
+    if grown:
+        return pick_level(cands, grown)
     if code in seen:
         return pick_level(cands, seen[code])
     if boss['kind'] == 'interlude' and code and len(cands) > 1:
@@ -441,7 +469,7 @@ def fight_level(boss, zone, seen, interludes=None):
             return pick_level(cands, min(cands) + interludes[mine])
         others = len([p for p in (interludes or {}) if p != mine])
         return sorted(cands)[min(others, len(cands) - 1)]
-    if boss['kind'] in ('pair', 'tier'):
+    if boss['kind'] in ('pair', 'tier', 'range'):
         return max(cands)
     return min(cands)
 
@@ -512,12 +540,18 @@ def block(data, slugs, level, hero, li):
 def stage(data, hero, zone_level, st=None):
     """Боссы карт на уровне зоны: [(слаг, уровень, сколько ударов какого вида, всего, строки)] и сколько боссов какого
     вида (worst). st — свойства путевого камня (stone_parts)."""
+    out = fights(data, data.maps, hero, zone_level, st)
+    return out, worst([x[2] for x in out])
+
+
+def fights(data, slugs, hero, zone_level, st=None):
+    """Бои боссов slugs на уровне зоны — строками stage; босс без ударов на этом уровне — не строка."""
     out = []
-    for s in data.maps:
+    for s in slugs:
         rows = rows_of(data, data.bosses[s], zone_level, hero, st)
         if rows:
             out.append((s, level_of(rows), tally(rows), len(rows), rows))
-    return out, worst([x[2] for x in out])
+    return out
 
 
 def worst(counts):
@@ -545,7 +579,7 @@ def stage_level(c, any_fair):
             else 'fair' if any_fair else 'easy')
 
 
-def map_rows(data, bosses, li):
+def map_rows(data, bosses, li, content=()):
     """Карты тира для поиска «Карта или босс»: строка — карта, не название (правка ведущего 5). Карта — зоны с одним
     названием на языке страницы и одним набором боссов: варианты одной карты (обычная и квестовая «Медная цитадель»,
     «Башня Предтеч» разных биомов) — одна строка, удары каждого босса по разу; пара боссов одной зоны — одна строка,
@@ -553,8 +587,10 @@ def map_rows(data, bosses, li):
     атласа) — разные строки, у каждой biomes — биомы её зон названиями игры (окно узла атласа пишет «Биом: …»): по ним
     игрок отличит одну от другой; у неодноимённых biomes нет, у карты без биома — пустой список. На странице не на
     английском у строки ещё mapEn и bossEn — английские названия карты и босса: поле «Карта или босс» ищет и по ним.
-    bosses — stage(): строки ударов уже посчитаны. [{map, biomes?, boss, mapEn?, bossEn?, keys — слаги боссов, lv, c —
-    сколько ударов какого вида, m, top}], по названию."""
+    bosses — stage(): строки ударов уже посчитаны. content — боссы контента карт (fights(data.content)): строка на каждого,
+    место — название контента («Маяки ваал»), content: True; у одноимённых строк контента twin: True — отличает их имя
+    босса. [{map, biomes?, twin?, content?, boss, mapEn?, bossEn?, keys — слаги боссов, lv, c — сколько ударов какого вида,
+    m, top}], по названию."""
     rows_at = {}
     en = data.lang('en')
     at, name_at, en_at = {}, {}, {}  # зона -> её боссы (по порядку stage), её название на языке страницы и по-английски
@@ -586,8 +622,27 @@ def map_rows(data, bosses, li):
         if same[name] > 1:
             rec['biomes'] = biome_names(data, zones, li)
         out.append(rec)
-    # одноимённые — рядом: сначала с биомами (по их названиям), карта без биома — последней
-    out.sort(key=lambda r: (_name_key(r['map']), not r.get('biomes'), [_name_key(x) for x in r.get('biomes') or ()]))
+    out += content_rows(data, content, li, en, set(same))
+    # одноимённые — рядом: сначала с биомами (по их названиям), карта без биома — последней; боссы одного контента — по имени
+    out.sort(key=lambda r: (_name_key(r['map']), not r.get('biomes'), [_name_key(x) for x in r.get('biomes') or ()],
+                            _name_key(r['boss']) if r.get('content') else ''))
+    return out
+
+
+def content_rows(data, content, li, en, maps):
+    """Строки боссов контента карт для поиска «Карта или босс» (map_rows): бой у каждого свой — шесть боссов маяков ваал не
+    бьются вместе. maps — названия карт: строка контента, чьё название есть и у карты, — тоже одноимённая (twin)."""
+    names = [data.bosses[s]['places'][0]['name'][li] for s, *_ in content]
+    out = []
+    for (s, lv, c, m, rows), name in zip(content, names):
+        b = data.bosses[s]
+        rec = {'map': name, 'boss': b['name'][li], 'keys': [s], 'lv': lv, 'c': c, 'm': m, 'content': True,
+               'top': shown(max(r['pct'] for r in rows))}
+        if li != en:
+            rec['mapEn'], rec['bossEn'] = b['places'][0]['name'][en], b['name'][en]
+        if names.count(name) > 1 or name in maps:
+            rec['twin'] = True
+        out.append(rec)
     return out
 
 
@@ -640,7 +695,8 @@ def tier_block(data, hero, zone_level, li):
     """«Боссы карт T<N>»: уровень и сколько боссов какого вида по худшему удару (c: «с одного удара убьют N из M боссов ·
     могут убить ещё K»); где безопаснее — по биомам (карты, где ни один удар босса не «убьёт» и не «может убить»; у пары
     одной карты — по ударам обоих); сколько боссов какого уровня; карты по названию для поиска (у каждой — бой её боссов
-    на этом уровне считает сервер отдельным запросом). Как защититься от боссов тира, здесь нет: совет «чем добрать» —
+    на этом уровне считает сервер отдельным запросом), среди них — боссы контента карт (Разлом, маяки ваал…): в счёт
+    боссов тира они не идут — на карте они сверх её босса. Как защититься от боссов тира, здесь нет: совет «чем добрать» —
     дело «Крафта» (слова автора 2026-12-03). Боссов карт на уровне нет (или нет низа разброса в файле) — None."""
     bosses, c = stage(data, hero, zone_level)
     total = len(bosses)
@@ -649,16 +705,27 @@ def tier_block(data, hero, zone_level, li):
     groups = [{'lv': key, 'n': sum(1 for x in bosses if x[1] == key)} for key in ('deadly', 'hard', 'fair', 'easy')
               if any(x[1] == key for x in bosses)]
     return {'lv': stage_level(c, any(x[1] == 'fair' for x in bosses)), 'c': c, 'm': total, 'groups': groups,
-            'maps': map_rows(data, bosses, li), 'biomes': biome_rows(data, bosses, li),
+            'maps': map_rows(data, bosses, li, fights(data, data.content, hero, zone_level)),
+            'biomes': biome_rows(data, bosses, li),
             'chaos': hero['es'] > 0 and any(r['c'] > 0 for x in bosses for r in x[4])}
 
 
 # --- путевой камень: боссы карт его тира с его свойствами ---------------------------------------------------------
 
-def _values(data, hero, zone_level, st):
-    """Меры всех ударов боссов карт на уровне зоны (value) по порядку: босс за боссом, удар за ударом."""
-    return [value(data, how, n, types, hero, st) for s in data.maps
-            for how, n, _per, types, _a in threats(data, data.bosses[s], zone_level)]
+def _measured(data, hero, zone_level):
+    """Чем меряют удары боссов карт на уровне зоны: [куски удара] по порядку, босс за боссом. У удара из кусков — те, что
+    бьют так же, как худший для героя без камня (worst_piece): попадание с уроном в секунду одной мерой не сравнить."""
+    out = []
+    for s in data.maps:
+        for _a, pieces in threats(data, data.bosses[s], zone_level):
+            how = worst_piece(data, pieces, hero)[0][0] if len(pieces) > 1 else pieces[0][0]
+            out.append([p for p in pieces if p[0] == how])
+    return out
+
+
+def _values(data, hero, blows, st):
+    """Меры ударов blows (_measured) по порядку: у удара — наибольший из кусков (heaviest)."""
+    return [heaviest(data, pieces, hero, st) for pieces in blows]
 
 
 def more(before, after):
@@ -673,8 +740,8 @@ def stone_tier(data, hero, zone_level, li, st, singles):
     (stone_parts), и рядом — то же без камня.
 
     {lv, c, m — уровень и сколько боссов какого вида с камнем; c0 — без камня; maps — карты для поиска (map_rows с
-    камнем), у каждой c0 — сколько её ударов какого вида без камня, resist — защита её боссов (resist_of); hits — {слаг:
-    строки ударов босса с камнем (row_out) и pct0 — число строки без камня}; more — {ключ: на сколько процентов в среднем больше урона по герою от ударов боссов
+    камнем; и боссы контента карт — свойства камня действуют и на них), у каждой c0 — сколько её ударов какого вида без камня, resist — защита её боссов (resist_of); hits — {слаг:
+    строки ударов босса с камнем (row_out) и pct0 — число строки, то есть того же куска, без камня}; more — {ключ: на сколько процентов в среднем больше урона по герою от ударов боссов
     тира с одним этим свойством} (singles — {ключ: st одного свойства}); chaos — есть урон хаосом и щит}. Боссов карт на
     уровне зоны нет (или нет низа разброса в файле) — None."""
     full, c1 = stage(data, hero, zone_level, st)
@@ -682,19 +749,20 @@ def stone_tier(data, hero, zone_level, li, st, singles):
     if not total:
         return None
     base, c0 = stage(data, hero, zone_level) if st else (full, c1)
-    counts0 = {s: c for s, _lvl, c, _m, _rows in base}
-    rows0 = {s: rows for s, _lvl, _c, _m, rows in base}
+    extra = fights(data, data.content, hero, zone_level, st)
+    extra0 = fights(data, data.content, hero, zone_level) if st else extra
+    counts0 = {s: c for s, _lvl, c, _m, _rows in base + extra0}
     maps = [dict(m, c0={k: sum(counts0.get(s, {}).get(k, 0) for s in m['keys']) for k in KINDS},
-                 resist=resist_of(data, m['keys'], li)) for m in map_rows(data, full, li)]
+                 resist=resist_of(data, m['keys'], li)) for m in map_rows(data, full, li, extra)]
     pool, hits = hero['pool'], {}
-    for s, _lvl, _c, _m, rows in full:
-        before = {r['key']: r['value'] for r in rows0.get(s, ())}
-        hits[s] = [dict(row_out(data, r, hero, li, st), pct0=shown(before.get(r['key'], r['value']) / pool * 100))
-                   for r in rows]
-    before = _values(data, hero, zone_level, None)
+    for s, _lvl, _c, _m, rows in full + extra:
+        hits[s] = [dict(row_out(data, r, hero, li, st),
+                        pct0=shown(value(data, r['how'], r['hits'], r['types'], hero) / pool * 100)) for r in rows]
+    blows = _measured(data, hero, zone_level)
+    before = _values(data, hero, blows, None)
     # «Где безопаснее» и «Боссов: …» в карточке камня не нужны (слова автора 2026-12-03: «там интересует конкретный
     # босс… в игре нужно быстро принимать решения») — они в блоке боссов «Игры» (tier_block)
     return {'lv': stage_level(c1, any(x[1] == 'fair' for x in full)), 'c': c1, 'm': total, 'c0': c0,
-            'maps': maps, 'hits': hits, 'more': {key: more(before, _values(data, hero, zone_level, one))
+            'maps': maps, 'hits': hits, 'more': {key: more(before, _values(data, hero, blows, one))
                                                  for key, one in (singles or {}).items()},
             'chaos': hero['es'] > 0 and any(r['c'] > 0 for x in full for r in x[4])}

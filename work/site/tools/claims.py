@@ -153,7 +153,7 @@ ROWS = [
     ('«До боя видно, какие удары босса убьют вашего героя, какие могут убить…» — бой босса на странице «Игра»: у каждого удара вид '
      '«убьёт» / «может убить» / «не убьёт» по запасу героя (здоровье и энергощит; броня и сопротивления учтены, уклонение, блок и '
      'флаконы — нет), слово уровня боя. Блок стоит на шаге босса и у «Боссов карт» — до входа в бой',
-     [at(BD, 'def kind(data, how, n, per, types, lows, hero, st=None):'), at(BD, 'def fight_level(boss, zone, seen, interludes=None):'),
+     [at(BD, 'def kind(data, how, n, per, types, lows, hero, st=None):'), at(BD, 'def fight_level('),
       at(S, 'def bz_view(self, lang, level):'),
       at(P, "const WAY_WORD = {easy: T('ЛЕГКО'), fair: T('СНОСНО'), hard: T('ТЯЖЕЛО'), deadly: T('СМЕРТЕЛЬНО'), unknown: T('ПРОВЕРИТЬ')};")]),
     ('«…и сколько продлится бой» — время боя лучшей атакой героя («бой N»: без промахов и остановок; фазы и лечение босса не в счёте)',
@@ -428,7 +428,7 @@ ROWS = [
     ('…установщик запускается, программа закрывается; установщик ставит новую версию и открывает её',
      [at(U, 'def start_installer('), at(U, "SWITCHES = ('/VERYSILENT'"), at(U, 'self.quit()'), at(D, 'def quit_for_update():')]),
     ('Страницы окна отдаёт свой сервер на 127.0.0.1; запрос с чужим Host / Origin получает отказ',
-     [at(S, "httpd = ThreadingHTTPServer(('127.0.0.1', args.port)"), at(S, 'def _local_only(self):')]),
+     [at(S, "httpd = PageServer(('127.0.0.1', args.port)"), at(S, 'def _local_only(self):')]),
     ('Окно — Microsoft Edge WebView2', [at(D, "webview.start(boot, gui='edgechromium'"), at(D, 'def webview2():')]),
     ('Браузер по нажатию: официальный сайт из окна «О программе»', [at(S, 'def open_site('), at('planner/about.py', "SITE = 'https://poe2.labutin.gg'"),
                                                                    at('planner/static/index.html', "body: JSON.stringify({page: 'site'})")]),

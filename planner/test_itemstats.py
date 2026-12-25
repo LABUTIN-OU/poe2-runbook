@@ -4,6 +4,7 @@
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
 """Паспорт вещи (сумма по статам героя) и таблица «что искать на слоте».
 Запуск: python -m unittest planner.test_itemstats"""
+import copy
 import os
 import sys
 import unittest
@@ -134,6 +135,18 @@ BODY = '''Класс предмета: Нательные доспехи
 '''
 
 
+def with_item_lines():
+    """Каталог CAT, где у брони и здоровья есть строки о надетом предмете: «больше» брони нательного доспеха (fromMore), увеличение
+    брони щита (from) и здоровье за каждые 8 брони шлема (byItem)."""
+    cat = copy.deepcopy({k: v for k, v in CAT.items() if not k.startswith('_')})        # без указателей, посчитанных по CAT
+    st = cat['stats']['stats']
+    st['armour'].update({'inc': ['armour_pct'], 'from': {'Shield': ['shield_pct']}, 'fromMore': {'Body Armour': {'body_more': 1}}})
+    st['life']['byItem'] = {'life_per_8_armour': {'of': 'armour', 'on': ['Helmet'], 'per': 8}}
+    cat['lang']['ru']['stats'].update({'body_more': ['На #% больше брони от надетого нательного доспеха'],
+                                       'life_per_8_armour': ['# к максимуму здоровья за каждые 8 брони на надетом шлеме']})
+    return cat
+
+
 def passport(text, cat=CAT):
     return itemstats.passport(cat, itemcopy.identify(cat, itemcopy.parse(text)))
 
@@ -251,6 +264,24 @@ class PassportTest(unittest.TestCase):
                   'Уровень предмета: 60\n--------\n{ Префикс "Королевский" (Уровень: 4) — Дух }\n47(45-50)% увеличение духа\n' \
                   '{ Суффикс "деспота" (Уровень: 3) — Приспешник, Камень }\n+2 к уровню всех камней умений приспешников\n'
         self.assertEqual(passport(sceptre)['stats'], {'minion_level': 2, 'spirit': 100})
+
+    def test_lines_about_a_worn_item(self):
+        """Строка о надетом предмете («на 20% больше брони от надетого нательного доспеха», «+1 к здоровью за каждые 8 брони на надетом
+        шлеме») — слой модели героя, а не число этого предмета: стат, слой, его ключ (класс предмета или само свойство), число и
+        свойство игры. Стат такую строку «считает» (stat_feeds, game_ids) — «Крафт» и списки видят и её."""
+        cat = with_item_lines()
+        p = passport(BODY + '{ Суффикс "Проба" (Уровень: 1) }\nНа 20% больше брони от надетого нательного доспеха\n'
+                     '+1 к максимуму здоровья за каждые 8 брони на надетом шлеме\n', cat)
+        self.assertEqual([(x['stat'], x['layer'], x['cls'], x['v'], x.get('gid')) for x in p['layered']],
+                         [('armour', 'fromMore', 'Body Armour', 20, 'body_more'),
+                          ('life', 'byItem', 'life_per_8_armour', 1, None)])
+        self.assertEqual((p['stats'], p['otherLines']), (passport(BODY)['stats'], []))
+        st = cat['stats']['stats']
+        self.assertEqual(itemstats.game_ids(st['armour']), {'armour', 'local_armour', 'local_armour_pct', 'armour_pct', 'shield_pct', 'body_more'})
+        self.assertEqual(itemstats.game_ids(st['life']), {'life', 'life_per_8_armour'})
+        self.assertEqual(itemstats.game_ids(None), set())
+        self.assertEqual(itemstats.stat_feeds(cat)['armour'], {'armour', 'armour_pct', 'shield_pct', 'body_more'})
+        self.assertEqual(itemstats.layer_index(cat)['life_per_8_armour'], [('life', 'byItem', 'life_per_8_armour')])
 
     def test_lines_no_stat_reads_are_listed(self):
         """Задание 23: строки, которые ни в один стат не идут, паспорт называет поимённо (otherLines: текст копии) — окно

@@ -1,7 +1,8 @@
-// Страница «Боссы»: поиск. Все боссы уже в HTML — строками по разделам игры; скрипт только ищет.
-// Поиск — по имени на языке страницы, английскому имени и месту. Пока есть запрос — один список без разделов, сверху то,
-// что совпало с началом имени; Enter открывает первую строку со страницей, Tab ведёт к ней; запрос хранится в адресе
-// (?q=) и после «Назад» на месте. Собирается в assets/bosses.js; правится в work/site/src/bosses/bosses.js.
+// Страница «Боссы»: поиск. Все боссы уже в HTML — карточками по разделам игры; скрипт только ищет.
+// Поиск — по имени на языке страницы, английскому имени и месту. Пока есть запрос — найденные без разделов, сверху то, что
+// совпало с началом имени, в двух группах: сильнейший удар посчитан для героя с сопротивлениями 0% (акты) или 75%. Enter
+// открывает первую карточку со страницей, Tab ведёт к ней; запрос хранится в адресе (?q=) и после «Назад» на месте.
+// Собирается в assets/bosses.js; правится в work/site/src/bosses/bosses.js.
 (function () {
   'use strict';
   function $(id) { return document.getElementById(id); }
@@ -12,10 +13,10 @@
 
   var items = [], found = [];
 
-  // строки разделов и строки боссов карт: их список — на странице «Карты», здесь они только для поиска (<template>)
+  // карточки разделов и карточки боссов карт: их список — на странице «Карты», здесь они только для поиска (<template>)
   function collect() {
-    var more = $('more'), rows = [].slice.call(document.querySelectorAll('#sections .boss-row'));
-    if (more && more.content) rows = rows.concat([].slice.call(more.content.querySelectorAll('.boss-row')));
+    var more = $('more'), rows = [].slice.call(document.querySelectorAll('#sections .bc'));
+    if (more && more.content) rows = rows.concat([].slice.call(more.content.querySelectorAll('.bc')));
     rows.forEach(function (el, i) {
       items.push({el: el, order: i, href: el.getAttribute('href'), name: norm(el.getAttribute('data-name')),
                   en: norm(el.getAttribute('data-en')), place: norm(el.getAttribute('data-place'))});
@@ -37,7 +38,8 @@
     var url = location.pathname + (q ? '?q=' + encodeURIComponent(raw.trim()) : '') + location.hash;
     if (url !== location.pathname + location.search + location.hash) history.replaceState(null, '', url);
 
-    res.textContent = '';
+    var groups = [].slice.call(res.children);
+    groups.forEach(function (g) { g.hidden = true; g.lastChild.textContent = ''; });
     found = [];
     if (q) {
       items.forEach(function (it) {
@@ -45,7 +47,12 @@
         if (r >= 0) found.push({it: it, r: r});
       });
       found.sort(function (x, y) { return x.r - y.r || x.it.order - y.it.order; });
-      found.forEach(function (f) { res.appendChild(f.it.el.cloneNode(true)); });
+      // две группы — по герою, для которого посчитан удар; первой — та, где лучшее совпадение
+      found.forEach(function (f) {
+        var g = groups.filter(function (x) { return x.getAttribute('data-res') === f.it.el.getAttribute('data-res'); })[0];
+        if (g.hidden) { g.hidden = false; res.appendChild(g); }
+        g.lastChild.appendChild(f.it.el.cloneNode(true));
+      });
     }
     $('sections').hidden = !!q;
     $('toc').hidden = !!q;

@@ -30,6 +30,7 @@
 import re
 import flaskplaces
 import gamedata
+import i18n
 from i18n import tr
 
 
@@ -206,6 +207,23 @@ def fits(goal, item):
         return True
     fam = goal.get('family') or {}
     return item.get('lang') not in fam.get('said', ()) and item.get('base_en') in fam.get('bases', ())
+
+
+def forges(goal, item):
+    """Выйдет ли из предмета база цели рунной ковкой: он на обычной базе, из которой её куют (forgeFrom цели — gamedata.with_facts).
+    Уникальный — нет: окно ковки берёт «любой неуникальный доспех» (у уникальных свои улучшения); осквернённый уже не изменить."""
+    return item.get('base_en') in (goal.get('forgeFrom') or ()) and item.get('rarity') != 'unique' and not item.get('corrupted')
+
+
+def forge_words(goal, item):
+    """Кто этот предмет для плана — словами окна: «база для рунной ковки». Кованую базу цели игра зовёт иначе (из «Attuned Focus» куют
+    «Runeforged Elegant Focus») — и что из него выйдет: «база для рунной ковки → Руннокованый изящный фокус»."""
+    words, own = tr('база для рунной ковки##окно'), goal.get('baseNames')
+    if not own or any(en.endswith(' ' + item['base_en']) for en in own):
+        return words
+    # без приписки автора: «Руннокованый изящный фокус (Runeforged Elegant Focus): с духом»
+    name = re.match(r'[^()]*\([^()]*\)|[^:]*', goal['title']).group(0).strip()
+    return i18n.join(' → ', [words, i18n.ItemName.short(name)])
 
 
 def same_base(a, b):

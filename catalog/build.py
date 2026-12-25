@@ -411,18 +411,29 @@ RE_PRIZE = re.compile(r'Demigods?\d*$')            # путь базы-нагр�
 
 
 def lone_marks(bases):
-    """Базы, которых не получить самих по себе, — признак d по признакам самой игры, что бы ни говорил источник: заготовка (название
-    «[DNT] …», «не переводить»); награда гонки (метка demigods, путь «…Demigod»); база, заведённая для уникального предмета (путь
-    «…Unique<N>»: пост GGG называет и такие — фильтр пишут и для уникальных); сделанная рунами (basepick.MADE) — если не получить ни одну базу, из которой её делают."""
-    marks = collections.defaultdict(set)
+    """Признаки, которые говорит сама игра, что бы ни говорил источник.
+
+    d — базу не получить саму по себе: заготовка (название «[DNT] …», «не переводить»); награда гонки (метка demigods, путь
+    «…Demigod»); база, заведённая для уникального предмета (путь «…Unique<N>»: пост GGG называет и такие — фильтр пишут и для
+    уникальных).
+    Сделанная рунами (basepick.made) сама не падает: её куют на веризиевой наковальне из базы, которую нашли. Из неуникальных куют
+    только доспехи, щиты и фокусы (метка armour) — r, пока ту базу можно получить, иначе d. Оружие, пояс и амулет на такой базе
+    бывают только уникальными — d. Так говорит окно наковальни (ClientStrings: VerisiumSmithingWindowInfo — «Reforges any
+    non-Unique Armour…», VerisiumSmithingWindowInfoAct3 — «Upgrades Unique Armour and Weapon Base Types»), так же — рецепты
+    poe2db.tw/us/Runeforging (прочитаны 2026-12-24). База, из которой куют, — по пути (basepick.RE_FORGED), нет такой — по названию."""
+    lone, marks = set(), collections.defaultdict(set)
     for key, b in bases.items():
         if str(b['name']).startswith('[DNT') or 'demigods' in b['tags'] or RE_PRIZE.search(key) or RE_FOR_UNIQUE.search(key):
             b['drop'] = 'd'
+            lone.add(key)
         marks[b['name']].add(b['drop'])
-    for b in bases.values():
-        plain = next((b['name'][len(word):] for word in basepick.MADE if str(b['name']).startswith(word)), None)
-        if plain and marks.get(plain) == {'d'}:
-            b['drop'] = 'd'
+    for key, b in bases.items():
+        if key in lone or not basepick.made(b):
+            continue
+        own = bases.get(basepick.RE_FORGED.sub('', key), b)
+        name = next((b['name'][len(word):] for word in basepick.MADE if b['name'].startswith(word)), None)
+        have = {own['drop']} if own is not b else marks.get(name) or {'d'}
+        b['drop'] = 'r' if 'armour' in b['tags'] and have != {'d'} else 'd'
 
 
 RE_ICON_ART = re.compile(r'/gen/image/([A-Za-z0-9_=-]+)/')
@@ -521,6 +532,36 @@ def add_unique_grants(uniques, digest):
         uniques[own]['grants'] = [{'skill': r['skill'], 'level': r.get('level')} for r in rows
                                   if isinstance(r, dict) and isinstance(r.get('skill'), str)]
     return lost
+
+
+def add_known_bases(uniques, hand, bases):
+    """Базы уникальных, которых не назвал ни один источник сборки (bases пусто), — из ручной таблицы (hand —
+    catalog/extra/uniques.json: bases — {уникальный: {base, src}}, none — {уникальный: почему базы нет}; bases — базы каталога).
+    Источник сборки главнее: назвал базу он — запись не берётся. Таблица уникальных меняется на месте. Ответ — (кому база
+    дана, замечания: запись, которая не взята, и уникальный без базы, о котором таблица молчит)."""
+    hand = hand if isinstance(hand, dict) else {}
+    known = {b.get('name') for b in bases.values()}
+    given, notes = [], []
+    for name, row in sorted((hand.get('bases') or {}).items()):
+        unique, base = uniques.get(name), row.get('base')
+        if unique is None:
+            notes.append('«%s»: такого уникального в каталоге нет — запись не нужна' % name)
+        elif unique.get('bases'):
+            notes.append('«%s»: базу уже называет источник (%s), в таблице — %s: запись пора убрать' % (
+                name, ', '.join(unique['bases']), base))
+        elif not row.get('src') or base not in known:
+            why = 'такой базы в каталоге нет' if row.get('src') else 'нет источника (src)'
+            notes.append('«%s»: база «%s» не взята — %s' % (name, base, why))
+        else:
+            unique['bases'] = [base]
+            given.append(name)
+    for name, unique in sorted(uniques.items()):
+        silent = name in (hand.get('none') or {})
+        if silent and unique.get('bases'):
+            notes.append('«%s»: база нашлась (%s) — из none его пора убрать' % (name, ', '.join(unique['bases'])))
+        elif not silent and not unique.get('bases'):
+            notes.append('«%s»: базу не называет ни один источник — найти её или записать в none' % name)
+    return given, notes
 
 
 def add_unique_cells(uniques, digest):
@@ -2770,6 +2811,7 @@ def build_hands(rules, bases, mods=None, folder=None):
 
 CRAFT_DIR = 'poe2db'      # выжимка страниц классов poe2db в папке источников
 CRAFT_PARTS = ('normal', 'essence', 'perfect_essence', 'desecrated')
+WAS = ('was', 'wasEst')   # вес строки выжимки до поправки частоты по словам GGG и его пометка (poe2db_digest.tune)
 RE_HASH = re.compile(r'[0-9a-f]{32,}')
 
 
@@ -2799,7 +2841,9 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=No
                side — P (префикс) или S (суффикс), w — вес (оценка poe2db), fams — группы: два свойства
                одной группы на предмете вместе не бывают; est — вес оценён выжимкой (same / family / typical): poe2db
                своей оценки свойству ещё не дал (новое в версии игры); class — по другим классам (class_weights): poe2db
-               не дал весов всему классу, у такой страницы est и у неё самой;
+               не дал весов всему классу, у такой страницы est и у неё самой; ggg — прежний вес, умноженный по словам
+               GGG: частоту свойства сменила игра, а poe2db её ещё не показывает (catalog/poe2db_digest.py, tune). Прежний
+               вес (was, wasEst) нужен только самой сборке — оценкам других строк, — в страницу он не идёт;
       essence, perfect_essence — свойства сущностей: то же без веса и essence (название сущности),
                removes (сущность сначала убирает свойство), alloy (сплав);
       desecrated — очернённые свойства «владык»: то же без веса и lord, name.
@@ -2870,6 +2914,7 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=No
                     one['est'] = r['est']       # вес — оценка выжимки, не poe2db (catalog/poe2db_digest.py, --estimate)
                 if part == 'normal':
                     one['w'] = r['w'] if isinstance(r.get('w'), (int, float)) and r['w'] > 0 else 0
+                    one.update({k: r[k] for k in WAS if k in r})
                 elif part == 'desecrated':
                     one['lord'], one['name'] = r.get('lord'), r.get('name')
                 else:
@@ -2892,6 +2937,15 @@ def build_craft(pages, mods, texts, formats=None, rules=None, names=(), bases=No
         # без баз и семейств каталога страницы — как в выжимке: раздел сайта «Свойства» даёт одни базы, и класс без весов
         # poe2db у него — без шанса
         class_weights(out, notes)
+    mark = digest_tools().TUNED
+    for slug, rec in out.items():
+        tuned = [r for r in rec['normal'] if r.get('est') == mark]
+        for r in tuned:
+            for k in WAS:
+                r.pop(k, None)
+        if tuned:
+            notes.append('страница весов %s: у %d свойств частоту сменила GGG, а poe2db её ещё не показывает — вес прежний, '
+                         'умноженный по словам GGG (catalog/poe2db_digest.py, CHANGES)' % (slug, len(tuned)))
     rules = dict(rules or {})
 
     def check(x):
@@ -3013,11 +3067,12 @@ def page_bases(page, bases):
     «strint» — метка базы «int_armour», «str_int_armour»), у страницы с bases (самоцветы) — только эти базы. Правило —
     planner/craftplan.class_page (страница класса; page_of с задания 4 «Возможных свойств» отдаёт её же, отобранную по
     базе); базу без признака n (не падает, только особым путём, вики её не знает) не ищет и помощник
-    (Desk.searchable), и в набор страницы она не идёт. У баз каталога нет признака вовсе (нет catalog/extra/drops.json) —
-    в счёт все. [база]."""
-    out = []
+    (Desk.searchable), и в набор страницы она не идёт. Не падает ни одна (доспех «сила, ловкость и интеллект») — в счёт те,
+    что получают особым путём (r): свойства у предмета на них такие же обычные. У баз каталога нет признака вовсе (нет
+    catalog/extra/drops.json) — в счёт все. [база]."""
+    out, special = [], []
     for b in (bases or {}).values():
-        if b.get('class') != page.get('class') or b.get('drop', 'n') != 'n':
+        if b.get('class') != page.get('class') or b.get('drop', 'n') not in ('n', 'r'):
             continue
         if page.get('attr') is not None:
             kind = next((t[:-len('_armour')] for t in b.get('tags') or () if t in ARMOUR_KINDS), None)
@@ -3025,8 +3080,8 @@ def page_bases(page, bases):
                 continue
         if page.get('bases') and b.get('name') not in page['bases']:
             continue
-        out.append(b)
-    return out
+        (special if b.get('drop') == 'r' else out).append(b)
+    return out or special
 
 
 def digest_tools():
@@ -3134,9 +3189,10 @@ def class_weights(pages, notes=None):
     known, bare = {}, []
     for slug, page in pages.items():
         rows = page.get('normal') or ()
-        real = [r for r in rows if not r.get('est') and (r.get('w') or 0) > pd.NO_ESTIMATE]
+        real = [r for r in rows if pd.rated(r)]
         for r in real:
-            known.setdefault(r['id'], []).append(r['w'])
+            # вес до поправки частоты (untuned): GGG сменила её на кольцах и амулетах, а не у класса без весов
+            known.setdefault(r['id'], []).append(pd.untuned(r)['w'])
         if rows and not real and not any(r.get('est') for r in rows):
             bare.append((slug, page))
     if not known:
@@ -4744,6 +4800,14 @@ def build(folder=None, langs=('ru', 'en')):
             lost = add_unique_cells(cat['uniques'], digest)
             print('ячейки оберегов уникальных: у %d предметов%s' % (
                 sum(1 for u in cat['uniques'].values() if u.get('charmSlots')), ('; нет в каталоге: ' + ', '.join(lost)) if lost else ''))
+        # базы, которых источники не знают, — ручная таблица с источником у каждой (catalog/extra/uniques.json)
+        unique_file = here / 'uniques.json'
+        given, unique_notes = add_known_bases(
+            cat['uniques'], json.loads(unique_file.read_text(encoding='utf-8')) if unique_file.is_file() else {}, cat['bases'])
+        print('базы уникальных из ручной таблицы: %s' % (
+            ', '.join('%s — %s' % (name, cat['uniques'][name]['bases'][0]) for name in given) or '—'))
+        for note in unique_notes:
+            print('УНИКАЛЬНЫЕ (catalog/extra/uniques.json): %s' % note)
         for lang, names in unique_names.items():
             if lang in cat['lang'] and names:
                 cat['lang'][lang]['uniques'] = names

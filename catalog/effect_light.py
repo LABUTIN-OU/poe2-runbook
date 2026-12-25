@@ -185,6 +185,18 @@ class Ember:
         return (self.spot(min(t, self.end)), self.rgb * left, self.radius) if left > 1e-6 else None
 
 
+class Halo:
+    """Отсвет раскалённого тела: в бою общий свет собирает сияние поверхностей, и волна света по телу освещает его само и землю.
+    Сила — ломаная line [(секунда от начала, доля)] по записи боя; место, цвет и радиус — из правила."""
+
+    def __init__(self, spot, rgb, radius, line, start, end):
+        self.spot, self.rgb, self.radius, self.line, self.start, self.end = spot, np.asarray(rgb, float), float(radius), np.asarray(line, float), start, end
+
+    def at(self, t):
+        k = float(np.interp(t - self.start, self.line[:, 0], self.line[:, 1])) if self.start <= t <= self.end else 0.0
+        return (self.spot(t), self.rgb * k, self.radius) if k > 1e-3 else None
+
+
 class Flare:
     """Свет объекта эффекта: at — точка на полу, где он встал, или функция времени (место, поворот 3×3, размер). Горит с start по end; after —
     с какой секунды своей дорожки, every — через сколько секунд она начинается снова, pace — во сколько раз анимация идёт быстрее."""

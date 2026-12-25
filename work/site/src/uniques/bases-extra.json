@@ -222,6 +222,17 @@
     }
    }
   ],
+  "FourWand7": [
+   "Metadata/Items/Weapons/OneHandWeapons/Wands/FourWand7",
+   {
+    "name": "Acrid Wand",
+    "item_class": "Wand",
+    "drop_level": 33,
+    "visual_identity": {
+     "dds_file": "Art/2DItems/Weapons/OneHandWeapons/Wands/Basetypes/Wand07.dds"
+    }
+   }
+  ],
   "GenericAugment": [
    "Metadata/Items/TowerAugment/GenericAugment",
    {

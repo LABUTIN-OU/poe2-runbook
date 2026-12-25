@@ -81,6 +81,12 @@ class ChoiceTest(unittest.TestCase):
         # название рода базы («Шлемы · Энергощит» в карточке крафта); неизвестный род называется как есть
         self.assertEqual([buildplan.kind_label(cat, k) for k in ('int_armour', 'str_int_armour', 'nope')],
                          ['Энергощит', 'Броня / Энергощит', 'nope'])
+        # род, которого в выборе нет: защиту говорят сами базы — у одних она есть, у других её нет вовсе
+        two, none = {'props': {'energy_shield': 5, 'armour': 9}}, {'props': {}}
+        self.assertEqual([buildplan.own_guard(cat, 'str_dex_int_armour', recs) for recs in ([two], [none, {}], [{'props': {'energy_shield': 5}}, none])],
+                         [['armour', 'es'], [], ['es']])
+        self.assertEqual([buildplan.own_guard(c, k, [two]) for c, k in ((cat, 'int_armour'), (cat, None), (copy.deepcopy(test_itemstats.CAT), 'nope'))],
+                         [None] * 3)
         # атрибуты — отдельный выбор этапа: те, что в игре вообще есть (чего требуют базы)
         self.assertEqual(buildplan.attributes(cat), [{'id': 'str', 'name': 'Сила'}, {'id': 'int', 'name': 'Интеллект'}])
 
@@ -101,7 +107,7 @@ class ChoiceTest(unittest.TestCase):
         # у стата — из чего он складывается: строки свойств словами игры; у стата с собственным свойством вещи —
         # его название и строки, которые уже внутри этого числа
         parts = {c['id']: c['parts'] for c in d['catalog']}
-        self.assertEqual(parts['life'], {'lines': ['# к максимуму здоровья'], 'keys': ['life'], 'void': ['Maximum Life is 1']})
+        self.assertEqual(parts['life'], {'lines': ['# к максимуму здоровья'], 'keys': ['life'], 'void': ['Максимум здоровья равен 1']})      # строка узла — как в игре
         self.assertEqual((parts['armour']['prop'], parts['armour']['local']), ('Броня', ['# к броне', '#% повышение брони']))
         self.assertEqual(parts['res_cold']['cap'], 75)
         # версии деревьев билда — выбор для этапа; у версии дерева героя — какой стат она обнуляет,
@@ -109,7 +115,7 @@ class ChoiceTest(unittest.TestCase):
         self.assertEqual(d['trees'], {
             'tree': [{'id': 'early', 'name': 'Кампания', 'nodes': 1, 'voids': []},
                      {'id': 'late', 'name': 'Карты', 'nodes': 1, 'voids': [
-                         {'id': 'life', 'name': 'Здоровье', 'node': 'Иммунитет к хаосу', 'line': 'Maximum Life is 1'}]}],
+                         {'id': 'life', 'name': 'Здоровье', 'node': 'Иммунитет к хаосу', 'line': 'Максимум здоровья равен 1'}]}],
             'atlas': [{'id': 'a1', 'name': 'Атлас', 'nodes': 0}], 'ascendancy': []})
 
 
@@ -150,7 +156,7 @@ class CheckTest(unittest.TestCase):
         stage = lambda **kw: dict({'id': 'a', 'name': 'Этап'}, **kw)     # noqa: E731
         one = lambda **kw: bad({'stages': [stage(**kw)]})[1]             # noqa: E731
         self.assertEqual(one(id='Плохой id'), ['этап: id — латинские буквы, цифры, дефис'])
-        self.assertEqual(one(name='  '), ['этап «a»: нужно название не длиннее 60 знаков'])
+        self.assertEqual(one(name='  '), ['этап «без названия»: нужно название не длиннее 60 знаков'])      # кода этапа автор не видел
         self.assertEqual(one(kind='dex_armour'), ['этап «Этап»: такой базы защиты в данных игры нет'])
         self.assertEqual(one(attrs=['life']), ['этап «Этап»: атрибуты — только те, что есть в игре'])
         self.assertEqual(one(tree='nope', atlas='late'),
@@ -251,8 +257,11 @@ class ServerTest(unittest.TestCase):
         self.build = root / 'build.json'
         self.build.write_bytes(BUILD.replace('\n', '\r\n').encode('utf-8'))
         (root / 'treestats.json').write_text(json.dumps(LINES), encoding='utf-8')
+        # и дерево — с узлами этого билда: узлов, которых в игре нет, программа в план не берёт (oldnodes.real)
+        (root / 'tree.json').write_text(json.dumps({'nodes': [['root', 0, 0, 5, 'Start'], ['n1', 0, 0, 1, 'Node'], ['ci', 0, 0, 3, 'Keystone']],
+                                                    'edges': [[0, 1], [1, 2]]}), encoding='utf-8')
         self.app = server.App(root / 'Client.txt', root / 'plan.json', root / 'runs', backup_dir=root / 'backup')
-        self.app.treestats_path = root / 'treestats.json'
+        self.app.treestats_path, self.app.tree_path = root / 'treestats.json', root / 'tree.json'
         with self.app.cond:
             self.app.load_plan()
             self.app.poll_log(initial=True)
@@ -470,7 +479,7 @@ class GoalCheckTest(unittest.TestCase):
         self.assertEqual(bad(id='Плохой id'), ['цель: id — латинские буквы, цифры, дефис'])
         self.assertEqual(bad(id='sceptre'), ['цель «sceptre»: такой id уже есть'])
         self.assertEqual(bad(id='hero-7'), ['цель «hero-7»: такой id уже есть у цели маршрута'])
-        self.assertEqual(bad(title='  '), ['цель «gold»: нужно название'])
+        self.assertEqual(bad(title='  '), ['цель «7000 золота»: нужно название'])                 # прежним названием, а не кодом
         self.assertEqual(bad(need='nowhere'), ['цель «7000 золота»: шага «nowhere» в маршруте нет'])
         self.assertEqual(bad(hero=0), ['цель «7000 золота»: поле hero — целое от 1 до 100'])
         self.assertEqual(bad(key='да'), ['цель «7000 золота»: пометка key — да или нет'])
@@ -501,9 +510,9 @@ class GoalCheckTest(unittest.TestCase):
         self.assertEqual(self.check(self.goals + [dict(new, id='gem4-bomb')])[1], [])
         # цель удалённого умения осталась без него
         self.assertEqual(self.check([g for g in self.goals if g['id'] != 'skill-bomb'])[1], [
-            'цель «Увеличенная область I (Magnified Area I)»: нет цели «skill-bomb» (for)',
+            'цель «Увеличенная область I (Magnified Area I)»: нет цели «Морозная бомба (Frost Bomb)» (for)',
             'цель «Увеличенная область I (Magnified Area I)»: камень поддержки и уровень камня живут при умении',
-            'цель «3»: нет цели «skill-bomb» (for)', 'цель «3»: камень поддержки и уровень камня живут при умении'])
+            'цель «3»: нет цели «Морозная бомба (Frost Bomb)» (for)', 'цель «3»: камень поддержки и уровень камня живут при умении'])
         # замечания к плану целиком (их считает программа) тоже отказ; при прочих замечаниях до них не доходит
         self.assertEqual(self.check(self.goals, verify=lambda sections: ['Цели «a» и «b» привязаны к одному узлу дерева']),
                          ({}, ['Цели «a» и «b» привязаны к одному узлу дерева']))

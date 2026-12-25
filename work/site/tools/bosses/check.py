@@ -13,29 +13,46 @@
      слов (кроме английского имени босса, помеченного lang="en", названий из файлов игры, какими их пишет клиент этого
      языка, и PoE2 Runbook, Path of Exile, тиров карт T1–T16); на неанглийских — английских слов
      раздела там, где у языка свои;
-  3. ссылки списка ведут на страницы, и у каждого босса со страницей есть строка-ссылка;
+  3. ссылки списка ведут на страницы, и у каждого босса со страницей есть карточка-ссылка, у босса без страницы — карточка
+     без ссылки;
   4. числа страницы равны расчёту: каждое число карточки (и все уровни в data-v) — под своей подписью (удар, крит, в
      центре, у края, один удар, серия, в секунду, за попадание, за удар серии, части) — из сохранённого расчёта,
-     посчитанное здесь заново (сопротивления 0% в кампании и 75% в конце игры, крит — бонус расчёта, серия — число
-     ударов), по правилам записи чисел языка;
+     посчитанное здесь заново (сопротивления 0% в кампании и 75% в конце игры, у боя с выбором уровня — 75% с уровня
+     первой карты; крит — бонус расчёта, серия — число ударов), по правилам записи чисел языка; значки типов урона у
+     чисел — по расчёту, больший первым; число строки на каждом уровне — самого больного из кусков удара, которые читаются
+     одинаково; вторая строка (куски другого вида) — только там, где она больнее первой; ни на одном уровне карточка не
+     прячет кусок, который герою страницы или герою с 75% сопротивления больше чем на десятую больнее показанного
+     (hides; те же типы урона, а число не больше показанного — не спрятан); карточки — по убыванию опасности, у карточки из двух строк — по той, что больнее (у пары боссов — у каждого
+     своих); у числа «в секунду» сказано, откуда уйти: защиты от него не спасают;
   5. страница без скрипта не пустая: карточки ударов с числами — в HTML, список боссов — в HTML;
-  6. каждый кусок умений босса с признаком урона — на странице (счёт расчёта, calc.py);
-  7. страница «Карты» (если есть maps-<версия>.json): у каждого босса карт расчёта — строка-ссылка; биомы строки —
-     биомы её карт в таблице игры (work/bestiary/biomes, если она есть в проекте); на странице биома — столько строк,
-     сколько карт этого биома; число под заголовком — число строк страницы; у страницы босса карт одна строка «Биомы»
-     — биомы его карт по таблице игры («нет» — у карт без биома, «нет на атласе» — без карты на атласе); ссылки карт
-     со страницы босса ведут на строки страницы «Карты», где этот босс есть;
-  8. картинки боссов (src/bosses/pics или --boss-pics): у босса с картинкой — она в рамке его страницы (у пары — обе),
-     в его строке списка и перед его именем в каждой строке «Карт» и страниц биомов; alt — имя (части) на языке
-     страницы; файл в сборке есть и нужного размера (360×360 — рамка, 112×112 — строки). У босса без картинки — рамка
-     «Кадра пока нет» без ссылки, пустая миниатюра, в строках «Карт» — пустая рамка на месте картинки (нет картинок
-     у раздела совсем — имя, как прежде);
-  9. страница босса — форма макета 3: строка «Версии» — другие страницы связки (src/bosses/clips/bundles.json) по
-     порядку, «Сопротивления» — сопротивления босса из расчёта («нет» — их нет); у каждого удара — карточка (с числом —
+  6. каждый кусок умений босса с признаком урона — на странице (счёт расчёта, calc.py), и каждый удар помощника, которого
+     ставит сцена боя (manual.json, scene), — на странице каждого своего босса;
+  7. карточки списка боссов и «Карт»: в каждой все места, по порядку и под своими подписями; типы урона — всех ударов босса,
+     сильнейший удар — то же число, что на карточке этого удара на странице босса, и того же цвета (у карты — по всем её
+     боссам); сопротивления, уровень, место и слова для поиска — по расчёту; «Герой» у заголовка раздела — тот, для кого
+     удары посчитаны. Страница «Карты» (если есть maps-<версия>.json): карточка у каждой карты, у каждого босса карт расчёта —
+     ссылка; биомы карточки (рисунок и слово) — биомы её карт в таблице игры (work/bestiary/biomes, если она есть в проекте;
+     биом замка — под именем обычного биома, `same` записи maps-<версия>.json), и каждый — ссылка на страницу своего биома,
+     в карточке и на странице босса; там он — рисунок с названием в подсказке, слово под рисунком — только в отборе; на
+     странице биома — те же карточки (сам он в них ведёт туда же, куда вся карточка), столько, сколько карт этого биома; отбор над картами — все биомы ссылками; число под заголовком — число карточек страницы; у
+     страницы босса карт одна строка «Биомы» — биомы его карт по таблице игры («нет» — у карт без биома, «нет на атласе» —
+     без карты на атласе); ссылки карт со страницы босса ведут на карточки страницы «Карты», где этот босс есть;
+  8. картинки боссов (src/bosses/pics или --boss-pics): у босса с картинкой — она в рамке его страницы (у пары — обе), в
+     рамке его карточки в списке и в рамке каждой его карты на «Картах» и страницах биомов, в строке «Версии»; alt — имя
+     (части) на языке страницы; файл в сборке есть и нужного размера (360×360 — рамки, 112×112 — «Версии»). У босса без
+     картинки — рамка «Кадра пока нет» без ссылки, в строке «Версии» — пустая рамка на месте картинки; у карты без босса —
+     слова об этом. Рисунки биомов — файл каждого на месте, 120×120;
+  9. страница босса — форма макета 3: строка «Версии» — все страницы этого босса (src/bosses/clips/bundles.json),
+     открытая — среди них с отметкой, порядок на всех один, одинаковых строк нет, место под строки имени у всех одно
+     (.boss-room — строки остальных версий); версия одна — ни строки, ни места; «Сопротивления» — сопротивления
+     босса из расчёта («нет» — их нет); у каждого удара — карточка (с числом —
      в «Ударах», без числа — в «Других приёмах»), в каждой карточке все места; рамки — только у связки с index.json при
      адресе роликов: у петли — <video> на каждую стойку с двумя источниками (AV1, потом H.264) по адресу набора, длина и
      попадания — из index.json; у удара без своего движения — кадр набора и пояснение; у страницы с рамками в политике —
-     источник роликов; без петель — ни рамки, ни источника.
+     источник роликов; без петель — ни рамки, ни источника;
+ 10. раздел полон (если таблицы игры этой версии есть: work/bestiary/gamedata/<версия> и work/dat/<версия>): каждый босс
+     списка calc.py есть в сохранённом расчёте, и каждый монстр с полосой здоровья босса и каждая зона с боссом из файлов
+     игры — либо в расчёте, либо названы в ручном слое с причиной (calc.unlisted).
 Выход: 0 — всё сходится; иначе перечень расхождений (не больше 40 на вид)."""
 import html as htmllib
 import json
@@ -77,6 +94,8 @@ def main(argv):
         lost = (b.get('pieces') or {}).get('unplaced') or []
         if lost:
             bad('6 pieces', '%s: pieces with a sign of damage on no page: %s' % (slug, ', '.join(lost)))
+    check_scene(project, sec, bad)
+    check_whole(project, sec, bad)
     en_words = sec.words['en']['words']
     # названия из файлов игры на языке страницы (имена боссов, зоны и карты, названия умений игрока): какими их пишет
     # клиент, такими они и стоят — у тайского клиента многие карты по-английски
@@ -97,6 +116,7 @@ def main(argv):
         game_names[code] = sorted((n for n in names if n), key=len, reverse=True)
     checked_numbers = 0
     for lang in langs:
+        told = {}                                           # {босс: что его карточка обязана повторить с его страницы}
         code = lang['code']
         base = out / lang['dir'] / 'bosses'
         expect = ['index.html'] + ['%s/index.html' % s for s, b in sec.bosses.items() if b['page']]
@@ -150,25 +170,12 @@ def main(argv):
             if rel.endswith('index.html') and '/' in rel and not rel.startswith(('clips', 'maps/', 'maps\\')):
                 slug = rel.split('/')[0]
                 cards = attack_cards(html)
-                if not any(nums for _key, nums in cards):
+                if not any(lines for _key, lines in cards):
                     bad('5 no script', '%s: %s — no attack cards with numbers in the HTML' % (code, rel))
                 checked_numbers += check_numbers(sec, code, slug, cards, bad)
+                told[slug] = worst_of(cards)
                 check_page(sec, code, slug, html, bad)
-        index = base / 'index.html'
-        if index.is_file():
-            html = index.read_text(encoding='utf-8')
-            links = set(re.findall(r'<a class="boss-row" href="([^"]+)/"', html))
-            for s, b in sec.bosses.items():
-                if b['page'] and s not in links:
-                    bad('3 links', '%s: the list has no link to %s' % (code, s))
-            for s in links:
-                if not (base / s / 'index.html').is_file():
-                    bad('3 links', '%s: the list links %s/ — no such page' % (code, s))
-            if len(re.findall(r'class="boss-row', html)) != len(sec.bosses):
-                bad('5 no script', '%s: the list has %d rows, %d bosses' % (code, len(re.findall(r'class="boss-row', html)),
-                                                                           len(sec.bosses)))
-        if sec.maps:
-            check_maps(project, sec, code, base, bad)
+        check_cards(project, sec, code, base, told, bad)
         check_pics(sec, code, base, out, bad)
     for kind in sorted(problems):
         print('%s: %d' % (kind, len(problems[kind])))
@@ -180,79 +187,323 @@ def main(argv):
     return 1 if problems else 0
 
 
-def check_maps(project, sec, code, base, bad):
-    """7. Страница «Карты» и две строки биомов на страницах боссов карт — против таблицы игры."""
+def check_scene(project, sec, bad):
+    """6. Удар помощника, которого ставит сцена боя, есть у каждого босса своей записи. Нет — таблицы новой версии его не знают
+    (calc.py пишет LOST): посмотреть бой заново, а не остаться без удара молча."""
+    manual = json.loads((project / 'work' / 'site' / 'src' / 'bosses' / 'manual.json').read_text(encoding='utf-8'))
+    of = {mid: (slug, b) for slug, b in sec.bosses.items() for mid in b['ids']}
+    for x in manual.get('scene') or ():
+        for mid in x['ids']:
+            slug, b = of.get(mid) or (mid, {'attacks': [], 'others': []})
+            for h in x['hits']:
+                if not any(a['name'] == h['name'] and set(h['pieces']) <= set(a.get('pieces') or ())
+                           for a in b['attacks'] + b['others']):
+                    bad('6 pieces', '%s: the hit %s of %s (manual.json, scene) is on no page — LOST in the output of calc.py' % (
+                        slug, h['name'], x['who']))
+
+
+def check_whole(project, sec, bad):
+    """10. Каждый босс файлов игры — в расчёте или назван в ручном слое с причиной. Нет таблиц версии — нечем проверять."""
+    if not (project / 'work' / 'bestiary' / 'gamedata' / sec.version).is_dir() or \
+            not (project / 'work' / 'dat' / sec.version / 'SOURCE.txt').is_file():
+        print('10 whole: no game tables of %s in the project — not checked' % sec.version)
+        return
+    import calc
+    T = calc.Tables(sec.version, project, marks=False)
+    manual = json.loads((project / 'work' / 'site' / 'src' / 'bosses' / 'manual.json').read_text(encoding='utf-8'))
+    rows = calc.boss_list(T, manual, sec.head['langs'], project)
+    have = {(b['key'], tuple(b['ids'])) for b in sec.bosses.values()}
+    want = {(r['key'], tuple(r['ids'])): r for r in rows}
+    for k in sorted(set(want) - have):
+        bad('10 whole', '%s — the list has this boss, the saved calculation has not: run calc.py' % k[0])
+    for k in sorted(have - set(want)):
+        bad('10 whole', '%s — the saved calculation has this boss, the list has not: run calc.py' % k[0])
+    bars, zones = calc.unlisted(T, rows, manual)
+    for mid in bars:
+        bad('10 whole', '%s — a monster with a boss life bar, neither in the section nor explained (manual.json, left)' % mid)
+    for zone, ids in zones:
+        bad('10 whole', '%s — the zone names a boss, neither in the section nor explained (manual.json, zones): %s' % (
+            zone, ', '.join(ids)))
+    print('10 whole: %d bosses of the list, %d boss life bars and %d zones not explained' % (len(rows), len(bars), len(zones)))
+
+
+def boss_cards(html):
+    """Карточки боссов и карт страницы по порядку: [{href — куда ведёт вся карточка, cls, at — атрибуты, order — места по
+    порядку, pic, id, where, st, bios — HTML мест, cells — ячейки «значение — подпись»: [(классы, HTML значения, подпись)],
+    note — слово вместо чисел}]."""
+    out = []
+    for _tag, cls, at, inner in re.findall(r'^<(a|div) class="(bc(?: [^"]*)?)"([^>]*)>(.*)</\1>$', html, re.M):
+        at = {k: htmllib.unescape(v) for k, v in re.findall(r' ([\w-]+)="([^"]*)"', at)}
+        cut = list(re.finditer(r'<span class="bc-(pic|id|where|st|bios)[ "]', inner))
+        card = {'href': at.get('href'), 'cls': cls.split(), 'at': at, 'order': [m.group(1) for m in cut]}
+        card.update((m.group(1), inner[m.start():n.start() if n else None]) for m, n in zip(cut, cut[1:] + [None]))
+        st = card.get('st') or ''
+        card['cells'] = [(v.split(), h, htmllib.unescape(k)) for v, h, k in re.findall(
+            r'<(?:span|a) class="bc-c"[^>]*><span class="bc-v([^"]*)">(.*?)</span><span class="hc-k">([^<]*)</span></(?:span|a)>', st)]
+        note = re.search(r'<span class="bc-note">([^<]*)</span>', st)
+        card['note'] = note and htmllib.unescape(note.group(1))
+        out.append(card)
+    return out
+
+
+def worst_of(cards):
+    """Что карточка босса обязана повторить с его страницы (attack_cards): (типы урона всех ударов, сильнейший удар, значки
+    строк, где стоит это число). Удар — наибольшее из первых чисел строк; урон в секунду — только если удара нет ни одного."""
+    kinds, hit, rest = set(), [], []
+    for _key, lines in cards:
+        for icons, nums in lines:
+            if nums:
+                kinds |= set(icons)
+                n = int(re.sub(r'\D', '', re.search(r'>([^<]+)</b>', nums[0][1]).group(1)))
+                (rest if nums[0][0] == 'r_sec' else hit).append((n, frozenset(icons)))
+    top = max((n for n, _ in hit or rest), default=0)
+    return kinds, top, {k for n, k in hit or rest if n == top}
+
+
+def check_cards(project, sec, code, base, told, bad):
+    """3, 5, 7. Карточки списка боссов и страниц «Карты» — против страниц боссов, расчёта и таблицы биомов игры. told —
+    {адрес: worst_of(карточки ударов его страницы)}."""
+    text = lambda h: re.sub(r'\s+', ' ', htmllib.unescape(TAG.sub('', h or ''))).strip()
+    hero = lambda res: text('%s · %s' % (sec.w(code, 'cond_armour'), sec.w(code, 'cond_res', n=res)))
+    heroes = lambda part: [text(h) for h in re.findall(r'<div class="hero-line"><span class="ls-label">%s</span><span class="hero-v">'
+                                                      r'(.*?)</span></div>' % re.escape(htmllib.escape(sec.w(code, 'hero'))), part)]
+
+    def blows(where, card, slugs):
+        """Два первых места чисел: чем бьют боссы карточки и их сильнейший удар — то же, что на их страницах."""
+        have = [told[s] for s in slugs if s in told]
+        cells = card['cells'][:2]
+        if not have:
+            if card['note'] != sec.w(code, 'nopage') or any(k == sec.caption(code, 'c_top') for _, _, k in card['cells']):
+                bad('7 cards', '%s: %s — no page, and the card says «%s»' % (code, where, card['note']))
+            return
+        kinds, top = set().union(*(x[0] for x in have)), max(x[1] for x in have)
+        looks = set().union(*(x[2] for x in have if x[1] == top))
+        if [k for _, _, k in cells] != [sec.caption(code, 'c_damage'), sec.caption(code, 'c_top')]:
+            bad('7 cards', '%s: %s — the places of the numbers are %s' % (code, where, [k for _, _, k in cells]))
+            return
+        icons = re.findall(r'<span class="hc-ty t-(\w+)"', cells[0][1])
+        if icons != [t for t in P.TYPES if t in kinds]:
+            bad('7 cards', '%s: %s — the damage of the card is %s, of the page %s' % (code, where, icons, sorted(kinds)))
+        n = re.fullmatch(r'<b class="num">([^<]+)</b>', cells[1][1])
+        if not n or n.group(1) != P.fmt_int(top, code):
+            bad('7 cards', '%s: %s — the strongest hit of the card is «%s», of the page %s' % (code, where, text(cells[1][1]), P.fmt_int(top, code)))
+        # один тип урона — число его цвета
+        tone = [c[2:] for c in cells[1][0] if c.startswith('t-')]
+        if (frozenset(tone) if tone else None) not in {k if len(k) == 1 else None for k in looks}:
+            bad('7 cards', '%s: %s — the number is coloured %s, the hit is of %s' % (code, where, tone, [sorted(k) for k in looks]))
+        glow = [c[3:] for c in card['cls'] if c.startswith('el-')]
+        if len(glow) != 1 or glow[0] not in kinds | {'physical'}:
+            bad('7 cards', '%s: %s — the light of the frame is %s, the damage %s' % (code, where, glow, sorted(kinds)))
+
+    def names(where, card, name, en):
+        got = (re.findall(r'<span class="bc-name">([^<]*)</span>', card['id']), re.findall(r'<span class="bc-en" lang="en">([^<]*)</span>', card['id']))
+        want = ([name], [en] if en else [])
+        if tuple([htmllib.unescape(x) for x in g] for g in got) != want:
+            bad('7 cards', '%s: %s — the names of the card %s, expected %s' % (code, where, got, want))
+
+    # список боссов: карточка на каждого, у босса со страницей — ссылка
+    index = base / 'index.html'
+    if index.is_file():
+        html = index.read_text(encoding='utf-8')
+        cards = boss_cards(html)
+        by_slug = {}
+        for c in cards:
+            slug = c['href'].strip('/') if c['href'] else next((s for s, b in sec.bosses.items() if not b['page'] and s not in by_slug
+                                                                and sec.boss_name(code, b) == c['at'].get('data-name')), None)
+            if slug not in sec.bosses:
+                bad('3 links', '%s: list — a card «%s» of no boss' % (code, c['at'].get('data-name')))
+                continue
+            by_slug[slug] = c
+            if c['href'] and not (base / slug / 'index.html').is_file():
+                bad('3 links', '%s: the list links %s/ — no such page' % (code, slug))
+        for s, b in sec.bosses.items():
+            if s not in by_slug or bool(by_slug[s]['href']) != bool(b['page']):
+                bad('3 links', '%s: the list has no %s %s' % (code, 'link to' if b['page'] else 'card without a link of', s))
+        if len(cards) != len(sec.bosses):
+            bad('5 no script', '%s: the list has %d cards, %d bosses' % (code, len(cards), len(sec.bosses)))
+        for slug, c in by_slug.items():
+            b, where = sec.bosses[slug], 'list — ' + slug
+            if c['order'] != ['pic', 'id', 'where', 'st']:
+                bad('7 cards', '%s: %s — the places of the card are %s' % (code, where, c['order']))
+                continue
+            name, en = sec.boss_name(code, b), sec.boss_name('en', b)
+            names(where, c, name, en if code != 'en' else '')
+            places = list(dict.fromkeys(p['name'][code] for p in b['places']))
+            want = [sec.w(code, 'list_sep').join(places)] if b['section'] == 'maps' else places
+            if [text(x) for x in re.findall(r'<span class="bc-line">(.*?</span>)</span>', c['where'])] != want:
+                bad('7 cards', '%s: %s — «%s», the places are %s' % (code, where, text(c['where']), want))
+            if [c['at'].get(k) for k in ('data-name', 'data-en', 'data-place')] != [name, en, ' '.join(places)]:
+                bad('7 cards', '%s: %s — the search words are %s' % (code, where, c['at']))
+            blows(where, c, [slug])
+            r = b.get('resist') or {}
+            res = [(e, text(sec.w(code, 'pct', n=('−' if r[e] < 0 else '') + P.fmt_int(abs(r[e]), code))))
+                   for e in ('fire', 'cold', 'lightning', 'chaos') if r.get(e)]
+            of = b['levels'].get('tiers') if b['levels']['kind'] == 'tier' else b['levels']['list']
+            ends = [('T%d' if b['levels']['kind'] == 'tier' else '%d') % x for x in (min(of), max(of))]
+            low = [(k, h) for _, h, k in c['cells'][-2:]]
+            if [k for k, _ in low] != [sec.caption(code, 'resist_h'), sec.caption(code, 'level')]:
+                bad('7 cards', '%s: %s — the last places are %s' % (code, where, [k for k, _ in low]))
+                continue
+            got = [(e, text(h)) for e, h in re.findall(
+                r'<span class="res-chip t-(\w+)"[^>]*><svg.*?</svg><span class="vh">[^<]*</span>([^<]*)</span>', low[0][1])] or text(low[0][1])
+            if got != (res or sec.w(code, 'res_none')):
+                bad('7 cards', '%s: %s — resistances %s, the calculation %s' % (code, where, got, res))
+            if text(low[1][1]) != '–'.join(dict.fromkeys(ends)):
+                bad('7 cards', '%s: %s — level «%s», the calculation %s' % (code, where, text(low[1][1]), ends))
+            if c['at'].get('data-res') != str(res_of(b, sec.variants(code, slug, b)[-1][0])):
+                bad('7 cards', '%s: %s — found for a hero with %s%%, its numbers are not' % (code, where, c['at'].get('data-res')))
+        # «Герой» у заголовка раздела — тот, для кого посчитаны удары его карточек; у найденных — по группе
+        for sid, part in re.findall(r'<section class="boss-sec" id="([^"]+)">(.*?)</section>', html, re.S):
+            want = {hero(int(c['at']['data-res'])) for c in boss_cards(part)}
+            if set(heroes(part)) != want or len(want) > 1:
+                bad('7 cards', '%s: list — %s is counted for %s, the line says %s' % (code, sid, sorted(want), heroes(part)))
+        for res, part in re.findall(r'<div class="found-sec" data-res="(\d+)" hidden>(.*?)<div class="bc-grid"></div></div>', html):
+            if heroes(part) != [hero(int(res))]:
+                bad('7 cards', '%s: list — found for %s%%, the line says %s' % (code, res, heroes(part)))
+        lost = {str(c['at'].get('data-res')) for c in cards} - set(re.findall(r'<div class="found-sec" data-res="(\d+)" hidden>', html))
+        if lost:
+            bad('7 cards', '%s: list — no place for the bosses found for %s%%' % (code, sorted(lost)))
+    if sec.maps:
+        check_maps(project, sec, code, base, blows, names, bad)
+
+
+def check_maps(project, sec, code, base, blows, names, bad):
+    """7. Страница «Карты», страницы биомов и строка «Биомы» на страницах боссов карт — против таблицы игры."""
     table = None
     src = project / 'work' / 'bestiary' / 'biomes' / ('maps-biomes-%s.json' % sec.version)
     if src.is_file():
-        table = json.loads(src.read_text(encoding='utf-8'))['maps']
-    by_name = {bm['name'][code]: bm['id'] for bm in sec.maps['biomes']}
-    sep = sec.w(code, 'list_sep')
+        castles = sec.maps.get('same') or {}
+        table = {z: sorted({castles.get(b, b) for b in ids})
+                 for z, ids in json.loads(src.read_text(encoding='utf-8'))['maps'].items()}
+    ids_of = {(bm['slug'], bm['name'][code]): bm['id'] for bm in sec.maps['biomes']}
+    # биомы ссылками на свои страницы — со страницы на два шага ниже списка боссов (…/maps/, …/<босс>/)
+    ways = lambda ids: [(bm['id'], '../maps/%s/' % bm['slug']) for i in ids for bm in sec.maps['biomes'] if bm['id'] == i]
     rows_of = {r['slug']: r for r in sec.maps['maps']}
 
-    def page_rows(path):
+    def tiles(part):
+        """Отбор: биомы рисунком и словом — [(id биома по паре «рисунок — слово», адрес ссылки)]."""
+        return [(ids_of.get((pic, htmllib.unescape(word)), '%s — «%s»' % (pic, word)), href) for href, pic, word in re.findall(
+            r'<a class="bio" href="([^"]*)"[^>]*><img src="[^"]*assets/boss/biome/([\w-]+)\.webp"[^>]*><span>([^<]*)</span></a>', part)]
+
+    def icons(part):
+        """Биомы карточки и страницы босса — [(id биома по рисунку и названию, адрес ссылки)]. Название — в подсказке и в alt (имя
+        ссылки для программы чтения с экрана), одно и то же; слово под рисунком — тоже в списке: его там быть не должно."""
+        out = [(ids_of.get((pic, htmllib.unescape(tip)), '%s — «%s»' % (pic, tip)) if tip == alt else 'title «%s», alt «%s»' % (tip, alt), href)
+               for _, href, tip, pic, alt in re.findall(
+                   r'<(a|span) class="bio(?: own)?"(?: href="([^"]*)")?(?: tabindex="-1")? title="([^"]*)">'
+                   r'<img src="[^"]*assets/boss/biome/([\w-]+)\.webp"[^>]* alt="([^"]*)"[^>]*></\1>', part)]
+        word = htmllib.unescape(TAG.sub('', part)).strip()
+        return out + [('«%s»' % word, None)] if out and word else out
+
+    def page_cards(path):
         html = path.read_text(encoding='utf-8')
-        out = {}
-        for rid, cells in re.findall(r'<tr id="([^"]+)"[^>]*>(.*?)</tr>', html, re.S):
-            bio = re.search(r'<td class="c-bio">(.*?)</td>', cells, re.S).group(1)
-            links = re.findall(r'<a class="map-boss(?: pic)?" href="([^"]+)"', cells)
-            out[rid] = (bio, links)
-        # число под заголовком — число строк страницы (по правилам записи чисел языка)
+        out = {c['at'].get('id'): c for c in boss_cards(html)}
+        # число под заголовком — число карточек страницы (по правилам записи чисел языка)
         total = re.search(r'<p class="boss-meta" id="count"[^>]*data-total="([^"]*)"', html)
         if not total or not re.search(r'(^|\D)%s(\D|$)' % re.escape(P.fmt_int(len(out), code)), htmllib.unescape(total.group(1))):
-            bad('7 maps', '%s: %s — the count line «%s» does not say %d rows' % (
+            bad('7 maps', '%s: %s — the count line «%s» does not say %d cards' % (
                 code, path.relative_to(base), total and htmllib.unescape(total.group(1)), len(out)))
+        # отбор: «Все» и каждый биом — рисунком и ссылкой; открытая страница — среди них с отметкой
+        nav = re.search(r'<nav class="biome-switch"[^>]*>(.*?)</nav>', html, re.S)
+        got = tiles(nav.group(1) if nav else '')
+        if [i for i, _ in got[1:]] != [bm['id'] for bm in sec.maps['biomes']] or nav.group(1).count(' aria-current="page"') != 1 \
+                or any(not (path.parent / h / 'index.html').is_file() for _, h in got):
+            bad('7 maps', '%s: %s — the choice of a biome is %s' % (code, path.relative_to(base), got))
         return html, out
 
     page = base / 'maps' / 'index.html'
     if not page.is_file():
         return
-    html, rows = page_rows(page)
+    html, cards = page_cards(page)
+    if sorted(cards) != sorted(rows_of):
+        bad('7 maps', '%s: maps — cards without data %s, data without a card %s' % (
+            code, sorted(set(cards) - set(rows_of)), sorted(set(rows_of) - set(cards))))
     linked = set()
-    for rid, (bio, links) in rows.items():
-        r = rows_of.get(rid)
+    for rid, c in cards.items():
+        r, where = rows_of.get(rid), 'maps — %s' % rid
         if not r:
-            bad('7 maps', '%s: maps — a row «%s» the data does not have' % (code, rid))
             continue
-        for href in links:
-            slug = href.strip('/').split('/')[-1]
-            linked.add(slug)
-            if not (base / slug / 'index.html').is_file():
-                bad('7 maps', '%s: maps — %s links %s, no such page' % (code, rid, href))
+        if c['order'] != ['pic', 'id', 'where', 'st', 'bios']:
+            bad('7 maps', '%s: %s — the places of the card are %s' % (code, where, c['order']))
+            continue
+        names(where, c, r['name'][code], r['name']['en'] if r['name']['en'] != r['name'][code] else '')
+        who = [x['slug'] for x in r['bosses'] if 'slug' in x]
+        # босс один — ссылка с его имени на всю карточку (.all) и та же у значков урона; боссов больше — каждое имя и каждая фигура
+        alone = len(who) == len(r['bosses']) == 1
+        found = re.findall(r'<a class="bc-boss( all)?" href="([^"]+)"', c['where'])
+        links = [h for _, h in found]
+        if [h.strip('/').split('/')[-1] for h in links] != who or c['href'] or any(bool(a) != alone for a, _ in found) \
+                or re.findall(r'<a class="bc-c" href="([^"]+)"', c['st']) != (links if alone else []):
+            bad('7 maps', '%s: %s — links %s, the bosses are %s' % (code, where, found, who))
+        for h in links + re.findall(r'<a href="([^"]+)"', c['pic']):
+            linked.add(h.strip('/').split('/')[-1])
+            if not (page.parent / h / 'index.html').is_file():
+                bad('7 maps', '%s: %s links %s, no such page' % (code, where, h))
+        shown = [htmllib.unescape(TAG.sub('', x)) for x in re.findall(r'<span class="bc-line"><svg.*?</svg><span>(.*?)</span></span>', c['where'])]
+        want = [sec.boss_name(code, sec.bosses[x['slug']]) if x.get('slug') in sec.bosses else x['name'][code] for x in r['bosses']]
+        if shown != want:
+            bad('7 maps', '%s: %s — the bosses of the card %s, the data %s' % (code, where, shown, want))
+        if who or r['bosses']:
+            blows(where, c, who)
+        if (sec.maps['unique'][code] in TAG.sub('', c['pic'])) != (r['kind'] == 'unique'):
+            bad('7 maps', '%s: %s — the mark of a unique map is wrong' % (code, where))
+        shown = icons(c['bios'])
         if r['kind'] == 'offatlas' or not r['biomes']:
+            word = sec.w(code, 'bio_offatlas' if r['kind'] == 'offatlas' else 'nobiome')
+            if shown or htmllib.unescape(TAG.sub('', c['bios'])) != word:
+                bad('7 maps', '%s: %s — «%s» in place of the biomes, expected «%s»' % (code, where, TAG.sub('', c['bios']), word))
             continue
-        shown = [by_name.get(n.strip().replace('\u00a0', ' ')) for n in htmllib.unescape(bio).split(sep)]
-        if shown != r['biomes']:
-            bad('7 maps', '%s: maps — %s shows biomes %s, the data %s' % (code, rid, shown, r['biomes']))
+        if shown != ways(r['biomes']):
+            bad('7 maps', '%s: %s shows biomes %s, the data %s' % (code, where, shown, ways(r['biomes'])))
         if table is not None:
-            want = [b for b in r['biomes']]
             have = set()
-            for c in r['codes']:
-                have |= set(table.get(c, []))
-            if set(want) != have:
-                bad('7 maps', '%s: maps — %s biomes %s, the game table %s' % (code, rid, want, sorted(have)))
+            for z in r['codes']:
+                have |= set(table.get(z, []))
+            if set(r['biomes']) != have:
+                bad('7 maps', '%s: %s biomes %s, the game table %s' % (code, where, r['biomes'], sorted(have)))
     for slug, b in sec.bosses.items():
         if b['section'] == 'maps' and b.get('page', True) and slug not in linked:   # без страницы — имя без ссылки
-            bad('7 maps', '%s: maps — no row links the map boss %s' % (code, slug))
+            bad('7 maps', '%s: maps — no card links the map boss %s' % (code, slug))
+
+    def same_card(c, bm=None):
+        """Карточка без того, чем страница биома законно отличается от «Карт»: глубина адресов, а bm — биом открытой страницы:
+        его рисунок ведёт туда же, куда вся карточка (боссов у карты несколько или нет — никуда)."""
+        flat = {k: re.sub(r'(href|src)="(?:\.\./)+', r'\1="', v) for k, v in c.items() if isinstance(v, str)}
+        if bm:
+            boss = re.search(r'<a class="bc-boss all" (href="[^"]+")', flat.get('where') or '')
+            flat['bios'] = re.sub(r'<a class="bio" href="maps/%s/" tabindex="-1"( title="[^"]*">.*?)</a>' % re.escape(bm['slug']),
+                                  r'<a class="bio own" %s tabindex="-1"\1</a>' % boss.group(1) if boss else r'<span class="bio own"\1</span>',
+                                  flat.get('bios') or '')
+        return flat
+
     for bm in sec.maps['biomes']:
         path = base / 'maps' / bm['slug'] / 'index.html'
         if not path.is_file():
             continue
-        _, brows = page_rows(path)
+        _, brows = page_cards(path)
         want = sum(1 for r in sec.maps['maps'] if bm['id'] in r['biomes'])
         if table is not None:
-            # карты биома в таблице игры среди карт страницы. Зоны одной строки — одна карта: башни (у каждой зоны свой
+            # карты биома в таблице игры среди карт страницы. Зоны одной карточки — одна карта: башни (у каждой зоны свой
             # биом) и пары зон, которые клиент назвал одинаково на всех языках (1.0.1: «Lofty Summit», «Sandspit»,
-            # «Riverhold»), — maps.py складывает их в одну строку
+            # «Riverhold»), — maps.py складывает их в одну
             in_table = sum(1 for r in sec.maps['maps'] if r['kind'] != 'offatlas'
                            and any(bm['id'] in table.get(c, []) for c in r['codes']))
             if in_table != want:
-                bad('7 maps', '%s: biome %s — %d rows in the data, %d maps in the game table' % (code, bm['id'], want, in_table))
+                bad('7 maps', '%s: biome %s — %d maps in the data, %d in the game table' % (code, bm['id'], want, in_table))
         if len(brows) != want:
-            bad('7 maps', '%s: biome %s — %d rows on the page, %d maps' % (code, bm['id'], len(brows), want))
-        for rid in brows:
+            bad('7 maps', '%s: biome %s — %d cards on the page, %d maps' % (code, bm['id'], len(brows), want))
+        for rid, c in brows.items():
             if rid not in rows_of or bm['id'] not in rows_of[rid]['biomes']:
-                bad('7 maps', '%s: biome %s — row %s is not of this biome' % (code, bm['id'], rid))
+                bad('7 maps', '%s: biome %s — card %s is not of this biome' % (code, bm['id'], rid))
+            elif rid in cards and same_card(c) != same_card(cards[rid], bm):
+                bad('7 maps', '%s: biome %s — card %s is not the one of the page «Карты»' % (code, bm['id'], rid))
+    # список боссов ведёт на страницу каждого биома
+    index = base / 'index.html'
+    if index.is_file():
+        nav = re.search(r'<nav class="biome-switch"[^>]*>(.*?)</nav>', index.read_text(encoding='utf-8'), re.S)
+        got = tiles(nav.group(1) if nav else '')
+        if got != [(bm['id'], 'maps/%s/' % bm['slug']) for bm in sec.maps['biomes']]:
+            bad('7 maps', '%s: list — the links to the biomes are %s' % (code, got))
     # страницы боссов карт: строка «Биомы» и ссылки карт
     label_bio = sec.w(code, 'r_biomes')
     for slug, b in sec.bosses.items():
@@ -271,18 +522,16 @@ def check_maps(project, sec, code, base, bad):
             bad('7 maps', '%s: %s — no row «%s»' % (code, slug, label_bio))
             continue
         # среди сведений шапки («Версии», «Биомы», «Сопротивления» — пункт 9) строка «Биомы» одна
-        got = [(htmllib.unescape(k), htmllib.unescape(v)) for k, v in
-               re.findall(r'<dt class="k">([^<]*)</dt><dd class="v">(.*?)</dd>', dl.group(1))]
+        got = [(htmllib.unescape(k), v) for k, v in re.findall(r'<dt class="k">([^<]*)</dt><dd class="v">(.*?)</dd>', dl.group(1))]
         bio = [v for k, v in got if k == label_bio]
-        if len(bio) != 1 or '<' in bio[0]:
+        if len(bio) != 1:
             bad('7 maps', '%s: %s — rows %s, one row «%s» expected' % (code, slug, [k for k, _ in got], label_bio))
             continue
-        value = bio[0]
         ids, located = sec.boss_biomes(slug)
         if ids:
-            yes = [by_name.get(n.strip().replace('\u00a0', ' ')) for n in value.split(sep)]
-            if yes != ids:
-                bad('7 maps', '%s: %s — «%s» %s, the data %s' % (code, slug, label_bio, yes, ids))
+            yes = [i for i, _ in icons(bio[0])]
+            if icons(bio[0]) != ways(ids):
+                bad('7 maps', '%s: %s — «%s» %s, the data %s' % (code, slug, label_bio, icons(bio[0]), ways(ids)))
             if table is not None:
                 # биомы карт босса на атласе — прямо из таблицы игры
                 have = set()
@@ -292,47 +541,59 @@ def check_maps(project, sec, code, base, bad):
                             have |= set(table.get(c, []))
                 if set(yes) != have:
                     bad('7 maps', '%s: %s — «%s» %s, the game table %s' % (code, slug, label_bio, yes, sorted(have)))
-        elif value != sec.w(code, 'bio_none' if located else 'bio_offatlas'):
+        elif htmllib.unescape(bio[0]) != sec.w(code, 'bio_none' if located else 'bio_offatlas'):
             bad('7 maps', '%s: %s — «%s» «%s», expected «%s»' % (
-                code, slug, label_bio, value, sec.w(code, 'bio_none' if located else 'bio_offatlas')))
+                code, slug, label_bio, bio[0], sec.w(code, 'bio_none' if located else 'bio_offatlas')))
         meta = re.search(r'<p class="boss-meta">(.*?)</p>', html, re.S).group(1)
         for anchor in re.findall(r'href="\.\./maps/#([^"]+)"', meta):
-            if anchor not in rows:
-                bad('7 maps', '%s: %s — a map link to #%s, no such row' % (code, slug, anchor))
+            if anchor not in cards:
+                bad('7 maps', '%s: %s — a map link to #%s, no such card' % (code, slug, anchor))
             elif not any(x.get('slug') == slug for x in rows_of[anchor]['bosses']):
-                bad('7 maps', '%s: %s — the map link #%s leads to a row without this boss' % (code, slug, anchor))
+                bad('7 maps', '%s: %s — the map link #%s leads to a card without this boss' % (code, slug, anchor))
 
 
 PIC_SIZES = {}
 
 
 def check_pics(sec, code, base, out, bad):
-    """8. Картинки боссов: где у босса картинка есть — она на всех трёх местах, где нет — прежние пустые места."""
+    """8. Картинки боссов: где у босса картинка есть — она на всех своих местах, где нет — слово или пустая рамка. Рисунки
+    биомов: файл каждого на месте."""
     def imgs(fragment):
         return re.findall(r'<img class="([^"]+)" src="([^"]+)" width="(\d+)" height="(\d+)" alt="([^"]*)"', fragment)
 
-    def same(where, slug, found, size, folder):
-        """Найденные <img> — ровно картинки босса: файлы, их размер, alt — имя части на языке страницы."""
-        b = sec.bosses[slug]
-        names = sec.pics_of(slug, size)
-        want = [('%s/%s.webp' % (size, n), p[code]) for n, p in zip(names, b['name']['parts'])]
+    def size_of(where, src, side, folder):
+        f = (folder / src).resolve()
+        if not f.is_file():
+            bad('8 pictures', '%s: %s — no file %s' % (code, where, src))
+            return
+        if f not in PIC_SIZES:
+            from PIL import Image
+            with Image.open(f) as im:
+                PIC_SIZES[f] = im.size
+        if PIC_SIZES[f] != (side, side):
+            bad('8 pictures', '%s: %s — %s is %s, %d×%d expected' % (code, where, src, PIC_SIZES[f], side, side))
+
+    def same(where, slugs, found, size, folder):
+        """Найденные <img> — ровно картинки этих боссов: файлы, их размер, alt — имя части на языке страницы."""
+        want = [('%s/%s.webp' % (size, n), p[code]) for s in slugs for n, p in zip(sec.pics_of(s, size), sec.bosses[s]['name']['parts'])]
         got = [(re.sub(r'^.*assets/boss/', '', src), htmllib.unescape(alt)) for _, src, _, _, alt in found]
         if got != want:
-            bad('8 pictures', '%s: %s — %s: %s, expected %s' % (code, where, slug, got, want))
+            bad('8 pictures', '%s: %s — %s, expected %s' % (code, where, got, want))
             return
         for _, src, _, _, _ in found:
-            f = (folder / src).resolve()
-            if not f.is_file():
-                bad('8 pictures', '%s: %s — %s: no file %s' % (code, where, slug, src))
-                continue
-            if f not in PIC_SIZES:
-                from PIL import Image
-                with Image.open(f) as im:
-                    PIC_SIZES[f] = im.size
-            if PIC_SIZES[f] != (int(size), int(size)):
-                bad('8 pictures', '%s: %s — %s: %s is %s, %s×%s expected' % (code, where, slug, src, PIC_SIZES[f], size, size))
+            size_of(where, src, int(size), folder)
 
-    # страница босса: рамка
+    def frame(where, card, slugs, folder, empty):
+        """Рамка карточки: картинки её боссов; фигур две или три — рамка это знает; ни одной — слово empty."""
+        cls = re.match(r'<span class="bc-pic([^"]*)"', card['pic']).group(1).strip()
+        same(where, slugs, imgs(card['pic']), '360', folder)
+        n = sum(len(sec.pics_of(s, '360')) for s in slugs)
+        if cls != {0: 'none', 1: '', 2: 'two'}.get(n, 'three'):
+            bad('8 pictures', '%s: %s — %d figures in a frame «%s»' % (code, where, n, cls))
+        if not n and htmllib.unescape(TAG.sub('', re.sub(r'<span class="bc-tag">.*?</span>', '', card['pic']))) != empty:
+            bad('8 pictures', '%s: %s — an empty frame does not say «%s»: %s' % (code, where, empty, card['pic']))
+
+    # страница босса: рамка и строка «Версии»
     for slug, b in sec.bosses.items():
         path = base / slug / 'index.html'
         if not b['page'] or not path.is_file():
@@ -345,63 +606,79 @@ def check_pics(sec, code, base, out, bad):
         if sec.pics_of(slug, '360'):
             if not shot.group(1) or 'clip-none' in shot.group(2):
                 bad('8 pictures', '%s: %s — the frame has no picture' % (code, slug))
-            same('page', slug, imgs(shot.group(2)), '360', path.parent)
+            same('page ' + slug, [slug], imgs(shot.group(2)), '360', path.parent)
         elif shot.group(1) or 'class="clip-none"' not in shot.group(2) or '<a ' in shot.group(2):
             bad('8 pictures', '%s: %s — no picture, and the frame is not «%s» alone' % (code, slug, sec.w(code, 'shot_none')))
-    # список боссов: миниатюра каждой строки (строки боссов карт — в <template>)
+        for cls, href, inner in re.findall(r'<(?:a|span) class="map-boss([^"]*)"(?: href="\.\./([^/"]+)/")?[^>]*>(.*?</span>)</(?:a|span)>', html):
+            s = href or slug
+            if s not in sec.bosses:
+                continue                                      # ссылку без страницы проверяет пункт 9
+            if sec.pics_of(s):
+                same('versions of ' + slug, [s], imgs(inner), '112', path.parent)
+            elif sec.has_pics() != ('<span class="bp none"' in inner) or '<img' in inner or sec.has_pics() != (' pic' in cls):
+                bad('8 pictures', '%s: versions of %s — %s has no picture, and its place is not empty' % (code, slug, s))
+    # карточки списка боссов (карточки боссов карт — в <template>) и карт
     index = base / 'index.html'
     if index.is_file():
-        html = index.read_text(encoding='utf-8')
-        for row in re.findall(r'<(?:a|div) class="boss-row[^"]*"[^>]*>.*?</(?:a|div)>\n', html):
-            slug = re.search(r'href="([^"]+)/"', row)
-            name = htmllib.unescape(re.search(r'data-name="([^"]*)"', row).group(1))
-            slug = slug.group(1) if slug else next((s for s, b in sec.bosses.items()
-                                                    if not b['page'] and sec.boss_name(code, b) == name), None)
-            if slug not in sec.bosses:
-                bad('8 pictures', '%s: list — a row «%s» of no boss' % (code, name))
-                continue
-            thumb = re.search(r'<span class="boss-thumb( pic(?: two)?)?" aria-hidden="true">(.*?)</span>', row)
-            if not thumb:
-                bad('8 pictures', '%s: list — %s: no thumbnail' % (code, slug))
-            elif sec.pics_of(slug):
-                same('list', slug, imgs(thumb.group(2)), '112', index.parent)
-            elif thumb.group(1) or thumb.group(2):
-                bad('8 pictures', '%s: list — %s: no picture, the thumbnail is not empty' % (code, slug))
-    # «Карты» и страницы биомов: картинка перед именем каждого босса со страницей
+        for c in boss_cards(index.read_text(encoding='utf-8')):
+            slug = c['href'].strip('/') if c['href'] else next((s for s, b in sec.bosses.items() if not b['page'] and
+                                                                sec.boss_name(code, b) == c['at'].get('data-name')), None)
+            if slug in sec.bosses:                            # карточку не того босса называет пункт 3
+                frame('list — ' + slug, c, [slug], index.parent, sec.w(code, 'shot_none'))
     if not sec.maps:
         return
+    pageless = {sec.boss_name('en', b): s for s, b in sec.bosses.items() if not b['page']}
+    rows_of = {r['slug']: r for r in sec.maps['maps']}
     for path in [base / 'maps' / 'index.html'] + [base / 'maps' / bm['slug'] / 'index.html' for bm in sec.maps['biomes']]:
         if not path.is_file():
             continue
         html = path.read_text(encoding='utf-8')
         where = path.parent.relative_to(base).as_posix()
-        for cls, href, inner in re.findall(r'<a class="map-boss( pic)?" href="([^"]+)">(.*?)</a>', html):
-            slug = href.strip('/').split('/')[-1]
-            if slug not in sec.bosses:
-                continue                                      # ссылку без страницы проверяет пункт 7
-            if sec.pics_of(slug):
-                if not cls:
-                    bad('8 pictures', '%s: %s — %s: no picture before the name' % (code, where, slug))
-                same(where, slug, imgs(inner), '112', path.parent)
-                name = re.search(r'<span class="bp-name">([^<]*)</span>', inner)
-                if not name or htmllib.unescape(name.group(1)) != sec.boss_name(code, sec.bosses[slug]):
-                    bad('8 pictures', '%s: %s — %s: the name after the picture is not the boss name' % (code, where, slug))
-            elif '<img' in inner:
-                bad('8 pictures', '%s: %s — %s: a picture the boss has not' % (code, where, slug))
-            elif sec.has_pics() and (not cls or '<span class="bp none"' not in inner):
-                # у раздела есть картинки: у имени без картинки на её месте пустая рамка
-                bad('8 pictures', '%s: %s — %s: no empty frame in place of the picture' % (code, where, slug))
-            elif not sec.has_pics() and (cls or 'class="bp' in inner):
-                bad('8 pictures', '%s: %s — %s: a picture place, and the section has no pictures' % (code, where, slug))
+        for c in boss_cards(html):
+            r = rows_of.get(c['at'].get('id'))
+            if r:
+                who = [x.get('slug') or pageless.get(x['name']['en']) for x in r['bosses']]
+                frame('%s — %s' % (where, r['slug']), c, [s for s in who if s in sec.bosses], path.parent,
+                      sec.w(code, 'shot_none' if r['bosses'] else 'noboss'))
+        for src in sorted(set(re.findall(r'<img src="([^"]*assets/boss/biome/[^"]+)"', html))):
+            size_of(where, src, 120, path.parent)
 
 
 def attack_cards(html):
-    """[(ключ удара, [(ключ подписи, HTML числа)])] — карточки раздела «Удары» по порядку."""
+    """[(ключ удара, строки чисел)] — карточки раздела «Удары» по порядку; строка — ([тип урона по значкам], [(ключ подписи,
+    HTML числа)]): первая — значки под именем и числа, вторая (.hc-more), если есть, — свои значки и свои числа."""
     sec = re.search(r'<section class="blk atk-sec" id="all".*?</section>', html, re.S)
     out = []
     for key, card in re.findall(r'<article class="hc" id="atk-([^"]+)">(.*?)</article>', sec.group(0) if sec else '', re.S):
-        out.append((key, re.findall(r'<div class="hc-num[^"]*" data-k="([^"]+)"><span class="hc-v">(.*?)</span>', card)))
+        lines = [(re.findall(r'<span class="hc-ty t-(\w+)"', part),
+                  re.findall(r'<div class="hc-num[^"]*" data-k="([^"]+)"><span class="hc-v">(.*?)</span>', part))
+                 for part in card.split('<div class="hc-more">')]
+        out.append((key, lines if lines[0][1] else []))
     return out
+
+
+def pain(e, res, hits=1):
+    """Сколько снимает число e герою с сопротивлениями res ко всему, кроме физического: земля — за 3 с, луч — за 6
+    попаданий, серия — вся."""
+    n = {'dot': 3, 'beam': 6}.get(e['how']) or (1 if e.get('parts') or e.get('edge') else hits)
+    return n * sum(hi if t == 'physical' else hi * (100 - res) / 100.0 for t, (lo, hi) in e['types'].items())
+
+
+def face(e):
+    """Как кусок удара читается на карточке: чем бьёт и типы урона от большего."""
+    return e['how'], tuple(sorted(e['types'], key=lambda t: -e['types'][t][1]))
+
+
+def hides(held, others, hits):
+    """Кусок из others, который больнее герою, чем всё, что в held, больше чем на десятую — по весу (pain) или самим
+    числом; нет такого — None. held и others — [(кусок, сопротивления, серия ли)]."""
+    for weigh in (lambda p, res, own: pain(p, res, hits if own else 1),
+                  lambda p, res, own: pain(dict(p, how='hit'), res, hits if own else 1)):
+        most = max(weigh(*x) for x in held)
+        for x in others:
+            if weigh(*x) > 1.1 * most + 1e-6:
+                return x[0]
+    return None
 
 
 def expected(a, e, label, res, crit):
@@ -429,31 +706,78 @@ def expected(a, e, label, res, crit):
     return rows.get(label, top)
 
 
+def res_of(b, level):
+    """Сопротивления героя в числах страницы: верховные, карты и контент карт — 75%; бой, чей уровень выбирают ключом
+    или уровнем героя (range: испытания, храм), — 75% с уровня первой карты (65), ниже и в растущей зоне кампании — 0%."""
+    return 75 if b['section'] in ('pinnacle', 'maps', 'content') or (
+        b['levels']['kind'] == 'range' and int(level) >= 65) else 0
+
+
 def check_numbers(sec, code, slug, cards, bad):
-    """Каждое число карточек и все его уровни в data-v — против расчёта, посчитанного здесь заново."""
+    """Каждое число карточек и все его уровни в data-v — против расчёта, посчитанного здесь заново; значки типов урона;
+    вторая строка чисел — где она нужна; ни на одном уровне карточка не прячет кусок больнее того, что на ней; порядок
+    карточек."""
     b = sec.bosses[slug]
-    res = 75 if b['section'] in ('pinnacle', 'maps') else 0
     crit = 1 + sec.head.get('critBonus', 30) / 100.0
     levels = [str(v[0]) for v in sec.variants(code, slug, b)]
     attacks = {a['key']: a for a in b['attacks']}
+    pair, before = len(sec.whos(b)) > 1, {}
     n = 0
-    for key, nums in cards:
+    for key, lines in cards:
         a = attacks.get(key)
         if not a:
             bad('4 numbers', '%s: %s — a card «%s» the calculation does not have' % (code, slug, key))
             continue
-        for label, cell in nums:
-            shown = re.search(r'<b class="num"(?: data-v="([^"]+)")?>([^<]+)</b>', cell)
-            values = shown.group(1).split('|') if shown.group(1) else [shown.group(2)] * len(levels)
-            for L, got in zip(levels, values):
-                want = expected(a, a['levels'][L], label, res, crit)
-                if got != P.fmt_int(want, code):
-                    bad('4 numbers', '%s: %s %s «%s» level %s — page %s, calculation %s' % (
-                        code, slug, key, label, L, got, P.fmt_int(want, code)))
-                n += 1
-            if shown.group(2) != values[-1]:
-                bad('4 numbers', '%s: %s %s «%s» — shown %s is not the worst level %s' % (
-                    code, slug, key, label, shown.group(2), values[-1]))
+        hits = a.get('hits') or 1
+        at = [[a['levels'][L]] + a['levels'][L].get('more', []) for L in levels]       # первым — число самого уровня
+        who = lambda p: (p.get('from'), p['how'])
+        look = {who(p): face(p) for p in at[-1]}               # вид куска — каким он читается на худшем уровне
+        own = who(at[-1][0])
+        # вид строки — как написано на карточке: подпись числа говорит, чем бьёт, значки — типы урона
+        said = [({'r_sec': 'dot', 'r_perhit': 'beam'}.get(nums[0][0], 'hit') if nums else None, tuple(icons)) for icons, nums in lines]
+        if said[:1] != [look[own]] or len(said) > 2 or len(set(said)) != len(said) or not set(said) <= set(look.values()):
+            bad('4 numbers', '%s: %s %s — the lines read %s, the calculation %s' % (code, slug, key, said, sorted(set(look.values()))))
+            continue
+        weight, needed, hidden = 0, len(said) == 1, {}
+        for i, L in enumerate(levels):
+            res = res_of(b, L)
+            # куски каждой строки на этом уровне; строка одна — в ней и число самого уровня, чей бы кусок его ни дал
+            rows = [[p for j, p in enumerate(at[i]) if look.get(who(p)) == f or len(said) == 1 and not j] for f in said]
+            series = lambda p: p is at[i][0] and len(said) == 1 or who(p) == own
+            for r, (row, (_icons, nums)) in enumerate(zip(rows, lines)):
+                best = max(row, key=lambda p: pain(p, res, hits if series(p) else 1))
+                if i == len(levels) - 1:
+                    weight = max(weight, pain(best, res, hits if series(best) else 1))
+                for label, cell in nums:
+                    shown = re.search(r'<b class="num"(?: data-v="([^"]+)")?>([^<]+)</b>', cell)
+                    values = shown.group(1).split('|') if shown.group(1) else [shown.group(2)] * len(levels)
+                    want = P.fmt_int(expected(a if series(best) else {}, best, label, res, crit), code)
+                    if len(values) != len(levels) or values[i] != want:
+                        bad('4 numbers', '%s: %s %s line %d «%s» level %s — page %s, calculation %s' % (
+                            code, slug, key, r + 1, label, L, values[i:i + 1], want))
+                    if not i and shown.group(2) != values[-1]:
+                        bad('4 numbers', '%s: %s %s «%s» — shown %s is not the worst level %s' % (
+                            code, slug, key, label, shown.group(2), values[-1]))
+                    n += 1
+            # герою страницы ни один кусок не больнее показанного; герою с 75% — ни один, чьих значков на карточке нет
+            # (те же типы в другом порядке, а число не больше стоящего рядом с ними, — карточка его уже назвала)
+            told = [p for row in rows for p in row]
+            named = lambda p: any(q['how'] == p['how'] and set(q['types']) == set(p['types']) and pain(p, res) <= pain(q, res) for q in told)
+            for hero in {res, 75} if len(said) > 1 else ():
+                needed |= bool(hides([(p, hero, series(p)) for p in rows[0]], [(p, hero, False) for p in rows[1]], hits))
+            for hero, rest in {75: [p for p in at[i] if look.get(who(p)) not in said and not named(p)], res: at[i]}.items():
+                p = hides([(p, hero, series(p)) for p in told], [(p, hero, False) for p in rest if not any(p is q for q in told)], hits)
+                if p:
+                    hidden.setdefault((who(p), hero), []).append(L)
+        for (p, hero), at_levels in hidden.items():
+            bad('4 numbers', '%s: %s %s level %s — the card hides %s, worse for a hero with %d%% than its numbers' % (
+                code, slug, key, ', '.join(at_levels), p, hero))
+        if not needed:
+            bad('4 numbers', '%s: %s %s — the second line is nowhere worse than the first' % (code, slug, key))
+        whose = a.get('monster') if pair else None
+        if weight > before.get(whose, weight) + 0.01:
+            bad('4 numbers', '%s: %s %s — the card stands after a less dangerous one' % (code, slug, key))
+        before[whose] = weight
     return n
 
 
@@ -466,14 +790,27 @@ def check_page(sec, code, slug, html, bad):
         m = re.search(r'<div class="row"><dt class="k">%s</dt><dd class="v">(.*?)</dd></div>' % re.escape(
             htmllib.escape(sec.w(code, key))), html, re.S)
         return m.group(1) if m else None
-    # «Версии»: другие страницы связки по её порядку, потом связок того же тела с другим видом
+    # «Версии»: все страницы связки и связок того же тела с другим видом, открытая — одна с отметкой и не ссылка; на всех
+    # этих страницах порядок один, иначе список прыгает при переходе
     model = sec.bundles['models'].get(sec.bundles['pages'].get(slug)) or {}
-    same = list(model.get('pages') or ()) + [s for n in model.get('kin') or () for s in sec.bundles['models'][n]['pages']]
-    want = [s for s in same if s != slug and sec.bosses.get(s, {}).get('page')]
-    got = row('versions')
-    links = re.findall(r'<a class="map-boss[^"]*" href="\.\./([^/"]+)/">', got or '')
-    if links != want:
-        bad('9 page', '%s: %s — «Версии» %s, the bundle %s' % (code, slug, links, want))
+    same = set(model.get('pages') or ()) | {s for n in model.get('kin') or () for s in sec.bundles['models'][n]['pages']}
+    want = {s for s in same if sec.bosses.get(s, {}).get('page')}
+    want = want if len(want) > 1 else set()
+    got = row('versions') or ''
+    shown = [m.group(1) or slug for m in re.finditer(
+        r'<(?:a class="map-boss[^"]*" href="\.\./([^/"]+)/"|span class="map-boss[^"]* on" aria-current="page")>', got)]
+    if sorted(shown) != sorted(want) or got.count('aria-current="page"') != (1 if want else 0):
+        bad('9 page', '%s: %s — «Версии» %s, the bundle %s' % (code, slug, shown, sorted(want)))
+    first = vars(sec).setdefault('version_rows', {}).setdefault((code, frozenset(want)), (slug, shown))
+    if want and shown != first[1]:
+        bad('9 page', '%s: %s — «Версии» stand in another order than on the page %s: %s, %s' % (code, slug, first[0], shown, first[1]))
+    rows = [text('<a class="' + r) for r in re.split(r'<(?:a|span) class="(?=map-boss)', got)[1:]]
+    if len(set(rows)) != len(rows):
+        bad('9 page', '%s: %s — «Версии» have equal rows: %s' % (code, slug, rows))
+    rooms = re.findall(r'<div class="boss-room" aria-hidden="true">(.*?)</div>', html, re.S)
+    names = sorted(htmllib.unescape(n) for r in rooms for n in re.findall(r'<p class="boss-h" data-t="([^"]+)"></p>', r))
+    if names != sorted(sec.boss_name(code, sec.bosses[s]) for s in want if s != slug):
+        bad('9 page', '%s: %s — the room of the head is kept for %s, the versions %s' % (code, slug, names, sorted(want)))
     # «Сопротивления»: словами программы, по порядку огонь, холод, молния, хаос
     r = b.get('resist') or {}
     want = ' · '.join('%s %s' % (sec.w(code, 't_' + e), sec.w(code, 'pct', n=('−' if r[e] < 0 else '') + P.fmt_int(abs(r[e]), code)))
@@ -495,6 +832,9 @@ def check_page(sec, code, slug, html, bad):
                            r'hc-hear|hc-lead|hc-x)[" ]', card))
         if n != slots:
             bad('9 page', '%s: %s — card %s has %d places, %d expected' % (code, slug, cid, n, slots))
+        # ни одна защита от урона в секунду не спасает
+        if ' data-k="r_sec"' in card and '<p class="hc-yes">' not in card:
+            bad('9 page', '%s: %s — card %s: damage per second and no word where to leave' % (code, slug, cid))
     # рамки — только у связки с петлями при адресе роликов
     csp = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)"', html).group(1)
     if not ix:

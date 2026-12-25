@@ -222,6 +222,32 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(plan['marks'], {'combo': ['ring']})
         self.assertNotIn('mystery', plan['silent_keys'])
 
+    def test_hit_that_is_not_played_any_more(self):
+        """«clips: []» — движения у удара нет, хотя действие у его части записано: петли не будет, а удар — среди «без своего движения», не
+        среди отказов."""
+        plan = plan_of(rules=dict(RULES, hits={'combo': {'clips': []}}))
+        self.assertNotIn('bell-bell_combo_01', [lp['key'] for lp in plan['loops']])
+        self.assertIn('combo', plan['silent_keys'])
+        self.assertNotIn('combo', [h for h, _p, _w in plan['refused']])
+
+    def test_plain_walk_moves_too(self):
+        """Удар, который играет обычный ход, едет со скоростью хода; ход, который идёт в разбеге, — со скоростью разбега."""
+        acts = bc.parse_act(ACT)
+        run, charge = ({r[0].split(',')[0].strip() for r in (acts.get(a) or {}).values()} for a in ('Run', 'Charge'))
+        self.assertEqual(bc.walks_of(acts), run - charge)
+        self.assertEqual(bc.walks_of({'Run': {'': ['run_01, 1'], 'bell': ['charge_01']}, 'Charge': {'': ['charge_01']}}), {'run_01'})
+        self.assertEqual(bc.walks_of({}), set())
+
+    def test_walk_speed_of_the_rule(self):
+        """Скорость хода — из файла действий, а названа в правиле — оттуда; у связки без такого правила поля нет."""
+        plain = plan_of()
+        self.assertNotIn('walk', plain)
+        self.assertEqual(bc.walk_speed(plain), 400.0)
+        self.assertEqual(bc.walk_speed(plan_of(rules=dict(RULES, walk={'speed': 414.5, 'why': 'за петлю — одна клетка пола'}))), 414.5)
+        for bad in ({'speed': 0, 'why': 'x'}, {'speed': 10}, {'speed': 10, 'why': 'x', 'cells': 1}):
+            with self.assertRaises(bc.Refused):
+                plan_of(rules=dict(RULES, walk=bad))
+
     def test_bad_hit_fix_is_refused(self):
         """Правило с опечаткой не проходит молча: неизвестное поле, чужая стойка, цепочка, которая начинается или
         кончается уходом под пол."""
@@ -343,6 +369,36 @@ class Bones:
                 'tracks': {0: (None, np.c_[t, still], np.c_[t, x + t, 0 * t, 0 * t].astype(np.float32))} if clip else {}}
 
 
+class RateTest(unittest.TestCase):
+    """Анимация, записанная на 60 или 24 кадрах в секунду, читается на кадрах петли."""
+
+    def test_keys_go_to_the_frames_of_the_loop(self):
+        keys = lambda *t: np.array([[x, x * 10.0, 0.0, 0.0] for x in t], np.float32)
+        sk = {'anims': [{'name': 'быстрая', 'fps': 60}, {'name': 'своя', 'fps': bc.FPS}, {'name': 'дыхание', 'fps': 24}], 'anim': {'name': 'быстрая', 'fps': 60, 'end': 60},
+              'tracks': {'рука': (keys(0, 30, 60), None)}, 'add': {'рука': (keys(0, 24), None)}}
+        got = bc.in_frames(sk, 'дыхание')
+        np.testing.assert_allclose(got['tracks']['рука'][0][:, 0], [0, 15, 30])
+        np.testing.assert_allclose(got['tracks']['рука'][0][:, 1], [0, 300, 600])                # значения прежние, другие только мгновения
+        np.testing.assert_allclose(got['add']['рука'][0][:, 0], [0, 30])
+        self.assertEqual((got['anim']['fps'], got['tracks']['рука'][1], sk['anim']['fps']), (bc.FPS, None, 60))
+        own = dict(sk, anim={'name': 'своя', 'fps': bc.FPS})
+        self.assertIs(bc.in_frames(own), own)
+
+    def test_body_and_things_read_the_same_file(self):
+        """Телу ключи отдаются на кадрах петли, объекту эффекта — как записаны (часы у него свои); переход петли в начало подменяет
+        анимацию только у того, кто его поставил."""
+        fast = {'anims': [{'name': 'быстрая', 'fps': 60}], 'anim': {'name': 'быстрая', 'fps': 60}, 'tracks': {0: (np.array([[0, 1.0], [60, 2.0]], np.float32),)}}
+        shared, seen = {}, []
+        with mock.patch.object(bc.boss_model.Reader, 'skeleton', lambda self, path, anim=None, add=None: seen.append(anim) or fast):
+            rd, other = bc.Reader(None, cache=shared), bc.Reader(None, cache=shared)
+            self.assertEqual([rd.plain('тело.ast', 'быстрая')['tracks'][0][0][-1, 0], rd.skeleton('тело.ast', 'быстрая')['tracks'][0][0][-1, 0]], [60, 30])
+            back = dict(fast, tracks={})
+            rd.put('тело.ast', 'быстрая', back)
+            self.assertIs(rd.skeleton('тело.ast', 'быстрая'), back)
+            self.assertEqual((other.skeleton('тело.ast', 'быстрая')['tracks'][0][0][-1, 0], rd.plain('тело.ast', 'быстрая')['tracks'][0][0][-1, 0]), (30, 60))
+        self.assertEqual((seen, rd.used), (['быстрая'], {'тело.ast': {'быстрая'}}))
+
+
 class TimeTest(unittest.TestCase):
     def test_frames_of_a_chain(self):
         """Одиночная петля не повторяет первый кадр; у цепочки последняя анимация доигрывает свой последний кадр."""
@@ -429,6 +485,43 @@ class EventsTest(unittest.TestCase):
         ev = bc.ao_events(text)
         self.assertEqual([e.get('name') or e.get('type') for e in ev['attack_01']], ['contact', 'TrailsEffectEventType'])
         self.assertEqual(bc.bone_groups(text), {'R_hand_FX': ['finger_2', 'finger_1', 'wrist']})
+
+
+    def test_event_of_many_groups(self):
+        """Одно событие на несколько групп костей (bone_groups) — по событию на каждую: вихрь Тариэля идёт от обеих кос."""
+        text = ("TrailsEffects\n{\n\tanimations = '[{\"name\": \"spin\", \"events\": [{\"type\": \"ParticleEffectEventType\", "
+                "\"time\": 0.3, \"bone_groups\": [\"L_blade\", \"R_blade\"]}]}]'\n}\n")
+        self.assertEqual([(e['bone_group'], e['time'], 'bone_groups' in e) for e in bc.ao_events(text)['spin']], [('L_blade', 0.3, False), ('R_blade', 0.3, False)])
+
+
+class ClothTest(unittest.TestCase):
+    """Ткань навесных вещей в движении (boss_sway) — только у связки, правило которой её просит."""
+
+    def test_only_by_the_rule(self):
+        """Нет поля cloth — ни в разборе, ни в отпечатке его нет: снятое раньше не переснимать; есть — его номер решает вид петли."""
+        plain, moving = plan_of(), plan_of(rules=dict(RULES, cloth=1))
+        self.assertNotIn('cloth', plain)
+        self.assertEqual(moving['cloth'], 1)
+        loop = plain['loops'][0]
+        self.assertNotIn('cloth', bc.loop_plan(plain, loop, 100.0))
+        self.assertEqual(bc.loop_plan(moving, loop, 100.0)['cloth'], 1)
+
+    def test_wave_moves_only_the_cloth(self):
+        """Кадры получают новые места только у вершин вещи с тканью; ход босса ткань слышит в осях игры и в её мере."""
+        body, skirt = {'name': 'тело'}, {'name': 'юбка'}
+        P = [np.full((5, 3), float(n)) for n in range(2)]
+        hung, told = [[{'parts': [skirt]}], [{'parts': [skirt]}]], []
+
+        def drape(rows, root, travel, fps):
+            told.append((rows, root.tolist(), travel.tolist(), fps))
+            return [np.array([[1.0, 2, 3], [4, 5, 6], [7, 8, 9]]) + 10 * n for n in range(len(rows))]
+        with mock.patch.object(bc.boss_sway, 'drape', drape):
+            bc.wave(P, hung, [body, skirt], [np.array([0, 1]), np.array([0, 2, 2])], np.array([[0.0, 0, 0], [0, 20, 0]]), np.array([0.0, 40, 0]), 2.0)
+        self.assertEqual([p[:2].tolist() for p in P], [[[0.0] * 3] * 2, [[1.0] * 3] * 2])
+        self.assertEqual(P[0][2:].tolist(), [[2.0, -4, -6], [14, -16, -18], [14, -16, -18]])
+        self.assertEqual(P[1][2:].tolist(), [[22.0, -24, -26], [34, -36, -38], [34, -36, -38]])
+        (rows, root, travel, fps), = told
+        self.assertEqual((len(rows), root[1], travel, fps), (2, [0.0, -10.0, 0.0], [0.0, -20.0, 0.0], bc.FPS))
 
 
 class BodyTest(unittest.TestCase):
@@ -564,6 +657,19 @@ class CameraTest(unittest.TestCase):
             self.assertLessEqual(float(np.abs((d @ right) / z / bc.HALF).max()), 0.95)
             self.assertLessEqual(float(np.abs((d @ up) / z / bc.HALF).max()), 0.96)
 
+    def test_room_above_the_boss(self):
+        """Поле top правила: верх поз встаёт ниже, низ остаётся у нижнего поля — место дугам, что поднимаются выше тела."""
+        poses, tops = self.poses(), []
+        back, fwd, right, up = bc.camera_axes()
+        for more in ({}, {'top': 0.8}):
+            cam = bc.fit_camera(poses, share=100, **more)
+            pos = np.array(cam['look']) + back * cam['dist']
+            y = np.concatenate([((p[::2] - pos) @ up) / ((p[::2] - pos) @ fwd) / bc.HALF for p in poses])
+            tops.append((float(y.max()), float(y.min())))
+        self.assertLessEqual(tops[1][0], 0.82)
+        self.assertGreater(tops[0][0] - tops[1][0], 0.05)
+        self.assertGreaterEqual(tops[1][1], -0.96)
+
     def test_poses_above_the_floor(self):
         """В образец камеры у петли с полом идёт только то, что над ним; кадр, где над полом почти ничего, — не в счёт."""
         tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
@@ -677,15 +783,47 @@ class RebuildTest(unittest.TestCase):
         self.assertEqual((report['stale'], sorted(report['kept'])), ({}, sorted(entry)))
         now = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
         self.assertEqual([(r['hits'], 'by_hit' in r) for r in now['loops'].values()], [([0.7, 1.2], False)] * 2)
-        self.assertFalse({'share', 'zones', 'holds'} & set(now))
+        self.assertFalse({'share', 'zones', 'holds', 'top'} & set(now))
         self.assertEqual(now['coding'], bc.CODING)
         args.dry = True
         self.assertEqual(run(100)['stale'], {k: ['доля кадров камеры'] for k in entry})
         self.assertEqual(run(bc.SHARE, {'slam': {'contact': 90}})['stale'], {k: ['места ударов в кадре'] for k in entry})
         self.assertEqual(run(bc.SHARE, holds=[[10.0, -20.0, 71.0]])['stale'], {k: ['места ударов в кадре'] for k in entry})
+        self.assertEqual(run(bc.SHARE, top=0.8)['stale'], {k: ['верх поз в кадре'] for k in entry})
         for other in ({'coding': dict(bc.CODING, av1='libsvtav1 -preset 5 -crf 30')}, {}):
             bc.write_json(folder / 'manifest.json', dict({k: v for k, v in now.items() if k != 'coding'}, **other))
             self.assertEqual(run(bc.SHARE)['stale'], {k: ['сжатие'] for k in entry})
+
+    def test_new_page_does_not_lead(self):
+        """В связку принятого босса добавилась страница, и по списку она первая: ведёт та, с чьего босса снято, — принятое не
+        переснимается. В наборе страницы — как в списке связок, а кто ведёт, помнит manifest.json."""
+        plan = plan_of()
+        loop = dict(plan['loops'][0])
+        folder = self.put('9.9.9', {loop['key']: {}})
+        man = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        man['loops'][loop['key']].update(plan=bc.sha(bc.canon(bc.loop_plan(plan, loop, 100.0))), len=2.0, hits=[0.5])
+        man.update(pages=['старая'], camera={'look': [0, 0, 0], 'dist': 1.0, 'size': 1.0})
+        bc.write_json(folder / 'manifest.json', man)
+        asked, listed = [], []
+
+        def run(*pages):
+            def planned(_game, _name, order, _rules):
+                asked.append(list(order))
+                return dict(plan, pages=list(order), loops=[dict(loop)], share=bc.SHARE, zones={}, refused=[])
+            with mock.patch.multiple(
+                    bc, plan_bundle=planned, stance_box=lambda *a: (0.0, 100.0), background=lambda: np.zeros((4, 4, 3)),
+                    body_of=lambda *a: types.SimpleNamespace(events=lambda clip: [], spans={}), probe=lambda *a: ({}, [], [], {'hits': [0.7]}),
+                    silent_links=lambda *a: {}, export=mock.Mock(side_effect=boss_model.Refused('снимать не просили')),
+                    fit_camera=lambda *a, **k: man['camera'], index_of=lambda _g, plan, *a: (listed.append(plan['pages']), (None, 'проверка'))[1]):
+                args = types.SimpleNamespace(force=False, dry=False, blender='')
+                got = bc.build(FakeGame(), 'golem', {'golem': {'pages': list(pages)}}, self.tmp, self.tmp / 'work', args, log=lambda s: None)
+            now = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+            return got['stale'], now['pages'], now.get('lead')
+        self.assertEqual(run('старая'), ({}, ['старая'], None))
+        self.assertEqual(run('новая', 'старая'), ({}, ['новая', 'старая'], 'старая'))
+        self.assertEqual(run('новая', 'старая'), ({}, ['новая', 'старая'], 'старая'))             # и на следующей сборке ведёт она же
+        self.assertEqual((asked, listed), ([['старая']] + [['старая', 'новая']] * 2, [['старая']] + [['новая', 'старая']] * 2))
+        self.assertEqual(run('новая')[1:], (['новая'], None))                                      # прежней страницы нет — ведёт первая
 
     def test_previous_version_set(self):
         """Набора этой версии ещё нет — сверка с самой поздней прежней версией (ролики берутся оттуда)."""
@@ -832,6 +970,31 @@ class LookTest(unittest.TestCase):
         self.assertEqual((pages['golem-a'], pages['golem-b']), ('a-golem', 'b-golem'))
         self.assertEqual(models['head'], {'ao': ['M/Worm/Head.ao', 'M/Worm/Duo.ao'], 'look': 'fff', 'pages': ['devourer', 'anundr']})
 
+    def test_a_known_bundle_keeps_its_name(self):
+        """Имя связки из прежнего набора не меняется: ни когда первой встала новая страница, ни когда основу имени носит
+        ещё одна модель; новой связке прежнее имя не достаётся, а разошедшаяся на две отдаёт его первой из прежних страниц.
+        Прежний набор — папка версии, а в новой версии — самая поздняя из прежних."""
+        worm, owl = ('M/Worm/Worm.ao',), ('M/A/Owl.ao',)
+        groups = [('aaa', {'anna': ('M/Worm/New.ao',), 'boris': worm}), ('bbb', {'carl': owl}), ('ccc', {'dora': ('M/B/Owl.ao',)}),
+                  ('ddd', {'egon': ('M/C/Split.ao',)}), ('eee', {'fred': ('M/C/Split.ao',)})]
+        sections = {'anna': 'act1', 'boris': 'maps', 'carl': 'maps', 'dora': 'act1', 'egon': 'maps', 'fred': 'act2'}
+        self.assertEqual(bc.name_groups(groups, sections)[1], {'anna': 'new', 'boris': 'new', 'carl': 'a-owl', 'dora': 'b-owl',
+                                                               'egon': 'split', 'fred': 'split-2'})
+        models, pages = bc.name_groups(groups, sections, {'boris': 'worm', 'carl': 'owl', 'egon': 'split', 'fred': 'split', 'gone': 'x'})
+        self.assertEqual(pages, {'anna': 'worm', 'boris': 'worm', 'carl': 'owl', 'dora': 'b-owl', 'egon': 'split-2', 'fred': 'split'})
+        self.assertEqual(models['worm'], {'ao': ['M/Worm/New.ao', 'M/Worm/Worm.ao'], 'look': 'aaa', 'pages': ['anna', 'boris']})
+        tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
+        try:
+            self.assertEqual(bc.pages_before(tmp / '1.0.1.2.2'), {})
+            for version, name in (('1.0.0.5', 'five'), ('1.0.0.12', 'twelve'), ('1.0.1.2.2', 'now')):
+                (tmp / version).mkdir()
+                (tmp / version / 'bundles.json').write_text(json.dumps({'pages': {'boris': name}}), encoding='utf-8')
+            self.assertEqual(bc.pages_before(tmp / '1.0.1.2.2'), {'boris': 'now'})
+            (tmp / '1.0.1.2.2' / 'bundles.json').unlink()
+            self.assertEqual(bc.pages_before(tmp / '1.0.1.2.2'), {'boris': 'twelve'})
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_kin(self):
         """Родня — связки, у страниц которых один скелет и ровно те же удары; больше ни у кого поля kin нет."""
         models = {n: {} for n in ('crow', 'head', 'blood', 'witch')}
@@ -862,8 +1025,26 @@ class LookTest(unittest.TestCase):
             self.assertEqual(bc.load_rules('d', tmp), {})
             with self.assertRaises(bc.Refused):
                 bc.load_rules('c', tmp)
+            # свои эффекты: только названная анимация, остальное — от родни; само правило родни не меняется
+            for name, rule in (('e', {'effects': {'recipe': 2, 'hits': {'x': [1], 'y': [2]}}}), ('f', {'like': 'e', 'effects': {'hits': {'y': [3]}}}),
+                               ('g', {'like': 'e', 'effects': {'recipe': 1}}), ('h', {'like': 'e'})):
+                (tmp / (name + '.json')).write_text(json.dumps(rule), encoding='utf-8')
+            self.assertEqual(bc.load_rules('f', tmp)['effects'], {'recipe': 2, 'hits': {'x': [1], 'y': [3]}})
+            self.assertEqual(bc.load_rules('h', tmp)['effects'], bc.load_rules('e', tmp)['effects'])
+            with self.assertRaises(bc.Refused):
+                bc.load_rules('g', tmp)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class LoadTest(unittest.TestCase):
+    def test_painters_by_free_memory(self):
+        """Процессов, рисующих эффекты, — сколько задано, а памяти мало — меньше, но хотя бы один; игре остаётся запас."""
+        import boss_fx
+        self.assertGreater(bc.free_gb(), 0)
+        for free, game, want in ((90, False, boss_fx.WORKERS_FREE), (18, False, 4), (7, False, 1), (90, True, boss_fx.WORKERS_GAME), (30, True, 3), (float('inf'), False, boss_fx.WORKERS_FREE)):
+            with mock.patch.object(bc, 'free_gb', lambda: free), mock.patch.object(bc, 'game_running', lambda: game):
+                self.assertEqual(bc.fx_workers(), want, (free, game))
 
 
 class FrameTest(unittest.TestCase):

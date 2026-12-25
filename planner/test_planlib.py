@@ -228,7 +228,7 @@ class LibraryFilesTest(Lib):
             self.assertEqual(str(e.exception), why)
         with self.assertRaises(ValueError) as e:
             planlib.parse_bundle(dict(good, build='{ не json'))
-        self.assertTrue(str(e.exception).startswith('часть «билд» файла плана не читается'))
+        self.assertEqual(str(e.exception), 'часть «билд» файла плана не читается: ошибка в строке 1, знак 3')
         self.assertFalse((self.root / 'other').exists())
 
     def test_new_version_of_a_received_plan_replaces_it(self):
@@ -242,6 +242,19 @@ class LibraryFilesTest(Lib):
         self.plan('mine', 'Мой')
         with self.assertRaises(ValueError):
             planlib.replace(self.plans, 'mine', data)
+
+    def test_plans_removed_in_one_second_lie_apart(self):
+        """Копию плана убрали и сделали снова за ту же секунду — каждая уходит своей папкой, отказа нет."""
+        self.plan('dov', 'HC SSF · DoV')
+        trash, went = self.root / 'backup' / 'removed', []
+        for _ in range(3):
+            pid = planlib.copy(self.plans, 'dov', 'Qz')
+            went.append(planlib.remove(self.plans, pid, trash, now=0))
+        self.assertEqual(len({p.name for p in went}), 3)
+        for p in went:
+            self.assertEqual(p.parent, trash)
+            self.assertTrue((p / 'plan.json').is_file(), p.name)
+            self.assertEqual([x.name for x in p.iterdir() if x.is_dir()], [], p.name)
 
     def test_removed_plan_goes_to_the_trash_folder(self):
         self.plan('dov', 'HC SSF · DoV')

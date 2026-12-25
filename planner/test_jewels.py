@@ -240,6 +240,17 @@ class KindsTest(unittest.TestCase):
         self.assertEqual(([c['stat'] for c in bar], bar[0]['q']), (['es', None, None, None], 0.8))
 
     @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_jewel_that_gives_nodes_without_a_path(self):
+        """Узлы без пути даёт «Из ничего (From Nothing)» — уникальный самоцвет каталога; в каталоге без этого правила его нет."""
+        rule = jewels.loose(self.cat)
+        self.assertEqual((rule['unique'], rule['radius']), ('From Nothing', 1000))
+        self.assertEqual(gamedata.unique_title(self.cat, rule['unique']), 'Из ничего (From Nothing)')
+        rules = dict(self.cat['jewels']['rules'])
+        rules.pop('loose')
+        self.assertIsNone(jewels.loose(dict(self.cat, jewels=dict(self.cat['jewels'], rules=rules))))
+        self.assertIsNone(jewels.loose(None))
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
     def test_one_knowledge_of_a_line_in_1_0(self):
         """Пара к test_one_knowledge_of_a_line на текущих данных игры 1.0 (каталог 1.0.0.2-early от 11.12.2026 22:40). Знание
         «стат считает строку» то же: паспорт, «несёт», строки редактора, источник у слота. Другое — ступень строки:

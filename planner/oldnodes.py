@@ -13,7 +13,8 @@ Storms)», и дорога от «Обильного снегопада (Heavy S
   - В забеге прежний узел взят строкой лога, а о том, что его больше нет, игра в лог не пишет: она сняла его сама и
     вернула очко. Поэтому взятым он не считается (gone: ascendancy.mark -> core.derive).
 Правило действует, только когда прежнего узла в дереве нет, а замена есть: с данными прежней версии план идёт как есть.
-Узел, который исчез без замены, остаётся как записан: о нём скажет проверка дерева (treeplan), решать автору.
+Узел, который исчез без замены, в файле остаётся как записан, а дальше план идёт без него (real): герой его не возьмёт. То же с
+узлом другого восхождения — его сменили, а версию отметили раньше. О них говорят «Проверка билда» (buildcheck) и вкладка «Дерево».
 """
 import treeplan
 
@@ -76,6 +77,45 @@ def upgrade(cat, build, geo_of):
         geo = geo_of(key)
         swap = table(cat, geo)
         new = [_version(ph, swap, geo) for ph in phases] if swap else phases
+        if any(a is not b for a, b in zip(new, phases)):
+            out = dict(out, **{key: dict(sec, phases=new)})
+    return out
+
+
+def _known(key, build, geo):
+    """Узлы дерева раздела key, которые герой билда может взять, — {id: вид}; None — не узнать: данных дерева нет, восхождение не
+    названо или его в них нет."""
+    if key == 'ascendancy':
+        hero = build.get('hero')
+        geo = treeplan.one_tree(geo, hero.get('ascendancy') if isinstance(hero, dict) else None)
+    return (geo or {}).get('kind') or None
+
+
+def real(build, geo_of):
+    """Билд (или весь план), в версиях деревьев которого — только узлы, которые герой может взять. Сколько узлов убрано, помнит поле
+    lost версии: {gone — таких в игре нет, alien — они другого восхождения}; ставится оно только здесь, записанное в файле не в счёт.
+    geo_of(раздел) — данные его дерева (server.tree_geo). Убирать нечего — тот же build."""
+    if not isinstance(build, dict):
+        return build
+    out = build
+    for key in SECTIONS:
+        sec = build.get(key)
+        phases = sec.get('phases') if isinstance(sec, dict) else None
+        if not isinstance(phases, list):
+            continue
+        geo = geo_of(key)
+        known, every = _known(key, build, geo), (geo or {}).get('kind') or {}
+
+        def fit(ph):
+            if not isinstance(ph, dict):
+                return ph
+            nodes = ph.get('nodes') if isinstance(ph.get('nodes'), list) else []
+            odd = {_id(n) for n in nodes if _id(n) is not None and _id(n) not in known} if known else set()
+            if not odd:
+                return ph if 'lost' not in ph else {k: v for k, v in ph.items() if k != 'lost'}
+            alien = sum(1 for nid in odd if nid in every)
+            return dict(ph, nodes=[n for n in nodes if _id(n) not in odd], lost={'alien': alien, 'gone': len(odd) - alien})
+        new = [fit(ph) for ph in phases]
         if any(a is not b for a, b in zip(new, phases)):
             out = dict(out, **{key: dict(sec, phases=new)})
     return out

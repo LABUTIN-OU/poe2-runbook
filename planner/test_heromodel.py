@@ -2,18 +2,22 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright © 2026 Sergei Labutin
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
-"""Модель стата героя (heromodel.py): база героя, дерево, награды из лога, «увеличения», «more», увеличение одной
-вещи, порог с прибавками; сравнение вещей итогом героя; числа узлов дерева (treegeo.stat_reader).
+"""Модель стата героя (heromodel.py): база героя, дерево, награды из лога, «увеличения», «more», увеличение и «больше» одной
+вещи, прибавка от числа на надетом предмете, порог с прибавками; сравнение вещей итогом героя; числа узлов дерева
+(treegeo.stat_reader).
 Запуск: python -X utf8 -m unittest planner.test_heromodel"""
 import copy
+import functools
 import json
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import gamedata  # noqa: E402
 import heromodel  # noqa: E402
 import herostats  # noqa: E402
 import itemcopy  # noqa: E402
@@ -26,7 +30,7 @@ import treegeo  # noqa: E402
 def cat_with_layers():
     """Учебный каталог со слоями модели героя: «увеличение» ЭЩ (es_pct, амулет), «more» здоровья, увеличение защиты
     щита, прибавка к максимуму сопротивления холоду и герой без снаряжения (28 + 12 за уровень + 2 за силу)."""
-    cat = copy.deepcopy(test_itemstats.CAT)
+    cat = copy.deepcopy({k: v for k, v in test_itemstats.CAT.items() if not k.startswith('_')})     # без указателей, посчитанных раньше
     st = cat['stats']
     st['stats']['es'].update(inc=['es_pct', 'defences_pct'], more=['es_more'], **{'from': {'Shield': ['shield_defences_pct']}})
     st['stats']['armour'].update(inc=['armour_pct', 'defences_pct'], **{'from': {'Shield': ['shield_defences_pct']}})
@@ -41,6 +45,48 @@ def cat_with_layers():
     cat['mods']['EsPct|prefix|es_pct'] = fam('EsPct', 'prefix', ['es_pct'], [(1, [[10, 30]], ['amulet'])])
     cat['mods']['Es|prefix|es'] = fam('Es', 'prefix', ['es'], [(1, [[20, 40]], ['amulet'])])
     return cat
+
+
+def cat_with_numbers():
+    """Тот же каталог со строками о числе надетого предмета — всех видов, что есть в игре: «+1 к уклонению за каждые 1
+    энергетического щита на надетом шлеме», «+1 к здоровью за каждые 8 брони …» (за сколько — в самой строке), «+1 к ЭЩ за каждые 12
+    уклонения на надетом нательном доспехе» (число строки и есть «за каждые»), «… в размере 50% от …» (доля); «в два раза больше
+    уклонения от надетого шлема и сапог», «вдвое меньше — от нательного доспеха», «на 50% больше брони от него»; «вы не можете
+    получать дух от снаряжения». Уклонение героя без снаряжения — 7, как в игре."""
+    cat = cat_with_layers()
+    st = cat['stats']
+    st['order'].append('evasion')
+    st['stats']['evasion'] = {
+        'ids': ['ev'], 'local': ['local_ev'], 'prop': 'evasion', 'inc': ['ev_pct', 'defences_pct'],
+        'fromMore': {'Helmet': {'ev_doubled': 100}, 'Boots': {'ev_doubled': 100}, 'Body Armour': {'ev_halved': -50}},
+        'byItem': {'ev_per_helmet_es': {'of': 'es', 'on': ['Helmet'], 'per': 1}}}
+    st['stats']['es']['byItem'] = {'es_per_x_body_ev': {'of': 'evasion', 'on': ['Body Armour'], 'per': 'x'},
+                                   'es_from_str': {'of': 'req.str', 'on': ['Helmet', 'Body Armour', 'Boots'], 'per': '%'}}
+    st['stats']['life']['byItem'] = {'life_per_8_helmet_armour': {'of': 'armour', 'on': ['Helmet'], 'per': 8},
+                                     'life_from_body_es': {'of': 'es', 'on': ['Body Armour'], 'per': '%'}}
+    st['stats']['armour']['from']['Body Armour'] = ['body_pct']
+    st['stats']['armour']['fromMore'] = {'Body Armour': {'body_more': 1}}
+    st['stats']['spirit'].update(byItem={'spirit_per_x_body_es': {'of': 'es', 'on': ['Body Armour'], 'per': 'x'}},
+                                 notFromGear=['Cannot gain Spirit from Equipment'])
+    st['hero']['evasion'] = {'start': 7}
+    ru = cat['lang']['ru']
+    ru['stats'].update({'ev': ['# к уклонению'], 'local_ev': ['# к уклонению'],
+                        'life_per_8_helmet_armour': ['# к максимуму здоровья за каждые 8 брони на надетом шлеме']})
+    ru['props']['Уклонение'] = 'evasion'
+    ru['statNames']['evasion'] = ['Уклонение', 'Уклонение']
+    return cat
+
+
+def hat(*lines, es=0, ev=0, ar=0):
+    """Шлем с числами защиты, как они написаны на нём."""
+    return test_herostats.text('Шлемы', 'Шапка мудреца', *lines,
+                               props=[s % n for s, n in (('Броня: %d', ar), ('Уклонение: %d', ev), ('Энергетический щит: %d', es)) if n])
+
+
+def vest(*lines, es=0, ev=0, ar=0):
+    """Нательный доспех с числами защиты, как они написаны на нём."""
+    return test_herostats.text('Нательные доспехи', 'Полные латы', *lines,
+                               props=[s % n for s, n in (('Броня: %d', ar), ('Уклонение: %d', ev), ('Энергетический щит: %d', es)) if n])
 
 
 AMULET = 'Солнечный амулет'
@@ -105,14 +151,25 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(heromodel.totals(self.cat, ctx, [])['spirit']['total'], 40)
 
     def test_increase_of_one_item_and_the_cap(self):
-        """«… с надетого щита» растит собственное число щита раньше общих процентов; прибавка к максимуму сопротивления
-        поднимает порог; штраф актов ложится на сопротивление; стат, который дерево обнуляет, — без итога."""
+        """«… с надетого щита» — процент к собственному числу щита, он складывается с общими, а не множит их (игроки сверяли с
+        окном героя, форум игры, темы 3706571 и 3865720); прибавка к максимуму сопротивления поднимает порог; штраф актов
+        ложится на сопротивление; стат, который дерево обнуляет, — без итога."""
         self.cat['stats']['stats']['res_cold']['act_penalty'] = True
-        values = {'s': [['shield_defences_pct', 50]], 'm': [['max_cold', 2]], 'c': [['cold', 10]]}
+        values = {'s': [['shield_defences_pct', 50]], 'm': [['max_cold', 2]], 'c': [['cold', 10]], 'e': [['es_pct', 100]],
+                  'x': [['es_more', 10]]}
         ctx = heromodel.context(self.cat, values, ['s', 'm', 'c'], [], level=10, penalty=30, voided={'life'})
         shield = test_herostats.text('Щиты', 'Шапка мудреца', props=['Энергетический щит: 40'])   # класс вещи — из пары ниже
         t = heromodel.totals(self.cat, ctx, [(self.p(shield), 'Shield'), (self.p(amulet('+20 к максимуму энергетического щита')), 'Amulet')])
         self.assertEqual((t['es']['total'], t['es']['from']), (80, {'Shield': 50}))          # 40 × 1,5 + 20
+        # общие 100% и 50% щита — это 40 × 2,5 + 20 × 2 = 140, а не 40 × 1,5 × 2 + 40 = 160; «больше» героя — на всё
+        ctx = heromodel.context(self.cat, values, ['s', 'e'], [], level=10)
+        two = [(self.p(shield), 'Shield'), (self.p(amulet('+20 к максимуму энергетического щита')), 'Amulet')]
+        es = heromodel.totals(self.cat, ctx, two)['es']
+        self.assertEqual((es['total'], es['mult'], heromodel.own_mult(es, 'Shield'), heromodel.own_mult(es, 'Amulet')), (140, 2.0, 2.5, 2.0))
+        ctx = heromodel.context(self.cat, values, ['s', 'e', 'x'], [], level=10)
+        es = heromodel.totals(self.cat, ctx, two)['es']
+        self.assertEqual((es['total'], heromodel.own_mult(es, 'Shield')), (154, 2.75))
+        ctx = heromodel.context(self.cat, values, ['s', 'm', 'c'], [], level=10, penalty=30, voided={'life'})
         self.assertEqual((t['res_cold']['total'], t['res_cold']['cap']), (-20, 77))           # 10 − 30; порог 75 + 2
         self.assertIsNone(t['life']['total'])
 
@@ -151,6 +208,148 @@ class ModelTest(unittest.TestCase):
     def test_which_stats_the_model_counts_otherwise(self):
         self.assertEqual([s for s in ('es', 'life', 'spirit', 'res_cold', 'minion_level') if heromodel.modelled(self.cat, s)],
                          ['es', 'life', 'spirit'])
+
+
+class ItemNumberTest(unittest.TestCase):
+    """Строки о числе надетого предмета: прибавка к стату от него (слой byItem), «больше» одного предмета (fromMore) и «надетое
+    этого стата не даёт» (notFromGear)."""
+    item, p = ModelTest.item, ModelTest.p
+
+    def setUp(self):
+        self.cat = cat_with_numbers()
+
+    def totals(self, values, items, **kw):
+        ctx = heromodel.context(self.cat, values, list(values), [], level=10, **kw)
+        return heromodel.totals(self.cat, ctx, [(self.p(txt), cls) for txt, cls in items])
+
+    def test_the_gain_follows_the_number_printed_on_the_item(self):
+        """«Маска уловки»: +1 к уклонению за каждые 1 энергетического щита на надетом шлеме. Число шлема — как написано на нём
+        (проценты и качество самого шлема внутри); увеличения щита у героя его не меняют (подсказка игры «Энергетический щит
+        предмета»), увеличения уклонения на прибавку действуют. Сменился шлем — сменилась и прибавка."""
+        mask, tree = {'mask': [['ev_per_helmet_es', 1]]}, {'n': [['ev_pct', 100], ['es_pct', 200]]}
+
+        def two(values, es):
+            t = self.totals(values, [(hat(es=es), 'Helmet')])
+            return t['evasion']['total'], t['evasion']['byItem'], t['es']['total']
+        self.assertEqual(two(tree, 81), (14, 0, 243))                       # 7 без снаряжения × 2; щит 81 × 3
+        self.assertEqual(two(dict(tree, **mask), 81), (176, 81, 243))       # (7 + 81) × 2
+        self.assertEqual(two(dict(tree, **mask), 171), (356, 171, 513))     # (7 + 171) × 2
+        # итог говорит, откуда прибавка: сколько и какой строкой игры
+        self.assertEqual(self.totals(mask, [(hat(es=81), 'Helmet')])['evasion']['parts']['byItem'], [(81, 'ev_per_helmet_es')])
+
+    def test_only_the_number_of_the_named_item(self):
+        """Щит нательного доспеха и «+30 к максимуму ЭЩ» на амулете — не щит шлема; снят шлем — нет и прибавки."""
+        mask = {'mask': [['ev_per_helmet_es', 1]]}
+        worn = [(vest(es=94), 'Body Armour'), (amulet('+30 к максимуму энергетического щита'), 'Amulet')]
+        self.assertEqual(self.totals(mask, worn)['evasion']['byItem'], 0)
+        self.assertEqual(self.totals(mask, worn + [(hat('+20 к максимуму здоровья', es=81), 'Helmet')])['evasion']['byItem'], 81)
+
+    def test_every_line_gives_a_whole_number(self):
+        """Прибавка — целым вниз по каждой строке. «Призрачный барьер»: +1 к максимуму ЭЩ за каждые 12 уклонения на нательном
+        доспехе — 270 / 12 = 22,5 → 22 (у 13 героев poe.ninja с этим узлом — ровно так); «за каждые 8 брони» — 103 / 8 → 12;
+        «в размере 50% от …» — доля суммы всех названных предметов. Дальше на прибавку действуют все проценты героя."""
+        t = self.totals({'b': [['es_per_x_body_ev', 12]], 'n': [['es_pct', 100]]}, [(vest(ev=270, es=94), 'Body Armour')])
+        self.assertEqual((t['es']['byItem'], t['es']['total']), (22, 232))                  # (94 + 22) × 2
+        self.assertEqual(self.totals({'a': [['life_per_8_helmet_armour', 1]]}, [(hat(ar=103), 'Helmet')])['life']['byItem'], 12)
+        # «+2 за каждые 8»: по два за каждую полную восьмёрку; «100% от щита нательного доспеха» — весь щит
+        self.assertEqual(self.totals({'a': [['life_per_8_helmet_armour', 2]]}, [(hat(ar=103), 'Helmet')])['life']['byItem'], 24)
+        self.assertEqual(self.totals({'a': [['life_from_body_es', 100]]}, [(vest(es=94), 'Body Armour')])['life']['byItem'], 94)
+        # две строки: у «за каждые» — каждая своим целым (22 + 22, а не 45)
+        t = self.totals({'b': [['es_per_x_body_ev', 12]], 'c': [['es_per_x_body_ev', 12]]}, [(vest(ev=270), 'Body Armour')])
+        self.assertEqual((t['es']['byItem'], t['es']['parts']['byItem']), (44, [(22, 'es_per_x_body_ev'), (22, 'es_per_x_body_ev')]))
+
+    def test_the_rule_reads_the_passport(self):
+        """Правило строки по паспортам: число — только собственное свойство предмета (не его строка и не вставка сверх него), у
+        требования силы — сумма названных предметов; нет предмета, числа или нуля в «за каждые» — прибавки нет."""
+        rule = self.cat['stats']['stats']['es']['byItem']['es_from_str']
+        items = [({'req': {'level': 60, 'str': 91}}, 'Helmet'), ({'req': {'str': 54}}, 'Body Armour'), ({'req': {'str': 500}}, 'Sceptre')]
+        self.assertEqual((heromodel.by_item(rule, 50, items), heromodel.by_item(rule, 50, [])), (72, 0))        # (91 + 54) / 2
+        p = {'parts': {'es': [{'v': 81, 'src': 'property'}, {'v': 30, 'src': 'affix'}, {'v': 10, 'src': 'rune'}]}}
+        self.assertEqual([heromodel.item_number(p, of) for of in ('es', 'armour', 'req.str')], [81, 0, 0])
+        self.assertEqual(heromodel.item_number(None, 'es'), 0)
+        by_x = self.cat['stats']['stats']['es']['byItem']['es_per_x_body_ev']
+        self.assertEqual(heromodel.by_item(by_x, 0, [({'parts': {'evasion': [{'v': 270, 'src': 'property'}]}}, 'Body Armour')]), 0)
+        # ставка — сколько стата даёт единица числа, без округления: по ней сравнение берёт меру лучшего аффикса
+        self.assertEqual([heromodel.rate({'per': per}, v) for per, v in ((1, 1), (8, 1), (8, 2), ('x', 8), ('x', 0), ('%', 50))],
+                         [1, 0.125, 0.25, 0.125, 0, 0.5])
+
+    def test_a_line_on_the_item_itself(self):
+        """Строка такого рода бывает и на самом предмете (руна «+1 к максимуму здоровья за каждые 8 брони на надетом шлеме»): она не
+        число шлема и не неузнанная строка, а прибавка героя; без вставок (так меряет окно сравнения) её нет."""
+        p = self.p(hat('+1 к максимуму здоровья за каждые 8 брони на надетом шлеме (rune)', ar=400))
+        self.assertEqual((p['stats'], [(x['stat'], x['layer'], x['cls'], x['v'], x['src']) for x in p['layered']], p['otherLines']),
+                         ({'armour': 400}, [('life', 'byItem', 'life_per_8_helmet_armour', 1, 'rune')], []))
+        ctx = heromodel.context(self.cat, {}, [], [], level=10)
+        self.assertEqual([heromodel.totals(self.cat, ctx, [(x, 'Helmet')])['life']['byItem'] for x in (p, itemstats.bare(p))], [50, 0])
+
+    def test_more_of_one_item(self):
+        """«В два раза больше уклонения от надетого шлема и сапог», «вдвое меньше — от нательного доспеха» (строки без числа — флаг 1)
+        и «на 50% больше брони от надетого нательного доспеха» множат только число своего предмета; база героя и прибавки от чисел —
+        без них. «Увеличение» того же предмета складывается с общими."""
+        boots = test_herostats.boots(props=['Уклонение: 40'])
+        t = self.totals({'d': [['ev_doubled', 1], ['ev_halved', 1]], 'n': [['ev_pct', 50]], 'mask': [['ev_per_helmet_es', 1]]},
+                        [(hat(ev=100, es=10), 'Helmet'), (boots, 'Boots'), (vest(ev=300), 'Body Armour')])
+        ev = t['evasion']
+        self.assertEqual((ev['total'], ev['fromMore']), (671, {'Helmet': 2.0, 'Boots': 2.0, 'Body Armour': 0.5}))   # (200 + 80 + 150 + 7 + 10) × 1,5
+        self.assertEqual([heromodel.own_mult(ev, c) for c in ('Helmet', 'Body Armour', 'Ring')], [3.0, 0.75, 1.5])
+        # «Каменная кожа»: 300 × 1,5 × (1 + 30% + 80%) = 945; монета с той же строкой игры складывается с узлом: 50% + 20%
+        ar = self.totals({'k': [['body_more', 50]], 'b': [['body_pct', 80]], 'n': [['armour_pct', 30]]}, [(vest(ar=300), 'Body Armour')])['armour']
+        self.assertEqual((ar['total'], heromodel.own_mult(ar, 'Body Armour'), heromodel.own_mult(ar, 'Boots')), (945, 3.15, 1.3))
+        ar = self.totals({'k': [['body_more', 50]], 'c': [['body_more', 20]]}, [(vest(ar=300), 'Body Armour')])['armour']
+        self.assertEqual((ar['total'], ar['fromMore']), (510, {'Body Armour': 1.7}))
+
+    def test_a_stat_the_gear_does_not_give(self):
+        """Узел монаха: дух — от щита нательного доспеха, а строки «к духу» на предметах не действуют. Награда заданий (+30) — не
+        снаряжение, она остаётся; без такого узла амулет считается."""
+        items = [(amulet('+33 к духу'), 'Amulet'), (vest(es=94), 'Body Armour')]
+        node = {'m': [['spirit_per_x_body_es', 8]]}
+        rules = herostats.no_gear_rules(self.cat)
+        self.assertEqual(rules, {'spirit': {'Cannot gain Spirit from Equipment'}})
+        said = {'m': ['+1 to Spirit for every 8 Item Energy Shield on Equipped Body Armour', 'Cannot gain Spirit from Equipment']}
+        found = herostats.version_voids(rules, {'nodes': [{'id': 'm'}]}, said)
+        self.assertEqual(list(found), ['spirit'])
+        self.assertEqual(self.totals(node, items, given={'spirit': 30}, not_from_gear=found)['spirit']['total'], 41)     # 30 + 94 / 8
+        self.assertEqual(self.totals(node, items, given={'spirit': 30})['spirit']['total'], 74)
+
+    def test_a_part_of_the_stats_is_the_same_count(self):
+        """Счёт только нужных статов (only) с указателем по паспортам (index) — «Крафт» так меряет сотни предметов — даёт те же числа,
+        что полный, и у статов от чисел предметов: сами числа берутся с надетого, даже когда их стата в only нет."""
+        values = {'mask': [['ev_per_helmet_es', 1]], 'b': [['es_per_x_body_ev', 12]], 'l': [['life_from_body_es', 50]],
+                  'd': [['ev_doubled', 1]], 'k': [['body_more', 50]], 'n': [['ev_pct', 40], ['es_pct', 60], ['life_pct', 10]]}
+        ctx = heromodel.context(self.cat, values, list(values), [], level=10, not_from_gear={'spirit'})
+        items = [(self.p(hat('+1 к максимуму здоровья за каждые 8 брони на надетом шлеме (rune)', es=81, ev=253, ar=90)), 'Helmet'),
+                 (self.p(vest(es=94, ev=270, ar=300)), 'Body Armour'), (self.p(amulet('+33 к духу', '+20 к максимуму здоровья')), 'Amulet'),
+                 # монета «на 50% больше брони от надетого нательного доспеха»: слой несёт сам предмет
+                 ({'stats': {}, 'parts': {}, 'layered': [{'stat': 'armour', 'layer': 'fromMore', 'v': 50, 'src': 'affix', 'cls': 'Body Armour',
+                                                          'gid': 'body_more'}]}, 'Coin')]
+        full = heromodel.totals(self.cat, ctx, items)
+        self.assertEqual(full['armour']['fromMore'], {'Body Armour': 2.0})      # узел 50 и монета 50 — одно свойство: складываются
+        self.assertTrue(all(full[s]['byItem'] for s in ('evasion', 'es', 'life')))
+
+        def index(p):
+            by = {}
+            for x in p['layered']:
+                by.setdefault(x['stat'], []).append(x)
+            return by, p['parts'], any(x['layer'] == 'convert' for x in p['layered'])
+        for only in [{sid} for sid in full] + [{'evasion', 'life'}, set(full)]:
+            for kw in ({}, {'index': index}):
+                with self.subTest(only=sorted(only), index=bool(kw)):
+                    got = heromodel.totals(self.cat, ctx, items, only=only, **kw)
+                    self.assertEqual(got, {sid: full[sid] for sid in only})
+
+    def test_which_stats_an_item_number_feeds(self):
+        """feeds: какие статы у этого героя зависят от числа какого предмета — по узлам, наградам и строкам самих предметов."""
+        ctx = heromodel.context(self.cat, {'mask': [['ev_per_helmet_es', 1]], 'n': [['es_pct', 60]]}, ['mask', 'n'], [], level=10)
+        self.assertEqual({sid: [(of, on, v) for of, on, _r, v in rows] for sid, rows in heromodel.feeds(self.cat, ctx).items()},
+                         {'evasion': [('es', ['Helmet'], 1)]})
+        ring = (self.p(hat('+1 к максимуму здоровья за каждые 8 брони на надетом шлеме (rune)', ar=90)), 'Helmet')
+        self.assertEqual(sorted(heromodel.feeds(self.cat, ctx, [ring])), ['evasion', 'life'])
+        self.assertEqual((heromodel.feeds(self.cat, None), heromodel.feeds(self.cat, {}, [(None, None)])), ({}, {}))
+        # два шлема с разным щитом: у героя с узлом меняется и уклонение, хотя на самих шлемах его нет
+        a, b = self.p(hat(es=81)), self.p(hat(es=171))
+        fed = heromodel.feeds(self.cat, ctx)
+        self.assertEqual((herostats.stat_changes(a, b), herostats.stat_changes(a, b, fed, 'Helmet'), herostats.stat_changes(a, b, fed, 'Boots')),
+                         ({'es'}, {'es', 'evasion'}, {'es'}))
 
 
 class CompareTest(test_herostats.Base):
@@ -210,6 +409,207 @@ class CompareTest(test_herostats.Base):
         self.assertEqual((es['value'], es['pct'], es['hero'], es['without']), (30, 10, 273, 200))
 
 
+class CompareByNumberTest(test_herostats.Base):
+    """Сравнение шлемов у героя с узлом «+1 к уклонению за каждые 1 энергетического щита на надетом шлеме» («Маска уловки»):
+    прибавка — от щита той вещи, что надета в каждом из двух случаев."""
+
+    def setUp(self):
+        super().setUp()
+        self.cat = cat_with_numbers()
+        # лучший аффикс щита на самом шлеме (и на доспехе): +80
+        self.cat['mods']['LocalEs|prefix|local_es'] = test_itemstats.fam('LocalEs', 'prefix', ['local_es'],
+                                                                         [(1, [[60, 80]], ['int_armour', 'body_armour'])])
+        self.cat['stats']['stats']['life']['convert'] = {'evasion': ['life_to_ev']}
+        self.plan = dict(test_herostats.PLAN, stats=test_herostats.PLAN['stats'] + [{'id': 'es'}, {'id': 'evasion'}])
+        self.wear('body', vest(ev=270, es=94))
+
+    def hero(self, *nodes):
+        values = {'mask': [['ev_per_helmet_es', 1]], 'n': [['ev_pct', 100], ['es_pct', 100]], 'turn': [['life_to_ev', 10]],
+                  'wine': [['life_from_body_es', 50]]}
+        return heromodel.context(self.cat, values, ('n',) + nodes, [], level=10)
+
+    def cmp_hat(self, new, *nodes, **kw):
+        return herostats.compare(self.cat, self.plan, 'helmet', 'helmet/', self.item(new), self.worn, {}, 70, hero=self.hero(*nodes), **kw)
+
+    def row(self, st, sid):
+        return next((ln for ln in st['lines'] if ln['id'] == sid), None)
+
+    def test_the_gain_moves_with_the_helmet(self):
+        """Шлем 253 уклонения / 81 щита меняем на 0 / 171. Без узла уклонение героя падает на всё уклонение шлема, с узлом —
+        меньше: 90 лишнего щита возвращают 90 уклонения до процентов героя."""
+        self.wear('helmet', hat(ev=253, es=81))
+        new = hat(es=171)
+        ev = self.row(self.cmp_hat(new), 'evasion')
+        self.assertEqual((ev['now'], ev['new'], ev['hero'], ev['heroNew'], 'byHero' in ev), (253, 0, 1060, 554, False))  # (7 + 270 + 253) × 2
+        ev = self.row(self.cmp_hat(new, 'mask'), 'evasion')
+        self.assertEqual((ev['now'], ev['new'], ev['hero'], ev['heroNew'], ev['byHero']), (253, 0, 1222, 896, True))    # + 81 × 2 и + 171 × 2
+        # сам щит у обоих героев один: 94 + 81 и 94 + 171, × 2
+        self.assertEqual([(ln['hero'], ln['heroNew']) for ln in (self.row(self.cmp_hat(new, *n), 'es') for n in ((), ('mask',)))],
+                         [(350, 530)] * 2)
+
+    def test_a_row_for_a_stat_that_is_on_neither_helmet(self):
+        """Два шлема только на щит: уклонения нет ни на одном, а у героя с узлом оно разное — строка есть, её вес — от лучшего
+        аффикса щита шлема (+80) ставкой узла и процентами героя; без узла строки нет."""
+        self.wear('helmet', hat(es=81))
+        new = hat(es=171)
+        self.assertIsNone(self.row(self.cmp_hat(new), 'evasion'))
+        st = self.cmp_hat(new, 'mask')
+        ev = self.row(st, 'evasion')
+        self.assertEqual((ev['now'], ev['new'], ev['hero'], ev['heroNew'], ev['byHero'], ev['delta'], ev['d']),
+                         (0, 0, 716, 896, True, 1, 1.12))                   # 180 / (80 × 2)
+        self.assertEqual(st['verdict'], 'better')
+        # тот же щит — нет и строки уклонения
+        self.assertIsNone(self.row(self.cmp_hat(hat('+20 к максимуму здоровья', es=81), 'mask'), 'evasion'))
+
+    def test_another_slot_has_no_such_row(self):
+        """Меняют сапоги, шлем тот же: прибавка от него не меняется и своей строки не даёт."""
+        self.wear('helmet', hat(es=81))
+        self.wear('boots', test_herostats.boots('+20 к максимуму здоровья'))
+        st = herostats.compare(self.cat, self.plan, 'boots', 'boots/', self.item(test_herostats.boots('+35 к максимуму здоровья')),
+                               self.worn, {}, 70, hero=self.hero('mask'))
+        self.assertEqual([ln['id'] for ln in st['lines']], ['life'])
+
+    def test_no_runes_is_said_for_what_they_feed(self):
+        """Руна «+20 к максимуму ЭЩ» в шлеме — внутри его щита, а с узлом — и в уклонении героя: числа сравнения — без вставок, у
+        обеих строк об этом сказано (noRunes); у стата, которого вставка не касается, — нет. Так же руна со строкой «от числа»."""
+        self.wear('helmet', hat('+20 к максимуму энергетического щита (rune)', es=101))
+        st = self.cmp_hat(hat(es=171, ar=80), 'mask')
+        self.assertEqual({k: (self.row(st, k)['hero'], self.row(st, k)['noRunes']) for k in ('es', 'evasion')},
+                         {'es': (350, True), 'evasion': (716, True)})
+        self.assertFalse(self.row(self.cmp_hat(hat(es=171, ev=50)), 'evasion')['noRunes'])
+        rune = '+1 к максимуму здоровья за каждые 8 брони на надетом шлеме (rune)'
+        life = self.row(self.cmp_hat(hat('+30 к максимуму здоровья', rune, es=81, ar=80), 'mask'), 'life')
+        self.assertEqual((life['heroNew'] - life['hero'], life['noRunes'], 'byHero' in life), (30, True, False))
+
+    def test_the_answer_with_the_runes_in(self):
+        """Ответ — без вставок, но с ними он другой: на надетом шлеме руна «+1 к здоровью за каждые 8 брони на надетом шлеме», на новом
+        её нет. Сказано то же, что о простой руне «+50 к здоровью»: «как есть — хуже» и что она даёт. Руна процентом — тоже."""
+        def runes(line):
+            self.wear('helmet', hat(line, ar=400))
+            st = self.cmp_hat(hat(ar=400))
+            self.assertEqual(st['verdict'], 'same')
+            return st['runes']
+        by_number = runes('+1 к максимуму здоровья за каждые 8 брони на надетом шлеме (rune)')
+        self.assertEqual((by_number['verdict'], [(r['id'], r['value']) for r in by_number['now']], by_number['new']), ('worse', [('life', 50)], []))
+        self.assertEqual(runes('+50 к максимуму здоровья (rune)'), by_number)
+        percent = runes('30% увеличение максимума здоровья (rune)')
+        self.assertEqual((percent['verdict'], percent['now'], percent['new']), ('worse', [], []))
+        self.wear('helmet', hat(ar=400))
+        self.assertIsNone(self.cmp_hat(hat(ar=400))['runes'])
+
+    def test_a_row_for_a_stat_made_from_another_one(self):
+        """Узел «10% максимума здоровья превращается в уклонение»: уклонения на шлемах нет, а здоровья на новом на 100 больше —
+        уклонение героя больше на 10 × 2, строка о нём есть, с вставкой на здоровье — тоже без неё (noRunes). Без узла строки нет;
+        нет и с разницей здоровья, что доли не меняет."""
+        self.wear('helmet', hat('+50 к максимуму здоровья', es=81))
+        new = hat('+150 к максимуму здоровья', es=81)
+        ev = self.row(self.cmp_hat(new, 'turn'), 'evasion')
+        self.assertEqual((ev['now'], ev['new'], ev['heroNew'] - ev['hero'], ev['delta'], ev['byHero'], ev['noRunes']), (0, 0, 20, 1, True, False))
+        self.assertIsNone(self.row(self.cmp_hat(new), 'evasion'))
+        self.assertIsNone(self.row(self.cmp_hat(hat('+51 к максимуму здоровья', es=81), 'turn'), 'evasion'))
+        for rune in ('+40 к максимуму здоровья (rune)', '+1 к максимуму здоровья за каждые 8 брони на надетом шлеме (rune)'):
+            self.assertTrue(self.row(self.cmp_hat(hat('+150 к максимуму здоровья', rune, es=81), 'turn'), 'evasion')['noRunes'], rune)
+
+    def test_craft_answers_from_a_parent_with_a_stat_made_from_another_one(self):
+        """То же от предмета-«родителя» (prior): здоровье другое — считается и уклонение, что узел из него делает."""
+        self.wear('helmet', hat('+50 к максимуму здоровья', es=81))
+        parent, it = (self.item(hat('+%d к максимуму здоровья' % n, es=81)) for n in (80, 150))
+
+        def ask(x, **kw):
+            return dict(herostats.compare(self.cat, self.plan, 'helmet', 'helmet/', x, self.worn, {}, 70, hero=self.hero('turn'),
+                                          prep={'lean': True}, **kw))
+        whole, short = ask(it), ask(it, prior=(ask(parent), parent))
+        self.assertEqual(dict(short, _raw=None), dict(whole, _raw=None))
+        self.assertEqual(self.row(whole, 'evasion')['heroNew'] - self.row(whole, 'evasion')['hero'], 20)
+
+    def test_the_worn_card_says_what_the_shield_gives(self):
+        """Карточка надетого шлема со щитом, план ищет одно уклонение: у героя с узлом строка о нём есть — герой с шлемом и без
+        него, — а свойство щита работает на билд. Без узла — ни того ни другого; так же — здоровье, что узел делает уклонением.
+        На доспехе щит уклонения не даёт: узел читает шлем."""
+        self.plan = dict(self.plan, stats=[{'id': 'evasion'}])
+        self.wear('helmet', hat('{ Префикс "Проба" (Уровень: 1) — Энергетический щит }',
+                                '+60(60-80) к максимуму энергетического щита', es=160))
+
+        def card(*nodes, slot='helmet'):
+            it = herostats.slot_item(self.cat, self.plan, slot, slot + '/', self.worn, {}, 70, hero=self.hero(*nodes))
+            return ([{k: ln.get(k) for k in ('id', 'value', 'hero', 'without', 'byHero', 'missing', 'top')} for ln in it['lines']],
+                    [(c['q'], c['stat']) for c in it['bar'] or () if not c['free']])
+        self.assertEqual(card('mask'), ([{'id': 'evasion', 'value': 0, 'hero': 874, 'without': 554, 'byHero': True, 'missing': False, 'top': None}],
+                                        [(0.75, 'evasion')]))
+        self.assertEqual(card(), ([], [(0, None)]))
+        self.assertEqual(card('turn'), ([], [(0, None)]))               # здоровья на шлеме нет
+        self.wear('helmet', hat('{ Префикс "Проба" (Уровень: 1) — Здоровье }', '+50(46-99) к максимуму здоровья'))
+        rows, bar = card('turn')
+        self.assertEqual(([(ln['id'], ln['hero'], ln['without']) for ln in rows], [s for _q, s in bar]), ([('evasion', 590, 580)], ['evasion']))
+        # здоровье от руны, что читает броню шлема, — тоже уклонение героя
+        self.wear('helmet', hat('+1 к максимуму здоровья за каждые 8 брони на надетом шлеме (rune)', ar=400))
+        self.assertEqual([(ln['id'], ln['hero'], ln['without'], ln['byHero']) for ln in card('turn')[0]], [('evasion', 590, 580, True)])
+        self.assertEqual(card()[0], [])
+        self.wear('body', vest('{ Префикс "Проба" (Уровень: 1) — Энергетический щит }',
+                               '+60(60-80) к максимуму энергетического щита', es=160))
+        self.assertEqual(card('mask', slot='body'), ([], [(0, None)]))
+        self.plan = dict(self.plan, stats=[{'id': 'es'}])
+        self.assertEqual(card('mask', slot='body')[1], [(0.75, 'es')])
+        # здоровье от щита доспеха: своё здоровье на доспехе бывает, но строка не о нём — лучшего аффикса у неё нет
+        self.plan = dict(self.plan, stats=[{'id': 'life'}])
+        self.assertEqual([(ln['value'], ln['hero'], ln['without'], ln['top'], ln['byHero']) for ln in card('wine', slot='body')[0]],
+                         [(0, 266, 186, None, True)])                   # 136 героя, 50 от руны шлема, 160 / 2 от щита
+
+    def test_craft_answers_from_a_parent_are_the_same(self):
+        """«Крафт» считает строки только тех статов, где новый предмет и предмет-«родитель» разные (prior): щит шлема другой —
+        считается и уклонение, хотя его строк на шлемах нет. Ответ — тот же, что целиком."""
+        self.wear('helmet', hat(ev=20, es=81))
+        hero = self.hero('mask')
+
+        def one(txt, prior=None):
+            it = self.item(txt)
+            return herostats.compare(self.cat, self.plan, 'helmet', 'helmet/', it, self.worn, {}, 70, hero=hero,
+                                     prep={'lean': True}, prior=prior), it
+        parent = one(hat(es=120))
+        for txt in (hat(es=171), hat(ev=40, es=120), hat('+20 к максимуму здоровья', es=120), hat(ev=40, es=60)):
+            with self.subTest(txt):
+                whole, short = (dict(x[0], _raw=None) for x in (one(txt), one(txt, parent)))
+                self.assertEqual(short, whole)
+                self.assertTrue(self.row(whole, 'evasion'))
+
+
+ROOT = Path(HERE).parent
+
+
+@functools.lru_cache(maxsize=1)
+def game_descriptions():
+    """Описания свойств игры из источников каталога (английские шаблоны строк); нет источников — []."""
+    src = ROOT / 'catalog' / 'sources'
+    try:
+        return treegeo.read_descriptions(src / (src / 'current.txt').read_text(encoding='utf-8').strip())
+    except OSError:
+        return []
+
+
+def static(name):
+    """Файл страницы (planner/static) или None."""
+    path = Path(HERE) / 'static' / name
+    return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else None
+
+
+# Строки игры о надетом предмете, которые модель героя не считает, — и почему. Всё остальное такого рода, что есть в дереве, на
+# предметах и во вставках, — в слоях таблицы статов (catalog/extra/stats.json: from, fromMore, byItem)
+NOT_COUNTED = {
+    'ward_+_per_armour_and_evasion_rating_on_body_armour': 'рунический заслон программа не считает',
+    'ward_+_per_maximum_energy_shield_on_body_armour': 'рунический заслон программа не считает',
+    'accuracy_rating_+_per_evasion_rating_on_helmet': 'меткости среди статов нет',
+    'add_%_base_armour_on_equipment_to_stun_threshold': 'порога оглушения среди статов нет',
+    'base_body_armour_permyriad_to_gain_as_physical_thorns_damage': 'урона шипами среди статов нет',
+    'block_chance_from_equipped_shield_is_%': 'шанса блока среди статов нет',
+    'attack_damage_+%_per_75_armour_or_evasion_on_shield': 'урон от атак от чисел щита модель урона не считает',
+    'armour_from_equipped_boots_+%_final_while_totem_active': 'только пока стоит тотем: окно героя без тотема этого не пишет',
+    'focus_mod_effect_+%': 'доля бонусов фокуса при посохе — правило рук (hands.json)',
+    'quiver_mod_effect_+%': 'усиление всех строк колчана модель не считает',
+    'equipped_jewellery_effect_of_bonuses_+%': 'усиление всех строк колец и амулета модель не считает',
+    'minions_get_amulet_stats_instead_of_you': 'строки амулета уходят приспешникам: модель этого не считает',
+}
+
+
 class TreeValuesTest(unittest.TestCase):
     """Числа узлов дерева: английская строка GGG узнаётся по описаниям свойств игры."""
 
@@ -250,18 +650,73 @@ class TreeValuesTest(unittest.TestCase):
         self.assertEqual(read('Inherent Rage loss starts 2 seconds later'), [('rage_loss_delay_ms_+', 2)])
         self.assertEqual(read('Lose 5% of maximum Mana per second'), [('mana_%_lost_per_minute', -5)])
 
+    def test_a_number_in_the_text_tells_two_lines_apart(self):
+        """«+1 к максимуму ЭЩ за каждые 6 уклонения …» и «… за каждые {0} …» — разные свойства игры, строки которых отличаются
+        только числом в самом тексте. Узел «Призрачный барьер» пишет 12: это второе свойство с числом 12, а не первое."""
+        text = 'to Maximum Energy Shield per %s Item Evasion on Equipped Body Armour'
+        read = treegeo.stat_reader([
+            {'ids': ['es_per_6_evasion'], 'lang': {'en': [(['#'], '{0:+d} ' + text % '6', [])]}},
+            {'ids': ['es_per_x_evasion'], 'lang': {'en': [(['#'], '+1 ' + text % '{0}', [])]}}])
+        self.assertEqual([read('+1 ' + text % '12'), read('+2 ' + text % '6'), read('+2 ' + text % '12')],
+                         [[('es_per_x_evasion', 12)], [('es_per_6_evasion', 2)], None])
+
+    def test_a_line_without_a_number_is_a_flag(self):
+        """«Evasion Rating from Equipped Helmet, Gloves and Boots is doubled»: числа нет, игра пишет строку «от 1» — признак, 1. У
+        описания двух свойств строка без чисел не говорит, какое из них какое: числа нет."""
+        read = treegeo.stat_reader([
+            {'ids': ['double_evasion'], 'lang': {'en': [(['1|#'], 'Evasion Rating from Equipped Boots is doubled', [])]}},
+            {'ids': ['one', 'two'], 'lang': {'en': [(['1|#', '#'], 'Two things at once', [])]}},
+            {'ids': ['some_chance_%'], 'lang': {'en': [(['1|99'], '{0}% chance to Avoid', []), (['100|#'], 'Always Avoid', [])]}}])
+        self.assertEqual([read(x) for x in ('Evasion Rating from Equipped Boots is doubled', 'Two things at once', '5% chance to Avoid',
+                                            'Always Avoid')],
+                         [[('double_evasion', 1)], [], [('some_chance_%', 5)], [('some_chance_%', 100)]])
+
+    def test_lines_about_an_item_say_one_number_in_every_language(self):
+        """Подсказка узла «за каждые 12 уклонения на надетом нательном доспехе» — с числами узла на любом языке (в девяти языках
+        стояло 6: перевод брал соседнее свойство). Единицу язык может и не писать («за каждую единицу щита»)."""
+        cat = gamedata.load(ROOT / 'catalog' / 'data')
+        values, en = static('treevalues.json'), static('treestats.json')
+        if not cat or not values or not en:
+            self.skipTest('нет каталога или файлов дерева')
+        ids = {gid for st in cat['stats']['stats'].values() for gid in st.get('byItem') or ()}
+        nodes = [n for n, rows in values.items() if any(gid in ids for gid, _v in rows)]
+        self.assertTrue(nodes)
+
+        def nums(lines):
+            return sorted(n for n in re.findall(r'\d+', ' '.join(lines)) if n != '1')
+        for lang in ('ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th', 'tr'):
+            got = static('treestats.%s.json' % lang)
+            with self.subTest(lang=lang):
+                self.assertTrue(got and set(nodes) & set(got), 'нет подсказок дерева на этом языке')
+                self.assertEqual({n: nums(got[n]) for n in nodes if n in got}, {n: nums(en[n]) for n in nodes if n in got})
+
+    def test_every_line_about_a_worn_item_is_counted_or_named(self):
+        """Каждая строка игры о надетом предмете («… за каждые N брони на надетом шлеме», «… от надетого щита»), что есть в дереве, на
+        предметах или во вставках, — в слоях таблицы статов или в списке NOT_COUNTED с причиной. Новая версия игры с новой
+        такой строкой не проходит, пока о ней не решено."""
+        cat = gamedata.load(ROOT / 'catalog' / 'data')
+        values, descs = static('treevalues.json'), game_descriptions()
+        if not cat or not values or not descs:
+            self.skipTest('нет каталога, файла чисел дерева или описаний свойств игры')
+        about = re.compile(r'\b(?:on|from|of|with)\s+(?:your\s+)?[Ee]quipped\s+(?!Life|Mana)|Item (?:Armour|Evasion|Energy Shield)')
+        lines = {i: t for d in descs for _c, t, _h in d['lang'].get('en') or () if about.search(t) for i in d['ids']}
+        there = {gid for rows in values.values() for gid, _v in rows}
+        for part in ('mods', 'augments', 'implicits', 'uniques', 'emotions'):
+            there.update(re.findall(r'[^\s"\\]+', json.dumps(cat.get(part) or {}, ensure_ascii=False)))
+        known = set().union(*(itemstats.game_ids(st) for st in cat['stats']['stats'].values()))
+        odd = {i: lines[i] for i in sorted(there & set(lines)) if i not in known and i not in NOT_COUNTED}
+        self.assertEqual(odd, {}, 'решить по каждой строке: слой таблицы статов (byItem, from, fromMore) или NOT_COUNTED с причиной')
+        self.assertEqual([i for i in NOT_COUNTED if i in known], [])       # посчитана — из списка вон
+
     def test_tree_file_and_items_speak_one_unit(self):
         """Стат, чьё число игра пересчитывает, в файле чисел дерева — в тех же единицах, что в каталоге: доли процента и числа
         «в секунду», а не сотни и тысячи."""
-        import gamedata
-        root = Path(HERE).parent
-        cat = gamedata.load(root / 'catalog' / 'data')
-        path = Path(HERE) / 'static' / 'treevalues.json'
-        if not cat or not path.is_file():
+        cat, values = gamedata.load(ROOT / 'catalog' / 'data'), static('treevalues.json')
+        if not cat or not values:
             self.skipTest('нет каталога или файла чисел дерева')
         units = cat['stats']['units']
         got = {}
-        for rows in json.loads(path.read_text(encoding='utf-8')).values():
+        for rows in values.values():
             for sid, v in rows if isinstance(rows, list) else ():
                 if sid in units:
                     got.setdefault(sid, set()).add(abs(v))
@@ -269,20 +724,25 @@ class TreeValuesTest(unittest.TestCase):
         self.assertEqual({sid: sorted(v) for sid, v in got.items() if max(v) > 25}, {})
 
     def test_layers_of_the_stat_table_are_game_stats(self):
-        """Каждое свойство слоёв таблицы статов каталога есть в описаниях свойств игры (дерево и общие)."""
-        root = Path(HERE).parent
-        src = root / 'catalog' / 'sources'
-        try:
-            base = src / (src / 'current.txt').read_text(encoding='utf-8').strip()
-        except OSError:
-            self.skipTest('источников каталога нет')
-        known = {i for d in treegeo.read_descriptions(base) for i in d['ids']}
+        """Каждое свойство слоёв таблицы статов каталога есть в описаниях свойств игры (дерево и общие); у правила «от числа на
+        надетом предмете» число — стат, который предмет несёт, или его требование, классы — классы предметов игры."""
+        known = {i for d in game_descriptions() for i in d['ids']}
         if not known:
             self.skipTest('описаний свойств игры нет')
-        table = json.loads((root / 'catalog' / 'extra' / 'stats.json').read_text(encoding='utf-8'))['stats']
+        table = json.loads((ROOT / 'catalog' / 'extra' / 'stats.json').read_text(encoding='utf-8'))['stats']
         ids = [i for s in table.values() for f in itemstats.LAYERS for i in s.get(f) or ()]
-        ids += [i for s in table.values() for f in ('from', 'convert') for xs in (s.get(f) or {}).values() for i in xs]
-        self.assertEqual([i for i in ids if i not in known], [])
+        ids += [i for s in table.values() for f in itemstats.KEYED for xs in (s.get(f) or {}).values() for i in xs if f != 'byItem']
+        rules = {i: r for s in table.values() for i, r in (s.get('byItem') or {}).items()}
+        self.assertTrue(rules)
+        self.assertEqual([i for i in ids + list(rules) if i not in known], [])
+        carried = {sid for sid, s in table.items() if s.get('prop')} | {'req.str', 'req.dex', 'req.int'}
+        self.assertEqual({i: r for i, r in rules.items() if set(r) != {'of', 'on', 'per'} or r['of'] not in carried
+                          or not (r['per'] in ('x', '%') or r['per'] > 0)}, {})
+        cat = gamedata.load(ROOT / 'catalog' / 'data')
+        if cat:
+            classes = {b['class'] for b in cat['bases'].values()}
+            on = {c for r in rules.values() for c in r['on']} | {c for s in table.values() for f in ('from', 'fromMore') for c in s.get(f) or ()}
+            self.assertEqual(sorted(on - classes), [])
 
 
 if __name__ == '__main__':

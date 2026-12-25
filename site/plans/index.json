@@ -1,7 +1,7 @@
 {
  "format": "poe2-runbook-plans",
  "v": 1,
- "updated": "2026-12-24",
+ "updated": "2026-12-25",
  "plans": [
   {
    "uid": "20dad323fb10",
@@ -41,7 +41,7 @@
   },
   {
    "uid": "5a1dba8c1aaf",
-   "version": 1,
+   "version": 2,
    "title": {
     "ru": "HC SSF · Assassin · Poison",
     "en": "HC SSF · Assassin · Poison"
@@ -65,14 +65,14 @@
     "en": "Shadow, Assassin, poison with two daggers, for HC SSF: from the first zone through Acts 1–6 to T15+ maps — route, skills, passive tree, items and Prospero's Coins."
    },
    "changed": {
-    "ru": "Первая версия. Нужна программа 1.0.1.2 или новее.",
-    "en": "The first version. Needs program 1.0.1.2 or newer."
+    "ru": "Монеты Просперо: здоровье, уклонение и энергощит от нательного доспеха программа теперь считает сама, из списка плана они убраны. В акте 5 добавлена точка перехода «Великой арены»: её активируют с «Площади покровителей». Нужна программа 1.0.1.4 или новее.",
+    "en": "Prospero's Coins: the program now counts life, evasion and energy shield from the body armour by itself, so they are no longer in the plan's list. Act 5 now also lists the waypoint of The Grand Arena, activated from the Plaza of Patrons. Needs program 1.0.1.4 or newer."
    },
-   "published": "2026-12-24",
+   "published": "2026-12-25",
    "file": {
-    "url": "https://poe2.labutin.gg/plans/5a1dba8c1aaf/1.plan",
-    "size": 65128,
-    "sha256": "4d9c1639cc7a220a85bcf5346255b9cd43ed4957c64544550fb12f36809dbb55"
+    "url": "https://poe2.labutin.gg/plans/5a1dba8c1aaf/2.plan",
+    "size": 65077,
+    "sha256": "f4cd345d46cad5a7ed7cf2ef4c9799ed01870c62e448b738e7802ff12ce91483"
    }
   }
  ]

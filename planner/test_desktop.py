@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import types
 import unittest
 from pathlib import Path
@@ -23,6 +24,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import desktop  # noqa: E402
 
 STAMP = r'\d\d-\d\d \d\d:\d\d:\d\d  '
+
+
+class FullDisk(io.StringIO):
+    """Файл журнала на диске, где кончилось место."""
+    full = True
+
+    def write(self, text):
+        if self.full:
+            raise OSError(28, 'No space left on device')
+        return super().write(text)
+
+    def flush(self):
+        if self.full:
+            raise OSError(28, 'No space left on device')
 
 
 def run_once(data, *lines):
@@ -92,6 +107,16 @@ class LogTest(unittest.TestCase):
             self.assertIsInstance(log.fileno(), int)
             self.assertFalse(log.isatty())
             log.file.close()
+
+    def test_a_disk_without_room_for_the_log(self):
+        """Журнал не пишется — программа работает дальше, а появилось место — пишет снова."""
+        disk = FullDisk()
+        log = desktop.Stamped(disk)
+        print('строка', file=log, flush=True)
+        traceback.print_stack(file=log)
+        disk.full = False
+        print('после', file=log, flush=True)
+        self.assertTrue(re.fullmatch(STAMP + 'после\n', disk.getvalue()), disk.getvalue())
 
 
 

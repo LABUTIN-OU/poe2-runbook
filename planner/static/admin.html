@@ -6,7 +6,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plan Editor — PoE2 Runbook</title>
+<title>PoE2 Runbook</title>
 <!--#pick.html-->
 <style>
 :root{
@@ -138,7 +138,7 @@ button.add{border-color:#2f6e4c;color:#a9e2c2}
 .sgrp:first-child{margin-top:2px}
 .sgrp b{font-weight:600;color:var(--text)}
 .stt.auto{border-style:dashed;background:none}
-.stt .swhere{flex:0 100 auto;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stt .swhere{flex:0 100000 auto;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stt .send{flex:none;display:flex;justify-content:flex-end;min-width:70px}
 .stt .send button{padding:3px 9px}
 .stt .sby{font-size:12px;color:var(--muted);padding:0 4px}
@@ -511,6 +511,9 @@ html:lang(th) body{font-family:"Segoe UI","Leelawadee UI",Tahoma,system-ui,sans-
 .mode a.on{color:var(--text);background:#1c2a40;cursor:default}   /* без жирного: ширина переключателя одна в обоих режимах */
 /* Уход из редактора с несохранёнными правками: вопрос поверх страницы — сохранить, отменить правки или остаться. Он — над
    всем: окно программы закрывают и с открытым списком планов (62), «О программе» (64), «Новым планом» (70). */
+/* страница уходит или программа меняет план (hold): поля и кнопки не слушаются; длится это дольше мига — видно и глазу */
+.going{cursor:progress}
+.going #hbar,.going #app,.going .bar{opacity:.5;transition:opacity .2s .3s}
 .leave{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 .leave .box{outline:none;max-width:460px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
 .leave h3{margin:0 0 6px;font-size:16px;letter-spacing:0;text-transform:none;color:var(--text)}
@@ -686,6 +689,16 @@ const TK = key => key;
 const mapTier = lv => (lv >= 65 && lv <= 80 ? lv - 64 : 0);
 const fromZone = lv => (mapTier(lv) ? T('с T{0}', mapTier(lv)) : T('с зоны {0}', lv));
 const dropWords = lv => (mapTier(lv) ? T('· падает с T{0}', mapTier(lv)) : T('· падает с уровня зоны') + ' ' + lv);
+// Где берут базу (r — строка classBases): падает с такого-то уровня зоны; сделанную рунами (made) не находят — её куют из базы, а
+// падает та: уровень зоны (level) — её; зовётся та иначе (of) — и её имя. С первой зоны — без уровня. Число держится за своё слово (say):
+// одно на второй строке списка оно не остаётся.
+const baseFrom = r => {
+  const zone = r.level > 1, tier = mapTier(r.level), of = r.of && showName(r.of);
+  const say = s => ' ' + s.replace(/ (?=T?\d+$)/, '\u00a0');
+  if (!r.made) return zone ? say(dropWords(r.level)) : '';
+  if (!of) return say(tier ? T('· рунная ковка, база падает с T{0}', tier) : zone ? T('· рунная ковка, база падает с уровня зоны {0}', r.level) : T('· рунная ковка'));
+  return say(tier ? T('· рунная ковка, база — {0}, падает с T{1}', of, tier) : zone ? T('· рунная ковка, база — {0}, падает с уровня зоны {1}', of, r.level) : T('· рунная ковка, база — {0}', of));
+};
 const PLURALS = {
   slavic: n => { const a = Math.abs(n) % 100, b = Math.abs(n) % 10; return a > 10 && a < 20 ? 2 : b === 1 ? 0 : b >= 2 && b <= 4 ? 1 : 2; },
   one_other: n => (Math.abs(n) === 1 ? 0 : 1),
@@ -701,8 +714,10 @@ function TN(n, key) {
   const rule = PLURALS[own === undefined ? 'slavic' : I18N.plural] || PLURALS.one_other;
   return forms[Math.min(rule(n), forms.length - 1)];
 }
-// Кавычки языка: по-английски «ёлочки» вокруг названий заменяются на “лапки” — одним местом, перед выводом.
-const Q = s => (I18N.quotes && I18N.quotes !== '«»' ? String(s).replace(/«/g, I18N.quotes[0]).replace(/»/g, I18N.quotes[1]) : s);
+// Кавычки языка: по-английски «ёлочки» вокруг названий заменяются на “лапки” — одним местом, перед выводом. По-французски
+// внутри кавычек стоит неразрывный пробел (quoteGap): где страница собрала строку из частей, его ещё нет.
+const Q = s => (I18N.quotes && I18N.quotes !== '«»' ? String(s).replace(/«/g, I18N.quotes[0]).replace(/»/g, I18N.quotes[1])
+  : I18N.quoteGap ? String(s).replace(/«(?!\s)/g, '«' + I18N.quoteGap).replace(/(?<!\s)»/g, I18N.quoteGap + '»') : s);
 // Название со строчной буквы внутри строки («сейчас: вторая рука», «уровень умений приспешников: от +1») — по правилу
 // языка из его файла (поле case), тому же, что у программы (i18n.low): lower — слова строчными, кроме сокращения («ES»),
 // слова с цифрой («T13») и одной заглавной буквы внутри названия (номер «I»); keep — как есть: по-немецки существительное
@@ -733,6 +748,10 @@ function loadLang() {
       for (const el of document.querySelectorAll('[data-t]')) el.textContent = T(el.textContent.trim());
     });
 }
+// Данные программы, без которых показать нечего. Программа не ответила (занята, перезапускается) — тот же вопрос снова, пока не
+// ответит, как и о языке (loadLang); lost — сказать об этом на странице. null — ответила, что таких данных нет.
+const askData = (url, lost) => fetch(url).then(r => (r.ok ? r.json() : null))
+  .catch(() => { if (lost) lost(); return new Promise(done => setTimeout(() => done(askData(url, lost)), 2000)); });
 function setLang(code) {
   const go = () => {
     try { localStorage.setItem(LANG_KEY, code); } catch (err) { /* без памяти браузера выбор живёт до перезагрузки */ }
@@ -902,11 +921,11 @@ function updLoad() {
       UPD.data = d;
       try { localStorage.setItem(UPD_KEY, JSON.stringify({lang: I18N.lang, text: (d.can && d.notice) || ''})); } catch (err) { /* без памяти браузера */ }
     }
-    if (JSON.stringify(UPD.data) !== was) {
+    if (JSON.stringify(UPD.data) !== was) HAND.free(() => {
       ctxBar();
       if (ABOUT.open) abtPaint();
       if (updLine() !== line) dispatchEvent(new Event('resize'));    // высота шапки сменилась — отступы страниц под неё
-    }
+    });
     const busy = UPD.data && (UPD.data.state === 'load' || UPD.data.state === 'run');
     UPD.timer = setTimeout(updLoad, busy ? 1000 : 60000);
   });
@@ -957,7 +976,7 @@ document.addEventListener('click', e => {
 const ABOUT = {open: false, data: null, file: '', text: null, top: 0, memo: ''};
 const GGG_LINE = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.";
 function abtLoad() {
-  fetch('/api/about').then(r => (r.ok ? r.json() : null)).catch(() => null).then(d => { if (d) ABOUT.data = d; abtPaint(); });
+  fetch('/api/about').then(r => (r.ok ? r.json() : null)).catch(() => null).then(d => { if (d) ABOUT.data = d; HAND.free(abtPaint); });
 }
 function abtShow(open) {
   if (ABOUT.open === open) return;
@@ -971,7 +990,7 @@ function abtFile(name) {
   Object.assign(ABOUT, {top: body ? body.scrollTop : 0, file: name, text: null});
   abtPaint(0);
   fetch('/api/legal?file=' + encodeURIComponent(name)).then(r => (r.ok ? r.text() : '')).catch(() => '')
-    .then(t => { if (ABOUT.open && ABOUT.file === name) { ABOUT.text = t; abtPaint(0); } });
+    .then(t => { if (ABOUT.open && ABOUT.file === name) { ABOUT.text = t; HAND.free(() => abtPaint(0)); } });
 }
 function abtBack() {
   if (ABOUT.file) { Object.assign(ABOUT, {file: '', text: null}); abtPaint(ABOUT.top); return; }
@@ -1080,9 +1099,10 @@ let barMemo = '';
 // Данные даёт страница: CTX.data = {plans: {library, list, current, ask, inGame}, heroes: [забеги]}; CTX.page — 'play' |
 // 'edit'; CTX.edit — план на странице редактора (выбранный); CTX.after() — после действия (редактор спрашивает данные
 // заново, «Игре» они приходят сами); CTX.before(дело) — перед сменой плана (редактор сперва спрашивает о несохранённых
-// правках); CTX.picked() — план сменён (редактор открывает выбранный план); CTX.away(дело) — страница уходит по адресу.
+// правках); CTX.picked() — план сменён (редактор открывает выбранный план); CTX.away(дело) — страница уходит по адресу;
+// CTX.hold(да или нет) — программа меняет план: правок в редакторе в это время не принимают.
 const CTX = {data: null, page: 'play', edit: '', editTitle: '', open: false, all: false, arm: null, msg: null, same: null, busy: false,
-  q: null, after: () => {}, before: go => go(), away: go => go(), picked: () => ctxShow(false)};
+  q: null, after: () => {}, before: go => go(), away: go => go(), hold: () => {}, picked: () => ctxShow(false)};
 const ctxEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 // Адрес ссылки, собранный из данных (код фильтра, имя из плана), — только http или https: javascript:, data: и прочее
 // ссылкой не становятся (пустой адрес). Относительный адрес — от адреса страницы.
@@ -1131,6 +1151,7 @@ function appBar() {
 }
 // Первый ряд шапки заново — когда изменились герой, план или открыт ли список (вся страница при этом не рисуется)
 function ctxBar() {
+  if (HAND.busy(ctxBar)) return;
   const a = document.querySelector('#hbar .abar');
   if (!a) return;
   const n = a.nextElementSibling;           // строка объявления (updLine) рисуется вместе с первым рядом
@@ -1172,11 +1193,13 @@ function ctxPanel() {
     const act = r.current ? `<span class="runnow">${T('сейчас')}</span>`
       : r.fate === 'dead' ? `<span class="runl" title="${ctxEsc(T('погиб'))}">${end !== born ? born + ' – ' + end : born}</span>`
         : r.fate === 'gone' ? (r.byHand ? `<span class="runl">${T('нет героя')}</span>` +
-            `<button class="mini" data-cxgone="${ctxEsc(r.id)}:off" title="${ctxEsc(T('Герой есть: снова предлагать его'))}">${T('вернуть')}</button>`
+            `<button class="mini" data-cxgone="${ctxEsc(r.id)}:off" data-me="gone:${ctxEsc(r.id)}" ` +
+              `title="${ctxEsc(T('Герой есть: снова предлагать его'))}">${T('вернуть')}</button>`
           : `<span class="runl">${T('удалён')}</span>`)
           : `<button class="mini${ctxArmed('run:' + r.id) ? ' arm' : ''}" data-cxrun="${ctxEsc(r.id)}" title="${ctxEsc(T('«Играю им» — после входа этим героем в игру'))}">` +
             `${ctxArmed('run:' + r.id) ? T('Точно?') : T('Играю им')}</button>` +
-            `<button class="mini rm${ctxArmed('gone:' + r.id) ? ' arm' : ''}" data-cxgone="${ctxEsc(r.id)}:on" title="${ctxEsc(T('Героя больше нет — погиб или удалён: не предлагать его'))}">` +
+            `<button class="mini rm${ctxArmed('gone:' + r.id) ? ' arm' : ''}" data-cxgone="${ctxEsc(r.id)}:on" data-me="gone:${ctxEsc(r.id)}" ` +
+              `title="${ctxEsc(T('Героя больше нет — погиб или удалён: не предлагать его'))}">` +
             `${ctxArmed('gone:' + r.id) ? T('Точно?') : T('Нет героя')}</button>`;
     const plan = lib ? `<span class="runp">${ctxEsc(r.plan ? ctxTitle(r.plan) : T('план убран'))}</span>` : '';
     const gone = r.fate === 'dead' || r.fate === 'gone';
@@ -1219,7 +1242,7 @@ function ctxPanel() {
     // герой в игре: выбор этого плана ждёт ответа — вопрос прямо под строкой
     return row + (CTX.q !== x.id ? '' : `<div class="cxq"><span>${T('{0} в игре: шаг, цели и фильтр шага станут по плану «{1}». Сменить?',
       ctxEsc(ctxHero() || T('герой')), ctxEsc(x.title))}</span><span class="runa"><button class="mini go" data-cxyes="${ctxEsc(x.id)}">${T('Сменить')}</button>` +
-      `<button class="mini" data-cxno>${T('Отмена')}</button></span></div>`);
+      `<button class="mini" data-cxno data-next="cxpick=${ctxEsc(x.id)}">${T('Отмена')}</button></span></div>`);
   };
   const list = (p.list || []).slice().sort((a, b) => a.title.localeCompare(b.title, I18N.locale));
   h += `<div class="cxs"><div class="cxh"><h3${ask ? ' class="need"' : ''}>${ask ? T('Новый герой — по какому плану?') : T('Планы')}</h3></div>` +
@@ -1256,6 +1279,7 @@ function ctxPlace() {
 // Содержимое списка — заново, только когда оно изменилось; прокрутка списка остаётся на месте
 let ctxMemo = '';
 function ctxPaint() {
+  if (HAND.busy(ctxPaint)) return;
   const box = document.getElementById('ctx'), bg = document.getElementById('ctxbg');
   if (!box) return;
   box.hidden = bg.hidden = !CTX.open;
@@ -1294,6 +1318,8 @@ function ctxPost(url, body) {
     .catch(() => ({ok: false, problems: [T('нет связи с программой')]}))
     .finally(() => { CTX.busy = false; });
 }
+// Запрос, после которого страница уйдёт к другому плану (не вышло — останется, со своими правками)
+const ctxLeave = (url, body) => { CTX.hold(true); return ctxPost(url, body).then(j => { if (!j.ok) CTX.hold(false); return j; }); };
 function ctxDone(j, text, close) {
   CTX.msg = j.ok ? (text ? {ok: true, text} : null) : {ok: false, text: (j.problems || []).join('; ') || T('программа отказала')};
   if (j.ok && close) ctxShow(false);
@@ -1304,7 +1330,7 @@ function ctxDone(j, text, close) {
 // (CTX.before; список на это время закрыт), потом открывает выбранный план (CTX.picked). Не вышло — список с причиной.
 function ctxPick(id) {
   CTX.q = null;
-  CTX.before(() => ctxPost('/api/plans', {use: id}).then(j => {
+  CTX.before(() => ctxLeave('/api/plans', {use: id}).then(j => {
     if (!j.ok) { if (!CTX.open) ctxShow(true); ctxDone(j); return; }
     CTX.picked();
   }));
@@ -1551,6 +1577,7 @@ function nwPaint(first) {
   const who = ctxHero();
   const note = p.inGame ? `<p class="nwnote">${T('{0} в игре — шаг, цели и фильтр шага станут по новому плану', ctxEsc(who))}</p>`
     : `<p class="nwhint">${who ? T('{0} пойдёт по новому плану', ctxEsc(who)) : T('По новому плану пойдёт первый герой')}</p>`;
+  const was = document.activeElement, typed = box.contains(was) && was.dataset.nw === 'title' ? [was.selectionStart, was.selectionEnd] : null;
   box.innerHTML = Q('<div class="nwbox" role="dialog" aria-modal="true" aria-labelledby="nw-h">' +
     `<h3 id="nw-h">${T('Новый план')}</h3>` +
     `<label class="nwrow"><span class="lab">${T('Название')}</span><input data-nw="title" maxlength="80" value="${ctxEsc(nwTitle())}"></label>` +
@@ -1561,7 +1588,8 @@ function nwPaint(first) {
     (NW.msg ? `<p class="cxmsg">${ctxEsc(NW.msg)}</p>` : '') +
     `<div class="nwbtns"><button class="mini go" data-nw="create"${NW.busy ? ' disabled' : ''}>${T('Создать')}</button>` +
     `<button class="mini" data-nw="cancel">${T('Отмена')}</button></div></div>`);
-  if (first) { const i = box.querySelector('[data-nw="title"]'); i.focus(); i.select(); }
+  const name = box.querySelector('[data-nw="title"]');
+  if (first) { name.focus(); name.select(); } else if (typed) { name.focus({preventScroll: true}); name.setSelectionRange(...typed); }
 }
 function nwClose() { NW.open = false; nwPaint(); }
 function nwCreate() {
@@ -1574,9 +1602,9 @@ function nwCreate() {
   nwClose();
   CTX.before(() => {
     NW.busy = true;
-    ctxPost('/api/plans', {create: {title, base, take: base === 'template' ? 'route' : NW.take}}).then(j => {
+    ctxLeave('/api/plans', {create: {title, base, take: base === 'template' ? 'route' : NW.take}}).then(j => {
       NW.busy = false;
-      if (!j.ok) { NW.msg = (j.problems || []).join('; ') || T('программа отказала'); NW.open = true; nwPaint(); return; }
+      if (!j.ok) { NW.msg = (j.problems || []).join('; ') || T('программа отказала'); NW.open = true; HAND.free(nwPaint); return; }
       // новый план — сразу в редактор, на вкладку «Билд»: сначала название, класс и вознесение
       CTX.away(() => { location.href = '/admin?from=' + encodeURIComponent(base) + '#build'; });
     });
@@ -1589,7 +1617,7 @@ document.addEventListener('change', e => {
   if (!NW.open || !e.target.dataset || e.target.dataset.nw !== 'base') return;
   NW.base = e.target.value;
   if (NW.base === 'template') NW.take = 'route';
-  nwPaint();
+  HAND.free(nwPaint);        // выбор, сделанный клавишами, приходит и тогда, когда уже жмут кнопку окна (KEYED)
 });
 document.addEventListener('click', e => {
   if (!NW.open || !e.target.closest) return;
@@ -1609,7 +1637,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('resize', () => { if (CTX.open) ctxPlace(); });
 // язык сменили на другой странице (редактор плана, страница забега) — эта идёт следом
 window.addEventListener('storage', e => {
-  if (e.key === LANG_KEY && e.newValue && e.newValue !== I18N.lang && !(window.langHold && window.langHold())) location.reload();
+  if (e.key === LANG_KEY && e.newValue && e.newValue !== I18N.lang && !(window.langHold && window.langHold())) CTX.away(() => location.reload());
 });
 
 // --- Названия из плана на языке страницы ---------------------------------------------------------------
@@ -1664,14 +1692,28 @@ function nameWord(s) {
 // занял камень без перевода («Decay»), ключ — вся пара.
 const gameShown = (en, ru) => {
   const local = window.gameNames ? window.gameNames() : null, hit = local && (local[ru + ' (' + en + ')'] || local[en]);
-  return hit ? hit + ' (' + en + ')' : en;
+  return hit && hit !== en ? hit + ' (' + en + ')' : en;
 };
 // Название, которого не перевёл и русский клиент игры, план пишет без пары («Blazing Glare»); на языке страницы своё имя у него
 // бывает — его прислала программа (bareNames).
-const bareShown = s => {
-  const b = window.bareNames ? window.bareNames() : null, one = x => (typeof b[x] === 'string' ? b[x] : x);
-  return b ? (s in b ? one(s) : s.split(', ').map(one).join(', ')) : s;       // перечень — каждое название само
-};
+const bareOwn = s => { const b = window.bareNames ? window.bareNames() : null; return b && typeof b[s] === 'string' ? b[s] : null; };
+// Перечень без русских букв по названиям: [название, знак или союз, название, …] (i18n.Names._pieces). Название, в котором знак есть и
+// сам, — одно.
+const UNION_RX = /(?<=[^\sА-Яа-яЁё] )(?:и|или|вместо)(?= [^\sА-Яа-яЁё])/g;           // союз между двумя названиями — слово программы
+const unionShown = w => (Object.prototype.hasOwnProperty.call(I18N.texts, w) ? I18N.texts[w] : w);
+function namePieces(s) {
+  const own = [T('и'), T('или'), T('вместо')].map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  for (const rx of bareOwn(s) == null ? [/(, | [/+] )/, new RegExp('( (?:' + own + ') )')] : []) {
+    const got = s.split(rx);
+    if (got.length > 1) return got.flatMap((x, n) => (n % 2 ? [x] : namePieces(x)));
+  }
+  return [s];
+}
+const bareShown = s => namePieces(s).map(x => { const own = bareOwn(x); return own == null ? x : own; }).join('');
+// Между двумя парами подряд — знак или слово: «Кратер (Crater) / Возмездие (Retribution)», «… вместо Возмездие (…)» (i18n._JOIN):
+// русская половина второй пары начинается после него, а союз — слово программы.
+const PAIR_JOIN = /^[^0-9A-Za-zА-Яа-яЁё_(]*(?:(?:[а-яё]+\s+)+(?=[А-ЯЁ])|(?:и|или|вместо|с)\s+)?/;
+const joinShown = x => { const w = x.trim(); return CYR_RX.test(w) && Object.prototype.hasOwnProperty.call(I18N.texts, w) ? x.replace(w, () => I18N.texts[w]) : x; };
 // Пары «Русское (English)» внутри строки -> «English» (на другом языке игры — «Местное (English)»).
 function namePairs(s) {
   const out = [];
@@ -1685,18 +1727,24 @@ function namePairs(s) {
     const inside = nameEdges(en).map(e => e[0]);
     while (edges.length && inside.includes(edges[edges.length - 1][0])) inside.splice(inside.indexOf(edges.pop()[0]), 1);
     let start = edges.length ? edges[edges.length - 1][1] : 0;
-    // перечень: «Greatwolf's Bane, Кратер (Crater)» — имена без русских букв перед парой к ней не относятся
-    if (!en.includes(', ')) start += /^(?:[^,А-Яа-яЁё]+, +)*/.exec(s.slice(start, m.index))[0].length;
+    for (const p of s.slice(0, m.index).matchAll(/ \(([^()]*)\)/g)) {
+      const at = p.index + p[0].length;                        // перед парой стоит другая
+      if (at > start && LATIN_RX.test(p[1]) && !CYR_RX.test(p[1])) start = at + PAIR_JOIN.exec(s.slice(at, m.index))[0].length;
+    }
+    // перечень: «Greatwolf's Bane, Кратер (Crater)», «Blazing Glare / Кратер (Crater)» — имена без русских букв перед парой к ней не относятся
+    if (!en.includes(', ')) start += /^(?:[^,А-Яа-яЁё]+(?:, +| [/+] | (?:и|или|вместо|с) ))*/.exec(s.slice(start, m.index))[0].length;
+    start += /^(?:.*[«“])?/s.exec(s.slice(start, m.index))[0].length;      // кавычка перед названием — не его часть
     const ru = s.slice(start, m.index);
     if (ru !== en && (!CYR_RX.test(ru) || ru !== ru.trim())) continue;
     // число в русской части, которого нет в английской, — не перевод, а уточнение автора
     const digits = en.match(/\d+/g) || [];
     if ((ru.match(/\d+/g) || []).some(d => !digits.includes(d))) continue;
-    out.push(s.slice(m.index + m[0].length, end), gameShown(en, ru));
+    const between = s.slice(m.index + m[0].length, end);
+    out.push(out.length ? joinShown(between) : between, gameShown(en, ru));
     end = start;
   }
   out.push(s.slice(0, end));
-  return out.reverse().join('');
+  return out.reverse().join('').replace(UNION_RX, unionShown);
 }
 // Часть составной строки: слово программы или название; «Оружие (скипетры)» — слово и уточнение в скобках
 // порознь; перечень через запятую — по словам. null — перевести нечем.
@@ -1718,6 +1766,10 @@ function namePart(s, whole) {
 // Составная строка по частям: пары «Русское (English)», затем части между « · », «: », « → », « — ».
 function nameParts(text) {
   const parts = namePairs(text).split(NAME_SPLIT);
+  for (let n = 0; n + 2 < parts.length; n += 2) {              // «Weapon Mastery: Ruin» — одно название, а не слово и его значение
+    const both = parts.slice(n, n + 3).join(''), t = both.trim(), sign = parts[n + 1];
+    if (!CYR_RX.test(t) && namePieces(t).some(x => x.includes(sign) && bareOwn(x) != null)) parts.splice(n, 3, both);
+  }
   for (let n = 0; n < parts.length; n += 2) {
     if (!CYR_RX.test(parts[n])) { const t = parts[n].trim(); if (t) parts[n] = parts[n].replace(t, () => bareShown(t)); continue; }
     const w = namePart(parts[n].trim(), parts.length === 1);
@@ -1750,8 +1802,10 @@ function showName(s) {
   return out;
 }
 // Поля, в которых стоит название из плана: в них оно тоже показано на языке страницы; правка записывает
-// набранное, а поле, которого не касались, остаётся в плане как было.
-const NAME_INPUTS = 'input[data-f="title"], input[data-sl], input[data-rf="name"], input[data-pick^="zone:"], input[data-pick^="also:"], input[data-pick^="tz:"]';
+// набранное, а поле, которого не касались, остаётся в плане как было. Этап (data-name), версия дерева (data-tname) и свой стат
+// билда (data-sdn) — тоже они. Название самого билда (data-btitle) — слова автора: оно на всех языках одно.
+const NAME_INPUTS = 'input[data-f="title"], input[data-sl], input[data-rf="name"], input[data-name], input[data-tname], input[data-sdn], ' +
+  'input[data-pick^="zone:"], input[data-pick^="also:"], input[data-pick^="tz:"]';
 const localText = s => Q(showName(s));
 const asSaid = el => { const t = el.closest('[translate]'); return !!t && t.getAttribute('translate') === 'no'; };
 function localNode(n) {
@@ -1801,6 +1855,7 @@ function startLocalNames() {
 }
 
 function startPage() {
+document.title = T('Редактор плана') + ' — PoE2 Runbook';
 startLocalNames();
 // Редактор плана. Блоки билда:
 //   этапы — шаг маршрута, с которого билд меняет направление, и то, что на нём меняется ЦЕЛИКОМ: версия
@@ -1839,6 +1894,7 @@ let S = null;        // что сейчас на странице: {stages, titl
 // Места предметов — из игры (программа: places): их не заводят и не записывают. Периоды места программа выводит из его
 // целей; период, добавленный на странице, живёт здесь, пока в нём не появится предмет или стат.
 let PL = [];
+let ON = [];         // исключения рук, узлы которых план берёт («Кровь гиганта» пускает двуручный меч и во вторую руку): handsIn
 let saved = '';      // S в том виде, в каком он записан в файле
 // записанное состояние разобранным — чтобы не разбирать его при каждом сравнении
 let savedAt = null, savedObj = null;
@@ -1865,7 +1921,33 @@ let asked = null;            // цель, удаление которой ждё
 // даёт (нет — источника в плане нет), need, until — шаги от источника, auto — цели в файле нет, title, group}}. Шаги у них —
 // справка (их слова 2026-12-15: «когда надеть и снять отображать для справки у таких умений, но не позволять менять»).
 let GR = {};
-let moved = {};              // id целей, сменившиеся с прошлой перерисовки: прежний -> новый
+// Имена строк, сменившиеся с прошлой перерисовки: прежнее -> новое. Id новой цели и шага меняется вместе с названием, период
+// слота зовётся «слот|шаг начала», стат награды — «цель:стат».
+let moved = {};
+// Строки на собранной странице — сразу под нынешними именами. Правка имя сменила, а новую страница ждёт: пока отпустят кнопку
+// мыши (HAND), пока дойдёт очередь (later). Щелчок, Enter и выбор в списке, которые придут раньше, — о той же строке: этап,
+// которому сменили шаг начала, переезжал в ряду, и нажатая в нём защита молча доставалась соседнему. По этим же именам курсор
+// находит своё место на новой странице (CURSOR).
+function renumber() {
+  const old = Object.keys(moved), now = x => (Object.hasOwn(moved, x) ? moved[x] : x);
+  if (old.length) for (const el of document.querySelectorAll('#app *')) {
+    for (const at of el.attributes) {
+      if (!at.name.startsWith('data-') || !old.some(x => at.value.includes(x))) continue;
+      const key = old.find(x => /[:|]/.test(x) && (at.value === x || at.value.endsWith(':' + x)));       // имя из двух частей
+      at.value = key ? at.value.slice(0, -key.length) + moved[key] : at.value.split(/([:|])/).map(now).join('');
+    }
+  }
+  moved = {};
+  // этап зовётся по месту в ряду: переехал — в его карточке новый номер, убран — такой, какого в ряду нет
+  for (const card of document.querySelectorAll('#app [data-anchor^="stage:"]')) {
+    const k = S.stages.findIndex(x => 'stage:' + x.id === card.dataset.anchor), n = k < 0 ? S.stages.length : k;
+    if (+card.querySelector('[data-name]').dataset.name === n) continue;
+    for (const el of card.querySelectorAll('*')) for (const at of el.attributes) {
+      if (/^data-(name|from|del|strows|cmpview|kind|attr|up|down|drop|ssk|ver|pick|pk)$/.test(at.name))
+        at.value = at.value.replace(/^((?:sp:)?(?:stage|own|tree|atlas|ascendancy):)?\d+(?=$|[:|])/, (all, of = '') => of + n);
+    }
+  }
+}
 const openSteps = new Set(); // шаги маршрута с раскрытыми подробностями
 const freshSteps = new Set();// шаги, созданные на странице и ещё не записанные: их id ещё называется по зоне
 const freshSlots = new Set();   // слоты, добавленные на странице и ещё не записанные: их id ещё называется по классу
@@ -1910,6 +1992,8 @@ function leaveField(el) {
 const snap = () => JSON.stringify(S);
 const dirty = () => !!S && snap() !== saved;
 const stepAt = id => (id == null ? -1 : STEPLIST.findIndex(s => s.id === id));
+// Как назвать запись, у которой названия ещё нет (новый шаг до выбора зоны): код («step») автор не писал.
+const called = x => (x && (x.name || x.title)) || T('без названия');
 const stepName = id => { const s = STEPLIST.find(x => x.id === id); return s ? s.name : id; };
 // Акт по коду зоны — как его считает программа: G2_… — «Акт 2», P1_… — «Интерлюдия 1», карты — «Карты».
 function actOf(code) {
@@ -1941,7 +2025,7 @@ function stepList() {
     if (rank === null && Number.isInteger(s.level)) { rank = 200; name = T('Карты'); }
     if (rank !== null && !opened.has(name) && (at === null || rank >= at)) { at = rank; act = name; opened.add(name); }
     end = end || /^(G_Endgame|Map)/i.test(s.zone || '') || Number.isInteger(s.level);
-    return {id: s.id, name: s.name || s.id, act: act === null ? actOf(null) : act, end};
+    return {id: s.id, name: called(s), act: act === null ? actOf(null) : act, end};
   });
 }
 // Этапы, которые доходят до карт (номера), — так же считает программа (buildstage.on_maps): этап действует хотя бы на
@@ -2011,7 +2095,7 @@ function propRefs() {
 // строка игры на языке страницы), — какими они сейчас на странице.
 function statList() {
   if (!S || !S.statDefs) return D.catalog;
-  return D.catalog.filter(c => !c.own).concat(ownDefs().map(d => ({id: d.id, name: d.name || d.id, short: d.short || d.name || d.id, own: true})),
+  return D.catalog.filter(c => !c.own).concat(ownDefs().map(d => ({id: d.id, name: called(d), short: d.short || called(d), own: true})),
     propRefs().map(id => { const p = propById(id); return {id, name: p.text, short: p.text, prop: true}; }));
 }
 const statName = id => (statList().find(x => x.id === id) || {name: id}).name;
@@ -2019,9 +2103,12 @@ const sortStages = () => S.stages.sort((a, b) => stepAt(a.from) - stepAt(b.from)
 const plural = (n, one, few, many) => TN(n, one + '|' + few + '|' + many);
 
 // Прочесть план, который правят, — с этого страница начинает. Записанное она не перечитывает: его приносит ответ записи (save).
+// Программа не ответила — об этом сказано, и план спрашивается снова, пока не придёт: раньше страница оставалась со словами «Нет
+// связи с программой», пока её не обновят.
 function load() {
-  return fetch(planUrl('/api/build')).then(r => r.json().then(d => [r, d])).then(([r, d]) => {
-    if (r.status === 404 && PLAN) {
+  const lost = () => { $('#app').innerHTML = ('<div class="alert">' + T('Нет связи с программой') + '</div>'); };
+  return askData(planUrl('/api/build'), lost).then(d => {
+    if (!d && PLAN) {
       // плана, который правили, больше нет — открыть выбранный план
       msg = {ok: false, text: T('Плана «{0}» больше нет — открыт план героя', PLAN)};
       PLAN = '';
@@ -2029,13 +2116,15 @@ function load() {
     }
     planIn(d);
     render();
-  }).catch(() => { $('#app').innerHTML = ('<div class="alert">' + T('Нет связи с программой') + '</div>'); });
+  });
 }
 // Ответ программы о плане (load, save) — на страницу: план, каким он лежит в файлах, и что программа о нём посчитала. mine — на
 // странице остаётся её собственный план (savedAs): из ответа берётся только то, чего на ней не правят; edited — и он уже не тот,
 // что записан.
 function planIn(d, mine, edited) {
   D = d;
+  NAMED.clear();
+  for (const [slot, title, said] of d.named || []) NAMED.set(slot + '|' + title, said);
   if (d.planId !== undefined) {
     PLAN = d.planId;
     // в адресе плана нет: редактор всегда открывает выбранный (старые ссылки /admin?plan=… — тоже)
@@ -2049,6 +2138,7 @@ function planIn(d, mine, edited) {
   if (d.goals && d.classes) {
     const now = JSON.parse(JSON.stringify(d.slots || []));
     PL = mine ? now.map(s => { const my = slotOf(s.id); return my ? Object.assign({}, s, {wear: wearOf(my).map(p => perOf(s, p.from) || p)}) : s; }) : now;
+    ON = d.hands.on;
   }
   // умения предметов и узлов — по плану, какой на странице: правили после записи (edited) — их пересчитает проверка (queueCheck)
   if (d.stages && !edited) GR = d.granted || {};
@@ -2197,8 +2287,8 @@ const nameField = (kind, g, hint) => PICK.field(kind, g.id, {value: g.title || '
 // зоны; с запросом — ещё группы и базы остальных классов игры (cls: выбранный класс добавится в период). Умение — камни
 // умений, камень поддержки — камни поддержки. more — сколько не поместилось; taken — что в плане уже стоит (без выбора).
 const NAME_ROWS = 40;
-// Уникальный предмет, которым названа цель слота (D.classUniques): его строка списка названий или null.
-const uniqueRow = title => { for (const rows of Object.values(D.classUniques || {})) { const r = rows.find(x => x.name === title); if (r) return r; } return null; };
+// Уникальный предмет по названию из списка или по английскому имени: его строка (D.classUniques) или null.
+const uniqueRow = name => { for (const rows of Object.values(D.classUniques || {})) { const r = rows.find(x => x.name === name || engExact(x.name) === name); if (r) return r; } return null; };
 // Строка уникального предмета в списке названий: «уникальный · база · даёт: умения» (своё умение предмета — с уровнем).
 const uniqueSub = r => [T('уникальный'), r.base ? showName(r.base) : '',
   (r.grants || []).length ? T('даёт: {0}', r.grants.map(x => showName(x.name) + (x.level ? ' ' + T('{0} ур.', x.level) : '')).join(', ')) : '']
@@ -2213,7 +2303,6 @@ function nameItems(pk) {
   const both = t => I18N.lang === I18N.source ? t : t + ' ' + showName(t), hit = t => has(both(t));
   const hitBase = r => has([both(r.name)].concat(r.also || []).join(' '));
   const alias = r => { const found = hit(r.name) ? [] : r.also.filter(has); return found.length ? ' · ' + found.join(' · ') : ''; };
-  const drop = r => (r.level > 1 ? ' ' + dropWords(r.level) : '');
   // база и группа, которых в игре не получить (gone), из плана узнаются, но не предлагаются
   const offered = list => (list || []).filter(r => !r.gone);
   let rows = [], extra = [];
@@ -2243,7 +2332,7 @@ function nameItems(pk) {
     }
     for (const r of offered(basesOf([...mine]))) {
       if (!hitBase(r)) continue;
-      const row = {name: r.name, sub: className(gearParts(r.gear)[0]) + drop(r) + alias(r)};
+      const row = {name: r.name, sub: className(gearParts(r.gear)[0]) + baseFrom(r) + alias(r)};
       if (used.has(r.name)) taken.push(Object.assign(row, {why: T('уже в этом периоде')})); else rows.push(row);
     }
     // уникальные предметы классов периода — своей группой (их заметка 2026-12-16): база и что предмет даёт
@@ -2257,7 +2346,7 @@ function nameItems(pk) {
     if (words.length) for (const cls of Object.keys(D.classBases || {})) {
       if (mine.has(cls) || (may.size && !may.has(cls))) continue;
       for (const r of offered((D.classGroups || {})[cls])) if (hit(r.name)) extra.push({name: r.name, cls, sub: T('{0} — подойдёт любая', baseCount(r.n))});
-      for (const r of offered(D.classBases[cls])) if (hitBase(r)) extra.push({name: r.name, cls, sub: className(cls) + drop(r) + alias(r)});
+      for (const r of offered(D.classBases[cls])) if (hitBase(r)) extra.push({name: r.name, cls, sub: className(cls) + baseFrom(r) + alias(r)});
     }
   } else {
     const skill = pk.kind === 'ns';
@@ -2289,11 +2378,12 @@ const ZONE_ROWS = 30;
 function zoneItems(pk) {
   const words = searchLow(pk.q).split(/\s+/).filter(Boolean);
   const hit = a => { const t = searchLow([a.own, a.ru, a.here, a.name, a.code].filter(Boolean).join(' ')); return words.every(w => t.includes(w)); };
-  const real = a => (a.town || a.level > 0) && !/hideout/i.test(a.code);       // не меню, не убежище
+  // не служебная зона игры (сцены входа, карты мира, заготовки «[DNT] …»: в них не бывают, service), не меню, не убежище
+  const real = a => !a.service && (a.town || a.level > 0) && !/hideout/i.test(a.code);
   const used = new Map();       // зона -> шаг, который по ней узнаётся
-  for (const s of S.route.steps) for (const c of [s.zone].concat(s.also || [])) if (c && !used.has(c)) used.set(c, s.name || s.id);
-  const item = (a, now) => ({type: 'zone', code: a.code, name: zoneWord(a) + zoneKind(a), now: !!now, step: used.get(a.code) || null,
-    sub: [zoneWord(a) !== a.name ? a.name : '', actOf(a.code), a.town ? T('город') : a.level ? (T('ур.') + ' ') + a.level : '', a.code].filter(Boolean).join(' · ')});
+  for (const s of S.route.steps) for (const c of [s.zone].concat(s.also || [])) if (c && !used.has(c)) used.set(c, called(s));
+  const item = (a, now) => ({type: 'zone', code: a.code, name: zoneSaid(a) + zoneKind(a), now: !!now, step: used.get(a.code) || null,
+    sub: [zoneSaid(a) !== a.name ? a.name : '', actOf(a.code), a.town ? T('город') : a.level ? (T('ур.') + ' ') + a.level : '', a.code].filter(Boolean).join(' · ')});
   const order = (a, b) => (b.town - a.town) || (a.level - b.level) || (a.code < b.code ? -1 : 1);
   const out = [], sid = String(pk.i).split('|')[0], at = S.route.steps.findIndex(s => s.id === sid);
   const nowA = NOWZONE && areaOf(NOWZONE.code);
@@ -2305,7 +2395,7 @@ function zoneItems(pk) {
     for (const a of (D.areas || []).filter(a => real(a) && actOf(a.code) === act && !(nowA && a.code === nowA.code)).sort(order)) out.push(item(a));
     return out;
   }
-  const found = (D.areas || []).filter(hit).sort((a, b) => (real(b) - real(a)) || (a.act - b.act) || order(a, b));
+  const found = (D.areas || []).filter(a => !a.service && hit(a)).sort((a, b) => (real(b) - real(a)) || (a.act - b.act) || order(a, b));
   out.more = Math.max(0, found.length - ZONE_ROWS);
   for (const a of found.slice(0, ZONE_ROWS)) out.push(item(a, nowA && a.code === nowA.code));
   return out;
@@ -2511,11 +2601,11 @@ function slotStatRow(i, s) {
   const box = !isOpen ? '' : own
     ? `<div class="sbox">${GROUPS.some(g => own[g].length) ? '' : `<div class="sempty">${T('пусто — на этом слоте ничего не ищем')}</div>`}` +
       `<div data-strows="${ref}">${listHtml(i, s.id)}</div>` +
-      `<div class="row">${pickField('own', i + '|' + s.id, flask ? T('Добавить стат — что бывает на слоте «{0}»…', s.name || s.id)
-        : T('Добавить стат: название или свойство игры — что бывает на слоте «{0}»…', s.name || s.id))}</div></div>`
+      `<div class="row">${pickField('own', i + '|' + s.id, flask ? T('Добавить стат — что бывает на слоте «{0}»…', called(s))
+        : T('Добавить стат: название или свойство игры — что бывает на слоте «{0}»…', called(s)))}</div></div>`
     : `<div class="sbox common" data-cmpview="${ref}">${view ? cmpGrid(Object.assign({lowered: v.lowered}, view)) : `<div class="sempty">${T('считается…')}</div>`}</div>`;
   return `<div class="sslot"><button class="ssn" data-sso="${esc(key)}" title="${esc(own ? T('Свой список слота: показать или свернуть') : T('Что из общего списка достаётся этому слоту'))}">` +
-    `<span class="car">${isOpen ? '▾' : '▸'}</span>${esc(s.name || s.id)}</button>` +
+    `<span class="car">${isOpen ? '▾' : '▸'}</span>${esc(called(s))}</button>` +
     `<span class="sst${own ? ' own' : ''}">${own ? T('свой список') : none ? T('общий список — на этом слоте из него ничего нет') : T('общий список')}</span><span class="fill"></span>` +
     `<span class="ssw"><button class="kind${own ? '' : ' on'}${ask ? ' ask' : ''}" data-ssk="${ref}|common" ` +
     `title="${esc(T('Слот берёт общий список этапа'))}">${ask ? T('точно?') : T('общий##список')}</button>` +
@@ -2692,6 +2782,16 @@ function sayItems(pk) {
   out.more = more;
   return out;
 }
+// Набранному названию предмета строки в списке нет: что под ним понимает программа. Ответ ещё в пути — прежние слова.
+function saidNote(pk) {
+  const sl = slotOf((goal(pk.i) || {}).slot), r = nameSaid(pk.q, sl);
+  if (!r) return pk.said || [{note: T('ничего не найдено')}];
+  const f = saidBase(r, sl), u = r.unique && uniqueRow(r.unique);
+  const fact = f ? showName(f.name) + ' · ' + className(gearParts(f.gear)[0]) + baseFrom(f) : u ? showName(u.name) + ' · ' + uniqueSub(u) : '';
+  return pk.said = fact ? [{group: T('Из игры')}, {note: fact}]
+    : [{note: r.n ? T('точной базы с таким названием нет — так называются {0}: подойдёт любая', baseCount(r.n))
+      : T('базы с таким названием в данных игры нет — название останется как набрано')}];
+}
 // Что в списке поля выбора (записи общего списка выбора, PICK): строки выбора — то, что дали …Items(pk), заголовки групп,
 // строки без выбора («уже …») и строки словами («и ещё 12 — уточните запрос», «ничего не найдено») — тем же порядком и
 // теми же словами, что прежде рисовала сама страница.
@@ -2707,15 +2807,13 @@ function pickEntries(pk) {
       sups = all.filter(x => x.row.grp !== 'skill' && x.row.grp !== 'unique');
     const own = gems.length ? [{group: T('камни умений — их принимает это мета-умение')}].concat(gems, sups.length ? [{group: T('камни поддержки')}] : [], sups)
       : sups.concat(uniq.length ? [{group: T('уникальные')}] : [], uniq);
-    const named = pk.kind === 'nb' ? goal(pk.i) : null, fam = named ? familyOf({title: pk.q}, slotOf(named.slot)) : [];
-    const none = pk.kind === 'nb' ? (fam.length ? T('точной базы с таким названием нет — так называются {0}: подойдёт любая', familyText(fam))
-        : T('базы с таким названием в данных игры нет — название останется как набрано'))
-      : pk.kind === 'nc' ? T('монеты с таким названием в данных игры нет — выберите её из списка')
-      : T('камня с таким названием в данных игры нет — название останется как набрано');
+    const none = () => (pk.kind === 'nb' ? saidNote(pk)
+      : [{note: pk.kind === 'nc' ? T('монеты с таким названием в данных игры нет — выберите её из списка')
+        : T('камня с таким названием в данных игры нет — название останется как набрано')}]);
     return own.concat(other.length ? [{group: T('другие классы предметов — выбранный класс добавится в слот')}].concat(other) : [],
       items.more ? [{note: T('и ещё {0} — уточните название', items.more)}] : [],
       taken.length ? [{group: T('уже есть')}].concat(pickDead(taken, x => x.why)) : [],
-      items.length || taken.length ? [] : [{note: none}]);
+      items.length || taken.length ? [] : none());
   }
   // зоны: название — как его называет игра на языке игрока; мелко — английское название, акт, уровень, код
   if (ZK.has(pk.kind)) return out.concat(more, items.length ? [] : [{note: q ? T('такой зоны нет') : T('наберите название зоны')}]);
@@ -2891,7 +2989,7 @@ function stageHtml(st, i) {
     `<div class="row">${pickField('stage', i, T('Добавить стат: название или свойство игры…'))}</div>` +
     `<div class="ssep"><div class="ssub"><b>${T('по слотам')}</b> — ${T('свой список заменяет общий для этого слота на этом этапе')}</div>` +
     PL.map(s => slotStatRow(i, s)).join('') + (socketsOf(i) ? slotStatRow(i, jewelSlot()) : '') + '</div>';
-  return `<div class="stage" data-anchor="stage:${esc(st.id)}"><div class="row"><input class="name" data-name="${i}" value="${esc(st.name)}" maxlength="60">${from}` +
+  return `<div class="stage" data-anchor="stage:${esc(st.id)}"><div class="row"><input class="name" data-name="${i}" data-pk="sn:${esc(st.id)}" value="${esc(st.name)}" maxlength="60">${from}` +
     `<span class="fill"></span><button data-del="${i}"${S.stages.length > 1 ? '' : ' disabled'}>${T('Удалить')}</button></div>` +
     par(T('Дерево'), treeSelect('tree', st, i)) +
     // атлас — у этапа, который доходит до карт (версия действует с его первого шага на картах); этап, который
@@ -2932,7 +3030,7 @@ function heroSection() {
     `<button data-plancopy title="${esc(T('Новый план на основе этого: этот остаётся как есть'))}">${info.received ? T('Сделать свой план на его основе') : T('Сделать копию')}</button>` +
     `<a class="btn" href="${esc(planUrl('/api/plan-file'))}" download data-planfile title="${esc(T('Файл плана — чтобы отдать его другому игроку. В нём план, как он записан: несохранённых правок в нём нет'))}">${T('Скачать файл плана')}</a></div>`;
   return ('<section><h2>' + T('Название и герой') + '</h2>') +
-    par(T('Название'), `<input class="name wide" data-btitle value="${esc(S.title || '')}" placeholder="${T('название билда')}" maxlength="80">`) +
+    par(T('Название'), `<input class="name wide" data-btitle data-pk="title" value="${esc(S.title || '')}" placeholder="${T('название билда')}" maxlength="80">`) +
     (from ? par(T('Откуда'), `<div class="was-list">${esc(from)}</div>`) : '') +
     par(T('Класс'), '<div class="row">' +
       `<select data-hero="class"${S.hero.class ? '' : ' class="same"'}><option value="">${T('не назван')}</option>` +
@@ -2966,10 +3064,10 @@ function statUsers(id) {
   const out = [];
   for (const st of S.stages) {
     if (GROUPS.some(g => (st.stats[g] || []).includes(id)) ||
-        Object.values(st.slotStats || {}).some(L => GROUPS.some(g => (L[g] || []).includes(id)))) out.push(T('этап «') + st.name + '»');
+        Object.values(st.slotStats || {}).some(L => GROUPS.some(g => (L[g] || []).includes(id)))) out.push(T('этап «') + called(st) + '»');
   }
   for (const g of S.goals || []) if (g.stat === id) out.push(T('цель «') + (goalLabel(g.id) || g.id) + '»');
-  for (const g of (S.route ? S.route.goals : [])) if (g.gives && id in g.gives) out.push(T('награда «') + (g.title || g.id) + '»');
+  for (const g of (S.route ? S.route.goals : [])) if (g.gives && id in g.gives) out.push(T('награда «') + called(fact(g)) + '»');
   return out;
 }
 // Название своего стата по строке свойства: «#% увеличение урона хаосом» -> «Увеличение урона хаосом».
@@ -3399,50 +3497,67 @@ const gemFact = sk => (D.gemFacts || {})[engExact(sk.title)] || null;
 // предмет плана, база которого даёт это умение сама (скипетр — приспешника)
 function giverOf(sk) {
   const f = gemFact(sk), bases = new Set(((f && f.bases) || []).map(engExact));
-  return bases.size ? S.goals.find(g => g.slot && !g.part && bases.has(engExact(g.title))) || null : null;
+  return bases.size ? S.goals.find(g => g.slot && !g.part && bases.has((said(g, slotOf(g.slot)) || {}).base)) || null : null;
 }
 // С какого уровня камня умение начинается: из данных игры; игра не знает — что назвал автор.
 const gemStart = sk => { const f = gemFact(sk); return f && f.level >= 1 ? f.level : sk.gemFrom || null; };
-// база предмета слота: {name, gear — класс и род базы, level — с какого уровня зоны падает, gone — в игре её не получить}
-const baseFact = (g, sl) => { const en = engExact(g.title); return (sl && slotBases(sl).find(x => engExact(x.name) === en)) || null; };
-// Название, которое входит в названия нескольких баз («Ростовой щит»): базы слота, которые оно называет. Так же их
-// находит программа (gamedata.named_bases): по ним она узнаёт скопированный предмет, берёт рисунок цели и образец
-// для проверки фильтра. Вариант, который делают, а не находят (made), и база, которой в игре не получить (gone), не в счёт,
-// пока есть обычные (foundOf — как basepick.choice).
-const foundOf = rows => { const plain = rows.filter(x => !x.made), from = plain.length ? plain : rows, real = from.filter(x => !x.gone); return real.length ? real : from; };
-const localName = t => String(t || '').split(' (')[0].split(':')[0].trim().toLowerCase();
-// Группа баз из данных игры, которую называет предмет: «Скипетры (Sceptre)» — любая база класса, «Шлемы · Энергощит
-// (Helmet · Energy Shield)» — любая база класса этого рода. Группы и их названия даёт программа (gamedata.base_groups),
-// страница их только узнаёт: {name, spec, n, cls, kind} или null.
-function groupOf(g) {
-  const en = engExact(g.title);
-  for (const rows of Object.values(D.classGroups || {})) {
-    const r = rows.find(x => engExact(x.name) === en);
-    if (r) { const [cls, kind] = gearParts(r.spec); return Object.assign({cls, kind}, r); }
-  }
-  return null;
+// Что значит название предмета, говорит программа (gamedata.item_reading): {base: английское имя} — одна база; {unique: английское
+// имя} — уникальный предмет; {n, cls, kind, guard, group — группа игры} — подойдёт любая из n баз; {} — игра такого названия не знает.
+// Страница названий предметов не разбирает: пока она делала это сама, «Boots» было 66 баз в редакторе и 12 — в программе
+// (25.12.2026). О предметах плана ответ приходит с планом (D.named), строка списка — сама вещь игры (listSaid), а о названии,
+// которое вписывают, страница спрашивает с первой буквы: к концу правки ответ уже есть.
+const NAMED = new Map();                 // «место|название» -> ответ программы
+let ASKING = false, UNSAID = false;      // вопрос в пути; последняя перерисовка обошлась без ответа — придёт он, рисовать заново
+const nameKey = (title, sl) => sl.id + '|' + String(title || '').trim();
+// Что значит название title у места sl; null — программа ещё не сказала.
+function nameSaid(title, sl) {
+  const t = String(title || '').trim();
+  if (!t || !sl || sl.id === COINS) return {};
+  const key = nameKey(t, sl), own = NAMED.get(key) || listSaid(t, sl);
+  if (own) NAMED.set(key, own);
+  return own;
 }
-function familyOf(g, sl) {
-  const local = localName(g.title);
-  if (local.length < 3 || g.any || !sl || baseFact(g, sl)) return [];
-  const grp = groupOf(g);
-  if (grp) {
-    // группа игры: базы её класса (и рода) среди баз слота — так же их находит программа (gamedata.named_bases)
-    return foundOf(slotBases(sl).filter(x => { const [c, k] = gearParts(x.gear); return c === grp.cls && (!grp.kind || k === grp.kind); }));
-  }
-  // название базы на любом языке: русская часть «Русское (English)» или английская; и другие её имена (also)
-  const both = x => [localName(x.name), engExact(x.name).toLowerCase()].concat((x.also || []).map(n => n.toLowerCase()));
-  return foundOf(slotBases(sl).filter(x => both(x).some(n => n.includes(local))));
+function listSaid(title, sl) {
+  if (slotBases(sl).some(x => x.name === title)) return {base: engExact(title)};
+  const grp = slotClasses(sl).flatMap(c => (D.classGroups || {})[c] || []).find(x => x.name === title);
+  return grp ? {n: grp.n, group: true} : uniqueRow(title) ? {unique: engExact(title)} : null;
 }
+// Спросить о предметах плана, чьё название ещё не прочитано, — обо всех разом и по одному вопросу за раз: пока ответ в пути,
+// название дописывают, и следующий вопрос — уже о нём, а не о каждой букве.
+function askNames() {
+  if (ASKING || !S || !S.goals) return;
+  const ask = S.goals.filter(g => g.slot && !g.part && !nameSaid(g.title, slotOf(g.slot))).map(g => [g.slot, String(g.title).trim()]);
+  if (!ask.length) return;
+  ASKING = true;
+  const on = ON;
+  fetch('/api/named', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ask, on})})
+    .then(r => (r.ok ? r.json() : null)).catch(() => null).then(j => {
+      ASKING = false;
+      if (!j) return;                    // программа не ответила — спросит следующая буква или перерисовка
+      // пока ответ шёл, правила рук сменились (handsIn) — он о прежних: вопрос идёт заново
+      if (on === ON) ask.forEach(([slot, title], i) => NAMED.set(slot + '|' + title, j.named[i] || {}));
+      if (PICK.cur && PICK.cur.kind === 'nb') HAND.free(PICK.paint);
+      if (UNSAID) calm();
+      askNames();
+    });
+}
+// То же о предмете плана, когда страницу рисуют; null — ответа ещё нет.
+function said(g, sl) {
+  const r = nameSaid(g.title, sl);
+  if (!r) { UNSAID = true; askNames(); }
+  return r;
+}
+// база предмета слота: {name, gear — класс и род базы, level — с какого уровня зоны падает, made — её куют рунами из базы (level — той), gone — в игре её не получить}
+const saidBase = (r, sl) => (r && r.base && slotBases(sl).find(x => engExact(x.name) === r.base)) || null;
 const baseCount = n => n + ' ' + plural(n, 'база', 'базы', 'баз');
-const familyText = rows => baseCount(rows.length);
-// класс и род базы названы, когда они у всех этих баз одни; у группы игры (grp) название уже их и говорит
-function familyFact(rows, grp) {
-  if (grp) return T('{0} — подойдёт любая', familyText(rows));
-  const [cls, kind] = gearParts(rows[0].gear);
-  const oneClass = rows.every(x => gearParts(x.gear)[0] === cls), oneKind = rows.every(x => x.gear === rows[0].gear);
-  const kindName = oneKind && kind ? (((classOf(cls) || {}).kinds || []).find(k => k.id === kind) || {label: kind}).label : '';
-  return (oneClass ? className(cls) + ' · ' : '') + (kindName ? kindName + ' · ' : '') + T('{0} с таким названием — подойдёт любая', familyText(rows));
+// Защита базы словами: у рода есть название; нет его (kinds такого не знает) — защиты самой базы, guard, а у базы без защиты — ничего.
+const guardName = (cls, kind, guard) => (((classOf(cls) || {}).kinds || []).find(k => k.id === kind) ||
+  {label: D.kinds.filter(k => k.stats.length === 1 && (guard || []).includes(k.stats[0].id)).map(k => k.label).join(' / ')}).label;
+// подойдёт любая из баз (r — said): класс и род названы, когда они у всех этих баз одни; у группы игры название уже их и говорит
+function familyFact(r) {
+  if (r.group) return T('{0} — подойдёт любая', baseCount(r.n));
+  const kindName = guardName(r.cls, r.kind, r.guard);
+  return (r.cls ? className(r.cls) + ' · ' : '') + (kindName ? kindName + ' · ' : '') + T('{0} с таким названием — подойдёт любая', baseCount(r.n));
 }
 // Что об умении записано — одной строкой у его названия, в порядке карточки: на каком шаге его надеть,
 // на каком снять, сколько при нём поддержек и уровней камня.
@@ -3715,8 +3830,12 @@ function gemsTab() {
 // --- слоты: носители вещей ---
 const slotOf = id => PL.find(x => x.id === id);
 const classOf = id => (D.classes || []).find(c => c.id === id);
-// Класс предмета, как он назван в игре: по-русски, английское имя — в скобках.
-const className = id => { const c = classOf(id), en = (D.classEn || {})[id] || id; return c && c.name ? c.name + ' (' + en + ')' : en; };
+// Класс предмета, как он назван в игре: на языке страницы, английское слово — в скобках (classEn: слово клиента у класса, чей id —
+// код игры: «Монеты (Coin)»). По-английски скобок нет: «Crest Shields».
+const className = id => {
+  const c = classOf(id), en = (D.classEn || {})[id] || id;
+  return !c || !c.name ? en : I18N.lang === 'en' || c.name === en ? c.name : c.name + ' (' + en + ')';
+};
 // Описание базы: «Helmet int_armour» -> ['Helmet', 'int_armour'], «Ring» -> ['Ring', ''] — как читает программа.
 const gearParts = v => { const m = /^(.+) ([a-z]+(?:_[a-z]+)+)$/.exec(v || ''); return m ? [m[1], m[2]] : [v || '', '']; };
 // Период слота — с какого шага from (нет поля — с начала забега) в слоте носят то, что называют его предметы. Классы
@@ -3729,6 +3848,24 @@ const perOf = (sl, use) => wearOf(sl).find(p => (p.from || '') === (use || ''));
 const inPer = (sl, p) => g => g.slot === sl.id && (g.use || '') === (p.from || '');
 // классы места — всё, что игра в него пускает (takes): из них выбирают название предмета
 const slotClasses = sl => (sl && sl.takes ? sl.takes : sl && sl.wear ? [...new Set(sl.wear.flatMap(p => p.classes || []))] : (sl && sl.classes) || []);
+// На странице взяли или убрали узел, который меняет правила рук, — проверка плана говорит, что игра теперь пускает в руки
+// (places.hand_takes): из этого выбирают предметы, и названия предметов рук читаются заново.
+function handsIn(h) {
+  if (!h || String(h.on) === String(ON)) return;
+  ON = h.on;
+  for (const sl of PL) if (h.takes[sl.id]) {
+    // классы периода — как их выводит программа (places.derive): какие назвали его предметы, если игра их сюда пускает; ни
+    // одного — как у периода перед ним, а у первого — всё, что пускает место
+    let prev = h.takes[sl.id];
+    for (const p of wearOf(sl)) if ((p.classes || []).length) {
+      const own = p.classes.length < sl.takes.length ? p.classes.filter(c => h.takes[sl.id].includes(c)) : [];
+      prev = p.classes = (own.length ? own : prev).slice();
+    }
+    sl.takes = h.takes[sl.id];
+    for (const k of [...NAMED.keys()]) if (k.startsWith(sl.id + '|')) NAMED.delete(k);
+  }
+  if (tab === 'items') { PICK.paint(); calm(); }
+}
 const sortWear = sl => sl.wear.sort((a, b) => stepAt(a.from || null) - stepAt(b.from || null));
 const perName = p => (p.from ? T('с шага «') + stepName(p.from) + '»' : T('с самого начала'));
 // По какой шаг период длится: записанный срок, иначе шаг перед началом следующего периода; последний — до конца.
@@ -3759,8 +3896,9 @@ function addPeriod(sl, from) {
 // Период начинается с другого шага: его предметы и статы идут за ним.
 function movePeriod(sl, p, to) {
   if (!sl || !p || (p.from || '') === to) return;
-  if (perOf(sl, to)) { msg = {ok: false, text: T('у слота «') + (sl.name || sl.id) + (T('» уже есть период') + ' ') + (to ? T('с шага «') + stepName(to) + '»' : T('с самого начала'))}; return; }
+  if (perOf(sl, to)) { msg = {ok: false, text: T('у слота «') + called(sl) + (T('» уже есть период') + ' ') + (to ? T('с шага «') + stepName(to) + '»' : T('с самого начала'))}; return; }
   for (const g of S.goals.filter(inPer(sl, p))) { if (to) g.use = to; else delete g.use; }
+  moved[sl.id + '|' + (p.from || '')] = sl.id + '|' + to;
   if (to) p.from = to; else delete p.from;
   sortWear(sl);
 }
@@ -3838,27 +3976,27 @@ const rarityRow = g => cardRow(T('Редкость'),
   (g.rarity ? '' : `<span class="lab">${T('не выбрана — фильтр для предмета не проверяется')}</span>`) + '</div>');
 // Подробности предмета — строками, поле на строку.
 function baseDetail(g, o) {
-  const ask = asked === g.id, f = baseFact(g, o.slot), [cls, kind] = f ? gearParts(f.gear) : ['', ''];
-  const fam = f ? [] : familyOf(g, o.slot);
-  const kindName = kind ? (((classOf(cls) || {}).kinds || []).find(k => k.id === kind) || {label: kind}).label : '';
+  const ask = asked === g.id, r = said(g, o.slot) || {}, f = saidBase(r, o.slot), [cls, kind] = f ? gearParts(f.gear) : ['', ''];
+  const many = r.n && !g.any;
+  const kindName = guardName(cls, kind, (f || {}).guard);
   return '<div class="gdet rows">' +
     // название — база из игры: класс, род базы и уровень зоны говорит игра; у названия не из игры («любой»,
     // «жёлтый щит») такой справки нет — что это за предмет, говорит период слота (его классы и род базы)
     (f ? cardRow(T('Из игры'), T('Что о базе знает игра. Это справка: автор её не выбирает'),
-        `<div class="fact">${esc(className(cls) + (kindName ? ' · ' + kindName : '') + (f.level > 1 && !f.gone ? ' ' + dropWords(f.level) : ''))}</div>` +
+        `<div class="fact">${esc(className(cls) + (kindName ? ' · ' + kindName : '') + (f.gone ? '' : baseFrom(f)))}</div>` +
         // оберег: когда он срабатывает — строка его неявного свойства
         (f.when ? `<div class="fact">${esc(f.when)}</div>` : '')) : '') +
     // общее название нескольких баз («Ростовой щит»): сколько их и что подойдёт любая
-    (fam.length ? cardRow(T('Из игры'), T('Что о базе знает игра. Это справка: автор её не выбирает'),
-        `<div class="fact">${esc(familyFact(fam, groupOf(g)))}</div>`) : '') +
+    (many ? cardRow(T('Из игры'), T('Что о базе знает игра. Это справка: автор её не выбирает'),
+        `<div class="fact">${esc(familyFact(r))}</div>`) : '') +
     // редкость — у предмета, название которого игра знает: проверять фильтр можно только по известной базе
-    ((f || fam.length) && !g.any ? rarityRow(g) : '') +
+    ((f || many) && !g.any ? rarityRow(g) : '') +
     cardRow(T('Искать'), T('Раньше этого шага предмет не ищут: на странице «Игра» он помечен «позже»'),
       `<div class="rline"><span class="lab">${T('с')}</span>${stepSel(g, 'from', '—', 'need')}` +
       // уровень зоны у названия не из игры — только если он уже записан в плане (у базы из игры его говорит игра)
       (!f && g.opens ? `<span class="lab">${T('падает с уровня зоны')}</span>${inp(g, 'opens', {num: true})}` : '') + '</div>') +
     // «любой предмет» — у названия не из игры: у базы и группы игры такой пометки нет (уже стоящая видна — её снять)
-    markRow(g, (!f && !groupOf(g)) || !!g.any) +
+    markRow(g, (!f && !r.group) || !!g.any) +
     // действия над предметом — справа внизу: перенос в другой период слота и удаление. Место в порядке предметов
     // периода задаёт шаг «не позже» (ordered), отдельных кнопок порядка нет
     `<div class="cacts">${perMove(g, o.slot)}` +
@@ -3880,7 +4018,7 @@ function cmpByBody(s) {
   return S.stages.map((st, i) => {
     const v = svOf(i), view = v && v.lists ? v.lists[s.id] : null;
     if (!view) return '';
-    return `<div class="cmpby"><div class="rline cbh"><button data-gostage="${esc(st.id)}" title="${esc(T('Открыть этап'))}">${esc(st.name || st.id)}</button>` +
+    return `<div class="cmpby"><div class="rline cbh"><button data-gostage="${esc(st.id)}" title="${esc(T('Открыть этап'))}">${esc(called(st))}</button>` +
       `<span class="cbk${view.own ? ' own' : ''}">${view.own ? T('свой список слота') : T('общий список этапа')}</span></div>` +
       cmpGrid(Object.assign({lowered: v.lowered}, view)) + '</div>';
   }).join('');
@@ -3946,7 +4084,7 @@ function jewelCard() {
   if (!isOpen) return `<div class="rstep cd">${head}</div>`;
   const nests = S.stages.map((st, i) => {
     const n = socketsOf(i), ver = versionOf('tree', st.tree);
-    return `<div class="rline cbh"><button data-gostage="${esc(st.id)}" title="${esc(T('Открыть этап'))}">${esc(st.name || st.id)}</button>` +
+    return `<div class="rline cbh"><button data-gostage="${esc(st.id)}" title="${esc(T('Открыть этап'))}">${esc(called(st))}</button>` +
       `<span class="cbk">${esc(n ? nWord(n) + (ver ? ' · ' + T('дерево «{0}»', ver.name) : '') : T('гнёзд нет'))}</span></div>`;
   }).join('');
   return `<div class="rstep cd open">${head}` +
@@ -4014,7 +4152,8 @@ function periodBlock(s, p) {
   const many = wearOf(s).length > 1, end = perEnd(s, p);
   // класс и род базы периода говорят названия его предметов (база, группа игры, семейство баз); не назван ни один —
   // в счёт идёт всё, что игра пускает в слот: это сказано словами, а не молча
-  const named = bases.some(g => !g.any && (coin ? !!g.fam : (baseFact(g, s) || familyOf(g, s).length || uniqueRow(g.title))));
+  const knows = g => { const r = said(g, s); return !r || !!(r.base || r.unique || r.n); };       // ответа ещё нет — «не из игры» не сказать
+  const named = bases.some(g => !g.any && (coin ? !!g.fam : knows(g)));
   return '<div class="per">' +
     cardRow(T('Период'), T('С какого шага действует период слота; длится он, пока не начался следующий. Что в нём носят — класс и род базы — говорят названия его предметов. Надеть и сравнить можно любой предмет, который игра пускает в слот, даже если план о нём молчит.'),
       `<div class="rline"><select class="need" data-wfrom="${key}" data-cur="${esc(p.from || '')}"><option value="">${T('с самого начала')}</option>${STEPS}</select>` +
@@ -4061,18 +4200,18 @@ function otherTab() {
 
 // Цель одной строкой: поддержка и уровень камня называют своё умение, вещь и стат — слот.
 function goalLabel(id) {
-  const g = goal(id), short = t => String(t || '').split(' (')[0];
-  if (!g && routeGoal(id)) return fact(routeGoal(id)).title || id;
+  const g = goal(id);
+  if (!g && routeGoal(id)) return called(fact(routeGoal(id)));
   if (!g) return null;
   const sk = g.for && goal(g.for);
-  if (isLevel(g)) return (T('уровень камня') + ' ') + g.title + (sk ? ' → ' + short(sk.title) : '');
-  if (sk) return (g.title || g.id) + ' → ' + short(sk.title);
+  if (isLevel(g)) return (T('уровень камня') + ' ') + g.title + (sk ? ' → ' + shortName(sk.title) : '');
+  if (sk) return called(g) + ' → ' + shortName(called(sk));
   if (g.slot) {
     const slot = (slotOf(g.slot) || {name: g.slot}).name;
     // цель по стату — подпись и порог (statGoalName: у свойства игры порог на месте «#»)
-    return (g.part ? statGoalName(g, g.title || g.id) : showName(g.title || g.id)) + ' · ' + slot;
+    return (g.part ? statGoalName(g, called(g)) : showName(called(g))) + ' · ' + slot;
   }
-  return g.title || g.id;
+  return called(g);
 }
 // ============================ маршрут: шаги и их цели ============================
 const rstep = id => S.route.steps.find(s => s.id === id);
@@ -4115,9 +4254,10 @@ const zoneName = code => { const a = areaOf(code); return a ? zoneWord(a) : ''; 
 // встречается» (справочник knowledge/area-variants.json: программа присылает его словом, поле variant) — в скобках, в
 // самом названии: «Ворота Халани (мирная)» читается сразу, без поиска по строке ниже.
 const zoneKind = a => (a && a.variant ? ' (' + a.variant + ')' : '');
+const zoneSaid = a => (I18N.lang === I18N.source ? zoneWord(a) : a.here || a.name);
 const zoneShown = code => {
   const a = areaOf(code);
-  return !a ? '' : (I18N.lang === I18N.source ? zoneWord(a) : a.here || a.name) + zoneKind(a);
+  return !a ? '' : zoneSaid(a) + zoneKind(a);
 };
 const EVENTS = {ascend: T('первое восхождение'), ascend2: T('второе восхождение'), ascend3: T('третье восхождение'), ascend4: T('четвёртое восхождение')};
 // Вид цели шага: босс, задание и механика названы полем kind, уровень героя — полем reach, остальное — награда.
@@ -4157,8 +4297,8 @@ const routeKind = g0 => { const g = fact(g0); return g.kind === 'boss' ? T('бо
 function stepRefs(sid) {
   const out = [];
   for (const g of S.goals) for (const f of ['need', 'from', 'use', 'until']) if (g[f] === sid) { out.push(T('цель «') + (goalLabel(g.id) || g.id) + '»'); break; }
-  for (const st of S.stages) if (st.from === sid) out.push(T('этап «') + st.name + '»');
-  for (const g of S.route.goals) if (g.need === sid || g.from === sid || g.until === sid) out.push(routeKind(g) + ' «' + (fact(g).title || g.id) + '»');
+  for (const st of S.stages) if (st.from === sid) out.push(T('этап «') + called(st) + '»');
+  for (const g of S.route.goals) if (g.need === sid || g.from === sid || g.until === sid) out.push(routeKind(g) + ' «' + called(fact(g)) + '»');
   return out;
 }
 function freeStepId(base, self) {
@@ -4244,23 +4384,25 @@ function editRouteGoal(g, f, el, final) {
   if (final && fresh.has(g.id) && (f === 'title' || f === 'reach')) rename(g, routeGoalId(g));
   return ['title', 'need', 'reach', 'group'].includes(f);
 }
-// Что цель шага даёт герою навсегда (награда задания, книга) — стат из данных игры и число: идёт в статы героя.
+// Что цель шага даёт герою навсегда (награда задания, книга) — стат из данных игры и число: идёт в статы героя. Строку называет
+// её стат («цель:стат»), а не номер: стёртое число убирает строку, номера сдвигались, и «×» рядом с ним убирал ещё и следующую.
 function givesField(g) {
   const ent = Object.entries(g.gives || {});
-  return '<div>' + ent.map(([stat, n], j) => '<div class="rline">' +
-    `<select class="stat" data-gs="${g.id}:${j}" title="${esc(statName(stat))}">` + statList().map(c => `<option value="${esc(c.id)}"${c.id === stat ? ' selected' : ''}>${esc(c.name)}</option>`).join('') +
+  return '<div>' + ent.map(([stat, n]) => '<div class="rline">' +
+    `<select class="stat" data-gs="${g.id}:${esc(stat)}" title="${esc(statName(stat))}">` + statList().map(c => `<option value="${esc(c.id)}"${c.id === stat ? ' selected' : ''}>${esc(c.name)}</option>`).join('') +
     (statList().some(c => c.id === stat) ? '' : `<option selected>${esc(stat)}</option>`) + '</select>' +
-    `<input type="number" class="num" data-gn="${g.id}:${j}" value="${esc(n)}"><button data-gx="${g.id}:${j}" title="${T('Убрать')}">×</button></div>`).join('') +
+    `<input type="number" class="num" data-gn="${g.id}:${esc(stat)}" data-pk="gn:${g.id}:${esc(stat)}" value="${esc(n)}"><button data-gx="${g.id}:${esc(stat)}" title="${T('Убрать')}">×</button></div>`).join('') +
     `<div class="adds"><button class="add" data-ga="${g.id}">${T('Добавить стат')}</button></div></div>`;
 }
+const givesAt = key => { const k = key.indexOf(':'); return [routeGoal(key.slice(0, k)), key.slice(k + 1)]; };
 function editGives(el, final) {
-  const pick = el.dataset.gs !== undefined, [id, k] = (pick ? el.dataset.gs : el.dataset.gn).split(':'), g = routeGoal(id);
-  const ent = Object.entries((g && g.gives) || {});
-  if (!g || !ent[+k]) return;
-  if (pick) { if (!ent.some((x, j) => j !== +k && x[0] === el.value)) ent[+k][0] = el.value; }
+  const pick = el.dataset.gs !== undefined, key = pick ? el.dataset.gs : el.dataset.gn, [g, stat] = givesAt(key);
+  const ent = Object.entries((g && g.gives) || {}), row = ent.find(x => x[0] === stat);
+  if (!row) return;
+  if (pick) { if (!ent.some(x => x !== row && x[0] === el.value)) { row[0] = el.value; moved[key] = g.id + ':' + el.value; } }
   else {
     const n = el.value === '' || !Number.isFinite(+el.value) ? 0 : +el.value;
-    if (!n && final) ent.splice(+k, 1); else ent[+k][1] = n;
+    if (!n && final) ent.splice(ent.indexOf(row), 1); else row[1] = n;
   }
   if (ent.length) g.gives = Object.fromEntries(ent); else delete g.gives;
 }
@@ -4460,7 +4602,7 @@ function respecOf(sid) {
 }
 function respecRow(st) {
   const r = respecOf(st.id);
-  return r ? ('<div class="due" title="' + esc(T('С этого шага действует этап «{0}» с другой версией дерева: на странице «Игра» это цель шага, отметит программа — когда у героя не останется узлов, которых в новой версии нет', r.stage.name || r.stage.id)) + '">' +
+  return r ? ('<div class="due" title="' + esc(T('С этого шага действует этап «{0}» с другой версией дерева: на странице «Игра» это цель шага, отметит программа — когда у героя не останется узлов, которых в новой версии нет', called(r.stage))) + '">' +
     '<span class="lead">' + T('из этапа') + '</span><div class="duec">' +
     `<button data-goto="stages" title="${T('Открыть этапы')}">${T('Перекачать дерево')} · ${T('снять {0}', r.cut + ' ' + plural(r.cut, 'узел', 'узла', 'узлов'))}</button></div></div>`) : '';
 }
@@ -4638,18 +4780,33 @@ document.addEventListener('auxclick', openFilterPage);      // нажатие к
 // вкладку молча не даст сам браузер: его собственный вопрос (beforeunload). Окно программы закрывают мимо страницы — оно
 // спрашивает её само (closeGuard).
 let leaving = false;          // страница уже уходит: вопрос браузера не нужен
+let going = false;            // и новая уже загружается (событие navigate)
+// Уходит страница не вмиг: программа меняет план и собирает новую страницу — доли секунды, а занятая — и дольше. Правка, сделанная
+// в это время, ушла бы вместе со страницей молча, поэтому до конца ухода её поля и кнопки не слушаются.
+function hold(on) {
+  if (on && document.activeElement) document.activeElement.blur();
+  for (const el of document.querySelectorAll('#hbar, #app, .bar')) el.inert = on;
+  document.documentElement.classList.toggle('going', on);
+}
+// Уход не состоялся: страница снова в работе, и её правки снова под защитой
+const stayed = () => { going = leaving = false; hold(false); };
 // Уйти — вопрос о правках уже решён. Метка ставится здесь, а не с ответом на вопрос: между ними бывает запрос программе
 // (смена плана), и он может не удаться. Страница тогда остаётся вместе с правками, а с меткой браузер закрыл бы её молча.
-// Не ушла и за 5 секунд (загрузку новой остановили клавишей Esc) — правки снова под защитой.
-const away = go => { leaving = true; setTimeout(() => { leaving = false; }, 5000); go(); };
+// Загрузку новой остановили (Esc, «Стоп» браузера), или за 5 секунд она и не началась — страница остаётся (stayed).
+const away = go => { leaving = true; hold(true); setTimeout(() => { if (!going) stayed(); }, 5000); go(); };
+if (window.navigation) navigation.addEventListener('navigate', e => {
+  if (!leaving || e.destination.sameDocument) return;
+  going = true;
+  e.signal.addEventListener('abort', stayed);
+});
 const misread = () => Object.keys(badTime).length > 0;     // время шага вписано не временем: набранное тоже можно потерять
 // есть что терять: несохранённые правки, выбор, ждущий в списке, или запись, на которую программа ещё не ответила
-const unsaved = () => dirty() || !!held || misread() || !!saving;
+const unsaved = () => dirty() || choosing() || misread() || !!saving;
 let unask = null;             // вопрос на экране: убрать его, оставшись
 // go — что сделать, когда терять нечего: сразу, после записи или после «Отменить правки»; stay — решили остаться; calm —
 // вопрос появляется сам, может быть, под руками: клавиши и нажатия первых 0,6 с — ещё не ему
 function leaveTo(go, stay = () => {}, calm = false) {
-  if (held) release();        // выбор в списке, сделанный клавишами и ещё ждущий, — сначала в план
+  KEYED.release();            // выбор в списке, сделанный клавишами и ещё ждущий, — сначала в план
   if (!unsaved()) return go();
   // запись идёт, а на странице опять то, что было до неё (правку вернули руками): спрашивать ли, решит её ответ
   if (!dirty() && !misread()) return saving.then(() => leaveTo(go, stay, calm));
@@ -4699,13 +4856,13 @@ window.leaveGuard = go => leaveTo(() => away(go));
 // молча. Окно спрашивает её само и повторяет, пока не услышит решение (desktop.CloseGuard): go — закрывать, stay — остаться,
 // wait — вопрос ещё на экране; n — номер вопроса, решение у него одно. Поле, в котором курсор, сперва отдаёт набранное — как
 // при нажатии мимо него. update — программу закроет обновление: страница уходит в «Игру» (установщик запускается не вмиг, и
-// правок за это время не прибавится).
+// правок за это время не прибавится). Окно закроется не в тот же миг, что услышит go, — до того страница уже не слушается (away).
 let closing = {};
 window.closeGuard = (n, update) => {
   if (closing.n !== n || (closing.said === 'wait' && !unask && !saving && !leaving)) {
     const now = closing = {n, said: 'wait'};
     if (document.activeElement) document.activeElement.blur();
-    leaveTo(() => { if (update) away(() => { location.href = '/'; }); else now.said = 'go'; }, () => { now.said = 'stay'; }, !!update);
+    leaveTo(() => away(() => { if (update) location.href = '/'; else now.said = 'go'; }), () => { now.said = 'stay'; }, !!update);
   }
   return closing.said;
 };
@@ -4769,13 +4926,22 @@ let ASC_ALL = null, ASC_ON = null;
 function ascSync() {
   const name = (S.hero || {}).ascendancy || '';
   if (!ASC_ALL || ASC_ON === name) return;
+  // дерево другое: окно карты, меню узла и подсветка были о прежнем
+  if (TE.kind === 'ascendancy') Object.assign(TE, {fit: true, menu: null, pre: null, cut: null, route: null, hover: -1});
   ASC_ON = name;
   const k = ASC_ALL.trees.findIndex(t => t.name === name);
   if (k < 0) { TG.ascendancy = null; return; }
   const keep = ASC_ALL.nodes.map((n, i) => [n, i]).filter(([n]) => n[5] === k), at = new Map(keep.map(([n, i], j) => [i, j]));
-  TG.ascendancy = geoIndex({trees: [Object.assign({}, ASC_ALL.trees[k])], here: ASC_ALL.here, grants: ASC_ALL.grants,
+  TG.ascendancy = geoIndex({trees: [Object.assign({}, ASC_ALL.trees[k])], here: ASC_ALL.here, grants: ASC_ALL.grants, free: ASC_ALL.free,
     nodes: keep.map(([n]) => n.slice(0, 5).concat([0])),
     edges: ASC_ALL.edges.filter(e => at.has(e[0]) && at.has(e[1])).map(e => [at.get(e[0]), at.get(e[1])].concat(e.slice(2)))});
+}
+// На каком восхождении берут каждый узел версии (счёт программы, core.asc_numbers): платных — по ascPoints за каждое,
+// бесплатный (free дерева: вариант узла выбора очка не стоит) — вместе с платным, за которым он стоит.
+function ascNumbers(nodes) {
+  const each = D.ascPoints || 2;
+  let paid = 0;
+  return nodes.map(n => { if (!teFree(n.id)) paid++; return Math.floor(Math.max(paid - 1, 0) / each) + 1; });
 }
 // Шаг первого восхождения плана (запись справочника «Восхождение» на шаге маршрута) — его место в списке шагов; −1 — нет.
 function ascFirst() {
@@ -4826,16 +4992,14 @@ function geoIndex(g) {
 function loadTrees() {
   if (treesAsked) return;
   treesAsked = true;
-  const get = (url, key, ok) => fetch(url).then(r => (r.ok ? r.json() : null))
-    .then(g => { if (g && ok(g)) TG[key] = geoIndex(g); else TGBAD[key] = true; if (tab === 'tree') render(); })
-    .catch(() => { TGBAD[key] = true; if (tab === 'tree') render(); });
+  const get = (url, key, ok) => askData(url)
+    .then(g => { if (g && ok(g)) TG[key] = geoIndex(g); else TGBAD[key] = true; if (tab === 'tree') render(); });
   get(langUrl('/tree.json'), 'tree', g => g.nodes);
   get(langUrl('/atlas.json'), 'atlas', g => g.nodes && g.trees);
   // восхождения: весь лес помнится, на карту идёт дерево героя билда (ascSync)
-  fetch(langUrl('/ascendancy.json')).then(r => (r.ok ? r.json() : null))
-    .then(g => { if (g && g.nodes && g.trees) { ASC_ALL = g; ASC_ON = null; ascSync(); } else TGBAD.ascendancy = true; if (tab === 'tree') render(); })
-    .catch(() => { TGBAD.ascendancy = true; if (tab === 'tree') render(); });
-  fetch(langUrl('/api/view')).then(r => r.json()).then(v => {
+  askData(langUrl('/ascendancy.json'))
+    .then(g => { if (g && g.nodes && g.trees) { ASC_ALL = g; ASC_ON = null; ascSync(); } else TGBAD.ascendancy = true; if (tab === 'tree') render(); });
+  askData(langUrl('/api/view')).then(v => {
     RUN = {tree: v.tree ? {have: v.tree.have || [], free: v.tree.free || 0} : null, atlas: v.atlas ? {have: v.atlas.have || []} : null,
       ascendancy: v.ascendancy ? {have: v.ascendancy.have || []} : null};
     // правится план, по которому герой не идёт: взятое героем к нему не относится
@@ -4847,18 +5011,24 @@ function loadNodeTexts(kind) {
   if (TSTATS[kind]) return;
   TSTATS[kind] = {};
   // строки узлов — на языке страницы (treestats.<язык>.json, atlasstats.<язык>.json; нет файла — общий), как на «Игре»
-  const get = url => fetch(url).then(r => (r.ok ? r.json() : null), () => null);
+  const get = url => askData(url);
   const want = kind === 'atlas' ? get('/atlasstats.' + I18N.lang + '.json').then(d => d || get('/atlasstats.json'))
     : I18N.lang === 'en' ? get('/treestats.json') : get('/treestats.' + I18N.lang + '.json').then(d => d || get('/treestats.json'));
   want.then(d => { TSTATS[kind] = d || {}; if (tab === 'tree' && TE.menu) render(); })
     .catch(() => { /* без текстов узлов правка работает: подсказка короче */ });
 }
+// Узлы версии v, которые есть в открытом дереве, и остальные. Остальных на карте не показать и очками не взять: восхождение героя
+// сменили, а версию отметили для прежнего, или узла в игре нет (план прежней версии игры). В счёт, в порядок и в путь они не
+// идут; в плане остаются, пока его дерево не правят, — вернули прежнее восхождение, и узлы снова на месте. Сколько их, говорят
+// карточка версии (teLost) и «Проверка билда»; первая же правка дерева записывает его без них (ownNodes).
+const teOwn = v => (v.nodes.every(n => teGeo().at.has(n.id)) ? v.nodes : v.nodes.filter(n => teGeo().at.has(n.id)));
+const teOdd = v => v.nodes.filter(n => !teGeo().at.has(n.id));
 const tePlan = () => S[TE.kind];
 const teGeo = () => TG[TE.kind];
 const teCur = () => tePlan().versions.find(v => v.id === TE.ver) || null;
 const teHave = () => ((RUN && RUN[TE.kind]) || {}).have || [];
 // Этапы, которые назвали версию: с них она действует; ни одного — это черновик.
-const teStages = id => S.stages.filter(st => st[TE.kind] === id).map(st => st.name || st.id);
+const teStages = id => S.stages.filter(st => st[TE.kind] === id).map(called);
 // Название узла — как в клиенте на языке страницы: here (программа добавляет к файлу названия из таблиц игры этого языка,
 // русского тоже), по-русски без них — слой ru файла атласа, иначе английское название из данных дерева.
 // Узел, который у класса и вознесения героя билда в игре другой (замена, treegeo.swaps), — названием замены: here — на
@@ -4884,12 +5054,13 @@ function teFace() {
 const teFaceOf = id => teFace()[id] || id;
 // Условия узла атласа словами клиента; пустой список — условий нет; null — данных нет.
 const atlasWhen = (g, i) => { const c = g.nodes[i][6]; return c === null ? null : (c || []).map(k => g.conds[k]); };
-// Название узла: как в игре, если оно известно (из плана или из лога), иначе английское из данных дерева.
+// Название узла — как его зовёт игра на языке страницы (geoName); каким его записал план или назвал лог — только узлу, которого в
+// таблицах игры нет: план хранит названия, какими их знала программа, что его записала («Jewel Socket»).
 function teName(i) {
   const g = teGeo(), id = g.nodes[i][0];
   if (TE.kind === 'atlas' && g.trees && g.nodes[i][3] === 5) return g.trees[g.nodes[i][5]].name;   // корень дерева атласа — его именем
   // узел, который у класса героя другой, — названием замены: план и лог зовут его названием узла дерева
-  if (teFaceOf(id) !== id) return geoName(g, i);
+  if (teFaceOf(id) !== id || (g.here && g.here[id])) return geoName(g, i);
   return (I18N.lang === I18N.source && (((D.treePlan || {})[TE.kind] || {}).names || {})[id]) || geoName(g, i) || id;
 }
 // Узел, в котором автор что-то выбирает: в дереве героя — «Характеристика» (атрибут), в атласе — узел с выбором
@@ -4935,7 +5106,7 @@ function teAddVersion() {
   let id = TE.kind === 'atlas' ? 'atlas' : TE.kind === 'ascendancy' ? 'ascendancy' : 'start', n = 2;
   if (!first) { while (plan.versions.some(v => v.id === 'v' + n)) n++; id = 'v' + n; }
   plan.versions.push({id, name: first ? (TE.kind === 'atlas' ? T('Атлас') : TE.kind === 'ascendancy' ? T('Восхождение') : T('Дерево')) : T('Новая версия'),
-    nodes: cur ? cur.nodes.map(x => tnode(x.id, x.attr, x.opt)) : [],
+    nodes: cur ? teOwn(cur).map(x => tnode(x.id, x.attr, x.opt)) : [],
     items: cur ? (cur.items || []).map(x => ({id: x.id, slot: x.slot})) : [], without: ''});
   // атлас есть только на картах: его первую версию получает первый этап, который доходит до карт; восхождение —
   // все этапы, у которых по плану уже есть очки восхождения (версия — порядок узлов на все восхождения сразу)
@@ -4944,8 +5115,8 @@ function teAddVersion() {
   const bound = first && !!to && !S.stages.some(st => st[TE.kind]);
   if (bound) (TE.kind === 'ascendancy' ? asc : [to]).forEach(st => { st[TE.kind] = id; });
   Object.assign(TE, {ver: id, menu: null, pre: null, cut: null, route: null, copy: false, fit: true, hover: -1,
-    msg: {ok: true, text: bound ? (asc.length > 1 ? T('первая версия — назначена этапам «{0}»', asc.map(st => st.name || st.id).join('», «'))
-      : T('первая версия — назначена этапу «') + (to.name || to.id) + '»')
+    msg: {ok: true, text: bound ? (asc.length > 1 ? T('первая версия — назначена этапам «{0}»', asc.map(called).join('», «'))
+      : T('первая версия — назначена этапу «') + called(to) + '»')
       : first && TE.kind === 'atlas' && !to ? T('этапа на картах нет — заведите его на вкладке «Этапы»: атлас есть только на картах')
       : first && TE.kind === 'ascendancy' && !to ? T('восхождения в маршруте нет — поставьте его на шаг испытания на вкладке «Маршрут»')
         : T('создана копией · этап ей назначают на вкладке «Этапы»')}});
@@ -5042,9 +5213,10 @@ function teAim() {
 // которые нужно взять, в порядке от дерева к узлу. Через старты чужих классов путь не идёт. Нет пути — null.
 function tePath(i) {
   const g = teGeo(), cur = teCur();
-  const mine = new Set(cur.nodes.map(n => g.at.get(n.id)));
-  const roots = teRoots(cur.nodes);
-  if (mine.has(i) || g.nodes[i][3] === 5) return null;
+  const all = new Set(cur.nodes.map(n => g.at.get(n.id)));
+  const roots = teRoots(cur.nodes), loose = teLoose(cur.nodes, roots);
+  if (all.has(i) || g.nodes[i][3] === 5) return null;
+  const mine = new Set([...all].filter(j => !loose.has((g.nodes[j] || [])[0])));      // узлы без пути (самоцвет) — не опора
   const prev = new Map([[i, -1]]), q = [i];
   for (let h = 0; h < q.length; h++) {
     const a = q[h];
@@ -5052,7 +5224,7 @@ function tePath(i) {
       if (prev.has(b)) continue;
       if (mine.has(b) || roots.has(b)) {
         const path = [];
-        for (let x = a; x !== -1; x = prev.get(x)) path.push(x);
+        for (let x = a; x !== -1; x = prev.get(x)) if (!all.has(x)) path.push(x);
         return path;
       }
       if (g.nodes[b][3] === 5) continue;
@@ -5062,15 +5234,24 @@ function tePath(i) {
   }
   return null;
 }
+// Узлы версии без пути от старта, которые берёт самоцвет (D.loose — правило игры: его радиус вокруг одного ключевого узла):
+// путь им не нужен, нужно взятое гнездо. Не сходится — пусто: это разрыв, в игре такую версию не пройти (treeplan.loose_nodes).
+function teLoose(nodes, roots) {
+  const g = teGeo(), r = TE.kind === 'tree' && roots.size && D.loose ? D.loose.r : 0;
+  const left = r ? teRepair(nodes, roots).left.map(n => teNode(g, n.id)) : [];
+  const ring = left.length && g.nodes.some(k => k[3] === 3 && left.every(n => Math.hypot(n[1] - k[1], n[2] - k[2]) <= r));
+  return new Set(ring ? left.map(n => n[0]) : []);
+}
 // Порядок, который можно пройти в игре: каждый узел примыкает к взятым раньше. Узел, стоящий раньше
-// своих соседей, отодвигается до них; то, что не соединено со стартом, из версии выпадает.
-function teRepair(nodes, roots) {
+// своих соседей, отодвигается до них; то, что не соединено со стартом, из версии выпадает — кроме узлов loose (teLoose):
+// их берут, как только в версии есть гнездо самоцвета.
+function teRepair(nodes, roots, loose = new Set()) {
   const g = teGeo(), left = nodes.slice(), out = [], got = new Set(roots);
   for (let moved = true; left.length && moved;) {
     moved = false;
     for (let k = 0; k < left.length; k++) {
       const i = g.at.get(left[k].id);
-      if ((g.near.get(i) || []).some(j => got.has(j))) {
+      if ((g.near.get(i) || []).some(j => got.has(j)) || (loose.has(left[k].id) && [...got].some(j => g.nodes[j][3] === 4))) {
         got.add(i);
         out.push(left[k]);
         left.splice(k, 1);
@@ -5079,11 +5260,12 @@ function teRepair(nodes, roots) {
       }
     }
   }
-  return {nodes: out, dropped: left.length};
+  return {nodes: out, dropped: left.length, left};
 }
 function teSet(nodes, text) {
   const cur = teCur();
-  cur.nodes =TE.kind === 'atlas' && teGeo().trees ? atlasGroup(nodes) : nodes;
+  cur.nodes = nodes;
+  cur.nodes = TE.kind === 'atlas' && teGeo().trees ? atlasGroup(teOwn(cur)) : teOwn(cur);
   TE.menu = null;
   TE.msg = text ? {ok: true, text} : null;
   teAim();
@@ -5127,7 +5309,10 @@ function teClick(px, py, W, H) {
       render();
       return;
     }
-    teSet(cur.nodes.concat(path.map(j => tnode(g.nodes[j][0]))),
+    // порядок — как берут в игре: узел на месте разрыва (teApart) встаёт раньше тех, что шли через него
+    const own = teOwn(cur), roots = teRoots(own);
+    const all = own.concat(path.map(j => tnode(g.nodes[j][0]))), way = teRepair(all, roots, teLoose(own, roots));
+    teSet(way.dropped ? all : way.nodes,
       path.length > 1 ? `${T('добавлено:')} ${path.length} ${plural(path.length, 'узел', 'узла', 'узлов')}` +
         (route.free ? ` ${T('({0} уже {1})', route.free, plural(route.free, 'взят', 'взяты', 'взято'))}` : '') + routeMids(route.mids) : null);
     // Узел с выбором, взятый нажатием, сразу спрашивает, что в нём взять (меню у самого узла): «Характеристика» —
@@ -5146,13 +5331,13 @@ function teClick(px, py, W, H) {
 // называет число; ошибку правят нажатиями на карте, всё сразу — «Отменить правки» (до последнего «Сохранить»).
 function teCut(k) {
   const cur = teCur(), roots = teRoots(cur.nodes);
-  const nodes = teRepair(cur.nodes.filter((n, j) => j !== k), roots).nodes;
+  const nodes = teRepair(cur.nodes.filter((n, j) => j !== k), roots, teLoose(cur.nodes, roots)).nodes;
   return TE.kind !== 'tree' ? atlasTrim(nodes, cur.nodes) : nodes;
 }
 // Номера на карте узлов, которые уйдут из версии вместе с её узлом k (и он сам).
 function teGone(k) {
   const g = teGeo(), left = new Set(teCut(k).map(n => n.id));
-  return new Set(teCur().nodes.filter(n => !left.has(n.id)).map(n => g.at.get(n.id)));
+  return new Set(teOwn(teCur()).filter(n => !left.has(n.id)).map(n => g.at.get(n.id)));
 }
 // Скрытый узел дерева (в игре его видно, когда его открыли): чем он берётся. Узел только для зачарования — в списке
 // зачарования «без места на дереве» (третье поле строки).
@@ -5162,7 +5347,7 @@ const teHidMsg = (g, id) => ((((g.anoint || {}).nodes || {})[id] || []).length >
 const teCutText = cut => (cut && cut.size > 1
   ? T('· нажать — убрать {0}', cut.size + ' ' + plural(cut.size, 'узел', 'узла', 'узлов')) : T('· нажать — убрать'));
 function teRemove(k) {
-  const cur = teCur(), nodes = teCut(k), gone = cur.nodes.length - nodes.length;
+  const cur = teCur(), nodes = teCut(k), gone = teOwn(cur).length - nodes.length;
   teSet(nodes, gone > 1 ? `${T('убрано:')} ${gone} ${plural(gone, 'узел', 'узла', 'узлов')}` : null);
 }
 // Атлас: вместе с узлом из версии уходят малые, которые вели только к нему, — их дописывал путь, и без
@@ -5343,7 +5528,8 @@ function teInfo() {
     where = (atlas ? T('в дереве «{0}»:', g.trees[tk].name) + ' ' : '') +
       (big.has(i) ? `${big.get(i)}${T('-й из {0} больших ·', big.per.get(tk))} ` : '') + `${T('узел № {0} из', own.findIndex(x => x.id === n[0]) + 1)} ${own.length}` +
       // восхождение: на каком восхождении узел берут — по 2 очка за каждое, по порядку версии
-      (asc ? ' · ' + T('{0}-е восхождение', Math.floor(k / (D.ascPoints || 2)) + 1) : '') +
+      (asc ? ' · ' + T('{0}-е восхождение', ascNumbers(own)[own.findIndex(x => x.id === n[0])]) +
+        (teFree(n[0]) ? ' · ' + T('бесплатно') : '') : '') +
       (a ? ` · +${ATTR_GAIN} ${ATTR_WORD[a] || a}` : generic ? (' ' + T('· атрибут не выбран')) : '') +
       (choice ? (picked ? ` ${T('· взят вариант')} ${picked}` : (' ' + T('· вариант не выбран'))) : '') +
       (generic ? (' ' + T('· нажать — выбрать атрибут')) : choice ? (' ' + T('· нажать — выбрать вариант')) : (' ' + teCutText(TE.cut)));
@@ -5388,8 +5574,11 @@ function teHover(px, py, W, H) {
 }
 // Версия отличается от записанной (или ещё не записана).
 const teChanged = v => JSON.stringify(v) !== JSON.stringify(((savedS()[TE.kind] || {versions: []}).versions).find(x => x.id === v.id) || null);
+// Узел восхождения, который очка не стоит (free дерева: вариант узла выбора); paid — сколько узлов из ids берут за очки.
+const teFree = id => ((teGeo() || {}).free || []).includes(id);
+const tePaid = ids => ids.filter(id => !teFree(id)).length;
 // Надпись вкладки версии: название, сколько узлов, точка — есть несохранённое.
-const teChip = v => `${esc(v.name)} · ${v.nodes.length}${teChanged(v) ? ' <b class="mdot">●</b>' : ''}`;
+const teChip = v => `${esc(v.name)} · ${teGeo() ? tePaid(teOwn(v).map(n => n.id)) : v.nodes.length}${teChanged(v) ? ' <b class="mdot">●</b>' : ''}`;
 // Записали, а страница не перерисована (курсор в поле, savedAs): точки у вкладок версий — по записанному.
 function teMarks() {
   if (tab !== 'tree') return;
@@ -5441,6 +5630,24 @@ function paintTreeAttrs() {
 // дерево атласа заменено), в данных нет — он пустой: в счёт видов и деревьев не идёт. Без этого вкладка падала.
 function teNode(g, id) { return g.nodes[g.at.get(id)] || []; }
 
+// Узлы версии, которых в открытом дереве нет (teOdd): сколько их и почему — в счёте версии; «убрать» — все сразу, на карте их не
+// найти. Узел другого восхождения отличает лес восхождений: в нём узлы всех.
+function teLost(cur) {
+  const odd = teOdd(cur);
+  if (!odd.length) return '';
+  const alien = TE.kind === 'ascendancy' && ASC_ALL ? odd.filter(n => ASC_ALL.nodes.some(x => x[0] === n.id)).length : 0;
+  const say = [alien ? `${T('узлов другого восхождения:')} ${alien}` : '',
+    odd.length > alien ? `${T('узлов, которых нет в игре:')} ${odd.length - alien}` : ''].filter(Boolean).join(' · ');
+  return `<span class="msum"><span class="todo">${say}</span></span><button class="mini" data-tact="own">${T('убрать')}</button>`;
+}
+// Узлы версии, до которых от старта не дойти: между ними и остальными стоял узел, которого в игре больше нет. Записать такую версию
+// нельзя (treeplan); узел на место разрыва берут нажатием на карте. Узлы, которые берёт самоцвет, — не разрыв: сказано, с чем.
+function teApart(cur) {
+  const mine = teOwn(cur), roots = teRoots(mine), loose = teLoose(cur.nodes, roots), n = roots.size ? teRepair(mine, roots, loose).dropped : 0;
+  return n ? `<span class="msum"><span class="todo">${T('узлов, к которым нет пути:')} ${n}</span></span>`
+    : loose.size ? `<span class="msum">${esc(T('узлов без пути: {0} — их берут только с самоцветом «{1}»', loose.size, showName(D.loose.by)))}</span>` : '';
+}
+
 // Верх карточки открытой версии — как у этапа: название, где она действует (решает этап), «Удалить»; под ним
 // счёт версии и действия над её узлами. Версию, выбранную этапом, не удалить: сначала этапу дают другую.
 function teHead() {
@@ -5455,19 +5662,19 @@ function teHead() {
         : backs.length ? esc(T('Версия действует у «{0}», пока узла нет на амулете, — сначала выберите там другую', backs.join('», «')))
         : T('Единственную версию убрать нельзя')}"`
       : (' title="' + T('Удалить версию') + '"')) + `>${ask ? T('точно удалить?') : T('Удалить')}</button></div>`;
-  const have = teHave();
-  const count = `${cur.nodes.length} ${plural(cur.nodes.length, 'узел', 'узла', 'узлов')}`;
+  const have = teHave(), mine = teOwn(cur);
+  const count = `${mine.length} ${plural(mine.length, 'узел', 'узла', 'узлов')}`;
   let sum;
   if (TE.kind === 'ascendancy') {
     // восхождение: очков в игре всего 8 — по 2 за каждое из четырёх восхождений; версия — порядок взятия, поэтому
-    // видно, какие узлы на каком восхождении (первые два — на первом, и так далее)
-    const each = D.ascPoints || 2, top = each * 4;
-    const by = [];
-    for (let a = 0; a * each < cur.nodes.length; a++) by.push(cur.nodes.slice(a * each, a * each + each).map(n => teName(g.at.get(n.id))));
-    sum = `<span class="msum">${T('{0} из {1} — по {2} за каждое восхождение', count, top, each)}` +
-      (cur.nodes.length > top ? ' · <span class="todo">' + T('больше, чем очков восхождения в игре') + '</span>' : '') +
-      (have.length ? ` ${T('· у текущего героя уже взято')} ${have.length}` : '') + '</span>' +
-      by.map((names, a) => `<span class="msum">${T('{0}-е восхождение:', a + 1)} ${names.map(x => '«' + esc(x) + '»').join(', ')}</span>`).join('');
+    // видно, какие узлы на каком восхождении (первые два — на первом, и так далее); бесплатные узлы — сверх счёта
+    const each = D.ascPoints || 2, top = each * 4, paid = tePaid(mine.map(n => n.id)), took = tePaid(have);
+    const by = [], no = ascNumbers(mine);
+    mine.forEach((n, k) => (by[no[k] - 1] = by[no[k] - 1] || []).push(`«${esc(teName(g.at.get(n.id)))}»` + (teFree(n.id) ? ' — ' + T('бесплатно') : '')));
+    sum = `<span class="msum">${T('{0} из {1} — по {2} за каждое восхождение', `${paid} ${plural(paid, 'узел', 'узла', 'узлов')}`, top, each)}` +
+      (paid > top ? ' · <span class="todo">' + T('больше, чем очков восхождения в игре') + '</span>' : '') +
+      (took ? ` ${T('· у текущего героя уже взято')} ${took}` : '') + '</span>' +
+      by.map((names, a) => `<span class="msum">${T('{0}-е восхождение:', a + 1)} ${names.join(', ')}</span>`).join('');
   } else if (atlas) {
     // атлас: сколько узлов версии в каждом его дереве (очки у деревьев свои); взятое в текущем забеге уже
     // не снять — оно обведено на карте зелёным, и сколько его, сказано, когда оно есть
@@ -5501,7 +5708,7 @@ function teHead() {
   const acts = copy +
     `<button class="mini${askClear ? ' ask' : ''}" data-tact="clear"${cur.nodes.length ? '' : ' disabled'}>${askClear ? T('точно очистить?') : T('очистить')}</button>`;
   const note = TE.msg ? `<span class="mmsg${TE.msg.ok ? '' : ' bad'}">${esc(TE.msg.text)}</span>` : '';
-  return head + `<div class="medit"><div class="mrow">${sum}</div>${TE.kind === 'tree' ? teItemsRow(cur) : ''}<div class="mrow">${acts}${note}</div></div>`;
+  return head + `<div class="medit"><div class="mrow">${sum}${teLost(cur)}${teApart(cur)}</div>${TE.kind === 'tree' ? teItemsRow(cur) : ''}<div class="mrow">${acts}${note}</div></div>`;
 }
 // Узлы, которые версия берёт с амулета (зачарование жидкими эмоциями): очко на них не тратят, в пути версии их нет.
 // Строкой в карточке версии: узел — с рецептом по наведению и красным ✕; поле — найти узел по названию и добавить.
@@ -5657,6 +5864,7 @@ function teAct(k) {
     asked = null;
     teSet([], T('версия очищена'));
   }
+  else if (k === 'own') teSet(cur.nodes, null);
   else if (k === 'copyon') TE.copy = true;
   else if (k === 'copyoff') TE.copy = false;
   else if (k.startsWith('copy:')) {
@@ -5666,7 +5874,7 @@ function teAct(k) {
       // выправляется так, чтобы его можно было пройти (после перекачек лог помнит узлы вперемешку).
       const kept = new Map(cur.nodes.map(n => [n.id, n]));
       const taken = teHave().filter(id => teGeo().at.get(id) !== undefined).map(id => tnode(id, (kept.get(id) || {}).attr, (kept.get(id) || {}).opt));
-      const fixed = teRepair(taken, teRoots(taken));
+      const roots = teRoots(taken), fixed = teRepair(taken, roots, teLoose(taken, roots));
       teSet(fixed.nodes, `${TE.kind === 'atlas' ? T('атлас') : TE.kind === 'ascendancy' ? T('восхождение') : T('дерево')} ${T('героя:')} ${fixed.nodes.length} ${plural(fixed.nodes.length, 'узел', 'узла', 'узлов')}` +
         (fixed.dropped ? ` ${T('· не вошло')} ${fixed.dropped}` : ''));
     } else if (from) teSet(from.nodes.map(n => tnode(n.id, n.attr, n.opt)), T('скопировано'));
@@ -5770,9 +5978,17 @@ function paintFindings() {
   const t = document.querySelector('[data-tab="build"]');
   if (t) { const n = badCount(); t.classList.toggle('warn', n > 0); t.title = checkTip(n); t.querySelector('.cnt').textContent = checkBadge(n); }
 }
+// Раздел дерева k для записи: без узлов, которых в дереве нет (teOdd), — программа такие не записывает. Данных дерева нет (вкладку
+// не открывали) — как есть. Восхождение героя могли сменить после вкладки: сперва его дерево.
+function ownNodes(k) {
+  if (k === 'ascendancy') ascSync();
+  const g = TG[k];
+  if (!g || S[k].versions.every(v => v.nodes.every(n => g.at.has(n.id)))) return S[k];
+  return Object.assign({}, S[k], {versions: S[k].versions.map(v => Object.assign({}, v, {nodes: v.nodes.filter(n => g.at.has(n.id))}))});
+}
 function changedSections() {
   const was = savedS(), body = {};
-  for (const k of Object.keys(S)) if (JSON.stringify(S[k]) !== JSON.stringify(was[k])) body[k] = S[k];
+  for (const k of Object.keys(S)) if (JSON.stringify(S[k]) !== JSON.stringify(was[k])) body[k] = S[k] && k in TG ? ownNodes(k) : S[k];
   return body;
 }
 function queueCheck() {
@@ -5782,7 +5998,7 @@ function queueCheck() {
     const now = snap(), seq = ++checkSeq;
     fetch(planUrl('/api/check'), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(changedSections())})
       .then(r => r.json())
-      .then(j => {
+      .then(j => HAND.free(() => {
         if (seq !== checkSeq || !j || !Array.isArray(j.findings)) return;
         F = j.findings;
         checked = now;
@@ -5797,9 +6013,10 @@ function queueCheck() {
         if (j.skillSpirit && JSON.stringify(j.skillSpirit) !== JSON.stringify(SP)) { SP = j.skillSpirit; paintSpirit(); }
         // умения предметов и узлов: предмет, узел восхождения или шаг правили — на «Умениях» они уже такие, как будут
         if (j.granted && JSON.stringify(j.granted) !== JSON.stringify(GR)) { GR = j.granted; if (tab === 'gems') render(); }
+        handsIn(j.hands);
         paintTreeAttrs();
         queueCheck();
-      })
+      }))
       .catch(() => { /* без связи замечания остаются прежними */ });
   }, 400);
 }
@@ -5822,20 +6039,39 @@ function lockView() {
     if (t !== v) el.value = t;
   }
 }
+// Где в поле стоит курсор и что в нём выделено: [с какой буквы, по какую]. О поле числа браузер этого не говорит
+// (selectionStart — null): буквы до курсора считаются выделением от него до начала поля.
+function caretOf(el) {
+  if (el.type !== 'number') return el.selectionStart == null ? null : [el.selectionStart, el.selectionEnd];
+  const s = getSelection();
+  if (s.toString()) return [0, el.value.length];
+  s.modify('extend', 'backward', 'lineboundary');
+  const n = s.toString().length;
+  return [n, n];
+}
+function caretTo(el, c) {
+  if (!c) return;
+  if (el.type !== 'number') el.setSelectionRange(c[0], c[1]);
+  else if (c[0] !== c[1]) el.select();
+  else for (let n = c[0]; n > 0; n--) getSelection().modify('move', 'forward', 'character');
+}
+// Кнопку, ссылку, список и окно, на которых стоял курсор, после перерисовки находит CURSOR (pick.html) — одно правило всех страниц.
 function render() {
   if (!D) return;
-  if (held) release();          // страницу перерисовывают, пока выбор в списке ждёт: сначала принять его
-  drawAfterClick = false;
+  renumber();                   // до вопроса HAND: страница ещё подождёт, а нажатие на ней — уже о нынешней строке
+  if (HAND.busy(render)) return;
+  KEYED.release();              // страницу перерисовывают, пока выбор в списке ждёт: сначала принять его
+  UNSAID = false;
   if (D.error && !S) { $('#app').innerHTML = `<div class="alert">${esc(D.error)}</div>`; return; }
   if (!S.goals && tab !== 'stages') tab = 'stages';
-  // поле, в котором сейчас курсор, после перерисовки остаётся в работе
+  // поле, в котором сейчас курсор, после перерисовки остаётся в работе, и курсор с выделенным — на том же месте: время
+  // шагов вписывают подряд, поверх прежнего. Кнопку, ссылку и остальные списки возвращает CURSOR
   const a = document.activeElement;
-  const at = a && a.dataset && a.dataset.f ? [moved[a.dataset.id] || a.dataset.id, a.dataset.f, a.selectionStart] : null;
-  // поле шага маршрута: шаг мог сменить id (новый шаг называется по зоне)
-  const ats = a && a.dataset && a.dataset.rf ? [moved[a.dataset.rs] || a.dataset.rs, a.dataset.rf, a.selectionStart] : null;
-  // время шага и задачи: выделение сохраняется целиком — время шагов вписывают подряд, поверх прежнего
-  const atp = a && a.dataset && a.dataset.pk ? [a.dataset.pk, a.selectionStart, a.selectionEnd] : null;
-  moved = {};
+  const at = a && a.dataset && a.dataset.f ? [a.dataset.id, a.dataset.f] : null;
+  const ats = a && a.dataset && a.dataset.rf ? [a.dataset.rs, a.dataset.rf] : null;
+  const atp = (a && a.dataset && a.dataset.pk) || null;
+  const caret = at || ats || atp ? caretOf(a) : null;
+  CURSOR.before(focusKey === '-');
   if (!S.route && tab === 'route') tab = 'build';
   if (!S.tree && tab === 'tree') tab = 'build';
   try { sessionStorage.setItem(TAB_KEY, tab); } catch (err) { /* без памяти браузера редактор откроется на «Билде» */ }
@@ -5864,22 +6100,14 @@ function render() {
     el.value = (g && g[el.dataset.f]) || '';
     el.classList.toggle('same', !el.value);
   }
-  if (ats) {
-    const el = document.querySelector(`[data-rs="${ats[0]}"][data-rf="${ats[1]}"]`);
-    if (el) { el.focus(); if (ats[2] != null) { try { el.setSelectionRange(ats[2], ats[2]); } catch (e) { /* у списка курсора нет */ } } }
-  }
-  if (at) {
-    const el = document.querySelector(`[data-id="${at[0]}"][data-f="${at[1]}"]`);
-    if (el) { el.focus(); if (at[2] != null) { try { el.setSelectionRange(at[2], at[2]); } catch (e) { /* у списка курсора нет */ } } }
-  }
-  const key = focusKey || (atp && atp[0]);
+  const stay = el => { if (el) { el.focus({preventScroll: true}); caretTo(el, caret); } };
+  if (ats) stay(document.querySelector(`[data-rs="${ats[0]}"][data-rf="${ats[1]}"]`));
+  if (at) stay(document.querySelector(`[data-id="${at[0]}"][data-f="${at[1]}"]`));
+  const key = focusKey || atp;
   if (key) {
     const el = [...document.querySelectorAll('[data-pk]')].find(x => x.dataset.pk === key);
-    if (el) {
-      el.focus();
-      if (!focusKey && atp[1] != null) { try { el.setSelectionRange(atp[1], atp[2]); } catch (e) { /* у списка курсора нет */ } }
-      else if (focusKey && /^tv:/.test(key)) el.select();      // название новой версии — под замену
-    }
+    if (!focusKey) stay(el);
+    else if (el) { el.focus(); if (/^tv:/.test(key)) el.select(); }      // название новой версии — под замену
   }
   focusKey = null;
   $('#app').classList.toggle('ro', received());
@@ -5890,7 +6118,7 @@ function render() {
     // этап (из строки «Сравниваем по») — его карточка выше экрана: с её начала, под шапкой
     const top = jump.startsWith('stage:');
     jump = null;
-    if (el) el.scrollIntoView({block: top ? 'start' : 'center'});
+    if (el) { el.scrollIntoView({block: top ? 'start' : 'center'}); CURSOR.aim(el); }
   }
   bar();
 }
@@ -5900,9 +6128,9 @@ function bar() {
   // присланный план — только для просмотра: записывать нечего; внизу — что это за план и как сделать свой на его основе
   const ro = received();
   $('#save').hidden = $('#reset').hidden = ro;
-  // выбор в списке, сделанный клавишами, ещё ждёт (held): сохранить уже можно — сохранение сначала примет его. Пока запись
+  // выбор в списке, сделанный клавишами, ещё ждёт (choosing): сохранить уже можно — сохранение сначала примет его. Пока запись
   // идёт (saving), обе кнопки ждут её ответа: правки, сделанные тем временем, остаются на странице
-  $('#save').disabled = !!saving || (!dirty() && !held);
+  $('#save').disabled = !!saving || (!dirty() && !choosing());
   barAct = (msg && msg.act) || (ro ? {label: T('Сделать свой план на его основе'), mine: true,
     tip: T('«Новый план» на основе этого: целиком, уже ваш — его можно править')} : null);
   $('#msgact').hidden = !barAct;
@@ -5916,65 +6144,21 @@ function bar() {
       : dirty() ? T('есть несохранённые правки') : '';
   queueCheck();        // страница изменилась — проверку гайда пересчитать
 }
-// перерисовка после того, как курсор перешёл в следующее поле: иначе оно пропало бы из-под курсора. Курсор ушёл из
-// списка на кнопку — после её нажатия: перерисованная страница забрала бы кнопку из-под мыши, и нажатие пропало бы.
-const later = () => { if (Date.now() - toButton < CLICK_WAIT) { drawAfterClick = true; return; } setTimeout(render, 0); };
+// перерисовка после того, как курсор перешёл в следующее поле или на кнопку: там он и останется (render, CURSOR). Кнопку мыши
+// ещё держат — подождёт сама (HAND). А имена строк на странице — новые уже сейчас: нажатие может прийти раньше перерисовки
+const later = () => { renumber(); setTimeout(render, 0); };
+// перерисовка по ответу программы. В поле выбора в это время набирают (текст уже не тот, с каким поле нарисовано) — вкладка
+// собирается, когда поле отпустят: собранная сразу, она открыла бы список заново, без набранного (список под полем обновляет
+// тот, кому пришёл ответ, — PICK.paint)
+const calm = () => {
+  const el = PICK.cur && document.activeElement;
+  if (el && el.value !== el.defaultValue) document.addEventListener('focusout', later, {once: true}); else later();
+};
 
-// --- выбор в списке с клавиатуры ---
-// Список выбирают и с клавиатуры: буквами начала названия (браузер ищет по списку, пока буквы идут подряд — около
-// секунды) и стрелками. Каждая буква уже меняет значение и шлёт «change». Если сразу перерисовать страницу, это уже новый
-// список, и браузер забыл набранное: «Берег» превращалось в «Б», потом в «е»… А список-действие («Добавить период: с какого
-// шага…», «перенести на шаг…») выполнялся с первой подошедшей строкой. Поэтому выбор, сделанный клавишами, страница
-// принимает один раз и последним значением: когда клавиши стихли, по Enter или когда курсор ушёл из списка. Выбор мышью —
-// сразу, как раньше. Пока выбор ждёт, «Сохранить» уже можно нажать: сохранение сначала примет его.
-const KEY_PAUSE = 1100, CLICK_WAIT = 1500;
-let keyAt = 0, keySel = null;          // когда и в каком списке последний раз нажимали клавишу
-let held = null, heldTimer = null;     // список, чей выбор ждёт, пока клавиши стихнут
-let replaying = false;                 // выбор отдают обработчику страницы — не перехватывать его
-let toButton = 0, drawAfterClick = false;   // курсор ушёл из списка на кнопку: перерисовка — после её нажатия
-function keyed(e) {
-  const el = e.target;
-  if (!el || el.tagName !== 'SELECT') return;
-  keyAt = Date.now();
-  keySel = el;
-  if (e.type === 'keydown' && e.key === 'Enter' && held === el) { e.preventDefault(); release(); }
-}
-document.addEventListener('keydown', keyed, true);
-document.addEventListener('keypress', keyed, true);       // буква: у неё своё событие, keydown бывает не всегда
-document.addEventListener('change', e => {
-  const el = e.target, app = document.getElementById('app');
-  if (replaying || !el || el.tagName !== 'SELECT' || el !== keySel || Date.now() - keyAt > KEY_PAUSE || !app || !app.contains(el)) return;
-  e.stopImmediatePropagation();
-  held = el;
-  clearTimeout(heldTimer);
-  heldTimer = setTimeout(quiet, KEY_PAUSE);
-  bar();
-}, true);
-function quiet() {
-  if (!held) return;
-  const left = KEY_PAUSE - (Date.now() - keyAt);
-  if (document.activeElement === held && left > 0) { heldTimer = setTimeout(quiet, left + 20); return; }
-  release();
-}
-// Выбор, ждущий в списке, — обработчику страницы, как если бы его сделали мышью.
-function release() {
-  clearTimeout(heldTimer);
-  heldTimer = null;
-  const el = held;
-  held = null;
-  if (!el || !el.isConnected) return;
-  replaying = true;
-  try { el.dispatchEvent(new Event('change', {bubbles: true})); } finally { replaying = false; }
-}
-document.addEventListener('focusout', e => {
-  if (!held || e.target !== held) return;
-  const to = e.relatedTarget;
-  if (to && to.closest && to.closest('button')) toButton = Date.now();
-  release();
-}, true);
-// кнопку нажали — теперь можно и перерисовать; нажатия не было (курсор ушёл на кнопку клавишей Tab) — чуть позже
-document.addEventListener('click', () => { if (drawAfterClick) { drawAfterClick = false; toButton = 0; setTimeout(render, 0); } }, true);
-setInterval(() => { if (drawAfterClick && Date.now() - toButton >= CLICK_WAIT) { drawAfterClick = false; render(); } }, 500);
+// Выбор в списке вкладки, сделанный клавишами, ждёт, пока клавиши стихнут (KEYED в pick.html): «Сохранить» уже можно нажать —
+// сохранение сначала примет его. Список окна «Новый план» — не правка этого плана.
+const choosing = () => !!KEYED.held && $('#app').contains(KEYED.held);
+KEYED.onhold(bar);
 
 // Поле цели изменилось. final — правку закончили (поле отпустили, значение выбрали): строки чистятся,
 // срабатывает всё, что из значения следует.
@@ -6037,6 +6221,7 @@ document.addEventListener('click', e => {
   if (t.id === 'reset') {
     S = JSON.parse(saved); fresh.clear(); freshSteps.clear(); freshSlots.clear(); asked = null;
     PL = JSON.parse(JSON.stringify((D && D.slots) || []));
+    handsIn(D && D.hands);          // места — записанного плана, и правила рук — его: иначе новый ответ о них показался бы прежним
     for (const k of Object.keys(stepWay)) delete stepWay[k];
     Object.assign(TE, {menu: null, pre: null, cut: null, route: null, msg: null, hover: -1, fit: true});
     for (const k of Object.keys(badTime)) delete badTime[k];
@@ -6127,7 +6312,7 @@ document.addEventListener('click', e => {
     if (users.length) msg = {ok: false, text: T('стат «') + def.name + (T('» не убрать — он в ходу:') + ' ') + users.slice(0, 4).join(', ') +
       (users.length > 4 ? ' ' + T('и ещё {0}', users.length - 4) : '') + T('. Сначала уберите его оттуда.')};
     else if (asked !== 'stat:' + def.id && (D.statDefs || []).some(x => x.id === def.id)) asked = 'stat:' + def.id;
-    else { S.statDefs.splice(+d.sdx, 1); asked = null; }
+    else { S.statDefs.splice(+d.sdx, 1); delete d.sdx; asked = null; }      // строки больше нет — и кнопка ничья: номер теперь у следующей
   }
   else if (d.sdlx !== undefined) {
     const k = d.sdlx.indexOf(':'), def = S.statDefs[+d.sdlx.slice(0, k)], key = d.sdlx.slice(k + 1);
@@ -6145,7 +6330,7 @@ document.addEventListener('click', e => {
     if (st) { st.also = (st.also || []).filter(c => c !== code); if (!st.also.length) delete st.also; }
   }
   else if (d.rta) rstep(d.rta).touch = (rstep(d.rta).touch || []).concat([{zone: ''}]);
-  else if (d.rtx) { const [sid, k] = d.rtx.split(':'), st = rstep(sid); st.touch.splice(+k, 1); if (!st.touch.length) delete st.touch; }
+  else if (d.rtx) { const [sid, k] = d.rtx.split(':'), st = rstep(sid); st.touch.splice(+k, 1); delete d.rtx; if (!st.touch.length) delete st.touch; }
   else if (d.rga) { const [sid, kind] = d.rga.split(':'); addRouteGoal(sid, kind); }
   else if (d.opt) {
     // вариант награды с выбором: нажатие берёт его, повторное — снимает (выбор снова не сделан)
@@ -6176,13 +6361,12 @@ document.addEventListener('click', e => {
     if (g && stat) g.gives = Object.assign({}, g.gives, {[stat]: 1});
   }
   else if (d.gx) {
-    const [id, k] = d.gx.split(':'), g = routeGoal(id), ent = Object.entries((g && g.gives) || {});
-    ent.splice(+k, 1);
-    if (g) { if (ent.length) g.gives = Object.fromEntries(ent); else delete g.gives; }
+    const [g, stat] = givesAt(d.gx);
+    if (g && g.gives) { delete g.gives[stat]; if (!Object.keys(g.gives).length) delete g.gives; }
   }
   else if (d.rsx) {
     const st = rstep(d.rsx), refs = stepRefs(st.id);
-    if (refs.length) msg = {ok: false, text: T('шаг «') + (st.name || st.id) + (T('» не убрать — на него ссылаются:') + ' ') + refs.slice(0, 4).join(', ') +
+    if (refs.length) msg = {ok: false, text: T('шаг «') + called(st) + (T('» не убрать — на него ссылаются:') + ' ') + refs.slice(0, 4).join(', ') +
       (refs.length > 4 ? ' ' + T('и ещё {0}', refs.length - 4) : '') + T('. Сначала перенесите их на другой шаг.')};
     else if (asked !== 'step:' + st.id && !freshSteps.has(st.id)) asked = 'step:' + st.id;
     else {
@@ -6205,7 +6389,15 @@ document.addEventListener('click', e => {
   else if (d.rar) { const [id, r] = d.rar.split(':'), g = goal(id); if (g) { if (g.rarity === r) delete g.rarity; else g.rarity = r; } }
   else if (d.mv) { const [id, dir] = d.mv.split(':'); moveShown(id, +dir); }
   // стрелка гнезда (всё гнездо) и стрелка камня (внутри гнезда)
-  else if (d.smv) { const [id, k, dir] = d.smv.split(':'); moveSocket(goal(id), +k, +dir); }
+  else if (d.smv) {
+    const [id, k, dir] = d.smv.split(':'), to = +k + +dir;
+    moveSocket(goal(id), +k, +dir);
+    // гнёзда зовёт номер: стрелки обоих — под новыми, и курсор останется у того же гнезда (CURSOR)
+    for (const el of document.querySelectorAll(`#app [data-smv^="${id}:"]`)) {
+      const [, n, way] = el.dataset.smv.split(':');
+      if (n === k || +n === to) el.dataset.smv = [id, n === k ? to : k, way].join(':');
+    }
+  }
   else if (d.gmv) { const [id, dir] = d.gmv.split(':'); moveSupport(goal(id), +dir); }
   else if (d.add === 'skill') addSkill();
   else if (d.add === 'other') addOther();
@@ -6347,8 +6539,8 @@ const putPlan = (url, body, n = 0) => fetch(url, {method: 'POST', headers: {'Con
 const inField = () => { const a = document.activeElement; return !!(a && a.matches && a.matches('#app input, #app select, #app textarea')); };
 function save() {
   // запись ещё идёт, а сохранить просят снова (уход из редактора): следующая — после неё, с её отпечатком
-  if (saving) return saving.then(ok => (ok && (dirty() || held) ? save() : ok));
-  if (held) release();          // выбор в списке, сделанный клавишами и ещё ждущий, — сначала в план
+  if (saving) return saving.then(ok => (ok && (dirty() || choosing()) ? save() : ok));
+  KEYED.release();              // выбор в списке, сделанный клавишами и ещё ждущий, — сначала в план
   const bad = Object.keys(badTime);
   if (bad.length) {
     msg = {ok: false, text: T('не сохранено: у шага «') + stepName(bad[0]) + T('» вписано «') + badTime[bad[0]] + T('» — это не время (нужно 5:30, 1:05:00 или одни цифры — минуты)')};
@@ -6358,9 +6550,11 @@ function save() {
   // записывать нечего — всё уже записано: ответ пришёл, пока спрашивали, уходить ли; выбор в списке ничего не изменил
   if (!dirty()) { bar(); return Promise.resolve(true); }
   // уходят только разделы, в которых что-то изменилось: файл, которого правка не коснулась, остаётся как был
-  const body = changedSections(), sent = snap(), places = JSON.stringify(PL);
+  const body = changedSections();
+  Object.assign(S, body);       // на странице — то же, что уходит: узлы, которых в дереве нет (ownNodes), в запись не идут
+  const sent = snap(), places = JSON.stringify(PL);
   // страница после записи: курсор в поле — оно остаётся под руками, меняется только то, чего в нём нет
-  const show = () => { if (inField()) { bar(); teMarks(); } else render(); };
+  const show = () => { if (inField()) { bar(); HAND.free(teMarks); } else render(); };
   saving = putPlan(planUrl('/api/build'), JSON.stringify(Object.assign({stamp: STAMP}, body))).then(j => {
     saving = null;
     if (!j || !j.ok) {
@@ -6372,13 +6566,13 @@ function save() {
     // Пока программа писала, страницу правили или вошли в её поле — план и поля остаются под руками: записано то, что уходило,
     // новее него только эти правки. Не трогали — на странице план, каким он лёг в файлы.
     const view = j.view && j.view.stages ? j.view : null;
-    const edited = snap() !== sent || JSON.stringify(PL) !== places || !!held || Object.keys(badTime).length > 0;
+    const edited = snap() !== sent || JSON.stringify(PL) !== places || choosing() || Object.keys(badTime).length > 0;
     const mine = !view || edited || inField();
     if (view) planIn(view, mine, edited);
     if (mine) savedAs(sent, j.stamp || null);
     // что записано — по файлам плана: билд, маршрут
     const where = [...new Set(Object.keys(body).map(k => (k === 'route' ? T('маршрут') : T('билд'))))].join(', ');
-    msg = {ok: true, text: (T('сохранено:') + ' ') + where + (dirty() || held ? ' · ' + T('есть несохранённые правки') : '')};
+    msg = {ok: true, text: (T('сохранено:') + ' ') + where + (dirty() || choosing() ? ' · ' + T('есть несохранённые правки') : '')};
     show();
     return true;
   });
@@ -6463,7 +6657,7 @@ const pickZone = {fresh: true,
     pickWhose(pk);
     fetch('/api/zone').then(r => r.json()).then(z => {
       NOWZONE = z && z.code ? z : null;
-      if (PICK.cur === pk && !pk.q.trim()) PICK.paint();
+      if (PICK.cur === pk && !pk.q.trim()) HAND.free(PICK.paint);
     }).catch(() => { /* без связи список остаётся без этой подсказки */ });
   },
   leave: el => { if (el.dataset.idle !== undefined) el.value = el.dataset.idle; }};
@@ -6475,7 +6669,7 @@ pickKind(['also'], Object.assign({many: true}, pickZone));
 // was — название цели, с которым в поле вошли, shown — как оно стояло в поле: к ним возвращает Esc (nameBack).
 pickKind([...NK], {fresh: true, free: true,
   focus: (pk, el) => { pickWhose(pk); const g = goal(pk.ref); pk.was = g ? g.title : undefined; pk.shown = el.value; },
-  typed: el => { edit(el, false); bar(); },
+  typed: (el, pk) => { edit(el, false); if (pk.kind === 'nb') askNames(); bar(); },
   esc: (el, pk) => nameBack(el, pk)});
 // Esc в поле названия цели: название и поле — какими были, когда в поле вошли; набранное для поиска названием не
 // остаётся. Поле отпускается, список закрывается.
@@ -6502,6 +6696,7 @@ CTX.page = 'edit';
 CTX.edit = PLAN;
 CTX.before = go => { ctxShow(false); leaveTo(go); };
 CTX.away = away;
+CTX.hold = hold;
 // открыть выбранный план: страница заново (адрес — тот же /admin#вкладка, поэтому не переход по адресу, а перезагрузка)
 CTX.picked = () => away(() => location.reload());
 // Выбранный план сменился не здесь: без правок — открыть его; с правками — сказать внизу и дать «Перейти к нему»

@@ -159,6 +159,16 @@ class BuilderTest(unittest.TestCase):
         for none in (None, {}, {'less': {'gone_+%': 'нет'}}):
             self.assertNotIn('lessBetter', build.build_stats(table, texts, none))
 
+    def test_hero_layers_pass_as_they_are(self):
+        """Слои модели героя, строки узлов и герой без снаряжения — как в таблице: их свойства — и из описаний дерева умений, которых
+        среди текстов предметов нет."""
+        layers = {'inc': ['x_+%'], 'from': {'Helmet': ['x_from_helmet_+%']}, 'fromMore': {'Helmet': {'x_doubled': 100}},
+                  'byItem': {'x_per_8_y_on_boots': {'of': 'y', 'on': ['Boots'], 'per': 8}}, 'notFromGear': ['Cannot gain X from Equipment']}
+        got = build.build_stats({'order': ['life'], 'hero': {'life': {'start': 7}}, 'stats': {'life': dict(layers, ids=['life'])}},
+                                {'life': ['# to maximum Life']})
+        self.assertEqual(got, {'stats': {'life': dict(layers, ids=['life'], local=[])}, 'order': ['life'], 'missing': [],
+                               'hero': {'life': {'start': 7}}})
+
     def test_reduction_has_words_in_every_language(self):
         """Собранный каталог: у каждого «меньше — лучше» фраза уменьшения есть на каждом языке и узнаётся (стоит и среди написаний)."""
         for name, cat in worlds().items():

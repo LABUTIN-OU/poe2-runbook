@@ -19,15 +19,20 @@ work/site/tools/bosses/calc.py из таблиц игры; правила — wo
 порядку, and — слово «и» каждого языка, units — единицы числа удара сайта {u_sec, u_hit, u_combo, u_hits_N: [по
 языкам]}, names — имена ударов [по языкам], bosses — {слаг страницы: {key — ключ
 расчёта (id записи справочника у боссов кампании, id монстра у прочих), ids — id монстров игры (последняя часть
-пути, как в areas.json), section, kind (fixed | pair | interlude | tier), levels, tiers (карты), places — [{zone,
-levels, name — по языкам}], name — имя босса по языкам, cond — оговорка боя по языкам или null, lead — записка сайта
+пути, как в areas.json), section (act1…act6, trials, temple, pinnacle, maps, content — боссы контента карт: Разлом, маяки
+ваал…), kind (fixed | pair | interlude | tier | range — уровень боя выбирают ключом или уровнем героя (испытания, храм)
+либо его поднимает ход сюжета (растущая зона кампании: levels — каждый возможный)),
+levels, tiers (карты и контент карт), places — [{zone, levels, name — по языкам}] (у контента карт zone — «content:<id
+EndgameMapContent>», зоны игры у него нет), name — имя босса по языкам, cond — оговорка боя по языкам или null, lead — записка сайта
 о бое по языкам или null, page — есть ли страница на сайте, resist — сопротивления босса {стихия: %} из таблиц игры
 (пусто — сопротивлений нет; ключа нет — неизвестно: у монстров боя они разные), attacks — [{key, n — номер имени, hits,
-per, lv — {уровень: [how, {тип: верх разброса}, {тип: низ разброса}]}}]}}, biomes — [{id, name — по языкам}],
+per, lv — {уровень: [how, {тип: верх разброса}, {тип: низ разброса}, куски]}}]}} (куски — [[how, верх, низ]]: части того же
+удара, которые какому-то герою больнее числа страницы, — calc.py, hidden; таких нет — нет и четвёртого места), biomes — [{id, name — по языкам}],
 mapBiomes — {код зоны карты: [id биома]}, powerful
 — название значка «мощный босс карты» по языкам} (биомов нет, пока нет work/bestiary/biomes/maps-biomes-<версия>.json;
 названия биомов и значка на языках — из work/bestiary/biomes/names-<версия>.json, выгрузки таблиц EndgameMapBiomes и
-EndgameMapContent; значка нет, пока его названия нет на каждом языке).
+EndgameMapContent; значка нет, пока его названия нет на каждом языке). Биом замка (1.0: KaruiCastle…) игрок видит под
+именем обычного биома («Трава») — в файле его карты в нём (same_biomes в work/site/tools/bosses/biomes.py, как на сайте).
 Удар, чьё число на каком-то уровне под сомнением (doubt, rules), в файл не идёт — его нет и в таблице сайта."""
 import argparse
 import gzip
@@ -67,6 +72,10 @@ def build(project, version=None):
             names.append(list(key))
         return name_at[key]
 
+    def number(e):
+        ts = sorted(e['types'].items())
+        return [e.get('how') or 'hit', {t: hi for t, (_lo, hi) in ts}, {t: lo for t, (lo, _hi) in ts}]
+
     out = {}
     held = attacks = 0
     for slug, b in sec.bosses.items():
@@ -77,8 +86,9 @@ def build(project, version=None):
                 continue
             lv = {}
             for level, e in a['levels'].items():
-                ts = sorted(e['types'].items())
-                lv[level] = [e.get('how') or 'hit', {t: hi for t, (_lo, hi) in ts}, {t: lo for t, (lo, _hi) in ts}]
+                lv[level] = number(e)
+                if e.get('more'):
+                    lv[level].append([number(p) for p in e['more']])
             row = {'key': a['key'], 'n': name_index(sec.name_of(c, a) for c in codes), 'lv': lv}
             if a.get('hits'):
                 row['hits'] = a['hits']
@@ -153,8 +163,14 @@ def load_biomes(project, version, codes):
                     opts = ((stats.get(c) or {}).get(node) or {}).get('opts') or []
                     if len(opts) == len(opts_en):
                         local[c].setdefault(bid, opts[by_name[name]])
-    biomes = [{'id': b['id'], 'name': [local[c].get(b['id']) or en[b['id']] for c in codes]} for b in src['biomes']]
-    return biomes, {z: list(ids) for z, ids in sorted(src['maps'].items()) if ids}
+    # биомы под именем обычного биома (замки) — в нём: второй «Травы» в списке нет
+    sys.path.insert(0, str(project / 'work' / 'site' / 'tools' / 'bosses'))
+    from biomes import same_biomes
+    same = same_biomes(src, names)
+    biomes = [{'id': b['id'], 'name': [local[c].get(b['id']) or en[b['id']] for c in codes]} for b in src['biomes']
+              if b['id'] not in same]
+    order = {b['id']: i for i, b in enumerate(biomes)}
+    return biomes, {z: sorted({same.get(i, i) for i in ids}, key=order.get) for z, ids in sorted(src['maps'].items()) if ids}
 
 
 def load_names(project, version):

@@ -9,16 +9,27 @@
 .boss-shot.pic img{display:block;flex:0 1 auto;min-width:0;width:auto;height:100%;aspect-ratio:1/1}
 .boss-shot.pic.two img{max-width:50%;object-fit:contain;object-position:50% 100%}
 
-/* миниатюра списка боссов: та же картинка в той же рамке, во всю её высоту, на той же подсветке */
-.boss-thumb.pic{display:flex;align-items:flex-end;justify-content:center;overflow:hidden;
-  background:radial-gradient(closest-side,rgba(127,178,255,.07),transparent 80%),var(--frame)}
-.boss-thumb.pic img{display:block;flex:0 1 auto;min-width:0;width:auto;height:100%;aspect-ratio:1/1}
-.boss-thumb.pic.two img{max-width:50%;object-fit:contain;object-position:50% 100%}
+/* карточка списка боссов и карты: картинка во всю высоту рамки, ноги на нижнем крае; две и три фигуры стоят плотно,
+   внахлёст: у картинок по бокам прозрачное место */
+.bc-pic img{display:block;width:auto;height:100%;aspect-ratio:1/1}
+.bc-pic a{display:block;min-width:0;height:100%;aspect-ratio:1/1}
+.bc-pic.two > *{flex:none;height:90%}
+.bc-pic.two > * + *{margin-left:-12%}
+.bc-pic.three > *{flex:none;width:min(50%,190px);height:auto}
+.bc-pic.three > * + *{margin-left:-25%}
+.bc-pic > .bc-tag{width:auto;height:auto;margin:0}
+/* нажатие — на ту фигуру, на которую нажали: граница посередине нахлёста (--lap — половина нахлёста в ширинах фигуры) */
+.bc-pic.two{--lap:10%}
+.bc-pic.three{--lap:25%}
+.bc-pic:is(.two,.three) > :not(.bc-tag){position:relative}
+.bc-pic a{pointer-events:none}
+.bc-pic a::after{content:"";position:absolute;inset:0 var(--lap);pointer-events:auto}
+.bc-pic a:first-child::after{left:0}
+.bc-pic a:last-of-type::after{right:0}
 
-/* «Карты»: картинка 40 точек прямо перед именем босса, внутри ссылки (как в программе); у пары — обе рядом; длинное
+/* строка «Версии»: картинка 40 точек прямо перед именем босса, внутри ссылки (как в программе); у пары — обе рядом; длинное
    имя переносится в своей колонке. Под картинкой — мягкая подсветка, как в программе: тёмный босс читается на тёмном.
-   У босса без картинки на её месте пустая рамка, как пустая миниатюра списка: имена и пометки колонки — в одну линию.
-   Строки таблицы — по середине: имя карты и биомы стоят вровень с именем босса, а не с низом картинки */
+   У босса без картинки на её месте пустая рамка: имена строки — в одну линию. Строки таблиц других разделов — по середине */
 .map-table td{vertical-align:middle}
 .map-boss.pic{display:flex;align-items:center;gap:8px;margin:1px 0}
 .map-boss .bp{flex:none;display:block;width:40px;height:40px;border-radius:6px;
@@ -26,12 +37,22 @@
 .map-boss .bp + .bp{margin-left:-6px}
 .map-boss .bp.none{background:var(--frame);box-shadow:0 0 0 1px rgba(255,255,255,.09)}
 .bp-name{min-width:0}
-.map-table .c-boss .map-note{padding-left:48px}
 
+@media (max-width:1010px){
+  .bc-pic.two > *{height:84%}
+}
+@media (max-width:700px){
+  /* рамка у левого края карточки: картинка — по её ширине, две фигуры стоят внахлёст */
+  .bc-pic img,.bc-pic a{width:100%;height:auto}
+  .bc-pic.two{--lap:22%}
+  .bc-pic.two > *{width:64%;height:auto}
+  .bc-pic.two > * + *{margin-left:-28%}
+}
+@media (max-width:540px){
+  .bc-pic:not(.two,.three) > img{width:auto;height:100%}
+}
 @media (max-width:640px){
   /* кадр на телефоне — полоса во всю ширину под строкой места, выше полоски без картинки: фигура в 136 точек
      (в 48 точках её не разобрать) */
   .boss-shot.pic{height:136px;padding:0;gap:0;justify-content:center}
-  /* список на телефоне: рамка шире (72 вместо 60), картинка в ней — 40 точек; у всех строк одна ширина */
-  .boss-row{grid-template-columns:72px minmax(0,1fr)}
 }

@@ -5,20 +5,27 @@
 pathofexile-dat, схема poe-tool-dev) в `work/bestiary/gamedata/<версия игры>/<Таблица>.json.gz` — массив строк, ссылка
 на строку другой таблицы = её номер, список ссылок = список номеров. Таблицы в открытый репозиторий не идут (как
 `catalog/sources`): там только сохранённый расчёт `work/site/src/bosses/calc-<версия>.json`. Рядом с ними —
-`UnblockableMarks.json.gz`: красные метки «нельзя заблокировать» из файлов анимаций клиента, её пишет `marks.py`.
+`UnblockableMarks.json.gz` (красные метки «нельзя заблокировать» из файлов анимаций клиента) и `Helpers.json.gz` (какого
+невидимого помощника выпускает умение вида move_daemon, и чего тело босса сыграть не может): обе пишет `marks.py`.
 
 Имена на языках клиента берутся у каталога программы, ничего не перекачивая: `catalog/sources/<версия>/dat/
 MonsterVarieties.json.gz` и `NPCTextAudio.json.gz` (столбцы по языкам), `world_areas.json` (зона → её боссы),
 `catalog/data/<версия>/lang-<код>.json` (названия зон). Нет полного каталога версии — те же файлы раннего
-(`catalog/sources|data/<версия>-early/`: зоны и названия — из таблиц игры этой версии; так в день новой версии)."""
+(`catalog/sources|data/<версия>-early/`: зоны и названия — из таблиц игры этой версии; так в день новой версии).
+Чего о зоне нет в каталоге — метки (арена вершинного босса), «это карта», «уникальная», место на атласе, флаги заданий,
+что поднимают уровень зоны, — из полной выгрузки таблиц той же версии `work/dat/<версия>/` (steam_tables.py)."""
 import gzip
 import json
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
+
+from biomes import read_source                               # тот же разбор SOURCE.txt, что у биомов
 
 HERE = Path(__file__).resolve().parent                       # work/site/tools/bosses
 ROOT = HERE.parents[3]                                       # корень проекта
 MARKS = 'UnblockableMarks.json.gz'                           # красные метки «нельзя заблокировать» (marks.py)
+HELPERS = 'Helpers.json.gz'                                  # невидимые помощники боссов (marks.py)
 
 
 def gamedata_dir(root, version):
@@ -38,7 +45,7 @@ def catalog_path(root, kind, version, name):
 
 class Tables:
     """Таблицы одной версии игры. table(имя) — список строк (словари) выгрузки pathofexile-dat. marks=False — без
-    красных меток (mark отвечает «нет»)."""
+    красных меток (mark отвечает «нет») и без помощников (helper отвечает «никого»): версия, клиента которой уже нет."""
 
     def __init__(self, version, root=ROOT, marks=True):
         self.version = version
@@ -94,26 +101,65 @@ class Tables:
         """Файл каталога программы этой версии (catalog_path: полная версия, нет файла — ранний каталог той же)."""
         return catalog_path(self.root, kind, self.version, name)
 
+    # --- полная выгрузка таблиц версии (work/dat/<версия>/): зоны и атлас --------------------------------------------
+
+    def dat(self, name):
+        """Строки таблицы из полной выгрузки той же версии игры (work/dat/<версия>/, её пишет steam_tables.py) — для
+        таблиц, которых нет среди таблиц расчёта (SPEC в fetch.py). None — выгрузки этой версии нет или ширина строки
+        таблицы не сошлась со схемой (SOURCE.txt): её столбцам верить нельзя."""
+        key = 'dat:' + name
+        if key not in self._cache:
+            folder, rows = self.root / 'work' / 'dat' / self.version, None
+            if (folder / 'SOURCE.txt').is_file():
+                ok, off, _how, _when = read_source(folder)
+                if name in ok and name not in off:
+                    with gzip.open(folder / (name + '.json.gz'), 'rt', encoding='utf-8') as f:
+                        rows = json.load(f)
+            self._cache[key] = rows
+        return self._cache[key]
+
     def zone_tags(self, code):
-        """Теги зоны (WorldAreas.Tags: pinnacle_boss — арена вершинного босса). В зонах раннего каталога тегов нет (их
-        выгрузка из таблиц игры — без тегов): тогда теги той же зоны у основы раннего каталога (early.json, base) — как
-        всё, что ранний каталог берёт от неё; какая версия дала теги — tags_version."""
+        """Метки зоны (WorldAreas.Tags: pinnacle_boss — арена вершинного босса). В зонах раннего каталога меток нет (их
+        выгрузка — без этого столбца): тогда — из таблиц игры той же версии (dat); нет и их — метки той же зоны у основы
+        раннего каталога (early.json, base). Основа — прежняя версия игры: метки, поставленной позже, она не знает (так
+        до 1.0.1 в разделе не было Севиры: её арену игра пометила только в 1.0.1). Какая версия дала метки —
+        tags_version."""
         if 'tags' not in self._cache:
             areas = self.world_areas()
             self.tags_version = self.version
             tags = {c: a.get('tags') or [] for c, a in areas.items()}
             if not any('tags' in a for a in areas.values()):
-                tags, self.tags_version = {}, None
-                early = self.root / 'catalog' / 'sources' / (self.version + '-early') / 'early.json'
-                base = json.loads(early.read_text(encoding='utf-8')).get('base') if early.is_file() else None
-                path = self.root / 'catalog' / 'sources' / str(base) / 'world_areas.json'
-                if base and path.is_file():
-                    data = json.loads(path.read_text(encoding='utf-8'))
-                    data = data if isinstance(data, dict) else {a['id']: a for a in data}
-                    tags = {c: data[c].get('tags') or [] for c in areas if c in data}
-                    self.tags_version = base
+                world, names = self.dat('WorldAreas'), self.dat('Tags')
+                if world and names:
+                    tags = {r['Id']: [names[i]['Id'] for i in r.get('Tags') or ()] for r in world}
+                else:
+                    tags, self.tags_version = {}, None
+                    early = self.root / 'catalog' / 'sources' / (self.version + '-early') / 'early.json'
+                    base = json.loads(early.read_text(encoding='utf-8')).get('base') if early.is_file() else None
+                    path = self.root / 'catalog' / 'sources' / str(base) / 'world_areas.json'
+                    if base and path.is_file():
+                        data = json.loads(path.read_text(encoding='utf-8'))
+                        data = data if isinstance(data, dict) else {a['id']: a for a in data}
+                        tags = {c: data[c].get('tags') or [] for c in areas if c in data}
+                        self.tags_version = base
             self._cache['tags'] = tags
         return self._cache['tags'].get(code) or []
+
+    def zone_facts(self):
+        """{код зоны: {map — зона-карта (IsMapArea), unique — уникальная карта (IsUniqueMapArea), atlas — у неё есть место
+        на атласе (EndgameMapLocations → EndgameMaps), flags — на сколько поднимает её уровень каждый флаг заданий
+        (QuestFlags: +1 за флаг, а стоит он в списке дважды — +2)}} из таблиц игры той же версии (dat); None — их нет:
+        тогда список боссов — только по коду зоны, а уровень зоны кампании — один, младший."""
+        if 'facts' not in self._cache:
+            world, maps, places = self.dat('WorldAreas'), self.dat('EndgameMaps'), self.dat('EndgameMapLocations')
+            facts = None
+            if world and maps and places:
+                atlas = {maps[x['Map']]['WorldArea'] for x in places if x.get('Map') is not None}
+                facts = {r['Id']: {'map': bool(r.get('IsMapArea')), 'unique': bool(r.get('IsUniqueMapArea')),
+                                   'atlas': i in atlas, 'flags': sorted(Counter(r.get('QuestFlags') or ()).values())}
+                         for i, r in enumerate(world)}
+            self._cache['facts'] = facts
+        return self._cache['facts']
 
     # --- строки таблиц ------------------------------------------------------------------------------------------------
 
@@ -219,6 +265,31 @@ class Tables:
             return set(red['marks'][mid])
         rows = red['monsters'][mid].get(effect_id, {'rows': {}})['rows']
         return {clip for block in rows.values() for clip, at, _hit in block if at}
+
+    # невидимые помощники (marks.py; RULES.md, «Удары невидимых помощников»)
+    def helper(self, effect_id):
+        """Кого выпускает умение вида move_daemon: id монстра-помощника; None — в таблице игры MoveDaemon строки нет."""
+        return self._aids()['helpers'].get(effect_id) if self.marks else None
+
+    def unplayed(self, mid, effect_id):
+        """Действия этого умения в файле действий монстра нет: само тело босса его не сыграет."""
+        return self.marks and effect_id in self._aids(mid)['unplayed'][mid]
+
+    def _aids(self, mid=None):
+        """Таблица помощников (её пишет marks.py). Нет её или этого монстра в ней — стоп."""
+        redo = 'python -X utf8 work/site/tools/bosses/marks.py <проект> --version %s' % self.version
+        if 'aids' not in self._cache:
+            path = self.folder / HELPERS
+            if not path.is_file():
+                raise SystemExit('нет таблицы невидимых помощников (%s): без неё у боссов пропали бы удары, которые наносят '
+                                 'помощники. Прочесть из установленной игры: %s' % (path, redo))
+            with gzip.open(path, 'rt', encoding='utf-8') as f:
+                self._cache['aids'] = json.load(f)
+        aids = self._cache['aids']
+        if mid is not None and mid not in aids['unplayed']:
+            raise SystemExit('монстра %s нет в таблице помощников (%s): список боссов новее её. Заново: %s' % (
+                mid, HELPERS, redo))
+        return aids
 
     def _red(self, mid):
         """Таблица красных меток (её пишет marks.py). Нет её, этого монстра в ней или она прежнего вида — стоп."""

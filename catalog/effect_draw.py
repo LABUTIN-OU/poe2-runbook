@@ -26,6 +26,8 @@ HALF = math.tan(math.atan(18.0 / 50.0))         # полуширина кадр�
 SUN, SKY = 4.0 / math.pi, np.array([0.35, 0.35, 0.38]) * 0.8
 BIG = 1e9
 SMEAR = 24                                      # шагов в размытии нарисованного
+CLOUD = 3.0                                     # клуб рассеивает свет источника во все стороны: с обратной стороны он вдвое темнее, а не чёрный (recipe 2)
+GRAINS = 8                                      # столько точек экрана игры — на точку кадра в размытии в миг удара
 STEPS = 15                                      # … и не больше стольких, когда волна размазывает готовую картинку
 HAZE = 0.45                                     # что летит в воздухе — пыль, волны, брызги, хвосты снарядов — без прибавки света, которую съёмка даёт телу (boss_clips.LIGHT)
 HIGH = 250.0                                    # выше этого над полом вещь видна и за краем пятна света
@@ -214,15 +216,15 @@ PORTION = 1 << 15                               # точек за раз: пам
 ROOM = 100_000                                  # уходила треть времени; ROOM — сколько точек прохода считается сразу
 
 
-def bilinear(img, uv):
-    """Выборка с повтором картинки за краем."""
+def bilinear(img, uv, edges=(False, False)):
+    """Выборка с повтором картинки за краем; edges — по каким осям (u, v) за краем тянется крайняя точка."""
     out = np.empty((len(uv), 4), np.float32)
     for a in range(0, len(uv), PORTION):
-        _bilinear(img, uv[a:a + PORTION], out[a:a + PORTION])
+        _bilinear(img, uv[a:a + PORTION], out[a:a + PORTION], edges)
     return out
 
 
-def _bilinear(img, uv, out):
+def _bilinear(img, uv, out, edges):
     h, w = img.shape[:2]
     flat = img.reshape(-1, 4)
     x = uv[:, 0] * w - 0.5
@@ -231,10 +233,7 @@ def _bilinear(img, uv, out):
     y = np.where(np.isfinite(y), y, 0.0)
     x0, y0 = np.floor(x), np.floor(y)
     fx, fy = (x - x0).astype(np.float32)[:, None], (y - y0).astype(np.float32)[:, None]
-    x0, y0 = np.mod(x0, w).astype(np.int64), np.mod(y0, h).astype(np.int64)
-    x1, y1 = x0 + 1, y0 + 1
-    x1[x1 == w] = 0
-    y1[y1 == h] = 0
+    (x0, x1), (y0, y1) = _pair(x0, w, edges[0]), _pair(y0, h, edges[1])
     y0 *= w
     y1 *= w
     gx = 1 - fx
@@ -247,23 +246,33 @@ def _bilinear(img, uv, out):
     out += low
 
 
-def at_level(mips, uv, level):
+def _pair(a, n, held):
+    """Две соседние точки рисунка по одной оси: за краем он повторяется или (held) стоит крайняя."""
+    if held:
+        return np.clip(a, 0, n - 1).astype(np.int64), np.clip(a + 1, 0, n - 1).astype(np.int64)
+    a = np.mod(a, n).astype(np.int64)
+    b = a + 1
+    b[b == n] = 0
+    return a, b
+
+
+def at_level(mips, uv, level, edges=(False, False)):
     """Выборка между двумя уменьшенными копиями: level — массив по точкам или число."""
     top = len(mips) - 1
     level = np.clip(level, 0, top)
     if np.ndim(level) == 0:
         i = int(level)
         f = float(level) - i
-        a = bilinear(mips[i], uv)
-        return a if f < 0.02 or i == top else a * (1 - f) + bilinear(mips[i + 1], uv) * f
+        a = bilinear(mips[i], uv, edges)
+        return a if f < 0.02 or i == top else a * (1 - f) + bilinear(mips[i + 1], uv, edges) * f
     out = np.empty((len(uv), 4), np.float32)
     base = np.floor(level).astype(np.int64)
     for i in np.unique(base):
         at = np.flatnonzero(base == i)
         f = (level[at] - i).astype(np.float32)[:, None]
-        a = bilinear(mips[i], uv[at])
+        a = bilinear(mips[i], uv[at], edges)
         if i < top and f.max() > 0.02:
-            a = a * (1 - f) + bilinear(mips[i + 1], uv[at]) * f
+            a = a * (1 - f) + bilinear(mips[i + 1], uv[at], edges) * f
         out[at] = a
     return out
 
@@ -423,18 +432,21 @@ class DrawEnv(X.Env):
         self.keen = SHARP
         self.lean, self.toward = 1.0, 0.0
         self.soil = None                                       # пол под точками — слою, который берёт цвет у земли (Pass._soil)
+        self.blow = 0.0                                        # размытие в миг удара (Pass.smears): во сколько раз ярче по правилу; 0 — не оно
+        self.spare = None                                      # …и его свет ярче белого
+        self.own = None                                        # картинки материала тела — проходу, который его наследует (Glow)
 
     # ----- текстуры
 
     def texture(self, path, srgb):
         return self.textures.get(path, srgb)
 
-    def sample(self, run, tex, uv, d, lod):
+    def sample(self, run, tex, uv, d, lod, edges=(False, False)):
         if lod is not None:
-            return at_level(tex, uv, float(lod)).astype(run.dtype)
+            return at_level(tex, uv, float(lod), edges).astype(run.dtype)
         if d == PIX:
-            return at_level(tex, uv, self.level(uv, tex)).astype(run.dtype)
-        return at_level(tex, uv, 0.0).astype(run.dtype)
+            return at_level(tex, uv, self.level(uv, tex), edges).astype(run.dtype)
+        return at_level(tex, uv, 0.0, edges).astype(run.dtype)
 
     def level(self, uv, tex):
         """Насколько мелко рисунок лежит в кадре — уровень уменьшенной копии по частицам: среднее log2 шага рисунка между
@@ -531,6 +543,7 @@ for _node, _attr in (('VertexLocalPosition', 'mesh_pos'), ('VertexLocalUV', 'mes
     DrawEnv.nodes[_node] = (lambda a: lambda run, inst, key: {'output': V(VERT, getattr(run.env, a))})(_attr)
 DrawEnv.nodes['FlipTangentConstant'] = lambda run, inst, key: {'output': run.uniform(1.0)}
 DrawEnv.nodes['FromVertexLocalPosition'] = lambda run, inst, key: {'output': V(VERT, run.env.mesh_pos)}
+DrawEnv.nodes['FromVertexLocalUV'] = lambda run, inst, key: {'output': V(VERT, run.env.mesh_uv)}
 DrawEnv.nodes['FromVertexUV'] = lambda run, inst, key: {'output': run.read('VertexUV')}
 DrawEnv.nodes['FromVertexColor'] = lambda run, inst, key: {'output': run.read('VertexColor')}
 DrawEnv.nodes['FromVertexNormal'] = lambda run, inst, key: {'output': run.read('VertexNormal')}
@@ -542,6 +555,26 @@ def _pixel_color(run, inst, key):
     """Готовый цвет точки: граф посчитал свет сам."""
     run.state['PixelColor'] = run.arg(inst, key, 'pixel_color', 4)
     return {'connection': run.uniform(0.0)}
+
+
+@draw_node('SampleAlbedoTexture')
+def _own_albedo(run, inst, key):
+    """Цвет материала самого тела — проходу поверх него, который наследует этот материал. Непрозрачность у сплошного тела полная:
+    в четвёртом канале его картинки лежит блик."""
+    uv, own = run.arg(inst, key, 'uv', 2), run.env.own or {}
+    v = G._look(run, run.env.texture(own['colour'], True) if own.get('colour') else None, uv.a, uv.d)
+    a = v.a[:, 3:4] if own.get('cut') else v.a[:, 3:4] * 0 + 1
+    return {'rgba': V(v.d, np.concatenate([v.a[:, :3], a], 1)), 'metallic': run.uniform(0.0), 'spec_color': run.uniform([0.04] * 3)}
+
+
+@draw_node('SampleNormalTexture')
+def _own_normal(run, inst, key):
+    """Рельеф, гладкость и затенение материала самого тела — тому же проходу."""
+    uv, own = run.arg(inst, key, 'uv', 2), run.env.own or {}
+    if not own.get('normal'):
+        return {'x': run.uniform(0.5), 'y': run.uniform(0.5), 'glossiness': run.uniform(0.3), 'ambient_occlusion': run.uniform(1.0)}
+    v = G._look(run, run.env.texture(own['normal'], False), uv.a, uv.d)
+    return {k: V(v.d, v.a[:, i:i + 1]) for i, k in enumerate(('x', 'y', 'ambient_occlusion', 'glossiness'))}
 
 
 @draw_node('AddAmbientLighting')
@@ -563,15 +596,39 @@ def _smear(run, inst, key):
     flat = camera.picture
     side, total, weight = int(round(math.sqrt(len(flat)))), 0.0, 0.0
     pos, way = G._full(pos, n), np.nan_to_num(G._full(way, n))
-    for i in range(SMEAR):
-        r = (i + 0.5) / SMEAR
+
+    def seen(r):
         at = camera.screen(pos + way * r, side)
         u, v = (np.clip(at[:, k] - 0.5, 0, side - 1.001) for k in (0, 1))
         a, b = u.astype(np.int64), v.astype(np.int64)
         fu, fv, q = (u - a)[:, None], (v - b)[:, None], b * side + a
-        total = total + (1 - r) * ((flat[q] * (1 - fu) + flat[q + 1] * fu) * (1 - fv) + (flat[q + side] * (1 - fu) + flat[q + side + 1] * fu) * fv)
+        return (flat[q] * (1 - fu) + flat[q + 1] * fu) * (1 - fv) + (flat[q + side] * (1 - fu) + flat[q + side + 1] * fu) * fv
+    if run.env.blow:
+        white, run.env.spare = _blow(seen, max(int(_first(run.arg(inst, key, 'iterations_count', 1))), 1), run.env.blow)
+        return {'blur_color': V(d, white.astype(run.dtype))}
+    for i in range(SMEAR):
+        r = (i + 0.5) / SMEAR
+        total = total + (1 - r) * seen(r)
         weight += 1 - r
     return {'blur_color': V(d, (total / weight).astype(run.dtype))}
+
+
+def _first(v):
+    return float(np.asarray(v.a).reshape(-1)[0])
+
+
+def _blow(seen, steps, times):
+    """Размытие в миг удара. Игра берёт на точку экрана всего steps шагов, сдвинутых узором точек, и раскалённое рассыпается белой
+    крупой: на точку кадра таких точек несколько, каждая — не ярче белого. -> (видимый цвет, свет сверх белого)."""
+    white = whole = 0.0
+    for g in range(GRAINS):
+        c = weight = 0.0
+        for i in range(steps):
+            k = 1.0 - (i + 0.5) / steps
+            c, weight = c + k * seen((i + (g + 0.5) / GRAINS) / steps), weight + k
+        c = c * (times / weight)
+        white, whole = white + np.minimum(c, 1.0), whole + c
+    return white / GRAINS, ((whole - white) / GRAINS).astype(np.float32)
 
 
 @draw_node('ParticleCullingStateBroadcast')
@@ -679,8 +736,32 @@ def _field_group(run, inst, key):
     return first
 
 
-def _inside(inst, key):
-    """Узлы внутри группы: те, что зависят от sample_uv / sample_world_pos."""
+@draw_node('VertexDeform')
+def _vertex_deform(run, inst, key):
+    """Вершина, которую сдвигает внутренность группы, и её оси: они поворачиваются вслед за соседними точками в eps от неё."""
+    at, basis = run.arg(inst, key, 'vertex_world_pos', 3), run.arg(inst, key, 'model_tbn_basis', 9)
+    eps = float(run.arg(inst, key, 'in_eps', 1).a.flat[0])
+    eps = eps if eps > 0 else 0.1
+    inside, outer, spots = _inside(inst, key, ('in_world_pos',), ('out_world_pos',)), run.memo, []
+    for o in np.vstack([np.zeros(3), np.eye(3)]) * eps:
+        run.memo = {k: v for k, v in outer.items() if k[1] not in inside or k[0] != inst.order}
+        run.field[(inst.order, key)] = {'in_world_pos': V(at.d, at.a.astype(float) + o)}
+        spots.append(run.gather(inst, inst.graph.links[key]['out_world_pos'], 3))
+    run.memo = outer
+    del run.field[(inst.order, key)]
+    d, (m, *spots) = run.same(basis, *spots)
+    m, *spots = G._even(m, *spots)
+    lean = np.stack([(s - spots[0]) / eps for s in spots[1:]], 1)                      # строка i — куда уходит шаг по оси i
+    flat = np.abs(np.linalg.det(lean)) < 1e-6
+    lean[flat] = np.eye(3)
+    turned = np.einsum('nij,njk->nik', m.reshape(-1, 3, 3), lean)
+    turned[:, 2] = np.einsum('nj,nkj->nk', m.reshape(-1, 3, 3)[:, 2], np.linalg.inv(lean))
+    return {'deformed_world_pos': V(d, spots[0].astype(run.dtype)),
+            'deformed_tbn_basis': V(d, np.concatenate([G.unit(turned[:, i]) for i in range(3)], 1).astype(run.dtype))}
+
+
+def _inside(inst, key, moved=('sample_uv', 'sample_world_pos'), ends=('uv_height', 'world_height')):
+    """Узлы внутри группы: те, что зависят от точки moved, которую группа двигает; ends — чем группа кончается."""
     known = getattr(inst, 'inside', None)
     if known is None:
         known = inst.inside = {}
@@ -693,9 +774,9 @@ def _inside(inst, key):
                 return False
             if k not in out:
                 out[k] = False
-                out[k] = any((s == key and v in ('sample_uv', 'sample_world_pos')) or dep(s) for ls in (g.links.get(k) or {}).values() for _w, s, v, _z in ls)
+                out[k] = any((s == key and v in moved) or dep(s) for ls in (g.links.get(k) or {}).values() for _w, s, v, _z in ls)
             return out[k]
-        for name in ('uv_height', 'world_height'):
+        for name in ends:
             for _w, s, _v, _z in g.links[key].get(name) or []:
                 dep(s)
         known[key] = {k for k, yes in out.items() if yes}
@@ -783,7 +864,21 @@ SIDE = 10.0                                     # сторона спрайта 
 CARD = {'pos': np.array([[-0.5, 0.5, 0], [0.5, 0.5, 0], [0.5, -0.5, 0], [-0.5, -0.5, 0]]), 'uv': np.array([[0.0, 1], [1, 1], [1, 0], [0, 0]]),
         'tri': np.array([[0, 1, 2], [0, 2, 3]]), 'nrm': np.tile([0.0, 0, -1], (4, 1)), 'tan': np.tile([1.0, 0, 0, 1], (4, 1)), 'cuts': None}
 QUAD = dict(CARD, pos=CARD['pos'] * SIDE)       # CARD — спрайт частиц прежнего формата: у них размер — сторона целиком
-FACING = {'Camera': 'face_camera', 'Velocity_Camera': 'face_velocity_camera', 'Camera_Velocity': 'face_old_camera_velocity', 'Camera_Fixed': 'face_camera_fixed'}
+FACING = {'Camera': 'face_camera', 'Velocity_Camera': 'face_velocity_camera', 'Camera_Velocity': 'face_old_camera_velocity', 'Camera_Fixed': 'face_camera_fixed',
+          'Along_Camera': 'face_along_camera', 'Camera_Along': 'face_camera_along', 'Along_Fixed': 'face_along_fixed', 'Velocity': 'face_velocity', 'Z': 'face_z'}
+PLACED = ('Velocity_Camera', 'Camera_Velocity', 'Along_Camera', 'Camera_Along')     # эти графы сами ставят вершины: render_transform после них не нужен
+FACES = ('Along', 'Camera_Z', 'Velocity_Fixed', 'X', 'X_Fixed', 'Y', 'Y_Fixed', 'Z_Along', 'Z_Camera', 'Z_Fixed', 'Z_Velocity',
+         'Old_Along_Camera', 'Old_Camera_Along', 'Old_Camera_Velocity', 'Old_Velocity_Camera')      # разобраны с recipe 3: у движка на каждый — свой граф face_…
+
+
+def face_graph(lib, face):
+    """(граф поворота частицы, ставит ли он вершины сам); None — такого поворота нет или он не разобран."""
+    if face in FACING:
+        return FACING[face], face in PLACED
+    if lib.recipe < 3 or face not in FACES:
+        return None
+    name = 'face_' + face.lower()
+    return name, any(k[0] == 'VertexPosition' for ks in lib.graph(lib.ENGINE + name + '.fxgraph').writes.values() for k in ks)
 
 
 BROAD = 60.0                                    # прозрачная частица шире этого рисуется без удвоения кадра
@@ -801,6 +896,8 @@ class Pass:
     fines = True                                               # …а тонкое вырезанное — чаще точек кадра
     veined = False                                             # …и камень со светящимися прожилками тоже (_modes)
     bends = False                                              # искажает картинку, а не ложится на неё
+    smears = False                                             # размывает всё непрозрачное в миг удара — раньше прозрачных слоёв
+    instant = True                                             # …и таким может быть (_modes)
     lift = 0.0                                                 # на сколько вещь на полу приподнята только ради мягких краёв (Show.old)
     cull = False                                               # изнанку сеток игра не рисует: у её полых сеток обе стороны — отдельные треугольники
     gain = 1.0                                                 # доля свечения материала (effects.glow правила)
@@ -813,13 +910,14 @@ class Pass:
         self.gain = lib.gain.get((self.path, ''), 1.0)
         g = int(em.get('group_size') or 1)
         face = str(pas.get('face_lock') or 'None')
-        self.facing = face in FACING
-        if face not in FACING and face != 'None':
+        turn = face_graph(lib, face)
+        self.facing = turn is not None and 'Camera' in face               # остальные повороты кладут спрайт на землю или вдоль пути
+        if turn is None and face != 'None':
             lib.skipped[(self.path, 'face_lock ' + face)] = 1       # такой поворот ещё не разобран: спрайт останется, как родился
         self.parts = bool(pas.get('vertex_groups')) and self.mesh.get('cuts') is not None
         names = ['render_vertex_group' if self.parts else 'render_mesh' if mesh else 'render_default'] + (['render_group_%d' % g] if g > 1 else [])
-        names += [FACING[face]] if face in FACING else []
-        names += ['render_transform'] if face not in ('Velocity_Camera', 'Camera_Velocity') else []
+        names += [turn[0]] if turn else []
+        names += ['render_transform'] if not (turn and turn[1]) else []
         self.insts = lib.engine(*names) + lib.material(self.path)
         self.lib, self.group, self.cull = lib, g, mesh is not None
         self._modes()
@@ -839,15 +937,20 @@ class Pass:
         nodes = {k[0] for i in self.insts for k in i.graph.nodes}
         self.veined = self.mode.startswith('AlphaTest') and not self.earth and nodes >= VEINS
         self.turf = False
+        self.smears = self.instant and self.mode == 'GBufferSurfaces' and 'WorldspaceMotionBlur' in nodes and self.lib.recipe > 1
+        if self.smears:
+            self.mode, self.order, self.cloud, self.fines = 'AlphaBlend', FIRST, False, False
         self.bends = self.mode == 'Shimmer'                                 # не цвет, а куда сдвинуть готовую картинку
         self.cull = self.cull and not self.bends                            # у волны — обе стороны: по записи боя она вдвое сильнее, чем с одной лицевой
 
     def _bias(self, inst):
         """Граф ZBias пишет глубину точки, сдвинутой к камере на DepthChange сотен: пол и тело режут такую частицу позже, чем она до
-        них дошла, — к этому месту она успевает растаять. Другой граф со своей глубиной ещё не встречался — о нём скажет пропуск."""
+        них дошла, — к этому месту она успевает растаять. У метки на земле та же величина зовётся «- Z Bias» (recipe 2). О другом
+        графе со своей глубиной скажет пропуск."""
         if not any(k[0] == 'OutCustomDepth' for k in inst.graph.nodes):
             return 0.0
-        own = [inst.param(k)[0].get('value') or 0.0 for k, n in inst.graph.nodes.items() if n.get('custom_parameter') == 'DepthChange']
+        names = ('DepthChange', '- Z Bias') if self.lib.recipe > 1 else ('DepthChange',)
+        own = [inst.param(k)[0].get('value') or 0.0 for k, n in inst.graph.nodes.items() if n.get('custom_parameter') in names]
         if len(own) != 1:
             self.lib.skipped[(inst.graph.path, 'OutCustomDepth')] = 1
             return 0.0
@@ -883,6 +986,7 @@ class Pass:
         m = self.mesh
         if self.mode == 'GBufferSurfaces':
             return None                                        # размывает рисунок земли до света — у пола съёмки его нет
+        env.blow = float(self.lib.bright.get(self.path, 1.0)) if self.smears else 0.0
         if self.parts:
             cuts = m['cuts']
             who = (snap['index'] % env.group if env.group > 1 else snap['index']) % len(cuts)
@@ -925,7 +1029,7 @@ class Pass:
         state = dict(run.state), dict(run.memo), dict(run.held)
         if side % 2 == 0 and self.cloud and not self.bends and not self.body and not self.mode.startswith(('Opaque', 'AlphaTest')) and self._wide(scr, tri, owner) > BROAD:
             out, grain = self._points(run, env, full, pos, scr, tri, owner, camera, side, True, scene, light, room)
-            if grain <= GRAIN and (out is None or self._ripple(out, side) <= LINES / 2):      # точка здесь — квадрат два на два
+            if grain <= GRAIN and (out is None or self._lines(out, side) <= LINES / 2):       # точка здесь — квадрат два на два
                 return out
             run.state, run.memo, run.held = (dict(x) for x in state)
         out, k = self._points(run, env, full, pos, scr, tri, owner, camera, side, False, scene, light, room, True)[0], 1
@@ -965,13 +1069,24 @@ class Pass:
         сглаживает это между кадрами."""
         if self.mode.startswith('AlphaTest') and not (f['a'] >= self.least()).any():
             return float(f['a'].max(initial=0.0)) >= self.least() / 2
-        return self._ripple(f, side) > LINES
+        return self._lines(f, side) > LINES
 
-    def _ripple(self, f, side):
-        """Насколько соседние точки картинки этого прохода разнятся против того, как светят сами: у линии в одну точку — вдвое сильнее."""
+    def _lines(self, f, side):
+        """_ripple картинки, а у смешанного по непрозрачности слоя (recipe 2) — и его раскалённого: широкая трубка луча видна вся, а
+        светится в ней нить у́же точки — по одной непрозрачности её тонкости не заметно, и нить рвалась в пунктир."""
+        most = self._ripple(f, side)
+        if self.lib.recipe > 1 and self.mode == 'AlphaBlend' and len(f['pix']):
+            hot = f['a'] * (f['rgb'] + f['glow']).max(1)
+            if hot.max() > 1.0:
+                most = max(most, self._ripple(f, side, hot))
+        return most
+
+    def _ripple(self, f, side, seen=None):
+        """Насколько соседние точки картинки этого прохода разнятся против того, как светят сами: у линии в одну точку — вдвое сильнее их."""
         tested = self.mode.startswith('AlphaTest')
         light = (f['rgb'] + f['glow']).max(1)
-        seen = (f['a'] >= self.least()).astype(np.float32) if tested else f['a'] * light if self.mode == 'Additive' else np.maximum(f['a'], light) if self.mode in OWN else f['a']
+        if seen is None:
+            seen = (f['a'] >= self.least()).astype(np.float32) if tested else f['a'] * light if self.mode == 'Additive' else np.maximum(f['a'], light) if self.mode in OWN else f['a']
         y, x = f['pix'] // side, f['pix'] % side
         y, x = y - y.min() + 1, x - x.min() + 1                # с пустым краем вокруг: линия в одну точку видна с обеих сторон
         wide, tall = int(x.max()) + 2, int(y.max()) + 2
@@ -1087,6 +1202,7 @@ class Pass:
         return math.sqrt(float((whole * whole).sum() / whole.sum())) if len(whole) else 0.0
 
     def _pixels(self, run, env, camera, side, scene, light, pos, tri, T, P, W, z, who, full):
+        env.mode = None if self.body else self.mode            # графы спрашивают: где цвет уже умножен, гаснет и он сам
         env.corners, env.weights, env.pixel, env.scene = [np.take(tri[:, i], T) for i in range(3)], W, P, scene
         env.part_of[PIX] = who
         env.rays = camera.ray_length(P, side).astype(np.float32)
@@ -1144,7 +1260,7 @@ class Pass:
             move = np.concatenate([get('ShimmerOffset', 2), get('BlurOffset', 2)] if own else [albedo[:, :2] - albedo[:, 2:], albedo[:, :2] * 0], 1)
             return {'pix': P, 'z': z.astype(np.float32), 'move': np.nan_to_num(move)}
         # движок отбрасывает такие точки ещё до света (AlphaTestClipping): у погашенного куска молнии свечение материала полное
-        gone = np.nan_to_num(albedo[:, 3]) < -0.001 if self.mode in OWN else None
+        gone = np.nan_to_num(albedo[:, 3]) < LEAST.get(self.mode, -0.001) if self.mode in OWN else None
         alpha = np.clip(np.nan_to_num(albedo[:, 3]), 0.0, 1.0)
         albedo = np.maximum(np.nan_to_num(albedo[:, :3]), 0.0)
         glow = np.maximum(np.nan_to_num(get('EmissiveColor', 3)), 0.0)
@@ -1152,7 +1268,11 @@ class Pass:
             was = np.nan_to_num(G._full(G._wide(run.lift(plain, PIX), 4), n)[:, :3]).max(1)
             on = (alpha >= self.holes).astype(np.float32)
             less = np.clip(1.0 - albedo.max(1) / np.maximum(was, 1e-3), 0.0, 1.0) * (was > 1e-3) * on
-            return {'pix': P, 'z': z.astype(np.float32), 'rgb': np.zeros_like(albedo), 'glow': np.minimum(glow, HOT) * on[:, None], 'a': less.astype(np.float32)}
+            glow = glow * np.float32(self.lib.bright.get(self.path, 1.0))
+            return {'pix': P, 'z': z.astype(np.float32), 'rgb': np.zeros_like(albedo), 'glow': np.minimum(glow, HOT) * on[:, None], 'a': less.astype(np.float32), 'cover': alpha}
+        if self.smears:                                        # цвет точки готов, а что ярче белого — отдельно
+            done = np.clip(np.nan_to_num(get('PixelColor', 4)), 0.0, 1.0)
+            return {'pix': P, 'z': z.astype(np.float32), 'rgb': done[:, :3], 'glow': np.zeros_like(albedo), 'a': done[:, 3], 'extra': np.minimum(env.spare, HOT)}
         lie, own = self._lies(world, nrm), 'PixelColor' in st or not self.lit
         if 'PixelColor' in st:
             done = np.nan_to_num(get('PixelColor', 4))
@@ -1164,9 +1284,10 @@ class Pass:
                 own = self._burnt(albedo, env.soil)
                 st['WorldNormal'] = V(PIX, G.unit(get('WorldNormal', 3) * own + np.array([[0.0, 0.0, -1.0]], np.float32) * (1.0 - own)).astype(np.float32))
                 st['SpecularColor'] = V(PIX, get('SpecularColor', 3) * own)
-            rgb = self._light(get, st, albedo, look, camera, env.lit, env.near, (1.0 if self.solid() else 0.5) * self.lib.matt.get(self.path, 1.0))
-        else:
-            rgb = albedo
+            cloud = CLOUD if self.lib.recipe > 1 and env.soil is None and not self.mode.startswith(('Opaque', 'AlphaTest')) else 0.0
+            rgb = self._light(get, st, albedo, look, camera, env.lit, env.near, (1.0 if self.solid() else 0.5) * self.lib.matt.get(self.path, 1.0), cloud)
+        else:                                                  # цвет слоя без освещения — тоже его свет: доля из правила действует и на него
+            rgb = albedo * np.float32(self.gain) if self.lib.recipe > 2 else albedo
         glow = glow * np.float32(self.gain)
         if self.path in self.lib.bright:                       # правило связки: на записи боя слой во столько раз ярче
             rgb, glow = (np.minimum(c * np.float32(self.lib.bright[self.path]), HOT) for c in (rgb, glow))
@@ -1268,9 +1389,9 @@ class Pass:
         return tuple(np.linalg.norm(v, axis=1)[T][:, None].astype(np.float32) for v in cls._ways(pos, uv, tri))
 
     @staticmethod
-    def _light(get, state, albedo, look, camera, light, near=(), gloss=1.0):
+    def _light(get, state, albedo, look, camera, light, near=(), gloss=1.0, back=0.0):
         """Свет съёмки: солнце и ровный фон. Просвечивание огибает форму тем дальше, чем больше SubsurfaceTranslucency. Блик — по
-        гладкости и без прибавки света, которую съёмка даёт телу: иначе мокрое выглядит железным."""
+        гладкости и без прибавки света, которую съёмка даёт телу: иначе мокрое выглядит железным. back — см. effect_light.shine."""
         n = G.unit(get('WorldNormal', 3))
         sun = np.asarray(camera.sun, np.float32)
         nl = n @ sun
@@ -1284,7 +1405,7 @@ class Pass:
         rgb = rgb * np.float32(light)
         if camera.lamps:
             at = (np.asarray(camera.pos) - look).astype(np.float32)
-            rgb = rgb + albedo * L.shine(camera.lamps, at, n)
+            rgb = rgb + albedo * L.shine(camera.lamps, at, n, back)
             if thin.any():
                 rgb = rgb + thin * L.shine(camera.lamps, at, n, 1.0)
         spec = np.maximum(np.nan_to_num(get('SpecularColor', 3)), 0.0)
@@ -1307,6 +1428,7 @@ class Pass:
 # ---------- следы снарядов
 
 UV_WHOLE, UV_WAY, UV_TIME = '0', '1', '2'        # uv_mode ленты: рисунок на всю длину, по пройденному пути, по времени; '3' — берёт материал
+KNOT, KNOTS = 12.0, 90                           # узел следа с длиной — через столько единиц пути, но не больше стольких
 TRAIL_FACES = {'VertexTrailPhase': 'TrailPhase', 'VertexTrailPivot': 'TrailPivot', 'VertexTrailStartTime': 'TrailStartTime', 'VertexTrailUVMovingSquare': 'TrailUVMovingSquare',
                'VertexTrailUVStandingSquare': 'TrailUVStandingSquare', 'VertexTrailUVMovingNormalized': 'TrailUVMovingNormalized',
                'VertexTrailUVStandingNormalized': 'TrailUVStandingNormalized', 'VertexTrailWidth': 'TrailWidth', 'VertexTrailScale': 'TrailScale'}
@@ -1377,6 +1499,8 @@ class Trail(Pass):
     """Лента следа за одной точкой: лежит по пройденному пути, повёрнута к камере и расходится на свой размер в обе стороны
     от него — полная ширина вдвое больше размера."""
 
+    instant = False                                            # её смаз тянется за взмахом, а не вспыхивает в миг удара
+
     def __init__(self, lib, layer, seed):
         self.mesh, self.path, self.layer = QUAD, layer['material'], layer
         self.insts, self.lib, self.group, self.parts = lib.material(self.path), lib, 1, False
@@ -1384,12 +1508,30 @@ class Trail(Pass):
         rnd = np.random.default_rng(seed)
         self.seed, self.synced = float(rnd.random()), tuple(float(x) for x in rnd.random(2))
         self.lasts = float(layer.get('segment_duration') or 0.3) * (1 + (rnd.random() * 2 - 1) * float(layer.get('segment_duration_variance') or 0))
+        self.far = max(float(layer.get('trail_length') or 0) + (rnd.random() * 2 - 1) * float(layer.get('trail_length_variance') or 0), 0.0) if lib.recipe > 2 else 0.0
+        self.far_part = min(max(float(layer.get('duration_length_ratio') or 0), 0.0), 1.0) if self.far else 0.0
         self.stretch, self.uv = float(layer.get('texture_stretch') or 1), str(layer.get('uv_mode') or UV_WHOLE)
         self._modes()
 
     def curve(self, name, x, default=1.0):
         c = self.layer.get(name)
         return np.interp(x, *c) if isinstance(c, tuple) else np.full_like(x, default)
+
+    def knots(self, path, a, b):
+        """Мгновения от нынешнего b к старому a, по которым строится след, и какую долю своей длины он к каждому прошёл. След с
+        trail_length кончается не только через свой срок, но и дальше этого пути от лезвия (duration_length_ratio — насколько путь
+        считается): быстрый взмах тащит за собой короткую дугу, а не весь свой путь."""
+        n = max(int((b - a) * 120), 3) + 1
+        if not self.far_part:
+            return np.linspace(b, a, n), None
+        when = np.linspace(b, a, 2 * n)
+        far = np.array([path(x) for x in when])
+        far = far if far.ndim == 2 else far.mean(1)
+        far = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(far, axis=0), axis=1))]) * (self.far_part / self.far)
+        if far[-1] > 1.0:
+            a = float(np.interp(1.0, far, when))
+        fine = np.linspace(b, a, max(n, min(int(min(far[-1], 1.0) * self.far / KNOT), KNOTS)) + 1)
+        return fine, np.interp(-fine, -when, far)
 
     def drift(self, phase):
         """Куда уехали куски ленты с тех пор, как их оставили: у пламени и песка своя скорость (velocity_world — по осям места)."""
@@ -1406,10 +1548,10 @@ class Trail(Pass):
         a, b = max(t0, t - self.lasts), min(t, t1)
         if b - a < 1e-3:
             return None
-        n = max(int((b - a) * 120), 3) + 1
-        when = np.linspace(b, a, n)
-        phase = np.clip((t - when) / self.lasts, 0, 1)
+        when, gone = self.knots(snap['path'], a, b)
+        n, phase = len(when), np.clip((t - when) / self.lasts, 0, 1)
         p = np.array([snap['path'](x) for x in when]) + self.drift(phase)
+        phase = phase if gone is None else np.clip(np.maximum(phase, gone), 0, 1)
         way = np.gradient(p, axis=0)
         eye = np.asarray(camera.pos) - p
         bi = G.unit(np.cross(way, eye))
@@ -1486,6 +1628,10 @@ class Ribbon(Trail):
         part = np.ones_like(f['a']) if own else f['a']         # цвет, ещё не умноженный на непрозрачность, — средний по ней
         by = np.float32(FINE ** 2) if own else np.maximum(a, 1e-6)
         mean = lambda c: np.stack([whole(c[:, k] * part) / by for k in range(3)], 1)
+        if self.lib.recipe > 1 and not own:                    # на повороте лента ложится сама на себя: куски закрывают, а не складываются
+            spot, to = np.unique(f['pix'], return_inverse=True)
+            shut = 1.0 - np.exp(np.bincount(to, np.log(np.maximum(1.0 - f['a'], 1e-6))))
+            a = np.bincount(np.searchsorted(pix, spot // wide // FINE * side + spot % wide // FINE), shut, len(pix)).astype(np.float32)
         return {'pix': pix, **{k: whole(f[k]) / whole(np.ones_like(f['z'])) for k in ('z', 'front')}, 'rgb': mean(f['rgb']), 'glow': mean(f['glow']), 'a': a / np.float32(FINE ** 2)}
 
     def _band(self, em, snap, camera, side, scene, light, textures, room):
@@ -1494,12 +1640,13 @@ class Ribbon(Trail):
         a, b = max(t0, t - self.lasts), min(t, t1)
         if b - a < 1e-3:
             return None
-        n, m = max(int((b - a) * 120), 3) + 1, self.ACROSS + 1
-        when = np.linspace(b, a, n)
-        phase, born = np.clip((t - when) / self.lasts, 0, 1), np.clip((when - t0) / max(t1 - t0, 1e-6), 0, 1)
+        when, gone = self.knots(snap['path'], a, b)
+        n, m = len(when), self.ACROSS + 1
+        aged, born = np.clip((t - when) / self.lasts, 0, 1), np.clip((when - t0) / max(t1 - t0, 1e-6), 0, 1)
+        phase = aged if gone is None else np.clip(np.maximum(aged, gone), 0, 1)
         size = self.curve('scale', phase) * self.curve('emit_scale', born)
         lines = [across(self.row(snap, x), m) for x in when]     # (точки поперёк, ширина) в каждый миг
-        p, wide = np.array([l[0] for l in lines]) + self.drift(phase)[:, None], np.array([l[1] for l in lines]) * size
+        p, wide = np.array([l[0] for l in lines]) + self.drift(aged)[:, None], np.array([l[1] for l in lines]) * size
         mid = p.mean(1)
         self.turf = self.earth and bool((p[..., 2] > -LOW).all())      # идёт по земле и красится под неё: это борозда
         p = mid[:, None] + (p - mid[:, None]) * size[:, None, None]
@@ -1574,6 +1721,8 @@ OWN_STAGES, WORLD_STAGES = G.stages(G.VERTEX_BASES[:3]), G.stages(G.VERTEX_BASES
 class Skin(Pass):
     """Часть сетки со своим материалом: лужа на полу, частица прежнего формата."""
 
+    under = None                                               # картинки материала под проходом, который его наследует (Glow)
+
     def __init__(self, lib, mesh, base, seed=0, mode=None, cull=False):
         self.mesh, self.path, self.lib, self.group, self.parts, self.cull = mesh, base, lib, 1, False, cull
         self.gain = lib.gain.get((base, ''), 1.0)
@@ -1584,14 +1733,15 @@ class Skin(Pass):
         self.mode = mode or self.mode                          # у частиц прежнего формата способ смешивания свой, не из материала
 
     def shade(self, em, snap, camera, side, scene, light, textures, room=ROOM):
-        """snap: local — вершины в осях модели, origin и scale — её место и размер, t и start — часы петли и начало, lines —
-        величины анимации по времени."""
+        """snap: local — вершины в осях модели, origin и scale — её место и размер, grow — во сколько раз луч растянут по своим
+        осям (в local уже учтено), t и start — часы петли и начало, lines — величины анимации по времени, uv и colour — развёртка и
+        цвет точек, если их меняют кости (boss_fx.Thing.tint)."""
         m, local, scale = self.mesh, np.asarray(snap['local'], float), float(snap.get('scale') or 1.0)
         n = len(local)
         env = DrawEnv(textures, camera, self.lib.above)
         env.new, env.light, env.count, env.total, env.numbers, env.stored = False, light, 1, 1, np.zeros(1, np.int64), {}
         env.seed, env.synced, env.time, env.t0, env.t1 = self.seed, self.synced, snap['t'], snap['t'] - snap['start'], snap['t'] - snap['start']
-        env.origin, env.scale, env.lines, env.duration = tuple(snap['origin']), scale, snap.get('lines') or {}, 1.0
+        env.origin, env.scale, env.lines, env.duration, env.own = tuple(snap['origin']), scale, snap.get('lines') or {}, 1.0, self.under
         raw = local if m.get('raw') is None else m['raw']      # место точки в файле сетки — до костей: вершины игра двигает позже
         env.mesh_pos, env.mesh_uv = np.concatenate([raw, np.ones((n, 1))], 1), snap.get('uv', m['uv'])
         env.mesh_nrm, env.mesh_tan = snap.get('nrm', m.get('nrm')), snap.get('tan', m.get('tan'))
@@ -1602,8 +1752,9 @@ class Skin(Pass):
         put = lambda k, v: st.__setitem__(k, V(VERT, np.asarray(v, float)))
         full = lambda name, k: G._full(G._wide(run.lift(run.read(name), VERT), k), n)
         put('VertexUV', snap.get('uv', m['uv']))
-        put('VertexColor', np.tile(np.asarray(snap.get('colour', (1.0, 1.0, 1.0, 1.0)), float), (n, 1)))
-        rows, at = snap.get('rows'), np.asarray(snap['origin'], float)
+        put('VertexColor', np.array(np.broadcast_to(np.asarray(snap.get('colour', (1.0, 1.0, 1.0, 1.0)), float), (n, 4))))      # один на всех или у каждой точки свой
+        rows, at, grow = snap.get('rows'), np.asarray(snap['origin'], float), np.asarray(snap.get('grow') or (1.0, 1.0, 1.0), float)
+        env.rows, env.grow = rows, grow
         if rows is None:
             put('VertexPosition', np.concatenate([local * scale + at, np.ones((n, 1))], 1))
             put('VertexNormal', env.mesh_nrm)
@@ -1612,10 +1763,10 @@ class Skin(Pass):
         else:                                                  # объект на часах игры: до места в мире графы видят его сетку в её осях
             own = (lambda a: a[:, :3] @ rows.T), (lambda a: a[:, :3] @ rows)
             self._own(run, put, full, [raw, own[0](env.mesh_nrm), own[0](env.mesh_tan)], env.mesh_tan[:, 3:], G.stages(G.VERTEX_BASES[:1]))
-            moved = own[0](local) + full('VertexPosition', 3) - raw      # кости: сдвиг, который дал граф, — поверх позы
+            moved = own[0](local) / grow + full('VertexPosition', 3) - raw      # кости: сдвиг, который дал граф, — поверх позы
             put('VertexPosition', np.concatenate([moved, np.ones((n, 1))], 1))
             run.stages(G.stages(G.VERTEX_BASES[1:3]))
-            put('VertexPosition', np.concatenate([own[1](full('VertexPosition', 3)) * scale + at, np.ones((n, 1))], 1))
+            put('VertexPosition', np.concatenate([own[1](full('VertexPosition', 3) * grow) * scale + at, np.ones((n, 1))], 1))      # луч растягивает само место в мире
             put('VertexNormal', own[1](full('VertexNormal', 3)))
             put('VertexTangent', np.concatenate([own[1](full('VertexTangent', 3)), env.mesh_tan[:, 3:]], 1))
             run.stages(WORLD_STAGES)
@@ -1724,6 +1875,9 @@ class Swarm(Skin):
         return self._cover(run, env, full, tri, owner, np.zeros(n * k, bool), camera, side, scene, light, room)
 
 
+ALONE = 'сам по себе'                            # проход поверх тела одним своим материалом («StandAlone» эффект-пака)
+
+
 class Glow(Skin):
     """Чем часть самого босса светит сама: свечение её материала (глаза, наросты) и добавки к нему на их часы (EffectPack).
     Цвет тела уже на кадре, поэтому кладётся только свет — и тень там, где материал свой цвет убирает."""
@@ -1731,12 +1885,15 @@ class Glow(Skin):
     body = True
     slack = 0.02                                               # только сама видимая сторона: изнанка тонкого края светиться не должна
 
-    def __init__(self, lib, mesh, base, packs=(), seed=0):
-        """packs — [(с, до, материал)] на часах петли."""
-        super().__init__(lib, mesh, base, seed)
+    def __init__(self, lib, mesh, base, packs=(), seed=0, front=False):
+        """front — светят только стороны, повёрнутые к камере: у полых сеток тела изнанка — те же треугольники ещё раз (effects.front).
+        packs — [(с, до, материал, отдельным ли проходом)] на часах петли. Без последнего добавка дописана к материалу самого тела;
+        отдельный проход рисует тело ещё раз поверх прежнего — своим способом смешивания; ALONE — одним этим материалом, а цвет и
+        рельеф тела тот берёт сам (SampleAlbedoTexture)."""
+        super().__init__(lib, mesh, base, seed, cull=front)
         self.holes = (self.cut or TEST) / 255.0 if self.mode.startswith('AlphaTest') else 0.0
-        self.own, self.packs = self.insts, [(t0, t1, lib.material(more, 200 + 100 * k)) for k, (t0, t1, more) in enumerate(packs)]
-        for insts, path in [(self.own, base)] + [(more, p[2]) for (_t0, _t1, more), p in zip(self.packs, packs)]:
+        self.own, self.packs = self.insts, [(t0, t1, lib.material(more, 200 + 100 * k), over[0] if over else False) for k, (t0, t1, more, *over) in enumerate(packs)]
+        for insts, path in [(self.own, base)] + [(more, p[2]) for (_t0, _t1, more, _over), p in zip(self.packs, packs)]:
             for i in insts:                                    # глаза и шею светят разные графы одного материала
                 i.gain = lib.gain.get((path, i.graph.path.rsplit('/', 1)[-1]), 1.0)
         self.mode, self.lit, self.order, self.bends = 'PremultipliedAlphaBlend', False, -1, False      # раньше любых прозрачных слоёв
@@ -1748,15 +1905,61 @@ class Glow(Skin):
 
     def ever(self):
         """Светит ли часть хоть когда-нибудь."""
-        return any(self.shines(i) for i in [self.own] + [more for _t0, _t1, more in self.packs])
+        return any(self.shines(i) for i in [self.own] + [more for _t0, _t1, more, _over in self.packs]) or any(over == ALONE for *_p, over in self.packs)
 
     def shade(self, em, snap, camera, side, scene, light, textures, room=ROOM):
-        on = [(t0, more) for t0, t1, more in self.packs if t0 - 1e-6 <= snap['t'] < t1 - 1e-6]
-        self.insts = self.own + [i for _t0, more in on for i in more]
-        if not self.shines(self.insts):
+        on = [(t0, more, over) for t0, t1, more, over in self.packs if t0 - 1e-6 <= snap['t'] < t1 - 1e-6]
+        inside = [(t0, more) for t0, more, over in on if not over]
+        passes = [(self.own + [i for _t0, more in inside for i in more], max([t0 for t0, _more in inside] or [snap['start']]), None, self.holes)]
+        passes += [(more, t0, self.way(more), 0.0) if over == ALONE else (self.own + more, t0, self.way(more), self.holes) for t0, more, over in on if over]
+        if not any(self.shines(insts) for insts, *_more in passes) and not any(over == ALONE for _t0, _more, over in on):
             return None
         nrm, tan = axes_of(np.asarray(snap['local'], float), self.mesh['uv'], self.mesh['tri'], self.place)
-        return super().shade(em, dict(snap, nrm=nrm, tan=tan, start=max([t0 for t0, _more in on] or [snap['start']])), camera, side, scene, light, textures, room)
+        out, last, own = None, None, self.holes
+        for insts, t0, way, holes in passes:
+            self.insts, self.holes = insts, holes              # дырки вырезает рисунок тела; у прохода «сам по себе» его нет, а своя непрозрачность — это мера
+            if way is None and not self.shines(insts):
+                continue
+            f = super().shade(em, dict(snap, nrm=nrm, tan=tan, start=t0), camera, side, scene, light, textures, room)
+            last = f if f is not None else last
+            out = f if way is None else self._over(out, f, way, side)
+        self.holes = own
+        return self._dimmed(out, last, snap, passes[-1][2] is not None)
+
+    def _dimmed(self, out, last, snap, packed):
+        """effects.dim: пока часть тела светит, свет съёмки на ней убывает — настолько, насколько ведёт названная величина; у прохода
+        поверх тела — пока он плотнее половины, целиком, дальше вместе с ним."""
+        part, by = self.lib.dim.get(self.path) or (1.0, None)
+        if by is None or last is None or by == 'pack' and not packed:
+            return out
+        k = np.minimum(last['cover'] * 2.0, 1.0) if by == 'pack' else np.full(len(last['pix']), min(max(float((snap.get('lines') or {}).get(by) or 0.0), 0.0), 1.0), np.float32)
+        dark = {name: v * 0 for name, v in last.items() if isinstance(v, np.ndarray)}
+        dark.update(pix=last['pix'], z=last['z'], dim=np.float32(1.0 - part) * k)
+        out = dict(out, dim=np.zeros(len(out['pix']), np.float32)) if out is not None else {name: v[:0] for name, v in dark.items()}
+        return {name: np.concatenate([out[name], dark[name]]) for name in out if name in dark}
+
+    @staticmethod
+    def way(insts):
+        """Способ смешивания отдельного прохода — последний, который задали его графы."""
+        return next((m for i in reversed(insts) for m in [i.graph.meta.get('overriden_blend_mode') or i.graph.meta.get('overridden_blend_mode')] if m), 'Opaque')
+
+    def _over(self, low, top, way, side):
+        """Проход top поверх уже нарисованного low: где он плотен, прежнего под ним не видно, а его свет — в меру своей непрозрачности."""
+        if top is None:
+            return low
+        if way not in ('Additive', 'Opaque') + BY_ALPHA + OWN:
+            self.lib.skipped[(self.path, 'проход поверх тела: способ ' + way)] = 1
+            return low
+        share = np.ones_like(top['cover']) if way == 'Opaque' else top['cover']
+        top = dict(top, glow=top['glow'] * (share[:, None] if way not in OWN else 1.0), a=top['a'] * share)
+        if low is None:
+            return top
+        if way not in ('Additive', 'Addablend', 'DownScaledAddablend'):
+            hid = np.zeros(side * side, np.float32)
+            hid[top['pix']] = share
+            left = 1.0 - hid[low['pix']]
+            low = dict(low, glow=low['glow'] * left[:, None], a=low['a'] * left)
+        return {k: np.concatenate([low[k], top[k]]) for k in low if isinstance(low[k], np.ndarray)}
 
 
 def axes_of(pos, uv, tri, place):
@@ -1819,17 +2022,22 @@ def lay(colour, frags):
     return colour
 
 
-def bend(picture, move, camera, light=None):
+def bend(picture, move, camera, light=None, long=None, step=None):
     """Искажение готовой картинки (side×side×3) по сдвигам Frame.move того же размера: точка берётся со сдвигом и размывается вдоль
     отрезка — ближняя к ней половина весит больше. Шагов столько, сколько берёт игра, — до 15, ровно по отрезку: оттого у ярких
     осколков в волне видны отдельные копии. light — та же картинка, где яркое ещё не срезано до белого: игра размывает её до этого.
-    Нетронутые точки остаются прежними."""
+    long — размытие не длиннее стольких единиц сдвига; step — не больше стольких единиц игры между копиями: камера съёмки ближе камеры игры,
+    и у длинного размытия пятнадцать копий стояли бы порознь, гребёнкой. Нетронутые точки остаются прежними."""
     side = len(picture)
     px = WIDE * BENT * side / (2 * HALF * camera.dist)          # точек кадра в единице сдвига
     on = np.flatnonzero(np.abs(move).reshape(-1, 4).max(1) > 1e-3)
     m = np.nan_to_num(move.reshape(-1, 4)[on]).astype(np.float32)
+    if long:
+        m[:, 2:] *= np.minimum(1.0, long / np.maximum(np.linalg.norm(m[:, 2:], axis=1), 1e-6))[:, None]
     count = np.minimum(STEPS, 1 + np.linalg.norm(m[:, 2:], axis=1) * 20).astype(np.int64)
     m = m * np.concatenate([px, px]).astype(np.float32)
+    if step:
+        count = np.maximum(count, np.ceil(np.linalg.norm(m[:, 2:], axis=1) * (2 * HALF * camera.dist / side / step))).astype(np.int64)
     y, x = (on // side + m[:, 1]).astype(np.float32), (on % side + m[:, 0]).astype(np.float32)
     flat = (picture if light is None else light).reshape(-1, 3).astype(np.float32)
     total, weight = np.zeros((len(on), 3), np.float32), np.zeros(len(on), np.float32)
@@ -1857,9 +2065,11 @@ class Closer:
         return self.scene[pix // wide // self.k * self.side + pix % wide // self.k]
 
 
+FIRST = -100                                    # порядок размытия в миг удара: под всеми прозрачными слоями
 DARKENS = 'Multiplicitive', 'MultiplicitiveBlend'      # так в файлах игры и написано
 LUMA = 0.2126, 0.7152, 0.0722
 OWN = 'PremultipliedAlphaBlend', 'Addablend', 'DownScaledAddablend'      # у этих способов цвет уже умножен на непрозрачность
+LEAST = {'PremultipliedAlphaBlend': 0.003}      # а здесь движок отбрасывает и точки без непрозрачности: на записи боя синева молний Зикоатля обрезана ровно по рисунку
 FINE = 2                                        # во сколько раз чаще точек кадра считаются свечение самого тела и лента следа
 FINEST = 4                                      # …а тонкие линии (молнии) — до стольких
 SCREEN = 2                                      # …а экран игры — во столько: 1792 единицы на 3480 точек, запись боя — на 3840
@@ -1879,9 +2089,11 @@ class Frame:
         """body — (вершины тела, треугольники): по ним видно, какая его часть светится (glow)."""
         self.colour, self.depth, self.camera, self.side, self.light, self.textures = colour, depth, camera, side, light, textures
         self.soft, self.moves, self.body = [], [], body
+        self.sparks, self.blows = [], []                       # непрозрачное, что ждёт в soft, и размытия в миг удара
         self.fine = 1                                          # во сколько раз сетка сдвигов мельче кадра: искажает и узкая лента — FINE
         self.hidden = np.zeros(side * side, bool)              # где тело заслонил непрозрачный эффект
         self.extra = np.zeros((side * side, 3), np.float32)    # свет ярче белого: виден только сиянием вокруг
+        self.lamp = None                                       # сколько в цвете кадра от ламп: их свет effects.dim не убавляет
 
     def add(self, passes, em, snap, fade=1.0, camera=None):
         """Проходы испускателя: непрозрачные — сразу (с глубиной), прозрачные — в очередь. fade — насколько эффект ещё виден
@@ -1889,6 +2101,9 @@ class Frame:
         camera = camera or self.camera
         camera.picture = self.colour
         for p in passes:
+            if p.smears:                                       # размывает и то, что ещё не нарисовано: ждёт до finish
+                self.blows.append((p, em, snap, fade, camera))
+                continue
             f = p.shade(em, snap, camera, self.side, self.depth, self.light, self.textures)
             if f is None:
                 continue
@@ -1917,7 +2132,7 @@ class Frame:
                 self.depth[q[near]] = z[near]
                 self.hidden[q[near]] = True
                 continue
-            a = f['a']
+            a = f['a'] if p.lib.recipe < 3 else np.minimum(f['a'], 1.0)      # графы поднимают её и выше единицы; под таким слоем свет стал бы отрицательным
             if p.mode in DARKENS:                              # кадр умножается на цвет: то же, что чёрный слой, — настолько плотный, насколько цвет тёмный
                 f = dict(f, a=a * (1.0 - np.clip(f['rgb'] @ np.float32(LUMA), 0.0, 1.0)), rgb=f['rgb'] * 0, glow=f['glow'] * 0)
                 a = f['a']
@@ -1936,6 +2151,8 @@ class Frame:
             self.soft.append({'pix': f['pix'][keep], 'z': f['z'][keep], 'front': f['front'][keep], 'rgb': rgb[keep] * np.float32(fade), 'a': a[keep] * np.float32(fade), 'order': p.order})
             if 'extra' in f:
                 self.soft[-1]['extra'] = (f['extra'] * (np.float32(fade) if seen is None else seen[:, None] * np.float32(fade)))[keep]
+            if tested:
+                self.sparks.append(self.soft[-1])
 
     def _fading(self, f, fade):
         """Непрозрачная сетка, которая гаснет: ближняя её точка — просвечивающая."""
@@ -1951,6 +2168,7 @@ class Frame:
         n, side = self.side, self.side * FINE
         deep = depth_map(self.camera.screen(self.body[0], side), self.body[1], side)
         total = np.zeros((n * n, 7), np.float32)               # видимый свет, свет сверх белого, сколько своего цвета убрано
+        dim = None                                             # насколько убавлен свет съёмки (effects.dim); свет лампы он не трогает
         for p, snap in parts:
             f = p.shade(None, snap, self.camera, side, deep, self.light, self.textures)
             if f is not None:
@@ -1959,11 +2177,32 @@ class Frame:
                 v = np.concatenate([white, f['glow'] - white, f['a'][:, None]], 1) * ~self.hidden[q][:, None]
                 for c in range(7):
                     total[:, c] += np.bincount(q, v[:, c], n * n).astype(np.float32) / FINE ** 2
+                if 'dim' in f:
+                    dim = (0.0 if dim is None else dim) + np.bincount(q, f['dim'] * ~self.hidden[q], n * n).astype(np.float32) / FINE ** 2
+        if dim is not None:
+            own = 0.0 if self.lamp is None else self.lamp
+            self.colour = (self.colour - own) * (1.0 - np.minimum(dim, 1.0))[:, None] + own
         self.colour = self.colour * (1.0 - np.minimum(total[:, 6:], 1.0)) + np.minimum(total[:, :3], 1.0)
         self.extra = total[:, 3:6]
 
+    def _blown(self):
+        """Размытия в миг удара: каждое — из всего непрозрачного кадра вместе с искрами и их светом ярче белого."""
+        whole = self.colour + self.extra
+        there = [(f, f['front'] < self.depth[f['pix']] + 0.35) for f in self.sparks]
+        if there:
+            lay(whole, [{'pix': f['pix'][on], 'z': f['z'][on], 'rgb': (f['rgb'] + f['extra'] if 'extra' in f else f['rgb'])[on], 'a': f['a'][on], 'order': f['order']} for f, on in there])
+        for p, em, snap, fade, camera in self.blows:
+            camera.picture = whole
+            f = p.shade(em, snap, camera, self.side, self.depth, self.light, self.textures)
+            if f is not None:
+                a = f['a'] * np.float32(fade)
+                self.soft.append({'pix': f['pix'], 'z': f['z'], 'front': f['front'], 'rgb': f['rgb'] * a[:, None], 'a': a, 'extra': f['extra'] * a[:, None], 'order': p.order})
+        self.blows = []
+
     def finish(self):
         """Прозрачное, скрытое непрозрачным, — прочь; остальное — слоями."""
+        if self.blows:
+            self._blown()
         ready = []
         for f in self.soft:
             on = f['front'] < self.depth[f['pix']] + 0.35      # а порядок слоёв — по самим точкам
@@ -1977,7 +2216,7 @@ class Frame:
             if some.any():
                 part = [(f, some[f['pix']]) for f in ready]
                 lay(self.extra, [{'pix': f['pix'][m], 'z': f['z'][m], 'rgb': f['extra'][m] if 'extra' in f else f['rgb'][m] * 0, 'a': f['a'][m], 'order': f['order']} for f, m in part])
-        self.soft = []
+        self.soft, self.sparks = [], []
         return self.colour
 
     def move(self):

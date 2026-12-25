@@ -82,11 +82,8 @@ def node_name(cat, geo, nid, stored=None):
     """Название узла дерева, которое помнит id (i18n.NodeName): в расчёте и по-русски — таблицы игры языка кода
     (names-ru), на странице на другом языке — по id на её языке, английское — из данных дерева (geo: treeplan.load_geo);
     чего там нет — как записано в плане (stored), а нет и его — id."""
-    pack = gamedata.names_pack(cat, i18n.SOURCE) if cat else None
-    ru = ((pack or {}).get('nodes') or {}).get(nid)
     en = ((geo or {}).get('en') or {}).get(nid) or ((geo or {}).get('faces') or {}).get(nid)
-    en = core.clean_markup(en) if en else (stored or nid)
-    return i18n.NodeName(ru or stored or en, nid, en)
+    return gamedata.node_name(cat, nid, stored, core.clean_markup(en) if en else None)
 
 
 def tree_gives(nodes, lines, default=None, cat=None, geo=None):
@@ -359,7 +356,7 @@ def base_need(cat, title, classes):
     """Требования названной базы вещи: {атрибут: число} (у нескольких падающих баз с одним названием — наибольшее).
     None — базы с таким названием среди классов слота в данных игры нет."""
     out = None
-    for b in basepick.falling([b for _i, b in basepick.rows(cat, english(title)) if (not classes or b.get('class') in classes)
+    for b in basepick.falling([b for _i, b in basepick.rows(cat, gamedata.item_base(cat, title)) if (not classes or b.get('class') in classes)
                                and 'demigods' not in (b.get('tags') or ())]):
         out = out or {}
         for a, n in (b.get('req') or {}).items():

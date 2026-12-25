@@ -56,7 +56,9 @@ ASCENDANCY_NODE = 'Ascendancy'   # так начинаются id узлов в�
 # держит проверка test_treeplan.ForestTest.test_atlas_and_hero_nodes_are_told_apart.
 ATLAS_NODE = ('Atlas', 'White', 'Yellow', 'Red')
 RE_MARKUP = re.compile(r'\[(?:[^\]|]*\|)?([^\]]*)\]')
-RE_TOWN = re.compile(r'town|hideout', re.I)
+# Город и убежище — по коду зоны. Зоны Делириума названы по городу акта, который в них снится (Delirium_Act1Town — Симулякр
+# обмана, Delirium_Act3Town — Затонувшая пирамида): в них бой
+RE_TOWN = re.compile(r'(?<!Delirium_Act\d)town|hideout', re.I)
 # Реплика в чате: «Имя: текст». Так же выглядит местный чат других игроков, поэтому событие выдаётся
 # только для реплик, которых ждёт план (поле heard у цели — коды строк таблицы игры), и хранит эти коды,
 # а не строку лога. Код по тексту и говорящему находит logtext.LogText на языке клиента.
@@ -91,10 +93,10 @@ def english_name(title):
 
 
 def called(g):
-    """Название цели для страницы. Умение и узел дерева помнят, что они такое (i18n.Thing): на другом языке их не спутать с камнем
-    поддержки, у которого то же английское слово."""
+    """Название цели для страницы. Умение, узел дерева и монета Просперо помнят, что они такое (i18n.Thing): на другом языке их не
+    спутать с камнем поддержки или узлом, у которых то же английское слово."""
     title = g.get('title') or g['id']
-    kind = 'node' if g.get('node') else 'skill' if g.get('kind') == 'skill' else None
+    kind = 'node' if g.get('node') else 'skill' if g.get('kind') == 'skill' else 'coin' if coins.is_goal(g) else None
     return i18n.Thing(title, kind) if kind else title
 
 
@@ -232,9 +234,11 @@ class LogParser:
     Строки «Set Source» без генерации (карта мира, «Акт 1») зону не меняют.
     """
 
-    def __init__(self, watch=(), text=None):
+    def __init__(self, watch=(), text=None, free=()):
         # text — тексты лога на языке клиента (logtext.LogText); без них — русские строки игры, реплик нет
         self.text = text or logtext.LogText()
+        # free — узлы восхождения, которые очка не стоят (данные дерева: treegeo.ascendancies)
+        self.free = frozenset(free)
         # watch — коды строк реплик, которых ждёт план (AsalaA2DreadnoughtCutOffHisHead): см. heard_ids
         self.watch = watch
         self.pending = None
@@ -384,8 +388,8 @@ class LogParser:
                 return out
             self.asc_nodes.add(pid)
             # Перекачка узлов (сняли и взяли другие) счёт не меняет: новое вознесение — только
-            # когда взятых узлов стало больше, чем дают уже отмеченные испытания.
-            if len(self.asc_nodes) <= 2 * self.ascensions:
+            # когда взятых узлов стало больше, чем дают уже отмеченные испытания. Бесплатные узлы очков не тратят.
+            if self.ascensions and len(self.asc_nodes - self.free) <= 2 * self.ascensions:
                 return out
             self.ascensions += 1
             return out + [{'type': 'ascend', 'ts': ts, 'n': self.ascensions}]
@@ -940,6 +944,17 @@ def ascension_title(k):
     return ASC_TITLES[k - 1] if 1 <= k <= len(ASC_TITLES) else tr('Восхождение сверх четырёх')
 
 
+def asc_numbers(ids, free=(), each=2):
+    """На каком восхождении берут каждый из узлов восхождения ids (в порядке взятия): [номер]. Платных узлов за восхождение —
+    each; узлы free очка не стоят (данные игры: вариант узла выбора — «Традиции боя» Мастера оружия, «Искательница путей»
+    Следопыта — и бесплатный узел): такой берут вместе с платным, за которым он стоит."""
+    out, paid = [], 0
+    for nid in ids:
+        paid += nid not in free
+        out.append(max(paid - 1, 0) // each + 1)
+    return out
+
+
 def ascend_event(n):
     """Имя события для вознесения номер n: 1 -> ascend, 2 -> ascend2."""
     return 'ascend' if n == 1 else 'ascend%d' % n
@@ -1339,6 +1354,9 @@ def norm_plan(raw, catalog=None):
     # узлы восхождения, которых в этой версии игры больше нет (ascendancy.mark, oldnodes): взятый раньше игра сняла сама
     gone = raw.get('ascGone')
     plan['ascGone'] = [i for i in gone if isinstance(i, str)] if isinstance(gone, list) else []
+    # узлы восхождения, которые очка не стоят (ascendancy.mark, данные игры): asc_numbers
+    free = raw.get('ascFree')
+    plan['ascFree'] = [i for i in free if isinstance(i, str)] if isinstance(free, list) else []
     # Цели, что сменяют друг друга у одного носителя (предметы и статы периода слота, камни поддержки гнезда), — в порядке
     # замен (ladders.order: у слота — маршрута, у умения — самого плана): по нему ниже строятся лесенки «Игры»
     plan['goals'] = ladders.order(plan['goals'], plan['steps'])
@@ -1539,13 +1557,20 @@ def open_zones(events, now):
     return out
 
 
-def zone_level_ahead(code, base, rule, done, known):
+def been_in(events):
+    """Коды зон, где герой уже был (и зона внутри зоны — своим кодом): от них игра поднимает уровень зон впереди."""
+    return frozenset(c for e in events or () if e.get('type') == 'zone' for c in (e.get('code'), e.get('side')) if c)
+
+
+def zone_level_ahead(code, base, rule, done, known, worst=False):
     """С каким уровнем игра создаст зону code, когда герой до неё дойдёт: младший уровень из данных (base) + 1 за каждый
     флаг её списка, который к тому времени будет стоять (gamedata.zone_rule). Флаг входа стоит, если герой был в зоне,
     которая его ставит; флаг босса — если ветка босса пройдена: все её зоны, какие есть у героя (known — зоны лога и
     плана; зона, которой нет ни там, ни там, в игре не встречается), в done. done — зоны, где герой был или будет по плану
     раньше этой. Новая зона — всегда с этим уровнем; созданная раньше держит свой, пока игра её не закрыла (через
-    минуты), — там уровень бывает ниже, его покажет «здесь». Нет правила — младший уровень, как раньше."""
+    минуты), — там уровень бывает ниже, его покажет «здесь». Нет правила — младший уровень, как раньше. worst — флаг, о
+    котором ни лог, ни план ничего не говорят (зон, что его ставят, нет в known), считается стоящим: уровень — не ниже
+    настоящего."""
     flags = ((rule or {}).get('raise') or {}).get(code)
     if not flags or base is None:
         return base
@@ -1553,8 +1578,9 @@ def zone_level_ahead(code, base, rule, done, known):
 
     def put(f):
         if f in enter:
-            return bool(enter[f] & done)
-        return any(b & known and b & known <= done for b in owner.get(f) or ())
+            return bool(enter[f] & done) or worst and not enter[f] & known
+        mine = [b & known for b in owner.get(f) or () if b & known]
+        return any(b <= done for b in mine) or worst and not mine
     return base + sum(1 for f in flags if put(f))
 
 
@@ -1610,6 +1636,19 @@ def step_zone_level(steps, pos, k, zone_levels=None, rule=None, been=frozenset()
     done = frozenset(been).union(*([s.get('zone')] + list(s.get('also') or [])
                                    for s in steps[(pos + 1 if pos is not None else 0):k]))
     return zone_level_ahead(code, lv, rule, done, done | route_zones(steps))
+
+
+def fight_zone_level(steps, pos, k, code, zone_levels=None, rule=None, been=frozenset()):
+    """Уровень, с которым герой встретит растущую зону code (zone_level_ahead), где стоит босс шага k; None — зона не растёт.
+    Удары босса растут с уровнем его зоны, поэтому всё неизвестное — в сторону худшего: флаг, чьих зон нет ни в логе, ни в
+    плане, стоит; прочие зоны этого шага и текущий шаг (pos) к тому времени пройдены; прежнюю зону игра не вернёт, а
+    создаст новую (open_zones здесь не в счёт: из 294 входов их 32 забегов с ней уровень 4 раза был ниже настоящего, без
+    неё — ни разу; 266 точно, 28 на единицу выше)."""
+    lv = (zone_levels or {}).get(code)
+    if not lv or code not in ((rule or {}).get('raise') or {}):
+        return None
+    done = frozenset(been).union(*([s.get('zone')] + list(s.get('also') or []) for s in steps[pos or 0:k + 1])) - {code}
+    return zone_level_ahead(code, lv, rule, done, done | route_zones(steps), worst=True)
 
 
 def xp_view(hero, field, ahead=None, visited=(), exp=None, off=False, maps=False, tiers=None, own=()):
@@ -2429,7 +2468,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # --- восхождение ---------------------------------------------------------
     # Своё маленькое дерево и свои очки: по ascPoints (2) за каждое восхождение героя (asc_count — по логу). Что
     # взято — из лога; что взять — версия этапа текущего шага по порядку: первые два узла — на первом восхождении, и
-    # так далее. Плана восхождения нет — раздела нет.
+    # так далее; бесплатные узлы (ascFree) — сверх двух (asc_numbers). Плана восхождения нет — раздела нет.
     asc_view = None
     if plan.get('ascendancy', {}).get('phases') or asc_taken:
         a_ver = buildstage.version(plan, 'ascendancy', pos)
@@ -2437,18 +2476,27 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         a_each = plan.get('ascPoints') or 2
         a_grants = plan.get('ascGrants') or {}
         a_points = a_each * asc_count
-        a_free = max(0, a_points - len(asc_taken))
+        a_gift = set(plan.get('ascFree') or ())
+        a_free = max(0, a_points - sum(i not in a_gift for i in asc_taken))
         a_rows = [{'id': n['id'], 'name': n.get('name') or n['id'], 'taken': n['id'] in asc_taken,
-                   'ascend': k // a_each + 1, 'skill': (a_grants.get(n['id']) or {}).get('title'),
+                   'ascend': no, 'skill': (a_grants.get(n['id']) or {}).get('title'),
                    # часть умения (команда джинна): какого умения
                    # (ключ не «part»: под ним у целей — код части, его страницам отдают без перевода, i18n.KEEP)
-                   'partOf': (a_grants.get((a_grants.get(n['id']) or {}).get('parent')) or {}).get('title')}
-                  for k, n in enumerate(a_order)]
+                   'partOf': (a_grants.get((a_grants.get(n['id']) or {}).get('parent')) or {}).get('title'),
+                   **({'free': True} if n['id'] in a_gift else {})}
+                  for n, no in zip(a_order, asc_numbers([n['id'] for n in a_order], a_gift, a_each))]
+        a_next, a_left = [], a_free
+        for r in a_rows if asc_count else ():
+            a_left -= not r['taken'] and r['id'] not in a_gift
+            if a_left < 0:
+                break           # очков на этот узел не хватает: дальше по плану — после следующего восхождения
+            if not r['taken']:
+                a_next.append(r['id'])
         a_ids = {n['id'] for n in a_order}
         asc_view = {'hero': (plan.get('hero') or {}).get('ascendancy'),     # чьё восхождение: его дерево — в центре карты
                     'phase': (a_ver.get('name') or a_ver['id']) if a_ver else None, 'points': a_points, 'free': a_free,
                     'ascensions': asc_count, 'nodes': a_rows, 'have': list(asc_taken),
-                    'next': [r['id'] for r in a_rows if not r['taken']][:a_free],
+                    'next': a_next,
                     # взятые узлы, которых в версии нет: снять их — дело игрока (за золото), план о них просто говорит
                     'extra': [{'id': i, 'name': asc_names.get(i) or (a_grants.get(i) or {}).get('node') or i}
                               for i in asc_taken if i not in a_ids]}
@@ -2586,8 +2634,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
 
     # Фильтр проверяется для зоны, где герой сейчас; в городе на шаге без своей боевой зоны — для шага впереди
     # (ground_level). Саму проверку делает сервер: ground — готовый словарь или функция от уровня зоны.
-    # зоны, где герой уже был (и зона внутри зоны — своим кодом): от них игра поднимает уровень зон впереди (zone_rule)
-    been = frozenset(c for e in run.events if e.get('type') == 'zone' for c in (e.get('code'), e.get('side')) if c)
+    been = been_in(run.events)              # от них игра поднимает уровень зон впереди (zone_rule)
     kept = open_zones(run.events, now) if zone_rule else None
     look = ground_level(steps, pos, cur, cur_field, zone_levels, zone_rule, been, kept)
     if callable(ground):
@@ -4227,7 +4274,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                  'ascended': ascended is not None or bool(cls and first_cls and cls != first_cls)},
         'stranger': stranger,
         'zone': {'code': cur['code'], 'name': cur['name'], 'level': cur['level'],
-                 'since': cur['ts'], 'town': is_town(cur['code'])} if cur else None,
+                 'since': cur['ts'], 'town': is_town(cur['code']),
+                 # зона внутри другой (placed): code — зона входа, side — код зоны, где герой на самом деле: по нему
+                 # блок боссов берёт её собственных боссов (храм Атзири)
+                 **({'side': cur['side']} if cur.get('side') else {})} if cur else None,
         'fieldZone': cur_field['name'] if cur_field else None,
         # Опыт за убийство (xp_view) — для счётчика опыта поверх игры (?ov=xp) и плашки шапки: здесь → в ближайшей
         # зоне плана впереди (вернулся в пройденную зону — впереди зона текущего шага; зоны нет в плане — пометка вместо

@@ -19,13 +19,25 @@
 
 base() — план, в котором заполнено каждое поле схемы (свой маленький, на нём идут тесты); enrich(route, build) —
 дописывает такие записи в настоящий план (на нём идёт проверка страниц: на нём видны все её части).
+
+Для проверки языка страниц (lang_pages.py) — то, о чём программа обязана сказать словами: wrong_edits — правки, которых страница сама не
+составит, wrong_files — файлы, которые планом не станут, wreck — план, который программа примет, а его ошибки назовёт на страницах.
 """
 import copy
+import itertools
 import json
 import re
 
+import basepick
+import buildplan
+import coins
+import core
+import gamedata
+import i18n
+import ladders
 import planguard
 import planlib
+import treeplan
 
 MARK = 'data-zz'            # атрибут вставленной разметки: найден на странице — разметка легла разметкой
 HIT = '__hit={t}'           # отметка выполненного кода (в обработчике разметки — глобальная переменная окна)
@@ -446,6 +458,329 @@ def refused(route, build, groups):
         out.append(('outer ' + what, 'bundle', dict(good, **change)))
     out.append(('not a dict', 'bundle', ['format']))
     return out
+
+
+# --- неверные правки и файлы: отказы программы своими словами -----------------------------------------------
+
+# Отказ не о самой правке: до неё дело не дошло — диск не пишет, страница отстала от плана, раздел не того вида, плана нет. Верен он
+# только на ту правку, в которой назван (wrong_edits); на другую он значит, что программа её приняла или на ней упала.
+ASIDE = {
+    'disk': 'план не записан: %s',
+    'back': 'прежнюю версию плана вернуть не удалось: {0}. Её копия — в папке backup/plans/{1}',
+    'stale': 'План изменился после того, как эта страница его открыла (запись из другой вкладки или программой): обновите страницу — '
+             'несохранённые правки этой вкладки пропадут',
+    'shape': 'план с такими правками не собирается: %s',
+    'gone': 'плана «%s» нет в библиотеке',
+    'sent': 'присланный план только для просмотра — чтобы его менять, сделайте свой план на его основе'}
+
+
+def texts(x):
+    """Тексты программы (i18n.Text), из которых составлен x, — со всеми вложенными; у списка и словаря — все в них."""
+    todo = [x]
+    while todo:
+        v = todo.pop()
+        if isinstance(v, i18n.Text):
+            yield v
+            todo.append(v.args)
+        elif isinstance(v, dict):
+            todo += list(v.values())
+        elif isinstance(v, (list, tuple, set)):
+            todo += list(v)
+        elif isinstance(v, BaseException):
+            todo.append(v.args)
+
+
+def phrases(x):
+    """Фразы программы (ключи i18n.tr) в x: по ним видно, какие отказы и замечания уже вызваны, — сам текст называет ещё и план, и числа."""
+    return {v.key for v in texts(x) if v.key}
+
+
+def wrong_files():
+    """Файлы плана, которых программа не примет: [текст файла] — по одному на каждую фразу отказа. Из refused() маленького
+    плана и ещё одного — где недостаёт обязательных полей, и замечаний больше, чем программа называет; берётся самый короткий
+    файл, который говорит то, чего не сказал ни один из взятых. Если какие-то программа вдруг приняла, самый короткий из них — тоже
+    здесь: проверка увидит, что отказа на него нет."""
+    found = []
+    for data in [x[2] for x in refused(*base())] + [bundle({'steps': [{}] * 9}, {}, [])]:
+        text = json.dumps(data)
+        try:
+            planlib.parse_bundle(json.loads(text))
+            keys = {'accepted'}
+        except (ValueError, TypeError) as e:
+            keys = phrases(e.args)
+        found.append((len(text), text, keys))
+    out, said = [], set()
+    for _n, text, keys in sorted(found, key=lambda x: x[0]):
+        if keys - said:
+            said |= keys
+            out.append(text)
+    return out
+
+
+def _way(geo, there):
+    """Кратчайший путь по дереву geo от старта до узла, для которого there(id) — истина: [id узлов] без самого старта."""
+    back = {n: None for n, k in geo['kind'].items() if k == treeplan.START}
+    todo = list(back)
+    for n in todo:
+        for x in sorted(geo['near'].get(n) or ()):
+            if x in back:
+                continue
+            back[x] = n
+            todo.append(x)
+            if there(x):
+                way = [x]
+                while back[back[way[-1]]] is not None or geo['kind'][back[way[-1]]] != treeplan.START:
+                    way.append(back[way[-1]])
+                return way[::-1]
+    raise LookupError('no way through the tree')
+
+
+def _tree_wrongs(kind, geo):
+    """Версии дерева kind ('tree' — героя, 'atlas'), которых программа не запишет: в каждой одна ошибка (у версии программа
+    называет первую). geo — данные этого дерева (treeplan.load_geo)."""
+    names = ('zz%d' % i for i in range(99))
+    out = [5, {'id': 'Zz', 'nodes': []}, {'id': 'zz90', 'name': 'Zz', 'nodes': []}, {'id': 'zz90', 'name': 'Zz', 'nodes': []},
+           {'id': 'zz91', 'nodes': []}]
+    version = lambda nodes, **more: out.append(dict({'id': next(names), 'name': 'Zz', 'nodes': nodes}, **more))   # noqa: E731
+    way = _way(geo, (geo.get('anoint') or {}).get('nodes', {}).__contains__ if kind == 'tree' else bool)
+    first = way[0]
+    far = next(n for n, near in geo['near'].items() if near and geo['kind'][n] not in (treeplan.START, treeplan.ATTRIBUTE)
+               and not any(geo['kind'].get(x) == treeplan.START for x in near))
+    version([{'id': 'zz'}] * (treeplan.MAX_NODES + 1))
+    version([{'id': 'zz'}])
+    version([{'id': first}, {'id': first}])
+    version([{'id': first, 'attr': 'zz'}])
+    version([{'id': first, 'opt': 5}])
+    version([{'id': far}])
+    if kind == 'atlas':
+        version([{'id': next(n for n, k in geo['kind'].items() if k == treeplan.CHOICE), 'opt': 99}])
+    if kind == 'tree':
+        known = [n for n in geo['anoint']['nodes'] if n not in way]
+        item = lambda n, slot='amulet': {'id': n, 'slot': slot}      # noqa: E731
+        version([], items=5)
+        version([], items=[item('zz')])
+        version([], items=[item(known[0]), item(known[0])])
+        version([], items=[item(known[0], 'zz')])
+        version([], items=[item(known[0]), item(known[1])])
+        version([{'id': n} for n in way], items=[item(way[-1])])
+        version([], without='zz')
+        version([], without='zz90')
+        out += [{'id': 'zz92', 'name': 'Zz', 'nodes': [], 'items': [item(known[0])], 'without': 'zz93'},
+                {'id': 'zz93', 'name': 'Zz', 'nodes': [], 'items': [item(known[0])], 'without': 'zz92'}]
+    return out
+
+
+def wrong_edits(route, build, cat, marks, geos):
+    """Правки редактора, которых программа не запишет: {'save': [(отказ, тело запроса «Сохранить план»)], 'check': [(отказ, тело
+    запроса «Проверка билда»)]}; отказ — ключ ASIDE, когда ответ верен и не о самой правке, иначе ''. Отказы приходят списком,
+    поэтому неверное стоит вместе: все разделы — в одном теле, а отдельные тела — для того, что исключает друг друга (раздел не
+    того вида, пустой, длиннее предела). route и build — план, который правят, cat — каталог, marks — справочник игры
+    (landmarks.load), geos — {вид: данные дерева (treeplan.load_geo)}. Все свои слова правок — «zz»: их проверка страниц узнаёт,
+    а названия в отказах — из игры и из плана.
+
+    Так вызывается не всё: раздел слотов страница не присылает (его правил бывает только прежний вид плана), а у плана из частей
+    есть и маршрут, и данные дерева — такие отказы видны лишь тестам частей (test_buildplan, test_slotwear)."""
+    a, b = 'zz8', 'zz9'               # два верных шага: на них стоят этапы и цели
+    steps = [{'id': 'zz0', 'zone': '!!', 'also': 'zz', 'event': 'zz', 'level': 0, 'far': 'zz', 'filter': 'zz', 'target': 'zz',
+              'touch': 'zz', 'zz': 1},
+             {'id': 'Zz'}, {'id': 'zz0'}, {'id': 'zz1', 'name': 'Zz', 'also': ['G1_1'], 'event': 'ascend'}, {'id': 'zz2'},
+             {'id': a, 'name': 'Zz', 'zone': 'G1_1'}, {'id': b, 'name': 'Zz', 'zone': 'G1_2'}]
+    boss = next(k for k, m in marks.items() if m.get('kind') == 'boss')
+    pick = next(k for k, m in marks.items() if m.get('options'))
+    heads = [{'id': 'Zz'}, {'id': 'zz10', 'title': 'Zz', 'need': a}, {'id': 'zz10', 'title': 'Zz', 'need': a}, {'id': 'zz11'},
+             {'id': 'zz12', 'title': '', 'need': a}, {'id': 'zz13', 'title': ''}, {'id': 'zz14'},
+             {'id': 'zz15', 'title': 'Zz'},
+             {'id': 'zz16', 'title': 'Zz', 'need': 'zz', 'ref': 'zz', 'opt': 1, 'group': 'z' * 41, 'must': 'zz', 'reach': 0,
+              'kind': 'zz', 'heard': [5], 'gives': {'zz': 1}, 'grantedBy': 5, 'zz': 1},
+             {'id': boss, 'need': a, 'final': True, 'zz': 1}, {'id': pick, 'need': a, 'opt': 99}]
+    kept = next(g['id'] for g in build['goals'] if g.get('title'))
+    goals = [{'id': 'Zz'}, {'id': 'zz11', 'title': 'Zz'}, {'id': 'zz11', 'title': 'Zz'}, {'id': kept, 'title': ''},
+             {'id': 'zz20', 'title': 'Zz', 'gear': 'z' * 61, 'need': 'zz', 'any': 'zz', 'opens': 0, 'min': -1, 'stat': 'zz',
+              'slot': 'zz', 'kind': 'zz', 'rarity': 'zz', 'icon': 'zz/zz', 'fam': 'zz', 'for': 'zz', 'zz': 1},
+             {'id': 'zz21'}, {'id': 'zz22', 'kind': 'skill'}, {'id': 'zz23', 'kind': 'skill', 'title': 'Zz'},
+             {'id': 'zz24', 'kind': 'support', 'for': 'zz23'}, {'id': 'zz25', 'slot': 'body'},
+             {'id': 'zz26', 'kind': 'support', 'title': 'Zz'},
+             {'id': 'zz27', 'kind': 'gem', 'part': 'level', 'title': 'Zz', 'for': 'zz23'},
+             {'id': 'zz28', 'title': 'Zz', 'stat': 'life'}, {'id': 'zz29', 'title': 'Zz', 'rarity': 'Rare'},
+             {'id': 'zz30', 'title': 'Zz', 'fam': next(r['fam'] for r in coins.options(cat))}]
+    known = gamedata.affix_lines(cat)
+    more = lambda k: any(gamedata.is_more(i) for i in known[k])     # noqa: E731
+    one = next(k for k in known if len(known[k]) == 1 and not more(k) and len(gamedata.whole_keys(cat, [k])) == 1)
+    two = next(k for k in known if len(known[k]) == 2)
+    times = next(k for k in known if len(known[k]) == 1 and more(k))
+    flat = next(k for k in known if len(known[k]) == 1 and not more(k) and not gamedata.is_percent(cat, k))
+    own = lambda sid, lines, **rest: dict({'id': sid, 'name': 'Zz', 'lines': lines}, **rest)      # noqa: E731
+    stats = [{'id': 'Zz'}, own('life', [one]), own('zz40', [one]), own('zz40', [one]), {'id': 'zz41', 'lines': [one]},
+             own('zz42', []), own('zz43', ['zz']), own('zz44', [one, two]), own('zz45', [times, flat]),
+             own('zz46', [one], short='z' * (gamedata.MAX_STAT_NAME + 1))]
+    stages = [{'id': 'Zz'}, {'id': 'zz0'}, {'id': 'zz1', 'name': 'Zz', 'from': 'zz'},
+              {'id': 'zz2', 'name': 'Zz', 'tree': 'zz', 'atlas': 'zz', 'ascendancy': 'zz', 'kind': 'zz', 'attrs': ['zz'],
+               'stats': 5, 'slotStats': 5},
+              {'id': 'zz2', 'name': 'Zz'}, {'id': 'zz3', 'name': 'Zz'},
+              {'id': 'zz4', 'name': 'Zz', 'from': a, 'stats': {'order': ['zz']}, 'slotStats': {'zz': {}}},
+              {'id': 'zz5', 'name': 'Zz', 'from': a},
+              {'id': 'zz6', 'name': 'Zz', 'from': b, 'stats': {'order': ['zz%d' % i for i in range(buildplan.MAX_STATS + 1)]}}]
+    trees = {k: {'versions': _tree_wrongs(k, geos[k])} for k in ('tree', 'atlas')}
+    route_goal = next(g['id'] for g in route['goals'] if g.get('id'))
+    bare = lambda n: [{'id': 'zz%d' % i, 'name': 'Zz', 'nodes': []} for i in range(n)]               # noqa: E731
+    save = [dict({'title': '', 'hero': {'class': 'Zz'}, 'statDefs': stats, 'stages': stages, 'goals': goals,
+                  'route': {'steps': steps, 'goals': heads}, 'ascendancy': {'versions': bare(1)}}, **trees),
+            {'title': 5, 'hero': {'class': 5}, 'statDefs': 5, 'stages': 5, 'goals': 5, 'route': {}, 'tree': 5, 'atlas': 5},
+            {'hero': {'ascendancy': 'Zz'}, 'stages': [], 'route': {'steps': [], 'goals': 5}, 'tree': {'versions': []}},
+            {'hero': {'class': 'Witch', 'ascendancy': 'Zz'}, 'goals': [{'id': route_goal, 'title': 'Zz'}],
+             'stages': [{'id': 'zz', 'name': 'Zz', 'from': route['steps'][1]['id']}],
+             'tree': {'versions': bare(treeplan.MAX_VERSIONS + 1)}},
+            {'hero': 5, 'stages': [{'id': 'zz%d' % i, 'name': 'Zz'} for i in range(buildplan.MAX_STAGES + 1)]},
+            {'profile': {}}, {'slots': []}, {'zz': 1}]
+    # «Проверка билда» спрашивает о правках до записи, и правки она берёт как есть: герой, какого список не предложит, монета
+    # без своего узла и умение, которое — часть другого (у команд джинна камни поддержки общие)
+    asc = geos['ascendancy']
+    part = next(n for n in asc['parents'] if n in asc['grants'])
+    cls, name = next((c, a['name']) for c, rec in geos['tree']['classes'].items() for a in rec['ascendancies']
+                     if part.startswith('Ascendancy' + a['id']))
+    coin = {'id': 'zz1', 'title': 'Zz', 'slot': coins.ID, 'fam': next(r['fam'] for r in coins.options(cat)), 'need': route['steps'][0]['id']}
+    skill = {'id': 'zz1', 'kind': 'skill', 'title': gamedata.pair(gamedata.names_pack(cat, i18n.SOURCE)['names'].get(asc['grants'][part]),
+                                                                  asc['grants'][part])}
+    check = [dict({'goals': [], 'stages': []}, **x) for x in (       # без целей и этапов плана считать нечего
+        {'hero': {'class': 'Zz', 'ascendancy': 'Zz'}}, {'hero': {'ascendancy': 'Zz'}}, {'hero': {'class': cls, 'ascendancy': 'Zz'}},
+        {'hero': {'class': cls}, 'goals': [coin], 'ascendancy': {'versions': bare(1)}}, {'hero': {'class': cls, 'ascendancy': name}, 'goals': [skill]})]
+    return {'save': [('', x) for x in save] + [('stale', {'stamp': 'zz'})],
+            'check': [('shape', {'goals': 5}), ('shape', {'route': {}})] + [('', x) for x in check]}
+
+
+def wreck(cat, marks, geos):
+    """План, в котором ошибся автор: (маршрут, билд, группы). Файл такого плана программа принимает — каждое поле верного вида
+    (planguard), не сходится смысл: сроки раньше, чем игра может это дать, узлы и базы, которых в ней нет, лишнее восхождение,
+    вторая поддержка одной категории, шаг, который сам не наступит. Всё это программа называет словами — в «Проверке билда», на
+    вкладках редактора и на странице забега, — а настоящий план таких слов не вызывает. Свои слова плана — «Zz», остальное — из
+    игры. cat, marks, geos — как у wrong_edits."""
+    count = itertools.count(1)
+    new = lambda: 'zz%d' % next(count)                                                          # noqa: E731
+    pack = cat['lang'][i18n.SOURCE]
+    known = {part: {x['name'] for x in cat[part].values()} for part in ('bases', 'gems')}
+    steps, heads, goals = [], [], []
+
+    def said(en, part='bases'):
+        if en not in known[part]:
+            raise LookupError('no such thing in the game data: %s' % en)
+        return gamedata.pair((pack.get(part) or {}).get(en), en)
+
+    def step(**fields):
+        steps.append(dict({'id': new(), 'name': 'Zz %d' % (len(steps) + 1)}, **fields))
+        return steps[-1]['id']
+
+    def add(title, **fields):
+        goals.append(dict({'id': new(), 'title': title}, **{'for' if k == 'to' else k: v for k, v in fields.items()}))
+        return goals[-1]['id']
+
+    # --- маршрут: шаги, которые сами не наступят, и время, которого не бывает
+    first = step(zone='G1_1', target='zz')
+    step(zone='G1_2', filter='zz')
+    step(zone='G1_2')                                       # та же зона, что у шага перед ним
+    early = step(zone='G1_4', also=['G1_5'])
+    step(zone='G1_5')                                       # зона из «ещё зоны» шага перед ним
+    step(event='ascend3')                                   # до него в плане два восхождения
+    step(event='zz')
+    late = step(zone='G1_6', level=65)
+    maps = step(level=65)
+    last = step(level=70)
+    asc = next(k for k, m in marks.items() if m.get('kind') == 'ascension')
+    boss = next(k for k, m in marks.items() if m.get('kind') == 'boss')
+    pick = next(k for k, m in marks.items() if m.get('options'))
+    heads += [{'id': new(), 'ref': asc, 'need': s} for s in (first, early, maps, last, last)]       # раньше срока, не там и пятое
+    heads += [{'id': new()}, {'id': new(), 'ref': boss, 'need': first}, {'id': pick, 'need': first, 'opt': 50},
+              {'id': new(), 'title': 'Zz', 'kind': 'boss', 'heard': ['zz'], 'reward': 'zz'},
+              {'id': new(), 'title': 'Zz', 'need': first, 'grantedBy': 'zz'}]
+
+    # --- предметы: чего к сроку не бывает, чего в игре нет, что вместе не надеть
+    real = [b for b in cat['bases'].values() if basepick.real(b) and not basepick.made(b)]
+    top = max((b for b in real if b['class'] == 'Helmet'), key=lambda b: b['level'])
+    gone = next(b for b in cat['bases'].values() if b['class'] == 'Boots' and not basepick.real(b) and 'demigods' not in b['tags'])
+    strong = next(b for b in real if b['class'] == 'Gloves' and set(b['req']) == {'level', 'str'} and 30 <= b['req']['str'] <= 50)
+    add(said('Runeforged Vaal Cuirass'), slot='body', need=first)
+    add(said('Runeforged Grasping Mail'), slot='body', need=last)       # её обычная база в окне предмета — «для рунной ковки»
+    add(said(top['name']), slot='helmet', need=first)
+    add(said(gone['name']), slot='boots', need=last)
+    add(said(strong['name']), slot='gloves', need=first)                # силы хватает, пока действует первая версия дерева
+    add(said('Lesser Mana Flask'), slot='flask-life', need=first)
+    base = lambda cls: said(next(b for b in real if b['class'] == cls)['name'])                  # noqa: E731
+    sceptres = gamedata.pair(next(name for name, cls in pack['classes'].items() if cls == 'Sceptre'), 'Sceptre')     # назван класс, а не база
+    for at, *pair in ((first, base('Sceptre'), base('Sceptre')), (early, base('Sceptre'), base('One Hand Mace')),
+                      (late, base('Staff'), base('Buckler')), (maps, base('Staff'), base('Focus')), (last, sceptres, base('Wand'))):
+        for slot, title in zip(('weapon', 'offhand'), pair):
+            add(title, slot=slot, use=at, need=at)
+    for charm in ('Thawing Charm', 'Staunching Charm', 'Stone Charm', 'Silver Charm'):
+        add(said(charm), slot='charms', need=first)
+    # монету зовут и так же, как узел восхождения, а клиент перевёл узел и оставил монету по-английски («Defensive Styles» у японского):
+    # проверка слов приняла бы её за узел без перевода — здесь монеты, у которых имя на каждом языке одно
+    packs = {x['code']: (gamedata.names_pack(cat, x['code']) or {}).get('names') or {} for x in i18n.languages()}
+    alone = lambda fam: all(names.get(coins.name(cat, fam, 'en')) in (None, coins.name(cat, fam, lang)) for lang, names in packs.items())   # noqa: E731
+    for fam in sorted((r['fam'] for r in coins.options(cat) if alone(r['fam'])), key=lambda x: -(coins.level(cat, x) or 0))[:3]:
+        add(coins.title(cat, fam), slot=coins.ID, fam=fam, need=first)
+    add('Zz', slot=coins.ID, need=last)
+    # цели по стату: без слота, без числа, стата нет, раньше срока, никогда, атрибут позже срока вещи
+    add('Zz', stat='life', need=first)
+    add('Zz', stat='life', slot='body', part='zz', need=first)
+    add('Zz', stat='zz', slot='body', part='zz', min=1, need=first)
+    add('Zz', stat='speed', slot='boots', part='zz', min=35, need=first)
+    add('Zz', stat='life', slot='helmet', part='zz', min=100, need=first)
+    add('Zz', stat='str', slot='ring1', part='zz', min=20, need=last)
+    # поля, которым здесь не место, и ссылки в никуда
+    add('Zz', slot='zz', need='zz')
+    add('Zz', gear='zz', rarity='Rare', node='zz')
+    add('Zz', node='zz')
+
+    # --- камни: раньше срока, вторая поддержка одной категории, умение предмета без предмета, чужой камень в мета-умении
+    gem = lambda en, to=None, need=first, **more: add(                                         # noqa: E731
+        said(en, 'gems'), kind='support' if to else 'skill', need=need, **dict({'to': to, 'part': 'zz%d' % len(goals)} if to else {}, **more))
+    spark = gem('Spark')
+    gem('Brutality I', spark)
+    gem('Brutality II', spark)
+    for en in [g['name'] for g in cat['gems'].values() if g['type'] == 'support' and g['level'] == 1 and set(g['req']) == {'int'}][:3]:
+        gem(en, spark)
+    add('Zz', kind='support', to=spark, part='zz', need=last)
+    for need, level in ((last, 1), (first, 19)):
+        add('Zz', kind='skill', need=need, gemFrom=level)
+    for need, level in ((first, 14), (last, 30)):
+        add(str(level), kind='gem', part='level', to=spark, need=need)
+    gem('Heart of Ice', need=last)                          # его даёт одна база скипетра, а в плане — весь класс
+    gem(next(x for n, x in geos['ascendancy']['grants'].items() if n.startswith('AscendancyShadow1')), need=last)
+    gem('Tectonic Ground', gem('Cast on Dodge'))
+    gem('Leap Slam', gem('Elemental Invocation', need=last), last)
+    gem('Stone Ward', need=last)
+    gem('Mirage Deadeye', need=last)
+
+    # --- версии: узлов нет в игре, не тот старт, атрибут не выбран, восхождение чужое и длиннее очков
+    tree, atlas, asct = (geos[k] for k in ('tree', 'atlas', 'ascendancy'))
+    kinds = lambda geo, kind: [n for n, k in geo['kind'].items() if k == kind]                 # noqa: E731
+    starts = {c: rec['start'] for c, rec in tree['classes'].items()}
+    beside = lambda cls: next(n for n in sorted(tree['near'][starts[cls]]) if tree['kind'].get(n) not in (None, treeplan.START))   # noqa: E731
+    attrs = kinds(tree, treeplan.ATTRIBUTE)
+    node = lambda nid, **more: dict({'id': nid, 'name': 'Zz'}, **more)                          # noqa: E731
+    version = lambda vid, nodes, **more: dict({'id': vid, 'name': 'Zz', 'nodes': nodes}, **more)    # noqa: E731
+    own = [n for n in asct['kind'] if n.startswith('AscendancyShadow1') and asct['kind'][n] != treeplan.START]
+    own.remove(next(n for n in own if n in asct['grants']))             # умение этого узла в плане есть, а его самого нет
+    coin = coins.rule(cat)['node']
+    trees = [version('zz1', [node(beside('Shadow'))] + [node(n, attr='str') for n in attrs[:8]] +
+                     [node(n) for n in (attrs[8], 'all_attributes6', 'all_attributes7', 'armour33', 'zz')], **{'from': first}),
+             version('zz2', [node(beside('Witch'))]), version('zz3', [node(attrs[0], attr='str')])]
+    build = {
+        'version': ladders.GEMS_BY_PLAN, 'title': 'Zz', 'routeId': 'zz', 'hero': {'class': 'Shadow', 'ascendancy': 'Assassin'}, 'goals': goals,
+        'gemLevels': [1, 3, 5],
+        'stages': [
+            {'id': 'zz1', 'name': 'Zz', 'from': early, 'tree': 'zz1', 'atlas': 'zz1', 'kind': 'zz', 'attrs': ['zz'],
+             'stats': {'order': ['zz'], 'sum': ['life']},
+             # у монет первым — свойство без числа: о нём окно предмета говорит словами «нет → есть»
+             'slotStats': {'zz': {}, coins.ID: {'order': ['create_chilling_ground_on_freeze'], 'sum': ['res_chaos'], 'tie': []}}},
+            {'id': 'zz2', 'name': 'Zz', 'from': early, 'tree': 'zz2', 'ascendancy': 'zz1', 'stats': {}},
+            {'id': 'zz3', 'name': 'Zz', 'from': early, 'stats': {}}, {'id': 'zz4', 'name': 'Zz', 'from': 'zz', 'stats': {}},
+            {'id': 'zz5', 'name': 'Zz', 'from': maps, 'tree': 'zz', 'atlas': 'zz1', 'ascendancy': 'zz', 'stats': {}},
+            {'id': 'zz6', 'name': 'Zz', 'from': last, 'tree': 'zz3', 'atlas': 'zz1', 'ascendancy': 'zz1', 'stats': {}}],
+        'tree': {'phases': trees},
+        'atlas': {'phases': [version('zz1', [node(kinds(atlas, treeplan.CHOICE)[0]), node('zz')], **{'from': first})]},
+        'ascendancy': {'phases': [version('zz1', [node(n) for n in own if n != coin][:6] + [node(coin)] +
+                                          [node(n) for n in own if n != coin][6:] + [node('AscendancyWitch2Notable1'), node('zz')], **{'from': first})]}}
+    return {'version': 1, 'id': 'zz1', 'title': 'Zz', 'steps': steps, 'goals': heads}, build, []
 
 
 def _fails(check, value):

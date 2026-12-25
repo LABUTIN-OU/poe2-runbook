@@ -3,7 +3,9 @@
 <!-- Additional terms under GPL-3.0 section 7: see NOTICE.md -->
 <!-- Список выбора по названию — одна часть на все страницы программы («Игра», «Редактор»). Страница зовёт её строкой-меткой
      с именем этого файла в начале своего head; сервер (server.page_body) ставит файл на место метки, и его style и script
-     получают метку ответа (nonce), как свои. Правка здесь — правка во всех полях выбора всех страниц сразу. -->
+     получают метку ответа (nonce), как свои. Правка здесь — правка во всех полях выбора всех страниц сразу. Здесь же —
+     правила перерисовки, одни на все страницы: рука на странице (HAND) — когда можно перерисоваться; курсор клавиатуры
+     (CURSOR) — где он после этого; выбор в списке клавишами (KEYED) — когда его принять. -->
 <style>
 /* Поле выбора и список под ним (PICK ниже). Список лежит поверх страницы и ничего не сдвигает; он не шире своего ряда
    (а ряд — в колонке программы) и не уходит ни под шапку, ни под нижнюю полосу: если под полем места мало, а над ним
@@ -154,6 +156,336 @@ function statUnfill(name, filled) {
   if (!filled.startsWith(pre) || !filled.endsWith(post) || filled.length <= pre.length + post.length) return null;
   return [pre, filled.slice(pre.length, filled.length - post.length), post];
 }
+// Рука на странице (HAND). Браузер засчитывает щелчок, только если кнопку мыши нажали и отпустили на одном и том же
+// элементе, а перерисовка ставит на его место новый: щелчок, посреди которого страница собралась заново, пропадал. Так
+// терялся первый щелчок после правки любого поля «Редактора» (курсор ушёл из поля — правка закончена — страница заново, а
+// кнопка ещё нажата; слово автора 25.12.2026: «Исправить») и второй щелчок подряд на «Игре» (ответ на первый пришёл, пока
+// держали кнопку). Открытый список браузера перерисовка закрывала вместе с его полем. Поэтому всё, что перерисовывает
+// страницу само — после правки, по ответу программы, по времени, — ждёт, пока рука освободится:
+//   HAND.busy(draw) — первой строкой перерисовки: рука занята — true, и draw придёт сама, когда кнопку отпустят и щелчок
+//     сработает (или список закроют). Одна draw ждёт один раз и рисует то, что есть к её приходу;
+//   HAND.free(draw) — сделать сейчас, а рука занята — когда освободится.
+// Страница на этом не застрянет. Кнопку отпустили там, где странице не видно (ушли в игру по Alt+Tab, увели мышь из окна), —
+// рука свободна, как только окно не в фокусе или мышь двинулась без нажатой кнопки; нет и этого — через HOLD мс без вестей
+// о кнопке. Список ждут, пока он открыт (а не пока в нём курсор: после выбора и Esc курсор остаётся), и не дольше LIST мс.
+const HAND = (() => {
+  const HOLD = 5000, LIST = 60000;
+  const OPEN = CSS.supports('selector(select:open)');
+  const wait = new Set();         // перерисовки, которые ждут
+  let heard = 0;                  // когда о нажатой кнопке слышали в последний раз; 0 — не нажата
+  let list = null, since = 0;     // открытый список и с какого времени его ждут
+  let timer = 0;
+  // браузер, который ещё не говорит, открыт ли список, — тот, в котором курсор, пока окно в фокусе
+  const listNow = () => (OPEN ? document.querySelector('select:open') : document.hasFocus() ? document.querySelector('select:focus') : null);
+  function listOpen() {
+    const el = listNow();
+    if (el !== list) { list = el; since = Date.now(); }
+    return !!el && Date.now() - since < LIST;
+  }
+  const held = () => (heard > 0 && Date.now() - heard < HOLD) || listOpen();
+  const again = ms => { clearTimeout(timer); timer = setTimeout(flush, ms); };
+  function flush() {
+    timer = 0;
+    for (const draw of [...wait]) {
+      if (held()) { again(150); return; }
+      wait.delete(draw);
+      draw();
+    }
+  }
+  function busy(draw) {
+    if (!held()) { wait.delete(draw); return false; }
+    wait.add(draw);
+    if (!timer) again(150);
+    return true;
+  }
+  // щелчок браузер шлёт сразу за отпусканием кнопки, в том же деле: перерисовка — следующим
+  const up = () => { heard = 0; if (wait.size) again(0); };
+  window.addEventListener('pointerdown', () => { heard = Date.now(); }, true);
+  window.addEventListener('pointermove', e => { if (heard) { if (e.buttons) heard = Date.now(); else up(); } }, true);
+  window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', up, true);
+  window.addEventListener('blur', up);      // окно не в фокусе (уход курсора из поля сюда не приходит)
+  // пробелом жмут так же: браузер засчитывает его, когда клавишу отпустят на той же кнопке, где нажали (Enter — сразу)
+  window.addEventListener('keydown', e => { if (e.key === ' ' && e.target.closest && e.target.closest('button, summary')) heard = Date.now(); }, true);
+  window.addEventListener('keyup', e => { if (e.key === ' ' && heard) up(); }, true);
+  return {busy, free: draw => { if (!busy(draw)) draw(); }};
+})();
+// Курсор клавиатуры (CURSOR). Страницу и её куски собирают заново: по нажатию, после правки, по ответу программы, а «Игру» — на
+// каждую строку лога. Элемент, на котором стоял курсор, уходил вместе с прежней разметкой, и клавиатура оставалась ни с чем: Enter
+// и пробел не делали ничего, а Tab начинал с верха страницы (слово автора 25.12.2026 о «Редакторе», потом об «Игре»: «Исправить»).
+// Одно правило на все страницы и все их перерисовки: элемент с курсором сняли со страницы — курсор встаёт на такой же.
+//   Такой же — с тем же именем. Имя — data-me; нет его — data-k (ключ нажатия); нет и его — вид, id и data-*, по которым его узнают
+//     обработчики (у складки — её details). data-me ставит разметка там, где остальное меняется от самого нажатия: «Показать» —
+//     «Скрыть», «…» полоски шагов. Одинаковых несколько — тот же по счёту.
+//   Его больше нет или нажать его нельзя — то, что назвала разметка: data-next="open=<id>" — элемент с data-open="<id>"; «Надеть» и
+//     «Снять» (DROPS) в карточке — её крестик (data-me="shut:…"). Не назвала — ближайшая кнопка или ссылка: в том же ряду, нет там — в
+//     той же карточке, и так далее; сначала за ним, потом перед ним. Кнопки из DROPS не годятся: следующий Enter удалил бы ещё одну
+//     строку или закрыл бы шаг.
+//   Дело кнопки сменилось само, пока играли: шаг закрыл лог, вместо снятого предмета надет другой. О чём она, говорит разметка —
+//     data-of: стало другим — кнопка уже не та (still). После нажатия на неё саму — та же: «Шаг пройден» (sent).
+//   «Надеть» пропала сама — скопировали другой предмет, и окно считает: курсор ждёт на крестике и встаёт на неё, как только она вернулась,
+//     если за это время ничего не нажали (lost). Их две, по одной на кольцо, — на ту же по счёту; стало другое число — ждёт на крестике.
+//   Перешли на другую вкладку — место, к которому перешли (aim), или кнопка вкладки; закрыли окно — то, с чего его открыли.
+//   После мыши курсора на кнопке нет, как и прежде (пробел листает страницу, а не жмёт её снова): помнится место, и Tab идёт дальше
+//     оттуда, где щёлкнули. Так же и с полем названия, которое отпустили, выбрав строку (free).
+//   Страница едет за курсором, только если перерисовка увела его место за край экрана, под шапку или под нижнюю полосу (shown), а до
+//     неё оно было видно целиком: колесо и место в самой шапке она не трогает. Окно закрылось — страница стоит, где стояла.
+//   Окно программы не впереди (играют) — страница ничего не двигает и курсора не ставит: он встанет на своё место, когда к окну
+//     вернутся. В окнах поверх игры (?ov=…) правила нет: клавиатуру им даёт программа.
+// Поле, в котором печатают, возвращает сама страница; не вернула — курсор и здесь встаёт на ту же букву (caret). От страницы же:
+//   CURSOR.before(free) — до перерисовки: видно ли место с курсором; free — поле отпустили сами;
+//   CURSOR.aim(el) — после неё: куда страница перешла;
+//   CURSOR.sent(el) — нажатие el принято: дело кнопки сменит оно само;
+//   CURSOR.keys — сейчас работают клавишами, а не мышью.
+const CURSOR = (() => {
+  const ALL = 'button, a[href], select, input, textarea, summary, [tabindex="0"]', PRESS = 'button, a[href], summary, [role="button"]';
+  // кнопки, на которые курсор сам не встаёт: второе нажатие на том же месте их дела не отменит (DropsTest сверяет их со страницами).
+  // «Редактор» — те, что удаляют. «Игра» — шаг, «Надеть», снятый и убранный предмет, вынутый камень. Шапка — другой герой или план,
+  // план вместо своего, «Поставить» и «Обновить»
+  const DROPS = '[data-rm], [data-rmr], [data-rsx], [data-del], [data-sdx], [data-sdlx], [data-wrm], [data-rtx], [data-rax], [data-gx], ' +
+    '[data-unrw], [data-unsay], [data-drop], [data-tact="vdel"], [data-tact="clear"], [data-tact="own"], [data-tact^="anodel:"], ' +
+    '[data-tattr="del"], [data-topt="del"], ' +
+    '[data-move], [data-wear], [data-forget], [data-copydrop], [data-sock], ' +
+    '[data-cxrun], [data-cxgone], [data-cxrm], [data-cxyes], [data-cxpick], [data-cxsame="replace"], [data-cxcat^="get:"], ' +
+    '[data-cxcat^="yes:"], [data-upd]';
+  const SAYS = ['data-cur', 'data-idle', 'data-next', 'data-of'];       // что в поле сейчас, что за ним и о чём кнопка, а не чьё оно
+  let at = null, on = false, side = 'on';      // чьё место помнится; on — курсор на нём; нет — место: на нём самом (on), перед ним, за ним
+  let win = null, under = null;        // окно поверх страницы, в котором курсор, и на чём он был, когда его открыли
+  let keys = false;                    // работают клавишами, а не мышью
+  let came = false;                    // курсор до своего места дошёл; нет — он ещё в пути (focusout)
+  let hit = null, hitAt = 0;           // кнопка, нажатие которой приняли, и когда: её дело меняет оно само
+  let lost = null;                     // «Надеть» пропала сама, пока окно считает: где курсор её ждёт, какая она и какая по счёту
+  let note = {};                       // что о перерисовке сказала страница: seen — курсор был на экране, free, aim
+  const over = () => document.documentElement.classList.contains('ov');
+  const nameOf = el => {
+    if (el.dataset.me) return 'me=' + el.dataset.me;
+    if (el.dataset.k) return 'k=' + el.dataset.k;
+    const who = el.tagName === 'SUMMARY' && el.parentNode ? el.parentNode : el;
+    const own = [...who.attributes].filter(x => x.name === 'id' || (x.name.startsWith('data-') && !SAYS.includes(x.name)));
+    return own.length ? el.tagName + own.map(x => ` ${x.name}=${x.value}`).join('') : '';
+  };
+  const still = (el, to) => (to && to.dataset.of === el.dataset.of ? to : null);
+  const kin = (list, el) => list.filter(x => nameOf(x) === nameOf(el) && still(el, x));
+  const windowOf = el => el.closest('[role="dialog"], [role="menu"], [role="listbox"], [role="status"]');
+  // место видно целиком: не за краем экрана, не под шапкой и не под нижней полосой. Окно поверх страницы не в счёт: прокрутка место
+  // из-под него не выведет
+  const shown = el => {
+    const r = el.getBoundingClientRect(), x = (r.left + r.right) / 2;
+    return [r.top + 1, r.bottom - 1].every(y => {
+      const top = document.elementFromPoint(x, y), over = top && windowOf(top);
+      return el.contains(top) || (!!over && over !== windowOf(el));
+    });
+  };
+  // поле вернула не страница, а мы: курсор — на той же букве; дойти до поля он не успел — выделено всё, как выделил бы Tab
+  const caret = (el, old, had) => {
+    if (!el.matches('input, textarea')) return;
+    if (!had) el.select();
+    else if (old.selectionStart !== null) el.setSelectionRange(old.selectionStart, old.selectionEnd, old.selectionDirection);
+  };
+  // на чём в этой разметке бывает курсор, по порядку; строки и крестик поля выбора (tabindex −1) — только для мыши
+  const stops = root => (root.nodeType !== 1 ? [] : [...(root.matches(ALL) ? [root] : []), ...root.querySelectorAll(ALL)].filter(x => x.tabIndex >= 0));
+  // то, с чего открывали окно: оно на месте или пока окно было открыто, страницу под ним собрали заново
+  const find = el => (el.isConnected ? el : stops(document.body).find(x => nameOf(x) === nameOf(el)));
+  // то, что назвала разметка: data-next; у кнопки из DROPS — крестик её карточки или окна
+  const next = el => {
+    const card = el.matches(DROPS) && (el.closest('[data-card]') || win), shut = card && card.querySelector('[data-me^="shut:"]');
+    const [, name, value] = /^(\w+)=([^]*)$/.exec(el.dataset.next || (shut ? 'me=' + shut.dataset.me : '')) || [];
+    return name ? stops(document.body).find(x => x.dataset[name] === value) : null;
+  };
+  // Место — у el (where — на нём, перед ним, за ним); go — на нём и курсор. Окно не впереди — только место: focus() в нём не зовётся.
+  function put(el, where, go) {
+    if (!el || el.disabled || !el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') return false;
+    if (go && document.hasFocus()) {
+      el.focus({preventScroll: true});
+      if (document.activeElement !== el) return false;
+    }
+    at = el;
+    on = go;
+    side = go ? 'on' : where;
+    win = windowOf(el);
+    return true;
+  }
+  function back(recs) {
+    const was = at, {seen, free, aim} = note, wait = lost && lost.at === was ? lost : null, a = document.activeElement;
+    note = {};
+    if (!was) return;
+    const shut = !!win && (!win.isConnected || !!win.closest('[hidden]'));
+    // место было на экране, а перерисовка увела его за край — страница идёт за ним
+    const follow = () => { if (!shut && document.hasFocus() && !shown(at)) at.scrollIntoView({block: 'nearest'}); };
+    if (was.isConnected && !shut) {       // на месте: перерисовка его не тронула, или страница вернула поле сама
+      if (seen && on && (keys || was.matches('input, select, textarea'))) follow();
+      return;
+    }
+    const go = on && keys && !free, where = on ? 'on' : side, opener = shut && under, had = came;
+    const own = was === hit && Date.now() - hitAt < 5000;       // страница отвечает на нажатие этой самой кнопки
+    at = lost = null;
+    if (a && a !== document.body && a !== was) {       // курсор уже поставлен: страница вернула поле, открылось окно
+      at = a;
+      on = true;
+      win = windowOf(a);
+      return;
+    }
+    let top = was;
+    while (top.parentNode) top = top.parentNode;
+    const rec = recs.find(r => [...r.removedNodes].includes(top));
+    const old = rec ? [...rec.removedNodes].flatMap(stops) : [], now = stops(rec && rec.target.isConnected ? rec.target : document.body);
+    // начало (p) и конец (q) разметки, что остались какими были: там место то же по порядку. Изменившееся — между ними, и там
+    // место находит имя; одинаковых несколько — тот же по счёту, если их осталось столько же, иначе не понять, который чей
+    const A = old.map(nameOf), B = now.map(nameOf), k = old.indexOf(was);
+    let p = 0, q = 0;
+    while (p < A.length && p < B.length && A[p] === B[p]) p++;
+    while (q < A.length - p && q < B.length - p && A[A.length - 1 - q] === B[B.length - 1 - q]) q++;
+    const group = names => {
+      const out = new Map();
+      for (let i = p; i < names.length - q; i++) if (names[i]) out.set(names[i], (out.get(names[i]) || []).concat(i));
+      return out;
+    };
+    const mine = group(A), theirs = group(B);
+    const same = i => {
+      if (i < p) return now[i];
+      if (i >= A.length - q) return now[i - A.length + B.length];
+      const from = mine.get(A[i]), to = theirs.get(A[i]);
+      return from && to && from.length === to.length && now[to[from.indexOf(i)]];
+    };
+    const twin = same(k), kept = own ? twin : still(was, twin);
+    const near = i => (!go || (old[i].matches(PRESS) && !old[i].matches(DROPS)) ? same(i) : null);
+    const found = wait ? kin(now, wait.el) : [], again = wait && found.length === wait.n && found[wait.i];
+    let ok = put(aim, 'before', go) || put(again, 'on', go) || put(kept, where, go);
+    if (ok && go && at === kept) caret(at, was, had);
+    ok = ok || (opener && (put(still(opener, find(opener)), 'on', go) || put(next(opener), 'on', go))) || put(next(was), 'on', go);
+    for (let box = was.parentNode; !ok && k >= 0; box = box.parentNode) {
+      const here = i => !box || box.contains(old[i]);
+      for (let i = k + 1; !ok && i < old.length && here(i); i++) ok = put(near(i), 'before', go);
+      for (let i = k - 1; !ok && i >= 0 && here(i); i--) ok = put(near(i), 'after', go);
+      if (!box) break;
+    }
+    if (!ok && go) ok = put(document.querySelector('.tabs .on'), 'on', go);
+    if (ok && go && wait && at === kept) lost = {...wait, at};
+    if (ok && go && !own && !twin && was.matches(DROPS)) {
+      const all = kin(old, was);
+      lost = {at, el: was, i: all.indexOf(was), n: all.length};
+    }
+    if (own) hit = ok ? still(was, at) : null;       // ответа ещё нет, а страницу уже собрали заново — ждёт его такая же кнопка
+    if (ok && go && (seen || !had)) follow();
+  }
+  // Tab с места, где щёлкнули. Откуда идти, браузер помнит по последнему, на чём был курсор, даже если того уже нет: им служит метка
+  // на один миг. У закрытой складки внутри ничего не нарисовано — метка снаружи
+  function from(back) {
+    const el = at.tagName === 'SUMMARY' && !at.parentNode.open ? at.parentNode : at, mark = document.createElement('span');
+    mark.tabIndex = -1;
+    el[side !== 'on' ? side : back ? 'before' : 'after'](mark);
+    mark.focus({preventScroll: true});
+    mark.remove();
+    at = null;
+  }
+  new MutationObserver(recs => { if (!over()) back(recs); })
+    .observe(document.documentElement, {childList: true, subtree: true, attributeFilter: ['hidden']});
+  function stand(el, from) {
+    const box = windowOf(el);
+    if (!!box !== !!win) under = box ? from : null;
+    win = box;
+    at = el;
+    on = true;
+    side = 'on';
+  }
+  document.addEventListener('focusin', e => {
+    if (over()) return;
+    stand(e.target, e.relatedTarget || at);
+    came = true;
+  }, true);
+  // Курсор уходит на другое место (relatedTarget). Он ещё в пути, а уход из поля уже собирает заново то, что под полем («Карта или
+  // босс»), и вместе с ним само место: оно помнится отсюда, и страница за ним пойдёт, как пошла бы сама.
+  // Курсор ушёл в никуда — щёлкнули мимо, поле отпустили: возвращать нечего. О снятом со страницы браузер сообщает тем же событием,
+  // пока элемент ещё на месте, — поэтому решается это мигом позже.
+  document.addEventListener('focusout', e => {
+    const el = e.target;
+    if (over()) return;
+    if (e.relatedTarget) { stand(e.relatedTarget, el); came = false; }
+    queueMicrotask(() => { if (at === el && on && el.isConnected && document.activeElement !== el) at = null; });
+  }, true);
+  // к окну вернулись, а страницу за это время собрали заново
+  window.addEventListener('focus', () => {
+    if (at && on && at.isConnected && document.activeElement === document.body && !over()) at.focus({preventScroll: true});
+  });
+  document.addEventListener('pointerdown', () => { keys = false; if (!on) at = null; }, true);
+  document.addEventListener('keydown', e => {
+    if (over() || !e.target.closest) return;
+    // клавишами работают, когда ими ходят, нажимают и печатают. Прокрутка, Esc, Alt+Tab после щелчка мышью — ещё нет
+    const typed = e.key !== 'Escape' && e.target.closest('input, select, textarea');
+    if (!['Alt', 'Control', 'Shift', 'Meta'].includes(e.key)) lost = null;
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && (typed || ['Tab', 'Enter', ' '].includes(e.key))) keys = true;
+    if (e.key === 'Tab' && at && !on && at.isConnected && document.activeElement === document.body) from(e.shiftKey);
+    // Enter держат — браузер жмёт кнопку снова и снова. Прежде второе нажатие уходило в пустоту, теперь курсор остаётся на ней:
+    // одно нажатие — один раз, иначе «×» удалял бы строку за строкой.
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ') && !typed && e.target.closest(PRESS + ', [tabindex="0"]')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+  return {
+    before: free => { Object.assign(note, {free, seen: note.seen || (!!at && at.isConnected && shown(at))}); },
+    sent: el => { if (at === el) { hit = at; hitAt = Date.now(); } },
+    aim: el => { note.aim = el.matches(PRESS) ? el : stops(el).find(x => x.matches(PRESS) && !x.matches(DROPS) && !x.disabled); },
+    get keys() { return keys; },
+  };
+})();
+// Выбор в списке с клавиатуры (KEYED). Список выбирают и клавишами: буквами начала названия (браузер ищет по списку, пока буквы
+// идут подряд — около секунды) и стрелками. Каждая буква и стрелка уже меняет значение и шлёт «change». Если сразу перерисовать
+// страницу, это уже новый список, и браузер забыл набранное: «Берег» превращалось в «Б», потом в «е»… А список-действие («Добавить
+// период: с какого шага…», «перенести на шаг…») выполнялся с первой подошедшей строкой. Поэтому выбор, сделанный клавишами, страница
+// принимает один раз и последним значением: когда клавиши стихли, по Enter или когда курсор ушёл из списка. Выбор мышью — сразу.
+//   KEYED.held — список, чей выбор ждёт; KEYED.release() — принять его сейчас; KEYED.onhold(дело) — выбор начал ждать;
+//   KEYED.busy(draw) — первой строкой перерисовки, которой выбор под рукой не сбить: ждёт — true, и draw придёт сама, когда его примут.
+const KEYED = (() => {
+  const PAUSE = 1100;
+  let last = 0, sel = null;            // когда и в каком списке последний раз нажимали клавишу
+  let held = null, timer = 0;          // список, чей выбор ждёт, пока клавиши стихнут
+  let replaying = false;               // выбор отдают обработчику страницы — не перехватывать его
+  let tell = () => {}, after = null;   // дело страницы, когда выбор начал ждать; перерисовка, которая ждёт его
+  function pressed(e) {
+    const el = e.target;
+    if (!el || el.tagName !== 'SELECT') return;
+    last = Date.now();
+    sel = el;
+    if (e.type === 'keydown' && e.key === 'Enter' && held === el) { e.preventDefault(); release(); }
+  }
+  function quiet() {
+    if (!held) return;
+    const left = PAUSE - (Date.now() - last);
+    if (document.activeElement === held && left > 0) { timer = setTimeout(quiet, left + 20); return; }
+    release();
+  }
+  // Выбор, ждущий в списке, — обработчику страницы, как если бы его сделали мышью.
+  function release() {
+    clearTimeout(timer);
+    timer = 0;
+    const el = held, draw = after;
+    held = after = null;
+    if (el && el.isConnected) {
+      replaying = true;
+      try { el.dispatchEvent(new Event('change', {bubbles: true})); } finally { replaying = false; }
+    }
+    if (draw) draw();
+  }
+  document.addEventListener('keydown', pressed, true);
+  document.addEventListener('keypress', pressed, true);       // буква: у неё своё событие, keydown бывает не всегда
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (replaying || !el || el.tagName !== 'SELECT' || el !== sel || Date.now() - last > PAUSE) return;
+    e.stopImmediatePropagation();
+    held = el;
+    clearTimeout(timer);
+    timer = setTimeout(quiet, PAUSE);
+    tell();
+  }, true);
+  document.addEventListener('focusout', e => { if (held && e.target === held) release(); }, true);
+  return {
+    get held() { return held; },
+    release,
+    onhold: go => { tell = go; },
+    busy: draw => { if (held) after = draw; return !!held; },
+  };
+})();
 const PICK = (() => {
   const kinds = new Map();
   let cur = null;          // открытое поле (st)
@@ -440,6 +772,11 @@ const PICK = (() => {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (spec.esc) spec.esc(el, cur); else el.blur();
+    } else if (k === 'Tab') {
+      // список с прокруткой браузер сам считает остановкой Tab, а он с уходом из поля закрывается — курсор пропадал, и дальше
+      // шёл только второй Tab. Спрятан до перехода — Tab идёт сразу к следующему полю
+      const list = listOf(el);
+      if (list) list.hidden = true;
     }
   });
   document.addEventListener('focusout', e => {

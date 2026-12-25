@@ -400,6 +400,7 @@ class Updater:
         self.last = None        # последняя проверка: {at, code, version}
         self.job = None         # «Обновить»: {state: load | run | fail, done, total, code}
         self.process = None     # запущенный установщик
+        self.closing = False    # программу вот-вот закроет обновление: «Редактор» уже не открывается (server.do_GET)
         self.changed = None     # что позвать, когда изменилось видимое (сервер — чтобы страница «Игра» узнала сразу)
         self.stamp = 0          # счёт перемен видимого: по нему страница «Игра» спрашивает /api/update заново
 
@@ -518,6 +519,7 @@ class Updater:
     def _fail(self, code, why):
         with self.lock:
             self.job = dict(self.job or {}, state='fail', code=code)
+            self.closing = False
         self.say('update: failed (%s)' % why)
         self._changed()
 
@@ -578,6 +580,7 @@ class Updater:
             if code == 'error':
                 traceback.print_exc()
             return self._fail(code, '%s: %s' % (type(e).__name__, e))
+        self.closing = True                 # до её выхода правок в «Редакторе» уже не прибавится
         try:
             free = self.free()
         except Exception:
@@ -588,6 +591,7 @@ class Updater:
             now = self.offer is not None and self.offer['sha256'] == offer['sha256']
             if not free or not now:
                 self.job = None             # отложено: «Обновить» снова на месте, скачанный установщик пригодится (_ready)
+                self.closing = False
         if not free or not now:
             self.say('update: put off, %s' % ('the program stays open' if not free else 'version %s is no longer offered' % offer['version']))
             return self._changed()

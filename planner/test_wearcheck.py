@@ -67,7 +67,8 @@ class TreeTest(unittest.TestCase):
         self.assertEqual(wearcheck.tree_state(LINES, GEO, events, VERSION)['unset'], ['g2', 'g3'])
 
     def test_what_is_not_counted_is_said(self):
-        self.assertEqual(wearcheck.tree_state(LINES, GEO, take('n1', 'j'))['notes'], ['самоцвет в гнезде дерева не учтён'])
+        # взятое гнездо самоцвета — не пропуск: вставленный самоцвет программа считает вместе с надетым (jewels.live), а пустое не даёт ничего
+        self.assertEqual(wearcheck.tree_state(LINES, GEO, take('n1', 'j'))['notes'], [])
         self.assertEqual(wearcheck.tree_state(LINES, GEO, take('n1', 'k1'))['notes'],
                          ['узел дерева не учтён: Attribute Requirements of Gems can be satisified by your highest Attribute'])
         got = wearcheck.tree_state(LINES, GEO, take('g2'))
@@ -110,8 +111,8 @@ class BoundsTest(unittest.TestCase):
         self.assertEqual({a: (x['value'], x['lo'], x['hi']) for a, x in b['attrs'].items()},
                          {'str': (34, 34, 34), 'dex': (7, 7, 7), 'int': (20, 20, 20)})
         # что не посчитано, сказано словами
-        b = wearcheck.bounds(tree(unset=['g3', 'g4'], notes=['самоцвет в гнезде дерева не учтён']), gear, {}, blind=['Кольцо 1', 'Пояс'])
-        self.assertEqual(b['notes'], ['самоцвет в гнезде дерева не учтён',
+        b = wearcheck.bounds(tree(unset=['g3', 'g4'], notes=['узел дерева не учтён: …']), gear, {}, blind=['Кольцо 1', 'Пояс'])
+        self.assertEqual(b['notes'], ['узел дерева не учтён: …',
                                       'узлов «Характеристика» вне плана без названного атрибута: 2 — не посчитаны',
                                       'надетое не запомнено и не посчитано: Кольцо 1, Пояс'])
 

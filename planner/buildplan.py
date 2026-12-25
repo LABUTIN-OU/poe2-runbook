@@ -63,6 +63,7 @@ import flaskplaces
 import gamedata
 import granted
 import herostats
+import i18n
 import itemstats
 import jewels
 import places
@@ -146,6 +147,17 @@ def kinds(cat, lang='ru'):
     place = lambda k: (len(k['needs']), [order.index(a['id']) for a in k['needs']], k['id'])   # noqa: E731
     cache[lang] = sorted(out, key=place)
     return cache[lang]
+
+
+def own_guard(cat, kind, recs):
+    """Защита самих баз recs — [id стата] в порядке kinds — для рода, которого kinds не называет: у его баз она у каждой своя.
+    «str_dex_int_armour» — это и «Великолепный лик (Grand Visage)» с тремя защитами, и «Одеяние (Garment)» без единой. None — у рода есть
+    своё название."""
+    known = kinds(cat) if kind else []
+    if not known or any(k['id'] == kind for k in known):
+        return None
+    table, have = cat['stats']['stats'], {p for b in recs for p in b.get('props') or ()}
+    return [k['stats'][0]['id'] for k in known if len(k['stats']) == 1 and table[k['stats'][0]['id']].get('prop') in have]
 
 
 def kind_label(cat, kind, lang='ru'):
@@ -272,9 +284,10 @@ def stat_parts(cat, sid, lang='ru'):
         out['layers'], out['layerKeys'] = lines(layer), keys(layer)
     if prop:
         out['prop'], out['local'] = prop, lines(s.get('local'))
-    for key, field in (('cap', 'cap'), ('void', 'void')):
-        if s.get(field):
-            out[key] = s[field]
+    if s.get('cap'):
+        out['cap'] = s['cap']
+    if s.get('void'):
+        out['void'] = [i18n.find_node_line(x) for x in s['void']]
     for key, on in (('half', s.get('scale') == 0.5), ('base', bool(s.get('base'))), ('penalty', bool(s.get('act_penalty')))):
         if on:
             out[key] = True
@@ -321,15 +334,12 @@ def versions(cat, plan, tree_lines, lang='ru'):
         for ph in (plan.get(key) or {}).get('phases') or []:
             rec = {'id': ph['id'], 'name': ph.get('name') or ph['id'], 'nodes': len(ph.get('nodes') or [])}
             if key == 'tree':
-                gone = herostats.version_voids(rules, ph, tree_lines)
-                rec['voids'] = [dict(why, id=sid, name=(names.get(sid) or (sid, sid))[0]) for sid, why in gone.items()]
+                # узел и его строка — словами игры языка страницы, а не как их записал план и не строкой данных GGG
+                gone = herostats.version_voids(rules, ph, tree_lines, node_ids=True)
+                rec['voids'] = [{'id': sid, 'name': (names.get(sid) or (sid, sid))[0], 'node': gamedata.node_name(cat, why['id'], why['node']),
+                                 'line': i18n.find_node_line(why['line'], why['id'])} for sid, why in gone.items()]
             out[key].append(rec)
     return out
-
-
-# Записи игры не для игроков — заготовки и пробные умения разработчиков: «[DNT] …», «[DNT-UNUSED] …» (пометка DNT —
-# «не переводить»: и на языке игрока у них то же английское имя), «Playtest …». В выдачу камней они не идут.
-RE_SERVICE_GEM = re.compile(r'\[|Playtest ')
 
 
 def gem_choices(cat, lang='ru'):
@@ -337,12 +347,12 @@ def gem_choices(cat, lang='ru'):
     запись — {name: «Русское (English)», а не переведённое игрой — «English» (gamedata.pair), level: уровень камня из данных}. У умения это стартовый уровень
     камня (ниже такое умение не сделать), у поддержки — ранг камня поддержки. Только камни, у которых
     в данных есть название на языке игрока: остальные (умения восхождения) называют рукой. Служебные записи
-    игры (RE_SERVICE_GEM) пропускаются."""
+    игры (gamedata.RE_SERVICE) пропускаются."""
     names = (((cat or {}).get('lang') or {}).get(lang) or {}).get('gems') or {}
     found = {'skills': {}, 'supports': {}}
     for g in ((cat or {}).get('gems') or {}).values():
         own = names.get(g.get('name'))
-        if not own or RE_SERVICE_GEM.match(g['name']):
+        if not own or gamedata.RE_SERVICE.match(g['name']):
             continue
         part = found['supports' if g.get('type') == 'support' else 'skills']
         title, lv = gamedata.pair(own, g['name']), g.get('level') or 0
@@ -433,9 +443,10 @@ def class_uniques(cat, lang='ru', shown=None):
 
 def class_bases(cat, lang='ru', shown=None):
     """Базы вещей из данных игры по классам предметов — названия для вещей слота: {класс: [{name: «Русское
-    (English)», gear: описание базы («Sceptre», «Helmet int_armour»), level: с какого уровня зоны падает,
-    icon: рисунок, when: когда срабатывает, — только у оберега, made: вариант, который делают из базы, — только у
-    таких, gone: базы в игре не получить (basepick.real) — только у таких: в плане страница её узнаёт, но не предлагает,
+    (English)», gear: описание базы («Sceptre», «Helmet int_armour»), guard: защита базы, чей род названия не имеет (own_guard) — только
+    у таких, level: с какого уровня зоны падает (made — та, из
+    которой его куют), icon: рисунок, when: когда срабатывает, — только у оберега, made: вариант, который делают из базы, —
+    только у таких, of: название той базы — где по названию кованой её не узнать, gone: базы в игре не получить (basepick.real) — только у таких: в плане страница её узнаёт, но не предлагает,
     also: другие имена базы в игре (basepick.names) — только где они есть: поиск находит её и по ним}]}; внутри
     класса — по уровню и названию. Название страница пишет в план: оно на языке плана (lang); строку оберега она только
     показывает: та — на языке страницы (shown; не назван — на языке названий), и другие имена — на обоих."""
@@ -454,16 +465,24 @@ def class_bases(cat, lang='ru', shown=None):
             continue
         seen.add((b['class'], title))
         # так зовут несколько баз класса — строка о той, что падает
-        b = basepick.falling([x for _i, x in basepick.rows(cat, b['name']) if x.get('class') == b['class']
-                              and 'demigods' not in (x.get('tags') or ())])[0]
+        same = basepick.falling([x for _i, x in basepick.rows(cat, b['name']) if x.get('class') == b['class']
+                                 and 'demigods' not in (x.get('tags') or ())])
+        b = same[0]
         kinds_ = gamedata.ARMOUR_KINDS & set(b.get('tags') or ())
-        gear = '%s %s' % (b['class'], next(iter(kinds_))) if len(kinds_) == 1 else b['class']
-        row = {'name': title, 'gear': gear, 'level': b.get('level') or 1, 'icon': b.get('icon')}
+        kind = next(iter(kinds_)) if len(kinds_) == 1 else None
+        gear = '%s %s' % (b['class'], kind) if kind else b['class']
+        own = basepick.plain(cat, b)
+        row = {'name': title, 'gear': gear, 'level': own.get('level') or 1, 'icon': b.get('icon')}
+        guard = own_guard(cat, kind, same)
+        if guard is not None:
+            row['guard'] = guard
         when = flaskplaces.when_text(cat, b, shown)
         if when:
             row['when'] = when      # оберег: когда срабатывает — строка его неявного свойства (карточка цели: «Из игры»)
         if basepick.made(b):
             row['made'] = True      # вариант, который делают из базы, а не находят (gamedata.named_bases)
+            if own is not b and not b['name'].endswith(' ' + own['name']):
+                row['of'] = gamedata.pair(names.get(own['name']) or own['name'], own['name'])
         if not basepick.real(b):
             row['gone'] = True
         also = list(dict.fromkeys(x for lg in (lang, shown) for x in basepick.names(cat['lang'].get(lg) or {}, b['name'])[1:]))
@@ -547,6 +566,15 @@ def coin_cells(cat, plan):
             'at': steps[at]['id'] if at is not None and at < len(steps) else None}
 
 
+def named_items(cat, goals, slots):
+    """Что программа понимает под названиями предметов плана (gamedata.item_reading): [[место, название, чтение]]. Страница сама
+    названий не разбирает; о названии, которого здесь нет, — его вписывают сейчас — она спрашивает (POST /api/named)."""
+    takes = {s['id']: gamedata.slot_classes(s) for s in slots}
+    seen = dict.fromkeys((g['slot'], g['title'].strip()) for g in goals
+                         if g.get('slot') in takes and not g.get('part') and isinstance(g.get('title'), str))
+    return [[sid, title, gamedata.item_reading(cat, title, takes[sid])] for sid, title in seen if title]
+
+
 def describe_goals(cat, plan, build, route=None, lang='ru'):
     """Цели билда для страницы и из чего их выбирать. build и route — файлы билда и маршрута как есть:
     цели отдаются такими, какими записаны (ступени уровня камня, которые программа достраивает сама,
@@ -561,24 +589,26 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
         # вторая рука по правилам рук: где основная рука берёт то, с чем её период не надеть, он кончается (free_hand)
         # места, что есть не у всякого плана (places.OPTIONAL: «Монеты» — с узлом «Клинок Просперо» или целями-монетами)
         extra = tuple(pid for pid, want in places.OPTIONAL.items() if want(dict(plan, goals=mine), cat))
-        slots = places.free_hand(cat, plan, places.derive(cat, mine, plan.get('steps'), extra))
+        slots = places.free_hand(cat, plan, places.derive(cat, mine, plan.get('steps'), extra, places.exceptions(cat, plan)))
     table = ((cat or {}).get('stats') or {}).get('stats') or {}
     return {
         'goals': mine,
         'slots': slots,
+        'hands': places.hand_takes(cat, plan),
         'classes': item_classes(cat, lang),
         'classBases': class_bases(cat, shown=lang),
         # уникальные предметы по классам: в списке названий слота — своей группой (что дают — умения)
         'classUniques': class_uniques(cat, shown=lang),
         # группы баз из данных игры: любая база класса и любая база класса одного рода — {класс: [{name, spec, n}]}
         'classGroups': gamedata.base_groups(cat)['rows'],
+        'named': named_items(cat, mine, slots),
         # места флаконов и оберегов (flaskplaces): у оберегов — откуда ячейки по плану (строка «Ячейки» карточки)
         'flaskPlaces': list(flaskplaces.IDS), 'charmCells': flaskplaces.charm_sources(cat, plan),
         # монеты Просперо (coins): суффиксы для выбора цели (имя игры, строки свойства на языке страницы, с какого уровня
         # предмета бывает) и откуда у плана ячейки (строка «Ячейки» карточки: узел, сколько, с какого шага)
         'coinOptions': coin_options(cat, lang), 'coinCells': coin_cells(cat, plan),
-        # английское слово класса там, где id игры — не слово («UtilityFlask» — «Charm»)
-        'classEn': dict(flaskplaces.GROUP_EN),
+        # английское слово класса там, где id игры — не слово («UtilityFlask» — «Charm», «CrestShield» — «Crest Shield»)
+        'classEn': gamedata.class_codes(cat),
         'gems': gem_choices(cat),
         # справка игры об умениях: с какого уровня камня умение делают и какие базы дают его сами
         'gemFacts': gem_facts(cat),
@@ -631,6 +661,7 @@ def describe(cat, plan, tree_lines, lang='ru', build=None, route=None, geo=None,
         elif rec['stats'] is not None:
             rec['stats'] = [buildstage.entry(s)['id'] for s in rec['stats']]
         stages.append(rec)
+    loose = jewels.loose(cat)
     return {
         'title': plan.get('title') or '',
         'steps': steps,
@@ -649,6 +680,8 @@ def describe(cat, plan, tree_lines, lang='ru', build=None, route=None, geo=None,
         'trees': versions(cat, plan, tree_lines, lang),
         # восхождение: очков за одно восхождение (правило игры) — по ним редактор говорит, какие узлы на каком
         'ascPoints': ascendancy.points_each(cat),
+        # самоцвет, с которым узлы дерева берут без пути (правило игры): его радиус и название — карте дерева
+        'loose': {'r': loose['radius'], 'by': gamedata.unique_title(cat, loose['unique'])} if loose else None,
         'stages': stages,
         **(describe_goals(cat, plan, build, route, lang) if isinstance(build, dict) else {}),
         **(describe_whole(cat, build, geo, lang) if isinstance(build, dict) else {}),
@@ -719,7 +752,8 @@ def check(payload, plan, cat, build=None, route=None, verify=None, geo=None):
             else:
                 out['title'] = title
         if 'hero' in payload:
-            out['hero'] = check_hero(payload['hero'], geo, problems)
+            words = (((cat or {}).get('lang') or {}).get(i18n.SOURCE) or {}).get('heroClasses')
+            out['hero'] = check_hero(payload['hero'], geo, problems, words)
         if 'statDefs' in payload:
             out['statDefs'], found = gamedata.stat_defs(base_of(cat), payload['statDefs'])
             problems.extend(found)
@@ -752,10 +786,12 @@ def base_of(cat):
     return out
 
 
-def check_hero(raw, geo, problems):
+def check_hero(raw, geo, problems, names=None):
     """Проверяет героя билда и возвращает запись для файла: {class?, ascendancy?} — имена из данных дерева
     GGG. Класс — один из тех, за которые в игре можно играть; вознесение — одно из вознесений этого класса;
-    вознесения у билда может не быть (билд без вознесения или до него), класса — тоже (ещё не назван)."""
+    вознесения у билда может не быть (билд без вознесения или до него), класса — тоже (ещё не назван). names — названия классов и
+    вознесений ({имя из данных: название}), как у проверки билда (buildcheck.hero_findings): отказ говорит ими."""
+    own = lambda x: (names or {}).get(x) or x   # noqa: E731
     classes = (geo or {}).get('classes') or {}
     if not isinstance(raw, dict) or set(raw) - {'class', 'ascendancy'}:
         problems.append(tr('герой: у героя есть класс (class) и восхождение (ascendancy)'))
@@ -777,7 +813,7 @@ def check_hero(raw, geo, problems):
         if not cls:
             problems.append(tr('герой: восхождение названо, а класс — нет'))
         elif asc not in [a['name'] for a in classes[cls].get('ascendancies') or []]:
-            problems.append(tr('герой: у класса «%s» нет восхождения «%s»') % (cls, asc))
+            problems.append(tr('герой: у класса «%s» нет восхождения «%s»') % (own(cls), own(asc)))
         else:
             out['ascendancy'] = asc
     return out
@@ -855,7 +891,8 @@ def check_slots(raw, build, cat, problems, goals=None, steps=None):
             continue
         ids.add(sid)
         was, rec = old.get(sid) or {}, {}
-        where = tr('слот «%s»') % ((s['name'].strip() if isinstance(s.get('name'), str) else '') or sid)
+        # название стёрли — слот зовётся прежним: кода слота автор не видел
+        where = tr('слот «%s»') % ((s['name'].strip() if isinstance(s.get('name'), str) else '') or was.get('name') or tr('без названия'))
         for key, val in s.items():
             if key == 'id' or (key in was and was[key] == val):
                 rec[key] = val
@@ -885,7 +922,7 @@ def check_slots(raw, build, cat, problems, goals=None, steps=None):
             else:
                 problems.append(tr('%s: поле «%s» со страницы не правится') % (where, key))
         if not rec.get('name'):
-            problems.append(tr('слот «%s»: нужно название') % sid)
+            problems.append(tr('%s: нужно название') % where)
         if 'classes' not in rec and 'wear' not in rec and not was:
             problems.append(tr('%s: нужен хотя бы один период — что в слоте носят') % where)
         # что носят в слоте: класс — один из классов слота, род — из тех, что у баз класса бывают
@@ -931,6 +968,21 @@ def check_slots(raw, build, cat, problems, goals=None, steps=None):
     return out
 
 
+def _nameless(g, was, goals, slots):
+    """Как назвать в отказе цель без названия: стёртое — прежним, а новую — тем, что это и где стоит. Код цели (skill-new) автор нигде
+    не видел. goals — присланные цели; slots — {id места: название}."""
+    if was.get('title'):
+        return tr('цель «%s»') % was['title']
+    if g.get('kind') == 'skill':
+        return tr('новое умение')
+    top = next((x.get('title') for x in goals if isinstance(x, dict) and x.get('id') == g.get('for')), None) if g.get('for') else None
+    if isinstance(top, str) and top.strip():
+        return tr('новый камень поддержки у «%s»') % top
+    if g.get('slot') in slots and not g.get('part'):
+        return tr('новый предмет в слоте «%s»') % slots[g['slot']]
+    return tr('новая цель')
+
+
 def check_goals(raw, build, plan, cat, problems, taken=()):
     """Проверяет присланные цели билда и возвращает записи для файла (при замечаниях — что успело
     набраться). Поле, которое у прежней записи цели было таким же, проходит как есть: страница правит
@@ -943,7 +995,7 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
     taken = set(taken)
     steps = {s['id'] for s in plan.get('steps') or []}
     # цель слота стоит в месте игры (places); в файле прежнего вида — в слоте, который записал автор
-    slots = places.ids_of(build)
+    slots = places.named_ids(build)
     table = ((cat or {}).get('stats') or {}).get('stats') or {}
     out, ids = [], set()
     for g in raw:
@@ -957,6 +1009,7 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
         ids.add(gid)
         was, rec = old.get(gid) or {}, {}
         name = g.get('title').strip() if isinstance(g.get('title'), str) else ''
+        said = name or was.get('title') or tr('без названия')
         for key, val in g.items():
             if key == 'id' or (key in was and was[key] == val):
                 rec[key] = val
@@ -965,19 +1018,19 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
                     continue
                 text = val.strip() if isinstance(val, str) else None
                 if text is None or len(text) > GOAL_TEXT[key]:
-                    problems.append(tr('цель «%s»: поле %s — текст не длиннее %d знаков') % (name or gid, key, GOAL_TEXT[key]))
+                    problems.append(tr('цель «%s»: поле %s — текст не длиннее %d знаков') % (said, key, GOAL_TEXT[key]))
                 elif text:
                     rec[key] = text
             elif key in GOAL_STEPS:
                 if val in (None, ''):
                     continue
                 if val not in steps:
-                    problems.append(tr('цель «%s»: шага «%s» в маршруте нет') % (name or gid, val))
+                    problems.append(tr('цель «%s»: шага «%s» в маршруте нет') % (said, val))
                 else:
                     rec[key] = val
             elif key in GOAL_FLAGS:
                 if val not in (True, False, None):
-                    problems.append(tr('цель «%s»: пометка %s — да или нет') % (name or gid, key))
+                    problems.append(tr('цель «%s»: пометка %s — да или нет') % (said, key))
                 elif val:
                     rec[key] = True
             elif key in GOAL_INTS:
@@ -985,41 +1038,41 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
                 if val in (None, ''):
                     continue
                 if not core.is_int(val) or not lo <= val <= hi:
-                    problems.append(tr('цель «%s»: поле %s — целое от %d до %d') % (name or gid, key, lo, hi))
+                    problems.append(tr('цель «%s»: поле %s — целое от %d до %d') % (said, key, lo, hi))
                 else:
                     rec[key] = val
             elif key == 'min':
                 if isinstance(val, bool) or not isinstance(val, (int, float)) or val < 0:
-                    problems.append(tr('цель «%s»: «от» — число, меньше которого стата быть не должно') % (name or gid))
+                    problems.append(tr('цель «%s»: «от» — число, меньше которого стата быть не должно') % said)
                 else:
                     rec[key] = val
             elif key == 'stat':
                 if val not in table:
-                    problems.append(tr('цель «%s»: стата «%s» нет в данных игры') % (name or gid, val))
+                    problems.append(tr('цель «%s»: стата «%s» нет в данных игры') % (said, val))
                 else:
                     rec[key] = val
             elif key == 'slot':
                 if val not in slots:
-                    problems.append(tr('цель «%s»: слота «%s» в билде нет') % (name or gid, val))
+                    problems.append(tr('цель «%s»: слота «%s» в билде нет') % (said, val))
                 else:
                     rec[key] = val
             elif key == 'kind':
                 if val not in GOAL_KINDS:
-                    problems.append(tr('цель «%s»: такого вида цели у билда нет') % (name or gid))
+                    problems.append(tr('цель «%s»: такого вида цели у билда нет') % said)
                 else:
                     rec[key] = val
             elif key == 'rarity':
                 if val in (None, ''):
                     continue
                 if val not in core.ITEM_RARITIES:
-                    problems.append(tr('цель «%s»: редкость — Normal, Magic или Rare') % (name or gid))
+                    problems.append(tr('цель «%s»: редкость — Normal, Magic или Rare') % said)
                 else:
                     rec[key] = val
             elif key == 'icon':
                 if val in (None, ''):
                     continue
                 if not (isinstance(val, str) and core.RE_ICON_NAME.fullmatch(val)):
-                    problems.append(tr('цель «%s»: рисунок назван не так') % (name or gid))
+                    problems.append(tr('цель «%s»: рисунок назван не так') % said)
                 else:
                     rec[key] = val
             elif key == 'fam':
@@ -1028,7 +1081,7 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
                 if val in (None, ''):
                     continue
                 if not coins.goal_family(cat, val):
-                    problems.append(tr('цель «%s»: монеты с таким названием в данных игры нет — выберите её из списка') % (name or gid))
+                    problems.append(tr('цель «%s»: монеты с таким названием в данных игры нет — выберите её из списка') % said)
                 else:
                     rec[key] = val
             elif key in GOAL_REFS:
@@ -1038,16 +1091,16 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
             elif key in GOAL_GONE and val in (None, ''):
                 continue
             else:
-                problems.append(tr('цель «%s»: поле «%s» со страницы не правится') % (name or gid, key))
+                problems.append(tr('цель «%s»: поле «%s» со страницы не правится') % (said, key))
         if not rec.get('title'):
-            problems.append(tr('цель «%s»: нужно название') % gid)
+            problems.append(tr('%s: нужно название') % _nameless(g, was, raw, slots))
         out.append(rec)
     by_id = {g['id']: g for g in out}
     for g in out:
-        name = g.get('title') or g['id']
+        name = g.get('title') or tr('без названия')
         for key in GOAL_REFS:
             if g.get(key) and g[key] not in by_id and g[key] not in taken:
-                problems.append(tr('цель «%s»: нет цели «%s» (%s)') % (name, g[key], key))
+                problems.append(tr('цель «%s»: нет цели «%s» (%s)') % (name, (old.get(g[key]) or {}).get('title') or g[key], key))
         if g.get('kind') in ('support', 'gem') and (by_id.get(g.get('for')) or {}).get('kind') != 'skill':
             problems.append(tr('цель «%s»: камень поддержки и уровень камня живут при умении') % name)
         if g.get('kind') == 'gem' and g.get('part') == 'level' and g['id'] not in old:
@@ -1068,7 +1121,7 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
     for g in out:
         if g.get('slot') in wears and (g.get('use') or None) not in wears[g['slot']]:
             problems.append(tr('цель «%s»: у слота нет периода %s') % (
-                g.get('title') or g['id'], tr('с шага «%s»') % step_name.get(g['use'], g['use']) if g.get('use') else tr('с самого начала')))
+                g.get('title') or tr('без названия'), tr('с шага «%s»') % step_name.get(g['use'], g['use']) if g.get('use') else tr('с самого начала')))
     return out
 
 
@@ -1142,7 +1195,8 @@ def _stages(raw, plan, cat, problems, slot_ids):
             problems.append(tr('этап «%s» прислан дважды') % sid)
             continue
         if not name or len(name) > MAX_NAME:
-            problems.append(tr('этап «%s»: нужно название не длиннее %d знаков') % (sid, MAX_NAME))
+            where = tr('этап «%s»') % (name or (old.get(sid) or {}).get('name') or tr('без названия'))
+            problems.append(tr('%s: нужно название не длиннее %d знаков') % (where, MAX_NAME))
             continue
         if start is not None and start not in order:
             problems.append(tr('этап «%s»: шага «%s» в маршруте нет') % (name, start))
@@ -1263,32 +1317,36 @@ def splice(text, key, items):
     return out
 
 
+def _value_at(text, key):
+    """Где в тексте файла лежит значение раздела верхнего уровня key: (начало, конец) — как бы его ни записали, в одну строку или в
+    несколько. None — такого раздела нет. text — верный JSON, наверху — объект."""
+    skip, read = re.compile(r'[\s,:]*').match, json.JSONDecoder().raw_decode
+    at, found = skip(text, text.index('{') + 1).end(), None
+    while text[at] != '}':
+        name, at = read(text, at)
+        start = skip(text, at).end()
+        _value, end = read(text, start)
+        if name == key:
+            found = (start, end)            # раздел записан дважды — действует последний, как у json.loads
+        at = skip(text, end).end()
+    return found
+
+
 def splice_value(text, key, value):
-    """Текст файла билда с новым значением раздела в одну строку (название билда, герой): «  "hero": {…},».
+    """Текст файла билда с новым значением раздела (название билда, герой) — одной строкой, в сколько бы строк ни было записано прежнее.
     Раздела ещё нет — он встаёт перед слотами. Всё остальное остаётся как было — иначе ValueError."""
-    eol = '\r\n' if '\r\n' in text else '\n'
-    lines = text.split(eol)
-    head = '  %s: ' % _dumps(key)
-    at = [i for i, ln in enumerate(lines) if ln.startswith(head)]
     before = json.loads(text)
-    if len(at) > 1 or (not at and key in before) or (at and key not in before):
-        raise ValueError(tr('раздел «%s» записан непривычно — править его со страницы нельзя') % key)
-    new = head + _dumps(value)
-    if at:
-        # раздел должен умещаться в своей строке: иначе это не тот раздел, что пишет страница
-        try:
-            whole = json.loads('{' + lines[at[0]].strip().rstrip(',') + '}')
-        except ValueError:
-            whole = None
-        if whole != {key: before[key]}:
-            raise ValueError(tr('раздел «%s» записан не в одну строку — править его со страницы нельзя') % key)
-        lines[at[0]] = new + (',' if lines[at[0]].rstrip().endswith(',') else '')
+    spot = _value_at(text, key)
+    if spot:
+        out = text if before[key] == value else text[:spot[0]] + _dumps(value) + text[spot[1]:]
     else:
+        eol = '\r\n' if '\r\n' in text else '\n'
+        lines = text.split(eol)
         slots = [i for i, ln in enumerate(lines) if ln.startswith('  "slots": [')]
         if len(slots) != 1:
             raise ValueError(tr('файл билда записан непривычно — добавить в него раздел «%s» нельзя') % key)
-        lines.insert(slots[0], new + ',')
-    out = eol.join(lines)
+        lines.insert(slots[0], '  %s: %s,' % (_dumps(key), _dumps(value)))
+        out = eol.join(lines)
     after = json.loads(out)
     rest = lambda d: {k: v for k, v in d.items() if k != key}   # noqa: E731
     order = list(before) == list(after) if key in before else [k for k in after if k != key] == list(before)

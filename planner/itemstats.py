@@ -30,6 +30,7 @@ RE_LIST = re.compile(r'[,，、]')           # «Уровень 36, 54 Сила�
 SOURCES = {'explicit': None, 'implicit': 'implicit', 'rune': 'rune', 'enchant': 'enchant', 'unique': 'unique'}
 FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')      # классы игры флакона жизни, маны и оберега
 RE_LEVEL = re.compile(r'gem_level_\+$')     # свойство игры «+# к уровню всех … умений» (spell_skill_gem_level_+)
+BLANK = '\u3164'                            # невидимый знак, с которого португальский клиент начинает «+53% de dano» — «больше»
 SHARED_MAX = 4096                           # паспортов «долей» в памяти shared, не больше
 
 
@@ -161,6 +162,42 @@ def line_index(cat, lang):
     return cache[lang]
 
 
+def _item_recs(cat):
+    """Записи каталога со строками предметов (lines, у многих и fmt — вид числа): семейства свойств, страницы весов крафта и
+    самоцветов (сущности, очернённое, ремесленное), вставки, неявные."""
+    yield from (cat.get('mods') or {}).values()
+    for page in [*((cat.get('craft') or {}).get('pages') or {}).values(), cat.get('jewels') or {}]:
+        for part in page.values():
+            yield from (rec for rec in part if isinstance(rec, dict)) if isinstance(part, list) else ()
+    for a in (cat.get('augments') or {}).values():
+        yield from (a.get('on') or {}).values()
+    yield from (cat.get('implicits') or {}).values()
+
+
+def item_lines(cat):
+    """Строки игры (ключи каталога), что бывают на предметах. «+30 к духу» клиент пишет и у предмета, и у узла дерева, а
+    по-английски это разные строки. Раз на каталог."""
+    if cat.get('_item_lines') is None:
+        cat['_item_lines'] = {key for rec in _item_recs(cat) for key in rec.get('lines') or ()}
+    return cat['_item_lines']
+
+
+def lines_here(cat, item):
+    """Строки игры (ключи каталога), какие бывают у предмета item: собственные свойства его базы, вставки в его гнёзда, свойства, что
+    выпадают на такой базе. Раз на базу."""
+    import basepick
+    import gamedata
+    base, cls, tags = basepick.of_item(cat, item) or {}, item.get('cls_id'), tuple(item.get('tags') or ())
+    memo, at = cat.setdefault('_lines_here', {}), (base.get('name'), cls, tags)
+    if at not in memo:
+        recs = [(cat.get('implicits') or {}).get(mid) or {} for mid in base.get('implicits') or ()]
+        recs += [body for a in (cat.get('augments') or {}).values() for category, body in (a.get('on') or {}).items()
+                 if gamedata.augment_fits(category, cls, tags, a.get('on'))]
+        recs += [fam for fam in (cat.get('mods') or {}).values() if any(gamedata.fits(m, tags) for m in fam.get('mods') or ())]
+        memo[at] = frozenset(key for rec in recs for key in rec.get('lines') or ())
+    return memo[at]
+
+
 def stat_index(cat):
     """Свойство игры -> [(стат героя, 'ids' или 'local')]."""
     cache = cat.get('_stat_index')
@@ -174,12 +211,14 @@ def stat_index(cat):
     return cache
 
 
-LAYERS = ('inc', 'more', 'capUp')      # слои стата героя в таблице статов (heromodel.py), кроме from
+LAYERS = ('inc', 'more', 'capUp')      # слои стата героя в таблице статов (heromodel.py) — списки свойств игры
+# слои с ключом: from и fromMore — класс надетого предмета, convert — в какой стат, byItem — само свойство игры
+KEYED = ('from', 'fromMore', 'convert', 'byItem')
 
 
 def stat_feeds(cat):
     """ОДНО знание «стат считает строку»: стат -> свойства игры, которыми он берёт число с вещи, — числом (ids таблицы
-    статов, свои статы плана тоже) или слоем модели героя (inc, more, capUp, from любого класса, convert — layer_index).
+    статов, свои статы плана тоже) или слоем модели героя (inc, more, capUp, слои KEYED — layer_index).
     Тем же знанием паспорт вещи раскладывает её строки по статам (passport: stat_index, layer_index). Строки, меняющие
     саму вещь (local), — внутри её числа, не здесь. Считается раз на каталог (gamedata.with_stats собирает заново)."""
     cache = cat.get('_stat_feeds')
@@ -196,10 +235,19 @@ def stat_feeds(cat):
     return cache
 
 
+def game_ids(st):
+    """Свойства игры, через которые строка даёт стат st (запись таблицы статов): ids, local и слои модели героя — списки, списки
+    по ключу (from, convert) и слои, где свойство — ключ своего правила (fromMore, byItem)."""
+    out = {i for v in (st or {}).values() for x in (v.values() if isinstance(v, dict) else [v]) if isinstance(x, list)
+           for i in x if isinstance(i, str)}
+    return out.union((st or {}).get('byItem') or (), *((st or {}).get('fromMore') or {}).values())
+
+
 def layer_index(cat):
-    """Свойство игры -> [(стат героя, слой, класс предмета или стат или None)]: слои модели героя — inc («увеличение»
-    стата героя), more, capUp (прибавка к порогу), from (увеличение защиты одного надетого предмета: класс — какого) и
-    convert (доля стата, которую игра превращает в другой: третье — в какой стат)."""
+    """Свойство игры -> [(стат героя, слой, ключ слоя или None)]: слои модели героя — inc («увеличение» стата героя), more,
+    capUp (прибавка к порогу), from (увеличение защиты одного надетого предмета: ключ — его класс), fromMore («больше» одного
+    надетого предмета: класс), convert (доля стата, которую игра превращает в другой: ключ — в какой стат) и byItem
+    (прибавка к стату от числа на надетом предмете: ключ — само свойство, его правило — в таблице статов)."""
     cache = cat.get('_layer_index')
     if cache is None:
         cache = {}
@@ -207,12 +255,12 @@ def layer_index(cat):
             for layer in LAYERS:
                 for i in s.get(layer) or []:
                     cache.setdefault(i, []).append((sid, layer, None))
-            for cls, ids in (s.get('from') or {}).items():
-                for i in ids:
-                    cache.setdefault(i, []).append((sid, 'from', cls))
-            for to, ids in (s.get('convert') or {}).items():
-                for i in ids:
-                    cache.setdefault(i, []).append((sid, 'convert', to))
+            for layer in ('from', 'fromMore', 'convert'):
+                for key, ids in (s.get(layer) or {}).items():
+                    for i in ids:
+                        cache.setdefault(i, []).append((sid, layer, key))
+            for i in s.get('byItem') or ():
+                cache.setdefault(i, []).append((sid, 'byItem', i))
         cat['_layer_index'] = cache
     return cache
 
@@ -342,7 +390,8 @@ def passport(cat, item):
     runes = 0
     local = {}       # стат -> строки, которые меняют саму вещь: проценты и числа, отдельно — от вставок
     # Строки слоёв модели героя (heromodel.py): «#% увеличение максимума ЭЩ» на амулете — не число, а процент ко всему
-    # ЭЩ героя; «… с надетого щита» — процент к защите щита. [{stat, layer, cls, v, src, text}]
+    # ЭЩ героя; «… с надетого щита» — процент к защите щита; «+1 к здоровью за каждые 8 брони на надетом шлеме» — от числа
+    # шлема. [{stat, layer, cls — ключ слоя (layer_index), v, src, text}]
     layered = []
 
     def put(sid, value, src, text, key=None):
@@ -378,9 +427,9 @@ def passport(cat, item):
                 hit = True
                 if v is not None:
                     x = {'stat': sid, 'layer': layer, 'cls': cls, 'v': _number(v), 'src': src, 'text': text}
-                    if layer == 'more':
+                    if layer in ('more', 'fromMore'):
                         x['gid'] = stat_id          # «больше» одного свойства игры складываются, разных — перемножаются
-                        if (table.get(sid) or {}).get('above'):
+                        if layer == 'more' and (table.get(sid) or {}).get('above'):
                             x['key'] = key          # строка игры — для подсказки паспорта (view)
                     layered.append(x)
             for sid, field in by_id.get(stat_id, ()):
@@ -689,13 +738,13 @@ def rune_parts(cat, item):
     return parts[:sockets] if sockets else parts
 
 
-def _line_signs(cat):
-    """Ключ строки свойства -> пишет ли игра её число со знаком «+» (fmt семейства: «+#», «+#%»). Раз на каталог."""
+def line_signs(cat):
+    """Ключ строки предмета -> пишет ли игра её число со знаком «+» (fmt записи: «+#», «+#%»). Раз на каталог."""
     got = cat.get('_line_signs')
     if got is None:
         got = {}
-        for fam in (cat.get('mods') or {}).values():
-            for key, fmt in zip(fam.get('lines') or (), fam.get('fmt') or ()):
+        for rec in _item_recs(cat):
+            for key, fmt in zip(rec.get('lines') or (), rec.get('fmt') or ()):
                 got.setdefault(key, str(fmt).startswith('+'))
         cat['_line_signs'] = got
     return got
@@ -703,8 +752,8 @@ def _line_signs(cat):
 
 def game_phrase(cat, key, lang, below=False, nums=None, own=False):
     """Фраза, которой игра пишет строку key на языке lang: (фраза с «#» на местах чисел, эти места по свойствам ключа — places,
-    минус сказан словами?) — своя строка языка у любого ключа свойства (gamedata.prop_keys), нет — английская (own — только
-    своя), нет и её — None. below — число отрицательное: фраза «меньше» (less слоя); у строки её нет — обычная, и минус пишет
+    стоит ли в ней число с обратным знаком) — своя строка языка у любого ключа свойства (gamedata.prop_keys), нет — английская
+    (own — только своя), нет и её — None. below — число отрицательное: фраза «меньше» (less слоя); у строки её нет — обычная, и минус пишет
     само число.
 
     nums — числа свойств ключа (число, (от, до) или None — не знаем): фраза — та, что говорит именно их. Написаний у строки
@@ -720,7 +769,8 @@ def game_phrase(cat, key, lang, below=False, nums=None, own=False):
         every, less = pack['stats'][mine], (pack.get('less') or {}).get(mine) or []
 
         def rank(text):
-            """Порядок фраз: без чужого числа словами, со своим знаком, без неназванного числа, та, что программа узнаёт на
+            """Порядок фраз: без чужого числа словами, со своим знаком (своё число словами — уже с ним: «Не наносит физический
+            урон» — это −100), без неназванного числа, та, что программа узнаёт на
             копии вещи (в stats; одно лишь less — написание прежних данных), со своим числом словами."""
             wrong = unsaid = worded = 0
             spots = places(cat, code, mine, text)
@@ -734,9 +784,15 @@ def game_phrase(cat, key, lang, below=False, nums=None, own=False):
                     worded += 1             # «дополнительный снаряд» — единица (places такую фразу не записывает)
                 elif spot is None or spot >= text.count('#'):
                     unsaid += 1
-            return wrong, (text in less) != below, unsaid, text not in every, -worded
+            return wrong, (text in less) != below and not worded, unsaid, text not in every, -worded
         text = min(less + every if below else every, key=rank)
-        return text, places(cat, code, mine, text), below and text in less
+        turned = text in less
+        if turned and not below:
+            # число больше нуля переворачивает лишь строка, у которой иной фразы нет («-1 ко всем характеристикам за уровень»). Судит
+            # английская: на другом языке и «больше», и «меньше» бывают одной фразой
+            english = (cat.get('lang') or {}).get('en') or {}
+            turned = set((english.get('stats') or {}).get(mine) or every) <= set((english.get('less') or {}).get(mine) or less)
+        return text, places(cat, code, mine, text), turned
     return None
 
 
@@ -747,9 +803,9 @@ def write_line(cat, key, nums, lang, say=None, own=False):
     прочитанная обратно (read_line), она даёт те же числа с тем же знаком; у диапазона число — ближнее к нулю.
 
     Минус — словами игры («25% уменьшение …»), а нет у строки таких слов — у самого числа («-20% к сопротивлению …»); «+» —
-    там, где его пишет игра (_line_signs). say(от, до) — как писать число (иначе «20» и «20–30»); у минуса словами — уже без
-    знака. own — только на языке lang (вещь скопирована на нём), иначе, если на нём строки нет, — по-английски. Строки нет
-    или на её «#» числа не хватает — None."""
+    там, где его пишет игра (line_signs, BLANK). say(n, от, до) — как писать число n-го свойства ключа (иначе «20» и «20–30»);
+    у минуса словами — уже без знака. own — только на языке lang (вещь скопирована на нём), иначе, если на нём строки нет, —
+    по-английски. Строки нет или на её «#» числа не хватает — None."""
     import gamedata
     spans = [x if x is None else gamedata.said_span(cat, gid, *(x if isinstance(x, (list, tuple)) else (x, x)))
              for gid, x in zip(key.split(), nums)]
@@ -764,14 +820,15 @@ def write_line(cat, key, nums, lang, say=None, own=False):
     for n, piece in enumerate(rest):
         if n not in at:
             return None
-        lo, hi = (abs(v) for v in at[n]) if less else at[n]
-        num = say(lo, hi) if say else '%g' % lo if lo == hi else '%g–%g' % tuple(sorted((lo, hi)))
+        lo, hi = (0 - v for v in at[n]) if less else at[n]
+        num = say(spots.index(n), lo, hi) if say else '%g' % lo if lo == hi else '%g–%g' % tuple(sorted((lo, hi)))
         sign = ''
-        if num.startswith('-'):
-            sign, num = '-', num[1:]
+        if num.startswith(('-', '+')):
+            sign, num = num[0], num[1:]
             if text.endswith('+'):      # «+» стоит в самой фразе
                 text, shape = text[:-1], shape[:-1]
-        elif n == spots[0] and not less and hi > 0 and _line_signs(cat).get(key) and not text.endswith(('+', '-')):
+        elif hi > 0 and (text.endswith(BLANK) or n == spots[0] and not less and line_signs(cat).get(key)
+                         and not text.endswith(('+', '-'))):
             sign = '+'
         text += sign + num + piece
         shape += sign + '#' + piece
@@ -815,9 +872,13 @@ def game_parts(cat, parts, lang):
 def view(cat, item, lang='ru'):
     """Паспорт для страницы: статы в порядке каталога, с названиями на языке страницы.
     [{id, name, short, value, unit, parts}] — только те, что на вещи есть."""
+    import itemcopy
     p = passport(cat, item)
     if p is None:
         return None
+    # строка части — на языке страницы, с пределами броска, как в копии
+    here = itemcopy.lines_on(cat, item, lang)
+    said = lambda text: text and here(text)                                                                            # noqa: E731
     packs = cat.get('lang') or {}
     names = (packs.get(lang) or {}).get('statNames') or (packs.get('ru') or {}).get('statNames') or {}
     table = cat['stats']['stats']
@@ -826,7 +887,7 @@ def view(cat, item, lang='ru'):
     for sid in order:
         if p['stats'].get(sid):
             full, short = names.get(sid) or (sid, sid)
-            ps = [{'v': x['v'], 'src': x['src'], 'text': x['text']} for x in p['parts'].get(sid) or ()]
+            ps = [{'v': x['v'], 'src': x['src'], 'text': said(x['text'])} for x in p['parts'].get(sid) or ()]
             more = [x for x in p.get('layered') or () if x['stat'] == sid and x['layer'] == 'more'] \
                 if sid in (p.get('above') or ()) else []
             if more:
@@ -839,7 +900,7 @@ def view(cat, item, lang='ru'):
     pct = {}
     for x in p.get('layered') or ():
         if x['layer'] == 'inc' and x['stat'] in table:
-            pct.setdefault(x['stat'], []).append({'v': x['v'], 'src': x['src'], 'text': x['text']})
+            pct.setdefault(x['stat'], []).append({'v': x['v'], 'src': x['src'], 'text': said(x['text'])})
     for sid in order:
         if sid in pct and sum(x['v'] for x in pct[sid]):
             full, short = names.get(sid) or (sid, sid)

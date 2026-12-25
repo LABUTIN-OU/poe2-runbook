@@ -79,6 +79,124 @@ class FallsTest(unittest.TestCase):
         self.assertEqual([rule([]) for rule in (basepick.obtainable, basepick.choice, basepick.falling)], [[]] * 3)
 
 
+class ForgedTest(unittest.TestCase):
+    """База, сделанная рунами: сама она не падает, её куют из базы, которую нашли, — ту программа и ищет на земле."""
+
+    def cat(self):
+        """Два фокуса, чьи кованые игра зовёт не по ним, и шлем, у которого есть близнец по названию под уникальный предмет."""
+        focus = lambda name, level, drop, *tags: {'name': name, 'class': 'Focus', 'tags': ['focus', 'armour', *tags], 'level': level, 'drop': drop}   # noqa: E731
+        return {'bases': {
+            'F/Focus1': focus('Attuned Focus', 54, 'n'), 'F/Focus1Verisium': focus('Runeforged Elegant Focus', 55, 'r', 'runeforged'),
+            'F/Focus2': focus('Radiant Focus', 58, 'n'), 'F/Focus2Verisium': focus('Runeforged Attuned Focus', 58, 'r', 'runeforged'),
+            'F/Focus3': focus('Twig Focus', 1, 'n'), 'F/Focus3Verisium1': focus('Runeforged Twig Focus', 1, 'r', 'runeforged'),
+            'F/Focus3VerisiumUnique1': focus('Runemastered Twig Focus', 65, 'd', 'runeforged'),
+            'F/Lone': focus('Runeforged Lone Focus', 30, 'r', 'runeforged'),
+            # базы одного уникального предмета: сама она не падает, а путь её кованой — не её путь
+            'F/Unique1': focus('Old Focus', 65, 'd'), 'F/VerisiumUnique1': focus('Runemastered Old Focus', 65, 'd', 'runeforged')},
+            'uniques': {'Decree': {'class': 'Focus', 'bases': ['Old Focus', 'Runemastered Old Focus']}},
+            'lang': {'ru': {'bases': {'Attuned Focus': 'Гармоничный фокус', 'Radiant Focus': 'Лучистый фокус', 'Twig Focus': 'Веточный фокус',
+                                      'Runeforged Elegant Focus': 'Руннокованый изящный фокус', 'Runeforged Attuned Focus': 'Руннокованый гармоничный фокус',
+                                      'Runeforged Twig Focus': 'Руннокованый веточный фокус', 'Runemastered Twig Focus': 'Рунномастерский веточный фокус',
+                                      'Runeforged Lone Focus': 'Руннокованый одинокий фокус'}}}}
+
+    def test_what_it_is_made_of(self):
+        cat = self.cat()
+        own = {rid: basepick.plain(cat, b)['name'] for rid, b in cat['bases'].items()}
+        self.assertEqual(own, {'F/Focus1': 'Attuned Focus', 'F/Focus1Verisium': 'Attuned Focus', 'F/Focus2': 'Radiant Focus',
+                               'F/Focus2Verisium': 'Radiant Focus', 'F/Focus3': 'Twig Focus', 'F/Focus3Verisium1': 'Twig Focus',
+                               'F/Focus3VerisiumUnique1': 'Twig Focus', 'F/Lone': 'Runeforged Lone Focus',
+                               'F/Unique1': 'Old Focus', 'F/VerisiumUnique1': 'Runemastered Old Focus'})
+        # что из неё куют — только то, что можно получить
+        self.assertEqual([basepick.forged(cat, x) for x in ('Attuned Focus', 'Radiant Focus', 'Twig Focus', 'Lone Focus')],
+                         [['Runeforged Elegant Focus'], ['Runeforged Attuned Focus'], ['Runeforged Twig Focus'], []])
+        self.assertEqual((basepick.plain(None, {'name': 'Runeforged X'}), basepick.forged({}, 'X')), ({'name': 'Runeforged X'}, []))
+
+    def test_row_of_the_list(self):
+        """Строка списка названий: уровень зоны — той базы, что падает; зовётся та иначе — и её имя."""
+        rows = {gamedata.english(r['name']): r for r in buildplan.class_bases(self.cat())['Focus'] if 'Old' not in r['name']}
+        self.assertEqual({en: (r['level'], r.get('made'), r.get('of')) for en, r in rows.items()}, {
+            'Attuned Focus': (54, None, None), 'Radiant Focus': (58, None, None), 'Twig Focus': (1, None, None),
+            'Runeforged Elegant Focus': (54, True, 'Гармоничный фокус (Attuned Focus)'), 'Runeforged Attuned Focus': (58, True, 'Лучистый фокус (Radiant Focus)'),
+            'Runeforged Twig Focus': (1, True, None), 'Runemastered Twig Focus': (1, True, None), 'Runeforged Lone Focus': (30, True, None)})
+
+    def test_goal_on_it(self):
+        """Цель на кованой базе: рано — пока не падает та, из которой её куют, и образец для фильтра — она же. Цель на простой
+        узнаёт её и после ковки, как бы кованую ни звали."""
+        cat = self.cat()
+        plan = gamedata.with_facts(cat, {'slots': [{'id': 's', 'wear': [{'classes': ['Focus']}]}], 'goals': [
+            {'id': en, 'slot': 's', 'title': en} for en in ('Runeforged Elegant Focus', 'Runeforged Twig Focus', 'Attuned Focus', 'Runeforged Attuned Focus')]})
+        elegant, twig, attuned, forged = plan['goals']
+        self.assertEqual([g.get('opens') for g in plan['goals']], [54, None, 54, 58])
+        at = lambda g, level: (gamedata.ground_base(cat, g, ['Focus'], level)[1] or {}).get('name')      # noqa: E731
+        self.assertEqual([at(elegant, 53), at(elegant, 54), at(twig, 1), at(attuned, 60), at(forged, 60)],
+                         [None, 'Attuned Focus', 'Twig Focus', 'Attuned Focus', 'Radiant Focus'])
+        # уникальный предмет падает на своей базе, а не на кованой
+        self.assertEqual([at({'id': 'u', 'slot': 's', 'title': 'Decree'}, level) for level in (64, 65)], [None, 'Old Focus'])
+        fits = lambda g: [b['name'] for b in cat['bases'].values() if slotwear.fits(g, {'base': b['name'], 'base_en': b['name'], 'lang': 'en'})]      # noqa: E731
+        self.assertEqual((fits(attuned), fits(elegant), fits(forged)), (['Attuned Focus', 'Runeforged Elegant Focus', 'Runeforged Attuned Focus'],
+                                                                       ['Runeforged Elegant Focus'], ['Runeforged Attuned Focus']))
+
+    def test_find_to_forge(self):
+        """Находка на базе, из которой куют базу цели: слова окна называют её, а зовёт игра кованую иначе — и что из неё выйдет."""
+        cat = self.cat()
+        titles = ('Руннокованый веточный фокус (Runeforged Twig Focus): с духом', 'Руннокованый изящный фокус (Runeforged Elegant Focus): с духом',
+                  'Runeforged Attuned Focus', 'руннокованый', 'Веточный фокус (Twig Focus)', 'Руннокованый одинокий фокус (Runeforged Lone Focus)')
+        plan = gamedata.with_facts(cat, {'slots': [{'id': 's', 'wear': [{'classes': ['Focus']}]}], 'goals': [
+            {'id': x, 'slot': 's', 'title': x, 'forgeFrom': ['old']} for x in (*titles, 'Старый фокус (Old Focus)', 'Гармоничный фокус (Attuned Focus)')]})
+        item = lambda en: {'base': en, 'base_en': en, 'lang': 'en', 'rarity': 'rare'}      # noqa: E731
+        said = [{en: slotwear.forge_words(g, item(en)) for en in sorted({b['name'] for b in cat['bases'].values()}) if slotwear.forges(g, item(en))}
+                for g in plan['goals']]
+        words = 'база для рунной ковки'
+        self.assertEqual(said, [{'Twig Focus': words}, {'Attuned Focus': words + ' → Руннокованый изящный фокус'},
+                                {'Radiant Focus': words + ' → Runeforged Attuned Focus'},
+                                {'Attuned Focus': words, 'Radiant Focus': words, 'Twig Focus': words}, {}, {}, {}, {}])
+        self.assertEqual(['forgeFrom' in g for g in plan['goals']], [True] * 4 + [False] * 4)
+        # на языке страницы — слова программы и имя базы этого языка
+        cat['lang']['de'] = {'bases': {'Runeforged Elegant Focus': 'Runengeschmiedeter Eleganter Fokus'}}
+        self.assertEqual(i18n.render({'x': said[1]['Attuned Focus']}, 'de', i18n.Names('de', cat), plain=True)['x'],
+                         'Basis zum Runenschmieden → Runengeschmiedeter Eleganter Fokus')
+
+    def test_window_words(self):
+        """Окно F2: прежняя шапка («?» — сравнить не с чем) не говорит о такой базе «не из плана», окно надетого называет её рядом с местом."""
+        page = (Path(HERE) / 'static' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('const base = b && b.forge ? `<span class="cpe cpf">${esc(b.forge)}</span>`', page)
+        self.assertIn('.cpf{white-space:normal}', page)         # строка шапки не переносится, а эти слова шире окна над игрой
+        self.assertIn('.cpc:has(.cpf){flex-wrap:wrap', page)    # соседняя пометка — своей строкой, а не справа от стрелки
+        self.assertRegex(page, r"\$\{esc\(a\.slot(Name)? \|\| ''\)\}\$\{forge \? ' · ' \+ esc\(forge\) : ''\}</div>")
+
+    def test_page_words(self):
+        """Откуда база, «Редактор» пишет в одном месте (baseFrom) — и в списке названий, и под ним, и в карточке «Из игры»: только оно
+        знает, что кованая сама не падает."""
+        page = (Path(HERE) / 'static' / 'admin.html').read_text(encoding='utf-8')
+        self.assertIn("if (!r.made) return zone ? say(dropWords(r.level)) : '';", page)
+        # число держится за своё слово: на второй строке списка оно одно не остаётся
+        self.assertIn(r"const say = s => ' ' + s.replace(/ (?=T?\d+$)/, '\u00a0');", page)
+        self.assertEqual(len(re.findall(r'\breturn say\(', page)), 2)
+        self.assertEqual([len(re.findall(r'\b%s\(' % name, page)) for name in ('baseFrom', 'dropWords')], [4, 1])
+
+    def test_bases_of_the_game(self):
+        """Настоящий каталог: из обычных предметов куют только доспехи, и у каждого есть база, которую можно найти; оружие, пояса и
+        амулеты на таких базах бывают только уникальными — их программа не предлагает."""
+        cat = catalogue()
+        lot = [b for b in (cat or {}).get('bases', {}).values() if basepick.made(b)]
+        if not lot:
+            self.skipTest('каталог данных игры не собран')
+        real = [b for b in lot if basepick.real(b)]
+        self.assertGreater(len(real), 300)
+        for b in real:
+            own = basepick.plain(cat, b)
+            self.assertTrue('armour' in b['tags'] and not basepick.made(own) and basepick.real(own) and own['class'] == b['class'], (b['name'], own['name']))
+            self.assertLessEqual(abs(own['level'] - b['level']), 1, b['name'])
+        self.assertEqual({b['drop'] for b in real}, {'r'})
+        # цель на каждой: окно узнаёт находку на её обычной базе — и только на ней
+        plan = gamedata.with_facts(cat, {'slots': [{'id': c, 'wear': [{'classes': [c]}]} for c in {b['class'] for b in real}], 'goals': [
+            {'id': str(n), 'slot': b['class'], 'title': gamedata.base_title(cat, b['name'])} for n, b in enumerate(real)]})
+        for g, b in zip(plan['goals'], real):
+            self.assertEqual(g['forgeFrom'], [basepick.plain(cat, b)['name']], b['name'])
+        rows = {gamedata.english(r['name']): r for lot in buildplan.class_bases(cat).values() for r in lot}
+        self.assertEqual({en for en, r in rows.items() if r.get('made') and not r.get('gone')}, {b['name'] for b in real} & set(rows))
+
+
 class NamesakesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -533,11 +651,11 @@ class OtherNamesPlanTest(unittest.TestCase):
         self.root = Path(tmp.name)
         self.enterContext(mock.patch('time.time', lambda: 1797794000.0))            # две программы отвечают в один и тот же миг
 
-    def start(self, name):
-        """Программа с планом, где база записана именем name; план лежит в своей папке."""
+    def start(self, name, goals=None):
+        """Программа с планом, где база записана именем name (или с целями goals); план лежит в своей папке."""
         root = self.root / str(len(list(self.root.iterdir())))
         root.mkdir()
-        goals = [{'id': 'base', 'slot': 'weapon', 'title': '%s (%s): с духом' % (name, self.en), 'need': 'clearfell'}]
+        goals = goals or [{'id': 'base', 'slot': 'weapon', 'title': '%s (%s): с духом' % (name, self.en), 'need': 'clearfell'}]
         for file, data in (('plan.json', {'version': 2, 'route': 'route.json', 'build': 'build.json'}), ('route.json', self.ROUTE)):
             (root / file).write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
         self.file = root / 'build.json'
@@ -593,6 +711,62 @@ class OtherNamesPlanTest(unittest.TestCase):
         self.assertTrue(ok, problems)
         self.assertIn(title, old_file.read_text(encoding='utf-8'))
         self.assertNotIn(self.former, old_file.read_text(encoding='utf-8'))
+
+
+class ForgedPlanTest(unittest.TestCase):
+    """План ищет кованую базу, герой нашёл обычную, из которой её куют: окно F2 и «Верстак» говорят «ОСТАВИТЬ» и кто она для плана."""
+    STAGES = [dict(OtherNamesPlanTest.STAGES[0], kind='str_armour', stats={'order': ['life'], 'sum': ['res_fire', 'res_cold'], 'tie': []})]
+    start, ROUTE = OtherNamesPlanTest.start, OtherNamesPlanTest.ROUTE
+
+    def setUp(self):
+        self.cat = cat = catalogue()
+        lot = [b for b in (cat or {}).get('bases', {}).values() if basepick.made(b) and basepick.real(b) and b['class'] == 'Body Armour'
+               and 'str_armour' in b['tags']]
+        if not lot or not cat.get('stats') or not cat.get('craft'):
+            self.skipTest('каталог данных игры не собран')
+        self.goal = max(lot, key=lambda b: (b['level'], b['name']))
+        self.own = basepick.plain(cat, self.goal)
+        self.other = max((b for b in cat['bases'].values() if b['tags'] == self.own['tags'] and b['name'] != self.own['name']
+                          and basepick.real(b) and not basepick.made(b)), key=lambda b: (b['level'], b['name']))
+        itemcopy.use_catalog(cat)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_the_find_is_kept(self):
+        client = Client(self.cat, 'ru')
+        strong = lambda b: client.item(b['name'], 'rare', 'IncreasedLife', 'FireResistance', 'ColdResistance')      # noqa: E731
+        app = self.start(None, [{'id': 'made', 'slot': 'body', 'title': gamedata.base_title(self.cat, self.goal['name']), 'need': 'clearfell'}])
+        words, less = 'база для рунной ковки', 'не лучше надетого'
+
+        def ask(text, ts, lang='ru'):
+            """Ответ окна (слово, причина) и кто предмет для плана; «Верстак» говорит то же."""
+            self.assertTrue(app.take_copy(text, ts=ts))
+            cp = json.loads(app.view_json(lang))['copy']
+            table, said = json.loads(app.craft_json(lang))['table'], cp['answer']
+            block = table.get('own') or table['found']
+            self.assertEqual((block['kind'], block['why']), (said['kind'], said['why']))
+            return (said['kind'], said['why']), cp['rows'][0]['base']['forge']
+
+        def wear(b, ts):
+            self.assertTrue(app.take_copy(strong(b), ts=ts))
+            self.assertTrue(app.wear({'row': app.view()['copy']['rows'][0]['row']}))
+
+        wear(self.other, 100.0)
+        white = client.copy(self.own)
+        self.assertEqual(ask(white, 200.0), (('keep', '%s · %s' % (words, less)), words))
+        self.assertEqual(ask(white, 201.0, 'en'), (('keep', 'base for Runeforging · not better than worn'), 'base for Runeforging'))
+        (kind, why), forge = ask(client.copy(self.other), 202.0)
+        self.assertEqual((kind, words in why, forge), ('sell', False, None))
+        # надета она сама: куют её, вторая не нужна — и окно надетого говорит, что это за база
+        wear(self.own, 300.0)
+        (kind, why), forge = ask(white, 301.0)
+        self.assertEqual((kind, words in why, forge), ('sell', False, words))
+        self.assertEqual(ask(strong(self.own), 302.0)[1], words)
+        # выковано: обычная больше не нужна
+        wear(self.goal, 400.0)
+        (kind, why), forge = ask(white, 401.0)
+        self.assertEqual((kind, words in why, forge), ('sell', False, None))
 
 
 if __name__ == '__main__':

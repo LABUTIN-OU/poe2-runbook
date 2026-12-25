@@ -7,6 +7,7 @@
 Испускатель (.pet, gpu_emitters) рождает частицы и ведёт их шагами по 1/60 с; их движение описывают графы самой игры
 (движок — Metadata/EngineGraphs/GpuParticles, эффект — update_material), здесь — только то, что графы спрашивают у
 движка: часы испускателя, место костей, пол, столкновения, память частиц. Оси — игры: z вниз, пол — z = 0."""
+import bisect
 import math
 
 import numpy as np
@@ -120,7 +121,7 @@ def _stored(run, inst, key):
     return out
 
 
-for _name in ('ReadParticleUpdateId', 'DefineGroupSize2', 'DefineGroupSize4', 'DefineGroupSize8', 'SetParticlePixelId'):
+for _name in ('ReadParticleUpdateId', 'DefineGroupSize2', 'DefineGroupSize4', 'DefineGroupSize8', 'DefineGroupSize16', 'SetParticlePixelId', 'FixZPrepassPrecision'):
     NODES[_name] = lambda run, inst, key: {'out_connection': run.uniform(0.0)}
 NODES['ReadDynamicCullingPriority'] = lambda run, inst, key: {'culling_priority': run.uniform(0.0)}
 NODES['GetSubFrameIndex'] = lambda run, inst, key: {'index': run.uniform(0.0)}
@@ -517,9 +518,14 @@ def _integrate(run, inst, key):
 
 # ---------- испускатель
 
+def kind_of(em):
+    """Как испускатель считает частицы: Fixed, Random, PPS или Expression. Слово, под которым это записано, в старых файлах игры — с опечаткой."""
+    return em.get('count_type', em.get('count_tye'))
+
+
 def number_of(em, rnd):
     """Сколько частиц в испускателе: число в файле — это число групп (лент, цепочек), в каждой group_size частиц."""
-    if em.get('particles_count_max') is not None and em.get('count_tye') != 'Fixed' and em.get('particles_count') is None:
+    if em.get('particles_count_max') is not None and kind_of(em) != 'Fixed' and em.get('particles_count') is None:
         lo, hi = em.get('particles_count_min') or 0, em['particles_count_max']
         n = int(round(lo + (hi - lo) * rnd.random()))
     else:
@@ -530,7 +536,8 @@ def number_of(em, rnd):
 
 class Emitter(Env):
     """Испускатель, который живёт с мгновения start (часы петли, с). whole — сколько длится событие с названным концом: на него испускатель с
-    пометкой scale_emitter_duration растянут, а в секунду рожает, как и прежде; с пометкой scale_particle_duration растянута и их жизнь."""
+    пометкой scale_emitter_duration растянут, а в секунду рожает, как и прежде. Жизнь частиц событие не меняет и с пометкой
+    scale_particle_duration: она о скорости анимации (искры у пастей Зикоатля с ней живут свои 0,4 с, а луч — 3,9)."""
 
     def __init__(self, lib, em, place, start, seed, end=None, groups=None, texture=None, whole=None):
         super().__init__()
@@ -544,18 +551,17 @@ class Emitter(Env):
         self.synced = tuple(float(x) for x in rnd.random(2))
         self.duration = max(1e-3, em['emitter_duration_min'] + (em['emitter_duration_max'] - em['emitter_duration_min']) * rnd.random())
         self.life = (em['particle_duration_min'], em['particle_duration_max'])
-        slow = whole / self.duration if whole else 1.0
-        if em.get('scale_particle_duration'):
-            self.life = tuple(x * slow for x in self.life)
-        if em.get('scale_emitter_duration'):
-            self.duration *= slow
+        if whole and em.get('scale_emitter_duration'):
+            self.duration = whole
         self.burst = min(max((em.get('emit_burst') or 0.0) / 100.0, 0.0), 1.0)
         self.reverse, self.endless = bool(em.get('reverse_bones')), bool(em.get('is_continuous'))
         self.groups = groups
         if texture:
             self.texture = texture
         self.rate = None
-        pps = em.get('count_tye') == 'PPS' or em.get('use_pps')
+        pps = kind_of(em) == 'PPS' or em.get('use_pps')
+        if kind_of(em) == 'Expression':
+            raise ValueError('число частиц записано выражением %r — такого ещё не было' % em.get('particles_count_expr'))
         if pps:
             c = G.Curve(em['particles_per_second'])
             x = np.linspace(0, 1, 257)
@@ -575,6 +581,8 @@ class Emitter(Env):
         names += ['update_vertex_group'] if groups is not None else []
         names += ['integrate']
         self.run = G.Run(lib, lib.engine(*names) + lib.material(em['update_material']), {}, self)
+        self.beat = [(gap.get('min_' + k) or 0.0, gap.get('max_' + k) or 0.0) for k in ('active', 'pause')] if lib.recipe > 2 else [(0.0, 0.0)] * 2
+        self.turns, self.rnd = [0.0], np.random.default_rng([*np.atleast_1d(seed), 1])      # когда работа сменяется паузой и обратно
         self.stored = {'phase': np.full((self.count, 1), -1.0)}
         self.blank = {'spawn_index': 1, 'emitter_uid': 1, 'seed': 1}
         self.new = True
@@ -588,6 +596,17 @@ class Emitter(Env):
     def default(self, run, name):
         return run.uniform(0.0)
 
+    def works(self, a, b):
+        """Рожает ли испускатель на отрезке a–b (с от его начала). interval в файле — сколько он работает и сколько молчит, каждый раз
+        наугад от и до; без пауз работает всё время."""
+        if self.beat[1][1] <= 0:
+            return True
+        while self.turns[-1] <= b:
+            lo, hi = self.beat[(len(self.turns) - 1) % 2]
+            self.turns.append(self.turns[-1] + max(lo + (hi - lo) * self.rnd.random(), 1e-3))
+        i = bisect.bisect_right(self.turns, a) - 1
+        return i % 2 == 0 or self.turns[i + 1] < b                  # работа короче шага — всё равно один шаг
+
     def advance(self, now):
         """Довести испускатель до мгновения now (часы петли)."""
         if now < self.start or self.done:
@@ -600,7 +619,8 @@ class Emitter(Env):
     def _step(self, a, b):
         self.t0, self.t1, self.dt = a, b, b - a
         self.time = self.start + b
-        self.emitting = self.end is None or self.start + a < self.end
+        on = self.end is None or self.start + a < self.end
+        self.emitting = on and self.works(a, b)
         self.place, self.was = self.where(self.start + b), self.where(self.start + a)
         self.contacts = []
         run = self.run
@@ -618,7 +638,7 @@ class Emitter(Env):
                     out[var] = np.array(G._full(run.lift(run.gather(inst, links, 4), PART), self.count))
         self.stored = out
         self.new = False
-        if not (out['phase'] >= 0).any() and (self.t1 >= self.duration or not self.emitting) and self.em.get('emit_once'):
+        if not (out['phase'] >= 0).any() and (self.t1 >= self.duration or not on) and self.em.get('emit_once'):
             self.done = True
 
     def snapshot(self):

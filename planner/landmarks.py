@@ -58,6 +58,7 @@ knowledge/landmarks.json). Полный: всё, что карта мира иг
 """
 import json
 from pathlib import Path
+import faults
 from i18n import tr
 
 FACT_KEYS = ('kind', 'zone', 'zones', 'title', 'group', 'reward', 'gives', 'heard', 'must', 'final', 'options', 'swap',
@@ -90,7 +91,7 @@ def load(path):
     except FileNotFoundError:
         return {}, None, []
     except (OSError, ValueError) as e:
-        return {}, None, [tr('Справочник игры не читается (%s): %s') % (Path(path).name, e)]
+        return {}, None, [tr('Справочник игры не читается (%s): %s') % (Path(path).name, faults.why(e, 'game reference %s' % path))]
     if not isinstance(raw, dict) or not isinstance(raw.get('landmarks'), list):
         return {}, None, [tr('Справочник игры записан не так: нужен список landmarks')]
     out, problems = {}, []

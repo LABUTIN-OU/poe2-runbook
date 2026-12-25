@@ -135,15 +135,15 @@ class GroupTitleTest(unittest.TestCase):
         self.assertEqual([oldclasses.title(CAT, t) for t in (
             'Щиты · Броня (Shield · Armour)', 'Щиты · Броня / Уклонение (Shield · Armour / Evasion)', CREST_05,
             CREST_05 + ': жёлтый', 'Гербовый щит (Crest Shield)', 'Скипетры (Sceptre)')],
-            ['Ростовые щиты (TowerShield)', 'Тарджеты (Targe)', 'Гербовые щиты (CrestShield)',
-             'Гербовые щиты (CrestShield): жёлтый', None, None])
+            ['Ростовые щиты (Tower Shield)', 'Тарджеты (Targe)', 'Гербовые щиты (Crest Shield)',
+             'Гербовые щиты (Crest Shield): жёлтый', None, None])
         # «Щиты (Shield)» — без рода: одной группой не назвать; род этапа решает (решение ведущей 12.12.2026)
         self.assertIsNone(oldclasses.title(CAT, 'Щиты (Shield)'))
-        self.assertEqual(oldclasses.title(CAT, 'Щиты (Shield)', 'str_int_armour'), 'Гербовые щиты (CrestShield)')
+        self.assertEqual(oldclasses.title(CAT, 'Щиты (Shield)', 'str_int_armour'), 'Гербовые щиты (Crest Shield)')
         build = {'slots': [], 'stages': [{'id': 's', 'name': 'Этап', 'kind': 'str_armour'}],
                  'goals': [{'id': 'g', 'slot': 'offhand', 'title': 'Щиты (Shield)'}, {'id': 'h', 'slot': 'offhand', 'title': CREST_05}]}
         self.assertEqual([g['title'] for g in oldclasses.upgrade(CAT, build, STEPS)['goals']],
-                         ['Ростовые щиты (TowerShield)', 'Гербовые щиты (CrestShield)'])
+                         ['Ростовые щиты (Tower Shield)', 'Гербовые щиты (Crest Shield)'])
 
 
 ROUTE = {'id': 'r', 'steps': [{'id': 'riverbank', 'zone': 'G1_1', 'name': 'Берег реки'},
@@ -191,20 +191,21 @@ class ProgramTest(unittest.TestCase):
         off = next(s for s in self.app.plan['slots'] if s['id'] == 'offhand')
         self.assertEqual([(p.get('from'), p['classes'], p.get('kind')) for p in off['wear']],
                          [(None, ['Sceptre'], None), ('clearfell', ['CrestShield'], None)])
-        self.assertEqual(next(g for g in self.app.plan['goals'] if g['id'] == 'sh')['title'], 'Гербовые щиты (CrestShield)')
+        self.assertEqual(next(g for g in self.app.plan['goals'] if g['id'] == 'sh')['title'], 'Гербовые щиты (Crest Shield)')
         found = self.app.build_view('ru').get('findings') or []
         self.assertFalse([f for f in found if 'вместе не надеть' in str(f.get('text'))])
 
     def test_first_save_writes_the_translation(self):
         parts = self.app.plan_parts()
         self.assertEqual(parts['oldClasses'], {'changed': ['slots', 'goals']})
-        self.assertEqual(next(g for g in parts['build']['goals'] if g['id'] == 'sh')['title'], 'Гербовые щиты (CrestShield)')
+        self.assertEqual(next(g for g in parts['build']['goals'] if g['id'] == 'sh')['title'], 'Гербовые щиты (Crest Shield)')
         self.assertIn('Shield', self.build.read_text(encoding='utf-8'))          # на диске файл ещё прежний
         with self.app.cond:
             ok, problems = self.app.save_build({'title': 'проба 1.0'})
         self.assertTrue(ok, problems)
         saved = json.loads(self.build.read_text(encoding='utf-8'))
         self.assertEqual((saved['title'], saved['slots']), ('проба 1.0', []))
+        # в файле группа — кодом игры: слово «Crest Shield» прежняя программа за группу не примет
         self.assertEqual(next(g for g in saved['goals'] if g['id'] == 'sh')['title'], 'Гербовые щиты (CrestShield)')
         self.assertNotIn('"Shield', self.build.read_text(encoding='utf-8'))
         self.assertNotIn('(Shield', self.build.read_text(encoding='utf-8'))

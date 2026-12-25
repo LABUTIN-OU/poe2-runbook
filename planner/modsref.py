@@ -46,6 +46,7 @@ import craftdesk
 import craftplan
 import gamedata
 import i18n
+import itemcopy
 import itemstats
 import sockets
 
@@ -592,7 +593,7 @@ def _socket_rows(cat, cls, tags, lang):
     ceil = craftplan.rules(cat).get('dropCeiling') or {}
     rule = _made_rule(cat)
     made_from, made_to = rule['from'].lower(), rule['to'].lower()
-    signs = itemstats._line_signs(cat)
+    signs = itemstats.line_signs(cat)
     fams, order = {}, []
     for n, a in enumerate((cat.get('augments') or {}).values()):
         en, on = a.get('name'), a.get('on') or {}
@@ -806,7 +807,10 @@ def block(cat, item, lang=i18n.SOURCE, icons=None):
     count = lambda how: sum(1 for m in st['mods'] if m.get('how') == how)       # noqa: E731
     crafted = lim.get('crafted') is not None and count('crafted') >= lim['crafted']
     desecrated = lim.get('desecrated') is not None and count('desecrated') >= lim['desecrated']
-    own = {f: m['own'] for m in st['mods'] if m.get('own') for f in m.get('fams') or ()}
+    # свойство, что уже на предмете, — его строкой (числа у записи страницы весов — ступени, а не брошенные), на языке страницы
+    said = itemcopy.lines_on(cat, item, lang)
+    own = {f: ' / '.join(craftplan.RANGE.sub('', said(x)) for x in one['lines'])
+           for m, one in zip(st['mods'], thing['mods']) if one['lines'] for f in m.get('fams') or ()}
     out['sides'] = {}
     for side in SIDES:
         got = side_rows(cat, page, side, base.get('tags') or (), lang, ilvl=ilvl, taken=st['taken'], open_sides=open_sides,

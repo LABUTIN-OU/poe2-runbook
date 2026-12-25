@@ -1,5 +1,5 @@
 {
- "about": "Ручной слой раздела «Боссы» (читает work/site/tools/bosses/calc.py, сам расчёт его не меняет). landmarks — записи справочника программы (knowledge/landmarks.json), с кем там дерутся: ids — монстры (событие карты мира названо монстром, с которым там бьются; источники — poe2wiki, страницы зон, раздел «Points of interest», и poe2db), drop — босса нет, merge — тот же босс второй раз (второе место его строки). monsters — по id монстра в игре: как куски умений собраны в удары (pieces — id умений), имя удара (name — ключ таблицы слов раздела), части (parts), число попаданий (hits), «за удар серии» (per), «≈ раз в N с» у луча (rate), удар у края (edge), что спасает (avoid), факт под именем (note — ключ таблицы слов), что слышно (hear — ключ таблицы слов); boss — условие чисел (cond), факт под именем босса (lead), «по ней» (her) и блок боёв подряд (stages). her — монстры, о которых по-русски говорят «она» («по ней на 45% слабее»): по имени клиента.",
+ "about": "Ручной слой раздела «Боссы» (читает work/site/tools/bosses/calc.py, сам расчёт его не меняет). landmarks — записи справочника программы (knowledge/landmarks.json), с кем там дерутся: ids — монстры (событие карты мира названо монстром, с которым там бьются; источники — poe2wiki, страницы зон, раздел «Points of interest», и poe2db), drop — босса нет, merge — тот же босс второй раз (второе место его строки). monsters — по id монстра в игре: как куски умений собраны в удары (pieces — id умений), имя удара (name — ключ таблицы слов раздела), части (parts), число попаданий (hits), «за удар серии» (per), «≈ раз в N с» у луча (rate), удар у края (edge), что спасает (avoid), факт под именем (note — ключ таблицы слов), что слышно (hear — ключ таблицы слов); boss — условие чисел (cond), факт под именем босса (lead), «по ней» (her) и блок боёв подряд (stages). her — монстры, о которых по-русски говорят «она» («по ней на 45% слабее»): по имени клиента. words — по id монстра: слова имени в id его умений, которых нет в id самого монстра («BlackJaw…» у Чолотля): без них приём получает тот же стебель и то же имя, что у прочих боссов с этим приёмом. zones — зоны, для которых мало общего правила (RULES.md, «Кто в разделе»): section — раздел списка вместо акта зоны, levels — [от, до], когда уровень боя задаёт ключ испытания, а не зона, drop — босса зоны раздел не показывает, и почему. placed — боссы, которых ни одна зона таблицы игры не называет: ids — монстры (каждый — своя строка; forms — формы одного босса, строка одна), zones — где стоит, или content — контент карты (EndgameMapContent.Id; CorruptedNexus и Cleansed — строки клиента), section и levels — как у zones, why — откуда известно. left — монстры с полосой здоровья босса, которых раздел не берёт: why — почему, ids — поимённо, like — правило id; same — правило берёт только того, чьё английское имя на странице есть. Монстр с полосой босса, которого нет ни в строках, ни в left, и зона с боссом без строки и без drop — ошибка: calc.py их перечисляет, check.py и проверки не проходят. gone — приёмы, которых в игре больше нет, хотя умения в таблицах остались: ids — монстры, pieces — куски приёма, launch — его запуск: действия этого умения нет в файле действий босса (сверяется каждый расчёт: вернула игра действие — удар снова на странице, и calc.py говорит об этом), why — почему по файлам, seen — на каких записях боёв приёма нет. Без записей боёв удар не снимается: не найденное в файлах действие ещё не доказательство (RULES.md, «Удары, которых в игре нет»). scene — помощники, которых ставит сама сцена боя, а не умение вида move_daemon (RULES.md, «Помощники, которых ставит сцена боя»): ids — боссы, who — помощник, hits — его удары (name — имя удара и ключ карточки, called — удар зовётся именем помощника в клиенте, pieces — умения помощника, launch — приёмы босса, которые его ставят: от них перезарядка и красная метка), not — умения помощника, которых в этом бою нет: умение -> почему, why — чем доказано, что помощник из этого боя, seen — на каких записях боёв удар виден.",
  "landmarks": {
   "boss-dryadic-ritual": {
    "event": true,
@@ -374,7 +374,17 @@
  "her": [
   "Metadata/Monsters/Asala/AsalaDreamBoss",
   "Metadata/Monsters/Balbala/BalbalaMAP",
+  "Metadata/Monsters/Bird2/MutantBird2",
   "Metadata/Monsters/Bird2/MutantBird2Map",
+  "Metadata/Monsters/Conquerors/Bosses/BloodPriestessConquerorsBoss",
+  "Metadata/Monsters/Conquerors/Bosses/BloodPriestessConquerorsBossEndGame",
+  "Metadata/Monsters/Conquerors/Bosses/ShakariConquerorsBoss",
+  "Metadata/Monsters/Conquerors/Bosses/ShakariConquerorsBossEndGame",
+  "Metadata/Monsters/Conquerors/Bosses/ViperNapuatziConquerorsBoss",
+  "Metadata/Monsters/Conquerors/Bosses/ViperNapuatziConquerorsBossEndGame",
+  "Metadata/Monsters/Conquerors/Ezomyte/CountessDreamBossConquerors",
+  "Metadata/Monsters/Conquerors/Maraketh/AsalaDreamBossConquerors",
+  "Metadata/Monsters/FallenGodMiniboss/FallenGodMinibossSanctified",
   "Metadata/Monsters/GreatWhiteOne/GreatWhiteOne",
   "Metadata/Monsters/Hags/UrchinHagBoss",
   "Metadata/Monsters/Hags/UrchinHagBossHagBattleMap",
@@ -384,9 +394,18 @@
   "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitchHagBattleMap",
   "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitchHagBattleMap2",
   "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitchMap",
+  "Metadata/Monsters/LeagueAbyss/Pit/PrimordialMonster/MonolithicSlugStandalone_",
+  "Metadata/Monsters/LeagueConquerors/Vampire/VampireQueen/VampireQueenConquerorsBoss",
+  "Metadata/Monsters/LeagueExpeditionNew/Vorana",
+  "Metadata/Monsters/LeagueIncursionNew/AtziriBossPhaseOne",
+  "Metadata/Monsters/LeagueIncursionNew/AtziriBossPhaseTwo______",
+  "Metadata/Monsters/LeagueIncursionNew/Doctor/MechaQueenOfFilfthTier3",
   "Metadata/Monsters/LeagueIncursionNew/Doctor/MechaQueenOfFilfthTierMAP_",
+  "Metadata/Monsters/LeagueIncursionNew/Garrison/ShakariPinata",
+  "Metadata/Monsters/LeagueIncursionNew/Golemworks/DoryaniMechMiniIncursion",
   "Metadata/Monsters/MarakethSanctumTrial/Boss/Shakari/ShakariDuoMAP_",
   "Metadata/Monsters/MarakethSanctumTrial/Boss/Shakari/ShakariMap_",
+  "Metadata/Monsters/MarakethSanctumTrial/Boss/Shakari/Shakari_",
   "Metadata/Monsters/MidWifeandBaby/Midwife/MidwifeBoss",
   "Metadata/Monsters/MidWifeandBaby/Midwife/MidwifeBossMAP_",
   "Metadata/Monsters/PrecursorReactorGuardians/GeneticsScientists/GeneticsScientistFemale",
@@ -403,5 +422,505 @@
   "Metadata/Monsters/WifeMonster/VampireQueenBossMAP_",
   "Metadata/Monsters/WifeMonster/WifeMonster",
   "Metadata/Monsters/WifeMonster/WifeMonsterMap_"
+ ],
+ "words": {
+  "Metadata/Monsters/Conquerors/Bosses/GuillotineExecutionerConquerorsBoss_": [
+   "Twilight"
+  ],
+  "Metadata/Monsters/Conquerors/Bosses/GuillotineExecutionerConquerorsBoss_EndGame": [
+   "Twilight"
+  ],
+  "Metadata/Monsters/Conquerors/Bosses/SentinelUnarmedConquerorsBoss": [
+   "Maraketh"
+  ],
+  "Metadata/Monsters/Conquerors/Bosses/SentinelUnarmedConquerorsBossEndGame": [
+   "Maraketh"
+  ],
+  "Metadata/Monsters/Conquerors/Bosses/SentinelMaceConquerorsBoss": [
+   "Maraketh"
+  ],
+  "Metadata/Monsters/Conquerors/Bosses/SentinelMaceConquerorsBossEndGame": [
+   "Maraketh"
+  ],
+  "Metadata/Monsters/Conquerors/Bosses/ViperNapuatziConquerorsBoss": [
+   "Azmerian"
+  ],
+  "Metadata/Monsters/Conquerors/Bosses/ViperNapuatziConquerorsBossEndGame": [
+   "Azmerian"
+  ],
+  "Metadata/Monsters/Conquerors/Bosses/BloodPriestConquerorsBoss": [
+   "Vaal"
+  ],
+  "Metadata/Monsters/Conquerors/Bosses/BloodPriestConquerorsBossEndGame": [
+   "Vaal"
+  ],
+  "Metadata/Monsters/LeagueIncursionNew/SacrificialChamber/BloodPriestBossIncursionTier3": [
+   "Vaal"
+  ],
+  "Metadata/Monsters/Conquerors/Maraketh/AsalaDreamBossConquerors": [
+   "Vampire"
+  ],
+  "Metadata/Monsters/Conquerors/Karui/TavakaiDreamBossConquerors": [
+   "Amber"
+  ],
+  "Metadata/Monsters/LeagueIncursionNew/CommanderNew/BlackjawIncursionPastTier3": [
+   "Jaw"
+  ],
+  "Metadata/Monsters/LeagueIncursionNew/CommanderOld/BlackjawIncursionPresentTier3": [
+   "Jaw"
+  ],
+  "Metadata/Monsters/LeagueIncursionNew/Smithy/ForgemasterIncursionTier3": [
+   "Vaal",
+   "Master"
+  ],
+  "Metadata/Monsters/LeagueIncursionNew/AlchemyLab/StatueBossIncursion_": [
+   "Vaal"
+  ],
+  "Metadata/Monsters/LeagueIncursionNew/Golemworks/DoryaniMechMiniIncursion": [
+   "Mini"
+  ],
+  "Metadata/Monsters/LeagueIncursionNew/MiniBosses/IncursionVaalSentinelBoss/VaalSentinelBoss": [
+   "Unarmed"
+  ],
+  "Metadata/Monsters/LeagueIncursionNew/MiniBosses/IncursionVaalColossusBoss/VaalColossusBoss": [
+   "Sentinel"
+  ],
+  "Metadata/Monsters/LeagueIncursionNew/MiniBosses/IncursionVaalColossusBoss/VaalColossusBossLANDMARK": [
+   "Sentinel"
+  ],
+  "Metadata/Monsters/LeagueIncursionNew/MiniBosses/IncursionSunPriestBoss/VaalSunPriestBoss": [
+   "Preist"
+  ],
+  "Metadata/Monsters/FallenGodMiniboss/FallenGodMinibossSanctified": [
+   "Sanctified"
+  ],
+  "Metadata/Monsters/LeagueAbyss/Pit/PrimordialMonster/MonolithicSlugStandalone_": [
+   "Monolithic",
+   "Slug"
+  ],
+  "Metadata/Monsters/LeagueExpeditionNew/Olroth/Olroth": [
+   "Olroth"
+  ]
+ },
+ "zones": {
+  "Sanctum_2": {
+   "section": "trials",
+   "levels": [
+    45,
+    80
+   ],
+   "why": "уровень боя — уровень ключа; ключ второго этажа — с 45 (SanctumFloors.MinLevel)"
+  },
+  "Sanctum_3": {
+   "section": "trials",
+   "levels": [
+    60,
+    80
+   ],
+   "why": "ключ третьего этажа — с 60 (SanctumFloors.MinLevel)"
+  },
+  "Sanctum_4": {
+   "section": "trials",
+   "levels": [
+    75,
+    80
+   ],
+   "why": "ключ четвёртого этажа — с 75 (SanctumFloors.MinLevel)"
+  },
+  "G3_10": {
+   "section": "trials",
+   "levels": [
+    38,
+    80
+   ],
+   "why": "уровень боя — уровень ключа; первый ключ — с уровня зоны, 38 (WorldAreas.AreaLevel)"
+  },
+  "Conquerors_Lighthouse": {
+   "drop": "ранняя версия сторожевой башни: игрок приходит в Conquerors_Docks, босс тот же"
+  },
+  "Conquerors_Lighthouse2": {
+   "drop": "ранняя версия сторожевой башни: игрок приходит в Conquerors_Docks, босс тот же"
+  },
+  "Conquerors_Lighthouse_Endgame": {
+   "drop": "карта без места на атласе: на атласе стоит Conquerors_Docks_Endgame"
+  },
+  "Conquerors_Picts_Village2": {
+   "drop": "вторая версия той же деревни: босс тот же, уровень тот же"
+  },
+  "Conquerors_Castle_Unclaimed": {
+   "drop": "заброшенный замок, который игрок занимает по заданию; в таблице зон у него монстр первого акта — заглушка"
+  },
+  "G5_3_2": {
+   "drop": "неиспользуемая зона: и у неё, и у босса пометка DNT-UNUSED"
+  },
+  "MapInferno": {
+   "drop": "босс-заглушка (пометка DNT)"
+  },
+  "Programming_Lite": {
+   "drop": "зона разработчиков"
+  },
+  "Design": {
+   "drop": "зона разработчиков"
+  },
+  "DomesFilming": {
+   "drop": "зона для съёмки: пометка DNT"
+  },
+  "MapUniqueFreight_": {
+   "drop": "карта-торговец: вместо босса — торговец, имя-заглушка (DNT)"
+  },
+  "MapVaalVillage": {
+   "drop": "вместо босса — торговец, имя-заглушка (DNT)"
+  }
+ },
+ "placed": [
+  {
+   "zones": [
+    "G1_15"
+   ],
+   "ids": [
+    "Metadata/Monsters/Baron/BaronBossCorruptedWolfForm"
+   ],
+   "why": "второй бой с графом: волк приходит после человека; у цитадели обе формы стоят в таблице зон"
+  },
+  {
+   "zones": [
+    "G2_5_2"
+   ],
+   "ids": [
+    "Metadata/Monsters/BoneCultists/BoneCultist_Necromancer/BoneCultist_NecromancerBoss"
+   ],
+   "why": "комната босса зоны (boss_01.arm); достижение «убить уникальных боссов акта 2» — UniqueBossesAct2_7"
+  },
+  {
+   "zones": [
+    "G3_6_2"
+   ],
+   "ids": [
+    "Metadata/Monsters/LeagueIncursionNew/MiniBosses/IncursionVaalColossusBoss/VaalColossusBossLANDMARK"
+   ],
+   "why": "комната зоны; свой вариант монстра для неё — LANDMARK"
+  },
+  {
+   "zones": [
+    "G5_2"
+   ],
+   "ids": [
+    "Metadata/Monsters/MidWifeandBaby/Baby/BabyBoss__"
+   ],
+   "why": "рождается в бою с Урсеей (midwifeboss.ot)"
+  },
+  {
+   "zones": [
+    "G5_8_2"
+   ],
+   "ids": [
+    "Metadata/Monsters/PrimordialBlightBoss/PrimordialBlightBoss"
+   ],
+   "why": "выходит из Сердцевины Скверны (blightedcore.ot); карты его не ставят"
+  },
+  {
+   "zones": [
+    "G5_16"
+   ],
+   "ids": [
+    "Metadata/Monsters/TwilightOrder/TwilightOrderExcavationOverlord/TwilightOrderOverlordSquareMiniboss_",
+    "Metadata/Monsters/TwilightOrderSoldiers/TwilightOrderGuardBossSquareMiniboss"
+   ],
+   "why": "площадь перед боссом зоны (warzonecontroller.ot)"
+  },
+  {
+   "zones": [
+    "G3_10"
+   ],
+   "section": "trials",
+   "levels": [
+    38,
+    80
+   ],
+   "ids": [
+    "Metadata/Monsters/Bird2/MutantBirdDog2_"
+   ],
+   "why": "стая Четцы: её ставит бой (mutantbird2.ot); у Чумовика своя полоса здоровья и своё достижение"
+  },
+  {
+   "zones": [
+    "G3_10"
+   ],
+   "section": "trials",
+   "levels": [
+    75,
+    80
+   ],
+   "ids": [
+    "Metadata/Monsters/TrialMaster/TheTrialmaster_"
+   ],
+   "why": "выходит в десятом раунде, а десять раундов — у ключа с 75 уровня (UltimatumTrialLength)"
+  },
+  {
+   "zones": [
+    "IncursionTemple"
+   ],
+   "section": "temple",
+   "levels": [
+    10,
+    81
+   ],
+   "ids": [
+    "Metadata/Monsters/LeagueIncursionNew/ArchitectBoss/TheArchitect",
+    "Metadata/Monsters/LeagueIncursionNew/AlchemyLab/StatueBossIncursion_",
+    "Metadata/Monsters/LeagueIncursionNew/CommanderNew/BlackjawIncursionPastTier3",
+    "Metadata/Monsters/LeagueIncursionNew/CommanderOld/BlackjawIncursionPresentTier3",
+    "Metadata/Monsters/LeagueIncursionNew/Doctor/DoctorIncursionTier3",
+    "Metadata/Monsters/LeagueIncursionNew/Doctor/MechaQueenOfFilfthTier3",
+    "Metadata/Monsters/LeagueIncursionNew/SacrificialChamber/BloodPriestBossIncursionTier3",
+    "Metadata/Monsters/LeagueIncursionNew/Thaumaturge/DoryaniIncursionTier3",
+    "Metadata/Monsters/LeagueIncursionNew/Garrison/ShakariPinata",
+    "Metadata/Monsters/LeagueIncursionNew/ViperLegionnaires/ViperLegionnaireSpymasterTier3_",
+    "Metadata/Monsters/LeagueIncursionNew/Golemworks/DoryaniMechMiniIncursion",
+    "Metadata/Monsters/LeagueIncursionNew/Smithy/ForgemasterIncursionTier3"
+   ],
+   "why": "комнаты храма; уровень храма — Incursion2TempleLevelPerCharacterLevel: по герою, наибольший — 81. Храм открывают шесть маяков, а они стоят со второй зоны первого акта: страница считает с 10"
+  },
+  {
+   "zones": [
+    "IncursionTemple"
+   ],
+   "section": "temple",
+   "levels": [
+    75,
+    81
+   ],
+   "ids": [
+    "Metadata/Monsters/LeagueIncursionNew/AtziriBossPhaseOne",
+    "Metadata/Monsters/LeagueIncursionNew/AtziriBossPhaseTwo______"
+   ],
+   "why": "покои Атзири открывает архитектор храма 75 уровня или выше (задание «Fate of the Vaal»)"
+  },
+  {
+   "zones": [
+    "Delirium_Act1Town",
+    "Delirium_Act1Town_Quest"
+   ],
+   "section": "pinnacle",
+   "ids": [
+    "Metadata/Monsters/LeagueDelirium/DeliriumDemonBossFinal",
+    "Metadata/Monsters/LeagueDelirium/DeliriumDemonBossPhysical"
+   ],
+   "why": "боссы волн Симулякра; первый Симулякр — зона задания «Странное отражение (Strange Reflection)» с той же топологией и содержимым"
+  },
+  {
+   "zones": [
+    "MapBirdColony",
+    "MapLostTowers"
+   ],
+   "section": "maps",
+   "ids": [
+    "Metadata/Monsters/Bird2/MutantBirdDog2_"
+   ],
+   "why": "стая Четцы на её картах (mutantbird2mapboss.ot)"
+  },
+  {
+   "zones": [
+    "MapAsylum",
+    "MapGhetto"
+   ],
+   "section": "maps",
+   "ids": [
+    "Metadata/Monsters/MidWifeandBaby/Baby/BabyBoss_MAP"
+   ],
+   "why": "рождается в бою с Марго (midwifebossmap.ot)"
+  },
+  {
+   "content": "Breach",
+   "ids": [
+    "Metadata/Monsters/Breach/WildBreachBoss/WildBreachBoss"
+   ],
+   "why": "выходит из Разлома на карте"
+  },
+  {
+   "content": "Delirium",
+   "ids": [
+    "Metadata/Monsters/LeagueDelirium/DeliriumDemonBossFinalWild",
+    "Metadata/Monsters/LeagueDelirium/DeliriumDemonBossPhysicalWild"
+   ],
+   "why": "Делириум на карте (AfflictionSpecialEventVisuals: BossKosis, BossOmniphobia); варианты Wild — не те, что в Симулякре"
+  },
+  {
+   "content": "Abyss",
+   "ids": [
+    "Metadata/Monsters/LeagueAbyss/Pit/PrimordialMonster/MonolithicSlugStandalone_"
+   ],
+   "why": "Бездна на карте"
+  },
+  {
+   "content": "Incursion",
+   "ids": [
+    "Metadata/Monsters/LeagueIncursionNew/MiniBosses/IncursionChainedBeastBoss/ChainedBeastBoss",
+    "Metadata/Monsters/LeagueIncursionNew/MiniBosses/IncursionVaalColossusBoss/VaalColossusBoss",
+    "Metadata/Monsters/LeagueIncursionNew/MiniBosses/IncursionVaalSentinelBoss/VaalSentinelBoss",
+    "Metadata/Monsters/LeagueIncursionNew/MiniBosses/SoulCoreFusedSkeletonBoss/SoulcoreFusedSkeleton",
+    "Metadata/Monsters/LeagueIncursionNew/MiniBosses/SoulCoreQuadrillaBoss/SoulCoreQuadrilla",
+    "Metadata/Monsters/LeagueIncursionNew/MiniBosses/IncursionSunPriestBoss/VaalSunPriestBoss"
+   ],
+   "why": "стражи маяков ваал"
+  },
+  {
+   "content": "MapBossesInArea",
+   "ids": [
+    "Metadata/Monsters/ChimeraWetlandsBoss/ChimeraWetlandsBossSTANDALONE",
+    "Metadata/Monsters/HusbandMonster/BloodKnightBossSTANDALONE"
+   ],
+   "why": "«Борьба за власть»: боссы других мест на карте; эти двое больше нигде не стоят"
+  },
+  {
+   "content": "CorruptedNexus",
+   "ids": [
+    "Metadata/Monsters/LeagueHellscape/FleshFaction/HellscapeFleshBoss",
+    "Metadata/Monsters/LeagueHellscape/DemonFaction/HellscapeDemonBoss",
+    "Metadata/Monsters/LeagueHellscape/PaleFaction/HellscapePaleBoss"
+   ],
+   "why": "один из трёх — в средоточии на осквернённой карте"
+  },
+  {
+   "content": "Cleansed",
+   "ids": [
+    "Metadata/Monsters/FallenGodMiniboss/FallenGodMinibossSanctified"
+   ],
+   "why": "очищенные карты"
+  }
+ ],
+ "left": [
+  {
+   "why": "копии боссов для случайных вставок и вторжений: босс с тем же именем на странице есть (same)",
+   "like": "(?i)standalone|invasion",
+   "same": true
+  },
+  {
+   "why": "копии для второй сложности кампании из раннего доступа: босс с тем же именем на странице есть (same)",
+   "like": "CRUEL$",
+   "same": true
+  },
+  {
+   "why": "двойники и помощники, которых ставит бой другого босса, — его приём, а не босс",
+   "ids": [
+    "Metadata/Monsters/MudBurrower/MudBurrowerHeadBossMAP_clone_",
+    "Metadata/Monsters/MudBurrower/MudBurrowerHeadTrap",
+    "Metadata/Monsters/MudBurrower/MudBurrowerHeadTrap2",
+    "Metadata/Monsters/MudBurrower/DevourerDuo/DevourerBossDuoHeadMinion",
+    "Metadata/Monsters/Bird2/MutantBirdDog2_Minion",
+    "Metadata/Monsters/YamaBoss/YamaBossClone",
+    "Metadata/Monsters/ImperialGraveyardKnight/ImperialGraveyardKnightClone_",
+    "Metadata/Monsters/HusbandMonster/HusbandMonsterApparition",
+    "Metadata/Monsters/WifeMonster/WifeMonsterApparition_",
+    "Metadata/Monsters/RatKing/RatKingMinion",
+    "Metadata/Monsters/CarnivorousPlantEater/OldForest/CarnivorousPlantEaterOldForestKotMMinion",
+    "Metadata/Monsters/FaridunOlroth/FaridunOlrothClone",
+    "Metadata/Monsters/FaridunOlroth/FaridunOlrothCloneMAP",
+    "Metadata/Monsters/LeagueIncursionNew/AtziriBossPhaseTwoClone",
+    "Metadata/Monsters/TwilightOrderHighPriest/TwilightOrderHighPriestBossDemonClone",
+    "Metadata/Monsters/LieutenantArcher/LieutenantArcherShade_",
+    "Metadata/Monsters/LieutenantArcher/LieutenantArcherTullinaDaemon_",
+    "Metadata/Monsters/Doryani/DoryaniDreamVersion/AscendedVaalMinion",
+    "Metadata/Monsters/TwilightCountessOrder/CountessDreamBoss_BaronSummon",
+    "Metadata/Monsters/TwilightCountessOrder/CountessDreamBoss_PKSummon",
+    "Metadata/Monsters/TwilightOrderHighPriest/TwilightOrderHighPriestBossDemonCloneSTANDALONE"
+   ]
+  },
+  {
+   "why": "переход между формами: у монстра нет ни одного удара",
+   "ids": [
+    "Metadata/Monsters/Baron/BaronBossHumanFormWolf",
+    "Metadata/Monsters/Baron/BaronBossHumanFormWolfMap",
+    "Metadata/Monsters/SirenMonster/SirenBossPretty"
+   ]
+  },
+  {
+   "why": "боссы интерлюдий 0.5: их зон в 1.0 нет, под теми же именами стоят другие монстры или никого",
+   "ids": [
+    "Metadata/Monsters/Hags/UrchinHagBossHagBattleInterlude",
+    "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitchHagBattleInterlude",
+    "Metadata/Monsters/ReaperBoss/EzomyteReaperBoss",
+    "Metadata/Monsters/WifeMonster/VampireQueenBoss",
+    "Metadata/Monsters/Quadrilla/IcyQuadrillaBoss",
+    "Metadata/Monsters/VaalMonsters/Living/BloodPriests/VaalBloodPriestessBoss_",
+    "Metadata/Monsters/VaalMonsters/Living/BloodPriests/VaalBloodPriestBoss_",
+    "Metadata/Monsters/EssiePaulius/EssiePaulius_PauliusMAP_",
+    "Metadata/Monsters/BlackJawSuperunique/BlackJawLightning",
+    "Metadata/Monsters/ForsakenSon/FrozenOneBoss",
+    "Metadata/Monsters/Goblins/Beast/FireBeastBoss/FireBeastBoss",
+    "Metadata/Monsters/FaridunOlroth/FaridunOlroth_",
+    "Metadata/Monsters/Pirates/CaptainSandstorm_",
+    "Metadata/Monsters/ChaosGodOwlBoss/IcyOwlBoss",
+    "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatziAzmeri",
+    "Metadata/Monsters/HusbandMonster/BloodKnightBoss",
+    "Metadata/Monsters/Hags/UrchinHagBossHagBattleInterludeCampaignSTANDALONE",
+    "Metadata/Monsters/Quadrilla/IcyQuadrillaBossCampaignSTANDALONE",
+    "Metadata/Monsters/IgnagdukBogWitch/IgnagdukBogWitchHagBattleInterludeCampaignSTANDALONE",
+    "Metadata/Monsters/ReaperBoss/EzomyteReaperBossCampaignSTANDALONE"
+   ]
+  },
+  {
+   "why": "бродячие изгнанники (Rogue Exiles): случайная встреча; в списке боссов самой игры (достижение за разных боссов) их нет",
+   "like": "^Metadata/Monsters/(RogueExiles|Conquerors/Exiles)/"
+  },
+  {
+   "why": "в игре не встречается: места нет ни в одной таблице и ни в одном файле клиента (заготовки, пробы, вырезанное)",
+   "ids": [
+    "Metadata/Monsters/SudokuTotemBoss/SudokuBoss",
+    "Metadata/Monsters/ParasiteHostMiniBoss/ParasiteHostBoss",
+    "Metadata/Monsters/IceWendigo/IceWendigo",
+    "Metadata/Monsters/Conquerors/Bosses/IcyQuadrillaConquerorsBossUNUSED",
+    "Metadata/Monsters/TwilightOrderSoldiers/TwilightOrderGuardBossTEST",
+    "Metadata/Monsters/VaalForgeMaster/VaalForgemasterMAPUBER_",
+    "Metadata/Monsters/MarakethSanctumTrial/Boss/SentinelMaceBossGothic",
+    "Metadata/Monsters/MarakethSanctumTrial/Boss/SentinelUnarmedBossGothic",
+    "Metadata/Monsters/LeagueAbyss/Pit/PrimordialMonster/MonolithicSlug_",
+    "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatziAzmeriRitual",
+    "Metadata/Monsters/LieutenantArcher/LieutenantArcher"
+   ]
+  }
+ ],
+ "gone": [
+  {
+   "ids": [
+    "Metadata/Monsters/VaalBossStatue/VaalStatueBoss",
+    "Metadata/Monsters/VaalBossStatue/VaalStatueBossMAP2",
+    "Metadata/Monsters/VaalBossStatue/VaalStatueBossMAP",
+    "Metadata/Monsters/LeagueIncursionNew/AlchemyLab/StatueBossIncursion_"
+   ],
+   "pieces": [
+    "MDVaalBossStatueLeftRightCombo",
+    "EASVaalStatueBossComboLaser",
+    "GSVaalStatueBossComboLaser"
+   ],
+   "launch": [
+    "EASVaalStatueBossComboLaser"
+   ],
+   "why": "«Серия ударов»: запуск играет действие SpellNova, а в файле действий босса его нет; у умения, что выпускает помощника, записана анимация чужого приёма — лучей от стен к шару; эффект — чужой шар (MiscAnimated VaalStatueBossComboLaser: bounceball.ao стража молнии), а у прочих приёмов статуи эффекты свои",
+   "seen": "восемь боёв с Зикоатлем целиком, больше десяти минут, версия 1.0, декабрь 2026 (YouTube: rOhREmjmZOw, iwbrQ_3Vgow, yVImgwfrNuE, Ny5Gm6HfBFY, VX-Umj9D9_Y, VsqHuM91Bts, 17KBiq01PUk с 1:47, O-U3t42xRFg с 1:52), просмотрены 25.12.2026: все прочие приёмы есть, этого нет ни в одном. У Тецкатля и Менмека те же 26 умений; записей их боёв версии 1.0 нет"
+  }
+ ],
+ "scene": [
+  {
+   "ids": [
+    "Metadata/Monsters/CarnivorousPlantEater/OldForest/CarnivorousPlantEaterOldForest_",
+    "Metadata/Monsters/CarnivorousPlantEater/OldForest/CarnivorousPlantEaterOldForestMap"
+   ],
+   "who": "Metadata/Monsters/CarnivorousPlantEater/OldForest/CarnivorousPlantEaterTreeVolatile__",
+   "hits": [
+    {
+     "name": "TreeVolatile",
+     "called": true,
+     "pieces": [
+      "CarnivorousPlantEaterTreeVolatile"
+     ],
+     "launch": [
+      "GTCarnivorousPlantBossVolatileTrees"
+     ]
+    }
+   ],
+   "why": "приём босса GTCarnivorousPlantBossVolatileTrees пускает SOCarnivorousPlantBossVolatileTrees (GeometryTrigger), а оно ставит предмет TreeVolatileSpawner (SpawnObject 1052, MiscObjects), в файле которого (.ot, Preload) назван этот помощник: на предмете вырастает шар, срывается, летит к герою и взрывается. У Душекорня (Rootgrasp) на картах те же умения и те же файлы",
+   "seen": "Жуткий колючник (Brambleghast), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 — шары есть в шести (YouTube: fO6_5vwganc 0:41–0:48, 7Mr_cQwD7KU 1:04–1:11 и 1:36–1:45, GZr0KMWDrtk 0:32–0:37, zINSXskcSnc 1:04–1:10, 1:39–1:46 и 2:27–2:33, Y5hth14pABs 13:19–13:23, 9bKyaBOfqYU 0:19–0:25), раз в 32–48 с; в четырёх других боях босс умирает раньше. В героя шар не попал ни разу: число — по формулам. Записей боёв с Душекорнем нет"
+  }
  ]
 }

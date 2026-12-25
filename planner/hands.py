@@ -57,6 +57,24 @@ def same_item(a, b):
     return itemcopy.same_item(a, b)
 
 
+def node_words(cat, geo, nodes, swap=None):
+    """Как назвать исключение рук в словах «нужен узел «…»»: {id: «Русское (English)»} — по первому узлу, который его даёт (русское —
+    таблицы игры, английское — данные дерева). nodes — {id исключения: [узлы]} (exception_nodes); geo — данные дерева; swap — узлы, которые
+    у класса героя другие (treeplan.face): такой узел — названием своей замены."""
+    import gamedata
+    import i18n
+    en = dict((geo or {}).get('en') or {}, **((geo or {}).get('faces') or {}))
+    pack = gamedata.names_pack(cat, i18n.SOURCE) or {}
+    ru, back = pack.get('nodes') or {}, {v: k for k, v in (pack.get('names') or {}).items()}
+    out = {}
+    for eid, ids in nodes.items():
+        first = (swap or {}).get(ids[0], ids[0]) if ids else None
+        loc = ru.get(first) if ids else None
+        eng = (en.get(first) or back.get(loc)) if ids else None
+        out[eid] = '%s (%s)' % (loc, eng) if loc and eng and loc != eng else (loc or eng or eid)
+    return out
+
+
 class Rules:
     """Правила рук героя: таблица каталога, роли слотов (which) и действующие исключения (active)."""
 
@@ -92,6 +110,11 @@ class Rules:
                 r['one'] = e['id']          # двуручное держат одной рукой
         return r
 
+    def classes_in(self, hand):
+        """Классы, которые встают в руку hand, с действующими исключениями («Кровь гиганта» пускает двуручные топоры, булавы и
+        мечи и во вторую), — по порядку таблицы."""
+        return [c for c in self.classes if hand in ((self.rec(c) or {}).get('hands') or ())]
+
     def held(self, x):
         """Предмет держат в руках: у класса есть правило или метка руки у базы."""
         return self.rec(x) is not None or bool(_tags(x) & set(HAND_TAGS))
@@ -119,6 +142,12 @@ class Rules:
                 if e.get('off') == oc and e.get('main') and e.get('id') in self.active and e['main'] not in out]
         return out
 
+    def _opens(self, main, off):
+        """Исключение, которого у героя нет, а с ним off встал бы во вторую руку при main («Кровь гиганта» — два двуручных
+        меча): его id или None."""
+        return next((e['id'] for e in self.exceptions if cls_of(off) in (e.get('classes') or {}) and e['id'] not in self.active
+                     and Rules(self.cat, active=self.active | {e['id']}).pair(main, off)[0]), None)
+
     def pair(self, main, off):
         """Можно ли держать main в основной руке и off во второй (предметы или классы; None — рука пуста):
         (да / нет, код, о чём). Коды отказа: two — основная двуручная; same — два предмета одного класса, которые
@@ -135,7 +164,8 @@ class Rules:
         if off is None:
             return (True, None, None) if MAIN in rm.get('hands', ()) else (False, 'main-no', cls_of(main))
         if OFF not in ro.get('hands', ()):
-            return False, 'off-no', cls_of(off)
+            need = self._opens(main, off)
+            return (False, 'need', need) if need else (False, 'off-no', cls_of(off))
         if main is None:
             if cls_of(off) in self.empty:
                 return True, None, None
@@ -349,11 +379,11 @@ def item_name(cat, x):
     if isinstance(x, str):
         return class_word(cat, x)
     x = x or {}
+    import gamedata
     if (x.get('rarity') or '').lower() == 'unique' and x.get('name'):
-        return x['name']
+        return gamedata.item_words(cat, x)[0]
     # у волшебного предмета строка базы — его полное имя («Принуждающий Скипетр стоика деспота»): база — из данных игры
-    import basepick
-    return basepick.name_on(cat, 'ru', x) or x.get('base') or x.get('name') or class_word(cat, x.get('cls_id'))
+    return gamedata.base_word(cat, x) or x.get('base') or x.get('name') or class_word(cat, x.get('cls_id'))
 
 
 def class_word(cat, cls):

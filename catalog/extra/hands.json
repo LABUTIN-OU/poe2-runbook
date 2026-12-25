@@ -208,6 +208,11 @@
    "table": "ItemClasses",
    "file": "work/dat/1.0.0.2/ItemClasses.json.gz",
    "what": "TowerShield, Targe, CrestShield; класса Shield нет"
+  },
+  "poe-ninja-2026-12-25": {
+   "page": "https://poe.ninja/poe2/builds",
+   "read": "2026-12-25",
+   "what": "лига Conquerors of Wraeclast: двуручную булаву со скипетром носят 3473 героя, у 3472 из них взята «Кровь гиганта (Giant's Blood)»"
   }
  },
  "classes": {
@@ -573,14 +578,15 @@
      "Targe",
      "CrestShield",
      "Buckler",
-     "Focus"
+     "Focus",
+     "Sceptre"
     ]
    },
-   "assume": "скипетр во второй руке при двуручном в одной руке — нет: двуручное одноручным не считается (Giant's Blood, Mechanics)",
    "src": [
     "wiki-giants-blood",
     "wiki-bringer-of-rain",
     "wiki-dual",
+    "poe-ninja-2026-12-25",
     "game-stats",
     "game-tree",
     "game-mods"

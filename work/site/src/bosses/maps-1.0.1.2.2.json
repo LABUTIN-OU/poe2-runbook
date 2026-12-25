@@ -18,7 +18,7 @@
    "id": "Water",
    "slug": "water",
    "main": true,
-   "count": 17,
+   "count": 19,
    "name": {
     "en": "Water",
     "ru": "Вода",
@@ -36,7 +36,7 @@
    "id": "Mountain",
    "slug": "mountain",
    "main": true,
-   "count": 28,
+   "count": 30,
    "name": {
     "en": "Mountain",
     "ru": "Гора",
@@ -54,7 +54,7 @@
    "id": "Grass",
    "slug": "grass",
    "main": true,
-   "count": 51,
+   "count": 58,
    "name": {
     "en": "Grass",
     "ru": "Трава",
@@ -72,7 +72,7 @@
    "id": "Forest",
    "slug": "forest",
    "main": true,
-   "count": 46,
+   "count": 52,
    "name": {
     "en": "Forest",
     "ru": "Лес",
@@ -90,7 +90,7 @@
    "id": "Swamp",
    "slug": "swamp",
    "main": true,
-   "count": 30,
+   "count": 35,
    "name": {
     "en": "Swamp",
     "ru": "Болото",
@@ -108,7 +108,7 @@
    "id": "Desert",
    "slug": "desert",
    "main": true,
-   "count": 42,
+   "count": 52,
    "name": {
     "en": "Desert",
     "ru": "Пустыня",
@@ -126,7 +126,7 @@
    "id": "Ocean",
    "slug": "ocean",
    "main": false,
-   "count": 17,
+   "count": 21,
    "name": {
     "en": "Ocean",
     "ru": "Океан",
@@ -231,6 +231,11 @@
    }
   }
  ],
+ "same": {
+  "KaruiCastle": "Grass",
+  "MarakethCastle": "Desert",
+  "EzomyteCastle": "Forest"
+ },
  "maps": [
   {
    "codes": [
@@ -254,36 +259,596 @@
    ],
    "bosses": [
     {
-     "name": {
-      "en": "It That Was Tul",
-      "ru": "То-что-было-Тул",
-      "de": "Es, das einst Tul war",
-      "es": "Eso que era Tul",
-      "fr": "Chose qui fut Tul",
-      "ja": "トゥルだったもの",
-      "ko": "툴이었던 그것",
-      "pt": "Aquilo que foi Tul",
-      "th": "มันผู้เคยเป็นทุล",
-      "tr": "Bir Zamanlar Tul Olan Şey"
-     }
+     "slug": "it-that-was-tul"
     },
     {
-     "name": {
-      "en": "It That Was Esh",
-      "ru": "То-что-было-Иш",
-      "de": "Es, das einst Esh war",
-      "es": "Eso que era Esh",
-      "fr": "Chose qui fut Esh",
-      "ja": "エッシュだったもの",
-      "ko": "에쉬였던 그것",
-      "pt": "Aquilo que foi Esh",
-      "th": "มันผู้เคยเป็นเอ็ช",
-      "tr": "Bir Zamanlar Esh Olan Şey"
-     }
+     "slug": "it-that-was-esh"
     }
    ],
    "noboss": null,
    "slug": "hive-colony"
+  },
+  {
+   "codes": [
+    "Conquerors_Carver_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Merciless Tribe",
+    "ru": "Безжалостное племя",
+    "de": "Gnadenloser Stamm",
+    "es": "Tribu despiadada",
+    "fr": "Tribu impitoyable",
+    "ja": "無慈悲な部族",
+    "ko": "무자비한 부족",
+    "pt": "Tribo Impiedosa",
+    "th": "เผ่าไร้ปรานี",
+    "tr": "Merhametsiz Kabile"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Swamp",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "amatili"
+    },
+    {
+     "slug": "apokito"
+    }
+   ],
+   "noboss": null,
+   "slug": "merciless-tribe"
+  },
+  {
+   "codes": [
+    "Conquerors_Castle_Ezomyte"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Rathmire Castle",
+    "ru": "Замок Ратмир",
+    "de": "Burg Rathmire",
+    "es": "Castillo Rathmire",
+    "fr": "Château de Fangefort",
+    "ja": "ラスマイア城",
+    "ko": "라트마이어 성",
+    "pt": "Castelo Rathmire",
+    "th": "คฤหาสน์แรธไมร์",
+    "tr": "Rathmire Kalesi"
+   },
+   "biomes": [
+    "Forest"
+   ],
+   "bosses": [
+    {
+     "slug": "eldra"
+    }
+   ],
+   "noboss": null,
+   "slug": "rathmire-castle"
+  },
+  {
+   "codes": [
+    "Conquerors_Castle_Karui"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Morukoa Castle",
+    "ru": "Замок Морокуа",
+    "de": "Burg Motukoa",
+    "es": "Castillo Morukoa",
+    "fr": "Château de Morukoa",
+    "ja": "モルコア城",
+    "ko": "모루코아 성",
+    "pt": "Castelo Morukoa",
+    "th": "คฤหาสน์โมรูคัว",
+    "tr": "Morukoa Kalesi"
+   },
+   "biomes": [
+    "Grass"
+   ],
+   "bosses": [
+    {
+     "slug": "laukoto"
+    }
+   ],
+   "noboss": null,
+   "slug": "morukoa-castle"
+  },
+  {
+   "codes": [
+    "Conquerors_Castle_Maraketh"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Lazarin Castle",
+    "ru": "Замок Лазарин",
+    "de": "Burg Lazarin",
+    "es": "Castillo Lazarin",
+    "fr": "Château de Lazarin",
+    "ja": "ラザリン城",
+    "ko": "라자린 성",
+    "pt": "Castelo Lazarin",
+    "th": "คฤหาสน์ลาซาริน",
+    "tr": "Lazarin Kalesi"
+   },
+   "biomes": [
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "rithva"
+    }
+   ],
+   "noboss": null,
+   "slug": "lazarin-castle"
+  },
+  {
+   "codes": [
+    "Conquerors_Docks_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Neglected Lighthouse",
+    "ru": "Заброшенный маяк",
+    "de": "Verwahrloster Leuchtturm",
+    "es": "Faro descuidado",
+    "fr": "Phare abandonné",
+    "ja": "放棄された灯台",
+    "ko": "방치된 등대",
+    "pt": "Farol Abandonado",
+    "th": "ประภาคารที่ถูกละเลย",
+    "tr": "İhmal Edilmiş Deniz Feneri"
+   },
+   "biomes": [
+    "Water",
+    "Grass"
+   ],
+   "bosses": [
+    {
+     "slug": "avalius"
+    }
+   ],
+   "noboss": null,
+   "slug": "neglected-lighthouse"
+  },
+  {
+   "codes": [
+    "Conquerors_FaridunGates_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Impenetrable Fortress",
+    "ru": "Неприступная крепость",
+    "de": "Uneinnehmbare Festung",
+    "es": "Fortaleza impenetrable",
+    "fr": "Forteresse imprenable",
+    "ja": "難攻不落の要塞",
+    "ko": "난공불락의 요새",
+    "pt": "Fortaleza Impenetrável",
+    "th": "คฤหาสน์ที่ฝ่าได้ยากยิ่ง",
+    "tr": "Delinmez Kale"
+   },
+   "biomes": [
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "ryaldon"
+    }
+   ],
+   "noboss": null,
+   "slug": "impenetrable-fortress"
+  },
+  {
+   "codes": [
+    "Conquerors_FaridunQimah_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Dried Cistern",
+    "ru": "Высохшее водохранилище",
+    "de": "Ausgetrocknete Zisterne",
+    "es": "Cisterna seca",
+    "fr": "Citerne asséchée",
+    "ja": "干上がった貯水槽",
+    "ko": "말라붙은 수로",
+    "pt": "Cisterna Seca",
+    "th": "อุโมงค์ทางน้ำที่เหือดแห้ง",
+    "tr": "Kurumuş Sarnıç"
+   },
+   "biomes": [
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "meslar"
+    }
+   ],
+   "noboss": null,
+   "slug": "dried-cistern"
+  },
+  {
+   "codes": [
+    "Conquerors_GoblinCamp_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Raucous Menagerie",
+    "ru": "Шумный зверинец",
+    "de": "Lärmende Menagerie",
+    "es": "Animalario ruidoso",
+    "fr": "Ménagerie tumultueuse",
+    "ja": "獣が騒ぎ立てる獣舎",
+    "ko": "소란스러운 야수관",
+    "pt": "Viveiro Barulhento",
+    "th": "สวนสัตว์อึกทึก",
+    "tr": "Raucous Yaratık Bahçesi"
+   },
+   "biomes": [
+    "Water",
+    "Mountain",
+    "Grass",
+    "Swamp",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "karash-the-dune-dweller"
+    }
+   ],
+   "noboss": null,
+   "slug": "raucous-menagerie"
+  },
+  {
+   "codes": [
+    "Conquerors_LostMen_Ritual_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Necromancer's Gathering",
+    "ru": "Сборище некроманта",
+    "de": "Versammlung der Nekromanten",
+    "es": "Reunión de nigromantes",
+    "fr": "Rassemblement du Nécromancien",
+    "ja": "ネクロマンサーの集会",
+    "ko": "강령술사의 모임터",
+    "pt": "Reunião de Necromantes",
+    "th": "ที่ประชุมหมอผี",
+    "tr": "Ölüm Büyücüsü Toplantısı"
+   },
+   "biomes": [
+    "Swamp",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "rek-tak-por"
+    }
+   ],
+   "noboss": null,
+   "slug": "necromancers-gathering"
+  },
+  {
+   "codes": [
+    "Conquerors_NobleCemetery_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Noble Necropolis",
+    "ru": "Некрополь знати",
+    "de": "Edle Nekropole",
+    "es": "Necrópolis noble",
+    "fr": "Nécropole des nobles",
+    "ja": "貴族のネクロポリス",
+    "ko": "고귀한 매장지",
+    "pt": "Necrópole dos Nobres",
+    "th": "มหาสุสานขุนนาง",
+    "tr": "Soylu Nekropol"
+   },
+   "biomes": [
+    "Forest"
+   ],
+   "bosses": [
+    {
+     "slug": "sigbert-of-the-sullied-oath"
+    },
+    {
+     "slug": "godwin-of-the-shattered-creed"
+    }
+   ],
+   "noboss": null,
+   "slug": "noble-necropolis"
+  },
+  {
+   "codes": [
+    "Conquerors_Picts_Ritual_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Ominous Altar",
+    "ru": "Зловещий алтарь",
+    "de": "Unheilvoller Altar",
+    "es": "Altar amenazante",
+    "fr": "Autel de mauvais augure",
+    "ja": "不吉な祭壇",
+    "ko": "불길한 제단",
+    "pt": "Altar Sinistro",
+    "th": "แท่นอัปมงคล",
+    "tr": "Uğursuz Sunak"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Swamp",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "crizar"
+    }
+   ],
+   "noboss": null,
+   "slug": "ominous-altar"
+  },
+  {
+   "codes": [
+    "Conquerors_Picts_Village_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Commune of the Lost",
+    "ru": "Коммуна заблудших",
+    "de": "Gemeinde der Verlorenen",
+    "es": "Comuna de los perdidos",
+    "fr": "Communauté des Perdus",
+    "ja": "迷い人の共同体",
+    "ko": "잊힌 자들의 공동체",
+    "pt": "Comuna dos Perdidos",
+    "th": "ชุมชนผู้พลัดพราก",
+    "tr": "Kayıplar Topluluğu"
+   },
+   "biomes": [
+    "Grass",
+    "Forest",
+    "Swamp",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "vasya"
+    }
+   ],
+   "noboss": null,
+   "slug": "commune-of-the-lost"
+  },
+  {
+   "codes": [
+    "Conquerors_Prison_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Fortified Penitentiary",
+    "ru": "Укреплённая тюрьма",
+    "de": "Befestigtes Gefängnis",
+    "es": "Penitenciaría fortificada",
+    "fr": "Pénitencier fortifié",
+    "ja": "要塞化された監獄",
+    "ko": "견고한 교도소",
+    "pt": "Penitenciária Fortificada",
+    "th": "ทัณฑสถานแน่นหนา",
+    "tr": "Güçlendirilmiş Islahhane"
+   },
+   "biomes": [
+    "Forest"
+   ],
+   "bosses": [
+    {
+     "slug": "oswin-the-dread-warden"
+    }
+   ],
+   "noboss": null,
+   "slug": "fortified-penitentiary"
+  },
+  {
+   "codes": [
+    "Conquerors_QuarryCamp_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Treacherous Dig Site",
+    "ru": "Место опасных раскопок",
+    "de": "Tückische Ausgrabungsstätte",
+    "es": "Sitio de excavación traicionero",
+    "fr": "Site d'extraction périlleux",
+    "ja": "危険な発掘現場",
+    "ko": "변덕스러운 발굴 현장",
+    "pt": "Sítio de Escavação Perigoso",
+    "th": "สถานขุดค้นทรยศ",
+    "tr": "Tehlikeli Kazı Alanı"
+   },
+   "biomes": [
+    "Mountain",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "bodom"
+    }
+   ],
+   "noboss": null,
+   "slug": "treacherous-dig-site"
+  },
+  {
+   "codes": [
+    "Conquerors_SerpentClan_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Serpent Territory",
+    "ru": "Территория змей",
+    "de": "Reich der Schlangen",
+    "es": "Territorio de las serpientes",
+    "fr": "Territoire des Serpents",
+    "ja": "サーペント族の領地",
+    "ko": "독사 영토",
+    "pt": "Território das Serpentes",
+    "th": "อาณาเขตงูใหญ่",
+    "tr": "Yılan Bölgesi"
+   },
+   "biomes": [
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "ihemod"
+    }
+   ],
+   "noboss": null,
+   "slug": "serpent-territory"
+  },
+  {
+   "codes": [
+    "Conquerors_Temples_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Gemling Sanctum",
+    "ru": "Святилище каменитов",
+    "de": "Gemmling-Heiligtum",
+    "es": "Santuario gemita",
+    "fr": "Sanctuaire des Sertis",
+    "ja": "ジェムリングの聖域",
+    "ko": "마석병 성지",
+    "pt": "Santuário Gemante",
+    "th": "ที่หลบภัยมณีชน",
+    "tr": "Cevherli Sanktumu"
+   },
+   "biomes": [
+    "Grass"
+   ],
+   "bosses": [
+    {
+     "slug": "paron"
+    }
+   ],
+   "noboss": null,
+   "slug": "gemling-sanctum"
+  },
+  {
+   "codes": [
+    "ExpeditionSubArea_MedvedBoss"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Sprawling Jungle",
+    "ru": "Разросшиеся джунгли",
+    "de": "Weitläufiger Dschungel",
+    "es": "Jungla expansiva",
+    "fr": "Jungle tentaculaire",
+    "ja": "広がるジャングル",
+    "ko": "뻗어 가는 밀림",
+    "pt": "Selva Extensa",
+    "th": "ป่าดงดิบกว้างไกล",
+    "tr": "Uçsuz Bucaksız Orman"
+   },
+   "biomes": [
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "medved"
+    }
+   ],
+   "noboss": null,
+   "slug": "sprawling-jungle"
+  },
+  {
+   "codes": [
+    "ExpeditionSubArea_OlrothBoss"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Obscure Island",
+    "ru": "Неясный остров",
+    "de": "Geheimnisvolle Insel",
+    "es": "Isla oscura",
+    "fr": "Île obscure",
+    "ja": "隠れた島",
+    "ko": "후미진 섬",
+    "pt": "Ilha Obscura",
+    "th": "เกาะลับแล",
+    "tr": "Kuytu Ada"
+   },
+   "biomes": [
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "olroth-origin-of-the-fall"
+    }
+   ],
+   "noboss": null,
+   "slug": "obscure-island"
+  },
+  {
+   "codes": [
+    "ExpeditionSubArea_UhtredBoss"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Secluded Temple",
+    "ru": "Уединённый храм",
+    "de": "Abgelegener Tempel",
+    "es": "Templo oculto",
+    "fr": "Temple retiré",
+    "ja": "孤立した寺院",
+    "ko": "외딴 사원",
+    "pt": "Templo Isolado",
+    "th": "วิหารสันโดษ",
+    "tr": "Tenha Tapınak"
+   },
+   "biomes": [
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "uhtred"
+    }
+   ],
+   "noboss": null,
+   "slug": "secluded-temple"
+  },
+  {
+   "codes": [
+    "ExpeditionSubArea_VoranaBoss"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Mournful Cliffside",
+    "ru": "Скорбный утёс",
+    "de": "Trostlose Steilküste",
+    "es": "Acantilado apenado",
+    "fr": "Falaise lugubre",
+    "ja": "嘆きの崖",
+    "ko": "음울한 낭떠러지",
+    "pt": "Encosta Melancólica",
+    "th": "เชิงผาอาลัย",
+    "tr": "Yaslı Yamaç"
+   },
+   "biomes": [
+    "Ocean"
+   ],
+   "bosses": [
+    {
+     "slug": "vorana"
+    }
+   ],
+   "noboss": null,
+   "slug": "mournful-cliffside"
   },
   {
    "codes": [
@@ -502,6 +1067,9 @@
    "bosses": [
     {
      "slug": "margot"
+    },
+    {
+     "slug": "unwanted-map"
     }
    ],
    "noboss": null,
@@ -681,6 +1249,9 @@
    "bosses": [
     {
      "slug": "chetza"
+    },
+    {
+     "slug": "plagueling-map"
     }
    ],
    "noboss": null,
@@ -1743,6 +2314,9 @@
    "bosses": [
     {
      "slug": "margot"
+    },
+    {
+     "slug": "unwanted-map"
     }
    ],
    "noboss": null,
@@ -2004,6 +2578,9 @@
    "bosses": [
     {
      "slug": "chetza"
+    },
+    {
+     "slug": "plagueling-map"
     }
    ],
    "noboss": null,
@@ -4506,10 +5083,6 @@
    "ExpeditionLogBook_Tropical",
    "ExpeditionLogBook_Tundra",
    "ExpeditionLogBook_Wastes",
-   "ExpeditionSubArea_MedvedBoss",
-   "ExpeditionSubArea_OlrothBoss",
-   "ExpeditionSubArea_UhtredBoss",
-   "ExpeditionSubArea_VoranaBoss",
    "G_Endgame_Town",
    "IncursionHubEndgame",
    "MapHideoutCanal_Claimable",
@@ -4524,29 +5097,13 @@
   ],
   "other": [
    "Conquerors_Caravan_Endgame",
-   "Conquerors_Carver_Endgame",
-   "Conquerors_Castle_Ezomyte",
-   "Conquerors_Castle_Karui",
-   "Conquerors_Castle_Maraketh",
    "Conquerors_Castle_Unclaimed",
    "Conquerors_Castle_Vampire",
-   "Conquerors_Docks_Endgame",
    "Conquerors_Endgame_Recruit",
    "Conquerors_EstateSiege_Endgame",
-   "Conquerors_FaridunGates_Endgame",
-   "Conquerors_FaridunQimah_Endgame",
    "Conquerors_ForestCamp_Endgame",
-   "Conquerors_GoblinCamp_Endgame",
    "Conquerors_Karui_Defence_Endgame",
    "Conquerors_Karui_Offence_Endgame",
-   "Conquerors_LostMen_Ritual_Endgame",
-   "Conquerors_NobleCemetery_Endgame",
-   "Conquerors_Picts_Ritual_Endgame",
-   "Conquerors_Picts_Village_Endgame",
-   "Conquerors_Prison_Endgame",
-   "Conquerors_QuarryCamp_Endgame",
-   "Conquerors_SerpentClan_Endgame",
-   "Conquerors_Temples_Endgame",
    "Conquerors_Village_Defence_Endgame",
    "Conquerors_Village_Offense_Endgame",
    "Conquerors_WaterTemple_Endgame",

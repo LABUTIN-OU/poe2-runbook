@@ -77,7 +77,7 @@ class StatDefsTest(unittest.TestCase):
         bad = lambda d: gamedata.stat_defs(self.cat, [d])   # noqa: E731
         self.assertEqual(bad({'id': 'life', 'name': 'x', 'lines': ['cold']}), ([], ['свой стат «x»: id «life» уже занят готовым статом']))
         self.assertEqual(bad({'id': 'Bad Id', 'name': 'x', 'lines': ['cold']})[1], ['свой стат: id — латинские буквы, цифры, подчёркивание'])
-        self.assertEqual(bad({'id': 'a', 'name': '', 'lines': ['cold']})[1], ['свой стат «a»: нужно название не длиннее 60 знаков'])
+        self.assertEqual(bad({'id': 'a', 'name': '', 'lines': ['cold']})[1], ['свой стат «без названия»: нужно название не длиннее 60 знаков'])
         self.assertEqual(bad({'id': 'a', 'name': 'x', 'lines': []})[1], ['свой стат «x»: строки свойств — список без повторов, от одной до 12'])
         self.assertEqual(bad({'id': 'a', 'name': 'x', 'lines': ['cold', 'cold']})[1], ['свой стат «x»: строки свойств — список без повторов, от одной до 12'])
         self.assertEqual(bad({'id': 'a', 'name': 'x', 'lines': ['local_armour']})[1],
@@ -522,14 +522,22 @@ class HeroTest(unittest.TestCase):
         self.assertEqual(buildplan.hero_choices(catalogue(), None), [])
 
     def test_hero_is_checked(self):
-        def hero(raw, geo=GEO):
+        def hero(raw, geo=GEO, names=None):
             problems = []
-            return buildplan.check_hero(raw, geo, problems), problems
+            return buildplan.check_hero(raw, geo, problems, names), problems
         self.assertEqual(hero({'class': 'Witch', 'ascendancy': 'Lich'}), ({'class': 'Witch', 'ascendancy': 'Lich'}, []))
         self.assertEqual(hero({'class': 'Witch', 'ascendancy': ''}), ({'class': 'Witch'}, []))            # без вознесения — можно
         self.assertEqual(hero({}), ({}, []))                                                              # и вовсе не назван
         self.assertEqual(hero({'class': 'Nobody'})[1], ['герой: класса «Nobody» нет в данных дерева'])
         self.assertEqual(hero({'class': 'Witch', 'ascendancy': 'Titan'})[1], ['герой: у класса «Witch» нет восхождения «Titan»'])
+        # класс — его именем в игре, а в файле — именем из данных дерева
+        cat = catalogue()
+        cat['lang']['ru']['heroClasses']['Titan'] = 'Титан'
+        for asc, word in (('Titan', 'Титан'), ('Zz', 'Zz')):
+            said = ['герой: у класса «Ведьма» нет восхождения «%s»' % word]
+            raw = {'class': 'Witch', 'ascendancy': asc}
+            self.assertEqual(hero(raw, names=cat['lang']['ru']['heroClasses']), ({'class': 'Witch'}, said))
+            self.assertEqual(buildplan.check({'hero': raw}, {}, cat, build={}, geo=GEO), ({}, said))
         self.assertEqual(hero({'ascendancy': 'Titan'})[1], ['герой: восхождение названо, а класс — нет'])
         self.assertEqual(hero({'class': 'Witch', 'level': 3})[1], ['герой: у героя есть класс (class) и восхождение (ascendancy)'])
         self.assertEqual(hero({'class': 5})[1], ['герой: класс и восхождение — названия из данных дерева'])
@@ -566,10 +574,9 @@ class FileTest(unittest.TestCase):
         self.assertEqual(buildplan.splice_value(text, 'title', 'Другой билд'), text.replace('"title": "Учебный билд"', '"title": "Другой билд"', 1))
         crlf = text.replace('\n', '\r\n')
         self.assertEqual(buildplan.splice_value(crlf, 'hero', hero).replace('\r\n', '\n'), out)
-        # раздел, записанный не в одну строку, со страницы не правится
+        # раздел, записанный в несколько строк (план, который пересохранили другой программой), — на прежнем месте, одной строкой
         odd = text.replace('  "slots": [', '  "hero": {\n    "class": "Witch"\n  },\n  "slots": [', 1)
-        with self.assertRaises(ValueError):
-            buildplan.splice_value(odd, 'hero', hero)
+        self.assertEqual(buildplan.splice_value(odd, 'hero', hero), out)
 
     def test_whole_build_sections_are_written(self):
         defs = [{'id': 'elem', 'name': 'Стихии', 'lines': ['cold', 'fire']}]
@@ -680,7 +687,7 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(self.app.catalog['lang']['ru']['statNames']['chaos_dmg'], ['Хаос, урон', 'Хаос, урон'])
         ok, problems = self.app.save_build({'hero': {'class': 'Witch', 'ascendancy': 'Titan'}})
-        self.assertEqual((ok, problems), (False, ['герой: у класса «Witch» нет восхождения «Titan»']))
+        self.assertEqual((ok, problems), (False, ['герой: у класса «Ведьма» нет восхождения «Титан»']))
 
     def test_hero_of_the_run_is_read_from_the_log(self):
         if not (self.app.tree_geo('tree') or {}).get('classes'):
