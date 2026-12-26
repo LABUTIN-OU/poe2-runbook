@@ -1851,6 +1851,11 @@ HAND_SCEPTRE = hand_item('Скипетры', 'Волшебный', 'Скипет
 HAND_OTHER = hand_item('Скипетры', 'Волшебный', 'Гремящий скипетр', None, 'Дух: 100', '--------', 'Уровень предмета: 20')
 HAND_FOCUS = hand_item('Фокусы', 'Обычный', 'Фокус из веток', None, 'Энергетический щит: 12', '--------', 'Уровень предмета: 5')
 HAND_CROSSBOW = hand_item('Самострелы', 'Обычный', 'Самодельный самострел', None, 'Уровень предмета: 5')
+HAND_BOW = hand_item('Луки', 'Обычный', 'Короткий лук', None, 'Уровень предмета: 5')
+HAND_GLOVES = hand_item('Перчатки', 'Уникальный', 'Древохваты', 'Клёпаные рукавицы', 'Уровень предмета: 30', '--------',
+                        '{ Уникальное свойство }', 'Кровь гиганта')
+HAND_WAND = hand_item('Жезлы', 'Редкий', 'Проба', 'Промёрзший жезл', 'Уровень предмета: 81', '--------',
+                      '{ Суффикс "Проба" (Уровень: 1) }', '+32(31-33) к интеллекту')
 
 
 class HandsTest(unittest.TestCase):
@@ -1908,6 +1913,48 @@ class HandsTest(unittest.TestCase):
         self.assertTrue(app.wear({'choose': 'slot:weapon:'}) and app.hotkey_wear())
         self.assertEqual((app.run.worn['weapon/']['item']['name'], app.run.worn['offhand/']['item']['name']),
                          ('Гремящий скипетр', 'Фокус из веток'))
+
+    def test_a_wand_beside_a_bow(self):
+        """Герой с луком копирует жезл. Узла «Колдовская стрельба» нет — жезл только вместо лука; узел взят (лог), а план о нём
+        молчит — и во вторую руку: числа героя там половиной, узел назван, «Надеть» кладёт жезл рядом с луком."""
+        plan = {'steps': HAND_PLAN['steps'], 'stages': [{'id': 'start', 'name': 'Старт', 'stats': ['int']}],
+                'goals': [{'id': 'w', 'slot': 'weapon', 'title': 'Луки (Bow)'}, {'id': 'o', 'slot': 'offhand', 'title': 'Колчаны (Quiver)'}]}
+        self.plan.write_text(json.dumps(plan, ensure_ascii=False), encoding='utf-8')
+        for taken, off in ((False, None), (True, (0, 16))):
+            if taken:
+                node = 'Successfully allocated passive skill id: passive_keystone_arcane_archery, name: Колдовская стрельба'
+                self.log.write_text(LOG + ln('20:30:00', node), encoding='utf-8')
+            app = self.start()
+            self.worn(app, 'weapon', HAND_BOW, 10.0)
+            self.assertTrue(app.take_copy(HAND_WAND, ts=20.0))
+            rows = {r['slot']: r for r in app.view()['copy']['rows']}
+            got = {s: next((x['now'], x['new']) for x in r['st']['lines'] if x['id'] == 'int') for s, r in rows.items()}
+            self.assertEqual(got, dict({'weapon': (0, 32)}, **({'offhand': off} if off else {})))
+            self.assertEqual(app.wear({'row': 'slot:offhand:'}), taken)
+            self.assertEqual(sorted(app.run.worn), ['offhand/', 'weapon/'] if taken else ['weapon/'])
+        self.assertEqual(rows['offhand']['st']['share'], {'id': 'arcane-archery', 'v': 0.5, 'name': 'Колдовская стрельба (Arcane Archery)'})
+
+    def test_the_time_review_has_the_rules_of_its_hero(self):
+        """«Разбор» считает героя с его собственными исключениями рук — узел из лога, свойство надетого предмета, — как «Игра»,
+        и по ролям слотов того плана, по которому разбирает."""
+        from unittest import mock
+        node = 'Successfully allocated passive skill id: passive_keystone_arcane_archery, name: Колдовская стрельба'
+        seen, derive = [], server.core.derive
+
+        def spy(*args, **kw):
+            seen.append(kw.get('hand_rules'))
+            return derive(*args, **kw)
+        for text, worn, want in ((LOG, (), set()), (LOG + ln('20:30:00', node), (HAND_GLOVES,), {'arcane-archery', 'giants-blood'})):
+            self.log.write_text(text, encoding='utf-8')
+            self.plan.write_text(json.dumps(dict(HAND_PLAN, slots=[], goals=[]), ensure_ascii=False), encoding='utf-8')
+            app = self.start()
+            for i, copy in enumerate(worn):
+                self.worn(app, 'gloves', copy, 10.0 + i)
+            with mock.patch.object(server.core, 'derive', spy):
+                self.assertIsNotNone(app.review_view()['hero'])
+            rules = seen[-1]
+            self.assertEqual((rules.active, rules.roles), (want, {'main': 'weapon', 'off': 'offhand'}))
+            self.assertEqual((rules.valid('Bow', 'Wand'), rules.valid('Two Hand Sword', 'Two Hand Sword')), (bool(want), bool(want)))
 
     def test_two_handed_against_the_pair(self):
         app = self.start()
@@ -3729,6 +3776,36 @@ class StartTest(unittest.TestCase):
                 for s in waiting:
                     s.close()
                 httpd.server_close()
+
+    def test_a_busy_port_is_said_and_a_freed_one_is_taken_at_once(self):
+        """Порт занят другой программой — запуск говорит об этом и кончается. Прежде Windows пускала второй сервер на тот же
+        порт, а отвечал первый: вторая программа работала, но её страниц никто не видел."""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            def start(name, port):
+                root = Path(tmp) / name
+                root.mkdir()
+                (root / 'Client.txt').write_text('', encoding='utf-8')
+                where = {'log': 'Client.txt', 'config': 'config.ini', 'settings': 'settings.json',
+                         **{k: k for k in ('plans', 'runs', 'archive', 'filters', 'catalog', 'knowledge')}}
+                said = io.StringIO()
+                with contextlib.redirect_stdout(said):
+                    got = server.prepare(['--port', str(port), '--no-clip', '--offline',
+                                          *(x for k, v in where.items() for x in ('--' + k, str(root / v)))])
+                return got, said.getvalue()
+
+            (_app, first, _url, _args), _said = start('first', 0)
+            port = first.server_address[1]
+            try:
+                got, said = start('second', port)
+                if got:
+                    got[1].server_close()
+                self.assertIsNone(got)
+                self.assertIn(str(port), said)
+            finally:
+                first.server_close()
+            got, said = start('third', port)
+            self.assertIsNotNone(got, said)
+            got[1].server_close()
 
 
 class OneStreamTest(unittest.TestCase):

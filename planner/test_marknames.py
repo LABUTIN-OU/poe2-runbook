@@ -4,22 +4,27 @@
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
 """Названия справочника маршрута на всех языках: справочник (knowledge/landmarks.json) пишет их парой «Русское (English)», а
 страница на другом языке показывает местное название — из таблиц игры, через каталог (catalog/build.py, build_names): метки
-карты мира — MapPins, механики и Восхождение — строки остальных таблиц (NAME_ROWS).
+карты мира — MapPins (marks), механики и Восхождение — строки остальных таблиц (NAME_ROWS, MARK_ROWS).
 Запуск: python -m unittest planner.test_marknames"""
 import gzip
 import json
 import os
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = Path(HERE).parent
 sys.path.insert(0, HERE)
+import core  # noqa: E402
 import gamedata  # noqa: E402
 import i18n  # noqa: E402
 import landmarks  # noqa: E402
+import lang_pages  # noqa: E402
+import planfiles  # noqa: E402
 
 
 class MarkNamesTest(unittest.TestCase):
@@ -45,6 +50,7 @@ class MarkNamesTest(unittest.TestCase):
                 if en and loc:
                     cls.marks.setdefault(en.strip(), {}).setdefault(lang, set()).add(loc.strip())
         cls.langs = [x['code'] for x in i18n.languages() if x['code'] not in ('en', i18n.SOURCE)]
+        cls.found = i18n.Names('en')._found         # пары «Русское (English)» в строке
 
     def test_every_mark_of_the_reference_is_named_in_every_language(self):
         """Каждая метка справочника на каждом языке названа местным названием, если игра её на этом языке назвала. Метку,
@@ -62,8 +68,125 @@ class MarkNamesTest(unittest.TestCase):
             self.assertGreater(len(there), 100, lang)
             self.assertEqual({en for en in there if names.game(en) == en}, set(), lang)
             # в самом названии записи — «Местное (English)», и у редактора оно есть (gameNames)
-            self.assertEqual({en for en in there if names.game(en) not in names.of(pairs[en])}, set(), lang)
+            shown = {en: i18n.to(landmarks.named(pairs[en]), lang, names) for en in there}
+            self.assertEqual({en for en in there if not any('%s (%s)' % (w, en) in shown[en] for w in self.marks[en][lang] - {en})} -
+                             {en for en in there if en in self.marks[en][lang]}, set(), lang)
             self.assertEqual(there - set(names.game_names(list(pairs.values()))), set(), lang)
+
+    def words(self, text, lang):
+        """Метки в русском названии записи: [(English, как её должна звать страница на языке lang)] — слова карты мира: у нескольких меток с
+        одним английским словом их бывает несколько, а слово, которое клиент оставил английским, стоит одно."""
+        return [(en, {en if w == en else '%s (%s)' % (w, en) for w in self.marks[en][lang]})
+                for _a, _b, _ru, en in self.found(text) if self.marks.get(en, {}).get(lang)]
+
+    def test_every_record_is_named_as_on_the_map(self):
+        """Каждая метка справочника зовётся словом самой карты мира — на «Игре» и в «Билде», на каждом языке. Босса, зону и предмет с
+        тем же английским словом клиент переводит отдельно, и до 25.12.2026 у 34 меток на шести языках стояло их слово: на
+        французской карте «Abysse», а страница писала «Les Abysses»."""
+        template = json.loads((ROOT / 'knowledge' / 'campaign.json').read_text(encoding='utf-8'))
+        plan = core.norm_plan(planfiles.compose({}, template, {'title': 'Проверка', 'goals': []}, self.book)[0])
+        plan = plan[0] if isinstance(plan, tuple) else plan
+        run = core.Run('r', 100)
+        run.events = [{'type': 'zone', 'ts': 100, 'code': 'G1_1', 'level': 1, 'name': 'G1_1', 'seed': 1}]
+        title, seen = {g['id']: g['title'] for g in plan['goals'] if g.get('title')}, 0
+
+        def rows(x):
+            if isinstance(x, dict):
+                if x.get('id') in title and isinstance(x.get('title'), str):
+                    yield x['id'], x['title']
+                for v in x.values():
+                    yield from rows(v)
+            elif isinstance(x, (list, tuple)):
+                for v in x:
+                    yield from rows(v)
+        # строка и её же слова с пометкой, что это метка, — разные случаи: каждый показывается по разу
+        view = list({(gid, type(said), said): {'id': gid, 'title': said} for gid, said in rows(core.derive(plan, run, 1000))}.values())
+        for lang in self.langs:
+            names = i18n.Names(lang, self.cat, {}, gamedata.names_pack(self.cat, lang))
+            wrong = set()
+            for gid, said in rows(i18n.render(view, lang, names, plain=True)):
+                want = self.words(title[gid], lang)
+                seen += bool(want)
+                wrong |= {(en, said) for en, words in want if not any(w in said for w in words)}
+            self.assertEqual(wrong, set(), lang)
+            # «Билд» показывает запись словом, которое прислала программа (here)
+            for rec in landmarks.describe(self.book, lambda s: i18n.to(s, lang, names)):
+                self.assertEqual([en for en, words in self.words(rec['title'], lang) if not any(w in rec['here'] for w in words)], [], (lang, rec['id']))
+        self.assertGreater(seen, 118 * len(self.langs))
+        self.assertEqual([i18n.Names('fr', self.cat, {}, gamedata.names_pack(self.cat, 'fr')).of(x) for x in ('Бездна (Abyss)', 'Зверь (The Beast): +2 очка')],
+                         ['Abysse (Abyss)', 'La Bête (The Beast): +2 points'])
+
+    def test_a_mark_left_in_english_keeps_the_name_of_its_place(self):
+        """Метка, которую клиент оставил английской, а её зону или босса перевёл, зовётся их именем, и слово карты стоит рядом: «La Bête
+        (The Beast)». 25.12.2026 вместе со словами карты у 35 таких названий французское имя пропало: на странице было одно «The Beast».
+        Проверка языков одинокое английское слово замечает, а пару — нет."""
+        ru, seen = gamedata.names_pack(self.cat, 'ru')['marks'], {}
+        for lang in self.langs:
+            pack = gamedata.names_pack(self.cat, lang)
+            names, known = i18n.Names(lang, self.cat, {}, pack), lang_pages.game_names(self.cat, lang, ())
+            said = lambda text: [x['word'] for x in lang_pages.wrong_words({'text': text}, lang, known)]      # noqa: E731, B023
+            for en, word in pack['marks'].items():
+                own = pack['names'].get(en, en)
+                if word != en or own == en:
+                    continue
+                pair, shown = '%s (%s)' % (ru[en], en), '%s (%s)' % (own, en)
+                self.assertEqual([i18n.to(x, lang, names) for x in (pair, landmarks.named(pair))], [shown, shown], lang)
+                self.assertEqual(names.game_names([pair]).get(en), own, lang)                # и у редактора
+                self.assertEqual(said(shown), [], lang)
+                if known.get(en, en) != en:                         # «Essences» пишет и сам перевод программы: на странице оно не чужое
+                    self.assertEqual(said(en), [en], lang)
+                    seen.setdefault(lang, set()).add(en)
+        self.assertGreater(len(seen['fr']), 30)
+        self.assertLessEqual({'The Beast', 'Ogham Prison', 'Strongboxes'}, seen['fr'])
+
+    def test_an_english_mark_takes_no_other_thing_s_name(self):
+        """Чужим именем метку не назвать: вещь, которая по-русски зовётся иначе, и умение с тем же словом — не она. Такая метка остаётся
+        английской, как на карте."""
+        packs = {'ru': {'marks': {'Zz': 'Берег', 'Yy': 'Топь', 'Xx': 'Клык'}, 'names': {'Zz': 'берег', 'Yy': 'Змей', 'Xx': 'Клык'}},
+                 'fr': {'marks': {'Zz': 'Zz', 'Yy': 'Yy', 'Xx': 'Xx'}, 'names': {'Zz': 'Rivage', 'Yy': 'Serpent', 'Xx': 'Croc'}}}
+        with mock.patch.object(gamedata, 'names_pack', lambda cat, lang: packs[lang]):
+            marks, both = gamedata.map_marks({'lang': {'ru': {'gems': {'Xx': 'Клык'}}}}, 'fr', packs['fr'])
+        self.assertEqual((marks, both), ({('Топь', 'Yy'): 'Yy', ('Клык', 'Xx'): 'Xx'}, {('Клык', 'Xx')}))
+
+    def test_a_service_record_is_not_a_name(self):
+        """На месте перевода у игры бывает служебная запись: у немецкой метки «The Grand Arena» — «[DNT-UNUSED] Gladiator Arena», у трёх
+        турецких названий и японского узла — такие же. Ни метка, ни название её не несут ни на одном языке: вещь зовётся, как в остальных
+        таблицах, а нет там имени — по-английски. Скобки ни при чём; вещь, служебная и по-английски, — как была."""
+        service = re.compile('DNT|UNUSED|WIP|PLACEHOLDER')
+        for lang in [i18n.SOURCE, *self.langs]:
+            pack = gamedata.names_pack(self.cat, lang)
+            marks = {en: w for (_, en), w in gamedata.map_marks(self.cat, lang, pack)[0].items()}
+            self.assertEqual({en: w for part in (pack['names'], pack['marks'], marks) for en, w in part.items()
+                              if service.search(w) and not service.search(en)}, {}, lang)
+        names, pair = i18n.Names('de', self.cat, {}, gamedata.names_pack(self.cat, 'de')), 'Великая арена (The Grand Arena)'
+        self.assertEqual([i18n.to(x, 'de', names) for x in (pair, landmarks.named(pair))], 2 * ['Die Große Arena (The Grand Arena)'])
+        words = {'Gate': 'DNT-UNUSED Tor', 'Tower': '[DNT] Turm', 'Bridge': 'WIP', 'Hall': 'DNT大厅', 'Coast': '[UNUSED]', 'Sea': 'PLACEHOLDER 2'}
+        kept = {'Shore': 'Todos los WIPER', '[DNT] Ship': '[DNT] Schiff', '(DNT) Orb': 'DNT', 'Field': 'Feld (unused)'}
+        coins = {'a': {'en': 'Gate', 'de': 'Tor'}, 'b': {'en': 'Hill', 'de': '[DNT] Hügel'}}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'names-de.json.gz').write_bytes(gzip.compress(json.dumps(
+                {'names': {**words, **kept}, 'nodes': {'n1': 'DNT-UNUSED Notable'}, 'marks': {**words, **kept}}).encode('utf-8')))
+            pack = gamedata.names_pack({'dir': d, 'namePacks': ['de'], 'coins': {'names': coins}}, 'de')
+        self.assertEqual(pack, {'names': {**kept, 'Gate': 'Tor'}, 'nodes': {'n1': 'DNT-UNUSED Notable'}, 'marks': kept})
+
+    def test_a_skill_and_a_node_keep_their_own_word(self):
+        """Пара, которой зовут и метку, и умение или узел, меткой читается, только когда известно, что это запись справочника:
+        «Кровавое жертвоприношение (Blood Sacrifice)» по-немецки на карте «Blutopfer», а умение — «Blutzoll»."""
+        names = i18n.Names('de', self.cat, {}, gamedata.names_pack(self.cat, 'de'))
+        pair = 'Кровавое жертвоприношение (Blood Sacrifice)'
+        self.assertEqual([i18n.to(x, 'de', names) for x in (landmarks.named(pair), i18n.Thing(pair, 'skill'), pair)],
+                         ['Blutopfer (Blood Sacrifice)'] + 2 * ['Blutzoll (Blood Sacrifice)'])
+        # все такие пары найдены по данным игры: ни одна метка не заняла слово камня, базы, уникального предмета или узла
+        for lang in self.langs:
+            names, pack = i18n.Names(lang, self.cat, {}, gamedata.names_pack(self.cat, lang)), gamedata.names_pack(self.cat, lang)
+            layer, ru = self.cat['lang'][lang], self.cat['lang']['ru']
+            for part in ('gems', 'bases'):
+                for en, loc in layer[part].items():
+                    if en in self.marks and isinstance(ru[part].get(en), str):
+                        self.assertEqual(names.game(en, ru[part][en]), en if loc == en else '%s (%s)' % (loc, en), lang)
+            said = {w: k for k, w in gamedata.names_pack(self.cat, 'ru')['nodes'].items()}
+            self.assertLess({(ru_, en) for ru_, en in names.marks if ru_ in said}, set(names.both) | {None})
+            self.assertTrue(pack['marks'])
 
     def test_a_name_only_the_map_knows_is_the_mark_s_own(self):
         """Название, которое есть только у меток, — ровно то, что игра пишет на карте мира."""
@@ -71,7 +194,6 @@ class MarkNamesTest(unittest.TestCase):
             for lang in self.langs:
                 names = i18n.Names(lang, self.cat, {}, gamedata.names_pack(self.cat, lang))
                 self.assertIn(names.game(en), {'%s (%s)' % (loc, en) for loc in self.marks[en][lang]}, lang)
-
 
     def test_three_names_the_check_doubted(self):
         """«Обрывок карты», «Передовой командный пункт» и «Алтарь» — слова русского клиента, менять их не нужно. Проверка страниц
@@ -85,6 +207,15 @@ class MarkNamesTest(unittest.TestCase):
         said = {m.group(0) for rec in self.book.values() for m in re.finditer(r'[А-ЯЁ][^()«»:,]* \((?:Torn Map Piece|Forward Command Tents|Shrine)\)',
                                                                               rec['title'])}
         self.assertEqual(said, {'Обрывок карты (Torn Map Piece)', 'Передовой командный пункт (Forward Command Tents)', 'Алтарь (Shrine)'})
+        # и проверка страниц их знает: русские слова справочника — слова карты мира и словаря игры
+        known = lang_pages.game_names(self.cat, 'ru', ())
+        for rec in self.book.values():
+            for _a, _b, ru, en in self.found(rec['title']):
+                if en in self.marks or en == 'Shrine':
+                    self.assertIn(ru, known.of(en), rec['id'])
+        # на остальных языках алтарь — тем же словом, что во всех строках свойств игры, а не надписью над предметом («Sanctuaire»)
+        fr = i18n.Names('fr', self.cat, {}, gamedata.names_pack(self.cat, 'fr'))
+        self.assertEqual(i18n.to(landmarks.named('Алтарь (Shrine)'), 'fr', fr), 'Autel (Shrine)')
 
 
 class ReferenceNamesTest(unittest.TestCase):

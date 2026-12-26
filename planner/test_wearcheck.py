@@ -93,9 +93,9 @@ class BoundsTest(unittest.TestCase):
         self.assertEqual({a: (x['value'], x['lo'], x['hi']) for a, x in b['attrs'].items()},
                          {'str': (34, 34, 34), 'dex': (7, 7, 7), 'int': (28, 28, 28)})
         self.assertEqual((b['conflict'], b['notes']), ({}, []))
-        # повышение от дерева применяется к сумме
+        # повышение от дерева применяется к сумме и округляется, как в окне героя, к ближайшему: 28 × 1,1 = 30,8 — это 31
         b = wearcheck.bounds(tree(inc={'str': 0, 'dex': 0, 'int': 10}), gear, {})
-        self.assertEqual((b['attrs']['int']['value'], b['attrs']['int']['lo_flat']), (30, 28))
+        self.assertEqual((b['attrs']['int']['value'], b['attrs']['int']['lo_flat']), (31, 28))
 
     def test_count_below_what_is_worn_is_a_conflict(self):
         gear = {'amulet/': {'str': 12}}

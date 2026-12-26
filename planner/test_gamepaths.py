@@ -173,7 +173,7 @@ class FindTest(unittest.TestCase):
         self.assertEqual(appsettings.load(path), {'gameDir': 'D:\\PoE2', 'window': {'w': 1200, 'h': 800}})
         appsettings.update(None, gameDir='x')         # без файла — ничего
         path.write_text('{broken', encoding='utf-8')
-        self.assertEqual(appsettings.load(path), {})
+        self.assertEqual(appsettings.load(path), {'gameDir': 'D:\\PoE2', 'window': {'w': 1200, 'h': 800}})        # испорчен — из копии (keepfile)
 
 
 @unittest.skipUnless(sys.platform == 'win32', 'Windows only')

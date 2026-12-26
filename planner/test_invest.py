@@ -24,6 +24,7 @@ import bossdanger  # noqa: E402
 import craftdesk  # noqa: E402
 import craftplan  # noqa: E402
 import gamedata  # noqa: E402
+import heroinput  # noqa: E402
 import i18n  # noqa: E402
 import invest  # noqa: E402
 import itemcopy  # noqa: E402
@@ -1088,15 +1089,17 @@ class WornTest(HeroCase):
             self.assertTrue(app.take_copy(text, ts=300.0))
             return json.loads(app.view_json('ru'))['copy']['answer']
 
-    def ruby(self, rarity, *mods):
+    def ruby(self, rarity, *mods, made=()):
+        """made — свойства, сделанные ремеслом: второго такого на предмете не бывает, и сплавы на него не идут."""
         return tc.item_text('Кольца', rarity, 'Проба', 'Кольцо с рубином', ilvl=33, extra=[['+25% к сопротивлению огню (implicit)']],
-                            mods=[tc.mod_text(self.cat, m) for m in mods])
+                            mods=[tc.mod_text(self.cat, m) for m in mods] + [tc.mod_text(self.cat, m, how='Ремесленное ') for m in made])
 
     def helmet(self, rarity='Волшебный', mods=('LifeRegeneration1',), props=('Уклонение: 400', 'Энергетический щит: 200')):
         return tc.item_text('Шлемы', rarity, 'Маска с вуалью', props=list(props), ilvl=33, mods=[tc.mod_text(self.cat, m) for m in mods])
 
     def test_the_item_and_the_resource_agree(self):
-        cases = ((self.ruby('Редкий', 'IncreasedLife4', 'FireResist3', 'ColdResist3'), 'ring', 'noinvest', ['Gnawed Collarbone']),
+        cases = ((self.ruby('Редкий', 'IncreasedLife4', 'FireResist3', made=['ColdResist3']), 'ring', 'noinvest', ['Gnawed Collarbone']),
+                 (self.ruby('Редкий', 'IncreasedLife4', 'FireResist3', 'ColdResist3'), 'ring', 'improve', ['Runic Alloy']),
                  (self.dagger('LifeGainedFromEnemyDeath1', props=self.BIG), 'weapon', 'improve', ["Artificer's Orb", 'Iron Rune']),
                  (self.dagger('LifeGainedFromEnemyDeath1', rarity='Редкий', props=self.BIG), 'weapon', 'improve', ["Artificer's Orb", 'Iron Rune']),
                  (tc.item_text('Кинжалы', 'Обычный', 'Простой кинжал', props=self.BIG, ilvl=33), 'weapon', 'improve', ["Artificer's Orb", 'Iron Rune']),
@@ -1117,11 +1120,53 @@ class WornTest(HeroCase):
     def test_the_reason_not_to_invest(self):
         """Кость на это кольцо: шанс 17% — меньше 20%; окно вещи говорит то же, что окно кости. Руками: суффикс выпадет с долей
         40450 / (34200 + 40450) = 54,2%, среди трёх его вариантов сила от второй ступени или все характеристики — 32,1%."""
-        text = self.ruby('Редкий', 'IncreasedLife4', 'FireResist3', 'ColdResist3')
+        text = self.ruby('Редкий', 'IncreasedLife4', 'FireResist3', made=['ColdResist3'])
         self.wear(text)
         a = self.window(text)
         self.assertEqual((a['kind'], a['why']), ('noinvest', 'мало: заметно усилит с шансом 17%, стоит от 20%'))
         self.assertEqual([(r['text'], r['odds']) for r in a['lines'][:1]], [('заметно усилит', '17%')])
+
+    def test_the_alloy_of_the_ward(self):
+        """«Рунный сплав» снимает случайное свойство кольца и кладёт +37–49 к руническому барьеру. Руками: здоровья 451, у кольца три
+        свойства. Уйдёт сопротивление (два случая из трёх) — запас 451 + 43 = 494, на 9,5% больше, а монстры следующей зоны бьют сильнее
+        на 4%; уйдёт 49 здоровья — запас меньше прежнего. Шанс 2/3 = 67%."""
+        text = self.ruby('Редкий', 'IncreasedLife4', 'FireResist3', 'ColdResist3')
+        self.wear(text)
+        self.assertEqual(self.served().totals()[0]['life'], 451)
+        got = self.ask('Runic Alloy')
+        self.assertEqual((got['verdict'], [(r['sub'], r['value']) for r in got['rows']]), ('put', [('Кольцо', '67%')]))
+        a = self.window(text)
+        self.assertEqual((a['kind'], a['tool']['text'], a['lines'][0]['odds']), ('improve', 'Рунный сплав (Runic Alloy)', '67%'))
+
+    def test_the_rune_of_the_ward(self):
+        """Большая руна барьера в доспехе: +25 к его барьеру; запас героя 451 здоровья + 20 щита = 471, и это 5,3% — больше, чем растёт
+        урон монстров за зону. Качество предмета множит и руну: на шлеме с качеством 20% она прибавит 30, но при запасе
+        451 + 300 + 67 = 818 это 3,7% — мало."""
+        def hat(base, *props):
+            return tc.item_text('Шлемы', 'Редкий', 'Проба', base, props=list(props), ilvl=33, extra=[['Гнезда: S ']],
+                                mods=[tc.mod_text(self.cat, 'IncreasedLife4')])
+        for text, pool, verdict, value in (
+                (hat('Маска с вуалью', 'Уклонение: 40', 'Энергетический щит: 20'), (451, 20, 0), 'put', 'рунический барьер +25'),
+                (hat('Руннокованая фамильная тиара', 'Качество: +20% (augmented)', 'Энергетический щит: 300',
+                     'Рунический барьер: 67 (augmented)'), (451, 300, 67), 'hold', 'рунический барьер +30')):
+            self.wear(text)
+            tot = self.served().totals()[0]
+            self.assertEqual((tot['life'], tot['es'], tot['ward']), pool)
+            got = self.ask('Greater Ward Rune')
+            self.assertEqual((got['verdict'], [(r['sub'], r['value'], r['note']) for r in got['rows']]),
+                             (verdict, [('Шлем', value, 'наверняка')]))
+
+    def test_the_ward_of_a_hero_who_spends_it(self):
+        """Умение или свойство вещи тратит барьер — в запас он не идёт, и сколько стоит прибавка к нему, программа не знает: так и
+        сказано, а не «мало». Руна здоровья у того же героя — как у всех."""
+        self.wear(tc.item_text('Шлемы', 'Редкий', 'Проба', 'Маска с вуалью', props=['Уклонение: 40', 'Энергетический щит: 20'], ilvl=33,
+                               extra=[['Гнезда: S ']], mods=[tc.mod_text(self.cat, 'IncreasedLife4')]))
+        real = heroinput.spent
+        self.addCleanup(setattr, heroinput, 'spent', real)
+        for spent, verdicts in ((set(), ['put', 'put']), ({'ward'}, ['uncounted', 'put'])):
+            heroinput.spent = lambda *a, got=spent: got
+            self.app.state_version += 1
+            self.assertEqual([self.ask(en)['verdict'] for en in ('Greater Ward Rune', 'Greater Body Rune')], verdicts, spent)
 
     def test_a_rune_on_the_worn_weapon(self):
         """Руна железа, 16% физического урона: 120–180 станет 139–209 — +16%; белой вещи без шага «Крафта» её тоже называют."""

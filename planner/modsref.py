@@ -112,8 +112,11 @@ def key_of(m):
 
 # --- числа и строки — как пишет игра -----------------------------------------------------------------------------------
 
-def _variant(game, key, less):
+def _variant(game, key, less, nums=()):
     """Строка игры key на языке страницы: less — вариант «наоборот» («снижение …»: слой языка less), его нет — первый."""
+    said = gamedata.phrase_for(game.cat, game.lang, key, nums, many=True)       # слова зависят от числа: числа nums — как у игры
+    if said:
+        return said
     if less:
         got = ((game.pack.get('less') or {}).get(key))
         got = got[0] if isinstance(got, list) and got else got
@@ -159,7 +162,7 @@ def _values(game, rec):
     for n, key in enumerate(rec.get('lines') or ()):
         got = [(s, have[s]) for s in key.split() if s in have]
         less = _less([v for _s, v in got])
-        spell = _variant(game, key, less)
+        spell = _variant(game, key, less, [have.get(s) for s in key.split()])
         if not spell or '#' not in spell or not got:
             out.append('')
             continue
@@ -191,7 +194,7 @@ def _shape(game, rec):
     fmts, out = rec.get('fmt') or [], []
     for n, key in enumerate(rec.get('lines') or ()):
         less = _less([have[s] for s in key.split() if s in have])
-        spell = _variant(game, key, less)
+        spell = _variant(game, key, less, [have.get(s) for s in key.split()])
         if not spell:
             return game.shape(rec).split(' / ')
         pieces = spell.split('#')
@@ -458,11 +461,12 @@ def _made_rule(cat):
     return MADE
 
 
-def _insert_line(game, key, nums, plus, fill=None):
+def _insert_line(game, key, nums, plus, fill=None, told=()):
     """Строка вставки key на языке game по правилу К1 (задание 7, дополнение 5 и его уточнения): (тип — «N» на месте чисел
     статов, числа статов — как пишет игра) или None — на этом языке так строку не записать.
       1. Написание — первое написание слоя less ключа, если в nums есть отрицательное число и less у ключа есть (числа nums
-         тогда пишутся без знака); иначе первое написание stats ключа.
+         тогда пишутся без знака); иначе первое написание stats ключа. Слова строки зависят от числа — написание того же
+         списка для чисел told (по свойствам ключа, со знаком игры — gamedata.phrase_for).
       3. Расстановка — fill (augmentFill языка для ключа): элемент на каждый «#» по порядку — целое (номер числа стата в
          nums: в типе «N», число — справа) или строка (число самого текста на этом языке, «10», «0,5»: в тип — как есть,
          справа не идёт). Нет fill — i-й «#» берёт nums[i]; чисел может быть больше, чем «#», — остальные написание пишет
@@ -474,11 +478,12 @@ def _insert_line(game, key, nums, plus, fill=None):
     неотрицательного числа: при «-20%» тип без «+».
     Числа каталога — уже числа строки: у «Идола фарисея» — 2%."""
     less = None
+    said = gamedata.phrase_for(game.cat, game.lang, key, told)
     if any(v < 0 for v in nums):
         got = (game.pack.get('less') or {}).get(key)
-        got = got[0] if isinstance(got, list) and got else got
+        got = said if isinstance(got, list) and said in got else got[0] if isinstance(got, list) and got else got
         less = got if isinstance(got, str) and got else None
-    spell = less or _variant(game, key, False)
+    spell = less or said or _variant(game, key, False)
     if not spell:
         return None
     pieces = spell.split('#')
@@ -531,10 +536,11 @@ def _insert_text(game, body, signs):
             got = [have[s] for s in key.split() if isinstance(have.get(s), (int, float))]
         fmt = fmts[n] if isinstance(fmts, list) and n < len(fmts) else None
         plus = str(fmt).startswith('+') if isinstance(fmt, str) else signs.get(key)
+        told = [gamedata.said_span(game.cat, s, have[s], have[s]) if isinstance(have.get(s), (int, float)) else None for s in key.split()]
         line = None
         for g in langs:
             if key not in (g.pack.get('augmentOff') or ()):
-                line = _insert_line(g, key, got, plus, (g.pack.get('augmentFill') or {}).get(key))
+                line = _insert_line(g, key, got, plus, (g.pack.get('augmentFill') or {}).get(key), told)
                 if line:
                     break
         if line is None and isinstance(texts, list) and n < len(texts) and isinstance(texts[n], str) and texts[n]:

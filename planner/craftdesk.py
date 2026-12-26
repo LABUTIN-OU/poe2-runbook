@@ -34,6 +34,7 @@ import coins
 import craftcore
 import craftplan
 import gamedata
+import hands
 import heromodel
 import herostats
 import i18n
@@ -76,15 +77,25 @@ def _props_line(cat, item, prop, value):
     return False
 
 
+def _printed(cat, item):
+    """Какие свойства предмет пишет числом («Рунический барьер: 56»). Одна и та же строка игры — «+15 к максимуму рунического
+    барьера» — на таком предмете меняет его число, на прочем идёт герою."""
+    names = ((cat.get('lang') or {}).get(item.get('lang')) or {}).get('props') or {}
+    cuts = [itemstats.RE_COLON.split(pl.get('text') or '', maxsplit=1)[0].strip() for pl in item.get('plain') or ()]
+    return tuple(sorted({names[x] for x in cuts if x in names}))
+
+
 _LOCAL = {}
 
 
 def _own_adds(cat, item, mods):
     """Прибавки к собственным числам предмета от этих свойств: (стат -> {pct, flat} — itemstats.passport: local; у оружия —
     прибавки к его урону и скорости атаки, weapondmg, иначе None). Паспорт без блока свойств: ответ зависит только от
-    языка, самих строк и базы оружия — раз на строки (задание 16, скорость)."""
+    языка, самих строк, базы оружия и — у строк без семейства (руна) — от того, какие числа предмет пишет (_printed);
+    раз на строки (задание 16, скорость)."""
     arm = item.get('cls_id') in weapondmg.classes(cat)
-    key = (item.get('lang'), item.get('rarity') == 'unique',
+    own = _printed(cat, item) if any(not m.get('fam') for m in mods) else ()
+    key = (item.get('lang'), item.get('rarity') == 'unique', own,
            (item.get('cls_id'), item.get('base_en'), item.get('base_id')) if arm else None,
            tuple((m.get('kind'), m.get('gen'), m.get('fam'), tuple(m.get('shapes') or ()), repr(m.get('values')))
                  for m in mods))
@@ -92,7 +103,7 @@ def _own_adds(cat, item, mods):
     if got is None or got[0] is not cat:
         if len(_LOCAL) > 20000:
             _LOCAL.clear()
-        p = itemstats.passport(cat, dict(item, mods=list(mods), plain=[]))
+        p = itemstats.passport(cat, dict(item, mods=list(mods), plain=[]), printed=own)
         got = _LOCAL[key] = (cat, (p or {}).get('local') or {}, (p or {}).get(weapondmg.KEY))
     return got[1], got[2]
 
@@ -651,17 +662,43 @@ class Desk:
                 out.append((key, item))
         return out
 
+    def pair(self, key, item):
+        """Предмет места key для модели героя: (паспорт, класс); класс помнит место (hands.held: левое и правое кольцо)."""
+        return self.passport(item) or herostats.EMPTY, hands.held(self.cat, item.get('cls_id'), key)
+
+    def pairs(self, swap=None):
+        """Надетое для модели героя: [(паспорт, класс)] (pair) — по местам items."""
+        return [self.pair(key, it) for key, it in self.items(swap)]
+
+    def share(self, key, cls, swap=None):
+        """Доля бонусов, с которой герой получит предмет класса cls на месте key, когда остальное надето как сейчас (swap — что
+        надеть вместо): hands.shares; None — целиком, (0, …) — бонусы не герою («Талисман некроманта»). Число строки предмета,
+        которого ещё нет, числом героя — hands.number, обратно — hands.number_for."""
+        swap = swap if isinstance(swap, dict) else ({swap[0]: swap[1]} if swap else {})
+        rest = self.pairs({**swap, key: None})
+        return hands.shares(self.cat, [c for _p, c in rest] + [hands.held(self.cat, cls, key)], self.hero, [p for p, _c in rest])[-1]
+
+    def hero_value(self, key, item, sid):
+        """Сколько стата sid предмет item на месте key даёт герою: число его паспорта с долей бонусов (share)."""
+        p = hands.take(self.cat, self.passport(item), self.share(key, item.get('cls_id'))) if item else None
+        return ((p or {}).get('stats') or {}).get(sid, 0)
+
     def totals(self, swap=None):
-        """Статы героя: {стат: число} и {стат: предел} — моделью героя (как окно игры), без неё — суммой вещей и extra."""
+        """Статы героя: {стат: число} и {стат: предел} — моделью героя (как окно игры), без неё — суммой вещей и extra. Среди
+        чисел бывает ключ idle — кортеж статов, что в запас не идут (heromodel.totals: рунический барьер, который урон обходит или
+        герой тратит сам)."""
         if swap is None and self._tot is not None:
             return self._tot
-        pairs = self.items(swap)
         if self.hero is not None:
-            tot = self.hero_totals([(self.passport(it) or herostats.EMPTY, it.get('cls_id')) for _, it in pairs])
+            tot = self.hero_totals(self.pairs(swap))
             out = ({sid: (t.get('total') if t.get('total') is not None else None) for sid, t in tot.items()},
                    {sid: t.get('cap') for sid, t in tot.items() if t.get('cap') is not None})
+            idle = tuple(sorted(sid for sid, t in tot.items() if t.get('idle') or t.get('spent')))
+            if idle:
+                out[0]['idle'] = idle
         else:
-            sums = herostats.gear_sums(self.cat, [it for _, it in pairs])
+            pairs = self.items(swap)
+            sums = herostats.gear_sums(self.cat, [it for _, it in pairs], [k for k, _ in pairs])
             out = ({sid: sums.get(sid, 0) + self.extra.get(sid, 0) for sid in self.table},
                    {sid: s['cap'] for sid, s in self.table.items() if s.get('cap') is not None})
         # предел «по умениям» (дух — сколько занимают умения, что в ходу на шаге) — как предел сопротивлений (задание 10)
@@ -717,7 +754,7 @@ class Desk:
         """Итоги модели героя (heromodel.totals) на пары (паспорт, класс предмета) — раз на набор паспортов этого счёта.
         Без разбивки parts: её не читают ни сравнение (herostats.judge), ни totals, а ответ исходам шага (поправка 5
         ведущей) — тысячи наборов за состояние; память счёта меньше, полная сборка мусора реже."""
-        sign = tuple((id(p), c) for p, c in pairs)
+        sign = tuple((id(p), c, getattr(c, 'place', None)) for p, c in pairs)
         got = self._htot.get(sign)
         if got is None or any(x is not p for x, (p, _c) in zip(got[0], pairs)):
             tot = self._totals_from_last(pairs)
@@ -725,14 +762,14 @@ class Desk:
         return got[1]
 
     def stat_index(self, p):
-        """Строки паспорта по статам: (слои {стат: [запись]}, части {стат: [часть]}, есть ли превращение) — раз на
-        паспорт (heromodel.totals: частичные итоги)."""
+        """Строки паспорта по статам: (слои {стат: [запись]}, части {стат: [часть]}, есть ли слои, что связывают статы:
+        itemstats.LINKS) — раз на паспорт (heromodel.totals: частичные итоги)."""
         got = self._six.get(id(p))
         if got is None or got[0] is not p:
             lay = {}
             for x in (p or {}).get('layered') or ():
                 lay.setdefault(x['stat'], []).append(x)
-            conv = any(x['layer'] == 'convert' for x in (p or {}).get('layered') or ())
+            conv = any(x['layer'] in itemstats.LINKS for x in (p or {}).get('layered') or ())
             got = self._six[id(p)] = (p, (lay, (p or {}).get('parts') or {}, conv))
         return got[1]
 
@@ -744,10 +781,12 @@ class Desk:
         if not pairs:
             return heromodel.totals(self.cat, self.hero, pairs, detail=False)
         rest, (p_new, c_new) = pairs[:-1], pairs[-1]
-        pre = tuple((id(p), c) for p, c in rest)
+        at = getattr(c_new, 'place', None)
+        pre = tuple((id(p), c, getattr(c, 'place', None)) for p, c in rest)
         last = self._hlast.get(pre)
         tot = None
-        if last is not None and last[1] == c_new and all(x is p for x, (p, _c) in zip(last[3], rest)):
+        if (last is not None and last[1] == c_new and getattr(last[1], 'place', None) == at
+                and all(x is p for x, (p, _c) in zip(last[3], rest))):
             diff = herostats.stat_changes(last[0], p_new, heromodel.feeds(self.cat, self.hero, pairs), c_new)
             if diff is not None:
                 part = heromodel.totals(self.cat, self.hero, pairs, detail=False, only=diff, index=self.stat_index)
@@ -830,7 +869,12 @@ class Desk:
         for a in attrs:
             have = tot.get(a)
             give = sum(x['v'] for x in (part.get('parts') or {}).get(a) or () if x['src'] not in ('property', 'base'))
-            if have is not None and need.get(a) and have >= need[a] > have - give:
+            if have is None or not need.get(a) or have < need[a]:
+                continue
+            # без этой строки: с долей бонусов предмета и повышением дерева — как считает героя окно (herostats.hero_attr)
+            give = hands.number(self.cat, a, give, self.share(key, item.get('cls_id')))
+            then = herostats.hero_attr(self.hero, a, give)
+            if (have - give if then is None else then) < need[a]:
                 return 'need'
         return 'unknown'
 
@@ -862,6 +906,13 @@ class Desk:
                         category, cls, tags, a.get('on')):
                     found[a['type']].append((a['name'], vals[0], a.get('level') or 0))
         return found['Rune'] or found['SoulCore']
+
+    def _rune_cands(self, sid, item, key, swap=None):
+        """Чем закрыть стат sid в гнезде предмета места key (_runes; по уровню героя годное): [(название, сколько получит герой —
+        с долей бонусов предмета (share), уровень героя)]."""
+        s = self.share(key, item.get('cls_id'), swap)
+        return [(c[0], hands.number(self.cat, sid, c[1], s), c[2]) for c in self._runes(sid, item.get('cls_id'), item.get('tags'))
+                if (self.level is None or c[2] <= self.level) and (not s or s[0])]
 
     def insert_falls(self, name):
         """Задание 38, раздел 2а, пункт 4 (данные — задание 46 каталога): вставка в гнездо «падает» — её имя среди зонных
@@ -1166,6 +1217,13 @@ class Desk:
             out.append((x['essence'], r[0], r[1], x['lvl']))
         return out
 
+    def _essence_cands(self, sid, item, key, swap=None):
+        """Чем закрыть стат sid на синем предмете места key (_essences): от и до — сколько получит герой, с долей бонусов
+        предмета (share)."""
+        s = self.share(key, item.get('cls_id'), swap)
+        return [(name, hands.number(self.cat, sid, lo, s), hands.number(self.cat, sid, hi, s), lvl)
+                for name, lo, hi, lvl in self._essences(sid, item) if not s or s[0]]
+
     def by_build(self, stats):
         """Статы по важности у билда: порядок статов этапа (что важно — говорит билд), чего в нём нет — потом, по порядку
         таблицы статов."""
@@ -1212,9 +1270,7 @@ class Desk:
                     if bool(ob) != orbs or n <= 0 or self._blocked('rune', key, item, sid):
                         continue
                     while n > 0 and rest > 0:
-                        cands = [c for c in self._runes(sid, item.get('cls_id'), item.get('tags'))
-                                 if self.level is None or c[2] <= self.level]
-                        got = self.senior(cands)
+                        got = self.senior(self._rune_cands(sid, item, key, swap))
                         if not got:
                             break
                         fixes.append(dict({'what': 'rune', 'tool': got[0], 'key': key, 'stat': sid, 'lo': got[1],
@@ -1230,7 +1286,7 @@ class Desk:
                     break
                 if self._blocked('essence', key, magic[key], sid):
                     continue
-                got = self.senior(self._essences(sid, magic[key]))
+                got = self.senior(self._essence_cands(sid, magic[key], key, swap))
                 if got:
                     fixes.append({'what': 'essence', 'tool': got[0], 'key': key, 'stat': sid, 'lo': got[1], 'hi': got[2],
                                   'rec': self._erec.get((id(magic[key]), got[0]))})
@@ -1265,10 +1321,9 @@ class Desk:
         if not self.core.lists:
             return False
         if kind == 'essence':
-            cands = self._essences(sid, item)
+            cands = self._essence_cands(sid, item, key)
         else:
-            cands = [(c[0], c[1], c[1], c[2]) for c in self._runes(sid, item.get('cls_id'), item.get('tags'))
-                     if self.level is None or c[2] <= self.level]
+            cands = [(c[0], c[1], c[1], c[2]) for c in self._rune_cands(sid, item, key)]
         r = {'kind': kind, 'key': key, 'item': item, 'part': part, 'opts': {sid: {'cands': cands}}}
         return self.core.above(r, sid)
 
@@ -1395,7 +1450,8 @@ class Desk:
         """Новый предмет под нужду sid наверняка — у слотов без своей цели (кольцо, пояс): та же база со своим
         свойством (нижняя граница броска: like_for_like) или любая; Сфера превращения → сильнейшая сущность стата, что
         падает и по уровню годится. [{slot, name, n, key, gain — прибавка за вычетом надетого, hi, loss, room — границы
-        своего свойства, priced / lost — цена в статах билда, ess, page, worn, base, span}]."""
+        своего свойства, priced / lost — цена в статах билда, ess, page, worn, base, span, share}]. Прибавка, потери и границы —
+        числами героя, с долей бонусов предмета (share); ess и span — числами самого предмета."""
         out = []
         for n, s in enumerate(self.at.get('slots') or []):
             slot = s['id']
@@ -1412,9 +1468,13 @@ class Desk:
             if not ess:
                 continue
             key = self.keys.get(slot)
+            part = self.share(key, sb['cls'])
+            if part and not part[0]:
+                continue                    # бонусы предмета этого места — не герою
+            give = lambda x, v, part=part: hands.number(self.cat, x, v, part)      # noqa: E731
             then, _ = self.totals((key, like))
             d = (then.get(sid) or 0) - (tot.get(sid) or 0)
-            gain = itemstats._number(ess[1] + d)
+            gain = itemstats._number(give(sid, ess[1]) + d)
             if gain <= 0:
                 continue
             low, top, _w = span.get(sid) or (0, 0, 0)
@@ -1425,10 +1485,10 @@ class Desk:
             lost = [(x, tot.get(x) or 0, then.get(x) or 0) for x in self.core.want_of(slot)
                     if x not in caps and (then.get(x) or 0) < (tot.get(x) or 0) - EPS]
             out.append({'slot': slot, 'name': s.get('name') or slot, 'n': n, 'key': key, 'gain': gain,
-                        'hi': itemstats._number(ess[2] + d + (top - low)), 'loss': loss,
-                        'room': {x: (lo, hi) for x, (lo, hi, _v) in span.items() if hi > lo and x in caps},
+                        'hi': itemstats._number(give(sid, ess[2]) + d + (give(sid, top) - give(sid, low))), 'loss': loss,
+                        'room': {x: (give(x, lo), give(x, hi)) for x, (lo, hi, _v) in span.items() if hi > lo and x in caps},
                         'priced': bool(lost), 'lost': lost, 'ess': ess, 'page': page, 'worn': itemstats._number(-d),
-                        'span': span,
+                        'span': span, 'share': part,
                         'base': self.game.item_base(sb['item']) if same and sb['item'].get('base_en') else None})
         return out
 
@@ -1443,8 +1503,7 @@ class Desk:
         for key, item, n in self._sockets():
             opts = {}
             for sid in needs:
-                cands = [c for c in self._runes(sid, item.get('cls_id'), item.get('tags'))
-                         if self.level is None or c[2] <= self.level]
+                cands = self._rune_cands(sid, item, key)
                 if cands:
                     top = max(cands, key=lambda c: (c[1], -c[2]))
                     opts[sid] = {'gain': top[1], 'hi': top[1], 'loss': {}, 'room': {}, 'priced': False,
@@ -1460,8 +1519,7 @@ class Desk:
                 continue
             opts = {}
             for sid in needs:
-                cands = [c for c in self._runes(sid, item.get('cls_id'), item.get('tags'))
-                         if self.level is None or c[2] <= self.level]
+                cands = self._rune_cands(sid, item, key)
                 if cands:
                     top = max(cands, key=lambda c: (c[1], -c[2]))
                     opts[sid] = {'gain': top[1], 'hi': top[1], 'loss': {}, 'room': {}, 'priced': False,
@@ -1474,7 +1532,7 @@ class Desk:
                 continue
             opts = {}
             for sid in needs:
-                cands = self._essences(sid, item)
+                cands = self._essence_cands(sid, item, key)
                 if cands:
                     top = max(cands, key=lambda c: (c[1], c[2], c[3]))
                     opts[sid] = {'gain': top[1], 'hi': top[2], 'loss': {}, 'room': {}, 'priced': False,
@@ -1631,13 +1689,13 @@ class Desk:
     def _new_way(self, o, sid, floors, more, lack):
         """Новый предмет, назначенный нужде sid (вариант _new_opts), — в виде new_item_ways (+ lack — сколько ему
         закрыть)."""
-        span = o['span']
-        own_need = [{'stat': x, 'min': itemstats._number(floors[x]), 'lo': span[x][0], 'hi': span[x][1], 'worn': span[x][2]}
-                    for x in self.by_build(list(floors))]
+        span = o['span']            # пороги floors — числами героя, «ждать от N» — числом самого предмета
+        own_need = [{'stat': x, 'min': itemstats._number(hands.number_for(floors[x], o['share'])), 'lo': span[x][0],
+                     'hi': span[x][1], 'worn': span[x][2]} for x in self.by_build(list(floors))]
         share = 1.0
         for x in own_need:
             share *= (x['hi'] - x['min'] + 1) / float(x['hi'] - x['lo'] + 1)
-        floor, _top = self.need_floor(o['page'], sid, self.ilvl, o['worn'], lack)
+        floor, _top = self.need_floor(o['page'], sid, self.ilvl, o['worn'], lack, o['share'])
         lo = itemstats._number(o['gain'] + more)
         return {'slot': o['slot'], 'name': o['name'], 'key': o['key'], 'essence': o['ess'], 'floor': floor, 'worn': o['worn'],
                 'base': o['base'], 'page': o['page'], 'lo': lo, 'hi': max(lo, o['hi']), 'gain': lo, 'own': False,
@@ -1885,7 +1943,8 @@ class Desk:
         (счёт hole вместе с назначенными средствами extra). Слот без своей цели — подобное на подобное (like_for_like),
         со своей — его же путём; exclude — слоты, которые закрывающими не бывают. [{slot, name, base — та же база или
         None, essence — (название, от, до, запись) наверняка или None, floor — порог ловли (need_floor), worn, lo, hi,
-        own, ownNeed — порог броска своего свойства [{stat, min, lo, hi, worn}], share — доля годных бросков, n}] —
+        own, ownNeed — порог броска своего свойства [{stat, min, lo, hi, worn}], share — доля годных бросков, n}]; lo, hi, worn,
+        gain — числами героя, с долей бонусов предмета (Desk.share), essence, floor и ownNeed — числами самого предмета —
         наверняка первым, потом больше годных бросков, больше прибавка, порядок слотов. Дыры — с НИЖНЕЙ границей броска;
         дыру в стате самого свойства закрывает бросок повыше (он и есть порог), дыра в другом стате — слот не годен."""
         out = []
@@ -1901,10 +1960,15 @@ class Desk:
                 continue
             k = self.key_of(slot, sb['cls'], sb['page'], sb['item'], self.ilvl)
             own = bool(sb['fact']) or bool(k and k['can'])
+            key = self.keys.get(slot)
+            part = self.share(key, sb['cls'])
+            if part and not part[0]:
+                continue                    # бонусы предмета этого места — не герою
+            give = lambda x, v, part=part: hands.number(self.cat, x, v, part)      # noqa: E731
             like, same, span = (None, False, {}) if own else self.like_for_like(sb['item'], slot)
-            floors, fits = {}, True
-            for hs, _a, _b, loss in self.holes(self.keys.get(slot), like, skip=sid, extra=extra):
-                low, top, _worn = span.get(hs) or (0, 0, 0)
+            floors, fits = {}, True         # пороги броска — числами героя
+            for hs, _a, _b, loss in self.holes(key, like, skip=sid, extra=extra):
+                low, top = (give(hs, v) for v in (span.get(hs) or (0, 0, 0))[:2])
                 if top - low >= loss:
                     floors[hs] = low + loss
                 else:
@@ -1912,46 +1976,47 @@ class Desk:
             if not fits:
                 continue
             # уходит с заменой всё, что давал надетый, кроме своего свойства той же базы (нижней границей броска)
-            gone = (self._value(sb['item'], self.cat, sid) if sb['item'] else 0) - (self._value(like, self.cat, sid) if like else 0)
+            gone = self.hero_value(key, sb['item'], sid) - self.hero_value(key, like, sid)
             page = (craftplan.page_of(self.cat, basepick.of_item(self.cat, sb['item'])) if same else None) or sb['page']
             # «база → Сфера превращения → сущность» — только слоту без своей цели (кольцо, пояс); сущность — сильнейшая,
             # если закрывает: нижнее значение не меньше нехватки + того, что уходит
-            ess = None if own or self.core.essence_above(slot, self.keys.get(slot), sid) else \
-                self.essence_for(page, sid, lack + gone, strongest=True)
-            low, top, _worn = span.get(sid) or (0, 0, 0)
-            if ess is None and not own and top > low and not self.core.essence_above(slot, self.keys.get(slot), sid):
+            ess = None if own or self.core.essence_above(slot, key, sid) else \
+                self.essence_for(page, sid, lack + gone, strongest=True, part=part)
+            low, top = (give(sid, v) for v in (span.get(sid) or (0, 0, 0))[:2])
+            if ess is None and not own and top > low and not self.core.essence_above(slot, key, sid):
                 # собственное свойство базы даёт сам стат нужды: с нижней границей броска сущность не закрывает —
                 # закроет с броском повыше, его и называют
-                best = self.essence_for(page, sid, lack + gone - (top - low), strongest=True)
+                best = self.essence_for(page, sid, lack + gone - (top - low), strongest=True, part=part)
                 if best:
-                    ess, floors[sid] = best, low + (lack + gone - best[1])
-            floor, _top = self.need_floor(page, sid, self.ilvl, gone, lack)
+                    ess, floors[sid] = best, low + (lack + gone - give(sid, best[1]))
+            floor, _top = self.need_floor(page, sid, self.ilvl, gone, lack, part)
             if ess is None and floor is None:
                 continue
             more = floors.get(sid, low) - low        # что порог броска даёт стату нужды сверх нижней границы
             # «где прибавка к итогу больше»: сущность (или лучшая ступень) за вычетом того, что уходит с заменой
             spans = [r[0] for m in page['normal'] if m['lvl'] <= self.ilvl for r in [self.game.span(m, sid)] if r and r[0] is not None]
-            gain = (ess[1] if ess else max(spans or [floor or 0])) - gone + more
-            own_need = [{'stat': x, 'min': floors[x], 'lo': span[x][0], 'hi': span[x][1], 'worn': span[x][2]}
+            gain = give(sid, ess[1] if ess else max(spans or [floor or 0])) - gone + more
+            own_need = [{'stat': x, 'min': hands.number_for(floors[x], part), 'lo': span[x][0], 'hi': span[x][1], 'worn': span[x][2]}
                         for x in self.by_build(list(floors))]
             share = 1.0
             for o in own_need:
                 share *= (o['hi'] - o['min'] + 1) / float(o['hi'] - o['lo'] + 1)
             out.append({'slot': slot, 'name': s.get('name') or slot, 'essence': ess, 'floor': floor, 'worn': gone,
                         'base': self.game.item_base(sb['item']) if same and sb['item'].get('base_en') else None,
-                        'page': page, 'lo': ess[1] - gone + more if ess else None,
-                        'hi': ess[2] - gone + (top - low) if ess else None,
+                        'page': page, 'lo': give(sid, ess[1]) - gone + more if ess else None,
+                        'hi': give(sid, ess[2]) - gone + (top - low) if ess else None,
                         'gain': gain, 'own': own, 'ownNeed': own_need, 'share': share, 'n': n})
         return sorted(out, key=lambda w: (w['essence'] is None, -w['share'], -w['gain'], w['n']))
 
-    def essence_for(self, page, sid, need, strongest=False):
+    def essence_for(self, page, sid, need, strongest=False, part=None):
         """Сущность на синий этого класса, что даёт sid нижним значением не меньше need: самая простая
-        (strongest — самая сильная), по уровню героя годная (heroLevel). (название, от, до, запись) или None."""
+        (strongest — самая сильная), по уровню героя годная (heroLevel). (название, от, до, запись) или None; от и до — числом
+        строки. need — числом героя: part — доля бонусов предмета (share)."""
         k = self.rule.get('heroLevel') or 0.8
         best = None
         for x in craftplan.sure_essences(page):
             r = self.game.span(x, sid) if not (x.get('removes') or x.get('alloy')) and self.falls(x.get('essence')) else None
-            if not r or r[0] is None or r[0] < need or (self.level and int(x['lvl'] * k) > self.level):
+            if not r or r[0] is None or hands.number(self.cat, sid, r[0], part) < need or (self.level and int(x['lvl'] * k) > self.level):
                 continue
             rank = (-r[0], -x['lvl']) if strongest else (x['lvl'], r[0])
             if best is None or rank < best[0]:
@@ -2312,7 +2377,8 @@ class Desk:
     def spots(self, page, pred, side, low):
         """Места по маршруту, где база падает (уровень не ниже low): [{kind — zone | maps, code | tier, level, order,
         p, ok — можно войти сейчас}]. Уровень зоны — по логу, иначе данные игры; одно имя — одно место; города,
-        испытания и зоны без возврата (правило Г задания 17) — не места; вошедшему в карты кампания не место. pred None —
+        испытания, зоны без возврата (правило Г задания 17) и убежище, которое отвоёвывают один раз (gamedata.CAMPAIGN_MAPS), —
+        не места; вошедшему в карты кампания не место. pred None —
         ловить нечего (p = 1)."""
         areas = self.cat.get('areas') or {}
         codes, top_tier = self.reach()
@@ -2321,7 +2387,7 @@ class Desk:
             for code in [s.get('zone')] + list(s.get('also') or []):
                 a = areas.get(code) or {}
                 if not code or not a or a.get('town') or code in self.trials or str(a.get('name')) in self.trial_names \
-                        or code in self.no_return:
+                        or code in self.no_return or code in gamedata.CAMPAIGN_MAPS:
                     continue
                 lv = self.zone_level(code, a)
                 if not lv or lv >= craftplan.MAPS_FROM or lv < low:
@@ -2651,15 +2717,16 @@ class Desk:
         best = max(recs, key=lambda m: ((self.game.span(m, sid) or (0, 0))[1] or 0, m['lvl']))
         return self.game.text(best)
 
-    def need_floor(self, page, sid, level, worn_val, lack=None):
+    def need_floor(self, page, sid, level, worn_val, lack=None, part=None):
         """Порог нужды для нового предмета слота — нужду закрывают, а не доводят до максимума: нехватка (lack;
         иначе остаток после надёжных средств) + что даёт надетый (worn_val), нижним значением ступени, что закрывает
-        наверняка. (порог, потолок); порог None — ни одна ступень сама не закрывает."""
+        наверняка. (порог, потолок) — числом строки; порог None — ни одна ступень сама не закрывает. lack и worn_val — числом
+        героя: part — доля бонусов предмета (share)."""
         lack = self.rest_lacks().get(sid) if lack is None else lack
         spans = [r for m in page['normal'] if m['lvl'] <= level for r in [self.game.span(m, sid)] if r and r[0] is not None]
         if lack is None or not spans:
             return None, None
-        closing = sorted(lo for lo, _hi in spans if lo >= lack + (worn_val or 0))
+        closing = sorted(lo for lo, _hi in spans if hands.number(self.cat, sid, lo, part) >= lack + (worn_val or 0))
         return (closing[0] if closing else None), max(hi for _lo, hi in spans)
 
     def need_facts(self, slot):
@@ -3727,14 +3794,15 @@ class Desk:
 
     def zone_ahead(self, lvl):
         """Первая боевая зона маршрута впереди героя (с его шага), чей уровень (zone_level) не ниже lvl: код или None.
-        Города и испытания Восхождения не в счёт."""
+        Города, испытания Восхождения и убежище, которое отвоёвывают один раз (gamedata.CAMPAIGN_MAPS), не в счёт."""
         areas = self.cat.get('areas') or {}
         steps = self.plan.get('steps') or []
         start = min(max(self.pos, 0), len(steps)) if self.pos is not None else 0
         for s in steps[start:]:
             for code in [s.get('zone')] + list(s.get('also') or []):
                 a = areas.get(code) or {}
-                if not code or not a or a.get('town') or code in self.trials or str(a.get('name')) in self.trial_names:
+                if not code or not a or a.get('town') or code in self.trials or str(a.get('name')) in self.trial_names \
+                        or code in gamedata.CAMPAIGN_MAPS:
                     continue
                 if (self.zone_level(code, a) or 0) >= lvl:
                     return code

@@ -51,6 +51,7 @@ EXTRA = {
                     | {(m.replace('Two', 'One'), m) for m in ('Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword')},
     'lord-of-the-wilds': {('Talisman', 'Sceptre')},
     'instruments-of-power': {('Staff', 'Focus')},
+    'arcane-archery': {('Bow', 'Wand')},
 }
 
 SCEPTRE = {'name': 'Скипетр стоика', 'base': 'Скипетр стоика', 'cls_id': 'Sceptre', 'tags': ['sceptre', 'onehand'], 'rarity': 'magic'}
@@ -94,7 +95,8 @@ class MatrixTest(unittest.TestCase):
         lines = json.loads((HERE / 'static' / 'treestats.json').read_text(encoding='utf-8'))
         self.assertEqual(hands.exception_nodes(CAT, lines),
                          {'giants-blood': ['passive_keystone_giants_blood'], 'lord-of-the-wilds': ['passive_keystone_lord_of_the_wilds'],
-                          'instruments-of-power': ['AscendancySorceress3Notable5_']})
+                          'instruments-of-power': ['AscendancySorceress3Notable5_'],
+                          'arcane-archery': ['passive_keystone_arcane_archery']})
         # на предмете — строкой свойства на языке клиента: «Кровь гиганта» (перчатки Treefingers), шлем The Bringer of Rain
         gloves = {'lang': 'ru', 'mods': [{'kind': 'unique', 'shapes': ['Кровь гиганта']}]}
         helmet = {'lang': 'ru', 'mods': [{'kind': 'unique', 'shapes': ['Вы можете брать двуручные топоры, булавы и мечи в одну руку']}]}
@@ -171,6 +173,26 @@ class FitTest(unittest.TestCase):
         self.assertEqual(gb.fit('off', other, {'main': mace})['state'], 'no')
         # двуручное рядом со скипетром в основной руке узел не даёт: оружие ради второй руки не снимают
         self.assertEqual(gb.fit('off', other, {'main': SCEPTRE})['state'], 'no')
+
+    def test_a_wand_beside_a_bow(self):
+        """«Колдовская стрельба (Arcane Archery)»: «You can equip a Wand while wielding a Bow» — жезл во второй руке, и только
+        при луке; сам жезл по-прежнему оружие основной руки. Без узла названо, какой нужен, а где он не поможет — прежнее."""
+        bow = {'base': 'Короткий лук', 'cls_id': 'Bow', 'tags': ['bow', 'twohand'], 'rarity': 'normal'}
+        other = dict(WAND, base='Промёрзший жезл')
+        rules, self.rules = self.rules, hands.Rules(CAT, active={'arcane-archery'})
+        self.assertEqual(set(self.rules.classes_in(hands.OFF)) - set(rules.classes_in(hands.OFF)), {'Wand'})
+        self.assertEqual(self.rules.classes_in(hands.MAIN), rules.classes_in(hands.MAIN))
+        self.assertEqual((self.said('off', WAND, {'main': bow}), self.said('main', bow, {'off': WAND})), (('ok', None, None),) * 2)
+        self.assertEqual(self.said('off', other, {'main': WAND})[:2], ('no', 'Жезлы парой не носят'))
+        self.assertEqual(self.said('off', WAND, {'main': SCEPTRE})[:2], ('no', 'Жезлы во вторую руку — только с: Луки'))
+        self.assertEqual(self.said('off', WAND, {'main': CROSSBOW})[:2], ('no', 'Жезлы во вторую руку — только с: Луки'))
+        self.assertEqual(self.said('off', WAND, {})[:2], ('no', '«Оружие» пусто — игра наденет туда'))
+        self.assertEqual(self.said('main', SCEPTRE, {'main': bow, 'off': WAND})[:2], ('swap', 'уйдёт: Увядший жезл'))
+        self.rules = rules
+        self.assertEqual(self.said('off', WAND, {'main': bow})[:2], ('no', 'нужен узел «arcane-archery»'))
+        self.assertEqual(self.said('main', bow, {'main': SCEPTRE, 'off': WAND})[0], 'swap')
+        for main in (WAND, CROSSBOW, None):
+            self.assertEqual(self.said('off', other, {'main': main})[:2], ('no', 'Жезлы во вторую руку не надеть'))
 
     def test_classes_of_a_hand(self):
         """Что игра пускает в руку: с «Кровью гиганта» во вторую — ещё двуручные топоры, булавы и мечи."""

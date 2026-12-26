@@ -136,6 +136,84 @@ class PlacesTest(unittest.TestCase):
         for plan, on in ((giant, {'giants-blood'}), (plain, ())):
             self.assertIs(places.widened(plan, hands.Rules(cat, active=on)), plan)
 
+    def test_a_wand_beside_a_bow_with_the_node(self):
+        """«Колдовская стрельба» в плане: вторая рука берёт и жезлы, период выводится из цели, проверка о руках молчит. Узел
+        только с карт, а жезл нужен раньше, или узла нет вовсе — проверка называет узел; так же о двуручном во второй руке."""
+        import buildcheck
+        import core
+        steps = [{'id': 'start', 'zone': 'G1_1', 'name': 'Берег'}, {'id': 'trial', 'zone': 'G1_2', 'name': 'Испытание'},
+                 {'id': 'maps', 'zone': 'G1_4', 'name': 'Карты'}]
+        node, blood = 'passive_keystone_arcane_archery', 'passive_keystone_giants_blood'
+        lines = {node: ['You can equip a Wand while wielding a Bow'], blood: ['You can wield Two-Handed Axes, Maces and Swords in one hand']}
+        cat = dict(CAT, _handNodes=hands.exception_nodes(CAT, lines))
+
+        def plan(main, off, *stages):
+            raw = {'title': 'проба', 'steps': steps, 'slots': [], 'goals': [
+                {'id': 'w', 'slot': 'weapon', 'title': main, 'need': 'start'}, {'id': 'o', 'slot': 'offhand', 'title': off, 'need': 'start'}],
+                'stages': [{'id': 's%d' % i, 'name': 'Этап %d' % i, 'tree': 't%d' % i, **({'from': at} if at else {})}
+                           for i, (at, _) in enumerate(stages)],
+                'tree': {'phases': [{'id': 't%d' % i, 'name': str(i), 'nodes': [{'id': x} for x in ids]} for i, (_, ids) in enumerate(stages)]}}
+            made, _ = core.norm_plan(raw, cat)
+            slot = next(s for s in made['slots'] if s['id'] == 'offhand')
+            return 'Wand' in slot['takes'], slot['wear'], list(dict.fromkeys(
+                (f['text'], f['detail'], f['where']) for f in buildcheck.hand_findings(cat, made, lines)))
+
+        bow, wand, sword = 'Луки (Bow)', 'Жезлы (Wand)', 'Двуручные мечи (Two Hand Sword)'
+        both = 'Оружие [Луки] и Вторая рука [Жезлы] вместе не надеть'
+        need = 'нужен узел «Колдовская стрельба (Arcane Archery)»'
+        self.assertEqual(plan(bow, wand, (None, [node])), (True, [{'classes': ['Wand']}], []))
+        self.assertEqual(plan(bow, wand, (None, []), ('maps', [node])),
+                         (True, [{'classes': ['Wand']}], [(both, need, 'шаги «Берег» — «Испытание»')]))
+        self.assertEqual((plan(bow, wand, (None, []))[0], plan(bow, wand, (None, []))[2]),
+                         (False, [(both, need, 'шаги «Берег» — «Карты»')]))
+        self.assertEqual(plan(sword, sword, (None, []))[2], [('Оружие [Двуручные мечи] и Вторая рука [Двуручные мечи] вместе не надеть',
+                                                              "нужен узел «Кровь гиганта (Giant's Blood)»", 'шаги «Берег» — «Карты»')])
+        self.assertEqual(plan(sword, sword, (None, [blood]))[2], [])
+        # узел во вторую руку такого не пустит — так и сказано; посох рядом с жезлом план назвал сам
+        self.assertEqual(plan(bow, 'Посохи (Staff)', (None, [node]))[2], [
+            ('Оружие [Луки] и Вторая рука [Посохи] вместе не надеть', 'Посохи во вторую руку не надеть', 'шаги «Берег» — «Карты»')])
+
+    def test_a_unique_item_that_changes_the_rule_of_hands(self):
+        """«Кровь гиганта» от предмета плана («Древохваты», «Несущий дождь»), узла в плане нет: вторая рука берёт двуручное с
+        шага, где предмет по плану надевают, и до следующего предмета этого места. До него и после — проверка называет шаги,
+        а рука, о которой план молчит, свободна только пока предмета нет."""
+        import buildcheck
+        import core
+        steps = [{'id': 'start', 'zone': 'G1_1', 'name': 'Берег'}, {'id': 'trial', 'zone': 'G1_2', 'name': 'Испытание'},
+                 {'id': 'maps', 'zone': 'G1_4', 'name': 'Карты'}]
+        node = 'passive_keystone_giants_blood'
+        cat, lines = dict(CAT, _handNodes={'giants-blood': [node]}), {node: ['You can wield Two-Handed Axes, Maces and Swords in one hand']}
+
+        def item(gid, slot, title, use=None, **more):
+            return dict({'id': gid, 'slot': slot, 'title': title}, **dict({'use': use} if use else {}, **more))
+
+        def plan(*goals, big=('weapon', 'offhand')):
+            raw = {'title': 'проба', 'steps': steps, 'slots': [], 'goals': [
+                item('b-' + pid, pid, 'Двуручные мечи (Two Hand Sword)', need='start') for pid in big] + list(goals)}
+            made, _ = core.norm_plan(raw, cat)
+            slot = next(s for s in made['slots'] if s['id'] == 'offhand')
+            return ('Two Hand Mace' in slot['takes'], places.hand_takes(cat, made)['on'], [p.get('gaps') or p.get('cut') for p in slot['wear']],
+                    list(dict.fromkeys((f['detail'], f['where']) for f in buildcheck.hand_findings(cat, made, lines))))
+
+        gloves, helm = 'Древохваты (Treefingers)', 'Несущий дождь (The Bringer of Rain)'
+        need = "нужен узел «Кровь гиганта (Giant's Blood)»"
+        ok = (True, ['giants-blood'], [None], [])
+        self.assertEqual(plan(item('g', 'gloves', gloves)), ok)
+        self.assertEqual(plan(item('h', 'helmet', helm)), ok)
+        self.assertEqual(plan(item('g', 'gloves', 'Клёпаные рукавицы (Riveted Mitts)')),
+                         (False, [], [None], [(need, 'шаги «Берег» — «Карты»')]))
+        # предмет надевают позже, снимают раньше; стат того же места его не снимает, а любой другой предмет — да
+        self.assertEqual(plan(item('g', 'gloves', gloves, 'maps')), ok[:3] + ([(need, 'шаги «Берег» — «Испытание»')],))
+        self.assertEqual(plan(item('g', 'gloves', gloves), item('x', 'gloves', 'любые', 'maps', any=True)), ok[:3] + ([(need, 'шаг «Карты»')],))
+        self.assertEqual(plan(item('g', 'gloves', gloves), item('l', 'gloves', 'от 40', 'maps', part='life', stat='life', min=40)), ok)
+        # вторая рука, о которой план молчит: свободна, пока предмета нет
+        two = {'at': 'start', 'why': 'оружие двуручное'}
+        self.assertEqual(plan(big=('weapon',))[2:], ([two], []))
+        self.assertEqual(plan(item('g', 'gloves', gloves), big=('weapon',))[2:], ([None], []))
+        self.assertEqual(plan(item('g', 'gloves', gloves, 'maps'), big=('weapon',))[2:], ([[dict(two, to='maps')]], []))
+        self.assertEqual(plan(item('g', 'gloves', gloves), item('x', 'gloves', 'любые', 'maps', any=True), big=('weapon',))[2:],
+                         ([dict(two, at='maps')], []))
+
     def test_play_page_says_the_off_hand_is_free(self):
         """«Игра»: после шага, с которого в основной руке по плану двуручное, вторая рука свободна — без предмета плана
         (скипетр не ждёт «пока оружие двуручное»), с причиной; со своим следующим периодом — снова по плану; проверка
@@ -165,6 +243,68 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual(off(('G1_1', 'G1_2', 'G1_4', 'G1_5'))[0], None)          # карты: её следующий период
         found = [f for f in buildcheck.hand_findings(CAT, plan) if f.get('kind') == 'hands']
         self.assertEqual([f['text'] for f in found], ['Оружие [Посохи] и Вторая рука [Фокусы] вместе не надеть'])
+
+    def test_an_off_hand_the_plan_is_silent_about(self):
+        """План о второй руке молчит: её период — всё, что пускает игра, а не желание автора. Пока в неё ничего не надеть, она
+        свободна — хоть с первого шага — и до шага, с которого основная рука или узел этапа снова что-то пускают, и так сколько
+        угодно раз; проверка билда о руках молчит, а «Игра» говорит, почему рука свободна. Названный предмет или стат второй
+        руки — по-прежнему ошибка."""
+        import buildcheck
+        import core
+        steps = [{'id': 'start', 'zone': 'G1_1', 'name': 'Берег'}, {'id': 'trial', 'zone': 'G1_2', 'name': 'Испытание'},
+                 {'id': 'maps', 'zone': 'G1_4', 'name': 'Карты'}]
+        node = 'passive_keystone_giants_blood'
+        cat = dict(CAT, _handNodes={'giants-blood': [node]})
+        lines = {node: ['You can wield Two-Handed Axes, Maces and Swords in one hand']}
+
+        def item(gid, title, use=None, slot='weapon', **more):
+            return dict({'id': gid, 'slot': slot, 'title': title}, **dict({'use': use} if use else {}, **more))
+
+        def plan(*goals, stages=()):
+            raw = {'title': 'проба', 'steps': steps, 'slots': [], 'goals': list(goals), 'stages': [
+                {'id': 's%d' % i, 'name': 'Этап %d' % i, 'tree': 't%d' % i, **({'from': at} if at else {})} for i, (at, _) in enumerate(stages)],
+                'tree': {'phases': [{'id': 't%d' % i, 'name': str(i), 'nodes': [{'id': x} for x in ids]} for i, (_, ids) in enumerate(stages)]}}
+            made, _ = core.norm_plan(raw, cat)
+            wear = next(s for s in made['slots'] if s['id'] == 'offhand')['wear']
+            return ([(p.get('from'), p.get('until'), p.get('cut'), p.get('gaps')) for p in wear],
+                    [f['text'] for f in buildcheck.hand_findings(cat, made, lines) if f.get('kind') == 'hands'], made)
+
+        def off(at, **to):
+            return dict({'at': at, 'why': 'оружие двуручное'}, **to)
+
+        wand, staff = 'Жезлы (Wand)', 'Посохи (Staff)'
+        for title in ('Боевые посохи (Quarterstaff)', 'Посохи (Staff)', 'Двуручные булавы (Two Hand Mace)', 'Самострелы (Crossbow)',
+                      'Талисманы (Talisman)'):
+            self.assertEqual(plan(item('w', title))[:2], ([(None, None, off('start'), None)], []), title)
+        # основная рука берёт двуручное позже, а потом снова одноручное; узел появился с этапом — рука снова нужна
+        self.assertEqual(plan(item('a', wand), item('b', staff, 'trial'))[:2], ([(None, 'start', off('trial'), None)], []))
+        self.assertEqual(plan(item('a', wand), item('b', staff, 'trial'), item('c', wand, 'maps'))[:2],
+                         ([(None, None, None, [off('trial', to='maps')])], []))
+        self.assertEqual(plan(item('w', 'Двуручные булавы (Two Hand Mace)'), stages=[(None, []), ('maps', [node])])[:2],
+                         ([(None, None, None, [off('start', to='maps')])], []))
+        # двуручное, одноручное и снова двуручное: рука свободна дважды
+        thrice = plan(item('a', staff), item('b', wand, 'trial'), item('c', staff, 'maps'))
+        self.assertEqual(thrice[:2], ([(None, 'trial', off('maps'), [off('start', to='trial')])], []))
+        # у второй руки свой период с карт: до него она свободна
+        self.assertEqual(plan(item('a', 'Посохи (Staff)'), item('b', wand, 'maps'), item('o', 'Фокусы (Focus)', 'maps', 'offhand'))[:2],
+                         ([(None, None, off('start'), None), ('maps', None, None, None)], []))
+        # чего план во второй руке ждёт, то проверка и судит
+        self.assertEqual(plan(item('w', 'Посохи (Staff)'), item('o', 'Гербовые щиты (CrestShield)', slot='offhand'))[:2],
+                         ([(None,) * 4], ['Оружие [Посохи] и Вторая рука [Гербовые щиты] вместе не надеть']))
+        wear, found, _ = plan(item('w', 'Посохи (Staff)'), item('o', 'от 40', slot='offhand', part='es', stat='es', min=40))
+        self.assertEqual((wear, len(found)), ([(None,) * 4], 1))
+
+        def free(made, *zones):
+            run = core.Run('r', 100)
+            run.events = [{'type': 'zone', 'ts': 100 + 600 * i, 'code': code, 'level': i + 1, 'name': code, 'seed': 1}
+                          for i, code in enumerate(zones)]
+            v = core.derive(made, run, 100 + 600 * len(zones), hand_rules=hands.Rules(CAT, made['hands']))
+            return next(r for r in v['holders'] if r.get('slot') == 'offhand').get('free')
+
+        zones, why = ('G1_1', 'G1_2', 'G1_4'), 'оружие двуручное'
+        for made, told in ((plan(item('a', staff), item('b', wand, 'maps'))[2], [why, why, None]), (thrice[2], [why, None, why]),
+                           (plan(item('a', wand), item('b', staff, 'trial'), item('c', wand, 'maps'))[2], [None, why, None])):
+            self.assertEqual([free(made, *zones[:n]) for n in (1, 2, 3)], told)
 
     def test_hands_are_named_by_the_place(self):
         plan = places.apply(CAT, {'steps': STEPS, 'goals': [], 'slots': []})
@@ -237,6 +377,23 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual([(g['id'], g['slot']) for g in new['goals']], [('g1', 'weapon'), ('g2', 'ring2'), ('offhand-focus', 'offhand')])
         self.assertEqual(list(new['stages'][0]['slotStats']), ['offhand'])
         self.assertEqual(new['tree']['phases'][0]['items'], [{'id': 'n', 'slot': 'amulet'}])
+
+    def test_a_node_without_its_item_is_from_the_amulet(self):
+        """Место узла с предмета не записано — это амулет: место игры, а у слотов автора — его слот амулета."""
+        def plan(items, *slots):
+            return {'slots': list(slots), 'tree': {'attr': 'int', 'phases': [{'id': 'a', 'nodes': [], 'items': items}, {'id': 'b', 'nodes': []}, None]}}
+
+        def spots(build):
+            return [x.get('slot') for x in places.with_amulet(build)['tree']['phases'][0]['items']]
+        bare = [{'id': 'n'}, {'id': 'm', 'slot': None}, {'id': 'k', 'slot': 'ring1'}]
+        neck, ring = {'id': 'neck', 'wear': [{'classes': ['Amulet']}]}, {'id': 'ring', 'wear': [{'classes': ['Ring']}]}
+        build = plan(bare)
+        self.assertEqual(spots(build), ['amulet', 'amulet', 'ring1'])
+        self.assertEqual((build, places.with_amulet(build)['tree']['attr']), (plan(bare), 'int'))        # сам билд прежний
+        self.assertEqual(spots(plan(bare, ring, neck)), ['neck', 'neck', 'ring1'])
+        # записано всё, амулета в билде нет, дерева нет, раздел чужого вида — тот же билд
+        for same in (plan([{'id': 'n', 'slot': 'ring1'}]), plan(bare, ring), {}, None, {'tree': []}, {'tree': {'phases': 'x'}}, plan('x'), plan([7])):
+            self.assertIs(places.with_amulet(same), same)
 
     def test_file_version_of_a_plan_in_places(self):
         build = {'version': 2, 'title': 'т', 'slots': [], 'stages': [], 'goals': [{'id': 'g', 'slot': 'weapon', 'title': 'Жезлы (Wand)'}]}

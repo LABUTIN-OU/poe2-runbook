@@ -139,13 +139,15 @@ RULES = {
 # cdr — скорость перезарядки, crit — увеличение шанса крита, critBonus — прибавка урона крита, pen — пробивание
 # (сколько процентов сопротивления не действует), ignore — сопротивление не действует совсем. К чему: holder — hero
 # (свои умения героя) или minion; tag — ярлык умения (spell, attack, area, projectile, command); type — типы урона;
-# per — множится на число из обстановки (persistentTypes — сколько разных постоянных приспешников у героя).
+# per — множится на число из обстановки (persistentTypes — сколько разных постоянных приспешников у героя, shieldGuard — сколько
+# раз на щите в руке набирается по 75 брони и уклонения: heroinput.shield_guard).
 # Только безусловные статы; условные («пока…», «против…») — нет: их нельзя считать всегда.
 MODS = {
     # свои умения героя
     'damage_+%': ('inc', {'holder': 'hero'}),
     'spell_damage_+%': ('inc', {'holder': 'hero', 'tag': 'spell'}),
     'attack_damage_+%': ('inc', {'holder': 'hero', 'tag': 'attack'}),
+    'attack_damage_+%_per_75_armour_or_evasion_on_shield': ('inc', {'holder': 'hero', 'tag': 'attack', 'per': 'shieldGuard'}),
     'area_damage_+%': ('inc', {'holder': 'hero', 'tag': 'area'}),
     'projectile_damage_+%': ('inc', {'holder': 'hero', 'tag': 'projectile'}),
     'physical_damage_+%': ('inc', {'holder': 'hero', 'type': ('physical',)}),

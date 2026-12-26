@@ -33,6 +33,7 @@ import craftcore
 import craftdesk
 import craftplan
 import gamedata
+import hands
 import herodamage
 import heroinput
 import heromodel
@@ -88,7 +89,7 @@ ALLIES = {'allies_in_presence_damage_+%': 'minion_damage_+%',
           'allies_in_presence_critical_strike_chance_+%': 'minion_critical_strike_chance_+%',
           'allies_in_presence_critical_strike_multiplier_+': 'minion_critical_strike_multiplier_+'}
 BASE_ACCURACY = 6       # меткости даёт уровень героя и единица ловкости (poe2wiki, Dexterity; mobalytics, Accuracy)
-DEFENCE = ('life', 'es', 'armour', 'evasion', 'res_fire', 'res_cold', 'res_lightning', 'res_chaos')
+DEFENCE = ('life', 'es', 'ward', 'armour', 'evasion', 'res_fire', 'res_cold', 'res_lightning', 'res_chaos')
 
 
 # --- что за ресурс ---------------------------------------------------------------------------------------------------
@@ -238,11 +239,28 @@ class Damage:
     def gear(self, swap=None):
         """Строки надетого кодами игры, когда на местах swap — другие предметы."""
         out = dict(self.hin['gear'])
+        rows = self.hin.get('rows')
+        then = dict(rows or {})
         for key, new in (swap or {}).items():
             for item, sign in ((self.item_at(key), -1), (new, 1)):
-                for sid, v in self._stats(key, item, sign < 0).items():
+                st = self._stats(key, item, sign < 0)
+                for sid, v in st.items():
+                    out[sid] = out.get(sid, 0) + sign * v
+            then[key] = ((new or {}).get('cls_id'), st)
+        if swap and rows is not None:
+            # доли бонусов колчана, колец и амулета: новый предмет меняет их и другим (лук, пояс, самоцвет)
+            hero = {'boosts': self.hin.get('boosts')}
+            for box, sign in ((rows, -1), (then, 1)):
+                for sid, v in heroinput.shared_more(self.cat, box, hero).items():
                     out[sid] = out.get(sid, 0) + sign * v
         return out
+
+    def context(self, swap=None):
+        """Обстановка счёта урона (herodamage.MODS: per), когда на местах swap — другие предметы: щит в руке — новый."""
+        ctx, key = self.hin['context'], self.keys.get('offhand')
+        if key is None or key not in (swap or ()):
+            return ctx
+        return dict(ctx, shieldGuard=heroinput.shield_guard(self.cat, [swap[key]]))
 
     def hands(self, swap=None, arm=None):
         """Оружие в руках: [{hit — {вид: [мин, макс]}, aps, crit %}] — видами урона, что идут в счёт. arm — (слот, {hit — на какую
@@ -379,11 +397,11 @@ class Damage:
                     out.append(src)
         return out
 
-    def use(self, s, mods, more, gains):
+    def use(self, s, mods, more, gains, ctx=None):
         """Одно применение источника: (удар, урон в секунду, запись herodamage.scaled). more и gains — строки _beyond: у приспешников
-        их нет, они о своих умениях героя."""
+        их нет, они о своих умениях героя. ctx — обстановка (context); None — нынешняя."""
         def scaled(src, lines):
-            return herodamage.scaled(src, lines, self.hin['context'], 'low', grow=False)
+            return herodamage.scaled(src, lines, self.hin['context'] if ctx is None else ctx, 'low', grow=False)
         x = scaled(s, mods)
         if herodamage.doubt_of(s):
             return 0.0, 0.0, x
@@ -414,9 +432,9 @@ class Damage:
         srcs = self.sources(skills, hands, self.flat(mods, skills, share), mods)
         if gem is not None:
             srcs = [s for s in srcs if s.get('gem') == gem]
-        uses, dots, (more, gains) = [], [], beyond(mods)
+        uses, dots, (more, gains), ctx = [], [], beyond(mods), self.context(swap)
         for s in srcs:
-            hit, dot, x = self.use(s, mods, more, gains)
+            hit, dot, x = self.use(s, mods, more, gains, ctx)
             uses.append((hit * (lands if s.get('weapon') else 1.0), x['time'], x['cd']))
             dots.append(dot * (s.get('count') or 1))
         if gem is not None:
@@ -471,7 +489,7 @@ class Hero(Damage):
         self.now = Totals(self.now, self.caps)
         self.maps = (desk.ilvl or 0) >= craftplan.MAPS_FROM         # кампания пройдена: порога зоны нет
         # во сколько раз «увеличения» героя множат плоскую прибавку к его стату
-        worn = desk.hero_totals([(desk.passport(x) or {}, x.get('cls_id')) for _, x in desk.items()]) if desk.hero else {}
+        worn = desk.hero_totals(desk.pairs()) if desk.hero else {}
         self.mult = {sid: t['mult'] for sid, t in worn.items() if t.get('mult')}
         super().__init__(desk.cat, hin, desk.worn, desk.keys, desk.ilvl, self.now.get('dex'))
         table = self.levels
@@ -511,7 +529,7 @@ class Hero(Damage):
         """Итоги героя с предметом new на месте key: Desk.totals, где атрибуты — тоже с новым предметом (модель героя держит их
         нынешними), а с ними и то, что игра даёт за единицу: сила — здоровье, интеллект — ману (раздел hero таблицы статов)."""
         tot, hero = Totals(*self.d.totals({key: new})), self.d.hero or {}
-        had, has = (self._attrs(x) for x in (self.item_at(key), new))
+        had, has = (self._attrs(x) for x in (None, {key: new}))
         for a in heromodel.ATTRS:
             now, then = herostats.hero_attr(hero, a), herostats.hero_attr(hero, a, had.get(a) or 0, has.get(a) or 0)
             if now is None or now == then:
@@ -523,8 +541,13 @@ class Hero(Damage):
                     tot[sid] += int(round(k * (then - now) * self.mult.get(sid, 1.0)))
         return tot
 
-    def _attrs(self, item):
-        return ((self.d.passport(item) or {}).get('stats') or {}) if item else {}
+    def _attrs(self, swap=None):
+        """Сколько каждого атрибута герою даёт всё надетое (swap — предмет на месте: новый) — с долями бонусов (hands.handed)."""
+        out = dict.fromkeys(heromodel.ATTRS, 0)
+        for p, _c in hands.handed(self.cat, self.d.pairs(swap), self.d.hero):
+            for a in out:
+                out[a] += (p.get('stats') or {}).get(a, 0)
+        return out
 
     # --- защита ---
 
@@ -706,11 +729,11 @@ MORE = 2                    # строк «или» под лучшим мест
 SPARE = 0.1                 # зон: прибавка больше только на столько — всё равно что равная: раньше место, где не нужна сфера на гнездо
 
 
-GUARD = ('armour', 'evasion', 'energy_shield')      # что растёт от качества доспеха
+GUARD = ('armour', 'evasion', 'energy_shield', 'ward')      # что растёт от качества доспеха
 
 
 def with_quality(cat, item, q=MAX_QUALITY):
-    """Предмет с качеством q: урон оружия и броня, уклонение и энергощит доспеха растут на q% (множителем). None — качество
+    """Предмет с качеством q: урон оружия и броня, уклонение, энергощит и рунический барьер доспеха растут на q% (множителем). None — качество
     уже не ниже или расти нечему."""
     p = itemstats.passport(cat, item) or {}
     props = p.get('props') or {}
@@ -762,7 +785,7 @@ class Invest:
 
     def polished(self, item):
         """Действует ли качество этого ресурса на предмет: точильный камень — на урон оружия (у посоха его нет), деталь доспеха — на
-        броню, уклонение и энергощит."""
+        броню, уклонение, энергощит и рунический барьер."""
         p = itemstats.passport(self.cat, item) or {}
         arm = bool((p.get(weapondmg.KEY) or {}).get('dmg'))
         if self.res['arg'] == 'weapon':

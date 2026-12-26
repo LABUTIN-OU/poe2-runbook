@@ -297,7 +297,7 @@ def hit_mods(cat, stone):
 
 def burning(stone, hero, cat=None):
     """Горящая земля камня по герою: урон огнём в секунду (число свойства — за 10 секунд; сопротивление огню героя, его
-    предел — ниже на «максимум сопротивлений» камня) и за сколько секунд он снимет здоровье и энергощит. None — свойства
+    предел — ниже на «максимум сопротивлений» камня) и за сколько секунд он снимет запас героя (pool). None — свойства
     нет или героя нет."""
     m = next((x for x in stone.get('mods') or [] if x.get('fam') == BURNING), None)
     if m is None or not hero:
@@ -386,7 +386,7 @@ def judge(cat, know, stone, hero_level=None, traits=(), lang=None, more=None, he
     свойством} (bossdanger.stone_tier): у свойств, меняющих удар (HIT), очки — десятые доли этой прибавки (очко ≈ +10%
     урона — так задумана шкала), note — что свойство делает герою (hit_note); остальные — очки таблицы. by — 'hero'
     (more есть) или 'table'. hero — числа героя (bossdanger.hero_of): у горящей земли note {'k': 'burn', 'sec'} — за
-    сколько секунд она снимет здоровье и энергощит (очки — по таблице)."""
+    сколько секунд она снимет запас героя (очки — по таблице)."""
     packs = (cat or {}).get('lang') or {}
     labels = ((packs.get(lang) or {}).get('wayMods') or (packs.get(stone.get('lang')) or {}).get('wayMods')
               or (packs.get('ru') or {}).get('wayMods') or {})

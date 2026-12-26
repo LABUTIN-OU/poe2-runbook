@@ -414,7 +414,7 @@ h3{font-size:13px;font-weight:600;color:var(--muted);margin:12px 0 8px}
 .hrow > .cfl{margin:8px 8px 4px}
 /* Опасность боссов (bossdanger.py): строка-складка под плашками боссов шага — та же складка, что «План» в карточке слота
    (details.sec.plan); уровень — слово и полоска состава, условия счёта (и что такое 100%) — в подсказке слова; раскрыто —
-   защита босса и удары долей от здоровья и энергощита героя, полоса — как у плиток времени (.tbar, сверх 100% — слои o2,
+   защита босса и удары долей от запаса героя, полоса — как у плиток времени (.tbar, сверх 100% — слои o2,
    o3); «Открыть на сайте». Классы — с приставкой bz-: у страницы есть общие короткие классы. */
 details.bz{margin-top:8px;border:1px solid var(--line);border-radius:8px;background:var(--tile)}
 details.bz[open]{border-color:var(--accent);background:#15181c}
@@ -2262,6 +2262,11 @@ function setPanel() {
     rows += line(T('Проверять обновления'), T('При запуске, раз в 6 часов и когда вы открываете список планов в «Редакторе» программа спрашивает у poe2.labutin.gg, есть ли новая версия программы и новые версии планов каталога; в запросе — только номер версии программы. Ставится только то, что вы обновите сами'),
       pick([opt('upd', true, u.on, T('вкл')), opt('upd', false, u.on, T('выкл'))]), ' gap');
   }
+  // журнал программы — тоже только у её окна
+  if (d && d.journal) {
+    rows += line(T('Журнал программы'), T('program.log — что программа делала в этот запуск, program.1.log — в прошлый. Файл нужен автору программы, если вы пишете ему об ошибке. В нём есть имена героев и пути к папкам'),
+      `<button class="setb" data-cfgv="journal:open">${ctxEsc(T('открыть папку'))}</button>`, ' gap');
+  }
   return `<div class="setp" role="dialog" aria-label="${ctxEsc(T('Настройки'))}"><div class="seth"><b>${ctxEsc(T('Настройки'))}</b>` +
     `<button class="setx" data-cfg="shut" aria-label="${ctxEsc(T('Закрыть'))}" title="${ctxEsc(T('Закрыть'))}">✕</button></div>` +
     (d ? rows : '') + '</div>';
@@ -2286,6 +2291,7 @@ document.addEventListener('click', e => {
     const post = (url, body) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
       .catch(() => {}).then(setLoad);
     if (name === 'game') { post('/api/game', {pick: true}); return; }
+    if (name === 'journal') { post('/api/open', {page: 'journal'}); return; }
     if (name === 'upd') { post('/api/update', {on: raw === 'true'}).then(updLoad); return; }
     const key = {on: 'overlay', list: 'overlayList', alt: 'overlayAlt', clear: 'overlayClear'}[name];
     if (key) post('/api/mark', {[key]: name === 'on' ? raw === 'true' : name === 'clear' ? Number(raw) : raw});
@@ -4433,13 +4439,20 @@ function cxWear(row, said) {
 // надетым — дело окна). [html, класс цвета слова]
 // виды ответа найденного предмета, которые рисует блок (надетый и «?» — прежний вид)
 const CX_FOUND = ['wear', 'keep', 'try', 'sell', 'notbetter', 'no', 'insert', 'later', 'inserted'];
-// Доля бонусов второй руки (правило рук: фокус при посохе — «Орудия власти»): числа героя в сравнении посчитаны с ней —
-// тихой строкой под строками ответа (cxBlock: окно и карточка слота; прежняя шапка карточки copyMore — под рунами): узел и
-// сколько процентов бонусов фокуса идёт герою. Доли нет — строки нет. Стоит здесь, вне startPage: её зовут и cxBlock, и copyMore.
+// Доля бонусов надетого предмета: числа героя в сравнении посчитаны с ней — тихой строкой под строками ответа (cxBlock: окно и
+// карточка слота; прежняя шапка карточки copyMore — под рунами): что её меняет и сколько процентов бонусов идёт герою. Правило
+// рук (id: фокус при посохе — «Орудия власти») — о второй руке; свойство игры («увеличение бонусов от надетого колчана») — с
+// названием слота (of), прежняя доля (was) — когда её меняет сама замена, и фраза тогда своя: знак процента у каждого числа ставит
+// перевод, по-турецки он перед числом; ноль — бонусы не герою («Талисман некроманта»).
+// Доли нет — строки нет. Стоит здесь, вне startPage: её зовут и cxBlock, и copyMore.
 function shareLine(st) {
-  const sh = st && st.share;
+  const sh = st && st.share, pct = x => Math.round(x * 100);
   if (!sh) return '';
-  return `<div class="cpp"><span>${esc(T('{0}: герою — {1}% бонусов второй руки', sh.name || sh.id, Math.round(sh.v * 100)))}</span></div>`;
+  const said = x => x.id ? T('{0}: герою — {1}% бонусов второй руки', x.name || x.id, pct(x.v)) :
+    !x.v ? T('{0}: бонусы — приспешникам, не герою ({1})', x.name, x.of) :
+      x.was == null ? T('{0}: герою — {1}% бонусов ({2})', x.name, pct(x.v), x.of) :
+        T('{0}: герою — {1}% → {2}% бонусов ({3})', x.name, pct(x.was), pct(x.v), x.of);
+  return [sh, ...(sh.also || [])].map(x => `<div class="cpp"><span>${esc(said(x))}</span></div>`).join('');
 }
 function cxBlock(cp, a, ra, o) {
   const [word, cls] = answerWord(a.kind) || ['?', 'a-sell'], row = o.row;
@@ -6953,11 +6966,19 @@ function atlasFocusTree(t) {
   return next.has(k) ? k : next.size ? Math.min(...next.keys()) : k;
 }
 
+// Кадр карты: середина — по узлам mid, а влезть в w × h должны все pts. -> {x, y, s}: s — самый крупный масштаб, в котором влезают
+function mapFrame(mid, pts, w, h) {
+  const at = k => { const v = mid.map(n => n[k]); return (Math.min(...v) + Math.max(...v)) / 2; };
+  const half = (k, c) => Math.max(0.5, ...pts.map(n => Math.abs(n[k] - c)));
+  const x = at(1), y = at(2);
+  return {x, y, s: Math.min(w / (2 * half(1, x)), h / (2 * half(2, y)))};
+}
 // Куда смотрит окно, когда оно следует за игроком: на ближайшие узлы очереди (сколько свободных очков,
 // но не меньше трёх и не больше двенадцати) вместе с последними взятыми — чтобы было видно, откуда идти.
 // pop — узлы окна «куда вложить очки» (его кусок карты): тогда окно держит их и последние взятые.
 function mapFocus(t, W, H, pop) {
-  const g = mapGeo(), pts = [];
+  const g = mapGeo(), w = W - (pop ? 40 : 120), h = H - (pop ? 56 : 90);    // за вычетом полей
+  let pts = [];
   let focus = [];    // узлы, которые брать (окно очков, «к следующим»): по ним — середина кадра
   const add = id => { const i = g.at.get(id); if (i !== undefined) pts.push(g.nodes[i]); };
   // Взятые узлы (и старт), к которым примыкают узлы ids, — откуда к ним идти. Не «последние взятые» по порядку плана:
@@ -6967,6 +6988,17 @@ function mapFocus(t, W, H, pop) {
     const i = g.at.get(id);
     for (const j of (i === undefined ? [] : g.near.get(i) || [])) if (mine.has(g.nodes[j][0]) || g.nodes[j][3] === 5) pts.push(g.nodes[j]);
   });
+  // Узлы, которые брать, бывают в разных концах дерева, а мельче MAP_MIN карты нет: кадр держит первый узел и те из
+  // следующих, которые с ним помещаются. Держал он все — и в кадр не попадал ни один: середина — между ними
+  const hold = ids => {
+    const lay = list => { pts = []; list.forEach(add); focus = pts.slice(); anchors(list); };
+    let some = [];
+    for (const id of ids) {
+      lay(some.concat(id));
+      if (!some.length || mapFrame(focus, pts, w, h).s >= MAP_MIN) some = some.concat(id);
+    }
+    lay(some);
+  };
   const queue = treeQueue(t);
   if (mapKind === 'atlas') {
     // Атлас: окно держит одно дерево (какое — atlasFocusTree) — его ближайшие узлы плана, последние взятые
@@ -6987,31 +7019,20 @@ function mapFocus(t, W, H, pop) {
     // восхождения в игре
     [[0, -ascRing], [0, ascRing], [-ascRing, 0], [ascRing, 0]].forEach(([x, y]) => pts.push([null, x, y]));
   } else if (pop) {
-    pop.forEach(id => add(id));
-    focus = pts.slice();
-    anchors(pop);
+    hold(pop);
   } else if (mapView.fit || !queue.length) {
     t.plan.forEach(n => add(n.id));
     // «всё дерево» — и восхождение в центре
     if (mapView.fit && g.asc) (((V || {}).ascendancy || {}).nodes || []).forEach(n => add(n.id));
   }
-  else {
-    const near = queue.slice(0, Math.min(12, Math.max(3, t.free))).map(n => n.id);
-    near.forEach(add);
-    focus = pts.slice();
-    anchors(near);
-  }
+  else hold(queue.slice(0, Math.min(12, Math.max(3, t.free))).map(n => n.id));
   if (!pts.length) return;
   // середина кадра — по узлам, которые брать (focus); остальное (откуда к ним идти) должно лишь влезть
-  const mid = focus.length ? focus : pts;
-  const mx = mid.map(n => n[1]), my = mid.map(n => n[2]);
-  mapView.x = (Math.min(...mx) + Math.max(...mx)) / 2;
-  mapView.y = (Math.min(...my) + Math.max(...my)) / 2;
-  const hw = Math.max(0.5, ...pts.map(n => Math.abs(n[1] - mapView.x)));
-  const hh = Math.max(0.5, ...pts.map(n => Math.abs(n[2] - mapView.y)));
+  const see = mapFrame(focus.length ? focus : pts, pts, w, h);
+  mapView.x = see.x;
+  mapView.y = see.y;
   // всё нужное должно влезть с полями; крупнее обычного масштаба не делаем
-  const fit = Math.min((W - (pop ? 40 : 120)) / (2 * hw), (H - (pop ? 56 : 90)) / (2 * hh));
-  mapView.s = Math.max(MAP_MIN, Math.min(mapView.fit || (mapView.asc && !pop && mapKind !== 'atlas') ? MAP_MAX : MAP_SCALE, fit));
+  mapView.s = Math.max(MAP_MIN, Math.min(mapView.fit || (mapView.asc && !pop && mapKind !== 'atlas') ? MAP_MAX : MAP_SCALE, see.s));
 }
 
 // Ширина подписи на карте в пикселях — меряется тем же шрифтом, каким она будет нарисована.
@@ -7930,8 +7951,8 @@ function missedBlock(v) {
 // --- опасность боссов ----------------------------------------------------------------------------------------------
 // Насколько босс опасен герою (программа: bossdanger.py, состояние V.bz). Снаружи — одно из четырёх слов окна путевого
 // камня с полоской состава и счёт «убьют 2 из 9 ударов · могут убить ещё 4»; названий ударов снаружи нет — по названию
-// удары никто не помнит (их слова 2026-12-03). Раскрыто — где бой, защита босса и удары долей от здоровья и энергощита
-// героя полосой (полная длина — 100%: что это за число, — в подсказке слова уровня). На шаге карт — «Боссы карт T<N>»:
+// удары никто не помнит (их слова 2026-12-03). Раскрыто — где бой, защита босса и удары долей от запаса
+// героя (здоровье, энергощит, рунический барьер) полосой (полная длина — 100%: что это за число, — в подсказке слова уровня). На шаге карт — «Боссы карт T<N>»:
 // сколько боссов тира какого вида и выбор карты по названию (кто её босс, видно до входа). Плашка босса по-прежнему
 // отмечает его нажатием: удары раскрывает своя строка под плашками.
 const bzOpen = new Set();      // раскрытые строки: 'g:<цель>', 'z:<босс зоны>', 'zs' — складка «Боссы зоны», 't:<шаг карт>' — пока открыта страница
@@ -7995,7 +8016,7 @@ const bzKindsText = (c, m) => { const d = document.createElement('div'); d.inner
 // «от N%», перечёркнутое без камня, «самый сильный»
 const bzPct = x => (x < 100 && Math.round(x) >= 100 ? 99 : Math.round(x));
 const bzCount = d => bzKinds(d.c, d.m, {top: d.top});
-// полоса удара: полная длина — здоровье и энергощит героя; у «убьёт» и «может убить» сверх — вторым и третьим слоем
+// полоса удара: полная длина — запас героя; у «убьёт» и «может убить» сверх — вторым и третьим слоем
 function bzBar(r) {
   const w = x => Math.min(100, Math.max(0, Math.round(x))), hot = r.cls !== 'safe';
   return `<span class="tbar"><i style="width:${Math.min(100, Math.max(0, bzPct(r.pct)))}%"></i>` + (hot && r.pct > 100 ? `<i class="o2" style="width:${w(r.pct - 100)}%"></i>` : '') +
@@ -8075,16 +8096,17 @@ function bzDef(list) {
   }).join('');
 }
 // условия счёта — в подсказке слова уровня, а не строками страницы (слова автора 2026-12-03: «описывает игру как вики»):
-// первой строкой — что такое 100% (ваши здоровье и энергощит: pool; слова автора после 102 — строка «100% — ваши здоровье
+// первой строкой — что такое 100% (запас героя: hero.pool; рунический барьер назван, когда он у героя есть; слова автора после 102 — строка «100% — ваши здоровье
 // N + энергощит M = S» на странице лишняя); пороги видов, броня и сопротивления; хаос снимает энергощит вдвое — где у
 // ударов есть хаос, а у героя щит; у карт — у узла со значком «мощный босс карты» босс сильнее (насколько — в данных игры
 // нет; только когда название значка есть на языке страницы)
-const bzTip = (chaos, maps, pool) => [pool != null ? T('100% — ваши здоровье и энергощит: {0}', bzNum(pool)) : '',
+const bzTip = (chaos, maps, hero) => [!hero ? '' : hero.ward > 0
+  ? T('100% — ваши здоровье, энергощит и рунический барьер: {0}', bzNum(hero.pool)) : T('100% — ваши здоровье и энергощит: {0}', bzNum(hero.pool)),
   T('Убьёт — даже слабейшим попаданием; может убить — сильнейшим, с критом · луч: за 3 и за 6 попаданий · урон во времени: за 1 и за 3 с · ваши броня и сопротивления учтены · уклонение, блок и флаконы — нет'),
   chaos ? T('Хаос снимает энергощит вдвое') : '', maps && V.bz && V.bz.powerful ? T('У узла со значком «{0}» босс сильнее', V.bz.powerful) : '']
   .filter(Boolean).join('\n');
-// запас героя для подсказки слова уровня на «Игре» (у карточки камня — свой: d.hero)
-const bzPool = () => (V && V.bz && V.bz.hero ? V.bz.hero.pool : null);
+// герой для подсказки слова уровня на «Игре» (у карточки камня — свой: d.hero)
+const bzHero = () => (V && V.bz && V.bz.hero) || null;
 // «Открыть на сайте»: страница босса (у тира — список боссов, key ''); у пары и тройки боссов одной карты — слово и кнопка
 // с именем на каждого. Страницы нет — кнопки нет
 function bzSites(sites) {
@@ -8392,7 +8414,7 @@ function bzFold(id, label, x, who) {
       bzWhoCell(who, `<span class="bz-none">${T('данных об ударах нет')}</span>`) + '</div>';
   }
   const open = bzOpen.has(id);
-  const rest = bzLevel(d.lv, bzTip(d.chaos, !!x.map, hero.pool), d.c) +
+  const rest = bzLevel(d.lv, bzTip(d.chaos, !!x.map, hero), d.c) +
     `<span class="bz-cnt">${bzCount(d)}${bzTimeCnt(x)}</span>`;
   const head = `<summary><span class="ar">▸</span><span class="sh">${esc(label)}</span>${pics}` +
     `${bzWhoCell(who, rest)}</summary>`;
@@ -8421,7 +8443,7 @@ function bzZone() {
   told.forEach(x => { c[x.danger.c.one ? 'one' : x.danger.c.may ? 'may' : 'safe']++; });
   const lv = BZ_WORDS[Math.max(...told.map(x => BZ_WORDS.indexOf(x.danger.lv)))];
   return `<details class="sec plan bz" data-bz="${id}"${open ? ' open' : ''}><summary><span class="ar">▸</span><span class="sh">${esc(T('Боссы зоны'))}</span>` +
-    bzLevel(lv, bzTip(told.some(x => x.danger.chaos), false, bzPool()), c) + `<span class="bz-cnt">${bzKinds(c, told.length, {bosses: true})}</span></summary>` +
+    bzLevel(lv, bzTip(told.some(x => x.danger.chaos), false, bzHero()), c) + `<span class="bz-cnt">${bzKinds(c, told.length, {bosses: true})}</span></summary>` +
     (open ? `<div class="bz-body">${rows(own)}</div>` : '') + '</details>' + rows(list.filter(x => x.map));
 }
 // Поле «Карта или босс» — на общем списке выбора (PICK, planner/static/pick.html). Слова автора 2026-12-03: «человек
@@ -8536,7 +8558,7 @@ function bzFoundFold(t, r, ref) {
   bzFetch(t);
   // бой ещё не пришёл: строка складки по счёту из списка, раскроется, когда придёт
   return `<details class="sec plan bz" data-bz="${esc(id)}"><summary><span class="ar">▸</span><span class="sh">${esc(T('Босс карты'))}</span>` +
-    bzPics(r.pics, 56) + bzWhoCell(r.boss, `${bzLevel(r.lv, bzTip(t.danger.chaos, true, bzPool()), r.c)}` +
+    bzPics(r.pics, 56) + bzWhoCell(r.boss, `${bzLevel(r.lv, bzTip(t.danger.chaos, true, bzHero()), r.c)}` +
     `<span class="bz-cnt">${bzCount(r)}</span>`) + '</summary></details>';
 }
 // бои карт тира — к программе, когда пришёл новый счёт (числа героя, уровень, язык); пришли — под полями найденных карт на
@@ -8572,7 +8594,7 @@ function bzTier(c) {
   const label = T('Боссы карт T{0}', t.tier), d = t.danger;
   if (!d) return `<div class="bz-off"><span class="sh">${esc(label)}</span><span class="bz-none">${T('данных об ударах нет')}</span></div>`;
   const id = 't:' + c.id, open = bzOpen.has(id);
-  const head = `<summary><span class="ar">▸</span><span class="sh">${esc(label)}</span>${bzLevel(d.lv, bzTip(d.chaos, true, bzPool()), d.c)}` +
+  const head = `<summary><span class="ar">▸</span><span class="sh">${esc(label)}</span>${bzLevel(d.lv, bzTip(d.chaos, true, bzHero()), d.c)}` +
     `<span class="bz-cnt">${bzKinds(d.c, d.m, {bosses: true})}</span></summary>`;
   if (!open) return `<details class="sec plan bz" data-bz="${esc(id)}">${head}</details>`;
   if (!bzPicked(d, c.id)) bzPick.delete(c.id);
@@ -8650,7 +8672,7 @@ function bzTiers(id) {
   const line = r => {
     const cur = r.level === now, d = dur(r);
     return `<div class="bz-tier${cur ? ' cur' : ''}"><span class="t">T${r.tier}${cur ? `<span class="pact">${esc(T('сейчас'))}</span>` : ''}</span>` +
-      bzLevel(r.danger.lv, bzTip(r.danger.chaos, true, bzPool()), r.danger.c) +
+      bzLevel(r.danger.lv, bzTip(r.danger.chaos, true, bzHero()), r.danger.c) +
       `<span class="f" title="${tip}">${d ? bzFill(T('бой {0}', bzSlot(0)), `<b>${esc(d)}</b>`) : ''}</span>` +
       `<span>${esc(bztKinds(r.danger.c, r.danger.m))}</span></div>`;
   };
@@ -8817,7 +8839,7 @@ function wayMap(d, r) {
   const rows = r.keys.flatMap(s => wayData.hits[s] || []).sort((a, b) => (WAY_ORDER[a.cls] - WAY_ORDER[b.cls]) || (b.pct - a.pct));
   const fight = {rows, m: r.m, resist: r.resist};
   const where = bzWhere(r.map, d.tier, d.level, r.content);
-  return `<div class="bz-fr">${bzMapCells(r, bzTip(d.chaos, true, d.hero.pool))}</div><div class="wz-fb" style="${bzCols(rows, true)}">` +
+  return `<div class="bz-fr">${bzMapCells(r, bzTip(d.chaos, true, d.hero))}</div><div class="wz-fb" style="${bzCols(rows, true)}">` +
     `${bzFightBody(where, null, fight, r.shots, r.stand, r.clips, 'w:' + bzMapName(r))}${bzSites(r.sites)}</div>`;
 }
 // под полем: выбрана карта — её удары; нет выбора — ничего. «Где безопаснее» и «Боссов: …» в карточке не нужны — они в
@@ -8842,7 +8864,7 @@ function wayTier(w) {
   const d = w.bz;
   if (!d) return '';
   const head = `<summary><span class="ar">▸</span><span class="sh">${esc(T('Боссы карт T{0} с этим камнем', d.tier))}</span>` +
-    `${bzLevel(d.lv, bzTip(d.chaos, true, d.hero.pool), d.c)}<span class="bz-cnt">${bzKinds(d.c, d.m, {bosses: true, c0: d.c0})}</span></summary>`;
+    `${bzLevel(d.lv, bzTip(d.chaos, true, d.hero), d.c)}<span class="bz-cnt">${bzKinds(d.c, d.m, {bosses: true, c0: d.c0})}</span></summary>`;
   const used = (d.used || []).map(f => WAY_USED[f]).filter(Boolean);
   const foot = `<p class="sub wz-foot">${esc(used.length ? T('В ударах боссов учтены свойства камня: {0}', used.join(', '))
     : T('Свойств, которые меняют удары боссов, на камне нет'))}</p>`;
@@ -9072,8 +9094,9 @@ function ptsHtml(v, nodes, took) {
       `<b class="${bigNode(n) ? 'big' : ''}${a ? ' a-' + a : ''}">${esc(nodeFull(n))}</b>` +
       (x.ok ? '' : `<span>${T('не по плану')}</span>`) + '</div></div>';
   };
-  // карта: пока есть что брать — вокруг следующих узлов (жёлтые, с номерами); очки кончились — вокруг взятого
-  const map = nodes.length ? ptsMap(v, nodes.map(n => n.id)) : ptsMap(v, took.map(x => x.node.id), 0);
+  // карта: пока есть что брать — вокруг следующих узлов (жёлтые, с номерами); очки кончились — вокруг взятого,
+  // начиная с последнего: не поместится всё — видно будет его
+  const map = nodes.length ? ptsMap(v, nodes.map(n => n.id)) : ptsMap(v, took.map(x => x.node.id).reverse(), 0);
   return `<div class="pth"><span class="ptt">${T('Дерево')}</span>${shutBtn('data-ptsclose', T('Закрыть'))}</div>` +
     `<div class="ptb"><div class="tpts${t.free ? ' free' : ''}"><b>${t.free}</b>${plural(t.free, 'очко', 'очка', 'очков')}</div>` +
     '<div class="ptl">' + (took.length ? `<div class="tsubh">${T('Взято')}</div>${ptsMore(took)}${took.slice(-PTS_MAX).map(done).join('')}` : '') +
@@ -9991,6 +10014,17 @@ if (OV) {
   }
 }
 
+// Файл со словами игрока испорчен (App.kept_rows): чего теперь нет и что сделать. Строку убирает игрок
+function lostText(r) {
+  const at = r.at ? new Date(r.at * 1000).toLocaleString(I18N.locale || undefined, {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
+  if (r.file === 'hero') {
+    return at ? T('Файл героя «{0}» испорчен, взята копия от {1}. Что сделали позже — отметьте снова.', r.hero, at)
+      : T('Файл героя «{0}» испорчен, копии нет. Отметьте снова, что сделано и что надето.', r.hero);
+  }
+  const todo = r.file === 'plans' ? T('Проверьте, по какому плану идёт герой.') : r.file === 'switches' ? T('Проверьте, каким героем вы играете.')
+    : r.file === 'gone' ? T('Погибших героев отметьте снова.') : r.file === 'atlas' ? T('Проверьте, чей атлас у героя.') : T('Проверьте «Настройки».');
+  return `${at ? T('Файл «{0}» испорчен, взята копия от {1}.', r.lost, at) : T('Файл «{0}» испорчен, копии нет.', r.lost)} ${todo}`;
+}
 function render() {
   const v = V;
   if (!v) return;
@@ -10061,6 +10095,10 @@ function render() {
   const stash = v.stash || [];
   // Цели, которые скрывает фильтр, — не отдельной красной строкой здесь, а в строке фильтра («скрывает N целей»).
   if (v.planError) h += `<div class="warn">${esc(v.planError)}</div>`;
+  for (const r of v.kept || []) {
+    h += `<div class="warn">${esc(r.lost ? lostText(r) : r.say)}` +
+      `${r.lost ? ` <button class="mini" data-lost="${esc(r.lost)}">${T('Убрать')}</button>` : ''}</div>`;
+  }
   if (v.planProblems && v.planProblems.length) h += `<div class="warn">${T('В плане:')} ${v.planProblems.map(esc).join('; ')}</div>`;
   // база знаний о путевых камнях разошлась с данными игры (после патча): ответу по камню верить нельзя
   if (v.wayProblems && v.wayProblems.length) h += `<div class="warn">${v.wayProblems.map(esc).join('; ')}</div>`;
@@ -10272,6 +10310,8 @@ document.addEventListener('click', e => {
     render();
     return;
   }
+  const lo = e.target.closest('[data-lost]');
+  if (lo) { send({lost: lo.dataset.lost}, lo); return; }
   const af = e.target.closest('[data-afrom]');
   if (af && V && V.atlas) {
     // чей атлас продолжает герой: тот же, что у героя другого забега, или новый — слово игрока, хранится

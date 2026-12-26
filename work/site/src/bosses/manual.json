@@ -1,5 +1,5 @@
 {
- "about": "Ручной слой раздела «Боссы» (читает work/site/tools/bosses/calc.py, сам расчёт его не меняет). landmarks — записи справочника программы (knowledge/landmarks.json), с кем там дерутся: ids — монстры (событие карты мира названо монстром, с которым там бьются; источники — poe2wiki, страницы зон, раздел «Points of interest», и poe2db), drop — босса нет, merge — тот же босс второй раз (второе место его строки). monsters — по id монстра в игре: как куски умений собраны в удары (pieces — id умений), имя удара (name — ключ таблицы слов раздела), части (parts), число попаданий (hits), «за удар серии» (per), «≈ раз в N с» у луча (rate), удар у края (edge), что спасает (avoid), факт под именем (note — ключ таблицы слов), что слышно (hear — ключ таблицы слов); boss — условие чисел (cond), факт под именем босса (lead), «по ней» (her) и блок боёв подряд (stages). her — монстры, о которых по-русски говорят «она» («по ней на 45% слабее»): по имени клиента. words — по id монстра: слова имени в id его умений, которых нет в id самого монстра («BlackJaw…» у Чолотля): без них приём получает тот же стебель и то же имя, что у прочих боссов с этим приёмом. zones — зоны, для которых мало общего правила (RULES.md, «Кто в разделе»): section — раздел списка вместо акта зоны, levels — [от, до], когда уровень боя задаёт ключ испытания, а не зона, drop — босса зоны раздел не показывает, и почему. placed — боссы, которых ни одна зона таблицы игры не называет: ids — монстры (каждый — своя строка; forms — формы одного босса, строка одна), zones — где стоит, или content — контент карты (EndgameMapContent.Id; CorruptedNexus и Cleansed — строки клиента), section и levels — как у zones, why — откуда известно. left — монстры с полосой здоровья босса, которых раздел не берёт: why — почему, ids — поимённо, like — правило id; same — правило берёт только того, чьё английское имя на странице есть. Монстр с полосой босса, которого нет ни в строках, ни в left, и зона с боссом без строки и без drop — ошибка: calc.py их перечисляет, check.py и проверки не проходят. gone — приёмы, которых в игре больше нет, хотя умения в таблицах остались: ids — монстры, pieces — куски приёма, launch — его запуск: действия этого умения нет в файле действий босса (сверяется каждый расчёт: вернула игра действие — удар снова на странице, и calc.py говорит об этом), why — почему по файлам, seen — на каких записях боёв приёма нет. Без записей боёв удар не снимается: не найденное в файлах действие ещё не доказательство (RULES.md, «Удары, которых в игре нет»). scene — помощники, которых ставит сама сцена боя, а не умение вида move_daemon (RULES.md, «Помощники, которых ставит сцена боя»): ids — боссы, who — помощник, hits — его удары (name — имя удара и ключ карточки, called — удар зовётся именем помощника в клиенте, pieces — умения помощника, launch — приёмы босса, которые его ставят: от них перезарядка и красная метка), not — умения помощника, которых в этом бою нет: умение -> почему, why — чем доказано, что помощник из этого боя, seen — на каких записях боёв удар виден.",
+ "about": "Ручной слой раздела «Боссы» (читает work/site/tools/bosses/calc.py, сам расчёт его не меняет). landmarks — записи справочника программы (knowledge/landmarks.json), с кем там дерутся: ids — монстры (событие карты мира названо монстром, с которым там бьются; источники — poe2wiki, страницы зон, раздел «Points of interest», и poe2db), drop — босса нет, merge — тот же босс второй раз (второе место его строки). monsters — по id монстра в игре: как куски умений собраны в удары (pieces — id умений), имя удара (name — ключ таблицы слов раздела), части (parts), число попаданий (hits), «за удар серии» (per), сумма кусков (sum — снаряд и его взрыв достают героя разом; только по замеру, RULES.md, правило 11), «≈ раз в N с» у луча (rate), удар у края (edge), что спасает (avoid), факт под именем (note — ключ таблицы слов), что слышно (hear — ключ таблицы слов); boss — условие чисел (cond), факт под именем босса (lead), «по ней» (her) и блок боёв подряд (stages). her — монстры, о которых по-русски говорят «она» («по ней на 45% слабее»): по имени клиента. words — по id монстра: слова имени в id его умений, которых нет в id самого монстра («BlackJaw…» у Чолотля): без них приём получает тот же стебель и то же имя, что у прочих боссов с этим приёмом. zones — зоны, для которых мало общего правила (RULES.md, «Кто в разделе»): section — раздел списка вместо акта зоны, levels — [от, до], когда уровень боя задаёт ключ испытания, а не зона, drop — босса зоны раздел не показывает, и почему. placed — боссы, которых ни одна зона таблицы игры не называет: ids — монстры (каждый — своя строка; forms — формы одного босса, строка одна), zones — где стоит, или content — контент карты (EndgameMapContent.Id; CorruptedNexus и Cleansed — строки клиента), section и levels — как у zones, why — откуда известно. left — монстры с полосой здоровья босса, которых раздел не берёт: why — почему, ids — поимённо, like — правило id; same — правило берёт только того, чьё английское имя на странице есть. Монстр с полосой босса, которого нет ни в строках, ни в left, и зона с боссом без строки и без drop — ошибка: calc.py их перечисляет, check.py и проверки не проходят. launched — запуски, которых слова id с их ударом не связывают (RULES.md, правило 11 и «Перезарядка»): hit — умение, которое ранит, by — чем босс его выпускает (снаряд, который сам не ранит, или приём, что ставит бьющего), why — почему по файлам, seen — на каких записях видно. Нет у запуска своего урона — он кусок карточки этого удара; есть — у него своя карточка, а удару без своей перезарядки отдаёт свою. gone — приёмы, которых в игре больше нет, хотя умения в таблицах остались: ids — монстры, pieces — куски приёма, launch — его запуск: действия этого умения нет в файле действий босса (сверяется каждый расчёт: вернула игра действие — удар снова на странице, и calc.py говорит об этом), why — почему по файлам, seen — на каких записях боёв приёма нет. Без записей боёв удар не снимается: не найденное в файлах действие ещё не доказательство (RULES.md, «Удары, которых в игре нет»). scene — помощники, которых ставит сама сцена боя, а не умение вида move_daemon (RULES.md, «Помощники, которых ставит сцена боя»): ids — боссы, who — помощник, hits — его удары (name — имя удара и ключ карточки, called — удар зовётся именем помощника в клиенте, pieces — умения помощника, launch — приёмы босса, которые его ставят: от них перезарядка и красная метка; cd — перезарядка, когда из этих приёмов её не взять: число — своего умения помощника, 0 — на странице её нет, потому что как часто помощник приходит, файлы не говорят), not — умения помощника, которых в этом бою нет: умение -> почему, why — чем доказано, что помощник из этого боя, seen — на каких записях боёв удар виден. partners — напарники босса: второй боец того же боя: игрок его видит, а своей полосы здоровья у него нет (RULES.md, «Напарники босса»): ids — боссы, who — напарник, key — начало ключей его карточек, name — слово раздела с его именем, когда в клиенте имени нет или оно то же, что у босса, short — слово с коротким именем (программа ставит его перед именем удара), hits — его удары (поля те же, что у ударов в monsters), not — его умения, которых в этом бою нет или которые уже на странице босса: умение -> почему, why — чем доказано, что он из этого боя, seen — на каких записях боёв удары видны. measured — урон в секунду, которого в файлах игры нет ни у одного умения босса, а записи боёв его показали (RULES.md, «Урон, измеренный по записям боёв»): ids — боссы, res — сопротивления героев на записях, hits — key и name карточки, avoid — что спасает (ground — уйти из зоны, beam — выйти из луча), taken — сколько здоровья в секунду теряли эти герои: {уровень боя: {тип урона: число}}, seen — на каких записях и в какие секунды; why — чем доказано, что в файлах числа нет, и чьим словом оно на странице. Уровень боя стал другим — карточки нет, calc.py пишет «NOT MEASURED», а check.py не проходит.",
  "landmarks": {
   "boss-dryadic-ritual": {
    "event": true,
@@ -880,6 +880,26 @@
    ]
   }
  ],
+ "launched": [
+  {
+   "hit": "GSSerpentClanSpellNovaBoss",
+   "by": ["DeceleratingProjectileSerpentClanBoss", "DeceleratingProjectileSerpentClanBossIdleForImpact"],
+   "why": "клинок долетает, замирает и примерно через секунду взрывается: ранит взрыв, сам клинок проходит сквозь героя без урона (RULES.md, правило 11)",
+   "seen": "Кабала (Kabala), YouTube gkN-b1225TM, 1.0, бой целиком: взрывы через секунду после клинков — 0:25, 0:36, 1:16"
+  },
+  {
+   "hit": "LGAoDP1_OrbitTotemOrbiterFwd",
+   "by": ["MPSAoDP1_OrbitTotemPayload"],
+   "why": "шар, который бросает босс, ставит тотем, и тотем кружит огни: перезарядка броска — 21 с — и есть перезарядка тотема",
+   "seen": "Божественный арбитр (Arbiter of Divinity), YouTube Hj0QyxF0vBY и zdbTIwaAkGw, 1.0: тотем раз в 21 с"
+  },
+  {
+   "hit": "GAAoDP1_CloneBoltDetonate",
+   "by": ["GTAoDP1_CloneBoltArea"],
+   "why": "приём ставит двойников с молниями, их взрыв завершает его: перезарядка приёма — 36 с",
+   "seen": "Божественный арбитр (Arbiter of Divinity), YouTube Hj0QyxF0vBY и zdbTIwaAkGw, 1.0: двойники раз в 36 с"
+  }
+ ],
  "gone": [
   {
    "ids": [
@@ -921,6 +941,783 @@
    ],
    "why": "приём босса GTCarnivorousPlantBossVolatileTrees пускает SOCarnivorousPlantBossVolatileTrees (GeometryTrigger), а оно ставит предмет TreeVolatileSpawner (SpawnObject 1052, MiscObjects), в файле которого (.ot, Preload) назван этот помощник: на предмете вырастает шар, срывается, летит к герою и взрывается. У Душекорня (Rootgrasp) на картах те же умения и те же файлы",
    "seen": "Жуткий колючник (Brambleghast), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 — шары есть в шести (YouTube: fO6_5vwganc 0:41–0:48, 7Mr_cQwD7KU 1:04–1:11 и 1:36–1:45, GZr0KMWDrtk 0:32–0:37, zINSXskcSnc 1:04–1:10, 1:39–1:46 и 2:27–2:33, Y5hth14pABs 13:19–13:23, 9bKyaBOfqYU 0:19–0:25), раз в 32–48 с; в четырёх других боях босс умирает раньше. В героя шар не попал ни разу: число — по формулам. Записей боёв с Душекорнем нет"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/MushroomFungus/MushroomFungusPurple"
+   ],
+   "who": "Metadata/Monsters/MushroomFungus/MushroomVolatile",
+   "hits": [
+    {
+     "name": "MushroomVolatile",
+     "called": true,
+     "pieces": [
+      "GSMushroomVolatileExplosion"
+     ],
+     "launch": [
+      "GTMushroomFungusVolatile"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл самого босса (mushroomfunguspurple.ot, Preload), ставит приём босса GTMushroomFungusVolatile; умения и вид — как у «Гремучего растения» Жуткого колючника",
+   "seen": "Ядовитый исполин (Noxious Behemoth), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца (YouTube: tLso4-V88HY 0:00–0:47): шары летят за героем 0:02–0:43, до трёх сразу, один лопается на 0:27. В героя не попал ни один: число — по формулам"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/MarakethSanctumTrial/Boss/SentinelUnarmedBoss__"
+   ],
+   "who": "Metadata/Monsters/MarakethSanctumTrial/Boss/Sentinels/ColdStatueDaemon",
+   "hits": [
+    {
+     "name": "StatueIceBarrage",
+     "pieces": [
+      "GAMarakethSanctumSentinelsStatueDaemonIceBarrage"
+     ]
+    },
+    {
+     "name": "StatueFallingIce",
+     "pieces": [
+      "MMSMarakethSanctumSentinelsStatueDaemonIceMortar",
+      "CGEMarakethSanctumSentinelsStatueDaemonChillingGround"
+     ]
+    }
+   ],
+   "why": "семь ледяных статуй стоят только на арене этого боя (sanctum/level_2/rooms/unique/boss_01.arm). Их включает смерть напарника: файл Рафика (sentinelmaceboss.ot, on_event_death) ставит им состояние triggercold, в нём у статуи загорается ледяной шар (coldstatuedaemon.ot, statueSphere_Ice.ao). Значит, бьют они, пока жив Хади",
+   "seen": "Рафик и Хади, записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: Рафик умирает первым — статуи бьют с 0:59 и до конца (YouTube: 97sClVuQqs8 0:40–1:16). Напарники умирают вместе или через несколько секунд — статуи не успевают (_bayY6TPsbM, JuePPxTSKIc 10:55–11:14, p11U1_7HBjk 17:01–17:13)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/MarakethSanctumTrial/Boss/SentinelMaceBoss__"
+   ],
+   "who": "Metadata/Monsters/MarakethSanctumTrial/Boss/Sentinels/FireStatueDaemon",
+   "hits": [
+    {
+     "name": "StatueBurningGround",
+     "pieces": [
+      "CGEMarakethSanctumSentinelsStatueDaemonBurningGround",
+      "MMSMarakethSanctumSentinelsStatueDaemonFireMortar"
+     ]
+    }
+   ],
+   "why": "семь огненных статуй стоят только на арене этого боя (sanctum/level_2/rooms/unique/boss_01.arm). Их включает смерть напарника: файл Хади (sentinelunarmedboss.ot, on_event_death) ставит им состояние triggerfire, в нём у статуи загорается огненный шар (firestatuedaemon.ot, statueSphere_Fire.ao). Значит, бьют они, пока жив Рафик. У самого огненного снаряда числа в таблицах нет",
+   "seen": "Рафик и Хади, записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: Хади умирает первым — с 25:49 падают снаряды статуй, после каждого остаётся горящий круг (YouTube: mcgRbDnHKQc 25:39–25:53)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/LeagueExpeditionNew/Olroth/Olroth"
+   ],
+   "who": "Metadata/Monsters/LeagueExpeditionNew/Olroth/OlrothRelic",
+   "hits": [
+    {
+     "name": "RelicSweepingBeam",
+     "pieces": [
+      "OlrothRelicGroundSearingLaser"
+     ]
+    },
+    {
+     "name": "RelicBeamCage",
+     "pieces": [
+      "IonCannonCage"
+     ]
+    },
+    {
+     "name": "RelicIceProjectiles",
+     "pieces": [
+      "OlrothRelicTriProjectile",
+      "GSOlrothRelicFireballImpact"
+     ]
+    }
+   ],
+   "why": "реликвия «Пламя Трискелиона» стоит только на арене Олрота (subarea_olroth_boss/rooms/feature_01.arm), сценарий боя зовёт её по имени (relic.ot, globals.olroth_relic). Она действует весь бой, и убить её нельзя: разбивает её сценарий в конце (состояние death_seq)",
+   "seen": "Олрот на картах 15-го уровня, записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца (YouTube: re-kLqwY5Sg 0:00–1:59): отвесные лучи вокруг героя 0:14–0:19 и 1:36–1:40, луч метёт по земле 0:22–0:26 и 1:16–1:19, ледяные снаряды 0:44–0:58"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/PrecursorReactorGuardians/CorruptionProcessors/CorruptionProcessor1"
+   ],
+   "who": "Metadata/Monsters/PrecursorRaptorDefender/RaptorDefenderTurret",
+   "hits": [
+    {
+     "name": "TurretBoltBarrage",
+     "pieces": [
+      "MPSRaptorDefenderRapidShot"
+     ]
+    },
+    {
+     "name": "TurretBeams",
+     "pieces": [
+      "GSRaptorDefenderRailShot"
+     ]
+    },
+    {
+     "name": "TurretExplosiveShot",
+     "pieces": [
+      "GSRaptorDefenderExplosiveShotImpact"
+     ],
+     "cd": 8
+    }
+   ],
+   "not": {
+    "MPSRaptorDefenderExplosiveShot": "сам снаряд урона не наносит (стат base_deal_no_damage): бьёт его взрыв, а перезарядка — 8 с — его"
+   },
+   "why": "четыре турели стоят только в комнате этого босса (maps/uniquereactor_03/rooms/unique/boss_01.arm), вид для этой арены назван в их файле (raptordefender.ot, PrecursorRaptorBossTurretCorruptionProcessor.ao). На арене Разделителя (uniquereactor_01) их нет",
+   "seen": "Очиститель Предтеч (Precursor Refiner), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: цепочки синих снарядов — с 0:35 до конца боя, лучи — 0:52, уже после смерти босса (YouTube: epqOPS_ispI 0:05–0:53); лучи 0:28, 0:36 и 0:44, взрывной снаряд 0:35, цепочки с 1:03 до конца (jg_Ts_DjBgc 0:00–1:51)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/Breach/BreachOverseerBoss/ItThatReturned"
+   ],
+   "who": "Metadata/Monsters/Breach/BreachOverseerBoss/HandPortal",
+   "hits": [
+    {
+     "name": "PortalHandSlam",
+     "pieces": [
+      "GABreachBossTitanHandSlam",
+      "GABreachBossTitanHandSlamBelow"
+     ],
+     "launch": [
+      "EASBreachBossOpenPortals"
+     ]
+    }
+   ],
+   "not": {
+    "MAASNoLineOfSight": "обычная атака руки (на 79-м — 519–778 физическим): на записях рука бьёт только ладонью по земле"
+   },
+   "why": "помощника заранее грузит файл босса (itthatreturned.ot, Preload); порталы открывает приём EASBreachBossOpenPortals, на его анимацию (begin_arm_portals_01) в том же файле стоит сценарий рук",
+   "seen": "Ксешт (Xesht), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: руки из порталов 1:29–1:35 и 1:43–1:49 (YouTube: XNBMbbn19bo 0:00–2:02), 4:02–4:11 (bdeuGVWwqww 3:06–4:16)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/Breach/BreachOverseerBoss/ItThatReturned"
+   ],
+   "who": "Metadata/Monsters/Breach/BreachOverseerBoss/Corpses/TulCorpse",
+   "hits": [
+    {
+     "name": "TulProjectileFan",
+     "pieces": [
+      "MPSBreachBossTulProjectile"
+     ],
+     "launch": [
+      "EASBreachBossSummonTul",
+      "EASBreachBossSummonEshTul"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл босса (itthatreturned.ot, Preload); его зовут приёмы EASBreachBossSummonTul и EASBreachBossSummonEshTul, на их анимации (summon_tul_01, summon_esh_tul_01) в том же файле стоит сценарий появления",
+   "seen": "Ксешт (Xesht), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: Тул стреляет веером 4:06–4:10 (YouTube: bdeuGVWwqww 3:06–4:16)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/Breach/BreachOverseerBoss/ItThatReturned"
+   ],
+   "who": "Metadata/Monsters/Breach/BreachOverseerBoss/Corpses/EshCorpse",
+   "hits": [
+    {
+     "name": "EshLightningNova",
+     "pieces": [
+      "GSBreachBossEshCorpseNova"
+     ],
+     "launch": [
+      "EASBreachBossSummonEsh",
+      "EASBreachBossSummonEshTul"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл босса (itthatreturned.ot, Preload); его зовут приёмы EASBreachBossSummonEsh и EASBreachBossSummonEshTul, на их анимации (summon_esh_01, summon_esh_tul_01) в том же файле стоит сценарий появления",
+   "seen": "Ксешт (Xesht), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: кольца молний Иш 4:04–4:08 (YouTube: bdeuGVWwqww 3:06–4:16)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/BreachBossHandMage/HandMage"
+   ],
+   "who": "Metadata/Monsters/BreachBossHandMage/VolatileOrbLightning",
+   "hits": [
+    {
+     "name": "BreachVolatileOrb",
+     "pieces": [
+      "GPSBreachHandMageLightningVolatileProjectile",
+      "BreachHandMageLightningOrbSuicideExplosion"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл босса (handmage.ot, Preload)",
+   "seen": "То-что-было-Иш (It That Was Esh), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца (YouTube: TOrNbmsG47E 0:00–2:10): шары стреляют с 1:19 и до конца. В героя не попал ни один"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/BreachBossHandMage/HandMage"
+   ],
+   "who": "Metadata/Monsters/BreachBossHandMage/VolatileOrbChaos",
+   "hits": [
+    {
+     "name": "BreachVolatileOrb",
+     "pieces": [
+      "GPSBreachHandMageChaosVolatileProjectile",
+      "BreachHandMageChaosOrbSuicideExplosion"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл босса (handmage.ot, Preload)",
+   "seen": "То-что-было-Иш (It That Was Esh), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца (YouTube: TOrNbmsG47E 0:00–2:10): шары стреляют с 1:19 и до конца. В героя не попал ни один"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/WifeMonster/WifeMonster",
+    "Metadata/Monsters/WifeMonster/WifeMonsterMap_"
+   ],
+   "who": "Metadata/Monsters/HusbandMonster/HusbandMonsterApparition",
+   "hits": [
+    {
+     "name": "HusbandApparition",
+     "called": true,
+     "pieces": [
+      "HusbandMonsterCleave",
+      "MPSHusbandMonsterCleaveBalls"
+     ],
+     "cd": 0
+    }
+   ],
+   "why": "призрака мужа заранее грузит файл босса (wifemonster.ot и wifemonstermap.ot, Preload), зовёт его там же функция call_husband. Каким приёмом, не найдено, а своя перезарядка его удара (7 с) — не то, как часто он приходит. У Сафиры (Saphira) на картах те же умения и те же файлы, записей боёв с ней нет",
+   "seen": "Азиния (Asinia), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: призрак встаёт рядом с героем и рубит — 1:31 и 2:07, второй раз снял 28 (YouTube: hSXZNrIUQa8); 0:48–0:50 (Gswq78I3Yvg)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/HusbandMonster/HusbandMonster",
+    "Metadata/Monsters/HusbandMonster/HusbandMonsterMAP"
+   ],
+   "who": "Metadata/Monsters/WifeMonster/WifeMonsterApparition_",
+   "hits": [
+    {
+     "name": "WifeApparition",
+     "called": true,
+     "pieces": [
+      "GSWifeMonsterDelayedBlastLarge",
+      "GSWifeMonsterDelayedBlast"
+     ],
+     "cd": 0
+    }
+   ],
+   "why": "призрака жены заранее грузит файл босса (husbandmonster.ot и husbandmonstermap_.ot, Preload), зовёт её там же функция call_wife. Каким приёмом, не найдено, а своя перезарядка её удара (16 с) — не то, как часто она приходит. У Тихо (Tycho) на картах те же умения и те же файлы, записей боёв с ним нет",
+   "seen": "Дрейвен (Draven), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца (YouTube: FvD_Qgl7IkU 0:00–1:09): круги, которые взрываются с задержкой, — 0:36–0:40"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/TheBeast/Phase1/TheBeastPhase1"
+   ],
+   "who": "Metadata/Monsters/TheBeast/Phase1/TheBeastPhase1BloodVolatile",
+   "hits": [
+    {
+     "name": "BloodVolatile",
+     "pieces": [
+      "GSTheBeastPhase1BloodVolatileExplode",
+      "CGETheBeastPhase1BloodVolatileQuicksand"
+     ],
+     "launch": [
+      "EASTheBeastPhase1SummonBloodBalls"
+     ]
+    }
+   ],
+   "why": "шары пускает приём босса EASTheBeastPhase1SummonBloodBalls: снаряды TheBeastPhase1BloodBalls, на его анимации (heart_tripleswell_01) — три залпа сердца с эффектом sink_pulse.ao, а вид помощника — шар того же набора, sink_proj.ao. Другого такого помощника в таблицах нет",
+   "seen": "Зверь, первая фаза, записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: горящие снаряды падают и оставляют красные шары, шар лопается — остаётся лужа крови (YouTube: dlzLz3d0Am8 0:48–1:05); шары — kHSxGR7gGTw 0:39–0:45"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/TheBeast/Phase1/TheBeastPhase1"
+   ],
+   "who": "Metadata/Monsters/TheBeast/Phase1/TheBeastPhase1Tentacle",
+   "hits": [
+    {
+     "name": "TentacleStrike",
+     "pieces": [
+      "MeleeAtAnimationSpeed",
+      "MeleeAtAnimationSpeed2",
+      "MeleeAtAnimationSpeed3",
+      "TheBeastPhase1TentacleMeleeSmall",
+      "TheBeastPhase1TentacleMeleeThin"
+     ]
+    },
+    {
+     "name": "HugeTentacleSlam",
+     "pieces": [
+      "TheBeastPhase1BridgeSlam"
+     ],
+     "launch": [
+      "EASTheBeastPhase1SummonTentacleBridge"
+     ],
+     "cd": 0
+    }
+   ],
+   "not": {
+    "EAATheBeastTentacleWallStart": "щупальце поднимается стеной: пустое действие, урона не наносит"
+   },
+   "why": "щупальца — часть тела Зверя: его файл (thebeastphase1.ot, AddAttached) ставит на арену тот же вид TentacleGeneric.ao; зовёт их приём босса EASTheBeastPhase1SummonTentacleBridge (по имени: удар щупальца — BridgeSlam). Щупальце встаёт, бьёт своей анимацией и исчезает. Огромное приходит чаще, чем раз в 22 с — перезарядку этого приёма, поэтому перезарядки на карточке нет",
+   "seen": "Зверь, первая фаза, записи версии 1.0, декабрь 2026, просмотрены 25.12.2026: огромное щупальце падает на героя — сняло 816 на 1:15 (YouTube: oYK70HV5Iss) и 1108 на 1:32 (W6E9_Rre0KY); малое — 434 и 375 на 0:32 (Gq30_1FxK_w), 473 на 3:15 (W6E9_Rre0KY). Огромное приходит через 17 с после прежнего: 0:28 и 0:44 (_pGZeB_EmK0)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/TwilightOrder/TwilightOrderHarbourGuard/HarbourGuardBoss",
+    "Metadata/Monsters/TwilightOrder/TwilightOrderHarbourGuard/HarbourGuardBossMAP_"
+   ],
+   "who": "Metadata/Monsters/TwilightOrder/TwilightOrderHarbourGuard/HarbourGuardBossFlamewallDaemon",
+   "hits": [
+    {
+     "name": "FlamewallBurningGround",
+     "pieces": [
+      "CGEHarborBossFlamewallBurningGround"
+     ],
+     "launch": [
+      "EASHarborBossFlamewall"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл босса (harbourguardboss.ot и harbourguardbossmap.ot, Preload), огонь остаётся после стены пламени — приёма EASHarborBossFlamewall. У Рейнора (Raynor) на картах те же умения и те же файлы",
+   "seen": "Одиг (Odyg), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца (YouTube: Kp9b_qVGo0s): полоса огня за стеной 0:29–0:32. Рейнор (Q1dWBETcsMM 0:00–2:38) стены в этом бою не ставил"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/MudBurrower/MudBurrowerHeadBoss",
+    "Metadata/Monsters/MudBurrower/DevourerDuo/DevourerBossDuoHeadMAP_",
+    "Metadata/Monsters/MudBurrower/DevourerDuo/DevourerBossDuoHead",
+    "Metadata/Monsters/MudBurrower/MudBurrowerHeadBossMAP2__",
+    "Metadata/Monsters/MudBurrower/MudBurrowerHeadBossMAP_"
+   ],
+   "who": "Metadata/Monsters/MudBurrower/MudBurrowerTailBoss_",
+   "hits": [
+    {
+     "name": "TailSlam",
+     "pieces": [
+      "MudBurrowerTailSlamGA",
+      "MudBurrowerTailSlamFarGA",
+      "MudBurrowerTailSlamAcidGA",
+      "MudBurrowerTailSlamAcidFarGA",
+      "MudBurrowerTailEmergeSlamTriggerGA",
+      "MudBurrowerTailEmergeSlamTriggerAcidGA"
+     ]
+    },
+    {
+     "name": "TailSweep",
+     "pieces": [
+      "MudBurrowerTailSweepGA",
+      "MudBurrowerTailSweepAcidGA"
+     ]
+    }
+   ],
+   "why": "хвост — второе тело того же червя: файл головы (mudburrowerheadboss.ot и файлы карт) заранее грузит тело MudBurrowerBodyBoss, а файл тела — хвост. У Анундра и Гориана на картах те же умения хвоста и те же файлы",
+   "seen": "Пожиратель (The Devourer), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: хвост бьёт по земле и метёт — сняло 8 на 0:53, 6 и 4 на 0:55 (YouTube: EtIxIV2-9hU), 13 на 1:28 (90L5LJ11tpo)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/FallenGodMiniboss/FallenGodMiniboss_",
+    "Metadata/Monsters/FallenGodMiniboss/FallenGodMinibossMAP_"
+   ],
+   "who": "Metadata/Monsters/FallenGodMiniboss/FallenGodMinibossChaos",
+   "hits": [
+    {
+     "name": "RollingFireball",
+     "pieces": [
+      "TCFallenGodChaosCharge",
+      "CGEFallenGodBossChaosChargeFire"
+     ],
+     "launch": [
+      "EASFallenGodChaosBeam"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл босса (fallengodminiboss.ot и fallengodminibossmap.ot, Preload), бросает его приём EASFallenGodChaosBeam (анимация chaos_throw_01). Умения и файлы Ремия (Remius) — те же",
+   "seen": "Фанос (Phanos), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца (YouTube: jCAJR_SdBSc 0:00–1:56): огненный шар катится и оставляет огонь 0:49–0:52"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/FallenGodMiniboss/FallenGodMiniboss_",
+    "Metadata/Monsters/FallenGodMiniboss/FallenGodMinibossMAP_"
+   ],
+   "who": "Metadata/Monsters/FallenGodMiniboss/FallenGodMinibossExalt",
+   "hits": [
+    {
+     "name": "FireCircle",
+     "pieces": [
+      "CGEFallenGodBossExaltSkybeam"
+     ],
+     "launch": [
+      "EASFallenGodExaltBeam"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл босса (fallengodminiboss.ot и fallengodminibossmap.ot, Preload), бросает его приём EASFallenGodExaltBeam (анимация exalt_throw_01). Умения и файлы Ремия (Remius) — те же",
+   "seen": "Фанос (Phanos) и Ремий (Remius), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: круги огня стоят на месте 0:14–0:20 и 1:41 (YouTube: jCAJR_SdBSc 0:00–1:56), 0:49–1:07 (1EVYN0Rad3M 0:00–1:23)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/FallenGodMiniboss/FallenGodMiniboss_",
+    "Metadata/Monsters/FallenGodMiniboss/FallenGodMinibossMAP_"
+   ],
+   "who": "Metadata/Monsters/FallenGodMiniboss/FallenGodMinibossDivine_",
+   "hits": [
+    {
+     "name": "FireOrbProjectiles",
+     "pieces": [
+      "MPSFallenGodDivineProjSpam"
+     ],
+     "launch": [
+      "EASFallenGodDivineBeam"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл босса (fallengodminiboss.ot и fallengodminibossmap.ot, Preload), бросает его приём EASFallenGodDivineBeam (анимация divine_throw_01). Умения и файлы Ремия (Remius) — те же",
+   "seen": "Фанос (Phanos), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца (YouTube: jCAJR_SdBSc 0:00–1:56): горящий шар висит и бросает снаряды 1:24–1:26"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/BeehiveBehemoth/FungusBehemoth",
+    "Metadata/Monsters/BeehiveBehemoth/FungusBehemothMap"
+   ],
+   "who": "Metadata/Monsters/Daemon/FungalBurstDaemon",
+   "hits": [
+    {
+     "name": "MushroomExplosion",
+     "pieces": [
+      "FungalMineExplode",
+      "FungalMineExplodeBoss",
+      "FungalMineCaustic"
+     ]
+    }
+   ],
+   "why": "грибы растут в яме посреди арены босса (комната boss_1.arm, предмет FungalBurstSpawnerFungusBehemothPit), в файле предмета назван этот помощник (fungalburstspawnerfungusbehemothpit.ot, Preload). У Грибного исполина (Fungus Behemoth) на картах те же умения и те же файлы, записей боёв с ним нет",
+   "seen": "Сгнивший друид (The Rotten Druid), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: грибы взрываются — сняло 13, 9 и 8 на 0:10 (YouTube: qfZKc-HpsVA), облако после них 0:33–0:35 и 0:42 (hn8JHsAVTTI)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/BeehiveBehemoth/FungusBehemoth",
+    "Metadata/Monsters/BeehiveBehemoth/FungusBehemothMap"
+   ],
+   "who": "Metadata/Monsters/BeehiveBehemoth/FungusBehemothVine",
+   "hits": [
+    {
+     "name": "VineSlam",
+     "pieces": [
+      "GAFungusBehemothVineSlam"
+     ],
+     "launch": [
+      "SSMFungusBehemothVine"
+     ]
+    }
+   ],
+   "why": "лозы призывает приём босса SSMFungusBehemothVine (alternate_minion, SummonedSpecificMonsters). Своего поведения у лозы нет: встаёт, бьёт и исчезает. У Грибного исполина (Fungus Behemoth) на картах те же умения и те же файлы, записей боёв с ним нет",
+   "seen": "Сгнивший друид (The Rotten Druid), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца (YouTube: qfZKc-HpsVA): лозы вокруг героя 0:26–0:27, сняли от 7 до 31 за удар"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/Conquerors/Bosses/CaptainSandstormConquerorsBoss",
+    "Metadata/Monsters/Pirates/CaptainSandstormMAP_",
+    "Metadata/Monsters/Conquerors/Bosses/CaptainSandstormConquerorsBossEndGame"
+   ],
+   "who": "Metadata/Monsters/Pirates/SandArm",
+   "hits": [
+    {
+     "name": "SandArm",
+     "called": true,
+     "pieces": [
+      "GASandHandSlam",
+      "GASandHandSlamBelow"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл босса (captainsandstormconquerors.ot, captainsandstormmap.ot, captainsandstormconquerorsendgame.ot, Preload); своего поведения у руки нет: встаёт из песка, бьёт и исчезает. Каким приёмом босс её ставит, не найдено. У Серата (Serath) и Иемода (Ihemod) на картах те же умения и те же файлы, записей боёв с ними нет",
+   "seen": "Элзара (Elzarah), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: руки встают вокруг героя — сняли 73, 52 и 57 на 4:16–4:18 (YouTube: 9xD5YuWJmR4), 3:19–3:22, 3:45–3:49 и 4:12 (B1X_DlcU1YU)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/SirenMonster/SirenBoss",
+    "Metadata/Monsters/SirenMonster/SirenBossMAP_"
+   ],
+   "who": "Metadata/Monsters/SirenMonster/SirenBossWaterBall",
+   "hits": [
+    {
+     "name": "DrowningOrb",
+     "called": true,
+     "pieces": [
+      "DjinnDemonVolatileSuicideExplosion"
+     ]
+    }
+   ],
+   "not": {
+    "MeleeAtAnimationSpeed": "обычная атака шара (на 47-м — 62–94 физическим): на записях шар только летит и лопается"
+   },
+   "why": "помощника заранее грузит файл босса (sirenboss.ot и sirenbossmap.ot, Preload), его умения и поведение — свои (sirenbosswaterball.ais). Каким приёмом босс его ставит, не найдено. У Сиворы (Syvora) на картах те же умения и те же файлы, записей боёв с ней нет",
+   "seen": "Диамора (Diamora), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: прозрачные шары воды вокруг героя со второй половины боя — 0:33–0:52 и 1:03–1:15 (YouTube: RpOLj5HiCfw 0:00–1:45), 1:37–2:18 и 2:30 (7UJIYkoXJqk 0:00–3:25). В героя не попал ни один: число — по формулам"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/DwarvenPipeCaster/DwarvenPipeBoss",
+    "Metadata/Monsters/DwarvenPipeCaster/DwarvenPipeBossMAP_"
+   ],
+   "who": "Metadata/Monsters/DwarvenPipeCaster/SlaveRiderMinion",
+   "hits": [
+    {
+     "name": "StageBloodProjectiles",
+     "pieces": [
+      "GPSSubWhippedProj"
+     ],
+     "launch": [
+      "EASDwarvenPipeBossSummonMinions"
+     ]
+    }
+   ],
+   "why": "помощника заранее грузит файл босса (dwarvenpipeboss.ot и dwarvenpipebossmap.ot, Preload), выводит его на сцену приём EASDwarvenPipeBossSummonMinions (анимация summon_elite_01). Своего поведения у него нет: идёт представление (slaveriderminion.ot, состояния whipped и clean_up, HalfTimeShowMusic) — его бьют плетью, и от каждого удара по залу летят кровавые снаряды; потом сцену убирают. Умения и файлы Валентино (Valentino) — те же, записей боёв с ним нет",
+   "seen": "Армандо (Armando), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца (YouTube: K4Tsq1nc-54 0:00–1:10): представление 0:34–0:46, полосы босса в это время нет; веера снарядов — 0:36, 0:38, 0:39, 0:41, 0:42 и 0:45"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/BitterGuy/BitterGuyBoss",
+    "Metadata/Monsters/BitterGuy/BitterGuyBossMap"
+   ],
+   "who": "Metadata/Monsters/BitterGuy/BitterGuyWifeSurge",
+   "hits": [
+    {
+     "name": "MourningWife",
+     "called": true,
+     "pieces": [
+      "BitterGuyWifeDamage"
+     ],
+     "launch": [
+      "BitterGuySummonSwarm"
+     ]
+    }
+   ],
+   "not": {
+    "CGEBitterGuyColdGroundDegen": "холодная земля — умение самого босса, оно уже на странице своей карточкой"
+   },
+   "why": "духов зовёт приём босса BitterGuySummonSwarm (alternate_minion, SummonedSpecificMonsters): жену, а её файл (bitterguysurgewife.ot, Preload) ведёт с собой обоих детей. Своего поведения у духов нет: волной проходят сквозь героя и исчезают. У Коннала (Connal) на картах те же умения и те же файлы, записей боёв с ним нет",
+   "seen": "Лакланн (Lachlann), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: духи идут волной 0:39–0:45 (YouTube: GirUZEpurmQ); сняли 19, 9, 9, 5 и 5 на 0:34–0:37, 32, 10 и 4 на 1:10–1:16 (VwVyMtIm7x4)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/BitterGuy/BitterGuyBoss",
+    "Metadata/Monsters/BitterGuy/BitterGuyBossMap"
+   ],
+   "who": "Metadata/Monsters/BitterGuy/BitterGuyChild1Surge_",
+   "hits": [
+    {
+     "name": "MourningWife",
+     "called": true,
+     "pieces": [
+      "BitterGuyChildDamage"
+     ],
+     "launch": [
+      "BitterGuySummonSwarm"
+     ]
+    }
+   ],
+   "not": {
+    "CGEBitterGuyColdGroundDegen": "холодная земля — умение самого босса, оно уже на странице своей карточкой"
+   },
+   "why": "духов зовёт приём босса BitterGuySummonSwarm (alternate_minion, SummonedSpecificMonsters): жену, а её файл (bitterguysurgewife.ot, Preload) ведёт с собой обоих детей. Своего поведения у духов нет: волной проходят сквозь героя и исчезают. У Коннала (Connal) на картах те же умения и те же файлы, записей боёв с ним нет",
+   "seen": "Лакланн (Lachlann), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: духи идут волной 0:39–0:45 (YouTube: GirUZEpurmQ); сняли 19, 9, 9, 5 и 5 на 0:34–0:37, 32, 10 и 4 на 1:10–1:16 (VwVyMtIm7x4)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/BitterGuy/BitterGuyBoss",
+    "Metadata/Monsters/BitterGuy/BitterGuyBossMap"
+   ],
+   "who": "Metadata/Monsters/BitterGuy/BitterGuyChild2Surge",
+   "hits": [
+    {
+     "name": "MourningWife",
+     "called": true,
+     "pieces": [
+      "BitterGuyChildDamage"
+     ],
+     "launch": [
+      "BitterGuySummonSwarm"
+     ]
+    }
+   ],
+   "not": {
+    "CGEBitterGuyColdGroundDegen": "холодная земля — умение самого босса, оно уже на странице своей карточкой"
+   },
+   "why": "духов зовёт приём босса BitterGuySummonSwarm (alternate_minion, SummonedSpecificMonsters): жену, а её файл (bitterguysurgewife.ot, Preload) ведёт с собой обоих детей. Своего поведения у духов нет: волной проходят сквозь героя и исчезают. У Коннала (Connal) на картах те же умения и те же файлы, записей боёв с ним нет",
+   "seen": "Лакланн (Lachlann), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: духи идут волной 0:39–0:45 (YouTube: GirUZEpurmQ); сняли 19, 9, 9, 5 и 5 на 0:34–0:37, 32, 10 и 4 на 1:10–1:16 (VwVyMtIm7x4)"
+  }
+ ],
+ "partners": [
+  {
+   "ids": [
+    "Metadata/Monsters/EssiePaulius/EssiePaulius_Paulius"
+   ],
+   "who": "Metadata/Monsters/EssiePaulius/EssiePaulius_Essie",
+   "key": "essie",
+   "short": "essie.short",
+   "hits": [
+    {
+     "key": "basic-proj",
+     "name": "BasicProj",
+     "pieces": [
+      "GPSEssieBasicProj",
+      "GPSEssieBasicProjTriple",
+      "GPSEssieBasicProjLong",
+      "GPSEssieBasicProjTripleLong",
+      "GPSEssieBasicProjTriggered"
+     ]
+    },
+    {
+     "key": "projectile-impact",
+     "name": "ProjectileImpact",
+     "pieces": [
+      "GSEssieProjectileImpact"
+     ]
+    },
+    {
+     "key": "delayed-blast",
+     "name": "DelayedBlast",
+     "hear": "essie.blast.hear",
+     "pieces": [
+      "GSEssieDelayedBlast"
+     ]
+    },
+    {
+     "key": "shield-throw",
+     "name": "ShieldThrow",
+     "hear": "essie.shield.hear",
+     "pieces": [
+      "EASEssieStealPauliusShield",
+      "MPWPauliusShieldThrow",
+      "MPWPauliusShieldThrowFinal",
+      "GSPauliusShieldThrowBounceExplosion",
+      "GSPauliusShieldThrowFinalExplosion"
+     ]
+    },
+    {
+     "key": "tantrum-rectangle-slam",
+     "name": "TantrumRectangleSlam",
+     "hear": "essie.tantrum.hear",
+     "pieces": [
+      "GSEssieTantrumRectangleSlam",
+      "GSEssieTantrumRectangleSlam2",
+      "GSEssieTantrumRectangleSlam3"
+     ]
+    },
+    {
+     "key": "tantrum-slam",
+     "name": "TantrumSlam",
+     "hear": "essie.final.hear",
+     "pieces": [
+      "GSEssieTantrumFinalSlam"
+     ]
+    },
+    {
+     "key": "tantrum-statue-pulse",
+     "name": "TantrumStatuePulse",
+     "note": "essie.statue.note",
+     "pieces": [
+      "GSEssieTantrumStatuePulse"
+     ]
+    }
+   ],
+   "not": {
+    "EDSEssieDelayedBlast": "взрыв прежнего вида: события для него в файле тела Эсси нет, взрывается GSEssieDelayedBlast",
+    "EDSEssieDelayedBlastDonut": "кольца света нет ни в одном из восьми боёв; реплики с его именем («Ты жалкая крыса!», «Тебе от нас не уйти!») звучат перед «Булавой богов» самого Паулиуса",
+    "GPSEssieTantrumProj": "веера огня в истерике нет ни в одном из восьми боёв"
+   },
+   "why": "на арене боя (зона G5_13, bossman_arena_i.arm) стоят предметы её ударов (EssiePaulius/Objects: статуи, из которых бьёт импульс, и цели взрывов); файл тела Паулиуса сажает её ему на руку (essie.MoveToBone); истерику и бросок щита начинают его же умения (EASPauliusEssieTantrum, EASPauliusStolenShield); у неё свои реплики на приёмы этого боя (NPCTextAudio, Essie_Combat_*). На весь бой прицел с неё снят (DisableTargetable в её .ot), полосы здоровья на записях нет",
+   "seen": "Паулиус (Paulius), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: снаряд и за ним молния в том же месте сняли 61 и 126, 57 и 127 на 0:45, 35 и 72, 27 и 96, 16 и 133 на 0:52 (YouTube: pHnAbSiOwkg); полосы истерики сняли 229 и 423 на 0:50–0:51, последний удар — 675 на 1:19, щит — 375 на 1:27 (q8U2e14XnaA); отложенный взрыв 0:53, вся истерика 1:06–1:26, взрыв лиловых полос снял 545 здоровья и 21 энергощита на 1:35, щит 1:52–1:58 (7CmcSHPTVIA, запись со склейками); после взрыва на 0:56 полосы 20 секунд наносили урон хаосом (q8U2e14XnaA); Эсси видна ещё в пяти боях (2vG25FkbCX4, LaCPveUtqWQ, E7yatIgIb7E, ZbrPB0uezeo, 1FGQgcXogNs)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/TwilightOrderHighPriest/TwilightOrderHighPriestBoss",
+    "Metadata/Monsters/TwilightOrderHighPriest/TwilightOrderHighPriestBossMAP_"
+   ],
+   "who": "Metadata/Monsters/TwilightOrderHighPriest/TwilightOrderHighPriestBossDemonClone",
+   "key": "veil",
+   "name": "veil.name",
+   "short": "veil.name",
+   "hits": [
+    {
+     "key": "demon-nova",
+     "name": "ProjNova",
+     "pieces": [
+      "MPSTwilightOrderHighPriestDemonNova"
+     ]
+    },
+    {
+     "key": "demon-beam",
+     "name": "Beam",
+     "how": "beam",
+     "pieces": [
+      "GTTwilightOrderHighPriestDemonBeam",
+      "GSTwilightOrderHighPriestDemonBeam"
+     ]
+    }
+   ],
+   "why": "его призывает умение самого босса (EASTwilightOrderHighPriestDemonSummon), и файл тела босса держит его облик (demonic_ghost.epk). Имени монстра в клиенте нет («N/A»), имя — из реплики Нерона, с которой он встаёт: «Восстань... Владыка Завесы.» (Nero_P2_SpawnDemon_Random). Полосы здоровья у него на записях нет, она одна — самого босса",
+   "seen": "Нерон (Nero), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: кольцо снарядов сняло 193 на 1:00 (YouTube: re0X1WwnxHA) и 146 на 17:55 (1FGQgcXogNs), луч и кольцо видны (3e7nkY2DAzA, 8usr7rsbyH8, LaCPveUtqWQ); Ахерон (Acheron) на картах — он же, 3:24–4:36 (yFdNphJ_5YE)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/YamaBoss/YamaBoss",
+    "Metadata/Monsters/YamaBoss/YamaBossMAP_"
+   ],
+   "who": "Metadata/Monsters/YamaBoss/YamaBossClone",
+   "key": "doubles",
+   "name": "yama.doubles",
+   "short": "yama.doubles",
+   "hits": [
+    {
+     "key": "totem-slam",
+     "name": "TotemSlam",
+     "hear": "yama.doubles.hear",
+     "pieces": [
+      "DTTYamaCloneTotemSlam",
+      "GAYamaCloneTotemSlam"
+     ]
+    },
+    {
+     "key": "projectile",
+     "name": "Projectile",
+     "sum": true,
+     "pieces": [
+      "MPSYamaCloneTotemStrike",
+      "GAYamaProjectileImpactGround"
+     ]
+    }
+   ],
+   "not": {
+    "GAYamaProjectileImpactWall": "взрыв снаряда о стену: он уже на странице, умение самого Ямы"
+   },
+   "why": "двойника грузит предмет арены этого боя (yamabossfightjumptarget.ot, Preload), а на его удар у Ямы своя реплика (YamaBoss_CloneSlam_*). Имя у двойника в клиенте то же, что у босса («Yama The White»), поэтому на странице у него своё. Разновидность одна на сюжет и карты: на картах бьёт тот же монстр. Полосы здоровья у двойников на записях нет, она одна — самого Ямы",
+   "seen": "Белый Яма (Yama the White), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: двойники стоят на тотемах, стреляют и прыгают вниз с лиловым взрывом на 0:40, 0:48 и 1:08 (YouTube: VaPwHpMpIrE), на 0:44 и 1:48 (Ruoocx2zcSY); из пяти этих взрывов четыре — через две секунды после реплики; то же в двух других боях (DCmpi0Q-W9w, NTNUwopT4io). В двух боях, где видны цифры жизни (tAvIb1qCQ5k, s6U5KJKUXzY), прыжок героя не задел: число не замерено. Снаряд двойника снимает до полутора раз больше, чем взрыв снаряда самого Ямы: 10:52 и 11:38 (tAvIb1qCQ5k), 8:24 (s6U5KJKUXzY), 13:11 (vm8aCl_m6VU), 0:28 (LO3zzquLlHg) — RULES.md, правило 11"
+  }
+ ],
+ "measured": [
+  {
+   "ids": [
+    "Metadata/Monsters/AtlasBosses/DemonClawBoss/DemonClawBoss"
+   ],
+   "res": 75,
+   "hits": [
+    {
+     "key": "flamewall",
+     "name": "Flamewall",
+     "avoid": "ground",
+     "taken": {
+      "74": {
+       "fire": 5250
+      }
+     },
+     "seen": "1:51,5–1:52,0 (YouTube: G-KXmDsRdOA): здоровье 2 772 → 43 за полсекунды, шагами по 175, под конец по 167, каждую 1/30 с. Один герой"
+    },
+    {
+     "key": "fire-beam",
+     "name": "FireBeam",
+     "avoid": "beam",
+     "taken": {
+      "74": {
+       "fire": 2830
+      }
+     },
+     "seen": "0:53,8–0:54,0 (G-KXmDsRdOA); 0:13,3, 0:25,1–0:26,0 и 1:02,7–1:03,3 (zuM8z6jKDKk); 0:45,1–0:45,2 (F_895wMk530): у всех трёх героев по 94–94,8 каждую 1/30 с"
+    }
+   ],
+   "why": "Арбитр пепла (The Arbiter of Ash), игра 1.0. Урона нет ни у одного из 49 умений босса; предметы стены и луча на арене — demonclawbossflamewall.ot и demonclawbossdegenplane.ot, статов в них нет: урон даёт сервер. Герои — конца игры, сопротивление огню 75%, как у героя страницы. Показывать измеренное — слово автора 26.12.2026: «С числом»"
   }
  ]
 }

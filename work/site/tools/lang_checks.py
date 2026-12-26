@@ -78,13 +78,14 @@ example = json.loads((site / 'update' / 'latest.example.json').read_text(encodin
 (trial / 'update' / 'latest.json').write_text(json.dumps(dict(example, version='0.5.5.22', published='2026-11-26')), encoding='utf-8')
 
 server = subprocess.Popen([sys.executable, '-X', 'utf8', '-u', str(HERE / 'serve.py'), str(site), str(port), str(trial)],
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 DONE = "document.readyState === 'complete' && document.documentElement.classList.contains('dl-done')"
 STATE = ("({url: location.pathname + location.search + location.hash, lang: document.documentElement.lang,"
          "saved: (function(){try{return localStorage.getItem('runbook-lang')}catch(e){return 'ERR'}})()})")
 chrome = None
 try:
-    time.sleep(1.0)
+    if not server.stdout.readline():        # no line — no server of our own: a foreign site would answer
+        sys.exit('port %d is busy: the check would read a foreign site' % port)
     chrome = Chrome(profile, debug)
     shots.mkdir(parents=True, exist_ok=True)
 

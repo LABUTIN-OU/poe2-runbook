@@ -200,6 +200,25 @@ class FocusTest(unittest.TestCase):
         st = wearcheck.hero_state(self.cat, self.PLAN, {}, [], self.worn(weapon=self.wand()), places, {}, {})
         self.assertEqual({m[0]: m[3]['int'] for m in st['mine']}[places['offhand']], 30)
 
+    def test_wand_beside_a_bow_gives_half(self):
+        """«Колдовская стрельба (Arcane Archery)»: «50% less bonuses gained from Equipped Wand». Живой герой с луком и жезлом:
+        «+32 к интеллекту» на жезле сайт считает ему как +16. «+3 к уровню» — вниз до целого, «+1» — ничего: «не ниже 1»
+        вики пишет только о фокусе. Жезл в основной руке (рядом со щитом) — целиком."""
+        self.assertIn(('Bow', 'Wand', 0.5, 0, 'arcane-archery'), hands.effects(self.cat))
+
+        def wand(level):
+            return self.passport(self.item('Жезлы', 'Увядший жезл', PRE + '+%d к уровню всех камней умений чар' % level,
+                                           SUF + '+32(31-33) к интеллекту'))
+        bow, shield = (pp(), 'Bow'), (pp(), 'TowerShield')
+        for level, got in ((3, 1), (1, 0)):
+            half = hands.handed(self.cat, [bow, (wand(level), 'Wand')])[1][0]['stats']
+            self.assertEqual((half['int'], half['own_gem_level']), (16, got))
+        full = hands.handed(self.cat, [(wand(3), 'Wand'), shield])[0][0]['stats']
+        self.assertEqual((full['int'], full['own_gem_level']), (32, 3))
+        self.assertEqual(hands.share_of(self.cat, [bow, (wand(3), 'Wand')]), {'id': 'arcane-archery', 'v': 0.5})
+        # колчан рядом с луком — целиком
+        self.assertIsNone(hands.share_of(self.cat, [bow, (pp(), 'Quiver')]))
+
     def test_slot_card_keeps_the_item_numbers(self):
         keys = herostats.hero_keys(self.PLAN)
         card = herostats.slot_item(self.cat, self.PLAN, 'offhand', keys['offhand'], self.worn(), {})

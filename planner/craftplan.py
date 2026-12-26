@@ -376,11 +376,11 @@ class Game:
             self._tier = {m['id']: (fam, m) for fam in self.cat['mods'].values() for m in fam['mods']}
         return self._tier.get(mod_id)
 
-    def said(self, rec, key):
+    def said(self, rec, key, many=False):
         """Строка игры key записи rec на языке страницы: (написание, [(от, до)]) — как её пишет игра (gamedata.worded: у
-        «меньше — лучше» — уменьшением); написания нет — None."""
+        «меньше — лучше» — уменьшением; many — словами для многих); написания нет — None."""
         vals = {s: (lo, hi) for s, lo, hi in rec.get('st') or ()}
-        return gamedata.worded(self.cat, self.lang, key, [(s,) + vals[s] for s in key.split() if s in vals])
+        return gamedata.worded(self.cat, self.lang, key, [(s,) + vals[s] for s in key.split() if s in vals], many)
 
     def text(self, rec):
         """Строка свойства на языке страницы с числами ступени: «27–32% увеличение духа»."""
@@ -408,7 +408,7 @@ class Game:
         «N% увеличение энергетического щита / +N к максимуму здоровья». Ступени одной строки — один тип."""
         fmts, out = rec.get('fmt') or [], []
         for n, key in enumerate(rec.get('lines') or []):
-            said = self.said(rec, key)
+            said = self.said(rec, key, many=True)
             if said is None:
                 return rec.get('text') or rec.get('id') or ''
             pieces = said[0].split('#')

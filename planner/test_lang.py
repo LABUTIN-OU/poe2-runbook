@@ -287,8 +287,37 @@ class RewardOptionTest(unittest.TestCase):
     def test_page_takes_the_text_the_program_sent(self):
         html = read(HERE / 'static' / 'admin.html')
         words = html[html.index('window.zoneWords = () => {'):html.index('window.gameNames = ')]
-        self.assertRegex(words, r'for \(const r of D\.landmarks \|\| \[\]\) for \(const o of r\.options \|\| \[\]\) '
+        self.assertRegex(words, r'for \(const r of D\.landmarks \|\| \[\]\) for \(const o of \[r\]\.concat\(r\.options \|\| \[\]\)\) '
                                 r'if \(o\.here && !zoneMap\.has\(o\.title\)\) zoneMap\.set\(o\.title, o\.here\);')
+
+
+class LordWordTest(unittest.TestCase):
+    """Свойства владык Бездны названы одним словом — словом самого клиента — и в программе, и на сайте. Клиент зовёт их хозяев
+    «Abyssal Lord» («Знак повелителя Бездны (Mark of the Abyssal Lord)», словарь игры KeywordPopups). До 25.12.2026 программа писала
+    «Lich modifiers», а сайт — «lord modifier»."""
+    # слова клиента в каждом языке: корни, которые есть и в самом термине
+    WORD = {'en': ('abyssal', 'lord'), 'de': ('abgründigen', 'fürsten'), 'tr': ('uçurum', 'efendisi'), 'es': ('señor', 'abisal'),
+            'fr': ('seigneur', 'abyss'), 'pt': ('lorde', 'abissa'), 'ja': ('アビサルロード',), 'ko': ('심연의 군주',), 'th': ('อะบิสลอร์ด',)}
+    KEYS = ('Свойства владык', '{0} для героя — только свойства владык', 'один из трёх — свойство владыки')
+
+    def test_one_word_of_the_client_everywhere(self):
+        import gzip
+        root = HERE.parent
+        cat = root / 'catalog' / 'data' / 'current.txt'
+        terms = root / 'catalog' / 'sources' / cat.read_text(encoding='utf-8').strip() / 'dat' / 'KeywordPopups.json.gz' if cat.is_file() else cat
+        if not terms.is_file() or terms == cat:
+            self.skipTest('нет исходных таблиц игры (catalog/sources)')
+        cols = json.loads(gzip.decompress(terms.read_bytes()).decode('utf-8'))['columns']
+        at = cols['Id'].index('MarkofAbyssalLord')
+        self.assertEqual(set(self.WORD), {x['code'] for x in i18n.languages()} - {i18n.SOURCE})
+        for lang, word in self.WORD.items():
+            here = lambda text: [w for w in word if w not in text.replace('Ğ', 'ğ').lower()]          # noqa: E731, B023
+            self.assertEqual(here(cols['Term'][lang][at]), [], lang)
+            for key in self.KEYS:
+                self.assertEqual(here(i18n.table(lang)['texts'][key]), [], (lang, key))
+            site = root / 'work' / 'site' / 'src' / 'mods' / ('words.%s.json' % lang)          # в выпуске программы сайта рядом нет
+            for key in ('class_description', 'f_des_lord') if site.is_file() else ():
+                self.assertEqual(here(json.loads(site.read_text(encoding='utf-8'))['words'][key]), [], (lang, key))
 
 
 class TextTest(unittest.TestCase):
@@ -855,6 +884,20 @@ class PercentTest(unittest.TestCase):
         self.assertNotIn("${p ? p + '%' : ''}", index)
         admin = read(HERE / 'static' / 'admin.html')
         self.assertNotIn(".includes('#%')", admin)
+        for name, page in (('index.html', index), ('admin.html', admin)):         # знак, приписанный к числу руками, — только у размеров и мест на странице
+            self.assertEqual([x.strip() for x in page.splitlines() if "+ '%'" in x and not re.search(r'\.style\.|\.animate\(|^const bzMvAt ', x)], [], name)
+
+    def test_phrase_with_the_sign_takes_a_bare_number(self):
+        """Во фразу, где у места стоит знак процента («герою — {1}% бонусов»), страница ставит число без знака: по-турецки знак — перед
+        местом, и из «100% → 125» выходило «%100% → 125». Прежнее и новое число — фразой с двумя местами."""
+        for name in CODE:
+            for line in read(HERE / 'static' / name).splitlines():
+                for m in re.finditer(r"T\('[^']*\{\d\}%[^']*'", line):
+                    put = line[m.end():].split("T('")[0]
+                    self.assertNotRegex(put, "'[^']*%[^']*'", '%s: %s' % (name, line.strip()))
+        for key, said in json.loads(read(i18n.LANG_DIR / 'tr.json'))['texts'].items():
+            for place in re.findall(r'(\{\d\})%', key):
+                self.assertRegex(said, r'%[−+]?(\{\d\},)?' + re.escape(place), key)
 
 
 class CaseTest(unittest.TestCase):

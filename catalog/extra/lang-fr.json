@@ -14,6 +14,7 @@
     "res_chaos": ["Résistance au chaos", "Chaos"],
     "life": ["Vie", "Vie"],
     "es": ["Bouclier d'énergie", "Bouclier d'énergie"],
+    "ward": ["Sauvegarde runique", "Sauvegarde runique"],
     "armour": ["Armure", "Armure"],
     "evasion": ["Évasion", "Évasion"],
     "mana": ["Mana", "Mana"],

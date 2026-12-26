@@ -18,6 +18,8 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gamedata  # noqa: E402
+import hands  # noqa: E402
+import herodamage  # noqa: E402
 import heromodel  # noqa: E402
 import herostats  # noqa: E402
 import itemcopy  # noqa: E402
@@ -593,20 +595,15 @@ def static(name):
 
 
 # Строки игры о надетом предмете, которые модель героя не считает, — и почему. Всё остальное такого рода, что есть в дереве, на
-# предметах и во вставках, — в слоях таблицы статов (catalog/extra/stats.json: from, fromMore, byItem)
+# предметах и во вставках, — в слоях таблицы статов (catalog/extra/stats.json: from, fromMore, byItem), в её разделе bonuses (доля
+# бонусов надетого предмета: hands.shares) или в счёте урона (herodamage.MODS)
 NOT_COUNTED = {
-    'ward_+_per_armour_and_evasion_rating_on_body_armour': 'рунический заслон программа не считает',
-    'ward_+_per_maximum_energy_shield_on_body_armour': 'рунический заслон программа не считает',
     'accuracy_rating_+_per_evasion_rating_on_helmet': 'меткости среди статов нет',
     'add_%_base_armour_on_equipment_to_stun_threshold': 'порога оглушения среди статов нет',
     'base_body_armour_permyriad_to_gain_as_physical_thorns_damage': 'урона шипами среди статов нет',
     'block_chance_from_equipped_shield_is_%': 'шанса блока среди статов нет',
-    'attack_damage_+%_per_75_armour_or_evasion_on_shield': 'урон от атак от чисел щита модель урона не считает',
     'armour_from_equipped_boots_+%_final_while_totem_active': 'только пока стоит тотем: окно героя без тотема этого не пишет',
     'focus_mod_effect_+%': 'доля бонусов фокуса при посохе — правило рук (hands.json)',
-    'quiver_mod_effect_+%': 'усиление всех строк колчана модель не считает',
-    'equipped_jewellery_effect_of_bonuses_+%': 'усиление всех строк колец и амулета модель не считает',
-    'minions_get_amulet_stats_instead_of_you': 'строки амулета уходят приспешникам: модель этого не считает',
 }
 
 
@@ -692,20 +689,22 @@ class TreeValuesTest(unittest.TestCase):
 
     def test_every_line_about_a_worn_item_is_counted_or_named(self):
         """Каждая строка игры о надетом предмете («… за каждые N брони на надетом шлеме», «… от надетого щита»), что есть в дереве, на
-        предметах или во вставках, — в слоях таблицы статов или в списке NOT_COUNTED с причиной. Новая версия игры с новой
-        такой строкой не проходит, пока о ней не решено."""
+        предметах или во вставках, — в слоях таблицы статов, в счёте урона или в списке NOT_COUNTED с причиной. Новая версия игры с
+        новой такой строкой не проходит, пока о ней не решено."""
         cat = gamedata.load(ROOT / 'catalog' / 'data')
         values, descs = static('treevalues.json'), game_descriptions()
         if not cat or not values or not descs:
             self.skipTest('нет каталога, файла чисел дерева или описаний свойств игры')
-        about = re.compile(r'\b(?:on|from|of|with)\s+(?:your\s+)?[Ee]quipped\s+(?!Life|Mana)|Item (?:Armour|Evasion|Energy Shield)')
+        about = re.compile(r'\b(?:on|from|of|with)\s+(?:your\s+)?(?:left\s+|right\s+)?[Ee]quipped\s+(?!Life|Mana)'
+                           r'|Item (?:Armour|Evasion|Energy Shield)')
         lines = {i: t for d in descs for _c, t, _h in d['lang'].get('en') or () if about.search(t) for i in d['ids']}
         there = {gid for rows in values.values() for gid, _v in rows}
         for part in ('mods', 'augments', 'implicits', 'uniques', 'emotions'):
             there.update(re.findall(r'[^\s"\\]+', json.dumps(cat.get(part) or {}, ensure_ascii=False)))
-        known = set().union(*(itemstats.game_ids(st) for st in cat['stats']['stats'].values()))
+        known = set(hands.bonus_rules(cat)).union(herodamage.MODS, *(itemstats.game_ids(st) for st in cat['stats']['stats'].values()))
         odd = {i: lines[i] for i in sorted(there & set(lines)) if i not in known and i not in NOT_COUNTED}
-        self.assertEqual(odd, {}, 'решить по каждой строке: слой таблицы статов (byItem, from, fromMore) или NOT_COUNTED с причиной')
+        self.assertEqual(odd, {}, 'решить по каждой строке: слой таблицы статов (byItem, from, fromMore), раздел bonuses, счёт урона '
+                                  '(herodamage.MODS) или NOT_COUNTED с причиной')
         self.assertEqual([i for i in NOT_COUNTED if i in known], [])       # посчитана — из списка вон
 
     def test_tree_file_and_items_speak_one_unit(self):
@@ -725,23 +724,26 @@ class TreeValuesTest(unittest.TestCase):
 
     def test_layers_of_the_stat_table_are_game_stats(self):
         """Каждое свойство слоёв таблицы статов каталога есть в описаниях свойств игры (дерево и общие); у правила «от числа на
-        надетом предмете» число — стат, который предмет несёт, или его требование, классы — классы предметов игры."""
+        надетом предмете» число (или несколько — они складываются) — стат, который предмет несёт, или его требование, классы — классы предметов игры. То же — раздел
+        bonuses (доля бонусов надетого предмета)."""
         known = {i for d in game_descriptions() for i in d['ids']}
         if not known:
             self.skipTest('описаний свойств игры нет')
-        table = json.loads((ROOT / 'catalog' / 'extra' / 'stats.json').read_text(encoding='utf-8'))['stats']
+        extra = json.loads((ROOT / 'catalog' / 'extra' / 'stats.json').read_text(encoding='utf-8'))
+        table, bonuses = extra['stats'], extra['bonuses']
         ids = [i for s in table.values() for f in itemstats.LAYERS for i in s.get(f) or ()]
         ids += [i for s in table.values() for f in itemstats.KEYED for xs in (s.get(f) or {}).values() for i in xs if f != 'byItem']
         rules = {i: r for s in table.values() for i, r in (s.get('byItem') or {}).items()}
         self.assertTrue(rules)
-        self.assertEqual([i for i in ids + list(rules) if i not in known], [])
+        self.assertEqual([i for i in ids + list(rules) + list(bonuses) if i not in known], [])
         carried = {sid for sid, s in table.items() if s.get('prop')} | {'req.str', 'req.dex', 'req.int'}
-        self.assertEqual({i: r for i, r in rules.items() if set(r) != {'of', 'on', 'per'} or r['of'] not in carried
+        self.assertEqual({i: r for i, r in rules.items() if set(r) != {'of', 'on', 'per'} or not set(heromodel.numbers_of(r)) <= carried
                           or not (r['per'] in ('x', '%') or r['per'] > 0)}, {})
         cat = gamedata.load(ROOT / 'catalog' / 'data')
         if cat:
             classes = {b['class'] for b in cat['bases'].values()}
-            on = {c for r in rules.values() for c in r['on']} | {c for s in table.values() for f in ('from', 'fromMore') for c in s.get(f) or ()}
+            on = {c for r in list(rules.values()) + list(bonuses.values()) for c in r['on']}
+            on |= {c for s in table.values() for f in ('from', 'fromMore') for c in s.get(f) or ()}
             self.assertEqual(sorted(on - classes), [])
 
 

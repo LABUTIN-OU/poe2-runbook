@@ -3,13 +3,15 @@
 # Copyright © 2026 Sergei Labutin
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
 """Окно программы (desktop.py) без самого окна: журналы прежних запусков не стираются, в начале каждой строки — день и время;
-порты; закрытие окна, когда в «Редакторе» несохранённые правки, — страница и Windows Forms подставные.
+порты; первый запуск новой версии — окно забывает картинки и ролики прежней; закрытие окна, когда в «Редакторе» несохранённые
+правки, — страница и Windows Forms подставные.
 
     python -X utf8 -m unittest planner.test_desktop
 """
 import contextlib
 import io
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -21,6 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import appsettings  # noqa: E402
 import desktop  # noqa: E402
 
 STAMP = r'\d\d-\d\d \d\d:\d\d:\d\d  '
@@ -183,6 +186,81 @@ class PortTest(unittest.TestCase):
 
 
 EDITOR, PLAY = 'http://127.0.0.1:4727/admin#gems', 'http://127.0.0.1:4727/'
+
+
+class CacheTest(unittest.TestCase):
+    """Первый запуск новой версии: окно забывает картинки и ролики прежней, остальное в его папке цело."""
+
+    def setUp(self):
+        self.data = Path(tempfile.mkdtemp(prefix='runbook-cache-'))
+        self.addCleanup(shutil.rmtree, self.data, True)
+        self.home = self.data / 'webview' / 'EBWebView' / 'Default'
+        self.cache, self.gone = self.home / 'Cache', self.home / 'Cache.old'
+        for name in ('Cache/Cache_Data/f_000001', 'Cache/No_Vary_Search/journal', 'Code Cache/js/index', 'Local Storage/leveldb/000003.log'):
+            self.fill(name)
+        appsettings.update(self.data / 'settings.json', window={'w': 1000, 'h': 700})
+
+    def fill(self, name):
+        path = self.home / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('было', encoding='utf-8')
+        return path
+
+    def drop(self, version, **k):
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            got = desktop.drop_cache(self.data, version, **k)
+        end = time.monotonic() + 60
+        while got and self.gone.exists() and time.monotonic() < end:        # стирает отдельный поток
+            time.sleep(0.01)
+        return got, said.getvalue()
+
+    def noted(self):
+        return appsettings.load(self.data / 'settings.json').get(desktop.CACHE_OF)
+
+    def test_a_new_version_forgets_the_pictures_of_the_old_one(self):
+        got, said = self.drop('1.0.1.5')                                    # прежняя версия записи ещё не делала
+        self.assertEqual((got, self.cache.exists(), self.gone.exists(), self.noted()), (True, False, False, '1.0.1.5'))
+        self.assertIn('an earlier version', said)
+        self.assertEqual((self.home / 'Local Storage/leveldb/000003.log').read_text(encoding='utf-8'), 'было')
+        self.assertTrue((self.home / 'Code Cache/js/index').is_file())
+        self.assertEqual(appsettings.load(self.data / 'settings.json')['window'], {'w': 1000, 'h': 700})
+        self.fill('Cache/Cache_Data/f_000001')
+        self.assertEqual(self.drop('1.0.1.5'), (True, ''))                  # та же версия: кэш цел
+        self.assertTrue((self.cache / 'Cache_Data/f_000001').is_file())
+        got, said = self.drop('1.0.1.6')
+        self.assertEqual((got, self.cache.exists(), self.noted()), (True, False, '1.0.1.6'))
+        self.assertIn('1.0.1.5', said)
+
+    def test_the_first_start_has_nothing_to_forget(self):
+        empty = self.data / 'new'
+        self.assertTrue(desktop.drop_cache(empty, '1.0.1.5'))
+        self.assertEqual(appsettings.load(empty / 'settings.json'), {desktop.CACHE_OF: '1.0.1.5'})
+        self.assertFalse((empty / 'webview').exists())
+
+    @unittest.skipUnless(sys.platform == 'win32', 'открытый файл держит папку только в Windows')
+    def test_a_busy_folder_waits_for_the_next_start(self):
+        with open(self.cache / 'Cache_Data/f_000001', 'rb'):                # движок прежнего окна ещё не вышел
+            got, said = self.drop('1.0.1.5', pause=0)
+        self.assertEqual((got, self.noted()), (False, None))
+        self.assertIn('busy', said)
+        self.assertEqual(sorted(p.name for p in self.cache.rglob('*') if p.is_file()), ['f_000001', 'journal'])
+        self.assertTrue(self.drop('1.0.1.5')[0])
+        self.assertEqual((self.cache.exists(), self.noted()), (False, '1.0.1.5'))
+
+    def test_leftovers_of_an_interrupted_start_go_away(self):
+        self.fill('Cache.old/Cache_Data/f_000009')
+        self.assertTrue(self.drop('1.0.1.5')[0])                            # новой версии остаток не мешает
+        self.assertEqual((self.cache.exists(), self.gone.exists()), (False, False))
+        self.fill('Cache/Cache_Data/f_000001')
+        self.fill('Cache.old/Cache_Data/f_000009')
+        self.assertTrue(self.drop('1.0.1.5')[0])                            # и без новой версии его дотирают, а кэш цел
+        self.assertEqual((self.cache.exists(), self.gone.exists()), (True, False))
+
+    def test_the_second_program_leaves_the_folder_alone(self):
+        with mock.patch.object(desktop, 'first_instance', lambda data: False), mock.patch.object(desktop, 'bring_front', lambda: None), \
+                mock.patch.object(desktop, 'drop_cache') as drop:
+            self.assertEqual(desktop.main(['--data', str(self.data)]), 0)
+        drop.assert_not_called()
 
 
 class Handlers(list):
@@ -451,13 +529,19 @@ class ProgramTest(unittest.TestCase):
     """Программа целиком, с подставными pywebview и сервером: окно слушает своё закрытие, обновление спрашивает, можно ли закрыть
     программу, а закрывая её, не спрашивает второй раз."""
 
+    def drop_cache(self, data, version):
+        """Кэш окна: спрошен до создания окна; отказ программу не останавливает."""
+        self.order.append(version)
+        raise OSError('диск не отвечает')
+
     def run_program(self, *more):
         """Запустить desktop.main; ответ — (окно, с чем заведено обновление)."""
         win, made = Win(None, 'stay'), {}
         win.events = types.SimpleNamespace(closing=Handlers(), before_show=Handlers(), closed=Handlers())
         win.load_url = lambda url: setattr(win.native.browser, 'url', url)
         view = types.ModuleType('webview')
-        view.settings, view.create_window = {}, lambda *a, **k: win
+        self.order = []
+        view.settings, view.create_window = {}, lambda *a, **k: (self.order.append('window'), win)[1]
 
         def start(boot, **k):
             for handler in win.events.before_show:
@@ -478,6 +562,7 @@ class ProgramTest(unittest.TestCase):
                  mock.patch.object(sys, 'frozen', True, create=True), mock.patch.object(desktop.update, 'Updater', Updater),
                  mock.patch.object(desktop.update, 'hold_app_mutex', lambda: None), mock.patch.object(desktop, 'webview2', lambda: '1'),
                  mock.patch.object(desktop, 'first_instance', lambda data: True), mock.patch.object(desktop, 'seed_plans', lambda *a, **k: []),
+                 mock.patch.object(desktop, 'drop_cache', self.drop_cache),
                  mock.patch.object(desktop, 'free_port', lambda *a: 1), mock.patch.object(desktop.i18n, 'CONSOLE', ['ru'])]
         out, err = sys.stdout, sys.stderr
         with tempfile.TemporaryDirectory() as tmp:
@@ -507,6 +592,7 @@ class ProgramTest(unittest.TestCase):
         with mock.patch.object(desktop.threading, 'Timer', lambda *a: types.SimpleNamespace(start=lambda: None)):
             made['quit']()                                  # обновление: о правках уже спросили — окно закрывается сразу
         self.assertEqual(win.closed, 1)
+        self.assertEqual(self.order, [desktop.program_version(), 'window'])
 
     def test_the_selftest_closes_without_questions(self):
         with mock.patch.object(desktop, 'about_check', lambda url: ''), mock.patch.object(desktop, 'plan_check', lambda app: ''), \

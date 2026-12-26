@@ -110,9 +110,11 @@
   "sec": "{n} s",
   "saves_unknown": "What saves you: not found in the game data",
   "dmg_unknown": "Damage: not found in the game data",
+  "measured": "Measured from fight recordings",
   "silent": "No motion of its own.",
   "silent_name": "By its name, part of the move {name}.",
-  "silent_server": "Which move triggers it is decided by the game server."
+  "silent_server": "Which move triggers it is decided by the game server.",
+  "mate_hit": "{who}: {hit}"
  },
  "manual": {
   "fight1of4": "fight 1 of 4",
@@ -165,6 +167,15 @@
   "kulemak.stages_h": "Four fights in a row",
   "kulemak.fight": "Fight {n}",
   "kulemak.pick": "choice",
-  "kulemak.stages": "After each fight you choose one of three: Kurgal, Ulaman or Amanamu. The Vessel comes back stronger and tougher; how much its damage grows by the fourth fight is still being checked."
+  "kulemak.stages": "After each fight you choose one of three: Kurgal, Ulaman or Amanamu. The Vessel comes back stronger and tougher; how much its damage grows by the fourth fight is still being checked.",
+  "essie.short": "Essie",
+  "essie.blast.hear": "Before the blasts she shouts “Join us! Save yourself!”.",
+  "essie.shield.hear": "Before the throw she shouts “Beat the truth out of them!”.",
+  "essie.tantrum.hear": "Three slams, one on each word: “WHY! WON'T! YOU!”.",
+  "essie.final.hear": "It hits a second after the cry “DIE!”.",
+  "essie.statue.note": "Purple strips at the sides: they burst after the tantrum, then deal chaos damage for 20 seconds.",
+  "veil.name": "Lord of the Veil",
+  "yama.doubles": "Yama's Clones",
+  "yama.doubles.hear": "Before the slam Yama shouts “Yama knows your fate!” or “You are not worthy!”."
  }
 }

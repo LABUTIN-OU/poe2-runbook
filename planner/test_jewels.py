@@ -21,6 +21,7 @@ import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
 import jewels  # noqa: E402
 import server  # noqa: E402
+import treeplan  # noqa: E402
 import pinned  # noqa: E402
 
 # копии самоцветов автора (work/jewels/samples, русский клиент): 03 — энергощит 19%, 04 — ничего из списка «энергощит»
@@ -240,15 +241,28 @@ class KindsTest(unittest.TestCase):
         self.assertEqual(([c['stat'] for c in bar], bar[0]['q']), (['es', None, None, None], 0.8))
 
     @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
-    def test_jewel_that_gives_nodes_without_a_path(self):
-        """Узлы без пути даёт «Из ничего (From Nothing)» — уникальный самоцвет каталога; в каталоге без этого правила его нет."""
-        rule = jewels.loose(self.cat)
-        self.assertEqual((rule['unique'], rule['radius']), ('From Nothing', 1000))
-        self.assertEqual(gamedata.unique_title(self.cat, rule['unique']), 'Из ничего (From Nothing)')
-        rules = dict(self.cat['jewels']['rules'])
-        rules.pop('loose')
-        self.assertIsNone(jewels.loose(dict(self.cat, jewels=dict(self.cat['jewels'], rules=rules))))
-        self.assertIsNone(jewels.loose(None))
+    def test_where_nodes_without_a_path_come_from(self):
+        """Узлы дерева без пути дают два уникальных самоцвета и узел Восхождения Оракула — с размерами игры. Узел узнаётся по своей строке:
+        нет строк узлов — остаются самоцветы; в каталоге без этого правила источников нет. Странице — названия и строка кольца на её языке."""
+        static = Path(HERE) / 'static'
+        asc = treeplan.load_geo(static / 'ascendancy.json')
+        lines = json.loads((static / 'treestats.json').read_text(encoding='utf-8'))
+        rules = jewels.loose(self.cat, lines, asc)
+        self.assertEqual([(r['by'], r.get('unique'), r.get('node'), r.get('asc'), r.get('radius')) for r in rules], [
+            ('keystone', 'From Nothing', None, None, 1000), ('socket', 'Controlled Metamorphosis', None, None, None),
+            ('taken', None, 'AscendancyDruid1Notable1', 'Oracle', 1500)])
+        self.assertEqual(rules[1]['rings'], [[1, 650, 950], [2, 800, 1100], [3, 950, 1250], [4, 1100, 1400], [5, 1250, 1550], [6, 1400, 1700],
+                                             [7, 1650, 1950], [8, 1800, 2100]])
+        self.assertEqual(jewels.loose(self.cat), rules[:2])
+        view = jewels.loose_view(self.cat, rules, asc, 'de')
+        self.assertEqual([r['name'] for r in view], ['Из ничего (From Nothing)', 'Управляемый метаморфоз (Controlled Metamorphosis)',
+                                                     'Переплетённые реальности (Entwined Realities)'])
+        self.assertEqual((view[1]['rings'][4], view[2]['asc'], view[2]['node']),
+                         ([5, 1250, 1550, 'Beeinflusst nur Passive in mittlerem-großem Ring'], 'Oracle', 'AscendancyDruid1Notable1'))
+        bare = dict(self.cat['jewels']['rules'])
+        bare.pop('loose')
+        self.assertEqual(jewels.loose(dict(self.cat, jewels=dict(self.cat['jewels'], rules=bare)), lines, asc), [])
+        self.assertEqual(jewels.loose(None), [])
 
     @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
     def test_one_knowledge_of_a_line_in_1_0(self):

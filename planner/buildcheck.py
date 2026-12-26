@@ -50,6 +50,7 @@ import herostats
 import i18n
 import ladders
 import limits
+import places
 import slotwear
 import treeplan
 from i18n import tr
@@ -237,8 +238,10 @@ def step_reach(cat, steps, zones=None):
     пока ни одной; подтверждён ли он). Уровень зоны — какой видели забеги (zones: код зоны -> младший из виденных
     уровней): у зон, чей уровень растёт с порядком прохождения (ветки второго акта, острова четвёртого, интерлюдии),
     он выше, чем в данных игры. Зона, где забеги не бывали, — по данным игры: это младший уровень зоны, настоящий
-    бывает выше; с такой зоны уровень к шагу уже не подтверждён. Уровень шага карт (level) — уровень путевого
-    камня. Зоны шага — его зона и «ещё зоны»; города не в счёт: их уровень в данных игры выше окрестных зон."""
+    бывает выше; с такой зоны уровень к шагу уже не подтверждён. Кроме убежища, которое отвоёвывают в кампании
+    (gamedata.CAMPAIGN_MAPS): ходят туда не все, а уровень у него один — флагов, которые его поднимают (raise), нет. Не старше
+    уже пройденного — и без него уровень к шагу тот же. Уровень шага карт (level) — уровень путевого камня. Зоны шага — его
+    зона и «ещё зоны»; города не в счёт: их уровень в данных игры выше окрестных зон."""
     areas, top, sure, out = (cat or {}).get('areas') or {}, None, True, []
     for s in steps:
         for code in [s.get('zone')] + list(s.get('also') or []):
@@ -249,7 +252,7 @@ def step_reach(cat, steps, zones=None):
             lv = seen if core.is_int(seen) else (a or {}).get('level')
             if not (core.is_int(lv) and lv > 0):
                 continue
-            sure = sure and core.is_int(seen)
+            sure = sure and (core.is_int(seen) or code in gamedata.CAMPAIGN_MAPS and top is not None and lv <= top)
             top = max(top or 0, lv)
         if core.is_int(s.get('level')):
             top = max(top or 0, s['level'])
@@ -670,7 +673,7 @@ def hand_findings(cat, plan, tree_lines=None, geo=None):
     """Руки в плане — только то, чего в игре не надеть (проверка судит лишь невозможное; их решение 2026-12-02):
       - периоды основной и второй руки идут в одно время, а ни один класс второй руки не встаёт ни при одном классе
         основной — в эти шаги вторая рука не наденется вовсе: «Оружие [Самострелы] и Вторая рука [Щиты] вместе не
-        надеть»;
+        надеть». Рука, о которой план в этом периоде молчит, — не ошибка: предмета в ней он не ждёт (slotwear.silent);
       - к шагу план ждёт в обеих руках предметы, которые вместе не надеть. Чего рука ждёт к шагу — цель-предмет её
         периода, чей срок наступил последним, или любая из следующих за ней по порядку замен (ladders.order):
         следующую можно надеть и раньше её срока — она сменит прежнюю. Замечание стоит у обеих целей.
@@ -678,7 +681,9 @@ def hand_findings(cat, plan, tree_lines=None, geo=None):
     жезлом — во второй; пара жезл + скипетр бывает — замечания нет (их вопрос 2026-12-02: «если этот же скипетр и
     ляжет в правую руку после нахождения жезла?»). Почему не надеть — словами правил рук (detail: «оружие двуручное»,
     «Скипетры парой не носят»). Исключения («Кровь гиганта», «Орудия власти») — из версий дерева и Восхождения этапов
-    на этих шагах."""
+    на этих шагах и от уникальных предметов, которые план в них носит (places.exceptions_at). Предмет, который без узла в
+    эту руку не встаёт вовсе (жезл во второй, двуручный меч), в классы периода места не попал — судят его, а не всё, что
+    игра туда пускает: «нужен узел «Колдовская стрельба (Arcane Archery)»»."""
     roles = plan.get('hands') or {}
     if not hands.table(cat).get('classes') or not roles.get(hands.MAIN) or not roles.get(hands.OFF):
         return []
@@ -691,7 +696,7 @@ def hand_findings(cat, plan, tree_lines=None, geo=None):
     main, off = roles[hands.MAIN], roles[hands.OFF]
     if main not in slot or off not in slot:
         return []
-    nodes_of = hands.exception_nodes(cat, tree_lines)
+    nodes_of, given = hands.exception_nodes(cat, tree_lines), places.item_exceptions(cat, plan)
     node_words = hands.node_words(cat, geo, nodes_of, treeplan.face(geo, plan.get('hero')))
     name = {s['id']: s.get('name') or s['id'] for s in steps if isinstance(s, dict) and s.get('id')}
     order = sorted(idx, key=idx.get)
@@ -702,13 +707,8 @@ def hand_findings(cat, plan, tree_lines=None, geo=None):
     made = {}
 
     def rules(lo, hi):
-        # правила рук с исключениями, которые дают узлы версий дерева и Восхождения этапов на шагах lo…hi
-        taken = set()
-        for pos in range(lo, hi + 1):
-            for key in ('tree', 'ascendancy'):
-                ph = buildstage.version(plan, key, pos) or {}
-                taken.update(n.get('id') for n in ph.get('nodes') or () if isinstance(n, dict))
-        on = frozenset(eid for eid, ids in nodes_of.items() if taken & set(ids))
+        # правила рук с исключениями, которые план даёт на шагах lo…hi
+        on = frozenset(places.exceptions_at(plan, nodes_of, given, lo, hi))
         if on not in made:
             made[on] = hands.Rules(cat, roles, set(on), node_words)
         return made[on]
@@ -738,6 +738,13 @@ def hand_findings(cat, plan, tree_lines=None, geo=None):
         return tr('%s [%s] и %s [%s] вместе не надеть') % (
             sname(main), i18n.join(', ', [word(c) for c in mains]), sname(off), i18n.join(', ', [word(c) for c in offs]))
 
+    def judged(sid, p):
+        # период p места sid с классами, по которым его судят: назвали его предметы то, чего место с узлами плана не берёт
+        # (takes), — названное; иначе — как есть
+        said = [c for g in goals if g.get('slot') == sid and (g.get('use') if g.get('use') in idx else None) == p['from']
+                for c in (places.named(cat, g, every) or ((),))[0]]
+        return dict(p, classes=list(dict.fromkeys(said))) if set(said) - set(slot[sid].get('takes') or said) else p
+
     def rungs(sid, p):
         # предметы периода p слота sid по порядку замен: [(номер шага срока или None, цель, её классы)]
         return [(idx.get(g.get('need')), g, _goal_classes(cat, g, p['classes'])) for g in ladder
@@ -757,12 +764,14 @@ def hand_findings(cat, plan, tree_lines=None, geo=None):
         # цель — с названием слота: «любое» само не скажет, о какой руке речь, а «Скипетры (Sceptre)» бывают в обеих
         return i18n.join(': ', [sname(sid), str(g.get('title') or g['id'])])
 
-    out = []
-    for a in slotwear.periods(slot[main], goals, idx):
-        for b in slotwear.periods(slot[off], goals, idx):
+    out, every = [], list(hands.table(cat)['classes'])
+    for a in [judged(main, p) for p in slotwear.periods(slot[main], goals, idx)]:
+        for b in [judged(off, p) for p in slotwear.periods(slot[off], goals, idx)]:
             (sa, ea), (sb, eb) = span(a), span(b)
             lo, hi = max(sa, sb), min(ea, eb)
             if lo > hi or not a['classes'] or not b['classes']:
+                continue
+            if slotwear.silent(slot[main], goals, idx, a['from']) or slotwear.silent(slot[off], goals, idx, b['from']):
                 continue
             rl = rules(lo, hi)
             if not fits(rl, a['classes'], b['classes']):
@@ -934,10 +943,11 @@ def coin_findings(cat, plan, zones=None):
     return out
 
 
-def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=None):
+def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=None, values=None):
     """Все замечания к плану списком — в порядке: план, выбор, герой, дерево, атрибуты, игра, данные. problems — то,
     что сказала сборка плана (core.norm_plan и остальные): строки. zones — уровни зон, какими их видели забеги
-    (step_reach): код зоны -> уровень. atlas — данные атласа (treeplan.load_geo): по ним видно узлы с выбором."""
+    (step_reach): код зоны -> уровень. atlas — данные атласа (treeplan.load_geo): по ним видно узлы с выбором. values —
+    числа узлов дерева (treevalues.json): по ним видно узлы, что меняют бонусы надетых предметов (attrneed.hero_at)."""
     names = (((cat or {}).get('lang') or {}).get(lang) or {}).get('heroClasses') or {}
     out = [{'kind': 'plan', 'level': 'bad', 'text': p} for p in problems]
     # награда с выбором, у которой автор ещё не назвал вариант: выбор за него никто не делает — это несделанное
@@ -952,7 +962,7 @@ def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=No
     out += route_findings(plan)
     out += hero_findings(plan, geo, names)
     out += tree_findings(plan, tree_lines, geo, atlas, cat)
-    short, unknown = attrneed.check(cat, plan, tree_lines, geo, lang)
+    short, unknown = attrneed.check(cat, plan, tree_lines, geo, lang, values)
     by_id = {g['id']: g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')}
     for f in short:
         f['level'] = 'bad'

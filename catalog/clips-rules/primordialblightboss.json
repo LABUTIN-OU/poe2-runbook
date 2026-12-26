@@ -1,0 +1,318 @@
+{
+ "bundle": "primordialblightboss",
+ "accepted": {"date": "2026-12-26", "game": "1.0.1.2.2"},
+ "about": "Разоряющий сквернодемон (карта «Мавзолей») и Раздутое омерзение (акт 5) — один вид и одни движения. Стойка одна, имени у неё нет. Удары разобраны по файлам игры 1.0.1.2.2: действия PrimordialBlightBoss.act, события PrimordialBlightBoss.ao, строки умений обеих разновидностей.",
+ "stances": [
+  {
+   "key": "main",
+   "names": {}
+  }
+ ],
+ "share": 100,
+ "size": true,
+ "cloth": 1,
+ "parts": {
+  "rest": [
+   "idle_01",
+   0,
+   2.2
+  ],
+  "breath": [
+   "idle_01",
+   0,
+   0.5
+  ]
+ },
+ "hits": {
+  "melee-at-animation-speed": {
+   "clips": [
+    "attack_01",
+    "attack_02"
+   ],
+   "why": "Действие Melee в файле действий: две анимации, левая лапа и обе правые."
+  },
+  "proj-nova": {
+   "clips": [
+    [
+     "discharge_01",
+     "breath"
+    ]
+   ],
+   "events": [
+    "contact"
+   ],
+   "why": "Залп запускает EASPrimordialBlightBossProjNova, действие SpellAreaOfEffect — discharge_01. SpellProjectile у самих снарядов — тоже действие, но его играет мортира. Полсекунды покоя в конце: кольцо снарядов успевает уйти за край кадра."
+  },
+  "mortar": {
+   "clips": [
+    [
+     "release_fireflies_01",
+     "rest"
+    ]
+   ],
+   "events": [
+    "contact"
+   ],
+   "after": 1.65,
+   "why": "Действие SpellProjectile — release_fireflies_01. Снаряды вылетают по событиям contact, ближние падают через 0,45–0,6 с, круг на полу взрывается ещё через 1,1 с (событие impact.pet в mortar_aoe.ao; на записи боя столько же). Движение к этому времени кончилось, поэтому дальше покой."
+  }
+ },
+ "effects": {
+  "recipe": 3,
+  "acts": true,
+  "glow": [
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/onAct/release_fireflies_01/suckin_sphere_R.mat",
+    "part": 0.25,
+    "why": "Золотая сетка вокруг босса в начале мортиры. На записи боя 1.0 (v_RdOAJckYM, 122,57–122,93 с) её рисунок, размер, часы и смаз совпали с нашими, а света в 3–8 раз меньше: яркими остаются широкие языки, тонкие нити еле видны. В файлах причина не названа; похоже на сглаживание игры по времени, которое гасит тонкое и быстрое."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/mortar_aoe/charge_ring_R.mat",
+    "part": 0.25,
+    "why": "Кромка круга мортиры. По файлам она горела в три–четыре раза ярче, чем на двух записях боя (ZPxdL547oFY, 133,9–134,2 с; v_RdOAJckYM, 125,6–126,0 с). Круги одного возраста на записи разные: пик кромки по окружности (половина, верхняя четверть, верхняя десятая) у тёмного 0,14 / 0,3 / 0,6, у светлого рядом 0,3 / 0,8 / 1,0; с этой долей — 0,24 / 0,40 / 0,65, между ними. Корни внутри круга без поправки: крупинок у края столько же, сколько у светлого круга. Размер, рисунок и срок совпали, причина в файлах не найдена."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/mortar_aoe/impact/sphere_nova_R.mat",
+    "part": 0.1,
+    "why": "Золотая оболочка взрыва мортиры. По передней половине круга на двух записях боя (ZPxdL547oFY, 134,56–134,86 с; v_RdOAJckYM, 126,20–126,57 с), за вычетом пола, среднего красного 0,14–0,15 через 0,13 с после взрыва и 0,07–0,12 через 0,2 с; по файлам выходило 0,48 и 0,17, с этой долей — 0,14 и 0,06."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/proj_01/projectile/core_sphere_01_R.mat",
+    "part": 0.35,
+    "why": "Золотой шар вокруг звезды в огне залпа. На записи боя (ZPxdL547oFY, 121,6–121,9 и 137,8–138,0 с, 46 огней) в кольцах 12–20 и 20–32 единиц от середины огня красного 0,26 и 0,17, по файлам выходило 0,41 и 0,26, с этой долей — 0,32 и 0,21, а наш пол светлее того на 0,03. Звезда внутри шара (кольцо 3–6: 0,90/0,72/0,30) сошлась сама."
+   }
+  ],
+  "bright": [
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/proj_nova_01/zapbolt_01_R.mat",
+    "times": 1.5,
+    "why": "Молнии после удара. На записи боя (ZPxdL547oFY, 135,0–135,3 с) света поперёк нити, если сложить его по ширине, — 2,0–3,8, в середине 2,7; по файлам выходило 1,4–2,5, с этим множителем у шести нитей готовой петли — 1,4–2,8: нить тоньше точки нашего кадра."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/proj_nova_01/explosion_atract_R1.mat",
+    "times": 1.5,
+    "why": "Молнии после удара. На записи боя (ZPxdL547oFY, 135,0–135,3 с) света поперёк нити, если сложить его по ширине, — 2,0–3,8, в середине 2,7; по файлам выходило 1,4–2,5, с этим множителем у шести нитей готовой петли — 1,4–2,8: нить тоньше точки нашего кадра."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/mortar_aoe/impact/zapbolt_01_R.mat",
+    "times": 1.5,
+    "why": "Молнии после удара. На записи боя (ZPxdL547oFY, 135,0–135,3 с) света поперёк нити, если сложить его по ширине, — 2,0–3,8, в середине 2,7; по файлам выходило 1,4–2,5, с этим множителем у шести нитей готовой петли — 1,4–2,8: нить тоньше точки нашего кадра."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/mortar_aoe/impact/explosion_atract_R1.mat",
+    "times": 1.5,
+    "why": "Молнии после удара. На записи боя (ZPxdL547oFY, 135,0–135,3 с) света поперёк нити, если сложить его по ширине, — 2,0–3,8, в середине 2,7; по файлам выходило 1,4–2,5, с этим множителем у шести нитей готовой петли — 1,4–2,8: нить тоньше точки нашего кадра."
+   }
+  ],
+  "shade": [
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/onAct/release_fireflies_01/spores_01_R.mat",
+    "part": 0.12,
+    "why": "Крупинки, которые втягивает и выбрасывает ветер. Размер их верный, а света у нас было вчетверо больше: у материала просвечивание ×5, и в свете съёмки каждая горела жёлтым. На записи v_RdOAJckYM (124,07–124,30 с) половина крупинок не светлее 0,21–0,28, и они бежевые."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/onAct/discharge_01/spores_01_R.mat",
+    "part": 0.12,
+    "why": "Те же крупинки у залпа."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/onAct/release_fireflies_01/release/spores_01_R.mat",
+    "part": 0.12,
+    "why": "Те же крупинки: выброс мортиры берёт свою копию материала."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/onAct/discharge_01/release/spores_01_R.mat",
+    "part": 0.12,
+    "why": "Те же крупинки: выброс залпа."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/onAct/release_fireflies_01/windup_sand_ribbons_R.mat",
+    "part": 0.2,
+    "why": "Песчаные ленты, которые стягиваются к боссу с пола. На записи боя 1.0 (v_RdOAJckYM, 122,97–123,30 с) самое светлое место ленты — 0,18–0,34 и песочного цвета от тёплого света арены; в свете съёмки выходило 0,45–0,9, и ленты читались белой тканью. Своего сияния у них почти нет, поэтому убавлен свет, а не сияние."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/onAct/discharge_01/windup_sand_ribbons_R.mat",
+    "part": 0.2,
+    "why": "Те же ленты у залпа. На записи ZPxdL547oFY (136,27–137,23 с) на тёмном полу их не разобрать, на записи v_RdOAJckYM (104,3–104,5 с) видны только тонкие светлые дуги."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/proj_nova_01/smoke_ring_01_R.mat",
+    "part": 0.12,
+    "why": "Дым после удара. На записях боя (v_RdOAJckYM 126,7–127,6 с, камера стоит; ZPxdL547oFY 134,95–136,0 с) он в 1,1 раза светлее пола рядом, у нас в свете съёмки был в 3,4–4,5 раза светлее: вместо дымки выходило серое облако."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/proj_nova_01/smoke_shockwave_R.mat",
+    "part": 0.12,
+    "why": "Дым после удара. На записях боя (v_RdOAJckYM 126,7–127,6 с, камера стоит; ZPxdL547oFY 134,95–136,0 с) он в 1,1 раза светлее пола рядом, у нас в свете съёмки был в 3,4–4,5 раза светлее: вместо дымки выходило серое облако."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/mortar_aoe/impact/smoke_ring_01_R.mat",
+    "part": 0.12,
+    "why": "Дым после удара. На записях боя (v_RdOAJckYM 126,7–127,6 с, камера стоит; ZPxdL547oFY 134,95–136,0 с) он в 1,1 раза светлее пола рядом, у нас в свете съёмки был в 3,4–4,5 раза светлее: вместо дымки выходило серое облако."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/mortar_aoe/impact/smoke_shockwave_R.mat",
+    "part": 0.12,
+    "why": "Дым после удара. На записях боя (v_RdOAJckYM 126,7–127,6 с, камера стоит; ZPxdL547oFY 134,95–136,0 с) он в 1,1 раза светлее пола рядом, у нас в свете съёмки был в 3,4–4,5 раза светлее: вместо дымки выходило серое облако."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/proj_nova_01/impact_spores_01_R.mat",
+    "part": 0.16,
+    "why": "Крупинки взрыва у пола. На записи боя (v_RdOAJckYM, 127,3–127,8 с, молний уже нет) середина их яркости 0,14–0,20, у нас была 0,38–0,59."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/mortar_aoe/impact/impact_spores_01_R.mat",
+    "part": 0.16,
+    "why": "Крупинки взрыва у пола. На записи боя (v_RdOAJckYM, 127,3–127,8 с, молний уже нет) середина их яркости 0,14–0,20, у нас была 0,38–0,59."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/mortar_impact/impact_spores_01_R.mat",
+    "part": 0.16,
+    "why": "Крупинки взрыва у пола. На записи боя (v_RdOAJckYM, 127,3–127,8 с, молний уже нет) середина их яркости 0,14–0,20, у нас была 0,38–0,59."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/proj_01/projectile/spores_R.mat",
+    "part": 0.12,
+    "why": "Крупинки, которые огонь или снаряд роняет в полёте. На записи боя (ZPxdL547oFY, 137,9–138,1 с) пол между кольцом огней и боссом чист, у нас его засыпало белым. Доля та же, что у крупинок выброса: это один вид материала."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/mat/mortar_barrage_proj/spores_R.mat",
+    "part": 0.12,
+    "why": "Крупинки, которые огонь или снаряд роняет в полёте. На записи боя (ZPxdL547oFY, 137,9–138,1 с) пол между кольцом огней и боссом чист, у нас его засыпало белым. Доля та же, что у крупинок выброса: это один вид материала."
+   }
+  ],
+  "floor": {
+   "times": 1,
+   "why": "У трёх боссов, сверенных с записями боя, своё сияние лежащего на полу по файлам совпало без общей меры. Здесь общая мера сделала бы круги ещё ярче, а они и по файлам ярче записи: им — доля в glow."
+  },
+  "places": {
+   "shells": {
+    "at": [
+     [
+      -253,
+      -228
+     ],
+     [
+      837,
+      148
+     ],
+     [
+      -490,
+      -755
+     ],
+     [
+      368,
+      -39
+     ],
+     [
+      -886,
+      156
+     ],
+     [
+      70,
+      -1008
+     ],
+     [
+      90,
+      -312
+     ],
+     [
+      630,
+      751
+     ],
+     [
+      -1027,
+      -334
+     ],
+     [
+      -203,
+      260
+     ],
+     [
+      127,
+      597
+     ],
+     [
+      573,
+      -733
+     ],
+     [
+      -259,
+      966
+     ],
+     [
+      987,
+      -439
+     ],
+     [
+      -901,
+      520
+     ]
+    ],
+    "why": "Места выбирает сервер. На записи боя (версия 1.0, 118,5 и 132,5 с) видны 13 кругов в 170–1080 единицах от босса, во все стороны. Здесь четыре из пятнадцати поставлены ближе остальных, в 325–370 единицах, чтобы весь круг был в кадре; остальные — на расстояниях с записи."
+   },
+   "near": {
+    "at": [
+     [
+      -253,
+      -228
+     ],
+     [
+      368,
+      -39
+     ],
+     [
+      90,
+      -312
+     ],
+     [
+      -203,
+      260
+     ]
+    ],
+    "hold": 195,
+    "why": "Ближние круги видны целиком: радиус круга на записи 187–197 единиц."
+   },
+   "feet": {
+    "at": [
+     [
+      0,
+      0
+     ]
+    ],
+    "why": "Вокруг этой точки, под боссом, снаряды залпа и расходятся."
+   }
+  },
+  "hits": {
+   "discharge_01": [
+    {
+     "event": "contact",
+     "skill": "GSPrimordialBlightBossProjNova",
+     "mark": true,
+     "why": "Взрыв самого залпа: удар по земле в точке вылета."
+    },
+    {
+     "event": "contact",
+     "skill": "MPSPrimordialBlightBossProjNova",
+     "places": "feet",
+     "ring": 36,
+     "turn": 5,
+     "aim": 450,
+     "why": "Число и углы снарядов решает сервер. На записи боя (121,65–121,85 с) 36 снарядов: все вылетают из точки contact перед брюхом, на высоте 150, и целят в круг радиусом 450 вокруг босса — спереди между ними 13–14°, сзади 7–8°."
+    }
+   ],
+   "release_fireflies_01": [
+    {
+     "event": "contact",
+     "skill": "MMSPrimordialBlightBossMortar",
+     "land": [
+      "GSPrimordialBlightBossMortarStrike"
+     ],
+     "places": "shells",
+     "take": "turn",
+     "why": "Пятнадцать снарядов, по одному на событие contact. Летят прямо, 750 единиц в секунду, а петляет и взлетает их собственная анимация: так путь двух снарядов на записи сходится лучше всего."
+    }
+   ]
+  }
+ }
+}

@@ -426,6 +426,8 @@ class ItemsCheckTest(unittest.TestCase):
         self.assertIn('и в пути версии', self.check([{'id': 'minion_offence15', 'slot': 'amulet'}], path=full)[1][0])
         self.assertIn('записан дважды', bad([{'id': 'minion_offence15', 'slot': 'amulet'}] * 2)[0])
         self.assertIn('нет слота', bad([{'id': 'minion_offence15', 'slot': 'ring1'}])[0])
+        for odd in ({'id': 'minion_offence15'}, {'id': 'minion_offence15', 'slot': None}, {'id': 'minion_offence15', 'slot': 7}):
+            self.assertIn('записаны не так', bad([odd])[0])
         self.assertIn('один узел', bad([{'id': 'minion_offence15', 'slot': 'amulet'},
                                         {'id': 'DeliriumAnoint_Dominion', 'slot': 'amulet'}])[0])
 
@@ -504,6 +506,18 @@ class PlanItemsTest(AppBase):
         self.wear(app, 'Господство')
         self.assertEqual([(r['name'], r['state']) for r in app.view()['tree']['anoint']],
                          [('Господство', 'out'), ('Разбивающая сила', 'todo')])
+
+    @pinned.world
+    def test_a_node_without_its_item_is_from_the_amulet(self):
+        """В файле не записано, с какого предмета узел (файл правили руками): он с амулета — на «Игре», в редакторе и в файле, когда автор
+        запишет дерево. Прежде редактор отвечал «в билде нет слота «None»», и записать дерево было нельзя."""
+        app = self.start2([{'id': 'minion_offence15', 'name': 'Разбивающая сила'}])
+        self.assertEqual([(r['slotName'], r['amulet'], r['state']) for r in app.view()['tree']['anoint']], [('Амулет', True, 'todo')])
+        vers = app.build_view()['treePlan']['tree']['versions']
+        self.assertEqual(vers[0]['items'], [{'id': 'minion_offence15', 'slot': 'amulet'}])
+        self.assertEqual(app.save_build({'tree': {'versions': [dict(vers[0], name='Начало')]}}), (True, []))
+        saved = json.loads((self.root / 'build.json').read_text(encoding='utf-8'))['tree']['phases'][0]
+        self.assertEqual((saved['name'], saved['items']), ('Начало', [{'id': 'minion_offence15', 'name': 'Разбивающая сила', 'slot': 'amulet'}]))
 
     def test_editor_check_refuses_a_node_on_the_path(self):
         app = self.start2()

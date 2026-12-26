@@ -110,9 +110,11 @@
   "sec": "{n} s",
   "saves_unknown": "O que salva: não encontrado nos dados do jogo",
   "dmg_unknown": "Dano: não encontrado nos dados do jogo",
+  "measured": "Medido em gravações de lutas",
   "silent": "Sem movimento próprio.",
   "silent_name": "Pelo nome, parte da habilidade {name}.",
-  "silent_server": "Qual habilidade o dispara é decidido pelo servidor do jogo."
+  "silent_server": "Qual habilidade o dispara é decidido pelo servidor do jogo.",
+  "mate_hit": "{who}: {hit}"
  },
  "manual": {
   "fight1of4": "luta 1 de 4",
@@ -165,6 +167,15 @@
   "kulemak.stages_h": "Quatro lutas seguidas",
   "kulemak.fight": "Luta {n}",
   "kulemak.pick": "escolha",
-  "kulemak.stages": "Depois de cada luta, você escolhe um dos três: Kurgal, Ulaman ou Amanamu. O Receptáculo renasce mais forte e mais robusto; quanto o dano cresce até a quarta luta ainda está sendo verificado."
+  "kulemak.stages": "Depois de cada luta, você escolhe um dos três: Kurgal, Ulaman ou Amanamu. O Receptáculo renasce mais forte e mais robusto; quanto o dano cresce até a quarta luta ainda está sendo verificado.",
+  "essie.short": "Essie",
+  "essie.blast.hear": "Antes das explosões, ela grita: “Junte-se a nós! Salve-se!”.",
+  "essie.shield.hear": "Antes do arremesso, ela grita: “Arranque a verdade dele!”.",
+  "essie.tantrum.hear": "Três golpes, um a cada palavra: “POR QUÊ?! NÃO! VOCÊ!”.",
+  "essie.final.hear": "Atinge um segundo após o grito “MORRA!”.",
+  "essie.statue.note": "Faixas roxas nas laterais: explodem depois do ataque de birra e, em seguida, causam dano de caos por 20 segundos.",
+  "veil.name": "Senhor do Véu",
+  "yama.doubles": "Clones de Yama",
+  "yama.doubles.hear": "Antes do golpe, Yama grita: “Yama conhece seu destino!” ou “Você é indigno!”."
  }
 }

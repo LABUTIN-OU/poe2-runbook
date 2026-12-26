@@ -14,6 +14,7 @@
     "res_chaos": ["Chaoswiderstand", "Chaos"],
     "life": ["Leben", "Leben"],
     "es": ["Energieschild", "Energieschild"],
+    "ward": ["Runenschutz", "Runenschutz"],
     "armour": ["Rüstung", "Rüstung"],
     "evasion": ["Ausweichwert", "Ausweichen"],
     "mana": ["Mana", "Mana"],

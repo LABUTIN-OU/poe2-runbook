@@ -27,7 +27,8 @@ EndgameMapContent>», зоны игры у него нет), name — имя б�
 о бое по языкам или null, page — есть ли страница на сайте, resist — сопротивления босса {стихия: %} из таблиц игры
 (пусто — сопротивлений нет; ключа нет — неизвестно: у монстров боя они разные), attacks — [{key, n — номер имени, hits,
 per, lv — {уровень: [how, {тип: верх разброса}, {тип: низ разброса}, куски]}}]}} (куски — [[how, верх, низ]]: части того же
-удара, которые какому-то герою больнее числа страницы, — calc.py, hidden; таких нет — нет и четвёртого места), biomes — [{id, name — по языкам}],
+удара, которые какому-то герою больнее числа страницы, — calc.py, hidden; таких нет — нет и четвёртого места; удар
+напарника босса назван вместе с его именем), biomes — [{id, name — по языкам}],
 mapBiomes — {код зоны карты: [id биома]}, powerful
 — название значка «мощный босс карты» по языкам} (биомов нет, пока нет work/bestiary/biomes/maps-biomes-<версия>.json;
 названия биомов и значка на языках — из work/bestiary/biomes/names-<версия>.json, выгрузки таблиц EndgameMapBiomes и
@@ -72,6 +73,12 @@ def build(project, version=None):
             names.append(list(key))
         return name_at[key]
 
+    def called(code, b, a):
+        """Имя удара. Напарник босса подписан и здесь («Эсси: Отложенные взрывы»): на сайте его имя стоит над карточками, а
+        в программе у удара одна строка."""
+        name = sec.name_of(code, a)
+        return sec.w(code, 'mate_hit', who=sec.mate_name(code, b, a['mate'], True), hit=name) if a.get('mate') else name
+
     def number(e):
         ts = sorted(e['types'].items())
         return [e.get('how') or 'hit', {t: hi for t, (_lo, hi) in ts}, {t: lo for t, (lo, _hi) in ts}]
@@ -89,7 +96,7 @@ def build(project, version=None):
                 lv[level] = number(e)
                 if e.get('more'):
                     lv[level].append([number(p) for p in e['more']])
-            row = {'key': a['key'], 'n': name_index(sec.name_of(c, a) for c in codes), 'lv': lv}
+            row = {'key': a['key'], 'n': name_index(called(c, b, a) for c in codes), 'lv': lv}
             if a.get('hits'):
                 row['hits'] = a['hits']
             if a.get('per'):

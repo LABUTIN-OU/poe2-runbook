@@ -209,6 +209,19 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(bc.moving(game, ['GolemSlamWave', 'GolemSlamTrigger'], acts), [('GolemSlamWave', 'HeavyStrike')])
         self.assertEqual(bc.moving(game, ['GolemSlamTrigger', 'GolemNothing'], acts), [('GolemSlamTrigger', 'Melee')])
 
+    def test_partner_is_another_body(self):
+        """Напарник босса (mate в расчёте) — другое тело: связка страницы — удары самого босса, те же петли, что и без него; с его
+        ударами в счёте у страницы было бы два монстра — отказ."""
+        game, alone = FakeGame(), plan_of()
+        page = next(iter(game.calc))
+        game.calc[page]['attacks'].append({'key': 'mate-swipe', 'name': 'Swipe', 'pieces': ['GolemMeleeSwipe'],
+                                           'monster': 'Metadata/Monsters/Golem/Mate', 'mate': 'Metadata/Monsters/Golem/Mate'})
+        with self.assertRaises(boss_model.Refused):
+            plan_of(game)
+        game.calc = bc.own_hits(game.calc)
+        plan = plan_of(game)
+        self.assertEqual((plan['loops'], plan['silent_keys'], plan['refused']), (alone['loops'], alone['silent_keys'], alone['refused']))
+
     def test_hit_fixes_of_the_rule(self):
         """Поправка правила: петли удара — названные анимации (цепочкой — подряд), действия его частей не в счёт; без
         слова стойки — общая; событиями попадания удара считаются только названные."""
@@ -331,6 +344,144 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(bc.state_attachments(game.files, v, 'with_bell'), [('bell_jntBnd', 'Metadata/Monsters/Golem/Bell.ao')])
         self.assertEqual(bc.state_attachments(game.files, v, 'with_shield'), [('L_Weapon', 'Metadata/Monsters/Golem/Shield.ao')])
         self.assertEqual(bc.state_attachments(game.files, v, 'with_hat'), [])
+
+
+class HelperTest(unittest.TestCase):
+    """Помощник, которого ставит сцена боя: хвост голема — своё тело, свой файл действий, а удар записан на странице голема."""
+    TAIL = 'Metadata/Monsters/Golem/GolemTail_'
+    ACT = 'animated_object "Metadata/Monsters/Golem/Tail.ao"\n{\n\tIdle = "idle_01";\n\tMelee = "tail_attack_01";\n}\n'
+    RULES = dict(RULES, helpers={'tail': {'monster': TAIL}})
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
+        self.game = game = FakeGame()
+        game.files.texts['metadata/monsters/golem/tail.act'] = self.ACT
+        boss = next(iter(game.mv))
+        game.mv[self.TAIL] = dict(game.mv[boss], Id=self.TAIL, AOFiles=['Metadata/Monsters/Golem/Tail.ao'],
+                                  ACTFiles=['Metadata/Monsters/Golem/Tail.act'], BaseMonsterTypeIndex=self.TAIL)
+        game.ge['GolemTailSlam'] = dict(game.ge['GolemMeleeSwipe'], Id='GolemTailSlam')            # действие Melee: оно есть и у голема
+        game.ge['GolemTailQuake'] = dict(game.ge['GolemNothing'], Id='GolemTailQuake')
+        for page in game.calc.values():
+            page['attacks'].append({'key': 'tail-slam', 'name': 'Tail', 'monster': page['attacks'][0]['monster'],
+                                    'pieces': ['GolemTailSlam', 'GolemBellTaunt'], 'scene': {'GolemTailSlam': self.TAIL}})
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def quake(self):
+        """Ещё удар того же хвоста — без движения."""
+        for page in self.game.calc.values():
+            page['attacks'].append({'key': 'quake', 'name': 'Quake', 'monster': page['attacks'][0]['monster'],
+                                    'pieces': ['GolemTailQuake'], 'scene': {'GolemTailQuake': self.TAIL}})
+
+    def test_own_body_and_own_actions(self):
+        """Умение помощника ищут в его файле действий, а не у босса, где под тем же именем стоит чужое движение; приём босса, который
+        помощника зовёт, — не удар. Разбор самого босса от этого прежний."""
+        plan, plain = plan_of(self.game, self.RULES), plan_of()
+        tail = plan['helpers']['tail']
+        self.assertEqual([(lp['key'], lp['stance'], lp['seq'], lp['hits']) for lp in tail['loops']],
+                         [('tail-tail_attack_01', 'tail', [['tail_attack_01', 1]], ['tail-slam'])])
+        self.assertEqual((tail['variety']['AOFiles'], tail['attacks'][0]['pieces']), (['Metadata/Monsters/Golem/Tail.ao'], ['GolemTailSlam']))
+        self.assertEqual({k: v for k, v in plan.items() if k not in ('helpers', 'variety')}, {k: v for k, v in plain.items() if k not in ('helpers', 'variety')})
+        self.assertEqual((plain['helpers'], bc.hit_clips(self.game, 'golem-act')), ({}, bc.hit_clips(FakeGame(), 'golem-act')))
+
+    def test_the_rule_names_every_helper(self):
+        for rules, why in ((RULES, 'наносит помощник'), (dict(RULES, helpers={'tail': {'monster': self.TAIL, 'accepted': {}}}), 'accepted неизвестны'),
+                           (dict(RULES, helpers={'tail': {}}), 'нужны monster'), (dict(RULES, helpers={'a/b': {'monster': self.TAIL}}), 'строчными буквами'),
+                           (dict(RULES, helpers={'tail': {'monster': self.TAIL}, 'arm': {'monster': self.TAIL}}), 'с одним monster')):
+            with self.assertRaises(boss_model.Refused) as e:
+                plan_of(self.game, rules)
+            self.assertIn(why, str(e.exception))
+        spare = dict(RULES, helpers={'tail': {'monster': self.TAIL}, 'arm': {'monster': 'Metadata/Arm'}})
+        self.assertEqual((list(plan_of(self.game, spare)['helpers']), plan_of(rules=spare)['helpers']), (['tail'], {}))      # ударов нет — нечего снимать
+
+    def test_the_boss_shows_it_by_its_own_call(self):
+        """Удар помощника, чей ключ стоит в hits самой связки, показывает приём босса — и описывать помощника не нужно. Умения помощника
+        при этом не в счёт: движения, слова и бег берутся только у частей самого босса."""
+        for page in self.game.calc.values():
+            page['attacks'] = [a for a in page['attacks'] if a['key'] != 'charge']        # бег голема — только у умения помощника
+            hit = next(a for a in page['attacks'] if a['key'] == 'tail-slam')
+            hit['pieces'] = [*hit['pieces'], 'GolemChargeBuff']
+            hit['scene'] = dict(hit['scene'], GolemChargeBuff=self.TAIL)
+        plan = plan_of(self.game, dict(RULES, hits={'tail-slam': {'clips': ['slam_01'], 'why': 'босс зовёт хвост'}}))
+        self.assertEqual((plan['helpers'], [lp['key'] for lp in plan['loops'] if 'tail-slam' in lp['hits']]), ({}, ['calm-slam_01']))
+        self.assertEqual(next(a for a in plan['attacks'] if a['key'] == 'tail-slam')['pieces'], ['GolemBellTaunt'])
+        self.assertAlmostEqual(plan['charge'], 400.0)
+        still = plan_of(self.game, dict(RULES, hits={'tail-slam': {'clips': [], 'why': 'только эффект'}}))
+        self.assertIn('tail-slam', still['silent_keys'])
+
+    def test_hit_without_a_motion_is_decided_by_the_rule(self):
+        self.quake()
+        self.assertEqual([x[:2] for x in plan_of(self.game, self.RULES)['helpers']['tail']['refused']], [('quake', 'tail')])
+        told = dict(RULES, helpers={'tail': {'monster': self.TAIL, 'hits': {'quake': {'clips': [], 'why': 'трясётся земля'}}}})
+        tail = plan_of(self.game, told)['helpers']['tail']
+        self.assertEqual((tail['refused'], tail['silent_keys']), ([], ['quake']))
+
+    def test_index_of_two_bodies(self):
+        """В index.json петля помощника стоит под единственной безымянной стойкой босса; у босса с именами стоек имя нужно и ей."""
+        done = lambda plan: {lp['key']: {'len': 2.0, 'hits': [0.5]} for part in [plan, *plan['helpers'].values()] for lp in part['loops']}
+        one = {'accepted': RULES['accepted'], 'helpers': self.RULES['helpers'], 'stances': [
+            {'key': 'main', 'names': {}}], 'hits': {k: {'clips': ['attack_01']} for k in ('swipe', 'wave', 'ram', 'combo', 'taunt', 'spin')}}
+        plan = plan_of(self.game, one)
+        links = {k: {'reason': 'server'} for k in plan['silent_keys'] + ['tail-slam']}
+        idx, why = bc.index_of(self.game, plan, done(plan), links, {}, one)
+        self.assertIsNone(why)
+        self.assertEqual(idx['hits']['tail-slam'], {'loops': [{'stance': 'main', 'file': 'tail-tail_attack_01', 'len': 2.0, 'hits': [0.5]}]})
+        self.assertEqual((idx['stances'], len(idx['hits'])), ([{'key': 'main', 'names': {lang: '' for lang in bc.LANGS}}], len(ATTACKS) + 1))
+        for page in self.game.calc.values():      # у вращения действие только в двух чужих стойках — отказ, записи ему нет
+            page['attacks'] = [a for a in page['attacks'] if a['key'] != 'spin']
+        for names, lacking in (({}, True), ({lang: 'хвост' for lang in bc.LANGS}, False)):
+            rules = dict(RULES, helpers={'tail': {'monster': self.TAIL, 'stances': [{'key': 'tail', 'names': names}]}})
+            plan = plan_of(self.game, rules)
+            idx, why = bc.index_of(self.game, plan, done(plan), {k: {'reason': 'server'} for k in plan['silent_keys']}, {}, rules)
+            self.assertEqual((idx is None, 'tail' in (why or '')), (lacking, lacking))
+        self.assertEqual([x['key'] for x in idx['stances']], ['calm', 'rage', 'bell', 'tail'])
+
+    def test_set_of_two_bodies(self):
+        """Помощника снимают своей камерой, но не ближе, чем босса, и с той же клеткой пола; в manifest.json у его петель есть of. Готовое
+        не переснимается; другая камера босса — заново и помощник."""
+        (self.tmp / 'rules').mkdir()
+        bc.write_json(self.tmp / 'rules' / 'golem.json', self.RULES)
+        shot, prints, dist = [], {}, [300.0]
+        ex = {'frames': 2, 'notes': [], 'parts': [], 'marks': {'hits': [0.5]}, 'travel': 0.0, 'trails': 0, 'pulse': [], 'cut': False}
+
+        def encode(frames, bg, out, threads, log):
+            made = {c: out.parent / (out.name + '.' + c) for c in bc.FILES}
+            for c, path in made.items():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(('%s %s %s' % (out.name, c, dist)).encode())
+            return made
+
+        def camera(poses, share, top, near=0.0):
+            return {'look': [0.0, 0.0, 1.0 if near else 0.0], 'dist': max(120.0, near) if near else dist[0], 'size': 50.0 if near else 100.0}
+
+        def run():
+            shot.clear()
+            with mock.patch.multiple(
+                    bc, stance_box=lambda *a: (0.0, 100.0), body_of=lambda *a: types.SimpleNamespace(events=lambda c: [], raw={}),
+                    background=lambda: np.zeros((4, 4, 3)), probe=lambda g, plan, lp, sh: (dict(prints) if lp['stance'] != 'tail' else {}, [], [], {'hits': [0.5]}),
+                    export=lambda g, plan, lp, *a: dict(ex, prints={}), ref_poses=lambda x: [], fit_camera=camera, verdict=lambda *a: None,
+                    render=lambda folder, *a, **k: shot.append(folder.name) or (Path(folder) / 'frames').mkdir(parents=True, exist_ok=True),
+                    figure_check=lambda d: (None, 0.5), game_running=lambda: False, encode=encode, probe_video=lambda p: None, still=lambda a, b, t: t.write_bytes(b'still')):
+                return bc.build(self.game, 'golem', {'golem': {'pages': list(self.game.calc)}}, self.tmp / 'set', self.tmp / 'work',
+                                types.SimpleNamespace(force=False, dry=False, blender=''), self.tmp / 'rules', log=lambda s: None)
+        report = run()
+        folder = self.tmp / 'set' / '9.9.9' / 'golem'
+        man = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual({k: v.get('of') for k, v in man['loops'].items() if v.get('of')}, {'tail-tail_attack_01': 'tail'})
+        self.assertEqual((man['camera'], man['helpers']), ({'look': [0.0, 0.0, 0.0], 'dist': 300.0, 'size': 100.0}, {'tail': {
+            'camera': {'look': [0.0, 0.0, 1.0], 'dist': 300.0, 'size': 100.0}}}))
+        self.assertEqual(sorted(report['rendered']), sorted(man['loops']))
+        idx = json.loads((folder / 'index.json').read_text(encoding='utf-8')) if (folder / 'index.json').is_file() else None
+        self.assertIsNone(idx)                                                 # у стойки хвоста нет имени, а у голема стойки с именами
+        report = run()
+        self.assertEqual((report['rendered'], len(report['kept'])), ([], len(man['loops'])))
+        dist[0], prints['golem.ao'] = 400.0, '1'
+        report = run()
+        now = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual(sorted(report['rendered']), sorted(man['loops']))
+        self.assertEqual((now['camera']['dist'], now['helpers']['tail']['camera']['dist']), (400.0, 400.0))
+        self.assertTrue((self.tmp / 'work' / 'golem' / 'tail' / 'camera.json').is_file())
 
 
 class SilentTest(unittest.TestCase):
@@ -486,6 +637,12 @@ class EventsTest(unittest.TestCase):
         self.assertEqual([e.get('name') or e.get('type') for e in ev['attack_01']], ['contact', 'TrailsEffectEventType'])
         self.assertEqual(bc.bone_groups(text), {'R_hand_FX': ['finger_2', 'finger_1', 'wrist']})
 
+    def test_groups_of_the_mesh(self):
+        """Группы костей из сетки тела: ровно столько строк, сколько названо; у сетки без них — ничего; та, что в двух сетках, — из первой."""
+        sm = 'version 6\r\nMaterials 1\r\n\t"a.mat" 1\r\nBoneGroups 2\r\n\t"grp_head" 2 "head_jntBnd" "aux_head_end"\r\n\t"grp_l_palm" 1 "L_wrist"\r\n\t"лишняя" 1 "x"\r\n'
+        texts = {'босс.ao': 'SkinMesh\n{\n\tskin = "тело.sm"\n\tskin = "броня.sm"\n\tskin = "голая.sm"\n}\n', 'тело.sm': sm, 'броня.sm': 'BoneGroups 1\n\t"grp_head" 1 "другая"\n', 'голая.sm': 'version 6\n'}
+        files = types.SimpleNamespace(text=texts.__getitem__)
+        self.assertEqual(bc.skin_groups(files, 'босс.ao'), {'grp_head': ['head_jntBnd', 'aux_head_end'], 'grp_l_palm': ['L_wrist']})
 
     def test_event_of_many_groups(self):
         """Одно событие на несколько групп костей (bone_groups) — по событию на каждую: вихрь Тариэля идёт от обеих кос."""
@@ -670,6 +827,18 @@ class CameraTest(unittest.TestCase):
         self.assertGreater(tops[0][0] - tops[1][0], 0.05)
         self.assertGreaterEqual(tops[1][1], -0.96)
 
+    def test_never_closer_than_near(self):
+        """Помощник мельче босса встаёт в кадр в масштабе босса: камера не ближе near, а поза — всё равно посередине."""
+        poses = [np.random.default_rng(3).uniform([-20, -20, 0], [20, 20, 60], (400, 3)) + [300, 0, 0]]
+        close, far = bc.fit_camera(poses, share=100), bc.fit_camera(poses, share=100, near=900.0)
+        self.assertLess(close['dist'], 900.0)
+        self.assertEqual((far['dist'], far['size']), (900.0, close['size']))
+        back, fwd, right, up = bc.camera_axes()
+        d = poses[0] - (np.array(far['look']) + back * far['dist'])
+        for axis in (right, up):
+            x = d @ axis / (d @ fwd)
+            self.assertAlmostEqual(x.min() + x.max(), 0.0, delta=0.004)
+
     def test_poses_above_the_floor(self):
         """В образец камеры у петли с полом идёт только то, что над ним; кадр, где над полом почти ничего, — не в счёт."""
         tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
@@ -825,6 +994,35 @@ class RebuildTest(unittest.TestCase):
         self.assertEqual((asked, listed), ([['старая']] + [['старая', 'новая']] * 2, [['старая']] + [['новая', 'старая']] * 2))
         self.assertEqual(run('новая')[1:], (['новая'], None))                                      # прежней страницы нет — ведёт первая
 
+    def test_index_names_the_new_folder(self):
+        """index.json связки, чьи ролики заменены, называет папку из правила; следующая сборка с теми же роликами её не меняет, даже если
+        правило папку уже не называет."""
+        plan = plan_of()
+        loop = dict(plan['loops'][0])
+        folder = self.put('9.9.9', {loop['key']: {}})
+        man = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        man['loops'][loop['key']].update(plan=bc.sha(bc.canon(bc.loop_plan(plan, loop, 100.0))), len=2.0, hits=[0.5])
+        man.update(pages=['golem'], camera={'look': [0, 0, 0], 'dist': 1.0, 'size': 1.0})
+        bc.write_json(folder / 'manifest.json', man)
+
+        def run(rule):
+            with mock.patch.multiple(
+                    bc, plan_bundle=lambda *a: dict(plan, loops=[dict(loop)], share=bc.SHARE, zones={}, refused=[]), stance_box=lambda *a: (0.0, 100.0),
+                    background=lambda: np.zeros((4, 4, 3)), body_of=lambda *a: types.SimpleNamespace(events=lambda clip: [], spans={}),
+                    probe=lambda *a: ({}, [], [], {'hits': [0.7]}), silent_links=lambda *a: {}, load_rules=lambda *a: rule,
+                    export=mock.Mock(side_effect=boss_model.Refused('снимать не просили')), fit_camera=lambda *a, **k: man['camera'],
+                    index_of=lambda *a: ({'game': '9.9.9', 'accepted': {}}, None)):
+                got = bc.build(FakeGame(), 'golem', {'golem': {'pages': ['golem']}}, self.tmp, self.tmp / 'work',
+                               types.SimpleNamespace(force=False, dry=False, blender=''), log=lambda s: None)
+            if got.get('why'):
+                return got['why']
+            return json.loads((folder / 'index.json').read_text(encoding='utf-8')).get('folder')
+        self.assertEqual(run({'folder': '9.9.9.20261226'}), '9.9.9.20261226')
+        self.assertEqual(run({}), '9.9.9.20261226')
+        self.assertIn('folder', run({'folder': '9.9.9'}))
+        (folder / 'index.json').unlink()
+        self.assertIsNone(run({}))
+
     def test_previous_version_set(self):
         """Набора этой версии ещё нет — сверка с самой поздней прежней версией (ролики берутся оттуда)."""
         self.put('9.9.7', {'a': {}})
@@ -843,6 +1041,18 @@ class RebuildTest(unittest.TestCase):
         for case in ((base, None, loops, stills), (base, was, {'a': {'av1': '1', 'h264': '9'}}, stills), (base, was, dict(loops, b=loops['a']), stills),
                      (base, was, loops, {'still-a.webp': {'sha': '9'}}), ({}, was, loops, {})):
             self.assertIsNone(bc.shelf(*case))
+
+    def test_replaced_clips_get_their_own_folder(self):
+        """Ролики сняли заново, а версия игры та же: правило называет новую папку, прежние остаются на сервере. Названная для прежней
+        версии после патча не в счёт; не то имя — отказ. Дальше связка с теми же роликами держится этой папки."""
+        for rule, version, want in (({}, '9.9.9', None), ({'folder': '9.9.9.20261226'}, '9.9.9', '9.9.9.20261226'), ({'folder': '9.9.9.20261226'}, '9.9.10', None),
+                                    ({'folder': '9.9.9.20261226'}, '9.9', None)):
+            self.assertEqual(bc.fresh_folder(rule, version), want, (rule, version))
+        for bad in ('9.9.9', '9.9.9.1', 'новая', '9.9.9.20261226/x', ''):
+            with self.assertRaises(bc.Refused):
+                bc.fresh_folder({'folder': bad}, '9.9.9')
+        loops = {'a': {'av1': '1', 'h264': '2'}}
+        self.assertEqual(bc.shelf({'loops': loops}, {'game': '9.9.9', 'folder': '9.9.9.20261226'}, loops, {}), '9.9.9.20261226')
 
     def test_ao_print_is_per_loop(self):
         """Отпечаток .ao для петли: события чужой анимации его не меняют, а свои и сам файл — меняют."""
@@ -1002,6 +1212,12 @@ class LookTest(unittest.TestCase):
                   {'a': 'x', 'b': 'y', 'c': 'y', 'd': 'y', 'e': 'z'})
         self.assertEqual(models, {'crow': {}, 'head': {'kin': ['blood']}, 'blood': {'kin': ['head']}, 'witch': {}})
 
+    def test_the_scene_s_hits_do_not_part_kin(self):
+        """Удар, который целиком наносит обстановка боя, — у арены, а не у босса; удар с частью от босса — его."""
+        for a, scene in (({'key': 'slam', 'pieces': ['Slam']}, False), ({'key': 'statue', 'pieces': ['Ice'], 'scene': {'Ice': 'M/Statue'}}, True),
+                         ({'key': 'both', 'pieces': ['Slam', 'Ice'], 'scene': {'Ice': 'M/Statue'}}, False), ({'key': 'bare', 'scene': {}}, False)):
+            self.assertEqual(bc.by_scene(a), scene, a['key'])
+
     def test_wrapper_name_is_not_the_look(self):
         """Одно тело в двух обёртках .ao — один вид; вещь без сетки (свет, частицы) в виде названа по имени."""
         class Reader:
@@ -1016,10 +1232,10 @@ class LookTest(unittest.TestCase):
         self.assertNotEqual(a, c)
 
     def test_rule_like(self):
-        """like: чего в правиле нет, берётся у родни; приём (accepted) — нет; цепочка из двух like — отказ."""
+        """like: чего в правиле нет, берётся у родни; приём (accepted) и папка замены (folder) — нет; цепочка из двух like — отказ."""
         tmp = Path(tempfile.mkdtemp(prefix='boss-clips-test-'))
         try:
-            for name, rule in (('a', {'share': 100, 'about': 'a', 'accepted': 'да'}), ('b', {'like': 'a', 'about': 'b'}), ('c', {'like': 'b'})):
+            for name, rule in (('a', {'share': 100, 'about': 'a', 'accepted': 'да', 'folder': '9.9.9.20261226'}), ('b', {'like': 'a', 'about': 'b'}), ('c', {'like': 'b'})):
                 (tmp / (name + '.json')).write_text(json.dumps(rule), encoding='utf-8')
             self.assertEqual(bc.load_rules('b', tmp), {'share': 100, 'about': 'b', 'like': 'a'})
             self.assertEqual(bc.load_rules('d', tmp), {})
@@ -1042,7 +1258,7 @@ class LoadTest(unittest.TestCase):
         """Процессов, рисующих эффекты, — сколько задано, а памяти мало — меньше, но хотя бы один; игре остаётся запас."""
         import boss_fx
         self.assertGreater(bc.free_gb(), 0)
-        for free, game, want in ((90, False, boss_fx.WORKERS_FREE), (18, False, 4), (7, False, 1), (90, True, boss_fx.WORKERS_GAME), (30, True, 3), (float('inf'), False, boss_fx.WORKERS_FREE)):
+        for free, game, want in ((90, False, boss_fx.WORKERS_FREE), (18, False, 4), (7, False, 1), (90, True, boss_fx.WORKERS_GAME), (bc.SPARE_GAME + bc.FX_GB * 1.5, True, 1), (float('inf'), False, boss_fx.WORKERS_FREE)):
             with mock.patch.object(bc, 'free_gb', lambda: free), mock.patch.object(bc, 'game_running', lambda: game):
                 self.assertEqual(bc.fx_workers(), want, (free, game))
 
@@ -1309,12 +1525,15 @@ class MillerTest(unittest.TestCase):
                          ['opaque', 'cutout', 'cutout'])
 
     def test_bosses_of_the_maps_hit_the_same_way(self):
-        """Тьерни, Мёртаг и Кольм бьют тем же: другое у них — размер и числа."""
+        """Тьерни, Мёртаг и Кольм бьют тем же: другое у них — размер и числа. Взмах косы растёт с телом, удар по земле — нет."""
         pages = self.models['swollenmillermap']['pages']
         self.assertEqual(sorted(pages), ['colm', 'murtagh', 'tierney'])
         maps = bc.plan_bundle(self.game, 'swollenmillermap', pages, bc.load_rules('swollenmillermap'))
         self.assertEqual([(lp['key'], lp['hits']) for lp in maps['loops']], [(lp['key'], lp['hits']) for lp in self.plan['loops']])
-        self.assertEqual((maps['zones'], maps['ribbons'], maps['silent_keys']), (self.plan['zones'], True, []))
+        self.assertEqual((maps['ribbons'], maps['silent_keys']), (True, []))
+        self.assertEqual((self.plan.get('size'), maps['size']), (None, 1.2))
+        self.assertEqual(self.plan['zones'], {'slam_01': {'contact': 150}, 'attack_01': {'attack_01.ao': 200}})
+        self.assertEqual(maps['zones'], {'slam_01': {'contact': 150}, 'attack_01': {'attack_01.ao': 240}})
 
 
 @unittest.skipUnless(REAL, 'нет установленной игры, библиотеки Oodle, таблиц клиента или расчёта сайта')
@@ -1397,6 +1616,8 @@ class RealLookTest(unittest.TestCase):
         self.assertEqual((data['models']['mudburrowerhead']['kin'], data['models']['bloodwoodhead']['kin']), (['bloodwoodhead'], ['mudburrowerhead']))
         self.assertNotEqual(data['pages']['aurelian'], data['pages']['benedictus'])
         self.assertIn(data['pages']['benedictus'], data['models'][data['pages']['aurelian']]['kin'])
+        for slug, other in (('hadi-of-the-flaming-river', 'trivian'), ('rafiq-of-the-frozen-spring', 'stenor')):   # статуи зала испытания — не их удары
+            self.assertIn(data['pages'][other], data['models'][data['pages'][slug]]['kin'], slug)
         self.assertEqual(data['models']['crowbell']['pages'], ['crowbell', 'black-crow'])
         self.assertEqual(data['pages']['count-geonor'], data['pages']['count-geonor-map'])
 

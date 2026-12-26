@@ -193,7 +193,7 @@ ROWS = [
     ('«Соберите свой план. Кампания уже размечена: каждая зона, босс и награда»: «Новый план» берёт маршрут из шаблона кампании, '
      'который идёт с программой; боссы и награды — из справочника игры',
      [at('planner/planlib.py', "TEMPLATE = 'campaign.json'"), at(S, 'self.template_path = self.know_path.with_name(planlib.TEMPLATE)'),
-      at(S, "if base == 'template':"), at('planner/landmarks.py', 'def load(path):')]),
+      at(S, "if base == 'template':"), at('planner/landmarks.py', 'def load(path')]),
     ('«…добавьте билд и сроки»; картинка «Редактор плана: шаги первого акта с целями и временем» — вкладки редактора',
      [at(AD, "const TABS = [['build', T('Билд')], ['tree', T('Дерево')], ['route', T('Маршрут')]"), at(S, 'def new_plan(self, req):')]),
     ('Авторам: «Соберите билд в план: маршрут, этапы, время на каждый шаг» — вкладки «Маршрут» и «Этапы», целевое время шага',
@@ -362,6 +362,9 @@ ROWS = [
     ('`settings.json` — папка игры, окно, выбор в «Настройках»',
      [at(A, 'def update('), at(D, 'def remember_window():'), at(S, 'appsettings.update(self.settings_path, gameDir=str(self.game_dir))'),
       at(S, 'appsettings.update(self.settings_path, **{key: value})')]),
+    ('`*.copy` — копия файла героя и настроек, `*.bad-…` — испорченный файл, `*.wait` — новое, пока файл занят',
+     [at('planner/keepfile.py', "COPY, WAIT, BAD = '.copy', '.wait', '.bad-'"), at('planner/keepfile.py', 'name = BAD + time.strftime('),
+      at(A, 'keepfile.Kept('), at(S, 'keepfile.Kept(')]),
     ('`program.log` и пять прежних', [at(D, 'LOGS_KEPT = 5'), at(D, 'def open_log(')]),
     ('`webview\\` — хранилище движка окна', [at(D, "storage_path=str(data / 'webview')")]),
     ('`update\\` — установщик новой версии после «Обновить»; после установки убирается',
@@ -494,7 +497,8 @@ SEARCH = [
      r'urllib\.request|http\.client|\brequests\.|urlopen\(|ftplib|smtplib'),
     ('`socket` (desktop.py — поиск свободного порта на 127.0.0.1)', r'socket\.socket\('),
     ('Запуск браузера (`webbrowser.open`, `self.opener(`)', r'webbrowser\.open|self\.opener\('),
-    ('Запуск других программ (`subprocess.Popen`, `os.system`, `os.startfile`, `ShellExecute`): update.py — установщик новой версии',
+    ('Запуск других программ (`subprocess.Popen`, `os.system`, `os.startfile`, `ShellExecute`): update.py — установщик новой версии; '
+     'server.py — Проводник, папка журнала программы по нажатию в «Настройках»',
      r'subprocess\.Popen|os\.system|os\.startfile|ShellExecute'),
 ]
 md += ['', '| Поиск по модулям программы (%d: всё, что тянет за собой `desktop.py`, и названное в сборке; тесты и инструменты '
@@ -517,3 +521,4 @@ if out:
     out.write_text(text, encoding='utf-8')
 print(text)
 print('anchors not found: %d' % missing, file=sys.stderr)
+sys.exit(1 if missing else 0)

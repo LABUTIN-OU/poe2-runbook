@@ -207,11 +207,11 @@ class NeedTest(unittest.TestCase):
                          {'stage': 'Начало', 'version': 'Раннее', 'base': {'str': 7, 'dex': 7, 'int': 15}, 'classFrom': 'tree',
                           'tree': {'str': 17, 'dex': 2, 'int': 7}, 'gear': {'str': 0, 'dex': 5, 'int': 0},
                           'inc': {'str': 0, 'dex': 0, 'int': 0}, 'ease': 0, 'total': {'str': 24, 'dex': 14, 'int': 22}})
-        # на этапе «Конец» — другое дерево: повышение интеллекта применяется к сумме, округление вниз
+        # на этапе «Конец» — другое дерево: повышение интеллекта применяется к сумме: (15 + 22) × 1,1 = 40,7 — в окне героя 41
         h = attrneed.hero_at(self.plan, LINES, GEO, 3)
         self.assertEqual((h['stage'], h['version'], h['tree'], h['gear'], h['inc']['int'], h['ease'], h['total']),
                          ('Конец', 'Позднее', {'str': 22, 'dex': 5, 'int': 22}, {'str': 25, 'dex': 0, 'int': 0}, 10, 10,
-                          {'str': 54, 'dex': 12, 'int': 40}))
+                          {'str': 54, 'dex': 12, 'int': 41}))
         # класс назван билдом — его атрибуты
         h = attrneed.hero_at(dict(self.plan, hero={'class': 'Warrior'}), LINES, GEO, 0)
         self.assertEqual((h['base'], h['classFrom'], h['total']['str']), ({'str': 15, 'dex': 7, 'int': 7}, 'hero', 32))
@@ -230,7 +230,7 @@ class VersionsTest(unittest.TestCase):
         late = got['late']
         # повышение интеллекта применено к сумме класса и дерева; строка, которой расчёт не понял, названа
         self.assertEqual((late['tree'], late['inc']['int'], late['ease'], late['total']),
-                         ({'str': 22, 'dex': 5, 'int': 22}, 10, 10, {'str': 29, 'dex': 12, 'int': 40}))
+                         ({'str': 22, 'dex': 5, 'int': 22}, 10, 10, {'str': 29, 'dex': 12, 'int': 41}))
         self.assertEqual(late['odd'], [['Ключ', 'Attribute Requirements of Gems can be satisified by your highest Attribute']])
         # тот же счёт, что у героя на шаге, только без вещей
         h = attrneed.hero_at(plan, LINES, GEO, 0)
@@ -265,16 +265,16 @@ class CheckTest(unittest.TestCase):
         found, _ = attrneed.check(cat, plan, LINES, GEO)
         self.assertEqual([(f['goal'], f['tab'], f['step'], f['later'], f['attr'], f['need'], f['have'], f['short']) for f in found], [
             ('plate', 'items', 'b', None, 'str', 54, 34, 20),
-            ('gem6-bomb', 'gems', 'c', None, 'int', 54, 40, 14)])
+            ('gem6-bomb', 'gems', 'c', None, 'int', 54, 41, 13)])
         # одной строкой — что и сколько; отдельно — из чего сложилось «есть»: сила на поясе «от 10» к этому шагу
         # в счёт идёт, а ступень «от 25» со сроком позже — нет, и это сказано
         self.assertEqual((found[0]['what'], found[0]['text'], found[0]['detail'], found[0]['stepName']),
                          ('Латы (Full Plate)', 'Сила: нужно 54, есть 34 — не хватает 20',
                           'класс 7 + дерево «Раннее» 17 + предметы по плану 10 '
                           '(целей по атрибуту на предметах без срока или со сроком позже шага: 1 — не в счёт)', 'Лес'))
-        # дерево снижает требования на 10% (60 → 54) и повышает интеллект на 10%: (15 + 22) × 1,1 = 40
+        # дерево снижает требования на 10% (60 → 54) и повышает интеллект на 10%: (15 + 22) × 1,1 = 40,7 — это 41
         self.assertEqual((found[1]['what'], found[1]['text'], found[1]['detail']),
-                         ('Морозная бомба (Frost Bomb) · камень 6 ур.', 'Интеллект: нужно 54, есть 40 — не хватает 14',
+                         ('Морозная бомба (Frost Bomb) · камень 6 ур.', 'Интеллект: нужно 54, есть 41 — не хватает 13',
                           'класс 15 + дерево «Позднее» 22 + предметы по плану 0 · повышение 10% · требования снижены на 10% (было 60)'))
 
     def test_a_goal_without_a_deadline_does_not_count_and_this_is_said(self):

@@ -1,0 +1,94 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "primordialblightboss",
+ "pages": [
+  "blighted-revulsion",
+  "ravaging-blightfiend"
+ ],
+ "accepted": {
+  "date": "2026-12-26",
+  "game": "1.0.1.2.2"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "melee-at-animation-speed": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01",
+     "len": 2.133,
+     "hits": [
+      0.924
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-attack_02",
+     "len": 2.133,
+     "hits": [
+      0.994
+     ]
+    }
+   ]
+  },
+  "mortar": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-release_fireflies_01-rest",
+     "len": 4.767,
+     "hits": [
+      3.18,
+      3.376
+     ]
+    }
+   ]
+  },
+  "proj-nova": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-discharge_01-breath",
+     "len": 3.333,
+     "hits": [
+      1.768
+     ]
+    }
+   ]
+  }
+ }
+}

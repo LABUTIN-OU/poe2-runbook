@@ -20,6 +20,7 @@ import re
 import secrets
 import shutil
 import statistics
+import subprocess
 import sys
 import threading
 import time
@@ -60,6 +61,7 @@ import invest  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
 import jewels  # noqa: E402
+import keepfile  # noqa: E402
 import ladders  # noqa: E402
 import landmarks  # noqa: E402
 import limits  # noqa: E402
@@ -368,6 +370,11 @@ OVERLAY_CHOICES = {'on': ('overlay', (True, False), True), 'list': ('overlayList
                    'alt': ('overlayAlt', ('any', 'over'), 'any'), 'clear': ('overlayClear', (0, 15, 30, 50), 30)}
 
 
+def show_in_folder(path):
+    """Проводник открывает папку файла, файл в ней выделен."""
+    subprocess.Popen('"%s" /select,"%s"' % (os.path.join(os.environ.get('SystemRoot') or r'C:\Windows', 'explorer.exe'), path))
+
+
 def _choice(value, choices):
     """Значение — одно из возможных, того же вида: 1 не сойдёт за True, '30' — за 30."""
     return any(type(value) is type(c) and value == c for c in choices)
@@ -395,6 +402,7 @@ class Book:
         self.mtime = None
         self.parts = []          # файлы частей плана (маршрут, билд), если план собран из них
         self.stages_up = None    # этапы прежнего вида, переведённые в новый (для файла), — пока файл не переписан
+        self.written = None      # отпечаток файлов сразу после последней записи из редактора — App.save_build
         self.page_save = None    # последняя запись из редактора: (её запрос, отпечаток файлов после неё) — App.save_page
 
 
@@ -428,7 +436,8 @@ class App:
         start = Path(plan_path)
         self.book = self.active = Book(start, start.parent.name if self.plans_dir else '')
         self.books = {self.book.id: self.book} if self.plans_dir else {}
-        self._lib = (None, [])        # список планов библиотеки: (отметка папок, сводки planlib.summary)
+        self._lib = {}                # строки списка планов: id -> (отметка файлов — None: файл занят, строка planlib.summary)
+        self._lib_back = False        # занятый файл плана отпустили, его строка прочитана: страницам — новый список
         self.run_plans = {}           # забег -> {'plan': id плана, 'at': когда сказано, 'ask'?: спросить у нового героя}
         # Каталог данных игры (catalog/data): по нему план разворачивает строки аффиксов в ступени, а вещь
         # из буфера находит свою строку. Нет каталога — план с такими строками сообщит об этом сам.
@@ -486,6 +495,8 @@ class App:
         self._stats = {}              # тексты свойств для поля награды редактора: язык страницы -> {коды: текст}
         self._pending_at = None       # когда короткий заход превратится в смену шага
         self.opener = webbrowser.open  # чем открыть страницу в браузере системы (в проверках — подмена)
+        self.revealer = show_in_folder  # чем показать файл в его папке (в проверках — подмена)
+        self.journal = None            # журнал программы (program.log): есть только у её окна (desktop.py)
         # Вещь, которую игрок скопировал в игре (Ctrl+Alt+C): разобранный текст, живёт только в памяти.
         self.copied = None
         self.copy_until = None        # когда сравнение с этой вещью само уйдёт со страницы
@@ -672,10 +683,19 @@ class App:
         # которые игрок отметил взятыми до лога (runs/atlas.json)
         self.atlas_links, self.atlas_had = {}, {}
         self._astate = None      # атлас героя и атласы, из которых он выбирает (_atlas_state): (признак свежести, данные)
-        self.load_claims()
-        self.load_gone()
-        self.load_atlas_words()
-        self.load_run_plans()
+        # Файлы со словами игрока (keepfile): путь -> файл. Файлы забегов прибавляются, когда забег становится текущим (attach_run)
+        self.kept = {}
+        self._kept_fault = None  # на чём споткнулось повторное чтение: одно и то же — одна строка в журнале
+        self._kept_stuck = False # сказанное сейчас никуда не записывается (again)
+        self.lost = {}           # что пропало с испорченным файлом: имя файла -> с какого времени сказанного нет (0 — ничего не осталось)
+        self._plans_due = []     # новые герои, которым план ещё не дан: чей он, скажет plans.json, а он занят (give_plan)
+        for path, kind, take, give, late in (
+                (self._claims_path(), list, self._take_claims, self._give_claims, self._late_claims),
+                (self._gone_path(), list, self._take_gone, self._give_gone, None),
+                (self._atlas_words_path(), dict, self._take_atlas_words, self._give_atlas_words, None),
+                (self._run_plans_path(), list, self._take_run_plans, self._give_run_plans, self._late_run_plans)):
+            self.kept[path] = keepfile.Kept(path, kind, take, give, late=late)
+            self.kept[path].load()
         self.log_ok = False
         self.loop_error = None   # что сломалось в цикле чтения: пока он падает, «лог читается» было бы неправдой
         self._loop_fault = None  # само исключение словами Python: пока оно то же, журнал и страница о нём уже знают
@@ -690,14 +710,17 @@ class App:
         """Время изменения файла плана, файлов его частей (маршрут, билд, личное), справочника игры и фильтров
         игры (их названия входят в план): изменился любой — план перечитывается. Файлу, которого пока нет на
         диске, соответствует None."""
-        stamp = [self.plan_path.stat().st_mtime]
+        return (self.plan_path.stat().st_mtime,) + self._parts_stamp()
+
+    def _parts_stamp(self):
+        """Отметка плана без его оглавления: (время каждой части…, время справочника игры, фильтры игры)."""
+        stamp = []
         for path in list(self._plan_parts) + [self.marks_path]:
             try:
                 stamp.append(path.stat().st_mtime)
             except OSError:
                 stamp.append(None)
-        stamp.append(self._filters_stamp())
-        return tuple(stamp)
+        return tuple(stamp) + (self._filters_stamp(),)
 
     def _filters_stamp(self):
         """Фильтры игры, какими их сейчас видно: (файлы её папки фильтров с их временем, последний список фильтров
@@ -769,7 +792,9 @@ class App:
 
     def load_plan(self):
         """Перечитывает план, если изменился его файл или файл любой его части. Битый файл не ломает
-        работу: показан прежний план и сказано, что не так."""
+        работу: показан прежний план и сказано, что не так. Отметка файлов — какой она была до чтения: файл, который
+        сменили, пока план читался, прочтёт следующий проход. С отметкой, взятой после чтения, новый файл считался
+        прочитанным, и прежний план стоял до следующей правки или до перезапуска."""
         try:
             stamp = self._plan_stamp()
         except OSError:
@@ -783,6 +808,7 @@ class App:
             if said != self.plan_error:
                 faults.why(busy, 'plan %s' % self.plan_path)        # в журнал — один раз, а не каждые полсекунды
             return self._plan_away(said)
+        gone = False            # какой-то части нет ещё до чтения: появится — сменится и отметка
         try:
             raw = planfiles.read(self.plan_path, tr('плана'), self.plan_path.name)
             notes = []
@@ -793,9 +819,11 @@ class App:
             if planfiles.is_manifest(raw):
                 # план из частей: plan.json — оглавление, сами маршрут и билд лежат в своих файлах
                 self._plan_parts = list(planfiles.part_paths(self.plan_path, raw).values())
+                stamp = stamp[:1] + self._parts_stamp()     # оглавление могло назвать другие части
+                gone = None in stamp[1:-2]
                 parts = planfiles.read_parts(self.plan_path, raw)
                 # справочник игры: на его записи (боссы, задания, награды) ссылаются цели маршрута
-                self.marks, self.marks_game, notes = landmarks.load(self.marks_path)
+                self.marks, self.marks_game, notes = landmarks.load(self.marks_path, there=stamp[-2] is not None)
                 version = (self.base_catalog or {}).get('version')
                 if self.marks and self.marks_game and version and self.marks_game != version:
                     notes.append(tr('Справочник игры составлен для версии %s, а данные игры — версии %s: сверьте его')
@@ -809,6 +837,7 @@ class App:
                 # раньше перевода слотов в места игры: места читают классы периодов уже новыми
                 build = oldclasses.upgrade(self.base_catalog, parts.get('build'), steps)
                 build = places.upgrade(self.base_catalog, build, steps)
+                build = places.with_amulet(build)
                 # камни поддержки прежнего файла (по срокам) — в порядке, в каком их показывали, без сроков (ladders.upgrade)
                 build = ladders.upgrade(build, steps)
                 # умение уникального предмета, записанное прежней программой несколькими целями, — одной (granted.upgrade)
@@ -867,14 +896,17 @@ class App:
             if odd:
                 self.plan_problems.append(tr('Наград с такими кодами нет в данных игры: %s') % ', '.join(odd))
         except Exception as e:   # noqa: BLE001 — план не того вида, что ждёт программа: страница живёт, о плане сказано
-            self.plan_error = tr('План не прочитан, показан прежний: %s') % faults.why(e, 'plan %s' % self.plan_path)
+            # файл не открылся, хотя только что был на месте: его заняли или убрали, пока план читался
+            away = not gone and (isinstance(e, OSError) or isinstance(e.__context__, OSError))
+            said = tr('План не прочитан, показан прежний: %s') % faults.why(e, None)
+            if not away or said != self.plan_error:
+                faults.why(e, 'plan %s' % self.plan_path)
+            if away:
+                return self._plan_away(said)
+            self.plan_error = said
         if self.plan_error is None and self._stages_up is not None:
-            self.write_upgraded()
-        # отметка времени — уже с учётом частей, названных в только что прочитанном оглавлении
-        try:
-            self._plan_mtime = self._plan_stamp()
-        except OSError:
-            self._plan_mtime = None
+            self.write_upgraded()       # записанное здесь следующий проход прочтёт ещё раз: переводить будет уже нечего
+        self._plan_mtime = stamp
         return True
 
     def _plan_away(self, said):
@@ -886,13 +918,29 @@ class App:
     # --- библиотека планов --------------------------------------------------
 
     def library(self):
-        """Планы библиотеки: [{id, title, cls, uid, received?, from?}] (planlib.summary) по id; без библиотеки — []."""
+        """Планы библиотеки: [{id, title, cls, uid, received?, from?}] (planlib.summary) по id; без библиотеки — []. Строка читается заново, когда
+        меняются файлы плана. Файл занят другой программой — план остаётся в списке прежней строкой, а прочтётся, как только его отпустят."""
         if not self.plans_dir:
             return []
-        stamp = planlib.stamp(self.plans_dir)
-        if stamp != self._lib[0]:
-            self._lib = (stamp, [planlib.summary(rec) for rec in planlib.scan(self.plans_dir)])
-        return self._lib[1]
+        lib = {}
+        for rec in planlib.scan(self.plans_dir, busy=True):
+            pid, known = rec['id'], self._lib.get(rec['id'])
+            # с самим оглавлением: оно прочитано раньше отметки, и время в ней может быть уже не его
+            stamp = None if rec['manifest'] is None else (planlib.stamp(rec), rec['manifest'])
+            if known and stamp is not None and stamp == known[0]:
+                lib[pid] = known
+                continue
+            try:
+                if stamp is None:
+                    raise rec['error']
+                lib[pid] = (stamp, planlib.summary(rec))
+                self._lib_back = self._lib_back or bool(known and known[0] is None)
+            except OSError as e:
+                if not known or known[0] is not None:
+                    faults.why(e, 'plan %s: its files are busy' % pid)      # в журнал — один раз
+                lib[pid] = (None, known[1] if known else {'id': pid, 'title': pid, 'cls': None, 'uid': None})
+        self._lib = lib
+        return [row for _, row in lib.values()]
 
     def default_plan(self):
         """План, по которому идёт герой, о котором слова нет и чей предшественник неизвестен: первый в библиотеке."""
@@ -911,9 +959,15 @@ class App:
         if book is None:
             book = self.books[pid] = Book(path, pid)
             book.catalog = self.base_catalog
+        return self._fresh(book)
+
+    def _fresh(self, book):
+        """Книга плана, перечитанная, если изменились его файлы. План героя запрос страницы может прочесть раньше цикла
+        (tick): цикл новости уже не увидит, поэтому «Игре» о ней говорится здесь."""
         saved, self.book = self.book, book
         try:
-            self.load_plan()
+            if self.load_plan() and book is self.active:
+                self._bump()
         finally:
             self.book = saved
         return book
@@ -922,8 +976,9 @@ class App:
     def editing(self, pid):
         """Запрос редактора о плане pid: пока он идёт, программа смотрит на книгу этого плана — всё, что
         редактор спрашивает и записывает, относится к нему, а не к плану героя. pid пустой — план героя.
-        Нет такого плана — KeyError."""
-        book = self.book_for(pid) if pid and self.plans_dir else self.active
+        Нет такого плана — KeyError. Изменившиеся файлы плана сначала перечитываются: иначе страница получила бы
+        отпечаток новых файлов рядом с прежним планом, и её запись затёрла бы чужую правку."""
+        book = self.book_for(pid) if pid and self.plans_dir else self._fresh(self.active)
         if book is None:
             raise KeyError(pid)
         saved, self.book = self.book, book
@@ -959,30 +1014,104 @@ class App:
     def _run_plans_path(self):
         return self.runs_dir / 'plans.json'
 
-    def load_run_plans(self):
-        """Читает, по какому плану идёт каждый герой (runs/plans.json): это факт забегов, а не плана."""
+    def _take_run_plans(self, saved):
+        """По какому плану идёт каждый герой (runs/plans.json): это факт забегов, а не плана."""
         self.run_plans = {}
-        try:
-            saved = json.loads(self._run_plans_path().read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            return
-        for c in saved if isinstance(saved, list) else []:
+        for c in saved:
             if isinstance(c, dict) and isinstance(c.get('run'), str) and isinstance(c.get('plan'), str):
                 rec = {'plan': c['plan'], 'at': c['at'] if isinstance(c.get('at'), str) else None}
                 if c.get('ask') is True:
                     rec['ask'] = True
                 self.run_plans[c['run']] = rec
 
+    def _give_run_plans(self):
+        return [dict({'run': rid}, **rec) for rid, rec in sorted(self.run_plans.items())]
+
+    def _late_run_plans(self):
+        """plans.json был занят, а теперь прочитан: новым героям — план тех, кем играли до них, текущему — его план."""
+        due, self._plans_due = self._plans_due, []
+        for rid, prev in due:
+            self.give_plan(rid, prev)
+        self.use_plan(self.plan_of(self.run.id))
+        if self.run.id in self.runs:
+            self.save_run()           # снимок плана в файле забега — уже его
+
     def save_run_plans(self):
+        return self._keep(self._run_plans_path(), tr('Не удалось записать план героя: %s'))
+
+    def _keep(self, path, said):
+        """Слова игрока — в файл (keepfile). Не записались никуда — строка said в журнал, одна на беду. -> записаны ли."""
+        kept = self.kept[path]
+        known = kept.failed is not None
+        if kept.save():
+            return True
+        if not known:
+            i18n.say(said % kept.failed, flush=True)
+        return False
+
+    def load_lost(self):
+        """Что пропало с испорченными файлами и ещё не прочитано игроком: список лежит в настройках программы и переживает перезапуск."""
+        saved = appsettings.load(self.settings_path).get('lost')
+        self.lost = {name: ts for name, ts in (saved if isinstance(saved, dict) else {}).items()
+                     if isinstance(ts, (int, float)) and not isinstance(ts, bool)}
+        self.note_lost()
+
+    def note_lost(self):
+        """Файл со словами игрока оказался испорчен, и копия старше него (или её нет): часть сказанного пропала — в список lost."""
+        files = [k for k in [*self.kept.values(), appsettings.kept(self.settings_path)] if k is not None and k.lost is not None]
+        if not files:
+            return
+        for k in files:
+            self.lost[k.path.name] = min(k.lost, self.lost.get(k.path.name, k.lost))
+            k.lost = None
         try:
-            self.runs_dir.mkdir(parents=True, exist_ok=True)
-            data = [dict({'run': rid}, **rec) for rid, rec in sorted(self.run_plans.items())]
-            tmp = self._run_plans_path().with_suffix('.tmp')
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
-            os.replace(tmp, self._run_plans_path())
+            appsettings.update(self.settings_path, lost=self.lost)
+        except OSError:
+            pass                    # до перезапуска программа помнит и так
+        self._bump()
+
+    # Файл со словами игрока -> его имя в строке о пропавшем (kept_rows); прочие — файлы героев
+    KEPT_FILES = {'plans.json': 'plans', 'switches.json': 'switches', 'gone.json': 'gone', 'atlas.json': 'atlas', 'settings.json': 'settings'}
+
+    def kept_rows(self):
+        """Что не так с файлами, где лежит сказанное игроком, — для страницы «Игра», по строке на файл. Пропало вместе с испорченным файлом —
+        {file — что за файл, hero — чей, at — с какого времени сказанного нет (0 — нет ничего), lost — имя файла: такую строку убирает игрок}.
+        Не записывается никуда — {say}: уйдёт сама, как только запишется."""
+        rows, names = [], {r['id']: r['name'] or r['startedText'] for r in self.run_list()} if self.lost else {}
+        for name, since in sorted(self.lost.items()):
+            file = self.KEPT_FILES.get(name, 'hero')
+            rows.append({'file': file, 'hero': names.get(name.removesuffix('.json'), name) if file == 'hero' else None, 'at': since, 'lost': name})
+        why = self._kept_failed()
+        if why is not None:
+            self._kept_stuck = True         # строка показана: again уберёт её, даже если записалось раньше, чем он смотрел
+            rows.append({'say': tr('Новые отметки и надетое не записываются: %s. Закроете программу — они пропадут.') % faults.why(why, None)})
+        return rows
+
+    def _kept_failed(self):
+        """Почему сказанное не записалось никуда и живёт только в памяти (keepfile.Kept.failed); записано — None."""
+        return next((k.failed for k in self.kept.values() if k.failed is not None), None)
+
+    def close_lost(self, name):
+        """Игрок прочёл строку о пропавшем и убрал её."""
+        if name not in self.lost:
+            return False
+        del self.lost[name]
+        try:
+            appsettings.update(self.settings_path, lost=self.lost)
+        except OSError:
+            pass                    # до перезапуска программа помнит и так
+        self._bump()
+        return True
+
+    def open_journal(self):
+        """Папка с журналом программы — по нажатию в окне «Настройки». Путь — только свой: от страницы он не приходит."""
+        if not self.journal:
+            return False
+        try:
+            self.revealer(self.journal)
             return True
         except OSError as e:
-            i18n.say(tr('Не удалось записать план героя: %s') % e, flush=True)
+            i18n.say('journal folder not opened: %s' % e, flush=True)
             return False
 
     def give_plan(self, rid, prev):
@@ -990,6 +1119,9 @@ class App:
         больше одного, страница спросит, так ли это (ask): ответ — выбор плана в шапке. Первый герой (забегов до
         него не было) берёт план, который игрок выбрал заранее, и не спрашивает; не выбирал — спросит."""
         if not self.plans_dir or rid in self.run_plans:
+            return
+        if self.kept[self._run_plans_path()].blind:
+            self._plans_due.append((rid, prev))     # есть ли у героя план, пока не прочесть: чужой ему не даётся
             return
         rec = {'plan': self.plan_of(prev), 'at': planlib.stamp_text()}
         chosen = prev not in self.runs and '' in self.run_plans
@@ -1201,10 +1333,14 @@ class App:
     # --- каталог одобренных планов (plancat.py) --------------------------------
 
     def _bundle_sha(self, pid):
-        """SHA-256 файла плана pid для обмена (planlib.bundle_sha) — пересчитывается, когда меняются его файлы."""
-        mark = dict(planlib.stamp(self.plans_dir)).get(pid)
-        if pid not in self._shas or self._shas[pid][0] != mark:
-            self._shas[pid] = (mark, planlib.bundle_sha(self.plans_dir, pid))
+        """SHA-256 файла плана pid для обмена (planlib.bundle_sha) — пересчитывается, когда меняются его файлы. None — не прочесть: спросить снова."""
+        self.library()
+        mark = self._lib.get(pid, (None, None))[0]
+        if mark is None or self._shas.get(pid, (None, None))[0] != mark:
+            sha = planlib.bundle_sha(self.plans_dir, pid)
+            if mark is None or sha is None:
+                return sha
+            self._shas[pid] = (mark, sha)
         return self._shas[pid][1]
 
     def plancat_state(self, e, p):
@@ -1373,6 +1509,7 @@ class App:
                 record, pid, old = self.plancat_record(e), None, None
                 try:
                     if p is None:
+                        planlib.same(self.plans_dir, data)      # чьё-то оглавление занято: может быть, это тот же план — второй раз не ставится
                         pid = planlib.add(self.plans_dir, data, '', uid=uid, extra={'catalog': record})
                     else:
                         pid = p['id']
@@ -1426,12 +1563,14 @@ class App:
                 geo = treeplan.load_geo(path)
                 if kind == 'atlas':
                     geo['opts'] = self.atlas_options()
-                if kind == 'tree':
-                    geo['loose'] = (jewels.loose(self.base_catalog) or {}).get('radius')
                 self._geo[kind] = (mtime, geo)
         except (OSError, ValueError, KeyError, IndexError):
             self._geo.pop(kind, None)
         return self._geo.get(kind, (None, None))[1]
+
+    def loose(self):
+        """Откуда у героя узлы дерева без пути от старта (jewels.loose): самоцветы и узел Восхождения — с размерами игры."""
+        return jewels.loose(self.base_catalog, self.tree_lines(), self.tree_geo('ascendancy'))
 
     def asc_free(self):
         """Узлы восхождения, которые очка не стоят (данные дерева): разбор лога не принимает их за новое восхождение."""
@@ -1496,16 +1635,17 @@ class App:
         return main + asc + [a['node'] for a in (v.get('tree') or {}).get('anoint') or ()
                              if a.get('node') and a['node'] not in main]
 
-    def hand_rules(self, run=None):
+    def hand_rules(self, run=None, plan=None):
         """Правила рук героя (hands.Rules): таблица каталога, роли слотов плана и исключения, которые у героя действуют —
-        взятые узлы дерева и Восхождения (лог) и надетые предметы (память надетого)."""
+        взятые узлы дерева и Восхождения (лог) и надетые предметы (память надетого). run и plan — чей разбор времени
+        («Разбор» идёт по плану своей книги); без них — героя, которым играют, по его плану."""
         run = run or self.run
         main, asc = wearcheck.taken(run.events)
         items = [(e or {}).get('item') for e in (run.worn or {}).values()]
         nodes = self.hand_nodes()
         active = {eid for eid, ids in nodes.items() if set(ids) & set(main + asc)}
         active |= hands.active(self.catalog, items=[it for it in items if it])
-        return hands.Rules(self.catalog, self.plan.get('hands'), active, self.hand_names(nodes))
+        return hands.Rules(self.catalog, (self.plan if plan is None else plan).get('hands'), active, self.hand_names(nodes))
 
     def hand_nodes(self):
         """Узлы дерева и Восхождения, которые дают исключения рук: {id исключения: [узлы]} (hands.exception_nodes) —
@@ -1519,6 +1659,19 @@ class App:
         """Как назвать исключение рук в словах «нужен узел «…»»: {id: «Русское (English)»} — по первому узлу, который его
         даёт (русское — таблицы игры, английское — данные дерева)."""
         return hands.node_words(self.catalog, self.tree_geo('tree'), nodes, self.hero_face())
+
+    def _share_words(self, st):
+        """Доли бонусов сравнения (herostats.shares_told) — словами: name — что их меняет (узлы — названиями игры, предметы уже
+        словом), of — чьи бонусы (слоты)."""
+        sh = st.get('share')
+        for x in [sh] + (sh.get('also') or []) if sh else ():
+            if x['id'] is not None:
+                # правило рук (фокус при посохе): узел, который даёт исключение
+                x['name'] = self.hand_names(self.hand_nodes()).get(x['id']) or x['id']
+                continue
+            nodes = hands.node_words(self.catalog, self.tree_geo('tree'), {n: [n] for n in x.pop('nodes')}, self.hero_face())
+            x['name'] = i18n.join(', ', list(dict.fromkeys(nodes.values())) + x.pop('items'))
+            x['of'] = i18n.join(', ', x['of'])
 
     def hand_fit(self, v, item, rules):
         """Правило рук для строк копии (itemcopy.compare, fit): слот -> {state, why, line, gone — слот, чей предмет
@@ -1607,13 +1760,15 @@ class App:
         """То, что у героя не с надетого, для модели стата (heromodel.context): взятые узлы дерева и Восхождения (и
         узлов с надетых предметов — зачарование амулета), их числа, награды из лога, уровень героя, его атрибуты
         (wearcheck) и из чего они (attr_parts: сумма числом и повышение), штраф сопротивлений за акты и статы, которые
-        взятое дерево обнуляет («Maximum Life is 1») или не берёт с надетого («Cannot gain Spirit from Equipment»)."""
+        взятое дерево обнуляет («Maximum Life is 1») или не берёт с надетого («Cannot gain Spirit from Equipment»), и те,
+        которые герой тратит своими умениями (heroinput.spent)."""
         nodes = self.hero_nodes(v, events)
         void, no_gear = (herostats.version_voids(rules(self.catalog), {'nodes': [{'id': n} for n in nodes]}, self.tree_lines())
                          for rules in (herostats.void_rules, herostats.no_gear_rules))
         return heromodel.context(self.catalog, self.tree_values(), nodes, events, (v.get('hero') or {}).get('level'),
                                  attrs, herostats.res_penalty(events), voided=void, given=v.get('gainedHand'),
-                                 attr_parts=attr_parts, not_from_gear=no_gear)
+                                 attr_parts=attr_parts, not_from_gear=no_gear,
+                                 spent=heroinput.spent(self.catalog, self.catalog.get('gems'), v, self.plan, nodes))
 
     def gem_levels(self):
         """Уровни камней умений, которые программа знает по забегу: {id умения: уровень} — самая высокая ступень «уровень
@@ -1634,13 +1789,18 @@ class App:
         """Данные для страницы «Билд»: разделы билда, которые на ней правят, и из чего выбирать."""
         if not self.catalog or not self.catalog.get('stats'):
             return {'error': tr('нет каталога данных игры (catalog/data) — править билд не из чего')}
+        # отпечаток файлов, какими их прочла страница: запись она присылает с ним (см. plan_stamp). Снят до чтения: сменят
+        # файл, пока страница собирается, — её запись не примут. И план в памяти — не старше этого отпечатка
+        stamp = self.plan_stamp()
+        self._fresh(self.book)
         parts = self.plan_parts() or {}
         geo = self.tree_geo('tree')
         view = buildplan.describe(self.catalog, self.plan, self.tree_lines(), lang, build=parts.get('build'),
                                   route=parts.get('route'),
                                   geo=geo, heard=self.heard_names())
-        # отпечаток файлов, какими их прочла страница: запись она присылает с ним (см. plan_stamp)
-        view['stamp'] = self.plan_stamp()
+        view['stamp'] = stamp
+        # откуда узлы дерева без пути (правила игры): размеры, название источника и у какого героя он есть — карте дерева
+        view['loose'] = jewels.loose_view(self.catalog, self.loose(), self.tree_geo('ascendancy'), lang)
         # из чего выбирать узел с амулета в версии дерева: узлы зачарования и их рецепты (anoint.py) и слоты амулета
         view['anoint'] = dict(anoint.choices(self.catalog, geo, lang), slots=sorted(anoint.amulet_slots(self.catalog, self.plan)),
                               potentAtlas=anoint.potent_atlas(self.tree_geo('atlas')))
@@ -1648,7 +1808,7 @@ class App:
             view.update(routeplan.describe(self.catalog, parts['route'], self.zone_names()))
             # справочник игры: что предлагать шагу; варианты наград — и на языке страницы (here)
             names = self.names(lang)
-            view['landmarks'] = landmarks.describe(self.marks, names.of if names else None)
+            view['landmarks'] = landmarks.describe(self.marks, (lambda s: i18n.to(s, lang, names)) if names else None)
             # из чего выбирать фильтр шага: фильтры игры (filter_names) с названиями из игры, а не знает их игра — с теми,
             # что записали шаги маршрута (plan_filters)
             view['gameFilters'] = [dict(rec, id=fid) for fid, rec in
@@ -1657,7 +1817,7 @@ class App:
         # на странице есть несохранённые правки, она спрашивает проверку сама (/api/check)
         try:
             view['findings'] = buildcheck.run(self.catalog, self.plan, self.tree_lines(), geo, self.plan_problems, lang,
-                                              zones=self.zones_seen(), atlas=self.tree_geo('atlas'))
+                                              zones=self.zones_seen(), atlas=self.tree_geo('atlas'), values=self.tree_values())
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             i18n.say(tr('Проверка гайда не посчитана: %s') % e, flush=True)
         # какие статы на каком этапе редкие: список этапа страница показывает так, как им пользуется
@@ -1744,12 +1904,22 @@ class App:
         hero = req.get('hero') if isinstance(req, dict) else None
         return dict(build or {}, hero=hero) if isinstance(hero, dict) else build
 
-    def tree_section(self, kind, raw, build, users):
+    @staticmethod
+    def asc_marked(build, req):
+        """Узлы Восхождения, которые план берёт: {id} — в версиях, присланных тем же запросом, а не прислал — в записанных."""
+        sent = req.get('ascendancy') if isinstance(req, dict) else None
+        old = (build or {}).get('ascendancy')
+        vers = sent.get('versions') if isinstance(sent, dict) else old.get('phases') if isinstance(old, dict) else None
+        rows = [v.get('nodes') for v in vers if isinstance(v, dict)] if isinstance(vers, list) else []
+        return {n['id'] for nodes in rows if isinstance(nodes, list) for n in nodes if isinstance(n, dict) and isinstance(n.get('id'), str)}
+
+    def tree_section(self, kind, raw, build, users, marked=()):
         """Раздел дерева (kind: 'tree' — героя, 'atlas' — атласа) для файла билда из того, что прислала страница
         «Билд»: {versions: полный набор версий [{id, name, nodes}]}. Атрибут каждого узла «Характеристика»
         страница присылает явно, поэтому прежний атрибут дерева «по умолчанию» из раздела уходит; страница,
         открытая до этой перемены, ещё присылает его полем attr — тогда раздел пишется по-старому.
-        users — {id версии: [названия этапов, которые её назвали]}: такую версию убрать нельзя.
+        users — {id версии: [названия этапов, которые её назвали]}: такую версию убрать нельзя. marked — узлы Восхождения,
+        которые план берёт (asc_marked): какой из них даёт узлы дерева без пути, проверка принимает и так.
         Возвращает (раздел или None, замечания)."""
         geo = self.tree_geo(kind)
         if geo is None:
@@ -1760,6 +1930,10 @@ class App:
             geo = treeplan.one_tree(geo, asc)
             if geo is None:
                 return None, [tr('восхождение героя не названо или его нет в данных дерева — назовите его на вкладке «Билд»')]
+        elif kind == 'tree':
+            # узлы без пути: самоцветы бывают у любого героя, узел Восхождения — у героя своего Восхождения
+            asc = ((build or {}).get('hero') or {}).get('ascendancy')
+            geo = dict(geo, loose=[dict(r, given=r.get('node') in marked) for r in self.loose() if r.get('asc') in (None, asc)])
         if not isinstance(raw, dict):
             return None, [tr('%s: нужен набор версий') % (tr('атлас') if kind == 'atlas' else tr('дерево'))]
         tree = build.get(kind) if isinstance((build or {}).get(kind), dict) else {}
@@ -1990,6 +2164,8 @@ class App:
                 old = parts.get('build') or {}
                 parts['oldSlots'] = {'changed': [k for k in ('goals', 'stages', 'tree', 'atlas', 'ascendancy') if new.get(k) != old.get(k)]}
                 parts['build'] = new
+            # узел с предмета, у которого место не записано, — с амулета: метки old… нет, место встаёт в файл с записью дерева
+            parts['build'] = places.with_amulet(parts.get('build'))
             # Камни поддержки прежнего файла (по срокам) — в порядке, в каком их показывали, без сроков, без записанных
             # ступеней уровня камня (ladders.upgrade); oldGems — на диске файл ещё прежний: при записи любого раздела
             # билда файл получает новую версию, а цели, если перевод их поменял, пишутся переведёнными.
@@ -2072,7 +2248,7 @@ class App:
         keys = buildplan.PAYLOAD + buildplan.TREES + ('route',)
         if not parts or not isinstance(req, dict) or not any(k in req for k in keys):
             return dict({'findings': buildcheck.run(self.catalog, self.plan, lines, geo, self.plan_problems, lang, zones=self.zones_seen(),
-                                                    atlas=self.tree_geo('atlas')),
+                                                    atlas=self.tree_geo('atlas'), values=self.tree_values()),
                          'rare': herostats.stage_rare(self.catalog, self.plan, lines, lang),
                          'stageView': herostats.stage_view(self.catalog, self.plan, lines, lang),
                          # правок нет: и умения предметов — какими они записаны («Отменить правки» вернуло прежний предмет)
@@ -2087,7 +2263,7 @@ class App:
             for kind in buildplan.TREES:
                 if kind in sections:
                     new, found = self.tree_section(kind, sections.pop(kind), self.with_hero(parts['build'], req),
-                                                   self.tree_users(kind, req))
+                                                   self.tree_users(kind, req), self.asc_marked(parts['build'], req))
                     more += found
                     if new is not None:
                         sections[kind] = new
@@ -2099,7 +2275,7 @@ class App:
             plan, cat, problems = self.compose_with(parts, sections)
             lines = self.tree_lines(plan)       # герой плана с правками: класс тоже мог смениться
             return dict({'findings': buildcheck.run(cat, plan, lines, geo, more + problems, lang, zones=self.zones_seen(),
-                                                    atlas=self.tree_geo('atlas')),
+                                                    atlas=self.tree_geo('atlas'), values=self.tree_values(plan)),
                          'rare': herostats.stage_rare(cat, plan, lines, lang),
                          'stageView': herostats.stage_view(cat, plan, lines, lang),
                          # умения предметов и узлов восхождения такого плана: правка предмета или узла их меняет (granted)
@@ -2144,7 +2320,8 @@ class App:
             if not parts:
                 problems.append(tr('деревья правятся только у плана из частей (маршрут, билд)'))
                 break
-            new, found = self.tree_section(kind, req[kind], self.with_hero(parts['build'], req), self.tree_users(kind, req))
+            new, found = self.tree_section(kind, req[kind], self.with_hero(parts['build'], req), self.tree_users(kind, req),
+                                           self.asc_marked(parts['build'], req))
             problems += found
             if new is not None:
                 trees[kind] = new
@@ -2241,10 +2418,19 @@ class App:
                 new = routeplan.render(text, sections['route'])
                 if new != text:
                     writes.append((paths['route'], new, bom, 'route'))
+            if 'stamp' in req:          # запись страницы (save_page): файлы могли сменить, пока правка проверялась
+                now, busy = self._plan_print()
+                if busy is not None:
+                    raise busy
+                if now != req['stamp']:
+                    return False, [tr('План изменился после того, как эта страница его открыла '
+                                      '(запись из другой вкладки или программой): обновите '
+                                      'страницу — несохранённые правки этой вкладки пропадут')]
             for path, text, bom, tag in writes:
                 buildplan.write_text(path, text, bom, self.book_backup(), tag)
         except (OSError, ValueError, AttributeError, TypeError, KeyError) as e:
             return False, [tr('план не записан: %s') % faults.why(e, 'plan %s: not saved' % self.plan_path)]
+        self.book.written = self.plan_stamp()       # до перечитывания: сменят файл за это время — странице он уже чужой
         if self.load_plan():
             self._bump()
         return True, []
@@ -2286,11 +2472,11 @@ class App:
                                                    '(запись из другой вкладки или программой): обновите '
                                                    'страницу — несохранённые правки этой вкладки пропадут')]}
             else:
-                res = self.save_plan(pid, {k: v for k, v in req.items() if k != 'stamp'})
+                res = self.save_plan(pid, req)
             if not res['ok']:
                 return False, self.answer(res, lang)
             with self.editing(res['plan']) as book:
-                res['stamp'] = self.plan_stamp()
+                res['stamp'] = book.written or self.plan_stamp()        # сразу после записи файл мог быть занят
                 book.page_save = (mark, res['stamp'])
         with self.cond:
             self._input_gate()      # пока шла запись, ввод игрока ждал замок — сначала его применят, план для страницы после
@@ -2320,9 +2506,11 @@ class App:
                 pid = planlib.create(self.plans_dir, title, text, planlib.empty_build(title, route_id),
                                      planlib.TEMPLATE_GROUPS, {'template': 'campaign'})
             else:
-                rec = next((r for r in planlib.scan(self.plans_dir) if r['id'] == base), None)
+                rec = next((r for r in planlib.scan(self.plans_dir, busy=True) if r['id'] == base), None)
                 if rec is None:
                     return {'ok': False, 'problems': [tr('плана «%s» нет') % base]}
+                if rec['manifest'] is None:
+                    raise rec['error']
                 if take == 'all':
                     pid = planlib.copy(self.plans_dir, base, title)
                 else:
@@ -2385,7 +2573,6 @@ class App:
             mtime = self.config_path.stat().st_mtime
             if mtime == self._config_mtime:
                 return False
-            self._config_mtime = mtime
             value, lang = None, None
             with open(self.config_path, encoding='utf-8-sig', errors='replace') as f:
                 text = f.read()
@@ -2396,6 +2583,7 @@ class App:
                     lang = line.split('=', 1)[1].strip()
         except OSError:
             return False
+        self._config_mtime = mtime          # прочитан; файл, который игра как раз пишет, прочтёт следующий проход
         keys = clip.pick_keys(clip.game_keys(text), clip.ALL_KEYS)
         if keys != self.key_choice:
             self.key_choice = keys
@@ -2521,6 +2709,7 @@ class App:
         self._astate = None
         self._reviews = {}       # разборы считались по событиям прежнего прочтения лога
         self._again = None
+        self._plans_due = []
         self.poll_log(initial=True)
         self.use_plan(self.plan_of(self.run.id))
         self.attach_run()
@@ -2750,149 +2939,149 @@ class App:
         return self.runs_dir / ('%s.json' % (run or self.run).id)
 
     def attach_run(self, run=None):
-        """Подхватывает отметки забега (без указания — текущего), если они уже были сохранены."""
+        """Подхватывает сказанное о герое забега (без указания — текущего), если оно уже было сохранено. Файл занят — берётся его копия, а новое
+        прибавится к нему, когда его отпустят (keepfile, again)."""
         run = run or self.run
-        try:
-            saved = json.loads(self._run_path(run).read_text(encoding='utf-8'))
-            marks = saved.get('marks') or []
-            moves = saved.get('moves') or []
-            run.marks = [m for m in marks if isinstance(m, dict) and 'goal' in m and m.get('status') in (0, 1, 2)]
-            run.moves = [m for m in moves if isinstance(m, dict) and 'step' in m and 'ts' in m]
-            hold = saved.get('hold') or []
-            run.hold = [h for h in hold if isinstance(h, dict) and isinstance(h.get('ts'), (int, float))
-                        and not isinstance(h.get('ts'), bool) and isinstance(h.get('on'), bool)]
-            worn = saved.get('worn')
-            run.worn = {k: e for k, e in (worn if isinstance(worn, dict) else {}).items()
-                        if isinstance(k, str) and isinstance(e, dict) and isinstance(e.get('item'), dict)
-                        and isinstance(e['item'].get('mods'), list)}
-            # надетое — разобрано тем каталогом и тем разбором, что сейчас: аффикс, которого прежняя программа не узнала
-            # (тройной «Верный» на доспехе), узнаётся и у вещи, надетой раньше
-            for e in run.worn.values():
-                try:
-                    itemcopy.identify(self.catalog, e['item'])
-                except (KeyError, TypeError, ValueError, AttributeError):
-                    pass
-            run.told = saved.get('cannotLine') is True
-            picks = saved.get('picks')
-            run.picks = {k: a for k, a in (picks if isinstance(picks, dict) else {}).items()
-                         if isinstance(k, str) and a in wearcheck.ATTRS}
-            off = saved.get('off')
-            run.off = {k: t for k, t in (off if isinstance(off, dict) else {}).items()
-                       if isinstance(k, str) and isinstance(t, (int, float)) and not isinstance(t, bool)}
-            # сколько гнёзд под камни поддержки открыто у камня умения (сферы златокузнеца): умение -> число
-            holes = saved.get('gemSockets')
-            run.gem_sockets = {k: n for k, n in (holes if isinstance(holes, dict) else {}).items()
-                               if isinstance(k, str) and isinstance(n, int) and not isinstance(n, bool)
-                               and 2 <= n <= core.MAX_SOCKETS}
-            # когда игрок это сказал: у умения от предмета в счёт, только пока надет тот же предмет (core: sockets_of)
-            when = saved.get('gemSocketsAt')
-            run.gem_sockets_at = {k: t for k, t in (when if isinstance(when, dict) else {}).items()
-                                  if isinstance(k, str) and isinstance(t, (int, float)) and not isinstance(t, bool)}
-            # уровень камня умения в гнезде мета-умения (говорит игрок): цель камня -> уровень
-            lv = saved.get('socketGemLevels')
-            run.socket_gem_levels = {k: n for k, n in (lv if isinstance(lv, dict) else {}).items()
-                                     if isinstance(k, str) and isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 40}
-            # камни поддержки, которые игрок вставил в умение от предмета, когда умения нет в плане: [{ts, skill, support}]
-            socks = saved.get('sockets')
-            run.sockets = [dict(x, support=gamedata.title_now(self.catalog, x['support']))
-                           for x in (socks if isinstance(socks, list) else ())
-                           if isinstance(x, dict) and isinstance(x.get('skill'), str) and isinstance(x.get('support'), str)
-                           and isinstance(x.get('ts'), (int, float)) and not isinstance(x.get('ts'), bool)]
-        except (OSError, ValueError, AttributeError):
-            run.marks, run.moves, run.worn, run.told, run.picks, run.off = [], [], {}, False, {}, {}
-            run.hold = []
-            run.sockets = []
-            run.gem_sockets = {}
-            run.gem_sockets_at = {}
-            run.socket_gem_levels = {}
+        self._read_run(run)
         self.save_run(run)
 
     def save_run(self, run=None):
         run = run or self.run
+        kept = self.kept.get(self._run_path(run))
+        if kept is None or kept.run is not run:     # файл этого героя ещё не читали: сказанное прибавится к тому, что в нём
+            was, now = (keepfile.dump(self._give_run(x)) for x in (core.Run(run.id, run.started), run))
+            self._read_run(run).add(was, now)
+        self._keep(self._run_path(run), tr('Не удалось сохранить данные героя: %s'))
+
+    def _read_run(self, run):
+        """Сказанное о герое — из его файла в память забега run. Программа этот файл уже ведёт (лог перечитан, к герою вернулись) — не теряется и то,
+        что на диск ещё не легло: оно переходит из памяти прежнего забега. -> файл (keepfile.Kept)."""
+        def take(saved):
+            self._take_run(run, saved)
+
+        def give():
+            return self._give_run(run)
+
+        def more():
+            return self._run_more(run)
+        path = self._run_path(run)
+        kept = self.kept.get(path)
+        if kept is None:
+            kept = self.kept[path] = keepfile.Kept(path, dict, take, give, more=more)
+            kept.load()
+        else:
+            kept.hand(take, give, more)
+        kept.run = run
+        return kept
+
+    def _take_run(self, run, saved):
+        """Сказанное игроком о герое — из файла забега в память. Чего в файле нет или что записано не так — пусто."""
+        def rows(key):
+            return [x for x in (saved.get(key) if isinstance(saved.get(key), list) else ()) if isinstance(x, dict)]
+
+        def pairs(key):
+            return {k: x for k, x in (saved.get(key) if isinstance(saved.get(key), dict) else {}).items() if isinstance(k, str)}
+
+        def number(x, *kinds):
+            return isinstance(x, kinds or (int, float)) and not isinstance(x, bool)
+        run.marks = [m for m in rows('marks') if 'goal' in m and m.get('status') in (0, 1, 2)]
+        run.moves = [m for m in rows('moves') if 'step' in m and 'ts' in m]
+        run.hold = [h for h in rows('hold') if number(h.get('ts')) and isinstance(h.get('on'), bool)]
+        run.worn = {k: e for k, e in pairs('worn').items()
+                    if isinstance(e, dict) and isinstance(e.get('item'), dict) and isinstance(e['item'].get('mods'), list)}
+        # надетое — разобрано тем каталогом и тем разбором, что сейчас: аффикс, которого прежняя программа не знала
+        # (тройной «Верный» на доспехе), узнаётся и у вещи, надетой раньше
+        for e in run.worn.values():
+            try:
+                itemcopy.identify(self.catalog, e['item'])
+            except (KeyError, TypeError, ValueError, AttributeError):
+                pass
+        run.told = saved.get('cannotLine') is True
+        run.picks = {k: a for k, a in pairs('picks').items() if a in wearcheck.ATTRS}
+        run.off = {k: t for k, t in pairs('off').items() if number(t)}
+        # сколько гнёзд под камни поддержки открыто у камня умения (сферы златокузнеца): умение -> число
+        run.gem_sockets = {k: n for k, n in pairs('gemSockets').items() if number(n, int) and 2 <= n <= core.MAX_SOCKETS}
+        # когда игрок это сказал: у умения от предмета в счёт, только пока надет тот же предмет (core: sockets_of)
+        run.gem_sockets_at = {k: t for k, t in pairs('gemSocketsAt').items() if number(t)}
+        # уровень камня умения в гнезде мета-умения (говорит игрок): цель камня -> уровень
+        run.socket_gem_levels = {k: n for k, n in pairs('socketGemLevels').items() if number(n, int) and 1 <= n <= 40}
+        # камни поддержки, которые игрок вставил в умение от предмета, когда умения нет в плане: [{ts, skill, support}]
+        run.sockets = [dict(x, support=gamedata.title_now(self.catalog, x['support'])) for x in rows('sockets')
+                       if isinstance(x.get('skill'), str) and isinstance(x.get('support'), str) and number(x.get('ts'))]
+
+    @staticmethod
+    def _give_run(run):
+        """Сказанное игроком о герое — для файла забега."""
+        return {
+            'id': run.id,
+            'started': run.started,
+            'startedText': core.fmt_ts(run.started),
+            'marks': run.marks,
+            'moves': run.moves,
+            # пауза игрока: «Пауза» / «Продолжить» на странице — [{'ts', 'on'}]
+            'hold': run.hold,
+            # Надетые вещи целиком — как их скопировал и подтвердил «надеть» игрок (herostats.py).
+            'worn': run.worn,
+            # клиент пишет в тексте вещи, что герой не может ею пользоваться: такую строку уже видели
+            'cannotLine': run.told,
+            # что игрок взял в узлах «Характеристика» не по плану: узел -> атрибут
+            'picks': run.picks,
+            # умения, которые игрок снял сам (кнопка «Снять» на шаге «Снять» или в «Опаздываю»): цель -> когда
+            'off': getattr(run, 'off', None) or {},
+            # сколько гнёзд под камни поддержки открыто у камня умения (сферы златокузнеца): умение -> число
+            'gemSockets': getattr(run, 'gem_sockets', None) or {},
+            # когда игрок сказал число гнёзд: умение -> время (у умения от предмета гнёзда от сферы — у предмета)
+            'gemSocketsAt': getattr(run, 'gem_sockets_at', None) or {},
+            # уровень камня умения в гнезде мета-умения: цель камня -> уровень (предел уровня врагов — core.caps)
+            'socketGemLevels': getattr(run, 'socket_gem_levels', None) or {},
+            # камни поддержки в умении от предмета, которого нет в плане: [{ts, skill, support}] (core: itemSkills)
+            'sockets': getattr(run, 'sockets', None) or [],
+        }
+
+    def _run_more(self, run):
+        """Остальное в файле забега: события лога и план героя на момент сохранения — при разборе видно, по какому плану и с какой его версией шёл
+        забег (planId — папка плана в библиотеке; '' — программа работала с одним планом)."""
         # план этого героя: у текущего — действующий, у другого (покинутый при смене героя) — его собственный
         book = self.active if run is self.run or not self.plans_dir else (self.book_for(self.plan_of(run.id)) or self.active)
-        try:
-            self.runs_dir.mkdir(parents=True, exist_ok=True)
-            data = {
-                'id': run.id,
-                'started': run.started,
-                'startedText': core.fmt_ts(run.started),
-                'events': run.events,
-                'marks': run.marks,
-                'moves': run.moves,
-                # пауза игрока: «Пауза» / «Продолжить» на странице — [{'ts', 'on'}]
-                'hold': run.hold,
-                # Надетые вещи целиком — как их скопировал и подтвердил «надеть» игрок (herostats.py).
-                'worn': run.worn,
-                # клиент пишет в тексте вещи, что герой не может ею пользоваться: такую строку уже видели
-                'cannotLine': run.told,
-                # что игрок взял в узлах «Характеристика» не по плану: узел -> атрибут
-                'picks': run.picks,
-                # умения, которые игрок снял сам (кнопка «Снять» на шаге «Снять» или в «Опаздываю»): цель -> когда
-                'off': getattr(run, 'off', None) or {},
-                # сколько гнёзд под камни поддержки открыто у камня умения (сферы златокузнеца): умение -> число
-                'gemSockets': getattr(run, 'gem_sockets', None) or {},
-                # когда игрок сказал число гнёзд: умение -> время (у умения от предмета гнёзда от сферы — у предмета)
-                'gemSocketsAt': getattr(run, 'gem_sockets_at', None) or {},
-                # уровень камня умения в гнезде мета-умения: цель камня -> уровень (предел уровня врагов — core.cap_rows)
-                'socketGemLevels': getattr(run, 'socket_gem_levels', None) or {},
-                # камни поддержки в умении от предмета, которого нет в плане: [{ts, skill, support}] (core: itemSkills)
-                'sockets': getattr(run, 'sockets', None) or [],
-                # План героя на момент сохранения: при разборе видно, по какому плану и с какой его версией шёл
-                # забег (planId — папка плана в библиотеке; '' — программа работала с одним планом).
-                'planId': book.id,
-                'plan': book.plan,
-            }
-            tmp = self._run_path(run).with_suffix('.tmp')
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
-            os.replace(tmp, self._run_path(run))
-        except OSError as e:
-            i18n.say(tr('Не удалось сохранить данные героя: %s') % e, flush=True)
+        return {'events': run.events, 'planId': book.id, 'plan': book.plan}
 
     # --- несколько забегов ------------------------------------------------
 
     def _claims_path(self):
         return self.runs_dir / 'switches.json'
 
-    def load_claims(self):
-        """Читает слова игрока «с этого входа в игру идёт забег X» — они переживают перезапуск."""
+    def _take_claims(self, saved):
+        """Слова игрока «с этого входа в игру идёт забег X» — они переживают перезапуск."""
         self.claims = {}
-        try:
-            saved = json.loads(self._claims_path().read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            return
-        for c in saved if isinstance(saved, list) else []:
+        for c in saved:
             if not isinstance(c, dict) or not isinstance(c.get('run'), str):
                 continue
             ts = c.get('ts')
             if isinstance(ts, (int, float)) and not isinstance(ts, bool):
                 self.claims[float(ts)] = c['run']
 
+    def _give_claims(self):
+        return [{'ts': ts, 'at': core.fmt_ts(ts), 'run': rid} for ts, rid in sorted(self.claims.items())]
+
+    def _late_claims(self):
+        """switches.json был занят, а теперь прочитан: кем играли, известно лишь теперь — лог читается заново."""
+        left = self.run.id
+        self.replay()
+        if self.run.id != left and left in self.runs:
+            self.attach_run(self.runs[left])
+
     def save_claims(self):
-        try:
-            self.runs_dir.mkdir(parents=True, exist_ok=True)
-            data = [{'ts': ts, 'at': core.fmt_ts(ts), 'run': rid} for ts, rid in sorted(self.claims.items())]
-            tmp = self._claims_path().with_suffix('.tmp')
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
-            os.replace(tmp, self._claims_path())
-            return True
-        except OSError as e:
-            i18n.say(tr('Не удалось записать смену героя: %s') % e, flush=True)
-            return False
+        return self._keep(self._claims_path(), tr('Не удалось записать смену героя: %s'))
 
     def _gone_path(self):
         return self.runs_dir / 'gone.json'
 
-    def load_gone(self):
-        """Читает слова игрока «героя этого забега больше нет» — они переживают перезапуск."""
-        self.gone = set()
-        try:
-            saved = json.loads(self._gone_path().read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            return
-        for c in saved if isinstance(saved, list) else []:
-            if isinstance(c, dict) and isinstance(c.get('run'), str):
-                self.gone.add(c['run'])
+    def _take_gone(self, saved):
+        """Слова игрока «героя этого забега больше нет» — они переживают перезапуск."""
+        self.gone = {c['run'] for c in saved if isinstance(c, dict) and isinstance(c.get('run'), str)}
+
+    def _give_gone(self):
+        return [{'run': r} for r in sorted(self.gone)]
 
     def mark_gone(self, req):
         """Игрок говорит о герое забега: его больше нет ({'run': id, 'on': true}) — или: он есть (on: false).
@@ -2903,14 +3092,7 @@ class App:
             return False
         before = set(self.gone)
         (self.gone.add if on else self.gone.discard)(rid)
-        try:
-            self.runs_dir.mkdir(parents=True, exist_ok=True)
-            data = [{'run': r, 'started': core.fmt_ts(self.runs[r].started) if r in self.runs else None} for r in sorted(self.gone)]
-            tmp = self._gone_path().with_suffix('.tmp')
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
-            os.replace(tmp, self._gone_path())
-        except OSError as e:
-            i18n.say(tr('Не удалось записать пометку героя: %s') % e, flush=True)
+        if not self._keep(self._gone_path(), tr('Не удалось записать пометку героя: %s')):
             self.gone = before
             return False
         self._bump()
@@ -2926,15 +3108,9 @@ class App:
     def _atlas_words_path(self):
         return self.runs_dir / 'atlas.json'
 
-    def load_atlas_words(self):
-        """Читает слова игрока об атласах — они переживают перезапуск."""
+    def _take_atlas_words(self, saved):
+        """Слова игрока об атласах — они переживают перезапуск."""
         self.atlas_links, self.atlas_had = {}, {}
-        try:
-            saved = json.loads(self._atlas_words_path().read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            return
-        if not isinstance(saved, dict):
-            return
         links, had = saved.get('from'), saved.get('had')
         for rid, src in (links if isinstance(links, dict) else {}).items():
             if isinstance(rid, str) and isinstance(src, str) and src != rid:
@@ -2945,22 +3121,16 @@ class App:
                 if nodes:
                     self.atlas_had[rid] = nodes
 
+    def _give_atlas_words(self):
+        return {
+            # забег -> забег героя, чей атлас продолжает его герой (та же лига), или '' — атлас новый
+            'from': dict(sorted(self.atlas_links.items())),
+            # забег -> узлы атласа, которые игрок отметил взятыми до лога
+            'had': {rid: nodes for rid, nodes in sorted(self.atlas_had.items()) if nodes},
+        }
+
     def save_atlas_words(self):
-        try:
-            self.runs_dir.mkdir(parents=True, exist_ok=True)
-            data = {
-                # забег -> забег героя, чей атлас продолжает его герой (та же лига), или '' — атлас новый
-                'from': dict(sorted(self.atlas_links.items())),
-                # забег -> узлы атласа, которые игрок отметил взятыми до лога
-                'had': {rid: nodes for rid, nodes in sorted(self.atlas_had.items()) if nodes},
-            }
-            tmp = self._atlas_words_path().with_suffix('.tmp')
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
-            os.replace(tmp, self._atlas_words_path())
-            return True
-        except OSError as e:
-            i18n.say(tr('Не удалось записать слово об атласе: %s') % e, flush=True)
-            return False
+        return self._keep(self._atlas_words_path(), tr('Не удалось записать слово об атласе: %s'))
 
     def _atlas_state(self):
         """Атлас героя, которым играют сейчас, и атласы, из которых он может выбирать.
@@ -3171,7 +3341,8 @@ class App:
                            # играют, — из его файла (review_run). Так же время героя считает «Разбор».
                            'spent': core.clean_time(run.events, run.started, died[0]['ts'] if died else last,
                                                     (self.review_run(run.id) or run).hold)})
-                self._sums[run.id] = got
+                if self._run_times.get(run.id, (0,))[0] is not None:       # None — файл героя занят: паузы спросим ещё раз
+                    self._sums[run.id] = got
             row = dict(got[1], current=run is self.run)
             if row['current'] and not row['died']:
                 # текущий забег ещё идёт: его время — на сейчас
@@ -3202,7 +3373,7 @@ class App:
     def review_run(self, rid):
         """Забег героя rid для разбора (None — такого нет): события — из лога, как у всей программы; нажатия «Шаг
         пройден» и паузы героя, которым сейчас не играют, — из его файла (в памяти они только у текущего). Файла нет
-        (герой играл, когда программа не работала) — нажатий и пауз у него нет."""
+        (герой играл, когда программа не работала) — нажатий и пауз у него нет. Файл занят — берётся его копия, а в следующий раз он читается снова."""
         run = self.runs.get(rid)
         if run is None or run is self.run:
             return run
@@ -3216,13 +3387,11 @@ class App:
             def timed(x):
                 return isinstance(x, dict) and isinstance(x.get('ts'), (int, float)) and not isinstance(x.get('ts'), bool)
             moves, hold = run.moves, run.hold
-            try:
-                saved = json.loads(path.read_text(encoding='utf-8'))
-                moves = [m for m in saved.get('moves') or [] if timed(m) and 'step' in m]
-                hold = [h for h in saved.get('hold') or [] if timed(h) and isinstance(h.get('on'), bool)]
-            except (OSError, ValueError, AttributeError):
-                pass
-            hit = self._run_times[rid] = (mtime, (moves, hold))
+            saved, sure = keepfile.peek(path, dict)
+            if saved is not None:
+                moves, hold = ([x for x in saved.get(key) if timed(x)] if isinstance(saved.get(key), list) else [] for key in ('moves', 'hold'))
+                moves, hold = [m for m in moves if 'step' in m], [h for h in hold if isinstance(h.get('on'), bool)]
+            hit = self._run_times[rid] = (mtime if sure else None, (moves, hold))
         copy = core.Run(run.id, run.started)
         copy.events, (copy.moves, copy.hold) = run.events, hit[1]
         return copy
@@ -3245,7 +3414,7 @@ class App:
             return hit[1]
         now = time.time() if live else end
         v = core.derive(book.plan, run, now or 0, own_level=self.own_level, zone_levels=self.zone_levels,
-                        hand_rules=hands.Rules(self.catalog, book.plan.get('hands')))
+                        hand_rules=self.hand_rules(run, book.plan))
         data = review.page(review.split(book.plan, run, v['posLog'], now if live else None, part), self.variants)
         hero = v['hero']
         cls, asc = self.hero_words(hero)
@@ -3830,6 +3999,7 @@ class App:
         return {'overlay': dict(self.overlay),
                 'game': {'dir': str(self.game_dir or ''), 'found': bool(self.log_path), 'pick': bool(self.picker)},
                 'about': {'name': about.NAME, 'author': about.AUTHOR, 'year': about.YEAR},     # первая строка окна
+                'journal': bool(self.journal),      # последняя строка: папку журнала программы можно открыть
                 # «Проверять обновления»: строка есть только у окна программы (can) — сервер из исходников не спрашивает
                 'update': self.updater.setting() if self.updater else {'can': False}}
 
@@ -4075,7 +4245,8 @@ class App:
                                          (self.plan.get('tree') or {}).get('attr'), self.run.picks,
                                          blind, lang=lang, cls=self.hero_seen().get('class'),
                                          # узлы дерева с надетых предметов (зачарование амулета) — в атрибуты героя
-                                         extra=[a['node'] for a in (v.get('tree') or {}).get('anoint') or [] if a.get('node')])
+                                         extra=[a['node'] for a in (v.get('tree') or {}).get('anoint') or [] if a.get('node')],
+                                         boosts=hands.boosts(cat, self.tree_values(), self.hero_nodes(v, self.run.events)))
             v['heroAttrs'] = wearcheck.hero_view(state)
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             i18n.say(tr('Атрибуты героя не посчитаны: %s') % e, flush=True)
@@ -4235,9 +4406,7 @@ class App:
                 if ln.get('cls') == 'kind':
                     for k in ('want', 'now', 'new'):
                         ln[k + 'Name'] = buildplan.kind_short(cat, ln.get(k), lang)
-            if st.get('share'):
-                # доля бонусов второй руки (фокус при посохе): строка окна называет узел, который её даёт
-                st['share']['name'] = self.hand_names(self.hand_nodes()).get(st['share']['id']) or st['share']['id']
+            self._share_words(st)
             row['st'] = st
             row['verdict'] = st['verdict'] if known else 'better'
             row['up'], row['down'] = st['up'], st['down']
@@ -4813,6 +4982,7 @@ class App:
                 for ln in st['lines']:
                     pct = ln.get('pctNew') or 0
                     ln['only'] = {'v': pct if pct else ln.get('new') or 0, 'unit': '%' if pct else ln.get('unit') or ''}
+            self._share_words(st)
             row['st'] = st
             row['verdict'] = st['verdict']
             if later or not known:
@@ -4973,6 +5143,9 @@ class App:
         shown = {ln.get('id') for ln in st.get('lines') or () if ln.get('id')}
         same = set(st.get('same') or ())
         shown |= weapondmg.parts_shown(cat, shown | same)
+        # строки, что усиливают бонусы другого надетого предмета и уже в счёте (herostats.shares_told: lines)
+        sh = st.get('share') or {}
+        shares = {gid for x in [sh] + (sh.get('also') or []) for gid in x.get('lines') or ()}
 
         def parts(it):
             p = itemstats.passport(cat, it)
@@ -4982,7 +5155,10 @@ class App:
             got = {(sid, ''): v for sid, v in (b.get('stats') or {}).items() if v}
             above = set(b.get('above') or ())
             loose = [ln for ln in p.get('otherLines') or () if ln.get('src') != 'rune']
-            told = set()
+            # «25% усиление бонусов, полученных от левого надетого кольца», а кольца нет: герою строка сейчас не даёт ничего
+            idle = [x for x in p.get('boosts') or () if x['gid'] not in shares]
+            loose += [{'shape': x['gid'], 'text': x['text'], 'values': [x['v']]} for x in idle]
+            told = {x['gid'] for x in idle}
             # строка, которую план держит в списке ею самой («80% увеличение брони от надетого нательного доспеха»), — уже в строках о
             # герое: статом, который она ему даёт, «не в счёт» её не зовут
             own = {sid for sid in shown if (table.get(sid) or {}).get('own')}
@@ -4994,11 +5170,12 @@ class App:
                     continue
                 if x['stat'] not in shown and x.get('text') in counted:
                     continue
-                if x['layer'] in ('byItem', 'fromMore'):
-                    # «здоровье в размере 35% от щита нательного доспеха», «на 20% больше брони от него»: число строки — не число
-                    # стата; нет строки стата о герое — строка предмета словами игры
-                    gid = x.get('gid') or x['cls']
-                    if x['stat'] not in shown and gid not in told:
+                if x['layer'] in ('byItem', 'fromMore', 'gain', 'idle', 'spent'):
+                    # «здоровье в размере 35% от щита нательного доспеха», «на 20% больше брони от него», «5% от максимума здоровья
+                    # в виде … барьера» (gain: строка — о стате, что её получает): число строки — не число стата; нет строки
+                    # стата о герое — строка предмета словами игры
+                    gid = x.get('gid') or x['cls'] or x['text']
+                    if (x['cls'] if x['layer'] == 'gain' else x['stat']) not in shown and gid not in told:
                         told.add(gid)
                         loose.append({'shape': gid, 'text': x['text'], 'values': [x['v']]})
                     continue
@@ -5475,6 +5652,7 @@ class App:
             if st is None:
                 row['verdict'] = 'unknown'
                 continue
+            self._share_words(st)
             row['st'] = st
             row['verdict'] = st['verdict'] if entry else ('better' if st.get('up') else 'same')
             row['up'], row['down'] = st['up'], st['down']
@@ -5622,7 +5800,7 @@ class App:
     def _boss_view(self, v, lang):
         """Насколько боссы опасны герою (bossdanger.py): блок «Боссы» карточки шага, список поверх игры, окно сравнения.
 
-        v['bz'] = {hero — {life, es, pool} или None (модели героя нет), goals — {id цели-босса: бой}, zone — [бой босса
+        v['bz'] = {hero — {life, es, ward, pool} или None (модели героя нет), goals — {id цели-босса: бой}, zone — [бой босса
         зоны, где герой, которого нет среди боссов шага; zone — код зоны этого боя; на карте эндгейма у боя goal: True —
         там босс всегда цель],
         tiers — {id шага карт: «Боссы карт T<N>»: {tier, level, sig —
@@ -5659,7 +5837,7 @@ class App:
         def fight(slugs, level, zone=None):
             return self._bz_fight(data, hero, li, slugs, level, zone)
 
-        out = {'hero': {'life': hero['life'], 'es': hero['es'], 'pool': hero['pool']} if hero else None,
+        out = {'hero': {k: hero[k] for k in ('life', 'es', 'ward', 'pool')} if hero else None,
                'goals': {}, 'zone': [], 'tiers': {}, 'game': data.game,
                # значок узла атласа «мощный босс карты»: числа блока — для обычного узла, насколько сильнее — данных нет
                'powerful': i18n.Raw(data.powerful[li]) if data.powerful else None}
@@ -5713,9 +5891,9 @@ class App:
         reached = start is not None and pos is not None and pos >= start
         stages = [(i, s) for i, s in enumerate(steps) if core.is_int(s.get('level'))] if reached else []
         map_levels = sorted(tiers.values()) or list(range(65, 81))
-        here_lv = level if code and str(code).startswith('Map') and not cur.get('town') else None
-        maps_seen = [e['level'] for e in self.run.events
-                     if e.get('type') == 'zone' and str(e.get('code') or '').startswith('Map') and e.get('level')]
+        on_map = lambda c: core.is_endgame(c) and not core.is_town(c)      # noqa: E731
+        here_lv = level if on_map(code) else None
+        maps_seen = [e['level'] for e in self.run.events if e.get('type') == 'zone' and on_map(e.get('code')) and e.get('level')]
         for j, (i, s) in enumerate(stages):
             lo = s['level']
             hi = stages[j + 1][1]['level'] - 1 if j + 1 < len(stages) else 10 ** 6
@@ -6337,7 +6515,7 @@ class App:
         уровне зоны камня нет; None — по числам героя (или свойства камня скрыты). bz — боссы карт тира с камнем: {sig,
         tier, level, lv, c — сколько боссов какого вида ({one, may, safe}), m, c0 — без камня, used — свойства камня,
         учтённые в ударах (семейства по порядку камня),
-        hero — {life, es, pool}}; карты для поиска и удары их боссов страница берёт отдельно (way_json,
+        hero — {life, es, ward, pool}}; карты для поиска и удары их боссов страница берёт отдельно (way_json,
         по sig) — их много, а окно живёт секунды. Состояние без боссов (bosses False — «Крафт», «Надеть») окна не рисует:
         там очки по таблице."""
         stone = self.way
@@ -6361,7 +6539,7 @@ class App:
             used = list(dict.fromkeys(m['fam'] for m in stone['mods'] if m.get('fam') in waystone.HIT))
             w['bz'] = {'sig': sig, 'tier': stone['tier'], 'level': stone['area'], 'lv': got['lv'], 'c': got['c'],
                        'm': got['m'], 'c0': got['c0'], 'used': used, 'chaos': got['chaos'],
-                       'hero': {'life': hero['life'], 'es': hero['es'], 'pool': hero['pool']}}
+                       'hero': {k: hero[k] for k in ('life', 'es', 'ward', 'pool')}}
         return w
 
     def _way_tier(self, data, hero, stone, lang):
@@ -7109,6 +7287,7 @@ class App:
         # спрашивает (сервер из исходников)
         v['update'] = self.updater.brief() if self.updater else None
         v['planError'] = self.plan_error
+        v['kept'] = self.kept_rows()
         v['planProblems'] = self.plan_problems
         v['wayProblems'] = self.know_problems     # база знаний о путевых камнях разошлась с данными игры
         v['runs'] = self.run_list()
@@ -7205,11 +7384,12 @@ class App:
         к нему добавлены названия узлов на этом языке (here: id узла -> название; данные игры, names-<язык>) — и
         по-русски тоже: в файле названия английские; по-английски — файл как есть. Собранное помнится, пока не
         изменился файл."""
+        seen = path.stat().st_mtime         # до чтения: сменят файл сразу после него — следующий запрос соберёт новый
         body = path.read_bytes()
         nodes = ((gamedata.names_pack(self.catalog, lang) or {}).get('nodes') or {}) if lang != 'en' else {}
         if not nodes:
             return body
-        key = (str(path), lang, len(body), path.stat().st_mtime)
+        key = (str(path), lang, len(body), seen)
         hit = self._geo_lang.get(key)
         if hit is None:
             geo = json.loads(body.decode('utf-8'))
@@ -7426,9 +7606,39 @@ class App:
                 self._loop_fault, self.loop_error = text, faults.why(e, None)
                 self._bump()
 
+    def again(self):
+        """Файлы, которые держала другая программа, — ещё раз. Файлы со словами игрока (keepfile) читаются без общего замка: ввод игрока их не ждёт.
+        Планы — с ним, как всегда: их строки в списке (library) короткие."""
+        def plans(lock):
+            with lock:
+                self._input_gate()      # ввод ждёт замок — сначала его применят
+                if any(mark is None for mark, _ in self._lib.values()):
+                    self.library()
+                back, self._lib_back = self._lib_back, False
+                return back
+
+        def lost(lock):
+            with lock:
+                self.note_lost()        # сразу: испорченный файл уже отставлен, и следующий запуск о нём не узнает
+                # сказанное не записалось никуда — или наконец записалось: строка об этом на «Игре» (kept_rows) сама
+                was, self._kept_stuck = self._kept_stuck, self._kept_failed() is not None
+                return was != self._kept_stuck
+        fault = None
+        for name, turn in [('plans', plans), *((kept.path.name, kept.again) for kept in list(self.kept.values())), ('lost', lost)]:
+            try:
+                if turn(self.cond):
+                    with self.cond:
+                        self._bump()
+            except Exception as e:  # noqa: BLE001 — из-за одного файла цикл не останавливается
+                fault = 'busy files, %s: %s: %s (%s)' % (name, type(e).__name__, e, faults.place(e))
+        if fault and fault != self._kept_fault:
+            i18n.say(fault, flush=True)
+        self._kept_fault = fault
+
     def loop(self):
         while True:
             time.sleep(0.5)
+            self.again()
             self.tick()
 
 
@@ -7474,7 +7684,11 @@ def no_constant(name):
 
 class PageServer(ThreadingHTTPServer):
     """Сервер страниц. Соединения, которых он ещё не принял, ждут в длинной очереди: в обычной места на пять, шестое Windows
-    отклоняет, и страница «не открывалась» (net::ERR_CONNECTION_REFUSED). При запуске окна открывают страницы все разом."""
+    отклоняет, и страница «не открывалась» (net::ERR_CONNECTION_REFUSED). При запуске окна открывают страницы все разом.
+
+    Занятый порт — отказ, и prepare говорит о нём словами: с обычным allow_reuse_address Windows пустила бы на него и второй
+    сервер, а отвечал бы первый."""
+    allow_reuse_address = False
     request_queue_size = 128
 
 
@@ -7927,6 +8141,7 @@ def make_handler(app, port):
                 ok = app.open_filter(req.get('id')) if req.get('page') == 'filter' else \
                     app.open_site() if req.get('page') == 'site' else \
                     app.open_boss(req.get('key'), lang) if req.get('page') == 'boss' else \
+                    app.open_journal() if req.get('page') == 'journal' else \
                     app.open_author(req.get('uid')) if req.get('page') == 'author' else False
                 return self._send(200 if ok else 400, json.dumps({'ok': bool(ok)}), 'application/json')
             if path == '/api/named':
@@ -8010,6 +8225,9 @@ def make_handler(app, port):
                 elif isinstance(req.get('wear'), dict):
                     # скопированная вещь: «надеть», выбрать ей слот, убрать со страницы или забыть надетую («Снять»)
                     ok = app.wear(req['wear'])
+                elif isinstance(req.get('lost'), str):
+                    # строка о пропавшем вместе с испорченным файлом прочитана — «Убрать»
+                    ok = app.close_lost(req['lost'])
                 elif 'moveTo' in req:
                     ok = app.move_to(str(req['moveTo']))
                 elif any(c[0] in req for c in OVERLAY_CHOICES.values()):
@@ -8083,13 +8301,13 @@ def prepare(argv=None):
         # при первом запуске — своей папкой, с теми же маршрутом и билдом.
         plans_dir = Path(args.plans)
         old = plans_dir.parent / 'plan.json'
-        if not planlib.scan(plans_dir) and old.is_file():
+        if not planlib.scan(plans_dir, busy=True) and old.is_file():
             try:
                 pid = planlib.adopt(old, plans_dir)
                 i18n.say(tr('План переехал в библиотеку планов: %s') % (plans_dir / pid), flush=True)
             except (OSError, ValueError) as e:
                 i18n.say(tr('План не перенесён в библиотеку: %s') % e, flush=True)
-        lib = planlib.scan(plans_dir)
+        lib = planlib.scan(plans_dir, busy=True)
         plan_path = lib[0]['path'] if lib else plans_dir / 'plan' / planlib.MANIFEST
     # Где игра (gamepaths.py). Лог назван параметром (проверки, пробный сервер) — читается он, и за запущенной игрой
     # программа не следит; иначе — запущенная игра, запомненная папка, Steam, клиент с сайта.
@@ -8122,6 +8340,7 @@ def prepare(argv=None):
         app.poll_log(initial=True)
         app.use_plan(app.plan_of(app.run.id))       # план героя, которым играют сейчас
         app.attach_run()
+        app.load_lost()
         # Версия, которая загружена сейчас, тоже попадает в архив.
         loads = [e for e in app.run.events if e['type'] == 'filter' and e.get('ok', True) and e.get('hash')]
         if loads:
@@ -8324,6 +8543,7 @@ def f2_press(app, copier, clock=time.monotonic):
 
 def serve(app, httpd, url, args):
     """Буфер обмена, клавиша «Надеть», цикл чтения лога — и ответы страницам, пока программу не закроют."""
+    keepfile.copies.apart = True        # копии слов игрока — своим потоком: нажатие диска не ждёт
     # сторож отзывчивости (lagwatch.py): остановки интерпретатора, долгие сборки мусора, раз в 10 минут — здоровье
     app.lagwatch = lagwatch.Watchdog(say=lambda text: i18n.say(text, flush=True)).start()
     # Вещь, скопированная в игре (Ctrl+Alt+C): буфер читается только при активном окне игры — программе
@@ -8412,6 +8632,7 @@ def main(argv=None):
         serve(*ready)
     except KeyboardInterrupt:
         pass
+    keepfile.copies.flush(2)            # копии слов игрока пишет свой поток, а он кончится вместе с программой
     return 0
 
 

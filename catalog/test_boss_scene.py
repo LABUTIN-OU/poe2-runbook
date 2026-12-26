@@ -8,7 +8,8 @@
 До 25.12.2026 их ударов не было ни на сайте, ни в программе — у Душекорня (Rootgrasp) это взрыв «Гремучего растения (Volatile
 Orchard)», который до защит героя сильнее всех прочих его ударов. Связь, удары и записи боёв названы в ручном слое
 (manual.json, scene). Проверяется: чьей силой бьёт помощник, что прежние удары босса от него не меняются, откуда перезарядка и
-красная вспышка, как удар зовётся, и что запись, которой таблицы игры не верны, удара не даёт и названа.
+красная вспышка, как удар зовётся, и что запись, которой таблицы игры не верны, удара не даёт и названа. Числа всех карточек — в
+KNOWN: появилась, пропала или изменилась одна — тест называет её.
 Правила — work/site/tools/bosses/RULES.md, «Помощники, которых ставит сцена боя».
 
 Запуск: python -X utf8 -m unittest catalog.test_boss_scene"""
@@ -28,6 +29,64 @@ import test_boss_strength as power  # noqa: E402  (чары: spell)
 ROOT, SRC, VERSION, calc, marks, there = base.ROOT, base.SRC, base.VERSION, base.calc, base.marks, base.there
 attack, launch, attacks, spell, BOSS = base.attack, base.launch, base.attacks, power.spell, base.BOSS
 TREE = 'Metadata/Monsters/Test/Tree'
+# Все карточки помощников сцены на 1.0.1.2.2: страница, удар, перезарядка на странице (0 — нет), урон на нижнем уровне страницы —
+# верх каждого типа; «/с» — урон в секунду, после «+» — что стоит рядом в той же карточке. Сверено с записями боёв 25.12.2026
+KNOWN = '''
+anundr | tail-slam | 12 | physical 563 + chaos 282 physical 282
+anundr | tail-sweep | 0 | chaos 217 physical 217 + physical 433
+armando | stage-blood-projectiles | 20 | physical 58
+asinia | husband-apparition | 0 | physical 116 + fire 24 physical 22
+beast | blood-volatile | 28 | physical 492/с + physical 68
+beast | huge-tentacle-slam | 0 | physical 1235
+beast | tentacle-strike | 0 | physical 617
+brambleghast | tree-volatile | 32.5 | chaos 66
+connal | mourning-wife | 20 | cold 328 physical 421
+devourer | tail-slam | 12 | physical 30 + chaos 15 physical 15
+devourer | tail-sweep | 0 | physical 23 + chaos 12 physical 12
+diamora | drowning-orb | 0 | cold 141
+diamora-song-of-death | drowning-orb | 0 | cold 255
+draven | wife-apparition | 0 | physical 150
+elzarah-the-cobra-lord | sand-arm | 0 | physical 96
+fungus-behemoth | mushroom-explosion | 0 | physical 210 + chaos 130/с
+fungus-behemoth | vine-slam | 0 | physical 433
+gorian | tail-slam | 12 | physical 563 + chaos 282 physical 282
+gorian | tail-sweep | 0 | chaos 217 physical 217 + physical 433
+hadi-of-the-flaming-river | statue-falling-ice | 0 | cold 741
+hadi-of-the-flaming-river | statue-ice-barrage | 0 | cold 741
+ihemod | sand-arm | 0 | physical 446
+it-that-was-esh | breach-volatile-orb | без числа
+lachlann-of-endless-lament | mourning-wife | 20 | cold 24 physical 33
+noxious-behemoth | mushroom-volatile | 0 | chaos 181
+odyg | flamewall-burning-ground | 22.5 | fire 251/с
+olroth | relic-beam-cage | 0 | cold 1204
+olroth | relic-ice-projectiles | 0 | cold 3503 + cold 2554/с
+olroth | relic-sweeping-beam | 0 | cold 2627 + cold 3649/с
+olroth-origin-of-the-fall | relic-beam-cage | 0 | cold 226
+olroth-origin-of-the-fall | relic-ice-projectiles | 0 | cold 657 + cold 479/с
+olroth-origin-of-the-fall | relic-sweeping-beam | 0 | cold 492 + cold 684/с
+phanos | fire-circle | 7 | fire 303/с
+phanos | fire-orb-projectiles | 18 | fire 308
+phanos | rolling-fireball | 7 | fire 103 physical 88 + fire 43/с
+precursor-refiner | turret-beams | 8 | lightning 462
+precursor-refiner | turret-bolt-barrage | 0 | lightning 308
+precursor-refiner | turret-explosive-shot | 8 | lightning 256
+rafiq-of-the-frozen-spring | statue-burning-ground | 0 | fire 129/с
+raynor | flamewall-burning-ground | 22.5 | fire 356/с
+remius | fire-circle | 7 | fire 404/с
+remius | fire-orb-projectiles | 18 | fire 410
+remius | rolling-fireball | 7 | fire 138 physical 118 + fire 57/с
+rootgrasp | tree-volatile | 32.5 | chaos 1088
+rotten-druid | mushroom-explosion | 0 | physical 15 + chaos 10/с
+rotten-druid | vine-slam | 0 | physical 31
+saphira | husband-apparition | 0 | physical 1396 + fire 308 physical 263
+serath | sand-arm | 0 | physical 446
+syvora | drowning-orb | 0 | cold 255
+tycho | wife-apparition | 0 | physical 1754
+valentino | stage-blood-projectiles | 20 | physical 70
+xesht | esh-lightning-nova | 10 | lightning 4042
+xesht | portal-hand-slam | 0 | physical 1362
+xesht | tul-projectile-fan | 10 | cold 1819
+'''
 
 
 def scene(*hits, who=TREE, ids=(BOSS,), **more):
@@ -124,6 +183,50 @@ class HitTest(unittest.TestCase):
         self.assertEqual([p['types'] for p in orb['levels']['10']['more']], [{'physical': [400, 400]}])
         self.assertEqual(count['unplaced'], [])
 
+    def test_one_skill_of_two_helpers(self):
+        """Одно умение у двух помощников (дети Лакланна): карточка одна, а про красную вспышку спрошено тело каждого."""
+        def whip(red, first, second):
+            T = Bodies({BOSS: (200, 0, self.OWN), **{who: (50, 0, [attack('GATreeWhip')]) for who in (TREE, 'Child')}}, {})
+            T.mark, T.no_red = (lambda mid, _sid: mid == red), (lambda mid: mid != red)
+            manual = scene(('Whip', ['GATreeWhip']), who=first)
+            manual['scene'] += scene(('Whip', ['GATreeWhip']), who=second)['scene']
+            got = {a['key']: a for a in calc.attacks_of(T, {'ids': [BOSS], 'levels': {'list': [10]}}, manual)[0]}
+            self.assertEqual(sorted(got), ['slam', 'whip'])
+            return got['whip']['def']
+        for pair in ((TREE, 'Child'), ('Child', TREE)):
+            self.assertEqual([whip(red, *pair) for red in (None, TREE, 'Child')], [[1, 1, 0], [0, 0, 0], [0, 0, 0]])
+
+    def test_the_record_names_the_cooldown(self):
+        """Перезарядку называет запись (cd), когда из приёмов её не взять: 0 — на странице её нет (призрак жены Дрейвена: перезарядка его
+        удара — не то, как часто он приходит), число — своего умения помощника. Другие удары того же помощника — как были."""
+        kit = {TREE: [attack('GATreeWhip', cd=3), attack('GATreeRoot', cd=5)]}
+        for cd in (0, 8):
+            for start in ([], ['GTGolemTrees']):
+                hit = {'name': 'Whip', 'pieces': ['GATreeWhip'], 'launch': start, 'cd': cd}
+                got = attacks(self.OWN, {}, kit, scene(hit, ('Root', ['GATreeRoot'])))[0]
+                self.assertEqual([got[k]['cd'] for k in ('whip', 'root', 'slam')], [cd, 5, 4])
+
+    def test_a_doubt_of_the_helper(self):
+        """Стат урона из файла тела помощника, которого формулы не знают: удар этого помощника — без числа, в «Других приёмах», и
+        сомнение названо. Удары другого помощника и самого босса — с числами."""
+        T = base.Game({BOSS: (200, 0, self.OWN), TREE: (50, 0, [attack('GATreeWhip')]), 'Light': (50, 0, [attack('GAOrbLight')])}, {},
+                      bodies={TREE: {'monster_rarity_damage_+%_final': -70}})
+        manual = scene(('Whip', ['GATreeWhip']))
+        manual['scene'] += scene(('Orb', ['GAOrbLight']), who='Light')['scene']
+        row = {'ids': [BOSS], 'levels': {'list': [10, 20]}}
+        shown, _hand, held, _count = calc.attacks_of(T, row, manual)
+        self.assertEqual(([a['key'] for a in shown], [a['key'] for a in held]), (['slam', 'orb'], ['whip']))
+        out = calc.held(held[0], row)
+        self.assertEqual((out['held'], out['doubt'], out['monster']), (True, ['monster_rarity_damage_+%_final'], BOSS))
+
+    def test_each_body_raises_its_own_hits(self):
+        """Увеличение урона из файла тела — у того, чьё это тело: босса — к его ударам, помощника сцены — к ударам помощника."""
+        kit = {TREE: [attack('GATreeWhip')]}, scene(('Whip', ['GATreeWhip']))
+        for bodies, want in (({}, (2000, 500)), ({BOSS: {calc.INCREASED: 35}}, (2700, 500)), ({TREE: {calc.INCREASED: 40}}, (2000, 700))):
+            got = attacks([attack('GAGolemSlam')], {}, *kit, bodies=bodies)[0]
+            self.assertEqual(tuple(sum(v[0] for v in got[k]['levels']['10']['types'].values()) for k in ('slam', 'whip')),
+                             (want[0] * .8, want[1]), bodies)
+
     def test_the_name_is_taken(self):
         """Имя удара босса или его же умение в записи — стоп с именем: карточка молча не сливается с чужой."""
         for hit, kit in ((('Slam', ['GATreeWhip']), [attack('GATreeWhip')]), (('Whip', ['GAGolemSlam']), [attack('GAGolemSlam')])):
@@ -165,9 +268,12 @@ class HitTest(unittest.TestCase):
 class PageCheckTest(unittest.TestCase):
     """check.py: удар помощника сцены — на странице каждого босса записи."""
 
-    def said(self, *cards, ids=(BOSS,)):
-        """Что скажет проверка о боссе BOSS с этими карточками, если запись говорит об ударе «Whip» у боссов ids."""
+    def said(self, *cards, ids=(BOSS,), second=None):
+        """Что скажет проверка о боссе BOSS с этими карточками, если запись говорит об ударе «Whip» у боссов ids; second — карточки
+        второй страницы того же монстра."""
         out, sec = [], SimpleNamespace(bosses={'golem': {'ids': [BOSS], 'attacks': list(cards), 'others': []}})
+        if second is not None:
+            sec.bosses['golem-map'] = {'ids': [BOSS], 'attacks': [], 'others': list(second)}
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / 'work' / 'site' / 'src' / 'bosses'
             folder.mkdir(parents=True)
@@ -182,6 +288,15 @@ class PageCheckTest(unittest.TestCase):
             self.assertRegex(' '.join(self.said(*cards)), 'golem: the hit Whip')
         self.assertRegex(' '.join(self.said(whip, ids=[BOSS, 'Other'])), '^Other: the hit Whip')     # босса записи в разделе нет
 
+    def test_two_pages_of_one_monster(self):
+        """Один монстр — и на вершине, и на картах (Олрот, Диамора): страниц две, и удар нужен на каждой, с числом или без."""
+        whip = {'name': 'Whip', 'pieces': ['GATreeWhip']}
+        self.assertEqual(self.said(whip, second=[whip]), [])
+        for first, second, slug in (([whip], [], 'golem-map'), ([], [whip], 'golem')):
+            got = self.said(*first, second=second)
+            self.assertEqual(len(got), 1)
+            self.assertRegex(got[0], '^%s: the hit Whip' % slug)
+
 
 @there
 class SavedTest(unittest.TestCase):
@@ -192,20 +307,25 @@ class SavedTest(unittest.TestCase):
         cls.manual = base.read(SRC / 'manual.json')
         cls.saved = base.read(SRC / ('calc-%s.json' % VERSION))
         cls.bosses = cls.saved['bosses']
-        cls.of = {mid: slug for slug, b in cls.bosses.items() for mid in b['ids']}
+        cls.of = {}
+        for slug, b in cls.bosses.items():
+            for mid in b['ids']:
+                cls.of.setdefault(mid, []).append(slug)         # один монстр — и на вершине, и на картах: страниц две
 
     def test_every_record_is_proven(self):
-        """У каждого помощника названо, чем доказано, что он из этого боя, и на каких записях его видно; удар — на странице
-        каждого босса записи."""
+        """У каждого помощника названо, чем доказано, что он из этого боя, и на каких записях игры 1.0 его видно; удар — на каждой
+        странице каждого босса записи. Помощник записан один раз."""
         self.assertTrue(self.manual['scene'])
+        self.assertEqual(len({x['who'] for x in self.manual['scene']}), len(self.manual['scene']))
         for x in self.manual['scene']:
-            self.assertTrue(x['why'].strip() and x['seen'].strip() and x['hits'], x['who'])
-            for mid in x['ids']:
-                cards = {a['name']: a for a in base.cards(self.bosses[self.of[mid]]) if a.get('pieces')}
+            self.assertTrue(x['why'].strip() and x['hits'], x['who'])
+            self.assertRegex(x['seen'], r'версии 1\.0.*YouTube: [\w-]{11}[ )]')
+            for slug in [slug for mid in x['ids'] for slug in self.of[mid]]:
+                cards = {a['name']: a for a in base.cards(self.bosses[slug]) if a.get('pieces')}
                 for h in x['hits']:
                     self.assertTrue(set(h['pieces']) | set(h.get('launch') or ()) <= {p for a in cards.values() for p in a['pieces']},
-                                    (mid, h['name']))
-                    self.assertTrue(set(h['pieces']) <= set(cards[h['name']]['pieces']), (mid, h['name']))
+                                    (slug, h['name']))
+                    self.assertTrue(set(h['pieces']) <= set(cards[h['name']]['pieces']), (slug, h['name']))
 
     def test_the_name_from_the_client(self):
         """Удар, который зовётся именем помощника, назван на каждом языке сайта, и это имя, а не служебное слово клиента."""
@@ -229,6 +349,33 @@ class SavedTest(unittest.TestCase):
             self.assertEqual({t: round(hi) for t, (_lo, hi) in a['levels'][level]['types'].items()}, {'chaos': top}, slug)
             self.assertEqual((a['cd'], a['avoid'], a['gameNames']['ru']), (32.5, 'area', 'Гремучее растение'), slug)
             self.assertGreater(top, max(calc.total(x['levels'][level]['types']) for k, x in rows.items() if k != 'tree-volatile'))
+
+    @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
+    def test_the_light_of_the_frame(self):
+        """Рамка карточки босса в списке — цвета его собственной стихии. Лёд статуй арены не делает Хади из Пламенной реки
+        холодным, призрак жены не гасит огонь Дрейвена; шар, который Ядовитый исполин выращивает сам, — его хаос. Значки
+        «чем бьёт» — от всех ударов боя, и от помощников тоже."""
+        sec = pieces.pages.Section(ROOT, [{'code': 'ru', 'dir': 'ru/'}, {'code': 'en', 'dir': ''}])
+        for slug, light, icons in (('hadi-of-the-flaming-river', 'fire', ['physical', 'fire', 'cold']),
+                                   ('draven', 'fire', ['physical', 'fire']), ('noxious-behemoth', 'chaos', ['physical', 'chaos'])):
+            order, _top, _kinds, el = sec.blows(slug, sec.bosses[slug])
+            self.assertEqual((el, sorted(order)), (light, sorted(icons)), slug)
+
+    @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
+    def test_every_card(self):
+        """Все карточки помощников сцены, с числом и без, — ровно те, что в KNOWN."""
+        def side(e):
+            return ' '.join('%s %d%s' % (t, round(hi), '/с' if e['how'] == 'dot' else '') for t, (_lo, hi) in sorted(e['types'].items()))
+        got = []
+        for slug, b in self.bosses.items():
+            for a in b['attacks']:
+                if 'scene' in a:
+                    e = a['levels'][str(b['levels']['list'][0])]
+                    got.append(' | '.join((slug, a['key'], '%g' % a['cd'], ' + '.join(map(side, [e] + e.get('more', []))))))
+        helpers = {p for x in self.manual['scene'] for h in x['hits'] for p in h['pieces']}
+        got += ['%s | %s | без числа' % (slug, a['key']) for slug, b in self.bosses.items() for a in b['others']
+                if helpers & set(a.get('pieces') or ())]
+        self.assertEqual(sorted(got), sorted(KNOWN.strip().splitlines()))
 
 
 @there
@@ -282,6 +429,13 @@ class TablesTest(unittest.TestCase):
                     self.assertAlmostEqual(calc.total(e['types']) / best, 1, delta=0.01, msg='%s %s %s' % (slug, a['key'], lv))
                     seen += 1
         self.assertGreater(seen, 0)
+
+    def test_the_cooldown_of_a_record(self):
+        """Перезарядка, названная в записи, не выдумана: 0 (на странице её нет) или перезарядка своего умения этого помощника."""
+        for x in self.manual['scene']:
+            own = {calc.cooldown(s) for s in calc.Monster(self.T, x['who']).effects}
+            for h in x['hits']:
+                self.assertIn(h.get('cd') or 0, own | {0}, (x['who'], h['name']))
 
     def test_the_marks_know_the_helpers(self):
         """Тело каждого помощника — в таблице красных меток: без неё удар с красной вспышкой обещал бы блок."""

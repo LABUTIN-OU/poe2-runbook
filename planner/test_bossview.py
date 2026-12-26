@@ -100,7 +100,7 @@ class BossViewTest(unittest.TestCase):
         with app.cond:
             v = app.view()
         bz = v['bz']
-        self.assertEqual(bz['hero'], {'life': 956, 'es': 551, 'pool': 1507})
+        self.assertEqual(bz['hero'], {'life': 956, 'es': 551, 'ward': 0, 'pool': 1507})
         x = bz['goals']['boss-rudja']
         self.assertEqual((x['key'], x['name'], x['level'], x['sites']), ('rudja', 'Руджа, инженер ужаса', 18,
                                                                           [{'key': 'rudja', 'name': 'Руджа, инженер ужаса'}]))
@@ -448,7 +448,7 @@ class BossViewTest(unittest.TestCase):
                          (2, 66, {'one': 57, 'may': 25, 'safe': 3}, 85, {'one': 48, 'may': 30, 'safe': 7}, 'deadly'))
         self.assertEqual(bz['used'], ['MapMonsterDamageAsChaos', 'MapMonsterCritIncrease', 'MapMonstersElementalPenetration',
                                       'MapPlayerMaximumResists'])
-        self.assertEqual(bz['hero'], {'life': 956, 'es': 854, 'pool': 1810})
+        self.assertEqual(bz['hero'], {'life': 956, 'es': 854, 'ward': 0, 'pool': 1810})
         self.assertFalse({'biomes', 'groups'} & set(bz))                      # «Где безопаснее» — не в карточке камня
         # карты и удары: тот же счёт; у «Ручья» Тьерни «Удар по земле» — 118% с камнем, 92% без, «может убить» только
         # критом, физический и хаос камня; единица — словами сайта

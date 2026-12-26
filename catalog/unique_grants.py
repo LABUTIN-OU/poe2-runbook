@@ -17,12 +17,17 @@ SOURCE.txt; сборщик (build.add_unique_grants) дописывает уме
 базы, его уровень по уровню предмета}]}, cards: {английское имя: {base — база по карточке, art — рисунок}} — у всех
 карточек: по рисунку сборщик узнаёт уникальный, которого poe2db зовёт иначе, чем игра («Vow of Noama» — в игре «Vow of
 Naoma»), а базу берёт, когда её не знает таблица Exiled Exchange 2 (новые в версии игры), cells: {английское имя: ячейки
-оберегов — только числа (cells_of)}}. Порядок умений — как в карточке.
+оберегов — только числа (cells_of)}, rules: {английское имя: [строки карточки без чисел]} (rules_of)}. Порядок умений —
+как в карточке.
 
 Ячейки оберегов (работа «Флаконы и обереги», задание 2, дополнение 1): в таблицах игры свойств уникальных с ячейками нет
 связи «уникальный — его свойства», поэтому числа — тоже из карточек: «Has (1—3) Charm Slots» (неявное свойство каждого
 уникального пояса), «Has +2 Charm Slots» (свои ячейки предмета, «Цацконосец»), «+(1—3) Charm Slots» (ячейки героя,
-«Прагматизм»)."""
+«Прагматизм»).
+
+Строки без чисел — правила предмета: ключевой узел дерева («Giant's Blood» у «Древохватов») или что с ним можно и
+нельзя («You can wield Two-Handed Axes, Maces and Swords in one hand» у «Несущего дождь»). По ним сборщик узнаёт
+уникальные, которые меняют правило рук (build.add_unique_hands)."""
 import json
 import re
 import sys
@@ -68,10 +73,23 @@ def cells_of(card):
     return out
 
 
+def rules_of(card):
+    """Строки одной английской карточки без чисел — правила предмета, как их пишет карточка; строки умений — не здесь
+    (grants_of)."""
+    texts = [x[0] if isinstance(x, (list, tuple)) and x else x for x in card.get('implicit') or ()]
+    texts += list(card.get('lines') or ())
+    out = []
+    for text in texts:
+        line = ' '.join(text.split()) if isinstance(text, str) else ''
+        if line and not RE_GRANT.match(line) and not any(c.isdigit() for c in line) and line not in out:
+            out.append(line)
+    return out
+
+
 def digest(cards_file):
     """Выжимка из файла карточек раздела (poe2db.json: {read, address, langs: {en: [карточка]}})."""
     data = json.loads(Path(cards_file).read_text(encoding='utf-8'))
-    grants, cards, cells = {}, {}, {}
+    grants, cards, cells, rules = {}, {}, {}, {}
     for card in (data.get('langs') or {}).get('en') or ():
         if not card.get('name'):
             continue
@@ -82,8 +100,12 @@ def digest(cards_file):
         own = cells_of(card)
         if own:
             cells.setdefault(card['name'], own)
+        said = rules_of(card)
+        if said:
+            rules.setdefault(card['name'], said)
     return {'read': data.get('read'), 'address': data.get('address'), 'grants': {k: grants[k] for k in sorted(grants)},
-            'cards': {k: cards[k] for k in sorted(cards)}, 'cells': {k: cells[k] for k in sorted(cells)}}
+            'cards': {k: cards[k] for k in sorted(cards)}, 'cells': {k: cells[k] for k in sorted(cells)},
+            'rules': {k: rules[k] for k in sorted(rules)}}
 
 
 def main(argv=None):
@@ -93,8 +115,8 @@ def main(argv=None):
         return 2
     out = digest(argv[0])
     Path(argv[1]).write_text(json.dumps(out, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
-    print('уникальных с умениями: %d, умений: %d; с ячейками оберегов: %d' % (
-        len(out['grants']), sum(len(v) for v in out['grants'].values()), len(out['cells'])))
+    print('уникальных с умениями: %d, умений: %d; с ячейками оберегов: %d; со строками без чисел: %d' % (
+        len(out['grants']), sum(len(v) for v in out['grants'].values()), len(out['cells']), len(out['rules'])))
     return 0
 
 

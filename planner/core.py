@@ -18,6 +18,7 @@ import flaskplaces
 import gamedata
 import hands
 import i18n
+import itemstats
 import ladders
 import logtext
 import places
@@ -55,10 +56,7 @@ ASCENDANCY_NODE = 'Ascendancy'   # так начинаются id узлов в�
 # узел дерева героя так не начинается (графы игры 1.0.0.2: 281 узел атласа, 5613 узлов героя); на данных программы это
 # держит проверка test_treeplan.ForestTest.test_atlas_and_hero_nodes_are_told_apart.
 ATLAS_NODE = ('Atlas', 'White', 'Yellow', 'Red')
-RE_MARKUP = re.compile(r'\[(?:[^\]|]*\|)?([^\]]*)\]')
-# Город и убежище — по коду зоны. Зоны Делириума названы по городу акта, который в них снится (Delirium_Act1Town — Симулякр
-# обмана, Delirium_Act3Town — Затонувшая пирамида): в них бой
-RE_TOWN = re.compile(r'(?<!Delirium_Act\d)town|hideout', re.I)
+RE_TOWN = gamedata.RE_TOWN      # город и убежище — по коду зоны
 # Реплика в чате: «Имя: текст». Так же выглядит местный чат других игроков, поэтому событие выдаётся
 # только для реплик, которых ждёт план (поле heard у цели — коды строк таблицы игры), и хранит эти коды,
 # а не строку лога. Код по тексту и говорящему находит logtext.LogText на языке клиента.
@@ -130,7 +128,7 @@ def is_town(code):
 
 def is_endgame(code):
     """Зона после кампании: убежище, откуда ходят на карты, и сами карты. С них открыт атлас."""
-    return bool(re.match(r'^(G_Endgame|Map)', code or '', re.I))
+    return gamedata.is_endgame(code)
 
 
 def endgame_from(steps):
@@ -170,7 +168,7 @@ def act_of(code):
     """Название акта по коду зоны: G2_10_1 -> «Акт 2», P1_3 -> «Интерлюдия 1», G_Endgame_Town -> «Карты»."""
     if is_endgame(code):
         return tr('Карты')
-    m = re.match(r'^([GP])(\d+)_', code or '')
+    m = re.match(r'^([GP])(\d+)_', gamedata.CAMPAIGN_MAPS.get(code, code) or '')
     if not m:
         return tr('Прочее')
     return (tr('Акт %s') if m.group(1) == 'G' else tr('Интерлюдия %s')) % m.group(2)
@@ -188,7 +186,7 @@ def act_rank(code):
     (Sanctum_1_Foyer_1), узел механики, убежище."""
     if is_endgame(code):
         return RANK_MAPS
-    m = re.match(r'^([GP])(\d+)_', code or '')
+    m = re.match(r'^([GP])(\d+)_', gamedata.CAMPAIGN_MAPS.get(code, code) or '')
     if not m:
         return None
     return int(m.group(2)) if m.group(1) == 'G' else RANK_INTERLUDE
@@ -223,7 +221,7 @@ def step_acts(steps):
 
 def clean_markup(text):
     """«[Resistances|холоду]» -> «холоду», «[Spirit]» -> «Spirit»."""
-    return RE_MARKUP.sub(r'\1', text).strip()
+    return itemstats.unmark(text).strip()
 
 
 class LogParser:
@@ -2088,7 +2086,9 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     def point_name(t):
         return heard_zones.get(t.get('zone')) or t.get('name') or (zone_names or {}).get(t.get('zone')) or t.get('zone')
 
-    known_zones = set()
+    # «Убежище на берегу» (gamedata.CAMPAIGN_MAPS) — тупик из города: отвоевал и вернулся туда же. Маршрут при этом не позади (beyond),
+    # и шаг остаётся на странице, даже если план этой зоны не называет
+    known_zones = set(gamedata.CAMPAIGN_MAPS)
     for i in range(len(steps)):
         known_zones.update(zones_of(i))
     # Город шагом не бывает — кроме того, который план сам назвал шагом («Выход на карты» — убежище,
@@ -3648,15 +3648,17 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
 
     def free_now(s):
         """Вторая рука по плану свободна сейчас (places.free_hand): её период кончился на шаге, с которого основная рука
-        берёт то, с чем его не надеть, а следующий её период ещё не начался, — почему, словами правил рук; иначе None."""
+        берёт то, с чем его не надеть, а следующий её период ещё не начался, — почему, словами правил рук; иначе None. Рука, о
+        которой план молчит, бывает свободна и внутри периода (gaps) — до шага to: с него в неё снова есть что надеть."""
         wear = [p for p in s.get('wear') or () if isinstance(p, dict)]
         for k, p in enumerate(wear):
-            cut = p.get('cut') if isinstance(p.get('cut'), dict) else None
-            if p_now is None or not cut or cut.get('at') not in step_idx:
-                continue
             nxt = wear[k + 1].get('from') if k + 1 < len(wear) else None
-            if step_idx[cut['at']] <= p_now and (nxt not in step_idx or p_now < step_idx[nxt]):
-                return cut.get('why')
+            for cut in [*(p.get('gaps') or ()), p.get('cut')]:
+                if p_now is None or not isinstance(cut, dict) or cut.get('at') not in step_idx:
+                    continue
+                to = cut.get('to') or nxt
+                if step_idx[cut['at']] <= p_now and (to not in step_idx or p_now < step_idx[to]):
+                    return cut.get('why')
         return None
 
     def slot_row(s, future=None):
@@ -4290,7 +4292,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                                rule=zone_rule, been=been, kept=kept),
                       [(e['name'], e['level'], is_endgame(e['code'])) for e in run.events
                        if e.get('type') == 'zone' and e.get('level') and e.get('name') and not is_town(e['code'])
-                       and e['code'] not in own_level], exp=xp_exp, off=beyond,
+                       # отвоёванное убежище (gamedata.CAMPAIGN_MAPS) — уже без врагов: за опытом туда не вернуться
+                       and e['code'] not in own_level and e['code'] not in gamedata.CAMPAIGN_MAPS], exp=xp_exp, off=beyond,
                       maps=atlas_open, tiers=tiers, own=own_level),
         'pos': pos,
         # когда какой шаг становился текущим на странице: [время, номер шага] по порядку — для разбора времени героя

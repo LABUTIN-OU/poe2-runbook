@@ -460,6 +460,9 @@
     {
       "id": "caverns",
       "zone": "G4_3_2",
+      "also": [
+        "MapHideoutShoreline_Claimable"
+      ],
       "name": "Поющие пещеры"
     },
     {

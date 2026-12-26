@@ -91,6 +91,17 @@ class Handler(SimpleHTTPRequestHandler):
         return None
 
 
+class Server(ThreadingHTTPServer):
+    """The standard server lets Windows give it a port that is already served, and the first server goes on answering:
+    a check would read a foreign site and call it clean. Here a busy port is an error."""
+    allow_reuse_address = False
+    request_queue_size = 128            # several browsers at once; the default is 5
+
+
+try:
+    server = Server(('127.0.0.1', port), Handler)
+except OSError as e:
+    sys.exit('port %d is busy: %s' % (port, e))
+# said only when the port is ours: a check waits for this line
 print('site %s on http://127.0.0.1:%d/%s' % (root, port, ' (overlay %s)' % overlay if overlay else ''), flush=True)
-ThreadingHTTPServer.request_queue_size = 128        # several browsers at once; the default is 5
-ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()
+server.serve_forever()

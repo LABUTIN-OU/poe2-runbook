@@ -143,6 +143,13 @@ class SelfDrawTest(unittest.TestCase):
         draws = re.findall(r'(?m)^  function draw\(\) \{\n(.*)$', text)
         self.assertEqual([x.strip() for x in draws], ['if (HAND.busy(draw)) return;'] * 2)
 
+    def test_the_answer_of_the_check_leaves_the_typed_text(self):
+        """Ответ проверки приходит, когда уже печатают: вкладку с полем он не собирает заново (render), а ждёт, пока из поля уйдут
+        (calm). На «Умениях» так пропадало набранное, когда предмет дал плану новое умение (25.12.2026)."""
+        said = self.functions(page('admin.html'))['queueCheck']
+        self.assertIn("if (tab === 'gems') calm();", said)
+        self.assertNotIn('render(', said)
+
     def test_what_draws_past_the_hand_is_found(self):
         """Проверка видит то, что ищет: и прямую разметку, и рисующего через другого, и дело на несколько строк."""
         lines = '''function paint() { box.innerHTML = text(); }
@@ -505,7 +512,7 @@ class DropsTest(unittest.TestCase):
     # «Игра»: что страница сообщает программе -> кнопка, если второе нажатие этого не отменит
     MARKS = {'moveTo': 'move', 'wear.row': 'wear', 'wear.forget': 'forget', 'wear.drop': 'copydrop', 'socket.off': 'sock', 'socket.on': '',
              'wear.choose': '', 'hold': '', 'goal': '', 'set': '', 'gemLevel': '', 'gemSockets': '', 'off': '', 'pick': '', 'atlasFrom': '',
-             'atlasHad': ''}
+             'atlasHad': '', 'lost': 'lost'}
     # меню «Герои и планы»
     MENU = {'cxrun': 1, 'cxgone': 1, 'cxrm': 1, 'cxyes': 1, 'cxpick': 1, 'cxsame': 'replace', 'cxcat': 'get:', 'cxall': 0, 'cxno': 0, 'cxadd': 0,
             'cxnew': 0}
@@ -1605,7 +1612,9 @@ class PlayPages(Keys):
         self.calm()
 
     def calm(self):
-        """Дождаться: программа ответила на всё, и «Игра» показала её последнее состояние."""
+        """Дождаться: программа ответила на всё, и «Игра» показала её последнее состояние. Номер состояния спрашиваем после ответов:
+        до них он прежний, и страница, где он уже есть, казалась готовой — на занятой машине сбой раз в сто нажатий (26.12.2026)."""
+        self.until('!calls.length', 'программа не ответила')
         self.until('!calls.length && (ver >= %d || !window.timeApply) && !document.querySelector(".busy")' % self.app.version, 'программа не ответила')
 
     def again(self):

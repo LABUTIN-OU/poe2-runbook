@@ -163,7 +163,7 @@ class Core:
         # или считает от его числа на надетом предмете (слой byItem: щит шлема даёт уклонение — на предметах своих классов)
         self._fed, self._src, self._ids_on, self._reach_on, self._moves = {}, {}, {}, {}, {}
         self._turned = heromodel.turned(d.hero)
-        for sid, rows in heromodel.feeds(d.cat, d.hero, [(d.passport(it), it.get('cls_id')) for _k, it in d.items()]).items():
+        for sid, rows in heromodel.feeds(d.cat, d.hero, d.pairs()).items():
             self._fed[sid] = [(of, on) for of, on, _rule, _v in rows if of in d.table]
         # свойства игры, через которые строка даёт стат этапа (таблица статов), — на предмете любого класса
         self.reach = self.reach_on(None)
@@ -327,9 +327,9 @@ class Core:
                         continue
                     it = None if k == key else self.world[k] if k in self.world else (d.worn.get(k) or {}).get('item')
                     if it:
-                        pairs.append((d.passport(it) or herostats.EMPTY, it.get('cls_id')))
+                        pairs.append(d.pair(k, it))
                 if item is not None:
-                    pairs.append((d.passport(item) or herostats.EMPTY, item.get('cls_id')))
+                    pairs.append(d.pair(key, item))
                 self._tot[sign] = {sid: t.get('total') for sid, t in d.hero_totals(pairs).items()}
         return self._tot[sign]
 

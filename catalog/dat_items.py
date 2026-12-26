@@ -25,7 +25,7 @@ base_items.json — {BaseItemTypes.Id: запись}: все строки таб
   implicits        Mods.Id по BaseItemTypes.Implicit_Mods
   requirements     есть строка AttributeRequirements с этой базой — {level: BaseItemTypes.DropLevel, strength: ReqStr,
                    dexterity: ReqDex, intelligence: ReqInt}; нет строки — None (кольца, амулеты, пояса, валюта)
-  properties       armour, evasion, energy_shield — {min, max} = ArmourTypes.Armour / Evasion / EnergyShield (строка
+  properties       armour, evasion, energy_shield, ward — {min, max} = ArmourTypes.Armour / Evasion / EnergyShield / Ward (строка
                    ArmourTypes с этой базой; 0 — ключа нет); movement_speed — ArmourTypes.IncreasedMovementSpeed (0 — ключа
                    нет); block — ShieldTypes.Block (числом, как у repoe-fork)
   skills_granted   BaseItemTypes.Id камней, которые база даёт сама: ItemInherentSkills.SkillsGranted -> SkillGems.BaseItemType;
@@ -56,13 +56,16 @@ uniques.json — {номер строки UniqueStashLayout строкой: за
                    «Shield» — вид вкладки уникальных, а не класс предмета)
   visual_identity  {dds_file: ItemVisualIdentity.DDSFile} по UniqueStashLayout.ItemVisualIdentityKey
   is_alternate_art UniqueStashLayout.IsAlternateArt
+  base             BaseItemTypes.Id базы, на которой он стоит, — по таблице кузницы рун (FORGE_TABLES, unique_bases):
+                   OriginalBaseType строки с этим уникальным. Таблица его не знает (бижутерия, самоцветы, флаконы) — ключа
+                   нет. У repoe-fork такого поля нет
 
 Чего здесь нет: сборщик этого не читает или этого нет в таблицах.
   * release_state — у repoe-fork это их собственный список (released, unique_only, legacy, unreleased), а не столбец игры.
     Поля нет: сборщик читает его через get, и нет поля — «выпущена». На выгрузке 0.5.5.10 каталог без этого поля тот же:
     из 14 записей не released ни одна не снаряжение с unreleased (test_dat_items). SHAPES['base_items.json'] его ждёт —
     там его надо убрать (work/dat/reports/items-1.0.md).
-  * Размер (inventory_width / height), inherits_from, ward, дальность оружия (range), стопка валюты, описания; у вставок
+  * Размер (inventory_width / height), inherits_from, дальность оружия (range), стопка валюты, описания; у вставок
     bonded_stats, target, type_name, local у статов; у уникальных id, размер, renamed_version, base_version — сборщик их
     не читает.
 
@@ -111,7 +114,7 @@ TABLES = {
     'Mods': ('Id',),
     'ItemVisualIdentity': ('DDSFile',),
     'AttributeRequirements': ('BaseItemType', 'ReqStr', 'ReqDex', 'ReqInt'),
-    'ArmourTypes': ('BaseItemType', 'Armour', 'Evasion', 'EnergyShield', 'IncreasedMovementSpeed'),
+    'ArmourTypes': ('BaseItemType', 'Armour', 'Evasion', 'EnergyShield', 'IncreasedMovementSpeed', 'Ward'),
     'ShieldTypes': ('BaseItemType', 'Block'),
     'ItemInherentSkills': ('BaseItemType', 'SkillsGranted'),
     'SkillGems': ('BaseItemType',),
@@ -143,15 +146,20 @@ FLASK_TABLES = {
 WEAPON_TABLES = {
     'WeaponTypes': ('BaseItemType', 'CritChance', 'Speed', 'DamageMin', 'DamageMax', 'ReloadTime'),
 }
+# Что выходит на веризиевой наковальне: из какой базы и какого уникального (UniqueName — строка Words; у обычной вещи там
+# слово «Void») — в какую. База уникального названа здесь прямо, записью. Таблица необязательная: нет её — баз от игры нет.
+FORGE_TABLES = {
+    'Expedition2VerisiumCrafts': ('OriginalBaseType', 'UniqueName', 'NewBaseType'),
+}
 WEAPON_PROPS = ('physical_damage_min', 'physical_damage_max', 'attack_time', 'critical_strike_chance', 'reload_time')
 FLASK_DOMAIN = 'flask'        # домен баз и свойств флаконов и оберегов (BaseItemTypes.ModDomain, имя — как у repoe-fork)
 FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')       # флакон жизни, флакон маны, оберег (Charms)
 FLASK_PROPS = ('charges_max', 'charges_per_use', 'duration', 'life_per_use', 'mana_per_use')
 DESCRIPTIONS = 'stat_descriptions.csd'
 TEMPLATE_DIR = 'it'
-ARMOUR = (('armour', 'Armour'), ('evasion', 'Evasion'), ('energy_shield', 'EnergyShield'))
+ARMOUR = (('armour', 'Armour'), ('evasion', 'Evasion'), ('energy_shield', 'EnergyShield'), ('ward', 'Ward'))
 # свойства базы, которые сборщик берёт числом (catalog/build.py BASE_PROPS) — для сверки
-BASE_PROPS = (('armour', 'armour'), ('evasion', 'evasion'), ('energy_shield', 'energy_shield'), ('block', 'block'))
+BASE_PROPS = (('armour', 'armour'), ('evasion', 'evasion'), ('energy_shield', 'energy_shield'), ('ward', 'ward'), ('block', 'block'))
 # Умение, которое база даёт сама, игра 1.0 у щитов и баклеров показывает собственным свойством-показом (Mods с ModType
 # DisplayOnlyCharacterSkill, без статов): строки ItemInherentSkills у них больше нет (в 0.5.5 была — «Поднять щит» у
 # щитов, «Парирование» у баклеров). Связи свойства-показа с камнем умения в таблицах игры нет (ModGrantedSkills на него
@@ -206,7 +214,8 @@ def read_table(folder, name):
         else:
             raise ItemsError('%s: не список строк и не таблица столбцов' % path)
         have = set(rows[0]) if rows else set((data.get('columns') or {}) if isinstance(data, dict) else ())
-        miss = [c for c in TABLES.get(name) or FLASK_TABLES.get(name) or WEAPON_TABLES.get(name) or () if c not in have]
+        need = TABLES.get(name) or FLASK_TABLES.get(name) or WEAPON_TABLES.get(name) or FORGE_TABLES.get(name) or ()
+        miss = [c for c in need if c not in have]
         if rows and not miss:
             return rows
         lost = lost or (path, miss)
@@ -227,8 +236,8 @@ def read_tables(folder):
             out[name] = rows
     if missing:
         raise ItemsError('в %s нет таблиц %s (ни <таблица>.json.gz, ни dat/<таблица>.json.gz)' % (folder, ', '.join(missing)))
-    for name in list(FLASK_TABLES) + list(WEAPON_TABLES):
-        # необязательные: чисел флаконов и оружия без них нет (items_from_tables называет это замечанием), остальное — как было
+    for name in list(FLASK_TABLES) + list(WEAPON_TABLES) + list(FORGE_TABLES):
+        # необязательные: чисел флаконов и оружия и баз уникальных без них нет (замечание это называет), остальное — как было
         rows = read_table(folder, name)
         if rows is not None:
             out[name] = rows
@@ -629,6 +638,29 @@ def weapon_numbers(t, bases, ref_row, notes):
 
 # --- сборка файлов -------------------------------------------------------------------------------------------------
 
+def unique_bases(t, ref_row, notes):
+    """{номер строки Words: BaseItemTypes.Id} — на какой базе стоит уникальный, по таблице кузницы рун (FORGE_TABLES): запись, а не
+    название — название бывает у двух баз. Это начало его цепочки: база, которую куют, но которая сама ни из чего не
+    выходит (12 уникальных 1.0.1.2 куют в два шага, и второй начинается с кованой). Начала нет — таблица базу не
+    называет: у «Geofri's Sanctuary» и «Horror's Flight» в обоих столбцах одна и та же кованая. Начал несколько — не
+    взято ни одно, и замечание это говорит. Таблицы нет — пусто и замечание."""
+    lost = [n for n in FORGE_TABLES if n not in t]
+    if lost:
+        notes.append('базы уникальных от самой игры не взяты: в папке таблиц нет ' + ', '.join(lost))
+        return {}
+    named, was, made = {r['WordsKey'] for r in t['UniqueStashLayout']}, {}, {}
+    for r in t['Expedition2VerisiumCrafts']:
+        where = 'Expedition2VerisiumCrafts, строка %d' % r['_index']
+        ref_row('Words', r['UniqueName'], where + ', UniqueName')
+        for col, into in (('OriginalBaseType', was), ('NewBaseType', made)):
+            into.setdefault(r['UniqueName'], set()).add(ref_row('BaseItemTypes', r[col], '%s, %s' % (where, col))['Id'])
+    said = {k: was[k] - made[k] for k in was if k in named}
+    odd = sorted((t['Words'][k]['Text2'] or t['Words'][k]['Text']) for k, ids in said.items() if len(ids) > 1)
+    if odd:
+        notes.append('Expedition2VerisiumCrafts называет несколько баз у %s — не взяты' % ', '.join(odd))
+    return {k: ids.pop() for k, ids in said.items() if len(ids) == 1}
+
+
 def items_from_tables(t, templates, descriptions, ref=None):
     """({имя файла: содержимое}, замечания) из строк таблиц t ({таблица: строки}), шаблонов предметов (read_templates),
     описаний свойств (parse_descriptions) и прежнего base_items.json ref (имена номеров доменов; None — номера строкой).
@@ -785,7 +817,7 @@ def items_from_tables(t, templates, descriptions, ref=None):
     if mute:
         notes.append('описание с незнакомым обработчиком числа — текста нет, чисел нет: %s' % ', '.join(mute))
 
-    uniques = {}
+    uniques, stands = {}, unique_bases(t, ref_row, notes)
     for r in t['UniqueStashLayout']:
         where = 'UniqueStashLayout, строка %d' % r['_index']
         word = ref_row('Words', r['WordsKey'], where + ', WordsKey') if r['WordsKey'] is not None else None
@@ -800,6 +832,8 @@ def items_from_tables(t, templates, descriptions, ref=None):
         # Exchange 2 (refName) — по нему находятся его базы и имена на языках (catalog/build.py, build_uniques)
         if word and word['Text2'] and word['Text'] and word['Text2'] != word['Text']:
             uniques[str(r['_index'])]['ref_name'] = word['Text']
+        if r['WordsKey'] in stands:
+            uniques[str(r['_index'])]['base'] = stands[r['WordsKey']]
     return {'base_items.json': bases, 'item_classes.json': classes, 'augments.json': augments,
             'uniques.json': uniques}, notes
 

@@ -403,7 +403,7 @@ def gem_facts(cat, lang='ru'):
         if mine:
             say = lambda ens: sorted(gamedata.pair(names.get(en), en) for en in ens)   # noqa: E731
             out[name]['bases'] = say(mine)
-            gone = mine - set(gamedata.giver_names(cat, mine, out[name].get('uniques')))
+            gone = mine - set(gamedata.giver_names(cat, mine, out[name].get('uniques') or rec.get('ascendancy')))
             if gone:
                 out[name]['gone'] = say(gone)
     return out
@@ -661,7 +661,6 @@ def describe(cat, plan, tree_lines, lang='ru', build=None, route=None, geo=None,
         elif rec['stats'] is not None:
             rec['stats'] = [buildstage.entry(s)['id'] for s in rec['stats']]
         stages.append(rec)
-    loose = jewels.loose(cat)
     return {
         'title': plan.get('title') or '',
         'steps': steps,
@@ -680,8 +679,6 @@ def describe(cat, plan, tree_lines, lang='ru', build=None, route=None, geo=None,
         'trees': versions(cat, plan, tree_lines, lang),
         # восхождение: очков за одно восхождение (правило игры) — по ним редактор говорит, какие узлы на каком
         'ascPoints': ascendancy.points_each(cat),
-        # самоцвет, с которым узлы дерева берут без пути (правило игры): его радиус и название — карте дерева
-        'loose': {'r': loose['radius'], 'by': gamedata.unique_title(cat, loose['unique'])} if loose else None,
         'stages': stages,
         **(describe_goals(cat, plan, build, route, lang) if isinstance(build, dict) else {}),
         **(describe_whole(cat, build, geo, lang) if isinstance(build, dict) else {}),

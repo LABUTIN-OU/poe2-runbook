@@ -19,6 +19,7 @@ atlasgeo.py). Отличий два: деревьев в атласе неско
 примыкать к любому корню; и раздела в файле сначала нет — первая запись его создаёт.
 """
 import copy
+import itertools
 import json
 import math
 import os
@@ -189,31 +190,97 @@ def _said(geo, nid, names=None):
     return i18n.NodeName(name or en or str(nid), nid, en)
 
 
-def loose_nodes(ids, geo, roots):
-    """Узлы версии дерева героя (ids) без пути от старта (roots), которые берёт самоцвет: путь им не нужен, если все они в его
-    радиусе (geo['loose'], jewels.loose) вокруг одного ключевого узла — такой самоцвет у героя один. Не сходится — пусто: это
+def loose_nodes(ids, geo, roots, gifts=()):
+    """Узлы версии дерева героя (ids) без пути от старта (roots), которые игра даёт взять и так: {id узла: {узлы, из которых
+    раньше него нужен хотя бы один}} — гнездо самоцвета или взятый ключевой узел. Источники — geo['loose'] (jewels.loose):
+    самоцвет вокруг любого одного ключевого узла (by: keystone), самоцвет-кольцо вокруг своего гнезда (socket) — каждый у героя
+    один и стоит в своём взятом гнезде — и узел Восхождения вокруг каждого взятого ключевого (taken; сами ключевые он не даёт).
+    Узел без пути другим опоры не даёт, но взят, как все: в его гнездо ставят самоцвет, вокруг него действует узел
+    Восхождения. gifts — узлы, которые версии дают предметы (гнездо от зачарования амулета).
+
+    Источник, который план уже взял (given — узел Восхождения отмечен в его версии), в счёт идёт сразу. Прочие — только если с
+    ними сходится всё, что осталось: из наборов источников берутся самые короткие, подойдёт любой. Не сходится ни с одним — это
     разрыв, в игре такую версию не пройти. Так же считает страница (admin.html, teLoose)."""
-    if not geo.get('loose'):
-        return set()
+    rules = geo.get('loose') or ()
+    if not rules:
+        return {}
     held, queue = set(), [x for x in ids if geo['near'].get(x, set()) & roots]
     while queue:
         x = queue.pop()
         if x not in held:
             held.add(x)
             queue += geo['near'][x] & ids
-    left, at = ids - held, geo['at']
-    ring = any(all(math.dist(at[k], at[x]) <= geo['loose'] for x in left) for k, kind in geo['kind'].items() if kind == KEYSTONE)
-    return left if ring else set()
+    left, held = ids - held, held | {x for x in gifts if x in geo['kind']}
+    if not left:
+        return {}
+    geo = dict(geo, keys=[x for x, kind in geo['kind'].items() if kind == KEYSTONE])
+    given, rest = [r for r in rules if r.get('given')], [r for r in rules if not r.get('given')]
+    need = _around(held, left, given, geo)
+    held, left = held | set(need), left - set(need)
+    if not left:
+        return need
+    for size in range(1, len(rest) + 1):
+        found = {}
+        for some in itertools.combinations(rest, size):
+            gems, taken = [r for r in some if r['by'] != 'taken'], given + [r for r in some if r['by'] == 'taken']
+            for way in _ways(held, left, gems, taken, geo):
+                for x, by in way.items():
+                    found.setdefault(x, set()).update(by)
+        if found:
+            return {**need, **found}
+    return need
 
 
-def _nodes(vid, raw, geo, problems, names=None):
+def _around(held, left, taken, geo):
+    """Узлы из left, которые узел Восхождения (taken) даёт взять вокруг взятых (held) ключевых узлов: {узел: {эти ключевые}}."""
+    at, kind = geo['at'], geo['kind']
+    keys = [k for k in geo['keys'] if k in held] if taken else ()
+    out = {x: {k for k in keys if any(math.dist(at[k], at[x]) <= r['radius'] for r in taken)} for x in left if kind[x] != KEYSTONE}
+    return {x: by for x, by in out.items() if by}
+
+
+def _ways(held, left, gems, taken, geo, seats=()):
+    """Способы взять без пути все узлы left: каждый самоцвет из gems — по разу, узел Восхождения taken — везде, где действует. Способ
+    — {узел: {узлы, из которых раньше него нужен хотя бы один}}. seats — в каких гнёздах могут стоять самоцветы, уже
+    поставленные этим способом."""
+    at, kind = geo['at'], geo['kind']
+    near = _around(held, left, taken, geo)
+    held, left = held | set(near), left - set(near)
+    if not left:
+        yield near
+        return
+    socks = {x for x in held if kind[x] == SOCKET}
+    # что обязан накрыть последний самоцвет: всё, что осталось, а с узлом Восхождения — ключевые узлы: остальное он откроет вокруг них
+    must = [x for x in left if kind[x] == KEYSTONE] if taken else []
+    must = must or left
+    for n, r in enumerate(gems):
+        rest = gems[:n] + gems[n + 1:]
+        spots = ([(k, socks, 0, r['radius']) for k in geo['keys']] if r['by'] == 'keystone' else
+                 [(s, {s}, lo, hi) for s in socks for _n, lo, hi in r['rings']])
+        for centre, seat, lo, hi in spots:
+            fits = lambda x: lo <= math.dist(at[centre], at[x]) <= hi        # noqa: E731, B023
+            if not rest and not all(map(fits, must)):
+                continue
+            inside = {x for x in left if fits(x)}
+            if inside and _seated(seats + (seat,)):
+                for way in _ways(held | inside, left - inside, rest, taken, geo, seats + (seat,)):
+                    yield {**near, **dict.fromkeys(inside, seat), **way}
+
+
+def _seated(seats):
+    """Каждому самоцвету хватает своего гнезда: seats — в каких гнёздах может стоять каждый."""
+    return not seats or any(_seated([s - {x} for s in seats[1:]]) for x in seats[0])
+
+
+def _nodes(vid, raw, geo, problems, names=None, gifts=()):
     """Узлы одной версии: [{id, attr?, opt?}] или None, если с ними что-то не так (замечание — в problems).
+    gifts — узлы, которые версии дают предметы: гнездо самоцвета бывает и от зачарования амулета (loose_nodes).
     attr — атрибут узла «Характеристика» дерева героя; opt — номер выбранного варианта у узла атласа с
     выбором (сколько вариантов у узла, говорит geo['opts'], если они известны)."""
     if len(raw) > MAX_NODES:
         problems.append(tr('версия «%s»: узлов больше %d') % (vid, MAX_NODES))
         return None
-    nodes, seen, mine, loose = [], set(), set(), None
+    nodes, seen, mine, loose, lone = [], set(), set(), None, set()
     for n in raw:
         nid = n.get('id') if isinstance(n, dict) else None
         kind = geo['kind'].get(nid) if isinstance(nid, str) else None
@@ -240,17 +307,19 @@ def _nodes(vid, raw, geo, problems, names=None):
         # взят всегда: новая ветка растёт от него в любой момент, не только первым узлом. Старт версии — тот,
         # к которому примыкает её первый узел: от старта чужого класса дерево героя не растёт. В атласе деревьев
         # несколько: там узел может примыкать к корню любого из них.
-        near = geo['near'].get(nid, ())
+        # Сосед, взятый без пути (lone), не опора: путь от него не растёт.
+        near = [x for x in geo['near'].get(nid, ()) if x not in lone]
         roots = {x for x in near if geo['kind'].get(x) == START}
         if not seen:
             mine = roots
         by_root = bool(roots) and bool(geo.get('forest') or roots & mine)
         if not by_root and not any(x in seen for x in near):
-            # без пути узлы берёт только самоцвет, а он стоит во взятом гнезде
-            if loose is None and any(geo['kind'].get(x) == SOCKET for x in seen):
+            # без пути узел берут, когда уже взято то, вокруг чего источник действует: гнездо самоцвета, ключевой узел
+            if loose is None:
                 ids = {x['id'] for x in raw if isinstance(x, dict) and isinstance(x.get('id'), str) and x['id'] in geo['kind']}
-                loose = loose_nodes(ids, geo, mine)
-            by_root = nid in (loose or ())
+                loose = loose_nodes(ids, geo, mine, gifts)
+            by_root = any(x in seen or x in gifts for x in loose.get(nid, ()))
+            lone.add(nid)
         if not (by_root or any(x in seen for x in near)):
             problems.append(tr('версия «%s»: узел «%s» стоит раньше своих соседей — такой порядок '
                             'в игре не пройти') % (vid, _said(geo, nid, names)))
@@ -283,6 +352,9 @@ def _items(vid, raw, nodes, geo, slots, problems, names=None):
     for x in raw:
         nid = x.get('id') if isinstance(x, dict) else None
         slot = x.get('slot') if isinstance(x, dict) else None
+        if not isinstance(slot, str):
+            problems.append(tr('версия «%s»: узлы с предметов записаны не так') % vid)
+            return None
         if not isinstance(nid, str) or nid not in known:
             problems.append(tr('версия «%s»: узел «%s» зачарованием не берут') % (vid, _said(geo or {}, nid, names)))
             return None
@@ -292,7 +364,7 @@ def _items(vid, raw, nodes, geo, slots, problems, names=None):
         if nid in path:
             problems.append(tr('версия «%s»: узел «%s» и в пути версии, и с предмета — оставьте одно') % (vid, _said(geo, nid, names)))
             return None
-        if not isinstance(slot, str) or (slots is not None and slot not in slots):
+        if slots is not None and slot not in slots:
             problems.append(tr('версия «%s», узел «%s»: в билде нет слота «%s»') % (vid, _said(geo, nid, names), word(slot)))
             return None
         per[slot] = per.get(slot, 0) + 1
@@ -361,7 +433,8 @@ def check_all(versions, used, geo, slots=None, names=None, was=None):
             where = tr('версия «%s»') % (name or was.get(vid) or tr('без названия'))
             problems.append(tr('%s: нужно название не длиннее %d знаков') % (where, MAX_NAME))
             continue
-        nodes = _nodes(name, v['nodes'], geo, problems, names)
+        gifts = {x['id'] for x in v['items'] if isinstance(x, dict) and isinstance(x.get('id'), str)} if isinstance(v.get('items'), list) else ()
+        nodes = _nodes(name, v['nodes'], geo, problems, names, gifts)
         items = _items(name, v.get('items'), nodes, geo, slots, problems, names) if nodes is not None else None
         if nodes is not None and items is not None:
             rec = dict({'id': vid, 'name': name, 'nodes': nodes}, **({'items': items} if 'items' in v else {}))

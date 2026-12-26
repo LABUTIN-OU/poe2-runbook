@@ -110,9 +110,11 @@
   "sec": "{n} s",
   "saves_unknown": "Rettet: in den Spieldaten nicht gefunden",
   "dmg_unknown": "Schaden: in den Spieldaten nicht gefunden",
+  "measured": "Anhand von Kampfaufnahmen gemessen",
   "silent": "Keine eigene Bewegung.",
   "silent_name": "Dem Namen nach Teil der Fähigkeit {name}.",
-  "silent_server": "Welche Fähigkeit ihn auslöst, entscheidet der Spielserver."
+  "silent_server": "Welche Fähigkeit ihn auslöst, entscheidet der Spielserver.",
+  "mate_hit": "{who}: {hit}"
  },
  "manual": {
   "fight1of4": "Kampf 1 von 4",
@@ -165,6 +167,15 @@
   "kulemak.stages_h": "Vier Kämpfe hintereinander",
   "kulemak.fight": "Kampf {n}",
   "kulemak.pick": "Wahl",
-  "kulemak.stages": "Nach jedem Kampf wählst du einen von dreien: Kurgal, Ulaman oder Amanamu. Das Gefäß kehrt stärker und zäher zurück; wie stark sein Schaden bis zum vierten Kampf wächst, wird noch geprüft."
+  "kulemak.stages": "Nach jedem Kampf wählst du einen von dreien: Kurgal, Ulaman oder Amanamu. Das Gefäß kehrt stärker und zäher zurück; wie stark sein Schaden bis zum vierten Kampf wächst, wird noch geprüft.",
+  "essie.short": "Essie",
+  "essie.blast.hear": "Vor den Explosionen schreit sie: „Schließt Euch uns an! Rettet Euch!“",
+  "essie.shield.hear": "Vor dem Wurf schreit sie: „Prügle die Wahrheit aus ihnen heraus!“",
+  "essie.tantrum.hear": "Drei Schläge, einer pro Wort: „WARUM! STERBT! IHR!“",
+  "essie.final.hear": "Trifft eine Sekunde nach dem Schrei „NICHT!“",
+  "essie.statue.note": "Violette Streifen an den Seiten: Sie explodieren nach dem Wutanfall und verursachen danach 20 Sekunden lang Chaosschaden.",
+  "veil.name": "Herr des Schleiers",
+  "yama.doubles": "Yamas Klone",
+  "yama.doubles.hear": "Vor dem Schlag schreit Yama: „Yama kennt dein Schicksal!“ oder „Du bist nicht würdig!“"
  }
 }

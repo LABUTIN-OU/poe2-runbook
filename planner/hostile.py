@@ -191,7 +191,9 @@ def base():
                                                       {'id': 'attr1', 'name': 'Характеристика', 'kind': 'attribute', 'attr': 'int'}],
              'items': [{'id': 'amulet_node', 'name': 'Узел с амулета', 'slot': 'old'}], 'without': 'plain'},
             {'id': 'plain', 'name': 'Без амулета', 'nodes': [{'id': 'spells18', 'name': 'Чары'}]},
-            {'id': 'other', 'name': 'Другое дерево', 'nodes': [{'id': 'spells18', 'name': 'Чары'}]},
+            # узлы, чьи имена в игре кончаются на «+» и «-»: такие id стоят на страницах рядом с враждебными текстами
+            {'id': 'other', 'name': 'Другое дерево', 'nodes': [{'id': 'spells18', 'name': 'Чары'}, {'id': 'spell_suppression11+', 'name': 'Узел'},
+                                                             {'id': 'attributes20-', 'name': 'Характеристика', 'attr': 'int'}]},
         ]},
         'atlas': {'attr': 'int', 'phases': [
             {'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'AtlasGenericSmall71', 'name': 'Узел', 'opt': 1, 'attr': 'int'}],
@@ -680,15 +682,18 @@ def wreck(cat, marks, geos):
     early = step(zone='G1_4', also=['G1_5'])
     step(zone='G1_5')                                       # зона из «ещё зоны» шага перед ним
     step(event='ascend3')                                   # до него в плане два восхождения
-    step(event='zz')
+    event = step(event='zz')
     late = step(zone='G1_6', level=65)
     maps = step(level=65)
     last = step(level=70)
     asc = next(k for k, m in marks.items() if m.get('kind') == 'ascension')
     boss = next(k for k, m in marks.items() if m.get('kind') == 'boss')
     pick = next(k for k, m in marks.items() if m.get('options'))
+    # татуировка «+5 к силе»: силы перчаткам всё равно не хватает, и в счёте нехватки названа и награда
+    gift, nth = next((k, n) for k, m in marks.items() for n, o in enumerate(m.get('options') or (), 1) if 'str' in (o.get('gives') or {}))
     heads += [{'id': new(), 'ref': asc, 'need': s} for s in (first, early, maps, last, last)]       # раньше срока, не там и пятое
     heads += [{'id': new()}, {'id': new(), 'ref': boss, 'need': first}, {'id': pick, 'need': first, 'opt': 50},
+              {'id': gift, 'need': first, 'opt': nth},
               {'id': new(), 'title': 'Zz', 'kind': 'boss', 'heard': ['zz'], 'reward': 'zz'},
               {'id': new(), 'title': 'Zz', 'need': first, 'grantedBy': 'zz'}]
 
@@ -705,8 +710,10 @@ def wreck(cat, marks, geos):
     add(said('Lesser Mana Flask'), slot='flask-life', need=first)
     base = lambda cls: said(next(b for b in real if b['class'] == cls)['name'])                  # noqa: E731
     sceptres = gamedata.pair(next(name for name, cls in pack['classes'].items() if cls == 'Sceptre'), 'Sceptre')     # назван класс, а не база
+    # колчан — только при луке; жезл во второй руке — тоже: «Колдовскую стрельбу» последняя версия дерева взяла (zz3)
     for at, *pair in ((first, base('Sceptre'), base('Sceptre')), (early, base('Sceptre'), base('One Hand Mace')),
-                      (late, base('Staff'), base('Buckler')), (maps, base('Staff'), base('Focus')), (last, sceptres, base('Wand'))):
+                      (event, base('One Hand Mace'), base('Quiver')), (late, base('Staff'), base('Buckler')),
+                      (maps, base('Staff'), base('Focus')), (last, sceptres, base('Wand'))):
         for slot, title in zip(('weapon', 'offhand'), pair):
             add(title, slot=slot, use=at, need=at)
     for charm in ('Thawing Charm', 'Staunching Charm', 'Stone Charm', 'Silver Charm'):
@@ -763,7 +770,8 @@ def wreck(cat, marks, geos):
     coin = coins.rule(cat)['node']
     trees = [version('zz1', [node(beside('Shadow'))] + [node(n, attr='str') for n in attrs[:8]] +
                      [node(n) for n in (attrs[8], 'all_attributes6', 'all_attributes7', 'armour33', 'zz')], **{'from': first}),
-             version('zz2', [node(beside('Witch'))]), version('zz3', [node(attrs[0], attr='str')])]
+             version('zz2', [node(beside('Witch'))]),
+             version('zz3', [node(attrs[0], attr='str'), node('passive_keystone_arcane_archery')])]
     build = {
         'version': ladders.GEMS_BY_PLAN, 'title': 'Zz', 'routeId': 'zz', 'hero': {'class': 'Shadow', 'ascendancy': 'Assassin'}, 'goals': goals,
         'gemLevels': [1, 3, 5],

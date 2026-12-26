@@ -34,35 +34,36 @@ from effect_old import BORN, LIFT, over
 SCALE = 2                                       # эффекты рисуются в кадре вдвое крупнее и сводятся к нему
 
 
-GLOW = (0.3, 0.10, 1.5)                         # сияние: порог яркости, сила, во сколько раз весомее каждый следующий размах
-WIDTH = {1: 0.9, 2: 6.0, 3: 3.0}                # половина первого его размаха, точек экрана игры шириной 2560: у recipe 2 — по записям боя, σ 9, 18, 36, 72 и 144 точки в 1080p.
+GLOW = {1: (0.3, 0.10, 1.5), 2: (0.3, 0.10, 1.5),      # сияние: порог яркости, сила, во сколько раз весомее каждый следующий размах
+        3: (0.3, 0.06, 0.8)}                    # у recipe 3 — по записи «Циклона» Тариэля: свет рядом с 20 тысячами точек молний и вокруг серпа
+WIDTH = {1: 0.9, 2: 6.0, 3: 4.5}                # половина первого его размаха, точек экрана игры шириной 2560: у recipe 2 — по записям боя, σ 9, 18, 36, 72 и 144 точки в 1080p.
                                                 # Размахи у игры в точках экрана, поэтому на 4K он вдвое у́же; у recipe 3 — такой: по записи боя с Тариэлем
-TOP = {1: None, 2: None, 3: 6.5}                # средняя яркость, с которой сияние уже не растёт (оттенок остаётся): с ней кадры серпа Тариэля сходятся с записью при той же силе
+                                                # (окно игры 2560 × 1440, первый размах — 8 её точек, 6,3 единицы у босса)
 WAVE = {1: {}, 2: {}, 3: {'long': 0.75, 'step': 1.0}}      # размытие готовой картинки (D.bend): длиннее long на записи боя с Тариэлем нет — это видно
                                                 # по шагу копий у серпа; step — единиц игры между копиями
 
 
 @functools.lru_cache(4)
-def _halo(side, half, width=WIDTH[1]):
-    """Размытие сияния: пять размахов, каждый вдвое шире прежнего (первый — две ширины width)."""
+def _halo(side, half, recipe=1):
+    """Размытие сияния: пять размахов, каждый вдвое шире прежнего (первый — две ширины WIDTH)."""
     unit = D.WIDE[0] / 2560.0 * side / (2 * half)               # точек кадра в точке экрана игры
     f, g = np.fft.rfftfreq(2 * side), np.fft.fftfreq(2 * side)
     r = 2 * (math.pi * unit) ** 2 * (g[:, None] ** 2 + f[None] ** 2)
-    w = GLOW[2] ** np.arange(1, 6)
-    return sum(k * np.exp(-r * (width * 2 ** (i + 1)) ** 2) for i, k in enumerate(w / w.sum()))[..., None]
+    w = GLOW[recipe][2] ** np.arange(1, 6)
+    return sum(k * np.exp(-r * (WIDTH[recipe] * 2 ** (i + 1)) ** 2) for i, k in enumerate(w / w.sum()))[..., None]
 
 
-def glare(c, calm, half, width=WIDTH[1], top=None):
+def glare(c, calm, half, recipe=1):
     """Сияние вокруг яркого, как в игре: чем ярче точка, тем сильнее (квадратично). c — размера calm или крупнее в целое число раз. calm — кадр без эффектов: сам он не светится,
     и точки, до которых сияние не доходит, остаются прежними; half — полуширина кадра в единицах игры."""
-    over = lambda x: x * np.maximum(x.mean(2, keepdims=True) - GLOW[0], 0.0)
-    c = np.minimum(c, D.HOT) if top is None else c * np.minimum(1.0, top / np.maximum(c.mean(2, keepdims=True), 1e-6)).astype(c.dtype)
-    n, k, b = len(calm), len(c) // len(calm), over(c)
+    limit, force, _ = GLOW[recipe]
+    over = lambda x: x * np.maximum(x.mean(2, keepdims=True) - limit, 0.0)
+    n, k, b = len(calm), len(c) // len(calm), over(np.minimum(c, D.HOT))
     b = np.maximum((b if k == 1 else b.reshape(n, k, n, k, 3).mean((1, 3))) - over(calm), 0.0)
     if b.max(initial=0.0) < 1e-3:
         return np.zeros_like(b)
-    b = np.fft.rfft2(np.pad(b, ((0, n), (0, n), (0, 0))), axes=(0, 1)) * _halo(n, round(half, 1), width)
-    return GLOW[1] * np.maximum(np.fft.irfft2(b, s=(2 * n, 2 * n), axes=(0, 1))[:n, :n], 0.0)
+    b = np.fft.rfft2(np.pad(b, ((0, n), (0, n), (0, 0))), axes=(0, 1)) * _halo(n, round(half, 1), recipe)
+    return force * np.maximum(np.fft.irfft2(b, s=(2 * n, 2 * n), axes=(0, 1))[:n, :n], 0.0)
 
 
 class Scene:
@@ -150,7 +151,7 @@ class Scene:
             if self.recipe > 1:                                # светится то, что вышло после волны
                 c, light = np.minimum(c, 1.0), D.bend(big(light), move, frame.camera, **WAVE[self.recipe])
             c = less(c, n)
-        c = c + glare(less(light) if self.recipe == 1 else light, calm, half, WIDTH[self.recipe], TOP[self.recipe])
+        c = c + glare(less(light) if self.recipe == 1 else light, calm, half, self.recipe)
         out = np.round(D.to_srgb(c) * 255.0)
         Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).save(path)
 
@@ -280,6 +281,7 @@ class Thing:
         self.kit, self.path = kit, path
         self.clips, self.groups, self.default, self.skeleton, self.sockets, self.skins = {}, {}, None, None, {}, []
         self.every, self.views, self.after, self.size, self.lift, self.lamps, self.dark = {}, {}, {}, 1.0, 0.0, [], False
+        self.sets = {}                                 # группы анимаций: {группа: [(анимация, вес)]}
         for text in bc.ao_chain(kit.files, path):
             flat = re.sub(r"'\[.*?\]'", "''", text, flags=re.S)
             for clip, evs in bc.ao_events(text).items():
@@ -287,6 +289,8 @@ class Thing:
                 self.every.setdefault(clip, []).extend(evs)
             self.views.update(bc.ao_views(text))
             self.after.update(re.findall(r'\bon_end_(\w+)\s*=\s*\{\s*PlayAnimation\(\s*(\w+)\s*\)', flat))
+            for name, rows in re.findall(r'^\s*group\s*=\s*"([^"]+)"((?:\s*group_entry\s*=\s*"[^"]+")+)', flat, re.M):
+                self.sets[name] = [(c, float(part)) for c, part in re.findall(r'"(\S+)\s+([\d.]+)"', rows)]
             for body in re.findall(r'\bAnimatedRender\s*\{([^{}]*)\}', flat):
                 for name, value in re.findall(r'^\s*(scale|z_translation)\s*=\s*([-\d.]+)', body, re.M):
                     if name == 'scale':
@@ -386,6 +390,16 @@ class Thing:
 
 
     # ----- объект на часах игры: отрезки анимаций, что сменяют друг друга (Show.play)
+
+    def pick(self, clip, seed):
+        """Какую анимацию объект играет на самом деле: названную, а если такой у него нет — свою default_animation; вместо группы — одну
+        из её анимаций наугад, по весам. seed() — откуда случай: берут его, только когда есть из чего выбирать."""
+        known = clip and (clip in self.sets or clip in self.clips or clip in self.views or self._clip(clip))
+        name = clip if known else self.default
+        if name not in self.sets:
+            return name
+        clips, parts = zip(*self.sets[name])
+        return str(np.random.default_rng(seed()).choice(clips, p=np.array(parts) / sum(parts)))
 
     def track(self, clip):
         """(анимация скелета, с какой её секунды, сколько секунд) у анимации или отрезка (view_of) clip."""
@@ -996,6 +1010,7 @@ class Show:
         """Снаряд (строка Projectiles) на часах игры: сам он в полёте, удар — на месте падения (falls)."""
         path = row['AOFiles'][0]
         thing, clip = self.kit.thing(path), (row.get('LoopAnimationIds') or [None])[0]
+        clip = thing.pick(clip, self._seed) if self.kit.lib.recipe > 2 else clip
         same = tuple(np.round([*(flight.p1 - flight.p0), flight.p0[2], flight.T, flight.g[2]], 3))
         self.play(path, lambda t: (flight.at(t), turn_to(flight.way(t))), flight.t0, thing.spans([clip] if clip else None, flight.T), same=(same, ALIKE))
         for clip in (row.get('ImpactAnimationIds') or [])[:1] if falls else []:
@@ -1066,7 +1081,7 @@ class Show:
 RECIPES = 1, 2, 3                               # каким рисованием снята связка (recipe_of): с другим номером её петли переснимаются
 FRAMES = 'frames-fx'                            # папка готовых кадров рядом с кадрами тела
 CODE = 'boss_fx.py', 'effect_draw.py', 'effect_graph.py', 'effect_light.py', 'effect_old.py', 'effect_sim.py'      # чем нарисованы готовые кадры
-WORKERS_GAME, WORKERS_FREE = 4, 12              # рабочих процессов: идёт игра или нет
+WORKERS_GAME, WORKERS_FREE = 2, 8               # рабочих процессов: идёт игра или нет
 FAR = 600.0                                     # снаряд летит столько, сколько в игре до цели в шести метрах
 REACH = 390.0                                   # …а падает ближе — чтобы удар был виден в кадре
 AWAY = 1100.0                                   # …а выпущенный мимо цели улетает за край кадра
@@ -1088,11 +1103,19 @@ def flags_of(game, skill):
     return {ids[i]['Id'] for i in row.get('ImplicitStats') or []}
 
 
+SHELLS = {'monster_mortar': 'MonsterMortar', 'monster_projectile_spell': 'MonsterProjectileSpell'}      # где записан снаряд у умения такого вида; у остальных — MonsterProjectileAttack
+
+
+def shell_of(game, skill):
+    """Строка, где записан снаряд умения. Номер SkillID в каждой таблице свой, поэтому таблицу называет вид умения."""
+    own, kind = game.ge[skill], game.ge[skill].get('ActiveSkill')
+    name = 'MonsterProjectileAttack' if kind is None else SHELLS.get(game.table('ActiveSkills')[kind]['Id'], 'MonsterProjectileAttack')
+    return next(r for r in game.table(name) if r['Id'] == own['SkillID'])
+
+
 def projectile_of(game, skill):
     """Снаряд умения — строка Projectiles."""
-    i = game.ge[skill]['SkillID']
-    row = next(r for r in game.table('MonsterProjectileAttack') if r['Id'] == i)
-    return game.table('Projectiles')[row['Projectile']]
+    return game.table('Projectiles')[shell_of(game, skill)['Projectile']]
 
 
 def impact_of(game, skill):
@@ -1130,7 +1153,7 @@ def path_of(game, what):
 
 
 FIELDS = {'event', 'at', 'skill', 'misc', 'mark', 'land', 'reach', 'pool', 'light', 'why'}
-SPOTS = {'event', 'at', 'object', 'misc', 'ao', 'projectile', 'places', 'take', 'clips', 'until', 'after', 'end', 'then', 'ring', 'turn', 'tilt', 'size', 'light', 'appear', 'why'}
+SPOTS = {'event', 'at', 'object', 'misc', 'ao', 'projectile', 'skill', 'land', 'places', 'take', 'clips', 'until', 'after', 'end', 'then', 'ring', 'turn', 'aim', 'tilt', 'size', 'light', 'appear', 'why'}
 
 
 LIGHTS = {'предмет': ({'bone'}, {'up', 'until', 'line'}), 'луч': (set(), {'line'}), 'удар': ({'line'}, {'up'})}
@@ -1151,27 +1174,33 @@ def light_of(light, kind):
 
 def spot_of(game, what, places):
     """Запись правила с местами: где и сколько их, решает сервер игры, а в файлах этого нет — места, опоздания и число сняты с записи
-    боя (effects.places). Встаёт объект (object — строка MiscObjects, misc — MiscAnimated, ao — сам файл: такого нет ни в одной таблице) или летит снаряд (projectile — строка
-    Projectiles: в место, а с ring — ring лучей по кругу из него, первый под углом turn). take — какие из мест: номера или «turn» — своё
+    боя (effects.places). Встаёт объект (object — строка MiscObjects, misc — MiscAnimated, ao — сам файл: такого нет ни в одной таблице) или летит снаряд (projectile —
+    строка Projectiles, skill — снаряд умения). Летит он в место, и там остаётся его удар (ImpactAnimation умения) и удары по земле из land
+    (имена умений); а с ring — ring лучей по кругу из места, первый под углом turn; с aim — все они из точки события, а целят в круг радиусом
+    aim вокруг места. take — какие из мест: номера или «turn» — своё
     место у каждого срабатывания события; clips, until и end — см. Thing.spans, until — событие анимации босса, after — через сколько
     секунд после него; then — объект, который появится там же, когда ударит этот (его событие contact); turn и tilt объекта — как он стоит (см. stand); size — во сколько раз он
     крупнее записанного в файлах: размер удара задаёт сервер; light — чем он светит
     вокруг, если раскалён (light_of); appear — за сколько секунд проступает его сетка."""
-    if set(what) - SPOTS or sum(k in what for k in ('object', 'misc', 'ao', 'projectile')) != 1 or ('event' in what) == ('at' in what) or \
-            'after' in what and 'until' not in what or 'projectile' in what and (set(what) & {'clips', 'until', 'end', 'then', 'tilt', 'size', 'light', 'appear'} or 'turn' in what and 'ring' not in what) or \
-            'ring' in what and 'projectile' not in what:
+    flies = 'projectile' in what or 'skill' in what
+    if set(what) - SPOTS or sum(k in what for k in ('object', 'misc', 'ao', 'projectile', 'skill')) != 1 or ('event' in what) == ('at' in what) or \
+            'after' in what and 'until' not in what or flies and (set(what) & {'clips', 'until', 'end', 'then', 'tilt', 'size', 'light', 'appear'} or 'turn' in what and 'ring' not in what) or \
+            'ring' in what and not flies or 'aim' in what and 'ring' not in what or 'land' in what and ('skill' not in what or 'ring' in what):
         raise KeyError('записи effects.hits с полями %s' % ', '.join(sorted(what)))
     spots, take = [[float(x) for x in (*p, 0.0)[:3]] for p in places[what['places']]['at']], what.get('take')
     out = {'event': what.get('event'), 'skill': None, 'thing': None, 'land': [], 'turns': take == 'turn',
            'places': spots if take in (None, 'turn') else [spots[i] for i in take], **({'at': float(what['at'])} if 'at' in what else {})}
-    out.update({k: what[k] for k in ('clips', 'until', 'after', 'end', 'then', 'ring', 'turn', 'tilt', 'size', 'appear') if k in what})
+    out.update({k: what[k] for k in ('clips', 'until', 'after', 'end', 'then', 'ring', 'turn', 'aim', 'tilt', 'size', 'appear') if k in what})
     if 'light' in what:
         out['light'] = light_of(what['light'], 'предмет')
-    if 'projectile' in what:
-        row = next((r for r in game.table('Projectiles') if r['Id'] == what['projectile']), None)
+    if flies:
+        row = projectile_of(game, what['skill']) if 'skill' in what else next((r for r in game.table('Projectiles') if r['Id'] == what['projectile']), None)
         if row is None:
             raise KeyError('Projectiles ' + what['projectile'])
         out.update(thing={k: row.get(k) for k in ('AOFiles', 'LoopAnimationIds', 'ImpactAnimationIds')}, speed=float(row['ProjectileSpeed']))
+        if 'skill' in what and 'ring' not in what:       # что остаётся на месте падения: своё у снаряда мортиры и удары по земле из land
+            own = shell_of(game, what['skill']).get('ImpactAnimation')
+            out['land'] = ([] if own is None else [game.table('MiscAnimated')[own]['AOFile']]) + [a for x in what.get('land') or [] for a in impact_of(game, x)]
     else:
         out['path'] = path_of(game, what)
     return out
@@ -1289,9 +1318,10 @@ def recipe_of(own):
     кадра, а не со следующего (Show.frame); лента, сложенная пополам, закрывает сама себя, а не складывается (Ribbon.shade); граф
     знает поворот предмета (effect_graph._turned), неназванная картинка — чёрная (_picture), метка на земле поднята на своё «- Z Bias»
     (Pass._bias). 3 — то же, и след с trail_length кончается не дальше неё от лезвия (Trail.knots); объект, который анимация ставит на
-    своей высоте или со своей анимацией, стоит там и играет её, а объект удара по земле смотрит от босса на свою точку; сияние узкое
-    и с потолком (WIDTH, TOP), размытие не длиннее записи боя (WAVE); непрозрачность не выше единицы (Frame.add); доля из effects.glow
-    действует и на слой без освещения (glow_of); испускатель с паузами молчит в них (Emitter.works); известны графы effect_graph.SINCE."""
+    своей высоте или со своей анимацией, стоит там и играет её, а объект удара по земле смотрит от босса на свою точку; сияние у́же,
+    и ближнее весит больше дальнего (WIDTH, GLOW), размытие не длиннее записи боя (WAVE); непрозрачность не выше единицы (Frame.add); доля из effects.glow
+    действует и на слой без освещения (glow_of); испускатель с паузами молчит в них (Emitter.works); группы костей берутся и из сетки
+    босса (groups_in); снаряд играет одну анимацию из своей группы (Thing.pick); известны графы effect_graph.SINCE."""
     if own.get('recipe', 1) not in RECIPES:
         raise KeyError('effects.recipe: %s' % own['recipe'])
     return own.get('recipe', 1)
@@ -1302,7 +1332,8 @@ def facts(game, plan, loop, body, rules):
     чего в игре нет."""
     import boss_clips as bc
     own, zone, hits, packs = rules.get('effects') or {}, zone_path(game, plan), {}, {}
-    known = {**body.groups, **groups_of(own, body.groups)}
+    real = groups_in(game.files, body, own, plan['variety'])
+    known = {**real, **groups_of(own, real)}
     for clip in dict.fromkeys(c for c, _r in loop['seq'] if c != bc.UNDER):
         base = body.span(clip)[0]
         hits[clip], packs[clip] = shots_of(game, own, known, base, clip), (own.get('packs') or {}).get(base) or []
@@ -1324,7 +1355,7 @@ def facts(game, plan, loop, body, rules):
     if own.get('away'):
         out['away'] = sorted([k, v] for k, v in away_of(game.files, own).items())
     if own.get('groups'):
-        out['groups'] = groups_of(own, body.groups)
+        out['groups'] = groups_of(own, real)
     if own.get('floor'):
         out['floor'] = floor_of(own)
     if own.get('dust'):
@@ -1423,6 +1454,12 @@ def veil_of(files, own):
             raise KeyError('запись effects.veil %s' % json.dumps(v, ensure_ascii=False))
         out[v['material']] = tuple(float(x) for x in v['rgb'])
     return out
+
+
+def groups_in(files, body, own, variety):
+    """Группы костей босса, на которых стоят эффекты: из его .ao, а с recipe 3 — и те, что записаны только в его сетке (.sm)."""
+    import boss_clips as bc
+    return {**bc.skin_groups(files, variety['AOFiles'][0]), **body.groups} if recipe_of(own) > 2 else body.groups
 
 
 def groups_of(own, known, bones=None):
@@ -1653,7 +1690,7 @@ def skins_on(kit, plan, body, loop, scene):
         if tex not in mats:
             continue
         v, back = np.unique(z['faces'][z['mats'] == i], return_inverse=True)
-        out.append((v, {'pos': None, 'raw': raw[v], 'uv': z['uv'][v] * [1, -1], 'tri': back.reshape(-1, 3), 'cuts': None}, mats[tex]))
+        out.append((v, {'pos': None, 'raw': raw[v], 'uv': z['uv'][v] * [1, -1], 'tri': back.reshape(-1, 3), 'cuts': None, 'size': plan.get('size')}, mats[tex]))
     return out
 
 
@@ -1783,10 +1820,17 @@ def settle(show, what, hits, events, origin, s0, size):
                 for n in range(what['ring']):
                     a = math.radians(float(what.get('turn') or 0.0) + 360.0 * n / what['ring'])
                     p0, way = at + [0.0, 0.0, hand[2]], np.array([math.sin(a), -math.cos(a), 0.0])
+                    if what.get('aim'):                         # все вылетают из точки события, а целят в круг вокруг места
+                        p0 = origin + hand * size
+                        way = (at + way * float(what['aim']) - p0) * [1.0, 1.0, 0.0]
+                        way = way / np.linalg.norm(way)
                     show.fly(what['thing'], Flight(p0, p0 + way * AWAY, t, AWAY / what['speed'], 0.0), False)
             else:
                 p0 = origin + hand * size
-                show.fly(what['thing'], Flight(p0, at, t, np.linalg.norm(at - p0) / what['speed'], 0.0))
+                flight = Flight(p0, at, t, np.linalg.norm(at - p0) / what['speed'], 0.0)
+                show.fly(what['thing'], flight)
+                for a in what['land']:
+                    show.stay(a, at, flight.t1, kit.thing(a).spans(), stand())
 
 
 def carry(show, e, root, t, stop, size, bone_at=None, by=(0.0, 0.0), light=None):
@@ -1846,7 +1890,8 @@ def stage(kit, game, plan, body, loop, scene, rules, seed=7):
     kit.lib.over, kit.lib.above, kit.lib.away = floor_of(own), ABOVE if own.get('floor') else 0.0, away_of(kit.files, own)
     kit.lib.veil, kit.lib.dim = veil_of(kit.files, own), dim_of(kit.files, own)
     plays, parts = bc.plays_of(kit.files, plan['variety']), None
-    groups = dict(body.groups, **groups_of(own, body.groups, [b['name'] for b in kit.reader.skeleton(skeleton)['bones']]))
+    real = groups_in(kit.files, body, own, plan['variety'])
+    groups = dict(real, **groups_of(own, real, [b['name'] for b in kit.reader.skeleton(skeleton)['bones']]))
 
     def local(i):
         return scene.frames[i].astype(float) * FLIP - roots[i], roots[i]
@@ -1908,14 +1953,14 @@ def stage(kit, game, plan, body, loop, scene, rules, seed=7):
                 if path == h['pack'] and min(t1, s1) > max(t0, s0):
                     show.lamps.append(L.Halo(lambda t, h=h, blade=blade: blade(h['group'], t).mean(0) + np.asarray(h['by'], float) * [1.0, 1.0, -1.0], h['rgb'], h['radius'], h['line'], t0, min(t1, s1)))
         for t0, t1, path in packs:                             # частицы, которые добавка рассыпает по группам костей тела
-            for file, g in strewn_of(kit.files, path, body.groups, seed) if min(t1, s1) > max(t0, s0) else ():
+            for file, g in strewn_of(kit.files, path, real, seed) if min(t1, s1) > max(t0, s0) else ():
                 if file.lower().endswith('.trl'):
                     show.ribbon(file, lambda x, g=g, blade=blade: blade(g, x), max(t0, s0), min(t1, s1), root)
                     continue
                 show.pet(file, lambda x, g=g, bones=bones: X.Place(root(x), scale=(size,) * 3, bones=bones(g, x)), max(t0, s0), min(t1, s1), whole=t1 - t0)
                 if kit.old(file):
                     show.old(file, lambda x, g=g, blade=blade: X.Place(root(x), bones=blade(g, x)), max(t0, s0), min(t1, s1) - max(t0, s0), size, t1 - t0)
-            show.said += ['%.2f–%.2f по телу: %s' % (max(t0, s0), min(t1, s1), path.rsplit('/', 1)[-1])] if min(t1, s1) > max(t0, s0) and strewn_of(kit.files, path, body.groups, seed) else []
+            show.said += ['%.2f–%.2f по телу: %s' % (max(t0, s0), min(t1, s1), path.rsplit('/', 1)[-1])] if min(t1, s1) > max(t0, s0) and strewn_of(kit.files, path, real, seed) else []
         packs += [(0.0, s1 + 1.0, path) for path in base_on]
         packs = [(max(t0, s0), min(t1, s1), *more) for t0, t1, path in packs if min(t1, s1) > max(t0, s0) for more in packs_of(kit.files, path)]
         parts = parts if parts is not None else skins_on(kit, plan, body, loop, scene)
@@ -2011,7 +2056,7 @@ def stage(kit, game, plan, body, loop, scene, rules, seed=7):
                     show.pool(what['pool']['object'], p1, t + T, what['pool']['size'], 'loop')
     show.lamps += lamps_on(kit, ao, spans, names, root, len(frames) / fps, dark_of(own), size, states_of(own), sockets)
     if held or base_on:
-        constant(show, kit, body, held, base_on, worn_of(kit.files, plan['variety'], own['worn']) if base_on else (), size, seed,
+        constant(show, kit, real, held, base_on, worn_of(kit.files, plan['variety'], own['worn']) if base_on else (), size, seed,
                  round_of(scene, roots, seg, lambda s0, clip, t: (kit.reader.skeleton(skeleton, body.span(clip)[0]), at_of(clip, *body.span(clip)[:2], s0, max(t - s0, 0.0) * fps)), len(frames) / fps))
     for bone, obj in worn_of(kit.files, plan['variety']) if own.get('worn') is True else ():
         at = lambda t, i=names.index(bone): boss_model.world(kit.reader.skeleton(skeleton, spans[0][2]), t * fps)[i]
@@ -2049,13 +2094,13 @@ def round_of(scene, roots, seg, limb, long):
     return at
 
 
-def constant(show, kit, body, held, packs, worn, size, seed, where):
+def constant(show, kit, groups, held, packs, worn, size, seed, where):
     """То, что держится на боссе весь бой: следы вещей (trailing_of), частицы и объекты эффект-паков packs. where — round_of: петля идёт
     по кругу, поэтому за вещью и в первом её кадре тянется конец прошлого круга, а рождённое в нём доживает своё."""
     def points(group, t):
         order, W, spot = where(t)
         out = []
-        for b in body.groups.get(group) or [] if W is not None else ():
+        for b in groups.get(group) or [] if W is not None else ():
             if b in order:
                 out.append(W[order[b]][3, :3] * size + spot)
             elif b in show.sockets and show.sockets[b][0] in order:
@@ -2072,7 +2117,7 @@ def constant(show, kit, body, held, packs, worn, size, seed, where):
         show.ribbon(file, lambda t, bone=bone, spots=spots: edge(bone, spots, t), -LAP, math.inf, lambda t: where(t)[2])
         show.said.append('всё время %s за %s' % (file.rsplit('/', 1)[-1], bone))
     for path in packs:
-        its = strewn_of(kit.files, path, body.groups, seed)
+        its = strewn_of(kit.files, path, groups, seed)
         for file, g in its:
             show.pet(file, lambda t, g=g: X.Place(where(t)[2], scale=(size,) * 3, bones=(points(g, t) - where(t)[2]) / size), 0.0, where.long)
         show.said += ['всё время по телу %s × %d' % (path.rsplit('/', 1)[-1], len(its))] if its else []
@@ -2213,10 +2258,13 @@ def draw(scene, i, todo, show):
 
 class Job:
     """Связка для рабочего процесса: откуда читать игру и где лежат кадры тела (work: camera.json и папки петель). files —
-    другие файлы игры (проверка пересборки): с ними рабочих процессов нет, всё считается здесь же."""
+    другие файлы игры (проверка пересборки): с ними рабочих процессов нет, всё считается здесь же. who — помощник из правила связки: его
+    тело и эффекты вместо босса, его папка — work; rules тогда — правило этого помощника, whole — всей связки."""
 
-    def __init__(self, name, pages, rules, work, dat, calc, game=None, oodle=None, files=None):
-        self.name, self.pages, self.rules, self.work = name, pages, rules, str(work)
+    def __init__(self, name, pages, rules, work, dat, calc, game=None, oodle=None, files=None, who=None):
+        import boss_clips as bc
+        self.name, self.pages, self.whole, self.who, self.work = name, pages, rules, who, str(work)
+        self.rules = bc.helper_rules(rules, who) if who else rules
         self.dat, self.calc, self.from_, self.oodle, self.files = str(dat), str(calc), game, oodle, files
         self.game = self.now = None
 
@@ -2225,7 +2273,8 @@ class Job:
         import game_files
         files = self.files or game_files.Files(self.from_ or game_files.GAME, self.oodle or game_files.OODLE)
         self.game = bc.Game(files, self.dat, self.calc)
-        self.plan = bc.plan_bundle(self.game, self.name, self.pages, self.rules)
+        self.plan = bc.plan_bundle(self.game, self.name, self.pages, self.whole)
+        self.plan = self.plan['helpers'][self.who] if self.who else self.plan
         self.body, self.shared, self.decoded = bc.body_of(files, self.plan), {}, {}
         return self
 

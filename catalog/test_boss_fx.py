@@ -338,6 +338,30 @@ class GraphTest(unittest.TestCase):
             self.known(nodes, links, ('Normalize4', 0, ''), recipe=2)
         self.assertEqual({n for n in G.SINCE if not (n in G.OPS or n in G.SOURCES or n in G.LAZY or n in D.DrawEnv.nodes)}, set())
 
+    def test_four_numbers_from_the_game(self):
+        """DynamicFloat4 — четыре числа, которые задаёт игра (ветер места): пока их никто не задал, они из графа, а не названные и там — ноль."""
+        env, key = X.Env(), ('DynamicFloat4', 0, '')
+        env.lines = {'ветер': [1.0, 2.0, 3.0, 4.0]}
+        one = lambda name, own: self.known([key + ({'custom_dynamic': [{'name': name, 'default_parameter': own}]},)], [], key, env).a.tolist()
+        self.assertEqual((one('ветер', {}), one('другой', {'value': [0.0, 0.5, 0.0, 1.0]}), one('другой', {})), ([[1.0, 2.0, 3.0, 4.0]], [[0.0, 0.5, 0.0, 1.0]], [[0.0]]))
+
+    def test_steady_hash(self):
+        """Hash3i3fStable — тот же случай, что Hash33Stable: по трём числам три, и для тех же чисел те же."""
+        def noise(name):
+            nodes = [('ConstantFloat3', 0, '', {'parameters': [{'value': [1.0, 2.0, 5.0]}]}), (name, 0, '', {})]
+            return self.known(nodes, [(('ConstantFloat3', 0, 'output'), (name, 0, 'pos', ''))], (name, 0, ''))['noise'].a
+        self.assertEqual(noise('Hash3i3fStable').shape, (1, 3))
+        np.testing.assert_array_equal(noise('Hash3i3fStable'), noise('Hash33Stable'))
+
+    def test_colours_drawn_apart(self):
+        """SampleDispersedTexture: красный — на своём месте рисунка, зелёный — на полсдвига дальше, синий — на целый; непрозрачность — средняя."""
+        env, key = X.Env(), ('SampleDispersedTexture', 0, '')
+        env.texture = lambda path, srgb: path
+        env.sample = lambda run, tex, uv, d, lod=None: np.concatenate([uv[:, :1]] * 4, 1)
+        nodes = [('InputTexture', 0, '', {'parameters': [{'path': 'a.dds'}]}), key + ({},)] + [('ConstantFloat2', i, '', {'parameters': [{'value': v}]}) for i, v in enumerate(([0.2, 0.0], [0.4, 0.0]))]
+        links = [(('InputTexture', 0, 'out_texture'), ('SampleDispersedTexture', 0, 'tex', ''))] + [(('ConstantFloat2', i, 'output'), ('SampleDispersedTexture', 0, k, '')) for i, k in enumerate(('uv', 'uv_dispersion'))]
+        np.testing.assert_allclose(self.known(nodes, links, key, env)['dispersed_color'].a, [[0.2, 0.4, 0.6, 0.4]], atol=1e-6)
+
     def test_frame_with_repeats(self):
         """Рамка с повторами: её величина идёт по кругу через узлы внутри столько раз, сколько сказано, и номер круга внутри известен."""
         own = {'group_id': '<Group>_0'}
@@ -852,6 +876,25 @@ class ClockTest(unittest.TestCase):
         self.assertEqual(th.spans(until=0.4), [('start', 0.0, 0.4)])
         self.assertEqual(th.spans(['idle']), [('idle', 0.0, 0.5)])
         self.assertRaises(ValueError, th.spans, ['blank'])
+
+    def test_one_animation_of_a_group(self):
+        """Имени, которого у объекта нет, он не играет — берёт свою default_animation; за именем группы — одна из её анимаций, по весам. Случай
+        спрашивают, только когда есть из чего выбирать: у объектов без групп он идёт прежним чередом."""
+        asked = []
+        seed = lambda: asked.append(1) or len(asked)
+        th = self.thing(clips={'start': [], 'idle': []}, sets={'пути': [('start', 1.0), ('idle', 3.0)]}, _clip=lambda clip: None)
+        self.assertEqual([th.pick(c, seed) for c in ('idle', 'нет такой', None)], ['idle', 'start', 'start'])
+        self.assertEqual(asked, [])
+        th.default = 'пути'
+        got = [th.pick('нет такой', seed) for _ in range(400)]
+        self.assertEqual((set(got), len(asked)), ({'start', 'idle'}, 400))
+        self.assertAlmostEqual(got.count('idle') / 400, 0.75, delta=0.08)
+
+    def test_groups_from_the_file(self):
+        """Группы анимаций — из текста объекта: имя и анимации с весами, переносы строк — как в файлах игры."""
+        text = 'version 3\r\nextends "Metadata/Parent"\r\n\r\nAnimationController\r\n{\r\n\tdefault_animation = "пути"\r\n\tgroup = "пути"\r\n\tgroup_entry = "первый 1"\r\n\tgroup_entry = "второй 2.5"\r\n\tgroup = "другая"\r\n\tgroup_entry = "третий 1"\r\n}\r\n'
+        th = F.Thing(types.SimpleNamespace(files=types.SimpleNamespace(text=lambda path: text)), 'снаряд.ao')
+        self.assertEqual((th.default, th.sets), ('пути', {'пути': [('первый', 1.0), ('второй', 2.5)], 'другая': [('третий', 1.0)]}))
 
     def test_view_longer_than_its_animation(self):
         """Отрезок с событиями позже конца своей анимации длится до названного конца: кости уже стоят, а извержения идут. Без таких событий
@@ -1790,6 +1833,42 @@ class DrawTest(unittest.TestCase):
         fr.glow([(skin, snap)])
         np.testing.assert_allclose(fr.colour[64 * 28 + 32], 0.2, atol=1e-5)
 
+    def test_colour_under_the_surface(self):
+        """Материал перенёс цвет тела в подповерхностный слой: это всё ещё цвет тела, кадр не темнеет — у recipe 3; прежним рисунок повторяется."""
+        plain = paint_of({}, 'Texturing_Init', AlbedoColor=(0.5, 0.5, 0.5, 1.0))
+        soft = lambda k: paint_of({}, AlbedoColor=(0.0, 0.0, 0.0, 1.0), SubsurfaceColor=(k, k, k), EmissiveColor=(0.1, 0, 0, 0))
+        for recipe, k, want in ((3, 0.5, 0.2), (3, 0.125, 0.05), (2, 0.5, 0.0), (1, 0.5, 0.0)):
+            skin, snap = self.skin(тело=[plain, soft(k)])
+            skin.lib.recipe = recipe
+            fr = self.body_frame(64, skin, snap)
+            fr.glow([(skin, snap)])
+            np.testing.assert_allclose(fr.colour[64 * 28 + 32], [want + 0.1, want, want], atol=1e-5, err_msg='recipe %d' % recipe)
+
+    def test_material_sees_the_body_before_its_bones(self):
+        """На этапе до костей место точки тела — из файла сетки, в её размере: маска добавки к телу не сползает у босса, который крупнее своей модели.
+        Прежним приёмам рисунок повторяется: там это место в мире."""
+        plain = paint_of({}, 'Texturing_Init', AlbedoColor=(0.5, 0.5, 0.5, 1.0))
+        k = ('MultiplyConst3', 0, '', {'parameters': [{'value': -0.01}]})
+        where = graph([('InputVertexPosition', 0, 'VertexInit', {}), k, ('EmissiveColor', 0, 'Texturing', {})],
+                      [(('InputVertexPosition', 0, 'output.xyz', 'VertexInit'), ('MultiplyConst3', 0, 'a', '')), (('MultiplyConst3', 0, 'output'), ('EmissiveColor', 0, 'input', 'Texturing'))])
+        lift = graph([('InputVertexPosition', 0, 'VertexInit', {}), ('AddConst4', 0, '', {'parameters': [{'value': [0.0, 0.0, -4.0, 0.0]}]}), ('VertexPosition', 0, 'VertexInit', {})],
+                     [(('InputVertexPosition', 0, 'output', 'VertexInit'), ('AddConst4', 0, 'a', '')), (('AddConst4', 0, 'output'), ('VertexPosition', 0, 'input', 'VertexInit'))])
+        for recipe, want in ((3, 0.25), (2, 0.5), (1, 0.5)):       # квадрат стоит в -50, а в файле сетки он вдвое меньше: -25
+            skin, snap = self.skin(тело=[plain, where])
+            skin.mesh['raw'], skin.mesh['size'], skin.lib.recipe = snap['local'] / 2, 2.0, recipe
+            fr = self.body_frame(64, skin, snap)
+            got = skin.shade(None, dict(snap), fr.camera, 64, fr.depth, 1.0, None)
+            self.assertAlmostEqual(float(got['glow'][:, 2].mean()), want, places=5, msg='recipe %d' % recipe)
+        depth = {}
+        for name, mats, up in (('ровно', [plain, where], 0.0), ('поднято', [plain, where, lift], 0.0), ('выше само', [plain, where], 8.0)):
+            skin, snap = self.skin(тело=mats)
+            skin.mesh['raw'], skin.mesh['size'], skin.lib.recipe = snap['local'] / 2, 2.0, 3
+            snap['local'] = snap['local'] - [0.0, 0.0, up]
+            fr = self.body_frame(64, skin, snap)
+            depth[name] = float(skin.shade(None, dict(snap), fr.camera, 64, fr.depth, 1.0, None)['z'].mean())
+        self.assertAlmostEqual(depth['поднято'], depth['выше само'], places=3)      # сдвиг на 4 в файле — 8 у босса, который вдвое крупнее
+        self.assertGreater(depth['ровно'] - depth['поднято'], 4.0)
+
     def test_light_of_what_flies(self):
         """Сеткам — весь свет съёмки; спрайтам любого способа рисования и хвостам снарядов — столько же, сколько пыли."""
         def air(mode, mesh, kind=D.Pass):
@@ -2166,14 +2245,14 @@ class DrawTest(unittest.TestCase):
         side, half = 120, 540.0
         calm, lit = np.zeros((side, side, 3)), np.zeros((side, side, 3))
         lit[60, 60] = 40.0
-        near, wide = (F.glare(lit, calm, half, F.WIDTH[n])[..., 0] for n in (1, 2))
+        near, wide = (F.glare(lit, calm, half, n)[..., 0] for n in (1, 2))
         self.assertGreater(near[60, 60], wide[60, 60] * 10)
         self.assertGreater(wide[60, 80], near[60, 80] * 10)
         spread = lambda g: float(np.sqrt((g[60] * (np.arange(side) - 60) ** 2).sum() / g[60].sum()))
         self.assertGreater(spread(wide), spread(near) * 3)
         big = np.zeros((side * 2, side * 2, 3))
         big[120, 120] = 40.0                                   # та же яркость на четверти точки
-        np.testing.assert_allclose(F.glare(big, calm, half, F.WIDTH[2]), F.glare(lit, calm, half, F.WIDTH[2]) / 4, atol=1e-9)
+        np.testing.assert_allclose(F.glare(big, calm, half, 2), F.glare(lit, calm, half, 2) / 4, atol=1e-9)
 
     def test_glow_after_the_wave(self):
         """recipe 2: светится то, что вышло после волны удара, вместе со светом ярче белого; точка и после волны не ярче белого."""
@@ -2188,12 +2267,12 @@ class DrawTest(unittest.TestCase):
         step = 4 / (D.WIDE[1] * D.BENT * big / 400)            # волна берёт цвет четырьмя строками выше
         at = np.arange(big) + 4 * big
         fr.moves.append((at, np.ones(big), np.tile(np.float32([0, -step, 0, 0]), (big, 1)), 1))
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(F, 'glare', lambda c, calm, half, width, top=None: took.append((c, width)) or np.zeros_like(calm)):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(F, 'glare', lambda c, calm, half, recipe: took.append((c, recipe)) or np.zeros_like(calm)):
             scene.save(fr, np.zeros((side, side, 3)), Path(d) / 'a.png')
             from PIL import Image
             got = np.asarray(Image.open(Path(d) / 'a.png')).astype(int)[..., 0]
-        (light, width), = took
-        self.assertEqual((len(light), width), (big, F.WIDTH[2]))
+        (light, recipe), = took
+        self.assertEqual((len(light), recipe), (big, 2))
         np.testing.assert_allclose(light[[0, 1, 4, 5], 3, 0], [10.0, 0.0, 10.0, 0.0], atol=1e-4)
         half_white = int(round(float(D.to_srgb(np.array([0.5]))[0]) * 255))      # строка — половина точки кадра петли
         self.assertEqual((int(got[0, 3]), int(got[2, 3])), (half_white, half_white))
@@ -2279,19 +2358,20 @@ class DrawTest(unittest.TestCase):
         self.assertGreater(int(np.diff(short).max()), 1)                       # пятнадцать копий порознь
         self.assertEqual(int(np.diff(even).max()), 1)                          # сплошная полоса
 
-    def test_glow_with_a_ceiling(self):
-        """Сияние recipe 3 у́же, чем у recipe 2, и с потолком: втрое ярче — уже не сильнее; оттенок остаётся."""
+    def test_glow_of_the_third_way(self):
+        """Сияние recipe 3 у́же, чем у recipe 2, ближнее весит больше дальнего, предела у него нет: втрое ярче — светит вдевятеро сильнее; оттенок остаётся."""
         side, half = 120, 540.0
         calm = np.zeros((side, side, 3))
 
         def halo(v, n):
             lit = calm.copy()
             lit[60, 60] = np.array([0.5, 0.5, 2.0]) * v
-            return F.glare(lit, calm, half, F.WIDTH[n], F.TOP[n])
+            return F.glare(lit, calm, half, n)
         spread = lambda g: float(np.sqrt((g[60, :, 2] * (np.arange(side) - 60) ** 2).sum() / g[60, :, 2].sum()))
         self.assertLess(spread(halo(10, 3)), spread(halo(10, 2)) * 0.8)
-        np.testing.assert_allclose(halo(10, 3), halo(30, 3), rtol=1e-6)
-        self.assertGreater(halo(30, 2)[60, 60, 2], halo(10, 2)[60, 60, 2] * 1.2)
+        near = lambda n: halo(10, n)[60, 62, 2] / halo(10, n)[60, 72, 2]        # в 18 единицах от точки против 108
+        self.assertGreater(near(3), near(2) * 5)
+        np.testing.assert_allclose(halo(30, 3), halo(10, 3) * (30 * 29.7) / (10 * 9.7), rtol=1e-6)
         np.testing.assert_allclose(halo(30, 3)[60, 64, 2] / halo(30, 3)[60, 64, 0], 4.0, rtol=1e-6)
 
 
@@ -2614,6 +2694,48 @@ class RuleTest(unittest.TestCase):
         self.assertEqual((way, t0, falls), ([10.0, 80.0, 200.0], 1.0, True))
         self.assertAlmostEqual(long, math.hypot(10, 80, 200) / 1000.0, places=3)
 
+    def shells(self):
+        """Таблицы, где снаряд умения записан не в MonsterProjectileAttack: номер 11 есть в каждой, и в каждой он свой."""
+        g = tables()
+        t = {'ActiveSkills': [Row(Id='monster_mortar'), Row(Id='monster_projectile_spell'), Row(Id='fireball')],
+             'MonsterMortar': [Row(Id=11, Projectile=1, ImpactAnimation=0), Row(Id=12, Projectile=1)], 'MonsterProjectileSpell': [Row(Id=11, Projectile=2)],
+             'Projectiles': [Row(AOFiles=['шар.ao'], ProjectileSpeed=1500), Row(AOFiles=['мина.ao'], ProjectileSpeed=1000), Row(AOFiles=['искра.ao'], ProjectileSpeed=500)]}
+        own = {'Бросок': (11, 2), 'Мортира': (11, 0), 'Немая': (12, 0), 'Чары': (11, 1)}
+        ge = dict(g.ge, **{n: {'StatSet': 0, 'SkillID': i, 'ActiveSkill': kind} for n, (i, kind) in own.items()})
+        return types.SimpleNamespace(table=lambda k: t.get(k) or g.table(k), ge=ge)
+
+    def test_table_named_by_the_kind_of_skill(self):
+        """Снаряд мортиры — в MonsterMortar, чар — в MonsterProjectileSpell, остальных, и тех, чей вид не назван, — в MonsterProjectileAttack."""
+        g = self.shells()
+        self.assertEqual([F.projectile_of(g, n)['AOFiles'][0] for n in ('Мортира', 'Чары', 'Бросок', 'Шар')], ['мина.ao', 'искра.ao', 'шар.ao', 'шар.ao'])
+
+    def test_shell_into_its_place(self):
+        """Снаряд умения летит в место с записи боя и оставляет там своё (ImpactAnimation) и удары по земле из land — в миг падения. Вылетает он из
+        точки события в росте босса."""
+        g, one = self.shells(), {'event': 'x', 'skill': 'Мортира', 'places': 'мишени', 'take': 'turn', 'land': ['Удар'], 'why': '…'}
+        shot = F.shot_of(g, one, self.PLACES)
+        self.assertEqual([shot[k] for k in ('speed', 'land', 'turns', 'skill')], [1000.0, ['выход.ao', 'всплеск.ao'], True, None])
+        self.assertEqual(F.shot_of(g, dict(one, skill='Немая'), self.PLACES)['land'], ['всплеск.ao'])
+        self.assertEqual(F.shot_of(g, {k: v for k, v in one.items() if k != 'land'}, self.PLACES)['land'], ['выход.ao'])
+        fly, own, blast = self.played(shot, [{'time': 1.0, 'position': [0.0, -50.0, -100.0]}], size=3.0)
+        long = math.hypot(10, 130, 300) / 1000.0
+        self.assertEqual(fly, ('мина.ao', [10.0, 130.0, 300.0], 1.0, round(long, 4), True))
+        self.assertEqual([r[:3] for r in (own, blast)], [('выход.ao', [10.0, -20.0, 0.0], round(1 + long, 3)), ('всплеск.ao', [10.0, -20.0, 0.0], round(1 + long, 3))])
+        ring = {'event': 'x', 'skill': 'Мортира', 'places': 'мишени', 'take': [0], 'ring': 4}
+        self.assertEqual(F.shot_of(g, ring, self.PLACES)['land'], [])                                     # кольцо летит мимо: на месте ничего не остаётся
+        for bad in (dict(ring, land=['Удар']), dict(one, aim=100), dict(one, size=2.0), dict(one, turn=5), dict(one, projectile='Луч')):
+            self.assertRaises(KeyError, F.shot_of, g, bad, self.PLACES)
+        for bad in ({'event': 'x', 'projectile': 'Луч', 'places': 'мишени', 'land': ['Удар']}, {'event': 'x', 'object': 'Метка', 'places': 'мишени', 'land': ['Удар']}):
+            self.assertRaises(KeyError, F.shot_of, self.spots(), bad, self.PLACES)
+
+    def test_ring_from_one_point(self):
+        """aim: все снаряды кольца вылетают из точки события, а целят в круг такого радиуса вокруг места — поэтому спереди они реже, чем сзади."""
+        what = {'event': 'x', 'skill': 'Чары', 'places': 'ноги', 'ring': 4, 'turn': 0, 'aim': 100}
+        got = self.played(F.shot_of(self.shells(), what, {'ноги': {'at': [[0, 0]], 'why': '…'}}), [{'time': 1.0, 'position': [0.0, -25.0, -100.0]}], size=2.0)
+        side = [F.AWAY * v / math.hypot(100, 50) for v in (100, 50)]
+        np.testing.assert_allclose([r[1] for r in got], [[0, -F.AWAY, 0], [side[0], side[1], 0], [0, F.AWAY, 0], [-side[0], side[1], 0]], atol=0.06)
+        self.assertEqual({r[4] for r in got}, {False})
+
     def test_object_the_boss_carries(self):
         """Объект при боссе идёт до конца движения; Stretch растягивает его анимацию ровно на это время."""
         got = []
@@ -2753,6 +2875,13 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(len(set(said)), 3)
         self.assertEqual([F.matt_of({}), F.matt_of({'shade': [one]}), F.matt_of({'shade': [dict(one, gloss=0.2)]})], [{}, {}, {'a.mat': 0.2}])
         self.assertEqual(F.shade_of(files, {'shade': [dict(one, gloss=0.2)]}), {'a.mat': 0.3})
+
+    def test_groups_written_in_the_mesh(self):
+        """Группы костей, которых в .ao нет, — из сетки, но только с recipe 3: снятые раньше связки остаются как есть. Группа из .ao важнее."""
+        body, real = types.SimpleNamespace(groups={'grp_head': ['своя']}), {'grp_head': ['head'], 'grp_l_palm': ['L_wrist']}
+        with mock.patch.object(bc, 'skin_groups', lambda files, ao: dict(real)):
+            got = [F.groups_in(None, body, own, {'AOFiles': ['босс.ao']}) for own in ({}, {'recipe': 2}, {'recipe': 3})]
+        self.assertEqual(got, [body.groups, body.groups, {'grp_head': ['своя'], 'grp_l_palm': ['L_wrist']}])
 
     def test_bones_of_a_missing_group(self):
         """effects.groups: кости группы, которую событие называет, а в файлах босса её нет. Есть в файлах, нет такой кости, пусто, лишнее
@@ -3010,6 +3139,19 @@ class SignTest(unittest.TestCase):
     def test_signs(self):
         body = types.SimpleNamespace(events=lambda clip: [{'name': 'pulse', 'time': 0.3}, {'name': 'contact', 'time': 0.9}], span=lambda clip: ('submerge_01', 0, 1))
         self.assertEqual(bc.signs_of({'signs': {'submerge_01': ['pulse']}}, [(2.0, 'submerge_01'), (4.0, bc.UNDER)], body), [2.3])
+
+
+class JobTest(unittest.TestCase):
+    def test_helper_has_its_own_body_and_rule(self):
+        """Помощник босса: разбор, тело и правило — его, хотя разбирают всю связку по её правилу."""
+        rules = {'effects': {'recipe': 1}, 'share': 90, 'helpers': {'tail': {'monster': 'M/Tail', 'effects': {'recipe': 3}}}}
+        plans, seen = {'who': 'boss', 'helpers': {'tail': {'who': 'tail'}}}, []
+        with mock.patch.multiple(bc, Game=lambda *a: types.SimpleNamespace(files=a[0]), body_of=lambda files, plan: plan['who'],
+                                 plan_bundle=lambda game, name, pages, r: seen.append(r) or plans):
+            for who, body, recipe in ((None, 'boss', 1), ('tail', 'tail', 3)):
+                job = F.Job('worm', ['worm'], rules, 'work', 'dat', 'calc', files='files', who=who).open()
+                self.assertEqual((job.plan['who'], job.body, job.rules['effects']['recipe']), (body, body, recipe))
+        self.assertEqual(seen, [rules, rules])
 
 
 class PrintTest(unittest.TestCase):
@@ -3388,6 +3530,42 @@ class PitEffectsTest(unittest.TestCase):
         self.assertEqual({k for k in self.kit.lib.skipped if k[1] == 'mesh'}, set())
 
 
+def graphs_of(kit, paths):
+    """Графы материалов всего, что названо в файлах paths, и в том, что названо там: {путь: граф}."""
+    graphs, seen, todo = {}, set(), list(paths)
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            text = kit.files.text(path)
+        except KeyError:
+            continue
+        if path.endswith('.mat'):
+            for inst in kit.lib.material(path):
+                graphs[inst.graph.path] = inst.graph
+        todo += re.findall(r'["\']([^"\'\n]+\.(?:mat|pet|trl|epk|ao))["\']', text)
+    return graphs
+
+
+def strange_in(graphs, idle):
+    """Узлы, которых код не знает, среди тех, от кого зависит картинка: {граф: {узлы}}. idle — те, до кого дело не доходит: за выключателем."""
+    known = lambda t: any(x in where for x in (t, G.split_kind(t)[0]) for where in (G.OPS, G.SOURCES, G.LAZY, D.DrawEnv.nodes))
+    lost = {}
+    for path, g in graphs.items():
+        todo, far = [src for outs in g.writes.values() for k in outs for links in g.links[k].values() for _w, src, *_r in links], set()
+        while todo:
+            k = todo.pop()
+            if k not in far:
+                far.add(k)
+                todo += [src for links in g.links.get(k, {}).values() for _w, src, *_r in links]
+        strange = {k[0] for k in far if not k[0].startswith(('Input', '<Group>', 'FieldGroup')) and not known(k[0])} - idle
+        if strange:
+            lost[path] = strange
+    return lost
+
+
 class ReaperEffectsTest(unittest.TestCase):
     """Удары Тариэля, Наваждения теней, из установленной игры: свет и следы держатся на нём весь бой, лучи расходятся веером."""
 
@@ -3449,39 +3627,13 @@ class ReaperEffectsTest(unittest.TestCase):
 
     def test_every_node_is_known(self):
         """Граф с незнакомым узлом пропускается целиком — и слой пропадает молча: у эффектов Тариэля таких нет."""
-        graphs, seen = {}, set()
-
-        def walk(path):
-            if path in seen:
-                return
-            seen.add(path)
-            try:
-                text = self.files.text(path)
-            except KeyError:
-                return
-            if path.endswith('.mat'):
-                for inst in self.kit.lib.material(path):
-                    graphs[inst.graph.path] = inst.graph
-            for q in re.findall(r'["\']([^"\'\n]+\.(?:mat|pet|trl|epk|ao))["\']', text):
-                walk(q)
-        for file in ('ao/Dualstrike_lightning_fwd.ao', 'ao/beam.ao', 'ao/onact_melee_swipes.ao', 'ao/head_FX.ao', 'trl/ambient/weapon_trl.trl', 'epk/ambient_FXs.epk',
-                     'epk/onact_lightning_cyclone.epk', 'epk/onact_lightning_weapon.epk', 'epk/onact_chaos.epk', 'epk/onact_shadow_skin.epk'):
+        names = ('ao/Dualstrike_lightning_fwd.ao', 'ao/beam.ao', 'ao/onact_melee_swipes.ao', 'ao/head_FX.ao', 'trl/ambient/weapon_trl.trl', 'epk/ambient_FXs.epk',
+                 'epk/onact_lightning_cyclone.epk', 'epk/onact_lightning_weapon.epk', 'epk/onact_chaos.epk', 'epk/onact_shadow_skin.epk')
+        for file in names:
             self.assertIn(self.PLACE + file, self.files_named(self.PLACE + file))
-            walk(self.PLACE + file)
+        graphs = graphs_of(self.kit, [self.PLACE + file for file in names])
         self.assertGreater(len(graphs), 40)
-        lost = {}
-        for path, g in graphs.items():
-            todo, far = [src for outs in g.writes.values() for k in outs for links in g.links[k].values() for _w, src, *_r in links], set()
-            while todo:
-                k = todo.pop()
-                if k not in far:
-                    far.add(k)
-                    todo += [src for links in g.links.get(k, {}).values() for _w, src, *_r in links]
-            known = lambda t: any(x in where for x in (t, G.split_kind(t)[0]) for where in (G.OPS, G.SOURCES, G.LAZY, D.DrawEnv.nodes))
-            strange = {k[0] for k in far if not k[0].startswith(('Input', '<Group>', 'FieldGroup')) and not known(k[0])} - {'AttachedObjectTransform'}      # за выключенным SelectFloat4x4
-            if strange:
-                lost[path] = strange
-        self.assertEqual(lost, {})
+        self.assertEqual(strange_in(graphs, {'AttachedObjectTransform'}), {})      # он — за выключенным SelectFloat4x4
 
     def files_named(self, path):
         """Файл с этим путём в игре есть — вернуть его имя; нет — ничего: опечатка в списке проверки не пройдёт молча."""
@@ -3490,6 +3642,82 @@ class ReaperEffectsTest(unittest.TestCase):
         except KeyError:
             return []
         return [path]
+
+
+class BlightEffectsTest(unittest.TestCase):
+    """Удары Разоряющего сквернодемона и Раздутого омерзения из установленной игры: оба втрое крупнее своей модели."""
+
+    PLACE = 'Metadata/Effects/Spells/monsters_effects/Act5_FOUR/PrimordialBlightBoss/'
+
+    @classmethod
+    def setUpClass(cls):
+        name = 'primordialblightboss'
+        try:
+            cls.files = game_files.Files()
+            game = bc.Game(cls.files, boss_pics.dat_dir(), boss_pics.calc_path())
+            cls.rules = bc.load_rules(name)
+            cls.plan = bc.plan_bundle(game, name, ['blighted-revulsion', 'ravaging-blightfiend'], cls.rules)
+        except (OSError, KeyError, RuntimeError, SystemExit, StopIteration) as e:
+            raise unittest.SkipTest('нет игры или её таблиц: %s' % e)
+        cls.game, cls.body, cls.kit = game, bc.body_of(cls.files, cls.plan), F.Kit(cls.files, lambda s: None)
+
+    def staged(self, start):
+        """Петля, расставленная как при съёмке, но без кадров тела: (её длина, [(файл, когда, где)] на полу, [(файл, полёт)])."""
+        lp, stood, flown = next(x for x in self.plan['loops'] if x['key'].startswith('main-' + start)), [], []
+        skeleton = self.kit.reader.ao_info(self.plan['variety']['AOFiles'][0])['skeleton']
+        n = len(bc.frame_list(bc.lengths_of(self.kit.reader, skeleton, lp['seq'], self.body), lp['seq']))
+        scene = types.SimpleNamespace(fps=30, cut=False, root=np.zeros((n, 3)), frames=np.zeros((n, 1, 3)), count=n)
+        name = lambda path: path.rsplit('/', 1)[-1]
+        with mock.patch.object(F, 'skins_on', lambda *a: []), \
+                mock.patch.object(F.Show, 'stay', lambda show, path, pos, t, *a, **k: stood.append((name(path), float(t), np.asarray(pos)))), \
+                mock.patch.object(F.Show, 'fly', lambda show, row, flight, falls=True: flown.append((name(row['AOFiles'][0]), flight))):
+            F.stage(self.kit, self.game, self.plan, self.body, lp, scene, self.rules)
+        return n / 30.0, stood, flown
+
+    def test_rule_names_real_animations(self):
+        known = {self.body.span(c)[0] for lp in self.plan['loops'] for c, _r in lp['seq']}
+        self.assertEqual(set(self.rules['effects']['hits']) - known, set())
+        self.assertEqual((self.plan['size'], len(bc.zones_of(self.plan, self.body))), (3.0, 4))      # и четыре ближних круга — целиком в кадре
+
+    def test_paws_and_head_are_found(self):
+        """Кости лап и головы записаны не в .ao, а в сетке: без них пропали бы следы когтей и всё, что стягивается к голове."""
+        got = F.groups_in(self.files, self.body, self.rules['effects'], self.plan['variety'])
+        self.assertEqual({'grp_l_palm', 'grp_r_palm', 'grp_head'} - set(got), set())
+        self.assertEqual({'grp_l_palm', 'grp_r_palm', 'grp_head'} & set(self.body.groups), set())
+        for start in ('attack_01', 'attack_02', 'discharge_01', 'release_fireflies_01'):
+            self.staged(start)
+        self.assertEqual([k for k in self.kit.lib.skipped if 'нет группы костей' in str(k)], [])
+
+    def test_shells_fall_into_their_circles(self):
+        """Мортира: пятнадцать снарядов, где упал каждый — встаёт круг; ближние взрываются до конца петли."""
+        long, stood, flown = self.staged('release_fireflies_01')
+        self.assertEqual({name for name, _f in flown}, {'mortar_barrage_proj.ao'})
+        circles = [(t, pos.tolist()) for name, t, pos in stood if name == 'mortar_aoe.ao']
+        self.assertEqual(circles, [(float(f.t1), f.p1.tolist()) for _name, f in flown])
+        self.assertEqual(len(circles), 15)
+        self.assertAlmostEqual(float(flown[0][1].p0[2]), -191.0, delta=1.0)               # вылетает из пасти — втрое выше, чем у модели
+        blast = next(t for file, _bone, t, _end in self.kit.thing(self.PLACE + 'mortar_aoe.ao').events() if file.endswith('impact.pet'))
+        self.assertAlmostEqual(blast, 1.1, places=2)
+        near = [t for t, pos in circles if math.hypot(*pos[:2]) < 400]
+        self.assertEqual((len(near), max(near) + blast + 0.5 < long), (4, True))
+
+    def test_nova_is_thinner_in_front(self):
+        """Залп: 36 снарядов из одной точки перед брюхом, на одной высоте; целят в круг вокруг босса, поэтому спереди они реже, чем за спиной."""
+        _long, stood, flown = self.staged('discharge_01')
+        self.assertEqual([name for name, _t, _pos in stood], ['proj_nova_01.ao'])
+        self.assertEqual((len(flown), {tuple(np.round(f.p0).tolist()) for _n, f in flown}), (36, {(0.0, -150.0, -150.0)}))
+        way = np.array([f.p1 - f.p0 for _n, f in flown])
+        self.assertEqual(np.abs(way[:, 2]).max(), 0.0)
+        gaps = np.diff(np.sort(np.degrees(np.arctan2(way[:, 0], -way[:, 1]))))            # 0 — вперёд
+        self.assertTrue(13.0 < gaps[len(gaps) // 2] < 15.5 and 7.0 < gaps[0] < 8.5, gaps.round(1).tolist())
+
+    def test_every_node_is_known(self):
+        names = ('proj_nova_01.ao', 'proj_01.ao', 'mortar_aoe.ao', 'mortar_barrage_proj.ao', 'mortar_impact.ao', 'epk/onAct/discharge_01/dc_glow.epk', 'epk/onAct/release_fireflies_01/RF_glow.epk')
+        for file in names:
+            self.assertTrue(self.files.text(self.PLACE + file))
+        graphs = graphs_of(self.kit, [self.PLACE + file for file in names])
+        self.assertGreater(len(graphs), 20)
+        self.assertEqual(strange_in(graphs, {'AttachedObjectTransform', 'TransformToWorld'}), {})      # оба — за выключателями с постоянным ответом
 
 
 if __name__ == '__main__':

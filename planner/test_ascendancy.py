@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ascendancy  # noqa: E402
 import buildcheck  # noqa: E402
+import buildplan  # noqa: E402
 import core  # noqa: E402
 import gamedata  # noqa: E402
 import granted  # noqa: E402
@@ -337,7 +338,51 @@ class AscendancyTest(unittest.TestCase):
         self.assertEqual([r['partOf'] for r in v['ascendancy']['nodes']][:2],
                          [None, 'Келари, Порочные пески (Kelari, the Tainted Sands)'])
 
+    def test_every_skill_of_the_trees_is_an_ascendancy_skill(self):
+        """Все умения узлов восхождений, а не только те, чей камень зовётся SkillGemAscendancy…: 3-е, 4-е и 5-е гнездо открывает уровень
+        героя, а не сфера златокузнеца, и даёт умение узел, а не предмет. До 25.12.2026 четырнадцать из них («Обескровливание (Exsanguinate)»,
+        «Метка убийцы (Assassin's Mark)», …) программа считала умениями камня или предмета: советовала сферы, а у «Обескровливания»
+        называла источником «Жезл подношения (Offering Wand)», которого в игре не получить."""
+        data = json.loads(GEO_FILE.read_text(encoding='utf-8'))
+        at = {str(n): lv for n, lv in ((3, 36), (4, 64), (5, 90))}
+        self.assertEqual(self.cat['rules']['gemSockets']['level'], at)
+        facts, checked = buildplan.gem_facts(self.cat), 0
+        for k, tree in enumerate(data['trees']):
+            grants = {n[0]: data['grants'][n[0]] for n in data['nodes'] if n[5] == k and n[0] in data['grants']}
+            goals = [{'id': 's%d' % i, 'kind': 'skill', 'title': gamedata.skill_title(self.cat, en), 'need': 'after'}
+                     for i, en in enumerate(sorted(set(grants.values())))]
+            plan = self.plan(self.raw(goals, nodes=list(grants)[:2], hero=tree['name']))
+            for g in plan['goals']:
+                if g.get('kind') != 'skill':
+                    continue
+                en = core.english_name(g['title'])
+                with self.subTest(tree=tree['name'], skill=en):
+                    checked += 1
+                    self.assertEqual(g['sockets'], {'by': 'hero', 'at': at})
+                    self.assertEqual((grants.get(g.get('fromNode')), g.get('fromItem')), (en, None))
+                    # что даёт умение: вещи, которой не получить, не называет ни «Игра», ни «Билд»
+                    f = facts[en]
+                    self.assertEqual((f['level'], f.get('ascendancy'), f.get('sockets')), (0, True, at))
+                    self.assertEqual(sorted(set(f.get('bases') or ()) - set(f.get('gone') or ())), [])
+                    self.assertEqual(g.get('grantTitles') or [], f.get('uniques') or [])
+        self.assertGreaterEqual(checked, 60)
+
     # --- «Игра» -------------------------------------------------------------------------------------------------------
+    def test_sockets_of_an_ascendancy_skill_open_by_the_hero_level(self):
+        """«Обескровливание (Exsanguinate)» Мага крови: гнёзда открывают 36, 64 и 90 уровни героя; сферой их не открыть."""
+        blood = 'AscendancyWitch2Notable4'
+        raw = self.raw([{'id': 'k', 'kind': 'skill', 'title': 'Обескровливание (Exsanguinate)', 'need': 'after'}], nodes=(blood,), hero='Blood Mage')
+        plan = self.plan(raw)
+        took = [{'type': 'ascend', 'n': 1, 'ts': 250}, {'type': 'passive', 'op': 'take', 'id': blood, 'name': 'Кровавые шипы', 'ts': 260}]
+        for level, n in ((1, 2), (35, 2), (36, 3), (64, 4), (89, 4), (90, 5)):
+            v = self.view(plan, took + ([{'type': 'level', 'name': 'Имя', 'cls': 'Маг крови', 'level': level, 'ts': 300}] if level > 1 else []))
+            where, g = self.skill(v, 'k')
+            s = next(r['socks'] for r in v['holders'] if any(((r.get('base') or {}).get(x) or {}).get('id') == 'k' for x in ('have', 'next')))
+            self.assertEqual((where, s['by'], s['n']), ('have', 'hero', n), level)
+            self.assertEqual([c['hero'] for c in s['cols'][:5]], [None, None, 36, 64, 90])
+            self.assertEqual({c['click'] for c in s['cols']} | {c['orb'] and 1 for c in s['cols']}, {None})
+        self.assertNotIn('Жезл', self.skill(self.view(plan), 'k')[1].get('fact') or '')
+
     def view(self, plan, events=(), marks=()):
         run = core.Run('r', 100)
         run.events = [{'type': 'zone', 'ts': 100 + 100 * i, 'code': s['zone'], 'level': i + 1, 'name': s['zone'], 'seed': 1}

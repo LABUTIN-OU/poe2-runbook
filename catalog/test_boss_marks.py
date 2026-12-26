@@ -342,6 +342,17 @@ class NewVersionTest(unittest.TestCase):
         _found, seen, _things = marks.collect(client, {'Boss': ('B.act', 'B.ao')}, lambda mid: self.SKILLS)
         self.assertEqual(seen['Boss'], {'SomeBite'})
 
+    def test_looks_of_one_body(self):
+        """Тел у монстра несколько — облики (лоза Сгнившего друида): события анимаций у всех одни и те же — годится любое; у одного
+        другие — стоп, а не первое попавшееся."""
+        same, red = body({'bite_01': ['contact']}), body({'bite_01': ['contact', 0.5]})
+        client = marks.Client(Game({'B1.ao': same, 'B2.ao': same, 'Red.ao': red}))
+        self.assertEqual(marks.body_of(client, 'Boss', ['B.act'], ['B1.ao', 'B2.ao']), ('B.act', 'B1.ao'))
+        self.assertEqual(marks.body_of(client, 'Boss', ['B.act'], ['B1.ao']), ('B.act', 'B1.ao'))
+        for acts, bodies in ((['B.act'], ['B1.ao', 'Red.ao']), (['B.act'], []), ([], ['B1.ao']), (['B.act', 'C.act'], ['B1.ao'])):
+            with self.assertRaisesRegex(SystemExit, '^Boss: '):
+                marks.body_of(client, 'Boss', acts, bodies)
+
     def test_no_trace_of_red(self):
         """Босс без следа красных приёмов: ни метки на теле, даже в анимации, которую не играет ни одно умение, ни метки на
         вещи, ни стата у умений."""
@@ -496,7 +507,7 @@ class SavedCalcTest(unittest.TestCase):
         for k, a in self.saved.items():
             self.assertEqual('def' in a, 'avoid' in a, k)
             if 'avoid' in a:
-                self.assertEqual(a['def'] is None, a['avoid'] == 'ground', k)
+                self.assertEqual(a['def'] is None, a['avoid'] == 'ground' or 'measured' in a, k)
                 if a['def']:
                     self.assertEqual(a['def'][2], {'strike': 1, 'roll': 1, 'unknown': None}.get(a['avoid'], 0), k)
 
@@ -517,8 +528,7 @@ class SavedCalcTest(unittest.TestCase):
         red = (('viper-napuatzi', 'serpent-strike'), ('viper-napuatzi-map', 'serpent-strike'), ('morwyn', 'serpent-strike'),
                ('torvian', 'twin-axe'), ('brakkus', 'twin-axe'), ('ursea', 'melee-at-animation-speed'),
                ('margot', 'melee-at-animation-speed'), ('xesht', 'flick-projectile'),
-               ('precursor-extractor', 'lightning-cyclone'), ('kabala', 'decelerating-projectile-serpent-clan'),
-               ('manassa', 'decelerating-projectile-serpent-clan'))
+               ('precursor-extractor', 'lightning-cyclone'))
         known = {k: ('roll', [0, 0, 1]) for k in red}                           # метка есть, стата нет: только кувырок
         known.update({k: ('strike', [1, 1, 1]) for k in (                       # метка рядом — другого приёма
             ('arbiter-of-ash', 'wing-bomb-mega'), ('arbiter-of-divinity', 'ao-d-p-sucker-punch-emerge'),
@@ -529,6 +539,8 @@ class SavedCalcTest(unittest.TestCase):
                       ('asala', 'upward-arrows'): ('strike', [None, None, 1]),                # похож на помеченный
                       ('ytzara', 'slash'): ('area', [None, None, 0]),                         # метка на облике гориллы
                       ('asinia', 'cone'): ('roll', [None, None, 1]),                          # известна анимация, но чужая
+                      ('kabala', 'spell-nova'): ('area', [0, 0, 0]),                          # взрыв клинков: сами они не ранят
+                      ('manassa', 'spell-nova'): ('area', [0, 0, 0]),
                       ('torvian', 'axe'): ('none', [1, 0, 0]),                                # запрет кувырка и блока
                       ('jamanra', 'ball'): ('beam', [1, 1, 0])})
         self.assertEqual({k: (self.saved[k]['avoid'], self.saved[k]['def']) for k in known}, known)

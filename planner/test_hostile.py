@@ -28,6 +28,7 @@ import planguard  # noqa: E402
 import planlib  # noqa: E402
 import server  # noqa: E402
 import test_page_ready as pages  # noqa: E402
+import treeplan  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -118,6 +119,28 @@ class RefusedTest(Library):
                 self.assertNotIn('<x-zz', msg)
                 self.assertIsNone(planguard.RE_BAD.search(msg))
 
+    def test_node_ids_are_the_games_own(self):
+        """Узел в файле плана зовётся, как в деревьях игры, — каждый из них проверка принимает. «+» и «-» у имён игры бывают
+        только последним знаком (spell_suppression11+, attributes20-): где-либо ещё, как и любой другой знак, — отказ."""
+        names = set()
+        for name in ('tree', 'atlas', 'ascendancy'):
+            geo = treeplan.load_geo(HERE / 'static' / (name + '.json'))
+            names |= set(geo['kind']) | set(geo['faces']) | set((geo['anoint'] or {}).get('nodes') or ())
+        self.assertGreater(len(names), 5000)
+        rx = re.compile(planguard.NODE)
+        self.assertEqual([n for n in sorted(names) if not rx.fullmatch(n)], [])
+        self.assertEqual({n for n in names if not n.replace('_', '').isalnum()}, {'spell_suppression11+', 'attributes20-'})
+        for bad in ('', '+', '-', 'a+b', 'a-b', '-a', '+a', 'a++', 'a--', 'a+-', "a'", 'a"', 'a>', 'a<', 'a ', 'a=', 'a;', 'a`', 'a.', 'a/', 'a\\',
+                    'a:', 'a\n', 'a+\n', 'a(', 'a%', 'a&', 'a#', 'é', 'а', 'a' * 81, 'a' * 80 + '+'):
+            for path in (('tree', 'phases', 0, 'nodes', 0), ('tree', 'phases', 0, 'items', 0), ('goals', 0)):
+                with self.subTest(node=bad, at=path[-2:]):
+                    build = json.loads(json.dumps(self.build))
+                    rec = build
+                    for k in path:
+                        rec = rec[k]
+                    rec['node' if path[0] == 'goals' else 'id'] = bad
+                    self.assertTrue(planguard.problems(self.route, build, self.groups))
+
     def test_refused_file_writes_nothing(self):
         app = self.start()
         before = self.folders()
@@ -173,6 +196,21 @@ class AcceptedTest(Library):
                 # файл плана уходит обратно таким же: его можно отдать другому игроку
                 again = planlib.parse_bundle(planlib.bundle(self.plans, pid))
                 self.assertEqual(json.loads(again[0]), json.loads(data['route']))
+
+    def test_a_plan_with_every_kind_of_node_id_travels(self):
+        """План с узлами, чьи имена кончаются на «+» и «-», уходит файлом, принимается, открывается и уходит дальше таким же."""
+        nodes = ['spell_suppression11+', 'attributes20-']
+        build = json.loads(json.dumps(self.build))
+        build['tree']['phases'][1]['nodes'] = [{'id': n} for n in nodes]
+        app = self.start()
+        res = app.import_plan({'import': hostile.bundle(self.route, build, self.groups, uid='0ee'), 'file': 'nodes.plan.json'})
+        self.assertTrue(res['ok'], res)
+        self.assertTrue(app.bind_plan(res['plan'])[0])
+        with app.cond:
+            view = json.loads(app.answer(app.build_view('ru'), 'ru'))
+        tree = view['treePlan']['tree']['versions']
+        self.assertEqual(next([n['id'] for n in ph['nodes']] for ph in tree if ph['id'] == 'plain'), nodes)
+        self.assertEqual(json.loads(planlib.parse_bundle(planlib.bundle(self.plans, res['plan']))[1]), build)
 
     def test_odd_references_do_not_hang(self):
         """Ссылки, которые редактор не дал бы записать (сам на себя, по кругу, на несуществующий шаг), — замечания

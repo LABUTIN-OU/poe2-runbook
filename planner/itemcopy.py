@@ -36,6 +36,7 @@
 import itertools
 import re
 import basepick
+import itemstats
 import slotwear
 import i18n
 
@@ -287,9 +288,10 @@ def is_item(text):
 
 
 def stat_line(line):
-    """Строка свойства: текст без пометки, её форма (каждое число заменено на #), выпавшие числа
+    """Строка свойства: текст без пометки и без разметки игры (где та сломана в переводе самой игры, клиент может написать её как
+    есть — itemstats.unmark), её форма (каждое число заменено на #), выпавшие числа
     и диапазоны тира. «+95(85-99) к максимуму здоровья» -> форма «+# к максимуму здоровья», число 95."""
-    text = line.strip()
+    text = itemstats.unmark(line).strip()
     mark = None
     m = RE_MARK.search(text)
     if m:
@@ -342,12 +344,20 @@ def line_on(cat, said, text, lang, keys=(), here=()):
     plus = any(own for own, _roll in marks)
     like = sorted(({k: v for k, v in like.items() if k in keys} or like).items(), key=lambda x: (
         signs.get(x[0], plus) != plus, x[0] not in here, bool(here) and x[0].startswith('local_'), x[0] not in worn))
+    words = lambda key, code: {itemstats.search_form(x) for x in (((cat.get('lang') or {}).get(code) or {}).get('stats') or {}).get(key) or ()}    # noqa: E731
+    spare = None                            # строка есть, но своих слов у языка lang для неё нет: клиент пишет её по-английски
     for one in (False, True):               # «дополнительный снаряд» — один: другой язык пишет его числом
         for key, told in like:
             got = _line_of(cat, said, line, lang, key, told, marks, one)
-            if got:
-                return got
-    return text
+            english = words(key, 'en') if got else ()
+            if got and (lang == 'en' or not words(key, lang) <= english) and (not spare or english & spare[1]):
+                return got                  # или её двойник: те же слова игры и по-английски, а перевод есть
+            spare = spare or (got and (got, english))
+        if spare:
+            return spare[0]
+    twin = itemstats.seconds(cat, said).get(itemstats.search_form(line['shape'])) if '#' not in line['shape'] else None
+    pair = next((x for x in (ours.get('stats') or {}).get(twin) or () if x.count('\n') == 1 and '#' not in x.split('\n')[1]), None)
+    return ' '.join(pair.split('\n')[1].split()) if pair else text
 
 
 def _line_of(cat, said, line, lang, key, told, marks, one=False):
@@ -367,13 +377,17 @@ def _line_of(cat, said, line, lang, key, told, marks, one=False):
         if nums != [None]:
             return None
         nums = [got[2]]
+    form = itemstats.own_line(cat, said, line['shape'], line['values'], (key,))[0]
+    if None in nums:                        # слова выбирает число, о котором строка молчит, — его называет сама фраза
+        ways = [gamedata.way(cat, gid) for gid in key.split()]
+        full = gamedata.unsaid(cat, said, key, [x if x is None else w * x for x, w in zip(nums, ways)], form)
+        nums = [w * x for x, w in zip(full, ways)] if full else nums
     if one or None in nums:
         # числа, что решает, какой фразой писать строку, клиент не назвал: годится, если этой самой её с такими числами и пишут
         back = itemstats.write_line(cat, key, nums, said, own=True)
         again = stat_line(back[0]) if back else None
         if not again or itemstats.norm(again['shape']) != itemstats.norm(line['shape']) or again['values'] != line['values']:
             return None
-    form = itemstats.own_line(cat, said, line['shape'], line['values'], (key,))[0]
     theirs, ours, english = ((((cat.get('lang') or {}).get(x) or {}).get('stats') or {}).get(key) or () for x in (said, lang, 'en'))
     if {itemstats.norm(form)} <= set(map(itemstats.norm, ours or english)) <= set(map(itemstats.norm, theirs)):
         return ' '.join(line['text'].split())       # своих слов у языка lang нет: они те же

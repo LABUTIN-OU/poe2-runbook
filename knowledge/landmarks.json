@@ -135,7 +135,7 @@
     {"id": "boss-magma-twins", "kind": "boss", "zone": "G4_1_2", "title": "Магмовые близнецы (Magma Twins)"},
     {"id": "quest-torn-map-piece-kedge-bay", "kind": "quest", "zone": "G4_2_1", "title": "Обрывок карты (Torn Map Piece)", "group": "Задания"},
     {"id": "quest-torn-map-piece-whakapanu-island", "kind": "quest", "zone": "G4_3_1", "title": "Обрывок карты (Torn Map Piece)", "group": "Задания"},
-    {"id": "camp-shoreline-hideout", "kind": "camp", "zone": "G4_3_2", "title": "Убежище на берегу (Shoreline Hideout)", "group": "Лагеря"},
+    {"id": "camp-shoreline-hideout", "kind": "camp", "zone": "G4_3_2", "title": "Убежище на берегу (Shoreline Hideout): к Анге в Кингсмарш", "group": "Лагеря", "needs": ["boss-diamora"]},
     {"id": "quest-torn-map-piece-shrike-island", "kind": "quest", "zone": "G4_7", "title": "Обрывок карты (Torn Map Piece)", "group": "Задания"},
     {"id": "boss-odyg-the-watch-sergeant", "kind": "boss", "zone": "G5_1", "title": "Одиг, сержант дозора (Odyg, the Watch Sergeant)", "must": true},
     {"id": "boss-ursea-matron-of-the-slumborn", "kind": "boss", "zone": "G5_2", "title": "Урсея, матрона трущоб (Ursea, Matron of the Slumborn)"},

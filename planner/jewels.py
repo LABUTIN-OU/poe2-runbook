@@ -26,6 +26,7 @@ import re
 
 import buildstage
 import gamedata
+import hands
 import itemstats
 import slotstats
 
@@ -57,11 +58,35 @@ def is_jewel(item):
     return isinstance(item, dict) and item.get('cls_id') == CLASS
 
 
-def loose(cat):
-    """Самоцвет, с которым узлы дерева берут без пути — в его радиусе вокруг одного ключевого узла: {unique — английское
-    название, radius — единиц дерева} (правило jewels.rules.loose каталога, с источником). Правила нет — None."""
-    r = (((cat or {}).get('jewels') or {}).get('rules') or {}).get('loose')
-    return r if isinstance(r, dict) and r.get('unique') and r.get('radius') else None
+def loose(cat, tree_lines=None, asc=None):
+    """Откуда у героя узлы дерева без пути от старта: [{by, radius | rings, unique | node и asc}] — правила каталога с числами
+    игры (jewels.rules.loose; что они значат — catalog/build.py, loose_rules). Самоцвет (unique) бывает у любого героя, узел
+    Восхождения (node) — только у героя этого Восхождения (asc — его английское название). Узел узнаётся по своей строке:
+    tree_lines — строки узлов (treestats.json), asc — лес восхождений (treeplan.load_geo). Правил нет — []."""
+    rules = (((cat or {}).get('jewels') or {}).get('rules') or {}).get('loose')
+    out = []
+    for r in (rules.get('from') if isinstance(rules, dict) else None) or ():
+        if r.get('unique'):
+            out.append(r)
+        for nid in hands.nodes_saying(r.get('lines') or (), tree_lines):
+            tree = ((asc or {}).get('treeOf') or {}).get(nid)
+            if tree is not None:
+                out.append({'by': r['by'], 'radius': r['radius'], 'node': nid, 'asc': asc['trees'][tree]['name']})
+    return out
+
+
+def loose_view(cat, rules, asc, lang):
+    """Источники узлов без пути (loose) для карты дерева: [{by, radius | rings, name, node?, asc?}]. name — «Русское (English)»
+    самоцвета или узла; rings — [номер размера, внутренний, внешний радиус, строка игры об этом кольце на языке страницы]."""
+    said = (((cat or {}).get('lang') or {}).get(lang) or {}).get('rings') or ()
+    out = []
+    for r in rules:
+        rec = {k: r[k] for k in ('by', 'radius', 'node', 'asc') if k in r}
+        rec['name'] = gamedata.unique_title(cat, r['unique']) if r.get('unique') else hands.node_words(cat, asc, {'': [r['node']]})['']
+        if 'rings' in r:
+            rec['rings'] = [[n, lo, hi, said[n - 1] if 0 < n <= len(said) else ''] for n, lo, hi in r['rings']]
+        out.append(rec)
+    return out
 
 
 def affix_room(cat, rarity):
@@ -313,14 +338,14 @@ def memo(cat, name, key, make):
     (gamedata.with_stats) собирается заново на каждую проверку плана в редакторе, а данные игры в нём те же. Ключ —
     объекты данных игры (bases, mods, implicits, augments; запись держит их — id не переиспользуется), версия каталога,
     таблица статов в том, что считают slotstats.carriers и _found (ids, local, inc, слои more, capUp, from, fromMore, convert,
-    byItem, base, prop: свой стат автора её меняет), и key."""
+    gain, byItem, base, prop: свой стат автора её меняет), и key."""
     parts = tuple((cat or {}).get(k) for k in ('bases', 'mods', 'implicits', 'augments'))
     table = (((cat or {}).get('stats') or {}).get('stats') or {})
     by_cls = lambda d: tuple(sorted((c, tuple(v or ())) for c, v in (d or {}).items()))        # noqa: E731
     sig = (name, tuple(id(p) for p in parts), (cat or {}).get('version'),
            tuple((sid, tuple(st.get('ids') or ()), tuple(st.get('local') or ()), tuple(st.get('inc') or ()),
                   tuple(st.get('more') or ()), tuple(st.get('capUp') or ()), by_cls(st.get('from')), by_cls(st.get('fromMore')),
-                  by_cls(st.get('convert')), tuple(st.get('byItem') or ()),
+                  by_cls(st.get('convert')), by_cls(st.get('gain')), tuple(st.get('byItem') or ()),
                   st.get('base'), st.get('prop')) for sid, st in sorted(table.items()) if isinstance(st, dict)), key)
     hit = _MEMO.get(sig)
     if hit is None:

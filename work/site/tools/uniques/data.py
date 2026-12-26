@@ -7,6 +7,7 @@
 Откуда что:
   какие уникальные есть в игре, чем получаются (сферой, только сами, только с босса), их уровень —
       src/uniques/wiki-uniques-<дата>.txt (таблица вики; читается в браузере приложения, запрос — в README сайта);
+  база уникального — та, что называет сама игра (каталог: uniques.json, base); не назвала — по вики, нет и там — с карточки;
   падает ли белой база оружия, брони и украшений — каталог игры (bases.json, поле drop); остальных видов
       (обереги, флаконы, плитки, самоцветы, реликвии) — src/uniques/wiki-bases-<дата>.txt;
   названия уникального и строки свойств на десяти языках — src/uniques/poe2db.json (пишет fetch.py); название, как
@@ -203,6 +204,11 @@ class Game:
                     'icon': 'art-' + art.rsplit('/', 1)[-1].lower() if art else '', 'art': art, 'known': flag is not None}
         return None
 
+    def said_base(self, english, wiki_bases):
+        """База, которую у уникального называет сама игра (каталог: uniques[имя].base — запись базы), как base(); не называет — None."""
+        path = (self.uniques.get(english) or {}).get('base')
+        return self.base(path.rsplit('/', 1)[-1], wiki_bases) if path else None
+
     def unique_base(self, english):
         """База уникального в каталоге программы (английское название) — для тех, у кого её не назвали ни вики, ни карточка
         poe2db: каталог знает её и из ручной таблицы с источниками (catalog/extra/uniques.json). Не знает — ''."""
@@ -388,6 +394,12 @@ def main():
                 notes.append('база «%s»: вики пишет %s — такой базы в игре нет, взята с карточки poe2db: «%s»' % (
                     game_name, row['tail'], card_base['en']))
             base = card_base
+        said = game.said_base(game_name, wiki_bases)
+        if said:
+            # база, которую называет сама игра, главнее вики и карточки (1.0.1.2: у «Pragmatism» вики держит прежнюю)
+            if base and base['key'] != said['key']:
+                notes.append('база «%s»: по таблице игры — «%s», было бы — «%s»' % (game_name, said['en'], base['en']))
+            base = said
         elif base and card_base and base['en'] != card_base['en']:
             # вики и poe2db называют разные базы: база — по вики (так раздел решает всегда; 13.12 вики поправила базы пяти
             # уникальных под 1.0, poe2db показывает прежние); свойства базы — с карточки другого предмета на этой базе

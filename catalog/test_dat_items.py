@@ -84,8 +84,8 @@ def sample():
         'AttributeRequirements': rows({'BaseItemType': 0, 'ReqStr': 0, 'ReqDex': 0, 'ReqInt': 6},
                                       {'BaseItemType': 1, 'ReqStr': 0, 'ReqDex': 0, 'ReqInt': 0},
                                       {'BaseItemType': 5, 'ReqStr': 7, 'ReqDex': 0, 'ReqInt': 0}),
-        'ArmourTypes': rows({'BaseItemType': 0, 'Armour': 0, 'Evasion': 0, 'EnergyShield': 28, 'IncreasedMovementSpeed': -300},
-                            {'BaseItemType': 5, 'Armour': 16, 'Evasion': 0, 'EnergyShield': 0, 'IncreasedMovementSpeed': 0}),
+        'ArmourTypes': rows({'BaseItemType': 0, 'Armour': 0, 'Evasion': 0, 'EnergyShield': 28, 'IncreasedMovementSpeed': -300, 'Ward': 0},
+                            {'BaseItemType': 5, 'Armour': 16, 'Evasion': 0, 'EnergyShield': 0, 'IncreasedMovementSpeed': 0, 'Ward': 9}),
         'ShieldTypes': rows({'BaseItemType': 5, 'Block': 25}),
         'SkillGems': rows({'BaseItemType': 3}),
         'ItemInherentSkills': rows({'BaseItemType': 1, 'SkillsGranted': [0]}),
@@ -281,7 +281,7 @@ class SampleTables(unittest.TestCase):
         self.assertEqual(b[WAND]['skills_granted'], [GEM])
         self.assertEqual(b[WAND]['tags'], ['wand', 'onehand', 'default'])
         self.assertEqual((b[RING]['requirements'], b[RING]['implicits'], b[RING]['properties']), (None, ['RingImplicitLife1'], {}))
-        self.assertEqual(b[SHIELD]['properties'], {'armour': {'max': 16, 'min': 16}, 'block': 25})
+        self.assertEqual(b[SHIELD]['properties'], {'armour': {'max': 16, 'min': 16}, 'ward': {'max': 9, 'min': 9}, 'block': 25})
         self.assertEqual(b[SHIELD]['tags'], ['str_armour', 'shield', 'armour', 'default'])
         self.assertEqual(b[GIFT]['tags'], ['not_for_sale', 'not_for_sale', 'default'])   # своя и шаблона — как у repoe-fork
         self.assertEqual(b[GEM]['domain'], 'undefined')
@@ -653,6 +653,62 @@ class WeaponTables(unittest.TestCase):
         bows = [b for b in items.values() if b['item_class'] == 'Crossbow' and b['properties'].get('attack_time')]
         self.assertGreater(len(bows), 30)
         self.assertEqual([b['name'] for b in bows if not b['properties'].get('reload_time')], ['Trarthan Cannon'])
+
+
+class ForgeTables(unittest.TestCase):
+    """База уникального по таблице кузницы рун (Expedition2VerisiumCrafts): начало цепочки, которую куют, — записью, а не названием."""
+    ID = 'Metadata/Items/Armours/BodyArmours/%s'
+
+    def tables(self):
+        craft = lambda was, word, now: {'OriginalBaseType': was, 'UniqueName': word, 'NewBaseType': now}      # noqa: E731
+        return {
+            'BaseItemTypes': rows(*({'Id': self.ID % i, 'Name': n} for i, n in (
+                ('Plain', 'Fur Plate'), ('Unique', 'Maji Platemail'), ('PlainVerisium', 'Runeforged Fur Plate'),
+                ('PlainVerisiumUnique', 'Runemastered Fur Plate'), ('UniqueVerisium', 'Runemastered Maji Platemail')))),
+            'Words': rows({'Text': 'Void', 'Text2': 'Void'}, {'Text': 'Pragmatism', 'Text2': 'Pragmatism'},
+                          {'Text': 'Two Steps', 'Text2': 'Two Steps'}, {'Text': 'Itself', 'Text2': 'Itself'},
+                          {'Text': 'Old Word', 'Text2': 'Two Roots'}, {'Text': 'Not Kept', 'Text2': 'Not Kept'}),
+            'UniqueStashLayout': rows(*({'WordsKey': k} for k in (1, 2, 3, 4))),
+            'Expedition2VerisiumCrafts': rows(
+                craft(0, 0, 2), craft(1, 0, 4),             # обычные вещи: слово «Void»
+                craft(1, 1, 4),
+                craft(0, 2, 2), craft(2, 2, 3),             # куют в два шага — база та, с которой начали
+                craft(3, 3, 3),                             # вышла та же база, что была, — таблица её не называет
+                craft(0, 4, 2), craft(1, 4, 4),             # два начала — не взято
+                craft(0, 5, 2), craft(1, 5, 4))}            # в тайнике такого нет — и говорить о нём нечего
+
+    ref_row = FlaskTables.ref_row
+
+    def test_the_start_of_the_chain(self):
+        t, notes = self.tables(), []
+        self.assertEqual(dat_items.unique_bases(t, self.ref_row(t), notes), {1: self.ID % 'Unique', 2: self.ID % 'Plain'})
+        self.assertEqual(notes, ['Expedition2VerisiumCrafts называет несколько баз у Two Roots — не взяты'])
+        for col in ('OriginalBaseType', 'NewBaseType', 'UniqueName'):
+            t = self.tables()
+            t['Expedition2VerisiumCrafts'][0][col] = 99
+            with self.assertRaises(dat_items.ItemsError, msg=col):
+                dat_items.unique_bases(t, self.ref_row(t), [])
+
+    def test_without_the_table(self):
+        t, notes = self.tables(), []
+        del t['Expedition2VerisiumCrafts']
+        self.assertEqual(dat_items.unique_bases(t, self.ref_row(t), notes), {})
+        self.assertEqual(notes, ['базы уникальных от самой игры не взяты: в папке таблиц нет Expedition2VerisiumCrafts'])
+        with tempfile.TemporaryDirectory() as tmp:
+            make(tmp)
+            files, notes = dat_items.items_from_dat(tmp, ref=REF)
+        self.assertIn('базы уникальных от самой игры не взяты: в папке таблиц нет Expedition2VerisiumCrafts', notes)
+        self.assertEqual([u for u in files['uniques.json'].values() if 'base' in u], [])
+
+    @unittest.skipUnless((TABLES_10 / 'Expedition2VerisiumCrafts.json.gz').is_file() and TEMPLATES_10.is_dir() and DESC_10.is_file(),
+                         'нет таблиц игры 1.0.0.2 (work/dat/1.0.0.2)')
+    def test_real_tables_10(self):
+        """Таблицы игры 1.0.0.2: базу игра называет сотням уникальных, все — базы игры, и ни одна не кованая."""
+        files, _notes = dat_items.items_from_dat(TABLES_10, TEMPLATES_10, DESC_10, {})
+        said = {u['name']: u['base'] for u in files['uniques.json'].values() if u.get('base')}
+        self.assertEqual(len(said), 268)
+        self.assertEqual({n: b for n, b in said.items() if b not in files['base_items.json'] or 'Verisium' in b}, {})
+        self.assertEqual(files['base_items.json'][said['Pragmatism']]['name'], 'Maji Platemail')
 
 
 @unittest.skipUnless((REPOE_05 / 'base_items.json').is_file(), 'нет выгрузки repoe-fork 0.5.5.10')

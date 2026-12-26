@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -200,6 +201,14 @@ class PlansToolTest(unittest.TestCase):
             with self.assertRaises(publish.Stop):
                 self.add(path)
         self.assertFalse((self.site / 'index.json').exists())
+
+    def test_the_check_is_the_one_of_the_program(self):
+        """«Проверка билда» при одобрении — та же, что в программе: с числами узлов дерева (values) — из них она берёт бонусы надетого
+        («#% увеличение бонусов, полученных от …»)."""
+        import buildcheck
+        with mock.patch.object(buildcheck, 'run', return_value=[]) as run:
+            plans.check_plan(plan_data(), plans.ROOT)
+        self.assertTrue(run.call_args.kwargs.get('values'))
 
     def test_key_must_be_the_programs(self):
         other = Path(self.tmp.name) / 'other.pem'

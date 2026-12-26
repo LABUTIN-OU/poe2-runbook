@@ -233,7 +233,10 @@ class TwoLinesTest(unittest.TestCase):
             self.assertEqual([len(m['lines']) for m in own], [1], name)
             got = itemstats.read_line(cat, 'ru', own[0]['shapes'][0], own[0]['values'][0])
             rec = next(long[i] for i in desk.game.base(name)['implicits'] if i in long)
-            self.assertEqual((got[0], got[1]), (rec['lines'][0], [min(rec['vals'][0])]), name)
+            # у записи бывает и скрытое число (доля урона от огня у капкана): число строки — у её стата, у фразы без числа его нет
+            vals = dict(zip(rec['stats'], rec['vals']))
+            self.assertEqual((got[0], got[1]), (rec['lines'][0], [min(vals[s]) if own[0]['values'][0] else None
+                                                                  for s in rec['lines'][0].split()]), name)
 
     def test_the_other_readers_of_a_copy(self):
         """Самоцвет, очернённое свойство фокуса и свойство путевого камня: каждое в две строки хоть на одном языке клиента."""

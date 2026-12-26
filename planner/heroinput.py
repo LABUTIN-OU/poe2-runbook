@@ -14,7 +14,9 @@
   * прибавки — взятые узлы дерева и Восхождения (treevalues.json) и строки надетых вещей кодами статов игры (слой
     языка каталога: та же разборка строки, что у паспорта вещи, itemstats); свойства самой вещи (local_*) — нет: они
     уже внутри её чисел и героя не меняют;
-  * сколько разных постоянных призывов — для «Сборища» и узлов «за каждый вид» — по тегам камней умений героя.
+  * сколько разных постоянных призывов — для «Сборища» и узлов «за каждый вид» — по тегам камней умений героя;
+  * сколько брони и уклонения на щите в руке — для узлов «урон от атак за каждые 75 брони и уклонения предмета на надетом
+    щите» (shield_guard).
 Чего программа не знает — список unknown ({what, why, low?, high?}): что у него есть границы, счёт берёт в ширину
 диапазона (herodamage: low — меньший урон, high — больший).
 
@@ -23,6 +25,9 @@ import copy
 import re
 
 import core
+import gamedata
+import hands
+import heromodel
 import itemstats
 
 # «+N к уровню …» вещей: стат игры -> теги камня, которые нужны все (пусто — любой камень)
@@ -123,15 +128,50 @@ def item_stats(cat, item):
     return out, lost
 
 
-def gear_stats(cat, worn):
-    """Надетое целиком: ({код стата игры: сумма}, [{slot, text} — строки, которых каталог не знает])."""
-    out, lost = {}, []
+def gear_stats(cat, worn, hero=None):
+    """Надетое целиком: ({код стата игры: сумма}, [{slot, text} — строки, которых каталог не знает], строки предметов по
+    местам — {место: (класс, {код: сумма})}). hero — узлы, что меняют доли бонусов (hands.boosts): суммы — с долями."""
+    out, lost, rows = {}, [], {}
     for spot, e in sorted((worn or {}).items()):
-        st, miss = item_stats(cat, (e or {}).get('item'))
+        item = (e or {}).get('item')
+        st, miss = item_stats(cat, item)
+        rows[spot] = ((item or {}).get('cls_id'), st)
         for sid, v in st.items():
             out[sid] = out.get(sid, 0) + v
         lost += [{'slot': spot.split('/', 1)[0], 'text': t} for t in miss]
-    return out, lost
+    for sid, v in shared_more(cat, rows, hero).items():
+        out[sid] = out.get(sid, 0) + v
+    return out, lost, rows
+
+
+def shared_more(cat, rows, hero=None):
+    """Сколько к строкам предметов прибавляют доли бонусов: {код стата игры: число, со знаком}. rows — {место: (класс, {код:
+    сумма})}, hero — узлы героя, что меняют доли (hands.boosts). Колчан, кольца и амулет — с их усилением (hands.shares),
+    каждое свойство целым числом (itemstats.share_line); амулет, чьи бонусы достаются приспешникам, — без строк. Правила рук
+    (фокус при посохе) счёт урона не знает: такой предмет — целиком, как написано на нём."""
+    rules, out = hands.bonus_rules(cat), {}
+    spots = [k for k, (cls, st) in rows.items() if cls and st]
+    boosts = [{'boosts': [{'gid': sid, 'v': v} for sid, v in rows[k][1].items() if sid in rules]} for k in spots]
+    for k, s in zip(spots, hands.shares(cat, [hands.held(cat, rows[k][0], k) for k in spots], hero, boosts)):
+        if s and s[2] is None:
+            for sid, v in rows[k][1].items():
+                out[sid] = out.get(sid, 0) + itemstats.share_line(cat, sid, v, s[0]) - v
+    return out
+
+
+GUARD_STEP = 75     # «#% увеличение урона от атак за каждые 75 брони и уклонения предмета на надетом щите»
+
+
+def shield_guard(cat, items):
+    """Сколько раз по 75 брони и уклонения набирается на щите в руке (items — предметы героя). Правило строки игры: числа
+    предмета, как они написаны на нём («Броня: 243» — с качеством и вставками, без процентов героя), сначала складываются, неполные
+    75 не в счёт (так же считает Path of Building: PerStat по сумме, целое вниз). Щита нет — 0."""
+    n = 0
+    for it in items or ():
+        if (it or {}).get('cls_id') in gamedata.SHIELDS:
+            p = itemstats.passport(cat, it)
+            n += sum(heromodel.item_number(p, sid) for sid in ('armour', 'evasion'))
+    return int(n // GUARD_STEP)
 
 
 def level_bonus(stats, tags):
@@ -261,6 +301,15 @@ def skills_of(cat, gems, view, plan, asc_nodes, hero_level, gear):
     return out, unknown
 
 
+def spent(cat, gems, view, plan, nodes):
+    """Статы, которые герой тратит своими умениями: {'ward'} — среди его умений и вставленных в них камней поддержки есть с ценой
+    в руническом барьере (spends камня в каталоге: catalog/build.py, gem_spends). К удару босса такого барьера может не быть."""
+    if not any(g.get('spends') for g in (gems or {}).values()):
+        return set()
+    rows, _unknown = skills_of(cat, gems, view, plan, nodes, None, {})
+    return {sid for s in rows for key in [s['gem']] + s['supports'] for sid in (gems.get(key) or {}).get('spends') or ()}
+
+
 def persistent_types(gems, skills):
     """Сколько разных постоянных призывов у героя (теги камня minion и persistent) — для «Сборища» и узлов «за каждый
     вид»: призрак тоже считается, даже если его урона программа не знает."""
@@ -268,7 +317,8 @@ def persistent_types(gems, skills):
 
 
 def hero_input(cat, gems, view, plan, events, worn, tree_values, anoint=()):
-    """Вход счёта урона: {skills, mods, context, unknown, gear, nodes, heroLevel}. view — состояние «Игры» (core.derive),
+    """Вход счёта урона: {skills, mods, context, unknown, gear, nodes, heroLevel} — и строки предметов по местам (rows) с
+    узлами, что меняют доли их бонусов (boosts): по ним invest меряет замену предмета. view — состояние «Игры» (core.derive),
     plan — план героя (ascGrants, цели), events — события лога забега, worn — надетое (run.worn), tree_values —
     treevalues.json, anoint — узлы зачарования амулета."""
     import wearcheck
@@ -278,7 +328,8 @@ def hero_input(cat, gems, view, plan, events, worn, tree_values, anoint=()):
     for nid in nodes:
         for sid, v in (tree_values or {}).get(nid) or ():
             tree[sid] = tree.get(sid, 0) + v
-    gear, lost = gear_stats(cat, worn)
+    hero = {'boosts': hands.boosts(cat, tree_values, nodes)}
+    gear, lost, rows = gear_stats(cat, worn, hero)
     mods = dict(tree)
     for sid, v in gear.items():
         mods[sid] = mods.get(sid, 0) + v
@@ -289,8 +340,11 @@ def hero_input(cat, gems, view, plan, events, worn, tree_values, anoint=()):
                                                                      'взят 1'})
     # самоцветы во взятых гнёздах — в надетом (server._worn_counted): их строки в счёте, как у вещей
     unknown.append({'what': 'качество камней', 'why': 'программа их не знает — не в счёте'})
-    return {'skills': skills, 'mods': mods, 'context': {'persistentTypes': persistent_types(gems, skills)},
-            'unknown': unknown, 'gear': gear, 'tree': tree, 'nodes': nodes, 'heroLevel': hero_level}
+    context = {'persistentTypes': persistent_types(gems, skills),
+               'shieldGuard': shield_guard(cat, [(e or {}).get('item') for e in (worn or {}).values()])}
+    return {'skills': skills, 'mods': mods, 'context': context,
+            'unknown': unknown, 'gear': gear, 'rows': rows, 'boosts': hero['boosts'], 'tree': tree, 'nodes': nodes,
+            'heroLevel': hero_level}
 
 
 # --- для страницы: имена атак, неизвестные слоты, герой через два уровня -------------------------------------------------
@@ -362,6 +416,13 @@ def ahead_input(cat, gems, view, plan, hin, tree_values, levels=2):
         for sid, v in (tree_values or {}).get(n.get('id')) or ():
             out['mods'][sid] = out['mods'].get(sid, 0) + v
         what.append({'kind': 'node', 'id': n.get('id'), 'name': n.get('name')})
+    # узел, что усиливает бонусы надетого предмета («20% увеличение бонусов, полученных от надетого колчана»), — строками предмета
+    now = hin.get('boosts') or {}
+    then = hands.boosts(cat, tree_values, list(hin.get('nodes') or ()) + [n.get('id') for n in take])
+    if then != now:
+        for boosts, sign in ((now, -1), (then, 1)):
+            for sid, v in shared_more(cat, hin.get('rows') or {}, {'boosts': boosts}).items():
+                out['mods'][sid] = out['mods'].get(sid, 0) + sign * v
     # ступени «уровень N» плана, срок которых уже наступил (шаг цели — нынешний шаг героя или раньше): ступени поздних
     # шагов план назначает не на эти два уровня (камень ещё не выпал), их не берём
     order = {st.get('id'): i for i, st in enumerate((plan or {}).get('steps') or ())}

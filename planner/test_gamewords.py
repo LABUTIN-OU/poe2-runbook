@@ -155,7 +155,8 @@ class World:
             hands.append((words[n], int(words[n + 1]) if numbered else None))
             n += 2 if numbered else 1
         return {'conds': ([c for c in conds if dat_items.RE_COND.fullmatch(c)] + ['#'] * len(codes))[:len(codes)],
-                'flags': [c for c in conds if not dat_items.RE_COND.fullmatch(c)], 'text': template, 'handlers': hands}
+                'flags': [c for c in conds if not dat_items.RE_COND.fullmatch(c)] + [w for w in words if w in build.CSD_ASIDE],
+                'text': template, 'handlers': hands}
 
     def said(self, key, lang, raw):
         """Строка каталога key на клиенте языка lang с числами статов raw ({стат: число игры}); её у игры нет — None."""
@@ -297,8 +298,9 @@ class ReadCase:
                 ends = w.ends.get(stat) or {}
                 for sign, x in ends.items():
                     text, back = w.said(key, lang, {stat: x}), w.said(key, lang, {stat: -x})
-                    # не для этой проверки строки с разметкой, которую игра не закрыла («{Fire|fogo]»)
-                    if not text or re.search(r'[{\[]', text):
+                    # не для этой проверки: место числа, которого у свойства нет (у игры по-португальски «por {1} segundo»), и
+                    # каталог 0.5.5.10 — он собран до того, как сборщик стал чистить сломанную разметку игры («{Fire|fogo]»)
+                    if not text or '{' in text or any(re.search(r'[\[\]{}|]', s) for s in pack['stats'][key]):
                         continue
                     got = read(w.cat, lang, text, (key,))
                     seen += 1
@@ -462,6 +464,50 @@ class FactsTest(unittest.TestCase):
                     bad.append((lang, name, texts, got))
         self.assertEqual(bad[:5], [], '%d из %d' % (len(bad), seen))
         self.assertGreater(seen, 3000)
+
+
+class MarkupTest(unittest.TestCase):
+    """В самом переводе игры разметка местами сломана («[CullingStrike|İnfaz Darbesi»): до 25.12.2026 обрывок ключа видел игрок —
+    13 свойств предметов на шести языках. Чистит его одно правило — и в каталоге, и в копии вещи (itemstats.unmark)."""
+
+    def setUp(self):
+        self.cat = gamedata.load(ROOT / 'catalog' / 'data')
+        if not self.cat or VAMPIRE not in self.cat['lang']['en']['stats']:
+            self.skipTest('нет каталога игры 1.0')
+
+    def test_no_phrase_keeps_a_piece_of_markup(self):
+        torn, seen = [], 0
+        for lang, pack in self.cat['lang'].items():
+            for part in ('stats', 'less', 'places'):
+                for key, shapes in (pack.get(part) or {}).items():
+                    seen += len(shapes)
+                    torn += [(lang, part, key, x) for x in shapes if re.search(r'[\[\]{}|]', x)]
+        self.assertEqual(torn, [])
+        self.assertGreater(seen, 50000)
+
+    def test_no_line_of_the_game_log_keeps_it(self):
+        """Тексты свойств для журнала игры (наборы log-*): кроме мест чисел, скобок в них нет."""
+        torn, seen = [], 0
+        for path in sorted(Path(self.cat['dir']).glob('log-*.json.gz')):
+            for key, texts in json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))['stat'].items():
+                seen += len(texts)
+                torn += [(path.name, key, x) for x in texts if re.search(r'[\[\]|]', x) or re.search(r'[{}]', re.sub(r'\{\d*(?::[^{}]*)?\}', '', x))]
+        self.assertEqual(torn, [])
+        self.assertGreater(seen, 10000)
+
+    def test_a_copied_line_is_known_with_the_markup_and_without(self):
+        """Клиент может написать сломанную фразу и как есть: строка узнаётся в обоих видах, а на странице стоит слово."""
+        for lang, key, raw, clean, want in (
+                ('tr', 'local_culling_strike', '[CullingStrike|İnfaz Darbesi', 'İnfaz Darbesi', None),
+                ('pt', 'wand_mod_fire_spell_damage_+%_final', 'ㅤ+12% de dano de {Fire|fogo] mágico', 'ㅤ+12% de dano de fogo mágico', 12),
+                ('ru', 'crits_have_culling_strike', 'Ваши Критические удары] имеют эффект Добивание',
+                 'Ваши Критические удары имеют эффект Добивание', None)):
+            for text in (raw, clean):
+                got = read(self.cat, lang, text, (key,))         # по-турецки то же пишет и свойство флакона — чьё, решает предмет
+                self.assertEqual(got and got[:2], (key, [want]), text)
+                self.assertEqual(itemcopy.stat_line(text)['text'], clean)
+            if want is None:
+                self.assertEqual(itemstats.game_phrase(self.cat, key, lang)[0], clean)
 
 
 class WriteTest(unittest.TestCase):
@@ -639,6 +685,49 @@ class WriteTest(unittest.TestCase):
             self.assertEqual(itemstats.read_line(self.cat, lang, shape, values)[1], nums)
         self.assertIsNone(itemstats.write_line(self.cat, 'base_resist_all_elements_%', [None], 'ru'))
         self.assertIsNone(itemstats.write_line(self.cat, 'base_resist_all_elements_%', [5], 'xx', own=True))
+
+    def test_one_and_many(self):
+        """«Имеет 1 ячейку для оберегов», но «Имеет 2 ячейки …»: каждую строку предмета, где слова зависят от числа, программа пишет
+        на всех языках теми же словами, что игра. До 25.12.2026 слово было одно на все числа."""
+        line, bad, seen, lines = itemstats.game_line, [], 0, itemstats.item_lines(self.cat)
+        self.assertEqual([line(self.cat, 'local_charm_slots', n, 'ru') for n in (1, 2, 3)],
+                         ['Имеет 1 ячейку для оберегов', 'Имеет 2 ячейки для оберегов', 'Имеет 3 ячейки для оберегов'])
+        self.assertEqual([line(self.cat, 'local_charm_slots', n, 'de') for n in (1, 2, [(1, 3)])],
+                         ['Hat 1 Phiolen-Platz', 'Hat 2 Phiolen-Plätze', 'Hat 1–3 Phiolen-Plätze'])
+        self.assertEqual([line(self.cat, 'rage_loss_delay_ms_+', n, 'fr') for n in (1, 1.5)],
+                         ['La perte inhérente de Rage démarre 1 seconde plus tard', 'La perte inhérente de Rage démarre 1.5 secondes plus tard'])
+        for lang, pack in self.cat['lang'].items():
+            for key in sorted(set(pack.get('when') or ()) & set(lines)):
+                ids = [build.radius_inner(key)[1]] if build.radius_inner(key)[0] else key.split()
+                for n in (1, 2, 3, 5, -1, -2, -5):
+                    # число игры — в её единицах: сколько их в числе строки, видно по самой строке («на 0 секунд» — не то)
+                    texts = [self.w.said(key, lang, {s: n * per for s in ids}) for per in (1, 10, 60, 1000)]
+                    text = next((x for x in texts if x and '#' not in x and (abs(n) in numbers(x) or not numbers(x))), None)
+                    if not text:
+                        continue
+                    mine = line(self.cat, key, [gamedata.way(self.cat, s) * n for s in ids], lang)
+                    seen += 1
+                    a, b = ([' '.join(re.sub(r'[-+](?=\d)', '', x or '').replace('ㅤ', ' ').split())] for x in (mine, text))
+                    if a != b:
+                        bad.append((lang, key, n, mine, text))
+        self.assertEqual(bad[:5], [], '%d из %d' % (len(bad), seen))
+        self.assertGreater(seen, 800)
+
+    def test_the_type_of_a_line_is_one_for_all_its_tiers(self):
+        """У типа строки на месте числа «N» — слова для многих, даже у ступени «1»; у самой ступени — слова её числа."""
+        fam = next(f for f in self.cat['mods'].values() if f.get('lines') == ['grenade_skill_cooldown_count_+'])
+        rec = lambda n: {'lines': fam['lines'], 'fmt': fam['fmt'], 'st': [(fam['stats'][0], n, n)]}       # noqa: E731
+        game = craftplan.Game(self.cat, 'ru')
+        self.assertEqual([game.text(rec(n)) for n in (1, 2)], ['+1 заряд использования умений гранат', '+2 заряда использования умений гранат'])
+        self.assertEqual([game.shape(rec(n)) for n in (1, 2)], ['+N заряда использования умений гранат'] * 2)
+        self.assertEqual([modsref.shape(game, rec(n)) for n in (1, 2)], [['+N заряда использования умений гранат']] * 2)
+
+    def test_the_conditions_of_the_game_file(self):
+        for cond, yes, no in (('#', (0, -5, 7.5), ()), ('1', (1, 1.0), (0, 2, 1.1)), ('2|#', (2, 100), (1, 0, -3)), ('#|-1', (-1, -9), (0, 1)),
+                              ('2|99', (2, 99), (1, 100)), ('!0', (1, -1), (0,)), ('0.001|#', (0.5, 1), (0, -1))):
+            self.assertEqual([gamedata.accepts(cond, x) for x in yes + no], [True] * len(yes) + [False] * len(no), cond)
+        self.assertIsNone(gamedata.phrase_for(self.cat, 'ru', 'local_charm_slots', [None]))
+        self.assertIsNone(gamedata.phrase_for(self.cat, 'ru', 'base_movement_velocity_+%', [5]))
 
     def test_a_negative_number_has_its_own_words(self):
         line = itemstats.game_line

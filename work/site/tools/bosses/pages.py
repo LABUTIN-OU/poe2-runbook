@@ -105,6 +105,8 @@ SAVERS = ('area', 'none', 'beam', 'ground')     # спасает не защит
 # подпись под числом — подпись строки прежней карточки («Удар», «В центре») со строчной буквы там, где так пишут
 # подпись (немецкие существительные — с прописной, у японского, корейского и тайского регистра нет)
 LOWER_CAPTION = ('ru', 'en', 'es', 'fr', 'pt', 'tr')
+# число измерено по записям боёв, в файлах игры его нет (measured: calc.py, join_measured) — «≈ 5 250», а под «✓» — откуда оно
+ABOUT = '≈\u00a0'
 # ролик — два источника (договор, п. 4): AV1, потом H.264 (Safari без AV1 берёт второй)
 SOURCES = (('av1', 'video/mp4; codecs="av01.0.05M.08"'), ('h264', 'video/mp4; codecs="avc1.640020"'))
 
@@ -779,21 +781,25 @@ class Section:
         """(типы урона всех ударов босса — в порядке TYPES, его сильнейший удар, типы этого удара, стихия рамки). Удар —
         один: у серии — один из серии, у удара с центром и краем — центр. Число и значки — те, что на карточках ударов его
         страницы (lines, худший уровень): у удара из двух строк — каждая строка отдельно. Стихия рамки — главный нефизический
-        урон босса, если он заметен (ELEMENT), иначе — физический. От языка не зависит: считается один раз."""
+        урон босса, если он заметен (ELEMENT), иначе — физический; помощник, которого поставила сцена, а не умение босса
+        (RULES.md), в неё не входит: у Хади из Пламенной реки лёд — от статуй арены. Не входят и удары напарника: молния и
+        хаос на странице Паулиуса — от Эсси. От языка не зависит: считается один раз."""
         if not hasattr(self, '_blows'):
             self._blows = {}
         if slug not in self._blows:
             code = self.general
             idx = [str(v[0]) for v in self.variants(code, slug, b)]
             res = self.res(b, int(idx[-1]))
-            weight, top, rest = {}, (0, ()), (0, ())        # rest — урон в секунду: он — у босса без единого удара
+            types, weight, top, rest = set(), {}, (0, ()), (0, ())      # rest — урон в секунду: он — у босса без единого удара
             for a in b['attacks']:
                 if any(e.get('rules') or e.get('doubt') for e in a['levels'].values()):
                     continue                                # число под сомнением — на странице босса его тоже нет
                 e = a['levels'][idx[-1]]
+                own = not a.get('mate') and ('scene' not in a or any(a['helpers'].values()))
                 for line in self.lines(a, b, idx, code):
                     p = self.piece(e, line[0][0])           # чем бьёт и типы урона у всех кусков строки одни (face)
-                    for k, v in p['types'].items():
+                    types.update(p['types'])
+                    for k, v in p['types'].items() if own else ():
                         weight[k] = weight.get(k, 0) + v[1]
                     one = self.strongest(a, e, line, res, code)['rows'][0][1], type_order(p['types'])
                     if p['how'] == 'dot':
@@ -804,7 +810,7 @@ class Section:
             el = max(weight, key=lambda k: (k != 'physical', weight[k]), default='physical')
             if weight.get(el, 0) < ELEMENT * sum(weight.values()):
                 el = 'physical'
-            self._blows[slug] = [k for k in TYPES if k in weight], n, kinds, el
+            self._blows[slug] = [k for k in TYPES if k in types], n, kinds, el
         return self._blows[slug]
 
     def merge(self, met):
@@ -890,8 +896,7 @@ class Section:
             ranked.append((a, lines, max(self.strongest(a, e, x, res, code)['score'] for x in lines)))
         ranked.sort(key=lambda x: -x[2])
         whos = self.whos(b)
-        if len(whos) > 1:
-            ranked.sort(key=lambda x: whos.index(x[0].get('monster')) if x[0].get('monster') in whos else 0)
+        ranked.sort(key=lambda x: whos.index(self.owner(x[0])))
         # шапка
         eyebrow = self.eyebrow(code, b)
         on_maps = self.maps and b['section'] == 'maps'
@@ -935,9 +940,9 @@ class Section:
                               '<span data-v="%s">%s</span>' % ('|'.join(heroes), heroes[-1])))
         sec.append('<div class="lvl">%s</div>' % ''.join(lv))
 
-        def num(vals):
-            """Число со всеми уровнями: показан худший, остальные — в data-v."""
-            vals = [fmt_int(v, code) for v in vals]
+        def num(vals, about):
+            """Число со всеми уровнями: показан худший, остальные — в data-v. about — измерено: «≈» перед каждым."""
+            vals = [(ABOUT if about else '') + fmt_int(v, code) for v in vals]
             if len(set(vals)) > 1:
                 return '<b class="num" data-v="%s">%s</b>' % ('|'.join(vals), vals[-1])
             return '<b class="num">%s</b>' % vals[-1]
@@ -947,18 +952,18 @@ class Section:
             at = [self.strongest(a, a['levels'][L], line, self.res(b, int(L)), code) for L in idx]
             # подписи — как на худшем уровне; на другом уровне наибольший кусок удара может быть другим (без центра или
             # частей): тогда под подписью — число этого уровня целиком
-            return [(label, num([dict(d['rows']).get(label, d['top']) for d in at])) for label, _ in at[-1]['rows']]
+            return [(label, num([dict(d['rows']).get(label, d['top']) for d in at], a.get('measured'))) for label, _ in at[-1]['rows']]
 
         grouped = len(whos) > 1
         h = 4 if grouped else 3
-        cards, cur_who = [], None
+        cards, cur_who = [], ''
         for a, lines, _score in ranked:
-            if grouped and a.get('monster') != cur_who:
+            if grouped and self.owner(a) != cur_who:
                 if cards:
                     sec.append(self.grid(cards, loops))
                     cards = []
-                cur_who = a.get('monster')
-                # бой двух боссов: удары каждого — сеткой под его именем
+                cur_who = self.owner(a)
+                # бой двух боссов или босса с напарником: удары каждого — сеткой под его именем
                 sec.append('<h3 class="hc-who">%s</h3>' % esc(self.who_name(code, b, cur_who)))
             e = a['levels'][str(worst)]
             second, avoid = None, a['avoid']
@@ -977,18 +982,24 @@ class Section:
         sec.append('</section>')
         parts.append('\n'.join(sec))
         # другие приёмы: число под сомнением или урона в данных нет — та же карточка, без чисел
-        other = []
+        other = {}
         for a in held:
-            other.append(self.card(code, b, a, 'atk-' + a['key'], a['levels'][str(worst)]['types'], [], a['avoid'],
-                                   loops, 3))
+            other.setdefault(a.get('mate'), []).append(self.card(
+                code, b, a, 'atk-' + a['key'], a['levels'][str(worst)]['types'], [], a['avoid'], loops, 4 if a.get('mate') else 3))
         for o in b['others']:
             # удар без числа (под сомнением или числа в данных нет): тип урона, если он известен, и что спасает;
             # приём ручного слоя без урона: «Урон: в данных игры не найден»
-            other.append(self.card(code, b, o, ('atk-' if o.get('held') else 'move-') + o['key'], o.get('types'), None,
-                                   (o.get('avoid') or 'unknown') if o.get('held') else None, loops, 3))
+            other.setdefault(o.get('mate'), []).append(self.card(
+                code, b, o, ('atk-' if o.get('held') else 'move-') + o['key'], o.get('types'), None,
+                (o.get('avoid') or 'unknown') if o.get('held') else None, loops, 4 if o.get('mate') else 3))
         if other:
+            # приёмы напарника — и здесь под его именем, после приёмов босса
+            rows = [self.grid(other[None], loops)] if None in other else []
+            for m in b.get('mates') or ():
+                if m['id'] in other:
+                    rows += ['<h3 class="hc-who">%s</h3>' % esc(self.who_name(code, b, m['id'])), self.grid(other[m['id']], loops)]
             parts.append('<section class="blk" id="others" aria-labelledby="others-h">\n<h2 id="others-h">%s</h2>\n%s\n'
-                         '</section>' % (esc(self.w(code, 'others_h')), self.grid(other, loops)))
+                         '</section>' % (esc(self.w(code, 'others_h')), '\n'.join(rows)))
         parts += self.manual_blocks(code, slug, b)
         body = '<div class="wrap page boss">\n%s\n</div>' % '\n\n'.join(parts)
         # место в описании страницы — названия зон или карт через разделитель языка (без «Карты:» — иначе два двоеточия);
@@ -1031,16 +1042,26 @@ class Section:
             self._names_by_lang[key] = seen
         return [s for s in self._names_by_lang[key].get(name, ()) if s != slug]
 
+    def owner(self, a):
+        """Чей это удар: монстр пары или напарник (id монстра), None — самого босса страницы."""
+        return a['monster'] if a.get('mate') or a.get('who') is not None else None
+
     def whos(self, b):
-        """Монстры пары, чьи удары на странице, — в порядке имени босса («Золин и Зелина»: сначала Золин)."""
-        ids = []
-        for a in b['attacks']:
-            if a.get('who') is not None and a.get('monster') not in ids:
-                ids.append(a.get('monster'))
-        order = [p.get('id') for p in b['name']['parts']]
+        """Чьи удары на странице (owner) — в порядке имени босса («Золин и Зелина»: сначала Золин), напарники — после него."""
+        order = [None] + [p.get('id') for p in b['name']['parts']] + [m['id'] for m in b.get('mates') or ()]
+        ids = dict.fromkeys(self.owner(a) for a in b['attacks'])
         return sorted(ids, key=lambda i: order.index(i) if i in order else len(order))
 
+    def mate_name(self, code, b, mid, short=False):
+        """Имя напарника: как в клиенте или, если клиент его не зовёт, — слово раздела; short — коротко, перед именем удара."""
+        n = next(m for m in b['mates'] if m['id'] == mid)['short' if short else 'name']
+        return n[code] if isinstance(n, dict) else self.m(code, n)
+
     def who_name(self, code, b, mid):
+        if mid is None:
+            return self.boss_name(code, b)
+        if any(m['id'] == mid for m in b.get('mates') or ()):
+            return self.mate_name(code, b, mid)
         same = len({p[code] for p in b['name']['parts']}) < len(b['name']['parts'])
         for p in b['name']['parts']:
             if p.get('id') == mid:
@@ -1271,7 +1292,10 @@ class Section:
                 svg(SOUND), esc(self.w(code, 'r_hear')), esc(self.m(code, a['hear']))))
         else:
             out.append(empty)
-        out.append('<p class="hc-lead">%s</p>' % esc(self.m(code, a['note'])) if a.get('note') else empty)
+        lead = [self.m(code, a['note'])] if a.get('note') else []
+        if a.get('measured'):
+            lead.append(self.w(code, 'measured'))
+        out.append('<p class="hc-lead">%s</p>' % '<br>'.join(map(esc, lead)) if lead else empty)
         out.append('</article>')
         return ''.join(out)
 

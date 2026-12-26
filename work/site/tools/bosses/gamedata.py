@@ -6,7 +6,8 @@ pathofexile-dat, схема poe-tool-dev) в `work/bestiary/gamedata/<верси
 на строку другой таблицы = её номер, список ссылок = список номеров. Таблицы в открытый репозиторий не идут (как
 `catalog/sources`): там только сохранённый расчёт `work/site/src/bosses/calc-<версия>.json`. Рядом с ними —
 `UnblockableMarks.json.gz` (красные метки «нельзя заблокировать» из файлов анимаций клиента) и `Helpers.json.gz` (какого
-невидимого помощника выпускает умение вида move_daemon, и чего тело босса сыграть не может): обе пишет `marks.py`.
+невидимого помощника выпускает умение вида move_daemon, чего тело босса сыграть не может, статы урона из файлов тел и
+какими наборами статов бьют взмахи): обе пишет `marks.py`.
 
 Имена на языках клиента берутся у каталога программы, ничего не перекачивая: `catalog/sources/<версия>/dat/
 MonsterVarieties.json.gz` и `NPCTextAudio.json.gz` (столбцы по языкам), `world_areas.json` (зона → её боссы),
@@ -25,7 +26,7 @@ from biomes import read_source                               # тот же ра�
 HERE = Path(__file__).resolve().parent                       # work/site/tools/bosses
 ROOT = HERE.parents[3]                                       # корень проекта
 MARKS = 'UnblockableMarks.json.gz'                           # красные метки «нельзя заблокировать» (marks.py)
-HELPERS = 'Helpers.json.gz'                                  # невидимые помощники боссов (marks.py)
+HELPERS = 'Helpers.json.gz'                                  # невидимые помощники боссов и статы тел (marks.py)
 
 
 def gamedata_dir(root, version):
@@ -275,8 +276,16 @@ class Tables:
         """Действия этого умения в файле действий монстра нет: само тело босса его не сыграет."""
         return self.marks and effect_id in self._aids(mid)['unplayed'][mid]
 
-    def _aids(self, mid=None):
-        """Таблица помощников (её пишет marks.py). Нет её или этого монстра в ней — стоп."""
+    def body(self, mid):
+        """Статы урона из файла тела монстра (.ot) и его предков: {стат: значение} (marks.py, body_stats)."""
+        return self._aids(mid, 'bodies')['bodies'][mid] if self.marks else {}
+
+    def swings(self, mid, effect_id):
+        """Номера наборов статов, которыми бьют взмахи удара вблизи у тела этого монстра (marks.py, blows); None — не найдено."""
+        return self._aids(mid, 'swings')['swings'][mid].get(effect_id) if self.marks else None
+
+    def _aids(self, mid=None, part='unplayed'):
+        """Таблица помощников (её пишет marks.py). Нет её или этого монстра в её части part — стоп."""
         redo = 'python -X utf8 work/site/tools/bosses/marks.py <проект> --version %s' % self.version
         if 'aids' not in self._cache:
             path = self.folder / HELPERS
@@ -286,7 +295,7 @@ class Tables:
             with gzip.open(path, 'rt', encoding='utf-8') as f:
                 self._cache['aids'] = json.load(f)
         aids = self._cache['aids']
-        if mid is not None and mid not in aids['unplayed']:
+        if mid is not None and mid not in aids.get(part, ()):
             raise SystemExit('монстра %s нет в таблице помощников (%s): список боссов новее её. Заново: %s' % (
                 mid, HELPERS, redo))
         return aids

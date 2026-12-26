@@ -48,6 +48,7 @@ import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
 import itemtext  # noqa: E402
 import jewels  # noqa: E402
+import lagwatch  # noqa: E402
 import landmarks  # noqa: E402
 import lang_pages as lp  # noqa: E402
 import plancat  # noqa: E402
@@ -1967,15 +1968,20 @@ class VerdictTest(unittest.TestCase):
             self.assertEqual([(f['kind'], f['word']) for f in lp.wrong_words({'text': text}, lang, {})], [('broken', broken)], text)
 
     def test_markup_of_the_game(self):
-        """Несобранная разметка игры («[Rarity|nadirlik]») и её служебная вещь («[DNT-UNUSED] Ship») — находка на любом языке. В своей строке
+        """Несобранная разметка игры («[Rarity|nadirlik]») и её служебная вещь («[DNT-UNUSED] Ship», в таблицах языка — и без скобок) — находка
+        на любом языке, хотя бы таблицы игры и звали так обычную вещь: «DNT-UNUSED Gladiator Arena (The Grand Arena)». В своей строке
         игра и сама ошибается: «[Rarity|nadirlik}» там — её слова, а целая разметка — недосмотр программы. Черта между словами — не она."""
         for line, word, own in (('Monster|adorados por', 'Monster|adorados', 1), ('15% [Rarity|nadirlik}', '[Rarity|nadirlik}', 1),
-                                ('15% [Rarity|nadirlik]', '[Rarity|nadirlik]', 0), ('[DNT-UNUSED] Ship', '[DNT-UNUSED]', 0), ('[DNT] Ship', '[DNT]', 0)):
+                                ('15% [Rarity|nadirlik]', '[Rarity|nadirlik]', 0), ('[DNT-UNUSED] Ship', '[DNT-UNUSED]', 0), ('[DNT] Ship', '[DNT]', 0),
+                                ('DNT-UNUSED Ship', 'DNT-UNUSED', 0), ('DNT Ship', 'DNT', 0), ('船DNTの', 'DNT', 0), ('Playtest Slam', 'Playtest', 0)):
             for lang in ('en', 'de', 'ja'):
                 for game, found in ((frozenset(), [word]), (frozenset({line}), [] if own else [word])):
                     for text in (line, '6) ' + line):
                         self.assertEqual([f['word'] for f in lp.wrong_words({'text': text}, lang, {}, game=game)], found, (lang, text))
-        self.assertEqual(lp.wrong_words({'text': 'Ring | Belt · 1|2 · | · [Ring]'}, 'en', {}), [])
+        self.assertEqual(lp.wrong_words({'text': 'Ring | Belt · 1|2 · | · [Ring] · ADNT · DNTs · Playtests'}, 'en', {}), [])
+        arena = 'DNT-UNUSED Gladiator Arena'
+        found = lp.wrong_words({'text': '%s (The Grand Arena)' % arena}, 'de', lp.Named({'The Grand Arena': arena}))
+        self.assertEqual([(f['kind'], f['word']) for f in found], [('broken', 'DNT-UNUSED')])
 
     def test_id_inside_a_phrase(self):
         """Код узла посреди фразы («узел «jewel_slot1969» стоит раньше соседей») — находка на любом языке. Подсказка из одних кодов у своего
@@ -2457,6 +2463,13 @@ class VerdictTest(unittest.TestCase):
             return (['-----', '\n', 'Exception occurred during processing of request from', ' ', "('127.0.0.1', 1)", '\n']
                     + traces[0] + sum((again + t for t in traces[1:]), []) + ['-----', '\n'])
         LEFT, FELL = fall(gone), fall('Refused: x')
+
+        def lost():
+            """Место в коде, как его пишет программа: имя этой функции о сбое не говорит."""
+            return lagwatch.where(sys._getframe())
+        # занятая машина: программа записала, где стояли её потоки, пока интерпретатор был занят
+        STALL = 'stall: the interpreter was busy 0.80 s (full gc 0.75 s); ran: Thread-2 (loop) %s; still: -\n' % lost()
+        self.assertRegex(STALL, hp.RE_FAILED)
         # бросила запрос картинки, которой нет, — и это не ошибка расчёта; нет другого файла — ошибка
         BARE, LOST = fall(no % 'icons\\\\zz.webp', gone), fall(no % 'data\\\\zz.json', gone)
 
@@ -2474,7 +2487,9 @@ class VerdictTest(unittest.TestCase):
         for mod, args in ((hp, ('--families', 'img', '--project', str(ROOT))), (lp, lang)):
             for log, code in ((usual, 0), (usual + 'Монета не сравнена: x\n', 2), (usual + 'weapon worth: not counted: x\n', 2),
                               (usual + ''.join(LEFT + LEFT), 0), (usual + ''.join(LEFT + FELL), 2), (usual + ''.join(FELL), 2),
-                              (usual + mixed(LEFT, LEFT), 0), (usual + mixed(BARE, LEFT), 0), (usual + ''.join(LOST), 2)):
+                              (usual + mixed(LEFT, LEFT), 0), (usual + mixed(BARE, LEFT), 0), (usual + ''.join(LOST), 2),
+                              (usual + STALL, 0), (usual + STALL + 'Монета не сравнена: x\n', 2),
+                              (usual + STALL.strip() + 'busy files, x: ValueError: x (%s)\n' % lost(), 2)):
                 def server(planner, out, *a):
                     (out / 'server.log').write_text(log, encoding='utf-8')
                     return mock.Mock()
@@ -2490,6 +2505,7 @@ class VerdictTest(unittest.TestCase):
                'tfocus': 'двигает карту', 'lvsel': 'уровень камня — отметка в забеге', 'gemlvsel': 'уровень камня — отметка в забеге',
                'holes': 'гнёзда камня — отметка в забеге', 'sock': 'вынуть камень — отметка в забеге',
                'sockpick': 'вставить камень — отметка в забеге',
+               'lost': '«Убрать» у строки о пропавшем: строку читают на каждом языке, а убранная не вернётся',
                'cxno': '«Отмена» под вопросом «Сменить?»: вопрос прочитан, ответа он не ждёт', 'cxcat': 'каталог планов: проверкам он недоступен',
                'pm-tk': 'data-pm ей даёт тот, кто её рисует: способ или вид вставки', 'mini pshut': 'закрывает окно страницы',
                'summary': 'строка складки боя: details.bz раскрыта каждая', 'details': 'сама складка боя',

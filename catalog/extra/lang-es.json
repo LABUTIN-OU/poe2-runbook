@@ -14,6 +14,7 @@
     "res_chaos": ["Resistencia al caos", "Caos"],
     "life": ["Vida", "Vida"],
     "es": ["Escudo de energía", "Escudo de energía"],
+    "ward": ["Barrera rúnica", "Barrera rúnica"],
     "armour": ["Armadura", "Armadura"],
     "evasion": ["Evasión", "Evasión"],
     "mana": ["Maná", "Maná"],

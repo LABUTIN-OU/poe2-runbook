@@ -19,6 +19,9 @@ skill_gems.json — {путь камня: запись}: строка табли
   icon_dds_file               камень поддержки (GemType 1) — SupportGems.Icon (строка SupportGems с SkillGem = этот
                               камень; нет строки — None); остальные — ActiveSkills.Icon_DDSFile умения
                               GemEffects.GrantedEffect -> GrantedEffects.ActiveSkill
+  ascendancy_nodes            своё поле (у repoe-fork его нет): узлы восхождений, которые дают это умение, — PassiveSkills.Id
+                              строк, где GrantedSkill — этот камень и назван Ascendancy; таких узлов нет — нет и поля. По имени
+                              самого камня умение восхождения не узнать: SkillGemAscendancy… зовётся 71 из 97 (1.0.1)
 skills.json — {GrantedEffects.Id: запись}: все строки GrantedEffects (и умения монстров: ярлыки наборов статов умений
 приспешников читает build_damage), ключи по sorted().
   active_skill.id, types      ActiveSkills.Id и ActiveSkillType.Id по ActiveSkills.ActiveSkillTypes
@@ -42,6 +45,10 @@ skills.json — {GrantedEffects.Id: запись}: все строки GrantedEf
     static.stats[]            {id: Stats.Id, type, value} — по порядку: ConstantStats и ConstantStatsValues (constant);
                               AdditionalStats и AdditionalStatsValues строк GrantedEffectStatSetsPerLevel этого набора,
                               одинаковые на всех его уровнях (additional); ImplicitStats (implicit, value 1)
+  costs                       CostTypes.Id по GrantedEffects.CostTypes — чем умение платит; только у умений с ценой в
+                              руническом барьере (WARD_COSTS): остальных сборщик не читает. Цены в таблице нет, а описание умения
+                              (ActiveSkills.Description) говорит, что оно тратит барьер (RE_SPENDS_WARD), — «Ward». У repoe-fork
+                              этого поля нет
   per_level, static, stats    есть всегда (их ждёт проверка формата refresh.py); stats — {}, как у repoe-fork 0.5.5.10
 
 Чего здесь нет: сборщик этого не читает или этого нет в таблицах.
@@ -52,7 +59,7 @@ skills.json — {GrantedEffects.Id: запись}: все строки GrantedEf
   * Статы float, статы главного набора, повторённые в дополнительных наборах, и статы, меняющиеся по уровням: gem_reserve
     берёт из static.stats целые числа и первое вхождение id; что ему нужно (first_X_minions_have_0_base_spirit_reservation,
     skill_desired_amount_override, skill_desired_initial_amount), в 0.5.5.10 и 1.0.0.2 — constant.
-  * Стоимость, перезарядка, время применения, описания, рекомендованные поддержки, is_lineage, GrantedEffectsPerLevel.
+  * Стоимость числом, перезарядка, время применения, описания, рекомендованные поддержки, is_lineage, GrantedEffectsPerLevel.
     ReservationMultiplier (у камней поддержки: дух поддержанного умения ×1,3 у «Hulking Minions») — сборщик их не читает.
 
 Сверено на 1.0.0.2 с выгрузкой repoe-fork 0.5.5.10 (общих камней 1186, умений 8317): gem_type — 1186 из 1186, color —
@@ -77,6 +84,7 @@ import collections
 import gzip
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -89,14 +97,16 @@ TABLES = {
     'BaseItemTypes': ('Id', 'Name'),
     'SupportGems': ('SkillGem', 'Icon'),
     'GrantedEffects': ('Id', 'IsSupport', 'AllowedActiveSkillTypes', 'ExcludedActiveSkillTypes', 'ActiveSkill', 'StatSet',
-                       'AdditionalStatSets'),
+                       'AdditionalStatSets', 'CostTypes'),
+    'CostTypes': ('Id',),
     'GrantedEffectsPerLevel': ('GrantedEffect', 'Level', 'Reservation'),
     'GrantedEffectStatSets': ('Id', 'Label', 'ImplicitStats', 'ConstantStats', 'ConstantStatsValues'),
     'GrantedEffectStatSetsPerLevel': ('StatSet', 'GemLevel', 'AdditionalStats', 'AdditionalStatsValues'),
     'GrantedEffectLabels': ('Id',),
-    'ActiveSkills': ('Id', 'Icon_DDSFile', 'ActiveSkillTypes'),
+    'ActiveSkills': ('Id', 'Icon_DDSFile', 'ActiveSkillTypes', 'Description'),
     'ActiveSkillType': ('Id',),
     'Stats': ('Id',),
+    'PassiveSkills': ('Id', 'Ascendancy', 'GrantedSkill'),
 }
 GEM_TYPES = {0: 'active', 1: 'support', 2: 'spirit'}          # SkillGems.GemType -> слово repoe-fork
 COLOURS = {1: 'r', 2: 'g', 3: 'b', 4: 'w'}                    # SkillGems.GemColour -> цвет repoe-fork
@@ -107,6 +117,11 @@ SUPPORT = 1
 GEM_FIELDS = ('name', 'gem_type', 'color', 'crafting_level', 'requirement_weights', 'tags', 'grants_skills',
               'icon_dds_file')
 SKILL_FIELDS = ('types', 'spirit', 'stat_sets', 'labels', 'reserve_stats', 'support')
+WARD_COSTS = ('Ward', 'WardPercent', 'WardPerMinute')         # CostTypes: цена в руническом барьере
+# слова описания о том, что барьер тратит само умение: «Spend [Ward|Runic Ward] to …», «constantly drains your [Ward|…]», «at the cost of …».
+# «Sacrifice a portion of your Life to recover [Ward|…]» — не они: барьер такое умение даёт
+RE_SPENDS_WARD = re.compile(r'\b(?:spen[dt]|expend|sacrifice|drain|pour|lose|cost)(?:s|ing)?\]?(?: of)?(?: a large amount of)?(?: all)?(?: your)? \[Ward[|\]]',
+                            re.I)
 # предел уровня врагов, на которых действует умение, — по уровням камня (level_caps): проклятия, восприимчивость
 # «Морозной бомбы», Промокание «Грозы»
 CAP_STATS = ('skill_curses_cannot_apply_to_targets_above_level', 'frost_bomb_exposure_does_not_apply_to_enemies_of_level_higher_than_X',
@@ -193,6 +208,13 @@ def gems_from_tables(t):
             ref('SkillGems', r['SkillGem'], 'SupportGems, строка %d, SkillGem' % r['_index'])
             support_icon.setdefault(r['SkillGem'], r['Icon'])
 
+    nodes = collections.defaultdict(list)                     # строка SkillGems -> узлы восхождений, которые дают это умение
+    for r in t['PassiveSkills']:
+        if r['GrantedSkill'] is not None:
+            ref('SkillGems', r['GrantedSkill'], 'PassiveSkills, строка %d, GrantedSkill' % r['_index'])
+            if r['Ascendancy'] is not None:
+                nodes[r['GrantedSkill']].append(r['Id'])
+
     gems = {}
     for r in t['SkillGems']:
         where = 'SkillGems, строка %d' % r['_index']
@@ -222,6 +244,8 @@ def gems_from_tables(t):
             'crafting_level': r['CraftingLevel'],
             'requirement_weights': {name: r[col] for name, col in ATTRS},
             'tags': tags, 'grants_skills': granted, 'icon_dds_file': icon or None}
+        if r['_index'] in nodes:
+            gems[base['Id']]['ascendancy_nodes'] = sorted(nodes[r['_index']])
 
     levels = collections.defaultdict(dict)                    # строка GrantedEffects -> {уровень: резерв}
     for r in t['GrantedEffectsPerLevel']:
@@ -292,6 +316,11 @@ def gems_from_tables(t):
                         caps.setdefault(name, {})[row['GemLevel']] = v
         if caps:
             rec['level_caps'] = {n: {str(lv): caps[n][lv] for lv in sorted(caps[n])} for n in sorted(caps)}
+        costs = [x['Id'] for x in refs('CostTypes', r['CostTypes'] or [], where + ', CostTypes')]
+        if not any(c in WARD_COSTS for c in costs) and r['ActiveSkill'] is not None and RE_SPENDS_WARD.search(act['Description'] or ''):
+            costs.append('Ward')
+        if any(c in WARD_COSTS for c in costs):
+            rec['costs'] = costs
         rec['stats'] = {}
         skills[r['Id']] = rec
     return ({k: gems[k] for k in sorted(gems)}, {k: skills[k] for k in sorted(skills)})

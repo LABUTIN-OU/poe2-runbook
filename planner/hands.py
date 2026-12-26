@@ -11,7 +11,8 @@
           один вид);
   two   — двуручный (из меток баз): при нём вторая рука пуста, кроме with.
 empty.with — что во второй руке при пустой основной. Исключения — свойства игры на узлах дерева, Восхождении и
-предметах («Кровь гиганта», «Царь дикой природы», «Орудия власти»): действуют, когда узел взят или предмет надет.
+предметах («Кровь гиганта», «Царь дикой природы», «Орудия власти», «Колдовская стрельба»): действуют, когда узел взят или
+предмет надет.
 
 Имён классов в коде нет — всё в таблице. Класс в руках без правила (новый класс игры) — ответ «unknown» с просьбой
 проверить в игре, а не молчаливое «можно»; проверка каталога такой класс называет.
@@ -24,6 +25,7 @@ fit — одна функция для всех мест программы (о�
   unknown — правила для класса нет.
 Тот же предмет, что сейчас в другой руке (скипетр из второй руки в оружие), своё место освобождает.
 """
+import math
 import re
 
 from i18n import tr
@@ -104,15 +106,19 @@ class Rules:
             return None
         r = dict(r)
         for e in self.exceptions:
-            if e.get('id') in self.active and cls in (e.get('classes') or {}):
+            if e.get('id') not in self.active:
+                continue
+            if cls in (e.get('classes') or {}):
                 r.update(e.get('as') or {})
                 r['pair'] = e['classes'][cls]
                 r['one'] = e['id']          # двуручное держат одной рукой
+            if e.get('off') == cls and OFF not in (r.get('hands') or ()):
+                r['hands'] = [*(r.get('hands') or ()), OFF]     # сам он только в основную, исключение пускает и во вторую
         return r
 
     def classes_in(self, hand):
         """Классы, которые встают в руку hand, с действующими исключениями («Кровь гиганта» пускает двуручные топоры, булавы и
-        мечи и во вторую), — по порядку таблицы."""
+        мечи и во вторую, «Колдовская стрельба» — жезлы: при луке), — по порядку таблицы."""
         return [c for c in self.classes if hand in ((self.rec(c) or {}).get('hands') or ())]
 
     def held(self, x):
@@ -164,8 +170,10 @@ class Rules:
         if off is None:
             return (True, None, None) if MAIN in rm.get('hands', ()) else (False, 'main-no', cls_of(main))
         if OFF not in ro.get('hands', ()):
-            need = self._opens(main, off)
-            return (False, 'need', need) if need else (False, 'off-no', cls_of(off))
+            # такой класс пускает во вторую только исключение, которого у героя нет: одной паре (жезл — при луке) или
+            # классу целиком (двуручный меч)
+            need = (self._with(rm, main, off)[1] if rm else None) or ('need', self._opens(main, off))
+            return (False,) + (need if need[1] else ('off-no', cls_of(off)))
         if main is None:
             if cls_of(off) in self.empty:
                 return True, None, None
@@ -281,6 +289,13 @@ def exception_nodes(cat, tree_lines):
     return {k: sorted(v) for k, v in out.items()}
 
 
+def nodes_saying(lines, tree_lines):
+    """Узлы, среди строк которых есть одна из lines (по-английски): [id] по алфавиту — узел правила игры узнаётся по его
+    строке (jewels.loose)."""
+    want = {_plain(ln) for ln in lines}
+    return sorted(nid for nid, said in (tree_lines or {}).items() if want and any(_plain(ln) in want for ln in said or ()))
+
+
 def _plain(text):
     return ' '.join(str(text or '').split()).lower()
 
@@ -311,13 +326,48 @@ def active(cat, nodes=(), items=(), tree_lines=None):
     return on
 
 
-# --- доля бонусов второй руки -----------------------------------------------------------------------------------------
+# --- доля бонусов надетого предмета -----------------------------------------------------------------------------------
+# Бонусы надетого предмета герой получает не всегда целиком. Меняет их два рода правил, и считает оба одно место — shares:
+#   * свойство игры на узле или предмете («20% увеличение бонусов, полученных от надетого колчана», «25% усиление бонусов,
+#     полученных от надетых колец и амулетов») — раздел bonuses таблицы статов каталога: какое свойство на какие предметы;
+#   * правило рук (effect исключения: «50% reduced bonuses gained from Equipped Focus» у «Орудий власти») — по паре классов.
+# Проценты всех источников складываются в один, «меньше» и «больше» (effect.more) множат. Как из доли выходит число героя —
+# itemstats.shared; взять предмет его долей — take.
 
-def effects(cat):
-    """Исключения рук, при которых вещь второй руки даёт герою долю своих бонусов (effect исключения: свойство игры
-    на узле — «50% reduced bonuses gained from Equipped Focus» у «Орудий власти»): [(main, off, доля, at_least, id)].
-    Доля — 1 + value / 100 (не меньше 0); at_least — ниже скольких не округляется строка «+# к уровню всех … умений».
-    Раз на каталог."""
+class Held(str):
+    """Класс предмета, о котором известно и место на герое (place: «ring1»). Для всей программы это обычная строка класса;
+    место спрашивает только доля бонусов: «усиление бонусов, полученных от левого надетого кольца»."""
+    place = None
+
+
+def bonus_rules(cat):
+    """Свойства игры, что усиливают или забирают бонусы надетого предмета целиком (раздел bonuses таблицы статов каталога):
+    {свойство: {on — классы предметов, place — только предмет этого места, to — кому бонусы вместо героя}}. {} — каталог
+    старше."""
+    return ((cat or {}).get('stats') or {}).get('bonuses') or {}
+
+
+def held(cat, cls, place):
+    """Класс предмета вместе с местом, где он надет (слот «ring1» или место памяти надетого «ring1/»). Место помнится
+    только у классов, о чьём месте есть правило (bonus_rules: place), — остальным строка класса как есть."""
+    placed = cat.get('_placed') if cat else ()
+    if placed is None:
+        placed = cat['_placed'] = {c for r in bonus_rules(cat).values() if r.get('place') for c in r['on']}
+    if cls not in placed or not place:
+        return cls
+    out = Held(cls)
+    out.place = str(place).split('/', 1)[0]
+    return out
+
+
+def boosted_classes(cat):
+    """Классы предметов, чьи бонусы усиливает или забирает свойство игры (bonus_rules): паспорт помнит у их строк свойство
+    игры — по нему доля строки считается целым числом (itemstats.shared)."""
+    return {c for r in bonus_rules(cat).values() for c in r['on']}
+
+
+def _effects(cat):
+    """Исключения рук с долей: [(main, off, проценты, множитель ли, at_least, id)]. Раз на каталог."""
     if not cat:
         return []
     got = cat.get('_handEffects')
@@ -328,48 +378,137 @@ def effects(cat):
             if not isinstance(ef, dict) or not e.get('main') or not e.get('off'):
                 continue
             try:
-                share = max(0.0, 1 + float(ef.get('value') or 0) / 100.0)
+                value = float(ef.get('value') or 0)
             except (TypeError, ValueError):
                 continue
-            if share != 1:
-                got.append((e['main'], e['off'], share, ef.get('levelsAtLeast'), e.get('id')))
+            if value:
+                got.append((e['main'], e['off'], value, bool(ef.get('more')), ef.get('levelsAtLeast'), e.get('id')))
         cat['_handEffects'] = got
     return got
 
 
-def shares(cat, classes):
-    """Доля бонусов каждой вещи набора (classes — классы вещей, надетых вместе): [(доля, at_least, id исключения) или
-    None]. Вещь класса off исключения с долей (effects) в наборе, где есть вещь класса его main, — доля исключения:
-    фокус при посохе («Орудия власти») — посох бывает только в основной руке, фокус только во второй, оба в наборе — это
-    пара рук героя. Остальные вещи — None."""
-    eff = effects(cat)
-    if not eff:
-        return [None] * len(classes)
-    have = {c for c in classes if c}
-    out = []
-    for c in classes:
-        out.append(next(((share, least, eid) for main, off, share, least, eid in eff if c == off and main in have), None))
+def effects(cat):
+    """Исключения рук, при которых вещь второй руки даёт герою долю своих бонусов (effect исключения: свойство игры
+    на узле — «50% reduced bonuses gained from Equipped Focus» у «Орудий власти»): [(main, off, доля, at_least, id)].
+    Доля — 1 + value / 100 (не меньше 0); at_least — ниже скольких не округляется строка «+# к уровню всех … умений»."""
+    return [(main, off, max(0.0, 1 + value / 100.0), least, eid) for main, off, value, _more, least, eid in _effects(cat)]
+
+
+def boosts(cat, tree_values, nodes):
+    """Свойства bonus_rules на взятых узлах героя: {свойство: [(число, id узла)]} — boosts героя (heromodel.context).
+    tree_values — числа узлов (treevalues.json)."""
+    rules, out = bonus_rules(cat), {}
+    if rules and tree_values:
+        for nid in nodes or ():
+            for gid, v in tree_values.get(nid) or ():
+                if gid in rules and v:
+                    out.setdefault(gid, []).append((v, nid))
     return out
 
 
-def handed(cat, pairs):
-    """Набор надетого [(паспорт, класс)] числами героя: паспорт вещи с долей (shares) — itemstats.shared, остальные и
-    паспорт, уже взятый долей, — как есть. Долей в наборе нет — тот же список."""
+def _boosts(hero, passports):
+    """Свойства bonus_rules, что действуют у героя: [(свойство, число, откуда)] — узлы (hero['boosts'] — boosts) и строки
+    надетых предметов (boosts паспорта). откуда — id узла или номер паспорта."""
+    out = [(gid, v, node) for gid, vs in ((hero or {}).get('boosts') or {}).items() for v, node in vs]
+    for i, p in enumerate(passports or ()):
+        out += [(x['gid'], x['v'], i) for x in (p or {}).get('boosts') or ()]
+    return out
+
+
+def _reaches(rule, cls):
+    """Относится ли правило бонусов к предмету класса cls: класс назван, а место, если правило его спрашивает, — его."""
+    return cls in rule['on'] and rule.get('place') in (None, getattr(cls, 'place', None))
+
+
+def shares(cat, classes, hero=None, passports=()):
+    """Доля бонусов каждой вещи набора (classes — классы вещей, надетых вместе; место кольца — held): [(доля, at_least, id
+    исключения рук или None) или None — целиком]. hero — то, что у героя не с надетого (heromodel.context: boosts),
+    passports — паспорта тех же вещей по порядку: их строки усиливают бонусы других («усиление бонусов, полученных от
+    левого надетого кольца» пояса). Без hero и passports — только правило рук.
+
+    Проценты всех источников складываются: 20% и 6% узлов и 5% самоцвета — колчан герою 1,31. Бонусы, что достаются не
+    герою (to: амулет при «Талисмане некроманта»), — доля 0. Правило рук — вещь класса off исключения с долей (effects) в
+    наборе, где есть вещь класса его main: фокус при посохе («Орудия власти») — посох бывает только в основной руке, фокус
+    только во второй, оба в наборе — это пара рук героя."""
+    eff, boosts = _effects(cat), _boosts(hero, passports)
+    if not eff and not boosts:
+        return [None] * len(classes)
+    rules, have, out = bonus_rules(cat), {c for c in classes if c}, []
+    for c in classes:
+        pair = next((e for e in eff if c == e[1] and e[0] in have), None)
+        mine = [(rules[gid], v) for gid, v, _src in boosts if gid in rules and _reaches(rules[gid], c)]
+        if not pair and not mine:
+            out.append(None)
+            continue
+        inc, more = sum(v for r, v in mine if not r.get('to')), 1.0
+        if pair:
+            inc, more = (inc, 1 + pair[2] / 100.0) if pair[3] else (inc + pair[2], more)
+        share = 0.0 if any(r.get('to') and v > 0 for r, v in mine) else max(0.0, (1 + inc / 100.0) * more)
+        out.append(None if share == 1 else (share, pair[4] if pair else None, pair[5] if pair else None))
+    return out
+
+
+def take(cat, p, s):
+    """Паспорт вещи p числами героя: s — её доля из shares (None — целиком, тот же паспорт). Свойство игры («#% увеличение
+    бонусов от …») даёт каждой строке целое число, правило рук (id исключения) — долю числа как есть (itemstats.shared)."""
+    if not s:
+        return p
+    import itemstats
+    return itemstats.shared(cat, p, s[0], s[1], whole=s[2] is None)
+
+
+def number(cat, sid, v, s):
+    """Сколько герой получит от числа v строки стата sid на предмете с долей s (shares; None — целиком) — о предмете, которого
+    ещё нет: бросок, сущность. У надетого числа героя — в его паспорте (take): там одинаковые строки сперва складываются."""
+    if not s or not v:
+        return v
+    import itemstats
+    return itemstats.share_line(cat, None, v, s[0]) if s[2] is None else itemstats.share_number(cat, sid, v, s[0], s[1])
+
+
+def number_for(n, s):
+    """Какое число строки даст герою не меньше n при доле s — обратное к number (числа строк целые). Доли 0 здесь не бывает:
+    такой предмет герою не даёт ничего."""
+    return n if not s else int(math.ceil((math.ceil(n - 1e-6) if s[2] is None else n) / s[0] - 1e-6))
+
+
+def handed(cat, pairs, hero=None):
+    """Набор надетого [(паспорт, класс)] числами героя: паспорт вещи с долей (shares) — take, остальные и паспорт, уже
+    взятый долей, — как есть. Долей в наборе нет — тот же список. hero — heromodel.context."""
     pairs = list(pairs)
-    sh = shares(cat, [c for _, c in pairs])
+    sh = shares(cat, [c for _, c in pairs], hero, [p for p, _ in pairs])
     if not any(sh):
         return pairs
-    import itemstats
-    return [(itemstats.shared(cat, p, s[0], s[1]) if s else p, c) for (p, c), s in zip(pairs, sh)]
+    return [(take(cat, p, s), c) for (p, c), s in zip(pairs, sh)]
 
 
-def share_of(cat, pairs):
-    """Какая доля действует в наборе [(паспорт, класс)]: {'id' исключения, 'v' доля} или None — набор без доли. Окно
-    сравнения говорит о ней строкой (числа героя в нём — с долей)."""
-    for s in shares(cat, [c for _, c in pairs]):
+def share_of(cat, pairs, hero=None):
+    """Какая доля действует в наборе [(паспорт, класс)]: {'id' исключения рук или None, 'v' доля} или None — набор без
+    доли. Окно сравнения говорит о ней строкой (числа героя в нём — с долей)."""
+    for s in shares(cat, [c for _, c in pairs], hero, [p for p, _ in pairs]):
         if s:
             return {'id': s[2], 'v': s[0]}
     return None
+
+
+def share_from(cat, pairs, cls, hero=None):
+    """Откуда у предмета класса cls (место кольца — held) доля бонусов в наборе pairs [(паспорт, класс)]: ([id узлов],
+    [(номер предмета набора, свойство его строки)]) — по ним окно сравнения называет узел или предмет. Правило рук здесь
+    молчит: его источник — id исключения (shares)."""
+    rules, nodes, worn = bonus_rules(cat), [], []
+    for gid, v, src in _boosts(hero, [p for p, _ in pairs]):
+        if v and gid in rules and _reaches(rules[gid], cls):
+            out, x = (worn, (src, gid)) if isinstance(src, int) else (nodes, src)
+            if x not in out:
+                out.append(x)
+    return nodes, worn
+
+
+def away(cat, cls, hero):
+    """Узлы героя, что отдают бонусы предмета класса cls не ему («Талисман некроманта»: бонусы амулета — приспешникам):
+    [id узла]. Пусто — бонусы герою."""
+    rules = bonus_rules(cat)
+    return [node for gid, v, node in _boosts(hero, ()) if v > 0 and (rules.get(gid) or {}).get('to') and _reaches(rules[gid], cls)]
 
 
 # --- слова ------------------------------------------------------------------------------------------------------------
@@ -431,8 +570,9 @@ def words(rules, fit, item, slot_names=None):
     elif code == 'only':
         import i18n
         off = item if fit.get('hand') == OFF else other
-        why = tr('%s наденутся только с: %s') % (class_word(cat, cls_of(off)),
-                                                 i18n.join(', ', [class_word(cat, c) for c in about or ()]))
+        both = MAIN in ((rules.rec(off) or {}).get('hands') or ())      # жезл: в основную он встаёт и без лука
+        say = tr('%s во вторую руку — только с: %s') if both else tr('%s наденутся только с: %s')
+        why = say % (class_word(cat, cls_of(off)), i18n.join(', ', [class_word(cat, c) for c in about or ()]))
     else:
         main, off = (item, other) if fit.get('hand') == MAIN else (other, item)
         why = tr('%s и %s вместе не носят') % (class_word(cat, cls_of(main)), class_word(cat, cls_of(off)))

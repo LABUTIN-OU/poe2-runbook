@@ -255,13 +255,17 @@ class OptionWordsTest(unittest.TestCase):
 
     def test_an_option_goes_to_the_editor_in_the_page_language_too(self):
         book = with_choice()
-        got = {r['id']: r for r in landmarks.describe(book, lambda s: 'de: ' + s)}
+        kinds = []
+        got = {r['id']: r for r in landmarks.describe(book, lambda s: (kinds.append(getattr(s, 'kind', None)), 'de: ' + s)[1])}
         self.assertEqual([(o['title'], o['here'], o['reward']) for o in got['tattoo-una']['options']],
                          [('+5 к ловкости', 'de: +5 к ловкости', 'additional_dexterity'),
                           ('+5% к сопротивлению молнии', 'de: +5% к сопротивлению молнии', 'base_lightning_damage_resistance_%')])
         # остальное — как в файле, и сам справочник не тронут: его читают все страницы
-        self.assertEqual({k: v for k, v in got['tattoo-una'].items() if k != 'options'}, {k: v for k, v in CHOICE.items() if k != 'options'})
-        self.assertEqual(got['boss-beira'], book['boss-beira'])
+        self.assertEqual({k: v for k, v in got['tattoo-una'].items() if k not in ('options', 'here')},
+                         {k: v for k, v in CHOICE.items() if k != 'options'})
+        # так же приходит и название записи — и программа знает, что это метка карты мира, а не умение или узел с тем же словом
+        self.assertEqual(got['boss-beira'], dict(book['boss-beira'], here='de: ' + book['boss-beira']['title']))
+        self.assertEqual((kinds.count('mark'), kinds.count(None)), (len(book), 2))
         self.assertFalse(any('here' in o for o in CHOICE['options']))
         self.assertEqual(landmarks.describe(book), list(book.values()))       # по-русски — записи как в файле
 
@@ -280,7 +284,8 @@ class OptionWordsTest(unittest.TestCase):
                 continue
             stats = tuple((gamedata.log_pack(cat, c) or {}).get('stat') or {} for c in (i18n.SOURCE, code))
             names = i18n.Names(code, cat, {}, gamedata.names_pack(cat, code), stats)
-            for rec in landmarks.describe(book, names.of):
+            for rec in landmarks.describe(book, lambda s: i18n.to(s, code, names)):       # noqa: B023
+                self.assertFalse(i18n.CYR.search(rec['here']), (code, rec['id'], rec['here']))
                 for o in rec.get('options') or ():
                     seen += 1
                     self.assertFalse(i18n.CYR.search(o['here']), (code, rec['id'], o['here']))

@@ -110,9 +110,11 @@
   "sec": "{n} s",
   "saves_unknown": "Ce qui sauve : introuvable dans les données du jeu",
   "dmg_unknown": "Dégâts : introuvables dans les données du jeu",
+  "measured": "Mesuré sur des enregistrements de combats",
   "silent": "Pas de mouvement propre.",
   "silent_name": "D’après son nom, partie de la technique {name}.",
-  "silent_server": "La technique qui le déclenche est choisie par le serveur du jeu."
+  "silent_server": "La technique qui le déclenche est choisie par le serveur du jeu.",
+  "mate_hit": "{who} : {hit}"
  },
  "manual": {
   "fight1of4": "combat 1 sur 4",
@@ -165,6 +167,15 @@
   "kulemak.stages_h": "Quatre combats d’affilée",
   "kulemak.fight": "Combat {n}",
   "kulemak.pick": "choix",
-  "kulemak.stages": "Après chaque combat, vous choisissez l’un des trois : Kurgal, Ulaman ou Amanamu. Le Réceptacle renaît plus fort et plus robuste ; on vérifie encore de combien ses dégâts augmentent d’ici le quatrième combat."
+  "kulemak.stages": "Après chaque combat, vous choisissez l’un des trois : Kurgal, Ulaman ou Amanamu. Le Réceptacle renaît plus fort et plus robuste ; on vérifie encore de combien ses dégâts augmentent d’ici le quatrième combat.",
+  "essie.short": "Essie",
+  "essie.blast.hear": "Avant les explosions, elle crie : « Rejoignez-nous ! Sauvez votre peau ! »",
+  "essie.shield.hear": "Avant le lancer, elle crie : « Arrache-leur la vérité par la force ! »",
+  "essie.tantrum.hear": "Trois frappes, une par mot : « POURQUOI ! NE ! VOUS ! »",
+  "essie.final.hear": "Frappe une seconde après le cri « MOUREZ ! »",
+  "essie.statue.note": "Bandes violettes sur les côtés : elles explosent après la crise de colère, puis infligent des dégâts de chaos pendant 20 secondes.",
+  "veil.name": "Seigneur du voile",
+  "yama.doubles": "Clones de Yama",
+  "yama.doubles.hear": "Avant la frappe, Yama crie : « Yama connaît votre destin ! » ou « Vous n’êtes pas digne ! »"
  }
 }

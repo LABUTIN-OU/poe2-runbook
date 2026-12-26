@@ -68,10 +68,12 @@ def launch(sid, kind='move_daemon', cd=0):
 
 class Game:
     """Таблицы игры для проверки. monsters — {монстр: (множитель, разброс, [умения])}, helpers — {умение: помощник},
-    unplayed — {монстр: умения, действия которых у него нет}, red — умения с красной меткой."""
+    unplayed — {монстр: умения, действия которых у него нет}, red — умения с красной меткой, bodies — {монстр: статы урона из
+    файла его тела}."""
 
-    def __init__(self, monsters, helpers, unplayed=None, red=(), marks=True):
+    def __init__(self, monsters, helpers, unplayed=None, red=(), marks=True, bodies=None):
         self.monsters, self.helpers, self.lost, self.red, self.marks = monsters, helpers, unplayed or {}, set(red), marks
+        self.bodies = bodies or {}
 
     def variety(self, mid):
         if mid not in self.monsters:
@@ -96,6 +98,9 @@ class Game:
 
     def unplayed(self, mid, sid):
         return self.marks and sid in self.lost.get(mid, ())
+
+    def body(self, mid):
+        return self.bodies.get(mid, {}) if self.marks else {}
 
     def mark(self, _mid, sid):
         return sid in self.red
@@ -157,8 +162,8 @@ class TableTest(unittest.TestCase):
                          {'Boss': {'B': 'SpellNova'}, 'Wolf': {}})
 
     def test_no_table_stops_the_calc(self):
-        """Таблицы помощников нет или босс новее её — расчёт останавливается и называет команду, а не молчит об ударах;
-        --no-marks (только проба) — помощников нет, снятых ударов тоже."""
+        """Таблицы помощников нет, босс новее её или она записана до статов тел — расчёт останавливается и называет команду, а не
+        молчит об ударах; --no-marks (только проба) — помощников, снятых ударов и статов тел нет."""
         def tables(aids, read=True):
             with tempfile.TemporaryDirectory() as tmp:
                 folder = Path(tmp) / 'work' / 'bestiary' / 'gamedata' / '9.9'
@@ -169,15 +174,18 @@ class TableTest(unittest.TestCase):
                 T = calc.Tables('9.9', tmp, marks=read)
                 T.helper('MDFan')               # файл читается при первом вопросе — пока папка есть
                 return T
-        T = tables({'helpers': {'MDFan': 'Helper'}, 'unplayed': {'Boss': {'EASCombo': 'SpellNova'}}})
+        table = {'helpers': {'MDFan': 'Helper'}, 'unplayed': {'Boss': {'EASCombo': 'SpellNova'}}}
+        T = tables(dict(table, bodies={'Boss': {'damage_+%': 35}}))
         self.assertEqual((T.helper('MDFan'), T.helper('MDOther')), ('Helper', None))
         self.assertEqual((T.unplayed('Boss', 'EASCombo'), T.unplayed('Boss', 'MDFan')), (True, False))
-        with self.assertRaisesRegex(SystemExit, 'NewBoss.*marks.py'):
-            T.unplayed('NewBoss', 'EASCombo')
+        self.assertEqual(T.body('Boss'), {'damage_+%': 35})
+        for ask in (lambda: T.unplayed('NewBoss', 'EASCombo'), lambda: T.body('NewBoss'), lambda: tables(table).body('NewBoss')):
+            with self.assertRaisesRegex(SystemExit, 'NewBoss.*marks.py'):
+                ask()
         with self.assertRaisesRegex(SystemExit, 'помощник.*marks.py .*--version 9.9'):
             tables(None)
         blind = tables(None, read=False)
-        self.assertEqual((blind.helper('MDFan'), blind.unplayed('NewBoss', 'EASCombo')), (None, False))
+        self.assertEqual((blind.helper('MDFan'), blind.unplayed('NewBoss', 'EASCombo'), blind.body('NewBoss')), (None, False, {}))
 
 
 @there

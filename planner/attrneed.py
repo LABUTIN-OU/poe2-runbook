@@ -30,7 +30,11 @@
            «Характеристика» с назначенным атрибутом, «+N к силе», «+N ко всем атрибутам», «N% повышение»;
            узел «на N% меньше требований» уменьшает само требование;
   вещи   — атрибуты, запланированные на вещах: цели по стату-атрибуту («Сила от 40» на поясе) со сроком
-           не позже шага — на вещи, которая на этом шаге в ходу.
+           не позже шага — на вещи, которая на этом шаге в ходу. Узлы дерева, что усиливают бонусы надетого
+           предмета или отдают их не герою (hands.shares), меняют и это число;
+  награды — «+5 к силе» татуировки акта 4: цель маршрута с наградой-атрибутом (gives) со сроком не позже шага.
+
+Всё это складывается, повышается на процент дерева и округляется, как в окне героя (heromodel.attr_total).
 
 Когда проверяется: на шаге, с которого требование действует (срок цели или шаг, с которого её вещь или
 камень в ходу, — что позже), и на первом шаге каждого следующего этапа, пока цель в ходу: со сменой дерева
@@ -46,8 +50,11 @@ import basepick
 import buildstage
 import core
 import gamedata
+import hands
+import heromodel
 import herostats
 import i18n
+import slotwear
 import treeplan
 from i18n import tr
 import i18n
@@ -508,12 +515,28 @@ def sources(cat, plan):
 
 # --- что есть у героя по плану -------------------------------------------------------------------------
 
-def gear_plan(plan, idx, lines, pos):
+def item_shares(cat, plan, idx, lines, pos, boosts):
+    """Доля бонусов, с которой герой получает предметы плана на шаге pos: {слот: доля} — только у слотов, чьи бонусы узлы
+    дерева усиливают или отдают не герою (boosts — hands.boosts: «25% усиление бонусов, полученных от надетых колец и
+    амулетов»). Слот, где в этот период носят предметы с разной долей, — без неё: какой наденут, план не говорит."""
+    out = {}
+    for s in (plan.get('slots') or []) if boosts else ():
+        own = [g for g in plan.get('goals') or [] if g.get('slot') == s['id']]
+        period = slotwear.period_of(s, own, idx, herostats.line_at(lines.get(s['id']), pos)[0])
+        classes = (period or {}).get('classes') or slotwear.classes_of(s)
+        got = {hands.shares(cat, [hands.held(cat, c, s['id'])], {'boosts': boosts})[0] for c in classes}
+        if len(got) == 1 and None not in got:
+            out[s['id']] = got.pop()[0]
+    return out
+
+
+def gear_plan(plan, idx, lines, pos, shares=None):
     """Атрибуты, запланированные на вещах к шагу pos: ({атрибут: сумма}, {атрибут: сколько целей не в счёт}).
     В счёт идут цели по стату-атрибуту (slot, part, stat, min) со сроком не позже шага — на вещи, которая
     на этом шаге в слоте в ходу (её линия, см. herostats.slot_lines) и ещё не снята (until); у ступеней
     одной части берётся наибольшая. Цель без срока или со сроком позже шага в счёт не идёт: будет ли она
-    к этому шагу, план не говорит, — такие сосчитаны отдельно, чтобы о них можно было сказать."""
+    к этому шагу, план не говорит, — такие сосчитаны отдельно, чтобы о них можно было сказать. shares — доля бонусов
+    слота (item_shares): атрибут предмета герой получает с ней, целым числом."""
     best, late = {}, {a: 0 for a in ATTRS}
     for g in plan.get('goals') or []:
         a = attr_id(g.get('stat'))
@@ -531,16 +554,34 @@ def gear_plan(plan, idx, lines, pos):
             continue
         key = (g['slot'], g['part'], a)
         best[key] = max(best.get(key, 0), g['min'])
+    on = {}
+    for (slot, _, a), n in best.items():
+        on[slot, a] = on.get((slot, a), 0) + n
     out = {a: 0 for a in ATTRS}
-    for (_, _, a), n in best.items():
-        out[a] += n
+    for (slot, a), n in on.items():
+        out[a] += int(math.floor(n * shares[slot] + 1e-9)) if slot in (shares or {}) else n
     return out, late
 
 
-def totals(base, flat, inc, gear=None):
-    """Итог по каждому атрибуту: класс + прибавки дерева числом + вещи, всё вместе повышено на процент
-    дерева; округление вниз."""
-    return {a: int((base[a] + flat[a] + (gear or {}).get(a, 0)) * (100 + inc[a]) // 100) for a in ATTRS}
+def rewards_plan(plan, idx, pos):
+    """Атрибуты, которые к шагу pos дают награды маршрута: {атрибут: сумма} — цели с наградой (gives: «+5 к силе»
+    татуировки акта 4) со сроком не позже шага."""
+    out = {a: 0 for a in ATTRS}
+    for g in plan.get('goals') or []:
+        due = idx.get(g.get('need'))
+        if due is None or due > pos or not isinstance(g.get('gives'), dict):
+            continue
+        for a in ATTRS:
+            n = g['gives'].get(a)
+            if isinstance(n, (int, float)) and not isinstance(n, bool):
+                out[a] += n
+    return out
+
+
+def totals(base, flat, inc, gear=None, rewards=None):
+    """Итог по каждому атрибуту: класс + прибавки дерева числом + вещи + награды маршрута, всё вместе повышено на процент
+    дерева и округлено, как в окне героя (heromodel.attr_total)."""
+    return {a: heromodel.attr_total(base[a] + flat[a] + (gear or {}).get(a, 0) + (rewards or {}).get(a, 0), inc[a]) for a in ATTRS}
 
 
 def with_items(version):
@@ -571,12 +612,13 @@ def versions_attrs(plan, tree_lines, geo, cat=None):
     return out
 
 
-def hero_at(plan, tree_lines, geo, pos, lines=None, idx=None):
+def hero_at(plan, tree_lines, geo, pos, lines=None, idx=None, cat=None, values=None):
     """Герой по плану на шаге pos: {stage — название этапа, version — название версии дерева (None — этап
     дерева не назвал), base — атрибуты класса, classFrom — откуда они (class_base), tree — прибавки дерева
     числом, gear — запланировано на вещах, gearLate — сколько целей по атрибуту на вещах в счёт не пошло
-    (нет срока или он позже шага), inc — проценты повышения, ease — процент снижения требований,
-    total — итог по каждому атрибуту, free и odd — чего расчёт в дереве не учёл (tree_gives)}."""
+    (нет срока или он позже шага), rewards — награды маршрута, inc — проценты повышения, ease — процент снижения
+    требований, total — итог по каждому атрибуту, free и odd — чего расчёт в дереве не учёл (tree_gives)}. cat и values
+    (treevalues.json) — по ним видно узлы, что меняют бонусы надетых предметов (item_shares); нет их — предметы целиком."""
     idx = idx if idx is not None else {s['id']: i for i, s in enumerate(plan.get('steps') or [])}
     lines = lines if lines is not None else herostats.slot_lines(plan)
     st = buildstage.at(plan, pos)
@@ -584,24 +626,28 @@ def hero_at(plan, tree_lines, geo, pos, lines=None, idx=None):
     nodes = ph.get('nodes') or []
     # и узлы восхождения, которые план к этому шагу берёт (по 2 за каждое восхождение плана — ascendancy.taken_at)
     asc = [{'id': nid} for nid in ascendancy.taken_at(plan, pos, plan.get('ascPoints') or ascendancy.POINTS)]
-    gives = tree_gives(nodes + with_items(ph) + asc, tree_lines, (plan.get('tree') or {}).get('attr'), geo=geo)
+    taken = nodes + with_items(ph) + asc
+    gives = tree_gives(taken, tree_lines, (plan.get('tree') or {}).get('attr'), geo=geo)
     base, src = class_base(plan, geo, nodes)
-    gear, late = gear_plan(plan, idx, lines, pos)
-    total = totals(base, gives['flat'], gives['inc'], gear)
+    boosts = hands.boosts(cat, values, [n.get('id') for n in taken])
+    gear, late = gear_plan(plan, idx, lines, pos, item_shares(cat, plan, idx, lines, pos, boosts))
+    rewards = rewards_plan(plan, idx, pos)
+    total = totals(base, gives['flat'], gives['inc'], gear, rewards)
     return {'stage': (st or {}).get('name'), 'version': (ph.get('name') or ph.get('id')) if ph else None,
-            'base': base, 'classFrom': src, 'tree': gives['flat'], 'gear': gear, 'gearLate': late, 'inc': gives['inc'],
-            'ease': gives['ease'], 'total': total, 'free': gives['free'], 'odd': gives['odd']}
+            'base': base, 'classFrom': src, 'tree': gives['flat'], 'gear': gear, 'gearLate': late, 'rewards': rewards,
+            'inc': gives['inc'], 'ease': gives['ease'], 'total': total, 'free': gives['free'], 'odd': gives['odd']}
 
 
 def _num(x):
     return int(x) if x == int(x) else x
 
 
-def check(cat, plan, tree_lines, geo, lang='ru'):
+def check(cat, plan, tree_lines, geo, lang='ru', values=None):
     """Нехватка атрибутов по целям билда: (замечания, чего не знаем). Замечание — одно на цель и атрибут,
     о первом шаге, где не хватило: {kind 'attr', goal, tab, what, step — id шага, stepName, later — название
     этапа, если не хватило не сразу, а с его началом (иначе None), attr, attrName, need, have, short, text —
-    одной строкой («Интеллект: нужно 92, есть 60 — не хватает 32»), detail — из чего сложилось «есть»}."""
+    одной строкой («Интеллект: нужно 92, есть 60 — не хватает 32»), detail — из чего сложилось «есть»}. values —
+    числа узлов дерева (hero_at)."""
     steps = plan.get('steps') or []
     idx = {s['id']: i for i, s in enumerate(steps)}
     rows, unknown = sources(cat, plan)
@@ -613,7 +659,7 @@ def check(cat, plan, tree_lines, geo, lang='ru'):
 
     def hero(pos):
         if pos not in memo:
-            memo[pos] = hero_at(plan, tree_lines, geo, pos, lines, idx)
+            memo[pos] = hero_at(plan, tree_lines, geo, pos, lines, idx, cat, values)
         return memo[pos]
 
     for r in rows:
@@ -634,6 +680,8 @@ def check(cat, plan, tree_lines, geo, lang='ru'):
                 parts = [tr('класс %d') % h['base'][a],
                          tr('дерево «%s» %d') % (h['version'], h['tree'][a]) if h['version'] else tr('дерево не названо'),
                          tr('предметы по плану %s') % _num(h['gear'][a])]
+                if h['rewards'][a]:
+                    parts.append(tr('награды %s') % _num(h['rewards'][a]))
                 detail = i18n.join(' + ', parts)
                 if h['gearLate'][a]:
                     detail += tr(' (целей по атрибуту на предметах без срока или со сроком позже шага: %d — не в счёт)') % h['gearLate'][a]

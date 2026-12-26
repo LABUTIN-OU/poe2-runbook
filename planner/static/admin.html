@@ -847,7 +847,7 @@ function setPanel() {
     rows += line(T('Раскрывать список по Alt'), T('Всегда: список раскрыт, пока зажат Alt, где бы ни была мышь. Под курсором: только когда курсор над списком'),
       pick([opt('alt', 'any', o.alt, T('всегда'), off), opt('alt', 'over', o.alt, T('под курсором'), off)]), dim);
     rows += line(T('Прозрачность списка без Alt'), T('Насколько сквозь список видно игру, пока Alt не зажат. С зажатым Alt список плотный всегда'),
-      pick([0, 15, 30, 50].map(n => opt('clear', n, o.clear, n ? n + '%' : T('нет'), off))), dim);
+      pick([0, 15, 30, 50].map(n => opt('clear', n, o.clear, n ? pctText(n) : T('нет'), off))), dim);
   }
   const time = setHidden() ? 'hide' : 'show';
   rows += line(T('Время и цели по времени'), T('Скрыть время и цели по времени — если они вам не нужны'),
@@ -863,6 +863,11 @@ function setPanel() {
   if (u && u.can) {
     rows += line(T('Проверять обновления'), T('При запуске, раз в 6 часов и когда вы открываете список планов в «Редакторе» программа спрашивает у poe2.labutin.gg, есть ли новая версия программы и новые версии планов каталога; в запросе — только номер версии программы. Ставится только то, что вы обновите сами'),
       pick([opt('upd', true, u.on, T('вкл')), opt('upd', false, u.on, T('выкл'))]), ' gap');
+  }
+  // журнал программы — тоже только у её окна
+  if (d && d.journal) {
+    rows += line(T('Журнал программы'), T('program.log — что программа делала в этот запуск, program.1.log — в прошлый. Файл нужен автору программы, если вы пишете ему об ошибке. В нём есть имена героев и пути к папкам'),
+      `<button class="setb" data-cfgv="journal:open">${ctxEsc(T('открыть папку'))}</button>`, ' gap');
   }
   return `<div class="setp" role="dialog" aria-label="${ctxEsc(T('Настройки'))}"><div class="seth"><b>${ctxEsc(T('Настройки'))}</b>` +
     `<button class="setx" data-cfg="shut" aria-label="${ctxEsc(T('Закрыть'))}" title="${ctxEsc(T('Закрыть'))}">✕</button></div>` +
@@ -888,6 +893,7 @@ document.addEventListener('click', e => {
     const post = (url, body) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
       .catch(() => {}).then(setLoad);
     if (name === 'game') { post('/api/game', {pick: true}); return; }
+    if (name === 'journal') { post('/api/open', {page: 'journal'}); return; }
     if (name === 'upd') { post('/api/update', {on: raw === 'true'}).then(updLoad); return; }
     const key = {on: 'overlay', list: 'overlayList', alt: 'overlayAlt', clear: 'overlayClear'}[name];
     if (key) post('/api/mark', {[key]: name === 'on' ? raw === 'true' : name === 'clear' ? Number(raw) : raw});
@@ -1995,8 +2001,11 @@ const stepAt = id => (id == null ? -1 : STEPLIST.findIndex(s => s.id === id));
 // Как назвать запись, у которой названия ещё нет (новый шаг до выбора зоны): код («step») автор не писал.
 const called = x => (x && (x.name || x.title)) || T('без названия');
 const stepName = id => { const s = STEPLIST.find(x => x.id === id); return s ? s.name : id; };
+// Зона кампании с кодом карты: место в сюжете у неё — место города, из которого в неё входят (gamedata.CAMPAIGN_MAPS).
+const CAMPAIGN_MAPS = new Map([['MapHideoutShoreline_Claimable', 'G4_town']]);
 // Акт по коду зоны — как его считает программа: G2_… — «Акт 2», P1_… — «Интерлюдия 1», карты — «Карты».
 function actOf(code) {
+  code = CAMPAIGN_MAPS.get(code) || code;
   if (/^(G_Endgame|Map)/i.test(code || '')) return T('Карты');
   const m = /^([GP])(\d+)_/.exec(code || '');
   return m ? (m[1] === 'G' ? (T('Акт') + ' ') : (T('Интерлюдия') + ' ')) + m[2] : T('Прочее');
@@ -2005,6 +2014,7 @@ function actOf(code) {
 // номерам, интерлюдии — 100 (их проходят в любом порядке), карты — 200; null — места в сюжете у зоны нет
 // (комната испытания, узел механики, убежище).
 function actRank(code) {
+  code = CAMPAIGN_MAPS.get(code) || code;
   if (/^(G_Endgame|Map)/i.test(code || '')) return 200;
   const m = /^([GP])(\d+)_/.exec(code || '');
   return m ? (m[1] === 'G' ? +m[2] : 100) : null;
@@ -2024,7 +2034,7 @@ function stepList() {
     let rank = actRank(s.zone), name = actOf(s.zone);
     if (rank === null && Number.isInteger(s.level)) { rank = 200; name = T('Карты'); }
     if (rank !== null && !opened.has(name) && (at === null || rank >= at)) { at = rank; act = name; opened.add(name); }
-    end = end || /^(G_Endgame|Map)/i.test(s.zone || '') || Number.isInteger(s.level);
+    end = end || rank === 200 || Number.isInteger(s.level);
     return {id: s.id, name: called(s), act: act === null ? actOf(null) : act, end};
   });
 }
@@ -2378,8 +2388,9 @@ const ZONE_ROWS = 30;
 function zoneItems(pk) {
   const words = searchLow(pk.q).split(/\s+/).filter(Boolean);
   const hit = a => { const t = searchLow([a.own, a.ru, a.here, a.name, a.code].filter(Boolean).join(' ')); return words.every(w => t.includes(w)); };
-  // не служебная зона игры (сцены входа, карты мира, заготовки «[DNT] …»: в них не бывают, service), не меню, не убежище
-  const real = a => !a.service && (a.town || a.level > 0) && !/hideout/i.test(a.code);
+  // не служебная зона игры (сцены входа, карты мира, заготовки «[DNT] …»: в них не бывают, service), не меню, не убежище;
+  // зона, где убежище ещё отвоёвывают (…_Claimable), — обычная
+  const real = a => !a.service && (a.town || a.level > 0) && !/hideout(?!\w*_Claimable)/i.test(a.code);
   const used = new Map();       // зона -> шаг, который по ней узнаётся
   for (const s of S.route.steps) for (const c of [s.zone].concat(s.also || [])) if (c && !used.has(c)) used.set(c, called(s));
   const item = (a, now) => ({type: 'zone', code: a.code, name: zoneSaid(a) + zoneKind(a), now: !!now, step: used.get(a.code) || null,
@@ -3632,9 +3643,10 @@ function skillFactRow(sk) {
   if (f.level >= 1) return `<div class="fact">${T('камень умения · с {0} уровня камня', f.level)}</div>` + capFact(f, f.level) + metaFact(sk);
   // базы и уникальные предметы, которые дают умение; предмет плана, от которого умение приходит само (granted.py), — им
   const bases = (f.bases || []).filter(t => !(f.gone || []).includes(t)).concat(f.uniques || []), gv = GR[sk.id];
+  // (умение, которое герою даёт узел его восхождения, — от восхождения, даже если есть и уникальный предмет с ним: «Сгустки жизни»)
   const line = giver ? (T('умение даёт предмет плана —') + ' ') + goalLabel(giver.id)
     : gv && gv.kind === 'item' && gv.by ? (T('умение даёт предмет плана —') + ' ') + showName(gv.by)
-    : bases.length ? (T('умение даёт предмет:') + ' ') + bases.slice(0, 3).join(', ') + (bases.length > 3 ? ' ' + T('и ещё {0}', bases.length - 3) : '') + (' ' + T('— в плане такого предмета нет'))
+    : bases.length && !(gv && gv.kind === 'node') ? (T('умение даёт предмет:') + ' ') + bases.slice(0, 3).join(', ') + (bases.length > 3 ? ' ' + T('и ещё {0}', bases.length - 3) : '') + (' ' + T('— в плане такого предмета нет'))
     : T('камня у этого умения нет: его даёт восхождение') +
       (f.sockets ? ' · ' + T('3-е гнездо — с {0} уровня, 4-е — с {1}, 5-е — с {2}', f.sockets['3'], f.sockets['4'], f.sockets['5']) : '');
   return `<div class="fact">${esc(line)}</div>` + (sk.gemFrom ? own : '');
@@ -3871,8 +3883,9 @@ const perName = p => (p.from ? T('с шага «') + stepName(p.from) + '»' : T
 // По какой шаг период длится: записанный срок, иначе шаг перед началом следующего периода; последний — до конца.
 // Стоит после тире за списком начала периода — поэтому без «по».
 function perEnd(sl, p) {
-  // вторая рука по правилам рук (places.free_hand): период кончается там, где основная рука берёт то, с чем его не надеть
-  if (p.cut) return T('до «{0}»', stepName(p.cut.at));
+  // вторая рука по правилам рук (places.free_hand): период кончается там, где основная рука берёт то, с чем его не надеть. Рука,
+  // о которой план молчит, бывает свободна и с начала периода (until нет) — тогда он длится как обычно
+  if (p.cut && p.until) return T('до «{0}»', stepName(p.cut.at));
   if (p.until) return stepName(p.until);
   const w = wearOf(sl), nxt = w[w.indexOf(p) + 1], at = nxt ? stepAt(nxt.from) : -1;
   return !nxt ? T('до конца плана') : at > 0 ? STEPLIST[at - 1].name : '';
@@ -4154,12 +4167,18 @@ function periodBlock(s, p) {
   // в счёт идёт всё, что игра пускает в слот: это сказано словами, а не молча
   const knows = g => { const r = said(g, s); return !r || !!(r.base || r.unique || r.n); };       // ответа ещё нет — «не из игры» не сказать
   const named = bases.some(g => !g.any && (coin ? !!g.fam : knows(g)));
+  // вторая рука свободна по правилам рук (places.free_hand): после своего срока или весь период (cut), а рука, о которой план
+  // молчит, — и внутри него, до шага to (gaps). Предмет или стат в неё уже добавили — с начала периода она занята
+  const cut = p.cut && (p.until || !mine.length) ? p.cut : null, whole = cut && !p.until;
+  const free = (mine.length ? [] : p.gaps || []).map(w =>
+    (stepAt(w.at) > Math.max(0, stepAt(p.from || null)) ? perName({from: w.at}) + ' — ' : '') + T('до «{0}» свободна: {1}', stepName(w.to), w.why || ''));
+  if (cut) free.push(whole ? T('свободна: {0}', cut.why || '') : T('дальше свободна: {0}', cut.why || ''));
   return '<div class="per">' +
     cardRow(T('Период'), T('С какого шага действует период слота; длится он, пока не начался следующий. Что в нём носят — класс и род базы — говорят названия его предметов. Надеть и сравнить можно любой предмет, который игра пускает в слот, даже если план о нём молчит.'),
       `<div class="rline"><select class="need" data-wfrom="${key}" data-cur="${esc(p.from || '')}"><option value="">${T('с самого начала')}</option>${STEPS}</select>` +
       (end ? `${DASH}<span class="wend">${esc(end)}</span>` : '') + '</div>' +
-      (p.cut ? `<div class="wnote">${esc(T('дальше свободна: {0}', p.cut.why || ''))}</div>` : '') +
-      (named ? '' : `<div class="wnote">${T('предмет с названием из игры не выбран — в счёт идёт всё, что игра пускает в слот')}</div>`)) +
+      free.map(x => `<div class="wnote">${esc(x)}</div>`).join('') +
+      (named || whole ? '' : `<div class="wnote">${T('предмет с названием из игры не выбран — в счёт идёт всё, что игра пускает в слот')}</div>`)) +
     (coin ? cardRow(T('Предметы'), T('Монеты периода: их носят вместе, каждая в своей ячейке. У каждой — к концу какого шага она должна быть надета'),
       baseRows + `<div class="adds"><button class="add" data-add="base:${key}">${T('Добавить монету')}</button></div>`)
     : charms ? cardRow(T('Предметы'), T('Обереги периода: их носят вместе, каждый в своей ячейке. У каждого — к концу какого шага он должен быть надет'),
@@ -4235,8 +4254,8 @@ window.zoneWords = () => {
       if (o.title && CYR_RX.test(o.title) && !zoneMap.has(o.title)) zoneMap.set(o.title, o.name && o.name !== en ? o.name + ' (' + en + ')' : en);
     }
     // вариант награды с выбором — строка свойства игры («30% увеличение восстановления маны от флаконов»): на языке
-    // страницы его прислала программа (here)
-    for (const r of D.landmarks || []) for (const o of r.options || []) if (o.here && !zoneMap.has(o.title)) zoneMap.set(o.title, o.here);
+    // страницы его прислала программа (here); так же и название записи справочника — словом карты мира
+    for (const r of D.landmarks || []) for (const o of [r].concat(r.options || [])) if (o.here && !zoneMap.has(o.title)) zoneMap.set(o.title, o.here);
     nameCache.clear();
   }
   return zoneMap;
@@ -5145,12 +5164,14 @@ function teRoots(nodes) {
   const r = teRoot(nodes);
   return new Set(r === undefined ? [] : [r]);
 }
-// Что возьмёт нажатие на свободный узел i: {path, mids, free, block}. path — номера узлов, которые войдут
+// Что возьмёт нажатие на свободный узел i: {path, mids, free, block, by}. path — номера узлов, которые войдут
 // в версию, от дерева к узлу (null — взять нельзя); mids — значимые узлы на этом пути, кроме самого узла;
-// free — сколько узлов пути герой уже взял; block — узел, который нужно отметить сначала (−1 — такого нет).
+// free — сколько узлов пути герой уже взял; block — узел, который нужно отметить сначала (−1 — такого нет); by — чем узел
+// берут без пути (teAlone): тогда path — он один. Узел рядом со взятыми берут как все: путь к нему — он сам.
 function teRoute(i) {
   if (TE.kind !== 'tree') return atlasRoute(i);
-  return {path: tePath(i), mids: [], free: 0, block: -1};
+  const path = tePath(i), by = path && path.length > 1 ? teAlone(i) : null;
+  return {path: by ? [i] : path, mids: [], free: 0, block: -1, by};
 }
 // Путь к узлу атласа. Отмечают ключевые узлы — путь к ним в версию дописывается сам:
 //   · кратчайший по очкам, от узлов версии или от корня дерева — откуда ближе; то, что герой уже взял,
@@ -5216,7 +5237,7 @@ function tePath(i) {
   const all = new Set(cur.nodes.map(n => g.at.get(n.id)));
   const roots = teRoots(cur.nodes), loose = teLoose(cur.nodes, roots);
   if (all.has(i) || g.nodes[i][3] === 5) return null;
-  const mine = new Set([...all].filter(j => !loose.has((g.nodes[j] || [])[0])));      // узлы без пути (самоцвет) — не опора
+  const mine = new Set([...all].filter(j => !loose.has((g.nodes[j] || [])[0])));      // узлы без пути — не опора
   const prev = new Map([[i, -1]]), q = [i];
   for (let h = 0; h < q.length; h++) {
     const a = q[h];
@@ -5234,24 +5255,107 @@ function tePath(i) {
   }
   return null;
 }
-// Узлы версии без пути от старта, которые берёт самоцвет (D.loose — правило игры: его радиус вокруг одного ключевого узла):
-// путь им не нужен, нужно взятое гнездо. Не сходится — пусто: это разрыв, в игре такую версию не пройти (treeplan.loose_nodes).
+// Узлы версии без пути от старта, которые игра даёт взять и так: Map {id узла: узлы, из которых раньше него нужен хотя бы один} —
+// гнездо самоцвета или взятый ключевой узел. Источники — D.loose (правила игры): самоцвет вокруг любого одного ключевого узла,
+// самоцвет-кольцо вокруг своего гнезда и узел Восхождения вокруг каждого взятого ключевого. Узел Восхождения, который план уже
+// отметил, в счёт идёт сразу; прочие — только если с ними сходится всё, что осталось: ways — самые короткие наборы источников,
+// подойдёт любой: [[{r — источник, rings — какие кольца годятся}]]; by — чем берут каждый: Map {id узла: источники}; given — узлы
+// Восхождения, которые план отметил. Не сходится — это разрыв, в игре такую версию не пройти.
+// Так же считает программа (treeplan.loose_nodes, там подробнее). Ответы на два последних вопроса помнятся: о версии как есть и
+// о ней же с узлом под курсором (teAlone).
+let LOOSE = [];
 function teLoose(nodes, roots) {
-  const g = teGeo(), r = TE.kind === 'tree' && roots.size && D.loose ? D.loose.r : 0;
-  const left = r ? teRepair(nodes, roots).left.map(n => teNode(g, n.id)) : [];
-  const ring = left.length && g.nodes.some(k => k[3] === 3 && left.every(n => Math.hypot(n[1] - k[1], n[2] - k[2]) <= r));
-  return new Set(ring ? left.map(n => n[0]) : []);
+  const g = teGeo(), gifts = (teCur().items || []).map(x => x.id);
+  const marked = new Set(((S.ascendancy || {}).versions || []).flatMap(v => v.nodes.map(n => n.id)));
+  const rules = TE.kind === 'tree' && roots.size ? (D.loose || []).filter(r => !r.asc || r.asc === (S.hero || {}).ascendancy) : [];
+  const given = rules.filter(r => marked.has(r.node)), rest = rules.filter(r => !marked.has(r.node));
+  const out = Object.assign(new Map(), {ways: [], by: new Map(), given});
+  if (!rules.length) return out;
+  const key = JSON.stringify([nodes.map(n => n.id), [...roots], gifts, rules.map(r => marked.has(r.node))]);
+  const known = LOOSE.find(x => x.key === key) || {key, out};
+  LOOSE = [known, ...LOOSE.filter(x => x !== known)].slice(0, 2);
+  if (known.out !== out) return known.out;
+  const at = id => g.nodes[g.at.get(id)], own = teRepair(nodes.filter(n => at(n.id)), roots);
+  if (!own.dropped) return out;
+  const taken = r => r.by === 'taken';
+  const held = own.nodes.map(n => at(n.id)).concat(gifts.map(at).filter(Boolean)), left = own.left.map(n => at(n.id));
+  const sure = teAround(held, left, given), more = left.filter(x => !sure.has(x));
+  const plus = (to, id, more) => to.set(id, [...new Set((to.get(id) || []).concat(more))]);
+  const add = need => need.forEach((v, x) => { plus(out, x[0], v.at.map(k => k[0])); plus(out.by, x[0], v.by); });
+  add(sure);
+  const plain = sure.size ? given.map(r => ({r, rings: []})) : [];
+  if (!more.length) out.ways = [plain];
+  for (let size = 1; more.length && !out.ways.length && size <= rest.length; size++) {
+    for (const some of teSome(rest, size)) {
+      const found = [...teWays(held.concat([...sure.keys()]), more, some.filter(r => !taken(r)), given.concat(some.filter(taken)))];
+      found.forEach(w => add(w.need));
+      if (found.length) out.ways.push(plain.concat(some.map(r => ({r, rings: (r.rings || []).filter(x => found.some(w => w.rings.includes(x)))}))));
+    }
+  }
+  return out;
+}
+// Все наборы по size источников из list — по порядку списка.
+const teSome = (list, size) => (size ? list.flatMap((r, k) => teSome(list.slice(k + 1), size - 1).map(s => [r, ...s])) : [[]]);
+// Узлы из left, которые узел Восхождения (taken) даёт взять вокруг взятых ключевых узлов: Map {узел: {at — эти ключевые, by — чем}}.
+function teAround(held, left, taken) {
+  const keys = taken.length ? held.filter(k => k[3] === 3) : [], fits = (r, k, x) => Math.hypot(k[1] - x[1], k[2] - x[2]) <= r.radius;
+  return new Map(left.filter(x => x[3] !== 3).map(x => [x, {at: keys.filter(k => taken.some(r => fits(r, k, x))), by: taken.filter(r => keys.some(k => fits(r, k, x)))}])
+    .filter(e => e[1].at.length));
+}
+// Способы взять без пути все узлы left: каждый самоцвет gems — по разу и в своём взятом гнезде (seats — где могут стоять уже
+// поставленные), узел Восхождения taken — везде, где действует. Способ — {need: Map {узел: {at — что нужно раньше, by — чем берут}},
+// rings: какие кольца}.
+function* teWays(held, left, gems, taken, seats = []) {
+  const near = teAround(held, left, taken);
+  held = held.concat([...near.keys()]);
+  left = left.filter(x => !near.has(x));
+  if (!left.length) { yield {need: near, rings: []}; return; }
+  // что обязан накрыть последний самоцвет: всё, что осталось, а с узлом Восхождения — ключевые узлы: остальное он откроет вокруг них
+  const socks = held.filter(x => x[3] === 4), keys = taken.length ? left.filter(x => x[3] === 3) : [], must = keys.length ? keys : left;
+  for (const r of gems) {
+    const rest = gems.filter(x => x !== r);
+    const spots = r.by === 'keystone' ? teGeo().nodes.filter(k => k[3] === 3).map(k => [k, socks, 0, r.radius, null])
+      : socks.flatMap(s => r.rings.map(ring => [s, [s], ring[1], ring[2], ring]));
+    for (const [c, seat, lo, hi, ring] of spots) {
+      const fits = x => { const d = Math.hypot(c[1] - x[1], c[2] - x[2]); return lo <= d && d <= hi; };
+      if (!rest.length && !must.every(fits)) continue;
+      const inside = left.filter(fits), sat = seats.concat([seat]);
+      if (!inside.length || !teSeated(sat)) continue;
+      for (const w of teWays(held.concat(inside), left.filter(x => !inside.includes(x)), rest, taken, sat)) {
+        yield {need: new Map([...near, ...inside.map(x => [x, {at: seat, by: [r]}]), ...w.need]), rings: (ring ? [ring] : []).concat(w.rings)};
+      }
+    }
+  }
+}
+// Каждому самоцвету хватает своего гнезда: seats — в каких гнёздах может стоять каждый.
+const teSeated = seats => !seats.length || seats[0].some(x => teSeated(seats.slice(1).map(s => s.filter(y => y !== x))));
+// Чем берут без пути узел i — [источник…], когда источник в плане уже есть: узел Восхождения отмечен в своей версии, а самоцвет — тот, без
+// которого не объяснить узлы этой версии, взятые без пути раньше. Нет такого — null: нажатие берёт путь, самоцвет к плану не прибавляет.
+function teAlone(i) {
+  const nodes = teCur().nodes, id = teGeo().nodes[i][0], roots = teRoots(nodes), was = teLoose(nodes, roots);
+  if (!was.size && !was.given.length) return null;
+  const now = teLoose(nodes.concat({id}), roots), gems = l => (l.ways[0] || []).filter(x => !l.given.includes(x.r)).length;
+  return now.by.has(id) && gems(now) <= gems(was) ? now.by.get(id) : null;
+}
+// С чем берут узлы без пути — словами: способы через «или», источники одного способа через «и»; у самоцвета-кольца в скобках —
+// строка игры о кольце, которое подойдёт: на самоцвете она стоит такой же.
+function teNeeds(ways) {
+  const said = ({r, rings}) => (r.node ? T('узел восхождения «{0}»', showName(r.name)) : T('самоцвет «{0}»', showName(r.name))) +
+    (rings.length ? ` (${rings.map(x => x[3]).join(' / ')})` : '');
+  return ways.map(way => way.map(said).join(` ${T('и')} `)).join(` ${T('или')} `);
 }
 // Порядок, который можно пройти в игре: каждый узел примыкает к взятым раньше. Узел, стоящий раньше
 // своих соседей, отодвигается до них; то, что не соединено со стартом, из версии выпадает — кроме узлов loose (teLoose):
-// их берут, как только в версии есть гнездо самоцвета.
-function teRepair(nodes, roots, loose = new Set()) {
-  const g = teGeo(), left = nodes.slice(), out = [], got = new Set(roots);
+// такой узел встаёт за гнездом или ключевым узлом, с которым его берут, и соседям не опора: путь от него не растёт.
+function teRepair(nodes, roots, loose = new Map()) {
+  const gifts = new Set((teCur().items || []).map(x => x.id));
+  const g = teGeo(), left = nodes.slice(), out = [], got = new Set(roots), lone = new Set();
   for (let moved = true; left.length && moved;) {
     moved = false;
     for (let k = 0; k < left.length; k++) {
-      const i = g.at.get(left[k].id);
-      if ((g.near.get(i) || []).some(j => got.has(j)) || (loose.has(left[k].id) && [...got].some(j => g.nodes[j][3] === 4))) {
+      const i = g.at.get(left[k].id), joined = (g.near.get(i) || []).some(j => got.has(j) && !lone.has(j));
+      if (joined || (loose.get(left[k].id) || []).some(id => gifts.has(id) || got.has(g.at.get(id)))) {
+        if (!joined) lone.add(i);
         got.add(i);
         out.push(left[k]);
         left.splice(k, 1);
@@ -5309,9 +5413,10 @@ function teClick(px, py, W, H) {
       render();
       return;
     }
-    // порядок — как берут в игре: узел на месте разрыва (teApart) встаёт раньше тех, что шли через него
+    // порядок — как берут в игре: узел на месте разрыва (teApart) встаёт раньше тех, что шли через него; и узел без пути, до
+    // которого путь теперь дошёл, — за своим соседом: программа судит версию целиком, самоцвет ему больше не нужен
     const own = teOwn(cur), roots = teRoots(own);
-    const all = own.concat(path.map(j => tnode(g.nodes[j][0]))), way = teRepair(all, roots, teLoose(own, roots));
+    const all = own.concat(path.map(j => tnode(g.nodes[j][0]))), way = teRepair(all, roots, teLoose(all, roots));
     teSet(way.dropped ? all : way.nodes,
       path.length > 1 ? `${T('добавлено:')} ${path.length} ${plural(path.length, 'узел', 'узла', 'узлов')}` +
         (route.free ? ` ${T('({0} уже {1})', route.free, plural(route.free, 'взят', 'взяты', 'взято'))}` : '') + routeMids(route.mids) : null);
@@ -5330,9 +5435,24 @@ function teClick(px, py, W, H) {
 // нему). Отмены нет (их решение 2026-11-25), поэтому наведение на узел заранее красит на карте то, что уйдёт, и
 // называет число; ошибку правят нажатиями на карте, всё сразу — «Отменить правки» (до последнего «Сохранить»).
 function teCut(k) {
-  const cur = teCur(), roots = teRoots(cur.nodes);
-  const nodes = teRepair(cur.nodes.filter((n, j) => j !== k), roots, teLoose(cur.nodes, roots)).nodes;
-  return TE.kind !== 'tree' ? atlasTrim(nodes, cur.nodes) : nodes;
+  const cur = teCur(), roots = teRoots(cur.nodes), loose = teLoose(cur.nodes, roots);
+  const nodes = teRepair(cur.nodes.filter((n, j) => j !== k), roots, loose).nodes;
+  if (TE.kind !== 'tree') return atlasTrim(nodes, cur.nodes);
+  const kept = teSeats(nodes, roots, loose);
+  return teRepair(kept, roots, teLoose(kept, roots)).nodes;
+}
+// Версия без узлов самоцвета, которому не осталось гнезда: гнездо сняли, а в одно оба самоцвета не встанут (loose — чем узлы
+// держались до этого). Остаются сперва узлы, которым годилось только одно гнездо, потом — взятые раньше.
+function teSeats(nodes, roots, loose) {
+  const holds = list => { const now = teLoose(list, roots); return list.every(n => now.has(n.id) || !loose.has(n.id)); };
+  if (holds(nodes)) return nodes;
+  const lone = nodes.filter(n => loose.has(n.id)).sort((a, b) => loose.get(a.id).length - loose.get(b.id).length), out = new Set(lone);
+  const kept = () => nodes.filter(n => !out.has(n));
+  for (let was = -1; was !== out.size;) {
+    was = out.size;
+    for (const n of lone) if (out.delete(n) && !holds(kept())) out.add(n);
+  }
+  return kept();
 }
 // Номера на карте узлов, которые уйдут из версии вместе с её узлом k (и он сам).
 function teGone(k) {
@@ -5542,6 +5662,8 @@ function teInfo() {
     const fresh_ = r.path ? r.path.length - r.free : 0;
     const got = r.free ? `${r.free} ${plural(r.free, 'взятый', 'взятых', 'взятых')}` : '';
     where = !r.path ? (r.block >= 0 ? `${T('сначала отметьте «{0}»', teName(r.block))}` : T('нет пути от взятых'))
+      : r.by ? T('нажать — взять без пути, с {0}', r.by.map(x => (x.node ? T('узлом восхождения «{0}»', showName(x.name))
+        : T('самоцветом «{0}»', showName(x.name)))).join(` ${T('или')} `))
       : (fresh_ ? `${T('нажать — взять')} ${fresh_} ${plural(fresh_, 'узел', 'узла', 'узлов')}` + (got ? ` ${T('· по пути')} ${got}` : '')
         : `${T('нажать — в план')} ${got}`) + routeMids(r.mids);
   }
@@ -5641,11 +5763,11 @@ function teLost(cur) {
   return `<span class="msum"><span class="todo">${say}</span></span><button class="mini" data-tact="own">${T('убрать')}</button>`;
 }
 // Узлы версии, до которых от старта не дойти: между ними и остальными стоял узел, которого в игре больше нет. Записать такую версию
-// нельзя (treeplan); узел на место разрыва берут нажатием на карте. Узлы, которые берёт самоцвет, — не разрыв: сказано, с чем.
+// нельзя (treeplan); узел на место разрыва берут нажатием на карте. Узлы, которые игра даёт и без пути (teLoose), — не разрыв: сказано, с чем.
 function teApart(cur) {
   const mine = teOwn(cur), roots = teRoots(mine), loose = teLoose(cur.nodes, roots), n = roots.size ? teRepair(mine, roots, loose).dropped : 0;
   return n ? `<span class="msum"><span class="todo">${T('узлов, к которым нет пути:')} ${n}</span></span>`
-    : loose.size ? `<span class="msum">${esc(T('узлов без пути: {0} — их берут только с самоцветом «{1}»', loose.size, showName(D.loose.by)))}</span>` : '';
+    : loose.size ? `<span class="msum">${esc(T('узлов без пути: {0} — нужно: {1}', loose.size, teNeeds(loose.ways)))}</span>` : '';
 }
 
 // Верх карточки открытой версии — как у этапа: название, где она действует (решает этап), «Удалить»; под ним
@@ -6012,7 +6134,7 @@ function queueCheck() {
         if (j.stageLimits && JSON.stringify(j.stageLimits) !== JSON.stringify(SL)) { SL = j.stageLimits; paintOrder(); }
         if (j.skillSpirit && JSON.stringify(j.skillSpirit) !== JSON.stringify(SP)) { SP = j.skillSpirit; paintSpirit(); }
         // умения предметов и узлов: предмет, узел восхождения или шаг правили — на «Умениях» они уже такие, как будут
-        if (j.granted && JSON.stringify(j.granted) !== JSON.stringify(GR)) { GR = j.granted; if (tab === 'gems') render(); }
+        if (j.granted && JSON.stringify(j.granted) !== JSON.stringify(GR)) { GR = j.granted; if (tab === 'gems') calm(); }
         handsIn(j.hands);
         paintTreeAttrs();
         queueCheck();

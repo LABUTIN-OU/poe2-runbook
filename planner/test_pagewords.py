@@ -268,6 +268,7 @@ class ItemWordsTest(unittest.TestCase):
 
 @unittest.skipUnless(WHOLE, WHY)
 class ItemLineTest(unittest.TestCase):
+    maxDiff = None
     """Строка предмета, которой сравнение не считает («не в счёт: …», «уйдёт: …»), и строка части в подсказке паспорта — на языке
     страницы, на каком бы языке ни был клиент игрока: строкой игры с теми же числами (itemcopy.line_on)."""
     setUp, copy = WornPlaceTest.setUp, WornPlaceTest.copy
@@ -453,6 +454,115 @@ class ItemLineTest(unittest.TestCase):
                          ['Leech 5% of Physical Attack Damage as Life'])
         self.assertEqual(shown(cls('Sword'), 'ru', 'local_life_leech_from_physical_damage_permyriad', (5, 9), 'en'),
                          ['Leeches 5(5-9)% of Physical Damage as Life'])
+
+    def test_a_property_only_unique_items_have(self):
+        """Строки, какие бывают лишь у уникальных предметов этой игры, у уникальных перчаток на обмотках для рук и у самих обмоток:
+        до 25.12.2026 каталог их не знал, и на странице другого языка стояли слова клиента. Слова здесь — самой игры."""
+        for en, ru, de in (
+                ('No Mana Recovery', 'Не восстанавливает ману', 'Keine Manawiederherstellung'),
+                ('+1(1-3) to Level of all Physical Skills', '+1(1-3) к уровню всех физических камней умений', '+1(1-3) zur Stufe aller physischen Fertigkeiten'),
+                ('Attacks Gain 25(20-30)% of damage as Extra damage of a random Element',
+                 'Атаки наносят 25(20-30)% от урона в виде дополнительного урона от случайной стихии',
+                 'Angriffe verursachen 25(20-30)% des Schadens als extra Schaden eines zufälligen Elements'),
+                ('Has +1 to maximum Runic Ward per 2 player levels', '+1 к максимуму рунического барьера за каждые 2 уровня игрока',
+                 'Hat +1 zu maximalem Runenschutz pro 2 Spielerstufen')):
+            for client, text in (('en', en), ('ru', ru), ('de', de)):
+                self.assertEqual([itemcopy.line_on(CAT, client, text, lang) for lang in ('en', 'ru', 'de')], [en, ru, de], client)
+        # собственное свойство базы, рядом с которым игра держит скрытое число: доля урона молнией, требование уровня
+        own = {b['name']: [key for mid in b.get('implicits') or () for key in (CAT['implicits'].get(mid) or {}).get('lines') or ()]
+               for b in CAT['bases'].values()}
+        self.assertEqual({n: own[n] for n in ('Voltfang Talisman', 'Blackfire Crossbow', 'Charged Dirk', 'Fists of Stone', 'Ember Greataxe')}, {
+            'Voltfang Talisman': ['shock_effect_+%'], 'Blackfire Crossbow': ['local_blackfire_implicit_ignite_duration_+%_final'],
+            'Charged Dirk': ['local_impales_are_electrified'], 'Ember Greataxe': [],
+            'Fists of Stone': ['local_hand_wraps_evasion_rating_per_2_levels', 'local_hand_wraps_energy_shield_per_2_levels']})
+
+    def test_a_line_of_several_messages(self):
+        """Свойство из нескольких сообщений — словами страницы целиком: одно число в нём бывает дважды; слова бывают разные по числу,
+        которого в строке нет (какая земля, огонь ли это, чьё войско); у второго сообщения пары, где первое — целая строка другого
+        свойства, своей записи в каталоге нет. До 25.12.2026 такие строки оставались словами клиента."""
+        for en, ru, de in (
+                ('Alternating every 5 seconds: 100% increased Armour 100% increased Evasion Rating',
+                 'Меняется каждые 5 секунд: 100% увеличение брони 100% увеличение уклонения',
+                 'Wechselt alle 5 Sekunden: 100% erhöhte Rüstung 100% erhöhter Ausweichwert'),
+                ('Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground',
+                 'Умения ветра, подпитывающиеся стихийной землей, считаются подпитанными заряженной землей',
+                 'Wind-Fertigkeiten, die durch elementare Bodenflächen verstärkt werden können, zählen so, als ob sie durch schockenden Boden '
+                 'verstärkt würden'),
+                ("Has 8 to 12 Physical damage, +3 to +4 per Boss's Face Broken",
+                 'Наносит от 8 до 12 физического урона, от +3 до +4 за каждое разбитое лицо босса',
+                 'Verursacht 8 bis 12 physischen Schaden, +3 bis +4 pro zerbrochenem Gesicht des Bosses'),
+                ("Has 8 to 12 Fire damage, +3 to +4 per Boss's Face Broken",
+                 'Наносит от 8 до 12 урона от огня, от +3 до +4 за каждое разбитое лицо босса',
+                 'Verursacht 8 bis 12 Feuerschaden, +3 bis +4 pro zerbrochenem Gesicht des Bosses'),
+                ('Commanded leadership over 18000(10000-18000) warriors under Akoya Passives in radius are Conquered by the Karui',
+                 'Повелевает 18000(10000-18000) воинами Акойи Пассивные умения в радиусе завоеваны каруи',
+                 'Übernahm die Führung über 18000(10000-18000) Krieger unter Akoya Passive im Radius wurden von den Karui erobert')):
+            for client, text in (('en', en), ('ru', ru), ('de', de)):
+                self.assertEqual([itemcopy.line_on(CAT, client, text, lang) for lang in ('en', 'ru', 'de')], [en, ru, de], client)
+        second = 'Your other Modifiers to Rarity of Items found do not apply'
+        self.assertEqual(itemcopy.line_on(CAT, 'en', second, 'ru'), 'Ваши другие свойства редкости находимых предметов не применяются')
+        self.assertEqual(itemcopy.line_on(CAT, 'en', second + ' here', 'ru'), second + ' here')
+
+    def test_a_decrease_is_said_by_words(self):
+        """Убыль — словами языка страницы, и тогда, когда их даёт лишь второй ключ того же свойства: прежде по-немецки выходило
+        «Stellt bei Tötung -1% des Manas wieder her»."""
+        text = 'Lose 1% of maximum Mana on Kill'
+        for lang, said in (('ru', 'Теряет 1% маны при убийстве'), ('de', 'Verliert bei Tötung 1% des Manas')):
+            self.assertEqual(itemcopy.line_on(CAT, 'en', text, lang), said)
+        for lang in CAT['lang']:
+            self.assertNotIn('-1', itemcopy.line_on(CAT, 'en', text, lang), lang)
+
+    def test_a_name_inside_a_line_is_not_a_number(self):
+        """«Legacy of Gold» — имя по номеру: своих имён другого языка каталог не знает, и строка остаётся словами клиента. Прежде на русской
+        странице стояла «Сера», а на немецкой — «Vermächtnis von 1»."""
+        for text in ('Legacy of Gold', 'Legacy of Ruby', 'Passives in Radius of Oasis can be Allocated without being connected to your tree',
+                     '+3 to Level of all Fireball Skills'):
+            for lang in ('ru', 'de', 'ja', 'tr'):
+                self.assertEqual(itemcopy.line_on(CAT, 'en', text, lang), text, lang)
+
+    def test_the_twin_that_is_translated(self):
+        """Одними словами клиент пишет два свойства, а на языке страницы игра перевела лишь одно: на странице — его слова. Но только
+        если слова одни и по-английски: по-корейски «если вас недавно оглушали» и «если не оглушали» игра пишет одинаково."""
+        for text, lang, said in (
+                ('Reveal Weaknesses against Rare and Unique enemies', 'fr', 'Révèle les Points faibles des Ennemis Rares et Uniques'),
+                ('Gain 1 Fragile Regrowth each second', 'tr', 'Her saniye 1 Kırılgan Yeniden Büyüme kazanırsın'),
+                ('+100% of Armour also applies to Lightning Damage', 'tr', 'Zırhın +%100 kadarı Yıldırım Hasarına karşı da uygulanır')):
+            self.assertEqual(itemcopy.line_on(CAT, 'en', text, lang), said)
+        key = 'stun_threshold_+%_if_stunned_recently'
+        text = CAT['lang']['ko']['stats'][key][0].replace('#', '40')
+        self.assertEqual(itemcopy.line_on(CAT, 'ko', text, 'tr', here=(key,)), "40% increased Stun Threshold if you've been Stunned Recently")
+
+    def test_the_lines_of_real_unique_items(self):
+        """Уникальные предметы нынешней игры со словами самой игры на десяти языках (список раздела сайта): строк, что остались бы словами
+        клиента, нет. До 25.12.2026 их было две с половиной сотни."""
+        path = ROOT / 'work' / 'site' / 'src' / 'uniques' / ('data-%s.json' % Path(CAT['dir']).name)
+        if not path.is_file():
+            self.skipTest('нет данных раздела сайта этой версии')
+        roll = lambda text: re.sub(r'\(([-+]?[\d.,]+)[—–-]([-+]?[\d.,]+)\)', r'\1(\1-\2)', ' '.join(text.split()))      # noqa: E731
+        items, seen, left = json.loads(path.read_text(encoding='utf-8'))['uniques'], 0, {}
+        for client, pages in (('en', ('ru', 'de', 'ja')), ('ru', ('en',))):
+            for u in items:
+                # строки реликвий и плиток игра держит в других файлах описаний
+                if u['cls'] in ('Relic', 'TowerAugmentation') or not u['lines'].get(client):
+                    continue
+                said = [itemcopy.stat_line(roll(x)) for x in u['lines'][client]]           # «(8—12)» списка — «8(8-12)» копии
+                item = {'lang': client, 'rarity': 'unique', 'base_en': u.get('base'), 'mods': [
+                    dict({k: [x[one] for x in said] for k, one in (('lines', 'text'), ('shapes', 'shape'), ('values', 'values'), ('ranges', 'ranges'))},
+                         kind='unique', name=u['en'])]}
+                itemcopy.join_lines(CAT, item)
+                for lang in pages:
+                    on = itemcopy.lines_on(CAT, item, lang)
+                    for row in item['mods'][0]['lines']:
+                        # строку умения и слово «Осквернено» страница пишет сама, не как свойство
+                        if re.match('Grants Skill|Дарует умение|Corrupted$|Осквернен', row):
+                            continue
+                        seen += 1
+                        if ' '.join(on(row).split()) == ' '.join(row.split()):
+                            left.setdefault(u['en'], (client, lang, row))
+        self.assertGreater(seen, 7000)
+        # у этих список держит не строку игры, а слова самой poe2db: без имени умения, с обрывком разметки, склеив две строки фразы
+        words = ('Abyssus', 'Mageblood', "Pale Sovereign's Demand", 'Prism of Belief', 'Rondel of Fragility', 'The Flesh Poppet')
+        self.assertEqual({k: v for k, v in left.items() if k not in words}, {})
 
     def test_worn_from_another_client(self):
         """Язык клиента сменили: надетое скопировано на одном языке, находка — на другом. Та же вставка на обоих — равна, а не «не в счёт» и
@@ -916,13 +1026,26 @@ class EditorListsTest(Editor):
             self.assertNotIn('lord-of-the-wilds', said, lang)
             self.assertIn(node_word(lang, nid, 'Lord of the Wilds'), said, lang)
 
-    def test_the_jewel_of_nodes_without_a_path_is_named(self):
-        """«… их берут только с самоцветом „Aus dem Nichts (From Nothing)“»: имя встаёт во фразу уже на языке страницы — пара «Русское
-        (English)» в чужих кавычках унесла бы с собой начало фразы."""
-        self.assertIn('loose.size, showName(D.loose.by))', ADMIN)
-        for lang in (x for x in OTHER if x != 'en'):                          # по-английски — своей английской половиной
-            loc = next((x for x, en in (CAT['lang'][lang].get('uniques') or {}).items() if en == 'From Nothing'), 'From Nothing')
-            self.assertTrue(self.local(lang, self.views[lang]['loose']['by']).startswith(loc), lang)
+    def test_the_sources_of_nodes_without_a_path_are_named(self):
+        """«Knoten ohne Pfad: 3 — nötig: Juwel „Aus dem Nichts (From Nothing)“»: имя встаёт в свою фразу уже на языке страницы — пара «Русское
+        (English)» в чужих кавычках унесла бы с собой начало фразы. Строка кольца самоцвета приходит сразу словами игры на языке страницы."""
+        self.assertIn("r.node ? T('узел восхождения «{0}»', showName(r.name)) : T('самоцвет «{0}»', showName(r.name))", ADMIN)
+        self.assertIn('loose.size, teNeeds(loose.ways))', ADMIN)
+        # под курсором — тот же источник в своём падеже: «нажать — взять без пути, с самоцветом «Из ничего (From Nothing)»»
+        self.assertIn("r.by ? T('нажать — взять без пути, с {0}', r.by.map(x => (x.node ? T('узлом восхождения «{0}»', showName(x.name))", ADMIN)
+        self.assertIn("T('самоцветом «{0}»', showName(x.name)))).join(` ${T('или')} `))", ADMIN)
+        # какие узлы стоят без пути, решает версия вместе с нажатым узлом: путь, пришедший к такому узлу, ставит его за соседом
+        self.assertIn('way = teRepair(all, roots, teLoose(all, roots))', ADMIN)
+        for lang in LANGS:
+            key, ring, node = self.views[lang]['loose']
+            self.assertEqual([x[3] for x in ring['rings']], CAT['lang'][lang]['rings'], lang)
+            self.assertEqual(len({x[3] for x in ring['rings']}), 8, lang)
+            if lang in ('ru', 'en'):                                          # по-русски имя уже своё, по-английски — своей английской половиной
+                continue
+            for r, en in ((key, 'From Nothing'), (ring, 'Controlled Metamorphosis')):
+                loc = next((x for x, e in (CAT['lang'][lang].get('uniques') or {}).items() if e == en), en)
+                self.assertTrue(self.local(lang, r['name']).startswith(loc), (lang, r['name']))
+            self.assertTrue(self.local(lang, node['name']).startswith(node_word(lang, node['node'], 'Entwined Realities')), lang)
 
     def test_fields_show_the_plan_s_names_translated(self):
         """Поле с названием записи плана («Дерево», «Карты», «До восхождения») показывает его на языке страницы: такое поле стоит в

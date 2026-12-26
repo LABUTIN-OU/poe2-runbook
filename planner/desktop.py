@@ -12,6 +12,8 @@
     поверх и ничего из этого не трогает;
   * при первом запуске в пустую библиотеку кладутся планы, пришедшие с программой (как полученные — только для
     просмотра; совпала метка с планом каталога одобренных планов — получают его новые версии);
+  * первый запуск новой версии: окно забывает картинки и ролики прежней (drop_cache) — движок держит их сутки, а
+    имена файлов у новой версии те же;
   * адрес страниц игрок не видит; порт — постоянный (первый свободный из 4727…4736): настройки страниц
     (язык, свёрнутые блоки) окно хранит по адресу, и они не теряются от запуска к запуску;
   * окно — движок Microsoft Edge WebView2 (он есть в Windows 11, в Windows 10 его ставит Центр обновления); нет
@@ -36,6 +38,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import sys
 import threading
@@ -52,6 +55,7 @@ import appversion  # noqa: E402
 import faults  # noqa: E402
 import gamepaths  # noqa: E402
 import i18n  # noqa: E402
+import keepfile  # noqa: E402
 import logtext  # noqa: E402
 import planlib  # noqa: E402
 import update  # noqa: E402
@@ -105,7 +109,7 @@ def seed_plans(data, src=None, template=None, lang='en'):
     название «Новый план» на языке lang. Без него первый запуск показал бы «Файл плана не найден», а «Новый план»
     есть только в меню героев. Ответ — id добавленных планов."""
     plans = data / 'plans'
-    if planlib.scan(plans):
+    if planlib.scan(plans, busy=True):
         return []
     added = []
     src = Path(src) if src else BUNDLE / 'plans'
@@ -176,6 +180,38 @@ def first_instance(data):
         return True
     _MUTEX.append(handle)               # держим до конца работы программы
     return ctypes.get_last_error() != 183     # ERROR_ALREADY_EXISTS
+
+
+CACHE_OF = 'windowCache'            # настройки программы: картинки и ролики какой её версии помнит окно
+
+
+def drop_cache(data, version, tries=5, pause=0.1):
+    """Первый запуск новой версии: окно забывает картинки и ролики прежней. Сервер отдаёт их с max-age=86400, кэш окна живёт
+    между запусками, а имена файлов от версии к версии те же, — после обновления игрок ещё сутки видел бы прежние.
+    Уходит одна папка кэша ответов (Cache); настройки страниц (язык, свёрнутые блоки) лежат рядом, в Local Storage. Чей
+    кэш в папке, помнят настройки программы; записи нет — прежней версии, которая её ещё не делала. Папка занята (движок
+    прежнего окна ещё не вышел) — всё остаётся как было, следующий запуск попробует снова. Звать до создания окна и только
+    первой программе этой папки данных (first_instance). Ответ — False, если окно откроется с прежним кэшем."""
+    home, settings = Path(data) / 'webview' / 'EBWebView' / 'Default', Path(data) / 'settings.json'
+    cache, gone = home / 'Cache', home / 'Cache.old'
+    was = appsettings.load(settings).get(CACHE_OF)
+    if was != version:
+        if cache.is_dir():
+            shutil.rmtree(gone, ignore_errors=True)
+            for left in reversed(range(tries)):
+                try:
+                    cache.rename(gone)          # целиком или никак: половину папки движок принял бы за испорченную
+                    break
+                except OSError as e:
+                    if not left or gone.exists():
+                        print('window cache: busy, kept until the next start (%s)' % e)
+                        return False
+                    time.sleep(pause)
+            print('window cache: pictures and clips of %s forgotten' % (was or 'an earlier version'))
+        appsettings.update(settings, **{CACHE_OF: version})
+    if gone.is_dir():                           # и то, что не успел стереть прошлый запуск; окно этого не ждёт
+        threading.Thread(target=shutil.rmtree, args=(gone, True), daemon=True).start()
+    return True
 
 
 def lift(hwnd):
@@ -524,6 +560,10 @@ def main(argv=None):
             '--archive', str(data / 'filters'), '--settings', str(data / 'settings.json'),
             '--catalog', str(catalog_dir()), '--knowledge', str(BUNDLE / 'knowledge')] + rest
 
+    try:
+        drop_cache(data, version)
+    except Exception:
+        traceback.print_exc()               # с прежним кэшем программа работает как раньше
     settings = appsettings.load(data / 'settings.json')
     geo = settings.get('window') if isinstance(settings.get('window'), dict) else {}
     size = {'width': geo['w'], 'height': geo['h']} if isinstance(geo.get('w'), int) and isinstance(geo.get('h'), int) \
@@ -597,7 +637,7 @@ def main(argv=None):
         time.sleep(0 if result['update'] else 3)      # установщик новой версии ждёт выхода программы
         print('closed by watchdog, code %d' % result['code'])
         log.flush()
-        os._exit(result['code'])
+        leave(result['code'])
 
     def pick_folder():
         """Окно выбора папки игры (кнопка «указать папку игры» на странице)."""
@@ -617,12 +657,12 @@ def main(argv=None):
         установщик ждёт её выхода, ставит новую версию и открывает её. Не завершилась за 10 секунд — завершаем."""
         result['update'] = guard.sure = True
         remember_window()
-        threading.Timer(10, lambda: os._exit(0)).start()
+        threading.Timer(10, leave, (0,)).start()
         try:
             win.destroy()
         except Exception:
             traceback.print_exc()
-            os._exit(0)
+            leave(0)
 
     def start_updates(app):
         """Обновление программы (update.py): проверка при запуске и раз в 6 часов (чаще, пока игра новее программы),
@@ -642,6 +682,7 @@ def main(argv=None):
                 raise RuntimeError(tr('порт %d занят другой программой') % port)
             app = ready[0]
             app.picker = pick_folder
+            app.journal = data / LOG_NAME
             if getattr(sys, 'frozen', False) and not own.selftest:
                 try:
                     start_updates(app)
@@ -695,6 +736,12 @@ def main(argv=None):
     return result['code']
 
 
+def leave(code):
+    """Завершает программу. Фоновые потоки сервера не ждём: всё нужное записано по ходу работы. Кроме копий слов игрока — их пишет свой поток
+    (keepfile.Copies), а последние слова, место окна, сказаны только что."""
+    keepfile.copies.flush(2)
+    os._exit(code)
+
+
 if __name__ == '__main__':
-    code = main()
-    os._exit(code)          # фоновые потоки сервера не ждём: всё нужное записано по ходу работы
+    leave(main())

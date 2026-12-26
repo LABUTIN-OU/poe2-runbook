@@ -61,18 +61,26 @@ def caught(call, *args):
     raise AssertionError('исключения не было')
 
 
+READ = 1        # FILE_SHARE_READ
+
+
 @contextlib.contextmanager
-def held(path):
-    """Файл держит другая программа: открыт так, что, пока она его не отпустит, его не прочесть и не записать."""
+def held(*paths, share=0):
+    """Файлы держит другая программа: открыты так, что, пока она их не отпустит, их не прочесть и не записать. share=READ — прочесть можно, заменить
+    и переименовать нельзя."""
     k = ctypes.WinDLL('kernel32', use_last_error=True)
     k.CreateFileW.restype = ctypes.c_void_p
-    h = k.CreateFileW(str(path), 0x80000000, 0, None, 3, 0, None)       # чтение, без FILE_SHARE_*, файл уже есть
-    if h == ctypes.c_void_p(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
+    got = []
     try:
+        for path in paths:
+            h = k.CreateFileW(str(path), 0x80000000, share, None, 3, 0, None)       # чтение; файл уже есть
+            if h == ctypes.c_void_p(-1).value:
+                raise ctypes.WinError(ctypes.get_last_error())
+            got.append(h)
         yield
     finally:
-        k.CloseHandle(ctypes.c_void_p(h))
+        for h in got:
+            k.CloseHandle(ctypes.c_void_p(h))
 
 
 class FaultTest(unittest.TestCase):
@@ -202,6 +210,11 @@ class WhyTest(unittest.TestCase):
 # Где слова исключения остаются вне журнала, и почему: всё остальное говорит странице faults.why.
 KEPT = {'clipset.wanted': 'инструмент сборки: отвечает в консоль', 'desktop.about_check': 'самопроверка сборки: ответ — в журнале',
         'desktop.plan_check': 'самопроверка сборки: ответ — в журнале', 'planlib.put_back': 'само исключение — его поднимут, когда остальные файлы на месте',
+        'planlib.scan': 'само исключение — тому, кто спросил и о занятых',
+        'keepfile.look': 'само исключение — тому, кто читает файл', 'keepfile._news': 'само исключение: отложенное не прочесть',
+        'keepfile.parts': 'само исключение: не прочесть, что рядом с файлом', 'keepfile.Kept._set_aside': 'само исключение: испорченный файл ещё и занят',
+        'keepfile.Kept.save': 'само исключение — что ответила Windows', 'keepfile.Kept._apart': 'само исключение — что ответила Windows',
+        'server.App.again': 'признак «та же ошибка»: строка журнала — одна на неё',
         'server.App._plan_print': 'само исключение — тому, кто спросил об отпечатке',
         'server.App.tick': 'признак «та же ошибка»: о ней уже сказано', 'server.Commands._apply': 'само исключение — тому, кто ждёт команду',
         'update.Updater._install': 'журнал: странице — слова по коду'}
@@ -245,6 +258,19 @@ class SourceTest(unittest.TestCase):
         found = loose_words()
         self.assertEqual({k: v for k, v in found.items() if k not in KEPT}, {}, 'слова этого исключения — faults.why(e, …)')
         self.assertEqual([k for k in KEPT if k not in found], [], 'этих мест больше нет: уберите их из KEPT')
+
+    def test_nothing_is_written_twice(self):
+        """Из двух функций с одним именем в одном месте работает последняя: правку первой не увидит никто, а первый из двух тестов не идёт."""
+        def twice(body, where):
+            defs = [x for x in body if isinstance(x, (ast.FunctionDef, ast.ClassDef))]
+            names = [x.name for x in defs if not any(isinstance(d, ast.Attribute) and d.attr in ('setter', 'deleter') for d in x.decorator_list)]
+            return ['%s.%s' % (where, n) for n in sorted(set(names)) if names.count(n) > 1] + [
+                n for x in defs for n in twice(x.body, '%s.%s' % (where, x.name))]
+        found = [n for p in sorted(HERE.glob('*.py')) for n in twice(ast.parse(p.read_text(encoding='utf-8')).body, p.stem)]
+        for p in sorted((HERE / 'static').glob('*.html')):
+            names = re.findall(r'^(?:async )?function\*? (\w+)\(', p.read_text(encoding='utf-8'), re.M)
+            found += ['%s: %s' % (p.name, n) for n in sorted(set(names)) if names.count(n) > 1]
+        self.assertEqual(found, [])
 
 
 def spoiled(real):

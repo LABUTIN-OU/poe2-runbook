@@ -61,19 +61,56 @@ def takes(cat, pid, on=()):
 
 
 def exceptions(cat, raw):
-    """Исключения рук, узлы которых план берёт: {id} — по всем версиям дерева и Восхождения: место у плана одно на весь
-    забег, как и список того, что игра в него пускает. Встанет ли предмет на своём шаге — free_hand и проверка билда. Узлы
-    исключений сервер кладёт в каталог (_handNodes), без них исключений нет."""
+    """Исключения рук, которые даёт план: {id} — узлами всех версий дерева и Восхождения и уникальными предметами своих целей
+    (item_exceptions): место у плана одно на весь забег, как и список того, что игра в него пускает. Встанет ли предмет на
+    своём шаге — free_hand и проверка билда (exceptions_at). Узлы исключений сервер кладёт в каталог (_handNodes), без них
+    узлы не в счёт."""
     nodes_of = (cat or {}).get('_handNodes') or {}
     taken = {n.get('id') for key in ('tree', 'ascendancy') if isinstance((raw or {}).get(key), dict)
              for ph in raw[key].get('phases') or () if isinstance(ph, dict)
              for n in ph.get('nodes') or () if isinstance(n, dict)} if nodes_of else set()
-    return {eid for eid, ids in nodes_of.items() if taken & set(ids)}
+    return {eid for eid, ids in nodes_of.items() if taken & set(ids)} | {
+        eid for _, _, got in item_exceptions(cat, raw) for eid in got}
+
+
+def item_exceptions(cat, raw):
+    """Исключения рук, которые дают уникальные предметы плана («Древохваты (Treefingers)» — «Кровь гиганта»; каталог:
+    uniques[…].hands): [(первый шаг, последний, {id})] — номера шагов, пока предмет по плану в своём месте: с начала его
+    периода до следующего предмета этого места. Предметы одного периода сменяют друг друга, когда их найдут, — в счёт любой."""
+    raw = raw if isinstance(raw, dict) else {}
+    idx = slotwear.step_index(raw.get('steps'))
+    by = {}
+    for g in raw.get('goals') or ():
+        if isinstance(g, dict) and isinstance(g.get('slot'), str) and not g.get('part') and not g.get('stat'):
+            by.setdefault(g['slot'], {}).setdefault(idx.get(_line(g, idx), 0), []).append(g)
+    out = []
+    for rows in by.values():
+        starts = sorted(rows)
+        for lo, nxt in zip(starts, starts[1:] + [max(idx.values(), default=0) + 1]):
+            named_ = [gamedata.unique_named(cat, g.get('title')) for g in rows[lo] if not g.get('any')]
+            got = {eid for u in named_ if u for eid in u[1].get('hands') or ()}
+            if got:
+                out.append((lo, nxt - 1, got))
+    return out
+
+
+def exceptions_at(plan, nodes_of, items, lo, hi):
+    """Исключения рук, которые план даёт на шагах lo…hi: {id} — узлами версий дерева и Восхождения этих шагов (nodes_of —
+    {id: [узлы]}, hands.exception_nodes) и предметами, которые в эти шаги в ходу (items — item_exceptions)."""
+    import buildstage
+    taken = set()
+    for pos in range(lo, hi + 1):
+        for key in ('tree', 'ascendancy'):
+            ph = buildstage.version(plan, key, pos) or {}
+            taken.update(n.get('id') for n in ph.get('nodes') or () if isinstance(n, dict))
+    return {eid for eid, ids in nodes_of.items() if taken & set(ids)} | {
+        eid for a, b, got in items if a <= hi and lo <= b for eid in got}
 
 
 def hand_takes(cat, plan):
-    """Что игра пускает в руки по этому плану — для редактора: {on — исключения рук, узлы которых план берёт, takes — {место:
-    классы}}. Узел взяли или убрали на странице — новый ответ приходит с проверкой плана (server.check_page)."""
+    """Что игра пускает в руки по этому плану — для редактора: {on — исключения рук, которые он даёт (exceptions), takes —
+    {место: классы}}. Узел взяли, предмет назвали или убрали на странице — новый ответ приходит с проверкой плана
+    (server.check_page)."""
     on = exceptions(cat, plan)
     return {'on': sorted(on), 'takes': {pid: takes(cat, pid, on) for pid in HAND}}
 
@@ -194,10 +231,15 @@ def free_hand(cat, raw, slots):
     второй руки кончается на шаге, с которого основная рука по плану берёт то, с чем его не надеть (двуручное оружие,
     второй скипетр…): дальше вторая рука свободна, пока не начнётся её следующий период. У такого периода until — шаг
     перед этим, cut — {at: шаг, с которого вторая рука свободна, why: почему — словами правил рук}. Исключения («Кровь
-    гиганта», «Орудия власти») — по узлам версий дерева и Восхождения этапов на этом шаге; какие узлы их дают, сервер
-    кладёт в каталог (_handNodes: hands.exception_nodes), без них исключений нет. Период, который рядом с основной рукой
-    не надеть уже на его первом шаге, не трогается: это ошибка плана, о ней скажет проверка (buildcheck.hand_findings)."""
-    import buildstage
+    гиганта», «Орудия власти») — по узлам версий дерева и Восхождения этапов и по уникальным предметам на этом шаге
+    (exceptions_at); какие узлы их дают, сервер кладёт в каталог (_handNodes: hands.exception_nodes), без них узлы не в счёт.
+    Период, который рядом с основной рукой
+    не надеть уже на его первом шаге, не трогается: это ошибка плана, о ней скажет проверка (buildcheck.hand_findings).
+
+    Период, в котором план о второй руке молчит (slotwear.silent), — не желание автора, а всё, что игра в неё пускает: она
+    свободна, пока в неё ничего не надеть, — хоть с первого своего шага (тогда у периода cut без until). Основная рука или узел
+    снова что-то пускают — период идёт дальше, а промежуток, где рука свободна, лежит в нём: gaps — [{at, why, to: шаг, с
+    которого она снова нужна}], по порядку шагов."""
     steps = [s for s in raw.get('steps') or () if isinstance(s, dict) and s.get('id')]
     idx = slotwear.step_index(steps)
     order = [s['id'] for s in steps]
@@ -206,16 +248,14 @@ def free_hand(cat, raw, slots):
     main, off = by.get(role.get(hands_rules.MAIN)), by.get(role.get(hands_rules.OFF))
     if not main or not off or not order:
         return slots
+    raw = dict(raw, steps=steps, stages=[st for st in raw.get('stages') or () if isinstance(st, dict) and st.get('id')])
     nodes_of = (cat or {}).get('_handNodes') or {}
+    items = item_exceptions(cat, raw)
     roles = {hands_rules.MAIN: main['id'], hands_rules.OFF: off['id']}
     made = {}
 
     def rules(pos):
-        taken = set()
-        for key in ('tree', 'ascendancy'):
-            ph = buildstage.version(raw, key, pos) or {}
-            taken.update(n.get('id') for n in ph.get('nodes') or () if isinstance(n, dict))
-        on = frozenset(eid for eid, ids in nodes_of.items() if taken & set(ids))
+        on = frozenset(exceptions_at(raw, nodes_of, items, pos, pos))
         if on not in made:
             made[on] = hands_rules.Rules(cat, roles, set(on))
         return made[on]
@@ -228,21 +268,38 @@ def free_hand(cat, raw, slots):
     def start(p):
         return idx[p['from']] if p.get('from') in idx else 0
 
+    held = [m for m in main.get('wear') or () if isinstance(m, dict)]
+    # шаги, с которых сменяются исключения: новый этап (его дерево), предмет с исключением надет или снят
+    turns = ({idx.get(st.get('from')) for st in raw['stages']} | {x for a, b, _ in items for x in (a, b + 1)}) - {None}
     wear = [dict(p) for p in off.get('wear') or () if isinstance(p, dict)]
     for k, p in enumerate(wear):
         lo = start(p)
         hi = start(wear[k + 1]) - 1 if k + 1 < len(wear) else len(order) - 1
-        for m in main.get('wear') or ():
-            at = start(m) if isinstance(m, dict) else -1
-            if not (lo < at <= hi) or not m.get('classes') or not p.get('classes'):
+        quiet, cut, gaps = slotwear.silent(off, raw.get('goals'), idx, p.get('from')), None, []
+        # шаги, с которых пара рук другая: у основной новый период; у руки, о которой план молчит, — и другие исключения
+        for at in sorted({start(m) for m in held} | (turns if quiet else set())):
+            mains = next((m.get('classes') for m in reversed(held) if start(m) <= at), None)
+            if not (lo < at + quiet <= hi + quiet) or not mains or not p.get('classes'):
                 continue
             rl = rules(at)
-            if any(rl.valid(cm, co) for cm in m['classes'] for co in p['classes']):
+            fits = any(rl.valid(cm, co) for cm in mains for co in p['classes'])
+            if fits and cut:
+                gaps.append(dict(cut, to=order[at]))
+                cut = None
+            if fits or cut:
                 continue
-            fit = rl.fit(hands_rules.OFF, p['classes'][0], {hands_rules.MAIN: m['classes'][0]})
-            p['until'] = order[at - 1]
-            p['cut'] = {'at': order[at], 'why': why(rl, fit, p['classes'][0])}
-            break
+            no = [(rl.fit(hands_rules.OFF, c, {hands_rules.MAIN: mains[0]}), c) for c in p['classes']]
+            # класса план не назвал — причина в самом оружии («двуручное»), а не в узле, с которым встал бы один из них
+            fit, cls = next((x for x in no if quiet and x[0].get('code') == 'two'), no[0])
+            cut = {'at': order[at], 'why': why(rl, fit, cls)}
+            if not quiet:
+                break
+        if cut:
+            if idx[cut['at']] > lo:
+                p['until'] = order[idx[cut['at']] - 1]
+            p['cut'] = cut
+        if gaps:
+            p['gaps'] = gaps
     return [dict(s, wear=wear) if s is off else s for s in slots]
 
 
@@ -335,6 +392,28 @@ def _remap_tree(sec, where):
                                        for x in v['items']])
                         if isinstance(v, dict) and isinstance(v.get('items'), list) else v for v in sec[key]]
     return out
+
+
+def with_amulet(build):
+    """Узел, который версия дерева берёт с предмета, а с какого — в файле не записано (его правили руками), — с амулета:
+    узлы зачаровывают на нём. Всё записано, или амулета в билде нет, — тот же build."""
+    sec = build.get('tree') if isinstance(build, dict) else None
+    phases = sec.get('phases') if isinstance(sec, dict) else None
+
+    def rows(ph):
+        return ph['items'] if isinstance(ph, dict) and isinstance(ph.get('items'), list) else ()
+
+    def bare(x):
+        return isinstance(x, dict) and x.get('slot') is None
+    if not isinstance(phases, list) or not any(bare(x) for ph in phases for x in rows(ph)):
+        return build
+    pid = next(p for p, c in ONE.items() if c == 'Amulet')
+    if authored(build):
+        pid = next((s['id'] for s in build['slots'] if isinstance(s, dict) and s.get('id') and ONE[pid] in slotwear.classes_of(s)), None)
+    if not pid:
+        return build
+    return dict(build, tree=dict(sec, phases=[
+        dict(ph, items=[dict(x, slot=pid) if bare(x) else x for x in rows(ph)]) if any(map(bare, rows(ph))) else ph for ph in phases]))
 
 
 def upgrade(cat, build, steps):

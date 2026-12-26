@@ -109,8 +109,9 @@ def manifest_path(root, pid):
     return Path(root) / pid / MANIFEST
 
 
-def scan(root):
-    """Планы библиотеки: [{id, path — оглавление, manifest}] по id. Папка без оглавления плана — не план."""
+def scan(root, busy=False):
+    """Планы библиотеки: [{id, path — оглавление, manifest}] по id. Папка без оглавления плана — не план. Оглавление, которое сейчас держит
+    другая программа, — с busy: план есть, manifest — None, error — что ответила Windows; без него такого плана здесь нет."""
     out = []
     try:
         names = sorted(p.name for p in Path(root).iterdir() if p.is_dir())
@@ -122,11 +123,28 @@ def scan(root):
             continue
         try:
             raw = json.loads(path.read_text(encoding='utf-8-sig'))
-        except (OSError, ValueError):
+        except (FileNotFoundError, ValueError):
+            continue
+        except OSError as e:
+            if busy:
+                out.append({'id': name, 'path': path, 'manifest': None, 'error': e})
             continue
         if planfiles.is_manifest(raw):
             out.append({'id': name, 'path': path, 'manifest': raw})
     return out
+
+
+def find(root, pid):
+    """План pid: {id, path, manifest}. Нет его или его оглавление записано не так — ValueError, занято — OSError."""
+    path = manifest_path(root, pid)
+    if path is None or not path.is_file():
+        raise ValueError(tr('плана «%s» нет') % pid)
+    rec = next((r for r in scan(root, busy=True) if r['id'] == pid), None)
+    if rec is None:
+        raise ValueError(tr('план «%s» не читается') % pid)
+    if rec['manifest'] is None:
+        raise rec['error']
+    return rec
 
 
 def project_plans(project):
@@ -148,23 +166,19 @@ def project_plans(project):
             out.append((path, parts))
     return out
 
-def stamp(root):
-    """Отметка библиотеки: папки планов и время их оглавлений и частей. Изменилась — список планов
-    собирается заново (план добавлен, удалён, переименован)."""
-    out = []
-    for rec in scan(root):
+def stamp(rec):
+    """Отметка плана (запись scan): время его оглавления и частей. Изменилась — строка плана в списке читается заново."""
+    try:
+        parts = planfiles.part_paths(rec['path'], rec['manifest'])
+    except ValueError:
+        parts = {}
+    times = []
+    for path in [rec['path']] + [parts[k] for k in sorted(parts)]:
         try:
-            parts = planfiles.part_paths(rec['path'], rec['manifest'])
-        except ValueError:
-            parts = {}
-        times = []
-        for path in [rec['path']] + [parts[k] for k in sorted(parts)]:
-            try:
-                times.append(path.stat().st_mtime)
-            except OSError:
-                times.append(None)
-        out.append((rec['id'], tuple(times)))
-    return tuple(out)
+            times.append(path.stat().st_mtime)
+        except OSError:
+            times.append(None)
+    return tuple(times)
 
 
 def catalog_record(raw):
@@ -188,18 +202,22 @@ def catalog_record(raw):
     return out
 
 
-def summary(rec):
+def summary(rec, build_text=None):
     """Что о плане видно в списке: {id, title, cls — класс героя билда (имя из данных игры), uid,
-    received, from, catalog}. Название — из билда; нет его — id."""
+    received, from, catalog}. Название — из билда (build_text — его текст, если он уже прочитан); нет его — id. Файл билда занят — OSError: имя
+    папки за название плана не выдаётся."""
     m = rec['manifest']
-    title, cls = '', None
+    build = {}
     try:
-        build = planfiles.read_parts(rec['path'], m).get('build') or {}
-        title = build.get('title') if isinstance(build.get('title'), str) else ''
-        hero = build.get('hero') if isinstance(build.get('hero'), dict) else {}
-        cls = hero.get('class') if isinstance(hero.get('class'), str) else None
-    except ValueError:
+        if build_text is None:
+            build_text = planfiles.part_paths(rec['path'], m)['build'].read_text(encoding='utf-8-sig')
+        build = json.loads(build_text)
+    except (FileNotFoundError, KeyError, ValueError):
         pass
+    build = build if isinstance(build, dict) else {}
+    title = build.get('title') if isinstance(build.get('title'), str) else ''
+    hero = build.get('hero') if isinstance(build.get('hero'), dict) else {}
+    cls = hero.get('class') if isinstance(hero.get('class'), str) else None
     out = {'id': rec['id'], 'title': title.strip() or rec['id'], 'cls': cls,
            'uid': m.get('uid') if isinstance(m.get('uid'), str) else None}
     if isinstance(m.get('received'), dict):
@@ -261,14 +279,9 @@ def _make(root, pid, route_text, build_text, manifest):
 def copy(root, src, title=None):
     """Копия плана src под названием title (нет — «<название> · копия»): новая папка, новая метка,
     from — с какого плана. Копия присланного — уже своя. Возвращает id копии."""
-    path = manifest_path(root, src)
-    if path is None or not path.is_file():
-        raise ValueError(tr('плана «%s» нет') % src)
-    rec = next((r for r in scan(root) if r['id'] == src), None)
-    if rec is None:
-        raise ValueError(tr('план «%s» не читается') % src)
-    info = summary(rec)
-    route_text, build_text = _parts_text(path, rec['manifest'])
+    rec = find(root, src)
+    route_text, build_text = _parts_text(rec['path'], rec['manifest'])
+    info = summary(rec, build_text)
     name = str((title or '').strip() or tr('%s · копия') % info['title'])[:120]
     build_text = buildplan.render_sections(build_text, {'title': name})
     m = rec['manifest']
@@ -377,12 +390,9 @@ def file_version(build_text, ready=None):
 
 def bundle(root, pid):
     """Файл плана pid для обмена (словарь FORMAT)."""
-    path = manifest_path(root, pid)
-    rec = next((r for r in scan(root) if r['id'] == pid), None)
-    if path is None or rec is None:
-        raise ValueError(tr('плана «%s» нет') % pid)
-    route_text, build_text = _parts_text(path, rec['manifest'])
-    info = summary(rec)
+    rec = find(root, pid)
+    route_text, build_text = _parts_text(rec['path'], rec['manifest'])
+    info = summary(rec, build_text)
     m = rec['manifest']
     return {'format': FORMAT, 'version': file_version(build_text), 'uid': info['uid'] or '', 'title': info['title'],
             'groups': m.get('groups') if isinstance(m.get('groups'), list) else [],
@@ -407,10 +417,10 @@ def bundle_sha(root, pid):
 def set_catalog(root, pid, record):
     """Записывает в оглавление плана pid его запись каталога (catalog_record): версию и автора из подписанного
     каталога. План не в библиотеке — ValueError."""
-    path = manifest_path(root, pid)
-    rec = next((r for r in scan(root) if r['id'] == pid), None)
-    if path is None or rec is None or catalog_record(record) is None:
+    if catalog_record(record) is None:
         raise ValueError(tr('плана «%s» нет') % pid)
+    rec = find(root, pid)
+    path = rec['path']
     inside(root, path)
     m = dict(rec['manifest'], catalog=record)
     write_manifest(path, m)
@@ -472,16 +482,21 @@ def add(root, data, file_name='', now=None, uid=None, extra=None):
 
 
 def same(root, data):
-    """План библиотеки с той же меткой, что у присланного файла: {id, title, received} или None."""
+    """План библиотеки с той же меткой, что у присланного файла: {id, title, received} или None. Оглавление плана занято, и чья у него метка, не
+    узнать — OSError: тот же план второй раз не ставится."""
     try:
         uid = parse_bundle(data)[2]['uid']
     except ValueError:
         return None
     if not uid:
         return None
-    for rec in scan(root):
-        if rec['manifest'].get('uid') == uid:
+    lib = scan(root, busy=True)
+    for rec in lib:
+        if rec['manifest'] is not None and rec['manifest'].get('uid') == uid:
             return summary(rec)
+    for rec in lib:
+        if rec['manifest'] is None:
+            raise rec['error']
     return None
 
 
@@ -490,11 +505,8 @@ def replace(root, pid, data, file_name='', now=None, backup_dir=None, extra=None
     папка, id и метка остаются — герои, которые по нему идут, идут дальше по новой версии. extra — что ещё записать
     в оглавление (catalog — версия из каталога)."""
     route_text, build_text, meta = parse_bundle(data)
-    path = manifest_path(root, pid)
-    rec = next((r for r in scan(root) if r['id'] == pid), None)
-    if path is None or rec is None:
-        raise ValueError(tr('плана «%s» нет') % pid)
-    m = dict(rec['manifest'])
+    rec = find(root, pid)
+    path, m = rec['path'], dict(rec['manifest'])
     if not isinstance(m.get('received'), dict):
         raise ValueError(tr('план «%s» — ваш: присланный файл его не заменяет') % Raw(summary(rec)['title']))
     paths = planfiles.part_paths(path, m)
@@ -515,11 +527,8 @@ def replace(root, pid, data, file_name='', now=None, backup_dir=None, extra=None
 
 def files(root, pid):
     """Файлы плана pid, какими они лежат: [(путь, байты)] — оглавление, маршрут, билд. Снимок перед установкой новой версии."""
-    path = manifest_path(root, pid)
-    rec = next((r for r in scan(root) if r['id'] == pid), None)
-    if path is None or rec is None:
-        raise ValueError(tr('плана «%s» нет') % pid)
-    paths = [path] + list(planfiles.part_paths(path, rec['manifest']).values())
+    rec = find(root, pid)
+    paths = [rec['path']] + list(planfiles.part_paths(rec['path'], rec['manifest']).values())
     for p in paths:
         inside(root, p)
     return [(p, p.read_bytes()) for p in paths]

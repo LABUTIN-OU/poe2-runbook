@@ -1267,7 +1267,9 @@ class Pass:
         if self.body:                                          # свет — сверх кадра; где материал свой цвет убрал, темнеет и кадр
             was = np.nan_to_num(G._full(G._wide(run.lift(plain, PIX), 4), n)[:, :3]).max(1)
             on = (alpha >= self.holes).astype(np.float32)
-            less = np.clip(1.0 - albedo.max(1) / np.maximum(was, 1e-3), 0.0, 1.0) * (was > 1e-3) * on
+            # цвет, перенесённый в подповерхностный слой (SSS3Add), — всё ещё цвет тела: кадр под ним не темнеет
+            left = albedo + np.maximum(np.nan_to_num(get('SubsurfaceColor', 3)), 0.0) if self.lib.recipe > 2 else albedo
+            less = np.clip(1.0 - left.max(1) / np.maximum(was, 1e-3), 0.0, 1.0) * (was > 1e-3) * on
             glow = glow * np.float32(self.lib.bright.get(self.path, 1.0))
             return {'pix': P, 'z': z.astype(np.float32), 'rgb': np.zeros_like(albedo), 'glow': np.minimum(glow, HOT) * on[:, None], 'a': less.astype(np.float32), 'cover': alpha}
         if self.smears:                                        # цвет точки готов, а что ярче белого — отдельно
@@ -1722,6 +1724,7 @@ class Skin(Pass):
     """Часть сетки со своим материалом: лужа на полу, частица прежнего формата."""
 
     under = None                                               # картинки материала под проходом, который его наследует (Glow)
+    still = None                                               # нормали и касательные тела в позе сборки: не меняются, считаются раз
 
     def __init__(self, lib, mesh, base, seed=0, mode=None, cull=False):
         self.mesh, self.path, self.lib, self.group, self.parts, self.cull = mesh, base, lib, 1, False, cull
@@ -1756,10 +1759,16 @@ class Skin(Pass):
         rows, at, grow = snap.get('rows'), np.asarray(snap['origin'], float), np.asarray(snap.get('grow') or (1.0, 1.0, 1.0), float)
         env.rows, env.grow = rows, grow
         if rows is None:
-            put('VertexPosition', np.concatenate([local * scale + at, np.ones((n, 1))], 1))
+            moved, rest = 0.0, G.VERTEX_STAGES
+            if self.body and self.lib.recipe > 2:              # до костей графы видят тело в позе сборки, в осях и размере файла сетки
+                if self.still is None:
+                    self.still = axes_of(raw, m['uv'], m['tri'], self.place)
+                self._own(run, put, full, [raw, self.still[0], self.still[1][:, :3]], self.still[1][:, 3:], G.stages(G.VERTEX_BASES[:1]))
+                moved, rest = (full('VertexPosition', 3) - raw) * float(m.get('size') or 1.0), G.stages(G.VERTEX_BASES[1:])
+            put('VertexPosition', np.concatenate([local * scale + at + moved, np.ones((n, 1))], 1))
             put('VertexNormal', env.mesh_nrm)
             put('VertexTangent', env.mesh_tan)
-            run.stages(G.VERTEX_STAGES)
+            run.stages(rest)
         else:                                                  # объект на часах игры: до места в мире графы видят его сетку в её осях
             own = (lambda a: a[:, :3] @ rows.T), (lambda a: a[:, :3] @ rows)
             self._own(run, put, full, [raw, own[0](env.mesh_nrm), own[0](env.mesh_tan)], env.mesh_tan[:, 3:], G.stages(G.VERTEX_BASES[:1]))

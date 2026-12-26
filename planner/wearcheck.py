@@ -16,8 +16,8 @@
       так, как он назвал, в плане узел или нет.
 
 К этому прибавляются атрибуты класса (класс называет билд; не назвал — класс узла старта дерева), узлы с названным атрибутом («+10 к силе»,
-восхождение тоже) и свойства запомненных надетых вещей; «N% повышение атрибута» из дерева применяется
-к сумме. Самоцвет в гнезде дерева программа не видит — он не считается.
+восхождение тоже), награды маршрута («+5 к силе» татуировки акта 4) и свойства запомненных надетых вещей; «N% повышение
+атрибута» из дерева применяется к сумме. Самоцвет в гнезде дерева программа не видит — он не считается.
 
 Сверка с игрой. Всё, что на герое надето, и камни умений отмеченного уровня работают — значит, атрибута
 у героя не меньше, чем они требуют. Если по счёту выходит меньше, счёт неверен (в узлах взято не то, что
@@ -43,22 +43,14 @@ import buildplan
 import core
 import hands
 import gamedata
+import heromodel
 import i18n
 import itemstats
+from heromodel import attr_total
 from i18n import tr
 
 ATTRS = ('str', 'dex', 'int')
 WORST = ('no', 'drop', 'check', 'ok')      # от худшего ответа к лучшему
-
-
-def _total(flat, inc):
-    """Атрибут героя по сумме числом и проценту повышения от дерева (округление вниз — осторожное)."""
-    return flat * (100 + inc) // 100
-
-
-def _flat_for(total, inc):
-    """Сколько атрибута числом нужно, чтобы с повышением вышло не меньше total."""
-    return -(-total * 100 // (100 + inc))
 
 
 def taken(events):
@@ -119,7 +111,7 @@ def bounds(tree, gear, proof, blind=(), free=0):
     дерева: пока они есть, proof ничего не доказывает (узлы вернули, а расставить ещё не успели — отмеченное
     просто не работает), и счёт остаётся как есть.
     Возвращает {'attrs': {атрибут: {inc, flat, value, lo_flat, hi_flat, lo, hi}}, 'conflict': {атрибут: (число,
-    что его требует)}, 'notes'}: flat — сумма числом (класс, дерево, вещи), value — атрибут по счёту; lo и hi — с чем
+    что его требует)}, 'notes'}: flat — сумма числом (класс, дерево, награды, вещи), value — атрибут по счёту; lo и hi — с чем
     считать ответ: обычно это то же число, а когда счёт меньше доказанного — «не меньше доказанного» без верхней
     границы (hi None)."""
     notes = list(tree['notes'])
@@ -131,15 +123,15 @@ def bounds(tree, gear, proof, blind=(), free=0):
     for a in ATTRS:
         inc = tree['inc'][a]
         flat = tree['base'][a] + tree['flat'][a] + sum((s or {}).get(a, 0) for s in gear.values())
-        value = _total(flat, inc)
+        value = attr_total(flat, inc)
         need, by = (proof or {}).get(a) or (0, None)
         if value < need and not free:
             conflict[a] = (need, by)
-            lo, hi = _flat_for(need, inc), None
+            lo, hi = heromodel.attr_flat(need, inc), None
         else:
             lo = hi = flat
-        out[a] = {'inc': inc, 'flat': flat, 'value': value, 'lo_flat': lo, 'hi_flat': hi, 'lo': _total(lo, inc),
-                  'hi': None if hi is None else _total(hi, inc)}
+        out[a] = {'inc': inc, 'flat': flat, 'value': value, 'lo_flat': lo, 'hi_flat': hi, 'lo': attr_total(lo, inc),
+                  'hi': None if hi is None else attr_total(hi, inc)}
     return {'attrs': out, 'conflict': conflict, 'notes': notes}
 
 
@@ -207,8 +199,8 @@ def judge(b, need, own, old, others, hero_level=None, unusable=False, names=None
 
         def rng(delta):
             """Атрибут после замены: delta — что прибавилось числом. (от, до); до None — сверху не знаем."""
-            return (_total(x['lo_flat'] + delta, x['inc']),
-                    None if x['hi_flat'] is None else _total(x['hi_flat'] + delta, x['inc']))
+            return (attr_total(x['lo_flat'] + delta, x['inc']),
+                    None if x['hi_flat'] is None else attr_total(x['hi_flat'] + delta, x['inc']))
 
         bare, full = rng(-was), rng(got - was)      # без бонуса самой вещи и с ним
         sure = full[0] == full[1]                   # счёт сошёлся с надетым: число, а не граница
@@ -238,30 +230,34 @@ def judge(b, need, own, old, others, hero_level=None, unusable=False, names=None
 
 
 def hero_state(cat, plan, view, events, worn, places, lines, geo, version=None, default=None, picks=None, blind=(), lang='ru',
-               cls=None, extra=()):
+               cls=None, extra=(), boosts=None):
     """Всё о герое, что нужно ответу по вещи. places — {слот: место} того, что герой носит на текущем шаге
     (herostats.hero_keys), worn — память надетого забега ({место: {item}}), view — состояние забега
     (уровень героя, умения с уровнями камней), events — события лога (узлы дерева), lines и geo — данные
     дерева, version и default — версия дерева текущего этапа и атрибут дерева по умолчанию, picks — что
     игрок назвал сам, blind — слоты с незапомненной надетой вещью, cls — класс героя, каким его показал лог
     (именем из данных дерева): герой забега — тот, кем играют, а не тот, кого назвал билд; класс из билда
-    берётся, только пока лог героя не назвал (до второго уровня)."""
+    берётся, только пока лог героя не назвал (до второго уровня); boosts — узлы, что усиливают бонусы надетых предметов
+    (hands.boosts)."""
     got = []
     for place in sorted(set(places.values())):
         entry = (worn or {}).get(place) or {}
         p = itemstats.passport(cat, entry.get('item'))
         if p is not None:
             got.append((place, entry['item'], p))
-    # что вещь даёт герою — с долей бонусов второй руки (фокус при посохе — «Орудия власти», hands.shares): интеллект
-    # такого фокуса герою — половиной; требования вещи — как есть
-    shares = hands.shares(cat, [it.get('cls_id') for _, it, _ in got])
-    mine = []               # (место, название, требования, что даёт, класс)
-    for (place, it, p), s in zip(got, shares):
-        gives = itemstats.shared(cat, p, *s[:2]) if s else p
+    # что вещь даёт герою — с её долей бонусов (hands.shares: фокус при посохе — «Орудия власти» — отдаёт интеллект
+    # половиной, колчан, кольца и амулет с усилением — больше); требования вещи — как есть
+    hero = {'boosts': boosts or {}}
+    classes = [hands.held(cat, it.get('cls_id'), place) for place, it, _ in got]
+    mine = []               # (место, название, требования, что даёт, класс, паспорт)
+    for (place, it, p), c, s in zip(got, classes, hands.shares(cat, classes, hero, [p for _, _, p in got])):
+        gives = hands.take(cat, p, s)
         mine.append((place, gamedata.base_word(cat, it) or it.get('base') or it.get('name') or place,
                      {a: n for a, n in p['req'].items() if a in ATTRS and n},
-                     {a: gives['stats'].get(a, 0) for a in ATTRS}, it.get('cls_id')))
+                     {a: gives['stats'].get(a, 0) for a in ATTRS}, c, p))
     tree = tree_state(lines, geo, events, version, default, picks, cls or (plan.get('hero') or {}).get('class'), extra)
+    for a, n in heromodel.reward_flat(cat, events, (view or {}).get('gainedHand'), ATTRS).items():
+        tree['flat'][a] += n            # награда маршрута стоит рядом с узлами: повышение дерева действует и на неё
     gems = gem_proofs(cat, plan, view, tree['ease'])
     proof = {}
     for name, req in [(m[1], m[2]) for m in mine] + gems:
@@ -270,7 +266,7 @@ def hero_state(cat, plan, view, events, worn, places, lines, geo, version=None, 
                 proof[a] = (n, name)
     free = ((view or {}).get('tree') or {}).get('free') or 0
     sups = support_needs(cat, view)
-    return {'mine': mine, 'gems': gems, 'sups': sups, 'free': free, 'tree': tree, 'proof': proof,
+    return {'mine': mine, 'gems': gems, 'sups': sups, 'free': free, 'tree': tree, 'proof': proof, 'hero': hero,
             'b': bounds(tree, {m[0]: m[3] for m in mine}, proof, blind, free),
             'names': {a['id']: a['name'] for a in buildplan.attributes(cat, lang)}, 'lang': lang,
             'level': ((view or {}).get('hero') or {}).get('level'), 'picks': dict(picks or {})}
@@ -316,12 +312,24 @@ def describe(cat, state, key, item, told=False, gone=(), hand=None):
         if m[0] in gone and m[0] != key:
             for a, n in m[3].items():
                 old[a] = old.get(a, 0) + n
-    # что новая вещь даст герою — с долей бонусов второй руки в наборе «стало» (фокус при посохе — «Орудия власти»)
-    rest = [m[4] if len(m) > 4 else None for m in mine if m[0] != key and m[0] not in gone]
-    s = hands.shares(cat, rest + [item.get('cls_id')])[-1]
-    gives = itemstats.shared(cat, new, *s[:2]) if s else new
-    out = judge(b, new['req'], {a: gives['stats'].get(a, 0) for a in ATTRS}, old,
-                [(m[1], m[2]) for m in mine if m[0] != key and m[0] not in gone] + state['gems'] + list(state.get('sups') or ()),
+    # что новая вещь даст герою — с её долей бонусов в наборе «стало» (hands.shares: фокус при посохе — «Орудия власти»).
+    # Остальному надетому она может эту долю сменить (пояс усиливает кольцо, посох у фокуса сменяет жезл): прибавка — тоже
+    # от неё, убыль — тоже потеря замены
+    rest = [m for m in mine if m[0] != key and m[0] not in gone]
+    ps = [m[5] if len(m) > 5 else None for m in rest] + [new]
+    got = hands.shares(cat, [m[4] if len(m) > 4 else None for m in rest] + [hands.held(cat, item.get('cls_id'), key)],
+                       state.get('hero'), ps)
+    own = {a: hands.take(cat, new, got[-1])['stats'].get(a, 0) for a in ATTRS}
+    for m, p, s in zip(rest, ps, got):
+        then = hands.take(cat, p, s)['stats'] if p else m[3]
+        for a in ATTRS:
+            d = then.get(a, 0) - m[3].get(a, 0)
+            if d > 0:
+                own[a] += d
+            elif d < 0:
+                old[a] = old.get(a, 0) - d
+    out = judge(b, new['req'], own, old,
+                [(m[1], m[2]) for m in rest] + state['gems'] + list(state.get('sups') or ()),
                 state['level'], bool(item.get('unusable')), words, told)
     out['hero'] = {a: {'lo': x['lo'], 'hi': x['hi']} for a, x in b['attrs'].items()}
     out['notes'] = b['notes'] + [tr('%s по счёту %d, а «%s» требует %d — в узлах взято не то, что в плане') % (

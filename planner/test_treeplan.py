@@ -8,6 +8,7 @@
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -41,12 +42,24 @@ STAGES = [{'id': 'start', 'name': 'Старт', 'tree': 'start', 'attrs': [], 's
           {'id': 'late', 'from': 'clearfell', 'name': 'Поздно', 'tree': 'maps', 'attrs': [], 'stats': {'order': [], 'sum': [], 'tie': []}}]
 
 
+# Откуда узлы без пути — в том виде, в каком их знает проверка (jewels.loose): самоцвет вокруг одного ключевого узла, самоцвет-кольцо
+# вокруг своего гнезда (три размера) и узел Восхождения вокруг взятых ключевых.
+AROUND_KEY = {'unique': 'From Nothing', 'by': 'keystone', 'radius': 1000}
+RING = {'unique': 'Controlled Metamorphosis', 'by': 'socket', 'rings': [[1, 3200, 3400], [2, 4050, 4200], [3, 2850, 2950]]}
+AROUND_TAKEN = {'node': 'AscendancyDruid1Notable1', 'asc': 'Oracle', 'by': 'taken', 'radius': 1500}
+
+
 def with_ring(geo):
-    """То же дерево с гнездом самоцвета (от «Характеристики») и двумя ключевыми узлами поодаль; у первого — near, edge и out цепочкой."""
+    """То же дерево с гнездом самоцвета (от «Характеристики») и двумя ключевыми узлами поодаль; у первого — near, edge и out цепочкой, у
+    второго — far. Гнездо sock2 — от c, гнездо sock3 — у первого ключевого, без пути. Ключевой key3 — от e; поодаль от него — lone и
+    ещё один ключевой, key4, оба без пути; past — сосед lone, для key3 уже далеко. Кольца RING: от sock до near и key — первое, до edge —
+    второе, от sock3 до far — третье."""
     n = len(geo['nodes'])
     return {'nodes': geo['nodes'] + [['sock', -200, -300, 4, 'Jewel Socket'], ['key', 3000, 0, 3, 'Keystone'], ['key2', 6000, 0, 3, 'Far Keystone'],
-                                     ['near', 3100, 0, 0, 'Life'], ['edge', 3900, 0, 0, 'Fire'], ['out', 4100, 0, 0, 'Cold'], ['far', 6100, 0, 0, 'Chaos']],
-            'edges': geo['edges'] + [[2, n], [n + 3, n + 4], [n + 4, n + 5]]}
+                                     ['near', 3100, 0, 0, 'Life'], ['edge', 3900, 0, 0, 'Fire'], ['out', 4100, 0, 0, 'Cold'], ['far', 6100, 0, 0, 'Chaos'],
+                                     ['sock2', 0, 2000, 4, 'Jewel Socket'], ['sock3', 3200, 100, 4, 'Jewel Socket'], ['key3', 300, -200, 3, 'Near Keystone'],
+                                     ['lone', 1500, -200, 0, 'Evasion'], ['key4', 1400, -200, 3, 'Lone Keystone'], ['past', 2000, -200, 0, 'Block']],
+            'edges': geo['edges'] + [[2, n], [n + 3, n + 4], [n + 4, n + 5], [3, n + 7], [5, n + 9], [n + 10, n + 12]]}
 
 
 def build_text(tree, eol='\n', stages=None):
@@ -539,7 +552,11 @@ class ServerTest(unittest.TestCase):
         path = Path(self.tmp.name) / 'ring.json'
         path.write_text(json.dumps(with_ring(GEO)), encoding='utf-8')
         self.app.tree_path = path
-        self.assertEqual(self.app.build_view()['loose'], {'r': 1000, 'by': 'Из ничего (From Nothing)'})
+        view = self.app.build_view()['loose']
+        self.assertEqual([(r['by'], r['name'], r.get('asc')) for r in view], [('keystone', 'Из ничего (From Nothing)', None),
+                         ('socket', 'Управляемый метаморфоз (Controlled Metamorphosis)', None), ('taken', 'Переплетённые реальности (Entwined Realities)', 'Oracle')])
+        self.assertEqual((view[0]['radius'], view[1]['rings'][4], view[2]['radius'], view[2]['node']),
+                         (1000, [5, 1250, 1550, 'Влияет только на пассивные умения внутри средне-большого кольца'], 1500, AROUND_TAKEN['node']))
         nodes = [{'id': 'a'}, {'id': 'b', 'attr': 'str'}, {'id': 'sock'}, {'id': 'near'}, {'id': 'edge'}]
         save = lambda nodes: self.app.save_build({'tree': {'versions': [START, {'id': 'maps', 'name': 'Карты', 'nodes': nodes}]}})     # noqa: E731
         self.assertEqual(save(nodes), (True, []))
@@ -547,6 +564,52 @@ class ServerTest(unittest.TestCase):
         text = self.build.read_bytes()
         ok, problems = save(nodes[:2] + nodes[3:])
         self.assertEqual((ok, ['соседей' in x for x in problems], self.build.read_bytes()), (False, [True], text))
+
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_version_with_the_nodes_of_an_ascendancy_is_saved(self):
+        """Узлы без пути вокруг взятого ключевого берёт узел «Переплетённые реальности (Entwined Realities)» — он есть только у Оракула: у него
+        версия записывается, у героя другого Восхождения — отказ. Сам узел план взял — и он в счёте вместе с самоцветами: к узлу, до
+        которого он не достаёт, нужен ещё самоцвет, и без гнезда назван только этот узел."""
+        path = Path(self.tmp.name) / 'ring.json'
+        path.write_text(json.dumps(with_ring(GEO)), encoding='utf-8')
+        self.app.tree_path = path
+        walk = [{'id': x} for x in ('a', 'd', 'e', 'key3', 'lone')]
+
+        def hero(asc):
+            text = build_text(TREE, '\r\n', STAGES).replace('  "title"', '  "hero": {"class": "Druid", "ascendancy": "%s"},\r\n  "title"' % asc)
+            self.build.write_bytes(text.encode('utf-8'))
+
+        def save(nodes, **more):
+            req = dict({'tree': {'versions': [START, {'id': 'maps', 'name': 'Карты', 'nodes': nodes}]}}, **more)
+            found = [f['text'] for f in self.app.check_build(req) if f['kind'] == 'plan']
+            ok, problems = self.app.save_build(req)
+            self.assertEqual([any(p in x for x in found) for p in problems], [True] * len(problems), (problems, found))    # проверка до записи говорит то же
+            return ok, [re.search('узел «(.+?)»', p).group(1) for p in problems]
+        hero('Shaman')
+        self.assertEqual(save(walk), (False, ['Evasion']))
+        hero('Oracle')
+        self.assertEqual(save(walk), (True, []))
+        self.assertEqual([n['id'] for n in json.loads(self.build.read_text(encoding='utf-8'))['tree']['phases'][1]['nodes']], ['a', 'd', 'e', 'key3', 'lone'])
+        self.assertEqual(save(walk + [{'id': 'far'}]), (False, ['Evasion']))
+        marked = {'versions': [{'id': 'asc', 'name': 'Восхождение', 'nodes': self.road(AROUND_TAKEN['node'])}]}
+        self.assertEqual(save(walk + [{'id': 'far'}], ascendancy=marked), (False, ['Chaos']))              # узел Восхождения — в том же запросе
+        self.assertEqual(save(walk, ascendancy=marked), (True, []))
+        self.assertEqual(save(walk + [{'id': 'far'}]), (False, ['Chaos']))                                 # и уже записанный в плане
+        jewel = [{'id': 'b', 'attr': 'str'}, {'id': 'sock'}]
+        self.assertEqual(save(walk[:1] + jewel + walk[1:] + [{'id': 'far'}]), (True, []))
+
+    def road(self, nid):
+        """Порядок узлов Восхождения от его старта до узла nid: [{id}]."""
+        geo = self.app.tree_geo('ascendancy')
+        prev, queue = {nid: None}, [nid]
+        for x in queue:
+            if geo['kind'][x] == treeplan.START:
+                out, x = [], prev[x]
+                while x is not None:
+                    out.append({'id': x})
+                    x = prev[x]
+                return out
+            queue += [y for y in sorted(geo['near'][x]) if prev.setdefault(y, x) == x and y != prev[x]]
 
     def test_atlas_is_saved_as_a_section_of_its_own(self):
         """Дерево атласа — второй раздел того же файла билда. Сначала его в файле нет: первая запись
@@ -711,13 +774,13 @@ class ForestTest(unittest.TestCase):
         self.assertEqual(problems('a', 'f', 'c'), ['версия «start»: узел «Raw Power» стоит раньше своих соседей — такой порядок в игре не пройти'])
 
     def test_nodes_a_jewel_gives_without_a_path(self):
-        """Уникальный самоцвет даёт узлы без пути — в радиусе вокруг одного ключевого узла (geo['loose']). Порядок версии такие
+        """Уникальный самоцвет даёт узлы без пути — в радиусе вокруг одного ключевого узла (geo['loose'], jewels.loose). Порядок версии такие
         узлы не держат, если гнездо для самоцвета уже взято; у разрыва, который самоцвет не объясняет, отказ прежний."""
         path = Path(self.tmp.name) / 'tree.json'
         path.write_text(json.dumps(with_ring(GEO)), encoding='utf-8')
         geo = treeplan.load_geo(path)
 
-        def problems(*order, loose=1000):
+        def problems(*order, loose=(AROUND_KEY,)):
             return treeplan.check([{'id': 'start', 'nodes': [{'id': x} for x in order]}], TREE, dict(geo, loose=loose))[1]
 
         def gap(name):
@@ -730,8 +793,50 @@ class ForestTest(unittest.TestCase):
         self.assertEqual(problems('a', 'b', 'near'), gap('Life'))
         self.assertEqual(problems(*road, 'near', 'edge', 'out'), gap('Life'))           # от таких узлов путь не растёт
         self.assertEqual(problems(*road, 'near', 'far'), gap('Life'))                   # два круга, а самоцвет один
-        self.assertEqual(treeplan.loose_nodes({*road, 'near', 'edge'}, dict(geo, loose=1000), {'start'}), {'near', 'edge'})
-        self.assertEqual(treeplan.loose_nodes({*road, 'near', 'far'}, dict(geo, loose=1000), {'start'}), set())
+        geo['loose'] = [AROUND_KEY]
+        self.assertEqual(treeplan.loose_nodes({*road, 'near', 'edge'}, geo, {'start'}), {'near': {'sock'}, 'edge': {'sock'}})
+        self.assertEqual(treeplan.loose_nodes({*road, 'near', 'far'}, geo, {'start'}), {})
+
+    def test_other_sources_of_nodes_without_a_path(self):
+        """Узлы без пути дают ещё самоцвет-кольцо — вокруг гнезда, в котором стоит, одним размером кольца — и узел Восхождения: вокруг каждого
+        взятого ключевого узла, но не сами ключевые. Каждый самоцвет у героя один и стоит в своём взятом гнезде; узел, взятый без пути,
+        взят, как все: в его гнездо ставят самоцвет, вокруг него действует узел Восхождения."""
+        path = Path(self.tmp.name) / 'tree.json'
+        path.write_text(json.dumps(with_ring(GEO)), encoding='utf-8')
+        geo = treeplan.load_geo(path)
+
+        def problems(loose, *order):
+            return treeplan.check([{'id': 'start', 'nodes': [{'id': x} for x in order]}], TREE, dict(geo, loose=loose))[1]
+
+        def gap(name):
+            return ['версия «start»: узел «%s» стоит раньше своих соседей — такой порядок в игре не пройти' % name]
+        road, walk, both = ('a', 'b', 'sock'), ('a', 'd', 'e', 'key3'), [AROUND_KEY, RING]
+        self.assertEqual(problems([RING], *road, 'near'), [])
+        self.assertEqual(problems([RING], *road, 'edge'), [])                            # кольцо другого размера
+        self.assertEqual(problems([RING], *road, 'near', 'edge'), gap('Life'))           # на самоцвете размер один
+        self.assertEqual(problems([RING], 'a', 'b', 'near', 'sock'), gap('Life'))        # гнездо ещё не взято
+        self.assertEqual(problems(both, *road, 'near', 'far'), gap('Life'))              # самоцвета два, а гнездо одно
+        self.assertEqual(problems(both, *road, 'c', 'sock2', 'near', 'far'), [])
+        self.assertEqual(problems(both, *road, 'sock3', 'far'), [])                      # гнездо, взятое без пути, держит второй самоцвет
+        self.assertEqual(problems(both, *road, 'far', 'sock3'), gap('Chaos'))
+        self.assertEqual(problems([AROUND_TAKEN], *walk, 'lone'), [])
+        self.assertEqual(problems([AROUND_TAKEN], 'a', 'd', 'e', 'lone', 'key3'), gap('Evasion'))
+        self.assertEqual(problems([AROUND_TAKEN], *walk, 'key4'), gap('Lone Keystone'))  # ключевые узлы так не берут
+        self.assertEqual(problems([RING, AROUND_TAKEN], *road, 'key', 'edge'), [])       # ключевой узел взят самоцветом
+        self.assertEqual(problems([AROUND_TAKEN], *walk, 'lone', 'far'), gap('Evasion'))
+        marked = dict(AROUND_TAKEN, given=True)                                                                  # узел уже в плане
+        self.assertEqual(problems([marked], *walk, 'lone', 'far'), gap('Chaos'))
+        # путь от узла без пути не растёт: соседу нужен свой источник
+        self.assertEqual(problems([marked], *walk, 'lone', 'past'), gap('Block'))
+        self.assertEqual(problems([marked, AROUND_KEY], *walk, 'b', 'sock', 'lone', 'past'), [])
+        need = lambda loose, *ids: treeplan.loose_nodes(set(ids), dict(geo, loose=loose), {'start'})               # noqa: E731
+        self.assertEqual(need(both, *road, 'sock3', 'far'), {'sock3': {'sock'}, 'far': {'sock3'}})
+        self.assertEqual(need([RING, AROUND_TAKEN], *road, 'key', 'edge'), {'key': {'sock'}, 'edge': {'key'}})
+        self.assertEqual(need([*both, AROUND_TAKEN], *road, 'd', 'e', 'key3', 'lone'), {'lone': {'sock', 'key3'}})   # два способа: годится любой
+        # гнездо, которое даёт зачарование амулета, — такое же гнездо
+        have, found = [{'id': 'a'}, {'id': 'far'}], []
+        self.assertIsNotNone(treeplan._nodes('start', have, dict(geo, loose=[RING]), found, gifts={'sock3'}), found)
+        self.assertIsNone(treeplan._nodes('start', have, dict(geo, loose=[RING]), found))
 
     def test_new_section_goes_after_the_tree_or_to_the_end(self):
         atlas = {'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'AtlasGenericSmall1', 'name': 'Essence Chance'}]}]}

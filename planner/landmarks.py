@@ -59,7 +59,7 @@ knowledge/landmarks.json). Полный: всё, что карта мира иг
 import json
 from pathlib import Path
 import faults
-from i18n import tr
+from i18n import Thing, tr
 
 FACT_KEYS = ('kind', 'zone', 'zones', 'title', 'group', 'reward', 'gives', 'heard', 'must', 'final', 'options', 'swap',
              'handout', 'spot', 'random', 'monsters', 'needs', 'levels', 'early')   # порядок полей записи в файле
@@ -83,14 +83,17 @@ MECHANIC = 'mechanic'
 MULTI = (MECHANIC, 'ascension')
 
 
-def load(path):
+def load(path, there=False):
     """Справочник из файла: ({id: запись} в порядке файла, версия игры, для которой он составлен, замечания).
-    Файла нет — справочник пуст, и это не ошибка: план может обходиться без него."""
+    Файла нет — справочник пуст, и это не ошибка: план может обходиться без него. there — файл только что был на месте:
+    не открылся или пропал — исключение OSError, а не план без боссов и заданий."""
     try:
         raw = json.loads(Path(path).read_text(encoding='utf-8-sig'))
-    except FileNotFoundError:
-        return {}, None, []
     except (OSError, ValueError) as e:
+        if there and isinstance(e, OSError):
+            raise
+        if isinstance(e, FileNotFoundError):
+            return {}, None, []
         return {}, None, [tr('Справочник игры не читается (%s): %s') % (Path(path).name, faults.why(e, 'game reference %s' % path))]
     if not isinstance(raw, dict) or not isinstance(raw.get('landmarks'), list):
         return {}, None, [tr('Справочник игры записан не так: нужен список landmarks')]
@@ -141,6 +144,12 @@ def is_ref(goal, marks):
     return isinstance(goal, dict) and 'title' not in goal and ref_id(goal) in (marks or {})
 
 
+def named(title):
+    """Название записи справочника, которое помнит, что оно с карты мира: на языке страницы метка зовётся словом карты, а не босса, зоны,
+    предмета или умения с тем же английским словом (i18n.Names.marks)."""
+    return Thing(title, 'mark')
+
+
 def picked(ref, link):
     """Вариант награды с выбором, который берёт план: запись варианта или None (выбор не сделан или назван
     вариант, которого нет)."""
@@ -173,7 +182,7 @@ def resolve(goals, marks):
                 if k not in ('zone', 'options', 'swap') and (k != 'zones' or ref.get('kind') == 'ascension')}
         if ref.get('needs'):
             # что нужно раньше — с названиями: страница называет их, даже когда этих записей в плане нет
-            goal['needs'] = [{'id': n, 'title': marks[n]['title']} for n in ref['needs'] if n in marks]
+            goal['needs'] = [{'id': n, 'title': named(marks[n]['title'])} for n in ref['needs'] if n in marks]
         goal.update({k: v for k, v in g.items() if k not in ('opt', 'ref')})
         opts = ref.get('options')
         if opts:
@@ -184,14 +193,16 @@ def resolve(goals, marks):
                 goal['reward'] = list(dict.fromkeys(words))
             chosen = picked(ref, g)
             if chosen is None:
-                goal['title'] = tr('%s: вариант не выбран') % ref['title']
+                goal['title'] = tr('%s: вариант не выбран') % named(ref['title'])
                 goal['unpicked'] = True
                 if g.get('opt') is not None:
                     problems.append(tr('Маршрут: у «%s» назван вариант %s, а их %d') % (ref['title'], g['opt'], len(opts)))
             else:
-                goal['title'] = '%s: %s' % (ref['title'], chosen['title'])
+                goal['title'] = named('%s: %s' % (ref['title'], chosen['title']))
                 if chosen.get('gives'):
                     goal['gives'] = dict(chosen['gives'])
+        else:
+            goal['title'] = named(goal['title'])
         out.append(goal)
     return out, problems
 
@@ -221,12 +232,13 @@ def render(marks, game=None, eol='\n'):
 
 def describe(marks, shown=None):
     """Справочник для страницы редактора плана: записи как в файле; по зоне записи видно, какие из них
-    предлагать шагу первыми. shown — как показать строку на языке страницы (i18n.Names.of; по-русски его нет). Вариант
+    предлагать шагу первыми. shown — как показать строку на языке страницы (i18n.to с названиями игры; по-русски его нет). Вариант
     награды назван строкой свойства игры («30% увеличение восстановления маны от флаконов»), а страница таких строк не
-    знает: вариант приходит ей и на её языке (here) — тем же текстом, что на «Игре»."""
+    знает: вариант приходит ей и на её языке (here) — тем же текстом, что на «Игре». Так же приходит и название записи: по одной
+    строке метку карты мира не отличить от умения или узла с тем же словом."""
     out = []
     for rec in (marks or {}).values():
-        rec = dict(rec)
+        rec = dict(rec, here=shown(named(rec['title']))) if shown else dict(rec)
         if shown and rec.get('options'):
             rec['options'] = [dict(o, here=shown(o['title'])) for o in rec['options']]
         out.append(rec)

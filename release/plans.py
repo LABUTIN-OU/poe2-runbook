@@ -208,7 +208,7 @@ def check_plan(bundle, root):
         if app.plan_error:
             return None, [], app.plan_error, ''
         found = buildcheck.run(app.catalog, app.plan, app.tree_lines(), app.tree_geo('tree'), app.plan_problems, 'ru',
-                               atlas=app.tree_geo('atlas'))
+                               atlas=app.tree_geo('atlas'), values=app.tree_values())
         lines = []
         for f in found:
             where = ' · '.join(str(x) for x in (f.get('what'), f.get('where')) if x)

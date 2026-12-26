@@ -8,8 +8,9 @@
 стихиям и хаосу прибавляется ещё и уровень монстра. До 25.12.2026 чары считались силой монстра, и в сюжете они были на
 странице в 2–6 раз больше, чем в игре. В файлах игры этого нет: закон измерен по записям боёв с числами жизни героя. Проверяется: сам
 закон, удар, о котором файлы не говорят, чары он или атака (большее из двух), помощники, и что каждый замер сходится с
-числом раздела, а с силой монстра — нет.
-Правила — work/site/tools/bosses/RULES.md, «Правила движка», 1, 2 и 9, «Сила чар: замеры».
+числом раздела, а с силой монстра — нет. И «увеличение урона», которое стоит не в таблицах, а в файле тела монстра (у Тракса и
+Тривидона — +35 %): до 25.12.2026 его не читали, и их числа были меньше.
+Правила — work/site/tools/bosses/RULES.md, «Правила движка», 1, 2, 9 и 10, «Сила чар: замеры».
 
 Запуск: python -X utf8 -m unittest catalog.test_boss_strength"""
 import sys
@@ -20,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import test_boss_helpers as base  # noqa: E402  (игра для проверки: Game, attack, attacks)
 
-ROOT, SRC, VERSION, calc, there = base.ROOT, base.SRC, base.VERSION, base.calc, base.there
+ROOT, SRC, VERSION, calc, marks, there = base.ROOT, base.SRC, base.VERSION, base.calc, base.marks, base.there
 STRONG, WEAK = 'Metadata/Monsters/Test/Golem', 'Metadata/Monsters/Test/Imp'
 TO_FIRE = 'active_skill_base_physical_damage_%_to_convert_to_fire'
 
@@ -32,9 +33,21 @@ class Later(base.Game):
         return {'Damage': 100 * level, 'MoreElementalDamage': 100, 'MoreChaosDamage': 34}
 
 
-def game(cls=base.Game, strong=200, weak=50):
+class Rare(base.Game):
+    """Та же игра, но у каждого монстра есть мод разновидности: mods — его статы, [(стат, значение)]."""
+
+    mods = ()
+
+    def variety(self, mid):
+        return dict(super().variety(mid), Mods=[0])
+
+    def mod(self, _mi):
+        return {'stats': self.mods}
+
+
+def game(cls=base.Game, strong=200, weak=50, **more):
     """Два монстра, сильный и слабый: множители в процентах, разброса нет."""
-    return cls({STRONG: (strong, 0, []), WEAK: (weak, 0, [])}, {})
+    return cls({STRONG: (strong, 0, []), WEAK: (weak, 0, [])}, {}, **more)
 
 
 def spell(sid='GSGolemNova', kind='physical', low=100, high=150, a_minute=0, types=('Spell',), **constant):
@@ -122,6 +135,64 @@ class LawTest(unittest.TestCase):
             self.assertEqual(got['wave']['levels']['10']['types'], want)
 
 
+@there
+class BodyTest(unittest.TestCase):
+    """Статы урона из файла тела монстра (.ot) — на игре для проверки."""
+
+    HITS = base.attack('GAGolemSlam'), spell(), spell(kind='fire', high=0, a_minute=6000)       # атака, чары, урон в секунду
+
+    def types(self, T, who=STRONG):
+        return [number(T, who, x)[1] for x in self.HITS]
+
+    def times(self, more, plain, got):
+        """got — это plain, умноженное на more, у каждого вида удара и каждого типа."""
+        self.assertEqual([list(t) for t in got], [list(t) for t in plain])
+        for a, b in zip(plain, got):
+            for t in a:
+                self.assertAlmostEqual(b[t], a[t] * more, delta=.02)
+
+    def test_the_increase_is_on_every_hit(self):
+        """Увеличение урона из файла тела — у атаки, у чар и у урона в секунду; у другого монстра — ничего."""
+        plain, got = game(), game(bodies={STRONG: {calc.INCREASED: 35}})
+        self.times(1.35, self.types(plain), self.types(got))
+        self.assertEqual(self.types(got, WEAK), self.types(plain, WEAK))
+        self.assertEqual(self.types(game(bodies={STRONG: {calc.INCREASED: 35}}, marks=False)), self.types(plain))     # --no-marks: проба
+
+    def test_increases_add_up(self):
+        """Увеличения урона складываются, а не умножаются: 30 % от мода и 35 % от тела — это 65 %, а не 75,5 %."""
+        T = game(Rare, bodies={STRONG: {calc.INCREASED: 35}})
+        T.mods = [(calc.INCREASED, [30, 30])]
+        self.times(1.65, self.types(game()), self.types(T))
+        self.times(1.3, self.types(game(), WEAK), self.types(T, WEAK))
+
+    def test_an_unknown_stat_is_a_doubt(self):
+        """Стат урона, которого формулы не знают, числа не меняет, но оно под сомнением и названо, что не учтено. Статы, которые есть у
+        каждого монстра игры и удара не меняют (оглушение, крит, защита его самого), — не сомнение."""
+        for body, doubt in (({'monster_rarity_damage_+%_final': -70}, ['monster_rarity_damage_+%_final']),
+                            (dict.fromkeys(calc.BODY_IGNORE, 30), [])):
+            T = game(bodies={STRONG: body})
+            self.assertEqual(self.types(T), self.types(game()))
+            self.assertEqual([calc.Monster(T, STRONG).piece(x, 10)['doubt'] for x in self.HITS], [doubt] * 3)
+
+    def test_how_the_file_is_read(self):
+        """Файл тела: статы урона из блока Stats — своего и предков, своё значение важнее; «set_» — не часть имени; закомментированное и
+        то, что стоит в других блоках, — не статы."""
+        parent = 'extends "nothing"\r\n\r\nStats\r\n{\r\n\tset_damage_+% = 10\r\n\tbase_critical_hit_damage_bonus = 30\r\n}\r\n'
+        own = ('extends "Metadata/Monsters/BossBase"\n\nStats\n{\n\t// set_damage_+% = 99\n\t/* set_chaos_damage_+% = 5\n\t*/\n'
+               '\tset_damage_+% = 35 // у босса\n\tset_monster_rarity_damage_+%_final = -70.5\n\tmovement_velocity_cap = 128\n}\n\n'
+               'Life\n{\n\tdamage_taken = 7\n}\n')
+        self.assertEqual(marks.body_stats([parent]), {'damage_+%': 10, 'base_critical_hit_damage_bonus': 30})
+        self.assertEqual(marks.body_stats([parent, own]),
+                         {'damage_+%': 35, 'base_critical_hit_damage_bonus': 30, 'monster_rarity_damage_+%_final': -70.5})
+        self.assertEqual(marks.body_stats(['version 3\n']), {})
+        self.assertEqual(marks.parents(own, '.ot'), ['Metadata/Monsters/BossBase.ot'])
+
+    def test_which_file_is_the_body(self):
+        """Путь тела в таблице — без расширения, а у огненной статуи Хади записан дважды подряд; не назван — файла нет."""
+        self.assertEqual([marks.object_of(p) for p in ('Metadata/Monsters/Golem/Golem', 'Metadata/Metadata/Monsters/Golem/Golem', '')],
+                         ['Metadata/Monsters/Golem/Golem.ot'] * 2 + [''])
+
+
 # Замеры по записям боёв игры 1.0, посмотренным целиком (RULES.md, «Сила чар: замеры»): босс, умение, уровень, чем бьёт, сколько
 # снято с героя (от и до; в секунду — вместе с тем, что герой восстановил) и какую долю удара самое большее сняла его защита:
 # 0 — число игры до защит, 0,75 — потолок сопротивлений, половина — броня героя этого уровня, 0,82 — потолок сопротивлений и
@@ -142,12 +213,17 @@ CASTS = (
 )
 # Во сколько раз снятое может быть больше закона. 2 % — чтение кадров. У Дрейвена видно на 8 % больше, и откуда, запись не говорит
 OVER = {'draven': 1.1}
+# Файл тела: +35 % к урону (RULES.md, правило 10). Босс, нижний уровень страницы, {удар: (верх без прибавки, верх с ней)}
+RAISED = (
+    ('thrax', 56, {'combo': (1087.13, 1467.62), 'throw-fire-slam': (1087.13, 1467.62), 'hulk-smash': (1036.95, 1399.88),
+                   'throw-slam': (1036.95, 1399.88), 'flame-smash': (991.86, 1339.01), 'ball-fire': (190.33, 256.95)}),
+    ('trividon', 65, {'combo': (1453.15, 1961.76), 'throw-fire-slam': (1453.15, 1961.76), 'hulk-smash': (1386.07, 1871.2),
+                      'throw-slam': (1386.07, 1871.2), 'flame-smash': (1320.01, 1782.01), 'ball-fire': (253.3, 341.96)}),
+)
 
 
-@there
-@unittest.skipUnless(VERSION == '1.0.1.2.2', 'замеры сверены с таблицами 1.0.1.2.2')
-class MeasuredTest(unittest.TestCase):
-    """Замеры против таблиц игры (они есть только у автора)."""
+class RealTables(unittest.TestCase):
+    """Таблицы игры (они есть только у автора) и числа раздела."""
 
     @classmethod
     def setUpClass(cls):
@@ -155,6 +231,12 @@ class MeasuredTest(unittest.TestCase):
             raise unittest.SkipTest('нет таблиц игры %s (work/bestiary/gamedata)' % VERSION)
         cls.T = calc.Tables(VERSION, ROOT)
         cls.saved = base.read(SRC / ('calc-%s.json' % VERSION))['bosses']
+
+
+@there
+@unittest.skipUnless(VERSION == '1.0.1.2.2', 'замеры сверены с таблицами 1.0.1.2.2')
+class MeasuredTest(RealTables):
+    """Замеры против таблиц игры."""
 
     def reading(self, slug, sid, level, how, own=False):
         """(низ, верх с «больнее в центре») умения sid босса slug: числом раздела или, own, силой монстра."""
@@ -191,6 +273,51 @@ class MeasuredTest(unittest.TestCase):
             self.assertTrue(low * (1 - cut) <= least and most <= high, (slug, sid, low, high))
             mult = self.T.variety(next(i for i in self.saved[slug]['ids'] if self.T.variety(i)))['DamageMultiplier'] / 100
             self.assertLess(high / mult * calc.SPELL_STRENGTH, least, (slug, sid))
+
+
+@there
+@unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа сверены с таблицами 1.0.1.2.2')
+class RaisedTest(RealTables):
+    """Прибавка из файла тела на таблицах игры."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.aids = base.read(ROOT / 'work' / 'bestiary' / 'gamedata' / VERSION / 'Helpers.json.gz')
+
+    def test_who_has_it(self):
+        """Прибавка — у двоих: у Тракса и у Тривидона. Каждое имя стата, прочитанное из файлов тел, есть в таблице статов игры."""
+        self.assertEqual({mid.rsplit('/', 1)[1]: got[calc.INCREASED] for mid, got in self.aids['bodies'].items()
+                          if calc.INCREASED in got}, {'CyclopsBoss_': 35, 'CyclopsBoss_MAP': 35})
+        known = {s['Id'] for s in base.read(ROOT / 'work' / 'bestiary' / 'gamedata' / VERSION / 'Stats.json.gz')}
+        self.assertEqual({k for got in self.aids['bodies'].values() for k in got} - known, set())
+
+    def test_both_numbers(self):
+        """Тракс и Тривидон: каждый удар на каждом уровне — в 1,35 раза больше, чем без прибавки, и то же число стоит в разделе."""
+        class Without(calc.Tables):
+            def body(self, _mid):
+                return {}
+        manual, plain = base.read(SRC / 'manual.json'), Without(VERSION, ROOT)
+        for slug, first, hits in RAISED:
+            row = self.saved[slug]
+            was, now = ({a['key']: a['levels'] for a in calc.attacks_of(T, row, manual)[0]} for T in (plain, self.T))
+            shown = {a['key']: a['levels'] for a in row['attacks']}
+            self.assertEqual((sorted(was), sorted(shown)), (sorted(now), sorted(now)), slug)
+            for key, levels in now.items():
+                for lv, e in levels.items():
+                    for t, (_low, high) in e['types'].items():
+                        self.assertAlmostEqual(high, was[key][lv]['types'][t][1] * 1.35, delta=.02, msg=(slug, key, lv))
+                        self.assertAlmostEqual(high, shown[key][lv]['types'][t][1], delta=.06, msg=(slug, key, lv))   # в файле — до 0,1
+            top = {key: tuple(max(levels[key][str(first)]['types'].values())[1] for levels in (was, now)) for key in hits}
+            self.assertEqual(top, hits, slug)
+
+    def test_a_launched_helper_has_no_stats_of_its_own(self):
+        """Удар помощника, которого выпускает умение, считается силой босса, и статов урона в теле помощника расчёт не читает: у тех
+        помощников, которые бьют, их и нет."""
+        for mid in sorted(set(self.aids['helpers'].values())):
+            if set(self.aids['bodies'][mid]) - calc.BODY_IGNORE and self.T.variety(mid):
+                m = calc.Monster(self.T, mid)
+                self.assertEqual([x['id'] for x in m.effects if m.piece(x, 65) or calc.damage_sign(x)], [], mid)
 
 
 if __name__ == '__main__':

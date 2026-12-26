@@ -559,6 +559,11 @@ class OtherNamesTest(unittest.TestCase):
         cat = two_names()
         self.assertEqual([gamedata.unique_base(cat, en) for en in ('Palm of the Dreamer', 'Sacred Flame', 'Guiding Palm', 'Zz', 'Yy')],
                          [cat['bases'][x] if x else None for x in ('SU', 'S6', 'S6', None, None)])
+        # запись, которую называет сама игра (base), главнее; такой в каталоге нет — как без неё
+        told = two_names()
+        for name, base in (('Guiding Palm', 'SU'), ('Sacred Flame', 'нет такой')):
+            told['uniques'][name] = dict(told['uniques'][name], base=base)
+        self.assertEqual([gamedata.unique_base(told, en) for en in ('Guiding Palm', 'Sacred Flame')], [told['bases'][x] for x in ('SU', 'S6')])
         for shown, want in (('ru', ('Скипетр святыни (Shrine Sceptre)', 'Храмовый скипетр (Shrine Sceptre)')), ('en', ('Shrine Sceptre',) * 2),
                             ('pt', ('Cetro do Santuário (Shrine Sceptre)', 'Cetro do Altar (Shrine Sceptre)'))):
             rows = {r['name']: r['base'] for v in buildplan.class_uniques(cat, shown=shown).values() for r in v}

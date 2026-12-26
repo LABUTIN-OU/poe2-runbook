@@ -77,7 +77,7 @@ Alchemy» делает оформление. Вид читается, когда
 И слова самого плана в полях правки, если перевода на язык страницы у программы для них нет (Trial.said). И слова файла плана, которые
 отказ называет нарочно: имя поля, событие шага, id (Quoted).
 Несобранная строка — «[object Object]», undefined, {0}, знаки HTML («&#39;»), разметка игры «[Rarity|nadirlik]», — служебная вещь
-игры («[DNT] Ship») и код вместо названия — «LiquidEnvy», «AssassinCoin», «узел «jewel_slot1969»» — в счёт на любом языке (kind 'broken').
+игры («[DNT] Ship», «DNT-UNUSED Gladiator Arena») и код вместо названия — «LiquidEnvy», «AssassinCoin», «узел «jewel_slot1969»» — в счёт на любом языке (kind 'broken').
 
 Итог — по языку клиента и языку страницы: сколько разных слов не на том языке и первые примеры с видом; подробности —
 в JSON (--out). Код выхода 0 — чисто, 1 — найдены слова не на том языке, 2 — проверка не прошла: есть неготовые виды, что-то не
@@ -562,6 +562,10 @@ def prepare(out, project, cat, client, upto, geos, climb):
         heroes.insert(0, (lines, plan))
         now = core.line_ts(lines[0]) - 3600
     hp.play(out, heroes)
+    # файлы со словами игрока когда-то испортились: у одних копия была, у других нет — строки «Игры» о пропавшем (App.kept_rows)
+    runs = [core.run_id(core.line_ts(lines[0])) + '.json' for lines, _ in heroes]
+    lost = dict.fromkeys(['switches.json', 'gone.json', 'atlas.json', 'settings.json', runs[0]], 0)
+    (out / 'settings.json').write_text(json.dumps({'lost': dict(lost, **{runs[-1]: now, 'plans.json': now})}), encoding='utf-8')
     return sum(len(lines) for lines, _ in heroes)
 
 
@@ -799,7 +803,9 @@ RE_PHRASE = re.compile(r"[%s][%s0-9'’\-]*(?:(?:, |: | )[%s][%s0-9'’\-]*)*" %
 # Японское, корейское и тайское слово стоит к латинскому вплотную, и для \w, \b и \S оба — одно слово: где кончается латинское, сказано прямо.
 # Вместо слова — запись программы, знаки HTML («&#39;», «<b>»), несобранная разметка игры («[Rarity|nadirlik}») или её служебная вещь
 RE_BROKEN = re.compile(r'\[object \w+\]|undefined|NaN|%%[sd](?![%s])' % LAT
-                       + r'|\{\d\}|&(?:[a-z]+|#\w+);|</?[a-z][^<>]*>|\[DNT[^\]]*\]|\[?[^\s|\[\]]*[^\W\d_]\|[^\W\d_][^\s|\[\]]*[\]}]?')
+                       + r'|\{\d\}|&(?:[a-z]+|#\w+);|</?[a-z][^<>]*>|\[DNT[^\]]*\]|\[?[^\s|\[\]]*[^\W\d_]\|[^\W\d_][^\s|\[\]]*[\]}]?'
+                       # по-английски такая вещь зовётся со скобкой, а в таблицах других языков пометка бывает и без неё
+                       + r'|(?<![%s\d])(?:DNT(?:-UNUSED)?|Playtest)(?![%s\d])' % (LAT, LAT))
 RE_CODE = re.compile(r'(?<![%s\d_/\\.])[A-Z][a-z]+(?:[A-Z][a-z]*)+(?![%s\d_/\\]|\.\w)' % (LAT, LAT))      # код вещи: «LiquidEnvy», «AssassinCoin»
 RE_OPTION = re.compile(r'^(?:\d+(?:\)| ·)|[^\d:]+ \d+:) ')         # номер варианта узла атласа: «1) …», «1 · …», «вариант 2: …»
 LONE = r'(?!(?<=[IVX\d])[IVX\d])'      # за «Brutalität I» не идёт ещё одна «I»: то была бы другая вещь
@@ -921,8 +927,12 @@ def game_names(cat, lang, geos):
     for en in (cat or {}).get('uniques') or ():
         if en not in done:
             put(en, en)
-    for en, loc in (pack.get('names') or {}).items():
-        put(en, loc)
+    # запись справочника маршрута зовут словом карты мира: оно у клиента своё («Обрывок карты», а предмет — «Оборванный кусок карты»)
+    # — по тому же правилу, что и страница (gamedata.map_marks): метка, оставшаяся английской, одна по-английски не стоит
+    marks = pack.get('marks') or {} if lang == i18n.SOURCE else {en: loc for (_, en), loc in gamedata.map_marks(cat, lang, pack)[0].items()}
+    for part in (pack.get('names') or {}, marks):
+        for en, loc in part.items():
+            put(en, loc)
     # одного босса игра держит несколькими записями и переводит каждую сама: «Karash, The Dune Dweller» у французского клиента на карте
     # «l'Occupante des dunes», а в лагере Завоевателей — по-английски
     fights = bossdanger.load(cat)

@@ -22,11 +22,13 @@
      чисел — по расчёту, больший первым; число строки на каждом уровне — самого больного из кусков удара, которые читаются
      одинаково; вторая строка (куски другого вида) — только там, где она больнее первой; ни на одном уровне карточка не
      прячет кусок, который герою страницы или герою с 75% сопротивления больше чем на десятую больнее показанного
-     (hides; те же типы урона, а число не больше показанного — не спрятан); карточки — по убыванию опасности, у карточки из двух строк — по той, что больнее (у пары боссов — у каждого
-     своих); у числа «в секунду» сказано, откуда уйти: защиты от него не спасают;
+     (hides; те же типы урона, а число не больше показанного — не спрятан); карточки — по убыванию опасности, у карточки из двух строк — по той, что больнее (у пары боссов и у
+     босса с напарником — у каждого своих); у числа «в секунду» сказано, откуда уйти: защиты от него не спасают; «≈» и «Измерено по
+     записям боёв» — у каждого измеренного числа (measured) и ни у одного другого;
   5. страница без скрипта не пустая: карточки ударов с числами — в HTML, список боссов — в HTML;
   6. каждый кусок умений босса с признаком урона — на странице (счёт расчёта, calc.py), и каждый удар помощника, которого
-     ставит сцена боя (manual.json, scene), — на странице каждого своего босса;
+     ставит сцена боя (manual.json, scene), и напарника (partners) — на странице каждого своего босса, как и урон, измеренный по
+     записям боёв (measured); у каждого запуска ручного слоя (launched) есть босс, у которого он стоит рядом со своим ударом;
   7. карточки списка боссов и «Карт»: в каждой все места, по порядку и под своими подписями; типы урона — всех ударов босса,
      сильнейший удар — то же число, что на карточке этого удара на странице босса, и того же цвета (у карты — по всем её
      боссам); сопротивления, уровень, место и слова для поиска — по расчёту; «Герой» у заголовка раздела — тот, для кого
@@ -46,7 +48,8 @@
      открытая — среди них с отметкой, порядок на всех один, одинаковых строк нет, место под строки имени у всех одно
      (.boss-room — строки остальных версий); версия одна — ни строки, ни места; «Сопротивления» — сопротивления
      босса из расчёта («нет» — их нет); у каждого удара — карточка (с числом —
-     в «Ударах», без числа — в «Других приёмах»), в каждой карточке все места; рамки — только у связки с index.json при
+     в «Ударах», без числа — в «Других приёмах»), в каждой карточке все места; бьют двое — удар стоит под именем того, чей
+     он (пара боссов, босс с напарником), приём напарника без числа — тоже под его именем; рамки — только у связки с index.json при
      адресе роликов: у петли — <video> на каждую стойку с двумя источниками (AV1, потом H.264) по адресу набора, длина и
      попадания — из index.json; у удара без своего движения — кадр набора и пояснение; у страницы с рамками в политике —
      источник роликов; без петель — ни рамки, ни источника;
@@ -95,6 +98,8 @@ def main(argv):
         if lost:
             bad('6 pieces', '%s: pieces with a sign of damage on no page: %s' % (slug, ', '.join(lost)))
     check_scene(project, sec, bad)
+    check_launched(project, sec, bad)
+    check_measured(project, sec, bad)
     check_whole(project, sec, bad)
     en_words = sec.words['en']['words']
     # названия из файлов игры на языке страницы (имена боссов, зоны и карты, названия умений игрока): какими их пишет
@@ -188,18 +193,46 @@ def main(argv):
 
 
 def check_scene(project, sec, bad):
-    """6. Удар помощника, которого ставит сцена боя, есть у каждого босса своей записи. Нет — таблицы новой версии его не знают
-    (calc.py пишет LOST): посмотреть бой заново, а не остаться без удара молча."""
+    """6. Удар помощника, которого ставит сцена боя, и удар напарника есть у каждого босса своей записи. Нет — таблицы новой
+    версии его не знают (calc.py пишет LOST): посмотреть бой заново, а не остаться без удара молча."""
     manual = json.loads((project / 'work' / 'site' / 'src' / 'bosses' / 'manual.json').read_text(encoding='utf-8'))
-    of = {mid: (slug, b) for slug, b in sec.bosses.items() for mid in b['ids']}
-    for x in manual.get('scene') or ():
+    of = {}
+    for slug, b in sec.bosses.items():
+        for mid in b['ids']:
+            of.setdefault(mid, []).append((slug, b))        # один монстр — и на вершине, и на картах: страниц две
+    for kind, x in [(kind, x) for kind in ('scene', 'partners') for x in manual.get(kind) or ()]:
         for mid in x['ids']:
-            slug, b = of.get(mid) or (mid, {'attacks': [], 'others': []})
-            for h in x['hits']:
-                if not any(a['name'] == h['name'] and set(h['pieces']) <= set(a.get('pieces') or ())
-                           for a in b['attacks'] + b['others']):
-                    bad('6 pieces', '%s: the hit %s of %s (manual.json, scene) is on no page — LOST in the output of calc.py' % (
-                        slug, h['name'], x['who']))
+            for slug, b in of.get(mid) or [(mid, {'attacks': [], 'others': []})]:
+                for h in x['hits']:
+                    if not any(a['name'] == h['name'] and set(h['pieces']) <= set(a.get('pieces') or ())
+                               and a.get('mate') == (x['who'] if kind == 'partners' else None) for a in b['attacks'] + b['others']):
+                        bad('6 pieces', '%s: the hit %s of %s (manual.json, %s) is on no page — LOST in the output of calc.py' % (
+                            slug, h['name'], x['who'], kind))
+
+
+def check_launched(project, sec, bad):
+    """6. Запуск, который ручной слой отдаёт удару (launched), есть хотя бы у одного босса вместе с этим ударом. Нет — игра
+    переименовала умения: снаряд без своего урона снова встал бы отдельной карточкой, а перезарядка пропала бы."""
+    manual = json.loads((project / 'work' / 'site' / 'src' / 'bosses' / 'manual.json').read_text(encoding='utf-8'))
+    have = [{p for a in b['attacks'] + b['others'] for p in a.get('pieces') or ()} for b in sec.bosses.values()]
+    for x in manual.get('launched') or ():
+        for start in x['by']:
+            if not any({x['hit'], start} <= ids for ids in have):
+                bad('6 pieces', '%s <- %s (manual.json, launched): no boss has both — LOST in the output of calc.py' % (x['hit'], start))
+
+
+def check_measured(project, sec, bad):
+    """6. Урон, измеренный по записям боёв, есть на странице каждого босса своей записи. Нет — уровень боя уже не тот, на котором
+    мерили (calc.py пишет NOT MEASURED), или босса в игре зовут иначе: измерить заново, а не остаться без числа молча."""
+    manual = json.loads((project / 'work' / 'site' / 'src' / 'bosses' / 'manual.json').read_text(encoding='utf-8'))
+    for x in manual.get('measured') or ():
+        for mid in x['ids']:
+            pages = [(s, {a['key'] for a in b['attacks'] if a.get('measured')}) for s, b in sec.bosses.items() if mid in b['ids']]
+            for slug, have in pages or [(mid, set())]:
+                for h in x['hits']:
+                    if h['key'] not in have:
+                        bad('6 pieces', '%s: the damage %s (manual.json, measured) is on no page — NOT MEASURED in the output of '
+                                        'calc.py' % (slug, h['key']))
 
 
 def check_whole(project, sec, bad):
@@ -721,7 +754,7 @@ def check_numbers(sec, code, slug, cards, bad):
     crit = 1 + sec.head.get('critBonus', 30) / 100.0
     levels = [str(v[0]) for v in sec.variants(code, slug, b)]
     attacks = {a['key']: a for a in b['attacks']}
-    pair, before = len(sec.whos(b)) > 1, {}
+    before = {}
     n = 0
     for key, lines in cards:
         a = attacks.get(key)
@@ -751,7 +784,7 @@ def check_numbers(sec, code, slug, cards, bad):
                 for label, cell in nums:
                     shown = re.search(r'<b class="num"(?: data-v="([^"]+)")?>([^<]+)</b>', cell)
                     values = shown.group(1).split('|') if shown.group(1) else [shown.group(2)] * len(levels)
-                    want = P.fmt_int(expected(a if series(best) else {}, best, label, res, crit), code)
+                    want = (P.ABOUT if a.get('measured') else '') + P.fmt_int(expected(a if series(best) else {}, best, label, res, crit), code)
                     if len(values) != len(levels) or values[i] != want:
                         bad('4 numbers', '%s: %s %s line %d «%s» level %s — page %s, calculation %s' % (
                             code, slug, key, r + 1, label, L, values[i:i + 1], want))
@@ -774,7 +807,7 @@ def check_numbers(sec, code, slug, cards, bad):
                 code, slug, key, ', '.join(at_levels), p, hero))
         if not needed:
             bad('4 numbers', '%s: %s %s — the second line is nowhere worse than the first' % (code, slug, key))
-        whose = a.get('monster') if pair else None
+        whose = sec.owner(a)
         if weight > before.get(whose, weight) + 0.01:
             bad('4 numbers', '%s: %s %s — the card stands after a less dangerous one' % (code, slug, key))
         before[whose] = weight
@@ -825,9 +858,23 @@ def check_page(sec, code, slug, html, bad):
     cards = re.findall(r'<article class="hc" id="([^"]+)">(.*?)</article>', html, re.S)
     if sorted(i for i, _ in cards) != sorted(want_ids):
         bad('9 page', '%s: %s — cards %d, the calculation %d' % (code, slug, len(cards), len(want_ids)))
+    # под чьим именем карточка: бьют двое — удар стоит под именем того, чей он; без числа — под именем только приём напарника
+    whose = {'atk-' + a['key']: sec.owner(a) if len(sec.whos(b)) > 1 else '' for a in b['attacks'] if a not in held}
+    whose.update({('atk-' if 'levels' in x or x.get('held') else 'move-') + x['key']: x.get('mate') or '' for x in held + b['others']})
+    under = ''
+    for section, head, cid in re.findall(r'<(section) |<h3 class="hc-who">(.*?)</h3>|<article class="hc" id="([^"]+)">', html):
+        if not cid:
+            under = '' if section else htmllib.unescape(head)
+        elif cid in whose:
+            want = '' if whose[cid] == '' else sec.who_name(code, b, whose[cid])
+            if under != want:
+                bad('9 page', '%s: %s — card %s stands under the name «%s», the hit is of «%s»' % (code, slug, cid, under, want))
     ix = sec.frames_of(slug)
     slots = 10 if ix else 7
+    said, measured = htmllib.escape(sec.w(code, 'measured')), {'atk-' + a['key'] for a in b['attacks'] if a.get('measured')}
     for cid, card in cards:
+        if (said in card) != (cid in measured):
+            bad('9 page', '%s: %s — card %s: «%s» %s' % (code, slug, cid, said, 'is missing' if cid in measured else 'at a number of the game files'))
         n = len(re.findall(r'<(?:div|p|h3|h4|ul) class="(?:hc-frame|hc-line|hc-cap|hc-name|hc-top|hc-nums|hc-def|hc-yes|'
                            r'hc-hear|hc-lead|hc-x)[" ]', card))
         if n != slots:

@@ -1367,6 +1367,8 @@ def chosen(ap, names, among, what='вида'):
 # этом в своём журнале, по-русски (--lang ru).
 RE_FAILED = re.compile(r'не (?:посчитан|сравн[её]н|сверен|прочитан|переведен|записан|перенес[её]н)|Не удалось|not (?:counted|added|made)|'
                        r'Ошибка|Traceback|\b(?:failed|error|lost)\b|\w(?:Error|Exception)\b')
+# место в коде, «server.py:7491 lost»: его пишут замеры (lagwatch.py) на занятой машине, и имя функции о сбое не говорит
+RE_PLACE = re.compile(r'\b\w+\.py:\d+ \w+')
 RE_LEFT = re.compile(r'\b(?:Connection(?:Aborted|Reset)|BrokenPipe)Error: .*')
 RE_NO_PICTURE = re.compile(r"\bFileNotFoundError: .*[\\/]icons[\\/]+[^\\/]+\.webp'")
 BROKE, TRACE = 'Exception occurred during processing of request from', 'Traceback (most recent call last):'
@@ -1383,7 +1385,7 @@ def failures(out, meant=()):
     text, left = RE_LEFT.subn('', text.replace(BROKE, ''))
     text, bare = RE_NO_PICTURE.subn('', text)
     lines = text.replace(TRACE, '').splitlines() + [TRACE] * (text.count(TRACE) - left - bare)
-    got = [x.strip()[:300] for x in lines if RE_FAILED.search(x) and not any(w in x for w in meant)]
+    got = [x.strip()[:300] for x in lines if RE_FAILED.search(RE_PLACE.sub('', x)) and not any(w in x for w in meant)]
     for x in sorted(set(got)):
         print('  ПРОГРАММА НЕ ПОСЧИТАЛА: ' + x, flush=True)
     return got

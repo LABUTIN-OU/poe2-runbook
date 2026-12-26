@@ -17,9 +17,21 @@
   "src": "рук.: Maxroll «How to Craft» (обновлён 2026-06-18) — качество самоцвета катализатором до 20%; в игре не сверено"
  },
  "loose": {
-  "unique": "From Nothing",
-  "radius": 1000,
-  "src": "игра 1.0.1: строка предмета «Passives in Radius of <ключевое умение> can be Allocated without being connected to your tree», «Radius: Small», «Limited to: 1»; свойство JewelUniqueAllocateDisconnectedPassivesAroundKeystone (mods.json 1.0.1.2.2): local_jewel_effect_base_radius 1000"
+  "from": [
+   {
+    "unique": "From Nothing",
+    "mod": "JewelUniqueAllocateDisconnectedPassivesAroundKeystone"
+   },
+   {
+    "unique": "Controlled Metamorphosis",
+    "mod": "AllocateDisconnectedPassivesDonutUnique__1",
+    "ring": "JewelRingRadiusValuesUnique__1"
+   },
+   {
+    "stat": "ascendancy_disconnected_passives_can_be_allocated_around_allocated_keystones"
+   }
+  ],
+  "src": "игра 1.0.1.2.2: откуда у героя узлы дерева без пути от старта. Здесь — только какой самоцвет каким свойством (mods.json) это даёт: связи уникального со свойствами в таблицах игры нет, она — по строкам карточки (poe2db, выжимка 24.12.2026: «Passives in Radius of … can be Allocated without being connected to your tree»; «Only affects Passives in … Ring» и «Passives in Radius can be Allocated without being connected to your tree»); числа берёт catalog/build.py (loose_rules): радиус — local_jewel_effect_base_radius свойства, кольца и радиус узла Восхождения — таблица игры PassiveJewelRadii. Каждый из двух самоцветов у героя один (таблица UniqueJewelLimits: Limit 1). Колец у «Controlled Metamorphosis» восемь: свойство JewelRingRadiusValuesUnique__1 — от 1 до 8, столько же вариантов у строки на торговой площадке (stat_3642528642); poe2db показывает одно, Medium-Large, — какие кольца падают сейчас, в игре не сверено, поэтому годится любое. Узел — «Entwined Realities» Оракула, радиус Very Large с 1.0.1 (список изменений GGG, тема 24252)"
  },
  "vaal": {
   "outcomes": [

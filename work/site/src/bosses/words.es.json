@@ -110,9 +110,11 @@
   "sec": "{n} s",
   "saves_unknown": "Te salva: no está en los datos del juego",
   "dmg_unknown": "Daño: no está en los datos del juego",
+  "measured": "Medido en grabaciones de combates",
   "silent": "Sin movimiento propio.",
   "silent_name": "Por su nombre, parte del movimiento {name}.",
-  "silent_server": "Qué movimiento lo activa lo decide el servidor del juego."
+  "silent_server": "Qué movimiento lo activa lo decide el servidor del juego.",
+  "mate_hit": "{who}: {hit}"
  },
  "manual": {
   "fight1of4": "combate 1 de 4",
@@ -165,6 +167,15 @@
   "kulemak.stages_h": "Cuatro combates seguidos",
   "kulemak.fight": "Combate {n}",
   "kulemak.pick": "elección",
-  "kulemak.stages": "Tras cada combate eliges a uno de los tres: Kurgal, Ulaman o Amanamu. El Recipiente renace más fuerte y más resistente; cuánto crece su daño hasta el cuarto combate aún se está comprobando."
+  "kulemak.stages": "Tras cada combate eliges a uno de los tres: Kurgal, Ulaman o Amanamu. El Recipiente renace más fuerte y más resistente; cuánto crece su daño hasta el cuarto combate aún se está comprobando.",
+  "essie.short": "Essie",
+  "essie.blast.hear": "Antes de las explosiones grita: «¡Únete a nosotros! ¡Sálvate!».",
+  "essie.shield.hear": "Antes del lanzamiento grita: «¡Sácales la verdad a golpes!».",
+  "essie.tantrum.hear": "Tres golpes, uno por palabra: «¡POR QUÉ! ¡NO! ¡TÚ!».",
+  "essie.final.hear": "Golpea un segundo después del grito «¡MUERE!».",
+  "essie.statue.note": "Franjas moradas a los lados: estallan después de la rabieta y luego causan daño de caos durante 20 segundos.",
+  "veil.name": "Señor del velo",
+  "yama.doubles": "Clones de Yama",
+  "yama.doubles.hear": "Antes del golpe, Yama grita: «¡Yama conoce tu destino!» o «¡No eres digno!»."
  }
 }

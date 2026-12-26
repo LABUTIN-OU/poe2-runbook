@@ -21,6 +21,11 @@ and audio cue during the windup of the Skill». Свечение и звук в�
 файла клиента. Рядом — чего тело босса сыграть не может: умения, действия которых нет в его файле .act (доказательство
 для приёмов, которых в игре больше нет, — ручной слой, gone).
 
+Файлы тел. Часть статов монстра стоит не в таблицах, а в файле его тела (.ot, MonsterVarieties.BaseMonsterTypeIndex) и у
+предков этого файла: у Тракса — «+35 % к урону». Отсюда — статы урона боссов и помощников (bodies). Сила взмахов — в .ao: у
+каждого взмаха анимации (melee_data → damage_patterns) стоит номер набора статов умения (damage_statset_index), которым он бьёт.
+Отсюда — какими наборами бьёт каждый удар вблизи (swings).
+
 Нужны таблицы клиента work/dat/<В>/ (их читает work/dat/tools/steam_tables.py) и та же установка игры, из которой они
 взяты; другая — стоп (--other-client — поправка игры, в которой таблицы те же: HOTFIX.txt папки таблиц). Ничего не
 качает. Пишет в work/bestiary/gamedata/<В>/ UnblockableMarks.json.gz и Helpers.json.gz (--out — проба: в эту папку).
@@ -110,11 +115,11 @@ JSON_LIST = re.compile(r"animations\s*=\s*'(\[.*?\])'", re.S)
 VIEW = re.compile(r'view_of\s*=\s*"([^"]+)"((?:\s*view_(?!of\b)\w+\s*=\s*(?:"[^"]*"|[^\s"]+))*)')
 
 
-def parents(text):
-    """Предки .ao (без корней): пути файлов."""
+def parents(text, kind='.ao'):
+    """Предки файла .ao или .ot (без корней): пути файлов."""
     flat = JSON_LIST.sub('', text)
     names = re.findall(r'^\s*extends\s+"([^"]+)"', flat, re.M)
-    return [p if p.lower().endswith('.ao') else p + '.ao' for p in names if p.lower() not in NO_PARENT]
+    return [p if p.lower().endswith(kind) else p + kind for p in names if p.lower() not in NO_PARENT]
 
 
 class Client:
@@ -124,7 +129,7 @@ class Client:
         self.files, self.texts, self._acts, self._clips = files, {}, {}, {}
 
     def read(self, paths):
-        """Прочесть файлы (и предков .ao) по порядку пакетов игры: пакет распаковывается один раз."""
+        """Прочесть файлы (и предков .ao и .ot) по порядку пакетов игры: пакет распаковывается один раз."""
         todo = set(paths) - set(self.texts)
         while todo:
             for p in sorted(todo, key=self.files.where):
@@ -132,7 +137,8 @@ class Client:
                     self.texts[p] = self.files.text(p)
                 except KeyError:
                     raise SystemExit('в игре нет файла %s — метки не прочесть' % p)
-            todo = {b for p in todo if p.lower().endswith('.ao') for b in parents(self.texts[p])} - set(self.texts)
+            todo = {b for p in todo if p.lower().endswith(('.ao', '.ot'))
+                    for b in parents(self.texts[p], p[-3:].lower())} - set(self.texts)
 
     def acts(self, path):
         if path not in self._acts:
@@ -142,7 +148,7 @@ class Client:
     def chain(self, path, seen=()):
         """Тексты тела: предки, потом оно само."""
         out = []
-        for p in parents(self.texts[path]):
+        for p in parents(self.texts[path], path[-3:].lower()):
             if p not in seen:
                 out += self.chain(p, tuple(seen) + (path,))
         return out + [self.texts[path]]
@@ -176,6 +182,26 @@ class Client:
             self._clips[path] = out
         return self._clips[path]
 
+    def swings(self, path):
+        """{анимация: [номер набора статов у каждого её взмаха]} (melee_data → damage_patterns → damage_statset_index; поля нет
+        — 0, главный набор). Своя запись анимации важнее, чем у предка; отрезок view_of берёт взмахи анимации-источника,
+        которые начинаются в его окне. Взмахов нет — анимации в ответе нет."""
+        own, views = {}, {}
+        for text in self.chain(path):
+            for m in JSON_LIST.finditer(text):
+                for a in json.loads(m.group(1)):
+                    if isinstance(a, dict) and a.get('name') and a.get('melee_data'):
+                        own[a['name']] = [((p.get('key_frames') or [[0]])[0][0], p.get('damage_statset_index') or 0)
+                                          for p in a['melee_data'].get('damage_patterns') or []]
+            for m in VIEW.finditer(JSON_LIST.sub('', text)):
+                keys = dict(re.findall(r'view_(name|begin|end)\s*=\s*"?([^\s"]+)', m.group(2)))
+                if keys.get('name'):
+                    views[keys['name']] = (m.group(1), float(keys.get('begin', 0)) / 1000, float(keys.get('end', 'inf')) / 1000)
+        out = {name: [i for _t, i in rows] for name, rows in own.items()}
+        for name, (base, lo, hi) in views.items():
+            out[name] = [i for t, i in own.get(base, ()) if lo <= t < hi] + out.get(name, [])
+        return {name: got for name, got in out.items() if got}
+
     @staticmethod
     def _sum(events, melee):
         things = [(round(when(e), 2), e.get('filename') or e.get('ao_type') or '', e.get('animation')) for e in events]
@@ -189,6 +215,28 @@ def when(event):
 
 
 NOTHING = {'at': [], 'hit': False, 'things': []}
+
+
+# --- файл тела .ot: статы самого монстра -----------------------------------------------------------------------------
+STATS = re.compile(r'^[ \t]*Stats\s*\{([^{}]*)\}', re.M)
+STAT = re.compile(r'^\s*(?:set_)?(\S+)\s*=\s*(-?\d+(?:\.\d+)?)\s*$', re.M)
+
+
+def object_of(path):
+    """Файл тела разновидности (MonsterVarieties.BaseMonsterTypeIndex). У огненной статуи Хади путь записан дважды подряд —
+    берётся последний."""
+    return 'Metadata/' + path.split('Metadata/')[-1] + '.ot' if path else ''
+
+
+def body_stats(texts):
+    """Статы урона из блоков Stats файла тела: {стат: значение}. texts — предки, потом он сам: своё значение важнее, чем у
+    предка (так сказано в самой игре: bossbase.ot, «will be overridden in the ots»). «set_» — «установить», не часть имени."""
+    out = {}
+    for text in texts:
+        for block in STATS.findall(text):
+            block = re.sub(r'/\*.*?\*/|//[^\n]*', '', block, flags=re.S)
+            out.update((k, float(v) if '.' in v else int(v)) for k, v in STAT.findall(block))
+    return {k: v for k, v in sorted(out.items()) if 'damage' in k}
 
 
 # --- чья метка -------------------------------------------------------------------------------------------------------
@@ -233,6 +281,20 @@ def collect(client, monsters, skills):
     return out, seen, sorted(set(held), key=str)
 
 
+def blows(client, act, body, skills):
+    """{умение вида «удар вблизи»: [номера наборов статов, которыми бьют его взмахи]} — по всем анимациям его действия во всех
+    стойках. Анимация без взмахов бьёт событием, главным набором (0). Строк действия нет — умения в ответе нет: чем оно
+    бьёт, файлы не говорят."""
+    acts, swings, out = client.acts(act), client.swings(body), {}
+    for sid, kind, action in skills:
+        if kind in calc.MELEE_KINDS:
+            played = actions_of(acts, kind, action)
+            names = {c for a in played for b in acts[a] for c, _things in rows_of(acts, a, b)}
+            if names:
+                out[sid] = sorted({i for c in names for i in swings.get(c, [0])})
+    return out
+
+
 def launch_table(raw, seen, at=4, path=TRIGGERS):
     """{номер запуска: строка таблицы, на которую он ссылается}: у geometry_trigger — GrantedEffects, что он пускает, у
     move_daemon — MonsterVarieties, кого он выпускает. Номер — первый столбец файла, он же SkillID умения-запуска (в схеме
@@ -274,6 +336,17 @@ def by_launch(found, seen, launch):
         up = [(mid, sid) for mid, start, sid in launch if start in seen[mid] and sid not in seen[mid]]
         for mid, sid in up:
             seen[mid].add(sid)
+
+
+def body_of(client, mid, acts, bodies):
+    """(файл действий, файл тела) монстра. Тел несколько — облики, какой из них встанет, решает игра (лоза Сгнившего друида:
+    четыре): годится любой, когда события анимаций у всех одни и те же. Иначе — стоп: разобрать, какой из них бой берёт."""
+    if len(bodies) > 1:
+        client.read(bodies)
+    if len(acts) != 1 or not bodies or any(client.clips(b) != client.clips(bodies[0]) for b in bodies[1:]):
+        raise SystemExit('%s: файлов действий %d, тел %d, ждали по одному (или тела с одними и теми же событиями) — разобрать, '
+                         'какой из них бой берёт' % (mid, len(acts), len(bodies)))
+    return acts[0], bodies[0]
 
 
 def marked(client, monsters):
@@ -373,18 +446,14 @@ def main(argv):
     manual = json.loads((root / 'work' / 'site' / 'src' / 'bosses' / 'manual.json').read_text(encoding='utf-8'))
     bosses = dict.fromkeys(mid for row in calc.boss_list(T, manual, calc.program_languages(root), root)
                            for mid in row['ids'] if T.variety(mid))
+    # напарник босса, которого игрок видит, — такой же боец со своими приёмами: спрашивают о нём всё то же, что о боссе
+    bosses.update(dict.fromkeys(p['who'] for p in manual.get('partners') or () if T.variety(p['who'])))
     # помощник, которого ставит сцена боя, бьёт из своего тела: метка бывает и на нём
     ids = {**bosses, **dict.fromkeys(s['who'] for s in manual.get('scene') or () if T.variety(s['who']))}
-    monsters = {}
-    for mid in ids:
-        v = varieties[mid]
-        if len(v['ACTFiles']) != 1 or len(v['AOFiles']) != 1:
-            raise SystemExit('%s: файлов действий %d, тел %d, ждали по одному — разобрать, какой из них бой берёт' % (
-                mid, len(v['ACTFiles']), len(v['AOFiles'])))
-        monsters[mid] = (v['ACTFiles'][0], v['AOFiles'][0])
+    client = Client(files)
+    monsters = {mid: body_of(client, mid, varieties[mid]['ACTFiles'], varieties[mid]['AOFiles']) for mid in ids}
     effects = {mid: [T.effect(e) for e in dict.fromkeys(T.variety(mid)['GrantedEffects'] or []) if e is not None]
                for mid in ids}
-    client = Client(files)
     skills = {mid: [(x['id'], x['skill'], action_of[x['id']]) for x in effects[mid]] for mid in ids}
     found, seen, held = collect(client, monsters, skills.get)
     launch = [(mid, x['id'], starts[x['id']]) for mid in ids for x in effects[mid] if x['skill'] == 'geometry_trigger'
@@ -392,11 +461,17 @@ def main(argv):
     by_launch(found, seen, launch)
     red = marked(client, monsters)
     empty = clean(red, lambda mid: [calc.set_keys(x) for x in effects[mid]])
+    # файлы тел — у боссов и у всех, кого в игре выпускают или ставят помощником
+    objects = {mid: object_of(varieties[mid]['BaseMonsterTypeIndex']) for mid in dict.fromkeys([*ids, *helpers.values()])}
+    lost = [mid for mid, path in objects.items() if not files.has(path)]
+    client.read(path for mid, path in objects.items() if mid not in lost)
+    bodies = {mid: {} if mid in lost else body_stats(client.chain(path)) for mid, path in objects.items()}
 
     body = {'game': version, 'client': files.stamp(), 'marker': MARKER, 'monsters': found,
             'marks': red, 'seen': {mid: sorted(sids) for mid, sids in seen.items()}, 'clean': empty}
     aids = {'game': version, 'client': files.stamp(), 'helpers': helpers,
-            'unplayed': unplayed(client, {mid: monsters[mid] for mid in bosses}, skills.get)}
+            'unplayed': unplayed(client, {mid: monsters[mid] for mid in bosses}, skills.get), 'bodies': bodies,
+            'swings': {mid: blows(client, *monsters[mid], skills[mid]) for mid in ids}}
     out = Path(argv[argv.index('--out') + 1]).resolve() if '--out' in argv else gamedata_dir(root, version)
     out.mkdir(parents=True, exist_ok=True)
     for name, data in ((MARKS, body), (HELPERS, aids)):
@@ -437,6 +512,18 @@ def main(argv):
     print('невидимые помощники: умений, которые их выпускают, — %d (у боссов раздела %d, без строки в таблице игры %d); '
           'умений, действия которых у босса нет, — %d' % (len(helpers), len(ours), sum(e not in helpers for e in ours),
                                                           sum(map(len, aids['unplayed'].values()))))
+    rare = {}
+    for mid, got in bodies.items():
+        for stat in got.items():
+            rare.setdefault(stat, []).append(mid)
+    rare = {stat: mids for stat, mids in rare.items() if stat[0] not in calc.BODY_IGNORE}
+    print('файлы тел: %d, своих статов урона — %d; файла в игре нет: %s' % (
+        len(bodies), len(rare), ', '.join(map(short, lost)) or '—'))
+    for (stat, value), mids in sorted(rare.items()):
+        print('  %s = %s%s: %s' % (stat, value, '' if stat == calc.INCREASED else ' (формулы его не знают: число под сомнением)',
+                                   ', '.join(map(short, mids))))
+    print('удары вблизи, чьи взмахи бьют не только главным набором статов: %d' % sum(
+        used != [0] for got in aids['swings'].values() for used in got.values()))
     print('таблицы: %s, %s' % (out / MARKS, out / HELPERS))
     return 0
 

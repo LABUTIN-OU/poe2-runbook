@@ -50,9 +50,12 @@ def sample():
                                                        'Buff'))),
         'GemTags': rows(*({'Id': s} for s in ('intelligence', 'grants_active_skill', 'minion', 'support', 'spell'))),
         'GrantedEffectLabels': rows({'Id': 'MinionInfo'}, {'Id': 'Explosion'}),
-        'ActiveSkills': rows({'Id': 'bolt', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/Bolt.dds', 'ActiveSkillTypes': [0]},
-                             {'Id': 'sniper', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/SkelSniper.dds', 'ActiveSkillTypes': [1, 2, 3, 4]},
-                             {'Id': 'aura', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/Aura.dds', 'ActiveSkillTypes': [5, 2, 3]}),
+        'CostTypes': rows({'Id': 'Mana'}, {'Id': 'Life'}, {'Id': 'Ward'}, {'Id': 'WardPerMinute'}),
+        'ActiveSkills': rows({'Id': 'bolt', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/Bolt.dds', 'ActiveSkillTypes': [0], 'Description': None},
+                             {'Id': 'sniper', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/SkelSniper.dds', 'ActiveSkillTypes': [1, 2, 3, 4],
+                              'Description': '[Sacrifice] a portion of your Life to recover [Ward|Runic Ward].'},
+                             {'Id': 'aura', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/Aura.dds', 'ActiveSkillTypes': [5, 2, 3],
+                              'Description': 'Standing over them grants you a boost but constantly drains your [Ward|Runic Ward].'}),
         'GrantedEffectStatSets': rows(
             {'Id': 'BoltPlayer', 'Label': None, 'ImplicitStats': [3], 'ConstantStats': [4], 'ConstantStatsValues': [7]},
             {'Id': 'BoltExplosionPlayer', 'Label': 1, 'ImplicitStats': [], 'ConstantStats': [], 'ConstantStatsValues': []},
@@ -63,14 +66,15 @@ def sample():
         'GrantedEffectStatSetsPerLevel': rows(
             {'StatSet': 0, 'GemLevel': 2, 'AdditionalStats': [5, 6, 7], 'AdditionalStatsValues': [3, 20, 23]},
             {'StatSet': 0, 'GemLevel': 1, 'AdditionalStats': [5, 6, 7], 'AdditionalStatsValues': [3, 10, 20]}),
-        'GrantedEffects': rows(*(dict({'IsSupport': False, 'AllowedActiveSkillTypes': [], 'ExcludedActiveSkillTypes': []}, **r) for r in (
+        'GrantedEffects': rows(*(dict({'IsSupport': False, 'AllowedActiveSkillTypes': [], 'ExcludedActiveSkillTypes': [],
+                                       'CostTypes': [0]}, **r) for r in (
             {'Id': 'BoltPlayer', 'ActiveSkill': 0, 'StatSet': 0, 'AdditionalStatSets': [1]},
             {'Id': 'SummonSniperPlayer', 'ActiveSkill': 1, 'StatSet': 2, 'AdditionalStatSets': []},
             {'Id': 'AuraPlayer', 'ActiveSkill': 2, 'StatSet': 3, 'AdditionalStatSets': []},
             # поддержка: поддерживает чары, но не постоянное (метки игры — номера строк ActiveSkillType)
             {'Id': 'SupportBigPlayer', 'ActiveSkill': None, 'StatSet': 4, 'AdditionalStatSets': [], 'IsSupport': True,
              'AllowedActiveSkillTypes': [0], 'ExcludedActiveSkillTypes': [3]},
-            {'Id': 'BoltSecondPlayer', 'ActiveSkill': 0, 'StatSet': None, 'AdditionalStatSets': []}))),
+            {'Id': 'BoltSecondPlayer', 'ActiveSkill': 0, 'StatSet': None, 'AdditionalStatSets': [], 'CostTypes': [2]}))),
         'GrantedEffectsPerLevel': rows(
             {'GrantedEffect': 0, 'Level': 1, 'Reservation': 0}, {'GrantedEffect': 0, 'Level': 2, 'Reservation': 0},
             {'GrantedEffect': 1, 'Level': 1, 'Reservation': 90}, {'GrantedEffect': 1, 'Level': 2, 'Reservation': 65},
@@ -99,6 +103,12 @@ def sample():
             {'BaseItemType': 4, 'StrengthRequirementPercent': 100, 'DexterityRequirementPercent': 0,
              'IntelligenceRequirementPercent': 0, 'GemType': 1, 'GemColour': 9, 'CraftingLevel': 0, 'GemEffects': [4]}),
         'SupportGems': rows({'SkillGem': 3, 'Icon': 'Art/2DArt/SkillIcons/Support/Big.dds'}),
+        # узлы дерева: ауру дают два узла восхождения; узел без восхождения — не в счёт; у остальных умения нет
+        'PassiveSkills': rows({'Id': 'strength1', 'Ascendancy': None, 'GrantedSkill': None},
+                              {'Id': 'AscendancyWitch2Notable4', 'Ascendancy': 13, 'GrantedSkill': 2},
+                              {'Id': 'AscendancyWitch2Notable1', 'Ascendancy': 13, 'GrantedSkill': 2},
+                              {'Id': 'AscendancyWitch2Small1', 'Ascendancy': 13, 'GrantedSkill': None},
+                              {'Id': 'notable7', 'Ascendancy': None, 'GrantedSkill': 1}),
     }
 
 
@@ -136,6 +146,9 @@ class SampleTables(unittest.TestCase):
             'icon_dds_file': 'Art/2DArt/SkillIcons/Bolt.dds'})
         aura = g['Metadata/Items/Gem/SkillGemAura']
         self.assertEqual((aura['gem_type'], aura['color'], aura['requirement_weights']['dexterity']), ('spirit', 'w', 50))
+        # узлы восхождений, которые дают умение, — своё поле, только у такого умения (у «Bolt» выше его нет)
+        self.assertEqual(aura['ascendancy_nodes'], ['AscendancyWitch2Notable1', 'AscendancyWitch2Notable4'])
+        self.assertNotIn('ascendancy_nodes', g['Metadata/Items/Gems/SkillGemSkeletalSniper'])
         big = g['Metadata/Items/Gems/SupportGemBig']
         self.assertEqual((big['gem_type'], big['icon_dds_file']), ('support', 'Art/2DArt/SkillIcons/Support/Big.dds'))
         odd = g['Metadata/Items/Gems/SupportGemOdd']
@@ -171,6 +184,8 @@ class SampleTables(unittest.TestCase):
         # метки поддержки — как у repoe-fork: что поддерживает и что нет (пусто — None); у умения, не поддержки, их нет
         self.assertEqual(s['SupportBigPlayer']['support_gem'], {'allowed_types': ['Spell'], 'excluded_types': ['Persistent']})
         self.assertNotIn('support_gem', s['BoltPlayer'])
+        # чем умение платит — только у того, что тратит рунический барьер: цена в таблице или слова описания
+        self.assertEqual({k: r['costs'] for k, r in s.items() if 'costs' in r}, {'BoltSecondPlayer': ['Ward'], 'AuraPlayer': ['Mana', 'Ward']})
 
     def test_builder_reads_them(self):
         """Настоящий сборщик каталога над этими файлами: резерв духа по уровням, бесплатные приспешники, рисунок."""
@@ -182,6 +197,7 @@ class SampleTables(unittest.TestCase):
         self.assertEqual(out['SkillGemAura']['spirit'], [30])
         self.assertEqual(out['SkillGemAura']['reserve'], {'types': ['Buff', 'HasReservation', 'Persistent']})
         self.assertNotIn('spirit', out['SkillGemBolt'])
+        self.assertEqual({k: g['spends'] for k, g in out.items() if 'spends' in g}, {'SkillGemBolt': ['ward'], 'SkillGemAura': ['ward']})
         self.assertEqual((out['SkillGemBolt']['art'], out['SkillGemBolt']['icon']), ('Art/2DArt/SkillIcons/Bolt', 'skill-bolt'))
         self.assertEqual((out['SupportGemBig']['type'], out['SupportGemBig']['icon']), ('support', 'sup-big-support'))
         self.assertNotIn('reserve', out['SupportGemBig'])
@@ -217,6 +233,9 @@ class SampleTables(unittest.TestCase):
         t['SkillGems'][0]['GemEffects'] = [99]
         cases.append((t, 'вне таблицы GemEffects'))
         t = sample()
+        t['GrantedEffects'][0]['CostTypes'] = [77]
+        cases.append((t, 'вне таблицы CostTypes'))
+        t = sample()
         t['SkillGems'][1]['GemType'] = 7
         cases.append((t, 'GemType = 7'))
         t = sample()
@@ -225,6 +244,9 @@ class SampleTables(unittest.TestCase):
         t = sample()
         t['GrantedEffectsPerLevel'][0]['GrantedEffect'] = 50
         cases.append((t, 'вне таблицы GrantedEffects'))
+        t = sample()
+        t['PassiveSkills'][1]['GrantedSkill'] = 40
+        cases.append((t, 'вне таблицы SkillGems'))
         for tables, words in cases:
             with self.assertRaises(dat_gems.GemsError) as e:
                 dat_gems.gems_from_tables(tables)
@@ -290,6 +312,20 @@ class RealTables10(unittest.TestCase):
     def test_counts_and_check(self):
         self.assertEqual((len(self.gems), len(self.skills)), (1492, 9963))
         self.assertEqual(dat_gems.check_gems(self.gems, self.skills), [])
+
+    def test_skills_of_ascendancies(self):
+        """Умения восхождений — все, что дают их узлы (PassiveSkills.GrantedSkill), как бы ни звался сам камень: у 26 из 97 имя не
+        SkillGemAscendancy…. До 25.12.2026 отметку ставило только имя."""
+        given = {k.rsplit('/', 1)[-1]: g['ascendancy_nodes'] for k, g in self.gems.items() if g.get('ascendancy_nodes')}
+        self.assertEqual((len(given), sum(map(len, given.values()))), (97, 99))
+        self.assertEqual([k for k in given if not self.cat[k].get('ascendancy')], [])
+        self.assertEqual(len([k for k in given if not k.startswith('SkillGemAscendancy')]), 26)
+        self.assertEqual((given['SkillGemExsanguinate'], given['SkillGemAssassinsMark']),
+                         (['AscendancyWitch2Notable4'], ['AscendancyShadow1Notable4']))
+        # ни одного из них не огранить; а умения, которые огранивают или даёт предмет, отметки не получили
+        self.assertEqual({self.cat[k]['level'] for k in given}, {0})
+        self.assertEqual([k for k, g in self.cat.items() if g.get('ascendancy') and k not in given and not k.startswith('SkillGemAscendancy')], [])
+        self.assertNotIn('ascendancy', self.cat['SkillGemSkeletalWarriorWeaponSkill'])
 
     def test_known_gems(self):
         """Камни, сверенные с poe2db 11.12.2026 (уже на данных 1.0; work/dat/reports/gems-1.0.md): уровень огранки (Tier),

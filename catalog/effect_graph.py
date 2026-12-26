@@ -413,7 +413,7 @@ simple([
     ('MovePlane', 'plane:4 offset', lambda p, o: {'plane': (lambda p, o: np.concatenate([p[:, :3], p[:, 3:] - o], 1))(*_even(p, o))}),
     ('ClosestPointOnPlane', 'in_point:3 plane:4', lambda x, p: x - ((x * p[:, :3]).sum(1, keepdims=True) + p[:, 3:]) * p[:, :3]),
     ('GetPlaneNormal', 'plane:4', lambda p: {'normal': p[:, :3]}),
-    ('Hash33Stable Noise33', 'pos:3', lambda p: {'noise': hash3(_wide(p, 3))}),
+    ('Hash33Stable Hash3i3fStable Noise33', 'pos:3', lambda p: {'noise': hash3(_wide(p, 3))}),
     ('Hash2', 'plane_point:2', lambda p: {'hash': hash3(np.concatenate([_wide(p, 2), p[:, :1] * 0 + 0.5], 1))[:, :2]}),
     ('HashUInt11', 'input', lambda a: hash3(np.concatenate([a, a * 0 + 7.0, a * 0 + 3.0], 1))[:, :1]),
     ('PerlinNoise31', 'pos:3', lambda p: {'val': perlin(_wide(p, 3).astype(float))[:, None]}),
@@ -594,7 +594,7 @@ def _single(v):
 
 
 SINCE = {n: 3 for n in ('SelectFloat4x4', 'SelectInt', 'Decompose4x4', 'AttachedBindTransform', 'SampleAlbedoTexture', 'SampleNormalTexture', 'SceneCollidersLineOfSight', 'EpkFloat', 'DynamicBool', 'DefineGroupSize16', 'Normalize4', 'Multiply3x3', 'VertexDeform',
-                           'FixZPrepassPrecision', 'SceneColliderCollisionPlane')}      # узлы, разобранные позже: связки с меньшим recipe сняты без них
+                           'FixZPrepassPrecision', 'SceneColliderCollisionPlane', 'DynamicFloat4', 'Hash3i3fStable', 'SampleDispersedTexture')}      # узлы, разобранные позже: связки с меньшим recipe сняты без них
 
 
 @lazy('SelectFloat4x4')
@@ -736,6 +736,15 @@ def _sample(run, inst, key, k):
 def _sample_level(run, inst, key, k):
     uv = run.arg(inst, key, 'uv', 2)
     return _rgba(_look(run, _texture_param(run, inst, key), uv.a, uv.d, _single(run.arg(inst, key, 'lod', 1)), _edges(run, inst, key)))
+
+
+@lazy('SampleDispersedTexture')
+def _sample_apart(run, inst, key, k):
+    """Рисунок, чьи цвета разъехались: красный — на своём месте, зелёный — на полсдвига дальше, синий — на целый."""
+    p, lod = run.raw(inst, key, 'tex'), _single(run.arg(inst, key, 'mip_level', 1))
+    d, (uv, far) = run.same(run.arg(inst, key, 'uv', 2), run.arg(inst, key, 'uv_dispersion', 2))
+    looks = [_look(run, _picture(run, p), _wide(uv, 2) + _wide(far, 2) * run.dtype(part), d, lod, _edges(run, inst, key)) for part in (0.0, 0.5, 1.0)]
+    return {'dispersed_color': V(looks[0].d, np.concatenate([looks[c].a[:, c:c + 1] for c in range(3)] + [sum(v.a[:, 3:4] for v in looks) / run.dtype(3.0)], 1))}
 
 
 @lazy('SampleTextureAtlas2')
@@ -923,7 +932,7 @@ def _time(run, node):
     return run.uniform(run.env.time)
 
 
-@source('TimelineFloat DynamicFloat EpkFloat')
+@source('TimelineFloat DynamicFloat DynamicFloat4 EpkFloat')
 def _timeline(run, node):
     """Величина, которой управляет анимация (добавка к телу, сама игра): пока её никто не меняет — значение из графа."""
     return run.uniform(run.env.lines.get(node.get('line'), node.get('dynamic', 0.0)))
@@ -1377,7 +1386,8 @@ class Inst:
             if d:
                 own = isinstance(d[0], dict)                  # {имя, значение по умолчанию} или только имя
                 r['line'] = d[0].get('name') if own else d[0]
-                r['dynamic'] = float((d[0].get('default_parameter') or {}).get('value') or 0.0) if own else 0.0
+                v = (d[0].get('default_parameter') or {}).get('value') or 0.0 if own else 0.0
+                r['dynamic'] = [float(x) for x in v] if isinstance(v, list) else float(v)
             self._records[key] = r
         return r
 

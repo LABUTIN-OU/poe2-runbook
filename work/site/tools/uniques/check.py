@@ -80,6 +80,7 @@ def expected():
         base = game.base(pick['tail'], wiki_bases)
         if base is None and en_card and en_card.get('base'):
             base = game.base('?:' + en_card['base'], wiki_bases)   # базы вики в игре нет — база с карточки
+        base = game.said_base(english, wiki_bases) or base         # база, которую называет сама игра, главнее
         known = page is not None and any(page in cards[lang] for lang in LANGS)
         if base is None or (not known and not picture(english, en_card)):
             continue                                            # о предмете известно одно название — на странице его нет

@@ -9,6 +9,7 @@
 чтение готовых файлов и чистые функции над ними: какие ступени аффикса бывают на базе, как ступень
 подписать, какое семейство стоит за строкой текста на вещи.
 """
+import itertools
 import json
 import re
 from pathlib import Path
@@ -18,7 +19,15 @@ import ladders
 from i18n import tr
 
 PARTS = ('areas', 'bases', 'mods')
-RE_TOWN = re.compile(r'(?<!Delirium_Act\d)town|hideout', re.I)     # город и убежище — по коду зоны, как в core.is_town
+# Город и убежище — по коду зоны (core.is_town). Зоны Делириума названы по городу акта, который в них снится (Delirium_Act1Town —
+# Симулякр обмана, Delirium_Act3Town — Затонувшая пирамида), а «MapHideout…_Claimable» — место, где убежище ещё отвоёвывают у врагов
+# (слова игры: «Area can be claimed as a Hideout when cleared»): там бой
+RE_TOWN = re.compile(r'(?<!Delirium_Act\d)town|hideout(?!\w*_Claimable)', re.I)
+# Зоны кампании с кодом карты: {код: город, из которого в них входят}. «Убежище на берегу» (Shoreline Hideout) отвоёвывают в
+# четвёртом акте, а код у него «Map…», как у карт атласа. Бой там один раз: зачистил — это уже убежище без врагов (задание «Враждебный
+# захват (Hostile Takeover)», QuestStates: «Вы зачистили Берег и разблокировали Убежище на берегу»). Поэтому туда не зовут ни за опытом
+# («Лучше всего», core.xp_view), ни за базами («Крафт», craftdesk.spots и zone_ahead)
+CAMPAIGN_MAPS = {'MapHideoutShoreline_Claimable': 'G4_town'}
 # метки рода доспеха: у «чистой» базы такая одна
 ARMOUR_KINDS = {'str_armour', 'dex_armour', 'int_armour', 'str_dex_armour', 'str_int_armour', 'dex_int_armour',
                 'str_dex_int_armour'}
@@ -140,12 +149,57 @@ def said_span(cat, gid, lo, hi):
     return tuple(_turned(lo, hi)) if way(cat, gid) < 0 else (lo, hi)
 
 
-def spelling(cat, lang, key, less=None):
+def accepts(cond, x):
+    """Принимает ли число x условие варианта строки — как в файле игры: «#» — любое, «1» — ровно оно, «2|#» — от двух, «#|-1» —
+    до минус одного, «!0» — всякое, кроме нуля."""
+    if cond.startswith('!'):
+        return abs(x - float(cond[1:])) > 1e-6
+    lo, bar, hi = cond.partition('|')
+    hi = hi if bar else lo
+    return (lo == '#' or x > float(lo) - 1e-6) and (hi == '#' or x < float(hi) + 1e-6)
+
+
+def phrase_for(cat, lang, key, nums, many=False):
+    """Фраза, которой игра пишет строку key на языке lang именно с этими числами, — у строк, где слова зависят от числа: «Имеет 1
+    ячейку для оберегов», но «Имеет 2 ячейки …» (слой when — фразы по порядку игры, каждая со своим условием: пишется первая,
+    что числа принимает). nums — числа свойств ключа, какими их пишет игра, со знаком (said_span): число, (от, до) — решает то,
+    что дальше от нуля, — или None: не знаем. many — словами для многих, но своего знака: у типа строки на месте числа «N», и он
+    один у ступеней «1» и «2». Слова строки от числа не зависят или ни одного числа нет — None."""
+    rows = (((((cat or {}).get('lang') or {}).get(lang) or {}).get('when')) or {}).get(key)
+    far = [max(x, key=abs) if isinstance(x, (list, tuple)) else x for x in nums or ()]
+    if not rows or all(x is None for x in far):
+        return None
+    if many:
+        far = [x if x is None else min(x, -2) if x < 0 else max(x, 2) for x in far]
+    return next((phrase for phrase, when in rows if all(x is None or accepts(c, x) for c, x in zip(when.split(), far))), None)
+
+
+def unsaid(cat, lang, key, nums, phrase):
+    """Числа nums строки key — какими их пишет игра, со знаком, None — не знаем, — где вместо None стоит число, при котором клиент
+    языка lang пишет именно фразу phrase: «… считаются подпитанными заряженной землёй» — (0, 0, 1), хотя чисел в ней нет. Слова
+    строки от чисел не зависят (нет слоя when) или такого числа нет — None."""
+    rows = (((((cat or {}).get('lang') or {}).get(lang) or {}).get('when')) or {}).get(key)
+    gaps = [n for n, x in enumerate(nums) if x is None]
+    if not rows or not gaps:
+        return None
+    said = ' '.join(phrase.split())             # перенос строки у копии и у каталога бывает разный
+    ends = [{0.0, 1.0, -1.0} | {float(x) for _p, when in rows for x in when.split()[n].strip('!').split('|') if x != '#'} for n in gaps]
+    for some in itertools.product(*(sorted(x, key=lambda v: (abs(v), -v)) for x in ends)):
+        full = [x if x is None else float(x) for x in nums]
+        for n, x in zip(gaps, some):
+            full[n] = x
+        if ' '.join((phrase_for(cat, lang, key, full) or '').split()) == said:
+            return full
+    return None
+
+
+def spelling(cat, lang, key, less=None, nums=None, many=False):
     """Написание строки свойства key на языке lang, с «#» вместо чисел: первое написание клиента, а less — написание
     уменьшения («#% уменьшение используемого количества зарядов флакона», слой less). less не назван — по направлению
     свойства: «меньше — лучше» программа называет уменьшением. У такого свойства уменьшение — первым то, что есть и в слое
     stats: по нему программа узнаёт строку; прибавка — первое написание не из уменьшений: у задержки проклятия по-русски
-    первым стоит «быстрее» — уменьшение. Написания нет — None."""
+    первым стоит «быстрее» — уменьшение. nums — числа строки, как их пишет игра: у строки, где слова зависят от числа, —
+    написание для них (phrase_for). Написания нет — None."""
     mine = all(way(cat, gid) < 0 for gid in key.split())
     if less is None:
         less = mine
@@ -156,25 +210,30 @@ def spelling(cat, lang, key, less=None):
         got = mine and [x for x in back if x in (got or ())] or back
     elif mine:
         got = [x for x in got or () if x not in back] or got
-    got = got[0] if isinstance(got, (list, tuple)) and got else got
+    if isinstance(got, (list, tuple)) and got:
+        said = phrase_for(cat, lang, key, nums, many) if nums else None
+        got = said if said in got else got[0]
     return got if isinstance(got, str) and got else None
 
 
-def worded(cat, lang, key, spans):
+def worded(cat, lang, key, spans, many=False):
     """Строка игры key с числами каталога из памяти — как её пишет клиент языка lang: (написание, [(от, до)]); нет
     написания — None. spans — [(код свойства, от, до)] по порядку строки. У «меньше — лучше» уменьшение — своим написанием и
-    без минуса («15–25% уменьшение …»), прибавка — обычным. Остальные строки — первым написанием, числа как есть."""
+    без минуса («15–25% уменьшение …»), прибавка — обычным. Остальные строки — первым написанием, числа как есть; а где слова
+    зависят от числа («1 дополнительный заряд», «2 дополнительных заряда») — написанием для них (phrase_for; many — для многих)."""
     pairs = [(lo, hi) for _gid, lo, hi in spans]
+    told = {x[0]: said_span(cat, *x) for x in spans}
+    told = [told.get(gid) for gid in key.split()]
     ways = [way(cat, gid) for gid in key.split()]
     if max(ways, default=1) < 0:
         nums = [x for pair in pairs for x in pair]
         if all(isinstance(x, (int, float)) and x >= 0 for x in nums) and (any(nums) or not nums):
-            text = spelling(cat, lang, key, less=True)
+            text = spelling(cat, lang, key, less=True, nums=told, many=many)
             if text:
                 return text, pairs
     if min(ways, default=1) < 0:
         pairs = [said_span(cat, *x) for x in spans]
-    text = spelling(cat, lang, key, less=False)
+    text = spelling(cat, lang, key, less=False, nums=told, many=many)
     return (text, pairs) if text else None
 
 
@@ -207,12 +266,23 @@ def log_pack(cat, lang):
     return _LOG_PACKS[key]
 
 
+# Пометка разработчиков игры «не переводить», «не используется», «в работе» на месте перевода: у немецкой метки «The Grand Arena» там
+# «[DNT-UNUSED] Gladiator Arena», в каталоге — уже без скобок. TODO здесь нет: «Todos los atributos» — обычное название
+RE_NOT_SAID = re.compile(r'(?<![A-Za-z])(?:DNT|UNUSED|WIP|PLACEHOLDER)(?![A-Za-z])')
+
+
+def is_name(en, loc):
+    """loc — название вещи en на языке игры, а не служебная запись на его месте. У вещи, служебной и по-английски, — какое есть."""
+    return not RE_NOT_SAID.search(loc) or bool(RE_NOT_SAID.search(en))
+
+
 _NAME_PACKS = {}
 
 
 def names_pack(cat, lang):
     """Названия из игры на языке lang по английскому названию (catalog/build.py, names-<язык>.json.gz):
-    {names: {English: местное}, nodes: {id узла дерева: местное}} или None. Файл читается один раз."""
+    {names: {English: местное}, nodes: {id узла дерева: местное}, marks: {English: слово карты мира}} или None. Файл читается один раз.
+    Служебной записи на месте перевода (is_name) в names и marks нет: вещь зовётся, как в остальных таблицах, а нет там имени — по-английски."""
     if not cat or lang not in (cat.get('namePacks') or ()):
         return None
     path = Path(cat['dir']) / ('names-%s.json.gz' % lang)
@@ -223,13 +293,15 @@ def names_pack(cat, lang):
             pack = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
         except (OSError, ValueError, EOFError):
             pack = None
+        for part in {'names', 'marks'} & set(pack) if isinstance(pack, dict) else ():
+            pack[part] = {en: loc for en, loc in pack[part].items() if is_name(en, loc)}
         if isinstance(pack, dict) and lang != 'en':
             # имена монет Просперо (суффиксы: coins.json, Mods.Name по языкам клиента) — тоже названия из игры по английскому;
             # имя, что таблицы игры уже знают (узел восхождения с тем же английским именем), остаётся своим
             names = pack.setdefault('names', {})
             for n in ((cat.get('coins') or {}).get('names') or {}).values():
                 en, loc = (n.get('en'), n.get(lang)) if isinstance(n, dict) else (None, None)
-                if isinstance(en, str) and isinstance(loc, str) and loc and loc != en:
+                if isinstance(en, str) and isinstance(loc, str) and loc and loc != en and is_name(en, loc):
                     names.setdefault(en, loc)
         _NAME_PACKS[key] = pack
     return _NAME_PACKS[key]
@@ -271,6 +343,11 @@ def log_msgs(cat):
         return json.loads((Path(cat['dir']) / 'log-msg.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
+
+
+def is_endgame(code):
+    """Зона после кампании — по коду: город карт («G_Endgame…») и карты («Map…»), кроме зон кампании с кодом карты (CAMPAIGN_MAPS)."""
+    return bool(re.match(r'^(G_Endgame|Map)', code or '', re.I)) and code not in CAMPAIGN_MAPS
 
 
 def own_level(cat):
@@ -1780,6 +1857,27 @@ def kept_gems(cat, lang, pack):
     return out
 
 
+def map_marks(cat, lang, pack):
+    """Слова карты мира на языке lang: ({(русское слово метки, English): её слово}, общие пары). Босса, зону и предмет с тем же английским
+    словом клиент переводит отдельно от метки: «Torn Map Piece» — «Обрывок карты» на карте и «Оборванный кусок карты» в сумке. По русской
+    половине пары слово метки и узнаётся (i18n.Names). Общая пара — та, которой по-русски зовётся ещё и камень, база, уникальный предмет
+    или узел дерева («Кровавое жертвоприношение (Blood Sacrifice)» — и умение): по одной строке их не различить, метка там — только
+    название, о котором известно, что оно из справочника (i18n.Thing, 'mark'). Метки, которую клиент оставил английской, а её зону или
+    босса перевёл, здесь нет: страница зовёт её их именем, и слово карты стоит рядом — «La Bête (The Beast)». pack — names_pack языка."""
+    here, ru = (pack or {}).get('marks') or {}, names_pack(cat, 'ru') or {}
+    if not here or lang == 'ru':
+        return {}, frozenset()
+    layer, words, said = ((cat or {}).get('lang') or {}).get('ru') or {}, ru.get('marks') or {}, ru.get('names') or {}
+    marks = {(words.get(en) or en, en): loc for en, loc in here.items()}
+    nodes = {x for x in (ru.get('nodes') or {}).values() if isinstance(x, str)}
+    items = {en for ens in (layer.get('uniques') or {}).values() for en in ([ens] if isinstance(ens, str) else ens)}
+    both = frozenset((word, en) for word, en in marks
+                     if word in nodes or en in items or any(en in (layer.get(part) or {}) for part in ('gems', 'bases')))
+    # чужим именем английскую метку не назвать: умение из общей пары и вещь, которая по-русски зовётся иначе, — не она
+    return {(word, en): loc for (word, en), loc in marks.items()
+            if loc != en or (word, en) in both or said.get(en, word).casefold() != word.casefold()}, both
+
+
 def skill_twins(cat, lang):
     """Умения, чьё английское слово занято другой вещью, а клиент на языке lang зовёт их иначе: {English: имя умения}. «Unleash» по-тайски:
     камень поддержки без перевода, умение посоха — «ปลดปล่อย»; «Requiem» — уникальный предмет и умение другого предмета («Requiem
@@ -1903,7 +2001,7 @@ def item_grants(cat, item, lines=None):
 
 def giver_names(cat, givers, others=()):
     """Из баз, которые дают умение (givers — английские названия), — те, что назвать игроку: какие можно получить. Таких нет и ничто
-    другое умения не даёт (others — уникальные предметы) — все."""
+    другое умения не даёт (others — уникальные предметы или восхождение) — все."""
     recs = fact_index(cat)['bases']
     return [n for n in givers if any(basepick.real(b) for b in basepick.falling(recs.get(n) or []))] or ([] if others else list(givers))
 
@@ -2059,10 +2157,14 @@ def forged_from(cat, names):
 
 
 def unique_base(cat, name):
-    """Запись первой базы уникального предмета name (английское название). Базу зовут так несколько записей — та из них, что сама
+    """База уникального предмета name (английское название): запись, которую называет сама игра (base), а не назвала (бижутерия,
+    самоцветы, прежний каталог) — запись первой из его баз. Базу зовут так несколько записей — та из них, что сама
     даёт его умение: «Длань Спящего» с умением «Спасение от хаоса» стоит не на том Shrine Sceptre, который падает; не видно — падающая.
     None — базы в каталоге нет."""
     u = ((cat or {}).get('uniques') or {}).get(name) or {}
+    own = ((cat or {}).get('bases') or {}).get(u.get('base'))
+    if own:
+        return own
     recs = [b for _i, b in basepick.rows(cat, (u.get('bases') or [None])[0])]
     recs.sort(key=basepick.rank)
     gems = fact_index(cat)['gems'] if len(recs) > 1 else {}
@@ -2398,11 +2500,12 @@ def with_facts(cat, raw):
             g['grantUniques'] = ugivers
         else:
             g.pop('grantUniques', None)
-        if givers or ugivers:
-            # те же базы и уникальные словами игры — для страницы: «даёт: Гремящий скипетр (Rattling Sceptre)»
-            say = giver_names(cat, givers, ugivers)
-            g['grantTitles'] = [base_title(cat, n) for n in sorted(say, key=lambda n: (base_level(idx, n), n))] + \
-                [unique_title(cat, n) for n in ugivers]
+        # те же базы и уникальные словами игры — для страницы: «даёт: Гремящий скипетр (Rattling Sceptre)». Умение восхождения даёт
+        # узел: базу, которой в игре не получить, рядом с ним не называют («Обескровливание» и «Жезл подношения (Offering Wand)»)
+        say = giver_names(cat, givers, ugivers or gem.get('ascendancy'))
+        titles = [base_title(cat, n) for n in sorted(say, key=lambda n: (base_level(idx, n), n))] + [unique_title(cat, n) for n in ugivers]
+        if titles:
+            g['grantTitles'] = titles
         else:
             g.pop('grantTitles', None)
         # Умение, камня которого в игре нет (уровень камня 0, не восхождение), а дают его базы предметов, есть у героя

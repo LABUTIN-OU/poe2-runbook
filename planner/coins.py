@@ -249,7 +249,7 @@ def lines(cat, fam, lang='ru'):
             nums.append(None if k is None else gamedata.said_span(
                 cat, sid, min(m['vals'][k][0] for m in f['mods']), max(m['vals'][k][1] for m in f['mods'])))
         told = [x for x in nums if x]
-        got = itemstats.game_phrase(cat, key, lang, bool(told) and all(hi < 0 for _lo, hi in told))
+        got = itemstats.game_phrase(cat, key, lang, bool(told) and all(hi < 0 for _lo, hi in told), nums)
         if not got:
             continue
         phrase, spots, less = got

@@ -12,7 +12,7 @@ import weapondmg
 
 ATTRS = 'local_attribute_requirements_+%'
 RAISE = {'armour': 'local_physical_damage_reduction_rating_+%', 'evasion': 'local_evasion_rating_+%',
-         'energy_shield': 'local_energy_shield_+%'}
+         'energy_shield': 'local_energy_shield_+%', 'ward': 'local_ward_+%'}
 SEP = '\n--------\n'
 
 

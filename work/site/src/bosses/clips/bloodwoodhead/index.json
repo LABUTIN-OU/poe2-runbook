@@ -6,8 +6,8 @@
   "gorian"
  ],
  "accepted": {
-  "date": "2026-12-23",
-  "game": "1.0.0.5"
+  "date": "2026-12-26",
+  "game": "1.0.1.2.2"
  },
  "frame": {
   "side": 480,
@@ -149,6 +149,31 @@
       2.065,
       2.23,
       2.395
+     ]
+    }
+   ]
+  },
+  "tail-slam": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "tail-emerge_attack_01-attack_01-submerge_01",
+     "len": 4.367,
+     "hits": [
+      0.836,
+      2.33
+     ]
+    }
+   ]
+  },
+  "tail-sweep": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "tail-emerge_01-attack_02-submerge_01",
+     "len": 3.533,
+     "hits": [
+      1.702
      ]
     }
    ]

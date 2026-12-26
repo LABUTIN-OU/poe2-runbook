@@ -142,6 +142,14 @@ def period_of(slot, goals, idx, line):
     return next((p for p in periods(slot, goals, idx) if p['from'] == line), None)
 
 
+def silent(slot, goals, idx, line):
+    """Молчит ли план о слоте в периоде с шага line (None — с начала забега): ни предмета, ни стата в нём он не ждёт.
+    Классы такого периода — всё, что игра пускает в место, а не желание автора. Слот, который записал сам автор (прежний
+    вид), не молчит: его периоды и есть его слова."""
+    return bool(slot.get('place')) and not any(
+        isinstance(g, dict) and g.get('slot') == slot.get('id') and _line(g, idx) == line for g in goals or ())
+
+
 def classes_of(slot):
     """Все классы предметов, какие слот носит за забег, без повторов: у записанных периодов — их классы,
     у слота старого вида — его собственный список."""

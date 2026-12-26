@@ -158,6 +158,34 @@ class BuildTest(unittest.TestCase):
         self.assertIn('Uncut_Skill_Gem', game['gemSocketsSource'])
         self.assertIn('GrantedSkillSocketNumbers', game['gemSocketsSource'])
 
+    def test_gem_spends(self):
+        """Камень тратит рунический барьер, когда у любого его умения цена в барьере (costs) или свойство, что её добавляет: доля
+        максимума, доля цены умения. Урон «в размере #% от цены в барьере» цены не добавляет."""
+        gem = lambda name, *skills: {'base_item': {'display_name': name}, 'gem_type': 'active', 'crafting_level': 1,        # noqa: E731
+                                     'grants_skills': list(skills)}
+        stat = lambda *ids: {'stat_sets': [{'static': {'stats': [{'id': i, 'type': 'constant', 'value': 20} for i in ids]}}]}        # noqa: E731
+        skills = {'Nova': {'costs': ['Mana']}, 'Fall': {'costs': ['Ward']}, 'Channel': {'costs': ['Mana', 'WardPerMinute']},
+                  'Share': stat('base_ward_cost_+_%_of_maximum_ward'), 'Part': stat('base_skill_ward_cost_as_%_of_life_and_mana_cost'),
+                  'Hurt': stat('added_physical_damage_%_ward_cost')}
+        gems = build.build_gems({'G/' + k: gem(k, *names) for k, names in {
+            'Nova': ['Nova'], 'Fall': ['Fall'], 'Second': ['Nova', 'Fall'], 'Channel': ['Channel'], 'Share': ['Share'], 'Part': ['Part'],
+            'Hurt': ['Hurt']}.items()}, skills=skills)
+        self.assertEqual({k: g.get('spends') for k, g in gems.items()}, {
+            'Nova': None, 'Fall': ['ward'], 'Second': ['ward'], 'Channel': ['ward'], 'Share': ['ward'], 'Part': ['ward'], 'Hurt': None})
+
+    def test_a_skill_of_an_ascendancy_node_is_marked_by_the_game_table(self):
+        """Отметку восхождения ставит таблица игры — узлы, которые дают умение (ascendancy_nodes), а не имя камня: «Exsanguinate» зовётся
+        SkillGemExsanguinate. Камень, который огранивают, ею не становится, дай его узел хоть сам; имя SkillGemAscendancy… —
+        по-прежнему отметка: выгрузка repoe-fork узлов не называет."""
+        gem = lambda name, level, **kw: dict({'base_item': {'display_name': name}, 'gem_type': 'active', 'crafting_level': level}, **kw)  # noqa: E731
+        gems = build.build_gems({
+            'Metadata/Items/Gems/SkillGemExsanguinate': gem('Exsanguinate', 0, ascendancy_nodes=['AscendancyWitch2Notable4']),
+            'Metadata/Items/Gem/SkillGemAscendancyMeteoricSlam': gem('Meteoric Slam', 0),
+            'Metadata/Items/Gems/SkillGemFrostBomb': gem('Frost Bomb', 1, ascendancy_nodes=['AscendancyWitch2Notable9']),
+            'Metadata/Items/Gems/SkillGemRattle': gem('Rattle', 0)})
+        self.assertEqual({k: g.get('ascendancy') for k, g in gems.items()}, {
+            'SkillGemExsanguinate': True, 'SkillGemAscendancyMeteoricSlam': True, 'SkillGemFrostBomb': None, 'SkillGemRattle': None})
+
     def test_gem_reserve(self):
         """Как камень занимает дух (reserve): метки умения, бесплатные приспешники и сколько их по умолчанию; умение дух
         занимает, а числа нет (джинн), — unknown; камень-заготовка призрака — тоже unknown (цену задаёт связанный монстр),
@@ -319,6 +347,23 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(build.add_card_uniques(uniques, langs, {'cards': cards}, bases, words), [])
         self.assertEqual(build.add_card_uniques({}, {}, None, {}, None), [])
 
+    def test_the_base_the_game_names(self):
+        """База, которую у уникального называет сама игра (base источника — путь записи), — главная: её название первое, base — запись
+        каталога; прочие базы источника стоят после неё. Не назвала — базы как были; базы нет в каталоге — замечание."""
+        bases = {'Armours/M1': {'name': 'Maji Platemail'}, 'Armours/E1': {'name': 'Explorer Armour'}, 'Armours/A1': {'name': 'Ascetic Garb'},
+                 'Armours/A2': {'name': 'Ascetic Garb'}}
+        uniques = {'Pragmatism': {'bases': ['Runemastered Explorer Armour', 'Maji Platemail', 'Explorer Armour'], 'base': 'Metadata/Items/Armours/M1'},
+                   'Sorrowshroud': {'bases': ['Ascetic Garb'], 'base': 'Metadata/Items/Armours/A2'},
+                   'New': {'bases': [], 'base': 'Metadata/Items/Armours/E1'}, 'Ring': {'bases': ['Iron Ring']},
+                   'Lost': {'bases': ['Explorer Armour'], 'base': 'Metadata/Items/Armours/Zz'}}
+        notes = build.add_game_bases(uniques, bases)
+        self.assertEqual(uniques, {
+            'Pragmatism': {'bases': ['Maji Platemail', 'Runemastered Explorer Armour', 'Explorer Armour'], 'base': 'Armours/M1'},
+            'Sorrowshroud': {'bases': ['Ascetic Garb'], 'base': 'Armours/A2'}, 'New': {'bases': ['Explorer Armour'], 'base': 'Armours/E1'},
+            'Ring': {'bases': ['Iron Ring']}, 'Lost': {'bases': ['Explorer Armour']}})
+        self.assertEqual(notes, ['«Lost»: игра называет базу Metadata/Items/Armours/Zz — в каталоге её нет',
+                                 '«Pragmatism»: по таблице игры база — «Maji Platemail», источник первой ставил «Runemastered Explorer Armour»'])
+
     def test_bases_nobody_names(self):
         """Базы уникальных, которых не назвал ни один источник сборки, — из ручной таблицы (catalog/extra/uniques.json): только
         в пустое место, только с источником (src) и только база каталога; что не взято — замечанием. Уникальный без базы, о
@@ -379,6 +424,75 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(build.add_unique_cells(uniques, dig), [])
         self.assertEqual((uniques['Bijouborne']['charmSlots']['top'], uniques['Pragmatism']['charmSlots']['global']), (5, [1, 3]))
         self.assertEqual(build.add_unique_cells({}, dig), ['Bijouborne', 'Pragmatism'])
+
+    def test_unique_hands(self):
+        """Уникальные, которые сами меняют правило рук: на карточке — строка, какой игра пишет свойство исключения на предмете
+        («Giant's Blood» — название ключевого узла), или строка его описания («You can wield …»). Сборщик записывает id
+        исключения уникальному (hands) тем же правилом поиска, что умения."""
+        import gzip
+        import unique_grants
+        gloves = {'name': 'Treefingers', 'art': 'Art/X/Tree', 'implicit': [],
+                  'lines': ['(30—60)% increased Armour', 'Ignore Strength Requirements of main hand Weapon', "Giant's Blood"]}
+        helm = {'name': 'Bringer', 'art': 'Art/X/Rain', 'implicit': [['Grants Skill: Raise Shield', 'Raise_Shield']],
+                'lines': ['You can wield Two-Handed Axes, Maces and Swords  in one hand', '+10 to maximum Mana']}
+        plain = {'name': 'Plain', 'art': 'Art/X/Plain', 'lines': ["Can't use Body Armour"]}
+        self.assertEqual(unique_grants.rules_of(gloves), ['Ignore Strength Requirements of main hand Weapon', "Giant's Blood"])
+        self.assertEqual(unique_grants.rules_of(helm), ['You can wield Two-Handed Axes, Maces and Swords in one hand'])
+        hands = {'exceptions': [{'id': 'giants-blood', 'stats': ['keystone_giants_blood', 'can_wield'],
+                                 'lines': ['You can wield Two-Handed Axes, Maces and Swords in one hand']},
+                                {'id': 'other', 'stats': ['keystone_other'], 'lines': ['You can equip a Focus while wielding a Staff']}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'poe2db.json'
+            src.write_text(json.dumps({'read': '2026-12-25', 'address': 'x', 'langs': {'en': [gloves, helm, plain]}}), encoding='utf-8')
+            dig = unique_grants.digest(src)
+            (Path(tmp) / 'dat').mkdir()
+            csd = ("description\r\n\t1 keystone_giants_blood\r\n\t1\r\n\t\t1|# \"[GiantsBlood|Giant's Blood]\"\r\n"
+                   'description\r\n\t1 keystone_other\r\n\t1\r\n\t\t1|# "Other"\r\n')
+            (Path(tmp) / 'dat' / 'stat_descriptions.csd.gz').write_bytes(gzip.compress(csd.encode('utf-16')))
+            uniques = {'Treefingers': {'class': 'Gloves', 'art': 'Art/X/Tree'}, 'The Bringer': {'class': 'Helmet', 'art': 'Art/X/Rain'},
+                       'Plain': {'class': 'Belt', 'art': 'Art/X/Plain'}}
+            self.assertEqual(build.add_unique_hands(uniques, dig, hands, tmp), [])
+            self.assertEqual({n: u.get('hands') for n, u in uniques.items()},
+                             {'Treefingers': ['giants-blood'], 'The Bringer': ['giants-blood'], 'Plain': None})
+            self.assertEqual(build.add_unique_hands({}, dig, hands, tmp), ['Bringer', 'Treefingers'])
+
+    def test_nodes_without_a_path(self):
+        """Откуда узлы дерева без пути: радиус самоцвета вокруг ключевого узла — число его свойства, кольца вокруг гнезда и круг узла
+        Восхождения — таблица радиусов игры. Источник, с которым данные игры не сошлись, в правила не идёт — он в замечаниях."""
+        import gzip
+        key, sock = build.LOOSE_AT
+        line = 'Non-Keystone Passive Skills in Very Large Radius of allocated Keystone Passive Skills can be allocated without being connected to your tree'
+        mods = {'Key': {'stats': [{'id': key, 'min': 1, 'max': 1}, {'id': build.RADIUS_STAT, 'min': 1000, 'max': 1000}]},
+                'Sock': {'stats': [{'id': sock, 'min': 1, 'max': 1}]}, 'Ring': {'stats': [{'id': build.RING_STAT, 'min': 1, 'max': 2}]}}
+        hand = {'src': 'проба', 'from': [{'unique': 'A', 'mod': 'Key'}, {'unique': 'B', 'mod': 'Sock', 'ring': 'Ring'}, {'stat': 'around_keystones'}]}
+        table = {'table': 'PassiveJewelRadii', 'rows': 3, 'columns': {'ID': ['VerySmall', 'Small', 'VeryLarge'], 'RingInnerRadius': [650, 800, 1650],
+                                                                      'RingOuterRadius': [950, 1100, 1950], 'Radius': [800, 1000, 1500]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            dat = Path(tmp) / 'dat'
+            dat.mkdir()
+
+            def say(text):
+                csd = 'description\r\n\t1 around_keystones\r\n\t1\r\n\t\t1|# "%s"\r\n' % text
+                (dat / 'passive_skill_stat_descriptions.csd.gz').write_bytes(gzip.compress(csd.encode('utf-16')))
+            say(line.replace('Keystone Passive', '[KeystonePassives|Keystone] Passive'))
+            (dat / 'PassiveJewelRadii.json.gz').write_bytes(gzip.compress(json.dumps(table).encode('utf-8')))
+            a, b, node = ({'unique': 'A', 'by': 'keystone', 'radius': 1000}, {'unique': 'B', 'by': 'socket', 'rings': [[1, 650, 950], [2, 800, 1100]]},
+                          {'lines': [line], 'by': 'taken', 'radius': 1500})
+            self.assertEqual(build.loose_rules(hand, mods, tmp), ({'src': 'проба', 'from': [a, b, node]}, []))
+            say(line.replace('Very Large', 'Gigantic'))                                   # такого размера в таблице игры нет
+            rules, notes = build.loose_rules(hand, dict(mods, Key={'stats': []}), tmp)
+            self.assertEqual((rules['from'], [re.search('без пути: (.+?) —', n).group(1) for n in notes]), ([b], ['A', 'around_keystones']))
+            (dat / 'PassiveJewelRadii.json.gz').unlink()
+            rules, notes = build.loose_rules(hand, mods, tmp)
+            self.assertEqual((rules['from'], len(notes)), ([a], 2))
+        self.assertEqual(build.loose_rules(None, mods, None), ({'from': []}, []))
+
+    def test_ring_lines(self):
+        """Строка каждого размера кольца — по номеру размера, как бы ни стояли варианты в описании игры; вариант без номера — не размер."""
+        said = lambda word: [(word % 2, ['2'], []), (word % 1, ['1'], []), (word % 0, ['#'], [])]        # noqa: E731
+        every = [(('other',), {'en': said('Other %d')}), ((build.RING_STAT,), {'en': said('Ring %d'), 'ru': said('Кольцо %d')})]
+        self.assertEqual(build.ring_lines(every), {'en': ['Ring 1', 'Ring 2'], 'ru': ['Кольцо 1', 'Кольцо 2']})
+        self.assertEqual(build.ring_lines(every[:1]), {})
 
     def test_gem_pictures(self):
         """У камня — его рисунок из данных игры и имя файла картинки: по ним картинки скачиваются все сразу."""
@@ -526,9 +640,13 @@ class BuildTest(unittest.TestCase):
             text(['min_cold', 'max_cold'], (['#', '#'], 'Adds {0} to {1} [Cold|Cold] Damage')),
             text(['speed'], (['#'], '{0}% increased Movement Speed'), (['#'], '{0}% reduced Movement Speed')),
         ])
-        prop = lambda **more: dict({'armour': None, 'energy_shield': None, 'evasion': None, 'block': None,
+        prop = lambda **more: dict({'armour': None, 'energy_shield': None, 'evasion': None, 'block': None, 'ward': None,
                                     'movement_speed': None}, **more)
         items = {
+            'Metadata/Items/Armours/Body/PlateVerisium': {
+                'name': 'Runeforged Full Plate', 'item_class': 'Body Armour', 'domain': 'item', 'release_state': 'released',
+                'tags': ['str_armour', 'runeforged', 'armour'], 'drop_level': 33, 'implicits': [],
+                'properties': prop(armour={'min': 135, 'max': 135}, ward={'min': 70, 'max': 70})},
             'Metadata/Items/Armours/Body/Plate': {
                 'name': 'Full Plate', 'item_class': 'Body Armour', 'domain': 'item', 'release_state': 'released',
                 'tags': ['str_armour', 'armour'], 'drop_level': 33, 'implicits': [],
@@ -541,6 +659,7 @@ class BuildTest(unittest.TestCase):
         }
         bases = build.build_bases(items)
         self.assertEqual((bases['Armours/Body/Plate']['props'], bases['Armours/Body/Plate']['speed']), ({'armour': 270}, -5))
+        self.assertEqual(bases['Armours/Body/PlateVerisium']['props'], {'armour': 135, 'ward': 70})    # рунический барьер базы
         self.assertNotIn('implicits', bases['Armours/Body/Plate'])
         self.assertEqual(bases['Amulets/Blood']['implicits'], ['AmuletLife', 'Gone'])
         self.assertNotIn('props', bases['Amulets/Blood'])
@@ -1497,6 +1616,44 @@ class ZeroStatsTest(unittest.TestCase):
                          {'local_physical_damage_+%', 'local_accuracy_rating', 'base_number_of_crossbow_bolts'})
 
 
+class UniqueLinesTest(unittest.TestCase):
+    """Какие строки уникальных предметов держит слой языка: все строки свойств этой игры, а свойств первой части и помеченных самой
+    игрой «UNUSED» — нет. До 25.12.2026 сотни таких строк («Не восстанавливает ману») каталог не знал, и на странице другого
+    языка они оставались словами клиента."""
+    ONE = [('default', 0)]
+    MODS = {
+        'UniqueNoManaRecovery1': mod('', 1, [('flask_no_mana', 1, 1)], ONE, gen='unique', domain='flask'),
+        'HandWrapsUniqueWard1': mod('', 1, [('ward_on_kill', 1, 3), ('hidden_value', 1, 1)], ONE, gen='unique'),
+        'UniqueNoDamage1': mod('', 1, [('local_weapon_no_physical_damage', 1, 1)], ONE, gen='unique'),
+        'UniqueFlashy1UNUSED': mod('', 1, [('flashy', 1, 1)], ONE, gen='unique'),
+        'FlashyUnique__1': mod('', 1, [('old_line', 1, 1)], ONE, gen='unique'),
+        'JewelRingRadiusValuesUnique__1': mod('', 1, [('ring_radius', 1, 5)], ONE, gen='unique', domain='misc'),
+        'UniqueMonster1': mod('', 1, [('monster_line', 1, 1)], ONE, gen='unique', domain='monster'),
+        'UniqueLookalike1': mod('Unique', 1, [('affix_line', 1, 1)], ONE)}
+    TEXTS = {'flask_no_mana': ['No Mana Recovery'], 'ward_on_kill': ['#% of Ward on kill'], 'flashy': ['Flashy'], 'old_line': ['Old'],
+             'local_physical_damage_+% local_weapon_no_physical_damage': ['No Physical Damage'], 'ring_radius': ['Only in Small Ring'],
+             'monster_line': ['Monster'], 'affix_line': ['Affix']}
+
+    def test_only_the_lines_of_this_game(self):
+        self.assertEqual(sorted(x for stats in build.unique_props(self.MODS) for x in stats),
+                         ['flask_no_mana', 'hidden_value', 'local_weapon_no_physical_damage', 'ring_radius', 'ward_on_kill'])
+        # стат без текста игра не пишет; стат, который игра описывает вместе с другим, — ключ всего описания, а не второй с теми же словами
+        self.assertEqual(build.unique_prop_keys(self.MODS, self.TEXTS),
+                         {'flask_no_mana', 'ward_on_kill', 'local_physical_damage_+% local_weapon_no_physical_damage', 'ring_radius'})
+
+    def test_a_hidden_number_does_not_hide_the_line(self):
+        """Собственное свойство базы, у которого один стат игра не показывает (доля урона, что идёт молнией; требование уровня), своих
+        строк не теряет; у свойства без статов их нет, у скрытого целиком — тоже."""
+        items = {'Metadata/Items/Talismans/T%d' % n: {'name': 'T%d' % n, 'item_class': 'Talisman', 'domain': 'item', 'release_state': 'released',
+                                                       'tags': ['talisman'], 'drop_level': 1, 'implicits': [mid], 'properties': {}}
+                 for n, mid in enumerate(('Shock', 'Dark', 'Parry'))}
+        mods = {'Shock': mod('', 1, [('hidden_lightning', 30, 30), ('ward_on_kill', 20, 30)], [], gen='unique'),
+                'Dark': mod('', 1, [('hidden_lightning', 30, 30)], [], gen='unique'), 'Parry': mod('', 1, [], [], gen='unique')}
+        got = build.build_implicits(items, mods, self.TEXTS)
+        self.assertEqual({k: x['lines'] for k, x in got.items()}, {'Shock': ['ward_on_kill'], 'Dark': None, 'Parry': []})
+        self.assertEqual(got['Shock']['vals'], [[30, 30], [20, 30]])
+
+
 class AnointNodesTest(unittest.TestCase):
     """Какие узлы даёт зачарование амулета, говорит сама игра — таблица итогов её рецептов."""
 
@@ -1663,10 +1820,26 @@ class GameTablesTest(unittest.TestCase):
             with_marks = build.build_names(d)
             (Path(d) / 'dat' / 'MapPins.json.gz').unlink()
             without = build.build_names(d)
-        self.assertEqual(without, {'fr': {'names': {'Abyss': 'Les Abysses'}, 'nodes': {}}})
+        self.assertEqual(without, {'fr': {'names': {'Abyss': 'Les Abysses'}, 'nodes': {}, 'marks': {}}})
+        # слова самой карты — своим списком: метку справочника маршрута зовут по нему, и та, что на карте осталась английской, — в нём
         self.assertEqual(with_marks, {'fr': {'names': {'Abyss': 'Les Abysses', 'Clearfell': 'Bois défriché',
-                                                       'Dread Crab': 'Crabe de la Terreur'}, 'nodes': {}}})
+                                                       'Dread Crab': 'Crabe de la Terreur'}, 'nodes': {},
+                                             'marks': {'Abyss': 'Abysse', 'Chained Beast': 'Chained Beast', 'Clearfell': 'Bois défriché',
+                                                       'Dread Crab': 'Crabe de la Terreur'}}})
         self.assertEqual(list(with_marks['fr']['names']), sorted(with_marks['fr']['names']))      # порядок — по алфавиту, как прежде
+
+    def test_words_of_the_map(self):
+        """Слово метки, когда меток с одним английским словом несколько: самое частое, а поровну — переведённое. Механика, которой на
+        карте нет (MARK_ROWS), — словом словаря игры; метка с тем же словом была бы главнее."""
+        col = lambda *rows: {'columns': {'Id': [r[0] for r in rows], 'Name': {'en': [r[1] for r in rows], 'fr': [r[2] for r in rows]}}}  # noqa: E731
+        pins = col(('a', 'Vaal Beacon', 'Phare vaal'), ('b', 'Vaal Beacon', 'Phare'), ('c', 'Vaal Beacon', 'Phare vaal'),
+                   ('d', 'The Undercroft', 'The Undercroft'), ('e', 'The Undercroft', 'La Crypte'), ('f', '[DNT] x', 'y'), ('g', 'Empty', ''))
+        terms = {'columns': {'Id': ['Shrine', 'Power'], 'Term': {'en': ['Shrine', 'Power'], 'fr': ['[Shrine|Autel]', 'Puissance']}}}
+        self.assertEqual(build.mark_words({'MapPins': pins, 'KeywordPopups': terms}, 'fr'),
+                         {'Shrine': 'Autel', 'The Undercroft': 'La Crypte', 'Vaal Beacon': 'Phare vaal'})
+        own = col(('a', 'Shrine', 'Sanctuaire'))
+        self.assertEqual(build.mark_words({'MapPins': own, 'KeywordPopups': terms}, 'fr'), {'Shrine': 'Sanctuaire'})
+        self.assertEqual((build.mark_words({'MapPins': own}, 'de'), build.mark_words({}, 'fr')), ({}, {}))
 
     def test_names_of_mechanics_by_row(self):
         """Механики и Восхождение — строки таблиц по Id (NAME_ROWS): остального из этих таблиц («Power», второй сундук с тем же
@@ -2152,6 +2325,43 @@ def described(*blocks):
     return every
 
 
+class MarkupTest(unittest.TestCase):
+    """Разметка игры в описаниях свойств: «[Ключ|слово]» игрок видит словом. В самом переводе игры она местами сломана, и до
+    25.12.2026 обрывок ключа доходил до игрока: по-турецки свойство оружия называлось «[CullingStrike|İnfaz Darbesi»."""
+
+    # как написано в файле игры → что видит игрок
+    TORN = [
+        ('[CullingStrike|İnfaz Darbesi', 'İnfaz Darbesi'),                                      # нет закрывающей скобки
+        ('ㅤ+{0}% de dano de {Fire|fogo] [Spell|mágico]', 'ㅤ+{0}% de dano de fogo mágico'),      # не та скобка
+        ('birlikte [Presence|yanındaki[ [Allies|müttefikleri] de etkiler', 'birlikte yanındaki müttefikleri de etkiler'),
+        ("zur Stufe der Fertigkeit [TemporalChains|Temporal Chains|'Fesseln der Zeit']", "zur Stufe der Fertigkeit 'Fesseln der Zeit'"),
+        ('방패를 올린 동안 [Hit|명중]을 [Block]막아낼] 시', '방패를 올린 동안 명중을 막아낼 시'),                   # слово за скобкой ключа
+        ('ao se [Shapeshift]|transformar] para', 'ao se transformar para'),
+        ('Ваши [Critical|Критические] удары] имеют эффект', 'Ваши Критические удары имеют эффект'),       # лишняя скобка
+        ('Каждая единица свирепости[Rage|] также', 'Каждая единица свирепости также'),                    # слово до разметки
+        ('ค่าต้านทาน] Cold|น้ำแข็ง [Total|สุทธิ] {0}%', 'ค่าต้านทาน น้ำแข็ง สุทธิ {0}%'),                               # ключ без скобок
+        ('[Hit|Hits|ปะทะ]', 'ปะทะ')]
+    WHOLE = [
+        ('{0:+d}% to [Resistances|Fire Resistance]', '{0:+d}% to Fire Resistance'), ('Adds {0} to {1} [Fire] Damage', 'Adds {0} to {1} Fire Damage'),
+        ('[Critical|Critical Hit] and [Critical|Critical]', 'Critical Hit and Critical'), ('{0}% — {1:+d} без разметки', '{0}% — {1:+d} без разметки'),
+        ('', ''), (None, '')]
+
+    def test_a_player_sees_only_the_word(self):
+        for raw, want in self.TORN + self.WHOLE:
+            with self.subTest(raw=raw):
+                self.assertEqual(build.unmark(raw), want)
+                self.assertEqual(build.unmark(want), want)           # второй раз снимать нечего
+
+    def test_the_descriptions_and_the_other_source_are_read_by_one_rule(self):
+        """И описания игры, и таблица Exiled Exchange 2 (у неё те же обрывки) дают чистую фразу; «-#}» — число, от места которого
+        осталась скобка."""
+        every = described(('local_culling_strike', {'en': ['# "[CullingStrike|Culling Strike]"'], 'tr': ['# "[CullingStrike|İnfaz Darbesi"']}))
+        self.assertEqual({lang: rows[0][0] for lang, rows in every[0][1].items()}, {'en': 'Culling Strike', 'tr': 'İnfaz Darbesi'})
+        self.assertEqual([build.shape(x) for x in ('Каждая единица свирепостиRage| также дарует #% увеличение', '-#} к порогу оглушения',
+                                                   '+#% к [Resistances|сопротивлению огню]')],
+                         ['Каждая единица свирепости также дарует #% увеличение', '-# к порогу оглушения', '#% к сопротивлению огню'])
+
+
 class GamePhrasesTest(unittest.TestCase):
     """Написания строк свойств — фразами игры (settle_phrases): # — только место числа свойства, число самого текста — текстом,
     знак — по описанию игры и числам свойств. Прежде # стоял на любом числе, а фраза, общая у увеличения и уменьшения, значила
@@ -2188,6 +2398,163 @@ class GamePhrasesTest(unittest.TestCase):
         # число свойства стоит в своём # — мест писать незачем; второй раз менять нечего
         self.assertFalse([x for x in layers.values() if 'places' in x or x.get('less')])
         self.assertEqual(self.settled(every, layers), (layers, {'en': 0, 'ru': 0, 'de': 0}))
+
+    def test_words_that_depend_on_the_number(self):
+        """«Имеет 1 ячейку», но «Имеет 2 ячейки»: слой помнит, какую фразу каким числам пишет игра, — условиями её файла, числами
+        строки (секунды, а не миллисекунды). До 25.12.2026 он держал обе и не знал, какая чья."""
+        every = described(
+            ('charm_slots', {'en': ['1 "Has {0} [Charm] Slot"', '2|# "Has {0} [Charm] Slots"'],
+                             'ru': ['1 "Имеет {0} ячейку"', '2|# "Имеет {0} ячейки"']}),
+            ('rage_ms', {'en': ['1000 "Rage lasts {0} second\\nlonger" milliseconds_to_seconds 1', '1|# "Rage lasts {0} seconds\\nlonger" milliseconds_to_seconds 1',
+                                '#|-1 "Rage lasts {0} seconds\\nshorter" milliseconds_to_seconds 1 negate 1']}),
+            ('spirit_%', {'en': ['# gem_quality "{0}% increased Efficiency"', '1|# "{0}% increased Efficiency of Skills"',
+                                 '#|-1 "{0}% reduced Efficiency of Skills" negate 1']}),
+            ('speed_%', {'en': ['1|# "{0}% increased Speed"', '#|-1 "{0}% reduced Speed" negate 1']}))
+        texts = {'charm_slots': ['Has # Charm Slot', 'Has # Charm Slots'], 'speed_%': ['#% increased Speed', '#% reduced Speed'],
+                 'rage_ms': ['Rage lasts # second\nlonger', 'Rage lasts # seconds\nlonger', 'Rage lasts # seconds\nshorter'],
+                 'spirit_%': ['#% increased Efficiency', '#% increased Efficiency of Skills', '#% reduced Efficiency of Skills']}
+        layers, _changed = self.settled(every, {
+            'en': {'stats': dict(texts), 'less': {'rage_ms': ['Rage lasts # seconds\nshorter'], 'speed_%': ['#% reduced Speed'],
+                                                  'spirit_%': ['#% reduced Efficiency of Skills']}},
+            'ru': {'stats': {'charm_slots': ['строка торговли', 'Имеет # ячейку', 'Имеет # ячейки']}, 'less': {}}})
+        self.assertEqual(layers['en']['when'], {
+            'charm_slots': [['Has # Charm Slot', '1'], ['Has # Charm Slots', '2|#']],
+            'rage_ms': [['Rage lasts # second\nlonger', '1'], ['Rage lasts # seconds\nlonger', '0.001|#'],
+                        ['Rage lasts # seconds\nshorter', '#|-0.001']],
+            # строка качества камня умения — не о предмете: фраза остаётся узнаваемой, но не пишется
+            'spirit_%': [['#% increased Efficiency of Skills', '1|#'], ['#% reduced Efficiency of Skills', '#|-1']]})
+        self.assertEqual(layers['ru']['when'], {'charm_slots': [['Имеет # ячейку', '1'], ['Имеет # ячейки', '2|#']]})
+        # без числа строку зовут общими словами; написание, которого у игры нет, — на своём месте
+        self.assertEqual({k: v[0] for k, v in layers['en']['stats'].items()}, {
+            'charm_slots': 'Has # Charm Slots', 'rage_ms': 'Rage lasts # seconds\nlonger', 'speed_%': '#% increased Speed',
+            'spirit_%': '#% increased Efficiency of Skills'})
+        self.assertEqual({k: sorted(v) for k, v in layers['en']['stats'].items()}, {k: sorted(v) for k, v in texts.items()})
+        self.assertEqual(layers['ru']['stats']['charm_slots'][0], 'строка торговли')
+        # два описания у одного ключа: какими словами пишет клиент, по файлу не сказать
+        twice = every + described(('charm_slots', {'en': ['# "Holds {0} Charms"']}))
+        self.assertNotIn('charm_slots', self.settled(twice, {'en': {'stats': dict(texts), 'less': {}}})[0]['en']['when'])
+
+    def test_a_decrease_is_not_the_general_phrase(self):
+        """Без числа строку зовут словами прибавки. В португальском файле у «Spirit Reservation Efficiency of Skills» обе фразы предмета — убыль:
+        первой остаётся прежняя, а не «-#% de eficiência …». У числа проклятий прибавка есть — она и встаёт вперёд убыли."""
+        said = {'spirit_%': ['Eficiência aumentada em #%', '-#% de eficiência das habilidades', 'Eficiência das habilidades reduzida em #%'],
+                'curses_+': ['# maldição a menos', '# maldição adicional', '# maldições adicionais']}
+        every = described(
+            ('spirit_%', {'en': ['# "{0}% increased Efficiency"'], 'pt': [
+                '# gem_quality "Eficiência aumentada em {0}%"', '#|-1 "-{0}% de eficiência das habilidades" negate 1',
+                '#|-1 "Eficiência das habilidades reduzida em {0}%" negate 1']}),
+            ('curses_+', {'en': ['# "{0} additional Curses"'], 'pt': [
+                '-1 "{0} maldição a menos" negate 1', '1 "{0} maldição adicional"', '2|# "{0} maldições adicionais"']}))
+        layers, _changed = self.settled(every, {'en': {'stats': {'spirit_%': ['#% increased Efficiency'], 'curses_+': ['# additional Curses']}},
+                                                'pt': {'stats': said, 'less': {'spirit_%': said['spirit_%'][1:], 'curses_+': said['curses_+'][:1]}}})
+        self.assertEqual({k: v[0] for k, v in layers['pt']['stats'].items()},
+                         {'spirit_%': 'Eficiência aumentada em #%', 'curses_+': '# maldições adicionais'})
+        self.assertEqual({k: sorted(v) for k, v in layers['pt']['stats'].items()}, {k: sorted(v) for k, v in said.items()})
+        # слова от числа не зависят, а первой в файле языка стоит убыль: прибавка впереди, если число ею бывает и по-английски строку зовут ею
+        every = described(('curses_+', {'en': ['1|# "{0} additional Curses"', '#|-1 "{0} fewer Curses" negate 1'],
+                                        'ko': ['#|-1 "저주 {0}개 감소" negate 1', '1|# "추가 저주 {0}개"']}))
+        more, less, more_ko, less_ko = '# additional Curses', '# fewer Curses', '추가 저주 #개', '저주 #개 감소'
+        for mine, ways, korean in (([more, less], {1}, more_ko), ([more, less], {1, -1}, more_ko), ([less, more], {1, -1}, less_ko),
+                                   ([more, less], {-1}, less_ko), ([more, less], set(), less_ko)):
+            start = {'en': {'stats': {'curses_+': mine}, 'less': {'curses_+': [less]}},
+                     'ko': {'stats': {'curses_+': [less_ko, more_ko]}, 'less': {'curses_+': [less_ko]}}}
+            layers, _changed = self.settled(every, start, {'curses_+': ways})
+            self.assertEqual([layers[x]['stats']['curses_+'][0] for x in ('en', 'ko')], [mine[0], korean], ways)
+
+    def test_a_half_translated_line(self):
+        """Турецкий перевод игры неполный: у «Has # Sockets» своя фраза есть только для одного гнезда, у шанса сокрушить — только в строке
+        качества камня. На странице — она при любом числе, а английскую, которую пишет клиент, программа по-прежнему узнаёт."""
+        every = described(
+            ('sockets', {'en': ['1 "Has {0} [Socket]"', '2|# "Has {0} [Socket|Sockets]"'], 'tr': ['1 "{0} yuvası vardır"', '2|# "Has {0} sockets."']}),
+            ('crush_%', {'en': ['# gem_quality "{0}% chance to Crush"', '1|99 "{0}% chance to Crush"', '100|# "Always Crush"'],
+                         'tr': ['# gem_quality "Ezme şansı %{0}"', '1|99 "{0}% chance to Crush."', '100|# "Always Crush."']}),
+            ('speed_%', {'en': ['1|# "{0}% increased Speed"', '#|-1 "{0}% reduced Speed" negate 1'],
+                         'tr': ['1|# "%{0} artmış hız"', '#|-1 "{0}% reduced Speed." negate 1']}))
+        layers, _changed = self.settled(every, {
+            'en': {'stats': {'sockets': ['Has # Socket', 'Has # Sockets'], 'crush_%': ['#% chance to Crush', 'Always Crush'],
+                             'speed_%': ['#% increased Speed', '#% reduced Speed']}, 'less': {'speed_%': ['#% reduced Speed']}},
+            'tr': {'stats': {'sockets': ['Has # sockets.', '# yuvası vardır'], 'speed_%': ['%# artmış hız', '#% reduced Speed.'],
+                             'crush_%': ['#% chance to Crush.', 'Ezme şansı %#', 'Always Crush.']}, 'less': {'speed_%': ['#% reduced Speed.']}}})
+        self.assertEqual(layers['tr']['stats'], {'sockets': ['# yuvası vardır', 'Has # sockets.'], 'speed_%': ['%# artmış hız', '#% reduced Speed.'],
+                                                 'crush_%': ['Ezme şansı %#', 'Always Crush.', '#% chance to Crush.']})
+        self.assertNotIn('when', layers['tr'])
+        self.assertEqual(layers['tr']['less'], {'speed_%': ['#% reduced Speed.']})      # убыли по-турецки нет — слова игры
+        self.assertIn('sockets', layers['en']['when'])
+
+    def test_a_name_is_not_a_number(self):
+        """«Legacy of {0}» — имя по номеру: числа у строки нет, на его месте «…», а имена, что перечисляет сайт торговли, — после."""
+        text = '''description
+\t1 local_unique_mages_legacy_1
+\t1
+\t\t# "Legacy of {0}" mages_legacy_index 1
+\tlang "Russian"
+\t1
+\t\t# "Наследие - {0}" mages_legacy_index 1
+description
+\t2 skill_level_+_level skill_level_+_skill
+\t1
+\t\t# # "{0:+d} to Level of all {1} Skills" specific_skill 2
+description
+\t1 keystone_hash
+\t1
+\t\t# "Passives in Radius of {} can be Allocated\\nwithout being connected to your tree" passive_hash 1
+'''
+        every, one = [], 'local_unique_mages_legacy_1'
+        build.parse_csd(text, every=every)
+        self.assertEqual(build.csd_phrases((one,), every[0][1]['ru']), [('Наследие - ' + build.CSD_NAME, [None], None, '#')])
+        two = ('skill_level_+_level', 'skill_level_+_skill')
+        self.assertEqual([x[:2] for x in build.csd_phrases(two, every[1][1]['en'])], [('# to Level of all %s Skills' % build.CSD_NAME, [0, None])])
+        tree = 'Passives in Radius of # can be Allocated\\nwithout being connected to your tree'
+        layers = {'en': {'stats': {one: ['Legacy of Gold', 'Legacy of Ruby', 'Legacy of #'], 'keystone_hash': [tree.replace('#', 'Oasis'), tree]}},
+                  'ru': {'stats': {one: ['Наследие - Сера', 'Наследие - Рубин', 'Наследие - #']}}}
+        layers['en']['stats'][' '.join(two)] = ['# to Level of all # Skills']
+        build.settle_phrases(layers, every, {})
+        self.assertEqual(layers['ru']['stats'][one], ['Наследие - …', 'Наследие - Сера', 'Наследие - Рубин'])
+        self.assertEqual([x.replace('\\n', '\n') for x in layers['en']['stats']['keystone_hash']],
+                         [x.replace('\\n', '\n') for x in (tree.replace('#', '…'), tree.replace('#', 'Oasis'))])
+        self.assertEqual(layers['en']['stats'][' '.join(two)], ['# to Level of all … Skills'])
+        self.assertFalse([x for lang in layers.values() for x in ('places', 'when') if lang.get(x)])
+
+    def test_every_handler_of_the_game_is_known(self):
+        """Обработчик описаний игры пишет на месте {n} число (dat_items.HANDLERS) или имя (CSD_NAMES): незнакомый — новая версия игры, и какой
+        он, решают по её файлу. Одно умение игрока (прострел) — исключение: на предметах его строки нет."""
+        import gzip
+        now = REAL / 'current.txt'
+        file = REAL / (now.read_text(encoding='utf-8').strip() if now.is_file() else '-') / 'dat' / 'stat_descriptions.csd.gz'
+        if not file.is_file():
+            self.skipTest('нет описаний игры')
+        every, seen = [], set()
+        build.parse_csd(gzip.decompress(file.read_bytes()).decode('utf-16'), every=every)
+        for _codes, by in every:
+            for _text, _conds, words in by.get('en') or ():
+                for hands in build.csd_hands(words).values():
+                    seen.update(hands)
+        known = set(build.item_tools().HANDLERS) | set(build.CSD_NAMES) | {'divide_by_twenty_then_double_0dp'}
+        self.assertEqual(seen - known, set())
+        self.assertFalse(set(build.item_tools().HANDLERS) & set(build.CSD_NAMES))
+
+    def test_words_chosen_by_a_number_the_line_does_not_say(self):
+        """«Умения ветра … подпитанными замёрзшей землёй» и «… заряженной землёй» — одна строка двух статов, и чисел в ней нет ни у той,
+        ни у другой фразы; у «от огня» число сказано словом, а «физического» о нём молчит. Какая когда — условия игры в слое when;
+        порядок написаний прежний. Где фразы различает знак или само число, писать нечего."""
+        every = described(
+            ('cold_ground shock_ground', {'en': ['!0 0 "Boosted by Chilled Ground"', '0 !0 "Boosted by Shocked Ground"'],
+                                          'ru': ['!0 0 "Замёрзшей землёй"', '0 !0 "Заряженной землёй"']}),
+            ('base_min base_max is_fire', {'en': ['# # 0 "Has {0} to {1} Physical damage"', '# # 1 "Has {0} to {1} Fire damage"']}),
+            ('speed_% hidden', {'en': ['1|# # "{0}% increased Speed"', '#|-1 # "{0}% reduced Speed" negate 1']}),
+            ('full_%', {'en': ['1|99 "{0}% chance to Stun"', '100|# "Always Stun"']}))
+        texts = {'cold_ground shock_ground': ['Boosted by Shocked Ground', 'Boosted by Chilled Ground'],
+                 'base_min base_max is_fire': ['Has # to # Fire damage', 'Has # to # Physical damage'],
+                 'speed_% hidden': ['#% increased Speed', '#% reduced Speed'], 'full_%': ['#% chance to Stun', 'Always Stun']}
+        layers, _changed = self.settled(every, {
+            'en': {'stats': dict(texts), 'less': {'speed_% hidden': ['#% reduced Speed']}},
+            'ru': {'stats': {'cold_ground shock_ground': ['Заряженной землёй', 'Замёрзшей землёй']}, 'less': {}}})
+        self.assertEqual(layers['en']['when'], {
+            'cold_ground shock_ground': [['Boosted by Chilled Ground', '!0 0'], ['Boosted by Shocked Ground', '0 !0']],
+            'base_min base_max is_fire': [['Has # to # Physical damage', '# # 0'], ['Has # to # Fire damage', '# # 1']]})
+        self.assertEqual(layers['ru']['when'], {
+            'cold_ground shock_ground': [['Замёрзшей землёй', '!0 0'], ['Заряженной землёй', '0 !0']]})
+        self.assertEqual(layers['en']['stats'], texts)
 
     def test_one_kind_of_a_line_break(self):
         """Перенос в фразе — настоящий: два знака «\\n» из описания игры видел бы игрок. Фразы, что отличались им одним, — одна."""
@@ -2744,6 +3111,65 @@ class BaseNamesRealTest(unittest.TestCase):
 
 @unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
                      'нужны catalog/sources (с dat/)')
+class UniqueLinesRealTest(unittest.TestCase):
+    """Строки уникальных предметов нынешней игры — на настоящем каталоге."""
+
+    @classmethod
+    def setUpClass(cls):
+        import gzip
+        cls.cat, src = real_catalogue(), build.current(REAL)
+        cls.mods = json.loads((src / 'mods.json').read_text(encoding='utf-8'))
+        cls.descs = build.parse_csd(gzip.decompress((src / 'dat' / 'stat_descriptions.csd.gz').read_bytes()).decode('utf-16'))
+
+    def test_every_line_of_their_properties_is_known(self):
+        """Каждый стат свойства уникального предмета, о котором игра что-то пишет, есть в строках каталога на каждом языке клиента."""
+        told = {s for ids, by in self.descs if by.get('en') for s in ids}
+        want = {s for stats in build.unique_props(self.mods) for s in stats if s in told}
+        self.assertGreater(len(want), 1200)
+        for lang, pack in self.cat['lang'].items():
+            have = {s for key in pack['stats'] for s in key.split()}
+            self.assertEqual(sorted(want - have)[:5], [], lang)
+
+    def test_the_lines_of_the_unique_items_themselves(self):
+        """Список уникальных раздела сайта (вики и poe2db, не наши правила отбора): строка вещи, какую игра пишет в описаниях свойств,
+        в каталоге есть — на каждом из десяти языков. Не нашлась — свойство пришло из первой части под прежним именем: его запись
+        ставят в OLD_UNIQUE_MODS."""
+        import itemstats
+        path = REAL.parent.parent / 'work' / 'site' / 'src' / 'uniques' / ('data-%s.json' % build.current(REAL).name)
+        if not path.is_file():
+            self.skipTest('нет данных раздела сайта этой версии')
+        bare = lambda text: itemstats.search_form(re.sub(r'\(([-+]?[\d.,]+)[—–-]([-+]?[\d.,]+)\)', r'\1', text).replace('+', ''))      # noqa: E731
+        said = {}
+        for ids, by in self.descs:
+            for lang, temps in by.items():
+                said.setdefault(lang, {}).update((bare(build.placeholders_to_shape(t)), ' '.join(ids)) for t in temps)
+        seen, bad = 0, {}
+        for lang in ('en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th', 'tr'):
+            # свойство из двух сообщений («Чары выпускают … ⏎ Чары выпускают снаряды кольцом») список сайта держит двумя строками
+            have = {bare(x) for shapes in self.cat['lang'][lang]['stats'].values() for sh in shapes for x in (sh, *sh.split('\n'))}
+            for u in json.loads(path.read_text(encoding='utf-8'))['uniques']:
+                for text in u['lines'].get(lang) or ():
+                    form = bare(text)
+                    if form in said[lang] and u['cls'] != 'Relic':      # строки реликвий — в другом файле описаний игры
+                        seen += 1
+                        if form not in have:
+                            bad.setdefault((lang, form), (said[lang][form], u['en']))
+        self.assertEqual({k: v for k, v in bad.items() if not v[0].startswith('dummy_display')}, {})     # «Дарует умение: …» читают иначе
+        self.assertGreater(seen, 18000)
+
+
+    def test_a_number_written_twice(self):
+        """Во фразе строки # больше, чем у строки статов, лишь тогда, когда игра пишет одно число дважды («#% увеличение брони ⏎ #%
+        увеличение уклонения»), и стат у такой строки один: на этом стоит itemstats.write_line."""
+        want, got = {ids[0] for ids, by in self.descs if len(ids) == 1 and any(x.count('{0') > 1 for x in by.get('en') or ())}, set()
+        for lang, pack in self.cat['lang'].items():
+            got |= {key for key, shapes in pack['stats'].items() for x in shapes if x.count('#') > len(key.split())}
+        self.assertGreater(len(got), 3)
+        self.assertEqual(got - want, set())
+
+
+@unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
+                     'нужны catalog/sources (с dat/)')
 class UniqueBasesRealTest(unittest.TestCase):
     def test_every_unique_has_a_base(self):
         """База есть у каждого уникального предмета, кроме тех, о ком таблица catalog/extra/uniques.json говорит, что её не
@@ -2755,6 +3181,19 @@ class UniqueBasesRealTest(unittest.TestCase):
         self.assertEqual(sorted(n for n, u in uniques.items() if not u.get('bases')), sorted(hand['none']))
         self.assertEqual({n: uniques[n]['bases'] for n in hand['bases']}, {n: [row['base']] for n, row in hand['bases'].items()})
         self.assertEqual({n: u['bases'] for n, u in uniques.items() if set(u.get('bases') or ()) - known}, {})
+
+    def test_the_base_is_the_one_the_game_names(self):
+        """Уникальный стоит на той базе, которую называет таблица самой игры: её название первое, base — её запись. Кованой первая база не
+        бывает: на ней вещь только перековали. Было не так у «Pragmatism» и «Runeseeker's Call»."""
+        cat = real_catalogue()
+        said = {u['name']: u['base'] for u in json.loads((build.current(REAL) / 'uniques.json').read_text(encoding='utf-8')).values()
+                if u.get('base') and not u.get('is_alternate_art')}
+        self.assertGreater(len(said), 280)
+        self.assertEqual({n: (path, cat['uniques'][n].get('base')) for n, path in said.items()
+                          if build.base_key(cat['uniques'][n].get('base')) != build.base_key(path)}, {})
+        self.assertEqual({n: u['bases'] for n, u in cat['uniques'].items() if u.get('base') and u['bases'][0] != cat['bases'][u['base']]['name']}, {})
+        self.assertEqual({n: u['bases'] for n, u in cat['uniques'].items() if u['bases'] and re.match('Runeforged|Runemastered', u['bases'][0])}, {})
+        self.assertEqual([cat['uniques'][n]['bases'][0] for n in ('Pragmatism', "Runeseeker's Call")], ['Maji Platemail', 'Runic Fork'])
 
 
 @unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat').is_dir(),
@@ -2800,6 +3239,24 @@ class GemNamesRealTest(unittest.TestCase):
             self.assertEqual({en: names - {gems.get(en), en} - set(other.get(en) or ()) for en, names in self.said(lang, bool).items()
                               if names - {gems.get(en), en} - set(other.get(en) or ())}, {}, lang)
             self.assertEqual([en for en, more in other.items() if not more or {gems.get(en), en} & set(more)], [], lang)
+
+    def test_every_word_of_the_game_about_a_price_in_ward_is_known(self):
+        """Свойства умений игры о цене и трате барьера: каждое — или цена (build.SPENDS), или число от неё. Новое свойство патча тест
+        назовёт: без него камень, что тратит барьер, остался бы без отметки, а запас героя — завышенным."""
+        beside = {'added_cold_damage_%_ward_cost', 'added_physical_damage_%_ward_cost', 'active_skill_generates_%_of_ward_spent_as_glory',
+                  'runic_fortress_stun_threshold_+%_final_per_10_ward_spent', 'support_healing_runes_healing_per_ward_spent_%',
+                  'rune_ward_requires_%_maximum_ward_to_perform', 'animus_exchange_gain_%_maximum_life_spent_as_ward'}
+        skills = json.loads((build.current(REAL) / 'skills.json').read_text(encoding='utf-8'))
+        said = {x['id'] for r in skills.values() for ss in r['stat_sets'] for x in ss['static']['stats']
+                if re.search(r'(^|_)ward(_|$)', x['id']) and re.search(r'cost|spen[dt]|requires', x['id'])}
+        self.assertEqual(said - beside, set(build.SPENDS['ward']))
+        # своя цена в барьере — у умений игры (таблица GrantedEffects); помечены камни и таких умений, и поддержки
+        self.assertEqual({c for r in skills.values() for c in r.get('costs') or ()} - {'Mana'}, {'Ward', 'WardPerMinute'})
+        spends = {g['name'] for g in self.cat['gems'].values() if g.get('spends') == ['ward']}
+        self.assertLessEqual({'Skyfall', 'Refutation', 'Runic Reprieve', 'Runic Infusion', "Olroth's Hubris", 'Fist Of Kalguur'}, spends)
+        # цены в таблице игры у них нет, о трате говорит описание: «constantly drains your Runic Ward», «Spend Runic Ward to instantly Revive …»
+        self.assertLessEqual({'Leylines', 'Eternal March'}, spends)
+        self.assertFalse({'Ice Nova', 'Animus Exchange', 'Remnants of Kalguur', 'Iron Ward', 'Sorcery Ward'} & spends)
 
     def test_names_of_the_russian_client(self):
         self.assertEqual({en: self.cat['lang']['ru']['gems'][en] for en in (
@@ -3218,6 +3675,24 @@ class GameLinesRealTest(unittest.TestCase):
         self.assertEqual([stats[lang]['local_physical_damage_+%'][0] for lang in ('ru', 'en', 'de')],
                          ['#% увеличение физического урона', '#% increased Physical Damage', '#% erhöhter physischer Schaden'])
         self.assertEqual(self.cat['lang']['ru']['less']['local_physical_damage_+%'], ['#% уменьшение физического урона'])
+
+    def test_the_first_words_in_every_language(self):
+        """Первой фразой строку зовут без числа. Она — на языке слоя, если игра перевела хоть одну с теми же местами чисел (турецкий перевод
+        игры неполный), и не убыль у того, что бывает прибавкой: «ещё одно проклятие» на пяти языках звалось «на одно меньше»."""
+        same = lambda text: ' '.join(text.replace('+', '').split()).lower().rstrip('.')      # noqa: E731
+        en = {key: {same(x) for x in forms} for key, forms in self.cat['lang']['en']['stats'].items()}
+        bad, half = [], 0
+        for lang in self.langs:
+            layer = self.cat['lang'][lang]
+            for key, forms in layer['stats'].items():
+                own = [x for x in forms if same(x) not in en.get(key, ()) and x.count('#') == forms[0].count('#')]
+                half += lang == 'tr' and 0 < len(own) < len(forms)
+                if lang != 'en' and own and same(forms[0]) in en.get(key, ()):
+                    bad.append((lang, key, forms[0], own[0]))
+        self.assertEqual(bad, [])
+        self.assertGreater(half, 50)
+        curses = 'number_of_additional_curses_allowed'
+        self.assertEqual([lang for lang in self.langs if self.cat['lang'][lang]['stats'][curses][0] in self.cat['lang'][lang]['less'].get(curses, ())], [])
 
     def test_copy_of_a_weapon_with_physical_damage(self):
         """Копия оружия с «% увеличения физического урона» узнаётся: до правки у семейства не было строк — копия такого
