@@ -26,6 +26,8 @@
       городских биомов; боссы Колонии в расчёте до 1.0.1 без страниц — имена без ссылки;
     места босса карт из расчёта (зона строки раздела maps), какой бы ни была их зона: с 1.0.1 — карты и замки
       завоевателей (Conquerors_*), арены боссов экспедиции (ExpeditionSubArea_*Boss);
+    карта, которую ставит на атлас задание («Осаждённая деревня»): в EndgameMapLocations её нет, биом называет ручной слой
+      (manual.json, placed → biomes) по окну карты в игре — biomes.with_quests;
     уникальные карты с боссом (MapUnique*): босс назван в файлах игры (WorldAreas.Bosses) — «Изгой», «Башня Предтеч»
       (начальная), Западные и Восточные ворота — или обещан описанием карты (её свойство зоны, PROMISED ниже) —
       «Мегалиты эзомитов», «Безмолвная пещера»: у этих двух строка «босс в данных игры не найден»;
@@ -49,7 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamedata import catalog_path  # noqa: E402
-from biomes import read_source, same_biomes  # noqa: E402
+from biomes import read_source, same_biomes, with_quests  # noqa: E402
 
 # уникальные карты, чей босс обещан описанием карты, а не назван в файлах: зона → её свойство зоны (WorldAreas.AreaMods,
 # каталог catalog/sources/<версия>/world_areas.json; статы display_map_megalith_contains_bossrush,
@@ -106,6 +108,7 @@ def build(root, version=None):
     names = json.loads((biomes_dir / ('names-%s.json' % version)).read_text(encoding='utf-8'))
     if located.get('game') != version or names.get('game') != version:
         raise SystemExit('биомы — версии %s / %s, расчёт сайта — %s: стоп' % (located.get('game'), names.get('game'), version))
+    located = with_quests(located, json.loads((src / 'manual.json').read_text(encoding='utf-8')))
     areas = json.loads(catalog_path(root, 'data', version, 'areas.json').read_text(encoding='utf-8'))
     area_names = {c: json.loads(catalog_path(root, 'data', version, 'lang-%s.json' % c).read_text(encoding='utf-8'))
                   .get('areas') or {} for c in langs if c != 'en'}

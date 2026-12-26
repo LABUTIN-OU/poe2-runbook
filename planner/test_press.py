@@ -466,6 +466,37 @@ class PagesTest(Hand):
                 self.until('!__el.isConnected && !!%s' % (more % J('select[data-id="%s"][data-f="from"]' % now)), 'карточка не раскрылась')
                 self.assertEqual(self.js(name(now) + '.value'), title)
 
+    def test_typing_begins_before_the_redraw(self):
+        """«Редактор»: ответ программы о названии пришёл, пока в поле ещё не печатали, а первая буква встала раньше самой перерисовки: та идёт
+        следующим делом. Поле — то же, и набранное в нём; страница собирается, когда поле отпустят. До 26.12.2026 поле подменяли под рукой:
+        правка заканчивалась раньше времени, и щелчок по «⋯» доставался кнопке с прежним номером."""
+        name = 'document.querySelector(\'[data-pick="nb:wand"]\')'
+        self.open('/admin#items', 'document.querySelector("#app [data-smore]")')
+        # answer() отпускает ответы о названиях; soon — дела, которые страница поставила следующими: пока список заведён, ждут в нём
+        self.js('''(() => { const ask = window.fetch, timer = window.setTimeout, gate = new Promise(r => { window.answer = r; });
+          window.fetch = (url, ...a) => (String(url).startsWith('/api/named') ? ask(url, ...a).then(r => { window.asked = 1; return gate.then(() => r); })
+            : ask(url, ...a));
+          window.setTimeout = (f, ms, ...a) => (window.soon && !ms ? (window.soon.push(f), -1) : timer(f, ms, ...a));
+          return 1; })()''')
+        self.release(self.press('document.querySelector("#app [data-smore=weapon]")'))
+        self.until(name, 'карточка слота не раскрылась')
+        self.release(self.press(name))
+        self.js('document.activeElement.select()')
+        for ch in 'мой жезл':
+            self.tab.call('Input.dispatchKeyEvent', type='char', text=ch)
+        self.js('(e => { window.__el = e; e.blur(); return 1; })(document.activeElement)')
+        self.until('window.asked && !__el.isConnected && !!%s' % name, 'название вписали, а страница о нём не спросила')
+        self.release(self.press(name))                      # поле снова открыто, в нём ещё не печатают
+        self.js('(window.soon = [], window.__el = document.activeElement, window.answer(), 1)')
+        self.until('window.soon.length', 'ответ пришёл, а перерисовка не назначена')
+        self.tab.call('Input.dispatchKeyEvent', type='char', text='ы')
+        self.js('(list => { window.soon = null; list.forEach(f => f()); return 1; })(window.soon)')
+        self.assertEqual(self.js('[__el.isConnected, document.activeElement === __el, __el.value.includes("ы")]'), [True, True, True])
+        typed = self.js('__el.value')
+        self.js('(__el.blur(), 1)')
+        self.until('!__el.isConnected && !!%s' % name, 'поле отпустили, а страница не собралась')
+        self.assertEqual(self.js(name + '.value'), typed)
+
     def test_cursor_stays_in_the_field(self):
         """«Редактор»: щёлкнули в следующее поле, и страница собралась заново — курсор в этом поле, на той же букве. Так у каждого
         вида поля на каждой вкладке."""
@@ -1529,7 +1560,7 @@ class CursorTest(Keys):
                 self.js('''(real => { window.words = 0; window.fetch = (url, ...a) => { const got = real(url, ...a);
                   if (!/api.(speech|stats)/.test(url)) return got;
                   window.words++;
-                  return got.then(r => ({json: () => r.json().finally(() => setTimeout(() => window.words--))})); }; return 1; })(window.fetch.bind(window))''')
+                  return got.then(r => ({ok: r.ok, status: r.status, json: () => r.json().finally(() => setTimeout(() => window.words--))})); }; return 1; })(window.fetch.bind(window))''')
                 self.js('''(() => { for (const q of ['[data-rmore]', '[data-more]'])
                   for (let b, n = 0; n < 60 && (b = [...document.querySelectorAll('#app ' + q)].find(x => x.textContent.trim() === '⋯')); n++) b.click();
                   window.__goal = document.querySelector('#app [data-ga]').dataset.ga;

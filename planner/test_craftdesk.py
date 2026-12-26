@@ -7452,7 +7452,7 @@ class JewelWordsTest(unittest.TestCase):
         import types
         keys = ['jewels/a', 'jewels/b', 'jewels/c']
         core = types.SimpleNamespace(versus=lambda slot, k, item, w: 'better' if k in better else 'same')
-        return types.SimpleNamespace(slot_places={'jewels': keys}, core=core,
+        return types.SimpleNamespace(slot_places={'jewels': keys}, core=core, seated=lambda key, item: item,
                                      worn={k: {'item': {'name': k}} for k in keys if k in filled},
                                      place_n=lambda slot, key: keys.index(key) + 1,
                                      emotion_inserts=lambda slot, key, item: bool(item.get('after_inserts')))

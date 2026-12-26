@@ -185,6 +185,17 @@ def of_item(cat, item):
     return next((b for b in recs if b.get('tags') == item.get('tags')), falling(recs)[0] if recs else None)
 
 
+def own_need(cat, item):
+    """Сколько характеристик требует сам предмет: числа его базы с его же процентом требований — {характеристика: число}. Подсказка
+    пишет их; то, что меняет требования у героя, сюда не идёт. None — базы не узнать или числа меняет другое свойство предмета."""
+    base = of_item(cat, item)
+    if not base or item.get('lang') not in ((cat or {}).get('lang') or {}):
+        return None
+    text = _Text(cat, item, [base])
+    k = 100 + text.sums.get(ATTR_PCT, 0)
+    return None if text.free else {a: int(n * k / 100.0 + 1e-6) for a, n in (base.get('req') or {}).items() if a in ATTRS and n}
+
+
 def names(pack, en):
     """Все имена базы en в слое языка pack: первым — имя падающей, за ним — остальных её записей. Пусто — на этом языке базы не
     знают."""
@@ -377,10 +388,10 @@ class _Text:
 
     def _sums(self):
         """Числа свойств игры на предмете: {свойство: сумма} — чем он меняет свои требования и шанс критического удара."""
-        out = {}
+        out, arm = {}, self.cls in weapondmg.classes(self.cat)
         for m in self.item.get('mods') or ():
             for shape, values in zip(m.get('shapes') or (), m.get('values') or ()):
-                got = itemstats.read_line(self.cat, self.lang, shape, values)
+                got = itemstats.read_line(self.cat, self.lang, shape, values, arm=arm)
                 for gid, v in zip(got[0].split(), got[1]) if got else ():
                     out[gid] = out.get(gid, 0) + (v or 0)
         return out

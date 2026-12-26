@@ -417,6 +417,30 @@ def at_step(cat, plan, pos, tree_lines=None, taken=None):
     return out
 
 
+def turn_lists(plan, whole):
+    """Билд шага (at_step), в чьих списках стат, который герой целиком превращает в другой (whole — {какой: в какой},
+    heromodel.turned_whole), стоит тем другим: этап просит уклонение, а у героя «Стальные нервы (Iron Reflexes)» — на его месте
+    броня. Другой стат в списке уже есть — остаётся на своём месте. Превращений нет — тот же билд."""
+    if not whole:
+        return plan
+
+    def turn(rows, mine):
+        out = []
+        for x in rows:
+            to = whole.get(x['id'])
+            if to is None or to not in mine:
+                mine.add(to or x['id'])
+                out.append(dict(x, id=to) if to else x)
+        return out
+    out = dict(plan, stats=turn(plan.get('stats') or [], {x['id'] for x in plan.get('stats') or []}))
+    if isinstance(plan.get('lists'), dict):
+        out['lists'] = {}
+        for sid, lst in plan['lists'].items():
+            mine = {x['id'] for g in buildstage.GROUPS for x in lst.get(g) or ()}
+            out['lists'][sid] = dict(lst, **{g: turn(lst.get(g) or [], mine) for g in buildstage.GROUPS})
+    return out
+
+
 # --- билд: какие статы нужны и где их берут ---------------------------------------------------------
 
 def wanted(plan):
@@ -951,6 +975,10 @@ def on_base(cat, under, under_p, item, p):
               + [x for x in under_p.get('boosts') or () if x['src'] in ('implicit', 'base')])
     if boosts:
         out['boosts'] = boosts          # чем предмет усиливает бонусы других надетых (hands.shares)
+    named = ([x for x in p.get('asked') or () if x['src'] not in ('implicit', 'base')]
+             + [x for x in under_p.get('asked') or () if x['src'] in ('implicit', 'base')])
+    if named:
+        out['asked'] = named            # строки, чьё число берут по имени свойства (itemstats.asked)
     if p.get('share') is not None:
         out['share'] = p['share']       # уже числа героя: модель героя второй раз долей не берёт (hands.handed)
     return _above(out, p, under_p)
@@ -986,9 +1014,10 @@ def base_only(cat, item, p):
     out = {'stats': {sid: _num(sum(x['v'] for x in ps)) for sid, ps in parts.items()}, 'parts': parts,
            'props': p.get('props') or {}, 'req': p.get('req') or {}, 'local': {},
            'layered': [x for x in p.get('layered') or () if x['src'] in ('implicit', 'base')]}
-    boosts = [x for x in p.get('boosts') or () if x['src'] in ('implicit', 'base')]
-    if boosts:
-        out['boosts'] = boosts
+    for k in ('boosts', 'asked'):
+        mine = [x for x in p.get(k) or () if x['src'] in ('implicit', 'base')]
+        if mine:
+            out[k] = mine
     if p.get('share') is not None:
         out['share'] = p['share']       # уже числа героя: модель героя второй раз долей не берёт (hands.handed)
     return _above(out, p)
@@ -1160,27 +1189,28 @@ def _num(x):
     return int(x) if x == int(x) else x
 
 
-def hero_attr(hero, sid, minus=0, plus=0):
+def hero_attr(hero, sid, minus=0, plus=0, pct=0):
     """Атрибут героя (сила, ловкость, интеллект), если вещь, которая даёт его minus, сменить вещью, которая даёт plus: сумма
-    числом − minus + plus с повышением дерева — тем же счётом, что у wearcheck (heromodel.attr_total; hero —
-    heromodel.context с attrParts). None — модель героя атрибутов не знает."""
+    числом − minus + plus с повышением дерева и надетого — тем же счётом, что у wearcheck (heromodel.attr_total; hero —
+    heromodel.context с attrParts); pct — на сколько процентов вещи повысят атрибут больше прежнего («8% увеличение силы»:
+    heromodel.attr_pct). None — модель героя атрибутов не знает."""
     x = ((hero or {}).get('attrParts') or {}).get(sid)
     if not x:
         return None
-    flat, inc = x
-    return heromodel.attr_total(flat - minus + plus, inc)
+    return heromodel.attr_total(x[0] - minus + plus, x[1] + pct * (x[2] if len(x) > 2 else 1))
 
 
-def _limited(hero, sid, limits, now, after, sums_now, sums_after, extra):
+def _limited(hero, sid, limits, now, after, sums_now, sums_after, extra, pct=None):
     """Стат с пределом шага (limits.py: дух, атрибуты) — его число у героя до и после: (предел, до, после); предела нет,
     он не известен или числа героя не узнать — (None, None, None). now и after — (что даёт этому стату вещь в слоте, итог
     модели героя или None, что даёт вещь, которая надета сейчас, как есть — от неё считается атрибут героя: hero_attr) до
-    и после; sums_* — суммы вещей и extra (без модели героя)."""
+    и после; sums_* — суммы вещей и extra (без модели героя); pct — {атрибут: на сколько процентов надетое повысит его больше
+    прежнего}."""
     lim = limits_mod.value(limits, sid)
     if lim is None:
         return None, None, None
     if sid in heromodel.ATTRS:
-        ha, hb = hero_attr(hero, sid, now[2], now[0]), hero_attr(hero, sid, now[2], after[0])
+        ha, hb = hero_attr(hero, sid, now[2], now[0]), hero_attr(hero, sid, now[2], after[0], (pct or {}).get(sid) or 0)
     elif now[1] is not None and after[1] is not None:
         ha, hb = now[1], after[1]
     else:
@@ -1378,7 +1408,7 @@ def slot_item(cat, plan, slot, key, worn, extra, ilvl=None, lang='ru', hero=None
             # а не половину, — но это число фокуса, на карточке посоха ему не место)
             tot_own = heromodel.totals(cat, hero, [pc for k, pc in zip(places, hands.handed(cat, pairs, hero)) if k != key])
         # статы предмета, через которые герою приходит стат списка
-        fed, turned = heromodel.feeds(cat, hero, pairs), heromodel.turned(hero, pairs)
+        fed, turned = heromodel.feeds(cat, hero, pairs), heromodel.turned(cat, hero, pairs)
         via = {sid: heromodel.sources(sid, fed, turned, item.get('cls_id'), no_gear) for sid in (w['id'] for w in want)}
     rare, common, low = [], [], []
     numbers = order_numbers(where, plan, slot)
@@ -1420,7 +1450,8 @@ def slot_item(cat, plan, slot, key, worn, extra, ilvl=None, lang='ru', hero=None
             # предел шага (дух, атрибуты) — тем же кодом, что порог: число героя с этой вещью и без неё
             m = tot is not None and (tot.get(sid) or {}).get('total') is not None
             bound, total, rest = _limited(hero, sid, limits, (vh, tot[sid]['total'] if m else None, vh),
-                                          (0, tot_wo[sid]['total'] if m else None, vh), sums.get(sid, 0), sums.get(sid, 0) - vh, extra)
+                                          (0, tot_wo[sid]['total'] if m else None, vh), sums.get(sid, 0), sums.get(sid, 0) - vh, extra,
+                                          {a: -n for a, n in heromodel.attr_pct(cat, [(ph, None)]).items()})
             if bound is not None:
                 ln['limit'] = bound
         if bound is not None:
@@ -1515,13 +1546,13 @@ def shares_told(cat, plan, said, sets, hero):
 def layers_apart(la, lb, best, less=False):
     """Насколько строки слоёв одного стата («33% увеличение максимума энергетического щита») на втором предмете (lb) лучше, чем
     на первом (la: heromodel.item_layers), когда итога героя нет: в долях лучшего такого аффикса на слоте (best — {слой:
-    число}); слой без меры — в долях большего из двух чисел. Строки, что отдают стат другому (itemstats.LINKS), — не прибавка к
-    нему, не в счёт."""
+    число}); слой без меры — в долях большего из двух чисел. Строки, что отдают стат другому (itemstats.LINKS), признаки
+    и трата (ASIDE) — не прибавка, не в счёт."""
     out = 0.0
     for k in set(la) | set(lb):
         a, b = la.get(k, 0), lb.get(k, 0)
         big = best.get(k[0]) or max(abs(a), abs(b))
-        if big and k[0] not in itemstats.LINKS:
+        if big and k[0] not in itemstats.LINKS + itemstats.ASIDE:
             out += (b - a) / big
     return -out if less else out
 
@@ -1573,7 +1604,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
     у надетой и у новой, verdict — ответ с тем, что вставлено сейчас, если он не такой, как без вставок.
     even — у вещей разной редкости ответ при одной защите баз ({verdict, score, by — стат, который в нём
     решил}), иначе None; byEven — он и дал ответ; basis — «better», когда новая вещь проще надетой и
-    проиграла только потому, что защита её базы в зачёт не пошла: её стоит оставить под крафт.
+    проиграла только потому, что защита её базы в зачёт не пошла: её стоит оставить под крафт. turned — какие статы герой
+    и до замены, и после неё целиком превращает в другой: {какой: в какой} (heromodel.turned_whole); таких нет — поля нет.
 
     hero — то, что у героя не с надетого (heromodel.context: дерево, Восхождение, награды, уровень, атрибуты, штраф
     актов). С ним числа героя — итог стата, как его считает игра (heromodel.totals), и у стата, который модель
@@ -1709,9 +1741,13 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         return got[1]
     # строки «от числа на надетом предмете», что действуют у героя с любой из двух вещей: {стат: [(число, классы, правило,
     # число строки)]} — с ними стат меняется, хотя на самих вещах его нет («Маска уловки»: щит шлема — уклонение героя)
-    fed = heromodel.feeds(cat, hero, others_cls + [(old, cls_old), (new, cls_new)] + leave + arrive) if hero is not None else {}
-    # статы, что герою делает из другого стата узел или вещь («5% максимума здоровья превращается в ЭЩ»)
-    turned = heromodel.turned(hero, others_cls + [(old, cls_old), (new, cls_new)] + leave + arrive) if hero is not None else {}
+    every = others_cls + [(old, cls_old), (new, cls_new)] + leave + arrive if hero is not None else []
+    fed = heromodel.feeds(cat, hero, every) if hero is not None else {}
+    # статы, что у героя делаются из другого стата («5% максимума здоровья превращается в ЭЩ»)
+    turned = heromodel.turned(cat, hero, every)
+    # на сколько процентов новый набор повышает атрибуты больше прежнего («8% увеличение силы»): предел атрибута (_limited)
+    ups_was, ups_now = (heromodel.attr_pct(cat, x) for x in ([(old, cls_old)] + leave, [(new, cls_new)] + arrive))
+    ups = {a: ups_now[a] - ups_was[a] for a in heromodel.ATTRS}
     names = _names(cat, lang)
     # крафт (prep lean): строки статов, где новая вещь и родитель (prior) дают одно и то же, — из ответа родителя (та же
     # надетая, то же остальное надетое, тот же класс и база, те же вставки, без превращений статов); raw — строки этого
@@ -1917,7 +1953,7 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             # Одинаковый обычный стат решению не помогает (он остаётся в паспорте вещи); одинаковый редкий показываем: видно,
             # что главное то же самое.
             by_hero = (sid in fed and tot_now[sid]['byItem'] != tot_new[sid]['byItem']
-                       or any(tot_now[s]['flat'] != tot_new[s]['flat'] for s in turned.get(sid, ())))
+                       or sid in turned and tot_now[sid]['came'] != tot_new[sid]['came'])
             if a == b and la == lb and not (by_hero and tot_now[sid]['total'] != tot_new[sid]['total']) and not (scarce and a):
                 if a or la:
                     same.append(sid)
@@ -1969,7 +2005,7 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                 m = tot_now is not None and tot_now[sid]['total'] is not None and tot_new[sid]['total'] is not None
                 bound, ha, hb = _limited(hero, sid, limits, (a, tot_now[sid]['total'] if m else None, worn_stats.get(sid, 0)),
                                          (b, tot_new[sid]['total'] if m else None, worn_stats.get(sid, 0)),
-                                         sums_now.get(sid, 0), sums_new.get(sid, 0), extra)
+                                         sums_now.get(sid, 0), sums_new.get(sid, 0), extra, ups)
                 if bound is not None:
                     ln['limit'] = bound
             if bound is not None:
@@ -2165,6 +2201,12 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                                              (new_set, them + [item])), hero)
         if told:
             res['share'] = told
+    if hero is not None and not prep.get('lean'):
+        # стат, который герой и до замены, и после неё целиком превращает в другой: он в строке того другого (server._offs)
+        was, then = (heromodel.turned_whole(hero, pairs) for pairs in (now_set, new_set))
+        whole = {sid: to for sid, to in was.items() if then.get(sid) == to}
+        if whole:
+            res['turned'] = whole
     if raw is not None:
         # строки по статам — для сравнений «от этого предмета» (prior); только у сравнений крафта
         res['_raw'] = {'lines': raw, 'ref': (entry or {}).get('item'), 'them': them}

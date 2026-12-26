@@ -586,10 +586,11 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
     if places.authored(build):
         slots = [dict(s) for s in build.get('slots') or [] if isinstance(s, dict) and s.get('id')]
     else:
-        # вторая рука по правилам рук: где основная рука берёт то, с чем её период не надеть, он кончается (free_hand)
+        # период кончается там, где игра в место больше ничего не пускает: вторая рука при двуручном оружии, место, которое
+        # закрыл уникальный предмет (places.settled)
         # места, что есть не у всякого плана (places.OPTIONAL: «Монеты» — с узлом «Клинок Просперо» или целями-монетами)
         extra = tuple(pid for pid, want in places.OPTIONAL.items() if want(dict(plan, goals=mine), cat))
-        slots = places.free_hand(cat, plan, places.derive(cat, mine, plan.get('steps'), extra, places.exceptions(cat, plan)))
+        slots = places.settled(cat, plan, places.derive(cat, mine, plan.get('steps'), extra, places.exceptions(cat, plan)))
     table = ((cat or {}).get('stats') or {}).get('stats') or {}
     return {
         'goals': mine,

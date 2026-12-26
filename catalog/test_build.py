@@ -173,6 +173,24 @@ class BuildTest(unittest.TestCase):
         self.assertEqual({k: g.get('spends') for k, g in gems.items()}, {
             'Nova': None, 'Fall': ['ward'], 'Second': ['ward'], 'Channel': ['ward'], 'Share': ['ward'], 'Part': ['ward'], 'Hurt': None})
 
+    def test_gem_life(self):
+        """Камень поддержки, с которым умение удерживает здоровье вместо духа, — по свойству игры у любого его умения; другие свойства и
+        ноль — не он."""
+        gem = lambda *skills: {'base_item': {'display_name': 'x'}, 'gem_type': 'support', 'crafting_level': 1, 'grants_skills': list(skills)}     # noqa: E731
+        stat = lambda i, v: {'stat_sets': [{}, {'static': {'stats': [{'id': 'other', 'type': 'constant', 'value': 7}, {'id': i, 'type': 'constant', 'value': v}]}}]}      # noqa: E731
+        skills = {'Blood': stat(build.LIFE_FOR_SPIRIT, 66), 'Zero': stat(build.LIFE_FOR_SPIRIT, 0), 'Plain': stat('base_spirit', 30)}
+        gems = build.build_gems({'G/' + k: gem(*names) for k, names in {
+            'Blood': ['Blood'], 'Second': ['Plain', 'Blood'], 'Zero': ['Zero'], 'Plain': ['Plain'], 'None': []}.items()}, skills=skills)
+        self.assertEqual({k: g.get('lifeForSpirit') for k, g in gems.items()}, {'Blood': 66, 'Second': 66, 'Zero': None, 'Plain': None, 'None': None})
+
+    def test_gem_reserve_mult(self):
+        """Камень поддержки, с которым умение удерживает духа больше: число — у первого из умений камня, где оно есть; у камня умения и
+        без числа поля нет."""
+        gem = lambda kind, *skills: {'base_item': {'display_name': 'x'}, 'gem_type': kind, 'crafting_level': 1, 'grants_skills': list(skills)}     # noqa: E731
+        gems = build.build_gems({'G/Strong': gem('support', 'Plain', 'Strong', 'Other'), 'G/Plain': gem('support', 'Plain'), 'G/None': gem('support'),
+                                 'G/Skill': gem('active', 'Strong')}, skills={'Plain': {}, 'Strong': {'reserve_mult': 140}, 'Other': {'reserve_mult': 90}})
+        self.assertEqual({k: g.get('reserveMult') for k, g in gems.items()}, {'Strong': 140, 'Plain': None, 'None': None, 'Skill': None})
+
     def test_a_skill_of_an_ascendancy_node_is_marked_by_the_game_table(self):
         """Отметку восхождения ставит таблица игры — узлы, которые дают умение (ascendancy_nodes), а не имя камня: «Exsanguinate» зовётся
         SkillGemExsanguinate. Камень, который огранивают, ею не становится, дай его узел хоть сам; имя SkillGemAscendancy… —
@@ -455,6 +473,11 @@ class BuildTest(unittest.TestCase):
             self.assertEqual({n: u.get('hands') for n, u in uniques.items()},
                              {'Treefingers': ['giants-blood'], 'The Bringer': ['giants-blood'], 'Plain': None})
             self.assertEqual(build.add_unique_hands({}, dig, hands, tmp), ['Bringer', 'Treefingers'])
+            # свойство у предмета бывает, а карточка показывает другое (may); такого уникального в каталоге нет — он в ответе
+            hands['exceptions'].append({'id': 'free', 'stats': ['no_needs'], 'may': ['Treefingers', 'Plain', 'Gone']})
+            self.assertEqual(build.add_unique_hands(uniques, dig, hands, tmp), ['Gone'])
+            self.assertEqual({n: u.get('hands') for n, u in uniques.items()},
+                             {'Treefingers': ['free', 'giants-blood'], 'The Bringer': ['giants-blood'], 'Plain': ['free']})
 
     def test_nodes_without_a_path(self):
         """Откуда узлы дерева без пути: радиус самоцвета вокруг ключевого узла — число его свойства, кольца вокруг гнезда и круг узла
@@ -1705,6 +1728,34 @@ class HandsTest(unittest.TestCase):
         ex = h['exceptions'][0]
         self.assertEqual((ex['mods'], ex['lines']), (['M1'], ['You can equip a Focus while wielding a Staff']))
         self.assertEqual(build.build_hands({}, bases), {})
+
+    def test_hand_rules_that_change_another_place(self):
+        """Свойство из нескольких строк — два правила: первая строка («You can wield …») и та, что названа в says («Triple
+        Attribute requirements …»), — каждое узнаётся по своей. Строки, класса или метки, которых в данных игры нет, сборка
+        не принимает молча."""
+        import gzip
+        bases = {'a': {'class': 'Mace', 'tags': ['mace', 'onehand', 'weapon']}, 'b': {'class': 'Ring', 'tags': ['ring']}}
+        rules = {'classes': {'Mace': {'hands': ['main', 'off'], 'src': ['wiki']}}, 'exceptions': [
+            {'id': 'both', 'stats': ['keystone_blood'], 'main': 'Mace', 'off': 'Mace'},
+            {'id': 'needs', 'stats': ['keystone_blood'], 'says': 'Triple requirements of Martial Weapons', 'needs': {'times': 3, 'tag': 'weapon'}},
+            {'id': 'rings', 'stats': ['no_other_ring'], 'closes': 'Ring'}]}
+        csd = ('description\r\n\t1 keystone_blood\r\n\t1\r\n\t\t# "You can wield it in one hand\\nTriple requirements of [Martial] Weapons"\r\n'
+               'description\r\n\t1 no_other_ring\r\n\t1\r\n\t\t# "Can\'t use other Rings"\r\n')
+
+        def made(rules):
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / 'dat').mkdir()
+                (Path(tmp) / 'dat' / 'passive_skill_stat_descriptions.csd.gz').write_bytes(gzip.compress(csd.encode('utf-16')))
+                return build.build_hands(json.loads(json.dumps(rules)), bases, {}, tmp)
+        h = made(rules)
+        self.assertEqual(({e['id']: e['lines'] for e in h['exceptions']}, h['notes']), ({
+            'both': ['You can wield it in one hand'], 'needs': ['Triple requirements of Martial Weapons'], 'rings': ["Can't use other Rings"]}, []))
+        rules['exceptions'][1].update(says='Double requirements', needs={'times': 2, 'tag': 'blade'})
+        rules['exceptions'][2]['closes'] = 'Amulet'
+        h = made(rules)
+        self.assertEqual((h['exceptions'][1]['lines'], h['notes']), ([], [
+            'исключение «needs»: метки «blade» нет ни у одной базы', 'исключение «needs»: строки «Double requirements» нет в данных игры',
+            'исключение «rings»: класса «Amulet» нет в данных игры']))
 
 
 class GameTablesTest(unittest.TestCase):

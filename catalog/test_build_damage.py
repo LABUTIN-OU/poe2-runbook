@@ -9,6 +9,7 @@
 import gzip
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -96,6 +97,23 @@ class BuildTest(unittest.TestCase):
         mons = self.body['monsters']
         self.assertEqual(mons['Metadata/Monsters/Baron/BaronBossHumanForm']['life'], 237)
         self.assertEqual(mons['Metadata/Monsters/Baron/BaronBossHumanFormMap']['life'], 297)
+
+
+@unittest.skipUnless(TABLES and TABLES.is_dir() and (ROOT / 'catalog' / 'data' / VERSION / 'meta.json').is_file(), 'нет таблиц игры и каталога рядом')
+class RarityTest(unittest.TestCase):
+    """Босс, которого игра ставит редким монстром (rarity в bosses.json.gz): та же пометка у его монстра, у прочих её нет."""
+
+    def test_the_mark_goes_to_the_monster(self):
+        extra = HERE / 'extra' / 'damage.json'
+        with tempfile.TemporaryDirectory() as tmp:
+            for f in (ROOT / 'catalog' / 'data' / VERSION).iterdir():
+                if f.is_file() and f.name != 'bosses.json.gz':
+                    (Path(tmp) / f.name).write_bytes(f.read_bytes())
+            rows = {'one': {'ids': ['BaronBossHumanForm'], 'rarity': 'rare'}, 'two': {'ids': ['BaronBossHumanFormMap']}}
+            (Path(tmp) / 'bosses.json.gz').write_bytes(gzip.compress(json.dumps({'bosses': rows}).encode('utf-8')))
+            body, _count = build_damage.build(TABLES, tmp, extra, game=VERSION, sources=ROOT / 'catalog' / 'sources' / VERSION)
+        self.assertEqual([m.rsplit('/', 1)[-1] for m, x in body['monsters'].items() if 'rarity' in x], ['BaronBossHumanForm'])
+        self.assertEqual(body['monsters'][body['bosses']['BaronBossHumanForm'][0]]['rarity'], 'rare')
 
 
 class SkillLinesTest(unittest.TestCase):

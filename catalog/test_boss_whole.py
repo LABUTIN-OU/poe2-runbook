@@ -146,6 +146,19 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(biomes.same_biomes(located, names), {'KaruiCastle': 'Grass'})
         self.assertEqual(biomes.same_biomes(located, {}), {})
 
+    def test_a_map_the_quest_puts_on_the_atlas(self):
+        """Биом карты задания называет ручной слой: в таблице мест её нет. Появилось место — верна таблица; биома, которого в игре нет, не
+        бывает; место без слова о биоме (арена с меткой, контент) — не карта."""
+        located = {'biomes': [{'id': 'Forest'}, {'id': 'Grass'}], 'maps': {'MapA': ['Grass']}, 'game': '1'}
+        placed = lambda zone, *names: {'placed': [{'ids': ['x'], 'why': '…', 'zones': [zone], 'biomes': list(names)},      # noqa: E731
+                                                  {'ids': ['y'], 'why': '…', 'zones': ['Arena']}, {'ids': ['z'], 'why': '…', 'content': 'Breach'}]}
+        self.assertEqual(biomes.with_quests(located, placed('Quest', 'Forest')), dict(located, maps={'MapA': ['Grass'], 'Quest': ['Forest']}))
+        self.assertEqual(biomes.with_quests(located, placed('MapA', 'Forest')), located)
+        self.assertEqual((biomes.with_quests(located, {}), located['maps']), (located, {'MapA': ['Grass']}))
+        with self.assertRaises(SystemExit) as e:
+            biomes.with_quests(located, placed('Quest', 'Woods'))
+        self.assertIn('Woods', str(e.exception))
+
 
 @there
 class WholeTest(unittest.TestCase):
@@ -249,6 +262,21 @@ class WholeTest(unittest.TestCase):
                 if not p['extra']:
                     self.assertAlmostEqual(low / k / want[0], 1, delta=0.006, msg='%s %s' % (mid, e))
 
+    def test_rare_commanders(self):
+        """Командиров лиги игра ставит на арену редкими монстрами: сопротивления — третье число столбца, а не последнее. Прочие боссы —
+        уникальные, и такой пометки у них нет."""
+        rare = {slug: b for slug, b in self.saved.items() if b.get('rarity')}
+        self.assertEqual({b['rarity'] for b in rare.values()}, {'rare'})
+        self.assertEqual({i for b in rare.values() for i in b['ids']}, {i for x in self.manual['placed'] if x.get('rarity') for i in x['ids']})
+        for slug, b in self.saved.items():
+            res = [self.T.resists(self.T.variety(i), b.get('rarity') or 'unique') for i in b['ids'] if self.T.variety(i)]
+            self.assertEqual(b['resist'], (res[0] if all(r == res[0] for r in res) else None) if res else {}, slug)
+        if VERSION == '1.0.1.2.2':
+            self.assertEqual(len(rare), 11)
+            bortol = self.T.variety(self.saved['bortol']['ids'][0])
+            self.assertEqual([self.T.resists(bortol, r) for r in ('normal', 'magic', 'rare', 'unique')], [{'fire': n} for n in (15, 15, 20, 45)])
+            self.assertEqual((self.T.resists(bortol), self.saved['bortol']['resist'], self.saved['skab']['resist']), ({'fire': 45}, {'fire': 20}, {'fire': 20}))
+
     def test_castles_on_the_maps_page(self):
         """Карта замка стоит под обычным биомом: на странице «Карты» и в программе биомов замков нет, второй «Травы» тоже."""
         rows = read(SRC / ('maps-%s.json' % VERSION))
@@ -257,6 +285,15 @@ class WholeTest(unittest.TestCase):
         for lists in (rows['biomes'], program()['biomes']):
             names = [json.dumps(b['name'], sort_keys=True) for b in lists]
             self.assertEqual(len(names), len(set(names)))
+
+    @unittest.skipUnless(VERSION == '1.0.1.2.2', 'миссия — 1.0.1.2.2')
+    def test_the_quest_map_has_a_biome(self):
+        """«Осаждённая деревня»: на атлас её ставит задание, в таблице мест её нет. На странице «Карты» и в программе она — карта в лесу, а не
+        «нет на атласе»."""
+        code = 'Conquerors_Village_Offense_Endgame_Story'
+        rows = read(SRC / ('maps-%s.json' % VERSION))['maps']
+        self.assertEqual([(r['kind'], r['biomes'], [x['slug'] for x in r['bosses']]) for r in rows if code in r['codes']], [('map', ['Forest'], ['skab'])])
+        self.assertEqual(program()['mapBiomes'][code], ['Forest'])
 
 
 def program():
@@ -299,7 +336,49 @@ class ProgramTest(unittest.TestCase):
         self.assertEqual(len(top), 9)
         self.assertEqual({n: top[n] for n in ('Луч, пьющий кровь', 'Кровоточащая земля', 'Отложенный укус')},
                          {'Луч, пьющий кровь': ('beam', 4105), 'Кровоточащая земля': ('hit', 2184), 'Отложенный укус': ('hit', 5047)})
-        self.assertEqual(len(self.body['bosses']), 280)
+        self.assertEqual(len(self.body['bosses']), 291)
+
+    @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
+    def test_kaho(self):
+        """Кахо, падший вождь: ни полосы босса в таблицах, ни строки в таблице зон у него нет, поэтому до 26.12.2026 раздел о нём
+        молчал. Страниц две — сюжет (акт 4, зона растёт с 47 до 53) и карта; удары одни."""
+        ru, both = self.body['langs'].index('ru'), [self.body['bosses'][s] for s in ('kaho', 'kaho-the-fallen-chieftain')]
+        self.assertEqual([(b['section'], b['levels'][0], b['levels'][-1], [p['zone'] for p in b['places']], b['page']) for b in both],
+                         [('act4', 47, 53, ['Conquerors_Karui_Offence'], True),
+                          ('maps', 65, 80, ['Conquerors_Karui_Offence_Endgame'], True)])
+        self.assertEqual({b['name'][ru] for b in both}, {'Кахо, падший вождь'})
+        names = [{self.body['names'][a['n']][ru]: round(sum(a['lv'][str(b['levels'][0])][1].values())) for a in b['attacks']} for b in both]
+        self.assertEqual(names[0], {'Обычный удар': 350, 'Мощный удар по земле': 727, 'Обычный удар по земле': 420, 'Наскок': 490,
+                                    'Разлом': 78, 'Взрыв метки': 78})
+        self.assertEqual(list(names[1]), list(names[0]))
+
+    @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
+    def test_commanders(self):
+        """Ещё четыре командира лиги и те, кто вместо них на картах: игра называет их в цели задания, а в таблицах они не боссы, и до 26.12.2026
+        раздел о них молчал. Числа — верх разброса на первом уровне страницы."""
+        ru, seen = self.body['langs'].index('ru'), {}
+        for slug, section, first, zone, name, top in (
+                ('bortol', 'act1', 7, 'Village_Offense', 'Бортол, предводитель рейдеров', (49, 59, 71, 78, 49)),
+                ('tormund', 'act1', 5, 'ForestCamp', 'Тормунд, офицер авангарда', (31, 43, 38)),
+                ('drakkan', 'act2', 20, 'Caravan', 'Драккан, фаридунский дехари', (112, 191, 161, 161)),
+                ('tirox', 'act5', 58, 'EstateSiege', 'Тайрокс, командир каменитов', (509, 1019, 566, 849, 708, 1019, 916, 560)),
+                ('rotgut', 'maps', 65, 'Village_Offense_Endgame', 'Брага, предводитель рейдеров', (637, 764, 983, 1044, 637)),
+                ('skab', 'maps', 65, 'Village_Offense_Endgame_Story', 'Скаб, глава рейдеров', (637, 764, 983, 1044, 637)),
+                ('wilfrid', 'maps', 65, 'ForestCamp_Endgame', 'Вилфрид, капитан полка', (484, 668, 581)),
+                ('drakkan-faridun-dekhari', 'maps', 65, 'Caravan_Endgame', 'Драккан, фаридунский дехари', (637, 1089, 918, 918)),
+                ('istol', 'maps', 65, 'EstateSiege_Endgame', 'Истоль, командир каменитов', (637, 1275, 708, 1063, 886, 1275, 1147, 701))):
+            b = self.body['bosses'][slug]
+            self.assertEqual((b['section'], b['levels'][0], b['levels'][-1], [p['zone'] for p in b['places']], b['name'][ru], b['page'], b['rarity']),
+                             (section, first, 80 if section == 'maps' else first, ['Conquerors_' + zone], name, True, 'rare'), slug)
+            self.assertEqual(tuple(round(sum(a['lv'][str(first)][1].values())) for a in b['attacks']), top, slug)
+            seen[slug] = [self.body['names'][a['n']][ru] for a in b['attacks']]
+        self.assertEqual(seen['bortol'], ['Обычный удар', 'Рубящий удар топором', 'Раскол', 'Наскок', 'Прыжок при появлении'])
+        self.assertEqual(seen['tormund'], ['Обычный удар', 'Рывок', 'Широкий взмах'])
+        self.assertEqual(seen['drakkan'], ['Обычный удар', 'Наскок', 'Рассечение справа', 'Рассечение слева'])
+        self.assertEqual(seen['tirox'], ['Обычный удар', 'Прицельный выстрел', 'Стрела молнии', 'Ледяной отскок', 'Стена стрел молнии',
+                                         'Выстрел молнией в прыжке', 'Взрыв ледяной стрелы', 'Разряд громоотвода'])
+        for one, two in (('bortol', 'rotgut'), ('bortol', 'skab'), ('tormund', 'wilfrid'), ('drakkan', 'drakkan-faridun-dekhari'), ('tirox', 'istol')):
+            self.assertEqual(seen[one], seen[two])
 
 
 if __name__ == '__main__':

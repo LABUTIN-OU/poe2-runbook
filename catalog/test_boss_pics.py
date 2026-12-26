@@ -735,8 +735,22 @@ class PictureTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in out.iterdir()), ['boss-ranbu-512.webp', 'boss-ranbu.webp'])
         self.assertEqual((boss_pics.id_file('Metadata/Monsters/X/Y_'), boss_pics.icon_name('a', 0), boss_pics.icon_name('a', 2)),
                          ('Metadata_Monsters_X_Y_.webp', 'boss-a.webp', 'boss-a--3.webp'))
+        # длинное имя — последняя часть Id: путь к снимку в комплекте переноса иначе выходит за 259 знаков, предел Windows
+        long = 'Metadata/Monsters/Conquerors/Maraketh/FarudinExecutionerConquerorsRareMission'
+        self.assertEqual([boss_pics.id_file(x) for x in (long, 'M/' + 'x' * 65, 'M/' + 'x' * 66)],
+                         ['FarudinExecutionerConquerorsRareMission.webp', 'M_' + 'x' * 65 + '.webp', 'x' * 66 + '.webp'])
         self.assertEqual((boss_pics.big_name('a', 0), boss_pics.big_name('a', 1)),
                          ('boss-a-512.webp', 'boss-a--2-512.webp'))
+
+    def test_one_file_for_one_monster(self):
+        """Набор версии: у каждого Id свой файл, и он на месте, — короткое имя длинного Id чужой снимок не затирает."""
+        saved = boss_pics.set_dir() / 'index.json'
+        if not saved.is_file():
+            self.skipTest('нет набора снимков (work/bestiary/boss-pics)')
+        index = json.loads(saved.read_text(encoding='utf-8'))
+        names = [x['file'] for x in index.values() if x['file']]
+        self.assertEqual((len(names), [n for n in names if not (saved.parent / n).is_file()]), (len(set(names)), []))
+        self.assertEqual(len({boss_pics.id_file(vid) for vid in index}), len(index))
 
     def test_figure_boxes(self):
         """Рамка фигуры — по непрозрачным точкам (от ALPHA из 255: еле видная кайма — не фигура); рамки всех картинок

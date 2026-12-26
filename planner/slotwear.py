@@ -164,6 +164,13 @@ def classes_of(slot):
     return out
 
 
+def kinds(plan):
+    """Классы предметов каждого слота плана: {id слота: множество} — у места игры то, что игра в него пускает (places: takes), у
+    слота, записанного автором, — классы за забег."""
+    return {s['id']: frozenset(s['takes'] if isinstance(s.get('takes'), list) else classes_of(s))
+            for s in (plan or {}).get('slots') or () if isinstance(s, dict) and s.get('id')}
+
+
 def specs(cat, period):
     """Описания баз периода — по одному на класс: «Shield str_armour», «Focus». Род периода приписан классу,
     у которого базы такого рода бывают (у фокуса брони нет — он остаётся «Focus»); без каталога — первому."""

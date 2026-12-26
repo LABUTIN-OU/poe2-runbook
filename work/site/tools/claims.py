@@ -378,7 +378,7 @@ ROWS = [
     ('Проверка обновлений — при запуске и раз в 6 часов; сайт не ответил или игра новее программы, а новой сборки нет — через полчаса',
      [at(U, 'EVERY = 6 * 3600'), at(U, 'SOON = 30 * 60'), at(U, 'def run(self):'),
       at(U, 'soon = not reached or (self.on and self.offer is None and self.urgent())'),
-      at(D, "urgent=lambda: appversion.newer(app.game_tag, made)")]),
+      at(D, "urgent=lambda: appversion.newer(app.game_tag, ")]),
     ('…скачиваются четыре файла с этого сайта: `update/latest.json`, `plans/index.json` и подпись (`.sig`) к каждому',
      [at(U, "URL = 'https://poe2.labutin.gg/update/latest.json'"), at(U, "SIG_URL = URL + '.sig'"),
       at(U, 'data = self.fetch(URL, MAX_MANIFEST, CHECK_TIMEOUT)'), at(U, 'sig = self.fetch(SIG_URL, MAX_SIG, CHECK_TIMEOUT)'),

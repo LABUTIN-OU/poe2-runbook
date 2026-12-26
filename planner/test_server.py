@@ -1200,9 +1200,13 @@ class AppTest(unittest.TestCase):
         v = again.view()
         self.assertEqual(again.run.worn, {})
         self.assertIsNone(next(r for r in v['holders'] if r['id'] == 'slot:body:')['item'])
-        # слот отмечен занятым, а что в нём надето, программа не видела: сравнить не с чем
-        self.assertEqual(again._status('body-any'), 2)
+        # подсказка кнопки — «слот останется пустым»: отметка «надето» уходит вместе с вещью
+        self.assertEqual(again._status('body-any'), 0)
         self.assertTrue(again.take_copy(WINTER, ts=400.0))
+        row = again.view()['copy']['rows'][0]
+        self.assertEqual((row['verdict'], row['keep'], row['empty'], str(row['answer']['why'])), ('better', True, True, 'слот пуст'))
+        # слот отмечен занятым рукой, а что в нём надето, программа не видела: сравнить не с чем
+        self.assertTrue(again.mark('body-any', 2))
         row = again.view()['copy']['rows'][0]
         self.assertEqual((row['verdict'], row['lost'], row['keep'], row['empty']), ('unknown', True, True, False))
         self.assertTrue(again.wear({'row': 'slot:body:'}))
@@ -1944,7 +1948,7 @@ class HandsTest(unittest.TestCase):
         def spy(*args, **kw):
             seen.append(kw.get('hand_rules'))
             return derive(*args, **kw)
-        for text, worn, want in ((LOG, (), set()), (LOG + ln('20:30:00', node), (HAND_GLOVES,), {'arcane-archery', 'giants-blood'})):
+        for text, worn, want in ((LOG, (), set()), (LOG + ln('20:30:00', node), (HAND_GLOVES,), {'arcane-archery', 'giants-blood', 'giants-blood-needs'})):
             self.log.write_text(text, encoding='utf-8')
             self.plan.write_text(json.dumps(dict(HAND_PLAN, slots=[], goals=[]), ensure_ascii=False), encoding='utf-8')
             app = self.start()
@@ -3399,7 +3403,8 @@ class WarmTest(unittest.TestCase):
         patches.append(mock.patch.object(craftdesk.Desk, 'craft_ahead', lambda self_, slot: False))
         patches.append(mock.patch.object(craftdesk.Desk, 'path_gate', lambda *_a: None))
         self.started(patches)
-        self.addCleanup(lambda: [p.stop() for p in patches])
+        # path_gate подменён дважды (первый раз — в stubs): снятое вперёд, а не назад, оставило бы первую подмену следующим тестам
+        self.addCleanup(lambda: [p.stop() for p in reversed(patches)])
         go, odds = threading.Event(), {'ring1': 0.4, 'ring2': 0.64}
 
         def word(slot):

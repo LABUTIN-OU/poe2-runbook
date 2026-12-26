@@ -40,6 +40,7 @@ import herostats
 import i18n
 import itemcopy
 import itemstats
+import jewelradius
 import jewels
 import limits as steplimits
 import sockets
@@ -529,11 +530,13 @@ class Desk:
 
     def __init__(self, cat, plan, at, worn, hero, extra, ilvl, level, levels=None, pos=None, tree_lines=None,
                  lang=i18n.SOURCE, icons=None, holders=None, grow=None, taken=None, played=None, hands=None, no_return=None,
-                 weigh=None, window=None):
+                 weigh=None, window=None, near=None, asks=None):
         self.icons = set(icons or ())
         # мера ответа F2 о ресурсе для советов надетому (server: App._weigh): Desk -> invest.measure; None — советы её порога не
         # держат (на картах — тоже: порог для кампании)
         self.weigh, self._measure = weigh, None
+        # взятые узлы вокруг гнёзд самоцветов (server: near_sockets): {гнездо: …} — seated; None — не знаем
+        self.near = near
         # зоны без возврата (server: knowledge/no-return.json) — не места ловли (задание 17, правило Г)
         self.no_return = frozenset(no_return or ())
         self.holders = dict(holders or {})
@@ -551,9 +554,11 @@ class Desk:
         # уровни зон сыгранного забега того же плана на той же версии игры (server: App.played_levels; задание 11): код ->
         # уровень; None — такого забега нет
         self.played = played
-        # правило рук (server: App.hand_takes): (слот, класс) -> встанет ли класс в эту руку при надетом в другой; None — не
-        # проверять
+        # правило рук и закрытых мест (server: App.hand_takes): (слот, класс или сам предмет) -> встанет ли он туда при том, что
+        # надето; None — не проверять
         self.hands = hands
+        # требования предмета у этого героя (server: wearcheck.asker): (место, предмет, числа подсказки) -> числа; None — как в подсказке
+        self.asks = asks
         self.pos = pos
         self.tree_lines = tree_lines or {}
         self.lang = lang
@@ -685,17 +690,21 @@ class Desk:
 
     def totals(self, swap=None):
         """Статы героя: {стат: число} и {стат: предел} — моделью героя (как окно игры), без неё — суммой вещей и extra. Среди
-        чисел бывает ключ idle — кортеж статов, что в запас не идут (heromodel.totals: рунический барьер, который урон обходит или
-        герой тратит сам)."""
+        чисел бывают ключи idle — кортеж статов, что в запас не идут (heromodel.totals: рунический барьер, который урон обходит или
+        герой тратит сам), — и traits — черты героя для счёта удара по нему (heromodel.traits: урон мимо энергощита, занятое
+        здоровье, «принимается как …»)."""
         if swap is None and self._tot is not None:
             return self._tot
         if self.hero is not None:
-            tot = self.hero_totals(self.pairs(swap))
+            pairs = self.pairs(swap)
+            tot, traits = self.hero_totals(pairs), heromodel.traits(self.cat, self.hero, pairs)
             out = ({sid: (t.get('total') if t.get('total') is not None else None) for sid, t in tot.items()},
                    {sid: t.get('cap') for sid, t in tot.items() if t.get('cap') is not None})
             idle = tuple(sorted(sid for sid, t in tot.items() if t.get('idle') or t.get('spent')))
             if idle:
                 out[0]['idle'] = idle
+            if traits:
+                out[0]['traits'] = traits
         else:
             pairs = self.items(swap)
             sums = herostats.gear_sums(self.cat, [it for _, it in pairs], [k for k, _ in pairs])
@@ -762,22 +771,21 @@ class Desk:
         return got[1]
 
     def stat_index(self, p):
-        """Строки паспорта по статам: (слои {стат: [запись]}, части {стат: [часть]}, есть ли слои, что связывают статы:
-        itemstats.LINKS) — раз на паспорт (heromodel.totals: частичные итоги)."""
+        """Строки паспорта по статам: (слои {стат: [запись]}, части {стат: [часть]}, какие статы предмет связывает —
+        heromodel.tied) — раз на паспорт (heromodel.totals: частичные итоги)."""
         got = self._six.get(id(p))
         if got is None or got[0] is not p:
             lay = {}
             for x in (p or {}).get('layered') or ():
                 lay.setdefault(x['stat'], []).append(x)
-            conv = any(x['layer'] in itemstats.LINKS for x in (p or {}).get('layered') or ())
-            got = self._six[id(p)] = (p, (lay, (p or {}).get('parts') or {}, conv))
+            got = self._six[id(p)] = (p, (lay, (p or {}).get('parts') or {}, heromodel.tied(self.cat, p)))
         return got[1]
 
     def _totals_from_last(self, pairs):
         """Итоги на пары от последнего посчитанного набора с тем же остальным (все пары, кроме последней) и другим
         последним предметом того же класса: пересчёт только статов, где вклад двух последних предметов разный
-        (stat_changes; и статов, которые герой получает от чисел этого предмета — heromodel.feeds); остальные статы те же
-        (задание 16, скорость). Нет такого набора, превращение статов — целиком."""
+        (stat_changes; и статов, которые герой получает от чисел этого предмета — heromodel.feeds) и связанных с ними;
+        остальные статы те же (задание 16, скорость). Нет такого набора, превращение статов на самом предмете — целиком."""
         if not pairs:
             return heromodel.totals(self.cat, self.hero, pairs, detail=False)
         rest, (p_new, c_new) = pairs[:-1], pairs[-1]
@@ -789,12 +797,8 @@ class Desk:
                 and all(x is p for x, (p, _c) in zip(last[3], rest))):
             diff = herostats.stat_changes(last[0], p_new, heromodel.feeds(self.cat, self.hero, pairs), c_new)
             if diff is not None:
-                part = heromodel.totals(self.cat, self.hero, pairs, detail=False, only=diff, index=self.stat_index)
-                if set(part) <= diff:
-                    tot = dict(last[2])
-                    tot.update(part)
-                else:
-                    tot = part          # превращение статов: totals посчитал все статы
+                tot = dict(last[2])
+                tot.update(heromodel.totals(self.cat, self.hero, pairs, detail=False, only=diff, index=self.stat_index))
         if tot is None:
             tot = heromodel.totals(self.cat, self.hero, pairs, detail=False)
         self._hlast[pre] = (p_new, c_new, tot, [p for p, _c in rest])
@@ -852,6 +856,11 @@ class Desk:
         out |= set(p.get('local') or ())
         return out
 
+    def asked(self, key, item, req):
+        """Чего предмет места key требует у этого героя: числа подсказки req с узлами дерева («на N% меньше требований»), а у оружия —
+        и с правилами игры («Кровь гиганта» утраивает)."""
+        return self.asks(key, item, req) if self.asks is not None else req
+
     def _attr_kind(self, key, item, m, attrs, worn=None):
         """Клетка свойства с атрибутом, который мера не ценит: «нужное», если на нём держится требование другого
         надетого; иначе «не оценено» (требования камней не проверить — мусором атрибут не зовут). worn — не надет:
@@ -863,7 +872,7 @@ class Desk:
         need = {}
         for other, it in self.items():
             if other != key:
-                req = (itemstats.passport(self.cat, it) or {}).get('req') or {}
+                req = self.asked(other, it, (itemstats.passport(self.cat, it) or {}).get('req') or {})
                 for a in attrs:
                     need[a] = max(need.get(a, 0), req.get(a) or 0)
         for a in attrs:
@@ -4546,6 +4555,11 @@ class Desk:
                 return True
         return False
 
+    def seated(self, key, item):
+        """Самоцвет item, каким он был бы в гнезде key: утерянному узлы вокруг каждого гнезда дают своё (jewelradius.seated).
+        Нужен там, где сравнивают вставленные в разные гнёзда: шагов крафта у утерянных самоцветов нет (страниц весов их баз нет)."""
+        return item if self.near is None else jewelradius.seated(self.cat, item, self.near.get(jewels.node_of(key)))
+
     def jewel_why(self, slot, key, why, item=None):
         """Причина у самоцвета (кусок 3, фаза Б) — словами гнезда, продолжая формы окна куска 2: гнездо пусто — «нет
         ничего из списка» (мерка пустого места), в гнезде самоцвет — «не лучше вставленного», а у самого слабого из
@@ -4557,9 +4571,10 @@ class Desk:
         empty = not (self.worn.get(key) or {}).get('item')
         n = self.place_n(slot, key)
         filled = [k for k in self.slot_places[slot] if (self.worn.get(k) or {}).get('item')]
-        # «ни одного из вставленных» — копия сейчас не лучше ни одного вставленного (окно выбирает гнездо своей мерой)
+        # «ни одного из вставленных» — копия сейчас не лучше ни одного вставленного, каждый — в своём гнезде (окно выбирает гнездо
+        # своей мерой)
         weakest = (not empty and len(filled) > 1 and item is not None and
-                   all(self.core.versus(slot, k, item, self.worn[k]['item']) != 'better' for k in filled))
+                   all(self.core.versus(slot, k, self.seated(k, item), self.worn[k]['item']) != 'better' for k in filled))
         now = (tr('сейчас нет ничего из списка') if empty else
                tr('сейчас не лучше ни одного из вставленных') if weakest else tr('сейчас не лучше вставленного'))
         keep = (tr('с эмоцией — в пустое гнездо %d') % n if empty else tr('с эмоцией — лучше, чем в гнезде %d') % n) \

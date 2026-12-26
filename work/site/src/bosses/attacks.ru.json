@@ -1092,5 +1092,22 @@
  "TantrumRectangleSlam": "Удары полосами в истерике",
  "TantrumSlam": "Последний удар истерики",
  "TantrumStatuePulse": "Импульс статуй",
- "TotemSlam": "Удар тотемами"
+ "TotemSlam": "Удар тотемами",
+ "GhostCannonBarrage": "Залп призрачных пушек",
+ "ShadowArmIntroSlam": "Первый удар теневой руки",
+ "SlamMarker": "Взрыв метки",
+ "Megaslam": "Мощный удар по земле",
+ "RedRing": "Красное кольцо",
+ "ThickSmoke": "Густой дым",
+ "FloorSmoke": "Дым на полу",
+ "AxeChop": "Рубящий удар топором",
+ "ManKnight": "Широкий взмах",
+ "LacerateL": "Рассечение слева",
+ "LacerateR": "Рассечение справа",
+ "LightningArrowSpammable": "Стрела молнии",
+ "IceEscape": "Ледяной отскок",
+ "LightningArrowWall": "Стена стрел молнии",
+ "LightningJumpShot": "Выстрел молнией в прыжке",
+ "IceArrowExplosion": "Взрыв ледяной стрелы",
+ "LightningRodZap": "Разряд громоотвода"
 }

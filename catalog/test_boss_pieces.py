@@ -219,7 +219,10 @@ class SavedTest(unittest.TestCase):
         self.assertEqual(got('raven-trickster', 'mirror-beam-damage', '79'),
                          [('beam', x) for x in ({'lightning': 4548}, {'cold': 4042}, {'fire': 4042}, {'chaos': 1341}, {'physical': 1064})])
         self.assertEqual(got('geonor', 'moonbeam', '80'), [('hit', {'cold': 5605}), ('hit', {'cold': 2802, 'physical': 701})])
-        self.assertEqual(got('raynor', 'harbor-charge', '80'), [('dot', {'fire': 2230}), ('hit', {'physical': 1001})])
+        # топот двойников в рывке (правило 9: от MinionDamage) на 80-м сильнее удара самого Рейнора, на 65-м — слабее: на странице оба
+        for level, hits in (('80', [('dot', {'fire': 2230}), ('hit', {'physical': 1143}), ('hit', {'physical': 1001})]),
+                            ('65', [('hit', {'physical': 637}), ('dot', {'fire': 418}), ('hit', {'physical': 533})])):
+            self.assertEqual(got('raynor', 'harbor-charge', level), hits)
 
 
 @there
@@ -371,12 +374,12 @@ class BossPageTest(unittest.TestCase):
         self.assertTrue(all('уход из зоны' not in c for k, c in cards.items() if ' data-k="r_sec"' not in c))
 
     def test_the_blow_under_the_ground(self):
-        """«Огненный рывок» Рейнора: горящая земля — 557 в секунду, а сам удар — 1 001 физическим, и ни уклонение, ни блок, ни
+        """«Огненный рывок» Рейнора: горящая земля — 557 в секунду, а сам удар — 1 143 физическим, и ни уклонение, ни блок, ни
         кувырок от него не спасают: полоса защит — о нём."""
         rush = dict(self.cards('raynor'))['harbor-charge']
         ground, blow = self.lines(rush)
         self.assertEqual((ground[0], ground[1]['r_sec'][-1]), (['fire'], '557'))
-        self.assertEqual((blow[0], blow[1]['r_hit'][-1]), (['physical'], '1 001'))
+        self.assertEqual((blow[0], blow[1]['r_hit'][-1]), (['physical'], '1 143'))
         self.assertEqual(rush.count('<li class="off"'), 3)
         self.assertIn('<span>уход из зоны</span>', rush)
 

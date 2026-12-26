@@ -377,10 +377,13 @@ class AppCoinTest(unittest.TestCase):
                          [(1, 'Чрезвычайная токсичность', True), (2, 'No Mercy', True)])
         # монеты — вещи героя: ловкость монеты в ячейке 1 идёт в его атрибуты
         self.assertIn('coins:1', herostats.hero_keys(app.plan))
-        # «Снять» в карточке ячейки
+        # «Снять» в карточке ячейки: цель этой монеты, отмеченная и рукой, снова не взята; цель другой — как была
+        for gid in ('c-tox', 'c-mercy'):
+            self.assertTrue(app.mark(gid, 2))
         with app.cond:
             self.assertTrue(app.wear({'forget': 'coins/2'}))
         self.assertNotIn('coins/2', app.run.worn)
+        self.assertEqual((app._status('c-tox'), app._status('c-mercy')), (2, 0))
 
     def test_weaker_of_two_coins_outside_the_plan(self):
         """Обе ячейки — монеты не из плана: окно сразу предлагает ту, где монета слабее, а не первую по номеру. Раньше монета

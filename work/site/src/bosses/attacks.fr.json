@@ -1092,5 +1092,22 @@
  "TantrumRectangleSlam": "Frappes en bandes de la crise de colère",
  "TantrumSlam": "Dernière frappe de la crise de colère",
  "TantrumStatuePulse": "Impulsion des statues",
- "TotemSlam": "Frappe des totems"
+ "TotemSlam": "Frappe des totems",
+ "GhostCannonBarrage": "Salve des canons fantômes",
+ "ShadowArmIntroSlam": "Premier coup du bras d’ombre",
+ "SlamMarker": "Explosion de la marque",
+ "Megaslam": "Puissante frappe au sol",
+ "RedRing": "Anneau rouge",
+ "ThickSmoke": "Fumée épaisse",
+ "FloorSmoke": "Fumée au sol",
+ "AxeChop": "Coup de hache",
+ "ManKnight": "Large taillade",
+ "LacerateL": "Lacération à gauche",
+ "LacerateR": "Lacération à droite",
+ "LightningArrowSpammable": "Flèche de foudre",
+ "IceEscape": "Retraite glacée",
+ "LightningArrowWall": "Mur de flèches de foudre",
+ "LightningJumpShot": "Tir de foudre sauté",
+ "IceArrowExplosion": "Explosion de la flèche de glace",
+ "LightningRodZap": "Décharge du paratonnerre"
 }

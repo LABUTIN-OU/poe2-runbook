@@ -97,6 +97,12 @@ class BuildTest(unittest.TestCase):
         self.assertTrue(any(b.get('resist') == {} for b in self.body['bosses'].values()))
         self.assertTrue(any('resist' not in b for b in self.body['bosses'].values()))
 
+    def test_a_rare_boss_is_marked(self):
+        """Редкость пишется только тому, кого игра ставит не уникальным монстром: по ней программа считает его здоровье."""
+        calc = json.loads((SRC / ('calc-%s.json' % self.body['game'])).read_text(encoding='utf-8'))['bosses']
+        self.assertEqual({slug: b['rarity'] for slug, b in self.body['bosses'].items() if 'rarity' in b},
+                         {slug: b['rarity'] for slug, b in calc.items() if b.get('rarity')})
+
     def test_part_of_the_catalogue_build(self):
         """Часть «боссы» сборки каталога (catalog/build.py → build_into): в папку версии — те же байты, что у сборщика;
         ранний каталог из тех же данных (early.json: основа — эта версия) — те же байты; расчёта сайта нет — файла нет,

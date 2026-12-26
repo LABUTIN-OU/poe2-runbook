@@ -18,6 +18,8 @@
     называет. Не назвала ни одна — классы прошлого периода, а у первого — всё, что игра пускает в место;
   - род базы — тот, что называют все названные цели периода одинаково (группа с родом, база этого рода); иначе рода
     нет — как у этапа.
+Период кончается и раньше, если дальше игра в это место ничего не пустит: вторая рука — при двуручном оружии (free_hand),
+любое место — при уникальном предмете, который его закрывает (shut: «Невозможно использовать нагрудную броню»).
 
 План, где слоты записал сам автор (раздел slots файла билда — прежний вид), сначала переводится (upgrade): id слота —
 в место игры (по id, иначе по классам: руки — по таблице рук, остальное — по классу, два слота одного класса — по
@@ -32,7 +34,10 @@ import coins
 import flaskplaces
 import gamedata
 import hands as hands_rules
+import i18n
+import ladders
 import slotwear
+from i18n import tr
 
 # Десять мест окна снаряжения (кукла «Игры») и за ними места пояса — флакон жизни, обереги, флакон маны (flaskplaces:
 # порядок пояса игры; обереги — место с ячейками, как гнёзда самоцветов).
@@ -54,9 +59,12 @@ RE_KIND = re.compile(r'^(?:str|dex|int)(?:_(?:dex|int))?_armour$')      # род
 
 def takes(cat, pid, on=()):
     """Классы предметов, которые игра пускает в место pid (по порядку таблицы рук); on — исключения рук, с которыми она
-    пускает больше («Кровь гиганта» — двуручные топоры, булавы и мечи и во вторую руку); без каталога — пусто."""
+    пускает больше («Кровь гиганта» — двуручные топоры, булавы и мечи и во вторую руку; «Врата на талии (Waistgate)» —
+    флаконы здоровья и маны в любую из двух ячеек); без каталога — пусто."""
     if pid in ONE:
-        return [ONE[pid]]
+        own = ONE[pid]
+        more = [c for e in hands_rules.saying(cat, 'mixes', on) if own in e['mixes'] for c in e['mixes'] if c != own]
+        return [own, *dict.fromkeys(more)]
     return hands_rules.Rules(cat, active=on).classes_in(HAND.get(pid))
 
 
@@ -73,10 +81,9 @@ def exceptions(cat, raw):
         eid for _, _, got in item_exceptions(cat, raw) for eid in got}
 
 
-def item_exceptions(cat, raw):
-    """Исключения рук, которые дают уникальные предметы плана («Древохваты (Treefingers)» — «Кровь гиганта»; каталог:
-    uniques[…].hands): [(первый шаг, последний, {id})] — номера шагов, пока предмет по плану в своём месте: с начала его
-    периода до следующего предмета этого места. Предметы одного периода сменяют друг друга, когда их найдут, — в счёт любой."""
+def _items(raw):
+    """Предметы плана по местам и периодам: [(место, первый шаг, последний, [цели-предметы])] — с начала периода до следующего
+    предмета этого места (номера шагов)."""
     raw = raw if isinstance(raw, dict) else {}
     idx = slotwear.step_index(raw.get('steps'))
     by = {}
@@ -84,14 +91,65 @@ def item_exceptions(cat, raw):
         if isinstance(g, dict) and isinstance(g.get('slot'), str) and not g.get('part') and not g.get('stat'):
             by.setdefault(g['slot'], {}).setdefault(idx.get(_line(g, idx), 0), []).append(g)
     out = []
-    for rows in by.values():
+    for pid, rows in by.items():
         starts = sorted(rows)
-        for lo, nxt in zip(starts, starts[1:] + [max(idx.values(), default=0) + 1]):
-            named_ = [gamedata.unique_named(cat, g.get('title')) for g in rows[lo] if not g.get('any')]
-            got = {eid for u in named_ if u for eid in u[1].get('hands') or ()}
-            if got:
-                out.append((lo, nxt - 1, got))
+        out += [(pid, lo, nxt - 1, rows[lo]) for lo, nxt in zip(starts, starts[1:] + [max(idx.values(), default=0) + 1])]
     return out
+
+
+def rules_of(cat, g, always=False):
+    """Исключения рук, которые даёт сам предмет цели (уникальный; каталог: uniques[…].hands): [id]. always — без тех, что бывают
+    у него не всегда (may таблицы рук: у одной копии «Вертекса (The Vertex)» такое свойство, у другой — иное)."""
+    got = gamedata.unique_named(cat, g.get('title')) if not g.get('any') else None
+    ids = (got[1].get('hands') or []) if got else []
+    return [e['id'] for e in hands_rules.table(cat).get('exceptions') or () if e['id'] in ids and got[0] not in (e.get('may') or ())] if always and ids else ids
+
+
+def item_exceptions(cat, raw):
+    """Исключения рук, которые дают уникальные предметы плана («Древохваты (Treefingers)» — «Кровь гиганта»; каталог:
+    uniques[…].hands): [(первый шаг, последний, {id})] — номера шагов, пока предмет по плану в своём месте: с начала его
+    периода до следующего предмета этого места. Предметы одного периода сменяют друг друга, когда их найдут, — в счёт любой."""
+    rows = [(lo, hi, {eid for g in gs for eid in rules_of(cat, g)}) for _pid, lo, hi, gs in _items(raw)]
+    return [r for r in rows if r[2]]
+
+
+def uniques(cat, raw):
+    """Уникальные предметы плана: [(первый шаг, последний, {английское имя})] — номера шагов, пока предмет по плану в своём месте, как у
+    item_exceptions: предметы одного периода сменяют друг друга, когда их найдут, — в счёт любой."""
+    rows = [(lo, hi, {u[0] for g in gs if not g.get('any') for u in [gamedata.unique_named(cat, g.get('title'))] if u})
+            for _pid, lo, hi, gs in _items(raw)]
+    return [r for r in rows if r[2]]
+
+
+def surely(cat, raw, rules):
+    """Когда уникальный предмет с исключением из rules (записи таблицы рук) на герое по плану точно есть: [(место, номер первого
+    шага, последнего, цель-предмет, исключение)] — со своего срока, если дальше в этом периоде все предметы такие же; без срока — с
+    начала периода, в котором других предметов нет. В остальном план не говорит, надет ли он."""
+    if not rules or not isinstance(raw, dict):
+        return []
+    idx, out = slotwear.step_index(raw.get('steps')), []
+    place = {id(g): k for k, g in enumerate(ladders.order(list(raw.get('goals') or ()), raw.get('steps')))}
+    for pid, lo, hi, gs in _items(raw):
+        gs = sorted(gs, key=lambda g: place[id(g)])         # порядок замен: следующий предмет периода сменяет прежний
+        own = [rules_of(cat, g, always=True) for g in gs]
+        for e in rules:
+            n = next((k for k, ids in enumerate(reversed(own)) if e['id'] not in ids), len(own))      # сколько последних — такие
+            if not n:
+                continue
+            at = idx.get(gs[-n].get('need'), lo if n == len(own) else None)
+            if at is not None and max(at, lo) <= hi:
+                out.append((pid, max(at, lo), hi, gs[-n], e))
+    return out
+
+
+def closings(cat, raw):
+    """Места, которые по плану закрывает уникальный предмет другого места («Несущий дождь (The Bringer of Rain)»: «Невозможно
+    использовать нагрудную броню», «Воровская мука (Thief's Torment)»: «Невозможно использовать другие кольца» — правило closes
+    таблицы рук): [{slot — закрытое место, by — чьё место его закрыло, lo, hi — номера шагов, goal — цель-предмет, stat —
+    свойство игры}]. Закрыто только тогда, когда такой предмет на герое по плану точно есть (surely); иначе место открыто."""
+    return [{'slot': p, 'by': pid, 'lo': lo, 'hi': hi, 'goal': g, 'stat': e['stats'][0]}
+            for pid, lo, hi, g, e in surely(cat, raw, hands_rules.saying(cat, 'closes'))
+            for p in IDS if ONE.get(p) == e['closes'] and p != pid]
 
 
 def exceptions_at(plan, nodes_of, items, lo, hi):
@@ -108,19 +166,24 @@ def exceptions_at(plan, nodes_of, items, lo, hi):
 
 
 def hand_takes(cat, plan):
-    """Что игра пускает в руки по этому плану — для редактора: {on — исключения рук, которые он даёт (exceptions), takes —
-    {место: классы}}. Узел взяли, предмет назвали или убрали на странице — новый ответ приходит с проверкой плана
-    (server.check_page)."""
+    """Что игра пускает в руки и в ячейки флаконов по этому плану — для редактора: {on — исключения рук, которые он даёт
+    (exceptions), takes — {место: классы}}. Узел взяли, предмет назвали или убрали на странице — новый ответ приходит с
+    проверкой плана (server.check_page)."""
     on = exceptions(cat, plan)
-    return {'on': sorted(on), 'takes': {pid: takes(cat, pid, on) for pid in HAND}}
+    return {'on': sorted(on), 'takes': {pid: takes(cat, pid, on) for pid in (*HAND, *flaskplaces.FLASKS)}}
 
 
 def widened(plan, rules):
     """План, в руки которого идёт и то, что пускают исключения самого героя (rules — hands.Rules): узел взял он, а план о нём
-    молчит, или свойство даёт надетый предмет. Добавить нечего — тот же план."""
+    молчит, или свойство даёт надетый предмет. В ячейки флаконов — ровно то, что пускает герой: «Врата на талии» из плана на
+    нём ещё не надеты. Менять нечего — тот же план."""
     out, more = [], False
     for s in plan.get('slots') or ():
-        if isinstance(s, dict) and s.get('id') in HAND and isinstance(s.get('takes'), list):
+        if isinstance(s, dict) and s.get('id') in flaskplaces.FLASKS and isinstance(s.get('takes'), list):
+            take = takes(rules.cat, s['id'], rules.active)
+            if take != s['takes']:
+                s, more = dict(s, takes=take), True
+        elif isinstance(s, dict) and s.get('id') in HAND and isinstance(s.get('takes'), list):
             add = [c for c in rules.classes_in(HAND[s['id']]) if c not in s['takes']]
             if add:
                 s, more = dict(s, takes=s['takes'] + add), True
@@ -191,7 +254,8 @@ def derive(cat, goals, steps, extra=(), on=()):
             if _line(g, idx) not in lines:
                 lines.append(_line(g, idx))
         lines.sort(key=lambda ln: idx[ln] if ln else -1)
-        wear, prev = [], (list(take), None)
+        # о чём план молчит: у рук — всё, что пускает игра, у места одного класса — он сам
+        wear, prev = [], ([ONE[pid]] if pid in ONE else list(take), None)
         for ln in lines:
             classes, kinds = [], set()
             for g in mine:
@@ -217,12 +281,51 @@ def derive(cat, goals, steps, extra=(), on=()):
 
 def apply(cat, raw):
     """План, слоты которого — места игры с периодами из его целей (derive), а вторая рука следует за основной по
-    правилам рук (free_hand). План, где слоты записал сам автор (прежний вид), и план без каталога рук идут как есть:
+    правилам рук и закрытое место — за предметом, который его закрыл (settled). План, где слоты записал сам автор (прежний
+    вид), и план без каталога рук идут как есть:
     такой план программа сначала переводит (upgrade). Повторный вызов выводит места заново — по целям, какие они сейчас."""
     if not isinstance(raw, dict) or authored(raw) or not (((cat or {}).get('hands') or {}).get('classes')):
         return raw
     extra = tuple(pid for pid, want in OPTIONAL.items() if want(raw, cat))
-    return dict(raw, slots=free_hand(cat, raw, derive(cat, raw.get('goals'), raw.get('steps'), extra, exceptions(cat, raw))))
+    return dict(raw, slots=settled(cat, raw, derive(cat, raw.get('goals'), raw.get('steps'), extra, exceptions(cat, raw))))
+
+
+def settled(cat, raw, slots):
+    """Места (derive), периоды которых кончаются там, где игра больше ничего в место не пускает: вторая рука — free_hand,
+    место, которое закрыл уникальный предмет, — shut."""
+    return shut(cat, raw, free_hand(cat, raw, slots))
+
+
+def shut(cat, raw, slots):
+    """Место, которое закрыл уникальный предмет плана (closings), — как вторая рука при двуручном оружии (free_hand): период
+    кончается на шаге, с которого предмет надет (until — шаг перед ним, cut — {at, why}); период, закрытый уже на первом своём
+    шаге, не трогается — о нём скажет проверка (buildcheck.closed_findings); период, в котором план о месте молчит, закрыт хоть
+    с первого шага, а открылось место снова — идёт дальше (gaps)."""
+    rows = closings(cat, raw)
+    if not rows:
+        return slots
+    idx = slotwear.step_index(raw.get('steps'))
+    order, out = sorted(idx, key=idx.get), []
+    for s in slots:
+        mine = sorted((r for r in rows if r['slot'] == s.get('id')), key=lambda r: r['lo'])
+        starts = [idx.get(p.get('from'), 0) for p in s['wear']] if mine else []
+        wear = []
+        for p, lo, hi in zip(s['wear'], starts, [n - 1 for n in starts[1:]] + [len(order) - 1]) if mine else ():
+            p, quiet = dict(p), slotwear.silent(s, raw.get('goals'), idx, p.get('from'))
+            for r in mine:
+                at, to = max(r['lo'], lo), min(r['hi'], hi)
+                if at > to or (at == lo and not quiet) or p.get('cut'):
+                    continue
+                cut = {'at': order[at], 'why': tr('место закрывает «%s»') % i18n.ItemName.short(r['goal']['title'])}
+                if quiet and to < hi:
+                    p['gaps'] = [*(p.get('gaps') or ()), dict(cut, to=order[to + 1])]
+                    continue
+                p['cut'] = cut
+                if at > lo:
+                    p['until'] = order[at - 1]
+            wear.append(p)
+        out.append(dict(s, wear=wear) if mine else s)
+    return out
 
 
 def free_hand(cat, raw, slots):

@@ -62,7 +62,9 @@ def body(*lines, armour=300, **kw):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.cat = copy.deepcopy(test_itemstats.CAT)
+        # без ответов, что программа запомнила в общем каталоге («_…»): другой файл проверок в этом же процессе мог спросить его
+        # раньше, а здесь каталог меняют — запомненное о прежнем было бы неверным
+        self.cat = copy.deepcopy({k: v for k, v in test_itemstats.CAT.items() if not k.startswith('_')})
         # штраф скорости базы: на вещи не написан, умножается на прибавки
         self.cat['bases']['Armours/Body/Plate']['speed'] = -5
         self.cat['stats']['stats']['speed']['base'] = 'speed'

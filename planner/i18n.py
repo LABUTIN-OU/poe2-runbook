@@ -42,6 +42,7 @@ import json
 import re
 from pathlib import Path
 
+import datafile
 import logtext
 
 SOURCE = 'ru'      # на этом языке тексты записаны в коде
@@ -156,7 +157,8 @@ _node_lines = {}
 
 
 def node_lines(lang):
-    """Строки узлов на языке lang: {id узла: [строки]}; файла нет — {}. Файл перечитывается, когда меняется."""
+    """Строки узлов на языке lang: {id узла: [строки]}; файла нет — {}. Файл перечитывается, когда меняется, а занятый
+    другой программой — при следующем обращении (datafile)."""
     path = STATIC_DIR / ('treestats.json' if lang == 'en' else 'treestats.%s.json' % lang)
     try:
         mtime = path.stat().st_mtime
@@ -165,10 +167,7 @@ def node_lines(lang):
     hit = _node_lines.get(lang)
     if hit and hit[0] == mtime:
         return hit[1]
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        data = None
+    data = datafile.read(path)[0]
     if not isinstance(data, dict):
         return hit[1] if hit else {}
     _node_lines[lang] = (mtime, data)
@@ -528,7 +527,8 @@ _tables = {}
 
 def table(lang):
     """Перевод языка lang: {lang, name, plural, quotes, locale, case, texts, plan, patterns}. Файл перечитывается, когда
-    меняется (планировщик работает часами, перевод могут поправить на ходу). Нет файла — None."""
+    меняется (планировщик работает часами, перевод могут поправить на ходу), а занятый другой программой — при следующем
+    обращении (datafile). Нет файла — None."""
     path = LANG_DIR / ('%s.json' % lang)
     try:
         mtime = path.stat().st_mtime
@@ -537,10 +537,7 @@ def table(lang):
     hit = _tables.get(lang)
     if hit and hit[0] == mtime:
         return hit[1]
-    try:
-        data = json.loads(path.read_text(encoding='utf-8-sig'))
-    except (OSError, ValueError):
-        return hit[1] if hit else None
+    data = datafile.read(path, lambda body: json.loads(body.decode('utf-8-sig')))[0]
     if not isinstance(data, dict):
         return hit[1] if hit else None
     data.setdefault('texts', {})

@@ -260,7 +260,7 @@ class Damage:
         ctx, key = self.hin['context'], self.keys.get('offhand')
         if key is None or key not in (swap or ()):
             return ctx
-        return dict(ctx, shieldGuard=heroinput.shield_guard(self.cat, [swap[key]]))
+        return dict(ctx, **heroinput.shield_context(self.cat, [swap[key]]))
 
     def hands(self, swap=None, arm=None):
         """Оружие в руках: [{hit — {вид: [мин, макс]}, aps, crit %}] — видами урона, что идут в счёт. arm — (слот, {hit — на какую
@@ -490,7 +490,8 @@ class Hero(Damage):
         self.maps = (desk.ilvl or 0) >= craftplan.MAPS_FROM         # кампания пройдена: порога зоны нет
         # во сколько раз «увеличения» героя множат плоскую прибавку к его стату
         worn = desk.hero_totals(desk.pairs()) if desk.hero else {}
-        self.mult = {sid: t['mult'] for sid, t in worn.items() if t.get('mult')}
+        self.mult = {sid: t['mult'] for sid, t in worn.items() if t.get('mult') is not None}
+        self.bent = heromodel.bent(desk.cat, desk.hero, desk.pairs()) if desk.hero else False
         super().__init__(desk.cat, hin, desk.worn, desk.keys, desk.ilvl, self.now.get('dex'))
         table = self.levels
         self.grow = {k: table[col][self.zone] / table[col][self.zone - 1] if table.get(col) else None
@@ -527,14 +528,23 @@ class Hero(Damage):
 
     def totals(self, key, new):
         """Итоги героя с предметом new на месте key: Desk.totals, где атрибуты — тоже с новым предметом (модель героя держит их
-        нынешними), а с ними и то, что игра даёт за единицу: сила — здоровье, интеллект — ману (раздел hero таблицы статов)."""
+        нынешними), а с ними и то, что игра даёт за единицу: сила — здоровье, интеллект — ману (раздел hero таблицы статов).
+        Строка узла или предмета, что меняет этот счёт («Кровь гиганта» — вдвое меньше здоровья от силы: heromodel.bent), —
+        итоги героя с новыми атрибутами заново."""
         tot, hero = Totals(*self.d.totals({key: new})), self.d.hero or {}
-        had, has = (self._attrs(x) for x in (None, {key: new}))
+        (had, was), (has, will) = (self._attrs(x) for x in (None, {key: new}))
+        moved = {}
         for a in heromodel.ATTRS:
-            now, then = herostats.hero_attr(hero, a), herostats.hero_attr(hero, a, had.get(a) or 0, has.get(a) or 0)
-            if now is None or now == then:
-                continue
-            tot[a] = then
+            now, then = herostats.hero_attr(hero, a), herostats.hero_attr(hero, a, had.get(a) or 0, has.get(a) or 0, will[a] - was[a])
+            if now is not None and now != then:
+                tot[a] = moved[a] = then
+        if moved and (self.bent or heromodel.bent(self.cat, None, [(self.d.passport(new), None)] if new else ())):
+            full = heromodel.totals(self.cat, dict(hero, attrs=dict(hero.get('attrs') or {}, **moved)), self.d.pairs({key: new}),
+                                    detail=False)
+            tot.update({sid: t['total'] for sid, t in full.items() if sid not in heromodel.ATTRS})
+            return tot
+        for a, then in moved.items():
+            now = herostats.hero_attr(hero, a)
             for sid, rule in ((self.cat.get('stats') or {}).get('hero') or {}).items():
                 k = (rule.get('per') or {}).get(a)
                 if k and tot.get(sid) is not None and sid not in (hero.get('becomes') or {}):
@@ -542,12 +552,13 @@ class Hero(Damage):
         return tot
 
     def _attrs(self, swap=None):
-        """Сколько каждого атрибута герою даёт всё надетое (swap — предмет на месте: новый) — с долями бонусов (hands.handed)."""
-        out = dict.fromkeys(heromodel.ATTRS, 0)
-        for p, _c in hands.handed(self.cat, self.d.pairs(swap), self.d.hero):
+        """Сколько каждого атрибута герою даёт всё надетое (swap — предмет на месте: новый) — с долями бонусов (hands.handed):
+        ({атрибут: числом}, {атрибут: на сколько процентов повышает — heromodel.attr_pct})."""
+        out, items = dict.fromkeys(heromodel.ATTRS, 0), hands.handed(self.cat, self.d.pairs(swap), self.d.hero)
+        for p, _c in items:
             for a in out:
                 out[a] += (p.get('stats') or {}).get(a, 0)
-        return out
+        return out, heromodel.attr_pct(self.cat, items)
 
     # --- защита ---
 
@@ -669,7 +680,9 @@ class Hero(Damage):
         same = (self._stats(key, new) == self._stats(key, self.item_at(key), True) and tot.get('dex') == self.now.get('dex')
                 and key not in (self.d.keys.get('weapon'), self.d.keys.get('offhand')))
         dmg = self.damage({key: new}, dex=tot.get('dex') or 0) / self.damage0 if self.damage0 > 0 and not same else 1.0
-        dfn = self.defence(tot) if tot.caps != self.caps or any(tot.get(s) != self.now.get(s) for s in DEFENCE) else 1.0
+        # traits и idle итогов — не числа, а то, как герой принимает удар (Desk.totals): защиту они меняют тоже
+        dfn = (self.defence(tot) if tot.caps != self.caps or any(tot.get(s) != self.now.get(s) for s in DEFENCE + ('traits', 'idle'))
+               else 1.0)
         ref = ref if ref is not None else self.item_at(key)
         oth = self.other(slot, key, new, ref, tot) if slot and ref is not None else 0.0
         z = self.zones(dmg, dfn, oth)
@@ -706,12 +719,12 @@ def beyond(mods):
 def own_stats(cat, item):
     """Свойства самой вещи кодами игры (local_*): {код: сумма} — то, что heroinput.item_stats пропускает."""
     out = {}
-    by_id, layers = itemstats.stat_index(cat), itemstats.layer_index(cat)
+    by_id, layers, own = itemstats.stat_index(cat), itemstats.layer_index(cat), itemstats.whose(cat, item)
     for m in item.get('mods') or ():
         fam = (cat.get('mods') or {}).get(m.get('fam')) if m.get('fam') else None
         allowed = set(fam['lines']) if fam and fam.get('lines') else None
         for shape, values in zip(m.get('shapes') or (), m.get('values') or ()):
-            got = itemstats.read_line(cat, item.get('lang'), shape, values, allowed, by_id, set(), layers)
+            got = itemstats.read_line(cat, item.get('lang'), shape, values, allowed, by_id, layers=layers, **own)
             for sid, v in zip(got[0].split(), got[1]) if got else ():
                 if sid.startswith('local_') and v is not None:
                     out[sid] = out.get(sid, 0) + v
@@ -1023,10 +1036,10 @@ class Invest:
                     out.append((slot, key, white, worn, white is not own) + p)
         return out
 
-    def wearable(self, white, eff):
-        """Наденет ли герой новую белую базу white (eff — её Hero.effect): хватит ли ей уровня и атрибутов (тех, чьему счёту верят:
-        Hero.trust) и не лишит ли она своего то, что уже работает."""
-        req = (basepick.of_item(self.d.cat, white) or {}).get('req') or {}
+    def wearable(self, white, eff, key=None):
+        """Наденет ли герой новую белую базу white (eff — её Hero.effect) на место key: хватит ли ей уровня и атрибутов (тех, чьему
+        счёту верят: Hero.trust) и не лишит ли она своего то, что уже работает."""
+        req = self.d.asked(key, white, (basepick.of_item(self.d.cat, white) or {}).get('req') or {})
         return (req.get('level') or 0) <= self.level and not eff['broke'] and all(
             eff['tot'][a] >= n for a, n in req.items() if a in self.h.trust)
 
@@ -1038,7 +1051,7 @@ class Invest:
         best, sb, top = self.core.slot_white(slot, key), self.d.slot_base(slot) or {}, None
         if best is not None:
             eff = self.h.effect(slot, key, best, worn)
-            if not self.wearable(best, eff):
+            if not self.wearable(best, eff, key):
                 best = None
             elif sb.get('fact') or sb.get('named'):
                 return best
@@ -1047,7 +1060,7 @@ class Invest:
         for base in self.d.drops_at(sb.get('bases'), min(self.d.ilvl, self.level)):
             white = self.d.white_of(base)
             eff = self.h.effect(slot, key, white, worn) if white else None
-            if eff and self.wearable(white, eff) and (top is None or eff['zones'] > top + SOME):
+            if eff and self.wearable(white, eff, key) and (top is None or eff['zones'] > top + SOME):
                 best, top = white, eff['zones']
         return best
 
@@ -1299,13 +1312,24 @@ class Invest:
                         'own': bool(first) and not any(goal.get(f) for f in ('fromItem', 'fromNode', 'grantedBy'))})
         return out
 
-    def supports_of(self, s):
-        """Камни поддержки умения порядком плана: [{have, next — ключи камней, стоит и следующий по плану}]."""
+    def only_one(self, mine):
+        """Камни поддержки, которые у героя уже стоят, а второй такой игра не вставит ни в одно умение (gamedata.single_supports): ключи.
+        mine — умения (skills); в счёт и умения предметов не из плана. Династические неогранённым камнем не делают, а сколько их копий
+        можно, говорит надетое — о них молчим."""
+        one, index = {n for n, lineage in gamedata.single_supports(self.cat).items() if not lineage}, heroinput.gem_index(self.h.gems)
+        keys = [p['have'] for s in mine if s['have'] for p in self.supports_of(s)]
+        keys += [heroinput.gem_key(index, heroinput.english(t)) for x in self.view.get('itemSkills') or () for t in x.get('supports') or ()]
+        return {k for k in keys if (self.h.gems.get(k) or {}).get('name') in one}
+
+    def supports_of(self, s, shut=()):
+        """Камни поддержки умения порядком плана: [{have, next — ключи камней, стоит и следующий по плану}]. shut — камни, которых
+        второй раз не вставить (only_one): ждать их здесь нечего."""
         index, out = heroinput.gem_index(self.h.gems), []
         for p in s['row'].get('parts') or ():
             if (p.get('have') or p.get('next') or p.get('top') or {}).get('part') == 'level':
                 continue
             have, then = (heroinput.gem_key(index, heroinput.english((p.get(f) or {}).get('title') or '')) for f in ('have', 'next'))
+            then = None if then in shut else then
             if have or then:
                 out.append({'have': have, 'next': then})
         return out
@@ -1406,11 +1430,12 @@ class Invest:
     def cut_support(self, n):
         """Неогранённый камень поддержки: камень плана старшей ступени, что из него выйдет, — в свободное гнездо или на место
         младшей ступени того же камня; при равной ступени — порядком плана."""
-        opts, full = [], False
-        for s in self.skills():
+        opts, full, mine = [], False, self.skills()
+        shut = self.only_one(mine)
+        for s in mine:
             if not s['have']:
                 continue
-            parts = self.supports_of(s)
+            parts = self.supports_of(s, shut)
             free = ((s['row'].get('socks') or {}).get('n') or 0) - sum(1 for p in parts if p['have'])
             for p in parts:
                 gem = self.h.gems.get(p['next']) or {}
@@ -1428,12 +1453,13 @@ class Invest:
 
     def do_links(self):
         """Сфера златокузнеца: гнездо умению плана, которому есть что в него вставить; первыми — те, где свободных гнёзд нет."""
-        n, opts = self.res['arg'], []
-        for s in self.skills():
+        n, opts, mine = self.res['arg'], [], self.skills()
+        shut = self.only_one(mine)
+        for s in mine:
             socks = s['row'].get('socks') or {}
             if not s['have'] or socks.get('by') != 'orb' or (socks.get('n') or 0) >= n:
                 continue
-            parts = self.supports_of(s)
+            parts = self.supports_of(s, shut)
             wait = [p['next'] for p in parts if not p['have'] and p['next']]
             free = max(0, (socks.get('n') or 0) - sum(1 for p in parts if p['have']))
             if len(wait) <= free:

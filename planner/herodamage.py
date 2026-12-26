@@ -36,6 +36,8 @@ import math
 import re
 from pathlib import Path
 
+import datafile
+
 TYPES = ('physical', 'fire', 'cold', 'lightning', 'chaos')
 ELEMENTAL = ('fire', 'cold', 'lightning')
 
@@ -138,9 +140,10 @@ RULES = {
 # множитель верхней границы физического урона, gain — урон «в придачу» (тип из, тип в), speed — скорость действия,
 # cdr — скорость перезарядки, crit — увеличение шанса крита, critBonus — прибавка урона крита, pen — пробивание
 # (сколько процентов сопротивления не действует), ignore — сопротивление не действует совсем. К чему: holder — hero
-# (свои умения героя) или minion; tag — ярлык умения (spell, attack, area, projectile, command); type — типы урона;
-# per — множится на число из обстановки (persistentTypes — сколько разных постоянных приспешников у героя, shieldGuard — сколько
-# раз на щите в руке набирается по 75 брони и уклонения: heroinput.shield_guard).
+# (свои умения героя) или minion; tag — ярлык умения (spell, attack, area, projectile, command, shield); type — типы урона;
+# per — множится на число из обстановки (persistentTypes — сколько разных постоянных приспешников у героя; о щите в руке —
+# heroinput.shield_context: shield — держит ли его герой, shieldGuard — сколько на нём раз по 75 брони и уклонения, blockTwos —
+# сколько раз по 2% шанса блока).
 # Только безусловные статы; условные («пока…», «против…») — нет: их нельзя считать всегда.
 MODS = {
     # свои умения героя
@@ -148,6 +151,10 @@ MODS = {
     'spell_damage_+%': ('inc', {'holder': 'hero', 'tag': 'spell'}),
     'attack_damage_+%': ('inc', {'holder': 'hero', 'tag': 'attack'}),
     'attack_damage_+%_per_75_armour_or_evasion_on_shield': ('inc', {'holder': 'hero', 'tag': 'attack', 'per': 'shieldGuard'}),
+    'attack_skills_damage_+%_while_holding_shield': ('inc', {'holder': 'hero', 'tag': 'attack', 'per': 'shield'}),
+    'attack_speed_+%_while_holding_shield': ('speed', {'holder': 'hero', 'tag': 'attack', 'per': 'shield'}),
+    'damage_+%_with_shield_skills': ('inc', {'holder': 'hero', 'tag': 'shield'}),
+    'damage_+%_with_shield_skills_per_2%_attack_block': ('inc', {'holder': 'hero', 'tag': 'shield', 'per': 'blockTwos'}),
     'area_damage_+%': ('inc', {'holder': 'hero', 'tag': 'area'}),
     'projectile_damage_+%': ('inc', {'holder': 'hero', 'tag': 'projectile'}),
     'physical_damage_+%': ('inc', {'holder': 'hero', 'type': ('physical',)}),
@@ -238,21 +245,10 @@ _FILES = {}
 
 def load_cat(cat):
     """Данные урона каталога героя (damage.json.gz в папке версии каталога: cat['dir']) или None — файла нет. Читается
-    один раз, заново — если файл сменился (как bossdanger.load)."""
+    один раз, заново — если файл сменился, а занятый другой программой — при следующем обращении (как bossdanger.load)."""
     if not cat or not cat.get('dir'):
         return None
-    path = Path(cat['dir']) / 'damage.json.gz'
-    try:
-        stamp = path.stat().st_mtime_ns
-    except OSError:
-        return None
-    got = _FILES.get(str(path))
-    if got is None or got[0] != stamp:
-        try:
-            got = _FILES[str(path)] = (stamp, load(path))
-        except (OSError, ValueError, EOFError):
-            got = _FILES[str(path)] = (stamp, None)
-    return got[1]
+    return datafile.load(_FILES, Path(cat['dir']) / 'damage.json.gz', datafile.packed)
 
 
 def level_value(data, col, level):
@@ -286,11 +282,11 @@ def level_row(rows, level):
 
 
 def tags_of(skill):
-    """Ярлыки умения для прибавок: spell, attack, area, projectile, dot, command — из типов и флагов умения игры."""
+    """Ярлыки умения для прибавок: spell, attack, area, projectile, shield, dot, command — из типов и флагов умения игры."""
     t = set(skill.get('types') or ())
     out = set()
     for typ, tag in (('Spell', 'spell'), ('Attack', 'attack'), ('Area', 'area'), ('Projectile', 'projectile'),
-                     ('DamageOverTime', 'dot')):
+                     ('ShieldSkill', 'shield'), ('DamageOverTime', 'dot')):
         if typ in t:
             out.add(tag)
     if any(COMMANDABLE in (st.get('flags') or ()) for st in skill.get('sets') or ()):
@@ -827,13 +823,22 @@ def rate_of(src, speed=0.0, cdr=0.0):
 
 
 # --- босс ------------------------------------------------------------------------------------------------------------
-def boss_resist(data, mid, rarity=3):
-    """Сопротивления монстра {тип: %} по редкости (0 обычный … 3 уникальный — у боссов)."""
-    mon = data['monsters'].get(mid) or {}
-    return {t: v[rarity] for t, v in (mon.get('res') or {}).items()}
+RARITIES = ('normal', 'magic', 'rare', 'unique')
 
 
-def boss_pool(data, mid, level, rarity='unique', life_more=0.0):
+def boss_rarity(data, mid, rarity=None):
+    """Редкость босса: названная, а нет её — своя: игра ставит его редким монстром (командиры лиги: поле rarity), иначе он
+    уникальный."""
+    return rarity or (data['monsters'].get(mid) or {}).get('rarity') or 'unique'
+
+
+def boss_resist(data, mid, rarity=None):
+    """Сопротивления монстра {тип: %} по его редкости (boss_rarity)."""
+    i = RARITIES.index(boss_rarity(data, mid, rarity))
+    return {t: v[i] for t, v in ((data['monsters'].get(mid) or {}).get('res') or {}).items()}
+
+
+def boss_pool(data, mid, level, rarity=None, life_more=0.0):
     """Запас монстра: {life, es, armour, evasion}. Здоровье = здоровье таблицы уровня × множитель разновидности
     (LifeMultiplier, %) × (1 + «more» редкости / 100: у уникального +2800%) × (1 + «more» здоровья путевого камня /
     100). Энергощит = здоровье таблицы × множитель × энергощит вида (% от здоровья) × (1 + «more» редкости: +400%).
@@ -841,7 +846,7 @@ def boss_pool(data, mid, level, rarity='unique', life_more=0.0):
     и с опубликованными: Ксешт уровня 82 — 13,76 млн против «~14,5 млн» руководства timesaver.gg к 0.5.4c."""
     mon = data['monsters'][mid]
     base = level_value(data, 'life', level) * mon['life'] / 100.0
-    rr = (data.get('rarity') or {}).get(rarity) or {}
+    rr = (data.get('rarity') or {}).get(boss_rarity(data, mid, rarity)) or {}
     life = base * (1 + rr.get('life', 0) / 100.0) * (1 + life_more / 100.0)
     es = base * (mon.get('esLife') or 0) / 100.0 * (1 + rr.get('es', 0) / 100.0)
     return {'life': life, 'es': es,
@@ -849,7 +854,7 @@ def boss_pool(data, mid, level, rarity='unique', life_more=0.0):
             'evasion': level_value(data, 'evasion', level) * (1 + (mon.get('evasion') or 0) / 100.0)}
 
 
-def boss_life(data, mid, level, rarity='unique', life_more=0.0):
+def boss_life(data, mid, level, rarity=None, life_more=0.0):
     """Здоровье и энергощит монстра вместе (boss_pool)."""
     p = boss_pool(data, mid, level, rarity, life_more)
     return p['life'] + p['es']
@@ -972,14 +977,14 @@ def _per_use(x, parts, res, armour):
     return best + add, dot, out
 
 
-def fight(data, srcs, mods, boss, level, context=None, rarity='unique', life_more=0.0, bound='low', pre=None):
+def fight(data, srcs, mods, boss, level, context=None, rarity=None, life_more=0.0, bound='low', pre=None):
     """Время боя: {life, es, pool, dps, seconds, hits — сколько применений, rows [по источникам: hit, dot, rate, dps;
     aloneRate, aloneSeconds, aloneHits — если бьёт только оно; parts — части high; used, unknown, notes], unknown,
     resist, armour}. boss — полный id монстра, level — уровень боя, mods — прибавки героя (дерево, вещи); свои прибавки
     умений — в источниках (own); context — обстановка (hero_sources); life_more — «more» здоровья монстров путевого
     камня, %; bound — low / high (источники hero_sources того же bound); pre — scale_all тех же источников (чтобы не
     считать прибавки заново для каждого босса)."""
-    res = boss_resist(data, boss)
+    res = boss_resist(data, boss, rarity)
     pool = boss_pool(data, boss, level, rarity, life_more)
     pre = pre if pre is not None else scale_all(srcs, mods, context, bound)
     uses, per = [], []
@@ -1014,7 +1019,7 @@ def fight(data, srcs, mods, boss, level, context=None, rarity='unique', life_mor
             'unknown': sorted(set(u for r in rows for u in r['unknown'])), 'resist': res, 'armour': pool['armour']}
 
 
-def fight_range(data, low, high, mods, boss, level, context=None, rarity='unique', life_more=0.0, notes=(), pre=None):
+def fight_range(data, low, high, mods, boss, level, context=None, rarity=None, life_more=0.0, notes=(), pre=None):
     """Диапазон времени боя: {life, es, pool, low: {dps, seconds, hits}, high: {…}, rows — по умениям: {skill, name,
     minion, mode, level, low: {hit, rate, dps, seconds}, high: {hit, rate, dps, seconds, parts}}, uncounted — что не в
     счёте и в high («не знаю» без границ, урон не базой), unknown — коды статов, которых ядро не знает, highOnly — рост
@@ -1168,12 +1173,12 @@ def one_attack(s, x, parts, res, armour, whole, keep=12):
     return {'seconds': land, 'uses': k + i, 'left': left}
 
 
-def attack_times(data, low, high, boss, level, pre_low, pre_high, rarity='unique', life_more=0.0):
+def attack_times(data, low, high, boss, level, pre_low, pre_high, rarity=None, life_more=0.0):
     """Время боя одной атакой у каждого источника героя: [{skill, gem, mode, minion, name — английское имя умения
     приспешника или своего, fast — быстрая граница, slow — медленная: {seconds, uses, left}}], по возрастанию быстрой.
     low / high — источники hero_sources того же героя, pre_low / pre_high — scale_all с grow=False. Источник, урон
     которого задан не базой (doubt_of), — нет."""
-    res = boss_resist(data, boss)
+    res = boss_resist(data, boss, rarity)
     pool = boss_pool(data, boss, level, rarity, life_more)
     whole = pool['life'] + pool['es']
     hb = {(s['skill'], s.get('minion'), s.get('mode')): (s, x) for s, x in zip(high, pre_high)}

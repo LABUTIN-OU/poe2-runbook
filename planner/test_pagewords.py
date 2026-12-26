@@ -1034,8 +1034,11 @@ class EditorListsTest(Editor):
         # под курсором — тот же источник в своём падеже: «нажать — взять без пути, с самоцветом «Из ничего (From Nothing)»»
         self.assertIn("r.by ? T('нажать — взять без пути, с {0}', r.by.map(x => (x.node ? T('узлом восхождения «{0}»', showName(x.name))", ADMIN)
         self.assertIn("T('самоцветом «{0}»', showName(x.name)))).join(` ${T('или')} `))", ADMIN)
+        # кнопка рядом с «добавлено: N узлов»: что останется и что нужно — теми же словами, что скажет карточка
+        self.assertIn("T('Узлы пути уйдут, останется «{0}». Нужно: {1}', teName(g.at.get(bare.id)), teNeeds(bare.ways))", ADMIN)
+        self.assertIn("T('взять без пути:')} 1 ${plural(1, 'узел', 'узла', 'узлов')}", ADMIN)
         # какие узлы стоят без пути, решает версия вместе с нажатым узлом: путь, пришедший к такому узлу, ставит его за соседом
-        self.assertIn('way = teRepair(all, roots, teLoose(all, roots))', ADMIN)
+        self.assertIn('loose = teLoose(all, roots), whole = teRepair(all, roots, loose);', ADMIN)
         for lang in LANGS:
             key, ring, node = self.views[lang]['loose']
             self.assertEqual([x[3] for x in ring['rings']], CAT['lang'][lang]['rings'], lang)

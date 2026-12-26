@@ -94,13 +94,15 @@ class MatrixTest(unittest.TestCase):
     def test_exception_nodes_from_the_tree_and_items(self):
         lines = json.loads((HERE / 'static' / 'treestats.json').read_text(encoding='utf-8'))
         self.assertEqual(hands.exception_nodes(CAT, lines),
-                         {'giants-blood': ['passive_keystone_giants_blood'], 'lord-of-the-wilds': ['passive_keystone_lord_of_the_wilds'],
+                         {'giants-blood': ['passive_keystone_giants_blood'], 'giants-blood-needs': ['passive_keystone_giants_blood'],
+                          'lord-of-the-wilds': ['passive_keystone_lord_of_the_wilds'],
                           'instruments-of-power': ['AscendancySorceress3Notable5_'],
                           'arcane-archery': ['passive_keystone_arcane_archery']})
-        # на предмете — строкой свойства на языке клиента: «Кровь гиганта» (перчатки Treefingers), шлем The Bringer of Rain
+        # на предмете — строкой свойства на языке клиента: «Кровь гиганта» (перчатки Treefingers) — и о руках, и о требованиях
+        # оружия; шлем The Bringer of Rain — только о руках
         gloves = {'lang': 'ru', 'mods': [{'kind': 'unique', 'shapes': ['Кровь гиганта']}]}
         helmet = {'lang': 'ru', 'mods': [{'kind': 'unique', 'shapes': ['Вы можете брать двуручные топоры, булавы и мечи в одну руку']}]}
-        self.assertEqual((hands.active(CAT, items=[gloves]), hands.active(CAT, items=[helmet])), ({'giants-blood'}, {'giants-blood'}))
+        self.assertEqual((hands.active(CAT, items=[gloves]), hands.active(CAT, items=[helmet])), ({'giants-blood', 'giants-blood-needs'}, {'giants-blood'}))
         self.assertEqual(hands.active(CAT, items=[{'lang': 'ru', 'mods': [{'shapes': ['+# к духу']}]}]), set())
 
 
@@ -193,6 +195,21 @@ class FitTest(unittest.TestCase):
         self.assertEqual(self.said('main', bow, {'main': SCEPTRE, 'off': WAND})[0], 'swap')
         for main in (WAND, CROSSBOW, None):
             self.assertEqual(self.said('off', other, {'main': main})[:2], ('no', 'Жезлы во вторую руку не надеть'))
+
+    def test_an_item_that_only_the_main_hand_takes(self):
+        """«Эхо Каландры (Echo of Kalandra)»: «Можно держать только в правой руке» — во вторую руку не встанет ни при чём, даже с «Кровью
+        гиганта», с которой другой двуручный меч там держат. Не пускает сам предмет: другая рука в строке не названа."""
+        sword = {'base': 'Меч Утреда', 'cls_id': 'Two Hand Sword', 'tags': ['sword', 'twohand'], 'rarity': 'rare', 'lang': 'ru', 'mods': []}
+        echo = dict(sword, name='Эхо Каландры', base='Первобытный клинок', rarity='unique',
+                    mods=[{'kind': 'unique', 'shapes': ['Можно держать только в правой руке']}])
+        self.rules = hands.Rules(CAT, {'main': 'weapon', 'off': 'offhand'}, active={'giants-blood'})
+        no = ('no',) + ('Эхо Каландры во вторую руку не надеть',) * 2
+        self.assertEqual((self.said('off', sword, {'main': dict(sword, base='Другой меч')})[0], self.said('off', echo, {'main': sword})), ('ok', no))
+        self.assertEqual([self.said('off', echo, worn) for worn in ({}, {'main': SCEPTRE}, {'main': WAND, 'off': FOCUS})], [no] * 3)
+        self.assertEqual((self.said('main', echo, {'off': SCEPTRE})[0], self.said('main', echo, {'main': WAND})[0]), ('ok', 'ok'))
+        self.assertEqual((self.rules.pair(sword, echo)[:2], self.rules.pair(echo, sword)[0]), ((False, 'off-no'), True))
+        # правило — у самого предмета: класс и предмет без этой строки пускают
+        self.assertEqual((self.rules.pair(sword, 'Two Hand Sword')[0], self.rules.takes('off', 'Two Hand Sword', {'main': sword})), (True, True))
 
     def test_classes_of_a_hand(self):
         """Что игра пускает в руку: с «Кровью гиганта» во вторую — ещё двуручные топоры, булавы и мечи."""

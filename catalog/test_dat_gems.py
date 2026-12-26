@@ -76,11 +76,14 @@ def sample():
              'AllowedActiveSkillTypes': [0], 'ExcludedActiveSkillTypes': [3]},
             {'Id': 'BoltSecondPlayer', 'ActiveSkill': 0, 'StatSet': None, 'AdditionalStatSets': [], 'CostTypes': [2]}))),
         'GrantedEffectsPerLevel': rows(
-            {'GrantedEffect': 0, 'Level': 1, 'Reservation': 0}, {'GrantedEffect': 0, 'Level': 2, 'Reservation': 0},
-            {'GrantedEffect': 1, 'Level': 1, 'Reservation': 90}, {'GrantedEffect': 1, 'Level': 2, 'Reservation': 65},
-            {'GrantedEffect': 1, 'Level': 3, 'Reservation': 65},
-            {'GrantedEffect': 2, 'Level': 1, 'Reservation': 30}, {'GrantedEffect': 2, 'Level': 2, 'Reservation': 30},
-            {'GrantedEffect': 3, 'Level': 1, 'Reservation': 0}),
+            *(dict({'ReservationMultiplier': 100}, **r) for r in (
+                {'GrantedEffect': 0, 'Level': 1, 'Reservation': 0, 'ReservationMultiplier': 0},
+                {'GrantedEffect': 0, 'Level': 2, 'Reservation': 0, 'ReservationMultiplier': 130},
+                {'GrantedEffect': 1, 'Level': 1, 'Reservation': 90}, {'GrantedEffect': 1, 'Level': 2, 'Reservation': 65},
+                {'GrantedEffect': 1, 'Level': 3, 'Reservation': 65},
+                {'GrantedEffect': 2, 'Level': 1, 'Reservation': 30}, {'GrantedEffect': 2, 'Level': 2, 'Reservation': 30},
+                {'GrantedEffect': 3, 'Level': 2, 'Reservation': 0, 'ReservationMultiplier': 140},
+                {'GrantedEffect': 3, 'Level': 1, 'Reservation': 0, 'ReservationMultiplier': 130}))),
         'BaseItemTypes': rows({'Id': 'Metadata/Items/Gems/SkillGemBolt', 'Name': 'Bolt'},
                               {'Id': 'Metadata/Items/Gems/SkillGemSkeletalSniper', 'Name': 'Skeletal Sniper'},
                               {'Id': 'Metadata/Items/Gem/SkillGemAura', 'Name': 'Aura'},
@@ -186,6 +189,8 @@ class SampleTables(unittest.TestCase):
         self.assertNotIn('support_gem', s['BoltPlayer'])
         # чем умение платит — только у того, что тратит рунический барьер: цена в таблице или слова описания
         self.assertEqual({k: r['costs'] for k, r in s.items() if 'costs' in r}, {'BoltSecondPlayer': ['Ward'], 'AuraPlayer': ['Mana', 'Ward']})
+        # множитель удержания — только у поддержки, наибольший по уровням; у умения, не поддержки, столбец не читается
+        self.assertEqual({k: r['reserve_mult'] for k, r in s.items() if 'reserve_mult' in r}, {'SupportBigPlayer': 140})
 
     def test_builder_reads_them(self):
         """Настоящий сборщик каталога над этими файлами: резерв духа по уровням, бесплатные приспешники, рисунок."""
@@ -201,6 +206,7 @@ class SampleTables(unittest.TestCase):
         self.assertEqual((out['SkillGemBolt']['art'], out['SkillGemBolt']['icon']), ('Art/2DArt/SkillIcons/Bolt', 'skill-bolt'))
         self.assertEqual((out['SupportGemBig']['type'], out['SupportGemBig']['icon']), ('support', 'sup-big-support'))
         self.assertNotIn('reserve', out['SupportGemBig'])
+        self.assertEqual({k: g['reserveMult'] for k, g in out.items() if 'reserveMult' in g}, {'SupportGemBig': 140, 'SupportGemOdd': 140})
         self.assertEqual(out['SkillGemBolt']['req'], {'int': 100})
         self.assertEqual(out['SkillGemBolt']['skills'], ['BoltPlayer', 'BoltSecondPlayer'])
         self.assertNotIn('icon', out['SupportGemOdd'])            # ни рисунка в таблице, ни базы предмета
@@ -272,6 +278,10 @@ class SampleTables(unittest.TestCase):
         записано."""
         self.assertIn('камней 0 — меньше 200', dat_gems.check_gems({}, {}))
         self.assertTrue(any('меньше 200' in x for x in dat_gems.check_gems(self.gems, self.skills)))
+        # множитель удержания: у десятой части поддержек или числом вне 1–1000 — столбец прочитан не так
+        sup = lambda n, *odd: {'S%d' % i: dict({'support_gem': {}}, **({'reserve_mult': odd[i]} if i < len(odd) else {})) for i in range(n)}  # noqa: E731
+        said = [[x for x in dat_gems.check_gems(self.gems, s) if 'ReservationMultiplier' in x] for s in (sup(20, 140, 90), sup(19, 140, 90), sup(20, 1001))]
+        self.assertEqual([len(x) for x in said], [0, 1, 1])
         with tempfile.TemporaryDirectory() as tmp:
             put_rows(tmp, sample())
             out = Path(tmp) / 'out'
@@ -348,6 +358,10 @@ class RealTables10(unittest.TestCase):
         warrior = c['SkillGemSkeletalWarriorWeaponSkill']
         self.assertEqual((warrior['reserve'].get('free'), warrior['spirit'][:4], warrior['spirit'][-1]), (2, [60, 44, 33, 27], 16))
         self.assertEqual((c['SkillGemConvalescence']['level'], c['SkillGemConvalescence']['spirit']), (4, [30]))
+        # множитель удержания: девять камней поддержки, в процентах
+        self.assertEqual({g['name']: g['reserveMult'] for g in c.values() if 'reserveMult' in g}, {
+            'Heightened Curse': 140, 'Hulking Minions': 130, "Catha's Brilliance": 125, 'Find Weakness': 120, "Khatal's Rejuvenation": 120,
+            'Durability I': 110, 'Durability II': 110, 'Essence Harvest': 110, "Dialla's Desire": 90})
         # перемена 1.0: Demon Magus — мета-умение восхождения без числа духа и без требований атрибутов
         magus = c['SkillGemDemonMagus']
         self.assertEqual((magus.get('spirit'), magus['req'], magus['reserve'].get('unknown')), (None, {}, True))

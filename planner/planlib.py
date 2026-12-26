@@ -46,6 +46,7 @@ import time
 from pathlib import Path
 
 import buildplan
+import datafile
 import faults
 import flaskplaces
 import gamedata
@@ -324,15 +325,16 @@ _READY = []        # готовые статы программы (ready_stats):
 
 def ready_stats():
     """id готовых статов программы — таблица статов её каталога (catalog/data/<версия из current.txt>/stats.json): у
-    собранной программы каталог лежит в её папке (sys._MEIPASS), у исходников — в папке проекта. Не прочитан — None."""
+    собранной программы каталог лежит в её папке (sys._MEIPASS), у исходников — в папке проекта. Не прочитан — None; занят
+    другой программой — тоже, но прочтётся при следующем обращении (datafile)."""
     if not _READY:
         root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent.parent)) / 'catalog' / 'data'
-        try:
-            version = (root / 'current.txt').read_text(encoding='utf-8').strip()
-            table = json.loads((root / version / 'stats.json').read_text(encoding='utf-8')).get('stats')
-            _READY.append(frozenset(table) if isinstance(table, dict) else None)
-        except (OSError, ValueError, AttributeError):
-            _READY.append(None)
+        version, sure = datafile.read(root / 'current.txt', lambda body: body.decode('utf-8').strip())
+        if version:
+            table, sure = datafile.read(root / version / 'stats.json', lambda body: datafile.plain(body).get('stats'))
+        if not sure:
+            return None
+        _READY.append(frozenset(table) if version and isinstance(table, dict) else None)
     return _READY[0]
 
 

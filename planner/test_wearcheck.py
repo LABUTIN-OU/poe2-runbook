@@ -55,7 +55,7 @@ class TreeTest(unittest.TestCase):
         # g1 — сила (так в плане), g2 — интеллект (атрибут дерева по умолчанию), g3 в плане нет — не считается;
         # узел восхождения и узел «+10 к силе» считаются как есть; класс — по старту, с которым соседствует дерево
         self.assertEqual(got, {'base': {'str': 7, 'dex': 7, 'int': 15}, 'flat': {'str': 21, 'dex': 6, 'int': 11},
-                               'inc': {'str': 0, 'dex': 0, 'int': 0}, 'ease': 0, 'nodes': {'str': 1, 'dex': 0, 'int': 1},
+                               'inc': {'str': 0, 'dex': 0, 'int': 0}, 'ease': 0, 'arms': 0, 'nodes': {'str': 1, 'dex': 0, 'int': 1},
                                'unset': ['g3'], 'notes': []})
         # игрок назвал сам: узел вне плана считается; назначенное планом заменяется его словом
         got = wearcheck.tree_state(LINES, GEO, events, VERSION, 'инт', {'g3': 'dex', 'g1': 'int'})

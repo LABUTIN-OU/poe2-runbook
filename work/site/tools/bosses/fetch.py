@@ -32,8 +32,10 @@ SPEC = {'tables': [
         # размер монстра: ObjectSize — размер для столкновений, ModelSizeMultiplier — масштаб модели в % (сколько частей
         # умения вроде «Извержения» попадает по боссу; добавлено 04.12.2026 к дню 1.0)
         'ObjectSize', 'ModelSizeMultiplier']},
+    # IsSummoned — «призванный» вид: его атака считается от DefaultMonsterStats.MinionDamage (RULES.md, правило 9; добавлено
+    # 26.12.2026 по записям боёв)
     {'name': 'MonsterTypes', 'columns': ['Id', 'Armour', 'Evasion', 'EnergyShieldFromLife', 'DamageSpread',
-                                         'MonsterResistances']},
+                                         'MonsterResistances', 'IsSummoned']},
     {'name': 'MonsterResistances', 'columns': ['Id'] + ['%s%d' % (e, i) for e in ('Fire', 'Cold', 'Lightning', 'Chaos')
                                                        for i in range(1, 6)]},
     {'name': 'DefaultMonsterStats', 'columns': [

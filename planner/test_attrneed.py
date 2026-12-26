@@ -116,7 +116,7 @@ class TreeTest(unittest.TestCase):
         # «Характеристика» — выбранный атрибут или атрибут дерева по умолчанию; «повышение» и «снижение
         # требований» — процентами; строка, которой расчёт не понимает, отдана как есть; чужое («меткость
         # равна интеллекту») не замечено вовсе
-        self.assertEqual(got, {'flat': {'str': 22, 'dex': 5, 'int': 22}, 'inc': {'str': 0, 'dex': 0, 'int': 10}, 'ease': 10, 'free': 0,
+        self.assertEqual(got, {'flat': {'str': 22, 'dex': 5, 'int': 22}, 'inc': {'str': 0, 'dex': 0, 'int': 10}, 'ease': 10, 'arms': 0, 'free': 0,
                                'odd': [('Ключ', 'Attribute Requirements of Gems can be satisified by your highest Attribute')]})
         # без атрибута по умолчанию узел «Характеристика» без выбора ничего не даёт — и это сказано
         got = attrneed.tree_gives(RAW['tree']['phases'][0]['nodes'], LINES)
@@ -226,7 +226,7 @@ class VersionsTest(unittest.TestCase):
         self.assertEqual(sorted(got), ['early', 'late'])
         self.assertEqual(got['early'], {'base': {'str': 7, 'dex': 7, 'int': 15}, 'classFrom': 'tree',
                                         'tree': {'str': 17, 'dex': 2, 'int': 7}, 'inc': {'str': 0, 'dex': 0, 'int': 0}, 'ease': 0,
-                                        'total': {'str': 24, 'dex': 9, 'int': 22}, 'free': 0, 'odd': []})
+                                        'arms': 0, 'times': 1, 'total': {'str': 24, 'dex': 9, 'int': 22}, 'free': 0, 'odd': []})
         late = got['late']
         # повышение интеллекта применено к сумме класса и дерева; строка, которой расчёт не понял, названа
         self.assertEqual((late['tree'], late['inc']['int'], late['ease'], late['total']),

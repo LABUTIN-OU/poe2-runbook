@@ -574,8 +574,20 @@ def base_line(cat, at, slot, worn_item, item, lang='ru'):
     return tr('как база: %s %s → %s') % (name, herostats._num(now), herostats._num(new))
 
 
+def judged(at, slot, *items):
+    """Чем меряют флаконы items (надетый, найденный) в месте slot: (билд на шаге, место, чей список действует). Список места — о своём
+    роде флаконов, а с «Вратами на талии (Waistgate)» («Флаконы здоровья и маны можно разместить в любой ячейке») в месте маны
+    бывает и флакон жизни: его с таким же меряет список места «Флакон жизни», если он в плане есть. Флаконы разного рода —
+    список самого места: чего в нём ждать, сказал план."""
+    homes, lists = {place_of(x) for x in items if x}, at.get('lists') or {}
+    home = homes.pop() if len(homes) == 1 else slot
+    if home == slot or slot not in FLASKS or home not in FLASKS or not (lists.get(home) or {}).get('own'):
+        return at, slot
+    return dict(at, lists=dict(lists, **{slot: lists[home]})), home
+
+
 def better_bases(cat, at, slot, key, worn, extra, ilvl, lang='ru', hero=None, limits=None, hero_level=None, goals=()):
-    """Отстаёт ли база флакона (лист 6) — по базе (дополнение 2, ответ автора «По базе»): {n — сколько баз класса места,
+    """Отстаёт ли база флакона (лист 6) — по базе (дополнение 2, ответ автора «По базе»): {n — сколько баз класса надетого,
     что падают сейчас (уровень базы не выше лучшей зоны героя + core.DROP_ABOVE, как «можно найти» у лесенок) и уже
     надеваются (уровень базы не выше уровня героя), если окно сравнения на белую копию базы отвечает «НАДЕТЬ» (verdict
     better) или пишет «как база — лучше» (basis better): один вызов herostats.compare на базу — та же мера, что у окна,
@@ -628,13 +640,14 @@ def better_bases(cat, at, slot, key, worn, extra, ilvl, lang='ru', hero=None, li
 
 def _better_bases(cat, at, slot, key, worn, extra, ilvl, lang, hero, limits, hero_level, seq, core, herostats):
     import gamedata
+    mine = CLASS.get(place_of(worn[key]['item']) or slot)       # с «Вратами на талии» в месте маны бывает и флакон жизни
     first = seq[0][0].get('id')
     less = bool((((cat.get('stats') or {}).get('stats') or {}).get(first) or {}).get('less'))
     drop = (ilvl or 1) + core.DROP_ABOVE
     level = hero_level if isinstance(hero_level, int) else 10 ** 6
     counted, later = [], []
     for bid, base in cat['bases'].items():
-        if base.get('class') != CLASS[slot] or not base.get('flask') or is_unique_base(bid):
+        if base.get('class') != mine or not base.get('flask') or is_unique_base(bid):
             continue
         white = white_item(cat, base, lang)
         st = herostats.compare(cat, at, slot, key, white, worn, extra, ilvl, lang=lang, hero=hero, limits=limits)

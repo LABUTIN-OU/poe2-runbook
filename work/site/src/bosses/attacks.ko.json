@@ -1092,5 +1092,22 @@
  "TantrumRectangleSlam": "발작의 띠 모양 강타",
  "TantrumSlam": "발작의 마지막 강타",
  "TantrumStatuePulse": "석상의 맥동",
- "TotemSlam": "토템 강타"
+ "TotemSlam": "토템 강타",
+ "GhostCannonBarrage": "유령 대포 일제 사격",
+ "ShadowArmIntroSlam": "그림자 팔의 첫 타격",
+ "SlamMarker": "표식 폭발",
+ "Megaslam": "강력한 지면 강타",
+ "RedRing": "붉은 고리",
+ "ThickSmoke": "짙은 연기",
+ "FloorSmoke": "바닥에 깔린 연기",
+ "AxeChop": "도끼 내려찍기",
+ "ManKnight": "휩쓸기",
+ "LacerateL": "왼쪽 열상",
+ "LacerateR": "오른쪽 열상",
+ "LightningArrowSpammable": "번개 화살",
+ "IceEscape": "얼음 후퇴",
+ "LightningArrowWall": "번개 화살 벽",
+ "LightningJumpShot": "도약 번개 사격",
+ "IceArrowExplosion": "얼음 화살 폭발",
+ "LightningRodZap": "피뢰침 방전"
 }

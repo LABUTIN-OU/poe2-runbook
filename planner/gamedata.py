@@ -14,6 +14,7 @@ import json
 import re
 from pathlib import Path
 import basepick
+import datafile
 import i18n
 import ladders
 from i18n import tr
@@ -37,26 +38,37 @@ ARMOUR_KINDS = {'str_armour', 'dex_armour', 'int_armour', 'str_dex_armour', 'str
 JEWEL_KINDS = {'strjewel', 'dexjewel', 'intjewel', 'str_radius_jewel', 'dex_radius_jewel', 'int_radius_jewel'}
 
 
-def load(root):
+def load(root, wait=datafile.PATIENCE):
     """Каталог из папки (catalog/data): берётся версия, названная в current.txt. Нет папки или файлов —
-    None: плеер работает и без каталога, но строки аффиксов из него тогда не развернуть."""
-    root = Path(root)
+    None: плеер работает и без каталога, но строки аффиксов из него тогда не развернуть.
+
+    Файл занят другой программой (datafile) — он читается ещё раз, на весь каталог не дольше wait секунд. Не вышло и
+    так: без обязательного файла каталога пока нет, а занятые прочие части пусты и названы в _unread. Когда файл
+    отпустят, программа прочтёт каталог заново (App.data_again)."""
+    root, read, unread = Path(root), datafile.Patient(wait, note=True), []
+
+    def part_of(folder, name):
+        return json.loads(read(folder / (name + '.json')).decode('utf-8'))
     try:
-        version = (root / 'current.txt').read_text(encoding='utf-8').strip()
+        version = read(root / 'current.txt').decode('utf-8').strip()
         folder = root / version
-        meta = json.loads((folder / 'meta.json').read_text(encoding='utf-8'))
+        meta = part_of(folder, 'meta')
         cat = {'version': meta.get('version') or version, 'lang': {}}
         for part in PARTS:
-            cat[part] = json.loads((folder / (part + '.json')).read_text(encoding='utf-8'))
+            cat[part] = part_of(folder, part)
         # камни, правила и путевые камни добавлены в каталог позже остального: в папке постарше этих файлов нет
         for part in ('gems', 'rules', 'waystones', 'implicits', 'augments', 'stats', 'craft', 'emotions', 'uniques', 'hands',
                      'jewels', 'flasks', 'coins'):
             try:
-                cat[part] = json.loads((folder / (part + '.json')).read_text(encoding='utf-8'))
-            except OSError:
+                cat[part] = part_of(folder, part)
+            except OSError as e:
                 cat[part] = {}
+                if datafile.held(e):
+                    unread.append((e.errno, e.strerror, e.filename))
+        if unread:
+            cat['_unread'] = unread
         for lang in meta.get('languages') or []:
-            cat['lang'][lang] = json.loads((folder / ('lang-%s.json' % lang)).read_text(encoding='utf-8'))
+            cat['lang'][lang] = part_of(folder, 'lang-%s' % lang)
         # что игра пишет в лог, по языкам клиента: большие файлы, читаются по запросу (log_pack)
         cat['dir'] = str(folder)
         cat['logs'] = list(meta.get('log') or [])
@@ -238,11 +250,13 @@ def worded(cat, lang, key, spans, many=False):
 
 
 _LOG_PACKS = {}
+_LOG_ALONE = {}     # прочитанные, пока английский файл занят: без его шаблонов
 
 
 def log_pack(cat, lang):
     """Тексты лога языка клиента из каталога: {npc, say, msg, stat} (catalog/build.py, log-<язык>.json.gz) или None.
-    Файл читается один раз. Шаблон строки свойства (stat), у описания которого в игре нет блока этого языка, — английский:
+    Файл читается один раз, а занятый другой программой — при следующем обращении (datafile).
+    Шаблон строки свойства (stat), у описания которого в игре нет блока этого языка, — английский:
     так клиент на этом языке и пишет строку (у турецкого клиента игры 1.0 так у 6 402 описаний из 11 396, у русского —
     у «бонусов форм»; слой языка предметов делает то же — build_client_layers, gameEnglish)."""
     if not cat or lang not in (cat.get('logs') or ()):
@@ -250,18 +264,22 @@ def log_pack(cat, lang):
     path = Path(cat['dir']) / ('log-%s.json.gz' % lang)
     key = str(path)
     if key not in _LOG_PACKS:
-        import gzip
-        try:
-            pack = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
-        except (OSError, ValueError, EOFError):
-            pack = None
+        pack, sure = _LOG_ALONE.get(key), True
+        if pack is None:
+            pack, sure = datafile.read(path, datafile.packed)
+        if not sure:
+            return None
         if pack and lang != 'en' and isinstance(pack.get('stat'), dict):
             en = (log_pack(cat, 'en') or {}).get('stat') or {}
+            if not en and datafile.waits(path.with_name('log-en.json.gz')):
+                _LOG_ALONE[key] = pack
+                return pack
             if any(k not in pack['stat'] for k in en):
                 stat = dict(pack['stat'])
                 for k, temps in en.items():
                     stat.setdefault(k, temps)
                 pack = dict(pack, stat=stat)
+        _LOG_ALONE.pop(key, None)
         _LOG_PACKS[key] = pack
     return _LOG_PACKS[key]
 
@@ -281,18 +299,17 @@ _NAME_PACKS = {}
 
 def names_pack(cat, lang):
     """Названия из игры на языке lang по английскому названию (catalog/build.py, names-<язык>.json.gz):
-    {names: {English: местное}, nodes: {id узла дерева: местное}, marks: {English: слово карты мира}} или None. Файл читается один раз.
+    {names: {English: местное}, nodes: {id узла дерева: местное}, marks: {English: слово карты мира}} или None. Файл читается один раз, а
+    занятый другой программой — при следующем обращении (datafile).
     Служебной записи на месте перевода (is_name) в names и marks нет: вещь зовётся, как в остальных таблицах, а нет там имени — по-английски."""
     if not cat or lang not in (cat.get('namePacks') or ()):
         return None
     path = Path(cat['dir']) / ('names-%s.json.gz' % lang)
-    key = str(path)
+    key = (str(path), bool(cat.get('coins')))       # занят был файл монет — их имена встанут, когда его прочтут
     if key not in _NAME_PACKS:
-        import gzip
-        try:
-            pack = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
-        except (OSError, ValueError, EOFError):
-            pack = None
+        pack, sure = datafile.read(path, datafile.packed)
+        if not sure:
+            return None
         for part in {'names', 'marks'} & set(pack) if isinstance(pack, dict) else ():
             pack[part] = {en: loc for en, loc in pack[part].items() if is_name(en, loc)}
         if isinstance(pack, dict) and lang != 'en':
@@ -339,10 +356,7 @@ def log_msgs(cat):
     """Системные строки лога всех языков клиента: {язык: {код: шаблон}} — по ним язык узнаётся по самому логу."""
     if not cat or not cat.get('logs'):
         return {}
-    try:
-        return json.loads((Path(cat['dir']) / 'log-msg.json').read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
+    return datafile.read(Path(cat['dir']) / 'log-msg.json')[0] or {}
 
 
 def is_endgame(code):
@@ -393,10 +407,7 @@ VARIANTS = {'peace': tr('мирная##зона'), 'fight': tr('боевая##з
 def area_variants(path):
     """Справочник зон с одним названием: {код зоны: слова о ней (VARIANTS)}. Файла нет, он битый или вид зоны не из
     VARIANTS — такой зоны в ответе нет: она показывается одним названием, как прежде."""
-    try:
-        data = json.loads(Path(path).read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
+    data = datafile.read(path)[0]
     areas = data.get('areas') if isinstance(data, dict) else None
     return {code: VARIANTS[kind] for code, kind in (areas if isinstance(areas, dict) else {}).items()
             if isinstance(code, str) and isinstance(kind, str) and kind in VARIANTS}
@@ -406,10 +417,7 @@ def no_return(path):
     """Справочник зон без возврата (knowledge/no-return.json): коды зон, куда, выйдя из них, вернуться нельзя — режим
     «Крафт» не называет их местом ловли (задание 17, правило Г). Запись без источника не в счёт; файла нет или он битый —
     пусто: места считаются, как прежде."""
-    try:
-        data = json.loads(Path(path).read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return frozenset()
+    data = datafile.read(path)[0]
     areas = data.get('areas') if isinstance(data, dict) else None
     return frozenset(code for code, rec in (areas if isinstance(areas, dict) else {}).items()
                      if isinstance(code, str) and isinstance(rec, dict) and rec.get('source'))
@@ -2319,6 +2327,22 @@ def socket_rule(rule, names, ascendancy):
             for k, v in (rule.get('orbs') or {}).items() if isinstance(v, str)}
     icons = {k: r['icon'] for k, r in (rule.get('icons') or {}).items() if isinstance(r, dict) and isinstance(r.get('icon'), str)}
     return {'by': 'orb', 'orbs': orbs, 'icons': icons}
+
+
+def single_supports(cat):
+    """Камни поддержки, которых двух одинаковых игра герою не вставит, даже в разные умения: {английское имя: династический ли}.
+    Правило — подсказка игры о камне поддержки (KeywordPopups, SupportGem): «You cannot use multiple copies of the exact same Lineage
+    Support across multiple Skills, or for Supports that grant global benefits to persistent reservation Skills while active» — династические и
+    те, что с постоянным умением дают эффект самому герою («Ясность ума», «Живучесть», «Исцеляющие руны»). В каталоге это метки камня:
+    lineage или persistent вместе с buff. Одной persistent мало: «Последний вздох» у героя стоит и в двух умениях. Проверено на сорока
+    сохранённых героях: камень с такими метками у героя встретился 99 раз, и второго такого у него ни разу нет; остальных двух одинаковых —
+    у каждого четвёртого. Ступени — разные камни: «Ясность ума I» и «Ясность ума II» стоят у одного героя вместе."""
+    out = {}
+    for g in ((cat or {}).get('gems') or {}).values():
+        tags = set(g.get('tags') or ()) if isinstance(g, dict) and g.get('type') == 'support' else set()
+        if 'lineage' in tags or {'persistent', 'buff'} <= tags:
+            out[g.get('name')] = 'lineage' in tags
+    return out
 
 
 def uncut_zone(cat, table, level):

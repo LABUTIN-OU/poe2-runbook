@@ -212,6 +212,7 @@ OPTION = 'AscendancyDuelist1Style3Choice3Notable1'
 TOO_MANY = 'больше, чем очков восхождения в игре'
 LOOSE = 'узлов без пути: {0} — нужно: {1}'
 ALONE = 'нажать — взять без пути, с {0}'
+BARE = 'Узлы пути уйдут, останется «{0}». Нужно: {1}'
 # Чем берут узлы без пути: фраза карточки, название источника и фраза подсказки — самоцвет вокруг ключевого узла, самоцвет-кольцо, узел
 # Восхождения
 LOOSE_BY = {'keystone': ('самоцвет «{0}»', 'Из ничего', 'From Nothing', 'самоцветом «{0}»'),
@@ -1996,6 +1997,9 @@ def run(ed, say, only=None):
         """Дерево героя (kind tree) или его восхождение (ascendancy) из данных страницы и узел его старта. hero — чьё: Мастера оружия."""
         geo, hero = treeplan.load_geo(HERE / 'static' / (kind + '.json')), hero or ARMS
         if kind == 'tree':
+            # узлы с условием (treegeo.needed) для проб не берём: путь карты идёт мимо них, а нажатие на такой берёт и нужные ему
+            shut = set(geo['needs'])
+            geo.update(hidden=geo['hidden'] | shut, near={x: near - shut for x, near in geo['near'].items()})
             return geo, geo['classes'][hero['class']]['start']
         geo = treeplan.one_tree(geo, hero['ascendancy'])
         return geo, geo['root']
@@ -2161,6 +2165,68 @@ def run(ed, say, only=None):
         say(name, isinstance(goals, list) and len(way) > 1 and (hint[0] or '').startswith('нажать — взять %d ' % len(way)) and new[:len(order)] == order
             and way[-1] == goal and new[len(order):] == way + [edge] * joined,
             'нажатие: %r · в файле узлов %d, из них пути %d%s' % (hint, len(new), len(way), '' if isinstance(goals, list) else ' · ' + str(goals)))
+
+    def first_node_case(name):
+        """Первый узел с самоцветом «Из ничего (From Nothing)»: что самоцвет будет, план не говорит, и нажатие берёт путь, а рядом со счётом встаёт
+        «взять без пути: 1 узел». Узел — «Характеристика»: её меню открылось само, атрибут выбран — кнопка на месте. Нажали её — от пути остался один
+        этот узел с атрибутом, и карточка говорит, с чем его берут; следующий узел того же круга — в одно нажатие, без кнопки. План записывается."""
+        geo, start = arms('tree')
+        off, open_ = (lambda x, y: math.dist(geo['at'][x], geo['at'][y])), reach(geo, start)
+        order = min((way_to(geo, start, x) for x, k in geo['kind'].items() if k == treeplan.SOCKET and x in open_), key=len)
+        lone = lambda kind, c: [x for x in sorted(open_) if geo['kind'][x] == kind and x not in geo['hidden'] and x not in order                    # noqa: E731
+                                and not geo['near'][x] & {start, *order} and off(c, x) <= 1000]
+        keys = sorted((x for x, k in geo['kind'].items() if k == treeplan.KEYSTONE and x not in geo['hidden']), key=lambda x: -min(off(x, y) for y in order))
+        one, two = next((a, b) for c in keys for a in lone(treeplan.ATTRIBUTE, c) for b in lone(0, c) if b not in geo['near'][a])
+        button = Q('#app [data-tact="bare"]')
+        arms_plan('Проба первого узла', tree=order)
+        tree_tab('tree')
+        hint = tap_node('tree.json', order, one)
+        asked = dt.js('(b => b && [b.textContent, b.title])(%s)' % button)
+        ed.click(Q('#tmap [data-tattr="dex"]'))
+        dt.pump(0.4)
+        count = lambda: int(version_card()[0].split()[0])                                                # noqa: E731
+        kept, path = bool(dt.js('!!' + button)), count()
+        if kept:
+            ed.click(button)
+            dt.pump(0.4)
+        card, left = version_card(), [count(), bool(dt.js('!!' + button))]
+        next_ = tap_node('tree.json', order + [one], two)
+        again = bool(dt.js('!!' + button))
+        goals, new = ed.written(), versions('tree')[0]
+        attrs = [n.get('attr') for n in json.loads((ed.plan_dir / 'build.json').read_text(encoding='utf-8'))['tree']['phases'][0]['nodes'] if n['id'] == one]
+        gem = LOOSE_BY['keystone'][0].format('Из ничего (From Nothing)')
+        say(name, asked == ['взять без пути: 1 узел', BARE.format('Характеристика', gem)] and kept and path > len(order) + 1 and left == [len(order) + 1, False]
+            and LOOSE.format(1, gem) in card and next_[1] == 1 and next_[0].startswith('нажать — взять без пути') and not again
+            and isinstance(goals, list) and new == order + [one, two] and attrs == ['dex'],
+            'нажатие: %r · кнопка: %r, после атрибута %s · узлов в версии %d, потом %r · карточка: %r · следующий: %r%s · в файле %d из %d, атрибут %r%s' % (
+                hint, asked, 'на месте' if kept else 'ПРОПАЛА', path, left, card, next_, ' · КНОПКА СНОВА' if again else '', len(new), len(order) + 2, attrs,
+                '' if isinstance(goals, list) else ' · ' + str(goals)))
+
+    def other_gem_case(name):
+        """У Оракула с узлом «Переплетённые реальности (Entwined Realities)» один узел взят с «Управляемым метаморфозом (Controlled
+        Metamorphosis)», а жмут на ключевой, до которого достаёт только «Из ничего (From Nothing)». Возьми он один, самоцвет остался бы один:
+        прежний узел открыл бы сам ключевой. Но это другой самоцвет, план о нём не говорит — нажатие берёт путь, а рядом кнопка."""
+        geo, start = arms('tree', ORACLE)
+        off, open_ = (lambda x, y: math.dist(geo['at'][x], geo['at'][y])), reach(geo, start)
+        seats, keys = ([x for x, k in geo['kind'].items() if k == kind and x not in geo['hidden'] and x in open_] for kind in (treeplan.SOCKET, treeplan.KEYSTONE))
+        roads = sorted((way_to(geo, start, x) for x in seats), key=len)
+        order, lone, goal = next((road, x, k) for road in roads if not {*road} & {*keys} for x in sorted(open_)
+                                 if geo['kind'][x] == 0 and x not in geo['hidden'] and x not in road and not geo['near'][x] & {start, *road}
+                                 and 1950 < off(road[-1], x) <= 2100 and min(off(k, x) for k in keys) > 1000
+                                 for k in keys if off(k, x) <= 1500 and off(road[-1], k) > 2100)
+        root = arms('ascendancy', ORACLE)
+        arms_plan('Проба другого самоцвета', hero=ORACLE, tree=order + [lone],
+                  ascendancy=way_to(*root, next(x for x, en in root[0]['en'].items() if en == LOOSE_BY['taken'][2])))
+        tree_tab('tree')
+        was = version_card()
+        hint = tap_node('tree.json', order + [lone], goal)
+        asked = dt.js('(b => b && b.title)(%s)' % Q('#app [data-tact="bare"]'))
+        goals, new = ed.written(), versions('tree')[0]
+        way = [x for x in new if x not in order and x != lone]
+        say(name, any('Controlled Metamorphosis' in x for x in was) and len(way) > 1 and way[-1] == goal and (hint[0] or '').startswith('нажать — взять %d ' % len(way))
+            and 'From Nothing' in (asked or '') and isinstance(goals, list) and lone in new,
+            'карточка: %r · нажатие: %r · кнопка: %r · в файле узлов %d, из них пути %d%s' % (
+                was, hint, asked, len(new), len(way), '' if isinstance(goals, list) else ' · ' + str(goals)))
 
     def seat_case(name):
         """Самоцветов два, у каждого своё гнездо: узел в кольце вокруг первого — «Управляемый метаморфоз», узел у ключевого — «Из ничего». Второе
@@ -2458,6 +2524,8 @@ def run(ed, say, only=None):
         loose_nodes_case('узлы самоцвета без пути: запись')
         path_case('гнездо взято, самоцвета в плане нет: нажатие берёт путь')
         path_case('путь пришёл к узлу без пути: запись', joined=True)
+        first_node_case('первый узел с самоцветом: «взять без пути»')
+        other_gem_case('в плане другой самоцвет: нажатие берёт путь')
         seat_case('самоцветов два, гнездо снято: запись')
         hand_node_case('«Кровь гиганта» на карте: двуручное во вторую руку')
         stat_name_case('имя стата этапа не рвётся по буквам')

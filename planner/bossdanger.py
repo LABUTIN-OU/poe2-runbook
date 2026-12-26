@@ -18,6 +18,12 @@
                      здоровье — O + C. Иммунитет к хаосу: урон хаосом 0, здоровье 1. Рунический барьер — последний
                      запас: смертельный урон идёт в него вместо здоровья (подсказка игры «Рунический барьер»), любым
                      типом — как есть, хаос вдвое его не снимает; барьер, который урон обходит (руна), запасу не прибавляет;
+  черты героя      — строки узлов и надетого, что меняют сам удар или запас (heromodel.traits, раздел taken таблицы статов):
+                     «N% урона проходит мимо энергощита» — эта доля b снимает здоровье сразу: удар убивает и тогда, когда щит
+                     ещё цел, а b × (O + C) не меньше здоровья; «Reserves N% of Life» — запас без занятого здоровья; «N% физического
+                     урона принимается как урон хаосом» — до брони и сопротивлений (один урон меняет тип один раз; случайная
+                     стихия — та, от которой защита героя слабее); предел брони, больший крит и урон по герою, отдельно —
+                     больший урон во времени; энергощит, который герой жертвует сам, как только он полон, — не запас;
   три меры удара   — hi: сильнейшее попадание с критом (+30%; у серии критует каждое попадание) — число строки; top:
                      сильнейшее без крита; lo: слабейшее без крита (низ разброса). Свойства камня — на все три (прибавка к
                      бонусу крита — только на hi);
@@ -38,12 +44,11 @@
 Низа разброса в файле нет (каталог формата 1) — вид удара не выдумывается: боя без счёта нет, блок говорит «данных об
 ударах нет». Слов страницы здесь нет: модуль отдаёт числа, имена (на языке страницы, из каталога) и что сделать; слова —
 у страницы «Игра» (index.html, T())."""
-import gzip
-import json
 import math
 from pathlib import Path
 
 ELEMS = ('fire', 'cold', 'lightning', 'chaos')
+RANDOM = ('fire', 'cold', 'lightning')      # «as Damage of a Random Element»: стихии
 TYPES = ('physical',) + ELEMS        # типы урона по порядку сайта (колонка «Тип урона»)
 LEVELS = ('easy', 'fair', 'hard', 'deadly')
 KINDS = ('one', 'may', 'safe')       # вид удара: убьёт, может убить, не убьёт
@@ -56,22 +61,12 @@ _FILES = {}
 
 
 def load(cat):
-    """Удары боссов из каталога (bosses.json.gz в папке версии каталога) или None — файла нет. Читается один раз."""
+    """Удары боссов из каталога (bosses.json.gz в папке версии каталога) или None — файла нет. Читается один раз, а занятый
+    другой программой — при следующем обращении (datafile)."""
     if not cat or not cat.get('dir'):
         return None
-    path = Path(cat['dir']) / 'bosses.json.gz'
-    try:
-        stamp = path.stat().st_mtime_ns
-    except OSError:
-        return None
-    key = str(path)
-    got = _FILES.get(key)
-    if got is None or got[0] != stamp:
-        try:
-            got = _FILES[key] = (stamp, Data(json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))))
-        except (OSError, ValueError, EOFError, KeyError, TypeError):
-            got = _FILES[key] = (stamp, None)
-    return got[1]
+    import datafile         # здесь, а не наверху: модуль загружают и один, по пути к файлу (catalog/test_boss_measured.py)
+    return datafile.load(_FILES, Path(cat['dir']) / 'bosses.json.gz', lambda body: Data(datafile.packed(body)))
 
 
 class Data:
@@ -149,24 +144,53 @@ class Data:
 # --- герой -------------------------------------------------------------------------------------------------------
 
 def hero_of(tot, caps, ci=False):
-    """Числа героя для счёта: {life, es, ward, pool, armour, res, cap, ci} из итогов «Крафта» (Desk.totals); None — модели
+    """Числа героя для счёта: {life, es, ward, pool, armour, res, cap, ci, traits?} из итогов «Крафта» (Desk.totals); None — модели
     нет. ward — рунический барьер; 0 — его нет, урон его обходит или герой тратит его сам и к удару барьера может не быть (idle
     итогов). pool — весь запас: столько снимает смерть.
     ci — взят узел «Иммунитет к хаосу» (Chaos Inoculation, waystone.hero_traits): здоровье 1 — модель героя этот узел не
-    знает, — урон хаосом 0."""
+    знает, — урон хаосом 0. traits — черты героя (traits итогов, heromodel.traits): life, es и pool — то, что у героя на деле
+    есть (без занятого здоровья; щит, что не поднимается выше брони, — не больше брони, а жертвуемый — 0), и поля счёта удара:
+    bypass — доля мимо щита, odd — удар считать с чертами (stone_parts): turn — {попадание или нет: [(какой урон, каким, доля)]},
+    more, moreDot (урона во времени), armourMore — множители, armourCap — предел снижения бронёй долей, noRes — стихии, урону
+    которых сопротивление героя не помеха; crit — множитель бонуса крита."""
     if not tot or tot.get('life') is None:
         return None
-    life, es = tot.get('life') or 0, tot.get('es') or 0
+    life, es, t = tot.get('life') or 0, tot.get('es') or 0, tot.get('traits') or {}
+    armour = tot.get('armour') or 0
+    if t.get('esGone'):
+        es = 0
+    elif t.get('esCap'):
+        es = min(es, armour)
     ward = 0 if 'ward' in (tot.get('idle') or ()) else tot.get('ward') or 0
     if ci:
         life = 1
+    elif life and t.get('reserved'):
+        life = max(1, math.floor(life * (100 - min(100, t['reserved'])) / 100.0))
     if life + es <= 0:
         return None
-    return {'life': life, 'es': es, 'ward': ward, 'pool': life + es + ward, 'armour': tot.get('armour') or 0,
-            'res': {e: tot.get('res_' + e) or 0 for e in ELEMS},
-            'cap': {e: (caps or {}).get('res_' + e, 75) for e in ELEMS}, 'ci': bool(ci)}
+    out = {'life': life, 'es': es, 'ward': ward, 'pool': life + es + ward, 'armour': armour,
+           'res': {e: tot.get('res_' + e) or 0 for e in ELEMS},
+           'cap': {e: (caps or {}).get('res_' + e, 75) for e in ELEMS}, 'ci': bool(ci)}
+    if t:
+        out['traits'] = t
+        out['bypass'] = min(100, t.get('bypass') or 0) / 100.0
+        out['more'], out['moreDot'], out['armourMore'] = (1 + (t.get(k) or 0) / 100.0 for k in ('more', 'moreDot', 'armour'))
+        out['armourCap'], out['crit'] = min(90, t.get('armourCap', 90)) / 100.0, 1 + (t.get('crit') or 0) / 100.0
+        out['noRes'] = tuple(t.get('noRes') or ())
+        out['turn'] = {hit: _turns(t.get('turn') or (), hit, out) for hit in (True, False)}
+        out['odd'] = any(k in t for k in ('turn', 'more', 'moreDot', 'armour', 'armourCap', 'noRes'))
+    return out
 
 
+def _turns(rows, hit, hero):
+    """Строки «N% урона … принимается как …» (traits, turn) одного вида урона (hit — от попаданий): [(какой, каким, доля)] — вместе от
+    одного типа не больше всего его урона; случайная стихия — та, от которой герой защищён хуже."""
+    weak = min(RANDOM, key=lambda e: 0 if e in hero['noRes'] else min(hero['res'][e], hero['cap'][e]))
+    rows = [(frm, weak if to == 'random' else to, pct) for frm, to, pct, hits in rows if hit or not hits]
+    whole = {}
+    for frm, _to, pct in rows:
+        whole[frm] = whole.get(frm, 0) + pct
+    return [(frm, to, pct / float(max(100, whole[frm]))) for frm, to, pct in rows if frm != to]
 
 
 def hero_key(hero):
@@ -174,16 +198,17 @@ def hero_key(hero):
     if hero is None:
         return None
     return (hero['life'], hero['es'], hero.get('ward') or 0, hero['armour'], tuple(hero['res'][e] for e in ELEMS),
-            tuple(hero['cap'][e] for e in ELEMS), bool(hero.get('ci')))
+            tuple(hero['cap'][e] for e in ELEMS), bool(hero.get('ci')), tuple(sorted((hero.get('traits') or {}).items())))
 
 
 # --- удары -------------------------------------------------------------------------------------------------------
 
 def parts(types, hero, k=1.0, how='hit', st=None):
     """Урон по герою от одного попадания (types — [(тип, число разброса)]); k — крит: (не хаосом, хаосом) — хаос снимает
-    энергощит вдвое. У героя с иммунитетом к хаосу урон хаосом — 0. st — свойства путевого камня (stone_parts)."""
-    if st:
-        return stone_parts(types, hero, k, how, st)
+    энергощит вдвое. У героя с иммунитетом к хаосу урон хаосом — 0. st — свойства путевого камня (stone_parts); там же —
+    черты героя, что меняют удар (hero_of, odd)."""
+    if st or hero.get('odd'):
+        return stone_parts(types, hero, k, how, st or {})
     other = chaos = 0.0
     res, cap, a = hero['res'], hero['cap'], hero['armour']
     for t, hi in types:
@@ -206,7 +231,9 @@ def stone_parts(types, hero, k, how, st):
     ниже на X (и хаоса: в клиенте «maximum Player Resistances»); abreak — пробой брони: худший случай — брони нет. Прибавка
     к бонусу крита (critm) — в k (split). Правила игры (вики, «Damage conversion», «Penetration»): прибавку «в виде
     дополнительного урона» и пробивание получают только попадания, не урон во времени; пробивание не опускает
-    сопротивление ниже 0%. Без свойств, меняющих удар, — то же число, что parts без камня."""
+    сопротивление ниже 0%. Без свойств, меняющих удар, — то же число, что parts без камня. Черты героя (hero_of): «N%
+    физического урона принимается как урон хаосом» — от того, что удар несёт до брони и сопротивлений, больший урон по
+    герою, броня сильнее против удара и её предел."""
     hit = how != 'dot'
     base = dict(types)
     extra = st.get('extra') or {}
@@ -214,18 +241,25 @@ def stone_parts(types, hero, k, how, st):
         total = sum(base.values())
         for e in sorted(extra):
             base[e] = base.get(e, 0) + total * extra[e] / 100.0
-    inc = 1 + (st.get('dmg') or 0) / 100.0
-    res, cap = hero['res'], hero['cap']
-    a = 0 if st.get('abreak') else hero['armour']
+    turn = (hero.get('turn') or {}).get(hit)
+    if turn:
+        came = {}
+        for frm, to, share in turn:
+            came[to] = came.get(to, 0) + (base.get(frm) or 0) * share
+        left = {t: d * (1 - sum(share for frm, _to, share in turn if frm == t)) for t, d in base.items()}
+        base = {t: left.get(t, 0) + came.get(t, 0) for t in TYPES if t in left or came.get(t)}
+    inc = (1 + (st.get('dmg') or 0) / 100.0) * hero.get('more', 1) * (1 if hit else hero.get('moreDot', 1))
+    res, cap, bare = hero['res'], hero['cap'], hero.get('noRes') or ()
+    a, most = 0 if st.get('abreak') else hero['armour'] * hero.get('armourMore', 1), hero.get('armourCap', 0.9)
     drop, pen = st.get('maxres') or 0, (st.get('pen') or 0) if hit else 0
     other = chaos = 0.0
     for t, hi in base.items():
         d = hi * inc * k
         if t == 'physical':
             if a and hit:
-                d *= 1 - min(0.9, a / (a + 12.0 * d))
+                d *= 1 - min(most, a / (a + 12.0 * d))
         else:
-            r = min(res[t], cap[t] - drop)
+            r = 0 if t in bare else min(res[t], cap[t] - drop)
             if pen and t != 'chaos' and r > 0:
                 r = max(0, r - pen)
             d *= 1 - r / 100.0
@@ -247,13 +281,18 @@ def through(how, other, chaos, hero):
     """Сколько удар снимает с запаса героя (хаос снимает щит вдвое). Удар (серия) — O + C + min(C, щит / 2):
     хаос ложится на щит первым (порядок типов внутри удара неизвестен — худший случай). Урон во времени (в секунду) и луч
     (за попадание) — запас, делённый на время до смерти: щит уходит со скоростью O + 2C, остальное (здоровье и рунический
-    барьер) — O + C. Без хаоса или без щита — просто O + C."""
-    es, both = hero['es'], other + chaos
-    if not chaos or es <= 0:
+    барьер) — O + C. Без хаоса или без щита — просто O + C. Доля b мимо щита (bypass) снимает остальное сразу: оно кончилось
+    раньше щита — герой мёртв, и удар стоит всего запаса."""
+    es, both, b = hero['es'], other + chaos, hero.get('bypass') or 0
+    if es <= 0 or both <= 0 or not (chaos or b):
         return both
+    rest = hero['pool'] - es                # здоровье и рунический барьер
     if how in ('dot', 'beam'):
-        return hero['pool'] / (es / (other + 2 * chaos) + (hero['pool'] - es) / both)
-    return both + min(chaos, es / 2.0)
+        sec = es / ((1 - b) * (other + 2 * chaos)) if b < 1 else math.inf      # щит кончится через столько
+        lost = b * both * sec if b else 0                                       # а остального к тому времени уйдёт столько
+        return hero['pool'] / (rest / (b * both) if b and lost >= rest else sec + (rest - lost) / both)
+    whole = both + min((1 - b) * chaos, es / 2.0)
+    return max(whole, hero['pool'] * b * both / rest) if b and rest else whole
 
 
 def threats(data, boss, level):
@@ -276,9 +315,11 @@ def threats(data, boss, level):
     return got[1]
 
 
-def crit_of(data, st=None):
-    """Множитель крита монстра: прибавка расчёта (+30%) и бонус крита камня (critm)."""
-    return data.crit + st['critm'] / 100.0 if st and st.get('critm') else data.crit
+def crit_of(data, st=None, hero=None):
+    """Множитель крита монстра: прибавка расчёта (+30%) и бонус крита камня (critm) — у героя с «Hits against you have 50% more
+    Critical Damage Bonus» весь этот бонус больше."""
+    k = data.crit + st['critm'] / 100.0 if st and st.get('critm') else data.crit
+    return 1 + (k - 1) * hero['crit'] if (hero or {}).get('crit', 1) != 1 else k
 
 
 def split(data, how, n, types, hero, st=None):
@@ -286,7 +327,7 @@ def split(data, how, n, types, hero, st=None):
     вся серия. st — свойства путевого камня (stone_parts): прибавка к бонусу крита — к множителю крита."""
     if how == 'dot':
         return parts(types, hero, 1.0, how, st)
-    other, chaos = parts(types, hero, crit_of(data, st), how, st)
+    other, chaos = parts(types, hero, crit_of(data, st, hero), how, st)
     if how == 'beam':
         return other, chaos
     return other * n, chaos * n
@@ -322,7 +363,7 @@ def kind(data, how, n, per, types, lows, hero, st=None):
     Серия (n ударов) и комбинация (per — два удара): «убьёт» — одно слабейшее попадание; «может убить» — вся серия
     сильнейшими с критом."""
     pool = hero['pool']
-    kc = crit_of(data, st)
+    kc = crit_of(data, st, hero)
     out = {'cls': 'safe', 'why': '', 'a': None, 'b': None}
     if how == 'dot':
         o, c = parts(types, hero, 1.0, how, st)

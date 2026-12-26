@@ -256,6 +256,17 @@
     "bodach"
    ]
   },
+  "conquerorsawfulguy": {
+   "ao": [
+    "Metadata/Monsters/LeagueConquerors/AwfulGuy/ConquerorsAwfulGuy.ao"
+   ],
+   "look": "bb80c9960f2c",
+   "pages": [
+    "bortol",
+    "rotgut",
+    "skab"
+   ]
+  },
   "carnivorousplanteater": {
    "ao": [
     "Metadata/Monsters/CarnivorousPlantEater/OldForest/CarnivorousPlantEater.ao"
@@ -411,6 +422,16 @@
    "pages": [
     "doryanis-triumph-g3-17",
     "doryanis-triumph"
+   ]
+  },
+  "conquerorsfarudinexecutioner": {
+   "ao": [
+    "Metadata/Monsters/Mutewind/BanditExecutioner/Conquerors/ConquerorsFarudinExecutioner.ao"
+   ],
+   "look": "b7bb689b3377",
+   "pages": [
+    "drakkan",
+    "drakkan-faridun-dekhari"
    ]
   },
   "husbandmonster": {
@@ -701,6 +722,16 @@
    "pages": [
     "kabala",
     "manassa"
+   ]
+  },
+  "utulaforgemaster": {
+   "ao": [
+    "Metadata/Monsters/UtulaForgemaster/UtulaForgemaster.ao"
+   ],
+   "look": "ea0f81ab0461",
+   "pages": [
+    "kaho",
+    "kaho-the-fallen-chieftain"
    ]
   },
   "sunworshipper": {
@@ -1508,6 +1539,16 @@
     "swollenmiller"
    ]
   },
+  "lieutenantarcher": {
+   "ao": [
+    "Metadata/Monsters/LieutenantArcher/LieutenantArcher.ao"
+   ],
+   "look": "4747f415ee6c",
+   "pages": [
+    "tirox",
+    "istol"
+   ]
+  },
   "greatsnakeskeletonboss": {
    "ao": [
     "Metadata/Monsters/GreatSnakeSkeletonBoss/GreatSnakeSkeletonBoss.ao"
@@ -1516,6 +1557,16 @@
    "pages": [
     "tor-gul",
     "zar-wali"
+   ]
+  },
+  "courtguardmissionknight": {
+   "ao": [
+    "Metadata/Monsters/CourtGuards/Conquerors/Knight/CourtGuardMissionKnight.ao"
+   ],
+   "look": "052d0f2d1f32",
+   "pages": [
+    "tormund",
+    "wilfrid"
    ]
   },
   "twilightorderguardboss": {
@@ -1864,6 +1915,9 @@
   "ravenous-fang": "goblinbeast",
   "bloated-miller": "swollenmiller",
   "bodach": "ritualwendigo",
+  "bortol": "conquerorsawfulguy",
+  "rotgut": "conquerorsawfulguy",
+  "skab": "conquerorsawfulguy",
   "brambleghast": "carnivorousplanteater",
   "rootgrasp": "carnivorousplanteater",
   "caelus": "imperialgraveyardknight",
@@ -1890,6 +1944,8 @@
   "doryani-the-prodigium": "doryanidreamversion",
   "doryanis-triumph-g3-17": "crabmech",
   "doryanis-triumph": "crabmech",
+  "drakkan": "conquerorsfarudinexecutioner",
+  "drakkan-faridun-dekhari": "conquerorsfarudinexecutioner",
   "draven": "husbandmonster",
   "tycho": "husbandmonster",
   "eater-of-flesh": "hellscapefleshboss",
@@ -1936,6 +1992,8 @@
   "apokito": "bloodpriestbossconquerors",
   "kabala": "serpentclancasterboss",
   "manassa": "serpentclancasterboss",
+  "kaho": "utulaforgemaster",
+  "kaho-the-fallen-chieftain": "utulaforgemaster",
   "ketzuli": "sunworshipper",
   "tonqui": "sunworshipper",
   "king-in-the-mists": "voodookingboss+voodookingboss3",
@@ -2056,8 +2114,12 @@
   "colm": "swollenmillermap",
   "murtagh": "swollenmillermap",
   "tierney": "swollenmillermap",
+  "tirox": "lieutenantarcher",
+  "istol": "lieutenantarcher",
   "tor-gul": "greatsnakeskeletonboss",
   "zar-wali": "greatsnakeskeletonboss",
+  "tormund": "courtguardmissionknight",
+  "wilfrid": "courtguardmissionknight",
   "torvian": "twilightorderguardboss",
   "brakkus": "twilightorderguardboss",
   "trialmaster": "trialmasterboss",

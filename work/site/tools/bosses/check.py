@@ -24,7 +24,7 @@
      прячет кусок, который герою страницы или герою с 75% сопротивления больше чем на десятую больнее показанного
      (hides; те же типы урона, а число не больше показанного — не спрятан); карточки — по убыванию опасности, у карточки из двух строк — по той, что больнее (у пары боссов и у
      босса с напарником — у каждого своих); у числа «в секунду» сказано, откуда уйти: защиты от него не спасают; «≈» и «Измерено по
-     записям боёв» — у каждого измеренного числа (measured) и ни у одного другого;
+     записям боёв» — у каждого измеренного числа (measured) и ни у одного другого, а дали записи границы — на карточке обе;
   5. страница без скрипта не пустая: карточки ударов с числами — в HTML, список боссов — в HTML;
   6. каждый кусок умений босса с признаком урона — на странице (счёт расчёта, calc.py), и каждый удар помощника, которого
      ставит сцена боя (manual.json, scene), и напарника (partners) — на странице каждого своего босса, как и урон, измеренный по
@@ -34,7 +34,8 @@
      боссам); сопротивления, уровень, место и слова для поиска — по расчёту; «Герой» у заголовка раздела — тот, для кого
      удары посчитаны. Страница «Карты» (если есть maps-<версия>.json): карточка у каждой карты, у каждого босса карт расчёта —
      ссылка; биомы карточки (рисунок и слово) — биомы её карт в таблице игры (work/bestiary/biomes, если она есть в проекте;
-     биом замка — под именем обычного биома, `same` записи maps-<версия>.json), и каждый — ссылка на страницу своего биома,
+     биом замка — под именем обычного биома, `same` записи maps-<версия>.json; биом карты, которую ставит на атлас задание,
+     — из ручного слоя, `placed` → `biomes`), и каждый — ссылка на страницу своего биома,
      в карточке и на странице босса; там он — рисунок с названием в подсказке, слово под рисунком — только в отборе; на
      странице биома — те же карточки (сам он в них ведёт туда же, куда вся карточка), столько, сколько карт этого биома; отбор над картами — все биомы ссылками; число под заголовком — число карточек страницы; у
      страницы босса карт одна строка «Биомы» — биомы его карт по таблице игры («нет» — у карт без биома, «нет на атласе» —
@@ -65,6 +66,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from biomes import with_quests  # noqa: E402
 import pages as P  # noqa: E402  (правила записи чисел — те же, что у сборки: GROUP, DECIMAL, fmt_int)
 
 ALLOWED_LATIN = {'poe2', 'runbook', 'path', 'of', 'exile', 'grinding', 'gear', 'games'}
@@ -406,8 +408,10 @@ def check_maps(project, sec, code, base, blows, names, bad):
     src = project / 'work' / 'bestiary' / 'biomes' / ('maps-biomes-%s.json' % sec.version)
     if src.is_file():
         castles = sec.maps.get('same') or {}
-        table = {z: sorted({castles.get(b, b) for b in ids})
-                 for z, ids in json.loads(src.read_text(encoding='utf-8'))['maps'].items()}
+        # карта, которую ставит на атлас задание, — с биомом из ручного слоя: места в таблице у неё нет
+        located = with_quests(json.loads(src.read_text(encoding='utf-8')),
+                              json.loads((sec.src / 'manual.json').read_text(encoding='utf-8')))
+        table = {z: sorted({castles.get(b, b) for b in ids}) for z, ids in located['maps'].items()}
     ids_of = {(bm['slug'], bm['name'][code]): bm['id'] for bm in sec.maps['biomes']}
     # биомы ссылками на свои страницы — со страницы на два шага ниже списка боссов (…/maps/, …/<босс>/)
     ways = lambda ids: [(bm['id'], '../maps/%s/' % bm['slug']) for i in ids for bm in sec.maps['biomes'] if bm['id'] == i]
@@ -739,6 +743,12 @@ def expected(a, e, label, res, crit):
     return rows.get(label, top)
 
 
+def about(e, res, code):
+    """Измеренное по записям боёв число уровня e — заново: «≈» и урон в секунду по герою с сопротивлением res; у границ — обе."""
+    ends = [sum(v[i] * (100 if t == 'physical' else 100 - res) / 100.0 for t, v in e['types'].items()) for i in (0, 1)]
+    return P.ABOUT + '–'.join(dict.fromkeys(P.fmt_int(n, code) for n in ends))
+
+
 def res_of(b, level):
     """Сопротивления героя в числах страницы: верховные, карты и контент карт — 75%; бой, чей уровень выбирают ключом
     или уровнем героя (range: испытания, храм), — 75% с уровня первой карты (65), ниже и в растущей зоне кампании — 0%."""
@@ -784,7 +794,8 @@ def check_numbers(sec, code, slug, cards, bad):
                 for label, cell in nums:
                     shown = re.search(r'<b class="num"(?: data-v="([^"]+)")?>([^<]+)</b>', cell)
                     values = shown.group(1).split('|') if shown.group(1) else [shown.group(2)] * len(levels)
-                    want = (P.ABOUT if a.get('measured') else '') + P.fmt_int(expected(a if series(best) else {}, best, label, res, crit), code)
+                    want = about(best, res, code) if a.get('measured') else P.fmt_int(
+                        expected(a if series(best) else {}, best, label, res, crit), code)
                     if len(values) != len(levels) or values[i] != want:
                         bad('4 numbers', '%s: %s %s line %d «%s» level %s — page %s, calculation %s' % (
                             code, slug, key, r + 1, label, L, values[i:i + 1], want))

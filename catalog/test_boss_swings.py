@@ -72,9 +72,10 @@ FLAG_STAYS = {
     'kosis-the-revelation flurry-projectile-lightning': 657, 'kosis-the-revelation projectile-spammable-lightning': 2463,
     'oloton fireball': 67, 'ranbu-the-pale-shaman 1-swap-mortar': 9, 'stormgore-the-guardian fireball': 72,
     'uhtred apparition-orbs': 438, 'xipocado tablet-warp': 6195, 'xolotl fireball': 68, 'xolotl-the-forgotten fireball': 68}
-MAIN_STAYS = {'clawcrunch melee-at-animation-speed', 'lythara-the-wayward-spear combo', 'mimbok melee-at-animation-speed',
-              'morwyn combo', 'vasya combo', 'viper-napuatzi combo', 'viper-napuatzi-map combo'}
-# Кто бьёт не главным набором статов: умение | наборы его взмахов | страницы. Всего 57 карточек, снято с 1.0.1.2.2. Список живёт и на
+MAIN_STAYS = {'bortol melee-at-animation-speed', 'clawcrunch melee-at-animation-speed', 'lythara-the-wayward-spear combo',
+              'mimbok melee-at-animation-speed', 'morwyn combo', 'rotgut melee-at-animation-speed', 'skab melee-at-animation-speed', 'vasya combo',
+              'viper-napuatzi combo', 'viper-napuatzi-map combo'}
+# Кто бьёт не главным набором статов: умение | наборы его взмахов | страницы. Всего 62 карточки, снято с 1.0.1.2.2. Список живёт и на
 # следующих версиях игры: по нему SwungTest называет взмахи, которые сдвинулись
 SWUNG = '''
 AtziriElementalSpearCombo | главный, MeleeAtAnimationSpeedFire60Convert, MeleeAtAnimationSpeedLightning60Convert | atziri atziri-the-fell-serpent
@@ -94,8 +95,10 @@ MeleeAtAnimationSpeedBoss | главный, MeleeAtAnimationSpeedComboTEMP60 | b
 MeleeAtAnimationSpeedBoss | главный, MeleeAtAnimationSpeedComboTEMP60 | viper-napuatzi viper-napuatzi-map
 MeleeAtAnimationSpeedBoss | главный, MeleeAtAnimationSpeedComboTEMP80 | aberration bahlak bahlak-the-sky-seer count-geonor crizar cualli gulzal
 MeleeAtAnimationSpeedBoss | главный, MeleeAtAnimationSpeedComboTEMP80 | ishtaroth jamanra mektul rakkar-the-frozen-talon thraeven
+MeleeAtAnimationSpeedBoss | главный, MeleeAtAnimationSpeedComboTEMP80 | kaho kaho-the-fallen-chieftain
 MeleeAtAnimationSpeedBoss | главный, MeleeAtAnimationSpeedComboTEMP80, MeleeAtAnimationSpeedComboTEMP140, MeleeAtAnimationSpeedComboTEMP160 | caedron
 MeleeAtAnimationSpeedBoss | главный, MeleeAtAnimationSpeedComboTEMP80, MeleeAtAnimationSpeedComboTEMP140, MeleeAtAnimationSpeedComboTEMP160 | rathbreaker
+MeleeAtAnimationSpeedComboTEMP | MeleeAtAnimationSpeedComboTEMP70 | bortol rotgut skab
 MeleeAtAnimationSpeedComboTEMP | MeleeAtAnimationSpeedComboTEMP80 | mimbok
 MeleeAtAnimationSpeedComboTEMP | главный, MeleeAtAnimationSpeedComboTEMP80, MeleeAtAnimationSpeedComboTEMP60 | lim-the-impaler
 MeleeAtAnimationSpeedComboTEMP2 | MeleeAtAnimationSpeedComboTEMP50 | clawcrunch

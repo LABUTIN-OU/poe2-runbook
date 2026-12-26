@@ -1092,5 +1092,22 @@
  "TantrumRectangleSlam": "Tantrum Strip Slams",
  "TantrumSlam": "Final Tantrum Slam",
  "TantrumStatuePulse": "Statue Pulse",
- "TotemSlam": "Totem Slam"
+ "TotemSlam": "Totem Slam",
+ "GhostCannonBarrage": "Ghost Cannon Barrage",
+ "ShadowArmIntroSlam": "Opening Shadow Arm Slam",
+ "SlamMarker": "Marker Explosion",
+ "Megaslam": "Mega Slam",
+ "RedRing": "Red Ring",
+ "ThickSmoke": "Thick Smoke",
+ "FloorSmoke": "Smoke on the Floor",
+ "AxeChop": "Axe Chop",
+ "ManKnight": "Sweep",
+ "LacerateL": "Left Lacerate",
+ "LacerateR": "Right Lacerate",
+ "LightningArrowSpammable": "Lightning Arrow",
+ "IceEscape": "Ice Escape",
+ "LightningArrowWall": "Lightning Arrow Wall",
+ "LightningJumpShot": "Lightning Jump Shot",
+ "IceArrowExplosion": "Ice Arrow Explosion",
+ "LightningRodZap": "Lightning Rod Zap"
 }

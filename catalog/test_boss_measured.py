@@ -5,10 +5,11 @@
 """Раздел «Боссы»: урон, которого в файлах игры нет, — измеренный по записям боёв.
 
 У огненного луча и стены пламени Арбитра пепла (The Arbiter of Ash) числа нет ни в одном файле клиента, а герой гибнет в них за
-секунду. До 26.12.2026 этих карточек не было. Показывать измеренное — слово автора: «С числом». Проверяется: в расчёт идёт урон до
-сопротивлений героя с записи и только на измеренном уровне боя; «≈» и «Измерено по записям боёв» стоят у каждого такого числа и ни
-у одного другого; программа считает его своему герою; прочие удары прежние. Все карточки — в KNOWN: появилась, пропала или
-изменилась одна — тест называет её.
+секунду. До 26.12.2026 этих карточек не было. Так же — красное кольцо Нерона (Nero) и дым Армандо (Armando). Показывать измеренное —
+слова автора: «С числом» и «Показывать». Проверяется: в расчёт идёт урон до сопротивлений героя с записи и только на измеренном
+уровне боя, а не видно сопротивлений — границы; «≈» и «Измерено по записям боёв» стоят у каждого такого числа и ни у одного другого,
+границы — обе; программа считает его своему герою; прочие удары прежние. Все карточки — в KNOWN: появилась, пропала или изменилась
+одна — тест называет её.
 Правила — work/site/tools/bosses/RULES.md, «Урон, измеренный по записям боёв».
 
 Запуск: python -X utf8 -m unittest catalog.test_boss_measured"""
@@ -29,13 +30,17 @@ import test_boss_pieces as pieces  # noqa: E402  (pages.py и check.py разд�
 
 ROOT, SRC, VERSION, calc, there = base.ROOT, base.SRC, base.VERSION, base.calc, base.there
 attack, launch, attacks, BOSS = base.attack, base.launch, base.attacks, base.BOSS
-# страница, удар: уровень боя, сколько в секунду теряет герой страницы (сопротивления 75%), что спасает
+# страница, удар: уровень боя, сколько в секунду теряет герой страницы (сопротивления 75%, в кампании — 0%), что спасает
 KNOWN = {('arbiter-of-ash', 'flamewall'): ('74', {'fire': 5250}, 'ground'),
-         ('arbiter-of-ash', 'fire-beam'): ('74', {'fire': 2830}, 'beam')}
+         ('arbiter-of-ash', 'fire-beam'): ('74', {'fire': 2830}, 'beam'),
+         ('nero', 'red-ring'): ('59', {'lightning': (350, 400)}, 'ground'),
+         ('armando', 'thick-smoke'): ('59', {'physical': 675}, 'ground'),
+         ('armando', 'floor-smoke'): ('59', {'physical': 165}, 'ground')}
 
 
 def measured(key, taken, res=75, ids=(BOSS,)):
-    """Ручной слой с одним замером: taken — {уровень боя: {тип: сколько в секунду теряли герои с сопротивлением res}}."""
+    """Ручной слой с одним замером: taken — {уровень боя: {тип: сколько в секунду теряли герои с сопротивлением res}}; res — None:
+    сопротивления не видны, и в taken сам урон, стихия — границами [от, до]."""
     return {'measured': [{'ids': list(ids), 'res': res, 'why': '…',
                           'hits': [{'key': key, 'name': 'Wall', 'avoid': 'ground', 'taken': taken, 'seen': '…'}]}]}
 
@@ -62,6 +67,16 @@ class CalcTest(unittest.TestCase):
         self.assertEqual(count, {k: v for k, v in was.items() if k in count})
         self.assertEqual(attacks(self.OWN, {}, {}, measured('wall', self.BOTH, res=0))[0]['wall']['levels']['20']['types'],
                          {'fire': [150, 150]})
+
+    def test_bounds_when_the_resists_are_not_seen(self):
+        """Сопротивлений героев на записи не видно — в расчёте сам урон с записи: физический — числом, стихия — границами. Видно — до
+        сопротивлений пересчитаны обе границы. Стихию одним числом без сопротивлений расчёт не принимает."""
+        both = {lv: {'lightning': [350, 400], 'physical': 30} for lv in ('10', '20')}
+        types = lambda res: [e['types'] for e in attacks(self.OWN, {}, {}, measured('wall', both, res=res))[0]['wall']['levels'].values()]
+        self.assertEqual(types(None), [{'lightning': [350, 400], 'physical': [30, 30]}] * 2)
+        self.assertEqual(types(75), [{'lightning': [1400, 1600], 'physical': [30, 30]}] * 2)
+        with self.assertRaisesRegex(SystemExit, 'measured: у удара «wall» .* нужны границы'):
+            attacks(self.OWN, {}, {}, measured('wall', self.BOTH, res=None))
 
     def test_only_at_the_measured_level(self):
         """Хоть на одном уровне боя не измеряли — карточки нет, и расчёт называет её и уровни."""
@@ -141,8 +156,18 @@ class SavedTest(unittest.TestCase):
             (lv, e), = a['levels'].items()
             res = self.sec.res(self.sec.bosses[slug], int(lv))
             self.assertEqual((e['how'], a['def'], a['cd']), ('dot', None, 0), key)
-            got[slug, key] = lv, {t: hi * (100 - res) / 100 for t, (_lo, hi) in e['types'].items()}, a['avoid']
+            loses = lambda t, n: n if t == 'physical' else n * (100 - res) / 100
+            got[slug, key] = lv, {t: loses(t, hi) if lo == hi else (loses(t, lo), loses(t, hi))
+                                  for t, (lo, hi) in e['types'].items()}, a['avoid']
         self.assertEqual(got, KNOWN)
+
+    def told(self, code, slug, page):
+        """Что говорит о странице проверка раздела (check.py)."""
+        out, html = [], '<meta http-equiv="Content-Security-Policy" content="">' + page
+        tell = lambda kind, text: out.append(text)
+        pieces.check.check_page(self.sec, code, slug, html, tell)
+        pieces.check.check_numbers(self.sec, code, slug, pieces.check.attack_cards(html), tell)
+        return out
 
     def test_the_page_says_it_is_measured(self):
         """На каждом языке у измеренного числа — «≈» и откуда оно; у прочих карточек той же страницы — ни того, ни другого. Проверка
@@ -157,21 +182,28 @@ class SavedTest(unittest.TestCase):
                 mine = {key for s, key in self.cards if s == slug}
                 self.assertEqual({k for k, c in cards.items() if '<b class="num">≈\u00a0' in c}, mine, code)
                 self.assertEqual({k for k, c in cards.items() if said in c}, mine, code)
-
-                def wrong(old='', new=''):
-                    out, html = [], '<meta http-equiv="Content-Security-Policy" content="">' + page.replace(old, new, 1)
-                    tell = lambda kind, text: out.append(text)
-                    pieces.check.check_page(self.sec, code, slug, html, tell)
-                    pieces.check.check_numbers(self.sec, code, slug, pieces.check.attack_cards(html), tell)
-                    return out
-                self.assertEqual(wrong(), [], code)
+                self.assertEqual(self.told(code, slug, page), [], code)
                 plain = next(c for k, c in cards.items() if k not in mine and '<p class="hc-lead">' not in c and '<b class="num">' in c)
                 for old, new, tells in (
                         ('≈\u00a0', '', r'level \d+ — page .*, calculation ≈'), (said, '<div class="hc-x"></div>', 'is missing'),
                         (plain, plain.replace('<b class="num">', '<b class="num">≈\u00a0', 1), r'level \d+ — page \[.≈'),
                         (plain, said.join(plain.rsplit('<div class="hc-x"></div>', 1)), 'at a number of the game files')):
                     self.assertIn(old, page)
-                    self.assertRegex(' '.join(wrong(old, new)), tells, code)
+                    self.assertRegex(' '.join(self.told(code, slug, page.replace(old, new, 1))), tells, code)
+
+    def test_both_bounds_are_on_the_page(self):
+        """Записи дали границы — на карточке обе, на каждом языке, а у числа одного — оно одно. Пропала граница или встали они
+        наоборот — проверка раздела это видит."""
+        ranged = {(slug, key) for (slug, key), a in self.cards.items() for e in a['levels'].values() for lo, hi in e['types'].values() if lo != hi}
+        self.assertEqual(ranged, {('nero', 'red-ring')})
+        for lang in self.langs:
+            code = lang['code']
+            page = {slug: self.sec.boss_page(lang, slug, self.sec.bosses[slug])['body'] for slug in ('nero', 'armando')}
+            seen = {slug: re.findall('<b class="num">≈\u00a0([^<]*)</b>', body) for slug, body in page.items()}
+            self.assertEqual(seen, {'nero': ['350–400'], 'armando': ['675', '165']}, code)
+            for one in ('400', '350', '400–350'):
+                self.assertRegex(' '.join(self.told(code, 'nero', page['nero'].replace('≈\u00a0350–400', '≈\u00a0' + one, 1))),
+                                 r'level 59 — page .*, calculation ≈\u00a0350–400', code)
 
     def test_beside_a_note(self):
         """Есть у удара и пояснение — на карточке оба: пояснение, под ним — откуда число."""
@@ -181,18 +213,35 @@ class SavedTest(unittest.TestCase):
                                   dict(b, attacks=[dict(x, note=note) if x is a else x for x in b['attacks']]))['body']
         self.assertEqual(page.count('<p class="hc-lead">%s<br>%s</p>' % (self.sec.m('ru', note), self.sec.w('ru', 'measured'))), 1, key)
 
+    def program(self, slug, level, life, kind, res, cap=75):
+        """Измеренные удары босса в программе — {ключ: строка} — для героя с этим здоровьем, 5 000 брони и сопротивлением kind."""
+        if not hasattr(type(self), 'danger'):
+            spec = importlib.util.spec_from_file_location('bossdanger_of_measured', ROOT / 'planner' / 'bossdanger.py')
+            bd = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(bd)
+            type(self).danger = bd, bd.Data(json.loads(json.dumps(build_bosses.build(ROOT, VERSION)[0])))
+        bd, data = self.danger
+        hero = bd.hero_of({'life': life, 'es': 0, 'armour': 5000, 'res_' + kind: res}, {'res_' + kind: cap})
+        return {r['key']: r for r in bd.rows_of(data, data.bosses[slug], level, hero) if (slug, r['key']) in KNOWN}
+
+    @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
+    def test_the_program_counts_both_bounds(self):
+        """Красное кольцо Нерона: доля здоровья — от верхней границы, «убьёт за N–M с» — от обеих; сопротивление молнии режет их
+        вчетверо. Дым Армандо физический: 5 000 брони не снижают урон в секунду."""
+        ring = self.program('nero', 59, 1000, 'lightning', 0)['red-ring']
+        self.assertEqual((ring['pct'], ring['lo'], ring['cls'], ring['why'], ring['unit']), (40, 35, 'may', 'sec', 'u_sec'))
+        self.assertEqual((ring['a'], round(ring['b'], 2)), (2.5, 2.86))
+        ring = self.program('nero', 59, 1000, 'lightning', 75)['red-ring']
+        self.assertEqual((ring['pct'], ring['lo'], ring['cls']), (10, 8.75, 'safe'))
+        smoke = self.program('armando', 59, 1000, 'fire', 0)
+        self.assertEqual({k: (r['pct'], r['lo'], r['cls'], r['unit']) for k, r in smoke.items()},
+                         {'thick-smoke': (67.5, 67.5, 'may', 'u_sec'), 'floor-smoke': (16.5, 16.5, 'safe', 'u_sec')})
+
     @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
     def test_the_program_counts_it_for_its_hero(self):
         """Тот же урон — у героя программы, с его сопротивлением. Герой с записи (2 772 здоровья, 75%) погиб в стене за полсекунды, и
         программа говорит «убьёт»; в луче он не прожил бы и секунды — тоже «убьёт»."""
-        spec = importlib.util.spec_from_file_location('bossdanger_of_measured', ROOT / 'planner' / 'bossdanger.py')
-        bd = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(bd)
-        data = bd.Data(json.loads(json.dumps(build_bosses.build(ROOT, VERSION)[0])))
-
-        def rows(life, fire, cap=75):
-            hero = bd.hero_of(dict({'life': life, 'es': 0, 'armour': 5000}, res_fire=fire), {'res_fire': cap})
-            return {r['key']: r for r in bd.rows_of(data, data.bosses['arbiter-of-ash'], 74, hero) if ('arbiter-of-ash', r['key']) in KNOWN}
+        rows = lambda life, fire, cap=75: self.program('arbiter-of-ash', 74, life, 'fire', fire, cap)
         got = rows(2772, 75)
         self.assertEqual({k: (round(r['pct'] * 27.72), r['cls'], r['unit']) for k, r in got.items()},
                          {'flamewall': (5250, 'one', 'u_sec'), 'fire-beam': (2830, 'one', 'u_sec')})

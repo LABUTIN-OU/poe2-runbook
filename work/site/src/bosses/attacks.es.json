@@ -1092,5 +1092,22 @@
  "TantrumRectangleSlam": "Golpes en franja de la rabieta",
  "TantrumSlam": "Golpe final de la rabieta",
  "TantrumStatuePulse": "Pulso de las estatuas",
- "TotemSlam": "Golpe con los tótems"
+ "TotemSlam": "Golpe con los tótems",
+ "GhostCannonBarrage": "Andanada de cañones fantasma",
+ "ShadowArmIntroSlam": "Primer golpe del brazo de sombra",
+ "SlamMarker": "Explosión de la marca",
+ "Megaslam": "Embate potente",
+ "RedRing": "Anillo rojo",
+ "ThickSmoke": "Humo denso",
+ "FloorSmoke": "Humo en el suelo",
+ "AxeChop": "Hachazo",
+ "ManKnight": "Tajo amplio",
+ "LacerateL": "Laceración izquierda",
+ "LacerateR": "Laceración derecha",
+ "LightningArrowSpammable": "Flecha de rayo",
+ "IceEscape": "Retirada de hielo",
+ "LightningArrowWall": "Muro de flechas de rayo",
+ "LightningJumpShot": "Disparo de rayo en salto",
+ "IceArrowExplosion": "Explosión de flecha de hielo",
+ "LightningRodZap": "Chispazo del pararrayos"
 }

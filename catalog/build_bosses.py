@@ -22,7 +22,7 @@ work/site/tools/bosses/calc.py из таблиц игры; правила — wo
 пути, как в areas.json), section (act1…act6, trials, temple, pinnacle, maps, content — боссы контента карт: Разлом, маяки
 ваал…), kind (fixed | pair | interlude | tier | range — уровень боя выбирают ключом или уровнем героя (испытания, храм)
 либо его поднимает ход сюжета (растущая зона кампании: levels — каждый возможный)),
-levels, tiers (карты и контент карт), places — [{zone, levels, name — по языкам}] (у контента карт zone — «content:<id
+levels, tiers (карты и контент карт), rarity («rare» — игра ставит босса редким монстром; уникальный — ключа нет), places — [{zone, levels, name — по языкам}] (у контента карт zone — «content:<id
 EndgameMapContent>», зоны игры у него нет), name — имя босса по языкам, cond — оговорка боя по языкам или null, lead — записка сайта
 о бое по языкам или null, page — есть ли страница на сайте, resist — сопротивления босса {стихия: %} из таблиц игры
 (пусто — сопротивлений нет; ключа нет — неизвестно: у монстров боя они разные), attacks — [{key, n — номер имени, hits,
@@ -116,6 +116,8 @@ def build(project, version=None):
                'page': bool(b.get('page')), 'attacks': rows}
         if lev.get('tiers'):
             rec['tiers'] = lev['tiers']
+        if b.get('rarity'):             # редкий монстр на арене босса (командиры лиги): здоровье — редкого (build_damage.py)
+            rec['rarity'] = b['rarity']
         # сопротивления босса (расчёт сайта, gamedata.resists: нули не пишутся — пусто значит «сопротивлений нет»); у
         # монстров одного боя разные — расчёт пишет null: неизвестно, ключа нет
         if isinstance(b.get('resist'), dict):
@@ -148,6 +150,11 @@ def load_biomes(project, version, codes):
     if not path.is_file():
         return None
     src = json.loads(path.read_text(encoding='utf-8'))
+    sys.path.insert(0, str(project / 'work' / 'site' / 'tools' / 'bosses'))
+    from biomes import same_biomes, with_quests
+    manual = project / 'work' / 'site' / 'src' / 'bosses' / 'manual.json'
+    if manual.is_file():                # карты, которые ставит на атлас задание: в таблице мест их нет
+        src = with_quests(src, json.loads(manual.read_text(encoding='utf-8')))
     en = {b['id']: b['name'] for b in src['biomes']}
     local = {c: {} for c in codes}
     # названия таблицы EndgameMapBiomes на языках (names-<версия>.json рядом — выгрузка таблиц игры) — первыми
@@ -171,8 +178,6 @@ def load_biomes(project, version, codes):
                     if len(opts) == len(opts_en):
                         local[c].setdefault(bid, opts[by_name[name]])
     # биомы под именем обычного биома (замки) — в нём: второй «Травы» в списке нет
-    sys.path.insert(0, str(project / 'work' / 'site' / 'tools' / 'bosses'))
-    from biomes import same_biomes
     same = same_biomes(src, names)
     biomes = [{'id': b['id'], 'name': [local[c].get(b['id']) or en[b['id']] for c in codes]} for b in src['biomes']
               if b['id'] not in same]

@@ -838,6 +838,34 @@ class ForestTest(unittest.TestCase):
         self.assertIsNotNone(treeplan._nodes('start', have, dict(geo, loose=[RING]), found, gifts={'sock3'}), found)
         self.assertIsNone(treeplan._nodes('start', have, dict(geo, loose=[RING]), found))
 
+    def test_a_node_that_waits_for_one_taken_without_a_path(self):
+        """Узел с условием стоит между двумя нужными ему: до одного дошёл путь, другой взят раньше, самоцветом. В игре так и берут, хотя потом
+        этот другой со стартом соединён — через тот же узел с условием, и путь растёт и от него. Самоцвет не достаёт — отказ прежний. Порядок,
+        где узел с условием раньше нужного, проходит и сам: путь к нужному был свой, и его сняли."""
+        tree, path = with_ring(GEO), Path(self.tmp.name) / 'tree.json'
+        tree['nodes'] = tree['nodes'] + [['gift', 2500, -100, 2, 'Gift']]
+        num = {n[0]: i for i, n in enumerate(tree['nodes'])}
+        tree['edges'] = tree['edges'] + [[num['gift'], num['near']], [num['gift'], num['e']]]
+        path.write_text(json.dumps(dict(tree, needs={'gift': ['near', 'e']})), encoding='utf-8')
+        geo = dict(treeplan.load_geo(path), loose=[AROUND_KEY])
+
+        def problems(*order, geo=geo):
+            return treeplan.check([{'id': 'start', 'nodes': [{'id': x} for x in order]}], TREE, geo)[1]
+
+        def gap(name):
+            return ['версия «start»: узел «%s» стоит раньше своих соседей — такой порядок в игре не пройти' % name]
+        road, need = ('a', 'b', 'sock', 'd', 'e'), lambda *ids: treeplan.loose_nodes(set(ids), geo, {'start'})
+        self.assertEqual(problems(*road, 'near', 'gift'), [])
+        self.assertEqual(problems(*road, 'near', 'gift', 'edge', 'out'), [])
+        self.assertEqual(problems(*road, 'near', 'edge', 'gift'), gap('Fire'))          # «Gift» ещё не взят — от near пути нет
+        self.assertEqual(problems('a', 'd', 'e', 'near', 'gift', 'b', 'sock'), gap('Life'))                             # гнездо взято позже
+        self.assertEqual(problems(*road, 'near', 'gift', geo=dict(geo, loose=[])), gap('Life'))
+        self.assertEqual(problems(*road, 'near', 'gift', geo=dict(geo, needs={})), gap('Life'))                         # ждать некому
+        self.assertEqual(problems(*road, 'gift', 'near'), [])
+        self.assertEqual(need(*road, 'near', 'gift'), {'near': {'sock'}})
+        self.assertEqual(need(*road, 'near', 'gift', 'far'), {'far': {'sock'}})         # самоцвет один, а кругов два: near — прежний порядок
+        self.assertEqual(need('a', 'd', 'e', 'near', 'gift'), {})
+
     def test_new_section_goes_after_the_tree_or_to_the_end(self):
         atlas = {'phases': [{'id': 'a1', 'name': 'Атлас', 'nodes': [{'id': 'AtlasGenericSmall1', 'name': 'Essence Chance'}]}]}
         for eol in ('\n', '\r\n'):

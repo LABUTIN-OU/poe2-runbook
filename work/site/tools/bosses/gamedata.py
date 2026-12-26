@@ -339,16 +339,19 @@ class Tables:
     def monster_type(self, variety):
         return self.table('MonsterTypes')[variety['MonsterType']]
 
-    def resists(self, variety):
+    RARITIES = ('normal', 'magic', 'rare', 'unique')
+
+    def resists(self, variety, rarity='unique'):
         """Сопротивления монстра {стихия: %}: профили его типа (MinorColdResist, MinorColdVuln…), столбец «<Стихия>4» —
         по редкости [обычный, волшебный, редкий, уникальный]; у босса — последнее, одно число — для всех. Так же считает
-        poe2db (сверено: Азиния и Жеонор — холод 45, Арбитр пепла — огонь 45 и холод −15). Нули не пишутся."""
+        poe2db (сверено: Азиния и Жеонор — холод 45, Арбитр пепла — огонь 45 и холод −15). Командир, которого игра ставит на
+        арену редким монстром (rarity: ручной слой, placed), — третье: огонь Бортола — 20, а не 45. Нули не пишутся."""
         out = {}
         for ri in self.monster_type(variety)['MonsterResistances']:
             r = self.table('MonsterResistances')[ri]
             for el in ('Fire', 'Cold', 'Lightning', 'Chaos'):
                 col = r.get(el + '4') or []
-                v = col[3] if len(col) >= 4 else (col[0] if col else 0)
+                v = col[self.RARITIES.index(rarity)] if len(col) >= 4 else (col[0] if col else 0)
                 if v:
                     out[el.lower()] = out.get(el.lower(), 0) + v
         return out

@@ -121,6 +121,17 @@ class NumbersTest(unittest.TestCase):
         self.assertEqual(jewels.node_of('jewels/jewel_slot1969'), 'jewel_slot1969')
         self.assertIsNone(jewels.node_of('ring1/'))
 
+    def test_places_for_a_unique_jewel(self):
+        """Место уникального самоцвета — обычное гнездо: в «зловещее» (взятое героем и то, что даёт «Дар Зарока») игра его не пустит. Номера
+        гнёзд от этого не меняются, первое гнездо по плану — тоже обычное."""
+        taken = ['voices_jewel_slot2', 'jewel_slot1972', 'jewel_slot1960']
+        places = lambda *item: [(s['node'], s['n']) for s in jewels.spots(PLAN, taken, *item)]      # noqa: E731
+        self.assertEqual(places(), [('jewel_slot1972', 2), ('voices_jewel_slot2', 4), ('jewel_slot1960', 5)])
+        self.assertEqual(places({'rarity': 'rare'}), places())
+        self.assertEqual(places({'rarity': 'unique'}), [('jewel_slot1972', 2), ('jewel_slot1960', 5)])
+        early = dict(PLAN, tree={'phases': [dict(PLAN['tree']['phases'][0], items=[{'id': jewels.ZAROKH}]), *PLAN['tree']['phases'][1:]]})
+        self.assertEqual([jewels.first(early, *x)[1]['id'] for x in ((), ({'rarity': 'rare'},), ({'rarity': 'unique'},))], ['start', 'start', 'djinn'])
+
     def test_stage_that_judges_jewels(self):
         """Гнёзд у героя ещё нет (этап без гнёзд) — самоцвет судят по списку этапа, где гнёзда появятся; этап с гнёздами
         судит сам. С какого шага у плана первое гнездо — начало этого этапа."""
@@ -374,6 +385,9 @@ class AppJewelTest(unittest.TestCase):
         self.assertFalse(app.wear({'row': 'jewel:'}))
         self.assertTrue(app.take_copy(SAPPHIRE_JUNK, ts=200.0))
         self.assertEqual(app.view()['copy']['answer']['kind'], 'notbetter')
+        # уникальному — то же: гнёзд нет никаких
+        self.assertTrue(app.take_copy(SAPPHIRE_ES.replace('Редкость: Редкий', 'Редкость: Уникальный'), ts=300.0))
+        self.assertEqual(app.view()['copy']['answer']['why'], cp['answer']['why'])
 
     def test_focus_line_is_a_list_stat(self):
         """Замечание автора № 1, пункт 5: «40% увеличение энергетического щита от фокуса в руках» — строка, которой

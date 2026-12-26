@@ -163,11 +163,14 @@ class BuilderTest(unittest.TestCase):
         """Слои модели героя, строки узлов и герой без снаряжения — как в таблице: их свойства — и из описаний дерева умений, которых
         среди текстов предметов нет."""
         layers = {'inc': ['x_+%'], 'from': {'Helmet': ['x_from_helmet_+%']}, 'fromMore': {'Helmet': {'x_doubled': 100}},
-                  'byItem': {'x_per_8_y_on_boots': {'of': 'y', 'on': ['Boots'], 'per': 8}}, 'notFromGear': ['Cannot gain X from Equipment']}
-        got = build.build_stats({'order': ['life'], 'hero': {'life': {'start': 7}}, 'stats': {'life': dict(layers, ids=['life'])}},
+                  'byItem': {'x_per_8_y_on_boots': {'of': 'y', 'on': ['Boots'], 'per': 8}}, 'notFromGear': ['Cannot gain X from Equipment'],
+                  'zero': ['no_x'], 'convertAll': {'mana': ['x_to_mana']}, 'gain': {'mana': ['mana_%_as_x']}, 'pure': ['x_pure'],
+                  'byHero': {'x_per_y': {'of': 'y', 'per': 'x'}}, 'times': {'x_doubled': 2}, 'inherent': {'x_halved': {'str': 0.5}}}
+        parts = {'passives': {'small_+%': {'of': ['small']}}, 'taken': {'bypass_%': {'as': 'bypass'}}}
+        got = build.build_stats(dict(parts, order=['life'], hero={'life': {'start': 7}}, stats={'life': dict(layers, ids=['life'])}),
                                 {'life': ['# to maximum Life']})
-        self.assertEqual(got, {'stats': {'life': dict(layers, ids=['life'], local=[])}, 'order': ['life'], 'missing': [],
-                               'hero': {'life': {'start': 7}}})
+        self.assertEqual(got, dict(parts, stats={'life': dict(layers, ids=['life'], local=[])}, order=['life'], missing=[],
+                                   hero={'life': {'start': 7}}))
 
     def test_reduction_has_words_in_every_language(self):
         """Собранный каталог: у каждого «меньше — лучше» фраза уменьшения есть на каждом языке и узнаётся (стоит и среди написаний)."""

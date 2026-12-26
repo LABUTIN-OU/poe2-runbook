@@ -18,7 +18,7 @@
    "id": "Water",
    "slug": "water",
    "main": true,
-   "count": 19,
+   "count": 20,
    "name": {
     "en": "Water",
     "ru": "Вода",
@@ -54,7 +54,7 @@
    "id": "Grass",
    "slug": "grass",
    "main": true,
-   "count": 58,
+   "count": 60,
    "name": {
     "en": "Grass",
     "ru": "Трава",
@@ -72,7 +72,7 @@
    "id": "Forest",
    "slug": "forest",
    "main": true,
-   "count": 52,
+   "count": 55,
    "name": {
     "en": "Forest",
     "ru": "Лес",
@@ -108,7 +108,7 @@
    "id": "Desert",
    "slug": "desert",
    "main": true,
-   "count": 52,
+   "count": 54,
    "name": {
     "en": "Desert",
     "ru": "Пустыня",
@@ -270,6 +270,34 @@
   },
   {
    "codes": [
+    "Conquerors_Caravan_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Outlaw Convoy",
+    "ru": "Разбойничий конвой",
+    "de": "Konvoi der Gesetzlosen",
+    "es": "Convoy de bandidos",
+    "fr": "Convoi de hors-la-loi",
+    "ja": "無法者の輸送隊",
+    "ko": "무법자 호송대",
+    "pt": "Comboio de Fora da Lei",
+    "th": "ขบวนคนนอกกฎหมาย",
+    "tr": "Kanun Kaçağı Konvoyu"
+   },
+   "biomes": [
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "drakkan-faridun-dekhari"
+    }
+   ],
+   "noboss": null,
+   "slug": "outlaw-convoy"
+  },
+  {
+   "codes": [
     "Conquerors_Carver_Endgame"
    ],
    "kind": "map",
@@ -417,6 +445,34 @@
   },
   {
    "codes": [
+    "Conquerors_EstateSiege_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Guarded Manse",
+    "ru": "Охраняемый особняк",
+    "de": "Bewachtes Pfarrhaus",
+    "es": "Casa parroquial custodiada",
+    "fr": "Presbytère gardé",
+    "ja": "警護された邸宅",
+    "ko": "방비를 갖춘 목사관",
+    "pt": "Mansão Protegida",
+    "th": "ที่ดินที่ถูกคุ้มครอง",
+    "tr": "Korunan Konut"
+   },
+   "biomes": [
+    "Grass"
+   ],
+   "bosses": [
+    {
+     "slug": "istol"
+    }
+   ],
+   "noboss": null,
+   "slug": "guarded-manse"
+  },
+  {
+   "codes": [
     "Conquerors_FaridunGates_Endgame"
    ],
    "kind": "map",
@@ -473,6 +529,34 @@
   },
   {
    "codes": [
+    "Conquerors_ForestCamp_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Hostage Encampment",
+    "ru": "Лагерь заложников",
+    "de": "Geisel-Lager",
+    "es": "Campamento de rehenes",
+    "fr": "Campement d'otages",
+    "ja": "人質の野営地",
+    "ko": "인질 야영지",
+    "pt": "Acampamento de Reféns",
+    "th": "ค่ายตัวประกัน",
+    "tr": "Rehine Kampı"
+   },
+   "biomes": [
+    "Forest"
+   ],
+   "bosses": [
+    {
+     "slug": "wilfrid"
+    }
+   ],
+   "noboss": null,
+   "slug": "hostage-encampment"
+  },
+  {
+   "codes": [
     "Conquerors_GoblinCamp_Endgame"
    ],
    "kind": "map",
@@ -502,6 +586,36 @@
    ],
    "noboss": null,
    "slug": "raucous-menagerie"
+  },
+  {
+   "codes": [
+    "Conquerors_Karui_Offence_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Frenzied Village",
+    "ru": "Деревня обезумевших",
+    "de": "Dorf der Erzürnten",
+    "es": "Pueblo frenético",
+    "fr": "Village frénétique",
+    "ja": "狂乱の村",
+    "ko": "격분의 마을",
+    "pt": "Vilarejo Enlouquecido",
+    "th": "หมู่บ้านบ้าคลั่ง",
+    "tr": "Çıldırmış Köy"
+   },
+   "biomes": [
+    "Water",
+    "Grass",
+    "Desert"
+   ],
+   "bosses": [
+    {
+     "slug": "kaho-the-fallen-chieftain"
+    }
+   ],
+   "noboss": null,
+   "slug": "frenzied-village"
   },
   {
    "codes": [
@@ -737,6 +851,34 @@
    ],
    "noboss": null,
    "slug": "gemling-sanctum"
+  },
+  {
+   "codes": [
+    "Conquerors_Village_Offense_Endgame"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Defiled Village",
+    "ru": "Осквернённая деревня",
+    "de": "Geschändetes Dorf",
+    "es": "Pueblo profanado",
+    "fr": "Village profané",
+    "ja": "冒涜された村",
+    "ko": "더럽혀진 마을",
+    "pt": "Vilarejo Profanado",
+    "th": "หมู่บ้านแปดเปื้อน",
+    "tr": "Kirletilmiş Köy"
+   },
+   "biomes": [
+    "Forest"
+   ],
+   "bosses": [
+    {
+     "slug": "rotgut"
+    }
+   ],
+   "noboss": null,
+   "slug": "defiled-village"
   },
   {
    "codes": [
@@ -4957,6 +5099,34 @@
   },
   {
    "codes": [
+    "Conquerors_Village_Offense_Endgame_Story"
+   ],
+   "kind": "map",
+   "name": {
+    "en": "Besieged Village",
+    "ru": "Осаждённая деревня",
+    "de": "Belagertes Dorf",
+    "es": "Pueblo asediado",
+    "fr": "Village assiégé",
+    "ja": "包囲された村",
+    "ko": "포위당한 마을",
+    "pt": "Vilarejo Sitiado",
+    "th": "หมู่บ้านที่ถูกล้อมโจมตี",
+    "tr": "Kuşatılmış Köy"
+   },
+   "biomes": [
+    "Forest"
+   ],
+   "bosses": [
+    {
+     "slug": "skab"
+    }
+   ],
+   "noboss": null,
+   "slug": "besieged-village"
+  },
+  {
+   "codes": [
     "MapArroyo"
    ],
    "kind": "offatlas",
@@ -5096,16 +5266,11 @@
    "PlayerAtlasHideout"
   ],
   "other": [
-   "Conquerors_Caravan_Endgame",
    "Conquerors_Castle_Unclaimed",
    "Conquerors_Castle_Vampire",
    "Conquerors_Endgame_Recruit",
-   "Conquerors_EstateSiege_Endgame",
-   "Conquerors_ForestCamp_Endgame",
    "Conquerors_Karui_Defence_Endgame",
-   "Conquerors_Karui_Offence_Endgame",
    "Conquerors_Village_Defence_Endgame",
-   "Conquerors_Village_Offense_Endgame",
    "Conquerors_WaterTemple_Endgame",
    "Conquerors_Ziggurat_Endgame"
   ],

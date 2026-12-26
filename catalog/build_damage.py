@@ -30,7 +30,8 @@ catalog/data/<версия>/damage.json.gz из таблиц игры одной
               монстра в id Summoned или Djinn) и ручная из catalog/extra/damage.json (minions);
   monsters  — {id монстра (полный путь): {name, dmg, life (множители в %), aspd (время атаки, мс), crit (%), spread
               (разброс урона, %), armour, evasion, esLife (% от значения таблицы уровня), res {стихия: [обычный,
-              волшебный, редкий, уникальный]}, skills [id умений], mods [[стат, число]]}} — приспешники и боссы;
+              волшебный, редкий, уникальный]}, skills [id умений], mods [[стат, число]], rarity — у босса, которого игра
+              ставит не уникальным монстром («rare»)}} — приспешники и боссы;
   bosses    — {id босса из bosses.json.gz (последняя часть пути): [полные id монстров]};
   lines     — {язык клиента: {стат: [строка игры с «#» на месте числа, во сколько раз значение стата больше числа строки]}} —
               статы умений, которые меняет уровень камня (описания игры: dat/active_skill_gem_stat_descriptions.csd.gz и
@@ -357,6 +358,8 @@ def build(tables, catalog, extra=None, game=None, sources=None, level_tables=Non
                     for mid in full:
                         if mid not in monsters:
                             monsters[mid] = monster(TB, mid)
+                        if b.get('rarity'):         # здоровье и сопротивления — по этой редкости (herodamage.boss_pool)
+                            monsters[mid]['rarity'] = b['rarity']
     body = {'version': FORMAT, 'game': game, 'levels': levels(TL), 'rarity': rarity(TL), 'skills': skills,
             'minions': links, 'monsters': monsters, 'bosses': bosses}
     lines = stat_lines(sources, grown_stats(skills, gems))

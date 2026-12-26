@@ -1092,5 +1092,22 @@
  "TantrumRectangleSlam": "Streifenschläge im Wutanfall",
  "TantrumSlam": "Letzter Schlag des Wutanfalls",
  "TantrumStatuePulse": "Statuenimpuls",
- "TotemSlam": "Totemschlag"
+ "TotemSlam": "Totemschlag",
+ "GhostCannonBarrage": "Salve der geisterhaften Kanonen",
+ "ShadowArmIntroSlam": "Erster Schlag des Schattenarms",
+ "SlamMarker": "Explosion der Markierung",
+ "Megaslam": "Mächtiger Bodenschlag",
+ "RedRing": "Roter Ring",
+ "ThickSmoke": "Dichter Rauch",
+ "FloorSmoke": "Rauch am Boden",
+ "AxeChop": "Axthieb",
+ "ManKnight": "Breiter Schwung",
+ "LacerateL": "Zerfleischen links",
+ "LacerateR": "Zerfleischen rechts",
+ "LightningArrowSpammable": "Blitzpfeil",
+ "IceEscape": "Eisiger Rückzug",
+ "LightningArrowWall": "Wand aus Blitzpfeilen",
+ "LightningJumpShot": "Blitzschuss im Sprung",
+ "IceArrowExplosion": "Eispfeil-Explosion",
+ "LightningRodZap": "Entladung der Blitzrute"
 }

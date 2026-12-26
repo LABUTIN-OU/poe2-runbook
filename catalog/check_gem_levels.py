@@ -9,7 +9,7 @@
 Поэтому у каждого уровня камня на маршруте есть окно: шаги, на которых он падает. До окна камня ещё нет,
 после — уже нет (падает только выше, а тому нужны уровень героя и характеристики повыше).
 
-Проверяется: уровень камня умения к шагу (срок — поле need цели или проверка шага, где цель названа),
+Проверяется: уровень камня умения к шагу (срок — поле need цели),
 само умение (его можно огранить камнем не ниже его минимального уровня) и камни поддержки (годится
 неогранённый камень поддержки не ниже уровня самой поддержки).
 
@@ -132,11 +132,6 @@ def main():
             print('  ур. %-2d на этом маршруте не падает (начинает падать с зоны %s)' % (lv, rules['uncut']['skill'].get(str(lv))))
     # --- сроки плана ---
     step_idx = {s['id']: i for i, s in enumerate(steps)}
-    gated = {}
-    for i, s in enumerate(steps):
-        for gate in core.step_gates(s):
-            for gid in gate.get('goals') or []:
-                gated.setdefault(gid, i)
     goal_by_id = {g['id']: g for g in plan['goals']}
     notes, checked = [], 0
     reach = [max(area[:i + 1]) for i in range(len(steps))]
@@ -144,7 +139,7 @@ def main():
         m = RE_GEM.match(g['id'])
         if not (m and g.get('part') == 'level'):
             continue
-        d = step_idx.get(g.get('need'), gated.get(g['id']))
+        d = step_idx.get(g.get('need'))
         if d is None:
             continue                       # срока нет — проверять нечего
         checked += 1
@@ -177,7 +172,7 @@ def main():
     for g in plan['goals']:
         if g.get('kind') not in ('skill', 'support'):
             continue
-        d = step_idx.get(g.get('need'), gated.get(g['id']))
+        d = step_idx.get(g.get('need'))
         t = RE_TITLE.match(g.get('title') or '')
         gem = by_name.get(t.group(2)) if t else None
         if g['kind'] == 'support' and not gem:

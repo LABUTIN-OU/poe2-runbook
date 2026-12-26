@@ -448,8 +448,8 @@ def main(argv):
                            for mid in row['ids'] if T.variety(mid))
     # напарник босса, которого игрок видит, — такой же боец со своими приёмами: спрашивают о нём всё то же, что о боссе
     bosses.update(dict.fromkeys(p['who'] for p in manual.get('partners') or () if T.variety(p['who'])))
-    # помощник, которого ставит сцена боя, бьёт из своего тела: метка бывает и на нём
-    ids = {**bosses, **dict.fromkeys(s['who'] for s in manual.get('scene') or () if T.variety(s['who']))}
+    # помощник, которого ставит сцена боя, и тот, чьей рукой бьёт умение босса (hands), бьют из своего тела: метка бывает и на нём
+    ids = {**bosses, **dict.fromkeys(s['who'] for k in ('scene', 'hands') for s in manual.get(k) or () if T.variety(s['who']))}
     client = Client(files)
     monsters = {mid: body_of(client, mid, varieties[mid]['ACTFiles'], varieties[mid]['AOFiles']) for mid in ids}
     effects = {mid: [T.effect(e) for e in dict.fromkeys(T.variety(mid)['GrantedEffects'] or []) if e is not None]

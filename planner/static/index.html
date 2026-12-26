@@ -2135,8 +2135,10 @@ function stream(url) {
 function loadLang() {
   // Программа ещё не запущена (страницу открыли раньше) — спрашиваем, пока не ответит: без неё странице всё равно
   // нечего показать. Ответ «такого адреса нет» — программа прежней версии, языков не знает: страница русская.
+  // 503 — файл текстов держит другая программа: он вот-вот прочтётся.
+  const later = () => new Promise(done => setTimeout(() => done(ask()), 2000));
   const ask = () => fetch('/api/lang?lang=' + encodeURIComponent(langChoice()))
-    .then(r => (r.ok ? r.json() : null), () => new Promise(done => setTimeout(() => done(ask()), 2000)));
+    .then(r => (r.ok ? r.json() : r.status === 503 ? later() : null), later);
   return ask()
     .then(d => {
       if (d && d.lang && d.texts) Object.assign(I18N, d);
@@ -2151,9 +2153,10 @@ function loadLang() {
     });
 }
 // Данные программы, без которых показать нечего. Программа не ответила (занята, перезапускается) — тот же вопрос снова, пока не
-// ответит, как и о языке (loadLang); lost — сказать об этом на странице. null — ответила, что таких данных нет.
-const askData = (url, lost) => fetch(url).then(r => (r.ok ? r.json() : null))
-  .catch(() => { if (lost) lost(); return new Promise(done => setTimeout(() => done(askData(url, lost)), 2000)); });
+// ответит, как и о языке (loadLang); lost — сказать об этом на странице. null — ответила, что таких данных нет. 503 — файл данных
+// держит другая программа: спросить ещё раз, а на странице пока ничего не менять.
+const askData = (url, lost) => fetch(url).then(r => (r.ok ? r.json() : r.status === 503 ? Promise.reject(null) : null))
+  .catch(e => { if (lost && e) lost(); return new Promise(done => setTimeout(() => done(askData(url, lost)), 2000)); });
 function setLang(code) {
   try { localStorage.setItem(LANG_KEY, code); } catch (err) { /* без памяти браузера выбор живёт до перезагрузки */ }
   location.reload();
@@ -6121,8 +6124,9 @@ function itemArt(r, shown, owned) {
 
 function itemTile(r, label, o = {}) {
   const b = r.base || {}, mem = r.item;
-  // Вторая рука по плану свободна (core: free — почему, словами правил рук: «оружие двуручное»): плитка пустая, без
-  // предмета плана и его картинки, причина — строкой под названием места; что дальше по плану — в карточке.
+  // Место по плану свободно (core: free — почему): вторая рука — словами правил рук («оружие двуручное»), любое другое —
+  // потому что его закрывает уникальный предмет («место закрывает «Несущий дождь»»). Плитка пустая, без предмета плана и его
+  // картинки, причина — строкой под названием места; что дальше по плану — в карточке.
   const free = r.free && !b.have && !mem ? r.free : '';
   const shown = free ? null : b.have || b.next || b.later;
   // такая вещь уже надета в другом слоте — её пора переложить сюда (план с этого шага ждёт её здесь)
@@ -6160,7 +6164,7 @@ function itemTile(r, label, o = {}) {
   return `<button class="dt${o.cls || ''}${level ? ' lvl' : has ? ' has' : empty ? ' emp' : ''}${urg}${open ? ' open' : ''}${cp}"${o.area || ''} ` +
     `data-open="${esc(r.id)}" aria-expanded="${open}"><span class="dh">${art}<span class="dx"><span class="dk">${esc(label)}</span>` +
     `${note ? `<span class="cs">${esc(note)}</span>` : ''}${when}</span></span>` +
-    `<span class="dn">${esc(named || (empty ? (free ? T('свободна##рука') : T('пусто')) : ''))}</span>` +
+    `<span class="dn">${esc(named || (empty ? (!free ? T('пусто') : r.slot === 'offhand' ? T('свободна##рука') : T('свободно')) : ''))}</span>` +
     `<span class="dg">${mark}</span></button>`;
 }
 

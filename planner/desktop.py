@@ -52,6 +52,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import appsettings  # noqa: E402
 import appversion  # noqa: E402
+import datafile  # noqa: E402
 import faults  # noqa: E402
 import gamepaths  # noqa: E402
 import i18n  # noqa: E402
@@ -123,7 +124,7 @@ def seed_plans(data, src=None, template=None, lang='en'):
     if not added:
         path = Path(template) if template else BUNDLE / 'knowledge' / planlib.TEMPLATE
         try:
-            text = path.read_bytes().decode('utf-8-sig')
+            text = datafile.Patient()(path).decode('utf-8-sig')         # сразу после установки его может держать антивирус
             title = str.__str__(i18n.to(tr('Новый план'), lang))
             route_id = json.loads(text).get('id') or 'campaign'
             added.append(planlib.create(plans, title, text, planlib.empty_build(title, route_id),
@@ -667,9 +668,9 @@ def main(argv=None):
     def start_updates(app):
         """Обновление программы (update.py): проверка при запуске и раз в 6 часов (чаще, пока игра новее программы),
         «Обновить» на страницах. Только у собранной программы: из исходников обновлять нечего."""
-        made = (app.base_catalog or {}).get('version')
-        upd = update.Updater(version, data / 'update', data / 'settings.json', update.embedded_key(),
-                             quit=quit_for_update, urgent=lambda: appversion.newer(app.game_tag, made), free=guard.free)
+        upd = update.Updater(version, data / 'update', data / 'settings.json', update.embedded_key(), quit=quit_for_update,
+                             # версия каталога — какая сейчас: при запуске его файл могла держать другая программа
+                             urgent=lambda: appversion.newer(app.game_tag, (app.base_catalog or {}).get('version')), free=guard.free)
         upd.changed = app._bump
         upd.also.append(app.plancat_check)          # каталог одобренных планов — с тем же расписанием и настройкой
         app.updater = upd

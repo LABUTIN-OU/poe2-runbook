@@ -36,6 +36,9 @@ skills.json — {GrantedEffects.Id: запись}: все строки GrantedEf
                               («Проклятие не накладывается на врагов выше N уровня»), какие у умения есть в
                               GrantedEffectStatSetsPerLevel: {свойство: {уровень камня: N}}; 0 — предела нет. Число зависит
                               от уровня камня, поэтому в static.stats его нет
+  reserve_mult                своё поле (у repoe-fork его нет): во сколько раз больше удерживает умение с этим камнем поддержки, в
+                              процентах — GrantedEffectsPerLevel.ReservationMultiplier (140 — в 1,4 раза), наибольшее по уровням;
+                              100 — поля нет. Только у поддержки: у двух умений монстров в столбце 0
   static.reservations.spirit  GrantedEffectsPerLevel.Reservation (строки с GrantedEffect = это умение), когда оно одно на
                               всех уровнях и не 0
   per_level[N].reservations.spirit  то же по уровню Level = N, когда оно по уровням разное: только уровни, где не 0
@@ -59,8 +62,7 @@ skills.json — {GrantedEffects.Id: запись}: все строки GrantedEf
   * Статы float, статы главного набора, повторённые в дополнительных наборах, и статы, меняющиеся по уровням: gem_reserve
     берёт из static.stats целые числа и первое вхождение id; что ему нужно (first_X_minions_have_0_base_spirit_reservation,
     skill_desired_amount_override, skill_desired_initial_amount), в 0.5.5.10 и 1.0.0.2 — constant.
-  * Стоимость числом, перезарядка, время применения, описания, рекомендованные поддержки, is_lineage, GrantedEffectsPerLevel.
-    ReservationMultiplier (у камней поддержки: дух поддержанного умения ×1,3 у «Hulking Minions») — сборщик их не читает.
+  * Стоимость числом, перезарядка, время применения, описания, рекомендованные поддержки, is_lineage — сборщик их не читает.
 
 Сверено на 1.0.0.2 с выгрузкой repoe-fork 0.5.5.10 (общих камней 1186, умений 8317): gem_type — 1186 из 1186, color —
 1183, requirement_weights — 1182, резерв духа (static / per_level) — 8315 из 8317, наборы статов — 8299, их ярлыки —
@@ -99,7 +101,7 @@ TABLES = {
     'GrantedEffects': ('Id', 'IsSupport', 'AllowedActiveSkillTypes', 'ExcludedActiveSkillTypes', 'ActiveSkill', 'StatSet',
                        'AdditionalStatSets', 'CostTypes'),
     'CostTypes': ('Id',),
-    'GrantedEffectsPerLevel': ('GrantedEffect', 'Level', 'Reservation'),
+    'GrantedEffectsPerLevel': ('GrantedEffect', 'Level', 'Reservation', 'ReservationMultiplier'),
     'GrantedEffectStatSets': ('Id', 'Label', 'ImplicitStats', 'ConstantStats', 'ConstantStatsValues'),
     'GrantedEffectStatSetsPerLevel': ('StatSet', 'GemLevel', 'AdditionalStats', 'AdditionalStatsValues'),
     'GrantedEffectLabels': ('Id',),
@@ -248,11 +250,14 @@ def gems_from_tables(t):
             gems[base['Id']]['ascendancy_nodes'] = sorted(nodes[r['_index']])
 
     levels = collections.defaultdict(dict)                    # строка GrantedEffects -> {уровень: резерв}
+    times = collections.defaultdict(int)                      # строка GrantedEffects -> наибольший множитель удержания
     for r in t['GrantedEffectsPerLevel']:
         ge = r['GrantedEffect']
         ref('GrantedEffects', ge, 'GrantedEffectsPerLevel, строка %d, GrantedEffect' % r['_index'])
         if _int(r['Level']):
             levels[ge][r['Level']] = r['Reservation'] if _int(r['Reservation']) else 0
+        if _int(r['ReservationMultiplier']):
+            times[ge] = max(times[ge], r['ReservationMultiplier'])
     set_levels = collections.defaultdict(list)                # строка GrantedEffectStatSets -> строки по уровням
     for r in t['GrantedEffectStatSetsPerLevel']:
         if r['StatSet'] is not None:
@@ -298,6 +303,8 @@ def gems_from_tables(t):
             rec['support_gem'] = {
                 name: [x['Id'] for x in refs('ActiveSkillType', r[col] or [], where + ', ' + col)] or None
                 for name, col in (('allowed_types', 'AllowedActiveSkillTypes'), ('excluded_types', 'ExcludedActiveSkillTypes'))}
+            if times.get(r['_index'], 100) != 100:
+                rec['reserve_mult'] = times[r['_index']]
         per = levels.get(r['_index'], {})
         rec['per_level'], rec['static'] = {}, {}
         if per and len(set(per.values())) == 1:
@@ -381,6 +388,10 @@ def check_gems(gems, skills):
               if v is not None and not 0 < v <= 1000)
     if big:
         out.append('резерв духа не 1–1000 у %d записей — столбец Reservation прочитан не так' % big)
+    odd = [s['reserve_mult'] for s in skills.values() if 'reserve_mult' in s]
+    if any(not 0 < v <= 1000 for v in odd) or len(odd) * 10 > sum('support_gem' in s for s in skills.values()):
+        out.append('множитель удержания не 100 у %d поддержек (от %s до %s) — столбец ReservationMultiplier прочитан не так'
+                   % (len(odd), min(odd), max(odd)))
     sets = [ss for s in skills.values() for ss in s.get('stat_sets') or ()]
     if sum(1 for ss in sets if ss.get('label')) < 50:
         out.append('ярлыков наборов статов меньше 50')

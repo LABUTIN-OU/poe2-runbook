@@ -1,5 +1,5 @@
 {
- "about": "Ручной слой раздела «Боссы» (читает work/site/tools/bosses/calc.py, сам расчёт его не меняет). landmarks — записи справочника программы (knowledge/landmarks.json), с кем там дерутся: ids — монстры (событие карты мира названо монстром, с которым там бьются; источники — poe2wiki, страницы зон, раздел «Points of interest», и poe2db), drop — босса нет, merge — тот же босс второй раз (второе место его строки). monsters — по id монстра в игре: как куски умений собраны в удары (pieces — id умений), имя удара (name — ключ таблицы слов раздела), части (parts), число попаданий (hits), «за удар серии» (per), сумма кусков (sum — снаряд и его взрыв достают героя разом; только по замеру, RULES.md, правило 11), «≈ раз в N с» у луча (rate), удар у края (edge), что спасает (avoid), факт под именем (note — ключ таблицы слов), что слышно (hear — ключ таблицы слов); boss — условие чисел (cond), факт под именем босса (lead), «по ней» (her) и блок боёв подряд (stages). her — монстры, о которых по-русски говорят «она» («по ней на 45% слабее»): по имени клиента. words — по id монстра: слова имени в id его умений, которых нет в id самого монстра («BlackJaw…» у Чолотля): без них приём получает тот же стебель и то же имя, что у прочих боссов с этим приёмом. zones — зоны, для которых мало общего правила (RULES.md, «Кто в разделе»): section — раздел списка вместо акта зоны, levels — [от, до], когда уровень боя задаёт ключ испытания, а не зона, drop — босса зоны раздел не показывает, и почему. placed — боссы, которых ни одна зона таблицы игры не называет: ids — монстры (каждый — своя строка; forms — формы одного босса, строка одна), zones — где стоит, или content — контент карты (EndgameMapContent.Id; CorruptedNexus и Cleansed — строки клиента), section и levels — как у zones, why — откуда известно. left — монстры с полосой здоровья босса, которых раздел не берёт: why — почему, ids — поимённо, like — правило id; same — правило берёт только того, чьё английское имя на странице есть. Монстр с полосой босса, которого нет ни в строках, ни в left, и зона с боссом без строки и без drop — ошибка: calc.py их перечисляет, check.py и проверки не проходят. launched — запуски, которых слова id с их ударом не связывают (RULES.md, правило 11 и «Перезарядка»): hit — умение, которое ранит, by — чем босс его выпускает (снаряд, который сам не ранит, или приём, что ставит бьющего), why — почему по файлам, seen — на каких записях видно. Нет у запуска своего урона — он кусок карточки этого удара; есть — у него своя карточка, а удару без своей перезарядки отдаёт свою. gone — приёмы, которых в игре больше нет, хотя умения в таблицах остались: ids — монстры, pieces — куски приёма, launch — его запуск: действия этого умения нет в файле действий босса (сверяется каждый расчёт: вернула игра действие — удар снова на странице, и calc.py говорит об этом), why — почему по файлам, seen — на каких записях боёв приёма нет. Без записей боёв удар не снимается: не найденное в файлах действие ещё не доказательство (RULES.md, «Удары, которых в игре нет»). scene — помощники, которых ставит сама сцена боя, а не умение вида move_daemon (RULES.md, «Помощники, которых ставит сцена боя»): ids — боссы, who — помощник, hits — его удары (name — имя удара и ключ карточки, called — удар зовётся именем помощника в клиенте, pieces — умения помощника, launch — приёмы босса, которые его ставят: от них перезарядка и красная метка; cd — перезарядка, когда из этих приёмов её не взять: число — своего умения помощника, 0 — на странице её нет, потому что как часто помощник приходит, файлы не говорят), not — умения помощника, которых в этом бою нет: умение -> почему, why — чем доказано, что помощник из этого боя, seen — на каких записях боёв удар виден. partners — напарники босса: второй боец того же боя: игрок его видит, а своей полосы здоровья у него нет (RULES.md, «Напарники босса»): ids — боссы, who — напарник, key — начало ключей его карточек, name — слово раздела с его именем, когда в клиенте имени нет или оно то же, что у босса, short — слово с коротким именем (программа ставит его перед именем удара), hits — его удары (поля те же, что у ударов в monsters), not — его умения, которых в этом бою нет или которые уже на странице босса: умение -> почему, why — чем доказано, что он из этого боя, seen — на каких записях боёв удары видны. measured — урон в секунду, которого в файлах игры нет ни у одного умения босса, а записи боёв его показали (RULES.md, «Урон, измеренный по записям боёв»): ids — боссы, res — сопротивления героев на записях, hits — key и name карточки, avoid — что спасает (ground — уйти из зоны, beam — выйти из луча), taken — сколько здоровья в секунду теряли эти герои: {уровень боя: {тип урона: число}}, seen — на каких записях и в какие секунды; why — чем доказано, что в файлах числа нет, и чьим словом оно на странице. Уровень боя стал другим — карточки нет, calc.py пишет «NOT MEASURED», а check.py не проходит.",
+ "about": "Ручной слой раздела «Боссы» (читает work/site/tools/bosses/calc.py, сам расчёт его не меняет). landmarks — записи справочника программы (knowledge/landmarks.json), с кем там дерутся: ids — монстры (событие карты мира названо монстром, с которым там бьются; источники — poe2wiki, страницы зон, раздел «Points of interest», и poe2db), drop — босса нет, merge — тот же босс второй раз (второе место его строки). monsters — по id монстра в игре: как куски умений собраны в удары (pieces — id умений), имя удара (name — ключ таблицы слов раздела), части (parts), число попаданий (hits), «за удар серии» (per), сумма кусков (sum — снаряд и его взрыв достают героя разом; только по замеру, RULES.md, правило 11), «≈ раз в N с» у луча (rate), удар у края (edge), что спасает (avoid), факт под именем (note — ключ таблицы слов), что слышно (hear — ключ таблицы слов); boss — условие чисел (cond), факт под именем босса (lead), «по ней» (her) и блок боёв подряд (stages). her — монстры, о которых по-русски говорят «она» («по ней на 45% слабее»): по имени клиента. words — по id монстра: слова имени в id его умений, которых нет в id самого монстра («BlackJaw…» у Чолотля): без них приём получает тот же стебель и то же имя, что у прочих боссов с этим приёмом. zones — зоны, для которых мало общего правила (RULES.md, «Кто в разделе»): section — раздел списка вместо акта зоны, levels — [от, до], когда уровень боя задаёт ключ испытания, а не зона, drop — босса зоны раздел не показывает, и почему. placed — боссы, которых ни одна зона таблицы игры не называет: ids — монстры (каждый — своя строка; forms — формы одного босса, строка одна), zones — где стоит, или content — контент карты (EndgameMapContent.Id; CorruptedNexus и Cleansed — строки клиента), section и levels — как у zones, rarity — игра ставит его на арену не уникальным монстром, а редким (rare): сопротивления и здоровье — редкого, biomes — биомы карты, которую ставит на атлас задание (в таблице мест игры её нет), why — откуда известно. left — монстры с полосой здоровья босса, которых раздел не берёт: why — почему, ids — поимённо, like — правило id; same — правило берёт только того, чьё английское имя на странице есть. Монстр с полосой босса, которого нет ни в строках, ни в left, и зона с боссом без строки и без drop — ошибка: calc.py их перечисляет, check.py и проверки не проходят. launched — запуски, которых слова id с их ударом не связывают (RULES.md, правило 11 и «Перезарядка»): hit — умение, которое ранит, by — чем босс его выпускает (снаряд, который сам не ранит, или приём, что ставит бьющего), why — почему по файлам, seen — на каких записях видно. Нет у запуска своего урона — он кусок карточки этого удара; есть — у него своя карточка, а удару без своей перезарядки отдаёт свою. gone — приёмы, которых в игре больше нет, хотя умения в таблицах остались: ids — монстры, pieces — куски приёма, launch — его запуск: действия этого умения нет в файле действий босса (сверяется каждый расчёт: вернула игра действие — удар снова на странице, и calc.py говорит об этом), why — почему по файлам, seen — на каких записях боёв приёма нет. Без записей боёв удар не снимается: не найденное в файлах действие ещё не доказательство (RULES.md, «Удары, которых в игре нет»). scene — помощники, которых ставит сама сцена боя, а не умение вида move_daemon (RULES.md, «Помощники, которых ставит сцена боя»): ids — боссы, who — помощник, hits — его удары (name — имя удара и ключ карточки, called — удар зовётся именем помощника в клиенте, pieces — умения помощника, launch — приёмы босса, которые его ставят: от них перезарядка и красная метка; cd — перезарядка, когда из этих приёмов её не взять: число — своего умения помощника, 0 — на странице её нет, потому что как часто помощник приходит, файлы не говорят; both — тем же умением бьёт и сам босс, своей силой: у него своя карточка), not — умения помощника, которых в этом бою нет: умение -> почему, why — чем доказано, что помощник из этого боя, seen — на каких записях боёв удар виден. partners — напарники босса: второй боец того же боя: игрок его видит, а своей полосы здоровья у него нет (RULES.md, «Напарники босса»): ids — боссы, who — напарник, key — начало ключей его карточек, name — слово раздела с его именем, когда в клиенте имени нет или оно то же, что у босса, short — слово с коротким именем (программа ставит его перед именем удара), hits — его удары (поля те же, что у ударов в monsters), not — его умения, которых в этом бою нет или которые уже на странице босса: умение -> почему, why — чем доказано, что он из этого боя, seen — на каких записях боёв удары видны. hands — умения из списка самого босса, которыми на деле бьёт его помощник — дух, шар, рука: карточка прежняя, а число — силой помощника (RULES.md, правило 9): ids — боссы, who — помощник, pieces — умения (есть и у босса, и у помощника), why — чем доказано, что бьёт он, seen — замер на записи боя. Без замера сюда не ставить: число босса остаётся. harmless — умения с множителем атаки, которые урона не наносят (RULES.md, «Приёмы без урона»): ids, pieces, why — почему по файлам, seen — на какой записи герой стоит под приёмом и ничего не теряет. measured — урон в секунду, которого в файлах игры нет ни у одного умения босса, а записи боёв его показали (RULES.md, «Урон, измеренный по записям боёв»): ids — боссы, res — сопротивления героев на записях (их там не видно — null), hits — key и name карточки, avoid — что спасает (ground — уйти из зоны, beam — выйти из луча), taken — сколько здоровья в секунду теряли эти герои: {уровень боя: {тип урона: число}}, а без res — сам урон до сопротивлений: физический — числом, стихия — границами [от, до], seen — на каких записях и в какие секунды; why — чем доказано, что в файлах числа нет, и чьим словом оно на странице. Уровень боя стал другим — карточки нет, calc.py пишет «NOT MEASURED», а check.py не проходит.",
  "landmarks": {
   "boss-dryadic-ritual": {
    "event": true,
@@ -369,6 +369,18 @@
   },
   "Metadata/Monsters/WifeMonster/WifeMonsterMap_": {
    "same_as": "Metadata/Monsters/WifeMonster/WifeMonster"
+  },
+  "Metadata/Monsters/RitualWendigo/RitualWendigoBoss": {
+   "attacks": [
+    {
+     "key": "shadow-arm-vacuum-knockdown",
+     "name": "ShadowArmVacuumKnockdown",
+     "pieces": [
+      "GARitualWendigoBossShadowArmVacuumKnockdown"
+     ],
+     "hits": 2
+    }
+   ]
   }
  },
  "her": [
@@ -500,6 +512,20 @@
   ],
   "Metadata/Monsters/LeagueExpeditionNew/Olroth/Olroth": [
    "Olroth"
+  ],
+  "Metadata/Monsters/Conquerors/Ezomyte/CourtGuardKnightConquerorsRareMission": [
+   "Execratus",
+   "Executioner"
+  ],
+  "Metadata/Monsters/Conquerors/Ezomyte/CourtGuardKnightConquerorsRareMissionEndGame": [
+   "Execratus",
+   "Executioner"
+  ],
+  "Metadata/Monsters/LieutenantArcher/LieutenantArcher_Rare_Conquerors": [
+   "Gemling"
+  ],
+  "Metadata/Monsters/LieutenantArcher/LieutenantArcher_Rare_ConquerorsEndGame": [
+   "Gemling"
   ]
  },
  "zones": {
@@ -787,6 +813,120 @@
     "Metadata/Monsters/FallenGodMiniboss/FallenGodMinibossSanctified"
    ],
    "why": "очищенные карты"
+  },
+  {
+   "zones": [
+    "Conquerors_Karui_Offence"
+   ],
+   "ids": [
+    "Metadata/Monsters/Conquerors/Bosses/UtulaTribeConquerorsBoss"
+   ],
+   "rarity": "rare",
+   "why": "арена боя за воротами, без него зона не кончается: задание «The Way of War», цель «Defeat Kaho, the Fallen Chieftain». У монстра нет пометки BossHealthBar, и таблица зон его не называет, поэтому сам раздел его не видел. Место боя — арена босса: в комнате Act4_Karui/Rooms/Unique/arena_01.arm он поставлен редким монстром, рядом — преграда арены, метка на миникарте и контрольная точка босса. Бои 1.0: YouTube f9UkeE8RQtg 5:08–5:23, 38xHmVwfMug 0:16–0:57, wd6AmbEde3U 33:14–33:26"
+  },
+  {
+   "zones": [
+    "Conquerors_Karui_Offence_Endgame"
+   ],
+   "ids": [
+    "Metadata/Monsters/Conquerors/Bosses/UtulaTribeConquerorsBossEndGame"
+   ],
+   "rarity": "rare",
+   "why": "та же арена на карте; монстр — вариант для карт: тело, умения и множитель урона те же, что в сюжете. Записи боя на карте нет"
+  },
+  {
+   "zones": [
+    "Conquerors_Village_Offense"
+   ],
+   "ids": [
+    "Metadata/Monsters/Conquerors/AwfulGuyConquerorsRare"
+   ],
+   "rarity": "rare",
+   "why": "командир врага, без него зона не кончается: задание «A Call to Arms», цель «Defeat Bortol, Raider Captain». Как у Кахо, пометки BossHealthBar у монстра нет, и таблица зон его не называет, а место боя — арена босса: в комнате Act1_Village/Rooms/Unique/boss_01.arm он поставлен редким монстром, рядом — преграда арены, метка на миникарте и контрольная точка босса. Бои 1.0: YouTube eyXSRt7HhpA 4:08–5:08, I9m42iEJdAM 12:40–13:12"
+  },
+  {
+   "zones": [
+    "Conquerors_Village_Offense_Endgame"
+   ],
+   "ids": [
+    "Metadata/Monsters/Conquerors/AwfulGuyConquerorsRareEndGame"
+   ],
+   "rarity": "rare",
+   "why": "та же арена на карте (комната Act1_Village/Rooms/Unique/boss_endgame_01.arm); монстр — вариант для карт: тело, умения и множитель урона те же, что у Бортола. Записи боя на карте нет"
+  },
+  {
+   "zones": [
+    "Conquerors_Village_Offense_Endgame_Story"
+   ],
+   "ids": [
+    "Metadata/Monsters/Conquerors/AwfulGuyConquerorsRareStory"
+   ],
+   "rarity": "rare",
+   "section": "maps",
+   "biomes": [
+    "Forest"
+   ],
+   "why": "командир обязательной миссии конца игры: задание «The Sovereign of Silas», цель «Defeat the Enemy Commander», арена — комната Act1_Village/Rooms/Unique/boss_endgame_story.arm. Тело, умения и множитель те же, что у Бортола. На атлас её ставит задание, и в таблице мест её нет; вход — путевой камень, и уровень даёт он: бой 1.0 — YouTube bfgKEgxyUDk, 0:10 окно карты на атласе («Biome: Forest»), 0:14–0:24 камень вложен, 1:50 зона 68-го уровня, 6:33–6:48 бой"
+  },
+  {
+   "zones": [
+    "Conquerors_ForestCamp"
+   ],
+   "ids": [
+    "Metadata/Monsters/Conquerors/Ezomyte/CourtGuardKnightConquerorsRareMission"
+   ],
+   "rarity": "rare",
+   "why": "командир врага, без него зона не кончается: задание «A Call to Arms», цель «Defeat Tormund, Vanguard Officer». Как у Кахо, пометки BossHealthBar у монстра нет, и таблица зон его не называет, а место боя — арена босса: в комнате Act1_ForestCamp/Rooms/Unique/fortress_01.arm он поставлен редким монстром, рядом — метка арены на миникарте; в схеме зоны это узел arena. Бои 1.0: YouTube EqYN84nKUbU 4:36–9:33, 4mjQaMo_9QE"
+  },
+  {
+   "zones": [
+    "Conquerors_ForestCamp_Endgame"
+   ],
+   "ids": [
+    "Metadata/Monsters/Conquerors/Ezomyte/CourtGuardKnightConquerorsRareMissionEndGame"
+   ],
+   "rarity": "rare",
+   "why": "та же арена на карте (комната Act1_ForestCamp/Rooms/Unique/fortress_02.arm); монстр — вариант для карт: тело, умения и множитель урона те же, что у Тормунда. Записи боя на карте нет"
+  },
+  {
+   "zones": [
+    "Conquerors_Caravan"
+   ],
+   "ids": [
+    "Metadata/Monsters/Conquerors/Maraketh/FarudinExecutionerConquerorsRareMission"
+   ],
+   "rarity": "rare",
+   "why": "командир врага, без него зона не кончается: задание «A Call to Arms», цель «Defeat Drakkan, Faridun Dekhari». Как у Кахо, пометки BossHealthBar у монстра нет, и таблица зон его не называет, а место боя — арена босса: в комнате Act2_FaridunCaravan/Rooms/Unique/boss.arm он поставлен редким монстром, рядом — контрольная точка босса. Бои 1.0: YouTube mz2RjIy6taI 2:19–2:41, uaKy-ZlMGDY 8:59–9:06"
+  },
+  {
+   "zones": [
+    "Conquerors_Caravan_Endgame"
+   ],
+   "ids": [
+    "Metadata/Monsters/Conquerors/Maraketh/FarudinExecutionerConquerorsRareMissionENDGAME"
+   ],
+   "rarity": "rare",
+   "why": "та же арена на карте (комната Act2_FaridunCaravan/Rooms/Unique/boss_endgame.arm); монстр — вариант для карт: тело, умения и множитель урона те же, что у Драккана в сюжете. Записи боя на карте нет"
+  },
+  {
+   "zones": [
+    "Conquerors_EstateSiege"
+   ],
+   "ids": [
+    "Metadata/Monsters/LieutenantArcher/LieutenantArcher_Rare_Conquerors"
+   ],
+   "rarity": "rare",
+   "why": "командир врага, без него зона не кончается: задание «Eternal Servants», цель «Defeat Tirox, Gemling Commander». Как у Кахо, пометки BossHealthBar у монстра нет, и таблица зон его не называет, а место боя — арена босса: в комнате Act5_Estates/Rooms/Unique/arena_01.arm он поставлен редким монстром, рядом — преграда арены и контрольная точка босса. Бой 1.0: YouTube _H3K79lsTG4 9:56–10:14"
+  },
+  {
+   "zones": [
+    "Conquerors_EstateSiege_Endgame"
+   ],
+   "ids": [
+    "Metadata/Monsters/LieutenantArcher/LieutenantArcher_Rare_ConquerorsEndGame"
+   ],
+   "rarity": "rare",
+   "why": "та же арена на карте (комната Act5_Estates/Rooms/Unique/arena_endgame_01.arm); монстр — вариант для карт: тело, умения и множитель урона те же, что у Тайрокса. Записи боя на карте нет"
   }
  ],
  "left": [
@@ -1537,6 +1677,240 @@
    },
    "why": "духов зовёт приём босса BitterGuySummonSwarm (alternate_minion, SummonedSpecificMonsters): жену, а её файл (bitterguysurgewife.ot, Preload) ведёт с собой обоих детей. Своего поведения у духов нет: волной проходят сквозь героя и исчезают. У Коннала (Connal) на картах те же умения и те же файлы, записей боёв с ним нет",
    "seen": "Лакланн (Lachlann), записи версии 1.0, декабрь 2026, просмотрены 25.12.2026 от начала боя до конца: духи идут волной 0:39–0:45 (YouTube: GirUZEpurmQ); сняли 19, 9, 9, 5 и 5 на 0:34–0:37, 32, 10 и 4 на 1:10–1:16 (VwVyMtIm7x4)"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/Pirates/CaptainRothBoss",
+    "Metadata/Monsters/Pirates/CaptainRothBossMAP",
+    "Metadata/Monsters/Pirates/CaptainRothBossCASTAWAY_"
+   ],
+   "who": "Metadata/Monsters/Pirates/CaptainRothBossCannon",
+   "hits": [
+    {
+     "name": "GhostCannonBarrage",
+     "both": true,
+     "pieces": [
+      "GACaptainRothGhostCannonImpact",
+      "GACaptainRothGhostCannonImpactWall",
+      "GACaptainRothGhostCannonImpactFloor"
+     ],
+     "launch": [
+      "GTCaptainHartlinGhostCannonBarrage"
+     ]
+    }
+   ],
+   "why": "приём босса GTCaptainHartlinGhostCannonBarrage пускает SSMCaptainHartlinGhostCannonBarrage, а оно ставит призрачные пушки: ядра у залпа те же, что у одиночного выстрела самого босса, а стреляют пушки — своей силой, она в 3,5 раза меньше. У Малгора (Malgor) и Торрека (Torrek) на картах те же умения и те же файлы",
+   "seen": "Капитан Хартлин (Captain Hartlin), записи версии 1.0, декабрь 2026, просмотрены 26.12.2026: залп — сняло по 81 за ядро на 0:49 (YouTube: ykhfvQI4sBI) и по 94–125 на 0:43 (QfAm9Q2EAUk); силой босса даже при сопротивлении огню 75% вышло бы 340 и больше. Одиночный выстрел босса в тех же боях — 417 на 0:17 и 323 на 0:06. Записей боёв с Малгором и Торреком нет"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/RitualWendigo/RitualWendigoBoss"
+   ],
+   "who": "Metadata/Monsters/RitualWendigo/RitualWendigoDarknessArm",
+   "hits": [
+    {
+     "name": "ShadowArmIntroSlam",
+     "pieces": [
+      "GARitualWendigoBossShadowArmIntroSlam"
+     ],
+     "cd": 0
+    }
+   ],
+   "not": {
+    "MAASRitualWendigoBossShadowArm": "удар руки на 200%: в бою, просмотренном целиком с осветлением (kmByK0SetWs 0:24–5:35), и в другом до 2:42 (crU4U5-69gU) руки только начинают бой и опрокидывают после «Затягивания»",
+    "GARitualWendigoBossShadowArmOuterRingSlam": "удар руки на 280%: в тех же боях его нет"
+   },
+   "why": "рука тьмы сбивает героя с ног до появления босса; умение только у неё, у самого босса его нет. Чудовище «призванного» вида (MonsterTypes.IsSummoned): его атака считается от MinionDamage (RULES.md, правило 9)",
+   "seen": "Бодах (Bodach), записи версии 1.0, декабрь 2026, просмотрены 26.12.2026, начало боя: сняло 92 на 0:17 (YouTube: crU4U5-69gU), 10 на 0:36 (0yGy5RdtpZE — броня 26 274, снимает 90%), 9 на 0:25 (kmByK0SetWs), 18 на 0:07 (RI8uoQrKld4)"
+  }
+ ],
+ "hands": [
+  {
+   "ids": [
+    "Metadata/Monsters/Balbala/Balbala"
+   ],
+   "who": "Metadata/Monsters/Balbala/BalbalaClone_",
+   "pieces": [
+    "BalbalaCloneMelee",
+    "BalbalaCloneKnifeThrow"
+   ],
+   "why": "бьёт не сама Балбала, а её дух — «Дух Балбалы (Spirit of Balbala)», множитель 70 против 250",
+   "seen": "Балбала Изменница (Balbala, the Traitor), запись версии 1.0, декабрь 2026 (YouTube: 9nf9DYTEgb8 3:26): дух вплотную к герою снял 12 и 10; удары самой Балбалы в том же бою — 42–62 при записанных 71–106, значит, её силой дух снял бы не меньше 20"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/Balbala/BalbalaMAP"
+   ],
+   "who": "Metadata/Monsters/Balbala/BalbalaCloneMAP",
+   "pieces": [
+    "BalbalaCloneMelee",
+    "BalbalaCloneKnifeThrow"
+   ],
+   "why": "тот же бой на карте: «Дух Пирасхи (Spirit of Pirasha)» — те же умения и множитель, что у духа Балбалы",
+   "seen": "замер — у Балбалы (Balbala), запись версии 1.0, декабрь 2026 (YouTube: 9nf9DYTEgb8 3:26); записи боя с Пирасхой (Pirasha) нет"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/VaalBossStatue/VaalStatueBoss",
+    "Metadata/Monsters/VaalBossStatue/VaalStatueBossMAP2",
+    "Metadata/Monsters/VaalBossStatue/VaalStatueBossMAP",
+    "Metadata/Monsters/LeagueIncursionNew/AlchemyLab/StatueBossIncursion_"
+   ],
+   "who": "Metadata/Monsters/InvisibleFire/MDVaalBossStatueBallLightning",
+   "pieces": [
+    "TBVaalStatueBossBallLasers"
+   ],
+   "why": "луч держат два шара, которые босс ставит в «Связке лучей» (beam_balls на движении combo_laser_01): шар — отдельный монстр, множитель 67 против 208",
+   "seen": "Зикоатль (Zicoatl), записи версии 1.0, декабрь 2026, просмотрены 26.12.2026: луч снял 31 и 32 на 6:17 (YouTube: 53hZBSTpM9s), 67, 99, 62 и 68 на 0:12 (VsqHuM91Bts), 8 на 1:52 (17KBiq01PUk); «Лучи от стен к шару» по тем же героям — 235, 273 и 189. Силой босса по герою без сопротивления вышло бы 63–189 за попадание, на третьей записи даже при 75% — не меньше 16. У Тецкатля (Tetzcatl) и Менмека (Menmek) те же умения и шары"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/RitualWendigo/RitualWendigoBoss"
+   ],
+   "who": "Metadata/Monsters/RitualWendigo/RitualWendigoDarknessArm",
+   "pieces": [
+    "GARitualWendigoBossShadowArmVacuumKnockdown"
+   ],
+   "why": "в конце «Затягивания» героя бьют две руки тьмы, встающие по бокам; сам босс этого удара не наносит. Рука — «призванного» вида: её атака считается от MinionDamage (RULES.md, правило 9)",
+   "seen": "Бодах (Bodach), записи версии 1.0, декабрь 2026, просмотрены 26.12.2026: 3 088 одним кадром на 1:26 — две руки по героине без брони (YouTube: crU4U5-69gU); 868 на 1:28 по герою с большой бронёй (kmByK0SetWs). Расчёт — 1 178–1 767 за руку"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/TwilightOrder/TwilightOrderHarbourGuard/HarbourGuardBoss",
+    "Metadata/Monsters/TwilightOrder/TwilightOrderHarbourGuard/HarbourGuardBossMAP_"
+   ],
+   "who": "Metadata/Monsters/TwilightOrder/TwilightOrderHarbourGuard/HarbourGuardBossChargeClone",
+   "pieces": [
+    "GAHarborBossChargeStomp"
+   ],
+   "why": "в рывке топают двойники босса, идущие рядом, а сам он бьёт в конце (GAHarborBossChargeBash). Двойник — «призванного» вида: его атака считается от MinionDamage (RULES.md, правило 9)",
+   "seen": "Одиг (Odyg), запись версии 1.0, декабрь 2026 (YouTube: GcYmV0eB8jQ): топот двойников снял 191 и 174 на 0:47, 221, 191 и 206 на 1:28; броня героини по другим ударам того же боя — около 665, до неё выходит 225–274 при расчёте 197–295. У Рейнора (Raynor) на картах те же умения и файлы"
+  }
+ ],
+ "harmless": [
+  {
+   "ids": [
+    "Metadata/Monsters/GreatWhiteOne/GreatWhiteOne",
+    "Metadata/Monsters/GreatWhiteOne/GreatWhiteOneMAP_"
+   ],
+   "pieces": [
+    "EAASharkBossBurrowedFinSinkTelegraph",
+    "EAASharkBossBurrowedFinRaise"
+   ],
+   "why": "плавник уходит под песок и всплывает: в анимациях обоих действий (submerged_start_01, submerged_end_01) только движение, события удара, как у прочих приёмов, нет; у невидимки, что ведёт плавник, умений нет вовсе. Множитель 100% в таблице — у любого «пустого действия»",
+   "seen": "Великая белая туша (Great White One), запись версии 1.0, декабрь 2026, бой целиком (YouTube: gnT4qAWHNHM): плавник проходит вплотную к герою или сквозь него на 0:08, 0:11 и 0:41 — ни здоровье, ни щит не тронуты. У Песчаного охотника (Sandstrider) на картах те же файлы"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatzi",
+    "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatziMAP",
+    "Metadata/Monsters/VaalMonsters/ViperNapuatzi/ViperNapuatziAzmeriMap_",
+    "Metadata/Monsters/Conquerors/Bosses/ViperNapuatziConquerorsBoss",
+    "Metadata/Monsters/Conquerors/Bosses/ViperNapuatziConquerorsBossEndGame"
+   ],
+   "pieces": [
+    "EAAViperNapuatziCycloneEndNoTurn",
+    "EAAViperNapuatziCycloneEndTurn"
+   ],
+   "why": "конец вихря: босс поднимается с колена (spear_cyclone_end_01 и 02, 1,43 с), событий удара нет. Сам вихрь бьёт другим умением, MAASViperNapuatziCombo2 (spear_cyclone_start_01), — оно в «Серии ударов»",
+   "seen": "Гадюка Напуаци (Viper Napuatzi), запись версии 1.0, декабрь 2026, бой целиком (YouTube: HjO0iadN6Wg): герой вплотную на 0:11–0:12 и 1:07–1:08 — здоровье убывает только от яда, ровно; вихрь перед этим снимал 48–199. Литара (Lythara), Васия (Vasya) и Морвина (Morwyn): на прочих страницах умение и движение те же"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/Balbala/Balbala",
+    "Metadata/Monsters/Balbala/BalbalaMAP"
+   ],
+   "pieces": [
+    "EAABalbalaCombo"
+   ],
+   "why": "низкий выпад вперёд (dash_multi_stab_01, 0,63 с), событий удара нет: бьёт начатая им «Серия уколов» (EAABalbalaMultiStab, dash_multi_stab_02)",
+   "seen": "Балбала Изменница (Balbala), две записи версии 1.0, декабрь 2026 (YouTube: 9nf9DYTEgb8, Cd2S4eU_O-s): босс влетает в героя на 3:04–3:05 первой и 3:10–3:11 второй и стоит вплотную — не снято ничего, урон начинается с первым уколом. Пирасха (Pirasha) на картах: умение и движение те же"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/AtlasBosses/DemonClawBoss/DemonClawBoss"
+   ],
+   "pieces": [
+    "EAADemonClawBossDodgeBackwards",
+    "EAADemonClawBossDodgeLeft",
+    "EAADemonClawBossDodgeRight",
+    "EAADemonClawBossDodgeForwards"
+   ],
+   "why": "уворот: тело пропадает и появляется в стороне (dash_*_01, 0,73 с), событий удара нет",
+   "seen": "Арбитр пепла (The Arbiter of Ash), запись версии 1.0, декабрь 2026 (YouTube: zuM8z6jKDKk): три уворота подряд у самых ног героя, вправо, влево и вправо, на 0:55–0:57 — 1 704 здоровья и 4 913 щита не тронуты. Вперёд и назад — то же движение в другую сторону"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/AtlasBosses/ArbiterOfDivinityBoss/ArbiterofDivinity_"
+   ],
+   "pieces": [
+    "EAAAoDP1_DodgeLeft",
+    "EAAAoDP1_DodgeRight",
+    "EAAAoDP2_DodgeLeft",
+    "EAAAoDP2_DodgeRight"
+   ],
+   "why": "уворот вбок с золотым следом (dodge_left_01 и dodge_right_01, 0,63 с), событий удара нет",
+   "seen": "Божественный арбитр (The Arbiter of Divinity), запись версии 1.0, декабрь 2026 (YouTube: zdbTIwaAkGw): босс огибает героя вплотную на 2:03 и 2:04 — щита у героя нет, здоровье ровно растёт, 2 032 → 2 050 и 2 074 → 2 078; другие удары боя по нему проходят"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/TwilightCountessOrder/CountessDreamBoss",
+    "Metadata/Monsters/Conquerors/Ezomyte/CountessDreamBossConquerors"
+   ],
+   "pieces": [
+    "EAACountessDreamBossPortalDashLeft",
+    "EAACountessDreamBossPortalDashRight",
+    "EAACountessDreamBossPortalDashFwd"
+   ],
+   "why": "проход через портал (teleport_dash_*_01, 0,80 с), событий удара нет",
+   "seen": "Ориана (Oriana), запись версии 1.0, декабрь 2026 (YouTube: L1YJYeY1bDs): босс выходит из портала прямо на героя на 0:49–0:50 и рядом с ним на 0:56 — 1 434 здоровья и 26 щита не тронуты; другие удары боя по нему проходят. Эльдра (Eldra): умение и движение те же"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/TwilightCountessOrder/CountessDreamBoss",
+    "Metadata/Monsters/Conquerors/Ezomyte/CountessDreamBossConquerors"
+   ],
+   "pieces": [
+    "EAACountessDreamBossSwordSpinnerSummon"
+   ],
+   "why": "призыв (spinning_sword_summon_01, 4,20 с): событий удара нет, ранят призванные «Вращающиеся мечи» — своим умением, GACountessDreamBossSwordSpinnerDamage",
+   "seen": "Ориана (Oriana), запись версии 1.0, декабрь 2026 (YouTube: L1YJYeY1bDs): герой рядом на 0:44–0:48 — 1 434 здоровья и 26 щита не тронуты. Эльдра (Eldra): умение и движение те же"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/RitualWendigo/RitualWendigoBoss"
+   ],
+   "pieces": [
+    "EAARitualWendigoP2_BossTaunt"
+   ],
+   "why": "босс замирает и набирает силу (phase2_regainPower, 5,47 с): событий удара нет, только начало и конец набора",
+   "seen": "Бодах (The Bodach), запись версии 1.0, декабрь 2026 (YouTube: kmByK0SetWs): герой стоит у груди босса на 5:05–5:10 — 3 100 здоровья и 58 щита не тронуты; другие удары боя по нему проходят"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/ChimeraWetlandsBoss/ChimeraWetlandsBoss",
+    "Metadata/Monsters/ChimeraWetlandsBoss/ChimeraWetlandsBossSTANDALONE",
+    "Metadata/Monsters/Ultimatum/ChimeraUltimatumBoss__",
+    "Metadata/Monsters/Ultimatum/ChimeraUltimatumBossMap"
+   ],
+   "pieces": [
+    "EAAChimeraBossForwardDash180"
+   ],
+   "why": "перелёт вперёд с разворотом (ground_dodge_fwd_180_01): событий удара нет, босс проходит сквозь героя",
+   "seen": "Шйклусиан (Xyclucian), три записи версии 1.0, декабрь 2026 (YouTube: kIFNQidQkoE, 4IGDRzQzpPg, Mvcyp1pV018): шесть перелётов над героем и вплотную к нему (3:51, 4:10, 4:39; 2:59; 0:23, 1:55) — ни здоровье, ни щит не тронуты; другие удары тех же боёв проходят. Шилозома (Xilozoma), Ушмаль (Uxmal) и Грессор-Кул (Gressor-Kul): на прочих страницах умение и движение те же"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/ChimeraWetlandsBoss/ChimeraWetlandsBoss",
+    "Metadata/Monsters/ChimeraWetlandsBoss/ChimeraWetlandsBossSTANDALONE",
+    "Metadata/Monsters/Ultimatum/ChimeraUltimatumBoss__",
+    "Metadata/Monsters/Ultimatum/ChimeraUltimatumBossMap"
+   ],
+   "pieces": [
+    "EAAChimeraBossDodgeBackwards"
+   ],
+   "why": "прыжок назад, лицом к герою (ground_dodge_bwd_01, 1,20 с): событий удара нет",
+   "seen": "Шйклусиан (Xyclucian), запись версии 1.0, декабрь 2026 (YouTube: Mvcyp1pV018): герой у головы босса на 2:00 — 776 здоровья и 129 щита не тронуты; другие удары боя по нему проходят. Шилозома (Xilozoma), Ушмаль (Uxmal) и Грессор-Кул (Gressor-Kul): на прочих страницах умение и движение те же"
   }
  ],
  "partners": [
@@ -1718,6 +2092,60 @@
     }
    ],
    "why": "Арбитр пепла (The Arbiter of Ash), игра 1.0. Урона нет ни у одного из 49 умений босса; предметы стены и луча на арене — demonclawbossflamewall.ot и demonclawbossdegenplane.ot, статов в них нет: урон даёт сервер. Герои — конца игры, сопротивление огню 75%, как у героя страницы. Показывать измеренное — слово автора 26.12.2026: «С числом»"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/TwilightOrderHighPriest/TwilightOrderHighPriestBoss"
+   ],
+   "res": null,
+   "hits": [
+    {
+     "key": "red-ring",
+     "name": "RedRing",
+     "avoid": "ground",
+     "taken": {
+      "59": {
+       "lightning": [
+        350,
+        400
+       ]
+      }
+     },
+     "seen": "1:04,9–1:05,8 (YouTube: 2uj14nxyXio): по 3,28 каждую 1/30 с; 17:56,0–17:58,3 (1FGQgcXogNs): по 5,24; 0:54,0–0:54,9 и 0:57,6–0:58,4 (re0X1WwnxHA): по 14,39 вместе с восстановлением. Шаги у каждого героя ровные. Сверху — 397: сопротивление первого не больше 75%; снизу — 350: у третьего оно не ниже −23% (полоса истерики Эсси сняла с него 236 из 191–574)"
+    }
+   ],
+   "why": "Нерон, понтифик Утопии (Nero), игра 1.0. Вид урона файлы называют — молния (BuffDefinitions, twilight_order_high_priest_righteous_demon_lightning), а величины нет ни у одного умения босса и ни у предметов арены: её даёт сервер. Сопротивления героев на записях не видны, поэтому урон — границами. Показывать измеренное — слово автора 26.12.2026: «Показывать»"
+  },
+  {
+   "ids": [
+    "Metadata/Monsters/DwarvenPipeCaster/DwarvenPipeBoss"
+   ],
+   "res": null,
+   "hits": [
+    {
+     "key": "thick-smoke",
+     "name": "ThickSmoke",
+     "avoid": "ground",
+     "taken": {
+      "59": {
+       "physical": 675
+      }
+     },
+     "seen": "0:18,5–0:18,7 и 0:40,7–0:41,6 (YouTube: e2FkIisUEBg); 1:13,4–1:14,2 и 1:15,4–1:15,6 (1Pxa95ZlBbg); 0:55,5–0:56,0 (PPl7wWlVzRU): густые лиловые клубы у трубки, у всех трёх героев по 22,5 каждую 1/30 с"
+    },
+    {
+     "key": "floor-smoke",
+     "name": "FloorSmoke",
+     "avoid": "ground",
+     "taken": {
+      "59": {
+       "physical": 165
+      }
+     },
+     "seen": "0:29,5–0:29,8, 0:30,6–0:30,9 и 0:38,5–0:39,0 (1Pxa95ZlBbg): тонкое сизое облако на полу после выдоха, по 5,5 каждую 1/30 с. Один герой — тот же, с которого густой дым снял столько же, сколько с двух других"
+    }
+   ],
+   "why": "Армандо, хозяин балагана (Armando), игра 1.0. Вид урона файлы называют — физический (BuffDefinitions, dwarven_smoke), а величины нет ни у одного умения босса и ни у предметов арены: её даёт сервер. Физический урон сопротивления не режут, броня урона в секунду не снижает. Показывать измеренное — слово автора 26.12.2026: «Показывать»"
   }
  ]
 }

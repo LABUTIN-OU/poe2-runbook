@@ -22,6 +22,9 @@ planner/static/tree.json, страница читает его один раз.
                                        treevalues.json под их id, как у узлов дерева
     anoint: {emotions: [id эмоции], nodes: {id: [skill, [номера эмоций], название?]}}   узлы, которые берут
                                        зачарованием амулета: рецепт по порядку; название — только у узла без места
+    needs: {id: [id]}                  узлы с условием: игра даёт взять такой узел, когда взяты ВСЕ названные (см. needed)
+    openers: {id: [название, восхождение]}   те из названных, что стоят не в этом дереве, — узлы восхождений, английскими
+                                       названиями
 
 Не входят: деревья восхождения (у них свои очки и своё место), «мастерства» — украшения в центре
 групп, которые взять нельзя, — и узлы только для зачарования («Господство»): связей у них нет, они есть
@@ -176,7 +179,33 @@ def build(data):
     hidden = sorted(keep[k]['id'] for k in order if k in only or keep[k].get('isBlighted'))
     heroes = hero_classes(data, [keep[k] for k in order])
     return {'tree': data.get('tree'), 'nodes': nodes, 'edges': edges, 'starts': starts, 'hidden': hidden,
-            'classes': heroes, 'faces': faces(data, heroes), 'anoint': anoints(raw, placed)}
+            'classes': heroes, 'faces': faces(data, heroes), 'anoint': anoints(raw, placed), **needed(data, keep, order)}
+
+
+def needed(data, keep, order):
+    """Узлы с условием: {needs: {id узла: [id узлов, которые нужны раньше него]}, openers: {id узла восхождения: [название, восхождение]}}.
+    Это unlockConstraint выгрузки GGG, он же UnlockedBy таблицы игры PassiveSkills. keep — узлы этого дерева ({номер: узел}), order — их
+    номера по порядку файла.
+
+    Нужны ВСЕ названные узлы: в клиенте условие — «Requires {0}»; у шести узлов 1.0.1 из семи с несколькими нужными других соседей, кроме
+    нужных, нет; и сохранённые герои держат такие узлы только со всеми нужными (26.12.2026: 14 раз, исключений нет). Нужный узел бывает
+    и не из этого дерева: 176 узлов дерева героя открывает «The Unseen Path» — узел восхождения Оракула. Нужного узла, которого в
+    выгрузке нет (у двенадцати узлов Мастера оружия — варианты «Lessons in War»), не назвать — такое условие сюда не идёт."""
+    raw = data['nodes']
+    asc = {a.get('id'): a.get('name') for c in data.get('classes') or [] for a in c.get('ascendancies') or [] if isinstance(a, dict)}
+    needs, openers = {}, {}
+    for k in order:
+        rule, need = keep[k].get('unlockConstraint'), []
+        for x in (rule.get('nodes') or ()) if isinstance(rule, dict) else ():
+            n = raw.get(str(x))
+            if not isinstance(n, dict) or not n.get('id') or not (str(x) in keep or asc.get(n.get('ascendancyId'))):
+                continue
+            need.append(n['id'])
+            if str(x) not in keep:
+                openers[n['id']] = [clean(n.get('name')), asc[n['ascendancyId']]]
+        if need:
+            needs[keep[k]['id']] = need
+    return {'needs': needs, 'openers': openers}
 
 
 def ascendancies(data):
@@ -203,6 +232,8 @@ def ascendancies(data):
         free:   [id узла] — узлы, которые очка восхождения не стоят: вариант узла выбора (isMultipleChoiceOption:
                 «Традиции боя» Мастера оружия, «Искательница путей» Следопыта) и узел, который игра называет
                 бесплатным (isFree: мастерства оружия, «Кровомантия»)
+        needs:  {id узла: [id узла]} — узлы с условием, как у дерева героя (needed): «Sacred Unity» игра даёт взять, когда
+                взяты все три узла духов
 
     Вариант примыкает к своему узлу выбора (isMultipleChoice); сам узел выбора очко стоит. Узлов без id (заглушки выгрузки)
     нет; восхождение без узлов (Abyssal Lich) — тоже."""
@@ -268,7 +299,7 @@ def ascendancies(data):
               if isinstance(keep[k].get('grantedPassivePoints'), int) and keep[k]['grantedPassivePoints'] > 0}
     free = [keep[k]['id'] for k in order if keep[k].get('isMultipleChoiceOption') or keep[k].get('isFree')]
     return {'trees': trees, 'nodes': nodes, 'edges': edges, 'grants': grants, 'parents': parents, 'points': points,
-            'free': free}
+            'free': free, 'needs': needed(data, keep, order)['needs']}
 
 
 def anoints(raw, keep):
@@ -689,8 +720,9 @@ def stat_reader(descs, source='en'):
     секунду» с доспеха. Условия варианта проверяет число, которое игра хранит в свойстве (обратный обработчик описания:
     divide_by_one_hundred — ×100, в секунду — ×60). Свойство, числа которого на экране нет, берёт число из условия
     варианта («1» у флага; «1000» у строки «…на секунду позже» — 1: единица — у вариантов того же описания, что число
-    пишут). Строка без единого числа об одном свойстве («Evasion Rating from Equipped Helmet, Gloves and Boots is
-    doubled»), чьё условие — «от 1», — признак: 1. None — свойство не узнано."""
+    пишут). Строка об одном свойстве, в которой игра его числа не пишет («Evasion Rating from Equipped Helmet, Gloves and
+    Boots is doubled»; ключевой узел: «Convert 100% of maximum Energy Shield to maximum Mana» — числа тут слова самой
+    строки), — признак: 1, если условие — «от 1» или написание у неё одно. None — свойство не узнано."""
     index = {}
 
     def undo(handlers, i):
@@ -731,8 +763,10 @@ def stat_reader(descs, source='en'):
                     said = float(shown[i]) if k_ > 0 else -float(shown[i])
                 else:
                     cond = conds[i] if i < len(conds) else ''
-                    if not nums and len(d['ids']) == 1 and cond.endswith('|#'):
-                        cond = cond[:-2]                # признак: наименьшее число, с которым игра пишет эту строку
+                    if len(d['ids']) == 1 and all(own is None for own, _t in marks):
+                        # признак: места числа в строке нет — «Evasion Rating … is doubled», «Convert 100% of maximum Energy Shield
+                        # to maximum Mana» (100 — число самого текста). Число — наименьшее, с которым игра эту строку пишет
+                        cond = cond[:-2] if cond.endswith('|#') else '1' if cond == '#' and len(d['lang'][source]) == 1 else cond
                     try:
                         v = float(cond) if cond not in ('#', '') and '|' not in cond and not cond.startswith('!') else None
                     except ValueError:

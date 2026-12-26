@@ -58,6 +58,7 @@ knowledge/landmarks.json). Полный: всё, что карта мира иг
 """
 import json
 from pathlib import Path
+import datafile
 import faults
 from i18n import Thing, tr
 
@@ -88,10 +89,14 @@ def load(path, there=False):
     Файла нет — справочник пуст, и это не ошибка: план может обходиться без него. there — файл только что был на месте:
     не открылся или пропал — исключение OSError, а не план без боссов и заданий."""
     try:
-        raw = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+        text = Path(path).read_text(encoding='utf-8-sig')
+        datafile.done(path)
+        raw = json.loads(text)
     except (OSError, ValueError) as e:
-        if there and isinstance(e, OSError):
-            raise
+        if isinstance(e, OSError):
+            datafile.missed(path, e)        # занят: отпустят — программа разберёт журнал заново, уже с репликами плана (App.data_again)
+            if there:
+                raise
         if isinstance(e, FileNotFoundError):
             return {}, None, []
         return {}, None, [tr('Справочник игры не читается (%s): %s') % (Path(path).name, faults.why(e, 'game reference %s' % path))]

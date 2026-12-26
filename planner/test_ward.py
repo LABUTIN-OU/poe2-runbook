@@ -152,20 +152,21 @@ class HeroTest(Case):
 
     def test_a_share_of_life_as_extra_ward(self):
         """Руна доспеха «Дарует 5% от максимума здоровья в виде … барьера»: плоское здоровье 760 героя + 90 с предмета = 850, 5% —
-        42,5, целым 42. Здоровье ничего не теряет: 850 × 1,2 = 1020. Проценты барьера действуют и на эту прибавку: 42 × 1,10 = 46."""
+        42,5, целым к ближайшему — 43, как у энергощита от здоровья (test_heropool). Здоровье ничего не теряет: 850 × 1,2 = 1020.
+        Проценты барьера действуют и на эту прибавку: 43 × 1,10 = 47."""
         rows = [(amulet('+90 к максимуму здоровья'), 'Amulet'), (vest(FROM_LIFE % 5), 'Body Armour')]
         up = {'more-life': [['maximum_life_+%', 20]]}
         t = self.totals(*rows, nodes=('more-life',), extra=up)
-        self.assertEqual((t['life']['total'], t['life']['flat'], t['ward']['total']), (1020, 850, 42))
-        self.assertEqual((t['life']['parts']['convert'], t['ward']['parts']['convert']), ([], [(42, 'life')]))
-        self.assertEqual(self.totals(*rows, nodes=SMALL)['ward']['total'], 46)
+        self.assertEqual((t['life']['total'], t['life']['flat'], t['ward']['total']), (1020, 850, 43))
+        self.assertEqual((t['life']['parts']['convert'], t['ward']['parts']['convert']), ([], [(43, 'life')]))
+        self.assertEqual(self.totals(*rows, nodes=SMALL)['ward']['total'], 47)
 
     def test_a_share_of_life_beside_a_conversion(self):
-        """Вместе с «5% максимума здоровья превращается в энергощит» обе доли — от одной и той же суммы 850: ЭЩ 42 и барьер 42;
-        здоровье теряет только превращённое — 808."""
+        """Вместе с «5% максимума здоровья превращается в энергощит» обе доли — от одной и той же суммы 850, 42,5: превращение —
+        целым вниз, 42, прибавка — к ближайшему, 43; здоровье теряет только превращённое — 808."""
         rows = [(amulet('+90 к максимуму здоровья'), 'Amulet'), (vest(FROM_LIFE % 5), 'Body Armour')]
         t = self.totals(*rows, nodes=('turn',), extra={'turn': [['maximum_life_%_to_convert_to_maximum_energy_shield', 5]]})
-        self.assertEqual([t[s]['total'] for s in ('life', 'es', 'ward')], [808, 42, 42])
+        self.assertEqual([t[s]['total'] for s in ('life', 'es', 'ward')], [808, 42, 43])
 
     def test_the_rune_that_trades_life_for_ward(self):
         """Руна посоха «На 15% меньше максимума здоровья» и «Дарует 15% …»: плоское здоровье 760 + 40 = 800. Здоровья 800 × 0,85 = 680,
@@ -188,8 +189,8 @@ class HeroTest(Case):
         for only in ({'ward'}, {'life'}, {'ward', 'es'}):
             got = self.totals(*rows, nodes=(FORGE,) + SMALL, detail=False, only=only)
             self.assertEqual({s: got[s] for s in only}, {s: full[s] for s in only})
-        # 65 + 49 + 42 = 156, × 1,10 = 171,6
-        self.assertEqual(full['ward']['total'], 172)
+        # 65 + 49 + 43 = 157, × 1,10 = 172,7
+        self.assertEqual(full['ward']['total'], 173)
 
 
 PLAN = {'slots': [{'id': 'helmet', 'name': 'Шлем', 'gear': 'Helmet int_armour'}, {'id': 'gloves', 'name': 'Перчатки', 'gear': 'Gloves int_armour'},
@@ -476,8 +477,8 @@ class PoolTest(Case):
         rows = [(hat(props=[ES % 47, WARD % 56]), 'Helmet')]
         for more, want in ((), 863), ((wand,), 807):                                # 760 + 47 + 56 и 760 + 47
             desk = craftdesk.Desk.__new__(craftdesk.Desk)
-            desk.hero, desk._tot = self.hero(), None
-            desk.pairs = lambda swap=None: None
+            desk.cat, desk.hero, desk._tot = self.cat, self.hero(), None
+            desk.pairs = lambda swap=None: ()
             desk.hero_totals = lambda _pairs, rows=rows + list(more): self.totals(*rows)
             desk.reserve = lambda lims=None: {}
             self.assertEqual(bossdanger.hero_of(*desk.totals())['pool'], want)
@@ -540,9 +541,9 @@ class SpentTest(Case):
 
     def desk(self, *rows, spent=()):
         d = craftdesk.Desk.__new__(craftdesk.Desk)
-        d.hero, d._tot = heromodel.context(self.cat, {}, [], [], level=62, spent=spent), None
-        d.pairs = lambda swap=None: None
-        d.hero_totals = lambda _pairs: heromodel.totals(self.cat, d.hero, [(self.p(x), cls) for x, cls in rows])
+        d.cat, d.hero, d._tot = self.cat, heromodel.context(self.cat, {}, [], [], level=62, spent=spent), None
+        d.pairs = lambda swap=None: [(self.p(x), cls) for x, cls in rows]
+        d.hero_totals = lambda pairs: heromodel.totals(self.cat, d.hero, pairs)
         d.reserve = lambda lims=None: {}
         return d
 

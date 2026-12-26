@@ -15,8 +15,9 @@
     языка каталога: та же разборка строки, что у паспорта вещи, itemstats); свойства самой вещи (local_*) — нет: они
     уже внутри её чисел и героя не меняют;
   * сколько разных постоянных призывов — для «Сборища» и узлов «за каждый вид» — по тегам камней умений героя;
-  * сколько брони и уклонения на щите в руке — для узлов «урон от атак за каждые 75 брони и уклонения предмета на надетом
-    щите» (shield_guard).
+  * щит в руке (shield_context): есть ли он — для узлов «урон умений атаки, пока вы держите щит»; сколько на нём брони и
+    уклонения — «урон от атак за каждые 75 брони и уклонения предмета на надетом щите»; его шанс блока — «урон умений щита за
+    каждые 2% шанса заблокировать урон от атак».
 Чего программа не знает — список unknown ({what, why, low?, high?}): что у него есть границы, счёт берёт в ширину
 диапазона (herodamage: low — меньший урон, high — больший).
 
@@ -96,22 +97,26 @@ def gem_key(index, name, prefer=None):
 
 
 # --- вещи -----------------------------------------------------------------------------------------------------------
-def item_stats(cat, item):
+def item_stats(cat, item, own=False):
     """Строки одной надетой вещи кодами статов игры: ({код: сумма}, [строки, которых каталог не знает]). Свойства самой
-    вещи (local_*) — нет: они уже внутри её чисел. Разбор строки — тот же, что у паспорта вещи (itemstats): форма строки
-    на языке клиента -> ключ слоя языка каталога (у семейства аффикса — его строки) -> коды статов и знак."""
+    вещи (local_*) — нет: они уже внутри её чисел (own — вместе с ними). Разбор строки — тот же, что у паспорта вещи (itemstats):
+    форма строки
+    на языке клиента -> ключ слоя языка каталога (у семейства аффикса — его строки; у фразы с двумя свойствами — по тому, что у
+    предмета своё: itemstats.whose) -> коды статов и знак."""
     out, lost = {}, []
     if not item:
         return out, lost
-    by_id, layers = itemstats.stat_index(cat), itemstats.layer_index(cat)
+    by_id, layers, nums = itemstats.stat_index(cat), itemstats.layer_index(cat), itemstats.whose(cat, item)
 
     def line(shape, text, values, allowed=None):
-        got = itemstats.read_line(cat, item.get('lang'), shape, values, allowed, by_id, set(), layers)
+        got = itemstats.read_line(cat, item.get('lang'), shape, values, allowed, by_id, layers=layers, **nums)
         if got is None:
             lost.append(text)
             return
-        for sid, v in zip(got[0].split(), got[1]):
-            if sid.startswith('local_') or v is None:
+        # строка утерянного самоцвета — столько раз, сколько узлов у него в радиусе (itemstats.in_radius)
+        key, values = itemstats.in_radius(item, got[0], got[1]) or ('', ())
+        for sid, v in zip(key.split(), values):
+            if (sid.startswith('local_') and not own) or v is None:
                 continue
             out[sid] = out.get(sid, 0) + v
 
@@ -147,15 +152,15 @@ def gear_stats(cat, worn, hero=None):
 def shared_more(cat, rows, hero=None):
     """Сколько к строкам предметов прибавляют доли бонусов: {код стата игры: число, со знаком}. rows — {место: (класс, {код:
     сумма})}, hero — узлы героя, что меняют доли (hands.boosts). Колчан, кольца и амулет — с их усилением (hands.shares),
-    каждое свойство целым числом (itemstats.share_line); амулет, чьи бонусы достаются приспешникам, — без строк. Правила рук
-    (фокус при посохе) счёт урона не знает: такой предмет — целиком, как написано на нём."""
+    каждое свойство целым числом (itemstats.share_line); амулет, чьи бонусы достаются приспешникам, — без строк; правило рук
+    (фокус при посохе, жезл при луке) — долей числа, как в паспорте предмета (itemstats.share_part)."""
     rules, out = hands.bonus_rules(cat), {}
-    spots = [k for k, (cls, st) in rows.items() if cls and st]
+    spots = [k for k, (cls, _st) in rows.items() if cls]
     boosts = [{'boosts': [{'gid': sid, 'v': v} for sid, v in rows[k][1].items() if sid in rules]} for k in spots]
     for k, s in zip(spots, hands.shares(cat, [hands.held(cat, rows[k][0], k) for k in spots], hero, boosts)):
-        if s and s[2] is None:
-            for sid, v in rows[k][1].items():
-                out[sid] = out.get(sid, 0) + itemstats.share_line(cat, sid, v, s[0]) - v
+        for sid, v in rows[k][1].items() if s else ():
+            got = itemstats.share_line(cat, sid, v, s[0]) if s[2] is None else itemstats.share_part((sid,), v, s[0], s[1])
+            out[sid] = out.get(sid, 0) + got - v
     return out
 
 
@@ -172,6 +177,18 @@ def shield_guard(cat, items):
             p = itemstats.passport(cat, it)
             n += sum(heromodel.item_number(p, sid) for sid in ('armour', 'evasion'))
     return int(n // GUARD_STEP)
+
+
+BLOCK_STEP = 2      # «#% увеличение урона умений щита за каждые 2% вероятности заблокировать урон от атак»
+
+
+def shield_context(cat, items):
+    """Что о щите в руке спрашивают строки узлов (herodamage.MODS: per): shield — держит ли герой щит (1 или 0), shieldGuard
+    — сколько на нём раз по 75 брони и уклонения (shield_guard), blockTwos — сколько раз по 2% шанса блока. Шанс блока — число
+    самого щита: увеличения с узлов программа к нему не прибавляет, поэтому урон не больше настоящего. items — предметы героя."""
+    held = [it for it in items or () if (it or {}).get('cls_id') in gamedata.SHIELDS]
+    block = sum(heromodel.item_number(itemstats.passport(cat, it), 'block') for it in held)
+    return {'shield': int(bool(held)), 'shieldGuard': shield_guard(cat, held), 'blockTwos': int(block // BLOCK_STEP)}
 
 
 def level_bonus(stats, tags):
@@ -310,6 +327,31 @@ def spent(cat, gems, view, plan, nodes):
     return {sid for s in rows for key in [s['gem']] + s['supports'] for sid in (gems.get(key) or {}).get('spends') or ()}
 
 
+def life_held(cat, gems, view, plan, nodes, tree_values=None):
+    """Сколько процентов здоровья удерживают умения героя вместо духа: с камнем поддержки «… making them Reserve Life instead of
+    Spirit» (lifeForSpirit камня в каталоге: catalog/build.py, gem_life). Считаем столько духа, сколько умение и его камни поддержки
+    заняли бы без этого камня (limits.held); цена умения на разных уровнях разная — берём наибольшую. Меньшая эффективность
+    удержания (nodes, tree_values) долю увеличивает; большую не берём: действует ли она на здоровье, не известно, а запас лучше
+    показать меньше, чем больше."""
+    per = {key: g['lifeForSpirit'] for key, g in (gems or {}).items() if g.get('lifeForSpirit')}
+    if not per:
+        return 0
+    import limits
+    rows, _unknown = skills_of(cat, gems, view, plan, nodes, None, {})
+    rule, total = ((cat or {}).get('rules') or {}).get('reservation') or {}, 0
+    for s in rows:
+        share = max([per[key] for key in s['supports'] if key in per], default=0)
+        if not share:
+            continue
+        gem, own = gems[s['gem']], [gems[key] for key in s['supports']]
+        res, spirit = gem.get('reserve') or {}, max(gem.get('spirit') or [0])
+        if res.get('perCurse'):         # «Богохульство» занимает дух за каждое проклятие в гнёздах
+            spirit = res['perCurse'] * sum(g.get('type') != 'support' for g in own)
+        k = limits.dearer(*limits.efficiency(rule, tree_values, set(res.get('types') or ()), nodes))
+        total += share * sum(limits.held(spirit, [limits.stone(g) for g in own if g.get('type') == 'support'], k, k))
+    return round(float(total) / 100, 2)
+
+
 def persistent_types(gems, skills):
     """Сколько разных постоянных призывов у героя (теги камня minion и persistent) — для «Сборища» и узлов «за каждый
     вид»: призрак тоже считается, даже если его урона программа не знает."""
@@ -341,7 +383,7 @@ def hero_input(cat, gems, view, plan, events, worn, tree_values, anoint=()):
     # самоцветы во взятых гнёздах — в надетом (server._worn_counted): их строки в счёте, как у вещей
     unknown.append({'what': 'качество камней', 'why': 'программа их не знает — не в счёте'})
     context = {'persistentTypes': persistent_types(gems, skills),
-               'shieldGuard': shield_guard(cat, [(e or {}).get('item') for e in (worn or {}).values()])}
+               **shield_context(cat, [(e or {}).get('item') for e in (worn or {}).values()])}
     return {'skills': skills, 'mods': mods, 'context': context,
             'unknown': unknown, 'gear': gear, 'rows': rows, 'boosts': hero['boosts'], 'tree': tree, 'nodes': nodes,
             'heroLevel': hero_level}
@@ -385,10 +427,10 @@ def _gem_names(gems):
     return _NAMES[key]
 
 
-def unknown_slots(worn):
+def unknown_slots(worn, shut=()):
     """В скольких слотах из десяти надетое программе неизвестно (копии вещи нет). Двуручное оружие занимает и вторую
-    руку — она известна."""
-    known = {str(k).split('/', 1)[0] for k in (worn or {})}
+    руку — она известна; известно и место, которое закрыл уникальный предмет (shut): в нём пусто."""
+    known = {str(k).split('/', 1)[0] for k in (worn or {})} | set(shut)
     weapon = ((worn or {}).get('weapon/') or {}).get('item') or {}
     if 'twohand' in (weapon.get('tags') or ()):
         known.add('offhand')

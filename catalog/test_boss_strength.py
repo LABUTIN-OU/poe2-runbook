@@ -128,9 +128,9 @@ class LawTest(unittest.TestCase):
                              [round(150 * 3.885209 * 2, 2), self.ONE], sid)
 
     def test_a_helper_casts_the_same(self):
-        """Чары невидимого помощника — та же сила, чей бы он ни был; атака помощника — силой босса (test_boss_helpers.py)."""
+        """Чары невидимого помощника — та же сила, чей бы он ни был; атака помощника — его множителем (test_boss_helpers.py)."""
         for skill, want in ((spell('GSGolemWave'), {'physical': [round(100 * 3.885209 * 0.67, 2), self.ONE]}),
-                            (base.attack('GAGolemWave'), {'physical': [1600, 2400]})):
+                            (base.attack('GAGolemWave'), {'physical': [500, 500]})):
             got, _count = base.attacks([base.launch('MDGolemFan')], {'MDGolemFan': 'Head'}, {'Head': [skill]})
             self.assertEqual(got['wave']['levels']['10']['types'], want)
 
@@ -205,7 +205,7 @@ CASTS = (
     ('kabala', 'GSSerpentClanSpellNovaBoss', 21, 'hit', (72, 98), .5),                  # gkN-b1225TM, 36,12 и 76,45 с
     ('tor-gul', 'CGEGiantSnakeBossVomit', 30, 'dot', (57, 58), .75),                    # ocZFAw3MH4g, 48,7–50,1 с: щит вдвое быстрее
     ('viper-napuatzi', 'GSViperNapuatziSpinSlam', 43, 'hit', (348, 348), .5),           # HjO0iadN6Wg, 41,04 с
-    ('captain-hartlin', 'MMSCaptainRothSoulMortar', 47, 'hit', (63, 81), .75),          # ykhfvQI4sBI, 49,17–56,23 с
+    ('captain-hartlin', 'MMSCaptainRothSoulMortar', 47, 'hit', (57, 78), .75),          # ykhfvQI4sBI, 55,64–57,67 с
     ('yama-the-white', 'GSYamaDelayedEyeBlast', 47, 'hit', (271, 271), .75),            # LO3zzquLlHg, 10,05 с
     ('lumerius', 'GSLumeriusBossP2FireDonutOfDestructionFlamethrower', 60, 'dot', (238, 340), .75),     # NTCBHvtMJL0, 112–124 с
     ('arbiter-of-ash', 'MPSDemonClawBossPulsingBall', 74, 'hit', (364, 491), .82),      # G-KXmDsRdOA, 94,82 и 89,35 с
@@ -312,8 +312,8 @@ class RaisedTest(RealTables):
             self.assertEqual(top, hits, slug)
 
     def test_a_launched_helper_has_no_stats_of_its_own(self):
-        """Удар помощника, которого выпускает умение, считается силой босса, и статов урона в теле помощника расчёт не читает: у тех
-        помощников, которые бьют, их и нет."""
+        """Удар помощника, которого выпускает умение, считается его телом (правило 9), а «увеличения урона» в файлах тел у тех из них,
+        которые бьют, нет: появится — число сдвинется, и на него надо посмотреть."""
         for mid in sorted(set(self.aids['helpers'].values())):
             if set(self.aids['bodies'][mid]) - calc.BODY_IGNORE and self.T.variety(mid):
                 m = calc.Monster(self.T, mid)

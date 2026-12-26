@@ -635,17 +635,26 @@ def wrong_edits(route, build, cat, marks, geos):
             {'hero': 5, 'stages': [{'id': 'zz%d' % i, 'name': 'Zz'} for i in range(buildplan.MAX_STAGES + 1)]},
             {'profile': {}}, {'slots': []}, {'zz': 1}]
     # «Проверка билда» спрашивает о правках до записи, и правки она берёт как есть: герой, какого список не предложит, монета
-    # без своего узла и умение, которое — часть другого (у команд джинна камни поддержки общие)
+    # без своего узла, умение, которое — часть другого (у команд джинна камни поддержки общие), нехватка силы у героя, чей узел
+    # восхождения уменьшает характеристики («на 20% меньше»), и узел восхождения раньше нужных ему
     asc = geos['ascendancy']
-    part = next(n for n in asc['parents'] if n in asc['grants'])
-    cls, name = next((c, a['name']) for c, rec in geos['tree']['classes'].items() for a in rec['ascendancies']
-                     if part.startswith('Ascendancy' + a['id']))
+    part, less, shut = next(n for n in asc['parents'] if n in asc['grants']), 'AscendancyMercenary3Notable5__', min(asc['needs'])
+    hero = lambda nid: next({'class': c, 'ascendancy': a['name']} for c, rec in geos['tree']['classes'].items()     # noqa: E731
+                            for a in rec['ascendancies'] if nid.startswith('Ascendancy' + a['id']))
+    cls, name = hero(part).values()
     coin = {'id': 'zz1', 'title': 'Zz', 'slot': coins.ID, 'fam': next(r['fam'] for r in coins.options(cat)), 'need': route['steps'][0]['id']}
     skill = {'id': 'zz1', 'kind': 'skill', 'title': gamedata.pair(gamedata.names_pack(cat, i18n.SOURCE)['names'].get(asc['grants'][part]),
                                                                   asc['grants'][part])}
+    heavy = max((b for b in cat['bases'].values() if b['class'] == 'Helmet' and basepick.real(b)), key=lambda b: b['req'].get('str', 0))['name']
+    trial = next(k for k, m in marks.items() if m.get('kind') == 'ascension')
+    weak = {'hero': hero(less), 'stages': [{'id': 'zz0', 'name': 'Zz', 'ascendancy': 'zz0', 'stats': {}}],
+            'route': {'steps': [{'id': 'zz0', 'name': 'Zz', 'level': 65}], 'goals': [{'id': 'zz%d' % i, 'ref': trial, 'need': 'zz0'} for i in (1, 2)]},
+            'ascendancy': {'versions': [dict(bare(1)[0], nodes=[{'id': n} for n in _way(asc, lambda n: n == less)])]},
+            'goals': [{'id': 'zz3', 'title': gamedata.pair(cat['lang'][i18n.SOURCE]['bases'].get(heavy), heavy), 'slot': 'helmet', 'need': 'zz0'}]}
     check = [dict({'goals': [], 'stages': []}, **x) for x in (       # без целей и этапов плана считать нечего
         {'hero': {'class': 'Zz', 'ascendancy': 'Zz'}}, {'hero': {'ascendancy': 'Zz'}}, {'hero': {'class': cls, 'ascendancy': 'Zz'}},
-        {'hero': {'class': cls}, 'goals': [coin], 'ascendancy': {'versions': bare(1)}}, {'hero': {'class': cls, 'ascendancy': name}, 'goals': [skill]})]
+        {'hero': {'class': cls}, 'goals': [coin], 'ascendancy': {'versions': bare(1)}}, {'hero': {'class': cls, 'ascendancy': name}, 'goals': [skill]}, weak,
+        {'hero': hero(shut), 'ascendancy': {'versions': [dict(bare(1)[0], nodes=[{'id': shut}])]}})]
     return {'save': [('', x) for x in save] + [('stale', {'stamp': 'zz'})],
             'check': [('shape', {'goals': 5}), ('shape', {'route': {}})] + [('', x) for x in check]}
 
@@ -653,9 +662,9 @@ def wrong_edits(route, build, cat, marks, geos):
 def wreck(cat, marks, geos):
     """План, в котором ошибся автор: (маршрут, билд, группы). Файл такого плана программа принимает — каждое поле верного вида
     (planguard), не сходится смысл: сроки раньше, чем игра может это дать, узлы и базы, которых в ней нет, лишнее восхождение,
-    вторая поддержка одной категории, шаг, который сам не наступит. Всё это программа называет словами — в «Проверке билда», на
-    вкладках редактора и на странице забега, — а настоящий план таких слов не вызывает. Свои слова плана — «Zz», остальное — из
-    игры. cat, marks, geos — как у wrong_edits."""
+    вторая поддержка одной категории, один и тот же камень в двух умениях, шаг, который сам не наступит. Всё это программа называет
+    словами — в «Проверке билда», на вкладках редактора и на странице забега, — а настоящий план таких слов не вызывает. Свои слова
+    плана — «Zz», остальное — из игры. cat, marks, geos — как у wrong_edits."""
     count = itertools.count(1)
     new = lambda: 'zz%d' % next(count)                                                          # noqa: E731
     pack = cat['lang'][i18n.SOURCE]
@@ -678,7 +687,7 @@ def wreck(cat, marks, geos):
     # --- маршрут: шаги, которые сами не наступят, и время, которого не бывает
     first = step(zone='G1_1', target='zz')
     step(zone='G1_2', filter='zz')
-    step(zone='G1_2')                                       # та же зона, что у шага перед ним
+    again = step(zone='G1_2')                               # та же зона, что у шага перед ним
     early = step(zone='G1_4', also=['G1_5'])
     step(zone='G1_5')                                       # зона из «ещё зоны» шага перед ним
     step(event='ascend3')                                   # до него в плане два восхождения
@@ -716,6 +725,8 @@ def wreck(cat, marks, geos):
                       (maps, base('Staff'), base('Focus')), (last, sceptres, base('Wand'))):
         for slot, title in zip(('weapon', 'offhand'), pair):
             add(title, slot=slot, use=at, need=at)
+    # булава, которой нужна сила: «Кровь гиганта» первой версии дерева её требование утраивает
+    add(said(next(b for b in real if b['class'] == 'One Hand Mace' and (b['req'].get('str') or 0) > 30)['name']), slot='offhand', use=again, need=again)
     for charm in ('Thawing Charm', 'Staunching Charm', 'Stone Charm', 'Silver Charm'):
         add(said(charm), slot='charms', need=first)
     # монету зовут и так же, как узел восхождения, а клиент перевёл узел и оставил монету по-английски («Defensive Styles» у японского):
@@ -737,7 +748,8 @@ def wreck(cat, marks, geos):
     add('Zz', gear='zz', rarity='Rare', node='zz')
     add('Zz', node='zz')
 
-    # --- камни: раньше срока, вторая поддержка одной категории, умение предмета без предмета, чужой камень в мета-умении
+    # --- камни: раньше срока, вторая поддержка одной категории, один и тот же камень в двух умениях, умение предмета без предмета, чужой
+    # камень в мета-умении
     gem = lambda en, to=None, need=first, **more: add(                                         # noqa: E731
         said(en, 'gems'), kind='support' if to else 'skill', need=need, **dict({'to': to, 'part': 'zz%d' % len(goals)} if to else {}, **more))
     spark = gem('Spark')
@@ -756,8 +768,17 @@ def wreck(cat, marks, geos):
     gem('Leap Slam', gem('Elemental Invocation', need=last), last)
     gem('Stone Ward', need=last)
     gem('Mirage Deadeye', need=last)
+    # второй такой камень игра не вставит и в другое умение; династических «Солипсист» разрешает три, а в плане их четыре
+    auras = [gem(en, need=last) for en in ('Convalescence', 'Withering Presence', 'Grim Feast')]
+    for to in auras[:2]:
+        gem('Clarity II', to, last)
+    for to in (spark, *auras):
+        gem("Rakiata's Flow", to, last)
+    more = next(iter(cat['rules']['lineageCopies']))
+    add(gamedata.unique_title(cat, more), slot=cat['uniques'][more]['class'].lower(), need=last)
 
-    # --- версии: узлов нет в игре, не тот старт, атрибут не выбран, восхождение чужое и длиннее очков
+    # --- версии: узлов нет в игре, не тот старт, атрибут не выбран, узел раньше нужных ему и узел, который открывает чужое восхождение;
+    # восхождение чужое и длиннее очков
     tree, atlas, asct = (geos[k] for k in ('tree', 'atlas', 'ascendancy'))
     kinds = lambda geo, kind: [n for n, k in geo['kind'].items() if k == kind]                 # noqa: E731
     starts = {c: rec['start'] for c, rec in tree['classes'].items()}
@@ -768,8 +789,10 @@ def wreck(cat, marks, geos):
     own = [n for n in asct['kind'] if n.startswith('AscendancyShadow1') and asct['kind'][n] != treeplan.START]
     own.remove(next(n for n in own if n in asct['grants']))             # умение этого узла в плане есть, а его самого нет
     coin = coins.rule(cat)['node']
+    shut = [min(n for n, need in tree['needs'].items() if any(x in tree['openers'] for x in need) == other) for other in (False, True)]
     trees = [version('zz1', [node(beside('Shadow'))] + [node(n, attr='str') for n in attrs[:8]] +
-                     [node(n) for n in (attrs[8], 'all_attributes6', 'all_attributes7', 'armour33', 'zz')], **{'from': first}),
+                     [node(n) for n in (attrs[8], 'all_attributes6', 'all_attributes7', 'armour33', 'passive_keystone_giants_blood', 'zz', *shut)],
+                     **{'from': first}),
              version('zz2', [node(beside('Witch'))]),
              version('zz3', [node(attrs[0], attr='str'), node('passive_keystone_arcane_archery')])]
     build = {

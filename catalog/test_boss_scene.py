@@ -30,7 +30,7 @@ ROOT, SRC, VERSION, calc, marks, there = base.ROOT, base.SRC, base.VERSION, base
 attack, launch, attacks, spell, BOSS = base.attack, base.launch, base.attacks, power.spell, base.BOSS
 TREE = 'Metadata/Monsters/Test/Tree'
 # Все карточки помощников сцены на 1.0.1.2.2: страница, удар, перезарядка на странице (0 — нет), урон на нижнем уровне страницы —
-# верх каждого типа; «/с» — урон в секунду, после «+» — что стоит рядом в той же карточке. Сверено с записями боёв 25.12.2026
+# верх каждого типа; «/с» — урон в секунду, после «+» — что стоит рядом в той же карточке. Сверено с записями боёв 25–26.12.2026
 KNOWN = '''
 anundr | tail-slam | 12 | physical 563 + chaos 282 physical 282
 anundr | tail-sweep | 0 | chaos 217 physical 217 + physical 433
@@ -39,7 +39,9 @@ asinia | husband-apparition | 0 | physical 116 + fire 24 physical 22
 beast | blood-volatile | 28 | physical 492/с + physical 68
 beast | huge-tentacle-slam | 0 | physical 1235
 beast | tentacle-strike | 0 | physical 617
+bodach | shadow-arm-intro-slam | 0 | physical 136
 brambleghast | tree-volatile | 32.5 | chaos 66
+captain-hartlin | ghost-cannon-barrage | 12 | fire 131 physical 112
 connal | mourning-wife | 20 | cold 328 physical 421
 devourer | tail-slam | 12 | physical 30 + chaos 15 physical 15
 devourer | tail-sweep | 0 | physical 23 + chaos 12 physical 12
@@ -56,6 +58,7 @@ hadi-of-the-flaming-river | statue-ice-barrage | 0 | cold 741
 ihemod | sand-arm | 0 | physical 446
 it-that-was-esh | breach-volatile-orb | без числа
 lachlann-of-endless-lament | mourning-wife | 20 | cold 24 physical 33
+malgor | ghost-cannon-barrage | 12 | fire 238 physical 204
 noxious-behemoth | mushroom-volatile | 0 | chaos 181
 odyg | flamewall-burning-ground | 22.5 | fire 251/с
 olroth | relic-beam-cage | 0 | cold 1204
@@ -81,6 +84,7 @@ rotten-druid | vine-slam | 0 | physical 31
 saphira | husband-apparition | 0 | physical 1396 + fire 308 physical 263
 serath | sand-arm | 0 | physical 446
 syvora | drowning-orb | 0 | cold 255
+torrek-of-the-drowned-fleet | ghost-cannon-barrage | 12 | fire 238 physical 204
 tycho | wife-apparition | 0 | physical 1754
 valentino | stage-blood-projectiles | 20 | physical 70
 xesht | esh-lightning-nova | 10 | lightning 4042
@@ -232,6 +236,25 @@ class HitTest(unittest.TestCase):
         for hit, kit in ((('Slam', ['GATreeWhip']), [attack('GATreeWhip')]), (('Whip', ['GAGolemSlam']), [attack('GAGolemSlam')])):
             with self.assertRaisesRegex(SystemExit, 'scene.*%s.*Golem' % hit[0]):
                 attacks(self.OWN, {}, {TREE: kit}, scene(hit))
+
+    def test_both_the_boss_and_the_helper(self):
+        """Тем же умением бьёт и босс, и помощник (выстрел Хартлина и залп его пушек) — запись говорит об этом (both): карточек две, у
+        каждой своё число и своя перезарядка, удар босса — тот же. Лишняя пометка — стоп, как и её нет."""
+        kit = {TREE: [attack('GAGolemSlam')]}
+        hit = {'name': 'Barrage', 'pieces': ['GAGolemSlam'], 'launch': ['GTGolemTrees'], 'both': True}
+        got, count = attacks(self.OWN, {}, kit, scene(hit))
+        self.assertEqual(got['slam'], attacks(self.OWN, {}, {})[0]['slam'])
+        self.assertEqual({k: (a['levels']['10']['types'], a['cd'], a.get('scene')) for k, a in got.items()},
+                         {'slam': ({'physical': [1600, 2400]}, 4, None),
+                          'barrage': ({'physical': [500, 500]}, 32.5, {'GAGolemSlam': TREE})})
+        self.assertEqual((count['unplaced'], count['lost']), ([], []))
+        for flash, red in (('GAGolemSlam', 'slam'), ('GTGolemTrees', 'barrage')):       # красная вспышка — у того, чья она
+            T = Bodies({BOSS: (200, 0, self.OWN), TREE: (50, 0, kit[TREE])}, {}, red=[flash])
+            T.mark = lambda mid, sid, flash=flash: (mid, sid) == (BOSS, flash)
+            defs = {a['key']: a['def'] for a in calc.attacks_of(T, {'ids': [BOSS], 'levels': {'list': [10]}}, scene(hit))[0]}
+            self.assertEqual({k for k, d in defs.items() if d == [0, 0, 0]}, {red}, defs)
+        with self.assertRaisesRegex(SystemExit, 'scene.*Whip.*both'):
+            attacks(self.OWN, {}, {TREE: [attack('GATreeWhip')]}, scene({'name': 'Whip', 'pieces': ['GATreeWhip'], 'both': True}))
 
     def test_a_silent_skill_is_an_error(self):
         """Умение помощника с признаком урона, о котором запись молчит, — как кусок босса без места; названное в not — нет."""
@@ -421,7 +444,10 @@ class TablesTest(unittest.TestCase):
                 if 'scene' not in a:
                     continue
                 own = {x['id'] for mid in b['ids'] if self.T.variety(mid) for x in calc.Monster(self.T, mid).effects}
-                self.assertTrue({s for ids in a['helpers'].values() for s in ids} <= own and not set(a['scene']) & own, (slug, a['key']))
+                both = any(h.get('both') and h['name'] == a['name'] for x in self.manual['scene'] if set(x['ids']) & set(b['ids'])
+                           for h in x['hits'])
+                self.assertTrue({s for ids in a['helpers'].values() for s in ids} <= own, (slug, a['key']))
+                self.assertEqual(set(a['scene']) & own, set(a['scene']) if both else set(), (slug, a['key']))    # both — у обоих
                 self.assertEqual(sorted(a['levels'], key=int), [str(lv) for lv in b['levels']['list']], slug)
                 for lv, e in a['levels'].items():
                     parts = [calc.Monster(self.T, who).piece(self.T.effect(index[p]), int(lv)) for p, who in a['scene'].items()]

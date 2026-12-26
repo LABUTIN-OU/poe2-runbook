@@ -61,15 +61,17 @@ def _neg(x):
 
 def sig(item):
     """По чему узнать то же состояние предмета в расчёте: подпись предмета (herostats.signature) и числа его свойств —
-    у чистой базы с собственным свойством серединой броска строка та же, а число другое. Раз на предмет (по самому
-    предмету; кэш чистится с каждым новым ядром — предметы внутри счёта не меняются)."""
+    у чистой базы с собственным свойством серединой броска строка та же, а число другое; у утерянного самоцвета — и узлы
+    вокруг его гнезда (around). Раз на предмет (по самому предмету; кэш чистится с каждым новым ядром — предметы внутри
+    счёта не меняются)."""
     if not item:
         return None
     got = _SIG.get(id(item))
     if got is not None and got[0] is item:
         return got[1]
     out = repr((herostats.signature(item), item.get('rarity'),
-                [(m.get('kind'), m.get('values'), m.get('how')) for m in item.get('mods') or ()]))
+                [(m.get('kind'), m.get('values'), m.get('how')) for m in item.get('mods') or ()],
+                *([item['around']] if item.get('around') else [])))
     if len(_SIG) > 50000:
         _SIG.clear()
     _SIG[id(item)] = (item, out)
@@ -158,11 +160,11 @@ class Core:
         self._white = {}
         _SIG.clear()            # подписи предметов — на счёт этого ядра
         self._parts = {}        # предмет -> состояние для крафта (parts): по самому предмету, как кэш паспортов счёта
-        # стат этапа строка предмета даёт и через другой стат (sources): модель героя превращает его в стат этапа (слой convert:
+        # стат этапа строка предмета даёт и через другой стат (sources): модель героя делает его из этого стата (turned:
         # «5% здоровья превращается в ЭЩ»; задание 22, п. 3.5: префикс здоровья у героя автора меняет ответ по энергощиту)
         # или считает от его числа на надетом предмете (слой byItem: щит шлема даёт уклонение — на предметах своих классов)
         self._fed, self._src, self._ids_on, self._reach_on, self._moves = {}, {}, {}, {}, {}
-        self._turned = heromodel.turned(d.hero)
+        self._turned = heromodel.turned(d.cat, d.hero, d.pairs())
         for sid, rows in heromodel.feeds(d.cat, d.hero, d.pairs()).items():
             self._fed[sid] = [(of, on) for of, on, _rule, _v in rows if of in d.table]
         # свойства игры, через которые строка даёт стат этапа (таблица статов), — на предмете любого класса
@@ -384,11 +386,12 @@ class Core:
         return x is w or sig(x) == sig(w)
 
     def keeps_pair(self, slot, key, x):
-        """При предмете x на месте key вещь другой руки остаётся (поправка 5 ведущей): x — то, что там сейчас, или его
-        класс встаёт в эту руку при надетом в другой (правило рук — Desk.hands: hands.Rules.takes). Ядро без gone — всегда."""
+        """При предмете x на месте key вещь, что уходит вместе с ним (gone: другая рука, место, которое он закрывает), остаётся
+        (поправка 5 ведущей): x — то, что там сейчас, или встаёт сюда при ней (Desk.hands: server.hand_takes). Ядро без gone —
+        всегда."""
         if not self.gone or x is None or self.current(key, x):
             return True
-        return self.d.hands is None or bool(self.d.hands(slot, x.get('cls_id')))
+        return self.d.hands is None or bool(self.d.hands(slot, x))
 
     def gain(self, slot, key, new, ref, parent=None):
         """Что new даёт герою против ref, порядком важности: {cls — 1 нужда и рост | 2 запас | 3 отменяемое планом | 0,

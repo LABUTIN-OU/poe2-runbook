@@ -2808,6 +2808,17 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         a, b = worn_mem[worn_at[pair['main']]], worn_mem[worn_at[pair['off']]]
         if not hand_rules.valid(a.get('item'), b.get('item')):
             worn_at.pop(pair['main'] if (a.get('at') or 0) > (b.get('at') or 0) else pair['off'])
+    muted = {}      # места, куда при том, что надето, ничего не надеть: {слот: почему} — их целей не ищут, и срок их не горит
+    if hand_rules is not None and hands.saying(hand_rules.cat, 'closes', hand_rules.active):
+        # место, которое закрыл надетый уникальный предмет («Невозможно использовать нагрудную броню»), пусто, что бы в нём ни
+        # было записано; из двух колец, что закрывают места друг друга, надето более раннее
+        takes = slotwear.kinds(plan)
+        for sid in sorted(worn_at, key=lambda s: worn_mem[worn_at[s]].get('at') or 0):
+            if sid in worn_at:
+                item = worn_mem[worn_at[sid]].get('item')
+                for closed in hands.shuts(hand_rules.cat, sid, item, takes):
+                    worn_at.pop(closed, None)
+                    muted[closed] = tr('пока: %s') % (tr('место закрывает «%s»') % hands.item_name(hand_rules.cat, item))
     worn_now = {sid: worn_mem[spot] for sid, spot in worn_at.items()}
     # обереги — по ячейкам (flaskplaces): {N: запись}; цель-оберег закрывает тот, что надет в любой ячейке (charm_fit)
     charm_cells = flaskplaces.worn_cells(worn_mem)
@@ -2820,7 +2831,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         grp = same.get(a, {a}) | same.get(b, {b})
         for x in grp:
             same[x] = grp
-    shut, shut_why = None, None      # слот второй руки, куда с надетым в основной ничего из её периода не надеть, и почему
+    shut = None      # слот второй руки, куда с надетым в основной ничего из её периода не надеть
     if hand_rules is not None and pair.get('main') in slot_by_id and pair.get('off') in slot_by_id:
         def in_use(slot):
             # период слота, который в ходу сейчас (начался и не кончился: вторая рука по правилам рук — places.free_hand)
@@ -2832,8 +2843,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         fits = [hand_rules.fit(hands.OFF, c, {hands.MAIN: item}) for c in (other or {}).get('classes') or ()] if item else []
         if fits and all(f and f['state'] == 'no' for f in fits):
             shut = pair['off']
-            shut_why = (tr('пока оружие двуручное') if fits[0].get('code') == 'two'
-                        else tr('пока: %s') % hands.words(hand_rules, fits[0], other['classes'][0])['why'])
+            muted[shut] = (tr('пока оружие двуручное') if fits[0].get('code') == 'two'
+                           else tr('пока: %s') % hands.words(hand_rules, fits[0], other['classes'][0])['why'])
 
     # Умения, которые дают надетые предметы, — то, что у героя есть на деле (itemcopy.identify: строка «Дарует умение»
     # предмета, а нет её — база): {английское имя: {level — уровень от предмета или None, slot — слот, at — когда
@@ -2973,7 +2984,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         """Цель-предмет слота (база) закрыта тем, что надето: её период в ходу, и предмет, который игрок запомнил
         надетым в слоте, ей отвечает (названной — по базе, «любой» — любой; slotwear.fits). Цель-оберег — оберегом в
         любой ячейке: каждый оберег закрывает одну цель своего периода (charm_fit)."""
-        if not g.get('slot') or g.get('part') or g['slot'] == shut or use_phase(g) != 'now':
+        if not g.get('slot') or g.get('part') or g['slot'] in muted or use_phase(g) != 'now':
             return False
         if g['slot'] == flaskplaces.CHARMS:
             return g['id'] in charm_fit
@@ -3245,7 +3256,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         if g.get('slot') and not g.get('part') and st != 2:
             if worn_fits(g):
                 st, by_worn = 2, True
-            elif use_phase(g) == 'now' and g['slot'] != shut and not g.get('any'):
+            elif use_phase(g) == 'now' and g['slot'] not in muted and not g.get('any'):
                 held_in = next((slot_name.get(sid, sid) for sid, e in worn_now.items()
                                 if sid not in (g['slot'], shut) and slotwear.fits(g, e.get('item') or {})), None)
         # Обязательного босса пропустить нельзя: раз шаг позади, значит, он убит.
@@ -3359,10 +3370,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                 # Ещё не надеть: камень такого уровня требует уровень героя выше. Срока это не даёт
                 # и не снимает — цель со сроком горит, даже когда уровня не хватает.
                 urg, since = 'early', tr('с %d уровня') % g['hero']
-        if shut is not None and g.get('slot') == shut and phase == 'now' and urg in ('seek', 'due', 'overdue'):
-            # во вторую руку с тем, что в основной, ничего из её периода не надеть (двуручное, второй скипетр): цель не
-            # ищут, срок её не горит
-            urg, since, trigger = 'early', shut_why, False
+        if g.get('slot') in muted and phase == 'now' and urg in ('seek', 'due', 'overdue'):
+            # во вторую руку с тем, что в основной, ничего из её периода не надеть (двуручное, второй скипетр), или место
+            # закрыл уникальный предмет: цель не ищут, срок её не горит
+            urg, since, trigger = 'early', muted[g['slot']], False
         if urg == 'overdue' and g.get('soft'):
             urg = 'due'
         # На сколько шагов цель опаздывает: срок был на шаге late_from, а забег уже дальше. Два шага —
@@ -3647,9 +3658,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         return row
 
     def free_now(s):
-        """Вторая рука по плану свободна сейчас (places.free_hand): её период кончился на шаге, с которого основная рука
-        берёт то, с чем его не надеть, а следующий её период ещё не начался, — почему, словами правил рук; иначе None. Рука, о
-        которой план молчит, бывает свободна и внутри периода (gaps) — до шага to: с него в неё снова есть что надеть."""
+        """Место по плану свободно сейчас: период второй руки кончился на шаге, с которого основная берёт то, с чем его не
+        надеть (places.free_hand), а период любого места — на шаге, с которого его закрывает уникальный предмет (places.shut), и
+        следующий ещё не начался, — почему, словами; иначе None. Место, о котором план молчит, бывает свободно и внутри периода
+        (gaps) — до шага to: с него в нём снова есть что надеть."""
         wear = [p for p in s.get('wear') or () if isinstance(p, dict)]
         for k, p in enumerate(wear):
             nxt = wear[k + 1].get('from') if k + 1 < len(wear) else None

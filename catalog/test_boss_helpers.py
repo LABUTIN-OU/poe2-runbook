@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright © 2026 Sergei Labutin
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
-"""Раздел «Боссы»: удары невидимых помощников и удары, которых в игре нет.
+"""Раздел «Боссы»: удары невидимых помощников, удары, которых в игре нет, и приёмы, которые урона не наносят.
 
 Часть приёмов босс наносит не сам: его умение выпускает невидимого помощника, и бьёт помощник. До 25.12.2026 этих ударов
 не было ни на сайте, ни в программе (у Зикоатля — лучей из голов, его самого частого приёма), зато стоял удар, от которого
 разработчики отказались. Проверяется: кого выпускает умение (таблица клиента), чьей силой считается удар, его имя, куски,
 перезарядка и красная метка, каким доказательством удар снимается со страницы и что сайт и программа показывают одно.
-Правила — work/site/tools/bosses/RULES.md, «Удары невидимых помощников» и «Удары, которых в игре нет».
+До 26.12.2026 атака помощника считалась силой босса, и числа были больше настоящих в 2,6–4,2 раза: помощник бьёт своей. Замеры
+по записям боёв — в BLOWS.
+Правила — work/site/tools/bosses/RULES.md: правило 9, «Удары невидимых помощников», «Удары, которых в игре нет», «Приёмы без урона».
 
 Запуск: python -X utf8 -m unittest catalog.test_boss_helpers"""
 import gzip
@@ -69,23 +71,24 @@ def launch(sid, kind='move_daemon', cd=0):
 class Game:
     """Таблицы игры для проверки. monsters — {монстр: (множитель, разброс, [умения])}, helpers — {умение: помощник},
     unplayed — {монстр: умения, действия которых у него нет}, red — умения с красной меткой, bodies — {монстр: статы урона из
-    файла его тела}."""
+    файла его тела}, summoned — монстры «призванного» вида: их атака — от MinionDamage, он здесь втрое больше Damage."""
 
-    def __init__(self, monsters, helpers, unplayed=None, red=(), marks=True, bodies=None):
+    def __init__(self, monsters, helpers, unplayed=None, red=(), marks=True, bodies=None, summoned=()):
         self.monsters, self.helpers, self.lost, self.red, self.marks = monsters, helpers, unplayed or {}, set(red), marks
-        self.bodies = bodies or {}
+        self.bodies, self.summoned = bodies or {}, set(summoned)
 
     def variety(self, mid):
         if mid not in self.monsters:
             return None
         mult, spread, skills = self.monsters[mid]
-        return {'DamageMultiplier': mult, 'spread': spread, 'GrantedEffects': [(mid, i) for i in range(len(skills))]}
+        return {'DamageMultiplier': mult, 'spread': spread, 'GrantedEffects': [(mid, i) for i in range(len(skills))],
+                'summoned': mid in self.summoned}
 
     def monster_type(self, v):
-        return {'DamageSpread': v['spread']}
+        return {'DamageSpread': v['spread'], 'IsSummoned': v['summoned']}
 
     def monster_stats(self, level):
-        return {'Damage': 100 * level, 'MoreElementalDamage': 0, 'MoreChaosDamage': 0}
+        return {'Damage': 100 * level, 'MinionDamage': 300 * level, 'MoreElementalDamage': 0, 'MoreChaosDamage': 0}
 
     def effect(self, e):
         return self.monsters[e[0]][2][e[1]]
@@ -119,10 +122,10 @@ BOSS = 'Metadata/Monsters/Test/Golem'
 TO_LIGHTNING = 'active_skill_base_physical_damage_%_to_convert_to_lightning'
 
 
-def attacks(skills, helpers, others, manual=None, levels=(10, 20), **game):
+def attacks(skills, helpers, others, manual=None, levels=(10, 20), strong=None, **game):
     """({ключ: удар}, счёт кусков) босса BOSS: множитель 200 %, разброс 20 %; helpers — {умение: помощник}, others —
-    {помощник: его умения} (множитель 50 %, разброса нет)."""
-    monsters = {BOSS: (200, 20, skills), **{mid: (50, 0, xs) for mid, xs in others.items()}}
+    {помощник: его умения} (множитель 50 %, а назван в strong — оттуда; разброса нет)."""
+    monsters = {BOSS: (200, 20, skills), **{mid: ((strong or {}).get(mid, 50), 0, xs) for mid, xs in others.items()}}
     got, _hand, held, count = calc.attacks_of(Game(monsters, helpers, **game), {'ids': [BOSS], 'levels': {'list': list(levels)}},
                                               manual or {})
     return {a['key']: a for a in got + held}, count
@@ -190,17 +193,40 @@ class TableTest(unittest.TestCase):
 
 @there
 class HitTest(unittest.TestCase):
-    """Удар помощника — удар босса: число, имя, куски, перезарядка, ответы «Что спасает»."""
+    """Удар помощника стоит среди ударов босса: число — его силы, имя, куски, перезарядка, ответы «Что спасает»."""
 
-    def test_the_strength_is_of_the_boss(self):
-        """У атаки помощника множитель и разброс — босса, а не помощника, на каждом уровне (RULES.md, правило 9: на записях её не
-        поймали — большее из двух). Чары помощника — test_boss_strength.py."""
+    def test_the_strength_is_its_own(self):
+        """У атаки помощника множитель и разброс — его, а не босса, на каждом уровне (RULES.md, правило 9: замеры — BLOWS). Чары
+        помощника — test_boss_strength.py."""
         got, count = attacks([launch('MDGolemFan')], {'MDGolemFan': 'Head'}, {'Head': [attack('GAGolemRay')]})
         self.assertEqual(list(got), ['ray'])
         self.assertEqual({lv: e['types'] for lv, e in got['ray']['levels'].items()},
-                         {'10': {'physical': [1600, 2400]}, '20': {'physical': [3200, 4800]}})
+                         {'10': {'physical': [500, 500]}, '20': {'physical': [1000, 1000]}})
         self.assertEqual(got['ray']['helpers'], {'GAGolemRay': ['MDGolemFan']})
         self.assertEqual((count['placed'], count['silent'], count['unplaced']), (2, 0, []))
+
+    def test_a_summoned_helper(self):
+        """«Призванный» вид: атака — от MinionDamage, своим же множителем; чары и урон в секунду те же, что у любого. Пометка на виде
+        самого помощника: у босса и у другого помощника всё по-прежнему."""
+        pool = attack('GSGolemPool')
+        pool['types'] = ('Spell',)
+        pool['sets'][0]['levels'][0]['float'] = {'base_physical_damage_to_deal_per_minute': 6000}
+        pool['sets'][0].update(baseEff=1, incEff=0, dmgIncEff=0)
+        kit = ([attack('GAGolemSlam'), launch('MDGolemFan'), launch('MDGolemWall')], {'MDGolemFan': 'Head', 'MDGolemWall': 'Eye'},
+               {'Head': [attack('GAGolemRay'), pool], 'Eye': [attack('GAGolemBeam')]})
+        plain, now = attacks(*kit)[0], attacks(*kit, summoned=['Head'])[0]
+        self.assertEqual({k for k in now if now[k] != plain[k]}, {'ray'})
+        self.assertEqual([got['ray']['levels']['10']['types'] for got in (plain, now)],
+                         [{'physical': [500, 500]}, {'physical': [1500, 1500]}])
+
+    def test_one_skill_of_two_helpers(self):
+        """Одно умение у двух помощников разной силы — удар один, и число его — того, кто бьёт сильнее, в каком бы порядке они ни шли."""
+        starts, sent = [launch('MDGolemFan'), launch('MDGolemWall')], {'MDGolemFan': 'Head', 'MDGolemWall': 'Eye'}
+        heads = {'Head': [attack('GAGolemRay')], 'Eye': [attack('GAGolemRay')]}
+        for strong in ({'Head': 80}, {'Eye': 80}):
+            got, _count = attacks(starts, sent, heads, strong=strong)
+            self.assertEqual((list(got), got['ray']['levels']['10']['types'], got['ray']['helpers']),
+                             (['ray'], {'physical': [800, 800]}, {'GAGolemRay': ['MDGolemFan', 'MDGolemWall']}), strong)
 
     def test_one_hit_of_several_techniques(self):
         """Одно умение помощника у разных приёмов — один удар: запуски — его куски, перезарядка — наименьшая из них, а есть
@@ -215,10 +241,10 @@ class HitTest(unittest.TestCase):
 
     def test_a_piece_of_the_same_technique(self):
         """Приём бьёт и сам, и помощником: удар один, перезарядка — как у остальных, наибольшая из кусков."""
-        got, _count = attacks([attack('GAGolemVomit', percent=50), launch('MDGolemVomit', cd=6)], {'MDGolemVomit': 'Ball'},
+        got, _count = attacks([attack('GAGolemVomit', percent=20), launch('MDGolemVomit', cd=6)], {'MDGolemVomit': 'Ball'},
                               {'Ball': [attack('GAGolemVomitBall')]})
         self.assertEqual((list(got), got['vomit']['cd']), (['vomit'], 6))
-        self.assertEqual(got['vomit']['levels']['10']['types'], {'physical': [1600, 2400]})      # наибольший кусок — помощника
+        self.assertEqual(got['vomit']['levels']['10']['types'], {'physical': [500, 500]})        # наибольший кусок — помощника
         self.assertEqual(set(got['vomit']['pieces']), {'GAGolemVomit', 'MDGolemVomit', 'GAGolemVomitBall'})
         # своего урона у приёма нет — удар тот же, и зовётся он приёмом, а не умением помощника
         got, _count = attacks([launch('MDGolemVomit', cd=6)], {'MDGolemVomit': 'Ball'}, {'Ball': [attack('GAGolemVomitBall')]})
@@ -345,6 +371,80 @@ class GoneTest(unittest.TestCase):
         self.assertEqual(sorted(got), ['combo', 'ray', 'slam'])
 
 
+@there
+class HandTest(unittest.TestCase):
+    """Умение стоит в списке самого босса, а бьёт им его помощник (дух, шар, рука) — ручной слой, hands: число помощника."""
+
+    OWN = [attack('GAGolemSlam', cd=4), attack('GAGolemGhostSlash', cd=7), launch('MDGolemFan')]
+    SENT = {'MDGolemFan': 'Head'}
+    KIT = {'Ghost': [attack('GAGolemGhostSlash')], 'Head': [attack('GAGolemRay')]}
+
+    @staticmethod
+    def manual(who='Ghost', pieces=('GAGolemGhostSlash',), ids=(BOSS,), **more):
+        return dict({'hands': [{'ids': list(ids), 'who': who, 'pieces': list(pieces), 'why': '…', 'seen': '…'}]}, **more)
+
+    def test_only_the_number_is_of_the_helper(self):
+        """Карточка прежняя — ключ, имя, куски, перезарядка, место; число — помощника, на каждом уровне. Прочие удары те же."""
+        plain, _count = attacks(self.OWN, self.SENT, self.KIT)
+        got, count = attacks(self.OWN, self.SENT, self.KIT, self.manual())
+        self.assertEqual((list(got), {k for k in got if got[k] != plain[k]}), (list(plain), {'ghost-slash'}))
+        mine, was = got['ghost-slash'], plain['ghost-slash']
+        self.assertEqual({k for k in mine if mine[k] != was[k]}, {'levels'})
+        self.assertEqual({lv: (e['types'], was['levels'][lv]['types']) for lv, e in mine['levels'].items()},
+                         {'10': ({'physical': [500, 500]}, {'physical': [1600, 2400]}),
+                          '20': ({'physical': [1000, 1000]}, {'physical': [3200, 4800]})})
+        self.assertEqual((count['hands'], count['lost'], count['unplaced']), ([('GAGolemGhostSlash', 'Ghost')], [], []))
+        # запись о другом боссе — не про этого
+        self.assertEqual(attacks(self.OWN, self.SENT, self.KIT, self.manual(ids=['Other']))[0], plain)
+
+    def test_a_summoned_hand(self):
+        """Рука «призванного» вида — от MinionDamage (Бодах)."""
+        got, _count = attacks(self.OWN, self.SENT, self.KIT, self.manual(), summoned=['Ghost'])
+        self.assertEqual(got['ghost-slash']['levels']['10']['types'], {'physical': [1500, 1500]})
+
+    def test_the_game_has_changed(self):
+        """Помощника или его умения в таблицах больше нет (или умения нет у босса) — число прежнее, босса, и запись названа."""
+        plain, _count = attacks(self.OWN, self.SENT, self.KIT)
+        for manual, lack in ((self.manual(who='Gone'), ['GAGolemGhostSlash']), (self.manual(pieces=['GAGolemSlam']), ['GAGolemSlam']),
+                             (self.manual(pieces=['GAGolemOld']), ['GAGolemOld'])):
+            got, count = attacks(self.OWN, self.SENT, self.KIT, manual)
+            self.assertEqual((got, count['lost'], count['hands']), (plain, [(manual['hands'][0]['who'], lack)], []))
+
+    def test_a_silent_skill_is_an_error(self):
+        """Прочее ранящее умение помощника, о котором не сказано, — как кусок без места; оно же в записи сцены о нём, в ударе или в
+        not, — нет."""
+        kit = dict(self.KIT, Ghost=self.KIT['Ghost'] + [attack('GAGhostKick')])
+        self.assertEqual(attacks(self.OWN, self.SENT, kit, self.manual())[1]['unplaced'], ['GAGhostKick'])
+        row = {'ids': [BOSS], 'who': 'Ghost', 'why': '…', 'seen': '…', 'hits': [{'name': 'Kick', 'pieces': ['GAGhostKick']}]}
+        got, count = attacks(self.OWN, self.SENT, kit, self.manual(scene=[row]))
+        self.assertEqual((sorted(got), count['unplaced']), (['ghost-slash', 'kick', 'ray', 'slam'], []))
+        far = dict(kit, Ghost=kit['Ghost'] + [attack('GAGhostRoar')])
+        self.assertEqual(attacks(self.OWN, self.SENT, far, self.manual(scene=[dict(row, **{'not': {'GAGhostRoar': 'в бою нет'}})]))[1]
+                         ['unplaced'], [])
+
+
+@there
+class HarmlessTest(unittest.TestCase):
+    """Приём с множителем атаки, который урона не наносит (плавник Великой белой туши), — ручной слой, harmless."""
+
+    OWN = [attack('GAGolemSlam'), attack('EAAGolemFin'), attack('GAGolemRay')]
+    MANUAL = {'harmless': [{'ids': [BOSS], 'pieces': ['EAAGolemFin'], 'why': '…', 'seen': '…'}]}
+
+    def test_it_is_off_the_page(self):
+        """Карточки нет, кусок назван отдельно, а не потерян; прочие удары — те же. Чужая запись — не про этого босса."""
+        plain, _count = attacks(self.OWN, {}, {})
+        got, count = attacks(self.OWN, {}, {}, self.MANUAL)
+        self.assertEqual(got, {k: a for k, a in plain.items() if k != 'fin'})
+        self.assertEqual((count['harmless'], count['unplaced'], count['lost']), (['EAAGolemFin'], [], []))
+        other = {'harmless': [dict(self.MANUAL['harmless'][0], ids=['Other'])]}
+        self.assertEqual(attacks(self.OWN, {}, {}, other)[0], plain)
+
+    def test_the_game_has_changed(self):
+        """Умения из записи у босса больше нет — запись названа."""
+        got, count = attacks(self.OWN[::2], {}, {}, self.MANUAL)
+        self.assertEqual((sorted(got), count['harmless'], count['lost']), (['ray', 'slam'], [], [(BOSS, ['EAAGolemFin'])]))
+
+
 def cards(b):
     """Все карточки босса сохранённого расчёта: удары с числом и «Другие приёмы»."""
     return b['attacks'] + b['others']
@@ -353,10 +453,37 @@ def cards(b):
 # босс: (ключ удара, уровень, {тип: верх разброса}, перезарядка) — 1.0.1.2.2, верх кампании и карт
 KNOWN = {'zicoatl': ('laser-impacts', 38, {'lightning': 102}, 0), 'tetzcatl': ('laser-impacts', 80, {'lightning': 1368}, 0),
          'menmek': ('laser-impacts', 81, {'lightning': 1408}, 0),
-         'captain-hartlin': ('wave', 52, {'physical': 42, 'cold': 199}, None),
-         'caelus': ('tracking-sword', 56, {'physical': 128}, 20), 'jikatzi': ('pool', 38, {'physical': 126}, 15.5),
+         'captain-hartlin': ('wave', 52, {'physical': 10, 'cold': 47}, None),
+         'caelus': ('tracking-sword', 56, {'physical': 106}, 20), 'vermin-lord': ('vomit', 55, {'physical': 306}, None), 'jikatzi': ('pool', 38, {'physical': 126}, 15.5),
          'mektul': ('sunder-damage', 41, {'fire': 12}, None),
          'jamanra-the-abomination-map': ('obsidian-storm-contact-damage', 80, {'physical': 30, 'lightning': 285}, 40)}
+# умения из списка босса, которыми бьёт помощник (hands): (ключ удара, уровень, {тип: верх разброса}, число попаданий)
+HANDS = {'balbala': [('clone-melee', 19, {'physical': 21}, None), ('clone-knife-throw', 19, {'physical': 30}, None)],
+         'pirasha': [('clone-melee', 65, {'physical': 125}, None), ('clone-knife-throw', 65, {'physical': 178}, None)],
+         'zicoatl': [('ball-lasers', 38, {'lightning': 71}, None)], 'tetzcatl': [('ball-lasers', 65, {'lightning': 180}, None)],
+         'menmek': [('ball-lasers', 10, {'lightning': 16}, None)],
+         'bodach': [('shadow-arm-vacuum-knockdown', 79, {'physical': 1767}, 2)]}
+# Удары помощников на записях боёв 1.0 (RULES.md, правило 9): босс, помощник, умение, уровень, сколько снято — наименьшее и наибольшее
+# (у двух рук Бодаха — на одну), какая доля доходит до этого героя — наименьшая и наибольшая, и что исключено: сила босса ('boss') или, у
+# «призванных», столбец Damage ('damage')
+BLOWS = (
+    # волна: холод при 75% — самое большее сопротивление; физической части — не больше половины брони
+    ('captain-hartlin', 'CaptainRothBossWave', 'GSCaptainRothWaveDamage', 47, (11, 21), (.25, 1), 'boss'),          # ykhfvQI4sBI
+    # пушки: одиночный выстрел босса тем же ядром (573–859) снял с тех же героев 417 и 323: до них доходит от 38 до 73 %
+    ('captain-hartlin', 'CaptainRothBossCannon', 'GACaptainRothGhostCannonImpact', 47, (81, 125), (323 / 859, 417 / 573), 'boss'),
+    # дух: броня не больше 752 (удары самой Балбалы, 71–106, сняли 42–62) — от удара на 14 остаётся 16 %, от удара на 50 — 40 %
+    ('balbala', 'BalbalaClone_', 'BalbalaCloneMelee', 19, (10, 12), ('armour', 752), 'boss'),                       # 9nf9DYTEgb8
+    # луч шара: «Лучи от стен к шару» (136–408) сняли с того же героя 235 — сопротивление молнии не больше 42 %
+    ('zicoatl', 'MDVaalBossStatueBallLightning', 'TBVaalStatueBossBallLasers', 38, (31, 32), (.58, 1), 'boss'),     # 53hZBSTpM9s
+    # шар рвоты: пять ступеней по +10 % на герое, брони не больше 275 («Рвота вплотную», 187–281, сняла 210 и 256). Снято 46, 46, 58 и
+    # критическим 79 (×1,3)
+    ('vermin-lord', 'MDRatKingVomit', 'GARatVomitBallTravel', 55, (46 / 1.5, 79 / 1.5 / 1.3), ('armour', 275), 'boss'),      # uD3h7jeDtFQ
+    # двойники в рывке: броня героини около 665 (три других удара того же боя)
+    ('odyg', 'HarbourGuardBossChargeClone', 'GAHarborBossChargeStomp', 54, (174, 221), ('armour', 665), 'damage'),  # GcYmV0eB8jQ
+    # рука тьмы: первый удар — в щит, конец «Затягивания» — две руки разом, 3 088 по героине без брони
+    ('bodach', 'RitualWendigoDarknessArm', 'GARitualWendigoBossShadowArmIntroSlam', 79, (92, 92), (.9, 1), 'damage'),       # crU4U5-69gU
+    ('bodach', 'RitualWendigoDarknessArm', 'GARitualWendigoBossShadowArmVacuumKnockdown', 79, (1544, 1544), (.9, 1), 'damage'),
+)
 
 
 @there
@@ -369,7 +496,8 @@ class PageTest(unittest.TestCase):
 
     @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
     def test_known_hits(self):
-        """Лучи статуй, волна Хартлина, меч Келуса, шипы Джикатзи, лава Мектула, сфера Яманры-Чудовища — числа и перезарядка."""
+        """Лучи статуй, волна Хартлина, меч Келуса, рвота Повелителя грызунов, шипы Джикатзи, лава Мектула, сфера Яманры-Чудовища —
+        числа и перезарядка."""
         for slug, (key, level, types, cd) in KNOWN.items():
             a = {a['key']: a for a in self.saved[slug]['attacks']}[key]
             self.assertEqual({t: round(hi) for t, (_lo, hi) in a['levels'][str(level)]['types'].items()}, types, slug)
@@ -379,6 +507,21 @@ class PageTest(unittest.TestCase):
             self.assertNotIn('combo', [a['key'] for a in cards(self.saved[slug])], slug)
         storm = {a['key']: a for a in self.saved['jamanra-the-abomination-map']['attacks']}['obsidian-storm']['levels']['80']
         self.assertEqual({t: round(hi) for t, (_lo, hi) in storm['types'].items()}, {'physical': 801})     # а не молния сферы
+
+    @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
+    def test_known_hands(self):
+        """Дух Балбалы и Пирасхи, шары статуй, руки Бодаха — их силой; «Призрачная пушка» Хартлина — по-прежнему силой босса. Плавника
+        Великой белой туши и Песчаного охотника среди ударов нет."""
+        for slug, rows in HANDS.items():
+            page = {a['key']: a for a in self.saved[slug]['attacks']}
+            for key, level, types, hits in rows:
+                a = page[key]
+                self.assertEqual({t: round(hi) for t, (_lo, hi) in a['levels'][str(level)]['types'].items()}, types, (slug, key))
+                self.assertEqual(a.get('hits'), hits, (slug, key))
+        shot = {a['key']: a for a in self.saved['captain-hartlin']['attacks']}['ghost-cannon']['levels']['47']
+        self.assertEqual({t: round(hi) for t, (_lo, hi) in shot['types'].items()}, {'physical': 396, 'fire': 463})
+        for slug in ('great-white-one', 'sandstrider'):
+            self.assertEqual([a['key'] for a in cards(self.saved[slug]) if 'burrowed-fin' in a['key']], [], slug)
 
     def test_the_program_shows_the_same(self):
         """У программы те же удары и числа, что на сайте, у каждого босса; имена новых ударов — на каждом языке."""
@@ -423,13 +566,19 @@ class SavedTest(unittest.TestCase):
                 self.assertEqual(back, [], slug)
                 got = calc.helped(self.T, mon, b['levels']['list'][-1], dead)
                 bosses |= {slug} if got else set()
-                lost += [(slug, sid) for sid in got if sid not in shown]
+                lost += [(slug, sid) for sid in got if sid not in shown | calc.harmless_of(mon, self.manual)[0]]
         self.assertEqual(lost, [])
         self.assertGreaterEqual(len(bosses), 20)
 
-    def test_the_number_is_of_the_boss(self):
-        """У удара помощника на каждом уровне боя — число умения помощника, посчитанного как умение этого босса; запуски — умения
-        самого босса, и каждый стоит в кусках удара на странице."""
+    def hit_by(self, slug):
+        """{умение: Monster}, кто бьёт умением помощника на странице slug: помощник запуска (RULES.md, правило 9)."""
+        b = self.saved[slug]
+        return {sid: aid for m in self.monsters[slug] for sid, (_x, _starts, aid) in calc.helped(
+            self.T, m, b['levels']['list'][-1], calc.gone_of(self.T, m, self.manual)[0]).items()}
+
+    def test_the_number_is_of_the_helper(self):
+        """У удара помощника на каждом уровне боя — число его умения, посчитанного его силой; запуски — умения самого босса, и каждый
+        стоит в кусках удара на странице."""
         index, seen = self.T.effect_by_id(), 0
         for slug, b in self.saved.items():
             shown = {p for a in cards(b) for p in a['pieces']}
@@ -442,8 +591,10 @@ class SavedTest(unittest.TestCase):
                 if 'levels' not in a:
                     continue
                 self.assertEqual(sorted(a['levels'], key=int), [str(lv) for lv in b['levels']['list']], slug)
+                who = self.hit_by(slug)
                 for lv, e in a['levels'].items():
-                    parts = [m.piece(self.T.effect(index[p]), int(lv)) for m in self.monsters[slug] for p in a['pieces']]
+                    parts = [m.piece(self.T.effect(index[p]), int(lv)) for p in a['pieces']
+                             for m in ([who[p]] if p in who else self.monsters[slug])]
                     best = max(calc.total(p['types']) * p.get('centre', 1) for p in parts if p)
                     self.assertAlmostEqual(calc.total(e['types']) / best, 1, delta=0.01, msg='%s %s %s' % (slug, a['key'], lv))
                     seen += 1
@@ -471,6 +622,107 @@ class SavedTest(unittest.TestCase):
                         turned.append((slug, a['key'], lv))
         self.assertEqual(turned, [])
         self.assertGreater(seen, 5000)
+
+    def test_whose_hand_is_proven(self):
+        """Умение босса, которым бьёт помощник (hands): замер по записи 1.0 и причина названы, умение есть и у босса, и у помощника, а
+        число на странице — помощника. Без этих записей число было бы босса, и ничто больше не изменилось бы."""
+        index, hand = self.T.effect_by_id(), {(i, p): x for x in self.manual['hands'] for i in x['ids'] for p in x['pieces']}
+        self.assertEqual(len(hand), sum(len(x['ids']) * len(x['pieces']) for x in self.manual['hands']))        # записано один раз
+        for x in self.manual['hands']:
+            self.assertTrue(x['why'].strip(), x['who'])
+            self.assertRegex(x['seen'], r'верси[ия] 1\.0.*YouTube: [\w-]{11}[ ):,]')
+            helper = calc.Monster(self.T, x['who'])
+            for mid in x['ids']:
+                for m in (helper, calc.Monster(self.T, mid)):
+                    self.assertTrue(set(x['pieces']) <= {e['id'] for e in m.effects}, (mid, m.id))
+        without = {k: v for k, v in self.manual.items() if k != 'hands'}
+        for slug in sorted({s for s, b in self.saved.items() for mid in b['ids'] if any(mid == i for i, _p in hand)}):
+            b = self.saved[slug]
+            row = dict(b, forms=not any(a.get('who') is not None for a in cards(b)))
+            was, now = ({a['key']: a for a in calc.attacks_of(self.T, row, manual)[0]} for manual in (without, self.manual))
+            self.assertEqual(set(was), set(now), slug)
+            for key, a in now.items():
+                mine = {p: hand[mid, p] for mid in b['ids'] for p in a['pieces'] if (mid, p) in hand}
+                if not mine:
+                    self.assertEqual(a, was[key], (slug, key))
+                    continue
+                for lv, e in a['levels'].items():
+                    shown = [({'beam': 'hit'}.get(p['how'], p['how']), set(p['types']), calc.total(p['types']))     # луч — те же попадания
+                             for p in [e] + e.get('more', [])]
+                    for p, x in mine.items():       # число помощника — на карточке, или рядом на ней же больший удар того же рода
+                        got = calc.Monster(self.T, x['who']).piece(self.T.effect(index[p]), int(lv))
+                        self.assertTrue(any(how == got['how'] and types == set(got['types']) and num > calc.total(got['types']) - .3
+                                            for how, types, num in shown), (slug, key, lv, p))
+
+    def test_harmless_is_proven(self):
+        """Приём без урона (harmless): причина по файлам и запись 1.0 названы, умения у босса есть, на странице их нет."""
+        for x in self.manual['harmless']:
+            self.assertTrue(x['why'].strip() and x['pieces'], x)
+            self.assertRegex(x['seen'], r'верси[ия] 1\.0.*YouTube: [\w-]{11}[ ):,]')
+            for mid in x['ids']:
+                self.assertEqual(set(x['pieces']) - {e['id'] for e in calc.Monster(self.T, mid).effects}, set(), mid)
+                homes = [(slug, b) for slug, b in self.saved.items() if mid in b['ids']]
+                self.assertTrue(homes, mid)
+                for slug, b in homes:
+                    self.assertEqual([a['key'] for a in cards(b) if set(a['pieces']) & set(x['pieces'])], [], slug)
+                    self.assertTrue(set(x['pieces']) <= set(b['pieces']['harmless']), slug)
+
+    @unittest.skipUnless(VERSION == '1.0.1.2.2', 'разобраны карточки 1.0.1.2.2')
+    def test_what_an_empty_action_left(self):
+        """Карточки, за которыми в файлах только движение («пустое действие»): сняты те, что на записи 1.0 урона не нанесли, а приём, который
+        начинается с такого движения или кончается им, на месте. Прочие ждут записи: без неё карточка не уходит."""
+        gone = """arbiter-of-ash dodge|arbiter-of-divinity ao-d-p-dodge|balbala combo|bodach taunt|eldra portal-dash sword-spinner-summon
+            gressor-kul dash dodge|lythara-the-wayward-spear cyclone|morwyn cyclone|oriana portal-dash sword-spinner-summon|pirasha combo
+            uxmal dash dodge|vasya cyclone|viper-napuatzi cyclone|viper-napuatzi-map cyclone|xilozoma dash dodge|xyclucian dash dodge"""
+        rows = [r.split() for r in gone.replace('\n', '|').split('|')]
+        self.assertEqual(sum(len(r) - 1 for r in rows), 22)
+        for slug, *keys in rows:
+            self.assertEqual({a['key'] for a in cards(self.saved[slug])} & set(keys), set(), slug)
+        for slug, key in (('balbala', 'multi-stab'), ('viper-napuatzi', 'combo'), ('oriana', 'sword-spinner-damage'), ('eldra', 'sword-spinner-damage'),
+                          ('xyclucian', 'wind-blast'), ('ekbab', 'left-turn'), ('ekbab', 'right-turn'), ('bahlak-the-sky-seer', 'nighttime-daytime'),
+                          ('atziri-the-fell-serpent', 'dash-arc'), ('thariel', 'dual-strike')):
+            self.assertIn(key, {a['key'] for a in self.saved[slug]['attacks']}, slug)
+        index = self.T.effect_by_id()
+        only = [(slug, a['key']) for slug, b in self.saved.items() for a in b['attacks']
+                if a['pieces'] and all((self.T.effect(index[p])['skill'] or '').startswith('empty_action') for p in a['pieces'])]
+        self.assertEqual((len(only), len({slug for slug, _key in only})), (84, 49))
+
+    def test_who_is_summoned(self):
+        """Пометка «призванный» (столбец IsSummoned) есть в таблицах новой версии: без неё атака руки Бодаха и двойников Одига молча упала бы
+        в 2–5 раз. Помечены они, а из самих боссов — никто: появится — посмотреть его числа по записи."""
+        def marked(mid):
+            kind = self.T.monster_type(self.T.variety(mid))
+            self.assertIn('IsSummoned', kind, 'столбца нет: fetch.py')
+            return kind['IsSummoned']
+        self.assertEqual({x['who'].rsplit('/', 1)[-1] for x in self.manual['hands'] if marked(x['who'])},
+                         {'RitualWendigoDarknessArm', 'HarbourGuardBossChargeClone'})
+        self.assertEqual([slug for slug, b in self.saved.items() for i in b['ids'] if self.T.variety(i) and marked(i)], [])
+
+    @unittest.skipUnless(VERSION == '1.0.1.2.2', 'замеры сверены с таблицами 1.0.1.2.2')
+    def test_every_blow_measured(self):
+        """Снятое с героя сходится с силой помощника, а с силой босса (или, у «призванного», со столбцом Damage) — нет, какой бы ни
+        была защита этого героя."""
+        index = self.T.effect_by_id()
+
+        def after(hit, left, side):
+            """Сколько от удара hit доходит до героя: left — (наименьшая, наибольшая доля) или ('armour', сколько её самое большее)."""
+            if left[0] != 'armour':
+                return hit * left[side]
+            return hit if side else 10 * hit * hit / (left[1] + 10 * hit)
+        for slug, short, sid, level, (least, most), left, wrong in BLOWS:
+            boss = self.monsters[slug][0]
+            path = next(m for m in {**{x['who']: 1 for k in ('hands', 'scene') for x in self.manual[k] if boss.id in x['ids']},
+                                    **{a.id: 1 for a in self.hit_by(slug).values()}} if m.endswith('/' + short))
+            helper, x = calc.Monster(self.T, path), self.T.effect(index[sid])
+            low, high = (sum(v[i] for v in helper.piece(x, level)['types'].values()) for i in (0, 1))
+            self.assertTrue(after(low, left, 0) <= least * 1.01 and most <= after(high, left, 1) * 1.01, (slug, sid, low, high))
+            if wrong == 'boss':
+                bad = calc.Monster(self.T, boss.id).piece(x, level)['types'].values()
+                self.assertGreater(after(sum(v[0] for v in bad), left, 0), most, (slug, sid))
+            else:
+                self.assertTrue(self.T.monster_type(helper.v)['IsSummoned'], short)
+                stats = self.T.monster_stats(level)
+                self.assertLess(high * stats['Damage'] / stats['MinionDamage'] * 1.3, least, (slug, sid))       # и критическим ударом
 
     def test_what_is_gone_is_proven(self):
         """Снятый со страницы приём: записи боёв и причина названы, монстры и умения есть в таблицах, а действия его запуска в

@@ -241,6 +241,27 @@ class BossTest(unittest.TestCase):
         self.assertEqual(hd.boss_pool(self.data, 'M/Boss', 2, rarity='normal')['life'], 3000.0)
         self.assertAlmostEqual(hd.boss_pool(self.data, 'M/Boss', 2, life_more=20)['life'], 104400.0)
 
+    def test_a_rare_boss(self):
+        """Командир лиги — редкий монстр на арене босса: здоровье, энергощит и сопротивления — его редкости, и бой короче. Редкость, названная
+        при вызове, важнее; у прочих монстров — как было."""
+        plain = toy()
+        self.data['monsters']['M/Boss'].update(rarity='rare', res={'fire': [15, 15, 20, 40]})
+        p = hd.boss_pool(self.data, 'M/Boss', 2)
+        self.assertEqual((p['life'], p['es'], hd.boss_life(self.data, 'M/Boss', 2)), (24000.0, 600.0, 24600.0))       # 3000 × 8; 10% от 3000 × 2
+        self.assertEqual((hd.boss_resist(self.data, 'M/Boss'), hd.boss_resist(self.data, 'M/Boss', 'unique')), ({'fire': 20}, {'fire': 40}))
+        self.assertEqual(hd.boss_pool(self.data, 'M/Boss', 2, rarity='unique')['life'], 87000.0)
+        self.assertEqual((hd.boss_rarity(plain, 'M/Boss'), hd.boss_rarity(plain, 'нет такого'), hd.boss_rarity(self.data, 'M/Boss')),
+                         ('unique', 'unique', 'rare'))
+        srcs, ctx = hd.hero_sources(self.data, GEMS, [{'gem': 'G/Bolt', 'level': 1}])
+        f = hd.fight(self.data, srcs, {}, 'M/Boss', 2, ctx)
+        self.assertEqual((f['pool'], f['resist']), (24600.0, {'fire': 20}))
+        self.assertAlmostEqual(f['dps'], 88.0 / 2.013)                      # 80% от 100 × 1,1
+        low, _ = hd.hero_sources(self.data, GEMS, [{'gem': 'G/Bolt', 'level': 1}], bound='low')
+        high, _ = hd.hero_sources(self.data, GEMS, [{'gem': 'G/Bolt', 'level': 1}], bound='high')
+        both = [hd.attack_times(d, low, high, 'M/Boss', 2, hd.scale_all(low, {}, ctx, 'low', grow=False), hd.scale_all(high, {}, ctx, 'high', grow=False))
+                for d in (self.data, plain)]
+        self.assertLess(both[0][0]['slow']['uses'] * 3, both[1][0]['slow']['uses'])
+
     def test_armour_against_physical(self):
         # броня 100 × (1 + 100%) = 200 на уровне 3; удар 20 физического: 200 / (200 + 200) = 50%; удар 2 — до 75%
         s = {'hit': {'physical': 20.0}, 'dot': {}, 'crit': 0.0, 'critBonus': 1.0, 'pen': {}, 'ignore': []}

@@ -105,7 +105,8 @@ SAVERS = ('area', 'none', 'beam', 'ground')     # спасает не защит
 # подпись под числом — подпись строки прежней карточки («Удар», «В центре») со строчной буквы там, где так пишут
 # подпись (немецкие существительные — с прописной, у японского, корейского и тайского регистра нет)
 LOWER_CAPTION = ('ru', 'en', 'es', 'fr', 'pt', 'tr')
-# число измерено по записям боёв, в файлах игры его нет (measured: calc.py, join_measured) — «≈ 5 250», а под «✓» — откуда оно
+# число измерено по записям боёв, в файлах игры его нет (measured: calc.py, join_measured) — «≈ 5 250», а записи дали только
+# границы — «≈ 350–400»; под «✓» — откуда оно
 ABOUT = '≈\u00a0'
 # ролик — два источника (договор, п. 4): AV1, потом H.264 (Safari без AV1 берёт второй)
 SOURCES = (('av1', 'video/mp4; codecs="av01.0.05M.08"'), ('h264', 'video/mp4; codecs="avc1.640020"'))
@@ -402,6 +403,11 @@ class Section:
 
     def taken(self, types, res, k=1.0):
         return sum(hi * k * (1 if t == 'physical' else 1 - res / 100.0) for t, (lo, hi) in types.items())
+
+    def about(self, e, res, code):
+        """Измеренный урон в секунду по герою с сопротивлением res: «≈ 5 250», у границ — обе: «≈ 350–400»."""
+        low, high = (fmt_int(self.taken({t: (v[i], v[i]) for t, v in e['types'].items()}, res), code) for i in (0, 1))
+        return ABOUT + (high if low == high else '%s–%s' % (low, high))
 
     def danger(self, a, e, res, code):
         """Строки карточки, число таблицы с единицей и вес для порядка (как в макете: земля — за 3 с, луч — за 6
@@ -940,19 +946,20 @@ class Section:
                               '<span data-v="%s">%s</span>' % ('|'.join(heroes), heroes[-1])))
         sec.append('<div class="lvl">%s</div>' % ''.join(lv))
 
-        def num(vals, about):
-            """Число со всеми уровнями: показан худший, остальные — в data-v. about — измерено: «≈» перед каждым."""
-            vals = [(ABOUT if about else '') + fmt_int(v, code) for v in vals]
+        def num(vals):
+            """Число со всеми уровнями: показан худший, остальные — в data-v."""
             if len(set(vals)) > 1:
                 return '<b class="num" data-v="%s">%s</b>' % ('|'.join(vals), vals[-1])
             return '<b class="num">%s</b>' % vals[-1]
 
         def numbers(a, line):
             """Числа строки карточки (lines) — [(подпись, число)]."""
+            if a.get('measured'):                           # урон в секунду с записей боёв: строка одна
+                return [('r_sec', num([self.about(a['levels'][L], self.res(b, int(L)), code) for L in idx]))]
             at = [self.strongest(a, a['levels'][L], line, self.res(b, int(L)), code) for L in idx]
             # подписи — как на худшем уровне; на другом уровне наибольший кусок удара может быть другим (без центра или
             # частей): тогда под подписью — число этого уровня целиком
-            return [(label, num([dict(d['rows']).get(label, d['top']) for d in at], a.get('measured'))) for label, _ in at[-1]['rows']]
+            return [(label, num([fmt_int(dict(d['rows']).get(label, d['top']), code) for d in at])) for label, _ in at[-1]['rows']]
 
         grouped = len(whos) > 1
         h = 4 if grouped else 3

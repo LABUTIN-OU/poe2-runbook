@@ -16,6 +16,7 @@
   Факт     — копия предмета и «Вставить»: журнал игры о вставке молчит. В счёт идёт только самоцвет во ВЗЯТОМ гнезде,
              вставленный после того, как гнездо последний раз сняли (live): снятое гнездо — запись забыта, в журнале
              страницы об этом строка (gone).
+  Радиус   — что строки утерянного самоцвета дают узлам вокруг гнезда — jewelradius.py.
   Вид      — Рубин, Изумруд, Сапфир (метки strjewel / dexjewel / intjewel: gamedata.JEWEL_KINDS) — не поле автора:
              программа сама называет, на каком виде стат бывает (carry). Алмаз несёт строки всех трёх видов — в словах
              вида его нет, иначе он стоял бы в каждой строке.
@@ -35,6 +36,7 @@ CLASS = 'Jewel'             # класс предметов игры
 PLACE = ID + '/'            # место памяти вставленного самоцвета: 'jewels/<id узла-гнезда>'
 ZAROKH = 'DeliriumAnoint_ZarokhsGift_'      # зачарование амулета «Дар Зарока»: даёт гнездо (items версии)
 RE_SOCKET = re.compile(r'^(voices_)?jewel_slot')     # гнёзда дерева игры: обычные и «зловещие»
+RE_APART = re.compile(r'^voices_jewel_slot')          # «зловещие»: с деревом не связаны (jewelradius.linked)
 SIMPLE = ('strjewel', 'dexjewel', 'intjewel')        # простые виды — слова у стата: Рубин, Изумруд, Сапфир
 
 
@@ -51,6 +53,13 @@ def node_of(key):
 def is_socket(nid):
     """Узел дерева — гнездо для самоцвета (по id игры: jewel_slot…, voices_jewel_slot…)."""
     return isinstance(nid, str) and bool(RE_SOCKET.match(nid))
+
+
+def fits(item, nid):
+    """Можно ли вставить самоцвет item в гнездо nid. «Зловещее гнездо для самоцвета (Sinister Jewel Socket)» — и то, что даёт «Дар
+    Зарока», — уникальных не принимает: подсказка игры «Sinister Jewel Sockets» — «Unique Jewels cannot be socketed in Sinister
+    Jewel Sockets»."""
+    return (item or {}).get('rarity') != 'unique' or not (nid == ZAROKH or RE_APART.match(nid))
 
 
 def is_jewel(item):
@@ -163,21 +172,23 @@ def stage_at(plan, pos):
     return n
 
 
-def first(plan):
-    """Этап, с которого у плана первое гнездо: (шаг начала — id или None, этап) или (None, None) — гнёзд нет."""
+def first(plan, item=None):
+    """Этап, с которого у плана первое гнездо (item — гнездо, куда этот самоцвет встанет: fits): (шаг начала — id или None, этап)
+    или (None, None) — гнёзд нет."""
     for st, v in stage_versions(plan):
-        if version_sockets(v):
+        if any(fits(item, nid) for nid in version_sockets(v)):
             return st.get('from'), st
     return None, None
 
 
-def spots(plan, taken=()):
-    """Места слота у героя — взятые гнёзда дерева (taken — id взятых узлов по порядку взятия): [{node, n, key}] по номеру.
-    Гнездо «Дара Зарока» сюда не идёт: взято ли оно, лог не говорит (не проверено в игре)."""
+def spots(plan, taken=(), item=None):
+    """Места слота у героя — взятые гнёзда дерева (taken — id взятых узлов по порядку взятия): [{node, n, key}] по номеру. item —
+    самоцвет, которому ищут место: только гнёзда, куда он встанет (fits). Гнездо «Дара Зарока» сюда не идёт: взято ли оно, лог не
+    говорит (не проверено в игре)."""
     nums = numbers(plan, taken)
     got = []
     for nid in taken or ():
-        if is_socket(nid) and nid not in got:
+        if is_socket(nid) and nid not in got and fits(item, nid):
             got.append(nid)
     return sorted(({'node': x, 'n': nums[x], 'key': place(x)} for x in got), key=lambda s: s['n'])
 
@@ -338,14 +349,14 @@ def memo(cat, name, key, make):
     (gamedata.with_stats) собирается заново на каждую проверку плана в редакторе, а данные игры в нём те же. Ключ —
     объекты данных игры (bases, mods, implicits, augments; запись держит их — id не переиспользуется), версия каталога,
     таблица статов в том, что считают slotstats.carriers и _found (ids, local, inc, слои more, capUp, from, fromMore, convert,
-    gain, byItem, base, prop: свой стат автора её меняет), и key."""
+    gain, byItem, byHero, base, prop: свой стат автора её меняет), и key."""
     parts = tuple((cat or {}).get(k) for k in ('bases', 'mods', 'implicits', 'augments'))
     table = (((cat or {}).get('stats') or {}).get('stats') or {})
     by_cls = lambda d: tuple(sorted((c, tuple(v or ())) for c, v in (d or {}).items()))        # noqa: E731
     sig = (name, tuple(id(p) for p in parts), (cat or {}).get('version'),
            tuple((sid, tuple(st.get('ids') or ()), tuple(st.get('local') or ()), tuple(st.get('inc') or ()),
                   tuple(st.get('more') or ()), tuple(st.get('capUp') or ()), by_cls(st.get('from')), by_cls(st.get('fromMore')),
-                  by_cls(st.get('convert')), by_cls(st.get('gain')), tuple(st.get('byItem') or ()),
+                  by_cls(st.get('convert')), by_cls(st.get('gain')), tuple(st.get('byItem') or ()), tuple(st.get('byHero') or ()),
                   st.get('base'), st.get('prop')) for sid, st in sorted(table.items()) if isinstance(st, dict)), key)
     hit = _MEMO.get(sig)
     if hit is None:

@@ -1304,10 +1304,11 @@ def build_stats(table, texts, ways=None):
     которые меняют саму вещь (броня доспеха, дух скипетра): на вещи они уже учтены в её свойстве prop
     («Броня: 358»), поэтому в сумму идёт prop, а не они; cap — предел, выше которого стат бесполезен.
     Свойство, которого в данных игры нет (переименовано патчем), из стата убирается и попадает
-    в список missing — сборка о нём сообщает. Слои модели героя (inc, more, from, capUp) и раздел hero
+    в список missing — сборка о нём сообщает. Слои модели героя (planner/itemstats.py: LAYERS и KEYED) и раздел hero
     (герой без снаряжения) переходят как есть: их свойства — и из описаний дерева умений, которых в таблице
-    текстов предметов нет; сверяет их planner/test_heromodel.py по описаниям игры. Так же — раздел bonuses (что
-    усиливает бонусы надетого предмета целиком: planner/hands.py, shares).
+    текстов предметов нет; сверяет их planner/test_heromodel.py по описаниям игры. Так же — разделы bonuses (что
+    усиливает бонусы надетого предмета целиком: planner/hands.py, shares), passives (что меняет числа других узлов:
+    planner/heromodel.py, hero_values) и taken (как удар ложится на героя: там же, traits).
     propIds — закрепления id свойств игры ({id: ключ строки}: строка, сменившая ключ в новой версии игры, сохраняет
     id, на который ссылаются планы, — planner/gamedata.prop_ids) — переходят как есть.
     units — единицы статов, чьё число строка игры пересчитывает ({стат: [во сколько раз число игры больше числа строки,
@@ -1328,8 +1329,9 @@ def build_stats(table, texts, ways=None):
     out = {'stats': stats, 'order': [s for s in table.get('order') or [] if s in stats], 'missing': missing}
     if table.get('hero'):
         out['hero'] = table['hero']
-    if table.get('bonuses'):
-        out['bonuses'] = table['bonuses']
+    for part in ('bonuses', 'passives', 'conquered', 'taken'):
+        if table.get(part):
+            out[part] = table[part]
     if isinstance(table.get('propIds'), dict):
         out['propIds'] = dict(table['propIds'])
     less = sorted(i for i in (ways or {}).get('less') or () if i in known)
@@ -1394,6 +1396,28 @@ def gem_spends(names, skills):
         ids = {x.get('id') for ss in rec.get('stat_sets') or () for x in (ss.get('static') or {}).get('stats') or ()}
         out.update(sid for sid, asks in SPENDS.items() if ids & set(asks))
     return sorted(out)
+
+
+# свойство камня поддержки «Supports Persistent Skills, making them Reserve Life instead of Spirit»: сколько сотых долей процента
+# здоровья удерживает умение за каждую единицу духа, которую заняло бы
+LIFE_FOR_SPIRIT = 'skill_reserves_X_life_permyriad_per_spirit_instead_of_spirit'
+
+
+def gem_life(names, skills):
+    """Число свойства LIFE_FOR_SPIRIT у умений камня (names; skills — skills.json): с этим камнем поддержки умение удерживает
+    здоровье вместо духа. Такого свойства нет — None."""
+    for name in names or ():
+        for ss in ((skills or {}).get(name) or {}).get('stat_sets') or ():
+            for x in (ss.get('static') or {}).get('stats') or ():
+                if x.get('id') == LIFE_FOR_SPIRIT and x.get('value'):
+                    return x['value']
+    return None
+
+
+def gem_reserve_mult(names, skills):
+    """Во сколько раз больше духа удерживает умение с этим камнем поддержки, в процентах игры: 140 — в 1,4 раза (reserve_mult первого из
+    умений камня names, у которого он есть; skills — skills.json: catalog/dat_gems.py). Множителя нет — None."""
+    return next((skills[n]['reserve_mult'] for n in names or () if ((skills or {}).get(n) or {}).get('reserve_mult')), None)
 
 
 def gem_reserve(names, skills):
@@ -1540,7 +1564,9 @@ def build_gems(gems, items=None, skills=None):
     умолчанию; perCurse — дух за каждое проклятие в гнёздах; unknown — числа в данных нет). enemyCap — предел уровня
     врагов, на которых действует умение, по уровням камня (gem_cap: проклятия, «Морозная бомба», «Гроза»). accepts — у мета-умения:
     какие камни умений игра даёт вставить в его гнёзда (meta_accepts). spends — что герой тратит, пользуясь камнем, кроме маны
-    (gem_spends: рунический барьер). У камня-заготовки («Spectre: {0}»: камень призрака,
+    (gem_spends: рунический барьер). lifeForSpirit — с этим камнем поддержки умение удерживает здоровье вместо духа: сотых долей
+    процента за единицу духа (gem_life). reserveMult — с этим камнем поддержки умение удерживает духа больше обычного, в
+    процентах (gem_reserve_mult: 140 у «Heightened Curse»). У камня-заготовки («Spectre: {0}»: камень призрака,
     связанный с монстром)
     число в данных — заготовки, а дух занимает монстр, какого связали (poe2wiki, Bind Spectre: «a spirit reservation
     that varies depending on the power of the monster»), — у него reserve.unknown, spirit остаётся как в данных.
@@ -1572,6 +1598,12 @@ def build_gems(gems, items=None, skills=None):
         spends = gem_spends(g.get('grants_skills'), skills)
         if spends:
             out[key]['spends'] = spends
+        life = gem_life(g.get('grants_skills'), skills)
+        if life:
+            out[key]['lifeForSpirit'] = life
+        times = gem_reserve_mult(g.get('grants_skills'), skills) if g.get('gem_type') == 'support' else None
+        if times:
+            out[key]['reserveMult'] = times
         if from_ascendancy(key, g):
             out[key]['ascendancy'] = True
         service = base['display_name'].startswith('[') or base['display_name'] in SERVICE_GEMS
@@ -2860,11 +2892,10 @@ HAND_TAGS = ('onehand', 'twohand', 'shield', 'focus', 'quiver')       # метк
 HAND_CSD = ('passive_skill_stat_descriptions.csd.gz', 'stat_descriptions.csd.gz')
 
 
-def hand_lines(folder, stats, files=HAND_CSD):
-    """Первая строка описания свойства по-английски, без разметки: {код свойства: строка} — сначала описание узла
-    дерева (passive_skill_stat_descriptions), потом общее. По ней узнаётся узел дерева, который даёт исключение рук
-    («You can equip a Focus while wielding a Staff»). files — откуда брать: одно общее (HAND_CSD[1:]) — как свойство
-    пишет предмет: ключевой узел там — одно название («Giant's Blood»)."""
+def hand_texts(folder, stats, files=HAND_CSD):
+    """Описание свойства по-английски, без разметки, по строкам: {код свойства: [строка, …]} — сначала описание узла дерева
+    (passive_skill_stat_descriptions), потом общее. files — откуда брать: одно общее (HAND_CSD[1:]) — как свойство пишет
+    предмет: ключевой узел там — одно название («Giant's Blood»)."""
     import gzip
     out = {}
     for name in files:
@@ -2877,17 +2908,24 @@ def hand_lines(folder, stats, files=HAND_CSD):
                 continue
             m = re.search(r'description\r?\n\t1 ' + re.escape(sid) + r'\r?\n\t\d+\r?\n\t\t[^"\r\n]*"([^"\r\n]*)"', text)
             if m:
-                out[sid] = ' '.join(unmark(m.group(1).split('\\n')[0]).split())
+                out[sid] = [' '.join(unmark(line).split()) for line in m.group(1).split('\\n')]
     return out
+
+
+def hand_lines(folder, stats, files=HAND_CSD):
+    """Первая строка описания свойства (hand_texts): {код свойства: строка}. По ней узнаётся узел дерева, который даёт
+    исключение рук («You can equip a Focus while wielding a Staff»)."""
+    return {sid: said[0] for sid, said in hand_texts(folder, stats, files).items()}
 
 
 def build_hands(rules, bases, mods=None, folder=None):
     """Правила рук (catalog/extra/hands.json) вместе с тем, что игра знает сама (planner/hands.py их читает).
     У класса — его запись из правил и two: двуручный (метка twohand у всех баз класса). held — классы, которые держат в
     руках (у всех баз класса метка руки: onehand, twohand, shield, focus, quiver); missing — такие классы без правила
-    (новый класс игры: проверка каталога его называет); у исключения — mods (моды игры с его свойствами) и lines (первая
-    строка описания его свойств по-английски: по ней узнаётся узел дерева, который его даёт); notes — что в правилах
-    не сошлось с данными игры. Правил нет — {}."""
+    (новый класс игры: проверка каталога его называет); у исключения — mods (моды игры с его свойствами) и lines (строка
+    описания его свойств по-английски, по которой узнаётся узел дерева, который его даёт: первая, а у исключения с полем
+    says — названная им: «Triple Attribute requirements of Martial Weapons»); notes — что в правилах не сошлось с данными
+    игры. Правил нет — {}."""
     if not rules or not rules.get('classes'):
         return {}
     by = {}
@@ -2913,19 +2951,29 @@ def build_hands(rules, bases, mods=None, folder=None):
             notes.append('у правила класса «%s» нет src' % cls)
         classes[cls] = rec
     stats = {s for e in rules.get('exceptions') or () for s in e.get('stats') or ()}
-    lines = hand_lines(folder, stats)
+    texts = hand_texts(folder, stats)
+    tags = {t for sets in by.values() for s in sets for t in s}
     exceptions = []
     for e in rules.get('exceptions') or ():
         rec = dict(e)
         mine = set(e.get('stats') or ())
         rec['mods'] = sorted(k for k, m in (mods or {}).items()
                              if isinstance(m, dict) and mine & {s.get('id') for s in m.get('stats') or ()})
-        rec['lines'] = sorted({lines[s] for s in mine if lines.get(s)})
+        says = e.get('says')
+        rec['lines'] = sorted({says} & {x for s in mine for x in texts.get(s) or ()} if says
+                              else {texts[s][0] for s in mine if texts.get(s)})
         for c in list(e.get('classes') or ()) + [e.get('main'), e.get('off')]:
             if c and c not in known:
                 notes.append('исключение «%s»: класса «%s» нет в правилах' % (e.get('id'), c))
+        # правило о другом месте: его классы — среди баз игры, метка — у какой-нибудь из них
+        for c in [e.get('closes')] + list(e.get('mixes') or ()):
+            if c and c not in by:
+                notes.append('исключение «%s»: класса «%s» нет в данных игры' % (e.get('id'), c))
+        tag = (e.get('needs') or {}).get('tag')
+        if tag and tag not in tags:
+            notes.append('исключение «%s»: метки «%s» нет ни у одной базы' % (e.get('id'), tag))
         if not rec['lines']:
-            notes.append('исключение «%s»: описания свойств нет в данных игры' % e.get('id'))
+            notes.append('исключение «%s»: %s нет в данных игры' % (e.get('id'), 'строки «%s»' % says if says else 'описания свойств'))
         exceptions.append(rec)
     return dict(rules, classes=classes, exceptions=exceptions, held=held,
                 missing=[c for c in held if c not in known], notes=sorted(set(notes)))
@@ -2933,9 +2981,10 @@ def build_hands(rules, bases, mods=None, folder=None):
 
 def add_unique_hands(uniques, digest, hands, folder=None):
     """Уникальные, которые сами меняют правило рук («Несущий дождь», «Древохваты» — «Кровь гиганта»): uniques[имя].hands =
-    [id исключений] — по строке карточки, какой игра пишет свойство исключения на предмете (выжимка: rules). Уникальный —
-    тем же правилом, что умения (add_unique_grants: по имени, иначе по рисунку). Ответ — карточки с таким свойством, чей
-    уникальный не нашёлся. Таблица меняется на месте."""
+    [id исключений] — по строке карточки, какой игра пишет свойство исключения на предмете (выжимка: rules), и те, что
+    исключение назвало само (may: свойство у предмета бывает, а карточка показывает другое). Уникальный — тем же правилом,
+    что умения (add_unique_grants: по имени, иначе по рисунку). Ответ — карточки с таким свойством, чей уникальный не
+    нашёлся. Таблица меняется на месте."""
     exs = (hands or {}).get('exceptions') or ()
     said = hand_lines(folder, {s for e in exs for s in e.get('stats') or ()}, HAND_CSD[1:])
     ids = {}
@@ -2944,9 +2993,12 @@ def add_unique_hands(uniques, digest, hands, folder=None):
             ids.setdefault(line, set()).add(e['id'])
     cards = (digest or {}).get('cards') or {}
     by_art = {(u.get('art') or '').lower(): name for name, u in uniques.items() if u.get('art')}
-    lost = []
-    for name, lines in sorted(((digest or {}).get('rules') or {}).items()):
-        got = sorted({eid for line in lines or () for eid in ids.get(line, ())})
+    lost, may = [], {}
+    for e in exs:
+        for name in e.get('may') or ():
+            may.setdefault(name, set()).add(e['id'])
+    for name, lines in sorted({**dict.fromkeys(may), **((digest or {}).get('rules') or {})}.items()):
+        got = sorted({eid for line in lines or () for eid in ids.get(line, ())} | may.get(name, set()))
         if not got:
             continue
         own = name if name in uniques else by_art.get(((cards.get(name) or {}).get('art') or '').lower())

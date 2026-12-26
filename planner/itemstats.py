@@ -30,6 +30,7 @@ RE_COLON = re.compile(r'\s*[:：]\s*')     # «Броня: 358»; в китай�
 RE_LIST = re.compile(r'[,，、]')           # «Уровень 36, 54 Сила»: запятая — и восточная тоже
 SOURCES = {'explicit': None, 'implicit': 'implicit', 'rune': 'rune', 'enchant': 'enchant', 'unique': 'unique'}
 FLASK_CLASSES = ('LifeFlask', 'ManaFlask', 'UtilityFlask')      # классы игры флакона жизни, маны и оберега
+WORN = ('Body Armour', 'Helmet', 'Gloves', 'Boots', 'Belt', 'Amulet', 'Ring', 'Quiver', 'Focus')    # надетое без оружия и щитов
 RE_LEVEL = re.compile(r'gem_level_\+$')     # свойство игры «+# к уровню всех … умений» (spell_skill_gem_level_+)
 BLANK = '\u3164'                            # невидимый знак, с которого португальский клиент начинает «+53% de dano» — «больше»
 SHARED_MAX = 4096                           # паспортов «долей» в памяти shared, не больше
@@ -253,18 +254,30 @@ def stat_index(cat):
     return cache
 
 
-# слои стата героя в таблице статов (heromodel.py) — списки свойств игры; idle — урона такой стат не принимает, spent —
-# герой тратит его сам (строка — о трате, а не о числе стата), ofWeapon — доля урона самого оружия: её число — сразу частью
-# стата (passport), до модели она не доходит
-LAYERS = ('inc', 'more', 'capUp', 'idle', 'spent', 'ofWeapon')
-# слои с ключом: from и fromMore — класс надетого предмета, convert и gain — в какой стат, byItem — само свойство игры
-KEYED = ('from', 'fromMore', 'convert', 'gain', 'byItem')
-LINKS = ('convert', 'gain')         # слои, что связывают два стата: один приходит от другого
+# слои стата героя в таблице статов (heromodel.py) — списки свойств игры; zero — стата у героя нет, idle — урона такой стат не
+# принимает, spent — герой тратит его сам (строка — о трате, а не о числе стата), ofWeapon — доля урона самого оружия: её число —
+# сразу частью стата (passport), до модели она не доходит
+LAYERS = ('inc', 'more', 'capUp', 'zero', 'idle', 'spent', 'ofWeapon')
+# слои, где у каждого свойства игры своё правило, — и ключ слоя само свойство: от числа на надетом предмете (byItem), от
+# итога героя (byHero), во сколько раз строка множит стат (times) и то, что герой получает за единицу атрибута (inherent)
+RULED = ('byItem', 'byHero', 'times', 'inherent')
+# слои с ключом: from и fromMore — класс надетого предмета, convert и convertAll — в какой стат, gain и capGain — из какого
+KEYED = ('from', 'fromMore', 'convert', 'convertAll', 'gain', 'capGain') + RULED
+# слои, чью строку игра пишет без числа («У вас отсутствует мана», «Кровь гиганта»): она есть или её нет — единица
+FLAGS = ('zero', 'idle', 'convertAll', 'capGain', 'times', 'inherent')
+# слои, чьё число стату не прибавка: признаки и трата («Атаки расходуют 5% от вашего максимума рунического барьера»)
+ASIDE = FLAGS + ('spent',)
+# слои, что берут один стат из другого: итоги таких статов считают вместе
+LINKS = ('convert', 'convertAll', 'gain', 'capGain')
+# слои, где число строки — не число и не процент самого стата («… за каждые 8 брони …», «… превращается в …», признак):
+# такую строку называют словами игры
+WORDED = ('zero', 'idle', 'spent', 'fromMore') + LINKS + RULED
 
 
 def stat_feeds(cat):
     """ОДНО знание «стат считает строку»: стат -> свойства игры, которыми он берёт число с вещи, — числом (ids таблицы
-    статов, свои статы плана тоже) или слоем модели героя (LAYERS и KEYED — layer_index).
+    статов, свои статы плана тоже) или слоем модели героя (LAYERS и KEYED — layer_index). Строка-признак и
+    строка о трате (ASIDE: «У вас отсутствует дух») числа не дают — их здесь нет.
     Тем же знанием паспорт вещи раскладывает её строки по статам (passport: stat_index, layer_index). Строки, меняющие
     саму вещь (local), — внутри её числа, не здесь. Считается раз на каталог (gamedata.with_stats собирает заново)."""
     cache = cat.get('_stat_feeds')
@@ -275,26 +288,29 @@ def stat_feeds(cat):
                 if field == 'ids':
                     cache.setdefault(sid, set()).add(i)
         for i, rows in layer_index(cat).items():
-            for sid, _layer, _cls in rows:
-                cache.setdefault(sid, set()).add(i)
+            for sid, layer, _cls in rows:
+                if layer not in ASIDE:
+                    cache.setdefault(sid, set()).add(i)
         cat['_stat_feeds'] = cache
     return cache
 
 
 def game_ids(st):
     """Свойства игры, через которые строка даёт стат st (запись таблицы статов): ids, local и слои модели героя — списки, списки
-    по ключу (from, convert) и слои, где свойство — ключ своего правила (fromMore, byItem). beside — статы таблицы, не свойства."""
+    по ключу (from, convert, gain) и слои, где свойство — ключ своего правила (fromMore, RULED). beside — статы таблицы, не свойства."""
     out = {i for k, v in (st or {}).items() if k != 'beside' for x in (v.values() if isinstance(v, dict) else [v])
            if isinstance(x, list) for i in x if isinstance(i, str)}
-    return out.union((st or {}).get('byItem') or (), *((st or {}).get('fromMore') or {}).values())
+    return out.union(*((st or {}).get(k) or () for k in RULED), *((st or {}).get('fromMore') or {}).values())
 
 
 def layer_index(cat):
     """Свойство игры -> [(стат героя, слой, ключ слоя или None)]: слои модели героя — inc («увеличение» стата героя), more,
-    capUp (прибавка к порогу), idle (стат урона не принимает), spent (герой тратит его сам), ofWeapon (доля урона самого оружия), from (увеличение защиты
-    одного надетого предмета: ключ — его класс), fromMore («больше» одного надетого предмета: класс), convert (доля стата,
-    которую игра превращает в другой: ключ — в какой стат), gain (доля стата, которую другой получает сверх: ключ — какой) и
-    byItem (прибавка к стату от числа на надетом предмете: ключ — само свойство, его правило — в таблице статов)."""
+    capUp (прибавка к порогу), zero (стата у героя нет), idle (стат урона не принимает), spent (герой тратит его сам), ofWeapon
+    (доля урона самого оружия), from (увеличение защиты одного надетого предмета: ключ — его класс), fromMore («больше» одного
+    надетого предмета: класс), convert и convertAll (доля стата или весь он, что игра превращает в другой: ключ — в какой
+    стат), gain (прибавка от другого стата, которого это не убавляет: ключ — от какого; capGain — к порогу от прибавок к его
+    порогу) и RULED — byItem (прибавка от числа на надетом предмете), byHero (от итога героя), times, inherent: ключ — само
+    свойство, его правило — в таблице статов."""
     cache = cat.get('_layer_index')
     if cache is None:
         cache = {}
@@ -302,22 +318,50 @@ def layer_index(cat):
             for layer in LAYERS:
                 for i in s.get(layer) or []:
                     cache.setdefault(i, []).append((sid, layer, None))
-            for layer in ('from', 'fromMore') + LINKS:
+            for layer in (x for x in KEYED if x not in RULED):
                 for key, ids in (s.get(layer) or {}).items():
                     for i in ids:
                         cache.setdefault(i, []).append((sid, layer, key))
-            for i in s.get('byItem') or ():
-                cache.setdefault(i, []).append((sid, 'byItem', i))
+            for layer in RULED:
+                for i in s.get(layer) or ():
+                    cache.setdefault(i, []).append((sid, layer, i))
         cat['_layer_index'] = cache
     return cache
 
 
-def _pick(cands, allowed, by_id, have, layers=None, arm=False):
+def asked(cat):
+    """Свойства игры, чьи числа правила берут по имени, а не через сумму стата: строки о том, как удар ложится на героя (раздел
+    taken таблицы статов), повышение атрибута (pct: «5% увеличение силы» — атрибуты считает wearcheck) и строки только об одном
+    стате (pure: «+30% к сопротивлению огню», а не «… всем стихиям»). Паспорт вещи несёт их списком asked."""
+    cache = cat.get('_asked') if cat else ()
+    if cache is None:
+        part = cat.get('stats') or {}
+        cache = cat['_asked'] = frozenset(part.get('taken') or ()).union(
+            *(s.get(k) or () for s in (part.get('stats') or {}).values() for k in ('pct', 'pure')))
+    return cache
+
+
+def whose(cat, item, props=None):
+    """Что у предмета item своё — чтобы у фразы, под которой у игры два свойства, самой вещи (local_…) и героя, выбрать верное
+    (_pick): {have — статы, чьё число написано на самом предмете («Броня: 358»), arm — он оружие, worn — он надетое, но не
+    оружие, и блок свойств на нём есть: своё у него — только то, что в have}. props — его числа (_props), если уже прочитаны."""
+    import gamedata
+    cls, plain = item.get('cls_id'), item.get('plain')
+    if props is None:
+        props = _props((cat.get('lang') or {}).get(item.get('lang')) or {}, plain)[0]
+    arm = cls in weapondmg.classes(cat)
+    return {'have': {sid for sid, s in ((cat.get('stats') or {}).get('stats') or {}).items() if s.get('prop') in props}, 'arm': arm,
+            'worn': bool(plain) and not arm and cls in WORN + gamedata.SHIELDS}
+
+
+def _pick(cands, allowed, by_id, have, layers=None, arm=False, worn=False):
     """Ключ строки из нескольких с одним текстом («+# к броне» — броня самой вещи или героя).
     У опознанного аффикса — ключ его семейства. Иначе: если вещь сама несёт это свойство числом
     (have — статы, у которых на вещи есть своё свойство: «Броня: 358»), строка меняет её; потом —
     свойство, которое идёт в стат героя (числом или слоем модели героя: «#% increased Armour» на амулете —
-    броня героя); потом любое. arm — предмет — оружие: строка урона и скорости атаки меняет его само (weapondmg)."""
+    броня героя); потом любое. arm — предмет — оружие: строка урона и скорости атаки меняет его само (weapondmg), и из двух
+    равных свойство — его («#% increased Critical Hit Chance» булавы). worn — надетое, но не оружие (whose): свойства самой вещи,
+    которого на ней числом нет, у неё не бывает — «10% повышение скорости атаки» колчана и перчаток — скорость героя."""
     if allowed:
         for key, sign in cands:
             if key in allowed:
@@ -332,24 +376,61 @@ def _pick(cands, allowed, by_id, have, layers=None, arm=False):
                 best = max(best, 3 if kind == 'local' and sid in have else 2 if kind == 'ids' else 1)
             if (layers or {}).get(i):
                 best = max(best, 2)
+        if best < 3 and (arm or worn) and all(i.startswith('local_') for i in key.split()):
+            return best + 0.5 if arm else -1
         return best
     return max(cands, key=lambda c: rank(c[0]))
 
 
-def read_line(cat, lang, shape, values, allowed=None, by_id=None, have=(), layers=None, arm=False):
+RE_RADIUS = re.compile(r'^radius_(small|notable):(\S+)$')      # ключ строки самоцвета с радиусом (catalog/build.py: RADIUS_KEY)
+RADIUS_KEY = 'radius_%s:%s'
+
+
+def radius_wraps(cat, lang):
+    """Чем игра оборачивает строку самоцвета с радиусом на языке клиента: {'small': (начало, конец), 'notable': …} — «Малые
+    пассивные умения в радиусе также дают: » и пусто. Слова — из самих фраз каталога: фраза ключа «radius_small:…» без фразы
+    того же свойства без обёртки; у разных свойств она одна, берётся самая частая. Раз на каталог и язык."""
+    cache = cat.setdefault('_line_index', {}).setdefault('wraps', {})
+    if lang not in cache:
+        texts, seen = ((cat.get('lang') or {}).get(lang) or {}).get('stats') or {}, {}
+        for key, shapes in texts.items():
+            m = RE_RADIUS.match(key)
+            for bare in texts.get(m[2]) or () if m else ():
+                for sh in shapes:
+                    head, _bare, tail = sh.partition(bare)
+                    if _bare:
+                        rows = seen.setdefault(m[1], {})
+                        rows[head, tail] = rows.get((head, tail), 0) + 1
+        cache[lang] = {kind: max(rows, key=rows.get) for kind, rows in seen.items()}
+    return cache[lang]
+
+
+def unwrapped(cat, lang, shape):
+    """Строка самоцвета с радиусом без обёртки: ('small' | 'notable', строка, какую получает каждый такой узел); обёртки нет —
+    (None, shape). Нужна строкам, которых среди свойств самоцветов каталога нет: у «Противления тьме (Against the Darkness)»
+    они свои («Значимые пассивные умения в радиусе также дают: 3% повышение силы»)."""
+    for kind, (head, tail) in radius_wraps(cat, lang).items():
+        if shape.startswith(head) and shape.endswith(tail) and len(shape) > len(head) + len(tail):
+            return kind, shape[len(head):len(shape) - len(tail)]
+    return None, shape
+
+
+def read_line(cat, lang, shape, values, allowed=None, by_id=None, have=(), layers=None, arm=False, worn=False):
     """Строка вещи — ключом каталога и числами его свойств: (ключ, [число | None на каждое свойство игры ключа], знак) или
     None — такой строки каталог не знает. Число — со знаком: написание «наоборот» («снижение …») и минус в тексте —
     отрицательное; число, которое фраза говорит словами, — тоже число; None — числа этого свойства в строке нет. Все None —
     строка без числа («… удачлив»): она на вещи есть, и знак говорит, какая («… неудачлив» — -1). Ключ из нескольких — по
-    _pick (allowed, by_id, have, layers, arm — его)."""
+    _pick (allowed, by_id, have, layers, arm, worn — его; have, arm и worn предмета — whose)."""
     idx = line_index(cat, lang)
     cands = idx.get(norm(shape)) or ()
     if not cands or allowed and not any(k in allowed for k, _sign in cands):
         shape, values = own_line(cat, lang, shape, values, allowed)        # предмет не проходил identify: строка как в копии
         cands = idx.get(norm(shape))
     if not cands:
-        return None
-    key, sign = _pick(cands, allowed, by_id or {}, have, layers, arm)
+        kind, inner = unwrapped(cat, lang, shape)
+        got = read_line(cat, lang, inner, values, by_id=by_id, layers=layers, worn=True) if kind else None
+        return got and (' '.join(RADIUS_KEY % (kind, k) for k in got[0].split()),) + got[1:]
+    key, sign = _pick(cands, allowed, by_id or {}, have, layers, arm, worn)
     if RE_MINUS.match(shape):
         sign = -sign
     out = []
@@ -406,10 +487,11 @@ def _props(pack, plain, kinds=None):
 
 def carried(cat, item):
     """Статы, которые вещь несёт хоть одной строкой с плюсом — числом или слоем модели героя (stat_feeds, паспорт):
-    «40% увеличение энергетического щита от фокуса в руках» несёт энергощит, сколько бы он ни дал герою сейчас."""
+    «40% увеличение энергетического щита от фокуса в руках» несёт энергощит, сколько бы он ни дал герою сейчас. Строка, что
+    стат убирает, тратит или отдаёт другому («У вас отсутствует мана», превращение), его не несёт."""
     p = passport(cat, item) or {}
     return ({sid for sid, v in (p.get('stats') or {}).items() if (v or 0) > 0}
-            | {x['stat'] for x in p.get('layered') or () if (x.get('v') or 0) > 0})
+            | {x['stat'] for x in p.get('layered') or () if (x.get('v') or 0) > 0 and x['layer'] not in ASIDE + LINKS})
 
 
 def passport(cat, item, printed=()):
@@ -422,7 +504,8 @@ def passport(cat, item, printed=()):
     (окно сравнения называет их «не в счёт» текстом игры, задание 23); weapon — у оружия: его числа и прибавки к ним
     (weapondmg.record; у предмета без строк подсказки — одни прибавки); boosts — строки, что усиливают бонусы других
     надетых предметов («#% усиление бонусов, полученных от левого надетого кольца»): [{gid, v, src, text}], нет таких —
-    поля нет (hands.shares).
+    поля нет (hands.shares); asked — строки, чьё число правило берёт по имени свойства (asked): [{gid, v, src}], нет — поля нет.
+    У утерянного самоцвета в гнезде строка «… пассивные умения в радиусе также дают …» — числом всех узлов в радиусе (in_radius).
 
     printed — какие свойства предмет пишет числом, когда строк свойств в item нет (одна его строка отдельно от него:
     craftdesk._own_adds): по ним строка с двумя смыслами меняет сам предмет, а не героя (_pick).
@@ -452,6 +535,7 @@ def passport(cat, item, printed=()):
     twins = {}       # одна и та же фраза на предмете дважды («+13 к духу» и «+34 к духу») — одно свойство, у каталога их бывает два
     bonuses, boosts = hands.bonus_rules(cat), []    # строки самого предмета, что усиливают бонусы других (hands.shares)
     of_arm = []      # доли урона самого оружия (слой ofWeapon): [(стат, процент, откуда, строка)] — считаются по его записи
+    names, named = asked(cat), []                   # строки, чьё число берут по имени свойства (asked)
 
     def put(sid, value, src, text, key=None, gid=None, fixed=False):
         part = {'v': _number(value), 'src': src, 'text': text}
@@ -470,17 +554,17 @@ def passport(cat, item, printed=()):
         # их считает flasks.numbers (задание 1) из базы, качества и строк (flaskplaces.item_props)
         import flaskplaces
         props.update(flaskplaces.item_props(cat, item))
-    told = set(props).union(printed)
-    have = {sid for sid, s in table.items() if s.get('prop') in told}
-    arm = item.get('cls_id') in weapondmg.classes(cat)
+    own_nums = whose(cat, item, set(props).union(printed))
+    arm = own_nums['arm']
     adds, arm_adds = weapondmg.nothing(), weapondmg.nothing()       # что меняет само оружие: вставки и всё остальное
 
     def line(shape, text, values, src, allowed=None):
         """Одна строка свойства: её числа — в статы героя. False — строка ни в один стат не идёт."""
-        got = read_line(cat, lang, shape, values, allowed, by_id, have, layers, arm)
-        if got is None:
+        got = read_line(cat, lang, shape, values, allowed, by_id, layers=layers, **own_nums)
+        near = in_radius(item, got[0], got[1]) if got is not None else None
+        if near is None:
             return False
-        key, nums, sign = got
+        (key, nums), sign = near, got[2]
         # число игры -> число стата: у «меньше — лучше» — размер уменьшения
         nums = [None if v is None else gamedata.way(cat, gid) * v for gid, v in zip(key.split(), nums)]
         hit = False
@@ -491,17 +575,26 @@ def passport(cat, item, printed=()):
             if stat_id in bonuses:
                 hit = True
                 boosts.append({'gid': stat_id, 'v': sign if v is None else _number(v), 'src': src, 'text': text})
+            if stat_id in names:
+                named.append({'gid': stat_id, 'v': 1 if v is None else _number(v), 'src': src})
             for sid, layer, cls in layers.get(stat_id, ()):
                 hit = True
                 if layer == 'ofWeapon':
                     of_arm.append((sid, v or 0, src, text))
-                elif v is not None or layer == 'idle':
-                    # «Весь получаемый урон обходит рунический барьер» — строка без числа: единица, как в данных игры
-                    x = {'stat': sid, 'layer': layer, 'cls': cls, 'v': sign if v is None else _number(v), 'src': src, 'text': text}
+                    continue
+                if v is None and layer in RULED:
+                    v = sign                        # правило без числа в строке («+1 к броне за единицу силы»): она на вещи есть — единица
+                if layer in FLAGS:
+                    layered.append({'stat': sid, 'layer': layer, 'cls': cls, 'v': 1, 'src': src, 'text': text, 'gid': stat_id,
+                                    'fixed': True})
+                elif v is not None:
+                    x = {'stat': sid, 'layer': layer, 'cls': cls, 'v': _number(v), 'src': src, 'text': text}
                     if layer in ('more', 'fromMore'):
                         x['gid'] = stat_id          # «больше» одного свойства игры складываются, разных — перемножаются
                     elif own_gid:
                         x['gid'] = same
+                    elif layer in LINKS or layer == 'spent':
+                        x['gid'] = stat_id          # ключ слоя — не свойство игры: строку узнают по свойству
                     if layer == 'more' and (table.get(sid) or {}).get('above'):
                         x['key'] = key              # строка игры — для подсказки паспорта (view)
                     layered.append(x)
@@ -588,6 +681,8 @@ def passport(cat, item, printed=()):
         restat(out, out['stats'])
     if boosts:
         out['boosts'] = boosts
+    if named:
+        out['asked'] = named
     if rec:
         out[weapondmg.KEY] = rec
     if kinds:
@@ -669,6 +764,8 @@ def bare(p):
             parts[sid] = keep
     out = dict(p, parts=parts, stats={sid: _number(sum(x['v'] for x in ps)) for sid, ps in parts.items()},
                layered=[x for x in p.get('layered') or () if x['src'] != 'rune'])
+    if p.get('asked'):
+        out['asked'] = [x for x in p['asked'] if x['src'] != 'rune']
     if arm:
         out[weapondmg.KEY] = arm
     restat(out, out['stats'])
@@ -695,13 +792,33 @@ def share_number(cat, sid, v, share, at_least=None):
     """Число v стата sid вещи, чьи бонусы герой получает долей share: половина и т. п.; у стата «+# к уровню всех …
     умений» (все свойства игры стата — RE_LEVEL) — вниз до целого, но не ниже at_least (вики «Instruments of Power»).
     Так же — мера лучшего аффикса слота с долей (herostats.compare)."""
+    ids = ((((cat or {}).get('stats') or {}).get('stats') or {}).get(sid) or {}).get('ids') or ()
+    return share_part(ids, v, share, at_least)
+
+
+def in_radius(item, key, nums):
+    """Строка утерянного самоцвета «Малые пассивные умения в радиусе также дают …» числом героя: (свойства без обёртки, числа ×
+    сколько узлов этого вида в радиусе его гнезда) — item['around'], его ставит jewelradius.seated. Самоцвет не в гнезде или таких
+    узлов нет — None: герою строка не даёт ничего. Любая другая строка — как есть."""
+    got = [RE_RADIUS.match(k) for k in key.split()]
+    if not any(got):
+        return key, nums
+    near = (item or {}).get('around') or {}
+    n = near.get(got[0][1]) if all(got) else 0
+    if not n:
+        return None
+    less = 1 + (near.get('less') or {}).get(got[0][1], 0) / 100.0
+    one = lambda v: v if less == 1 else int(v * less)       # каждый узел получает целое число        # noqa: E731
+    return ' '.join(m[2] for m in got), [None if v is None else one(v) * n for v in nums]
+
+
+def share_part(ids, v, share, at_least=None):
+    """То же для числа v свойств игры ids (share_number): половина и т. п.; «+# к уровню …» — целое, не ниже at_least."""
     if not v:
         return v
-    if at_least is not None:
-        ids = ((((cat or {}).get('stats') or {}).get('stats') or {}).get(sid) or {}).get('ids') or ()
-        if ids and all(RE_LEVEL.search(str(i)) for i in ids):
-            n = max(at_least, math.floor(abs(v) * share))
-            return n if v > 0 else -n
+    if at_least is not None and ids and all(RE_LEVEL.search(str(i)) for i in ids):
+        n = max(at_least, math.floor(abs(v) * share))
+        return n if v > 0 else -n
     return _number(v * share)
 
 
@@ -777,6 +894,8 @@ def shared(cat, p, share, at_least=None, whole=False):
         local = {sid: dict(b, flat=b.get('flat', 0) * share, rune_flat=b.get('rune_flat', 0) * share) for sid, b in local.items()}
     out = dict(p, parts=parts, local=local, share=share,
                stats={sid: _number(sum(x['v'] for x in ps)) for sid, ps in parts.items()}, layered=layered)
+    if p.get('asked'):
+        out['asked'] = [dict(x, v=share_line(cat, x['gid'], x['v'], share) if whole else _number(x['v'] * share)) for x in p['asked']]
     restat(out, out['stats'])
     if len(_SHARED) >= SHARED_MAX:
         _SHARED.clear()

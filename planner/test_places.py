@@ -128,7 +128,7 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual(sorted(set(slot['takes']) - set(places.takes(CAT, 'offhand'))), big)
         self.assertEqual([p['classes'] for p in slot['wear']], [['Two Hand Sword']])
         self.assertEqual(places.hand_takes(cat, giant), {'on': ['giants-blood'], 'takes': {
-            'weapon': places.takes(CAT, 'weapon'), 'offhand': slot['takes']}})
+            'weapon': places.takes(CAT, 'weapon'), 'offhand': slot['takes'], 'flask-life': ['LifeFlask'], 'flask-mana': ['ManaFlask']}})
         # узел взял герой, а план о нём молчит: место шире для ответа о вещи, сам план прежний
         wide = places.widened(plain, hands.Rules(cat, active={'giants-blood'}))
         self.assertEqual(set(next(s for s in wide['slots'] if s['id'] == 'offhand')['takes']), set(slot['takes']))
@@ -192,7 +192,8 @@ class PlacesTest(unittest.TestCase):
                 item('b-' + pid, pid, 'Двуручные мечи (Two Hand Sword)', need='start') for pid in big] + list(goals)}
             made, _ = core.norm_plan(raw, cat)
             slot = next(s for s in made['slots'] if s['id'] == 'offhand')
-            return ('Two Hand Mace' in slot['takes'], places.hand_takes(cat, made)['on'], [p.get('gaps') or p.get('cut') for p in slot['wear']],
+            return ('Two Hand Mace' in slot['takes'], [x for x in places.hand_takes(cat, made)['on'] if x == 'giants-blood'],
+                    [p.get('gaps') or p.get('cut') for p in slot['wear']],
                     list(dict.fromkeys((f['detail'], f['where']) for f in buildcheck.hand_findings(cat, made, lines))))
 
         gloves, helm = 'Древохваты (Treefingers)', 'Несущий дождь (The Bringer of Rain)'

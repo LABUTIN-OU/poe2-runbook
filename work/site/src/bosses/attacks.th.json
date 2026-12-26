@@ -1092,5 +1092,22 @@
  "TantrumRectangleSlam": "ทุบเป็นแนวขณะอาละวาด",
  "TantrumSlam": "ทุบปิดท้ายการอาละวาด",
  "TantrumStatuePulse": "พัลส์จากรูปปั้น",
- "TotemSlam": "ทุบด้วยโทเทม"
+ "TotemSlam": "ทุบด้วยโทเทม",
+ "GhostCannonBarrage": "ระดมยิงปืนใหญ่วิญญาณ",
+ "ShadowArmIntroSlam": "แขนเงาฟาดครั้งแรก",
+ "SlamMarker": "เครื่องหมายระเบิด",
+ "Megaslam": "ทุบพื้นทรงพลัง",
+ "RedRing": "วงแหวนสีแดง",
+ "ThickSmoke": "ควันหนาทึบ",
+ "FloorSmoke": "ควันบนพื้น",
+ "AxeChop": "จามขวาน",
+ "ManKnight": "ฟาดกวาด",
+ "LacerateL": "ฉีกเฉือนซ้าย",
+ "LacerateR": "ฉีกเฉือนขวา",
+ "LightningArrowSpammable": "ศรสายฟ้า",
+ "IceEscape": "ถอยน้ำแข็ง",
+ "LightningArrowWall": "กำแพงศรสายฟ้า",
+ "LightningJumpShot": "กระโดดยิงสายฟ้า",
+ "IceArrowExplosion": "ระเบิดศรน้ำแข็ง",
+ "LightningRodZap": "เสาล่อฟ้าช็อต"
 }

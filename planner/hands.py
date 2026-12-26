@@ -12,7 +12,10 @@
   two   — двуручный (из меток баз): при нём вторая рука пуста, кроме with.
 empty.with — что во второй руке при пустой основной. Исключения — свойства игры на узлах дерева, Восхождении и
 предметах («Кровь гиганта», «Царь дикой природы», «Орудия власти», «Колдовская стрельба»): действуют, когда узел взят или
-предмет надет.
+предмет надет. Среди них — и свойства, что закрывают или меняют другое место и требования (saying): closes — класс, чьи
+другие места предмет закрывает («Невозможно использовать нагрудную броню»), only — единственная рука, в которой его держат,
+mixes — классы, что встают в места друг друга («Флаконы здоровья и маны можно разместить в любой ячейке»), needs — чего
+требуют предметы («Утраивает требования к характеристикам у боевого оружия»).
 
 Имён классов в коде нет — всё в таблице. Класс в руках без правила (новый класс игры) — ответ «unknown» с просьбой
 проверить в игре, а не молчаливое «можно»; проверка каталога такой класс называет.
@@ -32,12 +35,52 @@ from i18n import tr
 
 MAIN, OFF = 'main', 'off'
 HAND_TAGS = ('onehand', 'twohand', 'shield', 'focus', 'quiver')     # метки баз: предмет держат в руках
+MARTIAL = 'weapon'      # метка баз боевого оружия (слово игры «Martial Weapons»): топоры, луки, булавы… — не жезлы, посохи и скипетры
 ONLY = 3        # класс второй руки, который встаёт не больше чем при стольких классах основной, назван списком их
 
 
 def table(cat):
     """Правила рук из каталога ({} — их нет: каталог старше)."""
     return (cat or {}).get('hands') or {}
+
+
+def saying(cat, field, on=None):
+    """Исключения с правилом field (closes, only, mixes, needs) — записями таблицы; on — id тех, что действуют (без него — все)."""
+    return [e for e in table(cat).get('exceptions') or () if e.get(field) and (on is None or e.get('id') in on)]
+
+
+def tagged(cat, cls, tag=MARTIAL):
+    """У баз класса предметов cls есть метка игры tag; без неё — боевое ли это оружие. Метки классов — раз на таблицу баз."""
+    bases = (cat or {}).get('bases')
+    if not isinstance(bases, dict) or not cls:
+        return False
+    got = cat.get('_classTags')
+    if got is None or got[0] is not bases:
+        got = cat['_classTags'] = (bases, {})
+        for b in bases.values():
+            if isinstance(b, dict) and b.get('class'):
+                got[1].setdefault(b['class'], set()).update(b.get('tags') or ())
+    return tag in got[1].get(cls, ())
+
+
+def needs(cat, on, cls=None, main=False):
+    """Что действующие исключения on делают с требованиями предмета класса cls к характеристикам (правило needs таблицы рук): (во
+    сколько раз они больше, {характеристики, которых он не требует}). «Кровь гиганта (Giant's Blood)» утраивает их у боевого оружия;
+    с «Древохватами (Treefingers)» оружие в основной руке (main) не требует силы, а с «Вертексом (The Vertex)» никакое снаряжение не
+    требует ничего. Без cls — о боевом оружии вообще."""
+    times, none = 1, set()
+    for e in saying(cat, 'needs', on) if on else ():
+        r = e['needs']
+        if r.get('times') and (tagged(cat, cls, r.get('tag')) if cls else r.get('tag') == MARTIAL):
+            times *= r['times']
+        if not r.get('hand') or main and r['hand'] == MAIN:
+            none.update(r.get('none') or ())
+    return times, none
+
+
+def counts(cat, line):
+    """Строку узла дерева line (по-английски) считает правило needs («Triple Attribute requirements of Martial Weapons»)."""
+    return any(_plain(line) == _plain(ln) for e in saying(cat, 'needs') for ln in e.get('lines') or ())
 
 
 def cls_of(x):
@@ -131,7 +174,7 @@ class Rules:
         if oc in (rm.get('with') or ()):
             return True, None
         for e in self.exceptions:
-            if e.get('main') == cls_of(main) and e.get('off') == oc:
+            if e.get('main') and e['main'] == cls_of(main) and e.get('off') == oc:
                 if e.get('id') not in self.active:
                     return False, ('need', e.get('id'))
                 bad = (e.get('notRarity') or '').lower()
@@ -157,7 +200,8 @@ class Rules:
     def pair(self, main, off):
         """Можно ли держать main в основной руке и off во второй (предметы или классы; None — рука пуста):
         (да / нет, код, о чём). Коды отказа: two — основная двуручная; same — два предмета одного класса, которые
-        парой не носят; off-no — класс во вторую руку не встаёт; main-no — в основную; kind — оружие разного вида;
+        парой не носят; off-no — класс во вторую руку не встаёт (о чём — предмет: не встаёт он сам, only таблицы);
+        main-no — в основную; kind — оружие разного вида;
         to-main — оружие во вторую руку при пустой основной (игра наденет его в основную); need — нужно исключение
         (о чём — его id); unique — исключение не для уникальных; only — класс второй руки встаёт лишь при немногих
         классах основной (о чём — их список); with — просто не пара; unknown — правила нет."""
@@ -167,6 +211,9 @@ class Rules:
         ro = self.rec(off) if off is not None else None
         if (main is not None and rm is None) or (off is not None and ro is None):
             return False, 'unknown', cls_of(main if main is not None and rm is None else off)
+        for hand, x, code in ((OFF, off, 'off-no'), (MAIN, main, 'main-no')):
+            if any(e['only'] != hand for e in own(self.cat, x, 'only')):
+                return False, code, x       # «Можно держать только в правой руке»: ни пара, ни узел его сюда не пустят
         if off is None:
             return (True, None, None) if MAIN in rm.get('hands', ()) else (False, 'main-no', cls_of(main))
         if OFF not in ro.get('hands', ()):
@@ -300,6 +347,22 @@ def _plain(text):
     return ' '.join(str(text or '').split()).lower()
 
 
+def own(cat, item, field):
+    """Правила field (closes, only…) таблицы рук, которые несёт сам предмет строками своих свойств, — записями таблицы: «Можно
+    держать только в правой руке» у «Эха Каландры (Echo of Kalandra)». У класса строкой своих свойств нет."""
+    rows = saying(cat, field) if isinstance(item, dict) else ()
+    on = active(cat, items=[item]) if rows else ()
+    return [e for e in rows if e.get('id') in on]
+
+
+def shuts(cat, sid, item, kinds):
+    """Места, которые закрывает предмет item, пока он в месте sid (правило closes): «Несущий дождь (The Bringer of Rain)» —
+    «Невозможно использовать нагрудную броню», «Воровская мука (Thief's Torment)» — «Невозможно использовать другие кольца». kinds —
+    {место: классы, которые игра в него пускает} (slotwear.kinds); место, куда встаёт и другой класс, открыто."""
+    shut = {e['closes'] for e in own(cat, item, 'closes')}
+    return [p for p, classes in kinds.items() if p != sid and classes and set(classes) <= shut] if shut else []
+
+
 def active(cat, nodes=(), items=(), tree_lines=None):
     """Исключения, которые у героя действуют: {id}. nodes — взятые узлы дерева и Восхождения (лог); items — надетые
     предметы: строки их свойств узнаются по слою языка клиента (itemstats.line_index) — свойство исключения на
@@ -312,7 +375,10 @@ def active(cat, nodes=(), items=(), tree_lines=None):
     for eid, ids in exception_nodes(cat, tree_lines).items():
         if taken & set(ids):
             on.add(eid)
-    by_stat = {s: e['id'] for e in exs for s in e.get('stats') or ()}
+    by_stat = {}            # одно свойство бывает у двух исключений: «Кровь гиганта» — и о руках, и о требованиях
+    for e in exs:
+        for s in e.get('stats') or ():
+            by_stat.setdefault(s, []).append(e['id'])
     if items:
         import itemstats
         for it in items:
@@ -322,7 +388,7 @@ def active(cat, nodes=(), items=(), tree_lines=None):
             for m in it.get('mods') or ():
                 for sh in m.get('shapes') or ():
                     for key, _ in idx.get(itemstats.norm(sh)) or ():
-                        on.update(by_stat[s] for s in key.split() if s in by_stat)
+                        on.update(eid for s in key.split() for eid in by_stat.get(s) or ())
     return on
 
 
@@ -367,7 +433,7 @@ def boosted_classes(cat):
 
 
 def _effects(cat):
-    """Исключения рук с долей: [(main, off, проценты, множитель ли, at_least, id)]. Раз на каталог."""
+    """Исключения рук с долей: [(main, off, проценты, множитель ли, at_least, id, свойство игры на узле)]. Раз на каталог."""
     if not cat:
         return []
     got = cat.get('_handEffects')
@@ -382,7 +448,7 @@ def _effects(cat):
             except (TypeError, ValueError):
                 continue
             if value:
-                got.append((e['main'], e['off'], value, bool(ef.get('more')), ef.get('levelsAtLeast'), e.get('id')))
+                got.append((e['main'], e['off'], value, bool(ef.get('more')), ef.get('levelsAtLeast'), e.get('id'), ef.get('stat')))
         cat['_handEffects'] = got
     return got
 
@@ -391,13 +457,14 @@ def effects(cat):
     """Исключения рук, при которых вещь второй руки даёт герою долю своих бонусов (effect исключения: свойство игры
     на узле — «50% reduced bonuses gained from Equipped Focus» у «Орудий власти»): [(main, off, доля, at_least, id)].
     Доля — 1 + value / 100 (не меньше 0); at_least — ниже скольких не округляется строка «+# к уровню всех … умений»."""
-    return [(main, off, max(0.0, 1 + value / 100.0), least, eid) for main, off, value, _more, least, eid in _effects(cat)]
+    return [(main, off, max(0.0, 1 + value / 100.0), least, eid) for main, off, value, _more, least, eid, _gid in _effects(cat)]
 
 
 def boosts(cat, tree_values, nodes):
-    """Свойства bonus_rules на взятых узлах героя: {свойство: [(число, id узла)]} — boosts героя (heromodel.context).
+    """Свойства bonus_rules на взятых узлах героя: {свойство: [(число, id узла)]} — boosts героя (heromodel.context). Здесь же
+    свойство правила рук («50% снижение бонусов, полученных от надетого фокуса»): узел действует и без посоха в другой руке.
     tree_values — числа узлов (treevalues.json)."""
-    rules, out = bonus_rules(cat), {}
+    rules, out = set(bonus_rules(cat)) | {e[6] for e in _effects(cat) if e[6]}, {}
     if rules and tree_values:
         for nid in nodes or ():
             for gid, v in tree_values.get(nid) or ():
@@ -429,13 +496,15 @@ def shares(cat, classes, hero=None, passports=()):
     Проценты всех источников складываются: 20% и 6% узлов и 5% самоцвета — колчан герою 1,31. Бонусы, что достаются не
     герою (to: амулет при «Талисмане некроманта»), — доля 0. Правило рук — вещь класса off исключения с долей (effects) в
     наборе, где есть вещь класса его main: фокус при посохе («Орудия власти») — посох бывает только в основной руке, фокус
-    только во второй, оба в наборе — это пара рук героя."""
+    только во второй, оба в наборе — это пара рук героя. Взят сам узел (его свойство среди boosts героя) — доля действует и
+    при другом оружии: строка узла пары не требует."""
     eff, boosts = _effects(cat), _boosts(hero, passports)
     if not eff and not boosts:
         return [None] * len(classes)
     rules, have, out = bonus_rules(cat), {c for c in classes if c}, []
+    said = {gid for gid, v, _src in boosts if v}
     for c in classes:
-        pair = next((e for e in eff if c == e[1] and e[0] in have), None)
+        pair = next((e for e in eff if c == e[1] and (e[0] in have or e[6] in said)), None)
         mine = [(rules[gid], v) for gid, v, _src in boosts if gid in rules and _reaches(rules[gid], c)]
         if not pair and not mine:
             out.append(None)
@@ -551,9 +620,9 @@ def words(rules, fit, item, slot_names=None):
     elif code == 'same':
         why = tr('%s парой не носят') % class_word(cat, about)
     elif code == 'off-no':
-        why = tr('%s во вторую руку не надеть') % class_word(cat, about)
+        why = tr('%s во вторую руку не надеть') % item_name(cat, about)
     elif code == 'main-no':
-        why = tr('%s в основную руку не надеть') % class_word(cat, about)
+        why = tr('%s в основную руку не надеть') % item_name(cat, about)
     elif code == 'to-main':
         why = tr('«%s» пусто — игра наденет туда') % (names.get(MAIN) or '?')
     elif code == 'there':
@@ -577,7 +646,8 @@ def words(rules, fit, item, slot_names=None):
         main, off = (item, other) if fit.get('hand') == MAIN else (other, item)
         why = tr('%s и %s вместе не носят') % (class_word(cat, cls_of(main)), class_word(cat, cls_of(off)))
     line = why
-    if other is not None and code not in ('to-main', 'there'):
-        # что в другой руке: «Скипетры парой не носят · «Оружие»: Скипетр стоика» — каждая часть переводится сама
+    if other is not None and code not in ('to-main', 'there') and not isinstance(about, dict):
+        # что в другой руке: «Скипетры парой не носят · «Оружие»: Скипетр стоика» — каждая часть переводится сама; предмету,
+        # которого в эту руку не пустит он сам, другая рука не мешает
         line = why + ' · «' + (names.get(fit.get('otherHand')) or '?') + '»: ' + item_name(cat, other)
     return {'why': why, 'line': line}

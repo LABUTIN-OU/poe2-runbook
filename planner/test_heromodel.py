@@ -332,7 +332,7 @@ class ItemNumberTest(unittest.TestCase):
             by = {}
             for x in p['layered']:
                 by.setdefault(x['stat'], []).append(x)
-            return by, p['parts'], any(x['layer'] == 'convert' for x in p['layered'])
+            return by, p['parts'], heromodel.tied(self.cat, p)
         for only in [{sid} for sid in full] + [{'evasion', 'life'}, set(full)]:
             for kw in ({}, {'index': index}):
                 with self.subTest(only=sorted(only), index=bool(kw)):
@@ -604,6 +604,8 @@ NOT_COUNTED = {
     'block_chance_from_equipped_shield_is_%': 'шанса блока среди статов нет',
     'armour_from_equipped_boots_+%_final_while_totem_active': 'только пока стоит тотем: окно героя без тотема этого не пишет',
     'focus_mod_effect_+%': 'доля бонусов фокуса при посохе — правило рук (hands.json)',
+    'keystone_arcane_archery': 'доля бонусов жезла при луке — правило рук (hands.json)',
+    'keystone_hollow_palm_technique': 'урон безоружных ударов — от уровня умения: счёт урона его не знает',
 }
 
 
@@ -658,15 +660,18 @@ class TreeValuesTest(unittest.TestCase):
                          [[('es_per_x_evasion', 12)], [('es_per_6_evasion', 2)], None])
 
     def test_a_line_without_a_number_is_a_flag(self):
-        """«Evasion Rating from Equipped Helmet, Gloves and Boots is doubled»: числа нет, игра пишет строку «от 1» — признак, 1. У
-        описания двух свойств строка без чисел не говорит, какое из них какое: числа нет."""
+        """«Evasion Rating from Equipped Helmet, Gloves and Boots is doubled»: числа нет, игра пишет строку «от 1» — признак, 1. Так же
+        ключевой узел «Convert 100% of maximum Energy Shield to maximum Mana»: 100 — слова самой строки, а написание у неё одно. У
+        описания двух свойств строка без чисел не говорит, какое из них какое, а у двух написаний без условия — какое число: числа нет."""
         read = treegeo.stat_reader([
             {'ids': ['double_evasion'], 'lang': {'en': [(['1|#'], 'Evasion Rating from Equipped Boots is doubled', [])]}},
+            {'ids': ['battery'], 'lang': {'en': [(['#'], 'Convert 100% of maximum Energy Shield to maximum Mana', [])]}},
+            {'ids': ['half'], 'lang': {'en': [(['0'], 'None of Armour applies', []), (['#'], '50% of Armour applies', [])]}},
             {'ids': ['one', 'two'], 'lang': {'en': [(['1|#', '#'], 'Two things at once', [])]}},
             {'ids': ['some_chance_%'], 'lang': {'en': [(['1|99'], '{0}% chance to Avoid', []), (['100|#'], 'Always Avoid', [])]}}])
         self.assertEqual([read(x) for x in ('Evasion Rating from Equipped Boots is doubled', 'Two things at once', '5% chance to Avoid',
-                                            'Always Avoid')],
-                         [[('double_evasion', 1)], [], [('some_chance_%', 5)], [('some_chance_%', 100)]])
+                                            'Always Avoid', 'Convert 100% of maximum Energy Shield to maximum Mana', '50% of Armour applies')],
+                         [[('double_evasion', 1)], [], [('some_chance_%', 5)], [('some_chance_%', 100)], [('battery', 1)], []])
 
     def test_lines_about_an_item_say_one_number_in_every_language(self):
         """Подсказка узла «за каждые 12 уклонения на надетом нательном доспехе» — с числами узла на любом языке (в девяти языках
@@ -724,25 +729,40 @@ class TreeValuesTest(unittest.TestCase):
 
     def test_layers_of_the_stat_table_are_game_stats(self):
         """Каждое свойство слоёв таблицы статов каталога есть в описаниях свойств игры (дерево и общие); у правила «от числа на
-        надетом предмете» число (или несколько — они складываются) — стат, который предмет несёт, или его требование, классы — классы предметов игры. То же — раздел
-        bonuses (доля бонусов надетого предмета)."""
+        надетом предмете» число (или несколько — они складываются) — стат, который предмет несёт, его требование или сам предмет, у правила «от стата героя» — стат,
+        атрибут или счёт героя (server.hero_counts), классы — классы предметов игры. То же — разделы bonuses (доля бонусов надетого
+        предмета), passives (числа самих узлов) и taken (удар по герою)."""
         known = {i for d in game_descriptions() for i in d['ids']}
         if not known:
             self.skipTest('описаний свойств игры нет')
         extra = json.loads((ROOT / 'catalog' / 'extra' / 'stats.json').read_text(encoding='utf-8'))
-        table, bonuses = extra['stats'], extra['bonuses']
-        ids = [i for s in table.values() for f in itemstats.LAYERS for i in s.get(f) or ()]
-        ids += [i for s in table.values() for f in itemstats.KEYED for xs in (s.get(f) or {}).values() for i in xs if f != 'byItem']
-        rules = {i: r for s in table.values() for i, r in (s.get('byItem') or {}).items()}
-        self.assertTrue(rules)
-        self.assertEqual([i for i in ids + list(rules) + list(bonuses) if i not in known], [])
-        carried = {sid for sid, s in table.items() if s.get('prop')} | {'req.str', 'req.dex', 'req.int'}
-        self.assertEqual({i: r for i, r in rules.items() if set(r) != {'of', 'on', 'per'} or not set(heromodel.numbers_of(r)) <= carried
-                          or not (r['per'] in ('x', '%') or r['per'] > 0)}, {})
+        table, bonuses, taken = extra['stats'], extra['bonuses'], extra['taken']
+        layers = itemstats.LAYERS + itemstats.KEYED
+        ids = [i for s in table.values() for i in itemstats.game_ids({f: s[f] for f in layers if f in s})]
+        ids += [i for s in table.values() for f in ('pure', 'pct') for i in s.get(f) or ()]
+        ids += list(bonuses) + list(taken) + list(extra['passives']) + [r['gives'] for r in extra['passives'].values() if 'gives' in r]
+        rules, by_hero = ([(i, r) for s in table.values() for i, r in (s.get(f) or {}).items()] for f in ('byItem', 'byHero'))
+        self.assertTrue(rules and by_hero)
+        self.assertEqual([i for i in ids if i not in known], [])
+        carried = {sid for sid, s in table.items() if s.get('prop')} | {'req.str', 'req.dex', 'req.int', 'worn'}
+        whose = set(table) | {'supports.str', 'supports.dex', 'supports.int', 'supports.each', 'augments'}
+        number = lambda r: r.get('from', 0) > 0 or r.get('per') in ('x', '%') or r.get('per', 0) > 0      # noqa: E731
+        self.assertEqual([(i, r) for i, r in rules if not {'of', 'on', 'per'} <= set(r) <= {'of', 'on', 'per', 'layer'}
+                          or not set(heromodel.numbers_of(r)) <= carried or not number(r)], [])
+        self.assertEqual([(i, r) for i, r in by_hero if not set(r) <= {'of', 'per', 'from', 'layer'} or r['of'] not in whose
+                          or ('per' in r) == ('from' in r) or not number(r)], [])
+        self.assertEqual([(i, r) for i, r in rules + by_hero if r.get('layer', 'flat') not in ('flat', 'inc', 'capUp')], [])
+        # статы, из которых берут и которым дают, есть в таблице; у доли «только эти строки» (pure) — строки самого стата
+        self.assertEqual([(sid, to) for sid, s in table.items() for f in itemstats.LINKS for to in s.get(f) or () if to not in table], [])
+        self.assertEqual([(sid, i) for sid, s in table.items() for i in s.get('pure') or ()
+                          if i not in s.get('ids', []) + s.get('capUp', []) + list(s.get('byItem') or ())], [])
+        self.assertEqual([(i, r) for i, r in taken.items() if r['as'] not in ('bypass', 'reserved', 'esCap', 'esGone', 'crit', 'more', 'moreDot',
+                                                                             'armour', 'armourCap', 'noRes', 'turn')
+                          or ('from' in r) != (r['as'] == 'turn') or ('to' in r) != (r['as'] in ('turn', 'noRes'))], [])
         cat = gamedata.load(ROOT / 'catalog' / 'data')
         if cat:
             classes = {b['class'] for b in cat['bases'].values()}
-            on = {c for r in list(rules.values()) + list(bonuses.values()) for c in r['on']}
+            on = {c for r in [r for _i, r in rules] + list(bonuses.values()) + list(taken.values()) for c in r.get('on') or ()}
             on |= {c for s in table.values() for f in ('from', 'fromMore') for c in s.get(f) or ()}
             self.assertEqual(sorted(on - classes), [])
 

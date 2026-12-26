@@ -1092,5 +1092,22 @@
  "TantrumRectangleSlam": "Öfke Nöbetinin Şerit Darbeleri",
  "TantrumSlam": "Öfke Nöbetinin Son Darbesi",
  "TantrumStatuePulse": "Heykellerin Nabzı",
- "TotemSlam": "Totem Darbesi"
+ "TotemSlam": "Totem Darbesi",
+ "GhostCannonBarrage": "Hayalet Topların Salvosu",
+ "ShadowArmIntroSlam": "Gölge Kolun İlk Darbesi",
+ "SlamMarker": "İşaretin Patlaması",
+ "Megaslam": "Güçlü Çarpma",
+ "RedRing": "Kırmızı Halka",
+ "ThickSmoke": "Yoğun Duman",
+ "FloorSmoke": "Yerdeki Duman",
+ "AxeChop": "Balta Darbesi",
+ "ManKnight": "Geniş Savuruş",
+ "LacerateL": "Soldan Deşme",
+ "LacerateR": "Sağdan Deşme",
+ "LightningArrowSpammable": "Yıldırım Oku",
+ "IceEscape": "Buzlu Geri Çekilme",
+ "LightningArrowWall": "Yıldırım Oku Duvarı",
+ "LightningJumpShot": "Sıçrayarak Yıldırım Atışı",
+ "IceArrowExplosion": "Buz Oku Patlaması",
+ "LightningRodZap": "Paratoner Deşarjı"
 }

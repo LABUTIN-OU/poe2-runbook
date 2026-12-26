@@ -1092,5 +1092,22 @@
  "TantrumRectangleSlam": "癇癪の帯状の叩きつけ",
  "TantrumSlam": "癇癪の最後の一撃",
  "TantrumStatuePulse": "彫像のパルス",
- "TotemSlam": "トーテムの叩きつけ"
+ "TotemSlam": "トーテムの叩きつけ",
+ "GhostCannonBarrage": "ゴーストキャノンの一斉射撃",
+ "ShadowArmIntroSlam": "影の腕の最初の一撃",
+ "SlamMarker": "目印の爆発",
+ "Megaslam": "強烈な叩きつけ",
+ "RedRing": "赤い環",
+ "ThickSmoke": "濃い煙",
+ "FloorSmoke": "床に漂う煙",
+ "AxeChop": "斧の振り下ろし",
+ "ManKnight": "大薙ぎ払い",
+ "LacerateL": "左からの斬り裂き",
+ "LacerateR": "右からの斬り裂き",
+ "LightningArrowSpammable": "ライトニングアロー",
+ "IceEscape": "氷の後退",
+ "LightningArrowWall": "ライトニングアローの壁",
+ "LightningJumpShot": "跳躍しながらの雷の射撃",
+ "IceArrowExplosion": "氷の矢の爆発",
+ "LightningRodZap": "ライトニングロッドの雷撃"
 }

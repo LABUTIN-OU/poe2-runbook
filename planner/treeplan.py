@@ -27,6 +27,7 @@ import re
 import shutil
 import time
 from pathlib import Path
+import datafile
 import i18n
 from i18n import tr
 
@@ -36,14 +37,24 @@ ATTR_WORDS = {'str': 'str', 'strength': 'str', 'сила': 'str', 'сил': 'str
               'dex': 'dex', 'dexterity': 'dex', 'ловк': 'dex', 'ловкость': 'dex',
               'int': 'int', 'intelligence': 'int', 'инт': 'int', 'интеллект': 'int'}
 KINDS = {1: 'attribute', 2: 'notable', 3: 'keystone', 4: 'socket'}   # вид узла в tree.json -> поле kind
-ATTRIBUTE, START = 1, 5
-KEYSTONE, SOCKET = 3, 4       # дерево героя: ключевой узел и гнездо самоцвета
+SMALL, ATTRIBUTE, START = 0, 1, 5
+NOTABLE, KEYSTONE, SOCKET = 2, 3, 4       # дерево героя: значимый и ключевой узлы, гнездо самоцвета
 CHOICE = 3           # в атласе узел вида 3 — узел с выбором: взяв его, выбирают один из вариантов
 MAX_NODES = 700      # столько узлов в одной версии не бывает: у героя очков около ста двадцати, в атласе 530 узлов
 MAX_VERSIONS = 40    # версий дерева в одном плане
 MAX_NAME = 60        # длина названия версии
 RE_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,39}')
 KEEP_BACKUPS = 20    # сколько прежних версий файла хранить
+
+
+def sorts(tree, ascendancy=None):
+    """Сорта узлов словами правил о числах узлов (раздел passives таблицы статов каталога): {id: small | attribute | notable |
+    keystone | socket | start} — узлы дерева героя; узлы Восхождения — теми же словами с «asc.» впереди: «Small Passive Skills»
+    игры — узлы дерева, а не его (сверено с окном героя сайта лестницы). tree и ascendancy — данные узлов (load_geo)."""
+    words = {**KINDS, SMALL: 'small', START: 'start'}
+    out = {nid: 'asc.' + words.get(k, '') for nid, k in ((ascendancy or {}).get('kind') or {}).items()}
+    out.update({nid: words.get(k, '') for nid, k in ((tree or {}).get('kind') or {}).items()})
+    return out
 
 
 def attr_id(word):
@@ -114,8 +125,7 @@ def load_geo(path):
     """Данные дерева из tree.json или atlas.json (их собирают treegeo.py и atlasgeo.py): виды и названия
     узлов, соседи. Название — как в клиенте игры, если файл его знает (слой ru), иначе английское.
     forest — деревьев в файле несколько, у каждого свой корень (атлас)."""
-    with open(path, encoding='utf-8') as f:
-        geo = json.load(f)
+    geo = datafile.plain(datafile.raw(path))
     ids = [n[0] for n in geo['nodes']]
     near = {i: set() for i in ids}
     for e in geo['edges']:
@@ -140,6 +150,8 @@ def load_geo(path):
             'faces': geo.get('faces') or {},                   # английские названия узлов-замен
             # узлы, которые берут зачарованием амулета, и их рецепты (дерево героя; см. treegeo.anoints)
             'anoint': geo.get('anoint') or {},
+            # узлы с условием и нужные им узлы, которые стоят не в этом дереве (treegeo.needed; судит locked)
+            'needs': geo.get('needs') or {}, 'openers': geo.get('openers') or {},
             'hidden': set(geo.get('hidden') or ())}            # скрытые узлы: очками дерева их не взять
 
 
@@ -156,7 +168,8 @@ def one_tree(geo, name):
                 near={nid: v & mine for nid, v in geo['near'].items() if nid in mine},
                 trees=[trees[k]], treeOf={nid: 0 for nid in mine},
                 grants={nid: s for nid, s in (geo.get('grants') or {}).items() if nid in mine},
-                parents={nid: p for nid, p in (geo.get('parents') or {}).items() if nid in mine}, root=trees[k].get('id'))
+                parents={nid: p for nid, p in (geo.get('parents') or {}).items() if nid in mine},
+                needs={nid: v for nid, v in (geo.get('needs') or {}).items() if nid in mine}, root=trees[k].get('id'))
 
 
 def check(versions, tree, geo):
@@ -190,13 +203,34 @@ def _said(geo, nid, names=None):
     return i18n.NodeName(name or en or str(nid), nid, en)
 
 
-def loose_nodes(ids, geo, roots, gifts=()):
+def locked(ids, geo, held=()):
+    """Узлы, которые игра в их очередь взять не даст: {id узла: [каких узлов ему не хватает]}. У узла бывает условие (geo['needs'],
+    treegeo.needed): ВСЕ названные узлы взяты раньше него. ids — узлы версии по порядку; held — что герой держит кроме них: узлы
+    восхождения, узлы с предметов.
+
+    Записать такую версию можно — план, записанный раньше, иначе было бы не поправить; о ней говорит «Проверка билда»
+    (buildcheck). Карта редактора сама таких не делает: путь идёт в обход, а узел с условием берут вместе с нужными (admin.html,
+    teLack)."""
+    needs, have, out = geo.get('needs') or {}, set(held), {}
+    for nid in ids:
+        lack = [x for x in needs.get(nid) or () if x not in have]
+        if lack:
+            out[nid] = lack
+        have.add(nid)
+    return out
+
+
+def loose_nodes(ids, geo, roots, gifts=(), links=False):
     """Узлы версии дерева героя (ids) без пути от старта (roots), которые игра даёт взять и так: {id узла: {узлы, из которых
     раньше него нужен хотя бы один}} — гнездо самоцвета или взятый ключевой узел. Источники — geo['loose'] (jewels.loose):
     самоцвет вокруг любого одного ключевого узла (by: keystone), самоцвет-кольцо вокруг своего гнезда (socket) — каждый у героя
     один и стоит в своём взятом гнезде — и узел Восхождения вокруг каждого взятого ключевого (taken; сами ключевые он не даёт).
     Узел без пути другим опоры не даёт, но взят, как все: в его гнездо ставят самоцвет, вокруг него действует узел
     Восхождения. gifts — узлы, которые версии дают предметы (гнездо от зачарования амулета).
+
+    Без пути берут и узел, которого ждёт узел с условием, а путь к нему идёт только через него (_awaited): потом он со стартом и
+    соединён, но взят раньше. Источника такому не нашлось — к нему был свой путь, и его сняли, когда узел с условием уже взяли: в игре
+    он держится через него. Тогда версия судится по одним связям (links).
 
     Источник, который план уже взял (given — узел Восхождения отмечен в его версии), в счёт идёт сразу. Прочие — только если с
     ними сходится всё, что осталось: из наборов источников берутся самые короткие, подойдёт любой. Не сходится ни с одним — это
@@ -211,6 +245,8 @@ def loose_nodes(ids, geo, roots, gifts=()):
             held.add(x)
             queue += geo['near'][x] & ids
     left, held = ids - held, held | {x for x in gifts if x in geo['kind']}
+    wait = set() if links else _awaited(ids, left, geo, roots)
+    left, held = left | wait, held - wait
     if not left:
         return {}
     geo = dict(geo, keys=[x for x, kind in geo['kind'].items() if kind == KEYSTONE])
@@ -228,7 +264,27 @@ def loose_nodes(ids, geo, roots, gifts=()):
                     found.setdefault(x, set()).update(by)
         if found:
             return {**need, **found}
-    return need
+    return loose_nodes(ids, geo, roots, gifts, links=True) if wait else need
+
+
+def _awaited(ids, left, geo, roots):
+    """Узлы версии, которых ждёт узел с условием (geo['needs']), а путь к ним идёт только через него: «Дар Вириди (Viridi's Boon)» стоит
+    между двумя нужными ему — до одного дошёл путь, другой взят раньше. left — узлы, к которым пути нет вовсе. Условие, для которого
+    нужного узла в версии нет, о порядке не говорит."""
+    needs = {x: set(geo['needs'][x]) for x in ids & set(geo.get('needs') or ())}
+    needs = {x: need for x, need in needs.items() if need <= ids}
+    out = set()
+    while needs:
+        got, lone, new = set(), left | out, True
+        while new:                                  # что берут путём, когда left и out уже взяты
+            new = {x for x in ids - got if needs.get(x, set()) <= got | lone and geo['near'][x] & (got | roots)}
+            got |= new
+        waits = {x for x in ids - got - lone if geo['near'][x] & got}
+        more = {y for x in waits for y in needs[x]} - got - lone - waits
+        if not more:
+            break
+        out |= more
+    return out
 
 
 def _around(held, left, taken, geo):
@@ -307,7 +363,7 @@ def _nodes(vid, raw, geo, problems, names=None, gifts=()):
         # взят всегда: новая ветка растёт от него в любой момент, не только первым узлом. Старт версии — тот,
         # к которому примыкает её первый узел: от старта чужого класса дерево героя не растёт. В атласе деревьев
         # несколько: там узел может примыкать к корню любого из них.
-        # Сосед, взятый без пути (lone), не опора: путь от него не растёт.
+        # Сосед, взятый без пути (lone), не опора, пока путь не дойдёт до него самого.
         near = [x for x in geo['near'].get(nid, ()) if x not in lone]
         roots = {x for x in near if geo['kind'].get(x) == START}
         if not seen:
@@ -325,6 +381,11 @@ def _nodes(vid, raw, geo, problems, names=None, gifts=()):
                             'в игре не пройти') % (vid, _said(geo, nid, names)))
             return None
         seen.add(nid)
+        queue = [nid] if lone and nid not in lone else []
+        while queue:                                # путь дошёл и до взятого без пути: дальше он растёт и от него
+            met = lone & geo['near'].get(queue.pop(), set())
+            lone -= met
+            queue += met
         rec = {'id': nid, 'attr': attr} if attr else {'id': nid}
         if opt:
             rec['opt'] = opt

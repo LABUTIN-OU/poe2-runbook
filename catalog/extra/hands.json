@@ -36,7 +36,7 @@
    ]
   }
  },
- "note": "Правила рук: какой класс предметов в какую руку встаёт и с чем в паре. Чего нет в таблицах игры — здесь, у каждого правила src. Что игра знает сама: одноручное / двуручное (метки баз onehand / twohand), что держат только во второй руке (метки shield / focus / quiver), боевое оружие (метка weapon), вид оружия для пары (метки mace / axe / sword / dagger / claw), колчан — только с луком (ClientStrings ItemDescriptionQuiver), исключения — свойства игры на узлах дерева и предметах. Класс предмета, который держат в руках, без записи здесь — проверка каталога его называет.",
+ "note": "Правила рук: какой класс предметов в какую руку встаёт и с чем в паре. Чего нет в таблицах игры — здесь, у каждого правила src. Что игра знает сама: одноручное / двуручное (метки баз onehand / twohand), что держат только во второй руке (метки shield / focus / quiver), боевое оружие (метка weapon), вид оружия для пары (метки mace / axe / sword / dagger / claw), колчан — только с луком (ClientStrings ItemDescriptionQuiver), исключения — свойства игры на узлах дерева и предметах. Там же, среди исключений, — свойства, которые закрывают или меняют другое место и требования: closes — класс, чьи другие места предмет закрывает; only — единственная рука, в которой его держат; mixes — классы, что встают в места друг друга; needs — требования к характеристикам: times — во сколько раз больше у предметов с меткой tag, none — каких требований нет: у предмета руки hand, а без неё — у всего снаряжения; may — уникальные, у которых такое свойство бывает, а бывает и другое: карточка показывает одно; says — строка игры, по которой такое свойство узнаётся на узле. Класс предмета, который держат в руках, без записи здесь — проверка каталога его называет.",
  "sources": {
   "wiki-weapon": {
    "page": "https://www.poe2wiki.net/wiki/Weapon",
@@ -193,6 +193,25 @@
   "game-mods": {
    "file": "catalog/sources/<версия>/mods.json",
    "what": "UniqueGiantsBlood1 (keystone_giants_blood), UniqueUseTwoHandedWeaponOneHand1 (can_wield_2h_axe_sword_mace_in_one_hand)"
+  },
+  "game-item-rules": {
+   "file": "dat/stat_descriptions.csd; catalog/sources/<версия>/uniques-grants.json, rules",
+   "what": "строки карточек уникальных: disable_chest_slot («Can't use Body Armour», The Bringer of Rain), local_ring_disable_other_ring («Can't use other Rings», Thief's Torment), local_can_only_be_wielded_in_main_hand («Can only be wielded in the Main Hand», Echo of Kalandra), life_and_mana_flasks_can_be_equipped_in_either_slot («Life and Mana Flasks can be equipped in either slot», Waistgate), keystone_giants_blood («Giant's Blood», Treefingers), ignore_strength_requirements_of_weapons_equipped_in_main_hand («Ignore Strength Requirements of main hand Weapon», Treefingers)"
+  },
+  "game-martial": {
+   "table": "KeywordPopups",
+   "id": "MartialWeapon",
+   "what": "«Axes, Bows, Claws, Crossbows, Daggers, Flails, Maces, Quarterstaves, Spears, Swords, Talismans and Traps are Martial Weapons» — ровно классы, у баз которых метка weapon"
+  },
+  "poe-ninja-2026-12-25-needs": {
+   "page": "https://poe.ninja/poe2/builds",
+   "read": "2026-12-25",
+   "what": "лига Conquerors of Wraeclast, шесть героев с «Кровью гиганта (Giant's Blood)»: характеристик у каждого не меньше утроенных требований его боевого оружия, с запасом не больше 4 очков; снижения требований складываются (4% + 4% + 20%: 247 силы при нужных 246,24)"
+  },
+  "poe-ninja-2026-12-25-vertex": {
+   "page": "https://poe.ninja/poe2/builds",
+   "read": "2026-12-25",
+   "what": "лига Conquerors of Wraeclast, герой с «Кровью гиганта (Giant's Blood)» и «Вертексом (The Vertex)», на котором строка «Equipment has no Attribute Requirements»: молоту нужно 312 силы, у героя 242, и молот надет. Карточка того же предмета на poe2db — с другой строкой, «Skill Gems have no Attribute Requirements»; в mods.json это два разных мода: UniqueGlobalEquipmentAttributeRequirements1 и UniqueGlobalGemAttributeRequirements1"
   },
   "author-2026-12-01": {
    "who": "автор, заметка из прохождения",
@@ -662,6 +681,103 @@
     ],
     "assume": "«+# к уровню всех … умений» — половиной вниз до целого, как у фокуса с посохом (wiki-instruments-of-power); «не ниже 1» вики пишет только о фокусе, о жезле молчит — «+1» здесь даёт 0: взято меньшее число — безопасная сторона"
    }
+  },
+  {
+   "id": "no-body-armour",
+   "stats": [
+    "disable_chest_slot"
+   ],
+   "closes": "Body Armour",
+   "src": [
+    "game-item-rules"
+   ]
+  },
+  {
+   "id": "no-other-rings",
+   "stats": [
+    "local_ring_disable_other_ring"
+   ],
+   "closes": "Ring",
+   "src": [
+    "game-item-rules"
+   ]
+  },
+  {
+   "id": "main-hand-only",
+   "stats": [
+    "local_can_only_be_wielded_in_main_hand"
+   ],
+   "only": "main",
+   "src": [
+    "game-item-rules"
+   ]
+  },
+  {
+   "id": "flasks-either-slot",
+   "stats": [
+    "life_and_mana_flasks_can_be_equipped_in_either_slot"
+   ],
+   "mixes": [
+    "LifeFlask",
+    "ManaFlask"
+   ],
+   "src": [
+    "game-item-rules"
+   ]
+  },
+  {
+   "id": "giants-blood-needs",
+   "stats": [
+    "keystone_giants_blood"
+   ],
+   "says": "Triple Attribute requirements of Martial Weapons",
+   "needs": {
+    "times": 3,
+    "tag": "weapon"
+   },
+   "src": [
+    "game-stats",
+    "game-tree",
+    "game-item-rules",
+    "game-martial",
+    "poe-ninja-2026-12-25-needs"
+   ]
+  },
+  {
+   "id": "main-hand-no-strength",
+   "stats": [
+    "ignore_strength_requirements_of_weapons_equipped_in_main_hand"
+   ],
+   "needs": {
+    "hand": "main",
+    "none": [
+     "str"
+    ]
+   },
+   "src": [
+    "game-item-rules"
+   ]
+  },
+  {
+   "id": "equipment-no-needs",
+   "stats": [
+    "global_equipment_no_attribute_requirements"
+   ],
+   "may": [
+    "The Vertex"
+   ],
+   "needs": {
+    "none": [
+     "str",
+     "dex",
+     "int"
+    ]
+   },
+   "src": [
+    "game-stats",
+    "game-mods",
+    "poe-ninja-2026-12-25-vertex"
+   ]
   }
  ]
 }

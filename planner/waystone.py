@@ -41,7 +41,9 @@ import json
 import re
 from pathlib import Path
 import basepick
+import bossdanger
 import core
+import datafile
 import faults
 import gamedata
 import i18n
@@ -95,14 +97,16 @@ def load_knowledge(path, cat=None):
     очки]), off — черта героя, при которой свойство не действует, why — почему; levels — с какой суммы
     очков начинается ступень (fair, hard, deadly); traits — черты героя: узел дерева, по которому черта
     узнаётся, и её название. Свойство, которого нет в данных игры, и свойство игры без очков —
-    замечания: после патча список не должен молча разойтись с игрой.
+    замечания: после патча список не должен молча разойтись с игрой. Файл держит другая программа (datafile) — его
+    прочтёт следующее обращение (App.load_know), и в журнал об этом не пишется.
     """
     try:
-        raw = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+        raw = json.loads(datafile.raw(path).decode('utf-8-sig'))
     except FileNotFoundError:
         return None, [tr('Путевые камни: нет файла базы знаний %s') % Path(path).name]
     except (OSError, ValueError) as e:
-        return None, [tr('Путевые камни: база знаний не прочитана: %s') % faults.why(e, 'waystones: %s' % path)]
+        return None, [tr('Путевые камни: база знаний не прочитана: %s') %
+                      faults.why(e, None if datafile.held(e) else 'waystones: %s' % path)]
     mods = raw.get('mods') if isinstance(raw, dict) else None
     if not isinstance(mods, dict):
         return None, [tr('Путевые камни: в базе знаний нет списка mods')]
@@ -308,8 +312,8 @@ def burning(stone, hero, cat=None):
     if not per10:
         return None
     drop = (hit_mods(cat, stone)[0] or {}).get('maxres') or 0
-    r = min(hero['res']['fire'], hero['cap']['fire'] - drop)
-    dps = abs(per10) / 10.0 * (1 - r / 100.0)
+    # тем же счётом, что урон во времени у боссов: с чертами героя (урон мимо щита, «принимается как …»)
+    dps = bossdanger.through('dot', *bossdanger.stone_parts([('fire', abs(per10) / 10.0)], hero, 1.0, 'dot', {'maxres': drop}), hero)
     return {'dps': dps, 'sec': hero['pool'] / dps if dps > 0 else None}
 
 

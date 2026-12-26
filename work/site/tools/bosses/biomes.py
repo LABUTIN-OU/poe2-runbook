@@ -154,6 +154,20 @@ def same_biomes(located, names):
     return same
 
 
+def with_quests(located, manual):
+    """located, и в его `maps` — карты, которые ставит на атлас задание: в таблице мест их нет, а в игре они на атласе, и окно карты
+    называет биом. Называет их ручной слой сайта (manual.json: placed → biomes, запись боя — в его why). Кто пишет биомы игроку,
+    берёт карты отсюда (maps.py, catalog/build_bosses.py)."""
+    known, maps = {b['id'] for b in located['biomes']}, dict(located['maps'])
+    for x in manual.get('placed') or ():
+        for zone in x.get('zones') or () if x.get('biomes') else ():
+            if zone not in maps:                    # появилось место в таблице — верна она
+                if set(x['biomes']) - known:
+                    raise SystemExit('manual.json, placed: у %s биомы %s, а в таблице игры их нет' % (zone, x['biomes']))
+                maps[zone] = list(x['biomes'])
+    return dict(located, maps=maps)
+
+
 def main(argv):
     if '--version' not in argv:
         print(__doc__)

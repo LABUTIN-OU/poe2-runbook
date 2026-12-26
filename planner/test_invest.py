@@ -1496,6 +1496,29 @@ class SkillsTest(HeroCase):
         self.assertEqual(self.ways('Uncut Support Gem (Level 1)', 1, full)[:2], ('hold', 'sockets'))
         self.assertEqual(self.ways('Uncut Support Gem (Level 1)', 1, self.holder(self.VIPER, 8, sups=[(brutal, late)]))[:2], ('hold', 'supports'))
 
+    def test_a_support_gem_the_game_gives_once(self):
+        """«Ясность ума I» уже стоит в одном умении — второй такой игра не вставит и в другое (gamedata.single_supports): ни неогранённый
+        камень, ни сфера златокузнеца ради неё не нужны. Обычный камень повторить можно, а ступень II — уже другой камень."""
+        clarity, higher, chain = 'Ясность ума I (Clarity I)', 'Ясность ума II (Clarity II)', 'Цепь I (Chain I)'
+        orb = self.cat['rules']['gemSockets']['orbs']['3']
+        two = lambda gem, *then: (self.holder(self.VIPER, 8, sups=[(gem, None)]),                          # noqa: E731
+                                  self.holder(self.KNIVES, 8, sups=[(None, x) for x in (gem, *then)]))
+        cut = lambda n, *hs: [(o['skill']['gem']['name'], o['support']['name']) for o in                   # noqa: E731
+                              self.ways('Uncut Support Gem (Level %d)' % n, n, *hs)[3]['opts']]
+        self.assertEqual(cut(1, *two(chain)), [('Ethereal Knives', 'Chain I')])
+        self.assertEqual(self.ways('Uncut Support Gem (Level 1)', 1, *two(clarity))[:2], ('hold', 'supports'))
+        self.assertEqual(cut(1, *two(clarity, chain)), [('Ethereal Knives', 'Chain I')])
+        self.assertEqual(cut(4, *two(clarity, higher)), [('Ethereal Knives', 'Clarity II')])
+        # у второго умения два гнезда: третье нужно, когда ждут три камня, а не два и ещё один такой же
+        self.assertEqual(self.ways(orb, None, *two(chain, clarity, higher))[3]['opts'][0]['support']['name'], 'Clarity II')
+        self.assertEqual(self.ways(orb, None, *two(clarity, chain, higher))[:2], ('hold', 'links'))
+        # камень стоит в умении надетого предмета, которого в плане нет
+        h, _v = self.hero()
+        for gem, much in ((chain, ['Chain I']), (clarity, [])):
+            view = {'holders': [self.holder(self.KNIVES, 8, sups=[(None, gem)])], 'itemSkills': [{'skill': 'Zz', 'supports': [gem]}]}
+            got = invest.Invest(h, resource(self.cat, 'Uncut Support Gem (Level 1)', 1), view).answer()
+            self.assertEqual([o['support']['name'] for o in got['opts']], much)
+
     def test_jewellers_orbs(self):
         """Сфера златокузнеца: гнездо тому, кому есть что вставить; у кого гнёзда заняты — раньше того, у кого есть свободное."""
         chain, brutal = 'Цепь I (Chain I)', 'Жестокость II (Brutality II)'

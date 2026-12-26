@@ -29,6 +29,7 @@ import craftpath  # noqa: E402
 import craftplan  # noqa: E402
 import flaskplaces  # noqa: E402
 import gamedata  # noqa: E402
+import hands  # noqa: E402
 import herostats  # noqa: E402
 import i18n  # noqa: E402
 import itemcopy  # noqa: E402
@@ -306,6 +307,21 @@ Blood of the Warrior
 50% увеличение объёма восстановления
 --------
 Щёлкните ПКМ, чтобы выпить. Содержит заряды только когда висит на поясе. Пополняется у колодцев или по мере убийства монстров.
+'''
+
+
+# «Врата на талии (Waistgate)»: «Флаконы здоровья и маны можно разместить в любой ячейке»
+GATE = '''Класс предмета: Пояса
+Редкость: Уникальный
+Врата на талии
+Тяжёлый ремень
+--------
+Требуется: Уровень 20
+--------
+Уровень предмета: 60
+--------
+{ Уникальное свойство }
+Флаконы здоровья и маны можно разместить в любой ячейке
 '''
 
 
@@ -729,10 +745,12 @@ class AppFlaskTest(unittest.TestCase):
         self.assertTrue(self.wear(app))
         self.assertNotIn('charms/2', app.run.worn)
         self.assertIn('charms/1', app.run.worn)
-        # «Снять» в карточке ячейки
+        # «Снять» в карточке ячейки: цель, что игрок отметил и рукой, снова не взята
+        self.assertTrue(app.mark('thawing', 2))
         with app.cond:
             self.assertTrue(app.wear({'forget': 'charms/1'}))
         self.assertNotIn('charms/1', app.run.worn)
+        self.assertEqual(app._status('thawing'), 0)
 
     def test_what_goes_is_named_without_an_answer(self):
         """Ответ окна не посчитан, а «Надеть» в нём есть: прежний пояс и оберег, что уйдёт с ним, названы и тогда."""
@@ -883,10 +901,11 @@ class AppFlaskTest(unittest.TestCase):
         self.assertTrue(self.wear(app))
         return app
 
-    def window_counts(self, app, cls, zone, hero, ts=1000.0):
-        """Одна мера с окном: базы класса места, что падают сейчас и надеваются, на белую копию которых окно отвечает
+    def window_counts(self, app, cls, zone, hero, ts=1000.0, slot=None):
+        """Одна мера с окном: базы класса cls, что падают сейчас и надеваются, на белую копию которых окно отвечает
         «НАДЕТЬ» или «ОСТАВИТЬ · как база: …», — {английское имя базы}; said — что окно сказало про каждую: (вид ответа,
-        причина). «ОСТАВИТЬ · как база» — ровно тогда, когда сравнение считает «как база — лучше» (basis)."""
+        причина). «ОСТАВИТЬ · как база» — ровно тогда, когда сравнение считает «как база — лучше» (basis). slot — о каком месте
+        спросить; без него — о том, что окно выбрало само."""
         got, said = set(), {}
         for bid, b in sorted(app.catalog['bases'].items(), key=lambda kv: kv[1].get('level') or 1):
             lv = b.get('level') or 1
@@ -895,8 +914,9 @@ class AppFlaskTest(unittest.TestCase):
                 continue
             ts += 1
             cp = self.copy(app, white_copy(app.catalog, b['name']), ts)
-            row = next(r for r in cp['rows'] if r['row'] == cp['pick'])
-            kind, why = cp['answer']['kind'], cp['answer'].get('why') or ''
+            row = next(r for r in cp['rows'] if (r['slot'] == slot if slot else r['row'] == cp['pick']))
+            answer = row['answer'] if slot else cp['answer']
+            kind, why = answer['kind'], answer.get('why') or ''
             said[b['name']] = (kind, why)
             by_base = kind == 'keep' and why.startswith('как база:')
             self.assertEqual(by_base, kind != 'wear' and (row.get('st') or {}).get('basis') == 'better', (b['name'], kind, why))
@@ -1022,6 +1042,75 @@ class AppFlaskTest(unittest.TestCase):
         got, said = self.window_counts(app, 'ManaFlask', 32, 90)
         self.assertEqual(got, set(), said)
         self.assertIn('Colossal Mana Flask', said)
+
+    def gate_app(self, lists, zone=42):
+        """Герой в зоне zone с надетыми «Вратами на талии»; lists — списки мест флаконов у этапа плана: {место: первый стат}."""
+        cat = need_flasks(self)
+        if not hands.saying(cat, 'mixes'):
+            self.skipTest('в каталоге нет правила «Врат на талии»')
+        data = json.loads(self.plan.read_text(encoding='utf-8'))
+        data['stages'][0]['slotStats'] = {k: {'order': [sid], 'sum': ['flask_uses'], 'tie': []} for k, sid in lists.items()}
+        self.plan.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.log.write_text('\n'.join(log_at(zone)) + '\n', encoding='utf-8')
+        app = self.start()
+        self.copy(app, GATE, 50.0)
+        self.assertTrue(self.wear(app))
+        return app
+
+    def put(self, app, text, slot, ts):
+        self.copy(app, text, ts)
+        self.assertTrue(app.wear({'row': 'slot:%s:' % slot}), slot)
+
+    def test_a_life_flask_in_the_mana_place(self):
+        """С «Вратами на талии» в месте маны — второй флакон жизни: сверяют его с флаконами жизни и тем же, чем флакон в своём месте.
+        Напоминание «база отстаёт» и окно — одна мера; прежде напоминание звало флаконы маны: «восстановление маны 0 → 185»."""
+        app = self.gate_app({'flask-life': 'flask_life', 'flask-mana': 'flask_mana'})
+        cat = app.catalog
+        for n, slot in enumerate(flaskplaces.FLASKS):
+            self.put(app, flask_copy(cat, 'Colossal Life Flask', 50 - 10 * n), slot, 100.0 + n)
+        lag = {'n': 1, 'best': {'title': gamedata.base_title(cat, 'Gargantuan Life Flask'), 'sub': 'как база: восстановление здоровья 450 → 710'},
+               'later': {'title': gamedata.base_title(cat, 'Transcendent Life Flask'), 'since': 'с зоны 48'}}
+        self.assertEqual([self.lag(app, slot) for slot in flaskplaces.FLASKS], [lag, lag])
+        for slot, ts in zip(flaskplaces.FLASKS, (1000.0, 2000.0)):
+            got, said = self.window_counts(app, 'LifeFlask', 42, 90, ts, slot)
+            self.assertEqual((got, said['Gargantuan Life Flask'][1]),
+                             ({'Gargantuan Life Flask'}, 'как база: восстановление здоровья 450 → 710' if slot == 'flask-life' else 'лучше надетого'), (slot, said))
+        # флакон маны в место маны — по списку самого места: его там и ждёт план
+        cp = self.copy(app, white_copy(cat, 'Gargantuan Mana Flask'), 3000.0)
+        self.assertEqual({r['slot']: r['answer']['kind'] for r in cp['rows']}, {'flask-life': 'notbetter', 'flask-mana': 'wear'})
+
+    def test_a_mana_flask_in_the_life_place(self):
+        """То же наоборот: флакон маны в месте жизни. У места маны своего списка нет — сказать о нём нечего, как и без пояса."""
+        app = self.gate_app({'flask-life': 'flask_life', 'flask-mana': 'flask_mana'}, zone=32)
+        cat = app.catalog
+        self.put(app, white_copy(cat, 'Grand Mana Flask'), 'flask-life', 100.0)
+        lag, (got, said) = self.lag(app), self.window_counts(app, 'ManaFlask', 32, 90, slot='flask-life')
+        self.assertEqual(lag['n'], len(got), said)
+        self.assertGreater(lag['n'], 0)
+        self.assertTrue(lag['best']['sub'].startswith('как база: восстановление маны '), lag)
+        self.assertIn(lag['best']['title'], {gamedata.base_title(cat, name) for name in got})
+        self.runs = Path(self.tmp.name) / 'runs-2'
+        app = self.gate_app({'flask-life': 'flask_life'}, zone=32)
+        self.put(app, white_copy(cat, 'Grand Mana Flask'), 'flask-mana', 100.0)
+        self.assertIsNone(self.lag(app, 'flask-mana'))
+        # а флакон жизни в месте маны меряет список флаконов жизни: он в плане есть
+        self.put(app, white_copy(cat, 'Grand Life Flask'), 'flask-mana', 200.0)
+        self.assertEqual(self.lag(app, 'flask-mana')['best']['title'], gamedata.base_title(cat, 'Colossal Life Flask'))
+
+    def test_two_flasks_of_one_kind(self):
+        """Два одинаковых флакона — два предмета, как два кольца: второй не «перекладывают» из первого места. Без пояса место у
+        флакона одно."""
+        app = self.gate_app({'flask-life': 'flask_life'})
+        flask = flask_copy(app.catalog, 'Colossal Life Flask', 50)
+        self.put(app, flask, 'flask-life', 100.0)
+        cp = self.copy(app, flask, 200.0)
+        self.assertEqual((cp['answer']['mode'], cp['answer']['into'], cp['answer']['intoKind']), ('worn', 'slot:flask-mana:', 'twin'))
+        self.assertTrue(app.wear({'row': 'slot:flask-mana:'}))
+        self.assertEqual({k for k in app.run.worn if k.startswith('flask')}, {'flask-life/', 'flask-mana/'})
+        self.runs = Path(self.tmp.name) / 'runs-2'
+        app = self.start()
+        self.put(app, flask, 'flask-life', 100.0)
+        self.assertEqual([r['slot'] for r in self.copy(app, flask, 200.0)['rows']], ['flask-life'])
 
     def test_a_belt_without_cells_always_gets_an_answer(self):
         """Надет пояс с огнём 23% и двумя ячейками оберегов, найден «Длинный ремень» с огнём 36% и без ячеек: окно ячейки
