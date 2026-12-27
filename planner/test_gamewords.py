@@ -11,6 +11,7 @@
 
 Тексты игры здесь пишет dat_items.describe — другой код, чем сборщик фраз: строка с вещи — такая, какой её видит игрок.
 Запуск: python -m unittest planner.test_gamewords"""
+import collections
 import gzip
 import json
 import os
@@ -348,7 +349,54 @@ class ReadTest(ReadCase, unittest.TestCase):
 
 
 class ReadNewTest(ReadCase, unittest.TestCase):
-    pass
+    def test_the_plus_stands_where_the_game_writes_it(self):
+        """Знак «+» у чисел каждой строки, какая бывает на предмете (уникальные — тоже), — как в тексте игры, на каждом языке свой: по-русски
+        «+20% к бонусу критического урона», по-английски «20% increased …». Прежде знак был один на все языки — от английской строки, и
+        у 108 свойств предметов его теряли."""
+        w, bad, seen, signed = self.w, [], collections.Counter(), collections.Counter()
+        by_stat, raw = {}, {}
+        for key in w.cat['lang']['en']['stats']:
+            if not build.radius_inner(key)[0]:
+                by_stat.setdefault(key.split()[0], []).append(key)
+        for stats in w.raw.values():            # строка — числами того свойства, где все они больше нуля
+            top = {s: v[1] for s, v in stats.items() if v[1] and v[1] > 0}
+            for s in top:
+                for key in by_stat.get(s, ()):
+                    if key not in raw and all(x in top for x in key.split()):
+                        raw[key] = {x: top[x] for x in key.split()}
+        sign = lambda text: re.findall(r'(?<![\d.,–])([+-]?)\d+(?:[.,]\d+)?', text)           # noqa: E731
+        for lang in w.cat['lang']:
+            for key, stats in raw.items():
+                text = w.said(key, lang, stats)
+                nums = [gamedata.said_span(w.cat, s, stats[s], stats[s])[0] * gamedata.way(w.cat, s) for s in key.split()]
+                got = itemstats.write_line(w.cat, key, nums, lang) if text else None
+                # строку, которую игра пишет другим числом (число словами, имя вместо номера), судят другие проверки
+                if not got or RE_NUMBER.findall(text) != RE_NUMBER.findall(got[0]):
+                    continue
+                seen[lang] += 1
+                signed[lang] += '+' in sign(text)
+                if sign(got[0]) != sign(text):
+                    bad.append((lang, key, text, got[0]))
+        self.assertEqual(bad[:8], [], '%d из %d' % (len(bad), sum(seen.values())))
+        self.assertGreater(min(seen.values()), 2000)
+        self.assertGreater(min(signed.values()), 150)
+
+    def test_the_plus_of_two_languages(self):
+        """«Лесной покров» по-английски без знака, по-русски — с ним; у нуля знак тоже пишется. Копия на одном языке становится строкой
+        другого со знаком того языка."""
+        cat, key = self.w.cat, 'attack_critical_strike_multiplier_+'
+        ru, en = (itemstats.game_line(cat, key, 20, lang) for lang in ('ru', 'en'))
+        self.assertTrue(ru.startswith('+20%'), ru)
+        self.assertTrue(en.startswith('20%'), en)
+        self.assertEqual(itemcopy.line_on(cat, 'en', en, 'ru'), ru)
+        self.assertEqual(itemcopy.line_on(cat, 'ru', ru, 'en'), en)
+        self.assertEqual(itemcopy.line_on(cat, 'en', '0(0-20)%' + en[3:], 'ru'), '+0(0-20)%' + ru[4:])
+
+    def test_a_catalogue_without_the_signs(self):
+        """Каталог прежней версии знаков языка не хранит: знак, как прежде, — по английскому виду числа, у первого числа строки."""
+        made = {'lang': {'ru': {'stats': {'life': ['# к здоровью'], 'speed': ['#% повышение скорости']}}, 'en': {'stats': {}}},
+                'mods': {'a': {'lines': ['life', 'speed'], 'fmt': ['+#', '#%']}}}
+        self.assertEqual([itemstats.game_line(made, k, 5, 'ru') for k in ('life', 'speed')], ['+5 к здоровью', '5% повышение скорости'])
 
 
 class FactsTest(unittest.TestCase):

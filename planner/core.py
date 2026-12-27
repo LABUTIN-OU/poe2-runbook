@@ -2034,7 +2034,7 @@ def respec_plan(plan, step_idx):
 
 
 def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=None, zone_levels=None,
-           atlas_league=None, given=None, hand_rules=None, xp_exp=None, zone_rule=None, tiers=None):
+           atlas_league=None, given=None, hand_rules=None, xp_exp=None, zone_rule=None, tiers=None, spirit_price=None):
     """Собирает всё, что показывает страница, из плана, событий и отметок.
 
     ground — необязательный словарь «цель -> show/hide/unsure»: покажет ли текущий
@@ -2051,6 +2051,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     atlas_league — что было в атласе до героя и данные атласа для проверки (см. atlas_fold); без него атлас —
     только клики самого героя.
     hand_rules — правила рук героя (hands.Rules: таблица каталога и его исключения); без них руки друг друга не знают.
+    spirit_price — сколько духа займёт умение, которого у героя ещё нет: (цель, уровень камня) -> число, 0 — не займёт (счёт предела духа
+    шага — limits.Prep.price); без неё — резерв камня по данным игры.
     """
     ground = ground if callable(ground) else (ground or {})
     steps, goals, slots, filters = plan['steps'], plan['goals'], plan['slots'], plan['filters']
@@ -2809,6 +2811,17 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         if not hand_rules.valid(a.get('item'), b.get('item')):
             worn_at.pop(pair['main'] if (a.get('at') or 0) > (b.get('at') or 0) else pair['off'])
     muted = {}      # места, куда при том, что надето, ничего не надеть: {слот: почему} — их целей не ищут, и срок их не горит
+    plain, lapsed = {}, set()
+    if hand_rules is not None:
+        # Правила взятых узлов: место закрыто, что бы в нём ни было записано («Вы не можете использовать обереги»); предмет не той
+        # редкости («Можно использовать только обычный нательный доспех») герою ничего не даёт — его место, как пустое (lapsed),
+        # а plain — {место: (единственная редкость, почему)}: цели, которой такого предмета мало, там не ищут (stilled)
+        takes = slotwear.kinds(plan)
+        plain = hand_rules.plain(takes)
+        lapsed = {sid for sid, spot in worn_at.items() if hand_rules.refuses(worn_mem[spot].get('item'))}
+        for closed, why in hand_rules.closed(takes).items():
+            muted[closed] = tr('пока: %s') % why
+        worn_at = {sid: spot for sid, spot in worn_at.items() if sid not in lapsed and sid not in muted}
     if hand_rules is not None and hands.saying(hand_rules.cat, 'closes', hand_rules.active):
         # место, которое закрыл надетый уникальный предмет («Невозможно использовать нагрудную броню»), пусто, что бы в нём ни
         # было записано; из двух колец, что закрывают места друг друга, надето более раннее
@@ -2820,8 +2833,9 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                     worn_at.pop(closed, None)
                     muted[closed] = tr('пока: %s') % (tr('место закрывает «%s»') % hands.item_name(hand_rules.cat, item))
     worn_now = {sid: worn_mem[spot] for sid, spot in worn_at.items()}
-    # обереги — по ячейкам (flaskplaces): {N: запись}; цель-оберег закрывает тот, что надет в любой ячейке (charm_fit)
-    charm_cells = flaskplaces.worn_cells(worn_mem)
+    # обереги — по ячейкам (flaskplaces): {N: запись}; цель-оберег закрывает тот, что надет в любой ячейке (charm_fit); место
+    # закрыто — ни один не действует
+    charm_cells = {} if flaskplaces.CHARMS in muted else flaskplaces.worn_cells(worn_mem)
     # монеты Просперо — так же, по ячейкам (coins): цель-монета закрыта монетой с её суффиксом в любой ячейке (coin_fit)
     coin_cells = coins.worn_cells(worn_mem)
     links = slotwear.linked(plan)
@@ -2925,6 +2939,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         предмет, и его уровень рукой не отмечают (их видно по надетому); камень поддержки в нём стоит, только если его
         вставили, когда предмет уже был надет: сняли предмет — камней в умении больше нет, они снова не вставлены."""
         st = status.get(g['id'], 0)
+        if st == 2 and g.get('slot') in lapsed and not g.get('part'):
+            return 0        # «надето» поставлено предмету, который узел носить уже не даёт
         if st == 1 and of_skill(g):
             st = 2
         if g.get('fromItem') or g.get('fromNode'):
@@ -3152,14 +3168,18 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
 
     def spirit_now(g):
         """Резерв духа умения, которое ещё не взято, — на уровне камня, который герой может носить сейчас (по таблице
-        gemLevels плана, не ниже стартового уровня камня): столько духа нужно, чтобы взять умение сейчас. Не
+        gemLevels плана, не ниже стартового уровня камня): столько духа нужно, чтобы взять умение сейчас (spirit_price). Не
         умение или камень дух не резервирует — None."""
-        costs = g.get('spirit') if g.get('kind') == 'skill' else None
-        if not (isinstance(costs, list) and costs and all(is_int(c) for c in costs)):
+        if g.get('kind') != 'skill':
             return None
         level = max([n for n, need in enumerate(plan.get('gemLevels') or (), 1) if is_int(need) and need <= hero_level] or [1])
         if is_int(g.get('gemFrom')):
             level = max(level, g['gemFrom'])
+        if spirit_price is not None:
+            return spirit_price(g, level)
+        costs = g.get('spirit')
+        if not (isinstance(costs, list) and costs and all(is_int(c) for c in costs)):
+            return None
         return costs[min(level, len(costs)) - 1]
 
     def goal_fact(g, urg):
@@ -3210,6 +3230,21 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                 parts.append(tr('нет умения — вставить некуда'))
         return i18n.join(' · ', parts) if parts else None
 
+    at_now = []
+
+    def stilled(g):
+        """Почему цель места сейчас не ищут («пока: …»): место закрыто (muted) или в нём носят предмет одной редкости (plain), а его
+        цели мало (craftplan.rarity_meets). None — ищут."""
+        sid = g.get('slot')
+        if sid in muted or sid not in plain:
+            return muted.get(sid)
+        import craftplan
+        import herostats
+        if not at_now:
+            at_now.append(herostats.at_step(hand_rules.cat, plan, p_now))
+        only, why = plain[sid]
+        return None if craftplan.rarity_meets(hand_rules.cat, at_now[0], g, only, drop_level) else tr('пока: %s') % why
+
     logged_rewards = None if plan.get('logRewards') is None else set(plan['logRewards'])
 
     def build_view(g):
@@ -3246,7 +3281,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # Меряется только цель периода, который в ходу: цель будущего периода ждёт своего шага («позже»).
         on_item = None
         if g.get('stat') and g.get('slot') and isinstance(g.get('min'), (int, float)) and use_phase(g) == 'now':
-            on_item = gear.get(worn_at.get(g['slot']) or '%s/' % g['slot'])
+            on_item = gear.get(worn_at.get(g['slot']) or '%s/' % g['slot']) if g['slot'] not in lapsed else None
             if on_item is not None:
                 st = 2 if on_item.get(g['stat'], 0) >= g['min'] else 0
         # Цель-предмет слота (база) закрывается тем, что надето (worn_fits) — сделано, и отмечать рукой нечего. Рюкзака
@@ -3370,10 +3405,11 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                 # Ещё не надеть: камень такого уровня требует уровень героя выше. Срока это не даёт
                 # и не снимает — цель со сроком горит, даже когда уровня не хватает.
                 urg, since = 'early', tr('с %d уровня') % g['hero']
-        if g.get('slot') in muted and phase == 'now' and urg in ('seek', 'due', 'overdue'):
-            # во вторую руку с тем, что в основной, ничего из её периода не надеть (двуручное, второй скипетр), или место
-            # закрыл уникальный предмет: цель не ищут, срок её не горит
-            urg, since, trigger = 'early', muted[g['slot']], False
+        still = stilled(g) if phase == 'now' and urg in ('seek', 'due', 'overdue') else None
+        if still:
+            # во вторую руку с тем, что в основной, ничего из её периода не надеть (двуручное, второй скипетр), место закрыл
+            # уникальный предмет или взятый узел, или предмет такой редкости узел носить не даёт: цель не ищут, срок её не горит
+            urg, since, trigger = 'early', still, False
         if urg == 'overdue' and g.get('soft'):
             urg = 'due'
         # На сколько шагов цель опаздывает: срок был на шаге late_from, а забег уже дальше. Два шага —

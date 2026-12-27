@@ -28,7 +28,8 @@
   5. страница без скрипта не пустая: карточки ударов с числами — в HTML, список боссов — в HTML;
   6. каждый кусок умений босса с признаком урона — на странице (счёт расчёта, calc.py), и каждый удар помощника, которого
      ставит сцена боя (manual.json, scene), и напарника (partners) — на странице каждого своего босса, как и урон, измеренный по
-     записям боёв (measured); у каждого запуска ручного слоя (launched) есть босс, у которого он стоит рядом со своим ударом;
+     записям боёв (measured); у каждого запуска ручного слоя (launched) есть босс, у которого он стоит рядом со своим ударом, а
+     движение (moves) у каждого своего босса стоит в одной карточке с ударом, который ему отдан;
   7. карточки списка боссов и «Карт»: в каждой все места, по порядку и под своими подписями; типы урона — всех ударов босса,
      сильнейший удар — то же число, что на карточке этого удара на странице босса, и того же цвета (у карты — по всем её
      боссам); сопротивления, уровень, место и слова для поиска — по расчёту; «Герой» у заголовка раздела — тот, для кого
@@ -101,6 +102,7 @@ def main(argv):
             bad('6 pieces', '%s: pieces with a sign of damage on no page: %s' % (slug, ', '.join(lost)))
     check_scene(project, sec, bad)
     check_launched(project, sec, bad)
+    check_moves(project, sec, bad)
     check_measured(project, sec, bad)
     check_whole(project, sec, bad)
     en_words = sec.words['en']['words']
@@ -221,6 +223,21 @@ def check_launched(project, sec, bad):
         for start in x['by']:
             if not any({x['hit'], start} <= ids for ids in have):
                 bad('6 pieces', '%s <- %s (manual.json, launched): no boss has both — LOST in the output of calc.py' % (x['hit'], start))
+
+
+def check_moves(project, sec, bad):
+    """6. Движение, о котором говорит ручной слой (moves), есть у каждого босса своей записи, и удар, который ему отдан, стоит с ним в
+    одной карточке. Нет — игра переименовала умения (calc.py пишет LOST): удар снова ушёл бы в чужую карточку, а число движения, чей
+    удар не найден, сменилось бы меньшим молча."""
+    manual = json.loads((project / 'work' / 'site' / 'src' / 'bosses' / 'manual.json').read_text(encoding='utf-8'))
+    for x in manual.get('moves') or ():
+        for mid in x['ids']:
+            homes = [(s, [set(a.get('pieces') or ()) for a in b['attacks'] + b['others']]) for s, b in sec.bosses.items() if mid in b['ids']]
+            for slug, cards in homes or [(mid, [])]:
+                for move in x['move']:
+                    if not any({move, *(x.get('hits') or ())} <= ids for ids in cards):
+                        bad('6 pieces', '%s: the movement %s%s (manual.json, moves) is in no attack — LOST in the output of calc.py' % (
+                            slug, move, ' with its hit %s' % ', '.join(x['hits']) if x.get('hits') else ''))
 
 
 def check_measured(project, sec, bad):

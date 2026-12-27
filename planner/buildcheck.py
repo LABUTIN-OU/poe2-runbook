@@ -23,7 +23,7 @@ detail?, tab?, goal?, step?, what?, where?}:
            дух, не названо, сколько (spirit_findings);
            hands — что вместе не надеть: периоды рук, у которых пары нет вовсе, и цели, которых план к шагу ждёт в
            обеих руках (hand_findings; классы периода носят по очереди — их пары не судим), и место, которое закрыл
-           уникальный предмет (closed_findings: «Несущий дождь (The Bringer of Rain)» и нагрудник);
+           уникальный предмет или узел дерева (closed_findings: «Несущий дождь (The Bringer of Rain)» и нагрудник);
            asc — восхождение (ascendancy_findings): версия больше очков игры, умение узла раньше, чем план его берёт;
   level  — bad: надо править — всё, что в плане исправит автор, и неточность плана («может дать»); note — к
            сведению: чего не знает программа (уровень зоны, где герои не были, данные камня, текст узла) и черновики —
@@ -685,15 +685,20 @@ def _stands(chain, end, idx):
 
 def support_findings(cat, plan):
     """Камни поддержки одной категории сразу в двух гнёздах одного умения: второй игра не вставит
-    (ItemDescriptionSupportSkillGem, ItemErrorSupportGemFamilyLimitReached). Категорий игры (SupportGems.Family) в каталоге
-    нет — узнаём то, что видно по имени: один и тот же камень и ступени одного камня («Цепь I» и «Цепь II»), они всегда одной
-    категории.
+    (ItemDescriptionSupportSkillGem, ItemErrorSupportGemFamilyLimitReached). Категории — игры (каталог: categories камня, таблица
+    SupportGems.Family): одна бывает и у камней с разными именами («Scouring Flame» и «Searing Flame I»), и две у одного. Каталог
+    их не знает — узнаём то, что видно по имени: один и тот же камень и ступени одного камня («Цепь I» и «Цепь II»), они всегда
+    одной категории.
 
     Судим только о невозможном — о том, чего план ждёт в обоих гнёздах разом. Камни одного гнезда сменяют друг друга в
     порядке плана: камень стоит со своего «Вставить» до «Вставить» следующего; камень без срока, за которым записан следующий
     без срока, к приходу такого же в другое гнездо может быть уже вынут — о нём молчим. На шаге «Снять» и на шаге следующего
     камня гнездо уже свободно от прежнего: переставить камень из гнезда в гнездо можно на одном шаге."""
-    known = {g.get('name') for g in ((cat or {}).get('gems') or {}).values() if isinstance(g, dict) and g.get('type') == 'support'}
+    known = {}                          # имя камня поддержки -> его категории
+    for g in ((cat or {}).get('gems') or {}).values():
+        if isinstance(g, dict) and g.get('type') == 'support' and isinstance(g.get('name'), str):
+            known.setdefault(g['name'], set()).update(g.get('categories') or ())
+    known = {name: own or {(RE_RANK.sub('', name),)} for name, own in known.items()}
     steps = [s for s in plan.get('steps') or [] if isinstance(s, dict) and s.get('id')]
     idx = slotwear.step_index(steps)
     goals = [g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')]
@@ -703,11 +708,11 @@ def support_findings(cat, plan):
         end = _until(skills[sid], max(len(steps) - 1, 0), idx)
         seen = []                       # что уже стоит в гнёздах раньше этого
         for n, chain in enumerate(chains.values(), 1):
-            mine = [(g, RE_RANK.sub('', name), lo, hi) for g, lo, hi in _stands(chain, end, idx)
+            mine = [(g, known[name], lo, hi) for g, lo, hi in _stands(chain, end, idx)
                     for name in [gamedata.english(g.get('title'))] if name in known]
-            for g, cat_name, lo, hi in mine:
-                hit = next(((m, was, max(lo, a), min(hi, b)) for m, was, same, a, b in seen
-                            if same == cat_name and max(lo, a) <= min(hi, b)), None)
+            for g, own, lo, hi in mine:
+                hit = next(((m, was, max(lo, a), min(hi, b)) for m, was, other, a, b in seen
+                            if own & other and max(lo, a) <= min(hi, b)), None)
                 if hit is None:
                     continue
                 m, was, a, b = hit
@@ -719,7 +724,7 @@ def support_findings(cat, plan):
                     name = [s.get('name') or s['id'] for s in steps[a:b + 1]]
                     found['where'] = tr('шаг «%s»') % name[0] if a == b else tr('шаги «%s» — «%s»') % (name[0], name[-1])
                 out.append(found)
-            seen += [(n, g, name, lo, hi) for g, name, lo, hi in mine]
+            seen += [(n, g, own, lo, hi) for g, own, lo, hi in mine]
     return out
 
 
@@ -958,38 +963,87 @@ def hand_findings(cat, plan, tree_lines=None, geo=None, lang='ru'):
     return out
 
 
-def closed_findings(cat, plan, lang='ru'):
+def node_closings(cat, plan, tree_lines, geo):
+    """Места, которые по плану закрывает узел дерева или восхождения (правило closes таблицы рук: «Оазис (Oasis)» — «Вы не можете
+    использовать обереги») или где с ним носят предмет только одной редкости (rarity: «Можно использовать только обычный
+    нательный доспех»): [{slot, rule — id правила, lo, hi — номера шагов, где узел точно взят (attrneed.rule_nodes), may — с
+    какого шага он уже в деревьях этапов, only — единственная редкость или None, text, detail}]. Предмет плана, который за вещь в
+    закрытом месте даёт своё (opens), может быть надет — место открыто."""
+    rules = [e for e in hands.table(cat).get('exceptions') or () if e.get('closes') or e.get('rarity')]
+    nodes_of = hands.exception_nodes(cat, tree_lines) if rules else {}
+    rules = [e for e in rules if nodes_of.get(e['id'])]
+    if not rules:
+        return []
+    taken = attrneed.rule_nodes(plan, lambda ids: {e['id']: nid for e in rules for nid in ids if nid in nodes_of[e['id']]})
+    opens = {e['id']: e['opens'] for e in hands.saying(cat, 'opens')}
+    held, out = places.item_exceptions(cat, plan) if opens else [], []
+    for e in rules:
+        on = [sure.get(e['id']) if not any(lo <= pos <= hi and e.get('closes') in {opens.get(x) for x in ids} for lo, hi, ids in held) else None
+              for pos, (sure, _maybe) in enumerate(taken)]
+        for lo in [pos for pos, nid in enumerate(on) if nid and not (pos and on[pos - 1])]:
+            hi = next((pos for pos in range(lo, len(on)) if not on[pos]), len(on)) - 1
+            may = next((pos + 1 for pos in range(lo, -1, -1) if e['id'] not in taken[pos][1]), 0)
+            name = hands.node_words(cat, geo, {e['id']: [on[lo]]}, treeplan.face(geo, plan.get('hero')))[e['id']]
+            row, line = {'rule': e['id'], 'lo': lo, 'hi': hi, 'may': may}, hands.node_line(e, on[lo])
+            for p, cls in places.ONE.items():
+                if cls == e.get('closes'):
+                    out.append(dict(row, slot=p, only=None, text=tr('место закрывает «%s»') % name, detail=line))
+                elif cls in (e.get('rarity') or {}):
+                    out.append(dict(row, slot=p, only=e['rarity'][cls], text=line, detail=name))
+    return out
+
+
+def closed_findings(cat, plan, lang='ru', tree_lines=None, geo=None, zones=None):
     """Место, которое закрывает уникальный предмет плана (places.closings: «Несущий дождь (The Bringer of Rain)» — «Невозможно
-    использовать нагрудную броню», «Воровская мука (Thief's Torment)» — «Невозможно использовать другие кольца»): план ждёт в нём
-    предмет или стат к шагу, на котором оно закрыто, или закрыт весь период, в котором они стоят. Предмет, который до этого
-    шага уже носили, — не ошибка: его период просто кончается (places.shut). Замечание стоит у обеих целей, причина — строкой
-    игры."""
+    использовать нагрудную броню», «Воровская мука (Thief's Torment)» — «Невозможно использовать другие кольца») или взятый
+    узел (node_closings): план ждёт в нём предмет или стат к шагу, на котором оно закрыто, или закрыт весь период, в котором они
+    стоят. Предмет, который до этого шага уже носили, — не ошибка: его период просто кончается (places.shut). Замечание стоит у
+    обеих целей, причина — строкой игры. Узел, с которым носят только обычный предмет, мешает лишь целям, которых обычный не
+    выполнит (craftplan.rarity_meets). Место он не закрывает — последний предмет периода (ladders.order) носят до его конца, и
+    судят его по концу периода. Так же судят цель без срока, когда узел стоит в деревьях всего её периода."""
     steps = [s for s in plan.get('steps') or () if isinstance(s, dict) and s.get('id')]
     goals = [g for g in plan.get('goals') or () if isinstance(g, dict) and g.get('id')]
     slot = {s['id']: s for s in plan.get('slots') or () if isinstance(s, dict) and s.get('id')}
     idx = slotwear.step_index(steps)
     sname = lambda sid: (slot.get(sid) or {}).get('name') or sid        # noqa: E731
     names = herostats._names(cat, lang)
-    out, seen = [], set()
-    for r in places.closings(cat, plan):
+    out, seen, by_node = [], set(), node_closings(cat, plan, tree_lines, geo)
+    rung = lambda g: (g.get('slot'), idx.get(g.get('use'), 0), g.get('part'))        # noqa: E731
+    last = {rung(g): g['id'] for g in ladders.order(goals, steps)} if by_node else {}
+    reach = step_reach(cat, steps, zones) if by_node else []
+    for r in places.closings(cat, plan) + by_node:
         mine = [g for g in goals if g.get('slot') == r['slot']]
         starts = {idx.get(g.get('use'), 0) for g in mine}
         for g in mine:
             lo = idx.get(g.get('use'), 0)
             hi = min((n for n in starts if n > lo), default=len(steps)) - 1
             due = idx.get(g.get('need'))
-            if not (due is not None and r['lo'] <= due <= r['hi']) and not r['lo'] <= lo <= hi <= r['hi']:
+            by = r.get('goal')      # цель, чей предмет закрыл место; у узла её нет
+            ends = not by and r['lo'] <= hi <= r['hi'] and (not r['only'] or last[rung(g)] == g['id']) and (
+                due is None and r['may'] <= lo or r['only'] and not g.get('part') and not g.get('stat'))
+            if not (due is not None and r['lo'] <= due <= r['hi']) and not r['lo'] <= lo <= hi <= r['hi'] and not ends:
                 continue
-            pair = frozenset((g['id'], r['goal']['id']))
+            pair = frozenset((g['id'], by['id'] if by else r['rule']))
             if pair in seen:        # два таких кольца закрывают друг друга — замечание одно
                 continue
+            if not by and r['only']:
+                pos = hi if due is None else due
+                top, sure = reach[pos]
+                if craftplan.rarity_meets(cat, herostats.at_step(cat, plan, pos), g, r['only'],
+                                          top + core.DROP_ABOVE if sure and core.is_int(top) else None):
+                    continue
             seen.add(pair)
-            base = {'kind': 'hands', 'level': 'bad', 'tab': 'items',
-                    'where': _steps_words(steps, max(r['lo'], lo, lo if due is None else min(due, hi)), min(r['hi'], hi)),
+            where = _steps_words(steps, max(r['lo'], lo, lo if due is None else min(due, hi)), min(r['hi'], hi))
+            if not by:
+                said = _stat_words(cat, g, names, lang) if g.get('stat') else str(g.get('title') or g['id'])
+                out.append({'kind': 'hands', 'level': 'bad', 'tab': 'items', 'goal': g['id'], 'what': i18n.join(': ', [sname(g['slot']), said]),
+                            'where': where, 'text': r['text'], 'detail': r['detail']})
+                continue
+            base = {'kind': 'hands', 'level': 'bad', 'tab': 'items', 'where': where,
                     'text': tr('%s [%s] и %s [%s] вместе не надеть') % (
                         sname(r['by']), str(r['goal']['title']), sname(r['slot']), herostats.class_word(cat, places.ONE[r['slot']])),
                     'detail': itemstats.game_line(cat, r['stat'], [], lang) or ''}
-            for x in (r['goal'], g):
+            for x in (by, g):
                 said = _stat_words(cat, x, names, lang) if x.get('stat') else str(x.get('title') or x['id'])
                 out.append(dict(base, goal=x['id'], what=i18n.join(': ', [sname(x['slot']), said])))
     return out
@@ -1174,7 +1228,7 @@ def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=No
                       else _step_words(by_id.get(f['goal']), f['stepName']))
     out += short
     out += hand_findings(cat, plan, tree_lines, geo, lang)
-    out += closed_findings(cat, plan, lang)
+    out += closed_findings(cat, plan, lang, tree_lines, geo, zones)
     out += flask_findings(cat, plan)
     out += coin_findings(cat, plan, zones)
     out += item_skill_findings(cat, plan)

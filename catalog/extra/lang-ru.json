@@ -144,5 +144,31 @@
     "MapSpreadBurningGround": ["Подожжённая земля", ""],
     "MapSpreadChilledGround": ["Замёрзшая земля", ""],
     "MapSpreadShockedGround": ["Заряженная земля", ""]
+  },
+  "namesWas": {
+    "Arcane Raiment": ["Наряд просвещённого"],
+    "Ascetic Garb": ["Наряд аскета"],
+    "Attuned Focus": ["Сияющий фокус"],
+    "Blink": ["Песчаный скачок"],
+    "Clamping Trap": ["Ловушка-капкан", "Глиняная ловушка"],
+    "Clay Trap": ["Ловушка в корзине"],
+    "Compound Fracture": ["Разрывание"],
+    "Dark Blade": ["Фальшион"],
+    "Double Limb Bow": ["Большой лук"],
+    "Enlightened Robe": ["Колдовские одежды"],
+    "Falchion": ["Клинок бойни"],
+    "Greatbow": ["Лук с двойными плечами"],
+    "Mana Battery": ["Вечная буря маны"],
+    "Messer": ["Копис"],
+    "Nightscale": ["Хваты ночи"],
+    "Perfect Draw": ["Идеальный натяг"],
+    "Regalia Longsword": ["Царский длинный меч", "Сумеречный длинный меч"],
+    "Remnant Potency III": ["Мощные останки III"],
+    "Runeforged Arcane Raiment": ["Руннокованый наряд просвещённого"],
+    "Runeforged Enlightened Robe": ["Руннокованые колдовские одежды"],
+    "Runeforged Lace Hood": ["Рунномастерский вышитый капюшон"],
+    "Runeforged Reckoner Jacket": ["Руннокованый плащ мучителя"],
+    "Runeforged Umbral Garb": ["Руннокованое одеяние праведника"],
+    "Spike Trap": ["Ловушка с клиньями", "Проводящая ловушка"]
   }
 }

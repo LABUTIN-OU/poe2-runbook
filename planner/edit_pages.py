@@ -2810,11 +2810,12 @@ def run(ed, say, only=None):
         dt.pump(0.3)
 
     def more_rows(pick, query):
-        """Строки выдачи поля pick по запросу query, названные свойством «больше» (MORE: строки в группах и без выбора)."""
+        """Строки выдачи поля pick по запросу query, названные свойством «больше» (MORE: строки в группах и без выбора). Рядом стоят его
+        родственники с условием («…больше урона от чар с оружием ближнего боя в руках») — у них своё название."""
         clear(pick)
         ed.type(query)
         dt.pump(0.6)
-        got = [x for x in ed.entries(pick) if x[0] in ('row', 'dead') and x[1].startswith(MORE)]
+        got = [x for x in ed.entries(pick) if x[0] in ('row', 'dead') and x[1] == MORE]
         clear(pick)
         ed.key('Escape')
         dt.pump(0.2)
@@ -2865,7 +2866,7 @@ def run(ed, say, only=None):
             ed.type('больше урона')
             dt.pump(0.6)
             got = [x for x in ed.entries(pick) if x[0] == 'row']
-            at = next((k for k, x in enumerate(got) if x[1].startswith(MORE)), None)
+            at = next((k for k, x in enumerate(got) if x[1] == MORE), None)
             if at is None:
                 return False
             ed.click(ed.row(pick, at))

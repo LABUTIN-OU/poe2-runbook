@@ -90,7 +90,8 @@ DEBT = 50000                    # молодых объектов после с�
 DRAIN = 0.005                   # уборка счёта — частями не дольше 5 мс, между частями — tick (окно идёт)
 STEP_MAX = 50000                # записей памяти решений, не больше: больше — очистка (запись ≈ 0,6 КБ)
 HTOT_MAX = 3000                 # пик памяти счёта (задание 47) — кэши самого счёта, не больше: итогов героя копии Desk,
-MEMO_MAX = 20000                # записей памяти ядра счёта,
+MEMO_MAX = 20000                # записей памяти ядра счёта: ответов,
+MADE_MAX = 60000                # предметов, что ядро счёта собрало само (вид, откуда, каким его слышит сравнение),
 SIG_MAX = 2000                  # подписей предметов (craftcore._SIG); больше — очистка в tick (это кэши: ответы те же;
                                 # белые базы h79a: пик +454 МБ вместо +861, время +3%)
 
@@ -99,7 +100,7 @@ _STEP = {}      # (подпись состояния, …, подпись кан
                 # -> (шаг окна | None, причина конца | None)
 _NOW = {'sig': None}    # подпись состояния программы последнего счёта: записи _STEP других подписей — прочь (_purge)
 WHY = ('corrupted', 'places', 'base', 'potential', 'luck', 'nostep', 'clears', 'outcome', 'steps', 'level')   # причины конца
-DESK_MEMO = ('_pp', '_bare', '_htot', '_six', '_mpp', '_hlast')     # свои памяти Desk (паспорта, итоги героя)
+DESK_MEMO = ('_pp', '_bare', '_htot', '_six', '_mpp', '_hlast', '_kin')     # свои памяти Desk (паспорта, итоги героя)
 DESK_SIDE = ('_CHEAP', '_DEAR', '_KEEP_FIRST')                      # памяти слова окна уровня модуля craftdesk
 _PARAMS = {}    # (функция, параметр) -> есть ли он у неё: light у Desk.plain_word, raw у Core.steps
 _GC_LOCK = threading.Lock()
@@ -176,10 +177,10 @@ def _with(core, item, rec, how, val, rarity):
     """Предмет со строкой rec: val — брошенное число (None — середина ступени; у сущности — нижнее число, как
     Core.after_essence); редкость — пути; подробная копия (advanced)."""
     if how == 'crafted' or val is not None:
-        new = craftdesk.with_rec(core.cat, item, rec, how, low=True, val=val)
+        new = core.put(item, rec, how, low=True, val=val)
     else:
-        new = craftdesk.with_rec(core.cat, item, rec, how)
-    return None if new is None else dict(new, rarity=rarity, advanced=True)
+        new = core.put(item, rec, how)
+    return None if new is None else core.turn(new, rarity)
 
 
 class State:
@@ -190,16 +191,18 @@ class State:
     def __init__(self, base, added, rarity, item):
         self.base, self.added, self.rarity, self.item, self._canon, self._mid = base, added, rarity, item, None, None
 
-    def key(self):
-        """Подпись канонического предмета, не собирая его: подпись base, редкость, записи строк по порядку (с how)."""
-        lines = tuple(sorted((rec['id'], how or '') for rec, how, _v in self.added))
+    def key(self, core, slot, key):
+        """Подпись канонического предмета, не собирая его: подпись base, редкость, записи строк по порядку (с how). Строку, которой не слышит ни
+        одно сравнение (Core.moot), называет её свойство, а не ступень: место и группу она занимает те же, и решение у всех её ступеней
+        одно."""
+        lines = tuple(sorted((core.moot(slot, key, self.base, rec) or rec['id'], how or '') for rec, how, _v in self.added))
         return craftcore.sig(self.base), self.rarity, lines
 
     def canon(self, core):
         """Канонический предмет для решения ядра: строки по порядку записей, серединой ступени (сущность — нижним
         числом). Собирается раз на состояние."""
         if self._canon is None:
-            cur = dict(self.base, rarity=self.rarity, advanced=True)
+            cur = core.turn(self.base, self.rarity)
             for rec, how, _v in sorted(self.added, key=lambda x: (x[0]['id'], x[1] or '')):
                 cur = _with(core, cur, rec, how, None, self.rarity) or cur
             self._canon = cur
@@ -218,12 +221,11 @@ class State:
         сущности — серединой своей трети броска (окно видит брошенное число; нижнее число у решения шага — в безопасную
         сторону, у стопа оно обрывало бы пути, которые окно ведёт). Собирается раз на состояние."""
         if self._mid is None:
-            cur = dict(self.base, rarity=self.rarity, advanced=True)
+            cur = core.turn(self.base, self.rarity)
             for rec, how, v in sorted(self.added, key=lambda x: (x[0]['id'], x[1] or '')):
                 val = self._rep(core, rec, how, v)
-                new = (craftdesk.with_rec(core.cat, cur, rec, how, val=val) if val is not None
-                       else craftdesk.with_rec(core.cat, cur, rec, how))
-                cur = dict(new, rarity=self.rarity, advanced=True) if new is not None else cur
+                new = core.put(cur, rec, how, val=val) if val is not None else core.put(cur, rec, how)
+                cur = core.turn(new, self.rarity) if new is not None else cur
             self._mid = cur
         return self._mid
 
@@ -238,7 +240,7 @@ class State:
 
     def rebuilt(self, core, base, added):
         """То же, без строк, которых больше нет (снятие, раскрытие): предмет — заново из base и added."""
-        item = dict(base, rarity=self.rarity, advanced=True)
+        item = core.turn(base, self.rarity)
         for rec, how, val in added:
             item = _with(core, item, rec, how, val, self.rarity) or item
         return State(base, tuple(added), self.rarity, item)
@@ -246,7 +248,7 @@ class State:
 
 def _open(core, item, rarity):
     """(parts, свободные стороны) предмета, будь он этой редкости."""
-    p = core.parts(dict(item, rarity=rarity))
+    p = core.parts(core.turn(item, rarity, False))
     free = craftplan.free_of(core.cat, p[1], rarity, p[2])
     return p, [s for s in craftcore.SIDES if free[s] > 0]
 
@@ -433,7 +435,7 @@ def _core_slim(core, slot, key, item, full):
 def _decide(core, slot, key, s0, bar, mkey):
     """Запись памяти решений состояния пути: (ключ, (шаг ядра на его каноническом предмете, решение окна | None — не
     спрашивали)). Только get и присваивание: память может очиститься посреди счёта — тогда запись считается заново."""
-    k = mkey + (s0.key(),)
+    k = mkey + (s0.key(core, slot, key),)
     got = _STEP.get(k)
     if got is None:
         canon = s0.canon(core)
@@ -476,7 +478,7 @@ def _next(core, slot, key, s0, bar, mkey, clears, ctx=None, first=False):
     """next_step с причиной конца: (шаг | None, причина | None); причины — WHY: corrupted, places, base (условие 3),
     potential, luck, nostep (_window), clears — снятий в пути уже CLEARS."""
     if ctx is not None and STOPS:
-        vk = mkey + (s0.key(), 'window', s0.thirds(core)) + (('first',) if first else ())
+        vk = mkey + (s0.key(core, slot, key), 'window', s0.thirds(core)) + (('first',) if first else ())
         w = _STEP.get(vk)
         if w is None:
             w = _window(ctx, slot, key, s0, bar, mkey, first)
@@ -595,9 +597,7 @@ def step_kind(core, s):
     return 'sure'
 
 
-def _top(lo, hi):
-    """Верх броска ступени: число большей величины."""
-    return hi if abs(hi) >= abs(lo) else lo
+_top = craftcore.top_of
 
 
 def potential(core, slot, key, item, bar):
@@ -643,13 +643,11 @@ def potential(core, slot, key, item, bar):
         for xs in by_sid.values():
             for _v, m, how in sorted(xs, key=lambda x: -x[0])[:k]:
                 chosen[(side, m.get('id'), how)] = (m, how)
-    cur = dict(item, advanced=True)
+    cur = core.bared(slot, key, item)
     for (_side, _id, _how), (m, how) in sorted(chosen.items(), key=lambda x: (x[0][0], str(x[0][1]), str(x[0][2]))):
-        top = dict(m, st=[[sid, _top(lo, hi), _top(lo, hi)] if lo is not None and hi is not None else [sid, lo, hi]
-                          for sid, lo, hi in m.get('st') or ()])
-        new = craftdesk.with_rec(core.cat, cur, top, how)
+        new = core.put(cur, core.topped(m), how)
         if new is not None:
-            cur = dict(new, rarity='rare', advanced=True)
+            cur = core.turn(new, 'rare')
     return core.versus(slot, key, cur, bar) == 'better'
 
 
@@ -754,6 +752,7 @@ class _Count:
                 setattr(self.desk, name, {})
                 self.own.append(getattr(self.desk, name))
         self.core = craftcore.Core(self.desk, taken, memo=self.memo, world=core.world, gone=core.gone)
+        self.core.brief = True
         self.desk.core = self.core
         self.tick = tick
         # памяти слова окна уровня модуля (craftdesk): что в них положит счёт (промежуточные состояния пути — окну они
@@ -768,14 +767,16 @@ class _Count:
             raise _Stop()
 
     def _bound(self):
-        """Пик памяти счёта (задание 47): итоги героя копии Desk (больше HTOT_MAX), память ядра счёта (больше MEMO_MAX
-        записей) и подписи предметов (больше SIG_MAX) — очистка. Это кэши: ответы те же; их значения не трогаем — бывают
-        общими (как в dispose)."""
+        """Пик памяти счёта (задание 47): итоги героя копии Desk (больше HTOT_MAX), память ядра счёта — ответы (больше MEMO_MAX
+        записей) и собранные им предметы (craftcore.ITEMS; больше MADE_MAX) — и подписи предметов (больше SIG_MAX) — очистка. Это
+        кэши: ответы те же; их значения не трогаем — бывают общими (как в dispose)."""
         trim(self.desk, ('_htot',))
-        subs = [m for top in self.memo.values() if isinstance(top, dict) for m in top.values() if isinstance(m, dict)]
-        if sum(len(m) for m in subs) > MEMO_MAX:
-            for m in subs:
-                m.clear()
+        subs = [(k in craftcore.ITEMS, m) for top in self.memo.values() if isinstance(top, dict) for k, m in top.items() if isinstance(m, dict)]
+        for items, most in ((False, MEMO_MAX), (True, MADE_MAX)):
+            some = [m for made, m in subs if made is items]
+            if sum(len(m) for m in some) > most:
+                for m in some:
+                    m.clear()
         if len(craftcore._SIG) > SIG_MAX:
             craftcore._SIG.clear()
 
@@ -979,8 +980,9 @@ def _chance(ctx, slot, key, item, bar, mkey, seed):
         out.update(p=1.0, lo=1.0, hi=1.0)
         return out
     s0 = State(start, (), start.get('rarity'), start)
-    full = step_of(core, slot, key, start, bar)
-    _STEP.setdefault(mkey + (s0.key(),), (_core_slim(core, slot, key, start, full), None))
+    with core.whole():
+        full = step_of(core, slot, key, start, bar)         # его видит игрок: сведения шага — о самих предметах
+    _STEP.setdefault(mkey + (s0.key(core, slot, key),), (_core_slim(core, slot, key, start, full), None))
     if STOPS:
         first, why = _next(core, slot, key, s0, bar, mkey, 0, ctx, True)
     else:

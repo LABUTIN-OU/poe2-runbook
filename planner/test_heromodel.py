@@ -757,7 +757,7 @@ class TreeValuesTest(unittest.TestCase):
         self.assertEqual([(sid, i) for sid, s in table.items() for i in s.get('pure') or ()
                           if i not in s.get('ids', []) + s.get('capUp', []) + list(s.get('byItem') or ())], [])
         self.assertEqual([(i, r) for i, r in taken.items() if r['as'] not in ('bypass', 'reserved', 'esCap', 'esGone', 'crit', 'more', 'moreDot',
-                                                                             'armour', 'armourCap', 'noRes', 'turn')
+                                                                             'armour', 'armourCap', 'noRes', 'turn', 'bypassDot', 'armourGone')
                           or ('from' in r) != (r['as'] == 'turn') or ('to' in r) != (r['as'] in ('turn', 'noRes'))], [])
         cat = gamedata.load(ROOT / 'catalog' / 'data')
         if cat:

@@ -105,7 +105,13 @@ def sample():
              'IntelligenceRequirementPercent': 100, 'GemType': 1, 'GemColour': 3, 'CraftingLevel': 2, 'GemEffects': [3]},
             {'BaseItemType': 4, 'StrengthRequirementPercent': 100, 'DexterityRequirementPercent': 0,
              'IntelligenceRequirementPercent': 0, 'GemType': 1, 'GemColour': 9, 'CraftingLevel': 0, 'GemEffects': [4]}),
-        'SupportGems': rows({'SkillGem': 3, 'Icon': 'Art/2DArt/SkillIcons/Support/Big.dds'}),
+        'SupportGems': rows({'SkillGem': 3, 'Icon': 'Art/2DArt/SkillIcons/Support/Big.dds', 'Family': [2, 0]}),
+        'SupportGemFamily': rows({'Id': 'Seal'}, {'Id': 'Rage'}, {'Id': 'Area'}),
+        # чем бьют без камня: «Bolt» дают пара мечей и любой меч со щитом-баклером, «Skeletal Sniper» — один меч
+        'ItemClasses': rows({'Id': 'Any'}, {'Id': 'Buckler'}, {'Id': 'One Hand Sword'}),
+        'WieldableClasses': rows({'ItemClass': 2}, {'ItemClass': 0}, {'ItemClass': 1}),
+        'CharacterMeleeSkills': rows({'MainHand': 0, 'OffHand': 0, 'SkillGems': [1, 0]}, {'MainHand': 0, 'OffHand': 1, 'SkillGems': [1]},
+                                     {'MainHand': 1, 'OffHand': 2, 'SkillGems': [0]}),
         # узлы дерева: ауру дают два узла восхождения; узел без восхождения — не в счёт; у остальных умения нет
         'PassiveSkills': rows({'Id': 'strength1', 'Ascendancy': None, 'GrantedSkill': None},
                               {'Id': 'AscendancyWitch2Notable4', 'Ascendancy': 13, 'GrantedSkill': 2},
@@ -146,7 +152,11 @@ class SampleTables(unittest.TestCase):
             'base_item': {'id': 'Metadata/Items/Gems/SkillGemBolt', 'display_name': 'Bolt'}, 'gem_type': 'active',
             'color': 'b', 'crafting_level': 1, 'requirement_weights': {'strength': 0, 'dexterity': 0, 'intelligence': 100},
             'tags': ['intelligence', 'grants_active_skill', 'spell'], 'grants_skills': ['BoltPlayer', 'BoltSecondPlayer'],
-            'icon_dds_file': 'Art/2DArt/SkillIcons/Bolt.dds'})
+            'icon_dds_file': 'Art/2DArt/SkillIcons/Bolt.dds',
+            # при каком оружии умение есть само — классами рук; у умения не из этой таблицы поля нет
+            'weapon_pairs': [['Any', 'Buckler'], ['One Hand Sword', 'One Hand Sword']]})
+        self.assertEqual(g['Metadata/Items/Gems/SkillGemSkeletalSniper']['weapon_pairs'], [['One Hand Sword', 'Any'], ['One Hand Sword', 'One Hand Sword']])
+        self.assertNotIn('weapon_pairs', g['Metadata/Items/Gem/SkillGemAura'])
         aura = g['Metadata/Items/Gem/SkillGemAura']
         self.assertEqual((aura['gem_type'], aura['color'], aura['requirement_weights']['dexterity']), ('spirit', 'w', 50))
         # узлы восхождений, которые дают умение, — своё поле, только у такого умения (у «Bolt» выше его нет)
@@ -154,6 +164,8 @@ class SampleTables(unittest.TestCase):
         self.assertNotIn('ascendancy_nodes', g['Metadata/Items/Gems/SkillGemSkeletalSniper'])
         big = g['Metadata/Items/Gems/SupportGemBig']
         self.assertEqual((big['gem_type'], big['icon_dds_file']), ('support', 'Art/2DArt/SkillIcons/Support/Big.dds'))
+        # категории камня поддержки — своё поле: SupportGems.Family; у камня без них и у камня умения поля нет
+        self.assertEqual({k.rsplit('/', 1)[-1]: x['categories'] for k, x in g.items() if 'categories' in x}, {'SupportGemBig': ['Area', 'Seal']})
         odd = g['Metadata/Items/Gems/SupportGemOdd']
         self.assertEqual((odd['color'], odd['icon_dds_file']), (None, None))   # цвет 9 — не r/g/b/w; строки SupportGems нет
         self.assertNotIn('release_state', bolt['base_item'])
@@ -207,6 +219,7 @@ class SampleTables(unittest.TestCase):
         self.assertEqual((out['SupportGemBig']['type'], out['SupportGemBig']['icon']), ('support', 'sup-big-support'))
         self.assertNotIn('reserve', out['SupportGemBig'])
         self.assertEqual({k: g['reserveMult'] for k, g in out.items() if 'reserveMult' in g}, {'SupportGemBig': 140, 'SupportGemOdd': 140})
+        self.assertEqual({k: g['categories'] for k, g in out.items() if 'categories' in g}, {'SupportGemBig': ['Area', 'Seal']})
         self.assertEqual(out['SkillGemBolt']['req'], {'int': 100})
         self.assertEqual(out['SkillGemBolt']['skills'], ['BoltPlayer', 'BoltSecondPlayer'])
         self.assertNotIn('icon', out['SupportGemOdd'])            # ни рисунка в таблице, ни базы предмета
@@ -253,6 +266,12 @@ class SampleTables(unittest.TestCase):
         t = sample()
         t['PassiveSkills'][1]['GrantedSkill'] = 40
         cases.append((t, 'вне таблицы SkillGems'))
+        t = sample()
+        t['SupportGems'][0]['Family'] = [3]
+        cases.append((t, 'вне таблицы SupportGemFamily'))
+        t = sample()
+        t['CharacterMeleeSkills'][2]['OffHand'] = 3
+        cases.append((t, 'вне таблицы WieldableClasses'))
         for tables, words in cases:
             with self.assertRaises(dat_gems.GemsError) as e:
                 dat_gems.gems_from_tables(tables)
@@ -336,6 +355,35 @@ class RealTables10(unittest.TestCase):
         self.assertEqual({self.cat[k]['level'] for k in given}, {0})
         self.assertEqual([k for k, g in self.cat.items() if g.get('ascendancy') and k not in given and not k.startswith('SkillGemAscendancy')], [])
         self.assertNotIn('ascendancy', self.cat['SkillGemSkeletalWarriorWeaponSkill'])
+
+    def test_skills_of_the_weapon_itself(self):
+        """Умения, которые даёт само оружие в руках (CharacterMeleeSkills): «Parry» — баклер или малый щит с чем угодно либо пара мечей,
+        «Raise Shield» — большой щит, «Spear Throw» — копьё. Один меч «Parry» не даёт."""
+        of = {}                 # камней с одним названием бывает два: «Parry» щита и «Parry» пары мечей
+        for g in self.gems.values():
+            of.setdefault(g['base_item']['display_name'], []).extend(g.get('weapon_pairs') or ())
+        self.assertEqual(sorted(of['Parry']), [['Any', 'Buckler'], ['Any', 'Targe'], ['One Hand Sword', 'One Hand Sword'],
+                                               ['Two Hand Sword', 'One Hand Sword']])
+        self.assertEqual(of['Raise Shield'], [['Any', 'CrestShield'], ['Any', 'TowerShield']])
+        self.assertIn(['Spear', 'Any'], of['Spear Throw'])
+
+    def test_categories_of_supports(self):
+        """Категории камней поддержки (SupportGems.Family): ступени одного камня — всегда одна, а бывает она и у камней с разными
+        именами — «Scouring Flame» и «Searing Flame», «Fire Mastery» и «Physical Mastery»; у «Expand» их две."""
+        of = {g['name']: set(g['categories']) for g in self.cat.values() if g.get('categories')}
+        self.assertEqual({self.cat[k]['type'] for k in self.cat if self.cat[k].get('categories')}, {'support'})
+        self.assertGreater(len(of), 600)
+        for a, b in (('Scouring Flame', 'Searing Flame I'), ('Fire Mastery', 'Physical Mastery'), ('Expand', 'Unleash'),
+                     ('Expand', 'Magnified Area I')):
+            self.assertTrue(of[a] & of[b], (a, b))
+        self.assertFalse(of['Unleash'] & of['Magnified Area I'])
+        ranks = {}
+        for name in of:
+            head, _, rank = name.rpartition(' ')
+            if rank and not set(rank) - set('IVX'):
+                ranks.setdefault(head, []).append(of[name])
+        self.assertGreater(len(ranks), 100)
+        self.assertEqual([k for k, v in ranks.items() if not set.intersection(*v)], [])
 
     def test_known_gems(self):
         """Камни, сверенные с poe2db 11.12.2026 (уже на данных 1.0; work/dat/reports/gems-1.0.md): уровень огранки (Tier),

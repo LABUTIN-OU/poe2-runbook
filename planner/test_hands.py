@@ -97,7 +97,8 @@ class MatrixTest(unittest.TestCase):
                          {'giants-blood': ['passive_keystone_giants_blood'], 'giants-blood-needs': ['passive_keystone_giants_blood'],
                           'lord-of-the-wilds': ['passive_keystone_lord_of_the_wilds'],
                           'instruments-of-power': ['AscendancySorceress3Notable5_'],
-                          'arcane-archery': ['passive_keystone_arcane_archery']})
+                          'arcane-archery': ['passive_keystone_arcane_archery'],
+                          'no-charms': ['passive_keystone_oasis'], 'normal-body-armour': ['AscendancyWarrior3Notable6_0']})
         # на предмете — строкой свойства на языке клиента: «Кровь гиганта» (перчатки Treefingers) — и о руках, и о требованиях
         # оружия; шлем The Bringer of Rain — только о руках
         gloves = {'lang': 'ru', 'mods': [{'kind': 'unique', 'shapes': ['Кровь гиганта']}]}

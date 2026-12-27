@@ -1394,8 +1394,8 @@ def slot_item(cat, plan, slot, key, worn, extra, ilvl=None, lang='ru', hero=None
     pairs = [worn_pair(cat, k, worn[k]['item']) for k in places]
     ph = p
     for k, s in zip(places, hands.shares(cat, [c for _, c in pairs], hero, [x for x, _ in pairs])):
-        if k == key and s:
-            ph = hands.take(cat, p, s)
+        if k == key:
+            ph = hands.take(cat, p, s, hero)
     where = carriers(cat, plan)
     names = _names(cat, lang)
     tot = tot_wo = tot_own = None
@@ -1557,6 +1557,76 @@ def layers_apart(la, lb, best, less=False):
     return -out if less else out
 
 
+def tally(lines):
+    """Счёт строк сравнения: (ответ, общий счёт, счёт «если остальное равно», объявило ли смешанный обмен равенством правило MIXED);
+    строка, что решила сама, — с пометкой decides."""
+    verdict, score, tie, even = None, 0.0, 0.0, False
+    gain = loss = 0.0       # выигрыш и потеря в общем счёте — для смешанного обмена (MIXED)
+    for ln in lines:
+        tie += ln.get('tie') or 0           # излишек сверх порога — в «если остальное равно»
+        if ln['cls'] == 'floor' or (ln['cls'] in ('base', 'scarce') and abs(ln['d']) >= TIE):
+            if verdict is None:
+                verdict = 'better' if (ln['delta'] if ln['cls'] == 'floor' else ln['d']) > 0 else 'worse'
+                ln['decides'] = True
+        elif ln.get('group') == 'tie':
+            tie += ln['d']
+        else:
+            score += ln['d']     # мелкая разница стата верхней группы идёт в общий счёт
+            gain, loss = gain + max(ln['d'], 0), loss + max(-ln['d'], 0)
+    if verdict is None:
+        verdict = 'better' if score >= TIE and gain >= MIXED * loss else 'worse' if score <= -TIE else 'same'
+        even = verdict == 'same' and score >= TIE
+    return verdict, score, tie, even
+
+
+def settle(kind, verdict, lines, score):
+    """Вещи почти равны (ни база по имени, ни стат верхней группы не решили, счёт меньше NEAR), а базы у них
+    разного рода (kind — строка базы по плану) — решает база по плану, направлением близости к плановому: (ответ, решила ли она).
+    В счёте строки «База» нет (слово автора 01.12: «только при равном»)."""
+    if kind and not any(ln.get('decides') for ln in lines) and abs(score) < NEAR:
+        return ('better' if kind['delta'] > 0 else 'worse'), True
+    return verdict, False
+
+
+def last(verdict, lines, tie):
+    """Выше всё равно — решает «если остальное равно» (её счёт tie не меньше TIE): (ответ, решила ли она).
+    Строки этой группы, что тянут в сторону ответа, обведены."""
+    if verdict != 'same' or abs(tie) < TIE:
+        return verdict, False
+    for ln in lines:
+        part = (ln['d'] if ln.get('group') == 'tie' else 0) + (ln.get('tie') or 0)
+        if part and (part > 0) == (tie > 0) and ln['cls'] not in ('base', 'scarce', 'floor'):
+            ln['decides'] = True
+    return ('better' if tie > 0 else 'worse'), True
+
+
+def by_rows(rows, frame):
+    """Ответ сравнения, сложенный из готовых строк статов: rows — [(группа, строка)] по порядку списка слота (_raw: lines), frame — то, что у
+    двух баз постоянно (_raw: frame): строка «База», база по плану, ответ вещи побогаче. Тот же счёт, что у compare: {verdict, lines}.
+    None — решать может ответ при одной защите баз: его считает только compare."""
+    first, kind, rich = frame
+    lines = [dict(ln) for ln in first] + [dict(ln) for name in ('rare', 'common', 'low') for group, ln in rows if group == name]
+    verdict, score, tie, even = tally(lines)
+    verdict, done = settle(kind, verdict, lines, 0.0 if even else score)
+    if not done:
+        verdict = last(verdict, lines, tie)[0]
+    return None if rich is not None and verdict != rich else {'verdict': verdict, 'lines': lines}
+
+
+def _once(memo, *place):
+    """compare, крафт (prep slot): once(имя, предметы, счёт) — раз на эти самые предметы у места place: у сотен сравнений одного места
+    одно и то же не считается заново. Памяти нет — счёт каждый раз."""
+    def once(name, of, make):
+        if memo is None:
+            return make()
+        k = (name, place) + tuple(map(id, of))
+        got = memo.get(k)
+        if got is None or any(x is not y for x, y in zip(got[0], of)):
+            got = memo[k] = (tuple(of), make())
+        return got[1]
+    return once
+
+
 def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=None, hero=None, limits=None, prep=None,
             gone=(), prior=None):
     """Вещь из буфера против той, что запомнена в слоте, — по статам билда. Чистая функция.
@@ -1629,10 +1699,11 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
 
     prep — то, что зовущий много сравнений подряд (крафт) считает один раз на свой счёт и что живёт только этот счёт:
     {passport — предмет → паспорт (itemstats.passport), bare — паспорт → он же без вставок (itemstats.bare), totals —
-    пары (паспорт, класс) → итоги модели героя (heromodel.totals с этим hero), lean — True: «как база» (basis) и ответ со
-    вставками (runes) не считать — их читает только шапка окна, ответ и строки те же; direct — True: ответа «при одной
-    защите баз» (even) не считать — прямое сравнение, разница баз не стирается (крафт: «слабее базы, что падает сейчас»,
-    задание 16)}. Ответ с prep тот же, что без него (кроме direct); без prep всё считается здесь, как прежде.
+    пары (паспорт, класс) → итоги модели героя (heromodel.totals с этим hero), lean — True: «как база» (basis), ответ со
+    вставками (runes), чем решено (by) и имя надетого (worn) не считать — их читает только шапка окна, ответ и строки те же; direct —
+    True: ответа «при одной защите баз» (even) не считать — прямое сравнение, разница баз не стирается (крафт: «слабее базы, что падает сейчас»,
+    задание 16); slot — память постоянного у места (_once): prep с ней живёт, пока план, герой и надетое те же}. Ответ с prep тот же,
+    что без него (кроме direct); без prep всё считается здесь, как прежде.
 
     prior — (ответ сравнения той же надетой с другой вещью-«родителем», сам родитель); у сравнений крафта (prep lean)
     строки статов, где новая вещь и родитель дают одно и то же (stat_changes), — из ответа родителя: строка стата
@@ -1653,7 +1724,9 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         return None
     entry = (worn or {}).get(key)
     old = (passport(entry['item']) if entry else None) or EMPTY
-    keys = hero_keys(plan)
+    setup = prep.get('slot')
+    once = _once(setup, slot, key)
+    keys = once('keys', (plan,), lambda: hero_keys(plan))
     cls_old, cls_new = (hands.held(cat, (it or {}).get('cls_id'), key) for it in ((entry or {}).get('item'), item))
     # Бонусы предмета этого места достаются не герою (узел: «Все бонусы от надетого амулета применяются к вашим приспешникам
     # вместо вас», hands.away): герою любой такой предмет — ноль, а выбирать его игроку всё равно. Ответ — по числам самих
@@ -1673,8 +1746,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
     # слота и то, что уходит с ней; «стало» — остальное и новая вещь. Доля остального — по надетому (s_them: посох в
     # основной надет), у места она постоянна (крафт помнит её в setup); вещь остального, чья доля с новой вещью другая
     # (посох сменяют не посохом, фокус остаётся; новый пояс усиливает кольцо), — ниже, moved.
-    them_cls = [hands.held(cat, worn[k]['item'].get('cls_id'), k) for k in them_at]
-    them_p = [passport(it) or EMPTY for it in them]
+    them_cls, them_p = once(('them', *them_at), them, lambda: (
+        [hands.held(cat, worn[k]['item'].get('cls_id'), k) for k in them_at], [passport(it) or EMPTY for it in them]))
     n_them = len(them)
     now_set = list(zip(them_p, them_cls)) + ([(old, cls_old)] if entry else []) + left
     new_set = list(zip(them_p, them_cls)) + [(new, cls_new)]
@@ -1685,8 +1758,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
     s_them = s_now[:n_them]
     s_old = s_now[n_them] if entry else None
     s_left = s_now[n_them + (1 if entry else 0):]
-    old, new = hands.take(cat, old, s_old), hands.take(cat, new, s_new[n_them])
-    left = [(hands.take(cat, p, s), c) for (p, c), s in zip(left, s_left)]
+    old, new = hands.take(cat, old, s_old, hero), hands.take(cat, new, s_new[n_them], hero)
+    left = [(hands.take(cat, p, s, hero), c) for (p, c), s in zip(left, s_left)]
     # доля вещи самого слота: мера лучшего аффикса слота (unit_of, inc_unit, own_unit…) — той же долей и тем же правилом
     # числа (itemstats.share_number: уровень — не ниже 1), так разница двух фокусов в мерах та же, что без доли
     slot_s = s_new[n_them] or s_old
@@ -1695,14 +1768,13 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         return itemstats.share_number(cat, sid, u, slot_s[0], slot_s[1]) if slot_s and u else u
     # крафт (prep с ключом slot): у места на весь счёт постоянны остальное надетое, где какой стат бывает, номера статов,
     # редкость статов и суммы остального надетого — раз на место (остальное надетое сверяется по самим предметам)
-    setup = prep.get('slot')
     hit = setup.get((slot, key)) if setup is not None else None
     if (hit is not None and len(hit['them']) == len(them) and all(x is y for x, y in zip(hit['them'], them))
             and hit['shares'] == s_them):
         others_cls, where, numbers, rares, acc = hit['others_cls'], hit['where'], hit['numbers'], hit['rares'], hit['acc']
         sides = hit['sides']
     else:
-        others_cls = [(hands.take(cat, p, s), c) for p, c, s in zip(them_p, them_cls, s_them)]
+        others_cls = [(hands.take(cat, p, s, hero), c) for p, c, s in zip(them_p, them_cls, s_them)]
         where = carriers(cat, plan)
         numbers = order_numbers(where, plan, slot)
         rares, acc = {}, _sums_start([p for p, _ in others_cls])
@@ -1721,7 +1793,7 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         still, out, come = [], [], []
         for p, c, a, b in zip(them_p, them_cls, before, after):
             for box, s in ((still, a),) if a == b else ((out, a), (come, b)):
-                box.append((hands.take(cat, p, s), c))
+                box.append((hands.take(cat, p, s, hero), c))
         return still, _sums_start([p for p, _ in still]), left + out, come
     leave, arrive = left, []
     moved = [i for i in range(n_them) if s_them[i] != s_new[i]]
@@ -1741,10 +1813,17 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         return got[1]
     # строки «от числа на надетом предмете», что действуют у героя с любой из двух вещей: {стат: [(число, классы, правило,
     # число строки)]} — с ними стат меняется, хотя на самих вещах его нет («Маска уловки»: щит шлема — уклонение героя)
-    every = others_cls + [(old, cls_old), (new, cls_new)] + leave + arrive if hero is not None else []
-    fed = heromodel.feeds(cat, hero, every) if hero is not None else {}
-    # статы, что у героя делаются из другого стата («5% максимума здоровья превращается в ЭЩ»)
-    turned = heromodel.turned(cat, hero, every)
+    mine = [(old, cls_old), (new, cls_new)] + leave + arrive
+
+    def links(every):
+        """fed и turned: статы, что у героя делаются из другого стата («5% максимума здоровья превращается в ЭЩ»)."""
+        return heromodel.feeds(cat, hero, every) if hero is not None else {}, heromodel.turned(cat, hero, every)
+    if hero is None:
+        fed, turned = links([])
+    elif moved or any(heromodel.binds(p) for p, _c in mine):
+        fed, turned = links(others_cls + mine)
+    else:
+        fed, turned = once('links', (others_cls,), lambda: links(others_cls))       # своих таких строк у обеих вещей нет
     # на сколько процентов новый набор повышает атрибуты больше прежнего («8% увеличение силы»): предел атрибута (_limited)
     ups_was, ups_now = (heromodel.attr_pct(cat, x) for x in ([(old, cls_old)] + leave, [(new, cls_new)] + arrive))
     ups = {a: ups_now[a] - ups_was[a] for a in heromodel.ATTRS}
@@ -1761,7 +1840,7 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                 and all(p_item.get(k) == item.get(k) for k in ('cls_id', 'base_en', 'base_id', 'base', 'tags'))):
             p0 = passport(p_item)
             if p0 is not None:
-                p0 = hands.take(cat, p0, s_new[n_them])     # родитель того же класса — той же долей, что новая
+                p0 = hands.take(cat, p0, s_new[n_them], hero)       # родитель того же класса — той же долей, что новая
             ch = stat_changes(bare_of(p0), bare_of(new), fed, cls_new, turned) if p0 is not None else None
             if ch is not None:
                 reuse = (raw0['lines'], ch, p0)
@@ -1769,7 +1848,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
     floors = {}
     for f in (plan.get('floors') or {}).get(key) or ():
         floors.setdefault(f['stat'], []).append(f['min'])
-    gives_old, gives_new = inserts_of(old), itemstats.inserts(new)
+    # у вещи без вставок, взятой целиком, снимать нечего
+    gives_old, gives_new = inserts_of(old), itemstats.inserts(new) if new.get('runes') or s_new[n_them] else {}
     if reuse is not None and inserts_of(reuse[2]) != gives_new:
         reuse = None            # вставки родителя другие — строки всех статов заново
     # статы, которые вставки этих двух вещей дают герою строками слоёв («+1 к здоровью за каждые 8 брони на надетом шлеме»)
@@ -1810,25 +1890,6 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                     'delta': (1 if w > 0 else -1) if w else (1 if fit_new > fit_old else -1), 'd': 0,
                     'near': [round(near_old, 2), round(near_new, 2)]}
 
-    def settle(verdict, lines, score):
-        """Вещи почти равны (ни база по имени, ни стат верхней группы не решили, счёт меньше NEAR), а базы у них
-        разного рода — решает база по плану, направлением близости к плановому: (ответ, решила ли она). В счёте строки
-        «База» нет (слово автора 01.12: «только при равном»)."""
-        if kind and not any(ln.get('decides') for ln in lines) and abs(score) < NEAR:
-            return ('better' if kind['delta'] > 0 else 'worse'), True
-        return verdict, False
-
-    def last(verdict, lines, tie):
-        """Выше всё равно — решает «если остальное равно» (её счёт tie не меньше TIE): (ответ, решила ли она).
-        Строки этой группы, что тянут в сторону ответа, обведены."""
-        if verdict != 'same' or abs(tie) < TIE:
-            return verdict, False
-        for ln in lines:
-            part = (ln['d'] if ln.get('group') == 'tie' else 0) + (ln.get('tie') or 0)
-            if part and (part > 0) == (tie > 0) and ln['cls'] not in ('base', 'scarce', 'floor'):
-                ln['decides'] = True
-        return ('better' if tie > 0 else 'worse'), True
-
     # Вещи разной редкости (белая, синяя, жёлтая): защита базы вещи попроще не перевешивает вложенное в другую.
     # Броня, уклонение и энергощит базы — то, за что базу берут под крафт; пока в неё не вложены аффиксы, лучше
     # вещи с аффиксами она не считается. Поэтому, когда вещь побогаче по обычному ответу не выиграла, вещи
@@ -1848,7 +1909,7 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         строки."""
         verdict, lines, score, same, tie = judge(old, new, stripped, reuse, raw)
         # смешанный обмен, что MIXED объявил равенством, решает база по плану при любом счёте (задание 24, часть В)
-        verdict, by_kind = settle(verdict, lines, 0.0 if mixed_same[0] else score)
+        verdict, by_kind = settle(kind, verdict, lines, 0.0 if mixed_same[0] else score)
         by_tie = False
         if not by_kind:
             verdict, by_tie = last(verdict, lines, tie)
@@ -1857,7 +1918,8 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         return verdict, lines, score, same, 'kind' if by_kind else 'tie' if by_tie else None, tie
 
     mixed_same = [False]    # judge: смешанный обмен правило MIXED объявило равенством (decide: его решает база по плану)
-    seq = with_beside(cat, slot_seq(plan, slot))        # статы, чьи строки сравнивают
+    frame = []              # judge: строка «База» основного счёта — для by_rows
+    seq = once('seq', (plan,), lambda: with_beside(cat, slot_seq(plan, slot)))       # статы, чьи строки сравнивают
 
     def judge(old, new, stripped, reuse=None, raw=None, rest=(others_cls, acc, leave, arrive)):
         """Ответ по паспортам надетой и новой вещи, без базы по плану и «если остальное равно»: (verdict, lines,
@@ -2008,6 +2070,12 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                                          sums_now.get(sid, 0), sums_new.get(sid, 0), extra, ups)
                 if bound is not None:
                     ln['limit'] = bound
+            if cap is not None and tot_now is not None and 'cap' not in w and ('capSet', None) in {**la, **lb}:
+                # «Ваш максимум сопротивлений: 78%» на одной из вещей: порог с новой другой. Строка — о том, что у героя
+                # работает: 80 при пороге 75 и 80 при пороге 78 — это 75 и 78
+                then = tot_new[sid]['cap']
+                if then != cap:
+                    ha, hb, ln['cap'], bound = min(ha, cap), min(hb, then), then, max(cap, then)
             if bound is not None:
                 ln['hero'], ln['heroNew'] = _num(ha), _num(hb)
                 # числа героя — без вставок этого слота: с тем, что видно в окне героя, они не сойдутся
@@ -2082,23 +2150,10 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             (rare if group == 'rare' else low if group == 'low' else common).append(ln)
             if raw is not None:
                 raw[sid] = (group, dict(ln))
+        if raw is not None and not frame:
+            frame.append([dict(ln) for ln in first])
         lines = first + rare + common + low     # внутри каждой группы — порядок списка
-        verdict, score, tie = None, 0.0, 0.0
-        gain = loss = 0.0       # выигрыш и потеря в общем счёте — для смешанного обмена (MIXED)
-        for ln in lines:
-            tie += ln.get('tie') or 0           # излишек сверх порога — в «если остальное равно»
-            if ln['cls'] == 'floor' or (ln['cls'] in ('base', 'scarce') and abs(ln['d']) >= TIE):
-                if verdict is None:
-                    verdict = 'better' if (ln['delta'] if ln['cls'] == 'floor' else ln['d']) > 0 else 'worse'
-                    ln['decides'] = True
-            elif ln.get('group') == 'tie':
-                tie += ln['d']
-            else:
-                score += ln['d']     # мелкая разница стата верхней группы идёт в общий счёт
-                gain, loss = gain + max(ln['d'], 0), loss + max(-ln['d'], 0)
-        if verdict is None:
-            verdict = 'better' if score >= TIE and gain >= MIXED * loss else 'worse' if score <= -TIE else 'same'
-            mixed_same[0] = verdict == 'same' and score >= TIE
+        verdict, score, tie, mixed_same[0] = tally(lines)
         return verdict, lines, score, same, tie
 
     bare_old, bare_new = bare_of(old), bare_of(new)
@@ -2140,14 +2195,14 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             rest = rest_of(shares_of(now_set[:n_them] + [(white_old, cls_old)] + now_set[n_them + 1:])[:n_them],
                            shares_of(now_set[:n_them] + [(white_new, cls_new)])[:n_them])
         bv, bl, bs, _, bt = judge(white_old, white_new, True, rest=rest)
-        bv, by = settle(bv, bl, 0.0 if mixed_same[0] else bs)      # понижённое MIXED «так же» — как в decide
+        bv, by = settle(kind, bv, bl, 0.0 if mixed_same[0] else bs)      # понижённое MIXED «так же» — как в decide
         basis = 'better' if (bv if by else last(bv, bl, bt)[0]) == 'better' else None
     if kind:
         # строка базы по плану — сразу за базой, названной по имени; тихая, пока не решила (поправка 6 ведущей: как
         # строки «если остальное равно» — без цвета, в ▲▼ шапки не считается); решила — цвет стороны и обводка
         at = sum(1 for ln in lines if ln['cls'] == 'base')
         lines = lines[:at] + [dict(kind, decides=by_kind, minor=not by_kind)] + lines[at:]
-    by = decided_by(verdict, lines, how, even, table, names)
+    by = None if prep.get('lean') else decided_by(verdict, lines, how, even, table, names)
     runes = None
     if (gives_old or gives_new or rune_layers) and not prep.get('lean'):
         order = (cat.get('stats') or {}).get('order') or list(table)
@@ -2166,7 +2221,7 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
                  'sockets': [old.get('sockets') or 0, new.get('sockets') or 0],
                  # с тем, что вставлено сейчас, ответ другой — только тогда о вставках и стоит говорить
                  'verdict': as_is if as_is != verdict else None}
-    if entry and signature(entry['item']) == signature(item):
+    if entry and len(entry['item'].get('mods') or ()) == len(item.get('mods') or ()) and signature(entry['item']) == signature(item):
         verdict = 'worn'
         if runes:
             runes['verdict'] = None
@@ -2188,7 +2243,7 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
             # что решило ответ (задание 15, В): {id, short, own} — строка верхней группы, что решила, иначе строка суммы с
             # наибольшим вкладом на стороне ответа; шапка окна пишет «решает <стат>»
             'by': by if verdict in ('better', 'worse') else None,
-            'worn': dict(zip(('name', 'base'), gamedata.item_words(cat, entry['item']))) if entry else None}
+            'worn': dict(zip(('name', 'base'), gamedata.item_words(cat, entry['item']))) if entry and not prep.get('lean') else None}
     # о доле бонусов окно говорит, только когда она задевает вещи самого сравнения: вещь слота, то, что уходит с ней, или вещь
     # остального, чья доля меняется; фокус в остальном при сравнении шлема — числа героя с ним, но без строки
     said = ([(key, cls_new, s_old or s_new[n_them], s_new[n_them] or s_old)] if s_old or s_new[n_them] else [])
@@ -2208,6 +2263,6 @@ def compare(cat, plan, slot, key, item, worn, extra, ilvl=None, lang='ru', base=
         if whole:
             res['turned'] = whole
     if raw is not None:
-        # строки по статам — для сравнений «от этого предмета» (prior); только у сравнений крафта
-        res['_raw'] = {'lines': raw, 'ref': (entry or {}).get('item'), 'them': them}
+        # строки по статам — для сравнений «от этого предмета» (prior) и «по строкам» (by_rows); только у сравнений крафта
+        res['_raw'] = {'lines': raw, 'ref': (entry or {}).get('item'), 'them': them, 'frame': (frame[0], kind, rich if lazy else None)}
     return res

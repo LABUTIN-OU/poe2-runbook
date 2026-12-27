@@ -200,10 +200,9 @@ class FileTest(unittest.TestCase):
         crlf = buildplan.splice(FILE.replace('\n', '\r\n'), 'stages', stages)
         self.assertEqual(crlf.replace('\r\n', '\n'), out)
         self.assertNotIn('\n', crlf.replace('\r\n', ''))
-        # раздел записан непривычно (в одну строку с записями) — файл не трогаем
+        # раздел записан непривычно — в одной строке с соседним: меняется он один, остальное как было
         odd = bare.replace('  "tree": {', '  "stages": [{"id": "a"}], "stages2": [\n  ],\n  "tree": {')
-        with self.assertRaises(ValueError):
-            buildplan.splice(odd, 'stages', stages)
+        self.assertEqual(buildplan.splice(odd, 'stages', stages), out.replace('  ],\n  "tree": {', '  ], "stages2": [\n  ],\n  "tree": {'))
 
     def test_save_keeps_a_copy_of_the_old_file(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -542,8 +541,7 @@ class GoalFileTest(unittest.TestCase):
         crlf = buildplan.splice_goals(GOALS_BUILD.replace('\n', '\r\n'), goals)
         self.assertEqual(crlf.replace('\r\n', '\n'), out)
         self.assertIn('  "goals": [\n  ]\n}', buildplan.splice_goals(GOALS_BUILD, []))
-        with self.assertRaises(ValueError):
-            buildplan.splice_goals(GOALS_BUILD.replace('  "goals": [\n', '  "goals": [ \n'), goals)
+        self.assertEqual(buildplan.splice_goals(GOALS_BUILD.replace('  "goals": [\n', '  "goals": [ \n'), goals), out)
 
     def test_the_real_build_is_written_back_exactly(self):
         """Раздел целей настоящего билда воспроизводится знак в знак — иначе первая же правка со страницы

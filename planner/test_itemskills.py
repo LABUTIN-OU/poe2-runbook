@@ -13,6 +13,7 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import attrneed  # noqa: E402
 import basepick  # noqa: E402
 import buildcheck  # noqa: E402
 import core  # noqa: E402
@@ -133,6 +134,23 @@ class ItemSkillTest(unittest.TestCase):
         self.assertTrue(g['noSkill'] and g['locked'])
         self.assertIn('нет умения', g['fact'] or '')
 
+    def test_supports_that_stand_in_item_skills(self):
+        """Сколько камней поддержки стоит в умениях надетых предметов — и умения плана, и не из плана: столько уйдёт вместе с
+        предметом. Камень, вставленный до того, как предмет надели, и уровень умения — не в счёт; умение из камня — тоже."""
+        rat, wand = self.item(RATTLING), dict(self.item(WAND), grants=[{'skill': 'Chaos Bolt', 'title': 'Снаряд хаоса (Chaos Bolt)', 'level': 3}])
+        extra = [{'id': 'gem5-sk', 'kind': 'gem', 'part': 'level', 'title': '5', 'for': 'sk', 'need': 'trial'},
+                 {'id': 'own', 'kind': 'skill', 'title': 'Искра (Spark)', 'need': 'start'},
+                 {'id': 'own-sup', 'kind': 'support', 'title': 'Пронзание I (Pierce I)', 'for': 'own', 'need': 'start'}]
+        run = core.Run('r', 100)
+        run.events = [{'type': 'zone', 'ts': 100, 'code': 'G1_1', 'level': 1, 'name': 'G1_1', 'seed': 1}]
+        run.sockets = [{'ts': ts, 'skill': 'Chaos Bolt', 'support': x} for ts, x in ((150, 'Пронзание I (Pierce I)'), (250, 'Последний вздох (Last Gasp)'))]
+        run.marks = [{'goal': g, 'status': 2, 'ts': 250} for g in ('sup', 'own', 'own-sup', 'gem5-sk')]
+        got = []
+        for worn in ({'offhand/': {'item': rat, 'at': 200}, 'weapon/': {'item': wand, 'at': 200}}, {'offhand/': {'item': rat, 'at': 300}}, {}):
+            run.worn = worn
+            got.append(attrneed.view_fitted(core.derive(self.plan(weapon='Жезлы (Wand)', extra=extra), run, 1000)))
+        self.assertEqual(got, [{'Skeletal Warrior': (SW, 1), 'Chaos Bolt': ('Снаряд хаоса (Chaos Bolt)', 1)}, {}, {}])
+
     def test_level_of_the_skill_is_the_items(self):
         rung = {'id': 'gem10-sk', 'kind': 'gem', 'part': 'level', 'title': '10', 'for': 'sk', 'need': 'trial'}
         plan = self.plan(extra=[rung])
@@ -185,6 +203,22 @@ class ItemSkillTest(unittest.TestCase):
         self.assertEqual((bolt['need'], bolt['given']['by']), ('start', 'Увядший жезл (Withered Wand)'))
         # любой скипетр — умения не знаем: само оно не появляется
         self.assertIsNone(self.skill_goal(self.plan('Скипетры (Sceptre)', skill=False), 'Skeletal Warrior'))
+
+    def test_a_skill_that_only_two_swords_give(self):
+        """«Парирование (Parry)» меч даёт только вместе с другим мечом, баклер — с чем угодно (таблица игры CharacterMeleeSkills), а карточка
+        poe2db пишет его у каждого меча. До 1.0.1.7 уникальный меч («Greentusk», «Redbeak», «Elysium»…) ставил в план цель-умение, и плитка
+        «Парирование — нет» не закрывалась никогда."""
+        uniques, parry = self.cat['uniques'], {'skill': 'Parry', 'level': None}
+        gives = {u['class'] for u in uniques.values() if parry in (u.get('grants') or ())}
+        self.assertEqual(gives, {'Shield'})
+        title = lambda name: gamedata.unique_title(self.cat, name)         # noqa: E731
+        for name in ('Greentusk', 'Elysium'):
+            self.assertIsNone(self.skill_goal(self.plan(weapon=title(name), skill=False), 'Parry'), name)
+        # собственное умение того же меча — на месте, и у баклера «Парирование» прежнее
+        self.assertTrue(self.skill_goal(self.plan(weapon=title('Elysium'), skill=False), 'Siege of Sands')['fromItem'])
+        shield = next(n for n, u in sorted(uniques.items()) if parry in (u.get('grants') or ()))
+        plan = self.plan(weapon=title('Greentusk'), offhand=title(shield), wear=[{'classes': ['Buckler', 'Targe']}], skill=False)
+        self.assertEqual(self.skill_goal(plan, 'Parry')['given'], {'kind': 'item', 'by': title(shield), 'auto': True})
 
     def test_steps_of_an_item_skill_come_from_the_item(self):
         """«надеть и снять отображать для справки … не позволять менять»: что записал автор, не берётся — шаги от предмета.

@@ -4,9 +4,10 @@
 # Additional terms under GPL-3.0 section 7: see NOTICE.md
 """Предмет текстом клиента игры — каким его кладёт в буфер Ctrl+Alt+C клиент любого из языков. Для проверок: слова и фразы
 берутся из слоя языка каталога, числа — из записей баз и свойств. Поэтому на всех языках это один и тот же предмет, и новые
-данные игры его не старят. Чего в каталоге нет, о том говорит LookupError."""
+данные игры его не старят. Чего в каталоге нет, о том говорит LookupError. Тот же предмет простой копией (Ctrl+C) — short."""
 import basepick
 import gamedata
+import itemcopy
 import itemstats
 import weapondmg
 
@@ -14,6 +15,41 @@ ATTRS = 'local_attribute_requirements_+%'
 RAISE = {'armour': 'local_physical_damage_reduction_rating_+%', 'evasion': 'local_evasion_rating_+%',
          'energy_shield': 'local_energy_shield_+%', 'ward': 'local_ward_+%'}
 SEP = '\n--------\n'
+MARKED = ('implicit', 'enchant', 'rune')       # вид свойства, который простая копия помечает в самой строке
+
+
+def short(text):
+    """Подробная копия (Ctrl+Alt+C) text — простой копией того же предмета (Ctrl+C): без заголовков свойств и пределов броска,
+    вид, кроме обычного, — пометкой в конце строки, одинаковые строки разных аффиксов — одной, с суммой."""
+    spec, out = itemcopy.copy_lang(text.split('\n')[0].strip()), []
+    for sec in text.rstrip('\n').split(SEP):
+        rows, mod = [], None
+        for ln in sec.split('\n'):
+            head = itemcopy.RE_HEAD.match(ln.strip())
+            if head:
+                mod = itemcopy._mod_head(head.group(1), spec)
+                continue
+            if mod is not None:
+                said = itemcopy.stat_line(ln)
+                mark = said['mark'] or (mod['kind'] if mod['kind'] in MARKED else mod.get('how'))
+                ln = itemcopy.bare_line(said['text']) + (' (%s)' % mark if mark else '')
+                ln = _added(rows, ln) if mod['kind'] not in MARKED else ln
+            if ln is not None:
+                rows.append(ln)
+        out.append('\n'.join(rows))
+    return SEP.join(out) + '\n'
+
+
+def _added(rows, line):
+    """Строка line, чьё свойство уже есть среди rows, — числом к нему (None: своей строки у неё нет); иначе — она сама."""
+    new = itemcopy.stat_line(line)
+    for i, had in enumerate(rows):
+        old = itemcopy.stat_line(had)
+        if new['values'] and (old['shape'], old['mark']) == (new['shape'], new['mark']):
+            sums = iter(['%g' % (a + b) for a, b in zip(old['values'], new['values'])])
+            rows[i] = itemcopy.RE_NUM.sub(lambda _m: next(sums), old['text']) + (' (%s)' % old['mark'] if old['mark'] else '')
+            return None
+    return line
 
 
 class Client:

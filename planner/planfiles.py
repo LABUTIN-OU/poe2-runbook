@@ -31,6 +31,7 @@ compose собирает из частей словарь того же вида
 core.norm_plan, как и прежде. План одним файлом (без поля route) по-прежнему читается как есть.
 """
 import json
+import re
 from pathlib import Path
 
 import faults
@@ -108,3 +109,49 @@ def compose(manifest, route, build, marks=None):
         plan['groupOrder'] = manifest['groups']
     # что носят в слоте, записано его периодами: слоту — все его классы, его целям — срок периода
     return slotwear.expand(plan), problems
+
+
+def _inside(text, at):
+    """Что записано в скобке text[at] — в объекте или списке: [(значение, начало, конец)] по порядку; у объекта названия и значения чередуются."""
+    skip, read = re.compile(r'[\s,:]*').match, json.JSONDecoder().raw_decode
+    found, at = [], skip(text, at + 1).end()
+    while text[at] not in '}]':
+        value, end = read(text, at)
+        found.append((value, at, end))
+        at = skip(text, end).end()
+    return found
+
+
+def records(text):
+    """Записи раздела-списка, как бы он ни был записан: [(запись, её текст)]."""
+    return [(rec, text[start:end]) for rec, start, end in _inside(text, 0)]
+
+
+def laid(lines, nl):
+    """Значение раздела, как его пишет программа (lines — строки раздела с его названием, отступ — два пробела), — строками файла (nl, см. put)."""
+    return re.sub(r'\n( *)', lambda m: nl(len(m[1]) // 2), '\n'.join(lines).partition(': ')[2])
+
+
+def put(text, key, value, write, before=None, after=(), kind=object):
+    """Текст файла плана с новым значением value раздела key. Файл может быть записан и не так, как пишет его программа: в одну строку, с другим
+    отступом. write(was, nl) — каким текстом записать значение: was — прежний его текст ('' — раздела ещё нет), nl(глубина) — перевод строки с отступом
+    этого файла (1 — у разделов, 2 — у их записей), а в файле из одной строки — ничего. Раздела ещё нет — он встаёт перед before, нет и его — за последним
+    из after, нет и их — последним. Прочее остаётся знак в знак — иначе ValueError; kind — какого вида прежнее значение."""
+    old = json.loads(text)
+    if not old or not isinstance(old, dict) or not isinstance(old.get(key, kind()), kind):
+        raise ValueError(tr('раздел «%s» записан непривычно — править его со страницы нельзя') % key)
+    flat = _inside(text, text.index('{'))
+    spots = {name[0]: (name[1], *of[1:]) for name, of in zip(flat[::2], flat[1::2])}      # записан дважды — действует последний, как у json.loads
+    near = next((k for k in (key, before, *reversed(after)) if k in spots), flat[-2][0])
+    name, start, end = spots[near]
+    lead, eol = text[text.rfind('\n', 0, name) + 1:name], '\r\n' if '\r\n' in text else '\n'
+    nl = (lambda deep: '') if lead.strip() else (lambda deep: eol + lead * deep)
+    if near == key:
+        out = text[:start] + write(text[start:end], nl) + text[end:]
+    else:
+        new = '%s: %s' % (json.dumps(key, ensure_ascii=False), write('', nl))
+        out = text[:name] + new + ',' + nl(1) + text[name:] if near == before else text[:end] + ',' + nl(1) + new + text[end:]
+    now, rest = json.loads(out), lambda d: [x for x in d.items() if x[0] != key]          # и значения, и порядок разделов
+    if now.get(key) != value or rest(now) != rest(old):
+        raise ValueError(tr('после правки изменилось бы что-то ещё — файл не тронут'))
+    return out

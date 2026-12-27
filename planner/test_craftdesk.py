@@ -29,6 +29,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pinned  # noqa: E402
 import basepick  # noqa: E402
+import craftcore  # noqa: E402
 import craftdesk  # noqa: E402
 import craftpath  # noqa: E402
 import craftplan  # noqa: E402
@@ -6790,6 +6791,55 @@ class FindTest(DeskCase):
         self.assertIn("tmpl(T('%s и %s'), h(glue(x.a)), h(glue(x.b)))", html)
 
 
+class FindMeasureTest(NewDeskCase):
+    """«Поиск» обещает то, что окно скажет о находке: меряет он сравнением окна (Desk.for_found) — с порогами автора («не
+    меньше …») и ячейками надетого пояса."""
+    slot, base, window = 'body', FindTest.base, FoundMeasureTest.window
+
+    def test_the_thresholds_of_the_author(self):
+        """Автор требует от доспеха не меньше 23% к сопротивлению холоду, и у надетого они есть: синий доспех без них окно назовёт
+        хуже, даже когда по прочим статам он лучше. Шанс «Поиска» с порогом ниже, чем без него, а каждое его «от N» — число, с
+        которого окно говорит «лучше», и ни единицей меньше."""
+        slot, floor = self.slot, {'stat': 'res_cold', 'min': 23, 'goal': 'проба'}
+        loose, d = self.served().find_of(slot)['p'], self.served()
+        said, seen = self.window(d, [floor]), 0
+        key, worn, white, page = self.base(d, slot)
+        f, r = d.find_of(slot), d.for_found(slot, key, white).found(slot, key, worn, white, page)
+        self.assertEqual((f['state'], round(f['p'], 12), f['p'] < loose), ('odds', round(r['total'], 12), True))
+        for _share, _side, g, thr, _first in r['singles']:
+            if thr is not None:
+                at = lambda v: craftdesk.with_rec(d.cat, dict(white, rarity='magic'), dict(g[-1], st=[[g[-1]['st'][0][0], v, v]]), None, low=True)    # noqa: E731,B023
+                self.assertEqual(said(at(thr)), 'better', g[-1]['id'])
+                if any(m['st'][0][1] <= thr - 1 <= m['st'][0][2] for m in g):
+                    self.assertNotEqual(said(at(thr - 1)), 'better', g[-1]['id'])
+                    seen += 1
+        self.assertGreater(seen, 0)
+
+    def test_a_belt_has_the_cells_of_the_worn_one(self):
+        """Окно считает у пояса и ячейки для оберегов, а «Поиск» зовёт только пояса, у которых их не меньше, чем у надетого, — с
+        ними белый пояс и меряется: иначе любая находка была бы хуже на ячейку."""
+        self.wear(item_text('Пояса', 'Редкий', 'Проба', 'Длинный пояс', ilvl=54, mods=[mod_text(self.cat, 'IncreasedLife1')],
+                            extra=[['15(15-20)% увеличение длительности эффекта оберега (implicit)', 'Имеет 2(1-2) ячейки для оберегов (implicit)']]))
+        d = self.served()
+        key = d.keys['belt']
+        worn = d.worn[key]['item']
+        self.slot, bases = 'belt', d.sought(d.slot_base('belt'))
+        said = self.window(d)
+        whites = [d.find_white(b, worn) for b in bases]
+        self.assertEqual({d.charm_slots(w) for w in whites}, {2})
+        self.assertEqual([d.for_found('belt', key, w).core.versus('belt', key, w, worn) for w in whites], [said(w) for w in whites])
+        self.assertGreater(d.find_of('belt')['p'], 0)
+
+    def test_the_hero_is_not_counted_anew_for_every_base(self):
+        """Мерой окна меряется каждая база класса, а ответа надетому с этим счётом ждут: итоги героя — из памяти Desk
+        (hero_totals), а не заново на каждое сравнение."""
+        d = self.served()
+        with mock.patch.object(heromodel, 'totals', side_effect=heromodel.totals) as counted:
+            d.find_sure('body')
+        self.assertTrue(counted.called)
+        self.assertEqual(sum(c.kwargs.get('detail') is not False for c in counted.call_args_list), 0)
+
+
 class FindConvertTest(DeskCase):
     """П. 3.5: строка, которую мера видит, не теряется — у героя, чей узел превращает 5% здоровья в энергощит (слой convert
     модели героя), строка здоровья меняет итоги по энергощиту: она не пустая (Core.reach), хотя здоровья нет среди статов
@@ -7581,6 +7631,31 @@ class CheapPathNewTest(NewDeskCase):
         it, _page, _rec = CheapPathTest.blue(self, d, 'Vile Robe', 'FireResist1')
         h = d.hold_word('body', d.keys['body'], it)
         self.assertEqual((h['kind'], str(craftdesk.luck_words(h['p']))), ('try', '6,2%'))
+
+    def test_no_essence_is_named_where_no_essence_is_put(self):
+        """Белое кольцо той же базы, что надетое синее, у героя, которому ни одна сущность не падает: верный шаг один — Сфера
+        превращения. «ОСТАВИТЬ» — за свободные места, а о сущности ни слова: ни в причине, ни подписью строк «после сущности»;
+        строки о герое — самого предмета. Так же отвечает и блок о крафте."""
+        ring = lambda rarity, name, base, *ids: item_text('Кольца', rarity, name, base, ilvl=9, mods=[mod_text(self.cat, m) for m in ids],      # noqa: E731
+                                                          extra=[['+25(20-30)% к сопротивлению холоду (implicit)']])
+        with mock.patch.object(craftcore.Core, 'essence', lambda *_a, **_k: None):
+            craftdesk._CHEAP.clear()
+            craftdesk._KEEP_FIRST.clear()
+            self.addCleanup(craftdesk._CHEAP.clear)
+            self.addCleanup(craftdesk._KEEP_FIRST.clear)
+            self.wear(ring('Волшебный', 'Кольцо с сапфиром кита', 'Кольцо с сапфиром', 'ItemFoundRarityIncrease1'), 'ring')
+            self.assertTrue(self.app.take_copy(ring('Обычный', 'Кольцо с сапфиром', None), ts=300.0))
+            cp = self.app.view()['copy']
+            d = self.served()
+            line = d.answer('ring', d.keys['ring'], self.app.copied, 'same')
+        row = next(r for r in cp['rows'] if r['slot'] == 'ring')
+        a = row['answer']
+        why = ('по свойствам как надетое', 'решают свободные места: 2 → 3')
+        self.assertEqual((cp['answer']['kind'], str(a['why']), str(a['by'])), ('keep',) + why)
+        self.assertEqual(([PAIR.sub('', str(t['tool'])) for t in a['step']['tools']], a['step'].get('caption'), a.get('after')),
+                         (['Сфера превращения'], None, None))
+        self.assertEqual((a['dec'], row['st']['lines'][-1]['id']), ('room', 'room'))
+        self.assertEqual((str(line['answer']), str(line['why'])), ('Оставить', ' · '.join(why)))
 
 
 class BlueBaseNewTest(NewDeskCase):

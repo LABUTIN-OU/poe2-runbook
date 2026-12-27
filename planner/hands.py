@@ -13,9 +13,11 @@
 empty.with — что во второй руке при пустой основной. Исключения — свойства игры на узлах дерева, Восхождении и
 предметах («Кровь гиганта», «Царь дикой природы», «Орудия власти», «Колдовская стрельба»): действуют, когда узел взят или
 предмет надет. Среди них — и свойства, что закрывают или меняют другое место и требования (saying): closes — класс, чьи
-другие места предмет закрывает («Невозможно использовать нагрудную броню»), only — единственная рука, в которой его держат,
-mixes — классы, что встают в места друг друга («Флаконы здоровья и маны можно разместить в любой ячейке»), needs — чего
-требуют предметы («Утраивает требования к характеристикам у боевого оружия»).
+другие места закрывает предмет («Невозможно использовать нагрудную броню»), а узел дерева — все («Вы не можете использовать
+обереги»), opens — класс, чьи места такое свойство всё же не закрывает (предмет с наградой за каждый надетый оберег), rarity —
+класс и единственная редкость, какую с ним носят («Можно использовать только обычный нательный доспех»), only — единственная
+рука, в которой его держат, mixes — классы, что встают в места друг друга («Флаконы здоровья и маны можно разместить в любой
+ячейке»), needs — чего требуют предметы и камни умений («Утраивает требования к характеристикам у боевого оружия»).
 
 Имён классов в коде нет — всё в таблице. Класс в руках без правила (новый класс игры) — ответ «unknown» с просьбой
 проверить в игре, а не молчаливое «можно»; проверка каталога такой класс называет.
@@ -35,6 +37,7 @@ from i18n import tr
 
 MAIN, OFF = 'main', 'off'
 HAND_TAGS = ('onehand', 'twohand', 'shield', 'focus', 'quiver')     # метки баз: предмет держат в руках
+GEMS = 'gems'          # вместо класса предмета в правиле needs (on) и в needs(): речь о камнях умений, а не о снаряжении
 MARTIAL = 'weapon'      # метка баз боевого оружия (слово игры «Martial Weapons»): топоры, луки, булавы… — не жезлы, посохи и скипетры
 ONLY = 3        # класс второй руки, который встаёт не больше чем при стольких классах основной, назван списком их
 
@@ -45,7 +48,8 @@ def table(cat):
 
 
 def saying(cat, field, on=None):
-    """Исключения с правилом field (closes, only, mixes, needs) — записями таблицы; on — id тех, что действуют (без него — все)."""
+    """Исключения с правилом field (closes, opens, rarity, only, mixes, needs) — записями таблицы; on — id тех, что действуют (без
+    него — все)."""
     return [e for e in table(cat).get('exceptions') or () if e.get(field) and (on is None or e.get('id') in on)]
 
 
@@ -67,10 +71,13 @@ def needs(cat, on, cls=None, main=False):
     """Что действующие исключения on делают с требованиями предмета класса cls к характеристикам (правило needs таблицы рук): (во
     сколько раз они больше, {характеристики, которых он не требует}). «Кровь гиганта (Giant's Blood)» утраивает их у боевого оружия;
     с «Древохватами (Treefingers)» оружие в основной руке (main) не требует силы, а с «Вертексом (The Vertex)» никакое снаряжение не
-    требует ничего. Без cls — о боевом оружии вообще."""
+    требует ничего. Без cls — о боевом оружии вообще, cls GEMS — о камнях умений: у них своё правило («У камней умений нет требований к
+    характеристикам»), правила снаряжения их не касаются."""
     times, none = 1, set()
     for e in saying(cat, 'needs', on) if on else ():
         r = e['needs']
+        if (cls == GEMS) != (r.get('on') == GEMS):
+            continue
         if r.get('times') and (tagged(cat, cls, r.get('tag')) if cls else r.get('tag') == MARTIAL):
             times *= r['times']
         if not r.get('hand') or main and r['hand'] == MAIN:
@@ -121,9 +128,10 @@ def node_words(cat, geo, nodes, swap=None):
 
 
 class Rules:
-    """Правила рук героя: таблица каталога, роли слотов (which) и действующие исключения (active)."""
+    """Правила рук героя: таблица каталога, роли слотов (which) и действующие исключения (active); nodes — какие из них дал взятый
+    узел дерева или Восхождения: {id исключения: узел}."""
 
-    def __init__(self, cat, roles=None, active=(), names=None):
+    def __init__(self, cat, roles=None, active=(), names=None, nodes=None):
         t = table(cat)
         self.cat = cat or {}
         self.classes = t.get('classes') or {}
@@ -135,6 +143,38 @@ class Rules:
         self.active = set(active or ())
         # название исключения для слов «нужен узел «…»»: {id исключения: название}
         self.names = dict(names or {})
+        self.nodes = dict(nodes or {})
+
+    # --- места и предметы, которые закрыл узел ------------------------------------------------------------------------
+
+    def closed(self, kinds):
+        """Места, которые закрыл взятый узел (правило closes): {место: почему — словами}. «Оазис (Oasis)» — «Вы не можете
+        использовать обереги» — закрывает все места класса; что закрывает предмет — shuts. Предмет, который за вещь в таком месте
+        даёт своё (opens: награда за каждый надетый оберег), оставляет его открытым. kinds — slotwear.kinds."""
+        free = {e['opens'] for e in saying(self.cat, 'opens', self.active)}
+        by = {e['closes']: e['id'] for e in saying(self.cat, 'closes', self.nodes) if e['closes'] not in free}
+        return {p: tr('место закрывает «%s»') % (self.names.get(by[min(classes)]) or by[min(classes)])
+                for p, classes in kinds.items() if classes and set(classes) <= set(by)} if by else {}
+
+    def rarity(self, cls):
+        """Единственная редкость, с какой сейчас носят предметы класса cls (правило rarity): (редкость, почему — строкой узла) или
+        None — годится любая. «Шедевр кузнеца (Smith's Masterwork)» — «Можно использовать только обычный нательный доспех»."""
+        for e in saying(self.cat, 'rarity', self.active):
+            if cls in e['rarity']:
+                return e['rarity'][cls], node_line(e, self.nodes.get(e['id']))
+        return None
+
+    def plain(self, kinds):
+        """Места, где сейчас носят предмет только одной редкости (rarity): {место: (редкость, почему)}. kinds — slotwear.kinds."""
+        if not saying(self.cat, 'rarity', self.active):
+            return {}
+        by = {p: [self.rarity(c) for c in classes] for p, classes in kinds.items()}
+        return {p: got[0] for p, got in by.items() if got and all(got)}
+
+    def refuses(self, item):
+        """Почему предмет item сейчас не надеть, хотя место его класса открыто, — редкость не та (rarity); None — причины нет."""
+        rule = self.rarity(cls_of(item)) if isinstance(item, dict) else None
+        return rule[1] if rule and (item.get('rarity') or rule[0]).lower() != rule[0] else None
 
     # --- класс с исключениями ---------------------------------------------------------------------------------------
 
@@ -336,6 +376,14 @@ def exception_nodes(cat, tree_lines):
     return {k: sorted(v) for k, v in out.items()}
 
 
+def node_line(e, nid=None):
+    """Строка узла nid, по которой узнаётся исключение e (lines), — игрой на языке страницы (i18n.NodeLine); у узла её нет — как в
+    таблице."""
+    import i18n
+    got = [i18n.find_node_line(ln, nid) for ln in e.get('lines') or ()]
+    return next((x for x in got if isinstance(x, i18n.NodeLine)), got[0] if got else '')
+
+
 def nodes_saying(lines, tree_lines):
     """Узлы, среди строк которых есть одна из lines (по-английски): [id] по алфавиту — узел правила игры узнаётся по его
     строке (jewels.loose)."""
@@ -358,8 +406,11 @@ def own(cat, item, field):
 def shuts(cat, sid, item, kinds):
     """Места, которые закрывает предмет item, пока он в месте sid (правило closes): «Несущий дождь (The Bringer of Rain)» —
     «Невозможно использовать нагрудную броню», «Воровская мука (Thief's Torment)» — «Невозможно использовать другие кольца». kinds —
-    {место: классы, которые игра в него пускает} (slotwear.kinds); место, куда встаёт и другой класс, открыто."""
+    {место: классы, которые игра в него пускает} (slotwear.kinds); место, куда встаёт и другой класс, открыто — и то, за вещь в
+    котором этот же предмет даёт своё (opens)."""
     shut = {e['closes'] for e in own(cat, item, 'closes')}
+    if shut:
+        shut -= {e['opens'] for e in own(cat, item, 'opens')}
     return [p for p, classes in kinds.items() if p != sid and classes and set(classes) <= shut] if shut else []
 
 
@@ -499,8 +550,8 @@ def shares(cat, classes, hero=None, passports=()):
     только во второй, оба в наборе — это пара рук героя. Взят сам узел (его свойство среди boosts героя) — доля действует и
     при другом оружии: строка узла пары не требует."""
     eff, boosts = _effects(cat), _boosts(hero, passports)
-    if not eff and not boosts:
-        return [None] * len(classes)
+    if not boosts and {e[1] for e in eff}.isdisjoint(classes):
+        return [None] * len(classes)            # ни строк, что меняют доли, ни предмета второй руки с долей
     rules, have, out = bonus_rules(cat), {c for c in classes if c}, []
     said = {gid for gid, v, _src in boosts if v}
     for c in classes:
@@ -517,13 +568,14 @@ def shares(cat, classes, hero=None, passports=()):
     return out
 
 
-def take(cat, p, s):
-    """Паспорт вещи p числами героя: s — её доля из shares (None — целиком, тот же паспорт). Свойство игры («#% увеличение
-    бонусов от …») даёт каждой строке целое число, правило рук (id исключения) — долю числа как есть (itemstats.shared)."""
-    if not s:
-        return p
+def take(cat, p, s, hero=None):
+    """Паспорт вещи p числами героя: s — её доля из shares (None — целиком). Свойство игры («#% увеличение бонусов от …») даёт
+    каждой строке целое число, правило рук (id исключения) — долю числа как есть (itemstats.shared). hero — heromodel.context: по
+    его уровню (level) — строка «… за уровень» (itemstats.at_level). Ни доли, ни такой строки — тот же паспорт."""
     import itemstats
-    return itemstats.shared(cat, p, s[0], s[1], whole=s[2] is None)
+    if s:
+        p = itemstats.shared(cat, p, s[0], s[1], whole=s[2] is None)
+    return itemstats.at_level(cat, p, (hero or {}).get('level'))
 
 
 def number(cat, sid, v, s):
@@ -542,13 +594,15 @@ def number_for(n, s):
 
 
 def handed(cat, pairs, hero=None):
-    """Набор надетого [(паспорт, класс)] числами героя: паспорт вещи с долей (shares) — take, остальные и паспорт, уже
-    взятый долей, — как есть. Долей в наборе нет — тот же список. hero — heromodel.context."""
+    """Набор надетого [(паспорт, класс)] числами героя: паспорт вещи с долей (shares) и со строкой «… за уровень» — take,
+    остальные и паспорт, уже взятый долей, — как есть. Нет в наборе ни того, ни другого — тот же список. hero — heromodel.context."""
+    import itemstats
     pairs = list(pairs)
-    sh = shares(cat, [c for _, c in pairs], hero, [p for p, _ in pairs])
-    if not any(sh):
+    ps = [p for p, _ in pairs]
+    sh = shares(cat, [c for _, c in pairs], hero, ps)
+    if not any(sh) and not itemstats.by_level(ps):
         return pairs
-    return [(take(cat, p, s), c) for (p, c), s in zip(pairs, sh)]
+    return [(take(cat, p, s, hero), c) for (p, c), s in zip(pairs, sh)]
 
 
 def share_of(cat, pairs, hero=None):

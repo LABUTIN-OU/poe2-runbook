@@ -200,6 +200,13 @@ def gem_proofs(cat, plan, view, ease=0):
     return out
 
 
+def gems_asked(cat, gems, on):
+    """Чего камни умений (gem_proofs) требуют с правилами игры on ({id исключений}: hands.active): «У камней умений нет требований к
+    характеристикам» у «Вертекса (The Vertex)» — ничего."""
+    none = hands.needs(cat, on, hands.GEMS)[1]
+    return [(name, {a: n for a, n in req.items() if a not in none}) for name, req in gems] if none else gems
+
+
 def support_needs(cat, view):
     """Сколько атрибута нужно вставленным у героя камням поддержки: [(что, {атрибут: число})] — один камень на каждые 5
     очков атрибута, по всем умениям вместе (правило игры; «снижение требований» его не трогает). Это требование, а не
@@ -291,8 +298,10 @@ def hero_state(cat, plan, view, events, worn, places, lines, geo, version=None, 
         if p is not None:
             got.append((place, entry['item'], p))
     # что вещь даёт герою — с её долей бонусов (hands.shares: фокус при посохе — «Орудия власти» — отдаёт интеллект
-    # половиной, колчан, кольца и амулет с усилением — больше); требования вещи — какие у этого героя (asked)
-    hero = {'boosts': boosts or {}}
+    # половиной, колчан, кольца и амулет с усилением — больше) и на его уровне (level: «-1 ко всем характеристикам за уровень»);
+    # требования вещи — какие у этого героя (asked)
+    level = ((view or {}).get('hero') or {}).get('level')
+    hero = {'boosts': boosts or {}, 'level': level}
     classes = [hands.held(cat, it.get('cls_id'), place) for place, it, _ in got]
     tree = tree_state(lines, geo, events, version, default, picks, cls or (plan.get('hero') or {}).get('class'), extra, cat,
                       armour=attrneed.BODY in classes, effects=effects)
@@ -307,7 +316,7 @@ def hero_state(cat, plan, view, events, worn, places, lines, geo, version=None, 
     # (место, название, требования, что даёт, класс, паспорт, на сколько процентов повышает); места, чьи требования не те, что в подсказке
     mine, ruled = [], set()
     for (place, it, p), c, s in zip(got, classes, hands.shares(cat, classes, hero, [p for _, _, p in got])):
-        gives = hands.take(cat, p, s)
+        gives = hands.take(cat, p, s, hero)
         req = asked(cat, it, p['req'], bool(rules) and place == rules['main'], tree, on)
         if req is not p['req']:
             ruled.add(place)
@@ -318,7 +327,7 @@ def hero_state(cat, plan, view, events, worn, places, lines, geo, version=None, 
         tree['flat'][a] += n            # награда маршрута стоит рядом с узлами: повышение дерева действует и на неё
     gems = gem_proofs(cat, plan, view, tree['ease'])
     proof = {}
-    for name, req in [(m[1], m[2]) for m in mine] + gems:
+    for name, req in [(m[1], m[2]) for m in mine] + gems_asked(cat, gems, on):
         for a, n in req.items():
             if n > proof.get(a, (0, None))[0]:
                 proof[a] = (n, name)
@@ -328,7 +337,7 @@ def hero_state(cat, plan, view, events, worn, places, lines, geo, version=None, 
             'ruled': ruled, 'items': {place: it for place, it, _ in got},
             'b': bounds(tree, {m[0]: m[3] for m in mine}, proof, blind, free, {a: sum(m[6][a] for m in mine) for a in ATTRS}),
             'names': {a['id']: a['name'] for a in buildplan.attributes(cat, lang)}, 'lang': lang,
-            'level': ((view or {}).get('hero') or {}).get('level'), 'picks': dict(picks or {})}
+            'level': level, 'picks': dict(picks or {})}
 
 
 def worn_needs(state):
@@ -402,12 +411,12 @@ def describe(cat, state, key, item, told=False, gone=(), hand=None):
     ps = [m[5] if len(m) > 5 else None for m in rest] + [new]
     got = hands.shares(cat, [m[4] if len(m) > 4 else None for m in rest] + [hands.held(cat, item.get('cls_id'), key)],
                        state.get('hero'), ps)
-    mine_now = hands.take(cat, new, got[-1])
+    mine_now = hands.take(cat, new, got[-1], state.get('hero'))
     own = {a: mine_now['stats'].get(a, 0) for a in ATTRS}
     ups = heromodel.attr_pct(cat, [(mine_now, None)])
     pct = {a: [ups[a], sum(m[6][a] for m in leaves if len(m) > 6)] for a in ATTRS}
     for m, p, s in zip(rest, ps, got):
-        taken_now = hands.take(cat, p, s) if p else None
+        taken_now = hands.take(cat, p, s, state.get('hero')) if p else None
         then = taken_now['stats'] if p else m[3]
         ups = heromodel.attr_pct(cat, [(taken_now, None)]) if p and len(m) > 6 else {}
         for a in ATTRS:
@@ -424,13 +433,16 @@ def describe(cat, state, key, item, told=False, gone=(), hand=None):
     if rules:
         on = on.union(rules['nodes'], hands.active(cat, items=[item]), *(rules['items'].get(m[0]) or () for m in rest))
     need = asked(cat, item, new['req'], bool(rules) and key == rules['main'], state['tree'], on)
+    gems = gems_asked(cat, state['gems'], on)
     if on != rules_on(state):
+        grown += [now for now, was in zip(gems, gems_asked(cat, state['gems'], rules_on(state)))
+                  if any(n > was[1].get(a, 0) for a, n in now[1].items())]
         for k, m in enumerate(rest):
             then = asked(cat, state['items'].get(m[0]), m[5]['req'], m[0] == rules['main'], state['tree'], on)
             stay[k] = (m[1], {a: n for a, n in then.items() if a in ATTRS and n})
             if any(n > m[2].get(a, 0) for a, n in stay[k][1].items()):
                 grown.append(stay[k])
-    out = judge(b, need, own, old, stay + state['gems'] + list(state.get('sups') or ()),
+    out = judge(b, need, own, old, stay + gems + list(state.get('sups') or ()),
                 state['level'], bool(item.get('unusable')), words, told, pct, grown)
     out['hero'] = {a: {'lo': x['lo'], 'hi': x['hi']} for a, x in b['attrs'].items()}
     out['notes'] = b['notes'] + [tr('%s по счёту %d, а «%s» требует %d — в узлах взято не то, что в плане') % (

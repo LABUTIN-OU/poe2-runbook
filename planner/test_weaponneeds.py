@@ -64,7 +64,7 @@ def plan(*goals, trees=((BLOOD,),), starts=(), asc=()):
     if asc:
         raw['ascendancy'] = {'phases': [{'id': 'asc', 'name': 'asc', 'nodes': [{'id': n} for n in asc]}]}
         raw['goals'].append({'id': 'lab', 'kind': 'ascension', 'title': 'Восхождение (Ascendancy)', 'need': 's2'})
-    made, problems = core.norm_plan(places.apply(CAT, raw), CAT)
+    made, problems = core.norm_plan(gamedata.with_facts(CAT, places.apply(CAT, raw)), CAT)
     assert not problems, problems
     return made
 
@@ -167,9 +167,10 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(short(plan(goal('w', 'weapon', SWORD), goal('g', 'gloves', FINGERS), goal('g2', 'gloves', 'любые', any=True), *fit, trees=((),))), [])
         # перчатки сменили — молоту основной руки сила снова нужна
         self.assertEqual(short(plan(goal('m', 'weapon', HAMMER), goal('g', 'gloves', FINGERS), goal('g2', 'gloves', 'любые', any=True, use='s4'), trees=((),))),
-                         [('m', 'с шага «Шаг 4»', 'Сила: нужно 60, есть 15 — не хватает 45')])
-        # «Несущий дождь» требований не трогает
-        self.assertEqual(short(plan(goal('m', 'offhand', HAMMER), goal('h', 'helmet', RAIN), gives(100), trees=((),))), [])
+                         [('g', 'не позже «Шаг 1»', 'Сила: нужно 16, есть 15 — не хватает 1'),          # силы просят и сами перчатки
+                          ('m', 'с шага «Шаг 4»', 'Сила: нужно 60, есть 15 — не хватает 45')])
+        # «Несущий дождь» требований не трогает (самому ему нужно 42 ловкости: 7 + 35)
+        self.assertEqual(short(plan(goal('m', 'offhand', HAMMER), goal('h', 'helmet', RAIN), *fit, trees=((),))), [])
 
     def test_a_helmet_with_which_equipment_needs_nothing(self):
         """«Вертекс»: у одних копий — «У снаряжения нет требований к характеристикам», у других — «У камней умений…». Какая будет,
@@ -223,11 +224,11 @@ class LimitTest(unittest.TestCase):
         self.assertEqual((ask([EASE], worn=[('Молот', {'str': 200}, True)]), ask([EASE], worn=[('Молот', {'str': 200})])), (200, 192))
 
     def test_a_requirement_is_gone_only_with_the_item(self):
-        """«Древохваты» нужны к третьему шагу: до него силу молоту ещё копят. «Вертекс» у плана бывает с другой строкой: предел
-        остаётся, пока шлем с нужной строкой не надет."""
+        """«Древохваты» нужны к третьему шагу: до него силу молоту ещё копят, после — только самим перчаткам (16). «Вертекс» у плана
+        бывает с другой строкой: предел остаётся, пока шлем с нужной строкой не надет."""
         ask = lambda made, pos, **more: limits.Prep(CAT, made, LINES, {}).at(pos, **more)['str']['value']      # noqa: E731
         grip = plan(goal('m', 'weapon', HAMMER), goal('g', 'gloves', FINGERS, need='s3'), trees=((),))
-        self.assertEqual([ask(grip, pos) for pos in (0, 1, 2, 5)], [60, 60, 0, 0])
+        self.assertEqual([ask(grip, pos) for pos in (0, 1, 2, 5)], [60, 60, 16, 16])
         self.assertEqual((ask(grip, 1, nodes=[]), ask(grip, 1, nodes=[], rules={'main-hand-no-strength'})), (60, 0))
         helm = plan(goal('m', 'weapon', HAMMER), goal('h', 'helmet', VERTEX, need='s3'), trees=((),))
         self.assertEqual([ask(helm, pos) for pos in (0, 5)], [60, 60])
@@ -238,6 +239,99 @@ class LimitTest(unittest.TestCase):
         got = attrneed.versions_attrs(made, LINES, GEO, CAT)
         self.assertEqual([(got[t]['times'], got[t]['arms'], got[t]['ease'], got[t]['odd']) for t in ('t0', 't1', 't2')],
                          [(1, 0, 0, []), (3, 0, 0, []), (1, 30, 4, [])])
+
+
+def famed(gid, slot, name, **more):
+    """Цель — уникальный предмет по английскому имени."""
+    return goal(gid, slot, gamedata.unique_title(CAT, name), **more)
+
+
+@unittest.skipUnless(HAVE, 'каталог данных игры не собран')
+class UniqueNeedsTest(unittest.TestCase):
+    """Требования уникального предмета: его базы и свои — «+200 к требованию интеллекта», «Требования к характеристикам повышены на 50%»,
+    «Отсутствуют требования к характеристикам» (каталог: uniques[…].needs). До 1.0.1.7 проверка билда не спрашивала с такого предмета
+    ничего — ни своего, ни базы."""
+
+    def wants(self, name, slot, cls='Warrior'):
+        """Чего плану не хватает из-за одного этого предмета: {характеристика: сколько нужно}. У героя 15 / 7 / 7."""
+        rows = short(plan(famed('u', slot, name), trees=((),)))
+        self.assertTrue(all(r[:2] == ('u', 'не позже «Шаг 1»') for r in rows), rows)
+        return {r[2].split(':')[0]: int(r[2].split('нужно ')[1].split(',')[0]) for r in rows}
+
+    def base(self, name):
+        return {a: n for a, n in gamedata.unique_base(CAT, name)['req'].items() if a != 'level'}
+
+    def test_what_the_item_adds(self):
+        hammer = self.base('Mjölner')
+        self.assertEqual(set(hammer), {'str'})
+        self.assertEqual(self.wants('Mjölner', 'weapon'), {'Интеллект': 200, 'Сила': hammer['str'] + 100})
+        self.assertEqual(self.wants('Shyaba', 'weapon'), {'Сила': self.base('Shyaba')['str'] - 15, 'Ловкость': 50})
+
+    def test_the_base_of_a_unique(self):
+        self.assertEqual(self.wants('Treefingers', 'gloves'), {'Сила': self.base('Treefingers')['str']})
+
+    def test_more_and_less_percent(self):
+        self.assertEqual([self.wants(name, slot) for name, slot in (("Greed's Embrace", 'body'), ('Trampletoe', 'boots'), ('The Rat Cage', 'body'))],
+                         [{'Сила': self.base("Greed's Embrace")['str'] * 3 // 2}, {'Сила': self.base('Trampletoe')['str'] * 3 // 2},
+                          {'Ловкость': self.base('The Rat Cage')['dex'] * 3 // 4}])
+
+    def test_no_requirement_at_all(self):
+        self.assertTrue(all(self.base(name) for name in ("Atziri's Splendour", 'The Vertex')))
+        self.assertEqual([self.wants(name, slot) for name, slot in (("Atziri's Splendour", 'body'), ('The Vertex', 'helmet'))], [{}, {}])
+
+    def test_every_unique_that_changes_its_requirements(self):
+        """Правило — по каталогу: предметов со своим требованием у игры больше десятка, и каждый читается."""
+        own = {name: u['needs'] for name, u in CAT['uniques'].items() if u.get('needs')}
+        self.assertGreater(len(own), 10)
+        self.assertEqual({k for n in own.values() for k in n}, {'add', 'inc', 'none'})
+        for name in own:
+            if CAT['uniques'][name].get('base'):
+                got = attrneed.item_need(CAT, gamedata.unique_title(CAT, name), None)
+                self.assertEqual(bool(got[1]), 'none' not in own[name], name)
+        # база рядом — как прежде; класса слота предмет не того — не считаем; такого имени нет
+        self.assertEqual(attrneed.item_need(CAT, HAMMER, None), ('Two Hand Mace', {'str': 60}))
+        self.assertEqual([attrneed.item_need(CAT, *x) for x in ((gamedata.unique_title(CAT, 'Mjölner'), ['Helmet']), ('Zz (Zz)', None), ('любой', None))], [None] * 3)
+
+    def test_the_hand_rules_apply(self):
+        """Оружие с именем — тоже боевое: «Кровь гиганта» утраивает и его требование."""
+        got = dict((r[2].split(':')[0], r[2]) for r in short(plan(famed('u', 'weapon', 'Mjölner'))))
+        self.assertIn('нужно %d,' % (3 * (self.base('Mjölner')['str'] + 100)), got['Сила'])
+
+    def test_limits_count_it(self):
+        """Предел стата на этапе: силы и интеллекта нужно столько, сколько просит предмет, — «Крафт» не отдаёт их раньше."""
+        at = limits.Prep(CAT, plan(famed('u', 'weapon', 'Mjölner', need='s3'), trees=((),)), LINES, {}).at(5)
+        self.assertEqual((at['int']['value'], at['str']['value']), (200, self.base('Mjölner')['str'] + 100))
+
+
+@unittest.skipUnless(HAVE, 'каталог данных игры не собран')
+class GemRuleTest(unittest.TestCase):
+    """«У камней умений нет требований к характеристикам» — строка «Вертекса (The Vertex)» (needs.on таблицы рук — gems). До 1.0.1.7 она
+    не значила ничего: требование камня считалось и в плане, и у героя."""
+    FREE, GEAR = 'У камней умений нет требований к характеристикам', 'У снаряжения нет требований к характеристикам'
+
+    def gem(self, **more):
+        """Умение на интеллекте, которому на уровне 20 своих семи мало."""
+        return dict({'id': 'g', 'kind': 'skill', 'title': gamedata.pair('Огненный шар', 'Fireball'), 'gemFrom': 20}, **more)
+
+    def plan(self, *goals):
+        return plan(*goals, trees=((),))
+
+    def test_the_check_of_a_plan(self):
+        """Какая строка будет на шлеме, план не говорит: пока он в ходу, требования камней не судим. До него и после — судим."""
+        helm = lambda **more: goal('h', 'helmet', VERTEX, **more)       # noqa: E731
+        miss = [x[:1] for x in short(self.plan(self.gem()))]
+        self.assertEqual(miss, [('g',)])
+        self.assertEqual(short(self.plan(self.gem(), helm())), [])
+        late = short(self.plan(self.gem(), helm(), goal('h2', 'helmet', 'любой', any=True, use='s5')))
+        self.assertEqual([x[:2] for x in late], [('g', 'с шага «Шаг 5»')])
+        self.assertEqual([x[0] for x in short(self.plan(self.gem(), helm(use='s3')))], ['g'])
+
+    def test_limits(self):
+        """Предел по плану остаётся, пока шлема с этой строкой на герое нет, и уходит с правилом."""
+        prep = limits.Prep(CAT, self.plan(self.gem(need='s1'), goal('h', 'helmet', VERTEX)), LINES, {})
+        need = prep.at(5)['int']['value']
+        self.assertGreater(need, 7)
+        self.assertEqual([prep.at(5, nodes=[], rules=rules)['int']['value'] for rules in ((), {'gems-no-needs'}, {'equipment-no-needs'})], [need, 0, need])
 
 
 def copy(cls, base, req, *lines, name='Знак бури', rarity='Редкий'):
@@ -269,13 +363,16 @@ class HeroTest(unittest.TestCase):
     """Герой: окно F2 и то, что на нём надето."""
     PLACES = {'weapon': 'weapon/', 'offhand': 'offhand/', 'gloves': 'gloves/', 'belt': 'belt/', 'helmet': 'helmet/', 'body': 'body/'}
 
-    def state(self, *nodes, attrs=(), **worn):
-        """Воин (15 силы, 7 ловкости) со взятыми узлами nodes, прибавками attrs ({характеристика: число}) и надетым worn."""
+    def state(self, *nodes, attrs=(), gem=0, **worn):
+        """Воин (15 силы, 7 ловкости) со взятыми узлами nodes, прибавками attrs ({характеристика: число}), надетым worn и камнем умения
+        на интеллекте уровня gem."""
         import heromodel
         real = heromodel.reward_flat
         heromodel.reward_flat = lambda *a: dict({'str': 0, 'dex': 0, 'int': 0}, **dict(attrs))
         try:
-            return wearcheck.hero_state(CAT, plan(trees=((),)), {}, [{'type': 'passive', 'op': 'take', 'id': n} for n in nodes],
+            view = {'holders': [{'base': {'have': {'id': 'g', 'title': gamedata.pair('Огненный шар', 'Fireball')}},
+                                 'parts': [{'have': {'part': 'level', 'title': str(gem)}}]}]} if gem else {}
+            return wearcheck.hero_state(CAT, plan(trees=((),)), view, [{'type': 'passive', 'op': 'take', 'id': n} for n in nodes],
                                         {self.PLACES[k]: {'item': it} for k, it in worn.items()}, self.PLACES, LINES, GEO, cls='Warrior')
         finally:
             heromodel.reward_flat = real
@@ -382,6 +479,22 @@ class HeroTest(unittest.TestCase):
         self.assertEqual(self.says(state, 'weapon', sword())[0], 'no')
         # и шлем из буфера: с ним надетому молоту сила не нужна
         self.assertEqual(self.says(self.state(weapon=mace(), helmet=plain), 'helmet', vertex()), ('ok', []))
+
+    def test_a_helmet_with_which_gems_need_nothing(self):
+        """«Вертекс» с «У камней умений нет требований…»: камень у героя работает и без интеллекта — значит, об интеллекте не говорит
+        ничего. Снимешь шлем — камень перестанет работать. До 1.0.1.7 он «доказывал» герою интеллект, которого у того нет."""
+        plain, free = copy('Шлемы', 'Племенная маска', 'Уровень 50'), vertex(GemRuleTest.FREE)
+        got = lambda **worn: next((a['value'], a['need']) for a in wearcheck.hero_view(self.state(gem=20, **worn))['attrs'] if a['id'] == 'int')     # noqa: E731
+        need = got()[1]
+        self.assertGreater(need, 7)
+        self.assertEqual((got(), got(helmet=plain), got(helmet=vertex()), got(helmet=free)), ((7, need),) * 3 + ((7, 0),))
+        self.assertEqual(self.says(self.state(gem=20, helmet=free), 'helmet', plain),
+                         ('drop', ['перестанет работать «%s · камень 20 ур.»: интеллект %d, останется 7' % (gamedata.pair('Огненный шар', 'Fireball'), need)]))
+        self.assertEqual(self.says(self.state(gem=20, helmet=free), 'helmet', free), ('ok', []))
+        # шлем из буфера: с ним интеллект камню не нужен, а поясу, который его даёт, уйти можно
+        belt = lambda line: copy('Пояса', 'Плетёный пояс', 'Уровень 1', line)          # noqa: E731
+        worn = dict(gem=20, attrs={'int': need - 7 - 40}, belt=belt('+40 к интеллекту'))
+        self.assertEqual([self.says(self.state(helmet=h, **worn), 'belt', belt('+40 к максимуму здоровья'))[0] for h in (plain, free)], ['drop', 'ok'])
 
     def test_the_craft_asks_the_same(self):
         """Крафт (craftdesk, invest) берёт требования оружия у того же счёта; без правил у героя — числа подсказки."""

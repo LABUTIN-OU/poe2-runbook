@@ -869,6 +869,25 @@ class Editor(unittest.TestCase):
         return app
 
 
+class CountWordsTest(unittest.TestCase):
+    """«Может убить 1 из 1 удара», «убьёт 21 из 81 босса»: слово — по числу, из которого считают. До 1.0.1.7 было «1 из 1 ударов»."""
+    MANY = {'en': 'hits|bosses', 'de': 'Treffern|Bossen', 'es': 'golpes|jefes', 'fr': 'aucun des', 'pt': 'golpes|chefes'}
+
+    def test_the_word_follows_its_number(self):
+        self.assertEqual(re.findall(r"T\('[^']*из \{\d\} (?:ударов|боссов)[^']*'", INDEX), [])       # слово при любом числе одно
+        keys = [k for k in i18n.table('en')['texts'] if re.search(r'из \{\d\} (?:удара|босса)\b', k)]
+        self.assertGreater(len(keys), 10)
+        for key in keys:
+            said = lambda n, lang: i18n.to(i18n.plural(n, key), lang)       # noqa: B023, E731
+            for n in (1, 21, 81):
+                self.assertRegex(said(n, 'ru'), r'из \{\d\} (?:удара|босса)\b')
+            for n in (2, 5, 11, 85):
+                self.assertRegex(said(n, 'ru'), r'из \{\d\} (?:ударов|боссов)\b')
+            for lang, words in self.MANY.items():
+                self.assertNotRegex(said(1, lang), words, key)
+                self.assertTrue(lang == 'fr' or re.search(words, said(2, lang)), (lang, key))
+
+
 @unittest.skipUnless(WHOLE, WHY)
 class EditorListsTest(Editor):
     """Списки и подписи «Редактора»: что программа прислала странице."""
@@ -985,6 +1004,18 @@ class EditorListsTest(Editor):
         self.assertIn("(D.areas || []).filter(a => !a.service && hit(a))", ADMIN)
         self.assertEqual([r['name'] for rows in self.views['ru']['classBases'].values() for r in rows
                           if r['name'].startswith('[') and not r.get('gone')], [])
+
+    def test_service_rows_of_the_log_are_not_offered(self):
+        """Поля «Реплики в логе» и «Награда в логе»: служебных строк игры («[DNT-UNUSED] Random map exile!») в поиске нет ни на одном
+        языке — и там, где перевод потерял пометку. Остальные — все, и со словами «couldn't», «wouldn't» тоже."""
+        mark = re.compile(r'\[?DNT\b|UNUSED')
+        for part, offered in (('stat', self.app.stat_lines), ('say', self.app.speech_lines)):
+            service = {k for k, row in gamedata.log_pack(CAT, 'en')[part].items() if row and mark.search(row[0])}
+            self.assertGreater(len(service), 20, part)
+            for lang in LANGS:
+                rows, whole = offered(lang), {k for k, row in gamedata.log_pack(CAT, lang)[part].items() if row}
+                self.assertEqual([t for t in rows.values() if mark.search(t)], [], (part, lang))
+                self.assertEqual(whole - set(rows), whole & service, (part, lang))
 
     def test_zones_of_one_name_are_named(self):
         """«Ворота Халани» — две зоны игры с одним названием: в списке — название на языке страницы и вид зоны, а не один вид."""

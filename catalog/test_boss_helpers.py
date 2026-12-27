@@ -533,9 +533,11 @@ class PageTest(unittest.TestCase):
         def rows(b):
             return {a['key']: {lv: {t: v[1] for t, v in e['types'].items()} for lv, e in a['levels'].items()}
                     for a in b['attacks'] if not any(e.get('rules') or e.get('doubt') for e in a['levels'].values())}
+        # луч чаще трёх раз в секунду у программы — за секунду (build_bosses.py, OFTEN): сверяется за попадание
+        once = lambda e, rate: {t: round(v * rate, 1) for t, v in e[1].items()} if e[0] == 'often' else e[1]
         for slug, b in self.saved.items():
-            mine = body['bosses'][slug]['attacks']
-            self.assertEqual({a['key']: {lv: e[1] for lv, e in a['lv'].items()} for a in mine}, rows(b), slug)
+            mine, rate = body['bosses'][slug]['attacks'], {a['key']: a.get('rate') for a in b['attacks']}
+            self.assertEqual({a['key']: {lv: once(e, rate[a['key']]) for lv, e in a['lv'].items()} for a in mine}, rows(b), slug)
             names = {a['key']: body['names'][a['n']] for a in mine}
             for a in b['attacks']:
                 if a.get('helpers') and a['key'] in names:

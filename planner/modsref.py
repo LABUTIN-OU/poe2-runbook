@@ -535,7 +535,7 @@ def _insert_text(game, body, signs):
         else:
             got = [have[s] for s in key.split() if isinstance(have.get(s), (int, float))]
         fmt = fmts[n] if isinstance(fmts, list) and n < len(fmts) else None
-        plus = str(fmt).startswith('+') if isinstance(fmt, str) else signs.get(key)
+        plus = str(fmt).startswith('+') if isinstance(fmt, str) else bool(signs.get(key))
         told = [gamedata.said_span(game.cat, s, have[s], have[s]) if isinstance(have.get(s), (int, float)) else None for s in key.split()]
         line = None
         for g in langs:
@@ -745,6 +745,8 @@ def _dead(item, thing, base, page):
         return 'unidentified'
     if item.get('corrupted'):
         return 'corrupted'
+    if itemcopy.short(item):
+        return 'short'
     if thing is None or base is None or page is None:
         return 'nodata'
     return None
@@ -767,8 +769,9 @@ def block(cat, item, lang=i18n.SOURCE, icons=None):
     сторонами (тот же расчёт, что у раздела сайта), плюс то, что знает только предмет: годится ли сущность и кость, строка
     самого предмета у занятой группы, слова шанса. Тексты программы складывает страница.
 
-    {at, base, baseEn, rarity, ilvl, icon; dead — почему ничего не сделать (empty, unique, unidentified, corrupted, nodata)
-     или None; closed — почему у предмета нет сторон свойств (nodata — нет страницы весов, corrupted, unique), хоть он и
+    {at, base, baseEn, rarity, ilvl, icon; dead — почему ничего не сделать (empty, unique, unidentified, corrupted, short,
+     nodata; short — простая копия: сторон у свойств нет)
+     или None; closed — почему у предмета нет сторон свойств (nodata — нет страницы весов, corrupted, unique, short), хоть он и
      принимает вставку: карточка открыта стороной «Гнёзда» (задание 7, правило 8) — или None; orb — {act, name, en, icon,
      of — название после «у»}: сфера заголовка; room, free — {P, S}: мест на стороне после неё и свободных; sides — {P, S:
      side_rows(…), где у строки ещё: busy — строка предмета, что держит группу (True — строки нет; None — свободна), odds —
@@ -790,7 +793,7 @@ def block(cat, item, lang=i18n.SOURCE, icons=None):
         out['baseEn'] = en
     # сторона «Гнёзда» — и у предмета без сторон свойств: нет страницы весов, осквернён (вставку принимает, гнезда сфера
     # не добавит), уникальный; не опознанный и пустой стол — как прежде
-    if base is not None and out['dead'] in (None, 'nodata', 'corrupted', 'unique'):
+    if base is not None and out['dead'] in (None, 'nodata', 'corrupted', 'unique', 'short'):
         out['sockets'] = socket_side(cat, item, base, lang, icons)
         if out['dead'] and out['sockets']:
             out['closed'], out['dead'] = out['dead'], None

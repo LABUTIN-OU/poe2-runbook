@@ -5,15 +5,20 @@
 """Проверка плана из частей: маршрут и билд. Запуск: python -m unittest planner.test_planfiles"""
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import buildplan  # noqa: E402
 import core  # noqa: E402
 import planfiles  # noqa: E402
+import routeplan  # noqa: E402
 import server  # noqa: E402
+import treeplan  # noqa: E402
+from test_planlib import text as planlib_text  # noqa: E402
 
 ROUTE = {
     'version': 2, 'id': 'campaign',
@@ -37,6 +42,15 @@ LOG = '\n'.join([
     '2026/11/11 20:10:55 1 a [DEBUG Client 1] Generating level 2 area "G1_2" with seed 5',
     '2026/11/11 20:10:56 1 a [INFO Client 1] [SCENE] Set Source [Клирфелл]',
 ]) + '\n'
+
+# Как план записывают другие программы
+LAYOUTS = {
+    'отступ 2': lambda x: json.dumps(x, ensure_ascii=False, indent=2) + '\n',
+    'отступ 4': lambda x: json.dumps(x, ensure_ascii=False, indent=4),
+    'табуляция, строки Windows': lambda x: json.dumps(x, ensure_ascii=False, indent='\t').replace('\n', '\r\n') + '\r\n',
+    'одна строка': lambda x: json.dumps(x, ensure_ascii=False),
+    'одна строка без пробелов': lambda x: json.dumps(x, separators=(',', ':')),
+}
 
 
 class ComposeTest(unittest.TestCase):
@@ -80,6 +94,64 @@ class ComposeTest(unittest.TestCase):
         self.assertTrue(planfiles.is_manifest(MANIFEST))
         self.assertFalse(planfiles.is_manifest({'steps': [], 'goals': []}))
         self.assertFalse(planfiles.is_manifest({'route': 'r.json'}))
+
+
+class WriteTest(unittest.TestCase):
+    """Раздел записывается в файл плана, как бы тот ни был записан. До 26.12.2026 в план, который другая программа сохранила одной строкой или с отступом
+    в четыре пробела, со страницы записывались только название и герой."""
+    TREE = {'phases': [{'id': 't', 'name': 'Дерево', 'nodes': [{'id': 'a', 'name': 'Урон "чар"'}, {'id': 'b', 'name': 'Мана'}]}]}
+    WHOLE = dict(BUILD, hero={'class': 'Witch'}, statDefs=[{'id': 'st_a', 'name': 'Моё', 'lines': ['x']}], stages=[{'id': 'start', 'name': 'Старт'}],
+                 tree=TREE, atlas=TREE, ascendancy=TREE)
+
+    def test_every_section_of_any_file(self):
+        """Записан один раздел: остальные целы знак в знак, файл остаётся одной строкой или со своим отступом, а та же запись ещё раз ничего не меняет."""
+        rows = [{'id': 'new', 'name': 'Новая: [{"}]', 'n': [1, {'a': None}]}, {'id': 'two'}]
+        tree = {'attr': 'int', 'phases': [dict(self.TREE['phases'][0], name='Другое'), {'id': 'empty', 'nodes': []}]}
+        part = lambda text, key, value: buildplan.render_sections(text, {key: value})          # noqa: E731
+        trees = lambda text, key, value: treeplan.splice(text, value, key)                     # noqa: E731
+        edits = [(self.WHOLE, k, v, part) for k, v in (('title', 'Другой'), ('hero', {'class': 'Monk'}), ('statDefs', rows), ('slots', []), ('stages', rows),
+                                                       ('goals', [BUILD['goals'][2], rows[0], BUILD['goals'][0]]), ('goals', []))]
+        edits += [(self.WHOLE, k, tree, trees) for k in buildplan.TREES]
+        edits += [(ROUTE, 'steps', [dict(ROUTE['steps'][1], target='7:00'), ROUTE['steps'][0]], lambda text, key, value: routeplan.splice_steps(text, value)),
+                  (ROUTE, 'goals', ROUTE['goals'][1:], part)]
+        for name, dump in LAYOUTS.items():
+            for data, key, value, write in edits:
+                for was in (data, {k: v for k, v in data.items() if k != key}):               # раздел в файле есть — и его там ещё нет
+                    with self.subTest(name, key=key, new=key not in was):
+                        text = dump(was)
+                        got = write(text, key, value)
+                        now, others = json.loads(got), [k for k in was if k != key]
+                        self.assertEqual((now, [k for k in now if k != key]), (dict(was, **{key: value}), others))
+                        for k in others:
+                            self.assertIn(dump({k: was[k]}).strip()[1:-1].strip(), got)
+                        self.assertEqual(write(got, key, value), got)
+                        lines, unit = got.rstrip().split('\r\n' if '\r\n' in text else '\n'), re.search(r'\s*$', text[:text.index('"')]).group().strip('\r\n')
+                        self.assertEqual(len(lines) > 1, '\n' in text.strip())
+                        self.assertEqual(got.count('\r\n'), got.count('\n') if '\r\n' in text else 0)
+                        for line in lines:
+                            self.assertRegex(line, r'^(%s)*[^\s]' % unit)
+
+    def test_how_it_looks(self):
+        """Запись — одна строка, как пишет программа сама; отступ — файла. Цель, которая не менялась, остаётся, как была написана."""
+        text = LAYOUTS['отступ 4'](self.WHOLE)
+        got = treeplan.splice(buildplan.render_sections(text, {'stages': [{'id': 'a'}, {'id': 'b'}], 'goals': [BUILD['goals'][1], {'id': 'new'}]}), self.TREE)
+        self.assertIn('    "stages": [\n        {"id": "a"},\n        {"id": "b"}\n    ],\n    "tree": {\n        "phases": [\n            '
+                      '{"id": "t", "name": "Дерево", "nodes": [\n                {"id": "a", "name": "Урон \\"чар\\""},\n', got)
+        self.assertIn('    "goals": [\n        {\n            "id": "bomb",\n            "kind": "skill",\n            "group": "Навыки",\n            '
+                      '"title": "Бомба",\n            "need": "clearfell"\n        },\n        {"id": "new"}\n    ],\n', got)
+        self.assertEqual(buildplan.render_sections(text, {'title': self.WHOLE['title'], 'hero': self.WHOLE['hero'], 'goals': self.WHOLE['goals']}), text)
+        text = LAYOUTS['одна строка без пробелов']({'title': 'x', 'goals': [{'id': 'a', 'n': 1}, {'id': 'b', 'n': 2}]})
+        self.assertEqual(buildplan.render_sections(text, {'stages': [], 'goals': [{'id': 'b', 'n': 2}, {'id': 'c', 'n': 3}]}),
+                         '{"title":"x","goals":[{"id":"b","n":2},{"id": "c", "n": 3}],"stages": []}')
+
+    def test_a_section_of_another_kind(self):
+        """На месте раздела в файле другое — что это, программа не знает и не затирает: отказ. Наверху файла не объект — тоже."""
+        for key, value, write in (('stages', [], lambda text: buildplan.splice(text, 'stages', [])), ('goals', [], lambda text: buildplan.splice_goals(text, [])),
+                                  ('tree', {'phases': []}, lambda text: treeplan.splice(text, {'phases': []})),
+                                  ('steps', [], lambda text: routeplan.splice_steps(text, []))):
+            for data in ({'title': 'x', key: 'другое'}, {'title': 'x', key: [] if isinstance(value, dict) else {}}, {}, [], [{key: value}]):
+                with self.subTest(key, data=data), self.assertRaisesRegex(ValueError, '^раздел «%s» записан непривычно — править его' % key):
+                    write(json.dumps(data))
 
 
 class FilesTest(unittest.TestCase):
@@ -129,6 +201,31 @@ class FilesTest(unittest.TestCase):
         self.write('routes/campaign.json', dict(ROUTE, steps=ROUTE['steps'][:1]), when=4102444802)
         self.assertTrue(app.load_plan())
         self.assertEqual(app.view()['planProblems'][0], 'Цель «bow»: нет шага «clearfell»')
+
+    def test_a_plan_saved_by_another_program(self):
+        """Правка каждого раздела со страницы записывается, как бы ни были записаны файлы, и план выходит один и тот же."""
+        build = {k: v for k, v in WriteTest.WHOLE.items() if k not in ('statDefs', *buildplan.TREES)}
+        saved = {}
+        for name, dump in {'как пишет программа': lambda x: planlib_text(x), **LAYOUTS}.items():
+            files = [self.write('routes/campaign.json', dump(ROUTE)), self.write('builds/hero.json', dump(build))]
+            app = self.start()
+            if not app.catalog or not app.catalog.get('stats'):
+                self.skipTest('каталог данных игры не собран')
+            with app.cond:
+                v = app.build_view()
+                steps = [dict(v['route']['steps'][0], target='7:30'), *v['route']['steps'][1:]]
+                got = app.save_build({
+                    'title': 'Другой', 'hero': {'class': 'Monk'}, 'statDefs': [{'id': 'st_mine', 'name': 'Моё', 'lines': ['fire_damage_+%']}],
+                    'stages': [dict(v['stages'][0], name='Начало')], 'goals': v['goals'][1:], 'route': {'steps': steps, 'goals': v['route']['goals'][1:]},
+                    'atlas': {'versions': [{'id': 'maps', 'name': 'Карты', 'nodes': []}]}})
+            with self.subTest(name):
+                self.assertEqual(got, (True, []))
+            saved[name] = [json.loads(p.read_text(encoding='utf-8')) for p in files]
+        route, build = saved['как пишет программа']
+        self.assertEqual((route['steps'][0]['target'], build['title'], build['stages'][0]['name'], [p['id'] for p in build['atlas']['phases']], len(build['goals'])),
+                         ('7:30', 'Другой', 'Начало', ['maps'], 2))
+        for name, files in saved.items():
+            self.assertEqual(files, [route, build], name)
 
     def test_old_table_of_contents_with_the_personal_part(self):
         """Оглавление прежнего вида называет личное: файл личного не читается, а план говорит, что строку пора убрать."""

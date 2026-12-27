@@ -7,6 +7,7 @@
 
 Запуск: python -X utf8 -m unittest planner.test_invest"""
 import copy
+import functools
 import json
 import math
 import os
@@ -29,6 +30,7 @@ import i18n  # noqa: E402
 import invest  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
+import limits  # noqa: E402
 import pinned  # noqa: E402
 import test_craftdesk as tc  # noqa: E402
 
@@ -210,6 +212,12 @@ class HeroCase(tc.NewDeskCase):
         return tc.item_text('Кинжалы', rarity, 'Проба' if rarity == 'Редкий' else 'Простой кинжал', 'Простой кинжал' if rarity == 'Редкий' else None,
                             props=props or self.DAGGER, ilvl=33, mods=[tc.mod_text(self.cat, m) for m in mods])
 
+    def desk(self, lang='ru'):
+        """Desk с тем же счётом духа, что даёт ему программа."""
+        d = super().desk(lang)
+        d.spirit = self.app._desk_kw[lang]['spirit']
+        return d
+
     def hero(self, ahead=()):
         view = self.app.view()
         return invest.Hero(self.desk(), self.app._dmg[1]['hin'], ahead), view
@@ -222,6 +230,43 @@ class HeroCase(tc.NewDeskCase):
 
     def page(self):
         return self.cat['craft']['pages']['Daggers']
+
+
+class ImprovedTest(HeroCase):
+    """Надетое улучшили и скопировали снова: время записи прежнее (камни поддержки в его умении стоят), а урон героя — уже с новым предметом."""
+
+    def ring(self, *more, name='Хватка'):
+        return tc.item_text('Кольца', 'Редкий', name, 'Рубиновое кольцо', ilvl=72, mods=[tc.mod_text(self.cat, m) for m in ('ColdResist3', *more)],
+                            extra=[['{ Собственное свойство — Огонь }', '+25(20-30)% к сопротивлению огню (implicit)']])
+
+    def put(self, slot, text):
+        """Предмет надет: (время записи, вход счёта урона, урон героя)."""
+        self.wear(text, slot)
+        self.app.view()
+        prep = self.app._dmg[1]
+        return next(e['at'] for k, e in self.app.run.worn.items() if k.startswith(slot)), prep, invest.Hero(self.desk(), prep['hin'], ()).damage0
+
+    def test_the_damage_of_the_improved_item(self):
+        """Две сферы подряд и точильный камень: каждый раз урон тот же, что посчитан заново, и признак новый — время боя, что помнится по
+        нему, прежнему предмету не отдаётся."""
+        dagger = lambda *props: self.dagger('LocalIncreasedPhysicalDamagePercent2', rarity='Редкий', props=[*props, *self.DAGGER[1:]])     # noqa: E731
+        self.wear(dagger('Физический урон: 6-14'))
+        for slot, texts in (('ring', [self.ring(), self.ring('AddedPhysicalDamage3'), self.ring('AddedPhysicalDamage3', 'IncreasedAccuracy5')]),
+                            ('weapon', [dagger('Физический урон: 6-14'), dagger('Качество: +20% (augmented)', 'Физический урон: 8-17 (augmented)')])):
+            got = [self.put(slot, text) for text in texts]
+            self.assertEqual({at for at, _prep, _dmg in got}, {got[0][0]}, slot)
+            self.assertEqual(len({prep['hk'] for _at, prep, _dmg in got}), len(texts), slot)
+            self.assertGreater(got[1][2], got[0][2], slot)
+            last, self.app._dmg = got[-1][1], (None, None)
+            self.app.view()
+            self.assertEqual((last['hk'], last['hin']), (self.app._dmg[1]['hk'], self.app._dmg[1]['hin']), slot)
+        self.assertIn('attack_minimum_added_physical_damage', got[-1][1]['hin']['gear'])       # и кольцо никуда не делось
+
+    def test_the_same_item_is_not_counted_anew(self):
+        """Та же копия ещё раз — тот же предмет: вход урона прежний, счёта нет."""
+        _at, was, _dmg = self.put('ring', self.ring('AddedPhysicalDamage3'))
+        _at, now, _dmg = self.put('ring', self.ring('AddedPhysicalDamage3'))
+        self.assertIs(now, was)
 
 
 class WorthTest(HeroCase):
@@ -485,6 +530,17 @@ class ItemsTest(HeroCase):
             self.assertIn('новая белая база', row['sub'], en)
             self.assertRegex(row['value'], r'^(оценка · )?\d+(,\d)?%$')
         self.assertEqual(self.ask('Orb of Alchemy')['rows'], self.ask('Orb of Alchemy')['rows'])       # розыгрыш повторим
+
+    def test_a_place_for_a_normal_item_only(self):
+        """По взятому узлу на этом месте носят только обычный предмет (Desk.plain: «Можно использовать только обычный нательный
+        доспех»): ни надетый, ни новую белую базу волшебными и редкими не делают."""
+        self.wear(self.dagger())
+        h, view = self.hero()
+        said = lambda en: invest.answer(h.d, resource(self.cat, en), view, h.hin)          # noqa: E731
+        orbs = ('Orb of Alchemy', 'Orb of Transmutation')
+        self.assertEqual([said(en)['verdict'] for en in orbs], ['put'] * 2)
+        h.d.plain = {'weapon': ('normal', 'только обычный')}
+        self.assertEqual([(said(en)['verdict'], said(en)['rows']) for en in orbs], [('hold', [])] * 2)
 
     def test_what_the_program_does_not_count(self):
         self.wear(self.dagger())
@@ -1371,10 +1427,10 @@ class SkillsTest(HeroCase):
     @staticmethod
     def holder(title, level, have=True, n=2, sups=()):
         """Держатель «Игры»: умение, уровень его камня, сколько гнёзд, камни поддержки [(стоит, следующий)]."""
-        goal = {'title': title}
-        cell = lambda t: {'title': t} if t else None      # noqa: E731
+        goal = {'id': title, 'title': title}
+        cell = lambda t: {'id': t, 'title': t} if t else None      # noqa: E731
         return {'id': 'skill:' + title, 'base': {'have': goal if have else None, 'next': None if have else goal}, 'socks': {'n': n, 'by': 'orb'},
-                'parts': [{'have': {'part': 'level', 'title': str(level)} if have else None}]
+                'parts': [{'have': {'id': 'level', 'part': 'level', 'title': str(level)} if have else None}]
                 + [{'have': cell(a), 'next': cell(b)} for a, b in sups]}
 
     def ways(self, en, level, *holders, **now):
@@ -1383,6 +1439,8 @@ class SkillsTest(HeroCase):
             self.wear(self.dagger())
         h, _v = self.hero()
         h.now = dict(h.now, **dict({'spirit': 100}, **now))
+        plan = {'goals': [dict(r['base']['have'] or r['base']['next'], kind='skill') for r in holders]}
+        h.d.spirit = functools.partial(limits.Prep(self.cat, plan).joins, [])       # дух считают по плану из этих умений
         a = invest.Invest(h, resource(self.cat, en, level), {'holders': list(holders)}).answer()
         return a['verdict'], a['reason'], [(o['skill']['gem']['name'], o['skill']['level'] if o['skill']['have'] else None, o.get('to')) for o in a['opts']], a
 
@@ -1660,17 +1718,21 @@ class MonsterGemTest(HeroCase):
 
     def test_the_spirit_is_counted_as_the_limit_of_the_step(self):
         """Дух монстра F2 считает так же, как предел духа шага (limits.py): каждый призрак — свою цену, компаньон и кристалл —
-        одну. От шага число не зависит: призрака берут и раньше, чем его ждёт план."""
+        одну. От шага число не зависит: призрака берут и раньше, чем его ждёт план. Новому призраку нужен дух на первого."""
         goals = {g['id']: g for g in self.app.plan['goals']}
         for n in range(len(MONSTERS)):
             goals['skill-monster-%d' % n].update(spiritCost=55 + n, minions=2)
+
+        def ask(spirit):
+            h, view = self.hero()
+            inv = invest.Invest(h, resource(self.cat, 'Uncut Skill Gem (Level 9)', 9), view)
+            return h, [h.d.spirit(view, s['row'], 9, spirit) for s in inv.skills() if '{0}' in s['gem']['name'] and not s['have']]
+        self.assertEqual(ask(0)[1], [55, 56, 57])
         self.assertTrue(self.app.mark('skill-monster-0', 2))
-        h, view = self.hero()
-        inv = invest.Invest(h, resource(self.cat, 'Uncut Skill Gem (Level 9)', 9), view)
-        got = {s['row']['id'][len('skill:'):]: inv.takes(s, 9) for s in inv.skills() if '{0}' in s['gem']['name']}
-        self.assertEqual(list(got.values()), [110, 56, 57])
-        step = {p['goal']: p['spirit'] for p in h.d.at['limitsNow']['spirit']['parts']}
-        self.assertEqual(got, {k: v for k, v in step.items() if k in got})
+        # двое призраков — 110: компаньону хватает со 166, кристаллу — со 167
+        self.assertEqual([ask(n)[1] for n in (165, 166, 167)], [[56, 57], [0, 57], [0, 0]])
+        step = {p['goal']: p['spirit'] for p in ask(0)[0].d.at['limitsNow']['spirit']['parts']}
+        self.assertEqual([step['skill-monster-%d' % n] for n in range(3)], [110, 56, 57])
 
     def test_a_title_without_a_pair(self):
         """В плане — только английское имя: плитка пишет его на любом языке как есть, окно — тоже."""

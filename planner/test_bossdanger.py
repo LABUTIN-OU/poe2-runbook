@@ -196,6 +196,27 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(got(k('hit', 1500, 1500, per='combo')), ('may', 'roll', None, None))  # одно — 750: не «убьёт»
         self.assertEqual(got(k('hit', 2000, 2000, per='combo')), ('one', '', None, None))
 
+    def test_hits_that_come_often(self):
+        """Частые попадания (луч чаще ONE_HITS раз в секунду, число — за секунду): вид и слова — как у урона во времени, без
+        крита; но прибавки камня, пробивание и щит — как у попаданий. Сборщик файла и программа делят лучи одним числом."""
+        h = hero(1000, 0, 0, 0, 0, 40, 0)
+        for hi, lo in ((2000, 1800), (600, 200), (300, 100)):
+            a, b = (bd.kind(DATA, how, 1, None, [('lightning', hi)], [('lightning', lo)], h) for how in ('often', 'dot'))
+            self.assertEqual(a, b, hi)
+            self.assertAlmostEqual(a['hi'], hi * 0.6)
+        self.assertEqual((bd.unit_of('often', 1, None), bd.unit_of('dot', 1, None), bd.unit_of('beam', 1, None)), ('u_sec', 'u_sec', 'u_hit'))
+        self.assertAlmostEqual(bd.value(DATA, 'often', 1, [('lightning', 100.0)], h), 60.0)
+        # камень: +20% урона огнём и пробивание 10 — у частых попаданий есть, у урона во времени — нет
+        st = {'extra': {'fire': 20}, 'pen': 10}
+        self.assertAlmostEqual(bd.value(DATA, 'often', 1, [('lightning', 100.0)], h, st), 90.0)
+        self.assertAlmostEqual(bd.value(DATA, 'dot', 1, [('lightning', 100.0)], h, st), 60.0)
+        # щит: хаос снимает его вдвое — со скоростью урона, как у луча и урона во времени
+        shield = hero(500, 500, 0, 0, 0, 0, 0)
+        self.assertAlmostEqual(*(bd.value(DATA, how, 1, [('chaos', 100.0)], shield) for how in ('often', 'dot')))
+        sys.path.insert(0, str(HERE.parent / 'catalog'))
+        import build_bosses
+        self.assertEqual(build_bosses.OFTEN, bd.ONE_HITS)
+
     def test_level_words(self):
         """СМЕРТЕЛЬНО — есть удар «убьёт»; ТЯЖЕЛО — есть «может убить»; СНОСНО — самый сильный от половины запаса; ЛЕГКО —
         меньше. Тир: СМЕРТЕЛЬНО — боссов с «убьёт» половина и больше; ТЯЖЕЛО — есть босс с «убьёт» или «может убить»."""
@@ -802,6 +823,8 @@ class SiteTest(unittest.TestCase):
                         h = hero(10 ** 9, 0, 0, res, res, res, res)
                         want = sec.danger(a, e, res, 'ru')['top']
                         how, n = m['lv'][level][0], m.get('hits') or 1
+                        if how == 'often':          # сайт — «за попадание, раз в 0,1 с», программа — за секунду
+                            want /= a['rate']
                         got = bd.value(DATA, how, n, sorted(m['lv'][level][1].items()), h)
                         self.assertAlmostEqual(got, want, delta=max(0.01, abs(want) * 1e-9), msg='%s %s %s' % (slug, a['key'], level))
                         checked += 1

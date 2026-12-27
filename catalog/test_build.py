@@ -340,6 +340,64 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(uniques['Vow of Naoma']['grants'], [{'skill': 'Dancing Mirages', 'level': 8}])
         self.assertEqual(build.add_unique_grants({}, dig), ['Grasp of Undeath', 'Vow of Noama'])
 
+    def test_a_skill_of_a_pair(self):
+        """Умение без уровня на карточке — умение самой базы, а «Parry» меч даёт только вместе с другим мечом (weapon_pairs камня: таблица игры
+        CharacterMeleeSkills). Одному мечу его не записываем; баклеру, что даёт его с чем угодно, и умению с уровнем — да."""
+        gem = lambda name, *pairs: dict({'base_item': {'display_name': name}}, **({'weapon_pairs': [list(p) for p in pairs]} if pairs else {}))   # noqa: E731
+        gems = {'P1': gem('Parry', ('Any', 'Buckler')), 'P2': gem('Parry', ('One Hand Sword', 'One Hand Sword'), ('Two Hand Sword', 'One Hand Sword')),
+                'C': gem('Claw Stab', ('Claw', 'Any'), ('Unarmed', 'Claw')), 'F': gem('Fireball')}
+        bases = {n: {'name': n, 'class': c} for n, c in (('Shortsword', 'One Hand Sword'), ('Iron Buckler', 'Buckler'), ('Fang', 'Claw'), ('Staff', 'Staff'))}
+        self.assertEqual(build.pair_skills(gems, bases), {'One Hand Sword': {'Parry'}, 'Buckler': set(), 'Claw': set(), 'Staff': set()})
+        parry, level = {'skill': 'Parry', 'level': None}, {'skill': 'Siege', 'level': 8}
+        given = {'Red': [parry], 'Elys': [parry, level], 'Own': [{'skill': 'Parry', 'level': 3}], 'Wheel': [parry], 'Stab': [{'skill': 'Claw Stab', 'level': None}]}
+        dig = {'grants': given, 'cards': {}}
+        made = lambda: {n: {'class': 'X', 'bases': [b]} for n, b in (('Red', 'Shortsword'), ('Elys', 'Shortsword'), ('Own', 'Shortsword'),      # noqa: E731
+                                                                     ('Wheel', 'Iron Buckler'), ('Stab', 'Fang'))}
+        uniques = made()
+        self.assertEqual(build.add_unique_grants(uniques, dig, bases, gems), [])
+        self.assertEqual({n: u.get('grants') for n, u in uniques.items()}, dict(given, Red=None, Elys=[level]))
+        uniques = made()                    # таблицы у источника нет — как на карточке
+        self.assertEqual((build.add_unique_grants(uniques, dig, bases, {'F': gem('Fireball')}), {n: u['grants'] for n, u in uniques.items()}), ([], given))
+
+    def test_unique_requirements(self):
+        """Требования, которые предмет меняет себе сам, — числа его карточки: прибавка, процент, «не требует вовсе». Строка о требованиях чужих
+        вещей и камней — не они."""
+        import unique_grants
+        card = lambda *lines, own=(): {'name': 'X', 'implicit': [[x, ''] for x in own], 'lines': list(lines)}         # noqa: E731
+        every = lambda lo, hi: {a: [lo, hi] for a in ('str', 'dex', 'int')}                                          # noqa: E731
+        self.assertEqual([unique_grants.needs_of(x) for x in (
+            card('+100 Strength Requirement', '+200 Intelligence Requirement', '+10 to maximum Mana'), card('-15 Strength Requirement', '+(40—50) Dexterity Requirement'),
+            card('(20—30)% increased Attribute Requirements'), card('25% reduced Attribute Requirements'), card('50% increased Strength Requirement'),
+            card(own=['Has no Attribute Requirements']),
+            card('Equipment and Skill Gems have 25% increased Attribute Requirements', 'Skill Gems have no Attribute Requirements'))],
+            [{'add': {'str': [100, 100], 'int': [200, 200]}}, {'add': {'str': [-15, -15], 'dex': [40, 50]}}, {'inc': every(20, 30)}, {'inc': every(-25, -25)},
+             {'inc': {'str': [50, 50]}}, {'none': True}, None])
+        uniques = {'Hammer': {'class': 'Mace', 'art': 'A'}, 'Helm': {'class': 'Helmet', 'art': 'B'}, 'Plain': {'class': 'Belt'}}
+        dig = {'needs': {'Hammer': {'add': {'int': [200, 200]}}, 'Hlem': {'none': True}, 'Gone': {'none': True}}, 'cards': {'Hlem': {'art': 'B'}}}
+        self.assertEqual(build.add_unique_needs(uniques, dig), ['Gone'])
+        self.assertEqual({n: u.get('needs') for n, u in uniques.items()}, {'Hammer': {'add': {'int': [200, 200]}}, 'Helm': {'none': True}, 'Plain': None})
+
+    def test_unique_boosts(self):
+        """Чьи бонусы усиливает предмет: строка карточки — свойство игры из раздела bonuses таблицы статов, по описанию самой игры."""
+        import gzip
+        import unique_grants
+        bow = {'name': 'Widow', 'lines': ['(150—250)% increased bonuses gained from Equipped Quiver', '10% increased Attack Speed']}
+        belt = {'name': 'Mind', 'lines': ['20% reduced bonuses gained from left Equipped Ring', '5% increased bonuses gained from Equipped Hat']}
+        self.assertEqual([unique_grants.boosts_of(x) for x in (bow, belt, {'name': 'Plain'})],
+                         [[['{0}% increased bonuses gained from Equipped Quiver', 150, 250]],
+                          [['{0}% increased bonuses gained from left Equipped Ring', -20, -20], ['{0}% increased bonuses gained from Equipped Hat', 5, 5]], []])
+        dig = {'boosts': {x['name']: unique_grants.boosts_of(x) for x in (bow, belt)}, 'cards': {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'dat').mkdir()
+            csd = ''.join('description\r\n\t1 %s\r\n\t2\r\n\t\t1|# "{0}%% [Increased|increased] bonuses gained from %s"\r\n'
+                          '\t\t#|-1 "{0}%% reduced bonuses gained from %s" negate 1\r\n' % (sid, of, of)
+                          for sid, of in (('quiver_effect', 'Equipped [Quiver]'), ('left_ring', 'left Equipped Ring')))
+            (Path(tmp) / 'dat' / 'stat_descriptions.csd.gz').write_bytes(gzip.compress(csd.encode('utf-16')))
+            uniques = {'Widow': {'class': 'Bow'}, 'Mind': {'class': 'Belt'}}
+            lost = build.add_unique_boosts(uniques, dig, {'quiver_effect': {}, 'left_ring': {}}, tmp)
+        self.assertEqual({n: u.get('boosts') for n, u in uniques.items()}, {'Widow': [['quiver_effect', 150, 250]], 'Mind': [['left_ring', -20, -20]]})
+        self.assertEqual(lost, ['Mind («{0}% increased bonuses gained from Equipped Hat»)'])
+
     def test_uniques_the_game_list_misses(self):
         """Уникальное снаряжение, которого игра не внесла в список вкладки тайника («Goldshaper» 1.0.1), — по карточке poe2db и
         таблице названий игры: вид — как у других уникальных на базах того же класса, названия — на всех языках. Плитка (база не
@@ -2449,6 +2507,21 @@ class GamePhrasesTest(unittest.TestCase):
         # число свойства стоит в своём # — мест писать незачем; второй раз менять нечего
         self.assertFalse([x for x in layers.values() if 'places' in x or x.get('less')])
         self.assertEqual(self.settled(every, layers), (layers, {'en': 0, 'ru': 0, 'de': 0}))
+
+    def test_the_plus_of_each_language(self):
+        """Знак «+» перед числом у каждого языка свой: «20% increased …» по-английски — «+20% к …» по-русски, и наоборот. В самих фразах его
+        нет (# — место числа), слой помнит его у ключа (plus). До 1.0.1.7 знак брали с английской строки — в русской он терялся или был лишним."""
+        every = described(
+            ('crit_+%', {'en': ['1|# "{0}% increased Bonus"', '#|-1 "{0}% reduced Bonus" negate 1'],
+                         'ru': ['1|# "{0:+d}% к бонусу"', '#|-1 "{0:+d}% к бонусу"']}),
+            ('levels', {'en': ['# "{0:+d} to Level"'], 'ru': ['# "Уровень выше на {0}"'], 'de': ['# "+{0} zur Stufe"']}),
+            ('low high', {'en': ['# # "Adds {0} to {1} Damage"'], 'ru': ['# # "Добавляет от {0} до {1:+d} урона"']}),
+            ('hybrid', {'en': ['# gem_quality "{0:+d} to Hybrid"', '# "{0} to Hybrid"']}))
+        layers, _changed = self.settled(every, {
+            code: {'stats': {key: ['#'] for key in ('crit_+%', 'levels', 'low high', 'hybrid', 'нет в игре')}, 'less': {}} for code in ('en', 'ru', 'de')})
+        # немецкий: своей строки нет — английская, её пишет и клиент
+        self.assertEqual({code: x.get('plus') for code, x in layers.items()},
+                         {'en': {'levels': [0]}, 'ru': {'crit_+%': [0], 'low high': [1]}, 'de': {'levels': [0]}})
 
     def test_words_that_depend_on_the_number(self):
         """«Имеет 1 ячейку», но «Имеет 2 ячейки»: слой помнит, какую фразу каким числам пишет игра, — условиями её файла, числами

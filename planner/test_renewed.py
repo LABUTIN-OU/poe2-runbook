@@ -217,6 +217,64 @@ class RecordTest(unittest.TestCase):
         self.assertIs(gamedata.titles_now(CAT, whole), whole)
 
 
+def ru_names(layer):
+    """{английское имя: {имена}} баз, камней и уникальных предметов русского слоя каталога."""
+    out = {}
+    for part in ('bases', 'gems'):
+        for en, name in layer.get(part, {}).items():
+            out.setdefault(en, set()).add(name.strip().lower())
+    for name, ens in (layer.get('uniques') or {}).items():
+        for en in [ens] if isinstance(ens, str) else ens:
+            out.setdefault(en, set()).add(name.strip().lower())
+    return out
+
+
+class FormerNamesTest(unittest.TestCase):
+    """Вещь, которую игра переименовала: цель плана, записанного прежней программой, зовётся нынешним именем. Прежние имена помнит каталог
+    (namesWas, catalog/extra/lang-ru.json); до 1.0.1.7 «Наряд аскета (Ascetic Garb)» так и оставался."""
+    RU = CAT['lang']['ru'] if CAT else {}
+
+    def now(self, title, **goal):
+        return gamedata.titles_now(CAT, {'goals': [dict(goal or {'slot': 'body'}, id='g', title=title)]})['goals'][0]['title']
+
+    def test_every_former_name_is_renewed(self):
+        self.assertEqual(self.now('Наряд аскета (Ascetic Garb): с сокетами'), 'Одеяние аскета (Ascetic Garb): с сокетами')
+        self.assertGreater(len(self.RU['namesWas']), 20)
+        for en, was in self.RU['namesWas'].items():
+            goal = {'kind': 'support', 'for': 'x'} if en in self.RU['gems'] else {'slot': 'body'}
+            want = gamedata.skill_title(CAT, en) if 'kind' in goal else next(t for t in (gamedata.base_title(CAT, en), gamedata.unique_title(CAT, en)) if t != en)
+            for name in was:
+                self.assertEqual(self.now('%s (%s)' % (name, en), **goal), want)
+                self.assertNotIn(name.lower(), ru_names(self.RU)[en], en)              # записано именно прежнее
+
+    def test_only_the_name_of_the_thing_changes(self):
+        """Имя без пары — когда так сейчас не зовут ничего: «Фальшион» теперь другой меч. Слова автора и чужая пара — как записаны."""
+        self.assertEqual(self.now('Наряд аскета'), 'Одеяние аскета')
+        self.assertEqual(self.now('Фальшион (Dark Blade)'), 'Тёмный клинок (Dark Blade)')
+        for title in ('Фальшион', 'Фальшион (Falchion)', 'Мой наряд аскета (Ascetic Garb)', 'Наряд аскета (Iron Ring)', 'Одеяние аскета (Ascetic Garb)', 'наряд'):
+            self.assertEqual(self.now(title), title)
+        self.assertEqual(self.now('Песчаный скачок', kind='skill'), 'Песчаный скачок')          # камень без пары — как записан
+        self.assertEqual(self.now('Наряд аскета (Ascetic Garb)', kind='task'), 'Наряд аскета (Ascetic Garb)')      # не вещь слота
+
+    def test_no_former_name_is_forgotten(self):
+        """Каталоги прежних версий игры, что ещё лежат рядом: каждое имя вещи, которого игра больше не пишет, записано. Не прошёл после новой
+        версии игры — допишите названные имена в namesWas (catalog/extra/lang-ru.json) и пересоберите каталог."""
+        here, now, seen, missing = Path(CAT['dir']), ru_names(self.RU), 0, {}
+        kept = {en: {x.lower() for x in was} for en, was in self.RU['namesWas'].items()}
+        for part in ('basesOther', 'gemsOther'):                       # имена других записей той же вещи — их знает base_now
+            for en, more in (self.RU.get(part) or {}).items():
+                kept.setdefault(en, set()).update(x.lower() for x in more)
+        for file in here.parent.glob('*/lang-ru.json'):
+            if file.parent != here:
+                seen += 1
+                for en, names in ru_names(json.loads(file.read_text(encoding='utf-8'))).items():
+                    for name in names - {en.lower()} - now.get(en, names) - kept.get(en, set()):
+                        missing.setdefault(en, set()).add(name)
+        if not seen:
+            self.skipTest('каталогов прежних версий игры рядом нет')
+        self.assertEqual(missing, {})
+
+
 PLAN = {
     'slots': [{'id': 'ring1', 'name': 'Кольцо 1', 'wear': [{'classes': ['Ring']}]},
               {'id': 'ring2', 'name': 'Кольцо 2', 'wear': [{'classes': ['Ring']}]}],

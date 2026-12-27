@@ -36,7 +36,7 @@
    ]
   }
  },
- "note": "Правила рук: какой класс предметов в какую руку встаёт и с чем в паре. Чего нет в таблицах игры — здесь, у каждого правила src. Что игра знает сама: одноручное / двуручное (метки баз onehand / twohand), что держат только во второй руке (метки shield / focus / quiver), боевое оружие (метка weapon), вид оружия для пары (метки mace / axe / sword / dagger / claw), колчан — только с луком (ClientStrings ItemDescriptionQuiver), исключения — свойства игры на узлах дерева и предметах. Там же, среди исключений, — свойства, которые закрывают или меняют другое место и требования: closes — класс, чьи другие места предмет закрывает; only — единственная рука, в которой его держат; mixes — классы, что встают в места друг друга; needs — требования к характеристикам: times — во сколько раз больше у предметов с меткой tag, none — каких требований нет: у предмета руки hand, а без неё — у всего снаряжения; may — уникальные, у которых такое свойство бывает, а бывает и другое: карточка показывает одно; says — строка игры, по которой такое свойство узнаётся на узле. Класс предмета, который держат в руках, без записи здесь — проверка каталога его называет.",
+ "note": "Правила рук: какой класс предметов в какую руку встаёт и с чем в паре. Чего нет в таблицах игры — здесь, у каждого правила src. Что игра знает сама: одноручное / двуручное (метки баз onehand / twohand), что держат только во второй руке (метки shield / focus / quiver), боевое оружие (метка weapon), вид оружия для пары (метки mace / axe / sword / dagger / claw), колчан — только с луком (ClientStrings ItemDescriptionQuiver), исключения — свойства игры на узлах дерева и предметах. Там же, среди исключений, — свойства, которые закрывают или меняют другое место и требования: closes — класс, чьи другие места предмет закрывает; only — единственная рука, в которой его держат; mixes — классы, что встают в места друг друга; needs — требования к характеристикам: times — во сколько раз больше у предметов с меткой tag, none — каких требований нет: у предмета руки hand, а без неё — у всего снаряжения, а on: gems — у камней умений; opens — класс, чьи места предмет держит открытыми, хотя другое свойство их закрыло; rarity — класс и единственная редкость, какую с этим свойством носят; may — уникальные, у которых такое свойство бывает, а бывает и другое: карточка показывает одно; says — строка игры, по которой такое свойство узнаётся на узле. Класс предмета, который держат в руках, без записи здесь — проверка каталога его называет.",
  "sources": {
   "wiki-weapon": {
    "page": "https://www.poe2wiki.net/wiki/Weapon",
@@ -207,6 +207,14 @@
    "page": "https://poe.ninja/poe2/builds",
    "read": "2026-12-25",
    "what": "лига Conquerors of Wraeclast, шесть героев с «Кровью гиганта (Giant's Blood)»: характеристик у каждого не меньше утроенных требований его боевого оружия, с запасом не больше 4 очков; снижения требований складываются (4% + 4% + 20%: 247 силы при нужных 246,24)"
+  },
+  "game-closed-nodes": {
+   "file": "dat/passive_skill_stat_descriptions.csd, dat/stat_descriptions.csd; treedata/ggg/data.json",
+   "what": "passive_keystone_oasis — keystone_oasis («Cannot use Charms», «30% more Recovery from Flasks»); AscendancyWarrior3Notable6_0 — cannot_use_non_normal_body_armour («Can only use a Normal Body Armour»): обычный нательный доспех с ним носят"
+  },
+  "game-charm-bonus": {
+   "file": "dat/stat_descriptions.csd; catalog/sources/<версия>/mods.json; catalog/sources/<версия>/uniques-grants.json, rules",
+   "what": "Pragmatism: cannot_use_charms («Charms cannot be Used», UniqueCannotUseCharms1) и gain_wildwood_empowerment_bonus_per_charm («Grants Wildwood Empowerment Bonuses based on your Charms», UniqueWildwoodEmpowerment1): использовать обереги не даёт, но бонусы берёт с надетых — с ним их носят, даже если узел использовать их запретил"
   },
   "poe-ninja-2026-12-25-vertex": {
    "page": "https://poe.ninja/poe2/builds",
@@ -777,6 +785,61 @@
     "game-stats",
     "game-mods",
     "poe-ninja-2026-12-25-vertex"
+   ]
+  },
+  {
+   "id": "gems-no-needs",
+   "stats": [
+    "global_skill_gems_no_attribute_requirements"
+   ],
+   "may": [
+    "The Vertex"
+   ],
+   "needs": {
+    "on": "gems",
+    "none": [
+     "str",
+     "dex",
+     "int"
+    ]
+   },
+   "src": [
+    "game-mods",
+    "poe-ninja-2026-12-25-vertex"
+   ]
+  },
+  {
+   "id": "no-charms",
+   "stats": [
+    "keystone_oasis",
+    "cannot_use_charms"
+   ],
+   "closes": "UtilityFlask",
+   "src": [
+    "game-closed-nodes",
+    "game-charm-bonus"
+   ]
+  },
+  {
+   "id": "charm-bonus",
+   "stats": [
+    "gain_wildwood_empowerment_bonus_per_charm"
+   ],
+   "opens": "UtilityFlask",
+   "src": [
+    "game-charm-bonus"
+   ]
+  },
+  {
+   "id": "normal-body-armour",
+   "stats": [
+    "cannot_use_non_normal_body_armour"
+   ],
+   "rarity": {
+    "Body Armour": "normal"
+   },
+   "src": [
+    "game-closed-nodes"
    ]
   }
  ]

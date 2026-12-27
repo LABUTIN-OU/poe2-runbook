@@ -70,7 +70,7 @@ class BuildTest(unittest.TestCase):
                 self.assertTrue(all(len(e) == 3 or len(e) == 4 and e[3] for e in a['lv'].values()), (slug, a['key']))
                 # низ разброса — по тем же типам, не больше верха
                 for how, hi, lo in [x for e in a['lv'].values() for x in [e[:3]] + (e[3] if len(e) > 3 else [])]:
-                    self.assertIn(how, ('hit', 'dot', 'beam'), (slug, a['key']))
+                    self.assertIn(how, ('hit', 'dot', 'beam', 'often'), (slug, a['key']))
                     self.assertEqual(set(lo), set(hi), (slug, a['key']))
                     self.assertTrue(all(0 <= lo[t] <= hi[t] for t in hi), (slug, a['key']))
         self.assertEqual(self.body['version'], 2)
@@ -79,6 +79,25 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(rudja['name'][langs.index('ru')], 'Руджа, инженер ужаса')
         self.assertEqual(self.body['units']['u_sec'][langs.index('ru')], 'в секунду')
         self.assertEqual(json.loads(gzip.decompress(self.data).decode('utf-8')), self.body)
+
+    def test_a_beam_that_hits_often(self):
+        """Луч, что бьёт чаще OFTEN раз в секунду (rate расчёта), — «often», числа за секунду, верх и низ; остальные — как в
+        расчёте, слово в слово: и луч без известной частоты, и редкий (Сосуд Кулемака — раз в 0,6 с)."""
+        calc = json.loads((SRC / ('calc-%s.json' % self.body['game'])).read_text(encoding='utf-8'))['bosses']
+        often, k = set(), None
+        for slug, b in self.body['bosses'].items():
+            theirs = {a['key']: a for a in calc[slug]['attacks']}
+            for a in b['attacks']:
+                rate = theirs[a['key']].get('rate')
+                for level, (how, hi, lo, *_more) in a['lv'].items():
+                    e = theirs[a['key']]['levels'][level]
+                    k = 1 / rate if rate and e['how'] == 'beam' and 1 / rate > build_bosses.OFTEN else 1
+                    self.assertEqual(how, 'often' if k != 1 else e['how'], (slug, a['key']))
+                    self.assertEqual({t: [lo[t], hi[t]] for t in hi}, {t: [round(x * k, 1) for x in v] if k != 1 else v for t, v in e['types'].items()},
+                                     (slug, a['key'], level))
+                    often |= {(slug, a['key'])} if how == 'often' else set()
+        self.assertEqual(often, {(s, 'glass-sword-fence') for s in ('jamanra-the-abomination', 'jamanra-the-abomination-map')} if
+                         any(a.get('rate') == 0.1 for a in calc['jamanra-the-abomination']['attacks']) else set())
 
     def test_resist_and_low_end(self):
         """Сопротивления босса — из расчёта сайта: числа как есть; пусто — сопротивлений нет; null расчёта (у монстров

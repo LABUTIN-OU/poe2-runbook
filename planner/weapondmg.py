@@ -105,7 +105,7 @@ def printed(names, plain):
     import itemstats
     dmg, aps = {}, None
     for p in plain or ():
-        cut = itemstats.RE_COLON.split(p.get('text') or '', maxsplit=1)
+        cut = itemstats.cut_line(p.get('text'))
         what = names.get(cut[0].strip()) if len(cut) == 2 else None
         vals = p.get('values') or ()
         if what in LINES and vals:
@@ -228,11 +228,11 @@ def of_item(cat, item, names, add, rune, quality=None):
     свойств и вставок, quality — качество в процентах. У предмета без строк урона (строки, взятые отдельно) — одни
     прибавки. stats — статы таблицы, что меряют урон оружия (measured): {стат: виды урона}. None — сказать нечего."""
     import herostats
+    import itemstats
     have = printed(names, item.get('plain'))
     if have is None and not some(add) and not some(rune):
         return None
-    table = ((cat.get('stats') or {}).get('stats')) or {}
-    stats = {sid: tuple(st[KEY]) for sid, st in table.items() if st.get(KEY)}
+    stats = dict(itemstats.table_index(cat)['arm'])
     if have is None:
         return {'dmg': None, 'aps': None, 'add': add, 'rune': rune, 'stats': stats}
     white = white_of(herostats.item_base(cat, item))
@@ -279,7 +279,7 @@ def write(names, item, now):
     line_of = {t: k for k, t in LINES.items()}
     plain, left, at = [], {t: v for t, v in now['dmg'].items() if v[1] > 0}, None
     for p in item.get('plain') or ():
-        cut = itemstats.RE_COLON.split(p.get('text') or '', maxsplit=1)
+        cut = itemstats.cut_line(p.get('text'))
         name = cut[0].strip() if len(cut) == 2 else None
         what = names.get(name) if name else None
         if what in LINES and p.get('values'):

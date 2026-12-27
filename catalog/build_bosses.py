@@ -26,7 +26,8 @@ levels, tiers (карты и контент карт), rarity («rare» — иг
 EndgameMapContent>», зоны игры у него нет), name — имя босса по языкам, cond — оговорка боя по языкам или null, lead — записка сайта
 о бое по языкам или null, page — есть ли страница на сайте, resist — сопротивления босса {стихия: %} из таблиц игры
 (пусто — сопротивлений нет; ключа нет — неизвестно: у монстров боя они разные), attacks — [{key, n — номер имени, hits,
-per, lv — {уровень: [how, {тип: верх разброса}, {тип: низ разброса}, куски]}}]}} (куски — [[how, верх, низ]]: части того же
+per, lv — {уровень: [how, {тип: верх разброса}, {тип: низ разброса}, куски]}}]}} (how — hit: удар; beam: луч, числа за
+попадание; dot: урон в секунду; often: луч, что бьёт чаще OFTEN раз в секунду, — числа за секунду; куски — [[how, верх, низ]]: части того же
 удара, которые какому-то герою больнее числа страницы, — calc.py, hidden; таких нет — нет и четвёртого места; удар
 напарника босса назван вместе с его именем), biomes — [{id, name — по языкам}],
 mapBiomes — {код зоны карты: [id биома]}, powerful
@@ -45,6 +46,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # 2 — у числа удара и низ разброса (вид удара: «убьёт» — и слабейшим попаданием), у босса — сопротивления
 FORMAT = 2
+# Луч, что бьёт чаще этого в секунду (rate расчёта — раз в сколько секунд), в файле — за секунду: у ограды Яманры десять
+# попаданий в секунду, и «5% за попадание» читалось как безобидное, а стоять в ней — смерть за три секунды. Число — то же, за сколько
+# попаданий программа считает луч смертельным (planner/bossdanger.py, ONE_HITS): реже — его ещё считают попаданиями
+OFTEN = 3
 
 
 def build(project, version=None):
@@ -79,9 +84,11 @@ def build(project, version=None):
         name = sec.name_of(code, a)
         return sec.w(code, 'mate_hit', who=sec.mate_name(code, b, a['mate'], True), hit=name) if a.get('mate') else name
 
-    def number(e):
-        ts = sorted(e['types'].items())
-        return [e.get('how') or 'hit', {t: hi for t, (_lo, hi) in ts}, {t: lo for t, (lo, _hi) in ts}]
+    def number(e, rate=None):
+        ts, how = sorted(e['types'].items()), e.get('how') or 'hit'
+        if how == 'beam' and rate and 1 / rate > OFTEN:
+            how, ts = 'often', [(t, (round(lo / rate, 1), round(hi / rate, 1))) for t, (lo, hi) in ts]
+        return [how, {t: hi for t, (_lo, hi) in ts}, {t: lo for t, (lo, _hi) in ts}]
 
     out = {}
     held = attacks = 0
@@ -93,9 +100,9 @@ def build(project, version=None):
                 continue
             lv = {}
             for level, e in a['levels'].items():
-                lv[level] = number(e)
+                lv[level] = number(e, a.get('rate'))
                 if e.get('more'):
-                    lv[level].append([number(p) for p in e['more']])
+                    lv[level].append([number(p, a.get('rate')) for p in e['more']])
             row = {'key': a['key'], 'n': name_index(called(c, b, a) for c in codes), 'lv': lv}
             if a.get('hits'):
                 row['hits'] = a['hits']

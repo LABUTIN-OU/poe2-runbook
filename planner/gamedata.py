@@ -9,6 +9,7 @@
 чтение готовых файлов и чистые функции над ними: какие ступени аффикса бывают на базе, как ступень
 подписать, какое семейство стоит за строкой текста на вещи.
 """
+import functools
 import itertools
 import json
 import re
@@ -297,6 +298,12 @@ def is_name(en, loc):
 _NAME_PACKS = {}
 
 
+@functools.lru_cache(maxsize=256)
+def _names_path(folder, lang):
+    """Файл названий языка lang каталога в папке folder — строкой: его спрашивает каждый паспорт предмета (grant_lines)."""
+    return str(Path(folder) / ('names-%s.json.gz' % lang))
+
+
 def names_pack(cat, lang):
     """Названия из игры на языке lang по английскому названию (catalog/build.py, names-<язык>.json.gz):
     {names: {English: местное}, nodes: {id узла дерева: местное}, marks: {English: слово карты мира}} или None. Файл читается один раз, а
@@ -304,10 +311,10 @@ def names_pack(cat, lang):
     Служебной записи на месте перевода (is_name) в names и marks нет: вещь зовётся, как в остальных таблицах, а нет там имени — по-английски."""
     if not cat or lang not in (cat.get('namePacks') or ()):
         return None
-    path = Path(cat['dir']) / ('names-%s.json.gz' % lang)
-    key = (str(path), bool(cat.get('coins')))       # занят был файл монет — их имена встанут, когда его прочтут
+    path = _names_path(cat['dir'], lang)
+    key = (path, bool(cat.get('coins')))            # занят был файл монет — их имена встанут, когда его прочтут
     if key not in _NAME_PACKS:
-        pack, sure = datafile.read(path, datafile.packed)
+        pack, sure = datafile.read(Path(path), datafile.packed)
         if not sure:
             return None
         for part in {'names', 'marks'} & set(pack) if isinstance(pack, dict) else ():
@@ -853,15 +860,16 @@ RE_STAT_ID = re.compile(r'[a-z][a-z0-9_]{0,39}')
 MAX_STAT_DEFS = 60       # своих статов у билда
 MAX_STAT_LINES = 12      # свойств игры в одном стате (свойство — все его строки: prop_keys)
 MAX_STAT_NAME = 60       # длина названия
-MORE_TAIL = '_+%_final'  # id свойства игры, которое умножает итог («На #% больше урона от чар»): is_more
+RE_MORE = re.compile(r'_\+%_final(?=_|$)')  # id свойства игры, которое умножает итог («На #% больше урона от чар»): is_more
 ABOVE = 100              # число стата с «больше» — на сколько процентов итог выше базы: (100 + сумма) × … − 100
 
 
 def is_more(gid):
     """Строка-множитель: свойство игры, чей id кончается на «_+%_final» («staff_mod_all_spell_damage_+%_final» — «На #%
-    больше урона от чар»). Так множитель помечают сами данные игры; текст «more / less» у таких строк сверяет проверка
-    (test_statprops)."""
-    return isinstance(gid, str) and gid.endswith(MORE_TAIL)
+    больше урона от чар») или продолжается условием («abyss_mod_spell_damage_+%_final_while_wielding_melee_weapon» — «#% more
+    Spell Damage while wielding a Melee Weapon»). Так множитель помечают сами данные игры; текст «more / less» у таких строк
+    сверяет проверка (test_statmore)."""
+    return isinstance(gid, str) and bool(RE_MORE.search(gid))
 
 
 def affix_lines(cat):
@@ -894,17 +902,11 @@ def affix_lines(cat):
                 # оберега (local) меняет сам предмет — его числа считает planner/flasks.py
                 continue
             for key in fam.get('lines') or []:
-                # множитель с условием после «_+%_final» («#% more Damage against Heavy Stunned Enemies» монеты Просперо): по
-                # id множитель не узнать (is_more), а сложить его «увеличением» было бы неверно — не берём (как у очернения)
-                if not any(MORE_TAIL in i and not is_more(i) for i in key.split()):
-                    add(key)
+                add(key)
         for page in (((cat.get('craft') or {}).get('pages')) or {}).values():
             for m in (page or {}).get('desecrated') or ():
                 for key in m.get('lines') or ():
-                    # множитель с условием после «_+%_final» («#% more Spell Damage while wielding a Melee Weapon» фокуса):
-                    # по id множитель не узнать (is_more), а сложить его «увеличением» было бы неверно — не берём
-                    if not any(MORE_TAIL in i and not is_more(i) for i in key.split()):
-                        add(key)
+                    add(key)
         cat['_affix_lines'] = cache
     return cache
 
@@ -1727,15 +1729,34 @@ _TWICE = re.compile(r'(.+?) \(\1\)(?=$|[ :;,.])')         # «Crater (Crater)»,
 _NAMED = re.compile(r'(.+?) \(([^()]+)\)(?=$|[ :;,.])')
 
 
+def renamed(cat, title, item=False):
+    """Название вещи игры (item — предмета, иначе камня), записанное именем, которое игра с тех пор сменила, — с нынешним: «Наряд
+    аскета (Ascetic Garb)» — с 1.0.1 «Одеяние аскета (Ascetic Garb)». Прежние имена — запись каталога (namesWas русского слоя:
+    {English: [имена]}, catalog/extra/lang-ru.json): ими названия писала в план программа тех версий игры. Меняется одно имя, слова
+    автора — как записаны. Предмет без пары («Наряд аскета») — так же, если сейчас это слово не называет ни одной базы
+    (named_bases): «Фальшион» — имя другой базы."""
+    was = (((cat or {}).get('lang') or {}).get('ru') or {}).get('namesWas') or {}
+    word, en = title_names(title)
+    called = lambda x: any(old.lower() == word for old in was.get(x) or ())       # noqa: E731
+    if not called(en):
+        en = next((x for x in was if called(x)), None) if item else None
+        if en is None or named_bases(cat, title)[1]:
+            return title
+    now = next((t for t in ((base_title(cat, en), unique_title(cat, en)) if item else (skill_title(cat, en),)) if t != en), None)
+    text = title.strip()
+    return _own_words(now) + text[len(_own_words(text)):] if now else title
+
+
 def title_now(cat, title, item=False):
     """Название камня (item — предмета), каким его пишет программа теперь. Прежняя не знала части русских названий и писала в
     план одно слово: «Crater (Crater)» — из списка камней, «Parry» — у умения, которое приходит от предмета или восхождения само.
     Название узнаётся по английскому: «Кратер (Crater)», «Парирование (Parry)», а чего и русский клиент не перевёл — «Blazing
     Glare»; слова автора после названия остаются. Умение предмета с прежним именем («Реквием (Requiem)») — с именем, какое пишет на
-    предмете игра: «Сочинение реквиема (Requiem)»; база — с именем той, что падает (base_now). Всё остальное, и слово дважды не из
-    игры, — как записано."""
+    предмете игра: «Сочинение реквиема (Requiem)»; база — с именем той, что падает (base_now); вещь, которую игра переименовала, — с
+    нынешним именем (renamed). Всё остальное, и слово дважды не из игры, — как записано."""
     if not isinstance(title, str):
         return title
+    title = renamed(cat, title, item)
     en = title.strip()
     m = _TWICE.match(en)
     if m:
@@ -1900,10 +1921,28 @@ def skill_twins(cat, lang):
             if len(said) == 1 and en in known and (en in sups or lang != 'ru' and en in uniques and not known[en]['level'])}
 
 
+def _grant_says(cat, lang):
+    """Свойства вещи, что дают умение («Grants Skill: Decompose» — суффикс обуви): {строка игры на языке lang: английское имя
+    камня}. Какое умение — говорит английская фраза того же свойства: своими словами клиент зовёт в ней умение, а порой и подпись
+    иначе, чем в строке базы («Gewährt die Fertigkeit: …», «Дарует умение: Спасени от молнии»), а то и вовсе не называет. Раз на
+    каталог и язык."""
+    cache = cat.setdefault('_grant_says', {})
+    if lang not in cache:
+        packs, names = cat.get('lang') or {}, {en.lower(): en for en in fact_index(cat)['gems']}
+        own, cache[lang] = (packs.get(lang) or {}).get('stats') or {}, {}
+        for key, shapes in ((packs.get('en') or {}).get('stats') or {}).items():
+            for head, _colon, skill in (sh.partition(':') for sh in shapes):
+                if head == 'Grants Skill' and skill.strip().lower() in names:
+                    cache[lang].update((' '.join(sh.lower().split()), names[skill.strip().lower()]) for sh in own.get(key) or ())
+    return cache[lang]
+
+
 def grant_lines(cat, item):
     """Строки «Дарует умение» в тексте предмета: [(номер строки plain, {skill — английское имя камня, off — строка в
     форме «в левой руке», level — уровень, что пишет игра, или None, max — предел самой вещи из пометки «(Макс. уровень M)»
-    или None})]. max берёт только grant_level (уровень вещи); level — текущий уровень: его показывает «Игра», а признак
+    или None})]. Умение бывает и свойством вещи («Дарует умение: Разложение» — суффикс обуви): подробная копия держит такую
+    строку среди свойств (mods) — номера у неё нет (None), простая — в plain; узнают её по фразе свойства (_grant_says).
+    max берёт только grant_level (уровень вещи); level — текущий уровень: его показывает «Игра», а признак
     «тот же предмет» и запись надетого не берут ни того ни другого. Подписи строки и названия камней — из данных игры
     языка клиента (names_pack: «Grants Skill», «Grants Skill if in off hand»; у английского клиента — сами они; названия
     камней — слой языка каталога, с именами вторых записей того же умения (gemsOther), и английские): слов языка в коде нет. Строка узнаётся, когда начинается с обычной подписи
@@ -1918,8 +1957,10 @@ def grant_lines(cat, item):
     label = words.get('Grants Skill') if lang != 'en' else 'Grants Skill'
     off = words.get('Grants Skill if in off hand') if lang != 'en' else 'Grants Skill if in off hand'
     most = (words.get('Max Level') if lang != 'en' else 'Max Level') or ''
+    says, form = _grant_says(cat, lang), lambda text: ' '.join(text.lower().split())
     lines = [(i, p.get('text') or '') for i, p in enumerate(item.get('plain') or ()) if isinstance(p, dict)]
-    lines = [(i, text) for i, text in lines if label and text.startswith(label)]
+    lines += [(None, text) for m in item.get('mods') or () if isinstance(m, dict) for text in m.get('lines') or ()]
+    lines = [(i, text) for i, text in lines if form(text) in says or label and text.startswith(label)]
     if not lines:
         return []
     own, known = (cat.get('lang') or {}).get(lang) or {}, fact_index(cat)['gems']
@@ -1934,6 +1975,9 @@ def grant_lines(cat, item):
             names.setdefault(n.lower(), en)
     out = []
     for i, text in lines:
+        if form(text) in says:
+            out.append((i, {'skill': says[form(text)], 'off': False, 'level': None, 'max': None}))
+            continue
         low = ' '.join(text[len(label):].lower().split()).lstrip(' :：')          # испанское имя бывает с неразрывным пробелом
         hit = max((n for n in names if n and n in low), key=len, default=None)
         if hit is None:

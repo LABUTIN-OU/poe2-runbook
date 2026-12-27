@@ -71,6 +71,26 @@ class SupportPairsTest(unittest.TestCase):
         self.assertIn('«Цепь I (Chain I)» в гнезде 1', buildcheck.support_findings(self.cat, self.plan(CHAIN1, CHAIN2))[0]['text'])
         self.assertEqual(self.found([CHAIN1, CHAIN2], GASP), [])
 
+    def test_different_gems_of_one_category(self):
+        """Одна категория игры бывает и у камней с разными именами — таких категорий 80 (SupportGems.Family): «Выжигающее» и
+        «Обжигающее пламя», «Овладение огнём» и «Овладение физическим», «Кровожадность» и «Ярость». Второй такой игра в умение не
+        вставит, а проверка судила по имени и молчала. У «Расширения» категорий две — оно спорит с камнем каждой, а они между
+        собой — нет. Сменить друг друга в одном гнезде можно."""
+        gem = lambda en: '%s (%s)' % (((self.cat['lang']['ru'].get('gems') or {}).get(en) or 'Камень'), en)       # noqa: E731
+        for a, b in (('Scouring Flame', 'Searing Flame I'), ('Fire Mastery', 'Physical Mastery'), ('Bloodthirst', 'Rage II'),
+                     ('Expand', 'Magnified Area I'), ('Expand', 'Unleash')):
+            self.assertEqual(self.found(gem(a), GASP, gem(b)), [('g3a', None)], (a, b))
+            self.assertIn('«%s» в гнезде 1' % gem(a), buildcheck.support_findings(self.cat, self.plan(gem(a), gem(b)))[0]['text'])
+            self.assertEqual(self.found([gem(a), gem(b)], GASP), [], (a, b))
+        self.assertEqual(self.found(gem('Magnified Area I'), gem('Unleash')), [])
+        self.assertEqual(self.found(gem('Searing Flame I'), gem('Fire Mastery')), [])
+
+    def test_a_catalogue_without_categories(self):
+        """Каталог прежней версии игры категорий не знает: тот же камень и его ступени проверка узнаёт по имени, об остальном молчит."""
+        old = dict(self.cat, gems={k: {f: v for f, v in g.items() if f != 'categories'} for k, g in self.cat['gems'].items()})
+        for sockets, want in (((CHAIN1, CHAIN2), ['g2a']), ((GASP, GASP), ['g2a']), (('Камень (Scouring Flame)', 'Камень (Searing Flame I)'), [])):
+            self.assertEqual([f['goal'] for f in buildcheck.support_findings(old, self.plan(*sockets))], want)
+
     def test_the_socket_is_called_as_in_the_editor(self):
         """Гнездо в замечании — тем же словом, каким его зовёт редактор над самим камнем: в корейском гнездо умения и гнездо
         самоцвета в дереве — разные слова."""

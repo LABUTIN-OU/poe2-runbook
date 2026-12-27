@@ -58,17 +58,18 @@ class RuleTest(unittest.TestCase):
                                        'spell_damage_+%_while_es_full'])
         self.assertEqual(lines['all_skill_gem_level_+'], ('all_skill_gem_level_+',))
 
-    def test_multiplier_with_a_condition_after_final_is_not_taken(self):
-        """Строка очернения-множитель с id на «_+%_final» берётся (и она — множитель); с условием после «_+%_final»
-        («#% more Spell Damage while wielding a Melee Weapon») — нет: по id множитель не узнать (is_more)."""
+    def test_multiplier_with_a_condition_after_final_is_a_multiplier(self):
+        """Строка очернения-множитель берётся и множителем считается — и когда id кончается на «_+%_final», и когда за ним условие
+        («#% more Spell Damage while wielding a Melee Weapon»: до 1.0.1.7 статом плана такую было не выбрать)."""
         cat = mini()
         cat['craft']['pages']['Foci'] = {'class': 'Focus', 'desecrated': [
             {'id': 'M', 'side': 'P', 'lines': ['x_spell_damage_+%_final'], 'fmt': ['#%']},
             {'id': 'W', 'side': 'P', 'lines': ['x_spell_damage_+%_final_while_wielding_melee_weapon'], 'fmt': ['#%']}]}
         lines = gamedata.affix_lines(cat)
-        self.assertIn('x_spell_damage_+%_final', lines)
-        self.assertTrue(gamedata.is_more('x_spell_damage_+%_final'))
-        self.assertNotIn('x_spell_damage_+%_final_while_wielding_melee_weapon', lines)
+        for key in ('x_spell_damage_+%_final', 'x_spell_damage_+%_final_while_wielding_melee_weapon'):
+            self.assertIn(key, lines)
+            self.assertTrue(gamedata.is_more(key))
+        self.assertFalse(gamedata.is_more('x_additional_projectiles_final_chance_%'))
 
     def test_own_stat_takes_a_desecrated_line_and_its_sign(self):
         """Свой стат из строки семейства и строки очернения принят; знак числа «+» — по формату обеих строк."""
@@ -98,12 +99,19 @@ class RealTest(unittest.TestCase):
         rows = {r['key']: r for r in buildplan.prop_choices(self.cat, 'ru')}
         self.assertEqual(rows['all_skill_gem_level_+']['text'], '# к уровню всех камней умений')
 
-    def test_melee_weapon_multiplier_of_a_focus_is_not_taken(self):
-        """Фокус, Уламан: «#% more Spell Damage while wielding a Melee Weapon» — множитель, а id его так не называет."""
+    def test_melee_weapon_multiplier_of_a_focus_is_a_property(self):
+        """Фокус, Уламан: «На #% больше урона от чар с оружием ближнего боя в руках» — стат плана: он есть в списке «Редактора», множитель, и
+        число скопированного фокуса — его."""
         key = 'abyss_mod_spell_damage_+%_final_while_wielding_melee_weapon'
         self.assertIn('more', gamedata.line_text(self.cat, key, 'en').split())
-        self.assertFalse(gamedata.is_more(key))
-        self.assertNotIn(key, gamedata.affix_lines(self.cat))
+        self.assertEqual([(r['text'], r['more']) for r in buildplan.prop_choices(self.cat, 'ru') if r['key'] == key],
+                         [('На #% больше урона от чар с оружием ближнего боя в руках', True)])
+        cat, problems = gamedata.with_stats(self.cat, [{'id': 'own_melee_spells', 'name': 'Чары', 'lines': [key]}])
+        self.assertEqual((problems, cat['stats']['stats']['own_melee_spells']['more']), ([], [key]))
+        focus = itemstats.passport(cat, itemcopy.identify(cat, itemcopy.parse('\n'.join([
+            'Класс предмета: Фокусы', 'Редкость: Редкий', 'Проба', cat['lang']['ru']['bases']['Twig Focus'], '--------', 'Уровень предмета: 80', '--------',
+            '{ Префикс "Уламана" (Уровень: 65) — Урон, Чародейский }', 'На 21(17-25)% больше урона от чар с оружием ближнего боя в руках']) + '\n')))
+        self.assertEqual(focus['stats'].get('own_melee_spells'), 21)
 
     def test_former_lines_keep_ids_groups_and_signs(self):
         """Номера свойств, группы строк одного текста и знак числа прежних строк — как без строк очернения."""
@@ -164,16 +172,15 @@ class CastersTest(unittest.TestCase):
         self.assertEqual([(slug, r['id']) for slug, p in pages.items() for r in p['desecrated'] if r['id'] in OLD], [])
 
     def test_more_is_not_offered_as_increased(self):
-        """Строки «увеличение» прежних свойств среди строк свойств больше нет — ни стату плана, ни списку; новые: гибрид
-        жезла — множитель той же строки, что у обычного префикса; строка с условием — «more» и в текст, и по id, но без
-        хвоста «_+%_final» программа множителем её не считает — и «увеличением» тоже (её нет среди строк свойств)."""
+        """Строки «увеличение» прежних свойств среди строк свойств больше нет — ни стату плана, ни списку; новые — множители:
+        гибрид жезла — той же строки, что у обычного префикса, строки с условием — свои."""
         lines = gamedata.affix_lines(self.cat)
-        for key in ('spell_damage_+%_with_spells_that_cost_life', 'damage_+%_with_invocated_spells', COST, INVOCATED):
+        for key in ('spell_damage_+%_with_spells_that_cost_life', 'damage_+%_with_invocated_spells'):
             self.assertNotIn(key, lines)
         for key in (COST, INVOCATED, WAND_MORE):
             self.assertIn('more', gamedata.line_text(self.cat, key, 'en').split(), key)
-        self.assertIn(WAND_MORE, lines)
-        self.assertTrue(gamedata.is_more(WAND_MORE))
+            self.assertIn(key, lines)
+            self.assertTrue(gamedata.is_more(key))
 
     def test_copied_item_finds_its_property(self):
         """Копия предмета с новым свойством: программа узнаёт его на странице весов — id игры, очернённое."""

@@ -293,8 +293,8 @@ class ServerTest(Lib):
         super().setUp()
         for pid, title in (('dov', 'HC SSF · DoV'), ('mine', 'Ведьма (Witch)'), ('odd', 'Odd')):
             self.plan(pid, title)
-        # файл билда записан не так, как его пишет программа: править его со страницы нельзя
-        (self.plans / 'odd' / 'build.json').write_text(json.dumps(build('Odd'), indent=3), encoding='utf-8')
+        # на месте списка целей в файле билда — объект: что это, программа не знает, и править его со страницы нельзя
+        (self.plans / 'odd' / 'build.json').write_text(json.dumps(dict(build('Odd'), goals={}), indent=3), encoding='utf-8')
         self.good = dict(planlib.bundle(self.plans, 'dov'), uid='fresh01')
         self.app = self.start()
         httpd = server.ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(self.app, 0))
@@ -374,7 +374,7 @@ class ServerTest(Lib):
 
     def test_the_other_refusals(self):
         nope = tr('плана «%s» нет') % 'nope'
-        odd = lambda key: tr('план не записан: %s') % (tr('раздел «%s» записан непривычно — править его со страницы нельзя') % key)      # noqa: E731
+        odd = tr('план не записан: %s') % (tr('раздел «%s» записан непривычно — править его со страницы нельзя') % 'goals')
         broken = tr('план с такими правками не собирается: %s')
         self.check(tr('копия не сделана: %s') % nope, '/api/plans', {'copy': 'nope'})
         self.check(tr('файл плана не записан: %s') % nope, '/api/plans', {'save': 'nope'})
@@ -382,8 +382,7 @@ class ServerTest(Lib):
         self.check(broken % tr('у маршрута нет шагов'), '/api/check', {'route': {'steps': 7}}, plan='mine')
         with self.app.cond, self.app.editing('odd'):
             stamp = self.app.plan_stamp()
-        # класс героя пишется и в такой файл (buildplan.splice_value), а слоты прежнего вида, которые уходят той же записью, — нет
-        self.check(odd('slots'), '/api/build', {'hero': {'class': 'Witch'}, 'stamp': stamp}, plan='odd')
+        self.check(odd, '/api/build', {'goals': [], 'stamp': stamp}, plan='odd')
         # план убрали, пока его убирали
         with mock.patch.object(planlib, 'remove', mock.Mock(side_effect=ValueError(tr('плана «%s» нет') % 'odd'))):
             self.check(tr('план не убран: %s') % (tr('плана «%s» нет') % 'odd'), '/api/plans', {'remove': 'odd'})
@@ -406,7 +405,8 @@ class ServerTest(Lib):
             self.check(tr('план с такими правками не собирается: %s') % BROKEN, '/api/check', {'title': 'N'}, plan='mine')
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.ask('/api/check', {'title': 'N'}, 'en', plan='mine')
-        self.assertRegex(out.getvalue(), r"with the edits: not put together: TypeError: 'NoneType' object is not subscriptable \(server\.py:\d+ check_page < ")
+        self.assertRegex(out.getvalue(), r"with the edits: not put together: TypeError: 'NoneType' object is not subscriptable \(server\.py:\d+ _findings < "
+                                         r"server\.py:\d+ check_page < ")
 
     def told(self, want):
         """Что «Игра» говорит о файлах плана — на каждом языке."""

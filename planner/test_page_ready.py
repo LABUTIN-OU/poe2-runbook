@@ -1049,10 +1049,12 @@ class NamesTest(Pages):
 
 class TakenOffTest(Pages):
     """«Надеть» снимает не одну прежнюю вещь места: с поясом, у которого ячеек меньше, уходит оберег, с амулетом — его
-    зачарование, а предмет, переложенный в другую руку, снимает то, что было в ней. Кнопка есть при любом ответе, и всё, что
-    она снимет, названо рядом с ней — и в окне, и в карточке места."""
+    зачарование, с жезлом, что даёт умение, — камни поддержки этого умения, а предмет, переложенный в другую руку, снимает
+    то, что было в ней. Кнопка есть при любом ответе, и всё, что она снимет, названо рядом с ней — и в окне, и в карточке
+    места."""
     BOXES = """Array.from(document.querySelectorAll('[data-wear]')).filter(b => b.getClientRects().length)
       .map(b => [b.dataset.wear, b.closest('#cmp') ? 'окно' : 'карточка', (b.closest('#cmp, .dopen') || b).innerText])"""
+    SOCKETS = ('уйдёт: 2 камня поддержки · Снаряд хаоса (Chaos Bolt)',)
 
     @classmethod
     def plan(cls):
@@ -1073,6 +1075,7 @@ class TakenOffTest(Pages):
         self.belt, self.less, self.amulet, self.charm, self.other, self.sceptre = (lp.THINGS[x](self.words).replace('Zzyzx', 'Прежнее') for x in (
             'crafted', 'belt-less', 'amulet', 'charm', 'charm-other', 'magic'))
         self.plain = self.words.item('Pearlescent Amulet', 'rare', 'FireResistance').replace('Zzyzx', 'Прежнее')
+        self.wand = self.words.item('Withered Wand', 'rare', 'IncreasedMana').replace('Zzyzx', 'Прежнее')
         self.assertFalse(self.look(hp, 'play', '/', 'play')[1])
 
     def wait(self, where, name):
@@ -1093,6 +1096,11 @@ class TakenOffTest(Pages):
                                  for k, text in worn.items()}
             self.app._bump()
 
+    def fit(self):
+        """В умении надетого жезла — два камня поддержки: SOCKETS."""
+        for x in ('Последний вздох (Last Gasp)', 'Пронзание I (Pierce I)'):
+            self.assertTrue(self.app.socket({'skill': 'Chaos Bolt', 'support': x, 'on': True}))
+
     def taken(self, row):
         """{место: слова} — чего на герое не станет, когда «Надеть» нажмут: название вещи и узла её зачарования. Герой прежний."""
         app, cat = self.app, self.app.catalog
@@ -1107,9 +1115,9 @@ class TakenOffTest(Pages):
             return {k: [str(gamedata.item_title(cat, x['item']))] + [a['name'] for a in anoint.describe(cat, app.tree_geo('tree'), x['item'], 'ru')]
                     for k, x in run['worn'].items() if not any(itemcopy.same_item(x['item'], y) for y in left)}
 
-    def check(self, text, name, tile, *needs):
+    def check(self, text, name, tile, *needs, says=()):
         """Скопирована вещь name: у каждой её кнопки «Надеть» — в окне, потом в карточке места tile — названо всё, что она
-        снимет, а среди снятого — места needs."""
+        снимет, а среди снятого — места needs; says — что ещё рядом с ней сказано."""
         with self.app.cond:
             self.app.copy_pick = None
             self.assertTrue(self.app.take_copy(text))
@@ -1118,34 +1126,42 @@ class TakenOffTest(Pages):
             for row, _, words in self.wait(where, name):
                 gone = self.taken(row)
                 self.assertLessEqual(set(needs), set(gone))
-                for x in sum(gone.values(), []):
+                for x in sum(gone.values(), list(says)):
                     self.assertIn(x, words, where)
             # карточка раскрылась — окно ей уступает, закрылась — вернулось: открыто всегда одно
             self.tab.js("document.querySelector('[data-open=\"%s\"]').click()" % tile)
 
     def test_every_answer(self):
-        """Какое слово окно ни скажет, пояс называет и прежний пояс, и оберег лишней ячейки, амулет — прежний и его узел."""
+        """Какое слово окно ни скажет, пояс называет и прежний пояс, и оберег лишней ячейки, амулет — прежний и его узел, жезл —
+        прежний и камни поддержки в умении, которое тот дал."""
         count = server.App._answer_rows
         kinds = [x for x in self.tab.js('CX_FOUND') if x not in ('no', 'insert', 'inserted', 'later')]     # кнопки нет; самоцвет; оберег, монета
-        for worn, text, tile, needs in (({'belt': self.belt, 'charms_1': self.charm, 'charms_2': self.other}, self.less, 'slot:belt:', ('belt/', 'charms/2')),
-                                        ({'amulet': self.amulet}, self.plain, 'slot:amulet:', ('amulet/',))):
+        for worn, text, tile, needs, says in (
+                ({'belt': self.belt, 'charms_1': self.charm, 'charms_2': self.other}, self.less, 'slot:belt:', ('belt/', 'charms/2'), ()),
+                ({'amulet': self.amulet}, self.plain, 'slot:amulet:', ('amulet/',), ()),
+                ({'weapon': self.wand.replace('Прежнее', 'Прежний жезл')}, self.wand, 'slot:weapon:', ('weapon/',), self.SOCKETS)):
             self.dress(**worn)
+            if says:
+                self.fit()
             for kind in kinds:
                 def answer(app, cp, *a, kind=kind, **k):
                     count(app, cp, *a, **k)
                     for row in cp['rows']:
                         row['answer'].update(kind=kind, why='Qz', odds=.2, oddsText='20%', step={'tools': [], 'lines': [], 'out': None}, after=None)
                 with self.subTest(tile, answer=kind), mock.patch.object(server.App, '_answer_rows', answer):
-                    self.check(text.replace('Прежнее', 'Проба ' + kind), 'Проба ' + kind, tile, *needs)
+                    self.check(text.replace('Прежнее', 'Проба ' + kind), 'Проба ' + kind, tile, *needs, says=says)
 
     def test_no_answer(self):
         """Ответа нет — он не посчитан или надетый пояс не запомнен, — а «Надеть» есть: что она снимет, сказано и тогда."""
-        for worn, text, name, tile, needs in (
-                ({'belt': self.belt, 'charms_1': self.charm, 'charms_2': self.other}, self.less, 'Пояс без ответа', 'slot:belt:', ('belt/', 'charms/2')),
-                ({'amulet': self.amulet}, self.plain, 'Амулет без ответа', 'slot:amulet:', ('amulet/',))):
+        for worn, text, name, tile, needs, says in (
+                ({'belt': self.belt, 'charms_1': self.charm, 'charms_2': self.other}, self.less, 'Пояс без ответа', 'slot:belt:', ('belt/', 'charms/2'), ()),
+                ({'amulet': self.amulet}, self.plain, 'Амулет без ответа', 'slot:amulet:', ('amulet/',), ()),
+                ({'weapon': self.wand.replace('Прежнее', 'Прежний жезл')}, self.wand, 'Жезл без ответа', 'slot:weapon:', ('weapon/',), self.SOCKETS)):
             self.dress(**worn)
+            if says:
+                self.fit()
             with self.subTest('не посчитан', tile=tile), mock.patch.object(server.App, '_answer_rows', side_effect=KeyError('qz')):
-                self.check(text.replace('Прежнее', name), name, tile, *needs)
+                self.check(text.replace('Прежнее', name), name, tile, *needs, says=says)
         self.dress(charms_1=self.charm, charms_2=self.other)
         with self.app.cond:
             self.app._put('own-belt', 2)

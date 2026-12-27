@@ -110,8 +110,9 @@ def class_page(cat, base):
     pages = ((cat or {}).get('craft') or {}).get('pages') or {}
     kind = next((t[:-len('_armour')] for t in (base or {}).get('tags') or () if t in gamedata.ARMOUR_KINDS), None)
     kind = kind.replace('_', '') if kind else None
+    cls = (base or {}).get('class')
     for page in pages.values():
-        if page.get('class') == (base or {}).get('class') and (
+        if page.get('class') == cls and (
                 page.get('attr') is None or str(page['attr']).replace('_', '') == kind) and (
                 not page.get('bases') or (base or {}).get('name') in page['bases']):
             return page
@@ -669,23 +670,32 @@ def fit_form(game, page, form):
 # --- форма и предмет из копии ------------------------------------------------------------------------------------
 
 
+_TIERS = {}     # память _tier: (семейство по тождеству, метки базы) -> (семейство, [(ступень, диапазоны её чисел)])
+
+
 def _tier(fam, mod, tags):
     """Ступень семейства, которая стоит на предмете: по диапазонам чисел из копии («28(27-32)»; у уменьшения игра пишет
     диапазон от сильного к слабому: «14(15-10)% уменьшение …»); у свойства с одним числом диапазона в копии нет («+3 к
     уровню…») — по самому числу; иначе по номеру «Уровень: N»."""
-    tiers = gamedata.tiers(fam, tags) if tags else [dict(m, tier=None) for m in fam['mods']]
-    spans = lambda t: sorted((float(v[0]), float(v[1])) for v in t.get('vals') or ()        # noqa: E731
-                             if v[0] is not None and v[1] is not None)
+    key = (id(fam), tuple(tags or ()))
+    got = _TIERS.get(key)
+    if got is None or got[0] is not fam:
+        if len(_TIERS) > 4096:
+            _TIERS.clear()
+        spans = lambda t: sorted((float(v[0]), float(v[1])) for v in t.get('vals') or ()        # noqa: E731
+                                 if v[0] is not None and v[1] is not None)
+        got = _TIERS[key] = (fam, [(t, spans(t)) for t in (
+            gamedata.tiers(fam, tags) if tags else [dict(m, tier=None) for m in fam['mods']])])
     have = sorted((float(min(lo, hi)), float(max(lo, hi))) for line in mod.get('ranges') or () for lo, hi in line)
     if not have:
         # числа без диапазонов: ступень, у которой каждое число одно и оно же стоит на предмете
         have = sorted((float(x), float(x)) for line in mod.get('values') or () for x in line)
     if have:
-        same = [t for t in tiers if spans(t) == have]
+        same = [t for t, nums in got[1] if nums == have]
         if len(same) == 1:
             return same[0]
     n = mod.get('tier')
-    return next((t for t in tiers if n and t.get('tier') == n), None)
+    return next((t for t, _nums in got[1] if n and t.get('tier') == n), None)
 
 
 def base_named(cat, name, rid=None):
@@ -722,8 +732,10 @@ def _said(shape, phrases):
 
 def copied_item(cat, item):
     """Предмет из копии (itemcopy.parse и identify) — в том виде, который читает plan. None — помощнику сказать
-    нечего: предмет не опознан, уникален или его базы нет в данных игры."""
-    if not item or not item.get('base_en') or not item.get('identified', True) or item.get('rarity') not in ('normal', 'magic', 'rare'):
+    нечего: предмет не опознан, уникален, из простой копии (что на нём префикс, а что суффикс, она не говорит:
+    itemcopy.short) или его базы нет в данных игры."""
+    if (not item or not item.get('base_en') or not item.get('identified', True)
+            or item.get('rarity') not in ('normal', 'magic', 'rare') or itemcopy.short(item)):
         return None
     base = basepick.of_item(cat, item)
     page = class_page(cat, base)       # свойство самого предмета ищется по всей странице класса (как _records)
@@ -919,7 +931,7 @@ class Total:
     work/craft/reports/early-sum-2026-12-23): усиление вставок, расплавы, второе зачарование, лишние места и гнёзда,
     кузница рун."""
 
-    def __init__(self, cat, page, bases, ids, k=1):
+    def __init__(self, cat, page, bases, ids, k=1, plain=False):
         law, table = rules(cat), cat.get('implicits') or {}
         vaal, part = law.get('corrupt') or {}, (cat.get('craft') or {}).get('sockets') or {}
         self.k, self.limit, self.family = k, part.get('limit') or {}, part.get('family') or {}
@@ -938,6 +950,8 @@ class Total:
                        frozenset(m.get('fams') or (m['id'],)), bool(tool))
                       for name in PARTS for tool in [OUTCOME_OF.get(name)] for m in page.get(name) or ()
                       if not tool or m.get(tool) for v in [nums(m.get('st'))] if sum(v) > 0]
+        if plain:
+            self.lines = []         # предмет обычный: строк на нём не бывает, остальное — вставки, порча, свойство базы — бывает
         self.hosts, self.inserts, corrupted = {}, {}, {}
         for b in bases:
             own = [(s, lo, hi) for x in b.get('implicits') or () for r in [table.get(x) or {}]
@@ -1000,14 +1014,14 @@ class Total:
         return out
 
 
-def _from_level(cat, game, page, bases, sid, minimum):
+def _from_level(cat, game, page, bases, sid, minimum, plain=False):
     """С какого уровня предметов порог стата бывает на одном предмете (Total); None — так его не набрать. Цель закрывает
     стат вещи целиком (herostats.gear), поэтому в счёт идёт весь предмет. Стат с «больше» (above): сумма и каждое «больше»
-    взяты лучшими порознь — это не меньше того, что бывает."""
+    взяты лучшими порознь — это не меньше того, что бывает. plain — на обычном предмете, без строк."""
     st = game.stats.get(sid) or {}
     more = list(st.get('more') or ()) if st.get('above') else []
-    parts = [Total(cat, page, bases, set(st.get('ids') or ()), st.get('scale', 1))]    # scale: «от 3 до 9 урона» — среднее
-    parts += [Total(cat, page, bases, {x}) for x in more]
+    parts = [Total(cat, page, bases, set(st.get('ids') or ()), st.get('scale', 1), plain)]    # scale: «от 3 до 9 урона» — среднее
+    parts += [Total(cat, page, bases, {x}, plain=plain) for x in more]
 
     def reached(level):
         got = [p.most(level) for p in parts]
@@ -1046,6 +1060,33 @@ def too_early(cat, at, goal, drop):
         if start is not None and (early is None or start < early['early']):
             early = {'early': start, 'stat': entry['stat'], 'min': entry['min']}
     return early
+
+
+def rarity_meets(cat, at, goal, rarity, drop=None):
+    """Выполнит ли цель слота предмет редкости rarity — единственной, какую в этом месте сейчас носят (правило rarity таблицы рук:
+    «Можно использовать только обычный нательный доспех»). Цель-предмет — не уникальный и не другой редкости. Порог стата — когда
+    его несёт сама база (броня) или на обычном предмете уровня до drop (None — любого) его набирают вставки, порча и свойство базы
+    (Total без строк). True — и когда сказать нельзя: порога нет, весов нет, порог — про сумму на предмете."""
+    if not goal.get('part') and not goal.get('stat'):
+        named = goal.get('unique') or not goal.get('any') and gamedata.unique_named(cat, goal.get('title'))
+        return not named and (goal.get('rarity') or rarity).lower() == rarity
+    mn = goal.get('min')
+    if rarity != 'normal' or not (cat or {}).get('craft') or isinstance(mn, bool) or not isinstance(mn, (int, float)):
+        return True
+    game = Game(cat)
+    st = game.stats.get(goal.get('stat')) or {}
+    if not st or st.get('prop') or st.get('base') or st.get('granted') or st.get(weapondmg.KEY):
+        return True
+    periods = _period(cat, at, goal['slot'], (), at.get('goals'))
+    for _cls, _kind, bases, _family in periods:
+        page = page_of(cat, bases[0], bases)
+        entry = fit_form(game, page, [{'stat': goal['stat'], 'role': 'key', 'min': mn}])[0] if page else {}
+        if entry.get('min') is None:
+            return True
+        start = _from_level(cat, game, page, bases, entry['stat'], entry['min'], plain=True)
+        if start is not None and (drop is None or start <= drop):
+            return True
+    return not periods
 
 
 def threshold_text(cat, stat, mn, lang=i18n.SOURCE):

@@ -22,6 +22,7 @@ Within»), одно имя бывает у разных свойств («Шед
              не взвешивается — её ведёт цель по суффиксу.
 
 Здесь — чистые функции над каталогом, планом и памятью надетого; окно, «Надеть» и «Игра» — server.py."""
+import itertools
 import re
 
 import i18n
@@ -88,6 +89,24 @@ def fam_of(item):
         if isinstance(m, dict) and m.get('gen') == 'suffix' and m.get('fam'):
             return m['fam']
     return None
+
+
+def sides(cat, item):
+    """Монета из простой копии (Ctrl+C) — со сторонами свойств, как у подробной. Сторон в такой копии нет, но у монеты всегда
+    один префикс и один суффикс, и который суффикс, видно по строкам: его семейство на монете бывает только суффиксом.
+    Суффикс из двух строк — одно свойство; строка, что бывает и той и другой стороной, — по порядку: суффикс игра пишет
+    последним. Суффикса каталог не узнал — монета как была."""
+    import itemcopy
+    mods = [m for m in item.get('mods') or () if isinstance(m, dict) and m.get('kind') == 'explicit']
+    for n in range(len(mods), 0, -1):
+        for group in reversed(list(itertools.combinations(mods, n))):
+            one = dict(group[0], gen='suffix', **{f: [x for m in group for x in m[f]] for f in itemcopy.LINE_FIELDS})
+            if itemcopy.family_of(cat, item['lang'], one, item.get('tags') or []):
+                rest = [m for m in mods if not any(m is x for x in group)]
+                for m in rest if len(rest) == 1 else ():
+                    m['gen'] = 'prefix'
+                item['mods'] = [m for m in item['mods'] if not any(m is x for x in mods)] + rest + [one]
+                return
 
 
 def fits(goal, item):

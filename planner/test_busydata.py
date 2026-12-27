@@ -42,7 +42,7 @@ import server  # noqa: E402
 import test_desktop  # noqa: E402
 import test_page_ready as pages  # noqa: E402
 import test_waystone  # noqa: E402
-from test_planlib import ROUTE, Lib, build, ln, text  # noqa: E402
+from test_planlib import ROUTE, Lib, area, build, ln, text  # noqa: E402
 from test_refusals import held  # noqa: E402
 
 DATA = server.ROOT / 'catalog' / 'data'
@@ -574,6 +574,7 @@ class CatalogTest(Program):
             self.assertIn('landmarks.json', str(app.plan_error))
             self.assertEqual(self.said_about(app), [])          # это уже сказано о плане
         self.passes(app)
+        self.passes(whole)          # список отпущенных файлов у программ одного процесса общий: и этой надо его прочесть
         self.assertEqual(self.answers(app), self.answers(whole))
 
     def test_the_plan_is_not_rewritten_without_the_catalog(self):
@@ -594,6 +595,49 @@ class CatalogTest(Program):
                 with contextlib.redirect_stdout(self.said):
                     self.assertTrue(app.save_page('', {'stamp': app.plan_stamp(), 'title': 'Второй'})[0])
                 path.write_bytes(was)
+
+    def test_the_plan_is_not_judged_without_data(self):
+        """Файл, по которому судят план, занят с самого запуска: судить нечем, и о плане страницы молчат, а «Проверка билда» говорит, чего не хватает.
+        До 26.12.2026 «Игра» и «Редактор» показывали в эти секунды ложные замечания. Отпустили — замечания те же, что у программы, которая занятых не
+        встречала; занятый позже файл их не отменяет."""
+        (self.plans / 'dov' / 'build.json').write_text(text({
+            'version': 3, 'title': 'Первый', 'routeId': 'campaign', 'hero': {'class': 'Sorceress'},
+            'stages': [{'id': 'start', 'name': 'Старт', 'attrs': ['int'], 'stats': {'order': ['life'], 'sum': ['res_fire'], 'tie': []}}],
+            'goals': [{'id': 'spark', 'kind': 'skill', 'group': 'Навыки', 'title': 'Искра (Spark)', 'gemFrom': 3, 'need': 'clearfell'},
+                      {'id': 'lost', 'kind': 'resource', 'group': 'Ресурсы', 'title': '7000 золота', 'need': 'nowhere'}]}), encoding='utf-8')
+        tree, init = self.root / 'tree.json', server.App.__init__
+        shutil.copyfile(server.HERE / 'static' / 'tree.json', tree)
+
+        def own_tree(app, *args, **more):
+            init(app, *args, **more)
+            app.tree_path = tree
+
+        def said(app, *drafts):
+            with app.cond, contextlib.redirect_stdout(self.said):
+                page = app.build_view('ru')
+                checks = [[str(f['text']) for f in x.get('findings') or ()] for x in (page, *map(app.check_page, drafts))]
+                return json.loads(app.view_json('ru'))['planProblems'], [str(x) for x in page.get('problems') or ()], checks
+        lost = 'Цель «lost»: нет шага «nowhere»'
+        with mock.patch.object(server.App, '__init__', own_tree):
+            whole = said(self.run_program())
+            self.assertEqual((whole[:2], lost in whole[2][0]), (([lost], [lost]), True))
+            for path, drafts in ((self.data / 'stats.json', ({}, {'title': 'Другой'})), (tree, ()), (self.data / 'bases.json', ())):
+                with self.subTest(path.name):
+                    with held(path):
+                        app = self.run_program()
+                        # без каталога редактор не открывается вовсе — и проверять билд негде
+                        silent = [], [], [[SAID % path.name] if app.base_catalog else []] * (1 + len(drafts))
+                        self.assertEqual(said(app, *drafts), silent)
+                        self.passes(app, count=2)
+                    self.clock.go(0.5)
+                    datafile.again()            # отпустили и прочли, а пересчитать ещё не успели
+                    self.assertEqual(datafile.busy(), [])
+                    self.assertEqual(said(app, *drafts), silent)
+                    self.passes(app)
+                    self.assertEqual(said(app), whole)
+            with held(tree, *self.data.iterdir()):
+                self.passes(app, count=2)
+                self.assertEqual(said(app), whole)
 
     def test_zones_and_trees(self):
         """Что читается с базой знаний и деревьями: зоны одного названия, зоны без возврата, дерево героя и атласа, что дают узлы."""
@@ -655,6 +699,114 @@ class CatalogTest(Program):
         self.passes(app)
         self.assertEqual(app.filter_names()['abc']['name'], 'Мой')
         self.assertEqual(app._data_turn, 0)                 # это файл игрока: данные игры заново не считаются
+
+
+@WINDOWS
+class PlanTest(Program):
+    """Файлы плана заняты, когда программа запускается: лог она читает без плана. Отпустили — план на месте, а реплики, которых он ждёт, засчитаны, где бы
+    в логе они ни стояли. До 26.12.2026 их засчитывал только следующий запуск."""
+
+    def setUp(self):
+        super().setUp()
+        self.config = self.root / 'poe2_production_Config.ini'
+        self.config.write_text('[LANGUAGE]\nlanguage=ru\n', encoding='utf-8')
+        self.waits('dov')
+        self.said_line = self.run_program().speech_lines('ru')[LINE]
+
+    def waits(self, pid):
+        """План pid ждёт реплику LINE: она закрывает босса."""
+        (self.plans / pid / 'route.json').write_text(text(dict(ROUTE, goals=[
+            {'id': 'said', 'kind': 'boss', 'title': 'Сказавший', 'need': 'clearfell', 'heard': LINE}])), encoding='utf-8')
+
+    def launch(self):
+        """Программа, запущенная настоящим порядком (server.prepare)."""
+        args = {'port': 0, 'log': self.log, 'plans': self.plans, 'runs': self.root / 'runs', 'archive': self.root / 'archive', 'config': self.config,
+                'filters': self.root / 'none', 'settings': self.root / 'settings.json', 'catalog': self.data.parent}
+        self.said = io.StringIO()
+        with contextlib.redirect_stdout(self.said):
+            app, httpd, _url, _args = server.prepare([x for k, v in args.items() for x in ('--' + k, str(v))] + ['--offline', '--no-clip'])
+        httpd.server_close()
+        return app
+
+    def state(self, app):
+        """Ответ «Игры», забеги с их событиями и что о текущем герое записано на диск."""
+        with app.cond, contextlib.redirect_stdout(self.said):
+            view = json.loads(app.view_json('ru'))
+        return view, {rid: run.events for rid, run in app.runs.items()}, json.loads(app._run_path(app.run).read_text(encoding='utf-8'))
+
+    def heard(self, app):
+        return [[e['type'] for e in run.events].count('say') for run in app.runs.values()]
+
+    def alike(self, *files, late=()):
+        """Файлы files заняты при запуске, late — строки лога, которые легли в него, пока их держат: отпустили — всё как у программы, которая
+        занятых не встречала."""
+        saved = {p: p.read_bytes() for p in (self.root / 'runs').rglob('*') if p.is_file()} if (self.root / 'runs').is_dir() else {}
+        with held(*files):
+            app = self.launch()
+            app.replay = mock.Mock(wraps=app.replay)
+            self.passes(app, 3, count=2)
+            was = self.heard(app)
+            self.more_log(*late)
+            self.passes(app)
+        self.passes(app, count=4)
+        got = self.state(app)
+        for p in list((self.root / 'runs').rglob('*')):     # второй запуск — на тех же файлах, что были у первого
+            if p.is_file() and p not in saved:
+                p.unlink()
+        for p, body in saved.items():
+            p.write_bytes(body)
+        whole = self.launch()
+        self.passes(whole)
+        self.assertEqual((got, app.replay.call_count), (self.state(whole), 1))      # и лог перечитан один раз: когда файл отпустили
+        return was, self.heard(app)
+
+    def test_any_file_of_the_plan(self):
+        self.more_log(ln('20:11:00', self.said_line))
+        for name in ('plan.json', 'route.json', 'build.json'):
+            with self.subTest(name):
+                self.assertEqual(self.alike(self.plans / 'dov' / name), ([0], [1]))
+
+    def test_a_line_while_it_waits(self):
+        """Реплика прозвучала, когда программа уже работала, а файл плана ещё занят."""
+        self.assertEqual(self.alike(self.plans / 'dov' / 'route.json', late=[ln('20:11:00', self.said_line)]), ([0], [1]))
+
+    def test_the_plan_of_another_hero(self):
+        """Героев в логе двое, и план у каждого свой: занят план того, кем играли раньше, — реплика находится в его забеге."""
+        app = self.launch()
+        self.plan('a', 'Без реплик', goal='spark')          # первый в библиотеке: с ним программа начинает читать лог
+        with app.cond, contextlib.redirect_stdout(self.said):
+            self.assertTrue(app.bind_plan('dov')[0])
+        self.more_log(ln('20:11:00', self.said_line), area('20:20:00', 1, 'G1_1', 'Берег реки'), area('20:21:00', 2, 'G1_2', 'Клирфелл'))
+        self.passes(app)
+        with app.cond, contextlib.redirect_stdout(self.said):
+            self.assertTrue(app.bind_plan('a')[0])
+        self.assertEqual(self.alike(self.plans / 'dov' / 'route.json'), ([0, 0], [1, 0]))
+
+    def test_whose_plan_is_busy(self):
+        """Занят runs/plans.json, а копии рядом с ним нет: по какому плану идёт герой, программа узнаёт, только когда файл отпустили."""
+        self.plan('a', 'Без реплик', goal='spark')          # первый в библиотеке: по нему идёт герой, о котором слова нет
+        app = self.launch()
+        with app.cond, contextlib.redirect_stdout(self.said):
+            self.assertTrue(app.bind_plan('dov')[0])
+        self.more_log(ln('20:11:00', self.said_line))
+        path = app._run_plans_path()
+        for copy_ in path.parent.glob(path.name + '.*'):
+            copy_.unlink()
+        self.assertEqual(self.alike(path), ([0], [1]))
+
+    def test_a_plan_read_before(self):
+        """План уже прочитан, а его файл заняли позже: лог из-за этого не перечитывается."""
+        app = self.launch()
+        self.passes(app)
+        with mock.patch.object(app, 'replay', wraps=app.replay) as again:
+            path = self.plans / 'dov' / 'build.json'
+            path.write_text(path.read_text(encoding='utf-8').replace('Первый', 'Второй'), encoding='utf-8')
+            with held(path):
+                self.passes(app, count=2)
+                self.more_log(ln('20:11:00', self.said_line))
+                self.passes(app, count=2)
+            self.passes(app, count=2)
+        self.assertEqual((again.call_count, app.plan['title'], self.heard(app)), (0, 'Второй', [1]))
 
 
 class LangTest(Program):

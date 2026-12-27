@@ -168,7 +168,9 @@ def of_base(cat, base, stats=None, quality=0, keys=None, when=None):
             amount = own.get(kind, 0) * (1 + (inc + q * (qr.get('inc') or 0)) / 100.0)
         recover = _round(amount, ROUND['recover'])
         out['recover'] = recover
-        if get(INSTANT_ALL):
+        if get(INSTANT_ALL) or get(INSTANT_PART) >= 100:
+            # «Мгновенное восстановление» — строка и свойства «всё сразу», и доли в 100%: в простой копии, где у строки нет
+            # заголовка, их не различить, а флакон один и тот же
             out['instant'], out['secs'] = recover, 0
         else:
             part = get(INSTANT_PART)

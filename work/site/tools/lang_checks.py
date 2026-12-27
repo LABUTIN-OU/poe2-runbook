@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """The site in ALL the program's languages — checks of what the languages share: addresses, the list in the header,
 the choice by the browser's language, hreflang, number and date formats, the pictures of the program in each language,
-the header on a phone, every «what — why» row of «Что программа читает» in one line at 1280, and that every page of
-every language is in its own words. They run on a trial build
+the header on a phone, the longest names of bosses on a narrow screen, every «what — why» row of «Что программа читает»
+in one line at 1280, and that every page of every language is in its own words. They run on a trial build
 (build_site.py --trial): a language that has no texts yet shows the English ones there — such a language is named,
 and the check of its words fails until the texts are written.
 
@@ -195,6 +195,23 @@ try:
                           and m['menu'][0] >= 0 and m['menu'][1] <= m['cw'] and m['menu'][2] <= m['h'], m)
                     en.js("document.querySelector('.bar summary').click()")
                 en.size(1280, 800, scale=1, dark=True)
+        # «Боссы»: три страницы, где в имени (или в невидимом имени другой версии — оно держит высоту шапки) самое длинное слово.
+        # 320 — самый узкий телефон, 641 — самое узкое окно, где имя стоит рядом с кадром
+        own = [p for p in section if p.startswith(x['dir'] + 'bosses/')]
+        name = {p: re.findall(r'class="boss-h"(?: data-t="|>)([^"<]+)', (trial / p).read_text(encoding='utf-8')) for p in own}
+        most = sorted((p for p in own if name[p]), key=lambda p: -max(len(w) for n in name[p] for w in re.split(r'[\s-]+', n)))[:3]
+        wide = []
+        for p in most:
+            load(en, '/' + p[:-len('index.html')])
+            for width in (320, 641):
+                en.size(width, 800, scale=1, dark=True)
+                m = en.js("({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,"
+                          "out: [...document.querySelectorAll('.boss-h')].filter(e => e.scrollWidth > e.clientWidth).map(e => e.dataset.t || e.textContent)})")
+                if m['sw'] > m['cw'] or m['out']:
+                    wide.append((p, width, m))
+            en.size(1280, 800, scale=1, dark=True)
+        check('%s: the longest names of bosses (%s) stay inside their line at 320 and 641, no sideways scroll'
+              % (code, ', '.join(p.split('/')[-2] for p in most)), len(most) == 3 and not wide, wide)
     en.call('Page.close')
 
     # ---------- the general address goes to the browser's language --------------------------------------------------------

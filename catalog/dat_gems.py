@@ -22,6 +22,14 @@ skill_gems.json — {путь камня: запись}: строка табли
   ascendancy_nodes            своё поле (у repoe-fork его нет): узлы восхождений, которые дают это умение, — PassiveSkills.Id
                               строк, где GrantedSkill — этот камень и назван Ascendancy; таких узлов нет — нет и поля. По имени
                               самого камня умение восхождения не узнать: SkillGemAscendancy… зовётся 71 из 97 (1.0.1)
+  categories                  своё поле: категории камня поддержки — SupportGemFamily.Id по SupportGems.Family (строка SupportGems с
+                              SkillGem = этот камень). Двух камней одной категории игра в одно умение не вставит, и это не одни
+                              ступени одного камня: «Scouring Flame» и «Searing Flame I» — одна категория (1.0.1: таких 80 из 453).
+                              Категории у камня нет — нет и поля
+  weapon_pairs                своё поле: умение, которое герою даёт само оружие в руках, — при каком: [[класс основной руки, класс
+                              второй], …] (CharacterMeleeSkills: MainHand и OffHand → WieldableClasses → ItemClasses.Id; «Any» —
+                              любой). «Parry» дают щит [«Any», «Buckler»] и пара мечей [«One Hand Sword», «One Hand Sword»], а
+                              один меч — нет. Умения в этой таблице нет — нет и поля
 skills.json — {GrantedEffects.Id: запись}: все строки GrantedEffects (и умения монстров: ярлыки наборов статов умений
 приспешников читает build_damage), ключи по sorted().
   active_skill.id, types      ActiveSkills.Id и ActiveSkillType.Id по ActiveSkills.ActiveSkillTypes
@@ -97,7 +105,8 @@ TABLES = {
     'GemEffects': ('GrantedEffect', 'AdditionalGrantedEffects', 'GemTags'),
     'GemTags': ('Id',),
     'BaseItemTypes': ('Id', 'Name'),
-    'SupportGems': ('SkillGem', 'Icon'),
+    'SupportGems': ('SkillGem', 'Icon', 'Family'),
+    'SupportGemFamily': ('Id',),
     'GrantedEffects': ('Id', 'IsSupport', 'AllowedActiveSkillTypes', 'ExcludedActiveSkillTypes', 'ActiveSkill', 'StatSet',
                        'AdditionalStatSets', 'CostTypes'),
     'CostTypes': ('Id',),
@@ -109,6 +118,9 @@ TABLES = {
     'ActiveSkillType': ('Id',),
     'Stats': ('Id',),
     'PassiveSkills': ('Id', 'Ascendancy', 'GrantedSkill'),
+    'CharacterMeleeSkills': ('MainHand', 'OffHand', 'SkillGems'),
+    'WieldableClasses': ('ItemClass',),
+    'ItemClasses': ('Id',),
 }
 GEM_TYPES = {0: 'active', 1: 'support', 2: 'spirit'}          # SkillGems.GemType -> слово repoe-fork
 COLOURS = {1: 'r', 2: 'g', 3: 'b', 4: 'w'}                    # SkillGems.GemColour -> цвет repoe-fork
@@ -204,11 +216,13 @@ def gems_from_tables(t):
         return [ref(table, k, where) for k in ks]
 
     stat_id = lambda k, where: ref('Stats', k, where)['Id']        # noqa: E731
-    support_icon = {}
+    support_icon, support_kinds = {}, collections.defaultdict(set)
     for r in t['SupportGems']:
         if r['SkillGem'] is not None:
-            ref('SkillGems', r['SkillGem'], 'SupportGems, строка %d, SkillGem' % r['_index'])
+            where = 'SupportGems, строка %d, ' % r['_index']
+            ref('SkillGems', r['SkillGem'], where + 'SkillGem')
             support_icon.setdefault(r['SkillGem'], r['Icon'])
+            support_kinds[r['SkillGem']].update(x['Id'] for x in refs('SupportGemFamily', r['Family'], where + 'Family'))
 
     nodes = collections.defaultdict(list)                     # строка SkillGems -> узлы восхождений, которые дают это умение
     for r in t['PassiveSkills']:
@@ -216,6 +230,15 @@ def gems_from_tables(t):
             ref('SkillGems', r['GrantedSkill'], 'PassiveSkills, строка %d, GrantedSkill' % r['_index'])
             if r['Ascendancy'] is not None:
                 nodes[r['GrantedSkill']].append(r['Id'])
+
+    pairs = collections.defaultdict(list)                     # строка SkillGems -> при каком оружии в руках умение есть само
+    for r in t['CharacterMeleeSkills']:
+        where = 'CharacterMeleeSkills, строка %d, ' % r['_index']
+        two = [ref('ItemClasses', ref('WieldableClasses', r[col], where + col)['ItemClass'], where + col + ', ItemClass')['Id']
+               for col in ('MainHand', 'OffHand')]
+        refs('SkillGems', r['SkillGems'], where + 'SkillGems')
+        for k in r['SkillGems']:
+            pairs[k].append(two)
 
     gems = {}
     for r in t['SkillGems']:
@@ -248,6 +271,10 @@ def gems_from_tables(t):
             'tags': tags, 'grants_skills': granted, 'icon_dds_file': icon or None}
         if r['_index'] in nodes:
             gems[base['Id']]['ascendancy_nodes'] = sorted(nodes[r['_index']])
+        if support_kinds.get(r['_index']):
+            gems[base['Id']]['categories'] = sorted(support_kinds[r['_index']])
+        if r['_index'] in pairs:
+            gems[base['Id']]['weapon_pairs'] = sorted(pairs[r['_index']])
 
     levels = collections.defaultdict(dict)                    # строка GrantedEffects -> {уровень: резерв}
     times = collections.defaultdict(int)                      # строка GrantedEffects -> наибольший множитель удержания

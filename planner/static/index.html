@@ -4371,10 +4371,11 @@ const cxOff = o => (o.anoint ? `<div class="cx-off"><span>${esc(T('уйдёт: �
     ((o.anoint.recipe || []).length ? `<div class="cx-off cx-re"><span>${T('заново:')} ${o.anoint.recipe.map(esc).join(' → ')}</span><span class="cx-d"></span></div>` : '')
   : `<div class="cx-off"><span>${esc(o.text)}</span><span class="cx-d">${o.kind === 'stat' ? esc(numU(signed(o.diff), o.unit || '')) : ''}</span></div>`);
 // «Надеть» снимает не только то, что названо «вместо …»: с поясом, у которого ячеек меньше, уходит оберег лишней ячейки, с
-// амулетом — его зачарование. Какой копия ни станет, они уйдут, поэтому сказано о них при любом ответе: и при «ПОПРОБОВАТЬ»,
-// где остальных строк нет, и под кнопкой переноса (cxInto); прежнему виду («?» — сравнить не с чем) — goesLine
+// амулетом — его зачарование, с предметом, что даёт умение, — камни поддержки этого умения (sup). Какой копия ни станет, они
+// уйдут, поэтому сказано о них при любом ответе: и при «ПОПРОБОВАТЬ», где остальных строк нет, и под кнопкой переноса
+// (cxInto); прежнему виду («?» — сравнить не с чем) — goesLine
 function cxGoes(ra) {
-  const gone = (ra.offs || []).filter(o => o.cell || o.anoint);
+  const gone = (ra.offs || []).filter(o => o.cell || o.sup || o.anoint);
   return gone.length ? `<div class="cx-goes">${gone.map(cxOff).join('')}</div>` : '';
 }
 // шаг (верный: сущность; у белого — Сфера превращения, потом сущность) — строками средства с картинкой и строкой исхода;
@@ -4417,10 +4418,10 @@ function wearLine(row) {
     (w.notes && w.notes.length ? ' ' + w.notes.join('; ') + '.' : '');
   return `<div class="cpw w-${esc(w.state)}" title="${esc(tip)}">${w.lines.map(l => `<span>${esc(l)}</span>`).join('')}</div>`;
 }
-// Оберег, что уйдёт с надетым поясом, — прежним видом: той же строкой под шапкой, что и вещь, уходящая из другой руки (о
-// зачаровании амулета здесь говорит anointLine)
+// Оберег, что уйдёт с надетым поясом, и камни поддержки умения надетого предмета — прежним видом: той же строкой под шапкой,
+// что и вещь, уходящая из другой руки (о зачаровании амулета здесь говорит anointLine)
 function goesLine(row) {
-  const gone = ((row.answer || {}).offs || []).filter(o => o.cell);
+  const gone = ((row.answer || {}).offs || []).filter(o => o.cell || o.sup);
   return gone.length ? `<div class="cpw">${gone.map(o => `<span>${esc(o.text)}</span>`).join('')}</div>` : '';
 }
 // Проверка надевания и «Не хватит» — одной строкой под причиной, слова прежние: слово проверки первым, за ним числа через
@@ -4685,7 +4686,7 @@ function craftPage() {
     return `<section class="cr-card cr-list" id="cr-needs"><h3>${h(T('Нужды'))}</h3>` +
       // слоты, где предмет отмечен надетым, а программа его не видела, — серой строкой, только факт: числа ниже без них
       // (автор снимает кольца из памяти нарочно — так он подбирает два кольца из тайника)
-      (D.blind ? `<div class="cr-blind">${h(D.blind)}</div>` : '') +
+      [D.blind, D.unseen].map(x => (x ? `<div class="cr-blind">${h(x)}</div>` : '')).join('') +
       (rows || `<div class="cr-none">${h(T('Статов с пределом у героя нет'))}</div>`) + '</section>';
   }
 
@@ -4798,12 +4799,16 @@ function craftPage() {
     return row(what(u.icon, short(u.base), r.name), out, u.small ? 'dim' : '');
   }
   const slotRows = () => { const s = D.slots || {}; return (s.change || []).concat(s.keep || []); };
+  const UNSEEN = T('не видно префиксов и суффиксов — скопируйте через Ctrl+Alt+C');
   function upgrades() {
     // «наверняка» сверху, дальше по шансу на экране, при равных — порядок слотов; что не стоит средства (small) — внизу
     const rows = slotRows().filter(r => r.upgrade).sort((a, b) => (!!a.upgrade.small - !!b.upgrade.small) ||
       (b.upgrade.p - a.upgrade.p) || (a.n - b.n));
+    // надетое, записанное простой копией (Ctrl+C): шага по ней не назвать — слоты одной серой строкой и что сделать
+    const hid = slotRows().filter(r => r.unseen).sort((a, b) => a.n - b.n).map(r => r.name).join(', ');
     return `<section class="cr-card cr-list" id="cr-up"><h3>${h(T('Улучшение надетого'))}</h3>` +
-      (rows.length ? rows.map(upRow).join('') : `<div class="cr-none">${h(T('Сейчас улучшать нечего'))}</div>`) + '</section>';
+      (hid ? `<div class="cr-blind">${h(hid + ' · ' + UNSEEN)}</div>` : '') + rows.map(upRow).join('') +
+      (rows.length || hid ? '' : `<div class="cr-none">${h(T('Сейчас улучшать нечего'))}</div>`) + '</section>';
   }
   function search() {
     // строка гнезда самоцвета (upOnly) — только «Улучшение надетого»: искать самоцвет — строка слота «Самоцветы»
@@ -4974,7 +4979,7 @@ function craftPage() {
   // что встаёт в гнёзда предмета, у класса с гнёздами; у предмета без сторон свойств карточка открыта ею.
   const PM_DEAD = {empty: T('на «Верстаке» нет предмета'), unique: T('уникальный — изменить нельзя'),
     unidentified: T('не опознан — свойства скрыты'), corrupted: T('осквернён — изменить нельзя'),
-    nodata: T('нет данных о свойствах этого предмета')};
+    short: UNSEEN, nodata: T('нет данных о свойствах этого предмета')};
   const PM_WHY = {magic: T('только на синий предмет'), rare: T('только на жёлтый предмет'),
     crafted: T('на предмете уже есть ремесленное свойство')};
   const PM_BONE_WHY = {limit: T('на предмете уже есть очернённое свойство'), rare: T('только на жёлтый предмет'), full: T('мест нет')};
@@ -7979,27 +7984,36 @@ const bzSlot = i => '\u0001' + i + '\u0002';
 const bzFill = (text, ...html) => esc(text).replace(/\u0001(\d)\u0002/g, (m, i) => html[+i]);
 const bzWas = (now, before) => (before != null && before !== now
   ? `<s class="bz-old" title="${esc(T('без камня'))}">${bzNum(before)}</s>` : '') + bzNum(now);
+// Фраза счёта — из двух чисел: глагол — по числу n («убьёт 1», «убьёт 21», «убьют 2» — bzSolo), «удар» и «босс» — по числу m, из
+// которого считают («1 из 1 удара», «2 из 9 ударов»). Правило числа — языка страницы (PLURALS)
+const bzSolo = n => (PLURALS[I18N.plural] || PLURALS.one_other)(n) === 0;
+const bzHits = (n, m) => (bzSolo(n) ? plural(m, 'убьёт {0} из {1} удара', 'убьёт {0} из {1} ударов', 'убьёт {0} из {1} ударов')
+  : plural(m, 'убьют {0} из {1} удара', 'убьют {0} из {1} ударов', 'убьют {0} из {1} ударов'));
+const bzHitsMay = (n, m) => (bzSolo(n) ? plural(m, 'может убить {0} из {1} удара', 'может убить {0} из {1} ударов', 'может убить {0} из {1} ударов')
+  : plural(m, 'могут убить {0} из {1} удара', 'могут убить {0} из {1} ударов', 'могут убить {0} из {1} ударов'));
+const bzBosses = (n, m) => (bzSolo(n)
+  ? plural(m, 'с одного удара убьёт {0} из {1} босса', 'с одного удара убьёт {0} из {1} боссов', 'с одного удара убьёт {0} из {1} боссов')
+  : plural(m, 'с одного удара убьют {0} из {1} босса', 'с одного удара убьют {0} из {1} боссов', 'с одного удара убьют {0} из {1} боссов'));
+const bzBossesMay = (n, m) => (bzSolo(n) ? plural(m, 'может убить {0} из {1} босса', 'может убить {0} из {1} боссов', 'может убить {0} из {1} боссов')
+  : plural(m, 'могут убить {0} из {1} босса', 'могут убить {0} из {1} боссов', 'могут убить {0} из {1} боссов'));
 // Счёт видов — разметкой. Ударов: «убьют 2 из 9 ударов · могут убить ещё 4», «могут убить 4 из 9 ударов», «не убьёт ни
 // один из 9 ударов» (top — и «· самый сильный — N%»); боссов (тир — по худшему удару босса): «с одного удара убьют 40 из
 // 85 боссов · могут убить ещё 38». c0 — тот же счёт без камня: другое число — перечёркнутым перед числом с камнем
 function bzKinds(c, m, o) {
   o = o || {};
   const c0 = o.c0 || null, S = bzSlot, one = bzWas(c.one, c0 && c0.one), may = bzWas(c.may, c0 && c0.may), all = bzNum(m);
-  const parts = [];
-  if (c.one) parts.push(o.bosses
-    ? bzFill(c.one === 1 ? T('с одного удара убьёт {0} из {1} боссов', S(0), S(1)) : T('с одного удара убьют {0} из {1} боссов', S(0), S(1)), one, all)
-    : bzFill(c.one === 1 ? T('убьёт {0} из {1} ударов', S(0), S(1)) : T('убьют {0} из {1} ударов', S(0), S(1)), one, all));
+  const put = (text, n) => bzFill(text.replace('{0}', S(0)).replace('{1}', S(1)), n, all), parts = [];
+  if (c.one) parts.push(put((o.bosses ? bzBosses : bzHits)(c.one, m), one));
   // «ещё» у боссов — своим ключом: в японском, корейском и тайском у боссов и ударов разные счётные слова
   if (c.may) parts.push(c.one
-    ? bzFill(o.bosses ? (c.may === 1 ? T('может убить ещё {0}##боссов', S(0)) : T('могут убить ещё {0}##боссов', S(0)))
-      : c.may === 1 ? T('может убить ещё {0}', S(0)) : T('могут убить ещё {0}', S(0)), may)
-    : o.bosses
-      ? bzFill(c.may === 1 ? T('может убить {0} из {1} боссов', S(0), S(1)) : T('могут убить {0} из {1} боссов', S(0), S(1)), may, all)
-      : bzFill(c.may === 1 ? T('может убить {0} из {1} ударов', S(0), S(1)) : T('могут убить {0} из {1} ударов', S(0), S(1)), may, all));
+    ? bzFill(o.bosses ? (bzSolo(c.may) ? T('может убить ещё {0}##боссов', S(0)) : T('могут убить ещё {0}##боссов', S(0)))
+      : bzSolo(c.may) ? T('может убить ещё {0}', S(0)) : T('могут убить ещё {0}', S(0)), may)
+    : put((o.bosses ? bzBossesMay : bzHitsMay)(c.may, m), may));
   if (parts.length) return parts.join(' · ');
-  if (o.bosses) return bzFill(T('с одного удара убьют {0} из {1} боссов', S(0), S(1)), bzWas(0, c0 && c0.one), all);
-  return o.top != null ? esc(T('не убьёт ни один из {0} ударов · самый сильный — {1}%', m, bzPct(o.top)))
-    : esc(T('не убьёт ни один из {0} ударов', m));
+  if (o.bosses) return put(bzBosses(0, m), bzWas(0, c0 && c0.one));
+  return esc((o.top != null ? plural(m, 'не убьёт ни один из {0} удара · самый сильный — {1}%', 'не убьёт ни один из {0} ударов · самый сильный — {1}%',
+    'не убьёт ни один из {0} ударов · самый сильный — {1}%').replace('{1}', bzPct(o.top))
+    : plural(m, 'не убьёт ни один из {0} удара', 'не убьёт ни один из {0} ударов', 'не убьёт ни один из {0} ударов')).replace('{0}', m));
 }
 // Короткий счёт — в строке карты (список поля и найденная карта в карточке): «убьют 3 из 27 · могут ещё 6», «убьёт 1 из 5
 // · может ещё 1», «могут убить 6 из 18», «не убьёт ни один из 9» — без «ударов» и второго «убить» (правка ведущей после
@@ -8007,10 +8021,10 @@ function bzKinds(c, m, o) {
 function bzKindsShort(c, m, c0) {
   const S = bzSlot, one = bzWas(c.one, c0 && c0.one), may = bzWas(c.may, c0 && c0.may), all = bzNum(m);
   if (c.one) {
-    const a = bzFill(c.one === 1 ? T('убьёт {0} из {1}', S(0), S(1)) : T('убьют {0} из {1}', S(0), S(1)), one, all);
-    return c.may ? a + ' · ' + bzFill(c.may === 1 ? T('может ещё {0}', S(0)) : T('могут ещё {0}', S(0)), may) : a;
+    const a = bzFill(bzSolo(c.one) ? T('убьёт {0} из {1}', S(0), S(1)) : T('убьют {0} из {1}', S(0), S(1)), one, all);
+    return c.may ? a + ' · ' + bzFill(bzSolo(c.may) ? T('может ещё {0}', S(0)) : T('могут ещё {0}', S(0)), may) : a;
   }
-  if (c.may) return bzFill(c.may === 1 ? T('может убить {0} из {1}', S(0), S(1)) : T('могут убить {0} из {1}', S(0), S(1)), may, all);
+  if (c.may) return bzFill(bzSolo(c.may) ? T('может убить {0} из {1}', S(0), S(1)) : T('могут убить {0} из {1}', S(0), S(1)), may, all);
   return esc(T('не убьёт ни один из {0}', m));
 }
 // тот же счёт простым текстом, без чисел без камня (список поверх игры)
@@ -8637,11 +8651,13 @@ function bztVs(a, b) {
 }
 // счёт строки тира: «убьют 37 из 85 боссов · могут убить ещё 39»
 function bztKinds(c, m) {
-  const all = bzNum(m), parts = [];
-  if (c.one) parts.push(c.one === 1 ? T('убьёт {0} из {1} боссов', bzNum(c.one), all) : T('убьют {0} из {1} боссов', bzNum(c.one), all));
-  if (c.may) parts.push(c.one ? (c.may === 1 ? T('может убить ещё {0}##боссов', bzNum(c.may)) : T('могут убить ещё {0}##боссов', bzNum(c.may)))
-    : c.may === 1 ? T('может убить {0} из {1} боссов', bzNum(c.may), all) : T('могут убить {0} из {1} боссов', bzNum(c.may), all));
-  return parts.length ? parts.join(' · ') : T('не убьёт ни один из {0} боссов', all);
+  const all = bzNum(m), put = (text, n) => text.replace('{0}', bzNum(n)).replace('{1}', all), parts = [];
+  if (c.one) parts.push(put(bzSolo(c.one) ? plural(m, 'убьёт {0} из {1} босса', 'убьёт {0} из {1} боссов', 'убьёт {0} из {1} боссов')
+    : plural(m, 'убьют {0} из {1} босса', 'убьют {0} из {1} боссов', 'убьют {0} из {1} боссов'), c.one));
+  if (c.may) parts.push(c.one ? (bzSolo(c.may) ? T('может убить ещё {0}##боссов', bzNum(c.may)) : T('могут убить ещё {0}##боссов', bzNum(c.may)))
+    : put(bzBossesMay(c.may, m), c.may));
+  return parts.length ? parts.join(' · ')
+    : plural(m, 'не убьёт ни один из {0} босса', 'не убьёт ни один из {0} боссов', 'не убьёт ни один из {0} боссов').replace('{0}', all);
 }
 function bzTiers(id) {
   const all = V.bz && V.bz.tiers, t = all && all[id], sig = V.bz && V.bz.timeSig;
@@ -8695,7 +8711,9 @@ function bzCmp(row) {
   const d = x.after.one - x.before.one || x.after.may - x.before.may, up = d < 0;
   const may = x.after.may !== x.before.may ? ' · ' + T('могут убить ещё {0} → {1}', x.before.may, x.after.may) : '';
   return `<div class="prow"><div class="pline ${up ? 'c-up' : 'c-dn'}"><b class="rk rk-none"></b><span class="ppos"></span>` +
-    `<span class="pname pwide">${T('Боссы карт T{0}', x.tier)}<span class="sth">${T('с одного удара убьют {0} → {1} из {2} боссов', x.before.one, x.after.one, x.total)}${may}</span></span>` +
+    `<span class="pname pwide">${T('Боссы карт T{0}', x.tier)}<span class="sth">${plural(x.total, 'с одного удара убьют {0} → {1} из {2} босса',
+      'с одного удара убьют {0} → {1} из {2} боссов', 'с одного удара убьют {0} → {1} из {2} боссов').replace('{0}', x.before.one).replace('{1}', x.after.one)
+      .replace('{2}', x.total)}${may}</span></span>` +
     `<span class="pgap"><b class="${up ? 'd-up' : 'd-dn'}">${up ? '▲ −' : '▼ +'}${Math.abs(d)}</b></span></div></div>`;
 }
 // список поверх игры: у строки босса — только уровень и счёт цветом уровня («смертельно · убьют 2 из 9 ударов · могут

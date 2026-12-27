@@ -121,25 +121,45 @@ def uniques(cat, raw):
     return [r for r in rows if r[2]]
 
 
-def surely(cat, raw, rules):
-    """Когда уникальный предмет с исключением из rules (записи таблицы рук) на герое по плану точно есть: [(место, номер первого
-    шага, последнего, цель-предмет, исключение)] — со своего срока, если дальше в этом периоде все предметы такие же; без срока — с
-    начала периода, в котором других предметов нет. В остальном план не говорит, надет ли он."""
-    if not rules or not isinstance(raw, dict):
+def surely(cat, raw, rules, of=None):
+    """Когда уникальный предмет с исключением из rules (записи таблицы рук) на герое по плану точно есть (lasting): [(место, номер
+    первого шага, последнего, цель-предмет, исключение)]. of — какие из rules (id) несёт предмет цели, когда правила не из таблицы рук
+    (attrneed.unique_gives); нет — rules_of."""
+    by = {e['id']: e for e in rules or ()}
+    return [(pid, lo, hi, gs[0], by[eid]) for pid, lo, hi, gs, eid in lasting(raw, by, of or (lambda g: rules_of(cat, g, always=True)))]
+
+
+def lasting(raw, marks, has):
+    """Когда предмет с признаком на герое по плану точно есть: [(место, номер первого шага, последнего, цели-предметы, признак)] — со
+    своего срока, если дальше в этом периоде все предметы такие же; без срока — с начала периода, в котором других предметов нет. В
+    остальном план не говорит, надет ли он. has(цель) — какие из признаков marks у её предмета."""
+    if not marks or not isinstance(raw, dict):
         return []
     idx, out = slotwear.step_index(raw.get('steps')), []
+    rows = [(pid, lo, hi, gs, {id(g): set(has(g)) for g in gs}) for pid, lo, hi, gs in _items(raw)]
+    if not any(any(own.values()) for *_row, own in rows):
+        return []
     place = {id(g): k for k, g in enumerate(ladders.order(list(raw.get('goals') or ()), raw.get('steps')))}
-    for pid, lo, hi, gs in _items(raw):
+    for pid, lo, hi, gs, own in rows:
         gs = sorted(gs, key=lambda g: place[id(g)])         # порядок замен: следующий предмет периода сменяет прежний
-        own = [rules_of(cat, g, always=True) for g in gs]
-        for e in rules:
-            n = next((k for k, ids in enumerate(reversed(own)) if e['id'] not in ids), len(own))      # сколько последних — такие
+        for mark in marks:
+            n = next((k for k, g in enumerate(reversed(gs)) if mark not in own[id(g)]), len(gs))      # сколько последних — такие
             if not n:
                 continue
-            at = idx.get(gs[-n].get('need'), lo if n == len(own) else None)
+            at = idx.get(gs[-n].get('need'), lo if n == len(gs) else None)
             if at is not None and max(at, lo) <= hi:
-                out.append((pid, max(at, lo), hi, gs[-n], e))
+                out.append((pid, max(at, lo), hi, gs[-n:], mark))
     return out
+
+
+def boosting(cat, raw):
+    """Уникальные предметы плана, которые усиливают бонусы других мест (каталог: uniques[…].boosts — «Вдовья доля (Widowhail)»: бонусы
+    надетого колчана): [(место, номер первого шага, последнего, свойство игры, число)], пока предмет на герое по плану точно есть
+    (lasting). Число — наименьшее: какое выпадет, план не знает."""
+    def has(g):
+        got = gamedata.unique_named(cat, g.get('title')) if not g.get('any') else None
+        return {gid: lo for gid, lo, _hi in got[1].get('boosts') or ()} if got else {}
+    return [(pid, lo, hi, gid, min(has(g)[gid] for g in gs)) for pid, lo, hi, gs, gid in lasting(raw, hands_rules.bonus_rules(cat), has)]
 
 
 def closings(cat, raw):
@@ -149,6 +169,7 @@ def closings(cat, raw):
     свойство игры}]. Закрыто только тогда, когда такой предмет на герое по плану точно есть (surely); иначе место открыто."""
     return [{'slot': p, 'by': pid, 'lo': lo, 'hi': hi, 'goal': g, 'stat': e['stats'][0]}
             for pid, lo, hi, g, e in surely(cat, raw, hands_rules.saying(cat, 'closes'))
+            if e['closes'] not in {x['opens'] for x in hands_rules.saying(cat, 'opens', rules_of(cat, g))}     # даёт своё за вещь там
             for p in IDS if ONE.get(p) == e['closes'] and p != pid]
 
 

@@ -7,8 +7,11 @@ Rain)»), «Невозможно использовать другие коль�
 Каландры (Echo of Kalandra)»). До 26.12.2026 окно их не спрашивало: на вещь для закрытого места отвечало «НАДЕТЬ · слот пуст», а при
 копии самого уникального предмета молчало о том, что уйдёт. «Игра» при этом звала искать вещь в закрытое место. Правила — из
 таблицы рук каталога (hands.json: closes, only), имён предметов программа не знает.
+То же говорят узлы: «Не может использовать обереги» («Оазис (Oasis)») и «Можно использовать только обычный нательный доспех»
+(«Шедевр кузнеца (Smith's Masterwork)») — о них NodeTest и NodePlanTest (до 1.0.1.7 их не спрашивал никто).
 Запуск: python -X utf8 -m unittest planner.test_closedplaces"""
 import json
+import re
 import sys
 import tempfile
 import time
@@ -17,12 +20,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import buildcheck  # noqa: E402
 import gamedata  # noqa: E402
 import hands  # noqa: E402
 import herodamage  # noqa: E402
 import i18n  # noqa: E402
 import server  # noqa: E402
 import slotwear  # noqa: E402
+import test_flaskplaces  # noqa: E402
+import test_weaponneeds as needs  # noqa: E402
 
 CAT = gamedata.load(HERE.parent / 'catalog' / 'data')
 HAVE = bool(CAT and CAT.get('hands') and CAT.get('uniques'))
@@ -30,15 +36,17 @@ RU = CAT['lang']['ru']['bases'] if HAVE else {}
 BLOOD = 'passive_keystone_giants_blood'         # узел «Кровь гиганта (Giant's Blood)»
 LOG = ('2026/11/11 20:06:00 1 a [DEBUG Client 1] Generating level 1 area "G1_1" with seed 1\n'
        '2026/11/11 20:07:00 1 a [INFO Client 1] [SCENE] Set Source [Берег реки]\n')
-TAKEN = '2026/11/11 20:08:00 1 a [INFO Client 1] Successfully allocated passive skill id: %s, name: Кровь гиганта\n' % BLOOD
+TOOK = '2026/11/11 20:08:00 1 a [INFO Client 1] Successfully allocated passive skill id: %s, name: %s\n'
+TAKEN = TOOK % (BLOOD, 'Кровь гиганта')
+OASIS, SMITH = 'passive_keystone_oasis', 'AscendancyWarrior3Notable6_0'
 NO_BODY, NO_RINGS, MAIN_ONLY = 'Невозможно использовать нагрудную броню', 'Невозможно использовать другие кольца', 'Можно держать только в правой руке'
 
 
-def copy(cls, name, base, *lines, rare=True):
-    """Копия предмета из клиента: класс, имя, база (по-английски, как в каталоге), строки свойств."""
+def copy(cls, name, base, *lines, rare=True, rarity=None):
+    """Копия предмета из клиента: класс, имя (у обычного и волшебного его нет), база (по-английски, как в каталоге), строки свойств."""
     head = '{ Префикс "Здоровый" (Ранг: 1) }' if rare else '{ Уникальный модификатор }'
-    return 'Класс предмета: %s\nРедкость: %s\n%s\n%s\n--------\nУровень предмета: 80\n--------\n%s' % (
-        cls, 'Редкий' if rare else 'Уникальный', name, RU.get(base, base), ''.join('%s\n%s\n' % (head, ln) for ln in lines))
+    return 'Класс предмета: %s\nРедкость: %s\n%s%s\n--------\nУровень предмета: 80\n--------\n%s' % (
+        cls, rarity or ('Редкий' if rare else 'Уникальный'), name and name + '\n', RU.get(base, base), ''.join('%s\n%s\n' % (head, ln) for ln in lines))
 
 
 LIFE = '+%d к максимуму здоровья'
@@ -53,6 +61,11 @@ FOCUS = copy('Фокусы', 'Око бури', 'Twig Focus', LIFE % 30)
 KNIVES = [copy('Кинжалы', name, base, LIFE % n) for name, base, n in (('Клык бури', 'Engraved Knife', 30), ('Клык горя', 'Moon Dagger', 40))]
 RINGS = [copy('Кольца', name, base, LIFE % n) for name, base, n in (('Вихрь горя', 'Iron Ring', 100), ('Око горя', 'Lazuli Ring', 20))]
 GONE = 'уйдёт: %s'
+PLAIN, MAGIC = (copy('Нательные доспехи', '', 'Rusted Cuirass', *lines, rarity=word) for word, *lines in (('Обычный',), ('Волшебный', LIFE % 20)))
+FAMED = copy('Нательные доспехи', 'Кровь Бронтида', 'Rusted Cuirass', LIFE % 60, rare=False)
+CHARMS = [re.sub(r'\([\d-]+\)', '', text) for text in (test_flaskplaces.THAWING_98, test_flaskplaces.THAWING_160)]
+BELT = re.sub(r'\([\d-]+\)', '', test_flaskplaces.BELT_2)
+NO_CHARMS, NORMAL = 'место закрывает «Оазис (Oasis)»', 'Можно использовать только обычный нательный доспех'
 
 
 @unittest.skipUnless(HAVE, 'каталог данных игры не собран')
@@ -81,8 +94,7 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(hands.shuts({}, 'helmet', rain, kinds), [])
 
 
-@unittest.skipUnless(HAVE, 'каталог данных игры не собран')
-class WindowTest(unittest.TestCase):
+class Window(unittest.TestCase):
     """Настоящая программа: копия предмета — ответ окна — «Надеть» — «Крафт»."""
 
     def app(self, log=LOG, goals=()):
@@ -140,6 +152,25 @@ class WindowTest(unittest.TestCase):
         view = app.craft_view('ru')
         self.assertFalse(view.get('error'))
         return next(r for grp in view['slots'].values() for r in grp or () if r['slot'] == slot)
+
+    def taken(self, app):
+        """Места, базу которых «Игра» показывает надетой или найденной."""
+        with app.cond:
+            rows = [r for r in app.view(bosses=False)['holders'] if r.get('slot')]
+        return sorted(r['slot'] for r in rows if (r.get('base') or {}).get('have') or (r.get('base') or {}).get('bag'))
+
+    def goals(self, app):
+        """Цели мест на странице «Игра»: {id: (срочность, почему не ищут)}."""
+        with app.cond:
+            v = app.view(bosses=False)
+        lads = [x for r in v['holders'] if r.get('slot') for x in (r.get('base'), *(r.get('parts') or ())) if x]
+        rows = [g for x in lads for g in (x['have'], x['next'], x['later']) if g] + list((v.get('charms') or {}).get('goals') or ())
+        return {g['id']: (g['urgency'], g['since'] and i18n.to(g['since'], 'ru')) for g in rows}
+
+
+@unittest.skipUnless(HAVE, 'каталог данных игры не собран')
+class WindowTest(Window):
+    """Место закрывает надетый уникальный предмет."""
 
     def test_body_armour_under_a_helmet_that_closes_it(self):
         app = self.app()
@@ -256,12 +287,6 @@ class WindowTest(unittest.TestCase):
 
     ANY = [{'id': s, 'slot': s, 'title': 'любой', 'any': True} for s in ('helmet', 'body', 'ring1', 'ring2')]
     HANDS = [{'id': s, 'slot': s, 'title': 'любой', 'any': True} for s in ('weapon', 'offhand')]
-
-    def taken(self, app):
-        """Места, базу которых «Игра» показывает надетой или найденной."""
-        with app.cond:
-            rows = [r for r in app.view(bosses=False)['holders'] if r.get('slot')]
-        return sorted(r['slot'] for r in rows if (r.get('base') or {}).get('have') or (r.get('base') or {}).get('bag'))
 
     def test_a_place_that_opens_again_is_empty(self):
         """Вещь ушла из места, которое закрыл уникальный предмет, а потом его сменили обычным: в том месте пусто. Отметка «любая база»,
@@ -406,6 +431,144 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(counted(), (8, 80))
         self.record(app, BODY, 'body/')
         self.assertEqual(counted(), (8, 80))
+
+
+@unittest.skipUnless(HAVE, 'каталог данных игры не собран')
+class NodeTest(Window):
+    """Место закрывает взятый узел. До 1.0.1.7 окно с «Оазисом» отвечало об обереге «ОСТАВИТЬ · в пустую ячейку 1», с «Шедевром кузнеца» о
+    редком доспехе — «НАДЕТЬ · слот пуст», а «Игра» и «Крафт» за ними звали."""
+    WITH = {n: LOG + TOOK % (n, name) for n, name in ((OASIS, 'Оазис'), (SMITH, 'Шедевр кузнеца'))}
+    PARTS = [dict(g, need='s1') for g in (
+        {'id': 'any', 'slot': 'body', 'title': 'любой', 'any': True},
+        {'id': 'rare', 'slot': 'body', 'title': 'Ржавая кираса (Rusted Cuirass)', 'rarity': 'Rare'},
+        {'id': 'life', 'slot': 'body', 'part': 'Здоровье', 'title': 'Здоровье 90', 'stat': 'life', 'min': 90},
+        {'id': 'armour', 'slot': 'body', 'part': 'Броня', 'title': 'Броня 40', 'stat': 'armour', 'min': 40},
+        {'id': 'helm', 'slot': 'helmet', 'title': 'любой', 'any': True},
+        {'id': 'charm', 'slot': 'charms', 'title': 'Тающий оберег (Thawing Charm)'})]
+
+    def test_a_charm(self):
+        app = self.app(self.WITH[OASIS])
+        self.put(app, BELT, 'belt')
+        answer, rows = self.ask(app, CHARMS[0])
+        self.refused(rows['charms'], NO_CHARMS)
+        self.assertEqual((answer['kind'], answer['why'], list(rows)), ('nowear', None, ['charms']))
+        self.assertTrue(i18n.to(rows['charms']['hand']['line'], 'en').startswith('blocked by '))
+        self.assertFalse(any(app.wear({'row': 'charm:%s' % n}) for n in ('', 1, 2)) or app.hotkey_wear())
+        # без узла тот же оберег встаёт в пустую ячейку пояса
+        app = self.app()
+        self.put(app, BELT, 'belt')
+        answer = self.ask(app, CHARMS[0])[0]
+        self.assertEqual((answer['kind'], str(answer['why']).split(' · ')[0], app.wear({'row': 'charm:1'})), ('keep', 'в пустую ячейку 1', True))
+
+    def test_a_charm_worn_before_the_node(self):
+        """Оберег надет, потом взят «Оазис»: цель снова не закрыта, но искать её негде; все ячейки закрыты, запись цела — узел можно вернуть."""
+        app = self.app(goals=self.PARTS)
+        self.put(app, BELT, 'belt')
+        self.ask(app, CHARMS[0])
+        self.assertTrue(app.wear({'row': 'charm:1'}))
+        self.assertEqual(self.goals(app)['charm'], ('done', None))
+        tiles = lambda: [(t['open'], t['why'] and str(t['why'])) for t in app.view(bosses=False)['charms']['tiles']]       # noqa: E731
+        self.assertEqual([x[0] for x in tiles()][:2], [True, True])
+        with open(app.log_path, 'a', encoding='utf-8') as f:
+            f.write(TOOK % (OASIS, 'Оазис'))
+        with app.cond:
+            app.poll_log()
+        self.assertEqual(self.goals(app)['charm'], ('early', 'пока: ' + NO_CHARMS))
+        self.assertEqual(set(tiles()), {(False, NO_CHARMS)})
+        self.assertEqual(sorted(app.run.worn), ['belt/', 'charms/1'])
+        self.refused(self.ask(app, CHARMS[1])[1]['charms'], NO_CHARMS)
+
+    def test_a_body_armour(self):
+        """Правило — о редкости: обычный доспех надеть можно, волшебный, редкий и уникальный — нет."""
+        app = self.app(self.WITH[SMITH])
+        for text in (MAGIC, BODY, FAMED):
+            answer, rows = self.ask(app, text)
+            self.refused(rows['body'], NORMAL)
+            self.assertEqual((answer['kind'], answer['why']), ('nowear', None))
+            self.assertFalse(app.wear({'row': 'slot:body:'}) or app.hotkey_wear())
+        self.assertEqual(i18n.to(rows['body']['hand']['line'], 'en'), 'Can only use a Normal Body Armour')
+        # «Крафт» в этом месте ничего не делает и говорит почему
+        done = self.craft(app, 'body')['done']
+        self.assertEqual((str(done['answer']), str(done['why'])), ('Не вкладывать', 'пока: ' + NORMAL))
+        answer, rows = self.ask(app, PLAIN)
+        self.assertEqual((answer['kind'], str(answer['why']), app.wear({'row': 'slot:body:'})), ('wear', 'слот пуст', True))
+        done = self.craft(app, 'body')['done']
+        self.assertEqual((str(done['answer']), str(done['why'])), ('Готово на сейчас', 'пока: ' + NORMAL))
+        # другие места узел не трогает, а без него и редкий — как прежде
+        self.assertEqual(self.ask(app, HELMET)[0]['kind'], 'wear')
+        self.assertEqual([self.ask(self.app(), x)[0]['kind'] for x in (PLAIN, MAGIC, BODY)], ['wear'] * 3)
+
+    def test_goals(self):
+        """«Игра»: чего обычный доспех не даст, того не ищут; броня на нём своя — её ищут. Другие места — по плану."""
+        due = ('due', None)
+        self.assertEqual(self.goals(self.app(goals=self.PARTS)), dict.fromkeys(('any', 'life', 'armour', 'helm', 'charm'), due))
+        no_armour, no_charm = ('early', 'пока: ' + NORMAL), ('early', 'пока: ' + NO_CHARMS)
+        self.assertEqual(self.goals(self.app(self.WITH[SMITH], self.PARTS)),
+                         {'any': due, 'rare': no_armour, 'life': no_armour, 'armour': due, 'helm': due, 'charm': due})
+        self.assertEqual(self.goals(self.app(self.WITH[OASIS], self.PARTS)), dict(dict.fromkeys(('any', 'life', 'armour', 'helm'), due), charm=no_charm))
+
+    def test_an_armour_worn_before_the_node(self):
+        """Редкий доспех был на герое, когда взяли «Шедевр кузнеца»: игра его больше не даёт носить. Место — как пустое: ни его здоровья в
+        счёте, ни «надетое не запомнено» об обычном."""
+        app = self.app(goals=self.PARTS)
+        self.put(app, BODY, 'body')
+        life = lambda: next((ln['now'] for ln in self.ask(app, PLAIN)[1]['body']['st']['lines'] if ln['id'] == 'life'), 0)      # noqa: E731
+        self.assertEqual((self.taken(app), self.goals(app)['life'][0], life()), (['body'], 'done', 100))
+        with open(app.log_path, 'a', encoding='utf-8') as f:
+            f.write(TOOK % (SMITH, 'Шедевр кузнеца'))
+        with app.cond:
+            app.poll_log()
+        self.assertEqual((self.taken(app), self.goals(app)['any'], self.goals(app)['life']), ([], ('due', None), ('early', 'пока: ' + NORMAL)))
+        answer, rows = self.ask(app, PLAIN)
+        self.assertEqual((answer['kind'], str(answer['why']), life()), ('wear', 'слот пуст', 0))
+        self.assertTrue(app.wear({'row': 'slot:body:'}))
+        self.assertEqual(self.taken(app), ['body'])
+
+
+@unittest.skipUnless(HAVE, 'каталог данных игры не собран')
+class NodePlanTest(unittest.TestCase):
+    """Проверка билда о том же. Узел взят точно, когда его этап кончился (attrneed.rule_nodes); восхождение в этих планах — к «Шагу 2»."""
+    CHARM = needs.goal('c', 'charms', 'Тающий оберег (Thawing Charm)')
+    armour = staticmethod(lambda gid='b', **more: needs.goal(gid, 'body', 'Ржавая кираса (Rusted Cuirass)', **more))
+
+    def says(self, *goals, zones=None, lang='ru', **more):
+        return [(f['goal'], f['where'], str(f['text']), str(f['detail'])) for f in
+                buildcheck.run(CAT, needs.plan(*goals, **dict({'trees': ((),)}, **more)), needs.LINES, needs.GEO, lang=lang, zones=zones) if f['kind'] == 'hands']
+
+    def test_a_charm(self):
+        said = lambda where: [('c', where, NO_CHARMS, 'Не может использовать обереги')]       # noqa: E731
+        ask = lambda trees=((OASIS,),), starts=(), **more: self.says(dict(self.CHARM, **more), trees=trees, starts=starts)     # noqa: E731
+        self.assertEqual((ask(), ask(need='s6'), ask(trees=((),))), (said('шаг «Шаг 6»'), said('шаг «Шаг 6»'), []))
+        # до узла оберег носят: срок раньше, а без срока — период начался, когда узла в деревьях ещё не было
+        late = dict(trees=((), (OASIS,)), starts=('s4',))
+        self.assertEqual((ask(need='s2'), ask(need='s5', **late), ask(**late)), ([], [], []))
+        self.assertEqual((ask(need='s6', **late), ask(use='s4', **late)), (said('шаг «Шаг 6»'),) * 2)
+        self.assertEqual(ask(trees=((OASIS,), (OASIS,)), starts=('s4',), use='s4'), said('шаги «Шаг 4» — «Шаг 6»'))
+
+    def test_the_item_that_gives_its_own_for_charms(self):
+        """«Прагматизм (Pragmatism)» сам не даёт носить обереги и сам же усиливает героя за каждый: место открыто и с «Оазисом»."""
+        name = gamedata.unique_title(CAT, next(k for k, u in CAT['uniques'].items() if 'charm-bonus' in (u.get('hands') or ())))
+        self.assertEqual(self.says(self.CHARM, needs.goal('b', 'body', name), trees=((OASIS,),)), [])
+
+    def test_a_body_armour(self):
+        master = gamedata.pair('Шедевр кузнеца', "Smith's Masterwork")
+        said = lambda gid='b', where='шаги «Шаг 2» — «Шаг 6»': [(gid, where, NORMAL, master)]      # noqa: E731
+        with_node = lambda *goals, **more: self.says(*goals, asc=(SMITH,), **more)              # noqa: E731
+        famed = needs.goal('b', 'body', gamedata.unique_title(CAT, 'Bramblejack'))
+        self.assertEqual((with_node(self.armour(rarity='Rare')), with_node(famed)), (said(), said()))
+        self.assertEqual([with_node(x) for x in (self.armour(), self.armour(rarity='Normal'), needs.goal('b', 'body', 'любой', any=True))], [[]] * 3)
+        self.assertEqual((self.says(self.armour(rarity='Rare')), self.says(famed)), ([], []))
+        # редкий сменили обычным до узла или он последний — судят того, кого носят до конца периода; срок после узла — всегда
+        rare, plain = self.armour('r', rarity='Rare', need='s1'), self.armour('n', need='s2')
+        self.assertEqual((with_node(rare, plain), with_node(rare), with_node(dict(rare, need='s4'), dict(plain, need='s5'))),
+                         ([], said('r'), said('r', 'шаги «Шаг 4» — «Шаг 6»')))
+
+    def test_a_threshold_on_a_body_armour(self):
+        """Порог, который на обычном доспехе к этому шагу не набрать ни вставками, ни порчей, — того же рода цель; броня — своя у базы."""
+        part = lambda stat, n, need='s5': needs.goal(stat, 'body', 'от %d' % n, part=stat, stat=stat, min=n, need=need)      # noqa: E731
+        low, high = ({'G1_%d' % i: n for i in range(1, 7)} for n in (10, 70))
+        ask = lambda *goals, zones=low: [x[0] for x in self.says(*goals, asc=(SMITH,), zones=zones)]        # noqa: E731
+        self.assertEqual((ask(part('life', 90)), ask(part('life', 90), zones=high), ask(part('life', 90, 's1')), ask(part('armour', 40))), (['life'], [], [], []))
 
 
 if __name__ == '__main__':

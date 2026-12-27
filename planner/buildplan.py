@@ -67,6 +67,7 @@ import i18n
 import itemstats
 import jewels
 import places
+import planfiles
 import slotwear
 import treeplan
 from i18n import game_name, tr
@@ -1273,135 +1274,23 @@ def render(key, items):
 
 
 def splice(text, key, items):
-    """Текст файла билда с новым разделом-списком key. Всё остальное остаётся как было — иначе
-    ValueError. Раздела ещё нет — он встаёт перед разделом дерева, а если нет и его, то последним."""
-    eol = '\r\n' if '\r\n' in text else '\n'
-    lines = text.split(eol)
-    head = '  %s: [' % _dumps(key)
-    starts = [i for i, ln in enumerate(lines) if ln.startswith(head)]
-    before = json.loads(text)
-    if len(starts) > 1 or (not starts and key in before) or (starts and key not in before):
-        raise ValueError(tr('раздел «%s» записан непривычно — править его со страницы нельзя') % key)
-    new = render(key, items)
-    if starts:
-        s = starts[0]
-        # раздел в одну строку («"stages": []») кончается там же, где начался
-        e = s if lines[s].rstrip(',').endswith(']') else next(
-            (i for i in range(s + 1, len(lines)) if lines[i] in ('  ],', '  ]')), None)
-        if e is None:
-            raise ValueError(tr('у раздела «%s» не найден конец') % key)
-        if lines[e].endswith(','):
-            new[-1] += ','
-        out = eol.join(lines[:s] + new + lines[e + 1:])
-    else:
-        tree = [i for i, ln in enumerate(lines) if ln == '  "tree": {']
-        if len(tree) == 1:
-            new[-1] += ','
-            out = eol.join(lines[:tree[0]] + new + lines[tree[0]:])
-        else:
-            ends = [i for i, ln in enumerate(lines) if ln == '}']
-            e = (ends[-1] if ends else 0) - 1
-            while e >= 0 and not lines[e].strip():
-                e -= 1
-            if not ends or e < 0:
-                raise ValueError(tr('файл билда записан непривычно — добавить в него раздел «%s» нельзя') % key)
-            lines[e] += ','
-            out = eol.join(lines[:e + 1] + new + lines[e + 1:])
-    after = json.loads(out)
-    rest = lambda d: {k: v for k, v in d.items() if k != key}   # noqa: E731
-    order = list(before) == list(after) if key in before else [k for k in after if k != key] == list(before)
-    if after.get(key) != items or rest(before) != rest(after) or not order:
-        raise ValueError(tr('после правки изменилось бы что-то ещё — файл не тронут'))
-    return out
-
-
-def _value_at(text, key):
-    """Где в тексте файла лежит значение раздела верхнего уровня key: (начало, конец) — как бы его ни записали, в одну строку или в
-    несколько. None — такого раздела нет. text — верный JSON, наверху — объект."""
-    skip, read = re.compile(r'[\s,:]*').match, json.JSONDecoder().raw_decode
-    at, found = skip(text, text.index('{') + 1).end(), None
-    while text[at] != '}':
-        name, at = read(text, at)
-        start = skip(text, at).end()
-        _value, end = read(text, start)
-        if name == key:
-            found = (start, end)            # раздел записан дважды — действует последний, как у json.loads
-        at = skip(text, end).end()
-    return found
+    """Текст файла билда с новым разделом-списком key. Раздела ещё нет — он встаёт перед разделом дерева, а если нет и его, то последним."""
+    return planfiles.put(text, key, items, lambda was, nl: planfiles.laid(render(key, items), nl), before='tree', kind=list)
 
 
 def splice_value(text, key, value):
     """Текст файла билда с новым значением раздела (название билда, герой) — одной строкой, в сколько бы строк ни было записано прежнее.
-    Раздела ещё нет — он встаёт перед слотами. Всё остальное остаётся как было — иначе ValueError."""
-    before = json.loads(text)
-    spot = _value_at(text, key)
-    if spot:
-        out = text if before[key] == value else text[:spot[0]] + _dumps(value) + text[spot[1]:]
-    else:
-        eol = '\r\n' if '\r\n' in text else '\n'
-        lines = text.split(eol)
-        slots = [i for i, ln in enumerate(lines) if ln.startswith('  "slots": [')]
-        if len(slots) != 1:
-            raise ValueError(tr('файл билда записан непривычно — добавить в него раздел «%s» нельзя') % key)
-        lines.insert(slots[0], '  %s: %s,' % (_dumps(key), _dumps(value)))
-        out = eol.join(lines)
-    after = json.loads(out)
-    rest = lambda d: {k: v for k, v in d.items() if k != key}   # noqa: E731
-    order = list(before) == list(after) if key in before else [k for k in after if k != key] == list(before)
-    if after.get(key) != value or rest(before) != rest(after) or not order:
-        raise ValueError(tr('после правки изменилось бы что-то ещё — файл не тронут'))
-    return out
-
-
-def _goal_chunks(lines, s, e):
-    """Записи раздела целей как они лежат в файле: {id: (строки записи без запятой в конце, запись)}.
-    Запись начинается строкой «    {"id": …» и может занимать несколько строк (probe — на своей)."""
-    chunks, cur = [], None
-    for ln in lines[s + 1:e]:
-        if ln.startswith('    {'):
-            cur = [ln]
-            chunks.append(cur)
-        elif cur is not None and ln.strip():
-            cur.append(ln)
-        elif ln.strip():
-            raise ValueError(tr('раздел «goals» записан непривычно — править его со страницы нельзя'))
-    out = {}
-    for ch in chunks:
-        ch[-1] = ch[-1][:-1] if ch[-1].endswith(',') else ch[-1]
-        rec = json.loads('\n'.join(ch))
-        out[rec.get('id')] = (ch, rec)
-    return out
+    Раздела ещё нет — он встаёт перед слотами, а если нет и их, то последним."""
+    return planfiles.put(text, key, value, lambda was, nl: was if was and json.loads(was) == value else _dumps(value), before='slots')
 
 
 def splice_goals(text, goals):
     """Текст файла билда с новым разделом целей. Запись цели, которая не изменилась (те же поля в том же
-    порядке), остаётся в файле знак в знак — как была написана; изменённая и новая пишутся одной строкой.
-    Всё остальное остаётся как было — иначе ValueError."""
-    eol = '\r\n' if '\r\n' in text else '\n'
-    lines = text.split(eol)
-    starts = [i for i, ln in enumerate(lines) if ln == '  "goals": [']
-    before = json.loads(text)
-    if len(starts) != 1 or 'goals' not in before:
-        raise ValueError(tr('раздел «goals» записан непривычно — править его со страницы нельзя'))
-    s = starts[0]
-    e = next((i for i in range(s + 1, len(lines)) if lines[i] in ('  ],', '  ]')), None)
-    if e is None:
-        raise ValueError(tr('у раздела «goals» не найден конец'))
-    old = _goal_chunks(lines, s, e)
-    body = []
-    for n, g in enumerate(goals):
-        was = old.get(g['id'])
-        ch = list(was[0]) if was and was[1] == g and list(was[1]) == list(g) else ['    ' + _dumps(g)]
-        if n < len(goals) - 1:
-            ch[-1] += ','
-        body += ch
-    out = eol.join(lines[:s + 1] + body + lines[e:])
-    after = json.loads(out)
-    rest = lambda d: {k: v for k, v in d.items() if k != 'goals'}   # noqa: E731
-    same_order = [list(g) for g in after.get('goals') or []] == [list(g) for g in goals]
-    if after.get('goals') != goals or not same_order or rest(before) != rest(after) or list(before) != list(after):
-        raise ValueError(tr('после правки изменилось бы что-то ещё — файл не тронут'))
-    return out
+    порядке), остаётся в файле знак в знак — как была написана; изменённая и новая пишутся одной строкой."""
+    def write(was, nl):
+        own = {_dumps(rec): piece for rec, piece in planfiles.records(was or '[]')}
+        return '[%s%s]' % (','.join(nl(2) + own.get(x, x) for x in map(_dumps, goals)), nl(1))
+    return planfiles.put(text, 'goals', goals, write, kind=list)
 
 
 def render_sections(text, sections):

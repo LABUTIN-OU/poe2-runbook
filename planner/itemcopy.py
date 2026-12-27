@@ -25,7 +25,8 @@
 
 Простая копия (Ctrl+C) заголовков не несёт, а одинаковые свойства разных аффиксов в ней сложены
 (здоровье гибрида плюс здоровье чистого префикса) — тир по ней не узнать. Сравнению по статам
-(herostats.py) тир и не нужен: там нужна как раз сумма, поэтому годится и такая копия.
+(herostats.py) тир и не нужен: там нужна как раз сумма, поэтому годится и такая копия. Свойства её лежат там же, где у
+подробной, — в mods (own_mods), только без сторон, ступеней и пределов броска; помощнику крафта этого мало (short).
 
 Где вещь лежит (надета, в сумке, на земле), в тексте нет. Поэтому копия ничего не меняет сама: она
 показывает вещь против своего слота, а «надеть» подтверждает игрок.
@@ -36,6 +37,7 @@
 import itertools
 import re
 import basepick
+import coins
 import itemstats
 import slotwear
 import i18n
@@ -336,14 +338,14 @@ def line_on(cat, said, text, lang, keys=(), here=()):
             return b['line'].replace('{0}', names.pop().strip())
     import itemstats
     line = stat_line(text)
-    marks, signs, worn = _marks(line['text']), itemstats.line_signs(cat), itemstats.item_lines(cat)
+    marks, signs, worn = _marks(line['text']), itemstats.line_signs(cat, said), itemstats.item_lines(cat)
     like = {}                                               # ключ строки -> какие числа копии — слова её фразы («каждую 1 секунду»)
     for key, told in itemstats.fitting(cat, said, line['shape'], line['values'])[0]:
         if key not in like or len(told) < len(like[key]):
             like[key] = told
     plus = any(own for own, _roll in marks)
     like = sorted(({k: v for k, v in like.items() if k in keys} or like).items(), key=lambda x: (
-        signs.get(x[0], plus) != plus, x[0] not in here, bool(here) and x[0].startswith('local_'), x[0] not in worn))
+        x[0] in signs and bool(signs[x[0]]) != plus, x[0] not in here, bool(here) and x[0].startswith('local_'), x[0] not in worn))
     words = lambda key, code: {itemstats.search_form(x) for x in (((cat.get('lang') or {}).get(code) or {}).get('stats') or {}).get(key) or ()}    # noqa: E731
     spare = None                            # строка есть, но своих слов у языка lang для неё нет: клиент пишет её по-английски
     for one in (False, True):               # «дополнительный снаряд» — один: другой язык пишет его числом
@@ -393,6 +395,7 @@ def _line_of(cat, said, line, lang, key, told, marks, one=False):
         return ' '.join(line['text'].split())       # своих слов у языка lang нет: они те же
     mine, spots = [x for n, x in enumerate(marks) if n not in told], itemstats.places(cat, said, key, form)
     more = any(map(RE_MORE.search, english))
+    signs = next((s[key] for s in (itemstats.line_signs(cat, x) for x in (lang, 'en')) if key in s), None)
 
     def say(n, lo, _hi):
         """Число n-го свойства — как в копии: с пределом его броска («62(62-85)», знак предела — как у числа) и с «+»: у нуля
@@ -400,8 +403,8 @@ def _line_of(cat, said, line, lang, key, told, marks, one=False):
         more» и «#% increased»: у них «+» — слово языка копии («+10% de dano» — «на 10% больше»)."""
         spot = spots[n] if n < len(spots) else None
         own, roll = mine[spot] if isinstance(spot, int) and spot < len(mine) else (False, None)
-        turn, signs = -1 if lo < 0 else 1, itemstats.line_signs(cat)
-        plus = n == 0 and lo == 0 and signs[key] if key in signs else own and lo >= 0 and not more
+        turn = -1 if lo < 0 else 1
+        plus = lo == 0 and n in signs if signs is not None else own and lo >= 0 and not more
         return ('+' if plus else '') + '%g' % lo + ('(%g-%g)' % tuple(turn * x + 0.0 for x in roll) if roll else '')
     here = itemstats.write_line(cat, key, nums, lang, say=say)
     if not here or one and RE_PERCENT.search(here[1]):      # «на 1% больше» клиент не говорил
@@ -497,8 +500,9 @@ def parse(text):
     предмета), gen (prefix / suffix),
     name, tier, tags и строки (lines — как в игре, shapes — с # вместо чисел). advanced — в копии были
     заголовки аффиксов, то есть тиры известны. loose — сколько строк осталось неразобранными; сами эти
-    строки — в plain (sec — номер секции, text, shape, values, mark): в простой копии (Ctrl+C) это
-    строки аффиксов без заголовков, их читает разбор путевого камня (waystone.py). radius — размер радиуса утерянного
+    строки — в plain (sec — номер секции, text, shape, values, mark): в простой копии (Ctrl+C) это и
+    строки аффиксов без заголовков — в mods их кладёт identify (own_mods), а у путевого камня читает его разбор
+    (waystone.py). radius — размер радиуса утерянного
     самоцвета из строки «Радиус: Средний» (small, medium, large, veryLarge …); у прочих предметов поля нет.
     flask — числа подсказки флакона или оберега, как их пишет игра (FLASK_FIELDS): life / mana — восстановление за глоток,
     secs — за сколько секунд (every — «каждые N сек.»), lasts — сколько длится оберег, use и charges — «Расходует {use} из
@@ -700,6 +704,62 @@ def join_lines(cat, item):
         del plain[a + 1:b]
 
 
+def own_mods(cat, item):
+    """Обычные свойства простой копии (Ctrl+C) — в mods, где их держит подробная. Заголовков в такой копии нет, и разбор
+    кладёт их строки к прочим (plain), а строки с пометкой — собственное свойство, руну, зачарование — сразу в mods: кто
+    читает свойства предмета, видел у него одни эти строки. Чего в простой копии нет, того нет и здесь: стороны, имени,
+    ступени и пределов броска.
+
+    Свойства игра пишет одной секцией после уровня предмета, раньше легенды и подсказок. Их секция — первая, где каталог
+    узнал хоть одно свойство игры; тогда свойство — каждая её строка, и незнакомая тоже (то же правило у путевого камня:
+    waystone.read). Легенда и подсказка остаются в plain. Секции до уровня предмета — числа самой вещи, даже когда строка
+    в них — свойство игры («На вашу скорость не влияют замедления» у оберега); «Дарует умение» от базы стоит своей секцией.
+    Уровень предмета от разбора строки не оставляет: его секция — первая из тех, которых в plain нет.
+
+    Предметы, баз которых в каталоге нет (путевой камень, реликвия, ресурс), читают свои строки сами. Второй раз — то же
+    самое: запись надетого узнаётся так же, как новая копия. -> переложены ли строки."""
+    import gamedata
+    import itemstats
+    mods, plain = item.get('mods'), item.get('plain')
+    if (item.get('advanced') or item.get('rarity') not in ('magic', 'rare', 'unique') or not isinstance(mods, list)
+            or not isinstance(plain, list)
+            or any(isinstance(m, dict) and m.get('kind') in ('explicit', 'unique') for m in mods)):
+        return False
+    lang = item['lang']
+    cls = (cat['lang'][lang].get('classes') or {}).get(item.get('cls'))
+    if cls is None:             # слова класса каталог не знает — запись прежней версии игры («Щиты»): судит название базы
+        gear = basepick.called(cat, lang, item.get('base')) or basepick.of_item(cat, item)
+    else:
+        gear = gamedata.gear_tags(cat, cls) is not None
+    if not gear:
+        return False
+    rows = {}
+    for p in plain:
+        if isinstance(p, dict) and all(isinstance(p.get(f), kind) for f, kind in (('sec', int), ('text', str), ('shape', str),
+                                                                                 ('values', list))):
+            rows.setdefault(p['sec'], []).append(p)
+    level = next(n for n in itertools.count() if n not in rows)
+    for n in sorted(x for x in rows if x > level):
+        mine = rows[n]
+        if not any(itemstats.read_line(cat, lang, p['shape'], p['values']) for p in mine if not p.get('grant')):
+            continue
+        for p in mine:
+            mod = {'kind': 'unique' if item['rarity'] == 'unique' else 'explicit', 'gen': None, 'name': None, 'tier': None,
+                   'tags': [], 'lines': [p['text']], 'shapes': [p['shape']], 'values': [p['values']], 'ranges': [[]]}
+            if p.get('mark') in HOWS:
+                mod['how'] = p['mark']
+            mods.append(mod)
+        item['plain'] = [p for p in plain if not any(p is x for x in mine)]
+        return True
+    return False
+
+
+def short(item):
+    """Предмет из простой копии (Ctrl+C): его свойства известны, а префикс из них каждое или суффикс и сколько их — нет
+    (own_mods). Помощнику крафта нужна подробная копия."""
+    return any(isinstance(m, dict) and m.get('kind') == 'explicit' and not m.get('gen') for m in (item or {}).get('mods') or ())
+
+
 def identify(cat, item):
     """Дополняет разобранную вещь сведениями из каталога: cls_id и tags — класс и метки её базы,
     у каждого аффикса fam — его семейство, а каждая строка — фразой игры (itemstats.own_line): числа самого текста («… в радиусе
@@ -722,6 +782,8 @@ def identify(cat, item):
             p['grant'] = {'skill': found[i]['skill'], 'off': found[i]['off']}
         else:
             p.pop('grant', None)
+    if own_mods(cat, item):
+        lines = None                # номера строк plain стали другими
     # запись надетого, чью базу клиент с тех пор назвал иначе: английское имя базы лежит в ней самой
     return on_base(cat, item, basepick.of_text(cat, item) or basepick.of_item(cat, item), lines)
 
@@ -749,6 +811,8 @@ def on_base(cat, item, base, lines=None):
         cls = ((cat['lang'][item['lang']].get('classes') or {}).get(item.get('cls')))
         item['cls_id'] = cls
         item['tags'] = gamedata.gear_tags(cat, cls) if cls else None
+    if coins.is_coin(item) and short(item):
+        coins.sides(cat, item)
     for m in item.get('mods') or []:
         was = m.get('fam')
         m['fam'] = (family_of(cat, item['lang'], m, item['tags'])
@@ -958,18 +1022,46 @@ def _renewed(a, b):
     return bool(a.get('base_en')) and not doubt
 
 
+def _sums(item):
+    """Свойства предмета, как их пишет простая копия: {(вид, строка без чисел): (числа, из скольких строк)} — одинаковые
+    строки разных аффиксов сложены, пределов броска нет, и уникальное ли свойство, не видно."""
+    out = {}
+    for m in item.get('mods') or ():
+        for text in (m.get('lines') or ()) if isinstance(m, dict) else ():
+            s = stat_line(bare_line(text))
+            key = 'explicit' if m.get('kind') == 'unique' else m.get('kind'), s['shape']
+            was, n = out.get(key) or ([0] * len(s['values']), 0)
+            out[key] = [x + y for x, y in zip(was, s['values'])], n + 1
+    return out
+
+
+def _two_ways(a, b):
+    """b — тот же предмет, что a, скопированный другим способом: один — Ctrl+Alt+C, другой — Ctrl+C. Заголовков и пределов
+    броска у простой копии нет, а одинаковые свойства в ней сложены, поэтому сверяются суммы свойств (_sums); имя, база,
+    редкость, уровень предмета, осквернение и прочие числа (_own_facts) у обеих одни. Дробные числа игра складывает до
+    округления («1.3» и «1.3» — «2.7»): сумма строк сходится до половины последнего знака каждой."""
+    if (bool(a.get('advanced')) == bool(b.get('advanced')) or not a.get('identified', True) or not b.get('identified', True)
+            or any(a.get(k) != b.get(k) for k in ('lang', 'name', 'base', 'rarity', 'ilvl'))
+            or bool(a.get('corrupted')) != bool(b.get('corrupted')) or _own_facts(a) != _own_facts(b)):
+        return False
+    x, y = _sums(a), _sums(b)
+    return set(x) == set(y) and all(
+        len(x[k][0]) == len(y[k][0]) and all(abs(v - w) < 1e-6 + (0.05 * (x[k][1] + y[k][1]) if x[k][1] != y[k][1] else 0)
+                                             for v, w in zip(x[k][0], y[k][0])) for k in x)
+
+
 def same_item(a, b):
     """Один и тот же предмет: совпал текст из игры — имя, база, редкость, уровень предмета и все строки свойств; строка
     дарованного умения — без уровня и приписки предела (same_lines). Как программа разобрала текст (вид свойства, пометки,
     числа после записи в файл), не в счёт: запись в памяти надетого могла быть сделана прежней версией разбора (свойство
     уникального до 2026-11-23 читалось «прочим»); строку умения в записи разбор узнаёт заново, когда забег читается
     (server.attach_run: identify). Обновлённый клиент пишет тот же предмет иначе — его узнаёт _renewed, а запись берёт
-    новую копию (server.fresh_grants)."""
+    новую копию (server.fresh_grants). Простая копия (Ctrl+C) и подробная одного предмета — тоже он (_two_ways)."""
     def text(x):
         return [x.get('name'), x.get('base'), x.get('rarity'), x.get('ilvl'), bool(x.get('corrupted')),
                 x.get('identified', True), [list(m.get('lines') or ()) for m in x.get('mods') or [] if isinstance(m, dict)],
                 same_lines(x)]
-    return isinstance(a, dict) and isinstance(b, dict) and (text(a) == text(b) or _renewed(a, b))
+    return isinstance(a, dict) and isinstance(b, dict) and (text(a) == text(b) or _renewed(a, b) or _two_ways(a, b))
 
 
 def improved(a, b):

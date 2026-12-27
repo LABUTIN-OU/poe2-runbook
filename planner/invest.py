@@ -39,6 +39,7 @@ import heroinput
 import heromodel
 import herostats
 import i18n
+import itemcopy
 import itemstats
 import limits as steplimits
 import sockets
@@ -742,6 +743,8 @@ MORE = 2                    # строк «или» под лучшим мест
 SPARE = 0.1                 # зон: прибавка больше только на столько — всё равно что равная: раньше место, где не нужна сфера на гнездо
 
 
+# причина «некуда», что судит по местам предмета, — у предмета какой редкости
+SIDED = {'magic': 'magic', 'rare': 'rare', 'full': 'rare', 'bone': 'rare'}
 GUARD = ('armour', 'evasion', 'energy_shield', 'ward')      # что растёт от качества доспеха
 
 
@@ -783,8 +786,12 @@ class Invest:
         считает."""
         do = getattr(self, 'do_%s' % self.res['kind'], None)
         ans = do() if do else None
-        if ans and ans['verdict'] == 'hold' and not ans['opts'] and ans['reason'] == self.lack and not self.seen():
-            return {'verdict': 'uncounted', 'reason': 'unseen', 'opts': []}
+        if ans and ans['verdict'] == 'hold' and not ans['opts'] and ans['reason'] == self.lack:
+            if not self.seen():
+                return {'verdict': 'uncounted', 'reason': 'unseen', 'opts': []}
+            if self.lack in SIDED and any(itemcopy.short(item) and not item.get('corrupted')
+                                          and item['rarity'] == SIDED[self.lack] for _key, item in self.items()):
+                return dict(ans, reason='short')        # подходит ли надетое, по его простой копии не сказать
         return ans
 
     def seen(self):
@@ -1026,8 +1033,8 @@ class Invest:
         out = []
         for slot, key in self.d.keys.items():
             worn = self.h.item_at(key) if self.only in (None, key) else None
-            if not worn or self.d.slot_places.get(slot) or self.d.nothing_sought(slot):
-                continue
+            if not worn or self.d.slot_places.get(slot) or self.d.nothing_sought(slot) or slot in self.d.plain:
+                continue            # plain — носят только обычный предмет: волшебным его не делают
             own = worn if worn.get('rarity') == 'normal' and not worn.get('corrupted') else None
             new = self.new_white(slot, key, worn) if self.only is None and self.core.parts(worn) else None
             for white in (own, new if new and not (own and basepick.same(new, own)) else None):
@@ -1343,8 +1350,9 @@ class Invest:
         if kind == 'support':
             return self.cut_support(n)
         rules, news, ups, mine = self.cat.get('rules') or {}, [], [], self.skills()
-        free = (self.h.now.get('spirit') or 0) - sum(self.takes(s, s['level']) for s in mine if s['have'])
         fit = [s for s in mine if s['own'] and (s['gem']['level'] in SPIRIT_TIERS) == (kind == 'spirit')]
+        if self.d.spirit is None and not all(s['have'] for s in fit):
+            return None         # сколько духа занимают умения, не посчиталось: встанет ли новое, сказать нельзя
         for s in fit:
             if s['first'] > n or s['have'] and s['level'] >= n:
                 continue
@@ -1352,8 +1360,7 @@ class Invest:
             lack = {a: v for a, v in need.items() if (self.h.now.get(a) or 0) < v}
             o = {'skill': s, 'to': n, 'sure': True, 'lack': lack}
             if not s['have']:
-                takes = self.takes(s, n)
-                news.append(dict(o, spirit=takes if takes > free else 0))
+                news.append(dict(o, spirit=self.short(s, n)))
             else:
                 ups.append(dict(o, **self.level_up(s, n)))
         # атрибута может не хватить лишь по счёту программы: что дают узлы дерева на выбор, она знает не всегда — ответа это не
@@ -1399,23 +1406,11 @@ class Invest:
                     best = (text, x, y)
         return best
 
-    def takes(self, s, n):
-        """Сколько духа занимает умение s на уровне камня n. Цену умения с монстром задаёт монстр, и знает её план: «Дух» умения,
-        тот же счёт, что в пределе духа шага (limits.Prep.cost). У шаблона в каталоге — лишь начальная: план молчит — взятому
-        считаем её, а о новом не говорим (0), как и его плитка."""
-        if with_monster(s['gem']):
-            goal = next((g for g in self.d.plan.get('goals') or () if s['row'].get('id') == 'skill:%s' % g.get('id')), {})
-            if goal.get('spiritCost') is not None:
-                many = steplimits.MANY in ((s['gem'].get('reserve') or {}).get('types') or ())
-                return goal['spiritCost'] * (many and goal.get('minions') or 1)
-            if not s['have']:
-                return 0
-        return self.spirit_of(s['gem'], n)
-
-    def spirit_of(self, gem, level):
-        """Сколько духа занимает умение камня такого уровня; 0 — не занимает."""
-        costs = gem.get('spirit') or ()
-        return costs[min(level, len(costs)) - 1] if costs else 0
+    def short(self, s, n):
+        """Сколько духа займёт умение s, которого у героя ещё нет, камнем уровня n — когда духа на него не хватит; хватит, или духа оно
+        не занимает, или его цены не знает никто — 0. Счёт — тот же, что у предела духа шага (limits.Prep.joins): с камнями поддержки
+        умений, что уже стоят, и с узлами героя."""
+        return self.d.spirit(self.view, s['row'], n, self.h.now.get('spirit') or 0)
 
     def with_support(self, s, new, old=None):
         """Прибавка урона умения, когда к нему встаёт камень поддержки new (на место old): доля или None — счёт её не знает."""
@@ -1733,6 +1728,7 @@ class Words:
                  'rare': tr('нужен жёлтый предмет: из надетых не подходит ни один'),
                  'full': tr('нужен жёлтый предмет со свободным местом: из надетых такого нет'),
                  'bone': tr('нужен жёлтый предмет со свободным местом и без очернённого свойства: из надетых такого нет'),
+                 'short': craftdesk.unseen(worn=True),
                  'level': tr('предмет с этим свойством герою ещё не по уровню'),
                  'socket': tr('гнёзд у надетого уже предел'), 'rune': tr('в надетое не вставить'),
                  'quality': tr('качество надетого уже полное'), 'useless': tr('ничего нужного надетому не даст'),

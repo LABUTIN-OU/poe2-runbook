@@ -206,7 +206,10 @@ class SavedTest(unittest.TestCase):
             for a in b['attacks']:
                 for lv, e in a['levels'].items() if a['key'] in mine else ():
                     want = number(e) + ([[number(p) for p in e['more']]] if 'more' in e else [])
-                    self.assertEqual(mine[a['key']][lv], want, (slug, a['key'], lv))
+                    got = mine[a['key']][lv]
+                    if got[0] == 'often':       # луч чаще трёх раз в секунду — за секунду (build_bosses.py, OFTEN)
+                        got = ['beam'] + [{t: round(v * a['rate'], 1) for t, v in x.items()} for x in got[1:3]] + got[3:]
+                    self.assertEqual(got, want, (slug, a['key'], lv))
                     seen += 'more' in e
         self.assertGreater(seen, 1000)
 

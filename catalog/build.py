@@ -28,7 +28,7 @@
             таблица игры, build_craft), правила валюты и icons — рисунки того, что крафт советует потратить (сферы,
             сущности, руны, предзнаменования, кости);
   lang    — слой языка: название базы, названия зон (areas) и текст свойства: # — на месте числа свойства, число самого
-            текста («раз в 6 секунд») — текстом (settle_phrases);
+            текста («раз в 6 секунд») — текстом (settle_phrases), «+» перед числом — у ключей plus;
   log     — что игра пишет в лог, по языкам клиента (log-<язык>.json.gz): реплики по кодам строк, имена NPC,
             системные строки (уровень героя, смерть, награда, очки умений) и тексты свойств (stat: коды свойств ->
             шаблоны) — по ним строка награды находит, какое свойство дала игра;
@@ -506,12 +506,9 @@ def add_card_uniques(uniques, langs, digest, bases, words):
     return added
 
 
-def add_unique_grants(uniques, digest):
-    """Умения, которые даёт уникальный предмет (выжимка карточек poe2db — catalog/unique_grants.py): uniques[имя].grants =
-    [{skill — английское имя умения, level — уровень, если его пишет карточка, иначе None}]. Карточка находит уникальный
-    по имени, а poe2db зовёт его иначе, чем игра, — по рисунку. Базы уникального, которой не знает таблица Exiled
-    Exchange 2 (bases пусто: новые в версии игры), — из карточки. Ответ — карточки с умениями, чей уникальный не нашёлся.
-    Таблица меняется на месте."""
+def unique_finder(uniques, digest):
+    """Каким уникальным каталога (uniques) будет карточка poe2db: функция от её имени — имя в каталоге; poe2db зовёт предмет иначе, чем
+    игра, — по рисунку; не нашёлся — None."""
     cards = (digest or {}).get('cards') or {}
     by_art = {(u.get('art') or '').lower(): name for name, u in uniques.items() if u.get('art')}
 
@@ -520,18 +517,75 @@ def add_unique_grants(uniques, digest):
             return name
         art = ((cards.get(name) or {}).get('art') or '').lower()
         return by_art.get(art) if art else None
+    return find
+
+
+def pair_skills(gems, bases):
+    """Умения, которых один предмет в руке не даёт, хотя карточка их называет: {класс предмета: {английское имя умения}} (gems — skill_gems.json:
+    weapon_pairs, таблица игры CharacterMeleeSkills). Умение есть у пары («Any» — любая вещь во второй руке): баклер даёт «Parry» с чем
+    угодно, а меч — только вместе с другим мечом. Умения, о котором таблица молчит или класса у него не называет, здесь нет: его даёт
+    сам предмет."""
+    pairs, out = {}, {}
+    for g in (gems or {}).values():
+        pairs.setdefault((g.get('base_item') or {}).get('display_name'), []).extend(g.get('weapon_pairs') or ())
+    for cls in {b.get('class') for b in (bases or {}).values()}:
+        out[cls] = {name for name, two in pairs.items() if any(cls in x for x in two) and not any({cls, 'Any'} == set(x) for x in two)}
+    return out
+
+
+def add_unique_grants(uniques, digest, bases=None, gems=None):
+    """Умения, которые даёт уникальный предмет (выжимка карточек poe2db — catalog/unique_grants.py): uniques[имя].grants =
+    [{skill — английское имя умения, level — уровень, если его пишет карточка, иначе None}]. Карточка находит уникальный
+    по имени, а poe2db зовёт его иначе, чем игра, — по рисунку (unique_finder). Базы уникального, которой не знает таблица Exiled
+    Exchange 2 (bases пусто: новые в версии игры), — из карточки. Умение без уровня — умение самой базы, и у оружия карточка называет и
+    то, что герою даёт только пара таких вещей («Parry» у меча): его здесь нет (pair_skills — по базам bases и камням gems).
+    Ответ — карточки с умениями, чей уникальный не нашёлся. Таблица меняется на месте."""
+    cards, find = (digest or {}).get('cards') or {}, unique_finder(uniques, digest)
     for name, card in sorted(cards.items()):
         own = find(name)
         if own and not uniques[own].get('bases') and isinstance(card, dict) and isinstance(card.get('base'), str):
             uniques[own]['bases'] = [card['base']]
-    lost = []
+    lost, pairs, class_of = [], pair_skills(gems, bases), {b.get('name'): b.get('class') for b in (bases or {}).values()}
     for name, rows in sorted(((digest or {}).get('grants') or {}).items()):
         own = find(name)
         if own is None:
             lost.append(name)
             continue
-        uniques[own]['grants'] = [{'skill': r['skill'], 'level': r.get('level')} for r in rows
-                                  if isinstance(r, dict) and isinstance(r.get('skill'), str)]
+        never = set().union(*(pairs.get(class_of.get(base), ()) for base in uniques[own].get('bases') or ()))
+        rows = [{'skill': r['skill'], 'level': r.get('level')} for r in rows if isinstance(r, dict) and isinstance(r.get('skill'), str)
+                and (r.get('level') is not None or r['skill'] not in never)]
+        if rows:
+            uniques[own]['grants'] = rows
+    return lost
+
+
+def add_unique_needs(uniques, digest):
+    """Требования к характеристикам, которые уникальный меняет своими строками (выжимка карточек poe2db — catalog/unique_grants.py, needs):
+    uniques[имя].needs = {add: {str, dex, int: [от, до]}, inc: проценты так же, none: true} — «+200 Intelligence Requirement» у
+    «Мьёльнира (Mjölner)». Ответ — карточки, чей уникальный не нашёлся. Таблица меняется на месте."""
+    lost, find = [], unique_finder(uniques, digest)
+    for name, needs in sorted(((digest or {}).get('needs') or {}).items()):
+        own = find(name)
+        if own is None:
+            lost.append(name)
+        else:
+            uniques[own]['needs'] = {k: needs[k] for k in ('add', 'inc', 'none') if needs.get(k)}
+    return lost
+
+
+def add_unique_boosts(uniques, digest, rules, folder):
+    """Чьи бонусы усиливает уникальный (выжимка карточек poe2db — catalog/unique_grants.py, boosts): uniques[имя].boosts = [[свойство игры,
+    от, до]] — «(150—250)% increased bonuses gained from Equipped Quiver». Свойства — из раздела bonuses таблицы статов (rules:
+    planner/hands.py, bonus_rules), узнаются по своему описанию в игре (hand_lines). Ответ — строки, которых так не узнать, и карточки, чей уникальный
+    не нашёлся. Таблица меняется на месте."""
+    lost, find = [], unique_finder(uniques, digest)
+    said = {line: sid for sid, line in sorted(hand_lines(folder, set(rules or ())).items())}
+    for name, rows in sorted(((digest or {}).get('boosts') or {}).items()):
+        own = find(name)
+        lost += [name] if own is None else ['%s («%s»)' % (name, line) for line, _lo, _hi in rows if line not in said]
+        got = [[said[line], lo, hi] for line, lo, hi in rows if line in said]
+        if own is not None and got:
+            uniques[own]['boosts'] = got
     return lost
 
 
@@ -1566,8 +1620,9 @@ def build_gems(gems, items=None, skills=None):
     какие камни умений игра даёт вставить в его гнёзда (meta_accepts). spends — что герой тратит, пользуясь камнем, кроме маны
     (gem_spends: рунический барьер). lifeForSpirit — с этим камнем поддержки умение удерживает здоровье вместо духа: сотых долей
     процента за единицу духа (gem_life). reserveMult — с этим камнем поддержки умение удерживает духа больше обычного, в
-    процентах (gem_reserve_mult: 140 у «Heightened Curse»). У камня-заготовки («Spectre: {0}»: камень призрака,
-    связанный с монстром)
+    процентах (gem_reserve_mult: 140 у «Heightened Curse»). categories — категории камня поддержки (таблица игры
+    SupportGems.Family: catalog/dat_gems.py): двух камней одной категории игра в одно умение не вставит. У камня-заготовки
+    («Spectre: {0}»: камень призрака, связанный с монстром)
     число в данных — заготовки, а дух занимает монстр, какого связали (poe2wiki, Bind Spectre: «a spirit reservation
     that varies depending on the power of the monster»), — у него reserve.unknown, spirit остаётся как в данных.
     """
@@ -1604,6 +1659,8 @@ def build_gems(gems, items=None, skills=None):
         times = gem_reserve_mult(g.get('grants_skills'), skills) if g.get('gem_type') == 'support' else None
         if times:
             out[key]['reserveMult'] = times
+        if g.get('categories'):
+            out[key]['categories'] = list(g['categories'])
         if from_ascendancy(key, g):
             out[key]['ascendancy'] = True
         service = base['display_name'].startswith('[') or base['display_name'] in SERVICE_GEMS
@@ -4550,6 +4607,21 @@ def csd_phrases(codes, variants):
     return out
 
 
+def plus_stats(variants):
+    """Числа каких статов описания игра на одном языке пишет со знаком «+» («{0:+d}% к …»; variants — как у csd_phrases): {номер стата}.
+    Фраза убыли (negate) пишет число без знака, и не о предмете фраза (CSD_ASIDE) не в счёт."""
+    out = set()
+    for template, _conds, words in variants or ():
+        hands, auto = csd_hands(words), 0
+        for m in RE_CSD_NUMBER.finditer(template):
+            if m.group(0).startswith('{'):
+                stat, auto = int(m.group(1)) if m.group(1) else auto, auto + 1
+                if (':+' in m.group(0) or template[:m.start()].endswith('+')) and not any(w in CSD_ASIDE for w in words) \
+                        and not any(w in NEGATE_WORDS for w in hands.get(stat, ())):
+                    out.add(stat)
+    return out
+
+
 def stat_signs(mods, facts=None):
     """Какого знака бывает число стата у свойств игры (mods — mods.json) и вставок (facts — augment_numbers: числа со знаком, как
     их пишет английский текст): {стат: {1, -1}}."""
@@ -4562,25 +4634,38 @@ def stat_signs(mods, facts=None):
     return out
 
 
+def key_blocks(key, every, of_stat):
+    """Описания игры, которыми пишется строка каталога key: (статы описания, [{язык: варианты}], номера статов ключа среди них — None:
+    все). Ключ из части статов описания (add_zero_texts; of_stat — {стат: описание}) — вариантами, чьи условия принимают ноль у
+    недостающих и чисел их не зовут. Описания нет — ([], [], None)."""
+    stats = radius_inner(key)[1].split()
+    found = every.get(' '.join(stats))
+    if found:
+        return stats, found, None
+    codes, by = of_stat.get(stats[0], ((), {})) if stats else ((), {})
+    keep = [n for n, c in enumerate(codes) if c in stats]
+    if [codes[n] for n in keep] != stats:
+        return [], [], None
+    gone = [n for n in range(len(codes)) if n not in keep]
+    return codes, [{code: [v for v in vs if len(v[1]) == len(codes) and all(csd_accepts(v[1][n], 0) for n in gone)
+                           and not any('{%d' % n in v[0] for n in gone)] for code, vs in by.items()}], keep
+
+
+def key_plus(key, every, of_stat, lang):
+    """Числа каких статов строки каталога key игра на языке lang пишет со знаком «+» (plus_stats): [номер стата в ключе]."""
+    stats, found, keep = key_blocks(key, every, of_stat)
+    got = {n for by in found for n in plus_stats(by.get(lang) or by.get('en'))}
+    return [n for n, at in enumerate(range(len(stats)) if keep is None else keep) if at in got]
+
+
 def key_phrases(key, every, of_stat, lang, wraps=None):
     """Фразы строки каталога key на языке lang (csd_phrases) — вариантами описаний игры every ({ключ: [{язык: варианты}]}); места —
-    по статам ключа. Блока этого языка нет — основной, английский: его пишет и клиент. Ключ из части статов описания
-    (add_zero_texts; of_stat — {стат: описание}) — вариантами, чьи условия принимают ноль у недостающих и чисел их не зовут.
-    Строка радиуса утерянного самоцвета — обёртка языка (wraps — radius_wraps) вокруг фраз самой строки."""
-    kind, inner = radius_inner(key)
+    по статам ключа (key_blocks). Блока этого языка нет — основной, английский: его пишет и клиент. Строка радиуса утерянного
+    самоцвета — обёртка языка (wraps — radius_wraps) вокруг фраз самой строки."""
+    kind, _inner = radius_inner(key)
     if kind and kind not in (wraps or {}):
         return []
-    stats, found = inner.split(), every.get(inner)
-    keep = None
-    if not found:
-        codes, by = of_stat.get(stats[0], ((), {})) if stats else ((), {})
-        keep = [n for n, c in enumerate(codes) if c in stats]
-        if [codes[n] for n in keep] != stats:
-            return []
-        gone = [n for n in range(len(codes)) if n not in keep]
-        found = [{code: [v for v in vs if len(v[1]) == len(codes) and all(csd_accepts(v[1][n], 0) for n in gone)
-                         and not any('{%d' % n in v[0] for n in gone)] for code, vs in by.items()}]
-        stats = codes
+    stats, found, keep = key_blocks(key, every, of_stat)
     out = []
     for by in found:
         out += csd_phrases(stats, by.get(lang) or by.get('en'))
@@ -4664,6 +4749,9 @@ def settle_phrases(layers, every, signs, wraps=None):
     слова зависят от числа (by_number): пишут первой фразой, чьё условие число принимает (planner/gamedata.phrase_for). Первым
     написанием, которым строку зовут без числа, у них стоит общее: не «Hat # Phiolen-Platz», а «Hat # Phiolen-Plätze». И у строк,
     где слова выбирает число, о котором сама строка молчит (by_silence); порядок написаний у них прежний.
+
+    plus слоя — {ключ: [номера статов, чьё число этот язык пишет со знаком «+» (key_plus)]}: в самих фразах знака нет (shape), а у
+    каждого языка он свой: «+20% к бонусу критического урона» — «20% increased Critical Damage Bonus».
 
     Имя на месте числа (CSD_NAMES, «Legacy of {0}») — «…»: «Legacy of …», «# to Level of all … Skills». Номера имени программа не пишет.
     -> {язык: у скольких ключей написания изменились}."""
@@ -4752,7 +4840,8 @@ def settle_phrases(layers, every, signs, wraps=None):
                     odd[s] = spots
             if odd:
                 places[key] = odd
-        for part, got in (('places', places), ('when', whens)):
+        signed = {key: key_plus(key, by_key, of_stat, lang) for key in stats}
+        for part, got in (('places', places), ('when', whens), ('plus', {key: at for key, at in signed.items() if at})):
             if got:
                 layer[part] = got
     return changed
@@ -5172,13 +5261,19 @@ def build(folder=None, langs=('ru', 'en')):
             added = add_card_uniques(cat['uniques'], unique_names, digest, cat['bases'], words)
             if added:
                 print('уникальные, которых нет в списке игры, — по карточкам poe2db: %s' % ', '.join(added))
-            lost = add_unique_grants(cat['uniques'], digest)
+            lost = add_unique_grants(cat['uniques'], digest, cat['bases'], gems)
             print('умения уникальных: у %d предметов%s' % (sum(1 for u in cat['uniques'].values() if u.get('grants')),
                   ('; нет в каталоге: ' + ', '.join(lost)) if lost else ''))
             # ячейки оберегов уникальных (флаконы и обереги, задание 2, дополнение 1) — из той же выжимки
             lost = add_unique_cells(cat['uniques'], digest)
             print('ячейки оберегов уникальных: у %d предметов%s' % (
                 sum(1 for u in cat['uniques'].values() if u.get('charmSlots')), ('; нет в каталоге: ' + ', '.join(lost)) if lost else ''))
+            # требования, что меняет сам предмет, и усиление бонусов других мест — из той же выжимки
+            lost = add_unique_needs(cat['uniques'], digest) + add_unique_boosts(cat['uniques'], digest, cat['stats'].get('bonuses'), folder)
+            print('свои требования уникальных: у %d предметов; усиливают бонусы других мест: %s%s' % (
+                sum(1 for u in cat['uniques'].values() if u.get('needs')),
+                ', '.join(sorted(n for n, u in cat['uniques'].items() if u.get('boosts'))) or '—',
+                ('; не узнать: ' + ', '.join(lost)) if lost else ''))
             # уникальные, которые меняют правило рук, — из той же выжимки
             lost = add_unique_hands(cat['uniques'], digest, cat['hands'], folder)
             print('правило рук меняют уникальные: %s%s' % (

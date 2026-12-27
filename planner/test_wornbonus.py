@@ -16,7 +16,8 @@
 его зачарования (миро) остаётся у героя (вики Necromantic Talisman).
 
 Программа: раздел bonuses таблицы статов (catalog/extra/stats.json) — чьи строки меняет свойство; hands.shares — доля предмета
-в наборе надетого, itemstats.shared — его паспорт числами героя. Числа в проверках посчитаны рукой.
+в наборе надетого, itemstats.shared — его паспорт числами героя, attrneed.item_shares — она же у предметов плана. Числа в
+проверках посчитаны рукой.
 Запуск: python -m unittest planner.test_wornbonus"""
 import json
 import os
@@ -28,6 +29,8 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import attrneed  # noqa: E402
+import core  # noqa: E402
 import gamedata  # noqa: E402
 import hands  # noqa: E402
 import heroinput  # noqa: E402
@@ -36,6 +39,8 @@ import herostats  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
 import pinned  # noqa: E402
+import places  # noqa: E402
+import treeplan  # noqa: E402
 import wearcheck  # noqa: E402
 import test_craftdesk as tc  # noqa: E402
 from test_craftdesk import item_text  # noqa: E402
@@ -312,6 +317,69 @@ class BonusTest(unittest.TestCase):
         tree = json.loads((Path(HERE) / 'static' / 'treevalues.json').read_text(encoding='utf-8'))
         there = {gid for rows in tree.values() for gid, _v in rows}
         self.assertEqual({QUIVER, JEWELS, TALISMAN} - there, set())
+
+
+@unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+class PlanTest(unittest.TestCase):
+    """Проверка билда: характеристики с предметов плана усиливают не только узлы, но и сами предметы — строкой, запланированной на
+    луке, кольце или поясе, и своей строкой у уникального. До 1.0.1.7 в счёт шли одни узлы."""
+    STEPS = [{'id': 's%d' % i, 'zone': 'G1_%d' % i, 'name': 'Шаг %d' % i} for i in range(1, 7)]
+    NODE = 'quivers2'           # узел дерева: «6% увеличение бонусов, полученных от надетого колчана»
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = gamedata.load(REAL)
+        static = Path(HERE) / 'static'
+        cls.geo = treeplan.load_geo(static / 'tree.json')
+        cls.lines, cls.values = (json.loads((static / name).read_text(encoding='utf-8')) for name in ('treestats.json', 'treevalues.json'))
+
+    def item(self, slot, title='любой', need='s1', **parts):
+        """Предмет плана к шагу need и числа на нём: стат=число или стат=(число, срок); срок числа по умолчанию — второй шаг."""
+        out = [dict({'id': slot + need, 'slot': slot, 'title': title, 'need': need}, **({'any': True} if title == 'любой' else {}))]
+        for stat, n in parts.items():
+            n, due = n if isinstance(n, tuple) else (n, 's2')
+            out.append({'id': slot + need + stat, 'slot': slot, 'part': stat, 'stat': stat, 'min': n, 'title': 'от %d' % n, 'need': due})
+        return out
+
+    def famed(self, slot, name, **more):
+        return self.item(slot, gamedata.unique_title(self.cat, name), **more)
+
+    def gear(self, *items, nodes=(), pos=2):
+        """Что к шагу pos дают герою предметы плана: {характеристика: число}, без нулей."""
+        slots = [{'id': i, 'name': i, 'gear': g} for i, g in (('weapon', 'Bow'), ('offhand', 'Quiver'), ('belt', 'Belt'), ('ring1', 'Ring'), ('ring2', 'Ring'))]
+        raw = {'title': 'проба', 'hero': {'class': 'Ranger'}, 'steps': self.STEPS, 'slots': slots, 'goals': [g for it in items for g in it],
+               'stages': [{'id': 'e', 'name': 'Этап', 'tree': 't', 'stats': [{'id': 'dex'}]}],
+               'tree': {'phases': [{'id': 't', 'name': 't', 'nodes': [{'id': n} for n in nodes]}]}}
+        cat, _names = gamedata.with_stats(self.cat, None, gamedata.stat_refs(raw))
+        plan, problems = core.norm_plan(gamedata.with_facts(cat, places.apply(cat, raw)), cat)
+        self.assertEqual(problems, [])
+        idx = {s['id']: n for n, s in enumerate(plan['steps'])}
+        got = attrneed.hero_at(plan, self.lines, self.geo, pos, herostats.slot_lines(plan), idx, cat, self.values)['gear']
+        return {a: n for a, n in got.items() if n}
+
+    def test_a_line_planned_on_an_item(self):
+        quiver = self.item('offhand', dex=30)
+        self.assertEqual(self.gear(self.item('weapon'), quiver), {'dex': 30})
+        self.assertEqual(self.gear(self.item('weapon', quiver_mod_effect=35), quiver), {'dex': 40})                  # 30 × 1,35 = 40,5
+        # к этому шагу строка ещё не нужна — не в счёт; своё кольцо она усиливает тоже: 20 × 1,1
+        self.assertEqual(self.gear(self.item('weapon', quiver_mod_effect=(35, 's4')), quiver), {'dex': 30})
+        self.assertEqual(self.gear(self.item('weapon', quiver_mod_effect=(35, 's4')), quiver, pos=3), {'dex': 40})
+        self.assertEqual(self.gear(self.item('ring1', str=20, equipped_jewellery_effect_of_bonuses=10), self.item('ring2', str=30)), {'str': 22 + 33})
+
+    def test_a_unique_item(self):
+        """«Вдовья доля (Widowhail)» — от 150% к колчану, «Изобретательность (Ingenuity)» — от 20% к обоим кольцам: в счёт меньшее."""
+        quiver, rings = self.item('offhand', dex=30), (self.item('ring1', str=20), self.item('ring2', dex=20))
+        self.assertEqual(self.gear(self.famed('weapon', 'Widowhail'), quiver), {'dex': 75})
+        self.assertEqual(self.gear(self.famed('belt', 'Ingenuity'), *rings), {'str': 24, 'dex': 24})
+        # на герое его точно нет: срок позже или в этом же периоде лук сменят другим — считаем без него
+        self.assertEqual(self.gear(self.famed('weapon', 'Widowhail', need='s5'), quiver), {'dex': 30})
+        self.assertEqual(self.gear(self.famed('weapon', 'Widowhail'), self.item('weapon', need='s5'), quiver), {'dex': 30})
+
+    def test_nodes_and_items_add_up(self):
+        """Проценты складываются: 6% узла и 35% лука — 41%: 30 × 1,41 = 42,3."""
+        quiver = self.item('offhand', dex=30)
+        self.assertEqual(self.gear(self.item('weapon'), quiver, nodes=[self.NODE]), {'dex': 31})
+        self.assertEqual(self.gear(self.item('weapon', quiver_mod_effect=35), quiver, nodes=[self.NODE]), {'dex': 42})
 
 
 class CraftCase(tc.NewDeskCase):

@@ -29,6 +29,7 @@ import time
 from pathlib import Path
 import datafile
 import i18n
+import planfiles
 from i18n import tr
 
 ATTRS = ('str', 'dex', 'int')                 # что можно выбрать в узле «Характеристика»
@@ -602,54 +603,10 @@ def render(tree, key='tree'):
     return lines
 
 
-def _section_end(lines, start):
-    """Строка, на которой кончается раздел верхнего уровня, начатый строкой start."""
-    return next((i for i in range(start + 1, len(lines)) if lines[i] in ('  },', '  }')), None)
-
-
 def splice(text, tree, key='tree'):
-    """Текст файла плана с новым разделом key ("tree" или "atlas"). Всё остальное остаётся как было —
-    иначе ValueError. Раздела ещё нет (атлас правят впервые) — он встаёт сразу за деревом героя, а если
-    нет и его, то последним в файле."""
-    eol = '\r\n' if '\r\n' in text else '\n'
-    lines = text.split(eol)
-    starts = [i for i, ln in enumerate(lines) if ln == '  %s: {' % _dumps(key)]
-    new = render(tree, key)
-    before = json.loads(text)
-    if len(starts) > 1 or (not starts and key in before) or (starts and key not in before):
-        raise ValueError(tr('раздел «%s» записан непривычно — править его со страницы нельзя') % key)
-    if starts:
-        s = starts[0]
-        e = _section_end(lines, s)
-        if e is None:
-            raise ValueError(tr('у раздела «%s» не найден конец') % key)
-        if lines[e].endswith(','):
-            new[-1] += ','
-        out = eol.join(lines[:s] + new + lines[e + 1:])
-    else:
-        # новый раздел — за последним из прежних деревьев (атлас — за деревом героя, восхождение — за атласом)
-        prev = [k for k in ('tree', 'atlas', 'ascendancy') if k != key and k in before]
-        after_tree = [i for i, ln in enumerate(lines) if prev and ln == '  %s: {' % _dumps(prev[-1])]
-        e = _section_end(lines, after_tree[0]) if len(after_tree) == 1 else None
-        if e is None:
-            # в конец файла: перед закрывающей скобкой, прежний последний раздел получает запятую
-            ends = [i for i, ln in enumerate(lines) if ln == '}']
-            e = (ends[-1] if ends else 0) - 1
-            while e >= 0 and not lines[e].strip():
-                e -= 1
-            if not ends or e < 0:
-                raise ValueError(tr('файл плана записан непривычно — добавить в него раздел «%s» нельзя') % key)
-        if lines[e].endswith(','):
-            new[-1] += ','
-        else:
-            lines[e] += ','
-        out = eol.join(lines[:e + 1] + new + lines[e + 1:])
-    after = json.loads(out)
-    rest = lambda d: {k: v for k, v in d.items() if k != key}   # noqa: E731
-    order = list(before) == (list(after) if key in before else [k for k in after if k != key])
-    if after.get(key) != tree or rest(before) != rest(after) or not order:
-        raise ValueError(tr('после правки изменилось бы что-то ещё — файл не тронут'))
-    return out
+    """Текст файла плана с новым разделом key ("tree", "atlas" или "ascendancy"). Раздела ещё нет — он встаёт за последним из прежних деревьев (атлас — за
+    деревом героя, восхождение — за атласом), а если их нет, то последним."""
+    return planfiles.put(text, key, tree, lambda was, nl: planfiles.laid(render(tree, key), nl), after=('tree', 'atlas', 'ascendancy'), kind=dict)
 
 
 def save(path, tree, backup_dir=None, now=None, key='tree'):

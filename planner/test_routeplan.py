@@ -211,8 +211,8 @@ class FileTest(unittest.TestCase):
         self.assertIn('    {"id": "boss-miller", "kind": "boss", "must": true, "title": "Раздувшийся мельник (The Bloated Miller)", "need": "riverbank"},\n', out)
         self.assertIn('    {"id": "hero-7", "group": "Уровень", "title": "7 уровень героя", "reach": 7, "need": "vastiri"},\n', out)
         self.assertEqual(routeplan.render(ROUTE.replace('\n', '\r\n'), {'steps': r['steps'], 'goals': r['goals']}).replace('\r\n', '\n'), out)
-        with self.assertRaises(ValueError):
-            routeplan.splice_steps(ROUTE.replace('  "steps": [', '  "steps":  ['), r['steps'])
+        self.assertEqual(routeplan.render(ROUTE.replace('  "steps": [', '  "steps":  ['), {'steps': r['steps'], 'goals': r['goals']}),
+                         out.replace('  "steps": [', '  "steps":  ['))
 
     def test_removed_steps_are_named(self):
         self.assertEqual(routeplan.gone_steps(route(), [{'id': 'riverbank'}, {'id': 'new'}]), {'clearfell', 'after', 'maps'})

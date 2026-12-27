@@ -217,8 +217,8 @@ class MoreTest(unittest.TestCase):
     """Правило 2: какая строка множитель и как считается число стата."""
 
     def test_more_by_id_matches_the_text(self):
-        """Множитель — по id (…_+%_final); английский текст каждой строки выбора сверен: id говорит «множитель» — в тексте
-        more / less, и наоборот (на обоих мирах). Расхождение — красная проверка."""
+        """Множитель — по id («…_+%_final», дальше — конец или условие); английский текст каждой строки выбора сверен: id говорит
+        «множитель» — в тексте more / less, и наоборот (на обоих мирах). Расхождение — красная проверка."""
         cats = [current()] + ([pinned.catalog()] if pinned.ready() else [])
         for cat in cats:
             lines = gamedata.affix_lines(cat)
@@ -226,6 +226,8 @@ class MoreTest(unittest.TestCase):
                      and any(gamedata.is_more(i) for i in ids) != more_text(gamedata.line_text(cat, k, 'en'))]
             self.assertEqual(wrong, [], cat.get('version'))
         self.assertTrue(gamedata.is_more(STAFF))
+        self.assertTrue(gamedata.is_more('titan_damage_+%_final_against_heavy_stunned_enemies'))
+        self.assertFalse(gamedata.is_more('spell_damage_+%_finality'))          # только целым словом
         self.assertFalse(gamedata.is_more('spell_skills_fire_2_additional_projectiles_final_chance_%'))
 
     def test_formula(self):

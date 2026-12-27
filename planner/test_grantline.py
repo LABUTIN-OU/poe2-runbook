@@ -19,9 +19,12 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import basepick  # noqa: E402
 import gamedata  # noqa: E402
+import herodamage  # noqa: E402
 import herostats  # noqa: E402
 import itemcopy  # noqa: E402
+import itemtext  # noqa: E402
 import pinned  # noqa: E402
 import server  # noqa: E402
 import test_server  # noqa: E402
@@ -216,6 +219,28 @@ class GrantLineTest(Lines, unittest.TestCase):
         self.assertEqual([self.item(t)['grants'][0]['level'] for t in (STAFF_EN9, STAFF_EN12)], [9, 12])
         self.assertFalse(self.same(STAFF_EN12, STAFF_EN12.replace('Soulrend', 'Chaos Bolt')))
 
+    def test_a_skill_that_is_a_property(self):
+        """Умение бывает и свойством предмета («Grants Skill: Decompose» — суффикс обуви): подробная копия держит строку среди свойств,
+        под своим заголовком, простая — отдельной строкой. Программа видит его в обеих на каждом языке клиента, как бы тот ни назвал в
+        этой строке умение и ни начал её («Gewährt die Fertigkeit: …»). Фразы — все, что есть в данных игры. Умение самой
+        базы — с ним вместе; уровень такого умения — по уровню предмета."""
+        itemcopy.use_catalog(self.cat)              # подписи копии на всех языках клиента: программа ставит их при запуске
+        self.addCleanup(itemcopy.use_catalog, None)
+        en, label = self.cat['lang']['en']['stats'], 'Grants Skill: '
+        skills = {k: said[0][len(label):] for k, said in en.items() if said[0].startswith(label)}
+        self.assertGreaterEqual(len(skills), 9)
+        self.assertIn('Decompose', skills.values())
+        hat, sceptre = (basepick.named(self.cat, b) for b in ('Wrapped Greathelm', 'Rattling Sceptre'))
+        for lang, pack in self.cat['lang'].items():
+            client = itemtext.Client(self.cat, lang)
+            for kind, head in (('подробная', ['{ %s }' % client.say['uniqueMod']]), ('простая', [])):
+                given = lambda k: self.item(client.text(hat, 'unique', 'Zzyzx', [head + [pack['stats'][k][0]]])).get('grants') or ()  # noqa: E731,B023
+                got = {k: [(g['skill'], g['level']) for g in given(k)] for k in skills}
+                self.assertEqual(got, {k: [(s, None)] for k, s in skills.items()}, (lang, kind))
+            both = self.item(client.text(sceptre, 'rare', 'Zzyzx', [client.skills(sceptre), ['{ %s }' % client.say['prefix'].replace('{0}', 'Zz'),
+                                                                    pack['stats']['dummy_display_conquerors_decompose'][0]]]))
+            self.assertEqual([(g['skill'], g['level']) for g in both['grants']], [('Skeletal Warrior', 11), ('Decompose', None)], lang)
+
     def test_every_client_language_and_both_forms(self):
         """Подписи и названия камней — из данных игры языка клиента. Обычная форма узнаётся на всех языках; форма «в левой
         руке» — где её подпись начинается с обычной (de, es, fr, ru, th — off: True). У pt, ja, ko, zh-Hant, tr она
@@ -342,6 +367,17 @@ class GrantServerTest(unittest.TestCase):
         self.assertTrue(again.take_copy(STAFF9, ts=300.0))
         self.assertEqual((again.view()['copy']['answer']['mode'], again.run.worn['weapon/']['at']), ('worn', at))
 
+    def test_the_damage_takes_the_fresh_level(self):
+        """Урон героя — с умением свежего уровня сразу, хотя время, когда предмет надели, прежнее."""
+        def levels():
+            prep = self.app._damage_prep(self.app.view(), herodamage.load_cat(self.app.catalog))
+            return [(s['gem'], s['levels']['own']) for s in prep['hin']['skills']]
+        self.wear('weapon', STAFF9, 100.0)
+        was = levels()
+        self.assertEqual([n for _gem, n in was], [9])
+        self.assertTrue(self.app.take_copy(STAFF12, ts=200.0))
+        self.assertEqual(levels(), [(was[0][0], 12)])
+
     def test_the_level_falls_back(self):
         """Случай 2: в записи «12 уровня», копия «11 уровня (Макс. уровень 12)» (интеллекта не хватило) — надет, в записи
         level 11 и строка с пределом, время прежнее."""
@@ -367,6 +403,43 @@ class GrantServerTest(unittest.TestCase):
         self.assertEqual(self.answer()[0], 'worn')
         self.assertTrue(self.app.take_copy(SCEPTRE2, ts=300.0) and self.app.wear({'row': 'slot:weapon:'}))
         self.assertEqual((self.app.run.worn['weapon/']['at'], self.level('weapon'), supports()), (at, [2], [1]))
+
+    def test_the_window_names_the_supports_that_go(self):
+        """В умении надетого предмета стоят камни поддержки: у найденного, что его снимет, — «уйдёт: 2 камня поддержки · <умение>»
+        первой строкой, даёт он то же умение или нет, и слово окна прежнее. Не снимет — строки нет: это тот же предмет, он же после
+        царской сферы, место другой руки, или умение даёт ещё один надетый предмет. Двуручное снимает обе руки — названы обе."""
+        skeleton, bolt = 'Приспешник скелет-воин (Skeletal Warrior)', 'Снаряд хаоса (Chaos Bolt)'
+
+        def says(text, ts=[200.0]):         # noqa: B006
+            ts[0] += 1
+            self.assertTrue(self.app.take_copy(text, ts=ts[0]))
+            cp = self.app.view()['copy']
+            return (cp.get('answer') or {}).get('kind'), {r['slot']: [str(o['text']) for o in (r.get('answer') or {}).get('offs') or () if o['kind'] == 'gone']
+                                                          for r in cp['rows']}
+
+        def put(skill, *gems):
+            for x in gems:
+                self.assertTrue(self.app.socket({'skill': skill, 'support': x, 'on': True}))
+        two = ('Последний вздох (Last Gasp)', 'Пронзание I (Pierce I)')
+        other = SCEPTRE2.replace('Уровень предмета: 6', 'Уровень предмета: 7')
+        self.wear('weapon', SCEPTRE2, 100.0)
+        was = says(WAND2), says(other)
+        self.assertEqual([gone['weapon'] for _kind, gone in was], [[], []])
+        put('Skeletal Warrior', *two)
+        line = 'уйдёт: 2 камня поддержки · ' + skeleton
+        now = says(WAND2), says(other)
+        self.assertEqual([(kind, gone['weapon']) for kind, gone in now], [(kind, [line]) for kind, _gone in was])
+        self.assertEqual((now[1][1]['offhand'], says(SCEPTRE3)[1]['weapon']), ([], []))         # в другую руку; тот же предмет
+        self.wear('boots', BOOTS7.replace('Разложение', 'Приспешник скелет-воин'), 300.0)       # это умение даёт и другой предмет
+        self.assertEqual(says(WAND2)[1]['weapon'], [])
+        self.wear('boots', BOOTS7, 301.0)
+        self.wear('weapon', WAND2, 302.0)
+        self.wear('offhand', SCEPTRE2, 303.0)
+        put('Chaos Bolt', *two[:1])
+        put('Skeletal Warrior', *two)
+        rare = WAND2.replace('Волшебный\nУвядший жезл тепла', 'Редкий\nЗвонкий рог\nУвядший жезл')
+        self.assertEqual(says(rare)[1]['weapon'], [])                                           # он же после царской сферы
+        self.assertEqual(says(STAFF9)[1]['weapon'], ['уйдёт: 1 камень поддержки · ' + bolt, line])
 
     def test_a_magic_wand_and_unique_boots(self):
         """Случаи 4 и 5: синий жезл «2 уровня (Макс. уровень 3)» → «3 уровня», уникальные поножи «7 уровня (Макс. уровень

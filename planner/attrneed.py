@@ -20,9 +20,10 @@
                   освободил. Камень без срока (план камней по порядку: ladders) в проверке не в счёт: его
                   ставят, когда можно и когда атрибута хватит; в пределах этапов (limits) он вставлен с шага,
                   с которого его можно вставить (support_soonest);
-  вещь          — требование названной базы. В слоте одна вещь: сменённая вещь периода больше ничего не требует.
-                  «Кровь гиганта (Giant's Blood)» утраивает требования боевого оружия (правила needs таблицы рук:
-                  WeaponRules).
+  вещь          — требование названной базы или уникального предмета: его базы и своё («+200 к требованию интеллекта» у
+                  «Мьёльнира (Mjölner)»). В слоте одна вещь: сменённая вещь периода больше ничего не требует.
+                  «Кровь гиганта (Giant's Blood)» утраивает требования боевого оружия, а с «Вертексом (The Vertex)»
+                  ничего не требуют снаряжение или камни умений (правила needs таблицы рук: WeaponRules).
 
 Что есть у героя на шаге — по плану, не по забегу:
 
@@ -32,8 +33,9 @@
            «Характеристика» с назначенным атрибутом, «+N к силе», «+N ко всем атрибутам», «N% повышение»;
            узел «на N% меньше требований» уменьшает само требование;
   вещи   — атрибуты, запланированные на вещах: цели по стату-атрибуту («Сила от 40» на поясе) со сроком
-           не позже шага — на вещи, которая на этом шаге в ходу. Узлы дерева, что усиливают бонусы надетого
-           предмета или отдают их не герою (hands.shares), меняют и это число;
+           не позже шага — на вещи, которая на этом шаге в ходу. Узлы дерева и сами предметы, что усиливают
+           бонусы надетого или отдают их не герою (hands.shares), меняют и это число; уникальный предмет с «-1 ко
+           всем характеристикам за уровень» даёт и забирает своё с шага, где он по плану на герое (unique_gives);
   награды — «+5 к силе» татуировки акта 4: цель маршрута с наградой-атрибутом (gives) со сроком не позже шага.
 
 Всё это складывается, повышается на процент дерева и округляется, как в окне героя (heromodel.attr_total).
@@ -398,6 +400,21 @@ def view_granted(view):
     return out
 
 
+def view_fitted(view):
+    """Камни поддержки, вставленные в умения надетых предметов (вид страницы «Игра»; какие умения — как в view_granted):
+    {английское имя умения: (его название, сколько камней)}. Снимут предмет — умения нет, и камни из него игра вынет."""
+    out = {}
+    for r in (view or {}).get('holders') or []:
+        h = (r.get('base') or {}).get('have') or {}
+        n = sum(1 for p in r.get('parts') or [] if (p.get('have') or {}).get('title') and p['have'].get('part') != 'level')
+        if not r.get('slot') and h.get('fromItem') and n:
+            out[core.english_name(h.get('title'))] = (h['title'], n)
+    for x in (view or {}).get('itemSkills') or []:
+        if x.get('slot') and x.get('supports'):
+            out[str(x['skill'])] = (x['title'], len(x['supports']))
+    return out
+
+
 def named_bases(cat, title, classes):
     """Базы с названием из цели, которые падают, среди классов слота (без описания классов — любые)."""
     return basepick.falling([b for _i, b in basepick.rows(cat, gamedata.item_base(cat, title)) if (not classes or b.get('class') in classes)
@@ -414,6 +431,27 @@ def base_need(cat, title, classes):
             if a != 'level' and n:
                 out[a] = max(out.get(a, 0), n)
     return out
+
+
+def item_need(cat, title, classes):
+    """Чего требует предмет, названный целью: (его класс, {атрибут: число}) — база (base_need) или уникальный предмет: требование его
+    базы и своё (каталог: uniques[…].needs — «+200 к требованию интеллекта», «Требования к характеристикам повышены на 50%»,
+    «Отсутствуют требования к характеристикам»). Какое число выпадет, план не знает — берём большее. None — такого предмета среди
+    классов слота в данных игры нет."""
+    need = base_need(cat, title, classes)
+    if need is not None:
+        return named_bases(cat, title, classes)[0].get('class'), need
+    unique = gamedata.unique_named(cat, title)
+    base = gamedata.unique_base(cat, unique[0]) if unique else None
+    if not base or classes and base.get('class') not in classes:
+        return None
+    own, out = unique[1].get('needs') or {}, {}
+    for a in ATTRS if not own.get('none') else ():
+        n = ((base.get('req') or {}).get(a) or 0) + ((own.get('add') or {}).get(a) or (0, 0))[1]
+        n = n * (100 + ((own.get('inc') or {}).get(a) or (0, 0))[1]) // 100         # сперва прибавка, потом процент — вниз до целого
+        if n > 0:
+            out[a] = n
+    return base.get('class'), out
 
 
 def _span(g, idx):
@@ -445,7 +483,8 @@ def sources(cat, plan):
     страницы «Билд» (gems / items), what — что это, at и until — номера шагов, на которых требование
     действует, need — {атрибут: число}, flat — «снижение требований» дерева его не уменьшает, atStep — у
     вместимости камней поддержки: {номер шага: {need, what}} там, где требование не то, что на шаге at (часть
-    камней к нему вынули), held — у предмета: (его класс, в основной ли он руке) — для правил требований (WeaponRules)}.
+    камней к нему вынули), held — для правил требований (WeaponRules): у предмета — (его класс, в основной ли он руке), у камня
+    умения — (hands.GEMS, False)}.
     «Не знаем» — [{goal, tab, what}]: камни умений с уровнем, которых в данных игры нет."""
     steps = plan.get('steps') or []
     idx = {s['id']: i for i, s in enumerate(steps)}
@@ -458,10 +497,10 @@ def sources(cat, plan):
     if not steps:
         return rows, unknown
 
-    def put(g, tab, what, need, span=None):
+    def put(g, tab, what, need, held=(hands.GEMS, False), span=None):
         at, until = span or _span(g, idx)
         if need and at <= until:
-            rows.append({'goal': g['id'], 'tab': tab, 'what': what, 'at': at, 'until': until, 'need': need})
+            rows.append({'goal': g['id'], 'tab': tab, 'what': what, 'at': at, 'until': until, 'need': need, 'held': held})
 
     # В слоте одна вещь: вещи периода слота сменяют друг друга в порядке замен (ladders) — требование прежней базы
     # действует до шага перед тем, с которого в ходу следующая вещь периода (_turns; «любая» — тоже вещь: прежнюю сменяет)
@@ -553,23 +592,38 @@ def sources(cat, plan):
             if need is not None:
                 put(g, 'gems', tr('%s · камень %s ур.') % (by_id[g['for']].get('title') or g['for'], g['title']), need)
         elif g.get('slot') in slots and not g.get('part') and not g.get('any') and g.get('kind') is None:
-            classes = slots[g['slot']].get('classes')
-            need = base_need(cat, g.get('title'), classes)
-            if need:
-                put(g, 'items', g.get('title') or g['id'], need, worn.get(g['id']))
-                if rows and rows[-1]['goal'] == g['id']:
-                    rows[-1]['held'] = (named_bases(cat, g.get('title'), classes)[0].get('class'), g['slot'] == roles.get(hands.MAIN))
+            got = item_need(cat, g.get('title'), slots[g['slot']].get('classes'))
+            if got:
+                put(g, 'items', g.get('title') or g['id'], got[1], (got[0], g['slot'] == roles.get(hands.MAIN)), worn.get(g['id']))
     return rows, unknown
 
 
-class WeaponRules:
-    """Правила игры о требованиях снаряжения к характеристикам (needs таблицы рук) по шагам плана: «Кровь гиганта (Giant's Blood)»
-    утраивает их у боевого оружия, с «Древохватами (Treefingers)» оружие в основной руке не требует силы, а с «Вертексом (The
-    Vertex)» — всё снаряжение ничего. Даёт правило узел версии дерева или восхождения либо уникальный предмет плана.
+def rule_nodes(plan, given):
+    """Правила игры, которые план берёт узлами дерева и восхождения, по шагам: [({id правила: узел} — точно взяты, {id} — могут быть
+    взяты)]. given(узлы) -> {id правила: узел}. Когда на этапе возьмут узел, план не говорит: версия дерева — то, каким оно станет
+    к концу этапа, поэтому узел взят точно, когда он был уже в дереве прежнего этапа или шаг на этапе последний."""
+    steps, out = plan.get('steps') or [], []
+    stage, asc, before, now, turn, by_asc = buildstage.per_step(plan), ascendancy.ascensions(plan), {}, None, None, {}
+    for pos in range(len(steps)):
+        if not pos or stage[pos] != stage[pos - 1]:
+            ph = buildstage.version(plan, 'tree', pos) or {}
+            before, now = now or {}, given([n.get('id') for n in (ph.get('nodes') or []) + with_items(ph)])
+        if turn != (stage[pos], sum(p <= pos for p in asc)):      # узлы восхождения меняет только этап или само восхождение
+            turn = stage[pos], sum(p <= pos for p in asc)
+            by_asc = given(ascendancy.taken_at(plan, pos, plan.get('ascPoints') or ascendancy.POINTS, asc))
+        last = pos + 1 == len(steps) or stage[pos + 1] != stage[pos]
+        out.append((dict(by_asc, **{e: n for e, n in now.items() if last or e in before}), {*now, *by_asc}))
+    return out
 
-    Когда на этапе возьмут узел, план не говорит: версия дерева — то, каким оно станет к концу этапа. Поэтому правило, с
-    которым требуется больше, в счёте тогда, когда оно на герое точно есть: узел взят уже деревом прежнего этапа или шаг на
-    этапе последний; предмет — places.surely. Правило, с которым требуется меньше, — с начала этапа и периода предмета."""
+
+class WeaponRules:
+    """Правила игры о требованиях снаряжения и камней умений к характеристикам (needs таблицы рук) по шагам плана: «Кровь гиганта
+    (Giant's Blood)» утраивает их у боевого оружия, с «Древохватами (Treefingers)» оружие в основной руке не требует силы, а с «Вертексом
+    (The Vertex)» — ничего всё снаряжение или все камни умений. Даёт правило узел версии дерева или восхождения либо уникальный предмет
+    плана.
+
+    Правило, с которым требуется больше, в счёте тогда, когда оно на герое точно есть: узел — rule_nodes, предмет —
+    places.surely. Правило, с которым требуется меньше, — с начала этапа и периода предмета."""
 
     def __init__(self, cat, plan, tree_lines):
         steps = plan.get('steps') or []
@@ -581,16 +635,7 @@ class WeaponRules:
         self.nodes_of = hands.exception_nodes(cat, tree_lines) if self.rules else {}
         if not self.rules or not steps:
             return
-        stage, asc, before, now, turn = buildstage.per_step(plan), ascendancy.ascensions(plan), {}, None, None
-        for pos in range(len(steps)):
-            if not pos or stage[pos] != stage[pos - 1]:
-                ph = buildstage.version(plan, 'tree', pos) or {}
-                before, now = now or {}, self.given([n.get('id') for n in (ph.get('nodes') or []) + with_items(ph)])
-            if turn != (stage[pos], sum(p <= pos for p in asc)):      # узлы восхождения меняет только этап или само восхождение
-                turn = stage[pos], sum(p <= pos for p in asc)
-                by_asc = self.given(ascendancy.taken_at(plan, pos, plan.get('ascPoints') or ascendancy.POINTS, asc))
-            last = pos + 1 == len(steps) or stage[pos + 1] != stage[pos]
-            self.nodes[pos] = (dict(by_asc, **{e: n for e, n in now.items() if last or e in before}), {*now, *by_asc})
+        self.nodes = rule_nodes(plan, self.given)
         for _pid, lo, hi, g, e in places.surely(cat, plan, self.rules):
             for pos in range(lo, hi + 1):
                 self.items[pos][0].setdefault(e['id'], g['title'])
@@ -603,8 +648,8 @@ class WeaponRules:
         return {e['id']: nid for e in self.rules for nid in ids if nid in (self.nodes_of.get(e['id']) or ())}
 
     def at(self, held, pos, taken=None, sure=False):
-        """Правила для вещи held (класс, в основной ли руке) на шаге pos: (во сколько раз больше она требует, {чего не
-        требует}). taken — правила, которые герою уже дают его узлы и предметы ({id}): тогда дерево плана не в счёт. Без sure
+        """Правила для вещи held (класс, в основной ли руке; камень умения — hands.GEMS) на шаге pos: (во сколько раз больше она
+        требует, {чего не требует}). taken — правила, которые герою уже дают его узлы и предметы ({id}): тогда дерево плана не в счёт. Без sure
         в «не требует» идёт и то, чего план не обещает (проверка билда лишнего красного не ставит), с sure — только то, что
         точно есть (предел стата: пока предмет не найден, характеристика вещи нужна)."""
         if taken is None:
@@ -639,12 +684,52 @@ class WeaponRules:
 
 # --- что есть у героя по плану -------------------------------------------------------------------------
 
+def planned(plan, idx, lines, pos):
+    """Цели по числу стата на вещах, которые на шаге pos в слоте в ходу (линия слота, см. herostats.slot_lines) и ещё не сняты
+    (until): [(цель, подошёл ли к шагу её срок)]."""
+    for g in plan.get('goals') or []:
+        if not g.get('stat') or not g.get('slot') or not g.get('part') or isinstance(g.get('min'), bool) \
+                or not isinstance(g.get('min'), (int, float)):
+            continue
+        if g.get('until') in idx and idx[g['until']] < pos:
+            continue
+        if herostats.line_at(lines.get(g['slot']), pos)[0] != (g['use'] if g.get('use') in idx else None):
+            continue
+        due = idx.get(g.get('need'))
+        yield g, due is not None and due <= pos
+
+
+def item_boosts(cat, plan, idx, lines, pos):
+    """Свойства, которыми сами предметы плана на шаге pos меняют бонусы надетого, — тем же видом, что у узлов (hands.boosts):
+    {свойство игры: [(число, слот)]}. Строка, запланированная на предмете («20% увеличение бонусов, полученных от надетого колчана» на
+    луке), — со своего срока, как атрибуты (gear_plan); строка уникального предмета — places.boosting. На одном предмете это одна
+    строка: в счёт большее."""
+    rules, stats, best, by = hands.bonus_rules(cat), ((cat or {}).get('stats') or {}).get('stats') or {}, {}, {}
+    for g, now in planned(plan, idx, lines, pos) if rules else ():
+        ids = (stats.get(g['stat']) or {}).get('ids') or ()
+        if now and len(ids) == 1 and ids[0] in rules:
+            key = (ids[0], g['slot'], g['part'])
+            best[key] = max(best.get(key, 0), g['min'])
+    for (gid, slot, _part), n in best.items():
+        by[gid, slot] = by.get((gid, slot), 0) + n
+    for slot, lo, hi, gid, n in places.boosting(cat, plan) if rules else ():
+        if lo <= pos <= hi:
+            by[gid, slot] = max(by.get((gid, slot), 0), n)
+    out = {}
+    for (gid, slot), n in by.items():
+        out.setdefault(gid, []).append((n, slot))
+    return out
+
+
 def item_shares(cat, plan, idx, lines, pos, boosts):
     """Доля бонусов, с которой герой получает предметы плана на шаге pos: {слот: доля} — только у слотов, чьи бонусы узлы
-    дерева усиливают или отдают не герою (boosts — hands.boosts: «25% усиление бонусов, полученных от надетых колец и
-    амулетов») или делит правило рук (фокус при посохе — половина). Слот, где в этот период носят предметы с разной долей, — без
-    неё: какой наденут, план не говорит."""
+    дерева (boosts — hands.boosts: «25% усиление бонусов, полученных от надетых колец и амулетов») и другие предметы
+    (item_boosts) усиливают или отдают не герою или делит правило рук (фокус при посохе — половина). Слот, где в этот период
+    носят предметы с разной долей, — без неё: какой наденут, план не говорит."""
     out, pairs = {}, {off for _main, off, *_rest in hands.effects(cat)}
+    given = item_boosts(cat, plan, idx, lines, pos)
+    if given:
+        boosts = {gid: [*((boosts or {}).get(gid) or ()), *(given.get(gid) or ())] for gid in {**(boosts or {}), **given}}
 
     def worn(s):
         own = [g for g in plan.get('goals') or [] if g.get('slot') == s['id']]
@@ -662,26 +747,19 @@ def item_shares(cat, plan, idx, lines, pos, boosts):
     return out
 
 
-def gear_plan(plan, idx, lines, pos, shares=None):
+def gear_plan(plan, idx, lines, pos, shares=None, uniques=None):
     """Атрибуты, запланированные на вещах к шагу pos: ({атрибут: сумма}, {атрибут: сколько целей не в счёт}).
     В счёт идут цели по стату-атрибуту (slot, part, stat, min) со сроком не позже шага — на вещи, которая
-    на этом шаге в слоте в ходу (её линия, см. herostats.slot_lines) и ещё не снята (until); у ступеней
-    одной части берётся наибольшая. Цель без срока или со сроком позже шага в счёт не идёт: будет ли она
+    на этом шаге в слоте в ходу и ещё не снята (planned); у ступеней одной части берётся наибольшая. Цель без срока или со сроком позже шага в счёт не идёт: будет ли она
     к этому шагу, план не говорит, — такие сосчитаны отдельно, чтобы о них можно было сказать. shares — доля бонусов
-    слота (item_shares): атрибут предмета герой получает с ней, целым числом."""
+    слота (item_shares): атрибут предмета герой получает с ней, целым числом. uniques — что уникальные предметы шага дают сами
+    ({слот: …}, unique_gives): цель плана по атрибуту в том же слоте — о том же предмете, поэтому в счёт идёт большее из двух."""
     best, late = {}, {a: 0 for a in ATTRS}
-    for g in plan.get('goals') or []:
-        a = attr_id(g.get('stat'))
-        if not a or not g.get('slot') or not g.get('part') or isinstance(g.get('min'), bool) \
-                or not isinstance(g.get('min'), (int, float)):
+    for g, now in planned(plan, idx, lines, pos):
+        a = attr_id(g['stat'])
+        if not a:
             continue
-        if g.get('until') in idx and idx[g['until']] < pos:
-            continue
-        line = g['use'] if g.get('use') in idx else None
-        if herostats.line_at(lines.get(g['slot']), pos)[0] != line:
-            continue
-        due = idx.get(g.get('need'))
-        if due is None or due > pos:
+        if not now:
             late[a] += 1
             continue
         key = (g['slot'], g['part'], a)
@@ -689,10 +767,31 @@ def gear_plan(plan, idx, lines, pos, shares=None):
     on = {}
     for (slot, _, a), n in best.items():
         on[slot, a] = on.get((slot, a), 0) + n
-    out = {a: 0 for a in ATTRS}
+    for slot, (least, _by_level) in (uniques or {}).items():
+        on.update({(slot, a): max(on.get((slot, a), 0), least) for a in ATTRS})
+    out = {a: sum(by_level for _least, by_level in (uniques or {}).values()) for a in ATTRS}
     for (slot, a), n in on.items():
         out[a] += int(math.floor(n * shares[slot] + 1e-9)) if slot in (shares or {}) else n
     return out, late
+
+
+def unique_gives(cat, plan):
+    """Что уникальные предметы плана сами дают каждому атрибуту на каждом шаге: [{слот: (наименьший бросок строк «+N к силе», сколько
+    за уровень героя)}] по шагам (правило uniqueAttributes каталога; «Серый мрак (Greymake)» — +30 и -1 за уровень: на 64-м (30, -64)).
+    Предмет — тот, что на герое по плану точно есть (places.surely), уровень героя по плану — уровень зон к шагу (zone_reach)."""
+    steps, rule = plan.get('steps') or [], ((cat or {}).get('rules') or {}).get('uniqueAttributes') or {}
+    if not rule:
+        return []
+    out = [{} for _ in steps]
+
+    def of(g):
+        return {u[0] for u in [None if g.get('any') else gamedata.unique_named(cat, g.get('title'))] if u}
+    worn = places.surely(cat, plan, [{'id': name} for name in rule], of)
+    zone = zone_reach(cat, steps) if worn else ()
+    for _pid, lo, hi, g, e in worn:
+        for pos in range(lo, hi + 1):
+            out[pos][g['slot']] = rule[e['id']]['least'], rule[e['id']]['perLevel'] * (zone[pos] or 1)
+    return out
 
 
 def rewards_plan(plan, idx, pos):
@@ -754,14 +853,14 @@ def versions_attrs(plan, tree_lines, geo, cat=None):
     return out
 
 
-def hero_at(plan, tree_lines, geo, pos, lines=None, idx=None, cat=None, values=None):
+def hero_at(plan, tree_lines, geo, pos, lines=None, idx=None, cat=None, values=None, uniques=None):
     """Герой по плану на шаге pos: {stage — название этапа, version — название версии дерева (None — этап
     дерева не назвал), base — атрибуты класса, classFrom — откуда они (class_base), tree — прибавки дерева
     числом, gear — запланировано на вещах, gearLate — сколько целей по атрибуту на вещах в счёт не пошло
     (нет срока или он позже шага), rewards — награды маршрута, inc — проценты повышения, ease — процент снижения
     требований, arms — на сколько ещё они снижены у боевого оружия, total — итог по каждому атрибуту, free и odd — чего
     расчёт в дереве не учёл (tree_gives)}. cat и values (treevalues.json) — по ним видно узлы, что меняют бонусы надетых
-    предметов (item_shares); нет их — предметы целиком."""
+    предметов (item_shares); нет их — предметы целиком. uniques — unique_gives плана, когда шагов спрашивают много."""
     idx = idx if idx is not None else {s['id']: i for i, s in enumerate(plan.get('steps') or [])}
     lines = lines if lines is not None else herostats.slot_lines(plan)
     st = buildstage.at(plan, pos)
@@ -773,7 +872,8 @@ def hero_at(plan, tree_lines, geo, pos, lines=None, idx=None, cat=None, values=N
     gives = tree_gives(taken, tree_lines, (plan.get('tree') or {}).get('attr'), cat, geo)
     base, src = class_base(plan, geo, nodes)
     boosts = hands.boosts(cat, values, [n.get('id') for n in taken])
-    gear, late = gear_plan(plan, idx, lines, pos, item_shares(cat, plan, idx, lines, pos, boosts))
+    uniques = unique_gives(cat, plan) if uniques is None else uniques
+    gear, late = gear_plan(plan, idx, lines, pos, item_shares(cat, plan, idx, lines, pos, boosts), uniques[pos] if uniques else None)
     rewards = rewards_plan(plan, idx, pos)
     inc = percents(gives)
     total = totals(base, gives['flat'], inc, gear, rewards)
@@ -791,7 +891,7 @@ def check(cat, plan, tree_lines, geo, lang='ru', values=None):
     """Нехватка атрибутов по целям билда: (замечания, чего не знаем). Замечание — одно на цель и атрибут,
     о первом шаге, где не хватило: {kind 'attr', goal, tab, what, step — id шага, stepName, later — название
     этапа, если не хватило не сразу, а с его началом (иначе None), since — название шага, если не сразу, а с шага, на
-    котором оружие стало требовать больше (иначе None), attr, attrName, need, have, short, text —
+    котором оружие стало требовать больше или атрибутов стало меньше (иначе None), attr, attrName, need, have, short, text —
     одной строкой («Интеллект: нужно 92, есть 60 — не хватает 32»), detail — из чего сложилось «есть»}. Не хватало и
     до этого шага — замечаний два: с большим требованием не хватает большего. values —
     числа узлов дерева (hero_at)."""
@@ -803,16 +903,19 @@ def check(cat, plan, tree_lines, geo, lang='ru', values=None):
     by_step = buildstage.per_step(plan)
     starts = sorted({i for i in range(1, len(steps)) if by_step[i] != by_step[i - 1]})   # первые шаги этапов
     memo, out, weapons = {}, [], WeaponRules(cat, plan, tree_lines) if any(r.get('held') for r in rows) else None
+    uniques = unique_gives(cat, plan)
+    sums = [sum(map(sum, x.values())) for x in uniques]
+    falls = [i for i in range(1, len(sums)) if sums[i] < sums[i - 1]]     # шаги, где предмет забрал больше: надет, уровень вырос
 
     def hero(pos):
         if pos not in memo:
-            memo[pos] = hero_at(plan, tree_lines, geo, pos, lines, idx, cat, values)
+            memo[pos] = hero_at(plan, tree_lines, geo, pos, lines, idx, cat, values, uniques)
         return memo[pos]
 
     for r in rows:
         held = r.get('held')
         turns = weapons.turns(held, r['at'], r['until']) if held else ()
-        points = [r['at']] + sorted({p for p in starts if r['at'] < p <= r['until']} | set(turns))
+        points = [r['at']] + sorted({p for p in starts + falls if r['at'] < p <= r['until']} | set(turns))
         for a in ATTRS:
             if not r['need'].get(a):
                 continue

@@ -36,6 +36,7 @@ import herodamage  # noqa: E402
 import heroinput  # noqa: E402
 import heromodel  # noqa: E402
 import herostats  # noqa: E402
+import i18n  # noqa: E402
 import invest  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
@@ -1208,7 +1209,7 @@ class ConquestTest(PoolCase):
                 'Item Level: 79\n--------\nRemembrancing 450 songworthy deeds by the line of Olroth\nPassives in radius are Conquered by the Kalguur\n'
                 'Historic\n--------\nThey ploughed their last field...\n')
         simple = itemcopy.identify(self.cat, itemcopy.parse(text))
-        self.assertEqual((simple['mods'], jewelradius.conquered(self.cat, simple)['keystone']), ([], 'keystone_alternate_intelligence_bonus'))
+        self.assertEqual((simple['advanced'], jewelradius.conquered(self.cat, simple)['keystone']), (False, 'keystone_alternate_intelligence_bonus'))
         plain = itemcopy.identify(self.cat, itemcopy.parse(item_text('Самоцветы', 'Редкий', 'Проба', 'Сапфир', ilvl=80, mods=[
             PREFIX + '15% увеличение максимума энергетического щита'])))
         self.assertIsNone(jewelradius.conquered(self.cat, plain))
@@ -1272,6 +1273,13 @@ class AppTest(AppCase):
         self.assertEqual((self.totals()['life'], now['life']), (life, math.floor(life * 0.67)))
         self.assertGreater(now['es'], was['es'])
         self.assertEqual(now['pool'], now['life'] + now['es'])
+
+    def test_a_line_about_the_hit_without_a_fight(self):
+        """Вне шага карт окно боссов не считает: строка об ударе по герою — «не в счёт»."""
+        line = '10% увеличение получаемого урона'
+        self.assertTrue(self.app.take_copy(item_text('Пояса', 'Волшебный', 'Разгрузочный ремень', None, mods=[PREFIX + line], ilvl=72), ts=300.0))
+        row = self.app.view()['copy']['rows'][0]
+        self.assertEqual((row.get('bz'), [str(o['text']) for o in row['answer']['offs']]), (None, ['не в счёт: ' + line]))
 
     def test_the_program_asks_what_the_skills_hold(self):
         """Долю здоровья, которую удерживают умения, программа считает по забегу и плану героя и отнимает от запаса: 40% — и в бою
@@ -1639,6 +1647,43 @@ class MapsTest(AppCase):
             row = self.belt(self.MORE)
         self.assertEqual(row['bz'], row['answer']['after']['bz'])
         self.assertGreater(row['bz']['after']['one'], row['bz']['before']['one'])
+
+    def told(self, *lines, lang='ru'):
+        """Что окно говорит под строками о герое: [(вид, слова)]."""
+        self.belt(*lines)
+        with self.app.cond:
+            row = i18n.render(self.app.view(lang)['copy'], lang, self.app.names(lang))['rows'][0]
+        return [(o['kind'], str(o['text'])) for o in row['answer']['offs']]
+
+    def test_a_line_the_fight_counts(self):
+        """Строка об ударе по герою, которую бой с этим предметом считает, — словами игры, без «не в счёт»: какие считает, говорит
+        раздел taken таблицы статов — каждая его строка, что есть у русского клиента (строка из двух частей — в одну, как у «не
+        в счёт»). «Уменьшение получаемого урона» и шанс отравить бой не считает — «не в счёт»; строка надетого, что уйдёт, —
+        «уйдёт», как и была."""
+        self.wear(item_text('Пояса', 'Обычный', 'Разгрузочный ремень', None, ilvl=72))
+        ru, taken = self.cat['lang']['ru']['stats'], self.cat['stats']['taken']
+        lines = {gid: ru[gid][0].replace('#', '10') for gid in taken if gid in ru}
+        self.assertGreater(len(lines), 15)
+        self.assertEqual({gid: self.told(ln) for gid, ln in lines.items()}, {gid: [('text', ' '.join(ln.split()))] for gid, ln in lines.items()})
+        less, poison = '10% уменьшение получаемого урона', '10% шанс отравить при нанесении удара'
+        self.assertEqual(self.told(less, self.MORE, poison),
+                         [('text', 'не в счёт: ' + less), ('text', self.MORE), ('text', 'не в счёт: ' + poison)])
+        self.assertEqual(self.told(self.MORE, lang='en'), [('text', '10% increased Damage taken')])
+        self.wear(item_text('Пояса', 'Волшебный', 'Разгрузочный ремень', None, mods=[PREFIX + self.MORE], ilvl=72))
+        self.assertEqual(self.told(poison), [('text', 'не в счёт: ' + poison), ('gone', 'уйдёт: ' + self.MORE)])
+
+    def test_a_line_that_is_not_the_heros(self):
+        """Бонусы амулета у «Талисмана некроманта» идут приспешникам: строка об ударе по герою на найденном амулете — «не в счёт», а
+        до узла её считает бой."""
+        amulet = lambda rarity, *lines: item_text('Амулеты', rarity, 'Амулет с солнечным камнем', None, mods=lines, ilvl=72)      # noqa: E731
+        self.wear(amulet('Обычный'))
+        got = []
+        for ts, node in ((301.0, None), (302.0, 'minions_get_amulet_stats_instead_of_you')):
+            if node:
+                self.take(node)
+            self.assertTrue(self.app.take_copy(amulet('Волшебный', PREFIX + self.MORE), ts=ts))
+            got.append([str(o['text']) for o in self.app.view()['copy']['rows'][0]['answer']['offs'] if o['line'] == self.MORE])
+        self.assertEqual(got, [[self.MORE], ['не в счёт: ' + self.MORE]])
 
     def test_damage_of_the_next_nodes(self):
         """Два малых узла «Minions deal 10% increased Damage» впереди по плану: взят первый — 10%, через два уровня — 20%; с «50% increased effect

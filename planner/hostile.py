@@ -729,6 +729,7 @@ def wreck(cat, marks, geos):
     add(said(next(b for b in real if b['class'] == 'One Hand Mace' and (b['req'].get('str') or 0) > 30)['name']), slot='offhand', use=again, need=again)
     for charm in ('Thawing Charm', 'Staunching Charm', 'Stone Charm', 'Silver Charm'):
         add(said(charm), slot='charms', need=first)
+    add(said('Thawing Charm'), slot='charms', need=last)                # обереги закрыл узел последней версии дерева (zz3)
     # монету зовут и так же, как узел восхождения, а клиент перевёл узел и оставил монету по-английски («Defensive Styles» у японского):
     # проверка слов приняла бы её за узел без перевода — здесь монеты, у которых имя на каждом языке одно
     packs = {x['code']: (gamedata.names_pack(cat, x['code']) or {}).get('names') or {} for x in i18n.languages()}
@@ -794,7 +795,7 @@ def wreck(cat, marks, geos):
                      [node(n) for n in (attrs[8], 'all_attributes6', 'all_attributes7', 'armour33', 'passive_keystone_giants_blood', 'zz', *shut)],
                      **{'from': first}),
              version('zz2', [node(beside('Witch'))]),
-             version('zz3', [node(attrs[0], attr='str'), node('passive_keystone_arcane_archery')])]
+             version('zz3', [node(attrs[0], attr='str'), node('passive_keystone_arcane_archery'), node('passive_keystone_oasis')])]
     build = {
         'version': ladders.GEMS_BY_PLAN, 'title': 'Zz', 'routeId': 'zz', 'hero': {'class': 'Shadow', 'ascendancy': 'Assassin'}, 'goals': goals,
         'gemLevels': [1, 3, 5],

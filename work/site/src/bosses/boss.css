@@ -15,6 +15,14 @@
 .page .boss-h{margin:0;max-width:880px;font-family:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
   font-weight:600;font-size:clamp(36px,5vw,54px);line-height:1.07;letter-spacing:-.025em;text-wrap:balance}
 .page .boss-h:lang(ja){word-break:auto-phrase}
+/* на телефоне и рядом с кадром, пока окно узкое, слово, которому не хватает строки («Verabscheuungswürdige»), переносится: имя, в том
+   числе невидимое, не раздвигает страницу и не заходит на кадр. По слогам — где браузер умеет не трогать слова короче: до 374 не
+   помещаются слова от 15 букв, шире — от 18; остальным хватает строки, и они целые. Иначе — по месту */
+@media (max-width:440px),(min-width:641px) and (max-width:700px){.page .boss-h{overflow-wrap:anywhere}}
+@supports (hyphenate-limit-chars:15 5 5){
+  @media (max-width:374px){.page .boss-h:lang(de),.page .boss-h:lang(fr),.page .boss-h:lang(ru){hyphens:auto;hyphenate-limit-chars:15 5 5}}
+  @media (min-width:375px) and (max-width:440px),(min-width:641px) and (max-width:700px){.page .boss-h:lang(de){hyphens:auto;hyphenate-limit-chars:18 5 5}}
+}
 /* версии одного босса: строки над сведениями у всех одной высоты — по самой высокой; остальные версии стоят в той же клетке
    невидимо, и список версий при переходе не съезжает */
 .boss-top{display:grid}

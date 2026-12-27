@@ -35,6 +35,7 @@ import buildplan
 import core
 import gamedata
 import landmarks as marksmod
+import planfiles
 from i18n import tr
 
 RE_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
@@ -353,30 +354,10 @@ def gone_steps(route, steps):
 
 
 def splice_steps(text, steps):
-    """Текст файла маршрута с новым списком шагов. Раздел лежит в файле обычной раскладкой с отступом в два
-    пробела: так он и пишется, и раздел, в котором ничего не менялось, остаётся знак в знак. Всё остальное
-    остаётся как было — иначе ValueError."""
-    eol = '\r\n' if '\r\n' in text else '\n'
-    lines = text.split(eol)
-    before = json.loads(text)
-    starts = [i for i, ln in enumerate(lines) if ln == '  "steps": [']
-    if len(starts) != 1 or not isinstance(before.get('steps'), list):
-        raise ValueError(tr('раздел шагов маршрута записан непривычно — править его со страницы нельзя'))
-    s = starts[0]
-    e = next((i for i in range(s + 1, len(lines)) if lines[i] in ('  ],', '  ]')), None)
-    if e is None:
-        raise ValueError(tr('у раздела шагов маршрута не найден конец'))
+    """Текст файла маршрута с новым списком шагов: каждое поле — своей строкой, как его пишет json.dumps с отступом."""
     body = json.dumps(steps, ensure_ascii=False, indent=2).split('\n')
-    new = ['  "steps": ' + body[0]] + ['  ' + ln for ln in body[1:]]
-    if lines[e].endswith(','):
-        new[-1] += ','
-    out = eol.join(lines[:s] + new + lines[e + 1:])
-    after = json.loads(out)
-    rest = lambda d: {k: v for k, v in d.items() if k != 'steps'}   # noqa: E731
-    same_order = [list(x) for x in after.get('steps') or []] == [list(x) for x in steps]
-    if after.get('steps') != steps or not same_order or rest(before) != rest(after) or list(before) != list(after):
-        raise ValueError(tr('после правки изменилось бы что-то ещё — файл не тронут'))
-    return out
+    own = ['  "steps": ' + body[0]] + ['  ' + ln for ln in body[1:]]
+    return planfiles.put(text, 'steps', steps, lambda was, nl: planfiles.laid(own, nl), kind=list)
 
 
 def render(text, route):

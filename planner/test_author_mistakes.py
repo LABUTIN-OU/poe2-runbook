@@ -54,8 +54,7 @@ TWICE = 'повтор программа убирает до проверки (g
 OURS = 'это файлы программы, а не автора'
 WORN = 'так отвечает окно предмета о том, что надето: в плане у каждой руки свои классы'
 FAULT = 'это о диске, файле на нём и самой программе, а не о том, что прислали (test_refusals)'
-FUNCTIONS = {'routeplan.splice_steps': BY_HAND, 'treeplan.splice': BY_HAND, 'buildplan.splice': BY_HAND, 'buildplan.splice_value': BY_HAND,
-             'buildplan.splice_goals': BY_HAND, 'buildplan._goal_chunks': BY_HAND, 'buildplan.check_slots': PLACES, 'buildplan.check_wear': PLACES,
+FUNCTIONS = {'buildplan.check_slots': PLACES, 'buildplan.check_wear': PLACES,
              'buildplan.prop_choices': 'подпись в списке свойств, а не отказ', 'treeplan.check': 'версии страница шлёт в check_all'}
 PHRASES = {
     **dict.fromkeys((

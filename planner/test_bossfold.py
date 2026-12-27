@@ -6,10 +6,12 @@
 уводила «Цели» шага далеко вниз. Страница и сервер настоящие, Chrome без окна: герой входит в зону строками лога.
 
 Запуск: python -X utf8 -m unittest planner.test_bossfold"""
+import json
 import os
 import sys
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_bossview as view  # noqa: E402
@@ -24,6 +26,11 @@ ROWS = """(() => {
           word: fold && [...fold.querySelector('summary .bz-lv').classList].find(c => c.startsWith('v-')),
           pics: inside.filter(d => d.querySelector('summary img')).length, off: document.querySelectorAll('.bz-off').length};
 })()"""
+
+
+# слова счёта у складки и у каждой строки внутри неё
+SAID = """(() => { const text = d => d.querySelector('summary .bz-cnt').textContent, all = [...document.querySelectorAll('details.bz')];
+  return [all.filter(d => d.dataset.bz === 'zs').map(text)[0], all.filter(d => /^z:w/.test(d.dataset.bz)).map(text)]; })()"""
 
 
 class NoNumbers(view.Desk):
@@ -115,6 +122,41 @@ class BossFoldTest(pages.Pages):
         self.assertEqual((bz['hero'], len(bz['zone'])), (None, 15))
         got = self.wait(lambda g: g['off'] >= 15)
         self.assertEqual([x for x in got['top'] if x[:1] == 'z'], [])
+
+    def said(self, lang, counts):
+        """Боссы зоны со счётом ударов counts — [(убьют, могут убить, всего)] — на странице на языке lang: (слова складки, слова строк)."""
+        with self.app.cond:
+            state = json.loads(self.app.view_json('ru'))
+        one = next(x for x in state['bz']['zone'] if x['danger'])
+        state['bz']['zone'] = [dict(one, key='w%d' % i, map=None, danger=dict(one['danger'], c={'one': a, 'may': b, 'safe': m - a - b}, m=m, top=54.2))
+                               for i, (a, b, m) in enumerate(counts)]
+        script = self.tab.call('Page.addScriptToEvaluateOnNewDocument', source="localStorage.setItem('lang', '%s')" % lang)['identifier']
+        try:
+            with mock.patch.object(self.app, 'view_json', lambda _lang: json.dumps(state)):
+                self.tab.call('Page.navigate', url='http://127.0.0.1:%d/' % self.port)
+                self.wait(lambda g: 'zs' in g['top'])
+                self.press('zs')
+                self.wait(lambda g: len(g['inside']) == len(counts))
+                return self.tab.js(SAID)
+        finally:
+            self.tab.call('Page.removeScriptToEvaluateOnNewDocument', identifier=script)
+            self.tab.js("localStorage.removeItem('lang')")
+
+    def test_words_follow_their_numbers(self):
+        """Глагол — по числу убивающих, «удар» и «босс» — по числу, из которого считают; до 1.0.1.7 было «может убить 1 из 1 ударов»."""
+        self.enter(('MapRugosa', 70), ('IncursionTemple', 71))
+        rows = {(0, 1, 1): 'может убить 1 из 1 удара', (1, 0, 1): 'убьёт 1 из 1 удара', (0, 0, 1): 'не убьёт ни один из 1 удара · самый сильный — 54%',
+                (1, 1, 5): 'убьёт 1 из 5 ударов · может убить ещё 1', (2, 4, 9): 'убьют 2 из 9 ударов · могут убить ещё 4',
+                (21, 0, 21): 'убьёт 21 из 21 удара', (0, 3, 22): 'могут убить 3 из 22 ударов', (0, 0, 4): 'не убьёт ни один из 4 ударов · самый сильный — 54%'}
+        self.assertEqual(self.said('ru', list(rows)), ['с одного удара убьют 4 из 8 боссов · могут убить ещё 2', list(rows.values())])
+        for one, may, words in ((21, 31, 'с одного удара убьёт 21 из 81 босса · может убить ещё 31'), (0, 2, 'могут убить 2 из 81 босса'), (0, 0, 'с одного удара убьют 0 из 81 босса')):
+            self.assertEqual(self.said('ru', [(1, 0, 3)] * one + [(0, 1, 3)] * may + [(0, 0, 3)] * (81 - one - may))[0], words)
+        self.assertEqual(self.said('en', list(rows)), ['4 of 8 bosses one-shot you · 2 more may kill you', [
+            '1 of 1 hit may kill', '1 of 1 hit kills', 'the only hit does not kill · 54%', '1 of 5 hits kills · 1 more may kill', '2 of 9 hits kill · 4 more may kill',
+            '21 of 21 hits kill', '3 of 22 hits may kill', 'none of 4 hits kills · strongest — 54%']])
+        for lang, word in (('de', 'Treffern'), ('es', 'golpes'), ('fr', 'coups'), ('pt', 'golpes')):
+            self.assertEqual([t for t in self.said(lang, list(rows))[1][:3] if word in t], [], lang)
+
 
 if __name__ == '__main__':
     unittest.main()

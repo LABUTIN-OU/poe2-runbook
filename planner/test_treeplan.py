@@ -197,11 +197,6 @@ class FileTest(unittest.TestCase):
             self.assertIn('        {"id": "d", "name": "Mana"}' + eol + '      ]}', out)
             self.assertEqual(out.count('\r\n') > 0, eol == '\r\n')
 
-    def test_odd_layout_is_left_alone(self):
-        one_line = json.dumps({'tree': TREE, 'goals': []}, ensure_ascii=False)
-        with self.assertRaises(ValueError):
-            treeplan.splice(one_line, TREE)
-
     def test_save_keeps_a_copy_of_the_old_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             path, backup = Path(tmp) / 'build.json', Path(tmp) / 'backup'
@@ -885,8 +880,6 @@ class ForestTest(unittest.TestCase):
             out = treeplan.splice(bare, atlas, 'atlas')
             self.assertEqual((list(json.loads(out)), json.loads(out)['goals']), (['title', 'goals', 'atlas'], [{'id': 'g1'}]))
             self.assertTrue(out.endswith('  }' + eol + '}' + eol))
-        with self.assertRaises(ValueError):
-            treeplan.splice(json.dumps({'atlas': atlas, 'goals': []}), atlas, 'atlas')   # раздел есть, но записан в строку
 
     def test_atlas_and_hero_nodes_are_told_apart(self):
         """Узел атласа программа узнаёт по началу id (core.ATLAS_NODE): так начинается каждый узел данных атласа и ни

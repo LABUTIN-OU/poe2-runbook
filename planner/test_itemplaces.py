@@ -59,7 +59,8 @@ class ClosedPlaceTest(unittest.TestCase):
         self.assertEqual({n: u['hands'] for n, u in CAT['uniques'].items() if u.get('hands')}, {
             'The Bringer of Rain': ['giants-blood', 'no-body-armour'], "Thief's Torment": ['no-other-rings'],
             'Echo of Kalandra': ['main-hand-only'], 'Waistgate': ['flasks-either-slot'],
-            'Treefingers': ['giants-blood', 'giants-blood-needs', 'main-hand-no-strength'], 'The Vertex': ['equipment-no-needs']})
+            'Treefingers': ['giants-blood', 'giants-blood-needs', 'main-hand-no-strength'],
+            'The Vertex': ['equipment-no-needs', 'gems-no-needs'], 'Pragmatism': ['charm-bonus', 'no-charms']})
 
     def test_a_helmet_that_closes_the_body_armour(self):
         text = 'Шлем [%s] и Нательный доспех [Нательные доспехи] вместе не надеть' % RAIN

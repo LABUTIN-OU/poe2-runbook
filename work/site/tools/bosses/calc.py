@@ -969,9 +969,15 @@ def helped(T, mon, level, dead=()):
     return out
 
 
+def is_move(x):
+    """Пустое действие — движение босса: само оно не ранит, хотя множитель атаки 100% в таблице стоит у каждого, а тип
+    «попадание» — ни у одного (RULES.md, «Движение и его удар»)."""
+    return (x['skill'] or '').startswith('empty_action')
+
+
 def is_launch(x):
     """Запуск приёма: играет анимацию босса, а урон ставит другое умение."""
-    return (x['skill'] or '').startswith('empty_action') or x['skill'] in ('geometry_trigger', 'move_daemon')
+    return is_move(x) or x['skill'] in ('geometry_trigger', 'move_daemon')
 
 
 def gone_of(T, mon, manual):
@@ -1013,6 +1019,17 @@ def harmless_of(mon, manual):
     return own & set(named), [p for p in named if p not in own]
 
 
+def moves_of(mon, manual):
+    """Движения этого монстра, о которых файлы молчат, а говорит ручной слой (moves; RULES.md, «Движение и его удар»): ({движение:
+    [умения, которыми оно бьёт, — из других карточек]}, {движения, чей удар не найден: число карточки остаётся у них}, [каких из
+    названных у него больше нет])."""
+    own = {x['id'] for x in mon.effects}
+    mine = [x for x in manual.get('moves') or () if mon.id in x['ids']]
+    named = [p for x in mine for p in (*x['move'], *(x.get('hits') or ()))]
+    fires = {m: [h for h in x['hits'] if h in own] for x in mine if x.get('hits') for m in x['move'] if m in own}
+    return fires, {m for x in mine if not x.get('hits') for m in x['move'] if m in own}, [p for p in named if p not in own]
+
+
 def scene_of(mon, manual):
     """Помощники, которых ставит сама сцена боя этого босса (ручной слой, scene; RULES.md, «Помощники, которых ставит сцена
     боя»): ни одна таблица игры не связывает их с умением босса, поэтому связь, удары и записи боёв названы поимённо."""
@@ -1049,7 +1066,7 @@ def join_partners(T, row, manual, attacks, others, doubtful, count):
                 doubt = a.get('unknown') or any(e['doubt'] for e in a['levels'].values())
                 (doubtful if doubt else attacks).append(dict(a, mate=p['who']))
         count['placed'] += sum(len(h['pieces']) for h in hits)
-        for k in ('marked', 'mute', 'flagged', 'unproven'):
+        for k in ('marked', 'mute', 'flagged', 'unproven', 'idle'):
             count[k] += [x for x in own[k] if x[0] in keys]
         said = {e for h in p['hits'] for e in h['pieces']} | set(p.get('not') or ())
         sent = {sid: x for sid, (x, _starts, _aid) in helped(T, mon, worst).items()}
@@ -1113,7 +1130,9 @@ def attacks_of(T, row, manual):
     которых по таблицам этой версии не собрать: [(помощник, [чего нет])] — на страницу они не идут (check.py — ошибка).
     'measured' — урон, измеренный по записям боёв: [(ключ, {уровень: сколько снимало})], 'unmeasured' — он же, но не на этих
     уровнях боя (join_measured): [(ключ, [уровни])]. 'harmless' — куски, которые не ранят (harmless_of), 'hands' — какие куски чей
-    помощник бьёт по ручному слою: [(кусок, помощник)].
+    помощник бьёт по ручному слою: [(кусок, помощник)]. 'moved' — удары, которые ручной слой отдал карточке их движения (moves_of):
+    [(движение, удар)], 'idle' — удары, чьё число даёт настоящий кусок, а не движение: [(ключ, [движения])], 'unfound' — удары, у
+    которых числом осталось движение, потому что его удар не найден: [(ключ, [движения])].
     'marked' счёта — удары, обещание которых сменила красная метка: [(ключ, без метки, с меткой)]."""
     monsters = []
     for mid in row['ids']:
@@ -1124,7 +1143,7 @@ def attacks_of(T, row, manual):
     if not monsters:
         return [], [], [], {'placed': 0, 'silent': 0, 'unplaced': [], 'marked': [], 'gone': [], 'back': [], 'mute': [],
                             'lost': [], 'tied': [], 'flagged': [], 'unproven': [], 'measured': [], 'unmeasured': [],
-                            'harmless': [], 'hands': []}
+                            'harmless': [], 'hands': [], 'moved': [], 'idle': [], 'unfound': []}
     levels = row['levels']['list']
     worst = levels[-1]
     en = {}
@@ -1139,6 +1158,7 @@ def attacks_of(T, row, manual):
     aids = []                   # [(чей, монстр, умение помощника)] — после своих ударов: свои от них не зависят
     placed = {}                 # чей это кусок (tag) -> помощник сцены: бьёт он сам, своим телом и своей силой
     gone, back, lost, unsaid, harmless, handed = [], [], [], [], [], []
+    fires, unfound = [], set()  # движения ручного слоя: [(чей, движение, его удары из других карточек)], {(чей, движение без удара)}
     ours = {mon.id for mon in monsters}
 
     def tag(who, m, x):
@@ -1188,7 +1208,10 @@ def attacks_of(T, row, manual):
         harmless += [x['id'] for x in mon.effects if x['id'] in safe and x['id'] not in harmless]
         mon.hands, lack = hands_of(T, mon, manual)
         handed += [h for h in ((p, aid.id) for p, aid in mon.hands.items()) if h not in handed]
-        lost += lack + ([(mon.id, off)] if off else [])
+        blows, blind, none = moves_of(mon, manual)
+        fires += [f for f in ((who, m, hs) for m, hs in blows.items()) if f not in fires]
+        unfound |= {(who, m) for m in blind}
+        lost += lack + [(mon.id, x) for x in (off, none) if x]
         for x in mon.effects:
             marks.setdefault((who, x['id']), set()).add(T.mark(mon.id, x['id']))
         ids = {x['id']: x for x in mon.effects}
@@ -1254,6 +1277,21 @@ def attacks_of(T, row, manual):
                 if not groups[at]['pieces']:
                     order.remove(at)
                     del groups[at]
+    # удар, которым бьёт движение, а слова id с ним не связывают (ручной слой, moves), — кусок карточки этого движения
+    given = []
+    for who, move, hits in fires:
+        home = {y['id']: gk for gk in order if gk[0] == who for _m, y in groups[gk]['pieces']}
+        to = home.get(move)
+        for hit in hits if to else ():
+            at = home.get(hit)
+            if at in (None, to):
+                continue
+            given.append((move, hit))
+            groups[to]['pieces'] += [mp for mp in groups[at]['pieces'] if mp[1]['id'] == hit]
+            groups[at]['pieces'] = [mp for mp in groups[at]['pieces'] if mp[1]['id'] != hit]
+            if not groups[at]['pieces']:
+                order.remove(at)
+                del groups[at]
     mine = set(order)               # свои удары собраны так, как если бы помощников не было; дальше — куски помощников
     for who, mon, x in aids:
         put(who, mon, x, aid=True)
@@ -1320,7 +1358,7 @@ def attacks_of(T, row, manual):
     # unsaid — умение помощника сцены с признаком урона, о котором ручной слой молчит: та же ошибка, что кусок босса без места
     count = {'placed': 0, 'silent': 0, 'unplaced': unsaid, 'marked': [], 'gone': gone, 'back': back, 'mute': [], 'lost': lost,
              'tied': tied, 'flagged': [], 'unproven': [], 'measured': [], 'unmeasured': [], 'harmless': harmless,
-             'hands': handed}
+             'hands': handed, 'moved': given, 'idle': [], 'unfound': []}
 
     def mark_of(who, m, x):
         """Метка куска — самая строгая у форм: есть хоть у одной — есть; неясна хоть у одной — неясна."""
@@ -1373,6 +1411,18 @@ def attacks_of(T, row, manual):
             if starts:                      # запуска не найдено — перезарядка самого помощника
                 cd = min(cooldown(x) for mon, whose in owners if whose == who for x in mon.effects if x['id'] in starts)
         cd = hand.get('cd', group.get('cd', cd))
+        # движение само не ранит: число — у настоящих кусков, если оно у них есть на каждом уровне (RULES.md, «Движение и его
+        # удар»). Чей удар в движении, не найдено (moves без hits) — число прежнее, оно у движения; сумма (sum) — ровно по списку
+        # ручного слоя. «Что спасает» — по всем кускам: каким ударом бьёт движение, файлы не говорят, и обещать лишнего нельзя
+        moves = {x['id'] for _m, x in pieces if is_move(x)}
+        real = [(mon, x) for mon, x in pieces if x['id'] not in moves]
+        blind = sorted(i for i in moves if (who, i) in unfound)
+        if blind:
+            count['unfound'].append((key, blind))
+        if blind or hand.get('sum') or not all(any(mon.piece(x, lv) for mon, x in real) for lv in levels):
+            real = pieces
+        elif any(mon.piece(x, worst) for mon, x in pieces if x['id'] in moves):
+            count['idle'].append((key, sorted(moves)))
         dmg = [(x, (mon.piece(x, worst) or {}).get('how') or damage_sign(x), mark_of(who, mon, x)) for mon, x in pieces]
         avoid = hand.get('avoid') or group_avoid(dmg)
         plain = hand.get('avoid') or group_avoid([(x, d, False) for x, d, _ in dmg])      # то же без красных меток
@@ -1440,7 +1490,7 @@ def attacks_of(T, row, manual):
 
         for lv in levels:
             parts = []
-            for mon, x in pieces:
+            for mon, x in real:
                 p = mon.piece(x, lv)
                 if p:
                     p['from'] = x['id']
@@ -1474,7 +1524,7 @@ def attacks_of(T, row, manual):
                                                'types': max(pp, key=lambda p: total(p['types']))['types']})
             by_level[str(lv)] = neat(entry)
             seen.append((entry, best['part'], [(q['part'], neat(dict(number(dict(q, **{'from': x['id']})), **{'from': whose(x, q)})))
-                                               for mon, x in pieces for q in mon.parts(x, lv)]))
+                                               for mon, x in real for q in mon.parts(x, lv)]))
         # куски, которых за числом не видно (hidden): понадобился хоть на одном уровне — записан на каждом, и названо, чьё
         # число показано: на одном уровне больше один кусок, на другом — другой, а строка карточки — всегда один и тот же
         kept = {i for entry, _best, whole in seen for i in hidden(entry, whole)}
@@ -1698,13 +1748,13 @@ def main(argv):
         report.setdefault('mates', {}).update({'%s %s' % (slug, a['key']): a['mate'] for a in attacks + doubtful if a.get('mate')})
         if count['lost']:
             report.setdefault('lost', {})[slug] = count['lost']
-        for k in ('gone', 'harmless', 'hands'):
+        for k in ('gone', 'harmless', 'hands', 'moved'):
             if count[k]:
                 report.setdefault(k, {})[slug] = count[k]
         if count['back']:
             report.setdefault('back', {})[slug] = [x['pieces'] for x in count['back']]
         report.setdefault('mute', []).extend((slug,) + m for m in count['mute'])
-        for name in ('flagged', 'unproven', 'measured', 'unmeasured'):
+        for name in ('flagged', 'unproven', 'measured', 'unmeasured', 'idle', 'unfound'):
             report.setdefault(name, []).extend((slug,) + m for m in count[name])
         report.setdefault('tied', set()).update(count['tied'])
         if count['unplaced']:
@@ -1768,7 +1818,7 @@ def main(argv):
         print('  %s: %s' % (name, mid.rsplit('/', 1)[-1]))
     for slug, lacks in sorted(report.get('lost', {}).items()):
         for mid, lack in lacks:
-            print('  LOST %s: %s — these tables have no %s: check the fight again (manual.json, scene, partners, hands, harmless)' % (
+            print('  LOST %s: %s — these tables have no %s: check the fight again (manual.json, scene, partners, hands, harmless, moves)' % (
                 slug, mid, ', '.join(lack)))
     for hit, start in sorted({(x['hit'], s) for x in manual.get('launched') or () for s in x['by']} - report['tied']):
         print('  LOST %s <- %s — no boss has both: check the skills again (manual.json, launched)' % (hit, start))
@@ -1782,9 +1832,16 @@ def main(argv):
     for slug, key, levels in sorted(report['unmeasured']):
         print('  NOT MEASURED %s %s: the fight is at level %s now — measure again (manual.json, measured)' % (
             slug, key, ', '.join(map(str, levels))))
-    # числа, которые ни одна запись не проверила (RULES.md, правила 11 и 12)
+    # движение босса само не ранит (RULES.md, «Движение и его удар»): у скольких ударов число теперь не его и какие удары ему отданы
+    print('the movement gives no number, a real piece has one: %d attacks at %d bosses' % (
+        len(report['idle']), len({slug for slug, _key, _ids in report['idle']})))
+    for slug, got in sorted(report.get('moved', {}).items()):
+        print('  a hit of the movement, taken from another attack (manual.json, moves) %s: %s' % (slug, '; '.join(
+            '%s <- %s' % (hit, move) for move, hit in got)))
+    # числа, которые ни одна запись не проверила (RULES.md, правила 11 и 12, «Движение и его удар»)
     for name, said in (('flagged', 'the number is of a piece with the flag «no damage», no recording — it stays'),
-                       ('unproven', 'swings weaker than the main stat set, no recording — the main set stays')):
+                       ('unproven', 'swings weaker than the main stat set, no recording — the main set stays'),
+                       ('unfound', 'the hit of the movement is not found (manual.json, moves) — the number of the movement stays')):
         print('%s: %d attacks' % (said, len(report[name])))
         for slug, key, ids in sorted(report[name]):
             print('  %s %s: %s' % (slug, key, ', '.join(ids)))
